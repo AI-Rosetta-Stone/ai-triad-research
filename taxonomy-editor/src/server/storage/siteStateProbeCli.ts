@@ -11,7 +11,7 @@
  *   node dist/server/taxonomy-editor/src/server/storage/siteStateProbeCli.js writes
  *       OK absent-compare=yes writes=3 dual-writes=3 identical=yes entries=0
  *     Only at phase 2, and only when the allowlist is empty: reads the store first (with no file, that is the both-absent compare the server runs; `not-absent` when a file is
- *     already there), then adds one fake entry through the real allowlist store, adds it again, removes it.
+ *     already there; a failed compare stops with `REFUSED absent-compare` and nothing written), then adds one fake entry through the real allowlist store, adds it again, removes it.
  *
  * Both refuse unless the user-content container is staging's (`REFUSED not-staging`). Exit 0 on OK, 1 otherwise.
  */
@@ -69,6 +69,8 @@ async function writes(env: NodeJS.ProcessEnv, port: StateBlobPort): Promise<Resu
   await getEntries();
   const { compares, mismatches } = store.counters;
   const absentCompare = !wasAbsent ? 'not-absent' : compares > 0 && mismatches === 0 ? 'yes' : 'no';
+  // Quality, t/2429: a failed compare proof stops here, with nothing written.
+  if (absentCompare === 'no') return refuse('absent-compare');
   _resetAllowlistCache();
   const entry = { userId: PROBE_USER_ID, email: PROBE_USER_ID, addedAt: new Date().toISOString() };
   try {
@@ -83,7 +85,7 @@ async function writes(env: NodeJS.ProcessEnv, port: StateBlobPort): Promise<Resu
   const identical = blob !== null && blob.text === fs.readFileSync(filePath, 'utf8');
   const { dualWrites } = store.counters;
   const line = `absent-compare=${absentCompare} writes=3 dual-writes=${dualWrites} identical=${identical ? 'yes' : 'no'} entries=${left}`;
-  return absentCompare !== 'no' && dualWrites === 3 && identical && left === 0 ? { line: `OK ${line}`, code: 0 } : { line: `REFUSED result ${line}`, code: 1 };
+  return dualWrites === 3 && identical && left === 0 ? { line: `OK ${line}`, code: 0 } : { line: `REFUSED result ${line}`, code: 1 };
 }
 
 /** The whole command. Never throws, never prints content. */

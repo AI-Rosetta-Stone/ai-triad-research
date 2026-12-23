@@ -197,13 +197,21 @@ export class AnonymousSessionStore {
     return path.join(this.kindDir(sessionId, kind), `${safeSegment(id, 'item id')}.json`);
   }
 
+  /** Best-effort removal of the t/3026 first-seen time. Never throws. */
+  private async dropFirstSeen(dir: string): Promise<void> {
+    try { await fsp.rm(path.join(dir, FIRST_SEEN), { force: true }); } catch (err) {
+      log.server.warn({ errorName: (err as Error).name }, 'Anonymous session first-seen time could not be removed (t/3026)');
+    }
+  }
+
   /** Write current timestamp into a sidecar marker file (best-effort access marker).
    *  Content-based (not mtime) — the Azure Files mount rejects utimes (EPERM). */
   private async touch(sessionId: string): Promise<void> {
     const marker = path.join(this.sessionDir(sessionId), '.last-access');
+    // t/3026: the owner is here, so the first-seen time no longer counts. Removed BEFORE the write, so a failed or torn marker write cannot leave an old one behind.
+    await this.dropFirstSeen(this.sessionDir(sessionId));
     try {
       await fsp.writeFile(marker, String(Date.now()));
-      await fsp.rm(path.join(this.sessionDir(sessionId), FIRST_SEEN), { force: true }); // t/3026: it has a real date again
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -547,7 +555,10 @@ export class AnonymousSessionStore {
     const marker = path.join(dir, '.last-access');
     const age = (stamp: number): 'expired' | 'live' => (Date.now() - stamp > this.sessionTtlMs ? 'expired' : 'live');
     const stamp = await this.readValidStamp(marker);
-    if (stamp !== null) return age(stamp);
+    if (stamp !== null) {
+      await this.dropFirstSeen(dir); // t/3026: a dated session must not keep an old first-seen time for a later torn marker to fall back on
+      return age(stamp);
+    }
     try { await fsp.readFile(marker, 'utf-8'); } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') { log.server.warn({ errorName: (err as Error).name }, 'Anonymous session kept: its age could not be read (t/3008)'); return 'unreadable'; }
       return age((await fsp.stat(dir)).mtimeMs);

@@ -71,6 +71,49 @@ describe('anonymous sessions with no usable date (t/3026)', () => {
   });
 });
 
+describe('an old first-seen time cannot expire an active session or set (t/3026)', () => {
+  const TTL = 10_000;
+  let baseDir: string;
+  let store: AnonymousSessionStore;
+  const at = (file: string) => path.join(baseDir, 's3', file);
+  beforeEach(() => {
+    h.files.clear();
+    baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'anon-stale-'));
+    store = new AnonymousSessionStore({ baseDir, maxSessions: 10, sessionTtlMs: TTL, maxSessionSizeBytes: 1024, cleanupIntervalMs: 3_600_000 });
+    fs.mkdirSync(path.join(baseDir, 's3'));
+    fs.writeFileSync(at('.first-seen'), String(Date.now() - TTL * 5));
+  });
+  afterEach(() => { vi.restoreAllMocks(); fs.rmSync(baseDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+
+  it('the sweep removes it from a session with a valid marker, so a later torn marker starts again', async () => {
+    fs.writeFileSync(at('.last-access'), String(Date.now()));
+    await store.cleanup();
+    expect(fs.existsSync(at('.first-seen'))).toBe(false);
+    fs.writeFileSync(at('.last-access'), '');
+    await store.cleanup();
+    expect(fs.existsSync(path.join(baseDir, 's3'))).toBe(true);
+  });
+
+  it('the owner\'s access removes it even when the marker write fails', async () => {
+    const real = fs.promises.writeFile.bind(fs.promises);
+    vi.spyOn(fs.promises, 'writeFile').mockImplementation(async (p, data, opts) => {
+      if (String(p).endsWith('.last-access')) throw new Error('disk');
+      return real(p, data, opts);
+    });
+    await store.saveDebateComments('s3', 'd1', { a: 1 });
+    expect(fs.existsSync(at('.first-seen'))).toBe(false);
+  });
+
+  it('the sweep removes it from a dated op-ed set', async () => {
+    resetAnonOpedSweepCursorForTests();
+    h.files.set(`${U1}/_index.json`, JSON.stringify([{ set_id: 'a' }]));
+    h.files.set(`${U1}/oped-set-a.json`, JSON.stringify({ set_id: 'a', created_at: new Date().toISOString() }));
+    h.files.set(`${U1}/oped-set-a.json.first-seen`, '2020-01-01T00:00:00.000Z');
+    await expect(sweepExpiredAnonOpedSets()).resolves.toMatchObject({ setsDeleted: 0 });
+    expect(h.files.has(`${U1}/oped-set-a.json.first-seen`)).toBe(false);
+  });
+});
+
 describe('anonymous op-ed sets with no usable date (t/3026)', () => {
   const set = (u: string, id: string) => `${u}/oped-set-${id}.json`;
   beforeEach(() => {
