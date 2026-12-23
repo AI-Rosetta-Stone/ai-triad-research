@@ -140,7 +140,7 @@ export function listOpenPrs(repo, { gh = defaultGh, includeDrafts = false } = {}
  *   { ok: false, number, status: 'facts-failed', reason, calls }
  * and never throws for a failed read (a failed read IS the facts-failed result).
  */
-export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleepReal, now = Date.now } = {}) {
+export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleepReal, now = Date.now, stalledFacts = false } = {}) {
   const c = makeClient(gh, repo);
   let step = 'start';
   try {
@@ -222,13 +222,45 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
       times.push(r.submitted_at);
     }
     times.push(headCommitAt ?? full.created_at);
+    const reviewFact = (r) => ({ body: r.body, login: r.user?.login, commitId: r.commit_id, submittedAt: r.submitted_at, state: r.state, authorAssociation: r.author_association });
+    const commentFact = (cm) => ({ body: cm.body, login: cm.user?.login, createdAt: cm.created_at, updatedAt: cm.updated_at, authorAssociation: cm.author_association });
     const roleReview = {
       reviewerAppLogin: REVIEWER_APP_LOGIN,
       headSha: sha,
       lastPushAt: headCommitAt,
-      reviews: reviews.map((r) => ({ body: r.body, login: r.user?.login, commitId: r.commit_id, submittedAt: r.submitted_at, state: r.state, authorAssociation: r.author_association })),
-      comments: comments.map((cm) => ({ body: cm.body, login: cm.user?.login, createdAt: cm.created_at, updatedAt: cm.updated_at, authorAssociation: cm.author_association })),
+      reviews: reviews.map(reviewFact),
+      comments: comments.map(commentFact),
     };
+    // t/2999: what only the stalled list needs. Every other rule keeps the one page above.
+    // pushedAt is GitHub's own record of the branch moving to this head (repository activity, newest first), never a commit date or a
+    // workflow run. A fork, a failed read or a newest entry that is not this head leaves it null, which the list reports as unknown.
+    let pushedAt = null;
+    let stallHistory = null;
+    let historyIncomplete = false;
+    const stallWarnings = [];   // this module has no logger: the sweep writes these as WARN lines
+    if (stalledFacts) {
+      step = 'branch activity (push time)';
+      if (full.head?.repo?.full_name === repo && full.head?.ref) {
+        try {
+          const moves = c.get(`activity?ref=${encodeURIComponent(`refs/heads/${full.head.ref}`)}&per_page=1`);
+          if (moves?.[0]?.after === sha) pushedAt = moves[0].timestamp ?? null;
+        } catch (e) { stallWarnings.push(`push time unknown, branch activity not read: ${whyOf(e, 120)}`); }
+      } else stallWarnings.push('push time unknown: the head branch is not in this repository');
+      if (full.head?.repo?.full_name === repo && !pushedAt && !stallWarnings.length) stallWarnings.push('push time unknown: the newest branch activity is not this head');
+      if (comments.length >= 100 || rawReviews.length >= 100) {
+        step = 'full review history';
+        try {
+          const allReviews = c.paginate(`pulls/${number}/reviews?per_page=100`);
+          const allComments = c.paginate(`issues/${number}/comments?per_page=100`);
+          const carried = await carryApprovalsAsync({
+            reviews: allReviews, headSha: sha, reviewerLogin: REVIEWER_APP_LOGIN,
+            readCommits: async () => commitListOf(c.paginate(`pulls/${number}/commits?per_page=100`)),
+            readCompare: async (base, head) => compareShape(c.get(`compare/${base}...${head}?per_page=${COMPARE_PAGE_SIZE}`)),
+          });
+          stallHistory = { reviews: carried.reviews.map(reviewFact), comments: allComments.map(commentFact) };
+        } catch (e) { historyIncomplete = true; stallWarnings.push(`review history incomplete: ${whyOf(e, 120)}`); }
+      }
+    }
     const lastActivityAt = times.filter(Boolean).sort().at(-1);
 
     // t/2352: the doctor's "approved, green" must agree with the merge-approval check. A read failure is NOT a facts failure (the sweep still does its other work): it is recorded as unreadable and the ready ping is withheld.
@@ -264,7 +296,7 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
       hasApproval,
       roleReview,
       mergeApproval,
-      headFirstSeenAt: (runsResp.workflow_runs ?? []).map((r) => r.created_at).filter(Boolean).sort()[0] ?? null,   // t/2999: when GitHub first ran anything for this head
+      ...(stalledFacts ? { pushedAt, stallHistory, historyIncomplete, stallWarnings } : {}),   // t/2999
       body: full.body,
       isDependabotAuthor: /dependabot/i.test(full.user?.login ?? ''),
     };
@@ -314,12 +346,12 @@ export async function sweepFacts(repo, opts = {}) {
   const { gh = defaultGh, budget = null, estimatePerPr = 12, now = Date.now, runBudgetMin = RUN_BUDGET_MIN, includeDrafts = false } = opts;
   const deadline = runDeadlineMs(now(), runBudgetMin);   // t/1740: validated here, before any call
   const listed = listOpenPrs(repo, { gh, includeDrafts });
-  if (budget) await budget(listed.calls + listed.prs.length * estimatePerPr);
+  if (budget) await budget(listed.calls + listed.prs.length * (estimatePerPr + (includeDrafts ? 2 : 0)));   // t/2999: the push time and any extra history
   const results = [];
   const unread = [];
   for (const p of listed.prs) {
     if (now() >= deadline) { unread.push(p.number); continue; }   // the run budget is spent: this PR is NOT read
-    const r = await classifyPr(repo, p.number, opts);
+    const r = await classifyPr(repo, p.number, includeDrafts ? { ...opts, stalledFacts: true } : opts);
     results.push(includeDrafts ? { ...r, draft: p.draft } : r);
   }
   const total = results.reduce((a, r) => a + (r.ok ? r.meta.calls : r.calls), listed.calls);

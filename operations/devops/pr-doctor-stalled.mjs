@@ -7,8 +7,8 @@
 // SECURITY: a message is built only from PR numbers, hours, role names from fixed lists, collaborator labels and fixed words. No PR title,
 // body, comment, `Held:` reason or unrecognised `Requires:` word is ever copied into it.
 //
-// "Stalled" = no push and no review for STALL_HOURS. The push time is when GitHub first started a workflow run for the head
-// (facts.headFirstSeenAt); a commit date is set by the author and is only the fallback, marked as such.
+// "Stalled" = no push and no review for STALL_HOURS. The push time is GitHub's branch-activity record for the head (facts.pushedAt). It is
+// never guessed from a commit date: unknown stays unknown, and such a PR is listed unless a review shows it is active.
 
 import { REVIEWER_APP_REST_LOGIN } from './gate-file-change.mjs';
 import { latestRoleVerdicts, requiresVerdict } from './role-review-verdicts.mjs';
@@ -18,8 +18,8 @@ import { BLOCKING_REVIEW_ASSOCIATIONS } from './merge-approval-verdict.mjs';
 export const STALL_HOURS = 24;
 export const DIGEST_HOUR_ET = 8;          // 08:00 US Eastern, DST included
 export const LINES_PER_PART = 15;
+export const MAX_DIGEST_TRIES = 3;        // unconfirmed sends a day: an unconfirmed ping may have been written, so retries are bounded
 const FAR_FUTURE_PUSH = '9999-12-31T23:59:59Z';   // as merge-approval does: a comment can block, never approve
-const PAGE = 100;                                 // pr-facts reads one page of reviews and of comments
 
 const etFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
 /** PURE. The US Eastern calendar day and hour of an instant. */
@@ -28,28 +28,32 @@ export function easternDayHour(nowMs) {
   return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) };
 }
 
-/** PURE. Is today's list still to be sent? */
+/** PURE. Is something still to be sent today? */
 export function digestDue(state, nowMs) {
   const { day, hour } = easternDayHour(nowMs);
-  return hour >= DIGEST_HOUR_ET && !(state?.day === day && state?.complete === true);
+  if (hour < DIGEST_HOUR_ET) return false;
+  if (state?.day !== day) return true;
+  if (state.tries >= MAX_DIGEST_TRIES) return false;
+  return !(state.listed && !state.pending.length);
 }
 
-/** PURE. The newest sign of life: the head's first workflow run, or a later review / reviewer comment. */
+/** PURE. The history the list reads: every page when pr-facts had to fetch them, else the one page every rule reads. */
+const historyOf = (facts) => (facts.stallHistory ? { ...facts.roleReview, ...facts.stallHistory } : facts.roleReview ?? {});
+
+/** PURE. The newest sign of life: the push of this head, or a later review / reviewer comment. */
 export function lastActivity(facts) {
-  const seen = Date.parse(facts.headFirstSeenAt ?? '');
-  const committed = Date.parse(facts.roleReview?.lastPushAt ?? '');
-  const pushMs = Number.isFinite(seen) ? seen : committed;
+  const pushMs = Date.parse(facts.pushedAt ?? '');
+  const rr = historyOf(facts);
   const times = [pushMs];
-  for (const r of facts.roleReview?.reviews ?? []) times.push(Date.parse(r.submittedAt ?? ''));
-  for (const c of facts.roleReview?.comments ?? []) if (c.login === REVIEWER_APP_REST_LOGIN) times.push(Date.parse(c.createdAt ?? ''));
+  for (const r of rr.reviews ?? []) times.push(Date.parse(r.submittedAt ?? ''));
+  for (const c of rr.comments ?? []) if (c.login === REVIEWER_APP_REST_LOGIN) times.push(Date.parse(c.createdAt ?? ''));
   const known = times.filter(Number.isFinite);
-  const truncated = (facts.roleReview?.reviews?.length ?? 0) >= PAGE || (facts.roleReview?.comments?.length ?? 0) >= PAGE;
-  return { atMs: known.length ? Math.max(...known) : null, pushKnown: Number.isFinite(seen), truncated };
+  return { atMs: known.length ? Math.max(...known) : null, pushKnown: Number.isFinite(pushMs), incomplete: !!facts.historyIncomplete };
 }
 
 /** PURE. What the merge gate still wants at this head: { missing: [role], changes: [role], notes: [fixed words] }. SO first, Tech Lead last. */
 export function reviewState(facts) {
-  const rr = facts.roleReview ?? {};
+  const rr = historyOf(facts);
   const login = rr.reviewerAppLogin;
   const reviews = (rr.reviews ?? []).filter((r) => r.login === login || BLOCKING_REVIEW_ASSOCIATIONS.includes(r.authorAssociation));
   const comments = (rr.comments ?? []).filter((c) => c.login === login);
@@ -74,6 +78,7 @@ export function reviewState(facts) {
   const failed = facts.mergeApproval?.failedRules ?? [];
   if (failed.includes('A gate-files') && !has('Tech Lead') && !has('Security')) missing.add('Security');
   if (failed.includes('D design-gate')) missing.add('Design');
+  if (facts.historyIncomplete) notes.push('reviews beyond the first page not read');
   if (!facts.mergeApproval?.readable) notes.push('merge-approval unreadable');
   else if (facts.mergeApproval.state === 'missing') notes.push('merge-approval has not run');
   for (const c of changes) missing.delete(c);   // a standing request is the owner's move, not a missing review
@@ -81,6 +86,7 @@ export function reviewState(facts) {
   return { missing: [...missing].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)), changes: [...new Set(changes)].sort(), notes };
 }
 
+const HOLD_LABELS = ['consult-hold', 'no-auto-enqueue', 'awaiting-pi', 'joint-gv'];
 const ROLE_WORDS = ['Second Opinion', 'Tech Lead', 'Quality', 'Security', 'Design', 'PI via ticket'];
 /** PURE. A role name from the fixed list, never the text somebody typed. */
 function knownRole(role) { return ROLE_WORDS.find((k) => normalizeRole(k) === normalizeRole(role)) ?? 'an unrecognised role'; }
@@ -99,55 +105,75 @@ export function waitsOn(item, owner) {
 }
 
 /**
- * PURE. Every stalled PR as { pr, text }. A PR whose facts could not be read is listed, never dropped.
+ * PURE. Every stalled PR as { pr, hours, text }. A PR whose facts could not be read, or whose history is incomplete, is listed, never dropped.
  * `items`: the sweep's results ({ ok, number, draft, facts, blocker }); `ownerLabel(number)`: a collaborator label or null.
  */
 export function stalledEntries(items, nowMs, { ownerLabel = () => null } = {}) {
   const out = [];
   for (const it of [...items].sort((a, b) => a.number - b.number)) {
-    if (!it.ok) { out.push({ pr: it.number, text: `#${it.number}${it.draft ? ' draft' : ''}: could not be read` }); continue; }
-    const { atMs, pushKnown, truncated } = lastActivity(it.facts);
-    const hours = atMs == null ? null : Math.floor((nowMs - atMs) / 3600000);
-    if (hours != null && hours < STALL_HOURS) continue;
-    const marks = [it.facts.isDraft ? 'draft' : null, it.facts.labels?.includes('consult-hold') || it.facts.labels?.includes('no-auto-enqueue') || it.facts.labels?.includes('awaiting-pi') || it.facts.labels?.includes('joint-gv') ? 'held' : null].filter(Boolean);
-    const age = hours == null ? 'age unknown' : `${hours} h`;
-    const doubt = [pushKnown ? null : 'push time unknown', truncated ? 'history may be incomplete' : null].filter(Boolean);
-    out.push({ pr: it.number, text: `#${it.number} ${age}${marks.length ? ` [${marks.join(', ')}]` : ''}: ${waitsOn(it, ownerLabel(it.number))}${doubt.length ? ` (${doubt.join('; ')})` : ''}` });
+    if (!it.ok) { out.push({ pr: it.number, hours: null, text: `#${it.number}${it.draft ? ' draft' : ''}: could not be read` }); continue; }
+    const { atMs, pushKnown, incomplete } = lastActivity(it.facts);
+    const hours = atMs == null ? null : Math.max(0, Math.floor((nowMs - atMs) / 3600000));
+    if (hours != null && hours < STALL_HOURS && !incomplete) continue;
+    const marks = [it.facts.isDraft ? 'draft' : null, HOLD_LABELS.some((l) => it.facts.labels?.includes(l)) ? 'held' : null].filter(Boolean);
+    const age = hours == null ? 'age unknown' : pushKnown ? `${hours} h` : `no review for ${hours} h`;
+    const doubt = [pushKnown ? null : 'push time unknown', incomplete ? 'history incomplete' : null].filter(Boolean);
+    out.push({ pr: it.number, hours, text: `#${it.number} ${age}${marks.length ? ` [${marks.join(', ')}]` : ''}: ${waitsOn(it, ownerLabel(it.number))}${doubt.length ? ` (${doubt.join('; ')})` : ''}` });
   }
   return out;
 }
 
 /**
- * PURE. The messages still to send today: [{ prs, body }]. `state` is the ledger's `digest`; PRs already confirmed sent today are left out,
- * so a run stopped by the valve or a failed send carries on where it was. Nothing is truncated: more PRs mean more parts.
+ * PURE. Today's work: what an earlier run did not get confirmed, plus (once a day) today's stalled PRs. An undelivered PR keeps the day it
+ * was first listed, across midnight and restarts, until a send of it is confirmed.
  */
-export function digestParts(entries, state, nowMs, { linesPerPart = LINES_PER_PART } = {}) {
+export function planDigest(state, entries, nowMs) {
   const { day } = easternDayHour(nowMs);
-  const sent = new Set(state?.day === day ? state.sent ?? [] : []);
-  const todo = entries.filter((e) => !sent.has(e.pr));
+  const today = state?.day === day;
+  if (today && state.listed) return { day, pending: state.pending, sent: state.sent, tries: state.tries };
+  const pending = [...(state?.pending ?? [])];
+  const have = new Set(pending.map((p) => p.pr));
+  for (const e of entries) if (!have.has(e.pr)) pending.push({ pr: e.pr, day, hours: e.hours });
+  return { day, pending, sent: 0, tries: today ? state.tries : 0 };
+}
+
+/**
+ * PURE. The messages still to send: [{ prs, body }]. `open` is the set of PR numbers still open, for a carried entry that no longer stalls.
+ * Nothing is truncated: more PRs mean more parts.
+ */
+export function digestParts(plan, entries, open, { linesPerPart = LINES_PER_PART } = {}) {
+  const now = new Map(entries.map((e) => [e.pr, e]));
+  const carried = plan.pending.filter((p) => p.day !== plan.day).length;
+  const lines = plan.pending.map((p) => {
+    const e = now.get(p.pr);
+    const late = p.day === plan.day ? '' : `first listed ${p.day}, not delivered then`;
+    if (e) return { pr: p.pr, text: late ? `${e.text} (${late})` : e.text };
+    return { pr: p.pr, text: `#${p.pr}${p.hours == null ? '' : ` ${p.hours} h`}: listed ${p.day}, not delivered then; ${open.has(p.pr) ? 'active since' : 'now closed or merged'}` };
+  });
   const parts = [];
-  const total = Math.ceil(todo.length / linesPerPart);
-  for (let i = 0; i < todo.length; i += linesPerPart) {
-    const chunk = todo.slice(i, i + linesPerPart);
-    const head = `PR doctor daily stalled list (t/2999), ${day}${sent.size ? ', continued' : ''}: ${todo.length} PR(s) with no push and no review for ${STALL_HOURS} h${total > 1 ? `, part ${parts.length + 1} of ${total}` : ''}.`;
-    parts.push({ prs: chunk.map((e) => e.pr), body: [head, ...chunk.map((e) => e.text)].join('\n') });
+  const total = Math.ceil(lines.length / linesPerPart);
+  for (let i = 0; i < lines.length; i += linesPerPart) {
+    const chunk = lines.slice(i, i + linesPerPart);
+    const head = `PR doctor daily stalled list (t/2999), ${plan.day}${plan.sent ? ', continued' : ''}: ${lines.length} PR(s) with no push and no review for ${STALL_HOURS} h still to report${carried ? ` (${carried} from earlier days)` : ''}${total > 1 ? `, part ${parts.length + 1} of ${total}` : ''}.`;
+    parts.push({ prs: chunk.map((l) => l.pr), body: [head, ...chunk.map((l) => l.text)].join('\n') });
   }
   return parts;
 }
 
-/** PURE. The `digest` field after this run: what was confirmed sent today, and whether that is everything. */
-export function nextDigestState(state, entries, sentNow, nowMs) {
-  const { day } = easternDayHour(nowMs);
-  const sent = [...new Set([...(state?.day === day ? state.sent ?? [] : []), ...sentNow])].sort((a, b) => a - b);
-  const done = new Set(sent);
-  return { day, sent, complete: entries.every((e) => done.has(e.pr)) };
+/** PURE. The `digest` field after this run: what is still unconfirmed, and how many sends today went unconfirmed. */
+export function nextDigestState(plan, confirmed, unconfirmed = 0) {
+  const done = new Set(confirmed);
+  return { day: plan.day, listed: true, pending: plan.pending.filter((p) => !done.has(p.pr)), sent: plan.sent + done.size, tries: plan.tries + unconfirmed };
 }
 
-/** PURE. The ledger is untrusted input: null when the `digest` field has the expected shape. */
+/** PURE. The ledger is untrusted input: null when the `digest` field has the expected shape. No text is stored, so none can be injected. */
 export function digestProblem(d) {
   if (d === undefined) return null;
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  const count = (n) => Number.isInteger(n) && n >= 0;
   if (!d || typeof d !== 'object' || Array.isArray(d)) return 'digest is not an object';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.day ?? '') || typeof d.complete !== 'boolean') return 'digest has an unexpected shape';
-  if (!Array.isArray(d.sent) || !d.sent.every((n) => Number.isInteger(n) && n > 0)) return 'digest.sent is not a list of PR numbers';
+  if (!DAY.test(d.day ?? '') || typeof d.listed !== 'boolean' || !count(d.sent) || !count(d.tries)) return 'digest has an unexpected shape';
+  if (d.failedDay !== undefined && !DAY.test(d.failedDay)) return 'digest has an unexpected shape';
+  if (!Array.isArray(d.pending) || !d.pending.every((p) => p && Number.isInteger(p.pr) && p.pr > 0 && DAY.test(p.day ?? '') && (p.hours === null || count(p.hours)))) return 'digest.pending is not a list of listed PRs';
   return null;
 }
