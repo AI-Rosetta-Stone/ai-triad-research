@@ -11,8 +11,9 @@
     DETECTION ONLY. Never commits, deletes, stashes, or syncs anything in either checkout.
 
     Per checkout:
-      - `git fetch` (best-effort; a failed fetch degrades that checkout to Alarm=$true,
-        QueryError set — never silently skipped as if clean);
+      - `git fetch` (a failed or timed-out fetch sets Alarm=$true and QueryError, and the check goes
+        on against the last-known origin/main; t/2965);
+      - uncommitted paths that no longer exist are listed in MissingPaths and alarm;
       - `git status --porcelain -z` (NUL-separated, rename-aware) to split tracked-modified
         vs untracked paths;
       - the OLDEST mtime among those paths, read via the `\\?\` long-path prefix (t/4005: one
@@ -68,20 +69,12 @@ $verdictScript = Join-Path $PSScriptRoot 'DataCheckoutDriftVerdict.ps1'
 if (Test-Path $verdictScript) { . $verdictScript }
 
 function Invoke-GitBounded {
-    # Mirrors check-shared-drift.ps1's Invoke-Git (Start-Job + timeout), with a longer default
-    # timeout: these two checkouts are 3.6-15 GB, materially larger than the code checkout.
-    # Fine for ordinary line-based git output (rev-list counts, diff --name-only); NOT used for
-    # `status -z`, whose NUL separators PowerShell's text pipeline does not preserve — see
-    # Invoke-GitRawBytes below.
+    # Line-based output (rev-list counts, diff --name-only). NOT used for `status -z`, whose NUL separators need the raw bytes. t/2965: returns
+    # { Lines; Failure } so that a failed or timed-out call is told apart from a call that printed nothing.
     param([string[]]$GitArgs, [int]$TimeoutMs = 20000)
-    try {
-        $job = Start-Job { & git @using:GitArgs 2>$null }
-        $completed = Wait-Job $job -Timeout ([int]($TimeoutMs / 1000))
-        if (-not $completed) { Remove-Job $job -Force; return $null }
-        $out = Receive-Job $job
-        Remove-Job $job
-        return $out
-    } catch { return $null }
+    $r = Invoke-GitRawBytes -GitArgs $GitArgs -TimeoutMs $TimeoutMs
+    $lines = if ($r.Failure) { @() } else { @([System.Text.Encoding]::UTF8.GetString($r.Bytes) -split "`r?`n" | Where-Object { $_ }) }
+    [PSCustomObject]@{ Lines = $lines; Failure = $r.Failure }
 }
 
 function Invoke-GitRawBytes {
@@ -96,7 +89,7 @@ function Invoke-GitRawBytes {
     # StandardOutput.BaseStream, bypassing PowerShell's string conversion entirely until this
     # function's own caller explicitly UTF8-decodes the bytes.
     #
-    # Returns a WRAPPER object { Bytes; TimedOut; Error }, never a raw byte[] — a SECOND
+    # Returns a WRAPPER object { Bytes; Failure }, never a raw byte[] — a SECOND
     # live-fire bug (t/4005): a clean checkout (zero uncommitted files) makes git print ZERO
     # bytes, and `return $ms.ToArray()` on an EMPTY array COLLAPSES TO $null across the
     # function-return boundary (the same "empty array -> $null" gotcha documented in
@@ -116,10 +109,11 @@ function Invoke-GitRawBytes {
         $proc = [System.Diagnostics.Process]::Start($psi)
         $ms = [System.IO.MemoryStream]::new()
         $copyTask = $proc.StandardOutput.BaseStream.CopyToAsync($ms)
+        $errTask = $proc.StandardError.ReadToEndAsync()   # drained, or a chatty git blocks on a full pipe
         $exited = $proc.WaitForExit($TimeoutMs)
         if (-not $exited) {
-            try { $proc.Kill() } catch { }
-            return [PSCustomObject]@{ Bytes = $null; TimedOut = $true; Error = $null }
+            try { $proc.Kill($true) } catch { }
+            return [PSCustomObject]@{ Bytes = $null; Failure = "timed out after $([int]($TimeoutMs / 1000)) s" }
         }
         # PowerShell gotcha guard (found live-fire, t/4005): Task.Wait(int) RETURNS A BOOL
         # (did it complete within the timeout) — an unassigned/unsuppressed expression
@@ -128,9 +122,13 @@ function Invoke-GitRawBytes {
         # collection: the caller's "byte array" silently gained a leading literal "True"
         # element, corrupting every downstream offset. Must assign-away, not just call.
         $null = $copyTask.Wait([int]$TimeoutMs)
-        return [PSCustomObject]@{ Bytes = [byte[]]$ms.ToArray(); TimedOut = $false; Error = $null }
+        if ($proc.ExitCode -ne 0) {
+            $said = if ($errTask.Wait(5000)) { ($errTask.Result -split "`r?`n" | Where-Object { $_ } | Select-Object -First 1) } else { '' }
+            return [PSCustomObject]@{ Bytes = $null; Failure = "failed (exit $($proc.ExitCode)): $said" }
+        }
+        return [PSCustomObject]@{ Bytes = [byte[]]$ms.ToArray(); Failure = $null }
     } catch {
-        return [PSCustomObject]@{ Bytes = $null; TimedOut = $false; Error = $_.Exception.Message }
+        return [PSCustomObject]@{ Bytes = $null; Failure = "could not run: $($_.Exception.Message)" }
     } finally {
         if ($proc) { try { $proc.Dispose() } catch { } }
     }
@@ -180,6 +178,8 @@ function Get-FileMtimeLongPath {
     # Linux CI. Only Windows needs or understands the \\?\ prefix.
     param([string]$FullPath)
     try {
+        # t/2965: a path that is not there gets NO mtime; GetLastWriteTimeUtc would answer 1601 for it.
+        if (-not (Test-Path -LiteralPath $FullPath)) { return $null }
         $p = $FullPath
         if ($IsWindows -or -not (Test-Path variable:IsWindows)) {
             $p = $p -replace '/', '\'
@@ -211,6 +211,7 @@ foreach ($name in $Checkouts.Keys) {
         QueryError      = $null
         ProtectedWip    = @()
         SyncReason      = $null
+        MissingPaths    = @()
     }
     try {
         if (-not (Test-Path -LiteralPath $root)) {
@@ -220,15 +221,13 @@ foreach ($name in $Checkouts.Keys) {
             continue
         }
 
-        # Best-effort fetch — a FAILED fetch does not skip the rest of the check (status/ahead/
-        # behind can still be computed against the last-known origin ref), but it DOES mean the
-        # behind/ahead/incoming numbers may be stale, so fold it into QueryError as a visible
-        # degradation rather than a silent "fetch skipped, continuing as if current."
-        Invoke-GitBounded -GitArgs @('-C', $root, 'fetch', '--quiet', 'origin', 'main') -TimeoutMs 60000 | Out-Null
-        # Fetch failure is NOT detected from its own exit code (Start-Job does not propagate
-        # $LASTEXITCODE to this scope) — it is detected structurally below: if origin/main is
-        # unresolvable, the ahead/behind rev-list calls return non-numeric output and that arm
-        # fails the checkout closed (QueryError), which also covers "fetch never ran at all."
+        # A FAILED fetch does not skip the rest of the check (status/ahead/behind are still computed against the last-known origin/main), but it
+        # alarms and sets QueryError: those numbers may be stale (t/2965: an existing origin/main used to hide the failure completely).
+        $fetch = Invoke-GitBounded -GitArgs @('-C', $root, 'fetch', '--quiet', 'origin', 'main') -TimeoutMs 60000
+        if ($fetch.Failure) {
+            $checkoutResult.Alarm = $true
+            $checkoutResult.QueryError = "git fetch $($fetch.Failure)"
+        }
 
         # -c core.quotePath=false (t/3634 lesson, reused): a filename containing a shell
         # metacharacter or control byte comes back LITERAL, not octal-quoted, so it round-trips
@@ -236,9 +235,9 @@ foreach ($name in $Checkouts.Keys) {
         # comparison against git's quoted form. -z itself needs the raw-bytes capture
         # (Invoke-GitRawBytes), never Invoke-GitBounded — see that function's comment.
         $statusResult = Invoke-GitRawBytes -GitArgs @('-C', $root, '-c', 'core.quotePath=false', 'status', '--porcelain', '-z', '--untracked-files=all') -TimeoutMs 60000
-        if ($statusResult.TimedOut -or $null -ne $statusResult.Error) {
+        if ($statusResult.Failure) {
             $checkoutResult.Alarm = $true
-            $checkoutResult.QueryError = if ($statusResult.TimedOut) { 'git status query timed out' } else { "git status query failed: $($statusResult.Error)" }
+            $checkoutResult.QueryError = (@($checkoutResult.QueryError, "git status $($statusResult.Failure)") | Where-Object { $_ }) -join '; '
             $results.Add($checkoutResult); $overallAlarm = $true
             continue
         }
@@ -260,40 +259,48 @@ foreach ($name in $Checkouts.Keys) {
         # old (see $oldestMtime staying $null below).
         $oldestMtime = $null
         $oldestPath = $null
+        $missing = [System.Collections.Generic.List[string]]::new()
         foreach ($relPath in @($tracked + $untracked)) {
             $full = Join-Path $root $relPath
+            if (-not (Test-Path -LiteralPath $full)) { $missing.Add($relPath); continue }
             $mt = Get-FileMtimeLongPath -FullPath $full
             if ($null -ne $mt -and ($null -eq $oldestMtime -or $mt -lt $oldestMtime)) { $oldestMtime = $mt; $oldestPath = $relPath }
         }
+        $checkoutResult.MissingPaths = @($missing)
 
         $aheadRaw = Invoke-GitBounded -GitArgs @('-C', $root, 'rev-list', '--count', 'origin/main..HEAD')
         $behindRaw = Invoke-GitBounded -GitArgs @('-C', $root, 'rev-list', '--count', 'HEAD..origin/main')
-        $aheadKnown = ($aheadRaw -match '^\d+$')
-        $behindKnown = ($behindRaw -match '^\d+$')
+        $aheadKnown = (-not $aheadRaw.Failure -and "$($aheadRaw.Lines)" -match '^\d+$')
+        $behindKnown = (-not $behindRaw.Failure -and "$($behindRaw.Lines)" -match '^\d+$')
         if (-not $aheadKnown -or -not $behindKnown) {
-            # origin/main unresolvable (fetch truly failed and there was never a prior origin/main,
-            # or the remote ref is gone) — fail closed rather than silently treating as 0/0 (current).
+            # origin/main unresolvable — fail closed rather than silently treating as 0/0 (current).
             $checkoutResult.Alarm = $true
-            $checkoutResult.QueryError = "could not resolve ahead/behind against origin/main (fetch may have failed) — ahead raw='$aheadRaw' behind raw='$behindRaw'"
+            $why = "could not resolve ahead/behind against origin/main — ahead: $($aheadRaw.Failure ?? "$($aheadRaw.Lines)"); behind: $($behindRaw.Failure ?? "$($behindRaw.Lines)")"
+            $checkoutResult.QueryError = (@($checkoutResult.QueryError, $why) | Where-Object { $_ }) -join '; '
             $results.Add($checkoutResult); $overallAlarm = $true
             continue
         }
-        $ahead = [int]$aheadRaw
-        $behind = [int]$behindRaw
+        $ahead = [int]"$($aheadRaw.Lines)"
+        $behind = [int]"$($behindRaw.Lines)"
         $checkoutResult.Ahead = $ahead
         $checkoutResult.Behind = $behind
 
         $incomingPaths = @()
         if ($behind -gt 0) {
-            $incomingRaw = Invoke-GitBounded -GitArgs @('-C', $root, 'diff', '--name-only', 'HEAD', 'origin/main')
-            $incomingPaths = @($incomingRaw | Where-Object { $_ } | ForEach-Object { ($_ -replace '\\', '/').Trim() })
+            $incoming = Invoke-GitBounded -GitArgs @('-C', $root, '-c', 'core.quotePath=false', 'diff', '--name-only', 'HEAD', 'origin/main')
+            if ($incoming.Failure) {
+                # Without the incoming set no collision can be seen: say so, never "no intersection".
+                $checkoutResult.Alarm = $true
+                $checkoutResult.QueryError = (@($checkoutResult.QueryError, "git diff $($incoming.Failure)") | Where-Object { $_ }) -join '; '
+            }
+            $incomingPaths = @($incoming.Lines | ForEach-Object { ($_ -replace '\\', '/').Trim() })
         }
 
         if (Get-Command Get-DataCheckoutDriftVerdict -ErrorAction SilentlyContinue) {
             $v = Get-DataCheckoutDriftVerdict -Name $name -TrackedModified $tracked -Untracked $untracked `
                 -OldestUncommittedMtime $oldestMtime -OldestUncommittedPath $oldestPath -Ahead $ahead -Behind $behind -IncomingPaths $incomingPaths `
                 -Now $Now -AgeThresholdHours $AgeThresholdHours -ProtectedPaths $ProtectedPaths
-            $checkoutResult.Alarm = $v.Alarm
+            $checkoutResult.Alarm = $checkoutResult.Alarm -or $v.Alarm
             $checkoutResult.Reasons = $v.Reasons
             $checkoutResult.AgeHours = $v.AgeHours
             $checkoutResult.Intersects = $v.Intersects
@@ -318,8 +325,13 @@ foreach ($name in $Checkouts.Keys) {
                 $checkoutResult.SyncReason = "protected WIP (pov-tag review in progress) — route to $([string]::Join(', ', $owners)), do not sync/restore"
             }
             $hasWork = (($tracked.Count + $untracked.Count) -gt 0)
-            $checkoutResult.Alarm = $hasWork -or $ahead -gt 0 -or $behind -gt 0
+            $checkoutResult.Alarm = $checkoutResult.Alarm -or $hasWork -or $ahead -gt 0 -or $behind -gt 0
             $checkoutResult.Reasons = @('DataCheckoutDriftVerdict.ps1 missing — conservative fallback')
+        }
+        if ($missing.Count -gt 0) {
+            # Their age cannot be known, so they alarm whatever the age of the files that do exist.
+            $checkoutResult.Alarm = $true
+            $checkoutResult.Reasons = @($checkoutResult.Reasons) + "$($missing.Count) uncommitted path(s) deleted or missing: $((@($missing) | Select-Object -First 20) -join ', ') (age unknown)"
         }
     } catch {
         $checkoutResult.Alarm = $true
