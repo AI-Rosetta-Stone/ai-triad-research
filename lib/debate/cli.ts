@@ -25,6 +25,7 @@ import { formatSituationDebateContext } from './prompts.js';
 import { FlightRecorder, getGlobalRecorder, setGlobalRecorder, RECORDER_CAPACITY_DEFAULT } from '../flight-recorder/index.js';
 import { generateSlug, formatDebateMarkdown, buildDiagnosticsOutput, buildHarvestOutput } from './formatters.js';
 import { ActionableError } from './errors.js';
+import { cliOutputSlug } from './debateSidecarFiles.js';
 import { runExploreFirstPipeline } from './explorationPreset.js';
 import { resolvePoverInfo } from './soulDocLoader.js';
 import { validateSeatTagsConfig, loadSoulOverrides, buildSoulOverrideResolver, validateNoSeatConflict, type CLISeatTags, type CLISoulOverrides } from './cli.helpers.js';
@@ -516,7 +517,7 @@ async function main(): Promise<void> {
   };
 
   // Prepare output paths early so the snapshot callback can write partial files
-  const slug = config.slug ?? generateSlug(config.name ?? topic);
+  const slug = cliOutputSlug(config.slug ?? generateSlug(config.name ?? topic)); // t/2996
   const dataRoot = resolveDataRoot(repoRoot);
   const outputDir = path.resolve(config.outputDir ?? path.join(dataRoot, 'debates'));
   try {

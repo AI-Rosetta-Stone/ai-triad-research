@@ -8,7 +8,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { listDebateSessionsIndexed } from './debateIndex.js';
-import { isDebateSidecarFile } from './debateSidecarFiles.js';
+import { isDebateSidecarFile, cliOutputSlug } from './debateSidecarFiles.js';
 
 let dir: string;
 
@@ -88,5 +88,20 @@ describe('listDebateSessionsIndexed leaves other files alone (t/2970)', () => {
     put('cli-runs/other-debate.json', debate('d'));
     expect(ids()).toEqual(['c', 'd', 's']);
     expect(tree()).toEqual(['cli-runs', 'debate-c.json', 'debate-d.json', 'debate-s.json']);
+  });
+});
+
+describe('cliOutputSlug (t/2996)', () => {
+  it('keeps a CLI run whose slug starts debate- listable, and its companion files out of the list', () => {
+    const slug = cliOutputSlug('debate-on-licensing');
+    expect(slug).toBe('run-debate-on-licensing');
+    put(`${slug}-debate.json`, debate('s1'));
+    put(`${slug}-diagnostics.json`, { id: 's1' });
+    expect(ids()).toEqual(['s1']);
+    expect(tree()).toEqual(['debate-s1.json', `${slug}-diagnostics.json`]);
+  });
+
+  it('leaves every other slug as it was', () => {
+    expect(cliOutputSlug('licensing-debate')).toBe('licensing-debate');
   });
 });
