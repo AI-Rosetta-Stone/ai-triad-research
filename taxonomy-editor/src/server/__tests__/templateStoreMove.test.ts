@@ -3,8 +3,8 @@
 // @vitest-environment node
 
 /**
- * t/2948: uploaded brief templates were kept in the brief-exports container, which deletes after 30 days. They now live in user content, the old copy is still
- * read until the one-time copy has run, DELETE clears both, and a template with no file is neither listed nor silently replaced by the default one.
+ * t/2948: uploaded brief templates were kept in the brief-exports container, which deletes after 30 days. They now live in user content only (the old
+ * container held none at the recount after that release), and a template with no file is neither listed nor silently replaced by the default one.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -67,25 +67,25 @@ describe('brief templates move from brief-exports to user content (t/2948)', () 
     expect(fs.existsSync(dir('old'))).toBe(false);
   });
 
-  it('still lists and loads a template that is only in the old container, alongside a new one', async () => {
+  it('does not read the old container', async () => {
     seedOld('a');
     await saveTemplate(rec('b', 'new b'), Buffer.from([2]));
-    expect((await listTemplates()).map((t) => t.templateId).sort()).toEqual(['a', 'b']);
-    expect(await loadTemplateBytes('a')).toEqual(Buffer.from([1]));
-  });
-
-  it('delete removes both copies, so the template does not come back', async () => {
-    seedOld('a', 'b');
-    await saveTemplate(rec('a', 'new a'), Buffer.from([2]));
-    await deleteTemplate('a');
-    expect([has('old', 'a'), has('new', 'a')]).toEqual([false, false]);
     expect((await listTemplates()).map((t) => t.templateId)).toEqual(['b']);
     await expect(loadTemplateBytes('a')).rejects.toThrow('was not found');
   });
 
+  it('delete removes the template from the list and the store', async () => {
+    await saveTemplate(rec('a', 'a'), Buffer.from([1]));
+    await saveTemplate(rec('b', 'b'), Buffer.from([2]));
+    await deleteTemplate('a');
+    expect([has('new', 'a'), has('new', 'b')]).toEqual([false, true]);
+    expect((await listTemplates()).map((t) => t.templateId)).toEqual(['b']);
+  });
+
   it('hides a listed template whose file is gone, and refuses to load it rather than use the default', async () => {
-    seedOld('gone', 'kept');
-    fs.rmSync(path.join(dir('old'), 'template-gone'), { recursive: true });
+    await saveTemplate(rec('gone', 'gone'), Buffer.from([1]));
+    await saveTemplate(rec('kept', 'kept'), Buffer.from([1]));
+    fs.rmSync(path.join(dir('new'), 'template-gone'), { recursive: true });
     expect((await listTemplates()).map((t) => t.templateId)).toEqual(['kept']);
     await expect(loadTemplateBytes('gone')).rejects.toThrow('was not found');
   });
