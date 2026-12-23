@@ -660,7 +660,8 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the CHECKOUT f
         $r.Log | Should -Match 'the sweep needs its 1100 s limit'
         $r.Log | Should -Not -Match 'sweep: ARGS|stage node'
     }
-    It 'a STALE index.lock is swept and the retried checkout succeeds: current code, not old' {
+    # Windows only: the sweep removes nothing where git process start times cannot be read (Get-GitProcessStarts), and these wrappers are Windows scheduled tasks
+    It 'a STALE index.lock is swept and the retried checkout succeeds: current code, not old' -Skip:(-not $IsWindows) {
         $lock = New-Lock $script:F 'index.lock' 1500
         $r = Invoke-Tick $script:F $script:S
         $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
@@ -672,7 +673,7 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the CHECKOUT f
         $lock = New-Lock $script:F 'index.lock'
         $r = Invoke-Tick $script:F $script:S
         $r.Exit | Should -Be 1 -Because $r.Log
-        $r.Log | Should -Match 'left .*index\.lock alone'
+        $r.Log | Should -Match $(if ($IsWindows) { 'left .*index\.lock alone' } else { 'not sweeping 1 lock file' })
         $r.Log | Should -Match 'damaged: a lock file is present.*index\.lock'
         $r.Log | Should -Not -Match 'sweep: ARGS'
         Test-Path -LiteralPath $lock | Should -BeTrue

@@ -53,7 +53,8 @@ Describe '<_>: a checkout that fails on a lock' -ForEach $script:Wrappers {
         Remove-Item -LiteralPath $script:log -Force -ErrorAction SilentlyContinue
     }
 
-    It 'a STALE index.lock is swept and the checkout retried once, successfully' {
+    # Windows only: the sweep removes nothing where git process start times cannot be read (Get-GitProcessStarts), and these wrappers are Windows scheduled tasks
+    It 'a STALE index.lock is swept and the checkout retried once, successfully' -Skip:(-not $IsWindows) {
         $r = New-Repo
         [IO.File]::WriteAllText($r.Lock, ''); (Get-Item -LiteralPath $r.Lock -Force).LastWriteTimeUtc = [datetime]::UtcNow.AddDays(-1)
         { $ErrorActionPreference = 'Stop'; Invoke-WorktreeCheckout -Dir $r.Wt } | Should -Not -Throw
@@ -67,7 +68,7 @@ Describe '<_>: a checkout that fails on a lock' -ForEach $script:Wrappers {
         [IO.File]::WriteAllText($r.Lock, '')
         { $ErrorActionPreference = 'Stop'; Invoke-WorktreeCheckout -Dir $r.Wt } | Should -Throw '*checkout*failed*'
         Test-Path -LiteralPath $r.Lock | Should -BeTrue
-        Get-Content -LiteralPath $script:log -Raw | Should -Match 'left .*index\.lock alone'
+        Get-Content -LiteralPath $script:log -Raw | Should -Match $(if ($IsWindows) { 'left .*index\.lock alone' } else { 'not sweeping 1 lock file' })
         Get-CheckoutRuns | Should -Be 2
         [string](Invoke-TestGit $r.Wt @('rev-parse', 'HEAD')) | Should -Be $r.First
     }
