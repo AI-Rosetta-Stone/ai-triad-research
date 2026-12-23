@@ -1404,7 +1404,7 @@ test('Quality p/119#401 (3): the clock-skew edge: a lock dated exactly FF_CLOCK_
 
 // ---- t/3001 (TL ruling t/3001#2): the repair may finish at an EARLIER landed commit; REAL git in a temporary repository ----
 // seed: one -> two -> three on origin/main. The clone is at 'one' with its index and tree at 'two' (a pull the hook refused, then main moved on).
-function laggingRepo({ moveOn = true } = {}) {
+function laggingRepo({ moveOn = true, mid = false } = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ff3001-'));
   const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const origin = path.join(base, 'origin.git'); const seed = path.join(base, 'seed'); const clone = path.join(base, 'clone');
@@ -1417,11 +1417,12 @@ function laggingRepo({ moveOn = true } = {}) {
   };
   const one = commit({ 'f.txt': 'one\n' }, 'one');
   execFileSync('git', ['clone', '-q', '-c', 'core.autocrlf=false', origin, clone]);
+  const between = mid ? commit({ 'm.txt': 'm\n' }, 'between') : null;
   const two = commit({ 'f.txt': 'two\n', 'g.txt': 'g\n' }, 'two');
   g(clone, 'fetch', '-q', 'origin');
   g(clone, 'read-tree', '-m', '-u', one, two);
   const three = moveOn ? commit({ 'f.txt': 'three\n', 'h.txt': 'h\n' }, 'three') : null;
-  return { base, clone, g, commit, one, two, three };
+  return { base, clone, g, commit, one, between, two, three };
 }
 async function goReal(r, { duringWait } = {}) {
   const app = fakeApp(); const logs = [];
@@ -1484,6 +1485,13 @@ test('t/3001 REAL git: the index changing during the wait to ANOTHER landed comm
   assert.equal(out.exit, 3); assert.match(out.reasons[0], /^heal-target-changed: /); assert.equal(headOf(r), r.one);
 }));
 
+test('t/3001#17 REAL git: HEAD moving during the wait stops the run even though the heal target is the same', () => withRepo({ mid: true }, async (r) => {
+  const { out, app } = await goReal(r, { duringWait: () => { r.g(r.clone, 'update-ref', 'refs/heads/main', r.between); } });
+  assert.equal(out.exit, 3, JSON.stringify(out)); assert.equal(out.action, 'stopped'); assert.match(out.reasons[0], /^head-changed: /);
+  assert.equal(headOf(r), r.between, 'the run moved nothing');
+  assert.ok(sends(app).some((c) => /STOPPED at the re-check: head-changed: /.test(c.input.body)));
+}));
+
 test('t/3001 REAL git: output over 1 MiB (Node\'s default limit) is read; output over the tool\'s own limit stops the run and names the command', () => withRepo({}, async (r) => {
   const long = 'u'.repeat(180);
   fs.mkdirSync(path.join(r.clone, 'many'));
@@ -1531,9 +1539,10 @@ test('t/3001#7 REAL git: a merge that writes the files and index and is then ref
 }));
 
 test('t/3001#7 REAL git: when the state cannot be re-read the report says COULD NOT BE READ, and claims nothing', () => withRepo({}, async (r) => {
-  const { out } = await goShim(r, (git) => { let merged = false; return (args, env) => { if (merged && !isMerge(args)) throw Object.assign(new Error('x'), { stderr: 'fatal: index file corrupt' }); const x = git(args, env); if (isMerge(args)) merged = true; return x; }; });
+  const { out, app } = await goShim(r, (git) => { let merged = false; return (args, env) => { if (merged && !isMerge(args)) throw Object.assign(new Error('x'), { stderr: 'fatal: index file corrupt' }); const x = git(args, env); if (isMerge(args)) merged = true; return x; }; });
   assert.equal(out.action, 'partial'); assert.equal(out.after, null);
   assert.match(out.state, /HEAD: COULD NOT BE READ \(fatal: index file corrupt\); index: COULD NOT BE READ/);
+  assert.match(bodies(app), /\(HEAD unreadable\), NOT confirmed at origin\/main/); assert.ok(!/NOT at origin\/main/.test(bodies(app)), 'an unread HEAD proves nothing about where it is');
 }));
 
 test('t/3001#7 REAL git: a git output over the limit stops run() itself: no notice, no move, no merge, and the reason names the command', () => withRepo({}, async (r) => {
@@ -1547,16 +1556,16 @@ test('t/3001#7 REAL git: a git output over the limit stops run() itself: no noti
 }));
 
 test('t/3001 REAL git: the checkout restored or pulled DURING a repair\'s notice: the run stops; it never does a full fast-forward under a "only HEAD moves" notice', async () => {
-  for (const [name, change] of [
-    ['the tree restored to HEAD', (r) => r.g(r.clone, 'read-tree', '--reset', '-u', r.one)],
-    ['someone completed the fast-forward', (r) => r.g(r.clone, 'merge', '--ff-only', '-q', r.two)],
+  for (const [name, reason, change] of [
+    ['the tree restored to HEAD', 'repair-no-longer-needed', (r) => r.g(r.clone, 'read-tree', '--reset', '-u', r.one)],
+    ['someone completed the fast-forward', 'head-changed', (r) => r.g(r.clone, 'merge', '--ff-only', '-q', r.two)],
   ]) {
     await withRepo({}, async (r) => {
       let headAfterChange;
       const { out, app } = await goReal(r, { duringWait: () => { change(r); headAfterChange = headOf(r); } });
-      assert.equal(out.exit, 3, name + ' ' + JSON.stringify(out)); assert.match(out.reasons[0], /^repair-no-longer-needed: /, name);
+      assert.equal(out.exit, 3, name + ' ' + JSON.stringify(out)); assert.ok(out.reasons[0].startsWith(reason + ': '), name + ': ' + out.reasons[0]);
       assert.equal(headOf(r), headAfterChange, name + ': the run moved HEAD'); assert.notEqual(headOf(r), r.three, name);
-      assert.ok(sends(app).some((c) => /STOPPED at the re-check: repair-no-longer-needed/.test(c.input.body)), name);
+      assert.ok(sends(app).some((c) => c.input.body.includes('STOPPED at the re-check: ' + reason)), name);
     });
   }
 });

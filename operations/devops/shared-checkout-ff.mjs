@@ -489,8 +489,9 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
   // t/3001: a run noticed as a repair ('only HEAD moves, to that commit') must still BE that repair. If the tree was restored or pulled during the wait, v2 is the plain safe case, which would
   // fast-forward to the newest main under the narrower notice; the reverse (a pull refused during a plain run's wait) changes what was noticed too: stop either way.
   // A changed index that equals ANOTHER landed commit stops as well; main merely moving changes none of this.
-  if (v.heal !== v2.heal || (v.heal && again.healAt !== facts.healAt)) {
-    const why = v.heal && !v2.heal ? 'repair-no-longer-needed: the checkout changed during the wait; run again'
+  const headMoved = again.head !== facts.head; // t/3001#17: the notice named the starting HEAD too, even when the heal target is unchanged
+  if (headMoved || v.heal !== v2.heal || (v.heal && again.healAt !== facts.healAt)) {
+    const why = headMoved ? `head-changed: ${short(facts.head)} → ${short(again.head)} during the wait; run again` : v.heal && !v2.heal ? 'repair-no-longer-needed: the checkout changed during the wait; run again'
       : !v.heal ? 'repair-now-needed: the checkout changed during the wait; run again' : `heal-target-changed: ${short(facts.healAt)} → ${short(again.healAt)}`;
     await pingLead(`Shared-checkout fast-forward (t/604) STOPPED at the re-check: ${why}. The notice described ${v.heal ? 'a repair only' : 'a plain fast-forward'}. Not fast-forwarding.`);
     return { exit: 3, action: 'stopped', reasons: [why], notices };
@@ -564,7 +565,7 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
     healWarn = `WARN: the shared checkout's index and tree already equalled ${short(first)}${first !== again.target ? ` (an earlier landed commit; origin/main was ${short(again.target)})` : ''} (an earlier pull was refused at the ref update; HEAD lagged): healed by a ref-only fast-forward${refusal ? `; the guard log's last ref-update refusal: ${refusal}` : '; no ref-update refusal line in the guard log in the last hour'}`;
     console.warn(healWarn);
   }
-  const reached = partial ? `${short(again.head)} → ${after ? short(after) : '(HEAD unreadable)'}, NOT at origin/main (${partial.join('; ')}). State now, re-read: ${state}` : `${short(again.head)} → ${short(after)} = origin/main (${again.behind} commits)`;
+  const reached = partial ? `${short(again.head)} → ${after ? short(after) : '(HEAD unreadable)'}, ${after ? 'NOT at' : 'NOT confirmed at'} origin/main (${partial.join('; ')}). State now, re-read: ${state}` : `${short(again.head)} → ${short(after)} = origin/main (${again.behind} commits)`;
   const body = `**Shared checkout fast-forwarded (t/604, TL standing rule p/9#583).** ${reached}. ` +
     `Notice ${noticeMinutes} min: ${notices.map((n) => n.ping).join(', ')}; no hold. ` +
     (v2.heal ? `${healWarn}. Re-checked just before: on main, 0 ahead, worktree == index == that commit's tree, no locks.` : 'Re-checked just before: on main, 0 ahead, no tracked mods, no collisions, no locks.') +
