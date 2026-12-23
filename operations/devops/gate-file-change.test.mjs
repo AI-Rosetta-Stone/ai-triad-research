@@ -77,7 +77,7 @@ test('t/2815#8: the camp-literal baseline is a gate file (the t/543 boundary, wi
   const baseline = 'lib/eslint-rules/camp-literal-baseline.json';
   assert.equal(isGateFile(baseline), true, 'the baseline moves what the camp-literal check allows');
   assert.equal(CODE_UNDER_TEST.includes(baseline), false, 'never both protected and code under test');
-  // effect on routing and approval: a PR that changes the baseline is refused without a gate-change review; the runner test alone is not
+  // effect on routing and approval: a PR that changes the baseline is refused without a gate-change review
   const files = (paths) => ({ paths, expectedCount: paths.length, listedCount: paths.length });
   const withBaseline = gateFileChangeVerdict({ files: files([baseline, 'lib/eslint-rules/x.ts']), headSha: 'a'.repeat(40), override: null });
   assert.deepEqual([withBaseline.allow, withBaseline.reason, withBaseline.gateFiles], [false, 'gate_files_no_override', [baseline]]);
