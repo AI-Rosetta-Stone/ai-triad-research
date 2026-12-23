@@ -46,7 +46,7 @@ describe('the delete log line for user files (t/3009)', () => {
     delete process.env.AI_TRIAD_DATA_ROOT;
     setBriefExportBackend(undefined as unknown as StorageBackend);
     resetUserContentBackendForTests();
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // Windows: a background index write can still be landing
   });
 
   it('a delete without an intent writes exactly this line', async () => {

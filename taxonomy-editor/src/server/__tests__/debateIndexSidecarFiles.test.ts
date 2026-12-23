@@ -75,7 +75,7 @@ describe.each(['filesystem', 'blob'] as const)('the debate scan leaves comments 
   afterEach(() => {
     delete process.env.AI_TRIAD_DATA_ROOT;
     resetUserContentBackendForTests();
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // Windows: a background index write can still be landing
   });
 
   const comments = (): Promise<unknown> => saveDebateComments('d1', { _schema_version: '1', debateId: 'd1', comments: [{ id: 'c1', text: 'mine' }] });

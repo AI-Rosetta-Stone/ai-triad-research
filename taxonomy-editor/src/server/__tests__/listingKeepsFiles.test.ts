@@ -43,7 +43,7 @@ describe('listing a user store removes and changes nothing (t/3008)', () => {
     delete process.env.AI_TRIAD_DATA_ROOT;
     setBriefExportBackend(undefined as unknown as StorageBackend);
     resetUserContentBackendForTests();
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // Windows: a background index write can still be landing
   });
 
   it.each([
