@@ -15,9 +15,13 @@ export async function runDocumentAnalysis(engine: DebateEngineInternals): Promis
   engine.progress('analysis', undefined, 'Analyzing document claims');
 
   const taxonomySample = buildTaxonomySample(engine.taxonomy);
-  const activePovers = engine.config.activePovers.map(
-    p => seatInfoFor(engine.topic)[p]?.pov ?? p, // t/2820
-  );
+  const seats = seatInfoFor(engine.topic); // t/2820
+  const activePovers = engine.config.activePovers.map(p => {
+    const pov = seats[p]?.pov;
+    if (pov) return pov;
+    engine.warn('Document analysis seats', new Error(`Seat "${p}" is not a camp of topic "${engine.topic.id}"`), 'Naming the seat by its key in the analysis prompt');
+    return p;
+  });
   const { prompt, truncationMetrics } = documentAnalysisPrompt(
     engine.config.sourceContent ?? '',
     engine.session.topic.final,

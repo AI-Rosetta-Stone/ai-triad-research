@@ -35,4 +35,56 @@ function selectSweepRuns(runs, headSha) {
 }
 // END select-sweep
 
-export { selectRerunRuns, selectSweepRuns };
+// t/2921: the payload-independent repair (consult-hold-rerun.yml's t/2921 step). The hold label is removed by tier-check with
+// the workflow GITHUB_TOKEN, and GitHub creates no workflow run for a GITHUB_TOKEN-made event, so the repair must resolve the
+// PR from repo state, not the event payload (a tier-check relay/comment run carries main's sha and no PR, t/2921#12). Failed
+// consult-hold-guard runs index the heads; an open PR targeting main WITHOUT the consult-hold label names the PR; a failed guard
+// run of such a head with run_attempt <= maxAttempt is stale and is re-run, at most maxRerunsPerHead per head per scan
+// (t/2921#30.7), so one busy head cannot spend the whole scan budget. Heads whose every failed run is exhausted are reported so
+// a human can look — and a failed guard run on an unheld head can also be a LEGITIMATE red (a T2 PR awaiting Second Opinion
+// clearance fails closed until the clearance lands), so the exhausted report is informational, not an error (SO t/2921#32).
+// Bounded; the guard's fail-closed semantics are untouched.
+// t/3067 (DevOps Lead t/2921#43): the dedup state (seen run ids + the per-head cap) is scan-wide when the caller
+// supplies it, so two open PRs on one head cannot each spend the cap or re-POST a run after an unknown outcome.
+// BEGIN select-stale-hold
+function selectStaleHoldRuns(failedRuns, openPRs, maxAttempt, maxRerunsPerHead = 5, dedup = null) {
+  const byHead = new Map();
+  for (const r of (Array.isArray(failedRuns) ? failedRuns : []).slice(0, 30)) {
+    if (!r || r.status !== 'completed' || r.conclusion !== 'failure') continue;
+    const sha = r.head_sha || '';
+    if (!/^[0-9a-f]{40}$/.test(sha)) continue;
+    if (!byHead.has(sha)) byHead.set(sha, []);
+    byHead.get(sha).push(r);
+  }
+  const rerun = [];
+  // t/3067 (DevOps Lead t/2921#43): the dedup state is SCAN-WIDE when the caller passes it in — two open PRs on one
+  // head must not each spend the per-head cap, and a run id already selected is never selected again after an unknown
+  // outcome. It is recorded here, before the caller sends. Without caller-supplied state the function keeps its own,
+  // so a single-PR call behaves exactly as before.
+  const seen = (dedup && dedup.seen) || new Set();
+  const exhausted = new Set();
+  const takenByHead = (dedup && dedup.takenByHead) || new Map();
+  for (const pr of (Array.isArray(openPRs) ? openPRs : [])) {
+    if (!pr || ((pr.base || {}).ref) !== 'main') continue;
+    const labels = Array.isArray(pr.labels) ? pr.labels : [];
+    if (labels.some((l) => (l || {}).name === 'consult-hold')) continue;
+    const sha = ((pr.head || {}).sha) || '';
+    const runs = byHead.get(sha) || [];
+    if (runs.length === 0) continue;
+    let stale = 0;
+    let taken = takenByHead.get(sha) || 0;
+    for (const r of runs) {
+      if ((r.run_attempt || 1) > maxAttempt) continue;
+      // t/3067: stale counts attempt-eligible runs whether or not dedup has seen them — an exhausted head is a
+      // run_attempt fact, not an artifact of this scan's dedup state.
+      stale += 1;
+      if (taken < maxRerunsPerHead && !seen.has(r.id)) { rerun.push(r.id); seen.add(r.id); taken += 1; }
+    }
+    takenByHead.set(sha, taken);
+    if (stale === 0) exhausted.add(sha);
+  }
+  return { rerun, exhausted: [...exhausted].sort() };
+}
+// END select-stale-hold
+
+export { selectRerunRuns, selectSweepRuns, selectStaleHoldRuns };

@@ -87,7 +87,7 @@ function Add-EmiAliasEntries {
         foreach ($s in (Get-EmiEntitySurfaces -Entity $e -Status $Status)) {
             $m = New-EntityAliasMatcher -Surface $s -Policy $policy -ExactCaseAliases $exactCase      # t/1411: null for a stop surface; t/1920: the record's exact_case_aliases
             if ($null -eq $m) { continue }
-            $AliasEntries.Add([PSCustomObject]@{ EntityRef = $ref; Regex = $m.Regex; Mode = $m.Mode; Surface = $s })
+            $AliasEntries.Add([PSCustomObject]@{ EntityRef = $ref; Regex = $m.Regex; Mode = $m.Mode; Surface = $s; Key = $m.Key })
         }
     }
 }
@@ -233,6 +233,39 @@ function Test-EmiDerivedContainerKey {
     return $Cid -match '^summary:[^#]+#via-'
 }
 
+function Get-EmiAliasBuckets {
+    # Alias entries grouped by their Key word, per haystack (t/3028). Always holds the entries with no key, which every text must be tried against.
+    param([Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[object]]$AliasEntries)
+    $buckets = [pscustomobject]@{
+        Exact       = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[object]]]::new([System.StringComparer]::Ordinal)
+        Insensitive = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[object]]]::new([System.StringComparer]::Ordinal)
+        Always      = [System.Collections.Generic.List[object]]::new()
+    }
+    foreach ($ae in $AliasEntries) {
+        $key = if ($ae.PSObject.Properties['Key']) { [string]$ae.Key } else { '' }
+        if (-not $key) { $buckets.Always.Add($ae); continue }
+        $map = if ($ae.Mode -eq 'exact_case') { $buckets.Exact } else { $buckets.Insensitive }
+        if (-not $map.ContainsKey($key)) { $map[$key] = [System.Collections.Generic.List[object]]::new() }
+        $map[$key].Add($ae)
+    }
+    return $buckets
+}
+
+function Get-EmiApplicableAliases {
+    # The entries that could match this container: those whose Key is a word of its haystack, plus the keyless ones.
+    param($Buckets, [string]$Masked, [string]$Lower)
+    $list = [System.Collections.Generic.List[object]]::new($Buckets.Always)
+    foreach ($side in @(@($Buckets.Exact, $Masked), @($Buckets.Insensitive, $Lower))) {
+        $map = $side[0]
+        if ($map.Count -eq 0) { continue }
+        $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        foreach ($w in [regex]::Matches($side[1], '\w+')) {
+            if ($seen.Add($w.Value) -and $map.ContainsKey($w.Value)) { $list.AddRange($map[$w.Value]) }
+        }
+    }
+    return , $list
+}
+
 function Get-EmiContainerScan {
     <#
     .SYNOPSIS
@@ -245,13 +278,14 @@ function Get-EmiContainerScan {
         [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[object]]$AliasEntries)
     $ScanByCid = [ordered]@{}
     $maskPolicy = Get-EntityAliasPolicy
+    $buckets = Get-EmiAliasBuckets -AliasEntries $AliasEntries
     foreach ($cid in ($Containers.Keys | Sort-Object)) {
         $nfc = [string]$Containers[$cid]
         $masked = Get-EntityMaskedText -Text $nfc -Policy $maskPolicy      # t/1721: node/situation ids become U+0001 runs (same length) so no alias matches inside them; quotes still come from $nfc
         $lower = $masked.ToLowerInvariant()
         $sliceable = ($nfc.Length -eq $lower.Length)
         $candidates = [System.Collections.Generic.List[object]]::new()
-        foreach ($ae in $AliasEntries) {
+        foreach ($ae in (Get-EmiApplicableAliases -Buckets $buckets -Masked $masked -Lower $lower)) {
             $hay = if ($ae.Mode -eq 'exact_case') { $masked } else { $lower }      # t/1411: exact-case surfaces match the text as written (t/1721: with the id masks applied)
             $aeSurface = if ($ae.PSObject.Properties['Surface']) { [string]$ae.Surface } else { '' }
             foreach ($mt in $ae.Regex.Matches($hay)) {
@@ -272,7 +306,8 @@ function Read-EmiExistingIndex {
     $state = [pscustomobject]@{ ById = @{}; LastModified = $null }
     if (-not (Test-Path -LiteralPath $OutPath)) { return $state }
     try {
-        $prior = Get-Content -Raw -LiteralPath $OutPath -Encoding utf8 | ConvertFrom-Json
+        # Preserve-shape: ConvertFrom-Json turns an ISO extracted_at into a DateTime, and it was written back as 'MM/dd/yyyy' (t/2934).
+        $prior = ConvertFrom-JsonPreserveShape -Json (Get-Content -Raw -LiteralPath $OutPath -Encoding utf8)
         if ($prior.PSObject.Properties['last_modified']) { $state.LastModified = [string]$prior.last_modified }
         if ($prior.PSObject.Properties['containers'] -and $prior.containers) {
             foreach ($p in $prior.containers.PSObject.Properties) { $state.ById[$p.Name] = $p.Value }
@@ -338,6 +373,16 @@ function ConvertTo-EmiMentionRecords {
     }
 }
 
+function ConvertTo-EmiIsoTimestamp {
+    # A value written by the date-coercion defect ('MM/dd/yyyy HH:mm:ss', UTC) back to ISO; any other value unchanged.
+    param([string]$Value)
+    $parsed = [datetime]::MinValue
+    if ([datetime]::TryParseExact($Value, 'MM/dd/yyyy HH:mm:ss', [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$parsed)) {
+        return $parsed.ToString("yyyy-MM-ddTHH:mm:ss'Z'", [cultureinfo]::InvariantCulture)
+    }
+    $Value
+}
+
 function Get-EmiReusedExtractedAt {
     # The existing extracted_at when this container's text AND mentions are unchanged, else $null (new/changed).
     param($Existing, [string]$Sha, [object[]]$Mentions)
@@ -345,7 +390,7 @@ function Get-EmiReusedExtractedAt {
     $exMentions = if ($Existing.PSObject.Properties['mentions']) { @($Existing.mentions) } else { @() }
     if ($Existing.PSObject.Properties['text_sha256'] -and [string]$Existing.text_sha256 -eq $Sha -and
         (Test-EmiMentionsEqual $exMentions $Mentions) -and $Existing.PSObject.Properties['extracted_at']) {
-        return [string]$Existing.extracted_at
+        return ConvertTo-EmiIsoTimestamp ([string]$Existing.extracted_at)
     }
     return $null
 }

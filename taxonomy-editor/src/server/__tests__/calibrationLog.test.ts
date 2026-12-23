@@ -54,7 +54,7 @@ describe('calibration log — per-user JSONL', () => {
 
   it('writes to calibration/users/{origin}/calibration-log.jsonl', () => {
     const dp = makeDataPoint({ origin: 'local', debate_id: 'debate-001' });
-    appendCalibrationLog(dp, tmpDir);
+    appendCalibrationLog(dp, tmpDir, 'abcdef012345');
 
     const expected = path.join(tmpDir, 'calibration', 'users', 'local', 'calibration-log.jsonl');
     expect(fs.existsSync(expected)).toBe(true);
@@ -66,7 +66,7 @@ describe('calibration log — per-user JSONL', () => {
 
   it('creates user directory on first write', () => {
     const dp = makeDataPoint({ origin: 'jsnover13-at-gmail-com' });
-    appendCalibrationLog(dp, tmpDir);
+    appendCalibrationLog(dp, tmpDir, 'abcdef012345');
 
     const userDir = path.join(tmpDir, 'calibration', 'users', 'jsnover13-at-gmail-com');
     expect(fs.existsSync(userDir)).toBe(true);
@@ -75,8 +75,8 @@ describe('calibration log — per-user JSONL', () => {
   it('appends multiple entries as separate JSONL lines', () => {
     const dp1 = makeDataPoint({ origin: 'local', debate_id: 'debate-001' });
     const dp2 = makeDataPoint({ origin: 'local', debate_id: 'debate-002' });
-    appendCalibrationLog(dp1, tmpDir);
-    appendCalibrationLog(dp2, tmpDir);
+    appendCalibrationLog(dp1, tmpDir, 'abcdef012345');
+    appendCalibrationLog(dp2, tmpDir, 'abcdef012345');
 
     const logPath = path.join(tmpDir, 'calibration', 'users', 'local', 'calibration-log.jsonl');
     const lines = fs.readFileSync(logPath, 'utf-8').trim().split('\n');
@@ -88,8 +88,8 @@ describe('calibration log — per-user JSONL', () => {
   it('partitions by origin — different users get different files', () => {
     const dp1 = makeDataPoint({ origin: 'local', debate_id: 'debate-001' });
     const dp2 = makeDataPoint({ origin: 'azure-user', debate_id: 'debate-002' });
-    appendCalibrationLog(dp1, tmpDir);
-    appendCalibrationLog(dp2, tmpDir);
+    appendCalibrationLog(dp1, tmpDir, 'abcdef012345');
+    appendCalibrationLog(dp2, tmpDir, 'abcdef012345');
 
     const localPath = path.join(tmpDir, 'calibration', 'users', 'local', 'calibration-log.jsonl');
     const azurePath = path.join(tmpDir, 'calibration', 'users', 'azure-user', 'calibration-log.jsonl');
@@ -104,7 +104,7 @@ describe('calibration log — per-user JSONL', () => {
 
   it('falls back to "local" when origin is empty', () => {
     const dp = makeDataPoint({ origin: '', debate_id: 'debate-001' });
-    appendCalibrationLog(dp, tmpDir);
+    appendCalibrationLog(dp, tmpDir, 'abcdef012345');
 
     const expected = path.join(tmpDir, 'calibration', 'users', 'local', 'calibration-log.jsonl');
     expect(fs.existsSync(expected)).toBe(true);
@@ -112,7 +112,7 @@ describe('calibration log — per-user JSONL', () => {
 
   it('does not write to the old calibration-log.json path', () => {
     const dp = makeDataPoint({ origin: 'local' });
-    appendCalibrationLog(dp, tmpDir);
+    appendCalibrationLog(dp, tmpDir, 'abcdef012345');
 
     const oldPath = path.join(tmpDir, 'calibration', 'calibration-log.json');
     expect(fs.existsSync(oldPath)).toBe(false);

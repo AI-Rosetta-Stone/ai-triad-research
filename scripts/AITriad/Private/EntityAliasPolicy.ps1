@@ -143,5 +143,6 @@ function New-EntityAliasMatcher {
     $tokens = @([regex]::Split($norm, $script:PinnedWhitespaceClass) | Where-Object { $_ -ne '' })
     if ($tokens.Count -eq 0) { return $null }
     $pattern = (($tokens | ForEach-Object { [regex]::Escape($_) }) -join "$script:PinnedWhitespaceClass+")
-    [pscustomobject]@{ Mode = $mode; Regex = [regex]::new("(?<!\w)$pattern(?!\w)") }
+    # Key (t/3028): the surface's first word. The pattern can only match a text that holds it as a whole word; '' for a surface with no word character.
+    [pscustomobject]@{ Mode = $mode; Regex = [regex]::new("(?<!\w)$pattern(?!\w)"); Key = [regex]::Match($norm, '\w+').Value }
 }

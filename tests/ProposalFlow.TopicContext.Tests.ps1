@@ -73,7 +73,8 @@ BeforeAll {
         $script:Asked = $null
         Mock Invoke-AIByUsage -ModuleName AITriad { $script:Asked = $Values.existing_interpretations; [pscustomobject]@{ Text = $script:Decomposition } }
         $file = Join-Path $script:Root 'proposal-1.json'
-        script:Write-FixtureJson $file ([ordered]@{ proposals = @([ordered]@{ action = 'NEW'; suggested_id = 'sit-009'; pov = 'situations'; category = $null; label = 'A new situation'; description = 'What happens.'; rationale = 'r' }) })
+        $topicId = & (Get-Module AITriad) { (Get-AITriadTopicContext).TopicId }   # as Invoke-TaxonomyProposal writes it (t/2975)
+        script:Write-FixtureJson $file ([ordered]@{ topic_id = $topicId; proposals = @([ordered]@{ action = 'NEW'; suggested_id = 'sit-009'; pov = 'situations'; category = $null; label = 'A new situation'; description = 'What happens.'; rationale = 'r' }) })
         $said = @(Approve-TaxonomyProposal -Path $file -ApproveAll -Confirm:$false 6>&1 3>&1 | ForEach-Object { "$_" }) -join "`n"
         @{
             Said   = $said

@@ -9,7 +9,7 @@ import type { DocMetaMap } from '../evidenceFromSummaries.js';
 import { buildStageInput, toPromptJson } from './runTurn-stages.js';
 import { evidenceStage, buildCitationBankStage } from './stage-evidence.js';
 import { briefStage, sanitizeBriefNodeIds } from './stage-brief.js';
-import { planStage } from './stage-plan.js';
+import { planStage, planJsonForLaterStages } from './stage-plan.js';
 import { draftStage } from './stage-draft.js';
 import { preCheckStage } from './stage-precheck.js';
 import { citeStage } from './stage-cite.js';
@@ -85,7 +85,7 @@ function planOrEmpty(planOut: { plan: PlanWorkProduct | undefined; planJson: str
 
 /** Stage 2.1: the PLAN's target_nodes checked against the known node IDs; its JSON is re-serialized only when one changed. */
 function sanitizePlanJson(plan: PlanWorkProduct, planJson: string, knownNodeIds: Set<string>, input: TurnPipelineInput): string {
-  if (sanitizePlanTargetNodes(plan, knownNodeIds, input.label, (input as { debate_id?: string }).debate_id)) planJson = toPromptJson(plan);
+  if (sanitizePlanTargetNodes(plan, knownNodeIds, input.label, (input as { debate_id?: string }).debate_id)) planJson = planJsonForLaterStages(plan);
   return planJson;
 }
 
