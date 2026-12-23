@@ -220,6 +220,17 @@
 .sh-pair-id { white-space: nowrap; }
 
 /* t/989: a claim with no BDI anchor of its own says so, and why; not a button, dashed so it does not read as a link. */
+/* t/3043: the claim restates another camp's view; neutral, the words carry the meaning. */
+.sh-retold-badge {
+  display: inline-block;
+  align-self: flex-start;
+  border: 1px solid var(--border-color, currentColor);
+  border-radius: var(--radius-sm);
+  padding: 3px 8px;
+  color: var(--text-primary);
+  font-size: var(--text-2xs);
+}
+
 .sh-no-anchor-chip {
   display: inline-block;
   align-self: flex-start;
