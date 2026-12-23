@@ -12,6 +12,7 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import fs from 'fs';
 import { readDataFile } from '../storage/readDataFile.js';
+import { readVectorFile, isRepoBackedSource, VECTOR_RETRY_MS } from './vectorSource.js';
 import { resolveEmbeddings, type EmbeddingFallback } from '../../../../lib/embeddings/embeddingResolver.js';
 import type { EmbeddingsFile } from '../../../../lib/electron-shared/embeddingIO.js';
 // t/1641/t/1643: in-process ONNX all-MiniLM-L6-v2 384-dim encoder (shared lib, t/1651).
@@ -32,6 +33,11 @@ export const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
 // ── Embeddings ──
 
 let embeddingsCache: EmbeddingsFile | null = null;
+// t/2941: which copy the cache holds, and when the repository was last tried (a fallback or a failed load is retried, VECTOR_RETRY_MS).
+let embeddingsSource: 'repo' | 'share' = 'repo';
+let lastAttemptAt = 0;
+let refreshInFlight = false;
+let loadFailedAt = 0; // 0: the last load did not fail
 // Hydrate-once dedup: coalesce concurrent callers onto one fs.readFile (t/3085).
 let embeddingsLoadInFlight: Promise<EmbeddingsFile | null> | null = null;
 // t/3086: Python availability probe result. Declared here so _setPythonAvailableForTest (below)
@@ -52,13 +58,19 @@ const EMBEDDINGS_REL_PATH = path.join('taxonomy', 'Origin', 'embeddings.json');
 async function loadEmbeddingsFileAsync(): Promise<EmbeddingsFile | null> {
   if (embeddingsCache) return embeddingsCache;
   if (embeddingsLoadInFlight) return embeddingsLoadInFlight;
+  // t/2941 (Quality on #8358): hosted, a failed load is not repeated on every request: each try reads the file from the repository.
+  if (loadFailedAt !== 0 && isRepoBackedSource() && Date.now() - loadFailedAt < VECTOR_RETRY_MS) return null;
   embeddingsLoadInFlight = (async () => {
+    lastAttemptAt = Date.now();
     try {
-      const buf = await readDataFile(EMBEDDINGS_REL_PATH, { largeFile: true });
+      const { buf, source, cause } = await readVectorFile('embeddings.json');
       const raw = buf.toString('utf-8');
       const parsed = JSON.parse(raw) as EmbeddingsFile;
       embeddingsCache = parsed;
+      embeddingsSource = source;
+      loadFailedAt = 0;
       const nodeCount = Object.keys(parsed.nodes ?? {}).length;
+      if (source === 'share') log.server.warn({ component: 'embeddings', rows: nodeCount, cause }, 'embeddings.json: the repository read failed; serving the share copy (t/2941)');
       getGlobalRecorder()?.record({
         type: 'system.info', component: 'ai-backends', level: 'info',
         message: `embeddings.json loaded: ${nodeCount} nodes`,
@@ -66,6 +78,7 @@ async function loadEmbeddingsFileAsync(): Promise<EmbeddingsFile | null> {
       });
       return embeddingsCache;
     } catch (err) {
+      loadFailedAt = Date.now();
       const code = (err as NodeJS.ErrnoException).code;
       // t/3085: ENOENT promoted to warn — in prod ACA (github-api mode) the file never
       // reaches /tmp, so every request hits this path. It is not a normal miss; it is the
@@ -90,8 +103,32 @@ export async function prewarmEmbeddingsCache(): Promise<void> {
   await loadEmbeddingsFileAsync();
 }
 
+/**
+ * t/2941: after a fallback to the share (or a failed load) try the repository again, at most once per VECTOR_RETRY_MS and one read at a time. The old vectors keep being served
+ * until a repository read succeeds; a share answer never replaces them. Triggered by the readiness and status reads, so a quiet revision recovers too.
+ */
+function refreshIfStale(): void {
+  if ((embeddingsCache && embeddingsSource === 'repo') || lastAttemptAt === 0 || refreshInFlight || embeddingsLoadInFlight || Date.now() - lastAttemptAt < VECTOR_RETRY_MS) return;
+  if (!embeddingsCache) { loadFailedAt = 0; void loadEmbeddingsFileAsync(); return; }
+  refreshInFlight = true;
+  lastAttemptAt = Date.now();
+  void readVectorFile('embeddings.json').then(({ buf, source }) => {
+    if (source !== 'repo') return;
+    const parsed = JSON.parse(buf.toString('utf-8')) as EmbeddingsFile;
+    embeddingsCache = parsed;
+    embeddingsSource = 'repo';
+    log.server.info({ component: 'embeddings', rows: Object.keys(parsed.nodes ?? {}).length }, 'embeddings.json: the repository copy now replaces the share copy (t/2941)');
+  }).catch((err: unknown) => {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'ai-backends', level: 'warn', message: 'embeddings.json: retrying the repository read failed; the share copy stays', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+  }).finally(() => { refreshInFlight = false; });
+}
+
+/** t/2941: which copy the served vectors come from. */
+export function getEmbeddingsSource(): 'repo' | 'share' { return embeddingsSource; }
+
 /** t/3086: probe result after prewarmEmbeddingsCache() resolves. */
 export function getEmbeddingsCacheStatus(): { present: boolean; nodeCount: number | null } {
+  refreshIfStale();
   if (!embeddingsCache) return { present: false, nodeCount: null };
   return { present: true, nodeCount: Object.keys(embeddingsCache.nodes ?? {}).length };
 }
@@ -112,6 +149,7 @@ const EMBEDDING_DIM = 384; // all-MiniLM-L6-v2
 export function getEmbeddingsResolution(canaryIds: readonly string[]): {
   present: boolean; nodeCount: number | null; resolves: boolean; canaryId: string;
 } {
+  refreshIfStale();
   const cache = embeddingsCache;
   const present = !!(cache && cache.nodes && Object.keys(cache.nodes).length > 0);
   const nodeCount = cache ? Object.keys(cache.nodes ?? {}).length : null;
@@ -131,6 +169,10 @@ export function getEmbeddingsResolution(canaryIds: readonly string[]): {
 
 /** Reset the embeddings cache — test isolation only. */
 export function _resetEmbeddingsCacheForTest(): void {
+  embeddingsSource = 'repo';
+  lastAttemptAt = 0;
+  refreshInFlight = false;
+  loadFailedAt = 0;
   embeddingsCache = null;
   embeddingsLoadInFlight = null;
 }

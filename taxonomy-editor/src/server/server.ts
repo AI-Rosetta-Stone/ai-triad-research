@@ -112,7 +112,7 @@ import { topicBlobEnvironment } from './topicBlobEnvironment.js';
 import { configureCommunityTopicStores } from './community/communityTopicStore.js'; // t/2176
 import { runBootDataRootCheck, assertBootConfig } from './bootDataRootCheck.js'; // t/2163 D2c part 1
 import { createBootEmbeddingsReadiness, runBootEmbeddingsProbe, topicCanaryIds, createCanaryIdsMemo } from './topicEmbeddingsReadiness.js'; // t/2163 D2c part 2
-import { validateTopicDataRoot } from './storage/dataRootValidator.js'; import { setDefaultTopicLayout, requireDefaultTopicLayout } from './storage/defaultTopicLayout.js'; import { readDefaultContextWithin } from './bootDefaultContext.js'; // t/2300 slice 1 (ServerStorage); t/2875 the default topic layout slot
+import { configureVectorSource } from './ai/vectorSource.js'; import { validateTopicDataRoot } from './storage/dataRootValidator.js'; import { setDefaultTopicLayout, requireDefaultTopicLayout } from './storage/defaultTopicLayout.js'; import { readDefaultContextWithin } from './bootDefaultContext.js'; // t/2300 slice 1 (ServerStorage); t/2875 the default topic layout slot
 import { buildTopicReadinessContext } from './topicReadinessContext.js'; // t/2421
 import { createHostedLeadImageTrigger } from './leadImageTriggerHosted.js';
 import { createTopicReadiness, topicIsReadyForRequest } from './topicReadiness.js'; // t/2163 D2
@@ -464,7 +464,7 @@ const topicReadiness = createTopicReadiness({
   validate: async (topic) => validateTopicDataRoot(topic, buildTopicReadinessContext(await topicResolver.forTopic(topic.id), topic.derived)),
 });
 // t/2437: the per-topic readiness reporter (topic_state every 60 s, topic_unready and topic_recovered edges) for DeployAzure's topic-availability alert (t/2419). It reports non-default topics only and never feeds /readyz or the warm-gate; with one topic it writes nothing.
-if (topicRegistry.list.topics.length > 1) createTopicReadinessReporter({ registry: topicReadiness, log: { warn: (f, m) => log.server.warn(f, m), info: (f, m) => log.server.info(f, m) } }).start();
+configureVectorSource({ allowShareFallback: topicRegistry.derived, taxonomyDir: async () => (await topicResolver.current()).taxonomyDir }); /* t/2941: the default topic's vectors come from its taxonomy's store */ if (topicRegistry.list.topics.length > 1) createTopicReadinessReporter({ registry: topicReadiness, log: { warn: (f, m) => log.server.warn(f, m), info: (f, m) => log.server.info(f, m) } }).start();
 
 
 const serverCtx: ServerCtx = {
@@ -1423,7 +1423,7 @@ server.listen(PORT, BIND_HOST, () => {
   // gets the precomputed vectors. Emits an FR signal "embeddings.json loaded: N nodes".
   // t/3086: after prewarm resolves, emit a Pino startup probe (both arms) so the cache
   // state is visible in server logs and in /health without reading the FR dump.
-  void prewarmEmbeddingsCache().then(() => {
+  const backendInit: Promise<void> = githubBackend ? githubBackend.initialize() : Promise.resolve(); void backendInit.catch(() => undefined /* logged by the handler below */).then(() => prewarmEmbeddingsCache()).then(() => { // t/2941 (Second Opinion on #8358): never read vectors before the backend has checked its disk cache
     const { present, nodeCount } = getEmbeddingsCacheStatus();
     if (present) {
       log.server.info({ embeddings_node_count: nodeCount }, 'startup probe: embeddings.json cache ready');
@@ -1462,7 +1462,7 @@ server.listen(PORT, BIND_HOST, () => {
     // Initialize GitHubAPIBackend (token + cache check) AFTER health check is
     // ready. Health passes immediately, then async init.
     log.storage.info('Initializing GitHubAPIBackend');
-    githubBackend.initialize().then(async () => {
+    backendInit.then(async () => {
       log.storage.info('GitHubAPIBackend initialized');
       // t/4499: same shape as the conflicts-cache warm below (~5.5s cold-start penalty, t/4333#11). Fire-and-forget.
       fileIO.prewarmNodeSourceIndex();

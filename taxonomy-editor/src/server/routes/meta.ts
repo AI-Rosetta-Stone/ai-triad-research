@@ -25,7 +25,7 @@ import { getProjectRoot, getDataRoot, hasApiKey, STORAGE_MODE, isStagingIdentity
 import { getConfig } from '../runtimeConfig.js';
 import { dailyTokenBudgetHealth } from './dailyTokenGate.js';
 import * as proxyTiers from '../ai/proxyTiers.js';
-import { getEmbeddingsCacheStatus, getEmbeddingsResolution, getGroundingFallbackCounts } from '../ai/aiBackends.js';
+import { getEmbeddingsCacheStatus, getEmbeddingsSource, getEmbeddingsResolution, getGroundingFallbackCounts } from '../ai/aiBackends.js';
 import * as community from '../community/community.js';
 import * as fileIO from '../storage/fileIO.js';
 import { defaultTopicLayout } from '../storage/defaultTopicLayout.js'; // t/2875
@@ -130,7 +130,7 @@ async function readyzEmbeddingsAnswer(ctx: ServerCtx): Promise<{ statusCode: num
   const bootAnswer = readyzAnswerFromBootEmbeddings(ctx.bootEmbeddings);
   if (bootAnswer) return bootAnswer;
   const { present, nodeCount, resolves, canaryId } = getEmbeddingsResolution((await ctx.embeddingsCanaryIds?.()) ?? []);
-  if (present && (nodeCount ?? 0) > 0 && resolves) return { statusCode: 200, body: { status: 'ready', nodeCount, resolves: true } };
+  if (present && (nodeCount ?? 0) > 0 && resolves) return { statusCode: 200, body: { status: 'ready', nodeCount, resolves: true, source: getEmbeddingsSource() } }; // t/2941: a fixed word, so a deploy check can see a share fallback
   const reason = !present ? 'cache-absent' : !resolves ? 'canary-not-resolving' : 'empty';
   return { statusCode: 503, body: { status: 'warming', present, nodeCount, resolves: false, reason, canary: canaryId } };
 }

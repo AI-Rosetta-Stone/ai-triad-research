@@ -11,7 +11,7 @@ import * as backends from '../ai/aiBackends.js';
 import * as embeddings from '../ai/aiBackends.embeddings.js';
 
 const MOVED = [
-  'prewarmEmbeddingsCache', 'getEmbeddingsCacheStatus', 'getEmbeddingsResolution',
+  'prewarmEmbeddingsCache', 'getEmbeddingsCacheStatus', 'getEmbeddingsSource', 'getEmbeddingsResolution',
   '_resetEmbeddingsCacheForTest', '_setPythonAvailableForTest', '_resetPythonAvailableForTest', 'EMBEDDINGS_REQUEST_TIMEOUT_MS',
   'EMBEDDING_COMPUTE_CHUNK', 'resolveEmbeddingsChunked', 'logWorkerPoolShedIfApplicable', 'computeEmbeddings',
   'computeQueryEmbedding', 'updateNodeEmbeddings',
