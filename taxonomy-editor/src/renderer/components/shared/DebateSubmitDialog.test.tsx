@@ -35,6 +35,18 @@ describe('debate submit dialog (t/3055)', () => {
     await expect(second).resolves.toEqual({});
   });
 
+  it('tells a web admin it publishes at once; a desktop admin is told it is reviewed', () => {
+    render(<DebateSubmitDialogHost />);
+    act(() => { void askDebateSubmit({ title: 'A debate', isAdmin: true, hasDiagnostics: true }); });
+    expect(screen.getByRole('dialog').textContent).toContain('as soon as you publish.');
+    (window as { electronAPI?: unknown }).electronAPI = {};
+    try {
+      act(() => { void askDebateSubmit({ title: 'A debate', isAdmin: true, hasDiagnostics: true }); });
+      expect(screen.getByRole('dialog').textContent).toContain('If your debate is approved');
+      expect(screen.getByRole('button', { name: 'Submit' })).toBeInTheDocument();
+    } finally { delete (window as { electronAPI?: unknown }).electronAPI; }
+  });
+
   it('cancel answers null', async () => {
     render(<DebateSubmitDialogHost />);
     const answer = open();

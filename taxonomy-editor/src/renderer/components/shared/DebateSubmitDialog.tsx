@@ -35,7 +35,9 @@ function DebateSubmitDialog({ title, isAdmin, hasDiagnostics, onDone }: DebateSu
             <fieldset className="debate-submit-diagnostics">
               <legend>AI diagnostics (optional)</legend>
               <div id={explainId}>
-                <p>Diagnostics are what was sent to the AI models and what they replied. If your debate is approved, everyone who can see it can read them, and so can the reviewer before that. They can include:</p>
+                <p>Diagnostics are what was sent to the AI models and what they replied. {isAdmin
+                  ? 'Everyone who can see your debate can read them as soon as you publish.'
+                  : 'If your debate is approved, everyone who can see it can read them, and so can the reviewer before that.'} They can include:</p>
                 <ul>
                   <li>passages from your source and attached documents</li>
                   <li>anything you typed</li>

@@ -9,6 +9,7 @@ import { create } from 'zustand';
 export interface DebateSubmitRequest {
   /** The debate's title, shown in the dialog. */
   title: string;
+  /** The admin flag. Ignored in the desktop app, whose submission always goes to the review queue (see `askDebateSubmit`). */
   isAdmin: boolean;
   /** False leaves the diagnostics group out: there is nothing to publish. */
   hasDiagnostics: boolean;
@@ -29,9 +30,11 @@ export const useDebateSubmitStore = create<State>(() => ({ pending: null }));
 /** Opens the dialog and answers the choice, or null when the person cancels. A second request cancels the first. */
 export function askDebateSubmit(request: DebateSubmitRequest): Promise<DebateSubmitChoice | null> {
   useDebateSubmitStore.getState().pending?.resolve(null);
+  // One rule for every caller (Design, #8440): only a web admin's submission is published at once.
+  const isAdmin = request.isAdmin && !(typeof window !== 'undefined' && 'electronAPI' in window);
   return new Promise(resolve => {
     useDebateSubmitStore.setState({
-      pending: { ...request, resolve: (choice) => { useDebateSubmitStore.setState({ pending: null }); resolve(choice); } },
+      pending: { ...request, isAdmin, resolve: (choice) => { useDebateSubmitStore.setState({ pending: null }); resolve(choice); } },
     });
   });
 }
