@@ -61,12 +61,6 @@ const PENDING: readonly string[] = [
   'taxonomy-editor/src/main/__tests__/sourcesRootResolver.test.ts',
   'taxonomy-editor/src/main/__tests__/validateDataRoot.test.ts',
   'taxonomy-editor/src/renderer/lib/rawGithubBlobUrl.guard.test.ts',
-  'taxonomy-editor/src/server/__tests__/config.projectRoot.test.ts',
-  'taxonomy-editor/src/server/__tests__/docTitlesFsUsableTitle.test.ts',
-  'taxonomy-editor/src/server/__tests__/proposalFilenameGuard.test.ts',
-  'taxonomy-editor/src/server/__tests__/sourcesMinterSurvivors.test.ts',
-  'taxonomy-editor/src/server/__tests__/sourcesTokenMinter.test.ts',
-  'taxonomy-editor/src/server/__tests__/stagingBootGuard.test.ts',
   'workflow-app/src/main/dataRoot.characterization.test.ts',
   'workflow-app/src/main/pipeline.test.ts',
 ];
