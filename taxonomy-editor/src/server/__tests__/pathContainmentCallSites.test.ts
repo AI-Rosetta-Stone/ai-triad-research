@@ -105,7 +105,7 @@ const ASSERT_SAFE_ID_SITES: Record<string, number> = {
   'community/communityGlossaryWrite.ts': 3, 'community/communityLeadImage.ts': 1, 'community/communityOpedShares.ts': 3, 'community/communityPublicAdditionsApply.ts': 2,
   'community/communityRead.ts': 2, 'community/communityRemoval.ts': 1, 'community/communityRename.ts': 1, 'community/communityReshare.ts': 2,
   'community/communitySubmissions.ts': 2, 'community/duplicateSubmission.ts': 1, 'debateShareStore.ts': 2, 'storage/briefExportJobStore.ts': 3, 'storage/briefExportStore.ts': 4,
-  'storage/calibrationStore.ts': 2, 'storage/communityOpedShareStore.ts': 2, 'storage/conflictsFileIO.ts': 3, 'storage/debateLeadImage.ts': 6, 'storage/debateStore.ts': 15,
+  'storage/calibrationStore.ts': 2, 'storage/communityOpedShareStore.ts': 2, 'storage/conflictsFileIO.ts': 3, 'storage/debateLeadImage.ts': 6, 'storage/debateStore.ts': 16,
   'storage/fileIO.ts': 8, 'storage/harvestStore.ts': 2, 'storage/inquiryJobStore.ts': 5, 'storage/inquiryResultStore.ts': 4, 'storage/inquiryShareStore.ts': 3, 'storage/opedRunStore.ts': 2,
   'storage/opedShareStore.ts': 3, 'storage/opedStore.ts': 5, 'storage/sourceCard.ts': 1, 'storage/templateStore.ts': 3, 'support/supportStore.ts': 5,
 };
