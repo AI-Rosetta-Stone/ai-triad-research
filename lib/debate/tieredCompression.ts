@@ -194,7 +194,7 @@ export function buildDistantTierSummary(
       if (!src || !tgt) continue;
       const srcLabel = seatLabelFor(camps, src.speaker);
       const tgtLabel = seatLabelFor(camps, tgt.speaker);
-      const attackType = (e as { attack_type?: string }).attack_type ?? 'attacks';
+      const attackType = (e as { attack_type?: string }).attack_type ?? 'attack';
       const warrant = (e as { warrant?: string }).warrant;
       lines.push(`  - ${srcLabel} ${attackType}s ${tgtLabel}: "${src.text.slice(0, 80)}..." → "${tgt.text.slice(0, 80)}..."${warrant ? ` (${warrant})` : ''}`);
     }

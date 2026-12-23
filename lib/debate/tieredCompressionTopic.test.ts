@@ -74,3 +74,12 @@ describe('the synthesis pipeline stores its summaries with the topic labels', ()
     }
   });
 });
+
+describe('the distant tier words an attack edge with no attack_type (t/2880)', () => {
+  it("says 'attacks', not 'attackss'", () => {
+    const bare = { id: 'x', source: 'n2', target: 'n1', type: 'attacks' } as ArgumentNetworkEdge;
+    const out = buildDistantTierSummary(nodes, [bare], {}, camps);
+    expect(out).toContain(`  - ${DOUBTER} attacks Grower:`);
+    expect(out).not.toContain('attackss');
+  });
+});
