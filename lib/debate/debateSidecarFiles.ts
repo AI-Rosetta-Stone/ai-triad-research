@@ -3,8 +3,17 @@
 
 /**
  * t/2970: a debate's comments and glossary files (and what an earlier index rebuild made of them,
- * `debate-undefined.json`) start with `debate-` but are NOT debates. Never scanned, moved or deleted.
+ * `debate-undefined.json`) start with `debate-` but are NOT debates, and neither is a CLI run's `-diagnostics.json` (t/3010). Never scanned, moved or deleted.
  */
 export function isDebateSidecarFile(fileName: string): boolean {
-  return fileName.endsWith('-comments.json') || fileName.endsWith('-glossary.json') || fileName === 'debate-undefined.json';
+  return fileName.endsWith('-comments.json') || fileName.endsWith('-glossary.json') || fileName === 'debate-undefined.json' || fileName.endsWith('-diagnostics.json');
+}
+
+/**
+ * t/2996: a CLI run's output slug must not start with `debate-`, the name of a stored debate. Otherwise the list scan cannot tell
+ * `debate-on-x-debate.json` (CLI output, to move to `debate-{id}.json`) from a stored debate, and `-diagnostics.json` and the run's
+ * other files look like debates too.
+ */
+export function cliOutputSlug(slug: string): string {
+  return slug.toLowerCase().startsWith('debate-') ? `run-${slug}` : slug;
 }

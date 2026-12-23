@@ -7,8 +7,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { listDebateSessionsIndexed } from './debateIndex.js';
-import { isDebateSidecarFile } from './debateSidecarFiles.js';
+import { listDebateSessionsIndexed, debateFilePath } from './debateIndex.js';
+import { isDebateSidecarFile, cliOutputSlug } from './debateSidecarFiles.js';
 
 let dir: string;
 
@@ -82,11 +82,52 @@ describe('listDebateSessionsIndexed leaves other files alone (t/2970)', () => {
     expect(read('cli-runs/debate-a.json')).toBe(run);
   });
 
-  it('still moves CLI output up', () => {
+  it('copies cli-runs output, lists a top-level CLI file in place, leaves every original byte for byte, and lists each debate once', () => {
+    const originals: Record<string, string> = {
+      'topic-debate.json': put('topic-debate.json', debate('s')),
+      'cli-runs/debate-c.json': put('cli-runs/debate-c.json', debate('c')),
+      'cli-runs/other-debate.json': put('cli-runs/other-debate.json', debate('d')),
+      'cli-runs/debate-x-diagnostics.json': put('cli-runs/debate-x-diagnostics.json', { id: 'x' }),
+      'cli-runs/broken-debate.json': put('cli-runs/broken-debate.json', '{ not json'),
+      'notes.json': put('notes.json', { id: 'n' }),
+    };
+    const list = () => listDebateSessionsIndexed(dir).map(s => s.id).sort();
+    expect(list()).toEqual(['c', 'd', 's']);
+    expect(list()).toEqual(['c', 'd', 's']);
+    for (const [name, text] of Object.entries(originals)) expect(read(name)).toBe(text);
+    expect(tree()).toEqual([...Object.keys(originals), 'cli-runs', 'debate-c.json', 'debate-d.json'].sort());
+  });
+
+  it('finds a debate listed in place by its id, and the stored file once one exists', () => {
     put('topic-debate.json', debate('s'));
+    expect(ids()).toEqual(['s']);
+    expect(debateFilePath(dir, 's')).toBe(path.join(dir, 'topic-debate.json'));
+    put('debate-s.json', debate('s', 'saved'));
+    expect(listDebateSessionsIndexed(dir).map(x => x.title)).toEqual(['saved']);
+    expect(debateFilePath(dir, 's')).toBe(path.join(dir, 'debate-s.json'));
+    expect(debateFilePath(dir, 'absent')).toBe(path.join(dir, 'debate-absent.json'));
+  });
+
+  it('stays deleted when the stored debate and its CLI original are both removed', () => {
     put('cli-runs/debate-c.json', debate('c'));
-    put('cli-runs/other-debate.json', debate('d'));
-    expect(ids()).toEqual(['c', 'd', 's']);
-    expect(tree()).toEqual(['cli-runs', 'debate-c.json', 'debate-d.json', 'debate-s.json']);
+    expect(ids()).toEqual(['c']);
+    fs.rmSync(path.join(dir, 'debate-c.json'));
+    fs.rmSync(path.join(dir, 'cli-runs/debate-c.json'));
+    expect(ids()).toEqual([]);
+  });
+});
+
+describe('cliOutputSlug (t/2996)', () => {
+  it('keeps a CLI run whose slug starts debate- listable, and its companion files out of the list', () => {
+    const slug = cliOutputSlug('debate-on-licensing');
+    expect(slug).toBe('run-debate-on-licensing');
+    put(`${slug}-debate.json`, debate('s1'));
+    put(`${slug}-diagnostics.json`, { id: 's1' });
+    expect(ids()).toEqual(['s1']);
+    expect(tree()).toEqual([`${slug}-debate.json`, `${slug}-diagnostics.json`]);
+  });
+
+  it('leaves every other slug as it was', () => {
+    expect(cliOutputSlug('licensing-debate')).toBe('licensing-debate');
   });
 });
