@@ -20,6 +20,9 @@ export function configureVectorSource(opts: { allowShareFallback: boolean; taxon
   taxonomyDir = opts.taxonomyDir;
 }
 
+/** True when the vectors are read from the repository over the network, so a failed read is not repeated on every request (VECTOR_RETRY_MS). */
+export const isRepoBackedSource = (): boolean => STORAGE_MODE === 'github-api';
+
 export async function readVectorFile(name: 'embeddings.json' | 'entity_embeddings.json'): Promise<LargeDataFile> {
   const relPath = path.join(await taxonomyDir(), name);
   // filesystem mode IS the taxonomy's store: today's read (the same call readLargeDataFile makes there)

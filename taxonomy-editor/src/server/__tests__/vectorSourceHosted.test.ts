@@ -10,11 +10,11 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-const h = vi.hoisted(() => ({ repo: null as Buffer | null, reads: 0, warns: [] as Array<Record<string, unknown>> }));
+const h = vi.hoisted(() => ({ vectors: null as Buffer | null, repo: null as Buffer | null, reads: 0, warns: [] as Array<Record<string, unknown>> }));
 vi.mock('../config.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../config.js')>()), STORAGE_MODE: 'github-api' }));
 vi.mock('../storage/fileIO.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../storage/fileIO.js')>()),
-  getBackend: () => ({ readBinaryFile: async () => { h.reads++; return h.repo; } }),
+  getBackend: () => ({ readBinaryFile: async (p: string) => { h.reads++; return p.includes('entity_') ? h.vectors : h.repo; } }),
 }));
 vi.mock('../logger.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../logger.js')>();
@@ -24,6 +24,7 @@ vi.mock('../logger.js', async (importOriginal) => {
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
 import { configureVectorSource, VECTOR_RETRY_MS } from '../ai/vectorSource.js';
+import { productionSimilarityDeps, _resetEntityVectorCacheForTest } from '../ai/entitySimilarity.js';
 import { prewarmEmbeddingsCache, getEmbeddingsCacheStatus, getEmbeddingsResolution, getEmbeddingsSource, _resetEmbeddingsCacheForTest } from '../ai/aiBackends.embeddings.js';
 
 const file = (ids: string[]): Buffer => Buffer.from(JSON.stringify({ model: 'm', node_count: ids.length, nodes: Object.fromEntries(ids.map((id) => [id, { vector: Array(384).fill(0.1) }])) }));
@@ -82,5 +83,39 @@ describe('hosted vectors come from the repository (t/2941)', () => {
     await vi.waitFor(() => expect(getEmbeddingsSource()).toBe('repo'));
     expect(h.reads).toBe(before + 1);
     expect(getEmbeddingsResolution(['repo-2']).resolves).toBe(true);
+  });
+});
+
+describe('the two defects Quality found on #8358', () => {
+  const vectors = (id: string): Buffer => Buffer.from(JSON.stringify({ vectors: { [id]: [0.1] }, _src_hashes: {} }));
+  beforeEach(() => { _resetEntityVectorCacheForTest(); fs.writeFileSync(path.join(root, 'taxonomy', 'Origin', 'entity_embeddings.json'), vectors('share-entity')); });
+
+  it('an entity reload that falls back to the share never replaces vectors read from the repository', async () => {
+    use(true); h.vectors = vectors('repo-entity');
+    const deps = productionSimilarityDeps();
+    expect(Object.keys((await deps.readVectors())!.vectors)).toEqual(['repo-entity']);
+    h.vectors = null; clock += 60 * 60 * 1000; // past the reload TTL, and the repository read now fails
+    expect(Object.keys((await deps.readVectors())!.vectors)).toEqual(['repo-entity']);
+  });
+
+  it('a failed embeddings load is not repeated on every call: one repository read per interval', async () => {
+    use(false); h.repo = null;
+    await prewarmEmbeddingsCache();
+    const after = h.reads;
+    await prewarmEmbeddingsCache(); await prewarmEmbeddingsCache();
+    expect(h.reads).toBe(after);
+    clock += VECTOR_RETRY_MS + 1;
+    await prewarmEmbeddingsCache();
+    expect(h.reads).toBe(after + 1);
+  });
+});
+
+describe('the boot prewarm waits for the backend (t/2941, Second Opinion on #8358)', () => {
+  it('server.ts prewarms after initialize(), so a disk-cached copy is never read before the cache is checked', () => {
+    const src = fs.readFileSync(path.resolve(__dirname, '../server.ts'), 'utf-8');
+    expect(src).toContain('const backendInit: Promise<void> = githubBackend ? githubBackend.initialize() : Promise.resolve();');
+    expect(src).toContain('.then(() => prewarmEmbeddingsCache()).then(');
+    expect(src).toContain('void backendInit.catch(');
+    expect(src.match(/githubBackend.initialize()/g)).toHaveLength(1);
   });
 });

@@ -72,7 +72,8 @@ export async function rankEntitiesForTerm(term: string, deps: SimilarityDeps): P
   };
 }
 
-let cached: { at: number; envelope: EntityVectorEnvelope } | null = null;
+let cached: { at: number; source: 'repo' | 'share'; envelope: EntityVectorEnvelope } | null = null;
+let failed: { at: number; err: unknown } | null = null; // hosted: a failed first load is not repeated on every search (t/2941)
 
 /** The production dependencies. The heavy imports are lazy so loading the routes does not load the storage layer or the model. */
 export function productionSimilarityDeps(): SimilarityDeps {
@@ -80,17 +81,22 @@ export function productionSimilarityDeps(): SimilarityDeps {
     readRegistry: async () => (await import('../storage/fileIO.js')).readEntityRegistry(),
     readVectors: async () => {
       if (cached && Date.now() - cached.at < VECTORS_TTL_MS) return cached.envelope;
-      const { readVectorFile } = await import('./vectorSource.js');
+      const { readVectorFile, isRepoBackedSource, VECTOR_RETRY_MS } = await import('./vectorSource.js');
+      if (!cached && failed && isRepoBackedSource() && Date.now() - failed.at < VECTOR_RETRY_MS) throw failed.err;
       let buf: Buffer;
-      try { ({ buf } = await readVectorFile('entity_embeddings.json')); } catch (err) {
-        if (!cached) throw err;
+      let source: 'repo' | 'share';
+      try { ({ buf, source } = await readVectorFile('entity_embeddings.json')); } catch (err) {
+        if (!cached) { failed = { at: Date.now(), err }; throw err; }
         log.server.warn({ component: 'entity-similarity', err: String(err).slice(0, 200) }, 'entity vectors: the reload failed; serving the previous vectors (t/2941)');
-        cached = { at: Date.now(), envelope: cached.envelope };
+        cached = { ...cached, at: Date.now() };
         return cached.envelope;
       }
+      failed = null;
+      // t/2941 (Quality on #8358): a share answer never replaces vectors already read from the repository
+      if (source === 'share' && cached?.source === 'repo') { cached = { ...cached, at: Date.now() }; return cached.envelope; }
       const parsed = JSON.parse(buf.toString('utf-8')) as Partial<EntityVectorEnvelope>;
       if (!parsed.vectors || typeof parsed.vectors !== 'object') return null;
-      cached = { at: Date.now(), envelope: { vectors: parsed.vectors, _src_hashes: parsed._src_hashes ?? {} } };
+      cached = { at: Date.now(), source, envelope: { vectors: parsed.vectors, _src_hashes: parsed._src_hashes ?? {} } };
       return cached.envelope;
     },
     embedQuery: async (text) => (await import('./aiBackends.js')).computeQueryEmbedding(text),
@@ -98,4 +104,4 @@ export function productionSimilarityDeps(): SimilarityDeps {
 }
 
 /** Test seam: forget the cached vectors. */
-export function _resetEntityVectorCacheForTest(): void { cached = null; }
+export function _resetEntityVectorCacheForTest(): void { cached = null; failed = null; }

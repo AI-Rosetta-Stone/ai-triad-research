@@ -12,7 +12,7 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import fs from 'fs';
 import { readDataFile } from '../storage/readDataFile.js';
-import { readVectorFile, VECTOR_RETRY_MS } from './vectorSource.js';
+import { readVectorFile, isRepoBackedSource, VECTOR_RETRY_MS } from './vectorSource.js';
 import { resolveEmbeddings, type EmbeddingFallback } from '../../../../lib/embeddings/embeddingResolver.js';
 import type { EmbeddingsFile } from '../../../../lib/electron-shared/embeddingIO.js';
 // t/1641/t/1643: in-process ONNX all-MiniLM-L6-v2 384-dim encoder (shared lib, t/1651).
@@ -37,6 +37,7 @@ let embeddingsCache: EmbeddingsFile | null = null;
 let embeddingsSource: 'repo' | 'share' = 'repo';
 let lastAttemptAt = 0;
 let refreshInFlight = false;
+let loadFailedAt = 0; // 0: the last load did not fail
 // Hydrate-once dedup: coalesce concurrent callers onto one fs.readFile (t/3085).
 let embeddingsLoadInFlight: Promise<EmbeddingsFile | null> | null = null;
 // t/3086: Python availability probe result. Declared here so _setPythonAvailableForTest (below)
@@ -57,6 +58,8 @@ const EMBEDDINGS_REL_PATH = path.join('taxonomy', 'Origin', 'embeddings.json');
 async function loadEmbeddingsFileAsync(): Promise<EmbeddingsFile | null> {
   if (embeddingsCache) return embeddingsCache;
   if (embeddingsLoadInFlight) return embeddingsLoadInFlight;
+  // t/2941 (Quality on #8358): hosted, a failed load is not repeated on every request: each try reads the file from the repository.
+  if (loadFailedAt !== 0 && isRepoBackedSource() && Date.now() - loadFailedAt < VECTOR_RETRY_MS) return null;
   embeddingsLoadInFlight = (async () => {
     lastAttemptAt = Date.now();
     try {
@@ -65,6 +68,7 @@ async function loadEmbeddingsFileAsync(): Promise<EmbeddingsFile | null> {
       const parsed = JSON.parse(raw) as EmbeddingsFile;
       embeddingsCache = parsed;
       embeddingsSource = source;
+      loadFailedAt = 0;
       const nodeCount = Object.keys(parsed.nodes ?? {}).length;
       if (source === 'share') log.server.warn({ component: 'embeddings', rows: nodeCount, cause }, 'embeddings.json: the repository read failed; serving the share copy (t/2941)');
       getGlobalRecorder()?.record({
@@ -74,6 +78,7 @@ async function loadEmbeddingsFileAsync(): Promise<EmbeddingsFile | null> {
       });
       return embeddingsCache;
     } catch (err) {
+      loadFailedAt = Date.now();
       const code = (err as NodeJS.ErrnoException).code;
       // t/3085: ENOENT promoted to warn — in prod ACA (github-api mode) the file never
       // reaches /tmp, so every request hits this path. It is not a normal miss; it is the
@@ -104,7 +109,7 @@ export async function prewarmEmbeddingsCache(): Promise<void> {
  */
 function refreshIfStale(): void {
   if ((embeddingsCache && embeddingsSource === 'repo') || lastAttemptAt === 0 || refreshInFlight || embeddingsLoadInFlight || Date.now() - lastAttemptAt < VECTOR_RETRY_MS) return;
-  if (!embeddingsCache) { void loadEmbeddingsFileAsync(); return; }
+  if (!embeddingsCache) { loadFailedAt = 0; void loadEmbeddingsFileAsync(); return; }
   refreshInFlight = true;
   lastAttemptAt = Date.now();
   void readVectorFile('embeddings.json').then(({ buf, source }) => {
@@ -167,6 +172,7 @@ export function _resetEmbeddingsCacheForTest(): void {
   embeddingsSource = 'repo';
   lastAttemptAt = 0;
   refreshInFlight = false;
+  loadFailedAt = 0;
   embeddingsCache = null;
   embeddingsLoadInFlight = null;
 }

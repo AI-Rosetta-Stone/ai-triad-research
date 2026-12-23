@@ -1423,7 +1423,7 @@ server.listen(PORT, BIND_HOST, () => {
   // gets the precomputed vectors. Emits an FR signal "embeddings.json loaded: N nodes".
   // t/3086: after prewarm resolves, emit a Pino startup probe (both arms) so the cache
   // state is visible in server logs and in /health without reading the FR dump.
-  void prewarmEmbeddingsCache().then(() => {
+  const backendInit: Promise<void> = githubBackend ? githubBackend.initialize() : Promise.resolve(); void backendInit.catch(() => undefined /* logged by the handler below */).then(() => prewarmEmbeddingsCache()).then(() => { // t/2941 (Second Opinion on #8358): never read vectors before the backend has checked its disk cache
     const { present, nodeCount } = getEmbeddingsCacheStatus();
     if (present) {
       log.server.info({ embeddings_node_count: nodeCount }, 'startup probe: embeddings.json cache ready');
@@ -1462,7 +1462,7 @@ server.listen(PORT, BIND_HOST, () => {
     // Initialize GitHubAPIBackend (token + cache check) AFTER health check is
     // ready. Health passes immediately, then async init.
     log.storage.info('Initializing GitHubAPIBackend');
-    githubBackend.initialize().then(async () => {
+    backendInit.then(async () => {
       log.storage.info('GitHubAPIBackend initialized');
       // t/4499: same shape as the conflicts-cache warm below (~5.5s cold-start penalty, t/4333#11). Fire-and-forget.
       fileIO.prewarmNodeSourceIndex();
