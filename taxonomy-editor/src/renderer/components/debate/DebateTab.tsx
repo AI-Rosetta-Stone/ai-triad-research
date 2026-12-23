@@ -2,8 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useFlag } from '../../hooks/useFeatureFlags';
-import { DIAGNOSTICS_TOO_LARGE } from '../../bridge/submitTypes';
-import { askDebateSubmit, hasDebateDiagnostics } from '../shared/debateSubmit';
+import { askDebateSubmit, hasDebateDiagnostics, diagnosticsNotice } from '../shared/debateSubmit';
 import { useHomeNewDebateRequest } from './useHomeNewDebateRequest';
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -318,7 +317,7 @@ export function DebateTab() {
     if (!choice) return false;
     const { note, ...options } = choice;
     const result = await api.submitToCommunity('debate', stripRestorePoint(full as object), note, options); // t/2473
-    return result.diagnostics_status === 'over_cap' ? DIAGNOSTICS_TOO_LARGE : true;
+    return diagnosticsNotice(result.diagnostics_status, choice, isAdminSubmit) ?? true;
   }, [isAdminSubmit]);
 
   // Per-row export for community debates.

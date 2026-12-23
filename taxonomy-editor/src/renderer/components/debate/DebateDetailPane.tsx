@@ -3,8 +3,7 @@
 
 // t/2555: moved verbatim from DebateTab.tsx (split by concern; DebateTab.tsx re-exports the public names).
 
-import { askDebateSubmit, hasDebateDiagnostics } from '../shared/debateSubmit';
-import { DIAGNOSTICS_TOO_LARGE } from '../../bridge/submitTypes';
+import { askDebateSubmit, hasDebateDiagnostics, diagnosticsNotice } from '../shared/debateSubmit';
 import { useState, useCallback } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -192,7 +191,7 @@ function DebateDetailSummary({
       setShareStatus('Submitting...');
       const { note, ...options } = choice;
       const { submissionId, diagnostics_status } = await api.submitToCommunity('debate', stripRestorePoint(debate), note, options); // t/2473
-      setShareStatus(diagnostics_status === 'over_cap' ? DIAGNOSTICS_TOO_LARGE : `Shared! (${submissionId.slice(0, 8)})`);
+      setShareStatus(diagnosticsNotice(diagnostics_status, choice, adminFlag) ?? `Shared! (${submissionId.slice(0, 8)})`);
       setTimeout(() => setShareStatus(null), 4000);
     } catch (err: unknown) {
       getGlobalRecorder()?.record({

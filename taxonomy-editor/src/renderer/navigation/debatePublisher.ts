@@ -5,8 +5,7 @@
 // Share with Community (useShareToCommunity: submitItem('debate', debate)). Registered here, like povShareProvider, so the bar asks the registry and
 // imports no debate-workspace component. A signed-in admin's submission is approved at once (published); everyone else's goes to review.
 
-import { DIAGNOSTICS_TOO_LARGE } from '../bridge/submitTypes';
-import { askDebateSubmit, hasDebateDiagnostics } from '../components/shared/debateSubmit';
+import { askDebateSubmit, hasDebateDiagnostics, diagnosticsNotice } from '../components/shared/debateSubmit';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { stripRestorePoint } from '@lib/debate/restorePoint';
 import { useCommunityStore } from '../hooks/useCommunityStore';
@@ -54,10 +53,10 @@ async function publishDebate(debateId: string): Promise<string | null> {
     const { note, ...options } = choice;
     const { submissionId, diagnostics_status } = await community.submitItem('debate', stripRestorePoint(debate), note, options); // t/2473: the restore point carries deleted text
     getGlobalRecorder()?.record({ type: 'lifecycle', component: 'location-bar', level: 'info', message: 'community.submit.ok', data: { debateId, submissionId } });
-    const tooLarge = diagnostics_status === 'over_cap';
-    if (!isAdmin) return tooLarge ? DIAGNOSTICS_TOO_LARGE : 'Submitted for review';
+    const notice = diagnosticsNotice(diagnostics_status, choice, isAdmin);
+    if (!isAdmin) return notice ?? 'Submitted for review';
     await community.approveSubmission(submissionId);
-    return tooLarge ? 'Published to the community without diagnostics: they were too large.' : 'Published to the community';
+    return notice ?? 'Published to the community';
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'location-bar', level: 'error', message: 'Failed to submit debate to community',

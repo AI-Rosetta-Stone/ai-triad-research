@@ -5,6 +5,7 @@
 // A store, not a component prop, because one caller (the location bar's publisher) is not a React component. <DebateSubmitDialogHost> draws it.
 
 import { create } from 'zustand';
+import { DIAGNOSTICS_TOO_LARGE, type SubmitResult } from '../../bridge/submitTypes';
 
 export interface DebateSubmitRequest {
   /** The debate's title, shown in the dialog. */
@@ -27,11 +28,23 @@ interface State {
 
 export const useDebateSubmitStore = create<State>(() => ({ pending: null }));
 
+/** One rule for every caller (Design, #8440): only a web admin's submission is published at once. */
+function isWebAdmin(adminFlag: boolean): boolean {
+  return adminFlag && !(typeof window !== 'undefined' && 'electronAPI' in window);
+}
+
+/** The line a caller shows in place of its usual success line, or null to keep the usual one (Design t/3055#3, #7). */
+export function diagnosticsNotice(status: SubmitResult['diagnostics_status'], choice: DebateSubmitChoice, adminFlag: boolean): string | null {
+  const admin = isWebAdmin(adminFlag);
+  if (status === 'over_cap') return admin ? 'Published to the community without diagnostics: they were too large.' : DIAGNOSTICS_TOO_LARGE;
+  if (status === 'not_published' && choice.publishDiagnosticsAck) return admin ? 'Published to the community without diagnostics.' : 'Submitted without diagnostics.';
+  return null;
+}
+
 /** Opens the dialog and answers the choice, or null when the person cancels. A second request cancels the first. */
 export function askDebateSubmit(request: DebateSubmitRequest): Promise<DebateSubmitChoice | null> {
   useDebateSubmitStore.getState().pending?.resolve(null);
-  // One rule for every caller (Design, #8440): only a web admin's submission is published at once.
-  const isAdmin = request.isAdmin && !(typeof window !== 'undefined' && 'electronAPI' in window);
+  const isAdmin = isWebAdmin(request.isAdmin);
   return new Promise(resolve => {
     useDebateSubmitStore.setState({
       pending: { ...request, isAdmin, resolve: (choice) => { useDebateSubmitStore.setState({ pending: null }); resolve(choice); } },

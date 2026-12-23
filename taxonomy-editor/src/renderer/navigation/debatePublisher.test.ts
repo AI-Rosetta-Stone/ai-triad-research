@@ -23,7 +23,7 @@ vi.mock('../bridge/sessionAnonymity', () => ({ isSessionAnonymous: () => anonymo
 
 // t/3055: the dialog's answer. Null is Cancel.
 const ask = vi.hoisted(() => vi.fn());
-vi.mock('../components/shared/debateSubmit', () => ({ askDebateSubmit: ask, hasDebateDiagnostics: () => true }));
+vi.mock('../components/shared/debateSubmit', async orig => ({ ...await orig<object>(), askDebateSubmit: ask, hasDebateDiagnostics: () => true }));
 import './debatePublisher';
 import { getPlacePublisher } from './shareProvider';
 import type { PlaceInfo } from './types';

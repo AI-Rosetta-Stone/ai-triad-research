@@ -30,7 +30,7 @@ vi.mock('../../hooks/useFeatureFlags', () => ({ useFlag: () => h.adminFlag }));
 vi.mock('../../store/preferencesStore', () => ({ usePreferencesStore: (sel: (s: { viewMode: string }) => unknown) => sel({ viewMode: h.viewMode }) }));
 vi.mock('@bridge', () => ({ api: { openDebateWindow: h.openDebateWindow, submitToCommunity: h.submitToCommunity }, isElectronMode: () => h.electron }));
 // t/3055: the submit dialog is answered at once (not ticked); the dialog has its own tests.
-vi.mock('../shared/debateSubmit', () => ({ askDebateSubmit: async () => ({}), hasDebateDiagnostics: () => false }));
+vi.mock('../shared/debateSubmit', async orig => ({ ...await orig<object>(), askDebateSubmit: async () => ({}), hasDebateDiagnostics: () => false }));
 vi.mock('../shared/ToolbarPaneRenderer', () => ({ isFullWidthPanel: () => h.fullWidth }));
 vi.mock('../edge-browser/SearchPreview', () => ({ SearchPreview: ({ onClear }: { onClear: () => void }) => <button type="button" data-testid="search-preview" onClick={onClear}>clear</button> }));
 vi.mock('../chat/PromptsPanel', () => ({ PromptDetailPanel: () => <div data-testid="prompt-detail" /> }));

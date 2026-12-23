@@ -41,6 +41,7 @@ function DebateSubmitDialog({ title, isAdmin, hasDiagnostics, onDone }: DebateSu
                 <ul>
                   <li>passages from your source and attached documents</li>
                   <li>anything you typed</li>
+                  <li>statements you deleted, where a later prompt quotes them</li>
                   <li>drafts that were rewritten</li>
                   <li>the names of the models used</li>
                 </ul>
