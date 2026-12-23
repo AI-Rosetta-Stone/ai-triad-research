@@ -12,13 +12,15 @@
 
 import path from 'path';
 import { resolveDataPath } from '../config.js';
-import { requestTopicTarget } from './topicResolve.js';
+import { requestTopicTarget, resolveTopicDataTarget, type TopicTarget } from './topicResolve.js';
 import type { TopicBlobKind } from './topicBlobKinds.js';
 import type { StorageBackend } from './storageBackend.js';
 
 export interface UserStoreConfig {
   defaultTopicId: string;
   blobs: { get(topicId: string, kind: TopicBlobKind): StorageBackend };
+  /** Every topic id of the site, the default included: a per-user LIMIT is counted over all of them (t/2172#40). */
+  topicIds: () => readonly string[];
 }
 
 let config: UserStoreConfig | null = null;
@@ -39,11 +41,29 @@ export function userStoreScope(userId: string, folder: string, defaultBackend: (
   const cfg = config;
   if (cfg !== null) {
     const target = requestTopicTarget(cfg.defaultTopicId, `users/${userId}/${folder}`);
-    if (target.route === 'blob') {
-      const topicId = target.name.split('/')[1]!; // `<kind>/<topicId>/...`, built and checked by topicBlobName
-      return { backend: cfg.blobs.get(topicId, target.kind), dir: target.name, join: (...parts) => path.posix.join(target.name, ...parts) };
-    }
+    if (target.route === 'blob') return blobScope(cfg, target);
   }
+  return defaultScope(userId, folder, defaultBackend);
+}
+
+/** The same folder of this user in EVERY topic of the site, for counting a per-user limit that must not grow with the number of topics (t/2172#40). Unconfigured, or
+ *  `_local` (which only the default topic has): today's folder alone. Reads nothing; the request topic is not consulted. */
+export function userStoreScopesAllTopics(userId: string, folder: string, defaultBackend: () => StorageBackend): UserStoreScope[] {
+  const cfg = config;
+  if (cfg === null || userId === '_local') return [defaultScope(userId, folder, defaultBackend)];
+  const others = cfg.topicIds().filter((id) => id !== cfg.defaultTopicId).map((id) => {
+    const target = resolveTopicDataTarget(id, cfg.defaultTopicId, `users/${userId}/${folder}`);
+    return blobScope(cfg, target as Extract<TopicTarget, { route: 'blob' }>); // `users/...` of a non-default topic is always a blob root
+  });
+  return [defaultScope(userId, folder, defaultBackend), ...others];
+}
+
+function blobScope(cfg: UserStoreConfig, target: Extract<TopicTarget, { route: 'blob' }>): UserStoreScope {
+  const topicId = target.name.split('/')[1]!; // `<kind>/<topicId>/...`, built and checked by topicBlobName
+  return { backend: cfg.blobs.get(topicId, target.kind), dir: target.name, join: (...parts) => path.posix.join(target.name, ...parts) };
+}
+
+function defaultScope(userId: string, folder: string, defaultBackend: () => StorageBackend): UserStoreScope {
   const dir = resolveDataPath(userId === '_local' ? folder : `users/${userId}/${folder}`);
   return { backend: defaultBackend(), dir, join: (...parts) => path.join(dir, ...parts) };
 }

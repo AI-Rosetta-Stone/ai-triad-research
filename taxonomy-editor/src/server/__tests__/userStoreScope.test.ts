@@ -26,7 +26,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 't2172-2a-'));
 const inner = new FilesystemBackend({ root });
 const defaultBackend = { name: 'default' } as unknown as StorageBackend;
 const blobs = { get: vi.fn((topicId: string, kind: 'users') => new TopicContainedBackend(inner, kind, topicId) as StorageBackend) };
-const configure = () => configureUserStoreScopes({ defaultTopicId: 'ai-policy', blobs: blobs as never });
+const configure = () => configureUserStoreScopes({ defaultTopicId: 'ai-policy', topicIds: () => ['ai-policy', 'energy-policy', 'water-policy'], blobs: blobs as never });
 
 describe('userStoreScope (t/2172 2a)', () => {
   afterEach(() => { configureUserStoreScopes(null); topic.id = 'ai-policy'; topic.reads = 0; blobs.get.mockClear(); });

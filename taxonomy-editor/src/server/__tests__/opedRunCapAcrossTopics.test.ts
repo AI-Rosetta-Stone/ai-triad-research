@@ -29,7 +29,7 @@ describe('op-ed run cap across topics (t/2172)', () => {
   it('a running record made under topic A counts under topic B', async () => {
     process.env.AI_TRIAD_DATA_ROOT = root;
     setUserContentBackend(new FilesystemBackend({ root }));
-    configureUserStoreScopes({ defaultTopicId: 'ai-policy', blobs: { get: () => { throw new Error('the run records must not go to a per-topic store'); } } });
+    configureUserStoreScopes({ defaultTopicId: 'ai-policy', topicIds: () => ['ai-policy', 'energy-policy', 'water-policy'], blobs: { get: () => { throw new Error('the run records must not go to a per-topic store'); } } });
     topic.id = 'energy-policy';
     await upsertOpedRun({ runId: 'run-1', userId: 'u1', setId: 'set-1', status: 'running', perVoice: {}, startedAt: Date.now() });
     topic.id = 'water-policy';
