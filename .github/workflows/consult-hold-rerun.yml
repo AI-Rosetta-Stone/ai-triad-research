@@ -22,15 +22,24 @@
 # WHY A SEPARATE WORKFLOW: consult-hold-guard.yml is a required check and keeps `pull-requests: read` only. This one holds
 # `actions: write` and `pull-requests: read`. SECURITY (pinned by consult-hold-rerun.test.mjs): pull_request_target so the
 # file comes from the BASE branch; NO checkout, no secret reference, no PR code executed; nothing is interpolated into a
-# script (github-script reads values from context); skipped unless the PR base is main; at most 30 runs are listed; a failed
-# re-run is a WARN and never fails the job. Not a required context, so a failure here blocks nothing.
+# script (github-script reads values from context); the t/1206 selector step is skipped unless the PR base is main and lists
+# at most 30 runs per head; the t/2921 step is bounded as its own comment states; a failed re-run is a WARN and never fails
+# the job. Not a required context, so a failure here blocks nothing.
 #
 # THIRD TRIGGER (t/2921): tier-check removes the consult-hold label with the workflow GITHUB_TOKEN, and GitHub creates no
 # workflow run for a GITHUB_TOKEN-made event, so the unlabeled trigger above never fires for that removal (#8270: the guard
-# failed, tier-check removed the label, the guard stayed red). The t/2921 step is payload-INDEPENDENT (t/2921#12): a tier-check
-# relay/comment run carries main's sha and no PR linkage, so the step resolves the PR from repo state, not the event payload.
-# Resolution is per current PR head (t/2921#14): the step walks EVERY open PR and lists each one's failed guard runs by head_sha,
-# so there is no repo-wide first page to fall off; a capped open-PR walk is an explicit WARN, never a silent miss.
+# failed, tier-check removed the label, the guard stayed red). The t/2921 step is payload-INDEPENDENT for PR RESOLUTION
+# (t/2921#12): a tier-check relay/comment run carries main's sha and no PR linkage, so the step resolves the PR from repo
+# state, not the event payload. Resolution is per current PR head (t/2921#14): the step walks EVERY open PR and lists each
+# one's failed guard runs by head_sha, so there is no repo-wide first page to fall off; a capped open-PR walk is an explicit
+# WARN, never a silent miss. TRIGGER IDENTITY (t/2921#16): the repair triggers from ONE workflow only — tier-check. A guard
+# completion is the sweep step's trigger, not this step's, so the repair's call budget never rides the guard's completions.
+# Coverage note (t/2921#16): a guard failure that completes AFTER the last tier-check run for a head is therefore not repaired
+# here; the sweep step (t/1206#9) remains the second line for review-event-driven staleness. COST: the scan is 1 pulls.list
+# page per 100 open PRs plus 1 listWorkflowRuns per open PR without the hold (~8 REST calls at the current ~7 open PRs), per
+# tier-check completion (~56/h observed); the GITHUB_TOKEN cap is 1,000/h per repo shared with every required guard, so the
+# step skips itself with a WARN when GET /rate_limit shows remaining under max(100, 20% of the token's limit), and a
+# job-level concurrency group (cancel-in-progress: false) serializes the scans so a burst collapses instead of stacking.
 name: consult-hold-rerun
 
 on:
@@ -161,7 +170,17 @@ jobs:
       # (t/2921#12): it resolves the PR from repo state, not the event payload — failed consult-hold-guard runs index the heads;
       # an open PR targeting main WITHOUT the consult-hold label names the PR; a failed guard run of such a head with
       # run_attempt <= 2 is stale and is re-run. Bounded: run_attempt <= 2; every failed re-run is a WARN; not a required context;
-      # the guard's fail-closed semantics, the t/2632/t/2629 add-suppression and the pinned conditions are untouched.
+      # the guard's fail-closed semantics, the t/2632/t/2629 add-suppression and the pinned conditions are untouched. It lives in
+      # its own job so the job-level concurrency group serializes only these scans (t/2921#16): the t/1206 steps above are never
+      # cancelled or queued by it.
+  repair-stale-hold:
+    if: github.event_name == 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: consult-hold-stale-repair
+      cancel-in-progress: false
+    steps:
       - name: Re-run stale guard runs after the hold label is gone (t/2921)
         if: github.event_name == 'workflow_run'
         continue-on-error: true
@@ -197,6 +216,31 @@ jobs:
               return { rerun, exhausted: [...exhausted].sort() };
             }
             // END select-stale-hold
+            const wr = context.payload.workflow_run || {};
+            // Trigger identity (t/2921#16): the repair triggers from ONE workflow — tier-check. A guard completion is the sweep
+            // step's trigger, not this step's, so the repair's call budget never rides the guard's completions. A missing name
+            // (undefined) fails closed to the same skip: the step does not guess.
+            if (wr.name !== 'tier-check') {
+              core.info(`t/2921: trigger workflow ${JSON.stringify(wr.name)} is not tier-check; nothing re-run`);
+              return;
+            }
+            // Rate-limit guard (t/2921#16, Quality p/280#61): the Actions GITHUB_TOKEN is capped at 1,000/h per repo and every
+            // required guard shares it; exhausting it fails the guards closed. GET /rate_limit does not count against the primary
+            // limit. Skip this scan with a WARN when remaining is under max(100, 20% of the token's own limit) — 200 at the
+            // observed 1,000 cap, 1,000 at a 5,000 cap — and let the next tier-check completion retry when the window resets.
+            try {
+              const rl = await github.rest.rateLimit.get();
+              const coreRes = ((rl.data || {}).resources || {}).core || {};
+              const cap = coreRes.limit || 0;
+              const remaining = coreRes.remaining;
+              const floor = Math.max(100, Math.floor(cap * 0.2));
+              if (typeof remaining === 'number' && remaining < floor) {
+                core.warning(`t/2921: GITHUB_TOKEN core remaining=${remaining} of ${cap} is under the ${floor} floor; skipping this scan (the next tier-check completion retries)`);
+                return;
+              }
+            } catch (e) {
+              core.warning(`t/2921: could not read GET /rate_limit (${String(e && e.message).slice(0, 200)}); scanning anyway, bounded by PR_PAGES`);
+            }
             const { owner, repo } = context.repo;
             // Resolve per current PR head (t/2921#14): walk EVERY open PR, then list that head's failed guard runs by head_sha.
             // There is no repo-wide window any more, so a failure cannot hide behind a first page. The open-PR walk is bounded,
