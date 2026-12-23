@@ -114,9 +114,9 @@ function logSafeError(err: unknown): string {
   return redactDraftIds(msg);
 }
 
-// A corrupt or bad-expiry record is deleted only after it has been seen, with identical content, by two
-// sweeps at least this far apart. A torn write finishes in far less (t/756).
-const CORRUPT_MIN_AGE_MS = 10 * 60 * 1000;
+// An unreadable record is never deleted (t/3013). It counts as a pending draft only this long after it is first
+// seen: a torn write finishes in far less, and a kept file must not hold a cap slot forever.
+const UNREADABLE_COUNTED_MS = 10 * 60 * 1000;
 
 // Only an ISO-like string is a date. null, true, or a small number would otherwise become a valid Date
 // (epoch, 1 ms) and classify the record as expired (t/756).
@@ -217,13 +217,12 @@ class DraftStoreImpl implements DraftStore {
         let rec: { clientId?: unknown; expiresAt?: unknown };
         try {
           rec = JSON.parse(data);
-        } catch (err) {
-          // A corrupt record has no readable client id, so it cannot be charged to this client (t/507 item 3).
-          log.server.warn(`countClientPendingDrafts: unparseable draft record ${logRecordPath(path)} (parse error kind ${(err as Error)?.name ?? 'unknown'}; not attributable to a client)`);
+        } catch {
+          /* telemetry — silent by design: a corrupt record has no readable client id (t/507 item 3); the sweep WARNs the count */
           continue;
         }
         // Expired drafts do not count: they are dead content awaiting sweep (TL t/185#44, blocker 1).
-        if (rec.clientId === clientId && new Date(rec.expiresAt as string).getTime() >= this.now()) count++;
+        if (rec?.clientId === clientId && new Date(rec?.expiresAt as string).getTime() >= this.now()) count++;
       }
     } catch (err) {
       log.server.error(`countClientPendingDrafts: list/read failed: ${logSafeError(err)}`);
@@ -646,14 +645,16 @@ class DraftStoreImpl implements DraftStore {
 
   async sweepExpiredDrafts(): Promise<{ deleted: number }> {
     let deleted = 0;
+    let kept = 0;
+    const tally = (outcome: 'deleted' | 'kept' | 'none'): void => { if (outcome === 'deleted') deleted++; else if (outcome === 'kept') kept++; };
     try {
       const files = await this.backend.listDirectory('community/_drafts');
       for (const file of files) {
         if (!file.endsWith('.json')) continue;
-        if (await this.sweepRecord(`community/_drafts/${file}`, 'draft')) deleted++;
+        tally(await this.sweepRecord(`community/_drafts/${file}`, 'draft'));
       }
       // Claim markers live in claims/ (listDirectory is not recursive). They carry expiresAt, so the same rule applies.
-      await this.sweepExpiredClaimMarkers((n) => { deleted += n; });
+      await this.sweepExpiredClaimMarkers(tally);
     } catch (err) {
       log.server.error(`sweepExpiredDrafts failed: ${logSafeError(err)}`);
       throw new ActionableError({
@@ -663,6 +664,8 @@ class DraftStoreImpl implements DraftStore {
         nextSteps: ['Check storage backend health', 'Retry the operation'],
       });
     }
+    // Counts only: no content and no ids (t/3013).
+    if (kept > 0) log.server.warn(`sweepExpiredDrafts: kept ${kept} unreadable or undated record(s); only an expired record is deleted`);
     return { deleted };
   }
 
@@ -682,62 +685,36 @@ class DraftStoreImpl implements DraftStore {
     return expiry < this.now() ? 'expired' : 'live';
   }
 
-  // Sweeps one draft or claim-marker record; true when it was deleted. Never throws.
-  // - expired: deleted (the ordinary TTL path).
-  // - empty read: kept, with a WARN.
-  // - corrupt or bad expiresAt: such a record has no age on the StorageBackend interface, so it cannot be
-  //   quarantined by age, and it can never be finalized or honoured. It is deleted on sight, but only after
-  //   a second read returns the identical content (one truncated or torn read must not delete a live
-  //   record), and every such delete is logged with its path and reason (t/507 SO follow-up; t/738, Security).
-  private async sweepRecord(recordPath: string, kind: 'draft' | 'claim marker'): Promise<boolean> {
-    const shown = logRecordPath(recordPath);
+  // Sweeps one draft or claim-marker record. Never throws. t/3013: a record is deleted ONLY when its own content says it
+  // has expired, on two reads, the second just before the delete. An unreadable, empty or undated record is someone's
+  // content that a bug or a partial read may have damaged, so it is kept.
+  private async sweepRecord(recordPath: string, kind: 'draft' | 'claim marker'): Promise<'deleted' | 'kept' | 'none'> {
     try {
       const data = await this.backend.readFile(recordPath);
-      if (data === null) {
-        this.corruptSeen.delete(recordPath);
-        return false;
-      }
+      if (data === null) return 'none';
       const verdict = this.classifyRecord(data);
-      if (verdict === 'live') {
-        this.corruptSeen.delete(recordPath);
-        return false;
-      }
-      if (verdict === 'empty') {
-        log.server.warn(`sweepExpiredDrafts: ${kind} ${shown} read as empty (kept; an empty read is not proof the record is dead)`);
-        return false;
-      }
-      if (verdict !== 'expired') {
-        const again = await this.backend.readFile(recordPath);
-        if (again !== data) {
-          log.server.warn(`sweepExpiredDrafts: ${kind} ${shown} read as ${verdict}, but a second read differed (kept; retried on next sweep)`);
-          return false;
-        }
-        // Minimum age: the backend gives no mtime, so the store remembers when it first saw this exact content.
-        const seen = this.corruptSeen.get(recordPath);
-        if (!seen || seen.content !== data) {
-          this.corruptSeen.set(recordPath, { content: data, firstSeen: this.now() });
-          log.server.warn(`sweepExpiredDrafts: ${kind} ${shown} read as ${verdict} (kept; first sighting, deleted only if unchanged after ${CORRUPT_MIN_AGE_MS / 60000} min)`);
-          return false;
-        }
-        if (this.now() - seen.firstSeen < CORRUPT_MIN_AGE_MS) {
-          log.server.warn(`sweepExpiredDrafts: ${kind} ${shown} read as ${verdict} (kept; below the minimum age)`);
-          return false;
-        }
-        log.server.warn(`sweepExpiredDrafts: deleting ${kind} ${shown} on sight, reason ${verdict} (unchanged since first seen, ${data.length} chars)`);
-      }
+      if (verdict === 'live') return 'none';
+      if (verdict !== 'expired') return 'kept';
+      const again = await this.backend.readFile(recordPath);
+      if (again === null || this.classifyRecord(again) !== 'expired') return 'none';
       await this.backend.deleteFile(recordPath);
-      this.corruptSeen.delete(recordPath);
-      return true;
+      return 'deleted';
     } catch (err) {
-      log.server.warn(`sweepExpiredDrafts: could not sweep ${kind} ${shown}: ${logSafeError(err)} (skipped; retried on next sweep)`);
-      return false;
+      log.server.warn(`sweepExpiredDrafts: could not sweep ${kind} ${logRecordPath(recordPath)}: ${logSafeError(err)} (skipped; retried on next sweep)`);
+      return 'none';
     }
   }
 
-  // path -> content first seen as corrupt and when; in memory, so a restart only delays a delete.
-  private readonly corruptSeen = new Map<string, { content: string; firstSeen: number }>();
+  // path -> when it was first seen unreadable; in memory, so a restart only counts it again for a while.
+  private readonly unreadableSeen = new Map<string, number>();
 
-  private async sweepExpiredClaimMarkers(addDeleted: (n: number) => void): Promise<void> {
+  private stillCountsAsPending(recordPath: string): boolean {
+    const firstSeen = this.unreadableSeen.get(recordPath) ?? this.now();
+    this.unreadableSeen.set(recordPath, firstSeen);
+    return this.now() - firstSeen < UNREADABLE_COUNTED_MS;
+  }
+
+  private async sweepExpiredClaimMarkers(add: (outcome: 'deleted' | 'kept' | 'none') => void): Promise<void> {
     let files: string[];
     try {
       files = await this.backend.listDirectory('community/_drafts/claims');
@@ -747,7 +724,7 @@ class DraftStoreImpl implements DraftStore {
     }
     for (const file of files) {
       if (!file.endsWith('.json')) continue;
-      if (await this.sweepRecord(`community/_drafts/claims/${file}`, 'claim marker')) addDeleted(1);
+      add(await this.sweepRecord(`community/_drafts/claims/${file}`, 'claim marker'));
     }
   }
 
@@ -763,13 +740,13 @@ class DraftStoreImpl implements DraftStore {
         let rec: { expiresAt?: unknown };
         try {
           rec = JSON.parse(data);
-        } catch (err) {
-          // One corrupt record must not block every create. Count it conservatively: it may still be live.
-          log.server.warn(`countPendingDrafts: unparseable draft record ${logRecordPath(path)} (parse error kind ${(err as Error)?.name ?? 'unknown'}; counted as pending)`);
-          count++;
+        } catch {
+          /* telemetry — silent by design: the sweep WARNs the count of unreadable records */
+          // It may be a torn write of a live draft, so it counts for a while; after that it no longer holds a slot (t/3013).
+          if (this.stillCountsAsPending(path)) count++;
           continue;
         }
-        if (new Date(rec.expiresAt as string).getTime() >= this.now()) count++;
+        if (new Date(rec?.expiresAt as string).getTime() >= this.now()) count++;
       }
     } catch (err) {
       // B2: a listing failure must refuse, never admit. A partial count would let a draft past the cap.

@@ -70,7 +70,7 @@ const FIXTURE_NODES = new Map<string, { label: string; camp?: 'acc' | 'saf' | 's
 ]);
 const basePayload = { result: communityResult(), note: '' } as unknown as InquiryPayload;
 
-const AGE = 11 * 60 * 1000; // past the store's corrupt-record minimum age (t/756)
+const AGE = 11 * 60 * 1000; // past the time an unreadable record counts as pending (t/3013)
 const warnedWith = (text: string) => vi.mocked(log.server.warn).mock.calls.some(c => String(c[0]).includes(text));
 
 describe('DraftStore follow-ups (t/507)', () => {
@@ -103,31 +103,50 @@ describe('DraftStore follow-ups (t/507)', () => {
     expect(warnedWith('could not list claim markers')).toBe(true);
   });
 
-  it('item 3: one corrupt draft record does not block creating a draft, and is logged', async () => {
+  it('t/3013: a corrupt and an undated draft survive create, finalize and repeated sweeps; an expired one is removed', async () => {
     let t = 1_000_000;
     const store = createDraftStore({ backend: mockBackend, now: () => t });
-    files.set(normalize('community/_drafts/drf_corrupt.json'), '{not json');
-    const result = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-corrupt' });
-    expect(result.ok).toBe(true);
-    // First sighting: kept (minimum age). It is deleted by a later create once it has aged.
-    expect([...files.keys()].some(k => k.includes('drf_corrupt'))).toBe(true);
+    const corrupt = normalize('community/_drafts/drf_corrupt.json');
+    const undated = normalize('community/_drafts/drf_undated.json');
+    const expired = normalize('community/_drafts/drf_expired.json');
+    files.set(corrupt, '{not json');
+    files.set(undated, JSON.stringify({ draftId: 'drf_undated' }));
+    files.set(expired, JSON.stringify({ draftId: 'drf_expired', expiresAt: new Date(1_000).toISOString() }));
+    const created = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-k' });
+    expect(created.ok).toBe(true);
+    expect(files.has(expired)).toBe(false);
     t += AGE;
-    expect((await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-corrupt' })).ok).toBe(true);
-    expect([...files.keys()].some(k => k.includes('drf_corrupt'))).toBe(false);
+    await store.sweepExpiredDrafts();
+    await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-k' });
+    if (created.ok) await store.finalizeDraft(created.draftId, { storageUserId: 'user-1', displayName: 'Ann' } as never);
+    t += AGE;
+    await store.sweepExpiredDrafts();
+    expect(files.get(corrupt)).toBe('{not json');
+    expect(files.has(undated)).toBe(true);
+    expect(warnedWith('kept 2 unreadable or undated record(s)')).toBe(true);
   });
 
-  it('item 3: corrupt draft records are swept before counting, so they do not hold cap slots', async () => {
+  it('t/3013: a draft file holding just null is kept, does not count, and does not stop a create', async () => {
     let t = 1_000_000;
     const store = createDraftStore({ backend: mockBackend, now: () => t });
-    // Exact planted names: a substring match on 'drf_bad' also matches a NEW draft whose random hex id starts with
-    // 'bad' (3 hex digits: about 1 run in 2000 creates two drafts), which flaked once in a full run (t/950).
+    const nul = normalize('community/_drafts/drf_null.json');
+    files.set(nul, 'null');
+    for (let i = 0; i < 2; i++) {
+      expect((await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-null' })).ok).toBe(true);
+      t += AGE;
+    }
+    expect(files.get(nul)).toBe('null');
+  });
+
+  it('t/3013: unreadable drafts count as pending only for a while, so kept files never hold the cap for good', async () => {
+    let t = 1_000_000;
+    const store = createDraftStore({ backend: mockBackend, now: () => t });
     const planted = Array.from({ length: 50 }, (_, i) => normalize(`community/_drafts/drf_bad${i}.json`));
     for (const k of planted) files.set(k, '{bad');
-    await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-b' }); // first sighting of the 50
+    expect(await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-b' })).toEqual({ ok: false, reason: 'cap_reached' });
     t += AGE;
-    // The pre-count sweep removes the aged corrupt records, so the cap is not exhausted by them.
     expect((await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-b' })).ok).toBe(true);
-    expect(planted.filter(k => files.has(k))).toEqual([]);
+    expect(planted.filter(k => files.has(k))).toHaveLength(50);
   });
 
   it('t/950: a new draft whose random id starts with "bad" is not mistaken for a planted corrupt record', async () => {
@@ -141,104 +160,42 @@ describe('DraftStore follow-ups (t/507)', () => {
     } finally { forceBadId.on = false; }
   });
 
-  it('SO follow-up: a corrupt draft record is deleted by the sweep and logged', async () => {
-    let t = 1_000_000;
-    const store = createDraftStore({ backend: mockBackend, now: () => t });
-    files.set(normalize('community/_drafts/drf_corrupt.json'), '{bad');
-    expect((await store.sweepExpiredDrafts()).deleted).toBe(0);
-    t += AGE;
-    const { deleted } = await store.sweepExpiredDrafts();
-    expect(deleted).toBe(1);
-    expect(files.has(normalize('community/_drafts/drf_corrupt.json'))).toBe(false);
-  });
-
-  it('SO follow-up: a claim marker with a bad expiresAt is deleted by the sweep', async () => {
-    let t = 1_000_000;
-    const store = createDraftStore({ backend: mockBackend, now: () => t });
-    files.set(normalize('community/_drafts/claims/drf_badexp.json'), JSON.stringify({ draftId: 'drf_badexp', expiresAt: 'not-a-date' }));
-    await store.sweepExpiredDrafts();
-    t += AGE;
-    const { deleted } = await store.sweepExpiredDrafts();
-    expect(deleted).toBe(1);
-    expect(files.has(normalize('community/_drafts/claims/drf_badexp.json'))).toBe(false);
-  });
-
   const warned = (text: string) => vi.mocked(log.server.warn).mock.calls.some(c => String(c[0]).includes(text));
   const DRAFT = normalize('community/_drafts/drf_x.json');
   const CLAIM = normalize('community/_drafts/claims/drf_x.json');
 
-  it.each([['', 'empty'], ['  \n', 'whitespace-only']])('t/738: a draft that reads as %j (%s) is kept, with a WARN', async (content) => {
-    const store = createDraftStore({ backend: mockBackend, now: () => 1_000_000 });
+  it.each([['', 'empty'], ['  \n', 'whitespace-only'], ['{bad', 'corrupt'], ['{"expiresAt":"not-a-date"}', 'undated']])('t/3013: a draft or claim marker that reads as %j (%s) is never deleted', async (content) => {
+    let t = 1_000_000;
+    const store = createDraftStore({ backend: mockBackend, now: () => t });
     files.set(DRAFT, content);
     files.set(CLAIM, content);
-    expect((await store.sweepExpiredDrafts()).deleted).toBe(0);
-    expect(files.has(DRAFT)).toBe(true);
-    expect(files.has(CLAIM)).toBe(true);
-    expect(warned('draft community/_drafts/drf_x.json read as empty (kept')).toBe(true);
-    expect(warned('claim marker community/_drafts/claims/drf_x.json read as empty (kept')).toBe(true);
+    for (let i = 0; i < 3; i++) { expect((await store.sweepExpiredDrafts()).deleted).toBe(0); t += AGE; }
+    expect(mockBackend.deleteFile).not.toHaveBeenCalled();
+    expect(files.get(DRAFT)).toBe(content);
+    expect(warned('kept 2 unreadable or undated record(s)')).toBe(true);
   });
 
-  it('t/738: a truncated read of a live draft does not delete it (the second read differs)', async () => {
-    const store = createDraftStore({ backend: mockBackend, now: () => 1_000_000 });
+  it('t/3013: a record that reads as expired is deleted only when a second read, just before the delete, says so too', async () => {
+    const store = createDraftStore({ backend: mockBackend, now: () => 5_000_000 });
     const live = JSON.stringify({ draftId: 'drf_x', expiresAt: new Date(9_000_000).toISOString() });
+    const stale = JSON.stringify({ draftId: 'drf_x', expiresAt: new Date(1_000_000).toISOString() });
     files.set(DRAFT, live);
     let reads = 0;
-    (mockBackend.readFile as any).mockImplementation(async (p: string) => {
-      const full = files.get(normalize(p)) ?? null;
-      return normalize(p) === DRAFT && reads++ === 0 && full ? full.slice(0, 20) : full; // first read is torn
-    });
-    expect((await store.sweepExpiredDrafts()).deleted).toBe(0);
-    expect(files.get(DRAFT)).toBe(live);
-    expect(warned('read as corrupt, but a second read differed (kept')).toBe(true);
-    expect(mockBackend.deleteFile).not.toHaveBeenCalled();
-  });
-
-  it('t/738: a record that vanishes between the two reads is not deleted', async () => {
-    const store = createDraftStore({ backend: mockBackend, now: () => 1_000_000 });
-    files.set(CLAIM, '{bad');
-    let reads = 0;
     (mockBackend.readFile as any).mockImplementation(async (p: string) =>
-      (normalize(p) === CLAIM && reads++ > 0 ? null : files.get(normalize(p)) ?? null));
+      (normalize(p) === DRAFT && reads++ === 0 ? stale : files.get(normalize(p)) ?? null));
     expect((await store.sweepExpiredDrafts()).deleted).toBe(0);
     expect(mockBackend.deleteFile).not.toHaveBeenCalled();
+    expect(files.get(DRAFT)).toBe(live);
   });
 
-  it('t/738: a corrupt draft is deleted only after two identical reads, and the delete is logged with path and reason', async () => {
-    let t = 1_000_000;
-    const store = createDraftStore({ backend: mockBackend, now: () => t });
-    files.set(DRAFT, '{bad');
-    expect((await store.sweepExpiredDrafts()).deleted).toBe(0); // first sighting
-    t += AGE;
-    expect((await store.sweepExpiredDrafts()).deleted).toBe(1);
-    expect(files.has(DRAFT)).toBe(false);
-    expect(warned('deleting draft community/_drafts/drf_x.json on sight, reason corrupt')).toBe(true);
-  });
-
-  it('t/738: a claim marker with a bad expiresAt is deleted after two identical reads, logged with path and reason', async () => {
-    let t = 1_000_000;
-    const store = createDraftStore({ backend: mockBackend, now: () => t });
-    files.set(CLAIM, JSON.stringify({ draftId: 'drf_x', expiresAt: 'not-a-date' }));
-    await store.sweepExpiredDrafts();
-    t += AGE;
-    expect((await store.sweepExpiredDrafts()).deleted).toBe(1);
-    expect(warned('deleting claim marker community/_drafts/claims/drf_x.json on sight, reason bad_expiry')).toBe(true);
-  });
-
-  it('t/738: an expired record is deleted on one read with no delete-on-sight WARN, and a live one is kept', async () => {
+  it('t/738: an expired record is deleted and a live one is kept, with no WARN', async () => {
     const store = createDraftStore({ backend: mockBackend, now: () => 5_000_000 });
     files.set(DRAFT, JSON.stringify({ draftId: 'drf_x', expiresAt: new Date(1_000_000).toISOString() }));
     files.set(CLAIM, JSON.stringify({ draftId: 'drf_x', expiresAt: new Date(9_000_000).toISOString() }));
     expect((await store.sweepExpiredDrafts()).deleted).toBe(1);
     expect(files.has(DRAFT)).toBe(false);
     expect(files.has(CLAIM)).toBe(true);
-    expect(warned('on sight')).toBe(false);
-  });
-
-  it('t/738: the record content is never written to the log', async () => {
-    const store = createDraftStore({ backend: mockBackend, now: () => 1_000_000 });
-    files.set(DRAFT, '{"secret-payload-marker": ');
-    await store.sweepExpiredDrafts();
-    expect(warned('secret-payload-marker')).toBe(false);
+    expect(log.server.warn).not.toHaveBeenCalled();
   });
 
   // ── t/756 ──
@@ -247,23 +204,16 @@ describe('DraftStore follow-ups (t/507)', () => {
   const allLogged = () => [log.server.warn, log.server.error, log.server.info]
     .flatMap(f => vi.mocked(f).mock.calls.map(c => c.map(String).join(' '))).join('\n');
 
-  it('t/756: no sweep log line carries the full draft id, and the corrupt text is never logged', async () => {
-    let t = 1_000_000;
-    const store = createDraftStore({ backend: mockBackend, now: () => t });
+  it('t/3013: the kept-record WARN carries counts only: no id, no content', async () => {
+    const store = createDraftStore({ backend: mockBackend, now: () => 1_000_000 });
     files.set(FULL_PATH, '{"secret-payload-marker": ');
-    await store.sweepExpiredDrafts(); // first sighting
-    t += 60_000;
-    await store.sweepExpiredDrafts(); // below the minimum age
-    files.set(FULL_PATH, '');
-    await store.sweepExpiredDrafts(); // empty
-    files.set(normalize(`community/_drafts/claims/${FULL}.json`), '{"a":1,"expiresAt":"x"}');
-    t += AGE;
     await store.sweepExpiredDrafts();
+    await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-count' });
     const logged = allLogged();
-    expect(logged).toContain('drf_0123'); // the short form is present
-    expect(logged).not.toContain(FULL);
-    expect(logged).not.toContain('0123456789abcdef0123456789abcdef');
+    expect(logged).toContain('kept 1 unreadable or undated record(s)');
+    expect(logged).not.toContain('drf_0123');
     expect(logged).not.toContain('secret-payload-marker');
+    expect(logged).not.toMatch(/Unexpected|JSON at position|Expected property/);
   });
 
   it('t/756 (Security): a backend error naming a full draft id never puts it in a log line', async () => {
@@ -291,50 +241,6 @@ describe('DraftStore follow-ups (t/507)', () => {
     expect(logged).not.toContain(hex);
     expect(logged).not.toContain(`drf_${hex}`);
   });
-
-  it('t/756: the count paths log a fixed kind for a corrupt record: no full id, no parse message', async () => {
-    const store = createDraftStore({ backend: mockBackend, now: () => 1_000_000 });
-    files.set(FULL_PATH, '{"secret-payload-marker": ');
-    await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-count' });
-    expect(warnedWith('countPendingDrafts: unparseable draft record')).toBe(true);
-    expect(warnedWith('countClientPendingDrafts: unparseable draft record')).toBe(true);
-    const logged = allLogged();
-    expect(logged).not.toContain(FULL);
-    expect(logged).not.toContain('secret-payload-marker');
-    expect(logged).not.toMatch(/Unexpected|JSON at position|Expected property/);
-  });
-
-  it('t/756: a corrupt record is kept below the minimum age, even across repeated sweeps', async () => {
-    let t = 1_000_000;
-    const store = createDraftStore({ backend: mockBackend, now: () => t });
-    files.set(DRAFT, '{bad');
-    for (let i = 0; i < 5; i++) { t += 60_000; expect((await store.sweepExpiredDrafts()).deleted).toBe(0); }
-    expect(files.has(DRAFT)).toBe(true);
-    t += AGE;
-    expect((await store.sweepExpiredDrafts()).deleted).toBe(1);
-  });
-
-  it('t/756: a corrupt record whose content changes restarts its age', async () => {
-    let t = 1_000_000;
-    const store = createDraftStore({ backend: mockBackend, now: () => t });
-    files.set(DRAFT, '{bad');
-    await store.sweepExpiredDrafts();
-    t += AGE;
-    files.set(DRAFT, '{still bad');
-    expect((await store.sweepExpiredDrafts()).deleted).toBe(0);
-    expect(files.has(DRAFT)).toBe(true);
-  });
-
-  it.each([['null', null], ['true', true], ['a small number', 5], ['an object', {}]])(
-    't/756: expiresAt %s is a corrupt expiry, not an expired record: kept on one read, with a WARN',
-    async (_label, bad) => {
-      const store = createDraftStore({ backend: mockBackend, now: () => 5_000_000 });
-      files.set(DRAFT, JSON.stringify({ draftId: 'drf_x', expiresAt: bad }));
-      expect((await store.sweepExpiredDrafts()).deleted).toBe(0);
-      expect(files.has(DRAFT)).toBe(true);
-      expect(warned('on sight')).toBe(false);
-      expect(warned('read as bad_expiry (kept; first sighting')).toBe(true);
-    });
 
   // ── t/930: the sweeper's tick is visible in the logs (Security's gate on t/447#9) ──
   describe('startDraftSweeper tick logging (t/930)', () => {
