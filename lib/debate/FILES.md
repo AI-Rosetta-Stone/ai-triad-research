@@ -27,6 +27,7 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 | `seatInfo.ts` | A seat's label and info from the debate's topic; the AI table only for the built-in topic (t/2878) |
 | `taxonomyLoader.ts` | Load taxonomy data from disk |
 | `topicSelect.ts` | Which topic pack a CLI or MCP run uses: context, domain phrase, default seats, taxonomy (t/2813) |
+| `batchToolTopic.ts` | The batch tools' topic: `--topic-pack` or `AI_TRIAD_TOPIC_PACK`, refusing any but the built-in AI topic before a file is touched (t/2778) |
 | `harvestUtils.ts` | Promote debate findings into taxonomy |
 | `debateTested.ts` | Debate-tested harvest writer + tier/sort-key computation (t/1523) |
 | `calibrationLogger.ts` | Calibration data collection |

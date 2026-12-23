@@ -17,12 +17,16 @@
  * --threshold N     Cosine similarity threshold (default 0.55).
  * --max-per-term N  Max total used_by_nodes per term (default 25). Keeps top-N
  *                   by similarity, always preserving existing manual links.
+ *
+ * --topic-pack <dir> (else AI_TRIAD_TOPIC_PACK) names the topic. Only the built-in AI topic is accepted: another one is refused before
+ * any file is read or written (t/2778).
  */
 
 import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import { resolveRepoRoot, resolveDataRoot } from './taxonomyLoader.js';
+import { requireBuiltinAiTopic, isBatchToolEntry, type BatchTool } from './batchToolTopic.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 
 // ── Types ─────────────────────────────────────────────
@@ -83,7 +87,16 @@ import { cosineSimilarity } from '../embeddings/similarity.js';
 
 // ── Main ─────────────────────────────────────────────
 
-async function main(): Promise<void> {
+/** The topic this tool accepts (t/2778): the built-in AI one, whose files it reads and writes. */
+const TOOL: BatchTool = {
+  goal: 'Re-link the standardized vocabulary terms to taxonomy nodes',
+  scope: 'relinkVocabulary links only the AI camps\' nodes and writes the AI dictionary',
+  location: 'relinkVocabulary.main',
+  nextSteps: ['Run relinkVocabulary for the built-in AI topic: leave out --topic-pack and unset AI_TRIAD_TOPIC_PACK'],
+};
+
+export async function main(): Promise<void> {
+  await requireBuiltinAiTopic(TOOL);
   const dryRun = process.argv.includes('--dry-run');
   const thresholdIdx = process.argv.indexOf('--threshold');
   const threshold = thresholdIdx >= 0 ? parseFloat(process.argv[thresholdIdx + 1]) : 0.55;
@@ -213,7 +226,7 @@ async function main(): Promise<void> {
   console.log(`Coverage: ${allLinkedNodes.size} / ${totalPovNodes} nodes (${coverage}%)`);
 }
 
-main().catch(err => {
+if (isBatchToolEntry('relinkVocabulary')) main().catch(err => {
   console.error(err);
   getGlobalRecorder()?.record({
     type: 'system.error',

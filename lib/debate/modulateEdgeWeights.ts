@@ -13,11 +13,15 @@
  * where the factor depends on endpoint BDI categories and edge type.
  *
  * See docs/weighted-bdi-proposal.md §"Edge Weight Modulation by Confidence and Priority"
+ *
+ * --topic-pack <dir> (else AI_TRIAD_TOPIC_PACK) names the topic. Only the built-in AI topic is accepted: another one is refused before
+ * any file is read or written (t/2778).
  */
 
 import fs from 'fs';
 import path from 'path';
 import { resolveRepoRoot, resolveDataRoot } from './taxonomyLoader.js';
+import { requireBuiltinAiTopic, isBatchToolEntry, type BatchTool } from './batchToolTopic.js';
 import type { PovNode, Edge, EdgesFile } from './taxonomyTypes.js';
 import { extractCategoryFromId } from './validateNodeId.js';
 import type { Category } from './taxonomyTypes.js';
@@ -149,7 +153,16 @@ function printReport(report: ValidationReport): void {
 
 // ── Main ────────────────────────────────────────────────
 
-async function main(): Promise<void> {
+/** The topic this tool accepts (t/2778): the built-in AI one, whose files it reads and writes. */
+const TOOL: BatchTool = {
+  goal: 'Modulate the edge weights by endpoint confidence and priority',
+  scope: 'modulateEdgeWeights reads only the AI taxonomy files and writes their edges.json',
+  location: 'modulateEdgeWeights.main',
+  nextSteps: ['Run modulateEdgeWeights for the built-in AI topic: leave out --topic-pack and unset AI_TRIAD_TOPIC_PACK'],
+};
+
+export async function main(): Promise<void> {
+  await requireBuiltinAiTopic(TOOL);
   const dryRun = process.argv.includes('--dry-run');
   const repoRoot = resolveRepoRoot(process.cwd());
   const dataRoot = resolveDataRoot(repoRoot);
@@ -250,7 +263,7 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch(err => {
+if (isBatchToolEntry('modulateEdgeWeights')) main().catch(err => {
   console.error(err);
   getGlobalRecorder()?.record({
     type: 'system.error',
