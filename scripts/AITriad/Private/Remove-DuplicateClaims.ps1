@@ -76,7 +76,7 @@ function Remove-DuplicateClaims {
     $AllTexts = [System.Collections.Generic.List[string]]::new()
     $AllIds   = [System.Collections.Generic.List[string]]::new()
 
-    $Camps = @('accelerationist', 'safetyist', 'skeptic')
+    $Camps = @((Get-TopicNodePrefixMap).CampKeys)
     $PovSums = Get-SummaryField $SummaryObject 'pov_summaries'
     foreach ($Camp in $Camps) {
         $CampData = Get-SummaryField $PovSums $Camp

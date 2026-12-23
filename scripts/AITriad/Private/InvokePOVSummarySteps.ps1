@@ -263,7 +263,7 @@ function Get-POVSummaryCampData {
 function Write-POVSummaryExtractionReport {
     param($PipelineResult, $SummaryObject, $FactualClaimCount, $UnmappedConceptCount, $UsedFire, $FireStats)
     Write-OK "Pipeline complete in $($PipelineResult.ElapsedSeconds)s ($($PipelineResult.Backend))"
-    foreach ($Camp in @('accelerationist', 'safetyist', 'skeptic')) {
+    foreach ($Camp in @((Get-TopicNodePrefixMap).CampKeys)) {
         if (-not (Test-POVSummaryCampPresent -SummaryObject $SummaryObject -Camp $Camp)) {
             # Fallback (t/4070): the camp counts as empty everywhere below instead of throwing.
             Write-Warning "Invoke-POVSummary: the model's pov_summaries has no '$Camp' camp; treating it as empty (no key points)."
@@ -392,8 +392,9 @@ function Get-POVSummaryNodeRefStat {
     # Per-POV node reference counts (every linked id) and primary-POV distribution (first recognised id
     # per claim). The two hashtables are plain @{} as before, so their key order stays unordered.
     param($SummaryObject)
-    $NodeRefsByPov = @{ accelerationist = 0; safetyist = 0; skeptic = 0; situations = 0 }
-    $PrimaryPovDist = @{ accelerationist = 0; safetyist = 0; skeptic = 0; situations = 0 }
+    $NodeRefsByPov = @{}
+    $PrimaryPovDist = @{}
+    foreach ($Bucket in @((Get-TopicNodePrefixMap).CampKeys) + 'situations') { $NodeRefsByPov[$Bucket] = 0; $PrimaryPovDist[$Bucket] = 0 }
     foreach ($Claim in @(Get-POVSummaryOptionalArray -SummaryObject $SummaryObject -Name 'factual_claims')) {
         if ($null -eq $Claim) { continue }
         $PrimaryAssigned = $false
@@ -423,7 +424,7 @@ function Get-POVSummaryNodePov {
 function Get-POVSummaryKeyPointTotal {
     param($SummaryObject)
     $Total = 0
-    foreach ($Camp in @('accelerationist', 'safetyist', 'skeptic')) {
+    foreach ($Camp in @((Get-TopicNodePrefixMap).CampKeys)) {
         $CampData = Get-POVSummaryCampData -SummaryObject $SummaryObject -Camp $Camp
         if ($CampData -and $CampData.PSObject.Properties['key_points'] -and $CampData.key_points) {
             $Total += @($CampData.key_points).Count
@@ -702,7 +703,7 @@ function Write-POVSummaryConsole {
     Write-Host "  Taxonomy v$TaxonomyVersion  |  Model: $Model" -ForegroundColor Gray
     Write-Host "$('═' * 72)" -ForegroundColor Cyan
 
-    foreach ($Camp in @('accelerationist', 'safetyist', 'skeptic')) {
+    foreach ($Camp in @((Get-TopicNodePrefixMap).CampKeys)) {
         $CampData = Get-POVSummaryCampData -SummaryObject $SummaryObject -Camp $Camp
         if (-not $CampData) { continue }
         Write-POVSummaryCampKeyPoint -Camp $Camp -CampData $CampData

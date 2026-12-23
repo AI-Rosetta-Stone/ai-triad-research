@@ -117,7 +117,7 @@ function Test-FireRequired {
 
     # Collect all claims across POV camps
     $AllKeyPoints = [System.Collections.Generic.List[object]]::new()
-    $Camps = @('accelerationist', 'safetyist', 'skeptic')
+    $Camps = @((Get-TopicNodePrefixMap).CampKeys)
     $PovSums = Get-SummaryField $SummaryObject 'pov_summaries'
     foreach ($Camp in $Camps) {
         $CampData = Get-SummaryField $PovSums $Camp

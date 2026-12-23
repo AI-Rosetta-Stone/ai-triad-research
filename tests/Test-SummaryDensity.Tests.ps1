@@ -13,7 +13,7 @@
     Merge-ChunkSummaries returns an [ordered] hashtable whose pov_summaries →
     camp → key_points entries are NOT visible via $x.PSObject.Properties[...].
     Test-SummaryDensity reads camp data through the shared Get-SummaryProp
-    accessor + $script:AITriadPovCamps constant, so it and the merge writer can
+    accessor + the topic's camp list, so it and the merge writer can
     never disagree about the structure (the t/1646 fix). These tests feed the
     checker the exact dictionary shape the writer emits.
 

@@ -21,7 +21,8 @@ function Build-VocabularyBlock {
     $CollDir = Join-Path $DictDir 'colloquial'
 
     # Load standardized terms grouped by camp
-    $CampTerms = [ordered]@{ accelerationist = @(); safetyist = @(); skeptic = @() }
+    $CampTerms = [ordered]@{}
+    foreach ($Key in @((Get-TopicNodePrefixMap).CampKeys)) { $CampTerms[$Key] = @() }
     if (Test-Path $StdDir) {
         foreach ($F in Get-ChildItem -Path $StdDir -Filter '*.json') {
             try {

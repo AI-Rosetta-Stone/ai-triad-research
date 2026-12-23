@@ -58,7 +58,7 @@ host:   │  ~28 words → key_points up to 8/camp, unmapped up to 5 (guidance, 
 host: ════════════════════════════════════════════════════════════════════════
 host: ════════════════════════════════════════════════════════════════════════
 metadata.context_rot.cumulative_retention = 1
-metadata.context_rot.extraction_density = 6.8376
+metadata.context_rot.extraction_density = <LENGTH>
 metadata.context_rot.worst_ratio = 1
 metadata.context_rot.worst_stage = rag_filtering
 metadata.id = doc-1
@@ -390,11 +390,11 @@ summary.context_rot.stages[1].flags.null_node_rate = 0.25
 summary.context_rot.stages[1].flags.total_points = 4
 summary.context_rot.stages[1].flags.unmapped_concepts = 1
 summary.context_rot.stages[1].flags.used_fire = 0
-summary.context_rot.stages[1].in_count = 1170
+summary.context_rot.stages[1].in_count = <LENGTH>
 summary.context_rot.stages[1].in_units = prompt_chars
 summary.context_rot.stages[1].out_count = 8
 summary.context_rot.stages[1].out_units = items
-summary.context_rot.stages[1].ratio = 0.0068
+summary.context_rot.stages[1].ratio = <LENGTH>
 summary.context_rot.stages[1].stage = extraction
 summary.context_rot.stages[2].flags.above_threshold = 6
 summary.context_rot.stages[2].flags.beliefs_selected = 3

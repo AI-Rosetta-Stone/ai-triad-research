@@ -78,6 +78,8 @@ BeforeAll {
             $script:TopicManifestReadCache = @{}; $script:TopicReadPending.Clear()
             $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
             $script:CachedEmbeddings = $null; $script:CachedSyntheticVectors = $null; $script:TaxonomySupersession = $null
+            # An empty cache is always re-read; a filled one is trusted for 30 seconds, which would show this world the last one's nodes.
+            $script:TaxonomyData = @{}; $script:TaxonomyCacheLastCheck = $null; $script:PillarNodeIds = $null
         }
         $root
     }
@@ -168,6 +170,9 @@ BeforeAll {
             }
             else { foreach ($l in @(script:Get-ValueLine $rec 'out')) { $lines.Add($l) } }
         }
+        # The prompt's length follows the length of the camps' names, so what is measured in prompt characters is masked.
+        foreach ($stage in @($r.Summary.context_rot.stages)) { if ($stage.in_units -eq 'prompt_chars') { $stage.in_count = '<LENGTH>'; $stage.ratio = '<LENGTH>' } }
+        if ($r.Metadata.PSObject.Properties['context_rot'] -and $r.Metadata.context_rot.PSObject.Properties['extraction_density']) { $r.Metadata.context_rot.extraction_density = '<LENGTH>' }
         foreach ($t in $script:Prompts) { foreach ($w in ($t -split '[^\w.-]+')) { if ($w) { $lines.Add("prompt word: $w") } } }
         foreach ($l in @(script:Get-ValueLine $r.Summary 'summary') + @(script:Get-ValueLine $r.Metadata 'metadata')) { if ($l -notmatch '\.camp_bridge_(dropped|trimmed) = ') { $lines.Add($l) } }
         $code = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -193,7 +198,7 @@ BeforeAll {
 }
 
 AfterAll {
-    InModuleScope AITriad { $script:TopicManifestReadCache = @{}; $script:CachedEmbeddings = $null; $script:CachedSyntheticVectors = $null; $script:TaxonomySupersession = $null }
+    InModuleScope AITriad { $script:TopicManifestReadCache = @{}; $script:CachedEmbeddings = $null; $script:CachedSyntheticVectors = $null; $script:TaxonomySupersession = $null; $script:TaxonomyData = @{}; $script:TaxonomyCacheLastCheck = $null; $script:PillarNodeIds = $null }
     Exit-IsolatedDataRoot
 }
 
@@ -304,6 +309,28 @@ Describe 'the summary commands follow the active topic (t/2798 slice 2)' -Tag 's
             $r.Summary.model_info.camp_bridge_trimmed | Should -Be 0
             @($r.Summary.pov_summaries.safetyist.key_points).Count | Should -Be 1
             $r.Metadata.total_facts | Should -Be 4
+        }
+        It 'is not applied for another topic: the point stays, both counters are null (never 0), and one WARN says so: <Name>' -ForEach @(@{ Name = 'Invoke-POVSummary' }, @{ Name = 'Invoke-BatchSummary' }) {
+            $r = script:Invoke-InWorld $Name $script:PackCamps -Pack -ExtraPoint 'Skeptics would reject this approach.' -Tags 'builder'
+            foreach ($f in 'camp_bridge_dropped', 'camp_bridge_trimmed') {
+                $r.Summary.model_info.PSObject.Properties[$f] | Should -Not -BeNullOrEmpty -Because "$f is recorded"
+                $r.Summary.model_info.$f | Should -BeNullOrEmpty
+            }
+            @($r.Summary.pov_summaries.steward.key_points).Count | Should -Be 2
+            $r.Metadata.total_facts | Should -Be 5
+            $said = @($r.Records | Where-Object { $_ -is [System.Management.Automation.WarningRecord] -and $_.Message -like '*camp-bridge filter not applied*' })
+            $said.Count | Should -Be 1
+            $said[0].Message | Should -BeLike "*'tidal-power'*"
+            @($r.Records | Where-Object { "$_" -like '*camp-bridge:*' }).Count | Should -Be 0
+        }
+        It 'is said once for a topic, not once per document' {
+            $said = script:Invoke-ForTopic -Pack { param($K)
+                $s = [pscustomobject]@{ pov_summaries = [pscustomobject]@{} }
+                $out = @(foreach ($d in 'a', 'b') { Invoke-SummaryCampBridgeFilter -SummaryObject $s -ThisDocId $d -PovTags $K[0] 3>&1 })
+                @{ Warned = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count; Nulls = @($out | Where-Object { $null -eq $_ }).Count }
+            }
+            $said.Warned | Should -Be 1
+            $said.Nulls | Should -Be 2
         }
     }
 }

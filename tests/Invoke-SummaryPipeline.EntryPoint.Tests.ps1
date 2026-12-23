@@ -11,7 +11,7 @@ BeforeAll {
     . (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'Invoke-SummaryPipeline.ps1')
 
     # --- external AITriad deps (all stubbed; RAG path not reached via -TaxonomyJsonOverride) ---
-    $script:AITriadPovCamps = @('acc', 'saf', 'skp', 'cc')   # module-scope constant the node-count helper reads
+    function Get-TopicNodePrefixMap { @{ CampKeys = @('acc', 'saf', 'skp', 'cc') } }   # the topic's camps, which the node-count helper reads
     $script:AiResponse = $null
     function Invoke-AIApi { param($Prompt, $SystemInstruction, $Model, $ApiKey, $Temperature, $MaxTokens, [switch]$JsonMode, $ResponseSchema, $TimeoutSec) $script:AiResponse }
     function Add-StageTiming { param($Name, $Milliseconds) }

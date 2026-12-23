@@ -216,7 +216,7 @@ function Get-TopicNodePrefixMap {
     .SYNOPSIS
         The id-prefix maps of the active topic, from its manifest (t/1973 slice 2): the camps in manifest order, then the situations.
     .DESCRIPTION
-        Returns @{ PovByGlob; PrefixByPov; CampKeys; CampPrefixes }. CampKeys is the camp keys in manifest order (t/1973 slice 4, the ValidateSet generator); CampPrefixes is their id prefixes in the same order, without the '-' (slice 8, New-OpEd's short ids). PovByGlob is an ordered map '<prefix>-*' -> bucket name (a camp's key, or 'situations'
+        Returns @{ TopicId; PovByGlob; PrefixByPov; CampKeys; CampPrefixes; Camps }. TopicId is the manifest's topic id (t/2798). CampKeys is the camp keys in manifest order (t/1973 slice 4, the ValidateSet generator); CampPrefixes is their id prefixes in the same order, without the '-' (slice 8, New-OpEd's short ids). PovByGlob is an ordered map '<prefix>-*' -> bucket name (a camp's key, or 'situations'
         for the situations prefix), the form Get-ClaimNodePov and Get-POVSummaryNodePov match with -like. PrefixByPov maps a camp key
         to '<prefix>-' (camps only; the situations bucket is not a POV scope), case-insensitive like the literal hashtable it replaces.
         Built from Get-AITriadTopicManifestForRead (so an absent or invalid topic.json is the built-in AI pack) and cached per
@@ -248,7 +248,7 @@ function Get-TopicNodePrefixMap {
     }
     $Sit = $Manifest['situations']
     if ($Sit -and $Sit['prefix']) { $PovByGlob["$($Sit['prefix'])-*"] = 'situations' }
-    $Maps = @{ PovByGlob = $PovByGlob; PrefixByPov = $PrefixByPov; CampKeys = @($CampKeys); CampPrefixes = @($CampPrefixes); Camps = @($CampFacts) }
+    $Maps = @{ TopicId = [string]$Manifest['topic']['id']; PovByGlob = $PovByGlob; PrefixByPov = $PrefixByPov; CampKeys = @($CampKeys); CampPrefixes = @($CampPrefixes); Camps = @($CampFacts) }
     $script:TopicNodePrefixCache[$Path] = @{ Stamp = $Stamp; Maps = $Maps }
     $Maps
 }

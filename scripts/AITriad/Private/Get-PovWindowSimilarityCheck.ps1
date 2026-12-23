@@ -10,9 +10,12 @@ function Get-PovCampVectorGroups {
 
     Set-StrictMode -Version Latest
 
-    $CampVectors = @{ accelerationist = @(); safetyist = @(); skeptic = @() }
+    $Camps = @((Get-TopicNodePrefixMap).Camps)
+    $CampVectors = @{}
+    foreach ($C in $Camps) { $CampVectors[$C.Key] = @() }
     foreach ($NodeId in $Embeddings.Keys) {
-        $Camp = if ($NodeId -match '^acc-') { 'accelerationist' } elseif ($NodeId -match '^saf-') { 'safetyist' } elseif ($NodeId -match '^skp-') { 'skeptic' } else { $null }
+        $Camp = $null
+        foreach ($C in $Camps) { if ($NodeId -like "$($C.Prefix)-*") { $Camp = $C.Key; break } }
         if ($Camp) { $CampVectors[$Camp] += , [double[]]$Embeddings[$NodeId] }
     }
     $CampVectors

@@ -33,7 +33,7 @@ function Get-SummaryCampKeyPoints {
     param([object]$SummaryObject, [switch]$WithPov)
     $Items = [System.Collections.Generic.List[object]]::new()
     $PovSums = Get-SummaryField $SummaryObject 'pov_summaries'
-    foreach ($Camp in $script:AITriadPovCamps) {
+    foreach ($Camp in @((Get-TopicNodePrefixMap).CampKeys)) {
         $CampData = Get-SummaryField $PovSums $Camp
         if (-not $CampData -or -not (Test-SummaryField $CampData 'key_points')) { continue }
         $KpList = Get-SummaryField $CampData 'key_points'
@@ -49,7 +49,7 @@ function Repair-SummaryCampKeyPoints {
     # Force-array each camp's key_points (null/absent -> @() with a WARN, t/3434); a missing camp is
     # recorded in $SchemaErrors.
     param([object]$PovSums, [string]$Model, [System.Collections.Generic.List[string]]$SchemaErrors)
-    foreach ($Camp in $script:AITriadPovCamps) {
+    foreach ($Camp in @((Get-TopicNodePrefixMap).CampKeys)) {
         $CampData = Get-SummaryField $PovSums $Camp
         if ($null -eq $CampData) {
             $SchemaErrors.Add("Missing camp in pov_summaries: $Camp")
@@ -608,6 +608,7 @@ $script:CampBridgePatterns = @(
 # the <camp> desire" template is the stretched content-to-camp translation t/4742 targets, not a document assertion). A camp, "market dynamics" or the content relating itself to the camp stays the bridge form.
 $script:CampBridgeOpposeDocSubject = '\b(the\s+)?(document|author|authors|report|paper|text|article|study|essay|piece)\s+((directly|explicitly|also|strongly|effectively|actively)\s+)?(oppos|contradict|undermin|challeng|disput|reject|dismiss|counter|rebut|characteriz|critiqu|criticiz|fram|argu\w+\s+against|express\w*\s+skepticism\s+(about|of|toward\w*))\w*\s+(\w+[\s-]+){0,3}?(accelerationists?|safetyists?|skeptics?)'
 $script:CampBridgeMinTrimWords = 20
+$script:CampBridgeTopicId = 'ai-policy'   # the topic these patterns name and were calibrated on
 
 function Test-CampBridgeDocSubjectSentence {
     <#
@@ -723,11 +724,19 @@ function Invoke-SummaryCampBridgeFilter {
         rendered doesn't reduce that exposure.
     .OUTPUTS
         Int: the number of key_points dropped, folded into model_info.camp_bridge_dropped (t/4479
-        observability pattern).
+        observability pattern). $null when the filter was not applied: its patterns name the built-in AI
+        topic's camps and were calibrated on that corpus, so it runs for that topic only (PA p/493#72).
     #>
     param([object]$SummaryObject, [string]$ThisDocId, [string[]]$PovTags = @(), [hashtable]$Stats = $null)
 
-    $Camps = $script:AITriadPovCamps
+    $Topic = Get-TopicNodePrefixMap
+    $TopicId = $Topic.TopicId
+    if ($TopicId -cne $script:CampBridgeTopicId) {
+        Write-TopicReadWarning -Key "camp-bridge|$TopicId" -Message "Finalize-Summary: camp-bridge filter not applied: it is calibrated for the '$($script:CampBridgeTopicId)' topic only, and the active topic is '$TopicId'. Key points that speak for an untagged camp are kept; model_info records camp_bridge_dropped as null."
+        return $null
+    }
+
+    $Camps = @($Topic.CampKeys)
     $TaggedCamps = if ($PovTags -and @($PovTags).Count -gt 0) { @($PovTags | Where-Object { $Camps -contains $_ }) } else { @($Camps) }
     $UntaggedCamps = @($Camps | Where-Object { $TaggedCamps -notcontains $_ })
     if ($UntaggedCamps.Count -eq 0) { return 0 }
@@ -883,7 +892,7 @@ function New-SummaryModelInfo {
     #>
     param([string]$Model, [double]$Temperature, [string]$TaxonomyJson, [int]$ChunkCount, [object]$FireStats,
           [object]$MaxTokens = $null, [object]$JsonRepaired = $false, [object]$Truncated = $null,
-          [object]$OutputTokens = $null, [int]$CampBridgeDropped = 0, [int]$CampBridgeTrimmed = 0, [object]$NumericUngroundedDropped = $null,
+          [object]$OutputTokens = $null, [object]$CampBridgeDropped = 0, [object]$CampBridgeTrimmed = 0, [object]$NumericUngroundedDropped = $null,
           [object]$VerbatimSnapped = $null, [object]$VerbatimDropped = $null,
           [object]$VerbatimInterleaved = $null, [object]$VerbatimQuotes = $null)
     $Multiline = [System.Text.RegularExpressions.RegexOptions]::Multiline
@@ -920,6 +929,7 @@ function New-SummaryModelInfo {
         finish_reason     = $FinishReason
         output_tokens     = $OutputTokens
         density_retries   = 0
+        # $null when the camp-bridge filter was not applied (a topic other than the built-in AI one).
         camp_bridge_dropped = $CampBridgeDropped
         # t/2399: opposing points kept after the camp-voice sentence was removed; forensic/additive.
         camp_bridge_trimmed = $CampBridgeTrimmed
@@ -1041,8 +1051,9 @@ function Get-SummaryClaimPovCounts {
     param([object]$FactualClaims)
     $nodeRefsByPov = [ordered]@{}
     $primaryPovDist = [ordered]@{}
-    # Ordinal order, written out: situations sorts before skeptic.
-    foreach ($Pov in 'accelerationist', 'safetyist', 'situations', 'skeptic') {
+    $Povs = [string[]]@((Get-TopicNodePrefixMap).CampKeys + 'situations')
+    [System.Array]::Sort($Povs, [System.StringComparer]::Ordinal)
+    foreach ($Pov in $Povs) {
         $nodeRefsByPov[$Pov] = 0
         $primaryPovDist[$Pov] = 0
     }

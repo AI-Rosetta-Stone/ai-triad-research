@@ -538,10 +538,9 @@ function Test-SummaryDensity {
         [string[]]$PovTags = @()
     )
 
-    # Shared path constants (Get-SummaryProp.ps1) — the same camp list and
-    # dictionary-safe reader used by the merge writer, so the checker sees the
+    # The topic's camps and the shared dictionary-safe reader (Get-SummaryProp.ps1), the same ones used by the merge writer, so the checker sees the
     # exact structure Merge-ChunkSummaries stored. See t/1646.
-    $Camps = $script:AITriadPovCamps
+    $Camps = @((Get-TopicNodePrefixMap).CampKeys)
     $Shortfalls = [System.Collections.Generic.List[string]]::new()
 
     # Collect camps with an empty_cells rationale (licensed emptiness per REC-1)
@@ -814,7 +813,7 @@ function Invoke-SummaryGroundingGuardSet {
     $Verbatim = Invoke-FinalizeVerbatimGrounding -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
     @{
         CampBridgeDropped        = $Dropped
-        CampBridgeTrimmed        = [int]$Stats['Trimmed']
+        CampBridgeTrimmed        = $(if ($null -eq $Dropped) { $null } else { [int]$Stats['Trimmed'] })   # both $null: the filter was not applied
         NumericUngroundedDropped = $Numeric
         VerbatimSnapped          = $Verbatim.Snapped
         VerbatimDropped          = $Verbatim.Dropped
@@ -840,7 +839,7 @@ function Get-FinalizeZeroKeyPointNote {
     $FinalKeyPoints = Get-SummaryCampKeyPoints -SummaryObject $SummaryObject
     if ($FinalKeyPoints.Count -eq 0) {
         $TagList = @($DocPovTags) -join ', '
-        $KnownCamps = @($DocPovTags | Where-Object { $_ -in $script:AITriadPovCamps })
+        $KnownCamps = @($DocPovTags | Where-Object { $_ -in (Get-TopicNodePrefixMap).CampKeys })
         if ($KnownCamps.Count -eq 0) {
             $ZeroKpNote = "0 key_points: all camps untagged (pov_tags: $TagList)"
         } else {
@@ -922,7 +921,7 @@ function Finalize-Summary {
     $Guards = Invoke-SummaryGroundingGuards -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId -PovTags $DocPovTags
     $CampBridgeDropped = $Guards.CampBridgeDropped
     $CampBridgeTrimmed = $Guards.CampBridgeTrimmed
-    $TotalPoints -= $CampBridgeDropped
+    if ($null -ne $CampBridgeDropped) { $TotalPoints -= $CampBridgeDropped }
     $NumericUngroundedDropped = $Guards.NumericUngroundedDropped
     $VerbatimSnapped = $Guards.VerbatimSnapped
     $VerbatimDropped = $Guards.VerbatimDropped

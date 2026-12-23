@@ -17,7 +17,7 @@ function Get-UnregisteredPolicyActionNodeIds {
     .OUTPUTS
         [string[]] -- node ids with at least one null-policy_id policy action.
         Empty array when the taxonomy is genuinely consistent. Throws
-        (New-ActionableError) if any of the 4 taxonomy files is missing --
+        (New-ActionableError) if any of the topic's taxonomy files is missing --
         a wrong/unreadable data root must surface as "check failed", never
         silently report "consistent" from having scanned nothing.
     #>
@@ -28,11 +28,11 @@ function Get-UnregisteredPolicyActionNodeIds {
     Set-StrictMode -Version Latest
 
     $TaxDir = Get-TaxonomyDir
-    $PovFiles = @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    $PovFiles = @(Get-TopicTaxonomyFileList)   # the active topic's camp files, then its situations file
     $NodeIds = [System.Collections.Generic.List[string]]::new()
 
-    foreach ($PovKey in $PovFiles) {
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
+    foreach ($PovFile in $PovFiles) {
+        $FilePath = Join-Path $TaxDir $PovFile
         if (-not (Test-Path $FilePath)) {
             New-ActionableError -Goal 'scan the taxonomy for unregistered policy actions' `
                 -Problem "Taxonomy file missing: $FilePath" `

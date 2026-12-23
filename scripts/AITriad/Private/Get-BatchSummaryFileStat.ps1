@@ -17,7 +17,7 @@ function Get-BatchSummaryFileStat {
     if (Test-Path $SummaryPath) { $SumData = Get-Content -Raw $SummaryPath | ConvertFrom-Json } else { $SumData = $null }
 
     $TotalPts = 0
-    foreach ($c in @('accelerationist','safetyist','skeptic')) {
+    foreach ($c in @((Get-TopicNodePrefixMap).CampKeys)) {
         $TotalPts += @(Get-BatchCampKeyPoint -Summary $SumData -Camp $c).Count
     }
     if ($SumData -and $SumData.factual_claims) { $FcCount = @($SumData.factual_claims).Count } else { $FcCount = 0 }

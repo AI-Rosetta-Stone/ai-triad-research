@@ -311,6 +311,7 @@ BeforeAll {
         Mock Get-TopicNodePrefixMap -ModuleName AITriad {
             @{ PovByGlob = [ordered]@{ 'acc-*' = 'accelerationist'; 'saf-*' = 'safetyist'; 'skp-*' = 'skeptic'; 'sit-*' = 'situations' }
                PrefixByPov = @{ accelerationist = 'acc-'; safetyist = 'saf-'; skeptic = 'skp-' }
+               TopicId = 'ai-policy'; CampKeys = @('accelerationist', 'safetyist', 'skeptic'); CampPrefixes = @('acc', 'saf', 'skp')
                # t/2424: the console camp headings read their colour from the camp facts (Get-TopicCampAnsi); fixed colours keep the goldens stable.
                Camps = @([pscustomobject]@{ Key = 'accelerationist'; Color = '#22c55e' }, [pscustomobject]@{ Key = 'safetyist'; Color = '#ef4444' }, [pscustomobject]@{ Key = 'skeptic'; Color = '#eab308' }) }
         }
