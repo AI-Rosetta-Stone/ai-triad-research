@@ -8,7 +8,7 @@ import { SynthesisPipeline, type SynthesisContext } from './synthesisPipeline.js
 import type { SynthesisEvidenceBase } from './synthesisEvidenceBase.js';
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 
-const INPUT = { topic: 'AI governance', transcript: 'ACC: We need speed. SAF: We need caution.' };
+const INPUT = { camps: BUILTIN_AI_CONTEXT, topic: 'AI governance', transcript: 'ACC: We need speed. SAF: We need caution.' };
 const BASE: SynthesisEvidenceBase = {
   sources: [{ doc_id: 'alpha-2024', title: 'The Alpha Report on Compute', year: '2024', camps: ['safetyist'], statements: 2 }],
   verdicts: [],

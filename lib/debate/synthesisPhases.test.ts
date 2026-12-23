@@ -1,11 +1,13 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect, vi } from 'vitest';
 import { runSynthesisPhases } from './synthesisPhases.js';
 import type { SynthesisInput } from './synthesisPhases.js';
 
 const INPUT: SynthesisInput = {
+  camps: BUILTIN_AI_CONTEXT,
   topic: 'AI governance',
   transcript: 'ACC: We need speed. SAF: We need caution. SKP: Where is the evidence?',
 };

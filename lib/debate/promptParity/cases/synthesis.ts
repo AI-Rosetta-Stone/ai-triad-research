@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1952: parity cases for synthesis (see ../harness.ts, ../registry.ts).
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import type { CaseMap } from '../harness.js';
 import type { DebateAudience } from '../../types.js';
 import {
@@ -27,10 +28,10 @@ const REFINE_NODES = [
 ];
 
 export const cases: CaseMap = {
-  ...Object.fromEntries(AUDIENCES.map(a => [`synthesis.synthExtractPrompt@${a}`, () => synthExtractPrompt(TOPIC, TRANSCRIPT, a)])),
-  'synthesis.synthExtractPrompt@default-audience': () => synthExtractPrompt(TOPIC, TRANSCRIPT),
-  'synthesis.synthExtractPrompt@crux-context': () => synthExtractPrompt(TOPIC, TRANSCRIPT, 'policymakers', CRUX),
-  'synthesis.synthExtractPrompt@evidence-block': () => synthExtractPrompt(TOPIC, LABELLED, 'policymakers', undefined, true, formatSynthesisEvidenceBlock({
+  ...Object.fromEntries(AUDIENCES.map(a => [`synthesis.synthExtractPrompt@${a}`, () => synthExtractPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, a)])),
+  'synthesis.synthExtractPrompt@default-audience': () => synthExtractPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT),
+  'synthesis.synthExtractPrompt@crux-context': () => synthExtractPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, 'policymakers', CRUX),
+  'synthesis.synthExtractPrompt@evidence-block': () => synthExtractPrompt(BUILTIN_AI_CONTEXT, TOPIC, LABELLED, 'policymakers', undefined, true, formatSynthesisEvidenceBlock({
     sources: [
       { doc_id: 'alpha-report-2024', title: 'Alpha Report', year: '2024', camps: ['accelerationist', 'safetyist'], statements: 3 },
       { doc_id: 'beta-study', title: 'Beta Study', camps: ['skeptic'], statements: 1 },
@@ -38,13 +39,13 @@ export const cases: CaseMap = {
     verdicts: [{ verdict: 'disputed', finding: 'Disputed: authoritative sources conflict on the central figure.' }],
     total: { sources: 2, verdicts: 1 },
   })),
-  'synthesis.synthExtractPrompt@statement-ids': () => synthExtractPrompt(TOPIC, LABELLED, 'policymakers', undefined, true),
-  'synthesis.synthMapPrompt@no-source-doc': () => synthMapPrompt(TOPIC, TRANSCRIPT, DISAGREEMENTS),
-  'synthesis.synthMapPrompt@source-doc': () => synthMapPrompt(TOPIC, TRANSCRIPT, DISAGREEMENTS, true, 'general_public'),
-  'synthesis.synthEvaluatePrompt@no-policy': () => synthEvaluatePrompt(TOPIC, DISAGREEMENTS, ARG_MAP),
-  'synthesis.synthEvaluatePrompt@policy': () => synthEvaluatePrompt(TOPIC, DISAGREEMENTS, ARG_MAP, POLICY, 'technical_researchers'),
-  'synthesis.debateSynthesisPrompt@plain': () => debateSynthesisPrompt(TOPIC, TRANSCRIPT),
-  'synthesis.debateSynthesisPrompt@source-doc-policy': () => debateSynthesisPrompt(TOPIC, TRANSCRIPT, true, POLICY, 'industry_leaders'),
+  'synthesis.synthExtractPrompt@statement-ids': () => synthExtractPrompt(BUILTIN_AI_CONTEXT, TOPIC, LABELLED, 'policymakers', undefined, true),
+  'synthesis.synthMapPrompt@no-source-doc': () => synthMapPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, DISAGREEMENTS),
+  'synthesis.synthMapPrompt@source-doc': () => synthMapPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, DISAGREEMENTS, true, 'general_public'),
+  'synthesis.synthEvaluatePrompt@no-policy': () => synthEvaluatePrompt(BUILTIN_AI_CONTEXT, TOPIC, DISAGREEMENTS, ARG_MAP),
+  'synthesis.synthEvaluatePrompt@policy': () => synthEvaluatePrompt(BUILTIN_AI_CONTEXT, TOPIC, DISAGREEMENTS, ARG_MAP, POLICY, 'technical_researchers'),
+  'synthesis.debateSynthesisPrompt@plain': () => debateSynthesisPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT),
+  'synthesis.debateSynthesisPrompt@source-doc-policy': () => debateSynthesisPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, true, POLICY, 'industry_leaders'),
   'synthesis.probingQuestionsPrompt@plain': () => probingQuestionsPrompt(TOPIC, TRANSCRIPT, ['acc-beliefs-001', 'saf-beliefs-001']),
   'synthesis.probingQuestionsPrompt@source-doc-uncovered': () => probingQuestionsPrompt(TOPIC, TRANSCRIPT, ['skp-intentions-001'], true, ['Nobody addressed enforcement cost.'], 'academic_community'),
   'synthesis.factCheckPrompt@no-search': () => factCheckPrompt(STATEMENT, FACT_CONTEXT, TAXONOMY_CONTEXT, 'No conflicts recorded.'),

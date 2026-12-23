@@ -88,8 +88,8 @@ describe('statement labels in the prompt', () => {
   });
 
   it('synthExtractPrompt asks for entry_id only when statement ids are shown', () => {
-    expect(synthExtractPrompt('Q?', 't', undefined, undefined, true)).toMatch(/"entry_id": "S4"/);
-    const plain = synthExtractPrompt('Q?', 't');
+    expect(synthExtractPrompt(BUILTIN_AI_CONTEXT, 'Q?', 't', undefined, undefined, true)).toMatch(/"entry_id": "S4"/);
+    const plain = synthExtractPrompt(BUILTIN_AI_CONTEXT, 'Q?', 't');
     expect(plain).not.toContain('entry_id');
     expect(plain).not.toContain('STATEMENT IDS');
   });
@@ -121,7 +121,7 @@ describe('runSynthesisPhases with transcriptEntries', () => {
 
   it('without entries the prompt is unchanged and asks for nothing', async () => {
     const prompts: string[] = [];
-    await runSynthesisPhases({ topic: 'Q?', transcript: 'unlabelled' }, async p => { prompts.push(p); return '{}'; }, undefined, undefined, undefined, 1);
+    await runSynthesisPhases({ camps: BUILTIN_AI_CONTEXT, topic: 'Q?', transcript: 'unlabelled' }, async p => { prompts.push(p); return '{}'; }, undefined, undefined, undefined, 1);
     expect(prompts[0]).toContain('unlabelled');
     expect(prompts[0]).not.toContain('entry_id');
   });

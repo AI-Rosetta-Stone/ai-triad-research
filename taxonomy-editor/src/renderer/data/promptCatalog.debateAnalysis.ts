@@ -5,6 +5,10 @@
 import { contextCompressionPrompt, debateSynthesisPrompt, entrySummarizationPrompt, factCheckPrompt, midDebateGapPrompt, missingArgumentsPrompt, synthEvaluatePrompt, synthExtractPrompt, synthMapPrompt } from '../prompts/debate';
 import { newsReportPrompt } from '@lib/debate/prompts';
 import type { PromptCatalogEntry } from './promptCatalog';
+import type { CampSlice } from '@lib/debate/campSlice';
+
+/** t/2754: the catalog shows templates, so the camp keys in the synthesis JSON examples are placeholders, not any topic's camps. */
+const CATALOG_CAMPS = { id: '{topic_id}', campKeys: ['{camp_a}', '{camp_b}'], camps: [] } as unknown as CampSlice;
 
 export const DEBATE_ANALYSIS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
 
@@ -14,7 +18,7 @@ export const DEBATE_ANALYSIS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     title: 'Synthesis: Phase 1 — Extract',
     description: 'Extracts areas of agreement, disagreement (with BDI layer and resolvability), cruxes, and unresolved questions from the full debate transcript.',
     source: 'lib/debate/prompts.ts',
-    template: synthExtractPrompt('{topic}', '{transcript}'),
+    template: synthExtractPrompt(CATALOG_CAMPS, '{topic}', '{transcript}'),
     group: 'debate-analysis',
     purpose: 'First phase of the 3-phase synthesis pipeline. Identifies agreements, classifies disagreements by type (EMPIRICAL/VALUES/DEFINITIONAL) and BDI layer, extracts cruxes with resolution status, and lists unresolved questions.',
     phase: 'concluding',
@@ -25,7 +29,7 @@ export const DEBATE_ANALYSIS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     title: 'Synthesis: Phase 2 — Map',
     description: 'Builds an argument map from the transcript with taxonomy coverage, claim relationships, taxonomy proposals, and modification suggestions.',
     source: 'lib/debate/prompts.ts',
-    template: synthMapPrompt('{topic}', '{transcript}', '{disagreements}'),
+    template: synthMapPrompt(CATALOG_CAMPS, '{topic}', '{transcript}', '{disagreements}'),
     group: 'debate-analysis',
     purpose: 'Second phase of the 3-phase synthesis pipeline. Extracts claims with IDs, attack/support relationships, argumentation schemes, and proposes new taxonomy nodes or modifications for gaps the debate surfaced.',
     phase: 'concluding',
@@ -36,7 +40,7 @@ export const DEBATE_ANALYSIS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     title: 'Synthesis: Phase 3 — Evaluate',
     description: 'Evaluates which arguments are stronger using preference criteria (evidence, validity, authority, specificity, scope) and identifies policy implications.',
     source: 'lib/debate/prompts.ts',
-    template: synthEvaluatePrompt('{topic}', '{disagreements}', '{argument_map}'),
+    template: synthEvaluatePrompt(CATALOG_CAMPS, '{topic}', '{disagreements}', '{argument_map}'),
     group: 'debate-analysis',
     purpose: 'Third phase of the 3-phase synthesis pipeline. For each disagreement, determines which position prevails and why. Identifies concrete policy actions that differ depending on which position wins.',
     phase: 'concluding',
@@ -49,7 +53,7 @@ export const DEBATE_ANALYSIS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     title: 'Debate: Full Synthesis',
     description: 'Analyzes a complete debate transcript — identifies agreements, disagreements, unresolved questions, and taxonomy coverage.',
     source: 'prompts/debate.ts',
-    template: debateSynthesisPrompt('{topic}', '{transcript}'),
+    template: debateSynthesisPrompt(CATALOG_CAMPS, '{topic}', '{transcript}'),
     group: 'debate-analysis',
     purpose: 'Fires at the end of a debate. Produces a comprehensive synthesis: areas of agreement, disagreement (with BDI layer and resolvability), cruxes, document claims, and preference verdicts. The highest-value prompt in the debate pipeline.',
     phase: 'concluding',

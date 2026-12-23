@@ -55,7 +55,7 @@
   "lib/debate/prompts/reflection.ts": 4,
   "lib/debate/prompts/reflectionTagCheck.ts": 1,
   "lib/debate/prompts/shared-instructions.ts": 1,
-  "lib/debate/prompts/synthesis.ts": 42,
+  "lib/debate/prompts/synthesis.ts": 34,
   "lib/debate/prompts/topic-crux.ts": 3,
   "lib/debate/prompts/turn-pipeline.ts": 3,
   "lib/debate/prompts/turn.ts": 1,

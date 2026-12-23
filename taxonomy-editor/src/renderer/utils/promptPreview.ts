@@ -181,7 +181,7 @@ export function generatePromptPreview(promptId: string, camps: TopicContext): Pr
         break;
       }
       case 'debate-full-synthesis': {
-        text = debateSynthesisPrompt(topic, transcript);
+        text = debateSynthesisPrompt(camps, topic, transcript);
         sections.push(section('Instructions', text.slice(0, 500)));
         sections.push(section('Transcript', transcript));
         break;

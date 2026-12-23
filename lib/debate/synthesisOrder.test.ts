@@ -3,6 +3,7 @@
 
 // t/769, t/770: relevance order for the synthesis lists (Design rules).
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { orderAgreements, orderDisagreements, orderCruxes, orderSynthesisLists, normaliseAnswersQuestion, normaliseFlag, prepareSynthesisLists } from './synthesisOrder.js';
 import { setGlobalRecorder, clearGlobalRecorder, type FlightRecorder, type RecordInput } from '../flight-recorder/index.js';
@@ -182,8 +183,8 @@ describe('normaliseAnswersQuestion', () => {
 
 describe('synthesis prompts (t/769)', () => {
   it.each([
-    ['synthExtractPrompt', synthExtractPrompt('topic', 'transcript')],
-    ['debateSynthesisPrompt', debateSynthesisPrompt('topic', 'transcript')],
+    ['synthExtractPrompt', synthExtractPrompt(BUILTIN_AI_CONTEXT, 'topic', 'transcript')],
+    ['debateSynthesisPrompt', debateSynthesisPrompt(BUILTIN_AI_CONTEXT, 'topic', 'transcript')],
   ])('%s asks for importance order and answers_question', (_n, p) => {
     expect(p).toContain('by importance to the debate question, most important first');
     expect(p).toContain('"answers_question": false');

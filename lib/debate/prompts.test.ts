@@ -979,44 +979,44 @@ describe('4-stage turn pipeline', () => {
 describe('synthesis prompts', () => {
   describe('synthExtractPrompt', () => {
     it('returns a non-empty string with extraction schema', () => {
-      const result = synthExtractPrompt(TOPIC, TRANSCRIPT);
+      const result = synthExtractPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT);
       expectNonEmpty(result);
       expectContains(result, '"areas_of_agreement"', '"areas_of_disagreement"', '"cruxes"', '"unresolved_questions"');
     });
 
     it('includes crux resolution context when provided', () => {
-      const result = synthExtractPrompt(TOPIC, TRANSCRIPT, undefined, 'Crux 1 is resolved.');
+      const result = synthExtractPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, undefined, 'Crux 1 is resolved.');
       expectContains(result, 'CRUX RESOLUTION STATUS', 'Crux 1 is resolved');
     });
   });
 
   describe('synthMapPrompt', () => {
     it('returns a non-empty string with argument map schema', () => {
-      const result = synthMapPrompt(TOPIC, TRANSCRIPT, '[]');
+      const result = synthMapPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, '[]');
       expectNonEmpty(result);
       expectContains(result, '"argument_map"', '"taxonomy_proposals"', '"taxonomy_modifications"');
     });
 
     it('includes document claims schema when hasSourceDocument is true', () => {
-      const result = synthMapPrompt(TOPIC, TRANSCRIPT, '[]', true);
+      const result = synthMapPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, '[]', true);
       expectContains(result, '"document_claims"');
     });
 
     it('omits document claims schema when hasSourceDocument is false', () => {
-      const result = synthMapPrompt(TOPIC, TRANSCRIPT, '[]', false);
+      const result = synthMapPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, '[]', false);
       expect(result).not.toContain('"document_claims"');
     });
   });
 
   describe('synthEvaluatePrompt', () => {
     it('returns a non-empty string with evaluation schema', () => {
-      const result = synthEvaluatePrompt(TOPIC, '[]', '[]');
+      const result = synthEvaluatePrompt(BUILTIN_AI_CONTEXT, TOPIC, '[]', '[]');
       expectNonEmpty(result);
       expectContains(result, '"preferences"', '"policy_implications"', '"topic_resolution"');
     });
 
     it('includes topic resolution instruction referencing the topic', () => {
-      const result = synthEvaluatePrompt('Should AI be regulated?', '[]', '[]');
+      const result = synthEvaluatePrompt(BUILTIN_AI_CONTEXT, 'Should AI be regulated?', '[]', '[]');
       expectContains(result, 'TOPIC RESOLUTION', 'restated_question', 'where_it_landed', 'what_would_resolve_it');
       expect(result).toContain('Should AI be regulated?');
     });
@@ -1024,7 +1024,7 @@ describe('synthesis prompts', () => {
 
   describe('debateSynthesisPrompt (deprecated)', () => {
     it('returns a non-empty string with comprehensive schema', () => {
-      const result = debateSynthesisPrompt(TOPIC, TRANSCRIPT);
+      const result = debateSynthesisPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT);
       expectNonEmpty(result);
       expectContains(
         result,

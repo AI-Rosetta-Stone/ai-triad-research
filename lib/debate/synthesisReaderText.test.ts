@@ -104,7 +104,7 @@ describe('sanitizeSynthesisReaderText', () => {
 });
 
 describe('an empty Phase 1 (the real failure): disputes carry no claim id and no meta phrase, and are marked map-derived', () => {
-  const INPUT = { topic: 'Under what conditions could legal limits reduce risk?', transcript: 'ACC: ... SAF: ... SKP: ...' };
+  const INPUT = { camps: BUILTIN_AI_CONTEXT, topic: 'Under what conditions could legal limits reduce risk?', transcript: 'ACC: ... SAF: ... SKP: ...' };
   // Phase 1 cut off inside the agreements, as in the debate: no disagreements, no cruxes.
   const truncatedPhase1 = '{"areas_of_agreement":[{"point":"All three camps back one federal statute."}],"areas_of_disagreement":[{"point":"Lawsuits to recover costs wait until the evaluator trace';
   const phase2 = JSON.stringify({ argument_map: [{ claim_id: 'C9', claim: 'x', supported_by: [] }] });
@@ -146,14 +146,14 @@ describe('an empty Phase 1 (the real failure): disputes carry no claim id and no
 
 describe('the evaluate prompt carries the reader-text rules', () => {
   it('has the rules once, naming ids, meta-text and the empty-list case', () => {
-    const p = synthEvaluatePrompt('T', '[]', '[]');
+    const p = synthEvaluatePrompt(BUILTIN_AI_CONTEXT, 'T', '[]', '[]');
     expect(p).toContain(READER_TEXT_RULES);
     for (const phrase of ['Never write a claim id', 'Never mention lists, phases, the argument map', 'If the DISAGREEMENTS list is empty', 'Do not say that the list was empty']) expect(READER_TEXT_RULES).toContain(phrase);
   });
 });
 
 describe('a cut-off Phase 1 fails the synthesis, and Phase 3 never runs on the truncated-empty list (TL ruling, t/1895)', () => {
-  const INPUT = { topic: 'Under what conditions could legal limits reduce risk?', transcript: 'ACC: ... SAF: ... SKP: ...', model: 'claude-opus-5-5', registry: { models: [{ id: 'claude-opus-5-5', backend: 'claude' }], modelCapabilities: { 'claude-opus-5-5': { maxOutputTokens: 32_000 } } } };
+  const INPUT = { camps: BUILTIN_AI_CONTEXT, topic: 'Under what conditions could legal limits reduce risk?', transcript: 'ACC: ... SAF: ... SKP: ...', model: 'claude-opus-5-5', registry: { models: [{ id: 'claude-opus-5-5', backend: 'claude' }], modelCapabilities: { 'claude-opus-5-5': { maxOutputTokens: 32_000 } } } };
   const cut = { text: '{"areas_of_agreement":[{"point":"All three camps back one federal statute.', stopReason: 'max_tokens' };
 
   it('Phase 1 cut twice: the run throws after two calls; no Phase 2 or Phase 3 call is made', async () => {

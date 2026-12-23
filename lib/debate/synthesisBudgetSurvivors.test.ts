@@ -3,6 +3,7 @@
 
 // t/1895 (Quality pins 2-4): the usage-id path of runSynthesisPhases, a claim id that repeats in one sentence, and the cleanup tool's
 // replace-everywhere and empty-Phase-1 detection.
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const usage = vi.hoisted(() => ({ model: 'claude-sonnet-5-5', calls: [] as unknown[][], replies: [] as { text: string; stopReason?: string }[] }));
@@ -22,7 +23,7 @@ const registry = {
   models: [{ id: 'claude-sonnet-5-5', backend: 'claude' }, { id: 'gemini-3.1-flash', backend: 'gemini' }],
   capabilityDefaults: { claude: { maxOutputTokens: 32_000 }, gemini: { maxOutputTokens: 65_536 } },
 } as unknown as ModelRegistry;
-const input = { topic: 'Is AI good?', transcript: 'Safetyist: x', audience: 'policymakers', model: 'gemini-3.1-flash', registry } as unknown as Parameters<typeof runSynthesisPhases>[0];
+const input = { camps: BUILTIN_AI_CONTEXT, topic: 'Is AI good?', transcript: 'Safetyist: x', audience: 'policymakers', model: 'gemini-3.1-flash', registry } as unknown as Parameters<typeof runSynthesisPhases>[0];
 const deps = { repoRoot: 'repo' } as unknown as UsageCallDeps;
 const neverGenerate = vi.fn(async () => { throw new Error('the usage path must not use generate'); });
 
