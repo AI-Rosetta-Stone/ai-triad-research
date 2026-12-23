@@ -43,30 +43,140 @@ export const CREDENTIAL_LESS_ENVIRONMENTS = new Map([
   ['copilot', 'GitHub Copilot coding agent environment; no OIDC trust or secret (checked 2026-11-24, t/4958)'],
 ]);
 
+// ── t/2980: reading `environment:` out of workflow YAML ──────────────────────────────────────
+// No YAML library is installed where this runs, so this is a line-based reader of the forms a
+// workflow can use. The danger is a FALSE GREEN -- a name silently not found -- so anything that is
+// neither a literal name nor a whole `${{ }}` expression is reported as unresolved and fails the
+// check, never skipped.
+
+/** Drop a `#` comment: YAML treats `#` as one only at line start or after whitespace, outside quotes. */
+function stripComment(line) {
+  let quote = null;
+  let previous = '';
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      else if (ch === '\\' && quote === '"') i++;
+    } else if ((ch === '"' || ch === "'") && ['', ':', '-', '[', '{', ','].includes(previous)) {
+      quote = ch; // a quote opens a scalar only where a value starts; `it's` is plain text
+    } else if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]))) {
+      return line.slice(0, i).trimEnd();
+    }
+    if (!/\s/.test(ch)) previous = ch;
+  }
+  return line.trimEnd();
+}
+
+/** One scalar value -> `{ name }`, `{ expression: true }`, or `null` when it cannot be resolved. */
+function readScalar(raw) {
+  const value = raw.trim();
+  const quoted = /^"([^"\\]*)"$/.exec(value) ?? /^'((?:[^']|'')*)'$/.exec(value);
+  const text = quoted ? quoted[1].replaceAll("''", "'") : value;
+  if (/^\$\{\{(?:(?!\}\}).)*\}\}$/.test(text)) return { expression: true };
+  if (text === '' || text.includes('${{')) return null;
+  if (!quoted && (/^[[\]{}&*!|>%@`"'#,?:-]/.test(text) || /:(\s|$)/.test(text) || /^(~|null)$/i.test(text))) return null;
+  return { name: text };
+}
+
+/** `{ name: x, url: y }` on one line -> the `name` value, or `null` when there is not exactly one. */
+function readFlowName(value) {
+  if (!value.endsWith('}')) return null;
+  const entries = value.slice(1, -1).match(/(?:"[^"]*"|'[^']*'|\$\{\{(?:(?!\}\}).)*\}\}|[^,"'{}])+/g) ?? [];
+  const names = entries.map((e) => /^\s*(["']?)name\1\s*:\s+(.*)$/.exec(e)).filter(Boolean);
+  return names.length === 1 ? readScalar(names[0][2]) : null;
+}
+
+const KEY_LINE = /^( *)((?:-[ \t]+)*)("[^"]*"|'[^']*'|[^\s:#"'[{][^:]*?)[ \t]*:(?:[ \t]+(.*))?$/;
+
+/** Every mapping key of a workflow with its parent keys, skipping block-scalar (`run: |`) bodies. */
+function readKeys(text) {
+  const keys = [];
+  const loose = [];
+  const stack = [];
+  let blockColumn = null;
+  text.split(/\r?\n/).forEach((original, i) => {
+    const indent = original.length - original.trimStart().length;
+    if (blockColumn !== null) {
+      if (original.trim() === '' || indent > blockColumn) return;
+      blockColumn = null;
+    }
+    const line = stripComment(original);
+    if (line === '') return;
+    const m = KEY_LINE.exec(line);
+    if (!m) {
+      loose.push({ line: i + 1, text: line });
+      return;
+    }
+    const column = m[1].length + m[2].length;
+    const key = m[3].replace(/^(["'])(.*)\1$/, '$2');
+    const value = (m[4] ?? '').trim();
+    while (stack.length && stack.at(-1).column >= column) stack.pop();
+    keys.push({ line: i + 1, text: line, column, key, value, parents: stack.map((s) => s.key) });
+    stack.push({ column, key });
+    if (/^(?:[&!]\S+\s+)*[|>][0-9+-]*$/.test(value)) blockColumn = column;
+  });
+  return { keys, loose };
+}
+
+/** `environment:` opening a block mapping -> its direct `name:` child, or `null`. */
+function readBlockName(keys, index) {
+  const parent = keys[index];
+  const next = keys[index + 1];
+  if (!next || next.column <= parent.column) return null;
+  for (const k of keys.slice(index + 1)) {
+    if (k.column <= parent.column) break;
+    if (k.column === next.column && k.key === 'name') return readScalar(k.value);
+  }
+  return null;
+}
+
 /**
- * Pure: extract every `environment: <name>` scalar value referenced in a set of workflow file
- * texts. Skips templated values (`environment: ${{ inputs.x }}`), since those can't be resolved
- * statically and are each already a developer error finding of their own (unresolvable at the
- * time deployment_branch_policy would need to check them).
+ * Pure: every literal environment name a set of workflow file texts references, plus every
+ * `environment:` that could not be resolved. Forms read: `environment: name` (plain or quoted,
+ * with or without a trailing comment), the block form (`name:` child) and `{ name: x }`.
+ * `${{ }}` expressions are skipped (the repo's own environment list covers what they can select),
+ * as are the `workflow_dispatch`/`workflow_call` input DEFINITIONS named `environment`.
+ * @param {{path: string, text: string}[]} workflowFiles
+ */
+export function readWorkflowEnvironments(workflowFiles) {
+  const names = new Set();
+  const unresolved = [];
+  for (const { path, text } of workflowFiles ?? []) {
+    const { keys, loose } = readKeys(text ?? '');
+    const fail = (entry) => unresolved.push({ path, line: entry.line, text: entry.text.trim() });
+    // A flow mapping hides its keys from the line reader (`deploy: {environment: x}`).
+    const hidden = /[{,]\s*(["']?)environment\1\s*:/;
+    for (const entry of [...loose, ...keys.filter((k) => k.key !== 'environment')]) {
+      if (hidden.test(entry.text)) fail(entry);
+    }
+    keys.forEach((entry, index) => {
+      if (entry.key !== 'environment') return;
+      const [top, second, third] = entry.parents;
+      if (top === 'on' && (second === 'workflow_dispatch' || second === 'workflow_call') && third === 'inputs') return;
+      let found;
+      if (entry.value === '') found = readBlockName(keys, index);
+      else if (entry.value.startsWith('{')) found = readFlowName(entry.value);
+      else found = readScalar(entry.value);
+      if (!found) fail(entry);
+      else if (found.name) names.add(found.name);
+    });
+  }
+  return { names: [...names].sort(), unresolved };
+}
+
+/**
+ * The names {@link readWorkflowEnvironments} found. THROWS if any `environment:` is unresolved, so
+ * the workflow's own error path fails the check and opens an issue.
  * @param {{path: string, text: string}[]} workflowFiles
  */
 export function workflowEnvironmentNames(workflowFiles) {
-  const names = new Set();
-  // t/4058 (issue #3333): `\s` matches `\n`, so `environment:\s*` could cross a line boundary
-  // when `environment:` is a bare YAML mapping key (nothing after the colon on its own line,
-  // e.g. a workflow_dispatch input block) and slurp the NEXT line's content as if it were the
-  // value -- it matched deploy-azure.yml's `description: '...'` child line this way. `[ \t]*`
-  // (no `\n`) keeps the match confined to the same line, so a bare mapping key correctly yields
-  // no match instead of a false positive.
-  const re = /^[ \t]*environment:[ \t]*([^\s#][^\n]*)$/gm;
-  for (const { text } of workflowFiles ?? []) {
-    for (const m of (text ?? '').matchAll(re)) {
-      const raw = m[1].trim();
-      if (raw.startsWith('${{') || raw.startsWith('{') || raw === '') continue; // unresolvable / mapping form, not a bare name
-      names.add(raw);
-    }
+  const { names, unresolved } = readWorkflowEnvironments(workflowFiles);
+  if (unresolved.length > 0) {
+    const where = unresolved.map((u) => `${u.path}:${u.line} \`${u.text}\``).join('; ');
+    throw new Error(`Goal: list every environment the workflows use. Problem: ${unresolved.length} \`environment:\` value(s) could not be resolved to a name, so coverage is unknown. Location: ${where}. Next Steps: write each as a literal name or a whole \${{ }} expression, or teach readWorkflowEnvironments the form.`);
   }
-  return [...names].sort();
+  return names;
 }
 
 /**
