@@ -342,6 +342,13 @@ def run_next(a, plan):
         print(f"ABORT before run: slug {item.get('slug')!r} has characters outside [A-Za-z0-9._-]; "
               "it names files and reaches a shell on Windows. Rename it in the plan.")
         return 3
+    # The CLI keeps `debate-` for stored debates and writes such a slug's output as `run-<slug>-...` (t/2996), so
+    # this runner would not find `<slug>-debate.json`: it would pay for the run and record it as failed.
+    lowered = item["slug"].lower()
+    if lowered == "debate" or lowered.startswith("debate-"):
+        print(f"ABORT before run: slug {item['slug']!r} is `debate` or starts `debate-`, names the debate CLI keeps "
+              "for stored debates. Rename it in the plan.")
+        return 3
     cfg = dict(plan["base_config"]); cfg.update(item.get("config", {}))
     cfg.update({"slug": item["slug"], "outputDir": out_dir})
     # The CLI applies `pacing` only with useAdaptiveStaging=true; without it the debate runs fixed rounds

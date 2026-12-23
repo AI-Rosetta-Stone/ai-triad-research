@@ -135,6 +135,20 @@ class SlugGuard(unittest.TestCase):
             self.assertEqual(pbr.main(), 3)
         self.assertEqual(ran, [], "the CLI must not be invoked for an unsafe slug")
 
+    def test_stored_debate_slug_is_refused_before_any_run(self):
+        for slug in ("debate", "debate-on-x", "Debate-1"):
+            with self.subTest(slug=slug):
+                tmp = tempfile.mkdtemp()
+                plan, ledger = os.path.join(tmp, "plan.json"), os.path.join(tmp, "ledger.json")
+                RunnerCase.write(plan, {"name": "t", "output_dir": tmp, "approval_ref": "t/4507#2",
+                                        "base_config": {}, "expected_pins": {}, "debates": [{"slug": slug}]})
+                argv = ["pbr", "--plan", plan, "--ledger", ledger, "--code-root", REPO, "--budget", "25"]
+                ran = []
+                with mock.patch.object(pbr, "run_cli", lambda *a: ran.append(a) or (0, "")), \
+                        mock.patch.object(sys, "argv", argv):
+                    self.assertEqual(pbr.main(), 3)
+                self.assertEqual(ran, [], "the CLI must not be invoked for a stored-debate slug")
+
 
 class TreeKill(unittest.TestCase):
     def test_timeout_kills_the_child_process_tree(self):
