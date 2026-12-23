@@ -99,7 +99,7 @@ describe('debateLoopTurn taxonomy block (t/1874 mutation pins)', () => {
     ];
     setup({ active_povers: ['accelerationist'], argument_network: { nodes, edges: [] } });
     await useDebateStore.getState().askQuestion('Why?');
-    const [all, label, cap] = vi.mocked(formatEstablishedPoints).mock.calls.at(-1)!;
+    const [all, label, , cap] = vi.mocked(formatEstablishedPoints).mock.calls.at(-1)!;
     expect(all).toEqual([
       { id: 'AN-1', text: 'one', speaker: 'Accelerationist' },
       { id: 'AN-2', text: 'two', speaker: 'Safetyist' },

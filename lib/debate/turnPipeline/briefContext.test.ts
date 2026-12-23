@@ -1,4 +1,5 @@
 // t/2924 item 2 (Main CL t/2924#5): the brief loses the drafter's rules and keeps every fact; plan and draft keep the context byte for byte.
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { runTurnPipeline } from '../turnPipeline.js';
 import { buildStageInput } from './runTurn-stages.js';
@@ -12,7 +13,7 @@ const nodes = [
   { id: 'AN-2', text: 'Open weights widen audits', speaker: 'safetyist', steelman_of: 'accelerationist', computed_strength: 0.8 },
 ];
 const commitments = formatCommitments({ asserted: ['Audits matter'], conceded: ['Costs are real'], challenged: [] });
-const established = formatEstablishedPoints(nodes, 'accelerationist');
+const established = formatEstablishedPoints(nodes, 'accelerationist', BUILTIN_AI_CONTEXT);
 const concession = formatConcessionCandidatesHint(nodes, [], 'accelerationist');
 const RULES = [REPETITION_AND_CONSISTENCY_RULES, ...ESTABLISHED_POINTS_RULES, FACT_CHECK_RULE, ...STEELMAN_GIFT_RULES, ...CONCESSION_RULES, CONCESSION_FIELD_RULE];
 const FACTS = ['Audits matter', 'Costs are real', 'Licensing entrenches incumbents', '[FACT-CHECKED FALSE', 'Open weights widen audits', 'AN-1', 'AN-2', "Another debater has stated your camp's position", 'Grounding'];

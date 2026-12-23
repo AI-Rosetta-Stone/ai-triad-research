@@ -345,6 +345,24 @@ describe('auditDebateTestedLag', () => {
     }
   });
 
+  it("does not count refs from another topic's debate as lag (t/2937)", () => {
+    const nodeMap = new Map([['acc-beliefs-102', makePovNode('acc-beliefs-102')]]);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lag-test-'));
+    try {
+      const session: HarvestableSession = {
+        id: 'd-3',
+        topic_id: 'water-rights',
+        transcript: [{ taxonomy_refs: ['acc-beliefs-102'] }],
+      };
+      fs.writeFileSync(path.join(tmpDir, 'debate-d-3.json'), JSON.stringify(session));
+      const result = auditDebateTestedLag(nodeMap, tmpDir, BUILTIN_AI_CONTEXT.id);
+      expect(result.total).toBe(0);
+      expect(result.lag).toBe(0);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it('returns lag=0 and total=0 when debates dir is empty', () => {
     const nodeMap = new Map([['acc-beliefs-200', makePovNode('acc-beliefs-200')]]);
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lag-test-'));

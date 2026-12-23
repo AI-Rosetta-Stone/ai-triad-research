@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { describe, it, expect } from 'vitest';
 import { formatEstablishedPoints } from './prompts.js';
+import type { CampSlice } from '../campSlice.js';
 
 describe('formatEstablishedPoints — steelman routing', () => {
   const steelmanNode = {
@@ -27,7 +29,7 @@ describe('formatEstablishedPoints — steelman routing', () => {
     // effectiveCamp(steelmanNode) = 'skeptic' === currentSpeaker → ownSteelman, not otherClaims.
     const result = formatEstablishedPoints(
       [steelmanNode, regularAccNode],
-      'skeptic',
+      'skeptic', BUILTIN_AI_CONTEXT,
     );
     // Gift section is present and contains the steelman with CL label
     expect(result).toContain('=== YOUR POSITION, AS CHARITABLY RESTATED BY ANOTHER DEBATER ===');
@@ -49,7 +51,7 @@ describe('formatEstablishedPoints — steelman routing', () => {
     // effectiveCamp(steelmanNode) = 'skeptic' !== 'accelerationist' → in otherClaims
     const result = formatEstablishedPoints(
       [steelmanNode, regularSkpNode],
-      'accelerationist',
+      'accelerationist', BUILTIN_AI_CONTEXT,
     );
     expect(result).toContain('an-10');
     expect(result).toContain('an-12');
@@ -60,7 +62,7 @@ describe('formatEstablishedPoints — steelman routing', () => {
     // so it lands in otherClaims, not ownSteelmans. No gift section for the author.
     const result = formatEstablishedPoints(
       [steelmanNode, regularSkpNode],
-      'accelerationist',
+      'accelerationist', BUILTIN_AI_CONTEXT,
     );
     expect(result).not.toContain('=== YOUR POSITION, AS CHARITABLY RESTATED BY ANOTHER DEBATER ===');
     // Steelman still appears — as a skeptic-camp claim in the opponent section
@@ -70,7 +72,7 @@ describe('formatEstablishedPoints — steelman routing', () => {
   it('steelman node carries CL label — charitable restatement, authored by', () => {
     const result = formatEstablishedPoints(
       [steelmanNode, regularAccNode],
-      'accelerationist',
+      'accelerationist', BUILTIN_AI_CONTEXT,
     );
     expect(result).toContain('Charitable restatement of the Skeptic position, authored by Accelerationist');
   });
@@ -78,7 +80,7 @@ describe('formatEstablishedPoints — steelman routing', () => {
   it('regular node renders with camp label, not steelman label', () => {
     const result = formatEstablishedPoints(
       [regularAccNode],
-      'skeptic',
+      'skeptic', BUILTIN_AI_CONTEXT,
     );
     expect(result).toContain('Accelerationist');
     expect(result).not.toContain('Charitable restatement');
@@ -93,7 +95,7 @@ describe('formatEstablishedPoints — grounding line (t/4692)', () => {
       speaker: 'accelerationist',
       claim_taxonomy_attribution: { primary_ref: 'acc-B-001', grounding_statement: 'A synthetic statement for this node.' },
     };
-    const result = formatEstablishedPoints([node], 'skeptic');
+    const result = formatEstablishedPoints([node], 'skeptic', BUILTIN_AI_CONTEXT);
     expect(result).toContain('Taxonomy grounding [acc-B-001]: "A synthetic statement for this node."');
   });
 
@@ -104,7 +106,7 @@ describe('formatEstablishedPoints — grounding line (t/4692)', () => {
       speaker: 'accelerationist',
       claim_taxonomy_attribution: { primary_ref: 'acc-B-001' },
     };
-    const result = formatEstablishedPoints([node], 'skeptic');
+    const result = formatEstablishedPoints([node], 'skeptic', BUILTIN_AI_CONTEXT);
     expect(result).not.toContain('Taxonomy grounding');
   });
 
@@ -114,7 +116,16 @@ describe('formatEstablishedPoints — grounding line (t/4692)', () => {
       text: 'An unattributed claim',
       speaker: 'accelerationist',
     };
-    const result = formatEstablishedPoints([node], 'skeptic');
+    const result = formatEstablishedPoints([node], 'skeptic', BUILTIN_AI_CONTEXT);
     expect(result).not.toContain('Taxonomy grounding');
+  });
+});
+
+describe('formatEstablishedPoints — seat names come from the topic (t/2880)', () => {
+  it("labels a pack camp from its pack, even when its key matches a built-in camp", () => {
+    const pack = { id: 'water-rights', campKeys: ['skeptic', 'safetyist'], camps: [{ key: 'skeptic', label: 'Irrigator' }, { key: 'safetyist', label: 'Conservationist' }] } as unknown as CampSlice;
+    const result = formatEstablishedPoints([{ id: 'an-1', text: 'Allocations should follow need.', speaker: 'skeptic' }], 'safetyist', pack);
+    expect(result).toContain('(Irrigator)');
+    expect(result).not.toContain('Skeptic');
   });
 });

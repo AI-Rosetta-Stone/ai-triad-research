@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/2746: parity cases for argumentNetwork/prompts.ts (see ../harness.ts, ../registry.ts).
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import type { CaseMap } from '../harness.js';
 import {
   extractClaimsPrompt, classifyClaimsPrompt, formatArgumentNetworkContext, appendGroundingLine,
@@ -27,7 +28,7 @@ export const cases: CaseMap = {
     appendGroundingLine(lines, NODES[1].claim_taxonomy_attribution);
     return lines.join('\n');
   },
-  'argumentNetworkPrompts.formatEstablishedPoints': () => formatEstablishedPoints(NODES, 'skeptic', 10, EDGES as { source: string; target: string; type: 'attacks' }[]),
+  'argumentNetworkPrompts.formatEstablishedPoints': () => formatEstablishedPoints(NODES, 'skeptic', BUILTIN_AI_CONTEXT, 10, EDGES as { source: string; target: string; type: 'attacks' }[]),
   'argumentNetworkPrompts.formatCommitments': () => formatCommitments(
     { asserted: ['Licensing should preserve open research.'], conceded: ['Evaluation can reduce deployment risk.'], challenged: ['Compute is not a complete capability proxy.'] },
     [{ text: 'A licensing rule needs a measurable capability threshold.' }],
