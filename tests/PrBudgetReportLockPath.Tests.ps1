@@ -157,6 +157,20 @@ Describe 'the production path: shipped bounded git -> Invoke-WorktreeCheckout ->
         } finally { Remove-Item -LiteralPath $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
+    It 't/2971: a retry that fails and prints NOTHING is not diagnosed from the first attempt''s lock, and nothing is claimed about removal' {
+        $r = New-Repo
+        try {
+            $msg = "fatal: Unable to create '$($r.Lock -replace '\\', '/')': File exists."
+            $script:Calls = 0
+            $runner = { param($d, $a) $script:Calls++; [pscustomobject]@{ Out = @(if ($script:Calls -eq 1) { $msg }); Code = 128; TimedOut = $false } }.GetNewClosure()
+            $lines = Invoke-ShippedCatch -Dir $r.Wt -CheckoutArgs @{ Dir = $r.Wt; Runner = $runner }
+            $text = $lines -join "`n"
+            $text | Should -Match 'checkout retry: starting'
+            $text | Should -Match 'ERROR: git checkout --detach origin/main failed'
+            $text | Should -Not -Match 'blocked by a git lock|cannot prove is its own|Nothing was removed|nothing was removed'
+        } finally { Remove-Item -LiteralPath $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
     It 'with no lock the real checkout succeeds and nothing about locks is logged' {
         $r = New-Repo
         try {

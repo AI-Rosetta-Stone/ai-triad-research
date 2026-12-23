@@ -177,6 +177,39 @@ Describe 'Clear-StaleGitLocks deletes through the file it checked (t/2971)' -Ski
         Test-Path -LiteralPath $script:P | Should -BeTrue
         @($script:F.Logged | Where-Object { $_ -match ('left .*packed-refs\.lock alone: .*' + $Want) }).Count | Should -Be 1 -Because ($script:F.Logged -join ' | ')
     }
+    It 'a replacement that is itself stale is removed, and the log gives ITS time and age, not the listed one''s' {
+        $case = @{ Path = $script:P; NewLock = ${function:New-Lock} }
+        $procs = { Remove-Item -LiteralPath $case.Path -Force; & $case.NewLock $case.Path 20; ,@() }.GetNewClosure()
+        @(Sweep $script:F $procs).Count | Should -Be 1
+        $want = 'last written {0:o}, 20 min old' -f $script:Now.AddMinutes(-20)
+        @($script:F.Logged | Where-Object { $_.Contains($want) }).Count | Should -Be 1 -Because ($script:F.Logged -join ' | ')
+    }
+    It 'a REAL live git that started before the lock was written, with the lock''s handle closed, keeps it (real process listing); once it has exited the lock goes' {
+        Remove-Item -LiteralPath $script:P -Force
+        $script:Marker = 't2971.live=' + [guid]::NewGuid().ToString('N')
+        $psi = [Diagnostics.ProcessStartInfo]::new('git')
+        foreach ($a in '-C', $script:F.Wt, '-c', $script:Marker, 'cat-file', '--batch') { $psi.ArgumentList.Add($a) }
+        $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false
+        $git = [Diagnostics.Process]::Start($psi)
+        $mine = { ,@(@(Get-GitProcessStarts) | Where-Object { ([string]$_.Line).Contains($script:Marker) }) }
+        $log = { param($m) $script:F.Logged.Add($m) }
+        try {
+            $deadline = [datetime]::UtcNow.AddSeconds(20)
+            while (@(& $mine).Count -eq 0 -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 200 }
+            @(& $mine).Count | Should -BeGreaterThan 0 -Because 'the real listing must see the live git'
+            Start-Sleep -Milliseconds 100
+            [IO.File]::WriteAllText($script:P, '')
+            $later = [datetime]::UtcNow.AddMinutes(15)
+            @(Clear-StaleGitLocks -Dir $script:F.Wt -Now $later -GitProcesses $mine -Log $log).Count | Should -Be 0
+            Test-Path -LiteralPath $script:P | Should -BeTrue
+            @($script:F.Logged | Where-Object { $_ -match 'git process\(es\) started before it' }).Count | Should -Be 1
+        } finally {
+            $git.StandardInput.Close()
+            if (-not $git.WaitForExit(10000)) { $git.Kill($true); $null = $git.WaitForExit(10000) }
+            $git.Dispose()
+        }
+        @(Clear-StaleGitLocks -Dir $script:F.Wt -Now $later -GitProcesses $mine -Log $log).Count | Should -Be 1
+    }
     It 'a lock another handle holds open after the listing is left' {
         $path = $script:P
         $procs = { $script:Held = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite, Delete'); ,@() }.GetNewClosure()

@@ -14,7 +14,7 @@
 # Only a LINKED worktree (a .git FILE naming its git directory, which has a commondir) is ever the anchor: a directory .git, as the shared checkout has, is refused. Every removal is logged with its path, size and time.
 # The delete (t/2971#17, #19): a lock is removed only through ONE handle that was opened with no sharing and on which its size, age and the live-git rule were judged again; never by path. While it is
 # held nobody can delete, rename or replace the file. The listing checks before it only skip locks that are clearly not stale, so that an active lock is never opened. If the helper cannot be
-# compiled, or any call fails, nothing is removed. LIMITS: Windows and NTFS only (elsewhere nothing is removed); file and process timestamps are trusted; a program other than git that creates a
+# compiled, or any call fails, nothing is removed. LIMITS: Windows only (elsewhere nothing is removed); NTFS is ASSUMED, not checked (TL ruling on t/2971#23); file and process timestamps are trusted; a program other than git that creates a
 # lock, closes it and leaves it empty for 10 minutes is not recognised.
 # This file is installed next to the wrappers (Install-ScheduledTaskScripts.ps1) and dot-sourced by their Invoke-StaleLockSweep.
 
@@ -85,23 +85,24 @@ namespace AiTriad {
 '@
 }
 
-# Returns $null after deleting the lock through its own exclusive handle, else why it was left. Any failed call throws; nothing is removed then. -WhileHeld is for tests.
+# Deletes the lock through its own exclusive handle and returns @{ Why = $null; Written; AgeMinutes } as read from THAT handle, else @{ Why } naming why it was left. Any failed call throws; nothing
+# is removed then. -WhileHeld is for tests.
 function Remove-StaleLockFile {
     param([string]$Path, [datetime]$Now, [int]$MinAgeMinutes, [datetime[]]$GitStarts, [scriptblock]$WhileHeld)
     $full = if ($Path -match '^[A-Za-z]:\\') { '\\?\' + $Path } else { $Path }
     $handle = [AiTriad.StaleLockFile]::Open($full)
     try {
         $i = [AiTriad.StaleLockFile]::Read($handle)
-        if ($i.Attributes -band 0x410) { return 'it is a directory or a reparse point' }
-        if ($i.SizeHigh -ne 0 -or $i.SizeLow -ne 0) { return ('it is {0} bytes, not empty' -f (([long]$i.SizeHigh -shl 32) + $i.SizeLow)) }
+        if ($i.Attributes -band 0x410) { return @{ Why = 'it is a directory or a reparse point' } }
+        if ($i.SizeHigh -ne 0 -or $i.SizeLow -ne 0) { return @{ Why = ('it is {0} bytes, not empty' -f (([long]$i.SizeHigh -shl 32) + $i.SizeLow)) } }
         $written = [datetime]::FromFileTimeUtc(([long]$i.WrittenHigh -shl 32) -bor [long]$i.WrittenLow)
         $ageMin = ($Now.ToUniversalTime() - $written).TotalMinutes
-        if ($ageMin -lt $MinAgeMinutes) { return ('written {0:0.#} min ago (under {1} min, or in the future)' -f $ageMin, $MinAgeMinutes) }
+        if ($ageMin -lt $MinAgeMinutes) { return @{ Why = ('written {0:0.#} min ago (under {1} min, or in the future)' -f $ageMin, $MinAgeMinutes) } }
         $owner = @($GitStarts | Where-Object { $_ -le $written })
-        if ($owner.Count) { return ('{0} git process(es) started before it was last written ({1:o}) and may still own it' -f $owner.Count, $written) }
+        if ($owner.Count) { return @{ Why = ('{0} git process(es) started before it was last written ({1:o}) and may still own it' -f $owner.Count, $written) } }
         if ($WhileHeld) { & $WhileHeld $Path }
         [AiTriad.StaleLockFile]::MarkForDelete($handle)
-        return $null
+        return @{ Why = $null; Written = $written; AgeMinutes = $ageMin }
     } finally { $handle.Dispose() }
 }
 
@@ -149,10 +150,10 @@ function Clear-StaleGitLocks {
         $owner = @($starts | Where-Object { $_ -le $mt })
         if ($owner.Count) { & $Log ('WARN: left {0} alone: {1} git process(es) started before it was last written ({2:o}) and may still own it' -f $f.FullName, $owner.Count, $mt); continue }
         try {
-            $why = Remove-StaleLockFile -Path $f.FullName -Now $Now -MinAgeMinutes $MinAgeMinutes -GitStarts $starts -WhileHeld $WhileHeld
-            if ($why) { & $Log ('WARN: left {0} alone: {1}' -f $f.FullName, $why); continue }
+            $did = Remove-StaleLockFile -Path $f.FullName -Now $Now -MinAgeMinutes $MinAgeMinutes -GitStarts $starts -WhileHeld $WhileHeld
+            if ($did.Why) { & $Log ('WARN: left {0} alone: {1}' -f $f.FullName, $did.Why); continue }
             $removed.Add($f.FullName)
-            & $Log ('WARN: removed the stale git lock {0} (0 bytes, last written {1:o}, {2:0} min old; no git process started before it)' -f $f.FullName, $mt, $ageMin)
+            & $Log ('WARN: removed the stale git lock {0} (0 bytes, last written {1:o}, {2:0} min old; no git process started before it)' -f $f.FullName, $did.Written, $did.AgeMinutes)
         } catch { & $Log ('WARN: could not remove {0}: {1}' -f $f.FullName, (($_.Exception.Message -split "`n")[0])) }
     }
     return @($removed)
