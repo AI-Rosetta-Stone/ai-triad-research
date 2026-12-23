@@ -16,12 +16,11 @@
 // unauthenticated surface into private user storage. The URL key is a fresh random shareId
 // (≠ jobId) so a leaked link is revoked for good by delete + re-share.
 
-import path from 'path';
 import { randomUUID } from 'crypto';
-import { resolveDataPath } from '../config.js';
 import { getStorageUserId, isAnonymousUser } from '../security/userContext.js';
 import { getUserContentBackend, assertSafeId } from './fileIO.js';
 import { loadInquiryResult } from './inquiryResultStore.js';
+import { publicShareTarget, shareRegistryTarget, type ShareTarget } from './userStoreScope.js';
 import { confirmShareStillRegistered } from './shareRevokeGuard.js';
 import { readShareRegistry as readRegistryFile, updateShareRegistry } from './shareRegistry.js';
 import { toPublicInquiryShare, PublicInquiryShareReadSchema, type PublicInquiryShare } from '../../../../lib/inquiry/index.js';
@@ -33,24 +32,28 @@ const PUBLIC_INQUIRIES_DIR = 'public/inquiries';
 // public copy without exposing the jobId in the public URL.
 const SHARE_REGISTRY_FILE = 'inquiry-shares.json';
 
-function publicInquiryPath(shareId: string): string {
-  return path.join(resolveDataPath(PUBLIC_INQUIRIES_DIR), `${shareId}.json`);
+// t/2172 slice 2b: both answer for the request topic.
+function publicCopy(shareId: string): ShareTarget {
+  return publicShareTarget(PUBLIC_INQUIRIES_DIR, `${shareId}.json`, getUserContentBackend);
 }
-function shareRegistryPath(): string {
-  return path.join(resolveDataPath(`users/${getStorageUserId()}`), SHARE_REGISTRY_FILE);
+function registry(): ShareTarget {
+  return shareRegistryTarget(getStorageUserId(), SHARE_REGISTRY_FILE, getUserContentBackend);
 }
 
 function readShareRegistry(): Promise<Record<string, string>> {
-  return readRegistryFile(getUserContentBackend(), shareRegistryPath());
+  const reg = registry();
+  return readRegistryFile(reg.backend, reg.path);
 }
 /** t/117: compare-and-swap registry update — see shareRegistry.ts. */
 function updateRegistry<T>(mutate: (reg: Record<string, string>) => { changed: boolean; result: T }): Promise<T> {
-  return updateShareRegistry(getUserContentBackend(), shareRegistryPath(), 'inquiry', mutate);
+  const reg = registry();
+  return updateShareRegistry(reg.backend, reg.path, 'inquiry', mutate);
 }
 function confirmInquiryShare(jobId: string, shareId: string): Promise<boolean> {
+  const copy = publicCopy(shareId);
   return confirmShareStillRegistered({
-    kind: 'inquiry', id: jobId, shareId, publicPath: publicInquiryPath(shareId), readRegistry: readShareRegistry,
-    backend: getUserContentBackend(),
+    kind: 'inquiry', id: jobId, shareId, publicPath: copy.path, readRegistry: readShareRegistry,
+    backend: copy.backend,
   });
 }
 
@@ -70,7 +73,8 @@ export async function publishInquiryShare(jobId: string): Promise<{ shareId: str
   const existing = reg[jobId];
   const shareId = existing ?? randomUUID();
   const share: PublicInquiryShare = toPublicInquiryShare(result);
-  await getUserContentBackend().writeFile(publicInquiryPath(shareId), JSON.stringify(share, null, 2));
+  const copy = publicCopy(shareId);
+  await copy.backend.writeFile(copy.path, JSON.stringify(share, null, 2));
   if (!existing) {
     // t/117: add only if still absent — a concurrent publish that minted its own shareId wins,
     // and the guard below then removes our copy. On give-up, drop the orphan we just wrote.
@@ -81,7 +85,7 @@ export async function publishInquiryShare(jobId: string): Promise<{ shareId: str
         return { changed: true, result: undefined };
       });
     } catch (err) {
-      await getUserContentBackend().deleteFile(publicInquiryPath(shareId)).catch((delErr) => {
+      await copy.backend.deleteFile(copy.path).catch((delErr) => {
         log.server.warn({ err: delErr, shareId }, 'inquiry share orphan cleanup after registry failure failed (best-effort)');
       });
       throw err;
@@ -107,7 +111,8 @@ export async function refreshInquiryShareIfShared(jobId: string): Promise<boolea
   const result = await loadInquiryResult(jobId);
   if (!result) return false; // defensive; caller already has the result at this point
   const share: PublicInquiryShare = toPublicInquiryShare(result);
-  await getUserContentBackend().writeFile(publicInquiryPath(shareId), JSON.stringify(share, null, 2));
+  const copy = publicCopy(shareId);
+  await copy.backend.writeFile(copy.path, JSON.stringify(share, null, 2));
   return confirmInquiryShare(jobId, shareId); // t/4937
 }
 
@@ -129,7 +134,8 @@ export async function unpublishInquiryShare(jobId: string): Promise<boolean> {
     return { changed: true, result: current };
   });
   if (!shareId) return false;
-  await getUserContentBackend().deleteFile(publicInquiryPath(shareId)).catch((err) => {
+  const copy = publicCopy(shareId);
+  await copy.backend.deleteFile(copy.path).catch((err) => {
     log.server.warn({ err, shareId }, 'inquiry share public-copy delete failed (best-effort)');
   });
   return true;
@@ -152,7 +158,8 @@ export async function unpublishInquiryShare(jobId: string): Promise<boolean> {
  * from "file absent" (fallback-logging rule) — it is NOT silent-by-design like a missing file.
  */
 export async function loadPublicInquiryShare(shareId: string): Promise<PublicInquiryShare | null> {
-  const raw = await getUserContentBackend().readFile(publicInquiryPath(shareId));
+  const copy = publicCopy(shareId);
+  const raw = await copy.backend.readFile(copy.path);
   if (raw === null) return null;
 
   let parsed: unknown;

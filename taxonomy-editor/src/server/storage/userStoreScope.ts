@@ -6,6 +6,8 @@
  *
  *  - Not configured (desktop, tests, a server that has not wired the topic stores) or the DEFAULT topic: exactly today's answer, the store's own backend and
  *    `resolveDataPath('users/<userId>/<folder>')` (`_local`: `resolveDataPath('<folder>')`). The unconfigured form never reads the request topic.
+ * t/2172 slice 2b: the same question for a share: the owner's registry file and the public copy (`publicShareTarget`).
+ *
  *  - Another topic: its `users` blob backend (or the `blobKind` the store names) and '/'-joined blob names. `_local` is refused (`TOPIC_LOCAL_REFUSED`), and a request with no resolved topic throws:
  *    a non-default topic is NEVER answered from the default topic's directories.
  */
@@ -65,6 +67,37 @@ export function userStoreScopesAllTopics(userId: string, folder: string, default
     return blobScope(cfg, target as Extract<TopicTarget, { route: 'blob' }>, blobKind); // `users/...` of a non-default topic is always a blob root
   });
   return [defaultScope(userId, folder, defaultBackend), ...others];
+}
+
+/** One file a share store reads and writes: the backend, and the path or blob name on it. */
+export interface ShareTarget {
+  readonly backend: StorageBackend;
+  /** True for a non-default topic's blob; false for today's path and backend. */
+  readonly otherTopic: boolean;
+  readonly path: string;
+}
+
+/** The owner's share registry `users/<userId>/<file>` for the request topic. The default topic keeps today's path, `_local` included (it is `users/_local/<file>`
+ *  there, not the data root). Another topic: `users/<topicId>/<userId>/<file>` on its `users` backend. */
+export function shareRegistryTarget(userId: string, file: string, defaultBackend: () => StorageBackend): ShareTarget {
+  return shareTarget(`users/${userId}`, file, defaultBackend);
+}
+
+/** A public share copy `public/<kind>/<name>` for the request topic. Another topic: under its published blob kind, so a link made in one topic is not found in another. */
+export function publicShareTarget(dir: `public/${string}`, name: string, defaultBackend: () => StorageBackend): ShareTarget {
+  return shareTarget(dir, name, defaultBackend);
+}
+
+function shareTarget(dir: string, name: string, defaultBackend: () => StorageBackend): ShareTarget {
+  const cfg = config;
+  if (cfg !== null) {
+    const target = requestTopicTarget(cfg.defaultTopicId, `${dir}/${name}`);
+    if (target.route === 'blob') {
+      const [, topicId] = target.name.split('/') as [string, string];
+      return { backend: cfg.blobs.get(topicId, target.kind), otherTopic: true, path: target.name };
+    }
+  }
+  return { backend: defaultBackend(), otherTopic: false, path: path.join(resolveDataPath(dir), name) };
 }
 
 function blobScope(cfg: UserStoreConfig, target: Extract<TopicTarget, { route: 'blob' }>, blobKind: TopicBlobKind = target.kind): UserStoreScope {

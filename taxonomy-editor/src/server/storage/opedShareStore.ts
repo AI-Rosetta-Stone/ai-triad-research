@@ -10,16 +10,17 @@
 // into private user storage. The URL key is a fresh random shareId (≠ the storage
 // setId) so a leaked link is revoked for good by delete + re-share.
 
-import path from 'path';
 import { randomUUID } from 'crypto';
 import { resolveDataPath } from '../config.js';
 import type { OpEdSet, OpEdMember, OpEdGroundingRef } from '../../../../lib/oped/types.js';
 import { getStorageUserId, isAnonymousUser, runWithUser, type UserContext } from '../security/userContext.js';
 import { getUserContentBackend, assertSafeId, isSafeId, readTaxonomyFile } from './fileIO.js';
 import { loadOpedSet } from './opedStore.js';
+import { isOtherTopicRequest, publicShareTarget, shareRegistryTarget, type ShareTarget } from './userStoreScope.js';
 import { confirmShareStillRegistered } from './shareRevokeGuard.js';
 import { readShareRegistry as readRegistryFile, updateShareRegistry } from './shareRegistry.js';
 import { log } from '../logger.js';
+import { ActionableError } from '../../../../lib/debate/errors.js';
 import { AppliedTagSchema, type TagMode } from '../../../../lib/schema/povTags.js';
 
 // t/3488 (SO-fixed contract t/3487#1, TL amendment t/3488#2): description excerpt
@@ -43,11 +44,12 @@ const PUBLIC_OPEDS_DIR = 'public/opeds';
 // public copy without exposing the setId in the public URL.
 const SHARE_REGISTRY_FILE = 'oped-shares.json';
 
-function publicOpedPath(shareId: string): string {
-  return path.join(resolveDataPath(PUBLIC_OPEDS_DIR), `${shareId}.json`);
+// t/2172 slice 2b: both answer for the request topic.
+function publicCopy(shareId: string): ShareTarget {
+  return publicShareTarget(PUBLIC_OPEDS_DIR, `${shareId}.json`, getUserContentBackend);
 }
-function shareRegistryPath(): string {
-  return path.join(resolveDataPath(`users/${getStorageUserId()}`), SHARE_REGISTRY_FILE);
+function registry(): ShareTarget {
+  return shareRegistryTarget(getStorageUserId(), SHARE_REGISTRY_FILE, getUserContentBackend);
 }
 
 // ── Public wire shape — POSITIVE allowlist, the info-leak control ─────────────
@@ -152,6 +154,12 @@ async function buildGroundingNodes(members: OpEdMember[]): Promise<Record<string
   const allRefs = members.flatMap(m => (Array.isArray(m.grounding) ? m.grounding : []));
   const cache = new Map<string, Map<string, { label: string; description: string }>>();
   const result: Record<string, PublicGroundingNode> = {};
+  // t/2172 slice 2b: `readTaxonomyFile` reads the DEFAULT topic's pack. Another topic's share carries no grounding rather than another pack's nodes.
+  if (allRefs.length > 0 && isOtherTopicRequest()) {
+    log.server.warn({ refs: allRefs.length, cause: 'grounding-other-topic' },
+      'public op-ed projection for a non-default topic omits its grounding nodes: no topic pack reader is wired here (t/2172)');
+    return result;
+  }
   for (const ref of allRefs) {
     if (!ref?.node_id || result[ref.node_id]) continue; // already resolved this id
     const node = await resolveGroundingNode(ref, cache);
@@ -228,16 +236,19 @@ export async function projectPublicOpEd(set: OpEdSet, shareId: string): Promise<
 }
 
 function readShareRegistry(): Promise<Record<string, string>> {
-  return readRegistryFile(getUserContentBackend(), shareRegistryPath());
+  const reg = registry();
+  return readRegistryFile(reg.backend, reg.path);
 }
 /** t/117: compare-and-swap registry update — see shareRegistry.ts. */
 function updateRegistry<T>(mutate: (reg: Record<string, string>) => { changed: boolean; result: T }): Promise<T> {
-  return updateShareRegistry(getUserContentBackend(), shareRegistryPath(), 'oped', mutate);
+  const reg = registry();
+  return updateShareRegistry(reg.backend, reg.path, 'oped', mutate);
 }
 function confirmOpedShare(setId: string, shareId: string): Promise<boolean> {
+  const copy = publicCopy(shareId);
   return confirmShareStillRegistered({
-    kind: 'oped', id: setId, shareId, publicPath: publicOpedPath(shareId), readRegistry: readShareRegistry,
-    backend: getUserContentBackend(),
+    kind: 'oped', id: setId, shareId, publicPath: copy.path, readRegistry: readShareRegistry,
+    backend: copy.backend,
   });
 }
 
@@ -256,8 +267,9 @@ export async function publishOpedShare(setId: string): Promise<{ shareId: string
   const reg = await readShareRegistry();
   const existing = reg[setId];
   const shareId = existing ?? randomUUID();
-  await getUserContentBackend().writeFile(
-    publicOpedPath(shareId),
+  const copy = publicCopy(shareId);
+  await copy.backend.writeFile(
+    copy.path,
     JSON.stringify(await projectPublicOpEd(set, shareId), null, 2),
   );
   if (!existing) {
@@ -270,7 +282,7 @@ export async function publishOpedShare(setId: string): Promise<{ shareId: string
         return { changed: true, result: undefined };
       });
     } catch (err) {
-      await getUserContentBackend().deleteFile(publicOpedPath(shareId)).catch((delErr) => {
+      await copy.backend.deleteFile(copy.path).catch((delErr) => {
         log.server.warn({ err: delErr, shareId }, 'oped share orphan cleanup after registry failure failed (best-effort)');
       });
       throw err;
@@ -295,8 +307,9 @@ export async function refreshOpedShareIfShared(setId: string): Promise<boolean> 
   if (!shareId) return false;
   const set = (await loadOpedSet(setId)) as OpEdSet | null;
   if (!set) return false; // defensive; caller already has the set at this point
-  await getUserContentBackend().writeFile(
-    publicOpedPath(shareId),
+  const copy = publicCopy(shareId);
+  await copy.backend.writeFile(
+    copy.path,
     JSON.stringify(await projectPublicOpEd(set, shareId), null, 2),
   );
   return confirmOpedShare(setId, shareId); // t/4937
@@ -320,7 +333,8 @@ export async function unpublishOpedShare(setId: string): Promise<boolean> {
     return { changed: true, result: current };
   });
   if (!shareId) return false;
-  await getUserContentBackend().deleteFile(publicOpedPath(shareId)).catch((err) => {
+  const copy = publicCopy(shareId);
+  await copy.backend.deleteFile(copy.path).catch((err) => {
     log.server.warn({ err, shareId }, 'oped share public-copy delete failed (best-effort)');
   });
   return true;
@@ -339,6 +353,17 @@ export async function unpublishOpedShare(setId: string): Promise<boolean> {
 export async function backfillOwnOpedShares(): Promise<{
   reprojected: number; skipped: number; skippedDetails: { userId: string; setId: string; reason: string }[];
 }> {
+  // It walks the default topic's `users/` directory, so it must not run for another topic (t/2172 slice 2b).
+  if (isOtherTopicRequest()) {
+    throw new ActionableError({
+      goal: 'Backfill public op-ed shares',
+      problem: 'The backfill lists the default topic\'s users only; it was called under another topic.',
+      location: 'storage/opedShareStore.ts backfillOwnOpedShares',
+      nextSteps: ['Call it on the default topic\'s address.'],
+      code: 'TOPIC_BACKFILL_DEFAULT_ONLY',
+      httpStatus: 400,
+    });
+  }
   const backend = getUserContentBackend();
   const userIds = await backend.listDirectory(resolveDataPath('users'));
   let reprojected = 0;
@@ -384,7 +409,8 @@ export async function backfillOwnOpedShares(): Promise<{
  * by the route (invalidRouteParam) before this is called.
  */
 export async function loadPublicOpedShare(shareId: string): Promise<PublicOpEd | null> {
-  const raw = await getUserContentBackend().readFile(publicOpedPath(shareId));
+  const copy = publicCopy(shareId);
+  const raw = await copy.backend.readFile(copy.path);
   if (raw === null) return null;
   try { return JSON.parse(raw) as PublicOpEd; } catch { /* telemetry — silent by design */ return null; }
 }

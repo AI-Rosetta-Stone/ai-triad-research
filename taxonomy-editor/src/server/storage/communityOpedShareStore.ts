@@ -14,18 +14,18 @@
 // TL t/3315#9 condition 4: non-empty guard prevents a false-empty read from
 // minting a vacuous public copy (ADR-001 class, t/2648).
 
-import path from 'path';
 import type { OpEdSet } from '../../../../lib/oped/types.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
-import { resolveDataPath } from '../config.js';
 import { assertSafeId, getUserContentBackend } from './fileIO.js';
 import { projectPublicOpEd, type PublicOpEd } from './opedShareStore.js';
+import { publicShareTarget, type ShareTarget } from './userStoreScope.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 
 const PUBLIC_OPEDS_DIR = 'public/opeds';
 
-function publicCommunityOpedPath(shareId: string): string {
-  return path.join(resolveDataPath(PUBLIC_OPEDS_DIR), `${shareId}.json`);
+// t/2172 slice 2b: answers for the request topic.
+function publicCopy(shareId: string): ShareTarget {
+  return publicShareTarget(PUBLIC_OPEDS_DIR, `${shareId}.json`, getUserContentBackend);
 }
 
 // Community items extend OpEdSet with submission-context fields.
@@ -66,8 +66,9 @@ export async function writePublicCommunityOpEd(
   }
 
   const projection = await projectPublicOpEd(item as OpEdSet, shareId);
-  await getUserContentBackend().writeFile(
-    publicCommunityOpedPath(shareId),
+  const copy = publicCopy(shareId);
+  await copy.backend.writeFile(
+    copy.path,
     JSON.stringify(projection, null, 2),
   );
 }
@@ -88,7 +89,8 @@ export async function writePublicCommunityOpEd(
  */
 export async function deletePublicCommunityOpEd(shareId: string): Promise<void> {
   assertSafeId(shareId, 'community oped shareId');
-  await getUserContentBackend().deleteFile(publicCommunityOpedPath(shareId)).catch((err: unknown) => {
+  const copy = publicCopy(shareId);
+  await copy.backend.deleteFile(copy.path).catch((err: unknown) => {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'community-oped-share-store', level: 'warn',
       message: `Failed to delete public community op-ed copy for shareId ${shareId} — the public link may remain reachable; this does not block the caller's revocation`,
