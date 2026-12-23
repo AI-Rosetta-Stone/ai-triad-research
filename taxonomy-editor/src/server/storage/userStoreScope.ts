@@ -12,8 +12,7 @@
 
 import path from 'path';
 import { resolveDataPath } from '../config.js';
-import { getRequestTopicId } from '../logger.js';
-import { requestTopicTarget, resolveTopicDataTarget, type TopicTarget } from './topicResolve.js';
+import { isRequestTopicOtherThan, requestTopicTarget, resolveTopicDataTarget, type TopicTarget } from './topicResolve.js';
 import { topicBlobName } from './topicPaths.js';
 import type { TopicBlobKind } from './topicBlobKinds.js';
 import type { StorageBackend } from './storageBackend.js';
@@ -32,7 +31,7 @@ export function configureUserStoreScopes(next: UserStoreConfig | null): void { c
 
 /** True when the stores are wired and this request is for a non-default topic: a path built for the default topic must not be used. Throws if wired and the request has no topic. */
 export function isOtherTopicRequest(): boolean {
-  return config !== null && getRequestTopicId() !== config.defaultTopicId;
+  return config !== null && isRequestTopicOtherThan(config.defaultTopicId);
 }
 
 export interface UserStoreScope {
