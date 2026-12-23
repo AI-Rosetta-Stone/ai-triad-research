@@ -3,7 +3,8 @@
 
 import { OllamaServerRow } from './OllamaServerRow';
 import { SettingsModelRow } from './SettingsModelRow';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useContext, createContext } from 'react';
+import { ModelChangeLists, hasModelChanges, headlineFor, savedSummary, providerName, type ModelChanges } from './ModelChanges';
 import { api, isElectronMode } from '@bridge';
 import { DocLink } from '../shared/TheoryLink'; // t/2479: one doc-link style
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -387,7 +388,7 @@ function TestKeysButton({ hasKey }: { hasKey: Record<string, boolean> }) {
 // way). Read tolerantly for the same reason as `written`/`configWarning`
 // above: neither dependency has landed yet, so this field doesn't exist on
 // any live response today.
-type RefreshOutcome = RefreshResult & { written?: boolean; configWarning?: string; coerced?: boolean };
+type RefreshOutcome = RefreshResult & { written?: boolean; configWarning?: string; coerced?: boolean; modelChanges?: ModelChanges };
 
 function formatSlotValue(v: string | string[] | null | undefined): string {
   if (v === null || v === undefined) return '(none)';
@@ -451,12 +452,16 @@ function refusalExplanation(r: RefreshRefusal): string {
   }
 }
 
+/** t/3004: the typed name and reason outlive the form, so a `proposal changed` answer keeps them (Accept is pressed again). */
+const AcceptDraft = createContext<{ approvedBy: string; reason: string }>({ approvedBy: '', reason: '' });
+
 function AcceptProposalForm({ proposal, onAccept }: {
   proposal: Proposal;
   onAccept: (proposal: Proposal, approvedBy: string, reason: string) => Promise<void>;
 }) {
-  const [approvedBy, setApprovedBy] = useState('');
-  const [reason, setReason] = useState('');
+  const draft = useContext(AcceptDraft);
+  const [approvedBy, setApprovedBy] = useState(draft.approvedBy);
+  const [reason, setReason] = useState(draft.reason);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -490,7 +495,7 @@ function AcceptProposalForm({ proposal, onAccept }: {
         <input
           type="text"
           value={approvedBy}
-          onChange={(e) => setApprovedBy(e.target.value)}
+          onChange={(e) => { draft.approvedBy = e.target.value; setApprovedBy(e.target.value); }}
           placeholder="Your name"
           disabled={submitting}
         />
@@ -499,7 +504,7 @@ function AcceptProposalForm({ proposal, onAccept }: {
         Reason
         <textarea
           value={reason}
-          onChange={(e) => setReason(e.target.value)}
+          onChange={(e) => { draft.reason = e.target.value; setReason(e.target.value); }}
           placeholder="Why this change is correct"
           disabled={submitting}
         />
@@ -540,21 +545,27 @@ function AcceptOrDisabled({ proposal, onAccept, acceptAllowed }: {
   return <AcceptProposalForm proposal={proposal} onAccept={onAccept} />;
 }
 
-function RefusalPanel({ refusal, pinnedCandidates, onAccept, acceptAllowed }: {
+function RefusalPanel({ refusal, modelChanges, pinnedCandidates, onAccept, acceptAllowed }: {
   refusal: RefreshRefusal;
+  modelChanges?: ModelChanges;
   pinnedCandidates?: PinnedCandidate[];
   onAccept: (proposal: Proposal, approvedBy: string, reason: string) => Promise<void>;
   acceptAllowed: boolean;
 }) {
   return (
-    <div className="settings-refresh-refused" role="alert">
-      <strong>Models not saved — review needed</strong>{' '}
-      <span className="settings-refresh-reason-badge">{refusal.reason}</span>
-      <div className="settings-refresh-refused-reason">{refusalExplanation(refusal)}</div>
+    <div className="settings-refresh-refused">
+      {/* t/3004: the alert is the headline only, so a screen reader does not read the lists out. */}
+      <div role="alert">
+        <strong>Models not saved — review needed</strong>{' '}
+        <span className="settings-refresh-reason-badge">{refusal.reason}</span>
+        <div className="settings-refresh-refused-reason">{refusalExplanation(refusal)}</div>
+        {modelChanges && hasModelChanges(modelChanges) && <div className="settings-refresh-headline">{headlineFor(modelChanges)}</div>}
+      </div>
 
       {refusal.reason === 'proposal-required' && (
         <>
           <ProposalChangesTable changes={refusal.proposal.changes} />
+          {modelChanges && <ModelChangeLists changes={modelChanges} />}
           <AcceptOrDisabled proposal={refusal.proposal} onAccept={onAccept} acceptAllowed={acceptAllowed} />
         </>
       )}
@@ -563,12 +574,16 @@ function RefusalPanel({ refusal, pinnedCandidates, onAccept, acceptAllowed }: {
         <>
           <div className="settings-refresh-proposal-subheading">New proposal for re-review:</div>
           <ProposalChangesTable changes={refusal.recomputed.changes} />
+          {modelChanges && <ModelChangeLists changes={modelChanges} />}
           <AcceptOrDisabled proposal={refusal.recomputed} onAccept={onAccept} acceptAllowed={acceptAllowed} />
         </>
       )}
 
       {(refusal.reason === 'needs-human' || refusal.reason === 'cross-family') && (
-        <ProposalChangesTable changes={refusal.proposal.changes} />
+        <>
+          <ProposalChangesTable changes={refusal.proposal.changes} />
+          {modelChanges && <ModelChangeLists changes={modelChanges} />}
+        </>
       )}
 
       {pinnedCandidates && pinnedCandidates.length > 0 && <PinnedCandidatesList candidates={pinnedCandidates} />}
@@ -594,6 +609,7 @@ function RefreshStatusBlock({ outcome, onAccept, acceptAllowed }: {
     return (
       <RefusalPanel
         refusal={outcome.refusal}
+        modelChanges={outcome.modelChanges}
         pinnedCandidates={outcome.pinnedCandidates}
         onAccept={onAccept}
         acceptAllowed={acceptAllowed}
@@ -602,17 +618,24 @@ function RefreshStatusBlock({ outcome, onAccept, acceptAllowed }: {
   }
 
   if (outcome.coerced === true) {
-    if (outcome.proposal) {
+    const changes = outcome.modelChanges;
+    if (outcome.proposal && (!changes || hasModelChanges(changes) || outcome.proposal.changes.length > 0)) {
       return (
-        <div className="settings-refresh-additions" role="status">
-          <div>{outcome.totalModels} new models found; accept to add them.</div>
+        <div className="settings-refresh-additions">
+          <div className="settings-refresh-headline" role="status">
+            {changes && hasModelChanges(changes) ? headlineFor(changes) : 'There are model changes to accept.'}
+          </div>
+          <UncheckedProviders outcome={outcome} />
+          {outcome.proposal.changes.length > 0 && <ProposalChangesTable changes={outcome.proposal.changes} />}
+          {changes && <ModelChangeLists changes={changes} />}
           <AcceptOrDisabled proposal={outcome.proposal} onAccept={onAccept} acceptAllowed={acceptAllowed} />
         </div>
       );
     }
     return (
-      <div className="settings-refresh-clean" role="status">
-        Checked — no changes needed. Nothing to accept.
+      <div className="settings-refresh-clean">
+        <div role="status">Checked: no changes. {outcome.totalModels} models.</div>
+        <UncheckedProviders outcome={outcome} />
       </div>
     );
   }
@@ -624,6 +647,21 @@ function RefreshStatusBlock({ outcome, onAccept, acceptAllowed }: {
         <div className="settings-refresh-refused-reason">{outcome.configWarning}</div>
       )}
     </div>
+  );
+}
+
+const isBackendResult = (e: [string, unknown]): e is [string, BackendResult] =>
+  typeof e[1] === 'object' && e[1] !== null && 'ok' in e[1];
+
+/** t/3004: a provider whose listing failed keeps its models. A hand-curated one is never checked, so it is not a failure. */
+function UncheckedProviders({ outcome }: { outcome: RefreshOutcome }) {
+  const failed = Object.entries(outcome).filter(isBackendResult).filter(([, r]) => !r.ok && !/manually curated/i.test(r.error ?? ''));
+  return (
+    <>
+      {failed.map(([backend]) => (
+        <div key={backend} className="settings-refresh-refused-reason">{providerName(backend)} could not be checked. Its models are unchanged.</div>
+      ))}
+    </>
   );
 }
 
@@ -639,37 +677,35 @@ function RefreshModelsResult({ result, error, onAccept, acceptAllowed }: {
   // Robust to non-backend top-level keys (totalModels/written/configWarning): only
   // entries whose value is a BackendResult object render as per-backend rows, so new
   // scalar fields never misrender as bogus "failed" backends.
-  const backendRows = outcome
-    ? Object.entries(outcome).filter(
-        (e): e is [string, BackendResult] =>
-          typeof e[1] === 'object' && e[1] !== null && 'ok' in e[1],
-      )
-    : [];
+  const backendRows = outcome ? Object.entries(outcome).filter(isBackendResult) : [];
+  const draft = useRef({ approvedBy: '', reason: '' }).current;
+  const saved = outcome && !refused && outcome.modelChanges && hasModelChanges(outcome.modelChanges) ? outcome.modelChanges : undefined;
   return (
-    <>
+    <AcceptDraft.Provider value={draft}>
       {outcome && (
         <div className="settings-refresh-result">
           {refused && (
             <RefreshStatusBlock outcome={outcome} onAccept={onAccept} acceptAllowed={acceptAllowed} />
           )}
+          {saved && <div className="settings-refresh-headline" role="status">{savedSummary(saved, outcome.totalModels)}</div>}
           {repairNote && (
             <div className="settings-refresh-repair">Repaired before saving: {repairNote}</div>
           )}
           {backendRows.map(([b, r]) => (
             <div key={b} className={`settings-refresh-line ${r.ok ? '' : 'settings-refresh-warn'}`}>
-              <span className="settings-refresh-backend">{b}</span>
+              <span className="settings-refresh-backend">{providerName(b)}</span>
               <span>{r.ok ? `${r.count} models` : r.error || 'failed'}</span>
             </div>
           ))}
           <div className="settings-refresh-total">
             {refused
-              ? `${outcome.totalModels} models discovered — not saved (ai-models.json unchanged)`
+              ? 'Nothing saved yet (ai-models.json unchanged).'
               : `Total: ${outcome.totalModels} models saved to ai-models.json`}
           </div>
         </div>
       )}
       {error && <div className="settings-key-error">{error}</div>}
-    </>
+    </AcceptDraft.Provider>
   );
 }
 
