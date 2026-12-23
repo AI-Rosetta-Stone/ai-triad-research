@@ -13,15 +13,9 @@ import type { ArgumentNetworkNode, ArgumentNetworkEdge } from '../../types/debat
 import { nodePovFromId } from '@lib/debate/nodeIdUtils';
 import { explainNodeStrength } from '../../utils/qbafExplain';
 import './ArgumentGraph.css';
+import { useCampColor } from '../shared/campOptions';
 
 // ── Colors & Constants ────────────────────────────────────
-
-const POV_COLORS: Record<string, string> = {
-  accelerationist: '#27AE60',
-  safetyist: '#E74C3C',
-  skeptic: '#F1C40F',
-  situations: '#3498DB',
-};
 
 const EDGE_STYLES: Record<string, { color: string; dash: string }> = {
   supports: { color: '#16a34a', dash: '' },
@@ -100,6 +94,7 @@ interface ArgumentGraphProps {
 }
 
 export function ArgumentGraph({ nodes, edges, selectedNodeId, onSelectNode, turnFilter }: ArgumentGraphProps) {
+  const campColor = useCampColor();
   const filteredNodes = useMemo(
     () => turnFilter != null ? nodes.filter(n => n.turn_number <= turnFilter) : nodes,
     [nodes, turnFilter]
@@ -172,7 +167,7 @@ export function ArgumentGraph({ nodes, edges, selectedNodeId, onSelectNode, turn
           if (!pos) return null;
           const pov = inferPov(node);
           const bdi = inferBdi(node);
-          const color = POV_COLORS[pov] ?? '#64748b';
+          const color = campColor(pov) ?? '#64748b';
           const strength = node.computed_strength ?? node.base_strength ?? 0.5;
           const opacity = 0.4 + strength * 0.6;
           const size = NODE_RADIUS * (0.7 + strength * 0.6);
@@ -200,7 +195,7 @@ export function ArgumentGraph({ nodes, edges, selectedNodeId, onSelectNode, turn
                 />
               )}
               {/* AN ID label */}
-              <text x={pos.x} y={pos.y + 4} className="ag-node-label" textAnchor="middle" fill="#fff" fontSize={9} fontWeight={600}>
+              <text x={pos.x} y={pos.y + 4} className="ag-node-label" textAnchor="middle" fill="var(--text-primary)" stroke="var(--bg-primary)" strokeWidth={3} paintOrder="stroke" fontSize={9} fontWeight={600}>
                 {node.id}
               </text>
               {/* BDI badge */}
@@ -240,9 +235,10 @@ interface NodeDetailPanelProps {
 }
 
 export function GraphNodeDetailPanel({ node, edges, allNodes, onClose }: NodeDetailPanelProps) {
+  const campColor = useCampColor();
   const pov = inferPov(node);
   const bdi = inferBdi(node);
-  const color = POV_COLORS[pov] ?? '#64748b';
+  const color = campColor(pov) ?? '#64748b';
 
   const incomingEdges = edges.filter(e => e.target === node.id);
   const outgoingEdges = edges.filter(e => e.source === node.id);

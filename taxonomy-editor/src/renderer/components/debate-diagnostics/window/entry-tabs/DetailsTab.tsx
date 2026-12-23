@@ -21,6 +21,7 @@ import { classifyHintTarget, HINT_TARGET_STYLE, EdgesUsedGrouped } from '../shar
 import type { TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
 import type { UtilitySnapshot } from '../types';
 import type { FlightRecorderEvent } from '@lib/flight-recorder/index';
+import { useCampColor } from '../../../shared/campOptions';
 
 interface SuppressedIntervention {
   intervention_move?: string | null;
@@ -257,6 +258,7 @@ function PerTurnUtilityDelta({ perTurnUtilities, entry }: {
   perTurnUtilities: DetailsTabProps['perTurnUtilities'];
   entry: DetailsTabProps['entry'];
 }): React.ReactNode {
+  const campColor = useCampColor();
   const turnSnap = perTurnUtilities?.find(s => s.entryId === entry.id);
   if (!turnSnap) return null;
   const snapIdx = perTurnUtilities.indexOf(turnSnap);
@@ -266,13 +268,12 @@ function PerTurnUtilityDelta({ perTurnUtilities, entry }: {
   if (!curr) return null;
   const delta = prev ? curr.composite - prev.composite : null;
   const deltaColor = utilityDeltaColor(delta);
-  const speakerColor: Record<string, string> = { accelerationist: 'var(--color-acc)', safetyist: 'var(--color-saf)', skeptic: 'var(--color-skp)' };
-  const color = speakerColor[entry.speaker] ?? 'var(--text-muted)';
+  const color = campColor(entry.speaker) ?? 'var(--text-muted)';
   return (
     // eslint-disable-next-line local/no-inline-style -- dynamic speaker color background/border-left
     <div style={{
       marginBottom: 10, padding: '8px 10px', borderRadius: 5,
-      background: `${color}08`, borderLeft: `3px solid ${color}`,
+      background: `color-mix(in srgb, ${color} 3%, transparent)`, borderLeft: `3px solid ${color}`,
       fontSize: '0.72rem',
     }}>
       <div className="det-row-g8-mb4">

@@ -18,7 +18,7 @@ import {
   type TreeNode,
   type WireEngagementTree,
   engagementTreeToTreeNode,
-  CAMP_COLORS, CAMP_LABELS,
+  campColorOfPrefix, CAMP_LABELS,
   fmtDuration, fmtNumber, fmtCappedRate, categoryLabel,
   sumByCamp, sumByCategoryForCamp, collectLeafNodes,
   ENGAGEMENT_NON_COMPARABILITY_BOUNDARIES, formatNonComparabilityFootnote,
@@ -72,7 +72,7 @@ function CampBars({
       <div className="yap-panel-title">Perspective Distribution</div>
       <div className="yap-camp-hint">Click a perspective to see category breakdown</div>
       {camps.map(c => {
-        const color = CAMP_COLORS[c.key] ?? '#6b7280';
+        const color = campColorOfPrefix(c.key);
         const label = CAMP_LABELS[c.key] ?? c.key;
         const isActive = selectedCamp === c.key;
         return (
@@ -112,7 +112,7 @@ function CampBars({
 function CategoryBreakdown({ root, camp }: { root: TreeNode; camp: string }) {
   const categories = useMemo(() => sumByCategoryForCamp(root, camp), [root, camp]);
   const maxMs = categories[0]?.engagedMs ?? 1;
-  const color = CAMP_COLORS[camp] ?? '#6b7280';
+  const color = campColorOfPrefix(camp);
   const campLabel = CAMP_LABELS[camp] ?? camp;
 
   return (

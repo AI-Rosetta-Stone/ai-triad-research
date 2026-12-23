@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
 import type { DebateSession } from '../../types/debate';
 import { ConvergenceSignalsPanel } from './ConvergenceSignalsPanel';
 
@@ -22,19 +23,19 @@ const SIGNAL = {
 
 describe('ConvergenceSignalsPanel (t/1025)', () => {
   it('shows an empty state when no signals are recorded', () => {
-    render(<ConvergenceSignalsPanel debate={debateWith([])} />);
+    renderWithTopic(<ConvergenceSignalsPanel debate={debateWith([])} />);
     expect(screen.getByText(/No convergence signals recorded yet/)).toBeInTheDocument();
   });
 
   it('renders per-speaker summary stats and a signal row', () => {
-    render(<ConvergenceSignalsPanel debate={debateWith([SIGNAL])} />);
+    renderWithTopic(<ConvergenceSignalsPanel debate={debateWith([SIGNAL])} />);
     expect(screen.getByText(/Collab ratio:/)).toBeInTheDocument();
     // Round cell is present in the table.
     expect(screen.getAllByText('1').length).toBeGreaterThan(0);
   });
 
   it('opens the per-turn detail when a row is clicked', () => {
-    render(<ConvergenceSignalsPanel debate={debateWith([SIGNAL])} />);
+    renderWithTopic(<ConvergenceSignalsPanel debate={debateWith([SIGNAL])} />);
     // Click the round cell of the only row.
     const rows = document.querySelectorAll('tbody tr');
     expect(rows.length).toBe(1);
@@ -47,20 +48,20 @@ describe('ConvergenceSignalsPanel (t/1025)', () => {
     const rowBadge = () => document.querySelector('tbody .conv-outcome-badge')?.textContent;
 
     it.each([['taken', 'Taken'], ['missed', 'Missed'], ['none', 'N/A']])('keeps the %s look: %s', (outcome, label) => {
-      render(<ConvergenceSignalsPanel debate={debateWith([withOutcome(outcome)])} />);
+      renderWithTopic(<ConvergenceSignalsPanel debate={debateWith([withOutcome(outcome)])} />);
       expect(rowBadge()).toBe(label);
     });
 
     it.each([['an unexpected string', 'partial'], ['a prototype key', 'constructor'], ['an empty string', ''], ['a number', 7], ['null', null]])(
       'renders N/A without throwing for %s',
       (_name, outcome) => {
-        expect(() => render(<ConvergenceSignalsPanel debate={debateWith([withOutcome(outcome)])} />)).not.toThrow();
+        expect(() => renderWithTopic(<ConvergenceSignalsPanel debate={debateWith([withOutcome(outcome)])} />)).not.toThrow();
         expect(rowBadge()).toBe('N/A');
       },
     );
 
     it('also falls back in the per-turn detail', () => {
-      render(<ConvergenceSignalsPanel debate={debateWith([withOutcome('partial')])} />);
+      renderWithTopic(<ConvergenceSignalsPanel debate={debateWith([withOutcome('partial')])} />);
       fireEvent.click(document.querySelectorAll('tbody tr')[0]);
       expect(screen.getByText(/← → to navigate, Esc to close/)).toBeInTheDocument();
       expect(document.querySelectorAll('.conv-outcome-badge').length).toBeGreaterThanOrEqual(2);

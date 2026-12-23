@@ -8,7 +8,7 @@ import { extractLineageNames } from '../../utils/lineageMatcher';
 import { getLineageInfo, getAllLineages } from '../../data/lineageLookup';
 import { api } from '@bridge';
 import type { VocabResolution } from '../../utils/vocabularyAnnotations';
-import { POV_COLOR_VAR } from './utils';
+import { useCampColor } from '../shared/campOptions';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { buildDefLookup, buildDictLookup, splitSenses, type VocabDefLookup, type VocabSense } from './vocabLookups';
 import { DocLink } from '../shared/TheoryLink';
@@ -50,11 +50,12 @@ function povLabel(pov: string): string {
 }
 
 function VocabPovLabel({ pov }: { pov: string }) {
+  const campColor = useCampColor();
   return (
     <span
       className="vocab-def-camp"
-      // eslint-disable-next-line local/no-inline-style -- color pulled from POV_COLOR_VAR lookup at runtime
-      style={{ color: POV_COLOR_VAR[pov] ?? 'var(--text-muted)' }}
+      // eslint-disable-next-line local/no-inline-style -- color pulled from the topic's camps at runtime
+      style={{ color: campColor(pov) ?? 'var(--text-muted)' }}
     >
       {povLabel(pov)}
     </span>

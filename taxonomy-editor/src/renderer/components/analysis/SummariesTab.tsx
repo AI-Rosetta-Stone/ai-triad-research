@@ -14,6 +14,7 @@ import type { Pov, Category } from '../../types/taxonomy';
 import { SearchWithHistory } from '../shared/SearchWithHistory';
 import { SourceSignInPrompt } from '../shared/SourceSignInPrompt'; // t/678
 import './SummariesTab.css';
+import { useCampColor } from '../shared/campOptions';
 
 // ── Types ──
 
@@ -70,12 +71,6 @@ interface Summary {
 }
 
 // ── Helpers ──
-
-const POV_COLORS: Record<string, string> = {
-  accelerationist: 'var(--color-acc, #22c55e)',
-  safetyist: 'var(--color-saf, #ef4444)',
-  skeptic: 'var(--color-skp, #f59e0b)',
-};
 
 const STANCE_EMOJI: Record<string, string> = {
   strongly_aligned: '++',
@@ -187,6 +182,7 @@ interface ViewModeTabsProps {
 }
 
 function ViewModeTabs({ viewMode, setViewMode, keyPointsCount, summary, povFilter, setPovFilter }: ViewModeTabsProps) {
+  const campColor = useCampColor();
   return (
     <div className="sumt-tab-bar">
       {(['key-points', 'claims', 'unmapped', 'document'] as ViewMode[]).map(mode => (
@@ -227,8 +223,8 @@ function ViewModeTabs({ viewMode, setViewMode, keyPointsCount, summary, povFilte
               onClick={() => setPovFilter(pov)}
               /* eslint-disable-next-line local/no-inline-style -- dynamic: active-filter POV color */
               style={{
-                background: povFilter === pov ? (POV_COLORS[pov] || '#666') : 'var(--bg-secondary)',
-                color: povFilter === pov ? '#fff' : 'var(--text-muted)',
+                background: povFilter === pov ? (campColor(pov) || '#666') : 'var(--bg-secondary)',
+                color: povFilter === pov ? 'var(--bg-primary)' : 'var(--text-muted)',
               }}
             >{pov.slice(0, 3)}</button>
           ))}
@@ -252,6 +248,7 @@ interface SummaryContentViewProps {
 }
 
 export function SummaryContentView({ viewMode, keyPoints, summary, summariesFlag, snapshot, snapshotLoading, snapshotSignIn, getLabelForId, handleNodeClick, addUnmappedToTaxonomy }: SummaryContentViewProps) {
+  const campColor = useCampColor();
   return (
     <div className="sumt-content">
       {viewMode === 'key-points' && (
@@ -265,8 +262,8 @@ export function SummaryContentView({ viewMode, keyPoints, summary, summariesFlag
                   className="sumt-pov-badge"
                   /* eslint-disable-next-line local/no-inline-style -- dynamic: POV-keyed badge color */
                   style={{
-                  backgroundColor: POV_COLORS[kp.pov] ? `${POV_COLORS[kp.pov]}22` : 'var(--bg-tertiary)',
-                  color: POV_COLORS[kp.pov] || 'var(--text-muted)',
+                  backgroundColor: campColor(kp.pov) ? `color-mix(in srgb, ${campColor(kp.pov)} 13%, transparent)` : 'var(--bg-tertiary)',
+                  color: campColor(kp.pov) || 'var(--text-muted)',
                 }}>{kp.pov.slice(0, 3)}</span>
                 <span className="sumt-category">{kp.category}</span>
                 <span className={`sumt-stance ${stanceClass(kp.stance)}`}>

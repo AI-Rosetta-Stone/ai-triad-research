@@ -19,7 +19,7 @@ import {
   type TreeNode,
   type WireEngagementTree,
   engagementTreeToTreeNode,
-  CAMP_COLORS, CAMP_LABELS,
+  campColorOfPrefix, CAMP_LABELS,
   fmtDuration, fmtNumber, fmtCappedRate, relativeTime, categoryLabel,
   sumByCamp, sumByCategoryForCamp, collectLeafNodes,
   ENGAGEMENT_NON_COMPARABILITY_BOUNDARIES, formatNonComparabilityFootnote,
@@ -139,7 +139,7 @@ function CampDistribution({
       <div className="eng-panel-title">Perspective Distribution</div>
       <div className="eng-camp-hint">Click a perspective to see category breakdown</div>
       {camps.map(c => {
-        const color = CAMP_COLORS[c.key] ?? '#6b7280';
+        const color = campColorOfPrefix(c.key);
         const label = CAMP_LABELS[c.key] ?? c.key;
         const isActive = selectedCamp === c.key;
         return (
@@ -179,7 +179,7 @@ function CampDistribution({
 function CategoryDrillDown({ aggregate, camp }: { aggregate: TreeNode; camp: string }) {
   const categories = useMemo(() => sumByCategoryForCamp(aggregate, camp), [aggregate, camp]);
   const maxMs = categories[0]?.engagedMs ?? 1;
-  const color = CAMP_COLORS[camp] ?? '#6b7280';
+  const color = campColorOfPrefix(camp);
   const campLabel = CAMP_LABELS[camp] ?? camp;
 
   return (
@@ -323,7 +323,7 @@ function PerUserTable({ users }: { users: UserRow[] }) {
                   <span
                     className="eng-camp-badge"
                     /* eslint-disable-next-line local/no-inline-style -- dynamic: badge color from camp */
-                    style={{ background: `${CAMP_COLORS[u.topCamp] ?? '#6b7280'}22`, color: CAMP_COLORS[u.topCamp] ?? '#6b7280' }}
+                    style={{ background: `color-mix(in srgb, ${campColorOfPrefix(u.topCamp)} 13%, transparent)`, color: campColorOfPrefix(u.topCamp) }}
                   >
                     {CAMP_LABELS[u.topCamp] ?? u.topCamp}
                   </span>
