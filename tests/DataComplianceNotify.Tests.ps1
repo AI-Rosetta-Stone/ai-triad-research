@@ -360,6 +360,7 @@ Describe 'data-compliance notifier watchdog' {
         @{ Task = "@{ State = 'Disabled' }"; Reason = 'task-disabled' }
         @{ Task = "@{ State = 'Ready'; Result = 267014 }"; Reason = 'task-result-267014' }
         @{ Task = "throw 'access denied'"; Reason = 'task-unreadable' }
+        @{ Task = '$null'; Reason = 'scheduler-unavailable' }
     ) {
         Set-Record 30
         $null = & $script:Pwsh -NoProfile -Command "& '$($script:Watchdog)' -Dir '$($script:Dir)' -ChatUri '$($script:ChatUri)' -GetTaskInfo { $Task }" 2>&1
@@ -374,6 +375,14 @@ Describe 'data-compliance notifier watchdog' {
         Set-Record 30
         $null = & $script:Pwsh -NoProfile -Command "& '$($script:Watchdog)' -Dir '$($script:Dir)' -ChatUri '$($script:ChatUri)' -GetTaskInfo { $Task }" 2>&1
         @(Get-Sent).Count | Should -Be 0
+    }
+
+    It 'reports, with its own task lookup, a host where the Task Scheduler cmdlets are not there' {
+        Set-Record 30
+        $cmd = "Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility; `$PSModuleAutoLoadingPreference = 'None'; & '$($script:Watchdog)' -Dir '$($script:Dir)' -ChatUri '$($script:ChatUri)'"
+        $null = & $script:Pwsh -NoProfile -Command $cmd 2>&1
+        $LASTEXITCODE | Should -Be 0
+        (Get-Sent)[0].body | Should -Match ': scheduler-unavailable\.'
     }
 
     It 'does not record a ping that was written but not delivered, and redelivers it' {

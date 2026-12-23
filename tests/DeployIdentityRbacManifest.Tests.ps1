@@ -1,6 +1,8 @@
 # t/2963: the deploy identity's expected-roles manifest against what main.bicep declares for it, judged by the real drift predicate, so a grant added to,
 # removed from or changed in the template cannot leave the manifest stale silently. Each value is RESOLVED from the template (role id, container name, the
-# container's parents, the account's name); a shape the resolver does not know throws. Invoke-Pester ./tests/DeployIdentityRbacManifest.Tests.ps1
+# container's parents, the account's name); a shape the resolver does not know throws, and so does any change to a grant's `if` condition.
+# ASSUMED, not proved here: the deployment passes a non-empty deployIdentityObjectId and does not override uniqueSuffix, so the account is the one
+# deployment-facts.md records. Invoke-Pester ./tests/DeployIdentityRbacManifest.Tests.ps1
 
 BeforeAll {
     $root = Join-Path $PSScriptRoot '..'
@@ -16,7 +18,8 @@ BeforeAll {
     $script:OutOfBand = 'Contributor', 'User Access Administrator' | ForEach-Object { [pscustomobject]@{ roleDefinitionName = $_; scope = $script:Rg } }
 
     function Get-Block([string]$Text, [string]$Symbol, [string]$Type) {
-        $m = [regex]::Match($Text, "(?ms)^resource $Symbol '$([regex]::Escape($Type))@[^']+' = [^\n]*\{\n.*?^\}")
+        # A conditional container or parent is not resolved: the header must be unconditional.
+        $m = [regex]::Match($Text, "(?ms)^resource $Symbol '$([regex]::Escape($Type))@[^']+' = \{\n.*?^\}")
         if (-not $m.Success) { throw "unresolved: '$Symbol' is not a declared $Type" }
         $m.Value
     }
@@ -26,10 +29,12 @@ BeforeAll {
         $all[0].Groups[1].Value
     }
     function Get-DeclaredGrant([string]$Bicep) {
+        if ($Bicep -match '(?m)^\s*/\*') { throw 'unresolved: a block comment could hide a declaration' }
         $code = ($Bicep -split "`n" | Where-Object { $_ -notmatch '^\s*//' }) -join "`n"
         $grants = @(foreach ($m in [regex]::Matches($code, "(?ms)^resource (\w+) 'Microsoft\.Authorization/roleAssignments@[^\n]*\{\n.*?^\}")) {
                 $block = $m.Value
                 if ($block -notmatch 'deployIdentityObjectId') { continue }
+                if (($block -split "`n")[0] -notmatch "= if \(!empty\(deployIdentityObjectId\)\) \{\s*$") { throw "unresolved: the condition of $($m.Groups[1].Value)" }
                 if ((Get-Property $block 'principalId') -ne 'deployIdentityObjectId') { throw "unresolved: $($m.Groups[1].Value) uses the deploy identity other than as its principal" }
                 if ((Get-Property $block 'roleDefinitionId') -notmatch "^subscriptionResourceId\('Microsoft\.Authorization/roleDefinitions', (\w+)\)$") { throw "unresolved: the role of $($m.Groups[1].Value)" }
                 $var = $Matches[1]
@@ -85,6 +90,8 @@ Describe 'deploy identity RBAC manifest' {
 
     It 'fails when the template <Name>' -ForEach @(
         @{ Name = 'changes the role id'; Old = "'2a2b9908-6ea1-4ae2-8e65-a410df84e7d1'"; New = "'ba92f5b4-2d11-453d-a403-e96b0029c9fe'"; Error = 'is not Storage Blob Data Reader' }
+        @{ Name = 'switches a grant off in its condition'; Old = 'if (!empty(deployIdentityObjectId)) {'; New = 'if (false && !empty(deployIdentityObjectId)) {'; Error = 'the condition of blobRoleAssignmentDeployReaderAnalytics' }
+        @{ Name = 'makes a container conditional'; Old = "resource analyticsContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {"; New = "resource analyticsContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = if (false) {"; Error = 'is not a declared Microsoft.Storage/storageAccounts/blobServices/containers' }
         @{ Name = 'renames the storage account'; Old = "name: 'staitriad`${uniqueSuffix}'"; New = "name: 'stother`${uniqueSuffix}'"; Error = 'is not the recorded account' }
         @{ Name = 'derives the suffix differently'; Old = 'uniqueString(resourceGroup().id)'; New = "'fixed'"; Error = 'no longer derives' }
         @{ Name = 'moves a container under another parent'; Old = "parent: blobService`n  name: 'analytics'"; New = "parent: storageAccount`n  name: 'analytics'"; Error = "is not a declared Microsoft.Storage/storageAccounts/blobServices" }

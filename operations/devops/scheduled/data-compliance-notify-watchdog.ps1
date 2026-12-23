@@ -1,6 +1,7 @@
 # t/2951: watches data-compliance-notify.ps1 as a SEPARATE task, and tells the DevOps Lead, never over the route it watches (the Linguist / PowerShell sends).
 # It alerts when the last-success stamp is missing, unreadable or older than -StaleMinutes; the last run exited non-zero (a failed scan or delivery) or never
-# finished (started over -RunLimitMinutes ago); or the notifier's scheduled task is missing, disabled or ended with an error.
+# finished (started over -RunLimitMinutes ago); or the notifier's scheduled task is missing, disabled, ended with an error or cannot be checked (no Task
+# Scheduler cmdlets). Only an explicit -TaskName '' (tests) skips the task check.
 # Once per new state, then again every 24 h while the state lasts. A message not DELIVERED is kept and redelivered by the next run.
 # It shares this machine and the chat daemon with what it watches: with either down, nothing here can speak. The off-machine leg is the data repo's
 # data-compliance-watchdog.yml (a GitHub mention; that it is read is not established).
@@ -11,7 +12,7 @@ param(
     [int]$StaleMinutes = 150,
     [int]$RunLimitMinutes = 15,
     [string]$TaskName = 'AITriad data-compliance notify',
-    # $null from here means "no Task Scheduler on this host".
+    # $null from here means "no Task Scheduler here", which is reported: an unchecked task is not a healthy one.
     [scriptblock]$GetTaskInfo = {
         param($name)
         if (-not (Get-Command Get-ScheduledTask -ErrorAction Ignore)) { return $null }
@@ -64,7 +65,7 @@ try {
     if ($TaskName) {
         try {
             $task = & $GetTaskInfo $TaskName
-            if ($null -eq $task) { Log 'WARN: no Task Scheduler here; the notifier task itself is not checked' }
+            if ($null -eq $task) { $reasons.Add('scheduler-unavailable'); Log 'WARN: no Task Scheduler here; the notifier task could not be checked' }
             elseif ($task.State -eq 'Missing') { $reasons.Add('task-missing') }
             elseif ($task.State -eq 'Disabled') { $reasons.Add('task-disabled') }
             # 267009 running, 267011 not yet run.
