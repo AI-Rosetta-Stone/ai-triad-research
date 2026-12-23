@@ -9,12 +9,7 @@
 
 import type { TranscriptEntry, ArgumentNetworkNode, ArgumentNetworkEdge } from './types.js';
 import type { CampSlice } from './campSlice.js';
-
-// ── Speaker label resolution ─────────────────────────────
-
-function shortLabel(speaker: string, camps: CampSlice): string {
-  return camps.camps.find(c => c.key === speaker)?.label ?? speaker;
-}
+import { seatLabelFor } from './seatInfo.js';
 
 // ── Transcript highlights ────────────────────────────────
 
@@ -46,7 +41,7 @@ export function extractTranscriptHighlights(
     sections.push('=== OPENING POSITIONS ===');
     for (const [speaker, entry] of openings) {
       const text = truncate(entry.content, 300);
-      sections.push(`${shortLabel(speaker, camps)}: ${text}`);
+      sections.push(`${seatLabelFor(camps, speaker)}: ${text}`);
     }
   }
 
@@ -66,7 +61,7 @@ export function extractTranscriptHighlights(
       sections.push('\n=== STRONGEST ARGUMENTS ===');
       for (const [speaker, node] of bestByDebater) {
         const strength = (node.computed_strength ?? node.base_strength ?? 0).toFixed(2);
-        sections.push(`${shortLabel(speaker, camps)} (strength ${strength}): "${truncate(node.text, 250)}"`);
+        sections.push(`${seatLabelFor(camps, speaker)} (strength ${strength}): "${truncate(node.text, 250)}"`);
       }
     }
   }
@@ -84,7 +79,7 @@ export function extractTranscriptHighlights(
   if (concessions.length > 0) {
     sections.push('\n=== CONCESSIONS & PIVOTS ===');
     for (const entry of concessions.slice(0, 3)) {
-      sections.push(`${shortLabel(entry.speaker, camps)}: ${truncate(entry.content, 250)}`);
+      sections.push(`${seatLabelFor(camps, entry.speaker)}: ${truncate(entry.content, 250)}`);
     }
   }
 
@@ -102,7 +97,7 @@ export function extractTranscriptHighlights(
   if (closings.size > 0) {
     sections.push('\n=== CLOSING POSITIONS ===');
     for (const [speaker, entry] of closings) {
-      sections.push(`${shortLabel(speaker, camps)}: ${truncate(entry.content, 300)}`);
+      sections.push(`${seatLabelFor(camps, speaker)}: ${truncate(entry.content, 300)}`);
     }
   }
 
@@ -147,12 +142,12 @@ export function summarizeArgumentNetwork(
 
     if (edge.type === 'supports' && targetNode && sourceNode) {
       const entry = edgeMap.get(edge.target);
-      const label = `${shortLabel(sourceNode.speaker, camps)}: "${truncate(sourceNode.text, 80)}"`;
+      const label = `${seatLabelFor(camps, sourceNode.speaker)}: "${truncate(sourceNode.text, 80)}"`;
       entry?.supports.push(label);
     } else if (edge.type === 'attacks' && targetNode && sourceNode) {
       const entry = edgeMap.get(edge.target);
       const attackType = edge.attack_type ? ` [${edge.attack_type}]` : '';
-      const label = `${shortLabel(sourceNode.speaker, camps)}: "${truncate(sourceNode.text, 80)}"${attackType}`;
+      const label = `${seatLabelFor(camps, sourceNode.speaker)}: "${truncate(sourceNode.text, 80)}"${attackType}`;
       entry?.attacks.push(label);
     }
   }
@@ -161,7 +156,7 @@ export function summarizeArgumentNetwork(
   const lines: string[] = [`Top ${topClaims.length} claims by argument strength:`];
   for (const claim of topClaims) {
     const strength = (claim.computed_strength ?? claim.base_strength ?? 0).toFixed(2);
-    lines.push(`\n[${claim.id}] ${shortLabel(claim.speaker, camps)} (strength: ${strength}):`);
+    lines.push(`\n[${claim.id}] ${seatLabelFor(camps, claim.speaker)} (strength: ${strength}):`);
     lines.push(`  "${truncate(claim.text, 200)}"`);
 
     const rel = edgeMap.get(claim.id);
