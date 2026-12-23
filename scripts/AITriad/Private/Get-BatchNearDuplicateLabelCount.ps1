@@ -23,6 +23,7 @@ function Get-BatchNearDuplicateLabelCount {
         [Parameter(Mandatory)][string]$SummariesDir
     )
 
+    $Camps = @((Get-TopicNodePrefixMap).CampKeys)
     $DupCandidates = 0
     foreach ($Res in $Succeeded) {
         $SumPath = Join-Path $SummariesDir "$($Res.DocId).json"
@@ -30,7 +31,7 @@ function Get-BatchNearDuplicateLabelCount {
         try {
             $Sum = Get-Content -Raw $SumPath | ConvertFrom-Json
             $AllLabels = @()
-            foreach ($Camp in @('accelerationist','safetyist','skeptic')) {
+            foreach ($Camp in $Camps) {
                 $AllLabels += @(Get-BatchCampKeyPoint -Summary $Sum -Camp $Camp | ForEach-Object { $_.label ?? $_.point ?? '' })
             }
             # Check for near-duplicate labels (Jaccard > 0.6)

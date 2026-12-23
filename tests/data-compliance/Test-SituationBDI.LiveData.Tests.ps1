@@ -56,6 +56,8 @@
       the same creation commit; no backfill needed. A later commit (e81fca8b, CL t/4620
       session-start audit) only corrected sit-493's description text, not its decomposition.
       CL sign-off (p/210#171).
+    - 458->474 (t/2978): sit-494..497 (data af3ed48d, #128), sit-498..503 (data cb20cc31, #140, t/1682) and sit-504..509 (data 36aa6cb8, #169, D-106);
+      no backfill needed. Counted on data origin/main: 475 situations, 474 live, 1 deprecated, none missing a camp or a BDI field.
 #>
 
 BeforeAll {
@@ -74,9 +76,9 @@ Describe 'Situation BDI-decomposition live-data baseline (t/1312, relocated t/23
         $script:BdiCheck | Should -Not -BeNullOrEmpty
     }
 
-    It 'Live-data baseline: 458 / 458 non-deprecated situations pass, 1 exempt (post-#78 bump)' {
+    It 'Live-data baseline: 474 / 474 non-deprecated situations pass, 1 exempt (post-#169 bump)' {
         $script:BdiCheck.Status | Should -Be 'pass'
-        $script:BdiCheck.Detail | Should -Match '458 / 458'
+        $script:BdiCheck.Detail | Should -Match '474 / 474'
         $script:BdiCheck.Detail | Should -Match '1 exempt via \[DEPRECATED\] prefix'
     }
 

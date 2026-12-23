@@ -56,7 +56,7 @@ function Measure-SummarySentenceOneNumber {
     if (-not (Test-SummaryField $SummaryObject 'pov_summaries')) { return $Result }
     $Pov = Get-SummaryField $SummaryObject 'pov_summaries'
     if (-not $Pov) { return $Result }
-    foreach ($Camp in 'accelerationist', 'safetyist', 'skeptic') {
+    foreach ($Camp in @((Get-TopicNodePrefixMap).CampKeys)) {
         $CampData = Get-SummaryField $Pov $Camp
         if (-not $CampData -or -not (Test-SummaryField $CampData 'key_points')) { continue }
         # Get-SummaryField returns `, $value` (it keeps a one-element array an array): assign first, then @().

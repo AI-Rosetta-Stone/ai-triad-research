@@ -31,7 +31,11 @@ function Repair-IdShapedSuggestedLabel {
 
     Set-StrictMode -Version Latest
 
-    $NodeIdShape = '^(acc|saf|skp)-(beliefs|desires|intentions)-\d+$|^(sit|cc|pol)-\d+$'
+    # The topic's camp prefixes and its situations prefix; cc- is the situations' former prefix and pol- the policy actions'.
+    $PrefixMap = Get-TopicNodePrefixMap
+    $CampAlt = @($PrefixMap.CampPrefixes | ForEach-Object { [regex]::Escape($_) }) -join '|'
+    $FlatAlt = @($PrefixMap.PovByGlob.Keys | Where-Object { $PrefixMap.PovByGlob[$_] -eq 'situations' } | ForEach-Object { [regex]::Escape($_.Substring(0, $_.Length - 2)) }) + @('cc', 'pol') -join '|'
+    $NodeIdShape = "^($CampAlt)-(beliefs|desires|intentions)-\d+`$|^($FlatAlt)-\d+`$"
     $ReplacedCount = 0
 
     foreach ($Concept in $Concepts) {

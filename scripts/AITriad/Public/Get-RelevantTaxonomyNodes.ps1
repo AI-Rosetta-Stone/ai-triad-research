@@ -329,13 +329,12 @@ function Get-RelevantTaxonomyNodes {
     $CandVecs = [System.Collections.Generic.List[double[][]]]::new()
     $CandTopN = [System.Collections.Generic.List[int]]::new()
     $CandSyn = [System.Collections.Generic.List[bool]]::new()
+    # '<prefix>-*' -> camp key or 'situations', from the active topic; read once, not per node.
+    $PovByGlob = (Get-TopicNodePrefixMap).PovByGlob
     foreach ($NodeId in $script:CachedEmbeddings.Keys) {
         # POV filtering
-        if ($NodeId -match '^acc-') { $NodePov = 'accelerationist' }
-        elseif ($NodeId -match '^saf-') { $NodePov = 'safetyist' }
-        elseif ($NodeId -match '^skp-') { $NodePov = 'skeptic' }
-        elseif ($NodeId -match '^sit-') { $NodePov = 'situations' }
-        else { $NodePov = 'unknown' }
+        $NodePov = 'unknown'
+        foreach ($Glob in $PovByGlob.Keys) { if ($NodeId -like $Glob) { $NodePov = $PovByGlob[$Glob]; break } }
 
         if ($NodePov -eq 'situations' -and -not $IncludeSituations) { continue }
         if ($PovFilter -and -not $PovFilter.Contains($NodePov)) { continue }

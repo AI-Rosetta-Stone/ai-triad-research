@@ -2149,7 +2149,7 @@ function Repair-SummaryKeyPointVerbatim {
     $Pov = Get-SummaryField $SummaryObject 'pov_summaries'
     if (-not $Pov) { return $Result }
     $Source = $null
-    foreach ($Camp in 'accelerationist', 'safetyist', 'skeptic') {
+    foreach ($Camp in @((Get-TopicNodePrefixMap).CampKeys)) {
         $CampData = Get-SummaryField $Pov $Camp
         if (-not $CampData -or -not (Test-SummaryField $CampData 'key_points')) { continue }
         # Assign first: Get-SummaryField returns `, $value`, so @(Get-SummaryField ...) would nest the list.

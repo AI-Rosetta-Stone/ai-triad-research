@@ -52,7 +52,8 @@ BeforeAll {
     Mock -ModuleName AITriad Invoke-ReleaseGhApi {
         $f = $global:InfFake
         if ($Path -eq 'rate_limit') { return [pscustomobject]@{ Status = 200; Headers = @{ date = [DateTime]::UtcNow.ToString('R') }; Body = [pscustomobject]@{} } }
-        if ($Path -like '*/actions/runs/777') { if ($f.Contains('Reads') -and $f.Reads.Count -gt 0) { return [pscustomobject]@{ Status = 200; Body = $f.Reads.Dequeue() } }; if ($f.ById) { return [pscustomobject]@{ Status = 200; Body = $f.ById } } else { return [pscustomobject]@{ Status = 404; Body = $null } } }
+        if ($Path -like '*/actions/runs/777') { if ($f.Contains('Reads') -and $f.Reads.Count -gt 0) { $n = $f.Reads.Dequeue(); if ($n -is [string]) { throw $n }; return [pscustomobject]@{ Status = 200; Body = $n } }; if ($f.ById) { return [pscustomobject]@{ Status = 200; Body = $f.ById } } else { return [pscustomobject]@{ Status = 404; Body = $null } } }
+        if ($f.Contains('ListThrows')) { throw $f.ListThrows }
         [pscustomobject]@{ Status = 200; Body = [pscustomobject]@{ workflow_runs = @($f.List) } }
     }
     Mock -ModuleName AITriad Get-ReleaseRun { if ($global:InfFake.ReadThrows) { throw 'HTTP 502 from GitHub' }; $global:InfFake.Final }
@@ -177,6 +178,29 @@ Describe 'Invoke-TaxEditorInfraApply' -Tag 'unit' {
         Use-InfRun -Apply 'true'
         $global:InfFake.ReadThrows = $true
         { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false } | Should -Throw '*run 777*HTTP 502*APPLY was dispatched*'
+    }
+}
+
+Describe 'Invoke-TaxEditorInfraApply says what it dispatched when a GitHub read then fails (t/2945)' -Tag 'unit' {
+    BeforeEach {
+        Set-InfFakes; $script:Vd = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); Write-InfVerdict $script:Vd
+        Use-InfRun
+        $script:Bare = New-InfRun -Status 'in_progress' -Conclusion $null; $script:Bare.display_title = 'Deploy infra'
+    }
+    It '<Case>: the stop says the apply was dispatched and may be live, and keeps the read error' -ForEach @(
+        @{ Case = 'the first read of the run gh printed'; Before = 0 }
+        @{ Case = 'a read while waiting for the run name'; Before = 1 }
+    ) {
+        $global:InfFake.Reads = [System.Collections.Generic.Queue[object]]::new()
+        for ($i = 0; $i -lt $Before; $i++) { $global:InfFake.Reads.Enqueue($script:Bare) }
+        $global:InfFake.Reads.Enqueue('HTTP 502 from GitHub')
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false } | Should -Throw '*APPLY was dispatched and may be live*HTTP 502*'
+        $global:InfGh.Count | Should -Be 1
+    }
+    It 'the run list failing says the same' {
+        $global:InfFake.Url = $false
+        $global:InfFake.ListThrows = 'HTTP 503 from GitHub'
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false } | Should -Throw '*APPLY was dispatched and may be live*HTTP 503*'
     }
 }
 

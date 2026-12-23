@@ -439,7 +439,9 @@ saturation makes progress claims hard to verify independently.
         # (an absent one would add a path-bearing WARN to the golden), so it serves the built-in AI maps (Get-TopicNodePrefixMap has its own tests).
         Mock Get-TopicNodePrefixMap -ModuleName AITriad {
             @{ PovByGlob = [ordered]@{ 'acc-*' = 'accelerationist'; 'saf-*' = 'safetyist'; 'skp-*' = 'skeptic'; 'sit-*' = 'situations' }
-               PrefixByPov = @{ accelerationist = 'acc-'; safetyist = 'saf-'; skeptic = 'skp-' } }
+               PrefixByPov = @{ accelerationist = 'acc-'; safetyist = 'saf-'; skeptic = 'skp-' }
+               TopicId = 'ai-policy'; CampKeys = @('accelerationist', 'safetyist', 'skeptic'); CampPrefixes = @('acc', 'saf', 'skp')
+               Camps = @([pscustomobject]@{ Key = 'accelerationist'; Prefix = 'acc' }, [pscustomobject]@{ Key = 'safetyist'; Prefix = 'saf' }, [pscustomobject]@{ Key = 'skeptic'; Prefix = 'skp' }) }
         }
         Mock Get-TaxonomyNodeIdSet -ModuleName AITriad {
             $script:Calls.Add([ordered]@{ call = 'Get-TaxonomyNodeIdSet' })

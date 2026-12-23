@@ -47,7 +47,7 @@ function Merge-ChunkSummariesOld {
     # can never disagree about the pov_summaries → camp → key_points path — the
     # divergence that produced the t/1646 false-positive density warning.
 
-    $Camps = $script:AITriadPovCamps
+    $Camps = @('accelerationist', 'safetyist', 'skeptic')   # the module no longer holds this list (t/2798); the measured corpus is the AI topic's
 
     # ── Cosine similarity between two vectors ───────────────────────────────
     $GetCosineSimilarity = {

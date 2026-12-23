@@ -21,8 +21,8 @@ BeforeAll {
     # t/1246: the numeric-token guard moved to its own file, shared with Remove-DuplicateClaims.
     . (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'SummaryClaimGuard.ps1')
 
-    # ── Canonical constants (mirrors Get-SummaryProp.ps1) ──────────────────
-    $script:AITriadPovCamps      = @('accelerationist', 'safetyist', 'skeptic')
+    # ── The topic's camps, and the categories (mirrors Get-SummaryProp.ps1) ─
+    function Get-TopicNodePrefixMap { @{ CampKeys = @('accelerationist', 'safetyist', 'skeptic') } }
     $script:AITriadPovCategories = @('Desires', 'Beliefs', 'Intentions')
 
     # ── Faithful Get-SummaryProp stub (mirrors Get-JsonField shape dispatch) ─

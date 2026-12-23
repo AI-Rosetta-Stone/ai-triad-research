@@ -92,11 +92,12 @@ function Build-PolarityDirectionalPairs {
     Set-StrictMode -Version Latest
     $pairs    = [System.Collections.Generic.List[PSObject]]::new()
     $pairMeta = [System.Collections.Generic.List[PSObject]]::new()
+    $campAlt  = @((Get-TopicNodePrefixMap).CampPrefixes | ForEach-Object { [regex]::Escape($_) }) -join '|'
     for ($i = 0; $i -lt $Gated.Count; $i++) {
         $kp       = $Gated[$i].KeyPoint
         $nid      = $Gated[$i].NodeId
         $nodeText = if ($NodeTextById.ContainsKey($nid)) { $NodeTextById[$nid] } else { '' }
-        $prefix   = if ($nid -match '^(acc|saf|skp)-') { $Matches[1] } else { '' }
+        $prefix   = if ($nid -match "^($campAlt)-") { $Matches[1] } else { '' }
         $nodePov  = if ($prefix -and $PovByPrefix.ContainsKey($prefix)) { $PovByPrefix[$prefix] } else { '' }
         $claimPov = [string]$Gated[$i].POV
 
@@ -343,7 +344,8 @@ function Invoke-PolarityGatePass {
     }
 
     # ── node_prop lookup: label + Core, Encompasses:/Excludes: tails stripped ──
-    $povByPrefix  = @{ acc = 'accelerationist'; saf = 'safetyist'; skp = 'skeptic' }
+    $povByPrefix  = @{}
+    foreach ($camp in (Get-TopicNodePrefixMap).Camps) { $povByPrefix[$camp.Prefix] = $camp.Key }
     $nodeTextById = Get-PolarityNodeTextMap
 
     # ── Select gated key_points ────────────────────────────────────────────────

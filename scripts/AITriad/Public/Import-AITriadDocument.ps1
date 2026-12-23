@@ -396,6 +396,8 @@ function Import-AITriadDocument {
             if ($IsUrl) { $SlugSource = $SourceUrl } else { $SlugSource = [System.IO.Path]::GetFileNameWithoutExtension($SourceFile) }
         }
         $BaseSlug = New-Slug -Text $SlugSource
+        # t/2973: ask before the first write (Resolve-DocId creates the folder), so a refused run leaves nothing behind and queues nothing.
+        if (-not (Test-SourcesWriteAllowed -Path (Join-Path $SourcesDir $BaseSlug 'metadata.json'))) { return }
         $DocId    = Resolve-DocId -BaseSlug $BaseSlug
 
         Write-OK "Doc ID: $DocId"
@@ -615,6 +617,7 @@ function Import-AITriadDocument {
                         -PovTags    $SidecarPov `
                         -TopicTags  $SidecarTopic
 
+                    if (-not $DocId) { continue }   # refused (WARNed): the file stays in the inbox
                     $IngestedIds += $DocId
                     $InboxCleanup[$DocId] = @{
                         File    = $InboxFile.FullName

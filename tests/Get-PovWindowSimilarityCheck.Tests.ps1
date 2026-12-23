@@ -6,6 +6,10 @@
 
 BeforeAll {
     . (Join-Path $PSScriptRoot '..\scripts\AITriad\Private\Get-PovWindowSimilarityCheck.ps1')
+    # The built-in AI topic's camps, as the topic reader gives them.
+    function Get-TopicNodePrefixMap {
+        @{ Camps = @([pscustomobject]@{ Key = 'accelerationist'; Prefix = 'acc' }, [pscustomobject]@{ Key = 'safetyist'; Prefix = 'saf' }, [pscustomobject]@{ Key = 'skeptic'; Prefix = 'skp' }) }
+    }
 }
 
 Describe 'Get-PovWindowSimilarityCheck (characterization)' {

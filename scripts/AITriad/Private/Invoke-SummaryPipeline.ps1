@@ -421,7 +421,7 @@ function Invoke-PipelineRagSelection {
         Add-StageTiming -Name 'api.chess (POV classify)' -Milliseconds $__ChessSw.Elapsed.TotalMilliseconds
         Write-Verbose "Pipeline: CHESS classified POVs: $($RelevantPovs -join ', ')"
 
-        $AllPovs = @('accelerationist', 'safetyist', 'skeptic')
+        $AllPovs = @((Get-TopicNodePrefixMap).CampKeys)
         if ($WindowVectors.Count -gt 0) {
             $TaxonomyJson = Get-RelevantTaxonomyNodes -Query $RagQueryText -QueryVectors $WindowVectors.ToArray() `
                 -MaxTotal $RagMaxTotal -MinPerCategory 3 `
@@ -802,7 +802,7 @@ function Get-SummaryKeyPointNodeCount {
     param([object]$SummaryObject, [string]$Context)
     $TotalPoints = 0; $NullNodes = 0
     $PovSummaries = Get-SummaryProp $SummaryObject 'pov_summaries'
-    foreach ($Camp in $script:AITriadPovCamps) {
+    foreach ($Camp in @((Get-TopicNodePrefixMap).CampKeys)) {
         $KeyPoints = Get-SummaryProp (Get-SummaryProp $PovSummaries $Camp) 'key_points'
         if (-not $KeyPoints) { continue }
         $Points = @($KeyPoints)

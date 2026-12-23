@@ -90,7 +90,7 @@ function Merge-ChunkSummaries {
     # can never disagree about the pov_summaries → camp → key_points path — the
     # divergence that produced the t/1646 false-positive density warning.
 
-    $Camps = $script:AITriadPovCamps
+    $Camps = @((Get-TopicNodePrefixMap).CampKeys)
     $Categories = $script:AITriadPovCategories
 
     # ── Pre-dedup counts (for context-rot metrics) + collect texts for ONE ──

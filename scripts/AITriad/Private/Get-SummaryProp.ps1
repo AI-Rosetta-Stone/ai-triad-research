@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
-# ── Canonical summary-structure constants (single source of truth) ──────────
+# ── Canonical summary structure (single source of truth) ────────────────────
+# The camps are the active topic's, (Get-TopicNodePrefixMap).CampKeys (t/2798): never a list here.
 # The POV camps and the pov_summaries → camp → key_points path are referenced
 # by BOTH the merge writer (Merge-ChunkSummaries) and the density checker
 # (Test-SummaryDensity). Divergence between those two access paths is what
@@ -11,7 +12,6 @@
 # which is BLIND to dictionary keys (it exposes .NET members like Count/Keys,
 # not the entries). Both sites now share these definitions so the path can
 # never drift again.
-$script:AITriadPovCamps      = @('accelerationist', 'safetyist', 'skeptic')
 $script:AITriadPovCategories = @('Desires', 'Beliefs', 'Intentions')
 
 function Get-SummaryProp {
