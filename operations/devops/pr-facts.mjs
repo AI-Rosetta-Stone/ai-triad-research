@@ -124,14 +124,14 @@ function makeClient(gh, repo) {
   };
 }
 
-/** Open, non-draft PR numbers with their heads (one paginated call). */
-export function listOpenPrs(repo, { gh = defaultGh } = {}) {
+/** Open, non-draft PR numbers with their heads (one paginated call). `includeDrafts` (t/2999, the doctor's stalled list only) keeps drafts, marked `draft`. */
+export function listOpenPrs(repo, { gh = defaultGh, includeDrafts = false } = {}) {
   const c = makeClient(gh, repo);
   let all;
   // t/1831 (Lead p/233#955): the list call is the FIRST gh call of a run; its failure names the stage and the cause (stderr line, status or rate-limit text, exit, redacted, capped by whyOf),
   // not just 'Command failed: gh api ...' (12-10 13:40Z: REFUSED in 0.6 s with calls=0 and no reason).
   try { all = c.paginate('pulls?state=open&per_page=100'); } catch (e) { throw Object.assign(new Error(`list open PRs: ${whyOf(e)}`), { cause: e }); }
-  return { prs: all.filter((p) => !p.draft).map((p) => ({ number: p.number, headSha: p.head?.sha, headRef: p.head?.ref })), calls: c.state.calls };
+  return { prs: all.filter((p) => includeDrafts || !p.draft).map((p) => ({ number: p.number, headSha: p.head?.sha, headRef: p.head?.ref, ...(includeDrafts ? { draft: !!p.draft } : {}) })), calls: c.state.calls };
 }
 
 /**
@@ -264,6 +264,7 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
       hasApproval,
       roleReview,
       mergeApproval,
+      headFirstSeenAt: (runsResp.workflow_runs ?? []).map((r) => r.created_at).filter(Boolean).sort()[0] ?? null,   // t/2999: when GitHub first ran anything for this head
       body: full.body,
       isDependabotAuthor: /dependabot/i.test(full.user?.login ?? ''),
     };
@@ -310,15 +311,16 @@ export async function classifyPr(repo, number, opts = {}) {
  * `budget` (optional async function (need) => void) is called once with the estimated call count and may throw to refuse.
  */
 export async function sweepFacts(repo, opts = {}) {
-  const { gh = defaultGh, budget = null, estimatePerPr = 12, now = Date.now, runBudgetMin = RUN_BUDGET_MIN } = opts;
+  const { gh = defaultGh, budget = null, estimatePerPr = 12, now = Date.now, runBudgetMin = RUN_BUDGET_MIN, includeDrafts = false } = opts;
   const deadline = runDeadlineMs(now(), runBudgetMin);   // t/1740: validated here, before any call
-  const listed = listOpenPrs(repo, { gh });
+  const listed = listOpenPrs(repo, { gh, includeDrafts });
   if (budget) await budget(listed.calls + listed.prs.length * estimatePerPr);
   const results = [];
   const unread = [];
   for (const p of listed.prs) {
     if (now() >= deadline) { unread.push(p.number); continue; }   // the run budget is spent: this PR is NOT read
-    results.push(await classifyPr(repo, p.number, opts));
+    const r = await classifyPr(repo, p.number, opts);
+    results.push(includeDrafts ? { ...r, draft: p.draft } : r);
   }
   const total = results.reduce((a, r) => a + (r.ok ? r.meta.calls : r.calls), listed.calls);
   return { results, unread, calls: { list: listed.calls, perPr: Object.fromEntries(results.map((r) => [r.number, r.ok ? r.meta.calls : r.calls])), total } };
