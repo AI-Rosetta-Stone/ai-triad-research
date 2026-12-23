@@ -6,7 +6,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { type ExtendedAIAdapter } from '../aiAdapter.js';
 import { type TaxonomyRef, type TurnValidation, type SpeakerId } from '../types.js';
-import { policyQueryText, rankPolicyActionsByEmbedding, type PolicyRanker } from '../policySelect.js';
+import { policyQueryText } from '../policySelect.js';
+import { buildPolicyRanker, type PolicyVectors } from '../policyRanker.js';
 import { type TaxonomyContext, formatTaxonomyContext, computeInjectionManifest } from '../taxonomyContext.js';
 import { resolveRepoRoot, resolveDataRoot, loadSituationStatements } from '../taxonomyLoader.js';
 import { scoreNodeRelevance, scoreNodesLexical, scoreNodesViaAN, selectRelevantNodes, selectRelevantSituationNodes, buildRelevanceQuery, computePolicymakerRelevanceBoost, excludeWellTestedModeOptions, summarizeTestingSelection, type RelevanceOptions, type ANClaimEmbedding, type ScoredPovNode, filterByTopicConstraints } from '../taxonomyRelevance.js';
@@ -161,26 +162,6 @@ function incrementScoringModeCounters(engine: DebateEngineInternals, scoringMode
   } else {
     overview.embedding_turn_count = (overview.embedding_turn_count ?? 0) + 1;
   }
-}
-
-// t/2895: the topic vector the policy rank uses, once per distinct topic text (so the list is stable across a debate's turns).
-const policyTopicVectors = new Map<string, number[]>();
-
-/** The embedding ranker for the policy list when `network.policy_rank_embedding_enabled` is on; undefined (word overlap) when off. */
-async function buildPolicyEmbeddingRanker(engine: DebateEngineInternals, query: string): Promise<PolicyRanker<{ id: string; action: string }> | undefined> {
-  if (!loadProvisionalWeights().network.policy_rank_embedding_enabled) return undefined;
-  let vector = engine.session.topic.embedding ?? policyTopicVectors.get(query);
-  if (!vector && query) {
-    const adapter = engine.adapter as ExtendedAIAdapter;
-    try {
-      vector = (await adapter.computeQueryEmbedding?.(query))?.vector;
-      if (vector && vector.length > 0) policyTopicVectors.set(query, vector);
-    } catch (err) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: engine.session?.id, message: 'Policy topic embedding failed — policy list ranks by word overlap (t/2895)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-    }
-  }
-  const vectors = engine.taxonomy.embeddings as Record<string, { vector: number[] } | undefined>;
-  return (registry, limit) => rankPolicyActionsByEmbedding(registry, query, vector, vectors, limit);
 }
 
 export async function getRelevantTaxonomyContext(
@@ -591,10 +572,16 @@ export async function getRelevantTaxonomyContext(
   const debateGroundingOverrides = resolveGroundingOverrides(engine, synthetic, filteredCtx.povNodes);
 
   const policyQuery = policyQueryText([engine.session.topic.final, engine.session.topic.title, engine.session.topic.description, engine.session.topic.background]);
-  const policyRanker = await buildPolicyEmbeddingRanker(engine, policyQuery);
+  const policyRanker = await buildPolicyRanker(policyQuery, {
+    topicVector: engine.session.topic.embedding,
+    embedQuery: async (q) => (await (engine.adapter as ExtendedAIAdapter).computeQueryEmbedding?.(q))?.vector,
+    vectors: async () => engine.taxonomy.embeddings as PolicyVectors,
+    debateId: engine.session?.id,
+    onRank: (record) => { if (engine._lastInjectionManifest) engine._lastInjectionManifest.policy_ranking = record; },
+  });
   const formatCfg = {
     camps: engine.topic,   // t/2772
-    ...(policyRanker ? { policyRanker } : undefined),
+    policyRanker,
     policyQuery,
     ...(situationStatements ? { situationStatements } : undefined),
     ...(debateGroundingOverrides ? { debateGroundingOverrides } : undefined),

@@ -52,6 +52,7 @@ function entry(id: string, type: string, speaker: string) {
 function seedAdaptiveDebate(maxTotalRounds: number): string {
   vi.mocked(loadProvisionalWeights).mockReturnValue({
     pacing_presets: { tight: { maxTotalRounds, argumentationExit: 0.62, concludingExit: 0.6 } },
+    network: {}, // t/2895: every turn reads the policy-rank flag from here
   } as unknown as ReturnType<typeof loadProvisionalWeights>);
   const session = makeSession({
     phase: 'opening',

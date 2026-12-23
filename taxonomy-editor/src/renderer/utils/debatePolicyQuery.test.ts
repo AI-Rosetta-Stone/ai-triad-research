@@ -38,6 +38,7 @@ describe('the debate callers of formatTaxonomyContext pass the policy query (t/2
   ])('%s passes policyQuery at each of its %i call(s)', (rel, n) => {
     const calls = src(rel).match(/formatTaxonomyContext\([^;]*;/g) ?? [];
     expect(calls).toHaveLength(n);
-    for (const c of calls) expect(c).toMatch(/policyQuery:\s*debatePolicyQuery\(/);
+    // t/2895: the turn call sites take both options from desktopPolicyOptions, which builds the query with debatePolicyQuery (desktopPolicyRank.test.ts).
+    for (const c of calls) expect(c).toMatch(/policyQuery:\s*debatePolicyQuery\(|await desktopPolicyOptions\(/);
   });
 });
