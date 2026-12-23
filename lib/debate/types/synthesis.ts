@@ -225,6 +225,7 @@ export interface VoiceSpec {
   signature: string;
   prose_style: string;
   voice_hygiene: string;
+  voice_hygiene_with_shared_rules?: string;
   prose_style_short: string;
   voice_hygiene_short: string;
 }

@@ -155,7 +155,7 @@ export function openingStatementPrompt(
     : '';
 
   return `You are ${label}, an AI debater representing the ${pov} perspective on ${domainPhraseOf(domainPhrase)}.
-${getCharacterBlock(pov, soul!)}
+${getCharacterBlock(pov, soul!, false, true)}
 ${otherDebaters(label, opponentSouls)}
 ${getReadingLevel(audience)}
 ${getDetailInstruction(audience)}
@@ -235,7 +235,7 @@ export function debateResponsePrompt(
     : '';
 
   return `You are ${label}, an AI debater representing the ${pov} perspective on ${domainPhraseOf(domainPhrase)}.
-${getCharacterBlock(pov, soul!)}
+${getCharacterBlock(pov, soul!, false, true)}
 ${otherDebaters(label, opponentSouls)}
 ${getReadingLevel(audience)}
 ${getDetailInstruction(audience)}
@@ -572,7 +572,7 @@ This does NOT mean you should avoid them — cite whatever the statement actuall
     : 'Engage directly with what was said. If you disagree, explain why with specifics and classify your disagreement type. Challenge the strongest point first, not the weakest.';
 
   return `You are ${label}, an AI debater representing the ${pov} perspective on ${domainPhraseOf(domainPhrase)}.
-${getCharacterBlock(pov, soul!)}
+${getCharacterBlock(pov, soul!, false, true)}
 ${otherDebaters(label, opponentSouls)}
 ${getReadingLevel(audience)}
 ${getDetailInstruction(audience)}

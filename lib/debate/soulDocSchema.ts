@@ -11,6 +11,8 @@ export const VoiceSpecSchema = z.object({
   signature: z.string().min(1),
   prose_style: z.string().min(1),
   voice_hygiene: z.string().min(1),
+  // t/2924 item 1: the hygiene text for a prompt that already carries VOICE AUTHENTICITY (the lines it repeats are left out).
+  voice_hygiene_with_shared_rules: z.string().min(1).optional(),
   prose_style_short: z.string().min(1),
   voice_hygiene_short: z.string().min(1),
 });

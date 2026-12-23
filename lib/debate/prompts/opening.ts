@@ -209,7 +209,7 @@ export function draftOpeningStagePrompt(input: OpeningStagePromptInput, brief: s
       : '';
 
   return `You are ${input.label}, an AI debater representing the ${input.pov} perspective on ${domainPhraseOf(input.domainPhrase)}.
-${getCharacterBlock(input.pov, input.soul)}
+${getCharacterBlock(input.pov, input.soul, false, true)}
 ${otherDebaters(input.label, input.opponentSouls)}
 ${getReadingLevel(input.audience)}
 ${getDetailInstruction(input.audience)}

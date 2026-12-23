@@ -17,7 +17,7 @@ export function domainPhraseOf(domainPhrase?: string): string {
 }
 
 /** Format a voice spec into prompt text. Uses short directives in compact mode. */
-function formatVoiceSpec(voice: VoiceSpec, forPlan = false): string {
+function formatVoiceSpec(voice: VoiceSpec, forPlan = false, hasSharedRules = false): string {
   const lines = ['VOICE:'];
   lines.push(`- Disposition: ${voice.disposition}`);
   lines.push(`- Style: ${voice.style}`);
@@ -33,7 +33,7 @@ function formatVoiceSpec(voice: VoiceSpec, forPlan = false): string {
   } else {
     lines.push(voice.prose_style);
     lines.push('');
-    lines.push(voice.voice_hygiene);
+    lines.push((hasSharedRules ? voice.voice_hygiene_with_shared_rules : undefined) ?? voice.voice_hygiene);
   }
   return lines.join('\n');
 }
@@ -56,7 +56,7 @@ function formatValueHierarchy(hierarchy: string[]): string {
  * them). The Style and Signature move bullets stay until a plan-stage replay clears them (item 4); the disposition, reasoning,
  * evidence, value hierarchy, epistemic stance and anti-patterns stay because they shape which arguments are planned.
  */
-export function getCharacterBlock(pov: string, soul: PovInfo, forPlan = false): string {
+export function getCharacterBlock(pov: string, soul: PovInfo, forPlan = false, hasSharedRules = false): string {
   const info = soul;
   if (!info.voice) return '';
   const scope = getTopicScope();
@@ -65,7 +65,7 @@ export function getCharacterBlock(pov: string, soul: PovInfo, forPlan = false): 
   const epistemicBlock = formatEpistemicStance(info.epistemic_stance);
   // The scope block comes before the header: it used to sit between the header and the voice text, leaving the header apparently empty (t/2854 item 3).
   return `${scopeBlock}=== YOUR CHARACTER ===
-${formatVoiceSpec(info.voice, forPlan)}
+${formatVoiceSpec(info.voice, forPlan, hasSharedRules)}
 ${valueBlock}${epistemicBlock}
 ${info.anti_patterns.length > 0 ? `DO NOT sound like the other debaters:\n${info.anti_patterns.map(a => `- ${a}`).join('\n')}` : ''}`;
 }
@@ -203,7 +203,7 @@ ${softcoded.map(b => `- ${b}`).join('\n')}`);
 
 const AUDIENCE_DIRECTIVES: Record<DebateAudience, { readingLevel: string; detailInstruction: string; moderatorBias: string }> = {
   policymakers: {
-    readingLevel: 'Write for a policy reporter or congressional staffer — someone smart and busy who needs to understand and quote you. Lead with your main claim in the first sentence. Use active voice with named actors. One idea per sentence. Prefer concrete examples and specific numbers over abstract categories. Prefer short, plain words over abstract or polysyllabic equivalents — a simpler word that says the same thing is always better. Every paragraph should contain at least one sentence a reporter could quote directly without rewriting. Avoid nominalizations (say "regulators decided" not "the regulatory decision"), hedge stacking ("may potentially" → pick one), and sentences that require re-reading. Technical terms are fine when they\'re load-bearing; define them briefly on first use. This applies to the statement field only — structured metadata fields like taxonomy_refs and move_types are not reader-facing.',
+    readingLevel: 'Lead with your main claim in the first sentence. Use active voice with named actors. Prefer concrete examples and specific numbers over abstract categories. Every paragraph should contain at least one sentence a reporter could quote directly without rewriting. Avoid nominalizations (say "regulators decided" not "the regulatory decision"), hedge stacking ("may potentially" → pick one), and sentences that require re-reading. Technical terms are fine when they\'re load-bearing; define them briefly on first use. This applies to the statement field only — structured metadata fields like taxonomy_refs and move_types are not reader-facing.',
     detailInstruction: 'Provide a thorough, in-depth response. Include a steelman of the strongest opposing position, disclose 1-2 key assumptions your argument depends on, and develop your reasoning with evidence. Frame arguments in terms of implementability, enforcement mechanisms, and political feasibility. Reference existing legislation, executive orders, or regulatory frameworks where relevant. Structure each major argument as: (1) State your conclusion. (2) Name the principle, standard, or evidence that governs the question. (3) Apply that standard to the specific facts of this debate. (4) Close by restating the conclusion in light of the application.',
     moderatorBias: 'Steer toward actionable policy disagreements. Prefer questions about implementation feasibility, enforcement mechanisms, jurisdictional authority, and constituent impact.',
   },
@@ -286,16 +286,17 @@ export function getDetailInstruction(audience?: DebateAudience): string {
 /** Compact style reminder placed at the end of draft prompts to counteract instruction dilution in long contexts. */
 export function getStyleReinforcement(audience?: DebateAudience, omitLead = false): string {
   const key = audience ?? DEFAULT_AUDIENCE;
-  const base = 'STYLE REMINDER (re-read before writing): One idea per sentence. Maximum 30 words per sentence — if you need a comma, consider a period instead. No debate-procedural language ("I concede", "concession logged", "I conditionally agree") — except the exact opening words a moderator directive prescribes for paragraph 1. State your position directly.';
+  // t/2924 item 1: one deliberate recency repeat; the other rules are stated once, in the blocks above.
+  const base = 'STYLE REMINDER (re-read before writing): One idea per sentence. Maximum 30 words per sentence.';
   const audienceSpecific: Record<DebateAudience, string> = {
-    policymakers: 'Every sentence must be quotable by a reporter without rewriting. Active voice, named actors, concrete numbers. Short, plain words over polysyllabic ones.',
+    policymakers: '',
     technical_researchers: 'Precise vocabulary. Quantify claims. Distinguish empirical from theoretical.',
     industry_leaders: 'Lead with the business conclusion. Translate technical risk to operational risk. No PhD-level jargon.',
     academic_community: 'Name the theoretical tradition. Distinguish descriptive from normative. Hedge once per claim, not twice.',
     general_public: 'No jargon without a plain-English equivalent in the same sentence. Say one thing clearly per sentence.',
   };
   const specific = omitLead ? audienceSpecific[key].replace('Lead with the business conclusion. ', '') : audienceSpecific[key];
-  return `${base} ${specific}`;
+  return specific ? `${base} ${specific}` : base;
 }
 
 export function getModeratorBias(audience?: DebateAudience): string {

@@ -689,7 +689,7 @@ export function sourceReminder(sourceContent?: string): string {
  * and does not change the length budget. The engine stores the text with its blank lines as written (see warnUnparagraphed).
  */
 export const STATEMENT_PARAGRAPHS = `PARAGRAPHS (readability):
-- If your statement is longer than about 120 words, write it as 3 to 5 paragraphs separated by one blank line (inside the JSON string, \n\n). A shorter statement stays one paragraph.
+- If your statement is longer than about 120 words, write it as 3 to 5 paragraphs separated by one blank line (inside the JSON string, \\n\\n). A shorter statement stays one paragraph.
 - No headings, bullets, numbering, bold or other markdown for structure.
 - One idea per paragraph, at most about 5 sentences and 110 words. The first sentence of each paragraph carries its point; the rest support it.
 - Natural order: respond to what was said; state your position (and say so in the paragraph where it changes); then the reasons, evidence and proposal; end with limits or exceptions.
