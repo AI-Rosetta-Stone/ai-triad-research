@@ -9,6 +9,8 @@ import { GlossaryText } from './glossary/glossarySlice';
 import '../../utils/colorizePov.css';
 import './StatementHowLayout.css';
 import { useTopic } from '../../topic/TopicProvider';
+import { normalizeSteelmanTargetIn } from '@lib/debate/steelman';
+import type { TopicContext } from '@lib/topic/browser';
 import { campNameStyle } from './campText';
 import { NodePopupButton } from './NodePopupButton';
 import { ClaimStrengthLine } from './ClaimStrengthLine';
@@ -113,8 +115,18 @@ export function noAnchorText(reason: string | undefined): string {
 
 /** One claim and its attacks and supports. The first three are shown; the rest sit behind "Show N more".
  *  The anchor chip (the claim's own taxonomy attribution) opens the node popup (t/1327). */
+/** t/3043: what a card says when its claim restates another camp's view (`steelman_of`), or null. A check that found the
+ *  claim misrepresents that camp says "Misstates" (Design, p/14#766); faithful or unchecked says "Retells". */
+export function retoldViewText(node: StatementHowClaim['node'], ctx: TopicContext): string | null {
+  const target = normalizeSteelmanTargetIn(ctx, node.steelman_of, node.speaker).target;
+  if (!target) return null;
+  const label = ctx.campByKey(target)?.label ?? target;
+  return `${node.steelman_check?.verdict === 'diverges' ? 'Misstates' : 'Retells'} the ${label} view`;
+}
+
 export function ClaimRow({ claim, onGoToClaim }: { claim: StatementHowClaim; onGoToClaim?: GoToClaim }) {
   const [expanded, setExpanded] = useState(false);
+  const retold = retoldViewText(claim.node, useTopic());
   const items: StatementHowItem[] = orderItems(claim.attacks, claim.supports);
   const { shown, hidden } = collapseItems(items, COLLAPSE_AT);
   const visible = expanded ? items : shown;
@@ -127,8 +139,9 @@ export function ClaimRow({ claim, onGoToClaim }: { claim: StatementHowClaim; onG
     <li className="claim-map-row">
       <div className="claim-map-claim-col">
         {/* t/1315: a claim link's target. Focusable from script only; the badge is its heading. */}
-        <div className="claim-map-claim-card" id={claimCardId(claim.node.id)} tabIndex={-1} aria-labelledby={`${claimCardId(claim.node.id)}-h`}>
+        <div className="claim-map-claim-card" id={claimCardId(claim.node.id)} tabIndex={-1} {...(retold ? { 'aria-label': `${claimId}, ${retold.charAt(0).toLowerCase()}${retold.slice(1)}` } : { 'aria-labelledby': `${claimCardId(claim.node.id)}-h` })}>
           <div className="claim-map-claim-badge" role="heading" aria-level={4} id={`${claimCardId(claim.node.id)}-h`}>{claimId}</div>
+          {retold && <span className="sh-retold-badge">{retold}</span>}
           <p className="claim-map-claim-point"><GlossaryText text={claim.node.text ?? ''} /></p>
           <ClaimStrengthLine node={claim.node} />
           {!anchor && <span className="sh-no-anchor-chip">{noAnchorText(attr?.unattributed_reason)}</span>}
