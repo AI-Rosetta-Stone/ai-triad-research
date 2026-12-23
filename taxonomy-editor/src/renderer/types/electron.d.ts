@@ -382,7 +382,7 @@ export interface ElectronAPI {
   captureScreenshot: (opts?: { width?: number; height?: number; defaultName?: string }) => Promise<{ cancelled: boolean; filePath?: string }>;
 
   // Community
-  communitySubmit: (baseUrl: string, payload: { type: 'chat' | 'debate' | 'oped' | 'inquiry'; data: unknown; note?: string }) => Promise<{ submissionId: string }>;
+  communitySubmit: (baseUrl: string, payload: { type: 'chat' | 'debate' | 'oped' | 'inquiry'; data: unknown; note?: string; publishDiagnosticsAck?: boolean }) => Promise<{ submissionId: string; diagnostics_status?: 'published' | 'not_published' | 'over_cap' }>;
   /** t/4746/t/4612: desktop Ask "Share to Community" — uploads the full InquiryResult to the unauthenticated draft endpoint. */
   submitAskToCommunity: (baseUrl: string, result: InquiryResult, note: string) => Promise<{ draftId: string; link: string }>;
 

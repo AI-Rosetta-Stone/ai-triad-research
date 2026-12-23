@@ -39,7 +39,7 @@ describe('community-submit payload schema (t/2986)', () => {
     expect(communitySubmitPayloadSchema.parse({ type: 'debate', data: {} })).not.toHaveProperty('publishDiagnosticsAck');
   });
 
-  it.each([false, 'true', 1])('rejects publishDiagnosticsAck=%j (t/3055)', (ack) => {
+  it.each(['true', 1])('rejects publishDiagnosticsAck=%j (t/3055)', (ack) => {
     expect(communitySubmitPayloadSchema.safeParse({ type: 'debate', data: {}, publishDiagnosticsAck: ack }).success).toBe(false);
   });
 
