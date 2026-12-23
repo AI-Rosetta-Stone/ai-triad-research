@@ -2,10 +2,12 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import fs from 'fs/promises';
-import { resolveDataPath } from '../config.js';
+import { resolveDataPath, STORAGE_MODE } from '../config.js';
+import { log } from '../logger.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getBackend } from './fileIO.js';
+import { BASE_BRANCH_REF } from './baseBranchRef.js';
 
 async function readLargeFile(relPath: string, absPath: string): Promise<Buffer> {
   try {
@@ -119,4 +121,58 @@ export async function readDataFile(
   }
 
   return buf;
+}
+
+// ── t/2941: the large data files (embeddings, entity vectors) come from the same store and ref as the taxonomy ──
+
+/** GitHub's raw contents request stops at 100 MB; warn while there is still room. */
+const LARGE_FILE_WARN_BYTES = 90 * 1024 * 1024;
+
+export interface LargeDataFile {
+  buf: Buffer;
+  /** `repo`: the store the taxonomy is served from (in filesystem mode, the data root). `share`: the data root's own copy on a github-api process, after the repo read failed. */
+  source: 'repo' | 'share';
+  /** Why the repo read failed; set only with `source: 'share'`. */
+  cause?: string;
+}
+
+/**
+ * Read one large data file. On a github-api process it is read through the storage backend at the base branch. If that read fails (null, empty or a throw: the backend
+ * returns null for a failed read as well as for a missing file), the data root's copy is served ONLY when `allowShareFallback` is true, with a WARN; otherwise it throws.
+ * The caller passes true only for a derived topic list: with an explicit `SITE_TOPICS` the mount may hold another topic's file. In filesystem mode this is today's read.
+ */
+export async function readLargeDataFile(relPath: string, opts: { allowShareFallback: boolean }): Promise<LargeDataFile> {
+  if (STORAGE_MODE !== 'github-api') return { buf: await readDataFile(relPath, { largeFile: true }), source: 'repo' };
+  let cause: string;
+  try {
+    const buf = await getBackend().readBinaryFile(resolveDataPath(relPath), { ref: BASE_BRANCH_REF });
+    if (buf !== null && buf.length > 0) {
+      warnIfNearLimit(relPath, buf.length);
+      return { buf, source: 'repo' };
+    }
+    cause = buf === null ? 'the backend returned nothing (missing, or the request failed)' : 'the backend returned an empty file';
+  } catch (err) {
+    /* telemetry — silent by design: the cause is recorded and WARNed once below, with the empty and null answers */
+    cause = String(err).slice(0, 300);
+  }
+  getGlobalRecorder()?.record({
+    type: 'data_read_empty', component: 'read-data-file', level: opts.allowShareFallback ? 'warn' : 'error',
+    message: `readLargeDataFile: repo read failed: ${relPath}`, data: { relPath, cause, shareFallback: opts.allowShareFallback },
+  });
+  if (!opts.allowShareFallback) {
+    throw new ActionableError({
+      goal: `Read data file: ${relPath}`,
+      problem: `The repository read failed (${cause}) and the data root's copy is not used with an explicit topic list`,
+      location: `storage/readDataFile → readLargeDataFile(${relPath})`,
+      nextSteps: ['Check the data repository holds the file on its base branch', 'Check GitHub API status and the app credentials', 'Retry once the repository is readable'],
+    });
+  }
+  const buf = await readDataFile(relPath, { largeFile: true });
+  log.storage.warn({ relPath, bytes: buf.length, cause, fallback: 'share' }, 'readLargeDataFile: repo read failed; serving the data root copy, which may be older than the taxonomy (t/2941)');
+  return { buf, source: 'share', cause };
+}
+
+function warnIfNearLimit(relPath: string, bytes: number): void {
+  if (bytes <= LARGE_FILE_WARN_BYTES) return;
+  log.storage.warn({ relPath, bytes, limitBytes: 100 * 1024 * 1024 }, 'readLargeDataFile: the file is near the 100 MB limit of the raw contents request');
 }
