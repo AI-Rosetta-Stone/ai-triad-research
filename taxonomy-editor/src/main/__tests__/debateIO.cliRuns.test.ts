@@ -19,18 +19,21 @@ vi.mock('../fileIO.js', () => ({
 vi.mock('../../../../lib/debate/calibrationLogger.js', () => ({ extractCalibrationData: () => null, appendCalibrationLog: () => undefined }));
 
 import { listDebateSessions } from '../debateIO.js';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
+
+const tfs = guardedFs(h.root); // debateIO read DEBATES_DIR at import, so the temp root exists by now
 
 const debates = (): string => path.join(h.root, 'debates');
 const cli = (): string => path.join(debates(), 'cli-runs');
-const write = (file: string, data: unknown): void => fs.writeFileSync(file, JSON.stringify(data), 'utf-8');
+const write = (file: string, data: unknown): void => tfs.writeFileSync(file, JSON.stringify(data), 'utf-8');
 const debate = (id: string, title: string) => ({ id, title, transcript: [] });
 
 beforeEach(() => {
-  fs.rmSync(debates(), { recursive: true, force: true });
-  fs.mkdirSync(cli(), { recursive: true });
+  tfs.rmSync(debates(), { recursive: true, force: true });
+  tfs.mkdirSync(cli(), { recursive: true });
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
-afterAll(() => { fs.rmSync(h.root, { recursive: true, force: true }); });
+afterAll(() => { tfs.rmSync(h.root, { recursive: true, force: true }); });
 
 describe('cli-runs move (t/2990)', () => {
   it.each(['debate-new1.json', 'topic-slug-debate.json'])('moves a real %s up and lists it', async (name) => {
