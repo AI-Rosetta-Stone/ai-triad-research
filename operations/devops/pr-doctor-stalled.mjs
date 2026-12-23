@@ -181,6 +181,12 @@ export function digestParts(plan, { open = null, names = {}, linesPerPart = LINE
   return parts;
 }
 
+/** PURE. One more failure to report. Kept per cause with its first and last day, so a new one never replaces an older one. */
+export const addOwed = (owed, code, day) => ({ ...owed, [code]: { first: owed?.[code]?.first ?? day, last: day } });
+
+/** PURE. The words of the one notice that reports everything owed. */
+export const owedText = (owed, day) => Object.entries(owed).map(([code, { first, last }]) => `${NEEDS[code]}${first === day ? '' : first === last ? `, on ${first}` : `, from ${first} to ${last}`}`).join('; ');
+
 /** PURE. The state to save BEFORE a send: if the run dies, the send counts as an unconfirmed try and its message is marked a possible repeat. */
 export const beforeSend = (state) => ({ ...state, inflight: true, tries: state.tries + 1 });
 
@@ -203,7 +209,7 @@ export function digestProblem(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return 'digest is not an object';
   if (!DAY.test(d.day ?? '') || typeof d.listed !== 'boolean' || !count(d.sent) || !count(d.tries) || !list(d.unread, pr)) return 'digest has an unexpected shape';
   if (d.failedDay !== undefined && !DAY.test(d.failedDay)) return 'digest has an unexpected shape';
-  if (d.owed !== undefined && !(d.owed && Object.keys(NEEDS).includes(d.owed.code) && DAY.test(d.owed.day ?? ''))) return 'digest has an unexpected shape';
+  if (d.owed !== undefined && !(d.owed && typeof d.owed === 'object' && !Array.isArray(d.owed) && Object.entries(d.owed).every(([code, v]) => Object.hasOwn(NEEDS, code) && DAY.test(v?.first ?? '') && DAY.test(v?.last ?? '')))) return 'digest has an unexpected shape';
   const facts = (p) => p && pr(p.pr) && (p.hours === null || count(p.hours)) && list(p.flags, from(FLAGS)) && list(p.changes, from(ROLE_WORDS))
     && list(p.missing, from(ROLE_WORDS)) && list(p.notes, from(Object.keys(NOTE_WORDS))) && (p.owner === null || UUID.test(p.owner));
   const entry = (p) => facts(p) && DAY.test(p.day ?? '') && (p.now === undefined || (facts(p.now) && p.now.pr === p.pr));

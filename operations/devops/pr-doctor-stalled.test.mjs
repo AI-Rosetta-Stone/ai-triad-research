@@ -432,7 +432,7 @@ test('no failure notice is sent after the run budget; it is owed and sent first 
   const first = await sweep({ gh: boom, clock: () => t });
   assert.ok(t > runDeadlineMs(NOW));
   assert.equal(first.sent.length, 0);
-  assert.deepEqual(first.ledger.digest.owed, { code: 'list', day: '2026-12-23' });
+  assert.deepEqual(first.ledger.digest.owed, { list: { first: '2026-12-23', last: '2026-12-23' } });
   assert.match(first.logs.join('\n'), /no time is left in this run; the notice is owed/);
   const tomorrow = await sweep({ prs: [], ledger: first.ledger, now: NOW + 24 * 3600000 });
   assert.match(tomorrow.sent[0].body, /could NOT be made[\s\S]*on 2026-12-23|on 2026-12-23/);
@@ -445,7 +445,7 @@ test('the stage failure path does not send after the run budget either', async (
   const gh = (args, o) => { if (args.join(' ') === 'api rate_limit') { t += 16 * 60000; return limit(10); } return inner(args, o); };
   const r = await sweep({ gh, clock: () => t });
   assert.equal(r.sent.length, 0);
-  assert.equal(r.ledger.digest.owed.code, 'stage');
+  assert.deepEqual(Object.keys(r.ledger.digest.owed), ['stage']);
 });
 
 test('more than 500 unread and pending PRs keep the ledger valid, and the doctor still runs with the flag off', async () => {
@@ -462,7 +462,7 @@ test('more than 500 unread and pending PRs keep the ledger valid, and the doctor
   assert.ok(next.ledger.digest.unread.length < first.ledger.digest.unread.length);
 });
 
-const OWED = { day: '2026-12-22', listed: true, pending: [], unread: [], sent: 0, tries: 0, owed: { code: 'time', day: '2026-12-22' } };
+const OWED = { day: '2026-12-22', listed: true, pending: [], unread: [], sent: 0, tries: 0, owed: { time: { first: '2026-12-22', last: '2026-12-22' } } };
 const changed = (n) => Array.from({ length: n }, (_, i) => ghPr(200 + i, { reviews: [['Second Opinion', 'Changes requested', hoursAgo(30)]] }));
 const isNotice = (x) => x.body.includes('could NOT be made');
 const early = Date.parse('2026-12-23T12:00:00Z');   // 07:00 EST: no list yet, so only the owed notice and the ordinary pings
@@ -505,12 +505,54 @@ test('the owed notice and the list together stay within the per-run cap', async 
   assert.equal(r.ledger.days['2026-12-23'], 5);
 });
 
-test('on an early failure the owed notice is the one sent', async () => {
+const noBudget = () => { const inner = fakeGh(drafts(1)); return (args, o) => (args.join(' ') === 'api rate_limit' ? limit(10) : inner(args, o)); };
+const OLD = /run budget ran out before every PR was read, on 2026-12-22/;
+
+test('on an early failure one notice reports the owed one and today\'s', async () => {
   const boom = () => { throw new Error('gh broke'); };
   const r = await sweep({ gh: boom, ledger: { ...emptyLedger(), digest: OWED } });
   assert.equal(r.sent.length, 1);
-  assert.match(r.sent[0].body, /run budget ran out before every PR was read, on 2026-12-22/);
+  assert.match(r.sent[0].body, OLD);
+  assert.match(r.sent[0].body, /the open PRs could not be listed/);
   assert.equal(r.ledger.digest.owed, undefined);
+  assert.equal(r.ledger.digest.failedDay, '2026-12-23');
+});
+
+test('an unconfirmed early notice keeps both, and a restart sends both', async () => {
+  const boom = () => { throw new Error('gh broke'); };
+  const first = await sweep({ gh: boom, ledger: { ...emptyLedger(), digest: OWED }, send: () => ({}) });
+  assert.deepEqual(Object.keys(first.ledger.digest.owed), ['time', 'list']);
+  const next = await sweep({ prs: [], ledger: first.ledger, now: NOW + 1800000 });
+  assert.match(next.sent[0].body, OLD);
+  assert.match(next.sent[0].body, /could not be listed/);
+  assert.equal(next.ledger.digest.owed, undefined);
+});
+
+test('an unconfirmed old notice and a failing stage: both stay owed, one send this run, and a restart sends both', async () => {
+  const first = await sweep({ gh: noBudget(), ledger: { ...emptyLedger(), digest: OWED }, send: () => ({}) });
+  assert.equal(first.sent.length, 1);
+  assert.deepEqual(Object.keys(first.ledger.digest.owed), ['time', 'stage']);
+  const next = await sweep({ gh: noBudget(), ledger: first.ledger, now: NOW + 1800000 });
+  assert.equal(next.sent.length, 1);
+  assert.match(next.sent[0].body, OLD);
+  assert.match(next.sent[0].body, /within the limits of the list/);
+  assert.equal(next.ledger.digest.owed, undefined);
+});
+
+test('a failing stage with no time or no tries left still records its failure beside the old one', async () => {
+  for (const ledger of [{ ...emptyLedger(), days: { '2026-12-23': 40 }, digest: OWED }, { ...emptyLedger(), digest: { ...OWED, day: '2026-12-23', listed: false, tries: 3 } }]) {
+    const boom = () => { throw new Error('gh broke'); };
+    const r = await sweep({ gh: boom, ledger });
+    assert.equal(r.sent.length, 0);
+    assert.deepEqual(Object.keys(r.ledger.digest.owed), ['time', 'list']);
+  }
+});
+
+test('the same cause on a later day keeps its first day', async () => {
+  const boom = () => { throw new Error('gh broke'); };
+  const first = await sweep({ gh: boom, send: () => ({}) });
+  const next = await sweep({ gh: boom, ledger: first.ledger, now: NOW + 24 * 3600000 });
+  assert.match(next.sent[0].body, /could not be listed or the API budget was refused, from 2026-12-23 to 2026-12-24/);
 });
 
 test('a PR still stalled the next day keeps what was first listed, with the current facts beside it', async () => {

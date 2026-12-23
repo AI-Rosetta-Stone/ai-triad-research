@@ -9,7 +9,7 @@
 //   every gh call and every page is checked against that time and against STALL_MAX_CALLS, and its timeout is the time left;
 //   the API budget probe is one of those bounded calls;
 //   no send, list or failure notice, starts unless STALL_CALL_MS still fits. A PR not read in time is kept in `unread` and read by the
-//   next run; a failure notice with no time left is kept as `owed` for a later run.
+//   next run. A failure notice is kept in `owed`, per cause, until a send of it is confirmed; one notice reports all that is owed.
 // PRIORITY. Every send here, an owed notice included, comes after the run's other actions and only in the room they left: `room` is what is
 // left of the per-run and daily caps. Each attempt takes one place in this run; a confirmed one is also counted in the day.
 // PROGRESS. The ledger is saved before the first send and around each one, so a killed run loses no entry.
@@ -17,7 +17,7 @@
 import { checkBudget, refusalError } from './gh-budget.mjs';
 import { classifyPr, listOpenPrs, stalledExtras } from './pr-facts.mjs';
 import { GH_CALL_TIMEOUT_S, RUN_BUDGET_MIN, runDeadlineMs } from './pr-doctor-limits.mjs';
-import { MAX_DIGEST_TRIES, NEEDS, afterSend, beforeSend, digestDue, digestParts, digestProblem, easternDayHour, entryOf, isStalled, planDigest } from './pr-doctor-stalled.mjs';
+import { MAX_DIGEST_TRIES, addOwed, afterSend, beforeSend, digestDue, digestParts, digestProblem, easternDayHour, entryOf, isStalled, owedText, planDigest } from './pr-doctor-stalled.mjs';
 
 export const STALL_CALL_MS = 30_000;          // one chat or ticket call
 export const STALL_READ_MS = 5 * 60_000;      // all of the stage's reads
@@ -91,7 +91,8 @@ export async function runStalledList({ repo, gh, ledger, record, save, send, own
     catch (e) { errors += 1; append(`WARN: stalled list: could not write the ledger (${String(e.message).split('\n')[0]}); nothing more is sent this run.`); return false; }
   };
   const notice = () => ({ commit, send: counted, room: room - used, nowMs, clock, end, append });
-  if (!dryRun && cur.digest?.owed) { const n = await sendOwed({ state: cur.digest, ...notice() }); errors += n; }
+  let held = false;   // an owed notice went unconfirmed: no second notice this run, a new failure is only recorded
+  if (!dryRun && cur.digest?.owed) { const n = await sendOwed({ state: cur.digest, ...notice() }); errors += n; held = n > 0; }
   if (!digestDue(cur.digest, nowMs)) return { errors };
   const readEnd = Math.min(clock() + STALL_READ_MS, end - STALL_SEND_RESERVE_MS);
   const bounded = boundedGh(gh, { clock, deadline: readEnd });
@@ -127,13 +128,13 @@ export async function runStalledList({ repo, gh, ledger, record, save, send, own
     }
   }
 
-  if (failure) { const n = await tellFailed({ ...notice(), state: cur.digest, code: failure }); return { errors: errors + 1 + n }; }
+  if (failure) { const n = await tellFailed({ ...notice(), held, state: cur.digest, code: failure }); return { errors: errors + 1 + n }; }
 
   let state = planDigest(prior, read, nowMs);
   const parts = digestParts(state, { open: read.open, names });
   append(`stalled list: ${state.pending.length} to report, ${state.unread.length} not checked, ${parts.length} message(s), ${bounded.calls()} call(s)`);
   if (!commit(state)) return { errors };
-  if (!parts.length && state.unread.length) { const n = await tellFailed({ ...notice(), state, code: 'unchecked' }); return { errors: errors + n }; }
+  if (!parts.length && state.unread.length) { const n = await tellFailed({ ...notice(), held, state, code: 'unchecked' }); return { errors: errors + n }; }
 
   let left = room - used;
   for (const p of parts) {
@@ -150,34 +151,39 @@ export async function runStalledList({ repo, gh, ledger, record, save, send, own
   return { errors };
 }
 
-/**
- * Says once a day that the list could not be made. A notice that no longer fits before `end`, or is not confirmed, is kept as
- * `state.owed` and sent by `sendOwed` at the start of the next run. Returns the number of errors.
- */
-export async function tellFailed({ state, commit, send, room, nowMs, clock, end, append, code }) {
-  const { day } = easternDayHour(nowMs);
-  if (state?.failedDay === day) return 0;
-  const base = state?.day === day ? state : { day, listed: false, pending: state?.pending ?? [], unread: [], sent: 0, tries: 0 };
-  return sendNotice({ base, owed: { code, day }, commit, send, room, nowMs, clock, end, append });
+/** The digest as of today, keeping what is pending and owed. */
+function today(state, day) {
+  if (state?.day === day) return state;
+  return { day, listed: false, pending: state?.pending ?? [], unread: [], sent: 0, tries: 0, ...(state?.owed ? { owed: state.owed } : {}) };
 }
 
-/** Sends the notice an earlier run could not, if there is one. */
+/**
+ * Says once a day that the list could not be made. The failure is added to `state.owed` and stays there until a notice naming it is
+ * confirmed: when it no longer fits before `end` or the caps, is held, or is not confirmed, a later run sends it. Returns the errors.
+ */
+export async function tellFailed({ state, code, ...rest }) {
+  const { day } = easternDayHour(rest.nowMs);
+  if (state?.failedDay === day) return 0;
+  const base = today(state, day);
+  return sendNotice({ ...rest, base: { ...base, owed: addOwed(base.owed, code, day) } });
+}
+
+/** Sends one notice of everything an earlier run could not, if anything. */
 export async function sendOwed({ state, ...rest }) {
   if (!state?.owed) return 0;
-  const { day } = easternDayHour(rest.nowMs);
-  return sendNotice({ base: state.day === day ? state : { ...state, day, listed: false, unread: [], sent: 0, tries: 0 }, owed: state.owed, ...rest });
+  return sendNotice({ ...rest, base: today(state, easternDayHour(rest.nowMs).day) });
 }
 
-async function sendNotice({ base, owed, commit, send, room, nowMs, clock, end, append }) {
-  if (base.tries >= MAX_DIGEST_TRIES) return 0;
-  const later = room < 1 ? 'the action cap is used up' : clock() + STALL_CALL_MS > end ? 'no time is left in this run' : null;
-  if (later) { append(`stalled list: could not be made, and ${later}; the notice is owed to a later run`); commit({ ...base, owed }); return 0; }
-  const trying = beforeSend({ ...base, owed });
+async function sendNotice({ base, held = false, commit, send, room, nowMs, clock, end, append }) {
+  const later = held ? 'a notice already went unconfirmed this run' : base.tries >= MAX_DIGEST_TRIES ? 'the tries for today are used up'
+    : room < 1 ? 'the action cap is used up' : clock() + STALL_CALL_MS > end ? 'no time is left in this run' : null;
+  if (later) { append(`stalled list: could not be made, and ${later}; the notice is owed to a later run`); commit(base); return 0; }
+  const trying = beforeSend(base);
   if (!commit(trying)) return 0;
   const { day } = easternDayHour(nowMs);
-  const ok = await send(null, `${NEEDS[owed.code]}${owed.day === day ? '' : `, on ${owed.day}`}`);
+  const ok = await send(null, owedText(base.owed, day));
   const after = afterSend(trying, [], ok);
-  if (ok) { const { owed: _sent, ...rest } = after; commit({ ...rest, ...(owed.day === day ? { failedDay: day } : {}) }, [{ digest: true }]); }
+  if (ok) { const { owed, ...rest } = after; commit({ ...rest, ...(Object.values(owed).some((v) => v.last === day) ? { failedDay: day } : {}) }, [{ digest: true }]); }
   else commit(after);
   return ok ? 0 : 1;
 }
