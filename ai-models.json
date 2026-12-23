@@ -152,291 +152,6 @@
       }
     },
     {
-      "id": "gemini-3.1-pro-preview",
-      "apiModelId": "gemini-3.1-pro-preview",
-      "label": "Gemini 3.1 Pro Preview",
-      "backend": "gemini",
-      "minTimeoutMs": 300000,
-      "picker": {
-        "label": "3.1 Pro Preview",
-        "order": 20
-      }
-    },
-    {
-      "id": "gemini-3.5-flash-lite",
-      "minTimeoutMs": 0,
-      "apiModelId": "gemini-3.5-flash-lite",
-      "label": "Gemini 3.5 Flash Lite",
-      "backend": "gemini",
-      "picker": {
-        "label": "3.5 Flash Lite (default)",
-        "order": 10
-      }
-    },
-    {
-      "id": "gemini-3.8-flash",
-      "minTimeoutMs": 0,
-      "apiModelId": "gemini-3.8-flash",
-      "label": "Gemini 3.8 Flash",
-      "backend": "gemini",
-      "picker": {
-        "label": "3.8 Flash",
-        "order": 30
-      }
-    },
-    {
-      "id": "gemini-3.6-flash",
-      "minTimeoutMs": 0,
-      "apiModelId": "gemini-3.6-flash",
-      "label": "Gemini 3.6 Flash",
-      "backend": "gemini",
-      "picker": {
-        "label": "3.6 Flash",
-        "order": 40
-      }
-    },
-    {
-      "id": "gemini-3-flash-preview",
-      "minTimeoutMs": 0,
-      "apiModelId": "gemini-3-flash-preview",
-      "label": "Gemini 3 Flash Preview",
-      "backend": "gemini",
-      "picker": {
-        "label": "3 Flash Preview",
-        "order": 50
-      }
-    },
-    {
-      "id": "gemini-3.1-flash-lite",
-      "minTimeoutMs": 0,
-      "apiModelId": "gemini-3.1-flash-lite",
-      "label": "Gemini 3.1 Flash Lite",
-      "backend": "gemini",
-      "picker": {
-        "label": "3.1 Flash Lite",
-        "order": 60
-      }
-    },
-    {
-      "id": "gemini-2.5-flash-lite",
-      "minTimeoutMs": 0,
-      "apiModelId": "gemini-2.5-flash-lite",
-      "label": "Gemini 2.5 Flash-Lite",
-      "backend": "gemini",
-      "picker": {
-        "label": "2.5 Flash Lite",
-        "order": 80
-      },
-      "thinks_by_default": true
-    },
-    {
-      "id": "gemini-4-hydrogen",
-      "apiModelId": "gemini-4-hydrogen",
-      "label": "Gemini 4 Hydrogen",
-      "backend": "gemini",
-      "minTimeoutMs": 300000,
-      "thinks_by_default": true,
-      "picker": {
-        "label": "4 Hydrogen (advanced tier)",
-        "order": 11
-      }
-    },
-    {
-      "id": "gemini-4-neon",
-      "apiModelId": "gemini-4-neon",
-      "label": "Gemini 4 Neon",
-      "backend": "gemini",
-      "minTimeoutMs": 300000,
-      "picker": {
-        "label": "4 Neon",
-        "order": 12
-      }
-    },
-    {
-      "id": "gemini-4-carbon",
-      "apiModelId": "gemini-4-carbon",
-      "label": "Gemini 4 Carbon",
-      "backend": "gemini",
-      "minTimeoutMs": 300000,
-      "picker": {
-        "label": "4 Carbon",
-        "order": 13,
-        "purpose": "best quality",
-        "purposeSource": {
-          "quote": "'is our most capable reasoning model, built for complex software engineering'",
-          "url": "https://aistudio.google.com/docs/models/gemini-4-carbon"
-        }
-      }
-    },
-    {
-      "id": "claude-opus-5",
-      "apiModelId": "claude-opus-5",
-      "label": "Claude Opus 5",
-      "backend": "claude",
-      "minTimeoutMs": 300000,
-      "thinks_by_default": true,
-      "picker": {
-        "label": "Opus 5 (flagship)",
-        "order": 5
-      }
-    },
-    {
-      "id": "claude-sonnet-5",
-      "apiModelId": "claude-sonnet-5",
-      "label": "Claude Sonnet 5",
-      "backend": "claude",
-      "minTimeoutMs": 300000,
-      "thinks_by_default": true,
-      "picker": {
-        "label": "Sonnet 5",
-        "order": 7
-      }
-    },
-    {
-      "id": "claude-sonnet-5-5",
-      "apiModelId": "claude-sonnet-5-5",
-      "label": "Claude Sonnet 5.5",
-      "backend": "claude",
-      "minTimeoutMs": 300000,
-      "thinks_by_default": true,
-      "picker": {
-        "label": "Sonnet 5.5",
-        "order": 8,
-        "purpose": "balanced",
-        "purposeSource": {
-          "quote": "'Claude Sonnet 5.5 offers the best combination of speed and intelligence.' (latency 'Fast')",
-          "url": "https://platform.claude.com/docs/en/models/sonnet-5-5/overview"
-        }
-      }
-    },
-    {
-      "id": "claude-fable-5",
-      "apiModelId": "claude-fable-5",
-      "label": "Claude Fable 5",
-      "backend": "claude",
-      "minTimeoutMs": 300000,
-      "thinks_by_default": true,
-      "picker": {
-        "label": "Fable 5",
-        "order": 9
-      }
-    },
-    {
-      "id": "claude-opus-4-8",
-      "apiModelId": "claude-opus-4-8",
-      "label": "Claude Opus 4.8",
-      "backend": "claude",
-      "minTimeoutMs": 300000
-    },
-    {
-      "id": "claude-opus-4-7",
-      "apiModelId": "claude-opus-4-7",
-      "label": "Claude Opus 4.7",
-      "backend": "claude",
-      "minTimeoutMs": 300000,
-      "picker": {
-        "label": "Opus 4.7",
-        "order": 11
-      }
-    },
-    {
-      "id": "claude-sonnet-4-6",
-      "apiModelId": "claude-sonnet-4-6",
-      "label": "Claude Sonnet 4.6",
-      "backend": "claude",
-      "minTimeoutMs": 300000,
-      "picker": {
-        "label": "Sonnet 4.6",
-        "order": 20
-      }
-    },
-    {
-      "id": "claude-opus-4-6",
-      "apiModelId": "claude-opus-4-6",
-      "label": "Claude Opus 4.6",
-      "backend": "claude"
-    },
-    {
-      "id": "claude-opus-4-5",
-      "apiModelId": "claude-opus-4-5-20251101",
-      "label": "Claude Opus 4.5",
-      "backend": "claude"
-    },
-    {
-      "id": "claude-haiku-4-5",
-      "minTimeoutMs": 0,
-      "apiModelId": "claude-haiku-4-5-20251001",
-      "label": "Claude Haiku 4.5",
-      "backend": "claude",
-      "picker": {
-        "label": "Haiku 4.5",
-        "order": 30
-      }
-    },
-    {
-      "id": "claude-haiku-5-5",
-      "minTimeoutMs": 300000,
-      "thinks_by_default": true,
-      "apiModelId": "claude-haiku-5-5",
-      "label": "Claude Haiku 5.5",
-      "backend": "claude",
-      "picker": {
-        "label": "Haiku 5.5",
-        "order": 29,
-        "purpose": "fastest",
-        "purposeSource": {
-          "quote": "Haiku 5.5 overview, row 'Comparative latency | Fastest'; also, on https://platform.claude.com/docs/en/about-claude/models/choosing-a-model: 'The lowest latency and price | Claude Haiku 5.5'",
-          "url": "https://platform.claude.com/docs/en/models/haiku-5-5/overview"
-        }
-      }
-    },
-    {
-      "id": "groq-qwen-qwen3.6-27b",
-      "apiModelId": "qwen/qwen3.6-27b",
-      "label": "Qwen/Qwen3.6 27b",
-      "backend": "groq"
-    },
-    {
-      "id": "groq-canopylabs-orpheus-v1-english",
-      "apiModelId": "canopylabs/orpheus-v1-english",
-      "label": "Canopylabs/Orpheus V1 English",
-      "backend": "groq"
-    },
-    {
-      "id": "groq-openai-gpt-oss-20b",
-      "minTimeoutMs": 0,
-      "apiModelId": "openai/gpt-oss-20b",
-      "label": "Openai/Gpt Oss 20b",
-      "backend": "groq",
-      "picker": {
-        "label": "GPT-OSS 20B",
-        "order": 10
-      }
-    },
-    {
-      "id": "groq-openai-gpt-oss-120b",
-      "minTimeoutMs": 0,
-      "apiModelId": "openai/gpt-oss-120b",
-      "label": "Openai/Gpt Oss 120b",
-      "backend": "groq",
-      "picker": {
-        "label": "GPT-OSS 120B",
-        "order": 20
-      }
-    },
-    {
-      "id": "groq-allam-2-7b",
-      "apiModelId": "allam-2-7b",
-      "label": "Allam 2 7b",
-      "backend": "groq"
-    },
-    {
-      "id": "groq-canopylabs-orpheus-arabic-saudi",
-      "apiModelId": "canopylabs/orpheus-arabic-saudi",
-      "label": "Canopylabs/Orpheus Arabic Saudi",
-      "backend": "groq"
-    },
-    {
       "id": "openai-gpt-4-0613",
       "apiModelId": "gpt-4-0613",
       "label": "Gpt 4 0613",
@@ -1009,33 +724,146 @@
       }
     },
     {
-      "id": "deepseek-deepseek-v4-pro",
-      "apiModelId": "deepseek-v4-pro",
-      "label": "Deepseek V4 Pro",
-      "backend": "deepseek",
-      "minTimeoutMs": 300000,
+      "id": "moonshot-kimi-k3.1-pro-highspeed",
+      "apiModelId": "kimi-k3.1-pro-highspeed",
+      "label": "Kimi K3.1 Pro Highspeed",
+      "backend": "moonshot",
+      "fixedTemperature": 1,
+      "minTimeoutMs": 400000,
       "picker": {
-        "label": "V4 Pro (reasoning)",
+        "label": "K3.1 Pro Highspeed",
         "order": 20
       }
     },
     {
-      "id": "ollama-gemma4-e4b-it-q4-k-m",
-      "minTimeoutMs": 300000,
-      "apiModelId": "gemma4:e4b-it-q4_K_M",
-      "label": "gemma4:e4b-it-q4_K_M (8.0B) Q4_K_M",
-      "backend": "ollama",
+      "id": "gemini-2.5-flash-lite",
+      "minTimeoutMs": 0,
+      "apiModelId": "gemini-2.5-flash-lite",
+      "label": "Gemini 2.5 Flash-Lite",
+      "backend": "gemini",
       "picker": {
-        "label": "Gemma 4 E4B (default)",
+        "label": "2.5 Flash Lite",
+        "order": 80
+      },
+      "thinks_by_default": true
+    },
+    {
+      "id": "gemini-3.1-pro-preview",
+      "apiModelId": "gemini-3.1-pro-preview",
+      "label": "Gemini 3.1 Pro Preview",
+      "backend": "gemini",
+      "minTimeoutMs": 300000,
+      "picker": {
+        "label": "3.1 Pro Preview",
+        "order": 20
+      }
+    },
+    {
+      "id": "gemini-3.1-flash-lite",
+      "minTimeoutMs": 0,
+      "apiModelId": "gemini-3.1-flash-lite",
+      "label": "Gemini 3.1 Flash Lite",
+      "backend": "gemini",
+      "picker": {
+        "label": "3.1 Flash Lite",
+        "order": 60
+      }
+    },
+    {
+      "id": "gemini-3.5-flash-lite",
+      "minTimeoutMs": 0,
+      "apiModelId": "gemini-3.5-flash-lite",
+      "label": "Gemini 3.5 Flash Lite",
+      "backend": "gemini",
+      "picker": {
+        "label": "3.5 Flash Lite (default)",
         "order": 10
       }
     },
     {
-      "id": "ollama-qwen3-coder-next-q4-k-m",
+      "id": "gemini-3.6-flash",
+      "minTimeoutMs": 0,
+      "apiModelId": "gemini-3.6-flash",
+      "label": "Gemini 3.6 Flash",
+      "backend": "gemini",
+      "picker": {
+        "label": "3.6 Flash",
+        "order": 40
+      }
+    },
+    {
+      "id": "gemini-3.8-flash",
+      "minTimeoutMs": 0,
+      "apiModelId": "gemini-3.8-flash",
+      "label": "Gemini 3.8 Flash",
+      "backend": "gemini",
+      "picker": {
+        "label": "3.8 Flash",
+        "order": 30
+      }
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "apiModelId": "claude-sonnet-5-6",
+      "label": "Claude Sonnet 5.6",
+      "backend": "claude"
+    },
+    {
+      "id": "claude-opus-5-6",
+      "apiModelId": "claude-opus-5-6",
+      "label": "Claude Opus 5.6",
+      "backend": "claude"
+    },
+    {
+      "id": "claude-fable-5-2",
+      "apiModelId": "claude-fable-5-2",
+      "label": "Claude Fable 5.2",
+      "backend": "claude",
       "minTimeoutMs": 300000,
-      "apiModelId": "qwen3-coder-next:q4_K_M",
-      "label": "qwen3-coder-next:q4_K_M (Refactorer local model)",
-      "backend": "ollama"
+      "thinks_by_default": true,
+      "picker": {
+        "label": "Fable 5.2",
+        "order": 4,
+        "purpose": "best quality",
+        "purposeSource": {
+          "quote": "'Claude Fable 5.2 (claude-fable-5-2) is Anthropic's most capable model open to all customers.'; matrix row 'The highest available capability | Claude Fable 5.2'",
+          "url": "https://platform.claude.com/docs/en/about-claude/models/choosing-a-model"
+        }
+      }
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "minTimeoutMs": 300000,
+      "thinks_by_default": true,
+      "apiModelId": "claude-haiku-5-5",
+      "label": "Claude Haiku 5.5",
+      "backend": "claude",
+      "picker": {
+        "label": "Haiku 5.5",
+        "order": 29,
+        "purpose": "fastest",
+        "purposeSource": {
+          "quote": "Haiku 5.5 overview, row 'Comparative latency | Fastest'; also, on https://platform.claude.com/docs/en/about-claude/models/choosing-a-model: 'The lowest latency and price | Claude Haiku 5.5'",
+          "url": "https://platform.claude.com/docs/en/models/haiku-5-5/overview"
+        }
+      }
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "apiModelId": "claude-sonnet-5-5",
+      "label": "Claude Sonnet 5.5",
+      "backend": "claude",
+      "minTimeoutMs": 300000,
+      "thinks_by_default": true,
+      "picker": {
+        "label": "Sonnet 5.5",
+        "order": 8,
+        "purpose": "balanced",
+        "purposeSource": {
+          "quote": "'Claude Sonnet 5.5 offers the best combination of speed and intelligence.' (latency 'Fast')",
+          "url": "https://platform.claude.com/docs/en/models/sonnet-5-5/overview"
+        }
+      }
     },
     {
       "id": "claude-opus-5-5",
@@ -1062,27 +890,194 @@
       }
     },
     {
-      "id": "claude-fable-5-2",
-      "apiModelId": "claude-fable-5-2",
-      "label": "Claude Fable 5.2",
+      "id": "claude-opus-5",
+      "apiModelId": "claude-opus-5",
+      "label": "Claude Opus 5",
       "backend": "claude",
       "minTimeoutMs": 300000,
       "thinks_by_default": true,
       "picker": {
-        "label": "Fable 5.2",
-        "order": 4,
-        "purpose": "best quality",
-        "purposeSource": {
-          "quote": "'Claude Fable 5.2 (claude-fable-5-2) is Anthropic's most capable model open to all customers.'; matrix row 'The highest available capability | Claude Fable 5.2'",
-          "url": "https://platform.claude.com/docs/en/about-claude/models/choosing-a-model"
-        }
+        "label": "Opus 5 (flagship)",
+        "order": 5
       }
+    },
+    {
+      "id": "claude-sonnet-5",
+      "apiModelId": "claude-sonnet-5",
+      "label": "Claude Sonnet 5",
+      "backend": "claude",
+      "minTimeoutMs": 300000,
+      "thinks_by_default": true,
+      "picker": {
+        "label": "Sonnet 5",
+        "order": 7
+      }
+    },
+    {
+      "id": "claude-fable-5",
+      "apiModelId": "claude-fable-5",
+      "label": "Claude Fable 5",
+      "backend": "claude",
+      "minTimeoutMs": 300000,
+      "thinks_by_default": true,
+      "picker": {
+        "label": "Fable 5",
+        "order": 9
+      }
+    },
+    {
+      "id": "claude-opus-4-8",
+      "apiModelId": "claude-opus-4-8",
+      "label": "Claude Opus 4.8",
+      "backend": "claude",
+      "minTimeoutMs": 300000
+    },
+    {
+      "id": "claude-sonnet-4-6",
+      "apiModelId": "claude-sonnet-4-6",
+      "label": "Claude Sonnet 4.6",
+      "backend": "claude",
+      "minTimeoutMs": 300000,
+      "picker": {
+        "label": "Sonnet 4.6",
+        "order": 20
+      }
+    },
+    {
+      "id": "claude-opus-4-6",
+      "apiModelId": "claude-opus-4-6",
+      "label": "Claude Opus 4.6",
+      "backend": "claude"
+    },
+    {
+      "id": "claude-haiku-4-5",
+      "minTimeoutMs": 0,
+      "apiModelId": "claude-haiku-4-5-20251001",
+      "label": "Claude Haiku 4.5",
+      "backend": "claude",
+      "picker": {
+        "label": "Haiku 4.5",
+        "order": 30
+      }
+    },
+    {
+      "id": "groq-openai-gpt-oss-120b",
+      "minTimeoutMs": 0,
+      "apiModelId": "openai/gpt-oss-120b",
+      "label": "Openai/Gpt Oss 120b",
+      "backend": "groq",
+      "picker": {
+        "label": "GPT-OSS 120B",
+        "order": 20
+      }
+    },
+    {
+      "id": "groq-openai-gpt-oss-20b",
+      "minTimeoutMs": 0,
+      "apiModelId": "openai/gpt-oss-20b",
+      "label": "Openai/Gpt Oss 20b",
+      "backend": "groq",
+      "picker": {
+        "label": "GPT-OSS 20B",
+        "order": 10
+      }
+    },
+    {
+      "id": "groq-allam-2-7b",
+      "apiModelId": "allam-2-7b",
+      "label": "Allam 2 7b",
+      "backend": "groq"
     },
     {
       "id": "groq-qwen-qwen3.8-27b",
       "apiModelId": "qwen/qwen3.8-27b",
       "label": "Qwen/Qwen3.8 27b",
       "backend": "groq"
+    },
+    {
+      "id": "deepseek-deepseek-v4-pro",
+      "apiModelId": "deepseek-v4-pro",
+      "label": "Deepseek V4 Pro",
+      "backend": "deepseek",
+      "minTimeoutMs": 300000,
+      "picker": {
+        "label": "V4 Pro (reasoning)",
+        "order": 20
+      }
+    },
+    {
+      "id": "ollama-gemma4-e4b-it-q4-k-m",
+      "minTimeoutMs": 300000,
+      "apiModelId": "gemma4:e4b-it-q4_K_M",
+      "label": "gemma4:e4b-it-q4_K_M (7.5B) Q4_K_M",
+      "backend": "ollama",
+      "picker": {
+        "label": "Gemma 4 E4B (default)",
+        "order": 10
+      }
+    },
+    {
+      "id": "ollama-qwen2.5-coder-14b",
+      "apiModelId": "qwen2.5-coder:14b",
+      "label": "qwen2.5-coder:14b (14.8B) Q4_K_M",
+      "backend": "ollama"
+    },
+    {
+      "id": "ollama-qwen2.5-coder-1.5b",
+      "apiModelId": "qwen2.5-coder:1.5b",
+      "label": "qwen2.5-coder:1.5b (1.5B) Q4_K_M",
+      "backend": "ollama"
+    },
+    {
+      "id": "ollama-llama3.1-8b",
+      "apiModelId": "llama3.1:8b",
+      "label": "llama3.1:8b (8.0B) Q4_K_M",
+      "backend": "ollama"
+    },
+    {
+      "id": "ollama-qwen2.5-coder-1.5b-base",
+      "apiModelId": "qwen2.5-coder:1.5b-base",
+      "label": "qwen2.5-coder:1.5b-base (1.5B) Q4_K_M",
+      "backend": "ollama"
+    },
+    {
+      "id": "gemini-4-hydrogen",
+      "apiModelId": "gemini-4-hydrogen",
+      "label": "Gemini 4 Hydrogen",
+      "backend": "gemini",
+      "minTimeoutMs": 300000,
+      "thinks_by_default": true,
+      "picker": {
+        "label": "4 Hydrogen (advanced tier)",
+        "order": 11
+      }
+    },
+    {
+      "id": "gemini-4-neon",
+      "apiModelId": "gemini-4-neon",
+      "label": "Gemini 4 Neon",
+      "backend": "gemini",
+      "minTimeoutMs": 300000,
+      "picker": {
+        "label": "4 Neon",
+        "order": 12
+      }
+    },
+    {
+      "id": "gemini-4-carbon",
+      "apiModelId": "gemini-4-carbon",
+      "label": "Gemini 4 Carbon",
+      "backend": "gemini",
+      "minTimeoutMs": 300000,
+      "picker": {
+        "label": "4 Carbon",
+        "order": 13,
+        "purpose": "best quality",
+        "purposeSource": {
+          "quote": "'is our most capable reasoning model, built for complex software engineering'",
+          "url": "https://aistudio.google.com/docs/models/gemini-4-carbon"
+        }
+      }
     },
     {
       "id": "deepseek-deepseek-v4.1-flash",
@@ -1093,18 +1088,6 @@
       "picker": {
         "label": "V4.1 Flash (default)",
         "order": 10
-      }
-    },
-    {
-      "id": "moonshot-kimi-k3.1-pro-highspeed",
-      "apiModelId": "kimi-k3.1-pro-highspeed",
-      "label": "Kimi K3.1 Pro Highspeed",
-      "backend": "moonshot",
-      "fixedTemperature": 1,
-      "minTimeoutMs": 400000,
-      "picker": {
-        "label": "K3.1 Pro Highspeed",
-        "order": 20
       }
     }
   ],
@@ -1513,7 +1496,7 @@
       "zai": "zai-glm-5-3"
     }
   },
-  "_pricing_provenance": "Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing), read 2026-10-05; standard global Claude API $/MTok (t/3941#4). Cache reads are 0.1x input EXCEPT claude-fable-5-1 (0.025x = 0.25) and claude-opus-5-5 (0.05x = 0.20); claude-fable-5 cache read is 1.00. Sonnet 5 is 2/10 standard — the scheduled 2026-09-01 rise to 3/15 was CANCELLED (pricing-page footnote); the prior stored 3/15 was Sonnet 4.6's price. Schema has no cache-write field; 5m/1h cache-write prices are intentionally not stored (adding one is a schema change). t/3946 BACKFILL (2026-10-05, PR #2840): priced all reachable models, re-keyed orphans, and filled cache rates from live provider pages. PROMO (ends 2026-12-31): gemini-3.8-flash and gemini-3.6-flash are at promotional 0.75/3.75/0.075 (in/out/cache) that DOUBLES on 2027-01-01 to 1.50/7.50/0.15 per ai.google.dev/gemini-api/docs/pricing; refresh tracked in t/3974 (due 2026-12-31). CONTEXT TIER: openai-gpt-5.5 (5/30/0.50) and openai-gpt-5.5-pro (30/180; cachedInputPer1M=input, as no cache price is published) are stored at the <272K-token SHORT-context rate — long context (>272K) is roughly 2x and is NOT modelled (schema has no per-context-tier field). TIER DETAIL (Shared Lib p/726#29): gemini-3.1-pro-preview (2/12/0.20) is stored at the <=200k-token tier, so long context is under-costed; deepseek-flash (t/4174: replaces the delisted legacy alias deepseek-v4-flash, same Flash price, DeepSeek pricing page read 2026-10-14) and deepseek-v4-pro are stored at the standard/PEAK rate — the off-peak 50% discount (UTC window, weekends/holidays) is not modelled. HAIKU 5.5 (t/4086, Anthropic pricing page read 2026-10-07): claude-haiku-5-5 is priced BY PROMPT LENGTH; the stored value is the base <=100K-token tier (input 0.10, output 0.50, cache-read 0.01). The >100K-token tier is 5x (input 0.50, output 2.50, cache-read 0.05) and is NOT modelled (schema has no per-context-tier field). Cache read is the standard 0.1x of base input. Haiku 5.5 has a 1M context window (Models API max_input_tokens=1000000) but, like every other Claude model here, inherits the claude backend capabilityDefault (200000) with no per-model override — a pre-existing Claude context-modeling gap, not changed in this ticket. T4613 (2026-10-28, PI request): deepseek-deepseek-v4.1-flash replaces deepseek-deepseek-flash with the SAME apiModelId (deepseek-flash) and the SAME price -- api-docs.deepseek.com/quick_start/pricing, read 2026-10-28, confirms deepseek-flash already serves DeepSeek-V4.1-Flash-1017 today (the retired alias deepseek-v4-flash now just routes to it); nothing about the underlying model or price changed, only the registry's label. moonshot-kimi-k3.1-pro / -highspeed (replacing moonshot-kimi-k3) are priced from third-party sources (EdenAI's published Kimi K3.1 Pro Highspeed page; cross-checked against an independent forum-reported CNY figure that converts to a similar range), NOT Moonshot's own pricing page -- that page renders client-side and could not be read directly. cachedInputPer1M=input for both, as no cache price is published (same convention as openai-gpt-5.5-pro). Re-verify against platform.kimi.ai/docs/pricing/chat once it can be read, and correct if these third-party figures are off. t/781 REFRESH (2026-11-26, all read that day): Gemini 4 (gemini-4-hydrogen 1.50/7.50/0.075; gemini-4-neon 3/15/0.15; Standard tier) from Google's model pages, aistudio.google.com/docs/models/gemini-4-*, and /docs/pricing. gemini-4-carbon and gemini-4-argon are 2.00/10.00/0.10 through 2026-11-30 and DOUBLE on 2026-12-01 to 4.00/20.00/0.20; stored at the 2026-12-01 price, so they are over-stated by 2x until then. claude-fable-5-2 (8/40, cache read 0.20) from platform.claude.com/docs/en/about-claude/pricing; claude-fable-5-1 stays 10/50/0.25. openai-gpt-6.2-sol (2/10) and openai-gpt-6.2-astra (8/40) from developers.openai.com/api/docs/pricing, stored at the standard <=272K-token rate (long context 4/15 and 16/60 is NOT modelled); cachedInputPer1M=input as no cache price was read (same convention as openai-gpt-5.5-pro). Removed: gemini-3.5-flash and gemini-3.7-flash, which Google no longer serves (requests route to gemini-3.6-flash and gemini-3.8-flash, per aistudio.google.com/docs/deprecations). gemini-3.8-flash and gemini-3.6-flash double on 2027-01-01 (see PROMO above). t/1290 (2026-12-05): gemini-3.5-flash-lite re-read on aistudio.google.com/docs/pricing (Standard, paid tier): input 0.30, output 2.50 including thinking, context-cache read 0.03 (was stored as 0.3 = no discount, which overstated cached tokens 10x); gemini-3.1-pro-preview re-read, stored 2.00/12.00/0.20 is the <=200k-token tier (>200k is 4.00/18.00/0.40, not modelled). t/2701 (2026-12-21): gemini-3-flash-preview added, 0.50/3.00/0.05 (Standard, paid tier, text/image/video input; audio input 1.00) from aistudio.google.com/docs/models/gemini-3-flash-preview and /docs/pricing, read 2026-12-21; input limit 1,048,576, max output 65,536. No prompt-size tier is listed.",
+  "_pricing_provenance": "Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing), read 2026-10-05; standard global Claude API $/MTok (t/3941#4). Cache reads are 0.1x input EXCEPT claude-fable-5-1 (0.025x = 0.25) and claude-opus-5-5 (0.05x = 0.20); claude-fable-5 cache read is 1.00. Sonnet 5 is 2/10 standard — the scheduled 2026-09-01 rise to 3/15 was CANCELLED (pricing-page footnote); the prior stored 3/15 was Sonnet 4.6's price. Schema has no cache-write field; 5m/1h cache-write prices are intentionally not stored (adding one is a schema change). t/3946 BACKFILL (2026-10-05, PR #2840): priced all reachable models, re-keyed orphans, and filled cache rates from live provider pages. PROMO (ends 2026-12-31): gemini-3.8-flash and gemini-3.6-flash are at promotional 0.75/3.75/0.075 (in/out/cache) that DOUBLES on 2027-01-01 to 1.50/7.50/0.15 per ai.google.dev/gemini-api/docs/pricing; refresh tracked in t/3974 (due 2026-12-31). CONTEXT TIER: openai-gpt-5.5 (5/30/0.50) and openai-gpt-5.5-pro (30/180; cachedInputPer1M=input, as no cache price is published) are stored at the <272K-token SHORT-context rate — long context (>272K) is roughly 2x and is NOT modelled (schema has no per-context-tier field). TIER DETAIL (Shared Lib p/726#29): gemini-3.1-pro-preview (2/12/0.20) is stored at the <=200k-token tier, so long context is under-costed; deepseek-flash (t/4174: replaces the delisted legacy alias deepseek-v4-flash, same Flash price, DeepSeek pricing page read 2026-10-14) and deepseek-v4-pro are stored at the standard/PEAK rate — the off-peak 50% discount (UTC window, weekends/holidays) is not modelled. HAIKU 5.5 (t/4086, Anthropic pricing page read 2026-10-07): claude-haiku-5-5 is priced BY PROMPT LENGTH; the stored value is the base <=100K-token tier (input 0.10, output 0.50, cache-read 0.01). The >100K-token tier is 5x (input 0.50, output 2.50, cache-read 0.05) and is NOT modelled (schema has no per-context-tier field). Cache read is the standard 0.1x of base input. Haiku 5.5 has a 1M context window (Models API max_input_tokens=1000000) but, like every other Claude model here, inherits the claude backend capabilityDefault (200000) with no per-model override — a pre-existing Claude context-modeling gap, not changed in this ticket. T4613 (2026-10-28, PI request): deepseek-deepseek-v4.1-flash replaces deepseek-deepseek-flash with the SAME apiModelId (deepseek-flash) and the SAME price -- api-docs.deepseek.com/quick_start/pricing, read 2026-10-28, confirms deepseek-flash already serves DeepSeek-V4.1-Flash-1017 today (the retired alias deepseek-v4-flash now just routes to it); nothing about the underlying model or price changed, only the registry's label. moonshot-kimi-k3.1-pro / -highspeed (replacing moonshot-kimi-k3) are priced from third-party sources (EdenAI's published Kimi K3.1 Pro Highspeed page; cross-checked against an independent forum-reported CNY figure that converts to a similar range), NOT Moonshot's own pricing page -- that page renders client-side and could not be read directly. cachedInputPer1M=input for both, as no cache price is published (same convention as openai-gpt-5.5-pro). Re-verify against platform.kimi.ai/docs/pricing/chat once it can be read, and correct if these third-party figures are off. t/781 REFRESH (2026-11-26, all read that day): Gemini 4 (gemini-4-hydrogen 1.50/7.50/0.075; gemini-4-neon 3/15/0.15; Standard tier) from Google's model pages, aistudio.google.com/docs/models/gemini-4-*, and /docs/pricing. gemini-4-carbon and gemini-4-argon are 2.00/10.00/0.10 through 2026-11-30 and DOUBLE on 2026-12-01 to 4.00/20.00/0.20; stored at the 2026-12-01 price, so they are over-stated by 2x until then. claude-fable-5-2 (8/40, cache read 0.20) from platform.claude.com/docs/en/about-claude/pricing; claude-fable-5-1 stays 10/50/0.25. openai-gpt-6.2-sol (2/10) and openai-gpt-6.2-astra (8/40) from developers.openai.com/api/docs/pricing, stored at the standard <=272K-token rate (long context 4/15 and 16/60 is NOT modelled); cachedInputPer1M=input as no cache price was read (same convention as openai-gpt-5.5-pro). Removed: gemini-3.5-flash and gemini-3.7-flash, which Google no longer serves (requests route to gemini-3.6-flash and gemini-3.8-flash, per aistudio.google.com/docs/deprecations). gemini-3.8-flash and gemini-3.6-flash double on 2027-01-01 (see PROMO above). t/1290 (2026-12-05): gemini-3.5-flash-lite re-read on aistudio.google.com/docs/pricing (Standard, paid tier): input 0.30, output 2.50 including thinking, context-cache read 0.03 (was stored as 0.3 = no discount, which overstated cached tokens 10x); gemini-3.1-pro-preview re-read, stored 2.00/12.00/0.20 is the <=200k-token tier (>200k is 4.00/18.00/0.40, not modelled). t/2701 (2026-12-21): gemini-3-flash-preview added, 0.50/3.00/0.05 (Standard, paid tier, text/image/video input; audio input 1.00) from aistudio.google.com/docs/models/gemini-3-flash-preview and /docs/pricing, read 2026-12-21; input limit 1,048,576, max output 65,536. No prompt-size tier is listed. t/3012 (2026-12-23, platform.claude.com/docs/en/about-claude/pricing read that day): claude-sonnet-5-6 2/10/0.10 and claude-opus-5-6 4/20/0.20 (cache read 0.05x base; no prompt-length tier or promo); ollama-qwen2.5-coder-14b is local, so 0.",
   "pricing": {
     "_comment": "USD per 1M tokens. cachedInputPer1M is the reduced rate for cache-hit input tokens. Updated 2026-10-05.",
     "gemini-3.1-pro-preview": {
@@ -1544,7 +1527,7 @@
     "claude-fable-5": {
       "inputPer1M": 10,
       "outputPer1M": 50,
-      "cachedInputPer1M": 1.0
+      "cachedInputPer1M": 1
     },
     "claude-opus-5-5": {
       "inputPer1M": 4,
@@ -1679,6 +1662,21 @@
       "outputPer1M": 3.75,
       "cachedInputPer1M": 0.075
     },
+    "claude-sonnet-5-6": {
+      "inputPer1M": 2,
+      "outputPer1M": 10,
+      "cachedInputPer1M": 0.1
+    },
+    "claude-opus-5-6": {
+      "inputPer1M": 4,
+      "outputPer1M": 20,
+      "cachedInputPer1M": 0.2
+    },
+    "ollama-qwen2.5-coder-14b": {
+      "inputPer1M": 0,
+      "outputPer1M": 0,
+      "cachedInputPer1M": 0
+    },
     "ollama-gemma4-e4b-it-q4-k-m": {
       "inputPer1M": 0,
       "outputPer1M": 0,
@@ -1760,5 +1758,5 @@
       "cachedInputPer1M": 0.05
     }
   },
-  "lastRefreshed": "2026-12-21T21:00:00.000Z"
+  "lastRefreshed": "2026-12-23T11:22:23.747Z"
 }
