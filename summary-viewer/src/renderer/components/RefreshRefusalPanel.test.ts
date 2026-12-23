@@ -9,8 +9,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import RefreshRefusalPanel, { headlineFor } from './RefreshRefusalPanel';
-import type { RefreshResult } from '@lib/electron-shared/modelDiscovery';
-import type { ModelChanges } from '@lib/electron-shared/refreshPolicy';
+import type { RefreshResult, RefreshRefusal } from '@lib/electron-shared/modelDiscovery';
+import { NO_MODEL_CHANGES, type ModelChanges } from '@lib/electron-shared/refreshPolicy';
 
 const changes = (over: Partial<ModelChanges> = {}): ModelChanges => ({
   added: [], removed: [], relabelled: [], retargeted: [], keptNotOnThisMachine: [], ...over,
@@ -19,12 +19,18 @@ const changes = (over: Partial<ModelChanges> = {}): ModelChanges => ({
 const ref = (backend: string, id: string): ModelChanges['added'][number] =>
   ({ backend, id, apiModelId: `${id}-latest`, label: id });
 
-const refused = (modelChanges?: ModelChanges): RefreshResult => ({
+const proposalRequired: RefreshRefusal = {
+  reason: 'proposal-required',
+  proposal: { ...NO_MODEL_CHANGES, catalogFingerprint: 'sha256:fp', hash: 'sha256:h', changes: [] },
+};
+
+const refused = (modelChanges?: ModelChanges, refusal: RefreshRefusal = proposalRequired): RefreshResult => ({
   gemini: { ok: true, count: 1 }, claude: { ok: true, count: 1 }, groq: { ok: true, count: 1 },
   openai: { ok: true, count: 1 }, deepseek: { ok: true, count: 1 }, ollama: { ok: true, count: 1 },
   totalModels: 6, written: false,
   configWarning: 'Refused to write ai-models.json — this refresh would change 14 selection slot(s). The existing file is unchanged.',
   ...(modelChanges ? { modelChanges } : {}),
+  refusal,
 });
 
 const render = (result: RefreshResult): string =>
@@ -51,6 +57,13 @@ describe('RefreshRefusalPanel (t/3004: the refused refresh)', () => {
     expect(html).toContain('Nothing was saved');
     expect(html).toContain('Taxonomy Editor');
     expect(html).not.toContain('settings-refresh-headline');
+  });
+
+  it('a refusal other than proposal-required has nothing to accept, so no Taxonomy Editor pointer (TL fix 2)', () => {
+    const html = render(refused(undefined, { reason: 'no-principal' }));
+    expect(html).toContain('Nothing was saved');
+    expect(html).not.toContain('Taxonomy Editor');
+    expect(html).not.toContain('settings-refresh-pointer');
   });
 
   it('the headline names only the non-zero parts, in Design\'s words (t/3004#3)', () => {

@@ -3,8 +3,9 @@
 
 // t/3004 (PI request; TL p/163#89): what Summary Viewer's Settings panel says when the shared
 // library REFUSES to write ai-models.json because the model list would change (t/3005). Summary
-// Viewer is report-only: it says nothing was saved, shows what would change, and points to the
-// Taxonomy Editor's Settings, where the proposal is reviewed and accepted. The headline wording is
+// Viewer is report-only: it says nothing was saved, shows what would change, and (only for
+// `proposal-required`, TL fix 2 p/317#77 — the other refusals have nothing to accept) points to
+// the Taxonomy Editor's Settings, where the proposal is reviewed and accepted. The headline wording is
 // Design's (t/3004#3), kept word-identical to the Taxonomy Editor's panel; the apps share no code.
 
 import type { RefreshResult } from '@lib/electron-shared/modelDiscovery';
@@ -38,9 +39,13 @@ export default function RefreshRefusalPanel({ result }: { result: RefreshResult 
         {result.configWarning ?? 'The refresh was refused; the existing ai-models.json is unchanged.'}
       </div>
       {headline && <div className="settings-refresh-headline">{headline}</div>}
-      <div className="settings-refresh-pointer">
-        To review and accept these changes, open the Taxonomy Editor&#39;s Settings (Refresh Models).
-      </div>
+      {/* TL fix 2 (p/317#77): only `proposal-required` carries a proposal the Taxonomy Editor can
+          accept; needs-human, cross-family, invalid and the rest have nothing to accept. */}
+      {result.refusal?.reason === 'proposal-required' && (
+        <div className="settings-refresh-pointer">
+          To review and accept these changes, open the Taxonomy Editor&#39;s Settings (Refresh Models).
+        </div>
+      )}
     </div>
   );
 }
