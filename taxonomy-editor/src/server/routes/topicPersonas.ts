@@ -8,7 +8,8 @@ import type { ServerCtx } from './context.js';
 import { topicOffers } from '../../../../lib/topic/siteTopics.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 import { WORDING_SLOTS, type WordingSlotId } from '../../../../lib/topic/wording.js';
-import { resolvePersonaDocuments, type ResolvedPersonaSet } from '../../../../lib/debate/personaResolver.js';
+import { resolveTopicPersonas, type TopicPersonas } from '../../../../lib/debate/topicRevision.js';
+import { builtinPersonaReader } from '../../../../lib/debate/personaResolverNode.js';
 import { log } from '../logger.js';
 
 /** The tools whose pages build prompts from personas. A topic that offers none of them does not get the route. */
@@ -21,7 +22,10 @@ export function offersPersonas(ctx: Pick<ServerCtx, 'topicTools'>, topicId: stri
 
 export interface TopicPersonasAnswer {
   id: string;
-  personas: Omit<ResolvedPersonaSet, 'normalizedFiles'>;
+  /** `files` says which `provenance` entry is whose: a page has no pack layout. */
+  personas: Omit<TopicPersonas, 'normalizedFiles' | 'behaviourRevision'>;
+  /** What a debate under these personas is recorded with (t/2821). Computed here; the page computes nothing. */
+  behaviourRevision: string;
   wording: Record<string, unknown>;
 }
 
@@ -56,6 +60,10 @@ async function readerFor(ctx: ServerCtx, topic: TopicContext): Promise<(file: { 
 }
 
 export async function topicPersonasAnswer(ctx: ServerCtx, topic: TopicContext): Promise<TopicPersonasAnswer> {
-  const { normalizedFiles: _hashInputOnly, ...personas } = resolvePersonaDocuments(topic, await readerFor(ctx, topic));
-  return { id: topic.id, personas, wording: wordingOf(topic) };
+  // The legacy code souls are the fallback for the built-in AI topic only; the resolver decides when, never this route.
+  const { normalizedFiles: _hashInputOnly, behaviourRevision, ...personas } = resolveTopicPersonas(topic, await readerFor(ctx, topic), {
+    fallbackRead: builtinPersonaReader,
+    warn: (line) => log.server.warn({ topicId: topic.id }, line),
+  });
+  return { id: topic.id, personas, behaviourRevision, wording: wordingOf(topic) };
 }
