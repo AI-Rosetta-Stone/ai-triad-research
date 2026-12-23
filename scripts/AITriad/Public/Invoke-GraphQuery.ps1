@@ -104,7 +104,7 @@ function Invoke-GraphQuery {
         if (-not (Test-Path $FilePath)) { continue }
 
         $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
-        Set-TaxonomyDocumentSelectable -Document $FileData -Name $PovKey   # the graph the model sees (t/4356)
+        Set-TaxonomyDocumentSelectable -Document $FileData -Name $PovFileMap[$PovKey]   # the graph the model sees (t/4356)
         foreach ($Node in $FileData.nodes) {
             $NodeEntry = [ordered]@{
                 id          = $Node.id
