@@ -1604,7 +1604,7 @@ describe('Reflection edits', () => {
         reflections: makeQualifyReflection('A Belief within accelerationist discourse that dynamic defense outpaces static rules.'),
       });
 
-      const result = await useDebateStore.getState().applyReflectionEdit('accelerationist', 0);
+      const result = await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { regeneratePhrases: true });
 
       expect(mockTaxonomyState.movePovNodeCategory).toHaveBeenCalledWith('accelerationist', 'acc-intentions-088', 'Beliefs');
       expect(result).toMatchObject({ ok: true, enrichNodeId: 'acc-beliefs-005' });
