@@ -36,8 +36,8 @@ function templates(): UserStoreScope {
 function legacyOf(scope: UserStoreScope): UserStoreScope | null {
   const userContent = getUserContentBackend();
   const old = getBriefExportBackend();
-  if (scope.backend !== userContent || old === userContent) return null;
-  return { backend: old, dir: scope.dir, join: scope.join };
+  if (scope.otherTopic || old === userContent) return null;
+  return { ...scope, backend: old };
 }
 const templateFile = (scope: UserStoreScope, templateId: string, name: string): string => scope.join(`template-${templateId}`, name);
 
