@@ -45,6 +45,8 @@ const INDEX_VERSION = 2;
 interface DebateIndex {
   version: typeof INDEX_VERSION;
   entries: Record<string, IndexEntry>;
+  /** t/3034: CLI files already stored under `debate-{id}.json`, by path inside the debates folder, so an unchanged one is not read again. */
+  copied?: Record<string, { mtime: number; id: string }>;
 }
 
 const INDEX_FILE = 'debates-index.json';
@@ -233,8 +235,16 @@ export function listDebateSessionsIndexed(debatesDir: string): DebateSessionSumm
   const indexEntries = existingIndex?.entries ?? {};
   const newEntries: Record<string, IndexEntry> = {};
   let indexDirty = false;
+  const copied: NonNullable<DebateIndex['copied']> = {};
 
   for (const { filePath, mtime } of fileEntries) {
+    const relative = path.relative(debatesDir, filePath);
+    const done = existingIndex?.copied?.[relative];
+    if (done?.mtime === mtime && fs.existsSync(path.join(debatesDir, `debate-${done.id}.json`))) {
+      copied[relative] = done; // the stored file is listed in its own right
+      continue;
+    }
+
     // Check if we have a cached entry with matching mtime
     const cached = Object.values(indexEntries).find(e => {
       const expectedPath = path.join(debatesDir, e.source_file ?? `debate-${e.id}.json`);
@@ -253,6 +263,12 @@ export function listDebateSessionsIndexed(debatesDir: string): DebateSessionSumm
       const data = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Record<string, unknown>;
 
       const settled = settleDebateFile(debatesDir, filePath, data.id);
+      // A CLI file whose debate is stored elsewhere: remember it. settleDebateFile has already checked the id is safe when the target exists.
+      const stored = typeof data.id === 'string' && isSafeId(data.id) ? path.join(debatesDir, `debate-${data.id}.json`) : null;
+      if (stored && stored !== filePath && fs.existsSync(stored) && !(path.dirname(filePath) === debatesDir && relative.startsWith('debate-'))) {
+        copied[relative] = { mtime, id: data.id as string };
+        indexDirty = true;
+      }
       if (settled === null) continue;
 
       const summary = extractSummary(data);
@@ -271,7 +287,7 @@ export function listDebateSessionsIndexed(debatesDir: string): DebateSessionSumm
   }
 
   if (indexDirty || !existingIndex) {
-    writeIndex(debatesDir, { version: INDEX_VERSION, entries: newEntries });
+    writeIndex(debatesDir, { version: INDEX_VERSION, entries: newEntries, copied });
   }
 
   const summaries: DebateSessionSummary[] = Object.values(newEntries).map(
