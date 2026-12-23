@@ -192,7 +192,7 @@ process.stdin.once('data', () => {
     ) {
         $s = New-SweepRepo
         if ($BothLogs) { Set-Content -Path (Join-Path $s.Repo '.git/worktree-sweep') -Value 'a file where the log folder should be' }
-        foreach ($n in 'Log', 'Ping', 'Get-SweepExitCode') {
+        foreach ($n in 'Log', 'Test-PingConfirmed', 'Ping', 'Get-SweepExitCode') {
             $f = $script:Ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true)
             . ([scriptblock]::Create($f.Extent.Text))
         }
@@ -237,7 +237,7 @@ process.stdin.once('data', () => {
     }
 
     It 'the wrapper-error route sends the real Ping, with an unwritable log, and surfaces a failed delivery' {
-        foreach ($n in 'Log', 'Ping', 'Send-SweepError', 'Get-SweepExitCode') {
+        foreach ($n in 'Log', 'Test-PingConfirmed', 'Ping', 'Send-SweepError', 'Get-SweepExitCode') {
             $f = $script:Ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true)
             . ([scriptblock]::Create($f.Extent.Text))
         }
@@ -255,6 +255,36 @@ process.stdin.once('data', () => {
         # the script's catch is this function, then exit 1
         $script:Ast.Extent.Text | Should -Match '(?s)\} catch \{\s+Send-SweepError \$_\.Exception\.Message\s+exit 1\s+\}'
         $script:Ast.Extent.Text | Should -Match 'exit \(Get-SweepExitCode \$code\)'
+    }
+
+    It 'the real Ping treats <Case> as delivered = <Ok>, with the wrapper log <LogState>' -ForEach @(
+        @(
+            @{ Case = 'a valid reference'; Ok = $true; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"ping\":\"p/233#1\"}","code":0}}}}' }
+            @{ Case = 'a null reference'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"ping\":null}","code":0}}}}' }
+            @{ Case = 'no reference'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"conversation\":\"p/233\"}","code":0}}}}' }
+            @{ Case = 'a malformed reference'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"ping\":\"yes\"}","code":0}}}}' }
+            @{ Case = 'output that is not JSON'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"\"ping\" p/1#1","code":0}}}}' }
+            @{ Case = 'an app refusal'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"error\":{\"code\":\"x\"},\"ping\":\"p/1#1\"}","code":0}}}}' }
+            @{ Case = 'a non-zero app exit'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"ping\":\"p/1#1\"}","code":1}}}}' }
+            @{ Case = 'an MCP tool error'; Ok = $false; Json = '{"result":{"isError":true,"structuredContent":{"result":{"stdout":"{\"ping\":\"p/1#1\"}","code":0}}}}' }
+            @{ Case = 'an RPC error'; Ok = $false; Json = '{"error":{"code":-32000,"message":"no"}}' }
+        ) | ForEach-Object { $c = $_; @{ Case = $c.Case; Ok = $c.Ok; Json = $c.Json; LogState = 'writable' }; @{ Case = $c.Case; Ok = $c.Ok; Json = $c.Json; LogState = 'unwritable' } }
+    ) {
+        foreach ($n in 'Log', 'Test-PingConfirmed', 'Ping', 'Get-SweepExitCode') {
+            $f = $script:Ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true)
+            . ([scriptblock]::Create($f.Extent.Text))
+        }
+        $sender = 'sender-id'; $lead = 'lead-id'
+        $log = if ($LogState -eq 'unwritable') { $TestDrive } else { Join-Path $TestDrive ([guid]::NewGuid().ToString('N') + '.log') }
+        $script:LogError = $null; $script:PingFailed = $false
+        $script:Json = $Json
+        Mock Invoke-RestMethod { $script:Json | ConvertFrom-Json }
+        $err = [IO.StringWriter]::new(); $was = [Console]::Error; [Console]::SetError($err)
+        try { Ping 'body' } finally { [Console]::SetError($was) }
+        $script:PingFailed | Should -Be (-not $Ok)
+        Get-SweepExitCode 0 | Should -Be $(if ($Ok) { 0 } else { 3 })
+        $said = if ($LogState -eq 'unwritable') { $err.ToString() } else { Get-Content -Raw $log }
+        $said | Should -Match $(if ($Ok) { 'pinged: ' } else { 'WARN: ping not confirmed: ' })
     }
 
     It 'the last removal is named even when many later lines push it out of the tail, and an unknown one is said to be unknown' {

@@ -447,6 +447,16 @@ function Get-SweepTimeoutText([int]$TimeoutSeconds, [string[]]$Output, [string]$
     $last = if ($removing) { "Last removal started: `"$removing`"." } else { 'No removal line was captured, so which worktree was being removed, if any, is UNKNOWN.' }
     "Worktree sweep (automated, t/9, removal mode) TIMED OUT after $TimeoutSeconds s and was told to stop: $Termination. A removal may be HALF DONE (t/2986): $last The per-run log is <git common dir>\worktree-sweep\<date>.log. Do not run git inside that worktree. This ping does not establish how many worktrees were removed.`n`n``````text`n" + ((@($Output) | Select-Object -Last 15) -join "`n") + "`n``````"
 }
+# t/2986#19: delivered means a successful RPC and app result that name a real ping reference; anything else is unconfirmed.
+function Test-PingConfirmed($Response) {
+    try {
+        if ($Response.error -or $Response.result.isError) { return $false }
+        $run = $Response.result.structuredContent.result
+        if ($run.code) { return $false }
+        $sent = [string]$run.stdout | ConvertFrom-Json -ErrorAction Stop
+        return (-not $sent.error) -and ([string]$sent.ping -cmatch '\Ap/\d+#\d+\z')
+    } catch { return $false }
+}
 function Ping([string]$body) {
     if ($script:LogError) { $body += "`n`nThe wrapper log could not be written ($script:LogError), so this ping may be the only record." }
     try {
@@ -454,7 +464,8 @@ function Ping([string]$body) {
         $rpc = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = @{ name = 'app_run'; arguments = @{ app = 'chat'; command = 'send'; args = @($a) } } } | ConvertTo-Json -Depth 6 -Compress
         $resp = Invoke-RestMethod -TimeoutSec 20 -Uri 'http://127.0.0.1:7420/api/mcp' -Method Post -ContentType 'application/json' -Headers @{ Accept = 'application/json, text/event-stream' } -Body $rpc
         $out = $resp.result.structuredContent.result.stdout
-        if ($out -and $out -match '"ping"') { Log "pinged: $out" } else { $script:PingFailed = $true; Log "WARN: ping not confirmed: $out" }
+        if (Test-PingConfirmed $resp) { Log "pinged: $out" }
+        else { $script:PingFailed = $true; Log "WARN: ping not confirmed: $(if ($resp) { $resp | ConvertTo-Json -Depth 6 -Compress } else { '(empty response)' })" }
     } catch { $script:PingFailed = $true; Log "WARN: ping failed: $($_.Exception.Message)" }
 }
 # t/2986#17: an alert that was not delivered must show somewhere other than the log: the task's own result. 3 replaces a 0 only.
