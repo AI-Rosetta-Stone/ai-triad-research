@@ -1112,7 +1112,7 @@ function Update-SummaryMetadata {
             }
         }
 
-        Write-Utf8NoBom -Path $Doc.MetaFile -Value ($MetaUpdated | ConvertTo-Json -Depth 10)
+        if (Test-SourcesWriteAllowed -Path $Doc.MetaFile) { Write-Utf8NoBom -Path $Doc.MetaFile -Value ($MetaUpdated | ConvertTo-Json -Depth 10) }
     }
     catch {
         Write-Warning "Finalize-Summary: summary written but metadata update failed, leaving '$($Doc.MetaFile)' stale: $($_.Exception.Message)"

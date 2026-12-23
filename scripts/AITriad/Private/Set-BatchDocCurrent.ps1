@@ -31,7 +31,7 @@ function Set-BatchDocCurrent {
             $Under = Get-SummaryStatusForClaimCount -Doc $Item -FactualClaimCount $StoredClaims
             $MetaUpdated['summary_status']  = $Under.Status
             $MetaUpdated['summary_checked'] = $Now   # t/2760: never summary_updated (that is regeneration only)
-            Write-Utf8NoBom -Path $Item.MetaFile -Value ($MetaUpdated | ConvertTo-Json -Depth 10)
+            if (Test-SourcesWriteAllowed -Path $Item.MetaFile) { Write-Utf8NoBom -Path $Item.MetaFile -Value ($MetaUpdated | ConvertTo-Json -Depth 10) }
             Write-Info "  Marked current: $($Item.DocId)"
         } catch {
             Write-Warn "  Could not update metadata for $($Item.DocId): $_"

@@ -532,6 +532,7 @@ function Write-POVSummaryMetadataFile {
             $MetaUpdated['context_rot'] = Get-POVSummaryContextRotDigest -Stages $ContextRotStages -ContextRotObj $ContextRotObj
         }
 
+        if (-not (Test-SourcesWriteAllowed -Path $Paths.MetadataFile)) { return }
         Write-Utf8NoBom -Path $Paths.MetadataFile -Value ($MetaUpdated | ConvertTo-Json -Depth 10)
         $WrittenStatus = $MetaUpdated["summary_status"]
         Write-OK "metadata.json updated: summary_status=$WrittenStatus, summary_version=$TaxonomyVersion"
