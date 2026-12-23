@@ -1031,14 +1031,7 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
 
   // A dead target in a chain that stays non-empty is already a no-op: pruning it stays automatic, and logged.
   const changedSlots = new Set(changes.map(c => c.slot));
-  const resolves = (id: string) => mergedIds.has(id) || KNOWN_VERBATIM.has(id);
-  for (const [key, chain] of Object.entries(config.fallbackChains ?? {})) {
-    if (changedSlots.has(`fallbackChains[${key}]`)) continue;
-    const dead = chain.filter(id => !resolves(id));
-    if (dead.length === 0) continue;
-    result.prunedChains!.push({ chain: key, removed: dead });
-    config.fallbackChains![key] = chain.filter(resolves);
-  }
+  result.prunedChains = pruneChains(config, changedSlots, id => mergedIds.has(id) || KNOWN_VERBATIM.has(id));
 
   // t/3005: an accept is checked and signed off even when no slot changes.
   if (changes.length === 0) return writeModelsOnly(deps, config, result, opts, autoPrunes);
@@ -1057,6 +1050,19 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
   // Compared by hash only, not catalogFingerprint: identical changes are exactly what today's catalog proposes, and
   // an unrelated catalog change must not fail an accept (SO e/263#4). Both fingerprints go in the sign-off (TL t/4160).
   return writeAccepted(deps, config, result, opts, autoPrunes, opts.accept);
+}
+
+/** Drop dead targets from the chains that are not proposal slots, and report what was dropped. */
+function pruneChains(config: AIModelsConfig, changedSlots: ReadonlySet<string>, resolves: (id: string) => boolean): PrunedChain[] {
+  const pruned: PrunedChain[] = [];
+  for (const [key, chain] of Object.entries(config.fallbackChains ?? {})) {
+    if (changedSlots.has(`fallbackChains[${key}]`)) continue;
+    const dead = chain.filter(id => !resolves(id));
+    if (dead.length === 0) continue;
+    pruned.push({ chain: key, removed: dead });
+    config.fallbackChains![key] = chain.filter(resolves);
+  }
+  return pruned;
 }
 
 function buildProposal(authoritative: readonly Listing[], changes: Proposal['changes'], modelChanges: ModelChanges): Proposal {
