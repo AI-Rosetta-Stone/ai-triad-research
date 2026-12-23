@@ -164,35 +164,57 @@ function updateIndexEntry(index: DebateIndex, id: string, session: Record<string
   }
 }
 
-/** Move any cli-runs/*.json debate files (the CLI writes there) up into DEBATES_DIR. Rare + sync (t/1914 complexity split). */
-function migrateCliRunsFiles(): void {
+/** t/2996: run diagnostics sit beside debates and are never debates. */
+const isDiagnosticsFile = (f: string): boolean => f.endsWith('-diagnostics.json');
+
+/** The CLI's debate outputs in cli-runs (where `Invoke-AITDebate` writes). */
+function cliRunsDebateFiles(): string[] {
   const cliRunsDir = path.join(DEBATES_DIR, 'cli-runs');
-  if (!fs.existsSync(cliRunsDir)) return;
-  const cliFiles = fs.readdirSync(cliRunsDir).filter(f =>
-    f.endsWith('.json') && !isDebateSidecarFile(f) && (f.startsWith('debate-') || f.endsWith('-debate.json'))
-  );
-  for (const f of cliFiles) moveCliRunsFile(cliRunsDir, f);
+  if (!fs.existsSync(cliRunsDir)) return [];
+  return fs.readdirSync(cliRunsDir)
+    .filter(f => f.endsWith('.json') && !isDebateSidecarFile(f) && !isDiagnosticsFile(f) && (f.startsWith('debate-') || f.endsWith('-debate.json')))
+    .map(f => path.join(cliRunsDir, f));
 }
 
-/** t/2990 (incident t/2970): moves only a file with a safe id onto a free target. Anything else stays where it is, with a WARN. */
-function moveCliRunsFile(cliRunsDir: string, f: string): void {
+/** The source's debate id, or null (with a WARN) when the file is unreadable or has no safe id. */
+function cliRunsDebateId(src: string): string | null {
   try {
-    const src = path.join(cliRunsDir, f);
     const id = (JSON.parse(fs.readFileSync(src, 'utf-8')) as { id?: unknown } | null)?.id;
-    if (typeof id !== 'string' || !isSafeId(id)) { warnCliRunsSkip(f, 'it has no safe debate id'); return; }
-    const dest = path.join(DEBATES_DIR, `debate-${id}.json`);
-    if (fs.existsSync(dest)) { warnCliRunsSkip(f, `debate-${id}.json already exists`); return; }
-    renameSyncWithRetry(src, dest);
+    if (typeof id === 'string' && isSafeId(id)) return id;
+    warnCliRuns(`${path.basename(src)} left alone: it has no safe debate id`);
   } catch (err) {
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: `Skipping corrupt cli-runs file: ${f}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    warnCliRuns(`${path.basename(src)} left alone: it could not be read as JSON`, err);
+  }
+  return null;
+}
+
+/** t/3011: listing never moves or removes a CLI file. It copies each debate into DEBATES_DIR once, onto a free name. Rare + sync. */
+function copyCliRunsDebates(): void {
+  for (const src of cliRunsDebateFiles()) {
+    const id = cliRunsDebateId(src);
+    if (id === null) continue;
+    const dest = path.join(DEBATES_DIR, `debate-${id}.json`);
+    if (fs.existsSync(dest)) continue; // the normal case after the first listing
+    try {
+      fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL);
+    } catch (err) {
+      warnCliRuns(`${path.basename(src)} could not be copied to debate-${id}.json`, err);
+    }
+  }
+}
+
+/** t/3011: a deleted debate's CLI sources go too, or the next listing brings it back. A failed removal throws, so the delete fails. */
+function removeCliRunsSources(id: string): void {
+  for (const src of cliRunsDebateFiles()) {
+    if (cliRunsDebateId(src) === id) fs.rmSync(src, { force: true });
   }
 }
 
 /** File names only, never contents. */
-function warnCliRunsSkip(f: string, why: string): void {
-  const message = `cli-runs file left in place: ${f}: ${why}`;
+function warnCliRuns(what: string, err?: unknown): void {
+  const message = `cli-runs: ${what}`;
   console.warn(`WARN debateIO: ${message}`);
-  getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message });
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message, ...(err ? { error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } } : {}) });
 }
 
 /** Compute the debate-specific loss context (run_id, turn_count, preserved .tmp path) for
@@ -211,8 +233,7 @@ function computeSaveLossContext(session: unknown, filePath: string): { runId: st
 export async function listDebateSessions(): Promise<DebateSessionSummary[]> {
   if (!fs.existsSync(DEBATES_DIR)) return [];
 
-  // Migrate legacy cli-runs files first (rare, sync is fine).
-  migrateCliRunsFiles();
+  copyCliRunsDebates();
 
   const index = loadIndex();
   const nextIndex: DebateIndex = { v: 2, entries: {} };
@@ -221,7 +242,7 @@ export async function listDebateSessions(): Promise<DebateSessionSummary[]> {
 
   // Sidecar files share the debate- prefix but are not debates.
   const files = fs.readdirSync(DEBATES_DIR).filter(f =>
-    f.endsWith('.json') && f.startsWith('debate-') && !isDebateSidecarFile(f)
+    f.endsWith('.json') && f.startsWith('debate-') && !isDebateSidecarFile(f) && !isDiagnosticsFile(f)
   );
 
   const readQueue: Array<{ filename: string; filePath: string }> = [];
@@ -492,6 +513,7 @@ export function deleteDebateSession(id: string): void {
   if (!fs.existsSync(filePath)) {
     throw new Error(`Debate session not found: ${id}`);
   }
+  removeCliRunsSources(id); // before the debate, so a failure leaves the debate deletable again
   fs.unlinkSync(filePath);
   // t/2296: the stored lead image goes with its debate (rmSync of a link removes the link, never its target; a missing file is fine).
   for (const ext of LEAD_IMAGE_EXTENSIONS) fs.rmSync(path.join(DEBATES_DIR, `debate-${id}.lead.${ext}`), { force: true });
