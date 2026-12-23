@@ -127,6 +127,15 @@ describe('/api/oped-sets routes (t/2573)', () => {
     handlers = r.handlers;
   });
 
+  it('a refusal from the store keeps its status; an error with none is a 500 (t/2172)', async () => {
+    for (const [err, status] of [[Object.assign(new Error('not under this topic'), { statusCode: 403 }), 403], [new Error('boom'), 500]] as const) {
+      listOpedSets.mockRejectedValueOnce(err);
+      const res = fakeRes();
+      await handlers['GET /api/oped-sets'](fakeReq('/api/oped-sets'), res, undefined);
+      expect(res._status).toBe(status);
+    }
+  });
+
   it('GET /api/oped-sets returns the store summaries', async () => {
     const rows = [{ set_id: 's1', topic: 'AI safety', camps: ['acc', 'saf'], voice_count: 2, created_at: 'c', updated_at: 'u' }];
     listOpedSets.mockResolvedValue(rows);
