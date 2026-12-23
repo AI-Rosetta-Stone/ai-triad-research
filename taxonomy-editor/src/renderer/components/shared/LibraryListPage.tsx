@@ -1184,6 +1184,7 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
     <SubmitToCommunityProvider<TMy>
       enabled={!!config.submitToCommunity}
       noun={config.submitNoun}
+      ownDialog={config.submitOwnDialog}
       isAdmin={isAdmin}
       anonymous={!!auth?.anonymous}
       getTitle={(r) => config.getTitle(r, 'my')}

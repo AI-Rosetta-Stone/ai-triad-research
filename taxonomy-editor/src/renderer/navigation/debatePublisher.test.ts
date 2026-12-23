@@ -21,6 +21,9 @@ vi.mock('../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () =
 let anonymous = false;
 vi.mock('../bridge/sessionAnonymity', () => ({ isSessionAnonymous: () => anonymous }));
 
+// t/3055: the dialog's answer. Null is Cancel.
+const ask = vi.hoisted(() => vi.fn());
+vi.mock('../components/shared/debateSubmit', async orig => ({ ...await orig<object>(), askDebateSubmit: ask, hasDebateDiagnostics: () => true }));
 import './debatePublisher';
 import { getPlacePublisher } from './shareProvider';
 import type { PlaceInfo } from './types';
@@ -29,10 +32,11 @@ const place = (id: string): PlaceInfo => ({ tool: 'debate', placeKey: `debate:${
 const publisher = (id = 'd1') => getPlacePublisher(place(id))!;
 
 beforeEach(() => {
+  ask.mockReset().mockResolvedValue({});
   record.mockClear(); submitItem.mockReset(); approveSubmission.mockReset();
   active = { id: 'd1' }; flags = {}; anonymous = false; serverUrl = '';
   delete (window as unknown as { electronAPI?: unknown }).electronAPI;
-  submitItem.mockResolvedValue('sub-1');
+  submitItem.mockResolvedValue({ submissionId: 'sub-1' });
 });
 
 describe('the debate publisher', () => {
@@ -44,7 +48,7 @@ describe('the debate publisher', () => {
   it('non-admin: submits the debate for review and says so', async () => {
     expect(publisher().unavailableReason()).toBeNull();
     await expect(publisher().publish()).resolves.toBe('Submitted for review');
-    expect(submitItem).toHaveBeenCalledWith('debate', { id: 'd1' });
+    expect(submitItem).toHaveBeenCalledWith('debate', { id: 'd1' }, undefined, {});
     expect(approveSubmission).not.toHaveBeenCalled();
   });
 
@@ -105,5 +109,22 @@ describe('the debate publisher', () => {
     await expect(publisher().publish()).rejects.toThrow(/^Server said no$/);
     submitItem.mockRejectedValueOnce(new Error(''));
     await expect(publisher().publish()).rejects.toThrow(/^Unknown error$/);
+  });
+});
+
+describe('the diagnostics acknowledgement (t/3055)', () => {
+  const publish = () => publisher().publish();
+
+  it('cancel submits nothing', async () => {
+    ask.mockResolvedValue(null);
+    await expect(publish()).resolves.toBeNull();
+    expect(submitItem).not.toHaveBeenCalled();
+  });
+
+  it('a ticked box sends the acknowledgement and the note; over the size limit says so', async () => {
+    ask.mockResolvedValue({ note: 'for review', publishDiagnosticsAck: true });
+    submitItem.mockResolvedValue({ submissionId: 'sub-1', diagnostics_status: 'over_cap' });
+    await expect(publish()).resolves.toBe('Submitted without diagnostics: they were too large.');
+    expect(submitItem).toHaveBeenCalledWith('debate', expect.anything(), 'for review', { publishDiagnosticsAck: true });
   });
 });

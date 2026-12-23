@@ -54,7 +54,7 @@ export function registerCommunityHandlers(): void {
           const body = await res.json().catch(() => ({ error: res.statusText }));
           throw new Error(body.error || `HTTP ${res.status}`);
         }
-        return (await res.json()) as { submissionId: string };
+        return (await res.json()) as { submissionId: string; diagnostics_status?: 'published' | 'not_published' | 'over_cap' };
       } catch (err) {
         getGlobalRecorder()?.record({
           type: 'system.error',

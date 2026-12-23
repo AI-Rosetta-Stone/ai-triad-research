@@ -79,11 +79,11 @@ function debateWithAllKeys(): Record<string, unknown> {
 describe('Debate community allowlist: what the committed code allows (t/196#25, 48730f380)', () => {
   beforeEach(() => files.clear());
 
-  it('the published debate carries exactly the KEEP keys (13 plus context_summaries) plus the server-added community_metadata', async () => {
+  it('the published debate carries exactly the KEEP keys (13 plus context_summaries) plus the server-added community_metadata and diagnostics_status', async () => {
     seed('deb-keep', debateWithAllKeys());
     const copy = published((await approveSubmission('deb-keep', undefined, aiTopic)).communityId);
     const keys = Object.keys(copy).sort();
-    expect(keys).toEqual([...KEEP_SET, 'community_metadata'].sort());
+    expect(keys).toEqual([...KEEP_SET, 'community_metadata', 'diagnostics_status'].sort());
   });
 
   it('every OWNER_ONLY key is absent from the published debate, by key', async () => {

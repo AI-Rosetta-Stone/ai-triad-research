@@ -17,6 +17,9 @@ vi.mock('../hooks/useFeatureFlags', () => ({ useFeatureFlagStore: { getState: ()
 vi.mock('../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => ({ communityServerUrl: 'https://c' }) } }));
 vi.mock('../bridge/sessionAnonymity', () => ({ isSessionAnonymous: () => false }));
 
+// t/3055: the dialog's answer. Null is Cancel.
+const ask = vi.hoisted(() => vi.fn());
+vi.mock('../components/shared/debateSubmit', () => ({ askDebateSubmit: ask, hasDebateDiagnostics: () => true }));
 import './debatePublisher';
 import { getPlacePublisher } from './shareProvider';
 import { shareActionFor } from './placeActions';
@@ -25,7 +28,8 @@ import type { PlaceInfo } from './types';
 
 const place: PlaceInfo = { tool: 'debate', placeKey: 'debate:d1', path: '/debate/d1', label: 'L', crumbs: [] };
 
-beforeEach(() => { submitItem.mockReset(); fetchDebates.mockClear(); loadSessions.mockClear(); active = null; });
+beforeEach(() => {
+  ask.mockReset().mockResolvedValue({}); submitItem.mockReset(); fetchDebates.mockClear(); loadSessions.mockClear(); active = null; });
 
 describe('isCommunityDebate', () => {
   it('is true for a published community debate and for a copy of one, false for your own', () => {

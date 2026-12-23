@@ -67,7 +67,12 @@ export function mergeVary(existing: string | number | string[] | undefined): str
  */
 export async function sendConditionalJson(req: IncomingMessage, res: ServerResponse, data: unknown, extraHeaders: Record<string, string> = {}): Promise<void> {
   if (res.writableEnded || res.headersSent) return;
-  const body = JSON.stringify(data, dropStackFields); // same no-stack rule as json() (t/376)
+  await sendConditionalText(req, res, JSON.stringify(data, dropStackFields), extraHeaders); // same no-stack rule as json() (t/376)
+}
+
+/** The same answer for a body that is ALREADY serialized JSON, sent without parsing it (t/3053: megabytes of stored diagnostics). */
+export async function sendConditionalText(req: IncomingMessage, res: ServerResponse, body: string, extraHeaders: Record<string, string> = {}): Promise<void> {
+  if (res.writableEnded || res.headersSent) return;
   const etag = weakEtag(body);
   const headers: Record<string, string> = { ...extraHeaders, ETag: etag, 'Cache-Control': PUBLIC_CACHE_CONTROL, Vary: mergeVary(res.getHeader('vary')) };
   if (ifNoneMatchHits(req.headers['if-none-match'], etag)) {

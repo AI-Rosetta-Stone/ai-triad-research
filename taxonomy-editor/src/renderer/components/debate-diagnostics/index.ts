@@ -11,3 +11,4 @@ export type {
 } from './diagnosticsRegistry';
 export { EntryDetail, entryLabel, isEntryTab, HOSTED_ENTRY_ENGINE_TABS, ENGINE_DETAILS_NOTE } from './entryDetail';
 export type { EntryDetailHostProps } from './entryDetail';
+export { PendingDebateDiagnostics } from './community/PendingDebateDiagnostics';

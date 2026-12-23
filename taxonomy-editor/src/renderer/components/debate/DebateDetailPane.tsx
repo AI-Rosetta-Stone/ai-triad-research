@@ -3,6 +3,7 @@
 
 // t/2555: moved verbatim from DebateTab.tsx (split by concern; DebateTab.tsx re-exports the public names).
 
+import { askDebateSubmit, hasDebateDiagnostics, diagnosticsNotice } from '../shared/debateSubmit';
 import { useState, useCallback } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -184,10 +185,13 @@ function DebateDetailSummary({
   const topic = debate.topic.final || debate.topic.refined || debate.topic.original;
 
   const handleShare = useCallback(async () => {
+    const choice = await askDebateSubmit({ title: debate.title, isAdmin: !isElectronMode() && adminFlag, hasDiagnostics: hasDebateDiagnostics(debate) }); // t/3055
+    if (!choice) return;
     try {
       setShareStatus('Submitting...');
-      const { submissionId } = await api.submitToCommunity('debate', stripRestorePoint(debate)); // t/2473
-      setShareStatus(`Shared! (${submissionId.slice(0, 8)})`);
+      const { note, ...options } = choice;
+      const { submissionId, diagnostics_status } = await api.submitToCommunity('debate', stripRestorePoint(debate), note, options); // t/2473
+      setShareStatus(diagnosticsNotice(diagnostics_status, choice, adminFlag) ?? `Shared! (${submissionId.slice(0, 8)})`);
       setTimeout(() => setShareStatus(null), 4000);
     } catch (err: unknown) {
       getGlobalRecorder()?.record({
@@ -201,7 +205,7 @@ function DebateDetailSummary({
       setShareStatus(`Failed: ${msg}`);
       setTimeout(() => setShareStatus(null), 4000);
     }
-  }, [debate]);
+  }, [debate, adminFlag]);
 
   return (
     <div className="debate-detail-summary">

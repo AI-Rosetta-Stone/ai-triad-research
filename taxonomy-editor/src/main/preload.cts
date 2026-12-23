@@ -779,8 +779,8 @@ function buildElectronApi() {
   // level while working fine at runtime. Caught by the preload/electron.d.ts conformance check.
   communitySubmit: (
     baseUrl: string,
-    payload: { type: 'chat' | 'debate' | 'oped' | 'inquiry'; data: unknown; note?: string },
-  ): Promise<{ submissionId: string }> =>
+    payload: { type: 'chat' | 'debate' | 'oped' | 'inquiry'; data: unknown; note?: string; publishDiagnosticsAck?: boolean },
+  ): Promise<{ submissionId: string; diagnostics_status?: 'published' | 'not_published' | 'over_cap' }> =>
     ipcRenderer.invoke('community-submit', baseUrl, payload),
 
   // t/4746/t/4612: desktop Ask "Share to Community" — uploads the full InquiryResult to the

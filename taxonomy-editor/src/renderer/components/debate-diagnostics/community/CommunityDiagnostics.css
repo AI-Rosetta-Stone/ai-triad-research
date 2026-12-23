@@ -1,0 +1,10 @@
+/* t/3054: community diagnostics loading notice and the admin's pending preview. */
+.community-diag-notice { margin: 8px 0; color: var(--text-secondary); }
+.community-diag-preview { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.community-diag-preview-head { display: flex; justify-content: space-between; align-items: center; }
+.community-diag-split { display: flex; gap: 12px; min-height: 0; }
+.community-diag-list { list-style: none; margin: 0; padding: 0; flex: 0 0 180px; overflow: auto; max-height: 70vh; }
+.community-diag-list button { width: 100%; text-align: left; }
+.community-diag-list button[aria-current] { font-weight: 700; }
+.community-diag-entry { flex: 1; min-width: 0; overflow: auto; max-height: 70vh; }
+.community-diag-json { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; font-size: var(--text-2xs); }

@@ -13,6 +13,7 @@ import { api } from '@bridge';
 import { triggerManualDump } from '../../../lib/flightRecorderInit';
 import { DiagnosticsChatSidebar } from '../chat';
 import { useDiagnosticsState } from './useDiagnosticsState';
+import { CommunityDiagnosticsNotice } from '../community/CommunityDiagnosticsNotice';
 import { DiagSearchContext, SearchBar, speakerLabel } from './helpers';
 import { OverviewTabRouter } from './OverviewTabRouter';
 import { EntryDetailRouter } from './EntryDetailRouter';
@@ -337,7 +338,7 @@ export function DiagnosticsWindow({ initialData }: { initialData?: Record<string
     an, commitments,
     nodeWeights, proxiedModeratorTrace,
     effectiveOverviewTab, perTurnUtilities, matchCount, sq,
-    deepLinkError,
+    deepLinkError, communityState, retryCommunity,
   } = state;
 
   const entryIdx = entry ? debate?.transcript.findIndex(e => e.id === entry.id) ?? -1 : -1;
@@ -364,6 +365,8 @@ export function DiagnosticsWindow({ initialData }: { initialData?: Record<string
           ? <p style={{ color: 'var(--error, var(--danger))', padding: '1rem' }}>{deepLinkError}</p>
           : <LoadingProgress label="Loading debate…" startedAt={loadStartRef.current} />
       )}
+
+      <CommunityDiagnosticsNotice state={communityState} onRetry={retryCommunity} />
 
       {/* ── Main content area ── */}
       {debate && (

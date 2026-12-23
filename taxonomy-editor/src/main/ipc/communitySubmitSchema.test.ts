@@ -33,6 +33,16 @@ describe('community-submit payload schema (t/2986)', () => {
     expect(communitySubmitPayloadSchema.safeParse({ type: 'chat' }).success).toBe(false);
   });
 
+  it('keeps publishDiagnosticsAck: true, and it is optional (t/3055)', () => {
+    const r = communitySubmitPayloadSchema.parse({ type: 'debate', data: {}, publishDiagnosticsAck: true });
+    expect(r.publishDiagnosticsAck).toBe(true);
+    expect(communitySubmitPayloadSchema.parse({ type: 'debate', data: {} })).not.toHaveProperty('publishDiagnosticsAck');
+  });
+
+  it.each(['true', 1])('rejects publishDiagnosticsAck=%j (t/3055)', (ack) => {
+    expect(communitySubmitPayloadSchema.safeParse({ type: 'debate', data: {}, publishDiagnosticsAck: ack }).success).toBe(false);
+  });
+
   it('the enum is exactly the client bridge contract (chat|debate|oped|inquiry)', () => {
     expect([...COMMUNITY_SUBMISSION_TYPES]).toEqual(['chat', 'debate', 'oped', 'inquiry']);
   });

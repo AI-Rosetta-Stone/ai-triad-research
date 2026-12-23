@@ -75,3 +75,17 @@
 .admin-panel-filter-bar {
   padding: 8px 16px;
 }
+
+/* t/3065: approving this one also publishes the AI prompts and replies. */
+.admin-submission-diagnostics {
+  display: block;
+  font-size: 0.85em;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.admin-diagnostics-review {
+  margin-top: 12px;
+  border-top: 1px solid var(--border-color);
+  padding-top: 12px;
+}

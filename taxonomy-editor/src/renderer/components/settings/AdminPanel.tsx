@@ -12,6 +12,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { AdminErrorsTab } from './AdminErrorsTab';
 import { UsageBrowserTab } from './UsageBrowserTab';
 import { TOAST_DURATION_SUCCESS, TOAST_DURATION_INFO } from '../../constants';
+import { PendingDebateDiagnostics } from '../debate-diagnostics';
 import './AdminPanel.css';
 import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import type { Pov } from '../../types/taxonomy';
@@ -26,8 +27,9 @@ function formatDate(iso: string): string {
   }
 }
 
-function SubmissionRow({ sub, onApprove, onReject }: {
+function SubmissionRow({ sub, onApprove, onReject, onOpenDiagnostics }: {
   sub: Submission;
+  onOpenDiagnostics: () => void;
   onApprove: () => Promise<void>;
   onReject: () => Promise<void>;
 }) {
@@ -43,7 +45,15 @@ function SubmissionRow({ sub, onApprove, onReject }: {
 
   return (
     <tr className="admin-submission-row">
-      <td>{sub.type}</td>
+      <td>
+        {sub.type}
+        {sub.publishDiagnosticsAck === true && (
+          <>
+            <span className="admin-submission-diagnostics">Carries AI diagnostics</span>
+            <button type="button" className="btn btn-sm" onClick={onOpenDiagnostics}>Open diagnostics</button>
+          </>
+        )}
+      </td>
       <td className="admin-submission-id" title={sub.originalId}>{sub.originalId.slice(0, 8)}...</td>
       <td>{sub.submittedBy}</td>
       <td>{formatDate(sub.submittedAt)}</td>
@@ -163,6 +173,9 @@ export function AdminPanel() {
   const profile = useUserProfile();
   const [activeTab, setActiveTab] = useState<AdminTab>('submissions');
   const [filter, setFilter] = useState<string>('pending');
+  // t/3065: the submission whose diagnostics the reviewer has open. It closes itself when that row leaves the list (approved, rejected, refiltered).
+  const [reviewing, setReviewing] = useState<string | null>(null);
+  const reviewed = submissions.find(s => s.id === reviewing);
   const [msg, setMsg] = useState<string | null>(null);
 
   useEffect(() => { void fetchSubmissions(filter || undefined); }, [filter]);
@@ -257,10 +270,16 @@ export function AdminPanel() {
                     sub={sub}
                     onApprove={() => handleApprove(sub.id)}
                     onReject={() => handleReject(sub.id)}
+                    onOpenDiagnostics={() => setReviewing(sub.id)}
                   />
                 ))}
               </tbody>
             </table>
+          )}
+          {reviewed && (
+            <div className="admin-diagnostics-review">
+              <PendingDebateDiagnostics key={reviewed.id} submissionId={reviewed.id} debate={reviewed.data} onClose={() => setReviewing(null)} />
+            </div>
           )}
         </>
       )}

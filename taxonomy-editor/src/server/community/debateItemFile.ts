@@ -9,8 +9,13 @@
 
 import path from 'path';
 
-/** The community id of a published debate item file (`debate-<id>.json`, any directory prefix), or null for anything else, the admin glossary file included. */
+/** True for the id part of a sibling file (the admin glossary, the published diagnostics, t/3052): never a community item id, which is a UUID. */
+export function isCommunitySidecarId(id: string): boolean {
+  return /-(glossary|diagnostics)$/.test(id);
+}
+
+/** The community id of a published debate item file (`debate-<id>.json`, any directory prefix), or null for anything else, sibling files included. */
 export function communityDebateIdFromFile(file: string): string | null {
   const m = /^debate-(.+)\.json$/.exec(path.basename(file));
-  return m && !m[1].endsWith('-glossary') ? m[1] : null;
+  return m && !isCommunitySidecarId(m[1]) ? m[1] : null;
 }

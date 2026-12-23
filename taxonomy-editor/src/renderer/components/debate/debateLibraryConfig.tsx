@@ -245,7 +245,7 @@ export interface DebateLibraryConfigDeps {
   setRenamingId: (id: string | null) => void;
   onExportMy: (row: SessionRowData, format: string) => void;
   onExportCommunity: (row: CommunityDebate, format: string) => void;
-  onShare: (row: SessionRowData) => void | Promise<void>;
+  onShare: (row: SessionRowData) => unknown;
   /** t/1741: My debates have a saved custom order (Reset Order); when set, that order stands instead of newest first. */
   hasCustomOrder?: boolean;
   onCopy: (row: CommunityDebate) => void;
@@ -310,6 +310,7 @@ export function buildDebateLibraryConfig(deps: DebateLibraryConfigDeps): Library
       disabled: deps.briefWebOnly,
     }],
     onShare: deps.onShare,
+    submitOwnDialog: true, // t/3055
     submitToCommunity: true, // t/1745: the row action SUBMITS to the community: confirm, one toast, guest state (LibrarySubmitToCommunity.tsx)
     submitNoun: 'debate',
     canSubmitToCommunity: row => !isCommunityDebate({ community_metadata: row.community, copied_from_community: row.copied_from_community }), // t/2467
