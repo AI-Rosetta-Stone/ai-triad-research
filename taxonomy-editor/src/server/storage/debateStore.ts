@@ -7,7 +7,8 @@
  * Read/write/list/delete for debate sessions (plus the lightweight `_index.json`
  * and the version-aware delta merge, t/1635) and chat sessions. Anonymous users
  * route through the in-memory anon store; authenticated users hit the
- * user-content backend under `users/{id}/…`. Re-exported from fileIO.ts, so the
+ * user-content backend under `users/{id}/…`, or, for a non-default request topic, that
+ * topic's `users` blob store (t/2172 2a, `userStoreScope.ts`). Re-exported from fileIO.ts, so the
  * public surface and the `server/fileIO.ts → …` diagnostic locations are unchanged.
  */
 
@@ -27,6 +28,7 @@ import { getStorageUserId, isAnonymousUser, getAnonymousSessionId } from '../sec
 import { getAnonymousSessionStore } from './anonymousSessionStore.js';
 import { checkQuota, type QuotaCheckResult } from '../security/quotas.js';
 import { getUserContentBackend, assertSafeId } from './fileIO.js';
+import { userStoreScope, userStoreScopesAllTopics, type UserStoreScope } from './userStoreScope.js';
 import type { StorageBackend } from './storageBackend.js';
 import { emptyGlossary, stampAudit, stripAdminFields, validateForWrite, invalidGlossaryError, type GlossaryFile } from './glossaryFile.js';
 import { deleteLeadImages } from './leadImageStore.js';
@@ -39,13 +41,28 @@ function getAnonStore() {
 
 // ── Debate sessions ──
 
+/** This user's debates folder for the request topic (t/2172 2a). */
+export function debatesScope(): UserStoreScope {
+  return userStoreScope(getStorageUserId(), 'debates', getUserContentBackend);
+}
 export function getDebatesDir(): string {
-  const userId = getStorageUserId();
-  if (userId === '_local') return resolveDataPath('debates');
-  return resolveDataPath(`users/${userId}/debates`);
+  return debatesScope().dir;
 }
 
-/** The debates directory of ANY storage user (t/2248: the public share reads the owner's lead image, and the caller is not the owner). The id is checked: it becomes a path segment. */
+/** `dir/...parts`. A non-default topic's folder is a blob name, which is '/'-joined on every platform; a directory on disk is absolute. */
+function inDir(dir: string, ...parts: string[]): string {
+  return path.isAbsolute(dir) ? path.join(dir, ...parts) : path.posix.join(dir, ...parts);
+}
+
+/** How many files of this user match, over EVERY topic of the site: a per-user limit does not grow with the number of topics (t/2172#40). */
+async function countAllTopics(folder: 'debates' | 'chats', matches: (name: string) => boolean): Promise<number> {
+  const scopes = userStoreScopesAllTopics(getStorageUserId(), folder, getUserContentBackend);
+  const lists = await Promise.all(scopes.map(at => at.backend.listDirectory(at.dir)));
+  return lists.reduce((sum, names) => sum + names.filter(matches).length, 0);
+}
+
+/** The debates directory of ANY storage user (t/2248: the public share reads the owner's lead image, and the caller is not the owner). The id is checked: it becomes a path segment.
+ *  DEFAULT TOPIC ONLY: its callers (share and community reads) are not converted to topics yet. */
 export function debatesDirOfUser(userId: string): string {
   if (userId === '_local') return resolveDataPath('debates');
   assertSafeId(userId, 'storage user id');
@@ -72,8 +89,8 @@ type DebateIndexEntry = {
 
 /** Read the lightweight debate index (one file read).  Returns null if the index doesn't exist. */
 async function readDebateIndex(): Promise<DebateIndexEntry[] | null> {
-  const backend = getUserContentBackend();
-  const raw = await backend.readFile(path.join(getDebatesDir(), DEBATE_INDEX_FILE));
+  const { backend } = debatesScope();
+  const raw = await backend.readFile(inDir(getDebatesDir(), DEBATE_INDEX_FILE));
   if (raw === null) return null;
   let parsed: DebateIndexEntry[];
   try { parsed = JSON.parse(raw); } catch { /* telemetry — silent by design */ return null; }
@@ -114,9 +131,9 @@ export function dedupeDebateEntries<T extends { id: string; updated_at?: string 
 
 /** Write the debate index to disk. */
 async function writeDebateIndex(entries: DebateIndexEntry[]): Promise<void> {
-  const backend = getUserContentBackend();
+  const { backend } = debatesScope();
   await backend.writeFile(
-    path.join(getDebatesDir(), DEBATE_INDEX_FILE),
+    inDir(getDebatesDir(), DEBATE_INDEX_FILE),
     JSON.stringify(entries, null, 2),
   );
 }
@@ -171,8 +188,7 @@ export function isDebateIndexSchemaStale(cached: unknown[]): boolean {
 
 export async function listDebateSessionsMeta(): Promise<unknown[]> {
   if (isAnonymousUser()) { const a = getAnonStore(); return a ? await a.store.listDebatesMeta(a.sessionId) : []; }
-  const backend = getUserContentBackend();
-  const dir = getDebatesDir();
+  const { backend, dir } = debatesScope();
   const cached = await readDebateIndex();
   if (cached !== null && cached.length > 0) {
     // t/2725: rebuild synchronously on schema drift so this request returns populated fields.
@@ -208,23 +224,22 @@ async function rebuildDebateIndex(): Promise<unknown[]> {
 }
 
 async function scanDebateFiles(): Promise<DebateIndexEntry[]> {
-  const backend = getUserContentBackend();
-  const dir = getDebatesDir();
+  const { backend, dir } = debatesScope();
   const summaries: DebateIndexEntry[] = [];
-  const scanDirs = [dir, path.join(dir, 'cli-runs')];
+  const scanDirs = [dir, inDir(dir, 'cli-runs')];
 
   for (const scanDir of scanDirs) {
     const files = (await backend.listDirectory(scanDir))
       .filter(f => f.endsWith('.json') && (f.startsWith('debate-') || f.endsWith('-debate.json')));
     for (const f of files) {
       try {
-        const rawContent = await backend.readFile(path.join(scanDir, f));
+        const rawContent = await backend.readFile(inDir(scanDir, f));
         if (rawContent === null) continue;
         const raw = JSON.parse(rawContent);
         // Normalize CLI-generated filenames ({slug}-debate.json → debate-{id}.json)
         const canonical = `debate-${raw.id}.json`;
-        const canonicalPath = path.join(dir, canonical);
-        const currentPath = path.join(scanDir, f);
+        const canonicalPath = inDir(dir, canonical);
+        const currentPath = inDir(scanDir, f);
         if (currentPath !== canonicalPath) {
           await backend.writeFile(canonicalPath, rawContent);
           await backend.deleteFile(currentPath);
@@ -327,8 +342,7 @@ const INQUIRY_DEBATE_PREFIX = 'inquiry-debate-';
  * back-fill continues.
  */
 async function discoverAndPersistInquiryDebates(): Promise<{ found: number; added: number }> {
-  const backend = getUserContentBackend();
-  const dir = getDebatesDir();
+  const { backend, dir } = debatesScope();
   const userId = getStorageUserId();
   const files = (await backend.listDirectory(dir)).filter(f => f.startsWith(INQUIRY_DEBATE_PREFIX) && f.endsWith('.json'));
 
@@ -340,7 +354,7 @@ async function discoverAndPersistInquiryDebates(): Promise<{ found: number; adde
     const idFromFile = f.slice(INQUIRY_DEBATE_PREFIX.length, -'.json'.length);
     if (existingIds.has(idFromFile)) continue; // already indexed — idempotent, no re-parse
     try {
-      const raw = await backend.readFile(path.join(dir, f));
+      const raw = await backend.readFile(inDir(dir, f));
       if (raw === null) continue;
       const parsed = JSON.parse(raw) as Record<string, unknown>;
       discovered.push(summaryFromRaw((parsed.id as string) || idFromFile, parsed));
@@ -370,7 +384,7 @@ async function discoverAndPersistInquiryDebates(): Promise<{ found: number; adde
  *  + the index merge in listDebateSessions above) — filename alone now decides both
  *  quota-exemption AND listedness, no separate `listedButExempt` flag is consulted here. */
 function quotaExemptDebatePath(id: string): string {
-  return path.join(getDebatesDir(), `${INQUIRY_DEBATE_PREFIX}${id}.json`);
+  return inDir(getDebatesDir(), `${INQUIRY_DEBATE_PREFIX}${id}.json`);
 }
 
 /** `code` of the ActionableError loadDebateSession throws when the debate does not exist (t/2248: a writer that must tell not-found from a storage failure). */
@@ -384,8 +398,8 @@ export async function loadDebateSession(id: string): Promise<unknown> {
     if (data === null) throw new ActionableError({ goal: 'Load debate session', code: DEBATE_NOT_FOUND_CODE, problem: `Debate session not found: ${id}`, location: 'server/fileIO.ts → loadDebateSession (anonymous)', nextSteps: ['Verify the debate ID exists'] });
     return data;
   }
-  const backend = getUserContentBackend();
-  const filePath = path.join(getDebatesDir(), `debate-${id}.json`);
+  const { backend } = debatesScope();
+  const filePath = inDir(getDebatesDir(), `debate-${id}.json`);
   const raw = await backend.readFile(filePath);
   if (raw !== null) return JSON.parse(raw);
 
@@ -409,9 +423,7 @@ export async function loadDebateSession(id: string): Promise<unknown> {
  *  GET /api/debates/quota-status pre-check (t/1360) so the pre-check can never
  *  diverge from enforcement (Shared Utility Rule). */
 export async function getDebatesQuotaStatus(): Promise<QuotaCheckResult> {
-  const files = (await getUserContentBackend().listDirectory(getDebatesDir()))
-    .filter(f => f.startsWith('debate-') && f.endsWith('.json'));
-  return checkQuota('debates', files.length);
+  return checkQuota('debates', await countAllTopics('debates', f => f.startsWith('debate-') && f.endsWith('.json')));
 }
 
 /** Shared write-then-map-conflict tail for every versioned save in this
@@ -514,8 +526,8 @@ export async function saveDebateSession(
     return { newVersion: (s._saveVersion ?? 0) + 1 };
   }
   const isInquiryExempt = Boolean(opts?.excludeFromQuota || opts?.listedButExempt);
-  const backend = getUserContentBackend();
-  const debatePath = isInquiryExempt ? quotaExemptDebatePath(s.id) : path.join(getDebatesDir(), `debate-${s.id}.json`);
+  const { backend } = debatesScope();
+  const debatePath = isInquiryExempt ? quotaExemptDebatePath(s.id) : inDir(getDebatesDir(), `debate-${s.id}.json`);
   const { existing, currentVersion } = await resolveVersionedWrite(backend, debatePath, s.id, 'debate', opts);
   if (existing === null && !isInquiryExempt) await enforceDebateQuota();
   // Only "not found" (existing === null) is a new debate; a read that failed has already thrown above, and a stored copy that cannot be parsed refuses the save.
@@ -574,9 +586,9 @@ export async function saveServerOwnedFields(
   if (isAnonymousUser()) {
     throw new ActionableError({ goal: 'Save server-owned debate fields', problem: 'Anonymous debates have no server-owned fields', location: 'server/storage/debateStore.ts → saveServerOwnedFields', nextSteps: ['Do not call this for an anonymous user.'] });
   }
-  const backend = getUserContentBackend();
+  const { backend } = debatesScope();
   for (let attempt = 1; ; attempt++) {
-    let filePath = path.join(getDebatesDir(), `debate-${debateId}.json`);
+    let filePath = inDir(getDebatesDir(), `debate-${debateId}.json`);
     let existing = await readWithVersionOrFallback(backend, filePath);
     if (existing === null) { filePath = quotaExemptDebatePath(debateId); existing = await readWithVersionOrFallback(backend, filePath); }
     if (existing === null) {
@@ -745,8 +757,8 @@ export async function applyDebateDeltaToStorage(delta: DebateDelta): Promise<{ n
 
   if (isAnonymousUser()) return applyDeltaAnon(delta);
 
-  const backend = getUserContentBackend();
-  const debatePath = path.join(getDebatesDir(), `debate-${delta.debateId}.json`);
+  const { backend } = debatesScope();
+  const debatePath = inDir(getDebatesDir(), `debate-${delta.debateId}.json`);
   // t/4331 condition 2: readFileWithVersion (not readFile) so the baseSha
   // passed to writeFile below comes from the SAME read the _saveVersion
   // business check uses — two concurrent deltas at the same baseVersion both
@@ -773,13 +785,13 @@ export async function applyDebateDeltaToStorage(delta: DebateDelta): Promise<{ n
 export async function deleteDebateSession(id: string): Promise<void> {
   assertSafeId(id, 'debate id');
   if (isAnonymousUser()) { const a = getAnonStore(); if (a) await a.store.deleteDebate(a.sessionId, id); return; }
-  const backend = getUserContentBackend();
-  await backend.deleteFile(path.join(getDebatesDir(), `debate-${id}.json`));
+  const { backend } = debatesScope();
+  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}.json`));
   // t/4680: a session may have been stored under the inquiry-debate-* prefix
   // (excludeFromQuota or listedButExempt) — delete that path too; no-op if absent,
   // since deleteFile is itself a no-op for a missing file (StorageBackend contract).
   await backend.deleteFile(quotaExemptDebatePath(id));
-  await backend.deleteFile(path.join(getDebatesDir(), `debate-${id}-glossary.json`)); // t/1528: the admin glossary goes with its debate
+  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}-glossary.json`)); // t/1528: the admin glossary goes with its debate
   await deleteLeadImages(backend, getDebatesDir(), id); // t/2248: the stored lead image goes with its debate (TL p/50#407)
   // removeFromDebateIndex matches purely by id, so it works for either prefix.
   void removeFromDebateIndex(id).catch((err) => { log.server.warn({ err, debateId: id }, 'Debate index removal failed (best-effort)'); });
@@ -791,8 +803,8 @@ export async function loadDebateComments(debateId: string): Promise<unknown> {
     const a = getAnonStore();
     return (await a?.store.loadDebateComments(a.sessionId, debateId)) ?? { _schema_version: '1', debateId, comments: [], _saveVersion: 0 };
   }
-  const backend = getUserContentBackend();
-  const filePath = path.join(getDebatesDir(), `debate-${debateId}-comments.json`);
+  const { backend } = debatesScope();
+  const filePath = inDir(getDebatesDir(), `debate-${debateId}-comments.json`);
   const raw = await backend.readFile(filePath);
   if (raw === null) {
     return { _schema_version: '1', debateId, comments: [], _saveVersion: 0 };
@@ -812,8 +824,8 @@ export async function saveDebateComments(
     if (a) await a.store.saveDebateComments(a.sessionId, debateId, data);
     return { newVersion: ((data as { _saveVersion?: number })._saveVersion ?? 0) + 1 };
   }
-  const backend = getUserContentBackend();
-  const filePath = path.join(getDebatesDir(), `debate-${debateId}-comments.json`);
+  const { backend } = debatesScope();
+  const filePath = inDir(getDebatesDir(), `debate-${debateId}-comments.json`);
   const { existing, currentVersion } = await resolveVersionedWrite(backend, filePath, debateId, 'debate-comments', opts);
   const newVersion = resolveSaveVersion(data as Record<string, unknown>, currentVersion, opts !== undefined);
   const bodyToWrite = opts !== undefined ? { ...(data as object), _saveVersion: newVersion } : data;
@@ -845,7 +857,7 @@ export async function readGlossaryFile(
   backend: StorageBackend, dir: string, debateId: string, opts: { forAdmin: boolean },
 ): Promise<GlossaryFile> {
   assertSafeId(debateId, 'debate id');
-  const raw = await backend.readFile(path.join(dir, `debate-${debateId}-glossary.json`));
+  const raw = await backend.readFile(inDir(dir, `debate-${debateId}-glossary.json`));
   const g = raw === null ? emptyGlossary(debateId) : JSON.parse(raw) as GlossaryFile;
   return opts.forAdmin ? g : stripAdminFields(g);
 }
@@ -858,7 +870,7 @@ export async function writeGlossaryFile(
   const nowIso = new Date().toISOString();
   const checked = validateForWrite(data, debateId, nowIso, { turnCount: opts.turnCount, allowNonEntityLinks: opts.allowNonEntityLinks });
   if (!checked.ok) throw invalidGlossaryError(debateId, checked.problems);
-  const filePath = path.join(dir, `debate-${debateId}-glossary.json`);
+  const filePath = inDir(dir, `debate-${debateId}-glossary.json`);
   const { existing, currentVersion } = await resolveVersionedWrite(backend, filePath, debateId, 'debate-glossary', { expectedVersion: opts.expectedVersion });
   const previous = existing ? JSON.parse(existing.content) as GlossaryFile : null;
   const newVersion = currentVersion + 1;
@@ -876,7 +888,7 @@ export async function loadDebateGlossary(debateId: string, opts: { forAdmin: boo
     const g = (stored as GlossaryFile | null) ?? emptyGlossary(debateId);
     return opts.forAdmin ? g : stripAdminFields(g);
   }
-  return readGlossaryFile(getUserContentBackend(), getDebatesDir(), debateId, opts);
+  return readGlossaryFile(debatesScope().backend, getDebatesDir(), debateId, opts);
 }
 
 /** Returns the stamped file it wrote (the same object, in both branches), so a route needs no read-back that could fail after the write landed or be a later writer's file (t/1606). */
@@ -896,26 +908,23 @@ export async function saveDebateGlossary(debateId: string, data: unknown, opts: 
     await a.store.saveDebateGlossary(a.sessionId, debateId, glossary);
     return { newVersion, glossary };
   }
-  return writeGlossaryFile(getUserContentBackend(), getDebatesDir(), debateId, data, opts);
+  return writeGlossaryFile(debatesScope().backend, getDebatesDir(), debateId, data, opts);
 }
 
 // ── Chat sessions ──
 
-function getChatsDir(): string {
-  const userId = getStorageUserId();
-  if (userId === '_local') return resolveDataPath('chats');
-  return resolveDataPath(`users/${userId}/chats`);
+function chatsScope(): UserStoreScope {
+  return userStoreScope(getStorageUserId(), 'chats', getUserContentBackend);
 }
 
 export async function listChatSessions(): Promise<unknown[]> {
   if (isAnonymousUser()) { const a = getAnonStore(); return a ? await a.store.listChats(a.sessionId) : []; }
-  const backend = getUserContentBackend();
-  const dir = getChatsDir();
+  const { backend, dir } = chatsScope();
   const files = (await backend.listDirectory(dir)).filter(f => f.startsWith('chat-') && f.endsWith('.json'));
   const summaries: ({ id: string; title: string; created_at: string; updated_at: string; mode: string; pover: string } & ChatTitleFields)[] = [];
   for (const f of files) {
     try {
-      const raw = await backend.readFile(path.join(dir, f));
+      const raw = await backend.readFile(inDir(dir, f));
       if (raw === null) continue;
       const parsed = JSON.parse(raw);
       summaries.push({
@@ -940,8 +949,8 @@ export async function loadChatSession(id: string): Promise<unknown> {
     if (data === null) throw new ActionableError({ goal: 'Load chat session', problem: `Chat session not found: ${id}`, location: 'server/fileIO.ts → loadChatSession (anonymous)', nextSteps: ['Verify the chat ID exists'] });
     return data;
   }
-  const backend = getUserContentBackend();
-  const raw = await backend.readFile(path.join(getChatsDir(), `chat-${id}.json`));
+  const { backend, dir } = chatsScope();
+  const raw = await backend.readFile(inDir(dir, `chat-${id}.json`));
   if (raw === null) throw new ActionableError({
     goal: 'Load chat session',
     problem: `Chat session not found: ${id}`,
@@ -960,12 +969,11 @@ export async function saveChatSession(session: unknown, opts?: { expectedVersion
     if (a) await a.store.saveChat(a.sessionId, session);
     return { newVersion: (s._saveVersion ?? 0) + 1 };
   }
-  const backend = getUserContentBackend();
-  const chatPath = path.join(getChatsDir(), `chat-${s.id}.json`);
+  const { backend, dir } = chatsScope();
+  const chatPath = inDir(dir, `chat-${s.id}.json`);
   const { existing, currentVersion } = await resolveVersionedWrite(backend, chatPath, s.id, 'chat', opts);
   if (existing === null) {
-    const files = (await backend.listDirectory(getChatsDir())).filter(f => f.startsWith('chat-') && f.endsWith('.json'));
-    const q = checkQuota('chats', files.length);
+    const q = checkQuota('chats', await countAllTopics('chats', f => f.startsWith('chat-') && f.endsWith('.json')));
     if (!q.allowed) {
       throw Object.assign(new ActionableError({ goal: 'Save chat session', problem: `Chat quota exceeded (${q.current}/${q.limit})`, location: 'server/fileIO.ts → saveChatSession', nextSteps: ['Delete existing chats to free space'] }), { statusCode: 429, quotaInfo: q });
     }
@@ -980,6 +988,6 @@ export async function saveChatSession(session: unknown, opts?: { expectedVersion
 export async function deleteChatSession(id: string): Promise<void> {
   assertSafeId(id, 'chat id');
   if (isAnonymousUser()) { const a = getAnonStore(); if (a) await a.store.deleteChat(a.sessionId, id); return; }
-  const backend = getUserContentBackend();
-  await backend.deleteFile(path.join(getChatsDir(), `chat-${id}.json`));
+  const { backend, dir } = chatsScope();
+  await backend.deleteFile(inDir(dir, `chat-${id}.json`));
 }

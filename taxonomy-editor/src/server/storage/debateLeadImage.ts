@@ -9,7 +9,7 @@ import { leadImageBlobKey, type LeadImage, type LeadImageBytes, type LeadImageCo
 import { resolveDataPath } from '../config.js';
 import { isAnonymousUser } from '../security/userContext.js';
 import { getUserContentBackend, assertSafeId } from './fileIO.js';
-import { getDebatesDir, debatesDirOfUser } from './debateStore.js';
+import { debatesScope, debatesDirOfUser } from './debateStore.js';
 import { readStoredLeadImage, writeLeadImage } from './leadImageStore.js';
 
 const communityDebatesDir = (): string => resolveDataPath('community/debates');
@@ -21,7 +21,8 @@ const communityDebatesDir = (): string => resolveDataPath('community/debates');
 export async function loadOwnDebateLeadImage(debateId: string, li: LeadImage): Promise<LeadImageBytes | null> {
   assertSafeId(debateId, 'debate id');
   if (isAnonymousUser()) return null;
-  return readStoredLeadImage(getUserContentBackend(), getDebatesDir(), debateId, li);
+  const { backend, dir } = debatesScope();
+  return readStoredLeadImage(backend, dir, debateId, li);
 }
 
 /** (2) The image of a debate owned by `storageUserId`, for the PUBLIC SHARE read (the share record holds the owner's id; the caller is not the owner and may be anonymous). */
@@ -47,7 +48,8 @@ export async function storeOwnDebateLeadImage(
   if (isAnonymousUser()) {
     throw new ActionableError({ goal: 'Store a debate lead image', problem: 'an anonymous session does not get a stored lead image', location: 'server/storage/debateLeadImage.ts', nextSteps: ['Skip the pick for this session'], code: 'LEAD_IMAGE_ANON' });
   }
-  return writeLeadImage(getUserContentBackend(), getDebatesDir(), { debateId, ...input });
+  const { backend, dir } = debatesScope();
+  return writeLeadImage(backend, dir, { debateId, ...input });
 }
 
 /** What publishing a lead image gives back: the record to store with the community debate, or why there is none (the debate is published WITHOUT an image). */
