@@ -44,3 +44,31 @@ Describe 'ai-usages placeholders (t/2768)' -Tag 'unit' {
         { InModuleScope AITriad -Parameters @{ M = $script:Ai } { param($M) Resolve-UsageText -Text '{{camps.nope}}' -Manifest $M } } | Should -Throw '*Unknown token*'
     }
 }
+
+Describe 'ai-usages placeholders from the active topic (t/2768, #8339 audit)' -Tag 'unit' {
+    BeforeAll {
+        $script:Pack = Join-Path $TestDrive 'pack'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $script:Pack 'wording')
+        $script:WithSlot = & $script:Energy
+        $script:WithSlot['topic']['framing']['examples'] = 'wording/wording.json'
+        @{ wordingFormat = 1; slots = @{ campWorldview = @{ markets = 'price signals'; planners = 'public plans'; degrowth = 'less demand' } } } |
+            ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $script:Pack 'wording/wording.json') -Encoding utf8NoBOM
+    }
+    It 'reads the pack''s authored campWorldview slot, not the camp descriptions' {
+        $Got = InModuleScope AITriad -Parameters @{ M = $script:WithSlot; R = $script:Pack } {
+            param($M, $R)
+            Mock Get-AITriadTopicContext { [pscustomobject]@{ Manifest = $M; PackRoot = $R; IsValid = $true; ValidityProblem = $null } }
+            Get-UsageConfig -UsageId 'enrichment.situation-bdi-decomposition' -WarningVariable W -WarningAction SilentlyContinue
+            $W
+        }
+        @($Got)[0]['systemMessage'] | Should -BeLike '*(markets: price signals; planners: public plans; degrowth: less demand)*'
+        @($Got | Select-Object -Skip 1) | Should -BeNullOrEmpty
+    }
+    It 'refuses a camp usage when the topic pack is not valid, rather than filling in the AI camps' {
+        InModuleScope AITriad -Parameters @{ M = $script:Ai; R = $script:Pack } {
+            param($M, $R)
+            Mock Get-AITriadTopicContext { [pscustomobject]@{ Manifest = $M; PackRoot = $R; IsValid = $false; ValidityProblem = 'camps is missing' } }
+            { Get-UsageConfig -UsageId 'enrichment.situation-bdi-decomposition' } | Should -Throw -ExpectedMessage '*camps is missing*'
+        }
+    }
+}

@@ -171,7 +171,19 @@ function Get-UsageConfig {
         }
     }
     # t/2768: the camp tokens and the schema's $perCamp / $campKeys come from the topic's manifest (the AI pack's three camps give back today's entry byte for byte).
-    if (-not $Manifest) { $Manifest = (Get-AITriadTopicContext).Manifest }
+    if (-not $Manifest) {
+        $context = Get-AITriadTopicContext
+        $Manifest = $context.Manifest
+        if (Test-UsageTopicToken -Config $merged) {
+            # An invalid topic.json gives the built-in AI pack's manifest: a camp usage must not be filled from another topic's camps.
+            if (-not $context.IsValid) {
+                throw (New-ActionableError -PassThru -Goal "Resolve usage '$UsageId' for the active topic" `
+                    -Problem "The topic pack is not valid: $($context.ValidityProblem)" -Location 'Get-UsageConfig' `
+                    -NextSteps @("Fix topic.json in the data root, then check it with Test-TopicManifest"))
+            }
+            if (-not $CampWorldview) { $CampWorldview = Get-UsagePackCampWorldview -Manifest $Manifest -PackRoot $context.PackRoot }
+        }
+    }
     return (Resolve-UsagePlaceholder -Config $merged -Manifest $Manifest -CampWorldview $CampWorldview)
 }
 
@@ -282,6 +294,48 @@ function Get-UsageCampWorldviewText {
         $Pairs.Add("${Key}: $Text")
     }
     " ($($Pairs -join '; '))"
+}
+
+function Test-UsageTopicToken {
+    # Does this usage take anything from the topic (a {{camps.*}} / {{domainPhrase*}} token, or $perCamp / $campKeys)?
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][hashtable]$Config)
+    if ($Config.ContainsKey('systemMessage') -and ([string]$Config['systemMessage']) -match '\{\{\s*(camps\.|domainPhrase)') { return $true }
+    $Config.ContainsKey('responseSchema') -and $null -ne $Config['responseSchema'] -and (ConvertTo-Json $Config['responseSchema'] -Depth 30) -match '\$(perCamp|campKeys)'
+}
+
+function Get-UsagePackCampWorldview {
+    # The pack's campWorldview wording slot (the file named by topic.framing.examples), or $null: no file, no slot, or a slot that does not cover every camp.
+    [CmdletBinding()]
+    [OutputType([System.Collections.IDictionary])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Manifest, [Parameter(Mandatory)][string]$PackRoot)
+    $Framing = $Manifest['topic']['framing']
+    if (-not ($Framing.Contains('examples') -and $Framing['examples'])) { return $null }
+    $Path = Join-Path $PackRoot ([string]$Framing['examples'])
+    try {
+        if (-not (Test-Path -LiteralPath $Path)) { Write-Warning "PACK_CONTENT_UNREADABLE kind=wording topic=$($Manifest['topic']['id']): wording file '$Path' is named by the manifest but absent"; return $null }
+        $Wording = Get-Content -Raw -LiteralPath $Path -Encoding utf8 | ConvertFrom-Json -AsHashtable -Depth 30
+    }
+    catch {
+        Write-Warning "PACK_CONTENT_UNREADABLE kind=wording topic=$($Manifest['topic']['id']): wording file '$Path' could not be read: $($_.Exception.Message)"
+        return $null
+    }
+    # The file is { wordingFormat, slots }, as the TypeScript reader takes it (lib/topic/wording.ts).
+    if ($Wording -isnot [System.Collections.IDictionary] -or -not $Wording.Contains('wordingFormat') -or $Wording['wordingFormat'] -ne 1 -or
+        -not $Wording.Contains('slots') -or $Wording['slots'] -isnot [System.Collections.IDictionary]) {
+        Write-Warning "PACK_CONTENT_UNREADABLE kind=wording topic=$($Manifest['topic']['id']): wording file '$Path' is not a wordingFormat 1 file with a 'slots' object"
+        return $null
+    }
+    if (-not $Wording['slots'].Contains('campWorldview')) { return $null }
+    $Slot = $Wording['slots']['campWorldview']
+    foreach ($C in @($Manifest['camps'])) {
+        if ($Slot -isnot [System.Collections.IDictionary] -or -not $Slot.Contains([string]$C['key']) -or $Slot[[string]$C['key']] -isnot [string] -or [string]::IsNullOrWhiteSpace($Slot[[string]$C['key']])) {
+            Write-Warning "wording slot 'campWorldview' of topic $($Manifest['topic']['id']) does not give text for every camp; ignored"
+            return $null
+        }
+    }
+    $Slot
 }
 
 function Resolve-UsageText {
