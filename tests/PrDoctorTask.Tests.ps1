@@ -4,6 +4,8 @@
 # Run: Invoke-Pester -Path tests/PrDoctorTask.Tests.ps1   (needs git, node and pwsh on PATH)
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
     $script:Wrapper = Join-Path $script:Root 'operations/devops/scheduled/pr-doctor.ps1'
     $script:Watchdog = Join-Path $script:Root 'operations/devops/scheduled/pr-doctor-watchdog.ps1'
@@ -71,6 +73,8 @@ BeforeAll {
         @{ at = (Get-Date).ToUniversalTime().ToString('o'); exit = $Exit } | ConvertTo-Json -Compress | Set-Content -LiteralPath $F.Last
     }
 }
+
+AfterAll { Exit-IsolatedLocalAppData }
 
 Describe 'pr-doctor.ps1 on the lean tools clone (t/2386)' {
     BeforeEach { $script:F = New-Fixture; $script:S = Start-ChatStub; $script:LocalApp = Join-Path $script:F.Base 'localappdata'; New-Item -ItemType Directory -Path (Join-Path $script:LocalApp 'aitriad') -Force | Out-Null }

@@ -7,6 +7,8 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:Names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor'   # BeforeDiscovery's copy is not visible at run time
     $script:Dir = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled')).Path
     function script:Get-FetchFunction {
@@ -24,6 +26,8 @@ BeforeAll {
     $script:Sleeper = { param($s) $script:Slept.Add([int]$s) }
     function script:Out([string]$text, [int]$code) { [pscustomobject]@{ Out = @($text); Code = $code } }
 }
+
+AfterAll { Exit-IsolatedLocalAppData }
 
 Describe 'Invoke-GitFetchRetry (the function as shipped in <_>.ps1)' -ForEach $script:Names {
     BeforeAll {

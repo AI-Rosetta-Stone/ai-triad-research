@@ -7,6 +7,8 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     # Quality p/262#59: the REAL-git cases must not depend on the host's git config. Git for Windows defaults to core.autocrlf=true, which turns the clone's own checkout into a
     # CRLF phantom before the function under test runs. The whole file runs with an empty global config and no system config (restored in AfterAll).
     $script:SavedGit = @{ Global = $env:GIT_CONFIG_GLOBAL; NoSystem = $env:GIT_CONFIG_NOSYSTEM }
@@ -399,4 +401,5 @@ AfterAll {
     if ($null -eq $script:SavedGit.Global) { Remove-Item Env:GIT_CONFIG_GLOBAL -ErrorAction SilentlyContinue }
     if ($null -eq $script:SavedGit.NoSystem) { Remove-Item Env:GIT_CONFIG_NOSYSTEM -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $script:EmptyGitConfig -Force -ErrorAction SilentlyContinue
+    Exit-IsolatedLocalAppData
 }

@@ -3,6 +3,8 @@
 # Run (Pester 5.7.1 only: Pester 6.x fails every test, t/859; CI pins it): Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/DiskAlarm.Tests.ps1
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:Script = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled/disk-alarm.ps1')).Path
     . $script:Script
     function script:New-Env {
@@ -25,6 +27,8 @@ BeforeAll {
     $script:LinkType = if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
     $script:LogText = { param($E) Get-Content -Raw -LiteralPath $E.Log }
 }
+
+AfterAll { Exit-IsolatedLocalAppData }
 
 Describe 'Get-DiskAlarmAction (the state-change rule)' {
     It '<Name>' -ForEach @(

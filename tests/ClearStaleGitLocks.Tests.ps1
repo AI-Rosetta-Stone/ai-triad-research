@@ -2,6 +2,8 @@
 # Run (Pester 5.7.1 only, t/859): Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/ClearStaleGitLocks.Tests.ps1
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     . (Join-Path $PSScriptRoot '../operations/devops/scheduled/Clear-StaleGitLocks.ps1')
     $script:Now = [datetime]::new(2026, 12, 12, 13, 0, 0, [DateTimeKind]::Utc)
     $script:NoGit = { ,@() }
@@ -31,6 +33,8 @@ BeforeAll {
     }
     function script:Proc([double]$MinutesBeforeNow) { [pscustomobject]@{ Start = $script:Now.AddMinutes(-$MinutesBeforeNow); Line = 'git fetch' } }
 }
+
+AfterAll { Exit-IsolatedLocalAppData }
 
 Describe 'Clear-StaleGitLocks (t/2118)' {
     AfterEach { if ($script:F) { Remove-Item -LiteralPath $script:F.Base -Recurse -Force -ErrorAction SilentlyContinue; $script:F = $null } }
