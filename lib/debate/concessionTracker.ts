@@ -7,8 +7,9 @@
  * nodes for harvest when threshold is crossed.
  */
 
-import type { DebateSession, SpeakerId } from './types.js';
-import { POVER_INFO } from './types.js';
+import type { DebateSession } from './types.js';
+import { seatLabelFor } from './seatInfo.js';
+import type { CampSlice } from './campSlice.js';
 import type { ConcessionRecord, ConcessionType } from './taxonomyTypes.js';
 
 // ── Types ─────────────────────────────────────────────────
@@ -118,13 +119,13 @@ RULES:
 /**
  * Extract concession entries from a debate session's commitment stores.
  */
-export function extractConcessions(debate: DebateSession): ConcessionEntry[] {
+export function extractConcessions(debate: DebateSession, camps: CampSlice): ConcessionEntry[] {
   if (!debate.commitments) return [];
 
   const entries: ConcessionEntry[] = [];
 
   for (const [speaker, store] of Object.entries(debate.commitments)) {
-    const label = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label ?? speaker;
+    const label = seatLabelFor(camps, speaker);
 
     for (const text of store.conceded) {
       // Find the turn where this concession was made
@@ -137,7 +138,7 @@ export function extractConcessions(debate: DebateSession): ConcessionEntry[] {
 
       // Determine who it was conceded to (addressing field or previous speaker)
       const concededTo = matchingEntry?.addressing
-        ? (POVER_INFO[matchingEntry.addressing as Exclude<SpeakerId, 'user'>]?.label ?? String(matchingEntry.addressing))
+        ? seatLabelFor(camps, String(matchingEntry.addressing))
         : 'opponent';
 
       entries.push({ text, speaker: label, turn, conceded_to: concededTo });

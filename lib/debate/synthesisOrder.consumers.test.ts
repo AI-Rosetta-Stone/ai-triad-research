@@ -56,13 +56,25 @@ describe('formatters.ts renders the relevance order', () => {
   });
 });
 
-describe('repairTranscript.ts writes the relevance order', () => {
+describe('repairTranscript.ts', () => {
   const argv = process.argv;
   let dir = '';
   afterEach(() => {
     process.argv = argv;
     vi.restoreAllMocks();
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("refuses another topic's debate and leaves the file as it was (t/2880)", async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 't2880-repair-'));
+    const file = path.join(dir, 'debate.json');
+    const before = JSON.stringify({ id: 'd2', topic_id: 'water-rights', transcript: [{ type: 'concluding', content: '{"areas_of_agreement":[]}', metadata: {} }] });
+    fs.writeFileSync(file, before);
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    process.argv = [argv[0], 'repairTranscript.ts', file];
+    vi.resetModules();
+    await expect(import('./repairTranscript.js')).rejects.toMatchObject({ code: 'session_topic_mismatch' });
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
   });
 
   it('reorders the stored synthesis and the repaired content', async () => {

@@ -9,9 +9,9 @@
 
 import fs from 'fs';
 import { parsePoverResponse, parseJsonRobust, stripCodeFences } from './helpers.js';
-import { POVER_INFO } from './types.js';
+import { seatLabelFor } from './seatInfo.js';
+import { assertExportTopic } from './sessionTopic.js';
 import { orderSynthesisLists } from './synthesisOrder.js';
-import type { SpeakerId } from './types.js';
 import { formatDebateMarkdown } from './formatters.js';
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: this tool repairs AI-topic debates; formatDebateMarkdown refuses another topic's session (t/2855)
 import { DebateSessionSchema } from './schemas.js';
@@ -33,6 +33,8 @@ if (!parseResult.success) {
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const session = (parseResult.success ? parseResult.data : raw) as any;
+// t/2880: this tool names camps from the built-in AI topic, so another topic's debate is refused before anything is changed or written.
+assertExportTopic(session, BUILTIN_AI_CONTEXT.id, 'repairTranscript', 'Repair a debate transcript');
 let fixed = 0;
 
 for (const entry of session.transcript) {
@@ -159,7 +161,7 @@ if (synthEntry) {
       if (synthData.areas_of_agreement?.length) {
         lines.push('**Areas of Agreement:**');
         for (const a of synthData.areas_of_agreement) {
-          const povers = (a.povers || []).map((p: string) => POVER_INFO[p as Exclude<SpeakerId, 'user'>]?.label ?? p).join(', ');
+          const povers = (a.povers || []).map((p: string) => seatLabelFor(BUILTIN_AI_CONTEXT, p)).join(', ');
           lines.push(`- ${a.point} (${povers})`);
         }
         lines.push('');
@@ -169,7 +171,7 @@ if (synthEntry) {
         for (const d of synthData.areas_of_disagreement) {
           lines.push(`- ${d.point}`);
           for (const pos of d.positions || []) {
-            const label = POVER_INFO[pos.pover as Exclude<SpeakerId, 'user'>]?.label ?? pos.pover;
+            const label = seatLabelFor(BUILTIN_AI_CONTEXT, pos.pover);
             lines.push(`  - ${label}: ${pos.stance}`);
           }
         }
