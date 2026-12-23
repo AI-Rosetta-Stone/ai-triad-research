@@ -232,3 +232,35 @@ describe('signed-in users are unchanged', () => {
     expect(_store.has(norm(p))).toBe(false);
   });
 });
+
+// t/3008: the expiry delete is a named exception. It checks the set file itself just before deleting.
+describe('a read deletes an anonymous set only when the set file itself is dated and expired (t/3008)', () => {
+  const file = `${DIR_A}/oped-set-s1.json`;
+  const index = `${DIR_A}/_index.json`;
+  const staleIndex = JSON.stringify([{ set_id: 's1', last_accessed_at: '2020-01-01T00:00:00.000Z' }]);
+
+  it.each([
+    ['unexpired', () => JSON.stringify({ set_id: 's1', last_accessed_at: new Date().toISOString() })],
+    ['unreadable', () => 'not json'],
+    ['undated', () => JSON.stringify({ set_id: 's1' })],
+  ])('keeps an %s set and its index entry, whatever the index says, on list and on sweep', async (_label, content) => {
+    const body = content();
+    _store.set(file, body);
+    _store.set(index, staleIndex);
+    await listOpedSets();
+    resetAnonOpedSweepCursorForTests();
+    await sweepExpiredAnonOpedSets(Date.now());
+    expect(_store.get(file)).toBe(body);
+    expect(_store.get(index)).toContain('s1');
+    expect(mockBackend.readFile).toHaveBeenCalledWith(expect.stringContaining('oped-set-s1.json'));
+    expect(mockBackend.deleteFile).not.toHaveBeenCalled();
+  });
+
+  it('still deletes one whose set file is dated and expired', async () => {
+    _store.set(file, JSON.stringify({ set_id: 's1', last_accessed_at: '2020-01-01T00:00:00.000Z' }));
+    _store.set(index, staleIndex);
+    expect(await listOpedSets()).toEqual([]);
+    expect(_store.has(file)).toBe(false);
+  });
+});
+
