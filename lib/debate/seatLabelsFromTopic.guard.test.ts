@@ -15,6 +15,8 @@ const MOVED = [
   'synthesisReaderText.ts',
   'restatementMetrics.ts',
   'synthesisPipeline.ts',
+  'concessionTracker.ts',
+  'repairTranscript.ts',
 ];
 describe('moved files do not read POVER_INFO', () => {
   it.each(MOVED.filter(f => f !== 'seatInfo.ts'))('%s', (rel) => {

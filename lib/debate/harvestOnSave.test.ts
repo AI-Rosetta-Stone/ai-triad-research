@@ -317,7 +317,7 @@ describe('auditDebateTestedLag', () => {
         transcript: [{ taxonomy_refs: ['acc-beliefs-100'] }],
       };
       fs.writeFileSync(path.join(tmpDir, 'debate-d-1.json'), JSON.stringify(session));
-      const result = auditDebateTestedLag(nodeMap, tmpDir);
+      const result = auditDebateTestedLag(nodeMap, tmpDir, 'ai-policy');
       expect(result.lag).toBe(0);
       expect(result.harvested).toBe(1);
     } finally {
@@ -336,7 +336,7 @@ describe('auditDebateTestedLag', () => {
         transcript: [{ taxonomy_refs: ['acc-beliefs-101'] }],
       };
       fs.writeFileSync(path.join(tmpDir, 'debate-d-2.json'), JSON.stringify(session));
-      const result = auditDebateTestedLag(nodeMap, tmpDir);
+      const result = auditDebateTestedLag(nodeMap, tmpDir, 'ai-policy');
       expect(result.lag).toBe(1);
       expect(result.lagNodeIds).toContain('acc-beliefs-101');
       expect(result.harvested).toBe(0);
@@ -349,7 +349,7 @@ describe('auditDebateTestedLag', () => {
     const nodeMap = new Map([['acc-beliefs-200', makePovNode('acc-beliefs-200')]]);
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lag-test-'));
     try {
-      const result = auditDebateTestedLag(nodeMap, tmpDir);
+      const result = auditDebateTestedLag(nodeMap, tmpDir, 'ai-policy');
       expect(result.total).toBe(0);
       expect(result.lag).toBe(0);
     } finally {
@@ -365,7 +365,7 @@ describe('auditDebateTestedLag', () => {
       // debate-undefined.json: no id field
       fs.writeFileSync(path.join(tmpDir, 'debate-undefined.json'),
         JSON.stringify({ transcript: [{ taxonomy_refs: ['acc-beliefs-300'] }] }));
-      const result = auditDebateTestedLag(nodeMap, tmpDir);
+      const result = auditDebateTestedLag(nodeMap, tmpDir, 'ai-policy');
       expect(result.total).toBe(0);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
