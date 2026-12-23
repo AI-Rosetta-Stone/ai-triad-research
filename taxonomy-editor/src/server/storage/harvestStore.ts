@@ -22,6 +22,7 @@ import { POV_KEYS } from '../../../../lib/debate/types.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getBackend, assertSafeId, resolveTaxonomyFilePath, getConflictsDir, readFileWithVersionOrFallback } from './fileIO.js';
+import { assertDefaultTopicPack } from './userStoreScope.js';
 
 const MAX_HARVEST_CONFLICT_RETRIES = 2; // + the initial attempt = 3 total
 
@@ -41,6 +42,7 @@ function classifyHarvestError(err: unknown, attempts: number): 'retry' | 'exhaus
 }
 
 export async function harvestCreateConflict(conflict: Record<string, unknown>): Promise<boolean> {
+  assertDefaultTopicPack('Harvest a conflict');
   const id = conflict.claim_id as string || conflict.id as string;
   if (!id) return false;
   assertSafeId(id, 'conflict id');
@@ -52,6 +54,7 @@ export async function harvestCreateConflict(conflict: Record<string, unknown>): 
 }
 
 export async function harvestAddDebateRef(nodeId: string, debateId: string): Promise<boolean> {
+  assertDefaultTopicPack('Add a debate reference');
   // Find which POV file contains this node and update it
   for (const pov of [...POV_KEYS, 'situations']) {
     const filePath = await resolveTaxonomyFilePath(pov);
@@ -99,6 +102,7 @@ export async function harvestAddDebateRef(nodeId: string, debateId: string): Pro
 }
 
 export async function harvestUpdateSteelman(nodeId: string, attackerPov: string, newText: string): Promise<boolean> {
+  assertDefaultTopicPack('Update a steelman');
   for (const pov of [...POV_KEYS, 'situations']) {
     const filePath = await resolveTaxonomyFilePath(pov);
     let conflictAttempts = 0;
@@ -145,6 +149,7 @@ export async function harvestUpdateSteelman(nodeId: string, attackerPov: string,
 }
 
 export async function harvestAddVerdict(conflictId: string, verdict: Record<string, unknown>): Promise<boolean> {
+  assertDefaultTopicPack('Add a verdict');
   assertSafeId(conflictId, 'conflict id'); // L4 (t/720): block path traversal before path construction
   const filePath = path.join(getConflictsDir(), `${conflictId}.json`);
   let conflictAttempts = 0;
@@ -210,6 +215,7 @@ export function filterHarvestRecord(record: Record<string, unknown>): Record<str
 }
 
 export async function harvestQueueConcept(concept: Record<string, unknown>): Promise<boolean> {
+  assertDefaultTopicPack('Queue a concept');
   const dir = resolveDataPath('harvests');
   await getBackend().writeFile(
     path.join(dir, `concept-${Date.now()}.json`),
@@ -219,6 +225,7 @@ export async function harvestQueueConcept(concept: Record<string, unknown>): Pro
 }
 
 export async function harvestSaveManifest(manifest: Record<string, unknown>): Promise<boolean> {
+  assertDefaultTopicPack('Save a harvest manifest');
   const dir = resolveDataPath('harvests');
   await getBackend().writeFile(
     path.join(dir, `manifest-${Date.now()}.json`),
