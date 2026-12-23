@@ -345,8 +345,9 @@ function embedCalibrationIfCompleted(session: unknown, topic: CampSlice): void {
     if (s?.transcript?.some(e => e.type === 'concluding') && !s.calibration_log) {
       const dataRoot = path.dirname(DEBATES_DIR);
       const dataPoint = extractCalibrationData(session as Parameters<typeof extractCalibrationData>[0], 'local' as const, { camps: topic });
+      const revision = topicRevisionFor(topic, session as { id?: string; topic_id?: string }); // may throw: before the field is set, so a later save retries
       s.calibration_log = dataPoint;
-      appendCalibrationLog(dataPoint, dataRoot, topicRevisionFor(topic, session as { id?: string; topic_id?: string }));
+      appendCalibrationLog(dataPoint, dataRoot, revision);
     }
   } catch { /* telemetry — silent by design;  calibration logging never blocks save */ }
 }

@@ -4,8 +4,11 @@
 // t/2819: the Node byte adapter for the pure pack persona resolver. No resolved set is cached at module scope.
 
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import accelerationist from './soul-docs/accelerationist.soul.json' with { type: 'json' };
+import safetyist from './soul-docs/safetyist.soul.json' with { type: 'json' };
+import skeptic from './soul-docs/skeptic.soul.json' with { type: 'json' };
+import skepticCritical from './soul-docs/skeptic.critical.soul.json' with { type: 'json' };
+import skepticInstitutional from './soul-docs/skeptic.institutional.soul.json' with { type: 'json' };
 import type { TopicContext } from '../topic/browser.js';
 import type { PersonaReader, PersonaResolveOptions, ResolvedPersonaSet } from './personaResolver.js';
 import { resolveTopicPersonas, topicBehaviourRevision, type TopicPersonas } from './topicRevision.js';
@@ -14,12 +17,29 @@ import type { CampSlice } from './campSlice.js';
 import { assertExportTopic } from './sessionTopic.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 
-const SOUL_DOCS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'soul-docs');
+/** Static imports, not disk reads: tsc emits an imported JSON file next to the compiled module, so every build ships them. The desktop
+ *  main build otherwise carries only the souls some module imports, and the variants were missing from it (#8434 Quality review). */
+const BUILTIN_SOULS: Record<string, unknown> = {
+  'accelerationist.soul.json': accelerationist,
+  'safetyist.soul.json': safetyist,
+  'skeptic.soul.json': skeptic,
+  'skeptic.critical.soul.json': skepticCritical,
+  'skeptic.institutional.soul.json': skepticInstitutional,
+};
 
 /** The legacy code persona files, for the built-in AI topic only (the resolver decides when). */
 export const builtinPersonaReader: PersonaReader = file => {
   const name = file.variantId === null ? `${file.campKey}.soul.json` : `${file.campKey}.${file.variantId}.soul.json`;
-  return fs.readFileSync(path.join(SOUL_DOCS_DIR, name), 'utf8');
+  const soul = BUILTIN_SOULS[name];
+  if (soul === undefined) {
+    throw new ActionableError({
+      goal: 'read a built-in persona file',
+      problem: `No built-in persona named ${name}`,
+      location: 'personaResolverNode.builtinPersonaReader',
+      nextSteps: ['Import the file in lib/debate/personaResolverNode.ts and add it to BUILTIN_SOULS'],
+    });
+  }
+  return JSON.stringify(soul);
 };
 
 /** Read the active pack, falling back to the legacy code souls only through the core's built-in-topic-id rule. */

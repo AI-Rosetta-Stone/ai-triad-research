@@ -73,7 +73,7 @@ async function listFiles(dest: string): Promise<string[]> {
 
 export async function prove(opts: { repo: string; ref: string; count: number }): Promise<{ rows: Row[]; functionChange: string | null }> {
   const excl = [':(exclude)*.test.ts', ':(exclude)*.generated.ts'];
-  const log = git(opts.repo, ['log', '--first-parent', '--format=%H', '-n', String(opts.count), opts.ref, '--', ...HASHED_PATHS.filter((p) => !p.endsWith('behaviourRevisionFiles.ts')), ...excl]);
+  const log = git(opts.repo, ['log', '--first-parent', '--format=%H', '-n', String(opts.count), opts.ref, '--', ...HASHED_PATHS, ...excl]);
   if (!log.ok) throw new Error(`git log failed: ${log.err.trim().slice(0, 200)}`);
   const commits = log.out.split('\n').map((s) => s.trim()).filter(Boolean);
   // The most recent commit that changed the hash FUNCTION: commits before it were committed with an older function.

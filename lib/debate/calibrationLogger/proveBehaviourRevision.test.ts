@@ -18,14 +18,14 @@ const ADDED = [
   'argumentNetwork/prompts.ts', 'documentAnalysis.ts', 'turnValidator/repair.ts', 'topicCritique.ts', 'moderator.ts',
 ];
 
-const FILE_LIST = `import path from 'node:path';
+const fileList = (files: string[]) => `import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const debateDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export function getBehaviourFiles(): string[] { return ${JSON.stringify(ADDED)}.map(f => path.join(debateDir, f)); }
+export function getBehaviourFiles(): string[] { return ${JSON.stringify(files)}.map(f => path.join(debateDir, f)); }
 `;
 
 describe('prove-behaviour-revision covers every added path (t/2821)', () => {
-  it('selects the commit that changed each file, and extracts it', async () => {
+  it('selects the commit that changed each file or the file list, and extracts it', async () => {
     const repo = mkdtempSync(path.join(tmpdir(), 'brfix-'));
     // A git hook exports GIT_DIR and friends, which would point this test's commits (and the proof's reads) at the real repository.
     for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) vi.stubEnv(key, undefined);
@@ -36,8 +36,8 @@ describe('prove-behaviour-revision covers every added path (t/2821)', () => {
         mkdirSync(path.dirname(file), { recursive: true });
         writeFileSync(file, text);
       };
-      const commit = (): string => {
-        const hex = computeBehaviourRevision(ADDED.map(f => path.join(repo, 'lib/debate', f)));
+      const commit = (listed: string[] = ADDED): string => {
+        const hex = computeBehaviourRevision(listed.map(f => path.join(repo, 'lib/debate', f)));
         put('calibrationLogger/behaviourRevision.generated.ts', `export const BEHAVIOUR_REVISION = '${hex}';\n`);
         git('add', '-A');
         git('commit', '-q', '-m', 'c');
@@ -45,12 +45,15 @@ describe('prove-behaviour-revision covers every added path (t/2821)', () => {
       };
       git('init', '-q');
       for (const f of ADDED) put(f, f.endsWith('.json') ? '{"a":0}\n' : 'export const a = 0;\n');
-      put('calibrationLogger/behaviourRevisionFiles.ts', FILE_LIST);
+      put('calibrationLogger/behaviourRevisionFiles.ts', fileList(ADDED));
       const commits = [commit()];
       for (const f of ADDED) {
         put(f, f.endsWith('.json') ? '{"a":1}\n' : 'export const a = 1;\n');
         commits.push(commit());
       }
+      // A commit that changes ONLY the hashed-file list moves the revision too, so it must be selected (DevOps Lead, t/2821#11).
+      put('calibrationLogger/behaviourRevisionFiles.ts', fileList(ADDED.slice(1)));
+      commits.push(commit(ADDED.slice(1)));
       const { rows } = await prove({ repo, ref: 'HEAD', count: 20 });
       expect(rows.map(r => r.commit)).toEqual([...commits].reverse());
       expect(rows.map(r => `${r.status} ${r.note ?? ''}`.trim())).toEqual(commits.map(() => 'equal'));
