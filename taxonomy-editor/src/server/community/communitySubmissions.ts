@@ -252,7 +252,7 @@ export async function approveSubmission(
     await autoShareApprovedOped(sanitized.id, submission.submittedBy);
   }
 
-  return { communityId: sanitized.id };
+  return { communityId: sanitized.id, diagnostics_status: diagnosticsStatus }; // t/3075: what really happened, not what was expected
 }
 
 export async function rejectSubmission(submissionId: string, reason?: string): Promise<void> {

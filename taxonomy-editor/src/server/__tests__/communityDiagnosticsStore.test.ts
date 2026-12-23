@@ -9,6 +9,12 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
+const admin = vi.hoisted(() => ({ value: false }));
+vi.mock('../community/communityAdmin.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../community/communityAdmin.js')>()),
+  isAdmin: () => admin.value,
+}));
+
 const { dataRoot } = vi.hoisted(() => {
   const root = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 't3052-')) as string;
   process.env.AI_TRIAD_DATA_ROOT = root;
@@ -19,6 +25,7 @@ import { submitToCommunity, approveSubmission } from '../community/communitySubm
 import { loadCommunityItem, listCommunityDebates } from '../community/communityRead.js';
 import { removeCommunityItem } from '../community/communityRemoval.js';
 import { readPublishedDiagnostics, previewSubmissionDiagnostics, diagnosticsFileName } from '../community/communityDiagnosticsStore.js';
+import { getUserContentBackend } from '../storage/fileIO.js';
 import { communityDebatesDir, submissionsDir } from '../community/communityPaths.js';
 import { runWithUser } from '../security/userContext.js';
 import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
@@ -77,6 +84,21 @@ describe('publishing diagnostics (t/3052)', () => {
     const { submissionId } = await asUser(() => submitToCommunity('debate', debate(), undefined, topic, { publishDiagnosticsAck: true }));
     const preview = JSON.parse((await previewSubmissionDiagnostics(submissionId, topic))!);
     expect(preview.diagnostics.entries.E1.prompt).toBe('the prompt');
+  });
+
+  it('tells an auto-approved admin that nothing was published when the write failed (t/3075)', async () => {
+    const backend = getUserContentBackend();
+    const write = backend.writeFile.bind(backend);
+    const spy = vi.spyOn(backend, 'writeFile').mockImplementation((p, ...rest) =>
+      p.endsWith('-diagnostics.json') ? Promise.reject(new Error('disk full')) : write(p, ...rest));
+    admin.value = true;
+    try {
+      const res = await asUser(() => submitToCommunity('debate', debate(), undefined, topic, { publishDiagnosticsAck: true }));
+      expect(res.diagnostics_status).toBe('not_published');
+    } finally {
+      admin.value = false;
+      spy.mockRestore();
+    }
   });
 
   it('removes the sibling with the debate, and never serves an orphan', async () => {
