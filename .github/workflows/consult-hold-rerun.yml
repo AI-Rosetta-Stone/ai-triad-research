@@ -22,9 +22,12 @@
 # failed, tier-check removed the label, the guard stayed red). The t/2921 step is payload-INDEPENDENT for PR RESOLUTION
 # (t/2921#12): a tier-check relay/comment run carries main's sha and no PR linkage, so the step resolves every open PR
 # from repo state, per current head (t/2921#14), and re-runs failed guard runs with run_attempt <= 2. TRIGGER IDENTITY
-# (t/2921#16, Security t/2921#31): the repair triggers from ONE workflow only — tier-check, matched by name AND path;
-# an absent path fails open (the name still gates; there is no repo precedent for workflow_run.path yet). A guard
-# completion is the sweep step's trigger, not this step's, so the repair's call budget never rides the guard's completions.
+# (t/2921#16, Security t/2921#31): the repair triggers from ONE workflow only — tier-check, matched by name AND path.
+# An absent path is ACCEPTED (fail open): requiring it could silently switch the event-driven repair off if the event
+# payload ever lacks it (TL t/3067#7: the API shows the path on all of the last 100 tier-check runs; the payload itself
+# is unverified). Residual: a lookalike with no path could still take the pending concurrency slot — and the nightly run
+# is what recovers from that. A guard completion is the sweep step's trigger, not this step's, so the repair's call
+# budget never rides the guard's completions.
 #
 # DISPLACEMENT (TL t/2921#28.6): GitHub keeps at most one pending run per concurrency group and a newer pending one
 # replaces an older (documented in main-ci-monitor.yml), so a nightly schedule run CAN replace a pending tier-check scan.
@@ -169,7 +172,8 @@ jobs:
             const prRef = (wr.pull_requests || [])[0] || {};
             const logLine = (rerun, reason) => core.info(`t/1206 rerun: pr=${prRef.number} sha=${sha} rerun=${rerun} reason=${reason}`);
             // Trigger identity (t/2921#14, Security t/2921#31): the trigger must BE the guard, matched by name AND path; an
-            // absent path fails open (no repo precedent for workflow_run.path yet), the name still gates.
+            // absent path is accepted (fail open) — requiring it could silently switch the sweep off if the payload lacks it
+            // (TL t/3067#7). A lookalike with no path could take the pending slot; the nightly run recovers from that.
             const SWEEP_PATH = '.github/workflows/consult-hold-guard.yml';
             const nameOk = wr.name === 'consult-hold-guard';
             const pathOk = wr.path === undefined || wr.path === null || wr.path === SWEEP_PATH;
@@ -220,8 +224,10 @@ jobs:
     # its budget, so the replacing scan subsumes the one it replaced. Short-circuit order matters: on a schedule run the first
     # clause is true and github.event.workflow_run.name is never evaluated; on a pull_request_target run the second clause's
     # first term is false. t/3067 (Security t/2921#39): the gate also matches the trigger's workflow PATH when the payload
-    # carries it, so a lookalike workflow named tier-check cannot consume the pending concurrency slot; an absent path fails
-    # open, the same posture as the step script's identity gate.
+    # carries it, so a lookalike workflow named tier-check cannot consume the pending concurrency slot. An absent path is
+    # accepted (fail open): a lookalike with NO path could still take the pending slot, and the nightly run is what recovers
+    # from that (TL t/3067#7). Requiring the path could switch the event-driven repair off without anyone noticing if the
+    # event payload lacks it.
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'tier-check' && (github.event.workflow_run.path == null || github.event.workflow_run.path == '.github/workflows/tier-check.yml'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -292,9 +298,11 @@ jobs:
             const budgetUp = () => spend >= BUDGET;
             const wr = context.payload.workflow_run || {};
             // Trigger identity (t/2921#16, #19, Security t/2921#31): the event-driven repair triggers from ONE workflow —
-            // tier-check, matched by name AND path; an absent path fails open (no repo precedent for workflow_run.path yet,
-            // the name still gates). A guard completion is the sweep step's trigger, not this step's, so the repair's call
-            // budget never rides the guard's completions. The nightly `schedule` run is the recovery path (t/2921#19):
+            // tier-check, matched by name AND path. An absent path is accepted (fail open): requiring it could silently
+            // switch the event-driven repair off if the event payload lacks it (TL t/3067#7); a lookalike with no path could
+            // still take the pending slot, and the nightly run is what recovers from that. A guard completion is the sweep
+            // step's trigger, not this step's, so the repair's call budget never rides the guard's completions. The nightly
+            // `schedule` run is the recovery path (t/2921#19):
             // BEST-EFFORT, not assured — rotation makes it very likely every head is reached over successive scans, but the
             // GitHub cron can be throttled.
             const isSchedule = context.eventName === 'schedule';

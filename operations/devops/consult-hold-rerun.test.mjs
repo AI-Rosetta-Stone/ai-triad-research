@@ -234,7 +234,7 @@ const RELAY = { id: 900, name: 'tier-check', event: 'workflow_run', conclusion: 
 const openPr = (o = {}) => ({ number: 7, base: { ref: 'main' }, head: { sha: SHA }, labels: [], ...o });
 const shaAt = (i) => (i + 1).toString(16).padStart(4, '0') + '0'.repeat(36); // distinct 40-hex heads for fixture arrays
 async function runStale({ runs = [], prs = [openPr()], payload = RELAY, eventName = 'workflow_run', listThrows = false, prsThrow = false, rerunThrowsFor = [], rerunAborts = false, abortSignals = false, runNumber, rlRemaining = 5000, rlLimit = 5000, rlThrows = false, rlMalformed = false }) {
-  const calls = { listed: [], prs: [], rerun: [], rerunAttempts: 0, probes: 0 };
+  const calls = { listed: [], prs: [], rerun: [], rerunAttempts: 0, rerunAttemptedIds: [], probes: 0 };
   const infos = [];
   const warnings = [];
   const github = { rest: {
@@ -244,7 +244,7 @@ async function runStale({ runs = [], prs = [openPr()], payload = RELAY, eventNam
     pulls: { list: async (a) => { calls.prs.push(a); if (prsThrow) throw new Error('boom'); const per = a.per_page || 100; const page = a.page || 1; return { data: prs.slice((page - 1) * per, page * per) }; } },
     actions: {
       listWorkflowRuns: async (a) => { calls.listed.push(a); if (listThrows) throw new Error('boom'); return { data: { workflow_runs: a.head_sha ? runs.filter((r) => (r.head_sha || '') === a.head_sha) : runs } }; },
-      reRunWorkflowFailedJobs: async (a) => { calls.rerunAttempts += 1; if (rerunThrowsFor.includes(a.run_id)) throw new Error('nope'); if (rerunAborts && a.request && a.request.signal) { await new Promise((resolve) => { if (a.request.signal.aborted) resolve(); else a.request.signal.addEventListener('abort', () => resolve(), { once: true }); }); const e = new Error('The operation was aborted.'); e.name = 'AbortError'; throw e; } calls.rerun.push(a.run_id); return {}; },
+      reRunWorkflowFailedJobs: async (a) => { calls.rerunAttempts += 1; calls.rerunAttemptedIds.push(a.run_id); if (rerunThrowsFor.includes(a.run_id)) throw new Error('nope'); if (rerunAborts && a.request && a.request.signal) { await new Promise((resolve) => { if (a.request.signal.aborted) resolve(); else a.request.signal.addEventListener('abort', () => resolve(), { once: true }); }); const e = new Error('The operation was aborted.'); e.name = 'AbortError'; throw e; } calls.rerun.push(a.run_id); return {}; },
     },
   } };
   const context = { repo: { owner: 'o', repo: 'r' }, payload: eventName === 'schedule' ? {} : { workflow_run: payload }, eventName, runNumber };
@@ -520,6 +520,20 @@ test('t/3067: the #40 case — two PRs on one commit with a first POST that time
   assert.equal(r.calls.rerunAttempts, 5, 'timed-out POSTs are not repeated across the two PRs on the shared head');
   assert.equal(r.calls.rerun.length, 0, 'nothing is confirmed when every POST times out');
   assert.equal(r.warnings.filter((w) => /timed out after 15000 ms; outcome UNKNOWN/.test(w)).length, 5, 'five UNKNOWNs, not ten');
+});
+
+// t/3067#7 (TL t/3067#7.2, DevOps Lead t/3067#6.2): the per-head cap of five HIDES the run-id check when a head has
+// five or more eligible runs — the first PR spends the whole cap, so the second cannot POST even with `seen` removed.
+// With ONE eligible run the cap never binds: only the scan-wide `seen` set keeps the second PR from re-POSTing the same
+// run id after the first POST's outcome is UNKNOWN. This test pins `seen` itself, not the cap.
+test('t/3067#7: one stale run on two PRs sharing a head is attempted exactly once — pins `seen`, not the cap', async () => {
+  const prs = [openPr({ number: 101, head: { sha: SHA } }), openPr({ number: 102, head: { sha: SHA } })];
+  const runs = [guardRun({ id: 901, head_sha: SHA, run_attempt: 1 })];
+  const r = await runStale({ prs, runs, runNumber: 1, abortSignals: true, rerunAborts: true });
+  assert.deepEqual(r.calls.rerunAttemptedIds, [901], 'the exact run id is attempted exactly once across the two PRs');
+  assert.equal(r.calls.rerunAttempts, 1, 'a timed-out POST is not repeated in this scan');
+  assert.equal(r.calls.rerun.length, 0, 'nothing is confirmed when the only POST times out');
+  assert.equal(r.warnings.filter((w) => /timed out after 15000 ms; outcome UNKNOWN/.test(w)).length, 1, 'one UNKNOWN, not two');
 });
 
 test('t/3067: the deadline stops the open-PR walk mid-pagination and the WARN says the PR list is incomplete (#36.1)', async () => {
