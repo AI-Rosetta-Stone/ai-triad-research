@@ -350,3 +350,48 @@ test('real report before and after a prompt camp literal goes up', () => {
     rmSync(scratch, { recursive: true, force: true });
   }
 });
+
+test('real report no-git fallback, missing input, and valid zero use the real counter', { timeout: 300000 }, () => {
+  const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+  const scratch = mkdtempSync(path.join(tmpdir(), 'camp-content-real-report-'));
+
+  try {
+    for (const dir of [
+      'lib/topic', 'lib/prompts', 'scripts', 'operations/devops',
+      'tests/baselines', 'lib/eslint-rules', 'research/comp-linguist/docs',
+      'taxonomy-editor/src', 'summary-viewer/src', 'workflow-app', 'taxonomy/schemas',
+    ]) mkdirSync(path.join(scratch, dir), { recursive: true });
+
+    for (const file of [
+      'lib/topic/builtin-ai-manifest.json', 'ai-usages.json', 'ai-models.json',
+      'package.json', 'pnpm-workspace.yaml',
+      'operations/devops/count-content-camp-literals.mjs',
+      'operations/devops/camp-literal-report.mjs',
+      'operations/devops/camp-literal-baseline-total.mjs',
+      'operations/devops/topic-wrapper-row.mjs',
+    ]) cpSync(path.join(repo, file), path.join(scratch, file));
+
+    writeFileSync(path.join(scratch, 'lib/prompts/voice.prompt'), 'Neutral prompt');
+    writeFileSync(path.join(scratch, 'tests/baselines/content-camp-literals.json'), JSON.stringify({ total: 0 }));
+    writeFileSync(path.join(scratch, 'lib/eslint-rules/camp-literal-baseline.json'), JSON.stringify({ 'lib/stub.ts': 0 }));
+    writeFileSync(path.join(scratch, 'lib/eslint-rules/generate-camp-literal-baseline.mjs'), 'console.log(JSON.stringify({ total: 0 }));\n');
+    writeFileSync(path.join(scratch, 'lib/eslint-rules/count-topic-wrappers.mjs'), 'console.log(JSON.stringify({ total: 0, wrappers: [], byArea: {}, skipped: [], perFile: {} }));\n');
+    writeFileSync(path.join(scratch, 'tests/baselines/camp-literals.json'), JSON.stringify({ totals: { total: 0 } }));
+    writeFileSync(path.join(scratch, 'research/comp-linguist/docs/camp-literal-baseline.json'), JSON.stringify({ total_code: 0 }));
+
+    const env = { ...process.env };
+
+    const zero = spawnSync(process.execPath, ['operations/devops/camp-literal-report.mjs'], { cwd: scratch, encoding: 'utf8', timeout: 300000, env });
+    assert.equal(zero.status, 0, zero.stderr);
+    assert.match(zero.stdout, /::warning::t\/1956 camp-literal counter node emitted a visible warning.*\.git was missing/);
+    assert.match(zero.stdout, /\| Content files \| 0 \| 0 \| \+0 \| unchanged \|/);
+
+    rmSync(path.join(scratch, 'lib/topic/builtin-ai-manifest.json'));
+    const missing = spawnSync(process.execPath, ['operations/devops/camp-literal-report.mjs'], { cwd: scratch, encoding: 'utf8', timeout: 300000, env });
+    assert.equal(missing.status, 0, missing.stderr);
+    assert.match(missing.stdout, /::warning::t\/1956 camp-literal count Content files could not run/);
+    assert.match(missing.stdout, /\| Content files \| \| \| \| could not run:/);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
