@@ -74,9 +74,10 @@ describe('allowlistStore (t/3497)', () => {
     expect(await getEntries()).toEqual([]);
     expect(await isAllowlisted('anyone')).toBe(false);
     expect(serverWarn).toHaveBeenCalledWith(
-      expect.objectContaining({ cause: 'admin-allowlist-unreadable' }),
+      expect.objectContaining({ cause: 'admin-allowlist-absent' }),
       expect.any(String),
     );
+    expect(serverWarn).not.toHaveBeenCalledWith(expect.objectContaining({ cause: 'admin-allowlist-unreadable' }), expect.any(String));
   });
 
   it('corrupt JSON → fail-CLOSED to [] + WARN', async () => {
