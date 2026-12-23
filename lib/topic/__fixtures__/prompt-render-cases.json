@@ -40,6 +40,9 @@
         "solar": "shown on a page"
       },
       "unmarked": "never read",
+      "guide": {
+        "wind": "Guide for wind."
+      },
       "listed": {
         "solar": [
           "a",
@@ -67,8 +70,12 @@
     },
     "campBlock": {
       "kind": "byKey",
-      "ifAbsent": "neutral",
-      "neutralStyle": "bullet-label-prefix",
+      "ifAbsent": "derived",
+      "neutralStyle": {
+        "graph-query": "bullet-label-prefix",
+        "taxonomy-proposal": "bullet-key-prefix",
+        "triad-dialogue-synthesis": "bullet-label-key"
+      },
       "promptInput": true
     },
     "needed": {
@@ -99,6 +106,17 @@
     "listed": {
       "kind": "byKey",
       "ifAbsent": "omit",
+      "promptInput": true
+    },
+    "guide": {
+      "kind": "byKey",
+      "ifAbsent": "derived",
+      "neutralStyle": "camp-description",
+      "promptInput": true
+    },
+    "styleless": {
+      "kind": "byKey",
+      "ifAbsent": "derived",
       "promptInput": true
     }
   },
@@ -154,7 +172,7 @@
     {
       "name": "camp list: bullet-label-prefix",
       "template": "{{CAMP_LIST:bullet-label-prefix}}\n",
-      "expected": "- **Solar** (sol-): Backs solar first.\n- **Wind** (win-): Backs wind first.\n- **Tidal** (tid-): Backs tidal first.\n"
+      "expected": "- **solar** (prefix `sol-`): Backs solar first.\n- **wind** (prefix `win-`): Backs wind first.\n- **tidal** (prefix `tid-`): Backs tidal first.\n"
     },
     {
       "name": "camp list: bullet-key-prefix",
@@ -327,6 +345,46 @@
       "context": { "wording": { "voice": { "solar": ["a", "b\uE000"] } } },
       "template": "plain",
       "errorCode": "template_reserved_character"
+    },
+    {
+      "name": "campBlock is derived in the style of the key it is read for",
+      "template": "{{SLOT:campBlock:triad-dialogue-synthesis}}",
+      "expected": "- **Solar** (solar): Backs solar first.\n- **Wind** (wind): Backs wind first.\n- **Tidal** (tidal): Backs tidal first."
+    },
+    {
+      "name": "campBlock for a key with no style is refused, never empty",
+      "template": "a\n{{SLOT:campBlock:unstyled}}\nb\n",
+      "errorCode": "template_required_slot_missing"
+    },
+    {
+      "name": "a derived camp slot the pack lacks is the camp's manifest description",
+      "template": "{{SLOT:guide:solar}}",
+      "expected": "Backs solar first."
+    },
+    {
+      "name": "a derived camp slot the pack supplies wins over the description",
+      "template": "{{SLOT:guide:wind}}",
+      "expected": "Guide for wind."
+    },
+    {
+      "name": "a derived camp slot is derived in CAMP:slot, camp by camp",
+      "template": "{{EACH_CAMP:begin:comma}}[{{CAMP:slot:guide}}]{{EACH_CAMP:end}}",
+      "expected": "[Backs solar first.], [Guide for wind.], [Backs tidal first.]"
+    },
+    {
+      "name": "a derived camp slot read without a camp key is refused",
+      "template": "{{SLOT:guide}}",
+      "errorCode": "template_required_slot_missing"
+    },
+    {
+      "name": "a derived slot with no style is refused in SLOT",
+      "template": "{{SLOT:styleless:solar}}",
+      "errorCode": "template_required_slot_missing"
+    },
+    {
+      "name": "a derived slot with no style is refused in CAMP:slot",
+      "template": "{{EACH_CAMP:begin}}{{CAMP:slot:styleless}}{{EACH_CAMP:end}}",
+      "errorCode": "template_required_slot_missing"
     }
   ]
 }

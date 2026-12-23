@@ -35,9 +35,9 @@ export interface RenderContext {
 }
 export interface RenderRegistryEntry {
   kind: 'text' | 'list' | 'byKey' | 'records';
-  ifAbsent: 'omit' | 'neutral' | 'derived';
-  /** For 'neutral': the CAMP_LIST style that builds the text from the manifest. */
-  neutralStyle?: string;
+  ifAbsent: 'omit' | 'derived';
+  /** For 'derived': how the text is built from the manifest (t/2744#11): a CAMP_LIST style or 'camp-description' (the keyed camp's description), one for the slot or one per key. */
+  neutralStyle?: string | Readonly<Record<string, string>>;
   required?: boolean;
   /** The slot's text goes into a model prompt. A template may read only such a slot; an entry without the field is refused (t/2744#9). */
   promptInput?: boolean;
@@ -100,6 +100,9 @@ interface Env {
   camps: readonly RenderCamp[];
 }
 
+/** The neutralStyle that derives a camp's text from its manifest description. */
+const CAMP_DESCRIPTION = 'camp-description';
+
 const campLines = (env: Env, style: string): string => env.camps.map(LIST_STYLES[style]).join('\n');
 
 /** A byKey/text/list slot's value as the pack supplied it, or null when it did not (or the shape is wrong). */
@@ -118,6 +121,17 @@ function campKeyText(v: unknown, key: string | undefined): string | null {
   return typeof text === 'string' ? text : null;
 }
 
+/** The text of a 'derived' slot the pack does not supply, built from the manifest. Never nothing: a slot with no way to build it is refused (t/2744#11). */
+function derivedSlotValue(camps: readonly RenderCamp[], def: RenderRegistryEntry, id: string, key: string | undefined, promptName: string): string {
+  const styles = def.neutralStyle;
+  const style = typeof styles === 'string' ? styles : key && styles && Object.hasOwn(styles, key) ? styles[key] : undefined;
+  if (style === CAMP_DESCRIPTION) {
+    const description = camps.find((c) => c.key === key)?.description;
+    if (description?.trim()) return description;
+  } else if (style && Object.hasOwn(LIST_STYLES, style)) return camps.map(LIST_STYLES[style]).join('\n');
+  return fail(TEMPLATE_REQUIRED_SLOT_MISSING, `The topic's wording has no value for slot '${id}', and none can be derived from the manifest.`, promptName);
+}
+
 /** A template reads only a slot marked promptInput: page copy and validation data never reach a model (t/2744#9). Fail closed. */
 function assertPromptSlot(def: RenderRegistryEntry, token: string, promptName: string): void {
   if (def.promptInput !== true) fail(TEMPLATE_UNKNOWN_TOKEN, `${token} reads a slot that is not a prompt input.`, promptName);
@@ -134,8 +148,7 @@ function resolveSlot(env: Env, args: string[], token: string): string | null {
   const have = suppliedSlotValue(env, id, def.kind, key);
   if (have !== null) return have;
   if (def.required) fail(TEMPLATE_REQUIRED_SLOT_MISSING, `The topic's wording has no value for required slot '${id}'.`, env.promptName);
-  if (def.ifAbsent === 'neutral' && def.neutralStyle && Object.hasOwn(LIST_STYLES, def.neutralStyle)) return campLines(env, def.neutralStyle);
-  return null;
+  return def.ifAbsent === 'derived' ? derivedSlotValue(env.camps, def, id, key, env.promptName) : null;
 }
 
 /** The value of one reserved platform token, or null for an omitted slot. */
@@ -197,7 +210,7 @@ export function renderPromptTemplate(template: string, opts: RenderOptions): Ren
         const entry = rest === undefined ? undefined : registryEntry(rest);
         if (!rest || !entry || entry.kind !== 'byKey') fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown camp slot in ${token}.`, promptName);
         assertPromptSlot(entry, token, promptName);
-        return campKeyText(wording?.[rest], c.key) ?? '';
+        return campKeyText(wording?.[rest], c.key) ?? (entry.ifAbsent === 'derived' ? derivedSlotValue(camps, entry, rest, c.key, promptName) : '');
       }
       default: return fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown camp field '${field}' in ${token}.`, promptName);
     }

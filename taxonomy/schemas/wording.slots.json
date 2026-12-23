@@ -83,14 +83,16 @@
       "kind": "byKey",
       "keys": "camps",
       "promptInput": true,
-      "ifAbsent": "derived"
+      "ifAbsent": "derived",
+      "neutralStyle": "camp-description"
     },
     {
       "id": "campWorldview",
       "kind": "byKey",
       "keys": "camps",
       "promptInput": true,
-      "ifAbsent": "derived"
+      "ifAbsent": "derived",
+      "neutralStyle": "camp-description"
     },
     {
       "id": "steelmanVocabulary",
@@ -131,7 +133,13 @@
       "partial": true,
       "promptInput": true,
       "neverAuthored": true,
-      "ifAbsent": "derived"
+      "ifAbsent": "derived",
+      "neutralStyle": {
+        "graph-query": "bullet-label-prefix",
+        "ingestion-priority": "bullet-label-prefix",
+        "taxonomy-proposal": "bullet-key-prefix",
+        "triad-dialogue-synthesis": "bullet-label-key"
+      }
     },
     {
       "id": "workedExamples",
