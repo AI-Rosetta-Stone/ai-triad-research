@@ -15,7 +15,6 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { CalibrationDataPoint } from './schema.js';
-import { BEHAVIOUR_REVISION } from './behaviourRevision.generated.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 
 // ── File I/O ────────────────────────────────────────────────
@@ -41,7 +40,7 @@ import { getGlobalRecorder } from '../../flight-recorder/index.js';
  * legitimate recovery, not silent loss (contrast t/1626). No throw, no
  * ActionableError; this path must never fail a debate write.
  */
-function captureRunProvenance(): { config_revision: string; working_tree_state: 'clean' | 'dirty' | 'unknown'; behaviour_revision: string } {
+function captureRunProvenance(behaviourRevision: string): { config_revision: string; working_tree_state: 'clean' | 'dirty' | 'unknown'; behaviour_revision: string } {
   // Resolve relative to this file — use import.meta.url for ESM compatibility (mirrors captureSnapshot).
   // This module lives in lib/debate/calibrationLogger/, so calibration-config.json (in lib/debate/)
   // is one directory up.
@@ -85,9 +84,8 @@ function captureRunProvenance(): { config_revision: string; working_tree_state: 
     }
   }
 
-  // behaviour_revision is a build-time constant (imported at module load) — no I/O at log time.
-  // Works identically in server/Azure builds where source files are absent (t/4166).
-  return { config_revision, working_tree_state, behaviour_revision: BEHAVIOUR_REVISION };
+  // behaviour_revision is the caller's: the platform revision composed with the debate topic's prompt inputs (t/2821, topicRevision.ts).
+  return { config_revision, working_tree_state, behaviour_revision: behaviourRevision };
 }
 
 /**
@@ -107,6 +105,7 @@ function isSyntheticRun(): boolean {
 export function appendCalibrationLog(
   dataPoint: CalibrationDataPoint,
   dataRoot: string,
+  behaviourRevision: string,
 ): void {
   // Synthetic detection: explicit field on the data point OR the harness env var (t/1770).
   const synthetic = dataPoint.synthetic === true || isSyntheticRun();
@@ -117,7 +116,7 @@ export function appendCalibrationLog(
   // keep core/ entry shape stable (back-compat with the 16k existing entries).
   const stamped: CalibrationDataPoint = {
     ...dataPoint,
-    ...captureRunProvenance(),
+    ...captureRunProvenance(behaviourRevision),
     ...(synthetic ? { synthetic: true } : {}),
   };
 
