@@ -665,6 +665,71 @@ exit 0
         $res.Out | Should -Not -Match 't/2656|CONSULTED'
     }
 
+    It 'Windows: (Lead t/2916#23) the CHECKED-IN hook run whole refuses every bad trust or probe answer: only the programs it calls are stand-ins' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        # The hook calls /usr/bin/cygpath by absolute path, so no PATH or function trick reaches it. A private copy of Git's runtime has its own
+        # /usr/bin: there cygpath is a stand-in, and the hook file is copied byte for byte and run whole.
+        # $script:Sh is <git>/bin/sh.exe or <git>/usr/bin/sh.exe: take whichever directory holds the runtime.
+        $usrBin = @((Split-Path $script:Sh -Parent), (Join-Path (Split-Path (Split-Path $script:Sh -Parent) -Parent) 'usr/bin')) |
+            Where-Object { Test-Path (Join-Path $_ 'cygpath.exe') } | Select-Object -First 1
+        if (-not $usrBin) { Set-ItResult -Skipped -Because "no Git usr/bin to copy beside $($script:Sh)"; return }
+        $gitRoot = Split-Path (Split-Path $usrBin -Parent) -Parent
+        $root = New-TempDir 't2656-msysroot'
+        New-Item -ItemType Directory -Path "$root/usr/bin", "$root/etc", "$root/tmp" | Out-Null
+        Get-ChildItem -LiteralPath $usrBin -File | Where-Object Name -ne 'cygpath.exe' | Copy-Item -Destination "$root/usr/bin"
+        Copy-Item (Join-Path $gitRoot 'etc/fstab') "$root/etc"
+        [IO.File]::WriteAllText("$root/usr/bin/cygpath", "#!/bin/sh`necho `"`$STUB_SYSDIR`"`n")
+        # a new repo per run: a repo the hook already passed once is not tested again (delta run)
+        $newRepo = { $r = New-ScratchRepo; New-Item -ItemType Directory -Path "$r/rel" | Out-Null; $r }
+        $sysDir = New-TempDir 't2656-sys'
+        $pf = New-TempDir 't2656-pf'
+        New-Item -ItemType Directory -Path "$pf/PowerShell/7" | Out-Null
+        $reg = { param($Line, $Exit = 0) "#!/bin/sh`nprintf '%s\n' '$Line'`nexit $Exit`n" }
+        $good = "    ProgramFilesDir    REG_SZ    $pf"
+        $sys = ConvertTo-MsysPath $sysDir
+        $cases = @(
+            @{ Name = 'control: REG_SZ, reports 7, exit 0'; Line = $good; Accept = $true }
+            @{ Name = 'another registry type carrying a drive path'; Line = "    ProgramFilesDir    REG_EXPAND_SZ    $pf" }
+            @{ Name = 'a bare drive path with no REG_SZ line'; Line = "$pf" }
+            @{ Name = 'reg.exe fails but still prints a good line'; Line = $good; RegExit = 1 }
+            @{ Name = 'a relative system directory holding a reg.exe'; Line = $good; SysDir = 'rel' }
+            @{ Name = 'the candidate reports 5'; Line = $good; Body = 'echo 5' }
+            @{ Name = 'the candidate reports 70'; Line = $good; Body = 'echo 70' }
+            @{ Name = 'a FAILING probe that still prints 7'; Line = $good; Body = "echo 7`nexit 3" }
+        )
+        $realSh = $script:Sh
+        try {
+            $script:Sh = "$root/usr/bin/sh.exe"
+            foreach ($c in $cases) {
+                $repo = & $newRepo
+                $body = $c.Body ?? 'echo 7'
+                [IO.File]::WriteAllText("$pf/PowerShell/7/pwsh.exe", "#!/bin/sh`n$body`n")
+                $text = & $reg $c.Line ($c.RegExit ?? 0)
+                [IO.File]::WriteAllText("$sysDir/reg.exe", $text)
+                [IO.File]::WriteAllText("$repo/rel/reg.exe", $text)
+                $res = Invoke-Checks $repo (Get-PathWithout 'pwsh') @{ STUB_SYSDIR = ($c.SysDir ?? $sys); AITRIAD_TEST_LOG = (Join-Path $root 'log.txt') }
+                if ($c.Accept) {
+                    $res.Out | Should -Match 'discovered PowerShell 7 at' -Because "$($c.Name): $($res.Out)"
+                    $res.Code | Should -Be 0 -Because $c.Name
+                } else {
+                    $res.Out | Should -Match 'no verified PowerShell 7 installation was found' -Because "$($c.Name): $($res.Out)"
+                    $res.Out | Should -Not -Match 'discovered PowerShell 7 at' -Because $c.Name
+                    $res.Code | Should -Be 1 -Because $c.Name
+                }
+            }
+            [IO.File]::WriteAllText("$pf/PowerShell/7/pwsh.exe", "#!/bin/sh`necho 7`n")
+            [IO.File]::WriteAllText("$sysDir/reg.exe", (& $reg $good))
+            $repo = & $newRepo
+            $zero = Invoke-Checks $repo (Get-PathWithout 'pwsh') @{ STUB_SYSDIR = $sys; AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT = '0'; AITRIAD_TEST_LOG = (Join-Path $root 'log.txt') }
+            $zero.Out | Should -Match "AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT='0' is not a positive integer; using 20s"
+            # non-Windows: bash keeps an inherited OSTYPE, so the hook takes its other arm with the same good answers
+            $repo = & $newRepo
+            $other = Invoke-Checks $repo (Get-PathWithout 'pwsh') @{ STUB_SYSDIR = $sys; OSTYPE = 'linux-gnu'; AITRIAD_TEST_LOG = (Join-Path $root 'log.txt') }
+            $other.Out | Should -Not -Match 't/2656' -Because $other.Out
+            $other.Code | Should -Be 1 -Because $other.Out
+        } finally { $script:Sh = $realSh }
+    }
+
     It 'Windows: a failing coreutils timeout (exit 125) fails closed' {
         if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
         $r = New-ScratchRepo
