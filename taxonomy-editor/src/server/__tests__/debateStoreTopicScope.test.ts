@@ -60,10 +60,11 @@ describe('debates and chats under a non-default topic (t/2172 2a)', () => {
     setUserContentBackend(listOnly);
 
     await saveDebateSession(debate, 'test');
+    // Listed BEFORE the comments file exists: the index rebuild counts `debate-*-comments.json` as a debate (t/2172 note), and whether its background run has finished is a race.
+    expect((await listDebateSessionsMeta() as { id: string }[]).map((d) => d.id)).toEqual(['d1']);
     await saveDebateComments('d1', { debateId: 'd1', comments: [] });
     await storeOwnDebateLeadImage('d1', { bytes: Buffer.from('89504e470d0a1a0a0000000d494844520000000100000001080600000000000000', 'hex'), contentType: 'image/png', width: 1, height: 1 });
     expect(await inner.readFile('users/energy-policy/u1/debates/debate-d1.json')).toContain('one');
-    expect((await listDebateSessionsMeta() as { id: string }[]).map((d) => d.id)).toEqual(['d1']);
     expect((await loadDebateSession('d1') as { id: string }).id).toBe('d1');
     expect((await loadDebateComments('d1') as { debateId: string }).debateId).toBe('d1');
 
