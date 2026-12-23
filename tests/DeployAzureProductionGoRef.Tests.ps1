@@ -35,6 +35,7 @@ BeforeAll {
             $summary = Join-Path $dir 'summary.md'
             $stepFile = Join-Path $dir 'step.ps1'
             Set-Content -LiteralPath $stepFile -Value $script:RunScript -Encoding utf8
+            $savedSummary = $env:GITHUB_STEP_SUMMARY
             $env:GO_REF = $GoRef; $env:DEPLOY_SHA = $InputSha; $env:GITHUB_STEP_SUMMARY = $summary
             Push-Location $script:Root   # the step dot-sources ./operations/devops/Get-DeployAgeVerdict.ps1 from the workspace root
             try {
@@ -43,7 +44,9 @@ BeforeAll {
             } finally { Pop-Location }
             [pscustomobject]@{ ExitCode = $code; Output = ($out -join "`n"); Summary = $(if (Test-Path -LiteralPath $summary) { Get-Content -Raw -LiteralPath $summary } else { '' }) }
         } finally {
-            Remove-Item Env:GO_REF, Env:DEPLOY_SHA, Env:GITHUB_STEP_SUMMARY -ErrorAction SilentlyContinue
+            Remove-Item Env:GO_REF, Env:DEPLOY_SHA -ErrorAction SilentlyContinue
+            # t/2936: Pester shares one process, so give the runner its step-summary variable back (a $null assignment deletes it, which restores "was absent").
+            $env:GITHUB_STEP_SUMMARY = $savedSummary
             Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
         }
     }

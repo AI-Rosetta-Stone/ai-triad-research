@@ -97,11 +97,14 @@ Describe 'Test-SignInSecretExpiry.ps1 shim' -Tag 'config' {
     BeforeEach {
         $script:Out = Join-Path ([System.IO.Path]::GetTempPath()) "sse-$([guid]::NewGuid()).json"
         $env:GITHUB_OUTPUT = $null
+        $script:SavedSummary = $env:GITHUB_STEP_SUMMARY
         $env:GITHUB_STEP_SUMMARY = $null
     }
     AfterEach {
         Remove-Item -LiteralPath $script:Out -ErrorAction SilentlyContinue
         Remove-Item Function:\az -ErrorAction SilentlyContinue
+        # t/2936: Pester shares one process, so give the runner its step-summary variable back (a $null assignment deletes it, which restores "was absent").
+        $env:GITHUB_STEP_SUMMARY = $script:SavedSummary
     }
 
     It 'reports UNREADABLE (with the Graph-permission hint) when az is denied' {

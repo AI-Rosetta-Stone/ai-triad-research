@@ -153,9 +153,9 @@ Describe 'the recorded-go step refuses or passes (TL, PR #5801)' {
             $f = Join-Path ([IO.Path]::GetTempPath()) "go-step-$([guid]::NewGuid()).sh"
             $sum = Join-Path ([IO.Path]::GetTempPath()) "go-sum-$([guid]::NewGuid()).md"
             Set-Content -LiteralPath $f -Value $script:GoScript -NoNewline
-            $env:APPLY = $Apply; $env:GO_REF = $GoRef; $env:RUN_SHA = $Sha; $env:GITHUB_STEP_SUMMARY = $sum
+            $env:APPLY = $Apply; $env:GO_REF = $GoRef; $env:RUN_SHA = $Sha; $savedSummary = $env:GITHUB_STEP_SUMMARY; $env:GITHUB_STEP_SUMMARY = $sum
             try { $out = & $script:Bash.Source $f 2>&1; [pscustomobject]@{ Exit = $LASTEXITCODE; Out = ($out -join "`n"); Summary = if (Test-Path $sum) { Get-Content -Raw $sum } else { '' } } }
-            finally { Remove-Item $f, $sum -ErrorAction SilentlyContinue; $env:APPLY = $null; $env:GO_REF = $null; $env:RUN_SHA = $null; $env:GITHUB_STEP_SUMMARY = $null }
+            finally { Remove-Item $f, $sum -ErrorAction SilentlyContinue; $env:APPLY = $null; $env:GO_REF = $null; $env:RUN_SHA = $null; $env:GITHUB_STEP_SUMMARY = $savedSummary } # t/2936: restore, Pester shares one process
         }
     }
     It 'extracts the step script' { $script:GoScript | Should -Match 'GO_REF' }

@@ -719,13 +719,14 @@ Describe 'The run-time -DeactivatePrevious reminder (t/832, TL p/9#842)' -Tag 'd
         $line = ($script:WrapperText -split "\r?\n" | Where-Object { $_ -match '^if \(\$DeactivatePrevious\) \{ \$null = Write-DeactivatePreviousWarning \}\s*$' })
         $script:WrapperLine = @($line)
         function script:RunWrapperLine([bool]$Switch, [string]$Summary) {
+            $savedSummary = $env:GITHUB_STEP_SUMMARY
             $env:GITHUB_STEP_SUMMARY = $Summary
             try {
                 $DeactivatePrevious = $Switch   # the script's own parameter name
                 $w = $null
                 $out = & ([scriptblock]::Create($script:WrapperLine[0])) 3>&1
                 , @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
-            } finally { $env:GITHUB_STEP_SUMMARY = $null }
+            } finally { $env:GITHUB_STEP_SUMMARY = $savedSummary } # t/2936: restore, Pester shares one process
         }
     }
     BeforeEach { $script:SavedEap = $ErrorActionPreference; $ErrorActionPreference = 'Stop' }

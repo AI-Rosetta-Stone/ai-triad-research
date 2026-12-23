@@ -59,6 +59,7 @@ function git {
 exit $LASTEXITCODE
 '@
             $env:PROD_REV = $ProdRev; $env:INPUT_SHA = $InputSha; $env:SKIP_AGE_GUARD = $SkipAgeGuard; $env:GO_REF = $GoRef
+            $savedSummary = $env:GITHUB_STEP_SUMMARY
             $env:GITHUB_STEP_SUMMARY = $summary; $env:CONTAINER_APP_NAME = 'x'
             Push-Location $script:Root
             try {
@@ -67,7 +68,9 @@ exit $LASTEXITCODE
             } finally { Pop-Location }
             return [pscustomobject]@{ ExitCode = $code; Output = ($out -join "`n"); Summary = $(if (Test-Path -LiteralPath $summary) { Get-Content -Raw -LiteralPath $summary } else { '' }) }
         } finally {
-            Remove-Item Env:PROD_REV, Env:INPUT_SHA, Env:SKIP_AGE_GUARD, Env:GO_REF, Env:GITHUB_STEP_SUMMARY, Env:CONTAINER_APP_NAME -ErrorAction SilentlyContinue
+            Remove-Item Env:PROD_REV, Env:INPUT_SHA, Env:SKIP_AGE_GUARD, Env:GO_REF, Env:CONTAINER_APP_NAME -ErrorAction SilentlyContinue
+            # t/2936: Pester shares one process, so give the runner its step-summary variable back (a $null assignment deletes it, which restores "was absent").
+            $env:GITHUB_STEP_SUMMARY = $savedSummary
             Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
