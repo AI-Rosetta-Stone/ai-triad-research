@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+﻿# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
 # Steps of Invoke-TaxonomyProposal (t/3910 complexity refactor). Behaviour is pinned by
@@ -620,7 +620,7 @@ function Resolve-TaxonomyProposalOutputPath {
 
 # Writes the proposal file to $OutputFile (already resolved) and returns its path.
 function Save-TaxonomyProposalFile {
-    param([string]$RepoRoot, [string]$OutputFile, [string]$Model, [hashtable]$HealthData, $Proposals)
+    param([string]$RepoRoot, [string]$OutputFile, [string]$Model, [Parameter(Mandatory)][string]$TopicId, [hashtable]$HealthData, $Proposals)
     Write-Step "Writing proposal file"
 
     $ProposalsDir = Split-Path -Parent $OutputFile
@@ -633,7 +633,7 @@ function Save-TaxonomyProposalFile {
         generated_at     = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ssZ')
         model            = $Model
         # t/2975 (PA t/2075#38 condition 3): the topic the proposals are for; a file without it is the AI topic's.
-        topic_id         = [string](Get-AITriadTopicManifest -DataRoot (Get-DataRoot))['topic']['id']
+        topic_id         = $TopicId
         taxonomy_version = $HealthData.TaxonomyVersion
         summary_count    = $HealthData.SummaryCount
         proposals        = $Proposals
