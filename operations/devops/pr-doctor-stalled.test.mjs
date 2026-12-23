@@ -13,9 +13,10 @@ import {
   afterSend, beforeSend, digestDue, digestParts, digestProblem, easternDayHour, entryOf, entryText, isStalled, lastActivity, planDigest, reviewState,
 } from './pr-doctor-stalled.mjs';
 import { boundedGh } from './pr-doctor-stalled-run.mjs';
+import { runDeadlineMs } from './pr-doctor-limits.mjs';
 import { listOpenPrs } from './pr-facts.mjs';
 import { ledgerProblem, COLLABORATORS } from './pr-doctor-decide.mjs';
-import { parseArgs, run } from './pr-doctor-sweep.mjs';
+import { loadLedger, makeGh, parseArgs, run } from './pr-doctor-sweep.mjs';
 import { makeAppRun, SENDER } from './stuck-pr-ping.mjs';
 import http from 'node:http';
 
@@ -199,6 +200,7 @@ function fakeGh(prs, calls = []) {
   return (args) => {
     const a = args.join(' ');
     calls.push(a);
+    if (a === 'api rate_limit') return JSON.stringify({ resources: { core: { remaining: 5000, limit: 5000, reset: 0 } } });
     assert.doesNotMatch(a, / -X |--method|enqueuePullRequest|\/labels|mutation/);   // reads only
     if (a.includes('pulls?state=open')) {
       const rows = prs.map((p) => ({ number: p.number, draft: p.draft, head: { sha: HEAD, ref: `feat/x-${p.number}`, repo: { full_name: p.fork ? 'someone/fork' : 'AI-Rosetta-Stone/ai-triad-research' } } }));
@@ -391,12 +393,83 @@ test('the call limit and a rate limit leave PRs unread, never listed as unreadab
   assert.deepEqual(limited.ledger.digest.unread, [101, 102]);
 });
 
+const limit = (remaining) => JSON.stringify({ resources: { core: { remaining, limit: 5000, reset: 0 } } });
+
 test('a refused API budget is said, and the list stays due', async () => {
-  let n = 0;
-  const r = await sweep({ prs: drafts(1), budget: async (need) => { n += 1; if (need === 300) throw new Error('REFUSED: budget'); } });
+  const inner = fakeGh(drafts(1));
+  const r = await sweep({ gh: (args, o) => (args.join(' ') === 'api rate_limit' ? limit(10) : inner(args, o)) });
   assert.equal(r.code, 1);
   assert.match(r.sent[0].body, /could NOT be made/);
   assert.equal(r.ledger.digest.listed, false);
+});
+
+test('a stalled budget probe is cut off by the time left, and said', async () => {
+  let t = NOW;
+  const timeouts = [];
+  const inner = fakeGh(drafts(1));
+  const gh = (args, o) => {
+    if (args.join(' ') !== 'api rate_limit') return inner(args, o);
+    timeouts.push(o?.timeoutMs);
+    t += o?.timeoutMs ?? 3600000;   // hangs until the timeout it was given
+    throw Object.assign(new Error('spawnSync gh ETIMEDOUT'), { code: 'ETIMEDOUT' });
+  };
+  const r = await sweep({ gh, clock: () => t });
+  assert.deepEqual(timeouts, [60000]);
+  assert.match(r.sent[0].body, /could NOT be made/);
+});
+
+test('makeGh hands the time limit to the gh process', () => {
+  const seen = [];
+  const gh = makeGh(null, {}, (cmd, args, o) => { seen.push(o.timeout); return '[]'; });
+  gh(['api', 'x'], { timeoutMs: 12345 });
+  gh(['api', 'x']);
+  assert.deepEqual(seen, [12345, 60000]);
+});
+
+test('no failure notice is sent after the run budget; it is owed and sent first by the next run', async () => {
+  let t = NOW;
+  const boom = () => { t += 16 * 60000; throw new Error('gh broke'); };   // the sweep itself fails, late
+  const first = await sweep({ gh: boom, clock: () => t });
+  assert.ok(t > runDeadlineMs(NOW));
+  assert.equal(first.sent.length, 0);
+  assert.deepEqual(first.ledger.digest.owed, { code: 'list', day: '2026-12-23' });
+  assert.match(first.logs.join('\n'), /no time is left in this run; the notice is owed/);
+  const tomorrow = await sweep({ prs: [], ledger: first.ledger, now: NOW + 24 * 3600000 });
+  assert.match(tomorrow.sent[0].body, /could NOT be made[\s\S]*on 2026-12-23|on 2026-12-23/);
+  assert.equal(tomorrow.ledger.digest.owed, undefined);
+});
+
+test('the stage failure path does not send after the run budget either', async () => {
+  let t = NOW;
+  const inner = fakeGh(drafts(1));
+  const gh = (args, o) => { if (args.join(' ') === 'api rate_limit') { t += 16 * 60000; return limit(10); } return inner(args, o); };
+  const r = await sweep({ gh, clock: () => t });
+  assert.equal(r.sent.length, 0);
+  assert.equal(r.ledger.digest.owed.code, 'stage');
+});
+
+test('more than 500 unread and pending PRs keep the ledger valid, and the doctor still runs with the flag off', async () => {
+  const first = await sweep({ prs: drafts(900) });
+  assert.ok(first.ledger.digest.unread.length > 500, String(first.ledger.digest.unread.length));
+  assert.equal(digestProblem(first.ledger.digest), null);
+  const many = { ...first.ledger, digest: { ...first.ledger.digest, pending: entriesOf(700) } };
+  assert.equal(ledgerProblem(many), null);
+  const off = await sweep({ prs: [ghPr(5, { reviews: [['Second Opinion', 'Changes requested', hoursAgo(30)]] })], args: ['--send-pings'], ledger: many });
+  assert.equal(off.code, 0);
+  assert.equal(off.sent.length, 1);   // the ordinary owner ping
+  assert.equal(off.ledger.digest.unread.length, first.ledger.digest.unread.length);
+  const next = await sweep({ prs: drafts(900), ledger: off.ledger, now: NOW + 1800000 });
+  assert.ok(next.ledger.digest.unread.length < first.ledger.digest.unread.length);
+});
+
+test('a PR still stalled the next day keeps what was first listed, with the current facts beside it', async () => {
+  const first = await sweep({ prs: [ghPr(5, { draft: true })], send: () => ({}) });
+  const original = first.ledger.digest.pending[0];
+  const later = [ghPr(5, { draft: true, reviews: [['Second Opinion', 'Changes requested', hoursAgo(30)]] })];
+  const second = await sweep({ prs: later, ledger: JSON.parse(JSON.stringify(first.ledger)), now: NOW + 24 * 3600000 });
+  const [{ body }] = lists(second.sent);
+  assert.match(body, /#5 48 h \[draft\]: review from Second Opinion, Tech Lead; merge-approval has not run \(first listed 2026-12-23, not delivered then\) \| now: 54 h \[draft\]: changes requested by Second Opinion/);
+  assert.deepEqual(original.missing, ['Second Opinion', 'Tech Lead']);
 });
 
 test('the other pings are sent and saved before the list reads anything', async () => {

@@ -37,10 +37,10 @@ import {
   decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, MAX_ACTIONS_PER_RUN, ledgerProblem, recordResults, nextTrainStates, episodesToSee, valveNeedText, MONITOR_OVER_CAP, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
 } from './pr-doctor-decide.mjs';
 import { createWriter } from './pr-doctor-gh-write.mjs';
-import { STALL_CALL_MS, runStalledList, tellFailed } from './pr-doctor-stalled-run.mjs';
+import { STALL_CALL_MS, runStalledList, sendOwed, tellFailed } from './pr-doctor-stalled-run.mjs';
 import { digestDue } from './pr-doctor-stalled.mjs';
 import { MONITORED_WORKFLOWS, monitorRunOf, planMonitor, applyMonitorPings } from './pr-doctor-monitor.mjs';
-import { ghLimitOptions, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
+import { ghLimitOptions, runDeadlineMs, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
 
 const appData = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'aitriad');
 export const DEFAULT_LEDGER = () => path.join(appData(), 'pr-doctor.json');
@@ -206,7 +206,9 @@ export async function run(o, deps = {}) {
   };
 
   // ---- the ledger is untrusted input ----
-  const { ledger, problem, created } = loadLedger(o.ledger, { init: o.initLedger, fsx });
+  const loaded = loadLedger(o.ledger, { init: o.initLedger, fsx });
+  const { problem, created } = loaded;
+  let { ledger } = loaded;
   if (problem) {
     append(summaryLine({ cap: o.maxPerDay ?? MAX_ACTIONS_PER_DAY, nowMs, mode, scanned: 0, classes: {}, wanted: 0, taken: 0, errors: 1, calls: 0, tokens, ledgerNote: `UNTRUSTED(${problem})` }));
     await ping(COLLABORATORS['DevOps Lead'], 'ping-ledger', { need: problem });
@@ -231,27 +233,28 @@ export async function run(o, deps = {}) {
     return false;
   };
   const capLeft = (l, used) => Math.min(MAX_ACTIONS_PER_RUN - used, (o.maxPerDay ?? MAX_ACTIONS_PER_DAY) - Number(l.days?.[new Date(nowMs).toISOString().slice(0, 10)] ?? 0));
-  // t/2999: the daily list must never fail silently: when the sweep itself cannot read the PRs on a day it is due, say so once.
-  const listFailed = async (need) => {
-    if (!o.chaseStalled || o.dryRun || !o.sendPings || !digestDue(ledger.digest, nowMs)) return;
-    let cur = ledger;
-    const commit = (digest, done = []) => {
-      try { const next = recordResults(cur, { done, digest }, nowMs); saveLedger(o.ledger, next, fsx); cur = next; return true; }
+  // t/2999: the daily list must never fail silently: when the sweep itself cannot read the PRs on a day it is due, say so once, or owe it.
+  const notice = () => ({
+    commit: (digest, done = []) => {
+      try { const next = recordResults(ledger, { done, digest }, nowMs); saveLedger(o.ledger, next, fsx); ledger = next; return true; }
       catch (e) { append(`WARN: could not write the ledger (${String(e.message).split('\n')[0]})`); return false; }
-    };
-    await tellFailed({ state: cur.digest, commit, send: listSend, room: capLeft(cur, 0), nowMs, append, need });
-  };
+    },
+    send: listSend, room: capLeft(ledger, 0), nowMs, clock, end: runDeadlineMs(nowMs, deps.runBudgetMin ?? RUN_BUDGET_MIN), append,
+  });
+  const noticeOn = !!o.chaseStalled && !o.dryRun && o.sendPings;
+  const listFailed = async (code) => { if (noticeOn && digestDue(ledger.digest, nowMs)) await tellFailed({ state: ledger.digest, code, ...notice() }); };
+  if (noticeOn) await sendOwed({ state: ledger.digest, ...notice() });   // first, while there is time
   let sweep;
   try { sweep = deps.facts ? await deps.facts(o.repo) : await sweepFacts(o.repo, { gh: ghRead, budget, now: deps.now ?? Date.now, runBudgetMin: deps.runBudgetMin ?? RUN_BUDGET_MIN }); }
   catch (e) {
-    await listFailed('the open PRs could not be listed or the API budget was refused');
+    await listFailed('list');
     append(summaryLine({ cap: o.maxPerDay ?? MAX_ACTIONS_PER_DAY, nowMs, mode, scanned: 0, classes: {}, wanted: 0, taken: 0, errors: 1, calls: 0, tokens, ledgerNote: 'ok' }) + ` REFUSED: ${String(e.message).split('\n')[0].slice(0, 500)}`);
     flushLog();
     return 3;
   }
   if (sweep.unread?.length) {
     // t/1740: the run budget was spent before every PR was read. Partial facts are never acted on: no ping, no comment, no rerun, no ledger write.
-    await listFailed(`the run budget ran out after ${sweep.results.length} PR(s), ${sweep.unread.length} not read`);
+    await listFailed('time');
     append(`WARN: the ${deps.runBudgetMin ?? RUN_BUDGET_MIN} min run budget was spent: ${sweep.results.length} PR(s) read, ${sweep.unread.length} NOT read (${sweep.unread.map((n) => `#${n}`).join(' ')}); nothing was acted on this run, the next run starts again.`);
     append(summaryLine({ cap: o.maxPerDay ?? MAX_ACTIONS_PER_DAY, nowMs, mode, scanned: sweep.results.length, classes: {}, wanted: 0, taken: 0, errors: sweep.unread.length, calls: sweep.calls?.total ?? 0, tokens, ledgerNote: 'untouched' }) + ' BUDGET-SPENT');
     flushLog();
@@ -391,12 +394,12 @@ export async function run(o, deps = {}) {
       const r = await runStalledList({
         repo: o.repo, gh: ghRead, ledger: saved, record: recordResults, save: (l) => saveLedger(o.ledger, l, fsx), send: listSend, ownerOf, listRun,
         names: Object.fromEntries(Object.entries(COLLABORATORS).map(([n, id]) => [id, n])), main: items, room: capLeft(saved, toRun.length),
-        budget, nowMs, clock, runBudgetMin: deps.runBudgetMin ?? RUN_BUDGET_MIN, dryRun: !o.sendPings, append,
+        nowMs, clock, runBudgetMin: deps.runBudgetMin ?? RUN_BUDGET_MIN, dryRun: !o.sendPings, append,
       });
       errors += r.errors;
     }
   } else if (o.chaseStalled) {
-    await runStalledList({ repo: o.repo, gh: ghRead, ledger, send: listSend, ownerOf, listRun, names: {}, main: items, room: 0, budget, nowMs, clock, dryRun: true, append });
+    await runStalledList({ repo: o.repo, gh: ghRead, ledger, send: listSend, ownerOf, listRun, names: {}, main: items, room: 0, nowMs, clock, dryRun: true, append });
   }
   const classes = {};
   for (const i of items) if (i.ok && i.blocker) classes[i.blocker.class] = (classes[i.blocker.class] ?? 0) + 1;

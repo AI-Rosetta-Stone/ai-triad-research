@@ -19,6 +19,14 @@ export const STALL_HOURS = 24;
 export const DIGEST_HOUR_ET = 8;          // 08:00 US Eastern, DST included
 export const LINES_PER_PART = 15;
 export const MAX_DIGEST_TRIES = 3;        // unconfirmed sends a day: an unconfirmed ping may have been written, so retries are bounded
+export const MAX_KEPT = 10_000;           // entries or unread PR numbers the ledger holds: far above what the 10-page PR list can return
+/** Why the list could not be made: the ledger keeps the code, never text. */
+export const NEEDS = Object.freeze({
+  list: 'the open PRs could not be listed or the API budget was refused',
+  time: 'the run budget ran out before every PR was read',
+  stage: 'the open PRs could not be read within the limits of the list',
+  unchecked: 'some PRs could not be checked yet',
+});
 const FAR_FUTURE_PUSH = '9999-12-31T23:59:59Z';   // as merge-approval does: a comment can block, never approve
 
 const etFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
@@ -132,21 +140,24 @@ export function entryText(e, names = {}) {
 }
 
 /**
- * PURE. The list after this run's reads. An entry not yet confirmed delivered keeps the day it was first listed and, when the PR is no
- * longer stalled or is closed, what it said then. `entries` are the stalled ones read this run, `unread` the PRs there was no time for,
- * `open` the open PR numbers (null when the list was not read).
+ * PURE. The list after this run's reads. An entry not yet confirmed delivered stays exactly as first listed, with its day; what is true of it
+ * now goes beside it in `now`. `entries` are the stalled ones read this run, `unread` the PRs there was no time for, `open` the open PR
+ * numbers (null when the list was not read).
  */
 export function planDigest(state, { entries, unread, open }, nowMs) {
   const { day } = easternDayHour(nowMs);
   const same = state?.day === day;
-  const now = new Map(entries.map((e) => [e.pr, e]));
+  const read = new Map(entries.map((e) => [e.pr, e]));
   const left = (state?.pending ?? []).map((p) => {
-    if (now.has(p.pr)) return { ...now.get(p.pr), day: p.day };
+    if (read.has(p.pr)) return { ...p, now: read.get(p.pr) };
     return p.day !== day && open?.has(p.pr) && !unread.includes(p.pr) && !p.flags.includes('active') ? { ...p, flags: [...p.flags, 'active'] } : p;
   });
   const have = new Set(left.map((p) => p.pr));
   const fresh = entries.filter((e) => !have.has(e.pr)).map((e) => ({ ...e, day }));
-  return { day, listed: true, pending: [...left, ...fresh], unread, sent: same ? state.sent : 0, tries: same ? state.tries : 0, ...(state?.inflight ? { inflight: true } : {}), ...(same && state.failedDay ? { failedDay: state.failedDay } : {}) };
+  return {
+    day, listed: true, pending: [...left, ...fresh], unread, sent: same ? state.sent : 0, tries: same ? state.tries : 0,
+    ...(state?.inflight ? { inflight: true } : {}), ...(same && state.failedDay ? { failedDay: state.failedDay } : {}), ...(state?.owed ? { owed: state.owed } : {}),
+  };
 }
 
 /** PURE. The messages still to send: [{ prs, body }]. Nothing is truncated: more PRs mean more parts. */
@@ -157,7 +168,8 @@ export function digestParts(plan, { open = null, names = {}, linesPerPart = LINE
       p.day !== plan.day ? `first listed ${p.day}, not delivered then` : null,
       open && !open.has(p.pr) ? 'closed or merged since' : p.flags.includes('active') ? 'active since' : null,
     ].filter(Boolean);
-    return { pr: p.pr, text: `${entryText(p, names)}${late.length ? ` (${late.join('; ')})` : ''}` };
+    const current = p.now ? ` | now: ${entryText(p.now, names).replace(/^#\d+ /, '')}` : '';
+    return { pr: p.pr, text: `${entryText(p, names)}${late.length ? ` (${late.join('; ')})` : ''}${current}` };
   });
   const parts = [];
   const total = Math.ceil(lines.length / linesPerPart);
@@ -186,12 +198,14 @@ export function digestProblem(d) {
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
   const count = (n) => Number.isInteger(n) && n >= 0;
   const pr = (n) => Number.isInteger(n) && n > 0;
-  const list = (a, ok) => Array.isArray(a) && a.length <= 500 && a.every(ok);
+  const list = (a, ok) => Array.isArray(a) && a.length <= MAX_KEPT && a.every(ok);
   const from = (words) => (w) => words.includes(w);
   if (!d || typeof d !== 'object' || Array.isArray(d)) return 'digest is not an object';
   if (!DAY.test(d.day ?? '') || typeof d.listed !== 'boolean' || !count(d.sent) || !count(d.tries) || !list(d.unread, pr)) return 'digest has an unexpected shape';
   if (d.failedDay !== undefined && !DAY.test(d.failedDay)) return 'digest has an unexpected shape';
-  const entry = (p) => p && pr(p.pr) && DAY.test(p.day ?? '') && (p.hours === null || count(p.hours)) && list(p.flags, from(FLAGS)) && list(p.changes, from(ROLE_WORDS))
+  if (d.owed !== undefined && !(d.owed && Object.keys(NEEDS).includes(d.owed.code) && DAY.test(d.owed.day ?? ''))) return 'digest has an unexpected shape';
+  const facts = (p) => p && pr(p.pr) && (p.hours === null || count(p.hours)) && list(p.flags, from(FLAGS)) && list(p.changes, from(ROLE_WORDS))
     && list(p.missing, from(ROLE_WORDS)) && list(p.notes, from(Object.keys(NOTE_WORDS))) && (p.owner === null || UUID.test(p.owner));
+  const entry = (p) => facts(p) && DAY.test(p.day ?? '') && (p.now === undefined || (facts(p.now) && p.now.pr === p.pr));
   return list(d.pending, entry) ? null : 'digest.pending is not a list of stalled entries';
 }
