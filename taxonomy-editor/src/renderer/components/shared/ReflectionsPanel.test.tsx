@@ -463,6 +463,7 @@ describe('Approve All while it runs (t/3022)', () => {
     fireEvent.click(approve);
     fireEvent.click(approve);
     expect(approve).toBeDisabled();
+    expect(approve).toHaveTextContent('Approving…');
     expect(screen.getByRole('button', { name: 'Dismiss All' })).toBeDisabled();
     expect(debateStore.applyReflectionEdit).toHaveBeenCalledTimes(1);
     finish({ ok: true });

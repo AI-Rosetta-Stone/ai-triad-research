@@ -1188,6 +1188,23 @@ async function finishAppliedProposal(pover: string, proposalIndex: number, newId
   await persistReflectionDecision(pover, { kind: 'proposal', index: proposalIndex }, appliedDecision(undefined), set, get);
 }
 
+// t/3030: an edit or proposal is applied once. Approve All and a card's own Approve can both reach the same one, and applying twice writes twice.
+const applying = new Set<string>();
+function applyOnce<R extends unknown[], T>(
+  kind: 'edit' | 'proposal', settled: (pover: string, index: number) => boolean, apply: (pover: string, index: number, ...rest: R) => Promise<T>,
+): (pover: string, index: number, ...rest: R) => Promise<T | { ok: false; error: string }> {
+  return async (pover, index, ...rest) => {
+    const key = `${kind}:${pover}#${index}`;
+    if (applying.has(key) || settled(pover, index)) {
+      const error = applying.has(key) ? 'This one is already being applied.' : 'This one was already approved or dismissed.';
+      getGlobalRecorder()?.record({ type: 'state.change', component: 'reflection-edit', level: 'warn', message: 'apply.refused', data: { kind, pover, index, error } });
+      return { ok: false, error };
+    }
+    applying.add(key);
+    try { return await apply(pover, index, ...rest); } finally { applying.delete(key); }
+  };
+}
+
 /**
  * Re-validate edge targets against LIVE node ids at apply time (t/1773 AC2, anti-orphan). The generator validated
  * against a snapshot; a target could have been deleted/renamed since. Keep only edges whose target still resolves to
@@ -1242,7 +1259,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     await saveDebate('requestReflections');
   },
 
-  applyReflectionEdit: async (pover: string, editIndex: number, overrides?: { label?: string; description?: string }, options?: { regeneratePhrases?: boolean; allowUnsupportedEvidence?: boolean; allowCrossTag?: boolean }) => {
+  applyReflectionEdit: applyOnce('edit', (pover, i) => { const e = get().reflections.find(r => r.pover === pover)?.edits[i]; return !!e && e.status !== 'pending'; }, async (pover: string, editIndex: number, overrides?: { label?: string; description?: string }, options?: { regeneratePhrases?: boolean; allowUnsupportedEvidence?: boolean; allowCrossTag?: boolean }) => {
     const startTime = performance.now();
     const reflection = get().reflections.find(r => r.pover === pover);
     const edit = reflection?.edits[editIndex];
@@ -1276,7 +1293,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
 
     await finishAppliedEdit(pover, editIndex, edit, { enrichNodeId, duration, crossTagOverridden: gates.crossTagOverridden }, set, get);
     return { ok: true, enrichNodeId: enrichNodeId ?? undefined, ...(gates.tagNote ? { note: gates.tagNote } : {}) };
-  },
+  }),
 
   // "Fix it" recovery: a prior applyReflectionEdit already mutated the node in memory but
   // its save was rejected by the taxonomy integrity check (e.g. dangling CONVERGES_WITH
@@ -1323,7 +1340,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
 
   // Apply a propose_new proposal (t/1773, ruling B): create the new POV node AND persist
   // its proposed edges atomically — per-camp, independent, no consensus integration.
-  applyReflectionProposal: async (pover: string, proposalIndex: number, options?: { povTags?: string[] }) => {
+  applyReflectionProposal: applyOnce('proposal', (pover, i) => !!get().newItemProposalStatus[proposalStatusKey(pover, i)], async (pover: string, proposalIndex: number, options?: { povTags?: string[] }) => {
     const startTime = performance.now();
     const reflection = get().reflections.find(r => r.pover === pover);
     const proposal = reflection?.new_item_proposals?.[proposalIndex];
@@ -1373,7 +1390,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
 
     await finishAppliedProposal(pover, proposalIndex, newId, { edges: newEdges.length, duration }, set, get);
     return { ok: true, createdNodeId: newId };
-  },
+  }),
 
   dismissReflectionProposal: (pover: string, proposalIndex: number) => {
     set({ newItemProposalStatus: { ...get().newItemProposalStatus, [proposalStatusKey(pover, proposalIndex)]: 'dismissed' } });
