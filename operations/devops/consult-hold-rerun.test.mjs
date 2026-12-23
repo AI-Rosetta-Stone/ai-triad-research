@@ -118,7 +118,8 @@ test('security pins: pull_request_target unlabeled only, exactly actions: write 
   assert.match(wf, /\non:\n {2}pull_request_target:\n {4}types: \[unlabeled\]\n/);
   assert.match(wf, /\npermissions:\n {2}actions: write\n {2}pull-requests: read\n\njobs:/);
   assert.doesNotMatch(code, /\n {4}permissions:|\n {6}permissions:/, 'no job-level permission change');
-  assert.doesNotMatch(code, /actions\/checkout|secrets\.|\n {2}pull_request:|workflow_dispatch|schedule:/);
+  assert.doesNotMatch(code, /actions\/checkout|secrets\.|\n {2}pull_request:|workflow_dispatch/);
+  assert.match(wf, /\n {2}schedule:\n {4}- cron: '[^']+'\n/, 'the t/2921#19 recovery schedule is present and bounded');
   assert.doesNotMatch(code, /\$\{\{/, 'no expression anywhere outside comments, so nothing is interpolated into the script');
   assert.match(wf, /continue-on-error: true\n {8}uses: actions\/github-script@[0-9a-f]{40}/);
 });
@@ -230,19 +231,20 @@ test('sweep security pins: workflow_run on consult-hold-guard completed, each st
 const MAIN = 'c'.repeat(40);
 const RELAY = { id: 900, name: 'tier-check', event: 'workflow_run', conclusion: 'success', head_sha: MAIN, head_branch: 'main', pull_requests: [] };
 const openPr = (o = {}) => ({ number: 7, base: { ref: 'main' }, head: { sha: SHA }, labels: [], ...o });
-async function runStale({ runs = [], prs = [openPr()], payload = RELAY, listThrows = false, prsThrow = false, rerunThrowsFor = [], rlRemaining = 5000, rlLimit = 5000, rlThrows = false }) {
+async function runStale({ runs = [], prs = [openPr()], payload = RELAY, eventName = 'workflow_run', listThrows = false, prsThrow = false, rerunThrowsFor = [], rlRemaining = 5000, rlLimit = 5000, rlThrows = false, rlMalformed = false }) {
   const calls = { listed: [], prs: [], rerun: [] };
   const infos = [];
   const warnings = [];
+  let rlProbeCount = 0;
   const github = { rest: {
-    rateLimit: { get: async () => { if (rlThrows) throw new Error('boom'); return { data: { resources: { core: { remaining: rlRemaining, limit: rlLimit, used: 0, reset: 0 } } } }; } },
+    rateLimit: { get: async () => { if (rlThrows) throw new Error('boom'); if (rlMalformed) return { data: { resources: {} } }; const rem = Array.isArray(rlRemaining) ? rlRemaining[Math.min(++rlProbeCount - 1, rlRemaining.length - 1)] : rlRemaining; return { data: { resources: { core: { remaining: rem, limit: rlLimit, used: 0, reset: 0 } } } }; } },
     pulls: { list: async (a) => { calls.prs.push(a); if (prsThrow) throw new Error('boom'); return { data: prs }; } },
     actions: {
       listWorkflowRuns: async (a) => { calls.listed.push(a); if (listThrows) throw new Error('boom'); return { data: { workflow_runs: a.head_sha ? runs.filter((r) => (r.head_sha || '') === a.head_sha) : runs } }; },
       reRunWorkflowFailedJobs: async (a) => { if (rerunThrowsFor.includes(a.run_id)) throw new Error('nope'); calls.rerun.push(a.run_id); return {}; },
     },
   } };
-  const context = { repo: { owner: 'o', repo: 'r' }, payload: { workflow_run: payload } };
+  const context = { repo: { owner: 'o', repo: 'r' }, payload: eventName === 'schedule' ? {} : { workflow_run: payload }, eventName };
   const core = { info: (m) => infos.push(m), warning: (m) => warnings.push(m) };
   const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
   await new AsyncFunction('github', 'context', 'core', stepScript(2))(github, context, core);
@@ -358,12 +360,48 @@ test('t/2921: a failed list, PR list or re-run is a warning, never a throw, and 
 
 test('t/2921 security pins: the third step is gated on workflow_run, cannot fail the job, and reads nothing to identify a PR from the payload', () => {
   const step = wf.slice(wf.indexOf('Re-run stale guard runs after the hold label is gone'));
-  assert.match(step, /if: github\.event_name == 'workflow_run'\n {8}continue-on-error: true/);
+  assert.match(step, /if: github\.event_name == 'workflow_run' \|\| github\.event_name == 'schedule'\n {8}continue-on-error: true/);
   assert.doesNotMatch(stepScript(2), /workflow_run[^\n]*(head_sha|pull_requests)/);
 });
 
 test('t/2921#16: the repair job is separate, serialized by a concurrency group that queues instead of cancelling', () => {
-  assert.match(wf, /\n  rerun:\n {4}runs-on: ubuntu-latest\n {4}timeout-minutes: 5\n {4}steps:\n/);
-  assert.match(wf, /\n  repair-stale-hold:\n {4}if: github\.event_name == 'workflow_run'\n {4}runs-on: ubuntu-latest\n {4}timeout-minutes: 5\n {4}concurrency:\n {6}group: consult-hold-stale-repair\n {6}cancel-in-progress: false\n {4}steps:\n/);
+  assert.match(wf, /\n  rerun:\n {4}if: github\.event_name != 'schedule'[^\n]*\n {4}runs-on: ubuntu-latest\n {4}timeout-minutes: 5\n {4}steps:\n/);
+  assert.match(wf, /\n  repair-stale-hold:\n/);
+  assert.match(wf, /\n {4}if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_run' && github\.event\.workflow_run\.name == 'tier-check'\)\n {4}runs-on: ubuntu-latest\n {4}timeout-minutes: 5\n {4}concurrency:\n {6}group: consult-hold-stale-repair\n {6}cancel-in-progress: false\n {4}steps:\n/);
   assert.doesNotMatch(wf, /cancel-in-progress: true/, 'the repair group queues, it never cancels: the t/1206 steps must survive a burst');
+});
+
+test('t/2921#19: the nightly schedule is the recovery path and runs the same bounded scan with no tier-check payload', async () => {
+  const r = await runStale({ eventName: 'schedule', runs: [guardRun({ id: 11 })] });
+  assert.deepEqual(r.calls.rerun, [11]);
+  assert.ok(r.infos.some((m) => /event=schedule/.test(m)), 'the summary line names the trigger');
+});
+
+test('t/2921#19: the scan is bounded in wall-clock; unprocessed heads are an explicit WARN', async () => {
+  const realNow = Date.now;
+  let fake = 0;
+  Date.now = () => { fake += 60000; return fake; };
+  try {
+    const r = await runStale({ runs: [], prs: Array.from({ length: 30 }, (_, i) => openPr({ number: i + 1 })) });
+    assert.equal(r.calls.listed.length, 3, 'only the first 3 PRs are scanned before the deadline');
+    assert.equal(r.warnings.length, 1);
+    assert.match(r.warnings[0], /scan stopped early \(the 4-minute scan deadline\); 3 of 30 open PRs processed; unprocessed heads:/);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('t/2921#19: a rate-limit read that goes bad mid-scan stops the scan with an explicit WARN', async () => {
+  const r = await runStale({ runs: [], prs: Array.from({ length: 30 }, (_, i) => openPr({ number: i + 1 })), rlRemaining: [5000, 50], rlLimit: 1000 });
+  assert.equal(r.calls.listed.length, 25, 'the re-probe at PR 25 stops the scan');
+  assert.equal(r.warnings.length, 1, 'one warning carries the stop reason and the unprocessed heads');
+  assert.match(r.warnings[0], /GITHUB_TOKEN core remaining=50 of 1000 is under the 200 floor mid-scan/);
+  assert.match(r.warnings[0], /unprocessed heads:/);
+});
+
+test('t/2921#19: an unknown rate-limit response is a WARN, never a silent proceed', async () => {
+  const r = await runStale({ runs: [guardRun({ id: 11 })], rlMalformed: true });
+  assert.equal(r.warnings.length, 1);
+  assert.match(r.warnings[0], /unknown rate-limit response/);
+  assert.deepEqual(r.calls.rerun, [11], 'the scan still runs, bounded');
 });
