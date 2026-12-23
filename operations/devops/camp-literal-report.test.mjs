@@ -59,11 +59,12 @@ function runReport({ now, base, tsBadOutput = false, wrapperJson, tsBaselineJson
   write(
     path.join(dir, 'operations/devops/count-content-camp-literals.mjs'),
     contentFail
-      ? `process.stderr.write('required content input missing\n'); process.exit(2);`
+      ? `process.stderr.write('required content input missing' + String.fromCharCode(10)); process.exit(2);`
       : contentStderr
-        ? `process.stderr.write('[camp-literal-counter] WARN: .git was missing; using the folder walk, which can include untracked files.\n'); console.log(JSON.stringify({ total: Number(process.env.CL_CONTENT ?? 100) }));`
+        ? `process.stderr.write('[camp-literal-counter] WARN: .git was missing; using the folder walk, which can include untracked files.' + String.fromCharCode(10)); console.log(JSON.stringify({ total: Number(process.env.CL_CONTENT ?? 100) }));`
         : `console.log(JSON.stringify({ total: Number(process.env.CL_CONTENT ?? 100) }));`,
-  );  const bin = path.join(dir, 'bin');
+  );
+  const bin = path.join(dir, 'bin');
   for (const name of ['pwsh', 'python3']) {
     write(path.join(bin, name), SHIM);
     chmodSync(path.join(bin, name), 0o755);
