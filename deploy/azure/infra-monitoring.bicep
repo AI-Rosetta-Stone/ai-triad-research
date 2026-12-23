@@ -832,7 +832,9 @@ resource freePoolHeadroom 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
 // t/3009 (D-253 b: no new rule): this rule also carries the two "user files deleted without a user asking" checks, because it is 15 min over 1 h with
 // NO mute. Each row names the check that fired and the first thing to do. A union leg with no hit returns no row, so each check fires on its own.
 //   delete-intent: the app's own line, written by taxonomy-editor/src/server/storage/deleteIntent.ts. MATCH-TOKENS ARE A CONTRACT: component
-//                  'user-file-delete', field 'intent', and the intent names in that file. A new maintenance name there must be added here.
+//                  'user-file-delete', field 'intent', and the intent names in that file. A new maintenance name there must be added here. The component is
+//                  matched as RAW TEXT: the line carries "component" twice (the storage child's first) and parse_json reads only the first (t/2419).
+//   app delete count: job records, run records and slots under users/ are routine app deletes, so the count of 10 leaves those folders out.
 //   storage:       StorageBlobLogs, so it also sees deletes that bypass the app's backend. Lifecycle expiry is left out only when BOTH its sign-in type
 //                  and its user agent match. The app is told from anyone else by the two apps' managed identities.
 // isfuzzy: a missing table drops that leg instead of stopping the boot check.
@@ -856,14 +858,14 @@ var userFileDeleteQuery = '''
       | summarize Hits = count()
       | extend Check = "data root failed validation at boot", FirstAction = "Panels may be empty. Check data-root provisioning for the revision."),
     (ContainerAppConsoleLogs_CL
-      | where Log_s contains "user-file-delete"
+      | where Log_s has '"component":"user-file-delete"'
       | extend j = parse_json(Log_s)
-      | where tostring(j.component) == "user-file-delete"
       | where tostring(j.intent) !in ("user-delete", "maintenance:anon-expiry", "maintenance:job-records", "maintenance:index-cleanup")
       | summarize Hits = count() by App = ContainerAppName_s, Source = tostring(j.source), Kind = tostring(j.kind)
       | extend Check = "user file deleted with no user intent", FirstAction = "Treat as data loss: find the code named in Source. Soft delete keeps the file 30 days."),
     (appDeletes()
       | where RequesterObjectId in (appIds)
+      | where not(tostring(ObjectKey) matches regex "/(brief-export-jobs|inquiry-jobs|oped-runs|slots)/")
       | summarize Hits = count() by App = AccountName
       | where Hits > 10
       | extend Check = "more than 10 app deletes of user files in an hour", FirstAction = "Compare with the app's user file delete log lines. Soft delete keeps files 30 days."),
@@ -883,6 +885,9 @@ resource dataRootBootWarn 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
     description: 'Three causes; the Check column says which. (1) The server failed to validate the data root at boot and, in warn-only mode, kept serving: panels may be empty. (2) The app deleted a user file with no user intent. (3) Storage logs show more than 10 app deletes of user files in an hour, or a delete by anyone else (lifecycle expiry excluded). For 2 and 3, treat it as data loss first: soft delete keeps a file 30 days (t/2970).'
     severity: 1
     enabled: true
+    // Stateless, on purpose (Second Opinion, #8416): a fired alert left open would hide the next hit, so a lingering boot warning or one harmless delete
+    // could mask real data loss. A hit can email on each evaluation while it is inside the 1 h window.
+    autoMitigate: false
     scopes: [ logAnalyticsWorkspaceId ]
     evaluationFrequency: 'PT15M'
     windowSize: 'PT1H'

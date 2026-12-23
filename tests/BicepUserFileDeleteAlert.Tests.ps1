@@ -23,8 +23,14 @@ Describe 'user file delete alert (t/3009)' {
         $script:Maintenance.Count | Should -BeGreaterThan 0
         ($script:Quiet | Sort-Object) -join ',' | Should -Be ((@('user-delete') + $script:Maintenance | Sort-Object) -join ',')
     }
-    It 'matches the component the server writes' {
-        $script:Query | Should -Match 'component\) == "user-file-delete"'
+    It 'matches the component as raw text, because the line carries "component" twice and parse_json reads only the first' {
+        $script:Query | Should -Match ([regex]::Escape('where Log_s has ''"component":"user-file-delete"'''))
+        $script:Query | Should -Not -Match 'j\.component'
+    }
+    It 'leaves routine job folders out of the app delete count only' {
+        $skip = '/(brief-export-jobs|inquiry-jobs|oped-runs|slots)/'
+        [regex]::Matches($script:Query, [regex]::Escape($skip)).Count | Should -Be 1
+        $script:Query | Should -Match "(?s)RequesterObjectId in \(appIds\)\s+\| where not\(tostring\(ObjectKey\) matches regex `"$([regex]::Escape($skip))`""
     }
     It 'keeps the boot check, and tolerates a missing table in the other legs' {
         $script:Query | Should -Match 'union isfuzzy=true'
@@ -38,6 +44,7 @@ Describe 'user file delete alert (t/3009)' {
         $script:Rule | Should -Match "evaluationFrequency: 'PT15M'"
         $script:Rule | Should -Match "windowSize: 'PT1H'"
         $script:Rule | Should -Not -Match 'muteActionsDuration'
+        $script:Rule | Should -Match '(?m)^\s+autoMitigate: false\s*$'
         $script:Rule | Should -Match 'replace\(replace\(userFileDeleteQuery'
     }
 }
