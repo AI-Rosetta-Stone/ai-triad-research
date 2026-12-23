@@ -1473,6 +1473,301 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # ── count-tests-no-data: B0 (t/2801) counting-mode job — advisory; NOT in ci-gate's needs ──
+  # Trigger (TL review, p/12#494): schedule, workflow_dispatch, and pull_request events on a PR
+  # carrying the `count-no-data` label — a bare pull_request clause started the 8 legs on every PR
+  # event whatever changed (~53 runner-minutes on run 51238065190 while required shards queued).
+  # `labeled` is deliberately NOT a ci.yml pull_request type (t/3607 removed it: it re-runs all of
+  # CI whenever any label is added to any PR). To count a branch on demand: gh workflow run ci.yml
+  # --ref <branch>; the label then covers that PR's later pushes (B3 t/2805, B4 t/2806/t/2807).
+  # Runs the Pester suite and the taxonomy-editor vitest with NO AI-data checkout (rule 3 of
+  # t/2800#1: the platform jobs' proof is absence), with the data root pointed at the fixture pack
+  # lib/topic/__fixtures__/two-pack/pack-b, and publishes every failure and every skip by file plus
+  # totals to the job summary. It is the baseline t/2805 (B3) sorts from; t/2811 (B6) promotes or
+  # folds this job in after phase 3 A. Skips on merge_group by design (t/2801#1). The test steps
+  # exit 0 on test failures BY DESIGN — this job measures, it does not gate.
+  # t/2801: the Pester leg is 8-way duration-balanced sharded (ShardBalancer, the t/4095 shape,
+  # mirroring test-powershell): a single process over all 263 files exceeded the ~22-min job limit
+  # and was cancelled (run 51097810988, head 03ea43c63). The vitest leg runs on shard 1 only.
+  count-tests-no-data:
+    needs: [changes]
+    if: >-
+      always() && !cancelled() && github.event_name != 'merge_group' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'count-no-data')))
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      # The data root is a fixture pack, never the real AI data: this job has no data checkout.
+      # Both runtimes resolve AI_TRIAD_DATA_ROOT first (t/2800#5), so tests that read data through
+      # a module function see the fixture pack; tests that ignore it find no ../ai-triad-data and
+      # fail or skip — either way the outcome is counted, not hidden.
+      AI_TRIAD_DATA_ROOT: ${{ github.workspace }}/lib/topic/__fixtures__/two-pack/pack-b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          version: '11.20.0'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v6
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+          cache-dependency-path: 'pnpm-lock.yaml'
+
+      - name: Install Node dependencies
+        # Same bounded 3-attempt retry as the gated jobs (t/2975 shape), so a transient network
+        # failure does not masquerade as a counting result.
+        timeout-minutes: 15
+        run: |
+          for i in 1 2 3; do
+            timeout 4m pnpm install --frozen-lockfile --filter taxonomy-editor && break
+            rc=$?
+            [ "$rc" -eq 124 ] && echo "::warning::pnpm install attempt $i hung and was killed after 4 minutes"
+            if [ "$i" -lt 3 ]; then
+              echo "pnpm install attempt $i failed (exit $rc); retry in $((i * 15))s"
+              sleep $((i * 15))
+            else
+              echo "::error::pnpm install failed after $i attempts"
+              exit 1
+            fi
+          done
+
+      - name: Cache Pester module
+        id: pester-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.local/share/powershell/Modules/Pester
+          key: pester-${{ env.PESTER_VERSION }}-${{ runner.os }}
+
+      - name: Install Pester (pinned, retried on a cache miss)
+        if: steps.pester-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $attempt = 0
+          $installed = $false
+          while ($attempt -lt 3 -and -not $installed) {
+            $attempt++
+            try {
+              Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -Scope CurrentUser -ErrorAction Stop
+              $installed = $true
+            } catch {
+              if ($attempt -lt 3) {
+                $backoff = $attempt * 15
+                Write-Host "::warning::Install-Module Pester attempt $attempt failed ($($_.Exception.Message)); retrying in ${backoff}s"
+                Start-Sleep -Seconds $backoff
+              } else {
+                Write-Host "::error::Install-Module Pester failed after $attempt attempts: $($_.Exception.Message)"
+                exit 1
+              }
+            }
+          }
+
+      - name: Count Pester results without AI data
+        # Counting mode: the step exits 0 on test failures (that IS the measurement) and fails only
+        # when Pester returns no result object at all (a broken run, not a counted result). No
+        # flake rerun here: the count is the raw first-run picture t/2805 (B3) sorts from.
+        # t/2801: 8-way duration-balanced sharding (ShardBalancer, the t/4095 shape) — every shard
+        # job computes the FULL assignment and validates union-equals-all BEFORE selecting its slice,
+        # exactly as test-powershell does, so a slicing bug is caught by whichever shard would
+        # otherwise silently run a wrong/incomplete set.
+        timeout-minutes: 40
+        shell: pwsh
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARD_TOTAL: '8'  # must equal the matrix length above (checked against MATRIX_JOB_TOTAL)
+          MATRIX_JOB_TOTAL: ${{ strategy.job-total }}
+        run: |
+          # Capture the summary path BEFORE Pester runs. Six test files (Test-SignInSecretDrift,
+          # DeployAzureAgeGuardOverride, GatedRollback, SignInSecretExpiryVerdict, DeployInfraWorkflow,
+          # DeployAzureProductionGoRef) used to Remove-Item/null $env:GITHUB_STEP_SUMMARY in-process
+          # without restoring it (t/2801 first-run diagnosis: 5 of 8 legs died on this null bind);
+          # t/2936 in this PR makes all six save-and-restore it. Pester runs every test file in this
+          # one process, so the capture and the guard below stay as the belt-and-suspenders for any
+          # file that does it again.
+          $stepSummaryPath = $env:GITHUB_STEP_SUMMARY
+          . ./operations/devops/Get-PesterExcludePaths.ps1  # single source of truth (t/3010)
+          . ./operations/devops/ShardBalancer.ps1           # t/4095: duration-balanced LPT bin-pack
+          Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop  # t/885: never a newer preinstalled Pester (Pester 6.x fails every test, t/859)
+          # SHARD_TOTAL above the matrix length would assign files to shards no job runs; below it, a
+          # shard selects an empty slice. Fail either way.
+          $shard = [int]$env:SHARD; $shardTotal = [int]$env:SHARD_TOTAL
+          if ($shardTotal -ne [int]$env:MATRIX_JOB_TOTAL) {
+            Write-Host "::error::count-tests-no-data: SHARD_TOTAL=$shardTotal but the matrix runs $($env:MATRIX_JOB_TOTAL) shard jobs -- files assigned to a missing shard would never run. Set SHARD_TOTAL to the matrix length in ci.yml."
+            exit 1
+          }
+          $allTests = @(Get-ChildItem ./tests -Recurse -Filter *.Tests.ps1 | Sort-Object FullName)
+          $repoRoot = (Get-Location).Path
+          $allPaths = @($allTests | ForEach-Object { $_.FullName.Substring($repoRoot.Length + 1) -replace '\\', '/' })
+          $durationsRaw = Get-Content -Raw -LiteralPath './operations/devops/test-powershell-shard-durations.json' | ConvertFrom-Json
+          $durations = @{}
+          foreach ($prop in $durationsRaw.PSObject.Properties) { $durations[$prop.Name] = [double]$prop.Value }
+          $assignment = Get-ShardAssignment -Files $allPaths -Durations $durations -ShardTotal $shardTotal
+          $coverage = Test-ShardAssignmentCoverage -Files $allPaths -Shards $assignment.Shards
+          if (-not $coverage.IsValid) {
+            Write-Host "::error::count-tests-no-data shard assignment coverage check FAILED -- Missing=$($coverage.Missing.Count) Duplicated=$($coverage.Duplicated.Count) Extra=$($coverage.Extra.Count). Missing: $($coverage.Missing -join '; '). Duplicated: $($coverage.Duplicated -join '; '). Extra: $($coverage.Extra -join '; ')"
+            exit 1
+          }
+          $myRelPaths = @($assignment.Shards[$shard - 1])
+          $pathToFull = @{}
+          foreach ($t in $allTests) { $pathToFull[$t.FullName.Substring($repoRoot.Length + 1) -replace '\\', '/'] = $t.FullName }
+          $mine = @($myRelPaths | ForEach-Object { $pathToFull[$_] })
+          Write-Host "::notice::count-tests-no-data shard $shard/$shardTotal — running $($mine.Count) of $($allTests.Count) test files (duration-balanced, t/4095)"
+          if ($mine.Count -eq 0) { Write-Host "::error::count-tests-no-data: shard $shard matched 0 test files (slicing bug) — failing safe."; exit 1 }
+          $config = New-PesterConfiguration
+          $config.Run.Path = $mine
+          $config.Run.ExcludePath = Get-PesterExcludePaths
+          $config.Output.Verbosity = 'Detailed'
+          $config.Run.Exit = $false
+          $config.Run.PassThru = $true
+          $r = Invoke-Pester -Configuration $config
+          if ($null -eq $r) {
+            Write-Host "::error::count-tests-no-data: Pester returned no result object — failing safe."
+            exit 1
+          }
+          $root = (Get-Location).Path
+          $summary = @()
+          $summary += "### Pester without AI data (t/2801 B0; shard $shard/$shardTotal; data root = fixture pack-b)"
+          $summary += ""
+          $summary += "- Totals: Passed=$($r.PassedCount) Failed=$($r.FailedCount) Skipped=$($r.SkippedCount) Total=$($r.TotalCount) Result=$($r.Result) FailedContainers=$($r.FailedContainersCount) Duration=$([math]::Round($r.Duration.TotalSeconds, 1))s"
+          $summary += ""
+          $rows = @{}
+          $failedNames = @()
+          $skippedNames = @()
+          foreach ($t in $r.Tests) {
+            $file = '(unknown file)'
+            if ($t.ScriptBlock -and $t.ScriptBlock.File) {
+              $file = $t.ScriptBlock.File
+              if ($file.StartsWith($root)) { $file = $file.Substring($root.Length).TrimStart('/') }
+            }
+            if (-not $rows.ContainsKey($file)) { $rows[$file] = @{ Passed = 0; Failed = 0; Skipped = 0 } }
+            switch ($t.Result) {
+              'Passed'  { $rows[$file].Passed++ }
+              'Failed'  { $rows[$file].Failed++; $failedNames += "$file :: $($t.Name)" }
+              'Skipped' { $rows[$file].Skipped++; $skippedNames += "$file :: $($t.Name)" }
+            }
+          }
+          $summary += "| File | Failed | Skipped | Passed |"
+          $summary += "| --- | --- | --- | --- |"
+          foreach ($k in ($rows.Keys | Sort-Object)) {
+            $v = $rows[$k]
+            $summary += "| $k | $($v.Failed) | $($v.Skipped) | $($v.Passed) |"
+          }
+          $summary += ""
+          $summary += "#### Failed tests ($($failedNames.Count))"
+          foreach ($n in ($failedNames | Sort-Object)) { $summary += "- $n" }
+          $summary += ""
+          $summary += "#### Skipped tests ($($skippedNames.Count))"
+          foreach ($n in ($skippedNames | Sort-Object)) { $summary += "- $n" }
+          $containerErrors = @($r.Containers | Where-Object { $_.Result -eq 'Failed' })
+          if ($containerErrors.Count -gt 0) {
+            $summary += ""
+            $summary += "#### Container/discovery errors ($($containerErrors.Count))"
+            foreach ($c in $containerErrors) { $summary += "- $($c.Item.Name)" }
+          }
+          if ($stepSummaryPath) {
+            $summary | Add-Content -Path $stepSummaryPath
+          } else {
+            Write-Host "::warning::count-tests-no-data: GITHUB_STEP_SUMMARY unavailable in-process (a test removed it) -- printing the summary to the log instead."
+            $summary | ForEach-Object { Write-Host $_ }
+          }
+          Write-Host "::notice::count-tests-no-data: Pester totals — Passed=$($r.PassedCount) Failed=$($r.FailedCount) Skipped=$($r.SkippedCount) Total=$($r.TotalCount)"
+          exit 0
+
+      - name: Count vitest results without AI data
+        # Counting mode: exit 0 on test failures by design (see the Pester step above). The json
+        # reporter's file is parsed by the summary step below; if vitest dies before writing it,
+        # the summary step warns rather than hiding the gap. One leg only (shard 1): the vitest
+        # suite is not sharded here, so 8 legs would 8x the same work for one count.
+        if: matrix.shard == 1
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          cd taxonomy-editor
+          set +e
+          pnpm exec vitest run --reporter=json --outputFile="$RUNNER_TEMP/vitest-count.json" > "$RUNNER_TEMP/vitest-count.log" 2>&1
+          rc=$?
+          set -e
+          echo "::notice::count-tests-no-data: vitest exit $rc"
+          exit 0
+
+      - name: Publish vitest counts to the job summary
+        if: always() && matrix.shard == 1
+        shell: pwsh
+        run: |
+          $path = "$env:RUNNER_TEMP/vitest-count.json"
+          $root = (Get-Location).Path
+          $summary = @()
+          $summary += "### taxonomy-editor vitest without AI data (t/2801 B0)"
+          $summary += ""
+          $parsed = $false
+          if (Test-Path -LiteralPath $path) {
+            try {
+              $j = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+              $files = @($j.testResults)
+              if ($files.Count -gt 0) {
+                $parsed = $true
+                $summary += "| File | Failed | Skipped | Passed |"
+                $summary += "| --- | --- | --- | --- |"
+                $failedNames = @()
+                $skippedNames = @()
+                $loadFailures = @()
+                $totPassed = 0; $totFailed = 0; $totSkipped = 0
+                foreach ($f in $files) {
+                  $ar = @($f.assertionResults)
+                  $fail = @($ar | Where-Object { $_.status -eq 'failed' })
+                  $skip = @($ar | Where-Object { $_.status -eq 'skipped' -or $_.status -eq 'pending' -or $_.status -eq 'todo' })
+                  $pass = @($ar | Where-Object { $_.status -eq 'passed' })
+                  # The file path, relative to the workspace (Quality: a vitest fullName alone does not
+                  # say which file to open, or tell two same-named tests apart). The JSON reporter's
+                  # name is file.filepath, absolute; strip the workspace root when it is under it.
+                  $rel = [string]$f.name
+                  if ($rel.StartsWith($root)) { $rel = $rel.Substring($root.Length).TrimStart('/') }
+                  $summary += "| $rel | $($fail.Count) | $($skip.Count) | $($pass.Count) |"
+                  $totPassed += $pass.Count; $totFailed += $fail.Count; $totSkipped += $skip.Count
+                  foreach ($x in $fail) { $failedNames += "$rel :: $($x.fullName)" }
+                  foreach ($x in $skip) { $skippedNames += "$rel :: $($x.fullName)" }
+                  # TL blocking 1: a file that throws while loading has no assertionResults, so it reads
+                  # 0/0/0 and is missing from the failed list; its failure is only visible at file level
+                  # (status failed, message). Name it with the first line of its message, and count it in
+                  # the totals (the Pester step does this for containers). Neither runner reports a skip
+                  # reason (Pester 5.7.1's Skip is a Boolean; vitest's JSON has no reason field), so the
+                  # skipped lists name tests only.
+                  if ($f.status -eq 'failed' -and $fail.Count -eq 0) {
+                    $msg = '(no message)'
+                    if ($f.message) { $msg = (($f.message -split "\r?\n")[0]).Trim() }
+                    $loadFailures += "$rel :: $msg"
+                  }
+                }
+                $summary += ""
+                $summary += "- Totals: Files=$($files.Count) Passed=$totPassed Failed=$totFailed Skipped=$totSkipped LoadFailed=$($loadFailures.Count)"
+                $summary += ""
+                $summary += "#### Failed tests ($($failedNames.Count))"
+                foreach ($n in ($failedNames | Sort-Object)) { $summary += "- $n" }
+                $summary += ""
+                $summary += "#### Skipped tests ($($skippedNames.Count))"
+                foreach ($n in ($skippedNames | Sort-Object)) { $summary += "- $n" }
+                if ($loadFailures.Count -gt 0) {
+                  $summary += ""
+                  $summary += "#### Files that failed to load or collect ($($loadFailures.Count))"
+                  foreach ($n in ($loadFailures | Sort-Object)) { $summary += "- $n" }
+                }
+              }
+            } catch {
+              Write-Host "::warning::count-tests-no-data: could not parse $path ($_ )"
+            }
+          }
+          if (-not $parsed) {
+            $summary += "- WARNING: no parseable vitest json at $path — vitest did not produce results (see the Count vitest step's log)."
+            Write-Host "::warning::count-tests-no-data: no parseable vitest json at $path"
+          }
+          $summary | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+
   # ── test-electron-coverage: merge the vitest shards, enforce coverage thresholds ──
   # Merges test-electron-vitest's blob reports (test results + coverage) and applies
   # vite.config.ts's coverage thresholds to the whole suite, exactly as the old single
@@ -5126,13 +5421,13 @@ jobs:
     name: ci-gate
     needs: [changes, test-powershell, test-electron, test-electron-vitest, test-electron-coverage, test-container, python-embed-smoke, test-python, lib-lint, renderer-tsc, contrast-check, test-server-prod-config, workflow-lint, render-smoke, embedding-onnx-equivalence, complexity-budget, gate-self-health, fast-checks, doc-accuracy]
     # ── never-gating jobs and the merge queue ──
-    # Eight jobs are deliberately NOT in the needs above, so their result cannot hold a
+    # Nine jobs are deliberately NOT in the needs above, so their result cannot hold a
     # merge-queue batch back: verify-config, dependency-audit, packed-extract-check,
-    # pov-tag-orphan-check, schema-drift,
+    # pov-tag-orphan-check, schema-drift, count-tests-no-data,
     # schema-validation, debate-eval, action-pin-resolution. All but packed-extract-check (t/660,
     # which started this way) used to run on every merge_group run anyway (ten jobs per batch,
     # counting dependency-audit's four-app matrix, for a result the queue ignores), so each now
-    # skips on merge_group. Each still runs on its PR and push
+    # skips on merge_group; count-tests-no-data (t/2801 B0) is born never-gating. Each still runs on its PR and push
     # conditions and on the nightly schedule. A job promoted to blocking (added to the needs
     # above) MUST get its merge_group condition back in the same PR, or the queue would treat its
     # skip as satisfied.

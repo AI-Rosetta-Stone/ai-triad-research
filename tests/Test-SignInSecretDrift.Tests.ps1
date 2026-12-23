@@ -114,6 +114,7 @@ Describe 'Test-SignInSecretDrift' {
             }
             $summaryFile = Join-Path ([System.IO.Path]::GetTempPath()) "t4288-summary-$([guid]::NewGuid()).md"
             try {
+                $savedSummary = $env:GITHUB_STEP_SUMMARY
                 $env:GITHUB_STEP_SUMMARY = $summaryFile
                 $global:LASTEXITCODE = 0
                 & "$PSScriptRoot/../operations/devops/Test-SignInSecretDrift.ps1" `
@@ -125,7 +126,8 @@ Describe 'Test-SignInSecretDrift' {
                 $summaryContent | Should -Not -Match 'live-value-old-WG'
                 $summaryContent | Should -Not -Match 'deploy-value-new-10-15'
             } finally {
-                Remove-Item Env:\GITHUB_STEP_SUMMARY -ErrorAction SilentlyContinue
+                # t/2936: Pester shares one process, so give the runner its step-summary variable back (a $null assignment deletes it, which restores "was absent").
+                $env:GITHUB_STEP_SUMMARY = $savedSummary
                 Remove-Item $summaryFile -ErrorAction SilentlyContinue
             }
         }
