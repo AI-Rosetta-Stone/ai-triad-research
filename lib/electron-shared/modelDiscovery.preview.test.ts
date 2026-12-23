@@ -159,3 +159,47 @@ describe('t/3005: the result lists what changes, and the accept is bound to it',
     expect(bound([{ ...first, label: 'Other' }, ...rest])).not.toBe(dry.proposal!.hash);
   });
 });
+
+describe('t/3017: a model already registered under another id is not offered again', () => {
+  const flash = { id: 'deepseek-deepseek-v4.1-flash', apiModelId: 'deepseek-flash', label: 'DeepSeek V4.1 Flash', backend: 'deepseek' };
+  const pro = { id: 'deepseek-deepseek-v4-pro', apiModelId: 'deepseek-v4-pro', label: 'Deepseek V4 Pro', backend: 'deepseek' };
+  const twin = { ...flash, id: 'deepseek-deepseek-flash', label: 'Deepseek Flash' };
+  const dsDeps = { ...deps, loadApiKey: (b: string) => (b === 'deepseek' ? 'test-key' : null) };
+  const serve = (...names: string[]) =>
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('api.deepseek.com')) return new Response(JSON.stringify({ data: names.map((id) => ({ id })) }), { status: 200 });
+      throw new Error(`no network in test: ${url}`);
+    }));
+  const match = { backend: 'deepseek', apiModelId: 'deepseek-flash', offeredId: twin.id, registeredIds: [flash.id] };
+
+  it('keeps the registered entry, says so, and still adds a model with its own apiModelId', async () => {
+    seed([flash, pro]);
+    serve('deepseek-flash', 'deepseek-v4-pro');
+    const same = await refreshAIModels(dsDeps, { dryRun: true });
+    expect(same.modelChanges).toMatchObject({ added: [], removed: [], relabelled: [], retargeted: [] });
+    expect(same.alreadyRegistered).toEqual([match]);
+
+    serve('deepseek-flash', 'deepseek-v4-pro', 'deepseek-v9-max');
+    const more = await refreshAIModels(dsDeps, { dryRun: true });
+    expect(more.modelChanges!.added.map((m) => m.apiModelId)).toEqual(['deepseek-v9-max']);
+    expect((await refreshAIModels(dsDeps, accept(more))).written).toBe(true);
+    expect(ids()).toContain(flash.id);
+    expect(ids()).not.toContain(twin.id);
+  });
+
+  it('an additive refresh does not add it either', async () => {
+    seed([flash, pro]);
+    serve('deepseek-flash', 'deepseek-v4-pro');
+    const r = await refreshAIModels(dsDeps, { dryRun: true, additive: true });
+    expect(r.modelChanges!.added).toEqual([]);
+    expect(r.alreadyRegistered).toEqual([match]);
+  });
+
+  it('two entries already sharing an apiModelId both stay', async () => {
+    seed([flash, twin, pro]);
+    serve('deepseek-flash', 'deepseek-v4-pro');
+    const r = await refreshAIModels(dsDeps, { dryRun: true });
+    expect(r.modelChanges).toMatchObject({ added: [], removed: [] });
+    expect(r.alreadyRegistered).toEqual([]);
+  });
+});

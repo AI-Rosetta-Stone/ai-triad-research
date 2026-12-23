@@ -298,6 +298,35 @@ export interface ProposedChange {
   reason?: 'vendor-absent';
 }
 
+/** A vendor model not offered because the registry already calls its `apiModelId` under another id (t/3017). */
+export interface AlreadyRegistered {
+  backend: string;
+  apiModelId: string;
+  offeredId: string;
+  registeredIds: string[];
+}
+
+/**
+ * A discovered model stands for every registered entry of its backend with the same `apiModelId`. An unregistered id is
+ * replaced by those entries (so none is added twice, and none reads as gone from its vendor); a registered id stays
+ * itself and brings its twins along (t/3017).
+ */
+export function asRegistered<M extends PolicyModel>(
+  discovered: readonly M[],
+  registered: readonly M[],
+): { models: M[]; matches: AlreadyRegistered[] } {
+  const registeredIds = new Set(registered.map((m) => m.id));
+  const byId = new Map<string, M>();
+  const matches: AlreadyRegistered[] = [];
+  for (const d of discovered) {
+    const twins = registered.filter((r) => r.backend === d.backend && r.apiModelId === d.apiModelId && r.id !== d.id);
+    if (registeredIds.has(d.id) || twins.length === 0) byId.set(d.id, d);
+    else matches.push({ backend: d.backend, apiModelId: d.apiModelId, offeredId: d.id, registeredIds: twins.map((r) => r.id) });
+    for (const r of twins) if (!byId.has(r.id)) byId.set(r.id, r);
+  }
+  return { models: [...byId.values()], matches };
+}
+
 /** The model-list writes an accept is bound to (t/3005). */
 export interface ProposedModels {
   addedIds: string[];
