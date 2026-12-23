@@ -26,11 +26,12 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@bridge', () => ({ api }));
 
-import { desktopPolicyOptions } from './desktopPolicyRank';
+import { desktopPolicyOptions, __resetPolicyVectorCacheForTests } from './desktopPolicyRank';
 
 const debate = { id: 'd1', topic: { final: query, embedding: topicVector } } as never;
 
 beforeEach(() => {
+  __resetPolicyVectorCacheForTests();
   api.computeEmbeddings.mockReset().mockImplementation(async (_t: string[], ids: string[]) => ({ vectors: ids.map(id => vectors[id]) }));
 });
 
@@ -51,5 +52,31 @@ describe('desktop policy ranking matches the engine (t/2895)', () => {
     expect(manifest.policy_ranking).toEqual(engineRecord);
     expect(manifest.policy_ranking).toMatchObject({ ranking: on ? 'embedding' : 'word_overlap' });
     expect(api.computeEmbeddings).toHaveBeenCalledTimes(on ? 1 : 0);
+  });
+});
+
+describe('policy vectors are loaded once per page (t/2895, #8377)', () => {
+  const turn = (policyRegistry: typeof registry) => desktopPolicyOptions(debate, { policyRegistry, injectionManifest: {} });
+  const sentIds = () => api.computeEmbeddings.mock.calls.map(c => c[1]);
+  beforeEach(() => { flag.on = true; });
+
+  it('two turns, one after the other or at once, make one computeEmbeddings call', async () => {
+    await Promise.all([turn(registry), turn(registry)]);
+    const third = await turn(registry);
+    expect(api.computeEmbeddings).toHaveBeenCalledTimes(1);
+    expect(third.policyRanker(registry, 4).ranking).toEqual({ ranking: 'embedding', missing_vectors: 0 });
+  });
+
+  it('an edited action embeds only itself again', async () => {
+    await turn(registry);
+    await turn(registry.map(p => (p.id === 'pol-002' ? { ...p, action: 'fund urban broadband' } : p)));
+    expect(sentIds()).toEqual([registry.map(p => p.id), ['pol-002']]);
+  });
+
+  it('a failed load ranks by word overlap and is tried again on the next turn', async () => {
+    api.computeEmbeddings.mockRejectedValueOnce(new Error('offline'));
+    expect((await turn(registry)).policyRanker(registry, 4).ranking).toEqual({ ranking: 'word_overlap' });
+    expect((await turn(registry)).policyRanker(registry, 4).ranking).toEqual({ ranking: 'embedding', missing_vectors: 0 });
+    expect(api.computeEmbeddings).toHaveBeenCalledTimes(2);
   });
 });
