@@ -16,10 +16,14 @@
  * list drops and deletes it, and the periodic sweep deletes unread ones (t/500#47, #49). Only the owner's own read
  * or write refreshes the stamp, and at most hourly. An anonymous request WITHOUT a verified key (`_local`) is
  * refused as before: it never reaches `anon-oped/`, `oped-sets/` or `users/`. Signed-in users are unchanged.
+ *
+ * t/2172 2a: a signed-in user's sets answer for the request topic (`userStoreScope.ts`); the per-user limit counts every topic. Anonymous sets of a non-default topic are
+ * REFUSED until PR5: the expiry sweep below only reads the default location, so they would never expire.
  */
 
 import { opedSummaryTitleFields } from './opedSummaryTitle.js';
 import path from 'path';
+import { userStoreScope, userStoreScopesAllTopics, isOtherTopicRequest, type UserStoreScope } from './userStoreScope.js';
 import { resolveDataPath } from '../config.js';
 import type { OpEdSet, OpEdSetSummary, PovKey } from '../../../../lib/oped/types.js';
 import { parseOpEdSet } from '../../../../lib/oped/schemas.js';
@@ -69,13 +73,24 @@ function verifiedAnonUuid(): string | null {
 }
 
 /** Where the current request's op-ed sets live, or null when it may not have any (anonymous without a verified key). */
-type OpedOwner = { dir: string; anon: boolean };
+type OpedDir = Pick<UserStoreScope, 'backend' | 'dir' | 'join'>;
+type OpedOwner = OpedDir & { anon: boolean };
 function resolveOpedOwner(): OpedOwner | null {
   if (isAnonymousUser()) {
     const uuid = verifiedAnonUuid();
-    return uuid ? { dir: resolveDataPath(`${ANON_OPED_ROOT}/${uuid}`), anon: true } : null;
+    if (uuid === null) return null;
+    if (isOtherTopicRequest()) {
+      throw new ActionableError({ goal: 'Open anonymous op-ed sets', problem: 'anonymous op-ed sets are not available under this topic yet', location: 'server/storage/opedStore.ts → resolveOpedOwner', nextSteps: ['Sign in to write op-eds on this topic'] });
+    }
+    return { ...anonDir(uuid), anon: true };
   }
-  return { dir: getOpedSetsDir(), anon: false };
+  return { ...userStoreScope(getStorageUserId(), 'oped-sets', getUserContentBackend), anon: false };
+}
+
+/** An anonymous visitor's folder (default topic only). */
+function anonDir(uuid: string): OpedDir {
+  const dir = resolveDataPath(`${ANON_OPED_ROOT}/${uuid}`);
+  return { backend: getUserContentBackend(), dir, join: (...parts) => path.join(dir, ...parts) };
 }
 
 function stampOf(rec: unknown): number {
@@ -99,67 +114,61 @@ function withoutStamp<T>(rec: T): T {
 
 // ── Dir helpers ──
 
-function getOpedSetsDir(): string {
-  const userId = getStorageUserId();
-  if (userId === '_local') return resolveDataPath('oped-sets');
-  return resolveDataPath(`users/${userId}/oped-sets`);
-}
-
 const OPED_INDEX_FILE = '_index.json';
-const setFile = (dir: string, setId: string) => path.join(dir, `oped-set-${setId}.json`);
-const inProgressFile = (dir: string, setId: string) => path.join(dir, `oped-set-${setId}.json.inprogress`);
+const setFile = (at: OpedDir, setId: string) => at.join(`oped-set-${setId}.json`);
+const inProgressFile = (at: OpedDir, setId: string) => at.join(`oped-set-${setId}.json.inprogress`);
 
-// ── Index helpers (keyed by directory, so the sweep can use them outside a request) ──
+// ── Index helpers (take the folder, so the sweep can use them outside a request) ──
 
-async function readOpedSetIndex(dir: string): Promise<OpEdSetSummary[] | null> {
-  const raw = await getUserContentBackend().readFile(path.join(dir, OPED_INDEX_FILE));
+async function readOpedSetIndex(at: OpedDir): Promise<OpEdSetSummary[] | null> {
+  const raw = await at.backend.readFile(at.join(OPED_INDEX_FILE));
   if (raw === null) return null;
   try { return JSON.parse(raw); } catch { /* telemetry — silent by design */ return null; }
 }
 
-async function writeOpedSetIndex(dir: string, entries: OpEdSetSummary[]): Promise<void> {
-  await getUserContentBackend().writeFile(path.join(dir, OPED_INDEX_FILE), JSON.stringify(entries, null, 2));
+async function writeOpedSetIndex(at: OpedDir, entries: OpEdSetSummary[]): Promise<void> {
+  await at.backend.writeFile(at.join(OPED_INDEX_FILE), JSON.stringify(entries, null, 2));
 }
 
-async function upsertOpedSetIndex(dir: string, summary: OpEdSetSummary): Promise<void> {
-  const entries = (await readOpedSetIndex(dir)) ?? [];
+async function upsertOpedSetIndex(at: OpedDir, summary: OpEdSetSummary): Promise<void> {
+  const entries = (await readOpedSetIndex(at)) ?? [];
   const idx = entries.findIndex(e => e.set_id === summary.set_id);
   if (idx >= 0) entries[idx] = summary;
   else entries.push(summary);
-  await writeOpedSetIndex(dir, entries);
+  await writeOpedSetIndex(at, entries);
 }
 
-async function removeFromOpedSetIndex(dir: string, setId: string): Promise<void> {
-  const entries = await readOpedSetIndex(dir);
+async function removeFromOpedSetIndex(at: OpedDir, setId: string): Promise<void> {
+  const entries = await readOpedSetIndex(at);
   if (!entries) return;
   const filtered = entries.filter(e => e.set_id !== setId);
-  if (filtered.length !== entries.length) await writeOpedSetIndex(dir, filtered);
+  if (filtered.length !== entries.length) await writeOpedSetIndex(at, filtered);
 }
 
 /** t/665: remove an expired anonymous set: the set blob, its .inprogress blob and its index entry. Never throws. */
-async function deleteExpiredAnonSet(dir: string, setId: string, reason: 'read' | 'list' | 'sweep'): Promise<void> {
-  const backend = getUserContentBackend();
+async function deleteExpiredAnonSet(at: OpedDir, setId: string, reason: 'read' | 'list' | 'sweep'): Promise<void> {
+  const { backend } = at;
   await unpublishOpedShare(setId).catch((err: unknown) => {
     log.server.warn({ err: String(err), setId }, 'expired anonymous op-ed: share revocation failed (best-effort; t/665)');
   });
-  await backend.deleteFile(setFile(dir, setId)).catch((err: unknown) => {
+  await backend.deleteFile(setFile(at, setId)).catch((err: unknown) => {
     log.server.warn({ err: String(err), setId, reason }, 'expired anonymous op-ed: set delete failed; the next read or sweep retries (t/665)');
   });
-  await backend.deleteFile(inProgressFile(dir, setId)).catch(() => { /* best-effort — .inprogress may not exist */ });
+  await backend.deleteFile(inProgressFile(at, setId)).catch(() => { /* best-effort — .inprogress may not exist */ });
   log.server.info({ setId, reason }, 'anonymous op-ed set removed: not opened by its owner within the retention window (t/665)');
 }
 
 /** t/665: refresh the stamp in the set blob and its index entry, at most hourly. Owner reads and writes only. */
-async function refreshAnonStamp(dir: string, setId: string, setDoc: Record<string, unknown>, now: number): Promise<void> {
+async function refreshAnonStamp(at: OpedDir, setId: string, setDoc: Record<string, unknown>, now: number): Promise<void> {
   if (now - stampOf(setDoc) < ANON_OPED_STAMP_INTERVAL_MS) return;
   const stamp = new Date(now).toISOString();
   try {
-    await getUserContentBackend().writeFile(setFile(dir, setId), JSON.stringify({ ...setDoc, [STAMP_FIELD]: stamp }, null, 2));
-    const entries = (await readOpedSetIndex(dir)) ?? [];
+    await at.backend.writeFile(setFile(at, setId), JSON.stringify({ ...setDoc, [STAMP_FIELD]: stamp }, null, 2));
+    const entries = (await readOpedSetIndex(at)) ?? [];
     const idx = entries.findIndex(e => e.set_id === setId);
     if (idx >= 0) {
       entries[idx] = { ...entries[idx], [STAMP_FIELD]: stamp } as OpEdSetSummary;
-      await writeOpedSetIndex(dir, entries);
+      await writeOpedSetIndex(at, entries);
     }
   } catch (err: unknown) {
     getGlobalRecorder()?.record({
@@ -172,22 +181,21 @@ async function refreshAnonStamp(dir: string, setId: string, setDoc: Record<strin
 
 // ── Startup orphan sweep ──
 
-// Tracks which users have been swept this server lifetime — ensures once-only semantics.
+// Tracks which folders have been swept this server lifetime — ensures once-only semantics.
 const _sweptUsers = new Set<string>();
 
 /** Sweep all orphaned .inprogress blobs for the current user. Best-effort: errors logged,
  *  never thrown. Runs once per user per server lifetime (guarded by _sweptUsers). */
-async function sweepOrphanedOpedSetInProgress(dir: string): Promise<void> {
-  const userId = getStorageUserId();
-  if (_sweptUsers.has(userId)) return;
-  _sweptUsers.add(userId);
-  const backend = getUserContentBackend();
+async function sweepOrphanedOpedSetInProgress(at: OpedDir): Promise<void> {
+  const { backend, dir } = at;
+  if (_sweptUsers.has(dir)) return;
+  _sweptUsers.add(dir);
   try {
     const files = await backend.listDirectory(dir);
     const orphans = files.filter(f => f.endsWith('.inprogress'));
     for (const f of orphans) {
       try {
-        await backend.deleteFile(path.join(dir, f));
+        await backend.deleteFile(at.join(f));
         log.server.info({ file: f }, 'Swept orphaned oped-set .inprogress blob');
       } catch (err) {
         log.server.warn({ err, file: f }, 'Failed to sweep orphaned oped-set .inprogress blob (best-effort)');
@@ -205,9 +213,11 @@ async function sweepOrphanedOpedSetInProgress(dir: string): Promise<void> {
  *  they can never diverge (Shared Utility Rule, mirrors getDebatesQuotaStatus). */
 export async function getOpedSetsQuotaStatus(): Promise<QuotaCheckResult> {
   const owner = resolveOpedOwner();
-  const files = owner ? (await getUserContentBackend().listDirectory(owner.dir))
-    .filter(f => f.startsWith('oped-set-') && f.endsWith('.json')) : [];
-  return checkQuota('opeds', files.length);
+  if (!owner) return checkQuota('opeds', 0);
+  // t/2172#40: one limit for the user over every topic. An anonymous visitor only has the default topic's folder.
+  const folders: OpedDir[] = owner.anon ? [owner] : userStoreScopesAllTopics(getStorageUserId(), 'oped-sets', getUserContentBackend);
+  const lists = await Promise.all(folders.map(at => at.backend.listDirectory(at.dir)));
+  return checkQuota('opeds', lists.reduce((n, names) => n + names.filter(f => f.startsWith('oped-set-') && f.endsWith('.json')).length, 0));
 }
 
 /** List oped-sets for the current user — reads _index.json only, never individual docs.
@@ -216,14 +226,14 @@ export async function getOpedSetsQuotaStatus(): Promise<QuotaCheckResult> {
 export async function listOpedSets(): Promise<OpEdSetSummary[]> {
   const owner = resolveOpedOwner();
   if (!owner) return [];
-  void sweepOrphanedOpedSetInProgress(owner.dir);
-  const entries = (await readOpedSetIndex(owner.dir)) ?? [];
+  void sweepOrphanedOpedSetInProgress(owner);
+  const entries = (await readOpedSetIndex(owner)) ?? [];
   if (!owner.anon) return entries;
   const now = Date.now();
   const live = entries.filter(e => !isExpired(e, now));
   if (live.length !== entries.length) {
-    for (const e of entries.filter(x => isExpired(x, now))) await deleteExpiredAnonSet(owner.dir, e.set_id, 'list');
-    await writeOpedSetIndex(owner.dir, live).catch((err: unknown) => {
+    for (const e of entries.filter(x => isExpired(x, now))) await deleteExpiredAnonSet(owner, e.set_id, 'list');
+    await writeOpedSetIndex(owner, live).catch((err: unknown) => {
       log.server.warn({ err: String(err) }, 'anonymous op-ed index rewrite after expiry failed (best-effort; t/665)');
     });
   }
@@ -238,18 +248,18 @@ export async function loadOpedSet(setId: string): Promise<unknown> {
   assertSafeId(setId, 'oped-set id');
   const owner = resolveOpedOwner();
   if (!owner) return null;
-  const raw = await getUserContentBackend().readFile(setFile(owner.dir, setId));
+  const raw = await owner.backend.readFile(setFile(owner, setId));
   if (raw === null) return null;
   let doc: Record<string, unknown>;
   try { doc = JSON.parse(raw); } catch { /* telemetry — silent by design */ return null; }
   if (!owner.anon) return doc;
   const now = Date.now();
   if (isExpired(doc, now)) {
-    await deleteExpiredAnonSet(owner.dir, setId, 'read');
-    await removeFromOpedSetIndex(owner.dir, setId).catch(() => { /* best-effort; list or the sweep retries */ });
+    await deleteExpiredAnonSet(owner, setId, 'read');
+    await removeFromOpedSetIndex(owner, setId).catch(() => { /* best-effort; list or the sweep retries */ });
     return null;
   }
-  await refreshAnonStamp(owner.dir, setId, doc, now);
+  await refreshAnonStamp(owner, setId, doc, now);
   return withoutStamp(doc);
 }
 
@@ -258,7 +268,7 @@ export async function saveOpedSetInProgress(setId: string, partial: unknown): Pr
   assertSafeId(setId, 'oped-set id');
   const owner = resolveOpedOwner();
   if (!owner) return;
-  await getUserContentBackend().writeFile(inProgressFile(owner.dir, setId), JSON.stringify(partial, null, 2));
+  await owner.backend.writeFile(inProgressFile(owner, setId), JSON.stringify(partial, null, 2));
 }
 
 /** Load the in-progress snapshot; returns null if not found. */
@@ -266,7 +276,7 @@ export async function loadOpedSetInProgress(setId: string): Promise<unknown> {
   assertSafeId(setId, 'oped-set id');
   const owner = resolveOpedOwner();
   if (!owner) return null;
-  const raw = await getUserContentBackend().readFile(inProgressFile(owner.dir, setId));
+  const raw = await owner.backend.readFile(inProgressFile(owner, setId));
   if (raw === null) return null;
   try { return JSON.parse(raw); } catch { /* telemetry — silent by design */ return null; }
 }
@@ -283,12 +293,11 @@ export async function finalizeOpedSet(set: OpEdSet): Promise<void> {
   assertSafeId(set.set_id, 'oped-set id');
   const owner = resolveOpedOwner();
   if (!owner) return;
-  const backend = getUserContentBackend();
-  const dir = owner.dir;
+  const { backend } = owner;
   const now = new Date().toISOString();
 
   // Quota check — only for NEW sets; re-finalizing an existing set is never blocked
-  const isNew = (await backend.readFile(setFile(dir, set.set_id))) === null;
+  const isNew = (await backend.readFile(setFile(owner, set.set_id))) === null;
   if (isNew) {
     const q = await getOpedSetsQuotaStatus();
     if (!q.allowed) {
@@ -306,7 +315,7 @@ export async function finalizeOpedSet(set: OpEdSet): Promise<void> {
   const stamp = owner.anon ? { [STAMP_FIELD]: now } : {};
 
   // (a) Write final doc — single write, atomic on blob
-  await backend.writeFile(setFile(dir, set.set_id), JSON.stringify({ ...validated, ...stamp }, null, 2));
+  await backend.writeFile(setFile(owner, set.set_id), JSON.stringify({ ...validated, ...stamp }, null, 2));
 
   // (b) Upsert index
   const summary = {
@@ -320,12 +329,12 @@ export async function finalizeOpedSet(set: OpEdSet): Promise<void> {
     ...opedSummaryTitleFields(validated),
     ...stamp,
   } as OpEdSetSummary;
-  await upsertOpedSetIndex(dir, summary).catch((err) => {
+  await upsertOpedSetIndex(owner, summary).catch((err) => {
     log.server.warn({ err, setId: set.set_id }, 'Oped-set index upsert failed (best-effort)');
   });
 
   // (c) Delete .inprogress — best-effort, never throws
-  void backend.deleteFile(inProgressFile(dir, set.set_id))
+  void backend.deleteFile(inProgressFile(owner, set.set_id))
     .catch((err) => { log.server.warn({ err, setId: set.set_id }, 'Oped-set .inprogress cleanup failed (best-effort)'); });
 }
 
@@ -334,16 +343,15 @@ export async function deleteOpedSet(setId: string): Promise<void> {
   assertSafeId(setId, 'oped-set id');
   const owner = resolveOpedOwner();
   if (!owner) return;
-  const backend = getUserContentBackend();
-  const dir = owner.dir;
+  const { backend } = owner;
   await unpublishOpedShare(setId).catch((err) => {
     log.server.warn({ err, setId }, 'Oped-set share revocation failed (best-effort); continuing with delete');
   });
-  await backend.deleteFile(setFile(dir, setId));
-  void removeFromOpedSetIndex(dir, setId).catch((err) => {
+  await backend.deleteFile(setFile(owner, setId));
+  void removeFromOpedSetIndex(owner, setId).catch((err) => {
     log.server.warn({ err, setId }, 'Oped-set index removal failed (best-effort)');
   });
-  void backend.deleteFile(inProgressFile(dir, setId))
+  void backend.deleteFile(inProgressFile(owner, setId))
     .catch(() => { /* best-effort — .inprogress may not exist */ });
 }
 
@@ -375,15 +383,15 @@ export async function sweepExpiredAnonOpedSets(
 
   let setsDeleted = 0;
   for (const uuid of batch) {
-    const dir = path.join(root, uuid);
+    const at = anonDir(uuid);
     try {
-      const entries = (await readOpedSetIndex(dir)) ?? [];
+      const entries = (await readOpedSetIndex(at)) ?? [];
       const expired = entries.filter(e => isExpired(e, now));
       if (expired.length === 0) continue;
-      for (const e of expired) await deleteExpiredAnonSet(dir, e.set_id, 'sweep');
+      for (const e of expired) await deleteExpiredAnonSet(at, e.set_id, 'sweep');
       const live = entries.filter(e => !isExpired(e, now));
-      if (live.length === 0) await backend.deleteFile(path.join(dir, OPED_INDEX_FILE));
-      else await writeOpedSetIndex(dir, live);
+      if (live.length === 0) await at.backend.deleteFile(at.join(OPED_INDEX_FILE));
+      else await writeOpedSetIndex(at, live);
       setsDeleted += expired.length;
     } catch (err: unknown) {
       log.server.warn({ err: String(err) }, 'anonymous op-ed sweep: one visitor directory failed; continuing (t/665)');
