@@ -467,6 +467,9 @@ describe('runLookaheadGate and regen (via extraction)', () => {
     const none = makeStore();
     await run(none);
     expect(diag(none).lookahead.plan).toEqual({ status: 'no_early_score', reason: 'no_planned_claims' });
+    const opening = makeStore({ transcript: [{ id: 'entry-1', type: 'opening', speaker: 'prometheus', content: STATEMENT, taxonomy_refs: [], timestamp: 't' }] } as any);
+    await run(opening);
+    expect(diag(opening).lookahead.plan).toEqual({ status: 'not_counted', reason: 'opening' });
   });
 
   const failing = (delta: number, pass = false, perClaim: any[] = [{ index: 0, text: CLAIM_A, base_strength: 0.7, marginal_delta: delta, classification: 'WEAK', dominant_component: 'x' }]) => ({

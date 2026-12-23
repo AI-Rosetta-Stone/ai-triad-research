@@ -31,7 +31,7 @@ import { selectPriorClaims } from '@lib/debate/claimExtractionPipeline/priorClai
 import { loadProvisionalWeights } from '@lib/debate/phaseTransitions';
 import { evaluateLookaheadPerClaim, buildClaimAnalysis } from '@lib/debate/lookaheadGate';
 import type { LookaheadDiagnostics, LookaheadGateResult, ClaimAnalysis, PerClaimResult } from '@lib/debate/lookaheadGate';
-import { scorePlannedClaims, plannedClaimsOf } from '@lib/debate/planLookahead';
+import { scorePlannedClaims, plannedClaimsOf, type PlanLookahead } from '@lib/debate/planLookahead';
 import { triggerManualDump } from '../../../lib/flightRecorderInit';
 import { api } from '@bridge';
 import type { GroundingCitation, SearchGrounding } from '../../../bridge/types';
@@ -573,7 +573,10 @@ async function runLookaheadGate(speaker: SpeakerId, an: { nodes: ArgumentNetwork
     const { batchResult: firstResult, perClaim: firstPerClaim } = evaluateLookaheadPerClaim(lookaheadInput);
     bestPerClaim = firstPerClaim;
     // t/3056: the same score taken from the turn's plan, on the same pre-turn network. Recorded only; nothing acts on it.
-    const plan = scorePlannedClaims(plannedClaimsOf(get().activeDebate?.diagnostics?.entries?.[entryId]?.stage_diagnostics), lookaheadInput);
+    const isOpening = (get().activeDebate as DebateSession | null)?.transcript.some(e => e.id === entryId && e.type === 'opening');
+    const plan: PlanLookahead = isOpening
+      ? { status: 'not_counted', reason: 'opening' }
+      : scorePlannedClaims(plannedClaimsOf(get().activeDebate?.diagnostics?.entries?.[entryId]?.stage_diagnostics), lookaheadInput);
 
     if (!firstResult.pass && regenCallback) {
       const regenLoopResult = await executeRegenAttempts(firstResult, firstPerClaim, newNodes, newEdges, regenCallback, an, speaker, debate, entryId, speakerLabel, priorClaims, taxonomyRefs, turnNumber, model, parsed);

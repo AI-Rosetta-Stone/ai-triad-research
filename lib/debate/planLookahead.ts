@@ -19,7 +19,9 @@ export interface PlannedClaimScore {
 
 export type PlanLookahead =
   | { status: 'scored'; utility_delta: number; pass: boolean; claims: PlannedClaimScore[]; unusable: number }
-  | { status: 'no_early_score'; reason: 'no_planned_claims' | 'no_usable_claim' };
+  | { status: 'no_early_score'; reason: 'no_planned_claims' | 'no_usable_claim' }
+  /** An opening statement: its plan has another shape, so the measurement leaves it out. */
+  | { status: 'not_counted'; reason: 'opening' };
 
 function usable(raw: unknown, knownIds: ReadonlySet<string>): PlannedClaimScore | null {
   if (!raw || typeof raw !== 'object') return null;
