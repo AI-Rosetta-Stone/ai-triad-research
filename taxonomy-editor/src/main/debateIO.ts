@@ -176,6 +176,27 @@ function cliRunsDebateFiles(): string[] {
     .map(f => path.join(cliRunsDir, f));
 }
 
+/** t/3011: CLI output written straight into DEBATES_DIR ({slug}-debate.json, no outputDir) that holds `id`. Not copied by the listing
+ *  here, but the shared scan reads it. These files are large, so only one whose raw text holds the id is parsed. */
+function topLevelCliSources(id: string): string[] {
+  if (!fs.existsSync(DEBATES_DIR)) return [];
+  return fs.readdirSync(DEBATES_DIR)
+    .filter(f => f.endsWith('-debate.json') && !f.startsWith('debate-'))
+    .map(f => path.join(DEBATES_DIR, f))
+    .filter(src => cliSourceHasId(src, id));
+}
+
+function cliSourceHasId(src: string, id: string): boolean {
+  try {
+    const raw = fs.readFileSync(src, 'utf-8');
+    return raw.includes(id) && (JSON.parse(raw) as { id?: unknown } | null)?.id === id;
+  } catch (err) {
+    const message = consoleWarnCliRuns(`${path.basename(src)} left alone at delete: it could not be read as JSON`);
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    return false;
+  }
+}
+
 /** The source's debate id, or null (with a WARN) when the file is unreadable or has no safe id. */
 function cliRunsDebateId(src: string): string | null {
   try {
@@ -207,9 +228,8 @@ function copyCliRunsDebates(): void {
 
 /** t/3011: a deleted debate's CLI sources go too, or the next listing brings it back. A failed removal throws, so the delete fails. */
 function removeCliRunsSources(id: string): void {
-  for (const src of cliRunsDebateFiles()) {
-    if (cliRunsDebateId(src) === id) fs.rmSync(src, { force: true });
-  }
+  const inCliRuns = cliRunsDebateFiles().filter(src => cliRunsDebateId(src) === id);
+  for (const src of [...inCliRuns, ...topLevelCliSources(id)]) fs.rmSync(src, { force: true });
 }
 
 /** File names only, never contents. A catch records its own error (ADR-003). */

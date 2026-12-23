@@ -83,6 +83,15 @@ describe('cli-runs copy (t/3011)', () => {
     expect(fs.readdirSync(cli())).toEqual(['debate-keep.json']);
   });
 
+  it('delete also removes a top-level {slug}-debate.json with that id, and keeps one with another id', async () => {
+    write(path.join(debates(), 'debate-new1.json'), debate('new1', 'One'));
+    write(path.join(debates(), 'topic-slug-debate.json'), debate('new1', 'CLI output'));
+    write(path.join(debates(), 'other-slug-debate.json'), debate('keep', 'Mentions new1'));
+    tfs.writeFileSync(path.join(debates(), 'broken-debate.json'), '{ new1', 'utf-8');
+    deleteDebateSession('new1');
+    expect(fs.readdirSync(debates()).filter(f => f.endsWith('-debate.json')).sort()).toEqual(['broken-debate.json', 'other-slug-debate.json']);
+  });
+
   it('never lists a diagnostics file beside the debates (t/2996)', async () => {
     write(path.join(debates(), 'debate-a1-diagnostics.json'), { id: 'a1' });
     expect(await listDebateSessions()).toEqual([]);
