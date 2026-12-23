@@ -99,6 +99,7 @@ function Invoke-ProposalApply {
     try {
         Assert-DataWriteAllowed -Path $FilePath   # t/2902
         $null = Save-RSCampDocument -TopicContext $TopicContext -Bucket $Proposal.pov -Document $Raw   # canonical TS format (t/4356)
+        $script:TaxonomyCacheLastCheck = $null   # t/3006: the next command re-checks the files
     }
     catch {
         return [PSCustomObject]@{ Success = $false; Error = "Failed to write $FileName — $($_.Exception.Message)" }
