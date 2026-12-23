@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadTaxonomy, type LoadedTaxonomy } from './taxonomyLoader.js';
-import { HERE, UPDATE, idsOf, summarise, readRecord, writeRecord, withEnv } from './taxonomyLoadBaseline.shared.js';
+import { HERE, UPDATE, idsOf, summarise, readRecord, writeRecord, withEnv } from './__tests__/taxonomyLoadBaselineShared.js';
 
 const MINI_RECORD = path.join(HERE, 'promptParity', 'taxonomy-load-baseline.mini.json');
 

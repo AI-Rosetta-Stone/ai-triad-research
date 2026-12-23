@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { describeAiPack } from '../test-support/aiPackData.js';
 import { loadTaxonomy, resolveRepoRoot } from './taxonomyLoader.js';
-import { HERE, UPDATE, idsOf, summarise, readRecord, writeRecord, withEnv, type TaxonomySummary } from './taxonomyLoadBaseline.shared.js';
+import { HERE, UPDATE, idsOf, summarise, readRecord, writeRecord, withEnv, type TaxonomySummary } from './__tests__/taxonomyLoadBaselineShared.js';
 
 const LIVE_RECORD = path.join(HERE, 'promptParity', 'taxonomy-load-baseline.live.json');
 

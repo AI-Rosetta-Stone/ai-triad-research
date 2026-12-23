@@ -6,9 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import type { LoadedTaxonomy } from './taxonomyLoader.js';
+import type { LoadedTaxonomy } from '../taxonomyLoader.js';
 
-export const HERE = path.dirname(fileURLToPath(import.meta.url));
+/** lib/debate, the folder of the two tests. */
+export const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const UPDATE = process.env.UPDATE_TAXONOMY_BASELINE === '1';
 
 const sha = (ids: string[]): string => crypto.createHash('sha256').update([...ids].sort().join('\n')).digest('hex');
