@@ -306,6 +306,8 @@ function Repair-KilledWorktree {
     $n = if ($st -and $st.Code -eq 0) { @(@($st.Out) | Where-Object { $_ }).Count } else { -1 }
     $f = & $HealRunner $Dir @('checkout', '-f', '--detach', 'origin/main')
     @($f.Out) | ForEach-Object { Log "heal checkout -f: $_" }
+    # t/2971: the heal's own git can be killed (or fail) and leave the lock again; say so, or the next tick fails on a lock nobody was told about
+    if ($f.Code -ne 0 -and (Test-Path -LiteralPath $lock)) { Log ('WARN: the heal left {0} behind ({1} bytes, written {2:o}); the next checkout fails on it until the stale-lock sweep may remove it (0 bytes, 10 min old, no older git) or a person checks it' -f $lock, (Get-Item -LiteralPath $lock -Force).Length, (Get-Item -LiteralPath $lock -Force).LastWriteTimeUtc) }
     if ($f.Code -ne 0) { Log ('WARN: the forced checkout of origin/main in {0} after the killed git failed (exit {1}); the next tick will report it' -f $Dir, $f.Code); return 'heal-failed' }
     Log ('WARN: forced the checkout of origin/main in {0} after the killed git; {1} tracked file(s) were reset ({2})' -f $Dir, $(if ($n -ge 0) { $n } else { 'count unknown' }), $(if ($n -ge 0) { 'status read before the force' } else { 'status could not be read' }))
     return 'healed'
@@ -318,6 +320,11 @@ function Invoke-WorktreeCheckout {
     $inner = $Runner; $Runner = { param($d, $a) $x = & $inner $d $a; if ($x -and $x.TimedOut -and -not $x.NotStarted) { try { $null = & $Heal $d } catch { Log ('WARN: healing the worktree after the killed git failed: ' + $_.Exception.Message) } }; Assert-NotTimedOut $x ('git ' + ($a -join ' ')); $x }   # t/1753: any timed-out git call stops the run (a plain scriptblock: it must see the script-scope functions)
     $r = & $Runner $Dir @('checkout', '-q', '--detach', 'origin/main')
     @($r.Out) | ForEach-Object { Log "checkout: $_" }
+    if ($r.Code -ne 0 -and (@($r.Out) -join ' ') -match '\.lock''?: File exists') {   # t/2971: the same stale-lock sweep as a fetch lock error, then ONE retry
+        Invoke-StaleLockSweep -Dir $Dir
+        $r = & $Runner $Dir @('checkout', '-q', '--detach', 'origin/main')
+        @($r.Out) | ForEach-Object { Log "checkout retry: $_" }
+    }
     if ($r.Code -eq 0) { return }
     $text = (@($r.Out) -join ' ')
     if ($text -match 'would be overwritten|Please commit your changes or stash') {
@@ -351,6 +358,8 @@ function Invoke-WorktreeCheckout {
 }
 # t/2932 (TL t/2871#38): a fetch only updates the doctor's OWN code, so a fetch that times out or fails transiently no longer cancels the sweep: the run uses the last checkout that a SUCCESSFUL fetch
 # recorded, if it is intact and at most 6 h old. Every read of PR state stays live. Anything else (auth, certificate, not a repo) stops the run, as does an unusable record.
+# t/2971 (TL t/2871#61): the same holds when the fetch worked but the CHECKOUT failed, timed out or was not started (t/2939), after the checkout's own lock sweep and retry: the recorded commit must be HEAD and
+# git status must be empty, untracked files included, else no sweep. The budgets are unchanged, so a checkout that spent the pre-node budget normally ends here with a refusal.
 # t/2871#38 also stops the fetch trace (t/2128) for the doctor: it runs this untraced runner. The copied fetch functions above are unchanged.
 function Invoke-DoctorFetch {
     param([string]$Dir)
@@ -423,10 +432,10 @@ function Get-LastGoodCheckout {
     $h = Invoke-GitBounded -Dir $Dir -GitArgs @('rev-parse', 'HEAD') -Stage 'fallback rev-parse'
     if ($h.Code -ne 0) { & $refuse ('damaged: rev-parse HEAD failed (exit {0})' -f $h.Code) }
     if ([string](@($h.Out) | Select-Object -First 1) -cne $head) { & $refuse ('its HEAD is not the recorded commit {0}' -f $head.Substring(0, 9)) }
-    $st = Invoke-GitBounded -Dir $Dir -GitArgs @('status', '--porcelain', '--untracked-files=no') -Stage 'fallback status'
+    $st = Invoke-GitBounded -Dir $Dir -GitArgs @('status', '--porcelain', '--untracked-files=normal') -Stage 'fallback status'
     if ($st.Code -ne 0) { & $refuse ('damaged: git status failed (exit {0})' -f $st.Code) }
     $dirty = @(@($st.Out) | Where-Object { $_ })
-    if ($dirty.Count) { & $refuse ('damaged: {0} tracked file(s) differ from {1} ({2})' -f $dirty.Count, $head.Substring(0, 9), (($dirty | Select-Object -First 3) -join ' | ')) }
+    if ($dirty.Count) { & $refuse ('damaged: {0} file(s) differ from {1} or are untracked ({2})' -f $dirty.Count, $head.Substring(0, 9), (($dirty | Select-Object -First 3) -join ' | ')) }
     @{ Head = $head; AgeMinutes = [int][Math]::Max(0, [Math]::Floor($age.TotalMinutes)) }
 }
 # The sweep must still get its whole hard limit inside the task's limit, with 60 s to spare.
@@ -498,14 +507,20 @@ try {
     $budget = $script:PreNodeBudgetSeconds
     if (Test-Path -LiteralPath $LastGoodPath) { $script:PreNodeBudgetSeconds = [Math]::Max(1, $budget - 45) }
     try { $fetched = Get-DoctorFetchOutcome $wt } finally { $script:PreNodeBudgetSeconds = $budget }
+    $updateFailure = ''
     if ($fetched.Ok) {
-        Invoke-WorktreeCheckout $wt
-        Log ('stage pre-node: done {0:N1} s after the wrapper started' -f $script:PreNodeClock.Elapsed.TotalSeconds)
+        try {
+            Invoke-WorktreeCheckout $wt
+            Log ('stage pre-node: done {0:N1} s after the wrapper started' -f $script:PreNodeClock.Elapsed.TotalSeconds)
+        } catch { $updateFailure = 'the checkout failed: ' + $_.Exception.Message }
+    } else { $updateFailure = $fetched.Why }
+    if (-not $updateFailure) {
         Save-LastGood -Dir $wt -Path $LastGoodPath
     } else {
-        Log ('WARN: ' + $fetched.Why)
-        $script:OldCode = Get-LastGoodCheckout -Dir $wt -Path $LastGoodPath
-        Log ('WARN: running the sweep on OLD CODE: commit {0}, last updated {1} min ago (the fetch failed; PR state is still read live)' -f $script:OldCode.Head, $script:OldCode.AgeMinutes)
+        Log ('WARN: ' + $updateFailure)
+        try { $script:OldCode = Get-LastGoodCheckout -Dir $wt -Path $LastGoodPath }
+        catch { throw ($_.Exception.Message + '; after: ' + $updateFailure) }
+        Log ('WARN: running the sweep on OLD CODE: commit {0}, last updated {1} min ago (the fetch or checkout failed; PR state is still read live)' -f $script:OldCode.Head, $script:OldCode.AgeMinutes)
         Log ('stage pre-node: done {0:N1} s after the wrapper started' -f $script:PreNodeClock.Elapsed.TotalSeconds)
     }
     foreach ($d in 'C:\Program Files\nodejs', 'C:\Program Files\GitHub CLI', 'C:\Program Files\Git\cmd') {
@@ -556,7 +571,7 @@ try {
     if ($code -eq 0 -and $script:OldCode) {
         $streak = Get-StaleStreak $LastRunPath
         Log ('completed on OLD CODE ({0}, {1} min old), {2} in a row: not a clean run' -f $script:OldCode.Head.Substring(0, 9), $script:OldCode.AgeMinutes, $streak)
-        if ($streak -ge 3) { $null = Send-Alert 'old-code-streak' (Format-Body 'PR doctor (automated, t/2932): three or more runs in a row completed on OLD CODE because the fetch failed.' ('commit {0}, last updated {1} min ago; the run refuses once that is over 6 h. Last fetch failure: {2}' -f $script:OldCode.Head, $script:OldCode.AgeMinutes, $fetched.Why)) }
+        if ($streak -ge 3) { $null = Send-Alert 'old-code-streak' (Format-Body 'PR doctor (automated, t/2932): three or more runs in a row completed on OLD CODE because the fetch or the checkout failed.' ('commit {0}, last updated {1} min ago; the run refuses once that is over 6 h. Last update failure: {2}' -f $script:OldCode.Head, $script:OldCode.AgeMinutes, $updateFailure)) }
         else { Clear-Alert }
         exit 0
     }

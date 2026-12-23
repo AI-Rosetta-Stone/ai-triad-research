@@ -157,10 +157,10 @@ Describe 'the six wrappers and the installer (t/2118)' {
         $script:Dir = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled')).Path
         $script:Six = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor'
     }
-    It 'every wrapper sweeps after a killed git (Repair-KilledWorktree) and when a fetch fails on a named lock (Invoke-GitFetchRetry), through ONE helper' -ForEach @(@{ N = 'shared-checkout-drift' }, @{ N = 'stuck-pr-ping' }, @{ N = 'worktree-sweep' }, @{ N = 'pr-budget-report' }, @{ N = 'installation-snapshot' }, @{ N = 'pr-doctor' }) {
+    It 'every wrapper sweeps after a killed git (Repair-KilledWorktree) and when a fetch or a checkout fails on a named lock, through ONE helper' -ForEach @(@{ N = 'shared-checkout-drift' }, @{ N = 'stuck-pr-ping' }, @{ N = 'worktree-sweep' }, @{ N = 'pr-budget-report' }, @{ N = 'installation-snapshot' }, @{ N = 'pr-doctor' }) {
         $t = (Get-Content -Raw -LiteralPath (Join-Path $script:Dir "$N.ps1")) -replace "`r`n", "`n"
         ([regex]::Matches($t, 'function Invoke-StaleLockSweep')).Count | Should -Be 1
-        ([regex]::Matches($t, 'Invoke-StaleLockSweep -Dir \$Dir')).Count | Should -Be 2
+        ([regex]::Matches($t, 'Invoke-StaleLockSweep -Dir \$Dir')).Count | Should -Be 3
         $t | Should -Match "Unable to create ''\[\^''\]\+\\\.lock'': File exists"
     }
     It 'the helper is identical in all six wrappers' {

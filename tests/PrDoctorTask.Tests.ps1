@@ -488,8 +488,8 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fail
         (Invoke-Tick $script:F $script:S).Log | Should -Match 'sweep: ARGS'
     }
     It 'a damaged or unproven copy refuses: <Name>' -ForEach @(
-        @{ Name = 'a tracked file changed'; Want = 'damaged: 1 tracked file'; Break = { param($F) Add-Content -LiteralPath (Join-Path (Get-Worktree $F) 'operations/devops/pr-doctor-sweep.mjs') -Value '// half applied' } }
-        @{ Name = 'a tracked file is missing'; Want = 'damaged: 1 tracked file'; Break = { param($F) Remove-Item -LiteralPath (Join-Path (Get-Worktree $F) 'operations/devops/pr-doctor-sweep.mjs') } }
+        @{ Name = 'a tracked file changed'; Want = 'damaged: 1 file'; Break = { param($F) Add-Content -LiteralPath (Join-Path (Get-Worktree $F) 'operations/devops/pr-doctor-sweep.mjs') -Value '// half applied' } }
+        @{ Name = 'a tracked file is missing'; Want = 'damaged: 1 file'; Break = { param($F) Remove-Item -LiteralPath (Join-Path (Get-Worktree $F) 'operations/devops/pr-doctor-sweep.mjs') } }
         @{ Name = 'an index.lock'; Want = 'damaged: an index\.lock'; Break = { param($F) Set-Content -LiteralPath (Join-Path (Invoke-Git (Get-Worktree $F) @('rev-parse', '--absolute-git-dir')) 'index.lock') -Value '' } }
         @{ Name = 'HEAD is not the recorded commit'; Want = 'HEAD is not the recorded commit'; Break = { param($F) Invoke-Git (Get-Worktree $F) @('commit', '-q', '--allow-empty', '-m', 'x') | Out-Null } }
         @{ Name = 'no record'; Want = 'no record of a successful update'; Break = { param($F) Remove-Item -LiteralPath (Join-Path $F.Base 'pr-doctor-last-good.json') } }
@@ -604,7 +604,109 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fail
     }
 }
 
+Describe 'pr-doctor.ps1 falls back to the last good checkout when the CHECKOUT fails (t/2971, t/2939)' {
+    BeforeAll {
+        $script:OldLocal = $env:LOCALAPPDATA
+        function script:Get-Wt($F) { Join-Path $F.Repo '.worktrees/pr-doctor' }
+        function script:Get-GitDir($F) { Invoke-Git (Get-Wt $F) @('rev-parse', '--absolute-git-dir') }
+        function script:New-Lock($F, [string]$Name, [double]$AgeMinutes = 0) { $p = Join-Path (Get-GitDir $F) $Name; [IO.File]::WriteAllText($p, ''); if ($AgeMinutes) { (Get-Item -LiteralPath $p -Force).LastWriteTimeUtc = [datetime]::UtcNow.AddMinutes(-$AgeMinutes) }; $p }
+        function script:Invoke-Tick($F, $S, [string[]]$Extra = @()) { Remove-Item -LiteralPath $F.Wlog -ErrorAction SilentlyContinue; Invoke-Doctor $F $S 0 'summary line' $Extra }
+    }
+    BeforeEach {
+        $script:F = New-Fixture; $script:S = Start-ChatStub
+        New-Item -ItemType Directory -Path (Join-Path $script:F.Base 'localappdata/aitriad') -Force | Out-Null
+        $env:LOCALAPPDATA = Join-Path $script:F.Base 'localappdata'
+        (Invoke-Tick $script:F $script:S).Exit | Should -Be 0
+    }
+    AfterEach { $env:LOCALAPPDATA = $script:OldLocal; Stop-ChatStub $script:S; Remove-Item -LiteralPath $script:F.Base -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'a checkout that fails and leaves the recorded commit clean runs the sweep on it, as old code' {
+        New-Lock $script:F 'HEAD.lock' | Out-Null
+        $r = Invoke-Tick $script:F $script:S
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Match 'WARN: the checkout failed'
+        $r.Log | Should -Match 'sweep: ARGS'; $r.Log | Should -Match 'completed on OLD CODE'
+        (Get-Content -Raw $script:F.Last | ConvertFrom-Json).staleStreak | Should -Be 1
+    }
+    It 'a checkout that is NOT STARTED for lack of budget runs the sweep on the recorded commit (t/2939)' {
+        $r = Invoke-Tick $script:F $script:S @('-PreNodeArg', '59')
+        $r.Log | Should -Match 'NOT STARTED, a writing git stage needs'
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Match 'sweep: ARGS'; $r.Log | Should -Match 'completed on OLD CODE'
+    }
+    It 'a checkout that is not started and leaves no room for the sweep refuses instead of starting node' {
+        $mod = Join-Path $script:F.Repo 'operations/devops/AgentAppToken.psm1'
+        Set-Content -LiteralPath $mod -Value 'function Invoke-AsAgentApp { param([string]$Role, [scriptblock]$ScriptBlock) Start-Sleep -Seconds 45; $env:GH_TOKEN = ''stub''; & $ScriptBlock }'
+        Invoke-Git $script:F.Repo @('add', '-A'); Invoke-Git $script:F.Repo @('commit', '-q', '-m', 'stub token'); Invoke-Git $script:F.Repo @('push', '-q', 'origin', 'main')
+        (Invoke-Tick $script:F $script:S).Log | Should -Match 'sweep: ARGS'
+        $r = Invoke-Tick $script:F $script:S @('-PreNodeArg', '59', '-NodeLimitArg', '1100')
+        $r.Exit | Should -Be 1 -Because $r.Log
+        $r.Log | Should -Match 'the sweep needs its 1100 s limit'
+        $r.Log | Should -Not -Match 'sweep: ARGS|stage node'
+    }
+    It 'a STALE index.lock is swept and the retried checkout succeeds: current code, not old' {
+        $lock = New-Lock $script:F 'index.lock' 1500
+        $r = Invoke-Tick $script:F $script:S
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Match 'removed the stale git lock'
+        $r.Log | Should -Match 'sweep: ARGS'; $r.Log | Should -Not -Match 'OLD CODE'
+        Test-Path -LiteralPath $lock | Should -BeFalse
+    }
+    It 'a FRESH index.lock (it may be in use) is left alone and nothing is swept' {
+        $lock = New-Lock $script:F 'index.lock'
+        $r = Invoke-Tick $script:F $script:S
+        $r.Exit | Should -Be 1 -Because $r.Log
+        $r.Log | Should -Match 'left .*index\.lock alone'
+        $r.Log | Should -Match 'damaged: an index\.lock is present'
+        $r.Log | Should -Not -Match 'sweep: ARGS'
+        Test-Path -LiteralPath $lock | Should -BeTrue
+        (Get-Pings $script:S).Count | Should -Be 1
+    }
+    It 'a failed checkout with a damaged or unproven copy refuses: <Name>' -ForEach @(
+        @{ Name = 'a tracked file changed'; Want = 'damaged: 1 file'; Break = { param($F) Add-Content -LiteralPath (Join-Path (Get-Wt $F) 'operations/devops/pr-doctor-sweep.mjs') -Value '// half applied' } }
+        @{ Name = 'an untracked file'; Want = 'damaged: 1 file'; Break = { param($F) Set-Content -LiteralPath (Join-Path (Get-Wt $F) 'stray.txt') -Value 'x' } }
+        @{ Name = 'HEAD is not the recorded commit'; Want = 'HEAD is not the recorded commit'; Break = { param($F) Invoke-Git (Get-Wt $F) @('commit', '-q', '--allow-empty', '-m', 'x') | Out-Null } }
+        @{ Name = 'a stale record'; Want = 'over 6 h'; Break = { param($F) $p = Join-Path $F.Base 'pr-doctor-last-good.json'; $r = Get-Content -Raw $p | ConvertFrom-Json; @{ head = $r.head; at = (Get-Date).ToUniversalTime().AddHours(-7).ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath $p } }
+        @{ Name = 'an unreadable record'; Want = 'record cannot be read'; Break = { param($F) Set-Content -LiteralPath (Join-Path $F.Base 'pr-doctor-last-good.json') -Value '{ half' } }
+    ) {
+        & $Break $script:F; New-Lock $script:F 'HEAD.lock' | Out-Null
+        $r = Invoke-Tick $script:F $script:S
+        $r.Exit | Should -Be 1 -Because $r.Log
+        $r.Log | Should -Match $Want
+        $r.Log | Should -Match 'after: the checkout failed'
+        $r.Log | Should -Not -Match 'sweep: ARGS'
+    }
+}
+
 Describe 'pr-doctor.ps1 fallback helpers (t/2932)' {
+    It 'a verification read that times out refuses the copy: <_> (t/2971)' -ForEach @('rev-parse', 'status') {
+        $slow = $_
+        . ([scriptblock]::Create((([System.Management.Automation.Language.Parser]::ParseFile($script:Wrapper, [ref]$null, [ref]$null)).Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Get-LastGoodCheckout' }, $true)).Extent.Text))
+        $tmp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('t2971-' + [guid]::NewGuid().ToString('N').Substring(0, 8)))
+        try {
+            $head = 'a' * 40
+            $rec = Join-Path $tmp 'rec.json'; @{ head = $head; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath $rec
+            function Get-WorktreeGitDir { $tmp.FullName }
+            function Invoke-GitBounded { param($Dir, $GitArgs, $Stage) if ($GitArgs[0] -eq $slow) { [pscustomobject]@{ Code = 124; Out = @(); TimedOut = $true } } else { [pscustomobject]@{ Code = 0; Out = @(if ($GitArgs[0] -eq 'rev-parse') { $head }) } } }
+            { Get-LastGoodCheckout -Dir $tmp -Path $rec } | Should -Throw '*failed (exit 124)*'
+        } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'the heal reports a lock left by its own killed git (t/2971)' {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Wrapper, [ref]$null, [ref]$null)
+        foreach ($n in 'Repair-KilledWorktree', 'Get-WorktreeGitDir') { . ([scriptblock]::Create($ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true).Extent.Text)) }
+        $tmp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('t2971-' + [guid]::NewGuid().ToString('N').Substring(0, 8)))
+        try {
+            $gitDir = New-Item -ItemType Directory -Path (Join-Path $tmp 'gitdir'); $wt = New-Item -ItemType Directory -Path (Join-Path $tmp 'wt')
+            Set-Content -LiteralPath (Join-Path $wt '.git') -Value "gitdir: $($gitDir.FullName)"
+            $logged = [System.Collections.Generic.List[string]]::new()
+            function Log($m) { $logged.Add($m) }
+            function Invoke-StaleLockSweep { }
+            $heal = { param($d, $a) if ($a[0] -eq 'checkout') { Set-Content -LiteralPath (Join-Path $gitDir 'index.lock') -Value '' -NoNewline; [pscustomobject]@{ Code = 124; Out = @() } } else { [pscustomobject]@{ Code = 0; Out = @() } } }
+            Repair-KilledWorktree -Dir $wt.FullName -GitProcesses { ,@() } -HealRunner $heal | Should -Be 'heal-failed'
+            @($logged | Where-Object { $_ -match '^WARN: the heal left .*index\.lock behind \(0 bytes' }).Count | Should -Be 1
+        } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
     BeforeAll {
         $t = $null; $e = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Wrapper, [ref]$t, [ref]$e)

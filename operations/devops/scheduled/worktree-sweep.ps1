@@ -268,6 +268,8 @@ function Repair-KilledWorktree {
     $n = if ($st -and $st.Code -eq 0) { @(@($st.Out) | Where-Object { $_ }).Count } else { -1 }
     $f = & $HealRunner $Dir @('checkout', '-f', '--detach', 'origin/main')
     @($f.Out) | ForEach-Object { Log "heal checkout -f: $_" }
+    # t/2971: the heal's own git can be killed (or fail) and leave the lock again; say so, or the next tick fails on a lock nobody was told about
+    if ($f.Code -ne 0 -and (Test-Path -LiteralPath $lock)) { Log ('WARN: the heal left {0} behind ({1} bytes, written {2:o}); the next checkout fails on it until the stale-lock sweep may remove it (0 bytes, 10 min old, no older git) or a person checks it' -f $lock, (Get-Item -LiteralPath $lock -Force).Length, (Get-Item -LiteralPath $lock -Force).LastWriteTimeUtc) }
     if ($f.Code -ne 0) { Log ('WARN: the forced checkout of origin/main in {0} after the killed git failed (exit {1}); the next tick will report it' -f $Dir, $f.Code); return 'heal-failed' }
     Log ('WARN: forced the checkout of origin/main in {0} after the killed git; {1} tracked file(s) were reset ({2})' -f $Dir, $(if ($n -ge 0) { $n } else { 'count unknown' }), $(if ($n -ge 0) { 'status read before the force' } else { 'status could not be read' }))
     return 'healed'
@@ -280,6 +282,11 @@ function Invoke-WorktreeCheckout {
     $inner = $Runner; $Runner = { param($d, $a) $x = & $inner $d $a; if ($x -and $x.TimedOut -and -not $x.NotStarted) { try { $null = & $Heal $d } catch { Log ('WARN: healing the worktree after the killed git failed: ' + $_.Exception.Message) } }; Assert-NotTimedOut $x ('git ' + ($a -join ' ')); $x }   # t/1753: any timed-out git call stops the run (a plain scriptblock: it must see the script-scope functions)
     $r = & $Runner $Dir @('checkout', '-q', '--detach', 'origin/main')
     @($r.Out) | ForEach-Object { Log "checkout: $_" }
+    if ($r.Code -ne 0 -and (@($r.Out) -join ' ') -match '\.lock''?: File exists') {   # t/2971: the same stale-lock sweep as a fetch lock error, then ONE retry
+        Invoke-StaleLockSweep -Dir $Dir
+        $r = & $Runner $Dir @('checkout', '-q', '--detach', 'origin/main')
+        @($r.Out) | ForEach-Object { Log "checkout retry: $_" }
+    }
     if ($r.Code -eq 0) { return }
     $text = (@($r.Out) -join ' ')
     if ($text -match 'would be overwritten|Please commit your changes or stash') {
