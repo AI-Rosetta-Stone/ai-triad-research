@@ -195,7 +195,7 @@ async function qualityRetry(run: StageRun, d: PreCheckInputs, draft: DraftWorkPr
   console.log(`[pipeline] Draft quality pre-check failed: ${allWeaknesses.join('; ')}`);
   // Re-run just the draft with quality weaknesses as repair hints
   draftRepairHints = allWeaknesses;
-  const repairBlock = buildRepairBlock(draftRepairHints, draft.statement);
+  const repairBlock = buildRepairBlock(draftRepairHints, input.camps, draft.statement);
   const retryT0 = Date.now();
   const { retryDraftPrompt, retryDraftRaw, retryDraftUsage } = envelopeGenerate
     ? await qualityRetryViaEnvelope(run, d, repairBlock)

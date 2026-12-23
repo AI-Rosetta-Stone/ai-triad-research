@@ -5,8 +5,9 @@
 // Each body moved verbatim from the slice (behaviour-preserving, ADR-007 split pattern). No store access, no recorder:
 // the effectful passes and their catch blocks (with the inline ADR-003 record() calls) stay in synthesisSlice.ts.
 
+import { storeSeatLabel } from '../shared/storeSeatLabel';
 import type { DebateSession, SpeakerId, TranscriptEntry } from '../../../types/debate';
-import { POVER_INFO, POV_KEYS } from '../../../types/debate';
+import { POV_KEYS } from '../../../types/debate';
 import type { ArgumentNetworkNode } from '@lib/debate/types';
 import { computeNodeEngagement, type EngagementTranscriptEntry } from '@lib/debate/reflectionScope';
 import { POV_PREFIXES } from '@lib/debate/nodeIdUtils';
@@ -20,7 +21,7 @@ type PoverId = Exclude<SpeakerId, 'user'>;
 export function speakerLabel(speaker: string): string {
   return speaker === 'user' ? 'Moderator'
     : speaker === 'system' ? 'System'
-    : POVER_INFO[speaker as PoverId]?.label || speaker;
+    : storeSeatLabel(speaker);
 }
 
 /** compressOldTranscript: which entries to summarise (all but the last 8, after the last summary), or null when there is nothing worth compressing. */

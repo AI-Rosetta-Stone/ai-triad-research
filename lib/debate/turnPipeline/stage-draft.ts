@@ -5,6 +5,7 @@
 // each attempt's steps and from validation (Debate Engine, p/396#85). What the stage reads is the StageRun and DraftStageInputs in its
 // signature; what it writes is the draft it returns and `run.stageDiags` (p/396#64). The retry-label literals stay here (p/396#77).
 
+import type { CampSlice } from '../campSlice.js';
 import type { DraftWorkProduct, PlanWorkProduct } from '../types.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { validateDraftStage, resolveMoveName } from '../turnValidator.js';
@@ -48,14 +49,14 @@ function announceDraftAttempt(run: StageRun, draftAttempt: number): void {
 }
 
 /** The repair block and field-freeze block for this attempt, from the prior attempt's hints and draft. */
-function draftRepairInputs(draftRepairHints: string[], draft: DraftWorkProduct | undefined): { repairBlock: string; fieldFreezeBlock: string; targetedFields: Set<DraftField> } {
+function draftRepairInputs(draftRepairHints: string[], camps: CampSlice, draft: DraftWorkProduct | undefined): { repairBlock: string; fieldFreezeBlock: string; targetedFields: Set<DraftField> } {
   // Build targeted repair block from prior failure — translates hints into
   // specific prompt modifications placed in the recency window, not generic appendix.
   const failedDraftStatement = draftRepairHints.length > 0 && draft?.statement ? draft.statement : undefined;
   // Field-level freeze: when hints target only specific fields, instruct the LLM
   // to preserve unflagged fields from the prior draft (prevents unnecessary regression).
   const targetedFields = draftRepairHints.length > 0 ? classifyDraftHintFields(draftRepairHints) : new Set<DraftField>();
-  const repairBlock = buildRepairBlock(draftRepairHints, failedDraftStatement, draft, targetedFields);
+  const repairBlock = buildRepairBlock(draftRepairHints, camps, failedDraftStatement, draft, targetedFields);
   const fieldFreezeBlock = draft && targetedFields.size > 0 && targetedFields.size < ALL_DRAFT_FIELDS.length
     ? buildFieldFreezeBlock(draft, targetedFields)
     : '';
@@ -405,7 +406,7 @@ export async function draftStage(run: StageRun, d: DraftStageInputs): Promise<Dr
   for (let draftAttempt = 0; draftAttempt <= MAX_DRAFT_RETRIES; draftAttempt++) {
     announceDraftAttempt(run, draftAttempt);
     t0 = Date.now();
-    const { repairBlock, fieldFreezeBlock, targetedFields } = draftRepairInputs(draftRepairHints, draft);
+    const { repairBlock, fieldFreezeBlock, targetedFields } = draftRepairInputs(draftRepairHints, run.input.camps, draft);
     const call = envelopeGenerate
       ? await requestDraftViaEnvelope(run, d, repairBlock, fieldFreezeBlock)
       : await requestDraftViaPrompt(run, d, repairBlock, fieldFreezeBlock);

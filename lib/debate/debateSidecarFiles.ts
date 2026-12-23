@@ -10,10 +10,11 @@ export function isDebateSidecarFile(fileName: string): boolean {
 }
 
 /**
- * t/2996: a CLI run's output slug must not start with `debate-`, the name of a stored debate. Otherwise the list scan cannot tell
+ * t/2996: a CLI run's output slug must not be `debate` or start with `debate-`, the name of a stored debate. Otherwise the list scan cannot tell
  * `debate-on-x-debate.json` (CLI output, to move to `debate-{id}.json`) from a stored debate, and `-diagnostics.json` and the run's
  * other files look like debates too.
  */
 export function cliOutputSlug(slug: string): string {
-  return slug.toLowerCase().startsWith('debate-') ? `run-${slug}` : slug;
+  const lower = slug.toLowerCase();
+  return lower === 'debate' || lower.startsWith('debate-') ? `run-${slug}` : slug;
 }

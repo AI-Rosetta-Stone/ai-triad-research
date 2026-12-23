@@ -5,8 +5,11 @@
 // the renderer (never the lib DebateEngine — t/1779), so this mirrors
 // lib/debate/debateEngine/phases/narrativeVoicing.ts over the store's get/set.
 
+import { seatInfoFor } from '@lib/debate/seatInfo';
+import { storeTopic } from './storeTopic';
+import { storeSeatLabel } from './storeSeatLabel';
 import type { DebateSession, NarrativeVoicing, SpeakerId, TranscriptEntry } from '../../../types/debate';
-import { POVER_INFO, AI_POVERS } from '../../../types/debate';
+import { AI_POVERS } from '../../../types/debate';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { narrativeVoicingPrompt } from '@lib/debate/prompts';
@@ -61,7 +64,7 @@ export async function runNarrativeVoicing(get: Get, set: Set, addTranscriptEntry
   try {
     const materials = [];
     for (const p of povers) {
-      const info = POVER_INFO[p];
+      const info = seatInfoFor(storeTopic())[p];
       const ctx = await getRelevantTaxonomyContext(info.pov, debate.topic.final, '');
       materials.push({ pov: info.pov, label: info.label, context: truncateNarrativeMaterial(formatTaxonomyContext(ctx, info.pov)) });
     }
@@ -94,7 +97,7 @@ export function recordNarrativeCheck(get: Get, set: Set, speaker: PoverId, draft
   if (!get().activeDebate?.narrative_voicing?.narratives.some(n => n.speaker === speaker)) return;
   const acknowledgment = extractNarrativeCheck(draft);
   if (!acknowledgment) {
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: get().activeDebate?.id, message: `${POVER_INFO[speaker].label} opening returned no usable narrative_check — narrative reference uses the moderator's account unamended`, data: { speaker, narrative_check: draft?.narrative_check ?? null } });
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: get().activeDebate?.id, message: `${storeSeatLabel(speaker)} opening returned no usable narrative_check — narrative reference uses the moderator's account unamended`, data: { speaker, narrative_check: draft?.narrative_check ?? null } });
     return;
   }
   patchVoicing(get, set, v => ({

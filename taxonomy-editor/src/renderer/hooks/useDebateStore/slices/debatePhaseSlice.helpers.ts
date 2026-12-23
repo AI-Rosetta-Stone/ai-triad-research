@@ -5,6 +5,7 @@
 // Two cohesive groups: position-drift chain + _crossRespondLeased decomposition helpers.
 // All logic is verbatim — pure structural extraction, no behavioral changes.
 
+import { storeSeatLabel } from '../shared/storeSeatLabel';
 import type { _Get, _Set, _AddEntry, _AiPover, _PoverInfo } from './debatePhaseSlice';
 import type {
   DebateSession,
@@ -14,7 +15,6 @@ import type {
   TurnValidationTrail,
   SpeakerId,
 } from '../../../types/debate';
-import { POVER_INFO } from '../../../types/debate';
 import type { ModeratorState, SelectionResult, EngineValidationResult } from '@lib/debate/types';
 import type { PoverResponseMeta } from '@lib/debate/helpers';
 import type { TurnPipelineInput } from '@lib/debate/turnPipeline';
@@ -35,7 +35,7 @@ import { useTaxonomyStore } from '../../useTaxonomyStore';
 // ── Position-drift chain (internal — only used by recordLastEntryDiagnosticsAndDrift) ──
 
 function resolveOpponentLabel(driftingToward: string): string {
-  return POVER_INFO[driftingToward as Exclude<SpeakerId, 'user'>]?.label ?? driftingToward;
+  return storeSeatLabel(driftingToward);
 }
 
 type _DriftEntry = { round: number; speaker: string; self_similarity: number; opponent_similarities: Record<string, number> };

@@ -108,6 +108,19 @@ describe('listDebateSessionsIndexed leaves other files alone (t/2970)', () => {
     expect(debateFilePath(dir, 'absent')).toBe(path.join(dir, 'debate-absent.json'));
   });
 
+  it('does not read an already-copied cli-runs file again while it is unchanged', () => {
+    put('cli-runs/debate-c.json', debate('c'));
+    expect(ids()).toEqual(['c']);
+    expect(ids()).toEqual(['c']);
+    const reads = vi.spyOn(fs, 'readFileSync');
+    expect(ids()).toEqual(['c']);
+    expect(reads.mock.calls.filter(c => String(c[0]).includes('cli-runs'))).toEqual([]);
+    reads.mockRestore();
+    fs.rmSync(path.join(dir, 'debate-c.json'));
+    expect(ids()).toEqual(['c']);
+    expect(fs.existsSync(path.join(dir, 'debate-c.json'))).toBe(true);
+  });
+
   it('stays deleted when the stored debate and its CLI original are both removed', () => {
     put('cli-runs/debate-c.json', debate('c'));
     expect(ids()).toEqual(['c']);
@@ -129,5 +142,6 @@ describe('cliOutputSlug (t/2996)', () => {
 
   it('leaves every other slug as it was', () => {
     expect(cliOutputSlug('licensing-debate')).toBe('licensing-debate');
+    expect(cliOutputSlug('Debate')).toBe('run-Debate');
   });
 });

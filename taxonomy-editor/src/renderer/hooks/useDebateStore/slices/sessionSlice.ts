@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { seatInfoFor } from '@lib/debate/seatInfo';
+import { storeTopic } from '../shared/storeTopic';
 import type { StateCreator } from 'zustand';
 import {
   checkDebateQuota, createDebateTitle, newSessionIdentity, newSessionSource, newSessionModels, newSessionSettings,
@@ -24,7 +26,7 @@ import type {
   TranscriptEntry,
   EntryDiagnostics,
 } from '../../../types/debate';
-import { POVER_INFO, AI_POVERS, POV_KEYS, normalizeActivePovers, migrateSpeakerId } from '../../../types/debate';
+import { AI_POVERS, POV_KEYS, normalizeActivePovers, migrateSpeakerId } from '../../../types/debate';
 import { api, setActiveDebateId, isElectronMode } from '@bridge';
 import { persistRename } from '../shared/renameSave';
 import { runInteractiveTitleDraft } from '../shared/debateTitleRun';
@@ -465,7 +467,7 @@ function handleBreakerBlockedSave(
 function debaterPovOf(entry: TranscriptEntry): CampOrigin | undefined {
   if (entry.type !== 'opening' && entry.type !== 'statement') return undefined;
   if (entry.speaker === 'system' || entry.speaker === 'moderator' || entry.speaker === 'user') return undefined;
-  return POVER_INFO[entry.speaker as Exclude<SpeakerId, 'user'>]?.pov as CampOrigin | undefined;
+  return seatInfoFor(storeTopic())[entry.speaker]?.pov as CampOrigin | undefined;
 }
 
 /** Write the resolved terms (and, when any, the ambiguous ones) onto the entry's metadata. */

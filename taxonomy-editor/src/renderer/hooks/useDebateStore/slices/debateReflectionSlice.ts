@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { seatInfoFor } from '@lib/debate/seatInfo';
+import { storeSeatLabel } from '../shared/storeSeatLabel';
 import type { StateCreator } from 'zustand';
 import type { DebateStore } from '../types';
 import type { ReflectionEdit, ReflectionResult, ReflectionDecision } from '../types';
@@ -20,7 +22,7 @@ import type {
   GapInjection,
   CrossCuttingProposal,
 } from '../../../types/debate';
-import { POVER_INFO, AI_POVERS, POV_KEYS } from '../../../types/debate';
+import { AI_POVERS, POV_KEYS } from '../../../types/debate';
 import type { PovNode, CrossCuttingNode as SituationNode, GraphAttributes, Category, Pov, Edge } from '../../../types/taxonomy';
 import type { ModeratorState, SelectionResult, ModeratorIntervention, InterventionMetadata, DebatePhase } from '@lib/debate/types';
 import type { PoverResponseMeta, MoveAnnotation } from '@lib/debate/helpers';
@@ -631,7 +633,7 @@ function buildReflectionContextBlocks(
   const an = activeDebate.argument_network;
   const anBlock = an
     ? formatArgumentNetworkContext(
-        an.nodes.map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker })),
+        an.nodes.map(n => ({ id: n.id, text: n.text, speaker: storeSeatLabel(n.speaker) })),
         an.edges,
       )
     : undefined;
@@ -655,7 +657,7 @@ const signalValue = (value: number | undefined): string => value?.toFixed(2) ?? 
 
 /** One line of the recent convergence-signal digest in the reflection prompt. */
 function describeConvergenceSignal(s: NonNullable<DebateSession['convergence_signals']>[number]): string {
-  return `Turn ${s.entry_id} (${POVER_INFO[s.speaker as Exclude<SpeakerId, 'user'>]?.label || s.speaker}): ` +
+  return `Turn ${s.entry_id} (${storeSeatLabel(s.speaker)}): ` +
     `move_polarity=${signalValue(s.move_polarity?.ratio)}, ` +
     `dialectical_engagement=${signalValue(s.dialectical_engagement?.ratio)}, ` +
     `argument_redundancy=${signalValue(s.argument_redundancy?.max_self_overlap)}`;
@@ -1215,7 +1217,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     const results: ReflectionResult[] = [];
     for (const pover of activeAiPovers(activeDebate)) {
       if (!run.isStillValid()) return;
-      if (!POVER_INFO[pover]) continue;
+      if (!seatInfoFor(storeTopic())[pover]) continue;
       if (!(await reflectOnCamp(pover, run, results, set))) return;
     }
 

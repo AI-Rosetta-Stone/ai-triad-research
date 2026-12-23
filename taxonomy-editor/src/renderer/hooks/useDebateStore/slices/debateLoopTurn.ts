@@ -4,11 +4,12 @@
 // t/1874: askQuestion and generateNewsReport (debateLoopSlice) split into small steps so every function is
 // cyclomatic complexity <= 10. Behaviour-preserving extraction; the slice keeps the public actions.
 
+import { storeSeatLabel } from '../shared/storeSeatLabel';
 import { buildDebateResponsePrompt } from '../shared/prompts';
 import { seatSouls } from '../shared/seatSouls';
 import type { DebateStore } from '../types';
 import type { DebateSession, PovInfo, SpeakerId, TaxonomyRef } from '../../../types/debate';
-import { POVER_INFO, AI_POVERS } from '../../../types/debate';
+import { AI_POVERS } from '../../../types/debate';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { parsePoverResponse, formatRecentTranscript } from '@lib/debate/helpers';
@@ -33,7 +34,7 @@ type RelevanceContext = Awaited<ReturnType<typeof getRelevantTaxonomyContext>>;
 export function inactiveTargetError(activeDebate: DebateSession, targets: SpeakerId[]): string | null {
   for (const t of targets) {
     if (!activeDebate.active_povers.includes(t)) {
-      const label = t === 'user' ? 'You' : POVER_INFO[t as Exclude<SpeakerId, 'user'>]?.label || t;
+      const label = t === 'user' ? 'You' : storeSeatLabel(t);
       return `${label} is not in this debate`;
     }
   }
@@ -95,7 +96,7 @@ async function buildTaxonomyBlock(input: QuestionTurnInput, info: PovInfo): Prom
     speakerClaims,
   );
   const allANNodes = (get().activeDebate?.argument_network?.nodes || []).map(n => ({
-    id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker,
+    id: n.id, text: n.text, speaker: storeSeatLabel(n.speaker),
   }));
   const establishedBlock = formatEstablishedPoints(allANNodes, info.label, storeTopic(), 10);
   const edgeBlock = formatDebaterEdgeContext(info.pov);
@@ -132,7 +133,7 @@ async function generateQuestionResponse(input: QuestionTurnInput, parts: Questio
   const { prompt, taxonomyBlock, commitBlock, ctx, label } = parts;
   const speakerModel = getSpeakerModel(activeDebate, poverId, model);
   const t0 = Date.now();
-  const { text } = await generateTextWithProgress(prompt, speakerModel, `${POVER_INFO[poverId].label} is responding (${speakerModel})`, set);
+  const { text } = await generateTextWithProgress(prompt, speakerModel, `${storeSeatLabel(poverId)} is responding (${speakerModel})`, set);
   const responseTime = Date.now() - t0;
   if (!isStillValid()) return false;
   const { statement, taxonomyRefs, meta } = parsePoverResponse(text);

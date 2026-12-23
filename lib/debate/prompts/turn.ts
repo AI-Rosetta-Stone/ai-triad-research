@@ -125,16 +125,16 @@ export function openingStatementPrompt(
   taxonomyContext: string,
   priorBlock: string,
   isFirst: boolean,
-  debateSourceContent?: string,
-  _length?: string,
-  documentAnalysis?: DocumentAnalysis,
-  audience?: DebateAudience,
-  userSeedClaims?: { id: string; text: string; bdi_category?: string }[],
-  lineageContext?: string,
+  debateSourceContent: string | undefined,
+  _length: string | undefined,
+  documentAnalysis: DocumentAnalysis | undefined,
+  audience: DebateAudience | undefined,
+  userSeedClaims: { id: string; text: string; bdi_category?: string }[] | undefined,
+  lineageContext: string | undefined,
   /** Resolved soul for this speaker (t/3988). Always required — use engine.getSoulForSpeaker. */
-  soul?: PovInfo,
+  soul: PovInfo | undefined,
   /** The other speakers: the debate's topic (whose camps they are, t/2880) and their resolved souls (t/3988). */
-  opponents?: OpponentContext,
+  opponents: OpponentContext,
   domainPhrase?: string,
 ): string {
   const hasDocument = !!(documentAnalysis || debateSourceContent);
@@ -160,7 +160,7 @@ export function openingStatementPrompt(
 
   return `You are ${label}, an AI debater representing the ${pov} perspective on ${domainPhraseOf(domainPhrase)}.
 ${getCharacterBlock(pov, soul!, false, true)}
-${otherDebaters(label, opponents!.camps, opponents!.souls)}
+${otherDebaters(label, opponents.camps, opponents.souls)}
 ${getReadingLevel(audience)}
 ${getDetailInstruction(audience)}
 
@@ -219,15 +219,15 @@ export function debateResponsePrompt(
   recentTranscript: string,
   question: string,
   addressing: string,
-  debateSourceContent?: string,
-  _length?: string,
-  documentAnalysis?: DocumentAnalysis,
-  audience?: DebateAudience,
-  lineageContext?: string,
+  debateSourceContent: string | undefined,
+  _length: string | undefined,
+  documentAnalysis: DocumentAnalysis | undefined,
+  audience: DebateAudience | undefined,
+  lineageContext: string | undefined,
   /** Resolved soul for this speaker (t/3988). Always required — use engine.getSoulForSpeaker. */
-  soul?: PovInfo,
+  soul: PovInfo | undefined,
   /** The other speakers: the debate's topic (whose camps they are, t/2880) and their resolved souls (t/3988). */
-  opponents?: OpponentContext,
+  opponents: OpponentContext,
   domainPhrase?: string,
 ): string {
   const documentBlock = documentAnalysis
@@ -240,7 +240,7 @@ export function debateResponsePrompt(
 
   return `You are ${label}, an AI debater representing the ${pov} perspective on ${domainPhraseOf(domainPhrase)}.
 ${getCharacterBlock(pov, soul!, false, true)}
-${otherDebaters(label, opponents!.camps, opponents!.souls)}
+${otherDebaters(label, opponents.camps, opponents.souls)}
 ${getReadingLevel(audience)}
 ${getDetailInstruction(audience)}
 
@@ -530,21 +530,21 @@ export function crossRespondPrompt(
   recentTranscript: string,
   focusPoint: string,
   addressing: string,
-  _length?: string, // Deprecated — always generates detailed (DT-1)
-  debateSourceContent?: string,
-  documentAnalysis?: DocumentAnalysis,
-  priorMoveTypes?: string[],
-  phase?: DebatePhase,
-  priorRefs?: string[],
-  availablePovNodeIds?: string[],
-  priorFlaggedHints?: string[],
-  crossPovNodeIds?: string[],
-  audience?: DebateAudience,
-  vocabularyExclusion?: string,
+  _length: string | undefined, // Deprecated — always generates detailed (DT-1)
+  debateSourceContent: string | undefined,
+  documentAnalysis: DocumentAnalysis | undefined,
+  priorMoveTypes: string[] | undefined,
+  phase: DebatePhase | undefined,
+  priorRefs: string[] | undefined,
+  availablePovNodeIds: string[] | undefined,
+  priorFlaggedHints: string[] | undefined,
+  crossPovNodeIds: string[] | undefined,
+  audience: DebateAudience | undefined,
+  vocabularyExclusion: string | undefined,
   /** Resolved soul for this speaker (t/3988). Always required — use engine.getSoulForSpeaker. */
-  soul?: PovInfo,
+  soul: PovInfo | undefined,
   /** The other speakers: the debate's topic (whose camps they are, t/2880) and their resolved souls (t/3988). */
-  opponents?: OpponentContext,
+  opponents: OpponentContext,
   domainPhrase?: string,
 ): string {
   // Use structured analysis when available, fall back to lightweight source reminder
@@ -577,7 +577,7 @@ This does NOT mean you should avoid them — cite whatever the statement actuall
 
   return `You are ${label}, an AI debater representing the ${pov} perspective on ${domainPhraseOf(domainPhrase)}.
 ${getCharacterBlock(pov, soul!, false, true)}
-${otherDebaters(label, opponents!.camps, opponents!.souls)}
+${otherDebaters(label, opponents.camps, opponents.souls)}
 ${getReadingLevel(audience)}
 ${getDetailInstruction(audience)}
 ${formatDoctrinalBoundaries(pov, soul!)}
