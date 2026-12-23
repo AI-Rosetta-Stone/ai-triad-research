@@ -8,7 +8,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import RefreshRefusalPanel, { headlineFor } from './RefreshRefusalPanel';
+import RefreshRefusalPanel, { headlineFor, counted } from './RefreshRefusalPanel';
 import type { RefreshResult, RefreshRefusal } from '@lib/electron-shared/modelDiscovery';
 import { NO_MODEL_CHANGES, type ModelChanges } from '@lib/electron-shared/refreshPolicy';
 
@@ -71,5 +71,14 @@ describe('RefreshRefusalPanel (t/3004: the refused refresh)', () => {
     expect(headlineFor(changes({ retargeted: [{ backend: 'openai', id: 'x', label: 'X', from: 'old', to: 'new' }] })))
       .toBe('1 model name will point to a different model');
     expect(headlineFor(changes())).toBe('');
+  });
+});
+
+describe('counted (t/3023: the Settings refresh rows pluralise through the same helper)', () => {
+  it('reads "1 model" for one and "N models" otherwise', () => {
+    expect(counted(1)).toBe('1 model');
+    expect(counted(0)).toBe('0 models');
+    expect(counted(2)).toBe('2 models');
+    expect(counted(7)).toBe('7 models');
   });
 });

@@ -14,7 +14,7 @@ import type { Pov, Category } from '../../types/taxonomy';
 import { SearchWithHistory } from '../shared/SearchWithHistory';
 import { SourceSignInPrompt } from '../shared/SourceSignInPrompt'; // t/678
 import './SummariesTab.css';
-import { useCampColor } from '../shared/campOptions';
+import { useCampColor, useCampShort } from '../shared/campOptions';
 
 // ── Types ──
 
@@ -183,6 +183,7 @@ interface ViewModeTabsProps {
 
 function ViewModeTabs({ viewMode, setViewMode, keyPointsCount, summary, povFilter, setPovFilter }: ViewModeTabsProps) {
   const campColor = useCampColor();
+  const campShort = useCampShort();
   return (
     <div className="sumt-tab-bar">
       {(['key-points', 'claims', 'unmapped', 'document'] as ViewMode[]).map(mode => (
@@ -226,7 +227,7 @@ function ViewModeTabs({ viewMode, setViewMode, keyPointsCount, summary, povFilte
                 background: povFilter === pov ? (campColor(pov) || '#666') : 'var(--bg-secondary)',
                 color: povFilter === pov ? 'var(--bg-primary)' : 'var(--text-muted)',
               }}
-            >{pov.slice(0, 3)}</button>
+            >{campShort(pov)}</button>
           ))}
         </div>
       )}
@@ -249,6 +250,7 @@ interface SummaryContentViewProps {
 
 export function SummaryContentView({ viewMode, keyPoints, summary, summariesFlag, snapshot, snapshotLoading, snapshotSignIn, getLabelForId, handleNodeClick, addUnmappedToTaxonomy }: SummaryContentViewProps) {
   const campColor = useCampColor();
+  const campShort = useCampShort();
   return (
     <div className="sumt-content">
       {viewMode === 'key-points' && (
@@ -264,7 +266,7 @@ export function SummaryContentView({ viewMode, keyPoints, summary, summariesFlag
                   style={{
                   backgroundColor: campColor(kp.pov) ? `color-mix(in srgb, ${campColor(kp.pov)} 13%, transparent)` : 'var(--bg-tertiary)',
                   color: campColor(kp.pov) || 'var(--text-muted)',
-                }}>{kp.pov.slice(0, 3)}</span>
+                }}>{campShort(kp.pov)}</span>
                 <span className="sumt-category">{kp.category}</span>
                 <span className={`sumt-stance ${stanceClass(kp.stance)}`}>
                   {STANCE_EMOJI[kp.stance] || '~'} {kp.stance.replace(/_/g, ' ')}

@@ -8,7 +8,7 @@ import type { AIBackend, AIModel } from '../store/aiModels';
 import { AI_BACKENDS, initAIModels } from '../store/aiModels';
 import { useOllamaModels } from '../store/ollamaModels';
 import OllamaServerSection from './OllamaServerSection';
-import RefreshRefusalPanel from './RefreshRefusalPanel';
+import RefreshRefusalPanel, { counted } from './RefreshRefusalPanel';
 import SettingsModelRow from './SettingsModelRow';
 import type { Theme } from '../types/types';
 import type { RefreshResult } from '@lib/electron-shared/modelDiscovery';
@@ -132,8 +132,9 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
               const r = refreshResult[b];
               return (
                 <div key={b} className={`settings-refresh-line ${r.ok ? '' : 'settings-refresh-warn'}`}>
-                  <span className="settings-refresh-backend">{b}</span>
-                  <span>{r.ok ? `${r.count} models` : r.error || 'failed'}</span>
+                  {/* t/3023: the provider's display name (AI_BACKENDS), not the raw key under CSS capitalize. */}
+                  <span className="settings-refresh-backend">{AI_BACKENDS.find((x) => x.value === b)?.label ?? b}</span>
+                  <span>{r.ok ? counted(r.count) : r.error || 'failed'}</span>
                 </div>
               );
             })}

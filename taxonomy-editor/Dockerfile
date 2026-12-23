@@ -101,36 +101,6 @@ RUN REAL_PNPM="$(which pnpm)" && \
     chmod +x /tmp/pnpm && \
     PATH="/tmp:$PATH" npm run build:container
 
-# ── Stage 1b: ONNX model download ──
-# Bakes all-MiniLM-L6-v2 (fp32, equivalence-anchored at t/1651) into the image
-# so onnxEmbedding.ts runs fully offline. Without this, each cold-start downloads
-# from HuggingFace at runtime, hitting the 50s route timeout (t/2784).
-# fp32 is required — quantized output diverges from the stored embeddings.json corpus.
-FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS onnx-model
-# hadolint ignore=DL3008
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
-# Pinned to a Xenova commit, never resolve/main (t/79). Must equal
-# deploy/azure/Dockerfile.base's ONNX_MODEL_REVISION: CI's embedding-onnx-equivalence
-# job fails on drift and keys its model cache on this value. The sha256s are the
-# bytes prod has shipped (2026-11-09); a mismatch fails the build.
-ARG ONNX_MODEL_REVISION=751bff37182d3f1213fa05d7196b954e230abad9
-RUN mkdir -p /onnx/all-MiniLM-L6-v2 \
- && curl -fsSL "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/${ONNX_MODEL_REVISION}/onnx/model.onnx" \
-         -o /onnx/all-MiniLM-L6-v2/model.onnx \
- && curl -fsSL "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/${ONNX_MODEL_REVISION}/tokenizer.json" \
-         -o /onnx/all-MiniLM-L6-v2/tokenizer.json \
- && curl -fsSL "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/${ONNX_MODEL_REVISION}/tokenizer_config.json" \
-         -o /onnx/all-MiniLM-L6-v2/tokenizer_config.json \
- && printf '%s  %s\n' \
-         759c3cd2b7fe7e93933ad23c4c9181b7396442a2ed746ec7c1d46192c469c46e /onnx/all-MiniLM-L6-v2/model.onnx \
-         da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0 /onnx/all-MiniLM-L6-v2/tokenizer.json \
-         9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3 /onnx/all-MiniLM-L6-v2/tokenizer_config.json \
-         > /tmp/onnx-model.sha256 \
- && sha256sum -c /tmp/onnx-model.sha256 \
- && rm /tmp/onnx-model.sha256
-
 # ── Stage 2: Production dependencies (with build tools for native modules) ──
 FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS prod-deps
 
@@ -223,7 +193,7 @@ ENV PORT=7862
 ENV NODE_ENV=production
 ENV PYTHONUNBUFFERED=1
 # Baked ONNX model dir — makes onnxEmbedding.ts run fully offline (t/2784, t/1641).
-ENV AI_TRIAD_ONNX_MODEL_DIR=/app/onnx-models/all-MiniLM-L6-v2
+ENV AI_TRIAD_ONNX_MODEL_DIR=/opt/onnx/all-MiniLM-L6-v2
 # PYTHONUTF8=1: PEP 540 UTF-8 Mode — forces UTF-8 for stdio AND open() on all platforms.
 # Prevents UnicodeEncodeError/DecodeError on non-ASCII from pty-broker.py (t/2046).
 ENV PYTHONUTF8=1
@@ -261,8 +231,16 @@ COPY --chown=aitriad:aitriad lib/topic/builtin-ai-manifest.json ./lib/topic/
 # its own copy under dist/server (layer 3 below, t/4245).
 COPY --chown=aitriad:aitriad lib/debate/soul-docs/ ./lib/debate/soul-docs/
 
-# 2b. ONNX model files (baked offline; change only when model contract changes — t/2784)
-COPY --from=onnx-model --chown=aitriad:aitriad /onnx/all-MiniLM-L6-v2/ ./onnx-models/all-MiniLM-L6-v2/
+# 2b. ONNX model (t/3029): the pinned base image already holds all-MiniLM-L6-v2 in /opt/onnx, so nothing is downloaded here. The app loads
+# those files (AI_TRIAD_ONNX_MODEL_DIR above); a base image with other bytes, or files aitriad can't read, fails this build.
+# Must equal deploy/azure/Dockerfile.base's ONNX_MODEL_REVISION: CI's embedding-onnx-equivalence job fails on drift.
+ARG ONNX_MODEL_REVISION=751bff37182d3f1213fa05d7196b954e230abad9
+RUN printf '%s  %s\n' \
+         759c3cd2b7fe7e93933ad23c4c9181b7396442a2ed746ec7c1d46192c469c46e "$AI_TRIAD_ONNX_MODEL_DIR/model.onnx" \
+         da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0 "$AI_TRIAD_ONNX_MODEL_DIR/tokenizer.json" \
+         9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3 "$AI_TRIAD_ONNX_MODEL_DIR/tokenizer_config.json" \
+         > /app/onnx-model.sha256 \
+ && su -s /bin/sh aitriad -c 'sha256sum -c /app/onnx-model.sha256'
 
 # 3. Built artifacts (change on every code edit — LAST for fastest rebuilds)
 # tsc outputs to dist/server/{taxonomy-editor/src/server/,lib/} due to rootDir=../
@@ -311,7 +289,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update \
     && apt-get install -y --no-install-recommends curl \
-    && curl -fsSL "https://packages.microsoft.com/config/debian/13/packages-microsoft-prod.deb" \
+    && curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors "https://packages.microsoft.com/config/debian/13/packages-microsoft-prod.deb" \
       -o /tmp/ms-prod.deb \
     && dpkg -i /tmp/ms-prod.deb \
     && rm /tmp/ms-prod.deb \

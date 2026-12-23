@@ -19,6 +19,7 @@ import { firstCampTab, isCampTab } from '../../navigation/campTabs';
 import { campColorRef } from '../../topic/campColors';
 import { SEARCH_BY_MEANING_UNAVAILABLE } from '../../hooks/useTaxonomyStore/slices/searchSlice';
 import type { TopicContext } from '@lib/topic/browser';
+import { useCampShort } from '../shared/campOptions';
 
 type SearchPanelMode =
   | 'taxonomy'
@@ -953,6 +954,7 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
     setToolbarPanel(null);
   };
 
+  const campShort = useCampShort();
   const povColor = (pov: string) => {
     const camp = topic.campByKey(pov);
     if (camp) return campColorRef(camp.prefix); // t/2790: the camp's own colour token, whichever topic this is
@@ -1005,7 +1007,7 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
     >
       <div className="search-panel-result-header">
         <span className="search-panel-result-pov" style={{ color: povColor(r.pov) }}>
-          {r.pov.slice(0, 3)}
+          {campShort(r.pov)}
         </span>
         <span className="search-panel-result-id">{r.id}</span>
         {r.score != null && (

@@ -10,6 +10,7 @@ import { FALLACY_CATALOG } from '../../data/fallacyInfo';
 import { api } from '@bridge';
 import { TheoryLink } from '../shared/TheoryLink';
 import './GraphAttributesPanel.css';
+import { useCampShort } from '../shared/campOptions';
 
 // Doc-link to the BDI scales reference (t/2448), rendered beside each scale label
 // (Priority / Operationality / Confidence — one doc documents all three). Kept inside
@@ -315,12 +316,13 @@ function PolicyActionHeader({ policyId, reg, edgeCount, expanded, onToggleExpand
   expanded: boolean;
   onToggleExpand: () => void;
 }) {
+  const campShort = useCampShort();
   return (
     <div className="ga-policy-action-header">
       <span className="ga-policy-action-id">{policyId}</span>
       {reg && reg.member_count > 1 && (
         <span className="ga-policy-action-reuse" title={`Used by ${reg.member_count} nodes across ${reg.source_povs.join(', ')}`}>
-          {reg.member_count} nodes &middot; {reg.source_povs.map(p => p.slice(0, 3)).join(', ')}
+          {reg.member_count} nodes &middot; {reg.source_povs.map(campShort).join(', ')}
         </span>
       )}
       {edgeCount > 0 && (

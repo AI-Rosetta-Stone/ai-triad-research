@@ -8,7 +8,7 @@ import { POV_KEYS } from '@lib/debate/types';
 import { api } from '@bridge';
 import './FallacyPanel.css';
 import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
-import { useCampColor } from '../shared/campOptions';
+import { useCampColor, useCampShort } from '../shared/campOptions';
 
 const CATEGORY_LABELS: Record<string, string> = {
   informal: 'Informal',
@@ -197,6 +197,7 @@ export function FallacyPanel({ onSelectFallacy }: FallacyPanelProps) {
 /** Detail view for pane 2 when a fallacy is selected */
 export function FallacyDetailPanel({ fallacyKey, onSelectNode }: { fallacyKey: string | null; onSelectNode?: (nodeId: string, pov: string) => void }) {
   const campColor = useCampColor();
+  const campShort = useCampShort();
   if (!fallacyKey) {
     return <div className="detail-panel-empty">Select a fallacy to view details</div>;
   }
@@ -254,7 +255,7 @@ export function FallacyDetailPanel({ fallacyKey, onSelectNode }: { fallacyKey: s
                     /* eslint-disable-next-line local/no-inline-style -- dynamic: data-driven POV color */
                     style={{ color: campColor(n.pov) || 'var(--text-muted)' }}
                   >
-                    {n.pov.slice(0, 3)}
+                    {campShort(n.pov)}
                   </span>
                   <span className="fallacy-detail-node-id">{n.id}</span>
                   <span className={`fallacy-detail-confidence conf-${n.confidence}`}>{n.confidence}</span>
