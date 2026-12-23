@@ -944,7 +944,9 @@ async function enrichAppliedEditNode(
 ): Promise<string | null> {
   const enrichNodeId = createdNodeId ?? (edit.node_id && edit.edit_type !== 'deprecate' ? edit.node_id : null);
   if (!enrichNodeId) return null;
+  // t/3014: an unchecked "Regenerate phrases & embeddings" means no model call and nothing marked pending. A new node always regenerates.
   const shouldRegeneratePhrases = edit.edit_type === 'add' || regenerateOverride;
+  if (!shouldRegeneratePhrases) return null;
   await startReflectionNodeEnrichment({
     povKey,
     nodeId: enrichNodeId,

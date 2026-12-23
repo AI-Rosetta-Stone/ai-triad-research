@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { UncheckedRegenerate, hasRegenerateToggle, regenerates, useRegenerateChoice } from './regenerateChoice';
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useDebateStore } from '../../hooks/useDebateStore';
@@ -553,7 +554,7 @@ function EditCardEvidence({ edit, expandedEvidence, setExpandedEvidence, anNodes
 function EditCardRegenerateToggle({ showRegenerateToggle, regeneratePhrases, setRegeneratePhrases }: {
   showRegenerateToggle: boolean;
   regeneratePhrases: boolean;
-  setRegeneratePhrases: React.Dispatch<React.SetStateAction<boolean>>;
+  setRegeneratePhrases: (on: boolean) => void;
 }) {
   if (!showRegenerateToggle) return null;
   return (
@@ -859,8 +860,8 @@ function EditCard({ edit, pover, editIndex }: {
   const [fixing, setFixing] = useState(false);
   // Integrity failures (e.g. dangling CONVERGES_WITH edges) are auto-fixable via "Fix it".
   const isIntegrityError = !!applyError && applyError.startsWith('Integrity check failed');
-  const [regeneratePhrases, setRegeneratePhrases] = useState(false);
-  const showRegenerateToggle = !resolved && (edit.edit_type === 'revise' || edit.edit_type === 'qualify');
+  const [regeneratePhrases, setRegeneratePhrases] = useRegenerateChoice(pover, editIndex); // t/3014: on by default
+  const showRegenerateToggle = !resolved && hasRegenerateToggle(edit.edit_type);
   const [plainPreview, setPlainPreview] = useState<string | null>(null);
   const [plainLoading, setPlainLoading] = useState(false);
   const [plainError, setPlainError] = useState(false);
@@ -924,7 +925,7 @@ function EditCard({ edit, pover, editIndex }: {
   const handleReset = () => {
     setEditedLabel(edit.proposed_label);
     setEditedDescription(edit.proposed_description);
-    setRegeneratePhrases(false);
+    setRegeneratePhrases(true);
   };
 
   const handleCancel = () => {
@@ -987,7 +988,7 @@ function EditCard({ edit, pover, editIndex }: {
         applyReflectionEdit={applyReflectionEdit}
         editedLabel={editedLabel}
         editedDescription={editedDescription}
-        regeneratePhrases={regeneratePhrases}
+        regeneratePhrases={showRegenerateToggle && regeneratePhrases}
         pover={pover}
         editIndex={editIndex}
         handleReset={handleReset}
@@ -1238,6 +1239,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
         + (r.new_item_proposals ?? []).filter((_, i) => newItemProposalStatus[`${r.pover}#${i}`] === 'approved').length, 0);
 
   const [bulkSummary, setBulkSummary] = useState<string | null>(null);
+  const unchecked = useRef(new Set<string>()).current;
   const approveAll = async () => {
     let applied = 0;
     let skipped = 0;
@@ -1245,7 +1247,8 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
       for (let i = 0; i < r.edits.length; i++) {
         if (r.edits[i].status !== 'pending') continue;
         if (!bulkApplicable(r.edits[i])) { skipped++; continue; }
-        if ((await applyReflectionEdit(r.pover, i)).ok) applied++;
+        const regeneratePhrases = regenerates(unchecked, r.pover, i, r.edits[i].edit_type);
+        if ((await applyReflectionEdit(r.pover, i, undefined, { regeneratePhrases })).ok) applied++;
       }
       const proposals = r.new_item_proposals ?? [];
       for (let i = 0; i < proposals.length; i++) {
@@ -1306,6 +1309,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
   }, []);
 
   return (
+    <UncheckedRegenerate.Provider value={unchecked}>
     <div className="reflections-panel rp-overlay">
       <div
         className="rp-modal-box"
@@ -1377,5 +1381,6 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
         </div>
       </div>
     </div>
+    </UncheckedRegenerate.Provider>
   );
 }

@@ -404,7 +404,7 @@ describe('ReflectionsPanel — unsupported-evidence edits (t/3512)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Approve & Apply' }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Apply anyway (no evidence)' })).toBeInTheDocument());
-    expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('accelerationist', 0, undefined, { regeneratePhrases: false });
+    expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('accelerationist', 0, undefined, { regeneratePhrases: true });
     expect(debateStore.applyReflectionEdit).toHaveBeenCalledTimes(1);
   });
 
@@ -418,7 +418,7 @@ describe('ReflectionsPanel — unsupported-evidence edits (t/3512)', () => {
     fireEvent.click(overrideBtn);
 
     await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenLastCalledWith(
-      'accelerationist', 0, undefined, { regeneratePhrases: false, allowUnsupportedEvidence: true },
+      'accelerationist', 0, undefined, { regeneratePhrases: true, allowUnsupportedEvidence: true },
     ));
   });
 
@@ -497,12 +497,12 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Approve & Apply' }));
     const overrideBtn = await screen.findByRole('button', { name: 'Apply anyway (different tag)' });
     expect(screen.getByText(/belongs to institutional, not critical/)).toBeInTheDocument();
-    expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('skeptic', 0, undefined, { regeneratePhrases: false });
+    expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('skeptic', 0, undefined, { regeneratePhrases: true });
 
     debateStore.applyReflectionEdit.mockResolvedValue({ ok: true });
     fireEvent.click(overrideBtn);
     await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenLastCalledWith(
-      'skeptic', 0, undefined, { regeneratePhrases: false, allowCrossTag: true },
+      'skeptic', 0, undefined, { regeneratePhrases: true, allowCrossTag: true },
     ));
   });
 
@@ -520,7 +520,7 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
     debateStore.applyReflectionEdit.mockResolvedValueOnce({ ok: true });
     fireEvent.click(crossBtn);
     await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenLastCalledWith(
-      'skeptic', 0, undefined, { regeneratePhrases: false, allowUnsupportedEvidence: true, allowCrossTag: true },
+      'skeptic', 0, undefined, { regeneratePhrases: true, allowUnsupportedEvidence: true, allowCrossTag: true },
     ));
   });
 
@@ -543,7 +543,7 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
     debateStore.applyReflectionEdit.mockResolvedValue({ ok: true });
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Approve All/ }));
-    await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('skeptic', 0));
+    await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('skeptic', 0, undefined, { regeneratePhrases: true }));
     expect(await screen.findByRole('status')).toHaveTextContent('Applied 1.');
   });
 });
@@ -563,5 +563,60 @@ describe('tag check wording for untagged targets (CL #3315 review)', () => {
     const banner = screen.getByRole('note', { name: 'Tag check' });
     expect(banner).toHaveTextContent("Untagged node (in no tag's Scope)");
     expect(banner).not.toHaveTextContent('common ground');
+  });
+});
+
+describe('ReflectionsPanel — regenerate phrases is on by default (t/3014)', () => {
+  const box = () => screen.queryByRole('checkbox', { name: /Regenerate phrases/ });
+  const approve = () => fireEvent.click(screen.getByRole('button', { name: 'Approve & Apply' }));
+  const applied = () => debateStore.applyReflectionEdit.mock.calls[0][3];
+
+  it.each(['revise', 'qualify'])('%s: checked by default and applied on; unchecking still applies it off', async (type) => {
+    addReviseReflection(true);
+    debateStore.reflections[0].edits[0].edit_type = type;
+    debateStore.applyReflectionEdit.mockResolvedValue({ ok: true });
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
+    expect(box()).toBeChecked();
+    fireEvent.click(box()!);
+    fireEvent.click(box()!);
+    approve();
+    await waitFor(() => expect(applied()).toMatchObject({ regeneratePhrases: true }));
+  });
+
+  it('unchecked applies it off', async () => {
+    addReviseReflection(true);
+    debateStore.applyReflectionEdit.mockResolvedValue({ ok: true });
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
+    fireEvent.click(box()!);
+    approve();
+    await waitFor(() => expect(applied()).toMatchObject({ regeneratePhrases: false }));
+  });
+
+  it('an edit type with no checkbox applies with it off', async () => {
+    debateStore.applyReflectionEdit.mockResolvedValue({ ok: true });
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />); // the default 'add' edit
+    expect(box()).toBeNull();
+    approve();
+    await waitFor(() => expect(applied()).toMatchObject({ regeneratePhrases: false }));
+  });
+});
+
+describe('ReflectionsPanel — Approve All follows each card checkbox (t/3014)', () => {
+  const approveAll = () => fireEvent.click(screen.getByRole('button', { name: /Approve All/ }));
+  const sent = async () => { await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalled()); return debateStore.applyReflectionEdit.mock.calls[0][3]; };
+  beforeEach(() => debateStore.applyReflectionEdit.mockResolvedValue({ ok: true }));
+
+  it.each([[false, true], [true, false]])('a revise card unchecked=%s applies with regeneration %s', async (uncheck, expected) => {
+    addReviseReflection(true);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
+    if (uncheck) fireEvent.click(screen.getByRole('checkbox', { name: /Regenerate phrases/ }));
+    approveAll();
+    expect(await sent()).toEqual({ regeneratePhrases: expected });
+  });
+
+  it('an edit type with no checkbox never regenerates', async () => {
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />); // the default 'add' edit
+    approveAll();
+    expect(await sent()).toEqual({ regeneratePhrases: false });
   });
 });
