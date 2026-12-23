@@ -348,3 +348,293 @@ Export-ModuleMember -Function Invoke-AsAgentApp
         $r.Log | Should -Match 'node exit 0'
     }
 }
+
+# t/2932 (TL t/2871#38): a transient fetch failure no longer cancels the sweep; it runs the last successfully updated checkout, or refuses. Through the REAL wrapper against a temp repo.
+Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fails (t/2932)' {
+    BeforeAll {
+        $script:OldLocal = $env:LOCALAPPDATA
+        function script:Set-Remote($F, [string]$Url) { Invoke-Git $F.Repo @('remote', 'set-url', 'origin', $Url) | Out-Null }
+        function script:Get-Worktree($F) { Join-Path $F.Repo '.worktrees/pr-doctor' }
+        function script:Get-Record($F) { Get-Content -Raw -LiteralPath (Join-Path $F.Base 'pr-doctor-last-good.json') | ConvertFrom-Json }
+        function script:Set-RecordAge($F, [double]$Hours) { $r = Get-Record $F; @{ head = $r.head; at = (Get-Date).ToUniversalTime().AddHours(-$Hours).ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $F.Base 'pr-doctor-last-good.json') }
+        # one run with a fresh wrapper log, so each assertion reads only its own run
+        function script:Invoke-Tick($F, $S, [int]$NodeExit = 0, [string[]]$Extra = @()) { Remove-Item -LiteralPath $F.Wlog -ErrorAction SilentlyContinue; Invoke-Doctor $F $S $NodeExit 'summary line' $Extra }
+        # git-remote-fake: attempt N prints attempt-N.txt (the last one repeats) and fails; set as origin `fake::x`, real git runs it
+        function script:Invoke-FakeFetch($F, $S, [string[]]$Attempts) {
+            $dir = Join-Path $F.Base ('fake-' + [guid]::NewGuid().ToString('N').Substring(0, 6)); New-Item -ItemType Directory -Path $dir | Out-Null
+            for ($i = 0; $i -lt $Attempts.Count; $i++) { [IO.File]::WriteAllText((Join-Path $dir ('attempt-{0}.txt' -f ($i + 1))), ($Attempts[$i] -replace "`r`n", "`n") + "`n") }
+            $helper = "#!/bin/sh`nd=`"`$FAKE_FETCH_DIR`"`nn=`$(cat `"`$d/n`" 2>/dev/null || echo 0); n=`$((n+1)); echo `$n > `"`$d/n`"`nf=`"`$d/attempt-`$n.txt`"; [ -f `"`$f`" ] || f=`"`$d/attempt-$($Attempts.Count).txt`"`ncat `"`$f`" >&2`nexit 128`n"
+            [IO.File]::WriteAllText((Join-Path $dir 'git-remote-fake'), $helper)
+            if (-not $IsWindows) { chmod +x (Join-Path $dir 'git-remote-fake') }
+            Set-Remote $F 'fake::x'
+            $path = $env:PATH
+            try { $env:PATH = $dir + [IO.Path]::PathSeparator + $path; $env:FAKE_FETCH_DIR = $dir -replace '\\', '/'; Invoke-Tick $F $S }
+            finally { $env:PATH = $path; Remove-Item Env:FAKE_FETCH_DIR -ErrorAction SilentlyContinue }
+        }
+    }
+    BeforeEach {
+        $script:F = New-Fixture; $script:S = Start-ChatStub
+        New-Item -ItemType Directory -Path (Join-Path $script:F.Base 'localappdata/aitriad') -Force | Out-Null
+        $env:LOCALAPPDATA = Join-Path $script:F.Base 'localappdata'
+        $script:Good = Invoke-Tick $script:F $script:S
+        $script:Refused = 'http://127.0.0.1:1/x.git'   # nothing listens on port 1: a connection failure
+    }
+    AfterEach { $env:LOCALAPPDATA = $script:OldLocal; Stop-ChatStub $script:S; Remove-Item -LiteralPath $script:F.Base -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'a successful update records the commit and the time' {
+        $script:Good.Exit | Should -Be 0 -Because $script:Good.Out
+        $rec = Get-Record $script:F
+        $rec.head | Should -Be (Invoke-Git $script:F.Repo @('rev-parse', 'origin/main'))
+        ((Get-Date).ToUniversalTime() - ([datetime]$rec.at).ToUniversalTime()).TotalMinutes | Should -BeLessThan 5
+    }
+    It 'a record that cannot be written is a WARN and never cancels a sweep that fetched fine' {
+        $rec = Join-Path $script:F.Base 'pr-doctor-last-good.json'
+        Remove-Item -LiteralPath $rec; New-Item -ItemType Directory -Path $rec | Out-Null
+        $r = Invoke-Tick $script:F $script:S
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Match 'WARN: the last-good record was NOT written'
+        $r.Log | Should -Match 'sweep: ARGS'
+    }
+    It 'a connection failure with a fresh copy runs the sweep, WARNs the commit and age, and records it as old code, not clean' {
+        Set-Remote $script:F $script:Refused
+        $r = Invoke-Tick $script:F $script:S
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Match 'sweep: ARGS'
+        $r.Log | Should -Match ('WARN: running the sweep on OLD CODE: commit ' + (Get-Record $script:F).head + ', last updated \d+ min ago')
+        $r.Log | Should -Match 'completed on OLD CODE'
+        $r.Log | Should -Not -Match 'clean: no alert'
+        $last = Get-Content -Raw $script:F.Last | ConvertFrom-Json
+        $last.staleStreak | Should -Be 1
+        $last.oldCode.head | Should -Be (Get-Record $script:F).head
+        (Get-Pings $script:S).Count | Should -Be 0
+    }
+    It 'a fetch that TIMES OUT (a server that never answers) with a fresh copy runs the sweep' {
+        $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $l.Start()
+        try {
+            Set-Remote $script:F ('http://127.0.0.1:{0}/x.git' -f $l.LocalEndpoint.Port)
+            $r = Invoke-Tick $script:F $script:S 0 @('-StageTimeoutArg', '5')
+        } finally { $l.Stop() }
+        $r.Log | Should -Match 'stage git fetch: TIMED OUT after 5 s'
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Match 'sweep: ARGS'; $r.Log | Should -Match 'completed on OLD CODE'
+    }
+    It 'a STALLED fetch (git ends every try with Operation too slow) still leaves time to run the old copy: the retry waits do not spend the budget' {
+        $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $l.Start()
+        try {
+            Set-Remote $script:F ('http://127.0.0.1:{0}/x.git' -f $l.LocalEndpoint.Port)
+            # the production shape, scaled: 150 s of pre-node budget, 45 held back while a copy exists. Three tries of about 20 s each end on their own, and the third wait (120 s) would pass the whole budget
+            $r = Invoke-Tick $script:F $script:S 0 @('-PreNodeArg', '150')
+        } finally { $l.Stop() }
+        $r.Log | Should -Match 'retryable error .*Operation too slow' -Because 'the real git stall path, not the stage cut'
+        $r.Log | Should -Not -Match 'damaged'
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Match 'sweep: ARGS'; $r.Log | Should -Match 'completed on OLD CODE'
+    }
+    # t/2932#10: the real wrapper and real git; only the transport is a stand-in (a remote helper that prints a chosen error and fails, one message per attempt)
+    It 'network failure falls back to the old copy: <_>' -ForEach @(
+        'fatal: unable to access: Failed to connect to github.com port 443'
+        'fatal: unable to access: Connection timed out'
+        'fatal: unable to access: Recv failure: Connection was reset'
+        'fatal: unable to access: The requested URL returned error: 503'
+        'fatal: unable to access: The requested URL returned error: 429'
+        'fatal: unable to access: OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to github.com:443'
+        'error: RPC failed; curl 92 HTTP/2 stream 5 was not closed cleanly'
+        'fatal: the remote end hung up unexpectedly'
+        'fatal: unable to access: schannel: failed to receive handshake, SSL/TLS connection failed'
+        'fatal: unable to access: Empty reply from server'
+        'fatal: early EOF'
+    ) {
+        $r = Invoke-FakeFetch $script:F $script:S @($_)
+        $r.Log | Should -Match ([regex]::Escape($_.Substring(0, [Math]::Min(30, $_.Length)))) -Because 'the helper was the transport'
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Match 'sweep: ARGS'; $r.Log | Should -Match 'completed on OLD CODE'
+    }
+    It 'stops the run, alone or beside a hang-up: <_>' -ForEach @(
+        'fatal: Authentication failed for ''https://github.com/x/y.git/'''
+        'fatal: could not read Username for ''https://github.com'': terminal prompts disabled'
+        'fatal: unable to access: The requested URL returned error: 403'
+        'fatal: unable to access: SSL certificate problem: unable to get local issuer certificate'
+        'remote: Repository not found.'
+        'fatal: not a git repository (or any of the parent directories): .git'
+    ) {
+        foreach ($lines in @(, @($_)) + @(, @("$_`nfatal: the remote end hung up unexpectedly"))) {
+            $r = Invoke-FakeFetch $script:F $script:S $lines
+            $r.Exit | Should -Be 1 -Because $r.Log
+            $r.Log | Should -Match 'not transient'
+            $r.Log | Should -Not -Match 'sweep: ARGS|OLD CODE'
+        }
+    }
+    It 'a stopping message on an EARLIER attempt is not lost to a retry that then fails for a temporary reason' {
+        $r = Invoke-FakeFetch $script:F $script:S @(
+            "fatal: Authentication failed for 'https://github.com/x/y.git/'`nerror: Operation too slow. Less than 1000 bytes/sec"
+            'fatal: unable to access: Connection timed out')
+        $r.Exit | Should -Be 1 -Because $r.Log
+        $r.Log | Should -Not -Match 'sweep: ARGS|OLD CODE|retryable error'
+    }
+    It 'a copy last updated over 6 h ago refuses (exit 1, no sweep, the Lead is pinged)' {
+        Set-RecordAge $script:F 6.1; Set-Remote $script:F $script:Refused
+        $r = Invoke-Tick $script:F $script:S
+        $r.Exit | Should -Be 1
+        $r.Log | Should -Match 'last good checkout is not used: its last successful update was 6\.1 h ago'
+        $r.Log | Should -Not -Match 'sweep: ARGS'
+        (Get-Pings $script:S).Count | Should -Be 1
+    }
+    It 'a copy updated 5.9 h ago still runs' {
+        Set-RecordAge $script:F 5.9; Set-Remote $script:F $script:Refused
+        (Invoke-Tick $script:F $script:S).Log | Should -Match 'sweep: ARGS'
+    }
+    It 'a damaged or unproven copy refuses: <Name>' -ForEach @(
+        @{ Name = 'a tracked file changed'; Want = 'damaged: 1 tracked file'; Break = { param($F) Add-Content -LiteralPath (Join-Path (Get-Worktree $F) 'operations/devops/pr-doctor-sweep.mjs') -Value '// half applied' } }
+        @{ Name = 'a tracked file is missing'; Want = 'damaged: 1 tracked file'; Break = { param($F) Remove-Item -LiteralPath (Join-Path (Get-Worktree $F) 'operations/devops/pr-doctor-sweep.mjs') } }
+        @{ Name = 'an index.lock'; Want = 'damaged: an index\.lock'; Break = { param($F) Set-Content -LiteralPath (Join-Path (Invoke-Git (Get-Worktree $F) @('rev-parse', '--absolute-git-dir')) 'index.lock') -Value '' } }
+        @{ Name = 'HEAD is not the recorded commit'; Want = 'HEAD is not the recorded commit'; Break = { param($F) Invoke-Git (Get-Worktree $F) @('commit', '-q', '--allow-empty', '-m', 'x') | Out-Null } }
+        @{ Name = 'no record'; Want = 'no record of a successful update'; Break = { param($F) Remove-Item -LiteralPath (Join-Path $F.Base 'pr-doctor-last-good.json') } }
+        @{ Name = 'an unreadable record'; Want = 'record cannot be read'; Break = { param($F) Set-Content -LiteralPath (Join-Path $F.Base 'pr-doctor-last-good.json') -Value '{ half' } }
+        @{ Name = 'a record dated in the future'; Want = 'dated in the future'; Break = { param($F) Set-RecordAge $F -1 } }
+    ) {
+        & $Break $script:F; Set-Remote $script:F $script:Refused
+        $r = Invoke-Tick $script:F $script:S
+        $r.Exit | Should -Be 1 -Because $r.Log
+        $r.Log | Should -Match $Want
+        $r.Log | Should -Not -Match 'sweep: ARGS'
+    }
+    It 'a failure that is not transient stops the run even with a fresh copy, and is not masked' {
+        Set-Remote $script:F (Join-Path $script:F.Base 'no-such-repo.git')
+        $r = Invoke-Tick $script:F $script:S
+        $r.Exit | Should -Be 1
+        $r.Log | Should -Match 'the failure is not transient'
+        $r.Log | Should -Not -Match 'sweep: ARGS|OLD CODE'
+    }
+    It 'the FIRST fetch (no checkout yet) failing stops the run: nothing to fall back to, no worktree made from an older origin/main' {
+        Invoke-Git $script:F.Repo @('worktree', 'remove', '--force', (Get-Worktree $script:F)) | Out-Null
+        Set-Remote $script:F $script:Refused
+        $r = Invoke-Tick $script:F $script:S
+        $r.Exit | Should -Be 1
+        $r.Log | Should -Match 'the first fetch failed and there is no checkout to run'
+        Test-Path (Get-Worktree $script:F) | Should -BeFalse
+    }
+    It 'a failed run keeps the old-code count (on old code AND on current code): it neither advances nor resets, and the alert fires on the third COMPLETION' {
+        $streak = { (Get-Content -Raw $script:F.Last | ConvertFrom-Json).staleStreak }
+        $origin = Join-Path $script:F.Base 'origin.git'
+        Set-Remote $script:F $script:Refused
+        Invoke-Tick $script:F $script:S | Out-Null; Invoke-Tick $script:F $script:S | Out-Null
+        & $streak | Should -Be 2
+        (Invoke-Tick $script:F $script:S 1).Exit | Should -Be 1
+        & $streak | Should -Be 2 -Because 'a failed sweep on old code is not a completion'
+        Set-Remote $script:F $origin
+        (Invoke-Tick $script:F $script:S 1).Exit | Should -Be 1
+        & $streak | Should -Be 2 -Because 'a failed run on current code does not hide an ongoing streak'
+        @((Get-Pings $script:S) | Where-Object { $_.Body -match 'completed on OLD CODE' }).Count | Should -Be 0
+        Set-Remote $script:F $script:Refused
+        Invoke-Tick $script:F $script:S | Out-Null
+        & $streak | Should -Be 3
+        @((Get-Pings $script:S) | Where-Object { $_.Body -match 'completed on OLD CODE' }).Count | Should -Be 1
+    }
+    # 2: the time check sits at the node start, after the token mint
+    It 'the sweep must still fit at the moment node STARTS: a slow token mint on old code refuses instead of starting node' {
+        $mod = Join-Path $script:F.Repo 'operations/devops/AgentAppToken.psm1'
+        Set-Content -LiteralPath $mod -Value 'function Invoke-AsAgentApp { param([string]$Role, [scriptblock]$ScriptBlock) Start-Sleep -Seconds ([int]$env:STUB_TOKEN_SLEEP); $env:GH_TOKEN = ''stub''; & $ScriptBlock }'
+        Invoke-Git $script:F.Repo @('add', '-A'); Invoke-Git $script:F.Repo @('commit', '-q', '-m', 'stub token'); Invoke-Git $script:F.Repo @('push', '-q', 'origin', 'main')
+        (Invoke-Tick $script:F $script:S).Exit | Should -Be 0
+        Set-Remote $script:F $script:Refused
+        try {
+            # node limit 1050 s leaves 1200 - 1050 - 60 = 90 s before node must start
+            $env:STUB_TOKEN_SLEEP = '0'
+            $ok = Invoke-Tick $script:F $script:S 0 @('-NodeLimitArg', '1050')
+            $ok.Log | Should -Match 'sweep: ARGS' -Because ('control: ' + $ok.Log)
+            $env:STUB_TOKEN_SLEEP = '95'
+            $r = Invoke-Tick $script:F $script:S 0 @('-NodeLimitArg', '1050')
+        } finally { Remove-Item Env:STUB_TOKEN_SLEEP -ErrorAction SilentlyContinue }
+        $r.Exit | Should -Be 1 -Because $r.Log
+        $r.Log | Should -Match 'the sweep needs its 1050 s limit'
+        $r.Log | Should -Not -Match 'sweep: ARGS|stage node'
+    }
+    # 3: the real sweep, GitHub unreachable
+    It 'on old code the REAL sweep still reads PRs live: with GitHub unreachable it fails and pings, never completes' {
+        $dir = Join-Path $script:F.Repo 'operations/devops'
+        Copy-Item (Join-Path $script:Root 'operations/devops/*.mjs') $dir -Force
+        Copy-Item (Join-Path $script:Root 'operations/devops/*.json') $dir -Force
+        Invoke-Git $script:F.Repo @('add', '-A'); Invoke-Git $script:F.Repo @('commit', '-q', '-m', 'real sweep'); Invoke-Git $script:F.Repo @('push', '-q', 'origin', 'main')
+        $proxy = $env:HTTPS_PROXY, $env:HTTP_PROXY
+        try {
+            $env:HTTPS_PROXY = 'http://127.0.0.1:1'; $env:HTTP_PROXY = 'http://127.0.0.1:1'
+            Invoke-Tick $script:F $script:S 0 @('-InitLedger') | Out-Null
+            Set-Remote $script:F $script:Refused
+            $r = Invoke-Tick $script:F $script:S 0 @('-InitLedger')
+        } finally { $env:HTTPS_PROXY = $proxy[0]; $env:HTTP_PROXY = $proxy[1] }
+        $r.Log | Should -Match 'running the sweep on OLD CODE'
+        $r.Log | Should -Match 'sweep: .*REFUSED: list open PRs'
+        $r.Exit | Should -Be 1
+        $r.Log | Should -Not -Match 'completed on OLD CODE|clean: no alert'
+    }
+    # 4: inherited tracing
+    It 'tracing that is already ON in the environment does not reach the doctor fetch, and stays on for everything else' {
+        $trace = Join-Path $script:F.Base 'inherited-trace.log'
+        $env:GIT_TRACE = $trace -replace '\\', '/'
+        try { $r = Invoke-Tick $script:F $script:S } finally { Remove-Item Env:GIT_TRACE -ErrorAction SilentlyContinue }
+        $r.Exit | Should -Be 0 -Because $r.Log
+        $text = Get-Content -Raw -LiteralPath $trace
+        $text | Should -Match 'rev-parse' -Because 'the inherited tracing was really on for the other git calls'
+        $text | Should -Not -Match 'fetch -q origin|upload-pack'
+    }
+    It 'three old-code completions in a row ping the Lead once; the watchdog reports it; a run with current code resets' {
+        Set-Remote $script:F $script:Refused
+        Invoke-Tick $script:F $script:S | Out-Null; Invoke-Tick $script:F $script:S | Out-Null
+        (Get-Pings $script:S).Count | Should -Be 0 -Because 'two is under the threshold'
+        Invoke-Tick $script:F $script:S | Out-Null
+        $p = Get-Pings $script:S; $p.Count | Should -Be 1; $p[0].Body | Should -Match 'completed on OLD CODE'
+        Invoke-Tick $script:F $script:S | Out-Null
+        (Get-Pings $script:S).Count | Should -Be 1 -Because 'the same state'
+        Set-Content -LiteralPath $script:F.Log -Value ("{0} mode=pings scanned=1" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))
+        Invoke-Watchdog $script:F $script:S (Join-Path $script:F.Base 'wd.json') (Join-Path $script:F.Base 'wd.log') | Out-Null
+        (Get-Pings $script:S)[-1].Body + (Get-Pings $script:S)[0].Body | Should -Match 'old-code-streak'
+        Set-Remote $script:F (Join-Path $script:F.Base 'origin.git')
+        $r = Invoke-Tick $script:F $script:S
+        $r.Log | Should -Match 'clean: no alert'
+        (Get-Content -Raw $script:F.Last | ConvertFrom-Json).staleStreak | Should -Be 0
+    }
+    It 'the doctor fetches with NO git trace (TL t/2871#38): no trace variable reaches git and no trace file is written' {
+        $env:GIT_TRACE | Should -BeNullOrEmpty
+        @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'aitriad') -Filter 'git-trace-*' -ErrorAction SilentlyContinue).Count | Should -Be 0
+        $script:Good.Log | Should -Match 'stage git fetch: exit 0'
+    }
+}
+
+Describe 'pr-doctor.ps1 fallback helpers (t/2932)' {
+    BeforeAll {
+        $t = $null; $e = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Wrapper, [ref]$t, [ref]$e)
+        $fn = { param($n) $ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true).Extent.Text }
+        . ([scriptblock]::Create((& $fn 'Assert-TimeForNode')))
+        $script:RetryText = & $fn 'Invoke-GitFetchRetry'
+        $script:Source = Get-Content -Raw -LiteralPath $script:Wrapper
+    }
+    It 'the record age bound is 0 to 6 h exactly: 6 h runs, a second more refuses, and a timestamp even a second in the future refuses' {
+        $t = $null; $e = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Wrapper, [ref]$t, [ref]$e)
+        . ([scriptblock]::Create($ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Get-LastGoodCheckout' }, $true).Extent.Text))
+        $tmp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('t2932-age-' + [guid]::NewGuid().ToString('N').Substring(0, 8)))
+        $head = 'a' * 40
+        function Get-WorktreeGitDir { $tmp.FullName }
+        function Invoke-GitBounded { param($Dir, $GitArgs, $Stage) [pscustomobject]@{ Code = 0; Out = @(if ($GitArgs[0] -eq 'rev-parse') { $head }) } }
+        $now = [datetime]::new(2026, 12, 22, 20, 0, 0, [DateTimeKind]::Utc)
+        $try = { param([double]$ageSeconds) $p = Join-Path $tmp 'rec.json'; @{ head = $head; at = $now.AddSeconds(-$ageSeconds).ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath $p; Get-LastGoodCheckout -Dir 'x' -Path $p -Now $now }
+        try {
+            (& $try 0).AgeMinutes | Should -Be 0
+            (& $try 21600).AgeMinutes | Should -Be 360
+            { & $try 21601 } | Should -Throw '*over 6 h*'
+            { & $try -1 } | Should -Throw '*dated in the future*'
+        } finally { Remove-Item -LiteralPath $tmp -Recurse -Force }
+    }
+    It 'the sweep must keep its whole limit inside the task limit: 210 s passed is allowed, 211 s is refused' {
+        $script:TaskLimitSeconds = 1200; $script:NodeHardLimitSeconds = 930
+        { Assert-TimeForNode 210 } | Should -Not -Throw
+        { Assert-TimeForNode 211 } | Should -Throw '*at most 210 s may pass first*'
+    }
+    It 'the retried pattern is the one Invoke-GitFetchRetry retries, so the two cannot drift apart' {
+        $inFn = [regex]::Match($script:RetryText, "\`$retryable = \`$text -match ('(?:[^']|'')+')").Groups[1].Value
+        $mine = [regex]::Match($script:Source, "\`$script:RetriedFetchPattern = ('(?:[^']|'')+')").Groups[1].Value
+        $inFn | Should -Not -BeNullOrEmpty
+        $mine | Should -BeExactly $inFn
+    }
+}
