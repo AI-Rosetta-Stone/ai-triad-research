@@ -173,14 +173,12 @@ async function isNoSessionResponse(res: Response): Promise<boolean> {
 // ── Auth state cache ──
 
 let _authAnonymous: boolean | null = null;
-
 // An auth-wall failure can surface two ways: a 401 { reason: 'no_session' }
 // (JSON) or an HTTP 200 whose body is the login page (Content-Type: text/html).
 // isNoSessionResponse only sees the former; isHtmlLoginPage covers the latter.
 function isHtmlLoginPage(res: Response): boolean {
   return (res.headers.get('content-type') ?? '').includes('text/html');
 }
-
 export async function fetchWithSessionRecovery(path: string, init: RequestInit, opts: import('./resilience').ResilientFetchOptions): Promise<Response> {
   // t/1735: a first-time guest's page fires its first reads before any session exists. While a mint is running, a new request waits for it instead of
   // going out with the cookie the mint is about to replace (a community deep link read 401, the debate "couldn't be found", fine on reload).
