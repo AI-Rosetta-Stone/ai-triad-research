@@ -200,7 +200,6 @@
   padding-left: 0.9rem;
 }
 .pov-inquiry-camp[data-camp] { border-left-color: var(--camp-color, var(--text-muted)); }
-.pov-inquiry-camp-cc { border-left-color: var(--color-sit, var(--text-muted)); }
 .pov-inquiry-who {
   font-weight: 600;
   font-size: 0.9rem;
