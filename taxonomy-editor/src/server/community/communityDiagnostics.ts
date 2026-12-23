@@ -128,8 +128,9 @@ export function buildPublishedDiagnostics(submitted: unknown, publishedEntryIds:
         return [k, Array.isArray(list) ? list.filter(t => claimTexts.has(t)) : []];
       }),
     )])),
+    // A crux IS a claim (its `id`, with that claim's text as `description`), so it must be published itself, not only its attackers.
     crux_tracker: asList(session.crux_tracker).filter(c =>
-      Array.isArray(c.attacking_claim_ids) && c.attacking_claim_ids.length > 0 && c.attacking_claim_ids.every(isPublishedClaim)),
+      isPublishedClaim(c.id) && Array.isArray(c.attacking_claim_ids) && c.attacking_claim_ids.length > 0 && c.attacking_claim_ids.every(isPublishedClaim)),
     ...(extraction === undefined ? {} : {
       extraction_summary: isPublishedClaim(extraction.plateau_last_an_id)
         ? extraction

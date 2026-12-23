@@ -76,9 +76,10 @@ const session = () => ({
   argument_network: { nodes: [{ id: 'AN-1', text: 'kept claim', source_entry_id: 'E1' }, { id: 'AN-2', text: 'deleted claim', source_entry_id: 'GONE' }] },
   commitments: { prometheus: { asserted: ['kept claim', 'deleted claim', 'untraceable claim'], conceded: ['deleted claim'], challenged: ['kept claim'] } },
   crux_tracker: [
-    { id: 'c1', description: 'kept crux', attacking_claim_ids: ['AN-1'] },
-    { id: 'c2', description: 'mixed crux', attacking_claim_ids: ['AN-1', 'AN-2'] },
-    { id: 'c3', description: 'untraceable crux', attacking_claim_ids: [] },
+    { id: 'AN-1', description: 'kept claim', attacking_claim_ids: ['AN-1'] },
+    { id: 'AN-1', description: 'mixed crux', attacking_claim_ids: ['AN-1', 'AN-2'] },
+    { id: 'AN-1', description: 'untraceable crux', attacking_claim_ids: [] },
+    { id: 'AN-2', description: 'deleted crux, attacked by a published claim', attacking_claim_ids: ['AN-1'] },
   ],
   extraction_summary: { total_turns: 2, plateau_last_an_id: 'AN-2' },
   convergence_signals: [{ entry_id: 'E1', round: 1 }, { entry_id: 'GONE', round: 1 }],
@@ -120,7 +121,7 @@ describe('buildPublishedDiagnostics (t/3051#11, #12)', () => {
     expect(Object.keys(doc.turn_validations)).toEqual(['E1']);
     expect(doc.convergence_signals).toEqual([{ entry_id: 'E1', round: 1 }]);
     expect(doc.commitments.prometheus).toEqual({ asserted: ['kept claim'], conceded: [], challenged: ['kept claim'] });
-    expect(doc.crux_tracker.map((c: { id: string }) => c.id)).toEqual(['c1']);
+    expect(doc.crux_tracker.map((c: { description: string }) => c.description)).toEqual(['kept claim']);
     expect(doc.extraction_summary).toEqual({ total_turns: 2 });
     expect(JSON.stringify(doc)).not.toMatch(/deleted|AN-2|GONE|untraceable/);
   });
