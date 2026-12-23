@@ -52,7 +52,7 @@ BeforeAll {
     Mock -ModuleName AITriad Invoke-ReleaseGhApi {
         $f = $global:InfFake
         if ($Path -eq 'rate_limit') { return [pscustomobject]@{ Status = 200; Headers = @{ date = [DateTime]::UtcNow.ToString('R') }; Body = [pscustomobject]@{} } }
-        if ($Path -like '*/actions/runs/777') { if ($f.ById) { return [pscustomobject]@{ Status = 200; Body = $f.ById } } else { return [pscustomobject]@{ Status = 404; Body = $null } } }
+        if ($Path -like '*/actions/runs/777') { if ($f.Contains('Reads') -and $f.Reads.Count -gt 0) { return [pscustomobject]@{ Status = 200; Body = $f.Reads.Dequeue() } }; if ($f.ById) { return [pscustomobject]@{ Status = 200; Body = $f.ById } } else { return [pscustomobject]@{ Status = 404; Body = $null } } }
         [pscustomobject]@{ Status = 200; Body = [pscustomobject]@{ workflow_runs = @($f.List) } }
     }
     Mock -ModuleName AITriad Get-ReleaseRun { if ($global:InfFake.ReadThrows) { throw 'HTTP 502 from GitHub' }; $global:InfFake.Final }
@@ -177,5 +177,32 @@ Describe 'Invoke-TaxEditorInfraApply' -Tag 'unit' {
         Use-InfRun -Apply 'true'
         $global:InfFake.ReadThrows = $true
         { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false } | Should -Throw '*run 777*HTTP 502*APPLY was dispatched*'
+    }
+}
+
+Describe 'Invoke-TaxEditorInfraApply waits for an unsettled run name (t/2929)' -Tag 'unit' {
+    BeforeEach {
+        Set-InfFakes; $script:Vd = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); Write-InfVerdict $script:Vd
+        Use-InfRun
+        $script:Bare = New-InfRun -Status 'in_progress' -Conclusion $null; $script:Bare.display_title = 'Deploy infra'
+    }
+    It 'attaches a run that is first read with its bare workflow name' {
+        $global:InfFake.Reads = [System.Collections.Generic.Queue[object]]::new(); $global:InfFake.Reads.Enqueue($script:Bare); $global:InfFake.Reads.Enqueue($script:Bare)
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd } | Should -Not -Throw
+        $global:InfGh.Count | Should -Be 1
+    }
+    It 'refuses a name that settles to the other apply value' {
+        $global:InfFake.Reads = [System.Collections.Generic.Queue[object]]::new(); $global:InfFake.Reads.Enqueue($script:Bare)
+        $global:InfFake.ById = New-InfRun -Apply 'false'
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd } | Should -Throw "*name 'Deploy infra (apply=false)'*"
+    }
+    It 'refuses a bare-named run for another commit at once' {
+        $script:Bare.head_sha = $global:InfOther; $global:InfFake.ById = $script:Bare
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd } | Should -Throw '*is not deploy-infra.yml named*'
+        Should -Invoke -ModuleName AITriad Start-ReleaseSleep -Times 0 -Exactly
+    }
+    It 'stops on a name that never settles and says the run may be live' {
+        $global:InfFake.ById = $script:Bare
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd } | Should -Throw '*may be live*'
     }
 }
