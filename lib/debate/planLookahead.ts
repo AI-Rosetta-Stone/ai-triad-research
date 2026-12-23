@@ -44,3 +44,9 @@ export function scorePlannedClaims(planned: unknown, base: Omit<LookaheadGateInp
   const result = evaluateLookahead({ ...base, tentativeClaims, tentativeEdges });
   return { status: 'scored', utility_delta: result.utility_delta, pass: result.pass, claims, unusable: planned.length - claims.length };
 }
+
+/** The planned claims of a turn's PLAN stage, from its stored stage diagnostics (the app scores after the turn is recorded).
+ *  The last plan attempt is the one the turn used. Undefined when there is none. */
+export function plannedClaimsOf(stageDiagnostics: readonly { stage: string; work_product?: Record<string, unknown> }[] | undefined): unknown {
+  return stageDiagnostics?.filter(s => s.stage === 'plan').at(-1)?.work_product?.planned_claims;
+}
