@@ -85,6 +85,11 @@ export function debatesDirOfUser(userId: string): string {
 
 const DEBATE_INDEX_FILE = '_index.json';
 
+/** t/2970: a debate's comments and glossary files (and what an earlier rebuild made of them) start with `debate-` but are NOT debates. Never scanned, moved or counted. */
+const isDebateSidecarFile = (f: string): boolean => f.endsWith('-comments.json') || f.endsWith('-glossary.json') || f === 'debate-undefined.json';
+/** A file the debate limit counts. */
+const isCountedDebateFile = (f: string): boolean => f.startsWith('debate-') && f.endsWith('.json') && !isDebateSidecarFile(f);
+
 /** One row of the lightweight debate index. `model`/`turn_count` are part of the schema
  *  (t/2725) — the upsert path MUST populate them or the table renders "—" for those rows
  *  while full-rebuild rows show real values (t/2892). `turn_count` is always a number
@@ -215,7 +220,7 @@ export async function listDebateSessionsMeta(): Promise<unknown[]> {
       // otherwise every cold read would see a permanent count mismatch and loop a
       // background rebuild on every call.
       const files = (await backend.listDirectory(dir))
-        .filter(f => f.endsWith('.json') && (f.startsWith('debate-') || f.startsWith('inquiry-debate-')));
+        .filter(f => isCountedDebateFile(f) || (f.startsWith('inquiry-debate-') && f.endsWith('.json')));
       if (files.length === cached.length) return cached;
       // Count mismatch — rebuild in background, return stale data now for speed
       void rebuildDebateIndex().catch((err) => { log.server.warn({ err }, 'Background debate index rebuild failed'); });
@@ -237,6 +242,38 @@ async function rebuildDebateIndex(): Promise<unknown[]> {
   return typed;
 }
 
+/** WARN and record a file the scan leaves out. Names only, never contents. */
+function warnScanSkip(file: string, why: string): void {
+  log.server.warn({ file }, `Debate scan: ${why}`);
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', message: `Debate scan: ${why}: ${file}` });
+}
+
+/**
+ * t/2970 (incident): this is a READ path, and the only thing it may move is a CLI-generated `{slug}-debate.json`, to `debate-{id}.json`, when its id is safe and that
+ * target does not exist yet. It never writes or deletes anything for a file named `debate-*.json`: comments and glossary files have no `id` and were moved to
+ * `debate-undefined.json`, each overwriting the last. Returns the id to list, or null to leave the file out.
+ */
+async function settleDebateFile(
+  backend: StorageBackend, dir: string, scanDir: string, file: string, content: string, id: unknown,
+): Promise<string | null> {
+  if (typeof id !== 'string' || id === '') { warnScanSkip(file, 'a file with no debate id was left in place and not listed'); return null; }
+  try { assertSafeId(id, 'debate id'); } catch (err) {
+    log.server.warn({ err, file }, 'Debate scan: a file with an unsafe debate id was left in place and not listed');
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', message: `Debate scan: a file with an unsafe debate id was left in place: ${file}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    return null;
+  }
+  if (file.startsWith('debate-')) {
+    if (scanDir === dir && file === `debate-${id}.json`) return id;
+    warnScanSkip(file, 'a debate file that is not where its id says was left in place and not listed');
+    return null;
+  }
+  const target = inDir(dir, `debate-${id}.json`);
+  if (await backend.fileExists(target)) { warnScanSkip(file, 'a CLI debate file whose debate already exists was left beside it'); return null; }
+  await backend.writeFile(target, content);
+  await backend.deleteFile(inDir(scanDir, file));
+  return id;
+}
+
 async function scanDebateFiles(): Promise<DebateIndexEntry[]> {
   const { backend, dir } = debatesScope();
   const summaries: DebateIndexEntry[] = [];
@@ -244,22 +281,16 @@ async function scanDebateFiles(): Promise<DebateIndexEntry[]> {
 
   for (const scanDir of scanDirs) {
     const files = (await backend.listDirectory(scanDir))
-      .filter(f => f.endsWith('.json') && (f.startsWith('debate-') || f.endsWith('-debate.json')));
+      .filter(f => f.endsWith('.json') && !isDebateSidecarFile(f) && (f.startsWith('debate-') || f.endsWith('-debate.json')));
     for (const f of files) {
       try {
         const rawContent = await backend.readFile(inDir(scanDir, f));
         if (rawContent === null) continue;
         const raw = JSON.parse(rawContent);
-        // Normalize CLI-generated filenames ({slug}-debate.json → debate-{id}.json)
-        const canonical = `debate-${raw.id}.json`;
-        const canonicalPath = inDir(dir, canonical);
-        const currentPath = inDir(scanDir, f);
-        if (currentPath !== canonicalPath) {
-          await backend.writeFile(canonicalPath, rawContent);
-          await backend.deleteFile(currentPath);
-        }
+        const id = await settleDebateFile(backend, dir, scanDir, f, rawContent, raw.id);
+        if (id === null) continue;
         const entry: DebateIndexEntry = {
-          id: raw.id,
+          id,
           title: raw.title || raw.topic || 'Untitled',
           created_at: raw.created_at || '',
           updated_at: raw.updated_at || raw.created_at || '',
@@ -270,7 +301,10 @@ async function scanDebateFiles(): Promise<DebateIndexEntry[]> {
           camps: campsFromTranscript(raw.transcript),
         };
         summaries.push(entry);
-      } catch { /* telemetry — silent by design;  skip */ }
+      } catch (err) {
+        getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', message: `Debate scan: a file could not be read: ${f}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+        log.server.warn({ err, file: f }, 'Debate scan: a file could not be read or parsed; left in place and not listed');
+      }
     }
   }
   return summaries;
@@ -437,7 +471,7 @@ export async function loadDebateSession(id: string): Promise<unknown> {
  *  GET /api/debates/quota-status pre-check (t/1360) so the pre-check can never
  *  diverge from enforcement (Shared Utility Rule). */
 export async function getDebatesQuotaStatus(): Promise<QuotaCheckResult> {
-  return checkQuota('debates', await countAllTopics('debates', f => f.startsWith('debate-') && f.endsWith('.json')));
+  return checkQuota('debates', await countAllTopics('debates', isCountedDebateFile));
 }
 
 /** Shared write-then-map-conflict tail for every versioned save in this
