@@ -11,6 +11,10 @@ function Update-GitRepository {
         missing git, unreachable GitHub, or diverged local history produces a
         warning and $false — the caller launches with the local copy. Returns
         $true only when the repo is up to date or was fast-forwarded.
+
+        A guarded checkout (t/3045: the main checkout, with a reference-transaction
+        hook) is never pulled: git rewrites its files before the hook refuses the
+        ref move, which leaves it half-updated. It is fetched and reported only.
     .PARAMETER Path
         Root of the local clone (the directory containing .git).
     .PARAMETER Label
@@ -43,6 +47,10 @@ function Update-GitRepository {
             return $false
         }
 
+        if (Test-GuardedCheckout) {
+            return Write-GuardedCheckoutState -Path $Path -Label $Label
+        }
+
         $PullOutput = git pull --ff-only 2>&1
         if ($LASTEXITCODE -ne 0) {
             Write-Warn "The $Label cannot be fast-forwarded (local changes or diverged history) — continuing with the local copy"
@@ -62,4 +70,53 @@ function Update-GitRepository {
     finally {
         Pop-Location
     }
+}
+
+function Test-GuardedCheckout {
+    # Run at the repo root. True when a pull here would be refused after rewriting the files (t/3045): the main checkout (git dir equals
+    # common dir; a linked worktree's own HEAD moves freely) whose active hooks folder holds reference-transaction.
+    $dirs = @(git rev-parse --path-format=absolute --git-dir --git-common-dir --git-path hooks 2>$null)
+    if ($LASTEXITCODE -ne 0 -or $dirs.Count -ne 3) {
+        # Unknown is treated as guarded: not pulling is the harmless mistake.
+        Write-Warn 'Could not read the git folders, so the checkout is treated as guarded and not pulled'
+        return $true
+    }
+    return ($dirs[0] -eq $dirs[1]) -and (Test-Path -LiteralPath (Join-Path $dirs[2] 'reference-transaction'))
+}
+
+function Write-GuardedCheckoutState {
+    # Run at the repo root, after the fetch. Reads only: index, files and refs stay as they are (--no-optional-locks stops an index refresh).
+    # $true when the checkout is current. Never advises commit, stash, reset or restore: on a shared tree each can destroy work.
+    param([string]$Path, [string]$Label)
+    $behind = git rev-list --count HEAD..origin/main 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn "The $Label is a guarded checkout and origin/main could not be read, so how far behind it is is unknown; it was not changed"
+        return $false
+    }
+    $next = "It was not pulled. Ask the Tech Lead for an update (node operations/devops/shared-checkout-ff.mjs); the launch continues with the files in $Path."
+    if (Test-HalfUpdatedCheckout) {
+        Write-Warn "The $Label is half-updated: its files and index hold a newer commit than main points to, as a refused pull leaves it"
+        Write-Info $next
+        return $false
+    }
+    if ([int]$behind -eq 0) {
+        Write-OK "The $Label is up to date with GitHub"
+        return $true
+    }
+    Write-Warn "The $Label is $behind commit(s) behind GitHub"
+    Write-Info $next
+    return $false
+}
+
+function Test-HalfUpdatedCheckout {
+    # Tracked files equal the index, the index differs from HEAD, and it equals a commit origin/main holds beyond HEAD.
+    git --no-optional-locks diff --quiet 2>$null
+    if ($LASTEXITCODE -ne 0) { return $false }
+    git --no-optional-locks diff --cached --quiet HEAD 2>$null
+    if ($LASTEXITCODE -eq 0) { return $false }
+    foreach ($commit in @(git rev-list HEAD..origin/main 2>$null)) {
+        git --no-optional-locks diff --cached --quiet $commit 2>$null
+        if ($LASTEXITCODE -eq 0) { return $true }
+    }
+    return $false
 }
