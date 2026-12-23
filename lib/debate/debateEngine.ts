@@ -80,8 +80,7 @@ import {
 } from './prompts.js';
 import { extractClaimsPrompt, classifyClaimsPrompt, formatArgumentNetworkContext, formatCommitments, formatEstablishedPoints, updateUnansweredLedger, formatUnansweredClaimsHint, formatSpecifyHint, formatConcessionCandidatesHint, processExtractedClaims, factCheckToBaseStrength, computeClaimTaxonomyAttribution, sampleNodesForEntailment, type RawExtractedClaim } from './argumentNetwork.js';
 import { embedDoctrinalBoundaries, computeDoctrinalAnchoring, checkThresholdAnomalies, type BoundaryEmbeddings, type DoctrinalAnchoringConfig } from './doctrinalAnchoring.js';
-import { extractCalibrationData, appendCalibrationLog, readCalibrationLog } from './calibrationLogger.js';
-import { topicRevisionFor } from './personaResolverNode.js';   // t/2821
+import { extractCalibrationData, appendCalibrationLog, readCalibrationLog, topicRevisionFor } from './calibrationLogger.js';
 import { DEFAULT_ATTACK_WEIGHTS } from './qbaf.js';
 import { DEFAULT_AI_TIMEOUT_MS } from './constants.js';
 import { liveRelevanceThreshold } from './liveRelevanceThreshold.js';
