@@ -640,7 +640,7 @@ export function recordResults(ledger, { done = [], attempted = [], seen = [], va
   for (const cause of valve) marks[`${day}:${cause}`] = at;
   if (Object.keys(marks).length) next.valve = marks;
   for (const a of done) {
-    if (a.monitor || a.digest) { const d = a.day ?? day; next.days[d] = (next.days[d] ?? 0) + 1; continue; }   // t/2136, t/2999: counted in the daily valve; state is in `monitors` / `digest`, not in `keys`
+    if (a.monitor || a.digest) { for (const d of a.days ?? [a.day ?? day]) next.days[d] = (next.days[d] ?? 0) + 1; continue; }   // t/2136, t/2999: counted in the daily valve; state is in `monitors` / `digest`, not in `keys`
     const prior = next.keys[a.key];
     next.keys[a.key] = { at, count: (prior?.count ?? 0) + 1, done: a.action === 'rerun' ? true : prior?.done };
     if (!a.reserved) for (const d of a.days ?? [day]) next.days[d] = (next.days[d] ?? 0) + 1;   // t/2999: the day(s) the send could land in; a reserved one was counted before it went

@@ -236,7 +236,7 @@ function fakeGh(prs, calls = []) {
 }
 
 const emptyLedger = () => ({ version: 1, keys: {}, episodes: {}, days: {} });
-async function sweep({ prs = [], args = ['--send-pings', '--chase-stalled'], ledger = emptyLedger(), send = null, gh = null, now = NOW, clock = null, budgetMin, budget = async () => {}, fsx } = {}) {
+async function sweep({ prs = [], args = ['--send-pings', '--chase-stalled'], ledger = emptyLedger(), send = null, gh = null, now = NOW, clock = null, budgetMin, budget = async () => {}, fsx, monitors = [], monitorRun } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stalled-'));
   const file = path.join(dir, 'ledger.json');
   fs.writeFileSync(file, JSON.stringify(ledger));
@@ -246,7 +246,7 @@ async function sweep({ prs = [], args = ['--send-pings', '--chase-stalled'], led
   const logs = [];
   const calls = [];
   const code = await run(o, {
-    now: clock ?? (() => now), runBudgetMin: budgetMin, fsx, out: (l) => logs.push(l), budget, monitors: [],
+    now: clock ?? (() => now), runBudgetMin: budgetMin, fsx, out: (l) => logs.push(l), budget, monitors, monitorRun,
     ghApp: Object.assign(() => '[]', { usesApp: true }), ghUser: () => '[]', ghRead: gh ?? fakeGh(prs, calls),
     writer: { write: () => assert.fail('the stalled list must not write to GitHub') },
     appRun: async (app, cmd, a) => {
@@ -906,3 +906,41 @@ for (const [route, prs, over] of [
     assert.ok(next.ledger.days['2026-12-24'] <= 40);
   });
 }
+
+const redMonitor = { ok: true, run: { id: 500, url: 'https://github.com/o/r/actions/runs/500', at: '2026-12-23T12:00:00Z' }, jobs: [{ name: 'shared-job', conclusion: 'failure', step: 'S' }] };
+for (const [label, before] of [['the last slot', 39], ['the over-cap allowance of a red monitor', 40]]) {
+  test(`a red-monitor ping that goes after midnight UTC uses ${label} of the new day, and the stage sends nothing more`, async () => {
+    let t = Date.parse('2026-12-23T23:58:00Z');
+    const first = await sweep({ prs: [heldDraft(5)], now: t, clock: () => t, monitors: ['health-monitor.yml'],
+      monitorRun: async () => { t = Date.parse('2026-12-24T00:01:00Z'); return redMonitor; },
+      ledger: { ...emptyLedger(), days: { '2026-12-24': before }, digest: state() } });
+    assert.equal(first.sent.length, 1, JSON.stringify(first.sent));
+    assert.match(JSON.stringify(first.sent[0]), /health-monitor/);
+    assert.equal(first.ledger.days['2026-12-24'], before + 1);
+    assert.equal(first.ledger.days['2026-12-23'], undefined);
+  });
+}
+
+// The save that reserves the send takes longer than the run has left.
+for (const [route, prs, over] of [
+  ['chase', () => [heldDraft(5)], { digest: state() }],
+  ['digest', () => [ghPr(5, { draft: true })], {}],
+  ['owed notice', () => [], { digest: { ...OWED, day: '2026-12-23', listed: false } }],
+]) {
+  test(`${route}: a save that uses up the run's time sends nothing, keeps the backlog and the place, and a later run sends`, async () => {
+    const slow = slowSave(new Date(NOW).toISOString(), new Date(NOW + 16 * 60000).toISOString());
+    const r = await sweep({ prs: prs(), ...slow, ledger: { ...emptyLedger(), ...over } });
+    assert.equal(r.sent.length, 0);
+    assert.equal(r.ledger.days['2026-12-23'], 1);
+    assert.match(r.logs.join('\n'), /saving took the rest of the time/);
+    const later = await sweep({ prs: prs(), ledger: r.ledger, now: NOW + 30 * 60000 });
+    assert.equal(later.sent.length, 1, JSON.stringify(later.sent));
+  });
+}
+
+test('without --chase-stalled an existing ping that goes after midnight UTC is counted in the new day', async () => {
+  const r = await sweep({ ...crossing([changedOne()], '2026-12-24T00:01:00Z'), args: ['--send-pings'] });
+  assert.equal(r.sent.length, 1);
+  assert.equal(r.ledger.days['2026-12-24'], 1);
+  assert.equal(r.ledger.days['2026-12-23'], undefined);
+});

@@ -16,11 +16,14 @@
 // PROGRESS. The ledger is saved before the first send and around each one, so a killed run loses no entry. A failed save stops every
 // further send of the stage: a send that could not be recorded may be repeated by a later run, at most as often as the tries allow.
 // DAILY CAP. Every send of the stage takes its place in the day BEFORE it goes and never gives it back, confirmed or not: whether an
-// unconfirmed or unrecorded ping arrived cannot be known, so the cap is never exceeded. Nothing is marked delivered without confirmation,
-// the backlog stays in the ledger, and the count starts again with the next UTC day. The day is read from the clock at each send, not from
-// the run's start; a send that may still be in flight at 00:00 UTC takes its place in both days. The day is read again after the place is
-// saved, just before the send. (The list's own day stays US Eastern.) NOT BOUNDED: STALL_CALL_MS limits how long this run waits for chat,
-// not how long chat may take; a send the daemon completes later than that, past 00:00 UTC, is counted in the day it was started only.
+// unconfirmed or unrecorded ping arrived cannot be known. Nothing is marked delivered without confirmation, the backlog stays in the
+// ledger, and the count starts again with the next UTC day. The day is read from the clock at each send, not from the run's start; a send
+// that may still be in flight at 00:00 UTC takes its place in both days. Day and remaining time are read again after the place is saved,
+// just before the send. (The list's own day stays US Eastern.)
+// THE GUARANTEE: no send of this stage STARTS unless each UTC day it can reach within STALL_CALL_MS had a free place that was saved first,
+// and STALL_CALL_MS still fits the run. NOT GUARANTEED: that no day ever receives more than the cap. STALL_CALL_MS limits how long this
+// run waits for chat, not how long chat may take; a send the daemon completes later than that, past 00:00 UTC, is counted in the day it
+// was started only.
 
 import { checkBudget, refusalError } from './gh-budget.mjs';
 import { classifyPr, listOpenPrs, stalledExtras } from './pr-facts.mjs';
@@ -141,6 +144,7 @@ async function chase({ read, prs, ledger, commitLedger, slots, sendTo, ownerOf, 
     let tried = false;
     const booked = slots.claim((marks) => { const ok = commitLedger({ attempted: tried ? [] : [{ key: a.triesKey }], done: marks }); tried ||= ok; return ok; });
     if (!booked) { append(`chase: #${a.pr} ${a.class} not sent: no daily place or it could not be saved`); break; }   // the try and the day's place, before the send
+    if (clock() + STALL_CALL_MS > end) { append(`chase: #${a.pr} ${a.class} not sent: saving took the rest of the time`); break; }   // the try and the place stay booked
     used += 1;
     if (!await sendTo(a.to, a.template, a)) { errors += 1; continue; }
     if (!commitLedger({ done: [{ key: a.key, action: 'ping', reserved: true }] })) { append(`WARN: chase: #${a.pr} ${a.class}: the ping was delivered but NOT recorded; a later run may repeat it`); break; }
@@ -245,6 +249,7 @@ export async function runStalledList({ repo, gh, ledger, save, send, sendTo, own
     if (state.tries >= MAX_DIGEST_TRIES) break;
     if (clock() + STALL_CALL_MS > end) { append('stalled list: no time left to send; the rest waits'); break; }
     if (!slots.claim((marks) => commit(beforeSend(state), marks))) { append('stalled list: no daily place or it could not be saved; the rest waits'); commit(state); break; }
+    if (clock() + STALL_CALL_MS > end) { append('stalled list: saving took the rest of the time; the rest waits'); commit(state); break; }
     const ok = await counted(p.body);
     state = afterSend(beforeSend(state), p.prs, ok);
     if (!commit(state)) break;
@@ -287,6 +292,7 @@ async function sendNotice({ base, held = false, commit, slots, send, room, nowMs
   if (later) { append(`stalled list: could not be made, and ${later}; the notice is owed to a later run`); commit(base); return 0; }
   const trying = beforeSend(base);
   if (!slots.claim((marks) => commit(trying, marks))) { append('stalled list: the notice is not sent: no daily place or it could not be saved; it stays owed'); commit(base); return 0; }
+  if (clock() + STALL_CALL_MS > end) { append('stalled list: the notice is not sent: saving took the rest of the time; it stays owed'); commit(base); return 0; }
   const { day } = easternDayHour(nowMs);
   const ok = await send(null, owedText(base.owed, day));
   const after = afterSend(trying, [], ok);
