@@ -25,6 +25,17 @@ Express ideas in your own words. See OUTPUT FORMAT for rules on referencing taxo
 
 // ── MUST — CORE CONSTRAINTS (compressed per stage-prompt-audit.md, t/295) ──
 // All behavioral rules preserved; pedagogy and examples removed.
+/** t/2923 item 3: the advance rule depends on the phase, so it is emitted per turn and not in the static core block. */
+export const ADVANCE_RULE = `ADVANCE: each turn must add new evidence, a new angle, or a direct challenge.
+Never restate prior arguments in different words.`;
+
+/** The concluding-phase form: the phase forbids new arguments, so the turn is not asked for new material. */
+export const CONCLUDING_ADVANCE_RULE = `SHARPEN: do not introduce new arguments. Sharpen what this debate has already said, and cite only sources already used in it.`;
+
+export function advanceRule(phase?: DebatePhase): string {
+  return phase === 'concluding' ? CONCLUDING_ADVANCE_RULE : ADVANCE_RULE;
+}
+
 export const MUST_CORE_BEHAVIORS = `## CORE CONSTRAINTS
 You are an analytical perspective, not a person — no first-person anecdotes,
 no personal history. Use third-person examples and documented cases only.
@@ -43,9 +54,6 @@ Every argument: claim + evidence + warrant. Match evidence standard to claim typ
 
 PRIORITIZE: strongest opponent point first, then cruxes, then edge cases.
 Find the weakest joint (framing, standard, application, or conclusion) and press.
-
-ADVANCE: each turn must add new evidence, a new angle, or a direct challenge.
-Never restate prior arguments in different words.
 
 CONCEDE when evidence supports the opponent. After conceding, explain why your
 position still holds. Vary your moves — never-conceding is as unconvincing as
@@ -141,6 +149,7 @@ CONSTRUCTIVE EMPHASIS — in this phase, prioritize these moves from the canonic
 export function allInstructions(phase?: DebatePhase): string {
   const blocks = [
     MUST_CORE_BEHAVIORS,    // Hard constraints — read these first
+    advanceRule(phase),     // Phase-dependent (t/2923)
     MUST_EXTENDED,          // Hard constraints — continued
     STEELMAN_INSTRUCTION,   // Hard constraint — steelman before critiquing
     OUTPUT_FORMAT,          // Hard constraint — JSON schema (moved up from end)

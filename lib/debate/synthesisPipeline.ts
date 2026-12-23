@@ -18,7 +18,8 @@ import type { DebateSession, TranscriptEntry, SpeakerId, MissingArgument } from 
 import type { DebateTaxonomy } from './taxonomyLoader.js';
 import type { EntryDiagnostics } from './types.js';
 import type { SpeakerMapping, NeutralEvaluation } from './neutralEvaluator.js';
-import { POVER_INFO } from './types.js';
+import { seatLabelFor } from './seatInfo.js';
+import type { CampSlice } from './campSlice.js';
 import { campEntries } from './campAccessors.js';
 import { formatRecentTranscript, parseJsonRobust } from './helpers.js';
 import { runSynthesisPhases, SYNTHESIS_TRANSCRIPT_WINDOW } from './synthesisPhases.js';
@@ -37,6 +38,8 @@ import { POV_PREFIXES } from './nodeIdUtils.js';
 
 export interface SynthesisContext {
   session: DebateSession;
+  /** The debate topic's camps (t/2879): seat labels in the synthesis text come from them, never the AI table. */
+  camps: CampSlice;
   config: DebateConfig;
   taxonomy: DebateTaxonomy;
   adapter: AIAdapter;
@@ -118,7 +121,7 @@ export class SynthesisPipeline {
       lines.push('**Areas of Agreement:**');
       lines.push('');
       for (const a of agreements) {
-        const povers = (a.povers ?? []).map(p => POVER_INFO[p as Exclude<SpeakerId, 'user'>]?.label ?? p).join(', ');
+        const povers = (a.povers ?? []).map(p => seatLabelFor(this.ctx.camps, p)).join(', ');
         lines.push(`- ${a.point} (${povers})`);
       }
       lines.push('');
@@ -131,7 +134,7 @@ export class SynthesisPipeline {
         const typeTag = (d as Record<string, unknown>).type ? ` {${(d as Record<string, unknown>).type}}` : '';
         lines.push(`- ${d.point}${typeTag}${bdiTag}`);
         for (const pos of d.positions ?? []) {
-          const label = POVER_INFO[pos.pover as Exclude<SpeakerId, 'user'>]?.label ?? pos.pover;
+          const label = seatLabelFor(this.ctx.camps, pos.pover);
           lines.push(`    - ${label}: ${pos.stance}`);
         }
         const resolvability = (d as Record<string, unknown>).resolvability;
@@ -448,7 +451,7 @@ export class SynthesisPipeline {
       let notes = rawNotes;
       if (this._neutralMapping) {
         for (const [label, povId] of Object.entries(this._neutralMapping.reverse)) {
-          const displayName = POVER_INFO[povId as Exclude<SpeakerId, 'user'>]?.label ?? povId;
+          const displayName = seatLabelFor(this.ctx.camps, povId);
           notes = notes.replaceAll(label, displayName);
         }
       }

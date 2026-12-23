@@ -1357,7 +1357,9 @@ describe('prior claims offered to the extraction: the desktop and the engine agr
     const { extractClaims } = await import('@lib/debate/claimExtractionPipeline/extract');
     let prompt = '';
     const generateWithEvaluator = vi.fn(async (p: string, label: string) => { if (label === 'Claim extraction' && !prompt) prompt = p; return JSON.stringify({ claims: [] }); });
+    const { BUILTIN_AI_CONTEXT } = await import('@lib/topic/browser');
     const ctx = {
+      camps: BUILTIN_AI_CONTEXT,   // t/2879: the engine path labels seats from the debate's topic
       session: {
         id: 's1', phase: 'debate', audience: 'general', transcript: [{ id: 'entry-1' }],
         topic: { original: 'orig', final: 'Should labs self-regulate?' },

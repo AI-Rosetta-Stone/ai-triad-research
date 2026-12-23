@@ -215,3 +215,6 @@ scripts/.local-evidence/
 scripts/.scratch-*/
 .pi/
 tickets/
+
+# t/2915: a debate run writes its adaptive threshold tuning here, never to the tracked calibration-config.json
+lib/debate/calibration-config.local.json

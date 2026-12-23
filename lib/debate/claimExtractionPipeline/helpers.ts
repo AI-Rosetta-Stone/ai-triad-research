@@ -7,7 +7,7 @@ import type {
   ClaimExtractionTrace,
   ExtractionSummary,
 } from '../types.js';
-import { POVER_INFO } from '../types.js';
+import { seatLabelFor } from '../seatInfo.js';
 import { generateId, nowISO } from '../helpers.js';
 import { factCheckToBaseStrength } from '../argumentNetwork.js';
 import { retrieveEvidence } from '../evidenceRetriever.js';
@@ -80,8 +80,8 @@ export function detectSycophancy(
     return;
   }
 
-  const speakerLabel = POVER_INFO[speaker]?.label ?? speaker;
-  const opponentLabel = POVER_INFO[driftingToward as Exclude<SpeakerId, 'user'>]?.label ?? driftingToward;
+  const speakerLabel = seatLabelFor(ctx.camps, speaker);
+  const opponentLabel = seatLabelFor(ctx.camps, driftingToward);
 
   const sycEntry = ctx.addEntry({
     type: 'system',
