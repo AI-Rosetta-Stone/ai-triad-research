@@ -33,7 +33,6 @@ import * as fileIO from '../storage/fileIO.js';
 import * as community from '../community/community.js';
 import { communityStoreScope } from '../community/communityTopicStore.js'; // t/2961
 import { isOtherTopicRequest } from '../storage/userStoreScope.js';
-import { getRequestTopicId } from '../logger.js';
 import { isAnonymousUser } from '../security/userContext.js';
 import { checkRate } from '../security/rateLimiter.js';
 import { DEBATE_SHARE_CONFIG } from '../config/debateShareConfig.js';
@@ -155,6 +154,6 @@ export function registerLeadImageRoutes(r: Router, ctx: ServerCtx): void {
     let item: { lead_image?: unknown } | null = null;
     try { item = await community.loadCommunityItem('debates', id, await ctx.topic.current()) as { lead_image?: unknown } | null; } catch (err) { getGlobalRecorder()?.record(refusalEvent('lead-image-community', 'the community item could not be read', err)); }
     if (!item) { sendLeadImageNotFound(res); return; }
-    await serve(req, res, { component: 'lead-image-community', debateId: id, raw: withOwnBlobKey(item.lead_image, id), load: (li) => loadCommunityDebateLeadImage(id, li, isOtherTopicRequest() ? communityStoreScope(getRequestTopicId() as string, 'debates') : undefined), scope: 'public' }); // t/2961: another topic names its own community store
+    await serve(req, res, { component: 'lead-image-community', debateId: id, raw: withOwnBlobKey(item.lead_image, id), load: async (li) => loadCommunityDebateLeadImage(id, li, isOtherTopicRequest() ? communityStoreScope((await ctx.topic.forRequest()).id, 'debates') : undefined), scope: 'public' }); // t/2961: another topic names its own community store
   });
 }
