@@ -31,6 +31,7 @@ import { getErrorSummaryCached, type ErrorEntry } from '../errorAggregation.js';
 import { currentDumpScope, refuseDumpTopicConflict } from './frDumpAccess.js';
 import { writeDump, isValidDumpId } from '../flightRecorderDumps.js';
 import * as community from '../community/community.js';
+import { previewSubmissionDiagnostics } from '../community/communityDiagnosticsStore.js';
 import { requireAdminOrOperator } from './adminGate.js';
 import { findUnreachableAllowlistEntries } from '../identityAllowlistCheck.js';
 import { getReadOnlyPrincipalEntries } from '../readOnlyGuard.js';
@@ -291,6 +292,26 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
       error(res, String(err), (err as { statusCode?: number }).statusCode ?? 500);
+    }
+  });
+
+  // t/3053: exactly what approval would publish with this PENDING submission (t/3051#6.6). Admin only; the store does not check.
+  get('/api/admin/submissions/:id/diagnostics', async (req, res) => {
+    if (!community.isAdmin()) { json(res, { error: 'Forbidden' }, 403); return; }
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const text = await previewSubmissionDiagnostics(param(req, 'id', '/api/admin/submissions/:id/diagnostics'), await ctx.topic.current());
+      if (text === null) { json(res, { error: 'This submission carries no diagnostics', code: 'diagnostics_not_published' }, 404); return; }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(text);
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'server', level: 'error', message: 'Failed to preview submission diagnostics',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      const status = (err as { statusCode?: number }).statusCode;
+      if (status === 400) error(res, 'Invalid submission id', 400);
+      else error(res, 'Could not load the diagnostics', 500);
     }
   });
 

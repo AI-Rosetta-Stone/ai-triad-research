@@ -14,7 +14,8 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
 import { json, error, param } from '../httpKit.js';
-import { sendConditionalJson } from './conditionalJson.js';
+import { sendConditionalJson, sendConditionalText } from './conditionalJson.js';
+import { readPublishedDiagnostics } from '../community/communityDiagnosticsStore.js';
 import { withPublicLeadImage } from './leadImage.js';
 import { projectionDegradedHeader, PROJECTION_DEGRADED_HEADER } from './publicProjectionHeader.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
@@ -218,6 +219,23 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
     }
   });
 
+  // t/3053 (D-262): the diagnostics a publisher chose to publish with a debate. Same visibility and auth as the item route above; the stored file is sent as it is, never parsed (megabytes).
+  get('/api/community/debates/:id/diagnostics', async (req, res) => {
+    try {
+      const id = param(req, 'id', '/api/community/debates/:id/diagnostics');
+      const text = await readPublishedDiagnostics(id, await ctx.topic.current());
+      if (text === null) { json(res, { error: 'No diagnostics are published for this debate', code: 'diagnostics_not_published' }, 404); return; }
+      await sendConditionalText(req, res, text);
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'server', level: 'error', message: 'Failed to load community debate diagnostics',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      if ((err as { statusCode?: number }).statusCode === 400) error(res, 'Invalid debate id', 400);
+      else error(res, 'Could not load the diagnostics', 500);
+    }
+  });
+
   // t/1534 (t/1524 H): public read of a community debate's glossary (generated and admin layers, public entry keys only).
   get('/api/community/debates/:id/glossary', async (req, res) => {
     try {
@@ -404,7 +422,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
 
   post('/api/community/submit', requireSession(async (_req, res, body: unknown) => {
     try {
-      const { type, data, note } = body as { type: 'chat' | 'debate' | 'oped' | 'inquiry'; data: unknown; note?: string };
+      const { type, data, note, publishDiagnosticsAck } = body as { type: 'chat' | 'debate' | 'oped' | 'inquiry'; data: unknown; note?: string; publishDiagnosticsAck?: unknown };
       if (!type || !data) { json(res, { error: 'type and data required' }, 400); return; }
 
       // Pre-flight: a community submission must reach GitHub (it's shared data on
@@ -427,7 +445,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
         return;
       }
 
-      json(res, await community.submitToCommunity(type, withoutOpEdStages(type, data), note, await ctx.topic.current()));
+      json(res, await community.submitToCommunity(type, withoutOpEdStages(type, data), note, await ctx.topic.current(), { publishDiagnosticsAck })); // t/3053: the store counts only a signed-in publisher's `true`
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
