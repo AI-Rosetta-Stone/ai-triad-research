@@ -51,6 +51,9 @@ export const campColorRef = (prefix: string): string => ['var(', '--color-', pre
 /** The same for the camp's tint token. */
 export const campTintRef = (prefix: string): string => ['var(', '--color-', prefix, '-bg', ')'].join('');
 
+/** t/2757: the inline style that hands a camp's colour and tint to a CSS rule as `--camp-color` and `--camp-tint`, so a stylesheet never names a camp. */
+export const campVarsStyle = (prefix: string): Record<string, string> => ({ '--camp-color': campColorRef(prefix), '--camp-tint': campTintRef(prefix) });
+
 /** The style rules that point each camp's colour tokens at its slot. On `:root` and every `[data-theme]` element so a var() is resolved against the theme in force there. */
 export function campColorCss(topic: TopicContext): string {
   const decls = campSlotsOf(topic)

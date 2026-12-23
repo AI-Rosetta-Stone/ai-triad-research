@@ -9,7 +9,8 @@ import type {
   ProcessRewardEntry,
   EntailmentRepairEvent,
 } from '../types.js';
-import { POVER_INFO, POV_KEYS } from '../types.js';
+import { POV_KEYS } from '../types.js';
+import { seatLabelFor, seatInfoFor } from '../seatInfo.js';
 import type { PovKey } from '../types.js';
 import { allCampNodes, speakerCampNodes } from '../campAccessors.js';
 
@@ -54,15 +55,15 @@ export async function extractClaims(
   const allPriorClaims = an.nodes.map(n => ({
     id: n.id,
     text: n.text,
-    speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label ?? n.speaker,
+    speaker: seatLabelFor(ctx.camps, n.speaker),
   }));
   const priorClaims = selectPriorClaims(allPriorClaims, (debaterClaims ?? []).flatMap(c => c.targets), { statement, olderTopK: loadProvisionalWeights().network.prior_claims_older_top_k }).claims;
 
   let prompt: string;
   if (debaterClaims && debaterClaims.length > 0) {
-    prompt = classifyClaimsPrompt(statement, POVER_INFO[speaker].label, debaterClaims, priorClaims, ctx.session.audience, ctx.session.phase === 'opening');
+    prompt = classifyClaimsPrompt(statement, seatLabelFor(ctx.camps, speaker), debaterClaims, priorClaims, ctx.session.audience, ctx.session.phase === 'opening');
   } else {
-    prompt = extractClaimsPrompt(statement, POVER_INFO[speaker].label, priorClaims, ctx.session.audience, ctx.session.topic.final, ctx.session.phase === 'opening');
+    prompt = extractClaimsPrompt(statement, seatLabelFor(ctx.camps, speaker), priorClaims, ctx.session.audience, ctx.session.topic.final, ctx.session.phase === 'opening');
   }
 
   const anNodeCountBefore = an.nodes.length;
@@ -99,7 +100,7 @@ export async function extractClaims(
   try {
     text = await ctx.generateWithEvaluator(prompt, 'Claim extraction', 180_000);
   } catch (err) {
-    getGlobalRecorder()?.record({ type: 'ai.error', component: 'debate-engine', level: 'error', debate_id: ctx.session?.id, message: `Claim extraction adapter error for ${POVER_INFO[speaker].label}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    getGlobalRecorder()?.record({ type: 'ai.error', component: 'debate-engine', level: 'error', debate_id: ctx.session?.id, message: `Claim extraction adapter error for ${seatLabelFor(ctx.camps, speaker)}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
     trace.status = 'adapter_error';
     trace.error_message = err instanceof Error ? err.message : String(err);
     trace.response_time_ms = Date.now() - extractStart;
@@ -112,7 +113,7 @@ export async function extractClaims(
       (entryOnErr.metadata as Record<string, unknown>).claim_extraction_status = 'parse_error';
       (entryOnErr.metadata as Record<string, unknown>).extracted_claims_accepted = 0;
     }
-    ctx.warn(`Claim extraction for ${POVER_INFO[speaker].label}`, err, 'Skipping — argument network will be incomplete for this turn');
+    ctx.warn(`Claim extraction for ${seatLabelFor(ctx.camps, speaker)}`, err, 'Skipping — argument network will be incomplete for this turn');
     return;
   }
   const extractElapsed = Date.now() - extractStart;
@@ -125,7 +126,7 @@ export async function extractClaims(
     const parsed = parseJsonRobust(text) as { claims?: RawExtractedClaim[] };
     claims = parsed.claims ?? [];
   } catch (err) {
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'error', debate_id: ctx.session?.id, message: `Claim extraction parse error for ${POVER_INFO[speaker].label}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'error', debate_id: ctx.session?.id, message: `Claim extraction parse error for ${seatLabelFor(ctx.camps, speaker)}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
     trace.status = 'parse_error';
     trace.error_message = err instanceof Error ? err.message : String(err);
     ctx.recordDiagnostic(entryId, {
@@ -136,7 +137,7 @@ export async function extractClaims(
       },
     });
     updateExtractionSummary(ctx, trace);
-    ctx.warn(`Parsing claim extraction response for ${POVER_INFO[speaker].label}`, err, 'Skipping — argument network will be incomplete for this turn');
+    ctx.warn(`Parsing claim extraction response for ${seatLabelFor(ctx.camps, speaker)}`, err, 'Skipping — argument network will be incomplete for this turn');
     return;
   }
 
@@ -231,7 +232,7 @@ export async function extractClaims(
 
   // Per-claim taxonomy attribution (t/110): compare AN embeddings against same-POV Belief nodes
   if (claimsResult.newNodes.length > 0) {
-    const speakerPov = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.pov;
+    const speakerPov = seatInfoFor(ctx.camps)[speaker]?.pov;
     if (speakerPov) {
       const povNodes = speakerCampNodes(ctx.taxonomy, speakerPov);
       // Include all-POV node IDs so steelman nodes can be attributed to the steelmanned camp.

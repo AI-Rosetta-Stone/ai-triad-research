@@ -307,6 +307,12 @@ describe('campBlock (t/2787, PowerShell t/2744)', () => {
   });
 });
 
+describe('slots a prompt may read (t/2744#9)', () => {
+  it('every promptInput byKey slot holds text, so the two renderers cannot print it differently', () => {
+    for (const s of WORDING_SLOTS.filter((m) => m.promptInput && m.kind === 'byKey')) expect(s.value ?? 'text', s.id).toBe('text');
+  });
+});
+
 describe('the campWorldview slot (t/2912)', () => {
   const wordingOf = (slots: Record<string, unknown>) => ({ wordingFormat: 1, slots });
   const ok = { builder: 'a', steward: 'b', witness: 'c' };

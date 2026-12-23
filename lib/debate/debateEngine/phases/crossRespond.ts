@@ -8,7 +8,7 @@ import { seatInfoFor, seatLabelFor } from '../../seatInfo.js';
 import { opponentNodeFields } from '../../turnPipeline/stage-evidence.js';
 import path from 'path';
 import { type ExtendedAIAdapter } from '../../aiAdapter.js';
-import { type SpeakerId, type ArgumentNetworkNode, type EntryDiagnostics, type DebatePhase, POVER_INFO, getDebatePhase, type DraftWorkProduct, type InterventionMove } from '../../types.js';
+import { type SpeakerId, type ArgumentNetworkNode, type EntryDiagnostics, type DebatePhase, getDebatePhase, type DraftWorkProduct, type InterventionMove } from '../../types.js';
 import { loadProvisionalWeights, evaluatePhaseTransition, applyTransition, advanceRound, buildPhaseContext, buildSignalTelemetry, computeSaturationScore, computeConvergenceScore } from '../../phaseTransitions.js';
 import { updateConfidenceState } from '../../signalConfidence.js';
 import { pruneArgumentNetwork, needsGc } from '../../networkGc.js';

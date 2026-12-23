@@ -18,6 +18,7 @@ import { getPublicProjectionDegradedCount } from '../community/debatePublicAddit
 import { sourcesRepoHealth } from './sourcesRepoHealth.js';
 import { classifyDataUnavailable, type ReadinessState } from './readiness.js';
 import { getDataRootReadyState } from './dataRootReadiness.js';
+import { classifyReason } from '../reasonScrub.js'; // t/2933
 import { readyzAnswerFromBootEmbeddings } from '../topicEmbeddingsReadiness.js'; // t/2163 D2c part 2 // t/3309: cache-once data-root readiness
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getProjectRoot, getDataRoot, hasApiKey, STORAGE_MODE, isStagingIdentity } from '../config.js';
@@ -212,7 +213,8 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
       : getDataRootReadyState();
     if (dr.state === 'failed') {
       logDataRootReadyzFailure(dr.reason); // cond 4: WARN→Log_s once per failure episode
-      json(res, { status: 'failed', reason: `data-root-failed: ${dr.reason ?? 'unknown'}` }, 503);
+      // t/2933 (Security): /readyz is public, so the body carries a code from the closed list (reasonScrub.ts), never the boot error text (paths, repository, storage mode); the text goes to the log above.
+      json(res, { status: 'failed', reason: `data-root-failed: ${forceDataRootFailed ? dr.reason : classifyReason(dr.reason)}` }, 503);
       return;
     }
     // Reset the failure-log throttle so a later re-failure (flap: failed → ready → failed) re-logs.
@@ -390,7 +392,8 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
   // file so IDE agents / AI tools get structured context about the app instead of
   // parsing raw SPA HTML. Static + cacheable.
   get('/llms.txt', async (_req, res) => {
-    const body = buildLlmsTxt((await ctx.topic.current()).camps); // t/2748: the route list names the default topic's own camps
+    const topic = await ctx.topic.current();
+    const body = buildLlmsTxt(topic.camps, String(topic.id) === ctx.builtinTopicId ? undefined : { name: topic.name, summary: topic.summary }); // t/2761: only another default topic is described // t/2748: the route list names the default topic's own camps
     res.writeHead(200, {
       'Content-Type': 'text/markdown; charset=utf-8',
       'Cache-Control': 'public, max-age=3600',

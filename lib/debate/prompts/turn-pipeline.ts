@@ -17,10 +17,13 @@ import {
   gradeTargetPreamble,
   domainPhraseOf,
 } from './shared-helpers.js';
+import { openingCell, limitsParagraphOne, concludingAssignment } from '../openingRule.js';
 import {
   sourceReminder,
   MUST_CORE_BEHAVIORS,
   STEELMAN_LINE,
+  ADVANCE_RULE,
+  advanceRule,
   PHASE_INSTRUCTIONS,
   STATEMENT_PARAGRAPHS,
 } from './shared-instructions.js';
@@ -386,8 +389,11 @@ Write claims that directly reference, build on, or challenge these nodes' conten
 }
 
 export function draftStagePrompt(input: StagePromptInput, brief: string, plan: string): string {
+  const cell = openingCell(input);
+  const omitLead = cell !== 'default';
+  const question = input.topic ? ` ("${input.topic}")` : '';
   const phaseDirective = input.phase === 'concluding'
-    ? `Open with your direct answer to the original debate question${input.topic ? ` ("${input.topic}")` : ''} — what is your verdict, in one sentence? Then name what you agree on, narrow remaining disagreements, and propose conditional agreements.`
+    ? concludingAssignment(cell, `Open with your direct answer to the original debate question${question} — what is your verdict, in one sentence? Then name what you agree on, narrow remaining disagreements, and propose conditional agreements.`, `After that opening, give your direct answer to the original debate question${question} — what is your verdict, in one sentence? Then name what you agree on, narrow remaining disagreements, and propose conditional agreements.`)
     : input.phase === 'argumentation'
     ? 'Probe deeper. Find cruxes, test edge cases, and name areas of agreement explicitly.'
     : 'Engage directly with what was said. If you disagree, explain why with specifics and classify your disagreement type. Challenge the strongest point first, not the weakest.';
@@ -412,9 +418,7 @@ export function draftStagePrompt(input: StagePromptInput, brief: string, plan: s
 The moderator issued a ${pi.move} intervention directed at you.
 
 ${pi.directResponsePattern}
-
-Paragraph 1: respond directly to the moderator's challenge. State your position and one reason. Then proceed with your argument.
-`;
+${limitsParagraphOne(pi) ? `\nParagraph 1: respond directly to the moderator's challenge. State your position and one reason. Then proceed with your argument.\n` : ''}`;
     } else if (!pi.isTargeted) {
       interventionBlock = `
 === MODERATOR DIRECTIVE — DIRECTED AT ${pi.targetDebater.toUpperCase()} ===
@@ -427,10 +431,12 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
   return `You are ${input.label}, an AI debater representing the ${input.pov} perspective on ${domainPhraseOf(input.domainPhrase)}.
 ${getCharacterBlock(input.pov, input.soul)}
 ${otherDebaters(input.label, input.opponentSouls)}
-${getReadingLevel(input.audience)}
+${getReadingLevel(input.audience, 0, omitLead)}
 ${getDetailInstruction(input.audience)}
 ${getPolicymakerFraming(input.audience)}
 ${MUST_CORE_BEHAVIORS}
+
+${advanceRule(input.phase)}
 
 ${STEELMAN_LINE}
 ${formatDoctrinalBoundaries(input.pov, input.soul)}
@@ -455,7 +461,7 @@ ${phaseDirective}
 Execute the argument plan above. Write your debate statement following the plan's structure and moves. Stay in character as ${input.label}.
 
 PARAGRAPH STRUCTURE:
-${pi?.isTargeted
+${limitsParagraphOne(pi)
   ? `- Paragraph 1 (exactly 2-3 sentences): Your direct response to the moderator's challenge. Address what was asked before pivoting.
 - After that: your substantive argument, one idea per paragraph.
 ${STATEMENT_PARAGRAPHS}`
@@ -468,7 +474,7 @@ OUTPUT CONSTRAINTS:
 - CLAIM SPECIFICITY: At least one claim per paragraph must include a concrete number, named entity, date, or threshold. If source evidence is provided above, use it — cite the specific statistic, year, or finding rather than paraphrasing vaguely. Abstract claims without any specifics weaken your argument.
 - CLAIM SKETCHING: For each paragraph, identify 1-3 distinct claims it makes — the paragraph's main point plus any sub-claim substantial enough to stand as its own argument. A dense paragraph with several specific claims (statistics, named precedents, conditional arguments) should yield more sketches than a paragraph with one simple point. For each, extract a near-verbatim sentence and note which prior claims it engages with.${input.currentCruxContext ? `\n- CRUX ENGAGEMENT: At least one claim_sketch MUST directly address an active crux. Engage the core disagreement head-on rather than circling around it.` : ''}${!input.pendingIntervention?.isTargeted ? `\n- TURN SYMBOLS: Choose 1-3 Unicode symbols (emoji) that capture your argument's essence. Tooltip: 1-sentence analogy connecting the symbol to your argument.` : ''}
 
-${getStyleReinforcement(input.audience)}
+${getStyleReinforcement(input.audience, omitLead)}
 ${pi?.isTargeted && pi.responseField ? `\n⚠ ACTIVE INTERVENTION: Your response JSON MUST include a "${pi.responseField}" field. Omitting it will trigger a retry.\n` : ''}
 Respond ONLY with a JSON object matching this exact schema (no markdown, no code fences):
 {
@@ -526,6 +532,8 @@ ${getReadingLevel(input.audience)}
 ${getDetailInstruction(input.audience)}
 ${getPolicymakerFraming(input.audience)}
 ${MUST_CORE_BEHAVIORS}
+
+${ADVANCE_RULE}
 
 ${STEELMAN_LINE}
 ${formatDoctrinalBoundaries(input.pov, input.soul)}

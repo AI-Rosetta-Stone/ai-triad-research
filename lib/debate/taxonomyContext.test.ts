@@ -7,6 +7,7 @@ import { formatDebaterEdgeContext } from './debateEngine/taxonomyContext.js';
 import type { SituationStatements } from './taxonomyContext.js';
 import type { PovNode, SituationNode } from './taxonomyTypes.js';
 import type { DebateEngineInternals } from './debateEngine/internals.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 
 function makeSit(id: string, label: string, parentId?: string | null): SituationNode {
   return {
@@ -440,6 +441,7 @@ describe('formatTaxonomyContext — tagSelection (t/3996)', () => {
 describe('formatDebaterEdgeContext — edges default is selectable-only (t/4354 C1)', () => {
   function makeEngine(edgeArray: { source: string; target: string; type: string; bidirectional: boolean; confidence: number; status: string; discovered_at: string; model: string }[]): DebateEngineInternals {
     return {
+      topic: BUILTIN_AI_CONTEXT,
       taxonomy: {
         edges: { _schema_version: '1', _doc: '', last_modified: '', edge_types: [], edges: edgeArray },
       },

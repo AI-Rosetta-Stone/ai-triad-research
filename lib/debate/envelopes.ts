@@ -4,6 +4,7 @@
 import { targetedClaimsSlot } from './promptSlots.js';
 import type { PromptEnvelope } from './cacheTypes.js';
 import type { StagePromptInput } from './prompts.js';
+import { openingCell, limitsParagraphOne, concludingAssignment } from './openingRule.js';
 import type { SpeakerId } from './types.js';
 import { documentAnalysisContext } from './documentAnalysis.js';
 import { domainPhraseOf } from './prompts/shared-helpers.js';
@@ -11,6 +12,7 @@ import {
   _MUST_CORE_BEHAVIORS,
   _MUST_EXTENDED,
   _STEELMAN_LINE,
+  _advanceRule,
   _PHASE_INSTRUCTIONS,
   _otherDebaters,
   _getCharacterBlock,
@@ -242,8 +244,10 @@ Respond ONLY with a JSON object (no markdown, no code fences):
 export function draftStageEnvelope(
   input: StagePromptInput, brief: string, plan: string,
 ): PromptEnvelope {
+  const cell = openingCell(input);
+  const convergence = 'Focus on convergence. Name what you agree on, narrow remaining disagreements, and propose conditional agreements.';
   const phaseDirective = input.phase === 'concluding'
-    ? 'Focus on convergence. Name what you agree on, narrow remaining disagreements, and propose conditional agreements.'
+    ? concludingAssignment(cell, convergence, convergence)
     : input.phase === 'argumentation'
     ? 'Probe deeper. Find cruxes, test edge cases, and name areas of agreement explicitly.'
     : 'Engage directly with what was said. If you disagree, explain why with specifics and classify your disagreement type. Challenge the strongest point first, not the weakest.';
@@ -260,8 +264,7 @@ export function draftStageEnvelope(
 The moderator issued a ${pi.move} intervention directed at you.
 
 ${pi.directResponsePattern}
-
-CRITICAL: Your first paragraph IS your response to the moderator. It must be unambiguous — a reader should know your answer from those 2-3 sentences alone, without reading further. Do not bury your answer in qualifications. Do not hedge across multiple paragraphs. State your position, give one reason, stop. Your substantive argument goes in paragraphs 2-4.\n`;
+${limitsParagraphOne(pi) ? `\nCRITICAL: Your first paragraph IS your response to the moderator. It must be unambiguous — a reader should know your answer from those 2-3 sentences alone, without reading further. Do not bury your answer in qualifications. Do not hedge across multiple paragraphs. State your position, give one reason, stop. Your substantive argument goes in paragraphs 2-4.\n` : ''}`;
     } else if (!pi.isTargeted) {
       interventionBlock = `\n=== MODERATOR DIRECTIVE — DIRECTED AT ${pi.targetDebater.toUpperCase()} ===
 The moderator issued a ${pi.move} intervention directed at ${pi.targetDebater} (not you).
@@ -269,7 +272,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
     }
   }
 
-  const paragraphNote = pi?.isTargeted
+  const paragraphNote = limitsParagraphOne(pi)
     ? ' The first paragraph is your direct response to the moderator (short — 2-3 sentences max). Paragraphs 2-4 are your substantive argument.'
     : '';
 
@@ -283,7 +286,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
     ].join('\n'),
 
     layer3_turn: [
-      _getReadingLevel(input.audience),
+      _getReadingLevel(input.audience, 0, cell !== 'default'),
       _getDetailInstruction(input.audience),
       input.taxonomyContext,
     ].join('\n\n'),
@@ -291,6 +294,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
     layer4_variable: [
       `=== SITUATION BRIEF ===\n${brief}`,
       `=== YOUR ARGUMENT PLAN ===\n${plan}${targetedClaimsSlot(input)}`,
+      _advanceRule(input.phase),
       _STEELMAN_LINE,
       interventionBlock,
       `=== YOUR ASSIGNMENT ===\nAddress ${input.addressing === 'general' ? 'the panel' : input.addressing} on this point: ${input.focusPoint}`,
