@@ -31,7 +31,7 @@ import { selectPriorClaims } from '@lib/debate/claimExtractionPipeline/priorClai
 import { loadProvisionalWeights } from '@lib/debate/phaseTransitions';
 import { evaluateLookaheadPerClaim, buildClaimAnalysis } from '@lib/debate/lookaheadGate';
 import type { LookaheadDiagnostics, LookaheadGateResult, ClaimAnalysis, PerClaimResult } from '@lib/debate/lookaheadGate';
-import { scorePlannedClaims, plannedClaimsOf, hasPlanStage, type PlanLookahead } from '@lib/debate/planLookahead';
+import { scoreEntryPlan } from '@lib/debate/planLookahead';
 import { triggerManualDump } from '../../../lib/flightRecorderInit';
 import { api } from '@bridge';
 import type { GroundingCitation, SearchGrounding } from '../../../bridge/types';
@@ -556,6 +556,11 @@ function adoptRegenResult(
   phaseGuardedSet(get, set, { transcript: updatedTranscript });
 }
 
+/** t/3056: the plan score of one recorded turn, from its transcript entry and stored stage diagnostics. */
+function earlyPlanScore(debate: DebateSession | null, entryId: string, base: Parameters<typeof scoreEntryPlan>[2]) {
+  return scoreEntryPlan(debate?.transcript.find(e => e.id === entryId)?.type, debate?.diagnostics?.entries?.[entryId]?.stage_diagnostics, base);
+}
+
 async function runLookaheadGate(speaker: SpeakerId, an: { nodes: ArgumentNetworkNode[]; edges: ArgumentNetworkEdge[] }, newNodes: NewAnNode[], newEdges: NewAnEdge[], debate: DebateSession, regenCallback: LookaheadRegenCallback | undefined, entryId: string, speakerLabel: string, priorClaims: PriorClaimList, taxonomyRefs: string[], turnNumber: number, model: string, get: () => any, set: (partial: any) => void, extractionTrace: ClaimExtractionTrace, parsed: ClaimExtractionResult): Promise<{ lookaheadDiag: LookaheadDiagnostics | undefined; bestPerClaim: PerClaimResult[] | undefined }> {
   let lookaheadDiag: LookaheadDiagnostics | undefined;
   let bestPerClaim: PerClaimResult[] | undefined;
@@ -573,11 +578,7 @@ async function runLookaheadGate(speaker: SpeakerId, an: { nodes: ArgumentNetwork
     const { batchResult: firstResult, perClaim: firstPerClaim } = evaluateLookaheadPerClaim(lookaheadInput);
     bestPerClaim = firstPerClaim;
     // t/3056: the same score taken from the turn's plan, on the same pre-turn network. Recorded only; nothing acts on it.
-    const isOpening = (get().activeDebate as DebateSession | null)?.transcript.some(e => e.id === entryId && e.type === 'opening');
-    const stages = get().activeDebate?.diagnostics?.entries?.[entryId]?.stage_diagnostics;
-    const plan: PlanLookahead = isOpening ? { status: 'not_counted', reason: 'opening' }
-      : !hasPlanStage(stages) ? { status: 'no_early_score', reason: 'no_plan_stage' }
-      : scorePlannedClaims(plannedClaimsOf(stages), lookaheadInput);
+    const plan = earlyPlanScore(get().activeDebate as DebateSession | null, entryId, lookaheadInput);
 
     if (!firstResult.pass && regenCallback) {
       const regenLoopResult = await executeRegenAttempts(firstResult, firstPerClaim, newNodes, newEdges, regenCallback, an, speaker, debate, entryId, speakerLabel, priorClaims, taxonomyRefs, turnNumber, model, parsed);

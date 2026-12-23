@@ -47,13 +47,15 @@ export function scorePlannedClaims(planned: unknown, base: Omit<LookaheadGateInp
   return { status: 'scored', utility_delta: result.utility_delta, pass: result.pass, claims, unusable: planned.length - claims.length };
 }
 
-/** False for a turn that never had a PLAN stage (the app's answer to a user question): not the same as a plan without claims. */
-export function hasPlanStage(stageDiagnostics: readonly { stage: string }[] | undefined): boolean {
-  return !!stageDiagnostics?.some(s => s.stage === 'plan');
-}
-
-/** The planned claims of a turn's PLAN stage, from its stored stage diagnostics (the app scores after the turn is recorded).
- *  The last plan attempt is the one the turn used. Undefined when there is none. */
-export function plannedClaimsOf(stageDiagnostics: readonly { stage: string; work_product?: Record<string, unknown> }[] | undefined): unknown {
-  return stageDiagnostics?.filter(s => s.stage === 'plan').at(-1)?.work_product?.planned_claims;
+/** The early score of a recorded turn (the app scores after the turn is stored): openings are not counted, and a turn that never
+ *  had a PLAN stage (the answer to a user question) is told apart from a plan without claims. The last plan attempt is the one used. */
+export function scoreEntryPlan(
+  entryType: string | undefined,
+  stageDiagnostics: readonly { stage: string; work_product?: Record<string, unknown> }[] | undefined,
+  base: Omit<LookaheadGateInput, 'tentativeClaims' | 'tentativeEdges'>,
+): PlanLookahead {
+  if (entryType === 'opening') return { status: 'not_counted', reason: 'opening' };
+  const planStage = stageDiagnostics?.filter(s => s.stage === 'plan').at(-1);
+  if (!planStage) return { status: 'no_early_score', reason: 'no_plan_stage' };
+  return scorePlannedClaims(planStage.work_product?.planned_claims, base);
 }

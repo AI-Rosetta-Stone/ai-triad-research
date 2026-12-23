@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
-import { scorePlannedClaims, plannedClaimsOf } from './planLookahead.js';
+import { scorePlannedClaims, scoreEntryPlan } from './planLookahead.js';
 import { evaluateLookahead, buildTentativeNodeIds } from './lookaheadGate.js';
 import type { ArgumentNetworkEdge, ArgumentNetworkNode } from './types.js';
 
@@ -31,11 +31,18 @@ describe('scorePlannedClaims (t/3056)', () => {
   });
 });
 
-describe('plannedClaimsOf (t/3056)', () => {
-  it('reads the last plan attempt, and is undefined without one', () => {
-    const diags = [{ stage: 'plan', work_product: { planned_claims: ['old'] } }, { stage: 'plan', work_product: { planned_claims: ['used'] } }, { stage: 'draft' }];
-    expect(plannedClaimsOf(diags)).toEqual(['used']);
-    expect(plannedClaimsOf([{ stage: 'draft' }])).toBeUndefined();
-    expect(plannedClaimsOf(undefined)).toBeUndefined();
+describe('scoreEntryPlan (t/3056)', () => {
+  const plan = (claims: unknown) => ({ stage: 'plan', work_product: { planned_claims: claims } });
+
+  it('scores the last plan attempt', () => {
+    const early = scoreEntryPlan('statement', [plan([{ claim: 'old', strength: 0.5 }]), plan([{ claim: 'used', strength: 0.5 }]), { stage: 'draft' }], base);
+    expect(early).toMatchObject({ status: 'scored', claims: [{ claim: 'used' }] });
+  });
+
+  it('tells an opening, a turn with no plan stage and a plan without claims apart', () => {
+    expect(scoreEntryPlan('opening', [plan([])], base)).toEqual({ status: 'not_counted', reason: 'opening' });
+    expect(scoreEntryPlan('statement', undefined, base)).toEqual({ status: 'no_early_score', reason: 'no_plan_stage' });
+    expect(scoreEntryPlan('statement', [{ stage: 'draft' }], base)).toEqual({ status: 'no_early_score', reason: 'no_plan_stage' });
+    expect(scoreEntryPlan('statement', [plan(undefined)], base)).toEqual({ status: 'no_early_score', reason: 'no_planned_claims' });
   });
 });
