@@ -3,6 +3,8 @@
 # Run: Invoke-Pester -Path tests/ScheduledTaskScripts.Tests.ps1   (needs git and node on PATH)
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
     $script:Dir = Join-Path $script:Root 'operations/devops/scheduled'
     function script:Invoke-Git { param([string]$C, [string[]]$A) $o = & git -C $C -c user.email=t@e.invalid -c user.name=t -c core.autocrlf=false @A 2>&1; if ($LASTEXITCODE -ne 0) { throw "git $($A -join ' ') failed: $o" }; $o }
@@ -27,6 +29,8 @@ BeforeAll {
     }
     $script:Reflog = { param($T) @(Get-Content -LiteralPath (Join-Path $T.Repo '.git/logs/HEAD') -ErrorAction SilentlyContinue).Count }
 }
+
+AfterAll { Exit-IsolatedLocalAppData }
 
 Describe 'shared-checkout-drift.ps1 (t/1383)' {
     BeforeEach { $script:T = New-TempRepo }
