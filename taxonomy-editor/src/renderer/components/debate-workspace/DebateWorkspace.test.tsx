@@ -74,6 +74,7 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({
     { getState: () => mockTaxStore },
   ),
   MODELS_BY_BACKEND: {},
+  isRegisteredModelId: () => true,
 }));
 
 const mockInquiryStore: Record<string, any> = {
