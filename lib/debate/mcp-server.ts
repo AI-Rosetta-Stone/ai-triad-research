@@ -18,6 +18,7 @@ import { resolvePoverInfo } from './soulDocLoader.js';
 import type { DebateSession } from './types.js';
 import { DebateSessionSchema } from './schemas.js';
 import { listDebateSessionsIndexed, updateDebateIndexEntry } from './debateIndex.js';
+import { isDebateSidecarFile } from './debateSidecarFiles.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { assertSafeId, assertContainedIn } from '../electron-shared/safeId.js';
 
@@ -177,7 +178,7 @@ server.tool(
 
       // Find the output session file — CLI writes to debates/ dir
       const recentFiles = fs.readdirSync(debatesDir)
-        .filter(f => f.startsWith('debate-') && f.endsWith('.json'))
+        .filter(f => f.startsWith('debate-') && f.endsWith('.json') && !isDebateSidecarFile(f))
         .map(f => ({ name: f, mtime: fs.statSync(path.join(debatesDir, f)).mtimeMs }))
         .sort((a, b) => b.mtime - a.mtime);
 
