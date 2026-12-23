@@ -28,6 +28,20 @@ describe('localAdaptationPath', () => {
   });
 });
 
+describe('the off switch comes from the tracked file', () => {
+  it('an off switch set after the local copy was seeded stops the run, and turning it back on is picked up', () => {
+    const local = localAdaptationPath(tracked);
+    const set = (enabled: boolean) => fs.writeFileSync(tracked, config().replace('"adaptation_enabled": true', `"adaptation_enabled": ${enabled}`));
+    const rec = { parameter: 'relevance_threshold', current_value: 0.48, recommended_value: 0.5, confidence: 'high', data_points_used: 20, rationale: 'test' } as never;
+    const state = { debates_since_last_adjustment: 20, last_adjusted_at: null };
+    set(false);
+    expect(applyRelevanceThresholdAdaptation(rec, state, localAdaptationPath(tracked)).applied).toBe(false);
+    expect(JSON.parse(fs.readFileSync(local, 'utf-8')).relevance.embedding_threshold).toBe(0.48);
+    set(true);
+    expect(applyRelevanceThresholdAdaptation(rec, state, localAdaptationPath(tracked)).applied).toBe(true);
+  });
+});
+
 describe('a run applies its tuning through the local file', () => {
   it('writes the adaptation to the local copy and leaves the tracked config byte for byte', () => {
     const before = fs.readFileSync(tracked, 'utf-8');
