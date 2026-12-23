@@ -185,15 +185,6 @@
   margin-top: var(--sp-1);
 }
 
-/* Debater badge — solid camp-colored chip (t/1366 camp palette). Label + CampGlyph
-   both render white (badge sets color:#fff; glyph uses currentColor). The camp color
-   comes from data-camp so there's no per-row inline style. */
-.ndd-fullpage .ndd-debater-badge[data-camp] { background: var(--camp-color); }
-.ndd-fullpage .ndd-debater-badge .ndd-debater-icon {
-  display: inline-flex;
-  align-items: center;
-}
-
 /* ── Hoisted inline styles (Phase 1, t/1372) ──────────────────────────────── */
 
 /* Config info modal (ConfigInfoModal) — hoisted from inline style props */
@@ -689,7 +680,7 @@
 .ndd-debater-chip {
   align-items: center;
   border-radius: 9999px;
-  color: #fff;
+  color: var(--bg-primary); /* t/2983: 4.5:1 on every camp slot in every theme (topic/campPalette.contrast.test.ts) */
   display: inline-flex;
   font-size: var(--text-xs);
   font-weight: 500;

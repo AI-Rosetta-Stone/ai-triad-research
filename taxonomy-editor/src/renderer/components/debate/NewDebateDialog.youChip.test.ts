@@ -56,3 +56,11 @@ describe("the 'You' chip (t/2498)", () => {
     expect(dialogTsx.match(/ndd-debater-chip--user[^\n]*<User size=\{12\} \/>/g)).toHaveLength(2);
   });
 });
+
+describe('camp debater chips (t/2983)', () => {
+  it('draw --bg-primary text on the camp fill, the pair campPalette.contrast.test.ts measures for every slot and theme', () => {
+    expect(/\n\.ndd-debater-chip \{([^}]*)\}/.exec(dialogCss)?.[1]).toMatch(/\scolor: var\(--bg-primary\);/);
+    expect(dialogCss).toContain('.ndd-debater-chip[data-camp] { background: var(--camp-color); }');
+    expect(dialogCss).not.toContain('ndd-debater-badge');
+  });
+});
