@@ -10,12 +10,13 @@
 
 import { actionableError } from './util.mjs';
 
-export const CONTEXT_REFUSED_CODE = 'COHESION_CONTEXT_REFUSED';
+export const CONTEXT_REFUSED_CODE = 'COHESION_CONTEXT_REFUSED'; // this prompt does not fit: the candidate's own non-win
+export const CONTEXT_UNKNOWN_CODE = 'COHESION_CONTEXT_UNKNOWN'; // server down, model not pulled: stops the sweep
 const LOC = 'operations/devops/cohesion/context.mjs';
 
-const refuse = (problem, nextSteps) => {
+const refuse = (code, problem, nextSteps) => {
   const err = actionableError({ goal: 'Judge a candidate on the local tier without truncating it', problem, location: LOC, nextSteps });
-  err.code = CONTEXT_REFUSED_CODE;
+  err.code = code;
   return err;
 };
 
@@ -40,11 +41,12 @@ export async function loadedContextTokens(apiModelId, { fetchFn = fetch, base = 
   try {
     size = await read();
     if (size === null) {
-      await fetchFn(`${base}/api/generate`, { method: 'POST', body: JSON.stringify({ model: apiModelId }), signal: AbortSignal.timeout(600_000) });
+      const res = await fetchFn(`${base}/api/generate`, { method: 'POST', body: JSON.stringify({ model: apiModelId }), signal: AbortSignal.timeout(600_000) });
+      if (!res.ok) throw new Error(`loading it answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
       size = await read();
     }
   } catch (err) { why = err.message; }
-  if (!Number.isInteger(size) || size <= 0) throw refuse(`cannot read the loaded context size of ${apiModelId}: ${why}`, ['Start Ollama (ollama serve) and check the model is pulled (ollama list)']);
+  if (!Number.isInteger(size) || size <= 0) throw refuse(CONTEXT_UNKNOWN_CODE, `cannot read the loaded context size of ${apiModelId}: ${why}`, ['Start Ollama (ollama serve) and check the model is pulled (ollama list)']);
   return size;
 }
 
@@ -52,6 +54,7 @@ export async function loadedContextTokens(apiModelId, { fetchFn = fetch, base = 
 export function assertFitsContext({ apiModelId, contextTokens, inputTokens, maxOutputTokens }) {
   if (inputTokens + maxOutputTokens <= contextTokens) return;
   throw refuse(
+    CONTEXT_REFUSED_CODE,
     `the prompt (about ${inputTokens} tokens) plus the reply allowance (${maxOutputTokens}) does not fit the ${contextTokens}-token context of ${apiModelId}`,
     ['Set OLLAMA_CONTEXT_LENGTH for the Ollama server and restart it (see the top of context.mjs)', 'Or judge this candidate at a paid tier by choosing that usage yourself'],
   );

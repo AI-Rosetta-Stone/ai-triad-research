@@ -12,7 +12,7 @@ import path from 'node:path';
 import { INVALID_BUDGET_CODE, Ledger, PHASE1_CAP_USD, isBudgetStop, loadRegistry, priceTokens, resolveUsage } from '../budget.mjs';
 import { candidateFacts, checkCoverage, checkCycle, checkSchema, checkSymbols, runChecks } from '../checks.mjs';
 import { MAX_RANGE_LINES, buildPrefix, extractJson, judgeCandidate, loadPrompt, main as judgeMain } from '../judge.mjs';
-import { CONTEXT_REFUSED_CODE, loadedContextTokens } from '../context.mjs';
+import { CONTEXT_REFUSED_CODE, CONTEXT_UNKNOWN_CODE, assertFitsContext, loadedContextTokens } from '../context.mjs';
 import { DEFAULT_TIER_USAGES, TIER_ORDER, buildReplayInput, makeReplayer, planRuns, runTiers, selectTier, tierStats, varianceReport, wilson } from '../tiers.mjs';
 import { assertValid } from '../contracts.mjs';
 import { loadConfig, makeWarn, sha256, TOOL_DIR } from '../util.mjs';
@@ -622,5 +622,23 @@ test('t/3016: the context size is read from /api/ps, loading the model when need
   };
   assert.equal(await loadedContextTokens('local:1', { fetchFn, base: 'http://x' }), 8192);
   assert.deepEqual(seen, ['http://x/api/ps', 'http://x/api/generate', 'http://x/api/ps']);
-  await assert.rejects(loadedContextTokens('local:1', { fetchFn: async () => { throw new Error('refused'); }, base: 'http://x' }), { code: CONTEXT_REFUSED_CODE });
+  await assert.rejects(loadedContextTokens('local:1', { fetchFn: async () => { throw new Error('refused'); }, base: 'http://x' }), { code: CONTEXT_UNKNOWN_CODE });
+  const notPulled = async (url) => (url.endsWith('/api/generate') ? { ok: false, status: 404, text: async () => 'model not found' } : { ok: true, json: async () => ({ models: [] }) });
+  await assert.rejects(loadedContextTokens('local:1', { fetchFn: notPulled, base: 'http://x' }), { code: CONTEXT_UNKNOWN_CODE, message: /404: model not found/ });
+});
+
+const sweep = (judgeOne) => runTiers({ candidates: [{ id: ids[0] }, { id: ids[1] }], warn: makeWarn([], true), replayBaseline: () => ({ verdict: 'pass' }), judgeOne, replayOne: () => ({ beatsBaseline: true }) });
+
+test('t/3016: runner: a candidate that does not fit is dropped and the sweep goes on', async () => {
+  const out = await sweep(async (c, usage) => {
+    if (c.id === ids[0] && usage === DEFAULT_TIER_USAGES.local) assertFitsContext({ apiModelId: 'm', contextTokens: 10, inputTokens: 20, maxOutputTokens: 1 });
+    return { status: 'proposal', proposal: {}, meta: {} };
+  });
+  const local = out.runs.filter((r) => r.label === 'local');
+  assert.deepEqual(local.map((r) => [r.candidateId, r.status, r.reason]), [[ids[0], 'dropped', 'context'], [ids[1], 'proposal', undefined]]);
+  assert.equal(out.complete, true);
+});
+
+test('t/3016: runner: an unreadable context size stops the sweep with its error', async () => {
+  await assert.rejects(sweep(() => loadedContextTokens('m', { fetchFn: async () => { throw new Error('refused'); }, base: 'http://x' })), { code: CONTEXT_UNKNOWN_CODE });
 });

@@ -160,7 +160,7 @@ export async function runTiers({ candidates, judgeOne, replayOne, replayBaseline
       try { res = await judgeOne(c, step.usageName); } catch (err) {
         if (err.code === CONTEXT_REFUSED_CODE) { // t/3016: too big for the local model: a non-win at this tier, the sweep goes on
           warn(`dropped ${c.id} at ${step.label}: ${err.problem ?? err.message}`);
-          runs.push({ label: step.label, tier: step.tier, usageName: step.usageName, candidateId: c.id, status: 'dropped', replay: null, costUsd: 0, promptHash: null });
+          runs.push({ label: step.label, tier: step.tier, usageName: step.usageName, candidateId: c.id, status: 'dropped', reason: 'context', replay: null, costUsd: 0, promptHash: null });
           continue;
         }
         if (!isBudgetStop(err)) throw err;
