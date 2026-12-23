@@ -12,7 +12,7 @@ import path from 'node:path';
 import {
   digestDue, digestParts, digestProblem, easternDayHour, lastActivity, nextDigestState, reviewState, stalledEntries, waitsOn,
 } from './pr-doctor-stalled.mjs';
-import { listOpenPrs } from './pr-facts.mjs';
+import { fetchPrFacts, listOpenPrs } from './pr-facts.mjs';
 import { ledgerProblem, COLLABORATORS } from './pr-doctor-decide.mjs';
 import { parseArgs, run } from './pr-doctor-sweep.mjs';
 
@@ -229,4 +229,20 @@ test('replay: at 05:40 EST only #8196 had gone 24 h without a push or a review; 
     pr(8368, { pushed: '2026-12-23T10:16:22Z', draft: true, labels: ['consult-hold', 'no-auto-enqueue'] }),
   ];
   assert.deepEqual(stalledEntries(items, at), [{ pr: 8196, text: '#8196 31 h [draft, held]: review from Second Opinion, Tech Lead' }]);
+});
+
+test('the push time comes from the real fetch: the earliest workflow run for the head', async () => {
+  const gh = (args) => {
+    const a = args.join(' ');
+    if (a.includes('graphql')) return JSON.stringify({ data: { repository: { pullRequest: { isInMergeQueue: false, mergeQueueEntry: null, autoMergeRequest: null } } } });
+    if (a.includes('actions/runs?head_sha=')) return JSON.stringify({ workflow_runs: [{ id: 2, path: 'x.yml', created_at: '2026-12-23T09:00:00Z' }, { id: 1, path: 'y.yml', created_at: '2026-12-23T08:00:00Z' }] });
+    if (a.includes('git/commits/')) return JSON.stringify({ committer: { date: '2026-12-01T00:00:00Z' } });
+    if (a.includes('check-runs')) return JSON.stringify({ check_runs: [] });
+    if (/pulls\/7$/.test(a)) return JSON.stringify({ head: { sha: HEAD, ref: 'feat/x' }, base: { ref: 'main' }, draft: true, mergeable: true, mergeable_state: 'blocked', labels: [], body: 'Tier: T2', user: { login: 'x' }, created_at: '2026-12-01T00:00:00Z' });
+    return '[]';
+  };
+  const r = await fetchPrFacts('o/r', 7, { gh });
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.facts.headFirstSeenAt, '2026-12-23T08:00:00Z');
+  assert.equal(stalledEntries([r], NOW).length, 0);   // committed 22 days ago, pushed 5 h ago
 });
