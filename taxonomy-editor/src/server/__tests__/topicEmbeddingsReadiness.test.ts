@@ -109,6 +109,15 @@ describe('runBootEmbeddingsProbe', () => {
     expect(pending).toHaveLength(0);
     expect(warn).toHaveBeenCalledTimes(1);
   });
+  it('an absent answer is tried again too: a hosted read answers null for a rate limit (t/2941)', async () => {
+    const holder = createBootEmbeddingsReadiness({ absentIsReady: true }); const warn = vi.fn(); const pending: Array<() => void> = [];
+    let reads = 0;
+    const read: ReadText = async () => (++reads < 2 ? null : file({ a: { vector: vec() } }));
+    await runBootEmbeddingsProbe({ registry: { derived: false, defaultId: 't' }, holder, embeddingsPath: async () => '/p', canaryIds: async () => ['a'], after: Promise.resolve(), read, warn, later: (again) => { pending.push(again); } });
+    expect(holder.get()).toEqual({ kind: 'absent' });
+    pending.shift()!(); await vi.waitFor(() => expect(holder.get()).toMatchObject({ kind: 'ready' }));
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
   it('a file that was read and is wrong is not retried', async () => {
     const later = vi.fn();
     await runBootEmbeddingsProbe({ registry: { derived: false, defaultId: 't' }, holder: createBootEmbeddingsReadiness(), embeddingsPath: async () => '/p', canaryIds: async () => ['a'], after: Promise.resolve(), read: readOf('{bad'), warn: vi.fn(), later });

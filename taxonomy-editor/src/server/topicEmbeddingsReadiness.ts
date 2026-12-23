@@ -141,8 +141,8 @@ export interface BootEmbeddingsDeps {
 
 const retryLater = (again: () => void): void => { setTimeout(again, EMBEDDINGS_LOAD_RETRY_MS).unref(); };
 
-/** A probe that did not get as far as judging the file: the store or the taxonomy could not be read. */
-const isFailedRead = (p: EmbeddingsProbe): boolean => p.kind === 'broken' && (p.reason === 'unreadable' || p.reason === 'no-canary-ids');
+/** A probe that did not get as far as judging the file. `absent` is one of these: the hosted backend's read answers null for a rate limit, a 5xx or missing credentials too (Second Opinion on #8365). */
+const isFailedRead = (p: EmbeddingsProbe): boolean => p.kind === 'absent' || (p.kind === 'broken' && (p.reason === 'unreadable' || p.reason === 'no-canary-ids'));
 
 /** Run at boot, after the data root is ready, and again after a failed read until one succeeds (t/2941: an explicit list has no other retry, so one failure would hold /readyz
  *  not ready until a restart). A derived list: nothing runs and the holder stays `unset`. Never throws; resolves after the first try. */
