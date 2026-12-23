@@ -3,7 +3,7 @@
 
 // t/3047: mirrors main/openTopicTypes.ts (the renderer must not import src/main; __typecheck__/preloadElectronApiContract.ts fails on drift).
 
-import type { PublicTopic } from '@lib/topic/pageContext';
+import type { PublicTopic } from '@lib/topic/browser';
 
 export type OpenTopicAnswer =
   | { id: string; manifest: PublicTopic; slots: Record<string, unknown> }
