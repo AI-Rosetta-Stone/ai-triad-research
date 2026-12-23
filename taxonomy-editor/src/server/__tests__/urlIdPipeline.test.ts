@@ -10,7 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import type { IncomingMessage, ServerResponse } from 'http';
 
-const h = vi.hoisted(() => ({ read: [] as string[] }));
+const h = vi.hoisted(() => ({ read: [] as string[], warn: vi.fn() }));
 vi.mock('../storage/fileIO.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../storage/fileIO.js')>()),
   loadSourceCard: vi.fn(async (id: string) => { h.read.push(id); return { id, title: 'T' }; }),
@@ -23,6 +23,10 @@ vi.mock('../storage/nodeSourceIndex.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../storage/nodeSourceIndex.js')>()),
   findDocIdsByUrl: vi.fn(async () => ['mapped-doc']),
 }));
+vi.mock('../logger.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../logger.js')>();
+  return { ...real, log: { ...real.log, api: { info: vi.fn(), warn: h.warn, error: vi.fn(), debug: vi.fn() } } };
+});
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
 import { createRouter, normalizedRequestPath, type Handler } from '../httpKit.js';
@@ -74,6 +78,25 @@ describe('a URL source id through the request pipeline (t/2835)', () => {
       expect((await request(url)).status, url).not.toBe(200);
     }
     expect(h.read).toEqual([]);
+  });
+
+  it('a URL is logged as its length only when the handler fails before mapping it', async () => {
+    const failing: typeof routes = [];
+    registerSourcesRoutes(createRouter(failing), { defaultTopicId: 'ai-triad', topic: { forRequest: async () => { throw new Error('topic down'); }, registry: { defaultId: 'ai-triad', has: () => true } } } as unknown as ServerCtx);
+    for (const path of ['/api/source-documents/:docId', '/api/source-documents/:docId/file']) {
+      h.warn.mockClear();
+      const req = { url: path.replace(':docId', ENC), method: 'GET', headers: {}, socket: {} } as unknown as IncomingMessage;
+      const res = { writableEnded: false, headersSent: false, setHeader() { /* n/a */ }, getHeader() { return undefined; }, writeHead() { return this; }, end() { /* n/a */ } } as unknown as ServerResponse;
+      await failing.find((r) => r.method === 'GET' && r.path === path)!.handler(req, res, undefined);
+      const logged = JSON.stringify(h.warn.mock.calls);
+      expect(logged, path).toContain('(url, ');
+      expect(logged, path).not.toContain('arxiv');
+    }
+  });
+
+  it('server.ts logs the route pattern, not the request path, when the gate refuses a param', () => {
+    const src = fs.readFileSync(path.resolve(__dirname, '../server.ts'), 'utf-8');
+    expect(src).toContain("Blocked invalid path parameter '${badParam}': ${req.method} ${route.routePath}`");
   });
 
   it('server.ts still runs the steps this test composes, in this order', () => {

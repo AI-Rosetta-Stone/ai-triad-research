@@ -9,6 +9,7 @@
 import { createHash } from 'crypto';
 import path from 'path';
 import { log } from '../logger.js';
+import { EMBEDDINGS_LOAD_RETRY_MS } from '../topicEmbeddingsReadiness.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { rankSimilarEntities, type RankableEntityView } from '../../../../lib/entities/rankSimilarEntities.js';
 import type { EntityVectorStored } from '../../../../lib/entities/entityVectors.js';
@@ -81,8 +82,8 @@ export function productionSimilarityDeps(): SimilarityDeps {
     readRegistry: async () => (await import('../storage/fileIO.js')).readEntityRegistry(),
     readVectors: async () => {
       if (cached && Date.now() - cached.at < VECTORS_TTL_MS) return cached.envelope;
-      const { readVectorFile, isRepoBackedSource, VECTOR_RETRY_MS } = await import('./vectorSource.js');
-      if (!cached && failed && isRepoBackedSource() && Date.now() - failed.at < VECTOR_RETRY_MS) throw failed.err;
+      const { readVectorFile, isRepoBackedSource } = await import('./vectorSource.js');
+      if (!cached && failed && isRepoBackedSource() && Date.now() - failed.at < EMBEDDINGS_LOAD_RETRY_MS) throw failed.err;
       let buf: Buffer;
       let source: 'repo' | 'share';
       try { ({ buf, source } = await readVectorFile('entity_embeddings.json')); } catch (err) {

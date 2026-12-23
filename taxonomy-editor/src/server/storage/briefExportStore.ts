@@ -15,7 +15,7 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import { getStorageUserId, isAnonymousUser } from '../security/userContext.js';
 import { getBriefExportBackend, assertSafeId } from './fileIO.js';
-import { userStoreScope, type UserStoreScope } from './userStoreScope.js';
+import { userStoreScope, userStoreScopesAllTopics, type UserStoreScope } from './userStoreScope.js';
 import { checkQuota, type QuotaCheckResult } from '../security/quotas.js';
 import { BRIEF_ARTIFACTS, type BriefArtifactName, type BriefPreset, type ModelSource, type ExportErrorCode } from '../../../../lib/brief/types.js';
 
@@ -51,15 +51,14 @@ export interface ArtifactBlob { name: BriefArtifactName; text?: string; bytes?: 
 
 /** This user's export folder for the request topic (t/2172 2a). */
 function exportsScope(): UserStoreScope {
-  return userStoreScope(getStorageUserId(), 'brief-exports', getBriefExportBackend);
+  return userStoreScope(getStorageUserId(), 'brief-exports', getBriefExportBackend, 'brief-exports');
 }
 const exportFile = (scope: UserStoreScope, exportId: string, name: string): string => scope.join(`export-${exportId}`, name);
 const INDEX_FILE = '_index.json';
 
 // ── Index helpers ──
 
-async function readIndex(): Promise<BriefExportRecord[]> {
-  const scope = exportsScope();
+async function readIndex(scope: UserStoreScope = exportsScope()): Promise<BriefExportRecord[]> {
   const raw = await scope.backend.readFile(scope.join(INDEX_FILE));
   if (raw === null) return [];
   try { return JSON.parse(raw) as BriefExportRecord[]; } catch { /* telemetry — silent by design */ return []; }
@@ -113,8 +112,10 @@ export async function saveBriefExport(rec: BriefExportRecord, artifacts: Artifac
  *  Shared by saveBriefExport and the GET /api/brief-exports/quota-status pre-check so
  *  they can never diverge (Shared Utility Rule, mirrors getOpedSetsQuotaStatus). */
 export async function getBriefExportsQuotaStatus(): Promise<QuotaCheckResult> {
-  const entries = await readIndex();
-  return checkQuota('brief-exports', entries.length);
+  // t/2172#40: one limit for the user, counted over every topic's index, so it does not grow with the number of topics. A topic that cannot be read fails the check.
+  const scopes = userStoreScopesAllTopics(getStorageUserId(), 'brief-exports', getBriefExportBackend, 'brief-exports');
+  const counts = await Promise.all(scopes.map(async (s) => (await readIndex(s)).length));
+  return checkQuota('brief-exports', counts.reduce((a, b) => a + b, 0));
 }
 
 /** List export records for the current user, optionally filtered to one debate (lineage). */

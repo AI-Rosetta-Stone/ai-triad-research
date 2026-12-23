@@ -24,6 +24,7 @@ vi.mock('../logger.js', async (importOriginal) => {
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
 import { configureVectorSource, VECTOR_RETRY_MS } from '../ai/vectorSource.js';
+import { EMBEDDINGS_LOAD_RETRY_MS } from '../topicEmbeddingsReadiness.js';
 import { productionSimilarityDeps, _resetEntityVectorCacheForTest } from '../ai/entitySimilarity.js';
 import { prewarmEmbeddingsCache, getEmbeddingsCacheStatus, getEmbeddingsResolution, getEmbeddingsSource, _resetEmbeddingsCacheForTest } from '../ai/aiBackends.embeddings.js';
 
@@ -104,9 +105,21 @@ describe('the two defects Quality found on #8358', () => {
     const after = h.reads;
     await prewarmEmbeddingsCache(); await prewarmEmbeddingsCache();
     expect(h.reads).toBe(after);
-    clock += VECTOR_RETRY_MS + 1;
+    clock += EMBEDDINGS_LOAD_RETRY_MS + 1; // with nothing loaded the wait is a minute, not the share fallback's ten
     await prewarmEmbeddingsCache();
     expect(h.reads).toBe(after + 1);
+  });
+
+  it('a failed first entity load is not repeated on every search either: one read per interval, then it recovers', async () => {
+    use(false); h.vectors = null;
+    fs.rmSync(path.join(root, 'taxonomy', 'Origin', 'entity_embeddings.json'));
+    const deps = productionSimilarityDeps();
+    await expect(deps.readVectors()).rejects.toThrow();
+    const after = h.reads;
+    await expect(deps.readVectors()).rejects.toThrow();
+    expect(h.reads).toBe(after);
+    h.vectors = vectors('repo-entity'); clock += EMBEDDINGS_LOAD_RETRY_MS + 1;
+    expect(Object.keys((await deps.readVectors())!.vectors)).toEqual(['repo-entity']);
   });
 });
 

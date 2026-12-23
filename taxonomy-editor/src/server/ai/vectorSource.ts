@@ -9,7 +9,7 @@ import path from 'path';
 import { readDataFile, readLargeDataFile, type LargeDataFile } from '../storage/readDataFile.js';
 import { STORAGE_MODE } from '../config.js';
 
-/** After a fallback or a failed load the repository is tried again at most this often. */
+/** After a fallback to the share the repository is tried again at most this often; with nothing loaded, every EMBEDDINGS_LOAD_RETRY_MS. */
 export const VECTOR_RETRY_MS = 10 * 60 * 1000;
 
 let allowShareFallback = false;
