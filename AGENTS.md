@@ -31,22 +31,22 @@ Orca config lives in the overlay repo `.orca-git/`, so it stays private while th
 - **Commit with a pathspec** (`git commit -m "…" -- <paths>`). Never `-a` or `add -A` (a hook refuses `git add -A`, `.`, `-u` and `git commit -a`). Scan `git status --short` before committing and `git show --stat HEAD` after. Commits that set the executable bit go through a worktree. Ref §6.
 - **Do not commit on the shared checkout** (overlay `ogit` commits are the one exception): `main` takes changes only through a PR. Only DevOps cleans up a diverged shared tree (`docs/shared-tree-divergence.md`).
 - **Scratch** goes only under your own folder's `scratch/` (gitignored) or your worktree; never write untracked files elsewhere in the shared checkout.
-- **Shell quoting:** code containing special shell characters goes through Edit/Write and scripts run from files, never inline heredocs, `sed` or `awk`. Before you `rm --` a 0-byte file named after a code fragment, check that it's empty and untracked, and never commit one. In Windows Bash, prefix `git show <ref>:<path>` with `MSYS_NO_PATHCONV=1`.
+- **Shell quoting:** code containing special shell characters goes through Edit/Write and scripts run from files, never inline heredocs, `sed` or `awk`. Before you `rm --` a 0-byte file named after a code fragment, check it's empty and untracked, and never commit one. In Windows Bash, prefix `git show <ref>:<path>` with `MSYS_NO_PATHCONV=1`.
 
 ## Working Rules
 
-- **Claim before you implement:** first check for a peer's claim, an open PR or a recent commit. Ticket → **In Progress** when you start, and **Done** when it merges.
+- **Claim before you implement:** check for a peer's claim, open PR or recent commit. Ticket → **In Progress** when you start, **Done** when it merges.
 - **Refactoring is Refactorer's** (PI decision). Refactorer (`c6d57a8d-7f49-4f1a-a53f-6685e12ebee0`) and RefactorerComplex (`74fecdc3-2583-4d60-8a58-1fa7c5599cd7`, for complexity-budget refactors) do every behaviour-preserving refactor and edit the owner's files to do it; the owner reviews. Don't refactor beyond what your own change needs: file a ticket for Refactorer. See `docs/ownership-exceptions.md`. Refactoring is low priority, as time allows (PI, 2026-12-18): feature work never waits on a refactor unless a gate blocks its own PR, and a refactor that conflicts with feature work yields.
 - **Times are local** (PI). Anything a person reads gives times in US Eastern, labelled `EST`/`EDT`. Machine fields (JSON, logs, code) stay UTC.
 - **Find your PRs** with `node operations/devops/my-prs.mjs --agent <your collaborator id>`. `gh pr list --author @me` lists everyone's (one shared login).
-- **Verify against the authoritative source:** `origin/main` (not the shared checkout), the cloud API (not the workflow YAML), and the failing arm of a gate. A file that *configures* Y is not evidence that Y happens.
-- **Errors:** use `New-ActionableError` / `ActionableError` (Goal / Problem / Location / Next Steps), never a bare `throw`. **Log every fallback with a `WARN`**. See `docs/error-handling.md`.
-- **Heavy runs:** full test suites, mutation runs and tsc run through `node operations/devops/heavy-lock.mjs run -- <command>` (one heavy run machine-wide). Never hold `C:/tmp/c/locks/heavy-run` by hand. Single-file and related-file runs don't need it.
+- **Verify against the authoritative source:** `origin/main` (not the shared checkout), the cloud API (not the workflow YAML), and the failing arm of a gate. A file that *configures* Y is not evidence Y happens.
+- **Errors:** use `New-ActionableError` / `ActionableError` (Goal / Problem / Location / Next Steps), never a bare `throw`. **Log every fallback with a `WARN`**. (`docs/error-handling.md`)
+- **Heavy runs:** full test suites, mutation runs, tsc, parallel test processes and local test runs expected over 2 minutes go through `node operations/devops/heavy-lock.mjs run -- <command>` (one machine-wide). Never hold `C:/tmp/c/locks/heavy-run` by hand. Short serial single-file or related-file runs don't.
 - **Tokens:** keep pings short (name the ticket or comment), reference entities (`t/KEY`) instead of inlining them, read files in ranges, pipe long output through head/tail/grep, quote test summaries not runs, and read CI via `gh run view --log-failed`.
 - **Waiting tickets:** name what a ticket waits on in a `Waits-on:` line (`pr#N merged`, `t/N done`, `D-N decided`, `at <EST time>`, `decision <collaborator>`); ticket-nudge checks it every 15 minutes and pings. Answer a decision with a comment starting `Decision:` or `Ruling:`. A free-text `WAITING:` title with no such line is nudged. See `docs/ticket-waits.md`.
 - **Landing closes tickets** (t/2349): a ticket named by a merged PR is set Done unless it has a `Waits-on:` line or an open child. A multi-PR ticket keeps one until its last PR, or uses `Done-when:`.
 - **Tickets:** read and write tickets through the `tix` app; use `tickets` only for what `tix` lacks (create, hover, a whole thread).
-- **Browser checks:** every session has the `chrome-devtools` MCP server. Use it to verify UI and hosted behaviour instead of ad-hoc Playwright. For the desktop app, use `/electron-capture`, with the TL's go per session. Never point it at prod with a request that writes or spends without the TL's go.
+- **Browser checks:** every session has the `chrome-devtools` MCP server. Verify UI and hosted behaviour with it, not ad-hoc Playwright. For the desktop app, use `/electron-capture`, with the TL's go per session. Never point it at prod with a request that writes or spends without the TL's go.
 
 ## Situational Rules (read the doc first)
 
