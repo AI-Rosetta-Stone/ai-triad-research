@@ -54,3 +54,40 @@ Describe 'Test-SourcesWriteAllowed (t/2967)' {
         }
     }
 }
+
+Describe 'Writers that ask the guard (t/2973)' {
+    BeforeEach {
+        $script:Guarded = Join-Path $script:IsoRoot "guarded-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $script:Guarded '_inbox')
+    }
+
+    It 'Import-AITriadDocument -Inbox writes no document and keeps the file when the write is refused' {
+        $file = Join-Path $script:Guarded '_inbox' 'a-study.md'
+        Set-Content -LiteralPath $file -Value ("# A study`n`n" + ((1..100 | ForEach-Object { "word$_" }) -join ' '))
+        InModuleScope AITriad -Parameters @{ Sources = $script:Guarded } {
+            Mock Get-SourcesDir { $Sources }
+            Mock Get-ConfiguredSourcesRoot { $Sources }
+            Mock Add-ToSummaryQueue { }
+            Mock Update-AITSourceIndex { }
+            Import-AITriadDocument -Inbox -SkipAiMeta -SkipWayback -NoSummarize -WarningAction SilentlyContinue 6>$null
+            Should -Invoke Add-ToSummaryQueue -Times 0 -Exactly
+        }
+        Test-Path -LiteralPath $file | Should -BeTrue
+        @(Get-ChildItem -LiteralPath $script:Guarded -Directory | Where-Object Name -notlike '_*' | ForEach-Object Name) -join ',' | Should -BeNullOrEmpty
+    }
+
+    It 'Set-BatchDocCurrent does not say Marked current after a refused write' {
+        $meta = Join-Path $script:Guarded 'metadata.json'
+        Set-Content -LiteralPath $meta -Value '{"id":"doc"}'
+        InModuleScope AITriad -Parameters @{ Sources = $script:Guarded; Meta = $meta } {
+            Mock Get-ConfiguredSourcesRoot { $Sources }
+            Mock Get-SummaryStatusForClaimCount { @{ Status = 'current' } }
+            Mock Write-Info { }
+            $docs = [System.Collections.Generic.List[hashtable]]::new()
+            $docs.Add(@{ DocId = 'doc'; MetaFile = $Meta })
+            Set-BatchDocCurrent -Doc $docs -TaxonomyVersion '1' -Now '2026-12-23T00:00:00Z' -WarningAction SilentlyContinue
+            Should -Invoke Write-Info -Times 0 -Exactly
+        }
+        (Get-Content -LiteralPath $meta -Raw).Trim() | Should -Be '{"id":"doc"}'
+    }
+}
