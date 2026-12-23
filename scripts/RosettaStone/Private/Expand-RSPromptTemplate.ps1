@@ -57,6 +57,15 @@ function Join-RSPromptItems {
     return ($Items -join $script:RSPromptSeps[$Sep])
 }
 
+function Assert-RSPromptSlot {
+    # A template reads only a slot marked promptInput: page copy and validation data never reach a model (t/2744#9, t/2787). Fail closed, as the TypeScript renderer does.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Definition, [string]$PromptName, [string]$Token)
+    if (-not ($Definition.Contains('promptInput') -and $Definition['promptInput'] -is [bool] -and $Definition['promptInput'])) {
+        Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "$Token reads a slot that is not a prompt input." -PromptName $PromptName
+    }
+}
+
 function Get-RSPromptCampField {
     [CmdletBinding()]
     param($Camp, [int]$Index, [string]$Field, $Wording, $Registry, [string]$Rest, [string]$PromptName, [string]$Token)
@@ -68,7 +77,8 @@ function Get-RSPromptCampField {
         'index' { return [string]$Index }
         'slot' {
             if (-not $Rest -or -not $Registry.ContainsKey($Rest) -or $Registry[$Rest]['kind'] -ne 'byKey') { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown camp slot in $Token." -PromptName $PromptName }
-            $V = if ($Wording -and $Wording.ContainsKey($Rest) -and $Wording[$Rest] -is [System.Collections.IDictionary] -and $Wording[$Rest].Contains($Camp['key'])) { [string]$Wording[$Rest][$Camp['key']] } else { $null }
+            Assert-RSPromptSlot -Definition $Registry[$Rest] -PromptName $PromptName -Token $Token
+            $V = if ($Wording -and $Wording.ContainsKey($Rest) -and $Wording[$Rest] -is [System.Collections.IDictionary] -and $Wording[$Rest].Contains($Camp['key']) -and $Wording[$Rest][$Camp['key']] -is [string]) { $Wording[$Rest][$Camp['key']] } else { $null }
             if ($null -eq $V) { return '' }
             return $V
         }
@@ -90,7 +100,7 @@ function Expand-RSPromptTemplate {
     .PARAMETER Context
         @{ name; domainPhrase; camps = @(@{ key; label; prefix; description }); wording = @{ slotId = value } }. The camps are in manifest order; a prefix has no hyphen.
     .PARAMETER Registry
-        @{ slotId = @{ kind = 'text'|'list'|'byKey'|'records'; ifAbsent = 'omit'|'neutral'; neutralStyle; required } } (from wording.slots.json).
+        @{ slotId = @{ kind = 'text'|'list'|'byKey'|'records'; ifAbsent = 'omit'|'neutral'; neutralStyle; required; promptInput } } (from wording.slots.json). A template reads only a slot with promptInput = $true.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -170,6 +180,7 @@ function Expand-RSPromptTemplate {
                 $Id = $Args2[0]; $Key = if ($Args2.Count -ge 2) { $Args2[1] } else { $null }
                 if (-not $Id -or -not $Registry.Contains($Id)) { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown slot in $Token." -PromptName $PromptName }
                 $Def = $Registry[$Id]
+                Assert-RSPromptSlot -Definition $Def -PromptName $PromptName -Token $Token
                 if ($Def['kind'] -eq 'records') { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "$Token reads a records slot, which a template cannot render." -PromptName $PromptName }
                 $Have = $null
                 if ($Wording -and $Wording.Contains($Id)) {
@@ -177,7 +188,7 @@ function Expand-RSPromptTemplate {
                     switch ($Def['kind']) {
                         'text' { if ($V -is [string]) { $Have = $V } }
                         'list' { if ($V -is [System.Collections.IEnumerable] -and $V -isnot [string]) { $Have = (@($V) -join "`n") } }
-                        'byKey' { if ($Key -and $V -is [System.Collections.IDictionary] -and $V.Contains($Key)) { $Have = [string]$V[$Key] } }
+                        'byKey' { if ($Key -and $V -is [System.Collections.IDictionary] -and $V.Contains($Key) -and $V[$Key] -is [string]) { $Have = $V[$Key] } }
                     }
                 }
                 if ($null -ne $Have) { return $Have }
