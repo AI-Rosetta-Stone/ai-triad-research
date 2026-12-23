@@ -4,7 +4,7 @@
 
 - [x] Azure CLI logged in (`az account show`)
 - [x] `$env:GITHUB_PAT` set — GitHub PAT with `repo` + `admin:org` scope
-- [x] `$env:RUNNER_WEBHOOK_SECRET` set — random HMAC secret
+- [x] `$env:RUNNER_WEBHOOK_SECRET` set — random HMAC secret, at least 32 characters (`openssl rand -hex 32`); the deploy and the function refuse a shorter one (t/2997)
 - [x] Azure Functions Core Tools installed (`func --version`)
 - [x] Runner infrastructure code committed (`deploy/azure/runner/`)
 
