@@ -576,8 +576,8 @@
     ]
   },
   "cohesion-judge-local": {
-    "description": "Cohesion Review Judge (t/1130), local tier: the Refactorer driver model proposes one partition for a candidate file or returns no_action",
-    "model": "ollama-qwen3-coder-next-q4-k-m",
+    "description": "Cohesion Review Judge (t/1130), local tier: a local Ollama model proposes one partition for a candidate file or returns no_action. UNTRUSTED results (t/3012): the model loads with a 4096-token context by default, too small for a whole candidate file, so the prompt is truncated",
+    "model": "ollama-qwen2.5-coder-14b",
     "temperature": 0,
     "maxTokens": 4096,
     "timeoutMs": 600000,
