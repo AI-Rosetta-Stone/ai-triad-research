@@ -120,8 +120,9 @@ describe('the Research plan button on a crux', () => {
     const area = screen.getByRole('textbox', { name: 'Research plan text' }) as HTMLTextAreaElement;
     expect(area.readOnly).toBe(true);
     expect(area.value).toBe(planText);
+    // the component selects the text in an effect after the failure text renders, so under load it can land later
+    await waitFor(() => expect(area.selectionEnd).toBe(planText.length));
     expect(area.selectionStart).toBe(0);
-    expect(area.selectionEnd).toBe(planText.length);
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', component: 'research-plan' }));
     clipboardWriteText.mockClear();
     fireEvent.click(screen.getByRole('button', { name: /^Open Claude/ }));
