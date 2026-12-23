@@ -72,6 +72,8 @@ export interface RefreshResult {
    * proposal, so this is the only signal for them; read by the models:drift check (lib/electron-shared/modelsDrift.ts).
    */
   removedModels?: string[];
+  /** Listed, unregistered ids whose name has no tier word, so nothing adds them (t/2968). */
+  unplacedModels?: string[];
   /**
    * Replace mode only: the subset of registered models whose apiModelId the vendor's RAW catalog listing no
    * longer contains (t/4199). Unlike `removedModels`, it excludes models a refresh would merely curate away
@@ -123,6 +125,40 @@ function classifyGeminiTier(id: string): GeminiTier | null {
   if (id.includes('-flash')) return 'flash';
   if (id.includes('-pro')) return 'pro';
   return null;
+}
+
+/** Listed Gemini text ids whose name has no tier word, so curation cannot place them (t/2968: gemini-4-hydrogen). */
+function unplacedGeminiIds(listed: ReadonlySet<string> | undefined): string[] {
+  return [...(listed ?? [])].filter((id) => /^gemini-\d/.test(id) && !GEMINI_EXCLUDE_RE.test(id) && classifyGeminiTier(id) === null);
+}
+
+/** One authoritative backend's catalog: the curation candidates, and the raw vendor ids. */
+interface Listing { backend: string; models: ModelEntry[]; listed?: ReadonlySet<string> }
+
+/** Registry entries of this backend that the vendor lists (raw) but the candidate list does not carry. */
+function listedOnly(d: Listing, registered: readonly ModelEntry[]): ModelEntry[] {
+  const candidates = new Set(d.models.map((m) => m.id));
+  return registered.filter((m) => m.backend === d.backend && !candidates.has(m.id) && d.listed?.has(m.apiModelId));
+}
+
+/** The registry ids the vendor still has: what absence is judged on, never the filtered list alone (t/2968). */
+function vendorIds(d: Listing, registered: readonly ModelEntry[]): Set<string> {
+  return new Set([...d.models, ...listedOnly(d, registered)].map((m) => m.id));
+}
+
+/**
+ * Listed entries a refresh keeps unchanged although no candidate matches them: a selection or code pins them, or their
+ * tier cannot be told from the name. Never proposed for removal; one WARN names those with no tier word.
+ */
+function heldEntries(authoritative: readonly Listing[], registered: readonly ModelEntry[], pinned: ReadonlyMap<string, string[]>): ModelEntry[] {
+  const unplaced = new Set(authoritative.filter((d) => d.backend === 'gemini').flatMap((d) => unplacedGeminiIds(d.listed)));
+  const held = authoritative.flatMap((d) => listedOnly(d, registered)).filter((m) => pinned.has(m.id) || unplaced.has(m.apiModelId));
+  if (held.length > 0) {
+    const message = `Model refresh kept ${held.length} listed model(s) it cannot place (no tier word, or filtered by type): ${held.map((m) => m.id).sort().join(', ')}`;
+    console.warn(`[ModelDiscovery] ${message}`);
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'model-discovery-refresh', level: 'warn', message, data: { held: held.length } });
+  }
+  return held;
 }
 
 function extractGeminiVersion(id: string): number {
@@ -905,14 +941,14 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
   // ── 1. Partial-catalog check, BEFORE curation (TL t/3553#5 cond 1; SO e/263#2 baseline) ─────────────
   const authoritative = discovered.filter(d => d.source === 'catalog');
   const partial = authoritative
-    .map(d => partialCatalog(d.backend, config.models.filter(m => m.backend === d.backend).map(m => m.id), new Set(d.models.map(m => m.id))))
+    .map(d => partialCatalog(d.backend, config.models.filter(m => m.backend === d.backend).map(m => m.id), vendorIds(d, config.models)))
     .filter((p): p is PartialCatalog => p !== null);
   if (partial.length > 0) return refuse(result, { reason: 'suspected-partial-catalog', backends: partial });
 
   // ── 1b. A model code still names is gone from its vendor: refuse, no proposal (e/271#12 item 2) ──────
   // After the partial check, so a mass absence still reads as an outage (SO e/271 cond 1).
   const codeReferenced = deps.codeReferencedIds ?? codeReferencedModels.ids;
-  const absent = codeReferencedAbsent(codeReferenced, config.models, new Map(authoritative.map(d => [d.backend, new Set(d.models.map(m => m.id))])));
+  const absent = codeReferencedAbsent(codeReferenced, config.models, new Map(authoritative.map(d => [d.backend, vendorIds(d, config.models)])));
   if (absent.length > 0) return refuse(result, { reason: 'code-referenced-absent', absent });
 
   // ── 2. Curate authoritative catalogs; a probe is additive only (SO e/263#2 cond 2) ─────────────────
@@ -924,6 +960,7 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
     curated.push(...kept);
     pinnedCandidates.push(...pc);
   }
+  curated.push(...heldEntries(authoritative, config.models, pinned));
   warnProbeSourced(discovered);
   result.pinnedCandidates = pinnedCandidates;
 
@@ -935,6 +972,8 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
   const removed = config.models.filter(m => !mergedIds.has(m.id));
   result.removedModels = removed.map(m => m.id);
   result.delistedModels = delistedIds(config.models, authoritative);
+  const registeredApiIds = new Set(config.models.map(m => m.apiModelId));
+  result.unplacedModels = authoritative.filter(d => d.backend === 'gemini').flatMap(d => unplacedGeminiIds(d.listed)).filter(id => !registeredApiIds.has(id)).sort();
   config.models = merged;
 
   // ── 3. Proposal: every selection-surface change, never applied on its own (TL t/3553#1, CL #2) ───────

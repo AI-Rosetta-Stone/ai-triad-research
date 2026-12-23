@@ -71,6 +71,8 @@ export function assessDrift(result: RefreshResult): DriftReport {
   const delisted = result.delistedModels ?? [];
   if (delisted.length > 0) drift.push(`registered model(s) the vendor no longer lists: ${delisted.join(', ')}`);
   const info = (result.pinnedCandidates ?? []).map(p => `newer model in a pinned family: ${p.newerInFamily} (pinned ${p.pinned})`);
+  const unplaced = result.unplacedModels ?? [];
+  if (unplaced.length > 0) info.push(`listed, tier unknown (not added to the registry): ${unplaced.join(', ')}`);
   const curated = (result.removedModels ?? []).filter(id => !delisted.includes(id));
   if (curated.length > 0) info.push(`a refresh would also curate away (still listed; superseded in their family or filtered by type): ${curated.join(', ')}`);
   return { skipped, allSkipped: skipped.length === DRIFT_BACKENDS.length, drift, info };
