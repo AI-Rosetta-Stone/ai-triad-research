@@ -61,12 +61,14 @@ function Approve-TaxonomyProposal {
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
 
-    if (-not (Test-Path $Path)) {
+    if (-not (Test-Path -LiteralPath $Path)) {
         Write-Fail "Proposal file not found: $Path"
         return
     }
 
-    $ProposalData = ConvertFrom-JsonPreserveShape -Json (Get-Content -Raw -Path $Path)   # whole-file rewrite (t/4425)
+    $FullPath = (Resolve-Path -LiteralPath $Path).ProviderPath   # the file read here is the file rewritten below
+    $TopicContext = Get-AITriadTopicContext
+    $ProposalData = ConvertFrom-JsonPreserveShape -Json (Get-Content -Raw -LiteralPath $FullPath)   # whole-file rewrite (t/4425)
 
     if (-not $ProposalData.proposals -or $ProposalData.proposals.Count -eq 0) {
         Write-OK 'No proposals in file.'
@@ -93,22 +95,21 @@ function Approve-TaxonomyProposal {
         return $Pending
     }
 
+    # The decision is the platform's (t/2075 step 5); what it prints is this command's.
     function _ApplyProposalAndUpdateStatus {
         param([PSObject]$ProposalData, [int]$Index, [PSObject]$Proposal, [switch]$DryRun)
-        if ($DryRun) {
-            Write-Info "DRY RUN: Would apply $($Proposal.action) for $($Proposal.suggested_id)"
-            return [PSCustomObject]@{ Success = $true; Error = $null }
-        }
-        # Keep ShouldProcess gate at call site; helper is side-effect only when gate passes.
-        $Result = Invoke-ProposalApply -Proposal $Proposal
-        if ($Result.Success) {
-            Write-OK "Applied: $($Proposal.action) $($Proposal.suggested_id)"
-            $ProposalData.proposals[$Index] | Add-Member -NotePropertyName 'status' -NotePropertyValue 'approved' -Force
-        } else {
-            Write-Fail "Failed: $($Result.Error)"
-            $ProposalData.proposals[$Index] | Add-Member -NotePropertyName 'status' -NotePropertyValue 'failed' -Force
-        }
+        if ($DryRun) { Write-Info "DRY RUN: Would apply $($Proposal.action) for $($Proposal.suggested_id)" }
+        $Result = RosettaStone\Set-RSProposalDecision -TopicContext $TopicContext -Document $ProposalData -Index $Index -Decision Approve -DryRun:$DryRun `
+            -Apply { param($Proposal) Invoke-ProposalApply -Proposal $Proposal }
+        if ($Result.Status -eq 'approved') { Write-OK "Applied: $($Proposal.action) $($Proposal.suggested_id)" }
+        elseif ($Result.Status -eq 'failed') { Write-Fail "Failed: $($Result.Error)" }
         return $Result
+    }
+
+    function _RejectProposal {
+        param([PSObject]$ProposalData, [int]$Index, [switch]$DryRun)
+        $null = RosettaStone\Set-RSProposalDecision -TopicContext $TopicContext -Document $ProposalData -Index $Index -Decision Reject -DryRun:$DryRun
+        if ($DryRun) { Write-Info 'DRY RUN: Would reject' } else { Write-Info 'Rejected' }
     }
 
     function Show-Proposal {
@@ -221,11 +222,7 @@ function Approve-TaxonomyProposal {
                     $ApprovedCount++
                 }
                 'r' {
-                    if ($DryRun) { Write-Info 'DRY RUN: Would reject' }
-                    else {
-                        $ProposalData.proposals[$Item.Index] | Add-Member -NotePropertyName 'status' -NotePropertyValue 'rejected' -Force
-                        Write-Info 'Rejected'
-                    }
+                    _RejectProposal -ProposalData $ProposalData -Index $Item.Index -DryRun:$DryRun
                     $RejectedCount++
                 }
                 'q' {
@@ -267,11 +264,8 @@ function Approve-TaxonomyProposal {
             if ($PSCmdlet.ShouldProcess("Proposal $Index ($($P.action) $($P.suggested_id))", 'Apply')) {
                 _ApplyProposalAndUpdateStatus -ProposalData $ProposalData -Index $Index -Proposal $P -DryRun:$DryRun | Out-Null
             }
-        } elseif ($DryRun) {
-            Write-Info 'DRY RUN: Would reject'
         } else {
-            $P | Add-Member -NotePropertyName 'status' -NotePropertyValue 'rejected' -Force
-            Write-Info 'Rejected'
+            _RejectProposal -ProposalData $ProposalData -Index $Index -DryRun:$DryRun
         }
     } else {
         Write-Fail 'Specify -ApproveAll, -Interactive, or -Index with -Approve/-Reject.'
@@ -281,8 +275,8 @@ function Approve-TaxonomyProposal {
     # Save updated proposal file with statuses. A dry run records nothing (t/2075#38 condition 4).
     if (-not $DryRun -and $PSCmdlet.ShouldProcess($Path, 'Write updated proposal file')) {
         try {
-            $Json = $ProposalData | ConvertTo-Json -Depth 20
-            Write-Utf8NoBom -Path $Path -Value $Json 
+            Assert-DataWriteAllowed -Path $FullPath   # t/2902
+            $null = RosettaStone\Save-RSProposalFile -TopicContext $TopicContext -Path $FullPath -Document $ProposalData
             Write-OK "Saved $Path"
         }
         catch {
