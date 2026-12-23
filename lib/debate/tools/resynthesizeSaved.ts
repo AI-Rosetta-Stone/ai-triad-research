@@ -24,6 +24,8 @@ import { callProvider } from '../../ai-client/client.js';
 import { loadModelRegistry, resolveModel, estimateCost } from '../../ai-client/registry.js';
 import { redactFieldValue } from '../../flight-recorder/redact.js';
 import { runSynthesisPhases, SYNTHESIS_TRANSCRIPT_WINDOW, type SynthesisInput } from '../synthesisPhases.js';
+import { assertExportTopic } from '../sessionTopic.js';
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { buildSynthesisEvidenceBase } from '../synthesisEvidenceBase.js';
 import { formatRecentTranscript } from '../helpers.js';
 import { synthesisBudgetFor } from '../synthesisBudget.js';
@@ -69,7 +71,9 @@ export function refuseDataRoot(outDir: string, dataRoot: string): void {
 export function inputOf(debate: Record<string, any>, model: string): SynthesisInput { // eslint-disable-line @typescript-eslint/no-explicit-any
   const entries = debate.transcript ?? [];
   const summaries = debate.context_summaries;
+  assertExportTopic(debate, BUILTIN_AI_CONTEXT.id, 'resynthesizeSaved', 'Resynthesize a saved debate');   // t/2879: AI-topic debates only
   return {
+    camps: BUILTIN_AI_CONTEXT,
     topic: debate.topic?.final ?? debate.topic?.refined ?? debate.topic?.original ?? '',
     transcript: formatRecentTranscript(entries, SYNTHESIS_TRANSCRIPT_WINDOW, summaries),
     audience: debate.origin?.config_summary?.audience,

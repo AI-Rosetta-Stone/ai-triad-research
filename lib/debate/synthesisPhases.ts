@@ -19,6 +19,7 @@ import { salvageJsonArray } from './partialJsonSalvage.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { prepareSynthesisLists } from './synthesisOrder.js';
 import { sanitizeSynthesisReaderText } from './synthesisReaderText.js';
+import type { CampSlice } from './campSlice.js';
 import { assignDisagreementIds, linkDisagreementRefs, linkPositionsToStatements, linkPreferencesToDisagreements, splitUnresolvedQuestions } from './synthesisLinks.js';
 import type { UsageCallDeps } from '../ai-client/usageRegistry.js';
 import type { ModelRegistry } from '../ai-client/registry.js';
@@ -28,6 +29,8 @@ import { callWithTruncationRetry, synthesisBudgetFor, type PhaseReply } from './
 // ── Types ────────────────────────────────────────────────
 
 export interface SynthesisInput {
+  /** The debate topic's camps (t/2879): the reader text names camps by their labels in this topic. */
+  camps: CampSlice;
   topic: string;
   transcript: string;
   audience?: DebateAudience;
@@ -138,9 +141,9 @@ function mergePhaseData(
  * (2) every reader-facing text field is cleaned of claim ids and pipeline meta-text (synthesisReaderText.ts), with a WARN per field;
  * (3) the lists are ordered as before.
  */
-function finishSynthesisData(data: Record<string, unknown>, debateId: string | undefined, warn?: SynthesisWarnFn): ReturnType<typeof prepareSynthesisLists> {
+function finishSynthesisData(data: Record<string, unknown>, camps: CampSlice, debateId: string | undefined, warn?: SynthesisWarnFn): ReturnType<typeof prepareSynthesisLists> {
   markMapDerivedPreferences(data, warn);
-  sanitizeSynthesisReaderText(data, warn);
+  sanitizeSynthesisReaderText(data, camps, warn);
   return prepareSynthesisLists(data, debateId);
 }
 
@@ -303,7 +306,7 @@ export async function runSynthesisPhases(
   if (maxPhase === 1) {
     applyDegradedMarker(data, degradedPhases);
     return {
-      data: finishSynthesisData(data, input.debateId, warn),
+      data: finishSynthesisData(data, input.camps, input.debateId, warn),
       rawResponses: { extract: extractRaw, map: '', evaluate: '' },
       stopReasons,
       elapsed_ms: Date.now() - start,
@@ -346,7 +349,7 @@ export async function runSynthesisPhases(
   if (maxPhase === 2) {
     applyDegradedMarker(data, degradedPhases);
     return {
-      data: finishSynthesisData(data, input.debateId, warn),
+      data: finishSynthesisData(data, input.camps, input.debateId, warn),
       rawResponses: { extract: extractRaw, map: mapRaw, evaluate: '' },
       stopReasons,
       elapsed_ms: Date.now() - start,
@@ -390,7 +393,7 @@ export async function runSynthesisPhases(
 
   return {
     // t/775: one ordering source for every caller (engine pipeline and the app's requestSynthesis).
-    data: finishSynthesisData(data, input.debateId, warn),
+    data: finishSynthesisData(data, input.camps, input.debateId, warn),
     rawResponses: { extract: extractRaw, map: mapRaw, evaluate: evalRaw },
     stopReasons,
     elapsed_ms: Date.now() - start,

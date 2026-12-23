@@ -15,8 +15,8 @@
  */
 
 import { getGlobalRecorder } from '../flight-recorder/index.js';
-import { POVER_INFO } from './types.js'; // not synthesisView: that module applies this cleaner at read time (t/1922), so importing it back would be a cycle
-const campLabel = (id: string): string => (POVER_INFO as Record<string, { label?: string } | undefined>)[id]?.label ?? id;
+import { seatLabelFor } from './seatInfo.js';   // not synthesisView: that module applies this cleaner at read time (t/1922), so importing it back would be a cycle
+import type { CampSlice } from './campSlice.js';
 
 /** A claim or disagreement id as the synthesis phases write them: C9, D3 (and the lower-case disagreement id d3). */
 // A claim id may carry a letter for a sub-claim (C12b); a disagreement id does not.
@@ -176,9 +176,9 @@ function cleanField(obj: Record<string, unknown>, key: string, where: string, ca
 const asRecords = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
 
 /** Claim id → camp label from the argument map (claimant), for the wording that replaces an id. */
-function campLookup(argumentMap: unknown, areasOfDisagreement?: unknown): CampOf {
+function campLookup(argumentMap: unknown, camps: CampSlice, areasOfDisagreement?: unknown): CampOf {
   const byId = new Map<string, string>();
-  for (const c of asRecords(argumentMap)) if (typeof c.claim_id === 'string' && typeof c.claimant === 'string') byId.set(c.claim_id, campLabel(c.claimant));
+  for (const c of asRecords(argumentMap)) if (typeof c.claim_id === 'string' && typeof c.claimant === 'string') byId.set(c.claim_id, seatLabelFor(camps, c.claimant));
   // t/1907: a disagreement id reads as the label the tiles show (D{n}, the 1-based position among the disagreements that have a point, as
   // synthesisView.buildDisputes numbers them), so "dispute D2" names the row the reader sees; an id that matches no row reads "that dispute".
   const disputeLabels = new Map<string, string>();
@@ -192,8 +192,8 @@ function campLookup(argumentMap: unknown, areasOfDisagreement?: unknown): CampOf
  * Cleans every reader-facing text field of a synthesis in place and returns how many fields changed. Structural fields that legitimately
  * hold ids (claim_ids, disagreement_id, prevails, argument_map, supported_by) are never touched.
  */
-export function sanitizeSynthesisReaderText(data: Record<string, unknown>, warn?: ReaderTextWarn, onChange?: ReaderTextChange): number {
-  return sanitizeWithLookup(data, campLookup(data.argument_map, data.areas_of_disagreement), warn, onChange);
+export function sanitizeSynthesisReaderText(data: Record<string, unknown>, camps: CampSlice, warn?: ReaderTextWarn, onChange?: ReaderTextChange): number {
+  return sanitizeWithLookup(data, campLookup(data.argument_map, camps, data.areas_of_disagreement), warn, onChange);
 }
 
 function sanitizeWithLookup(data: Record<string, unknown>, campOf: CampOf, warn?: ReaderTextWarn, onChange?: ReaderTextChange): number {

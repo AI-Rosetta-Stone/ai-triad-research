@@ -1062,6 +1062,7 @@ export function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracke
     : undefined;
 
   return {
+    camps: storeTopic(), // t/2879: reader text names camps by this topic's labels
     topic: activeDebate.topic.final,
     transcript: fullTranscript,
     audience: activeDebate.audience,

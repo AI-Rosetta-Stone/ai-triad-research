@@ -3,7 +3,11 @@
 
 // t/2345: the restatement measure (a port of Comp-Linguist's dup.py): crude and stipulated, pinned rule by rule.
 import { describe, it, expect } from 'vitest';
-import { restatementMetrics, restatementPairs, restatementSentences, RESTATEMENT_COSINE } from './restatementMetrics.js';
+import { restatementMetrics as metricsIn, restatementPairs as pairsIn, restatementSentences, RESTATEMENT_COSINE } from './restatementMetrics.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
+
+const restatementPairs = (t: Parameters<typeof pairsIn>[0], o?: Parameters<typeof pairsIn>[2]) => pairsIn(t, BUILTIN_AI_CONTEXT.campKeys, o);
+const restatementMetrics = (t: Parameters<typeof metricsIn>[0], o?: Parameters<typeof metricsIn>[2]) => metricsIn(t, BUILTIN_AI_CONTEXT.campKeys, o);
 
 const S1 = 'An independent body with the power to stop the clock protects every camp from rushed deployment.';
 const entry = (speaker: string, content: string, type = 'statement') => ({ speaker, type, content });
@@ -135,5 +139,28 @@ describe('the word index changes no number (t/2436)', () => {
 
   it('returns the pairs in the order of the full scan (earlier sentence first, then later)', () => {
     expect(restatementPairs(transcript).map(p => `${p.earlier}|${p.later}`)).toEqual(naive(false).keys);
+  });
+});
+
+describe('the attribution marker reads the camps passed in (t/2879)', () => {
+  const s = 'Municipal water pricing should reflect the real scarcity of supply during long droughts.';
+  const transcript = [
+    { speaker: 'grower', type: 'statement', content: s },
+    { speaker: 'broker', type: 'statement', content: 'Like the grower, I hold that ' + s.charAt(0).toLowerCase() + s.slice(1) },
+  ];
+  it('a camp name of the topic counts as attribution; the AI names do not', () => {
+    expect(metricsIn(transcript, ['grower', 'broker']).unattributedPairs).toBeLessThan(metricsIn(transcript, BUILTIN_AI_CONTEXT.campKeys).unattributedPairs);
+  });
+});
+
+describe('the attribution marker with no camp keys (t/2879, TL review of #8351)', () => {
+  const s = 'Municipal water pricing should reflect the real scarcity of supply during long droughts.';
+  const transcript = [
+    { speaker: 'grower', type: 'statement', content: s },
+    { speaker: 'broker', type: 'statement', content: s },
+  ];
+  it('matches no camp name, so an unmarked restatement stays unattributed', () => {
+    expect(metricsIn(transcript, []).unattributedPairs).toBe(metricsIn(transcript, ['grower']).unattributedPairs);
+    expect(metricsIn(transcript, []).unattributedPairs).toBeGreaterThan(0);
   });
 });

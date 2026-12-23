@@ -83,7 +83,7 @@ describe('sanitizeSynthesisReaderText', () => {
   it('cleans every reader field, WARNs once per field, and never touches the structural id fields', () => {
     warn.mockClear();
     const d = data() as Record<string, any>;
-    const n = sanitizeSynthesisReaderText(d, warn);
+    const n = sanitizeSynthesisReaderText(d, BUILTIN_AI_CONTEXT, warn);
     expect(n).toBeGreaterThanOrEqual(8);
     expect(warn).toHaveBeenCalledTimes(n);
     expect(String(warn.mock.calls[0][1])).toContain('topic_resolution.where_it_landed');
@@ -98,7 +98,7 @@ describe('sanitizeSynthesisReaderText', () => {
   });
   it('is a no-op on clean data (returns 0, no WARN)', () => {
     warn.mockClear();
-    expect(sanitizeSynthesisReaderText({ preferences: [{ conflict: 'A clean question?', rationale: 'Good reasons.' }] }, warn)).toBe(0);
+    expect(sanitizeSynthesisReaderText({ preferences: [{ conflict: 'A clean question?', rationale: 'Good reasons.' }] }, BUILTIN_AI_CONTEXT, warn)).toBe(0);
     expect(warn).not.toHaveBeenCalled();
   });
 });
@@ -179,7 +179,7 @@ describe('a cut-off Phase 1 fails the synthesis, and Phase 3 never runs on the t
 
   it('a model whose ceiling is unknown sends no budget and, when cut, still fails the phase', async () => {
     const generate = vi.fn(async () => cut);
-    await expect(runSynthesisPhases({ ...INPUT, model: 'groq-openai-gpt-oss-120b' } as never, generate as never)).rejects.toThrow(/cut off/);
+    await expect(runSynthesisPhases({ camps: BUILTIN_AI_CONTEXT, ...INPUT, model: 'groq-openai-gpt-oss-120b' } as never, generate as never)).rejects.toThrow(/cut off/);
     expect(generate).toHaveBeenCalledTimes(1);
     expect(generate.mock.calls[0][2]).toBeUndefined();
   });
@@ -218,7 +218,7 @@ describe('survivors named by Quality on #6747 (p/132#297)', () => {
     const t = 'Two  spaces   and\na newline stay exactly as they were.';
     expect(cleanReaderText(t)).toEqual({ text: t, changed: false, reasons: [] });
     const d: Record<string, unknown> = { preferences: [{ conflict: '', rationale: 5, what_would_change_this: null }] };
-    expect(sanitizeSynthesisReaderText(d)).toBe(0);
+    expect(sanitizeSynthesisReaderText(d, BUILTIN_AI_CONTEXT)).toBe(0);
     expect(d.preferences).toEqual([{ conflict: '', rationale: 5, what_would_change_this: null }]);
   });
 
@@ -233,7 +233,7 @@ describe('survivors named by Quality on #6747 (p/132#297)', () => {
       areas_of_disagreement: [{ point: leak }],
     } as Record<string, any>;
     const warn = vi.fn();
-    const n = sanitizeSynthesisReaderText(d, warn);
+    const n = sanitizeSynthesisReaderText(d, BUILTIN_AI_CONTEXT, warn);
     expect(n).toBe(13);
     expect(warn).toHaveBeenCalledTimes(13);
     const clean = "Real content here. The Skeptic's claim attacks the Safetyist's claim.";
@@ -263,17 +263,17 @@ describe('a disagreement id keeps the displayed dispute label (t/1907, Design p/
   });
   it('writes "dispute D{n}" with the displayed label when the id maps to a row, and "that dispute" otherwise', () => {
     const s = synth();
-    sanitizeSynthesisReaderText(s);
+    sanitizeSynthesisReaderText(s, BUILTIN_AI_CONTEXT);
     expect(s.preferences[0].rationale).toBe('See dispute D2, and dispute D1, but not that dispute.');
   });
   it('a second pass changes nothing, the label it wrote is not read as an id', () => {
     const s = synth();
-    sanitizeSynthesisReaderText(s);
-    expect(sanitizeSynthesisReaderText(s)).toBe(0);
+    sanitizeSynthesisReaderText(s, BUILTIN_AI_CONTEXT);
+    expect(sanitizeSynthesisReaderText(s, BUILTIN_AI_CONTEXT)).toBe(0);
   });
   it('leaves the structural ids alone', () => {
     const s = synth();
-    sanitizeSynthesisReaderText(s);
+    sanitizeSynthesisReaderText(s, BUILTIN_AI_CONTEXT);
     expect(s.areas_of_disagreement.map(d => d.id)).toEqual(['d1', 'x', 'D3']);
   });
 });
@@ -314,7 +314,7 @@ describe('the synthesis view cleans stored text at read time (t/1922)', () => {
   });
   it('a view of the stored synthesis equals a view of the already cleaned one (idempotent)', () => {
     const once = stored();
-    sanitizeSynthesisReaderText(once as never);
+    sanitizeSynthesisReaderText(once as never, BUILTIN_AI_CONTEXT);
     expect(text(view(stored()))).toBe(text(view(once)));
   });
 });
@@ -348,7 +348,7 @@ describe('read-time cleaner survivors (Quality pins 1, 2, 4 and the unknown clai
         areas_of_disagreement: [],
         preferences: [{ conflict: LEAKED[0], rationale: 'C9 is stronger than C3.', what_would_change_this: 'If C3 holds.' }],
       };
-      const expected = sanitizeSynthesisReaderText(structuredClone(s) as never);
+      const expected = sanitizeSynthesisReaderText(structuredClone(s) as never, BUILTIN_AI_CONTEXT);
       expect(expected).toBe(3);
       buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: s, debaters: ['safetyist', 'skeptic'] });
       const warns = record.mock.calls.map(c => c[0]).filter(e => e.level === 'warn');
@@ -359,7 +359,7 @@ describe('read-time cleaner survivors (Quality pins 1, 2, 4 and the unknown clai
   });
   it('a claimant that is not a known camp reads as its raw id in the cleaned wording', () => {
     const s = { argument_map: [{ claim_id: 'C9', claimant: 'mystery-camp' }], areas_of_disagreement: [], preferences: [{ conflict: 'Q?', rationale: 'C9 holds.', what_would_change_this: 'x' }] };
-    expect(sanitizeSynthesisReaderText(s as never)).toBe(1);
+    expect(sanitizeSynthesisReaderText(s as never, BUILTIN_AI_CONTEXT)).toBe(1);
     expect((s.preferences[0] as { rationale: string }).rationale).toBe("The mystery-camp's claim holds.");
   });
 });
@@ -370,7 +370,7 @@ describe('dispute label idempotency and registry guards (Quality pins on #6787)'
     expect(c).toEqual({ text: 'See dispute D2 for the details.', changed: false, reasons: [] });
     const warn = vi.fn();
     const s = { areas_of_disagreement: [{ id: 'd1', point: 'First?' }], preferences: [{ conflict: 'First?', rationale: 'See dispute D1.', what_would_change_this: 'x' }] };
-    expect(sanitizeSynthesisReaderText(s as never, warn)).toBe(0);
+    expect(sanitizeSynthesisReaderText(s as never, BUILTIN_AI_CONTEXT, warn)).toBe(0);
     expect(warn).not.toHaveBeenCalled();
   });
   it('pin 2: only the exact "dispute " prefix protects a label: "disputes D2" and "dispute  D2" are still ids', () => {
@@ -383,7 +383,7 @@ describe('dispute label idempotency and registry guards (Quality pins on #6787)'
       areas_of_disagreement: [{ id: 'd1', point: null }, { id: 'd2', point: 5 }, { id: 'd3', point: 'Real?' }],
       preferences: [{ conflict: 'Real?', rationale: 'See d3 and d1.', what_would_change_this: 'x' }],
     };
-    expect(() => sanitizeSynthesisReaderText(s as never)).not.toThrow();
+    expect(() => sanitizeSynthesisReaderText(s as never, BUILTIN_AI_CONTEXT)).not.toThrow();
     expect((s.preferences[0] as { rationale: string }).rationale).toBe('See dispute D1 and that dispute.');
   });
 });

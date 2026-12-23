@@ -27,3 +27,25 @@ describe('restatement rates in the calibration data point', () => {
     expect(dp.unattributed_restatement_rate).toBeNull();
   });
 });
+
+describe('the restatement marker on another topic (t/2879, TL review of #8351)', () => {
+  // The second sentence says "users" but names no camp, so it is an unattributed restatement unless the reader's `user` seat is read as a camp name.
+  const transcript = [
+    { type: 'statement', speaker: 'grower', taxonomy_refs: [], content: 'Metered water pricing protects household users from shortages during long summer droughts.' },
+    { type: 'statement', speaker: 'broker', taxonomy_refs: [], content: 'Household users are protected from long summer drought shortages by metered water pricing.' },
+  ];
+  const other = (active_povers: string[]) => ({ ...session(transcript), topic_id: 'orchard-trade', active_povers }) as unknown as DebateSession;
+
+  it('a reader\'s user seat is not a camp name', () => {
+    const dp = extractCalibrationData(other(['grower', 'broker', 'user']), 'local');
+    expect(dp.unattributed_restatement_rate).toBe(50);
+  });
+  it('with no seated camps the rate is not a false 0', () => {
+    expect(extractCalibrationData(other(['user']), 'local').unattributed_restatement_rate).toBe(50);
+  });
+  it('a seated camp name in the sentence attributes it', () => {
+    const named = [transcript[0], { ...transcript[1], content: 'Like the grower, household users are protected from long summer drought shortages by metered water pricing.' }];
+    const dp = extractCalibrationData({ ...other(['grower', 'broker']), transcript: named } as unknown as DebateSession, 'local');
+    expect(dp.unattributed_restatement_rate).toBe(0);
+  });
+});

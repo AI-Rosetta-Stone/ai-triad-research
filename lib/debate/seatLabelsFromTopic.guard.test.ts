@@ -12,6 +12,8 @@ const MOVED = [
   'claimExtractionPipeline/gapAndDrift.ts',
   'claimExtractionPipeline/helpers.ts',
   'moderator.ts',
+  'synthesisReaderText.ts',
+  'restatementMetrics.ts',
   'synthesisPipeline.ts',
 ];
 describe('moved files do not read POVER_INFO', () => {

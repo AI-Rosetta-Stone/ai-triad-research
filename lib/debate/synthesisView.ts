@@ -627,7 +627,7 @@ function buildStrongestArguments(network: BuildSynthesisInput['argumentNetwork']
   return result.some(c => c.items.length > 0) ? result : [];
 }
 
-const readerSafeCache = new WeakMap<object, Rec>();
+const readerSafeCache = new WeakMap<object, { topicId: string; safe: Rec }>();
 
 /**
  * The synthesis as the reader should see it (t/1922, TL ruling t/1895): a stored synthesis written before the generation-time cleaner
@@ -635,13 +635,13 @@ const readerSafeCache = new WeakMap<object, Rec>();
  * runs here, on a COPY (the stored object is never changed or written back). The copy is memoised per stored object, so the cleaner runs once
  * per loaded synthesis and a second pass is a no-op; a WARN is recorded when it changed something.
  */
-function readerSafe(synthesis: Rec): Rec {
+function readerSafe(synthesis: Rec, camps: CampSlice): Rec {
   const hit = readerSafeCache.get(synthesis);
-  if (hit) return hit;
+  if (hit && hit.topicId === camps.id) return hit.safe;
   const copy = structuredClone(synthesis);
   let safe: Rec = synthesis;
   try {
-    const changed = sanitizeSynthesisReaderText(copy);
+    const changed = sanitizeSynthesisReaderText(copy, camps);
     if (changed > 0) {
       safe = copy;
       getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Synthesis view: cleaned reader text of ${changed} stored field(s) at read time (claim ids or pipeline meta-text); the stored synthesis is unchanged`, data: { fields: changed } });
@@ -649,7 +649,7 @@ function readerSafe(synthesis: Rec): Rec {
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: 'Synthesis view: the read-time reader-text cleaner failed, the stored text is shown as it is', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
   }
-  readerSafeCache.set(synthesis, safe);
+  readerSafeCache.set(synthesis, { topicId: camps.id, safe });
   return safe;
 }
 
@@ -668,7 +668,7 @@ function debatersOf(input: BuildSynthesisInput, ref: CampLabeler): CampRef[] {
 }
 
 export function buildSynthesisView(input: BuildSynthesisInput): SynthesisView {
-  const s: Rec = isRec(input.synthesis) ? readerSafe(input.synthesis) : {};
+  const s: Rec = isRec(input.synthesis) ? readerSafe(input.synthesis, input.camps) : {};
   const ref = campRefIn(input.camps);
   const debaters = debatersOf(input, ref);
   const tr: Rec = isRec(s.topic_resolution) ? s.topic_resolution : {};
