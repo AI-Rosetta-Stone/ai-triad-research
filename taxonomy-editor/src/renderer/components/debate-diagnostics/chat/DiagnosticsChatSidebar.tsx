@@ -790,7 +790,8 @@ function ChatInputBar({
 /** t/3054 (Security t/3051#8.D): published community diagnostics are a stranger's prompts, so they are never fed to the viewer's own model. */
 export function DiagnosticsChatSidebar(props: Props) {
   const { debate } = props;
-  if (debate && isPublishedCommunityCopy(debate) && Object.keys(debate.diagnostics?.entries ?? {}).length > 0) return null;
+  const published = (debate as { diagnostics_status?: unknown } | null)?.diagnostics_status === 'published';
+  if (debate && isPublishedCommunityCopy(debate) && (published || Object.keys(debate.diagnostics?.entries ?? {}).length > 0)) return null;
   return <DiagnosticsChat {...props} />;
 }
 

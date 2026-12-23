@@ -19,7 +19,8 @@ describe('noDiagnosticsReason (t/1323, t/1332)', () => {
     const copy = (diagnostics_status: string) => noDiagnosticsReason({ community_metadata: {}, diagnostics_status } as object).kind;
     expect(copy('not_published')).toBe('community');
     expect(copy('over_cap')).toBe('community-too-large');
-    expect(copy('published')).toBe('missing-entry');
+    expect(copy('published')).toBe('community-not-loaded');
+    expect(noDiagnosticsReason({ community_metadata: {}, diagnostics_status: 'published', diagnostics: { entries: { e1: {} } } } as object).kind).toBe('missing-entry');
   });
 
   it('a personal copy made from a community debate is not a community copy', () => {
