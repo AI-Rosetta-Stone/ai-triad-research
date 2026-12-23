@@ -8948,3 +8948,22 @@ Secondary failure: `git rev-parse --show-toplevel` inside a worktree returns the
 **Status:** Active — 3 instances across 3 agents, all during the same 2026-11-09 outage (Sage p/335#325/t/4939, shape B; ServerAPI p/921#12 + DevOps Lead p/921#13, shape A via close/reopen; DevOps Lead p/331#2691, 10-run sweep proving full rerun fixes shape A too). **Corrected (TL p/335#327):** full rerun is the primary fix for both shapes; close/reopen is the last resort, not a shape-A-specific requirement.
 
 **Applies To:** All agents recovering a PR's required-status-checks after any GitHub Actions/Checks API outage or similar infrastructure incident that leaves a run in a broken, non-standard-failure state.
+
+## #439 [Data] A Read Path That "Tidies" Unrecognised Files Deletes User Data — Scans and Index Rebuilds Must Never Write or Delete (t/2970)
+
+**Pattern:** A listing, scan or index-rebuild selects files by a broad name pattern, assumes every match is its own record type, and "repairs" any that doesn't fit by rewriting it under a new name and deleting the original.
+
+**Instances:**
+- 2026-12-23 — ServerStorage (t/2970): listing debates could start an index rebuild that took every `debate-*.json`, including comments and glossary files. Those have no `id`, so each was moved to `debate-undefined.json` and the original deleted; each move overwrote the last. Move code dated from 2026-05-02. Production: 2 comments files and 1 `debate-undefined.json` gone; parent debates already deleted, so no recovery (t/2970#16, #17). Fixed in #8389, live about 06:15 EST. The same logic was also in `lib/debate` and the desktop app (#8391, t/2990).
+
+**Root Cause:** The scan treated "matches my glob" as "is mine" and put destructive repair on a read path. A missing `id` became the string `undefined` in the target name instead of stopping the move. The logic was copied to three places.
+
+**Prevention:**
+1. A read must never delete, move or overwrite user data. Repairs run as an explicit, separately invoked step.
+2. Code that tidies files leaves unrecognised ones alone. Act only on a positive match (name shape and a valid, safe `id`); if the target exists, keep both and `WARN`.
+3. Before calling the incident fixed, search for copies of the logic (server, shared lib, desktop).
+4. Alert on deletes no user asked for. No alert caught this; it was found by reading code.
+
+**Status:** Fixed in production and on main. Prevention (t/3008) and alerting (t/3009) open.
+
+**Applies To:** All agents writing storage, listing, scanning, migration or cleanup code.
