@@ -12,12 +12,21 @@ const RUNNER_MEMORY = parseFloat(process.env.RUNNER_MEMORY || '4');
 const RUNNER_LABELS = process.env.RUNNER_LABELS || 'self-hosted,aci';
 const GITHUB_OWNER = process.env.GITHUB_OWNER || 'AI-Rosetta-Stone';
 const GITHUB_REPO = process.env.GITHUB_REPO || 'ai-triad-research';
-const WEBHOOK_SECRET = process.env.GITHUB_RUNNER_WEBHOOK_SECRET;
 const GITHUB_PAT = process.env.GITHUB_RUNNER_PAT;
 
-function verifySignature(payload, signature) {
-  if (!WEBHOOK_SECRET || !signature) return false;
-  const expected = 'sha256=' + createHmac('sha256', WEBHOOK_SECRET)
+// t/2997 (Security): a value an attacker can guess is not a secret. An unresolved Key Vault reference leaves its own literal text as the
+// setting's value, and an older template stored 'not-configured'; this repo is public, so both are known.
+function isPlaceholder(value) {
+  return !value || value === 'not-configured' || value.startsWith('@Microsoft.KeyVault(');
+}
+
+function isUsableWebhookSecret(value) {
+  return !isPlaceholder(value) && value.length >= 32;
+}
+
+function verifySignature(secret, payload, signature) {
+  if (!signature) return false;
+  const expected = 'sha256=' + createHmac('sha256', secret)
     .update(payload)
     .digest('hex');
   try {
@@ -35,7 +44,7 @@ function containerName(jobId) {
 }
 
 async function createRunner(jobId, runId, context) {
-  if (!SUBSCRIPTION_ID || !GITHUB_PAT) {
+  if (!SUBSCRIPTION_ID || isPlaceholder(GITHUB_PAT)) {
     context.error('Missing AZURE_SUBSCRIPTION_ID or GITHUB_RUNNER_PAT');
     return;
   }
@@ -126,12 +135,13 @@ app.http('github-webhook', {
     const body = await request.text();
     const signature = request.headers.get('x-hub-signature-256');
 
-    if (!WEBHOOK_SECRET) {
-      context.error('GITHUB_RUNNER_WEBHOOK_SECRET not configured — rejecting all requests (fail-closed)');
+    const secret = process.env.GITHUB_RUNNER_WEBHOOK_SECRET;
+    if (!isUsableWebhookSecret(secret)) {
+      context.error('GITHUB_RUNNER_WEBHOOK_SECRET is unset, a placeholder, an unresolved Key Vault reference or shorter than 32 characters; rejecting all requests (fail-closed)');
       return { status: 500, body: 'Webhook secret not configured' };
     }
 
-    if (!verifySignature(body, signature)) {
+    if (!verifySignature(secret, body, signature)) {
       context.warn('Invalid webhook signature');
       return { status: 401, body: 'Invalid signature' };
     }

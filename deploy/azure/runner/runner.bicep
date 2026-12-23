@@ -65,11 +65,16 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
 }
 
 // ── Key Vault secrets for runner credentials ──
+// t/2997: with the runner enabled the deploy REFUSES a missing or placeholder credential. No fallback text is ever stored: the repo is
+// public, so a stored placeholder would be a known webhook secret, and a redeploy without the parameter would overwrite a real one.
+var webhookSecretChecked = enabled && length(githubRunnerWebhookSecret) < 32 ? fail('t/2997: githubRunnerWebhookSecret must be at least 32 characters when the runner is enabled. Pass the webhook secret to the deploy.') : githubRunnerWebhookSecret
+var patChecked = enabled && (empty(githubRunnerPat) || githubRunnerPat == 'not-configured') ? fail('t/2997: githubRunnerPat is required when the runner is enabled. Pass the runner PAT to the deploy.') : githubRunnerPat
+
 resource patSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (enabled) {
   parent: keyVault
   name: 'github-runner-pat'
   properties: {
-    value: !empty(githubRunnerPat) ? githubRunnerPat : 'not-configured'
+    value: patChecked
   }
 }
 
@@ -77,7 +82,7 @@ resource webhookSecretKv 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (en
   parent: keyVault
   name: 'github-runner-webhook-secret'
   properties: {
-    value: !empty(githubRunnerWebhookSecret) ? githubRunnerWebhookSecret : 'not-configured'
+    value: webhookSecretChecked
   }
 }
 
