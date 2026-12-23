@@ -105,6 +105,10 @@ All 48 suites in `tests/` are tagged. Use `Invoke-Pester ./tests/ -Tag <tag>`:
 
 Note: summary-pipeline tests live under `ingestion`, not a "summary" tag.
 
+### Marking a test that needs the AI data (`ai-pack`, t/2802)
+
+The platform's CI runs on fixture packs and fetches no AI data. A Pester `Describe` that needs the AI topic's real data (`ai-triad-data`) carries the tag `ai-pack`, dot-sources `tests/AIPack.Helpers.ps1`, and starts each `It` with `$root = Use-AIPackData; if (-not $root) { return }`. `Use-AIPackData` returns the data root; with no data it skips the test, naming the tag; with `AI_TRIAD_REQUIRE_DATA=1` (the 'AI pack compatibility' job sets it) it fails instead. Any other value of the variable is an error. The platform run excludes the tag: `Invoke-Pester ./tests/ -ExcludeTag ai-pack`. The alternative is isolating the data root (`DataRootIsolation.Helpers.ps1`). `tests/AIPackTag.Tests.ps1` fails when a test file reaches the real data root with neither; today's files are on `tests/baselines/ai-pack-untagged.txt`, which may only shrink.
+
 ## CI Pipeline (`.github/workflows/ci.yml`)
 
 Four jobs on push/PR to main:

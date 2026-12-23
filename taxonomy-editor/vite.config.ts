@@ -13,6 +13,17 @@ import { assetsInlineLimit } from './scripts/vite-asset-inline.ts';
 const require = createRequire(import.meta.url);
 const isWeb = process.env.VITE_TARGET === 'web';
 
+// t/2808: the AI-pack compatibility run (AI_TRIAD_AIPACK_RUN=1, with AI_TRIAD_REQUIRE_DATA=1) runs ONLY the *.aipack.test.* files. The platform run
+// excludes none of them until the compatibility job exists (t/2811 adds the excludes with its job), so ci-gate coverage does not drop.
+const AIPACK_RUN = process.env.AI_TRIAD_AIPACK_RUN === '1';
+/** Marked files in directories the platform globs leave out (their other tests need ai-triad-data); the compatibility run adds them (scripts/__tests__/aipackCollection.test.ts). */
+const AIPACK_ONLY_GLOBS = ['../../../lib/dictionary/**/*.aipack.test.ts', '../../../lib/translation/**/*.aipack.test.ts'];
+/** In the compatibility run, the wildcard test globs become their *.aipack.test.* form and the named-file entries drop out; otherwise the list is unchanged. */
+function platformOrAiPack(globs: string[]): string[] {
+  if (!AIPACK_RUN) return globs;
+  return [...globs.filter((g) => /\*\.test\./.test(g)).map((g) => g.replace(/\*\.test\./, '*.aipack.test.')), ...AIPACK_ONLY_GLOBS];
+}
+
 // ── Renderer Node-builtin externalization gate (t/2551) ──────────────────────
 // lib/debate/ (and other lib/*) is shared between Node (server/CLI/main) and the
 // renderer. When a renderer-reachable module imports a Node built-in, Vite/rolldown
@@ -248,7 +259,7 @@ export default defineConfig({
   test: {
     // t/1995: local runs use at most 4 workers so several agents' suites do not pin every core; CI (CI=true) keeps vitest's default.
     maxWorkers: process.env.CI ? undefined : 4,
-    include: [
+    include: platformOrAiPack([
       '**/*.test.{ts,tsx}',
       '../main/**/*.test.ts',
       '../server/__tests__/**/*.test.ts',
@@ -287,7 +298,7 @@ export default defineConfig({
       '../../../lib/linkTargets/**/*.test.ts', // t/2073 — link-target registries (add/reverse/search, fixture-based; TL p/10#1153)
       '../../../lib/*.test.ts',
       // translation tests excluded — depend on ai-triad-data dictionary not available in CI
-    ],
+    ]),
     globals: false,
     environment: 'jsdom',
     // future-clock-setup.ts (t/4279) is a no-op unless FUTURE_CLOCK_OFFSET_DAYS is set —

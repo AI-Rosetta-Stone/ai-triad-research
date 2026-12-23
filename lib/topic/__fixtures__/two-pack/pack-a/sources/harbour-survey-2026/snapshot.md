@@ -1,0 +1,3 @@
+# Harbour and Fishing Cooperative Survey
+
+A survey of harbour masters and fishing cooperatives along the northern coast asked what changed after tidal arrays were installed. Most respondents reported little change in daily work, a minority reported silting at one landing, and several asked for monitoring data to be published each season so that claims could be checked. The survey was voluntary and the response rate was modest, so the report treats its answers as testimony to be weighed, not as a measurement. It lists the questions asked, the number of replies to each, and the free-text comments in full, so a reader can see what was said and how often.

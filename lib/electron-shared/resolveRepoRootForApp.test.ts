@@ -1,3 +1,4 @@
+// aipack-exempt: mocks fs to find .aitriad.json; it reads no real AI data (t/2803)
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';

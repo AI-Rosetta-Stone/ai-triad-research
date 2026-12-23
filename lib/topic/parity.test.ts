@@ -160,14 +160,7 @@ describe.each(MANIFESTS)('parity: %s', (_label, manifest) => {
     if (fileMapKind(src) === 'context') return;
     for (const c of ctx.camps) expect(src, `taxonomyLoader.ts does not read ${c.taxonomyFile} (manifest camps[${c.key}].taxonomyFile)`).toContain(`'${c.taxonomyFile}'`);
   });
-
-  it('every file the manifest names under the taxonomy directory exists in the AI data repository when it is checked out', () => {
-    const root = process.env.AI_TRIAD_DATA_ROOT ?? path.join(REPO, '..', 'ai-triad-data');
-    const dir = path.join(root, ...manifest.topic.taxonomyDir.split('/'));
-    if (!fs.existsSync(dir)) return; // the data repository is not available (CI): the other assertions still run
-    const names = [...ctx.camps.map((c) => c.taxonomyFile), manifest.situations.file, ...(ctx.policyActionsFile() ? [manifest.modules.policyActions.enabled ? manifest.modules.policyActions.file : ''] : [])];
-    for (const n of names) expect(fs.existsSync(path.join(dir, n)), `${manifest.topic.taxonomyDir}/${n} is named by the manifest but is not in the data repository`).toBe(true);
-  });
+  // 'every file the manifest names under the taxonomy directory exists in the AI data repository': parity.aipack.test.ts (needs the data; t/2803).
 });
 
 describe('the parity test itself bites', () => {

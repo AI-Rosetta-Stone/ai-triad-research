@@ -37,6 +37,8 @@
       "@lib/inquiry": ["../lib/inquiry/index.ts"],
       "@lib/inquiry/*": ["../lib/inquiry/*"],
       "@lib/topic/*": ["../lib/topic/*"],
+      // t/2808: lib/test-support/aiPackData.ts (imported by validation.aipack.test.ts) imports vitest from under ../lib, which has no node_modules of its own
+      "vitest": ["./node_modules/vitest"],
       "@lib/entities/*": ["../lib/entities/*"],
       "@lib/policy/*": ["../lib/policy/*"],
       "@lib/sourceIndex/*": ["../lib/sourceIndex/*"],
