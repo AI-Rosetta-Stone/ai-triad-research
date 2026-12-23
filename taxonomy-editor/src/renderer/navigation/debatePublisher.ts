@@ -5,6 +5,8 @@
 // Share with Community (useShareToCommunity: submitItem('debate', debate)). Registered here, like povShareProvider, so the bar asks the registry and
 // imports no debate-workspace component. A signed-in admin's submission is approved at once (published); everyone else's goes to review.
 
+import { DIAGNOSTICS_TOO_LARGE } from '../bridge/submitTypes';
+import { askDebateSubmit, hasDebateDiagnostics } from '../components/shared/debateSubmit';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { stripRestorePoint } from '@lib/debate/restorePoint';
 import { useCommunityStore } from '../hooks/useCommunityStore';
@@ -41,17 +43,21 @@ function refreshAfterAlreadyPublished(debateId: string): void {
   reload('the community list', () => useCommunityStore.getState().fetchDebates());
 }
 
-async function publishDebate(debateId: string): Promise<string> {
+async function publishDebate(debateId: string): Promise<string | null> {
   const debate = useDebateStore.getState().activeDebate;
   if (!debate || debate.id !== debateId) throw new Error('This debate is not open any more.');
   const community = useCommunityStore.getState();
+  const isAdmin = !isDesktop() && useFeatureFlagStore.getState().flags['permission-admin-features'] === true;
+  const choice = await askDebateSubmit({ title: debate.title, isAdmin, hasDiagnostics: hasDebateDiagnostics(debate) }); // t/3055
+  if (!choice) return null;
   try {
-    const submissionId = await community.submitItem('debate', stripRestorePoint(debate)); // t/2473: the restore point carries deleted text
+    const { note, ...options } = choice;
+    const { submissionId, diagnostics_status } = await community.submitItem('debate', stripRestorePoint(debate), note, options); // t/2473: the restore point carries deleted text
     getGlobalRecorder()?.record({ type: 'lifecycle', component: 'location-bar', level: 'info', message: 'community.submit.ok', data: { debateId, submissionId } });
-    const isAdmin = !isDesktop() && useFeatureFlagStore.getState().flags['permission-admin-features'] === true;
-    if (!isAdmin) return 'Submitted for review';
+    const tooLarge = diagnostics_status === 'over_cap';
+    if (!isAdmin) return tooLarge ? DIAGNOSTICS_TOO_LARGE : 'Submitted for review';
     await community.approveSubmission(submissionId);
-    return 'Published to the community';
+    return tooLarge ? 'Published to the community without diagnostics: they were too large.' : 'Published to the community';
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'location-bar', level: 'error', message: 'Failed to submit debate to community',

@@ -50,20 +50,20 @@ function ConfirmDialog({ title, copy, busy, onCancel, onConfirm }: { title: stri
   );
 }
 
-export function SubmitToCommunityProvider<T>({ enabled, isAdmin, anonymous, noun, getTitle, onSubmit, toast, children }: {
-  enabled: boolean; noun?: string; isAdmin: boolean; anonymous: boolean; getTitle: (row: T) => string; onSubmit: (row: T) => void | Promise<void>;
+/** `ownDialog` (t/3055, debates): onSubmit asks with its own dialog, so none is shown here. It answers false when the person cancels (no toast),
+ *  or a message to toast instead of the usual success line. */
+export function SubmitToCommunityProvider<T>({ enabled, isAdmin, anonymous, noun, getTitle, onSubmit, toast, children, ownDialog }: {
+  enabled: boolean; noun?: string; isAdmin: boolean; anonymous: boolean; getTitle: (row: T) => string; onSubmit: (row: T) => unknown; ownDialog?: boolean;
   toast: (msg: string, ms?: number) => void; children: ReactNode;
 }) {
   const [pending, setPending] = useState<T | null>(null);
   const [busy, setBusy] = useState(false);
   const copy = submitCopy(isAdmin, noun);
-  const request = useCallback((row: unknown) => setPending(row as T), []);
-  const confirm = async () => {
-    if (pending === null || busy) return;
+  const run = async (row: T) => {
     setBusy(true);
     try {
-      await onSubmit(pending);
-      toast(copy.success);
+      const outcome = await onSubmit(row);
+      if (outcome !== false) toast(typeof outcome === 'string' ? outcome : copy.success);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'library-submit', level: 'error', message: 'Submit to the community failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       toast(submitErrorText(err), ERROR_TOAST_MS);
@@ -71,11 +71,15 @@ export function SubmitToCommunityProvider<T>({ enabled, isAdmin, anonymous, noun
     setBusy(false);
     setPending(null);
   };
+  const confirm = () => { if (pending !== null && !busy) void run(pending); };
+  const runRef = useRef(run);
+  runRef.current = run;
+  const request = useCallback((row: unknown) => { if (ownDialog) void runRef.current(row as T); else setPending(row as T); }, [ownDialog]);
   const value = useMemo<Ctx>(() => ({ request, guest: anonymous, toast }), [request, anonymous, toast]);
   return (
     <SubmitCtx.Provider value={enabled ? value : null}>
       {children}
-      {enabled && pending !== null && <ConfirmDialog title={getTitle(pending)} copy={copy} busy={busy} onCancel={() => { if (!busy) setPending(null); }} onConfirm={() => void confirm()} />}
+      {enabled && pending !== null && <ConfirmDialog title={getTitle(pending)} copy={copy} busy={busy} onCancel={() => { if (!busy) setPending(null); }} onConfirm={confirm} />}
     </SubmitCtx.Provider>
   );
 }

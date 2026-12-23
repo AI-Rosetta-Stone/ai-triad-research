@@ -59,7 +59,7 @@ export interface PlacePublisher {
   /** t/2467: true when the open item came from the community (is one, or is a copy of one): it is never published again, so the bar offers Copy link only. */
   fromCommunity?(): boolean;
   /** Runs the step and returns the toast text ('Submitted for review', 'Published to the community'). Throws with a readable message on failure. */
-  publish(): Promise<string>;
+  publish(): Promise<string | null>; // null: the person cancelled (t/3055)
 }
 
 type PlacePublisherFactory = (place: PlaceInfo) => PlacePublisher | null;

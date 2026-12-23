@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { SubmitOptions, SubmitResult } from '../bridge/submitTypes';
 import { create } from 'zustand';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -86,7 +87,7 @@ interface CommunityStore {
   fetchOpeds: () => Promise<void>;
   fetchInquiries: () => Promise<void>;
   fetchSubmissions: (status?: string) => Promise<void>;
-  submitItem: (type: 'chat' | 'debate' | 'oped' | 'inquiry', data: unknown, note?: string) => Promise<string>;
+  submitItem: (type: 'chat' | 'debate' | 'oped' | 'inquiry', data: unknown, note?: string, options?: SubmitOptions) => Promise<SubmitResult>;
   copyItem: (type: 'chats' | 'debates' | 'opeds' | 'inquiries', communityId: string) => Promise<string>;
   removeItem: (type: 'chats' | 'debates' | 'opeds' | 'inquiries', id: string, reason?: string) => Promise<void>;
   /** Admin rename (t/4898) — distinct from My-row rename (`InquiryTab`'s `onRename` etc.), which
@@ -185,7 +186,7 @@ export const useCommunityStore = create<CommunityStore>((set) => ({
     }
   },
 
-  submitItem: async (type, data, note) => {
+  submitItem: async (type, data, note, options) => {
     const base = getCommunityBaseUrl();
     if (isElectronMode()) {
       // Electron renderer fetch to the remote server is blocked by browser CORS
@@ -194,11 +195,9 @@ export const useCommunityStore = create<CommunityStore>((set) => ({
       if (!base) {
         throw new Error('Community server URL not configured. Set it in Settings to share debates.');
       }
-      const result = await api.communitySubmit(base, { type, data, note });
-      return result.submissionId;
+      return api.communitySubmit(base, { type, data, note, ...options });
     }
-    const result = await bridgePost<{ submissionId: string }>(`${base}/api/community/submit`, { type, data, note });
-    return result.submissionId;
+    return bridgePost<SubmitResult>(`${base}/api/community/submit`, { type, data, note, ...options });
   },
 
   copyItem: async (type, communityId) => {

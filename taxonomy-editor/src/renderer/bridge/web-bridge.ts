@@ -1227,7 +1227,7 @@ const rawApi: AppAPI = {
   // Community Library
   listCommunityChats: () => get<unknown[]>('/api/community/chats').catch(bridgeWarn('listCommunityChats failed', [])),
   listCommunityDebates: () => get<unknown[]>('/api/community/debates').catch(bridgeWarn('listCommunityDebates failed', [])),
-  submitToCommunity: (type, itemData, note) => post('/api/community/submit', { type, data: itemData, note }),
+  submitToCommunity: (type, itemData, note, options) => post('/api/community/submit', { type, data: itemData, note, ...options }),
   copyFromCommunity: (type, communityId) => post('/api/community/copy', { type, communityId }),
   loadCommunityDebateSession: (id) => get(`/api/community/debates/${encodeURIComponent(id)}`),
   loadCommunityOpEd: (id) => get<OpEdSet>(`/api/community/opeds/${encodeURIComponent(id)}`),

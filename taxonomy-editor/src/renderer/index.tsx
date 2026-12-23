@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { DebateSubmitDialogHost } from './components/shared/DebateSubmitDialog';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
@@ -66,6 +67,7 @@ if (resolvedTopic.kind === 'error') {
       <TopicProvider topic={resolvedTopic.context}>
         <CampColorTokens />{/* t/2728: the camp colour tokens, from the topic's palette slots */}
         {publicView ?? <App />}
+        {!publicView && <DebateSubmitDialogHost />}{/* t/3055: the one debate submit dialog, for every window */}
       </TopicProvider>
     </StrictMode>,
   );
