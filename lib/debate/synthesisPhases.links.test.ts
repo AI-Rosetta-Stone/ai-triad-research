@@ -6,6 +6,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { runSynthesisPhases } from './synthesisPhases.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 
 const extract = (questions: unknown[]) => JSON.stringify({
   areas_of_agreement: [],
@@ -27,7 +28,7 @@ async function run(questions: unknown[], prefs: unknown[]) {
     if (/Evaluate/.test(label)) return evaluate(prefs);
     return JSON.stringify({ argument_map: [{ claim_id: 'C1', claim: 'x', claimant: 'skeptic' }] });
   });
-  const { data } = await runSynthesisPhases({ topic: 'Q?', transcript: 't' }, generate, undefined, warn);
+  const { data } = await runSynthesisPhases({ camps: BUILTIN_AI_CONTEXT, topic: 'Q?', transcript: 't' }, generate, undefined, warn);
   return { data, prompts, warn };
 }
 

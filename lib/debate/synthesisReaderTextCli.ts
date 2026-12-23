@@ -18,6 +18,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { sanitizeSynthesisReaderText } from './synthesisReaderText.js';
+import { checkSessionTopic } from './sessionTopic.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 
 type Rec = Record<string, any>;
 
@@ -67,12 +69,14 @@ function noteHealth(scan: DebateScan, s: Rec, d: Rec): void {
 /** Scans one parsed debate; with `clean` true the debate is cleaned IN MEMORY (the caller decides whether to write it). */
 export function scanDebate(d: Rec, clean: boolean): DebateScan {
   const scan: DebateScan = { id: String(d.id ?? ''), fieldsChanged: 0, contentReplacements: 0, contentNotFound: 0, degradedPhases: [], emptyPhase1WithPreferences: false, phase1RawUnparseable: false };
+  // t/2879: this tool cleans AI-topic debates; a debate of another topic is left as it is (checkSessionTopic records the WARN).
+  if (!checkSessionTopic(d as { id?: string; topic_id?: string }, BUILTIN_AI_CONTEXT.id, 'synthesisReaderTextCli').ok) return scan;
   for (const e of (d.transcript ?? []) as Rec[]) {
     const s = e?.metadata?.synthesis as Rec | undefined;
     if (!s) continue;
     const target = clean ? s : JSON.parse(JSON.stringify(s));
     const changes: { before: string; after: string }[] = [];
-    scan.fieldsChanged += sanitizeSynthesisReaderText(target, undefined, (before, after) => changes.push({ before, after }));
+    scan.fieldsChanged += sanitizeSynthesisReaderText(target, BUILTIN_AI_CONTEXT, undefined, (before, after) => changes.push({ before, after }));
     if (typeof e.content === 'string' && changes.length > 0) {
       const c = carryChangesIntoContent(e.content, changes);
       scan.contentReplacements += c.applied;

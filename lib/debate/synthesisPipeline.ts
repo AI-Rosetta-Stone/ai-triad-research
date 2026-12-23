@@ -71,6 +71,7 @@ export class SynthesisPipeline {
 
     const result = await runSynthesisPhases(
       {
+        camps: this.ctx.camps,
         topic: this.ctx.session.topic.final,
         transcript: fullTranscript,
         audience: this.ctx.config.audience,

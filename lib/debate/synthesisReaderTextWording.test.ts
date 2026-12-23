@@ -5,6 +5,7 @@
 // possessive or before 's piled possessives up ("The skeptic's the Skeptic's claim counter", "the Accelerationist's claim's trigger").
 import { describe, it, expect } from 'vitest';
 import { cleanReaderText, sanitizeSynthesisReaderText } from './synthesisReaderText.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 
 const CAMP: Record<string, string> = { C25: 'Skeptic', C28: 'Safetyist', C5: 'Accelerationist', C9: 'Safetyist', C3: 'Skeptic', C12: 'Skeptic' };
 const campOf = (id: string) => CAMP[id];
@@ -77,7 +78,7 @@ describe('a synthesis end to end', () => {
       policy_implications: [{ disagreement: 'C28b is contested.', implication: "If C25's cost holds, act (C28).", positions: [] }],
       preferences: [{ conflict: 'Q?', rationale: "The skeptic's C25 counter (C28b) holds.", what_would_change_this: "Proof that C28's cost is low.", prevails: 'C25', claim_ids: ['C25', 'C28b'] }],
     };
-    sanitizeSynthesisReaderText(s as never);
+    sanitizeSynthesisReaderText(s as never, BUILTIN_AI_CONTEXT);
     const out = JSON.stringify([s.policy_implications[0].disagreement, s.policy_implications[0].implication, s.preferences[0].rationale, s.preferences[0].what_would_change_this]);
     expect(out).not.toMatch(NO_ID);
     expect(s.preferences[0].prevails).toBe('C25');

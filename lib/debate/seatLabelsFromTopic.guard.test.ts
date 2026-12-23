@@ -12,6 +12,7 @@ const MOVED = [
   'claimExtractionPipeline/gapAndDrift.ts',
   'claimExtractionPipeline/helpers.ts',
   'moderator.ts',
+  'synthesisReaderText.ts',
   'restatementMetrics.ts',
   'synthesisPipeline.ts',
 ];
