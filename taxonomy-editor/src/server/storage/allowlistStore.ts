@@ -79,14 +79,18 @@ function parseEntries(text: string | null): AllowlistEntry[] {
 /**
  * Read the store fresh (no cache): the copy the phase names, then parsed. Used to populate the cache and, on the write path, as the read-modify-write base.
  * `forWrite`: distinguishes the two very different failure semantics:
- *   - read path (forWrite=false): fail-CLOSED to `[]` on ANY error (missing, corrupt, unreadable, an unreadable blob) with a WARN: denying access safely is always correct.
+ *   - read path (forWrite=false): fail-CLOSED to `[]` with a WARN, always: denying access safely is always correct. Nothing stored is `admin-allowlist-absent`; any error
+ *     (corrupt, unreadable, an unreadable blob) is `admin-allowlist-unreadable`, so that line means a real fault (t/2429#53).
  *   - write path (forWrite=true): a missing file is legitimately "no data yet" (`[]`: nothing to lose). A parse or read error is NOT safe to treat as `[]`: merging a mutation onto `[]`
  *     and persisting it would truncate a real allowlist to one entry. So the write path re-throws and the caller aborts.
  */
 async function readFresh(forWrite: boolean): Promise<{ entries: AllowlistEntry[]; read: StateRead | null }> {
   try {
     const read = await site().read(fileSide);
-    if (read.text === null && !forWrite) throw unreadable('no stored allowlist (missing file or blob)'); // a missing store fails closed with the WARN below (t/3497 requires it)
+    if (read.text === null && !forWrite) { // a missing store fails closed with a WARN of its own (t/3497 requires the WARN)
+      log.server.warn({ cause: 'admin-allowlist-absent' }, 'admin allowlist absent (no file or blob): the allowlist is empty (t/3497, t/2429)');
+      return { entries: [], read };
+    }
     return { entries: parseEntries(read.text), read };
   } catch (err) {
     if (forWrite) throw err;

@@ -215,7 +215,7 @@ describe('counters: the exit rule is readable (t/2426#9)', () => {
     await s.read(f); await s.read(f);
     expect(s.counters).toMatchObject({ writes: 3, dualWrites: 3, repairs: 0, mismatches: 0 });
     expect(s.counters.compares).toBeGreaterThanOrEqual(3);
-    expect(info).toHaveBeenCalledTimes(3);
+    expect(info.mock.calls.filter(c => (c[0] as { event?: string }).event === 'dualWrites')).toHaveLength(3);
     expect(warn.mock.calls.filter(c => String(c[1]).includes('repair') || String(c[1]).includes('dual'))).toEqual([]);
   });
   it('a read that finds drift is a repair (WARNed); a phase 3 write counts as a write only', async () => {

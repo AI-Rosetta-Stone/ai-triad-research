@@ -121,6 +121,9 @@ export class SiteStateStore {
     this.counts = { store: spec.name, phase: this.phase, noFallback: spec.noFallback === true, mismatches: 0, repairs: 0, fallbacks: 0, blobErrors: 0, conflicts: 0, fileWriteErrors: 0, writes: 0, compares: 0, dualWrites: 0 };
   }
 
+  /** The UTC day of this process's last "compare equal" line, so a quiet week still shows that reads compared. */
+  private compareEqualLoggedDay = '';
+
   get counters(): Readonly<StoreCounters> { return { ...this.counts }; }
   private blobName(key: string): string {
     if (!KEY.test(key)) throw phaseError(`the key "${key.slice(0, 40)}" is not a plain name`);
@@ -166,11 +169,20 @@ export class SiteStateStore {
     let blob: { text: string; etag: string } | null;
     try { blob = await this.port!.read(name); } catch (err) { /* telemetry — silent by design: counted and WARNed by this.event (ADR-003) */ this.event('blobErrors', 'the shadow read of the blob failed', err); return; }
     this.tally('compares');
-    if ((blob?.text ?? null) === fileText) return;
+    if ((blob?.text ?? null) === fileText) { this.noteCompareEqual(); return; }
     this.event('mismatches', 'the blob does not equal the file');
     if (this.spec.writer === 'operator') return; // an operator-written store is only reported: the blob may be the stricter copy (revocation order), never overwritten
     if (fileText === null) return; // a file that does not exist is never copied over a blob
     if (await this.repair(name, fileText, blob?.etag ?? null)) this.event('repairs', 'a read found the blob out of step and rewrote it from the file');
+  }
+
+  /** t/2429#50: zero mismatches proves nothing unless something compared. One INFO line naming the store, on the first equal compare of this process and then once per UTC day
+   *  (a process that lives for a week would otherwise show only one day). Both copies absent counts as equal. */
+  private noteCompareEqual(): void {
+    const day = new Date().toISOString().slice(0, 10);
+    if (day === this.compareEqualLoggedDay) return;
+    this.compareEqualLoggedDay = day;
+    log.server.info({ component: 'site-state', store: this.spec.name, phase: this.phase, event: 'compareEqual' }, `site-state '${this.spec.name}' compare: the blob equals the file`);
   }
 
   /** Makes the blob equal `text` against the version just read; one retry from a fresh read when another writer got there first. True when the blob ends up equal to `text` (written, or already equal), false when it could not be (counted). */
@@ -202,7 +214,7 @@ export class SiteStateStore {
     if (blob === null) {
       if (this.phase === 5) return { text: null, source: 'blob', tag: null };
       const fileText = await file.read();
-      if (fileText === null) return { text: null, source: 'blob', tag: null }; // nothing anywhere yet
+      if (fileText === null) { this.noteCompareEqual(); return { text: null, source: 'blob', tag: null }; } // nothing anywhere yet: the two copies agree (t/2429#53)
       this.event('mismatches', 'the blob is absent but the file has data');
       return this.blobFailed(file, 'the blob is absent but the file has data', fileText);
     }
