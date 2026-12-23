@@ -15,7 +15,8 @@ const countsOf = (c: ModelChanges): [string, number][] =>
   ([['added', c.added.length], ['removed', c.removed.length], ['re-pointed', c.retargeted.length], ['relabelled', c.relabelled.length]] as [string, number][])
     .filter(([, n]) => n > 0);
 
-const counted = (n: number): string => `${n} ${n === 1 ? 'model' : 'models'}`;
+// Exported so the Settings refresh-result rows reuse the same pluralisation (t/3023).
+export const counted = (n: number): string => `${n} ${n === 1 ? 'model' : 'models'}`;
 
 /** `7 models will be added, 7 removed, 2 relabelled`: only the non-zero parts, the noun on the first. */
 export function headlineFor(c: ModelChanges): string {
