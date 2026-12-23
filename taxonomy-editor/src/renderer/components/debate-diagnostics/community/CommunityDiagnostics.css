@@ -1,5 +1,5 @@
 /* t/3054: community diagnostics loading notice and the admin's pending preview. */
-.community-diag-notice { margin: var(--space-2, 8px) 0; color: var(--text-secondary); }
+.community-diag-notice { margin: 8px 0; color: var(--text-secondary); }
 .community-diag-preview { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .community-diag-preview-head { display: flex; justify-content: space-between; align-items: center; }
 .community-diag-split { display: flex; gap: 12px; min-height: 0; }
