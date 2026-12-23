@@ -279,12 +279,12 @@ export async function loadDebateSession(id: string): Promise<unknown> {
 /** For a completed debate (has a concluding turn) that lacks a calibration_log, extract +
  *  append the calibration data point. Never blocks the save. Extracted from
  *  saveDebateSession (t/1914). */
-function embedCalibrationIfCompleted(session: unknown): void {
+function embedCalibrationIfCompleted(session: unknown, topic: CampSlice): void {
   try {
     const s = session as { transcript?: { type: string }[]; calibration_log?: unknown };
     if (s?.transcript?.some(e => e.type === 'concluding') && !s.calibration_log) {
       const dataRoot = path.dirname(DEBATES_DIR);
-      const dataPoint = extractCalibrationData(session as Parameters<typeof extractCalibrationData>[0], 'local' as const);
+      const dataPoint = extractCalibrationData(session as Parameters<typeof extractCalibrationData>[0], 'local' as const, { camps: topic });
       s.calibration_log = dataPoint;
       appendCalibrationLog(dataPoint, dataRoot);
     }
@@ -391,7 +391,7 @@ async function saveLocked(rawId: unknown, caller: string, topic: CampSlice, comp
     const session = compose(readStoredDebateSync(filePath, onUnreadable));
     if (session === null) return false;
     // Embed calibration data for completed debates before saving (best-effort).
-    embedCalibrationIfCompleted(session);
+    embedCalibrationIfCompleted(session, topic);
 
     // Crash-safe persistence (t/1140): safe-serialize (circular/non-serializable fields fall
     // back to a sanitizing replacer and are logged) + atomic temp+rename so a crash mid-write

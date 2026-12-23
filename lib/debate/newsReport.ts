@@ -7,24 +7,13 @@
  * for feeding into newsReportPrompt().
  */
 
-import type { TranscriptEntry, ArgumentNetworkNode, ArgumentNetworkEdge, SpeakerId } from './types.js';
-import { POVER_INFO } from './types.js';
+import type { TranscriptEntry, ArgumentNetworkNode, ArgumentNetworkEdge } from './types.js';
+import type { CampSlice } from './campSlice.js';
 
 // ── Speaker label resolution ─────────────────────────────
 
-function journalisticLabel(speaker: string): string {
-  switch (speaker) {
-    case 'accelerationist': return 'Accelerationist advocates';
-    case 'safetyist': return 'Safety researchers';
-    case 'skeptic': return 'AI skeptics';
-    case 'moderator': return 'The moderator';
-    default: return speaker;
-  }
-}
-
-function shortLabel(speaker: string): string {
-  const info = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>];
-  return info?.label ?? speaker;
+function shortLabel(speaker: string, camps: CampSlice): string {
+  return camps.camps.find(c => c.key === speaker)?.label ?? speaker;
 }
 
 // ── Transcript highlights ────────────────────────────────
@@ -37,9 +26,10 @@ function shortLabel(speaker: string): string {
  */
 export function extractTranscriptHighlights(
   transcript: TranscriptEntry[],
-  anNodes?: ArgumentNetworkNode[],
+  anNodes: ArgumentNetworkNode[] | undefined,
+  camps: CampSlice,
 ): string {
-  const debaterSpeakers = new Set(['accelerationist', 'safetyist', 'skeptic']);
+  const debaterSpeakers = new Set<string>(camps.campKeys);
   const sections: string[] = [];
 
   // 1. Opening statements (first statement per debater)
@@ -50,13 +40,13 @@ export function extractTranscriptHighlights(
         !openings.has(entry.speaker)) {
       openings.set(entry.speaker, entry);
     }
-    if (openings.size >= 3) break;
+    if (openings.size >= debaterSpeakers.size) break;
   }
   if (openings.size > 0) {
     sections.push('=== OPENING POSITIONS ===');
     for (const [speaker, entry] of openings) {
       const text = truncate(entry.content, 300);
-      sections.push(`${shortLabel(speaker)}: ${text}`);
+      sections.push(`${shortLabel(speaker, camps)}: ${text}`);
     }
   }
 
@@ -76,7 +66,7 @@ export function extractTranscriptHighlights(
       sections.push('\n=== STRONGEST ARGUMENTS ===');
       for (const [speaker, node] of bestByDebater) {
         const strength = (node.computed_strength ?? node.base_strength ?? 0).toFixed(2);
-        sections.push(`${shortLabel(speaker)} (strength ${strength}): "${truncate(node.text, 250)}"`);
+        sections.push(`${shortLabel(speaker, camps)} (strength ${strength}): "${truncate(node.text, 250)}"`);
       }
     }
   }
@@ -94,7 +84,7 @@ export function extractTranscriptHighlights(
   if (concessions.length > 0) {
     sections.push('\n=== CONCESSIONS & PIVOTS ===');
     for (const entry of concessions.slice(0, 3)) {
-      sections.push(`${shortLabel(entry.speaker)}: ${truncate(entry.content, 250)}`);
+      sections.push(`${shortLabel(entry.speaker, camps)}: ${truncate(entry.content, 250)}`);
     }
   }
 
@@ -107,12 +97,12 @@ export function extractTranscriptHighlights(
         !closings.has(entry.speaker)) {
       closings.set(entry.speaker, entry);
     }
-    if (closings.size >= 3) break;
+    if (closings.size >= debaterSpeakers.size) break;
   }
   if (closings.size > 0) {
     sections.push('\n=== CLOSING POSITIONS ===');
     for (const [speaker, entry] of closings) {
-      sections.push(`${shortLabel(speaker)}: ${truncate(entry.content, 300)}`);
+      sections.push(`${shortLabel(speaker, camps)}: ${truncate(entry.content, 300)}`);
     }
   }
 
@@ -128,6 +118,7 @@ export function extractTranscriptHighlights(
 export function summarizeArgumentNetwork(
   nodes: ArgumentNetworkNode[],
   edges: ArgumentNetworkEdge[],
+  camps: CampSlice,
   maxClaims: number = 8,
 ): string {
   if (nodes.length === 0) return '';
@@ -156,12 +147,12 @@ export function summarizeArgumentNetwork(
 
     if (edge.type === 'supports' && targetNode && sourceNode) {
       const entry = edgeMap.get(edge.target);
-      const label = `${shortLabel(sourceNode.speaker)}: "${truncate(sourceNode.text, 80)}"`;
+      const label = `${shortLabel(sourceNode.speaker, camps)}: "${truncate(sourceNode.text, 80)}"`;
       entry?.supports.push(label);
     } else if (edge.type === 'attacks' && targetNode && sourceNode) {
       const entry = edgeMap.get(edge.target);
       const attackType = edge.attack_type ? ` [${edge.attack_type}]` : '';
-      const label = `${shortLabel(sourceNode.speaker)}: "${truncate(sourceNode.text, 80)}"${attackType}`;
+      const label = `${shortLabel(sourceNode.speaker, camps)}: "${truncate(sourceNode.text, 80)}"${attackType}`;
       entry?.attacks.push(label);
     }
   }
@@ -170,7 +161,7 @@ export function summarizeArgumentNetwork(
   const lines: string[] = [`Top ${topClaims.length} claims by argument strength:`];
   for (const claim of topClaims) {
     const strength = (claim.computed_strength ?? claim.base_strength ?? 0).toFixed(2);
-    lines.push(`\n[${claim.id}] ${shortLabel(claim.speaker)} (strength: ${strength}):`);
+    lines.push(`\n[${claim.id}] ${shortLabel(claim.speaker, camps)} (strength: ${strength}):`);
     lines.push(`  "${truncate(claim.text, 200)}"`);
 
     const rel = edgeMap.get(claim.id);
@@ -233,5 +224,3 @@ export function extractPolicyContext(
 
   return lines.join('\n');
 }
-
-export { journalisticLabel };

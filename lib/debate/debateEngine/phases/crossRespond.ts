@@ -668,6 +668,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
         anForHints.edges,
         engine.session.commitments,
         round,
+        engine.topic,
       )
     : undefined;
   const strategicHints = hintsResult?.hints;

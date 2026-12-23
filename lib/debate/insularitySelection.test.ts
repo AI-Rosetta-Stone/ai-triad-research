@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { selectCrossCampNode, computeCampInsularityRate, computeCampInsularityRateIn } from './schemeStagnation.js';
+import { selectCrossCampNode, computeCampInsularityRateIn } from './schemeStagnation.js';
 import { otherCampNodes } from './debateEngine/phases/crossRespond.js';
 import { legacyTaxonomy, type TopicTaxonomy } from './taxonomyLoader.js';
 import { BUILTIN_AI_CONTEXT, createTopicContext, parseTopicManifest } from '../topic/browser.js';
@@ -65,7 +65,7 @@ describe('the insularity intervention picks an exact node, AI topic (t/2778)', (
   });
 
   it('the insularity rate counts only camp-specific refs', () => {
-    expect(computeCampInsularityRate(['acc-beliefs-001', 'sit-001', 'saf-beliefs-001', 'cc-0042', 'acc-desires-003'], 'accelerationist')).toBeCloseTo(2 / 3, 10);
+    expect(computeCampInsularityRateIn(BUILTIN_AI_CONTEXT, ['acc-beliefs-001', 'sit-001', 'saf-beliefs-001', 'cc-0042', 'acc-desires-003'], 'accelerationist')).toBeCloseTo(2 / 3, 10);
   });
 });
 

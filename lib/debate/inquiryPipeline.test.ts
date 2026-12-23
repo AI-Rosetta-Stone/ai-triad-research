@@ -3,6 +3,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { runInquiryPipeline } from './inquiryPipeline.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import type { InquiryPipelineDeps, InquiryStage } from './inquiryPipeline.js';
 import type { InquiryRequest } from '../inquiry/schema.js';
 import type { DebateSession } from './types/session.js';
@@ -95,6 +96,7 @@ function makeDeps(overrides: Partial<InquiryPipelineDeps> = {}): InquiryPipeline
   return {
     registry: { models: [], debateTiers: {} } as never,
     taxonomy: { povNodes: [], situationNodes: [], nodeEmbeddings: {} } as never,
+    camps: BUILTIN_AI_CONTEXT,
     embed: vi.fn().mockResolvedValue([[0.1, 0.2]]),
     runDebate: vi.fn().mockResolvedValue({ session: makeSession() }),
     adapter: { generateText: vi.fn() },
@@ -240,6 +242,7 @@ describe('runInquiryPipeline — truncated run', () => {
       expect.anything(),
       expect.anything(),
       expect.anything(),
+      BUILTIN_AI_CONTEXT,
       'sess-001',
     );
   });
@@ -261,6 +264,7 @@ describe('runInquiryPipeline — empty grounding (ADR-001)', () => {
       expect.anything(),
       expect.anything(),
       expect.anything(),
+      BUILTIN_AI_CONTEXT,
       'sess-001',
     );
   });

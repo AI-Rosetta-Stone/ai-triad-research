@@ -7,6 +7,7 @@
  * negative arm (transcript supplies figure), and question-token allowance.
  */
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { synthesizeInquiry } from './inquirySynthesis.js';
 import type { AIAdapter } from './aiAdapter.js';
@@ -148,6 +149,7 @@ describe('synthesizeInquiry — figure post-check (t/4303)', () => {
       makeDerivation(),
       { question, fidelity: 'standard' } satisfies StoredInquiryRequest,
       makeAdapter(baseLlmResponse({ headline })),
+      BUILTIN_AI_CONTEXT,
     );
 
     const misses = figureMisses(recordFn);
@@ -170,6 +172,7 @@ describe('synthesizeInquiry — figure post-check (t/4303)', () => {
       makeDerivation(),
       { question, fidelity: 'standard' } satisfies StoredInquiryRequest,
       makeAdapter(baseLlmResponse({ headline })),
+      BUILTIN_AI_CONTEXT,
     );
 
     const misses = figureMisses(recordFn);
@@ -189,6 +192,7 @@ describe('synthesizeInquiry — figure post-check (t/4303)', () => {
       makeDerivation(),
       { question, fidelity: 'standard' } satisfies StoredInquiryRequest,
       makeAdapter(baseLlmResponse({ verdict })),
+      BUILTIN_AI_CONTEXT,
     );
 
     const misses = figureMisses(recordFn);
@@ -208,6 +212,7 @@ describe('synthesizeInquiry — figure post-check (t/4303)', () => {
       makeDerivation(),
       { question, fidelity: 'standard' } satisfies StoredInquiryRequest,
       makeAdapter(baseLlmResponse({ headline })),
+      BUILTIN_AI_CONTEXT,
     );
 
     const misses = figureMisses(recordFn);
@@ -226,6 +231,7 @@ describe('synthesizeInquiry — figure post-check (t/4303)', () => {
       makeDerivation(),
       { question, fidelity: 'standard' } satisfies StoredInquiryRequest,
       makeAdapter(baseLlmResponse({ headline })),
+      BUILTIN_AI_CONTEXT,
     );
 
     const misses = figureMisses(recordFn);

@@ -420,6 +420,7 @@ async function runJob(ctx: TopicContext, job: InquiryJob, request: InquiryReques
     const deps: InquiryPipelineDeps = {
       registry: loadModelRegistry(PROJECT_ROOT),
       taxonomy: await buildGroundingTaxonomy(ctx),
+      camps: ctx,
       embed: (texts: string[]) => computeEmbeddings(texts),
       // t/4025/t/4050: deriveDebateConfig runs inside runInquiryPipeline without a soulResolver
       // (InquiryPipelineDeps has no passthrough for it), so the config this lambda receives

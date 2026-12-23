@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { synthesizeInquiry, describeResponseShape } from './inquirySynthesis.js';
 import { SINGLE_RUN_CAVEAT } from './prompts/inquiry.js';
@@ -111,6 +112,7 @@ describe('synthesizeInquiry — happy path', () => {
       makeDerivation(),
       makeRequest(),
       makeAdapter(validLlmResponse()),
+      BUILTIN_AI_CONTEXT,
     );
     expect(result.schemaVersion).toBe(1);
   });
@@ -123,6 +125,7 @@ describe('synthesizeInquiry — happy path', () => {
       makeDerivation(),
       makeRequest(),
       makeAdapter(validLlmResponse()),
+      BUILTIN_AI_CONTEXT,
     );
     const accVerdict = result.campVerdicts.find((v) => v.camp === 'acc');
     expect(accVerdict?.nodes[0]?.nodeId).toBe('acc-beliefs-001');
@@ -136,6 +139,7 @@ describe('synthesizeInquiry — happy path', () => {
     const request = makeRequest();
     const result = await synthesizeInquiry(
       makeSession(), grounding, calibration, derivation, request, makeAdapter(validLlmResponse()),
+      BUILTIN_AI_CONTEXT,
     );
     expect(result.request).toMatchObject(request);
     expect(result.derivation).toMatchObject(derivation);
@@ -151,6 +155,7 @@ describe('synthesizeInquiry — happy path', () => {
       makeDerivation(),
       makeRequest(),
       makeAdapter(validLlmResponse()),
+      BUILTIN_AI_CONTEXT,
     );
     expect(result.convergences[0]?.nodes).toHaveLength(2);
     expect(result.convergences[0]?.nodes[0]?.nodeId).toBe('acc-beliefs-001');
@@ -164,6 +169,7 @@ describe('synthesizeInquiry — happy path', () => {
       makeDerivation(),
       makeRequest(),
       makeAdapter(validLlmResponse()),
+      BUILTIN_AI_CONTEXT,
     );
     expect(result.evidenceLayers[0]?.title).toBe('Empirical');
     expect(result.unresolvedGaps[0]?.description).toBe('Long-term impact unknown.');
@@ -177,6 +183,7 @@ describe('synthesizeInquiry — happy path', () => {
       makeDerivation(),
       makeRequest(),
       makeAdapter(validLlmResponse()),
+      BUILTIN_AI_CONTEXT,
     );
     expect(result.singleRunCaveat).toBe('Single run result.');
   });
@@ -191,6 +198,7 @@ describe('synthesizeInquiry — evaluatorModel (TL t/3580#3 note 1)', () => {
       makeSession(), makeGrounding(), makeCalibration(),
       makeDerivation({ models: { debaters: 'debater-m', evaluator: 'eval-m' } }),
       makeRequest(), adapter,
+      BUILTIN_AI_CONTEXT,
     );
     expect(adapter.generateText).toHaveBeenCalledWith(
       expect.any(String),
@@ -204,6 +212,7 @@ describe('synthesizeInquiry — evaluatorModel (TL t/3580#3 note 1)', () => {
       makeSession(), makeGrounding(), makeCalibration(),
       makeDerivation({ models: { debaters: 'debater-only' } }),
       makeRequest(), adapter,
+      BUILTIN_AI_CONTEXT,
     );
     expect(adapter.generateText).toHaveBeenCalledWith(
       expect.any(String),
@@ -220,6 +229,7 @@ describe('synthesizeInquiry — singleRunCaveat fallback (TL t/3580#3 note 2)', 
     const result = await synthesizeInquiry(
       makeSession(), makeGrounding(), makeCalibration(),
       makeDerivation(), makeRequest(), makeAdapter(noFallback),
+      BUILTIN_AI_CONTEXT,
     );
     expect(result.singleRunCaveat).toBe(SINGLE_RUN_CAVEAT);
   });
@@ -229,6 +239,7 @@ describe('synthesizeInquiry — singleRunCaveat fallback (TL t/3580#3 note 2)', 
       makeSession(), makeGrounding(), makeCalibration(),
       makeDerivation(), makeRequest(),
       makeAdapter({ ...validLlmResponse(), singleRunCaveat: '' }),
+      BUILTIN_AI_CONTEXT,
     );
     expect(result.singleRunCaveat).toBe(SINGLE_RUN_CAVEAT);
   });
@@ -242,6 +253,7 @@ describe('synthesizeInquiry — parse failure (t/1626)', () => {
       synthesizeInquiry(
         makeSession(), makeGrounding(), makeCalibration(),
         makeDerivation(), makeRequest(), makeFailAdapter('not json at all'),
+        BUILTIN_AI_CONTEXT,
       ),
     ).rejects.toMatchObject({
       goal: expect.stringContaining('Synthesize'),
@@ -254,6 +266,7 @@ describe('synthesizeInquiry — parse failure (t/1626)', () => {
       synthesizeInquiry(
         makeSession(), makeGrounding(), makeCalibration(),
         makeDerivation(), makeRequest(), makeFailAdapter(''),
+        BUILTIN_AI_CONTEXT,
       ),
     ).rejects.toMatchObject({
       problem: expect.stringContaining('JSON'),
@@ -279,6 +292,7 @@ describe('describeResponseShape (t/820)', () => {
 describe('synthesizeInquiry — one retry on a null parse (t/820)', () => {
   const run = (adapter: AIAdapter) => synthesizeInquiry(
     makeSession(), makeGrounding(), makeCalibration(), makeDerivation(), makeRequest(), adapter,
+    BUILTIN_AI_CONTEXT,
   );
 
   it('a good first response makes exactly one call', async () => {
@@ -339,6 +353,7 @@ describe('synthesizeInquiry — node resolution', () => {
     const result = await synthesizeInquiry(
       makeSession(), makeGrounding(), makeCalibration(),
       makeDerivation(), makeRequest(), makeAdapter(llmResponse),
+      BUILTIN_AI_CONTEXT,
     );
     const accVerdict = result.campVerdicts.find((v) => v.camp === 'acc');
     // Only the real node should survive
@@ -351,6 +366,7 @@ describe('synthesizeInquiry — node resolution', () => {
     const result = await synthesizeInquiry(
       makeSession(), emptyGrounding, makeCalibration(),
       makeDerivation(), makeRequest(), makeAdapter(validLlmResponse()),
+      BUILTIN_AI_CONTEXT,
     );
     // All nodeIds are unresolvable, so all nodes arrays should be empty
     for (const cv of result.campVerdicts) {
@@ -368,6 +384,7 @@ describe('synthesizeInquiry — synthesizedHeadline (t/3735)', () => {
       makeSession(), makeGrounding(), makeCalibration(),
       makeDerivation(), makeRequest(),
       makeAdapter({ ...validLlmResponse(), synthesizedHeadline: headline }),
+      BUILTIN_AI_CONTEXT,
     );
     expect(result.synthesizedHeadline).toBe(headline);
   });
@@ -378,6 +395,7 @@ describe('synthesizeInquiry — synthesizedHeadline (t/3735)', () => {
       makeSession(), makeGrounding(), makeCalibration(),
       makeDerivation(), makeRequest(),
       makeAdapter({ ...validLlmResponse(), synthesizedHeadline: headline }),
+      BUILTIN_AI_CONTEXT,
     );
     expect(result.synthesizedHeadline).toBe(headline);
   });
@@ -388,6 +406,7 @@ describe('synthesizeInquiry — synthesizedHeadline (t/3735)', () => {
       makeSession(), makeGrounding(), makeCalibration(),
       makeDerivation(), makeRequest(),
       makeAdapter({ ...validLlmResponse(), synthesizedHeadline: headline }),
+      BUILTIN_AI_CONTEXT,
     );
     expect(result.synthesizedHeadline).toBeUndefined();
   });
@@ -396,6 +415,7 @@ describe('synthesizeInquiry — synthesizedHeadline (t/3735)', () => {
     const result = await synthesizeInquiry(
       makeSession(), makeGrounding(), makeCalibration(),
       makeDerivation(), makeRequest(), makeAdapter(validLlmResponse()),
+      BUILTIN_AI_CONTEXT,
     );
     expect(result.synthesizedHeadline).toBeUndefined();
   });
@@ -405,6 +425,7 @@ describe('synthesizeInquiry — synthesizedHeadline (t/3735)', () => {
       makeSession(), makeGrounding(), makeCalibration(),
       makeDerivation(), makeRequest(),
       makeAdapter({ ...validLlmResponse(), synthesizedHeadline: null }),
+      BUILTIN_AI_CONTEXT,
     );
     expect(result.synthesizedHeadline).toBeUndefined();
   });
@@ -418,6 +439,7 @@ describe('synthesizeInquiry — prompt construction', () => {
     await synthesizeInquiry(
       makeSession(), makeGrounding(), makeCalibration(),
       makeDerivation(), { ...makeRequest(), question: 'Unique test question ABC?' }, adapter,
+      BUILTIN_AI_CONTEXT,
     );
     const [promptArg] = (adapter.generateText as ReturnType<typeof vi.fn>).mock.calls[0] as [string, string];
     expect(promptArg).toContain('Unique test question ABC?');
@@ -428,6 +450,7 @@ describe('synthesizeInquiry — prompt construction', () => {
     await synthesizeInquiry(
       makeSession(), makeGrounding(), makeCalibration(),
       makeDerivation(), makeRequest(), adapter,
+      BUILTIN_AI_CONTEXT,
     );
     const [promptArg] = (adapter.generateText as ReturnType<typeof vi.fn>).mock.calls[0] as [string, string];
     expect(promptArg).toContain('acc-beliefs-001');

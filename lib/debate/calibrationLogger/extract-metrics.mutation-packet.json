@@ -1,0 +1,86 @@
+{
+  "id": "g2778-campinsularity",
+  "file": "lib/debate/calibrationLogger/extract-metrics.ts",
+  "function": "computeCampInsularity",
+  "qname": "computeCampInsularity",
+  "startLine": 451,
+  "endLine": 475,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/2778",
+  "issue": 6,
+  "fileBaseline": [
+    {
+      "function": "computeUtilizationRates",
+      "startLine": 35,
+      "cc": 17
+    },
+    {
+      "function": "computeValidationRates",
+      "startLine": 80,
+      "cc": 15
+    },
+    {
+      "function": "computeAnStructuralMetrics",
+      "startLine": 105,
+      "cc": 19
+    },
+    {
+      "function": "computeQbafConcordance",
+      "startLine": 182,
+      "cc": 29
+    },
+    {
+      "function": "computeSituationAlignment",
+      "startLine": 235,
+      "cc": 26
+    },
+    {
+      "function": "computeTopicCoherence",
+      "startLine": 309,
+      "cc": 14
+    },
+    {
+      "function": "computeClarityMetrics",
+      "startLine": 350,
+      "cc": 12
+    },
+    {
+      "function": "computeAffectSignals",
+      "startLine": 376,
+      "cc": 20
+    },
+    {
+      "function": "computeAffectProfileByPhase",
+      "startLine": 412,
+      "cc": 19
+    },
+    {
+      "function": "computePeerReferencing",
+      "startLine": 480,
+      "cc": 19
+    },
+    {
+      "function": "computeLocalSufficiency",
+      "startLine": 526,
+      "cc": 20
+    },
+    {
+      "function": "computeCruxSemanticDivergence",
+      "startLine": 671,
+      "cc": 13
+    },
+    {
+      "function": "computeConvergenceWithCensoring",
+      "startLine": 769,
+      "cc": 12
+    },
+    {
+      "function": "computeFrameSurvivalMetrics",
+      "startLine": 853,
+      "cc": 47
+    }
+  ],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/debate/calibrationLogger/campInsularity.test.ts"
+}

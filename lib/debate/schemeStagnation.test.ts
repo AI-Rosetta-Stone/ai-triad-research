@@ -8,7 +8,7 @@ import {
   schemeBigramDiversity,
   computeSchemeStagnationCombined,
   computeSchemeCoverageFactor,
-  computeCampInsularityRate,
+  computeCampInsularityRateIn,
   isInsularityCritical,
   selectCrossCampNode,
   DEFAULT_INSULARITY_THRESHOLD,
@@ -120,45 +120,45 @@ describe('computeSchemeCoverageFactor', () => {
 
 // ── Camp insularity ────────────────────────────────────
 
-describe('computeCampInsularityRate', () => {
+describe('computeCampInsularityRateIn', () => {
   it('returns null for empty node list', () => {
-    expect(computeCampInsularityRate([], 'accelerationist')).toBeNull();
+    expect(computeCampInsularityRateIn(BUILTIN_AI_CONTEXT, [], 'accelerationist')).toBeNull();
   });
 
   it('returns 1.0 when all citations are own-camp', () => {
     const nodes = ['acc-B-001', 'acc-D-002', 'acc-I-003'];
-    expect(computeCampInsularityRate(nodes, 'accelerationist')).toBe(1.0);
+    expect(computeCampInsularityRateIn(BUILTIN_AI_CONTEXT, nodes, 'accelerationist')).toBe(1.0);
   });
 
   it('returns 0 when all citations are cross-camp', () => {
     const nodes = ['saf-B-001', 'skp-D-002'];
-    expect(computeCampInsularityRate(nodes, 'accelerationist')).toBe(0);
+    expect(computeCampInsularityRateIn(BUILTIN_AI_CONTEXT, nodes, 'accelerationist')).toBe(0);
   });
 
   it('returns correct ratio for mixed citations', () => {
     const nodes = ['acc-B-001', 'acc-D-002', 'saf-B-001', 'skp-I-001'];
-    expect(computeCampInsularityRate(nodes, 'accelerationist')).toBe(0.5);
+    expect(computeCampInsularityRateIn(BUILTIN_AI_CONTEXT, nodes, 'accelerationist')).toBe(0.5);
   });
 
   it('excludes cross-cutting and situation nodes from the ratio', () => {
     const nodes = ['acc-B-001', 'acc-D-002', 'sit-001', 'sit-040'];
     // Only 2 camp-specific nodes, both own-camp
-    expect(computeCampInsularityRate(nodes, 'accelerationist')).toBe(1.0);
+    expect(computeCampInsularityRateIn(BUILTIN_AI_CONTEXT, nodes, 'accelerationist')).toBe(1.0);
   });
 
   it('returns null when only cross-cutting nodes present', () => {
     const nodes = ['sit-001', 'sit-002', 'sit-040'];
-    expect(computeCampInsularityRate(nodes, 'safetyist')).toBeNull();
+    expect(computeCampInsularityRateIn(BUILTIN_AI_CONTEXT, nodes, 'safetyist')).toBeNull();
   });
 
   it('handles safetyist speaker correctly', () => {
     const nodes = ['saf-B-001', 'saf-D-002', 'acc-B-001'];
-    expect(computeCampInsularityRate(nodes, 'safetyist')).toBeCloseTo(2 / 3, 5);
+    expect(computeCampInsularityRateIn(BUILTIN_AI_CONTEXT, nodes, 'safetyist')).toBeCloseTo(2 / 3, 5);
   });
 
   it('handles skeptic speaker correctly', () => {
     const nodes = ['skp-I-001', 'acc-B-001', 'saf-B-001', 'skp-D-002'];
-    expect(computeCampInsularityRate(nodes, 'skeptic')).toBe(0.5);
+    expect(computeCampInsularityRateIn(BUILTIN_AI_CONTEXT, nodes, 'skeptic')).toBe(0.5);
   });
 });
 

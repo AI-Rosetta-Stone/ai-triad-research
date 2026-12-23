@@ -196,6 +196,7 @@ export function buildInquiryRunPipeline(topic: TopicContext): InquiryPipelineRun
     const deps: InquiryPipelineDeps = {
       registry: getModelRegistry(),
       taxonomy,
+      camps: topic,
       embed: (texts: string[]) => ai.computeEmbeddings(texts, undefined, undefined, { requester: 'inquiry' }).then(r => r.vectors),
       // runHeadlessDebate takes the config (which already carries the question via deriveDebateConfig)
       // + the engine's LoadedTaxonomy; the pipeline's `question` arg is unused here.
