@@ -368,9 +368,9 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
     } catch (e) {
       // A body refusal (too_large, truncated) counts as a failure; it was thrown by readBody, not classified yet.
       const reason = (e as { reason?: string }).reason;
-      if (reason === 'too_large' && bucket === 'viewer') {
-        noteSuccess(); // the repo answered: a PDF over the cap says nothing about its health, so it must not open the circuit the claims reads share
-        log.server.warn({ reason, repo: opts.repo }, 'a viewer file is over its cap; serving a transient error (t/2846)');
+      if ((reason === 'too_large' || reason === 'truncated') && bucket === 'viewer') {
+        noteSuccess(); // the repo answered: a file that is over its cap or cut short says nothing about the repo's health (t/2858), so it must not open the circuit the claims reads share
+        log.server.warn({ reason, repo: opts.repo }, 'a viewer file was refused (over its cap or cut short); serving a transient error (t/2846, t/2858)');
       } else if (reason === 'too_large' || reason === 'truncated') {
         noteFailure();
         log.server.warn({ reason, repo: opts.repo }, 'sources read failed; serving a transient error, not an absence (t/2042)');
@@ -428,7 +428,7 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
     if (listing === null) return null;
     let entries: unknown;
     try { entries = JSON.parse(listing.text as string); } catch (err) { /* telemetry — silent by design: counted as a transient failure below, the body is never logged */ void err; entries = null; }
-    if (!Array.isArray(entries)) { noteFailure(); return transient('bad_listing', 'The sources repo answered a raw-folder listing that is not a list'); }
+    if (!Array.isArray(entries)) { noteSuccess(); log.server.warn({ repo: opts.repo }, 'a raw-folder listing was not a list (t/2858)'); return transient('bad_listing', 'The sources repo answered a raw-folder listing that is not a list'); }
     const names = entries
       .filter((e): e is { name: string; type?: unknown } => typeof e === 'object' && e !== null && typeof (e as { name?: unknown }).name === 'string' && ((e as { type?: unknown }).type ?? 'file') === 'file')
       .map((e) => e.name)

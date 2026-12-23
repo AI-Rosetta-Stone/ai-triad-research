@@ -1334,3 +1334,53 @@ describe('#6755 pins: steelman, fact-check, verification and failure records', (
     for (const d of durations) { expect(d).toBeGreaterThanOrEqual(0); expect(d).toBeLessThan(60_000); }
   });
 });
+
+// t/2844 (golden): the desktop extraction and the engine's (lib/debate/claimExtractionPipeline/extract.ts) offer the same prior claims, so the same
+// debate gives byte-identical prompts on both paths. The network has 45 claims, more than the recent window (30), the debater declares a target
+// far back and the statement shares words with one older claim.
+describe('prior claims offered to the extraction: the desktop and the engine agree (t/2844)', () => {
+  const NODE_COUNT = 45;
+  const anNodes = Array.from({ length: NODE_COUNT }, (_, i) => ({
+    id: `AN-${i + 1}`, text: i === 6 ? 'Open weights models accelerate beneficial innovation in science' : `Filler claim number ${i + 1} about unrelated procurement rules`,
+    speaker: i % 2 === 0 ? 'accelerationist' : 'safetyist', source_entry_id: `e${i}`, taxonomy_refs: [],
+  }));
+  const sketches = [{ claim: 'Open weights help', targets: ['AN-3'] }];
+
+  async function desktopPrompt(): Promise<string> {
+    h.api.generateText.mockResolvedValue(reply({ claims: [] }));
+    const s = makeStore({ argument_network: { nodes: anNodes, edges: [] }, topic: { original: 'orig', final: 'Should labs self-regulate?' } } as any);
+    await run(s, { sketches });
+    return String(h.api.generateText.mock.calls[0][0]);
+  }
+
+  async function enginePrompt(): Promise<string> {
+    const { extractClaims } = await import('@lib/debate/claimExtractionPipeline/extract');
+    let prompt = '';
+    const generateWithEvaluator = vi.fn(async (p: string, label: string) => { if (label === 'Claim extraction' && !prompt) prompt = p; return JSON.stringify({ claims: [] }); });
+    const ctx = {
+      session: {
+        id: 's1', phase: 'debate', audience: 'general', transcript: [{ id: 'entry-1' }],
+        topic: { original: 'orig', final: 'Should labs self-regulate?' },
+        argument_network: { nodes: anNodes, edges: [] },
+        commitments: { accelerationist: { asserted: [], conceded: [], challenged: [] }, safetyist: { asserted: [], conceded: [], challenged: [] } }, diagnostics: { overview: { claims_accepted: 0, claims_rejected: 0 }, entries: {} },
+      },
+      config: {}, adapter: {}, taxonomy: { accelerationist: { nodes: [] }, safetyist: { nodes: [] }, skeptic: { nodes: [] }, edges: undefined, embeddings: {}, syntheticStatements: {} },
+      generate: vi.fn(), generateViaUsage: vi.fn(), generateWithModel: vi.fn(), generateWithEvaluator,
+      resolveStageModel: () => 'test-model', addEntry: vi.fn(), recordDiagnostic: vi.fn(), progress: vi.fn(), warn: vi.fn(), incrementApiCallCount: vi.fn(),
+      getKnownNodeIds: () => new Set<string>(), resolveRef: (id: string) => id, getActivatedSituations: () => [],
+    } as any;
+    await extractClaims(ctx, STATEMENT, 'accelerationist', 'entry-1', ['acc-b-001'], sketches);
+    return prompt;
+  }
+
+  it('builds a byte-identical prompt on both paths, and offers the declared target, the recent window and the closest older claim', async () => {
+    const desktop = await desktopPrompt();
+    const engine = await enginePrompt();
+    expect(desktop.length).toBeGreaterThan(0);
+    expect(desktop).toBe(engine);
+    expect(desktop).toContain('AN-3'); // the declared target, far back
+    expect(desktop).toContain('AN-7'); // the older claim that shares words with the statement
+    expect(desktop).toContain('AN-45'); // the most recent
+    expect(desktop).not.toMatch(/AN-10(?!\d)/); // an unrelated older claim is left out
+  });
+});

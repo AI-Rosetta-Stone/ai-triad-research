@@ -535,7 +535,7 @@ resource topicAvailability 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pr
               | where TimeGenerated > ago(24h)
               | where Log_s has "topic-readiness"
               | extend j = parse_json(Log_s)
-              | where tostring(j.component) == "topic-readiness"
+              | where Log_s has "\"component\":\"topic-readiness\""
               | project TimeGenerated, ContainerAppName_s,
                   ev = tostring(j.event), topic = tostring(j.topic),
                   st = tostring(j.state), unready = toint(j.unreadySeconds);
