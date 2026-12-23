@@ -10,7 +10,7 @@ import { test, mock, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 
-const SECRET = 'test-webhook-secret';
+const SECRET = 'test-webhook-secret-of-32-chars-or-more';
 const PAT = 'test-pat-value-never-in-the-container';
 const REG_TOKEN = 'test-registration-token';
 
@@ -98,6 +98,28 @@ for (const bad of ['../x', '12abc', 1.5, -3, 2 ** 60, '0x10']) {
     assert.equal(creates.length, 0);
     assert.equal(deletes.length, 0);
     assert.equal(fetches.length, 0);
+  });
+}
+
+// t/2997: each value is one an outsider can know or guess; the request is correctly signed WITH it and must still be refused.
+for (const [name, value] of [
+  ['empty', ''],
+  ['the old template placeholder', 'not-configured'],
+  ['an unresolved Key Vault reference', '@Microsoft.KeyVault(SecretUri=https://vault.example/secrets/github-runner-webhook-secret)'],
+  ['shorter than 32 characters', 'x'.repeat(31)],
+]) {
+  test(`a request signed with a webhook secret that is ${name} is refused and creates nothing`, async () => {
+    const body = JSON.stringify({ action: 'queued', workflow_job: { id: 333, run_id: 900, labels: ['self-hosted'] } });
+    const sig = 'sha256=' + createHmac('sha256', value).update(body).digest('hex');
+    process.env.GITHUB_RUNNER_WEBHOOK_SECRET = value;
+    try {
+      const res = await handler({ text: async () => body, headers: { get: (h) => ({ 'x-hub-signature-256': sig, 'x-github-event': 'workflow_job' })[h.toLowerCase()] ?? null } }, context);
+      assert.equal(res.status, 500);
+      assert.equal(creates.length, 0);
+      assert.equal(fetches.length, 0);
+    } finally {
+      process.env.GITHUB_RUNNER_WEBHOOK_SECRET = SECRET;
+    }
   });
 }
 
