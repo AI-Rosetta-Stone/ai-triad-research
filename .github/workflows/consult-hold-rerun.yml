@@ -46,7 +46,9 @@
 #   - Time: a 3.5-minute deadline, the step's FIRST statement, checked before every request (probe, list, POST); a
 #     15-second AbortSignal.timeout per request (#28.4). Worst case ~3m45s, inside the 5-minute job timeout.
 #   - Stopping early (either budget) emits ONE WARN naming the unfinished current head + the remaining heads; the PR-list
-#     cap, if reached, is named too (#28.5).
+#     cap, if reached, is named too (#28.5). A walk that stops mid-pagination also says the PR list is incomplete (t/3067).
+#   - Dedup is scan-wide (t/3067, DevOps Lead t/2921#43): two open PRs on one head share the 5-per-head cap, and a run id
+#     is never POSTed twice in one scan, even after an unknown outcome.
 #   - Fair order without stored state (t/2921#30.7): qualifying open PRs (base main, no hold label, full head sha) sorted
 #     by PR number, rotated by context.runNumber, at most 5 re-runs per head per scan. context.runNumber advances on
 #     EVERY run of this workflow (including guard-triggered runs that skip the repair job), so scan numbers are NOT
@@ -217,8 +219,10 @@ jobs:
     # a nightly schedule run CAN replace a pending tier-check scan — and that is SAFE: every scan covers every open PR within
     # its budget, so the replacing scan subsumes the one it replaced. Short-circuit order matters: on a schedule run the first
     # clause is true and github.event.workflow_run.name is never evaluated; on a pull_request_target run the second clause's
-    # first term is false.
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'tier-check')
+    # first term is false. t/3067 (Security t/2921#39): the gate also matches the trigger's workflow PATH when the payload
+    # carries it, so a lookalike workflow named tier-check cannot consume the pending concurrency slot; an absent path fails
+    # open, the same posture as the step script's identity gate.
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'tier-check' && (github.event.workflow_run.path == null || github.event.workflow_run.path == '.github/workflows/tier-check.yml'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
@@ -232,7 +236,7 @@ jobs:
         with:
           script: |
             // BEGIN select-stale-hold
-            function selectStaleHoldRuns(failedRuns, openPRs, maxAttempt, maxRerunsPerHead = 5) {
+            function selectStaleHoldRuns(failedRuns, openPRs, maxAttempt, maxRerunsPerHead = 5, dedup = null) {
               const byHead = new Map();
               for (const r of (Array.isArray(failedRuns) ? failedRuns : []).slice(0, 30)) {
                 if (!r || r.status !== 'completed' || r.conclusion !== 'failure') continue;
@@ -242,9 +246,13 @@ jobs:
                 byHead.get(sha).push(r);
               }
               const rerun = [];
-              const seen = new Set();
+              // t/3067 (DevOps Lead t/2921#43): the dedup state is SCAN-WIDE when the caller passes it in — two open PRs on one
+              // head must not each spend the per-head cap, and a run id already selected is never selected again after an unknown
+              // outcome. It is recorded here, before the caller sends. Without caller-supplied state the function keeps its own,
+              // so a single-PR call behaves exactly as before.
+              const seen = (dedup && dedup.seen) || new Set();
               const exhausted = new Set();
-              const takenByHead = new Map();
+              const takenByHead = (dedup && dedup.takenByHead) || new Map();
               for (const pr of (Array.isArray(openPRs) ? openPRs : [])) {
                 if (!pr || ((pr.base || {}).ref) !== 'main') continue;
                 const labels = Array.isArray(pr.labels) ? pr.labels : [];
@@ -255,10 +263,11 @@ jobs:
                 let stale = 0;
                 let taken = takenByHead.get(sha) || 0;
                 for (const r of runs) {
-                  if ((r.run_attempt || 1) <= maxAttempt && !seen.has(r.id)) {
-                    stale += 1;
-                    if (taken < maxRerunsPerHead) { rerun.push(r.id); seen.add(r.id); taken += 1; }
-                  }
+                  if ((r.run_attempt || 1) > maxAttempt) continue;
+                  // t/3067: stale counts attempt-eligible runs whether or not dedup has seen them — an exhausted head is a
+                  // run_attempt fact, not an artifact of this scan's dedup state.
+                  stale += 1;
+                  if (taken < maxRerunsPerHead && !seen.has(r.id)) { rerun.push(r.id); seen.add(r.id); taken += 1; }
                 }
                 takenByHead.set(sha, taken);
                 if (stale === 0) exhausted.add(sha);
@@ -335,11 +344,13 @@ jobs:
             const PR_PAGES = 10; // 10 x 100 open PRs; a repo this size never nears it
             let openPRs = [];
             let truncated = false;
+            let listStoppedPage = 0; // t/3067 (#36.1): the page the walk stopped on when the deadline or budget ended it mid-pagination; 0 = the walk ran to completion
             for (let page = 1; page <= PR_PAGES; page += 1) {
               const up = timeUp();
               if (up || budgetUp()) {
                 stoppedAt = 0;
                 stopReason = up ? 'the 3.5-minute scan deadline' : `the ${BUDGET}-request call budget`;
+                listStoppedPage = page; // t/3067 (#36.1): the walk stopped mid-pagination — the open PR list is incomplete
                 break;
               }
               spend += 1; // t/2921#30.8: an attempt is counted BEFORE sending, so a request that never answers still costs
@@ -376,6 +387,9 @@ jobs:
             const rerun = [];
             const exhausted = new Set();
             let unknown = 0;
+            // t/3067 (DevOps Lead t/2921#43): SCAN-WIDE dedup for the whole scan — two open PRs on one head share the
+            // 5-per-head cap, and a run id is never POSTed twice in one scan, even after an unknown outcome.
+            const dedup = { seen: new Set(), takenByHead: new Map() };
             outer:
             for (let k = 0; k < rotated.length; k += 1) {
               const pr = rotated[k];
@@ -396,7 +410,7 @@ jobs:
                 continue;
               }
               if (failedRuns.length === 30) core.warning(`t/2921: head ${sha} lists 30 failed guard runs; the window may hide more`);
-              const sel = selectStaleHoldRuns(failedRuns, [pr], 2);
+              const sel = selectStaleHoldRuns(failedRuns, [pr], 2, 5, dedup);
               for (const id of sel.rerun) {
                 const upPost = timeUp();
                 if (upPost || budgetUp()) {
@@ -427,7 +441,8 @@ jobs:
               // t/2921#28.5: ONE WARN naming the unfinished current head and the remaining heads, in rotation order from the stop.
               const heads = rotated.slice(stoppedAt).map((pr) => ((pr.head || {}).sha) || '?');
               const truncNote = truncated ? `; the open PR list was capped at ${PR_PAGES * 100}` : '';
-              core.warning(`t/2921: scan stopped early (${stopReason}); ${stoppedAt} of ${rotated.length} open PRs processed; unprocessed heads: ${heads.slice(0, 20).join(',')}${heads.length > 20 ? ` (+${heads.length - 20} more)` : ''}${truncNote}; the next tier-check completion or the nightly schedule retries (best-effort)`);
+              const incompleteNote = listStoppedPage > 0 ? `; the open PR list is incomplete (the walk stopped at page ${listStoppedPage} of ${PR_PAGES})` : '';
+              core.warning(`t/2921: scan stopped early (${stopReason}); ${stoppedAt} of ${rotated.length} open PRs processed; unprocessed heads: ${heads.slice(0, 20).join(',')}${heads.length > 20 ? ` (+${heads.length - 20} more)` : ''}${truncNote}${incompleteNote}; the next tier-check completion or the nightly schedule retries (best-effort)`);
             }
             // t/2921#28, SO t/2921#32: a failed guard run on an unheld head can be a LEGITIMATE red — a T2 PR with a TL
             // approval but no Second Opinion clearance fails closed on purpose. The scan re-runs it until run_attempt > 2;
