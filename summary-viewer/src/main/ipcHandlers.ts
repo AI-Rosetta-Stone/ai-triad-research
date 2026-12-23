@@ -45,6 +45,7 @@ import {
 } from '../../../lib/electron-shared/utils/validatedIpc';
 
 import { loadPromptWithFragments } from '../../../lib/electron-shared/promptLoader';
+import { topicPromptRenderOptions } from './topicPromptOptions';
 
 /**
  * The add-taxonomy-node schema with the `interpretations` object keyed by the topic's camps (t/1972). For the built-in AI context it
@@ -248,8 +249,18 @@ export function registerIpcHandlers(topic: TopicContext): void {
   // === Prompt loading ===
 
   const promptsDir = path.join(PROJECT_ROOT, 'scripts', 'AITriad', 'Prompts');
+  // t/2788: the app's topic context and wording registry, built once at the app's edge. The platform tokens of grammar v1
+  // (t/2744#4) are rendered for the topic here, so a token never reaches a model unrendered; an unresolved one is an
+  // ActionableError (template_unknown_token / template_required_slot_missing), never text sent to a model.
+  const promptOptions = topicPromptRenderOptions(topic);
 
   validatedHandle('load-prompt', oneString, (_event, promptName) => {
-    return loadPromptWithFragments(promptsDir, promptName);
+    return loadPromptWithFragments(promptsDir, promptName, {
+      ...promptOptions,
+      onWarn: (message) => {
+        console.warn(`[SummaryViewer] WARN prompt render: ${message}`);
+        getGlobalRecorder()?.record({ type: 'system.error', component: 'prompt-render', level: 'warn', message });
+      },
+    });
   });
 }
