@@ -26,7 +26,7 @@ describe('classifyTopicRoot: the golden list of the AI topic\'s roots', () => {
     ['community/chats/c.json', 'community-published', ['chats', 'c.json']],
     ['community/opeds/o.json', 'community-published', ['opeds', 'o.json']],
     ['community/inquiries/i.json', 'community-published', ['inquiries', 'i.json']],
-    ['community/oped-shares.json', 'community-published', ['oped-shares.json']],
+    ['community/oped-shares.json', 'community-moderation', ['oped-shares.json']],
     ['public/opeds/s.json', 'community-published', ['public', 'opeds', 's.json']],
     ['public/debate-shares/s.json', 'community-published', ['public', 'debate-shares', 's.json']],
   ];
