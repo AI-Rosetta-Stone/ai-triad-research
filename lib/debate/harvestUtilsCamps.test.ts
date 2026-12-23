@@ -68,6 +68,20 @@ describe('extractSteelmanCandidates on the AI camps (t/2778 slice 2)', () => {
     expect(out.map(c => [c.id, c.targetNodeId])).toEqual([['hs-0', 'conflict-a'], ['hs-1', 'saf-desires-002']]);
   });
 
+  it('system and user never attack, even on a topic that has camps with those keys', () => {
+    const odd = { id: 'odd-topic', campKeys: ['system', 'user', 'grower'], camps: [{ key: 'system', nodePrefix: 'acc-' }, { key: 'user', nodePrefix: 'saf-' }, { key: 'grower', nodePrefix: 'grw-' }] } as unknown as Parameters<typeof extractSteelmanCandidates>[2];
+    expect(steel([{ id: 'e1', speaker: 'system', content: LONG, refs: ['grw-beliefs-001'] }], odd)).toEqual([]);
+    expect(steel([{ id: 'e2', speaker: 'user', content: LONG, refs: ['grw-beliefs-001'] }], odd)).toEqual([]);
+    expect(steel([{ id: 'e3', speaker: 'grower', content: LONG, refs: ['acc-beliefs-001', 'saf-desires-002'] }], odd).map(c => [c.attackerPov, c.targetNodeId]))
+      .toEqual([['grower', 'acc-beliefs-001'], ['grower', 'saf-desires-002']]);
+  });
+
+  it('an entry with no taxonomy_refs field gives none and does not throw', () => {
+    const s = session([{ id: 'e1', speaker: 'skeptic', content: LONG }]);
+    delete (s.transcript[0] as { taxonomy_refs?: unknown }).taxonomy_refs;
+    expect(extractSteelmanCandidates(s, getNodeLabel, BUILTIN_AI_CONTEXT)).toEqual([]);
+  });
+
   it('cuts the excerpt at 300 characters', () => {
     expect(steel([{ id: 'e1', speaker: 'skeptic', content: 'z'.repeat(400), refs: ['acc-beliefs-001'] }])[0].sourceExcerpt).toBe('z'.repeat(300));
   });

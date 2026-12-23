@@ -1,8 +1,8 @@
 {
-  "id": "g2778-steelmansource",
+  "id": "g2778-steelmanattacker",
   "file": "lib/debate/harvestUtils.ts",
-  "function": "isSteelmanSource",
-  "qname": "isSteelmanSource",
+  "function": "steelmanAttackerOf",
+  "qname": "steelmanAttackerOf",
   "startLine": 141,
   "endLine": 152,
   "cc": 10,

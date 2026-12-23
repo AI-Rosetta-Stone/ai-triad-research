@@ -137,31 +137,31 @@ export function extractConflictCandidates(debate: DebateSession): HarvestConflic
 
 // ── Steelman extraction ───────────────────────────────────
 
-/** Whether an entry can source a steelman: a camp of the topic speaking (t/2778), with refs, attacking or running long. */
-function isSteelmanSource(entry: TranscriptEntry, camps: CampSlice): boolean {
-  if (entry.speaker === 'system' || entry.speaker === 'user') return false;
-  if (!entry.taxonomy_refs || entry.taxonomy_refs.length === 0) return false;
-  if (!camps.campKeys.includes(entry.speaker)) return false;
+/** The camp an entry attacks from when it can source a steelman: a camp of the topic speaking (t/2778), with refs, attacking or running long; else ''. */
+function steelmanAttackerOf(entry: TranscriptEntry, camps: CampSlice): string {
+  if (entry.speaker === 'system' || entry.speaker === 'user') return '';
+  if (!entry.taxonomy_refs || entry.taxonomy_refs.length === 0) return '';
+  if (!camps.campKeys.includes(entry.speaker)) return '';
 
   // Check for move_types that indicate a strong attack
   const meta = entry.metadata as { move_types?: string[] } | undefined;
   const moves = meta?.move_types || [];
   const isAttack = moves.some(m => ['COUNTEREXAMPLE', 'REDUCE', 'DISTINGUISH', 'REFRAME'].includes(m));
-  if (!isAttack && entry.content.length < 100) return false; // Skip short non-attack entries
-  return true;
+  if (!isAttack && entry.content.length < 100) return ''; // Skip short non-attack entries
+  return entry.speaker;
 }
 
 /** The candidates one source entry gives: each labelled node of another camp that it cites, in ref order. */
 function steelmanTargetsOf(
   entry: TranscriptEntry,
+  speakerPov: string,
   getNodeLabel: (id: string) => string | null,
   camps: CampSlice,
   nextId: () => string,
 ): HarvestSteelmanItem[] {
-  const speakerPov = entry.speaker;
   const out: HarvestSteelmanItem[] = [];
   // Find taxonomy refs from OTHER POVs
-  for (const ref of entry.taxonomy_refs ?? []) {
+  for (const ref of entry.taxonomy_refs) {
     const nodeId = ref.node_id;
     // Determine the node's POV from its prefix
     const nodeIdPov = nodePovFromIdIn(camps, nodeId);
@@ -213,8 +213,9 @@ export function extractSteelmanCandidates(
   const nextId = () => `hs-${idx++}`;
 
   for (const entry of debate.transcript) {
-    if (!isSteelmanSource(entry, camps)) continue;
-    candidates.push(...steelmanTargetsOf(entry, getNodeLabel, camps, nextId));
+    const speakerPov = steelmanAttackerOf(entry, camps);
+    if (!speakerPov) continue;
+    candidates.push(...steelmanTargetsOf(entry, speakerPov, getNodeLabel, camps, nextId));
   }
 
   return dedupeSteelmans(candidates);
