@@ -115,3 +115,111 @@ Describe 'Update-GitRepository' -Tag 'unit' {
         Get-Content (Join-Path $script:Local 'file.txt') | Should -Be 'local-change'
     }
 }
+
+# t/3045: the main checkout with the repo's real reference-transaction hook is never pulled. The hook refuses a ref move unless the
+# fast-forward tool's token is in the environment; a test process started by an agent or CI does not have it.
+Describe 'Update-GitRepository in a guarded checkout' -Tag 'unit' {
+
+    BeforeEach {
+        $script:Root = Join-Path ([System.IO.Path]::GetTempPath()) "ugr-guard-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Path (Join-Path $script:Root 'hooks') -Force | Out-Null
+        Copy-Item (Join-Path $PSScriptRoot '..' '.githooks' 'reference-transaction') (Join-Path $script:Root 'hooks')
+
+        $script:Bare = Join-Path $script:Root 'origin.git'
+        git init --bare --initial-branch=main $script:Bare 2>&1 | Out-Null
+        $script:Seed = Join-Path $script:Root 'seed'
+        git clone $script:Bare $script:Seed 2>&1 | Out-Null
+        git -C $script:Seed config user.email 'test@test.local'
+        git -C $script:Seed config user.name 'test'
+        Set-Content -Path (Join-Path $script:Seed 'file.txt') -Value 'v1'
+        git -C $script:Seed add file.txt 2>&1 | Out-Null
+        git -C $script:Seed commit -m 'v1' 2>&1 | Out-Null
+        git -C $script:Seed push origin HEAD:main 2>&1 | Out-Null
+        $script:Local = Join-Path $script:Root 'local'
+        git clone $script:Bare $script:Local 2>&1 | Out-Null
+        git -C $script:Local config core.hooksPath (Join-Path $script:Root 'hooks')
+
+        $script:Push = {
+            param([string]$Text)
+            Set-Content -Path (Join-Path $script:Seed 'file.txt') -Value $Text
+            git -C $script:Seed commit -am $Text 2>&1 | Out-Null
+            git -C $script:Seed push origin HEAD:main 2>&1 | Out-Null
+        }
+        # HEAD, main, the index and the file: what "unchanged" means.
+        $script:State = {
+            @(
+                git -C $script:Local rev-parse HEAD main
+                git -C $script:Local --no-optional-locks ls-files -s
+                Get-Content (Join-Path $script:Local 'file.txt')
+            ) -join '|'
+        }
+        # The messages are Write-Host, so stream 6 holds them beside the result.
+        $script:Run = {
+            param([string]$Path)
+            $out = @(InModuleScope AITriad -Parameters @{ P = $Path } { param($P) Update-GitRepository -Path $P -Label 'code repository' } 6>&1)
+            $script:Said = @($out | Where-Object { $_ -is [System.Management.Automation.InformationRecord] } | ForEach-Object { [string]$_ })
+            $out | Where-Object { $_ -is [bool] }
+        }
+    }
+
+    AfterEach {
+        Remove-Item $script:Root -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'says it is current and returns $true' {
+        & $script:Run $script:Local | Should -BeTrue
+        $script:Said -join "`n" | Should -Match 'up to date'
+    }
+
+    It 'leaves a behind checkout untouched and says how far behind it is' {
+        & $script:Push 'v2'
+        & $script:Push 'v3'
+        $before = & $script:State
+        & $script:Run $script:Local | Should -BeFalse
+        (& $script:State) | Should -Be $before
+        $said = $script:Said -join "`n"
+        $said | Should -Match '2 commit\(s\) behind'
+        $said | Should -Match 'Tech Lead'
+        $said | Should -Match 'shared-checkout-ff\.mjs'
+        $said | Should -Not -Match '(?i)\b(commit or|stash|reset|restore)\b'
+    }
+
+    It 'recognises a half-updated checkout left by a refused pull and leaves it as it is' {
+        & $script:Push 'v2'
+        git -C $script:Local pull --ff-only 2>&1 | Out-Null
+        Get-Content (Join-Path $script:Local 'file.txt') | Should -Be 'v2' -Because 'git rewrites the file before the hook refuses'
+        git -C $script:Local rev-parse HEAD | Should -Not -Be (git -C $script:Seed rev-parse HEAD)
+        & $script:Push 'v3'
+        $before = & $script:State
+        & $script:Run $script:Local | Should -BeFalse
+        (& $script:State) | Should -Be $before
+        $said = $script:Said -join "`n"
+        $said | Should -Match 'half-updated'
+        $said | Should -Not -Match '(?i)\b(commit or|stash|reset|restore)\b'
+    }
+
+    It 'does not call a real local edit half-updated, and keeps it' {
+        & $script:Push 'v2'
+        Set-Content -Path (Join-Path $script:Local 'file.txt') -Value 'mine'
+        $before = & $script:State
+        & $script:Run $script:Local | Should -BeFalse
+        (& $script:State) | Should -Be $before
+        $script:Said -join "`n" | Should -Not -Match 'half-updated'
+    }
+
+    It 'says a failed fetch failed, and changes nothing' {
+        git -C $script:Local remote set-url origin (Join-Path $script:Root 'missing.git')
+        $before = & $script:State
+        & $script:Run $script:Local | Should -BeFalse
+        (& $script:State) | Should -Be $before
+        $script:Said -join "`n" | Should -Match 'Could not fetch'
+    }
+
+    It 'still pulls in a linked worktree of the same repository' {
+        $tree = Join-Path $script:Root 'linked'
+        git -C $script:Local worktree add --track -b side $tree origin/main 2>&1 | Out-Null
+        & $script:Push 'v2'
+        & $script:Run $tree | Should -BeTrue
+        Get-Content (Join-Path $tree 'file.txt') | Should -Be 'v2'
+    }
+}
