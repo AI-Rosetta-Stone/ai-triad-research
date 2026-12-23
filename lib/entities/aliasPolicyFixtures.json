@@ -345,6 +345,12 @@
       ],
       "text": "Polis and polis.",
       "quotes": []
+    },
+    {
+      "name": "t/3037: an acronym that is also an ordinary word matches only its registry spelling",
+      "entities": [{ "id": "ent-20", "name": "FAIR", "aliases": [], "status": "approved" }, { "id": "ent-21", "name": "SCoRe", "aliases": [], "status": "approved" }],
+      "text": "A fair score is not the point. Fair enough: Score it. FAIR and SCoRe are methods.",
+      "quotes": [{ "ref": "ent-20", "quote": "FAIR" }, { "ref": "ent-21", "quote": "SCoRe" }]
     }
   ]
 }
