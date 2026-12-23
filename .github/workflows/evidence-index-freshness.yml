@@ -1,0 +1,97 @@
+# ─── Evidence index freshness ───
+# What:  Once a day, rebuilds taxonomy/Origin/source_evidence_index.json from data main and sources main and compares it with the
+#        committed file (operations/devops/Test-EvidenceIndexFreshness.ps1, t/3003). Stale for over 24 h: one `data-compliance` issue
+#        in ai-triad-data is opened or updated; it is closed again once the two match.
+# Why:   the index is derived and nothing rebuilds it by itself; it has gone stale without anyone noticing (t/1083, data#205).
+# Alert-only: not in ci-gate, not a required check, writes nothing to the corpus. A run that cannot check goes red.
+
+name: Evidence index freshness
+
+on:
+  schedule:
+    - cron: '23 7 * * *'  # daily 07:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evidence-index-freshness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ops-apps  # t/908 (t/853): the alarm App secrets resolve from the main-only 'ops-apps' environment
+    permissions:
+      contents: read
+      issues: write  # only for the "could not check" issue in this repo, which needs no App token
+    steps:
+      - name: Checkout ai-triad-research
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          fetch-depth: 0  # "stale since" reads the builder's history
+          filter: blob:none
+
+      - name: Checkout ai-triad-data (read)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          repository: AI-Rosetta-Stone/ai-triad-data
+          path: ai-triad-data
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |  # fetched in one batch; git archive would otherwise fetch blob by blob
+            summaries
+            taxonomy
+
+      - name: Checkout ai-triad-sources (read)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          repository: AI-Rosetta-Stone/ai-triad-sources
+          path: ai-triad-sources
+          token: ${{ secrets.DATA_REPO_TOKEN }}  # Scope: contents:read on AI-Rosetta-Stone/ai-triad-sources
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: '*/metadata.json'
+          sparse-checkout-cone-mode: false
+
+      - name: Mint data-repo alarm token (GitHub App, t/4696)
+        id: alarm-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          app-id: ${{ secrets.DATA_ALARM_APP_ID }}
+          private-key: ${{ secrets.DATA_ALARM_APP_PRIVATE_KEY }}
+          owner: AI-Rosetta-Stone
+          repositories: ai-triad-data
+          permission-issues: write
+
+      - name: Rebuild the index and compare
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ steps.alarm-token.outputs.token }}
+        run: ./operations/devops/Test-EvidenceIndexFreshness.ps1 -DataRepo ./ai-triad-data -SourcesRepo ./ai-triad-sources -CodeRoot .
+
+      # A checkout or token failure skips the step above, so no verdict is written. This step runs after any failure and uses the run's own token.
+      - name: Open or update the could-not-check issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          title="Evidence index freshness could not check"
+          body="GATE-UNREADABLE: could not check whether source_evidence_index.json is current. No verdict is not a pass. Owner: PowerShell (t/3003). Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          n=$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "[.[] | select(.title == \"$title\")][0].number // empty")
+          if [ -z "$n" ]; then
+            gh issue create --title "$title" --body "$body" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            gh issue comment "$n" --body "$body"
+          fi
+
+      - name: Close the could-not-check issue once a run completes
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          title="Evidence index freshness could not check"
+          gh issue list --state open --search "in:title \"$title\"" --json number,title --jq ".[] | select(.title == \"$title\") | .number" |
+            while read -r n; do gh issue close "$n" --comment "A run completed: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"; done

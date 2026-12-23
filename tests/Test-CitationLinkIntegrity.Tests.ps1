@@ -74,6 +74,17 @@ BeforeAll {
                 )
             }
         }
+        # Optional defect: null and blank entries in linked_taxonomy_nodes; an empty array beside them is valid (leg-f arm, t/3020)
+        if ($Opts.ContainsKey('BlankLink') -and $Opts.BlankLink) {
+            script:WriteJson (Join-Path $sum 'doc-blank.json') @{
+                doc_id = 'src-alpha'
+                factual_claims = @(
+                    @{ claim='empty'; linked_taxonomy_nodes=@() }
+                    @{ claim='one null'; linked_taxonomy_nodes=@($null) }
+                    @{ claim='blank and live'; linked_taxonomy_nodes=@('', 'acc-beliefs-010', ' ') }
+                )
+            }
+        }
         # Optional: a summary whose doc_id is one of the REAL t/3743 accepted-baseline ids, with
         # no source dir — proves the allowlist against the actual hardcoded list, not an injected one.
         if ($Opts.ContainsKey('AllowlistedDangle') -and $Opts.AllowlistedDangle) {
@@ -162,6 +173,21 @@ Describe 'Test-CitationLinkIntegrity (t/3598)' -Tag 'config' {
         $d.offenders[0].count      | Should -Be 2
         # The repeated id is live, so leg a still passes: leg d is the only signal.
         (script:Leg $r 'a').pass | Should -BeTrue
+    }
+
+    It 'LEG F reports each claim with a null or blank link, and no other leg does (t/3020)' {
+        $f = script:New-CliFixture @{ BlankLink = $true }; $script:Fixtures.Add($f.Fx)
+        $r = script:RunCli $f
+        $leg = script:Leg $r 'f'
+        $leg.pass | Should -BeFalse
+        @($leg.offenders | ForEach-Object { "$($_.claimIndex):$($_.count)" }) | Should -Be @('1:1', '2:2')
+        (script:Leg $r 'a').pass | Should -BeTrue
+        (script:Leg $r 'd').pass | Should -BeTrue
+    }
+
+    It 'LEG F passes on the clean corpus' {
+        $f = script:New-CliFixture; $script:Fixtures.Add($f.Fx)
+        (script:Leg (script:RunCli $f) 'f').pass | Should -BeTrue
     }
 
     It 'LEG C carries liveKeysChecked, the live-node key-set size its staleness check runs against (t/4444)' {
