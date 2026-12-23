@@ -103,6 +103,7 @@ describe('t/3005: the result lists what changes, and the accept is bound to it',
     const r = await refreshAIModels(deps);
     expect(r.refusal).toBeUndefined();
     expect(r.modelChanges).toEqual({ added: [], removed: [], relabelled: [], retargeted: [], keptNotOnThisMachine: [] });
+    expect(r.prunedChains).toEqual([]);
   });
 
   it('a registered Ollama model this machine lacks is kept and reported', async () => {
@@ -114,5 +115,36 @@ describe('t/3005: the result lists what changes, and the accept is bound to it',
     await refreshAIModels(deps, accept(dry));
     expect(ids()).toContain(OLLAMA.id);
     expect(ids()).toContain('ollama-llama3-8b');
+  });
+
+  it('pruned fallback-chain targets are on every result, refusals included, also when a slot changes', async () => {
+    const config = onDisk();
+    config.models.push(groq(8, 1)); // delisted, no successor: pruned. `fam-a-1.0` has one: a proposal slot.
+    config.fallbackChains = {
+      'groq-fam-k-2.0': ['groq-fam-a-1.0'],
+      'groq-fam-l-2.0': ['groq-fam-h-1.0', 'groq-fam-m-2.0'],
+    };
+    fileContent = JSON.stringify(config);
+    const pruned = [{ chain: 'groq-fam-l-2.0', removed: ['groq-fam-h-1.0'] }];
+
+    const dry = await refreshAIModels(deps, { dryRun: true });
+    expect(dry.proposal!.changes.map((c) => c.slot)).toEqual(['fallbackChains[groq-fam-k-2.0]']);
+    expect(dry.prunedChains).toEqual(pruned);
+
+    const bare = await refreshAIModels(deps);
+    expect(bare.refusal?.reason).toBe('proposal-required');
+    expect(bare.prunedChains).toEqual(pruned);
+
+    catalog = [...catalog, 'fam-i-1.0'];
+    const moved = await refreshAIModels(deps, accept(dry));
+    expect(moved.refusal?.reason).toBe('proposal-changed');
+    expect(moved.prunedChains).toEqual(pruned);
+    expect(writes).toBe(0);
+
+    catalog = catalog.slice(0, -1);
+    const done = await refreshAIModels(deps, accept(dry));
+    expect(done.written).toBe(true);
+    expect(done.prunedChains).toEqual(pruned);
+    expect(onDisk().fallbackChains['groq-fam-l-2.0']).toEqual(['groq-fam-m-2.0']);
   });
 });

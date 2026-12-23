@@ -44,6 +44,12 @@ export interface BackendResult {
   error?: string;
 }
 
+/** Targets a refresh drops from one `fallbackChains` entry on its own; `chain` is that entry's key (t/3005). */
+export interface PrunedChain {
+  chain: string;
+  removed: string[];
+}
+
 export interface RefreshResult {
   gemini:   BackendResult;
   claude:   BackendResult;
@@ -55,6 +61,9 @@ export interface RefreshResult {
   totalModels: number;
   /** What this refresh adds, removes and relabels; set whenever a proposal is (dry run, write or refusal). */
   modelChanges?: ModelChanges;
+  /** Set on every result, `[]` when none. A write applies them without them being proposal slots, so show them
+   *  before an accept; `configWarning` also names them, but a refusal overwrites it. */
+  prunedChains?: PrunedChain[];
   // t/2039 validate-before-write guard outcome (consumed by the Settings panel,
   // t/2041). `written` is false iff the guard REFUSED to persist because the
   // repaired registry would still be invalid — in that case ai-models.json is
@@ -946,6 +955,7 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
     ollama:   { ok: false, count: 0 },
     totalModels: 0,
     written: false,
+    prunedChains: [],
   };
 
   if (lacksPrincipal(opts)) return refuse(result, { reason: 'no-principal' });
@@ -1023,7 +1033,11 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
   const changedSlots = new Set(changes.map(c => c.slot));
   const resolves = (id: string) => mergedIds.has(id) || KNOWN_VERBATIM.has(id);
   for (const [key, chain] of Object.entries(config.fallbackChains ?? {})) {
-    if (!changedSlots.has(`fallbackChains[${key}]`)) config.fallbackChains![key] = chain.filter(resolves);
+    if (changedSlots.has(`fallbackChains[${key}]`)) continue;
+    const dead = chain.filter(id => !resolves(id));
+    if (dead.length === 0) continue;
+    result.prunedChains!.push({ chain: key, removed: dead });
+    config.fallbackChains![key] = chain.filter(resolves);
   }
 
   // t/3005: an accept is checked and signed off even when no slot changes.
