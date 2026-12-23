@@ -1,0 +1,581 @@
+Output: summaries/*.json  |  metadata updated in sources/*/metadata.json
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:     └── metadata.json  (summary_status: pending)
+host:     ├── raw/study.md
+host:     ├── snapshot.md
+host:    →  Doc filter (1): study-turbines-<YEAR>
+host:    →  Doc filter mode — treating all taxonomy files as changed
+host:    →  Skipping AI enrichment (-SkipAiMeta)
+host:    ✓    accelerationist.json (2 nodes)
+host:    ✓    safetyist.json (2 nodes)
+host:    ✓    situations.json (1 nodes)
+host:    ✓    skeptic.json (2 nodes)
+host:    ✓  Affected POV camps: accelerationist, safetyist, skeptic, situations
+host:    ✓  Changed taxonomy files: accelerationist.json, safetyist.json, skeptic.json, situations.json
+host:    ✓  Created: sources/study-turbines-<YEAR>/
+host:    ✓  Doc ID: study-turbines-<YEAR>
+host:    ✓  Documents to mark current (no reprocess): 0
+host:    ✓  Documents to reprocess : 1
+host:    ✓  Extraction metrics logged to calibration/core/extraction-metrics.jsonl (density mean: 78.65 claims/1k words, 0 near-dup label pairs)
+host:    ✓  MaxConcurrent     : 1
+host:    ✓  Metadata written: metadata.json
+host:    ✓  Model             : gemini-3.5-flash-lite
+host:    ✓  Policy registry consistent -- no unregistered policy actions found
+host:    ✓  Raw file saved: raw/study.md
+host:    ✓  Read 175 bytes from file
+host:    ✓  Repo root         : <CODE>
+host:    ✓  Snapshot written: snapshot.md (590 chars)
+host:    ✓  Taxonomy version  : 2.0.0
+host:    ✓  Temperature       : 0.1
+host:   BATCH SUMMARY  —  taxonomy v2.0.0  |  model: gemini-3.5-flash-lite
+host:   Factual claims: 3
+host:   Ingested: study-turbines-<YEAR>
+host:   Marked current: 0 (no reprocess needed)
+host:   Reprocessed   : 1 / 1 succeeded
+host:   Total API time: <SECS> (~<SECS>/doc avg)
+host:   Total points  : 4 (1 new concepts)
+host:   sources/study-turbines-<YEAR>/
+host:   │  Running extraction pipeline...
+host:   │  points: 4 (1 unmapped)  factual: 3  new_concepts: 1
+host:   │  pov: accelerationist, safetyist  |  model: gemini-3.5-flash-lite
+host:   │  s1_number_not_in_quote: 1 of 3 key_points (sentence 1 has a number its quote lacks; observation only)
+host:   │  snapshot: 574 chars (~144 tokens est.)
+host:   │  verbatim-grounding: 0 snapped, 1 dropped, 0 kept as written (interleaved layout)
+host:   │  ~89 words → key_points up to 8/camp, unmapped up to 5 (guidance, not floors)
+host:   │  ⚠ ID-shaped suggested_label replaced: 1
+host:   │  ✓ Pipeline complete (stub): <SECS>
+host:   └─ ✓ Done: summaries/study-turbines-<YEAR>.json
+host:   ════════════════════════════════════════════════
+host:   ════════════════════════════════════════════════
+host: ════════════════════════════════════════════════════════════════════════
+host: ════════════════════════════════════════════════════════════════════════
+metadata.archive_status = pending
+metadata.authors = []
+metadata.context_rot.cumulative_retention = 1
+metadata.context_rot.worst_ratio = 1
+metadata.context_rot.worst_stage = rag_filtering
+metadata.date_ingested = <TIME>
+metadata.date_published = <null>
+metadata.id = study-turbines-<YEAR>
+metadata.import_time = <TIME>
+metadata.node_references_by_pov.accelerationist = 1
+metadata.node_references_by_pov.safetyist = 1
+metadata.node_references_by_pov.situations = 2
+metadata.node_references_by_pov.skeptic = 1
+metadata.numeric_gaps = 0
+metadata.pov_tags[0] = accelerationist
+metadata.pov_tags[1] = safetyist
+metadata.primary_pov_distribution.accelerationist = 0
+metadata.primary_pov_distribution.safetyist = 0
+metadata.primary_pov_distribution.situations = 1
+metadata.primary_pov_distribution.skeptic = 1
+metadata.rolodex_author_ids = []
+metadata.source_time = <null>
+metadata.source_type = markdown
+metadata.summary_status = current
+metadata.summary_updated = <TIME>
+metadata.summary_version = 2.0.0
+metadata.title = A Study of Turbines
+metadata.topic_tags = []
+metadata.total_claims = 3
+metadata.total_facts = 4
+metadata.unmapped_concepts = 1
+metadata.url =
+prompt word: -
+prompt word: -
+prompt word: -
+prompt word: -
+prompt word: -
+prompt word: -
+prompt word: -
+prompt word: --
+prompt word: --
+prompt word: ---
+prompt word: ---
+prompt word: ---
+prompt word: ---
+prompt word: ---
+prompt word: ---
+prompt word: ---
+prompt word: ---
+prompt word: ---
+prompt word: .
+prompt word: .
+prompt word: 1
+prompt word: 2-3
+prompt word: 2.0.0
+prompt word: 6
+prompt word: 7
+prompt word: <TIME>
+prompt word: <TIME>
+prompt word: A
+prompt word: A
+prompt word: A
+prompt word: A
+prompt word: A
+prompt word: A
+prompt word: A
+prompt word: A
+prompt word: A
+prompt word: A
+prompt word: A
+prompt word: A
+prompt word: AI
+prompt word: AI
+prompt word: AI
+prompt word: AI
+prompt word: Beliefs
+prompt word: Beliefs
+prompt word: Beliefs
+prompt word: CONSTRAINTS
+prompt word: CONTENT
+prompt word: Captured
+prompt word: Classify
+prompt word: DOCUMENT
+prompt word: DOCUMENT
+prompt word: Desires
+prompt word: Desires
+prompt word: Desires
+prompt word: Do
+prompt word: Document
+prompt word: Document
+prompt word: Encompasses
+prompt word: Encompasses
+prompt word: Encompasses
+prompt word: Encompasses
+prompt word: Encompasses
+prompt word: Encompasses
+prompt word: INCLUDE
+prompt word: If
+prompt word: Include
+prompt word: JSON
+prompt word: Label
+prompt word: Label
+prompt word: Label
+prompt word: Label
+prompt word: Label
+prompt word: Label
+prompt word: Markdown
+prompt word: Markdown
+prompt word: Most
+prompt word: NODES
+prompt word: OUTPUT
+prompt word: Open
+prompt word: POV
+prompt word: PROMPT
+prompt word: PROMPT
+prompt word: Project
+prompt word: RELEVANT
+prompt word: Research
+prompt word: Return
+prompt word: Return
+prompt word: Rules
+prompt word: Rules
+prompt word: SCHEMA
+prompt word: Snapshot
+prompt word: Snapshot
+prompt word: Source
+prompt word: Source
+prompt word: Study
+prompt word: Study
+prompt word: Study
+prompt word: Study
+prompt word: Study
+prompt word: Study
+prompt word: TAXONOMY
+prompt word: TAXONOMY
+prompt word: The
+prompt word: This
+prompt word: This
+prompt word: Title
+prompt word: Title
+prompt word: Topic
+prompt word: Triad
+prompt word: Turbines
+prompt word: Turbines
+prompt word: Turbines
+prompt word: Turbines
+prompt word: Turbines.
+prompt word: Turbines.
+prompt word: Twelve
+prompt word: Type
+prompt word: Type
+prompt word: Use
+prompt word: Use
+prompt word: VOCABULARY
+prompt word: What
+prompt word: What
+prompt word: What
+prompt word: a
+prompt word: a
+prompt word: a
+prompt word: a
+prompt word: a
+prompt word: a
+prompt word: about
+prompt word: acc-beliefs-001
+prompt word: acc-beliefs-001
+prompt word: acc-beliefs-001.
+prompt word: acc-desires-001
+prompt word: acc-desires-001
+prompt word: acc-desires-001.
+prompt word: acc-sense
+prompt word: accelerationist
+prompt word: accelerationist
+prompt word: accelerationist
+prompt word: accelerationist
+prompt word: accelerationist
+prompt word: across
+prompt word: across
+prompt word: ambiguous
+prompt word: and
+prompt word: applicable
+prompt word: are
+prompt word: are
+prompt word: array
+prompt word: at
+prompt word: bare
+prompt word: behind
+prompt word: below
+prompt word: better
+prompt word: by
+prompt word: by
+prompt word: by
+prompt word: by
+prompt word: camp
+prompt word: camps.
+prompt word: captured
+prompt word: charts
+prompt word: colloquial
+prompt word: concept
+prompt word: containing
+prompt word: copy
+prompt word: copy
+prompt word: critiques
+prompt word: deployment
+prompt word: description
+prompt word: description
+prompt word: description
+prompt word: description
+prompt word: description
+prompt word: description
+prompt word: descriptions
+prompt word: discusses
+prompt word: display
+prompt word: document
+prompt word: document
+prompt word: documents
+prompt word: every
+prompt word: exact
+prompt word: excerpt
+prompt word: excerpt
+prompt word: false
+prompt word: fidelity
+prompt word: file
+prompt word: file
+prompt word: file
+prompt word: filtered
+prompt word: for
+prompt word: for
+prompt word: for
+prompt word: form
+prompt word: from
+prompt word: from
+prompt word: if
+prompt word: in
+prompt word: in
+prompt word: in
+prompt word: in
+prompt word: is
+prompt word: is
+prompt word: is
+prompt word: is
+prompt word: it
+prompt word: it.
+prompt word: it.
+prompt word: it.
+prompt word: key_point
+prompt word: labels.
+prompt word: laboratories.
+prompt word: lag
+prompt word: layout
+prompt word: lives
+prompt word: markdown
+prompt word: markdown
+prompt word: match
+prompt word: means
+prompt word: means
+prompt word: means
+prompt word: minimum
+prompt word: misses
+prompt word: models
+prompt word: must
+prompt word: not
+prompt word: object
+prompt word: of
+prompt word: of
+prompt word: of
+prompt word: of
+prompt word: of
+prompt word: of
+prompt word: of
+prompt word: of
+prompt word: of
+prompt word: of
+prompt word: of
+prompt word: of
+prompt word: of
+prompt word: or
+prompt word: original
+prompt word: pattern
+prompt word: perspective
+prompt word: perspective
+prompt word: perspective
+prompt word: perspectives
+prompt word: perspectives
+prompt word: perspectives
+prompt word: policy
+prompt word: positives
+prompt word: pov-summary-schema
+prompt word: pov-summary-system
+prompt word: pre-classified
+prompt word: prose.
+prompt word: quickly
+prompt word: raw
+prompt word: region.
+prompt word: relevance
+prompt word: relevant
+prompt word: relevant
+prompt word: reported
+prompt word: response
+prompt word: saf-beliefs-001
+prompt word: saf-beliefs-001
+prompt word: saf-beliefs-001.
+prompt word: saf-desires-001
+prompt word: saf-desires-001
+prompt word: saf-desires-001.
+prompt word: saf-sense
+prompt word: safetyist
+prompt word: safetyist
+prompt word: safetyist
+prompt word: safetyist
+prompt word: safetyist
+prompt word: same
+prompt word: shadow
+prompt word: shadow
+prompt word: skeptic
+prompt word: skeptic
+prompt word: skeptic
+prompt word: skeptic
+prompt word: skp-beliefs-001
+prompt word: skp-beliefs-001
+prompt word: skp-beliefs-001.
+prompt word: skp-desires-001
+prompt word: skp-desires-001
+prompt word: skp-desires-001.
+prompt word: skp-sense
+prompt word: small
+prompt word: spread
+prompt word: standardized
+prompt word: structure
+prompt word: study-turbines-<YEAR>
+prompt word: summarisation.
+prompt word: summarisation.
+prompt word: supports
+prompt word: survey.
+prompt word: tables
+prompt word: tags
+prompt word: tags
+prompt word: teams
+prompt word: term
+prompt word: term
+prompt word: term
+prompt word: term_acc
+prompt word: term_saf
+prompt word: term_skp
+prompt word: terms
+prompt word: terms
+prompt word: text
+prompt word: than
+prompt word: that
+prompt word: the
+prompt word: the
+prompt word: the
+prompt word: the
+prompt word: the
+prompt word: they
+prompt word: this
+prompt word: this
+prompt word: to
+prompt word: to.
+prompt word: total
+prompt word: touch
+prompt word: turbines.
+prompt word: turbines.
+prompt word: turbines.
+prompt word: turbines.
+prompt word: turbines.
+prompt word: turbines.
+prompt word: uncertain
+prompt word: unmapped
+prompt word: use
+prompt word: values
+prompt word: version
+prompt word: vocabulary
+prompt word: when
+prompt word: which
+prompt word: with
+prompt word: writing
+prompt word: your
+summary.context_rot.cumulative_retention = 1
+summary.context_rot.doc_id = study-turbines-<YEAR>
+summary.context_rot.measured_at = <TIME>
+summary.context_rot.pipeline = summary
+summary.context_rot.schema_version = 1
+summary.context_rot.stages[0].flags.dedup_claims_removed = 0
+summary.context_rot.stages[0].flags.dedup_points_removed = 1
+summary.context_rot.stages[0].flags.density_floor_hit = 0
+summary.context_rot.stages[0].flags.factual_claims = 3
+summary.context_rot.stages[0].flags.null_node_rate = 0.25
+summary.context_rot.stages[0].flags.total_points = 4
+summary.context_rot.stages[0].flags.unmapped_concepts = 1
+summary.context_rot.stages[0].flags.used_fire = 0
+summary.context_rot.stages[0].in_count = 1594
+summary.context_rot.stages[0].in_units = prompt_chars
+summary.context_rot.stages[0].out_count = 8
+summary.context_rot.stages[0].out_units = items
+summary.context_rot.stages[0].ratio = 0.005
+summary.context_rot.stages[0].stage = extraction
+summary.context_rot.stages[1].flags.above_threshold = 6
+summary.context_rot.stages[1].flags.beliefs_selected = 3
+summary.context_rot.stages[1].flags.below_threshold_forced = 0
+summary.context_rot.stages[1].flags.desires_selected = 3
+summary.context_rot.stages[1].flags.effective_threshold = 0.2
+summary.context_rot.stages[1].flags.intentions_selected = 0
+summary.context_rot.stages[1].flags.query_windows = 1
+summary.context_rot.stages[1].flags.rerank_applied = False
+summary.context_rot.stages[1].flags.rerank_top1_delta = 0
+summary.context_rot.stages[1].flags.scoring_kernel = True
+summary.context_rot.stages[1].flags.synthetic_nodes_scored = 0
+summary.context_rot.stages[1].flags.threshold_floor = 0.2
+summary.context_rot.stages[1].flags.top_k = 40
+summary.context_rot.stages[1].flags.window_scoring = MaxSim
+summary.context_rot.stages[1].flags.windows_skipped_backmatter = 0
+summary.context_rot.stages[1].in_count = 6
+summary.context_rot.stages[1].in_units = nodes
+summary.context_rot.stages[1].out_count = 6
+summary.context_rot.stages[1].out_units = nodes
+summary.context_rot.stages[1].ratio = 1
+summary.context_rot.stages[1].stage = rag_filtering
+summary.context_rot.stages[2].flags.near_miss_count = 0
+summary.context_rot.stages[2].flags.resolved_count = 0
+summary.context_rot.stages[2].flags.threshold = 0.5
+summary.context_rot.stages[2].flags.used_embeddings = 0
+summary.context_rot.stages[2].in_count = 1
+summary.context_rot.stages[2].in_units = concepts
+summary.context_rot.stages[2].out_count = 1
+summary.context_rot.stages[2].out_units = still_unmapped
+summary.context_rot.stages[2].ratio = 1
+summary.context_rot.stages[2].stage = unmapped_resolution
+summary.doc_id = study-turbines-<YEAR>
+summary.empty_cells = []
+summary.factual_claims[0].claim = Twelve teams reported the same pattern.
+summary.factual_claims[0].claim_label = twelve teams
+summary.factual_claims[0].doc_position = supports
+summary.factual_claims[0].evidence_criteria.specificity = precise
+summary.factual_claims[0].extraction_confidence = 0.9
+summary.factual_claims[0].linked_taxonomy_nodes[0] = skp-beliefs-001
+summary.factual_claims[0].linked_taxonomy_nodes[1] = sit-001
+summary.factual_claims[0].linked_taxonomy_nodes[2] = acc-beliefs-001
+summary.factual_claims[1].claim = Open models spread quickly.
+summary.factual_claims[1].claim_label = fast spread
+summary.factual_claims[1].doc_position = supports
+summary.factual_claims[1].evidence_criteria.specificity = precise
+summary.factual_claims[1].extraction_confidence = 0.9
+summary.factual_claims[1].linked_taxonomy_nodes[0] = sit-001
+summary.factual_claims[1].linked_taxonomy_nodes[1] = saf-beliefs-001
+summary.factual_claims[2].claim = Rules lag behind deployment.
+summary.factual_claims[2].claim_label = rules lag
+summary.factual_claims[2].doc_position = supports
+summary.factual_claims[2].evidence_criteria.specificity = precise
+summary.factual_claims[2].extraction_confidence = 0.9
+summary.factual_claims[2].linked_taxonomy_nodes[0] = zzz-beliefs-001
+summary.generated_at = <TIME>
+summary.model_info.density_retries = 0
+summary.model_info.extraction_mode = single_shot
+summary.model_info.finish_reason = stop
+summary.model_info.json_repaired = False
+summary.model_info.max_tokens = 32768
+summary.model_info.model = gemini-3.5-flash-lite
+summary.model_info.numeric_ungrounded_dropped = 0
+summary.model_info.output_tokens = <null>
+summary.model_info.taxonomy_filter = rag
+summary.model_info.taxonomy_nodes = 6
+summary.model_info.temperature = 0.1
+summary.model_info.verbatim_dropped = 1
+summary.model_info.verbatim_interleaved = 0
+summary.model_info.verbatim_interleaved_rate = 0
+summary.model_info.verbatim_snapped = 0
+summary.pov_summaries.accelerationist.key_points[0].category = Beliefs
+summary.pov_summaries.accelerationist.key_points[0].excerpt_context = Body
+summary.pov_summaries.accelerationist.key_points[0].extraction_confidence = 0.9
+summary.pov_summaries.accelerationist.key_points[0].point = Open models spread quickly across 40 small laboratories in the survey.
+summary.pov_summaries.accelerationist.key_points[0].stance = aligned
+summary.pov_summaries.accelerationist.key_points[0].taxonomy_node_id = acc-beliefs-001
+summary.pov_summaries.accelerationist.key_points[0].verbatim = Open models spread quickly across small laboratories.
+summary.pov_summaries.accelerationist.key_points[1].category = Beliefs
+summary.pov_summaries.accelerationist.key_points[1].excerpt_context = Body
+summary.pov_summaries.accelerationist.key_points[1].extraction_confidence = 0.9
+summary.pov_summaries.accelerationist.key_points[1].point = Teams agree with each other about the pattern.
+summary.pov_summaries.accelerationist.key_points[1].stance = aligned
+summary.pov_summaries.accelerationist.key_points[1].taxonomy_node_id = saf-beliefs-001
+summary.pov_summaries.accelerationist.key_points[1].verbatim = <null>
+summary.pov_summaries.accelerationist.key_points[2].category = Beliefs
+summary.pov_summaries.accelerationist.key_points[2].excerpt_context = Body
+summary.pov_summaries.accelerationist.key_points[2].extraction_confidence = 0.9
+summary.pov_summaries.accelerationist.key_points[2].point = A point nobody has mapped to anything yet.
+summary.pov_summaries.accelerationist.key_points[2].stance = aligned
+summary.pov_summaries.accelerationist.key_points[2].taxonomy_node_id = <null>
+summary.pov_summaries.accelerationist.key_points[2].verbatim = Twelve teams reported the same pattern in the survey.
+summary.pov_summaries.safetyist.key_points[0].category = Desires
+summary.pov_summaries.safetyist.key_points[0].excerpt_context = Body
+summary.pov_summaries.safetyist.key_points[0].extraction_confidence = 0.9
+summary.pov_summaries.safetyist.key_points[0].point = Rules arrive after the systems they govern.
+summary.pov_summaries.safetyist.key_points[0].stance = aligned
+summary.pov_summaries.safetyist.key_points[0].taxonomy_node_id = saf-desires-001
+summary.pov_summaries.safetyist.key_points[0].verbatim = Rules lag behind deployment in every region.
+summary.pov_summaries.skeptic.key_points = []
+summary.taxonomy_version = 2.0.0
+summary.unmapped_concepts[0].concept = A concept about turbines that no node covers
+summary.unmapped_concepts[0].reason = new
+summary.unmapped_concepts[0].suggested_category = Beliefs
+summary.unmapped_concepts[0].suggested_label = A concept about turbines that no node covers...
+summary.unmapped_concepts[0].suggested_pov = skeptic
+warning: Finalize-Summary: study-turbines-<YEAR> accelerationist key_points[0] sentence 1 of the point has number(s) not in its quote: 40 (t/1146; observation only, nothing changed)
+warning: Finalize-Summary: study-turbines-<YEAR> accelerationist key_points[1] verbatim dropped, not in the snapshot as written (t/389): Words that are nowhere in the source at all. [first mismatch at character 1 of 44: 1 of 35 letters match the snapshot from the start, then it differs near 'Words that are nowher'; the last 3 letters are in the snapshot elsewhere]
+warning: Finalize-Summary: suggested_label 'skp-beliefs-009' is node-ID-shaped, not free text -- replaced with a text fallback (t/3915, model=gemini-3.5-flash-lite)
+warning: Invoke-PolarityGatePass: directional gate frozen pending recalibration (t/4572) -- stance mapping unchanged this pass.
+┌─ study-turbines-<YEAR>
+════════════════════════════════════════════════════════════════════════
+▶  Checking policy registry consistency (read-only)
+▶  Determining affected camps
+▶  Ingesting file: <ROOT>/study.md
+▶  Loading taxonomy
+▶  Marking non-affected documents as current
+▶  Processing 1 document(s)
+▶  Running POV summarization for study-turbines-<YEAR>
+▶  Triaging source documents
+▶  Validating environment
