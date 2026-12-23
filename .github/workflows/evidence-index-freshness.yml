@@ -1,0 +1,66 @@
+# ─── Evidence index freshness ───
+# What:  Once a day, rebuilds taxonomy/Origin/source_evidence_index.json from data main and sources main and compares it with the
+#        committed file (operations/devops/Test-EvidenceIndexFreshness.ps1, t/3003). Stale for over 24 h: one `data-compliance` issue
+#        in ai-triad-data is opened or updated; it is closed again once the two match.
+# Why:   the index is derived and nothing rebuilds it by itself; it has gone stale without anyone noticing (t/1083, data#205).
+# Alert-only: not in ci-gate, not a required check, writes nothing to the corpus. A run that cannot check goes red.
+
+name: Evidence index freshness
+
+on:
+  schedule:
+    - cron: '23 7 * * *'  # daily 07:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evidence-index-freshness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ops-apps  # t/908 (t/853): the alarm App secrets resolve from the main-only 'ops-apps' environment
+    steps:
+      - name: Checkout ai-triad-research
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          fetch-depth: 0  # "stale since" reads the builder's history
+          filter: blob:none
+
+      - name: Checkout ai-triad-data (read)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          repository: AI-Rosetta-Stone/ai-triad-data
+          path: ai-triad-data
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |  # fetched in one batch; git archive would otherwise fetch blob by blob
+            summaries
+            taxonomy
+
+      - name: Checkout ai-triad-sources (read)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          repository: AI-Rosetta-Stone/ai-triad-sources
+          path: ai-triad-sources
+          token: ${{ secrets.DATA_REPO_TOKEN }}  # Scope: contents:read on AI-Rosetta-Stone/ai-triad-sources
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: '*/metadata.json'
+          sparse-checkout-cone-mode: false
+
+      - name: Mint data-repo alarm token (GitHub App, t/4696)
+        id: alarm-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          app-id: ${{ secrets.DATA_ALARM_APP_ID }}
+          private-key: ${{ secrets.DATA_ALARM_APP_PRIVATE_KEY }}
+          owner: AI-Rosetta-Stone
+          repositories: ai-triad-data
+          permission-issues: write
+
+      - name: Rebuild the index and compare
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ steps.alarm-token.outputs.token }}
+        run: ./operations/devops/Test-EvidenceIndexFreshness.ps1 -DataRepo ./ai-triad-data -SourcesRepo ./ai-triad-sources -CodeRoot .
