@@ -16,6 +16,7 @@ import { isStagingIdentity } from '../config.js'; // t/3340: the real enable-gua
 // and the Pester forces the gate to parse whatever key the fixture uses — so a coordinated
 // status-field rename can't silently pass both (it goes red on one side or the other).
 import readyBody from './fixtures/readyz-ready-body.json';
+import { classifyReason } from '../reasonScrub.js';
 
 // ── publicPaths ──────────────────────────────────────────────────────────────
 
@@ -56,7 +57,7 @@ function simulateReadyz(r: Resolution, dataRoot: DataRoot = { state: 'ready' }):
     ? { state: 'failed', reason: 'forced (READYZ_FORCE_DATA_ROOT_FAILED test knob, t/3236)' }
     : dataRoot;
   if (dr.state === 'failed') {
-    return { statusCode: 503, body: { status: 'failed', reason: `data-root-failed: ${dr.reason ?? 'unknown'}` } };
+    return { statusCode: 503, body: { status: 'failed', reason: `data-root-failed: ${forceDataRootFailed ? dr.reason : classifyReason(dr.reason)}` } };
   }
   if (dr.state === 'validating') {
     return { statusCode: 503, body: { status: 'warming', reason: 'data-root-validating' } };
@@ -111,7 +112,7 @@ describe('GET /readyz — data-root gate (t/3309)', () => {
     expect(statusCode).toBe(503);
     expect(body.status).toBe('failed'); // definitive, NOT 'warming' — not masked as slow warm-up
     expect(String(body.reason)).toMatch(/^data-root-failed:/);
-    expect(String(body.reason)).toContain('taxonomy');
+    expect(body.reason).toBe('data-root-failed: manifest_invalid'); // t/2933: a code, never the error text
   });
 
   it("503 { status: warming, data-root-validating } while startup validation is in flight", () => {
