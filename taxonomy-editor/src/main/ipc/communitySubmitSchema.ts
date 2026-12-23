@@ -19,4 +19,6 @@ export const communitySubmitPayloadSchema = z.object({
   type: z.enum(COMMUNITY_SUBMISSION_TYPES),
   data: z.unknown(),
   note: z.string().optional(),
+  // t/3055 (D-262): the user's acknowledgement about publishing diagnostics. Unknown keys are stripped, so it must be listed to reach the server.
+  publishDiagnosticsAck: z.literal(true).optional(),
 });
