@@ -17,6 +17,7 @@ file.proposals[].suggested_id = saf-beliefs-009
 file.proposals[].suggested_id = sit-009
 file.summary_count = 3
 file.taxonomy_version = unknown
+file.topic_id = ai-policy
 host:
 host:
 host:

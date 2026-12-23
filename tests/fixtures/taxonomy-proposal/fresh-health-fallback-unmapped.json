@@ -74,6 +74,6 @@
   "tree": {
     "taxonomy/": "(dir)",
     "taxonomy/proposals/": "(dir)",
-    "taxonomy/proposals/proposal-20260102-030405.json": "{\n  \"generated_at\": \"2026-01-02T03:04:05Z\",\n  \"model\": \"claude-haiku-4-5\",\n  \"taxonomy_version\": \"1.0.0\",\n  \"summary_count\": 7,\n  \"proposals\": [\n    {\n      \"action\": \"NEW\",\n      \"suggested_id\": \"acc-intentions-901\",\n      \"label\": \"Open Weights\",\n      \"pov\": \"accelerationist\",\n      \"category\": \"Intentions\",\n      \"target_node_id\": null,\n      \"rationale\": \"r\"\n    }\n  ]\n}\n"
+    "taxonomy/proposals/proposal-20260102-030405.json": "{\n  \"generated_at\": \"2026-01-02T03:04:05Z\",\n  \"model\": \"claude-haiku-4-5\",\n  \"topic_id\": \"ai-policy\",\n  \"taxonomy_version\": \"1.0.0\",\n  \"summary_count\": 7,\n  \"proposals\": [\n    {\n      \"action\": \"NEW\",\n      \"suggested_id\": \"acc-intentions-901\",\n      \"label\": \"Open Weights\",\n      \"pov\": \"accelerationist\",\n      \"category\": \"Intentions\",\n      \"target_node_id\": null,\n      \"rationale\": \"r\"\n    }\n  ]\n}\n"
   }
 }
