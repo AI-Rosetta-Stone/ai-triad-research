@@ -51,14 +51,14 @@ export function RetiredDebateModelNotice() {
         current model to continue with. Turns already written keep the model that produced them.
       </span>
       <label className="retired-debate-model-notice-pick">
-        <span className="retired-debate-model-notice-label">Use</span>
-        <select value={replacement ?? ''} onChange={(e) => setChoice(e.target.value)} aria-label="Replacement model">
+        <span className="retired-debate-model-notice-label">Replacement model</span>
+        <select className="retired-debate-model-notice-select" value={replacement ?? ''} onChange={(e) => setChoice(e.target.value)}>
           {registered.entries.map((m) => (
             <option key={m.value} value={m.value}>{m.label}</option>
           ))}
         </select>
       </label>
-      <button type="button" className="retired-debate-model-notice-accept" onClick={accept}>Switch to this model</button>
+      <button type="button" className="btn btn-sm btn-primary retired-debate-model-notice-accept" onClick={accept}>Switch to this model</button>
       <button
         type="button"
         className="retired-debate-model-notice-dismiss"
