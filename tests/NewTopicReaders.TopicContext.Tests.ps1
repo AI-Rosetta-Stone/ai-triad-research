@@ -191,11 +191,12 @@ Describe 'the New Topic flow''s taxonomy readers follow the active topic (t/2798
                 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'two-pack' $PackName 'topic.json') -Destination $root
                 $env:AI_TRIAD_DATA_ROOT = $root
                 InModuleScope AITriad -Parameters @{ L = $Loaded; C = [bool]$CampsOnly } { param($L, $C)
-                    $script:TopicManifestReadCache = @{}
+                    $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
                     $script:TaxonomyData = @{}
                     foreach ($k in $L) { $script:TaxonomyData[$k] = [pscustomobject]@{ from = $k; nodes = @() } }
                     $w = $null
                     $map = Get-TopicTaxonomyEntryMap -CampsOnly:$C -WarningVariable w -WarningAction SilentlyContinue
+                    $null = Get-TopicTaxonomyEntryMap -CampsOnly:$C -WarningVariable +w -WarningAction SilentlyContinue   # a second call says nothing new
                     @{ Pairs = @(foreach ($k in $map.Keys) { "$k=$($map[$k].from)" }); Warnings = @($w | ForEach-Object { [string]$_ }) }
                 }
             }
@@ -207,16 +208,17 @@ Describe 'the New Topic flow''s taxonomy readers follow the active topic (t/2798
         It '-CampsOnly leaves the situations out' {
             (script:Get-MapFor 'pack-b' @('grower', 'broker', 'critic', 'contested') -CampsOnly).Pairs | Should -Be @('grower=grower', 'broker=broker', 'critic=critic')
         }
-        It 'leaves out a bucket whose file is not loaded, without a warning' {
-            $r = script:Get-MapFor 'pack-a' @('builder')
-            $r.Pairs | Should -Be @('builder=builder')
-            $r.Warnings.Count | Should -Be 0
+        It 'leaves out a bucket whose file is not loaded, and names each one in a single WARN' {
+            $r = script:Get-MapFor 'pack-a' @('builder', 'situations')
+            $r.Pairs | Should -Be @('builder=builder', 'situations=situations')
+            $r.Warnings.Count | Should -Be 1
+            $r.Warnings[0] | Should -BeLike '*not loaded for: steward (steward-camp.json), witness (witness.json).*'
         }
         It 'WARNs, naming both sides, when taxonomy is loaded but none of it is the topic''s; an empty cache does not warn' {
             $r = script:Get-MapFor 'pack-a' @('skeptic', 'accelerationist')
             $r.Pairs.Count | Should -Be 0
             $r.Warnings.Count | Should -Be 1
-            $r.Warnings[0] | Should -BeLike '*builder.json, steward-camp.json, witness.json, situations.json*accelerationist, skeptic*'
+            $r.Warnings[0] | Should -BeLike '*builder (builder.json), steward (steward-camp.json), witness (witness.json), situations (situations.json)*Loaded: accelerationist, skeptic.*'
             (script:Get-MapFor 'pack-a' @()).Warnings.Count | Should -Be 0
         }
     }

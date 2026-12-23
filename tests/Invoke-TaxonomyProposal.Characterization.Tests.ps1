@@ -424,8 +424,8 @@ BeforeAll {
         $t = [ordered]@{
             scenario = $S.Name
             host     = $hostLines
-            # The fixture root has no topic.json, and the command now reads the topic's camps (t/2798); the reader says so once per root. Not part of these goldens.
-            warnings = @($w | ForEach-Object { [string]$_ } | Where-Object { $_ -notlike 'topic.json not found at*' })
+            # Not part of these goldens: two notes from the topic reader (t/2798). The fixture root has no topic.json, and some fixtures leave a camp out on purpose.
+            warnings = @($w | ForEach-Object { [string]$_ } | Where-Object { $_ -notlike 'topic.json not found at*' -and $_ -notlike "The active topic's taxonomy is not loaded for*" })
             verbose  = $verbose
             error    = $err
             output   = $output

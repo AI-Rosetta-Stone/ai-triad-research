@@ -27,7 +27,7 @@ function Get-AphorismGap {
     $PovFiles = Get-TopicPovFileMapForRead -CampsOnly
     foreach ($Pov in $PovFiles.Keys) {
         $File = Join-Path $TaxonomyPath $PovFiles[$Pov]
-        if (-not (Test-Path -LiteralPath $File)) { continue }
+        if (-not (Test-Path -LiteralPath $File)) { Write-Warning "Get-AphorismGap: no taxonomy file for '$Pov' at $File; its nodes are not checked."; continue }
         $Doc = Get-Content -LiteralPath $File -Raw -Encoding UTF8 | ConvertFrom-Json
         if (-not $Doc.PSObject.Properties['nodes']) { continue }
         foreach ($Node in @(Select-SelectableTaxonomyNode -Nodes @($Doc.nodes))) {   # a superseded node is left empty on purpose

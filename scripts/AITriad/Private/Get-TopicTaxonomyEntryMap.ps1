@@ -8,8 +8,8 @@ function Get-TopicTaxonomyEntryMap {
     .DESCRIPTION
         $script:TaxonomyData is keyed by lower-cased FILE name, which is the camp key in the built-in AI pack but need not be in another (a 'steward' camp whose
         taxonomyFile is steward-camp.json). A loop over the camps must therefore go camp key -> taxonomyFile -> entry, or it silently finds nothing.
-        Returns an ordered map in manifest order. A bucket whose file is not loaded is left out, as the loops this replaces skipped it. When taxonomy is loaded
-        but none of it is the topic's, the map is empty and one WARN says so.
+        Returns an ordered map in manifest order. A bucket whose file is not loaded is left out, as the loops this replaces skipped it, and is
+        named in one WARN per process and data root. An empty cache (nothing loaded at all) is not warned about here: the import already says so.
         A read path: an absent or invalid topic.json serves the built-in AI pack (Get-TopicPovFileMapForRead). A command that writes taxonomy data must not use this.
     .PARAMETER CampsOnly
         Leave out the situations bucket.
@@ -22,12 +22,14 @@ function Get-TopicTaxonomyEntryMap {
 
     $Files = Get-TopicPovFileMapForRead -CampsOnly:$CampsOnly
     $Map = [ordered]@{}
+    $Missing = [System.Collections.Generic.List[string]]::new()
     foreach ($Bucket in $Files.Keys) {
         $Entry = $script:TaxonomyData[[System.IO.Path]::GetFileNameWithoutExtension($Files[$Bucket]).ToLowerInvariant()]
-        if ($Entry) { $Map[$Bucket] = $Entry }
+        if ($Entry) { $Map[$Bucket] = $Entry } else { $Missing.Add("$Bucket ($($Files[$Bucket]))") }
     }
-    if ($Map.Count -eq 0 -and $script:TaxonomyData.Count -gt 0) {
-        Write-Warning "None of the active topic's taxonomy files ($(@($Files.Values) -join ', ')) is loaded; the loaded ones are: $(@($script:TaxonomyData.Keys | Sort-Object) -join ', '). Check topic.json and the taxonomy directory, then re-import the module."
+    if ($Missing.Count -gt 0 -and $script:TaxonomyData.Count -gt 0) {
+        $Names = $Missing -join ', '
+        Write-TopicReadWarning -Key "$(Get-DataRoot)|unloaded|$Names" -Message "The active topic's taxonomy is not loaded for: $Names. Results leave it out. Loaded: $(@($script:TaxonomyData.Keys | Sort-Object) -join ', '). Check topic.json and the taxonomy directory, then re-import the module."
     }
     $Map
 }
