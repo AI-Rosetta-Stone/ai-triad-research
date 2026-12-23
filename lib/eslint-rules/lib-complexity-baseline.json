@@ -252,10 +252,6 @@
     "max": 26,
     "countOver": 1
   },
-  "debate/harvestUtils.ts": {
-    "max": 19,
-    "countOver": 1
-  },
   "debate/helpers.ts": {
     "max": 48,
     "countOver": 5
