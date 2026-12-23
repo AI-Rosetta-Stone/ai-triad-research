@@ -26,6 +26,11 @@ Describe 'Expand-RSPromptTemplate against the shared vectors' -Tag 'unit' {
 
     It '<Name>' -ForEach $script:Cases {
         $Ctx = $script:Doc['context']; $Reg = $script:Doc['registry']
+        if ($Case.ContainsKey('context')) {
+            # A case may override top-level context keys (t/2826): each key it names replaces the shared one.
+            $Ctx = @{} + $script:Doc['context']
+            foreach ($K in $Case['context'].Keys) { $Ctx[$K] = $Case['context'][$K] }
+        }
         $Rep = if ($Case.ContainsKey('replacements')) { $Case['replacements'] } else { @{} }
         $Args2 = @{ Text = $Case['template']; Context = $Ctx; Registry = $Reg; Replacements = $Rep }
         if ($Case.ContainsKey('errorCode')) {
@@ -44,6 +49,16 @@ Describe 'Expand-RSPromptTemplate against the shared vectors' -Tag 'unit' {
 }
 
 Describe 'Expand-RSPromptTemplate refuses the reserved character U+E000 (t/2826)' -Tag 'unit' {
+    It '<Where> that contains it is refused with template_reserved_character' -ForEach @(
+        @{ Where = 'a topic name'; Patch = { param($C, $E) $C['name'] = "n$E" } }
+        @{ Where = 'a camp description'; Patch = { param($C, $E) $C['camps'][0]['description'] = "d$E" } }
+        @{ Where = 'a nested wording value'; Patch = { param($C, $E) $C['wording'] = @{ voice = @{ solar = @('a', "b$E") } } } }
+    ) {
+        $Ctx = @{ name = 'X'; domainPhrase = 'x'; camps = @(@{ key = 'solar'; label = 'Solar'; prefix = 'sol'; description = 'd' }) }
+        & $Patch $Ctx ([string][char]0xE000)
+        $Code = InModuleScope RosettaStone -Parameters @{ C = $Ctx } { param($C) try { Expand-RSPromptTemplate -Text 'plain' -Context $C; $null } catch { $_.Exception.Data['TemplateCode'] } }
+        $Code | Should -Be 'template_reserved_character'
+    }
     It 'a template that contains it is refused with template_reserved_character' {
         $Code = InModuleScope RosettaStone { try { Expand-RSPromptTemplate -Text ("a $([char]0xE000) b") -Context @{ name = 'X'; domainPhrase = 'x'; camps = @() }; $null } catch { $_.Exception.Data['TemplateCode'] } }
         $Code | Should -Be 'template_reserved_character'
