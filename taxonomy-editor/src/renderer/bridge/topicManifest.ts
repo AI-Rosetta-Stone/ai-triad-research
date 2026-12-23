@@ -42,3 +42,22 @@ export async function getTopicManifest(topicId: string): Promise<TopicManifestAn
     throw e;
   }
 }
+
+/**
+ * t/2930 (t/2868): the current topic's page-copy wording slots (`GET /api/topic/page-copy`), asked once while the page loads. Every slot is optional on screen
+ * (`ifAbsent: 'omit'`), so a failure never blocks the page: it answers no slots and is recorded.
+ */
+export async function getTopicPageCopy(topicId: string): Promise<Record<string, unknown>> {
+  try {
+    const res = await resilientFetch('/api/topic/page-copy', {}, { timeoutMs: 15_000, maxRetries: 1, critical: false, category: categorizeEndpoint('/api/topic/page-copy', 'GET') });
+    if (!res.ok) throw failure('topic_load_failed', `The page-copy request failed with HTTP ${res.status}.`, res.status);
+    const answer = await res.json() as { id?: unknown; slots?: unknown };
+    if (answer.id !== topicId) throw failure('topic_load_failed', `The server answered topic '${String(answer.id)}' when '${topicId}' was requested.`);
+    if (typeof answer.slots !== 'object' || answer.slots === null || Array.isArray(answer.slots)) throw failure('topic_load_failed', 'The page-copy answer has no slots object.');
+    return answer.slots as Record<string, unknown>;
+  } catch (err) {
+    const e = err as Error;
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-entry', level: 'warn', message: `Page copy for topic '${topicId}' could not be loaded; the page shows without it`, error: { name: e.name, message: e.message, stack: e.stack } });
+    return {};
+  }
+}

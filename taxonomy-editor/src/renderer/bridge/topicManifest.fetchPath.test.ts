@@ -3,7 +3,7 @@
 
 // t/2712: the REAL address and resilience layers, with only the network mocked. A prefixed page asks for /t/<id>/api/topic exactly once.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { getTopicManifest } from './topicManifest';
+import { getTopicManifest, getTopicPageCopy } from './topicManifest';
 import { resetResilience } from './resilience';
 import { __resetPageTopicForTests } from '../lib/siteAddress';
 
@@ -34,5 +34,23 @@ describe('getTopicManifest through the real bridge-to-fetch path (t/2712)', () =
     window.history.replaceState({}, '', '/t/orchard-trade/');
     await getTopicManifest('orchard-trade');
     expect(fetchMock.mock.calls.map(c => String(c[0]))).toEqual(['/t/energy-policy/api/topic', '/t/orchard-trade/api/topic']);
+  });
+});
+
+describe('getTopicPageCopy (t/2930)', () => {
+  const reply = (body: unknown, status = 200) => fetchMock.mockImplementation(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+
+  it('asks the prefixed page-copy address once and answers its slots', async () => {
+    reply({ id: 'energy-policy', slots: { explainerExamples: { a: 'b' } } });
+    expect(await getTopicPageCopy('energy-policy')).toEqual({ explainerExamples: { a: 'b' } });
+    expect(fetchMock.mock.calls.map(c => String(c[0]))).toEqual(['/t/energy-policy/api/topic/page-copy']);
+  });
+
+  it('answers no slots, never throws, on a refusal or another topic answer', async () => {
+    reply({}, 404);
+    expect(await getTopicPageCopy('energy-policy')).toEqual({});
+    resetResilience();
+    reply({ id: 'orchard-trade', slots: { explainerExamples: {} } });
+    expect(await getTopicPageCopy('energy-policy')).toEqual({});
   });
 });

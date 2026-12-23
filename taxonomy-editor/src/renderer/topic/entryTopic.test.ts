@@ -43,6 +43,22 @@ describe('resolveEntryTopic (t/2604)', () => {
     expect(out.context.name).toBe(BUILTIN_AI_CONTEXT.name);
   });
 
+  it('a non-default topic asks for its page copy once and puts the slots into its context (t/2930)', async () => {
+    const slots = { explainerExamples: { fallacy: 'from the pack' } };
+    const loadCopy = vi.fn().mockResolvedValue(slots);
+    const out = await resolveEntryTopic('energy-policy', async () => answer(), loadCopy);
+    expect(loadCopy.mock.calls).toEqual([['energy-policy']]);
+    if (out.kind !== 'ready') throw new Error('not ready');
+    expect(out.context.wording('explainerExamples')).toEqual(slots.explainerExamples);
+  });
+
+  it('the default topic asks for no page copy (t/2930)', async () => {
+    const loadCopy = vi.fn();
+    await resolveEntryTopic(null, vi.fn(), loadCopy);
+    await resolveEntryTopic(BUILTIN_AI_CONTEXT.id, async () => ({ id: BUILTIN_AI_CONTEXT.id, isDefault: true, tools: 'all', manifest: toPublicTopic(BUILTIN_AI_CONTEXT) }), loadCopy);
+    expect(loadCopy).not.toHaveBeenCalled();
+  });
+
   it('maps unknown and unavailable outcomes without an AI fallback', async () => {
     const error = (code: string) => new ActionableError({ goal: 'x', problem: 'x', location: 'x', nextSteps: [], code });
     expect(await resolveEntryTopic('energy-policy', async () => { throw error('topic_unknown'); })).toEqual({ kind: 'error', error: 'unknown' });
