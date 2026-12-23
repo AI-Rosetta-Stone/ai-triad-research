@@ -454,6 +454,7 @@ exit 0
             'cygpath fails'              = (Invoke-RegistryFunction 'exit 1' $ok)
             'cygpath answers a relative dir' = (Invoke-RegistryFunction 'echo relative/dir' $ok)
             'cygpath answers nothing'    = (Invoke-RegistryFunction 'true' $ok)
+            'reg.exe fails in both views but still prints a good line' = (Invoke-RegistryFunction $cygOk ($ok + "exit 1`n"))
             'no reg.exe in that dir'     = (Invoke-RegistryFunction $cygOk $ok -NoRegExe)
             'no cygpath at all'          = (Invoke-RegistryFunction $cygOk $ok -NoCygpath)
         }
@@ -611,6 +612,28 @@ exit 0
         $res.Out | Should -Match 'present, failed verification'
         $res.Out | Should -Match 'RESULT dir=\[\]'
         $sw.Elapsed.TotalSeconds | Should -BeLessThan 120   # bounded: the hang never holds the run
+    }
+
+    It 'Windows: (Lead t/2916#21) a RELATIVE system directory is refused even when a reg.exe answers there' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'the harness runs the hook functions under Git sh' }
+        $root = New-TempDir 't2656-rel'
+        New-Item -ItemType Directory -Path (Join-Path $root 'rel') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $root 'rel/reg.exe'), "#!/bin/sh`nprintf '%s\n' '    ProgramFilesDir    REG_SZ    C:\Test Root'`n")
+        $cyg = Join-Path $root 'cygpath-stub'
+        [IO.File]::WriteAllText($cyg, "#!/bin/sh`necho `"`$STUB_SYSDIR`"`n")
+        $fn = (Get-HookFunctionText '_2656_registry_program_files').Replace('/usr/bin/cygpath', (ConvertTo-MsysPath $cyg))
+        $body = "cd '$(ConvertTo-MsysPath $root)'`n$fn`n_2656_registry_program_files; echo `"RC=`$?`"`n"
+        $control = Invoke-HookShell $body @{ STUB_SYSDIR = (ConvertTo-MsysPath (Join-Path $root 'rel')) }
+        $control.Out | Should -Match 'RC=0' -Because 'the same reg.exe is accepted through an absolute directory'
+        $r = Invoke-HookShell $body @{ STUB_SYSDIR = 'rel' }
+        $r.Out | Should -Match 'RC=1'
+        $r.Out | Should -Not -Match 'C:\\'
+    }
+
+    It 'Windows: (Lead t/2916#21) a probe timeout of 0 is refused: coreutils reads 0 as NO limit' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        $res = Invoke-Discovery 'return 1' @{ AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT = '0' }
+        $res.Out | Should -Match "AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT='0' is not a positive integer; using 20s"
     }
 
     It 'Windows: (Lead t/2916#21) a candidate is accepted only when the probe exits 0 AND reports major version 7' {
