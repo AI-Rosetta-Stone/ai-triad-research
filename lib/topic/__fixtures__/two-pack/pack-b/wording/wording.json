@@ -29,6 +29,11 @@
     ],
     "workedExamples": {
       "pov-aphorism": "Example: [grw-beliefs-001] becomes one short line in the camp's voice."
+    },
+    "campWorldview": {
+      "grower": "yield, orchard economics, seasonal labour",
+      "broker": "market access, price, contracts",
+      "critic": "pesticide residue, land use, who bears the cost"
     }
   }
 }

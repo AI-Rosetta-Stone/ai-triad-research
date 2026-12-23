@@ -8,6 +8,7 @@
 import { POV_KEYS } from '@lib/debate/types';
 import { allNodesById, allPovNodeIds, resolveNodeId } from '../../hooks/useTaxonomyStore/superseded';
 import type { PovNode } from '../../types/taxonomy';
+import type { CampSlice } from '@lib/debate/campSlice';
 import {
   extractConflictCandidates,
   extractSteelmanCandidates,
@@ -214,15 +215,16 @@ export function fileCandidates(fileData: Record<string, unknown>) {
 /** Debate mode: extract every candidate list from the active debate and the taxonomy. */
 export function debateCandidates(
   activeDebate: DebateArg, taxState: TaxState, getNodeLabel: NodeLabelFn, allNodeIds: Set<string>, qbafEnabled: boolean,
+  camps: CampSlice,   // t/2778: the steelman and concept candidates read the topic's camps
 ): HarvestCandidates {
   const conflicts = extractConflictCandidates(activeDebate);
   preuncheckLowStrength(conflicts, activeDebate, qbafEnabled);
   const synthMeta = synthesisMetaOf(activeDebate);
   return {
     conflicts,
-    steelmans: resolveSteelmanSurvivors(extractSteelmanCandidates(activeDebate, getNodeLabel), taxState, getNodeLabel),
+    steelmans: resolveSteelmanSurvivors(extractSteelmanCandidates(activeDebate, getNodeLabel, camps), taxState, getNodeLabel),
     verdicts: extractVerdictCandidates(activeDebate),
-    concepts: extractConceptCandidates(activeDebate, allNodeIds),
+    concepts: extractConceptCandidates(activeDebate, allNodeIds, camps),
     concessionUpdates: buildConcessionCandidates(taxState),
     synthesis: synthMeta ? parseSynthesisMetadata(synthMeta, getNodeLabel) : null,
   };

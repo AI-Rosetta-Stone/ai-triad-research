@@ -53,6 +53,7 @@ export const WORDING_LIMITS = {
   workedExamples: { text: 12000 },
   explainerExamples: { entries: 200, text: 600 },
   campBlock: { text: 6000 },
+  campWorldview: { text: 300 },
   steelmanVocabulary: { entries: 40, text: 40 },
   perspectiveProfiles: { text: 600, summaryWords: 40, argueLineWords: 30, sectionWords: 70, bodyWords: 420, notDo: 4, canShift: 3 },
 } as const;
@@ -118,6 +119,8 @@ const SLOT_SCHEMAS = {
   workedExamples: byKeys(WORKED_EXAMPLE_PROMPT_IDS, prompt(L.workedExamples.text), true),
   /** The AI pack's camp wording for each prompt that describes the camps (three prompts describe the same camp three ways). Absent: the renderer builds the camp list from the manifest. New Topic never writes it. */
   campBlock: byKeys(CAMP_BLOCK_PROMPT_IDS, prompt(L.campBlock.text), true),
+  /** One short worldview phrase per camp (t/2912): the platform's usage files fill it into the camp-carrying system messages through {{camps.worldviews}} (t/2756). Every camp or none; New Topic may write it. */
+  campWorldview: byCamp(L.campWorldview.text),
   /** Validation data, not prompt text and not page copy: the words a steelman of a camp is expected to use. Entries are substrings the consumer matches. */
   steelmanVocabulary: z.record(z.string().regex(CAMP_KEY_RE), z.array(z.string().trim().min(1).max(L.steelmanVocabulary.text).regex(PLAIN_TEXT, 'plain text only')).min(1).max(L.steelmanVocabulary.entries)),
   /** One example sentence per explainer term id (fallacy, epistemic type, rhetorical strategy, emotional register). SHOWN ON SCREEN, so plain text. */
@@ -167,6 +170,7 @@ export const WORDING_SLOTS: readonly WordingSlotMeta[] = [
   { id: 'reflectionDescriptionExample', kind: 'text', promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate reflection node-revision prompt'] },
   { id: 'campVoice', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'omit', usedBy: ['PowerShell pov-aphorism', 'PowerShell situation-candidates', 'PowerShell policy-actions'] },
   { id: 'campClassificationGuidance', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', usedBy: ['PowerShell metadata-extraction', 'PowerShell pov-summary-system', 'PowerShell pov-summary-chunk-system'] },
+  { id: 'campWorldview', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'omit', usedBy: ['ai-usages.json enrichment.situation-bdi-decomposition ({{camps.worldviews}})'] },
   { id: 'steelmanVocabulary', kind: 'byKey', keys: 'camps', partial: true, value: 'list', promptInput: false, ifAbsent: 'omit', usedBy: ['lib/debate harvest vocabulary warning'] },
   { id: 'explainerExamples', kind: 'byKey', keys: 'open', partial: true, promptInput: false, pageCopy: true, ifAbsent: 'omit', usedBy: ['renderer fallacy, epistemic-type, rhetorical-strategy and emotional-register tooltips'] },
   { id: 'perspectiveProfiles', kind: 'byKey', keys: 'camps', value: 'profile', promptInput: false, pageCopy: true, ifAbsent: 'omit', usedBy: ['renderer perspective profile dialog, Home strip and perspective card'] },
