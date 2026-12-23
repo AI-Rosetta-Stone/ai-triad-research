@@ -6,6 +6,8 @@
 // Run: node --test operations/devops/run-worktree-sweep.test.mjs
 
 import { test, mock } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -245,3 +247,21 @@ test('t/2986: run() has each sweep line in the log file before the sweep ends', 
   assert.equal(code, 1);
   assert.match(during, /removing \/a \(a\)/);
 }));
+
+test('waitForGo releases only on "go" (t/2986#14): end of input, other text and an error all leave the sweep unstarted', async () => {
+  const { waitForGo } = await import('./run-worktree-sweep.mjs');
+  const { PassThrough } = await import('node:stream');
+  const feed = (write) => { const s = new PassThrough(); const r = waitForGo(s); write(s); return r; };
+  assert.equal(await feed((s) => s.write('go\n')), true);
+  assert.equal(await feed((s) => s.end('go')), true);
+  assert.equal(await feed((s) => s.end()), false);
+  assert.equal(await feed((s) => s.end('stop\n')), false);
+  assert.equal(await feed((s) => s.destroy(new Error('broken pipe'))), false);
+});
+
+test('with --wait-for-go and no "go", the CLI exits 1 before it does anything (t/2986#14)', () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./run-worktree-sweep.mjs', import.meta.url)), '--wait-for-go', '--report-only'], { input: '', encoding: 'utf8', timeout: 30000 });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /not released/);
+  assert.equal(r.stdout, '');
+});

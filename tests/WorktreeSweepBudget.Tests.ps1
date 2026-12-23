@@ -4,7 +4,7 @@
 BeforeAll {
     $script:File = Join-Path (Split-Path $PSScriptRoot -Parent) 'operations/devops/scheduled/worktree-sweep.ps1'
     $script:Ast = [System.Management.Automation.Language.Parser]::ParseFile($script:File, [ref]$null, [ref]$null)
-    foreach ($fn in 'Resolve-ProgramPath', 'Invoke-BoundedProcess', 'New-SweepJob', 'Invoke-SweepRun', 'Invoke-SweepAndReport', 'Get-SweepBound', 'Get-SweepTimeoutText') {
+    foreach ($fn in 'Resolve-ProgramPath', 'Invoke-BoundedProcess', 'Add-SweepJobType', 'New-SweepJob', 'Get-SweepJobCount', 'Stop-SweepJob', 'Invoke-SweepRun', 'Invoke-SweepAndReport', 'Get-SweepBound', 'Get-SweepTimeoutText') {
         $f = $script:Ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $fn }, $true)
         if (-not $f) { throw "function $fn not found in $script:File" }
         . ([scriptblock]::Create($f.Extent.Text))
@@ -128,8 +128,41 @@ Describe 'a stalled removal in the real chain is killed, and the alert names the
         $left = if ($IsWindows) { @(Get-CimInstance Win32_Process -Filter "Name = 'sleep.exe' OR Name = 'bash.exe' OR Name = 'sh.exe' OR Name = 'git.exe'" | Where-Object { $_.CommandLine -match '45\.17|reference-transaction|sweep-landed-worktrees' }) } else { @() }
         @($left | ForEach-Object { '{0} {1}' -f $_.Name, $_.CommandLine }) | Should -BeNullOrEmpty
         (Get-SweepTimeoutText 20 $run.Out) | Should -Match 'removing \S+slow \(slow\)'
+        if ($IsWindows) { $run.Termination | Should -Be 'all its processes are confirmed ended' }
         if ($Block) { @($run.Out) -join "`n" | Should -Match 'WARN run-worktree-sweep: could not write the log file' }
         else { Get-Content -Raw (Get-ChildItem $logDir -Filter *.log).FullName | Should -Match 'removing \S+slow \(slow\)' }
+    }
+
+    It 'when the sweep cannot be put in a job object it does not run at all' -Skip:(-not $IsWindows) {
+        $s = New-SweepRepo
+        Mock New-SweepJob { @{ Handle = [IntPtr]::Zero; Problem = 'injected assignment failure' } }
+        { Invoke-SweepRun -Dir $s.Repo -TimeoutSeconds 20 } | Should -Throw '*NOT started*injected assignment failure*'
+        Start-Sleep -Seconds 2
+        Test-Path (Join-Path $s.Worktree '.git') | Should -BeTrue
+        Test-Path (Join-Path $s.Repo '.git/worktree-sweep') | Should -BeFalse
+    }
+
+    It 'when termination cannot be confirmed the ping says processes may still be running, and keeps the removing line though the pipes stay open' -Skip:(-not $IsWindows) {
+        # the middle node exits at once, so the grandchild's parent chain is broken (as with Git sh forks): Kill($true) cannot reach it and it holds stdout
+        $dir = New-FakeRunner @'
+const { spawn } = require('node:child_process');
+process.stdin.once('data', () => {
+  console.log('sweep-landed-worktrees: removing /x/slow (slow)');
+  spawn(process.execPath, ['-e', "require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 46170)'], { stdio: 'inherit', detached: true }).unref()"], { stdio: 'inherit' });
+  setTimeout(() => {}, 60000);
+});
+'@.Replace("require('node:child_process')", "process.getBuiltinModule('node:child_process')")
+        Mock Stop-SweepJob { @{ Confirmed = $false; Text = 'PROCESSES MAY STILL BE RUNNING AND REMOVING: injected' } }
+        $run = Invoke-SweepRun -Dir $dir -TimeoutSeconds 5
+        $run.TimedOut | Should -BeTrue
+        @($run.Out) -join "`n" | Should -Match 'removing /x/slow'
+        $text = Get-SweepTimeoutText 5 $run.Out $run.Termination
+        $text | Should -Match 'MAY STILL BE RUNNING'
+        $text | Should -Not -Match 'confirmed ended'
+        $text | Should -Match 'removing /x/slow'
+        # closing the job handle still ends the escaped process (kill on job close)
+        Start-Sleep -Seconds 1
+        @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -match '46170' }) | Should -BeNullOrEmpty
     }
 
     It 'Invoke-SweepAndReport sends the timeout ping and returns 1' {

@@ -247,6 +247,20 @@ export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git
 }
 
 /**
+ * t/2986#14: resolves true only when "go" arrives on the stream. The scheduled wrapper starts this runner with --wait-for-go and writes it after
+ * the process is in its job object, so nothing is spawned before containment is in place. End of input without "go" is false: nothing runs.
+ */
+export function waitForGo(stream = process.stdin) {
+  return new Promise((resolve) => {
+    let text = '';
+    const done = (v) => { stream.removeAllListeners('data'); stream.removeAllListeners('end'); stream.removeAllListeners('error'); stream.pause?.(); resolve(v); };
+    stream.on('data', (d) => { text += d; const nl = text.indexOf('\n'); if (nl >= 0) done(text.slice(0, nl).trim() === 'go'); });
+    stream.on('end', () => done(text.trim() === 'go'));
+    stream.on('error', () => done(false));
+  });
+}
+
+/**
  * PURE. The CLI flags as run options. --report-only WINS over --delete-remote-merged (Security, #5689): report-only means nothing is
  * deleted, remote branches included; the combination is reported with a WARN line and runs as report-only.
  */
@@ -262,9 +276,13 @@ export function cliOptions(args) {
 const isCli = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (isCli) {
   const args = process.argv.slice(2);
-  const unknown = args.filter((a) => a !== '--report-only' && a !== '--delete-remote-merged');
+  const unknown = args.filter((a) => a !== '--report-only' && a !== '--delete-remote-merged' && a !== '--wait-for-go');
   if (unknown.length) { console.error('usage: node operations/devops/run-worktree-sweep.mjs [--report-only] [--delete-remote-merged]'); process.exit(1); }
   const opts = cliOptions(args);
   if (opts.warn) console.error(opts.warn);
+  if (args.includes('--wait-for-go') && !(await waitForGo())) {
+    console.error('run-worktree-sweep: not released (no "go" on stdin); the sweep did not run and nothing was removed.');
+    process.exit(1);
+  }
   run({ reportOnly: opts.reportOnly, remotePass: () => remoteBranchPass({ deleteMerged: opts.deleteMerged }) }).then((code) => process.exit(code), (err) => { console.error(err?.stack ?? err); process.exit(1); });
 }

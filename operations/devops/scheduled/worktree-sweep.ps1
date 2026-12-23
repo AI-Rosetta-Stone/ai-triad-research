@@ -322,7 +322,7 @@ function Invoke-SweepAndReport {
     $out = @($run.Out); $code = $run.Code
     $out | ForEach-Object { Log "sweep: $_" }
     Log "exit $code"
-    if ($run.TimedOut) { Ping (Get-SweepTimeoutText $TimeoutSeconds $out); return 1 }
+    if ($run.TimedOut) { Ping (Get-SweepTimeoutText $TimeoutSeconds $out $run.Termination); return 1 }
     # Only real WARN lines ('<script>: WARN ...' or 'WARN <script>: ...'). A bare 'WARN' match counted the
     # summary line ('... 0 WARN ...'), so every clean run reported 1 WARN (p/233#344, #349).
     $warns = @($out | ForEach-Object { "$_" } | Where-Object { $_ -match '^(\S+: WARN\b|WARN\b)' })
@@ -334,49 +334,111 @@ function Invoke-SweepAndReport {
     return $code
 }
 # Kill($true) is NOT enough for the sweep: it walks parent process ids, and Git's sh forks children whose parent chain is broken, so on a timeout the
-# sh loop SURVIVED and went on removing worktrees (seen with a probe, t/2986). On Windows the run is therefore put in a job object and the whole job is ended.
-function New-SweepJob([Diagnostics.Process]$Process) {
-    if (-not $IsWindows) { return [IntPtr]::Zero }
-    try {
-        if (-not ('AITriad.SweepJob' -as [type])) {
-            Add-Type -Namespace AITriad -Name SweepJob -MemberDefinition @'
+# sh loop SURVIVED and went on removing worktrees (seen with a probe, t/2986). On Windows the run is therefore put in a job object, and:
+#  - node is started with --wait-for-go and does NOTHING until it reads "go" from stdin, so it has no child before it is in the job (no startup race);
+#  - no job (create, limit or assignment failed) = no "go": the sweep does not run (fail closed);
+#  - the job kills its processes when its last handle closes, so they also end if this wrapper is killed;
+#  - after a kill the job's live process count is READ; the log and the ping say what was seen, never just what was asked for (t/2986#14).
+function Add-SweepJobType {
+    if (-not ('AITriad.SweepJob' -as [type])) {
+        Add-Type -Namespace AITriad -Name SweepJob -MemberDefinition @'
 [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr CreateJobObject(IntPtr attributes, string name);
+[DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetInformationJobObject(IntPtr job, int infoClass, byte[] info, uint length);
+[DllImport("kernel32.dll", SetLastError = true)] public static extern bool QueryInformationJobObject(IntPtr job, int infoClass, byte[] info, uint length, IntPtr returnLength);
 [DllImport("kernel32.dll", SetLastError = true)] public static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
 [DllImport("kernel32.dll", SetLastError = true)] public static extern bool TerminateJobObject(IntPtr job, uint exitCode);
 [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
 '@
-        }
+    }
+}
+# Returns @{ Handle; Problem }. Handle is zero when the process is not contained; Problem then says why.
+function New-SweepJob([Diagnostics.Process]$Process) {
+    $job = [IntPtr]::Zero
+    try {
+        Add-SweepJobType
         $job = [AITriad.SweepJob]::CreateJobObject([IntPtr]::Zero, $null)
-        if ($job -eq [IntPtr]::Zero -or -not [AITriad.SweepJob]::AssignProcessToJobObject($job, $Process.Handle)) { throw "Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
-        return $job
-    } catch { Log "WARN: the sweep is not in a job object ($($_.Exception.Message)); on a timeout some of its processes may survive and keep removing"; return [IntPtr]::Zero }
+        if ($job -eq [IntPtr]::Zero) { throw "CreateJobObject: Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+        # JOBOBJECT_EXTENDED_LIMIT_INFORMATION (class 9, 144 bytes on x64): LimitFlags at offset 16 = KILL_ON_JOB_CLOSE (0x2000).
+        $limits = [byte[]]::new($(if ([IntPtr]::Size -eq 8) { 144 } else { 112 }))
+        [BitConverter]::GetBytes([int]0x2000).CopyTo($limits, 16)
+        if (-not [AITriad.SweepJob]::SetInformationJobObject($job, 9, $limits, $limits.Length)) { throw "SetInformationJobObject: Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+        if (-not [AITriad.SweepJob]::AssignProcessToJobObject($job, $Process.Handle)) { throw "AssignProcessToJobObject: Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+        return @{ Handle = $job; Problem = $null }
+    } catch {
+        if ($job -ne [IntPtr]::Zero) { $null = [AITriad.SweepJob]::CloseHandle($job) }
+        return @{ Handle = [IntPtr]::Zero; Problem = $_.Exception.Message }
+    }
+}
+# Live processes in the job, or -1 when it cannot be read. JOBOBJECT_BASIC_ACCOUNTING_INFORMATION (class 1, 48 bytes): ActiveProcesses at offset 40.
+function Get-SweepJobCount([IntPtr]$Job) {
+    $info = [byte[]]::new(48)
+    if (-not [AITriad.SweepJob]::QueryInformationJobObject($Job, 1, $info, $info.Length, [IntPtr]::Zero)) { return -1 }
+    [BitConverter]::ToInt32($info, 40)
+}
+# Ends the job's processes and says what was SEEN: @{ Confirmed; Text }.
+function Stop-SweepJob([IntPtr]$Job) {
+    $asked = [AITriad.SweepJob]::TerminateJobObject($Job, 124)
+    $err = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+    $wait = [Diagnostics.Stopwatch]::StartNew()
+    do { $n = Get-SweepJobCount $Job; if ($n -eq 0) { break }; Start-Sleep -Milliseconds 100 } while ($wait.Elapsed.TotalSeconds -lt 5)
+    if ($n -eq 0) { return @{ Confirmed = $true; Text = 'all its processes are confirmed ended' } }
+    $why = if ($asked) { '' } else { " (TerminateJobObject failed, Win32 error $err)" }
+    $seen = if ($n -lt 0) { 'the process count could not be read' } else { "$n process(es) still running" }
+    @{ Confirmed = $false; Text = "PROCESSES MAY STILL BE RUNNING AND REMOVING: $seen$why" }
 }
 function Invoke-SweepRun {
     param([string]$Dir, [int]$TimeoutSeconds = $script:NodeBudgetSeconds)
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-ProgramPath -File 'node' -Stage 'sweep'))
     $psi.ArgumentList.Add('operations/devops/run-worktree-sweep.mjs')
+    $psi.ArgumentList.Add('--wait-for-go')
     $psi.WorkingDirectory = $Dir
-    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
     $p = [Diagnostics.Process]::new(); $p.StartInfo = $psi
     $null = $p.Start()
-    $job = New-SweepJob $p
-    $so = $p.StandardOutput.ReadToEndAsync(); $se = $p.StandardError.ReadToEndAsync()
-    $timedOut = -not $p.WaitForExit([int]($TimeoutSeconds * 1000))
+    $job = [IntPtr]::Zero
+    if ($IsWindows) {
+        $j = New-SweepJob $p
+        $job = $j.Handle
+        if ($job -eq [IntPtr]::Zero) {
+            try { $p.Kill($true) } catch { }
+            [void]$p.WaitForExit(5000)
+            throw "the sweep was NOT started: its processes could not be put in a job object ($($j.Problem)), so a timeout could not be trusted to stop removals"
+        }
+    }
+    # Lines are collected AS THEY ARRIVE: what was printed is kept even if a surviving process holds a pipe open and it never reaches its end.
+    $streams = @(
+        @{ Reader = $p.StandardOutput; Lines = [System.Collections.Generic.List[string]]::new(); Task = $p.StandardOutput.ReadLineAsync() }
+        @{ Reader = $p.StandardError; Lines = [System.Collections.Generic.List[string]]::new(); Task = $p.StandardError.ReadLineAsync() }
+    )
+    $drain = {
+        foreach ($s in $streams) {
+            while ($s.Task -and $s.Task.IsCompleted) {
+                if ($s.Task.IsFaulted -or $null -eq $s.Task.Result) { $s.Task = $null; break }
+                $s.Lines.Add($s.Task.Result); $s.Task = $s.Reader.ReadLineAsync()
+            }
+        }
+    }
+    $p.StandardInput.WriteLine('go'); $p.StandardInput.Close()
+    while (-not $p.HasExited -and $sw.Elapsed.TotalSeconds -lt $TimeoutSeconds) { & $drain; $null = $p.WaitForExit(100) }
+    $timedOut = -not $p.HasExited
+    $termination = $null
     if ($timedOut) {
-        if ($job -ne [IntPtr]::Zero) { $null = [AITriad.SweepJob]::TerminateJobObject($job, 124) }
+        $termination = if ($job -ne [IntPtr]::Zero) { Stop-SweepJob $job } else { @{ Confirmed = $false; Text = 'whether all its processes ended was NOT verified' } }
         try { $p.Kill($true) } catch { }
         [void]$p.WaitForExit(5000)
-    } else { $p.WaitForExit() }
-    try { [void][Threading.Tasks.Task]::WaitAll(@($so, $se), 5000) } catch { }
+    }
+    $after = [Diagnostics.Stopwatch]::StartNew()
+    do { & $drain; if (-not @($streams | Where-Object { $_.Task }).Count) { break }; Start-Sleep -Milliseconds 50 } while ($after.Elapsed.TotalSeconds -lt 5)
     if ($job -ne [IntPtr]::Zero) { $null = [AITriad.SweepJob]::CloseHandle($job) }
-    $text = ''; if ($so.IsCompleted -and -not $so.IsFaulted) { $text += $so.Result }; if ($se.IsCompleted -and -not $se.IsFaulted) { $text += $se.Result }
     $code = if ($timedOut) { 124 } else { $p.ExitCode }
-    Log ('stage sweep: {0} in {1:N1} s' -f $(if ($timedOut) { "TIMED OUT after $TimeoutSeconds s (killed with all its processes)" } else { "exit $code" }), $sw.Elapsed.TotalSeconds)
-    [pscustomobject]@{ Out = @($text -split "`r?`n" | Where-Object { $_ }); Code = $code; TimedOut = $timedOut }
+    Log ('stage sweep: {0} in {1:N1} s' -f $(if ($timedOut) { "TIMED OUT after $TimeoutSeconds s ($($termination.Text))" } else { "exit $code" }), $sw.Elapsed.TotalSeconds)
+    $lines = @(@($streams[0].Lines) + @($streams[1].Lines) | Where-Object { $_ })
+    [pscustomobject]@{ Out = $lines; Code = $code; TimedOut = $timedOut; Termination = $(if ($termination) { $termination.Text }) }
 }
-function Get-SweepTimeoutText([int]$TimeoutSeconds, [string[]]$Output) {
-    "Worktree sweep (automated, t/9, removal mode) TIMED OUT after $TimeoutSeconds s and was killed with its child processes. A removal may be HALF DONE (t/2986): the last 'removing' line in <git common dir>\worktree-sweep\<date>.log names the worktree; do not run git inside it. This ping does not establish how many worktrees were removed.`n`n``````text`n" + ((@($Output) | Select-Object -Last 15) -join "`n") + "`n``````"
+function Get-SweepTimeoutText([int]$TimeoutSeconds, [string[]]$Output, [string]$Termination) {
+    if (-not $Termination) { $Termination = 'whether all its processes ended was NOT verified' }
+    "Worktree sweep (automated, t/9, removal mode) TIMED OUT after $TimeoutSeconds s and was told to stop: $Termination. A removal may be HALF DONE (t/2986): the last 'removing' line below, or in <git common dir>\worktree-sweep\<date>.log, names the worktree; do not run git inside it. This ping does not establish how many worktrees were removed.`n`n``````text`n" + ((@($Output) | Select-Object -Last 15) -join "`n") + "`n``````"
 }
 function Ping([string]$body) {
     try {
