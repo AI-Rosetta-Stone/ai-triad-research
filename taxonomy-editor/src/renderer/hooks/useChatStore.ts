@@ -24,7 +24,7 @@ import type { TaxonomyContext } from '../utils/taxonomyContext';
 import { buildChatTaxonomyTurn, type ChatTurnQuery, type ChatTurnResult } from '../utils/chatTaxonomyTurn';
 import { applyTagSelection, checkTagScope } from '@lib/debate/relevanceSelection';
 import type { SeatTag, TagSelection } from '@lib/debate/types/session';
-import { resolvePoverInfo } from '@lib/debate/tagSoulRegistry';
+import { topicPersona } from '../topic/personas';
 import type { PovInfo } from '@lib/debate/types';
 import {
   chatSystemPrompt,
@@ -155,7 +155,7 @@ export async function streamChatWithProgress(
  *  soul), else the base soul. Browser-safe tagSoulRegistry, never soulDocLoader. Throws if the tag has no
  *  soul, so a tagged chat never silently speaks in the base voice (t/3995). */
 export function chatSoul(chat: Pick<ChatSession, 'pover' | 'pov_tag' | 'tag_mode'>): PovInfo {
-  return resolvePoverInfo(chat.pover, chatTagSelection(chat)).soul;
+  return topicPersona(chat.pover, chatTagSelection(chat)).soul;
 }
 
 /** The chat's tag selection, or undefined when untagged (t/3995). */

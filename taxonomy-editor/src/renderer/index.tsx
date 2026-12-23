@@ -14,6 +14,9 @@ import { CampColorTokens } from './topic/CampColorTokens';
 import { resolveEntryTopic } from './topic/entryTopic';
 import { TopicLoadError } from './topic/TopicLoadError';
 import { bindDocumentTopic } from './topic/documentTopic';
+import { bindDocumentPersonas } from './topic/personas';
+import { loadPersonas } from './topic/loadPersonas';
+import { api } from '@bridge';
 import { useTaxonomyStore } from './hooks/useTaxonomyStore';
 import { App } from './App';
 import { PublicPovView } from './components/PublicPovView';
@@ -60,6 +63,11 @@ if (resolvedTopic.kind === 'error') {
   createRoot(document.getElementById('root')!).render(<TopicLoadError error={resolvedTopic.error} />);
 } else {
   bindDocumentTopic(resolvedTopic.context);
+  if (resolvedTopic.personas) bindDocumentPersonas(resolvedTopic.personas);
+  // t/2749: the AI topic starts on the bundled personas and takes the pack's when they arrive. Not on a public view, which makes no session-minting call.
+  else if (!publicView && resolvedTopic.context.id === BUILTIN_AI_CONTEXT.id) {
+    void loadPersonas(BUILTIN_AI_CONTEXT.id, resolvedTopic.context.campKeys, api.getTopicPersonas, true).then(bindDocumentPersonas);
+  }
   useTaxonomyStore.getState().setCampKeys(resolvedTopic.context.campKeys);
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

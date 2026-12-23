@@ -11,6 +11,7 @@ import { seatLabelFor } from '@lib/debate/seatInfo';
 import type { TopicContext } from '@lib/topic/browser';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { seatSouls, type SeatSouls } from '../hooks/useDebateStore/shared/seatSouls';
+import { debaterKeys } from '../topic/personas';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useDebateStore } from '../hooks/useDebateStore';
 import { formatTaxonomyContext } from './taxonomyContext';
@@ -34,7 +35,6 @@ import {
   situationClarificationPrompt,
 } from '../prompts/debate';
 import { formatLineageContext } from '@lib/debate/topicCritique';
-import { POVER_INFO } from '../types/debate';
 import { campFile } from '../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 function estimateTokens(text: string): number {
@@ -73,7 +73,8 @@ function formatTranscript(camps: TopicContext, maxEntries = 10): string {
  *  tagged, so the inspector shows what that seat is really sent). Falls back to the accelerationist seat. */
 function previewSeatSouls(session: Pick<DebateSession, 'seat_tags' | 'active_povers'>): SeatSouls {
   const first = session.active_povers?.find(p => p !== 'user');
-  const seat = first && first in POVER_INFO ? first as keyof typeof POVER_INFO : 'accelerationist';
+  const seats = debaterKeys();
+  const seat = seats.find(k => k === first) ?? seats[0]; // t/2749: a debater of this topic
   return seatSouls(session, seat);
 }
 

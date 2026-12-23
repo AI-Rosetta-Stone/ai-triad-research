@@ -4,6 +4,7 @@
 // t/2604: the web-only read of the current topic's public manifest. The default topic and Electron never call this helper.
 // It goes through the bridge's resilience layer, never a bare renderer fetch, and records every failed load before throwing.
 
+import type { TopicPersonas } from '../topic/personas';
 import { ActionableError } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { pageAddress } from '../lib/siteAddress';
@@ -16,7 +17,7 @@ export interface TopicManifestAnswer {
   manifest: unknown;
 }
 
-function failure(fn: 'getTopicManifest' | 'getTopicPageCopy', code: string, problem: string, httpStatus?: number): ActionableError {
+function failure(fn: 'getTopicManifest' | 'getTopicPageCopy' | 'getTopicPersonas', code: string, problem: string, httpStatus?: number): ActionableError {
   return new ActionableError({
     goal: 'Load the topic for this page',
     problem,
@@ -63,4 +64,15 @@ export async function getTopicPageCopy(topicId: string): Promise<Record<string, 
     getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-entry', level: 'warn', message: `Page copy for topic '${topicId}' could not be loaded; the page shows without it`, error: { name: e.name, message: e.message, stack: e.stack } });
     return {};
   }
+}
+
+/** t/2749: the current topic's personas and its wording slots (`GET /api/topic/personas`, t/2750). A resolver failure keeps the server's `code`. */
+export async function getTopicPersonas(topicId: string): Promise<TopicPersonas> {
+  const res = await resilientFetch('/api/topic/personas', {}, { timeoutMs: 15_000, maxRetries: 1, critical: false, category: categorizeEndpoint('/api/topic/personas', 'GET') });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({})) as { error?: unknown; code?: unknown };
+    const message = typeof body.error === 'string' ? body.error : `The persona request failed with HTTP ${res.status}.`;
+    throw failure('getTopicPersonas', typeof body.code === 'string' ? body.code : 'topic_load_failed', message, res.status);
+  }
+  return await res.json() as TopicPersonas;
 }

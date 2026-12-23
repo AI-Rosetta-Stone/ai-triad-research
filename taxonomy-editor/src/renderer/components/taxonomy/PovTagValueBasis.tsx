@@ -7,7 +7,7 @@
 
 import type { ValueBasis, ValueBasisShared, ValueBasisNearest, ValueBasisRun } from '@lib/schema/povTagProposals';
 import type { SoulProvenance } from '@lib/debate/soulDocSchema';
-import { resolvePoverInfo } from '@lib/debate/tagSoulRegistry';
+import { topicPersona } from '../../topic/personas';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import {
   resolveCitation, isContradictory, isPossiblyMisplaced, SHARED_KEY, type Citation, type ProvenanceState,
@@ -26,9 +26,9 @@ export function bundledSkepticSoulProvenance(): Record<string, SoulProvenance | 
       out[key] = undefined;
     }
   };
-  get('critical', () => resolvePoverInfo('skeptic', { tag: 'critical', mode: 'scope' }).soulProvenance);
-  get('institutional', () => resolvePoverInfo('skeptic', { tag: 'institutional', mode: 'scope' }).soulProvenance);
-  get(SHARED_KEY, () => resolvePoverInfo('skeptic').soulProvenance);
+  get('critical', () => topicPersona('skeptic', { tag: 'critical', mode: 'scope' }).soulProvenance);
+  get('institutional', () => topicPersona('skeptic', { tag: 'institutional', mode: 'scope' }).soulProvenance);
+  get(SHARED_KEY, () => topicPersona('skeptic').soulProvenance);
   return out;
 }
 
