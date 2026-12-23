@@ -643,7 +643,7 @@ export function recordResults(ledger, { done = [], attempted = [], seen = [], va
     if (a.monitor || a.digest) { next.days[day] = (next.days[day] ?? 0) + 1; continue; }   // t/2136, t/2999: counted in the daily valve; state is in `monitors` / `digest`, not in `keys`
     const prior = next.keys[a.key];
     next.keys[a.key] = { at, count: (prior?.count ?? 0) + 1, done: a.action === 'rerun' ? true : prior?.done };
-    next.days[day] = (next.days[day] ?? 0) + 1;
+    if (!a.reserved) next.days[day] = (next.days[day] ?? 0) + 1;   // t/2999: a reserved send was counted before it went
   }
   // A re-run GitHub REFUSED is an attempt, not a success: it counts toward MAX_RERUN_ATTEMPTS (then the DevOps Lead is pinged) but is not `done` and not in the day count.
   for (const a of attempted) next.keys[a.key] = { at, count: (next.keys[a.key]?.count ?? 0) + 1, done: next.keys[a.key]?.done };

@@ -298,7 +298,7 @@ for (const [name, send] of [
     assert.equal(r.code, 1);
     assert.equal(lists(r.sent).length, 1, 'one unconfirmed list message a run');
     assert.equal(r.ledger.digest.pending.length, 31);
-    assert.deepEqual(r.ledger.days, {});
+    assert.deepEqual(r.ledger.days, { '2026-12-23': 1 });   // the try holds its place; nothing is marked delivered
     for (let i = 0; i < 2; i += 1) r = await sweep({ prs, send, ledger: r.ledger });
     assert.equal(r.ledger.digest.tries, 3);
     assert.match(r.logs.join('\n'), /31 PR\(s\) NOT yet delivered; 3 unconfirmed sends today/);
@@ -496,7 +496,7 @@ test('with room, the owed notice is sent after the ordinary actions; unconfirmed
   const send = (a, n) => (isNotice(a) ? {} : OK(n));
   const first = await sweep({ prs: changed(2), ledger: { ...emptyLedger(), digest: OWED }, now: early, send });
   assert.deepEqual(first.sent.map(isNotice), [false, false, true, false, false]);   // two owner pings, the notice, two Tech Lead escalations (B)
-  assert.deepEqual([first.code, first.ledger.digest.tries, first.ledger.days['2026-12-23']], [1, 1, 4]);
+  assert.deepEqual([first.code, first.ledger.digest.tries, first.ledger.days['2026-12-23']], [1, 1, 5]);
   assert.deepEqual(first.ledger.digest.owed, OWED.owed);
   const second = await sweep({ prs: [], ledger: first.ledger, now: early + 1800000 });
   assert.equal(second.sent.filter(isNotice).length, 1);
@@ -679,7 +679,7 @@ test('A: repeated every 8 h from the last confirmed ping; an unconfirmed one is 
   let r = { ledger: chaseOnly };
   for (let i = 0; i < 3; i += 1) {
     r = await sweep({ prs, ledger: r.ledger, send: () => ({}), now: NOW + i * 1800000 });
-    assert.deepEqual([r.sent.length, r.code, r.ledger.days], [1, 1, {}]);
+    assert.deepEqual([r.sent.length, r.code, r.ledger.days['2026-12-23']], [1, 1, i + 1]);
   }
   assert.equal((await sweep({ prs, ledger: r.ledger, now: NOW + 3 * 1800000 })).sent.length, 0);
   assert.equal((await sweep({ prs, ledger: r.ledger, now: NOW + 10 * 3600000 })).sent.length, 1);
@@ -788,8 +788,39 @@ test('a ledger that cannot be written after a delivered ping stops every further
   assert.equal(first.sent.length, 1);
   assert.equal(first.code, 1);
   assert.match(first.logs.join('\n'), /#5 held-review: the ping was delivered but NOT recorded/);
-  assert.deepEqual(first.ledger.days, {});
+  assert.deepEqual(first.ledger.days, { '2026-12-23': 1 });
   const next = await sweep({ prs, ledger: first.ledger, now: NOW + 1800000 });
   assert.deepEqual(short(next.sent.slice(0, 2)), ['Second Opinion #5', 'Second Opinion #6']);
-  assert.equal(next.ledger.days['2026-12-23'], next.sent.length);
+  assert.equal(next.ledger.days['2026-12-23'], first.sent.length + next.sent.length);   // every delivery of both runs is counted
 });
+
+/** A ledger file that fails the first write after a send: the delivery happened, its record did not. */
+function failAfterSend() {
+  const state = { armed: false };
+  return {
+    fsx: { ...fs, writeFileSync: (...args) => { if (state.armed) { state.armed = false; throw new Error('EBUSY'); } return fs.writeFileSync(...args); } },
+    send: (a, n) => { state.armed = true; return OK(n); },
+  };
+}
+const lastSlot = (over) => ({ ...emptyLedger(), days: { '2026-12-23': 39 }, ...over });
+for (const [route, prs, ledger, gh] of [
+  ['chase', () => [heldDraft(5), heldDraft(6)], () => lastSlot({ digest: state() }), null],
+  ['digest', () => [ghPr(5, { draft: true })], () => lastSlot({}), null],
+  ['owed notice', () => [], () => lastSlot({ digest: { ...OWED, day: '2026-12-23', listed: false } }), null],
+]) {
+  test(`one daily slot left, ${route}: delivered then not recorded, a restart sends nothing more that day and keeps the backlog`, async () => {
+    const broken = failAfterSend();
+    const first = await sweep({ prs: prs(), ledger: ledger(), fsx: broken.fsx, send: broken.send });
+    assert.equal(first.sent.length, 1);
+    assert.equal(first.ledger.days['2026-12-23'], 40);
+    let next = first;
+    for (const later of [1800000, 9 * 3600000]) {
+      next = await sweep({ prs: prs(), ledger: next.ledger, now: NOW + later });
+      assert.equal(next.sent.length, 0, 'no delivery past the cap');
+      assert.equal(next.ledger.days['2026-12-23'], 40);
+    }
+    // nothing was marked delivered, so the next day sends it
+    const tomorrow = await sweep({ prs: prs(), ledger: next.ledger, now: NOW + 24 * 3600000 });
+    assert.ok(tomorrow.sent.length >= 1);
+  });
+}

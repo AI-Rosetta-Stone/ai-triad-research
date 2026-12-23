@@ -15,6 +15,9 @@
 // left of the per-run and daily caps. Each attempt takes one place in this run; a confirmed one is also counted in the day.
 // PROGRESS. The ledger is saved before the first send and around each one, so a killed run loses no entry. A failed save stops every
 // further send of the stage: a send that could not be recorded may be repeated by a later run, at most as often as the tries allow.
+// DAILY CAP. Every send of the stage takes its place in the day BEFORE it goes and never gives it back, confirmed or not: whether an
+// unconfirmed or unrecorded ping arrived cannot be known, so the cap is never exceeded. Nothing is marked delivered without confirmation,
+// the backlog stays in the ledger, and the count starts again with the next UTC day.
 
 import { checkBudget, refusalError } from './gh-budget.mjs';
 import { classifyPr, listOpenPrs, stalledExtras } from './pr-facts.mjs';
@@ -107,10 +110,10 @@ async function chase({ read, prs, ledger, commitLedger, sendTo, ownerOf, inTime,
     if (used >= room) { append(`chase: the action cap is reached; ${pings.length - used} ping(s) wait`); break; }
     if (clock() + STALL_CALL_MS > end) { append('chase: no time left to send; the rest waits'); break; }
     if (dryRun) { append(`WOULD ping ${a.to} (${a.template}): #${a.pr} ${a.class}`); used += 1; continue; }
-    if (!commitLedger({ attempted: [{ key: a.triesKey }] })) break;
+    if (!commitLedger({ attempted: [{ key: a.triesKey }], done: [{ digest: true }] })) break;   // the try and the day's place, before the send
     used += 1;
     if (!await sendTo(a.to, a.template, a)) { errors += 1; continue; }
-    if (!commitLedger({ done: [{ key: a.key, action: 'ping' }] })) { append(`WARN: chase: #${a.pr} ${a.class}: the ping was delivered but NOT recorded; a later run may repeat it`); break; }
+    if (!commitLedger({ done: [{ key: a.key, action: 'ping', reserved: true }] })) { append(`WARN: chase: #${a.pr} ${a.class}: the ping was delivered but NOT recorded; a later run may repeat it`); break; }
   }
   return { used, errors };
 }
@@ -135,7 +138,8 @@ export async function runStalledList({ repo, gh, ledger, save, send, sendTo, own
     catch (e) { broken = true; errors += 1; append(`WARN: chase: could not write the ledger (${String(e.message).split('\n')[0]}); nothing more is sent this run.`); return false; }
   };
   const commit = (digest, done = []) => commitLedger({ digest, done });
-  const notice = () => ({ commit, send: counted, room: room - used, nowMs, clock, end, append });
+  const reserve = (digest) => commit(digest, [{ digest: true }]);   // one place in the day, taken before the send
+  const notice = () => ({ commit, reserve, send: counted, room: room - used, nowMs, clock, end, append });
   let held = false;   // an owed notice went unconfirmed: no second notice this run, a new failure is only recorded
   if (!dryRun && cur.digest?.owed) { const n = await sendOwed({ state: cur.digest, ...notice() }); errors += n; held = n > 0; }
   if (broken) return { errors };
@@ -210,10 +214,10 @@ export async function runStalledList({ repo, gh, ledger, save, send, sendTo, own
     if (left < 1) { append('stalled list: the action cap is reached; the rest waits'); break; }
     if (state.tries >= MAX_DIGEST_TRIES) break;
     if (clock() + STALL_CALL_MS > end) { append('stalled list: no time left to send; the rest waits'); break; }
-    if (!commit(beforeSend(state))) break;
+    if (!reserve(beforeSend(state))) break;
     const ok = await counted(p.body);
     state = afterSend(beforeSend(state), p.prs, ok);
-    if (!commit(state, ok && !dryRun ? [{ digest: true }] : [])) break;
+    if (!commit(state)) break;
     if (ok) left -= 1; else { errors += 1; break; }   // one unconfirmed message a run: the rest stay pending
   }
   if (state.pending.length) append(`WARN: stalled list: ${state.pending.length} PR(s) NOT yet delivered${state.tries >= MAX_DIGEST_TRIES ? `; ${state.tries} unconfirmed sends today, carried to tomorrow` : ', the next run retries'}`);
@@ -246,19 +250,19 @@ export async function sendOwed({ state, ...rest }) {
   return sendNotice({ ...rest, base: today(state, easternDayHour(rest.nowMs).day) });
 }
 
-async function sendNotice({ base, held = false, commit, send, room, nowMs, clock, end, append }) {
+async function sendNotice({ base, held = false, commit, reserve = (d) => commit(d, [{ digest: true }]), send, room, nowMs, clock, end, append }) {
   const later = held ? 'a notice already went unconfirmed this run' : base.tries >= MAX_DIGEST_TRIES ? 'the tries for today are used up'
     : room < 1 ? 'the action cap is used up' : clock() + STALL_CALL_MS > end ? 'no time is left in this run' : null;
   if (later) { append(`stalled list: could not be made, and ${later}; the notice is owed to a later run`); commit(base); return 0; }
   const trying = beforeSend(base);
-  if (!commit(trying)) return 0;
+  if (!reserve(trying)) return 0;
   const { day } = easternDayHour(nowMs);
   const ok = await send(null, owedText(base.owed, day));
   const after = afterSend(trying, [], ok);
   if (ok) {
     const { owed, ...rest } = after;
     const told = [...new Set([...toldToday(rest, day), ...Object.keys(owed).filter((code) => owed[code].last === day)])];
-    commit({ ...rest, ...(told.length ? { failedDay: day, told } : {}) }, [{ digest: true }]);
+    commit({ ...rest, ...(told.length ? { failedDay: day, told } : {}) });
   }
   else commit(after);
   return ok ? 0 : 1;
