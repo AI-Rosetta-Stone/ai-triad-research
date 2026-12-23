@@ -48,17 +48,15 @@ import { setDefaultTopicCampPrefixes } from '../storage/defaultTopicCamps.js';
 import * as ai from '../ai/aiBackends.js';
 import type { ServerCtx } from '../routes/context.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import { describeAiPack } from '../../../../lib/test-support/aiPackData.js';
 
 setDefaultTopicCampPrefixes(BUILTIN_AI_CONTEXT.camps.map((c) => c.prefix)); // what server.ts does at startup (t/1969 S5 (i))
 
 // ── Fixture selection: a real topic-source debate with a populated argument_network (real 384-dim
-// AN-claim embeddings → the PRIMARY scoring path). Guard on presence so CI (no data root) skips. ──
-const DATA_ROOT = process.env.AI_TRIAD_DATA_ROOT;
+// AN-claim embeddings → the PRIMARY scoring path). t/2807: the AI data comes through describeAiPack, so an absent data root is a skip, or a failure under AI_TRIAD_REQUIRE_DATA=1. ──
 const DEBATE_FILE = 'debate-2306fafc-6d5e-4387-beee-f1ecc900b7ce.json';
-const DEBATE_PATH = DATA_ROOT ? path.join(DATA_ROOT, 'debates', DEBATE_FILE) : '';
 const POV = 'accelerationist';
 const THRESHOLD = 0.45; // the client's default (getRelevantTaxonomyContext), same for A and B.
-const HARNESS_READY = !!DATA_ROOT && !!DEBATE_PATH && fs.existsSync(DEBATE_PATH);
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body?: unknown) => Promise<void> | void;
 function makeRouter() {
@@ -114,9 +112,9 @@ function extractRecentTranscript(debate: Record<string, unknown>): string {
   return texts.join('\n\n');
 }
 
-describe.skipIf(!HARNESS_READY)('POST /api/taxonomy/relevant-nodes — REAL-embed parity capture (t/3258 T3, TL GV)', () => {
+describeAiPack('POST /api/taxonomy/relevant-nodes — REAL-embed parity capture (t/3258 T3, TL GV)', (dataRoot) => {
   it('endpoint (A) === client-local selection (B) on a real AN-claim debate — order-preserving, exact scores, >0 nodes', async () => {
-    const debate = JSON.parse(fs.readFileSync(DEBATE_PATH, 'utf-8')) as Record<string, unknown>;
+    const debate = JSON.parse(fs.readFileSync(path.join(dataRoot, 'debates', DEBATE_FILE), 'utf-8')) as Record<string, unknown>;
 
     // ── Real debate state, IDENTICAL for A and B (mirrors getRelevantTaxonomyContext's assembly) ──
     const anNodes = ((debate.argument_network as { nodes?: unknown[] } | undefined)?.nodes ?? []) as Array<{

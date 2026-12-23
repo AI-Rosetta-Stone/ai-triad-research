@@ -1,4 +1,5 @@
 // @vitest-environment node
+// aipack-exempt: redirects the .aitriad.json lookup to a temp directory; no AI data is read (t/2807)
 // t/522 (Comp-Linguist, t/492#18): with a sources directory on disk, GET /api/doc-titles leaves out a document whose
 // metadata title is only an identifier (an arXiv id, or the document's own id), and keeps a document with a real title.
 // The handler is the real one, found through the real router, reading a real temporary sources directory. Only the

@@ -1,4 +1,5 @@
 // @vitest-environment node
+// aipack-exempt: writes its own .aitriad.json into a temp tree; no AI data is read (t/2807)
 //
 // t/2475 — resolveProjectRoot must PREFER the `.aitriad.json` marker over the
 // ambiguous `scripts/` marker. `taxonomy-editor/` has its own `scripts/`, so a
