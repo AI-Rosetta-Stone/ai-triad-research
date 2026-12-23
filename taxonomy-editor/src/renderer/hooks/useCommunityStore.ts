@@ -73,6 +73,8 @@ export interface Submission {
   note?: string;
   /** t/3052: the submitter ticked the box, so approving publishes the AI prompts and replies too. */
   publishDiagnosticsAck?: true;
+  /** The submitted item, as sent. Its `diagnostics` are raw: read only the debate itself from it (t/3065). */
+  data?: unknown;
 }
 
 interface CommunityStore {

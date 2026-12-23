@@ -3,6 +3,10 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PovNode } from '../../types/taxonomy';
 
+// The view and its fetch are DebateDiagnostics' and have their own tests.
+vi.mock('../debate-diagnostics', () => ({
+  PendingDebateDiagnostics: ({ submissionId, onClose }: { submissionId: string; onClose: () => void }) => <button type="button" onClick={onClose}>diagnostics of {submissionId}</button>,
+}));
 vi.mock('@bridge', () => ({ api: {} }));
 vi.mock('@lib/flight-recorder/index', () => ({
   getGlobalRecorder: () => ({ record: vi.fn() }),
@@ -108,6 +112,14 @@ describe('AdminPanel', () => {
     mockSubmissions = [{ ...SAMPLE_SUBMISSION, publishDiagnosticsAck: true } as never, { ...SAMPLE_SUBMISSION, id: 'sub-2' }];
     render(<AdminPanel />);
     expect(screen.getAllByText('Carries AI diagnostics')).toHaveLength(1);
+  });
+
+  it('opens and closes a marked submission\'s diagnostics (t/3065)', async () => {
+    mockSubmissions = [{ ...SAMPLE_SUBMISSION, publishDiagnosticsAck: true } as never];
+    render(<AdminPanel />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open diagnostics' }));
+    await userEvent.click(screen.getByRole('button', { name: 'diagnostics of sub-1' }));
+    expect(screen.queryByRole('button', { name: 'diagnostics of sub-1' })).toBeNull();
   });
 
   it('renders filter select with correct options', () => {
