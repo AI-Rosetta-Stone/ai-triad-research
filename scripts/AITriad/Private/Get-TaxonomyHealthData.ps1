@@ -31,6 +31,8 @@ function Get-TaxonomyHealthData {
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
 
+    # The node index is built from the module's cache; an approval in the same session changes the files under it (t/2799).
+    Assert-TaxonomyCacheFresh
     $NodeIndex = New-TaxonomyNodeIndex
     $TaxonomyVersion = Get-TaxonomyVersionString
 
