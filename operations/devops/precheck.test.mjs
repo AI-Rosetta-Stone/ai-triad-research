@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { selectExtraChecks, main } from './precheck.mjs';
+import { FIXES, selectExtraChecks, main } from './precheck.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -48,16 +48,22 @@ function vitestReport(status, name = 'fixture assertion') {
 
 for (const id of ['camp-literal-baseline', 'theme-tokens', 'document-topic']) {
   test(`${id}: vitest failed/passed/could-not-run`, () => {
-    const check = selectExtraChecks(id === 'camp-literal-baseline' ? ['lib/debate/helpers.ts'] : id === 'theme-tokens' ? ['taxonomy-editor/src/renderer/styles.css'] : ['taxonomy-editor/src/renderer/hooks/test.ts'])[0];
+    const changed = id === 'camp-literal-baseline'
+      ? 'lib/debate/helpers.ts'
+      : id === 'theme-tokens'
+        ? 'taxonomy-editor/src/renderer/styles.css'
+        : 'taxonomy-editor/src/renderer/hooks/test.ts';
+    const check = selectExtraChecks([changed]).find((candidate) => candidate.id === id);
     assert.ok(check, `${id} must be selected`);
 
-    const changed = check.globs[0];
     const failed = runMain(REPO, changed, {
       runVitestCheck: () => ({ ok: true, stdout: vitestReport('failed', `${id} fixture`) }),
       runCompleteness: () => 0,
     });
     assert.equal(failed.code, 1, failed.err || failed.out);
-    assert.match(failed.err, new RegExp(id));
+    assert.match(failed.err, new RegExp(`FAILED\\s+${id}`));
+    assert.ok(FIXES[id]);
+    assert.match(failed.err, new RegExp(FIXES[id].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 
     const passed = runMain(REPO, changed, {
       runVitestCheck: () => ({ ok: true, stdout: vitestReport('passed') }),
@@ -73,12 +79,14 @@ for (const id of ['camp-literal-baseline', 'theme-tokens', 'document-topic']) {
     assert.match(unavailable.err, /COULD NOT RUN/);
   });
 }
-
 test('behaviour revision failure runs with other checks', () => {
-  const result = runMain(REPO, 'lib/debate/calibrationLogger/behaviourRevision.generated.ts', {
+  let vitestCalls = 0;
+  const result = runMain(REPO, 'taxonomy-editor/src/renderer/styles.css', {
     runCompleteness: () => 1,
+    runVitestCheck: () => { vitestCalls += 1; return { ok: true, stdout: vitestReport('passed') }; },
   });
   assert.equal(result.code, 1, result.err || result.out);
+  assert.equal(vitestCalls, 1, 'a selected extra vitest check must still run');
 });
 
 test('could-not-run is exit 3', () => {
