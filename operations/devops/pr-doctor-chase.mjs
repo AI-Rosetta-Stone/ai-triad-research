@@ -8,7 +8,8 @@
 //      head. Ready PRs, and drafts only when they carry `consult-hold`. The ledger keys are the sweep's own, so it never pings beside it.
 // Pings only. A message holds numbers, a 7-character head, role names from fixed lists and fixed words.
 // "Waiting since" is GitHub's record of the push of this head (or, when unknown, the first run that SAW the head waiting, a lower bound),
-// or the time `consult-hold` was first applied if later. Never a commit date.
+// or the time the CURRENT `consult-hold` was applied if later. Never a commit date, never an earlier hold. When the current hold's start is
+// unknown, A waits. When the review history is incomplete, neither A nor B decides anything: a later review may have answered an older one.
 
 import { COLLABORATORS, REPING_HOURS, REVIEW_WAIT_HOURS, keyOf, ownerWhyOf } from './pr-doctor-decide.mjs';
 import { parseTier } from './t1-approval-guard-predicate.mjs';
@@ -53,17 +54,18 @@ export function chaseDue(items, { ledger, nowMs, owners = new Map(), alreadyPlan
     if (facts.isDraft && !held) continue;   // work in progress: the daily list only
     const state = reviewState(facts);
     const pushed = Date.parse(facts.pushedAt ?? '');
+    if (facts.historyIncomplete) { notes.push({ pr, note: 'review history incomplete: who is missing or asked for changes is unknown, no reviewer or owner ping' }); continue; }
 
     // A: a missing review on a held T2 PR
     if (held && (parseTier(facts.body ?? '') ?? 'T1') === 'T2') {
-      if (facts.historyIncomplete) notes.push({ pr, note: 'review history incomplete: who is missing is unknown, no reviewer ping' });
+      const holdAt = Date.parse(facts.holdSince ?? '');
+      if (!Number.isFinite(holdAt)) notes.push({ pr, note: 'the start of the current consult-hold is unknown: no reviewer ping' });
       else {
         if (state.notes.length) notes.push({ pr, note: `reviewer list may be incomplete (${state.notes.join(', ')})` });
         const first = Date.parse(ledger.episodes?.[seenKey(pr, head)] ?? '');
         if (!Number.isFinite(pushed)) seen.push(seenKey(pr, head));
         const base = Number.isFinite(pushed) ? pushed : first;
-        const holdAt = Date.parse(facts.consultHoldAppliedAt ?? '');
-        const since = Number.isFinite(holdAt) && holdAt > base ? holdAt : base;
+        const since = Math.max(base, holdAt);   // NaN while the head's wait has not been seen yet
         const waited = Number.isFinite(since) ? hours(since, nowMs) : 0;
         if (waited > REVIEW_WAIT_HOURS) {
           const others = state.missing.filter((r) => r !== 'Tech Lead');

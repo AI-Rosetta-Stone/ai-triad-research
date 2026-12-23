@@ -279,16 +279,28 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
 }
 
 /**
- * t/2999: what only the stalled list needs, on top of one PR's facts. Returns { pushedAt, stallHistory, historyIncomplete, stallWarnings }.
+ * t/2999: what only the stalled list needs, on top of one PR's facts. Returns { pushedAt, holdSince, stallHistory, historyIncomplete, stallWarnings }.
+ * holdSince is when the CURRENT `consult-hold` was applied (the last `labeled` event not followed by an `unlabeled`), read only for a PR
+ * that carries the label; facts.consultHoldAppliedAt is the first ever and is not it. No such event, or a failed read, leaves it null.
  * pushedAt is GitHub's own record of the branch moving to this head (repository activity, newest first), never a commit date or a workflow
  * run. A fork, a failed read or a newest entry that is not this head leaves it null, which the list reports as unknown. When the one page
  * of reviews or comments that every rule reads is full, all pages are read into stallHistory. This module has no logger: the caller
  * writes stallWarnings as WARN lines.
  */
-export async function stalledExtras(repo, { number, headRef, headRepo }, facts, { gh = defaultGh } = {}) {
+export async function stalledExtras(repo, { number, headRef, headRepo, labels }, facts, { gh = defaultGh } = {}) {
   const c = makeClient(gh, repo);
   const sha = facts.roleReview?.headSha;
-  const out = { pushedAt: null, stallHistory: null, historyIncomplete: false, stallWarnings: [] };
+  const out = { pushedAt: null, holdSince: null, stallHistory: null, historyIncomplete: false, stallWarnings: [] };
+  if ((labels ?? []).includes('consult-hold')) {
+    try {
+      const moves = c.paginate(`issues/${number}/events?per_page=100`)
+        .filter((e) => (e.event === 'labeled' || e.event === 'unlabeled') && e.label?.name === 'consult-hold')
+        .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+      const last = moves.at(-1);
+      if (last?.event === 'labeled') out.holdSince = last.created_at ?? null;
+      else out.stallWarnings.push('consult-hold start unknown: no event for the current hold');
+    } catch (e) { out.stallWarnings.push(`consult-hold start unknown, events not read: ${whyOf(e, 120)}`); }
+  }
   if (headRepo === repo && headRef) {
     try {
       const moves = c.get(`activity?ref=${encodeURIComponent(`refs/heads/${headRef}`)}&per_page=1`);

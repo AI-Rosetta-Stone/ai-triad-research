@@ -193,8 +193,9 @@ test('drafts are listed only when asked for', () => {
 // ---- the real run(): gh and chat are stubbed; fetch, decide, valve and the ledger file are the real ones ----
 const OK = (n) => ({ ping: `p/1#${n}`, delivery: { accepted: true } });
 /** A PR as GitHub would answer for it. `pushed` is the branch-activity time of the head. */
-function ghPr(number, { pushed = hoursAgo(48), draft = false, labels = [], body = 'Tier: T2', reviews = [], fork = false, moved = false } = {}) {
-  return { number, pushed, draft, labels, body, reviews, fork, moved };
+function ghPr(number, { pushed = hoursAgo(48), draft = false, labels = [], body = 'Tier: T2', reviews = [], fork = false, moved = false, events = null } = {}) {
+  const held = labels.includes('consult-hold') ? [['labeled', '2026-12-01T00:00:00Z']] : [];
+  return { number, pushed, draft, labels, body, reviews, fork, moved, events: events ?? held };
 }
 function fakeGh(prs, calls = []) {
   return (args) => {
@@ -218,7 +219,11 @@ function fakeGh(prs, calls = []) {
     }
     if ((m = /\/(issues|pulls)\/(\d+)(\/[a-z]+)?/.exec(a))) {
       const p = prs.find((x) => x.number === Number(m[2]));
-      if (m[3] === '/comments' || m[3] === '/events') return args.includes('--slurp') ? '[[]]' : '[]';
+      if (m[3] === '/events') {
+        const rows = p.events.map(([event, at]) => ({ event, created_at: at, label: { name: 'consult-hold' } }));
+        return JSON.stringify(args.includes('--slurp') ? [rows] : rows);
+      }
+      if (m[3] === '/comments') return args.includes('--slurp') ? '[[]]' : '[]';
       if (m[3] === '/reviews') {
         const list = p.reviews.map(([role, verdict, at]) => ({ body: `${verdict} (${role}): x`, user: { login: APP, type: 'Bot' }, commit_id: HEAD, submitted_at: at, state: verdict === 'Approved' ? 'APPROVED' : 'CHANGES_REQUESTED', author_association: 'NONE' }));
         const page = Number(/&page=(\d+)/.exec(a)?.[1] ?? 1);
@@ -231,7 +236,7 @@ function fakeGh(prs, calls = []) {
 }
 
 const emptyLedger = () => ({ version: 1, keys: {}, episodes: {}, days: {} });
-async function sweep({ prs = [], args = ['--send-pings', '--chase-stalled'], ledger = emptyLedger(), send = null, gh = null, now = NOW, clock = null, budgetMin, budget = async () => {} } = {}) {
+async function sweep({ prs = [], args = ['--send-pings', '--chase-stalled'], ledger = emptyLedger(), send = null, gh = null, now = NOW, clock = null, budgetMin, budget = async () => {}, fsx } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stalled-'));
   const file = path.join(dir, 'ledger.json');
   fs.writeFileSync(file, JSON.stringify(ledger));
@@ -241,7 +246,7 @@ async function sweep({ prs = [], args = ['--send-pings', '--chase-stalled'], led
   const logs = [];
   const calls = [];
   const code = await run(o, {
-    now: clock ?? (() => now), runBudgetMin: budgetMin, out: (l) => logs.push(l), budget, monitors: [],
+    now: clock ?? (() => now), runBudgetMin: budgetMin, fsx, out: (l) => logs.push(l), budget, monitors: [],
     ghApp: Object.assign(() => '[]', { usesApp: true }), ghUser: () => '[]', ghRead: gh ?? fakeGh(prs, calls),
     writer: { write: () => assert.fail('the stalled list must not write to GitHub') },
     appRun: async (app, cmd, a) => {
@@ -741,4 +746,50 @@ test('replay of t/2999#1 at 05:40 EST: each of the four PRs gets the right ping'
   const r = await sweep({ prs, now: at });
   assert.deepEqual(short(r.sent).sort(), ['DevOps Lead #8239', 'Second Opinion #8196', 'Second Opinion #8325']);
   assert.equal(r.code, 0, r.logs.join('\n'));
+});
+
+test('A: a hold removed and put back waits from the current hold, not the first one', async () => {
+  const events = [['labeled', hoursAgo(40)], ['unlabeled', hoursAgo(20)], ['labeled', hoursAgo(1)]];
+  const prs = [heldDraft(5, { pushed: hoursAgo(48), events })];
+  assert.equal((await sweep({ prs, ledger: chaseOnly })).sent.length, 0);
+  const later = await sweep({ prs, ledger: chaseOnly, now: NOW + 2 * 3600000 });
+  assert.deepEqual(short(later.sent), ['Second Opinion #5']);
+  assert.match(later.sent[0].body, /at this head for 3 h/);
+});
+
+for (const [name, events] of [['no event', []], ['an unlabeled event last', [['labeled', hoursAgo(40)], ['unlabeled', hoursAgo(20)]]]]) {
+  test(`A: with ${name} the current hold has no known start: no reviewer ping, and it is said`, async () => {
+    const r = await sweep({ prs: [heldDraft(5, { pushed: hoursAgo(48), events })], ledger: chaseOnly });
+    assert.equal(r.sent.length, 0);
+    assert.match(r.logs.join('\n'), /WARN: #5 chase: the start of the current consult-hold is unknown/);
+  });
+}
+
+test('B: an incomplete history defers the owner and Tech Lead pings; a later complete read decides', async () => {
+  const old = Array.from({ length: 100 }, () => ['Quality', 'Changes requested', hoursAgo(30)]);
+  const prs = [heldDraft(5, { pushed: hoursAgo(48), reviews: [...old, ['Quality', 'Approved', hoursAgo(1)]] })];
+  const inner = fakeGh(prs);
+  const gh = (args) => { if (args.join(' ').includes('/reviews?per_page=100&page=2')) throw new Error('HTTP 502'); return inner(args); };
+  const broken = await sweep({ gh, ledger: chaseOnly });
+  assert.equal(broken.sent.length, 0);
+  assert.match(broken.logs.join('\n'), /WARN: #5 chase: review history incomplete/);
+  const retry = await sweep({ prs, ledger: broken.ledger, now: NOW + 1800000 });
+  assert.ok(!retry.sent.some((x) => /changes|reassigning/.test(x.body)), 'the later approval answered the request');
+});
+
+test('a ledger that cannot be written after a delivered ping stops every further send, says so, and a restart stays capped', async () => {
+  const prs = [heldDraft(5), heldDraft(6)];
+  let failures = 0;
+  const fsx = { ...fs, writeFileSync: (file, data, ...rest) => {
+    if (!failures && String(data).includes('held-review:ping-ping-reviewer')) { failures += 1; throw new Error('EBUSY'); }
+    return fs.writeFileSync(file, data, ...rest);
+  } };
+  const first = await sweep({ prs, fsx });   // the daily list is due too
+  assert.equal(first.sent.length, 1);
+  assert.equal(first.code, 1);
+  assert.match(first.logs.join('\n'), /#5 held-review: the ping was delivered but NOT recorded/);
+  assert.deepEqual(first.ledger.days, {});
+  const next = await sweep({ prs, ledger: first.ledger, now: NOW + 1800000 });
+  assert.deepEqual(short(next.sent.slice(0, 2)), ['Second Opinion #5', 'Second Opinion #6']);
+  assert.equal(next.ledger.days['2026-12-23'], next.sent.length);
 });

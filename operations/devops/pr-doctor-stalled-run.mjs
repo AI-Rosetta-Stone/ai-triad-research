@@ -13,7 +13,8 @@
 //   next run. A failure notice is kept in `owed`, per cause, until a send of it is confirmed; one notice reports all that is owed.
 // PRIORITY. Every send here, an owed notice included, comes after the run's other actions and only in the room they left: `room` is what is
 // left of the per-run and daily caps. Each attempt takes one place in this run; a confirmed one is also counted in the day.
-// PROGRESS. The ledger is saved before the first send and around each one, so a killed run loses no entry.
+// PROGRESS. The ledger is saved before the first send and around each one, so a killed run loses no entry. A failed save stops every
+// further send of the stage: a send that could not be recorded may be repeated by a later run, at most as often as the tries allow.
 
 import { checkBudget, refusalError } from './gh-budget.mjs';
 import { classifyPr, listOpenPrs, stalledExtras } from './pr-facts.mjs';
@@ -99,7 +100,7 @@ async function chase({ read, prs, ledger, commitLedger, sendTo, ownerOf, inTime,
   if (unread) append(`WARN: chase: ${unread} PR(s) not read in time; the next run tries again`);
   const { pings, seen, notes } = chaseDue(items, { ledger: ledger(), nowMs, owners, alreadyPlanned: planned });
   for (const n of notes) append(`WARN: #${n.pr} chase: ${n.note}`);
-  if (seen.length) commitLedger({ seen });
+  if (seen.length && !commitLedger({ seen })) return { used: 0, errors: 0 };
   let used = 0;
   let errors = 0;
   for (const a of pings) {
@@ -108,8 +109,8 @@ async function chase({ read, prs, ledger, commitLedger, sendTo, ownerOf, inTime,
     if (dryRun) { append(`WOULD ping ${a.to} (${a.template}): #${a.pr} ${a.class}`); used += 1; continue; }
     if (!commitLedger({ attempted: [{ key: a.triesKey }] })) break;
     used += 1;
-    if (await sendTo(a.to, a.template, a)) commitLedger({ done: [{ key: a.key, action: 'ping' }] });
-    else errors += 1;
+    if (!await sendTo(a.to, a.template, a)) { errors += 1; continue; }
+    if (!commitLedger({ done: [{ key: a.key, action: 'ping' }] })) { append(`WARN: chase: #${a.pr} ${a.class}: the ping was delivered but NOT recorded; a later run may repeat it`); break; }
   }
   return { used, errors };
 }
@@ -123,19 +124,21 @@ export async function runStalledList({ repo, gh, ledger, save, send, sendTo, own
   let errors = 0;
   let used = 0;
   const counted = (...args) => { used += 1; return send(...args); };
+  let broken = false;   // the ledger could not be written: nothing more is sent
   const { day } = easternDayHour(nowMs);
   const end = runDeadlineMs(nowMs, runBudgetMin);
   const commitLedger = (results) => {
     if (dryRun) return true;
     const bad = results.digest ? digestProblem(results.digest) : null;   // never write what the next run would refuse: that would stop the whole doctor
-    if (bad) { errors += 1; append(`WARN: stalled list: state not written (${bad}); nothing more is sent this run.`); return false; }
+    if (bad) { broken = true; errors += 1; append(`WARN: stalled list: state not written (${bad}); nothing more is sent this run.`); return false; }
     try { const next = recordResults(cur, results, nowMs); save(next); cur = next; return true; }
-    catch (e) { errors += 1; append(`WARN: chase: could not write the ledger (${String(e.message).split('\n')[0]}); nothing more is sent this run.`); return false; }
+    catch (e) { broken = true; errors += 1; append(`WARN: chase: could not write the ledger (${String(e.message).split('\n')[0]}); nothing more is sent this run.`); return false; }
   };
   const commit = (digest, done = []) => commitLedger({ digest, done });
   const notice = () => ({ commit, send: counted, room: room - used, nowMs, clock, end, append });
   let held = false;   // an owed notice went unconfirmed: no second notice this run, a new failure is only recorded
   if (!dryRun && cur.digest?.owed) { const n = await sendOwed({ state: cur.digest, ...notice() }); errors += n; held = n > 0; }
+  if (broken) return { errors };
   const readEnd = Math.min(clock() + STALL_READ_MS, end - STALL_SEND_RESERVE_MS);
   const bounded = boundedGh(gh, { clock, deadline: readEnd });
   const inTime = (...args) => { if (clock() >= readEnd) throw new Error('the time for the list is spent'); return listRun(...args); };
@@ -162,7 +165,7 @@ export async function runStalledList({ repo, gh, ledger, save, send, sendTo, own
   }
 
   // ---- part C: the daily list ----
-  if (!digestDue(cur.digest, nowMs)) return { errors };
+  if (broken || !digestDue(cur.digest, nowMs)) return { errors };
   const prior = cur.digest;
   const only = prior?.day === day && prior.listed ? prior.unread : null;
   let read = { entries: [], unread: only ?? [], open: null };
