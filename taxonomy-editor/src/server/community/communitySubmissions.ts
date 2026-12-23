@@ -18,6 +18,7 @@ import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryR
 import { deriveTruncation, type InquiryResult } from '../../../../lib/inquiry/index.js';
 import { attachPublishedLeadImage } from './communityLeadImage.js'; // t/2248
 import type { Submission, CommunityType } from './communityTypes.js';
+import { acceptsDiagnosticsAck, publishDiagnostics, prepareDiagnostics, type DiagnosticsStatus } from './communityDiagnosticsStore.js'; // t/3052
 import { communityChatsDir, communityDebatesDir, communityOpedsDir, communityInquiriesDir, submissionsDir } from './communityPaths.js';
 import { assertNeverCommunityType, mintAndProjectCommunityOpEd, loadCommunityItem } from './communityRead.js';
 import { isAdmin } from './communityAdmin.js';
@@ -38,7 +39,19 @@ function submissionDirAndPrefix(type: Submission['type']): { dir: string; prefix
   }
 }
 
-export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inquiry', itemData: unknown, note: string | undefined, topic: TopicContext): Promise<{ submissionId: string }> {
+/** What approval would do with this submission's diagnostics. Never fails the submit. */
+async function expectedDiagnosticsStatus(submission: Submission, topic: TopicContext): Promise<DiagnosticsStatus> {
+  if (!submission.publishDiagnosticsAck) return 'not_published';
+  try {
+    const item = sanitizeForCommunity(submission.data, submission.submittedBy, submission.type, topic, await loadPublishedTaxonomyIds(topic));
+    return prepareDiagnostics(submission.data, item).status;
+  } catch (err) {
+    log.server.warn({ err, submissionId: submission.id }, 'Community submit: could not tell whether diagnostics will publish (t/3052)');
+    return 'not_published';
+  }
+}
+
+export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inquiry', itemData: unknown, note: string | undefined, topic: TopicContext, opts?: { publishDiagnosticsAck?: unknown }): Promise<{ submissionId: string; diagnostics_status?: DiagnosticsStatus }> {
   const userId = getStorageUserId();
   const backend = getUserContentBackend();
   const dir = submissionsDir();
@@ -101,6 +114,7 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
     status: 'pending',
     note,
     data: dataToStore,
+    ...(type === 'debate' && acceptsDiagnosticsAck(opts?.publishDiagnosticsAck) ? { publishDiagnosticsAck: true as const } : {}),
   };
 
   // t/700: community submissions live in Azure Blob (no git branches), so the
@@ -112,13 +126,17 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
 
   log.server.info({ submissionId, type, userId }, 'Community submission created');
 
+  // t/3052: tell the publisher now whether their diagnostics will go out (`published` = on approval).
+  let diagnosticsStatus: DiagnosticsStatus | undefined = type === 'debate' ? await expectedDiagnosticsStatus(submission, topic) : undefined;
+
   // Admin submissions are auto-approved — skip the pending queue.
   if (isAdmin()) {
-    await approveSubmission(submissionId, undefined, topic);
+    const approved = await approveSubmission(submissionId, undefined, topic);
+    diagnosticsStatus = approved.diagnostics_status ?? diagnosticsStatus;
     log.server.info({ submissionId, type, userId }, 'Admin submission auto-approved');
   }
 
-  return { submissionId };
+  return { submissionId, ...(diagnosticsStatus ? { diagnostics_status: diagnosticsStatus } : {}) };
 }
 
 async function listSubmissionsForUser(userId: string): Promise<Submission[]> {
@@ -203,7 +221,7 @@ export async function approveSubmission(
   submissionId: string,
   edits: Record<string, unknown> | undefined,
   topic: TopicContext,
-): Promise<{ communityId: string }> {
+): Promise<{ communityId: string; diagnostics_status?: DiagnosticsStatus }> {
   assertSafeId(submissionId, 'submission id'); // t/850: defense-in-depth parity with sibling fns
   const backend = getUserContentBackend();
   const subPath = path.join(submissionsDir(), `sub-${submissionId}.json`);
@@ -224,6 +242,9 @@ export async function approveSubmission(
   if (sanitized.public_additions_degraded !== undefined) warnDegradedApproval(submissionId, sanitized.id, sanitized.public_additions_degraded);
   if (submission.type === 'debate') await attachPublishedLeadImage(sanitized, submission.data, submission.submittedBy, topic.id); // t/2248: from the submission, not the edits
   const { dir, prefix } = submissionDirAndPrefix(submission.type);
+  // t/3052: before the item, so the status it carries is what really happened.
+  const diagnosticsStatus = submission.type === 'debate' ? await publishDiagnostics(backend, dir, sanitized.id, submission, sanitized) : undefined;
+  if (diagnosticsStatus) (sanitized as { diagnostics_status?: DiagnosticsStatus }).diagnostics_status = diagnosticsStatus;
 
   await backend.writeFile(
     path.join(dir, `${prefix}${sanitized.id}.json`),
@@ -274,7 +295,7 @@ export async function copyFromCommunity(type: CommunityType, communityId: string
 
   const copy = JSON.parse(JSON.stringify(item)) as Record<string, unknown>;
   copy.id = crypto.randomUUID();
-  copy.copied_from_community = communityId; delete copy.lead_image; delete copy.lead_image_attempt; // t/2296: the image file stays with the community item
+  copy.copied_from_community = communityId; delete copy.lead_image; delete copy.diagnostics_status; delete copy.lead_image_attempt; // t/2296: the image file stays with the community item
   copy.created_at = new Date().toISOString();
   copy.updated_at = new Date().toISOString();
 

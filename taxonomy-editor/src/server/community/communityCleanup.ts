@@ -156,7 +156,7 @@ export async function planCleanup(store: CleanupStore, mode: CleanupMode = 't940
   const kinds = KINDS.filter(k => mode !== 't940' || k.type !== 'inquiries'); // t/940 never covered inquiries
   for (const kind of kinds) {
     for (const f of await store.list(kind.dir)) {
-      if (!f.startsWith(kind.prefix) || !f.endsWith('.json') || f.endsWith('-glossary.json')) continue; // the admin glossary file is not an item (t/2161#26)
+      if (!f.startsWith(kind.prefix) || !f.endsWith('.json') || f.endsWith('-glossary.json') || f.endsWith('-diagnostics.json')) continue; // the admin glossary file is not an item (t/2161#26)
       counts.scanned++;
       const r = await planOne(store, kind.type, `${kind.dir}/${f}`, mode);
       if (r.kind === 'unreadable') { counts.unreadable++; continue; }

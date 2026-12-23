@@ -4,6 +4,7 @@
 // t/2446: moved verbatim from community.ts (split by concern; community.ts re-exports the public names).
 
 import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
+import { isCommunitySidecarId } from './debateItemFile.js';
 import { communityStoreScope, defaultCommunityTopicId } from './communityTopicStore.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { log } from '../logger.js';
@@ -227,6 +228,7 @@ export async function readCommunityFileWithVersion(
 
 export async function loadCommunityItem(type: CommunityType, id: string, topic: TopicContext): Promise<unknown | null> {
   assertSafeId(id, 'community id'); // block path traversal (M2)
+  if (isCommunitySidecarId(id)) return null; // t/3052: a sibling file is not an item
   const { prefix } = communityDirAndPrefix(type);
   const scope = communityStoreScope(topic.id, type); // t/2176: the topic's own backend and names; the default topic is today's
   const raw = await scope.backend.readFile(scope.file(`${prefix}${id}.json`));
