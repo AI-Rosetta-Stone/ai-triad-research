@@ -10,7 +10,10 @@ import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useUserProfile } from '../../hooks/useAuthStatus';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { useFlag } from '../../hooks/useFeatureFlags';
 import { CommunityShareBanner } from '../shared/CommunityShareBanner';
+import { askDebateSubmit, hasDebateDiagnostics } from '../shared/debateSubmit';
+import { DIAGNOSTICS_TOO_LARGE } from '../../bridge/submitTypes';
 import { stripRestorePoint } from '@lib/debate/restorePoint';
 import { isCommunityDebate } from '../../lib/isCommunityDebate';
 
@@ -47,6 +50,8 @@ function refreshAfterAlreadyPublished(debateId: string): void {
 export interface ShareController {
   state: ShareState;
   error: string | null;
+  /** Shown with the success banner when the submit went through without diagnostics (they were over the size cap). */
+  notice: string | null;
   configured: boolean;
   share: () => Promise<void>;
   dismiss: () => void;
@@ -55,6 +60,8 @@ export interface ShareController {
 export function useShareToCommunity(debate: { id: string; topic: string; transcript: unknown[] }): ShareController {
   const [state, setState] = useState<ShareState>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const isAdmin = useFlag('permission-admin-features');
   const submitItem = useCommunityStore(s => s.submitItem);
   const communityUrl = useTaxonomyStore(s => s.communityServerUrl);
   useUserProfile();
@@ -63,7 +70,14 @@ export function useShareToCommunity(debate: { id: string; topic: string; transcr
     setState('sharing');
     setError(null);
     try {
-      const submissionId = await submitItem('debate', stripRestorePoint(debate)); // t/2473: the restore point holds deleted content and is never submitted
+      const choice = await askDebateSubmit({
+        title: (debate as { title?: string }).title ?? debate.topic, isAdmin, hasDiagnostics: hasDebateDiagnostics(debate),
+      });
+      if (!choice) { setState('idle'); return; }
+      const { note, ...options } = choice;
+      // t/2473: the restore point holds deleted content and is never submitted
+      const { submissionId, diagnostics_status } = await submitItem('debate', stripRestorePoint(debate), note, options);
+      setNotice(diagnostics_status === 'over_cap' ? DIAGNOSTICS_TOO_LARGE : null);
       setState('success');
       getGlobalRecorder()?.record({
         type: 'lifecycle', component: 'debate-workspace', level: 'info', message: 'community.submit.ok',
@@ -83,9 +97,9 @@ export function useShareToCommunity(debate: { id: string; topic: string; transcr
   };
 
   return {
-    state, error, share,
+    state, error, notice, share,
     configured: !isElectronLike() || !!communityUrl,
-    dismiss: () => { setState('idle'); setError(null); },
+    dismiss: () => { setState('idle'); setError(null); setNotice(null); },
   };
 }
 
@@ -110,6 +124,7 @@ export function ShareStatus({ controller }: { controller: ShareController }) {
   return (
     <span className="debate-share-status" aria-live="polite">
       {controller.state === 'success' && <CommunityShareBanner itemType="debate" onDismiss={controller.dismiss} />}
+      {controller.state === 'success' && controller.notice && <span role="status" className="debate-toolbar-status">{controller.notice}</span>}
       {controller.state === 'error' && controller.error && (
         <span className="debate-toolbar-status debate-share-error" title={controller.error}>
           {'Failed: ' + controller.error}

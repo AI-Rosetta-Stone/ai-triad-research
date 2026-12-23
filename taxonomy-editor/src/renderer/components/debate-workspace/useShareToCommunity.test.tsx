@@ -6,7 +6,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, render, screen, fireEvent } from '@testing-library/react';
 
-const { submitItem, fetchDebates, loadSessions, tax } = vi.hoisted(() => ({ submitItem: vi.fn(), fetchDebates: vi.fn(), loadSessions: vi.fn(), tax: { communityServerUrl: 'https://c' } }));
+const { submitItem, fetchDebates, loadSessions, tax, ask } = vi.hoisted(() => ({ submitItem: vi.fn(), fetchDebates: vi.fn(), loadSessions: vi.fn(), tax: { communityServerUrl: 'https://c' }, ask: vi.fn() }));
+vi.mock('../shared/debateSubmit', () => ({ askDebateSubmit: ask, hasDebateDiagnostics: () => true }));
+vi.mock('../../hooks/useFeatureFlags', () => ({ useFlag: () => false }));
 vi.mock('../../hooks/useCommunityStore', () => {
   const state = { submitItem, fetchDebates };
   return { useCommunityStore: Object.assign((sel: (s: unknown) => unknown) => sel(state), { getState: () => state }) };
@@ -22,20 +24,41 @@ import { useShareToCommunity, shareMenuItem, shareItemFor, ShareStatus, isAlread
 const DEBATE = { id: 'd1', topic: 't', transcript: [] };
 
 describe('useShareToCommunity (t/1316)', () => {
-  beforeEach(() => { vi.clearAllMocks(); tax.communityServerUrl = 'https://c'; fetchDebates.mockResolvedValue(undefined); loadSessions.mockResolvedValue(undefined); });
+  beforeEach(() => { vi.clearAllMocks(); ask.mockResolvedValue({}); submitItem.mockResolvedValue({ submissionId: 's0' }); tax.communityServerUrl = 'https://c'; fetchDebates.mockResolvedValue(undefined); loadSessions.mockResolvedValue(undefined); });
 
   it('submits the debate, goes sharing then success, and the menu item reads Sharing... meanwhile', async () => {
-    let resolve!: (v: string) => void;
-    submitItem.mockReturnValue(new Promise<string>(r => { resolve = r; }));
+    let resolve!: (v: { submissionId: string }) => void;
+    submitItem.mockReturnValue(new Promise<{ submissionId: string }>(r => { resolve = r; }));
     const { result } = renderHook(() => useShareToCommunity(DEBATE));
     expect(shareMenuItem(result.current)).toMatchObject({ label: 'Share with Community', disabled: false });
     let p!: Promise<void>;
     act(() => { p = result.current.share(); });
     expect(result.current.state).toBe('sharing');
     expect(shareMenuItem(result.current)).toMatchObject({ label: 'Sharing...', disabled: true });
-    await act(async () => { resolve('sub-1'); await p; });
-    expect(submitItem).toHaveBeenCalledWith('debate', DEBATE);
+    await act(async () => { resolve({ submissionId: 'sub-1' }); await p; });
+    expect(submitItem).toHaveBeenCalledWith('debate', DEBATE, undefined, {});
     expect(result.current.state).toBe('success');
+  });
+
+  it('asks the disclosure first and goes back to idle, submitting nothing, when it is cancelled (t/3055)', async () => {
+    ask.mockResolvedValue(null);
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    await act(async () => { await result.current.share(); });
+    expect(ask).toHaveBeenCalledWith({ title: 't', isAdmin: false, hasDiagnostics: true });
+    expect(submitItem).not.toHaveBeenCalled();
+    expect(result.current.state).toBe('idle');
+  });
+
+  it('sends the note and the ticked acknowledgement, and shows the too-large notice on over_cap (t/3055)', async () => {
+    ask.mockResolvedValue({ note: 'hi', publishDiagnosticsAck: true });
+    submitItem.mockResolvedValue({ submissionId: 's9', diagnostics_status: 'over_cap' });
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    await act(async () => { await result.current.share(); });
+    expect(submitItem).toHaveBeenCalledWith('debate', DEBATE, 'hi', { publishDiagnosticsAck: true });
+    expect(result.current.state).toBe('success');
+    expect(result.current.notice).toBe('Submitted without diagnostics: they were too large.');
+    act(() => result.current.dismiss());
+    expect(result.current.notice).toBeNull();
   });
 
   it('a failure keeps a readable reason (error prefixes stripped) and can be dismissed', async () => {
