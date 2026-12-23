@@ -454,8 +454,15 @@ function Ping([string]$body) {
         $rpc = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = @{ name = 'app_run'; arguments = @{ app = 'chat'; command = 'send'; args = @($a) } } } | ConvertTo-Json -Depth 6 -Compress
         $resp = Invoke-RestMethod -TimeoutSec 20 -Uri 'http://127.0.0.1:7420/api/mcp' -Method Post -ContentType 'application/json' -Headers @{ Accept = 'application/json, text/event-stream' } -Body $rpc
         $out = $resp.result.structuredContent.result.stdout
-        if ($out -and $out -match '"ping"') { Log "pinged: $out" } else { Log "WARN: ping not confirmed: $out" }
-    } catch { Log "WARN: ping failed: $($_.Exception.Message)" }
+        if ($out -and $out -match '"ping"') { Log "pinged: $out" } else { $script:PingFailed = $true; Log "WARN: ping not confirmed: $out" }
+    } catch { $script:PingFailed = $true; Log "WARN: ping failed: $($_.Exception.Message)" }
+}
+# t/2986#17: an alert that was not delivered must show somewhere other than the log: the task's own result. 3 replaces a 0 only.
+$script:PingFailed = $false
+function Get-SweepExitCode([int]$Code) { if ($Code -eq 0 -and $script:PingFailed) { 3 } else { $Code } }
+function Send-SweepError([string]$Message) {
+    Log "ERROR: $Message"
+    Ping "Worktree sweep (automated, t/9) wrapper error: $Message. This ping does not establish how many worktrees were removed; the sweep log is the record."
 }
 try {
     Log '--- start'
@@ -478,9 +485,8 @@ try {
     if (-not (Test-Path (Join-Path $gitBin 'sh.exe'))) { throw "sh.exe not found in $gitBin" }
     $env:PATH = "$gitBin;$env:PATH"
     $code = Invoke-SweepAndReport -Dir $wt -TimeoutSeconds (Get-SweepBound $script:PreNodeClock.Elapsed.TotalSeconds)
-    exit $code
+    exit (Get-SweepExitCode $code)
 } catch {
-    Log "ERROR: $($_.Exception.Message)"
-    Ping "Worktree sweep (automated, t/9) wrapper error: $($_.Exception.Message). This ping does not establish how many worktrees were removed; the sweep log is the record."
+    Send-SweepError $_.Exception.Message
     exit 1
 }

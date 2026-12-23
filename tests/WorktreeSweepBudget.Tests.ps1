@@ -185,6 +185,78 @@ process.stdin.once('data', () => {
         $script:Pings[0] | Should -Match 'Last removal started: "sweep-landed-worktrees: removing \S+slow \(slow\)"'
     }
 
+    It 'the REAL Log, report and Ping: a wrapper log that fails after a good start still sends an RPC naming the worktree and the log failure <Case>' -ForEach @(
+        @{ Case = '(per-run log fine)'; BothLogs = $false; Delivered = $true }
+        @{ Case = '(both logs unavailable)'; BothLogs = $true; Delivered = $true }
+        @{ Case = '(and delivery fails: it is surfaced)'; BothLogs = $true; Delivered = $false }
+    ) {
+        $s = New-SweepRepo
+        if ($BothLogs) { Set-Content -Path (Join-Path $s.Repo '.git/worktree-sweep') -Value 'a file where the log folder should be' }
+        foreach ($n in 'Log', 'Ping', 'Get-SweepExitCode') {
+            $f = $script:Ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true)
+            . ([scriptblock]::Create($f.Extent.Text))
+        }
+        $sender = 'sender-id'; $lead = 'lead-id'
+        $script:LogError = $null; $script:PingFailed = $false
+        $log = Join-Path $TestDrive ([guid]::NewGuid().ToString('N') + '.log')
+        Log 'a good start'
+        $script:LogError | Should -BeNullOrEmpty
+        $script:goodText = $null; $script:wrapperLog = $log
+        $script:realRun = (Get-Command Invoke-SweepRun).ScriptBlock
+        # the log goes bad only now, after the start: its path becomes a directory
+        Mock Invoke-SweepRun {
+            $script:goodText = Get-Content -Raw $script:wrapperLog
+            Remove-Item $script:wrapperLog; $null = New-Item -ItemType Directory -Path $script:wrapperLog
+            & $script:realRun -Dir $Dir -TimeoutSeconds 20
+        }
+        $script:Sent = [System.Collections.Generic.List[string]]::new()
+        $script:Deliver = $Delivered
+        Mock Invoke-RestMethod {
+            $script:Sent.Add($Body)
+            if (-not $script:Deliver) { throw 'injected: the daemon is not listening' }
+            [pscustomobject]@{ result = [pscustomobject]@{ structuredContent = [pscustomobject]@{ result = [pscustomobject]@{ stdout = '{"ping":"p/1#1"}' } } } }
+        }
+        $err = [IO.StringWriter]::new(); $was = [Console]::Error; [Console]::SetError($err)
+        try { $code = Invoke-SweepAndReport -Dir $s.Repo -TimeoutSeconds 900 } finally { [Console]::SetError($was) }
+        $code | Should -Be 1
+        $script:goodText | Should -Match 'a good start'
+        $script:LogError | Should -Not -BeNullOrEmpty
+        $script:Sent.Count | Should -Be 1
+        $call = ($script:Sent[0] | ConvertFrom-Json)
+        $call.params.arguments.app | Should -Be 'chat'
+        $msg = $call.params.arguments.args[0] | ConvertFrom-Json
+        $msg.to | Should -Be 'lead-id'
+        $msg.body | Should -Match 'TIMED OUT'
+        $msg.body | Should -Match 'Last removal started: "sweep-landed-worktrees: removing \S+slow \(slow\)"'
+        $msg.body | Should -Match 'The wrapper log could not be written'
+        $script:PingFailed | Should -Be (-not $Delivered)
+        if (-not $Delivered) {
+            $err.ToString() | Should -Match 'ping failed: injected'
+            Get-SweepExitCode 0 | Should -Be 3
+        } else { Get-SweepExitCode 0 | Should -Be 0 }
+    }
+
+    It 'the wrapper-error route sends the real Ping, with an unwritable log, and surfaces a failed delivery' {
+        foreach ($n in 'Log', 'Ping', 'Send-SweepError', 'Get-SweepExitCode') {
+            $f = $script:Ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true)
+            . ([scriptblock]::Create($f.Extent.Text))
+        }
+        $sender = 'sender-id'; $lead = 'lead-id'; $log = $TestDrive
+        $script:LogError = $null; $script:PingFailed = $false
+        $script:Sent = [System.Collections.Generic.List[string]]::new()
+        Mock Invoke-RestMethod { $script:Sent.Add($Body); throw 'injected: refused' }
+        $err = [IO.StringWriter]::new(); $was = [Console]::Error; [Console]::SetError($err)
+        try { Send-SweepError 'injected wrapper failure' } finally { [Console]::SetError($was) }
+        $body = (($script:Sent[0] | ConvertFrom-Json).params.arguments.args[0] | ConvertFrom-Json).body
+        $body | Should -Match 'wrapper error: injected wrapper failure'
+        $body | Should -Match 'The wrapper log could not be written'
+        $script:PingFailed | Should -BeTrue
+        $err.ToString() | Should -Match 'ping failed: injected: refused'
+        # the script's catch is this function, then exit 1
+        $script:Ast.Extent.Text | Should -Match '(?s)\} catch \{\s+Send-SweepError \$_\.Exception\.Message\s+exit 1\s+\}'
+        $script:Ast.Extent.Text | Should -Match 'exit \(Get-SweepExitCode \$code\)'
+    }
+
     It 'the last removal is named even when many later lines push it out of the tail, and an unknown one is said to be unknown' {
         $out = @('sweep-landed-worktrees: removing /x/first (first)', 'sweep-landed-worktrees: removing /x/last (last)') + @(1..40 | ForEach-Object { "stderr noise $_" })
         (Get-SweepTimeoutText 9 $out 'x') | Should -Match 'Last removal started: "sweep-landed-worktrees: removing /x/last \(last\)"'
