@@ -12,7 +12,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, existsSync, chmodSync, readdirSync, utimesSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, existsSync, chmodSync, readdirSync, utimesSync, mkdirSync, symlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
@@ -385,4 +385,48 @@ test('t/2310: FAIL CLOSED: if looking inside the collapsed dir fails, it stays l
   const r = s.run({ env: { PATH: `${posix(bin)}:${process.env.PATH}` } });
   assert.match(r.out, /WARN .*poviewer-failclosed .*outside the cache allowlist \(first: poviewer\/\)/, r.out);
   assert.equal(existsSync(w.path), true);
+});
+
+// ---- t/2986: time budget, half-removed worktrees, junctions, and a run killed mid-removal ----
+
+test('t/2986: with too little of the budget left no removal is started; it is deferred and reported', opts, () => {
+  const s = setup();
+  const w = s.wt('late', { commit: true });
+  s.pr('late', 'MERGED', w.head);
+  const r = s.run({ env: { SWEEP_BUDGET_SECONDS: '100', SWEEP_REMOVAL_SECONDS: '300' } });
+  assert.match(r.out, /skip .*late \(late\): deferred to the next run/);
+  assert.equal(existsSync(w.path), true);
+  assert.equal(s.branchExists('late'), true);
+  assert.match(r.out, /sweep-landed-worktrees: done/);
+});
+
+test('t/2986: a junction that points OUTSIDE the worktree is not followed by the removal', opts, () => {
+  const s = setup();
+  writeFileSync(path.join(s.repo, '.git', 'info', 'exclude'), 'node_modules\n', { flag: 'a' });
+  const w = s.wt('linked', { commit: true });
+  s.pr('linked', 'MERGED', w.head);
+  const outside = mkdtempSync(path.join(os.tmpdir(), 'sweep-outside-'));
+  writeFileSync(path.join(outside, 'keep.txt'), 'keep');
+  mkdirSync(path.join(w.path, 'node_modules'));
+  symlinkSync(outside, path.join(w.path, 'node_modules', 'out'), 'junction');
+  const r = s.run();
+  assert.match(r.out, /removed .*linked \(linked/);
+  assert.equal(existsSync(path.join(outside, 'keep.txt')), true);
+});
+
+test('t/2986: a run KILLED mid-removal has named the worktree, and the next run reports it as half-removed and leaves it', opts, () => {
+  const s = setup();
+  const w = s.wt('torn', { commit: true });
+  s.pr('torn', 'MERGED', w.head);
+  // git() stands in for a removal the task limit cuts off: the .git file is gone, the files are still there, the script dies.
+  const hook = path.join(mkdtempSync(path.join(os.tmpdir(), 'sweep-kill-')), 'env.sh');
+  writeFileSync(hook, 'git() { if [ "$1 $2" = "worktree remove" ]; then rm -f "$3/.git"; kill -9 $$ $BASHPID; fi; command git "$@"; }\n');
+  const killed = s.run({ env: { BASH_ENV: posix(hook) } });
+  assert.notEqual(killed.code, 0);
+  assert.match(killed.out, /removing .*torn \(torn\)/);
+  assert.doesNotMatch(killed.out, /sweep-landed-worktrees: done/);
+  const next = s.run();
+  assert.match(next.out, /WARN .*torn \(torn\) is half-removed/);
+  assert.equal(existsSync(path.join(w.path, 'torn.txt')), true);
+  assert.equal(s.branchExists('torn'), true);
 });

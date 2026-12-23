@@ -6,9 +6,13 @@
 // Run: node --test operations/devops/run-worktree-sweep.test.mjs
 
 import { test, mock } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import assert from 'node:assert/strict';
-import { run, summarize, scriptCurrency, resolveSh, SELF, DONE_LINE, cliOptions } from './run-worktree-sweep.mjs';
+import { run, summarize, scriptCurrency, resolveSh, SELF, DONE_LINE, cliOptions, streamCommand } from './run-worktree-sweep.mjs';
 
 const CURRENT = () => ({ ok: true, reason: 'current', mainSha: 'abc123', paths: [SELF] });
 const quiet = (fn) => async () => {
@@ -24,7 +28,8 @@ test('summarize counts removals, would-removes, skips and keeps WARN lines', () 
     'sweep-landed-worktrees: WARN /d (d) has merged (PR MERGED at its head) but is not clean: 1 modified/staged, 0 untracked.',
     'sweep-landed-worktrees: deleted local branch a',
   ].join('\n'));
-  assert.deepEqual({ ...s, warnings: s.warnings.length }, { removed: 1, wouldRemove: 1, skipped: 1, warnings: 1 });
+  assert.deepEqual({ ...s, warnings: s.warnings.length }, { removed: 1, wouldRemove: 1, skipped: 1, deferred: 0, warnings: 1 });
+  assert.equal(summarize('sweep-landed-worktrees: skip /e (e): deferred to the next run: 901 s of the 1200 s budget are used').deferred, 1);
 });
 
 test('scriptCurrency: equal (CRLF-insensitive) passes; different, missing on main, or unreadable refuses', () => {
@@ -211,4 +216,52 @@ test('#5689 Security: --report-only wins over --delete-remote-merged (nothing de
     assert.equal(o.deleteMerged, false, `${args.join(' ')}: must not delete`);
     assert.match(o.warn, /^WARN run-worktree-sweep: --delete-remote-merged ignored because --report-only is set/);
   }
+});
+
+test('t/2986: streamCommand hands over each line while the command is still running', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'stream-'));
+  const seen = path.join(dir, 'seen');
+  // the child exits 0 only if the parent reacted to its first line while it was still alive
+  const script = path.join(dir, 'child.mjs');
+  writeFileSync(script, `import { existsSync } from 'node:fs';
+console.log('first');
+const t = setInterval(() => { if (existsSync(${JSON.stringify(seen)})) { clearInterval(t); process.stdout.write('last-no-newline'); } }, 20);
+setTimeout(() => process.exit(3), 10000).unref();`);
+  const lines = [];
+  const r = await streamCommand(process.execPath, [script], { onLine: (l) => { lines.push(l); if (l === 'first') writeFileSync(seen, ''); } });
+  assert.equal(r.status, 0);
+  assert.deepEqual(lines, ['first', 'last-no-newline']);
+});
+
+test('t/2986: run() has each sweep line in the log file before the sweep ends', quiet(async () => {
+  const common = mkdtempSync(path.join(os.tmpdir(), 'sweeplog-'));
+  const now = new Date('2026-12-23T09:30:00Z');
+  const file = path.join(common, 'worktree-sweep', '2026-12-23.log');
+  let during = '';
+  const sweep = async (onLine) => {
+    onLine('sweep-landed-worktrees: removing /a (a)');
+    during = readFileSync(file, 'utf8');
+    return { status: null, stdout: '', stderr: '' };
+  };
+  const code = await run({ reportOnly: false, currency: CURRENT, gitFn: (args) => (args[0] === 'show' ? 'same\n' : common), readLocal: () => 'same\n', sweep, now });
+  assert.equal(code, 1);
+  assert.match(during, /removing \/a \(a\)/);
+}));
+
+test('waitForGo releases only on "go" (t/2986#14): end of input, other text and an error all leave the sweep unstarted', async () => {
+  const { waitForGo } = await import('./run-worktree-sweep.mjs');
+  const { PassThrough } = await import('node:stream');
+  const feed = (write) => { const s = new PassThrough(); const r = waitForGo(s); write(s); return r; };
+  assert.equal(await feed((s) => s.write('go\n')), true);
+  assert.equal(await feed((s) => s.end('go')), true);
+  assert.equal(await feed((s) => s.end()), false);
+  assert.equal(await feed((s) => s.end('stop\n')), false);
+  assert.equal(await feed((s) => s.destroy(new Error('broken pipe'))), false);
+});
+
+test('with --wait-for-go and no "go", the CLI exits 1 before it does anything (t/2986#14)', () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./run-worktree-sweep.mjs', import.meta.url)), '--wait-for-go', '--report-only'], { input: '', encoding: 'utf8', timeout: 30000 });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /not released/);
+  assert.equal(r.stdout, '');
 });

@@ -37,6 +37,13 @@ RECENT_MIN=${SWEEP_RECENT_MINUTES:-120}   # Security p/278#9: no file modified i
 # that cannot be read is a skip (fail closed). A value that is not a whole number of hours is ignored in favour of 24.
 MIN_AGE_H=${SWEEP_MIN_AGE_HOURS:-24}
 case "$MIN_AGE_H" in ''|*[!0-9]*) MIN_AGE_H=24 ;; esac
+# t/2986: a TIME BUDGET. On 12-23 the scheduled task's 30 min limit killed a run in the middle of a removal (one worktree half-removed, no record).
+# A removal is only STARTED while at least SWEEP_REMOVAL_SECONDS are left of SWEEP_BUDGET_SECONDS; the rest are deferred to the next run.
+BUDGET_S=${SWEEP_BUDGET_SECONDS:-1200}
+case "$BUDGET_S" in ''|*[!0-9]*) BUDGET_S=1200 ;; esac
+RESERVE_S=${SWEEP_REMOVAL_SECONDS:-300}
+case "$RESERVE_S" in ''|*[!0-9]*) RESERVE_S=300 ;; esac
+START_S=$(date +%s)
 
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 cd "$ROOT" || exit 0
@@ -63,6 +70,11 @@ while IFS="$(printf '	')" read -r path ref locked; do
   [ -z "$ref" ] && { skip "detached (no branch)"; continue; }
   branch=${ref#refs/heads/}
   [ -d "$path" ] || { skip "folder missing"; continue; }
+  # t/2986: a registered worktree with no .git file is HALF-REMOVED. git run inside it walks up to the repo above, so nothing below may run git there.
+  if [ ! -e "$path/.git" ]; then
+    echo "sweep-landed-worktrees: WARN $path${ref:+ (${ref#refs/heads/})} is half-removed (registered, no .git file; t/2986). git run inside it acts on the repository above it. Left in place for a person to inventory." >&2
+    continue
+  fi
   head=$(git -C "$path" rev-parse HEAD 2>/dev/null) || { skip "git read failed (rev-parse HEAD); fail closed"; continue; }
 
   # 1. Has the branch merged? A MERGED PR is required: "HEAD on origin/main" alone would also match a
@@ -164,7 +176,16 @@ while IFS="$(printf '	')" read -r path ref locked; do
   # 4. Merged, clean and idle: remove (never --force) and delete the local branch (never a remote one).
   if [ "$DRY" = 1 ]; then
     echo "sweep-landed-worktrees: WOULD remove $path ($branch, $merged)"
-  elif git worktree remove "$path" 2>/dev/null; then
+    continue
+  fi
+  used=$(( $(date +%s) - START_S ))
+  if [ $(( used + RESERVE_S )) -gt "$BUDGET_S" ]; then
+    skip "deferred to the next run: ${used} s of the ${BUDGET_S} s budget are used and a removal is only started with ${RESERVE_S} s left (t/2986)"
+    continue
+  fi
+  # Printed BEFORE the removal, so a run that is killed mid-removal names the worktree it was in.
+  echo "sweep-landed-worktrees: removing $path ($branch)"
+  if git worktree remove "$path" 2>/dev/null; then
     echo "sweep-landed-worktrees: removed $path ($branch, $merged)"
     git branch -D "$branch" >/dev/null 2>&1 && echo "sweep-landed-worktrees: deleted local branch $branch"
   else

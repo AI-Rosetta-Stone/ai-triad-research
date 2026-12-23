@@ -7,6 +7,8 @@
 #Requires -Module Pester
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:Dir = Join-Path $PSScriptRoot '..' 'operations' 'devops' 'scheduled'
     . (Join-Path $script:Dir 'ToolsClone.ps1')
     function New-Local { $d = Join-Path ([IO.Path]::GetTempPath()) ('t2386-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory -Path (Join-Path $d 'aitriad') | Out-Null; $d }
@@ -30,6 +32,8 @@ BeforeAll {
     }
     function New-State { @{ Calls = [System.Collections.Generic.List[string]]::new(); CloneCode = 0; GitDirCode = 0; OriginCode = 0; UrlCode = 0; Url = 'https://example.invalid/r.git'; CloneMade = $false } }
 }
+
+AfterAll { Exit-IsolatedLocalAppData }
 
 Describe 'Get-ToolsClonePaths (pure)' {
     It 'names the clone, the tools folder, the wrapper worktree and the lock under LOCALAPPDATA\aitriad' {

@@ -11,6 +11,8 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:Names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor'
     $script:Dir = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled')).Path
     $script:Fns = 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Assert-WorktreeIsOwnTopLevel', 'Invoke-GitFetchRetry', 'Invoke-WorktreeCheckout', 'Invoke-GitFetchTraced'
@@ -37,6 +39,8 @@ BeforeAll {
     function script:Wait-NoOrphan([string]$Needle) { for ($i = 0; $i -lt 40; $i++) { if (-not (Test-Orphan $Needle)) { return $true }; Start-Sleep -Milliseconds 500 }; return $false }
     $script:Timed = { param($d, $a) [pscustomobject]@{ Out = @('slow'); Code = 124; TimedOut = $true } }
 }
+
+AfterAll { Exit-IsolatedLocalAppData }
 
 Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $script:Names {
     BeforeAll {

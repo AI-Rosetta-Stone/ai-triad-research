@@ -4,6 +4,8 @@
 # Run: Invoke-Pester -Path tests/InstallationSnapshotTask.Tests.ps1   (needs git, node and pwsh on PATH)
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
     $script:Script = Join-Path $script:Root 'operations/devops/scheduled/installation-snapshot.ps1'
     $script:Security = 'f76282c8-cab4-442b-8e99-cc75b188af2e'
@@ -67,6 +69,8 @@ BeforeAll {
         [pscustomobject]@{ Exit = $LASTEXITCODE; Out = $out; Log = $(if (Test-Path $F.Log) { Get-Content -Raw $F.Log } else { '' }) }
     }
 }
+
+AfterAll { Exit-IsolatedLocalAppData }
 
 Describe 'installation-snapshot.ps1 (t/1441)' {
     BeforeEach { $script:F = New-Fixture; $script:S = Start-ChatStub }
