@@ -38,7 +38,7 @@ import {
   decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, MAX_ACTIONS_PER_RUN, ledgerProblem, recordResults, nextTrainStates, episodesToSee, valveNeedText, MONITOR_OVER_CAP, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
 } from './pr-doctor-decide.mjs';
 import { createWriter } from './pr-doctor-gh-write.mjs';
-import { STALL_CALL_MS, runStalledList, sendOwed, tellFailed } from './pr-doctor-stalled-run.mjs';
+import { STALL_CALL_MS, dailySlots, runStalledList, sendOwed, tellFailed } from './pr-doctor-stalled-run.mjs';
 import { digestDue } from './pr-doctor-stalled.mjs';
 import { MONITORED_WORKFLOWS, monitorRunOf, planMonitor, applyMonitorPings } from './pr-doctor-monitor.mjs';
 import { ghLimitOptions, runDeadlineMs, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
@@ -242,14 +242,14 @@ export async function run(o, deps = {}) {
     } catch (e) { append(`WARN: ping to ${to} (${template}) failed (${String(e.message).split('\n')[0].slice(0, 160)}); the next run retries.`); }
     return false;
   };
-  const capLeft = (l, used) => Math.min(MAX_ACTIONS_PER_RUN - used, (o.maxPerDay ?? MAX_ACTIONS_PER_DAY) - Number(l.days?.[new Date(nowMs).toISOString().slice(0, 10)] ?? 0));
+  const perDay = o.maxPerDay ?? MAX_ACTIONS_PER_DAY;
   // t/2999: the daily list must never fail silently: when the sweep itself cannot read the PRs on a day it is due, say so once, or owe it.
   const notice = () => ({
     commit: (digest, done = []) => {
-      try { const next = recordResults(ledger, { done, digest }, nowMs); saveLedger(o.ledger, next, fsx); ledger = next; return true; }
+      try { const next = recordResults(ledger, { done, digest }, clock()); saveLedger(o.ledger, next, fsx); ledger = next; return true; }
       catch (e) { append(`WARN: could not write the ledger (${String(e.message).split('\n')[0]})`); return false; }
     },
-    send: listSend, room: capLeft(ledger, 0), nowMs, clock, end: runDeadlineMs(nowMs, deps.runBudgetMin ?? RUN_BUDGET_MIN), append,
+    send: listSend, room: MAX_ACTIONS_PER_RUN, slots: dailySlots({ ledger: () => ledger, perDay, clock }), nowMs, clock, end: runDeadlineMs(nowMs, deps.runBudgetMin ?? RUN_BUDGET_MIN), append,
   });
   const noticeOn = !!o.chaseStalled && !o.dryRun && o.sendPings;
   // Only on the two paths below, where the sweep acts on nothing else: one notice reports this failure and anything owed. On a normal run an
@@ -408,13 +408,13 @@ export async function run(o, deps = {}) {
     if (o.chaseStalled && saved) {
       const r = await runStalledList({
         repo: o.repo, gh: ghRead, ledger: saved, save: (l) => saveLedger(o.ledger, l, fsx), send: listSend, sendTo, ownerOf, listRun, planned: new Set(actions.map((a) => a.key)),
-        names: Object.fromEntries(Object.entries(COLLABORATORS).map(([n, id]) => [id, n])), main: items, room: capLeft(saved, toRun.length),
+        names: Object.fromEntries(Object.entries(COLLABORATORS).map(([n, id]) => [id, n])), main: items, room: MAX_ACTIONS_PER_RUN - toRun.length, perDay,
         nowMs, clock, runBudgetMin: deps.runBudgetMin ?? RUN_BUDGET_MIN, dryRun: !o.sendPings, append,
       });
       errors += r.errors;
     }
   } else if (o.chaseStalled) {
-    await runStalledList({ repo: o.repo, gh: ghRead, ledger, send: listSend, sendTo, planned: new Set(actions.map((a) => a.key)), ownerOf, listRun, names: {}, main: items, room: 0, nowMs, clock, dryRun: true, append });
+    await runStalledList({ repo: o.repo, gh: ghRead, ledger, send: listSend, sendTo, planned: new Set(actions.map((a) => a.key)), ownerOf, listRun, names: {}, main: items, room: 0, perDay, nowMs, clock, dryRun: true, append });
   }
   const classes = {};
   for (const i of items) if (i.ok && i.blocker) classes[i.blocker.class] = (classes[i.blocker.class] ?? 0) + 1;

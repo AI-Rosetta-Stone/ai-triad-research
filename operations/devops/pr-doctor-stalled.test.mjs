@@ -824,3 +824,35 @@ for (const [route, prs, ledger, gh] of [
     assert.ok(tomorrow.sent.length >= 1);
   });
 }
+
+/** A run that starts before 00:00 UTC (19:00 EST): the first read of a PR moves the clock to `sendAt`. */
+function crossing(prs, sendAt, start = Date.parse('2026-12-23T23:58:00Z')) {
+  let t = start;
+  const inner = fakeGh(prs);
+  return { now: start, clock: () => t, gh: (args, o) => { if (/pulls\/\d+$/.test(args.join(' '))) t = Date.parse(sendAt); return inner(args, o); } };
+}
+const oneLeftToday = { '2026-12-24': 39 };
+
+for (const [route, over] of [['chase', { digest: state() }], ['digest', {}], ['owed notice', { digest: { ...OWED, day: '2026-12-23', listed: false } }]]) {
+  const prs = () => (route === 'owed notice' ? [] : route === 'chase' ? [heldDraft(5), heldDraft(6)] : [ghPr(5, { draft: true })]);
+  test(`${route}: a run crossing midnight UTC counts its send in the new day, and a restart finds the cap used`, async () => {
+    const run1 = route === 'owed notice'
+      ? { now: Date.parse('2026-12-23T23:58:00Z'), ...(() => { let t = Date.parse('2026-12-23T23:58:00Z'); const inner = fakeGh([]); return { clock: () => t, gh: (args, o) => { if (args.join(' ').includes('pulls?state=open')) t = Date.parse('2026-12-24T00:01:00Z'); if (args.join(' ') === 'api rate_limit') t = Date.parse('2026-12-24T00:01:00Z'); return inner(args, o); } }; })() }
+      : crossing(prs(), '2026-12-24T00:01:00Z');
+    const ledger = { ...emptyLedger(), days: oneLeftToday, ...over };
+    const first = await sweep({ ...run1, ledger });
+    assert.equal(first.sent.length, 1);
+    assert.equal(first.ledger.days['2026-12-24'], 40);
+    const next = await sweep({ prs: prs(), ledger: first.ledger, now: Date.parse('2026-12-24T00:30:00Z') });
+    assert.equal(next.sent.length, 0);
+  });
+  test(`${route}: a send that may still be in flight at midnight takes a place in both days, and a full next day stops it`, async () => {
+    const at = Date.parse('2026-12-23T23:59:45Z');
+    const first = await sweep({ prs: prs(), now: at, ledger: { ...emptyLedger(), days: oneLeftToday, ...over } });
+    assert.equal(first.sent.length, 1);
+    assert.deepEqual([first.ledger.days['2026-12-23'], first.ledger.days['2026-12-24']], [1, 40]);
+    assert.equal((await sweep({ prs: prs(), ledger: first.ledger, now: Date.parse('2026-12-24T00:30:00Z') })).sent.length, 0);
+    const full = await sweep({ prs: prs(), now: at, ledger: { ...emptyLedger(), days: { '2026-12-24': 40 }, ...over } });
+    assert.equal(full.sent.length, 0);
+  });
+}

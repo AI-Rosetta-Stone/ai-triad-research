@@ -17,7 +17,8 @@
 // further send of the stage: a send that could not be recorded may be repeated by a later run, at most as often as the tries allow.
 // DAILY CAP. Every send of the stage takes its place in the day BEFORE it goes and never gives it back, confirmed or not: whether an
 // unconfirmed or unrecorded ping arrived cannot be known, so the cap is never exceeded. Nothing is marked delivered without confirmation,
-// the backlog stays in the ledger, and the count starts again with the next UTC day.
+// the backlog stays in the ledger, and the count starts again with the next UTC day. The day is read from the clock at each send, not from
+// the run's start; a send that may still be in flight at 00:00 UTC takes its place in both days. (The list's own day stays US Eastern.)
 
 import { checkBudget, refusalError } from './gh-budget.mjs';
 import { classifyPr, listOpenPrs, stalledExtras } from './pr-facts.mjs';
@@ -32,6 +33,19 @@ export const STALL_SEND_RESERVE_MS = 3 * 60_000;
 export const STALL_MAX_CALLS = 300;           // gh calls, one per page
 export const STALL_MAX_PAGES = 10;
 const MIN_CALL_MS = 5_000;
+
+/**
+ * The day's places. `take()` is called right before a send: the ledger marks that count it, or null when a day it could land in is full.
+ */
+export function dailySlots({ ledger, perDay, clock }) {
+  return {
+    take() {
+      const now = clock();
+      const days = [...new Set([now, now + STALL_CALL_MS].map((t) => new Date(t).toISOString().slice(0, 10)))];
+      return days.every((d) => Number(ledger().days?.[d] ?? 0) < perDay) ? days.map((day) => ({ digest: true, day })) : null;
+    },
+  };
+}
 
 /** A `gh` that refuses a call or a further page past the deadline, the call cap or a rate limit. `stopped` then says why. */
 export function boundedGh(gh, { clock, deadline, maxCalls = STALL_MAX_CALLS }) {
@@ -85,7 +99,7 @@ function reader({ repo, gh, main, nowMs, append }) {
 }
 
 /** The pings of parts A and B, within `room`. Each is marked as a try before it is sent, and as sent only when confirmed. */
-async function chase({ read, prs, ledger, commitLedger, sendTo, ownerOf, inTime, planned, room, nowMs, clock, end, dryRun, append }) {
+async function chase({ read, prs, ledger, commitLedger, slots, sendTo, ownerOf, inTime, planned, room, nowMs, clock, end, dryRun, append }) {
   const items = [];
   const owners = new Map();
   let unread = 0;
@@ -107,10 +121,11 @@ async function chase({ read, prs, ledger, commitLedger, sendTo, ownerOf, inTime,
   let used = 0;
   let errors = 0;
   for (const a of pings) {
-    if (used >= room) { append(`chase: the action cap is reached; ${pings.length - used} ping(s) wait`); break; }
+    const marks = used < room ? slots.take() : null;
+    if (!marks) { append(`chase: the action cap is reached; ${pings.length - used} ping(s) wait`); break; }
     if (clock() + STALL_CALL_MS > end) { append('chase: no time left to send; the rest waits'); break; }
     if (dryRun) { append(`WOULD ping ${a.to} (${a.template}): #${a.pr} ${a.class}`); used += 1; continue; }
-    if (!commitLedger({ attempted: [{ key: a.triesKey }], done: [{ digest: true }] })) break;   // the try and the day's place, before the send
+    if (!commitLedger({ attempted: [{ key: a.triesKey }], done: marks })) break;   // the try and the day's place, before the send
     used += 1;
     if (!await sendTo(a.to, a.template, a)) { errors += 1; continue; }
     if (!commitLedger({ done: [{ key: a.key, action: 'ping', reserved: true }] })) { append(`WARN: chase: #${a.pr} ${a.class}: the ping was delivered but NOT recorded; a later run may repeat it`); break; }
@@ -122,7 +137,7 @@ async function chase({ read, prs, ledger, commitLedger, sendTo, ownerOf, inTime,
  * The stage. `ledger` is the ledger as already saved by this run; `record(ledger, { done, digest })` returns the next one and `save` writes
  * it (throwing on failure). `send(body)` returns true only for a confirmed delivery. Returns { errors }.
  */
-export async function runStalledList({ repo, gh, ledger, save, send, sendTo, ownerOf, listRun, names, main, planned = new Set(), room, nowMs, clock, runBudgetMin = RUN_BUDGET_MIN, dryRun, append }) {
+export async function runStalledList({ repo, gh, ledger, save, send, sendTo, ownerOf, listRun, names, main, planned = new Set(), room, perDay, nowMs, clock, runBudgetMin = RUN_BUDGET_MIN, dryRun, append }) {
   let cur = ledger;
   let errors = 0;
   let used = 0;
@@ -134,12 +149,12 @@ export async function runStalledList({ repo, gh, ledger, save, send, sendTo, own
     if (dryRun) return true;
     const bad = results.digest ? digestProblem(results.digest) : null;   // never write what the next run would refuse: that would stop the whole doctor
     if (bad) { broken = true; errors += 1; append(`WARN: stalled list: state not written (${bad}); nothing more is sent this run.`); return false; }
-    try { const next = recordResults(cur, results, nowMs); save(next); cur = next; return true; }
+    try { const next = recordResults(cur, results, clock()); save(next); cur = next; return true; }
     catch (e) { broken = true; errors += 1; append(`WARN: chase: could not write the ledger (${String(e.message).split('\n')[0]}); nothing more is sent this run.`); return false; }
   };
   const commit = (digest, done = []) => commitLedger({ digest, done });
-  const reserve = (digest) => commit(digest, [{ digest: true }]);   // one place in the day, taken before the send
-  const notice = () => ({ commit, reserve, send: counted, room: room - used, nowMs, clock, end, append });
+  const slots = dailySlots({ ledger: () => cur, perDay, clock });
+  const notice = () => ({ commit, slots, send: counted, room: room - used, nowMs, clock, end, append });
   let held = false;   // an owed notice went unconfirmed: no second notice this run, a new failure is only recorded
   if (!dryRun && cur.digest?.owed) { const n = await sendOwed({ state: cur.digest, ...notice() }); errors += n; held = n > 0; }
   if (broken) return { errors };
@@ -162,7 +177,7 @@ export async function runStalledList({ repo, gh, ledger, save, send, sendTo, own
   // ---- parts A and B: every run ----
   if (!failure) {
     try {
-      const c = await chase({ read: readPr, prs: open, ledger: () => cur, commitLedger, sendTo, ownerOf, inTime, planned, room: room - used, nowMs, clock, end, dryRun, append });
+      const c = await chase({ read: readPr, prs: open, ledger: () => cur, commitLedger, slots, sendTo, ownerOf, inTime, planned, room: room - used, nowMs, clock, end, dryRun, append });
       used += c.used;
       errors += c.errors;
     } catch (e) { errors += 1; append(`WARN: chase failed (${String(e?.message ?? e).split('\n')[0].slice(0, 300)}); no more reviewer or owner pings this run`); }
@@ -214,7 +229,9 @@ export async function runStalledList({ repo, gh, ledger, save, send, sendTo, own
     if (left < 1) { append('stalled list: the action cap is reached; the rest waits'); break; }
     if (state.tries >= MAX_DIGEST_TRIES) break;
     if (clock() + STALL_CALL_MS > end) { append('stalled list: no time left to send; the rest waits'); break; }
-    if (!reserve(beforeSend(state))) break;
+    const marks = slots.take();
+    if (!marks) { append('stalled list: the daily cap is reached; the rest waits'); break; }
+    if (!commit(beforeSend(state), marks)) break;
     const ok = await counted(p.body);
     state = afterSend(beforeSend(state), p.prs, ok);
     if (!commit(state)) break;
@@ -250,12 +267,14 @@ export async function sendOwed({ state, ...rest }) {
   return sendNotice({ ...rest, base: today(state, easternDayHour(rest.nowMs).day) });
 }
 
-async function sendNotice({ base, held = false, commit, reserve = (d) => commit(d, [{ digest: true }]), send, room, nowMs, clock, end, append }) {
-  const later = held ? 'a notice already went unconfirmed this run' : base.tries >= MAX_DIGEST_TRIES ? 'the tries for today are used up'
+async function sendNotice({ base, held = false, commit, slots, send, room, nowMs, clock, end, append }) {
+  let later = held ? 'a notice already went unconfirmed this run' : base.tries >= MAX_DIGEST_TRIES ? 'the tries for today are used up'
     : room < 1 ? 'the action cap is used up' : clock() + STALL_CALL_MS > end ? 'no time is left in this run' : null;
+  const marks = later ? null : slots.take();
+  if (!marks) later ??= 'the action cap is used up';
   if (later) { append(`stalled list: could not be made, and ${later}; the notice is owed to a later run`); commit(base); return 0; }
   const trying = beforeSend(base);
-  if (!reserve(trying)) return 0;
+  if (!commit(trying, marks)) return 0;
   const { day } = easternDayHour(nowMs);
   const ok = await send(null, owedText(base.owed, day));
   const after = afterSend(trying, [], ok);
