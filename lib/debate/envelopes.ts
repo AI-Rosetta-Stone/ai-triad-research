@@ -10,7 +10,7 @@ import { domainPhraseOf } from './prompts/shared-helpers.js';
 import {
   _MUST_CORE_BEHAVIORS,
   _MUST_EXTENDED,
-  _STEELMAN_INSTRUCTION,
+  _STEELMAN_LINE,
   _PHASE_INSTRUCTIONS,
   _otherDebaters,
   _getCharacterBlock,
@@ -26,7 +26,7 @@ import {
 // ── Layer 1 constants (immutable per prompt family) ──────
 
 const DRAFT_LAYER1 = Object.freeze(
-  [_MUST_CORE_BEHAVIORS, _MUST_EXTENDED, _STEELMAN_INSTRUCTION].join('\n\n')
+  [_MUST_CORE_BEHAVIORS, _MUST_EXTENDED].join('\n\n')
 );
 
 function simpleHash(str: string): string {
@@ -46,7 +46,7 @@ const DRAFT_LAYER1_HASH = simpleHash(DRAFT_LAYER1);
 
 export const RECENCY_ANCHOR = Object.freeze(
   'Reminder: Your response must strictly follow all MUST_CORE_BEHAVIORS ' +
-  'and STEELMAN_INSTRUCTION rules defined earlier in this conversation.'
+  'rules defined earlier in this conversation.'
 );
 
 // ── Envelope builders ────────────────────────────────────
@@ -291,6 +291,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
     layer4_variable: [
       `=== SITUATION BRIEF ===\n${brief}`,
       `=== YOUR ARGUMENT PLAN ===\n${plan}${targetedClaimsSlot(input)}`,
+      _STEELMAN_LINE,
       interventionBlock,
       `=== YOUR ASSIGNMENT ===\nAddress ${input.addressing === 'general' ? 'the panel' : input.addressing} on this point: ${input.focusPoint}`,
       phaseDirective,

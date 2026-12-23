@@ -58,6 +58,14 @@ function checkCommitCompliance(firstParagraph: string, isTargeted = true): Direc
   // A COMMIT aimed at another seat only asks this debater to acknowledge it: one of the three parts is enough (the generic path
   // lowers the bar the same way for a responder who is not addressed; Quality on #8300, t/2849#9).
   if (!isTargeted && missing.length < 3) return { compliant: true, repair_hint: '', directive_terms: terms, matched_terms: 3 - missing.length };
+  if (!isTargeted) {
+    return {
+      compliant: false,
+      repair_hint: `Your first paragraph does not acknowledge the moderator's COMMIT directive: it is aimed at another seat, so open with at least one of: "I concede [X]." "I still hold [Y]." "I would change if [Z]." Then a paragraph break before elaboration.`,
+      directive_terms: terms,
+      matched_terms: 0,
+    };
+  }
   return {
     compliant: false,
     repair_hint: `Your first paragraph does not meet the moderator's COMMIT directive: it must state three things in three sentences: "I concede [X]." "I still hold [Y]." "I would change if [Z]." It is missing: ${missing.join(' ')} Then a paragraph break before elaboration.`,

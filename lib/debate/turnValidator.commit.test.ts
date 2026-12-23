@@ -52,5 +52,8 @@ describe('COMMIT branch and isTargeted (t/2849, Quality on #8300)', () => {
     const r = checkDirectiveContentCompliance('This paragraph states some things I want the reader to see.\n\nElaboration.', { ...base, isTargeted: false });
     expect(r.compliant).toBe(false);
     expect(r.matched_terms).toBe(0);
+    expect(r.repair_hint).toContain('does not acknowledge');
+    expect(r.repair_hint).toContain('aimed at another seat');
+    expect(r.repair_hint).not.toContain('must state three things');
   });
 });
