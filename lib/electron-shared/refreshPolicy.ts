@@ -323,7 +323,8 @@ export const hasModelChanges = (m: ProposedModels): boolean =>
 export interface Proposal extends ProposedModels {
   /** sha256 over the per-backend vendor id lists, so a reviewer can see the catalog moved (TL t/3553#5 cond 2). */
   catalogFingerprint: string;
-  /** sha256 over `changes` and the four model lists: what an accept pins and compares (t/3005#3, replacing SO e/263#4). */
+  /** sha256 over `changes`, the four model lists and each added entry's apiModelId and label: what an accept pins and
+   *  compares (t/3005#3, replacing SO e/263#4). */
   hash: string;
   changes: ProposedChange[];
 }
@@ -335,11 +336,13 @@ export function catalogFingerprint(vendorIdsByBackend: Record<string, readonly s
   return `sha256:${sha256(JSON.stringify(canonical))}`;
 }
 
-export function proposalHash(proposal: { changes: readonly ProposedChange[] } & ProposedModels): string {
+export function proposalHash(proposal: { changes: readonly ProposedChange[] } & ProposedModels, added: readonly ModelRef[] = []): string {
   const slots = [...proposal.changes].sort((a, b) => a.slot.localeCompare(b.slot)).map((c) => [c.slot, c.from, c.to]);
   const triples = (list: ProposedModels['labelChanges']) => list.map((c) => JSON.stringify([c.id, c.from, c.to])).sort();
   // Separate sorted arrays, so an id moving from added to removed changes the hash (SO t/3005#3).
-  const canonical = [slots, [...proposal.addedIds].sort(), [...proposal.removedIds].sort(), triples(proposal.apiModelIdChanges), triples(proposal.labelChanges)];
+  const canonical = [slots, [...proposal.addedIds].sort(), [...proposal.removedIds].sort(), triples(proposal.apiModelIdChanges), triples(proposal.labelChanges),
+    // An added id is a friendly name: what it would call and show can move while the id stays (Security, #8397).
+    added.map((x) => JSON.stringify([x.id, x.apiModelId, x.label])).sort()];
   return `sha256:${sha256(JSON.stringify(canonical))}`;
 }
 
