@@ -62,6 +62,16 @@
         "acc-beliefs-003"
       ],
       "situation_refs": []
+    },
+    {
+      "id": "acc-desires-002",
+      "category": "Desires",
+      "label": "Café naïveté — “quoted”",
+      "description": "An em dash —, a non-breaking hyphen ‑, a section mark §, CJK 中 and an emoji 🙂.",
+      "weight": 1,
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
     }
   ]
 }

@@ -33,7 +33,8 @@ BeforeAll {
     { "id": "acc-beliefs-002", "category": "Beliefs", "label": "Second", "description": "Second belief.", "parent_id": "acc-beliefs-001", "children": [], "situation_refs": ["sit-001"], "pov_tags": ["critical"] },
     { "id": "acc-beliefs-003", "category": "Beliefs", "label": "Third", "description": "Third belief.", "parent_id": "acc-beliefs-001", "children": [], "situation_refs": ["sit-001", "sit-002"], "pov_tags": ["ethics"] },
     { "id": "acc-beliefs-004", "category": "Beliefs", "label": "Fourth", "description": "Fourth belief.", "parent_id": "acc-beliefs-001", "children": [], "situation_refs": [] },
-    { "id": "acc-desires-001", "category": "Desires", "label": "A desire", "description": "Desire.", "parent_id": null, "children": [], "situation_refs": [] }
+    { "id": "acc-desires-001", "category": "Desires", "label": "A desire", "description": "Desire.", "parent_id": null, "children": [], "situation_refs": [] },
+    { "id": "acc-desires-002", "category": "Desires", "label": "Café naïveté — “quoted”", "description": "An em dash —, a non-breaking hyphen ‑, a section mark §, CJK 中 and an emoji 🙂.", "weight": 1.0, "parent_id": null, "children": [], "situation_refs": [] }
   ]
 }
 '@
