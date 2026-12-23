@@ -31,6 +31,7 @@ import type { ArgumentNetworkNode, ArgumentNetworkEdge } from './types.js';
 import { resolveDataRoot } from './taxonomyLoader.js';
 import { assertBuiltinAiTopic, requireBuiltinAiTopic, isBatchToolEntry, type BatchTool } from './batchToolTopic.js';
 import type { CampSlice } from './campSlice.js';
+import { checkSessionTopic } from './sessionTopic.js';
 
 // Node entry point: configure the description hasher for the harvest writer.
 // debateTested.ts stays crypto-free so it can be bundled into the renderer (t/1591).
@@ -39,6 +40,8 @@ setDescriptionHasher(computeDescriptionHash);
 // ── Types ─────────────────────────────────────────────────────────────────
 
 interface DebateSession {
+  /** t/2855: the topic the debate was run under; absent in older debates. */
+  topic_id?: string;
   id: string;
   created_at?: string;
   app_version?: string;
@@ -156,6 +159,12 @@ const TOOL: BatchTool = {
   nextSteps: ['Run the backfill for the built-in AI topic', "Another topic's debate_tested backfill is phase 5 work (t/1947)"],
 };
 
+/** Why a saved debate is left out, or null. t/2937: the topic belongs to each debate, and one of another topic never writes into these camp files. */
+function skipReason(session: DebateSession, topicId: string): string | null {
+  if (!session.id) return 'no session id';
+  return checkSessionTopic(session, topicId, 'backfillDebateTested').ok ? null : `debate of topic ${session.topic_id}`;
+}
+
 /** @param topic The topic to backfill (t/2778, PA ruling t/2778#68): only the built-in AI topic, whose taxonomy files this writes; another is refused. */
 export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice): BackfillStats {
   assertBuiltinAiTopic(topic, TOOL);
@@ -217,8 +226,9 @@ export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSli
       continue;
     }
 
-    if (!session.id) {
-      console.log(`  SKIP ${file}: no session id`);
+    const skip = skipReason(session, topic.id);
+    if (skip) {
+      console.log(`  SKIP ${file}: ${skip}`);
       stats.sessionsSkipped++;
       continue;
     }
@@ -364,7 +374,7 @@ export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSli
   // Lag audit: nodes cited in debates but lacking a debate_tested record.
   // A persistent non-zero lag with harvest-on-save enabled (t/3330) signals
   // the harvest is silently failing — treat as an alertable condition.
-  const lag = auditDebateTestedLag(nodeMap, debatesDir);
+  const lag = auditDebateTestedLag(nodeMap, debatesDir, topic.id);
   console.log(`\nDebate-tested lag check (cited in debates, no record):`);
   console.log(formatLagLine(sessionFiles.length, lag));
   if (lag.lag > 0) {

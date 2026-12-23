@@ -324,6 +324,7 @@ export function formatLagLine(
 export function auditDebateTestedLag(
   nodeMap: Map<string, PovNode>,
   debatesDir: string,
+  topicId: string,   // t/2937: debates of another topic are not this topic's coverage, so they are not lag
 ): DebateTestedLagResult {
   const citedNodeIds = new Set<string>();
 
@@ -338,7 +339,7 @@ export function auditDebateTestedLag(
       } catch {
         continue;
       }
-      if (!session.id) continue;
+      if (!session.id || (session.topic_id && session.topic_id !== topicId)) continue;
       for (const nodeId of collectSessionTaxonomyRefs(session)) {
         citedNodeIds.add(nodeId);
       }

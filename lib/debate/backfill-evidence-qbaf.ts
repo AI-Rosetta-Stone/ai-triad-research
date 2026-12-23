@@ -30,6 +30,8 @@ import { createCLIAdapter } from './aiAdapter.js';
 import { DEFAULT_MODEL } from '../ai-client/index.js';
 import { resolveRepoRoot, resolveDataRoot, resolveSourcesDir } from './taxonomyLoader.js';
 import type { ArgumentNetworkNode } from './types.js';
+import { checkSessionTopic } from './sessionTopic.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 
 // ── CLI argument parsing ─────────────────────────────────
@@ -108,6 +110,25 @@ interface BackfillStats {
   strengthChanges: { nodeId: string; debateId: string; oldStrength: number; newStrength: number }[];
 }
 
+type SavedSession = { id: string; topic_id?: string; argument_network?: { nodes: ArgumentNetworkNode[] } };
+
+/** One saved debate to backfill, or null when it cannot be read or belongs to another topic (t/2937: this rewrites saved debates with the AI evidence index). */
+function readAiSession(filePath: string, file: string): SavedSession | null {
+  let session: SavedSession;
+  try {
+    session = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'backfill-evidence-qbaf', level: 'warn', message: `Parse error reading session file: ${file}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    log(`SKIP ${file}: parse error — ${err instanceof Error ? err.message : err}`);
+    return null;
+  }
+  if (!checkSessionTopic(session, BUILTIN_AI_CONTEXT.id, 'backfill-evidence-qbaf').ok) {
+    log(`SKIP ${file}: debate of topic ${session.topic_id}`);
+    return null;
+  }
+  return session;
+}
+
 async function main(): Promise<void> {
   const opts = parseArgs();
   const __dir = path.dirname(fileURLToPath(import.meta.url));
@@ -160,14 +181,8 @@ async function main(): Promise<void> {
     const filePath = path.join(debatesDir, file);
     stats.debatesScanned++;
 
-    let session: { id: string; argument_network?: { nodes: ArgumentNetworkNode[] } };
-    try {
-      session = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-    } catch (err) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'backfill-evidence-qbaf', level: 'warn', message: `Parse error reading session file: ${file}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      log(`SKIP ${file}: parse error — ${err instanceof Error ? err.message : err}`);
-      continue;
-    }
+    const session = readAiSession(filePath, file);
+    if (!session) continue;
 
     const nodes = session.argument_network?.nodes;
     if (!nodes || nodes.length === 0) {
