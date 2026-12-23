@@ -58,6 +58,8 @@ export function getBehaviourFiles(): string[] {
     ...tsFiles(path.join(debateDir, 'prompts')),
     ...tsFiles(path.join(debateDir, 'turnPipeline')),
     ...soulDocJsonFiles(path.join(debateDir, 'soul-docs')),
+    // t/2895: flags and thresholds a debate reads at runtime (metadata keys are not hashed, see genBehaviourRevision).
+    path.join(debateDir, 'calibration-config.json'),
     path.join(debateDir, 'convergenceSignals.ts'),
     path.join(debateDir, 'phaseTransitions.ts'),
     path.join(debateDir, 'cruxResolution.ts'),
