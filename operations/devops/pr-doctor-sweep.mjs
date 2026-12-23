@@ -242,8 +242,13 @@ export async function run(o, deps = {}) {
     send: listSend, room: capLeft(ledger, 0), nowMs, clock, end: runDeadlineMs(nowMs, deps.runBudgetMin ?? RUN_BUDGET_MIN), append,
   });
   const noticeOn = !!o.chaseStalled && !o.dryRun && o.sendPings;
-  const listFailed = async (code) => { if (noticeOn && digestDue(ledger.digest, nowMs)) await tellFailed({ state: ledger.digest, code, ...notice() }); };
-  if (noticeOn) await sendOwed({ state: ledger.digest, ...notice() });   // first, while there is time
+  // Only on the two paths below, where the sweep acts on nothing else: an owed notice goes first, in place of this run's one. On a normal run
+  // an owed notice waits for the list stage, after every other action.
+  const listFailed = async (code) => {
+    if (!noticeOn) return;
+    if (ledger.digest?.owed) await sendOwed({ state: ledger.digest, ...notice() });
+    else if (digestDue(ledger.digest, nowMs)) await tellFailed({ state: ledger.digest, code, ...notice() });
+  };
   let sweep;
   try { sweep = deps.facts ? await deps.facts(o.repo) : await sweepFacts(o.repo, { gh: ghRead, budget, now: deps.now ?? Date.now, runBudgetMin: deps.runBudgetMin ?? RUN_BUDGET_MIN }); }
   catch (e) {

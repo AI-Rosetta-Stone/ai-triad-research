@@ -9,7 +9,9 @@
 //   every gh call and every page is checked against that time and against STALL_MAX_CALLS, and its timeout is the time left;
 //   the API budget probe is one of those bounded calls;
 //   no send, list or failure notice, starts unless STALL_CALL_MS still fits. A PR not read in time is kept in `unread` and read by the
-//   next run; a failure notice with no time left is kept as `owed` and sent at the start of the next run.
+//   next run; a failure notice with no time left is kept as `owed` for a later run.
+// PRIORITY. Every send here, an owed notice included, comes after the run's other actions and only in the room they left: `room` is what is
+// left of the per-run and daily caps. Each attempt takes one place in this run; a confirmed one is also counted in the day.
 // PROGRESS. The ledger is saved before the first send and around each one, so a killed run loses no entry.
 
 import { checkBudget, refusalError } from './gh-budget.mjs';
@@ -77,9 +79,20 @@ async function collect({ repo, gh, main, only, nowMs, append }) {
 export async function runStalledList({ repo, gh, ledger, record, save, send, ownerOf, listRun, names, main, room, nowMs, clock, runBudgetMin = RUN_BUDGET_MIN, dryRun, append }) {
   let cur = ledger;
   let errors = 0;
-  if (!digestDue(cur.digest, nowMs)) return { errors };
+  let used = 0;
+  const counted = (...args) => { used += 1; return send(...args); };
   const { day } = easternDayHour(nowMs);
   const end = runDeadlineMs(nowMs, runBudgetMin);
+  const commit = (digest, done = []) => {
+    if (dryRun) return true;
+    const bad = digestProblem(digest);   // never write what the next run would refuse: that would stop the whole doctor
+    if (bad) { errors += 1; append(`WARN: stalled list: state not written (${bad}); nothing more is sent this run.`); return false; }
+    try { const next = record(cur, { done, digest }, nowMs); save(next); cur = next; return true; }
+    catch (e) { errors += 1; append(`WARN: stalled list: could not write the ledger (${String(e.message).split('\n')[0]}); nothing more is sent this run.`); return false; }
+  };
+  const notice = () => ({ commit, send: counted, room: room - used, nowMs, clock, end, append });
+  if (!dryRun && cur.digest?.owed) { const n = await sendOwed({ state: cur.digest, ...notice() }); errors += n; }
+  if (!digestDue(cur.digest, nowMs)) return { errors };
   const readEnd = Math.min(clock() + STALL_READ_MS, end - STALL_SEND_RESERVE_MS);
   const bounded = boundedGh(gh, { clock, deadline: readEnd });
   const prior = cur.digest;
@@ -114,29 +127,21 @@ export async function runStalledList({ repo, gh, ledger, record, save, send, own
     }
   }
 
-  const commit = (digest, done = []) => {
-    if (dryRun) return true;
-    const bad = digestProblem(digest);   // never write what the next run would refuse: that would stop the whole doctor
-    if (bad) { errors += 1; append(`WARN: stalled list: state not written (${bad}); nothing more is sent this run.`); return false; }
-    try { const next = record(cur, { done, digest }, nowMs); save(next); cur = next; return true; }
-    catch (e) { errors += 1; append(`WARN: stalled list: could not write the ledger (${String(e.message).split('\n')[0]}); nothing more is sent this run.`); return false; }
-  };
-  const notice = { commit, send, room, nowMs, clock, end, append };
-  if (failure) return { errors: errors + 1 + (await tellFailed({ ...notice, state: prior, code: failure })) };
+  if (failure) { const n = await tellFailed({ ...notice(), state: cur.digest, code: failure }); return { errors: errors + 1 + n }; }
 
   let state = planDigest(prior, read, nowMs);
   const parts = digestParts(state, { open: read.open, names });
   append(`stalled list: ${state.pending.length} to report, ${state.unread.length} not checked, ${parts.length} message(s), ${bounded.calls()} call(s)`);
   if (!commit(state)) return { errors };
-  if (!parts.length && state.unread.length) return { errors: errors + (await tellFailed({ ...notice, state, code: 'unchecked' })) };
+  if (!parts.length && state.unread.length) { const n = await tellFailed({ ...notice(), state, code: 'unchecked' }); return { errors: errors + n }; }
 
-  let left = room;
+  let left = room - used;
   for (const p of parts) {
     if (left < 1) { append('stalled list: the action cap is reached; the rest waits'); break; }
     if (state.tries >= MAX_DIGEST_TRIES) break;
     if (clock() + STALL_CALL_MS > end) { append('stalled list: no time left to send; the rest waits'); break; }
     if (!commit(beforeSend(state))) break;
-    const ok = await send(p.body);
+    const ok = await counted(p.body);
     state = afterSend(beforeSend(state), p.prs, ok);
     if (!commit(state, ok && !dryRun ? [{ digest: true }] : [])) break;
     if (ok) left -= 1; else { errors += 1; break; }   // one unconfirmed message a run: the rest stay pending

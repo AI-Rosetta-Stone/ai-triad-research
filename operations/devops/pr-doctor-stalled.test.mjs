@@ -462,6 +462,57 @@ test('more than 500 unread and pending PRs keep the ledger valid, and the doctor
   assert.ok(next.ledger.digest.unread.length < first.ledger.digest.unread.length);
 });
 
+const OWED = { day: '2026-12-22', listed: true, pending: [], unread: [], sent: 0, tries: 0, owed: { code: 'time', day: '2026-12-22' } };
+const changed = (n) => Array.from({ length: n }, (_, i) => ghPr(200 + i, { reviews: [['Second Opinion', 'Changes requested', hoursAgo(30)]] }));
+const isNotice = (x) => x.body.includes('could NOT be made');
+const early = Date.parse('2026-12-23T12:00:00Z');   // 07:00 EST: no list yet, so only the owed notice and the ordinary pings
+
+test('an owed notice waits behind five ordinary actions, then goes on a quiet run', async () => {
+  const first = await sweep({ prs: changed(5), ledger: { ...emptyLedger(), digest: OWED }, now: early });
+  assert.equal(first.sent.length, 5);
+  assert.equal(first.sent.filter(isNotice).length, 0);
+  assert.deepEqual(first.ledger.digest.owed, OWED.owed);
+  assert.deepEqual(first.ledger.days, { '2026-12-23': 5 });
+  const second = await sweep({ prs: [], ledger: first.ledger, now: early + 1800000 });
+  assert.equal(second.sent.filter(isNotice).length, 1);
+  assert.equal(second.ledger.digest.owed, undefined);
+  assert.deepEqual(second.ledger.days, { '2026-12-23': 6 });
+});
+
+test('the last daily slot goes to the ordinary action, not the owed notice', async () => {
+  const r = await sweep({ prs: changed(1), ledger: { ...emptyLedger(), days: { '2026-12-23': 39 }, digest: OWED }, now: early });
+  assert.equal(r.sent.length, 1);
+  assert.equal(isNotice(r.sent[0]), false);
+  assert.deepEqual(r.ledger.digest.owed, OWED.owed);
+  assert.deepEqual(r.ledger.days, { '2026-12-23': 40 });
+});
+
+test('with room, the owed notice is sent after the ordinary actions; unconfirmed, it stays owed and is retried', async () => {
+  const send = (a, n) => (isNotice(a) ? {} : OK(n));
+  const first = await sweep({ prs: changed(2), ledger: { ...emptyLedger(), digest: OWED }, now: early, send });
+  assert.deepEqual(first.sent.map(isNotice), [false, false, true]);
+  assert.deepEqual([first.code, first.ledger.digest.tries, first.ledger.days['2026-12-23']], [1, 1, 2]);
+  assert.deepEqual(first.ledger.digest.owed, OWED.owed);
+  const second = await sweep({ prs: [], ledger: first.ledger, now: early + 1800000 });
+  assert.equal(second.sent.filter(isNotice).length, 1);
+  assert.equal(second.ledger.digest.owed, undefined);
+});
+
+test('the owed notice and the list together stay within the per-run cap', async () => {
+  const r = await sweep({ ledger: { ...emptyLedger(), digest: { ...OWED, pending: entriesOf(80) } } });
+  assert.equal(r.sent.length, 5);
+  assert.equal(r.sent.filter(isNotice).length, 1);
+  assert.equal(r.ledger.days['2026-12-23'], 5);
+});
+
+test('on an early failure the owed notice is the one sent', async () => {
+  const boom = () => { throw new Error('gh broke'); };
+  const r = await sweep({ gh: boom, ledger: { ...emptyLedger(), digest: OWED } });
+  assert.equal(r.sent.length, 1);
+  assert.match(r.sent[0].body, /run budget ran out before every PR was read, on 2026-12-22/);
+  assert.equal(r.ledger.digest.owed, undefined);
+});
+
 test('a PR still stalled the next day keeps what was first listed, with the current facts beside it', async () => {
   const first = await sweep({ prs: [ghPr(5, { draft: true })], send: () => ({}) });
   const original = first.ledger.digest.pending[0];
