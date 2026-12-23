@@ -347,7 +347,7 @@ function Get-POVSummaryOptionalArray {
 }
 
 function Write-POVSummaryFile {
-    param([string]$Path, [string]$DocId, [string]$TaxonomyVersion, $ModelInfo, $SummaryObject, $ContextRotObj)
+    param([string]$Path, [string]$DocId, [string]$TaxonomyVersion, $ModelInfo, $SummaryObject, $ContextRotObj, [switch]$AllowEmptySummary)
     $FinalSummary = [ordered]@{
         doc_id            = $DocId
         taxonomy_version  = $TaxonomyVersion
@@ -364,6 +364,17 @@ function Write-POVSummaryFile {
         context_rot       = $ContextRotObj
     }
     $SummaryJson = $FinalSummary | ConvertTo-Json -Depth 20
+    $Degraded = Get-SummaryDegradation -Path $Path -Json $SummaryJson
+    if ($Degraded) {
+        if (-not $AllowEmptySummary) {
+            New-ActionableError -Throw -Goal "write the summary of '$DocId'" `
+                -Problem "Refused: $Degraded." `
+                -Location "Write-POVSummaryFile ($Path)" `
+                -NextSteps @('Check why the model returned nothing (snapshot, camp tags, token limit) and run again',
+                    'If the empty summary is right, run again with -Force -AllowEmptySummary')
+        }
+        Write-Warning "Write-POVSummaryFile: -AllowEmptySummary: overwriting $Path although $Degraded."
+    }
     try {
         Write-Utf8NoBom -Path $Path -Value $SummaryJson
         Write-OK "Summary written to: summaries/$DocId.json"
