@@ -21,7 +21,7 @@ import {
   saveChatSession, loadChatSession, listChatSessions, deleteChatSession,
   debatesDirOfUser, debatesScopeOfUser,
 } from '../storage/debateStore.js';
-import { storeOwnDebateLeadImage } from '../storage/debateLeadImage.js';
+import { storeOwnDebateLeadImage, copyLeadImageToCommunity, loadCommunityDebateLeadImage } from '../storage/debateLeadImage.js';
 import { configureUserStoreScopes } from '../storage/userStoreScope.js';
 import { setUserContentBackend, resetUserContentBackendForTests } from '../storage/fileIO.js';
 import { FilesystemBackend } from '../storage/filesystemBackend.js';
@@ -103,6 +103,19 @@ describe('debates and chats under a non-default topic (t/2172 2a)', () => {
     topic.id = 'ai-policy';
     expect(debatesDirOfUser('u2')).toBe(path.join(root, 'data', 'users', 'u2', 'debates'));
     expect(await debatesScopeOfUser('u2').backend.readFile(debatesScopeOfUser('u2').join('debate-d1.json'))).toContain('default topic');
+  });
+
+  it('community lead images go to the passed destination, and without one a non-default topic is refused (t/2961)', async () => {
+    const png = Buffer.from('89504e470d0a1a0a0000000d494844520000000100000001080600000000000000', 'hex');
+    const stored = await storeOwnDebateLeadImage('d1', { bytes: png, contentType: 'image/png', width: 1, height: 1 });
+    const li = { ...stored, content_type: 'image/png' } as unknown as Parameters<typeof loadCommunityDebateLeadImage>[1];
+    await expect(copyLeadImageToCommunity('u1', 'd1', 'c1', li)).rejects.toThrow('no community destination');
+    await expect(loadCommunityDebateLeadImage('c1', li)).rejects.toThrow('no community destination');
+
+    const dest = { backend: new TopicContainedBackend(inner, 'community-published', 'energy-policy'), dir: 'community-published/energy-policy/debates' };
+    const out = await copyLeadImageToCommunity('u1', 'd1', 'c1', li, dest);
+    expect(out).toHaveProperty('record');
+    expect((await inner.readBinaryFile('community-published/energy-policy/debates/debate-c1.lead.png'))?.length).toBe(png.length);
   });
 
   it('a chat stays in its topic', async () => {

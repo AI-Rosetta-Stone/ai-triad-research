@@ -12,6 +12,7 @@
 
 import path from 'path';
 import { resolveDataPath } from '../config.js';
+import { getRequestTopicId } from '../logger.js';
 import { requestTopicTarget, resolveTopicDataTarget, type TopicTarget } from './topicResolve.js';
 import { topicBlobName } from './topicPaths.js';
 import type { TopicBlobKind } from './topicBlobKinds.js';
@@ -28,6 +29,11 @@ let config: UserStoreConfig | null = null;
 
 /** Called once by server.ts with the registry's default id and the per-topic blob stores. `null` restores today's behaviour (tests). */
 export function configureUserStoreScopes(next: UserStoreConfig | null): void { config = next; }
+
+/** True when the stores are wired and this request is for a non-default topic: a path built for the default topic must not be used. Throws if wired and the request has no topic. */
+export function isOtherTopicRequest(): boolean {
+  return config !== null && getRequestTopicId() !== config.defaultTopicId;
+}
 
 export interface UserStoreScope {
   readonly backend: StorageBackend;
