@@ -3701,9 +3701,10 @@
     },
     "Invoke-POVSummary": {
       "syntax": [
-        "Invoke-POVSummary [-DocId] <string> [-RepoRoot <string>] [-ApiKey <string>] [-Model <string>] [-Temperature <double>] [-DryRun] [-Force] [-FullTaxonomy] [-IterativeExtraction] [-AutoFire] [-ReExtract] [-ModelEscalation <string>] [-RagMaxTotal <int>] [-CrossEncoderRerank] [-WhatIf] [-Confirm] [<CommonParameters>]"
+        "Invoke-POVSummary [-DocId] <string> [-RepoRoot <string>] [-ApiKey <string>] [-Model <string>] [-Temperature <double>] [-DryRun] [-Force] [-AllowEmptySummary] [-FullTaxonomy] [-IterativeExtraction] [-AutoFire] [-ReExtract] [-ModelEscalation <string>] [-RagMaxTotal <int>] [-CrossEncoderRerank] [-WhatIf] [-Confirm] [<CommonParameters>]"
       ],
       "parameters": [
+        "AllowEmptySummary:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "ApiKey:System.String aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[] default=<''>",
         "AutoFire:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "CrossEncoderRerank:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
@@ -3727,7 +3728,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "26784a496e2845baaf6526c93fc6795ed859c3130772657e5a295808da80ce44"
+      "help_sha256": "c47ff0e7b34a975e49226e0a63302a3f98f54715974367d4bd3b3b2bef2f5964"
     },
     "Invoke-QbafConflictAnalysis": {
       "syntax": [
