@@ -32,11 +32,13 @@ import { registerBriefExportHandlers } from './ipc/briefExportHandlers.js';
 import { registerInquiryHandlers } from './ipc/inquiryHandlers.js';
 import { registerDebateLeadImageHandler } from './ipc/debateLeadImageHandler.js';
 import type { TopicContext } from '../../../lib/topic/index.js';
+import { registerTopicHandlers } from './ipc/topicHandlers.js';
 
 export function registerIpcHandlers(ctx: TopicContext): void {
   registerPrefsHandlers();
   registerOllamaHandlers();
   registerTaxonomyHandlers(ctx);
+  registerTopicHandlers(); // t/3047
   registerSourceHandlers();
   registerAiHandlers();
   registerDebateHandlers(ctx);
