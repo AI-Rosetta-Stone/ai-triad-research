@@ -379,6 +379,17 @@ export function makeGit(root, execFile = execFileSync, maxBuffer = GIT_MAX_BUFFE
   };
 }
 
+/**
+ * Impure (git injectable). t/3001#7: what the checkout is NOW, read after a refused or partial move: a failed merge can leave the index and tree updated with the ref behind (the
+ * very incident this tool repairs), so nothing about cleanliness follows from how far a run got. Every part is read on its own; one that cannot be read says so. Never throws.
+ */
+export function describeState(git) {
+  const read = (fn) => { try { return fn(); } catch (err) { return `COULD NOT BE READ (${String(err?.stderr || err?.message || err).trim().split('\n')[0].slice(0, 160)})`; } };
+  const compare = (args, same, differs) => read(() => { try { git(args); return same; } catch (err) { if (err?.status === 1) return differs; throw err; } });
+  return `HEAD: ${read(() => short(String(git(['rev-parse', 'HEAD'])).trim()))}; index: ${compare(['diff', '--cached', '--quiet', 'HEAD'], 'matches HEAD', 'DIFFERS from HEAD')}; ` +
+    `working tree: ${compare(['diff', '--quiet'], 'matches the index', 'DIFFERS from the index')}`;
+}
+
 /** PURE. The fast-forward's argv: hooks disabled via an empty core.hooksPath, merge to the exact SHA. */
 export function ffArgv(hooksDir, target) {
   return ['-c', `core.hooksPath=${hooksDir}`, 'merge', '--ff-only', '-q', target];
@@ -524,7 +535,7 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
       await pingLead(`Shared-checkout fast-forward (t/604) FAILED: \`git merge --ff-only\` refused (${why}). ` +
         (restored.length ? `Moved back to where they were: ${capList(restored.map((m) => m.path))}. ` : '') +
         (stuck.length ? `COULD NOT move back (still in quarantine, byte-identical to origin/main's): ${capList(stuck.map((m) => `${m.path} -> ${m.dest} (${m.why})`))}${stuck.length > 10 ? ` (full list: ${saveMovedList(stuck)})` : ''}. ` : '') +
-        'Nothing else was touched.');
+        `State now, re-read: ${describeState(git)}. The tool reset and restored nothing.`);
       return { exit: 3, action: 'stopped', reasons: [`ff-failed: ${why}`], notices, moved: stuck, restored };
     } finally {
       try { hooks.remove(hooksDir); } catch { console.warn(`WARN: could not remove the empty hooks dir ${hooksDir}; harmless, left in the temp folder.`); }
@@ -547,7 +558,9 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
       if (stopped2) partial = stopped2.reasons;
     } else partial = v3.safe ? ['tree-changed-after-the-repair'] : v3.reasons;
   }
-  const after = String(git(['rev-parse', 'HEAD'])).trim();
+  let after = null;
+  try { after = String(git(['rev-parse', 'HEAD'])).trim(); } catch (err) { partial = [...(partial ?? []), `head-unreadable: ${String(err?.message ?? err).split('\n')[0]}`]; }
+  const state = partial ? describeState(git) : null;
   // t/2047: the heal is a WARN on the console and in the ticket, naming the guard's last ref-update refusal of the last hour when there is one.
   let healWarn = '';
   if (v2.heal) {
@@ -556,7 +569,7 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
     healWarn = `WARN: the shared checkout's index and tree already equalled ${short(first)}${first !== again.target ? ` (an earlier landed commit; origin/main was ${short(again.target)})` : ''} (an earlier pull was refused at the ref update; HEAD lagged): healed by a ref-only fast-forward${refusal ? `; the guard log's last ref-update refusal: ${refusal}` : '; no ref-update refusal line in the guard log in the last hour'}`;
     console.warn(healWarn);
   }
-  const reached = partial ? `${short(again.head)} → ${short(after)}, NOT origin/main: stopped after the repair (${partial.join('; ')})` : `${short(again.head)} → ${short(after)} = origin/main (${again.behind} commits)`;
+  const reached = partial ? `${short(again.head)} → ${after ? short(after) : '(HEAD unreadable)'}, NOT confirmed at origin/main: stopped after the repair to ${short(first)} (${partial.join('; ')}). State now, re-read: ${state}` : `${short(again.head)} → ${short(after)} = origin/main (${again.behind} commits)`;
   const body = `**Shared checkout fast-forwarded (t/604, TL standing rule p/9#583).** ${reached}. ` +
     `Notice ${noticeMinutes} min: ${notices.map((n) => n.ping).join(', ')}; no hold. ` +
     (v2.heal ? `${healWarn}. Re-checked just before: on main, 0 ahead, worktree == index == that commit's tree, no locks.` : 'Re-checked just before: on main, 0 ahead, no tracked mods, no collisions, no locks.') +
@@ -566,8 +579,8 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
     await pingLead(`${body}\n\n(WARN: could not post this on ${TICKET}: ${err.message})`);
   }
   if (partial) {
-    await pingLead(`Shared-checkout fast-forward (t/3001) PARTIAL: ${reached}. The checkout is on a landed commit with a clean index; see ${TICKET}.`);
-    return { exit: 3, action: 'partial', reasons: partial, before: again.head, after, notices, moved };
+    await pingLead(`Shared-checkout fast-forward (t/3001) PARTIAL: ${reached}. See ${TICKET}.`);
+    return { exit: 3, action: 'partial', reasons: partial, state, before: again.head, after, notices, moved };
   }
   return { exit: 0, action: 'fast-forwarded', before: again.head, after, notices, moved };
 }
