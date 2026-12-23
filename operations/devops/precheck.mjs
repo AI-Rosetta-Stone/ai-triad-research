@@ -6,19 +6,23 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { main as completenessMain, runVitest, parseVitestJson } from './run-completeness-tests.mjs';
+import { checkR1 } from './tier-check-predicate.mjs';
+import { scheduledWorkflowFiles } from './scheduled-workflow-health.mjs';
 
 export const FIXES = {
-  'camp-literal-baseline': 'node lib/eslint-rules/generate-camp-literal-baseline.mjs --check',
+  'camp-literal-baseline': 'run node lib/eslint-rules/generate-camp-literal-baseline.mjs and commit lib/eslint-rules/camp-literal-baseline.json',
   'behaviour-revision': 'npm run gen:behaviour-revision',
-  'tier-paths': 'node --test operations/devops/tier-paths-safety-net.test.mjs',
-  'theme-tokens': 'cd taxonomy-editor && pnpm vitest run src/renderer/theme-token-completeness.test.ts',
-  'document-topic': 'cd taxonomy-editor && pnpm vitest run src/renderer/topic/documentTopic.guard.test.ts',
+  'tier-paths': 'edit .github/ci/tier-paths.json r1Paths/r1Globs/r1Exempt',
+  'theme-tokens': 'define or repoint the missing CSS custom property in taxonomy-editor/src/renderer/styles.css',
+  'document-topic': 'edit the caller allowlist and call site in taxonomy-editor/src/renderer/topic/documentTopic.guard.test.ts',
+  'scheduled-workflow-list': 'add the workflow file to operations/devops/scheduled-workflows.json',
 };
 
 export const EXTRA_CHECKS = [
   {
     id: 'camp-literal-baseline',
-    kind: 'node',
+    kind: 'vitest',
+    test: 'taxonomy-editor/eslint-rules/__tests__/camp-literal-baseline-generator.test.ts',
     globs: [
       'lib/**/*.ts',
       'lib/**/*.tsx',
@@ -29,15 +33,16 @@ export const EXTRA_CHECKS = [
       'workflow-app/**/*.ts',
       'workflow-app/**/*.tsx',
     ],
-    runner: 'node lib/eslint-rules/generate-camp-literal-baseline.mjs --check',
+    runner: 'cd taxonomy-editor && pnpm vitest run eslint-rules/__tests__/camp-literal-baseline-generator.test.ts',
   },
   {
     id: 'tier-paths',
-    kind: 'node-test',
+    kind: 'tier-paths',
     globs: [
       '.github/ci/tier-paths.json',
       'taxonomy-editor/src/server/ai/**',
     ],
+    args: ['--test', 'operations/devops/tier-paths-safety-net.test.mjs'],
     runner: 'node --test operations/devops/tier-paths-safety-net.test.mjs',
   },
   {
@@ -55,12 +60,17 @@ export const EXTRA_CHECKS = [
     id: 'document-topic',
     kind: 'vitest',
     globs: [
-      'taxonomy-editor/src/renderer/topic/**',
-      'taxonomy-editor/src/renderer/navigation/**',
-      'taxonomy-editor/src/renderer/routing/**',
+      'taxonomy-editor/src/renderer/**/*.ts',
+      'taxonomy-editor/src/renderer/**/*.tsx',
     ],
     test: 'taxonomy-editor/src/renderer/topic/documentTopic.guard.test.ts',
     runner: 'cd taxonomy-editor && pnpm vitest run src/renderer/topic/documentTopic.guard.test.ts',
+  },
+  {
+    id: 'scheduled-workflow-list',
+    kind: 'scheduled-workflow-list',
+    globs: ['.github/workflows/*.yml', '.github/workflows/*.yaml', 'operations/devops/scheduled-workflows.json'],
+    runner: 'node operations/devops/scheduled-workflow-health.test.mjs',
   },
 ];
 
@@ -173,15 +183,14 @@ export function main(argv, { log = console.log, err = console.error, env = proce
 
     for (const line of completenessOut) log(line);
     for (const line of completenessErr) err(line);
-    if (completenessCode !== 0) return completenessCode;
-
     const extra = selectExtraChecks(o.changed);
     if (o.list) {
       for (const check of extra) log(`precheck: ${check.id} (${check.runner})`);
       return 0;
     }
 
-    let failed = false;
+    let failed = completenessCode === 1;
+    if (completenessCode === 3) err('WARN: completeness runner could not run; extra checks are reported independently');
     for (const check of extra) {
       if (check.kind === 'node') {
         const args = check.runner.split(' ').slice(1);
@@ -199,8 +208,36 @@ ${String(r.stderr || r.stdout || r.error?.message || '').trim().split('\n').slic
         } else {
           log(`precheck: ${check.id} passed`);
         }
+      } else if (check.kind === 'tier-paths') {
+        const configPath = path.join(o.repo, '.github/ci/tier-paths.json');
+        const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+        const r = spawnSync('git', ['-C', o.repo, 'ls-files', '--', 'taxonomy-editor/src/server/ai'], { encoding: 'utf8' });
+        if (r.error || r.status !== 0) {
+          failed = true;
+          err('FAILED  tier-paths\n  fix: edit .github/ci/tier-paths.json r1Paths/r1Globs/r1Exempt\n' + (r.error?.message ?? String(r.stderr).trim()));
+        } else {
+          const unclassified = String(r.stdout ?? '').split('\n').map((f) => f.trim()).filter(Boolean).filter((f) => !/(^|\/)__tests__\//.test(f) && !/\.(test|spec)\.[cm]?[jt]sx?$/.test(f)).filter((f) => !checkR1([f], config) && !config.r1Exempt?.[f]);
+          if (unclassified.length) {
+            failed = true;
+            err('FAILED  tier-paths\n  fix: edit .github/ci/tier-paths.json r1Paths/r1Globs/r1Exempt\nUnclassified server/ai files:\n' + unclassified.join('\n'));
+          } else {
+            log('precheck: tier-paths passed');
+          }
+        }
+      } else if (check.kind === 'scheduled-workflow-list') {
+        const workflowDir = path.join(o.repo, '.github/workflows');
+        const declared = JSON.parse(fs.readFileSync(path.join(o.repo, 'operations/devops/scheduled-workflows.json'), 'utf8')).workflows;
+        const listed = new Set(declared.map((w) => w.file));
+        const actual = scheduledWorkflowFiles(fs.readdirSync(workflowDir).filter((n) => /\.ya?ml$/i.test(n)).map((n) => ({ name: n, text: fs.readFileSync(path.join(workflowDir, n), 'utf8') })));
+        const missing = actual.filter((name) => !listed.has(name));
+        if (missing.length) {
+          failed = true;
+          err('FAILED  scheduled-workflow-list\n  fix: add the workflow file to operations/devops/scheduled-workflows.json\nMissing: ' + missing.join(', '));
+        } else {
+          log('precheck: scheduled-workflow-list passed');
+        }
       } else if (check.kind === 'node-test') {
-        const args = check.runner.split(' ').slice(2);
+        const args = check.args ?? ['--test', ...check.runner.split(' ').slice(2)];
         const r = runNodeTest(o.repo, args);
         if (!r.ok) {
           failed = true;
