@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { seatInfoFor } from '@lib/debate/seatInfo';
+import { storeSeatLabel } from './storeSeatLabel';
 import type {
   DebateSession,
   SpeakerId,
@@ -11,7 +13,6 @@ import type {
   ClaimExtractionTrace,
   ExtractionSummary,
 } from '../../../types/debate';
-import { POVER_INFO } from '../../../types/debate';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { hashString, looksTruncated, parseAIJson } from '@lib/debate/helpers';
@@ -289,7 +290,7 @@ export function detectZeroClaims(
   reason: string, rejectionReasons?: Record<string, number>,
 ): void {
   if (sketchCount === 0 || acceptedCount > 0) return;
-  const speakerLabel = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
+  const speakerLabel = storeSeatLabel(speaker);
   const msg = `Claim extraction for ${speakerLabel} produced 0 claims from ${sketchCount} sketches (${reason})`;
   getGlobalRecorder()?.record({
     type: 'system.error',
@@ -337,7 +338,7 @@ async function embedNewAnNodes(newNodes: NewAnNode[], debate: DebateSession): Pr
 async function computeTaxonomyAttribution(newNodes: NewAnNode[], speaker: SpeakerId, extractionTrace: ClaimExtractionTrace, debate: DebateSession): Promise<void> {
     // Per-claim taxonomy attribution (t/110): compare AN embeddings against same-POV nodes (all BDI categories)
     if (newNodes.length > 0) {
-      const speakerPov = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.pov;
+      const speakerPov = seatInfoFor(storeTopic())[speaker]?.pov;
       if (speakerPov) {
         try {
           // t/3316 (t/3297 client half): attribution moved server/main-side — POST the newly-extracted
@@ -646,8 +647,8 @@ function handleSteelmanDivergence(
   get: () => any,
   set: (partial: any) => void,
 ): void {
-  const targetLabel = POVER_INFO[targetPover as Exclude<SpeakerId, 'user'>]?.label ?? targetPover;
-  const speakerLbl = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label ?? speaker;
+  const targetLabel = storeSeatLabel(targetPover);
+  const speakerLbl = storeSeatLabel(speaker);
   const topAssertions = asserted.slice(-3).map(a => `"${a}"`).join('; ');
   const addEntry = get().addTranscriptEntry;
   if (addEntry) {
@@ -1155,10 +1156,10 @@ function beginExtraction(
 
   const model = getConfiguredModel();
   const an = debate.argument_network || { nodes: [], edges: [] };
-  const allPriorClaims = an.nodes.map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker }));
+  const allPriorClaims = an.nodes.map(n => ({ id: n.id, text: n.text, speaker: storeSeatLabel(n.speaker) }));
   // t/2844: the same selector as the engine path (lib/debate/claimExtractionPipeline/extract.ts): the debater's declared targets, the most recent claims, and the few older ones closest to the statement.
   const priorClaims = selectPriorClaims(allPriorClaims, (debaterClaims ?? []).flatMap(c => c.targets), { statement, olderTopK: loadProvisionalWeights().network?.prior_claims_older_top_k }).claims;
-  const speakerLabel = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
+  const speakerLabel = storeSeatLabel(speaker);
 
   const sketchCount = debaterClaims?.length ?? 0;
 

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { storeSeatLabel } from '../shared/storeSeatLabel';
 import type { StateCreator } from 'zustand';
 import type { DebateStore } from '../types';
 import { buildProbingQuestionsPrompt, buildFactCheckPrompt, buildContextCompressionPrompt } from '../shared/prompts';
@@ -9,7 +10,7 @@ import type {
   SpeakerId,
   TranscriptEntry,
 } from '../../../types/debate';
-import { POVER_INFO, AI_POVERS, POV_KEYS } from '../../../types/debate';
+import { AI_POVERS, POV_KEYS } from '../../../types/debate';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { trackDebateComplete } from '../../../lib/analyticsEmitter';
@@ -103,7 +104,7 @@ function synthAgreementLines(synthesis: any): string[] {
   if (!(synthesis.areas_of_agreement?.length > 0)) return unreadableListLines(synthesis, 'areas_of_agreement', '## Areas of Agreement');
   const lines: string[] = ['## Areas of Agreement', ''];
   for (const a of synthesis.areas_of_agreement) {
-    const who = Array.isArray(a.povers) ? a.povers.map((p: string) => POVER_INFO[p as Exclude<SpeakerId, 'user'>]?.label || p).join(', ') : '';
+    const who = Array.isArray(a.povers) ? a.povers.map((p: string) => storeSeatLabel(p)).join(', ') : '';
     lines.push(`- ${stripNodeIds(a.point)}${who ? ` (${who})` : ''}`);
   }
   return lines;
@@ -119,7 +120,7 @@ function disagreementItemLines(d: any): string[] {
   }
   if (Array.isArray(d.positions)) {
     for (const pos of d.positions) {
-      const label = POVER_INFO[pos.pover as Exclude<SpeakerId, 'user'>]?.label || pos.pover;
+      const label = storeSeatLabel(pos.pover);
       lines.push(`  - ${label}: ${stripNodeIds(pos.stance)}`);
     }
   }
@@ -156,10 +157,10 @@ function synthDocumentClaimsLines(synthesis: any): string[] {
   const lines: string[] = ['', '## Document Claims', ''];
   for (const dc of synthesis.document_claims) {
     const accepted = Array.isArray(dc.accepted_by)
-      ? dc.accepted_by.map((p: string) => POVER_INFO[p as Exclude<SpeakerId, 'user'>]?.label || p).join(', ')
+      ? dc.accepted_by.map((p: string) => storeSeatLabel(p)).join(', ')
       : '';
     const challenged = Array.isArray(dc.challenged_by)
-      ? dc.challenged_by.map((p: string) => POVER_INFO[p as Exclude<SpeakerId, 'user'>]?.label || p).join(', ')
+      ? dc.challenged_by.map((p: string) => storeSeatLabel(p)).join(', ')
       : '';
     lines.push(`- ${stripNodeIds(dc.claim)}`);
     if (accepted) lines.push(`  - Accepted by: ${accepted}`);
@@ -218,7 +219,7 @@ function argMapAttackLines(claim: any): string[] {
   if (!(claim.attacked_by?.length > 0)) return [];
   const lines: string[] = [];
   for (const attack of claim.attacked_by) {
-    const attackerLabel = POVER_INFO[attack.claimant as Exclude<SpeakerId, 'user'>]?.label || attack.claimant;
+    const attackerLabel = storeSeatLabel(attack.claimant);
     const schemeTag = attack.scheme ? ` via ${attack.scheme}` : '';
     lines.push(`  - ← **${attack.claim_id}** ${attack.attack_type}${schemeTag} (${attackerLabel}): ${stripNodeIds(attack.claim)}`);
   }
@@ -229,7 +230,7 @@ function synthArgumentMapLines(synthesis: any): string[] {
   if (!(synthesis.argument_map?.length > 0)) return [];
   const lines: string[] = ['', '## Argument Map', ''];
   for (const claim of synthesis.argument_map) {
-    const claimantLabel = POVER_INFO[claim.claimant as Exclude<SpeakerId, 'user'>]?.label || claim.claimant;
+    const claimantLabel = storeSeatLabel(claim.claimant);
     const typeTag = claim.type ? ` [${claim.type}]` : '';
     lines.push(`- **${claim.claim_id}** (${claimantLabel})${typeTag}: ${stripNodeIds(claim.claim)}`);
     lines.push(...argMapSupportLines(claim));

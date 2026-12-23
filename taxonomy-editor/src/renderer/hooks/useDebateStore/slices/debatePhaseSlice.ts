@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { seatInfoFor } from '@lib/debate/seatInfo';
+import { storeSeatLabel } from '../shared/storeSeatLabel';
 import type { StateCreator } from 'zustand';
 import { storeTopic } from '../shared/storeTopic'; // t/2797: the bound topic's domain phrase, read at call time
 import type { DebateStore } from '../types';
@@ -153,7 +155,7 @@ export const createDebatePhaseSlice: StateCreator<DebateStore, [], [], DebatePha
     }
 
     const recentTranscript = formatRecentTranscript(activeDebate.transcript, storeTopic(), 8, activeDebate.context_summaries);
-    const poverLabels = aiPovers.map((p) => POVER_INFO[p].label);
+    const poverLabels = aiPovers.map((p) => storeSeatLabel(p));
 
     // Bypass moderator when debate is already terminated/closed — pick missing debater directly
     if (await runPostTerminationTurn(activeDebate, aiPovers, topic, model, get, set, isStillValid, addTranscriptEntry, saveDebate)) return;
@@ -285,7 +287,7 @@ function buildSelectionInput(activeDebate: DebateSession, aiPovers: _AiPover[], 
     gapInjections: activeDebate.gap_injections,
     commitments: activeDebate.commitments,
     existingModState: activeDebate.moderator_state,
-    poverInfo: POVER_INFO as Record<string, { label: string; pov: string; personality?: string }>,
+    poverInfo: seatInfoFor(storeTopic()),
   };
 }
 
@@ -981,7 +983,7 @@ async function buildPostTerminationContextBlocks(
     speakerClaims,
   );
   const allANNodes = (activeDebate.argument_network?.nodes || []).map(n => ({
-    id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker,
+    id: n.id, text: n.text, speaker: storeSeatLabel(n.speaker),
   }));
   const establishedBlock = formatEstablishedPoints(allANNodes, info.label, storeTopic(), 10);
   const edgeBlock = formatDebaterEdgeContext(info.pov);
@@ -1113,7 +1115,7 @@ async function runPostTerminationTurn(activeDebate: DebateSession, aiPovers: _Ai
   const phase = 'concluding';
   const focusPoint = 'Give your final statement on this debate.';
   const addressingLabel = 'all';
-  set({ debateGenerating: responderPover, debateActivity: `${POVER_INFO[responderPover].label} is preparing...`, debateStepStartedAt: Date.now() });
+  set({ debateGenerating: responderPover, debateActivity: `${storeSeatLabel(responderPover)} is preparing...`, debateStepStartedAt: Date.now() });
 
   const info = seatSouls(activeDebate, responderPover).soul; // t/3975
   const currentTranscript = formatRecentTranscript(get().activeDebate!.transcript, storeTopic(), 8, get().activeDebate!.context_summaries);
@@ -1157,7 +1159,7 @@ function buildSpeakerAndNetworkData(activeDebate: DebateSession, responderPover:
   const speakerClaims = anNodes.filter(n => n.speaker === responderPover);
   const allANNodes = anNodes.map(n => ({
     id: n.id, text: n.text,
-    speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker,
+    speaker: storeSeatLabel(n.speaker),
   }));
   const commitmentRecord = activeDebate.commitments?.[responderPover] || { asserted: [], conceded: [], challenged: [] };
   const priorConceded = commitmentRecord.conceded ?? [];
@@ -1176,7 +1178,7 @@ function resolveSourceContent(crDocAnalysis: DebateSession['document_analysis'],
 }
 
 export async function buildTurnPipelineContext(responderPover: _ModResult['responder'], activeDebate: DebateSession, topic: string, model: string, intervention: _ModResult['intervention'], interventionBriefInjection: _ModResult['interventionBriefInjection'], focusPoint: _ModResult['focusPoint'], addressingLabel: _ModResult['addressing'], phase: DebatePhase, get: _Get, set: _Set, round?: number) {
-  set({ debateGenerating: responderPover, debateActivity: `${POVER_INFO[responderPover].label} is preparing...`, debateStepStartedAt: Date.now() });
+  set({ debateGenerating: responderPover, debateActivity: `${storeSeatLabel(responderPover)} is preparing...`, debateStepStartedAt: Date.now() });
 
   const crSouls = seatSouls(activeDebate, responderPover); // t/3975
   const info = crSouls.soul;
@@ -1226,7 +1228,7 @@ export async function buildTurnPipelineContext(responderPover: _ModResult['respo
   const debaterGapHint = formatGapHint(activeDebate.gap_injections);
   const pendingInterventionData = intervention ? (() => {
     const moveConfig = MOVE_RESPONSE_CONFIG[intervention.move as keyof typeof MOVE_RESPONSE_CONFIG];
-    const targetLabel = POVER_INFO[intervention.target_debater as Exclude<SpeakerId, 'user'>]?.label ?? intervention.target_debater;
+    const targetLabel = storeSeatLabel(intervention.target_debater);
     const isTargeted = targetLabel.toLowerCase() === info.label.toLowerCase();
     return {
       move: intervention.move,
@@ -1307,7 +1309,7 @@ function buildCandidateScores(
       const avgStrength = scoredClaims.length > 0
         ? scoredClaims.reduce((sum, n) => sum + n.computed_strength!, 0) / scoredClaims.length
         : null;
-      return { debater: POVER_INFO[p].label, computed_strength: avgStrength, claim_count: poverClaims.length, scored_count: scoredClaims.length, rank: i + 1 };
+      return { debater: storeSeatLabel(p), computed_strength: avgStrength, claim_count: poverClaims.length, scored_count: scoredClaims.length, rank: i + 1 };
     });
 }
 
@@ -1317,7 +1319,7 @@ function buildCommitmentSnapshot(
 ): Record<string, unknown> {
   return Object.fromEntries(
     aiPovers.map(p => [
-      POVER_INFO[p].label,
+      storeSeatLabel(p),
       {
         asserted: (commitments?.[p]?.asserted ?? []).length,
         conceded: (commitments?.[p]?.conceded ?? []).length,
@@ -1329,7 +1331,7 @@ function buildCommitmentSnapshot(
 
 function resolveLastSpeakerLabel(lastSpeaker: Exclude<SpeakerId, 'user'> | undefined): string | null {
   if (!lastSpeaker) return null;
-  return POVER_INFO[lastSpeaker]?.label ?? lastSpeaker;
+  return storeSeatLabel(lastSpeaker);
 }
 
 function resolveConvergenceScore(activeDebate: DebateSession): number | null {
@@ -1385,7 +1387,7 @@ function buildModeratorTrace(activeDebate: DebateSession, aiPovers: _AiPover[], 
   );
   const lastSpeaker = lastSpeakerEntry?.speaker as Exclude<SpeakerId, 'user'> | undefined;
   return {
-    selected: POVER_INFO[responderPover].label,
+    selected: storeSeatLabel(responderPover),
     excluded_last_speaker: resolveLastSpeakerLabel(lastSpeaker),
     candidates: buildCandidateScores(anNodes, aiPovers, lastSpeaker),
     convergence_score: resolveConvergenceScore(activeDebate),

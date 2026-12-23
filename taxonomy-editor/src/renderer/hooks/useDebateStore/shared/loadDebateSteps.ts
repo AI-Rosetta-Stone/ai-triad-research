@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { storeSeatLabel } from './storeSeatLabel';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { normalizeBdiLayer } from '@lib/debate';
-import { POVER_INFO, normalizeActivePovers, migrateSpeakerId } from '../../../types/debate';
+import { normalizeActivePovers, migrateSpeakerId } from '../../../types/debate';
 import type { DebateSession, SpeakerId } from '../../../types/debate';
 import { isStateAhead } from './phaseOrder';
 import type { DebateStore } from '../types';
@@ -114,7 +115,7 @@ export function recoverInterruptedTurn(get: StoreGet, set: StoreSet, session: De
   const interrupted = session.interrupted_turn;
   if (!interrupted) return;
   const resumeSpeaker = interrupted.speaker as SpeakerId;
-  const speakerLabel = POVER_INFO[interrupted.speaker as Exclude<SpeakerId, 'user'>]?.label ?? interrupted.speaker;
+  const speakerLabel = storeSeatLabel(interrupted.speaker);
   recordLifecycle(id, 'Interrupted turn detected on load', interrupted as unknown as Record<string, unknown>);
   get().addTranscriptEntry({
     type: 'system',

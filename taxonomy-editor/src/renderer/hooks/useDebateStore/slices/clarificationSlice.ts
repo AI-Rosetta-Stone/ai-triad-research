@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { storeSeatLabel } from '../shared/storeSeatLabel';
 import type { StateCreator } from 'zustand';
 import type { DebateStore } from '../types';
 import { buildClarificationPrompt, buildSynthesisPrompt } from '../shared/prompts';
@@ -13,7 +14,7 @@ import type {
   DocumentAnalysis,
   ArgumentNetworkNode,
 } from '../../../types/debate';
-import { POVER_INFO, AI_POVERS } from '../../../types/debate';
+import { AI_POVERS } from '../../../types/debate';
 import type { TopicScope, TopicScopeRiskLevel } from '@lib/debate/types';
 import type { PovNode, CrossCuttingNode as SituationNode } from '../../../types/taxonomy';
 import type { OpeningPipelineInput, BriefEventFn } from '@lib/debate/turnPipeline';
@@ -583,7 +584,7 @@ function speakerCommitBlock(get: () => DebateStore, poverId: string): string {
 }
 
 function establishedPointsBlock(get: () => DebateStore, label: string): string {
-  const allANNodes = (get().activeDebate?.argument_network?.nodes || []).map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker }));
+  const allANNodes = (get().activeDebate?.argument_network?.nodes || []).map(n => ({ id: n.id, text: n.text, speaker: storeSeatLabel(n.speaker) }));
   return formatEstablishedPoints(allANNodes, label, storeTopic(), 10);
 }
 
@@ -964,7 +965,7 @@ async function finalizeOpeningStatements(
   const deliveredSpeakers = new Set((currentDebate?.transcript ?? []).filter(e => e.type === 'opening' && e.content?.trim()).map(e => e.speaker));
   const missingSpeakers = aiPovers.filter(p => !deliveredSpeakers.has(p as SpeakerId));
   if (missingSpeakers.length > 0) {
-    const missingLabels = missingSpeakers.map(p => POVER_INFO[p as Exclude<SpeakerId, 'user'>]?.label ?? p);
+    const missingLabels = missingSpeakers.map(p => storeSeatLabel(p));
     const elapsedSec = Math.round((Date.now() - openingStartedAt) / 1000);
     const elapsedStr = elapsedSec >= 60 ? `~${Math.round(elapsedSec / 60)} min` : `~${elapsedSec}s`;
     set({ debateActivity: null, debateError: `Opening statements failed for ${missingLabels.join(', ')} (${elapsedStr}).` });

@@ -4,8 +4,11 @@
 // Pure helpers of clarificationSlice.ts (t/1035, ADR-007 item 2): no store access, no I/O. Moved out unchanged to free
 // lines in the slice file, which sits at its 1500-line cap; clarificationSlice.ts imports them.
 
+import { seatInfoFor } from '@lib/debate/seatInfo';
+import { storeTopic } from '../shared/storeTopic';
+import { storeSeatLabel } from '../shared/storeSeatLabel';
 import type { DebateSession, TranscriptEntry, SpeakerId, DocumentAnalysis, ArgumentNetworkNode } from '../../../types/debate';
-import { AI_POVERS, POVER_INFO } from '../../../types/debate';
+import { AI_POVERS } from '../../../types/debate';
 import type { TopicScope, TopicScopeRiskLevel } from '@lib/debate/types';
 import type { PhaseTransitionConfig } from '@lib/debate/types';
 import type { RunLease } from '../shared/debateRunLease';
@@ -186,7 +189,7 @@ export function clarificationsFromTranscript(transcript: TranscriptEntry[], answ
       ? rawQs.map((q: unknown) => typeof q === 'string' ? q : (q as { question: string }).question ?? String(q))
       : [entry.content];
     clarifications.push({
-      speaker: POVER_INFO[entry.speaker as Exclude<SpeakerId, 'user'>]?.label || entry.speaker,
+      speaker: storeSeatLabel(entry.speaker),
       questions: qs,
       answers,
     });
@@ -224,7 +227,7 @@ export function documentNodesFor(debate: DebateSession, analysis: DocumentAnalys
 export function documentActivePovers(activeDebate: DebateSession) {
   const activePovers = activeDebate.active_povers
     .filter(p => p !== 'user')
-    .map(p => POVER_INFO[p as Exclude<SpeakerId, 'user'>]?.pov)
+    .map(p => seatInfoFor(storeTopic())[p]?.pov)
     .filter(Boolean);
   return activePovers;
 }
@@ -236,7 +239,7 @@ export function deliveredOpeningsOf(activeDebate: DebateSession, aiPovers: reado
   const priorStatements: { speaker: string; statement: string }[] = [];
   for (const poverId of aiPovers) {
     const existing = activeDebate.transcript.find(e => isDeliveredOpening(e) && e.speaker === poverId);
-    if (existing) priorStatements.push({ speaker: POVER_INFO[poverId].label, statement: existing.content });
+    if (existing) priorStatements.push({ speaker: storeSeatLabel(poverId), statement: existing.content });
   }
   return { existingOpenings, priorStatements };
 }

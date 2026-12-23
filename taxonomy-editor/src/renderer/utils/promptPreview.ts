@@ -7,6 +7,7 @@
  * assembly logic outside its normal execution flow.
  */
 
+import { seatLabelFor } from '@lib/debate/seatInfo';
 import type { TopicContext } from '@lib/topic/browser';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { seatSouls, type SeatSouls } from '../hooks/useDebateStore/shared/seatSouls';
@@ -57,13 +58,13 @@ function getDebateState() {
   return useDebateStore.getState();
 }
 
-function formatTranscript(maxEntries = 10): string {
+function formatTranscript(camps: TopicContext, maxEntries = 10): string {
   const { activeDebate } = getDebateState();
   if (!activeDebate?.transcript?.length) return '(no transcript yet)';
   const entries = activeDebate.transcript.slice(-maxEntries);
   return entries.map(e => {
     const label = e.speaker === 'system' ? 'System' :
-      (POVER_INFO[e.speaker as keyof typeof POVER_INFO]?.label ?? e.speaker);
+      seatLabelFor(camps, e.speaker);
     return `[${label}]: ${e.content.slice(0, 500)}${e.content.length > 500 ? '...' : ''}`;
   }).join('\n\n');
 }
@@ -89,7 +90,7 @@ export function generatePromptPreview(promptId: string, camps: TopicContext): Pr
   const pov = poverInfo.pov;
   const ctx = getTaxCtx(pov);
   const taxonomyBlock = formatTaxonomyContext(ctx, pov, undefined, { policyQuery: debatePolicyQuery(session) });
-  const transcript = formatTranscript();
+  const transcript = formatTranscript(camps);
   const sections: { name: string; charCount: number; tokenEstimate: number }[] = [];
 
   const lineageFrame = session.topic?.critique?.lineage_frame;
