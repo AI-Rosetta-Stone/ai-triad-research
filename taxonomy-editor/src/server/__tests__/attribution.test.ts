@@ -25,11 +25,14 @@ const POV_NODES = [
   { id: 'acc-B-002', label: 'Abundance', description: 'growth compounds', pov: 'accelerationist' },
   { id: 'acc-B-003', label: 'Openness', description: 'open models win', pov: 'accelerationist' },
 ];
+const SAF_NODES = [
+  { id: 'saf-B-001', label: 'Caution', description: 'verify before release', pov: 'safetyist' },
+];
 const SIT_NODES = [{ id: 'cc-001', label: 'Regulation', description: 'a regulatory situation' }];
 
 // readTaxonomyFile honors being called with (pov, {ref}) but the fixture ignores ref (returns by pov).
 const readTaxonomyFile = vi.fn(async (pov: string, _opts?: { ref?: string }) =>
-  pov === 'situations' ? { nodes: SIT_NODES } : { nodes: POV_NODES });
+  pov === 'situations' ? { nodes: SIT_NODES } : { nodes: pov === 'safetyist' ? SAF_NODES : POV_NODES });
 const loadSyntheticEmbeddings = vi.fn(async () => null);
 
 vi.mock('../storage/fileIO.js', () => ({
@@ -102,7 +105,7 @@ describe('corpusAssemblyCache — process-lifetime main-pinned memo (t/3297)', (
     readTaxonomyFile.mockRejectedValueOnce(new Error('transient read fail'));
     await expect(getAssembledCorpus('safetyist')).rejects.toThrow('transient read fail');
     const ok = await getAssembledCorpus('safetyist'); // retry succeeds — cache was not poisoned
-    expect(ok.povNodes.length).toBe(POV_NODES.length);
+    expect(ok.povNodes.length).toBe(SAF_NODES.length);
   });
 });
 
@@ -170,5 +173,33 @@ describe('POST /api/argument-network/attribution — server parity (t/3297)', ()
     expect(res._status).toBe(200);
     expect(res._body.attributions).toEqual({});
     expect((res._body.summary as Record<string, number>).attributed).toBe(0);
+  });
+});
+
+describe('a steelman claim links to the restated camp (t/3061)', () => {
+  beforeEach(() => { __resetCorpusCacheForTest(); });
+
+  async function post(claims: unknown[]) {
+    const { router, handlers } = makeRouter();
+    registerAttributionRoutes(router as never, { topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
+    const res = fakeRes();
+    await handlers['POST /api/argument-network/attribution'](fakeReq(), res, { pov: 'accelerationist', claims });
+    return res;
+  }
+  // The claim's vector is the safetyist node's own, so it attributes with certainty once that node is a candidate.
+  const vec = () => stubVector('Caution verify before release');
+
+  it('with steelman_of the primary ref is a node of that camp; without it, a node of the speaker', async () => {
+    const corpus = await getAssembledCorpus('safetyist');
+    const own = corpus.nodeEmbeddings['saf-B-001'].vector;
+    const res = await post([{ id: 'an-1', embedding: own, steelman_of: 'safetyist' }, { id: 'an-2', embedding: vec() }]);
+    const out = res._body.attributions as Record<string, { primary_ref: string }>;
+    expect(out['an-1'].primary_ref).toBe('saf-B-001');
+    expect(out['an-2'].primary_ref.startsWith('saf-')).toBe(false);
+  });
+
+  it('a steelman_of that is not a camp of the topic is a 400', async () => {
+    const res = await post([{ id: 'an-1', embedding: vec(), steelman_of: 'nobody' }]);
+    expect(res._status).toBe(400);
   });
 });

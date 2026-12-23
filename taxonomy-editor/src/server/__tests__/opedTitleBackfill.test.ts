@@ -38,6 +38,13 @@ describe('ledeOf', () => {
     expect(ledeOf('# Only a heading')).toBe('');
     expect(ledeOf('x'.repeat(900)).length).toBe(600);
   });
+
+  it('keeps the text under a heading that has no blank line after it (t/2573)', () => {
+    const prose = 'It is three in the morning and the model is still answering questions.';
+    expect(ledeOf(`## The 3 a.m. Question\n${prose}\n\nA later paragraph that is also long enough to be picked.`)).toBe(prose);
+    expect(ledeOf(`## The 3 a.m. Question\r\n${prose}`)).toBe(prose);
+    expect(ledeOf('#1 on the list is a hashtag line, not a heading, and stays.')).toBe('#1 on the list is a hashtag line, not a heading, and stays.');
+  });
 });
 
 describe('classifyOped', () => {

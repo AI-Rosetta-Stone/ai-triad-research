@@ -33,9 +33,10 @@ function firstCompleteMember(opeds: readonly unknown[]): { headline: string; bod
   return undefined;
 }
 
-/** The lede: the first paragraph of prose. A paragraph that starts with '#' is a heading and is skipped; the first one of at least 40 characters wins, else the first non-heading one. */
+/** The lede: the first paragraph of prose. Markdown heading LINES are dropped (also one with text right under it, no blank line); the first paragraph of at least 40 characters wins, else the first. */
 export function ledeOf(body: string): string {
-  const paragraphs = body.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p !== '' && !p.startsWith('#'));
+  const prose = body.replace(/^[ \t]*#{1,6}(?:[ \t].*)?$/gm, '');
+  const paragraphs = prose.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p !== '');
   return (paragraphs.find((p) => p.length >= LEDE_PREFERRED_MIN_CHARS) ?? paragraphs[0] ?? '').slice(0, LEDE_MAX_CHARS);
 }
 
