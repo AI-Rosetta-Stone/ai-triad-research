@@ -65,7 +65,7 @@ describe('Community reads of the submitter\'s debate are topic-scoped (t/2961)',
       content_type: 'image/png', width: 1, height: 1, stored_at: '2026-12-14T00:00:00Z', ...stored,
     } }));
     const out: { id: string; lead_image?: { blob_key?: string } } = { id: 'pub2' };
-    await attachPublishedLeadImage(out, { id: 'd2' }, 'u2');
+    await attachPublishedLeadImage(out, { id: 'd2' }, 'u2', 'energy-policy');
     expect(out.lead_image?.blob_key).toBeTruthy();
     const dest = communityStoreScope('energy-policy', 'debates');
     expect(await dest.backend.readBinaryFile(`${dest.dir}/${out.lead_image?.blob_key}`)).not.toBeNull();
@@ -76,11 +76,11 @@ describe('Community reads of the submitter\'s debate are topic-scoped (t/2961)',
   it('the lead image comes from the topic\'s stored debate, never the default topic\'s', async () => {
     const warn = vi.spyOn(log.server, 'warn').mockImplementation(() => undefined);
     const under: { id: string; lead_image?: unknown } = { id: 'pub1' };
-    await attachPublishedLeadImage(under, { id: 'd1' }, 'u2');
+    await attachPublishedLeadImage(under, { id: 'd1' }, 'u2', topic.id);
     expect(under.lead_image).toBeUndefined();
     expect(warn).not.toHaveBeenCalled(); // no stored record in this topic: nothing was read from the default topic
     topic.id = 'ai-policy';
-    await attachPublishedLeadImage(under, { id: 'd1' }, 'u2');
+    await attachPublishedLeadImage(under, { id: 'd1' }, 'u2', topic.id);
     expect(warn).toHaveBeenCalledWith(expect.objectContaining({ reason: 'invalid_record' }), expect.any(String)); // the default topic's record is read
   });
 });

@@ -20,7 +20,7 @@ import { debatesScopeOfUser } from '../storage/debateStore.js';
 import { assertSafeId } from '../storage/fileIO.js';
 import { deleteLeadImages } from '../storage/leadImageStore.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
-import { log, getRequestTopicId } from '../logger.js';
+import { log } from '../logger.js';
 import { STORED, type PublishedOrStored } from './debatePublicAdditions.js';
 
 type Rec = Record<string, unknown>;
@@ -56,7 +56,7 @@ async function storedLeadImageOf(submittedBy: string, debateId: string): Promise
 
 /** At approval: sets `sanitized.lead_image` from the submitter's STORED debate, re-validated; the submission's own `lead_image` is ignored. Without a
  *  stored record there is nothing to do; a record whose image cannot be copied leaves the item without one and WARNs (community id only). */
-export async function attachPublishedLeadImage(sanitized: Rec & { id: string }, submissionData: unknown, submittedBy: string): Promise<void> {
+export async function attachPublishedLeadImage(sanitized: Rec & { id: string }, submissionData: unknown, submittedBy: string, topicId: string): Promise<void> {
   const data = isRec(submissionData) ? submissionData : {};
   const skip = (reason: string, code?: string): void => { log.server.warn({ communityId: sanitized.id, reason, code }, 'Community debate published without its lead image (t/2248)'); };
   if (typeof data.id !== 'string') return;
@@ -69,7 +69,7 @@ export async function attachPublishedLeadImage(sanitized: Rec & { id: string }, 
   const checked = validateLeadImage(record, data.id);
   if (!checked.ok) return skip('invalid_record');
   // t/2961: under a non-default topic the image goes to that topic's community debates store; without it the copy refuses (COMMUNITY_DEST_MISSING).
-  const dest = debatesScopeOfUser(submittedBy).otherTopic ? [communityStoreScope(getRequestTopicId(), 'debates')] as const : [] as const;
+  const dest = debatesScopeOfUser(submittedBy).otherTopic ? [communityStoreScope(topicId, 'debates')] as const : [] as const;
   const copy = await copyLeadImageToCommunity(submittedBy, data.id, sanitized.id, checked.value, ...dest);
   if ('skipped' in copy) return skip(copy.skipped, copy.code);
   sanitized.lead_image = pickLeadImage(copy.record as unknown as Rec);
