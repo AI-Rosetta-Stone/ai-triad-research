@@ -1613,7 +1613,7 @@ var stagingEnvOverrides = [
   // t/2429 ruling (c), t/2425: EVERY site-state store's phase, ONE comma-separated list, one entry per store, ALL listed (a store left out is phase 0 and the module does not refuse it).
   // A flip changes exactly one entry by one step, here, in the template (state-store-phase-flip.md); tests/BicepSiteStatePhases.Tests.ps1 pins this exact text, so changing it is a deliberate edit of that test in the same PR.
   // A direct update that changes it is undone by the next release unless this line says the same. STAGING.
-  { name: 'SITE_STATE_PHASES', value: 'authorized-users=0,admin-allowlist=1,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0' }
+  { name: 'SITE_STATE_PHASES', value: 'authorized-users=0,admin-allowlist=2,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0' }
   // t/4587: staging's own GitHub App installation -- separate rate-limit quota from prod,
   // so a staging cold-boot storm can no longer drain prod's /api/entities, /api/organizations
   // quota (t/4584). Falls back to prod's App values if the staging App isn't provisioned yet.

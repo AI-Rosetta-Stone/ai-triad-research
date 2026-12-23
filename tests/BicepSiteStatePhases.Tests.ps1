@@ -17,7 +17,7 @@ BeforeAll {
 
     # THE PINNED LISTS. All stores at phase 0 today: no store is wired yet (t/2429).
     $script:ExpectedProd    = 'authorized-users=0,admin-allowlist=1,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0'
-    $script:ExpectedStaging = 'authorized-users=0,admin-allowlist=1,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0'
+    $script:ExpectedStaging = 'authorized-users=0,admin-allowlist=2,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0'
 
     function Get-ArrayBody([string]$VarName) {
         $m = [regex]::Match($script:Bicep, "(?s)var $VarName = \[(?<b>.*?)\r?\n\]")
