@@ -29,3 +29,10 @@ export function snapshotOrSignIn(request: Promise<unknown>, onOtherError: (err: 
     .then((r) => r as SnapshotResult)
     .catch((err: unknown) => (isSignInRequiredError(err) ? { content: '', signInRequired: true } : onOtherError(err)));
 }
+
+/** t/2836: the request path for a route keyed by a source or document id. An id that is a URL goes as `?id=`: in the path, the hosted edge decodes `%2F` and
+ *  merges `//`, so the route is not matched (404). The server turns the query form back into the path form (t/2835). Every other id stays in the path. */
+export function urlIdRequestPath(base: string, id: string, suffix = '', query = ''): string {
+  if (!id.includes('/')) return `${base}/${encodeURIComponent(id)}${suffix}${query ? `?${query}` : ''}`;
+  return `${base}${suffix}?id=${encodeURIComponent(id)}${query ? `&${query}` : ''}`;
+}
