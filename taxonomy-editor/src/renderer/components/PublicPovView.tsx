@@ -14,7 +14,8 @@
 // guarantees no cookie is sent or stored. Registered as an approved bare-fetch
 // exception in taxonomy-editor/AGENTS.md § Client Network Resilience.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { campVarsStyle } from '../topic/campColors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { POV_META, povKeyFromNodeId } from '@lib/electron-shared/povMeta';
 import { withClientBuild } from '../bridge/clientBuild';
@@ -132,11 +133,12 @@ export function PublicPovView() {
 
   const { node } = state;
   const meta = povKeyFromNodeId(node.nodeId);
-  const povClass = meta ? `ppv-pov-${POV_META[meta].shortLabel.toLowerCase()}` : '';
+  const rootStyle = meta ? (campVarsStyle(POV_META[meta].shortLabel.toLowerCase()) as CSSProperties) : undefined;
   const povLabel = meta ? POV_META[meta].label : node.pov;
 
   return (
-    <div className={`ppv-root ${povClass}`}>
+    // eslint-disable-next-line local/no-inline-style -- dynamic: the camp's colour tokens
+    <div className="ppv-root" style={rootStyle}>
       <article className="ppv-card" aria-label="Shared POV item">
         <div className="ppv-badges">
           <span className="ppv-badge ppv-badge-pov">{povLabel}</span>

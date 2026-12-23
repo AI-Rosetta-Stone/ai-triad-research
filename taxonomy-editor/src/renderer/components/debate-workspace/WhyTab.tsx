@@ -5,7 +5,9 @@
 // statements rely on in one table (t/2708), a row opening to the camp's per-statement reasoning, each reference an S link that
 // lands on its labelled card.
 
-import { createContext, useCallback, useContext, useId, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useId, useRef, useState, type CSSProperties } from 'react';
+import { useTopic } from '../../topic/TopicProvider';
+import { campVarsStyle } from '../../topic/campColors';
 import { useKeepTabInView } from './useKeepTabInView';
 import { turnLabel } from './glossary/editorLogic';
 import { landOnStatement } from './landOnStatement';
@@ -104,6 +106,7 @@ function CampPane({ c, open, onToggle, debateId, showLabels, foundRows }: {
 }
 
 function CampTabs({ camps, selected, baseId, onSelect }: { camps: CampWhy[]; selected: string; baseId: string; onSelect: (id: string) => void }) {
+  const topic = useTopic();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   useKeepTabInView(baseId, { camp: { id: selected } });
   const onKey = (e: React.KeyboardEvent, idx: number) => {
@@ -122,7 +125,8 @@ function CampTabs({ camps, selected, baseId, onSelect }: { camps: CampWhy[]; sel
           <button key={c.camp.id} ref={el => { refs.current[i] = el; }} type="button" role="tab" id={`${baseId}-tab-${c.camp.id}`} aria-selected={on}
             aria-controls={`${baseId}-panel`} tabIndex={on ? 0 : -1} className={`debate-mode-seg syn-arg-tab why-camp-tab${on ? ' debate-mode-seg-active' : ''}`}
             data-camp={c.camp.id} onClick={() => onSelect(c.camp.id)} onKeyDown={e => onKey(e, i)}>
-            <span className={`syn-camp-dot why-dot why-dot-${c.camp.id}`} aria-hidden="true" />{c.camp.label} ({c.nodes.length})
+            {/* eslint-disable-next-line local/no-inline-style -- dynamic: the camp's colour token */}
+            <span className="syn-camp-dot why-dot" style={campVarsStyle(topic.campByKey(c.camp.id)?.prefix ?? c.camp.id) as CSSProperties} aria-hidden="true" />{c.camp.label} ({c.nodes.length})
           </button>
         );
       })}
