@@ -72,7 +72,7 @@ AfterAll {
 Describe 'Invoke-ProposalApply pov_tags carry-forward (t/3971)' -Tag 'taxonomy' {
 
     BeforeEach {
-        $script:TaxDir = Join-Path $script:StubDir "tax-$(New-Guid)"
+        $script:TaxDir = Join-Path $script:IsoRoot 'taxonomy' 'Origin'   # the one path the platform gives (t/2075 step 4)
         New-Item -ItemType Directory -Path $script:TaxDir -Force | Out-Null
         $script:SkepticPath = Join-Path $script:TaxDir 'skeptic.json'
     }

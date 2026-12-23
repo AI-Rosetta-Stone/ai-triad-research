@@ -20,7 +20,7 @@ BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
     Assert-DataRootIsolated -Root $script:IsoRoot
     $script:FixtureDir = Join-Path $PSScriptRoot 'fixtures' 'proposal-apply-bytes'
-    $script:TaxDir = Join-Path $TestDrive 'taxonomy'
+    $script:TaxDir = Join-Path $script:IsoRoot 'taxonomy' 'Origin'   # where the topic context puts it (t/2075 step 4: one path for read and write)
     New-Item -ItemType Directory -Path $script:TaxDir -Force | Out-Null
 
     # The starting document, written through the canonical writer so its bytes are canonical too.
@@ -33,7 +33,8 @@ BeforeAll {
     { "id": "acc-beliefs-002", "category": "Beliefs", "label": "Second", "description": "Second belief.", "parent_id": "acc-beliefs-001", "children": [], "situation_refs": ["sit-001"], "pov_tags": ["critical"] },
     { "id": "acc-beliefs-003", "category": "Beliefs", "label": "Third", "description": "Third belief.", "parent_id": "acc-beliefs-001", "children": [], "situation_refs": ["sit-001", "sit-002"], "pov_tags": ["ethics"] },
     { "id": "acc-beliefs-004", "category": "Beliefs", "label": "Fourth", "description": "Fourth belief.", "parent_id": "acc-beliefs-001", "children": [], "situation_refs": [] },
-    { "id": "acc-desires-001", "category": "Desires", "label": "A desire", "description": "Desire.", "parent_id": null, "children": [], "situation_refs": [] }
+    { "id": "acc-desires-001", "category": "Desires", "label": "A desire", "description": "Desire.", "parent_id": null, "children": [], "situation_refs": [] },
+    { "id": "acc-desires-002", "category": "Desires", "label": "Café naïveté — “quoted”", "description": "An em dash —, a non-breaking hyphen ‑, a section mark §, CJK 中 and an emoji 🙂.", "weight": 1.0, "parent_id": null, "children": [], "situation_refs": [] }
   ]
 }
 '@

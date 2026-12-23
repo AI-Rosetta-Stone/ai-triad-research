@@ -42,7 +42,8 @@ BeforeAll {
     Mock -ModuleName AITriad Get-TaxonomyDir { $script:TaxDir }
     Mock -ModuleName AITriad Get-TopicPovFileMap { [ordered]@{ accelerationist = 'accelerationist.json'; safetyist = 'safetyist.json'; skeptic = 'skeptic.json'; situations = 'situations.json' } }
     Mock -ModuleName AITriad Read-PovTaxonomyFile { $global:RsEq.Doc }
-    Mock -ModuleName AITriad Write-PovTaxonomyFile { $global:RsEq.Written = $Data }
+    Mock -ModuleName AITriad Get-RSCampDocumentPath { $ExpectedPath }
+    Mock -ModuleName AITriad Save-RSCampDocument { $global:RsEq.Written = $Document }
     Mock -ModuleName AITriad Set-NodeAphorism { $global:RsEq.Aph += , "$($Node.id)|$Pov|$Reason" }
     Mock -ModuleName AITriad New-SituationNode {
         $global:RsEq.Sit += , "$Id|$Label|$Description"

@@ -53,7 +53,7 @@ AfterAll {
 Describe 'pov_tags round-trip through PowerShell writers (t/3955)' -Tag 'taxonomy' {
 
     BeforeEach {
-        $script:TempDir = Join-Path ([System.IO.Path]::GetTempPath()) "povtags-rt-$(Get-Random)"
+        $script:TempDir = Join-Path $script:IsoRoot 'taxonomy' 'Origin'   # the one path the platform gives (t/2075 step 4)
         New-Item -ItemType Directory -Path $script:TempDir -Force | Out-Null
         New-TaggedTaxonomy -Dir $script:TempDir
         $script:SkepticPath = Join-Path $script:TempDir 'skeptic.json'
