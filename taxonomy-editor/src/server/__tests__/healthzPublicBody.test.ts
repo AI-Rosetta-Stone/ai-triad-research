@@ -9,11 +9,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
 
-const h = vi.hoisted(() => ({ available: true, errorSpy: vi.fn() }));
+const h = vi.hoisted(() => ({ available: true, throws: false, errorSpy: vi.fn() }));
 vi.mock('../storage/fileIO.js', async (orig) => ({
   ...(await orig<typeof import('../storage/fileIO.js')>()),
   getDataRootPath: () => '/srv/secret/data-root',
-  isDataAvailable: async () => h.available,
+  isDataAvailable: async () => { if (h.throws) throw new Error('default_topic_layout_unset at /srv/secret/data-root'); return h.available; },
 }));
 vi.mock('../logger.js', async (orig) => {
   const real = await orig<typeof import('../logger.js')>();
@@ -40,7 +40,7 @@ async function call(): Promise<{ status: number; body: Record<string, unknown>; 
   return { status: out.status ?? 200, body: JSON.parse(out.text ?? '{}'), text: out.text ?? '' };
 }
 
-beforeEach(() => { h.available = true; h.errorSpy.mockClear(); });
+beforeEach(() => { h.available = true; h.throws = false; h.errorSpy.mockClear(); });
 
 describe('t/677 item 1: /healthz is public and leaks no paths or causes', () => {
   it('healthy: 200 with only the status', async () => {
@@ -58,5 +58,15 @@ describe('t/677 item 1: /healthz is public and leaks no paths or causes', () => 
     expect(r.text).not.toContain('ECONNRESET');
     expect(r.text).not.toContain('/srv/secret');
     expect(JSON.stringify(h.errorSpy.mock.calls)).toContain('ECONNRESET'); // still diagnosable from the log
+  });
+
+  // t/2931 (DeployAzure t/2875#31): with the default topic manifest never read, the data check throws; the probe answers 503 unhealthy, never a 500.
+  it('a data check that throws is a 503 unhealthy with no cause in the body', async () => {
+    h.throws = true;
+    const r = await call();
+    expect(r.status).toBe(503);
+    expect(r.body).toEqual({ status: 'unhealthy', state: 'failed' });
+    expect(r.text).not.toContain('layout_unset');
+    expect(r.text).not.toContain('/srv/secret');
   });
 });
