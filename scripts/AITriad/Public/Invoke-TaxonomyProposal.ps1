@@ -74,6 +74,8 @@ function Invoke-TaxonomyProposal {
         Write-Fail "Repo root not found: $RepoRoot"
         throw "Repo root not found: $RepoRoot"
     }
+    # The topic the proposals are for (t/2975), read strictly and BEFORE the paid model call: a broken topic.json must not cost a call and then lose the answer.
+    $TopicId = [string](Get-AITriadTopicManifest -DataRoot (Get-DataRoot))['topic']['id']
 
     if (-not $DryRun -and -not $WhatIfPreference) {
         $ApiKey = Resolve-TaxonomyProposalApiKey -Model $Model -ApiKey $ApiKey
@@ -161,6 +163,6 @@ function Invoke-TaxonomyProposal {
     Write-OK "$ProposalCount proposal(s) after validation"
 
     # ── 9–10. Write the proposal file and print the summary (the gate above already passed) ──
-    $OutputFile = Save-TaxonomyProposalFile -RepoRoot $RepoRoot -OutputFile $OutputFile -Model $Model -HealthData $HealthData -Proposals $ProposalObject.proposals
+    $OutputFile = Save-TaxonomyProposalFile -RepoRoot $RepoRoot -OutputFile $OutputFile -Model $Model -TopicId $TopicId -HealthData $HealthData -Proposals $ProposalObject.proposals
     Show-TaxonomyProposalSummary -Proposals $ProposalObject.proposals -Model $Model -HealthData $HealthData -ProposalCount $ProposalCount -OutputFile $OutputFile
 }
