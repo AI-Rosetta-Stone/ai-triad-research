@@ -37,30 +37,41 @@ function getLoopDelay(): IntervalHistogram {
 
 // Separate RECENT-WINDOW histogram for the load-shed decision (t/2914 item 1).
 // `loopDelay` above is lifetime — good for the t/2904 trend log, but a weak freeze
-// *trigger*: a current freeze barely moves a mean taken since process start. The
-// shed decision reads THIS histogram's max and resets it on every read, so each
-// decision sees only the delay accrued since the previous embedding request, and
-// gates on the max (a freeze spikes the max, not the average). Kept separate so
-// resetting it never perturbs the obs snapshot.
-let shedLoopDelay: IntervalHistogram | undefined;
-function getShedLoopDelay(): IntervalHistogram {
-  if (!shedLoopDelay) {
-    shedLoopDelay = monitorEventLoopDelay({ resolution: 20 });
-    shedLoopDelay.enable();
-  }
-  return shedLoopDelay;
+// *trigger*: a current freeze barely moves a mean taken since process start.
+//
+// t/2985: the window is a fixed TIME, not "since the previous embedding request": on a quiet replica one stall a minute old refused the next request. A timer closes a
+// sample every SHED_WINDOW_SAMPLE_MS and only the timer resets the histogram; a decision reads the larger of the last closed sample and the running one, so it sees the
+// last one to two samples (5 to 10 s) however far apart requests are, and two requests in the same freeze both see it. A loop frozen for longer than a sample still
+// shows: the stall is in the running histogram, or in the sample the late timer closes. Kept separate so resetting it never perturbs the obs snapshot.
+export const SHED_WINDOW_SAMPLE_MS = 5_000;
+// A stall stays in the window for up to two samples, so a stall refusal asks the client to come back after both (plus the timer's drift), or its one retry is refused too.
+const STALL_RETRY_AFTER_MS = 2 * SHED_WINDOW_SAMPLE_MS + 1_000;
+
+/** The part of the histogram the window uses (`max` in NANOSECONDS), an argument so a test can hand it stalls at chosen times. */
+export interface DelayHistogram { readonly max: number; reset(): void }
+
+/** A look-back over `hist`: returns the reader of the largest delay (ms) in the last closed sample and the running one. Reading resets nothing. */
+export function createStallWindow(hist: DelayHistogram, sampleMs: number = SHED_WINDOW_SAMPLE_MS): () => number {
+  let previousMs = 0;
+  const runningMs = (): number => (Number.isFinite(hist.max) ? hist.max / NS_PER_MS : 0);
+  setInterval(() => { previousMs = runningMs(); hist.reset(); }, sampleMs).unref();
+  return () => Math.max(previousMs, runningMs());
 }
 
+let recentStall: (() => number) | undefined;
+
 /**
- * Max event-loop delay (ms) since the previous call, then reset the window.
- * Recent-window signal for the shed decision (t/2914 item 1) — distinct from the
- * lifetime obs value in `embeddingLoadSnapshot()`. NaN before the first sample → 0.
+ * Max event-loop delay (ms) over the recent window (t/2914 item 1, t/2985) — the shed
+ * decision's signal, distinct from the lifetime obs value in `embeddingLoadSnapshot()`.
+ * NaN before the first sample → 0. The histogram and its timer start on first use.
  */
 export function readRecentLoopDelayMaxMs(): number {
-  const d = getShedLoopDelay();
-  const maxMs = Number.isFinite(d.max) ? d.max / NS_PER_MS : 0;
-  d.reset();
-  return maxMs;
+  if (!recentStall) {
+    const hist = monitorEventLoopDelay({ resolution: 20 });
+    hist.enable();
+    recentStall = createStallWindow(hist);
+  }
+  return recentStall();
 }
 
 let inFlight = 0;
@@ -121,7 +132,7 @@ export function embeddingLoadSnapshot(): EmbeddingLoadSnapshot {
 //     parallel 702-item computes), OR
 //   - recent-window MAX event-loop delay > a threshold (the DIRECT pre-liveness-
 //     miss signal, robust regardless of count — the mechanism this incident hit).
-//     Windowed max, reset each read, NOT the lifetime mean — a current freeze
+//     Max over a fixed recent window (t/2985), NOT the lifetime mean — a current freeze
 //     barely moves a since-process-start mean, so it would rarely trip (t/2914 item 1).
 //
 // Gate promotion (warn-first): ships in WARN mode — the route LOGS "would shed"
@@ -171,7 +182,7 @@ export interface LoadShedInput {
   mode: LoadShedMode;
   /** In-flight OTHER embedding computes at decision time. */
   inFlight: number;
-  /** Recent-window MAX event-loop delay (ms) since the last decision. */
+  /** Recent-window MAX event-loop delay (ms). */
   loopMaxMs: number;
   /** Shed when inFlight >= this. */
   cap: number;
@@ -198,7 +209,7 @@ export function decideLoadShed(input: LoadShedInput): LoadShedDecision {
     shed,
     mode,
     reason,
-    retryAfterMs,
+    retryAfterMs: reason === 'event_loop_delay' ? Math.max(retryAfterMs, STALL_RETRY_AFTER_MS) : retryAfterMs,
     in_flight: inFlight,
     event_loop_delay_max_ms: Math.round(loopMaxMs * 10) / 10,
   };
@@ -212,9 +223,9 @@ export function decideLoadShed(input: LoadShedInput): LoadShedDecision {
  *     Raised 2→4 (t/3078): prod evidence showed in_flight 0–1 under real load, so
  *     cap=2 had untested FP risk for concurrent multi-user sessions.
  *   EMBEDDINGS_LOOP_SHED_MS    (default 250) — shed when recent-window MAX loop delay > this.
- *   EMBEDDINGS_RETRY_AFTER_MS  (default 2000)
+ *   EMBEDDINGS_RETRY_AFTER_MS  (default 2000; a stall refusal waits at least 11 s, past the window, t/2985)
  *   EMBEDDINGS_LOAD_SHED_MODE  (default block) — kill switch: set to 'warn' to revert.
- * Reading the shed signal RESETS its recent window.
+ * Reading the shed signal resets nothing (t/2985).
  */
 export function evaluateEmbeddingLoadShed(): LoadShedDecision {
   return decideLoadShed({

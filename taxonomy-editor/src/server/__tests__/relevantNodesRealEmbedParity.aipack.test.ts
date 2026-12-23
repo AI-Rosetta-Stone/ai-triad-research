@@ -29,7 +29,7 @@
 // CI-safe: skipIf the data root / debate fixture is absent (CI has neither → skips). Run locally with
 // the real data root to capture the GV evidence: `npx vitest run src/server/__tests__/relevantNodesRealEmbedParity.test.ts`.
 
-import { describe, it, expect } from 'vitest';
+import { it, expect, vi, beforeAll, afterAll } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
 
 import { registerRelevantNodesRoutes } from '../routes/relevantNodes.js';
@@ -94,7 +94,11 @@ function synthForAssembly(synth: Record<string, { pov: string; vectors: number[]
   return out;
 }
 
-describeAiPack('POST /api/taxonomy/relevant-nodes — REAL-embed parity capture (t/3258 T3, TL GV)', () => {
+describeAiPack('POST /api/taxonomy/relevant-nodes — REAL-embed parity capture (t/3258 T3, TL GV)', (dataRoot) => {
+  // the server reads the SAME data the helper found: in a worktree the helper's fallback finds it and the server's own lookup does not
+  beforeAll(() => { vi.stubEnv('AI_TRIAD_DATA_ROOT', dataRoot); });
+  afterAll(() => { vi.unstubAllEnvs(); });
+
   it('endpoint (A) === client-local selection (B) on an AN-claim debate — order-preserving, exact scores, >0 nodes', async () => {
     // ── The debate state, IDENTICAL for A and B (mirrors getRelevantTaxonomyContext's assembly) ──
     const anClaimEmbeddings: ANClaimInput[] = await Promise.all(CLAIMS.map(async (c) => ({ ...c, vector: await ai.computeQueryEmbedding(c.text) })));

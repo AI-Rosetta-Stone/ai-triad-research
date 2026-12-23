@@ -641,6 +641,9 @@ function refuseBadEmbeddingBatch(res: http.ServerResponse, texts: string[], ids:
 }
 
 /** POST /api/embeddings/compute: the load-shed decision. True when it answered 503 (block mode); warn mode only logs and the call proceeds. */
+/** t/2985: the value the shed DECIDED on, under its own name (`event_loop_delay_max_ms` in the same line is the lifetime max). */
+const shedSignal = (d: { event_loop_delay_max_ms: number }): { shed_window_delay_max_ms: number } => ({ shed_window_delay_max_ms: d.event_loop_delay_max_ms });
+
 function shedEmbeddingCompute(res: http.ServerResponse): boolean {
   // t/2905: load-shed to prevent the GC event-loop freeze that SIGKILL'd the
   // container. Sheds when in-flight computes hit the concurrency cap OR the
@@ -650,12 +653,12 @@ function shedEmbeddingCompute(res: http.ServerResponse): boolean {
   const shedDecision = evaluateEmbeddingLoadShed();
   if (shedDecision.shed) {
     if (shedDecision.mode === 'block') {
-      log.api.warn({ ...embeddingLoadSnapshot(), reason: shedDecision.reason }, 'embeddings.compute: load-shed 503');
+      log.api.warn({ ...embeddingLoadSnapshot(), ...shedSignal(shedDecision), reason: shedDecision.reason }, 'embeddings.compute: load-shed 503');
       res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': String(Math.ceil(shedDecision.retryAfterMs / 1000)) });
       res.end(JSON.stringify({ error: 'Embedding service is at capacity; retry shortly.', retryable: true, reason: shedDecision.reason, retryAfterMs: shedDecision.retryAfterMs }));
       return true;
     }
-    log.api.warn({ ...embeddingLoadSnapshot(), reason: shedDecision.reason }, 'embeddings.compute: WOULD load-shed (warn-first; not blocking)');
+    log.api.warn({ ...embeddingLoadSnapshot(), ...shedSignal(shedDecision), reason: shedDecision.reason }, 'embeddings.compute: WOULD load-shed (warn-first; not blocking)');
   }
   return false;
 }
