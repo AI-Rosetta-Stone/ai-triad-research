@@ -37,7 +37,7 @@ export function loginHeroFor(topic: TopicContext | null): LoginHero {
   if (topic === null || String(topic.id) === BUILTIN_AI_MANIFEST.topic.id) return aiHero();
   const lines = topic.intro.voices ?? {};
   const voices = topic.camps.flatMap((c, i) => {
-    const line = lines[c.key];
+    const line = Object.hasOwn(lines, c.key) ? lines[c.key] : undefined; // a camp keyed like an Object member (`constructor`) reads nothing inherited
     return line === undefined ? [] : [{ short: c.prefix, label: c.label, line, color: c.color, animation: `fadeIn 150ms ease-out ${370 + 120 * i}ms both` }];
   });
   return { ...(topic.intro.sampleQuestion === undefined ? {} : { question: topic.intro.sampleQuestion }), voices };

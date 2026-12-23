@@ -42,6 +42,12 @@ describe('the sign-in page specimen follows the default topic (t/2761)', () => {
     expect(html).not.toMatch(AI_TEXT);
   });
 
+  it('a camp keyed like an Object member, with no pack voice for it, shows no voice and does not break the page (Security, #8333)', () => {
+    const t = energy();
+    setDefaultTopicLayout({ ...t, camps: t.camps.map((c, i) => (i === 0 ? { ...c, key: 'constructor' } : c)) } as TopicContext);
+    expect(specimen(buildLoginPage(true))).not.toContain('class="voice ');
+  });
+
   it('a required layout that is not read yet shows no specimen copy, never the AI one', () => {
     requireDefaultTopicLayout();
     const html = specimen(buildLoginPage(true));
@@ -61,6 +67,9 @@ describe('llms.txt describes the default topic (t/2761)', () => {
     const text = buildLlmsTxt(t.camps, { id: String(t.id), name: t.name, summary: t.summary });
     expect(text).toContain(`> ${t.name}: ${t.summary}`);
     expect(text).toContain('> Perspectives: Utilities and Regulators');
+    // the node-id paragraph is rewritten by matching the AI template: a positive assertion, so a template edit cannot silently stop matching (Quality, #8333)
+    expect(text).toContain('where `pov` is one of `utl` (Utilities), `reg` (Regulators), or `cc` (Cross-cutting), and `category`');
+    expect(text).toContain('saved multi-agent debate runs');
     expect(text).not.toMatch(AI_TEXT);
   });
 });
