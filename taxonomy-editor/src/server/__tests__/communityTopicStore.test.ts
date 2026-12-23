@@ -16,6 +16,8 @@ import { communityDebatesDir, submissionsDir } from '../community/communityPaths
 import { TOPIC_PATH_ESCAPE } from '../storage/topicPaths.js';
 import { log } from '../logger.js';
 import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
+import { loadCommunityGlossary } from '../community/communityGlossary.js';
+import { communityGlossaryScope } from '../community/communityTopicStore.js';
 import { loadCommunityItem, listCommunityChats } from '../community/communityRead.js';
 import { nonAiTopicContext } from './nonAiTopicContext.js';
 
@@ -120,5 +122,20 @@ describe('the unconfigured fallback (TL #8303 review)', () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(() => communityStoreScope('energy', 'chats')).toThrow(/not configured/);
     warn.mockRestore();
+  });
+});
+
+describe('the admin glossary file is per topic and private (t/2176 PR 2)', () => {
+  it('a topic reads its own admin file from community-glossary, not the published kind and not another topic', async () => {
+    const energy = nonAiTopicContext({ id: 'energy' });
+    const items = communityStoreScope('energy', 'debates');
+    await items.backend.writeFile(items.file('debate-d1.json'), JSON.stringify({ id: 'd1', transcript: [], community_metadata: null }));
+    const g = communityGlossaryScope('energy');
+    expect(g.dir).toBe('community-glossary/energy/debates');
+    await g.backend.writeFile(`${g.dir}/debate-d1-glossary.json`, JSON.stringify({ schema_version: 1, debate_id: 'd1', _saveVersion: 3, entries: [{ id: 'g1', term: 'grid', definition: 'x', aliases: [] }] }));
+    const body = await loadCommunityGlossary('d1', { forAdmin: true }, energy);
+    expect(body).toMatchObject({ version: 3, admin: [{ id: 'g1', term: 'grid' }] });
+    expect(await communityGlossaryScope('energy-policy').backend.listDirectory('community-glossary/energy-policy/debates')).toEqual([]);
+    expect(await items.backend.listDirectory(items.dir)).toEqual(['debate-d1.json']);
   });
 });

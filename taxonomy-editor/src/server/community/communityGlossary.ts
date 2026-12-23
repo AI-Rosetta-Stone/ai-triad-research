@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
+import { assertSafeId } from '../storage/fileIO.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { readGlossaryFile } from '../storage/debateStore.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
-import { loadCommunityItem, communityDirAndPrefix } from './community.js';
+import { loadCommunityItem } from './community.js';
+import { communityGlossaryScope } from './communityTopicStore.js';
 import type { DebateGlossaryEntry } from '../../../../lib/debate/debateGlossary.js';
 import { mergeGlossaryLayers, type GlossaryLayerEntry } from '../../../../lib/debate/glossaryLayers.js';
 import { log } from '../logger.js';
@@ -60,7 +61,8 @@ async function loadCommunityGlossaryLayers(id: string, opts: { forAdmin?: boolea
   let file: { entries?: unknown; _saveVersion?: number };
   try {
     // forAdmin: false strips approved_by and updated_by at the store; the projection below narrows again (defence in depth).
-    file = await readGlossaryFile(strictReader(getUserContentBackend()), communityDirAndPrefix('debates').dir, id, { forAdmin: opts.forAdmin === true });
+    const scope = communityGlossaryScope(topic.id); // t/2176: the topic's own admin file; the default topic's is beside the items, as before
+    file = await readGlossaryFile(strictReader(scope.backend), scope.dir, id, { forAdmin: opts.forAdmin === true });
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'community', level: 'error',

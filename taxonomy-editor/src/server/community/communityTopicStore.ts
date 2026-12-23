@@ -77,6 +77,16 @@ function unconfigured(topicId: string): ActionableError {
   });
 }
 
+/** Where one topic keeps the admin glossary files (`debate-<id>-glossary.json`, read with `readGlossaryFile(backend, dir, id)`). The default topic keeps them beside
+ *  the items; any other topic keeps them in the PRIVATE kind `community-glossary`, never `community-published`: the file holds admin ids (t/2161#24, t/2176). */
+export function communityGlossaryScope(topicId: string): { readonly isDefault: boolean; readonly backend: StorageBackend; readonly dir: string } {
+  if (topicId === config.defaultTopicId) {
+    const { backend, dir } = communityStoreScope(topicId, 'debates');
+    return { isDefault: true, backend, dir };
+  }
+  return { isDefault: false, backend: config.blobs.get(topicId, 'community-glossary'), dir: resolveTopicPath('community-glossary', topicId, 'debates') };
+}
+
 /** The scope of `collection` for `topicId`. A non-default topic never resolves against the default topic's directories or backend. */
 export function communityStoreScope(topicId: string, collection: CommunityCollection): CommunityStoreScope {
   const cfg = config;
