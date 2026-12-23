@@ -12,15 +12,15 @@
  * Parity with dup.py, checked by hand on debate 220842bf: 645 sentences, 35 pairs, 17 unattributed (5.43 per 100), the same counts the script prints.
  */
 
-import { POVER_INFO } from './types.js';
-
 export const RESTATEMENT_COSINE = 0.6;
 const MIN_SENTENCE_WORDS = 6;
 const NON_CAMP = new Set(['user', 'system', 'moderator']);
 const STOP = new Set('the a an of to and in is are be that this it as for on with by or not but at from we they their our can will would should if than then so any all one two more most also has have had been was were which who what when where into over out up no do does'.split(' '));
-/** CL's marker regex: a camp name, or 'already', 'as <few words> said/noted/argued', 'agree'. */
-const CAMP_NAMES = Object.keys(POVER_INFO).filter(id => id !== 'user').join('|');
-const ATTRIBUTION = new RegExp(`(${CAMP_NAMES})|\\b(already|as .{0,30} (said|noted|argued)|agree)`, 'i');
+/** CL's marker regex: a camp name of the debate's topic (t/2879), or 'already', 'as <few words> said/noted/argued', 'agree'. */
+function attributionMarker(campKeys: readonly string[]): RegExp {
+  const names = campKeys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return new RegExp(`(${names})|\\b(already|as .{0,30} (said|noted|argued)|agree)`, 'i');
+}
 
 /** `metadata.difference_check` marks an answer to the difference-check question (t/2346): it restates by design, so the measure skips it (Comp-Linguist p/183#252). */
 export interface RestatementEntry { speaker: string; type: string; content?: string; metadata?: Record<string, unknown> }
@@ -94,7 +94,8 @@ function laterSharing(s: Sent, i: number, index: ReadonlyMap<string, number[]>):
   return [...later].sort((x, y) => x - y);
 }
 
-function counted(transcript: readonly RestatementEntry[], refined: boolean): { sentences: number; found: RestatementPair[] } {
+function counted(transcript: readonly RestatementEntry[], campKeys: readonly string[], refined: boolean): { sentences: number; found: RestatementPair[] } {
+  const marker = attributionMarker(campKeys);
   const all: Sent[] = [];
   transcript.forEach((e, turn) => {
     if ((e.type !== 'statement' && e.type !== 'opening') || NON_CAMP.has(e.speaker) || !e.content || e.metadata?.difference_check === true) return;
@@ -110,7 +111,7 @@ function counted(transcript: readonly RestatementEntry[], refined: boolean): { s
       const cos = cosine(a.v, b.v);
       if (cos < RESTATEMENT_COSINE) continue;
       if (refined && skippedByRefinement(a.text, b.text)) continue;
-      found.push({ earlier: a.text, later: b.text, earlierCamp: a.camp, laterCamp: b.camp, cosine: cos, attributed: ATTRIBUTION.test(`${b.prev} ${b.text}`) });
+      found.push({ earlier: a.text, later: b.text, earlierCamp: a.camp, laterCamp: b.camp, cosine: cos, attributed: marker.test(`${b.prev} ${b.text}`) });
     }
   }
   return { sentences: all.length, found };
@@ -121,14 +122,14 @@ function counted(transcript: readonly RestatementEntry[], refined: boolean): { s
  * `refined` is Comp-Linguist's cheap improvement (p/183#283): no split after a citation abbreviation, and a pair is skipped when both sentences share a number, web address or case/statute
  * citation, or when exactly one carries a negation. It is still an INDICATOR ONLY (about half the flagged pairs were real restatement on CL's 24-pair read): never a gate.
  */
-export function restatementMetrics(transcript: readonly RestatementEntry[], opts: { refined?: boolean } = {}): RestatementMetrics {
-  const { sentences, found } = counted(transcript, opts.refined === true);
+export function restatementMetrics(transcript: readonly RestatementEntry[], campKeys: readonly string[], opts: { refined?: boolean } = {}): RestatementMetrics {
+  const { sentences, found } = counted(transcript, campKeys, opts.refined === true);
   const unattributed = found.filter(p => !p.attributed).length;
   const per100 = (n: number): number => (sentences === 0 ? 0 : (100 * n) / sentences);
   return { sentences, pairs: found.length, unattributedPairs: unattributed, cross_camp_restatement_rate: per100(found.length), unattributed_restatement_rate: per100(unattributed) };
 }
 
 /** The pairs behind a rate, for a human to read (the sample Comp-Linguist labels). */
-export function restatementPairs(transcript: readonly RestatementEntry[], opts: { refined?: boolean } = {}): RestatementPair[] {
-  return counted(transcript, opts.refined === true).found;
+export function restatementPairs(transcript: readonly RestatementEntry[], campKeys: readonly string[], opts: { refined?: boolean } = {}): RestatementPair[] {
+  return counted(transcript, campKeys, opts.refined === true).found;
 }

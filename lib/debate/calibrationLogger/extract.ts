@@ -26,6 +26,12 @@ import { computeAgentUtility } from '../agentUtility.js';
 import type { AgentUtility } from '../agentUtility.js';
 import { computeOperationalClosure } from '../operationalClosure.js';
 import { restatementMetrics } from '../restatementMetrics.js';
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
+
+/** The camp names the restatement marker looks for (t/2879): the built-in AI camps, or, for a debate of another topic, the camps it seated. */
+function restatementCampKeys(session: { topic_id?: string; active_povers?: readonly string[] }): readonly string[] {
+  return !session.topic_id || session.topic_id === BUILTIN_AI_CONTEXT.id ? BUILTIN_AI_CONTEXT.campKeys : (session.active_povers ?? []);
+}
 import type { CalibrationDataPoint } from './schema.js';
 import {
   computeUtilizationRates,
@@ -904,7 +910,7 @@ export function extractCalibrationData(
 
     // ── Restatement (t/2345): crude, stipulated; a measure only, nothing gates on it ──
     ...(() => {
-      const r = restatementMetrics(session.transcript);
+      const r = restatementMetrics(session.transcript, restatementCampKeys(session));
       return r.sentences > 0
         ? { cross_camp_restatement_rate: Math.round(r.cross_camp_restatement_rate * 100) / 100, unattributed_restatement_rate: Math.round(r.unattributed_restatement_rate * 100) / 100 }
         : { cross_camp_restatement_rate: null, unattributed_restatement_rate: null };
