@@ -239,9 +239,8 @@ RUN printf '%s  %s\n' \
          759c3cd2b7fe7e93933ad23c4c9181b7396442a2ed746ec7c1d46192c469c46e "$AI_TRIAD_ONNX_MODEL_DIR/model.onnx" \
          da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0 "$AI_TRIAD_ONNX_MODEL_DIR/tokenizer.json" \
          9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3 "$AI_TRIAD_ONNX_MODEL_DIR/tokenizer_config.json" \
-         > /tmp/onnx-model.sha256 \
- && su -s /bin/sh aitriad -c 'sha256sum -c /tmp/onnx-model.sha256' \
- && rm /tmp/onnx-model.sha256
+         > /app/onnx-model.sha256 \
+ && su -s /bin/sh aitriad -c 'sha256sum -c /app/onnx-model.sha256'
 
 # 3. Built artifacts (change on every code edit — LAST for fastest rebuilds)
 # tsc outputs to dist/server/{taxonomy-editor/src/server/,lib/} due to rootDir=../
