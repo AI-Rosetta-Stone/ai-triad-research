@@ -38,7 +38,7 @@ fi
 `;
 
 /** Build a sandbox and run the real script in it. counts/baselines: {ts, ps, py} (number, or 'fail' for the count). */
-function runReport({ now, base, tsBadOutput = false, wrapperJson, tsBaselineJson, contentStderr = false }) {
+function runReport({ now, base, tsBadOutput = false, wrapperJson, tsBaselineJson, contentStderr = false, contentFail = false }) {
   const dir = mkdtempSync(path.join(tmpdir(), 'camp-report-test-'));
   write(path.join(dir, 'lib/eslint-rules/camp-literal-baseline.json'), JSON.stringify(tsBaselineJson ?? { __meta__: { total: base.ts }, 'lib/stub.ts': base.ts })); // t/2085: the report sums the file entries; __meta__.total is kept so the fixture reads the same before and after
   write(path.join(dir, 'tests/baselines/camp-literals.json'), JSON.stringify({ totals: { total: base.ps } }));
@@ -56,9 +56,14 @@ function runReport({ now, base, tsBadOutput = false, wrapperJson, tsBaselineJson
     path.join(dir, 'lib/eslint-rules/count-topic-wrappers.mjs'),
     wj === 'fail' ? 'process.stderr.write("stub wrapper count failed"); process.exit(2);\n' : `console.log(${JSON.stringify(JSON.stringify(wj))});\n`,
   );
-  write(path.join(dir, 'operations/devops/count-content-camp-literals.mjs'), `console.log(JSON.stringify({ total: Number(process.env.CL_CONTENT ?? 100) }));
-`);
-  const bin = path.join(dir, 'bin');
+  write(
+    path.join(dir, 'operations/devops/count-content-camp-literals.mjs'),
+    contentFail
+      ? `process.stderr.write('required content input missing\n'); process.exit(2);`
+      : contentStderr
+        ? `process.stderr.write('[camp-literal-counter] WARN: .git was missing; using the folder walk, which can include untracked files.\n'); console.log(JSON.stringify({ total: Number(process.env.CL_CONTENT ?? 100) }));`
+        : `console.log(JSON.stringify({ total: Number(process.env.CL_CONTENT ?? 100) }));`,
+  );  const bin = path.join(dir, 'bin');
   for (const name of ['pwsh', 'python3']) {
     write(path.join(bin, name), SHIM);
     chmodSync(path.join(bin, name), 0o755);
