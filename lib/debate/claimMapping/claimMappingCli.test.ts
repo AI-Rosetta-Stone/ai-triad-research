@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: the file system or data root is mocked; the AI data is not read
 
 // t/2678: the CLI passes its sources root to the REAL evidence/canonical readers. Model, index and runner
 // collaborators are cut away; the mocked mapNode asks the evidence reader built by main for a real claim.

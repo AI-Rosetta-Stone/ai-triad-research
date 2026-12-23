@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: the file system or data root is mocked; the AI data is not read
 
 // t/492: when an evidence document has no title, the model is given the document id in the title
 // position. That fallback must be visible: one WARN per evidence brief, with a count.

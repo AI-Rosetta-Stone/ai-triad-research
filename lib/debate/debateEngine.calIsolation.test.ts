@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: resolveDataRoot is mocked to a temp folder
 
 // Regression gate: engine respects calibrationDataRoot from DebateConfig (t/2219).
 // When set, the engine's appendCalibrationLog call must use it — not the system-resolved

@@ -1,3 +1,4 @@
+// aipack-exempt: the file system or data root is mocked; the AI data is not read
 /**
  * t/296: DebateEngine's sourceEvidenceIndex getter must read the index from the
  * configured taxonomy_dir (taxonomy/Origin), not the stale taxonomy/ copy, and

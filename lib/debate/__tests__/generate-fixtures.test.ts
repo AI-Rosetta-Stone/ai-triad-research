@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: opt-in fixture generator (RUN_SLOW, live AI calls); skipped in every CI run
 
 // Real-debate fixture generator (t/1162).
 // Runs a flash-lite debate and captures checkpoint state at each lifecycle boundary.
