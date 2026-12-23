@@ -4,8 +4,8 @@
 
 // t/3258 (T3) — REAL-EMBED PARITY CAPTURE (the load-bearing gate before the client flip; TL GV,
 // t/3257#28). This is the belt against the t/3165 fixture≠prod trap that the hash-stub fixture
-// (relevantNodesParity.test.ts) cannot provide: it runs the DIFFERENTIAL on a REAL debate with REAL
-// ONNX embeddings, exercising the AN-claim PRIMARY path (real argument_network embeddings), not the
+// (relevantNodesParity.test.ts) cannot provide: it runs the DIFFERENTIAL over the REAL corpus with REAL
+// ONNX embeddings, exercising the AN-claim PRIMARY path (claim vectors from the same encoder), not the
 // topic-query fallback.
 //
 //   A = POST /api/taxonomy/relevant-nodes (the endpoint, server-side assembly + real ai.* ONNX).
@@ -15,7 +15,7 @@
 //       api.computeQueryEmbedding land (same process, same ONNX binary; the #18 same-backend proof
 //       TL accepted for (a)). So B is a faithful stand-in for the web client's local computation.
 //
-// Both are fed the IDENTICAL real debate state (pov, topic, recentTranscript, session incl. real
+// Both are fed the IDENTICAL debate state (invented here, t/2807) (pov, topic, recentTranscript, session incl. real
 // anClaimEmbeddings). Assertion: order-preserving node+order equality on povNodes/situationNodes,
 // EXACT scores (ONNX is deterministic — no tolerance), >0 nodes selected, provenance passthrough.
 // Divergence = FAIL. This proves the T3 endpoint produces exactly what the client computes locally
@@ -30,8 +30,6 @@
 // the real data root to capture the GV evidence: `npx vitest run src/server/__tests__/relevantNodesRealEmbedParity.test.ts`.
 
 import { describe, it, expect } from 'vitest';
-import fs from 'fs';
-import path from 'path';
 import type { IncomingMessage, ServerResponse } from 'http';
 
 import { registerRelevantNodesRoutes } from '../routes/relevantNodes.js';
@@ -52,9 +50,21 @@ import { describeAiPack } from '../../../../lib/test-support/aiPackData.js';
 
 setDefaultTopicCampPrefixes(BUILTIN_AI_CONTEXT.camps.map((c) => c.prefix)); // what server.ts does at startup (t/1969 S5 (i))
 
-// ── Fixture selection: a real topic-source debate with a populated argument_network (real 384-dim
-// AN-claim embeddings → the PRIMARY scoring path). t/2807: the AI data comes through describeAiPack, so an absent data root is a skip, or a failure under AI_TRIAD_REQUIRE_DATA=1. ──
-const DEBATE_FILE = 'debate-2306fafc-6d5e-4387-beee-f1ecc900b7ce.json';
+// ── The debate is invented here (t/2807): the real one this test read left the public data repository (t/651, user content), and the old file-exists skip hid that.
+// Its AN-claim vectors are computed by the real encoder at run time, so A and B still take the PRIMARY scoring path on genuine 384-dim vectors. The CORPUS is the AI pack's,
+// through describeAiPack: an absent data root is a skip, or a failure under AI_TRIAD_REQUIRE_DATA=1. ──
+const TOPIC = 'Should frontier AI developers be required to pause deployment until independent safety evaluations pass?';
+const TURNS = [
+  'Mandatory pauses would slow the research that makes these systems safer and hand the lead to developers who ignore the rule.',
+  'Deployment before evaluation shifts the risk onto people who never agreed to carry it; the burden of proof belongs with the developer.',
+  'Evaluations are immature, so a pass or fail gate would mostly measure how well a model was trained to the test.',
+  'A staged release with incident reporting gives regulators evidence without stopping useful deployment.',
+];
+const CLAIMS = [
+  { id: 'AN-1', strength: 0.9, text: 'Competitive pressure makes voluntary safety commitments unreliable.' },
+  { id: 'AN-2', strength: 0.7, text: 'Open scientific progress depends on deploying systems and learning from their failures.' },
+  { id: 'AN-3', strength: 0.5, text: 'Current capability evaluations cannot rule out dangerous behaviour after release.' },
+];
 const POV = 'accelerationist';
 const THRESHOLD = 0.45; // the client's default (getRelevantTaxonomyContext), same for A and B.
 
@@ -84,52 +94,16 @@ function synthForAssembly(synth: Record<string, { pov: string; vectors: number[]
   return out;
 }
 
-/** Pick the first string-valued topic representation; content is irrelevant to parity (A and B get the
- *  same string) — it only needs to be a real topic so the topic-query embed is non-degenerate. */
-function extractTopic(debate: Record<string, unknown>): string {
-  const t = debate.topic as Record<string, unknown> | undefined;
-  for (const k of ['final', 'refined', 'original', 'rewritten_topic'] as const) {
-    const v = t?.[k];
-    if (typeof v === 'string' && v.trim()) return v;
-    if (v && typeof v === 'object' && typeof (v as { text?: string }).text === 'string') return (v as { text: string }).text;
-  }
-  return typeof debate.title === 'string' ? debate.title : 'AI policy';
-}
-
-/** Join the last few transcript turns into a recentTranscript string (again, identical for A and B). */
-function extractRecentTranscript(debate: Record<string, unknown>): string {
-  const tr = debate.transcript;
-  if (!Array.isArray(tr)) return '';
-  const texts: string[] = [];
-  for (const turn of tr.slice(-4)) {
-    const s = (turn && typeof turn === 'object')
-      ? ((turn as { text?: string; content?: string; message?: string }).text
-        ?? (turn as { content?: string }).content
-        ?? (turn as { message?: string }).message)
-      : undefined;
-    if (typeof s === 'string' && s.trim()) texts.push(s);
-  }
-  return texts.join('\n\n');
-}
-
-describeAiPack('POST /api/taxonomy/relevant-nodes — REAL-embed parity capture (t/3258 T3, TL GV)', (dataRoot) => {
-  it('endpoint (A) === client-local selection (B) on a real AN-claim debate — order-preserving, exact scores, >0 nodes', async () => {
-    const debate = JSON.parse(fs.readFileSync(path.join(dataRoot, 'debates', DEBATE_FILE), 'utf-8')) as Record<string, unknown>;
-
-    // ── Real debate state, IDENTICAL for A and B (mirrors getRelevantTaxonomyContext's assembly) ──
-    const anNodes = ((debate.argument_network as { nodes?: unknown[] } | undefined)?.nodes ?? []) as Array<{
-      id: string; embedding?: number[]; computed_strength?: number; text?: string;
-    }>;
-    const anClaimEmbeddings: ANClaimInput[] = anNodes
-      .filter(n => Array.isArray(n.embedding) && n.embedding.length > 0)
-      .map(n => ({ id: n.id, vector: n.embedding!, strength: n.computed_strength as number, text: n.text }));
-    const lineageFrame = (debate.topic as { critique?: { lineage_frame?: { cluster_id: string; label?: string }[] } } | undefined)
-      ?.critique?.lineage_frame;
-    const sourceType = debate.source_type as string | undefined;
-    const excludeGreatestHits = !!debate.exclude_greatest_hits;
-    const greatestHitsList = excludeGreatestHits ? [] : undefined;
-    const topic = extractTopic(debate);
-    const recentTranscript = extractRecentTranscript(debate);
+describeAiPack('POST /api/taxonomy/relevant-nodes — REAL-embed parity capture (t/3258 T3, TL GV)', () => {
+  it('endpoint (A) === client-local selection (B) on an AN-claim debate — order-preserving, exact scores, >0 nodes', async () => {
+    // ── The debate state, IDENTICAL for A and B (mirrors getRelevantTaxonomyContext's assembly) ──
+    const anClaimEmbeddings: ANClaimInput[] = await Promise.all(CLAIMS.map(async (c) => ({ ...c, vector: await ai.computeQueryEmbedding(c.text) })));
+    const lineageFrame = undefined;
+    const sourceType = 'topic';
+    const excludeGreatestHits = false;
+    const greatestHitsList = undefined;
+    const topic = TOPIC;
+    const recentTranscript = TURNS.join('\n\n');
     const session = { anClaimEmbeddings, lineageFrame, sourceType, excludeGreatestHits, greatestHitsList };
     const params = { pov: POV, topic, recentTranscript, threshold: THRESHOLD };
 
@@ -195,7 +169,7 @@ describeAiPack('POST /api/taxonomy/relevant-nodes — REAL-embed parity capture 
 
     // Capture evidence for the GV.
     const anBacked = Object.values(B.nodeSourceMap).filter(s => (s as { source?: string }).source === 'an').length;
-    console.log(`[t3258-parity] A===B ✓ debate=${DEBATE_FILE} pov=${POV} anClaims=${anClaimEmbeddings.length} ` +
+    console.log(`[t3258-parity] A===B ✓ pov=${POV} anClaims=${anClaimEmbeddings.length} ` +
       `selected: pov=${A.povNodes.length} sit=${A.situationNodes.length} an-scored-nodes=${anBacked} ` +
       `topScore=${A.povNodes[0]?.score?.toFixed(6) ?? 'n/a'}`);
   }, 120_000);
