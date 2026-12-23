@@ -33,7 +33,7 @@ import { triggerManualDump } from '../../../lib/flightRecorderInit';
 import { generateId, nowISO, stripCodeFences, parseAIJson, parseAtMention, formatRecentTranscript, parsePoverResponse, hashString, looksTruncated, defaultGraphAttributes } from '@lib/debate/helpers';
 import { getMoveName, SUPPORT_MOVES } from '@lib/debate/helpers';
 import { formatTaxonomyContext } from '../../../utils/taxonomyContext';
-import { debatePolicyQuery } from '../../../utils/debatePolicyQuery'; // t/2892: the topic the policy list is ranked against
+import { desktopPolicyOptions } from '../../../utils/desktopPolicyRank'; // t/2895: ranks the policy list as the engine does
 import { formatArgumentNetworkContext, formatCommitments, formatEstablishedPoints, updateUnansweredLedger, formatConcessionCandidatesHint, computeClaimTaxonomyAttribution } from '../../../prompts/argumentNetwork';
 import { formatVocabularyContext } from '@lib/debate/vocabularyContext';
 import {
@@ -968,13 +968,13 @@ function buildPtConcessionHint(activeDebate: DebateSession, responderPover: _AiP
 }
 
 /** Build the prompt-context blocks for a responder's post-termination turn. */
-function buildPostTerminationContextBlocks(
+async function buildPostTerminationContextBlocks(
   activeDebate: DebateSession,
   responderPover: _AiPover,
   info: typeof POVER_INFO[_AiPover],
   ctx: Awaited<ReturnType<typeof getRelevantTaxonomyContext>>,
   get: _Get,
-): { commitBlock: string; establishedBlock: string; edgeBlock: string; concessionHint: string; taxonomyBlock: string } {
+): Promise<{ commitBlock: string; establishedBlock: string; edgeBlock: string; concessionHint: string; taxonomyBlock: string }> {
   const speakerClaims = (activeDebate.argument_network?.nodes || []).filter(n => n.speaker === responderPover);
   const commitBlock = formatCommitments(
     activeDebate.commitments?.[responderPover] || { asserted: [], conceded: [], challenged: [] },
@@ -990,7 +990,7 @@ function buildPostTerminationContextBlocks(
   const crVocabBlock = crVocab
     ? '\n' + formatVocabularyContext({ pov: info.pov, standardizedTerms: crVocab.standardized, colloquialTerms: crVocab.colloquial })
     : '';
-  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, { policyQuery: debatePolicyQuery(activeDebate) }) + crVocabBlock;
+  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, await desktopPolicyOptions(activeDebate, ctx)) + crVocabBlock;
   return { commitBlock, establishedBlock, edgeBlock, concessionHint, taxonomyBlock };
 }
 
@@ -1009,7 +1009,7 @@ export async function buildPostTerminationPipelineInput(
   get: _Get,
   round: number,
 ): Promise<{ pipelineInput: TurnPipelineInput; taxonomyBlock: string; commitBlock: string }> {
-  const { commitBlock, establishedBlock, edgeBlock, concessionHint, taxonomyBlock } = buildPostTerminationContextBlocks(activeDebate, responderPover, info, ctx, get);
+  const { commitBlock, establishedBlock, edgeBlock, concessionHint, taxonomyBlock } = await buildPostTerminationContextBlocks(activeDebate, responderPover, info, ctx, get);
   const crDocAnalysis = activeDebate.document_analysis;
   const priorMoves = activeDebate.transcript
     .filter(e => e.speaker === responderPover && e.metadata)
@@ -1205,7 +1205,7 @@ export async function buildTurnPipelineContext(responderPover: _ModResult['respo
   const crVocabBlock = crVocab
     ? '\n' + formatVocabularyContext({ pov: info.pov, standardizedTerms: crVocab.standardized, colloquialTerms: crVocab.colloquial })
     : '';
-  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, { policyQuery: debatePolicyQuery(activeDebate) }) + crVocabBlock;
+  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, await desktopPolicyOptions(activeDebate, ctx)) + crVocabBlock;
   const crDocAnalysis = activeDebate.document_analysis;
 
   const priorMoves = activeDebate.transcript

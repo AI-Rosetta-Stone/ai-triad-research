@@ -615,6 +615,8 @@ export interface ContextInjectionManifest {
   vulnerabilityCount: number;
   policyCount: number;
   totalTokenEstimate: number;
+  /** t/2895: which rank this turn's policy list used, and how many policies had no usable vector. */
+  policy_ranking?: import('./policySelect.js').PolicyRankingRecord;
   /** Relevance scores for injected POV nodes (for calibration variance analysis). */
   nodeScores?: number[];
   /** Whether embedding or lexical fallback scoring was used. */

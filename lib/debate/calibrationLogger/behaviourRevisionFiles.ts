@@ -58,6 +58,8 @@ export function getBehaviourFiles(): string[] {
     ...tsFiles(path.join(debateDir, 'prompts')),
     ...tsFiles(path.join(debateDir, 'turnPipeline')),
     ...soulDocJsonFiles(path.join(debateDir, 'soul-docs')),
+    // t/2895: flags and thresholds a debate reads at runtime (metadata keys are not hashed, see genBehaviourRevision).
+    path.join(debateDir, 'calibration-config.json'),
     path.join(debateDir, 'convergenceSignals.ts'),
     path.join(debateDir, 'phaseTransitions.ts'),
     path.join(debateDir, 'cruxResolution.ts'),
@@ -68,6 +70,7 @@ export function getBehaviourFiles(): string[] {
     // t/2928: the verified-source list shown to the drafter.
     path.join(debateDir, 'citationResolution.ts'),
     path.join(debateDir, 'policySelect.ts'),
+    path.join(debateDir, 'policyRanker.ts'),
     path.join(debateDir, 'taxonomyContext.ts'),
     path.join(debateDir, 'debateEngine', 'modelResolution.ts'),
     // Cross-package: taxonomy-editor model config (debate engine reads this at runtime).

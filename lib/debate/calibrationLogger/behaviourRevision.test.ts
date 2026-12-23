@@ -149,7 +149,7 @@ describe('computeBehaviourRevision', () => {
   it('comment-only edit to a listed file produces the same revision', () => {
     // Simulate a comment-only edit by swapping a comment in the first file.
     const files = getBehaviourFiles();
-    const firstFile = files[0];
+    const firstFile = files.find(f => f.endsWith('.ts')) as string; // the edits below are TypeScript
     const originalContent = readFileSync(firstFile, 'utf-8');
 
     const withCommentEdited = originalContent + '\n// Added trailing comment\n';
@@ -171,7 +171,7 @@ describe('computeBehaviourRevision', () => {
 
   it('code edit to a listed file produces a different revision', () => {
     const files = getBehaviourFiles();
-    const firstFile = files[0];
+    const firstFile = files.find(f => f.endsWith('.ts')) as string; // the edits below are TypeScript
     const originalContent = readFileSync(firstFile, 'utf-8');
 
     const withCodeEdited = originalContent + '\nexport const _BEHAVIOUR_REVISION_TEST_SENTINEL = 1;\n';
@@ -342,3 +342,21 @@ describe('fixedConfigKey integration', () => {
     expect(fixedConfigKey(withRevA)).toBe('abc|1.0|test-model||aaaaaaaaaaaa');
   });
 });
+
+describe('calibration-config.json in the revision (t/2895)', () => {
+  const file = getBehaviourFiles().find(f => f.endsWith('calibration-config.json')) as string;
+  const config = JSON.parse(readFileSync(file, 'utf-8'));
+  const revisionWith = (change: (c: typeof config) => void) => {
+    const copy = structuredClone(config);
+    change(copy);
+    return computeBehaviourRevision([file], () => JSON.stringify(copy));
+  };
+  const base = revisionWith(() => undefined);
+  it('flipping the policy rank flag moves the revision', () => {
+    expect(revisionWith(c => { c.network.policy_rank_embedding_enabled = c.network.policy_rank_embedding_enabled ? 0 : 1; })).not.toBe(base);
+  });
+  it('a descriptive key does not', () => {
+    expect(revisionWith(c => { c.status = 'reworded'; c.evaluator._doc = 'reworded'; })).toBe(base);
+  });
+});
+

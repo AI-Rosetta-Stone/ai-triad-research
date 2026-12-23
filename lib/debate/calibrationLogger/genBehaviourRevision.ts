@@ -95,9 +95,18 @@ export function lfNormalize(source: string): string {
   return source.replace(/\r\n?/g, '\n');
 }
 
+/** Keys of calibration-config.json that only describe it. Everything else is hashed, so a new key counts unless it is added here. */
+const CALIBRATION_METADATA_KEYS = new Set(['status', 'calibrated_with_prompt_version', 'argumentative_saturation_provenance', '_doc']);
+
+/** t/2895: the calibration values change what a debate does (a flag flip must move the revision); their descriptions do not. */
+function normalizeCalibrationConfig(source: string): string {
+  return JSON.stringify(sortKeys(JSON.parse(source, (key, value) => (CALIBRATION_METADATA_KEYS.has(key) ? undefined : value))));
+}
+
 /** Normalize a behaviour file by type: .json is canonicalised, everything else goes through the TS scanner. Line endings are LF-normalised first. */
 export function normalizeFile(file: string, source: string): string {
   const text = lfNormalize(source);
+  if (path.basename(file) === 'calibration-config.json') return normalizeCalibrationConfig(text);
   return file.endsWith('.json') ? normalizeJson(text) : normalizeSource(text);
 }
 
