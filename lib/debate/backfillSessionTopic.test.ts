@@ -1,5 +1,6 @@
 // t/2937: the two debate backfills check each saved debate's own topic; one of another topic is skipped and writes nothing.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -48,7 +49,7 @@ describe('runBackfill and a saved debate of another topic', () => {
 
 describe('backfill-evidence-qbaf (source pin: its main() runs on import)', () => {
   it('checks each session\'s topic before touching it', () => {
-    const src = fs.readFileSync(new URL('./backfill-evidence-qbaf.ts', import.meta.url), 'utf8');
+    const src = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'backfill-evidence-qbaf.ts'), 'utf8');
     expect(src).toMatch(/checkSessionTopic\(session, BUILTIN_AI_CONTEXT\.id, 'backfill-evidence-qbaf'\)\.ok\) \{[\s\S]*?return null;/);
     expect(src).toMatch(/const session = readAiSession\(filePath, file\);\s*if \(!session\) continue;/);
   });
