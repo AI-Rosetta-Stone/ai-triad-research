@@ -47,7 +47,7 @@ interface FetchRelevantNodesPayload {
 }
 interface FetchClaimAttributionPayload {
   pov: string;
-  claims: { id: string; embedding?: number[]; attribution_embedding?: number[] }[];
+  claims: { id: string; embedding?: number[]; attribution_embedding?: number[]; steelman_of?: string }[];
   topN?: number;
 }
 interface ClaimAttributionResponse {
