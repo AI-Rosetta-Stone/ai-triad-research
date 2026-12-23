@@ -112,6 +112,33 @@ describe('applyReflectionEdit: gates and refusals', () => {
   });
 });
 
+describe('apply once (t/3030)', () => {
+  it('a second approve of the same edit while the first is running is refused and writes once', async () => {
+    seedReflections([edit()]);
+    const apply = () => useDebateStore.getState().applyReflectionEdit('accelerationist', 0);
+    const [first, second] = await Promise.all([apply(), apply()]);
+    expect(first.ok).toBe(true);
+    expect(second).toEqual({ ok: false, error: 'This one is already being applied.' });
+    expect(tax.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('approving an edit that is already approved is refused and writes nothing more', async () => {
+    seedReflections([edit()]);
+    await useDebateStore.getState().applyReflectionEdit('accelerationist', 0);
+    tax.save.mockClear();
+    expect(await useDebateStore.getState().applyReflectionEdit('accelerationist', 0)).toEqual({ ok: false, error: 'This one was already approved or dismissed.' });
+    expect(tax.save).not.toHaveBeenCalled();
+  });
+
+  it('a refused save leaves the edit free to approve again', async () => {
+    seedReflections([edit()]);
+    tax.saveError = 'disk full';
+    expect((await useDebateStore.getState().applyReflectionEdit('accelerationist', 0)).ok).toBe(false);
+    tax.saveError = null;
+    expect((await useDebateStore.getState().applyReflectionEdit('accelerationist', 0)).ok).toBe(true);
+  });
+});
+
 describe('applyReflectionEdit: node writes', () => {
   it('a deprecate with no text prefixes [DEPRECATED] to the current description and keeps the current label', async () => {
     seedReflections([edit({ edit_type: 'deprecate', proposed_label: '', proposed_description: '' })]);

@@ -1338,7 +1338,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
           {reflections.length > 0 && totalPending > 0 && (
             <>
               <button className="btn btn-primary rp-btn-sm" onClick={runApproveAll} disabled={bulkRunning}>
-                Approve All ({totalPending})
+                {bulkRunning ? 'Approving…' : `Approve All (${totalPending})`}
               </button>
               <button className="btn rp-btn-sm" onClick={dismissAll} disabled={bulkRunning}>
                 Dismiss All
