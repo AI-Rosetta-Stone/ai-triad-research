@@ -30,3 +30,19 @@ Describe 'runner.bicep Key Vault role scope (t/2833)' {
         $refs | Should -Be @('patSecret', 'webhookSecretKv')
     }
 }
+
+Describe 'runner.bicep refuses a missing credential (t/2997)' {
+    It 'stores no placeholder text in either secret' {
+        $script:Bicep | Should -Not -Match "value:.*'not-configured'"
+        $script:Bicep | Should -Match '(?s)resource patSecret .*?value: patChecked\b'
+        $script:Bicep | Should -Match '(?s)resource webhookSecretKv .*?value: webhookSecretChecked\b'
+    }
+
+    It 'fails the deploy, only when the runner is enabled, on a webhook secret under 32 characters' {
+        $script:Bicep | Should -Match '(?m)^var webhookSecretChecked = enabled && length\(githubRunnerWebhookSecret\) < 32 \? fail\('
+    }
+
+    It 'fails the deploy, only when the runner is enabled, on an empty or placeholder PAT' {
+        $script:Bicep | Should -Match "(?m)^var patChecked = enabled && \(empty\(githubRunnerPat\) \|\| githubRunnerPat == 'not-configured'\) \? fail\("
+    }
+}
