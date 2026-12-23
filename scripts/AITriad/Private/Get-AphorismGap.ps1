@@ -24,8 +24,9 @@ function Get-AphorismGap {
 
     if (-not $TaxonomyPath) { $TaxonomyPath = Get-TaxonomyDir }
     $Gap = [System.Collections.Generic.List[object]]::new()
-    foreach ($Pov in 'accelerationist', 'safetyist', 'skeptic') {
-        $File = Join-Path $TaxonomyPath "$Pov.json"
+    $PovFiles = Get-TopicPovFileMapForRead -CampsOnly
+    foreach ($Pov in $PovFiles.Keys) {
+        $File = Join-Path $TaxonomyPath $PovFiles[$Pov]
         if (-not (Test-Path -LiteralPath $File)) { continue }
         $Doc = Get-Content -LiteralPath $File -Raw -Encoding UTF8 | ConvertFrom-Json
         if (-not $Doc.PSObject.Properties['nodes']) { continue }

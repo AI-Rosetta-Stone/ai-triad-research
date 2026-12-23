@@ -73,7 +73,7 @@ function Add-SummaryKeyPointCitations {
     $HasPovSummaries = $Summary.PSObject.Properties['pov_summaries'] -and $Summary.pov_summaries
     if (-not $HasPovSummaries) { return $DocKeyPoints }
 
-    foreach ($PovName in @('accelerationist', 'safetyist', 'skeptic')) {
+    foreach ($PovName in @((Get-TopicNodePrefixMap).CampKeys)) {
         $PovData = Get-SummaryField $Summary.pov_summaries $PovName
         if (-not $PovData -or -not $PovData.PSObject.Properties['key_points'] -or -not $PovData.key_points) { continue }
 

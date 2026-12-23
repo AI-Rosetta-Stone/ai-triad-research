@@ -424,7 +424,8 @@ BeforeAll {
         $t = [ordered]@{
             scenario = $S.Name
             host     = $hostLines
-            warnings = @($w | ForEach-Object { [string]$_ })
+            # The fixture root has no topic.json, and the command now reads the topic's camps (t/2798); the reader says so once per root. Not part of these goldens.
+            warnings = @($w | ForEach-Object { [string]$_ } | Where-Object { $_ -notlike 'topic.json not found at*' })
             verbose  = $verbose
             error    = $err
             output   = $output

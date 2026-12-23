@@ -12,16 +12,12 @@ function Get-TaxonomyGraphHealth {
         $script:TaxonomyData and assembles echo-chamber scores, cross-POV connectivity,
         edge orphans, hub concentration, missing cross-POV CONTRADICTS pairs, and
         echo-chamber nodes from the approved edges.
-    .PARAMETER PovNames
-        The 4 POV keys to scan for the node->POV lookup (including 'situations').
     .OUTPUTS
         [System.Collections.Specialized.OrderedDictionary] or $null.
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
-    param(
-        [Parameter(Mandatory)][string[]]$PovNames
-    )
+    param()
 
     Set-StrictMode -Version Latest
 
@@ -37,10 +33,9 @@ function Get-TaxonomyGraphHealth {
     $ApprovedEdges = @($EdgesData.edges | Where-Object { $_.status -eq 'approved' })
 
     $NodePovLookup = @{}
-    foreach ($PovKey in $PovNames) {
-        $Entry = $script:TaxonomyData[$PovKey]
-        if (-not $Entry) { continue }
-        foreach ($Node in $Entry.nodes) { $NodePovLookup[$Node.id] = $PovKey }
+    $Entries = Get-TopicTaxonomyEntryMap
+    foreach ($PovKey in $Entries.Keys) {
+        foreach ($Node in $Entries[$PovKey].nodes) { $NodePovLookup[$Node.id] = $PovKey }
     }
 
     # @() on the array-returning helpers: a zero-result return becomes $null at the call site

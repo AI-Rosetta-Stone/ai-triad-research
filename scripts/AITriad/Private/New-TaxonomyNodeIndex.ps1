@@ -21,11 +21,10 @@ function New-TaxonomyNodeIndex {
     Set-StrictMode -Version Latest
 
     $NodeIndex = @{}
-    $PovNames  = @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    $Entries   = Get-TopicTaxonomyEntryMap
 
-    foreach ($PovKey in $PovNames) {
-        $Entry = $script:TaxonomyData[$PovKey]
-        if (-not $Entry) { continue }
+    foreach ($PovKey in $Entries.Keys) {
+        $Entry = $Entries[$PovKey]
         foreach ($Node in $Entry.nodes) {
             if ($PovKey -eq 'situations') { $NodeCategory = 'Situations' }
             elseif ($Node.PSObject.Properties['category']) { $NodeCategory = $Node.category }

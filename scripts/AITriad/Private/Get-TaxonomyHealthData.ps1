@@ -31,8 +31,6 @@ function Get-TaxonomyHealthData {
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
 
-    $PovNames = @('accelerationist', 'safetyist', 'skeptic', 'situations')
-
     $NodeIndex = New-TaxonomyNodeIndex
     $TaxonomyVersion = Get-TaxonomyVersionString
 
@@ -57,7 +55,7 @@ function Get-TaxonomyHealthData {
     $DensitySignals = @(Get-TaxonomyDensitySignals -NodeIndex $NodeIndex -CoverageBalance $CoverageBalance -UnmappedConcepts $UnmappedSorted)
     $SummaryStatsResult = Get-SummaryLevelStats -SummaryStats $Scan.SummaryStats
 
-    $GraphHealth = if ($GraphMode) { Get-TaxonomyGraphHealth -PovNames $PovNames } else { $null }
+    $GraphHealth = if ($GraphMode) { Get-TaxonomyGraphHealth } else { $null }
 
     return @{
         TaxonomyVersion    = $TaxonomyVersion

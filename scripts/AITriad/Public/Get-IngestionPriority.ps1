@@ -168,12 +168,13 @@ function Get-IngestionPriority {
 
     # --- Coverage imbalance (score 5) ---
     $Categories = @('Beliefs', 'Desires', 'Intentions')
+    $CampKeys   = @((Get-TopicNodePrefixMap).CampKeys)
     foreach ($Cat in $Categories) {
-        $Counts = @(@('accelerationist', 'safetyist', 'skeptic') | ForEach-Object { $Health.CoverageBalance[$_][$Cat] })
+        $Counts = @($CampKeys | ForEach-Object { $Health.CoverageBalance[$_][$Cat] })
         $Min = ($Counts | Measure-Object -Minimum).Minimum
         $Max = ($Counts | Measure-Object -Maximum).Maximum
         if ($Min -gt 0 -and $Max / $Min -gt 2) {
-            $WeakPov = @('accelerationist', 'safetyist', 'skeptic') |
+            $WeakPov = $CampKeys |
                 Where-Object { $Health.CoverageBalance[$_][$Cat] -eq $Min } |
                 Select-Object -First 1
             if ($POV -ne 'all' -and $WeakPov -ne $POV) { continue }

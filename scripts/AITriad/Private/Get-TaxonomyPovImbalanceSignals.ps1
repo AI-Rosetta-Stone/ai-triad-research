@@ -5,7 +5,7 @@ function Get-TaxonomyPovImbalanceSignals {
     <#
     .SYNOPSIS
         TaxoAdapt POV-normalized coverage-imbalance signal: for each category, compares each
-        POV's node count against the MEAN across the 3 POVs (t/3910 extraction from
+        POV's node count against the MEAN across the topic's camps (t/3910 extraction from
         Get-TaxonomyHealthData). A POV below 60% of the mean is under-represented; above 160%
         is over-represented (flagged as a caution against further expansion there).
     .OUTPUTS
@@ -20,7 +20,7 @@ function Get-TaxonomyPovImbalanceSignals {
     Set-StrictMode -Version Latest
 
     $Categories = @('Beliefs', 'Desires', 'Intentions')
-    $PovKeys    = @('accelerationist', 'safetyist', 'skeptic')
+    $PovKeys    = @((Get-TopicNodePrefixMap).CampKeys)
     $Signals = [System.Collections.Generic.List[PSObject]]::new()
 
     foreach ($Cat in $Categories) {
