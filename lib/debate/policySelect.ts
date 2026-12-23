@@ -9,7 +9,7 @@ import { contentWords } from './claimExtractionPipeline/priorClaimsSelector.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { cosineSimilarity } from '../embeddings/similarity.js';
 
-/** `policies` is the list to show; `matched` is how many of its first entries share a content word with the query (the rest are registry-order filler and must not be starred). */
+/** `policies` is the list to show; `matched` is how many of its first entries may be starred: those that share a content word with the query, or, under the embedding rank, those ranked by cosine. The rest are filler. */
 export interface PolicySelection<T> { policies: T[]; matched: number }
 
 /** URLs carry no topic words ("https", the host): the query is the text around them (t/2892, CL 2: 12 of 65 stored topics are URL-only). */
@@ -68,9 +68,11 @@ export function rankPolicyActionsByEmbedding<T extends { id: string; action: str
   vectors: Readonly<Record<string, { vector: number[] } | undefined>>,
   limit: number,
 ): PolicySelection<T> {
-  const embedded = topicVector && topicVector.length > 0 ? registry.filter(p => vectors[p.id]?.vector?.length) : [];
+  // A vector of another length (a 768-d fallback query against 384-d policy vectors) scores 0 everywhere, so it counts as not embedded.
+  const isEmbedded = (p: T): boolean => !!topicVector?.length && vectors[p.id]?.vector?.length === topicVector.length;
+  const embedded = registry.filter(isEmbedded);
   if (embedded.length === 0) {
-    warnFallback(topicVector && topicVector.length > 0 ? 'no policy action has a stored embedding' : 'there is no topic embedding', registry.length, 'embedding rank');
+    warnFallback(topicVector && topicVector.length > 0 ? 'no policy action has a stored embedding of the topic vector\'s length' : 'there is no topic embedding', registry.length, 'embedding rank');
     return selectPolicyActions(registry, query, limit);
   }
   const ranked = embedded
@@ -82,7 +84,7 @@ export function rankPolicyActionsByEmbedding<T extends { id: string; action: str
     warnFallback(`${missing} policy action(s) have no stored embedding and are ranked by word overlap after the embedded ones`, registry.length, 'embedding rank');
   }
   if (top.length < limit && missing > 0) {
-    const rest = selectPolicyActions(registry.filter(p => !vectors[p.id]?.vector?.length), query, limit - top.length);
+    const rest = selectPolicyActions(registry.filter(p => !isEmbedded(p)), query, limit - top.length);
     return { policies: [...top, ...rest.policies], matched: top.length };
   }
   return { policies: top, matched: top.length };

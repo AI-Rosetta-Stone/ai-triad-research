@@ -157,6 +157,11 @@ describe('rankPolicyActionsByEmbedding (t/2895)', () => {
     expect(r.policies[0].id).toBe('pol-b');
     expect(events.some(e => e.level === 'warn' && e.message?.includes('embedding rank'))).toBe(true);
   });
+  it('a topic vector of another length counts as no embedding: word overlap, with a WARN', () => {
+    const r = rankPolicyActionsByEmbedding(reg, 'licensing regime', [1, 0, 0], vec, 1);
+    expect(r.policies[0].id).toBe('pol-b');
+    expect(events.some(e => e.level === 'warn' && e.message?.includes('embedding rank'))).toBe(true);
+  });
   it('WARNs and ranks a policy without a vector after the embedded ones', () => {
     const partial = { 'pol-b': { vector: [1, 0] } };
     const r = rankPolicyActionsByEmbedding(reg, 'retraining workers', [1, 0], partial, 2);
