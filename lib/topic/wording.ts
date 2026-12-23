@@ -170,7 +170,7 @@ export const WORDING_SLOTS: readonly WordingSlotMeta[] = [
   { id: 'reflectionDescriptionExample', kind: 'text', promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate reflection node-revision prompt'] },
   { id: 'campVoice', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'omit', usedBy: ['PowerShell pov-aphorism', 'PowerShell situation-candidates', 'PowerShell policy-actions'] },
   { id: 'campClassificationGuidance', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', usedBy: ['PowerShell metadata-extraction', 'PowerShell pov-summary-system', 'PowerShell pov-summary-chunk-system'] },
-  { id: 'campWorldview', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'omit', usedBy: ['ai-usages.json enrichment.situation-bdi-decomposition ({{camps.worldviews}})'] },
+  { id: 'campWorldview', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', usedBy: ['lib/ai-client and PowerShell UsageRegistry: ai-usages.json enrichment.situation-bdi-decomposition ({{camps.worldviews}})'] },
   { id: 'steelmanVocabulary', kind: 'byKey', keys: 'camps', partial: true, value: 'list', promptInput: false, ifAbsent: 'omit', usedBy: ['lib/debate harvest vocabulary warning'] },
   { id: 'explainerExamples', kind: 'byKey', keys: 'open', partial: true, promptInput: false, pageCopy: true, ifAbsent: 'omit', usedBy: ['renderer fallacy, epistemic-type, rhetorical-strategy and emotional-register tooltips'] },
   { id: 'perspectiveProfiles', kind: 'byKey', keys: 'camps', value: 'profile', promptInput: false, pageCopy: true, ifAbsent: 'omit', usedBy: ['renderer perspective profile dialog, Home strip and perspective card'] },

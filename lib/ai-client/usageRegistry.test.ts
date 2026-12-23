@@ -326,3 +326,24 @@ describe('clearUsageRegistryCache', () => {
     expect(mockReadFileSync.mock.calls.length).toBeGreaterThan(readCount1);
   });
 });
+
+describe('callByUsage with a topic (t/2769)', () => {
+  const topic = (id: string, domainPhrase: string) => ({ id, domainPhrase, camps: [], campKeys: [], wording: () => undefined });
+  const system = () => (mockCallProvider.mock.calls.at(-1)?.[5] as { systemMessage: string }).systemMessage;
+
+  beforeEach(() => {
+    clearUsageRegistryCache();
+    vi.clearAllMocks();
+    mockReadFileSync.mockImplementation((filePath: string) => String(filePath).includes('ai-usages.json')
+      ? JSON.stringify({ 'topic.test': { model: 'gemini-2.5-flash', systemMessage: 'About {{domainPhrase}}.', message: 'go' } })
+      : JSON.stringify(TEST_MODELS));
+    mockCallProvider.mockResolvedValue(PROVIDER_RESULT);
+  });
+
+  it('fills the placeholders from the given topic, and one topic does not serve another from the cache', async () => {
+    for (const [id, phrase] of [['water', 'water policy'], ['grid', 'grid policy'], ['water', 'water policy']]) {
+      await callByUsage('topic.test', {}, makeDeps({ topic: topic(id, phrase) as never }));
+      expect(system()).toBe(`About ${phrase}.`);
+    }
+  });
+});
