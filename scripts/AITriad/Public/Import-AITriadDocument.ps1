@@ -330,7 +330,8 @@ function Import-AITriadDocument {
                     -MarkdownText  (Remove-MarkdownDataUri -Text ([string]$MarkdownText)).Text `
                     -SourceUrl     $SourceUrl `
                     -FallbackTitle $Title `
-                    -Model         $Model
+                    -Model         $Model `
+                    -PromptText    (Get-Prompt -Name 'metadata-extraction')
             } catch {
                 Write-Warn "AI enrichment threw an exception — continuing with heuristics: $_"
                 $AiMeta = $null

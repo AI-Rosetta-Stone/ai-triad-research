@@ -97,10 +97,19 @@ function Invoke-ClaimEnrichUnits {
 function Get-ClaimEnrichPrompt {
     # A pass prompt shipped in Prompts/ (or -PromptFile): { Text; Sha256 }.
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Name, [string]$PromptFile)
+    param([Parameter(Mandatory)][string]$Name, [string]$PromptFile, [psobject]$TopicContext)
     $path = if ($PromptFile) { $PromptFile } else { Join-Path (Join-Path $script:ModuleRoot 'Prompts') "$Name.prompt" }
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw (New-ActionableError -AsErrorRecord -Goal 'Load an enrichment prompt' -Problem "Prompt file not found: $path" -Location 'ClaimEnrichmentPasses.ps1: Get-ClaimEnrichPrompt' -NextSteps @('Pass -PromptFile, or restore the file under Prompts/')) }
-    [pscustomobject]@{ Text = [System.IO.File]::ReadAllText($path).TrimEnd(); Sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
+    $text = [System.IO.File]::ReadAllText($path).TrimEnd()
+    # A prompt with platform tokens is rendered for the topic, and its hash is the RENDERED text's: another topic is another prompt (t/2744).
+    # One without tokens keeps the file's hash, so existing checkpoints stay valid.
+    if (Test-PromptPlatformToken -Text $text) {
+        if (-not $TopicContext) { $TopicContext = Get-AITriadTopicContext }
+        $text = RosettaStone\Expand-RSTopicPrompt -Text $text -TopicContext $TopicContext -PromptName $Name
+        $sha = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
+    }
+    else { $sha = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
+    [pscustomobject]@{ Text = $text; Sha256 = $sha }
 }
 
 function Get-ClaimSpanText {

@@ -389,3 +389,13 @@ Describe 'Get-AIMetadata author deduplication (gap 2.3)' -Tag 'ingestion' {
         $result.authors.Count | Should -Be 0
     }
 }
+
+Describe 'Get-AIMetadata takes the rendered prompt from its caller (t/2744)' -Tag 'ingestion' {
+    It 'sends -PromptText in place of the prompt file' {
+        $script:Sent = $null
+        Mock Invoke-AIByUsage { $script:Sent = $Values.prompt; $null } -ModuleName AIEnrich
+        Mock Invoke-AIApi { $script:Sent = $Prompt; $null } -ModuleName AIEnrich
+        $null = Get-AIMetadata -MarkdownText 'test doc' -PromptText 'RENDERED FOR THIS TOPIC' 3>$null 6>$null
+        $script:Sent | Should -Match '^RENDERED FOR THIS TOPIC'
+    }
+}

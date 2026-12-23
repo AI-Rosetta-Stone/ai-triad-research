@@ -20,6 +20,9 @@ function Get-Prompt {
         module's own Prompts/ folder. Override for shared artifacts in other locations
         (e.g. lib/oped/prompts/). Cache is keyed per-directory so two callers
         targeting different directories do not collide.
+    .PARAMETER TopicContext
+        The topic a template's platform tokens ({{TOPIC_NAME}}, {{CAMP_LIST:...}}, {{SLOT:...}}, t/2744) render for. Default: the active
+        topic. A template with no token and no unfilled placeholder never resolves a topic.
     .EXAMPLE
         Get-Prompt -Name 'pov-summary-system'
     .EXAMPLE
@@ -36,7 +39,9 @@ function Get-Prompt {
 
         [switch]$AllowUnresolved,
 
-        [string]$PromptsDir = (Join-Path $script:ModuleRoot 'Prompts')
+        [string]$PromptsDir = (Join-Path $script:ModuleRoot 'Prompts'),
+
+        [psobject]$TopicContext
     )
 
     if (-not (Get-Variable -Name 'PromptCache' -Scope Script -ErrorAction SilentlyContinue)) {
@@ -52,10 +57,19 @@ function Get-Prompt {
         $script:PromptCache[$CacheKey] = (Get-Content -Path $PromptPath -Raw -Encoding UTF8).TrimEnd()
     }
 
-    $Text = $script:PromptCache[$CacheKey]
+    $Template = $script:PromptCache[$CacheKey]
 
-    foreach ($Key in $Replacements.Keys) {
-        $Text = $Text -replace [regex]::Escape("{{$Key}}"), $Replacements[$Key]
+    # t/2744: a template with platform tokens renders for the topic (the renderer also inserts the caller's values, literally). Any other
+    # template goes the way it always did, so its bytes do not change.
+    if (Test-PromptPlatformToken -Text $Template) {
+        if (-not $TopicContext) { $TopicContext = Get-AITriadTopicContext }
+        $Text = RosettaStone\Expand-RSTopicPrompt -Text $Template -TopicContext $TopicContext -Replacements $Replacements -PromptName $Name
+    }
+    else {
+        $Text = $Template
+        foreach ($Key in $Replacements.Keys) {
+            $Text = $Text -replace [regex]::Escape("{{$Key}}"), $Replacements[$Key]
+        }
     }
 
     # t/1334 — fragment injection: for any {{name}} placeholder that had no caller
@@ -94,9 +108,31 @@ function Get-Prompt {
 
     # Warn if any placeholders remain unresolved (unless caller expects to substitute later)
     if (-not $AllowUnresolved -and $Text -match '\{\{[A-Za-z0-9_-]+\}\}') {
-        $Remaining = [regex]::Matches($Text, '\{\{[A-Za-z0-9_-]+\}\}') | ForEach-Object { $_.Value } | Select-Object -Unique
+        $Remaining = @([regex]::Matches($Text, '\{\{[A-Za-z0-9_-]+\}\}') | ForEach-Object { $_.Value } | Select-Object -Unique)
+        # For a topic other than the built-in AI one, a placeholder of the TEMPLATE that nothing filled is an error (t/2744). Braces that
+        # arrived inside a caller's value are not the template's and stay a warning.
+        $Unfilled = @($Remaining | Where-Object { $Template.Contains($_) -and -not $Replacements.ContainsKey($_.Trim('{', '}')) })
+        if ($Unfilled.Count -gt 0) {
+            if (-not $TopicContext) {
+                try { $TopicContext = Get-AITriadTopicContext }
+                catch { Write-Warning "Get-Prompt: the active topic could not be resolved ($($_.Exception.Message)); '$Name' is treated as the AI topic's." }
+            }
+            if ($TopicContext -and $TopicContext.TopicId -cne 'ai-policy') {
+                throw (New-ActionableError -AsErrorRecord -Goal "Render the prompt '$Name' for topic '$($TopicContext.TopicId)'" `
+                    -Problem "Unresolved placeholders: $($Unfilled -join ', ')." -Location 'Get-Prompt' `
+                    -NextSteps @('Pass the values in -Replacements', 'Or pass -AllowUnresolved when the caller substitutes them later'))
+            }
+        }
         Write-Warning "Unresolved placeholders in prompt '$Name': $($Remaining -join ', '). These will appear as literal text in the AI prompt."
     }
 
     return $Text
+}
+
+function Test-PromptPlatformToken {
+    # True when a template carries a platform token of the t/2744 grammar, or the escaped double brace.
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowEmptyString()][string]$Text)
+    $Text -cmatch '\{\{(TOPIC_NAME|TOPIC_DOMAIN|CAMP_COUNT|CAMP_KEYS|CAMP_PREFIXES|CAMP_LABELS|CAMP_LIST|SLOT|EACH_CAMP)(:|\}\})|\\\{\{'
 }
