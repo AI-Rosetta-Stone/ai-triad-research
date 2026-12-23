@@ -5,10 +5,10 @@
 .SYNOPSIS
     Pure predicate for the t/4397 deploy-identity RBAC drift check.
 .DESCRIPTION
-    None of github-ai-triad-deploy's role assignments are declared in main.bicep -- they were all
-    made out-of-band via `az role assignment create` (t/4390, plus pre-existing ones of unknown
-    origin). If the storage account or the deploy identity is ever recreated, or someone runs an
-    RBAC cleanup pass against what IaC actually declares, these grants disappear with no signal --
+    github-ai-triad-deploy's resource-group roles are not declared in main.bicep (made out-of-band,
+    t/4390 and earlier); its per-container Storage Blob Data Reader grants are (t/2186, t/2178). If the
+    storage account or the deploy identity is ever recreated, or someone runs an RBAC cleanup pass
+    against what IaC actually declares, the undeclared grants disappear with no signal --
     the exact class t/4390 just fixed, recurring invisibly. This predicate compares the checked-in
     expected-roles manifest (deploy-identity-rbac-manifest.json) against live `az role assignment
     list` output and flags both directions of drift:
