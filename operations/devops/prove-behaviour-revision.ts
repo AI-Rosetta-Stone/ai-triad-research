@@ -26,6 +26,9 @@ import { computeBehaviourRevision } from '../../lib/debate/calibrationLogger/gen
 const HASHED_PATHS = [
   'lib/debate/prompts', 'lib/debate/turnPipeline', 'lib/debate/soul-docs', 'lib/debate/convergenceSignals.ts', 'lib/debate/phaseTransitions.ts', 'lib/debate/cruxResolution.ts',
   'lib/debate/debateEngine/modelResolution.ts', 'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/modelConfig.ts', 'lib/debate/calibrationLogger/behaviourRevisionFiles.ts',
+  // t/2821: the seven the list had fallen behind on, then the five this change adds.
+  'lib/debate/calibration-config.json', 'lib/debate/openingRule.ts', 'lib/debate/drafterRules.ts', 'lib/debate/citationResolution.ts', 'lib/debate/policySelect.ts', 'lib/debate/policyRanker.ts', 'lib/debate/taxonomyContext.ts',
+  'lib/debate/argumentNetwork/prompts.ts', 'lib/debate/documentAnalysis.ts', 'lib/debate/turnValidator/repair.ts', 'lib/debate/topicCritique.ts', 'lib/debate/moderator.ts',
 ];
 const GEN = 'lib/debate/calibrationLogger/genBehaviourRevision.ts';
 const GENERATED = 'lib/debate/calibrationLogger/behaviourRevision.generated.ts';
@@ -70,7 +73,7 @@ async function listFiles(dest: string): Promise<string[]> {
 
 export async function prove(opts: { repo: string; ref: string; count: number }): Promise<{ rows: Row[]; functionChange: string | null }> {
   const excl = [':(exclude)*.test.ts', ':(exclude)*.generated.ts'];
-  const log = git(opts.repo, ['log', '--first-parent', '--format=%H', '-n', String(opts.count), opts.ref, '--', ...HASHED_PATHS.filter((p) => !p.endsWith('behaviourRevisionFiles.ts')), ...excl]);
+  const log = git(opts.repo, ['log', '--first-parent', '--format=%H', '-n', String(opts.count), opts.ref, '--', ...HASHED_PATHS, ...excl]);
   if (!log.ok) throw new Error(`git log failed: ${log.err.trim().slice(0, 200)}`);
   const commits = log.out.split('\n').map((s) => s.trim()).filter(Boolean);
   // The most recent commit that changed the hash FUNCTION: commits before it were committed with an older function.

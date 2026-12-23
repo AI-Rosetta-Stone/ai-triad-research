@@ -690,7 +690,7 @@ describe('appendCalibrationLog stamps runtime provenance (t/1672)', () => {
     const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'calib-prov-'));
     try {
       const dp = extractCalibrationData(makeMinimalSession(), 'local');
-      appendCalibrationLog(dp, dataRoot);
+      appendCalibrationLog(dp, dataRoot, 'abcdef012345');
 
       const entry = readLastEntry(dataRoot, 'local');
       expect(entry.prompt_version).toBe(PROMPT_VERSION);
@@ -717,7 +717,7 @@ describe('appendCalibrationLog stamps runtime provenance (t/1672)', () => {
     const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'calib-prov-'));
     try {
       const dp = extractCalibrationData(makeMinimalSession(), 'local');
-      appendCalibrationLog(dp, dataRoot);
+      appendCalibrationLog(dp, dataRoot, 'abcdef012345');
 
       const entry = readLastEntry(dataRoot, 'local');
       expect(entry.working_tree_state).toBe('unknown');
@@ -734,7 +734,7 @@ describe('appendCalibrationLog stamps runtime provenance (t/1672)', () => {
     const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'calib-prov-'));
     try {
       const dp = extractCalibrationData(makeMinimalSession(), 'local');
-      appendCalibrationLog(dp, dataRoot);
+      appendCalibrationLog(dp, dataRoot, 'abcdef012345');
 
       const gitCall = (execFileSync as unknown as Mock).mock.calls.find((c) => c[0] === 'git');
       expect(gitCall).toBeDefined();
@@ -752,7 +752,7 @@ describe('appendCalibrationLog stamps runtime provenance (t/1672)', () => {
     const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'calib-prov-'));
     try {
       const dp = extractCalibrationData(makeMinimalSession(), 'local');
-      appendCalibrationLog(dp, dataRoot);
+      appendCalibrationLog(dp, dataRoot, 'abcdef012345');
       // The pure extractor's placeholders on the original object are untouched.
       expect(dp.config_revision).toBe('');
       expect(dp.working_tree_state).toBe('unknown');
@@ -765,7 +765,7 @@ describe('appendCalibrationLog stamps runtime provenance (t/1672)', () => {
     const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'calib-prov-'));
     try {
       const dp = extractCalibrationData(makeMinimalSession(), 'local');
-      appendCalibrationLog(dp, dataRoot);
+      appendCalibrationLog(dp, dataRoot, 'abcdef012345');
 
       const entry = readLastEntry(dataRoot, 'local');
       // Strip the three runtime-stamped provenance fields from both sides (t/4166 adds
@@ -805,7 +805,7 @@ describe('appendCalibrationLog synthetic routing (t/1770)', () => {
     const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'calib-syn-'));
     try {
       const dp = extractCalibrationData(makeMinimalSession(), 'local');
-      appendCalibrationLog({ ...dp, synthetic: true }, dataRoot);
+      appendCalibrationLog({ ...dp, synthetic: true }, dataRoot, 'abcdef012345');
 
       expect(coreLines(dataRoot)).toHaveLength(0);           // core stays clean
       expect(userLines(dataRoot, 'local')).toHaveLength(0);  // no per-user pollution either
@@ -823,7 +823,7 @@ describe('appendCalibrationLog synthetic routing (t/1770)', () => {
     process.env.AI_TRIAD_SYNTHETIC_CALIBRATION = '1';
     try {
       const dp = extractCalibrationData(makeMinimalSession(), 'local'); // no field set
-      appendCalibrationLog(dp, dataRoot);
+      appendCalibrationLog(dp, dataRoot, 'abcdef012345');
 
       expect(coreLines(dataRoot)).toHaveLength(0);
       const fx = fixtureLines(dataRoot);
@@ -840,7 +840,7 @@ describe('appendCalibrationLog synthetic routing (t/1770)', () => {
     const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'calib-syn-'));
     try {
       const dp = extractCalibrationData(makeMinimalSession(), 'local');
-      appendCalibrationLog(dp, dataRoot);
+      appendCalibrationLog(dp, dataRoot, 'abcdef012345');
 
       expect(fixtureLines(dataRoot)).toHaveLength(0);
       expect(coreLines(dataRoot)).toHaveLength(1);
@@ -855,9 +855,9 @@ describe('appendCalibrationLog synthetic routing (t/1770)', () => {
     const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'calib-syn-'));
     try {
       const real = extractCalibrationData(makeMinimalSession(), 'local');
-      appendCalibrationLog(real, dataRoot);
-      appendCalibrationLog({ ...real, synthetic: true }, dataRoot);
-      appendCalibrationLog({ ...real, synthetic: true }, dataRoot);
+      appendCalibrationLog(real, dataRoot, 'abcdef012345');
+      appendCalibrationLog({ ...real, synthetic: true }, dataRoot, 'abcdef012345');
+      appendCalibrationLog({ ...real, synthetic: true }, dataRoot, 'abcdef012345');
 
       const seen = readCalibrationLog(dataRoot);
       expect(seen).toHaveLength(1);                           // only the real run
@@ -880,7 +880,7 @@ describe('appendCalibrationLog isolation: outputDir as calDataRoot (t/2216)', ()
     try {
       const dp = extractCalibrationData(makeMinimalSession(), 'local');
       // This mirrors what cli.ts does post-fix: pass outputDir as calDataRoot
-      appendCalibrationLog(dp, outputDir);
+      appendCalibrationLog(dp, outputDir, 'abcdef012345');
 
       // Log is inside outputDir
       const isolatedCore = path.join(outputDir, 'calibration', 'core', 'calibration-log.jsonl');
@@ -900,13 +900,13 @@ describe('appendCalibrationLog isolation: outputDir as calDataRoot (t/2216)', ()
     fs.mkdirSync(outputDir, { recursive: true });
     // Seed one real row in the main log
     const seedDp = extractCalibrationData(makeMinimalSession(), 'local');
-    appendCalibrationLog(seedDp, mainDataRoot);
+    appendCalibrationLog(seedDp, mainDataRoot, 'abcdef012345');
     const mainCore = path.join(mainDataRoot, 'calibration', 'core', 'calibration-log.jsonl');
     const linesBefore = fs.readFileSync(mainCore, 'utf-8').trim().split('\n').filter(Boolean).length;
     try {
       // Isolated run — passes outputDir, not mainDataRoot
       const dp = extractCalibrationData(makeMinimalSession(), 'local');
-      appendCalibrationLog(dp, outputDir);
+      appendCalibrationLog(dp, outputDir, 'abcdef012345');
       const linesAfter = fs.readFileSync(mainCore, 'utf-8').trim().split('\n').filter(Boolean).length;
       expect(linesAfter).toBe(linesBefore);
     } finally {
