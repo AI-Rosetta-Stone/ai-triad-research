@@ -28,8 +28,9 @@ export async function resolveEntryTopic(topicId: string | null, load: Loader = g
     const answer = await load(topicId);
     const wording = answer.isDefault ? undefined : await loadCopy(topicId) as PageWording;
     const build = (slots: PageWording) => createPageTopicContext(topicId, answer.manifest, { warn: warnIgnoredKeys, wording: slots });
-    // t/2749: another topic's personas and prompt wording come with it.
-    return { kind: 'ready', ...await withTopicPersonas(build(wording), wording, build, loadTopicPersonas) };
+    // t/2749: another topic's personas and prompt wording come with it; the AI topic's are loaded by index.tsx.
+    const context = build(wording);
+    return { kind: 'ready', ...context.id === BUILTIN_AI_CONTEXT.id ? { context } : await withTopicPersonas(context, wording, build, loadTopicPersonas) };
   } catch (err) {
     const code = (err as { code?: unknown })?.code;
     const e = err as Error;
