@@ -43,7 +43,10 @@ function SubmissionRow({ sub, onApprove, onReject }: {
 
   return (
     <tr className="admin-submission-row">
-      <td>{sub.type}</td>
+      <td>
+        {sub.type}
+        {sub.publishDiagnosticsAck === true && <span className="admin-submission-diagnostics">Carries AI diagnostics</span>}
+      </td>
       <td className="admin-submission-id" title={sub.originalId}>{sub.originalId.slice(0, 8)}...</td>
       <td>{sub.submittedBy}</td>
       <td>{formatDate(sub.submittedAt)}</td>

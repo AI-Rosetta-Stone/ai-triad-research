@@ -71,6 +71,8 @@ export interface Submission {
   submittedAt: string;
   status: 'pending' | 'approved' | 'rejected';
   note?: string;
+  /** t/3052: the submitter ticked the box, so approving publishes the AI prompts and replies too. */
+  publishDiagnosticsAck?: true;
 }
 
 interface CommunityStore {

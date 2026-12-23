@@ -104,6 +104,12 @@ describe('AdminPanel', () => {
     expect(screen.getByText(/No.*submissions/)).toBeInTheDocument();
   });
 
+  it('marks only a submission that will publish its AI diagnostics (t/3065)', () => {
+    mockSubmissions = [{ ...SAMPLE_SUBMISSION, publishDiagnosticsAck: true } as never, { ...SAMPLE_SUBMISSION, id: 'sub-2' }];
+    render(<AdminPanel />);
+    expect(screen.getAllByText('Carries AI diagnostics')).toHaveLength(1);
+  });
+
   it('renders filter select with correct options', () => {
     render(<AdminPanel />);
     const filterSelect = screen.getByRole('combobox');
