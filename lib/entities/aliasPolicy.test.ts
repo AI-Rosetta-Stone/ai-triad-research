@@ -26,6 +26,10 @@ describe('matchMode (t/1411)', () => {
     expect(matchMode('  ')).toBe('stop');
   });
 
+  it('acronyms that are also ordinary words are exact-case (t/3037)', () => {
+    for (const s of ['FAIR', 'SCoRe', 'MASK', 'EVOLVE', 'APPS', 'MATH', 'STaR', 'TRIP', 'STAMP', 'HELM', 'Copilot']) expect(matchMode(s), s).toBe('exact_case');
+  });
+
   it('compares NFC forms', () => {
     expect(matchMode('Cafe\u0301', policy({ exactCase: ['Caf\u00e9'] }))).toBe('exact_case');
   });
