@@ -78,8 +78,8 @@ function Export-AggregatedCruxes {
     Write-Host 'Phase 1: Extracting cruxes from debates...' -ForegroundColor Cyan
 
     $AllCruxes = [System.Collections.Generic.List[PSObject]]::new()
-    $DebateFiles = Get-ChildItem $DebatesDir -Filter 'debate-*.json' -Recurse |
-        Where-Object { $_.Name -notmatch 'diagnostics|harvest|transcript' }
+    $DebateFiles = @(Get-ChildItem $DebatesDir -Filter 'debate-*.json' -Recurse |
+        Where-Object { $_.Name -notmatch 'diagnostics|harvest|transcript' })   # @(): one file must still have .Count (t/2982)
 
     foreach ($File in $DebateFiles) {
         try {
@@ -182,7 +182,7 @@ function Export-AggregatedCruxes {
     Write-Host 'Phase 2: Deduplicating via embeddings...' -ForegroundColor Cyan
 
     $Statements = @($AllCruxes | ForEach-Object { $_.Statement })
-    $Ids = 0..($Statements.Count - 1) | ForEach-Object { $_.ToString() }
+    $Ids = @(0..($Statements.Count - 1) | ForEach-Object { $_.ToString() })
 
     $Embeddings = Get-TextEmbedding -Texts $Statements -Ids $Ids
     if (-not $Embeddings) {
