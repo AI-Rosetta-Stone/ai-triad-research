@@ -464,9 +464,12 @@ describe('runLookaheadGate and regen (via extraction)', () => {
     const s = makeStore({ diagnostics: { enabled: true, entries: { 'entry-1': { stage_diagnostics: [{ stage: 'plan', work_product: { planned_claims: planned } }] } }, overview: { total_ai_calls: 0, total_response_time_ms: 0 } } } as any);
     await run(s);
     expect(diag(s).lookahead.plan).toMatchObject({ status: 'scored', claims: [{ claim: 'the planned claim', strength: 0.8, target_resolved: false }] });
-    const none = makeStore();
+    const none = makeStore({ diagnostics: { enabled: true, entries: { 'entry-1': { stage_diagnostics: [{ stage: 'plan', work_product: {} }] } }, overview: { total_ai_calls: 0, total_response_time_ms: 0 } } } as any);
     await run(none);
     expect(diag(none).lookahead.plan).toEqual({ status: 'no_early_score', reason: 'no_planned_claims' });
+    const planless = makeStore();
+    await run(planless);
+    expect(diag(planless).lookahead.plan).toEqual({ status: 'no_early_score', reason: 'no_plan_stage' });
     const opening = makeStore({ transcript: [{ id: 'entry-1', type: 'opening', speaker: 'prometheus', content: STATEMENT, taxonomy_refs: [], timestamp: 't' }] } as any);
     await run(opening);
     expect(diag(opening).lookahead.plan).toEqual({ status: 'not_counted', reason: 'opening' });

@@ -93,7 +93,7 @@ function hintsIn(planRepairHints: string[]): string[] | undefined {
 }
 
 /** The plan as the later stages read it: without `planned_claims` (t/3056), which only the early score uses. */
-function planJsonForLaterStages(plan: PlanWorkProduct): string {
+export function planJsonForLaterStages(plan: PlanWorkProduct): string {
   const { planned_claims: _scoredOnly, ...rest } = plan;
   return toPromptJson(rest);
 }

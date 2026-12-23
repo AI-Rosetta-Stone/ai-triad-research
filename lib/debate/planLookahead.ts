@@ -19,7 +19,7 @@ export interface PlannedClaimScore {
 
 export type PlanLookahead =
   | { status: 'scored'; utility_delta: number; pass: boolean; claims: PlannedClaimScore[]; unusable: number }
-  | { status: 'no_early_score'; reason: 'no_planned_claims' | 'no_usable_claim' }
+  | { status: 'no_early_score'; reason: 'no_planned_claims' | 'no_usable_claim' | 'no_plan_stage' }
   /** An opening statement: its plan has another shape, so the measurement leaves it out. */
   | { status: 'not_counted'; reason: 'opening' };
 
@@ -45,6 +45,11 @@ export function scorePlannedClaims(planned: unknown, base: Omit<LookaheadGateInp
     : []);
   const result = evaluateLookahead({ ...base, tentativeClaims, tentativeEdges });
   return { status: 'scored', utility_delta: result.utility_delta, pass: result.pass, claims, unusable: planned.length - claims.length };
+}
+
+/** False for a turn that never had a PLAN stage (the app's answer to a user question): not the same as a plan without claims. */
+export function hasPlanStage(stageDiagnostics: readonly { stage: string }[] | undefined): boolean {
+  return !!stageDiagnostics?.some(s => s.stage === 'plan');
 }
 
 /** The planned claims of a turn's PLAN stage, from its stored stage diagnostics (the app scores after the turn is recorded).
