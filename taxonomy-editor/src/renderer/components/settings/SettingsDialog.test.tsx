@@ -240,7 +240,7 @@ describe('SettingsDialog', () => {
   // ── t/3004: the preview of added, removed and relabelled models ───────────
   const ref = (n: number, extra: Record<string, unknown> = {}) => ({ backend: 'gemini', id: 'm' + n, apiModelId: 'api-' + n, label: 'Model ' + n, ...extra });
   const seven = (from: number) => Array.from({ length: 7 }, (_, i) => from + i);
-  const none = { added: [], removed: [], relabelled: [], keptNotOnThisMachine: [] };
+  const none = { added: [], removed: [], relabelled: [], retargeted: [], keptNotOnThisMachine: [] };
   const additive = { catalogFingerprint: 'f', hash: 'h', changes: [], addedIds: [], removedIds: [] };
   const dryRun = async (modelChanges: unknown) => {
     const user = userEvent.setup();
@@ -266,6 +266,13 @@ describe('SettingsDialog', () => {
     expect(await screen.findByText('1 model will be removed')).toBeInTheDocument();
     expect(screen.getByText('replaced by api-9')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Added/ })).not.toBeInTheDocument();
+  });
+
+  it('a kept name that would call a different model is listed and needs Accept (t/3005)', async () => {
+    await dryRun({ ...none, retargeted: [{ backend: 'gemini', id: 'm1', label: 'Model 1', from: 'api-old', to: 'api-new' }] });
+    expect(await screen.findByText('1 model will be re-pointed')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Same name, different model (1)' })).toBeInTheDocument();
+    expect(screen.getByText('Accept proposal')).toBeInTheDocument();
   });
 
   it('no changes: says so and offers no Accept (t/3004)', async () => {
