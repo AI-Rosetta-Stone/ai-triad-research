@@ -12,7 +12,14 @@ describe('noDiagnosticsReason (t/1323, t/1332)', () => {
   it('community copy: diagnostics are not published', () => {
     const r = noDiagnosticsReason({ community_metadata: { submitted_by_display: 'x' } });
     expect(r.kind).toBe('community');
-    expect(r.text).toBe("Diagnostics aren't published with community debates.");
+    expect(r.text).toBe("Diagnostics weren't published with this debate.");
+  });
+
+  it('community copy: the server status picks the reason (t/3054)', () => {
+    const copy = (diagnostics_status: string) => noDiagnosticsReason({ community_metadata: {}, diagnostics_status } as object).kind;
+    expect(copy('not_published')).toBe('community');
+    expect(copy('over_cap')).toBe('community-too-large');
+    expect(copy('published')).toBe('missing-entry');
   });
 
   it('a personal copy made from a community debate is not a community copy', () => {

@@ -13,6 +13,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useColorizePovPlugin } from '../../../utils/colorizePovPlugin';
+import { isPublishedCommunityCopy } from '../../../hooks/useDebateStore/shared/compressionTrigger';
 import './DiagnosticsChatSidebar.css';
 
 export interface NavigateCommand {
@@ -786,7 +787,14 @@ function ChatInputBar({
   );
 }
 
-export function DiagnosticsChatSidebar({ debate, selectedEntry, currentTab, onNavigate, embedded, onClose }: Props) {
+/** t/3054 (Security t/3051#8.D): published community diagnostics are a stranger's prompts, so they are never fed to the viewer's own model. */
+export function DiagnosticsChatSidebar(props: Props) {
+  const { debate } = props;
+  if (debate && isPublishedCommunityCopy(debate) && Object.keys(debate.diagnostics?.entries ?? {}).length > 0) return null;
+  return <DiagnosticsChat {...props} />;
+}
+
+function DiagnosticsChat({ debate, selectedEntry, currentTab, onNavigate, embedded, onClose }: Props) {
   const isWeb = !isElectronMode();
   const [open, setOpen] = useState(!!embedded);
   const [messages, setMessages] = useState<ChatMessage[]>(loadSessionMessages);

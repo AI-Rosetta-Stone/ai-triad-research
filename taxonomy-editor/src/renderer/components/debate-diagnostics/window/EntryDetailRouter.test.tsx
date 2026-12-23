@@ -130,7 +130,7 @@ describe('EntryDetailRouter', () => {
 
     it('community copy: diagnostics are not published', () => {
       const { container } = render(<EntryDetailRouter {...makeProps({ debate: debateOf({ community_metadata: { submitted_by_display: 'x' } }) })} />);
-      expect(note(container)?.textContent).toBe("Diagnostics aren't published with community debates.");
+      expect(note(container)?.textContent).toBe("Diagnostics weren't published with this debate.");
       expect(note(container)?.getAttribute('data-reason')).toBe('community');
     });
 

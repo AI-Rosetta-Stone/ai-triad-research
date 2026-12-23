@@ -15,7 +15,7 @@
 
 import { isPublishedCommunityCopy } from '../../../hooks/useDebateStore/shared/compressionTrigger';
 
-export type NoDiagnosticsReasonKind = 'community' | 'missing-entry';
+export type NoDiagnosticsReasonKind = 'community' | 'community-too-large' | 'missing-entry';
 
 export interface NoDiagnosticsReason {
   kind: NoDiagnosticsReasonKind;
@@ -24,7 +24,8 @@ export interface NoDiagnosticsReason {
 }
 
 export const NO_DIAGNOSTICS_TEXT: Record<NoDiagnosticsReasonKind, string> = {
-  community: "Diagnostics aren't published with community debates.",
+  community: "Diagnostics weren't published with this debate.",
+  'community-too-large': "This debate's diagnostics were too large to publish.",
   'missing-entry': 'No diagnostics were saved for this turn.',
 };
 
@@ -40,7 +41,16 @@ export function noDiagnosticsOverviewReason(
   return noDiagnosticsReason(debate);
 }
 
+/** t/3054: a community copy says, in the server-set `diagnostics_status`, whether diagnostics were published. A copy published
+ *  before t/3051 has no status and published none. When they were published, a gap is an ordinary missing entry. */
+function reasonKind(debate: object): NoDiagnosticsReasonKind {
+  if (!isPublishedCommunityCopy(debate)) return 'missing-entry';
+  const status = (debate as { diagnostics_status?: unknown }).diagnostics_status;
+  if (status === 'published') return 'missing-entry';
+  return status === 'over_cap' ? 'community-too-large' : 'community';
+}
+
 export function noDiagnosticsReason(debate: object): NoDiagnosticsReason {
-  const kind: NoDiagnosticsReasonKind = isPublishedCommunityCopy(debate) ? 'community' : 'missing-entry';
+  const kind = reasonKind(debate);
   return { kind, text: NO_DIAGNOSTICS_TEXT[kind] };
 }

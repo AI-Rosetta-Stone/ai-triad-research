@@ -6,6 +6,7 @@ import type { EntryDiagnostics, ArgumentNetworkNode, ArgumentNetworkEdge } from 
 import type { Verbatim } from '@lib/sourceIndex/types';
 import { formatVerbatimDisplay } from '@lib/sourceIndex/verbatim';
 import { Highlight, Section, CopyButton } from '../helpers';
+import { httpHref } from './safeHref';
 import './EvidenceTab.css';
 
 interface EvidenceWP {
@@ -282,8 +283,8 @@ function CitationPipelineSection({ evidenceWP }: { evidenceWP: EvidenceWP | unde
               background: p.cited ? 'color-mix(in srgb, var(--success) 5%, transparent)' : 'transparent',
             }}>
               <td className="evid-td-source">
-                {p.resolved_url ? (
-                  <a href={p.resolved_url} target="_blank" rel="noopener noreferrer"
+                {httpHref(p.resolved_url) ? (
+                  <a href={httpHref(p.resolved_url)} target="_blank" rel="noopener noreferrer"
                     className="evid-cite-link" title={p.doc_id}>
                     {p.doc_id.length > 25 ? p.doc_id.slice(0, 22) + '…' : p.doc_id}
                   </a>
