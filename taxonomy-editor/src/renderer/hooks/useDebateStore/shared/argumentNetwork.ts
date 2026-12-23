@@ -26,6 +26,8 @@ import { factCheckToBaseStrength } from '@lib/debate/argumentNetwork';
 import { normalizeSteelmanTarget, steelmanVerdict } from '@lib/debate/steelman';
 import { validateFactCheckResult } from '@lib/debate/factCheckValidator';
 import { storeTopic } from './storeTopic'; // t/2778: the fact-check finding's camp prefixes, read at call time
+import { selectPriorClaims } from '@lib/debate/claimExtractionPipeline/priorClaimsSelector';
+import { loadProvisionalWeights } from '@lib/debate/phaseTransitions';
 import { evaluateLookaheadPerClaim, buildClaimAnalysis } from '@lib/debate/lookaheadGate';
 import type { LookaheadDiagnostics, LookaheadGateResult, ClaimAnalysis, PerClaimResult } from '@lib/debate/lookaheadGate';
 import { triggerManualDump } from '../../../lib/flightRecorderInit';
@@ -1139,6 +1141,7 @@ function seedExtractionTrace(entryId: string, turnRound: number, speaker: Speake
 
 /** Reads the debate, opens the diagnostics/trace lifecycle and returns the shared run state; null when there is no active debate. */
 function beginExtraction(
+  statement: string,
   entryId: string,
   speaker: SpeakerId,
   debaterClaims: DebaterClaims | undefined,
@@ -1150,7 +1153,9 @@ function beginExtraction(
 
   const model = getConfiguredModel();
   const an = debate.argument_network || { nodes: [], edges: [] };
-  const priorClaims = an.nodes.map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker }));
+  const allPriorClaims = an.nodes.map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker }));
+  // t/2844: the same selector as the engine path (lib/debate/claimExtractionPipeline/extract.ts): the debater's declared targets, the most recent claims, and the few older ones closest to the statement.
+  const priorClaims = selectPriorClaims(allPriorClaims, (debaterClaims ?? []).flatMap(c => c.targets), { statement, olderTopK: loadProvisionalWeights().network?.prior_claims_older_top_k }).claims;
   const speakerLabel = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
 
   const sketchCount = debaterClaims?.length ?? 0;
@@ -1406,7 +1411,7 @@ export async function extractClaimsAndUpdateAN(
   debaterClaims?: { claim: string; targets: string[] }[],
   regenCallback?: LookaheadRegenCallback,
 ): Promise<void> {
-  const run = beginExtraction(entryId, speaker, debaterClaims, get, set);
+  const run = beginExtraction(statement, entryId, speaker, debaterClaims, get, set);
   if (!run) return;
   const { debate, extractionTrace, commitTrace, sketchCount } = run;
 

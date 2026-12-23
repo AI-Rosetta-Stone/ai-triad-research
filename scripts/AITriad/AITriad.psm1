@@ -499,6 +499,8 @@ class OrganizationPovAlignmentDerived {
     [OrganizationPovAlignmentDerivedPerCamp]    $Acc
     [OrganizationPovAlignmentDerivedPerCamp]    $Saf
     [OrganizationPovAlignmentDerivedPerCamp]    $Skp
+    # Every camp the pack's manifest declares, by camp key (the AI pack's three are also in Acc/Saf/Skp above), read from either stored form (t/2773).
+    [System.Collections.Specialized.OrderedDictionary] $Camps
     [OrganizationPovAlignmentDerivedProvenance] $Provenance
 }
 

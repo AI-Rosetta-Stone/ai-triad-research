@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { targetedClaimsSlot } from '../promptSlots.js';
+import { targetedClaimsSlot, backgroundBlock } from '../promptSlots.js';
 import type { DocumentAnalysis, DebatePhase, DebateAudience, PovInfo, SpeakerId, TopicScope } from '../types.js';
 import type { TopicStructure } from '../topicStructure.js';
 import { documentAnalysisContext } from '../documentAnalysis.js';
@@ -20,7 +20,7 @@ import {
 import {
   sourceReminder,
   MUST_CORE_BEHAVIORS,
-  STEELMAN_INSTRUCTION,
+  STEELMAN_LINE,
   PHASE_INSTRUCTIONS,
   STATEMENT_PARAGRAPHS,
 } from './shared-instructions.js';
@@ -241,7 +241,8 @@ Respond ONLY with a JSON object (no markdown, no code fences):
   if (input.priorCruxContext) refParts.push(input.priorCruxContext);
   if (input.currentCruxContext) refParts.push(`=== IDENTIFIED CRUXES (THIS DEBATE) ===\n${input.currentCruxContext}`);
   if (documentBlock) refParts.push(documentBlock);
-  if (input.background) refParts.push(`=== BACKGROUND CONTEXT ===\nThe user provided the following supporting context. Use it to inform your analysis, but keep it separate from the debate question itself.\n${input.background}`);
+  const backgroundSection = backgroundBlock(input.background);
+  if (backgroundSection) refParts.push(backgroundSection);
 
   const referenceSection = `## REFERENCE MATERIAL\n\n${refParts.join('\n\n')}`;
 
@@ -431,7 +432,7 @@ ${getDetailInstruction(input.audience)}
 ${getPolicymakerFraming(input.audience)}
 ${MUST_CORE_BEHAVIORS}
 
-${STEELMAN_INSTRUCTION}
+${STEELMAN_LINE}
 ${formatDoctrinalBoundaries(input.pov, input.soul)}
 === SITUATION BRIEF ===
 ${brief}
@@ -526,7 +527,7 @@ ${getDetailInstruction(input.audience)}
 ${getPolicymakerFraming(input.audience)}
 ${MUST_CORE_BEHAVIORS}
 
-${STEELMAN_INSTRUCTION}
+${STEELMAN_LINE}
 ${formatDoctrinalBoundaries(input.pov, input.soul)}
 === DEBATE TOPIC ===
 ${input.topic}

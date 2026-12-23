@@ -13,3 +13,4 @@ export {
 } from './intro.js';
 export { readCampRecord, writeCampRecord, type CampRecordContext, type CampRecordRead } from './campRecords.js';
 export { allOf, listOf, neutralCopy, numberWord, type NeutralCopy, type NeutralInput, type NeutralStep } from './neutralCopy.js';
+export { BUILTIN_AI_CAMP_WORLDVIEW } from './builtinAiWording.js';

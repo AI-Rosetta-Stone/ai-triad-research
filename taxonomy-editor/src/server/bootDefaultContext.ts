@@ -4,8 +4,8 @@
 // t/2875 (Platform Architect, t/2875#10): at boot the default topic's context must be READ before the data-root check, because the legacy check reads `getTaxonomyDir()` through the layout
 // slot (storage/defaultTopicLayout.ts). The check itself waits for a slow mount (DATA_ROOT_MOUNT_WAIT_MS, DATA_ROOT_MOUNT_RETRY_DELAY_MS); a default topic with no built-in fallback (any
 // pack but the AI one) fails its FIRST read while the mount is not there, so a single read would leave the slot unset for the whole wait and the site would never become ready. This reads
-// again, with the same budget and delay as the check, until it succeeds. The AI topic's fallback makes the first read succeed, so it never waits. Resolves when a read succeeds; rejects with
-// the last error when the budget is spent (the caller tolerates it: the check that follows then fails closed on its own, with the slot's 503).
+// again, with the same budget and delay as the check, until it succeeds. (PA t/2875#13: the loop that needs this is the legacy check, which only a default that names a `repo` reaches; an explicit directory default is checked by validateTopicDataRoot, which does not read the slot. The loader also keeps a cold failure for its 60 s ttl, so within the budget the context is really re-read about once a minute.) The AI topic's fallback makes the first read succeed, so it never waits. Resolves when a read succeeds; rejects with
+// the last error when the budget is spent, and the boot chain lets that rejection through to the readiness failure handler at once (DeployAzure p/258#174: the deploy warm gate is 300 s, so a default that never loads must not spend a second 180 s wait in the data-root check). The worst case is this one budget.
 
 import { log } from './logger.js';
 

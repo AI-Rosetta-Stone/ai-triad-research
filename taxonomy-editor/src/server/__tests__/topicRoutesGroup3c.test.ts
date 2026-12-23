@@ -42,7 +42,7 @@ function ask(path: string, url: string, request: () => Promise<TopicContext>, ba
   const routes: Array<{ method: string; path: string; handler: Handler }> = [];
   const ctx = {
     defaultTopicId: BUILTIN_AI_CONTEXT.id,
-    topic: { forRequest: request, current: async () => { throw new Error('must not ask current()'); } },
+    topic: { forRequest: request, current: async () => { throw new Error('must not ask current()'); }, registry: { defaultId: BUILTIN_AI_CONTEXT.id, has: () => true } }, // t/2899: the PDF path is built by sourceDocumentFilePath over the registry
     topicBackends: { get: async (id: string) => { const b = backends[id]; if (!b) throw new Error(`no backend for ${id}`); return { backend: b }; } },
     ensureSessionBranch: async () => undefined,
     topicAllowsAnonymousReading: () => true,

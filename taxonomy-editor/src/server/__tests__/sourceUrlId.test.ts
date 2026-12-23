@@ -37,24 +37,24 @@ beforeEach(() => { h.byUrl.clear(); h.warns.length = 0; h.cardCalls.length = 0; 
 describe('docIdForUrlId (t/2840)', () => {
   it('an id that is not a URL passes through untouched and the index is not asked', async () => {
     h.findThrows = true; // asking would throw
-    expect(await docIdForUrlId('thaler-v-vidal-2026-1')).toBe('thaler-v-vidal-2026-1');
+    expect(await docIdForUrlId('thaler-v-vidal-2026-1', true)).toBe('thaler-v-vidal-2026-1');
     expect(isUrlId('doc-1')).toBe(false); expect(isUrlId('HTTPS://x.org/a')).toBe(true);
   });
   it('a URL with exactly one document is that document id', async () => {
     h.byUrl.set(URL_A, ['arxiv-2602-21012']);
-    expect(await docIdForUrlId(URL_A)).toBe('arxiv-2602-21012');
+    expect(await docIdForUrlId(URL_A, true)).toBe('arxiv-2602-21012');
     expect(h.warns).toEqual([]);
   });
   it('a URL with no document, or with several, is null with a WARN that names the outcome and the count, never the URL', async () => {
-    expect(await docIdForUrlId(URL_A)).toBeNull();
+    expect(await docIdForUrlId(URL_A, true)).toBeNull();
     h.byUrl.set(URL_A, ['a', 'b']);
-    expect(await docIdForUrlId(URL_A)).toBeNull();
+    expect(await docIdForUrlId(URL_A, true)).toBeNull();
     expect(h.warns.map((w) => [w.outcome, w.candidates])).toEqual([['unmapped', 0], ['ambiguous', 2]]);
     expect(JSON.stringify(h.warns)).not.toContain('arxiv.org');
   });
   it('an index that cannot be read is null with a WARN, not an error', async () => {
     h.findThrows = true;
-    expect(await docIdForUrlId(URL_A)).toBeNull();
+    expect(await docIdForUrlId(URL_A, true)).toBeNull();
     expect(h.warns[0]?.outcome).toBe('index_unreadable');
   });
 });

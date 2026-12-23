@@ -29,6 +29,11 @@
     ],
     "workedExamples": {
       "pov-aphorism": "Example: [bld-beliefs-001] becomes one short line in the camp's voice."
+    },
+    "campWorldview": {
+      "builder": "build-out of tidal arrays, trade-offs accepted for consent",
+      "steward": "marine ecosystem first, evidence before consent",
+      "witness": "monitoring data, accountability"
     }
   }
 }

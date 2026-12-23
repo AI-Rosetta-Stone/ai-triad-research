@@ -22,6 +22,7 @@ import { ActionableError } from '../debate/errors.js';
 
 export const TEMPLATE_UNKNOWN_TOKEN = 'template_unknown_token';
 export const TEMPLATE_REQUIRED_SLOT_MISSING = 'template_required_slot_missing';
+export const TEMPLATE_RESERVED_CHARACTER = 'template_reserved_character';
 
 export interface RenderCamp { key: string; label: string; prefix: string; description: string }
 export interface RenderContext {
@@ -149,11 +150,20 @@ export function restoreEscapes(text: string): string {
   return text.replaceAll(ESC, '{{');
 }
 
+/** The marker stands for a literal double brace while the passes run, so an input that already holds it would be rewritten to `{{`: every input is refused instead (t/2826, both runtimes). */
+function assertNoReservedCharacter(template: string, opts: RenderOptions): void {
+  const bad = (v: unknown): boolean => (typeof v === 'string' && v.includes(ESC)) || (Array.isArray(v) && v.some(bad)) || (isDict(v) && Object.values(v).some(bad));
+  const { context, replacements = {} } = opts;
+  const where = bad(template) ? 'the template' : Object.values(replacements).some(bad) ? 'a caller replacement' : bad([context.name, context.domainPhrase, ...context.camps.flatMap((c) => [c.key, c.label, c.prefix, c.description])]) ? 'the topic context' : bad(context.wording) ? 'a wording value' : undefined;
+  if (where) fail(TEMPLATE_RESERVED_CHARACTER, `${where} contains U+E000, which the renderer uses internally for a literal double brace.`, opts.promptName ?? '');
+}
+
 /** Renders `template` for one topic. Throws an ActionableError (the `code` is `template_unknown_token` or `template_required_slot_missing`). */
 export function renderPromptTemplate(template: string, opts: RenderOptions): RenderResult {
   const { context, registry = {}, replacements = {}, promptName = '' } = opts;
   const camps = context.camps;
   const wording = context.wording;
+  assertNoReservedCharacter(template, opts);
   const warnings: string[] = [];
   const registryEntry = (id: string): RenderRegistryEntry | undefined => (Object.hasOwn(registry, id) ? registry[id] : undefined);
 

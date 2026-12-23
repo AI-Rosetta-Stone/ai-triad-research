@@ -685,7 +685,7 @@ async function main(): Promise<void> {
   const getNodeLabel = (id: string) => nodeLabels.get(id) ?? null;
 
   const harvestPath = path.join(outputDir, `${slug}-harvest.json`);
-  writeOutput(harvestPath, JSON.stringify(buildHarvestOutput(session, getNodeLabel, allNodeIds), null, 2), 'harvest');
+  writeOutput(harvestPath, JSON.stringify(buildHarvestOutput(session, getNodeLabel, allNodeIds, topicSel.ctx), null, 2), 'harvest');
 
   // Write exploration outputs if explore-first was used
   if (explorationSession) {

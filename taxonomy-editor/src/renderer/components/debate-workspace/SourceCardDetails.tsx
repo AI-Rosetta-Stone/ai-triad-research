@@ -6,16 +6,18 @@
 // States: a skeleton while it loads; the text when it arrives; nothing when the server has no card for the id (never an error); and, when the
 // call itself fails, one line `Details could not be loaded.` with a Retry button on that row only.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
 import { api } from '@bridge';
 import type { SourceCardAnswer } from '../../bridge/types';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './SourceCardDetails.css';
 
 export type SourceCard = Extract<SourceCardAnswer, { available: true }>;
-export type SourceCardState = { status: 'loading' } | { status: 'ready'; card: SourceCard | null } | { status: 'failed' };
+/** `waiting`: the server limited this caller and the row is waiting out its Retry-After before it asks again (t/2909). */
+export type SourceCardState = { status: 'loading'; waiting?: boolean } | { status: 'ready'; card: SourceCard | null } | { status: 'failed' };
 
 export const DETAILS_FAILED = 'Details could not be loaded.';
+export const DETAILS_WAITING = 'Waiting to try again.';
 
 /** Answers already read this session, by document id, so a row and its card (or a reopened panel) ask once. A failure is not kept: Retry asks again. */
 const cache = new Map<string, SourceCard | null>();
@@ -24,8 +26,14 @@ const inflight = new Map<string, Promise<SourceCard | null>>();
 let running = 0;
 const waiting: Array<() => void> = [];
 
+/** The documents whose row is waiting out a rate limit (t/2909), with the rows' subscriptions to it. */
+const waitingDocs = new Set<string>();
+const waitListeners = new Set<() => void>();
+function setWaiting(docId: string, on: boolean): void { if (on ? !waitingDocs.has(docId) : waitingDocs.has(docId)) { if (on) waitingDocs.add(docId); else waitingDocs.delete(docId); waitListeners.forEach(l => l()); } }
+function subscribeWaiting(l: () => void): () => void { waitListeners.add(l); return () => { waitListeners.delete(l); }; }
+
 /** Test hook: forget every answer. */
-export function resetSourceCardCache(): void { cache.clear(); inflight.clear(); running = 0; waiting.length = 0; }
+export function resetSourceCardCache(): void { cache.clear(); inflight.clear(); running = 0; waiting.length = 0; waitingDocs.clear(); }
 
 /** t/2906: the source routes limit each caller (30 a minute signed in, 12 anonymous), and a debate cites up to about 65 documents. So the rows ask a few at a time,
  *  and a 429 waits its Retry-After (at most MAX_WAIT_S) and asks again, up to MAX_RATE_RETRIES times; it is never kept as 'no card'. */
@@ -42,7 +50,8 @@ async function askWithRateRetry(docId: string): Promise<SourceCardAnswer> {
     try { return await api.getSourceCard(docId); } catch (err) {
       if (!isRateLimited(err) || attempt >= MAX_RATE_RETRIES) throw err;
       getGlobalRecorder()?.record({ type: 'system.error', component: 'source-card-details', level: 'warn', message: `Source card ${docId} is rate limited; asking again after its Retry-After (attempt ${attempt + 1} of ${MAX_RATE_RETRIES})` });
-      await sleep(Math.min(err.retryAfterS ?? 5, MAX_WAIT_S));
+      setWaiting(docId, true);
+      try { await sleep(Math.min(err.retryAfterS ?? 5, MAX_WAIT_S)); } finally { setWaiting(docId, false); }
     }
   }
 }
@@ -68,11 +77,14 @@ function load(docId: string): Promise<SourceCard | null> {
 }
 
 /** The source card of `docId`, fetched once per session. `retry` asks again after a failure. */
-export function useSourceCard(docId: string): { state: SourceCardState; retry: () => void } {
-  const [state, setState] = useState<SourceCardState>(() => (cache.has(docId) ? { status: 'ready', card: cache.get(docId) ?? null } : { status: 'loading' }));
+export function useSourceCard(docId: string, when = true): { state: SourceCardState; retry: () => void } {
+  const [loaded, setState] = useState<SourceCardState>(() => (cache.has(docId) ? { status: 'ready', card: cache.get(docId) ?? null } : { status: 'loading' }));
   const [attempt, setAttempt] = useState(0);
+  const isWaiting = useSyncExternalStore(subscribeWaiting, () => waitingDocs.has(docId));
+  const state: SourceCardState = loaded.status === 'loading' && isWaiting ? { status: 'loading', waiting: true } : loaded;
   useEffect(() => {
     if (attempt === 0 && cache.has(docId)) { setState({ status: 'ready', card: cache.get(docId) ?? null }); return undefined; }
+    if (!when) return undefined; // t/2909: a row that is not on screen yet asks nothing (a long Sources list would pass the per-caller limit)
     let live = true;
     setState({ status: 'loading' });
     load(docId).then(card => { if (live) setState({ status: 'ready', card }); }, (err: unknown) => {
@@ -83,7 +95,7 @@ export function useSourceCard(docId: string): { state: SourceCardState; retry: (
       if (live) setState({ status: 'failed' });
     });
     return () => { live = false; };
-  }, [docId, attempt]);
+  }, [docId, attempt, when]);
   const retry = useCallback(() => setAttempt(a => a + 1), []);
   return { state, retry };
 }
@@ -96,6 +108,7 @@ export function yearOf(date: string | null | undefined): string | null {
 
 /** The one-liner under a Sources row: skeleton, text, nothing, or the failure line with Retry. */
 export function SourceOneLiner({ state, retry }: { state: SourceCardState; retry: () => void }) {
+  if (state.status === 'loading' && state.waiting) return <span className="scd-waiting" role="status">{DETAILS_WAITING}</span>;
   if (state.status === 'loading') return <span className="scd-skeleton" aria-hidden="true" data-testid="scd-skeleton" />;
   if (state.status === 'failed') {
     return (
@@ -124,4 +137,18 @@ export function SourceCardFacts({ docId, showOneLiner = true }: { docId: string;
       {showOneLiner && card.one_liner && <span className="scd-one-liner scd-one-liner--card">{card.one_liner}</span>}
     </>
   );
+}
+
+/** True once `ref`'s element has been on screen (latched: a row that scrolled away keeps its answer). Where IntersectionObserver is missing the row counts as on screen. */
+export function useSeen(ref: RefObject<Element | null>): boolean {
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (seen) return undefined;
+    const el = ref.current;
+    if (!el) return undefined;
+    const io = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) { setSeen(true); io.disconnect(); } });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref, seen]);
+  return seen;
 }

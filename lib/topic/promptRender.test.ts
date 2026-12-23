@@ -44,6 +44,20 @@ describe('prompt renderer vectors (shared with PowerShell)', () => {
   }
 });
 
+describe('U+E000 is reserved (t/2826)', () => {
+  const marker = String.fromCharCode(0xE000);
+  const code = (fn: () => unknown): string | undefined => { try { fn(); } catch (e) { return (e as ActionableError).code; } return undefined; };
+  it('a wording value or a context field that contains it is refused, with the shared code', () => {
+    const base = file.context;
+    expect(code(() => renderPromptTemplate('{{SLOT:note}}', { context: { ...base, wording: { ...base.wording, note: `a${marker}b` } }, registry: file.registry }))).toBe('template_reserved_character');
+    expect(code(() => renderPromptTemplate('x', { context: { ...base, name: `N${marker}` } }))).toBe('template_reserved_character');
+    expect(code(() => renderPromptTemplate('x', { context: { ...base, camps: [{ ...base.camps[0], description: marker }, ...base.camps.slice(1)] } }))).toBe('template_reserved_character');
+  });
+  it('input without it still renders', () => {
+    expect(renderPromptTemplate('ok {{TOPIC_NAME}}', { context: file.context }).text).toBe('ok Clean Power');
+  });
+});
+
 describe('renderer properties', () => {
   const ctx = file.context;
   it('does not rescan an inserted caller value', () => {

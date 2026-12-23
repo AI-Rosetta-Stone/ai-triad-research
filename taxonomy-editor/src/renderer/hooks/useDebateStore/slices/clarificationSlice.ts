@@ -22,6 +22,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { generateId, nowISO, parseAIJson, parsePoverResponse, formatRecentTranscript } from '@lib/debate/helpers';
 import { offeredSteelmanRefs } from '@lib/debate/steelman';
 import { formatTaxonomyContext } from '../../../utils/taxonomyContext';
+import { debatePolicyQuery } from '../../../utils/debatePolicyQuery'; // t/2892: the topic the policy list is ranked against
 import { classifyAiRetry, retryReasonLabel, parseRetryAfterMs } from '../../../utils/retryClassifier';
 import { formatCommitments, formatEstablishedPoints } from '../../../prompts/argumentNetwork';
 import { formatVocabularyContext } from '@lib/debate/vocabularyContext';
@@ -623,7 +624,7 @@ async function buildOpeningContextForSpeaker(
   const establishedBlock = establishedPointsBlock(get, info.label);
   const edgeBlock = formatDebaterEdgeContext(info.pov);
   const vocabBlock = vocabularyBlock(get, info);
-  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov) + commitBlock + establishedBlock + edgeBlock + vocabBlock;
+  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, { policyQuery: debatePolicyQuery(activeDebate) }) + commitBlock + establishedBlock + edgeBlock + vocabBlock;
   const priorBlock = priorStatementsBlock(priorStatements);
   const userSeeds = userSeedNodes(get);
   const resolvedBriefModel = resolveBriefModel(activeDebate, poverId, model);

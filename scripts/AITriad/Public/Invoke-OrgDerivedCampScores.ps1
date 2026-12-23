@@ -235,6 +235,7 @@ function Invoke-OrgDerivedCampScores {
         $mod   = Get-Module -Name AITriad
         $ver   = if ($mod) { $mod.Version.ToString() } else { '0.0.0' }
         $cmdletVersion = "Invoke-OrgDerivedCampScores@v$ver"
+        $manifest = (Get-AITriadTopicContext).Manifest
 
         foreach ($org in @($orgs)) {
             $orgIdStr = [string]$org.id
@@ -248,19 +249,17 @@ function Invoke-OrgDerivedCampScores {
                 $r.N = $r.Advocates + $r.Opposes
             }
 
-            $derivedField = [PSCustomObject]@{
-                acc = _toJsonRec $approvedRec['acc']
-                saf = _toJsonRec $approvedRec['saf']
-                skp = _toJsonRec $approvedRec['skp']
-                provenance = [PSCustomObject]@{
-                    computed_at            = $today
-                    cmdlet_version         = $cmdletVersion
-                    input_edges_sha        = $InputEdgesSha
-                    included_status_filter = @('approved')
-                    edge_count             = ($approvedRec['acc'].N + $approvedRec['saf'].N + $approvedRec['skp'].N)
-                }
+            # The pack's stored form (t/2773): acc/saf/skp for the AI pack, the camp map for a pack without a compat entry.
+            $provenance = [PSCustomObject]@{
+                computed_at            = $today
+                cmdlet_version         = $cmdletVersion
+                input_edges_sha        = $InputEdgesSha
+                included_status_filter = @('approved')
+                edge_count             = ($approvedRec['acc'].N + $approvedRec['saf'].N + $approvedRec['skp'].N)
             }
-
+            $countsByPrefix = [ordered]@{}
+            foreach ($p in 'acc','saf','skp') { $countsByPrefix[$p] = _toJsonRec $approvedRec[$p] }
+            $derivedField = [PSCustomObject](ConvertTo-AITOrgDerivedStored -Manifest $manifest -CountsByPrefix $countsByPrefix -Provenance $provenance -DataRoot (Get-DataRoot))
             # Full-record upsert per Import-Organization's contract.
             $incoming = _cloneOrgPSObject $org
             Add-Member -InputObject $incoming -MemberType NoteProperty `

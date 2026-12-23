@@ -86,6 +86,13 @@
       "ifAbsent": "derived"
     },
     {
+      "id": "campWorldview",
+      "kind": "byKey",
+      "keys": "camps",
+      "promptInput": true,
+      "ifAbsent": "omit"
+    },
+    {
       "id": "steelmanVocabulary",
       "kind": "byKey",
       "keys": "camps",

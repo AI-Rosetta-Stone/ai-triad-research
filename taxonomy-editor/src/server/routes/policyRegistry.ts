@@ -18,8 +18,10 @@ import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
 import { json, error, statusForError, codeForError } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { log } from '../logger.js'; // t/2875: the legacy-name fallback is logged
 import { getTaxonomyDir, getBackend, readTaxonomyFile, readFileWithVersionOrFallback } from '../storage/fileIO.js';
 import { getDataRoot, getStateRoot } from '../config.js';
+import { defaultTopicLayout, policyActionsPath } from '../storage/defaultTopicLayout.js'; // t/2875 step 3
 import { scheduleOverlayCommit } from '../storage/overlayCommitScheduler.js';
 import { isAnonymousUser, getCurrentUserId } from '../security/userContext.js';
 import {
@@ -105,6 +107,14 @@ function recountErrorReply(err: unknown): { message: string; cause: unknown } {
   return { message: (err as Error).message, cause: err };
 }
 
+/** t/2875 step 3: the policy actions file the default topic's manifest names. A pack whose manifest names none gets the legacy name, which does not exist there, so the read answers 404 as for any absent file. */
+export function policyRegistryPath(taxDir: string): string {
+  const named = policyActionsPath(defaultTopicLayout(), taxDir);
+  if (named !== undefined) return named;
+  log.api.warn({ component: 'policy-registry', reason: 'legacy_name_fallback' }, 'the default topic manifest names no policy actions file; reading the legacy name policy_actions.json (t/2875)'); // a fallback is logged (AGENTS.md)
+  return path.join(taxDir, 'policy_actions.json');
+}
+
 export function registerPolicyRegistryRoutes(router: Router, ctx: ServerCtx): void {
   const { post } = router;
 
@@ -132,7 +142,7 @@ export function registerPolicyRegistryRoutes(router: Router, ctx: ServerCtx): vo
     }
 
     const taxDir = getTaxonomyDir();
-    const registryPath = path.join(taxDir, 'policy_actions.json');
+    const registryPath = policyRegistryPath(taxDir);
     // t/4372 (t/4264): the lock is pure same-environment coordination, not the data-of-record
     // write itself (that goes through getBackend().writeFile(registryPath, …) above, already
     // sanctioned) — so it belongs under getStateRoot(), never getDataRoot()/taxDir directly.
