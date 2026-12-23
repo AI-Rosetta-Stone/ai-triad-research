@@ -20,7 +20,7 @@ const stage = { label: D.label, pov: D.pov, soul: POVER_INFO['safetyist'], perso
 
 describe('STATEMENT_PARAGRAPHS', () => {
   it('carries the spec rules: 120-word threshold, 3 to 5 paragraphs, one blank line, no markdown structure, one idea, first sentence, order, same budget', () => {
-    for (const phrase of ['longer than about 120 words', '3 to 5 paragraphs', 'one blank line', '\n\n', 'No headings, bullets, numbering, bold', 'One idea per paragraph',
+    for (const phrase of ['longer than about 120 words', '3 to 5 paragraphs', 'one blank line', '(inside the JSON string, \\n\\n)', 'No headings, bullets, numbering, bold', 'One idea per paragraph',
       'at most about 5 sentences and 110 words', 'first sentence of each paragraph carries its point', 'respond to what was said', 'limits or exceptions',
       'length budget do not change', 'A shorter statement stays one paragraph']) {
       expect(STATEMENT_PARAGRAPHS).toContain(phrase);

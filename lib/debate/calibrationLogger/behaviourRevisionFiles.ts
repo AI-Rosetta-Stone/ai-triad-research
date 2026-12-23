@@ -63,6 +63,10 @@ export function getBehaviourFiles(): string[] {
     path.join(debateDir, 'cruxResolution.ts'),
     // t/2892: the policy list's ranking and the section that renders it change the debater prompt (CL: policy_refs are not pooled across revisions).
     path.join(debateDir, 'openingRule.ts'),
+    // t/2924 item 2: the rule text the brief drops.
+    path.join(debateDir, 'drafterRules.ts'),
+    // t/2928: the verified-source list shown to the drafter.
+    path.join(debateDir, 'citationResolution.ts'),
     path.join(debateDir, 'policySelect.ts'),
     path.join(debateDir, 'taxonomyContext.ts'),
     path.join(debateDir, 'debateEngine', 'modelResolution.ts'),

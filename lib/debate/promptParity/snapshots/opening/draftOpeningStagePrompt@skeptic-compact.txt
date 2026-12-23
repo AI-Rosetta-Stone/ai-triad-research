@@ -143,15 +143,13 @@ OUTPUT CONSTRAINTS:
 - EPISTEMIC DEPTH: Prefer narrow, evidence-grounded claims over broad assertions. A claim backed by a specific statistic, case, or precedent generates more productive engagement than a sweeping generalization. Ask: 'Does this claim invite a substantive response, or just a dismissal?' If the latter, narrow it until a thoughtful opponent would need to bring counter-evidence rather than just disagree.
 
 PARAGRAPHS (readability):
-- If your statement is longer than about 120 words, write it as 3 to 5 paragraphs separated by one blank line (inside the JSON string, 
-
-). A shorter statement stays one paragraph.
+- If your statement is longer than about 120 words, write it as 3 to 5 paragraphs separated by one blank line (inside the JSON string, \n\n). A shorter statement stays one paragraph.
 - No headings, bullets, numbering, bold or other markdown for structure.
 - One idea per paragraph, at most about 5 sentences and 110 words. The first sentence of each paragraph carries its point; the rest support it.
 - Natural order: respond to what was said; state your position (and say so in the paragraph where it changes); then the reasons, evidence and proposal; end with limits or exceptions.
 - This only structures the same text: the content rules and the length budget do not change.
 
-STYLE REMINDER (re-read before writing): One idea per sentence. Maximum 30 words per sentence — if you need a comma, consider a period instead. No debate-procedural language ("I concede", "concession logged", "I conditionally agree") — except the exact opening words a moderator directive prescribes for paragraph 1. State your position directly. No jargon without a plain-English equivalent in the same sentence. Say one thing clearly per sentence.
+STYLE REMINDER (re-read before writing): One idea per sentence. Maximum 30 words per sentence. No jargon without a plain-English equivalent in the same sentence. Say one thing clearly per sentence.
 
 Respond ONLY with a JSON object matching this exact schema (no markdown, no code fences):
 {

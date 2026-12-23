@@ -132,6 +132,19 @@ describe('behaviour files include the runtime soul JSON (t/1419)', () => {
   });
 });
 
+describe('normalizeSource and template substitutions (t/2928)', () => {
+  it('strips a comment that follows a template literal with substitutions, nested ones included', () => {
+    const code = 'const a = `x ${f({ k: `y ${z}` })} w ${v} end`;\n';
+    expect(normalizeSource(code + '// trailing')).toBe(normalizeSource(code));
+    expect(normalizeSource(code + 'const b = 1; /* note */')).toBe(normalizeSource(code + 'const b = 1;'));
+  });
+  it('keeps text inside the literal, comment markers included', () => {
+    const code = 'const a = `${x} // kept ${y} /* also kept */`;';
+    expect(normalizeSource(code)).toContain('// kept');
+    expect(normalizeSource(code)).toContain('/* also kept */');
+  });
+});
+
 describe('computeBehaviourRevision', () => {
   it('comment-only edit to a listed file produces the same revision', () => {
     // Simulate a comment-only edit by swapping a comment in the first file.

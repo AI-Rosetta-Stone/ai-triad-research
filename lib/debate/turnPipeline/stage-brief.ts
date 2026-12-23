@@ -4,6 +4,7 @@
 // t/2277: runTurnPipeline's BRIEF stage (1) and its node-id sanitization (1.5), moved here unchanged from runTurn.ts. What the stage
 // reads is the StageRun in its signature; what it writes is its return value and `run.stageDiags` (Debate Engine, p/396#64).
 
+import { briefContextOf } from '../drafterRules.js';
 import type { BriefWorkProduct } from '../types.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { briefStagePrompt, briefStagePromptV2 } from '../prompts.js';
@@ -32,7 +33,7 @@ async function requestBrief(run: StageRun, briefModel: string, temps: StageTempe
   let briefRaw: string;
   let briefUsage: { inputTokens: number; outputTokens: number } | undefined;
   if (envelopeGenerate) {
-    const env = briefStageEnvelope(stageInput);
+    const env = briefStageEnvelope({ ...stageInput, taxonomyContext: briefContextOf(stageInput.taxonomyContext) });
     briefPrompt = flattenEnvelope(env);
     const resp = await envelopeGenerate({ envelope: env, model: briefModel, options: { temperature: temps.brief_temperature } }, `${input.label} brief`);
     briefRaw = resp.text;

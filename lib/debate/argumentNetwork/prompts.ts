@@ -6,6 +6,7 @@
  * Called after each debater's turn to extract claims and relationships.
  */
 
+import { ALREADY_MADE_HEADER, REPETITION_AND_CONSISTENCY_RULES, ESTABLISHED_POINTS_RULES, FACT_CHECK_RULE, STEELMAN_GIFT_RULES } from '../drafterRules.js';
 import { MOVE_EDGE_MAP } from '../helpers.js';
 import { POVER_INFO, type SpeakerId } from '../types.js';
 import { effectiveCamp } from './utils.js';
@@ -472,9 +473,7 @@ export function formatEstablishedPoints(
       '',
       '=== YOUR POSITION, AS CHARITABLY RESTATED BY ANOTHER DEBATER ===',
       'Another debater has stated your camp\'s position in its strongest form. Treat it as a shared reference point and YOUR foundation — not an opponent\'s claim.',
-      '- If it represents you well: BUILD on it — adopt as common ground and advance, sharpen it, or add the evidence it lacks.',
-      '- If it subtly misframes or weakens your position: CORRECT the misframing and state the stronger version.',
-      '- Do NOT attack it as an opponent claim, and do NOT simply restate it.',
+      ...STEELMAN_GIFT_RULES,
     );
     for (const c of ownSteelmans) {
       const campLabel = `Charitable restatement of the ${POVER_INFO[c.steelman_of as Exclude<SpeakerId, 'user'>]?.label ?? c.steelman_of} position, authored by ${POVER_INFO[c.speaker as Exclude<SpeakerId, 'user'>]?.label ?? c.speaker}`;
@@ -490,13 +489,11 @@ export function formatEstablishedPoints(
     lines.push(
       '',
       '=== POINTS ALREADY ESTABLISHED BY OTHER DEBATERS ===',
-      'These points have already been made. Do NOT restate them in your own words.',
-      'If you agree, say so briefly ("as [name] noted") and move to what you can ADD.',
-      'If you disagree, attack the specific claim rather than restating it.',
+      ...ESTABLISHED_POINTS_RULES,
     );
     if (hasFactChecked) {
       lines.push(
-        'Some points carry a fact-check tag. A point tagged [FACT-CHECKED FALSE] was checked against sources and found false — do NOT assert it as true or build on it; if it matters, note only that it was fact-checked false. A point tagged [FACT-CHECKED DISPUTED] has conflicting authoritative sources — you may engage it, but present it as contested, never as settled fact.',
+        FACT_CHECK_RULE,
       );
     }
     for (const c of capped) {
@@ -527,7 +524,7 @@ export function formatCommitments(
   const lines: string[] = [];
 
   if (commitments.asserted.length > 0 || (priorClaims && priorClaims.length > 0)) {
-    lines.push('POINTS YOU HAVE ALREADY MADE (do NOT repeat these — build on them or make NEW arguments):');
+    lines.push(ALREADY_MADE_HEADER);
     // Use AN claims if available (more precise), fall back to commitment assertions
     const claims = priorClaims && priorClaims.length > 0
       ? priorClaims.map(c => c.text)
@@ -546,13 +543,5 @@ export function formatCommitments(
   if (lines.length === 0) return '';
 
   return `\n=== YOUR PRIOR ARGUMENTS ===\n${lines.join('\n')}\n
-REPETITION RULE: Do NOT restate a point you have already made. The audience has heard it.
-If an opponent hasn't addressed your point, say "I note that no one has responded to my argument
-that [brief reference]" — then move to a NEW argument or develop a DIFFERENT angle.
-If you want to reinforce a prior point, add NEW evidence or a NEW example — do not restate
-the same logic with different words.
-
-CONSISTENCY RULE: Do not contradict your prior assertions without explicitly acknowledging
-the change. If you now believe differently, say "I previously argued X, but on reflection..."
-— do not silently flip.\n`;
+${REPETITION_AND_CONSISTENCY_RULES}\n`;
 }

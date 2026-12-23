@@ -41,8 +41,21 @@ export function normalizeSource(source: string): string {
     source,
   );
   let result = '';
+  // Open `${` substitutions, each with its own brace depth. The bare scanner reads the `}` that closes one as a
+  // plain brace, so the closing backtick would open a new literal and swallow any comment after it (t/2928).
+  const substitutions: number[] = [];
   let tok = scanner.scan();
   while (tok !== ts.SyntaxKind.EndOfFileToken) {
+    const top = substitutions.length - 1;
+    if (tok === ts.SyntaxKind.TemplateHead) substitutions.push(0);
+    else if (top >= 0 && tok === ts.SyntaxKind.OpenBraceToken) substitutions[top]++;
+    else if (top >= 0 && tok === ts.SyntaxKind.CloseBraceToken) {
+      if (substitutions[top] > 0) substitutions[top]--;
+      else {
+        tok = scanner.reScanTemplateToken(false);
+        if (tok === ts.SyntaxKind.TemplateTail) substitutions.pop();
+      }
+    }
     if (
       tok === ts.SyntaxKind.SingleLineCommentTrivia ||
       tok === ts.SyntaxKind.MultiLineCommentTrivia
