@@ -55,10 +55,10 @@ function inDir(dir: string, ...parts: string[]): string {
 }
 
 /** How many files of this user match, over EVERY topic of the site: a per-user limit does not grow with the number of topics (t/2172#40). */
-async function countAllTopics(folder: 'debates' | 'chats', matches: (name: string) => boolean): Promise<number> {
+async function countAllTopics(folder: 'debates' | 'chats', matches: (name: string, dir: string) => boolean): Promise<number> {
   const scopes = userStoreScopesAllTopics(getStorageUserId(), folder, getUserContentBackend);
   const lists = await Promise.all(scopes.map(at => at.backend.listDirectory(at.dir)));
-  return lists.reduce((sum, names) => sum + names.filter(matches).length, 0);
+  return lists.reduce((sum, names, i) => sum + names.filter(f => matches(f, scopes[i]!.dir)).length, 0);
 }
 
 /** The debates folder of ANY storage user, for the request topic (t/2248: the public share reads the owner's lead image, and the caller is not the owner). The id is
@@ -85,10 +85,22 @@ export function debatesDirOfUser(userId: string): string {
 
 const DEBATE_INDEX_FILE = '_index.json';
 
-/** t/2970: a debate's comments and glossary files (and what an earlier rebuild made of them) start with `debate-` but are NOT debates. Never scanned, moved or counted. */
-const isDebateSidecarFile = (f: string): boolean => f.endsWith('-comments.json') || f.endsWith('-glossary.json') || f === 'debate-undefined.json';
+/** t/2970: files named `debate-<id>-<kind>.json` belong to a debate and are NOT debates, so no debate may take an id that looks like one (t/2992: it would be neither
+ *  counted nor listed, and `<x>-comments` would overwrite debate x's comments). `undefined` is what an earlier scan wrote its casualties to. */
+const isReservedDebateId = (id: string): boolean => id === 'undefined' || /-(comments|glossary)$/.test(id);
+/** The id a debate may be saved under: safe as a path, and not the name of another file. */
+function assertSavableDebateId(id: string): void {
+  assertSafeId(id, 'debate id');
+  if (!isReservedDebateId(id)) return;
+  throw Object.assign(new ActionableError({ goal: 'Save debate session', problem: `"${id}" is a reserved name, not a debate id`, location: 'server/storage/debateStore.ts → saveDebateSession', nextSteps: ['Save the debate under its own id'] }), { statusCode: 400 });
+}
+/** A debate's own files and earlier casualties. Never scanned, moved or counted. */
+const isDebateSidecarFile = (f: string): boolean => f.startsWith('debate-') && f.endsWith('.json') && isReservedDebateId(f.slice('debate-'.length, -'.json'.length));
+/** t/2993: paths the last scan could not list (no id, unsafe id, wrong name, unreadable). Kept so they are not counted either: a count that never matches the index
+ *  rebuilds it on every listing. In memory only; a scan that can list a path again removes it. */
+const unlistableDebateFiles = new Set<string>();
 /** A file the debate limit counts. */
-const isCountedDebateFile = (f: string): boolean => f.startsWith('debate-') && f.endsWith('.json') && !isDebateSidecarFile(f);
+const isCountedDebateFile = (f: string, dir: string): boolean => f.startsWith('debate-') && f.endsWith('.json') && !isDebateSidecarFile(f) && !unlistableDebateFiles.has(inDir(dir, f));
 
 /** One row of the lightweight debate index. `model`/`turn_count` are part of the schema
  *  (t/2725) — the upsert path MUST populate them or the table renders "—" for those rows
@@ -220,7 +232,7 @@ export async function listDebateSessionsMeta(): Promise<unknown[]> {
       // otherwise every cold read would see a permanent count mismatch and loop a
       // background rebuild on every call.
       const files = (await backend.listDirectory(dir))
-        .filter(f => isCountedDebateFile(f) || (f.startsWith('inquiry-debate-') && f.endsWith('.json')));
+        .filter(f => isCountedDebateFile(f, dir) || (f.startsWith('inquiry-debate-') && f.endsWith('.json')));
       if (files.length === cached.length) return cached;
       // Count mismatch — rebuild in background, return stale data now for speed
       void rebuildDebateIndex().catch((err) => { log.server.warn({ err }, 'Background debate index rebuild failed'); });
@@ -274,6 +286,14 @@ async function settleDebateFile(
   return id;
 }
 
+/** t/2992: the error NAME only, never its message: a JSON parse error quotes the user's file. Only unreadable CONTENT is remembered (t/2993);
+ *  a read or write that failed for another reason is tried again on the next listing. */
+function recordUnreadableDebateFile(scanDir: string, file: string, err: unknown): void {
+  const errorName = (err as Error).name ?? 'Error';
+  if (err instanceof SyntaxError) unlistableDebateFiles.add(inDir(scanDir, file));
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', message: `Debate scan: a file could not be read: ${file}`, error: { name: errorName, message: 'detail withheld (user content)' } });
+}
+
 async function scanDebateFiles(): Promise<DebateIndexEntry[]> {
   const { backend, dir } = debatesScope();
   const summaries: DebateIndexEntry[] = [];
@@ -288,7 +308,8 @@ async function scanDebateFiles(): Promise<DebateIndexEntry[]> {
         if (rawContent === null) continue;
         const raw = JSON.parse(rawContent);
         const id = await settleDebateFile(backend, dir, scanDir, f, rawContent, raw.id);
-        if (id === null) continue;
+        if (id === null) { unlistableDebateFiles.add(inDir(scanDir, f)); continue; }
+        unlistableDebateFiles.delete(inDir(scanDir, f));
         const entry: DebateIndexEntry = {
           id,
           title: raw.title || raw.topic || 'Untitled',
@@ -302,8 +323,8 @@ async function scanDebateFiles(): Promise<DebateIndexEntry[]> {
         };
         summaries.push(entry);
       } catch (err) {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', message: `Debate scan: a file could not be read: ${f}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-        log.server.warn({ err, file: f }, 'Debate scan: a file could not be read or parsed; left in place and not listed');
+        log.server.warn({ errorName: (err as Error).name, file: f }, 'Debate scan: a file could not be read or parsed; left in place and not listed');
+        recordUnreadableDebateFile(scanDir, f, err);
       }
     }
   }
@@ -410,9 +431,9 @@ async function discoverAndPersistInquiryDebates(): Promise<{ found: number; adde
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'debate-store', level: 'warn',
         message: `Inquiry debate back-fill: legacy file failed to parse — skipped: ${f}`,
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+        error: { name: (err as Error).name ?? 'Error', message: 'detail withheld (user content)' },
       });
-      log.server.warn({ err, file: f, userId }, 'Inquiry debate back-fill: legacy file failed to parse — skipped');
+      log.server.warn({ errorName: (err as Error).name, file: f, userId }, 'Inquiry debate back-fill: legacy file failed to parse — skipped');
     }
   }
 
@@ -552,7 +573,7 @@ export async function saveDebateSession(
   // the server's own writers use saveServerOwnedFields.
   let session = keepStoredServerOwnedFields(clientSession, null);
   const s = session as { id: string; title?: string; topic?: { final?: string; original?: string }; created_at?: string; updated_at?: string; phase?: string; _saveVersion?: number };
-  assertSafeId(s.id, 'debate id');
+  assertSavableDebateId(s.id);
   if (isAnonymousUser()) {
     // t/4680: anon debates have no filename-based quota/listing split (see the
     // listDebateSessions comment above) — excludeFromQuota/listedButExempt are
@@ -840,6 +861,11 @@ export async function deleteDebateSession(id: string): Promise<void> {
   // since deleteFile is itself a no-op for a missing file (StorageBackend contract).
   await backend.deleteFile(quotaExemptDebatePath(id));
   await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}-glossary.json`)); // t/1528: the admin glossary goes with its debate
+  // t/2993: the comments go with the debate too. The debate is already gone, so a failure here is reported and does not fail the delete.
+  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}-comments.json`)).catch((err: unknown) => {
+    log.server.warn({ err, debateId: id }, 'Debate deleted, but its comments file could not be deleted');
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', message: `Debate deleted, but its comments file could not be deleted: ${id}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+  });
   await deleteLeadImages(backend, getDebatesDir(), id); // t/2248: the stored lead image goes with its debate (TL p/50#407)
   // removeFromDebateIndex matches purely by id, so it works for either prefix.
   void removeFromDebateIndex(id).catch((err) => { log.server.warn({ err, debateId: id }, 'Debate index removal failed (best-effort)'); });
