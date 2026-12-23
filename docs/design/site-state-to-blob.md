@@ -1,6 +1,6 @@
 # Moving the hosted site's state off the file share into versioned blob storage
 
-**Last updated:** 2026-12-21  **Author:** Platform Architect
+**Last updated:** 2026-12-23  **Author:** Platform Architect
 
 **Status:** Reviewed. The Tech Lead and Security ruled on its points (t/2425, 2026-12-17), and
 ServerStorage reviewed it as implementer (t/2425#7). The build is ticketed under t/2425, and
@@ -152,6 +152,27 @@ being unreadable. The desktop app and local runs have no blob storage and keep f
 - **The set period is seven days for each of the two waits, with at least three real writes
   compared per store** (Tech Lead, t/2425). A store with fewer writes stays in the phase
   longer. An admin-only store may use a logged canary write to reach three.
+- **The admin allowlist on production has nothing to write, so it has its own conditions**
+  (Tech Lead, t/2429#50 and #53). On 2026-12-23 neither its file nor its blob existed there, and
+  the Tech Lead ruled out a made-up entry. For this store, on production only, the three-write
+  count is dropped. In its place the server logs one INFO line per process per UTC day, naming
+  the store, the first time a read compares the two copies and finds them equal. Both absent
+  counts as equal. In phases 3 and 4 a read that finds both absent makes no other comparison, so
+  it logs the line too.
+  - **The conditions:** leaving phase 2 and leaving phase 3 each need seven days with mismatches
+    and blob errors at zero, and that line on at least three different days. The wait runs on
+    until three days show it. Without the line, zero is also what a store that nothing read
+    would show.
+  - **What stays unproven:** a blob write by production's identity for this store. A failed blob
+    write in phase 2 is counted and the file stays the source. In phase 3 it refuses the change
+    and writes nothing. So the first real production write to this store, in any phase, is
+    followed by a compare of the two copies by hand, recorded on t/2429.
+  - **Staging** does the three writes with a test entry, after it has logged the both-absent
+    compare. Once the test entry is removed the file exists with an empty list, and staging has
+    left the path production stays on.
+  - **An absent list is logged with its own cause,** `admin-allowlist-absent`, still a WARN and
+    still failing closed, so that `admin-allowlist-unreadable` means a fault.
+  - The other stores have data and keep the three-write rule.
 - **Staging runs each phase first.**
 - **The three authorization stores never fall back to the file** (Security, t/2425): the
   authorized-users list, the admin allowlist and the role records. A stale file could give back
@@ -230,7 +251,9 @@ second, versioned copy exists.
    in Key Vault on the hosted site.)
 2. **Tech Lead:** the waiting periods. Ruled on 2026-12-17: seven days each and at least three
    real writes compared; the 30-day rule for the new prefix; the phase as an environment
-   setting; protection counted from the dual-write phase.
+   setting; protection counted from the dual-write phase. Amended on 2026-12-23 for the admin
+   allowlist on production, which has nothing to write (t/2429#50 and #53; the conditions are
+   in the phases section).
 3. **ServerStorage, with DeployAzure:** the AI call log's shape, after checking how append blobs
    behave under versioning and lifecycle rules. ServerStorage chose the append blob per day per
    replica. The check on staging is open (t/2427).
