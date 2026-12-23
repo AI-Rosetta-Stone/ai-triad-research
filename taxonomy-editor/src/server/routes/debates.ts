@@ -34,6 +34,7 @@ import { anonDebateLimitsApply, stripAnonEmbeddings, refuseAnonDebateSave, refus
 // news-report request (a distinct t/2600 cause). The namespace type also annotates the
 // dynamic result below. (prompts.js already emits via static importers — only its path
 // needed the 3-ups→4-ups fix.)
+import type { CampSlice } from '../../../../lib/debate/campSlice.js';
 import type * as NewsReportModule from '../../../../lib/debate/newsReport.js';
 
 // t/1461: per-{userId,debateId} in-flight guard against the concurrent debate-save
@@ -48,14 +49,14 @@ const ANON_DEBATE_SAVE_RPM = 30;
 
 /** Append a calibration data point when the saved debate has a concluding entry.
  *  Never blocks/aborts the save — a failure is recorded to the flight recorder. */
-async function logCalibrationIfComplete(body: unknown): Promise<void> {
+async function logCalibrationIfComplete(body: unknown, topic: CampSlice): Promise<void> {
   try {
     const session = body as { id?: string; transcript?: { type: string }[]; neutral_evaluations?: unknown[] };
     if (session?.transcript?.some(e => e.type === 'concluding')) {
       const { extractCalibrationData, appendCalibrationLog } = await import('../../../../lib/debate/calibrationLogger.js');
       // `body` is the saved debate session at runtime; the local narrow type above
       // is only for the transcript check, so cast to the function's param.
-      const dataPoint = extractCalibrationData(session as unknown as Parameters<typeof extractCalibrationData>[0], getStorageUserId());
+      const dataPoint = extractCalibrationData(session as unknown as Parameters<typeof extractCalibrationData>[0], getStorageUserId(), { camps: topic });
       // t/2643: calibration is class-A writable state (raw-fs append in the lib funnel, which
       // roots purely at this arg) → the writable state root, not prod's shared data root.
       appendCalibrationLog(dataPoint, getStateRoot());
@@ -176,7 +177,7 @@ export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
       if (debateId) ctx.leadImage.after(debateId, savedBodyCarriesSynthesis(body)); // t/2279, t/2296 item 2: after the save has succeeded; fire and forget, never blocks it
       logAnonDebateSave(req, debateId); // t/927: the anonymous path has no save line of its own
 
-      await logCalibrationIfComplete(body);
+      await logCalibrationIfComplete(body, await ctx.topic.current());
       recordSlowSaveIfNeeded(debateId, body, startedAt);
 
       json(res, { ok: true });
@@ -375,8 +376,9 @@ export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
       // throw (prior 'importing') and from the AI call (next 'generating').
       getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debates', level: 'info', message: 'news-report: extracting', data: { debateId, phase: 'extracting' } });
       const { anNodes, anEdges, synthesisJson, docAnalysis, topic, audience } = extractNewsReportFields(session, transcript);
-      const highlights = extractTranscriptHighlights(transcript as never[], anNodes as never[]);
-      const argSummary = summarizeArgumentNetwork(anNodes as never[], anEdges as never[]);
+      const camps = await ctx.topic.current(); // t/2778: the debates store is the request topic's
+      const highlights = extractTranscriptHighlights(transcript as never[], anNodes as never[], camps);
+      const argSummary = summarizeArgumentNetwork(anNodes as never[], anEdges as never[], camps);
       const prompt = newsReportPrompt(topic, synthesisJson, argSummary, highlights, docAnalysis, undefined, audience as import('../../../../lib/debate/types.js').DebateAudience | undefined);
       // t/2600: breadcrumb immediately before the AI call — the top-ranked site for
       // an intermittent prod 500 (backend/key/quota/timeout). If the FR's last

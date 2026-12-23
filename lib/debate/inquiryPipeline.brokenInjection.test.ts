@@ -11,6 +11,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { runInquiryPipeline } from './inquiryPipeline.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import type { InquiryPipelineDeps } from './inquiryPipeline.js';
 import type { InquiryRequest } from '../inquiry/schema.js';
 import type { DebateSession } from './types/session.js';
@@ -132,6 +133,7 @@ function makeDeps(
   return {
     registry: { models: [], debateTiers: {} } as never,
     taxonomy: { povNodes: [], situationNodes: [], nodeEmbeddings: embeddings } as never,
+    camps: BUILTIN_AI_CONTEXT,
     embed: vi.fn().mockResolvedValue([[0.1, 0.2]]),
     runDebate: vi.fn().mockResolvedValue({ session: makeSession() }),
     adapter: { generateText: vi.fn() },

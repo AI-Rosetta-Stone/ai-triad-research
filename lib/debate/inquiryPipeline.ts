@@ -24,6 +24,7 @@ import { synthesizeInquiry } from './inquirySynthesis.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import type { ModelRegistry } from '../ai-client/registry.js';
 import type { AIAdapter } from './aiAdapter.js';
+import type { CampSlice } from './campSlice.js';
 import type { DebateSession } from './types/session.js';
 import { debaterTurns, scoreTurns, relevanceResult, fieldCentroid, residualScores } from './inquiryRelevance.js';
 import type { DebateConfig } from './debateEngine/internals.js';
@@ -49,6 +50,8 @@ export type InquiryStage = 'deriving' | 'grounding' | 'debating' | 'projecting' 
 export interface InquiryPipelineDeps {
   registry: ModelRegistry;
   taxonomy: GroundingTaxonomy;
+  /** The camps of the topic `taxonomy` belongs to (t/2778). */
+  camps: CampSlice;
   embed: (texts: string[]) => Promise<number[][]>;
   /**
    * Run the debate engine. Injected because each host supplies something genuinely
@@ -332,5 +335,5 @@ export async function runInquiryPipeline(
   // t/4304: check for broken-injection signatures before returning
   warnBrokenInjection(session, Object.keys(deps.taxonomy.nodeEmbeddings).length, debateId);
 
-  return synthesizeInquiry(session, grounding, calibration, derivation, request, deps.adapter, debateId);
+  return synthesizeInquiry(session, grounding, calibration, derivation, request, deps.adapter, deps.camps, debateId);
 }

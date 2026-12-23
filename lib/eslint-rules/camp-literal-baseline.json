@@ -47,7 +47,6 @@
   "lib/debate/moderator.ts": 3,
   "lib/debate/modulateEdgeWeights.ts": 3,
   "lib/debate/neutralEvaluator.ts": 9,
-  "lib/debate/newsReport.ts": 8,
   "lib/debate/poverInfo.ts": 3,
   "lib/debate/prompts/inquiry.ts": 1,
   "lib/debate/prompts/moderator.ts": 4,

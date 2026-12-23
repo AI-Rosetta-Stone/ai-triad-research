@@ -835,7 +835,7 @@ async function runCiGolden(): Promise<void> {
         log(`  [${p.phase}] ${p.speaker ? `${p.speaker}: ` : ''}${p.message}`);
       });
 
-      const dataPoint = extractCalibrationData(session, 'ci-golden');
+      const dataPoint = extractCalibrationData(session, 'ci-golden', { camps: goldenTopic.ctx });
       const scoreResult = computeQualityScore(dataPoint);
       const passed = scoreResult.score >= qualityFloor;
 

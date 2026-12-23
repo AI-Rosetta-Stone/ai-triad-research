@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect } from 'vitest';
 import {
   detectCommitmentTraps,
@@ -136,7 +137,7 @@ describe('detectCapabilityGaps', () => {
       makeNode({ id: 'AN-1', speaker: 'accelerationist' }),
       makeNode({ id: 'AN-2', speaker: 'safetyist' }),
     ];
-    const hints = detectCapabilityGaps('accelerationist', nodes);
+    const hints = detectCapabilityGaps('accelerationist', nodes, BUILTIN_AI_CONTEXT);
     expect(hints).toHaveLength(0);
   });
 
@@ -150,7 +151,7 @@ describe('detectCapabilityGaps', () => {
       makeNode({ id: 'AN-4', speaker: 'safetyist', taxonomy_refs: ['saf-beliefs-001'] }),
     ];
 
-    const hints = detectCapabilityGaps('accelerationist', nodes);
+    const hints = detectCapabilityGaps('accelerationist', nodes, BUILTIN_AI_CONTEXT);
     expect(hints.length).toBeGreaterThanOrEqual(1);
     expect(hints[0].type).toBe('capability_gap');
     expect(hints[0].target_speaker).toBe('safetyist');
@@ -165,7 +166,7 @@ describe('detectCapabilityGaps', () => {
       makeNode({ id: 'AN-4', speaker: 'safetyist', taxonomy_refs: ['saf-beliefs-001'] }),
     ];
 
-    const hints = detectCapabilityGaps('accelerationist', nodes);
+    const hints = detectCapabilityGaps('accelerationist', nodes, BUILTIN_AI_CONTEXT);
     const polHints = hints.filter(h => h.hint.includes('pol'));
     expect(polHints).toHaveLength(0);
   });
@@ -178,7 +179,7 @@ describe('detectCapabilityGaps', () => {
       makeNode({ id: 'AN-3', speaker: 'safetyist', taxonomy_refs: ['saf-beliefs-001'] }),
     ];
 
-    const hints = detectCapabilityGaps('accelerationist', nodes);
+    const hints = detectCapabilityGaps('accelerationist', nodes, BUILTIN_AI_CONTEXT);
     expect(hints).toHaveLength(0);
   });
 
@@ -197,7 +198,7 @@ describe('detectCapabilityGaps', () => {
       makeNode({ id: 'AN-20', speaker: 'safetyist', taxonomy_refs: [] }),
     ];
 
-    const hints = detectCapabilityGaps('accelerationist', nodes);
+    const hints = detectCapabilityGaps('accelerationist', nodes, BUILTIN_AI_CONTEXT);
     expect(hints.length).toBeLessThanOrEqual(2);
   });
 });
@@ -298,7 +299,7 @@ describe('computeStrategicHints', () => {
     const edges: ArgumentNetworkEdge[] = [];
     const commitments = emptyCommitments();
 
-    const result = computeStrategicHints('accelerationist', nodes, edges, commitments, 3);
+    const result = computeStrategicHints('accelerationist', nodes, edges, commitments, 3, BUILTIN_AI_CONTEXT);
     expect(Array.isArray(result.hints)).toBe(true);
     expect(result.hints.every(h => typeof h === 'string')).toBe(true);
     expect(result.dropped).toBe(0);
@@ -308,7 +309,7 @@ describe('computeStrategicHints', () => {
 
   it('returns empty hints when no hints generated', () => {
     const nodes = [makeNode({ id: 'AN-1', speaker: 'accelerationist' })];
-    const result = computeStrategicHints('accelerationist', nodes, [], emptyCommitments(), 1);
+    const result = computeStrategicHints('accelerationist', nodes, [], emptyCommitments(), 1, BUILTIN_AI_CONTEXT);
     expect(result.hints).toHaveLength(0);
     expect(result.dropped).toBe(0);
   });
@@ -324,7 +325,7 @@ describe('computeStrategicHints', () => {
     const commitments = emptyCommitments();
 
     // Use a tiny budget that can only fit one hint
-    const result = computeStrategicHints('accelerationist', nodes, edges, commitments, 3, 50);
+    const result = computeStrategicHints('accelerationist', nodes, edges, commitments, 3, BUILTIN_AI_CONTEXT, 50);
     // The first hint always fits (even if over budget, when hints is empty)
     expect(result.hints.length).toBe(1);
     expect(result.dropped).toBeGreaterThanOrEqual(0);
@@ -378,7 +379,7 @@ describe('steelman routing — effectiveCamp', () => {
       makeNode({ id: 'AN-a3', speaker: 'accelerationist', taxonomy_refs: ['acc-beliefs-003'] }),
     ];
 
-    const hints = detectCapabilityGaps('accelerationist', nodes);
+    const hints = detectCapabilityGaps('accelerationist', nodes, BUILTIN_AI_CONTEXT);
     // Without fix: steelmanRefs counted under 'accelerationist' → acc has 6 'skp' refs → no gap visible.
     // With fix: steelmanRefs under 'skeptic' → accelerationist only has acc refs; skeptic has skp refs.
     // The important assertion: no spurious hint that Accelerationist dominates Skeptic's own taxonomy.

@@ -136,7 +136,7 @@ import { checkClaimExclusionBoundary, checkDraftScopeBoundary, filterByExclusion
 import { ActionableError } from './errors.js';
 import { seatLabelFor, builtinSoulFor } from './seatInfo.js';
 import { assertTopicMatchesTaxonomy, type TopicContext } from './debateEngine/engineTopic.js';   // t/2778: the engine's topic, a constructor dependency
-import { computeCampInsularityRate, isInsularityCritical, selectCrossCampNode, type InsularityInjection } from './schemeStagnation.js';
+import { isInsularityCritical, selectCrossCampNode, type InsularityInjection } from './schemeStagnation.js';
 import { nodePovFromId } from './nodeIdUtils.js';
 import type { ContextManifestEntry } from './taxonomyGapAnalysis.js';
 import { resolveTurnValidationConfig, classifyHintKey } from './turnValidator.js';
@@ -676,7 +676,7 @@ export class DebateEngine {
         explorationSummary: this.config.explorationSummary,
         docMeta: this.docTitles,
         insularityInterventions: this._insularityInterventions.length > 0 ? this._insularityInterventions : undefined,
-        conflicts,
+        conflicts, camps: this.topic,
       });
       if (this._overgenCoherenceGateMiss) {
         dataPoint.coherence_gate_miss = true;

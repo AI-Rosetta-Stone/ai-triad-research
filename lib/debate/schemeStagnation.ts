@@ -13,7 +13,6 @@
 
 import { nodePovFromIdIn } from './nodeIdUtils.js';
 import type { CampSlice } from './campSlice.js';
-import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // only for the deprecated computeCampInsularityRate wrapper
 
 /**
  * Compute scheme stagnation: how much the recent argumentation schemes
@@ -161,10 +160,6 @@ export function computeCampInsularityRateIn(
   return sameCamp / totalCampSpecific;
 }
 
-/** @deprecated [topic-wrapper] Reads the built-in AI context; use computeCampInsularityRateIn(camps, nodeIds, speakerPov). Its one caller is the calibration log (no topic in reach). */
-export function computeCampInsularityRate(nodeIds: string[], speakerPov: string): number | null {
-  return computeCampInsularityRateIn(BUILTIN_AI_CONTEXT, nodeIds, speakerPov);
-}
 
 /**
  * Check whether the camp insularity rate exceeds the threshold with enough

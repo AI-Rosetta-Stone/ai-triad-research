@@ -9,6 +9,8 @@
 
 import type { ArgumentNetworkNode, ArgumentNetworkEdge, CommitmentStore } from './types.js';
 import { effectiveCamp } from './argumentNetwork/utils.js';
+import { BUILTIN_AI_MANIFEST } from '../topic/builtinAi.js';
+import type { CampSlice } from './campSlice.js';
 
 // ── Types ──────────────────────────────────────────────
 
@@ -140,12 +142,19 @@ export function detectCommitmentTraps(
 
 // ── B. Capability Steering ─────────────────────────────
 
+/** The area names of the built-in AI topic, as the prompt words them. */
 const POV_LABELS: Record<string, string> = {
   acc: 'accelerationist',
   saf: 'safety',
   skp: 'skeptic',
   cc: 'cross-cutting',
 };
+
+/** The name of the taxonomy area with this id prefix. The table is chosen by topic id, never by a matching prefix (t/2778#9 Q4); another topic's area has its camp's label. */
+function areaLabelOf(prefix: string, camps: CampSlice): string {
+  if (camps.id === BUILTIN_AI_MANIFEST.topic.id) return POV_LABELS[prefix] ?? prefix;
+  return camps.camps.find(c => c.prefix === prefix)?.label ?? prefix;
+}
 
 /**
  * Track taxonomy_refs frequency per speaker. Identify branches where
@@ -154,6 +163,7 @@ const POV_LABELS: Record<string, string> = {
 export function detectCapabilityGaps(
   currentSpeaker: string,
   nodes: readonly ArgumentNetworkNode[],
+  camps: CampSlice,
 ): StrategicHint[] {
   const hints: StrategicHint[] = [];
 
@@ -182,7 +192,7 @@ export function detectCapabilityGaps(
       if (prefix === 'pol' || prefix === 'sit') continue; // skip shared categories
       const theirCount = theirRefs.get(prefix) ?? 0;
       if (myCount >= 3 && theirCount <= 1) {
-        const areaLabel = POV_LABELS[prefix] ?? prefix;
+        const areaLabel = areaLabelOf(prefix, camps);
         hints.push({
           type: 'capability_gap',
           target_speaker: speaker,
@@ -289,13 +299,14 @@ export function computeStrategicHints(
   edges: readonly ArgumentNetworkEdge[],
   commitments: Record<string, CommitmentStore>,
   currentRound: number,
+  camps: CampSlice,
   charBudget: number = DEFAULT_HINT_CHAR_BUDGET,
 ): StrategicHintsResult {
   const rollingWindowStart = Math.max(1, currentRound - 2);
 
   const traps = detectCommitmentTraps(currentSpeaker, nodes, commitments);
   const shifts = detectStrategyShifts(nodes, edges, rollingWindowStart);
-  const gaps = detectCapabilityGaps(currentSpeaker, nodes);
+  const gaps = detectCapabilityGaps(currentSpeaker, nodes, camps);
 
   // Priority order: traps > shifts > gaps
   const all: StrategicHint[] = [...traps, ...shifts, ...gaps];

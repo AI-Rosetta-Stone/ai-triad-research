@@ -134,8 +134,8 @@ export function registerDebateHandlers(ctx: TopicContext): void {
 
     const anNodes = ((session.argument_network as Record<string, unknown>)?.nodes ?? []) as unknown[];
     const anEdges = ((session.argument_network as Record<string, unknown>)?.edges ?? []) as unknown[];
-    const highlights = extractTranscriptHighlights(transcript as never[], anNodes as never[]);
-    const argSummary = summarizeArgumentNetwork(anNodes as never[], anEdges as never[]);
+    const highlights = extractTranscriptHighlights(transcript as never[], anNodes as never[], ctx);
+    const argSummary = summarizeArgumentNetwork(anNodes as never[], anEdges as never[], ctx);
     const synthesisEntry = transcript.find(e => e.type === 'synthesis' || e.type === 'concluding');
     const synthesisJson = synthesisEntry?.content ?? '';
     const docAnalysis = (session.document_analysis as string | undefined) ?? undefined;

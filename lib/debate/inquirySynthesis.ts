@@ -35,6 +35,7 @@ import {
   SINGLE_RUN_CAVEAT,
 } from './prompts/inquiry.js';
 import type { AIAdapter } from './aiAdapter.js';
+import type { CampSlice } from './campSlice.js';
 
 // ── LLM output shape ──────────────────────────────────────────────────────────
 // The LLM returns node IDs, not full NodeRef objects. We resolve labels from the
@@ -368,6 +369,7 @@ async function generateSynthesisJson(adapter: AIAdapter, prompt: string, model: 
  * @param derivation  Resolved derivation built by deriveDebateConfig (t/3575).
  * @param request    Stored copy of the original InquiryRequest.
  * @param adapter    AIAdapter for LLM calls.
+ * @param camps      The camps of the debate's topic (t/2778).
  */
 export async function synthesizeInquiry(
   session: DebateSession,
@@ -376,6 +378,7 @@ export async function synthesizeInquiry(
   derivation: ResolvedDerivation,
   request: StoredInquiryRequest,
   adapter: AIAdapter,
+  camps: CampSlice,
   debateId?: string,
 ): Promise<InquiryResult> {
   // TL t/3580#3 note (1): evaluatorModel must come from derivation, not independently selected.
@@ -385,8 +388,8 @@ export async function synthesizeInquiry(
   // 1. Extract debate context for the prompt
   const anNodes = session.argument_network?.nodes ?? [];
   const anEdges = session.argument_network?.edges ?? [];
-  const transcriptHighlights = extractTranscriptHighlights(session.transcript ?? [], anNodes);
-  const anSummary = summarizeArgumentNetwork(anNodes, anEdges);
+  const transcriptHighlights = extractTranscriptHighlights(session.transcript ?? [], anNodes, camps);
+  const anSummary = summarizeArgumentNetwork(anNodes, anEdges, camps);
   const groundingContext = formatGroundingContext(grounding.nodesByCamp, grounding.campCoverage);
 
   const debatedTopic = debatedTopicOfSession(request.question, session);

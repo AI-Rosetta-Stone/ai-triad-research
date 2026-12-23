@@ -23,11 +23,13 @@ import { POLARITY_RESOLVED_THRESHOLD, SEMANTIC_RECYCLING_THRESHOLD, ATTACK_DEDUP
 import { weightedSituationScore, MID_DEBATE_WEIGHTS } from '../situationScoring.js';
 import { DEFAULT_TEMPERATURE } from '../../ai-client/defaults.js';
 import { sessionTopicIdOf } from '../sessionTopic.js';
+import type { CampSlice } from '../campSlice.js';
 import { computeAgentUtility } from '../agentUtility.js';
 import type { AgentUtility } from '../agentUtility.js';
 import { computeOperationalClosure } from '../operationalClosure.js';
 import { restatementMetrics } from '../restatementMetrics.js';
 import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
+import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import type { CalibrationDataPoint } from './schema.js';
 import {
   computeUtilizationRates,
@@ -46,6 +48,22 @@ import {
   computeFrameSurvivalMetrics,
   computeAifB5Metrics,
 } from './extract-metrics.js';
+
+/**
+ * The camps a session's camp metrics are counted by (t/2778, PA condition 3): the caller's when they are the session's own topic's, else the built-in AI
+ * topic's for a session of that topic. Any other session has none in reach: its camp metrics are null and a WARN says so, never another topic's count.
+ */
+function calibrationCampsOf(session: DebateSession, camps: CampSlice | undefined): CampSlice | undefined {
+  const topicId = sessionTopicIdOf(session);
+  if (camps?.id === topicId) return camps;
+  if (topicId === BUILTIN_AI_CONTEXT.id) return BUILTIN_AI_CONTEXT;
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'calibration', level: 'warn',
+    message: `calibration: session ${session.id} was run under topic "${topicId}" but the caller holds ${camps ? `topic "${camps.id}"` : 'no topic'}; its camp insularity is not measured`,
+    data: { sessionId: session.id, sessionTopicId: topicId, callerTopicId: camps?.id },
+  });
+  return undefined;
+}
 
 /** The camp names the restatement marker looks for (t/2879): the built-in AI camps, or, for a debate of another topic, the camps it seated. A reader's `user` seat is not a camp. */
 function restatementCampKeys(session: { topic_id?: string; active_povers?: readonly string[] }): readonly string[] {
@@ -115,7 +133,7 @@ function fixedRoundsCompleted(session: DebateSession): boolean {
 
 /**
  * Extract calibration data from a completed debate session.
- * Pure function — no side effects, no file I/O.
+ * Pure function — no side effects, no file I/O. One exception: a WARN when the session's camps are not in reach (calibrationCampsOf).
  */
 export function extractCalibrationData(
   session: DebateSession,
@@ -142,6 +160,8 @@ export function extractCalibrationData(
     docMeta?: DocMetaMap;
     insularityInterventions?: { speaker: string; round: number; injected_node_id: string; target_camp: string }[];
     conflicts?: readonly ConflictFile[];
+    /** The caller's topic: the engine's, or the store's the session is saved in. */
+    camps?: CampSlice;
   } = {},
 ): CalibrationDataPoint {
   const now = new Date().toISOString();
@@ -442,7 +462,7 @@ export function extractCalibrationData(
     if (entry.type !== 'opening' && entry.type !== 'statement') continue;
     speakers.add(entry.speaker);
   }
-  const { campInsularityRate, campInsularityMax } = computeCampInsularity(session, speakers);
+  const { campInsularityRate, campInsularityMax } = computeCampInsularity(session, speakers, calibrationCampsOf(session, config.camps));
 
   // ── Peer referencing rate (Marandi: peer-referencing ↔ diversity, t/1279) ──
   // Fraction of speaker turns with ≥1 cross-POV dialectical edge in the AN.

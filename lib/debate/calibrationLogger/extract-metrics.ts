@@ -19,7 +19,8 @@ import type { NeutralEvaluation } from '../neutralEvaluator.js';
 import { meanSentenceLength, lexicalDiversity, jargonDensity } from '../clarityMetrics.js';
 import { computeAffectIntensity, computeAffectProfile, computeAffectAppropriateness, AFFECT_CATEGORIES } from '../affectSignals.js';
 import type { AffectProfile } from '../affectSignals.js';
-import { computeCampInsularityRate } from '../schemeStagnation.js';
+import { computeCampInsularityRateIn } from '../schemeStagnation.js';
+import type { CampSlice } from '../campSlice.js';
 import type { ConflictFile } from '../taxonomyLoader.js';
 import type { ConvergenceSignals } from '../types/convergence.js';
 import { extractCrossAgentOppositions } from '../aif/caExtraction.js';
@@ -446,11 +447,13 @@ export function computeAffectProfileByPhase(
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
-/** Camp insularity (BEA: Reflective User Engagement, t/1117) — mean and max same-camp citation rate. */
+/** Camp insularity (BEA: Reflective User Engagement, t/1117) — mean and max same-camp citation rate. No camps (the caller could not tell the topic's): null, and the caller logs it. */
 export function computeCampInsularity(
   session: DebateSession,
   speakers: Set<string>,
+  camps: CampSlice | undefined,
 ): { campInsularityRate: number | null; campInsularityMax: number | null } {
+  if (!camps) return { campInsularityRate: null, campInsularityMax: null };
   const speakerInsularityRates: number[] = [];
   for (const speaker of speakers) {
     if (speaker === 'system' || speaker === 'moderator' || speaker === 'user') continue;
@@ -459,10 +462,8 @@ export function computeCampInsularity(
         (e.type === 'opening' || e.type === 'statement') && e.speaker === speaker)
       .flatMap((e: { taxonomy_refs?: { node_id: string }[] }) =>
         (e.taxonomy_refs ?? []).map(r => r.node_id));
-    if (nodeIds.length > 0) {
-      const rate = computeCampInsularityRate(nodeIds, speaker);
-      if (rate != null) speakerInsularityRates.push(rate);
-    }
+    const rate = computeCampInsularityRateIn(camps, nodeIds, speaker);
+    if (rate != null) speakerInsularityRates.push(rate);
   }
   const campInsularityRate = speakerInsularityRates.length > 0
     ? speakerInsularityRates.reduce((a, b) => a + b, 0) / speakerInsularityRates.length
