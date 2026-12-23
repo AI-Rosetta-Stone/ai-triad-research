@@ -2687,6 +2687,27 @@ body {
   color: var(--text-primary);
 }
 
+/* t/3004: the lib refused the write (t/3005) — the refusal report replaces the "saved" total line. */
+.settings-refresh-refused {
+  border-top: 1px solid var(--border-color);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+
+.settings-refresh-refused [role='alert'] {
+  color: var(--error-text);
+}
+
+.settings-refresh-headline {
+  color: var(--warning-text);
+  margin-top: 2px;
+}
+
+.settings-refresh-pointer {
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
 /* === Retrieval Confidence & Candidate Chip === */
 
 .kp-chip-warning {
