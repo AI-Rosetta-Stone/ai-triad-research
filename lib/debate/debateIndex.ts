@@ -4,6 +4,8 @@
 import fs from 'fs';
 import path from 'path';
 import { renameSyncWithRetry } from './persistence.js';
+import { isDebateSidecarFile } from './debateSidecarFiles.js';
+import { isSafeId } from '../electron-shared/safeId.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { normalizeDebateOrigin } from './types/session.js';
 import { campsFromTranscript } from './debateCamps.js';
@@ -148,6 +150,36 @@ function writeIndex(debatesDir: string, index: DebateIndex): void {
   }
 }
 
+/** WARN and record a file the scan leaves out. Names only, never contents. */
+function warnScanSkip(filePath: string, why: string): void {
+  const message = `Debate scan: ${why}: ${path.basename(filePath)}`;
+  console.warn(`[debate-index] ${message}`);
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-index', level: 'warn', message });
+}
+
+/**
+ * t/2970 (incident): this scan is a READ path. The only files it may move are CLI output (`{slug}-debate.json`, or anything in `cli-runs/`) with a safe id,
+ * up to `debate-{id}.json`, and only when that name is free. Returns where the listed file is now, or null to leave the file out.
+ */
+function settleDebateFile(debatesDir: string, filePath: string, id: unknown): string | null {
+  if (typeof id !== 'string' || !isSafeId(id)) {
+    warnScanSkip(filePath, 'a file with no safe debate id was left in place and not listed');
+    return null;
+  }
+  const target = path.join(debatesDir, `debate-${id}.json`);
+  if (filePath === target) return target;
+  if (path.resolve(path.dirname(filePath)) === path.resolve(debatesDir) && path.basename(filePath).startsWith('debate-')) {
+    warnScanSkip(filePath, 'a debate file that is not where its id says was left in place and not listed');
+    return null;
+  }
+  if (fs.existsSync(target)) {
+    warnScanSkip(filePath, 'a CLI debate file whose debate already exists was left in place');
+    return null;
+  }
+  renameSyncWithRetry(filePath, target);
+  return target;
+}
+
 /**
  * List debate sessions using a mtime-based summary index.
  * On first call or after new/changed files, reads only the changed files
@@ -165,14 +197,16 @@ export function listDebateSessionsIndexed(debatesDir: string): DebateSessionSumm
   const fileEntries: { filePath: string; fileName: string; mtime: number }[] = [];
   for (const dir of scanDirs) {
     const files = fs.readdirSync(dir).filter((f: string) =>
-      f.endsWith('.json') && f !== INDEX_FILE && (f.startsWith('debate-') || f.endsWith('-debate.json'))
+      f.endsWith('.json') && f !== INDEX_FILE && !isDebateSidecarFile(f) && (f.startsWith('debate-') || f.endsWith('-debate.json'))
     );
     for (const f of files) {
       const filePath = path.join(dir, f);
       try {
         const stat = fs.statSync(filePath);
         fileEntries.push({ filePath, fileName: f, mtime: stat.mtimeMs });
-      } catch { /* skip inaccessible files */ }
+      } catch (err) {
+        warnScanSkip(filePath, `a file could not be read (${String(err)})`);
+      }
     }
   }
 
@@ -197,21 +231,15 @@ export function listDebateSessionsIndexed(debatesDir: string): DebateSessionSumm
     try {
       const data = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Record<string, unknown>;
 
-      // Migrate cli-runs files to canonical location
-      const canonical = `debate-${data.id}.json`;
-      const canonicalPath = path.join(debatesDir, canonical);
-      if (filePath !== canonicalPath) {
-        renameSyncWithRetry(filePath, canonicalPath);
-      }
+      const settled = settleDebateFile(debatesDir, filePath, data.id);
+      if (settled === null) continue;
 
       const summary = extractSummary(data);
-      const finalMtime = filePath !== canonicalPath
-        ? fs.statSync(canonicalPath).mtimeMs
-        : mtime;
+      const finalMtime = settled !== filePath ? fs.statSync(settled).mtimeMs : mtime;
       newEntries[summary.id] = { ...summary, file_mtime: finalMtime };
       indexDirty = true;
-    } catch {
-      // Skip corrupt files
+    } catch (err) {
+      warnScanSkip(filePath, `a file could not be read, parsed or moved; left in place (${String(err)})`);
     }
   }
 
