@@ -25,6 +25,15 @@
   gap: 4px;
 }
 
+.retired-debate-model-notice-select {
+  font-size: 0.8rem;
+  padding: 2px 6px;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+}
+
 .retired-debate-model-notice-dismiss {
   flex-shrink: 0;
   background: transparent;
