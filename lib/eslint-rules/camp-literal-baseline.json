@@ -230,6 +230,6 @@
   "taxonomy-editor/src/renderer/utils/promptPreview.ts": 4,
   "taxonomy-editor/src/renderer/utils/validation.ts": 5,
   "taxonomy-editor/src/server/llmsTxt.ts": 1,
-  "taxonomy-editor/src/server/loginPage.ts": 9,
+  "taxonomy-editor/src/server/loginHero.ts": 9,
   "taxonomy-editor/src/server/storage/dataRepoWriteAllowlist.ts": 3
 }

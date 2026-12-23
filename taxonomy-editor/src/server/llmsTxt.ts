@@ -5,7 +5,6 @@
 // Served by GET /llms.txt so IDE agents / AI tools get structured context about
 // the app instead of parsing raw SPA HTML. Kept as a compiled module (not a
 // loose .txt) so it's always present in the bundle regardless of deployment.
-import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
 import { neutralCopy } from '../../../lib/topic/neutralCopy.js';
 import { PRODUCT_NAME } from '../../../lib/electron-shared/productName.js'; // t/2761, D-232: the product is named once
 
@@ -32,7 +31,7 @@ Most \`/api/*\` endpoints require authentication in multi-user deployments; \`/h
 `;
 
 function templateFor(camps: LlmsTxtCamps, topic: LlmsTxtTopic | undefined): string {
-  if (topic === undefined || topic.id === BUILTIN_AI_MANIFEST.topic.id) return LLMS_TXT_TEMPLATE;
+  if (topic === undefined) return LLMS_TXT_TEMPLATE; // the AI topic: the caller passes no topic (server.ts alone knows which id that is)
   const copy = neutralCopy({ name: topic.name, summary: topic.summary, campLabels: camps.map((c) => c.label ?? c.prefix) });
   // The node-id paragraph names THIS topic's prefixes and camp labels (the AI one names its camps in the text).
   const povs = [...camps.map((c) => `\`${c.prefix}\` (${c.label ?? c.prefix})`), 'or `cc` (Cross-cutting)'].join(', ');
@@ -45,8 +44,8 @@ function templateFor(camps: LlmsTxtCamps, topic: LlmsTxtTopic | undefined): stri
 /** The camps a topic has, in order: what the route list names. */
 export type LlmsTxtCamps = readonly { readonly prefix: string; readonly label?: string }[];
 
-/** The default topic, as far as llms.txt describes it. */
-export interface LlmsTxtTopic { readonly id: string; readonly name: string; readonly summary: string }
+/** A default topic that is NOT the AI topic, as far as llms.txt describes it. */
+export interface LlmsTxtTopic { readonly name: string; readonly summary: string }
 
 /**
  * t/2748: the /llms.txt body for a topic. The route list names the topic's OWN camp prefixes (the first in the example link, all of them in the pov list, then the platform's cross-cutting cc);

@@ -9,10 +9,13 @@
 // The default context comes from the default-topic layout slot (storage/defaultTopicLayout.ts, t/2875): no new module-level state.
 
 import type { TopicContext } from '../../../lib/topic/context.js';
-import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
 import { INTRO_QUESTION, INTRO_VOICES } from '../../../lib/electron-shared/introCopy.js';
 import { defaultTopicLayout } from './storage/defaultTopicLayout.js';
 import { log } from './logger.js';
+
+// Which topic id is the AI topic's: told by server.ts (only it may import the AI pack, t/1969#9). A platform constant, not topic state. Unset (desktop, tests without it): no context is treated as the AI's.
+let aiTopicId: string | undefined;
+export function setLoginHeroAiTopicId(id: string): void { aiTopicId = id; }
 
 export interface LoginHero {
   /** Absent: the page shows no sample question. */
@@ -34,7 +37,7 @@ const aiHero = (): LoginHero => ({
 
 /** The specimen of a default topic's context; null is "no topic context exists here" (today's AI copy). */
 export function loginHeroFor(topic: TopicContext | null): LoginHero {
-  if (topic === null || String(topic.id) === BUILTIN_AI_MANIFEST.topic.id) return aiHero();
+  if (topic === null || String(topic.id) === aiTopicId) return aiHero();
   const lines = topic.intro.voices ?? {};
   const voices = topic.camps.flatMap((c, i) => {
     const line = Object.hasOwn(lines, c.key) ? lines[c.key] : undefined; // a camp keyed like an Object member (`constructor`) reads nothing inherited

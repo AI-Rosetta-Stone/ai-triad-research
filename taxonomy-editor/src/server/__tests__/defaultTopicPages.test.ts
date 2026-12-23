@@ -6,7 +6,7 @@
 
 import { describe, it, expect, afterEach } from 'vitest';
 import { buildLoginPage } from '../loginPage.js';
-import { loginHeroFor } from '../loginHero.js';
+import { loginHeroFor, setLoginHeroAiTopicId } from '../loginHero.js';
 import { buildLlmsTxt } from '../llmsTxt.js';
 import { setDefaultTopicLayout, requireDefaultTopicLayout, resetDefaultTopicLayoutForTests } from '../storage/defaultTopicLayout.js';
 import { getDataRoot } from '../config.js';
@@ -20,6 +20,7 @@ const energy = (intro: TopicContext['intro'] = {}): TopicContext => ({ ...nonAiT
 /** The body only: the style sheet declares the AI camps' colour variables whatever the topic. */
 const specimen = (html: string): string => html.slice(html.indexOf('<div class="specimen">'), html.indexOf('</section>', html.indexOf('<div class="specimen">')));
 
+setLoginHeroAiTopicId(String(BUILTIN_AI_CONTEXT.id)); // server.ts does this at boot
 afterEach(() => resetDefaultTopicLayoutForTests());
 
 describe('the sign-in page specimen follows the default topic (t/2761)', () => {
@@ -64,7 +65,7 @@ describe('the sign-in page specimen follows the default topic (t/2761)', () => {
 describe('llms.txt describes the default topic (t/2761)', () => {
   it('another topic: its name, summary and camp labels, and no AI text in the description', () => {
     const t = nonAiTopicContext();
-    const text = buildLlmsTxt(t.camps, { id: String(t.id), name: t.name, summary: t.summary });
+    const text = buildLlmsTxt(t.camps, { name: t.name, summary: t.summary });
     expect(text).toContain(`> ${t.name}: ${t.summary}`);
     expect(text).toContain('> Perspectives: Utilities and Regulators');
     // the node-id paragraph is rewritten by matching the AI template: a positive assertion, so a template edit cannot silently stop matching (Quality, #8333)
