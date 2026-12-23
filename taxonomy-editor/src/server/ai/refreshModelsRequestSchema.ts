@@ -26,10 +26,17 @@ const proposedChangeSchema = z.object({
   reason: z.literal('vendor-absent').optional(),
 }).strict();
 
+// t/3005: the model-list writes an accept is bound to (`ProposedModels`); required, so an accept that drops them is refused.
+const fieldChangeSchema = z.object({ id: z.string().min(1), from: z.string(), to: z.string() }).strict();
+
 const proposalSchema = z.object({
   catalogFingerprint: z.string().min(1),
   hash: z.string().min(1),
   changes: z.array(proposedChangeSchema),
+  addedIds: z.array(z.string().min(1)),
+  removedIds: z.array(z.string().min(1)),
+  apiModelIdChanges: z.array(fieldChangeSchema),
+  labelChanges: z.array(fieldChangeSchema),
 }).strict();
 
 // Length caps are a wire-sanity bound, not a UX limit — generous enough that no real
