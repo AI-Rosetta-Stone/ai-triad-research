@@ -54,3 +54,22 @@ describe('getTopicPageCopy (t/2930)', () => {
     expect(await getTopicPageCopy('energy-policy')).toEqual({});
   });
 });
+
+describe('getTopicPageCopy on a request that never answers (t/2930)', () => {
+  it('answers no slots after 3 s, with one try', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      }));
+      let got: Record<string, unknown> | undefined;
+      const pending = getTopicPageCopy('energy-policy').then(v => { got = v; });
+      await vi.advanceTimersByTimeAsync(2_900);
+      expect(got).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(200);
+      await pending;
+      expect(got).toEqual({});
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+});
