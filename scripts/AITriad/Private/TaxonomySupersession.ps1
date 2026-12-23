@@ -54,8 +54,10 @@ function Get-TaxonomyNodeKind {
     [OutputType([string])]
     param([Parameter(Mandatory)][AllowEmptyString()][AllowNull()][string]$Id)
     if (-not $Id) { return $null }
-    if ($Id -match '^(acc|saf|skp)-') { return 'pov' }
-    if ($Id -match '^sit-') { return 'situation' }
+    $PovByGlob = (Get-TopicNodePrefixMap).PovByGlob   # the active topic's camp and situation prefixes (t/2798)
+    foreach ($Glob in $PovByGlob.Keys) {
+        if ($Id -like $Glob) { return $(if ($PovByGlob[$Glob] -eq 'situations') { 'situation' } else { 'pov' }) }
+    }
     if ($Id -match '^conflict-') { return 'conflict' }
     return $null
 }

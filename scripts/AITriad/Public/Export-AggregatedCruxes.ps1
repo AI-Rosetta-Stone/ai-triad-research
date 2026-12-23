@@ -61,6 +61,9 @@ function Export-AggregatedCruxes {
 
     Assert-TaxonomyCacheFresh
 
+    # This writes an index, so a broken topic.json refuses here; the lenient reads below would drop its camps (t/2798).
+    $null = Get-TopicPovFileMap
+
     $DebatesDir = Get-DebatesDir
     if (-not (Test-Path $DebatesDir)) {
         Write-Warning "Debates directory not found: $DebatesDir"
@@ -309,12 +312,15 @@ function Export-AggregatedCruxes {
     $EmbPath = Join-Path (Get-TaxonomyDir) 'embeddings.json'
     $NodeVecs = @{}
     if (Test-Path $EmbPath) {
+        # '<prefix>-*' of the active topic's camps and its situations (t/2798)
+        $LiveGlobs = @((Get-TopicNodePrefixMap).PovByGlob.Keys)
         $EmbData = Get-Content -Raw $EmbPath | ConvertFrom-Json
         foreach ($Prop in $EmbData.nodes.PSObject.Properties) {
             # Only include live taxonomy nodes (not policies/conflicts). cc-* is a
             # RETIRED id-space (migrated to sit-*, t/1308) — excluded so a rebuild can
             # never re-link a crux to a dead cc-* node (t/3472; see the guard below).
-            if ($Prop.Name -match '^(acc|saf|skp|sit)-') {
+            $NodeId = $Prop.Name
+            if (@($LiveGlobs | Where-Object { $NodeId -like $_ }).Count -gt 0) {
                 $NodeVecs[$Prop.Name] = [double[]]@($Prop.Value.vector)
             }
         }
@@ -366,7 +372,7 @@ function Export-AggregatedCruxes {
 
     # ── cc-* retirement guard (t/3472, migration t/1308) ──────────────────────
     # linked_node_ids are sourced solely from the current embeddings.json (filtered
-    # to acc/saf/skp/sit above), so a rebuild MUST carry zero retired cc-* refs.
+    # to the topic's camps and situations above), so a rebuild MUST carry zero retired cc-* refs.
     # Fail closed if any slip through — a cc-* here means embeddings.json still holds
     # a retired vector, which would silently degrade downstream corpusCoverage (t/3472).
     Assert-NoRetiredNodeRefs -Cruxes $AggregatedCruxes -Context 'aggregated-cruxes.json rebuild'

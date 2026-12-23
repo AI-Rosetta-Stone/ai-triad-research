@@ -35,11 +35,16 @@ BeforeAll {
         $script:Tax = Join-Path $script:Root 'taxonomy' 'Origin'
         foreach ($d in 'taxonomy/Origin', 'conflicts', 'summaries', 'sources', 'debates') { [void][System.IO.Directory]::CreateDirectory((Join-Path $script:Root $d)) }
         $manifest = if ($Pack) { Join-Path $script:Fixtures 'two-pack' 'pack-a' 'topic.json' } else { Join-Path $script:Fixtures 'ai-pack-topic.json' }
-        Copy-Item -LiteralPath $manifest -Destination (Join-Path $script:Root 'topic.json')
+        # The data configuration's taxonomy folder is taxonomy/Origin; a write refuses a manifest that names another one.
+        $topic = Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json -AsHashtable
+        $topic['topic']['taxonomyDir'] = 'taxonomy/Origin'
+        script:Write-FixtureJson (Join-Path $script:Root 'topic.json') $topic
         for ($i = 0; $i -lt 3; $i++) {
             $id = "$($script:P[$i])-beliefs-001"
-            script:Write-FixtureJson (Join-Path $script:Tax $script:F[$i]) ([ordered]@{ pov = $script:K[$i]; last_modified = '2026-01-01'; nodes = @([ordered]@{
-                            id = $id; category = 'Beliefs'; label = "Label $id"; description = "About $id."; parent_id = $null; children = @(); situation_refs = @() }) })
+            $nodes = @([ordered]@{ id = $id; category = 'Beliefs'; label = "Label $id"; description = "About $id."; parent_id = $null; children = @(); situation_refs = @() })
+            # The second camp (in pack-a the one whose file is not named after its key) also holds a superseded node.
+            if ($i -eq 1) { $nodes += [ordered]@{ id = "$($script:P[1])-beliefs-002"; category = 'Beliefs'; label = 'Old'; description = 'Old.'; parent_id = $null; children = @(); situation_refs = @(); superseded_by = $id } }
+            script:Write-FixtureJson (Join-Path $script:Tax $script:F[$i]) ([ordered]@{ pov = $script:K[$i]; last_modified = '2026-01-01'; nodes = $nodes })
         }
         script:Write-FixtureJson (Join-Path $script:Tax 'situations.json') ([ordered]@{ last_modified = '2026-01-01'; nodes = @([ordered]@{ id = 'sit-001'; label = 'A situation'; description = 'About sit-001.'; linked_nodes = @() }) })
         $env:AI_TRIAD_DATA_ROOT = $script:Root
@@ -69,8 +74,9 @@ BeforeAll {
         Mock Invoke-AIByUsage -ModuleName AITriad { $script:Asked = $Values.existing_interpretations; [pscustomobject]@{ Text = $script:Decomposition } }
         $file = Join-Path $script:Root 'proposal-1.json'
         script:Write-FixtureJson $file ([ordered]@{ proposals = @([ordered]@{ action = 'NEW'; suggested_id = 'sit-009'; pov = 'situations'; category = $null; label = 'A new situation'; description = 'What happens.'; rationale = 'r' }) })
-        $null = Approve-TaxonomyProposal -Path $file -ApproveAll -Confirm:$false 6>&1 3>&1
+        $said = @(Approve-TaxonomyProposal -Path $file -ApproveAll -Confirm:$false 6>&1 3>&1 | ForEach-Object { "$_" }) -join "`n"
         @{
+            Said   = $said
             Status = (Get-Content -Raw -LiteralPath $file | ConvertFrom-Json).proposals[0].status
             Node   = @((Get-Content -Raw -LiteralPath (Join-Path $script:Tax 'situations.json') | ConvertFrom-Json).nodes | Where-Object id -EQ 'sit-009')
         }
@@ -100,6 +106,7 @@ Describe 'approving a proposal and what follows it, on <Topic> (t/2798 slice 3)'
     It 'Approve-TaxonomyProposal writes nothing when the decomposition leaves out one of the camps' {
         $r = script:Approve-Situation $script:K[0..1]
         $r.Status | Should -Be 'failed'
+        $r.Said | Should -BeLike "*Decomposition is missing the '$($script:K[2])' POV.*"
         $r.Node.Count | Should -Be 0
     }
     It 'Test-SituationBdiDecomposition passes only a situation with all the camps decomposed' {
@@ -133,6 +140,7 @@ Describe 'approving a proposal and what follows it, on <Topic> (t/2798 slice 3)'
         $null = & $Command -Model 'gemini-3.5-flash-lite' -Confirm:$false 3>&1 6>&1
         $all = $script:Prompts -join "`n"
         foreach ($id in @($script:P | ForEach-Object { "$_-beliefs-001" }) + 'sit-001') { $all | Should -BeLike "*`"$id`"*" }
+        $all | Should -Not -BeLike "*$($script:P[1])-beliefs-002*" -Because 'a superseded node gets no AI call'
         $script:Prompts.Clear()
         $null = & $Command -POV $script:K[1] -Model 'gemini-3.5-flash-lite' -Confirm:$false 3>&1 6>&1
         $one = $script:Prompts -join "`n"
@@ -147,6 +155,7 @@ Describe 'approving a proposal and what follows it, on <Topic> (t/2798 slice 3)'
         $said | Should -BeLike '*Loaded 4 nodes across 4 POVs*'
         $script:Prompts.Count | Should -Be 1
         foreach ($id in "$($script:P[0])-beliefs-001", "$($script:P[1])-beliefs-001", "$($script:P[2])-beliefs-001", 'sit-001') { $script:Prompts[0] | Should -BeLike "*$id*" }
+        $script:Prompts[0] | Should -Not -BeLike "*$($script:P[1])-beliefs-002*" -Because 'a superseded node is no edge candidate'
     }
     It 'Export-AggregatedCruxes links a crux to the camps'' nodes and the situations, and to nothing else' {
         $v = @{ vector = @(1.0, 0.0) }
@@ -195,5 +204,59 @@ Describe 'Invoke-AITDebate serves the built-in AI topic only, until t/2742 (t/27
         $e.Exception.Message | Should -BeLike '*Invoke-AITDebate*'
         $e.Exception.Message | Should -BeLike "*'tidal-power'*"
         Test-Path -LiteralPath $out | Should -BeFalse
+    }
+    It '<Name> refuses a topic.json that cannot be read, instead of taking it for the AI topic' -ForEach @(
+        @{ Name = 'Invoke-AITDebate'; Run = { Invoke-AITDebate -Topic 'T' -Debaters 'Skeptic' } }
+        @{ Name = 'Export-AggregatedCruxes'; Run = { Export-AggregatedCruxes -OutputPath (Join-Path $script:Root 'out.json') -Confirm:$false } }
+        @{ Name = 'Update-EntityMentionIndex'; Run = { Update-EntityMentionIndex -OutputPath (Join-Path $script:Root 'out.json') -Confirm:$false } }
+        @{ Name = 'Find-PolicyAction'; Run = { Find-PolicyAction -DryRun } }
+        @{ Name = 'Invoke-AttributeExtraction'; Run = { Invoke-AttributeExtraction -DryRun } }
+        @{ Name = 'Invoke-EdgeDiscovery'; Run = { Invoke-EdgeDiscovery -DryRun } }
+    ) {
+        script:Enter-World -Pack
+        [System.IO.File]::WriteAllText((Join-Path $script:Root 'topic.json'), '{ "topic": ', $script:Utf8)
+        { & $Run 3>$null 6>$null } | Should -Throw '*topic.json*'
+        Test-Path -LiteralPath (Join-Path $script:Root 'out.json') | Should -BeFalse
+    }
+}
+
+Describe 'the files that are also loaded without the module (t/2798 slice 3)' -Tag 'unit' {
+    BeforeAll {
+        $script:Private = (Resolve-Path (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private')).Path
+        $script:Public = (Resolve-Path (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Public')).Path
+    }
+    It 'the situation check falls back to the built-in AI camps with one WARN' {
+        $file = Join-Path $TestDrive 'candidate.json'
+        script:Write-FixtureJson $file ([ordered]@{ nodes = @([ordered]@{ id = 'sit-1'; interpretations = (script:New-Interpretations 'accelerationist', 'safetyist') }, [ordered]@{ id = 'sit-2'; interpretations = (script:New-Interpretations 'accelerationist', 'skeptic') }) })
+        $cmd = ". '$script:Private/Test-SituationBdiDecomposition.ps1'; . '$script:Public/Get-SituationBdiViolationsFromJson.ps1'; " +
+            "`$v = Get-SituationBdiViolationsFromJson -BaselineJson '' -CandidateJson (Get-Content -Raw -LiteralPath '$file') -WarningVariable w 3>`$null; " +
+            "'V:' + ((`$v | ForEach-Object { `$_.id + '=' + `$_.pov }) -join ','); 'W:' + @(`$w).Count"
+        $out = @(pwsh -NoProfile -Command $cmd)
+        $out | Should -Contain 'V:sit-1=skeptic,sit-2=safetyist'
+        $out | Should -Contain 'W:1'
+    }
+    It 'the situation check takes the camps it is given' {
+        $cmd = ". '$script:Private/Test-SituationBdiDecomposition.ps1'; `$b = [pscustomobject]@{ belief = 'b'; desire = 'd'; intention = 'i' }; " +
+            "(Test-SituationBdiDecomposition -CampKey x, y -Node ([pscustomobject]@{ id = 's'; interpretations = [pscustomobject]@{ x = `$b; y = `$b } })).Pass"
+        @(pwsh -NoProfile -Command $cmd) | Should -Be @('1')
+    }
+    It 'Write-Utf8NoBom holds every .json file to the 10 MB limit, and no other file' {
+        $dir = (New-Item -ItemType Directory -Path (Join-Path $TestDrive 'standalone')).FullName
+        $cmd = ". '$script:Private/Write-Utf8NoBom.ps1'; `$big = 'x' * 11MB; Write-Utf8NoBom -Path '$dir/a.json' -Value `$big; Write-Utf8NoBom -Path '$dir/a.txt' -Value `$big; Write-Utf8NoBom -Path '$dir/b.json' -Value '{}'"
+        $null = pwsh -NoProfile -Command $cmd
+        @(Get-ChildItem -LiteralPath $dir -Name | Sort-Object) | Should -Be @('a.txt', 'b.json')
+    }
+}
+
+Describe 'Get-SituationBdiViolationsFromJson in the module (t/2798 slice 3)' -Tag 'unit' {
+    AfterEach {
+        $env:AI_TRIAD_DATA_ROOT = $script:IsoRoot
+        $env:AI_TRIAD_SOURCES_ROOT = Join-Path $script:IsoRoot 'sources'
+    }
+    It 'names the topic''s own camp that is missing' {
+        script:Enter-World -Pack
+        $json = @{ nodes = @(@{ id = 'sit-1'; interpretations = (script:New-Interpretations 'builder', 'witness') }) } | ConvertTo-Json -Depth 8
+        $v = @(Get-SituationBdiViolationsFromJson -BaselineJson '' -CandidateJson $json)
+        $v.pov | Should -Be @('steward')
     }
 }

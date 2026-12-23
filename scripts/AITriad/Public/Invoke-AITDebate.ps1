@@ -172,6 +172,17 @@ function Invoke-AITDebate {
 
     Set-StrictMode -Version Latest
 
+    # The debaters are still the AI topic's personas (t/2742), so any other topic is refused before anything is written (t/2798).
+    # The strict read: a broken topic.json refuses too, instead of passing as the built-in topic.
+    $TopicId = [string](Get-AITriadTopicManifest -DataRoot (Get-DataRoot))['topic']['id']
+    if ($TopicId -cne 'ai-policy') {
+        New-ActionableError -Goal 'Run a debate' `
+            -Problem "Invoke-AITDebate runs on the built-in AI topic only, and the active topic is '$TopicId'." `
+            -Location 'Invoke-AITDebate' `
+            -NextSteps @('Run it with a data root whose topic.json is the AI topic (or that has none).',
+                'Debates on other topics are tracked in t/2742.') -Throw
+    }
+
     # ── Resolve FeatureFlags onto known switches ────────────
     # Cmdlet-level switches (-Clarify, -Probe, -AdaptiveStaging) take precedence when
     # set, so callers can override the hashtable without removing keys from it.

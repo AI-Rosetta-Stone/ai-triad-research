@@ -101,7 +101,9 @@ function Invoke-AttributeExtraction {
     }
 
     # ── Step 2: Determine which files to process ──
-    $PovFiles = @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    # The active topic's camp files and its situations file; a broken topic.json refuses (t/2798).
+    $FileByPov = Get-TopicPovFileMap
+    $PovFiles = @($FileByPov.Keys)
     if ($POV) {
         $PovFiles = @($POV)
     }
@@ -123,7 +125,8 @@ function Invoke-AttributeExtraction {
     foreach ($PovKey in $PovFiles) {
         $FileNodeIds  = [System.Collections.Generic.List[string]]::new()
         $FilePriorIds = [System.Collections.Generic.List[string]]::new()
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
+        $FileName = if ($FileByPov.Contains($PovKey)) { $FileByPov[$PovKey] } else { "$PovKey.json" }
+        $FilePath = Join-Path $TaxDir $FileName
         if (-not (Test-Path $FilePath)) {
             Write-Warn "File not found, skipping: $FilePath"
             continue
@@ -134,7 +137,7 @@ function Invoke-AttributeExtraction {
 
         # Identify nodes needing attributes. Work list only: superseded nodes get no AI call;
         # $FileData (the written file) keeps them (t/4356).
-        $AllNodes = @(Select-SelectableTaxonomyNode -Nodes @($FileData.nodes) -Pov $PovKey)
+        $AllNodes = @(Select-SelectableTaxonomyNode -Nodes @($FileData.nodes) -Pov $FileName)
         if ($Force) {
             $NodesToProcess = $AllNodes
         } else {

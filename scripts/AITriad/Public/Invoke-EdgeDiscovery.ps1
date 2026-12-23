@@ -234,19 +234,24 @@ function Invoke-EdgeDiscovery {
     # ── Step 2: Load all taxonomy nodes ──
     Write-Step 'Loading taxonomy'
 
-    $PovFiles = @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    # The active topic's camp files and its situations file; a broken topic.json refuses (t/2798).
+    $FileByPov = Get-TopicPovFileMap
+    $PovFiles = @($FileByPov.Keys)
     $AllNodes = [System.Collections.Generic.List[PSObject]]::new()
     $NodePovMap = @{}   # node ID → pov key
     $Labels = @{}       # node ID → label
     $Descriptions = @{} # node ID → truncated description
 
     foreach ($PovKey in $PovFiles) {
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
-        if (-not (Test-Path $FilePath)) { continue }
+        $FilePath = Join-Path $TaxDir $FileByPov[$PovKey]
+        if (-not (Test-Path $FilePath)) {
+            Write-Warn "File not found, skipping: $FilePath"
+            continue
+        }
 
         $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
         # Candidates and the valid-id set are selectable nodes only; the POV file is never written here (t/4356).
-        Set-TaxonomyDocumentSelectable -Document $FileData -Name $PovKey
+        Set-TaxonomyDocumentSelectable -Document $FileData -Name $FileByPov[$PovKey]
         foreach ($Node in $FileData.nodes) {
             $AllNodes.Add($Node)
             $NodePovMap[$Node.id] = $PovKey

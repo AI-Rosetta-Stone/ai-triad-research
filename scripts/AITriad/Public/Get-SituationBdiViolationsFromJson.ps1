@@ -86,7 +86,8 @@ function Get-SituationBdiViolationsFromJson {
         return @()
     }
 
-    $R = Test-SituationBdiDecomposition -Node $Changed.Nodes
+    $CampKey = @(Get-SituationBdiCampKey)   # resolved once, so the module-free fallback warns once (t/2798)
+    $R = Test-SituationBdiDecomposition -Node $Changed.Nodes -CampKey $CampKey
 
     $Violations = [System.Collections.Generic.List[pscustomobject]]::new()
 
@@ -99,7 +100,7 @@ function Get-SituationBdiViolationsFromJson {
     }
 
     foreach ($id in @($R.NonDecomposedIds)) {
-        foreach ($v in (Get-SituationBdiNodePovViolation -Node $Changed.ById[$id] -Id $id)) {
+        foreach ($v in (Get-SituationBdiNodePovViolation -Node $Changed.ById[$id] -Id $id -CampKey $CampKey)) {
             $Violations.Add($v)
         }
     }
@@ -209,7 +210,7 @@ function Get-SituationBdiNodePovViolation {
     .DESCRIPTION
         Read-only ANNOTATION, not re-classification: the node is already a confirmed
         violation (Test-SituationBdiDecomposition flagged its id). This only narrates
-        WHICH of accelerationist/safetyist/skeptic looks incomplete, using a simplified
+        WHICH camp looks incomplete, using a simplified
         presence/non-empty check (deliberately not replicating the classifier's
         null-sentinel rule, t/3018, to avoid a second copy of that logic drifting from
         the first). If no single POV can be isolated, the whole node is reported
@@ -218,6 +219,8 @@ function Get-SituationBdiNodePovViolation {
         The parsed situation node object.
     .PARAMETER Id
         The node's id (passed separately since -Node may lack a readable .id in edge cases).
+    .PARAMETER CampKey
+        The camp keys to look at, the same ones the classifier was given.
     .OUTPUTS
         [pscustomobject[]] one or more { id, pov, reason } entries -- never empty.
     #>
@@ -228,7 +231,10 @@ function Get-SituationBdiNodePovViolation {
         [object]$Node,
 
         [Parameter(Mandatory)]
-        [string]$Id
+        [string]$Id,
+
+        [Parameter(Mandatory)]
+        [string[]]$CampKey
     )
 
     Set-StrictMode -Version Latest
@@ -236,7 +242,7 @@ function Get-SituationBdiNodePovViolation {
     $Result = [System.Collections.Generic.List[pscustomobject]]::new()
     $Interps = if ($Node.PSObject.Properties['interpretations']) { $Node.interpretations } else { $null }
 
-    foreach ($Pov in 'accelerationist', 'safetyist', 'skeptic') {
+    foreach ($Pov in $CampKey) {
         if (-not (Test-SituationBdiPovComplete -Interpretations $Interps -Pov $Pov)) {
             $Result.Add([pscustomobject][ordered]@{
                 id     = $Id

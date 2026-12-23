@@ -115,6 +115,9 @@ function Update-EntityMentionIndex {
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
 
+    # This writes an index, so a broken topic.json refuses here; the lenient reads below would drop its camps (t/2798).
+    $null = Get-TopicPovFileMap
+
     $EntPath = if ($EntitiesPath) { $EntitiesPath } else { Get-EntitiesFilePath }
     $SeiPath = if ($SourceEvidenceIndexPath) { $SourceEvidenceIndexPath } else { Join-Path (Get-TaxonomyDir) 'source_evidence_index.json' }
     $OutPath = if ($OutputPath) { $OutputPath } else { Get-EntityMentionsFilePath }

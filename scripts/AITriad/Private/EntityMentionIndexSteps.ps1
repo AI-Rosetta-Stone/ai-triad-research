@@ -112,16 +112,16 @@ function Add-EmiSeiContainers {
 }
 
 function Add-EmiKeyPointContainers {
-    # key_points: POV-SCOPED 0-based index — `summary:<doc_id>#<pov>-kp-<n>` (<pov> ∈ acc/saf/skp), `<n>` reset
+    # key_points: POV-SCOPED 0-based index — `summary:<doc_id>#<pov>-kp-<n>` (<pov> = the camp's id prefix), `<n>` reset
     # per POV array (CL ruling p/23#220-221: a single running counter churns unrelated refs on insert/remove).
     param($Summary, [string]$DocId, [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Specialized.OrderedDictionary]$Containers)
     if (-not ($Summary.PSObject.Properties['pov_summaries'] -and $Summary.pov_summaries)) { return }
-    $povCode = @{ accelerationist = 'acc'; safetyist = 'saf'; skeptic = 'skp' }
-    foreach ($povName in @('accelerationist', 'safetyist', 'skeptic')) {
+    foreach ($camp in (Get-TopicNodePrefixMap).Camps) {
+        $povName = $camp.Key
         if (-not $Summary.pov_summaries.PSObject.Properties[$povName]) { continue }
         $povData = $Summary.pov_summaries.$povName
         if (-not $povData -or -not $povData.PSObject.Properties['key_points'] -or -not $povData.key_points) { continue }
-        $code = $povCode[$povName]
+        $code = $camp.Prefix
         $kpIndex = 0
         foreach ($kp in @($povData.key_points)) {
             $pointVal = if ($kp.PSObject.Properties['point']) { $kp.point } else { $null }

@@ -37,13 +37,14 @@ function Set-SituationBdiInterpretation {
 
     Set-StrictMode -Version Latest
 
+    $camps = (Get-TopicNodePrefixMap).CampKeys   # the active topic's camps (t/2798)
     $sitId = [string]$Node.id
     $label = if ($Node.PSObject.Properties['label']) { [string]$Node.label } else { '' }
     $desc  = if ($Node.PSObject.Properties['description']) { [string]$Node.description } else { '' }
 
     # Render the existing per-POV interpretations (empty at mint, or legacy flat text)
     # as anchor context for the decomposition.
-    $existingLines = foreach ($pov in 'accelerationist', 'safetyist', 'skeptic') {
+    $existingLines = foreach ($pov in $camps) {
         $val = ''
         if ($Node.PSObject.Properties['interpretations'] -and $Node.interpretations -and
             $Node.interpretations.PSObject.Properties[$pov]) {
@@ -103,7 +104,7 @@ function Set-SituationBdiInterpretation {
     # New-SituationNode runs that classifier against the result and fails closed;
     # do not re-add a belief/desire/intention completeness check here.
     $newInterps = [ordered]@{}
-    foreach ($pov in 'accelerationist', 'safetyist', 'skeptic') {
+    foreach ($pov in $camps) {
         if (-not $bdi.PSObject.Properties[$pov] -or -not $bdi.$pov) {
             & $fail "Decomposition is missing the '$pov' POV."
         }
