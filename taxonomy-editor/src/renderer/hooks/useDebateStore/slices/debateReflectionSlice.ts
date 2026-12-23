@@ -107,6 +107,7 @@ import { enrichPolicyRefs, serializeNodeSourceMap, formatEdgeContext, formatDeba
 import { extractClaimsAndUpdateAN, commitAnNodes, detectZeroClaims } from '../shared/argumentNetwork';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 import { campFile, campKeysOf } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
+import { storeTopic } from '../shared/storeTopic';
 
 export interface DebateReflectionSlice {
   /** `fullTaxonomySweep` (t/3512) additionally offers the camp's never-engaged nodes — opt-in,
@@ -1203,7 +1204,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     const run: ReflectionRun = {
       activeDebate,
       model: getConfiguredModel(),
-      fullTranscript: formatRecentTranscript(activeDebate.transcript, 50),
+      fullTranscript: formatRecentTranscript(activeDebate.transcript, storeTopic(), 50),
       fullTaxonomySweep: options?.fullTaxonomySweep ?? false,
       isStillValid: createDebateGuard(get),
     };

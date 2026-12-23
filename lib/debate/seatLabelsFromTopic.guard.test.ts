@@ -17,6 +17,10 @@ const MOVED = [
   'synthesisPipeline.ts',
   'concessionTracker.ts',
   'repairTranscript.ts',
+  'prompts/leadIn.ts',
+  'debateEngine/leadInContext.ts',
+  'newsReport.ts',
+  'argumentNetwork/prompts.ts',
 ];
 describe('moved files do not read POVER_INFO', () => {
   it.each(MOVED.filter(f => f !== 'seatInfo.ts'))('%s', (rel) => {

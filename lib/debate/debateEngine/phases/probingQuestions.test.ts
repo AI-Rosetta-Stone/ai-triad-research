@@ -9,6 +9,7 @@ vi.mock('../../../flight-recorder/index.js', () => ({ getGlobalRecorder: () => (
 import { runProbingQuestions } from './probingQuestions.js';
 import { PROBING_UNREFERENCED_NODES_CAP } from '../../debateConfig.js';
 import type { DebateEngineInternals } from '../internals.js';
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 
 const node = (id: string) => ({ id, label: `label ${id}`, description: `description of ${id}`, category: 'Beliefs' });
 
@@ -22,6 +23,7 @@ function engineWith(taxonomy: unknown, referenced: string[]) {
     warn: () => undefined,
     generate: async (prompt: string) => { prompts.push(prompt); return JSON.stringify({ questions: [{ text: 'Why?', targets: ['safetyist'] }] }); },
     addEntry: (e: unknown) => { entries.push(e); return e; },
+    topic: BUILTIN_AI_CONTEXT,
     session: {
       id: 'd1', topic: { final: 'Licensing' }, context_summaries: [],
       transcript: [{ speaker: 'safetyist', type: 'statement', content: 'x', taxonomy_refs: referenced.map(node_id => ({ node_id })) }],

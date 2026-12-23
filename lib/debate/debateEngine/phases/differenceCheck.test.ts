@@ -31,6 +31,7 @@ vi.mock('../../turnPipeline.js', () => ({ runTurnPipeline: vi.fn(), assemblePipe
 import { maybeRunDifferenceCheck } from './diversityInjection.js';
 import { differenceCheckFocus } from '../../prompts/moderator.js';
 import type { DebateEngineInternals } from '../internals.js';
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 
 interface Entry { type: string; speaker: string; content: string; metadata?: Record<string, unknown> }
 
@@ -48,6 +49,7 @@ function makeEngine(over: { protocolId?: string; differenceCheck?: 'midpoint' | 
       rounds: over.rounds ?? 4,
       activePovers: ['accelerationist', 'safetyist'],
     },
+    topic: BUILTIN_AI_CONTEXT,
     session: { transcript, id: 'd1', run_id: 'r1', topic: { final: 'Licensing', background: '' }, context_summaries: [] },
     taxonomy: { accelerationist: { nodes: [] }, safetyist: { nodes: [] }, situations: { nodes: [] } },
     adapter: { lastProviderModel: undefined },

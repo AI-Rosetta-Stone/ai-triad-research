@@ -6,9 +6,9 @@ import type { CaseMap } from '../harness.js';
 import { buildLeadInBlock, type LeadInNodes } from '../../prompts/leadIn.js';
 
 const NODES: LeadInNodes = {
-  'AN-1': { speaker: 'skeptic', text: 'Independent audits catch planted flaws far more often than self-certification does in practice.', order: 0 },
-  'AN-2': { speaker: 'safetyist', text: 'A stopped clock keeps review honest.', order: 1 },
-  'AN-3': { speaker: 'accelerationist', text: 'Cooling-off periods slow hiring.', order: 2 },
+  'AN-1': { speaker: 'skeptic', camp: 'Skeptic', text: 'Independent audits catch planted flaws far more often than self-certification does in practice.', order: 0 },
+  'AN-2': { speaker: 'safetyist', camp: 'Safetyist', text: 'A stopped clock keeps review honest.', order: 1 },
+  'AN-3': { speaker: 'accelerationist', camp: 'Accelerationist', text: 'Cooling-off periods slow hiring.', order: 2 },
 };
 const plan = (...moves: [string, string][]) => JSON.stringify({ planned_moves: moves.map(([move, target]) => ({ move, target, detail: 'x' })) });
 

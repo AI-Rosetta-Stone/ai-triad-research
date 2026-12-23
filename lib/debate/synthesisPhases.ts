@@ -223,7 +223,7 @@ function parsePhaseResponse(
 function extractTranscriptOf(input: SynthesisInput): { labelled: boolean; text: string } {
   const entries = input.transcriptEntries ?? [];
   if (entries.length === 0) return { labelled: false, text: input.transcript };
-  return { labelled: true, text: formatRecentTranscript(entries, SYNTHESIS_TRANSCRIPT_WINDOW, input.contextSummaries, { statementLabels: true }) };
+  return { labelled: true, text: formatRecentTranscript(entries, input.camps, SYNTHESIS_TRANSCRIPT_WINDOW, input.contextSummaries, { statementLabels: true }) };
 }
 
 /** Validate each position's `entry_id` against the entries (t/847); a no-op when Phase 1 saw no labels. */
