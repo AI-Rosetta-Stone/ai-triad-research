@@ -33,7 +33,7 @@ import { computeTaxonomyGapAnalysis } from '../taxonomyGapAnalysis.js';
 import { extractSituationDebateRefs } from '../situationRefs.js';
 import type { SituationDebateRef } from '../situationRefs.js';
 import { readCalibrationLog } from '../calibrationLogger.js';
-import { localAdaptationPath, localAdaptationHistory } from '../calibrationAdaptationFile.js';
+import { localAdaptationPath, localAdaptationHistory, LOCAL_ADAPTATION_FILE } from '../calibrationAdaptationFile.js';
 import { optimizeRelevanceThreshold, applyRelevanceThresholdAdaptation, readConfiguredRelevanceThreshold } from '../calibrationOptimizer.js';
 import { resolveRepoRoot, resolveSourcesDir } from '../taxonomyLoader.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
@@ -495,7 +495,7 @@ export function runPostDebateCalibration(ctx: ClaimExtractionContext, dataRoot: 
     );
 
     if (result.applied) {
-      console.log(`[calibration] Relevance threshold adapted: ${result.reason}`);
+      console.log(`[calibration] Relevance threshold tuning written to the untracked ${LOCAL_ADAPTATION_FILE}, not in effect (the engine reads the tracked file): ${result.reason}`);
     }
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: ctx.session?.id, message: 'Post-debate calibration failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
