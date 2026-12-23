@@ -82,7 +82,7 @@ function Update-AITSourceIndex {
         if ($Props['total_claims']) {
             $TotalClaims = [int]$Meta.total_claims
             if ($Props['total_facts']) { $TotalFacts = [int]$Meta.total_facts }
-            if ($Props['unmapped_concepts'] -and $Meta.unmapped_concepts -is [int]) { $UnmappedConcepts = [int]$Meta.unmapped_concepts }
+            if ($Props['unmapped_concepts'] -and ($Meta.unmapped_concepts -is [int] -or $Meta.unmapped_concepts -is [long])) { $UnmappedConcepts = [int]$Meta.unmapped_concepts }
             $CbpKey = if ($Props['node_references_by_pov']) { 'node_references_by_pov' } elseif ($Props['claims_by_pov']) { 'claims_by_pov' } else { $null }
             if ($CbpKey -and $Meta.$CbpKey) {
                 $Cbp = $Meta.$CbpKey
@@ -134,8 +134,8 @@ function Update-AITSourceIndex {
             date_published   = if ($Props['date_published']) { $Meta.date_published } else { $null }
             date_ingested    = if ($Props['date_ingested'])  { $Meta.date_ingested }  else { $null }
             source_type      = if ($Props['source_type'])    { $Meta.source_type }    else { $null }
-            pov_tags         = if ($Props['pov_tags'])        { @($Meta.pov_tags) }   else { @() }
-            topic_tags       = if ($Props['topic_tags'])      { @($Meta.topic_tags) } else { @() }
+            pov_tags         = @(if ($Props['pov_tags'])   { $Meta.pov_tags   | Where-Object { $null -ne $_ } })
+            topic_tags       = @(if ($Props['topic_tags']) { $Meta.topic_tags | Where-Object { $null -ne $_ } })
             summary_status   = if ($Props['summary_status']) { $Meta.summary_status } else { $null }
             total_claims     = $TotalClaims
             claims_by_pov    = $ClaimsByPov
@@ -157,6 +157,7 @@ function Update-AITSourceIndex {
     }
 
     $IndexPath = Join-Path $SourcesDir '_index.json'
+    if (-not (Test-SourcesWriteAllowed -Path $IndexPath)) { return }
     $Index | ConvertTo-Json -Depth 5 | Write-Utf8NoBom -Path $IndexPath
 
     if (-not $Quiet) {

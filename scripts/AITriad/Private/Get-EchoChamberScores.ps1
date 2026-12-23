@@ -20,7 +20,7 @@ function Get-EchoChamberScores {
     Set-StrictMode -Version Latest
 
     $EchoChamberScores = @{}
-    foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic')) {
+    foreach ($PovKey in @((Get-TopicNodePrefixMap).CampKeys)) {
         $SamePovSupports    = 0
         $SamePovContradicts = 0
         foreach ($Edge in $ApprovedEdges) {

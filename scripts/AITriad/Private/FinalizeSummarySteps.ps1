@@ -997,14 +997,22 @@ function Write-SummaryDocument {
     .SYNOPSIS
         Writes the summary document to <SummariesDir>/<DocId>.json via Write-Utf8NoBom.
     .OUTPUTS
-        Nothing on success. On a write failure, prints the failure line and returns Finalize-Summary's
-        Success=$false result, which the caller returns as is: no metadata write follows.
+        Nothing on success. On a write failure, or a refusal to replace a summary that has content with
+        one that has none (t/2947), prints the line and returns Finalize-Summary's Success=$false result,
+        which the caller returns as is: no metadata write follows, and a batch lists it as failed.
     #>
     param([string]$SummariesDir, [string]$DocId, [object]$Document)
     # Join-Path stays outside the try: a bad SummariesDir throws to the caller, as it always has.
     $SummaryPath = Join-Path $SummariesDir "${DocId}.json"
     try {
-        Write-Utf8NoBom -Path $SummaryPath -Value ($Document | ConvertTo-Json -Depth 20)
+        $Json = $Document | ConvertTo-Json -Depth 20
+        $Degraded = Get-SummaryDegradation -Path $SummaryPath -Json $Json
+        if ($Degraded) {
+            $Message = "Refused to overwrite ${SummaryPath}: $Degraded. To write it anyway, run Invoke-POVSummary -DocId $DocId -Force -AllowEmptySummary."
+            Write-Host "  └─ ✗ $Message" -ForegroundColor Red
+            return @{ Success = $false; DocId = $DocId; Error = $Message }
+        }
+        Write-Utf8NoBom -Path $SummaryPath -Value $Json
     }
     catch {
         Write-Host "  └─ ✗ Failed to write summary: $($_.Exception.Message)" -ForegroundColor Red
@@ -1104,7 +1112,7 @@ function Update-SummaryMetadata {
             }
         }
 
-        Write-Utf8NoBom -Path $Doc.MetaFile -Value ($MetaUpdated | ConvertTo-Json -Depth 10)
+        if (Test-SourcesWriteAllowed -Path $Doc.MetaFile) { Write-Utf8NoBom -Path $Doc.MetaFile -Value ($MetaUpdated | ConvertTo-Json -Depth 10) }
     }
     catch {
         Write-Warning "Finalize-Summary: summary written but metadata update failed, leaving '$($Doc.MetaFile)' stale: $($_.Exception.Message)"

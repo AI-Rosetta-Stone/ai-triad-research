@@ -1,25 +1,17 @@
 {
   "_doc": "Camp-literal baseline for scripts/AITriad outside tests (t/1953). Counting mode; produced by scripts/Measure-CampLiteral.ps1. Lines per category, not occurrences.",
   "totals": {
-    "files": 149,
-    "ValidateSetCamp": 29,
-    "TaxonomyFileName": 46,
-    "IdPrefixMap": 73,
-    "CampNameLiteral": 231,
-    "total": 379,
-    "filesNamingTaxonomyJson": 23
+    "files": 111,
+    "ValidateSetCamp": 2,
+    "TaxonomyFileName": 8,
+    "IdPrefixMap": 56,
+    "CampNameLiteral": 128,
+    "total": 194,
+    "filesNamingTaxonomyJson": 7
   },
   "files": [
     {
       "file": "scripts/AITriad/AITriad.psm1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Private/Add-SummaryKeyPointCitations.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
@@ -63,8 +55,8 @@
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
-      "CampNameLiteral": 3,
-      "total": 3
+      "CampNameLiteral": 1,
+      "total": 1
     },
     {
       "file": "scripts/AITriad/Private/ConvertTo-TaxonomyNode.ps1",
@@ -158,22 +150,6 @@
       "file": "scripts/AITriad/Private/FinalizeSummarySteps.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
-      "IdPrefixMap": 1,
-      "CampNameLiteral": 2,
-      "total": 3
-    },
-    {
-      "file": "scripts/AITriad/Private/FindSituationCandidatesSteps.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Private/Get-AphorismGap.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
       "CampNameLiteral": 1,
       "total": 1
@@ -223,14 +199,6 @@
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
-      "CampNameLiteral": 6,
-      "total": 6
-    },
-    {
-      "file": "scripts/AITriad/Private/Get-EchoChamberScores.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
       "CampNameLiteral": 1,
       "total": 1
     },
@@ -245,10 +213,10 @@
     {
       "file": "scripts/AITriad/Private/Get-LiveBeliefNodeIds.ps1",
       "ValidateSetCamp": 0,
-      "TaxonomyFileName": 2,
+      "TaxonomyFileName": 1,
       "IdPrefixMap": 0,
       "CampNameLiteral": 0,
-      "total": 2
+      "total": 1
     },
     {
       "file": "scripts/AITriad/Private/Get-PovWindowSimilarityCheck.ps1",
@@ -283,44 +251,12 @@
       "total": 1
     },
     {
-      "file": "scripts/AITriad/Private/Get-TaxonomyDensitySignals.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Private/Get-TaxonomyHealthData.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Private/Get-TaxonomyPovImbalanceSignals.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
-    },
-    {
       "file": "scripts/AITriad/Private/Get-UnregisteredPolicyActionNodeIds.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
       "CampNameLiteral": 1,
       "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Private/Invoke-DocumentSummary.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 3,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 3,
-      "total": 6
     },
     {
       "file": "scripts/AITriad/Private/Invoke-Mechanism5RetrievalPass.ps1",
@@ -339,28 +275,20 @@
       "total": 1
     },
     {
-      "file": "scripts/AITriad/Private/Invoke-ProposalApply.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 3,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 0,
-      "total": 3
-    },
-    {
       "file": "scripts/AITriad/Private/Invoke-RetrievalConfidencePass.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
-      "IdPrefixMap": 1,
+      "IdPrefixMap": 0,
       "CampNameLiteral": 1,
-      "total": 2
+      "total": 1
     },
     {
       "file": "scripts/AITriad/Private/Invoke-SummaryPipeline.ps1",
       "ValidateSetCamp": 0,
-      "TaxonomyFileName": 1,
+      "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
       "CampNameLiteral": 1,
-      "total": 2
+      "total": 1
     },
     {
       "file": "scripts/AITriad/Private/InvokeEntityExtractionSteps.ps1",
@@ -381,18 +309,10 @@
     {
       "file": "scripts/AITriad/Private/InvokePOVSummarySteps.ps1",
       "ValidateSetCamp": 0,
-      "TaxonomyFileName": 1,
-      "IdPrefixMap": 1,
-      "CampNameLiteral": 4,
-      "total": 6
-    },
-    {
-      "file": "scripts/AITriad/Private/InvokeTaxonomyProposalSteps.ps1",
-      "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
-      "CampNameLiteral": 2,
-      "total": 2
+      "CampNameLiteral": 3,
+      "total": 3
     },
     {
       "file": "scripts/AITriad/Private/Measure-EmbeddingLatency.ps1",
@@ -400,14 +320,6 @@
       "TaxonomyFileName": 0,
       "IdPrefixMap": 1,
       "CampNameLiteral": 0,
-      "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Private/Measure-PovCategoryCoverage.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
       "total": 1
     },
     {
@@ -419,15 +331,7 @@
       "total": 2
     },
     {
-      "file": "scripts/AITriad/Private/New-TaxonomyNodeIndex.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Private/PolicyRegistryCore.ps1",
+      "file": "scripts/AITriad/Private/NewOpEdSteps.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
@@ -449,14 +353,6 @@
       "IdPrefixMap": 0,
       "CampNameLiteral": 1,
       "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Private/Resolve-AITSourceStats.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 3,
-      "CampNameLiteral": 1,
-      "total": 4
     },
     {
       "file": "scripts/AITriad/Private/SentenceOneNumbers.ps1",
@@ -484,14 +380,6 @@
     },
     {
       "file": "scripts/AITriad/Private/TaxonomySupersession.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 1,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 2,
-      "total": 4
-    },
-    {
-      "file": "scripts/AITriad/Private/Test-DepDataIntegrity.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 1,
       "IdPrefixMap": 0,
@@ -533,8 +421,16 @@
     {
       "file": "scripts/AITriad/Private/Test-TaxonomyNodeId.ps1",
       "ValidateSetCamp": 0,
-      "TaxonomyFileName": 1,
+      "TaxonomyFileName": 0,
       "IdPrefixMap": 1,
+      "CampNameLiteral": 0,
+      "total": 1
+    },
+    {
+      "file": "scripts/AITriad/Private/TopicManifest.ps1",
+      "ValidateSetCamp": 0,
+      "TaxonomyFileName": 2,
+      "IdPrefixMap": 0,
       "CampNameLiteral": 0,
       "total": 2
     },
@@ -587,14 +483,6 @@
       "total": 1
     },
     {
-      "file": "scripts/AITriad/Public/Export-TaxonomyToGraph.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 4,
-      "total": 4
-    },
-    {
       "file": "scripts/AITriad/Public/Find-AITSource.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
@@ -611,36 +499,28 @@
       "total": 3
     },
     {
-      "file": "scripts/AITriad/Public/Find-OrganizationByPOV.ps1",
-      "ValidateSetCamp": 1,
+      "file": "scripts/AITriad/Public/Find-PolicyAction.ps1",
+      "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
+      "IdPrefixMap": 1,
       "CampNameLiteral": 1,
       "total": 2
     },
     {
-      "file": "scripts/AITriad/Public/Find-PolicyAction.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 1,
-      "CampNameLiteral": 2,
-      "total": 4
-    },
-    {
       "file": "scripts/AITriad/Public/Find-PossibleFallacy.ps1",
-      "ValidateSetCamp": 1,
+      "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 2,
-      "CampNameLiteral": 2,
-      "total": 5
+      "CampNameLiteral": 1,
+      "total": 3
     },
     {
       "file": "scripts/AITriad/Public/Get-AITClaim.ps1",
-      "ValidateSetCamp": 1,
+      "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 1,
-      "CampNameLiteral": 2,
-      "total": 4
+      "CampNameLiteral": 1,
+      "total": 2
     },
     {
       "file": "scripts/AITriad/Public/Get-AITDebate.ps1",
@@ -652,30 +532,6 @@
     },
     {
       "file": "scripts/AITriad/Public/Get-Concept.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 3,
-      "CampNameLiteral": 2,
-      "total": 6
-    },
-    {
-      "file": "scripts/AITriad/Public/Get-ConflictEvolution.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 4,
-      "total": 4
-    },
-    {
-      "file": "scripts/AITriad/Public/Get-Edge.ps1",
-      "ValidateSetCamp": 2,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 3,
-      "CampNameLiteral": 3,
-      "total": 8
-    },
-    {
-      "file": "scripts/AITriad/Public/Get-GraphNode.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 3,
@@ -683,15 +539,31 @@
       "total": 4
     },
     {
-      "file": "scripts/AITriad/Public/Get-IngestionPriority.ps1",
-      "ValidateSetCamp": 1,
+      "file": "scripts/AITriad/Public/Get-ConflictEvolution.ps1",
+      "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
       "CampNameLiteral": 3,
-      "total": 4
+      "total": 3
     },
     {
-      "file": "scripts/AITriad/Public/Get-IntellectualLineage.ps1",
+      "file": "scripts/AITriad/Public/Get-Edge.ps1",
+      "ValidateSetCamp": 0,
+      "TaxonomyFileName": 0,
+      "IdPrefixMap": 3,
+      "CampNameLiteral": 0,
+      "total": 3
+    },
+    {
+      "file": "scripts/AITriad/Public/Get-GraphNode.ps1",
+      "ValidateSetCamp": 0,
+      "TaxonomyFileName": 0,
+      "IdPrefixMap": 3,
+      "CampNameLiteral": 0,
+      "total": 3
+    },
+    {
+      "file": "scripts/AITriad/Public/Get-Policy.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
@@ -699,44 +571,28 @@
       "total": 1
     },
     {
-      "file": "scripts/AITriad/Public/Get-NodeTestingRecord.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 2
-    },
-    {
-      "file": "scripts/AITriad/Public/Get-Policy.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 2,
-      "total": 3
-    },
-    {
       "file": "scripts/AITriad/Public/Get-PovLineage.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 5,
-      "CampNameLiteral": 1,
-      "total": 6
-    },
-    {
-      "file": "scripts/AITriad/Public/Get-RelevantTaxonomyNodes.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 4,
+      "CampNameLiteral": 0,
       "total": 5
     },
     {
-      "file": "scripts/AITriad/Public/Get-Situation.ps1",
-      "ValidateSetCamp": 1,
+      "file": "scripts/AITriad/Public/Get-RelevantTaxonomyNodes.ps1",
+      "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
-      "IdPrefixMap": 6,
-      "CampNameLiteral": 1,
-      "total": 8
+      "IdPrefixMap": 0,
+      "CampNameLiteral": 3,
+      "total": 3
+    },
+    {
+      "file": "scripts/AITriad/Public/Get-Situation.ps1",
+      "ValidateSetCamp": 0,
+      "TaxonomyFileName": 0,
+      "IdPrefixMap": 2,
+      "CampNameLiteral": 3,
+      "total": 5
     },
     {
       "file": "scripts/AITriad/Public/Get-SituationBdiViolationsFromJson.ps1",
@@ -748,11 +604,11 @@
     },
     {
       "file": "scripts/AITriad/Public/Get-Summary.ps1",
-      "ValidateSetCamp": 1,
+      "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
-      "CampNameLiteral": 2,
-      "total": 3
+      "CampNameLiteral": 1,
+      "total": 1
     },
     {
       "file": "scripts/AITriad/Public/Get-SyntheticStatement.ps1",
@@ -767,39 +623,7 @@
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 2,
-      "CampNameLiteral": 1,
-      "total": 3
-    },
-    {
-      "file": "scripts/AITriad/Public/Get-TaxonomyHealth.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 2,
-      "total": 2
-    },
-    {
-      "file": "scripts/AITriad/Public/Get-TaxonomySnapshot.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 6,
-      "IdPrefixMap": 0,
       "CampNameLiteral": 0,
-      "total": 6
-    },
-    {
-      "file": "scripts/AITriad/Public/Get-TopicFrequency.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 3,
-      "total": 4
-    },
-    {
-      "file": "scripts/AITriad/Public/Import-AITriadDocument.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
       "total": 2
     },
     {
@@ -821,34 +645,26 @@
     {
       "file": "scripts/AITriad/Public/Invoke-AphorismBatch.ps1",
       "ValidateSetCamp": 0,
-      "TaxonomyFileName": 1,
+      "TaxonomyFileName": 0,
       "IdPrefixMap": 1,
       "CampNameLiteral": 0,
-      "total": 2
+      "total": 1
     },
     {
       "file": "scripts/AITriad/Public/Invoke-AttributeExtraction.ps1",
-      "ValidateSetCamp": 1,
+      "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
-      "CampNameLiteral": 2,
-      "total": 3
-    },
-    {
-      "file": "scripts/AITriad/Public/Invoke-BatchSummary.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 3,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 4,
-      "total": 7
+      "CampNameLiteral": 1,
+      "total": 1
     },
     {
       "file": "scripts/AITriad/Public/Invoke-BDIWeightAssignment.ps1",
-      "ValidateSetCamp": 1,
+      "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
-      "CampNameLiteral": 2,
-      "total": 3
+      "CampNameLiteral": 1,
+      "total": 1
     },
     {
       "file": "scripts/AITriad/Public/Invoke-ClaimPilotRun.ps1",
@@ -877,18 +693,18 @@
     {
       "file": "scripts/AITriad/Public/Invoke-DebateGroundingBatch.ps1",
       "ValidateSetCamp": 0,
-      "TaxonomyFileName": 3,
+      "TaxonomyFileName": 0,
       "IdPrefixMap": 2,
-      "CampNameLiteral": 3,
-      "total": 8
+      "CampNameLiteral": 0,
+      "total": 2
     },
     {
       "file": "scripts/AITriad/Public/Invoke-EdgeDiscovery.ps1",
-      "ValidateSetCamp": 1,
+      "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 1,
-      "CampNameLiteral": 2,
-      "total": 4
+      "CampNameLiteral": 1,
+      "total": 2
     },
     {
       "file": "scripts/AITriad/Public/Invoke-EdgeWeightEvaluation.ps1",
@@ -905,22 +721,6 @@
       "IdPrefixMap": 1,
       "CampNameLiteral": 0,
       "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Public/Invoke-GraphQuery.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 4,
-      "total": 4
-    },
-    {
-      "file": "scripts/AITriad/Public/Invoke-HierarchyProposal.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 3,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 5
     },
     {
       "file": "scripts/AITriad/Public/Invoke-IssueTypeClassification.ps1",
@@ -963,14 +763,6 @@
       "total": 1
     },
     {
-      "file": "scripts/AITriad/Public/Invoke-VernacularBatch.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 1,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 0,
-      "total": 1
-    },
-    {
       "file": "scripts/AITriad/Public/Measure-TaxonomyBaseline.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
@@ -979,20 +771,12 @@
       "total": 1
     },
     {
-      "file": "scripts/AITriad/Public/New-OpEd.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 4,
-      "total": 5
-    },
-    {
       "file": "scripts/AITriad/Public/New-SyntheticCorpus.ps1",
-      "ValidateSetCamp": 1,
+      "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 1,
       "CampNameLiteral": 0,
-      "total": 2
+      "total": 1
     },
     {
       "file": "scripts/AITriad/Public/Register-AITriadDrive.ps1",
@@ -1003,36 +787,28 @@
       "total": 2
     },
     {
-      "file": "scripts/AITriad/Public/Repair-PovAttributes.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 5,
-      "total": 6
-    },
-    {
       "file": "scripts/AITriad/Public/Repair-PovDescriptions.ps1",
-      "ValidateSetCamp": 1,
+      "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
-      "CampNameLiteral": 2,
-      "total": 3
+      "CampNameLiteral": 1,
+      "total": 1
     },
     {
       "file": "scripts/AITriad/Public/Repair-PovLineage.ps1",
-      "ValidateSetCamp": 1,
+      "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 1,
-      "CampNameLiteral": 2,
-      "total": 4
+      "CampNameLiteral": 1,
+      "total": 2
     },
     {
       "file": "scripts/AITriad/Public/Repair-ResolvedBackfill.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
-      "IdPrefixMap": 3,
-      "CampNameLiteral": 4,
-      "total": 7
+      "IdPrefixMap": 0,
+      "CampNameLiteral": 3,
+      "total": 3
     },
     {
       "file": "scripts/AITriad/Public/Repair-SituationReciprocity.ps1",
@@ -1041,14 +817,6 @@
       "IdPrefixMap": 0,
       "CampNameLiteral": 1,
       "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Public/Resume-AITDebate.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 3,
-      "total": 3
     },
     {
       "file": "scripts/AITriad/Public/Save-AITSource.ps1",
@@ -1067,28 +835,20 @@
       "total": 2
     },
     {
-      "file": "scripts/AITriad/Public/Set-IssueTypeTags.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 1,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 0,
-      "total": 1
-    },
-    {
       "file": "scripts/AITriad/Public/Set-PovNodeTags.ps1",
       "ValidateSetCamp": 0,
-      "TaxonomyFileName": 2,
+      "TaxonomyFileName": 1,
       "IdPrefixMap": 2,
       "CampNameLiteral": 0,
-      "total": 4
+      "total": 3
     },
     {
       "file": "scripts/AITriad/Public/Set-TaxonomyHierarchy.ps1",
       "ValidateSetCamp": 0,
-      "TaxonomyFileName": 3,
+      "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
       "CampNameLiteral": 3,
-      "total": 6
+      "total": 3
     },
     {
       "file": "scripts/AITriad/Public/Show-FallacyInfo.ps1",
@@ -1099,36 +859,12 @@
       "total": 1
     },
     {
-      "file": "scripts/AITriad/Public/Show-GraphOverview.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 4,
-      "total": 4
-    },
-    {
-      "file": "scripts/AITriad/Public/Show-TaxonomyEditor.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 3,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 0,
-      "total": 3
-    },
-    {
       "file": "scripts/AITriad/Public/Show-TriadDialogue.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
-      "CampNameLiteral": 20,
-      "total": 20
-    },
-    {
-      "file": "scripts/AITriad/Public/Show-WorkflowRunner.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 1,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 0,
-      "total": 1
+      "CampNameLiteral": 14,
+      "total": 14
     },
     {
       "file": "scripts/AITriad/Public/Test-CitationLinkIntegrity.ps1",
@@ -1155,52 +891,12 @@
       "total": 2
     },
     {
-      "file": "scripts/AITriad/Public/Test-OntologyCompliance.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 3,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 0,
-      "total": 3
-    },
-    {
       "file": "scripts/AITriad/Public/Test-TaxonomyIntegrity.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 1,
       "CampNameLiteral": 3,
       "total": 4
-    },
-    {
-      "file": "scripts/AITriad/Public/Update-AITSourceIndex.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 3,
-      "CampNameLiteral": 7,
-      "total": 10
-    },
-    {
-      "file": "scripts/AITriad/Public/Update-NodeTestingRecord.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 2,
-      "total": 3
-    },
-    {
-      "file": "scripts/AITriad/Public/Update-PolicyRegistry.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 1,
-      "CampNameLiteral": 0,
-      "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Public/Update-SyntheticCorpus.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 0,
-      "total": 1
     }
   ]
 }

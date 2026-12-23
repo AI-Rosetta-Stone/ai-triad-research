@@ -95,7 +95,7 @@ function Get-TaxonomyHealth {
     Write-Host "  $('─' * 40)" -ForegroundColor DarkGray
 
     $Categories = @('Beliefs', 'Desires', 'Intentions')
-    $PovKeys    = @('accelerationist', 'safetyist', 'skeptic')
+    $PovKeys    = @((Get-TopicNodePrefixMap).CampKeys)
 
     # Header row
     $Header = '  {0,-16}' -f ''
@@ -229,7 +229,7 @@ function Get-TaxonomyHealth {
 
         # Echo chamber scores
         Write-Host "`n  Echo Chamber Scores (intra-POV SUPPORTS:CONTRADICTS):" -ForegroundColor Cyan
-        foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic')) {
+        foreach ($PovKey in $PovKeys) {
             $EC = $GH.EchoChamberScores[$PovKey]
             if ($EC.Ratio -eq [double]::PositiveInfinity) { $RatioStr = 'Inf (no contradicts)' } else { $RatioStr = "$($EC.Ratio):1" }
             if ($EC.Ratio -ge 10 -or $EC.Ratio -eq [double]::PositiveInfinity) { $Color = 'Red' }

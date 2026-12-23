@@ -19,9 +19,9 @@ function Resolve-FscModel {
 
 function Get-FscNodeIndex {
     $NodeIndex = @{}
-    foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic', 'situations')) {
-        $Entry = $script:TaxonomyData[$PovKey]
-        if (-not $Entry) { continue }
+    $Entries = Get-TopicTaxonomyEntryMap
+    foreach ($PovKey in $Entries.Keys) {
+        $Entry = $Entries[$PovKey]
         foreach ($Node in $Entry.nodes) {
             $NodeIndex[$Node.id] = @{
                 Label       = $Node.label
@@ -97,7 +97,7 @@ function Get-FscPairKey {
 function Get-FscSituationLinkedPairSet {
     param([hashtable]$NodeIndex)
     $CcLinkedPairs = [System.Collections.Generic.HashSet[string]]::new()
-    $Entry = $script:TaxonomyData['situations']
+    $Entry = (Get-TopicTaxonomyEntryMap)['situations']
     if (-not $Entry) { return , $CcLinkedPairs }
     foreach ($Sit in @($Entry.nodes)) {
         if (-not $Sit.PSObject.Properties['linked_nodes'] -or -not $Sit.linked_nodes) { continue }

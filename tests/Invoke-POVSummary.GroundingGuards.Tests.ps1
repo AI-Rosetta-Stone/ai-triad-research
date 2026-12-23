@@ -7,9 +7,13 @@
 # Invoke-POVSummary writes its summary without Finalize-Summary, so it skipped the camp-bridge, numeric and verbatim guards (t/2926).
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
     $script:Snapshot = 'Open models spread quickly across small laboratories. Twelve teams reported the same pattern in the survey.'
 }
+
+AfterAll { Exit-IsolatedDataRoot }
 
 Describe 'Invoke-POVSummary runs the grounding guards (t/2926)' -Tag 'summary' {
     BeforeAll {
@@ -30,6 +34,7 @@ Describe 'Invoke-POVSummary runs the grounding guards (t/2926)' -Tag 'summary' {
             Mock Get-TaxonomyNodeIdSet { $s = [System.Collections.Generic.HashSet[string]]::new(); , $s }
             Mock Invoke-POVSummaryConflictDetection { }
             Mock Update-BatchSourceIndex { }
+            Mock Update-AITSourceIndex { }
             Mock Write-Host { }
             Mock Invoke-SummaryPipeline {
                 $kp = { param($p, $v) [pscustomobject]@{ point = $p; verbatim = $v; taxonomy_node_id = $null; stance = 'supports' } }

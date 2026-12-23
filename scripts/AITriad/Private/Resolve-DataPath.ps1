@@ -202,6 +202,23 @@ function Get-TaxonomyDir {
     return $Result
 }
 
+function Get-ConfiguredSourcesRoot {
+    <#
+    .SYNOPSIS
+        The separate sources checkout .aitriad.json names ("sources_root"), ignoring AI_TRIAD_SOURCES_ROOT; $null when it names none.
+    #>
+    Initialize-DataConfig
+    if (-not $script:DataConfig.PSObject.Properties['sources_root'] -or [string]::IsNullOrWhiteSpace($script:DataConfig.sources_root)) { return $null }
+    $Root = $script:DataConfig.sources_root
+    if ([System.IO.Path]::IsPathRooted($Root)) { return $Root }
+    # t/3869: same anchor fix as Get-DataRoot — see its comment for why
+    # $script:DataConfigDir/$script:RepoRoot is the wrong depth from a nested worktree.
+    $MainRoot = Get-WorktreeMainRootCached -Path $script:RepoRoot
+    if ($MainRoot) { return [System.IO.Path]::GetFullPath((Join-Path $MainRoot $Root)) }
+    if ($script:DataConfigDir) { return [System.IO.Path]::GetFullPath((Join-Path $script:DataConfigDir $Root)) }
+    return [System.IO.Path]::GetFullPath((Join-Path $script:RepoRoot $Root))
+}
+
 function Get-SourcesDir {
     <#
     .SYNOPSIS
@@ -221,17 +238,8 @@ function Get-SourcesDir {
     }
 
     # Priority 2: sources_root in config (separate repo)
-    if ($script:DataConfig.PSObject.Properties['sources_root'] -and
-        -not [string]::IsNullOrWhiteSpace($script:DataConfig.sources_root)) {
-        $Root = $script:DataConfig.sources_root
-        if ([System.IO.Path]::IsPathRooted($Root)) { return $Root }
-        # t/3869: same anchor fix as Get-DataRoot — see its comment for why
-        # $script:DataConfigDir/$script:RepoRoot is the wrong depth from a nested worktree.
-        $MainRoot = Get-WorktreeMainRootCached -Path $script:RepoRoot
-        if ($MainRoot) { return [System.IO.Path]::GetFullPath((Join-Path $MainRoot $Root)) }
-        if ($script:DataConfigDir) { return [System.IO.Path]::GetFullPath((Join-Path $script:DataConfigDir $Root)) }
-        return [System.IO.Path]::GetFullPath((Join-Path $script:RepoRoot $Root))
-    }
+    $Configured = Get-ConfiguredSourcesRoot
+    if ($Configured) { return $Configured }
 
     # Priority 3: legacy — sources_dir relative to data_root
     $Dir = $script:DataConfig.sources_dir

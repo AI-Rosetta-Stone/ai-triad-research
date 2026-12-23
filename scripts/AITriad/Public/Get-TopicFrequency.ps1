@@ -97,11 +97,10 @@ function Get-TopicFrequency {
     # ── Build node index ─────────────────────────────────────────────────────
     Write-Step "Building node index"
     $NodeIndex = @{}
-    $PovNames  = @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    $Entries   = Get-TopicTaxonomyEntryMap
 
-    foreach ($PovKey in $PovNames) {
-        $Entry = $script:TaxonomyData[$PovKey]
-        if (-not $Entry) { continue }
+    foreach ($PovKey in $Entries.Keys) {
+        $Entry = $Entries[$PovKey]
         foreach ($Node in $Entry.nodes) {
             if ($Node.PSObject.Properties['description']) { $Desc = $Node.description } else { $Desc = '' }
             $NodeIndex[$Node.id] = @{
@@ -128,7 +127,7 @@ function Get-TopicFrequency {
     }
 
     # Citations[camp][nodeId] = @{ Count = N; DocIds = List }
-    $CampKeys  = @('accelerationist', 'safetyist', 'skeptic')
+    $CampKeys  = @((Get-TopicNodePrefixMap).CampKeys)
     $Citations = @{}
     foreach ($Camp in $CampKeys) {
         $Citations[$Camp] = @{}

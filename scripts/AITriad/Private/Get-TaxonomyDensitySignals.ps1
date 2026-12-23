@@ -21,10 +21,9 @@ function Get-TaxonomyDensitySignals {
     Set-StrictMode -Version Latest
 
     $ChildrenMap = @{}
-    foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic')) {
-        $Entry = $script:TaxonomyData[$PovKey]
-        if (-not $Entry) { continue }
-        foreach ($Node in $Entry.nodes) {
+    $Entries = Get-TopicTaxonomyEntryMap -CampsOnly
+    foreach ($PovKey in $Entries.Keys) {
+        foreach ($Node in $Entries[$PovKey].nodes) {
             if (-not ($Node.PSObject.Properties['parent_id'] -and $Node.parent_id)) { continue }
             if (-not $ChildrenMap.ContainsKey($Node.parent_id)) {
                 $ChildrenMap[$Node.parent_id] = [System.Collections.Generic.List[string]]::new()

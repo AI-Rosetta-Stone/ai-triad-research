@@ -1,0 +1,117 @@
+ACCELERATIONIST — Top 2 Topics
+SAFETYIST — Top 2 Topics
+SKEPTIC — Top 2 Topics
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host: (1 citations, 1 nodes)
+host: (2 citations, 1 nodes)
+host: (3 citations, 1 nodes)
+host: (3 citations, 1 nodes)
+host: (3 citations, 1 nodes)
+host: (3 citations, 1 nodes)
+host: 1. Label acc-beliefs-001
+host: 1. Label skp-intentions-001
+host: 1. Label skp-intentions-001
+host: 2. Label saf-beliefs-001
+host: 2. Label skp-beliefs-001
+host: 2. Label skp-intentions-001
+host: Label acc-beliefs-001
+host: Label saf-beliefs-001
+host: Label skp-beliefs-001
+host: Label skp-intentions-001
+host: Label skp-intentions-001
+host: Label skp-intentions-001
+host: Nodes: acc-beliefs-001
+host: Nodes: saf-beliefs-001
+host: Nodes: skp-beliefs-001
+host: Nodes: skp-intentions-001
+host: Nodes: skp-intentions-001
+host: Nodes: skp-intentions-001
+host: TOPIC FREQUENCY — 3 summaries, ~6 key points
+host: → accelerationist — 2 cited nodes, 2 clusters, top 2 selected
+host: → safetyist — 2 cited nodes, 2 clusters, top 2 selected
+host: → skeptic — 2 cited nodes, 2 clusters, top 2 selected
+host: ─────────────────────────────────────────────
+host: ─────────────────────────────────────────────
+host: ─────────────────────────────────────────────
+host: ════════════════════════════════════════════════════════════
+host: ✓ Indexed 12 taxonomy nodes
+host: ✓ Loaded 4 embeddings
+host: ✓ Scanned 3 summaries, 6 key points
+out.ai_labeled = False
+out.cluster_threshold = 0.55
+out.generated_at = <TIME>
+out.summary_count = 3
+out.topics_by_pov.accelerationist[].contributing_doc_ids[] = doc-1
+out.topics_by_pov.accelerationist[].contributing_doc_ids[] = doc-1
+out.topics_by_pov.accelerationist[].contributing_doc_ids[] = doc-2
+out.topics_by_pov.accelerationist[].contributing_doc_ids[] = doc-2
+out.topics_by_pov.accelerationist[].contributing_doc_ids[] = doc-3
+out.topics_by_pov.accelerationist[].contributing_doc_ids[] = doc-3
+out.topics_by_pov.accelerationist[].member_nodes[].citations = 3
+out.topics_by_pov.accelerationist[].member_nodes[].citations = 3
+out.topics_by_pov.accelerationist[].member_nodes[].id = acc-beliefs-001
+out.topics_by_pov.accelerationist[].member_nodes[].id = skp-intentions-001
+out.topics_by_pov.accelerationist[].member_nodes[].label = Label acc-beliefs-001
+out.topics_by_pov.accelerationist[].member_nodes[].label = Label skp-intentions-001
+out.topics_by_pov.accelerationist[].rank = 1
+out.topics_by_pov.accelerationist[].rank = 2
+out.topics_by_pov.accelerationist[].topic_label = Label acc-beliefs-001
+out.topics_by_pov.accelerationist[].topic_label = Label skp-intentions-001
+out.topics_by_pov.accelerationist[].topic_summary = Label acc-beliefs-001
+out.topics_by_pov.accelerationist[].topic_summary = Label skp-intentions-001
+out.topics_by_pov.accelerationist[].total_citations = 3
+out.topics_by_pov.accelerationist[].total_citations = 3
+out.topics_by_pov.safetyist[].contributing_doc_ids[] = doc-1
+out.topics_by_pov.safetyist[].contributing_doc_ids[] = doc-1
+out.topics_by_pov.safetyist[].contributing_doc_ids[] = doc-2
+out.topics_by_pov.safetyist[].contributing_doc_ids[] = doc-2
+out.topics_by_pov.safetyist[].contributing_doc_ids[] = doc-3
+out.topics_by_pov.safetyist[].member_nodes[].citations = 2
+out.topics_by_pov.safetyist[].member_nodes[].citations = 3
+out.topics_by_pov.safetyist[].member_nodes[].id = saf-beliefs-001
+out.topics_by_pov.safetyist[].member_nodes[].id = skp-intentions-001
+out.topics_by_pov.safetyist[].member_nodes[].label = Label saf-beliefs-001
+out.topics_by_pov.safetyist[].member_nodes[].label = Label skp-intentions-001
+out.topics_by_pov.safetyist[].rank = 1
+out.topics_by_pov.safetyist[].rank = 2
+out.topics_by_pov.safetyist[].topic_label = Label saf-beliefs-001
+out.topics_by_pov.safetyist[].topic_label = Label skp-intentions-001
+out.topics_by_pov.safetyist[].topic_summary = Label saf-beliefs-001
+out.topics_by_pov.safetyist[].topic_summary = Label skp-intentions-001
+out.topics_by_pov.safetyist[].total_citations = 2
+out.topics_by_pov.safetyist[].total_citations = 3
+out.topics_by_pov.skeptic[].contributing_doc_ids[] = doc-1
+out.topics_by_pov.skeptic[].contributing_doc_ids[] = doc-1
+out.topics_by_pov.skeptic[].contributing_doc_ids[] = doc-2
+out.topics_by_pov.skeptic[].contributing_doc_ids[] = doc-3
+out.topics_by_pov.skeptic[].member_nodes[].citations = 1
+out.topics_by_pov.skeptic[].member_nodes[].citations = 3
+out.topics_by_pov.skeptic[].member_nodes[].id = skp-beliefs-001
+out.topics_by_pov.skeptic[].member_nodes[].id = skp-intentions-001
+out.topics_by_pov.skeptic[].member_nodes[].label = Label skp-beliefs-001
+out.topics_by_pov.skeptic[].member_nodes[].label = Label skp-intentions-001
+out.topics_by_pov.skeptic[].rank = 1
+out.topics_by_pov.skeptic[].rank = 2
+out.topics_by_pov.skeptic[].topic_label = Label skp-beliefs-001
+out.topics_by_pov.skeptic[].topic_label = Label skp-intentions-001
+out.topics_by_pov.skeptic[].topic_summary = Label skp-beliefs-001
+out.topics_by_pov.skeptic[].topic_summary = Label skp-intentions-001
+out.topics_by_pov.skeptic[].total_citations = 1
+out.topics_by_pov.skeptic[].total_citations = 3
+out.total_key_points = 6
+════════════════════════════════════════════════════════════
+════════════════════════════════════════════════════════════
+▶ Building node index
+▶ Building results
+▶ Clustering cited nodes per POV
+▶ Loading embeddings
+▶ Scanning summaries for citations

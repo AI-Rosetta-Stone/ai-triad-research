@@ -4,7 +4,7 @@
 function Measure-PovCategoryCoverage {
     <#
     .SYNOPSIS
-        Node counts per POV x category, over the 3 debating POVs and the Beliefs/Desires/
+        Node counts per POV x category, over the active topic's camps and the Beliefs/Desires/
         Intentions categories (t/3910 extraction from Get-TaxonomyHealthData).
     .OUTPUTS
         [hashtable] POV -> (category -> count).
@@ -20,7 +20,7 @@ function Measure-PovCategoryCoverage {
     $Categories = @('Beliefs', 'Desires', 'Intentions')
     $CoverageBalance = @{}
 
-    foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic')) {
+    foreach ($PovKey in @((Get-TopicNodePrefixMap).CampKeys)) {
         $CoverageBalance[$PovKey] = @{}
         foreach ($Cat in $Categories) {
             $Count = @($AllNodes | Where-Object { $_.POV -eq $PovKey -and $_.Category -eq $Cat }).Count

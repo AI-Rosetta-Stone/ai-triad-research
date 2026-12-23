@@ -1,4 +1,4 @@
-﻿# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
 function Invoke-POVSummary {
@@ -31,6 +31,9 @@ function Invoke-POVSummary {
         Build and display the prompt, but do NOT call the API or write any files.
     .PARAMETER Force
         Re-process the document even if summary_status is already "current".
+    .PARAMETER AllowEmptySummary
+        Write even when the existing summary has key points or factual claims and the new one has none.
+        Without it that write is refused (t/2947). Batch runs have no such override.
     .PARAMETER FullTaxonomy
         Bypass RAG — inject all taxonomy nodes into the prompt.
     .PARAMETER IterativeExtraction
@@ -81,6 +84,8 @@ function Invoke-POVSummary {
 
         [switch]$DryRun,
         [switch]$Force,
+
+        [switch]$AllowEmptySummary,
 
         [switch]$FullTaxonomy,
 
@@ -219,7 +224,7 @@ function Invoke-POVSummary {
         $modelInfo = Get-POVSummaryModelInfo -Model $Model -Temperature $Temperature -UsedFire $usedFire -FireStats $fireStats `
             -FullTaxonomy:$FullTaxonomy -TaxonomyNodeCount $nodeCount -MaxTokens (Get-SummaryField $pipelineResult 'MaxTokens') -Guards $guards
         Write-POVSummaryFile -Path $paths.SummaryFile -DocId $DocId -TaxonomyVersion $taxonomyVersion -ModelInfo $modelInfo `
-            -SummaryObject $summaryObject -ContextRotObj $contextRot.Obj
+            -SummaryObject $summaryObject -ContextRotObj $contextRot.Obj -AllowEmptySummary:$AllowEmptySummary
 
         # -- STEP 5 — Update metadata.json ------------------------------------
         Write-Step "Updating metadata"

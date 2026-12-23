@@ -9,6 +9,8 @@ BeforeAll {
     $script:PrivDir = Join-Path $PSScriptRoot '..\scripts\AITriad\Private'
     . (Join-Path $script:PrivDir 'FinalizeSummarySteps.ps1')  # defines Get-SummaryField
     . (Join-Path $script:PrivDir 'Add-SummaryKeyPointCitations.ps1')
+    # The camps come from the topic (t/2798); this file loads no module, so it states the built-in AI topic's.
+    function Get-TopicNodePrefixMap { @{ CampKeys = @('accelerationist', 'safetyist', 'skeptic') } }
 
     function New-NodeEntry {
         [pscustomobject]@{

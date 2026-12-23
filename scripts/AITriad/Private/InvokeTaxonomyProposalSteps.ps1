@@ -63,9 +63,9 @@ function Resolve-TaxonomyProposalApiKey {
 # Taxonomy nodes (compact: id, label, description — gives the LLM enough to judge overlap).
 function Get-TaxonomyProposalCompactNodeList {
     $CompactNodes = @()
-    foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic', 'situations')) {
-        $Entry = $script:TaxonomyData[$PovKey]
-        if (-not $Entry) { continue }
+    $Entries = Get-TopicTaxonomyEntryMap
+    foreach ($PovKey in $Entries.Keys) {
+        $Entry = $Entries[$PovKey]
         foreach ($Node in $Entry.nodes) {
             $Desc = ''
             if ($Node.PSObject.Properties['description']) { $Desc = $Node.description }
@@ -413,7 +413,7 @@ function Get-TaxonomyProposalBaseError {
     if (-not $ActionType -or $ActionType -notin @('NEW','SPLIT','MERGE','RELABEL','REORDER','DEPTH_EXPAND','WIDTH_EXPAND')) {
         $Errors.Add("invalid or missing action type '$(Get-TaxonomyProposalValue $P 'action')'")
     }
-    if ($Pov -notin @('accelerationist','safetyist','skeptic','situations')) {
+    if ($Pov -notin @((Get-TopicPovFileMapForRead).Keys)) {   # the active topic's camp keys, then situations
         $Errors.Add("invalid or missing pov '$Pov'")
     }
     if ($Pov -ne 'situations' -and $Category -notin @('Desires','Beliefs','Intentions') -and -not $LabelOptional) {
