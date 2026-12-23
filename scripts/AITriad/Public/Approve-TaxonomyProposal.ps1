@@ -97,7 +97,6 @@ function Approve-TaxonomyProposal {
         param([PSObject]$ProposalData, [int]$Index, [PSObject]$Proposal, [switch]$DryRun)
         if ($DryRun) {
             Write-Info "DRY RUN: Would apply $($Proposal.action) for $($Proposal.suggested_id)"
-            $ProposalData.proposals[$Index] | Add-Member -NotePropertyName 'status' -NotePropertyValue 'approved' -Force
             return [PSCustomObject]@{ Success = $true; Error = $null }
         }
         # Keep ShouldProcess gate at call site; helper is side-effect only when gate passes.
@@ -222,10 +221,12 @@ function Approve-TaxonomyProposal {
                     $ApprovedCount++
                 }
                 'r' {
-                    $ProposalData.proposals[$Item.Index] |
-                        Add-Member -NotePropertyName 'status' -NotePropertyValue 'rejected' -Force
+                    if ($DryRun) { Write-Info 'DRY RUN: Would reject' }
+                    else {
+                        $ProposalData.proposals[$Item.Index] | Add-Member -NotePropertyName 'status' -NotePropertyValue 'rejected' -Force
+                        Write-Info 'Rejected'
+                    }
                     $RejectedCount++
-                    Write-Info 'Rejected'
                 }
                 'q' {
                     Write-Info 'Quitting review.'
@@ -266,6 +267,8 @@ function Approve-TaxonomyProposal {
             if ($PSCmdlet.ShouldProcess("Proposal $Index ($($P.action) $($P.suggested_id))", 'Apply')) {
                 _ApplyProposalAndUpdateStatus -ProposalData $ProposalData -Index $Index -Proposal $P -DryRun:$DryRun | Out-Null
             }
+        } elseif ($DryRun) {
+            Write-Info 'DRY RUN: Would reject'
         } else {
             $P | Add-Member -NotePropertyName 'status' -NotePropertyValue 'rejected' -Force
             Write-Info 'Rejected'
@@ -275,8 +278,8 @@ function Approve-TaxonomyProposal {
         return
     }
 
-    # Save updated proposal file with statuses
-    if ($PSCmdlet.ShouldProcess($Path, 'Write updated proposal file')) {
+    # Save updated proposal file with statuses. A dry run records nothing (t/2075#38 condition 4).
+    if (-not $DryRun -and $PSCmdlet.ShouldProcess($Path, 'Write updated proposal file')) {
         try {
             $Json = $ProposalData | ConvertTo-Json -Depth 20
             Write-Utf8NoBom -Path $Path -Value $Json 

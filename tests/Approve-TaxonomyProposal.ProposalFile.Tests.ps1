@@ -54,9 +54,15 @@ Describe 'Approve-TaxonomyProposal: the proposal file it writes (t/2075#38)' -Ta
         [Convert]::ToHexString([System.IO.File]::ReadAllBytes($script:File)) | Should -BeExactly ([Convert]::ToHexString($expected))
     }
 
-    It 'a dry run marks the proposal approved (the defect of t/2075#38 condition 4, pinned as it is)' {
+    It 'a dry run of <Name> leaves the file byte for byte as it was (t/2075#38 condition 4)' -ForEach @(
+        @{ Name = 'approve'; Decide = @{ Approve = $true } }
+        @{ Name = 'reject'; Decide = @{ Reject = $true } }
+        @{ Name = 'approve all'; Decide = @{ ApproveAll = $true } }
+    ) {
         Mock Invoke-ProposalApply -ModuleName AITriad { throw 'a dry run must not apply' }
-        Approve-TaxonomyProposal -Path $script:File -Index 0 -Approve -DryRun -Confirm:$false 6>$null
-        (Get-Content -Raw -LiteralPath $script:File | ConvertFrom-Json).proposals[0].status | Should -Be 'approved'
+        $before = [Convert]::ToHexString([System.IO.File]::ReadAllBytes($script:File))
+        if ($Decide.ContainsKey('ApproveAll')) { Approve-TaxonomyProposal -Path $script:File @Decide -DryRun -Confirm:$false 6>$null }
+        else { Approve-TaxonomyProposal -Path $script:File -Index 0 @Decide -DryRun -Confirm:$false 6>$null }
+        [Convert]::ToHexString([System.IO.File]::ReadAllBytes($script:File)) | Should -BeExactly $before
     }
 }
