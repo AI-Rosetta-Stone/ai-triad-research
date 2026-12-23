@@ -175,3 +175,36 @@ Describe 'Get-IndexLockDiagnostic and the checkout stage (as shipped in pr-budge
         $fn | Should -Not -Match 'Remove-Item|Move-Item|Rename-Item|Set-Content|Out-File|Clear-StaleGitLocks|\.Delete\(|\.MoveTo\('
     }
 }
+
+# t/2971#15: after the one checkout retry the diagnostic describes the retry, not the first attempt, and no longer says nothing was removed (the sweep ran in between).
+Describe 'the lock diagnostic after a checkout retry (t/2971)' {
+    BeforeAll {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Script, [ref]$null, [ref]$null)
+        foreach ($n in 'Log', 'Get-CheckoutLockText') { . ([scriptblock]::Create($ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true).Extent.Text)) }
+        function script:Invoke-Twice($Repo, [string[]]$First, [string[]]$Second) {
+            $script:Runs = @($First, $Second); $script:Run = 0
+            $runner = { param($d, $a) $out = $script:Runs[$script:Run]; $script:Run++; [pscustomobject]@{ Out = @($out); Code = 128 } }
+            $thrown = try { Invoke-WorktreeCheckout -Dir $Repo.Wt -Runner $runner; $null } catch { $_.Exception.Message }
+            $thrown | Should -BeLike 'git checkout --detach origin/main failed*'
+            Get-IndexLockDiagnostic -Text (Get-CheckoutLockText $thrown) -Dir $Repo.Wt -GitProcesses { ,@() } -Swept:$script:CheckoutRetried
+        }
+    }
+    BeforeEach {
+        $script:R = New-Repo
+        $script:log = Join-Path $script:R.Base 'wrapper.log'
+        $script:CheckoutLines = [System.Collections.Generic.List[string]]::new(); $script:CheckoutLinesWarned = $false; $script:CheckoutRetried = $false
+        $script:LockLine = "fatal: Unable to create '$($script:R.Lock -replace '\\', '/')': File exists."
+    }
+    AfterEach { Remove-Item -LiteralPath $script:R.Base -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'the lock was cleared and the retry fails for another reason: no lock diagnosis' {
+        Invoke-Twice $script:R @($script:LockLine) @('error: pathspec nonsense') | Should -BeNullOrEmpty
+    }
+    It 'the lock is still there on the retry: diagnosed from the retry, and it does not claim nothing was removed' {
+        New-Item -ItemType File -Path $script:R.Lock | Out-Null
+        $text = @(Invoke-Twice $script:R @("fatal: Unable to create 'C:/elsewhere/index.lock': File exists.") @($script:LockLine, 'Another git process seems to be running', 'in this repository', 'or the lock file may be stale')) -join "`n"
+        $text | Should -Match 'the task''s own worktree is blocked'
+        $text | Should -Match 'The stale-lock sweep ran before the retry'
+        $text | Should -Not -Match 'Nothing was removed or moved|elsewhere'
+    }
+}

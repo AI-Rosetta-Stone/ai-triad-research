@@ -636,6 +636,19 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the CHECKOUT f
         $r.Log | Should -Not -Match 'sweep: ARGS'
         Test-Path -LiteralPath $lock | Should -BeTrue
     }
+    It 'a lock listing that cannot be completed (a directory under refs that may not be listed) refuses the copy: nothing is proved (t/2971)' {
+        $denied = Join-Path $script:F.Repo '.git/refs/t2971-denied'
+        New-Item -ItemType Directory -Path $denied | Out-Null
+        Set-FailingCheckout $script:F
+        if ($IsWindows) { $null = icacls $denied /deny '*S-1-1-0:(RD)' } else { chmod 000 $denied }
+        try {
+            { Get-ChildItem -LiteralPath $denied -ErrorAction Stop } | Should -Throw -Because 'the injection must work, or this proves nothing'
+            $r = Invoke-Tick $script:F $script:S
+        } finally { if ($IsWindows) { $null = icacls $denied /remove:d '*S-1-1-0' } else { chmod 755 $denied } }
+        $r.Exit | Should -Be 1 -Because $r.Log
+        $r.Log | Should -Match 'its lock files cannot be checked'
+        $r.Log | Should -Not -Match 'sweep: ARGS'
+    }
     It 'a checkout that fails and leaves the recorded commit clean runs the sweep on it, as old code' {
         Set-FailingCheckout $script:F
         $r = Invoke-Tick $script:F $script:S

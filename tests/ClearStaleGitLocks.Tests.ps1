@@ -39,7 +39,7 @@ AfterAll { Exit-IsolatedLocalAppData }
 Describe 'Clear-StaleGitLocks (t/2118)' {
     AfterEach { if ($script:F) { Remove-Item -LiteralPath $script:F.Base -Recurse -Force -ErrorAction SilentlyContinue; $script:F = $null } }
 
-    It 'the 12-12 case, REAL linked worktree: a stale AUTO_MERGE.lock in the worktree git dir and a stale packed-refs.lock in the common dir are removed, each logged with its path and size' {
+    It 'the 12-12 case, REAL linked worktree: a stale AUTO_MERGE.lock in the worktree git dir and a stale packed-refs.lock in the common dir are removed, each logged with its path and size' -Skip:(-not $IsWindows) {
         $script:F = New-Fixture; $f = $script:F
         New-Lock (Join-Path $f.GitDir 'AUTO_MERGE.lock') 15
         New-Lock (Join-Path $f.Common 'packed-refs.lock') 15
@@ -51,7 +51,7 @@ Describe 'Clear-StaleGitLocks (t/2118)' {
         @($f.Logged | Where-Object { $_ -match '^WARN: removed the stale git lock .*packed-refs\.lock \(0 bytes' }).Count | Should -Be 1
     }
 
-    It 'every place a killed git leaves one: the worktree git dir, the common dir top level, refs\**, and another worktree''s git dir' {
+    It 'every place a killed git leaves one: the worktree git dir, the common dir top level, refs\**, and another worktree''s git dir' -Skip:(-not $IsWindows) {
         $script:F = New-Fixture; $f = $script:F
         $paths = @((Join-Path $f.GitDir 'HEAD.lock'), (Join-Path $f.Common 'index.lock'), (Join-Path $f.Common 'refs/heads/feature/x.lock'), (Join-Path $f.Common 'refs/remotes/origin/main.lock'), (Join-Path $f.OtherGitDir 'index.lock'))
         foreach ($p in $paths) { New-Lock $p 30 }
@@ -59,7 +59,7 @@ Describe 'Clear-StaleGitLocks (t/2118)' {
         foreach ($p in $paths) { Test-Path -LiteralPath $p | Should -BeFalse -Because $p }
     }
 
-    It 'a lock that is NOT empty is left alone and logged' {
+    It 'a lock that is NOT empty is left alone and logged' -Skip:(-not $IsWindows) {
         $script:F = New-Fixture; $f = $script:F
         $p = Join-Path $f.Common 'packed-refs.lock'; New-Lock $p 60 'half written'
         @(Sweep $f).Count | Should -Be 0
@@ -67,7 +67,7 @@ Describe 'Clear-StaleGitLocks (t/2118)' {
         @($f.Logged | Where-Object { $_ -match 'left .*packed-refs\.lock alone: it is 12 bytes, not empty' }).Count | Should -Be 1
     }
 
-    It 'age: 9 minutes is kept, 10 and 11 are removed (the line is 10 min)' {
+    It 'age: 9 minutes is kept, 10 and 11 are removed (the line is 10 min)' -Skip:(-not $IsWindows) {
         $script:F = New-Fixture; $f = $script:F
         $young = Join-Path $f.GitDir 'MERGE_HEAD.lock'; $edge = Join-Path $f.GitDir 'ORIG_HEAD.lock'; $old = Join-Path $f.GitDir 'index.lock'
         New-Lock $young 9; New-Lock $edge 10; New-Lock $old 11
@@ -76,7 +76,7 @@ Describe 'Clear-StaleGitLocks (t/2118)' {
         @($f.Logged | Where-Object { $_ -match 'left .*MERGE_HEAD\.lock alone: written 9 min ago \(under 10 min\)' }).Count | Should -Be 1
     }
 
-    It 'a git process that STARTED BEFORE the lock was last written may own it: kept; one that started AFTER cannot have created it: removed' {
+    It 'a git process that STARTED BEFORE the lock was last written may own it: kept; one that started AFTER cannot have created it: removed' -Skip:(-not $IsWindows) {
         $script:F = New-Fixture; $f = $script:F
         $p = Join-Path $f.Common 'packed-refs.lock'; New-Lock $p 20
         @(Sweep $f { ,@((Proc 40)) }).Count | Should -Be 0
@@ -135,7 +135,7 @@ Describe 'Clear-StaleGitLocks (t/2118)' {
         foreach ($p in @($inObjects, $inLogs, $notLock, $named)) { Test-Path -LiteralPath $p | Should -BeTrue -Because $p }
     }
 
-    It 'a lock that cannot be removed is logged and the sweep goes on with the next one' {
+    It 'a lock that cannot be removed is logged and the sweep goes on with the next one' -Skip:(-not $IsWindows) {
         $script:F = New-Fixture; $f = $script:F
         $a = Join-Path $f.GitDir 'AUTO_MERGE.lock'; $b = Join-Path $f.Common 'packed-refs.lock'
         New-Lock $a 30; New-Lock $b 30
@@ -149,6 +149,61 @@ Describe 'Clear-StaleGitLocks (t/2118)' {
             }
             Test-Path -LiteralPath $b | Should -BeFalse
         } finally { $h.Dispose() }
+    }
+}
+
+# t/2971#17, #19: the delete goes through one exclusively opened handle that judges size, age and live git again. Each replacement below is made AFTER the listing, from the injected process list.
+Describe 'Clear-StaleGitLocks deletes through the file it checked (t/2971)' -Skip:(-not $IsWindows) {
+    BeforeEach {
+        $script:F = New-Fixture
+        $script:P = Join-Path $script:F.Common 'packed-refs.lock'
+        New-Lock $script:P 30
+    }
+    AfterEach { if ($script:Held) { $script:Held.Dispose(); $script:Held = $null }; Remove-Item -LiteralPath $script:F.Base -Recurse -Force -ErrorAction SilentlyContinue; $script:F = $null }
+
+    It 'a lock replaced after the listing is judged again and left: <Name>' -ForEach @(
+        @{ Name = 'a fresh one'; Age = 1; Content = ''; Git = $null; Want = 'written 1 min ago' }
+        @{ Name = 'one written in the future'; Age = -5; Content = ''; Git = $null; Want = 'or in the future' }
+        @{ Name = 'one that is not empty'; Age = 30; Content = 'x'; Git = $null; Want = 'it is 1 bytes, not empty' }
+        @{ Name = 'one a live git started before, its handle closed'; Age = 15; Content = ''; Git = 20; Want = '1 git process\(es\) started before it' }
+    ) {
+        $case = @{ Path = $script:P; Age = $Age; Content = $Content; Git = $Git; NewLock = ${function:New-Lock}; Proc = ${function:Proc} }
+        $procs = {
+            Remove-Item -LiteralPath $case.Path -Force
+            & $case.NewLock $case.Path $case.Age $case.Content
+            if ($case.Git) { ,@(& $case.Proc $case.Git) } else { ,@() }
+        }.GetNewClosure()
+        @(Sweep $script:F $procs).Count | Should -Be 0
+        Test-Path -LiteralPath $script:P | Should -BeTrue
+        @($script:F.Logged | Where-Object { $_ -match ('left .*packed-refs\.lock alone: .*' + $Want) }).Count | Should -Be 1 -Because ($script:F.Logged -join ' | ')
+    }
+    It 'a lock another handle holds open after the listing is left' {
+        $path = $script:P
+        $procs = { $script:Held = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite, Delete'); ,@() }.GetNewClosure()
+        $log = { param($m) $script:F.Logged.Add($m) }
+        @(Clear-StaleGitLocks -Dir $script:F.Wt -Now $script:Now -GitProcesses $procs -Log $log).Count | Should -Be 0
+        Test-Path -LiteralPath $path | Should -BeTrue
+        @($script:F.Logged | Where-Object { $_ -match 'could not remove .*packed-refs\.lock' }).Count | Should -Be 1
+    }
+    It 'while the sweep holds the lock, nobody can delete or replace it; then it is removed' {
+        $seen = @{}
+        $while = { param($p)
+            $seen.Delete = try { [IO.File]::Delete($p); 'deleted' } catch { 'refused' }
+            $seen.Write = try { [IO.File]::WriteAllText($p, 'new'); 'written' } catch { 'refused' }
+        }.GetNewClosure()
+        $log = { param($m) $script:F.Logged.Add($m) }
+        @(Clear-StaleGitLocks -Dir $script:F.Wt -Now $script:Now -GitProcesses $script:NoGit -Log $log -WhileHeld $while).Count | Should -Be 1
+        $seen.Delete | Should -Be 'refused'; $seen.Write | Should -Be 'refused'
+        Test-Path -LiteralPath $script:P | Should -BeFalse
+    }
+    It 'when the delete helper cannot be compiled, nothing is removed and it says so' {
+        Mock Initialize-StaleLockDelete { throw 'injected: cannot compile' }
+        @(Sweep $script:F).Count | Should -Be 0
+        Test-Path -LiteralPath $script:P | Should -BeTrue
+        @($script:F.Logged | Where-Object { $_ -match 'delete helper is not available \(injected: cannot compile\)' }).Count | Should -Be 1
+    }
+    It 'the sweep has no delete by path' {
+        Get-Content -Raw (Join-Path $PSScriptRoot '../operations/devops/scheduled/Clear-StaleGitLocks.ps1') | Should -Not -Match 'Remove-Item|\[IO\.File\]::Delete'
     }
 }
 
@@ -234,7 +289,7 @@ Describe 'Clear-StaleGitLocks: the real process listing and the edges (t/2118, Q
         Get-StaleLockGitDirs $fake | Should -BeNullOrEmpty
     }
 
-    It 'a git started at EXACTLY the second the lock was last written is treated as a possible owner (the comparison is -le): the lock is KEPT; one tick later it is removed' {
+    It 'a git started at EXACTLY the second the lock was last written is treated as a possible owner (the comparison is -le): the lock is KEPT; one tick later it is removed' -Skip:(-not $IsWindows) {
         $script:F = New-Fixture; $f = $script:F
         $p = Join-Path $f.Common 'packed-refs.lock'; New-Lock $p 20
         $mt = (Get-Item -LiteralPath $p -Force).LastWriteTimeUtc
@@ -246,7 +301,7 @@ Describe 'Clear-StaleGitLocks: the real process listing and the edges (t/2118, Q
         Test-Path -LiteralPath $p | Should -BeFalse
     }
 
-    It '-Now given as a LOCAL datetime is handled as the same instant: a 9-minute-old lock is kept and an 11-minute-old one is removed whatever the time zone of the caller' {
+    It '-Now given as a LOCAL datetime is handled as the same instant: a 9-minute-old lock is kept and an 11-minute-old one is removed whatever the time zone of the caller' -Skip:(-not $IsWindows) {
         $script:F = New-Fixture; $f = $script:F
         $young = Join-Path $f.GitDir 'MERGE_HEAD.lock'; $old = Join-Path $f.GitDir 'index.lock'
         New-Lock $young 9; New-Lock $old 11

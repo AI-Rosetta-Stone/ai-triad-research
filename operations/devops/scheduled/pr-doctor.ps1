@@ -419,10 +419,7 @@ function Get-WorktreeLocks {
     . (Join-Path $PSScriptRoot 'Clear-StaleGitLocks.ps1')
     $d = Get-StaleLockGitDirs $Dir
     if (-not $d) { throw 'the git directories of the worktree cannot be read' }
-    $sep = [IO.Path]::DirectorySeparatorChar
-    $own = $d.GitDir.Replace('/', $sep) + $sep
-    $others = (Join-Path $d.Common 'worktrees') + $sep
-    @(Get-StaleLockCandidates -GitDir $d.GitDir -Common $d.Common | ForEach-Object { $_.FullName } | Where-Object { $_.StartsWith($own, [StringComparison]::OrdinalIgnoreCase) -or -not $_.StartsWith($others, [StringComparison]::OrdinalIgnoreCase) })
+    @(Get-StaleLockCandidates -GitDir $d.GitDir -Common $d.Common -Strict | ForEach-Object { $_.FullName })
 }
 # Returns @{ Head; AgeMinutes } for a checkout that may run, else throws naming why it may not.
 function Get-LastGoodCheckout {
