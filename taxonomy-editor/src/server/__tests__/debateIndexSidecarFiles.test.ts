@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { Readable } from 'node:stream';
 import path from 'node:path';
-import { saveDebateSession, saveDebateComments, loadDebateComments, saveDebateGlossary, loadDebateGlossary, listDebateSessions, getDebatesQuotaStatus } from '../storage/debateStore.js';
+import { saveDebateSession, saveDebateComments, loadDebateComments, saveDebateGlossary, loadDebateGlossary, listDebateSessions, getDebatesQuotaStatus, deleteDebateSession } from '../storage/debateStore.js';
 import { setUserContentBackend, resetUserContentBackendForTests } from '../storage/fileIO.js';
 import { FilesystemBackend } from '../storage/filesystemBackend.js';
 import { AzureBlobBackend } from '../storage/azureBlobBackend.js';
@@ -97,6 +97,36 @@ describe.each(['filesystem', 'blob'] as const)('the debate scan leaves comments 
     expect(await listed()).toEqual(['d1']);
     expect(await names()).toEqual(['debate-d1.json', 'debate-undefined.json', 'debate-zz.json']);
     expect(await store.readFile(at('cli-runs', 'old-debate.json'))).toContain('no id');
+  });
+
+  it('a file the scan cannot list is not counted either, so the count matches the list (t/2993)', async () => {
+    await store.writeFile(at('debate-zz.json'), '{"title":"no id"}');
+    await store.writeFile(at('debate-bad.json'), 'SECRET not json');
+    expect(await listed()).toEqual(['d1']);
+    expect((await getDebatesQuotaStatus()).current).toBe(1);
+  });
+
+  it.each(['x-comments', 'x-glossary', 'undefined'])('refuses to save a debate under the reserved id %s (t/2992)', async (id) => {
+    await expect(saveDebateSession({ id, title: 'x', transcript: [] }, 'test')).rejects.toMatchObject({ statusCode: 400 });
+    expect(await names()).toEqual(['debate-d1.json']);
+  });
+
+  it('deleting a debate deletes its comments, and works when there are none (t/2993)', async () => {
+    await comments();
+    await glossary();
+    await deleteDebateSession('d1');
+    expect(await names()).toEqual([]);
+    await saveDebateSession({ id: 'd2', title: 'two', transcript: [] }, 'test');
+    await deleteDebateSession('d2');
+    expect(await names()).toEqual([]);
+  });
+
+  it('a failed comments delete does not fail the debate delete (t/2993)', async () => {
+    await comments();
+    const real = store.deleteFile.bind(store);
+    store.deleteFile = async (p: string) => { if (p.endsWith('-comments.json')) throw new Error('boom'); return real(p); };
+    await expect(deleteDebateSession('d1')).resolves.toBeUndefined();
+    expect(await names()).toEqual(['debate-d1-comments.json']);
   });
 
   it('a CLI file is renamed to its debate, but never onto an existing one or under an unsafe id', async () => {
