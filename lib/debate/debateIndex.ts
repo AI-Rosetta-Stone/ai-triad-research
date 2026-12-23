@@ -35,6 +35,8 @@ export interface DebateSessionSummary {
 
 interface IndexEntry extends DebateSessionSummary {
   file_mtime: number;
+  /** t/3010: set when the debate is listed in place: its file's name directly in the debates folder, where it is not `debate-{id}.json`. */
+  source_file?: string;
 }
 
 /** Bumped 1 -> 2 for `camps` (t/1310): an older index is rejected by readIndex and rebuilt from the debate files. */
@@ -157,9 +159,10 @@ function warnScanSkip(filePath: string, why: string): void {
 }
 
 /**
- * t/2970, t/3010: this scan is a READ path. It never moves, rewrites or deletes a file. The one thing it adds: CLI output (`{slug}-debate.json`, or anything
- * in `cli-runs/`) with a safe id is COPIED to `debate-{id}.json` when that name is free; the original stays. Returns the listed file, or null to leave
- * this one out. A delete of the debate must also remove the CLI original, or the next scan brings it back (lib/debate has no delete of its own).
+ * t/2970, t/3010: this scan is a READ path. It never moves, rewrites or deletes a file. CLI output with a safe id whose `debate-{id}.json` name is free is
+ * handled by where it sits: in `cli-runs/` it is COPIED to that name; directly in the debates folder it is listed IN PLACE, writing nothing. Returns the
+ * listed file, or null to leave this one out. A delete of the debate must also remove the CLI original, or the next scan brings it back (lib/debate has
+ * no delete of its own).
  */
 function settleDebateFile(debatesDir: string, filePath: string, id: unknown): string | null {
   if (typeof id !== 'string' || !isSafeId(id)) {
@@ -168,10 +171,12 @@ function settleDebateFile(debatesDir: string, filePath: string, id: unknown): st
   }
   const target = path.join(debatesDir, `debate-${id}.json`);
   if (filePath === target) return target;
-  if (path.resolve(path.dirname(filePath)) === path.resolve(debatesDir) && path.basename(filePath).startsWith('debate-')) {
+  const topLevel = path.resolve(path.dirname(filePath)) === path.resolve(debatesDir);
+  if (topLevel && path.basename(filePath).startsWith('debate-')) {
     warnScanSkip(filePath, 'a debate file that is not where its id says was left in place and not listed');
     return null;
   }
+  if (topLevel && !fs.existsSync(target)) return filePath;
   try {
     fs.copyFileSync(filePath, target, fs.constants.COPYFILE_EXCL);
   } catch (err) {
@@ -181,6 +186,17 @@ function settleDebateFile(debatesDir: string, filePath: string, id: unknown): st
     return null;
   }
   return target;
+}
+
+/**
+ * The file holding debate `id`: `debate-{id}.json`, else the CLI file the index listed in place (t/3010). The canonical path when neither is known,
+ * so the caller's "not found" names it. The caller validates `id`.
+ */
+export function debateFilePath(debatesDir: string, id: string): string {
+  const canonical = path.join(debatesDir, `debate-${id}.json`);
+  if (fs.existsSync(canonical)) return canonical;
+  const source = readIndex(debatesDir)?.entries[id]?.source_file;
+  return source ? path.join(debatesDir, path.basename(source)) : canonical;
 }
 
 /**
@@ -221,8 +237,10 @@ export function listDebateSessionsIndexed(debatesDir: string): DebateSessionSumm
   for (const { filePath, mtime } of fileEntries) {
     // Check if we have a cached entry with matching mtime
     const cached = Object.values(indexEntries).find(e => {
-      const expectedPath = path.join(debatesDir, `debate-${e.id}.json`);
-      return expectedPath === filePath && e.file_mtime === mtime;
+      const expectedPath = path.join(debatesDir, e.source_file ?? `debate-${e.id}.json`);
+      // t/3010: an in-place entry is stale once its debate has a stored file.
+      const superseded = e.source_file !== undefined && fs.existsSync(path.join(debatesDir, `debate-${e.id}.json`));
+      return expectedPath === filePath && e.file_mtime === mtime && !superseded;
     });
 
     if (cached && typeof cached.title === 'string') {
@@ -239,7 +257,8 @@ export function listDebateSessionsIndexed(debatesDir: string): DebateSessionSumm
 
       const summary = extractSummary(data);
       const finalMtime = settled !== filePath ? fs.statSync(settled).mtimeMs : mtime;
-      newEntries[summary.id] = { ...summary, file_mtime: finalMtime };
+      const inPlace = path.basename(settled) !== `debate-${summary.id}.json`;
+      newEntries[summary.id] = { ...summary, file_mtime: finalMtime, ...(inPlace ? { source_file: path.basename(settled) } : {}) };
       indexDirty = true;
     } catch (err) {
       warnScanSkip(filePath, `a file could not be read, parsed or copied; left in place (${String(err)})`);
@@ -256,7 +275,7 @@ export function listDebateSessionsIndexed(debatesDir: string): DebateSessionSumm
   }
 
   const summaries: DebateSessionSummary[] = Object.values(newEntries).map(
-    ({ file_mtime: _, ...summary }) => summary,
+    ({ file_mtime: _, source_file: __, ...summary }) => summary,
   );
   summaries.sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? ''));
   return summaries;

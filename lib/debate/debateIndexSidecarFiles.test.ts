@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { listDebateSessionsIndexed } from './debateIndex.js';
+import { listDebateSessionsIndexed, debateFilePath } from './debateIndex.js';
 import { isDebateSidecarFile, cliOutputSlug } from './debateSidecarFiles.js';
 
 let dir: string;
@@ -82,7 +82,7 @@ describe('listDebateSessionsIndexed leaves other files alone (t/2970)', () => {
     expect(read('cli-runs/debate-a.json')).toBe(run);
   });
 
-  it('copies CLI output into place, leaves every original byte for byte, and lists each debate once', () => {
+  it('copies cli-runs output, lists a top-level CLI file in place, leaves every original byte for byte, and lists each debate once', () => {
     const originals: Record<string, string> = {
       'topic-debate.json': put('topic-debate.json', debate('s')),
       'cli-runs/debate-c.json': put('cli-runs/debate-c.json', debate('c')),
@@ -95,7 +95,17 @@ describe('listDebateSessionsIndexed leaves other files alone (t/2970)', () => {
     expect(list()).toEqual(['c', 'd', 's']);
     expect(list()).toEqual(['c', 'd', 's']);
     for (const [name, text] of Object.entries(originals)) expect(read(name)).toBe(text);
-    expect(tree()).toEqual([...Object.keys(originals), 'cli-runs', 'debate-c.json', 'debate-d.json', 'debate-s.json'].sort());
+    expect(tree()).toEqual([...Object.keys(originals), 'cli-runs', 'debate-c.json', 'debate-d.json'].sort());
+  });
+
+  it('finds a debate listed in place by its id, and the stored file once one exists', () => {
+    put('topic-debate.json', debate('s'));
+    expect(ids()).toEqual(['s']);
+    expect(debateFilePath(dir, 's')).toBe(path.join(dir, 'topic-debate.json'));
+    put('debate-s.json', debate('s', 'saved'));
+    expect(listDebateSessionsIndexed(dir).map(x => x.title)).toEqual(['saved']);
+    expect(debateFilePath(dir, 's')).toBe(path.join(dir, 'debate-s.json'));
+    expect(debateFilePath(dir, 'absent')).toBe(path.join(dir, 'debate-absent.json'));
   });
 
   it('stays deleted when the stored debate and its CLI original are both removed', () => {
@@ -114,7 +124,7 @@ describe('cliOutputSlug (t/2996)', () => {
     put(`${slug}-debate.json`, debate('s1'));
     put(`${slug}-diagnostics.json`, { id: 's1' });
     expect(ids()).toEqual(['s1']);
-    expect(tree()).toEqual(['debate-s1.json', `${slug}-debate.json`, `${slug}-diagnostics.json`]);
+    expect(tree()).toEqual([`${slug}-debate.json`, `${slug}-diagnostics.json`]);
   });
 
   it('leaves every other slug as it was', () => {

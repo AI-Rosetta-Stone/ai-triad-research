@@ -17,7 +17,7 @@ import { selectTopic, resolveSeats, loadSelectedTaxonomy, type SelectedTopic } f
 import { resolvePoverInfo } from './soulDocLoader.js';
 import type { DebateSession } from './types.js';
 import { DebateSessionSchema } from './schemas.js';
-import { listDebateSessionsIndexed, updateDebateIndexEntry } from './debateIndex.js';
+import { listDebateSessionsIndexed, updateDebateIndexEntry, debateFilePath } from './debateIndex.js';
 import { cliDebatePath } from './cliResult.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { assertSafeId, assertContainedIn } from '../electron-shared/safeId.js';
@@ -58,7 +58,7 @@ const activeDebates = new Map<string, ActiveDebate>();
 function loadDebateSession(id: string): DebateSession {
   // H2 fix (t/2528): validate id before using it in a filesystem path.
   assertSafeId(id, 'debate id');
-  const filePath = path.join(debatesDir, `debate-${id}.json`);
+  const filePath = debateFilePath(debatesDir, id);
   assertContainedIn(path.resolve(filePath), path.resolve(debatesDir));
   if (!fs.existsSync(filePath)) {
     throw new Error(`Debate session not found: ${id}`);
