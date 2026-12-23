@@ -10,6 +10,10 @@ const proposal = {
   catalogFingerprint: 'sha256:abc',
   hash: 'sha256:def',
   changes: [{ slot: 'defaults.gemini', from: 'gemini-3.5-flash', to: 'gemini-3.7-flash' }],
+  addedIds: ['gemini-3.7-flash'],
+  removedIds: ['gemini-3.5-flash'],
+  apiModelIdChanges: [{ id: 'a', from: 'a-1', to: 'a-2' }],
+  labelChanges: [{ id: 'b', from: 'B', to: 'B 2' }],
 };
 
 describe('refreshModelsRequestSchema', () => {
@@ -62,6 +66,16 @@ describe('refreshModelsRequestSchema', () => {
   it('rejects a missing proposal field', () => {
     const { hash: _hash, ...incomplete } = proposal;
     expect(() => refreshModelsRequestSchema.parse({ accept: { proposal: incomplete, approvedBy: 'A', reason: 'r' } })).toThrow();
+  });
+
+  it.each(['addedIds', 'removedIds', 'apiModelIdChanges', 'labelChanges'] as const)('rejects a proposal without %s (t/3005)', (field) => {
+    const { [field]: _gone, ...incomplete } = proposal;
+    expect(() => refreshModelsRequestSchema.parse({ accept: { proposal: incomplete, approvedBy: 'A', reason: 'r' } })).toThrow();
+  });
+
+  it('rejects an unknown key inside a model change (t/3005)', () => {
+    const p = { ...proposal, labelChanges: [{ id: 'b', from: 'B', to: 'B 2', extra: 1 }] };
+    expect(() => refreshModelsRequestSchema.parse({ accept: { proposal: p, approvedBy: 'A', reason: 'r' } })).toThrow();
   });
 
   it('rejects a non-object payload', () => {
