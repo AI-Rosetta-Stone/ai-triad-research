@@ -495,6 +495,8 @@ export function deleteDebateSession(id: string): void {
   fs.unlinkSync(filePath);
   // t/2296: the stored lead image goes with its debate (rmSync of a link removes the link, never its target; a missing file is fine).
   for (const ext of LEAD_IMAGE_EXTENSIONS) fs.rmSync(path.join(DEBATES_DIR, `debate-${id}.lead.${ext}`), { force: true });
+  // t/2993: so do its comments and glossary files. The debate is already gone, so a failure here warns and the delete still succeeds.
+  for (const name of [`debate-${id}-comments.json`, `debate-${id}-glossary.json`]) removeDebateSidecar(name);
 
   // Remove from metadata index
   try {
@@ -503,6 +505,17 @@ export function deleteDebateSession(id: string): void {
     saveIndex(index);
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: `Debate index cleanup after delete failed for ${id}`, error: { name: (err as Error).name ?? 'Error', message: String(err) } });
+  }
+}
+
+/** A missing file is fine. File names only in the warning, never contents. */
+function removeDebateSidecar(name: string): void {
+  try {
+    fs.rmSync(path.join(DEBATES_DIR, name), { force: true });
+  } catch (err) {
+    const message = `Could not delete ${name} with its debate`;
+    console.warn(`WARN debateIO: ${message}`);
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
   }
 }
 
