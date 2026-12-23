@@ -5,8 +5,9 @@
 // under the Topic input (Design spec, t/4646#1). Reuses the mock scaffold from
 // NewDebateDialog.prefill.test.tsx.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
 
 vi.mock('../../hooks/useGeminiOnboarding', () => ({
   useGeminiOnboarding: () => ({ modalProps: { open: false, onClose: () => {} }, checkAndShow: vi.fn() }),
@@ -76,7 +77,7 @@ describe('NewDebateDialog — source links under Topic (t/4646)', () => {
   afterEach(() => { vi.clearAllMocks(); });
 
   it('shows the links under the topic, and no bottom "+ Use a document or URL" adder', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     expect(screen.getByText('Or debate a source instead of a topic:')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Attach a document' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Use a URL' })).toBeInTheDocument();
@@ -85,7 +86,7 @@ describe('NewDebateDialog — source links under Topic (t/4646)', () => {
   });
 
   it('"Attach a document" enters source mode on the document tab', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Attach a document' }));
     expect(screen.getByText('Source (replaces the topic)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Document' })).toHaveClass('active');
@@ -93,7 +94,7 @@ describe('NewDebateDialog — source links under Topic (t/4646)', () => {
   });
 
   it('"Use a URL" enters source mode on the URL tab for a signed-in user', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Use a URL' }));
     expect(screen.getByText('Source (replaces the topic)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'URL' })).toHaveClass('active');
@@ -102,7 +103,7 @@ describe('NewDebateDialog — source links under Topic (t/4646)', () => {
 
   it('anonymous: "Use a URL" is aria-disabled with a sign-in note, and does not enter source mode', () => {
     mockAuth = { anonymous: true };
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     const urlLink = screen.getByRole('button', { name: 'Use a URL' });
     expect(urlLink).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText('(sign in to use URLs)')).toBeInTheDocument();
@@ -112,19 +113,19 @@ describe('NewDebateDialog — source links under Topic (t/4646)', () => {
 
   it('anonymous: "Attach a document" still works normally', () => {
     mockAuth = { anonymous: true };
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Attach a document' }));
     expect(screen.getByText('Source (replaces the topic)')).toBeInTheDocument();
   });
 
   it('signed-in: no sign-in note is rendered', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     expect(screen.queryByText('(sign in to use URLs)')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Use a URL' })).not.toHaveAttribute('aria-disabled');
   });
 
   it('"← Use topic instead" still reverts to the topic field', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Attach a document' }));
     fireEvent.click(screen.getByRole('button', { name: '← Use topic instead' }));
     expect(screen.queryByText('Source (replaces the topic)')).not.toBeInTheDocument();

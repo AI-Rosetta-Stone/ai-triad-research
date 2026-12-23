@@ -4,8 +4,9 @@
 // t/4563: initialTopic/initialPovers seed NewDebateDialog's state (mirrors NewChatDialog's
 // initialMode/initialTopic). Reuses the mock scaffold proven in NewDebateDialog.eligibleBackends.test.tsx.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
 
 vi.mock('../../hooks/useGeminiOnboarding', () => ({
   useGeminiOnboarding: () => ({ modalProps: { open: false, onClose: () => {} }, checkAndShow: vi.fn() }),
@@ -75,12 +76,12 @@ describe('NewDebateDialog — starter-chip prefill (t/4563)', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   it('seeds the topic field from initialTopic', () => {
-    render(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" />);
     expect(screen.getByPlaceholderText('What should the AI debate?')).toHaveValue('Does X cause Y?');
   });
 
   it('passes initialPovers through to createDebate as the debater set, in order', async () => {
-    render(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" initialPovers={['accelerationist', 'safetyist']} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" initialPovers={['accelerationist', 'safetyist']} />);
     fireEvent.click(screen.getByRole('button', { name: /start debate/i }));
 
     await vi.waitFor(() => expect(mockCreateDebate).toHaveBeenCalled());
@@ -92,20 +93,20 @@ describe('NewDebateDialog — starter-chip prefill (t/4563)', () => {
   // t/831: 'Debate this question' carries the source debate's audience.
   it('initialAudience selects that audience over the last-used one, and createDebate gets it', async () => {
     localStorage.setItem('taxonomy-editor-last-debate-audience', 'policymakers');
-    render(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" initialAudience="general_public" />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" initialAudience="general_public" />);
     expect(screen.getByLabelText('Written for')).toHaveValue('general_public');
     localStorage.removeItem('taxonomy-editor-last-debate-audience');
   });
 
   it('without initialAudience the last-used audience still applies', () => {
     localStorage.setItem('taxonomy-editor-last-debate-audience', 'industry_leaders');
-    render(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" />);
     expect(screen.getByLabelText('Written for')).toHaveValue('industry_leaders');
     localStorage.removeItem('taxonomy-editor-last-debate-audience');
   });
 
   it('control: omitted prefill keeps today\'s unprefilled defaults (empty topic, all three debaters)', async () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     expect(screen.getByPlaceholderText('What should the AI debate?')).toHaveValue('');
     fireEvent.change(screen.getByPlaceholderText('What should the AI debate?'), { target: { value: 'Does X cause Y?' } });
     fireEvent.click(screen.getByRole('button', { name: /start debate/i }));

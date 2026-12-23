@@ -4,8 +4,9 @@
 // t/1491 (t/1487 D): initialSourceType opens New Debate with the source adder already on 'document' or 'url' (Home's Attach a document / Use a URL).
 // Same mock scaffold as NewDebateDialog.prefill.test.tsx.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
 
 vi.mock('../../hooks/useGeminiOnboarding', () => ({
   useGeminiOnboarding: () => ({ modalProps: { open: false, onClose: () => {} }, checkAndShow: vi.fn() }),
@@ -77,14 +78,14 @@ describe('NewDebateDialog initialSourceType (t/1491)', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   it("'url' opens the source adder on the URL tab", () => {
-    render(<NewDebateDialog onClose={() => {}} initialSourceType="url" />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialSourceType="url" />);
     expect(screen.getByRole('button', { name: 'URL' })).toHaveClass('active');
     expect(screen.getByRole('button', { name: 'Document' })).not.toHaveClass('active');
   });
 
   // The dialog's own mount moves focus off the autofocused URL input once; that blur must not drop the adder (found while writing this test).
   it("'url' stays on the URL tab after that first blur, and a later blur on the empty field reverts as before", () => {
-    render(<NewDialogUrl />);
+    renderWithTopic(<NewDialogUrl />);
     expect(screen.getByRole('button', { name: 'URL' })).toHaveClass('active');
     const input = screen.getByPlaceholderText('https://…');
     fireEvent.blur(input);
@@ -92,18 +93,18 @@ describe('NewDebateDialog initialSourceType (t/1491)', () => {
   });
 
   it("'document' opens the source adder on the Document tab", () => {
-    render(<NewDebateDialog onClose={() => {}} initialSourceType="document" />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialSourceType="document" />);
     expect(screen.getByRole('button', { name: 'Document' })).toHaveClass('active');
     expect(screen.getByRole('button', { name: 'URL' })).not.toHaveClass('active');
   });
 
   it('it keeps a topic passed with it', () => {
-    render(<NewDebateDialog onClose={() => {}} initialTopic="Q?" initialSourceType="document" />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialTopic="Q?" initialSourceType="document" />);
     expect(screen.getByRole('button', { name: 'Document' })).toHaveClass('active');
   });
 
   it('control: omitted, the adder is closed and the two source links show as today', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     expect(screen.queryByRole('button', { name: 'URL' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Attach a document' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Use a URL' })).toBeInTheDocument();

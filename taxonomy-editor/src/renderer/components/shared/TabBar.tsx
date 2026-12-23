@@ -8,7 +8,7 @@ import { useTopic } from '../../topic/TopicProvider';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { expectReplace } from '../../navigation';
 import type { TabId } from '../../types/taxonomy';
-import { CampGlyph, povToCamp } from './CampGlyph';
+import { CampGlyph } from './CampGlyph';
 
 export function TabBar() {
   const { activeTab, setActiveTab } = useTaxonomyStore();
@@ -38,7 +38,7 @@ export function TabBar() {
           className={activeTab === tab.id ? 'active' : ''}
           onClick={() => switchCamp(tab.id)}
         >
-          {povToCamp(tab.id) && <CampGlyph camp={povToCamp(tab.id)!} size={14} />}
+          <CampGlyph camp={tab.prefix} size={14} />
           {tab.label}
         </button>
       ))}

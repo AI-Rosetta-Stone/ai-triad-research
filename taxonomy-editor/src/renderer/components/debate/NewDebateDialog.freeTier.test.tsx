@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
 
 // t/1479: handleStart() must thread the locally-computed `freeTier` into the
 // Gemini onboarding check so free-tier/anonymous sessions (which use the server
@@ -103,7 +104,7 @@ describe('NewDebateDialog — free-tier Gemini onboarding (t/1479)', () => {
 
   it('passes freeTier=true into the onboarding check on a free-tier session (no BYOK prompt)', async () => {
     tierValue = freeTier;
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     await fillTopicAndStart();
 
     await waitFor(() => expect(checkAndShow).toHaveBeenCalledWith({ freeTier: true }));
@@ -112,7 +113,7 @@ describe('NewDebateDialog — free-tier Gemini onboarding (t/1479)', () => {
 
   it('passes freeTier=false on a non-free (BYOK) session so the check still runs', async () => {
     tierValue = byokTier;
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     await fillTopicAndStart();
 
     await waitFor(() => expect(checkAndShow).toHaveBeenCalledWith({ freeTier: false }));

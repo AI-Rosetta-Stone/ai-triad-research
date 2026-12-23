@@ -8,8 +8,9 @@
 // mock scaffold from NewDebateDialog.modelPicker.test.tsx, adding a flight-recorder spy since
 // that file asserts on createDebate's options arg, not on the telemetry payload.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
 
 const mockCreateDebate = vi.hoisted(() => vi.fn().mockResolvedValue('deb-1'));
 const mockRecord = vi.hoisted(() => vi.fn());
@@ -112,7 +113,7 @@ describe('NewDebateDialog — debate.created telemetry omits legacy fields (t/49
   afterEach(() => { vi.restoreAllMocks(); });
 
   it('a new debate\'s debate.created event carries none of multi_provider, model_tier or speaker_models', async () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     enterTopic();
     fireEvent.click(await screen.findByRole('button', { name: /start debate/i }));
 
@@ -123,7 +124,7 @@ describe('NewDebateDialog — debate.created telemetry omits legacy fields (t/49
   });
 
   it('the event still carries the fields it is meant to (regression guard against an empty payload)', async () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     enterTopic();
     fireEvent.click(await screen.findByRole('button', { name: /start debate/i }));
 
