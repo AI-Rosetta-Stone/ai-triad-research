@@ -292,7 +292,7 @@ export function buildScopedCitationBank(
       const entry = bankById.get(docId);
       if (entry) {
         const line = tier3Line(docId, options.targetNodeIds, options.evidenceIndex);
-        result.push({ ...entry, key_findings: line ? [line] : [] });
+        result.push({ ...entry, key_findings: [line].filter((l): l is string => l !== undefined) });
         included.add(docId);
       }
     }
