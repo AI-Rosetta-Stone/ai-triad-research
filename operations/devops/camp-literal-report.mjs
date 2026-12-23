@@ -25,9 +25,11 @@ function run(cmd, args) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 });
   if (r.error) throw new Error(`${cmd} did not run: ${r.error.message}`);
   if (r.status !== 0) throw new Error(`${cmd} exited ${r.status}: ${(r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' | ')}`);
+  if (r.stderr && r.stderr.trim()) {
+    console.log(`::warning::t/1956 camp-literal counter ${cmd} emitted a visible warning: ${r.stderr.trim().replace(/\|/g, '/')}`);
+  }
   return r.stdout;
 }
-
 function readJson(path) {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
@@ -59,6 +61,12 @@ const counts = [
       if (!m) throw new Error('count_camp_literals.py printed no "camp literals (code): N" line');
       return Number(m[1]);
     },
+  },
+  {
+    name: 'Content files',
+    baselinePath: 'tests/baselines/content-camp-literals.json',
+    baseline: (j) => j.total,
+    current: () => JSON.parse(run('node', ['operations/devops/count-content-camp-literals.mjs'])).total,
   },
 ];
 
