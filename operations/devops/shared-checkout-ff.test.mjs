@@ -1437,14 +1437,17 @@ const headOf = (r) => r.g(r.clone, 'rev-parse', 'HEAD').trim();
 const statusOf = (r) => r.g(r.clone, 'status', '--porcelain', '--untracked-files=no');
 const withRepo = async (opts, fn) => { const r = laggingRepo(opts); try { await fn(r); } finally { fs.rmSync(r.base, { recursive: true, force: true }); } };
 
-test('t/3001 REAL git: index and tree equal an OLDER landed commit -> repaired to it, then on to origin/main; the tree is clean and main is at the tip', () => withRepo({}, async (r) => {
+test('t/3001 REAL git: index and tree equal an OLDER landed commit: one run repairs to it and stops (partial); a second run, with its own notice, reaches main', () => withRepo({}, async (r) => {
   const facts = collectFacts(r.clone, { git: makeGit(r.clone), fsx: realFsx() });
   assert.equal(facts.healable, true); assert.equal(facts.healAt, r.two); assert.equal(facts.target, r.three);
-  const { out, app } = await goReal(r);
-  assert.equal(out.exit, 0, JSON.stringify(out)); assert.equal(out.after, r.three); assert.equal(headOf(r), r.three); assert.equal(statusOf(r), '');
+  const one = await goReal(r);
+  assert.equal(one.out.exit, 3, JSON.stringify(one.out)); assert.equal(one.out.action, 'partial'); assert.equal(one.out.after, r.two); assert.equal(headOf(r), r.two); assert.equal(statusOf(r), '');
+  assert.ok(sends(one.app).some((c) => c.input.body.includes('only HEAD moves, to that commit. origin/main is newer')), 'the notice names this run\'s scope');
+  assert.ok(sends(one.app).some((c) => /PARTIAL: .*run again to reach it.*State now, re-read: HEAD: /.test(c.input.body)));
+  assert.match(one.app.calls.find((c) => c.appName === 'tickets').input.body, /an earlier landed commit; origin\/main was /);
+  const two = await goReal(r);
+  assert.equal(two.out.exit, 0, JSON.stringify(two.out)); assert.equal(headOf(r), r.three); assert.equal(statusOf(r), '');
   assert.equal(fs.readFileSync(path.join(r.clone, 'f.txt'), 'utf8'), 'three\n');
-  assert.ok(sends(app).every((c) => c.input.body.includes('earlier landed commit ' + r.two.slice(0, 9))), 'the notice names the commit');
-  assert.match(app.calls.find((c) => c.appName === 'tickets').input.body, /an earlier landed commit; origin\/main was /);
 }));
 
 test('t/3001 REAL git: ONE changed byte in the INDEX refuses; nothing is sent and HEAD does not move', () => withRepo({}, async (r) => {
@@ -1460,18 +1463,20 @@ test('t/3001 REAL git: ONE changed byte in the WORKING TREE refuses; the changed
   assert.equal(headOf(r), r.one); assert.equal(fs.readFileSync(path.join(r.clone, 'f.txt'), 'utf8'), 'twO\n');
 }));
 
-test('t/3001 REAL git: main moving DURING the notice still works: the same earlier commit, then the newest main', () => withRepo({ moveOn: false }, async (r) => {
+test('t/3001#12 REAL git: main moving DURING the repair\'s notice: the run still only moves HEAD to the commit the notice named, then stops', () => withRepo({ moveOn: false }, async (r) => {
   let three;
-  const { out } = await goReal(r, { duringWait: () => { three = r.commit({ 'f.txt': 'three\n' }, 'three'); } });
-  assert.equal(out.exit, 0, JSON.stringify(out)); assert.equal(headOf(r), three); assert.equal(statusOf(r), '');
+  const { out, app } = await goReal(r, { duringWait: () => { three = r.commit({ 'f.txt': 'three\n' }, 'three'); } });
+  assert.ok(sends(app)[0].input.body.includes('only HEAD moves, to that commit.'));
+  assert.equal(out.action, 'partial', JSON.stringify(out)); assert.equal(headOf(r), r.two); assert.equal(statusOf(r), ''); assert.notEqual(three, r.two);
+  assert.equal(fs.readFileSync(path.join(r.clone, 'f.txt'), 'utf8'), 'two\n');
 }));
 
-test('t/3001 REAL git: when main cannot be reached after the repair (an untracked file in the way) the run stops at the landed commit, says so, and keeps the file', () => withRepo({}, async (r) => {
+test('t/3001#12 REAL git: an untracked file in the way of the newer commits is not touched by the repair; the second run refuses it', () => withRepo({}, async (r) => {
   fs.writeFileSync(path.join(r.clone, 'h.txt'), 'mine\n');
-  const { out, app } = await goReal(r);
-  assert.equal(out.exit, 3); assert.equal(out.action, 'partial'); assert.ok(out.reasons.some((x) => x.startsWith('untracked-collision: h.txt')), out.reasons.join(' | '));
-  assert.equal(headOf(r), r.two); assert.equal(statusOf(r), ''); assert.equal(fs.readFileSync(path.join(r.clone, 'h.txt'), 'utf8'), 'mine\n');
-  assert.ok(sends(app).some((c) => /PARTIAL: .*NOT confirmed at origin\/main/.test(c.input.body)), 'the Lead is told');
+  assert.equal((await goReal(r)).out.action, 'partial'); assert.equal(headOf(r), r.two);
+  const two = await goReal(r);
+  assert.equal(two.out.exit, 2); assert.ok(two.out.reasons.some((x) => x.startsWith('untracked-collision: h.txt')), two.out.reasons.join(' | '));
+  assert.equal(headOf(r), r.two); assert.equal(fs.readFileSync(path.join(r.clone, 'h.txt'), 'utf8'), 'mine\n');
 }));
 
 test('t/3001 REAL git: the index changing during the wait to ANOTHER landed commit stops at the re-check; nothing moves', () => withRepo({}, async (r) => {
@@ -1487,7 +1492,7 @@ test('t/3001 REAL git: output over 1 MiB (Node\'s default limit) is read; output
   assert.ok(listed.length > 1024 * 1024, String(listed.length));
   assert.throws(() => makeGit(r.clone, execFileSync, 64 * 1024)(['ls-files', '--others', '--exclude-standard', '-z']), /git ls-files --others --exclude-standard -z: output over the 65536-byte limit \(ENOBUFS\)/);
   const { out } = await goReal(r);
-  assert.equal(out.exit, 0, JSON.stringify(out)); assert.equal(headOf(r), r.three);
+  assert.equal(out.action, 'partial', JSON.stringify(out)); assert.equal(headOf(r), r.two);
 }));
 
 // ---- t/3001#7 (DevOps Lead): a partial or refused run reports only what was re-read ----
@@ -1508,19 +1513,19 @@ async function goShim(r, wrap) {
 const isMerge = (args) => args.includes('merge') && args.includes('--ff-only');
 const bodies = (app) => app.calls.filter((c) => c.command === 'send' || c.command === 'comment').map((c) => c.input.body).join('\n');
 
-test('t/3001#7 REAL git: a tracked edit arriving after the repair: partial, the report says the working tree DIFFERS, never clean, and the edit is kept', () => withRepo({}, async (r) => {
-  const { out, app } = await goShim(r, (git) => { let merged = false; return (args, env) => { const x = git(args, env); if (isMerge(args) && !merged) { merged = true; fs.writeFileSync(path.join(r.clone, 'f.txt'), 'someone else\n'); } return x; }; });
-  assert.equal(out.action, 'partial'); assert.ok(out.reasons.includes('tracked-modifications'), out.reasons.join(' | '));
+test('t/3001#7 REAL git: a tracked edit arriving after the repair: the report says the working tree DIFFERS, never clean, and the edit is kept', () => withRepo({}, async (r) => {
+  const { out, app } = await goShim(r, (git) => (args, env) => { const x = git(args, env); if (isMerge(args)) fs.writeFileSync(path.join(r.clone, 'f.txt'), 'someone else\n'); return x; });
+  assert.equal(out.action, 'partial');
   assert.match(out.state, /index: matches HEAD; working tree: DIFFERS from the index/);
   assert.ok(bodies(app).includes('working tree: DIFFERS from the index')); assert.ok(!/clean index/.test(bodies(app)));
   assert.equal(headOf(r), r.two); assert.equal(fs.readFileSync(path.join(r.clone, 'f.txt'), 'utf8'), 'someone else\n');
 }));
 
-test('t/3001#7 REAL git: the second merge writes the files and index, then the ref update is refused: the report says HEAD stayed and the index DIFFERS from it', () => withRepo({}, async (r) => {
-  const { out, app } = await goShim(r, (git) => { let merges = 0; return (args, env) => { if (isMerge(args) && ++merges === 2) { git(['read-tree', '-m', '-u', r.two, r.three]); throw Object.assign(new Error('x'), { stderr: 'fatal: ref updates forbidden by hook' }); } return git(args, env); }; });
-  assert.equal(out.action, 'partial'); assert.ok(out.reasons.some((x) => x.startsWith('ff-failed: fatal: ref updates forbidden')), out.reasons.join(' | '));
-  assert.equal(headOf(r), r.two);
-  assert.match(out.state, new RegExp('HEAD: ' + r.two.slice(0, 9) + '; index: DIFFERS from HEAD; working tree: matches the index'));
+test('t/3001#7 REAL git: a merge that writes the files and index and is then refused at the ref: the report says HEAD stayed and the index DIFFERS from it', () => withRepo({}, async (r) => {
+  const { out, app } = await goShim(r, (git) => (args, env) => { if (isMerge(args)) { git(['read-tree', '-m', '-u', r.two, r.three]); throw Object.assign(new Error('x'), { stderr: 'fatal: ref updates forbidden by hook' }); } return git(args, env); });
+  assert.equal(out.exit, 3); assert.equal(out.action, 'stopped'); assert.ok(out.reasons[0].startsWith('ff-failed: fatal: ref updates forbidden'), out.reasons.join(' | '));
+  assert.equal(headOf(r), r.one);
+  assert.match(bodies(app), new RegExp('State now, re-read: HEAD: ' + r.one.slice(0, 9) + '; index: DIFFERS from HEAD; working tree: matches the index\\. No git reset or restore was run\\.'));
   assert.ok(!/clean index|Nothing else was touched/.test(bodies(app)));
   assert.equal(fs.readFileSync(path.join(r.clone, 'f.txt'), 'utf8'), 'three\n', 'what the failed merge wrote is left for the next run to repair');
 }));

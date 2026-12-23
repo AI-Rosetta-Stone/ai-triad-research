@@ -33,7 +33,8 @@
 // `git status` uses; a CRLF-only worktree copy of an LF index file counts as equal, 1,826 files here are like that by design, so a byte rule could never be met). The tool changes no file, only HEAD.
 //
 // t/3001 (TL ruling t/3001#2): the same state, after main has MOVED ON: the index and worktree equal an EARLIER landed commit X (first parent of HEAD..origin/main), exactly, by the same two
-// comparisons. The run then fast-forwards to X (again only HEAD moves), re-reads all five conditions and, when they hold, goes on to origin/main; when they do not, it stops at X and says so.
+// comparisons. The run then fast-forwards to X (again only HEAD moves) and STOPS, reporting 'partial' with the re-read state: one run does one leg (t/3001#12).
+// A second run, with its own notice naming its own scope, goes on to origin/main.
 //
 // Pure core: safeCaseVerdict, writersSince, findHolds. Impure shims (all injectable): collectFacts,
 // recentWrites, appRun (the local Interweave daemon), run.
@@ -452,7 +453,7 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
   const notices = [];
   for (const to of recipients) {
     try {
-      const r = await app('chat', 'send', { sender, to, body: `${NOTICE_TEXT} Shared checkout ${short(facts.head)} → origin/main ${short(facts.target)} (${facts.behind} behind).${v.heal && facts.healAt !== facts.target ? ` The index and tree equal the earlier landed commit ${short(facts.healAt)}: HEAD moves there first, then on to main if the safe case then holds.` : ''}${v.quarantine.length ? ` Untracked files byte-identical to origin/main's copy will be moved aside first (quarantine, kept): ${capList(v.quarantine, 8)}.` : ''}${v.heal && facts.healAt === facts.target ? ' The index and tree already equal the target (an earlier pull was refused at the ref update): only HEAD moves.' : ''}` });
+      const r = await app('chat', 'send', { sender, to, body: `${NOTICE_TEXT} Shared checkout ${short(facts.head)} → origin/main ${short(facts.target)} (${facts.behind} behind).${v.quarantine.length ? ` Untracked files byte-identical to origin/main's copy will be moved aside first (quarantine, kept): ${capList(v.quarantine, 8)}.` : ''}${v.heal ? ` The index and tree already equal ${facts.healAt === facts.target ? 'the target' : short(facts.healAt)} (an earlier pull was refused at the ref update): only HEAD moves, to that commit.${facts.healAt !== facts.target ? ' origin/main is newer: reaching it takes a second run, with its own notice.' : ''}` : ''}` });
       notices.push({ to, ping: r.ping, seq: Number(String(r.ping).split('#')[1]) });
     } catch (err) {
       await pingLead(`Shared-checkout fast-forward (t/604) STOPPED: the notice to ${to} failed (${err.message}). Notified so far: ${notices.map((n) => n.ping).join(', ') || 'none'}. Not fast-forwarding.`);
@@ -493,7 +494,7 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
   }
 
   const moved = [];
-  // One leg: quarantine the identical collisions, then merge to exactly `to` with hooks off. Returns null, or the result that ends the run.
+  // Quarantine the identical collisions, then merge to exactly `to` with hooks off. Returns null, or the result that ends the run.
   const step = async (stepFacts, quarantine, to) => {
     const movedNow = [];
     // t/1640: move the byte-identical untracked collisions aside, each re-proved byte-identical at this moment; a failed or no-longer-identical one STOPS the run.
@@ -526,7 +527,7 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
       git(ffArgv(hooksDir, to), FF_ENV);
     } catch (err) {
       const why = String(err?.stderr || err?.message || err).trim().split('\n')[0];
-      // Security p/275#36 (b): put this leg's moved files back, newest first, so the tree is exactly as it was. A restore that fails leaves the file in quarantine and says so.
+      // Security p/275#36 (b): put the moved files back, newest first, so the tree is exactly as it was. A restore that fails leaves the file in quarantine and says so.
       const restored = [];
       const stuck = [];
       for (const m of [...movedNow].reverse()) {
@@ -535,7 +536,7 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
       await pingLead(`Shared-checkout fast-forward (t/604) FAILED: \`git merge --ff-only\` refused (${why}). ` +
         (restored.length ? `Moved back to where they were: ${capList(restored.map((m) => m.path))}. ` : '') +
         (stuck.length ? `COULD NOT move back (still in quarantine, byte-identical to origin/main's): ${capList(stuck.map((m) => `${m.path} -> ${m.dest} (${m.why})`))}${stuck.length > 10 ? ` (full list: ${saveMovedList(stuck)})` : ''}. ` : '') +
-        `State now, re-read: ${describeState(git)}. The tool reset and restored nothing.`);
+        `State now, re-read: ${describeState(git)}. No git reset or restore was run.`);
       return { exit: 3, action: 'stopped', reasons: [`ff-failed: ${why}`], notices, moved: stuck, restored };
     } finally {
       try { hooks.remove(hooksDir); } catch { console.warn(`WARN: could not remove the empty hooks dir ${hooksDir}; harmless, left in the temp folder.`); }
@@ -547,17 +548,8 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
   const stopped = await step(again, v2.quarantine, first);
   if (stopped) return stopped;
 
-  // t/3001: the repair ended at an earlier landed commit: read everything again, and go on to main only if the safe case holds now.
-  let partial = null;
-  if (v2.heal && first !== again.target) {
-    console.warn(`WARN: repaired the half-updated checkout to the earlier landed commit ${short(first)}; checking whether it can go on to origin/main.`);
-    const next = collectFacts(root, { git, fsx });
-    const v3 = safeCaseVerdict(next);
-    if (v3.safe && !v3.heal) {
-      const stopped2 = await step(next, v3.quarantine, next.target);
-      if (stopped2) partial = stopped2.reasons;
-    } else partial = v3.safe ? ['tree-changed-after-the-repair'] : v3.reasons;
-  }
+  // t/3001#12: one run, one leg. A repair that ends short of the fetched origin/main stops here; a second run, with its own notice, goes on.
+  let partial = v2.heal && first !== again.target ? [`repaired to the earlier landed commit ${short(first)}; origin/main is ${short(again.target)}: run again to reach it`] : null;
   let after = null;
   try { after = String(git(['rev-parse', 'HEAD'])).trim(); } catch (err) { partial = [...(partial ?? []), `head-unreadable: ${String(err?.message ?? err).split('\n')[0]}`]; }
   const state = partial ? describeState(git) : null;
@@ -569,7 +561,7 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
     healWarn = `WARN: the shared checkout's index and tree already equalled ${short(first)}${first !== again.target ? ` (an earlier landed commit; origin/main was ${short(again.target)})` : ''} (an earlier pull was refused at the ref update; HEAD lagged): healed by a ref-only fast-forward${refusal ? `; the guard log's last ref-update refusal: ${refusal}` : '; no ref-update refusal line in the guard log in the last hour'}`;
     console.warn(healWarn);
   }
-  const reached = partial ? `${short(again.head)} → ${after ? short(after) : '(HEAD unreadable)'}, NOT confirmed at origin/main: stopped after the repair to ${short(first)} (${partial.join('; ')}). State now, re-read: ${state}` : `${short(again.head)} → ${short(after)} = origin/main (${again.behind} commits)`;
+  const reached = partial ? `${short(again.head)} → ${after ? short(after) : '(HEAD unreadable)'}, NOT at origin/main (${partial.join('; ')}). State now, re-read: ${state}` : `${short(again.head)} → ${short(after)} = origin/main (${again.behind} commits)`;
   const body = `**Shared checkout fast-forwarded (t/604, TL standing rule p/9#583).** ${reached}. ` +
     `Notice ${noticeMinutes} min: ${notices.map((n) => n.ping).join(', ')}; no hold. ` +
     (v2.heal ? `${healWarn}. Re-checked just before: on main, 0 ahead, worktree == index == that commit's tree, no locks.` : 'Re-checked just before: on main, 0 ahead, no tracked mods, no collisions, no locks.') +
