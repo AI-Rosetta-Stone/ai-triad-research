@@ -11,7 +11,8 @@ function Invoke-ProposalApply {
 
         The seven handlers run in RosettaStone's Invoke-RSProposalApply (t/2541 step 3, t/2620; PA criteria 8-11, t/2541#3). This wrapper
         reads the camp file, supplies the three AITriad callbacks (pov_tags validation, the aphorism, the situation node), writes the file and
-        recounts the policies, as before; the write goes where AITriad's own path resolution says (the write boundary is t/2075 step 4).
+        recounts the policies. The read, Assert-DataWriteAllowed and the write use one path, the platform's (Get-RSCampDocumentPath, t/2075
+        step 4); it refuses when AITriad's own resolution names a different file.
     .OUTPUTS
         [PSCustomObject] { Success; Error; PovTagReview } on success — Error is $null,
         PovTagReview is @() when the proposal carried no pov_tags change, otherwise one
@@ -41,7 +42,13 @@ function Invoke-ProposalApply {
         return [PSCustomObject]@{ Success = $false; Error = "Unknown POV: $($Proposal.pov)" }
     }
 
-    $FilePath = Join-Path $TaxDir $FileName
+    # One path for the read, the guard and the write (PA t/2075#31): the platform's, refused when AITriad resolves a different file.
+    $TopicContext = Get-AITriadTopicContext
+    try {
+        $FilePath = Get-RSCampDocumentPath -TopicContext $TopicContext -Bucket $Proposal.pov -ExpectedPath (Join-Path $TaxDir $FileName)
+    } catch {
+        return [PSCustomObject]@{ Success = $false; Error = "Cannot write $FileName — $($_.Exception.Message)" }
+    }
     if (-not (Test-Path $FilePath)) {
         return [PSCustomObject]@{ Success = $false; Error = "Taxonomy file not found: $FileName" }
     }
@@ -74,7 +81,7 @@ function Invoke-ProposalApply {
     # The platform's warnings are merged into the pipeline and renamed in place, so they keep their order and survive a throw (PA t/2075#8).
     $ActionResult = $null
     try {
-        RosettaStone\Invoke-RSProposalApply -TopicContext (Get-AITriadTopicContext) -Proposal $Proposal -Document $Raw -Now (Get-Date) `
+        RosettaStone\Invoke-RSProposalApply -TopicContext $TopicContext -Proposal $Proposal -Document $Raw -Now (Get-Date) `
             -ValidatePovTags $ValidatePovTags -Aphorism $Aphorism -NewSituationNode $NewSituationNode 3>&1 | ForEach-Object {
                 if ($_ -is [System.Management.Automation.WarningRecord]) { Write-Warning ($_.Message -replace '^Invoke-RSProposalApply:', 'Invoke-ProposalApply:') }
                 else { $ActionResult = $_ }
@@ -82,12 +89,16 @@ function Invoke-ProposalApply {
     } catch {
         $PSCmdlet.ThrowTerminatingError($_)
     }
+    if ($null -eq $ActionResult) {
+        return [PSCustomObject]@{ Success = $false; Error = 'Invoke-RSProposalApply returned no result, so nothing was written. Re-run the apply, and report it if it repeats.' }
+    }
     if (-not $ActionResult.Success) {
         return [PSCustomObject]@{ Success = $false; Error = $ActionResult.Error }
     }
 
     try {
-        Write-PovTaxonomyFile -Path $FilePath -Data $Raw   # canonical TS format (t/4356)
+        Assert-DataWriteAllowed -Path $FilePath   # t/2902
+        $null = Save-RSCampDocument -TopicContext $TopicContext -Bucket $Proposal.pov -Document $Raw   # canonical TS format (t/4356)
     }
     catch {
         return [PSCustomObject]@{ Success = $false; Error = "Failed to write $FileName — $($_.Exception.Message)" }

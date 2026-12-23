@@ -26,7 +26,8 @@ BeforeAll {
     Mock -ModuleName AITriad Get-TaxonomyDir { $script:TaxDir }
     Mock -ModuleName AITriad Get-TopicPovFileMap { [ordered]@{ accelerationist = 'accelerationist.json'; safetyist = 'safetyist.json'; skeptic = 'skeptic.json'; situations = 'situations.json' } }
     Mock -ModuleName AITriad Read-PovTaxonomyFile { $global:PaWrap.Steps += , 'read'; if ($global:PaWrap.ReadThrow) { throw $global:PaWrap.ReadThrow }; $global:PaWrap.Doc }
-    Mock -ModuleName AITriad Write-PovTaxonomyFile { $global:PaWrap.Steps += , 'write'; if ($global:PaWrap.WriteThrow) { throw $global:PaWrap.WriteThrow }; $global:PaWrap.Written = $Data }
+    Mock -ModuleName AITriad Get-RSCampDocumentPath { $ExpectedPath }
+    Mock -ModuleName AITriad Save-RSCampDocument { $global:PaWrap.Steps += , 'write'; if ($global:PaWrap.WriteThrow) { throw $global:PaWrap.WriteThrow }; $global:PaWrap.Written = $Document }
     Mock -ModuleName AITriad Set-NodeAphorism { if ($global:PaWrap.AphThrow) { throw $global:PaWrap.AphThrow } }
     Mock -ModuleName AITriad Invoke-PovTagsValidation { }
     Mock -ModuleName AITriad Invoke-NodePolicyRegistration { $global:PaWrap.Steps += , "recount $(@($NodeId) -join ',') | $(@($PriorPolicyIds) -join ',') | $Caller" }

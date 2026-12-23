@@ -28,7 +28,7 @@ BeforeAll {
         [ordered]@{ id = $Id; action = "action for $Id"; source_povs = @('skeptic'); member_count = $Count; status = 'active' }
     }
     function New-MergeFixture([object[]]$Nodes, [object[]]$Policies) {
-        $Dir = Join-Path ([System.IO.Path]::GetTempPath()) "proposal-recount-$(Get-Random)"
+        $Dir = Join-Path $script:IsoRoot 'taxonomy' 'Origin'   # the one path the platform gives (t/2075 step 4)
         New-Item -ItemType Directory -Path $Dir -Force | Out-Null
         [ordered]@{ _schema_version = '1.0.0'; last_modified = '2026-01-01'; nodes = @($Nodes) } |
             ConvertTo-Json -Depth 20 | Set-Content -Path (Join-Path $Dir 'skeptic.json')

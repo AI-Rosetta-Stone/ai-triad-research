@@ -34,7 +34,10 @@ BeforeAll {
     # t/1973 slice 3: the POV bucket -> file map is the topic manifest's (Get-TopicPovFileMap, tested in TopicPovFileMap.TopicContext.Tests); this suite stubs it with the built-in AI pack.
     function Get-TopicPovFileMap { [ordered]@{ accelerationist = 'accelerationist.json'; safetyist = 'safetyist.json'; skeptic = 'skeptic.json'; situations = 'situations.json' } }
     function Read-PovTaxonomyFile { param($Path) $script:RawData }
-    function Write-PovTaxonomyFile { param($Path, $Data) $script:WrittenData = $Data }
+    # t/2075 step 4: the wrapper asks the platform for the one path and writes through it.
+    function Get-RSCampDocumentPath { param($TopicContext, $Bucket, $ExpectedPath) $ExpectedPath }
+    function Save-RSCampDocument { param($TopicContext, $Bucket, $Document) $script:WrittenData = $Document }
+    function Assert-DataWriteAllowed { param($Path) }
     function Set-NodeAphorism { param($Node, $Pov, $Reason) }
     function New-SituationNode {
         param($Id, $Label, $Description)

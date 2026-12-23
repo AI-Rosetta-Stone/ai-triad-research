@@ -13,10 +13,12 @@
 
     # Every exported name carries the RS noun prefix (TL t/1948#5) and none names the AI topic (a test pins both).
     FunctionsToExport = @(
+        'Get-RSCampDocumentPath'
         'Invoke-RSProposalApply'
         'New-RSTopicContext'
         'Read-RSCampRecord'
         'Resolve-RSTopicContext'
+        'Save-RSCampDocument'
         'Test-RSTaxonomyDir'
         'Test-RSTopicManifest'
         'Update-RSTaxEmbeddings'

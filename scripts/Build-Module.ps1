@@ -87,7 +87,8 @@ Copy-Item (Join-Path (Join-Path (Join-Path $RepoRoot 'taxonomy') 'schemas') 'top
 Write-Host '  + RosettaStone/schemas/topic.schema.json'
 
 # The topic manifest reader resolves these two files from the module root in a package (RepoRoot = the module root there).
-foreach ($Rel in @('lib/topic/builtin-ai-manifest.json', 'taxonomy/schemas/topic.schema.json')) {
+# json-canonical.mjs and its format registry: every Write-PovTaxonomyFile caller needs them in a package (t/2075#27).
+foreach ($Rel in @('lib/topic/builtin-ai-manifest.json', 'taxonomy/schemas/topic.schema.json', 'scripts/json-canonical.mjs', 'lib/data-formats/file-writers.json')) {
     $Src = Join-Path $RepoRoot $Rel
     if (-not (Test-Path -LiteralPath $Src)) { throw "Package input not found: $Src" }
     $Dst = Join-Path $ModuleDir $Rel

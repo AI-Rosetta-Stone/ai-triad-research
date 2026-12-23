@@ -71,7 +71,7 @@ AfterAll {
 Describe 'Invoke-ProposalApply (NEW, situations) — shared helper (t/3887)' -Tag 'taxonomy' {
 
     BeforeEach {
-        $script:TempDir = Join-Path ([System.IO.Path]::GetTempPath()) "tti-propapply-$(Get-Random)"
+        $script:TempDir = Join-Path $script:IsoRoot 'taxonomy' 'Origin'   # the one path the platform gives (t/2075 step 4)
         New-Item -ItemType Directory -Path $script:TempDir -Force | Out-Null
         @{ nodes = @(); last_modified = '2026-01-01' } | ConvertTo-Json -Depth 10 | Set-Content -Path (Join-Path $script:TempDir 'situations.json')
     }

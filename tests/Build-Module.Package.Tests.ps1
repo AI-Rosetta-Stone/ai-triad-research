@@ -23,7 +23,7 @@ AfterAll { Remove-Item -LiteralPath $script:Out -Recurse -Force -ErrorAction Sil
 Describe 'Build-Module package (t/2124)' -Tag 'unit' {
     It 'bundles RosettaStone and the topic reader''s two files' {
         (Join-Path $script:Pkg 'Private' 'AITriadCampValues.cs') | Should -Exist -Because 'the camp ValidateSet generator is compiled from this file at import (t/1973 slice 4)'
-        foreach ($rel in 'RosettaStone/RosettaStone.psd1', 'RosettaStone/RosettaStone.psm1', 'RosettaStone/Public/New-RSTopicContext.ps1', 'lib/topic/builtin-ai-manifest.json', 'taxonomy/schemas/topic.schema.json', 'AITriad.psd1') {
+        foreach ($rel in 'RosettaStone/RosettaStone.psd1', 'RosettaStone/RosettaStone.psm1', 'RosettaStone/Public/New-RSTopicContext.ps1', 'lib/topic/builtin-ai-manifest.json', 'taxonomy/schemas/topic.schema.json', 'AITriad.psd1', 'RosettaStone/tools/canonical-json.mjs', 'RosettaStone/Public/RSCampDocument.ps1', 'scripts/json-canonical.mjs', 'lib/data-formats/file-writers.json') {
             Test-Path -LiteralPath (Join-Path $script:Pkg $rel) | Should -BeTrue -Because $rel
         }
     }
