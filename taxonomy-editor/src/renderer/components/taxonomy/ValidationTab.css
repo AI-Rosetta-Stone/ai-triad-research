@@ -540,9 +540,7 @@
   color: #fff;
 }
 
-.validation-pov-badge.pov-acc { background: #f97316; }
-.validation-pov-badge.pov-saf { background: #3b82f6; }
-.validation-pov-badge.pov-skp { background: #a855f7; }
+.validation-pov-badge { background: var(--camp-color); } /* t/2757: --camp-color comes from CampBadge; was three fixed hexes named for camps */
 
 .validation-beliefs-toggle {
   font-size: var(--text-xs);

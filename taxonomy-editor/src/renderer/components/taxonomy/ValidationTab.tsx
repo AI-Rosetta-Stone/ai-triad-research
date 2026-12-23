@@ -12,6 +12,7 @@ import type { GoldenClaim, Verdict, SpeakerFilter, VerdictFilter } from '../../t
 import type { PovNode } from '../../types/taxonomy';
 import { useDescriptionMode, resolveDescription } from '../shared/DescriptionToggle';
 import './ValidationTab.css';
+import { CampBadge } from '../shared/CampBadge';
 
 type SearchPovFilter = 'same' | 'all' | 'accelerationist' | 'safetyist' | 'skeptic';
 
@@ -431,7 +432,7 @@ function AttributionPanel({
                     onClick={() => setExpandedAltId(isAltExpanded ? null : id)}
                   >
                     <div className="validation-alt-header">
-                      <span className={`validation-pov-badge pov-${id.split('-')[0]}`}>{nodePovBadge(id)}</span>
+                      <CampBadge prefix={id.split('-')[0]} className="validation-pov-badge">{nodePovBadge(id)}</CampBadge>
                       <span className="validation-node-id">{id}</span>
                       {/* eslint-disable-next-line local/no-inline-style -- score-derived color band */}
                       <span className="validation-alt-score" style={{ color: scoreColor(similarity) }}>
@@ -508,7 +509,7 @@ function AttributionPanel({
                   onClick={() => setExpandedNodeId(isExpanded ? null : n.id)}
                 >
                   <div className="validation-alt-header">
-                    <span className={`validation-pov-badge pov-${n.id.split('-')[0]}`}>{nodePovBadge(n.id)}</span>
+                    <CampBadge prefix={n.id.split('-')[0]} className="validation-pov-badge">{nodePovBadge(n.id)}</CampBadge>
                     <span className="validation-node-id">{n.id}</span>
                     <span className="validation-node-category-tag">{n.category}</span>
                   </div>

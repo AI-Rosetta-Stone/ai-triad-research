@@ -15,6 +15,7 @@ import { Term } from './Term';
 import { AiGeneratedNote } from './AiGeneratedNote';
 import './LineageDetailView.css';
 import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { CampBadge } from './CampBadge';
 
 // ── See Also helpers ──
 
@@ -161,7 +162,7 @@ export function LineageDetailView({ value, onSelectValue, onOpenLink }: LineageD
               className={`btn btn-xs${refPovFilter === pov ? '' : ' btn-ghost'} lineage-detail-filter-btn`}
               onClick={() => setRefPovFilter(refPovFilter === pov ? null : pov)}
             >
-              <span className={`pov-badge pov-badge-${pov.slice(0, 3)} lineage-detail-pov-badge-sm`}>{pov.slice(0, 3).toUpperCase()}</span>
+              <CampBadge prefix={pov.slice(0, 3)} className="pov-badge lineage-detail-pov-badge-sm">{pov.slice(0, 3).toUpperCase()}</CampBadge>
               {POV_LABELS[pov] ?? pov} ({count})
             </button>
           ))}
@@ -175,7 +176,7 @@ export function LineageDetailView({ value, onSelectValue, onOpenLink }: LineageD
             onClick={() => setRefPreviewNodeId(refPreviewNodeId === ref.id ? null : ref.id)}
             title={`Preview ${ref.id}`}
           >
-            <span className={`pov-badge pov-badge-${ref.pov.slice(0, 3)}`}>{ref.pov.slice(0, 3).toUpperCase()}</span>
+            <CampBadge prefix={ref.pov.slice(0, 3)}>{ref.pov.slice(0, 3).toUpperCase()}</CampBadge>
             <span className="lineage-ref-label">{ref.label}</span>
           </button>
         ))}
@@ -302,7 +303,7 @@ export function LineageDetailView({ value, onSelectValue, onOpenLink }: LineageD
           <div>
             <div className="lineage-detail-secondary-eyebrow">Referenced By</div>
             <h3 className="lineage-detail-secondary-title">
-              <span className={`pov-badge pov-badge-${refNode.pov.slice(0, 3)}`}>{refNode.pov.slice(0, 3).toUpperCase()}</span>
+              <CampBadge prefix={refNode.pov.slice(0, 3)}>{refNode.pov.slice(0, 3).toUpperCase()}</CampBadge>
               {' '}{refNode.category && <span className="lineage-category-badge">{refNode.category}</span>}
             </h3>
             <h3 className="lineage-detail-secondary-title">{refNode.label}</h3>

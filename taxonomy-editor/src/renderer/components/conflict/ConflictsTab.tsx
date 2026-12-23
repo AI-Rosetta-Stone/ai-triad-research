@@ -23,6 +23,7 @@ import type { PromptCatalogEntry } from '../../data/promptCatalog';
 import { PROMPT_CATALOG } from '../../data/promptCatalog';
 import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopicOffers } from '../../hooks/useOfferedTools';
+import { CampBadge } from '../shared/CampBadge';
 
 const COLLAPSE_STORAGE_KEY = 'taxonomy-editor-conflict-collapsed';
 const COLLAPSE_VERSION_KEY = 'taxonomy-editor-conflict-collapsed-version';
@@ -183,7 +184,7 @@ export function ConflictsTab() {
               onClick={() => useTaxonomyStore.getState().navigateToNode(ref.pov as any, ref.id)}
               title={`Open ${ref.id} in ${ref.pov} tree`}
             >
-              <span className={`pov-badge pov-badge-${ref.pov.slice(0, 3)}`}>{ref.pov.slice(0, 3).toUpperCase()}</span>
+              <CampBadge prefix={ref.pov.slice(0, 3)}>{ref.pov.slice(0, 3).toUpperCase()}</CampBadge>
               <span className="lineage-ref-label">{ref.label}</span>
             </button>
           ))}
