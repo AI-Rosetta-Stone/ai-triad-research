@@ -6,13 +6,14 @@
  *
  *  - Not configured (desktop, tests, a server that has not wired the topic stores) or the DEFAULT topic: exactly today's answer, the store's own backend and
  *    `resolveDataPath('users/<userId>/<folder>')` (`_local`: `resolveDataPath('<folder>')`). The unconfigured form never reads the request topic.
- *  - Another topic: its `users` blob backend and '/'-joined blob names. `_local` is refused (`TOPIC_LOCAL_REFUSED`), and a request with no resolved topic throws:
+ *  - Another topic: its `users` blob backend (or the `blobKind` the store names) and '/'-joined blob names. `_local` is refused (`TOPIC_LOCAL_REFUSED`), and a request with no resolved topic throws:
  *    a non-default topic is NEVER answered from the default topic's directories.
  */
 
 import path from 'path';
 import { resolveDataPath } from '../config.js';
 import { requestTopicTarget, resolveTopicDataTarget, type TopicTarget } from './topicResolve.js';
+import { topicBlobName } from './topicPaths.js';
 import type { TopicBlobKind } from './topicBlobKinds.js';
 import type { StorageBackend } from './storageBackend.js';
 
@@ -36,31 +37,33 @@ export interface UserStoreScope {
   join(...parts: string[]): string;
 }
 
-/** The scope of `users/<userId>/<folder>` for the request topic. `defaultBackend` is the store's own backend, asked only for the default topic. */
-export function userStoreScope(userId: string, folder: string, defaultBackend: () => StorageBackend): UserStoreScope {
+/** The scope of `users/<userId>/<folder>` for the request topic. `defaultBackend` is the store's own backend, asked only for the default topic. `blobKind` is where a
+ *  non-default topic keeps it (default `users`): a store whose default container has its own lifecycle rule names that container's kind, so the rule follows it. */
+export function userStoreScope(userId: string, folder: string, defaultBackend: () => StorageBackend, blobKind?: TopicBlobKind): UserStoreScope {
   const cfg = config;
   if (cfg !== null) {
     const target = requestTopicTarget(cfg.defaultTopicId, `users/${userId}/${folder}`);
-    if (target.route === 'blob') return blobScope(cfg, target);
+    if (target.route === 'blob') return blobScope(cfg, target, blobKind);
   }
   return defaultScope(userId, folder, defaultBackend);
 }
 
 /** The same folder of this user in EVERY topic of the site, for counting a per-user limit that must not grow with the number of topics (t/2172#40). Unconfigured, or
  *  `_local` (which only the default topic has): today's folder alone. Reads nothing; the request topic is not consulted. */
-export function userStoreScopesAllTopics(userId: string, folder: string, defaultBackend: () => StorageBackend): UserStoreScope[] {
+export function userStoreScopesAllTopics(userId: string, folder: string, defaultBackend: () => StorageBackend, blobKind?: TopicBlobKind): UserStoreScope[] {
   const cfg = config;
   if (cfg === null || userId === '_local') return [defaultScope(userId, folder, defaultBackend)];
   const others = cfg.topicIds().filter((id) => id !== cfg.defaultTopicId).map((id) => {
     const target = resolveTopicDataTarget(id, cfg.defaultTopicId, `users/${userId}/${folder}`);
-    return blobScope(cfg, target as Extract<TopicTarget, { route: 'blob' }>); // `users/...` of a non-default topic is always a blob root
+    return blobScope(cfg, target as Extract<TopicTarget, { route: 'blob' }>, blobKind); // `users/...` of a non-default topic is always a blob root
   });
   return [defaultScope(userId, folder, defaultBackend), ...others];
 }
 
-function blobScope(cfg: UserStoreConfig, target: Extract<TopicTarget, { route: 'blob' }>): UserStoreScope {
-  const topicId = target.name.split('/')[1]!; // `<kind>/<topicId>/...`, built and checked by topicBlobName
-  return { backend: cfg.blobs.get(topicId, target.kind), dir: target.name, join: (...parts) => path.posix.join(target.name, ...parts) };
+function blobScope(cfg: UserStoreConfig, target: Extract<TopicTarget, { route: 'blob' }>, blobKind: TopicBlobKind = target.kind): UserStoreScope {
+  const [, topicId, ...rest] = target.name.split('/') as [string, string, ...string[]]; // `<kind>/<topicId>/...`, built and checked by topicBlobName
+  const dir = topicBlobName(blobKind, topicId, ...rest);
+  return { backend: cfg.blobs.get(topicId, blobKind), dir, join: (...parts) => path.posix.join(dir, ...parts) };
 }
 
 function defaultScope(userId: string, folder: string, defaultBackend: () => StorageBackend): UserStoreScope {

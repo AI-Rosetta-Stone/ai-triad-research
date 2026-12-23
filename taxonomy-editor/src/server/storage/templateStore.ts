@@ -24,7 +24,7 @@ const INDEX_FILE = '_index.json';
 
 /** This user's template folder for the request topic (t/2172 2a). */
 function templates(): UserStoreScope {
-  return userStoreScope(getStorageUserId(), 'brief-templates', getBriefExportBackend);
+  return userStoreScope(getStorageUserId(), 'brief-templates', getBriefExportBackend, 'brief-exports');
 }
 const templateFile = (scope: UserStoreScope, templateId: string, name: string): string => scope.join(`template-${templateId}`, name);
 
