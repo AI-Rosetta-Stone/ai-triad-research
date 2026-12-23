@@ -7,10 +7,11 @@
 // DebateExchangeRich's segmentation regex, so this table is now the source of
 // truth for them (TL e/67#4).
 
+import { renderWithTopic } from '../../topic/testing';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 
 vi.mock('../../types/debate', () => ({
   POVER_INFO: {
@@ -86,32 +87,32 @@ describe('resolveSpeaker — unknown speakers', () => {
 
 describe('SpeakerIdentity rendering', () => {
   it('renders glyph + label for a POV speaker', () => {
-    const { container } = render(<SpeakerIdentity speaker="accelerationist" />);
+    const { container } = renderWithTopic(<SpeakerIdentity speaker="accelerationist" />);
     expect(screen.getByText('Accelerationist')).toBeInTheDocument();
     expect(container.querySelector('svg')).toBeTruthy();
   });
 
   it('omits the glyph for a speaker with no camp', () => {
-    const { container } = render(<SpeakerIdentity speaker="moderator" />);
+    const { container } = renderWithTopic(<SpeakerIdentity speaker="moderator" />);
     expect(screen.getByText('Moderator')).toBeInTheDocument();
     expect(container.querySelector('svg')).toBeNull();
   });
 
   it('supports a glyph-only render', () => {
-    const { container } = render(<SpeakerIdentity speaker="skeptic" showLabel={false} />);
+    const { container } = renderWithTopic(<SpeakerIdentity speaker="skeptic" showLabel={false} />);
     expect(screen.queryByText('Skeptic')).toBeNull();
     expect(container.querySelector('svg')).toBeTruthy();
   });
 
   it.each(['inline', 'avatar', 'badge'] as const)('carries the %s variant and camp classes', (variant) => {
-    const { container } = render(<SpeakerIdentity speaker="safetyist" variant={variant} />);
+    const { container } = renderWithTopic(<SpeakerIdentity speaker="safetyist" variant={variant} />);
     const root = container.querySelector('.speaker-identity') as HTMLElement;
     expect(root.classList.contains(`speaker-identity-${variant}`)).toBe(true);
     expect(root.classList.contains('camp-saf')).toBe(true);
   });
 
   it('fills the badge with the accent, since its label reverses out to white', () => {
-    const { container } = render(<SpeakerIdentity speaker="safetyist" variant="badge" />);
+    const { container } = renderWithTopic(<SpeakerIdentity speaker="safetyist" variant="badge" />);
     const root = container.querySelector('.speaker-identity-badge') as HTMLElement;
     expect(root.style.background).toBeTruthy();
     expect(root.classList.contains('speaker-identity-badge-filled')).toBe(true);
@@ -121,7 +122,7 @@ describe('SpeakerIdentity rendering', () => {
   // accent fill, so the badge keeps its `--bg-tertiary` background — reversing
   // the label out to white there would make it invisible in the light themes.
   it('does NOT reverse an unfilled badge to white, so an unknown speaker stays legible', () => {
-    const { container } = render(<SpeakerIdentity speaker="nemesis" variant="badge" />);
+    const { container } = renderWithTopic(<SpeakerIdentity speaker="nemesis" variant="badge" />);
     const root = container.querySelector('.speaker-identity-badge') as HTMLElement;
     expect(root.style.background).toBeFalsy();
     expect(root.classList.contains('speaker-identity-badge-filled')).toBe(false);
@@ -129,12 +130,12 @@ describe('SpeakerIdentity rendering', () => {
   });
 
   it('resolves an alias end-to-end so a segmented transcript name renders correctly', () => {
-    render(<SpeakerIdentity speaker="Cassandra" variant="badge" />);
+    renderWithTopic(<SpeakerIdentity speaker="Cassandra" variant="badge" />);
     expect(screen.getByText('Skeptic')).toBeInTheDocument();
   });
 
   it('defaults its tooltip to the resolved label and lets a caller override', () => {
-    const { rerender, container } = render(<SpeakerIdentity speaker="skeptic" />);
+    const { rerender, container } = renderWithTopic(<SpeakerIdentity speaker="skeptic" />);
     expect(container.querySelector('.speaker-identity')).toHaveAttribute('title', 'Skeptic');
 
     rerender(<SpeakerIdentity speaker="skeptic" title="Turn 4 — Skeptic" />);

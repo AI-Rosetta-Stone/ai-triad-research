@@ -4,8 +4,9 @@
 // t/1393 (Design D-36 A): the Voices panel shows each perspective's one-line 'how they argue' text and a 'Profile' link that opens
 // the profile without changing the choice. Mock scaffold copied from NewDebateDialog.settingsOrder.test.tsx.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { screen, fireEvent, act } from '@testing-library/react';
 
 vi.mock('../../hooks/useGeminiOnboarding', () => ({
   useGeminiOnboarding: () => ({ modalProps: { open: false, onClose: () => {} }, checkAndShow: vi.fn() }),
@@ -85,7 +86,7 @@ describe('NewDebateDialog voices panel — perspective profiles (t/1393)', () =>
   const openVoices = () => fireEvent.click(screen.getByRole('button', { name: /change voices/i }));
 
   it('each of the three perspectives shows its one-line "how they argue" text and a Profile link', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     openVoices();
     for (const camp of ['accelerationist', 'safetyist', 'skeptic'] as const) {
       expect(screen.getByText(getPerspectiveProfile(camp).howTheyArgueLine)).toBeTruthy();
@@ -94,7 +95,7 @@ describe('NewDebateDialog voices panel — perspective profiles (t/1393)', () =>
   });
 
   it('Profile opens the camp profile and leaves the debater checkbox as it was', () => {
-    render(<><NewDebateDialog onClose={() => {}} /><PerspectiveProfileHost /></>);
+    renderWithTopic(<><NewDebateDialog onClose={() => {}} /><PerspectiveProfileHost /></>);
     openVoices();
     const boxes = () => (screen.getAllByRole('checkbox') as HTMLInputElement[]).map(b => b.checked);
     const before = boxes();

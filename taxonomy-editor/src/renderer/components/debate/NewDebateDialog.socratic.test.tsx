@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
 import { AI_POVERS } from '@lib/debate/types';
 
 // t/2519: NewDebateDialog socratic protocol UX — auto-select 1 POV on preset
@@ -84,7 +85,7 @@ describe('NewDebateDialog — socratic single-POV UX (t/2519)', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   it('selecting socratic preset auto-selects exactly 1 POV and clears "You"', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
 
     // All AI_POVERS shown by default
     const chipList = screen.getByRole('list', { name: /selected debaters/i });
@@ -98,7 +99,7 @@ describe('NewDebateDialog — socratic single-POV UX (t/2519)', () => {
   });
 
   it('Screen B voices section radio-locks when socratic: clicking a debater replaces selection', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     fireEvent.click(screen.getByText('Socratic'));
     openScreenBVoices();
 
@@ -121,7 +122,7 @@ describe('NewDebateDialog — socratic single-POV UX (t/2519)', () => {
   });
 
   it('"You" checkbox is disabled in Screen B when socratic protocol active', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     fireEvent.click(screen.getByText('Socratic'));
     openScreenBVoices();
 
@@ -131,7 +132,7 @@ describe('NewDebateDialog — socratic single-POV UX (t/2519)', () => {
   });
 
   it('handleReset to socratic basePreset produces exactly 1 checked POV and disabled "You"', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     fireEvent.click(screen.getByText('Socratic'));
     openScreenBVoices();
 

@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
 
 // t/4773: the New Debate dialog's model choice is a single ModelPicker. The tier and
 // multi-provider controls are gone, so a new debate must never send speakerModels,
@@ -120,7 +121,7 @@ describe('NewDebateDialog — single model picker (t/4773)', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   it('a default debate uses the global model at temperature 0.8 and sends no multi-provider fields', async () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     enterTopic();
     fireEvent.click(await screen.findByRole('button', { name: /start debate/i }));
 
@@ -135,7 +136,7 @@ describe('NewDebateDialog — single model picker (t/4773)', () => {
   });
 
   it('the picker is always shown (no "Custom model" gate) with the global model marked default', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     openModelSettings();
     expect(screen.queryByRole('checkbox', { name: /custom model/i })).toBeNull();
     expect(screen.getByRole('combobox', { name: /model/i })).toBeTruthy();
@@ -143,7 +144,7 @@ describe('NewDebateDialog — single model picker (t/4773)', () => {
   });
 
   it('choosing a different model sends it as the override', async () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     enterTopic();
     openModelSettings();
     fireEvent.change(screen.getByRole('combobox', { name: /model/i }), { target: { value: 'gemini-pro' } });
@@ -152,7 +153,7 @@ describe('NewDebateDialog — single model picker (t/4773)', () => {
   });
 
   it('the temperature slider value is sent to createDebate', async () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     enterTopic();
     openModelSettings();
     fireEvent.change(screen.getByRole('slider', { name: /temperature/i }), { target: { value: '1.3' } });
@@ -161,7 +162,7 @@ describe('NewDebateDialog — single model picker (t/4773)', () => {
   });
 
   it('the multi-provider and tier controls are not rendered', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     openModelSettings();
     expect(screen.queryByRole('checkbox', { name: /multi-provider/i })).toBeNull();
     expect(screen.queryByText(/frontier model|basic model/i)).toBeNull();
@@ -172,7 +173,7 @@ describe('NewDebateDialog — single model picker (t/4773)', () => {
 // Screen A only; Screen B (DebateSettingsDialog) is a different overlay class, out of scope.
 describe('NewDebateDialog a11y (t/4909)', () => {
   it('has role="dialog", aria-modal, and aria-labelledby pointing at the heading', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(dialog).toHaveAttribute('aria-labelledby', screen.getByText('New debate').id);
@@ -180,7 +181,7 @@ describe('NewDebateDialog a11y (t/4909)', () => {
 
   it('Esc calls onClose', () => {
     const onClose = vi.fn();
-    render(<NewDebateDialog onClose={onClose} />);
+    renderWithTopic(<NewDebateDialog onClose={onClose} />);
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(onClose).toHaveBeenCalledOnce();
   });

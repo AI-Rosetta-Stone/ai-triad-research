@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
 
 // t/1188: Start debate opens the new debate in this page and never opens a second window. The pop-out is a choice
 // (the library row's button, covered by openInWindow.test.ts), not something Start does for the user.
@@ -78,7 +79,7 @@ describe('NewDebateDialog — a new debate opens in the same page (t/1188)', () 
 
   it('creates and loads the debate, closes the dialog, and opens no second window', async () => {
     const onClose = vi.fn();
-    render(<NewDebateDialog onClose={onClose} />);
+    renderWithTopic(<NewDebateDialog onClose={onClose} />);
     const topic = await screen.findByPlaceholderText(/what should the ai debate/i);
     fireEvent.change(topic, { target: { value: 'Should we pause frontier training?' } });
     const startBtn = screen.getByRole('button', { name: /start debate/i });
@@ -92,7 +93,7 @@ describe('NewDebateDialog — a new debate opens in the same page (t/1188)', () 
   });
 
   it('makes no title model call of its own (t/2149): the saved title is drafted from the source by createDebate, never from the Discuss: topic', async () => {
-    render(<NewDebateDialog onClose={vi.fn()} />);
+    renderWithTopic(<NewDebateDialog onClose={vi.fn()} />);
     const topic = await screen.findByPlaceholderText(/what should the ai debate/i);
     fireEvent.change(topic, { target: { value: 'Should we pause frontier training?' } });
     const startBtn = screen.getByRole('button', { name: /start debate/i });

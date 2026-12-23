@@ -5,8 +5,9 @@
 // are visible but not selectable, and Customise fixes rounds, protocol and step mode while model, temperature and
 // tags stay live. Signed-in users see no change.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({ anonymous: false, createDebate: vi.fn() }));
 
@@ -78,7 +79,7 @@ beforeEach(() => {
 describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', () => {
   it('selects Quick take; Deep dive and Socratic are aria-disabled, focusable, and say "Sign in to use"', () => {
     h.anonymous = true;
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     expect(card(/^Quick take/).getAttribute('aria-checked')).toBe('true');
     for (const name of [/Deep dive/, /Socratic/]) {
       const c = card(name);
@@ -95,7 +96,7 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
 
   it('clicking a locked card does nothing', () => {
     h.anonymous = true;
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     fireEvent.click(card(/Deep dive/));
     fireEvent.click(card(/Socratic/));
     expect(card(/^Quick take/).getAttribute('aria-checked')).toBe('true');
@@ -105,7 +106,7 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
 
   it('arrow keys never select a locked card', () => {
     h.anonymous = true;
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     fireEvent.keyDown(card(/^Quick take/), { key: 'ArrowRight' });
     expect(card(/^Quick take/).getAttribute('aria-checked')).toBe('true');
     expect(card(/Deep dive/).getAttribute('aria-checked')).toBe('false');
@@ -113,14 +114,14 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
 
   it('shows the group line with both sign-in links', () => {
     h.anonymous = true;
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     expect(screen.getByText(PRESET_LINE)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Sign in with GitHub' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Sign in with Google' })).toBeTruthy();
   });
 
   it('a signed-in user sees no lock and no line, and the summary counts all three phases (t/1173)', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     expect(screen.queryByText(PRESET_LINE)).toBeNull();
     expect(screen.queryByText('Sign in to use')).toBeNull();
     expect(card(/Deep dive/).getAttribute('aria-disabled')).toBeNull();
@@ -130,7 +131,7 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
   });
 
   it('a session that turns out to be anonymous after a Deep dive was chosen puts the dialog back on Quick take', () => {
-    const view = render(<NewDebateDialog onClose={() => {}} />);
+    const view = renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     fireEvent.click(card(/Deep dive/));
     expect(card(/Deep dive/).getAttribute('aria-checked')).toBe('true');
     h.anonymous = true;
@@ -145,7 +146,7 @@ describe('NewDebateDialog — Customise for an anonymous visitor (t/725)', () =>
 
   it('fixes protocol, rounds and step mode under the line, and leaves model, temperature and tags live', () => {
     h.anonymous = true;
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     openFormat();
     expect(screen.getByText(CUSTOMISE_LINE)).toBeTruthy();
     const protocol = screen.getByLabelText('Protocol') as HTMLSelectElement;
@@ -166,7 +167,7 @@ describe('NewDebateDialog — Customise for an anonymous visitor (t/725)', () =>
 
   it('typing in a fixed control changes nothing', () => {
     h.anonymous = true;
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     openFormat();
     const protocol = screen.getByLabelText('Protocol') as HTMLSelectElement;
     const before = protocol.value;
@@ -181,7 +182,7 @@ describe('NewDebateDialog — Customise for an anonymous visitor (t/725)', () =>
   });
 
   it('a signed-in user can change protocol, rounds and step mode, with no line', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     openFormat();
     expect(screen.queryByText(CUSTOMISE_LINE)).toBeNull();
     const protocol = screen.getByLabelText('Protocol') as HTMLSelectElement;
@@ -200,7 +201,7 @@ describe('NewDebateDialog — Customise for an anonymous visitor (t/725)', () =>
 describe('NewDebateDialog — an anonymous start sends a Quick take (t/725)', () => {
   it('creates with the structured protocol and 1/1/1 rounds, no step mode', async () => {
     h.anonymous = true;
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     fireEvent.change(screen.getByRole('textbox', { name: /topic/i }), { target: { value: 'Should labs publish evaluations?' } });
     fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     await waitFor(() => expect(h.createDebate).toHaveBeenCalledTimes(1));
@@ -226,7 +227,7 @@ describe('NewDebateDialog — a refused start shows the line, never the server t
   it('403 anon_debate_kind: the Deep dive line with both sign-in links', async () => {
     h.anonymous = true;
     refused({ reason: 'anon_limit', code: 'anon_debate_kind', signInRequired: true });
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     await start();
     await waitFor(() => expect(screen.getByText('Sign in to run Deep dive and Socratic debates.')).toBeTruthy());
     expect(within(screen.getByRole('alert')).getByRole('link', { name: 'Sign in with GitHub' })).toBeTruthy();
@@ -237,7 +238,7 @@ describe('NewDebateDialog — a refused start shows the line, never the server t
   it('403 anon_debate_daily: the per-day line', async () => {
     h.anonymous = true;
     refused({ reason: 'anon_limit', code: 'anon_debate_daily' });
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     await start();
     await waitFor(() => expect(screen.getByText("You've started all the debates allowed per day without signing in. Sign in to start more, or try again tomorrow.")).toBeTruthy());
   });
@@ -245,7 +246,7 @@ describe('NewDebateDialog — a refused start shows the line, never the server t
   it('403 anon_debate_unsaved: plain text, no sign-in links (signing in does not fix it)', async () => {
     h.anonymous = true;
     refused({ reason: 'anon_limit', code: 'anon_debate_unsaved' });
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     await start();
     await waitFor(() => expect(screen.getByText("This debate couldn't be saved, so it can't continue. Try starting it again.")).toBeTruthy());
     expect(within(screen.getByRole('alert')).queryByRole('link')).toBeNull();
@@ -254,7 +255,7 @@ describe('NewDebateDialog — a refused start shows the line, never the server t
   it('a start that fails for another reason keeps its own message', async () => {
     h.anonymous = true;
     h.createDebate.mockRejectedValue(new Error('disk full'));
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     await start();
     await waitFor(() => expect(screen.getByText(/disk full/)).toBeTruthy());
   });
@@ -267,7 +268,7 @@ describe('NewDebateDialog — anonymous debates switched OFF (t/961)', () => {
   it('shows the line with the sign-in links, disables Start, and makes no create call (no empty shell)', () => {
     h.anonymous = true;
     useFeatureFlagStore.setState({ flags: { 'anon-debates': false }, loaded: true });
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     typeTopic();
     expect(screen.getByText(LINE)).toBeTruthy();
     // Design p/25#353: the 'you can run Quick take debates' note would contradict the off-line, so it is hidden.
@@ -287,7 +288,7 @@ describe('NewDebateDialog — anonymous debates switched OFF (t/961)', () => {
   it('with the flag ON the overflow arrow is live and opens its menu', () => {
     h.anonymous = true;
     useFeatureFlagStore.setState({ flags: { 'anon-debates': true }, loaded: true });
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     typeTopic();
     const more = screen.getByRole('button', { name: 'More options' }) as HTMLButtonElement;
     expect(more.disabled).toBe(false);
@@ -298,7 +299,7 @@ describe('NewDebateDialog — anonymous debates switched OFF (t/961)', () => {
   it('with the flag ON an anonymous visitor starts as before', async () => {
     h.anonymous = true;
     useFeatureFlagStore.setState({ flags: { 'anon-debates': true }, loaded: true });
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     typeTopic();
     expect(screen.queryByText(LINE)).toBeNull();
     expect(screen.getByText(PRESET_LINE)).toBeTruthy();
@@ -308,7 +309,7 @@ describe('NewDebateDialog — anonymous debates switched OFF (t/961)', () => {
 
   it('flags not loaded yet: never blocks on a guess', () => {
     h.anonymous = true;
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     typeTopic();
     expect(screen.queryByText(LINE)).toBeNull();
     expect((screen.getByRole('button', { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(false);
@@ -317,7 +318,7 @@ describe('NewDebateDialog — anonymous debates switched OFF (t/961)', () => {
   it('a failed flags fetch (loaded, no flags) is unknown, not OFF: Start stays live and no off-line shows', () => {
     h.anonymous = true;
     useFeatureFlagStore.setState({ flags: {}, loaded: true });
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     typeTopic();
     expect(screen.queryByText(LINE)).toBeNull();
     expect((screen.getByRole('button', { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(false);
@@ -327,7 +328,7 @@ describe('NewDebateDialog — anonymous debates switched OFF (t/961)', () => {
   it('a signed-in user is not affected by the flag', () => {
     h.anonymous = false;
     useFeatureFlagStore.setState({ flags: { 'anon-debates': false }, loaded: true });
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     typeTopic();
     expect(screen.queryByText(LINE)).toBeNull();
     expect((screen.getByRole('button', { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(false);
@@ -340,7 +341,7 @@ describe('NewDebateDialog — anonymous debates switched OFF (t/961)', () => {
       httpStatus: 403,
       problem: `POST /api/ai/generate failed with HTTP 403: ${JSON.stringify({ error: 'SERVER SENTENCE', reason: 'anon_debates_disabled', retryable: false })}`,
     }));
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     typeTopic();
     fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     expect(await screen.findByText(LINE)).toBeTruthy();

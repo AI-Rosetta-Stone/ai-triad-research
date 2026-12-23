@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { NewOpEdDialog } from './NewOpEdDialog';
 import outletsData from '@lib/oped/outlets.json';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
@@ -52,7 +53,7 @@ vi.mock('../../hooks/useAuthStatus', () => ({
 }));
 
 function open(props: Partial<Parameters<typeof NewOpEdDialog>[0]> = {}) {
-  return render(
+  return renderWithTopic(
     <NewOpEdDialog open onClose={vi.fn()} onCreated={vi.fn()} {...props} />,
   );
 }
@@ -67,7 +68,7 @@ beforeEach(() => {
 
 describe('NewOpEdDialog — visibility', () => {
   it('renders nothing when closed', () => {
-    const { container } = render(<NewOpEdDialog open={false} onClose={vi.fn()} onCreated={vi.fn()} />);
+    const { container } = renderWithTopic(<NewOpEdDialog open={false} onClose={vi.fn()} onCreated={vi.fn()} />);
     expect(container.firstChild).toBeNull();
   });
 

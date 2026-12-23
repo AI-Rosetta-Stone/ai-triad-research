@@ -5,8 +5,9 @@
 // Panels are selected by id, so this pins only the display order and the by-id deep link —
 // mirrors the mock scaffold proven in NewDebateDialog.socratic.test.tsx.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
 
 vi.mock('../../hooks/useGeminiOnboarding', () => ({
   useGeminiOnboarding: () => ({ modalProps: { open: false, onClose: () => {} }, checkAndShow: vi.fn() }),
@@ -84,7 +85,7 @@ describe('NewDebateDialog — settings sidebar order (t/4717)', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   it('lists sections Format, Voices, Sourcing, Material, Model — "Model & providers" last', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     openAdvancedSettings();
 
     const nav = screen.getByRole('navigation', { name: /settings sections/i });
@@ -100,7 +101,7 @@ describe('NewDebateDialog — settings sidebar order (t/4717)', () => {
   });
 
   it('"Change voices" still opens directly on the Voices panel (by-id selection unaffected by order)', () => {
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /change voices/i }));
 
     const nav = screen.getByRole('navigation', { name: /settings sections/i });
@@ -112,7 +113,7 @@ describe('NewDebateDialog — settings sidebar order (t/4717)', () => {
   // setLocalAudience(DEFAULT_AUDIENCE) to 'policymakers' passed before.
   it('Reset to preset returns the audience to the default, general_public (t/2193)', () => {
     localStorage.removeItem('taxonomy-editor-last-debate-audience');
-    render(<NewDebateDialog onClose={() => {}} />);
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /change voices/i }));
     const select = document.getElementById('ndd-settings-audience') as HTMLSelectElement;
     expect(select.value).toBe('general_public');
