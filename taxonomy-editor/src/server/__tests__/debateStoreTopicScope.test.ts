@@ -1,0 +1,105 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+// @vitest-environment node
+
+/**
+ * t/2172 2a: debates and chats answer for the request topic. Under a non-default topic every read, write and delete goes to that topic's `users` blob store and never to
+ * the default backend, one topic never sees another's records, and a user's debate and chat limits count every topic.
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+const topic = vi.hoisted(() => ({ id: 'energy-policy' }));
+vi.mock('../logger.js', async (orig) => ({ ...(await orig<typeof import('../logger.js')>()), getRequestTopicId: () => topic.id }));
+vi.mock('../security/userContext.js', async (orig) => ({ ...(await orig<typeof import('../security/userContext.js')>()), isAnonymousUser: () => false, getStorageUserId: () => 'u1' }));
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  saveDebateSession, loadDebateSession, listDebateSessionsMeta, deleteDebateSession, getDebatesQuotaStatus, saveDebateComments, loadDebateComments,
+  saveChatSession, loadChatSession, listChatSessions, deleteChatSession,
+} from '../storage/debateStore.js';
+import { storeOwnDebateLeadImage } from '../storage/debateLeadImage.js';
+import { configureUserStoreScopes } from '../storage/userStoreScope.js';
+import { setUserContentBackend, resetUserContentBackendForTests } from '../storage/fileIO.js';
+import { FilesystemBackend } from '../storage/filesystemBackend.js';
+import { TopicContainedBackend } from '../storage/topicContainedBackend.js';
+import type { StorageBackend } from '../storage/storageBackend.js';
+
+/** A default backend that fails the test on any use. */
+const forbidden = new Proxy({}, { get: (_t, k) => (k === 'then' ? undefined : () => { throw new Error(`the default backend was used under a non-default topic: ${String(k)}`); }) }) as StorageBackend;
+const debate = { id: 'd1', title: 'one', transcript: [] };
+
+describe('debates and chats under a non-default topic (t/2172 2a)', () => {
+  let root: string;
+  let inner: FilesystemBackend;
+  let defaultStore: StorageBackend;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 't2172-debates-'));
+    process.env.AI_TRIAD_DATA_ROOT = path.join(root, 'data');
+    inner = new FilesystemBackend({ root: path.join(root, 'blobs') });
+    defaultStore = forbidden;
+    setUserContentBackend(defaultStore);
+    configureUserStoreScopes({ defaultTopicId: 'ai-policy', topicIds: () => ['ai-policy', 'energy-policy', 'water-policy'], blobs: { get: (id, kind) => new TopicContainedBackend(inner, kind, id) } });
+    topic.id = 'energy-policy';
+  });
+  afterEach(() => {
+    configureUserStoreScopes(null);
+    delete process.env.AI_TRIAD_DATA_ROOT;
+    resetUserContentBackendForTests();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('a debate, its comments and its image are saved, listed, loaded and deleted inside the topic', async () => {
+    // The quota count reads the default topic too, so it needs a real (empty) store there; every other call must not touch it.
+    const empty = new FilesystemBackend({ root: path.join(root, 'data') });
+    const listOnly = new Proxy(forbidden, { get: (t, k) => (k === 'listDirectory' ? empty.listDirectory.bind(empty) : Reflect.get(t, k)) });
+    setUserContentBackend(listOnly);
+
+    await saveDebateSession(debate, 'test');
+    await saveDebateComments('d1', { debateId: 'd1', comments: [] });
+    await storeOwnDebateLeadImage('d1', { bytes: Buffer.from('89504e470d0a1a0a0000000d494844520000000100000001080600000000000000', 'hex'), contentType: 'image/png', width: 1, height: 1 });
+    expect(await inner.readFile('users/energy-policy/u1/debates/debate-d1.json')).toContain('one');
+    expect((await listDebateSessionsMeta() as { id: string }[]).map((d) => d.id)).toEqual(['d1']);
+    expect((await loadDebateSession('d1') as { id: string }).id).toBe('d1');
+    expect((await loadDebateComments('d1') as { debateId: string }).debateId).toBe('d1');
+
+    topic.id = 'water-policy';
+    expect(await listDebateSessionsMeta()).toEqual([]);
+    await expect(loadDebateSession('d1')).rejects.toThrow('not found');
+    await deleteDebateSession('d1');
+
+    topic.id = 'energy-policy';
+    expect((await loadDebateSession('d1') as { id: string }).id).toBe('d1');
+    await deleteDebateSession('d1');
+    await expect(loadDebateSession('d1')).rejects.toThrow('not found');
+    expect(fs.readdirSync(path.join(root, 'blobs', 'users', 'energy-policy', 'u1', 'debates')).filter((f) => f.includes('.lead.'))).toEqual([]);
+  });
+
+  it('the debate and chat limits count the default topic and every other topic', async () => {
+    const data = new FilesystemBackend({ root: path.join(root, 'data') });
+    setUserContentBackend(data);
+    await data.writeFile(path.join(root, 'data', 'users', 'u1', 'debates', 'debate-old.json'), '{}');
+    await saveDebateSession(debate, 'test');
+    topic.id = 'water-policy';
+    expect((await getDebatesQuotaStatus()).current).toBe(2);
+    topic.id = 'ai-policy';
+    expect((await getDebatesQuotaStatus()).current).toBe(2);
+  });
+
+  it('a chat stays in its topic', async () => {
+    const empty = new FilesystemBackend({ root: path.join(root, 'data') });
+    setUserContentBackend(new Proxy(forbidden, { get: (t, k) => (k === 'listDirectory' ? empty.listDirectory.bind(empty) : Reflect.get(t, k)) }));
+    await saveChatSession({ id: 'c1', title: 'hello' });
+    expect((await listChatSessions() as { id: string }[]).map((c) => c.id)).toEqual(['c1']);
+    topic.id = 'water-policy';
+    expect(await listChatSessions()).toEqual([]);
+    await expect(loadChatSession('c1')).rejects.toThrow('not found');
+    topic.id = 'energy-policy';
+    expect((await loadChatSession('c1') as { title: string }).title).toBe('hello');
+    await deleteChatSession('c1');
+    await expect(loadChatSession('c1')).rejects.toThrow('not found');
+  });
+});
