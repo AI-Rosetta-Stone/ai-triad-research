@@ -1576,6 +1576,13 @@ jobs:
           SHARD_TOTAL: '8'  # must equal the matrix length above (checked against MATRIX_JOB_TOTAL)
           MATRIX_JOB_TOTAL: ${{ strategy.job-total }}
         run: |
+          # Capture the summary path BEFORE Pester runs: six test files (Test-SignInSecretDrift,
+          # DeployAzureAgeGuardOverride, GatedRollback, SignInSecretExpiryVerdict, DeployInfraWorkflow,
+          # DeployAzureProductionGoRef) Remove-Item/null $env:GITHUB_STEP_SUMMARY in-process without
+          # restoring it, and Pester runs every test file in this one process -- the env var is gone for
+          # the rest of the step. The local survives; the guard below logs a WARN and prints to the log
+          # if it ever isn't set. (t/2801 first-run diagnosis: 5 of 8 legs died on this null bind.)
+          $stepSummaryPath = $env:GITHUB_STEP_SUMMARY
           . ./operations/devops/Get-PesterExcludePaths.ps1  # single source of truth (t/3010)
           . ./operations/devops/ShardBalancer.ps1           # t/4095: duration-balanced LPT bin-pack
           Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop  # t/885: never a newer preinstalled Pester (Pester 6.x fails every test, t/859)
@@ -1655,7 +1662,12 @@ jobs:
             $summary += "#### Container/discovery errors ($($containerErrors.Count))"
             foreach ($c in $containerErrors) { $summary += "- $($c.Item.Name)" }
           }
-          $summary | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+          if ($stepSummaryPath) {
+            $summary | Add-Content -Path $stepSummaryPath
+          } else {
+            Write-Host "::warning::count-tests-no-data: GITHUB_STEP_SUMMARY unavailable in-process (a test removed it) -- printing the summary to the log instead."
+            $summary | ForEach-Object { Write-Host $_ }
+          }
           Write-Host "::notice::count-tests-no-data: Pester totals — Passed=$($r.PassedCount) Failed=$($r.FailedCount) Skipped=$($r.SkippedCount) Total=$($r.TotalCount)"
           exit 0
 
