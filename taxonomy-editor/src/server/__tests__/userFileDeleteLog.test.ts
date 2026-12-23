@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { log } from '../logger.js';
+import { logUserFileDelete } from '../storage/deleteIntent.js';
 import { FilesystemBackend } from '../storage/filesystemBackend.js';
 import { setUserContentBackend, setBriefExportBackend, resetUserContentBackendForTests } from '../storage/fileIO.js';
 import { saveDebateSession, deleteDebateSession } from '../storage/debateStore.js';
@@ -24,6 +25,26 @@ import { countRunningOpedRuns } from '../storage/opedRunStore.js';
 import { claimJobSlot, releaseJobSlot } from '../storage/jobSlots.js';
 import { TopicContainedBackend } from '../storage/topicContainedBackend.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
+
+describe('the delete line as it is emitted (t/3009#20)', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
+
+  // The alert reads the TEXT. `log.storage` already sets `component`, so the line carries the key twice and Log Analytics parses the first: the query matches the text.
+  it('carries "component":"user-file-delete" in the emitted text, after the logger\'s own component', async () => {
+    // Outside production the logger pretty-prints through a worker and ignores the sink, so build it as production does.
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.resetModules();
+    const { buildLogger } = await import('../logger.js');
+    let text = '';
+    const storage = buildLogger((chunk) => { text += chunk; }).child({ component: 'storage' });
+    vi.spyOn(log.storage, 'info').mockImplementation(((obj: object, msg: string) => storage.info(obj, msg)) as never);
+    logUserFileDelete('users/u1/debates/debate-x.json', { intent: 'user-delete', source: 't' });
+    expect(text).toContain('"component":"user-file-delete"');
+    expect(text).toContain('"intent":"user-delete"');
+    expect(text.indexOf('"component":"storage"')).toBeGreaterThan(-1);
+    expect(text.indexOf('"component":"storage"')).toBeLessThan(text.indexOf('"component":"user-file-delete"'));
+  });
+});
 
 describe('the delete log line for user files (t/3009)', () => {
   let root: string;
