@@ -25,7 +25,7 @@ Read by Security before it runs (AGENTS.md, deploy/azure).
 [CmdletBinding()]
 param(
     [ValidateSet('brief-exports', 'staging-brief-exports')] [string] $Container = 'brief-exports',
-    [string] $Account = 'staitriadkvwl3nywge4iw',
+    [ValidatePattern('^[a-z0-9]{3,24}$')] [string] $Account = 'staitriadkvwl3nywge4iw',
     [int] $MaxPages = 200,
     [switch] $SelfTest
 )
@@ -69,12 +69,12 @@ function Get-Report {
     param([hashtable] $State, [string] $Label)
     $current = @($State.Values | Where-Object { $null -ne $_.Current })
     $gone = @($State.Values | Where-Object { $null -eq $_.Current })
-    $lines = @("container ${Label}: current templates = $($current.Count) blob(s), $(@($current.User | Sort-Object -Unique).Count) user(s)")
+    $lines = @("container ${Label}: current templates = $($current.Count) blob(s), $(@($current | ForEach-Object { $_.User } | Sort-Object -Unique).Count) user(s)")
     if ($current.Count) {
         $dates = @($current.Current | Sort-Object)
         $lines += "  oldest last-modified {0:yyyy-MM-dd HH:mm}Z, newest {1:yyyy-MM-dd HH:mm}Z, oldest + 30 days = {2:yyyy-MM-dd}" -f $dates[0], $dates[-1], $dates[0].AddDays(30)
     }
-    $lines += "  gone (no current blob) = $($gone.Count), $(@($gone.User | Sort-Object -Unique).Count) user(s)"
+    $lines += "  gone (no current blob) = $($gone.Count), $(@($gone | ForEach-Object { $_.User } | Sort-Object -Unique).Count) user(s)"
     if ($gone.Count) {
         $versionsOnly = @($gone | Where-Object { $_.NonCurrent -gt 0 }).Count
         $softOnly = @($gone | Where-Object { $_.NonCurrent -eq 0 -and $_.SoftDeleted -gt 0 }).Count
@@ -99,6 +99,7 @@ if ($SelfTest) {
     $state = @{}
     Add-ListingPage -Xml $xml -State $state
     Get-Report -State $state -Label 'SELFTEST'
+    Get-Report -State @{} -Label 'SELFTEST-EMPTY'
     return
 }
 
