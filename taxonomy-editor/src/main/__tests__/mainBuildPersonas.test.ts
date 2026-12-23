@@ -7,10 +7,11 @@
 
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';
 
 const teDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -24,7 +25,7 @@ describe('the desktop main build ships the built-in personas', () => {
       expect(names.length).toBeGreaterThanOrEqual(5);
       expect(names.filter(name => !existsSync(path.join(out, 'lib/debate/soul-docs', name)))).toEqual([]);
     } finally {
-      rmSync(out, { recursive: true, force: true });
+      guardedFs(out).rmSync(out, { recursive: true, force: true });
     }
   });
 });
