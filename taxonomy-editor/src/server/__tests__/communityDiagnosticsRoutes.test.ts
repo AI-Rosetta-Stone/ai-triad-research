@@ -25,7 +25,7 @@ vi.mock('../security/userContext.js', async (orig) => ({ ...(await orig<typeof i
 import { registerCommunityRoutes } from '../routes/community.js';
 import { registerAdminRoutes } from '../routes/admin.js';
 
-async function call(register: typeof registerCommunityRoutes, method: string, path: string, body?: unknown) {
+async function call(register: typeof registerCommunityRoutes, method: string, path: string, body?: unknown, ip = '192.0.2.1') {
   const routes: Array<{ method: string; path: string; handler: Handler }> = [];
   register(createRouter(routes), { topic: { current: async () => ({ id: 'ai-policy' }) }, getGithubBackend: () => null } as unknown as ServerCtx);
   const out = { status: 200, headers: {} as Record<string, string>, text: '' };
@@ -37,7 +37,7 @@ async function call(register: typeof registerCommunityRoutes, method: string, pa
     end(b?: string) { out.text = b ? String(b) : ''; this.writableEnded = true; },
   } as unknown as ServerResponse;
   const route = routes.find((r) => r.method === method && r.path === path)!;
-  await route.handler({ url: path.replace(':id', 'x1'), method, headers: {} } as IncomingMessage, res, body);
+  await route.handler({ url: path.replace(':id', 'x1'), method, headers: {}, socket: { remoteAddress: ip } } as unknown as IncomingMessage, res, body);
   return out;
 }
 
@@ -58,6 +58,16 @@ describe('community debate diagnostics routes (t/3053)', () => {
     const out = await call(registerCommunityRoutes, 'GET', PUBLIC);
     expect(out.status).toBe(404);
     expect(JSON.parse(out.text).code).toBe('diagnostics_not_published');
+  });
+
+  it('limits one client before the read, and not another', async () => {
+    h.published = '{}';
+    let out = await call(registerCommunityRoutes, 'GET', PUBLIC, undefined, '192.0.2.50');
+    for (let i = 0; i < 40 && out.status === 200; i++) out = await call(registerCommunityRoutes, 'GET', PUBLIC, undefined, '192.0.2.50');
+    expect(out.status).toBe(429);
+    expect(out.headers['retry-after']).toMatch(/^\d+$/);
+    expect(JSON.parse(out.text).code).toBe('rate_limited');
+    expect((await call(registerCommunityRoutes, 'GET', PUBLIC, undefined, '198.51.100.7')).status).toBe(200);
   });
 
   it('the pending preview refuses a non-admin, and answers an admin no-store', async () => {
