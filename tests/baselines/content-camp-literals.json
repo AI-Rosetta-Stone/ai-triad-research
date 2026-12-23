@@ -1,12 +1,198 @@
 {
-  "total": 463567,
+  "total": 712,
+  "perFile": {
+    "lib/data-formats/file-writers.json": 4,
+    "lib/debate/calibration-batch.json": 30,
+    "lib/debate/soul-docs/accelerationist.soul.json": 3,
+    "lib/debate/soul-docs/accelerationist.soul.md": 5,
+    "lib/debate/soul-docs/pov-tags.json": 3,
+    "lib/debate/soul-docs/safetyist.soul.json": 8,
+    "lib/debate/soul-docs/safetyist.soul.md": 10,
+    "lib/debate/soul-docs/skeptic.critical.soul.json": 3,
+    "lib/debate/soul-docs/skeptic.critical.soul.md": 6,
+    "lib/debate/soul-docs/skeptic.institutional.soul.json": 3,
+    "lib/debate/soul-docs/skeptic.institutional.soul.md": 6,
+    "lib/debate/soul-docs/skeptic.soul.json": 5,
+    "lib/debate/soul-docs/skeptic.soul.md": 7,
+    "lib/dictionary/__tests__/vocabulary-baseline.json": 3,
+    "lib/electron-shared/perspectiveProfiles/profiles.json": 8,
+    "lib/entities/aliasPolicy.json": 9,
+    "lib/schema/taxonomy-schema.json": 19,
+    "scripts/AIEnrich.psm1": 7,
+    "scripts/AITriad/AITriad.psm1": 19,
+    "scripts/AITriad/Prompts/attribute-extraction-single.prompt": 1,
+    "scripts/AITriad/Prompts/attribute-extraction.prompt": 4,
+    "scripts/AITriad/Prompts/claim-doc-analysis-v2a.prompt": 6,
+    "scripts/AITriad/Prompts/disagreement-type-classification.prompt": 3,
+    "scripts/AITriad/Prompts/edge-discovery-batch-schema.prompt": 4,
+    "scripts/AITriad/Prompts/edge-discovery-batch.prompt": 1,
+    "scripts/AITriad/Prompts/edge-discovery-schema.prompt": 2,
+    "scripts/AITriad/Prompts/edge-discovery-single.prompt": 1,
+    "scripts/AITriad/Prompts/edge-discovery.prompt": 6,
+    "scripts/AITriad/Prompts/edge-rationale-backfill.prompt": 1,
+    "scripts/AITriad/Prompts/edge-weight-evaluation.prompt": 1,
+    "scripts/AITriad/Prompts/fallacy-analysis.prompt": 3,
+    "scripts/AITriad/Prompts/fol-clause-classify.prompt": 1,
+    "scripts/AITriad/Prompts/graph-query-schema.prompt": 3,
+    "scripts/AITriad/Prompts/graph-query.prompt": 7,
+    "scripts/AITriad/Prompts/hierarchy-proposal-schema.prompt": 7,
+    "scripts/AITriad/Prompts/hierarchy-proposal.prompt": 3,
+    "scripts/AITriad/Prompts/ingestion-priority.prompt": 7,
+    "scripts/AITriad/Prompts/logical-form-formalization.prompt": 7,
+    "scripts/AITriad/Prompts/metadata-extraction.prompt": 16,
+    "scripts/AITriad/Prompts/policy-actions.prompt": 2,
+    "scripts/AITriad/Prompts/pov-aphorism.prompt": 6,
+    "scripts/AITriad/Prompts/pov-summary-chunk-system.prompt": 20,
+    "scripts/AITriad/Prompts/pov-summary-schema.prompt": 17,
+    "scripts/AITriad/Prompts/pov-summary-system.prompt": 53,
+    "scripts/AITriad/Prompts/situation-candidates-schema.prompt": 3,
+    "scripts/AITriad/Prompts/situation-candidates.prompt": 5,
+    "scripts/AITriad/Prompts/taxonomy-proposal.prompt": 17,
+    "scripts/AITriad/Prompts/topic-frequency-label-schema.prompt": 3,
+    "scripts/AITriad/Prompts/topic-frequency-label.prompt": 7,
+    "scripts/AITriad/Prompts/triad-dialogue-schema.prompt": 2,
+    "scripts/AITriad/Prompts/triad-dialogue-synthesis.prompt": 9,
+    "scripts/AITriad/Prompts/triad-dialogue-system.prompt": 1,
+    "scripts/AITriad/en-US/about_AITriad.help.txt": 5,
+    "scripts/AITriad/en-US/about_AITriadDebate.help.txt": 3,
+    "scripts/AITriad/en-US/about_AITriadIngestion.help.txt": 1,
+    "scripts/AITriad/en-US/about_AITriadTaxonomy.help.txt": 16,
+    "scripts/fol-eval-fn-fixture.json": 2,
+    "summary-viewer/src/renderer/components/PdfViewer.css": 2,
+    "summary-viewer/src/renderer/styles.css": 32,
+    "summary-viewer/src/renderer/topic/campPalette.css": 3,
+    "taxonomy-editor/src/renderer/components/PerspectiveStrip.css": 6,
+    "taxonomy-editor/src/renderer/components/analysis/AnalysisPanel.css": 5,
+    "taxonomy-editor/src/renderer/components/analysis/AnalyticsDashboard.css": 1,
+    "taxonomy-editor/src/renderer/components/analysis/ConvergenceSignalsPanel.css": 1,
+    "taxonomy-editor/src/renderer/components/analysis/EngagementDashboard.css": 5,
+    "taxonomy-editor/src/renderer/components/analysis/FallacyPanel.css": 3,
+    "taxonomy-editor/src/renderer/components/analysis/PolicyDashboard.css": 2,
+    "taxonomy-editor/src/renderer/components/analysis/SystemOverviewRow.css": 1,
+    "taxonomy-editor/src/renderer/components/chat/ChatWorkspace.css": 7,
+    "taxonomy-editor/src/renderer/components/debate-diagnostics/panel/DiagnosticsPanel.css": 4,
+    "taxonomy-editor/src/renderer/components/debate-diagnostics/panel/EntryView.css": 2,
+    "taxonomy-editor/src/renderer/components/debate-diagnostics/window/OverviewTabRouter.css": 4,
+    "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/BriefTab.css": 4,
+    "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/CitationsTab.css": 1,
+    "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/ClaimsTab.css": 8,
+    "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/DetailsTab.css": 3,
+    "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/DraftTab.css": 2,
+    "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/PlanTab.css": 12,
+    "taxonomy-editor/src/renderer/components/debate-diagnostics/window/overview-tabs/ArgumentNetworkTab.css": 9,
+    "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/CommitmentsPanel.css": 3,
+    "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/INodeRow.css": 3,
+    "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/ModeratorTab.css": 4,
+    "taxonomy-editor/src/renderer/components/debate-workspace/DebateWorkspace.css": 13,
+    "taxonomy-editor/src/renderer/components/debate-workspace/PerspectiveCard.css": 6,
+    "taxonomy-editor/src/renderer/components/debate-workspace/StatementCard.css": 24,
+    "taxonomy-editor/src/renderer/components/debate-workspace/StatementHowLayout.css": 3,
+    "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisPanel.css": 1,
+    "taxonomy-editor/src/renderer/components/debate/CruxesTab.css": 5,
+    "taxonomy-editor/src/renderer/components/debate/SituationsTab.css": 1,
+    "taxonomy-editor/src/renderer/components/edge-browser/SearchBar.css": 9,
+    "taxonomy-editor/src/renderer/components/inquiry/InquiryTab.css": 4,
+    "taxonomy-editor/src/renderer/components/navigation/LocationBar.css": 6,
+    "taxonomy-editor/src/renderer/components/opeds/NewOpEdDialog.css": 1,
+    "taxonomy-editor/src/renderer/components/opeds/OpEdReader.css": 1,
+    "taxonomy-editor/src/renderer/components/policy/SourceCard.css": 1,
+    "taxonomy-editor/src/renderer/components/shared/ExternalEmbed.css": 1,
+    "taxonomy-editor/src/renderer/components/shared/ReflectionTagCheck.css": 2,
+    "taxonomy-editor/src/renderer/components/shared/ReflectionsPanel.css": 3,
+    "taxonomy-editor/src/renderer/components/shared/SpeakerIdentity.css": 3,
+    "taxonomy-editor/src/renderer/components/sync/SaveBar.css": 1,
+    "taxonomy-editor/src/renderer/components/sync/SaveConflictBanner.css": 1,
+    "taxonomy-editor/src/renderer/components/taxonomy/GraphAttributesPanel.css": 3,
+    "taxonomy-editor/src/renderer/components/taxonomy/NodeDetail.css": 2,
+    "taxonomy-editor/src/renderer/components/taxonomy/NodeTree.css": 6,
+    "taxonomy-editor/src/renderer/components/taxonomy/PovAboutCard.css": 6,
+    "taxonomy-editor/src/renderer/components/taxonomy/SupersededBanner.css": 1,
+    "taxonomy-editor/src/renderer/data/glossary.json": 10,
+    "taxonomy-editor/src/renderer/styles.css": 36,
+    "taxonomy-editor/src/renderer/topic/campPalette.css": 5,
+    "taxonomy/schemas/edges.schema.json": 1,
+    "taxonomy/schemas/pov-taxonomy.schema.json": 14,
+    "taxonomy/schemas/topic.schema.json": 1
+  },
+  "countRule": "one match per text span; overlapping alternatives/ID-prefix matches are counted once",
   "exclusions": [
-    "tests/",
-    "docs/",
-    "lib/debate/promptParity/",
-    "lib/topic/builtin-ai-manifest.json",
-    "/__tests__/",
-    "/fixtures/",
-    "/snapshots/"
+    {
+      "prefix": "tests/",
+      "reason": "tests are verification code and fixtures, not shipped content"
+    },
+    {
+      "segment": "tests",
+      "reason": "nested test directories are verification code, not shipped content"
+    },
+    {
+      "prefix": "docs/",
+      "reason": "documentation is not shipped product content inventory"
+    },
+    {
+      "segment": "docs",
+      "reason": "nested documentation directories are not shipped product content inventory"
+    },
+    {
+      "prefix": "lib/debate/promptParity/",
+      "reason": "prompt parity fixtures are comparison data, not shipped content"
+    },
+    {
+      "prefix": "lib/debate/exp-1438-results/",
+      "reason": "saved experiment output is research evidence, not shipped content"
+    },
+    {
+      "prefix": "lib/debate/calibration/",
+      "reason": "calibration run logs and per-user records are runtime evidence, not shipped content"
+    },
+    {
+      "prefix": "lib/entities/aliasPolicyFixtures.json",
+      "reason": "entity alias fixture data is test evidence, not shipped content"
+    },
+    {
+      "prefix": "scripts/archive/",
+      "reason": "archived run/lineage reports are runtime evidence, not shipped content"
+    },
+    {
+      "segment": "__fixtures__",
+      "reason": "fixture directories are test data, not shipped content"
+    },
+    {
+      "segment": "fixtures",
+      "reason": "fixture directories are test data, not shipped content"
+    },
+    {
+      "segment": "__snapshots__",
+      "reason": "snapshot directories are test artifacts, not shipped content"
+    },
+    {
+      "segment": "snapshots",
+      "reason": "snapshot directories are test artifacts, not shipped content"
+    },
+    {
+      "prefix": "scripts/data-mutations/",
+      "reason": "frozen records of past data changes are audit artifacts, not shipped content"
+    },
+    {
+      "exact": "scripts/TalmudicDebate/Log-From-Run-TalmudicDebate.txt",
+      "reason": "the Talmudic debate run log is runtime evidence, not shipped content"
+    },
+    {
+      "prefix": "lib/topic/builtin-ai-manifest.json",
+      "reason": "the manifest is the vocabulary source itself"
+    }
+  ],
+  "roots": [
+    "lib",
+    "scripts",
+    "taxonomy-editor/src",
+    "summary-viewer/src",
+    "workflow-app",
+    "taxonomy/schemas"
+  ],
+  "registries": [
+    "package.json",
+    "pnpm-workspace.yaml",
+    "ai-models.json",
+    "ai-usages.json"
   ]
 }
