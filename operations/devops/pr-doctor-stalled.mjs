@@ -28,13 +28,13 @@ export function easternDayHour(nowMs) {
   return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) };
 }
 
-/** PURE. Is something still to be sent today? */
+/** PURE. Is something still to be sent or read today? */
 export function digestDue(state, nowMs) {
   const { day, hour } = easternDayHour(nowMs);
   if (hour < DIGEST_HOUR_ET) return false;
   if (state?.day !== day) return true;
   if (state.tries >= MAX_DIGEST_TRIES) return false;
-  return !(state.listed && !state.pending.length);
+  return !(state.listed && !state.pending.length && !state.unread.length);
 }
 
 /** PURE. The history the list reads: every page when pr-facts had to fetch them, else the one page every rule reads. */
@@ -51,7 +51,7 @@ export function lastActivity(facts) {
   return { atMs: known.length ? Math.max(...known) : null, pushKnown: Number.isFinite(pushMs), incomplete: !!facts.historyIncomplete };
 }
 
-/** PURE. What the merge gate still wants at this head: { missing: [role], changes: [role], notes: [fixed words] }. SO first, Tech Lead last. */
+/** PURE. What the merge gate still wants at this head: { missing: [role], changes: [role], notes: [codes] }. SO first, Tech Lead last. */
 export function reviewState(facts) {
   const rr = historyOf(facts);
   const login = rr.reviewerAppLogin;
@@ -68,8 +68,8 @@ export function reviewState(facts) {
   const missing = new Set();
   const notes = [];
   const rq = requiresVerdict({ reviews, headSha: rr.headSha, reviewerAppLogin: login, description: facts.body ?? '' });
-  for (const r of rq.missing) missing.add(r);
-  if (rq.unknown.length) notes.push('unrecognised Requires line');
+  for (const r of rq.missing) missing.add(knownRole(r));
+  if (rq.unknown.length) notes.push('requires-unrecognised');
   const tier = parseTier(facts.body ?? '') ?? 'T1';
   if (tier === 'T2') {
     if (!has('Second Opinion') && !has('PI via ticket')) missing.add('Second Opinion');
@@ -78,102 +78,120 @@ export function reviewState(facts) {
   const failed = facts.mergeApproval?.failedRules ?? [];
   if (failed.includes('A gate-files') && !has('Tech Lead') && !has('Security')) missing.add('Security');
   if (failed.includes('D design-gate')) missing.add('Design');
-  if (facts.historyIncomplete) notes.push('reviews beyond the first page not read');
-  if (!facts.mergeApproval?.readable) notes.push('merge-approval unreadable');
-  else if (facts.mergeApproval.state === 'missing') notes.push('merge-approval has not run');
+  if (!facts.mergeApproval?.readable) notes.push('approval-unreadable');
+  else if (facts.mergeApproval.state === 'missing') notes.push('approval-missing');
   for (const c of changes) missing.delete(c);   // a standing request is the owner's move, not a missing review
   const rank = (r) => (r === 'Second Opinion' ? 0 : r === 'Tech Lead' ? 2 : 1);
   return { missing: [...missing].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)), changes: [...new Set(changes)].sort(), notes };
 }
 
 const HOLD_LABELS = ['consult-hold', 'no-auto-enqueue', 'awaiting-pi', 'joint-gv'];
-const ROLE_WORDS = ['Second Opinion', 'Tech Lead', 'Quality', 'Security', 'Design', 'PI via ticket'];
+const ROLE_WORDS = ['Second Opinion', 'Tech Lead', 'Quality', 'Security', 'Design', 'PI via ticket', 'a T1 reviewer', 'a maintainer', 'an unrecognised role'];
 /** PURE. A role name from the fixed list, never the text somebody typed. */
 function knownRole(role) { return ROLE_WORDS.find((k) => normalizeRole(k) === normalizeRole(role)) ?? 'an unrecognised role'; }
 
-/** PURE. Who this PR waits on, in fixed words. `owner` is a collaborator label from the sweep, or null. */
-export function waitsOn(item, owner) {
-  const who = owner ? `owner ${owner}` : 'owner unknown';
+const NOTE_WORDS = { 'requires-unrecognised': 'unrecognised Requires line', 'approval-unreadable': 'merge-approval unreadable', 'approval-missing': 'merge-approval has not run' };
+const FLAGS = ['draft', 'held', 'conflict', 'red', 'push-unknown', 'incomplete', 'unreadable', 'active'];
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/**
+ * PURE. One stalled PR as the ledger keeps it: numbers, a collaborator id and words from fixed lists, never PR text. So an entry that could
+ * not be delivered is sent later as it was, and a tampered ledger cannot put words into a ping.
+ */
+export function entryOf(item, nowMs, owner = null) {
+  const base = { pr: item.number, hours: null, flags: item.draft ? ['draft'] : [], changes: [], missing: [], notes: [], owner: null };
+  if (!item.ok) return { ...base, flags: [...base.flags, 'unreadable'] };
+  const { facts } = item;
+  const { atMs, pushKnown, incomplete } = lastActivity(facts);
+  const s = reviewState(facts);
+  const flags = [
+    facts.isDraft ? 'draft' : null, HOLD_LABELS.some((l) => facts.labels?.includes(l)) ? 'held' : null, facts.isConflicting ? 'conflict' : null,
+    item.blocker?.class === 'required-check-failed' ? 'red' : null, pushKnown ? null : 'push-unknown', incomplete ? 'incomplete' : null,
+  ].filter(Boolean);
+  return { ...base, hours: atMs == null ? null : Math.max(0, Math.floor((nowMs - atMs) / 3600000)), flags, changes: s.changes, missing: s.missing, notes: s.notes, owner: UUID.test(owner ?? '') ? owner : null };
+}
+
+/** PURE. Does this entry belong on the list? Unreadable or incomplete always does; else only when nothing moved for STALL_HOURS. */
+export const isStalled = (e) => e.flags.includes('unreadable') || e.flags.includes('incomplete') || e.hours == null || e.hours >= STALL_HOURS;
+
+/** PURE. An entry's line. `names` maps a collaborator id to its name. */
+export function entryText(e, names = {}) {
+  const has = (f) => e.flags.includes(f);
+  if (has('unreadable')) return `#${e.pr}${has('draft') ? ' draft' : ''}: could not be read`;
+  const who = e.owner ? `owner ${names[e.owner] ?? e.owner}` : 'owner unknown';
   const parts = [];
-  if (item.facts.isConflicting) parts.push(`merge conflict (${who})`);
-  const s = reviewState(item.facts);
-  if (s.changes.length) parts.push(`changes requested by ${s.changes.join(', ')} (${who})`);
-  if (item.blocker?.class === 'required-check-failed') parts.push(`red required check (${who})`);
-  if (s.missing.length) parts.push(`review from ${s.missing.join(', ')}`);
+  if (has('conflict')) parts.push(`merge conflict (${who})`);
+  if (e.changes.length) parts.push(`changes requested by ${e.changes.join(', ')} (${who})`);
+  if (has('red')) parts.push(`red required check (${who})`);
+  if (e.missing.length) parts.push(`review from ${e.missing.join(', ')}`);
   if (!parts.length) parts.push(who);
-  return [...parts, ...s.notes].join('; ');
+  const marks = ['draft', 'held'].filter(has);
+  const age = e.hours == null ? 'age unknown' : has('push-unknown') ? `no review for ${e.hours} h` : `${e.hours} h`;
+  const doubt = [has('push-unknown') ? 'push time unknown' : null, has('incomplete') ? 'history incomplete' : null].filter(Boolean);
+  return `#${e.pr} ${age}${marks.length ? ` [${marks.join(', ')}]` : ''}: ${[...parts, ...e.notes.map((n) => NOTE_WORDS[n])].join('; ')}${doubt.length ? ` (${doubt.join('; ')})` : ''}`;
 }
 
 /**
- * PURE. Every stalled PR as { pr, hours, text }. A PR whose facts could not be read, or whose history is incomplete, is listed, never dropped.
- * `items`: the sweep's results ({ ok, number, draft, facts, blocker }); `ownerLabel(number)`: a collaborator label or null.
+ * PURE. The list after this run's reads. An entry not yet confirmed delivered keeps the day it was first listed and, when the PR is no
+ * longer stalled or is closed, what it said then. `entries` are the stalled ones read this run, `unread` the PRs there was no time for,
+ * `open` the open PR numbers (null when the list was not read).
  */
-export function stalledEntries(items, nowMs, { ownerLabel = () => null } = {}) {
-  const out = [];
-  for (const it of [...items].sort((a, b) => a.number - b.number)) {
-    if (!it.ok) { out.push({ pr: it.number, hours: null, text: `#${it.number}${it.draft ? ' draft' : ''}: could not be read` }); continue; }
-    const { atMs, pushKnown, incomplete } = lastActivity(it.facts);
-    const hours = atMs == null ? null : Math.max(0, Math.floor((nowMs - atMs) / 3600000));
-    if (hours != null && hours < STALL_HOURS && !incomplete) continue;
-    const marks = [it.facts.isDraft ? 'draft' : null, HOLD_LABELS.some((l) => it.facts.labels?.includes(l)) ? 'held' : null].filter(Boolean);
-    const age = hours == null ? 'age unknown' : pushKnown ? `${hours} h` : `no review for ${hours} h`;
-    const doubt = [pushKnown ? null : 'push time unknown', incomplete ? 'history incomplete' : null].filter(Boolean);
-    out.push({ pr: it.number, hours, text: `#${it.number} ${age}${marks.length ? ` [${marks.join(', ')}]` : ''}: ${waitsOn(it, ownerLabel(it.number))}${doubt.length ? ` (${doubt.join('; ')})` : ''}` });
-  }
-  return out;
-}
-
-/**
- * PURE. Today's work: what an earlier run did not get confirmed, plus (once a day) today's stalled PRs. An undelivered PR keeps the day it
- * was first listed, across midnight and restarts, until a send of it is confirmed.
- */
-export function planDigest(state, entries, nowMs) {
+export function planDigest(state, { entries, unread, open }, nowMs) {
   const { day } = easternDayHour(nowMs);
-  const today = state?.day === day;
-  if (today && state.listed) return { day, pending: state.pending, sent: state.sent, tries: state.tries };
-  const pending = [...(state?.pending ?? [])];
-  const have = new Set(pending.map((p) => p.pr));
-  for (const e of entries) if (!have.has(e.pr)) pending.push({ pr: e.pr, day, hours: e.hours });
-  return { day, pending, sent: 0, tries: today ? state.tries : 0 };
+  const same = state?.day === day;
+  const now = new Map(entries.map((e) => [e.pr, e]));
+  const left = (state?.pending ?? []).map((p) => {
+    if (now.has(p.pr)) return { ...now.get(p.pr), day: p.day };
+    return p.day !== day && open?.has(p.pr) && !unread.includes(p.pr) && !p.flags.includes('active') ? { ...p, flags: [...p.flags, 'active'] } : p;
+  });
+  const have = new Set(left.map((p) => p.pr));
+  const fresh = entries.filter((e) => !have.has(e.pr)).map((e) => ({ ...e, day }));
+  return { day, listed: true, pending: [...left, ...fresh], unread, sent: same ? state.sent : 0, tries: same ? state.tries : 0, ...(state?.inflight ? { inflight: true } : {}), ...(same && state.failedDay ? { failedDay: state.failedDay } : {}) };
 }
 
-/**
- * PURE. The messages still to send: [{ prs, body }]. `open` is the set of PR numbers still open, for a carried entry that no longer stalls.
- * Nothing is truncated: more PRs mean more parts.
- */
-export function digestParts(plan, entries, open, { linesPerPart = LINES_PER_PART } = {}) {
-  const now = new Map(entries.map((e) => [e.pr, e]));
+/** PURE. The messages still to send: [{ prs, body }]. Nothing is truncated: more PRs mean more parts. */
+export function digestParts(plan, { open = null, names = {}, linesPerPart = LINES_PER_PART } = {}) {
   const carried = plan.pending.filter((p) => p.day !== plan.day).length;
   const lines = plan.pending.map((p) => {
-    const e = now.get(p.pr);
-    const late = p.day === plan.day ? '' : `first listed ${p.day}, not delivered then`;
-    if (e) return { pr: p.pr, text: late ? `${e.text} (${late})` : e.text };
-    return { pr: p.pr, text: `#${p.pr}${p.hours == null ? '' : ` ${p.hours} h`}: listed ${p.day}, not delivered then; ${open.has(p.pr) ? 'active since' : 'now closed or merged'}` };
+    const late = [
+      p.day !== plan.day ? `first listed ${p.day}, not delivered then` : null,
+      open && !open.has(p.pr) ? 'closed or merged since' : p.flags.includes('active') ? 'active since' : null,
+    ].filter(Boolean);
+    return { pr: p.pr, text: `${entryText(p, names)}${late.length ? ` (${late.join('; ')})` : ''}` };
   });
   const parts = [];
   const total = Math.ceil(lines.length / linesPerPart);
   for (let i = 0; i < lines.length; i += linesPerPart) {
     const chunk = lines.slice(i, i + linesPerPart);
-    const head = `PR doctor daily stalled list (t/2999), ${plan.day}${plan.sent ? ', continued' : ''}: ${lines.length} PR(s) with no push and no review for ${STALL_HOURS} h still to report${carried ? ` (${carried} from earlier days)` : ''}${total > 1 ? `, part ${parts.length + 1} of ${total}` : ''}.`;
+    const head = `PR doctor daily stalled list (t/2999), ${plan.day}${plan.sent ? ', continued' : ''}: ${lines.length} PR(s) with no push and no review for ${STALL_HOURS} h still to report${carried ? ` (${carried} from earlier days)` : ''}${total > 1 ? `, part ${parts.length + 1} of ${total}` : ''}.${plan.unread.length ? ` ${plan.unread.length} PR(s) NOT checked yet.` : ''}${plan.inflight ? ' May repeat an earlier message.' : ''}`;
     parts.push({ prs: chunk.map((l) => l.pr), body: [head, ...chunk.map((l) => l.text)].join('\n') });
   }
   return parts;
 }
 
-/** PURE. The `digest` field after this run: what is still unconfirmed, and how many sends today went unconfirmed. */
-export function nextDigestState(plan, confirmed, unconfirmed = 0) {
-  const done = new Set(confirmed);
-  return { day: plan.day, listed: true, pending: plan.pending.filter((p) => !done.has(p.pr)), sent: plan.sent + done.size, tries: plan.tries + unconfirmed };
+/** PURE. The state to save BEFORE a send: if the run dies, the send counts as an unconfirmed try and its message is marked a possible repeat. */
+export const beforeSend = (state) => ({ ...state, inflight: true, tries: state.tries + 1 });
+
+/** PURE. The state to save after a send; only a confirmed one removes its entries and gives the try back. */
+export function afterSend(state, prs, confirmed) {
+  const { inflight, ...rest } = state;
+  if (!confirmed) return rest;
+  const done = new Set(prs);
+  return { ...rest, pending: rest.pending.filter((p) => !done.has(p.pr)), sent: rest.sent + prs.length, tries: rest.tries - 1 };
 }
 
-/** PURE. The ledger is untrusted input: null when the `digest` field has the expected shape. No text is stored, so none can be injected. */
+/** PURE. The ledger is untrusted input: null when the `digest` field has the expected shape. Every word in it must be from a fixed list. */
 export function digestProblem(d) {
   if (d === undefined) return null;
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
   const count = (n) => Number.isInteger(n) && n >= 0;
+  const pr = (n) => Number.isInteger(n) && n > 0;
+  const list = (a, ok) => Array.isArray(a) && a.length <= 500 && a.every(ok);
+  const from = (words) => (w) => words.includes(w);
   if (!d || typeof d !== 'object' || Array.isArray(d)) return 'digest is not an object';
-  if (!DAY.test(d.day ?? '') || typeof d.listed !== 'boolean' || !count(d.sent) || !count(d.tries)) return 'digest has an unexpected shape';
+  if (!DAY.test(d.day ?? '') || typeof d.listed !== 'boolean' || !count(d.sent) || !count(d.tries) || !list(d.unread, pr)) return 'digest has an unexpected shape';
   if (d.failedDay !== undefined && !DAY.test(d.failedDay)) return 'digest has an unexpected shape';
-  if (!Array.isArray(d.pending) || !d.pending.every((p) => p && Number.isInteger(p.pr) && p.pr > 0 && DAY.test(p.day ?? '') && (p.hours === null || count(p.hours)))) return 'digest.pending is not a list of listed PRs';
-  return null;
+  const entry = (p) => p && pr(p.pr) && DAY.test(p.day ?? '') && (p.hours === null || count(p.hours)) && list(p.flags, from(FLAGS)) && list(p.changes, from(ROLE_WORDS))
+    && list(p.missing, from(ROLE_WORDS)) && list(p.notes, from(Object.keys(NOTE_WORDS))) && (p.owner === null || UUID.test(p.owner));
+  return list(d.pending, entry) ? null : 'digest.pending is not a list of stalled entries';
 }

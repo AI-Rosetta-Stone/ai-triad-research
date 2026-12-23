@@ -124,14 +124,14 @@ function makeClient(gh, repo) {
   };
 }
 
-/** Open, non-draft PR numbers with their heads (one paginated call). `includeDrafts` (t/2999, the doctor's stalled list only) keeps drafts, marked `draft`. */
+/** Open, non-draft PR numbers with their heads (one paginated call). `includeDrafts` (t/2999, the stalled list only) keeps drafts, marked `draft`. */
 export function listOpenPrs(repo, { gh = defaultGh, includeDrafts = false } = {}) {
   const c = makeClient(gh, repo);
   let all;
   // t/1831 (Lead p/233#955): the list call is the FIRST gh call of a run; its failure names the stage and the cause (stderr line, status or rate-limit text, exit, redacted, capped by whyOf),
   // not just 'Command failed: gh api ...' (12-10 13:40Z: REFUSED in 0.6 s with calls=0 and no reason).
   try { all = c.paginate('pulls?state=open&per_page=100'); } catch (e) { throw Object.assign(new Error(`list open PRs: ${whyOf(e)}`), { cause: e }); }
-  return { prs: all.filter((p) => includeDrafts || !p.draft).map((p) => ({ number: p.number, headSha: p.head?.sha, headRef: p.head?.ref, ...(includeDrafts ? { draft: !!p.draft } : {}) })), calls: c.state.calls };
+  return { prs: all.filter((p) => includeDrafts || !p.draft).map((p) => ({ number: p.number, headSha: p.head?.sha, headRef: p.head?.ref, ...(includeDrafts ? { draft: !!p.draft, headRepo: p.head?.repo?.full_name ?? null } : {}) })), calls: c.state.calls };
 }
 
 /**
@@ -140,7 +140,7 @@ export function listOpenPrs(repo, { gh = defaultGh, includeDrafts = false } = {}
  *   { ok: false, number, status: 'facts-failed', reason, calls }
  * and never throws for a failed read (a failed read IS the facts-failed result).
  */
-export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleepReal, now = Date.now, stalledFacts = false } = {}) {
+export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleepReal, now = Date.now } = {}) {
   const c = makeClient(gh, repo);
   let step = 'start';
   try {
@@ -222,45 +222,13 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
       times.push(r.submitted_at);
     }
     times.push(headCommitAt ?? full.created_at);
-    const reviewFact = (r) => ({ body: r.body, login: r.user?.login, commitId: r.commit_id, submittedAt: r.submitted_at, state: r.state, authorAssociation: r.author_association });
-    const commentFact = (cm) => ({ body: cm.body, login: cm.user?.login, createdAt: cm.created_at, updatedAt: cm.updated_at, authorAssociation: cm.author_association });
     const roleReview = {
       reviewerAppLogin: REVIEWER_APP_LOGIN,
       headSha: sha,
       lastPushAt: headCommitAt,
-      reviews: reviews.map(reviewFact),
-      comments: comments.map(commentFact),
+      reviews: reviews.map((r) => ({ body: r.body, login: r.user?.login, commitId: r.commit_id, submittedAt: r.submitted_at, state: r.state, authorAssociation: r.author_association })),
+      comments: comments.map((cm) => ({ body: cm.body, login: cm.user?.login, createdAt: cm.created_at, updatedAt: cm.updated_at, authorAssociation: cm.author_association })),
     };
-    // t/2999: what only the stalled list needs. Every other rule keeps the one page above.
-    // pushedAt is GitHub's own record of the branch moving to this head (repository activity, newest first), never a commit date or a
-    // workflow run. A fork, a failed read or a newest entry that is not this head leaves it null, which the list reports as unknown.
-    let pushedAt = null;
-    let stallHistory = null;
-    let historyIncomplete = false;
-    const stallWarnings = [];   // this module has no logger: the sweep writes these as WARN lines
-    if (stalledFacts) {
-      step = 'branch activity (push time)';
-      if (full.head?.repo?.full_name === repo && full.head?.ref) {
-        try {
-          const moves = c.get(`activity?ref=${encodeURIComponent(`refs/heads/${full.head.ref}`)}&per_page=1`);
-          if (moves?.[0]?.after === sha) pushedAt = moves[0].timestamp ?? null;
-        } catch (e) { stallWarnings.push(`push time unknown, branch activity not read: ${whyOf(e, 120)}`); }
-      } else stallWarnings.push('push time unknown: the head branch is not in this repository');
-      if (full.head?.repo?.full_name === repo && !pushedAt && !stallWarnings.length) stallWarnings.push('push time unknown: the newest branch activity is not this head');
-      if (comments.length >= 100 || rawReviews.length >= 100) {
-        step = 'full review history';
-        try {
-          const allReviews = c.paginate(`pulls/${number}/reviews?per_page=100`);
-          const allComments = c.paginate(`issues/${number}/comments?per_page=100`);
-          const carried = await carryApprovalsAsync({
-            reviews: allReviews, headSha: sha, reviewerLogin: REVIEWER_APP_LOGIN,
-            readCommits: async () => commitListOf(c.paginate(`pulls/${number}/commits?per_page=100`)),
-            readCompare: async (base, head) => compareShape(c.get(`compare/${base}...${head}?per_page=${COMPARE_PAGE_SIZE}`)),
-          });
-          stallHistory = { reviews: carried.reviews.map(reviewFact), comments: allComments.map(commentFact) };
-        } catch (e) { historyIncomplete = true; stallWarnings.push(`review history incomplete: ${whyOf(e, 120)}`); }
-      }
-    }
     const lastActivityAt = times.filter(Boolean).sort().at(-1);
 
     // t/2352: the doctor's "approved, green" must agree with the merge-approval check. A read failure is NOT a facts failure (the sweep still does its other work): it is recorded as unreadable and the ready ping is withheld.
@@ -296,7 +264,6 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
       hasApproval,
       roleReview,
       mergeApproval,
-      ...(stalledFacts ? { pushedAt, stallHistory, historyIncomplete, stallWarnings } : {}),   // t/2999
       body: full.body,
       isDependabotAuthor: /dependabot/i.test(full.user?.login ?? ''),
     };
@@ -309,6 +276,40 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
   } catch (e) {
     return { ok: false, number, status: 'facts-failed', reason: `${step}: ${whyOf(e)}`, calls: c.state.calls };
   }
+}
+
+/**
+ * t/2999: what only the stalled list needs, on top of one PR's facts. Returns { pushedAt, stallHistory, historyIncomplete, stallWarnings }.
+ * pushedAt is GitHub's own record of the branch moving to this head (repository activity, newest first), never a commit date or a workflow
+ * run. A fork, a failed read or a newest entry that is not this head leaves it null, which the list reports as unknown. When the one page
+ * of reviews or comments that every rule reads is full, all pages are read into stallHistory. This module has no logger: the caller
+ * writes stallWarnings as WARN lines.
+ */
+export async function stalledExtras(repo, { number, headRef, headRepo }, facts, { gh = defaultGh } = {}) {
+  const c = makeClient(gh, repo);
+  const sha = facts.roleReview?.headSha;
+  const out = { pushedAt: null, stallHistory: null, historyIncomplete: false, stallWarnings: [] };
+  if (headRepo === repo && headRef) {
+    try {
+      const moves = c.get(`activity?ref=${encodeURIComponent(`refs/heads/${headRef}`)}&per_page=1`);
+      if (moves?.[0]?.after === sha) out.pushedAt = moves[0].timestamp ?? null;
+      if (!out.pushedAt) out.stallWarnings.push('push time unknown: the newest branch activity is not this head');
+    } catch (e) { out.stallWarnings.push(`push time unknown, branch activity not read: ${whyOf(e, 120)}`); }
+  } else out.stallWarnings.push('push time unknown: the head branch is not in this repository');
+  if ((facts.roleReview?.comments?.length ?? 0) >= 100 || (facts.roleReview?.reviews?.length ?? 0) >= 100) {
+    try {
+      const carried = await carryApprovalsAsync({
+        reviews: c.paginate(`pulls/${number}/reviews?per_page=100`), headSha: sha, reviewerLogin: REVIEWER_APP_LOGIN,
+        readCommits: async () => commitListOf(c.paginate(`pulls/${number}/commits?per_page=100`)),
+        readCompare: async (base, head) => compareShape(c.get(`compare/${base}...${head}?per_page=${COMPARE_PAGE_SIZE}`)),
+      });
+      out.stallHistory = {
+        reviews: carried.reviews.map((r) => ({ body: r.body, login: r.user?.login, commitId: r.commit_id, submittedAt: r.submitted_at, state: r.state, authorAssociation: r.author_association })),
+        comments: c.paginate(`issues/${number}/comments?per_page=100`).map((cm) => ({ body: cm.body, login: cm.user?.login, createdAt: cm.created_at, updatedAt: cm.updated_at, authorAssociation: cm.author_association })),
+      };
+    } catch (e) { out.historyIncomplete = true; out.stallWarnings.push(`review history incomplete: ${whyOf(e, 120)}`); }
+  }
+  return out;
 }
 
 /**
@@ -343,16 +344,15 @@ export async function classifyPr(repo, number, opts = {}) {
  * `budget` (optional async function (need) => void) is called once with the estimated call count and may throw to refuse.
  */
 export async function sweepFacts(repo, opts = {}) {
-  const { gh = defaultGh, budget = null, estimatePerPr = 12, now = Date.now, runBudgetMin = RUN_BUDGET_MIN, includeDrafts = false } = opts;
+  const { gh = defaultGh, budget = null, estimatePerPr = 12, now = Date.now, runBudgetMin = RUN_BUDGET_MIN } = opts;
   const deadline = runDeadlineMs(now(), runBudgetMin);   // t/1740: validated here, before any call
-  const listed = listOpenPrs(repo, { gh, includeDrafts });
-  if (budget) await budget(listed.calls + listed.prs.length * (estimatePerPr + (includeDrafts ? 2 : 0)));   // t/2999: the push time and any extra history
+  const listed = listOpenPrs(repo, { gh });
+  if (budget) await budget(listed.calls + listed.prs.length * estimatePerPr);
   const results = [];
   const unread = [];
   for (const p of listed.prs) {
     if (now() >= deadline) { unread.push(p.number); continue; }   // the run budget is spent: this PR is NOT read
-    const r = await classifyPr(repo, p.number, includeDrafts ? { ...opts, stalledFacts: true } : opts);
-    results.push(includeDrafts ? { ...r, draft: p.draft } : r);
+    results.push(await classifyPr(repo, p.number, opts));
   }
   const total = results.reduce((a, r) => a + (r.ok ? r.meta.calls : r.calls), listed.calls);
   return { results, unread, calls: { list: listed.calls, perPr: Object.fromEntries(results.map((r) => [r.number, r.ok ? r.meta.calls : r.calls])), total } };

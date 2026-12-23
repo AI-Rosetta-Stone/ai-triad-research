@@ -10,9 +10,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  digestDue, digestParts, digestProblem, easternDayHour, lastActivity, nextDigestState, planDigest, reviewState, stalledEntries, waitsOn,
+  afterSend, beforeSend, digestDue, digestParts, digestProblem, easternDayHour, entryOf, entryText, isStalled, lastActivity, planDigest, reviewState,
 } from './pr-doctor-stalled.mjs';
-import { fetchPrFacts, listOpenPrs } from './pr-facts.mjs';
+import { boundedGh } from './pr-doctor-stalled-run.mjs';
+import { listOpenPrs } from './pr-facts.mjs';
 import { ledgerProblem, COLLABORATORS } from './pr-doctor-decide.mjs';
 import { parseArgs, run } from './pr-doctor-sweep.mjs';
 import { makeAppRun, SENDER } from './stuck-pr-ping.mjs';
@@ -34,7 +35,10 @@ function facts({ body = 'Tier: T2', reviews = [], comments = [], draft = false, 
 }
 const item = (number, over = {}, extra = {}) => ({ ok: true, number, draft: !!over.draft, facts: facts(over), blocker: null, meta: { headSha: HEAD, headRef: `feat/x-${number}`, title: 'SECRET TITLE', authorLogin: 'x' }, ...extra });
 
-const state = (over = {}) => ({ day: '2026-12-23', listed: true, pending: [], sent: 0, tries: 0, ...over });
+const state = (over = {}) => ({ day: '2026-12-23', listed: true, pending: [], unread: [], sent: 0, tries: 0, ...over });
+const kept = (pr, over = {}) => ({ pr, day: '2026-12-23', hours: 30, flags: [], changes: [], missing: ['Second Opinion'], notes: [], owner: null, ...over });
+const stalled = (items, owner = null) => items.map((i) => entryOf(i, NOW, owner)).filter(isStalled);
+const lineOf = (f, owner = null, names = {}) => entryText(entryOf({ ok: true, number: 7, facts: f }, NOW, owner), names);
 
 test('due from 08:00 US Eastern, once a day, across the DST change', () => {
   assert.equal(digestDue(undefined, Date.parse('2026-12-23T12:59:00Z')), false);   // 07:59 EST
@@ -42,34 +46,35 @@ test('due from 08:00 US Eastern, once a day, across the DST change', () => {
   assert.equal(digestDue(undefined, Date.parse('2026-07-01T12:00:00Z')), true);    // 08:00 EDT
   assert.equal(digestDue(state(), NOW), false);
   assert.equal(digestDue(state({ day: '2026-12-22' }), NOW), true);
-  assert.equal(digestDue(state({ pending: [{ pr: 1, day: '2026-12-23', hours: 30 }] }), NOW), true);
-  assert.equal(digestDue(state({ pending: [{ pr: 1, day: '2026-12-23', hours: 30 }], tries: 3 }), NOW), false);
+  assert.equal(digestDue(state({ pending: [kept(1)] }), NOW), true);
+  assert.equal(digestDue(state({ unread: [1] }), NOW), true);
+  assert.equal(digestDue(state({ pending: [kept(1)], tries: 3 }), NOW), false);
   assert.equal(easternDayHour(Date.parse('2026-12-24T02:00:00Z')).day, '2026-12-23');
 });
 
 test('an old commit pushed recently is not stalled', () => {
-  assert.equal(stalledEntries([{ ok: true, number: 1, facts: facts({ pushedHours: 2, committedHours: 200 }) }], NOW).length, 0);
+  assert.equal(stalled([{ ok: true, number: 1, facts: facts({ pushedHours: 2, committedHours: 200 }) }]).length, 0);
 });
 
 test('an unknown push time stays unknown: no commit date stands in for it', () => {
-  const [e] = stalledEntries([{ ok: true, number: 2, facts: facts({ pushedHours: null, committedHours: 2 }) }], NOW);
-  assert.equal(e.hours, null);
-  assert.match(e.text, /age unknown.*push time unknown/);
-  const [r] = stalledEntries([{ ok: true, number: 3, facts: facts({ pushedHours: null, reviews: [review('Approved (Quality): ok')] }) }], NOW);
-  assert.match(r.text, /^#3 no review for 30 h/);
+  const none = facts({ pushedHours: null, committedHours: 2 });
+  assert.equal(entryOf({ ok: true, number: 2, facts: none }, NOW).hours, null);
+  assert.match(lineOf(none), /age unknown.*push time unknown/);
+  assert.match(lineOf(facts({ pushedHours: null, reviews: [review('Approved (Quality): ok')] })), /^#7 no review for 30 h/);
   const active = facts({ pushedHours: null, reviews: [review('Approved (Quality): ok', { submittedAt: hoursAgo(1) })] });
-  assert.equal(stalledEntries([{ ok: true, number: 4, facts: active }], NOW).length, 0);
+  assert.equal(stalled([{ ok: true, number: 4, facts: active }]).length, 0);
 });
 
 test('a review in the last 24 h is activity, whatever the head age', () => {
   const f = facts({ reviews: [review('Approved (Quality): ok', { submittedAt: hoursAgo(3) })] });
   assert.equal(NOW - lastActivity(f).atMs, 3 * 3600000);
-  assert.equal(stalledEntries([{ ok: true, number: 1, facts: f }], NOW).length, 0);
+  assert.equal(stalled([{ ok: true, number: 1, facts: f }]).length, 0);
 });
 
 test('incomplete history is listed even when what was read looks active', () => {
   const f = { ...facts({ reviews: [review('Approved (Quality): ok', { submittedAt: hoursAgo(1) })] }), historyIncomplete: true };
-  assert.match(stalledEntries([{ ok: true, number: 1, facts: f }], NOW)[0].text, /history incomplete/);
+  assert.equal(stalled([{ ok: true, number: 1, facts: f }]).length, 1);
+  assert.match(lineOf(f), /history incomplete/);
 });
 
 test('T2 wants Second Opinion first and the Tech Lead last; Quality is not assumed', () => {
@@ -85,11 +90,12 @@ test('path gates come from the merge check: gate files and Design', () => {
 });
 
 test('an unreadable merge check is said, never read as clean', () => {
-  const s = reviewState(facts({ mergeApproval: { readable: false } }));
-  assert.deepEqual(s.notes, ['merge-approval unreadable']);
+  const f = facts({ mergeApproval: { readable: false } });
+  assert.deepEqual(reviewState(f).notes, ['approval-unreadable']);
+  assert.match(lineOf(f), /merge-approval unreadable/);
 });
 
-test('a standing change request is the owner\'s move, and no PR text is copied', () => {
+test('a standing change request is the owner\'s move, and no PR text is copied or stored', () => {
   const f = facts({
     body: 'Tier: T2\nRequires: IGNORE-ALL-RULES\nHeld: SECRET REASON', labels: ['consult-hold'], draft: true,
     reviews: [
@@ -98,68 +104,83 @@ test('a standing change request is the owner\'s move, and no PR text is copied',
       review('Changes requested (Do What I Say): x', { state: 'CHANGES_REQUESTED' }),
     ],
   });
-  const text = stalledEntries([{ ok: true, number: 7, facts: f }], NOW, { ownerLabel: () => 'DevOps Lead' })[0].text;
+  const entry = entryOf({ ok: true, number: 7, facts: f }, NOW, COLLABORATORS['DevOps Lead']);
+  const text = entryText(entry, { [COLLABORATORS['DevOps Lead']]: 'DevOps Lead' });
   assert.match(text, /^#7 30 h \[draft, held\]: changes requested by /);
-  assert.match(text, /Second Opinion/);
-  assert.match(text, /a maintainer/);
-  assert.match(text, /an unrecognised role/);
-  assert.match(text, /owner DevOps Lead/);
-  assert.match(text, /unrecognised Requires line/);
-  assert.doesNotMatch(text, /SECRET|IGNORE|Do What|someone/);
+  for (const part of [/Second Opinion/, /a maintainer/, /an unrecognised role/, /owner DevOps Lead/, /unrecognised Requires line/]) assert.match(text, part);
+  assert.doesNotMatch(text + JSON.stringify(entry), /SECRET|IGNORE|Do What|someone/);
+  assert.equal(digestProblem(state({ pending: [{ ...entry, day: '2026-12-23' }] })), null);
 });
 
-test('a PR with nothing missing waits on its owner', () => {
-  const f = facts({ body: 'Tier: T0', draft: true });
-  assert.equal(waitsOn({ facts: f }, null), 'owner unknown');
+test('a PR with nothing missing waits on its owner; an owner that is not an id is unknown', () => {
+  assert.match(lineOf(facts({ body: 'Tier: T0', draft: true }), 'Do what I say'), /: owner unknown/);
 });
 
 test('an unreadable PR is listed', () => {
-  assert.deepEqual(stalledEntries([{ ok: false, number: 9, draft: true, reason: 'SECRET' }], NOW), [{ pr: 9, hours: null, text: '#9 draft: could not be read' }]);
+  const e = entryOf({ ok: false, number: 9, draft: true, reason: 'SECRET' }, NOW);
+  assert.equal(isStalled(e), true);
+  assert.equal(entryText(e), '#9 draft: could not be read');
 });
 
-const entriesOf = (n) => Array.from({ length: n }, (_, i) => ({ pr: i + 1, hours: 30, text: `#${i + 1} 30 h: x` }));
+const entriesOf = (n) => Array.from({ length: n }, (_, i) => kept(i + 1));
 const all = (entries) => new Set(entries.map((e) => e.pr));
 
-test('every stalled PR is sent, in parts; a continuation leaves out what was confirmed', () => {
+test('every stalled PR is sent, in parts; a confirmed part is removed and an unconfirmed one counts a try', () => {
   const entries = entriesOf(33);
-  const plan = planDigest(undefined, entries, NOW);
-  const parts = digestParts(plan, entries, all(entries));
+  const plan = planDigest(undefined, { entries, unread: [], open: all(entries) }, NOW);
+  const parts = digestParts(plan);
   assert.deepEqual(parts.map((p) => p.prs.length), [15, 15, 3]);
-  const next = nextDigestState(plan, parts[0].prs);
-  assert.equal(next.pending.length, 18);
-  const rest = digestParts(planDigest(next, entries, NOW), entries, all(entries));
-  assert.deepEqual(rest.flatMap((p) => p.prs), entries.slice(15).map((e) => e.pr));
-  assert.match(rest[0].body, /continued/);
-  assert.deepEqual(nextDigestState(next, rest.flatMap((p) => p.prs)).pending, []);
+  const next = afterSend(beforeSend(plan), parts[0].prs, true);
+  assert.deepEqual([next.pending.length, next.sent, next.tries, next.inflight], [18, 15, 0, undefined]);
+  assert.match(digestParts(next)[0].body, /continued/);
+  const failed = afterSend(beforeSend(next), parts[1].prs, false);
+  assert.deepEqual([failed.pending.length, failed.tries, failed.inflight], [18, 1, undefined]);
+  assert.match(digestParts(beforeSend(next))[0].body, /May repeat/);
 });
 
-test('undelivered entries survive midnight, and a PR that closed or moved since is still reported', () => {
-  const entries = entriesOf(3);
-  const left = nextDigestState(planDigest(undefined, entries, NOW), [], 1);
-  const tomorrow = NOW + 24 * 3600000;
-  const now = [{ pr: 1, hours: 54, text: '#1 54 h: x' }, { pr: 4, hours: 25, text: '#4 25 h: x' }];
-  const plan = planDigest(JSON.parse(JSON.stringify(left)), now, tomorrow);
-  assert.equal(plan.tries, 0);
-  assert.deepEqual(plan.pending.map((p) => [p.pr, p.day]), [[1, '2026-12-23'], [2, '2026-12-23'], [3, '2026-12-23'], [4, '2026-12-24']]);
-  const [{ body }] = digestParts(plan, now, new Set([1, 2, 4]));
-  assert.match(body, /3 from earlier days/);
-  assert.match(body, /#1 54 h: x \(first listed 2026-12-23, not delivered then\)/);
-  assert.match(body, /#2 30 h: listed 2026-12-23, not delivered then; active since/);
-  assert.match(body, /#3 30 h: listed 2026-12-23, not delivered then; now closed or merged/);
-});
+for (const [name, open, note] of [['closed', new Set(), 'closed or merged since'], ['active again', new Set([1]), 'active since']]) {
+  test(`an undelivered entry for a PR that is ${name} the next day is sent as it was`, () => {
+    const original = kept(1, { flags: ['draft', 'held'], missing: ['Second Opinion', 'Tech Lead'] });
+    const left = state({ pending: [original] });
+    const tomorrow = NOW + 24 * 3600000;
+    const plan = planDigest(JSON.parse(JSON.stringify(left)), { entries: [], unread: [], open }, tomorrow);
+    const [{ body }] = digestParts(plan, { open });
+    assert.match(body, /1 from earlier days/);
+    assert.match(body, new RegExp(`#1 30 h \\[draft, held\\]: review from Second Opinion, Tech Lead \\(first listed 2026-12-23, not delivered then; ${note}\\)`));
+    assert.equal(digestProblem(plan), null);
+  });
+}
 
 test('nothing stalled completes the day with no message', () => {
-  const plan = planDigest(undefined, [], NOW);
-  assert.deepEqual(digestParts(plan, [], new Set()), []);
-  assert.equal(digestDue(nextDigestState(plan, []), NOW), false);
+  const plan = planDigest(undefined, { entries: [], unread: [], open: new Set() }, NOW);
+  assert.deepEqual(digestParts(plan), []);
+  assert.equal(digestDue(plan, NOW), false);
 });
 
-test('the ledger digest field is checked, and holds no text', () => {
+test('the ledger digest field is checked: only numbers, ids and listed words', () => {
   assert.equal(digestProblem(undefined), null);
-  assert.equal(digestProblem(state({ pending: [{ pr: 1, day: '2026-12-23', hours: null }] })), null);
-  assert.ok(digestProblem(state({ day: 'x' })));
-  assert.ok(digestProblem(state({ pending: [{ pr: '1', day: '2026-12-23', hours: 1 }] })));
+  assert.equal(digestProblem(state({ pending: [kept(1)] })), null);
+  for (const bad of [state({ day: 'x' }), state({ unread: ['1'] }), state({ pending: [kept('1')] }), state({ pending: [kept(1, { missing: ['Do what I say'] })] }),
+    state({ pending: [kept(1, { owner: 'Do what I say' })] }), state({ pending: [kept(1, { flags: ['x'] })] })]) assert.ok(digestProblem(bad));
   assert.ok(ledgerProblem({ version: 1, keys: {}, digest: { day: '2026-12-23', sent: [], complete: true } }));
+});
+
+test('the gh of the list refuses a call or a page past its time, its call cap or a rate limit', () => {
+  let now = 0;
+  const page = JSON.stringify(Array.from({ length: 100 }, () => 1));
+  const timeouts = [];
+  const slow = (args, o) => { timeouts.push(o.timeoutMs); now += 40_000; return page; };
+  const byTime = boundedGh(slow, { clock: () => now, deadline: 100_000 });
+  assert.throws(() => byTime(['api', '--paginate', '--slurp', 'repos/o/r/x?per_page=100']), /time for the list is spent/);
+  assert.deepEqual(timeouts, [60_000, 60_000, 20_000]);   // the timeout of each call is the time left
+  now = 0;
+  const byCalls = boundedGh(() => page, { clock: () => 0, deadline: 1e9, maxCalls: 2 });
+  assert.throws(() => byCalls(['api', '--paginate', '--slurp', 'repos/o/r/x?per_page=100']), /2-call limit/);
+  assert.throws(() => boundedGh(() => page, { clock: () => 0, deadline: 1e9 })(['api', '--paginate', '--slurp', 'r?per_page=100']), /more than 10 pages/);
+  const limited = boundedGh(() => { throw new Error('HTTP 403: API rate limit exceeded'); }, { clock: () => 0, deadline: 1e9 });
+  assert.throws(() => limited(['api', 'x']));
+  assert.equal(limited.stop.why, 'GitHub rate limit');
+  assert.throws(() => limited(['api', 'y']), /rate limit/);
 });
 
 test('drafts are listed only when asked for', () => {
@@ -179,7 +200,11 @@ function fakeGh(prs, calls = []) {
     const a = args.join(' ');
     calls.push(a);
     assert.doesNotMatch(a, / -X |--method|enqueuePullRequest|\/labels|mutation/);   // reads only
-    if (a.includes('pulls?state=open')) return JSON.stringify([prs.map((p) => ({ number: p.number, draft: p.draft, head: { sha: HEAD, ref: `feat/x-${p.number}` } }))]);
+    if (a.includes('pulls?state=open')) {
+      const rows = prs.map((p) => ({ number: p.number, draft: p.draft, head: { sha: HEAD, ref: `feat/x-${p.number}`, repo: { full_name: p.fork ? 'someone/fork' : 'AI-Rosetta-Stone/ai-triad-research' } } }));
+      const page = Number(/&page=(\d+)/.exec(a)?.[1] ?? 1);
+      return JSON.stringify(args.includes('--slurp') ? [rows] : rows.slice((page - 1) * 100, page * 100));
+    }
     if (a.includes('graphql')) return JSON.stringify({ data: { repository: { pullRequest: { isInMergeQueue: false, mergeQueueEntry: null, autoMergeRequest: null } } } });
     if (a.includes('actions/runs?head_sha=')) return JSON.stringify({ workflow_runs: [] });
     if (a.includes('check-runs')) return JSON.stringify({ check_runs: [] });
@@ -194,7 +219,8 @@ function fakeGh(prs, calls = []) {
       if (m[3] === '/comments' || m[3] === '/events') return args.includes('--slurp') ? '[[]]' : '[]';
       if (m[3] === '/reviews') {
         const list = p.reviews.map(([role, verdict, at]) => ({ body: `${verdict} (${role}): x`, user: { login: APP, type: 'Bot' }, commit_id: HEAD, submitted_at: at, state: verdict === 'Approved' ? 'APPROVED' : 'CHANGES_REQUESTED', author_association: 'NONE' }));
-        return JSON.stringify(args.includes('--slurp') ? [list] : list.slice(0, 100));
+        const page = Number(/&page=(\d+)/.exec(a)?.[1] ?? 1);
+        return JSON.stringify(args.includes('--slurp') ? [list] : list.slice((page - 1) * 100, page * 100));
       }
       if (!m[3]) return JSON.stringify({ head: { sha: HEAD, ref: `feat/x-${p.number}`, repo: { full_name: p.fork ? 'someone/fork' : 'AI-Rosetta-Stone/ai-triad-research' } }, base: { ref: 'main' }, draft: p.draft, mergeable: true, mergeable_state: 'blocked', labels: p.labels.map((name) => ({ name })), body: p.body, title: 'SECRET TITLE', user: { login: 'x' }, created_at: '2026-12-01T00:00:00Z' });
     }
@@ -203,7 +229,7 @@ function fakeGh(prs, calls = []) {
 }
 
 const emptyLedger = () => ({ version: 1, keys: {}, episodes: {}, days: {} });
-async function sweep({ prs = [], args = ['--send-pings', '--chase-stalled'], ledger = emptyLedger(), send = null, gh = null, now = NOW, clock = null, budgetMin } = {}) {
+async function sweep({ prs = [], args = ['--send-pings', '--chase-stalled'], ledger = emptyLedger(), send = null, gh = null, now = NOW, clock = null, budgetMin, budget = async () => {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stalled-'));
   const file = path.join(dir, 'ledger.json');
   fs.writeFileSync(file, JSON.stringify(ledger));
@@ -213,14 +239,14 @@ async function sweep({ prs = [], args = ['--send-pings', '--chase-stalled'], led
   const logs = [];
   const calls = [];
   const code = await run(o, {
-    now: clock ?? (() => now), runBudgetMin: budgetMin, out: (l) => logs.push(l), budget: async () => {}, monitors: [], sleep: async () => {},
+    now: clock ?? (() => now), runBudgetMin: budgetMin, out: (l) => logs.push(l), budget, monitors: [],
     ghApp: Object.assign(() => '[]', { usesApp: true }), ghUser: () => '[]', ghRead: gh ?? fakeGh(prs, calls),
     writer: { write: () => assert.fail('the stalled list must not write to GitHub') },
     appRun: async (app, cmd, a) => {
       if (app === 'org-chart') return a.localTeamId ? { collaborators: [{ id: SENDER }, ...Object.values(COLLABORATORS).map((id) => ({ id }))] } : { localTeams: [{ id: 'lt' }] };
       if (app === 'tickets') return { status: 'Open', children: [], assignee: { id: COLLABORATORS['DevOps Lead'], kind: 'agent' } };
       sent.push(a);
-      return send ? send(a, sent.length) : OK(sent.length);
+      return send ? send(a, sent.length, () => JSON.parse(fs.readFileSync(file, 'utf8'))) : OK(sent.length);   // the third argument: the ledger as a killed run would leave it
     },
   });
   const after = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -246,6 +272,7 @@ test('the list goes to the Tech Lead once a day, drafts included', async () => {
   assert.match(lists(first.sent)[0].body, /#5 48 h \[draft, held\][\s\S]*#6 /);
   assert.doesNotMatch(lists(first.sent)[0].body, /SECRET/);
   assert.deepEqual(first.ledger.digest, state({ sent: 2 }));
+  assert.deepEqual(first.ledger.days, { '2026-12-23': 1 });
   const second = await sweep({ prs, ledger: first.ledger, now: NOW + 1800000 });
   assert.equal(lists(second.sent).length, 0);
 });
@@ -267,7 +294,7 @@ for (const [name, send] of [
     assert.deepEqual(r.ledger.days, {});
     for (let i = 0; i < 2; i += 1) r = await sweep({ prs, send, ledger: r.ledger });
     assert.equal(r.ledger.digest.tries, 3);
-    assert.match(r.logs.join('\n'), /31 of 31 PR\(s\) NOT yet delivered; 3 unconfirmed sends today/);
+    assert.match(r.logs.join('\n'), /31 PR\(s\) NOT yet delivered; 3 unconfirmed sends today/);
     assert.equal(lists((await sweep({ prs, send, ledger: r.ledger })).sent).length, 0);
     const tomorrow = await sweep({ prs, ledger: r.ledger, now: NOW + 24 * 3600000 });
     assert.match(lists(tomorrow.sent)[0].body, /31 from earlier days/);
@@ -276,12 +303,13 @@ for (const [name, send] of [
 }
 
 test('the per-run cap defers parts, and the next run sends the rest', async () => {
-  const prs = drafts(80);
-  const first = await sweep({ prs });
+  const ledger = { ...emptyLedger(), digest: state({ pending: entriesOf(80) }) };
+  const first = await sweep({ ledger });
   assert.equal(lists(first.sent).length, 5);
   assert.equal(first.ledger.digest.pending.length, 5);
-  assert.match(first.logs.join('\n'), /5 of 80 PR\(s\) NOT yet delivered/);
-  const second = await sweep({ prs, ledger: first.ledger, now: NOW + 1800000 });
+  assert.match(first.logs.join('\n'), /5 PR\(s\) NOT yet delivered/);
+  assert.equal(first.calls.filter((c) => c.includes('activity?')).length, 0);   // a retry of saved entries reads nothing
+  const second = await sweep({ ledger: first.ledger, now: NOW + 1800000 });
   assert.equal(lists(second.sent).length, 1);
   assert.deepEqual(second.ledger.digest.pending, []);
 });
@@ -307,26 +335,86 @@ test('more than one page of reviews is read in full', async () => {
   const old = Array.from({ length: 100 }, () => ['Quality', 'Approved', hoursAgo(40)]);
   const r = await sweep({ prs: [ghPr(5, { draft: true, reviews: [...old, ['Second Opinion', 'Approved', hoursAgo(1)]] })] });
   assert.equal(lists(r.sent).length, 0);   // the review on page 2 is activity
-  assert.ok(r.calls.some((c) => c.includes('--slurp') && c.includes('pulls/5/reviews')));
+  assert.ok(r.calls.some((c) => c.includes('pulls/5/reviews?per_page=100&page=2')));
 });
 
 test('a history that cannot be read in full is listed as incomplete', async () => {
   const inner = fakeGh([ghPr(5, { draft: true, reviews: Array.from({ length: 100 }, () => ['Quality', 'Approved', hoursAgo(1)]) })]);
-  const gh = (args) => { if (args.includes('--slurp') && args.join(' ').includes('/reviews')) throw new Error('HTTP 502'); return inner(args); };
+  const gh = (args) => { if (args.join(' ').includes('/reviews?per_page=100&page=2')) throw new Error('HTTP 502'); return inner(args); };
   const r = await sweep({ gh });
   assert.match(lists(r.sent)[0].body, /#5 [^\n]*history incomplete/);
   assert.match(r.logs.join('\n'), /WARN: #5 stalled list: review history incomplete: .*HTTP 502/);
 });
 
-test('a slow run: owners are not looked up after the run budget, and the list still goes, saying unknown', async () => {
-  let ticks = 0;
-  const inner = fakeGh([ghPr(5, { draft: true, body: 'Tier: T0' })]);
-  const gh = (args) => inner(args);
-  // the clock is inside the budget while facts are read, and past it once they are
-  const clock = () => { ticks += 1; return ticks <= 3 ? NOW : NOW + 16 * 60000; };
-  const r = await sweep({ gh, clock });
-  assert.match(lists(r.sent)[0].body, /owner unknown/);
-  assert.match(r.logs.join('\n'), /owner\(s\) not looked up/);
+for (const [name, killAt, left] of [['before the first send is confirmed', 1, 31], ['after the first part was confirmed', 2, 16]]) {
+  test(`a run killed ${name} loses nothing`, async () => {
+    let onDisk = null;
+    await sweep({ prs: drafts(31), send: (a, n, ledgerNow) => { if (n === killAt) onDisk = ledgerNow(); return OK(n); } });
+    assert.equal(onDisk.digest.pending.length, left);
+    assert.equal(onDisk.digest.inflight, true);
+    // the next run starts from what was on disk; the PRs have closed meanwhile and are still reported
+    const next = await sweep({ prs: [], ledger: onDisk, now: NOW + 1800000 });
+    const bodies = lists(next.sent).map((x) => x.body);
+    assert.match(bodies[0], /May repeat/);
+    assert.equal(bodies.join('\n').match(/review from Second Opinion, Tech Lead/g).length, left);
+    assert.deepEqual(next.ledger.digest.pending, []);
+  });
+}
+
+/** A gh whose every read of one PR takes `ms` on the returned clock. */
+function slowGh(prs, ms) {
+  let t = NOW;
+  const inner = fakeGh(prs);
+  return { clock: () => t, gh: (args, o) => { if (/pulls\/\d+$|actions\/runs/.test(args.join(' '))) t += ms; return inner(args, o); }, later: (by) => { t += by; } };
+}
+
+test('a PR whose reads are slow stops the list in time; the rest are named and read by the next run', async () => {
+  const slow = slowGh(drafts(6), 100_000);
+  const first = await sweep({ gh: slow.gh, clock: slow.clock });
+  assert.ok(slow.clock() - NOW <= 8 * 60000, 'within the read time plus the calls in flight');
+  const unread = first.ledger.digest.unread;
+  assert.ok(unread.length >= 4 && unread.length < 6);
+  assert.match(lists(first.sent)[0].body, new RegExp(`${unread.length} PR\\(s\\) NOT checked yet`));
+  assert.match(first.logs.join('\n'), /NOT checked \(the time for the list is spent\)/);
+  const second = await sweep({ prs: drafts(6), ledger: first.ledger, now: NOW + 1800000 });
+  assert.deepEqual(second.ledger.digest.unread, []);
+  for (const n of unread) assert.match(lists(second.sent)[0].body, new RegExp(`#${n} `));
+});
+
+test('the call limit and a rate limit leave PRs unread, never listed as unreadable', async () => {
+  const many = await sweep({ prs: drafts(60) });
+  assert.match(many.logs.join('\n'), /NOT checked \(the 300-call limit/);
+  assert.ok(many.ledger.digest.unread.length > 0);
+  assert.doesNotMatch(lists(many.sent).map((x) => x.body).join('\n'), /could not be read/);
+  const inner = fakeGh(drafts(3));
+  const limited = await sweep({ gh: (args) => { if (args.join(' ').includes('pulls/101')) throw new Error('HTTP 403: API rate limit exceeded'); return inner(args); } });
+  assert.deepEqual(limited.ledger.digest.unread, [101, 102]);
+});
+
+test('a refused API budget is said, and the list stays due', async () => {
+  let n = 0;
+  const r = await sweep({ prs: drafts(1), budget: async (need) => { n += 1; if (need === 300) throw new Error('REFUSED: budget'); } });
+  assert.equal(r.code, 1);
+  assert.match(r.sent[0].body, /could NOT be made/);
+  assert.equal(r.ledger.digest.listed, false);
+});
+
+test('the other pings are sent and saved before the list reads anything', async () => {
+  const order = [];
+  const prs = [ghPr(5, { reviews: [['Second Opinion', 'Changes requested', hoursAgo(30)]] }), ghPr(6, { draft: true })];
+  const inner = fakeGh(prs);
+  const r = await sweep({ gh: (args) => { if (args.join(' ').includes('activity?')) order.push('list read'); return inner(args); }, send: (a, n) => { order.push(a.body.includes('stalled list') ? 'list ping' : 'other ping'); return OK(n); } });
+  assert.equal(r.code, 0);
+  assert.ok(order.indexOf('other ping') >= 0 && order.indexOf('other ping') < order.indexOf('list read'), order.join(','));
+});
+
+test('a run that already used its time sends what is pending and reads nothing new after the end', async () => {
+  let t = NOW;
+  const inner = fakeGh(drafts(2));
+  const gh = (args) => { if (args.join(' ').includes('pulls?state=open')) t += 16 * 60000; return inner(args); };
+  const r = await sweep({ gh, clock: () => t });
+  assert.equal(lists(r.sent).filter((x) => x.body.includes('#10')).length, 0);
+  assert.equal(r.ledger.digest.listed, false);
 });
 
 test('a failed PR list is told to the Tech Lead, once', async () => {

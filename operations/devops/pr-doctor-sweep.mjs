@@ -7,11 +7,8 @@
 //   node operations/devops/pr-doctor-sweep.mjs [--dry-run] [--send-pings] [--act-classes=rerun] [--repo owner/repo]
 //        [--ledger <path>] [--log <path>] [--init-ledger] [--app-token-env NAME] [--daemon http://127.0.0.1:7420] [--chase-stalled]
 //
-// --chase-stalled (t/2999, D-251; OFF by default, turning it on needs the Tech Lead's go): also reads drafts, and once a day from 08:00
-// US Eastern pings the Tech Lead with every open PR that had no push and no review for 24 h (pr-doctor-stalled.mjs). Drafts reach no other rule.
-// A list message counts as sent only when chat answers with a ping ref and accepted delivery; anything else stays pending in the ledger.
-// Time: the fact reads end at the run budget, owner lookups for the list stop there too (each call at most STALL_CALL_MS), and at most
-// MAX_ACTIONS_PER_RUN sends follow.
+// --chase-stalled (t/2999, D-251; OFF by default, turning it on needs the Tech Lead's go): once a day from 08:00 US Eastern, pings the Tech
+// Lead with every open PR, drafts included, that had no push and no review for 24 h (pr-doctor-stalled-run.mjs, run after everything else).
 //
 // MODES. Default (no flag) is a dry run: nothing is sent, commented or changed; every would-be action is logged. `--send-pings` sends the ping
 // classes (d, e, f) through the local Interweave chat. The one ACTING class left (`rerun`) runs ONLY when named in `--act-classes` (the TL's go);
@@ -37,14 +34,14 @@ import { isGateFile, gateFileChangeVerdict } from './gate-file-change.mjs';
 import { PLATFORM_RE } from './infra-rearm-sweep.mjs';
 import { resolveOwner, citedTickets, makeAppRun, SENDER, DEVOPS_LEAD, trainArea, TRAIN_OWNERS } from './stuck-pr-ping.mjs';
 import {
-  decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, ledgerProblem, recordResults, nextTrainStates, episodesToSee, valveNeedText, MONITOR_OVER_CAP, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
+  decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, MAX_ACTIONS_PER_RUN, ledgerProblem, recordResults, nextTrainStates, episodesToSee, valveNeedText, MONITOR_OVER_CAP, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
 } from './pr-doctor-decide.mjs';
-import { MAX_DIGEST_TRIES, digestDue, digestParts, easternDayHour, nextDigestState, planDigest, stalledEntries } from './pr-doctor-stalled.mjs';
 import { createWriter } from './pr-doctor-gh-write.mjs';
+import { STALL_CALL_MS, runStalledList, tellFailed } from './pr-doctor-stalled-run.mjs';
+import { digestDue } from './pr-doctor-stalled.mjs';
 import { MONITORED_WORKFLOWS, monitorRunOf, planMonitor, applyMonitorPings } from './pr-doctor-monitor.mjs';
-import { ghLimitOptions, runDeadlineMs, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
+import { ghLimitOptions, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
 
-export const STALL_CALL_MS = 30_000;   // t/2999: one chat or ticket call made for the stalled list
 const appData = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'aitriad');
 export const DEFAULT_LEDGER = () => path.join(appData(), 'pr-doctor.json');
 export const DEFAULT_LOG = () => path.join(appData(), 'pr-doctor.log');
@@ -79,7 +76,7 @@ export function makeGh(tokenEnv, env = process.env, exec = execFileSync) {
   // other child process (which inherit process.env) never see it; only the App-token gh calls below carry it, as GH_TOKEN.
   if (tokenEnv && token !== undefined) delete env[tokenEnv];
   return Object.assign(
-    (args) => exec('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env: token ? { ...env, GH_TOKEN: token } : env, ...ghLimitOptions() }),   // t/1740: 60 s per call
+    (args, { timeoutMs } = {}) => exec('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env: token ? { ...env, GH_TOKEN: token } : env, ...ghLimitOptions(), ...(timeoutMs ? { timeout: timeoutMs } : {}) }),   // t/1740: 60 s per call
     { usesApp: !!token },
   );
 }
@@ -193,9 +190,6 @@ export async function run(o, deps = {}) {
   const ghRead = deps.ghRead ?? (appIsUser ? userGh : appGh);
   const writer = deps.writer ?? createWriter({ repo: o.repo, by: DEVOPS_LEAD, ghApp: appIsUser ? userGh : appGh, ghUser: userGh, appIsUser });
   const appRun = deps.appRun ?? makeAppRun(o.daemon);
-  const listRun = deps.appRun ?? makeAppRun(o.daemon, { timeoutMs: STALL_CALL_MS });
-  const clock = deps.now ?? Date.now;
-  const deadline = runDeadlineMs(nowMs, deps.runBudgetMin ?? RUN_BUDGET_MIN);
   const mode = o.dryRun ? 'dry-run' : `${o.sendPings ? 'pings' : 'no-pings'}+act[${[...o.actClasses].join(',') || 'none'}]`;
   const logLines = [];
   const append = (line) => { logLines.push(line); out(line); };
@@ -207,16 +201,7 @@ export async function run(o, deps = {}) {
   const ping = async (to, template, a) => {
     if (o.dryRun || !o.sendPings) { append(`WOULD ping ${to} (${template}): #${a.pr ?? '-'} ${a.class ?? ''}`.trim()); return { ok: true, sent: false }; }
     if (to === SENDER) { append(`skip ping to the sender itself (${template}); chat refuses a send to yourself`); return { ok: true, sent: false }; }
-    try {
-      const list = a.class === 'stalled-list';
-      const reply = await (list ? listRun : appRun)('chat', 'send', { sender: SENDER, to, body: TEMPLATES[template](a) });
-      // t/2999: chat writes the ping even when it cannot deliver it, so a list message is sent only when delivery is confirmed
-      if (list && !(/^p\/\d+#\d+$/.test(reply?.ping ?? '') && reply.delivery?.accepted === true)) {
-        append(`WARN: ping to ${to} (${template}) was not confirmed delivered; it stays pending.`);
-        return { ok: false };
-      }
-      return { ok: true, sent: true };
-    }
+    try { await appRun('chat', 'send', { sender: SENDER, to, body: TEMPLATES[template](a) }); return { ok: true, sent: true }; }
     catch (e) { append(`WARN: ping to ${to} failed (${String(e.message).split('\n')[0].slice(0, 160)}); not recorded, the next run retries.`); return { ok: false }; }
   };
 
@@ -232,21 +217,32 @@ export async function run(o, deps = {}) {
 
   // ---- facts (budget-checked, fail closed per PR) ----
   const budget = deps.budget ?? (async (need) => { const r = checkBudget({ need, rateLimitJson: await readRateLimit() }); if (!r.ok) throw refusalError(r); });
-  // t/2999: the daily list must never fail silently: when the PR list or the run budget fails on a day it is due, say so once.
-  const listDue = !!o.chaseStalled && digestDue(ledger.digest, nowMs);
+  // t/2999: the stalled list's own chat calls: time-bounded, and sent only when chat confirms delivery (it writes a ping even when it cannot).
+  const clock = deps.now ?? Date.now;
+  const listRun = deps.appRun ?? makeAppRun(o.daemon, { timeoutMs: STALL_CALL_MS });
+  const listSend = async (body, need) => {
+    const template = body == null ? 'ping-stalled-failed' : 'ping-stalled';
+    if (o.dryRun || !o.sendPings) { append(`WOULD ping ${COLLABORATORS['Tech Lead']} (${template})`); return false; }
+    try {
+      const reply = await listRun('chat', 'send', { sender: SENDER, to: COLLABORATORS['Tech Lead'], body: TEMPLATES[template]({ body, need }) });
+      if (/^p\/\d+#\d+$/.test(reply?.ping ?? '') && reply.delivery?.accepted === true) { append(`pinged ${COLLABORATORS['Tech Lead']} (${template})`); return true; }
+      append(`WARN: ping (${template}) was not confirmed delivered; it stays pending.`);
+    } catch (e) { append(`WARN: ping (${template}) failed (${String(e.message).split('\n')[0].slice(0, 160)}); it stays pending.`); }
+    return false;
+  };
+  const capLeft = (l, used) => Math.min(MAX_ACTIONS_PER_RUN - used, (o.maxPerDay ?? MAX_ACTIONS_PER_DAY) - Number(l.days?.[new Date(nowMs).toISOString().slice(0, 10)] ?? 0));
+  // t/2999: the daily list must never fail silently: when the sweep itself cannot read the PRs on a day it is due, say so once.
   const listFailed = async (need) => {
-    const { day } = easternDayHour(nowMs);
-    if (!listDue || o.dryRun || !o.sendPings || ledger.digest?.failedDay === day) return;
-    const used = Number(ledger.days?.[new Date(nowMs).toISOString().slice(0, 10)] ?? 0);
-    if (used >= (o.maxPerDay ?? MAX_ACTIONS_PER_DAY)) { append('stalled list: could not be made, and the daily cap is used up; not sent'); return; }
-    const r = await ping(COLLABORATORS['Tech Lead'], 'ping-stalled-failed', { need, class: 'stalled-list' });
-    const prior = ledger.digest?.day === day ? ledger.digest : { day, listed: false, pending: ledger.digest?.pending ?? [], sent: 0, tries: 0 };
-    const digest = r.ok ? { ...prior, failedDay: day } : { ...prior, tries: prior.tries + 1 };
-    try { saveLedger(o.ledger, recordResults(ledger, { done: r.ok ? [{ digest: true }] : [], digest }, nowMs), fsx); }
-    catch (e) { append(`WARN: could not write the ledger (${String(e.message).split('\n')[0]})`); }
+    if (!o.chaseStalled || o.dryRun || !o.sendPings || !digestDue(ledger.digest, nowMs)) return;
+    let cur = ledger;
+    const commit = (digest, done = []) => {
+      try { const next = recordResults(cur, { done, digest }, nowMs); saveLedger(o.ledger, next, fsx); cur = next; return true; }
+      catch (e) { append(`WARN: could not write the ledger (${String(e.message).split('\n')[0]})`); return false; }
+    };
+    await tellFailed({ state: cur.digest, commit, send: listSend, room: capLeft(cur, 0), nowMs, append, need });
   };
   let sweep;
-  try { sweep = deps.facts ? await deps.facts(o.repo) : await sweepFacts(o.repo, { gh: ghRead, budget, now: deps.now ?? Date.now, runBudgetMin: deps.runBudgetMin ?? RUN_BUDGET_MIN, includeDrafts: !!o.chaseStalled }); }
+  try { sweep = deps.facts ? await deps.facts(o.repo) : await sweepFacts(o.repo, { gh: ghRead, budget, now: deps.now ?? Date.now, runBudgetMin: deps.runBudgetMin ?? RUN_BUDGET_MIN }); }
   catch (e) {
     await listFailed('the open PRs could not be listed or the API budget was refused');
     append(summaryLine({ cap: o.maxPerDay ?? MAX_ACTIONS_PER_DAY, nowMs, mode, scanned: 0, classes: {}, wanted: 0, taken: 0, errors: 1, calls: 0, tokens, ledgerNote: 'ok' }) + ` REFUSED: ${String(e.message).split('\n')[0].slice(0, 500)}`);
@@ -261,10 +257,7 @@ export async function run(o, deps = {}) {
     flushLog();
     return 4;
   }
-  // t/2999: every rule below keeps seeing non-draft PRs only; drafts go to the stalled list and nowhere else.
-  const everything = sweep.results.map((r) => ({ ...r }));
-  const items = everything.filter((r) => !r.draft);
-  for (const i of everything.filter((x) => x.draft && !x.ok)) append(`WARN: #${i.number} (draft) facts-failed (${String(i.reason).slice(0, 400)})`);
+  const items = sweep.results.map((r) => ({ ...r }));
   let errors = items.filter((i) => !i.ok).length;
   for (const i of items.filter((x) => !x.ok)) append(`WARN: #${i.number} facts-failed (${String(i.reason).slice(0, 400)})`);
 
@@ -347,28 +340,6 @@ export async function run(o, deps = {}) {
     const red = Object.keys(plan.state);
     append(`monitor ${file}: newest run ${obs.run.id}, ${red.length ? `RED jobs: ${red.join(', ')}` : 'no red job'}${plan.actions.length ? `, ${plan.actions.length} ping(s) due` : ''}`);
   }
-  // ---- t/2999 (C): the daily stalled list, LAST in the queue so it never pushes a safety ping past the valve; what does not fit goes next run ----
-  let plan = null;
-  if (listDue) {
-    for (const it of everything.filter((x) => x.ok)) for (const w of it.facts.stallWarnings ?? []) append(`WARN: #${it.number} stalled list: ${w}`);
-    const names = Object.fromEntries(Object.entries(COLLABORATORS).map(([n, id]) => [id, n]));
-    const owners = new Map();
-    const stalled = new Set(stalledEntries(everything, nowMs).map((e) => e.pr));
-    let unasked = 0;
-    const inTime = (...args) => { if (clock() >= deadline) throw new Error('the run time is spent'); return listRun(...args); };
-    for (const it of everything.filter((x) => x.ok && stalled.has(x.number))) {
-      if (!it.owner && clock() >= deadline) { unasked += 1; continue; }
-      const r = it.owner ?? await ownerOf(it, inTime);
-      if (r?.to && r.why !== 'owner lookup failed') owners.set(it.number, names[r.to] ?? r.to);   // a failed lookup is "owner unknown", never the fallback name
-      else append(`WARN: #${it.number} stalled list: owner lookup failed, listed as unknown`);
-    }
-    if (unasked) append(`WARN: stalled list: the run time was spent, ${unasked} owner(s) not looked up (listed as unknown)`);
-    const entries = stalledEntries(everything, nowMs, { ownerLabel: (n) => owners.get(n) ?? null });
-    plan = planDigest(ledger.digest, entries, nowMs);
-    const parts = digestParts(plan, entries, new Set(everything.map((i) => i.number)));
-    append(`stalled list: ${entries.length} stalled PR(s), ${plan.pending.length} to report, ${parts.length} message(s) to send`);
-    for (const p of parts) actions.push({ action: 'ping', to: COLLABORATORS['Tech Lead'], template: 'ping-stalled', class: 'stalled-list', pr: null, body: p.body, digest: p.prs });
-  }
   for (const s of skipped) append(`skip #${s.pr}: ${s.reason}`);
   for (const n of notes) append(`WARN: #${n.pr} ${n.note}`);
   const valveMarks = [];
@@ -376,13 +347,10 @@ export async function run(o, deps = {}) {
   if (overCap > 0) append(`valve: ${overCap} red-monitor ping(s) stand over the daily cap of ${o.maxPerDay ?? MAX_ACTIONS_PER_DAY} (hard ceiling cap + ${MONITOR_OVER_CAP}); only red-monitor pings may pass it (t/2143)`);
   const done = [];
   const attempted = [];
-  let unconfirmed = 0;
   for (const a of toRun) {
-    const tag = `${a.digest ? 'list' : a.pr == null ? "main" : `#${a.pr}`} ${a.class} ${a.action}`;
+    const tag = `${a.pr == null ? "main" : `#${a.pr}`} ${a.class} ${a.action}`;
     if (a.action === 'ping') {
-      if (a.digest && unconfirmed) continue;   // one unconfirmed list message a run: the rest stay pending
       const r = await ping(a.to, a.template, a);
-      if (!r.ok && a.digest) unconfirmed += 1;
       if (!r.ok) errors += 1; else if (r.sent) { done.push(a); append(`pinged ${a.to} (${a.template}): ${tag}`); }
       continue;
     }
@@ -415,12 +383,20 @@ export async function run(o, deps = {}) {
   // ---- record only what happened; first-seen episodes always ----
   if (!o.dryRun) {
     const monitors = Object.fromEntries(monitorPlans.map((p) => [p.file, applyMonitorPings(p.state, done.filter((d) => d.monitor && d.file === p.file).flatMap((d) => d.jobs), nowMs)]));
-    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items), valve: valveMarks, monitors, digest: plan && nextDigestState(plan, done.filter((d) => d.digest).flatMap((d) => d.digest), unconfirmed), trainStates: nextTrainStates(trainStateUpdates, ledger.trainStates, new Set(done.filter((d) => d.mode !== 'would-act').map((d) => d.key))) }, nowMs), fsx); }
+    let saved = null;
+    try { const next = recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items), valve: valveMarks, monitors, trainStates: nextTrainStates(trainStateUpdates, ledger.trainStates, new Set(done.filter((d) => d.mode !== 'would-act').map((d) => d.key))) }, nowMs); saveLedger(o.ledger, next, fsx); saved = next; }
     catch (e) { errors += 1; append(`WARN: could not write the ledger (${String(e.message).split('\n')[0]}); nothing is recorded, the next run retries.`); }
-  }
-  if (plan) {
-    const left = nextDigestState(plan, done.filter((d) => d.digest).flatMap((d) => d.digest), unconfirmed);
-    if (left.pending.length) append(`WARN: stalled list: ${left.pending.length} of ${plan.pending.length} PR(s) NOT yet delivered${left.tries >= MAX_DIGEST_TRIES ? `; ${left.tries} unconfirmed sends today, carried to tomorrow` : ', the next run retries'}`);
+    // ---- t/2999 (C): the daily stalled list, after everything above is done and saved ----
+    if (o.chaseStalled && saved) {
+      const r = await runStalledList({
+        repo: o.repo, gh: ghRead, ledger: saved, record: recordResults, save: (l) => saveLedger(o.ledger, l, fsx), send: listSend, ownerOf, listRun,
+        names: Object.fromEntries(Object.entries(COLLABORATORS).map(([n, id]) => [id, n])), main: items, room: capLeft(saved, toRun.length),
+        budget, nowMs, clock, runBudgetMin: deps.runBudgetMin ?? RUN_BUDGET_MIN, dryRun: !o.sendPings, append,
+      });
+      errors += r.errors;
+    }
+  } else if (o.chaseStalled) {
+    await runStalledList({ repo: o.repo, gh: ghRead, ledger, send: listSend, ownerOf, listRun, names: {}, main: items, room: 0, budget, nowMs, clock, dryRun: true, append });
   }
   const classes = {};
   for (const i of items) if (i.ok && i.blocker) classes[i.blocker.class] = (classes[i.blocker.class] ?? 0) + 1;
