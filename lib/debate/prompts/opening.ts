@@ -14,6 +14,7 @@ import {
   formatDoctrinalBoundaries,
   gradeTargetPreamble,
   domainPhraseOf,
+  exampleNodeId,
 } from './shared-helpers.js';
 import { sourceContext, MUST_CORE_BEHAVIORS, ADVANCE_RULE, STEELMAN_INSTRUCTION, STATEMENT_PARAGRAPHS } from './shared-instructions.js';
 import { NARRATIVE_CHECK_INSTRUCTION } from './narrative.js';
@@ -106,7 +107,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
     {"concept_used": "concept you reference in situation_assessment", "source_quote": "exact phrase from topic or source material that justifies it"}
   ],
   "strongest_angles": [
-    {"angle": "a framing or argument line", "why": "why this is strong for the ${input.pov} perspective", "grounding": [{"node_id": "acc-beliefs-003", "label": "Node Label Here", "confidence": 0.72, "why": "primary anchor — empirical basis"}, {"node_id": "acc-desires-007", "label": "Node Label Here", "priority": 4, "why": "supporting normative commitment"}]}
+    {"angle": "a framing or argument line", "why": "why this is strong for the ${input.pov} perspective", "grounding": [{"node_id": "${exampleNodeId(input.camps, 0, 'beliefs-003')}", "label": "Node Label Here", "confidence": 0.72, "why": "primary anchor — empirical basis"}, {"node_id": "${exampleNodeId(input.camps, 0, 'desires-007')}", "label": "Node Label Here", "priority": 4, "why": "supporting normative commitment"}]}
   ],
   "evidence_depth": [
     {"angle": "strongest angle text", "grounding_evidence": "specific data, case, or precedent", "depth": "deep|moderate|shallow", "if_shallow": "how to narrow or reframe as an exploratory question"}
@@ -115,7 +116,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
     {"tension": "a key tension or tradeoff in the topic", "opportunity": "how ${input.label} can use this"}
   ]${input.documentAnalysis ? `,
   "document_claims_to_engage": [
-    {"d_id": "D-1", "claim": "the claim text", "stance": "accept | challenge | reframe", "why": "1 sentence: why this claim matters for ${input.pov}", "grounding": [{"node_id": "saf-beliefs-011", "label": "Node Label Here", "confidence": 0.65, "why": "primary — empirical basis for this stance"}, {"node_id": "saf-intentions-003", "label": "Node Label Here", "operationality": 4, "why": "supporting — strategic mechanism"}]}
+    {"d_id": "D-1", "claim": "the claim text", "stance": "accept | challenge | reframe", "why": "1 sentence: why this claim matters for ${input.pov}", "grounding": [{"node_id": "${exampleNodeId(input.camps, 1, 'beliefs-011')}", "label": "Node Label Here", "confidence": 0.65, "why": "primary — empirical basis for this stance"}, {"node_id": "${exampleNodeId(input.camps, 1, 'intentions-003')}", "label": "Node Label Here", "operationality": 4, "why": "supporting — strategic mechanism"}]}
   ]` : ''}${input.isFirst ? '' : `,
   "prior_positions_to_address": [
     {"speaker": "who", "position": "their key claim", "response_strategy": "acknowledge / contrast / challenge"}

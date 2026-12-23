@@ -41,7 +41,7 @@ export async function runNarrativeVoicing(engine: DebateEngineInternals): Promis
       const context = await getRelevantTaxonomyContext(engine, info.pov);
       materials.push({ pov: info.pov, label: info.label, context: truncateNarrativeMaterial(context) });
     }
-    const prompt = narrativeVoicingPrompt(engine.session.topic.final, materials, engine.session.topic.background || undefined);
+    const prompt = narrativeVoicingPrompt(engine.topic, engine.session.topic.final, materials, engine.session.topic.background || undefined, engine.config.domainPhrase);
     const text = await engine.generateWithModel(prompt, 'Narrative voicing', model);
     const narratives = parseNarrativeVoicing(text, povers);
     if (!narratives) {

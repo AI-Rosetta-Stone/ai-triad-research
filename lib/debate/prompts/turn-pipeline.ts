@@ -17,6 +17,7 @@ import {
   formatDoctrinalBoundaries,
   gradeTargetPreamble,
   domainPhraseOf,
+  exampleNodeId,
 } from './shared-helpers.js';
 import { openingCell, limitsParagraphOne, concludingAssignment } from '../openingRule.js';
 import {
@@ -178,7 +179,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "situation_assessment": "2-4 sentences describing the current debate state and what just happened${input.pendingIntervention ? '. Include the moderator directive and what it requires' : ''}",
   "key_claims_to_address": [
-    {"claim": "the claim text or summary", "speaker": "who made it", "an_id": "AN-ID if known", "grounding": [{"node_id": "acc-beliefs-003", "label": "Node Label Here", "confidence": 0.72, "why": "primary — high-confidence anchor"}, {"node_id": "acc-desires-007", "label": "Node Label Here", "priority": 4, "why": "supporting — core value commitment"}, {"node_id": "acc-intentions-012", "label": "Node Label Here", "operationality": 3, "why": "supporting — strategic counter"}]}
+    {"claim": "the claim text or summary", "speaker": "who made it", "an_id": "AN-ID if known", "grounding": [{"node_id": "${exampleNodeId(input.camps, 0, 'beliefs-003')}", "label": "Node Label Here", "confidence": 0.72, "why": "primary — high-confidence anchor"}, {"node_id": "${exampleNodeId(input.camps, 0, 'desires-007')}", "label": "Node Label Here", "priority": 4, "why": "supporting — core value commitment"}, {"node_id": "${exampleNodeId(input.camps, 0, 'intentions-012')}", "label": "Node Label Here", "operationality": 3, "why": "supporting — strategic counter"}]}
   ],
   "relevant_commitments": [
     {"speaker": "who", "commitment": "what was committed", "type": "asserted | conceded | challenged"}
@@ -226,7 +227,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "situation_assessment": "2-4 sentences describing the current debate state and what just happened${input.pendingIntervention ? '. Include the moderator directive and what it requires' : ''}",
   "key_claims_to_address": [
-    {"claim": "the claim text or summary", "speaker": "who made it", "an_id": "AN-ID if known", "grounding": [{"node_id": "acc-beliefs-003", "label": "Node Label Here", "confidence": 0.72, "why": "primary — high-confidence anchor"}, {"node_id": "acc-desires-007", "label": "Node Label Here", "priority": 4, "why": "supporting — core value commitment"}, {"node_id": "acc-intentions-012", "label": "Node Label Here", "operationality": 3, "why": "supporting — strategic counter"}]}
+    {"claim": "the claim text or summary", "speaker": "who made it", "an_id": "AN-ID if known", "grounding": [{"node_id": "${exampleNodeId(input.camps, 0, 'beliefs-003')}", "label": "Node Label Here", "confidence": 0.72, "why": "primary — high-confidence anchor"}, {"node_id": "${exampleNodeId(input.camps, 0, 'desires-007')}", "label": "Node Label Here", "priority": 4, "why": "supporting — core value commitment"}, {"node_id": "${exampleNodeId(input.camps, 0, 'intentions-012')}", "label": "Node Label Here", "operationality": 3, "why": "supporting — strategic counter"}]}
   ],
   "relevant_commitments": [
     {"speaker": "who", "commitment": "what was committed", "type": "asserted | conceded | challenged"}
@@ -360,7 +361,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
   "planned_claims": [{"claim": "One sentence you will assert", "strength": 0.6, "target": "AN-3", "relation": "attacks"}],
   "argument_sketch": "2-4 sentences outlining the argument structure: opening move, main thrust, closing",
   "anticipated_responses": ["An opposing camp will likely counter with the precautionary principle", "Another camp may challenge the evidence base"],
-  "target_nodes": ["acc-beliefs-003", "saf-desires-007", "skp-intentions-002"]${directiveField}
+  "target_nodes": ["${exampleNodeId(input.camps, 0, 'beliefs-003')}", "${exampleNodeId(input.camps, 1, 'desires-007')}", "${exampleNodeId(input.camps, 2, 'intentions-002')}"]${directiveField}
 }
 
 planned_claims: list each claim this turn will assert. strength is 0 to 1, how well you can support it; be strict. target and relation (attacks or supports) name the earlier claim it answers; leave both out if it answers none.

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1952: parity cases for prompts/moderator.ts (see ../harness.ts, ../registry.ts).
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import type { CaseMap } from '../harness.js';
 import type { DebateAudience, DebatePhase, InterventionMove } from '../../types.js';
 import { MOVE_TO_FAMILY } from '../../types.js';
@@ -30,13 +31,13 @@ const interventionArgs = (move: InterventionMove) => [
 ] as const;
 
 export const cases: CaseMap = {
-  'moderator.moderatorSelectionPrompt@minimal': () => moderatorSelectionPrompt(TRANSCRIPT, ACTIVE_POVERS, EDGE_CONTEXT, TRIGGERS),
-  ...Object.fromEntries(PHASES.map(p => [`moderator.moderatorSelectionPrompt@${p}`, () => moderatorSelectionPrompt(TRANSCRIPT, ACTIVE_POVERS, EDGE_CONTEXT, TRIGGERS, undefined, undefined, p, 'policymakers')])),
-  ...Object.fromEntries(AUDIENCES.map(a => [`moderator.moderatorSelectionPrompt@argumentation-${a}`, () => moderatorSelectionPrompt(TRANSCRIPT, ACTIVE_POVERS, EDGE_CONTEXT, TRIGGERS, undefined, undefined, 'argumentation', a)])),
-  'moderator.moderatorSelectionPrompt@scheme-metaphor-source': () => moderatorSelectionPrompt(TRANSCRIPT, ACTIVE_POVERS, EDGE_CONTEXT, TRIGGERS, 'argument_from_expert_opinion', METAPHOR, 'argumentation', 'policymakers', SOURCE_SUMMARY, ANCHOR),
-  'moderator.moderatorSelectionPrompt@talmudic': () => moderatorSelectionPrompt(TRANSCRIPT, ACTIVE_POVERS, EDGE_CONTEXT, TRIGGERS, undefined, undefined, 'argumentation', 'policymakers', undefined, undefined, 'talmudic'),
-  'moderator.moderatorSelectionPrompt@socratic': () => moderatorSelectionPrompt(TRANSCRIPT, ['Cassandra'], EDGE_CONTEXT, TRIGGERS, undefined, undefined, 'argumentation', 'policymakers', undefined, undefined, 'socratic'),
-  'moderator.moderatorSelectionPrompt@scoped': () => withScope(SCOPE, () => moderatorSelectionPrompt(TRANSCRIPT, ACTIVE_POVERS, EDGE_CONTEXT, TRIGGERS, undefined, undefined, 'argumentation', 'policymakers')),
+  'moderator.moderatorSelectionPrompt@minimal': () => moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, TRANSCRIPT, ACTIVE_POVERS, EDGE_CONTEXT, TRIGGERS),
+  ...Object.fromEntries(PHASES.map(p => [`moderator.moderatorSelectionPrompt@${p}`, () => moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, TRANSCRIPT, ACTIVE_POVERS, EDGE_CONTEXT, TRIGGERS, undefined, undefined, p, 'policymakers')])),
+  ...Object.fromEntries(AUDIENCES.map(a => [`moderator.moderatorSelectionPrompt@argumentation-${a}`, () => moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, TRANSCRIPT, ACTIVE_POVERS, EDGE_CONTEXT, TRIGGERS, undefined, undefined, 'argumentation', a)])),
+  'moderator.moderatorSelectionPrompt@scheme-metaphor-source': () => moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, TRANSCRIPT, ACTIVE_POVERS, EDGE_CONTEXT, TRIGGERS, 'argument_from_expert_opinion', METAPHOR, 'argumentation', 'policymakers', SOURCE_SUMMARY, ANCHOR),
+  'moderator.moderatorSelectionPrompt@talmudic': () => moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, TRANSCRIPT, ACTIVE_POVERS, EDGE_CONTEXT, TRIGGERS, undefined, undefined, 'argumentation', 'policymakers', undefined, undefined, 'talmudic'),
+  'moderator.moderatorSelectionPrompt@socratic': () => moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, TRANSCRIPT, ['Cassandra'], EDGE_CONTEXT, TRIGGERS, undefined, undefined, 'argumentation', 'policymakers', undefined, undefined, 'socratic'),
+  'moderator.moderatorSelectionPrompt@scoped': () => withScope(SCOPE, () => moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, TRANSCRIPT, ACTIVE_POVERS, EDGE_CONTEXT, TRIGGERS, undefined, undefined, 'argumentation', 'policymakers')),
   'moderator.differenceCheckFocus': () => differenceCheckFocus(),
   'moderator.decomposeResolutionPrompt':() => decomposeResolutionPrompt(RESOLUTION),
   ...Object.fromEntries(MOVES.map(m => [`moderator.moderatorInterventionPrompt@${m}`, () => moderatorInterventionPrompt(...interventionArgs(m))])),
@@ -47,9 +48,9 @@ export const cases: CaseMap = {
   'moderator.microFixAbstractClaims': () => microFixAbstractClaims(STATEMENT, FLAGGED, '[1] Federal review of 40 licence applications took 14 months (GAO, 2024).', '[1] GAO, 2024; [2] CRS, 2023; [3] NIST, 2024'),
   'moderator.microFixInterventionResponse': () => microFixInterventionResponse(STATEMENT, 'PIN', 'pin_response', '{"pin_response": "string"}', 'Answer the pinned question about the licence threshold before anything else.'),
   'moderator.microFixDirectiveCompliance': () => microFixDirectiveCompliance(STATEMENT, 'PIN', 'Answer the pinned question about the licence threshold.', 'Directly answer: where should the threshold sit?'),
-  'moderator.newsReportPrompt@minimal': () => newsReportPrompt(TOPIC, '{"areas_of_agreement":[],"areas_of_disagreement":[]}', 'C1 supports C2; C3 attacks C1.', 'Prometheus: AI will drive growth.'),
-  'moderator.newsReportPrompt@document-policy': () => newsReportPrompt(TOPIC, '{"areas_of_agreement":[],"areas_of_disagreement":[]}', 'C1 supports C2; C3 attacks C1.', 'Prometheus: AI will drive growth.', SOURCE_CONTENT, 'pol-001: federal licensing of frontier models', 'policymakers'),
-  ...Object.fromEntries(AUDIENCES.map(a => [`moderator.newsReportPrompt@${a}`, () => newsReportPrompt(TOPIC, '{"areas_of_agreement":[]}', 'C1 supports C2.', 'Sentinel: Safety must come first.', undefined, undefined, a)])),
+  'moderator.newsReportPrompt@minimal': () => newsReportPrompt(BUILTIN_AI_CONTEXT, TOPIC, '{"areas_of_agreement":[],"areas_of_disagreement":[]}', 'C1 supports C2; C3 attacks C1.', 'Prometheus: AI will drive growth.'),
+  'moderator.newsReportPrompt@document-policy': () => newsReportPrompt(BUILTIN_AI_CONTEXT, TOPIC, '{"areas_of_agreement":[],"areas_of_disagreement":[]}', 'C1 supports C2; C3 attacks C1.', 'Prometheus: AI will drive growth.', SOURCE_CONTENT, 'pol-001: federal licensing of frontier models', 'policymakers'),
+  ...Object.fromEntries(AUDIENCES.map(a => [`moderator.newsReportPrompt@${a}`, () => newsReportPrompt(BUILTIN_AI_CONTEXT, TOPIC, '{"areas_of_agreement":[]}', 'C1 supports C2.', 'Sentinel: Safety must come first.', undefined, undefined, a)])),
 };
 
 export const excluded: Record<string, string> = {};

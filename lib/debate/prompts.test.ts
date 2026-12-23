@@ -1037,23 +1037,23 @@ describe('synthesis prompts', () => {
 
 describe('probingQuestionsPrompt', () => {
   it('returns a non-empty string with questions schema', () => {
-    const result = probingQuestionsPrompt(TOPIC, TRANSCRIPT, []);
+    const result = probingQuestionsPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, []);
     expectNonEmpty(result);
     expectContains(result, '"questions"', '"text"', '"targets"', '"threatens"');
   });
 
   it('includes unreferenced nodes when provided', () => {
-    const result = probingQuestionsPrompt(TOPIC, TRANSCRIPT, ['[acc-beliefs-005] AI Capability Growth']);
+    const result = probingQuestionsPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, ['[acc-beliefs-005] AI Capability Growth']);
     expectContains(result, 'TAXONOMY NODES NOT YET REFERENCED', 'acc-beliefs-005');
   });
 
   it('includes uncovered document claims when provided', () => {
-    const result = probingQuestionsPrompt(TOPIC, TRANSCRIPT, [], true, ['D-1: AI needs oversight']);
+    const result = probingQuestionsPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, [], true, ['D-1: AI needs oversight']);
     expectContains(result, 'UNCOVERED DOCUMENT CLAIMS', 'D-1: AI needs oversight');
   });
 
   it('handles empty unreferenced nodes and no uncovered claims', () => {
-    const result = probingQuestionsPrompt(TOPIC, TRANSCRIPT, []);
+    const result = probingQuestionsPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, []);
     expect(result).not.toContain('TAXONOMY NODES NOT YET REFERENCED');
   });
 });
@@ -1078,7 +1078,7 @@ describe('factCheckPrompt', () => {
 
 describe('contextCompressionPrompt', () => {
   it('returns a non-empty string with summary schema', () => {
-    const result = contextCompressionPrompt('Some debate entries.');
+    const result = contextCompressionPrompt(BUILTIN_AI_CONTEXT, 'Some debate entries.');
     expectNonEmpty(result);
     expectContains(result, '"summary"', 'Preserve');
   });
@@ -1086,7 +1086,7 @@ describe('contextCompressionPrompt', () => {
 
 describe('formatSituationDebateContext', () => {
   it('returns a non-empty string with situation structure', () => {
-    const result = formatSituationDebateContext(makeSituationInput());
+    const result = formatSituationDebateContext(BUILTIN_AI_CONTEXT, makeSituationInput());
     expectNonEmpty(result);
     expectContains(result, 'sit-201', 'AI Labor Displacement', 'SITUATION', 'POV INTERPRETATIONS');
   });
@@ -1099,7 +1099,7 @@ describe('formatSituationDebateContext', () => {
     cc.linkedNodeDescriptions = ['acc-beliefs-001: Innovation drives growth'];
     cc.conflictSummaries = ['Study A vs Study B on displacement'];
 
-    const result = formatSituationDebateContext(cc);
+    const result = formatSituationDebateContext(BUILTIN_AI_CONTEXT, cc);
     expectContains(
       result,
       'UNDERLYING ASSUMPTIONS', 'Technology is neutral',
@@ -1111,7 +1111,7 @@ describe('formatSituationDebateContext', () => {
   });
 
   it('omits optional sections when not provided', () => {
-    const result = formatSituationDebateContext(makeSituationInput());
+    const result = formatSituationDebateContext(BUILTIN_AI_CONTEXT, makeSituationInput());
     expect(result).not.toContain('UNDERLYING ASSUMPTIONS');
     expect(result).not.toContain('STEELMAN VULNERABILITY');
     expect(result).not.toContain('IDENTIFIED FALLACIES');
@@ -1120,14 +1120,14 @@ describe('formatSituationDebateContext', () => {
 
 describe('documentClarificationPrompt', () => {
   it('returns a non-empty string with topic and source doc', () => {
-    const result = documentClarificationPrompt(TOPIC, 'The paper says...');
+    const result = documentClarificationPrompt(BUILTIN_AI_CONTEXT, TOPIC, 'The paper says...');
     expectNonEmpty(result);
     expectContains(result, TOPIC, 'SOURCE DOCUMENT', '"questions"');
   });
 
   it('truncates very long source content', () => {
     const longContent = 'x'.repeat(60000);
-    const result = documentClarificationPrompt(TOPIC, longContent);
+    const result = documentClarificationPrompt(BUILTIN_AI_CONTEXT, TOPIC, longContent);
     expectContains(result, 'truncated');
   });
 });
@@ -1155,7 +1155,7 @@ describe('entrySummarizationPrompt', () => {
 
 describe('missingArgumentsPrompt', () => {
   it('returns a non-empty string with missing arguments schema', () => {
-    const result = missingArgumentsPrompt(TOPIC, 'taxonomy summary', 'synthesis text');
+    const result = missingArgumentsPrompt(BUILTIN_AI_CONTEXT, TOPIC, 'taxonomy summary', 'synthesis text');
     expectNonEmpty(result);
     expectContains(result, '"missing_arguments"', '"argument"', '"side"', '"why_strong"', '"bdi_layer"');
   });
@@ -1163,7 +1163,7 @@ describe('missingArgumentsPrompt', () => {
 
 describe('taxonomyRefinementPrompt', () => {
   it('returns a non-empty string with taxonomy suggestions schema', () => {
-    const result = taxonomyRefinementPrompt(TOPIC, 'concluding', [
+    const result = taxonomyRefinementPrompt(BUILTIN_AI_CONTEXT, TOPIC, 'concluding', [
       { id: 'acc-beliefs-001', label: 'Innovation', pov: 'accelerationist', category: 'Beliefs', description: 'desc' },
     ], 'arg map summary');
     expectNonEmpty(result);
@@ -1175,34 +1175,34 @@ describe('taxonomyRefinementPrompt', () => {
       { id: 'acc-beliefs-001', label: 'Innovation', pov: 'accelerationist', category: 'Beliefs', description: 'innovation desc' },
       { id: 'saf-desires-001', label: 'Safety', pov: 'safetyist', category: 'Desires', description: 'safety desc' },
     ];
-    const result = taxonomyRefinementPrompt(TOPIC, 'synth', nodes, 'map');
+    const result = taxonomyRefinementPrompt(BUILTIN_AI_CONTEXT, TOPIC, 'synth', nodes, 'map');
     expectContains(result, 'acc-beliefs-001', 'saf-desires-001', 'innovation desc', 'safety desc');
   });
 });
 
 describe('midDebateGapPrompt', () => {
   it('returns a non-empty string with gap arguments schema', () => {
-    const result = midDebateGapPrompt(TOPIC, TRANSCRIPT, 'taxonomy summary', ['arg1', 'arg2']);
+    const result = midDebateGapPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, 'taxonomy summary', ['arg1', 'arg2']);
     expectNonEmpty(result);
     expectContains(result, '"gap_arguments"', '"argument"', '"why_missing"', '"gap_type"');
   });
 
   it('includes focus nodes when provided', () => {
-    const result = midDebateGapPrompt(TOPIC, TRANSCRIPT, 'taxonomy', [], [
+    const result = midDebateGapPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, 'taxonomy', [], [
       { id: 'acc-beliefs-005', label: 'Test Node', description: 'Test description for the node' },
     ]);
     expectContains(result, 'UNENGAGED HIGH-RELEVANCE NODES', 'acc-beliefs-005', 'Test Node');
   });
 
   it('handles empty arguments list', () => {
-    const result = midDebateGapPrompt(TOPIC, TRANSCRIPT, 'taxonomy', []);
+    const result = midDebateGapPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, 'taxonomy', []);
     expectContains(result, 'none extracted yet');
   });
 });
 
 describe('crossCuttingNodePrompt', () => {
   it('returns a non-empty string with proposals schema', () => {
-    const result = crossCuttingNodePrompt(
+    const result = crossCuttingNodePrompt(BUILTIN_AI_CONTEXT, 
       [{ point: 'AI needs oversight', povers: ['accelerationist', 'safetyist', 'skeptic'] }],
       ['Existing Situation'],
       TOPIC,
@@ -1212,7 +1212,7 @@ describe('crossCuttingNodePrompt', () => {
   });
 
   it('includes existing situation labels', () => {
-    const result = crossCuttingNodePrompt(
+    const result = crossCuttingNodePrompt(BUILTIN_AI_CONTEXT, 
       [{ point: 'AI needs oversight', povers: ['accelerationist', 'safetyist'] }],
       ['AI Labor Displacement', 'Algorithmic Bias'],
       TOPIC,
@@ -1221,7 +1221,7 @@ describe('crossCuttingNodePrompt', () => {
   });
 
   it('handles empty existing labels', () => {
-    const result = crossCuttingNodePrompt(
+    const result = crossCuttingNodePrompt(BUILTIN_AI_CONTEXT, 
       [{ point: 'AI needs oversight', povers: ['accelerationist'] }],
       [],
       TOPIC,
@@ -1232,7 +1232,7 @@ describe('crossCuttingNodePrompt', () => {
 
 describe('reflectionPrompt', () => {
   it('returns a non-empty string with reflection schema', () => {
-    const result = reflectionPrompt(
+    const result = reflectionPrompt(BUILTIN_AI_CONTEXT, 
       DEBATER.label, DEBATER.pov, DEBATER.personality,
       TOPIC,
       [{ id: 'acc-beliefs-001', category: 'Beliefs', label: 'Innovation', description: 'desc' }],
@@ -1245,7 +1245,7 @@ describe('reflectionPrompt', () => {
   });
 
   it('includes optional argument network context', () => {
-    const result = reflectionPrompt(
+    const result = reflectionPrompt(BUILTIN_AI_CONTEXT, 
       DEBATER.label, DEBATER.pov, DEBATER.personality,
       TOPIC, [], TRANSCRIPT, 'AN-1 attacks AN-2',
       undefined, undefined, undefined, undefined, undefined,
@@ -1255,7 +1255,7 @@ describe('reflectionPrompt', () => {
   });
 
   it('includes optional commitment store context', () => {
-    const result = reflectionPrompt(
+    const result = reflectionPrompt(BUILTIN_AI_CONTEXT, 
       DEBATER.label, DEBATER.pov, DEBATER.personality,
       TOPIC, [], TRANSCRIPT, undefined, 'Asserted: X, Conceded: Y',
       undefined, undefined, undefined, undefined,
@@ -1265,7 +1265,7 @@ describe('reflectionPrompt', () => {
   });
 
   it('includes optional convergence signals context', () => {
-    const result = reflectionPrompt(
+    const result = reflectionPrompt(BUILTIN_AI_CONTEXT, 
       DEBATER.label, DEBATER.pov, DEBATER.personality,
       TOPIC, [], TRANSCRIPT, undefined, undefined, 'High convergence at 0.85',
       undefined, undefined, undefined,
@@ -1280,7 +1280,7 @@ describe('reflectionPrompt', () => {
     // exclusively `disposition: "propose_new"` (always edged). edit_existing = revise/qualify/
     // deprecate only. Do NOT "restore" an ADD edit_type here — that reopens the orphan class
     // (this test exists precisely so such a restore reads as a deliberate regression, not a fix).
-    const result = reflectionPrompt(
+    const result = reflectionPrompt(BUILTIN_AI_CONTEXT, 
       DEBATER.label, DEBATER.pov, DEBATER.personality,
       TOPIC,
       [{ id: 'acc-beliefs-001', category: 'Beliefs', label: 'Innovation', description: 'desc' }],
@@ -1297,29 +1297,29 @@ describe('reflectionPrompt', () => {
 
 describe('moderatorSelectionPrompt', () => {
   it('returns a non-empty string with selection schema', () => {
-    const result = moderatorSelectionPrompt(TRANSCRIPT, ACTIVE_POVERS, '', 'trigger context');
+    const result = moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, TRANSCRIPT, ACTIVE_POVERS, '', 'trigger context');
     expectNonEmpty(result);
     expectContains(result, '"responder"', '"intervene"', '"suggested_move"', '"drift_detected"');
   });
 
   it('includes semantic drift detection section', () => {
-    const result = moderatorSelectionPrompt(TRANSCRIPT, ACTIVE_POVERS, '', '');
+    const result = moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, TRANSCRIPT, ACTIVE_POVERS, '', '');
     expectContains(result, 'SEMANTIC DRIFT DETECTION', 'METAPHOR LITERALIZATION', 'IMPLEMENTATION SPIRAL', 'SCOPE CREEP');
   });
 
   it('includes source document anchor when provided', () => {
-    const result = moderatorSelectionPrompt(TRANSCRIPT, ACTIVE_POVERS, '', '', undefined, undefined, undefined, undefined, 'Paper summary');
+    const result = moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, TRANSCRIPT, ACTIVE_POVERS, '', '', undefined, undefined, undefined, undefined, 'Paper summary');
     expectContains(result, 'SOURCE DOCUMENT ANCHOR', 'Paper summary');
   });
 
   it('keeps standard mode free of Talmudic instructions by default', () => {
-    const result = moderatorSelectionPrompt(TRANSCRIPT, ACTIVE_POVERS, '', '');
+    const result = moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, TRANSCRIPT, ACTIVE_POVERS, '', '');
     expect(result).not.toContain('TALMUDIC MODERATION MODE');
     expect(result).not.toContain('"dialectical_diagnostic"');
   });
 
   it('adds dialectical guidance without creating a Talmudic debater', () => {
-    const result = moderatorSelectionPrompt(
+    const result = moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, 
       TRANSCRIPT,
       ACTIVE_POVERS,
       '',
@@ -1347,20 +1347,20 @@ describe('moderatorSelectionPrompt', () => {
   });
 
   it('socratic mode: shows INTERLOCUTOR section not ACTIVE DEBATERS', () => {
-    const result = moderatorSelectionPrompt(TRANSCRIPT, ['Sentinel'], '', '', undefined, undefined, undefined, undefined, undefined, undefined, 'socratic');
+    const result = moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, TRANSCRIPT, ['Sentinel'], '', '', undefined, undefined, undefined, undefined, undefined, undefined, 'socratic');
     expect(result).toContain('=== INTERLOCUTOR ===');
     expect(result).toContain('Sentinel (sole interlocutor under examination; you are the questioner)');
     expect(result).not.toContain('=== ACTIVE DEBATERS ===');
   });
 
   it('socratic mode: SELECTION is deterministic naming the sole interlocutor', () => {
-    const result = moderatorSelectionPrompt(TRANSCRIPT, ['Sentinel'], '', '', undefined, undefined, undefined, undefined, undefined, undefined, 'socratic');
+    const result = moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, TRANSCRIPT, ['Sentinel'], '', '', undefined, undefined, undefined, undefined, undefined, undefined, 'socratic');
     expect(result).toContain('Your SELECTION must name Sentinel as the responder every round');
     expect(result).not.toContain('Identify which debater should respond next');
   });
 
   it('non-socratic mode: ACTIVE DEBATERS section and generic SELECTION are unchanged', () => {
-    const result = moderatorSelectionPrompt(TRANSCRIPT, ACTIVE_POVERS, '', '');
+    const result = moderatorSelectionPrompt(BUILTIN_AI_CONTEXT, TRANSCRIPT, ACTIVE_POVERS, '', '');
     expect(result).toContain('=== ACTIVE DEBATERS ===');
     expect(result).not.toContain('=== INTERLOCUTOR ===');
     expect(result).toContain('Identify which debater should respond next');
@@ -1426,19 +1426,19 @@ describe('entailmentRepairPrompt', () => {
 
 describe('elementDecompositionPrompt', () => {
   it('includes statement and granularity guide', () => {
-    const result = elementDecompositionPrompt('AI will transform education through personalized learning.');
+    const result = elementDecompositionPrompt(BUILTIN_AI_CONTEXT, 'AI will transform education through personalized learning.');
     expect(result).toContain('AI will transform education through personalized learning.');
     expect(result).toContain('GRANULARITY GUIDE');
   });
 
   it('classifies into verifiable and normative', () => {
-    const result = elementDecompositionPrompt('test');
+    const result = elementDecompositionPrompt(BUILTIN_AI_CONTEXT, 'test');
     expect(result).toContain('"verifiable"');
     expect(result).toContain('"normative"');
   });
 
   it('requests JSON elements array', () => {
-    const result = elementDecompositionPrompt('test');
+    const result = elementDecompositionPrompt(BUILTIN_AI_CONTEXT, 'test');
     expect(result).toContain('"elements"');
     expect(result).toContain('"element_type"');
   });
@@ -1567,7 +1567,7 @@ describe('offScopeRepairHint', () => {
 
 describe('topicScopeExtractionPrompt', () => {
   it('includes topic in prompt without additions block when none provided', () => {
-    const result = topicScopeExtractionPrompt('Should AI be regulated?');
+    const result = topicScopeExtractionPrompt(BUILTIN_AI_CONTEXT, 'Should AI be regulated?');
     expect(result).toContain('Should AI be regulated?');
     expect(result).not.toContain('ADDITIONAL DIMENSIONAL CONTEXT');
   });
@@ -1577,7 +1577,7 @@ describe('topicScopeExtractionPrompt', () => {
       { dimension: 'mechanism', detail: 'Liability frameworks for AI-generated content' },
       { dimension: 'stakeholder', detail: 'Include judiciary as institutional actor' },
     ];
-    const result = topicScopeExtractionPrompt('Should AI be regulated?', additions);
+    const result = topicScopeExtractionPrompt(BUILTIN_AI_CONTEXT, 'Should AI be regulated?', additions);
     expect(result).toContain('ADDITIONAL DIMENSIONAL CONTEXT');
     expect(result).toContain('mechanism: Liability frameworks for AI-generated content');
     expect(result).toContain('stakeholder: Include judiciary as institutional actor');
@@ -1585,27 +1585,27 @@ describe('topicScopeExtractionPrompt', () => {
   });
 
   it('omits additions block for empty array', () => {
-    const result = topicScopeExtractionPrompt('Topic', []);
+    const result = topicScopeExtractionPrompt(BUILTIN_AI_CONTEXT, 'Topic', []);
     expect(result).not.toContain('ADDITIONAL DIMENSIONAL CONTEXT');
   });
 });
 
 describe('improveDebateTopicPrompt', () => {
   it('returns a non-empty string containing the user topic', () => {
-    const result = improveDebateTopicPrompt('AI regulation');
+    const result = improveDebateTopicPrompt(BUILTIN_AI_CONTEXT, 'AI regulation');
     expect(result.length).toBeGreaterThan(0);
     expect(result).toContain('AI regulation');
   });
 
   it('includes guidance for three-perspective debate framing', () => {
-    const result = improveDebateTopicPrompt('Should we ban AI?');
+    const result = improveDebateTopicPrompt(BUILTIN_AI_CONTEXT, 'Should we ban AI?');
     expect(result).toContain('accelerationist');
     expect(result).toContain('safetyist');
     expect(result).toContain('skeptic');
   });
 
   it('instructs plain-text response with no preamble', () => {
-    const result = improveDebateTopicPrompt('test');
+    const result = improveDebateTopicPrompt(BUILTIN_AI_CONTEXT, 'test');
     expect(result).toContain('ONLY the improved topic');
     expect(result).toContain('no preamble');
   });
@@ -1646,13 +1646,13 @@ describe('draftQualityCheckPrompt — planned moves', () => {
 
 describe('situationTopicSynthesisPrompt', () => {
   it('emits belief/desire/intention lines for BDI interpretations', () => {
-    const result = situationTopicSynthesisPrompt(makeSynthesisInput());
+    const result = situationTopicSynthesisPrompt(BUILTIN_AI_CONTEXT, makeSynthesisInput());
     expectContains(result, 'belief:', 'desire:', 'intention:');
     expectContains(result, BDI_ACC.belief, BDI_SAF.desire, BDI_SKP.intention);
   });
 
   it('falls back to summary: for legacy string interpretations', () => {
-    const result = situationTopicSynthesisPrompt(makeSynthesisInput({
+    const result = situationTopicSynthesisPrompt(BUILTIN_AI_CONTEXT, makeSynthesisInput({
       interpretations: {
         accelerationist: 'Creative destruction.',
         safetyist: 'Worker protection.',
@@ -1664,31 +1664,31 @@ describe('situationTopicSynthesisPrompt', () => {
   });
 
   it('typeHint switches by disagreementType', () => {
-    const def = situationTopicSynthesisPrompt(makeSynthesisInput({ disagreementType: 'definitional' }));
-    const str = situationTopicSynthesisPrompt(makeSynthesisInput({ disagreementType: 'structural' }));
-    const interp = situationTopicSynthesisPrompt(makeSynthesisInput({ disagreementType: 'interpretive' }));
+    const def = situationTopicSynthesisPrompt(BUILTIN_AI_CONTEXT, makeSynthesisInput({ disagreementType: 'definitional' }));
+    const str = situationTopicSynthesisPrompt(BUILTIN_AI_CONTEXT, makeSynthesisInput({ disagreementType: 'structural' }));
+    const interp = situationTopicSynthesisPrompt(BUILTIN_AI_CONTEXT, makeSynthesisInput({ disagreementType: 'interpretive' }));
     expect(def).toContain('DEFINITIONAL');
     expect(str).toContain('STRUCTURAL');
     expect(interp).toContain('INTERPRETIVE');
   });
 
   it('includes assumes block only when non-empty', () => {
-    const with_ = situationTopicSynthesisPrompt(makeSynthesisInput({ assumes: ['AI replaces, not augments'] }));
-    const without = situationTopicSynthesisPrompt(makeSynthesisInput({ assumes: [] }));
+    const with_ = situationTopicSynthesisPrompt(BUILTIN_AI_CONTEXT, makeSynthesisInput({ assumes: ['AI replaces, not augments'] }));
+    const without = situationTopicSynthesisPrompt(BUILTIN_AI_CONTEXT, makeSynthesisInput({ assumes: [] }));
     expect(with_).toContain('CONTESTED ASSUMPTIONS');
     expect(with_).toContain('AI replaces, not augments');
     expect(without).not.toContain('CONTESTED ASSUMPTIONS');
   });
 
   it('includes conflictSummaries block only when non-empty', () => {
-    const with_ = situationTopicSynthesisPrompt(makeSynthesisInput({ conflictSummaries: ['2025 UAW strike over automation'] }));
-    const without = situationTopicSynthesisPrompt(makeSynthesisInput({ conflictSummaries: [] }));
+    const with_ = situationTopicSynthesisPrompt(BUILTIN_AI_CONTEXT, makeSynthesisInput({ conflictSummaries: ['2025 UAW strike over automation'] }));
+    const without = situationTopicSynthesisPrompt(BUILTIN_AI_CONTEXT, makeSynthesisInput({ conflictSummaries: [] }));
     expect(with_).toContain('DOCUMENTED REAL-WORLD CONFLICTS');
     expect(without).not.toContain('DOCUMENTED REAL-WORLD CONFLICTS');
   });
 
   it('output-contract line is present', () => {
-    const result = situationTopicSynthesisPrompt(makeSynthesisInput());
+    const result = situationTopicSynthesisPrompt(BUILTIN_AI_CONTEXT, makeSynthesisInput());
     expect(result).toContain('Respond ONLY with JSON');
   });
 });
@@ -1697,7 +1697,7 @@ describe('situationTopicSynthesisPrompt', () => {
 
 describe('formatSituationDebateContext — BDI enrichment', () => {
   it('emits full BDI lines when interpretations are BdiInterpretation', () => {
-    const result = formatSituationDebateContext({
+    const result = formatSituationDebateContext(BUILTIN_AI_CONTEXT, {
       id: 'sit-201',
       label: 'AI Labor Displacement',
       description: 'AI replacing jobs.',
@@ -1709,13 +1709,13 @@ describe('formatSituationDebateContext — BDI enrichment', () => {
 
   it('falls back to flat line for legacy string interpretations', () => {
     const input = makeSituationInput();
-    const result = formatSituationDebateContext(input);
+    const result = formatSituationDebateContext(BUILTIN_AI_CONTEXT, input);
     expect(result).toContain('Accelerationist: Creative destruction drives new markets.');
     expect(result).not.toContain('belief:');
   });
 
   it('emits DISAGREEMENT TYPE block when disagreementType set', () => {
-    const result = formatSituationDebateContext({
+    const result = formatSituationDebateContext(BUILTIN_AI_CONTEXT, {
       id: 'sit-201',
       label: 'AI Labor Displacement',
       description: 'AI replacing jobs.',
@@ -1729,7 +1729,7 @@ describe('formatSituationDebateContext — BDI enrichment', () => {
   });
 
   it('omits DISAGREEMENT TYPE block when disagreementType absent', () => {
-    const result = formatSituationDebateContext(makeSituationInput());
+    const result = formatSituationDebateContext(BUILTIN_AI_CONTEXT, makeSituationInput());
     expect(result).not.toContain('DISAGREEMENT TYPE');
   });
 });

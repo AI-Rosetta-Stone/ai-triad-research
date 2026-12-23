@@ -419,7 +419,7 @@ describe('requestSynthesis passes', () => {
     seed(); route();
     await state().requestSynthesis();
     const args = vi.mocked(missingArgumentsPrompt).mock.calls[0];
-    const lines = (args[1] as string).split('\n');
+    const lines = (args[2] as string).split('\n');
     expect(lines).toContain('[acc-beliefs-001] A1 (Beliefs) — accelerationist');
     expect(lines).toContain('[acc-beliefs-002] A2 (unknown) — accelerationist');
     expect(lines).toContain('[saf-beliefs-001] S1 (Beliefs) — safetyist');
@@ -433,8 +433,8 @@ describe('requestSynthesis passes', () => {
     await state().requestSynthesis();
     expect(state().activeDebate?.cross_cutting_proposals).toBeUndefined();
     const args = vi.mocked(crossCuttingNodePrompt).mock.calls[0];
-    expect(args[0]).toEqual([{ point: 'All agree acc-beliefs-001 matters', povers: POVS }]);
-    expect(args[1]).toEqual(['Sit One']);
+    expect(args[1]).toEqual([{ point: 'All agree acc-beliefs-001 matters', povers: POVS }]);
+    expect(args[2]).toEqual(['Sit One']);
   });
 
   it('a failing pass warns and the synthesis still completes', async () => {

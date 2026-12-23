@@ -165,7 +165,7 @@ describe('policy lines in the synthesis input', () => {
     mockTaxonomyState.policyRegistry = Array.from({ length: 12 }, (_, i) => ({ id: `pol-${String(i + 1).padStart(3, '0')}`, action: `Action ${i + 1}` }));
     seedDebate(); route(); vi.mocked(synthEvaluatePrompt).mockClear();
     await state().requestSynthesis();
-    const ctx = String(vi.mocked(synthEvaluatePrompt).mock.calls[0][3]);
+    const ctx = String(vi.mocked(synthEvaluatePrompt).mock.calls[0][4]);
     expect(ctx).toContain('=== POLICY REGISTRY');
     expect(ctx).toContain('pol-001: Action 1\npol-002: Action 2');
     expect(ctx).toContain('pol-010: Action 10');
@@ -176,7 +176,7 @@ describe('policy lines in the synthesis input', () => {
     mockTaxonomyState.policyRegistry = [];
     seedDebate(); route(); vi.mocked(synthEvaluatePrompt).mockClear();
     await state().requestSynthesis();
-    expect(vi.mocked(synthEvaluatePrompt).mock.calls[0][3]).toBe('');
+    expect(vi.mocked(synthEvaluatePrompt).mock.calls[0][4]).toBe('');
   });
 });
 
@@ -190,16 +190,16 @@ describe('hasSourceDoc', () => {
   };
 
   it('probing questions: true for a document or a url, false for a typed topic', async () => {
-    expect((await run('document'))[3]).toBe(true);
-    expect((await run('url'))[3]).toBe(true);
-    expect((await run('topic'))[3]).toBe(false);
+    expect((await run('document'))[4]).toBe(true);
+    expect((await run('url'))[4]).toBe(true);
+    expect((await run('topic'))[4]).toBe(false);
   });
 
   it('synthesis: the map prompt gets true for a document or a url, false for a typed topic', async () => {
     const flag = async (source_type: string) => {
       seedDebate({ source_type }); route(); vi.mocked(synthMapPrompt).mockClear();
       await state().requestSynthesis();
-      return vi.mocked(synthMapPrompt).mock.calls[0][3];
+      return vi.mocked(synthMapPrompt).mock.calls[0][4];
     };
     expect(await flag('document')).toBe(true);
     expect(await flag('url')).toBe(true);

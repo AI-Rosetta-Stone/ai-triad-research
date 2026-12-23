@@ -228,6 +228,7 @@ export class SynthesisPipeline {
       const taxonomySummary = summaryLines.slice(0, 80).join('\n');
 
       const prompt = missingArgumentsPrompt(
+        this.ctx.camps,
         this.ctx.session.topic.final,
         taxonomySummary,
         concludingText.slice(0, 4000),
@@ -331,6 +332,7 @@ export class SynthesisPipeline {
       }
 
       const prompt = taxonomyRefinementPrompt(
+        this.ctx.camps,
         this.ctx.session.topic.final,
         concludingText.slice(0, 4000),
         referencedNodes.slice(0, 25),
@@ -371,7 +373,7 @@ export class SynthesisPipeline {
   async runExtractionCoverage(): Promise<void> {
     try {
       const coverageGenFn = (prompt: string) => this.ctx.generateWithEvaluator(prompt, 'Extraction coverage');
-      await computeExtractionCoverage(this.ctx.session, coverageGenFn);
+      await computeExtractionCoverage(this.ctx.session, coverageGenFn, this.ctx.camps);
 
       const recorder = getGlobalRecorder();
       if (!recorder || !this.ctx.session.diagnostics?.entries) return;

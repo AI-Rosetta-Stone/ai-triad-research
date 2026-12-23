@@ -18,6 +18,21 @@ export function domainPhraseOf(domainPhrase?: string): string {
   return domainPhrase ?? 'AI policy';
 }
 
+/** An example node id in the topic's own prefixes (t/2754): `campIndex` picks the camp in declared order, wrapping for a topic with fewer camps. */
+export function exampleNodeId(camps: CampSlice, campIndex: number, suffix: string): string {
+  return `${camps.camps[campIndex % camps.camps.length].prefix}-${suffix}`;
+}
+
+/** A camp of the topic for an example, by declared order, wrapping for a topic with fewer camps (t/2754). */
+export function campLabel(camps: CampSlice, index: number): string {
+  return camps.camps[index % camps.camps.length].label;
+}
+
+/** As {@link campLabel}, the camp's key. */
+export function campKey(camps: CampSlice, index: number): string {
+  return camps.campKeys[index % camps.campKeys.length];
+}
+
 /** Format a voice spec into prompt text. Uses short directives in compact mode. */
 function formatVoiceSpec(voice: VoiceSpec, forPlan = false, hasSharedRules = false): string {
   const lines = ['VOICE:'];

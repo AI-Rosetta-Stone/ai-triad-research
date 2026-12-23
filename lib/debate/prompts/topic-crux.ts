@@ -1,9 +1,15 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { isBuiltinTopic } from '../seatInfo.js';
+import type { CampSlice } from '../campSlice.js';
+import { campKey, campLabel, domainPhraseOf } from './shared-helpers.js';
 import type { TopicScope } from '../types.js';
 
-export function topicScopeExtractionPrompt(topic: string, scopeAdditions?: { dimension: string; detail: string }[]): string {
+export function topicScopeExtractionPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
+topic: string, scopeAdditions?: { dimension: string; detail: string }[]): string {
   const additionsBlock = scopeAdditions && scopeAdditions.length > 0
     ? `\n\n=== ADDITIONAL DIMENSIONAL CONTEXT ===\nThe topic critique identified these dimensional details that should inform your scope extraction (they were too detailed to fit in the topic sentence itself):\n${scopeAdditions.map(s => `- ${s.dimension}: ${s.detail}`).join('\n')}\nIncorporate these into the appropriate scope fields (key_tensions, relevant_disciplines, on_scope_evidence, etc.).\n`
     : '';
@@ -20,7 +26,7 @@ For the 7 universal fields:
 - core_proposition: The specific claim or question being debated. One sentence.
 - relevant_disciplines: Academic/professional disciplines from which evidence should be drawn. Be specific — "semiconductor physics, thermodynamics" not "technology."
 - on_scope_evidence: Types of facts, data, metrics, or examples that are relevant to this specific topic.
-- key_tensions: The 2-4 central disagreements this topic will generate between accelerationist, safetyist, and skeptic perspectives.
+- key_tensions: The 2-4 central disagreements this topic will generate between ${campKey(camps, 0)}, ${campKey(camps, 1)}, and ${campKey(camps, 2)} perspectives.
 - off_scope_topics: Adjacent subjects debaters will predictably drift toward. Be specific.
 - drift_signatures: Specific argument patterns that signal a debater has left the topic's scope. These must be actionable — "shifting from physics to ethics without infrastructure connection" not "going off topic."
 - example_ceiling: The maximum severity or type of examples that are proportionate to this topic's scope.
@@ -303,7 +309,10 @@ export function offScopeRepairHint(driftType: OffScopeDriftType, scope: TopicSco
   }
 }
 
-export function elementDecompositionPrompt(statement: string): string {
+export function elementDecompositionPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
+statement: string): string {
   return `Decompose the following debate statement into its distinct INFORMATION ELEMENTS at CLAIM level — each element should be a complete argumentative point, not a sub-component.
 
 STATEMENT:
@@ -327,7 +336,7 @@ Instructions:
 
 5. Do NOT include:
    - Rhetorical transitions or meta-commentary about the debate
-   - Attributions without content ("Skeptic disagrees")
+   - Attributions without content ("${campLabel(camps, 2)} disagrees")
    - Restatements of the same point in different words
 
 Respond in JSON:
@@ -371,10 +380,15 @@ Respond in JSON:
 
 // ── Inline topic improvement (lightweight, pre-creation) ──────────────
 
-export function improveDebateTopicPrompt(topic: string): string {
-  return `You are a debate-topic editor. The user has drafted a topic for a structured three-perspective debate on AI policy and safety. Your job is to sharpen it into a single, clear, debatable question that:
+export function improveDebateTopicPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
+  topic: string,
+  domainPhrase?: string,
+): string {
+  return `You are a debate-topic editor. The user has drafted a topic for a structured three-perspective debate on ${isBuiltinTopic(camps) ? 'AI policy and safety' : domainPhraseOf(domainPhrase)}. Your job is to sharpen it into a single, clear, debatable question that:
 
-1. Is specific enough to produce substantive disagreement across accelerationist, safetyist, and skeptic viewpoints.
+1. Is specific enough to produce substantive disagreement across ${campKey(camps, 0)}, ${campKey(camps, 1)}, and ${campKey(camps, 2)} viewpoints.
 2. Avoids yes/no framing — prefer "To what extent…", "How should…", or "What role should…" phrasing.
 3. Is self-contained (no jargon that requires outside context).
 4. Is concise — one sentence, under 200 characters.

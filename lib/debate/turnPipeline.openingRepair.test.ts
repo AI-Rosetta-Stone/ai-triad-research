@@ -5,6 +5,7 @@
 // brief-timeout floor before delegating to runOpeningPipeline.
 // If the floor arithmetic is removed or the function bypasses it, these fail.
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect } from 'vitest';
 import { runOpeningPipelineWithRepair, DEFAULT_BRIEF_TIMEOUT_MS } from './turnPipeline/opening.js';
 import type { OpeningPipelineInput } from './turnPipeline/opening.js';
@@ -15,6 +16,7 @@ const minimalInput: OpeningPipelineInput = {
   pov: 'acc',
   personality: 'test-personality',
   topic: 'test topic',
+  camps: BUILTIN_AI_CONTEXT,
   taxonomyContext: '',
   priorStatements: '',
   isFirst: true,

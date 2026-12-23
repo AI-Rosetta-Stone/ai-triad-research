@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1952: parity cases for prompts/topic-crux.ts (see ../harness.ts, ../registry.ts).
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import type { CaseMap } from '../harness.js';
 import {
   classifyCounterfactualTypePrompt, classifyOffScopeDrift, coverageCheckPrompt, cruxRefreshPrompt, decontextualizeCruxPrompt, elementDecompositionPrompt,
@@ -20,8 +21,8 @@ const CRUXES = [
 const ELEMENTS = [{ text: 'Congress requires a licence', element_type: 'action' }, { text: 'above a fixed compute threshold', element_type: 'condition' }];
 
 export const cases: CaseMap = {
-  'topic-crux.topicScopeExtractionPrompt@plain': () => topicScopeExtractionPrompt(TOPIC),
-  'topic-crux.topicScopeExtractionPrompt@additions': () => topicScopeExtractionPrompt(TOPIC, [{ dimension: 'time horizon', detail: 'the next five years' }, { dimension: 'jurisdiction', detail: 'federal level only' }]),
+  'topic-crux.topicScopeExtractionPrompt@plain': () => topicScopeExtractionPrompt(BUILTIN_AI_CONTEXT, TOPIC),
+  'topic-crux.topicScopeExtractionPrompt@additions': () => topicScopeExtractionPrompt(BUILTIN_AI_CONTEXT, TOPIC, [{ dimension: 'time horizon', detail: 'the next five years' }, { dimension: 'jurisdiction', detail: 'federal level only' }]),
   'topic-crux.extractTopicStructurePrompt': () => extractTopicStructurePrompt(TOPIC),
   'topic-crux.entailmentRepairPrompt': () => entailmentRepairPrompt(STATEMENT, CLAIM),
   'topic-crux.decontextualizeCruxPrompt': () => decontextualizeCruxPrompt(CLAIM, TOPIC, ['Prometheus', 'Sentinel'], ['Sentinel: Safety must come first.', 'Prometheus: Licences slow open research.']),
@@ -35,9 +36,9 @@ export const cases: CaseMap = {
   'topic-crux.classifyOffScopeDrift@evidence': () => classifyOffScopeDrift(['The example is anecdotal.'], SCOPE),
   ...Object.fromEntries(DRIFTS.map(d => [`topic-crux.offScopeRepairHint@${d}`, () => offScopeRepairHint(d, SCOPE)])),
   'topic-crux.offScopeRepairHint@domain-no-off-scope': () => offScopeRepairHint('domain', { ...SCOPE, off_scope_topics: [] }),
-  'topic-crux.elementDecompositionPrompt': () => elementDecompositionPrompt('Congress should require a federal licence for any AI model trained above a fixed compute threshold.'),
+  'topic-crux.elementDecompositionPrompt': () => elementDecompositionPrompt(BUILTIN_AI_CONTEXT, 'Congress should require a federal licence for any AI model trained above a fixed compute threshold.'),
   'topic-crux.coverageCheckPrompt': () => coverageCheckPrompt(ELEMENTS, ['Sentinel argued the licence is a safeguard.', 'Prometheus argued the threshold is arbitrary.']),
-  'topic-crux.improveDebateTopicPrompt': () => improveDebateTopicPrompt('AI regulation'),
+  'topic-crux.improveDebateTopicPrompt': () => improveDebateTopicPrompt(BUILTIN_AI_CONTEXT, 'AI regulation'),
 };
 
 export const excluded: Record<string, string> = {};

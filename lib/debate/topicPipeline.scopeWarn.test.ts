@@ -5,6 +5,7 @@
 // when demanded array fields are absent or wrong-type, and that the sparse
 // check now includes relevant_disciplines.
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { TopicPipeline } from './topicPipeline.js';
 import type { TopicPipelineContext } from './topicPipeline.js';
@@ -23,6 +24,7 @@ function makeCtx(generateReturn: string): TopicPipelineContext & { warns: string
     config: {} as any,
     adapter: {} as any,
     taxonomy: { accelerationist: { nodes: [] }, safetyist: { nodes: [] }, skeptic: { nodes: [] } } as any,
+    camps: BUILTIN_AI_CONTEXT,
     generate: async () => generateReturn,
     generateViaUsage: async () => generateReturn,
     generateWithModel: async () => generateReturn,

@@ -60,4 +60,8 @@ export const cases: CaseMap = {
   'shared-helpers.buildRecapSection@empty': () => buildRecapSection('', undefined, undefined, soulOf('skeptic')),
 };
 
-export const excluded: Record<string, string> = {};
+export const excluded: Record<string, string> = {
+  campLabel: 'Picks one camp label for an example inside other prompts; not a prompt itself.',
+  campKey: 'Picks one camp key for an example inside other prompts; not a prompt itself.',
+  exampleNodeId: 'Builds one example node id inside other prompts; not a prompt itself.',
+};

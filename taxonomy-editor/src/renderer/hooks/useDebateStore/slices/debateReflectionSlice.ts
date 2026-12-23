@@ -909,7 +909,7 @@ async function tryDolceFix(
   edit: ReflectionEdit, violations: ReturnType<typeof checkDolceCompliance>, attempt: number, editIndex: number, model: string, activeDebate: DebateSession,
 ): Promise<boolean> {
   try {
-    const retryPrompt = dolceComplianceRetryPrompt(edit, violations, attempt);
+    const retryPrompt = dolceComplianceRetryPrompt(storeTopic(), edit, violations, attempt);
     const { text: retryText } = await debateGenerateText('reflection retry', retryPrompt, model);
     const fixed = parseAIJson<{
       proposed_description?: string;
@@ -1027,6 +1027,7 @@ function buildCampReflectionPrompt(
   }));
   const { seatTag, povTagLabels } = reflectionTagArgs(activeDebate, povKey);
   const prompt = reflectionPrompt(
+    storeTopic(),
     info.label,
     info.pov,
     info.personality,

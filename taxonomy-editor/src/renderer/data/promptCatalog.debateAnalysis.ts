@@ -5,10 +5,7 @@
 import { contextCompressionPrompt, debateSynthesisPrompt, entrySummarizationPrompt, factCheckPrompt, midDebateGapPrompt, missingArgumentsPrompt, synthEvaluatePrompt, synthExtractPrompt, synthMapPrompt } from '../prompts/debate';
 import { newsReportPrompt } from '@lib/debate/prompts';
 import type { PromptCatalogEntry } from './promptCatalog';
-import type { CampSlice } from '@lib/debate/campSlice';
-
-/** t/2754: the catalog shows templates, so the camp keys in the synthesis JSON examples are placeholders, not any topic's camps. */
-const CATALOG_CAMPS = { id: '{topic_id}', campKeys: ['{camp_a}', '{camp_b}'], camps: [] } as unknown as CampSlice;
+import { CATALOG_CAMPS } from './promptCatalog.camps';
 
 export const DEBATE_ANALYSIS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
 
@@ -74,7 +71,7 @@ export const DEBATE_ANALYSIS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     title: 'Debate: Context Compression',
     description: 'Summarizes a debate segment concisely for use as compressed context in subsequent turns.',
     source: 'prompts/debate.ts',
-    template: contextCompressionPrompt('{debate_entries}'),
+    template: contextCompressionPrompt(CATALOG_CAMPS, '{debate_entries}'),
     group: 'debate-analysis',
     purpose: 'Fires automatically when transcript length exceeds context limits. Compresses earlier debate segments into concise summaries that preserve key arguments and commitments while reducing token usage.',
     applicableDataSources: [],
@@ -96,7 +93,7 @@ export const DEBATE_ANALYSIS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     title: 'Debate: Missing Arguments',
     description: 'A fresh LLM (no transcript access) identifies 3-5 strongest arguments that were never raised during the debate.',
     source: 'lib/debate/prompts.ts',
-    template: missingArgumentsPrompt('{topic}', '{taxonomy_nodes_summary}', '{synthesis_text}'),
+    template: missingArgumentsPrompt(CATALOG_CAMPS, '{topic}', '{taxonomy_nodes_summary}', '{synthesis_text}'),
     group: 'debate-analysis',
     purpose: 'Fires post-synthesis with a separate LLM that has NOT seen the transcript. Identifies blind spots by comparing what was argued against what could have been argued from the taxonomy. Finds arguments a well-prepared debater would have raised.',
     phase: 'concluding',
@@ -118,7 +115,7 @@ export const DEBATE_ANALYSIS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     title: 'Debate: Mid-Debate Gap Injection',
     description: 'An independent analyst identifies 1-2 strong arguments that no debater has made and their assigned perspectives would be unlikely to make.',
     source: 'lib/debate/prompts.ts',
-    template: midDebateGapPrompt('{topic}', '{transcript_so_far}', '{taxonomy_summary}', ['{argument_1}', '{argument_2}']),
+    template: midDebateGapPrompt(CATALOG_CAMPS, '{topic}', '{transcript_so_far}', '{taxonomy_summary}', ['{argument_1}', '{argument_2}']),
     group: 'debate-analysis',
     purpose: 'Fires mid-debate to inject cross-cutting, compromise, blind spot, or unstated assumption arguments that are "homeless" — too nuanced for any single camp. Classified by gap type and BDI layer.',
     applicableDataSources: ['taxonomyNodes', 'argumentNetwork'],
@@ -164,7 +161,7 @@ export const DEBATE_ANALYSIS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     title: 'Debate: News Report',
     description: 'Transforms a completed debate into a 700-900 word news-style explainer article with headline, lede, interleaved perspectives, common ground, crux classification, and policy implications.',
     source: 'lib/debate/prompts.ts',
-    template: newsReportPrompt('{topic}', '{synthesisJson}', '{argumentSummary}', '{transcriptHighlights}'),
+    template: newsReportPrompt(CATALOG_CAMPS, '{topic}', '{synthesisJson}', '{argumentSummary}', '{transcriptHighlights}'),
     group: 'debate-analysis',
     purpose: 'Fires after synthesis. Produces a journalist-style article for general audience consumption. Uses human-readable labels (Accelerationist advocates, Safety researchers, AI skeptics) instead of agent names.',
     phase: 'concluding',

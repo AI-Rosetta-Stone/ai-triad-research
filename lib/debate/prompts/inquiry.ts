@@ -1,6 +1,10 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { CampSlice } from '../campSlice.js';
+import { isBuiltinTopic } from '../seatInfo.js';
+import { campLabel } from './shared-helpers.js';
+
 // Prompt templates for the inquiry synthesis pass (t/3580).
 // Per DebateTool convention: prompts are defined here, never inlined in engine logic.
 
@@ -34,6 +38,9 @@ export const SINGLE_RUN_CAVEAT =
  * Node IDs must be drawn exclusively from the provided grounding context.
  */
 export function inquirySynthesisPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
+
   question: string,
   transcriptHighlights: string,
   anSummary: string,
@@ -69,7 +76,7 @@ DIRECT ANSWER (produce this first, before any other field):
    - "agreement": "consensus" if the camps agree on the answer, "split" if they diverge.
    - Do not describe the camps here. That belongs in synthesizedHeadline and campVerdicts.
 
-FIGURES RULE (applies to every field): Do not introduce any number, percentage, date, or magnitude phrase (e.g. "hundreds of thousands", "millions", "dozens") that does not appear in the QUESTION or the DEBATE HIGHLIGHTS above. If a debater stated a figure, attribute it to that camp ("the Accelerationist cited …") rather than stating it as fact. If no figure was given, describe the claim qualitatively ("far more deaths").
+FIGURES RULE (applies to every field): Do not introduce any number, percentage, date, or magnitude phrase (e.g. "hundreds of thousands", "millions", "dozens") that does not appear in the QUESTION or the DEBATE HIGHLIGHTS above. If a debater stated a figure, attribute it to that camp ("the ${campLabel(camps, 0)} cited …") rather than stating it as fact. If no figure was given, describe the claim qualitatively ("far more deaths").
 
 1. campVerdicts — one entry per POV camp that appeared in the debate (acc, saf, skp, cc).
    - "camp": the camp code
@@ -87,7 +94,7 @@ FIGURES RULE (applies to every field): Do not introduce any number, percentage, 
    - "title": short label
    - "role": what this layer contributes to the analysis
    - "solves": what question or uncertainty this layer resolves
-   - "sources": list of brief source descriptions (e.g. "Transcript turn 4: Safetyist on alignment tax")
+   - "sources": list of brief source descriptions (e.g. "Transcript turn 4: ${campLabel(camps, 1)} on ${isBuiltinTopic(camps) ? 'alignment tax' : 'the cost of acting'}")
 
 4. unresolvedGaps — significant questions the debate did not resolve (1-4 items).
    - "description": the unresolved question or gap

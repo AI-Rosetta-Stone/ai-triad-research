@@ -136,14 +136,14 @@ describe('executeGapInjection characterization (t/1574)', () => {
     const focus = [{ id: 'f1', label: 'L1', description: 'D1' }];
     await executeGapInjection(s.debate, 'responsive', focus, 2, s.get, s.set as never, s.addEntry as never, s.debate);
     const args = vi.mocked(midDebateGapPrompt).mock.calls[0];
-    expect(args[0]).toBe('The topic');
-    expect(args[1]).toBe('mock-transcript');
-    const lines = (args[2] as string).split('\n');
+    expect(args[1]).toBe('The topic');
+    expect(args[2]).toBe('mock-transcript');
+    const lines = (args[3] as string).split('\n');
     expect(lines).toHaveLength(3);
     expect(lines).toContain('[skeptic-n1] skeptic label (unknown) — skeptic');
     expect(lines.some(l => l.includes('(Beliefs)'))).toBe(true);
-    expect(args[3]).toEqual(['claim-one', 'claim-two']);
-    expect(args[4]).toBe(focus);
+    expect(args[4]).toEqual(['claim-one', 'claim-two']);
+    expect(args[5]).toBe(focus);
     expect(vi.mocked(debateGenerateText)).toHaveBeenCalledWith('mid-debate gap analysis', 'mock-gap-prompt', 'gap-model');
   });
 
@@ -152,7 +152,7 @@ describe('executeGapInjection characterization (t/1574)', () => {
     const s = setup();
     (s.debate as { argument_network?: unknown }).argument_network = undefined;
     await executeGapInjection(s.debate, 'scheduled', undefined, 2, s.get, s.set as never, s.addEntry as never, s.debate);
-    expect(vi.mocked(midDebateGapPrompt).mock.calls[0][3]).toEqual([]);
+    expect(vi.mocked(midDebateGapPrompt).mock.calls[0][4]).toEqual([]);
   });
 
   it('a generation failure propagates (the caller records and warns)', async () => {
@@ -177,6 +177,6 @@ describe('executeGapInjection characterization (t/1574)', () => {
     const s = setup();
     await executeGapInjection(s.debate, 'scheduled', undefined, 2, s.get, s.set as never, s.addEntry as never, s.debate);
     expect(vi.mocked(formatRecentTranscript).mock.calls[0][2]).toBe(20);
-    expect((vi.mocked(midDebateGapPrompt).mock.calls[0][2] as string).split(String.fromCharCode(10))).toHaveLength(80);
+    expect((vi.mocked(midDebateGapPrompt).mock.calls[0][3] as string).split(String.fromCharCode(10))).toHaveLength(80);
   });
 });

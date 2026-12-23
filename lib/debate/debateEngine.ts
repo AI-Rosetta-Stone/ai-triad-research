@@ -455,6 +455,7 @@ export class DebateEngine {
       config: this.config,
       adapter: this.adapter,
       taxonomy: this.taxonomy,
+      camps: this.topic,
       sourceEvidenceIndex: this.sourceEvidenceIndex,
       generate: (prompt, label) => this.generate(prompt, label),
       generateViaUsage: (usageId, prompt, label) => this.generateViaUsage(usageId, prompt, label),

@@ -8,6 +8,8 @@
 //
 // CL has mandatory review of this prompt's wording before merge.
 
+import type { CampSlice } from '../campSlice.js';
+import { campKey } from './shared-helpers.js';
 import { parseAIJson } from '../helpers.js';
 
 // ── Input types ────────────────────────────────────────────────────────────
@@ -81,7 +83,11 @@ export type CustodianCheckOutput = CustodianCheckResult | CustodianUnchecked;
 
 // ── Prompt builder ─────────────────────────────────────────────────────────
 
-export function buildCustodianCheckPrompt(params: CustodianCheckInput): string {
+export function buildCustodianCheckPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
+  params: CustodianCheckInput,
+): string {
   const {
     editType,
     currentLabel, currentDescription,
@@ -203,7 +209,7 @@ Respond with a JSON object exactly matching this schema. A verdict is REQUIRED f
 {
   "verdicts": [
     {
-      "soul": "<soul id, e.g. skeptic.institutional>",
+      "soul": "<soul id, e.g. ${campKey(camps, 2)}.institutional>",
       "verdict": "consistent" | "tension" | "conflict",
       "boundary_checks": [
         { "boundary": "<exact hardcoded boundary text>", "asserted": true | false }

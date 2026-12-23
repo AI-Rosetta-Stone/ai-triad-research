@@ -23,6 +23,7 @@ import { resolveBackend, type ModelRegistry } from '@lib/ai-client/registry';
 import aiModelsRegistry from '../../../../../../ai-models.json';
 import type { PovInfo, SpeakerId } from '@lib/debate/types';
 import type { ReflectionEdit, ReflectionTagCheck } from '../types';
+import { storeTopic } from '../shared/storeTopic';
 
 type Speaker = Exclude<SpeakerId, 'user'>;
 type GenerateText = (prompt: string, model: string, timeoutMs?: number, temperature?: number) => Promise<{ text: string }>;
@@ -119,7 +120,7 @@ async function runCustodianCheck(
       seatTag: ctx.seatTag,
       custodians: custodians.map(custodianSoul),
     };
-    const prompt = buildCustodianCheckPrompt(checkParams);
+    const prompt = buildCustodianCheckPrompt(storeTopic(), checkParams);
     const { text } = await ctx.generateText(prompt, CUSTODIAN_CHECK_MODEL, undefined, 0);
     const out = parseCustodianCheckOutput(text, checkParams);
     if ('unchecked' in out) {

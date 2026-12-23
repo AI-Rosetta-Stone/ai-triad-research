@@ -94,7 +94,7 @@ describe('requestSynthesis statement links (t/851)', () => {
     }));
     await useDebateStore.getState().requestSynthesis();
 
-    const labelled = vi.mocked(synthExtractPrompt).mock.calls[0][4];
+    const labelled = vi.mocked(synthExtractPrompt).mock.calls[0][5];
     expect(labelled).toBe(true);
     const entry = useDebateStore.getState().activeDebate?.transcript.find(e => e.type === 'concluding');
     const synthesis = (entry?.metadata as { synthesis?: { areas_of_disagreement?: { positions: Record<string, unknown>[] }[] } })?.synthesis;

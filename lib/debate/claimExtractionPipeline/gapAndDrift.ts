@@ -73,7 +73,7 @@ export async function runGapInjection(
 
     const anTexts = (ctx.session.argument_network?.nodes || []).map(n => n.text);
     const focusForPrompt = focusNodes?.slice(0, 5);
-    const gapPrompt = midDebateGapPrompt(ctx.session.topic.final, transcriptText, taxSummary, anTexts, focusForPrompt);
+    const gapPrompt = midDebateGapPrompt(ctx.camps, ctx.session.topic.final, transcriptText, taxSummary, anTexts, focusForPrompt);
 
     const gapResult = await ctx.adapter.generateText(gapPrompt, ctx.config.model, {
       temperature: 0.5,
@@ -182,7 +182,7 @@ export async function runCrossCuttingProposalPass(ctx: ClaimExtractionContext): 
     ctx.progress('cross-cutting', undefined, 'Analyzing cross-cutting proposals');
 
     const sitLabels = (ctx.taxonomy.situations?.nodes || []).map(n => n.label);
-    const ccPrompt = crossCuttingNodePrompt(agreements, sitLabels, ctx.session.topic.final);
+    const ccPrompt = crossCuttingNodePrompt(ctx.camps, agreements, sitLabels, ctx.session.topic.final, ctx.config.domainPhrase);
 
     const ccResult = await ctx.adapter.generateText(ccPrompt, ctx.config.model, {
       temperature: 0.3,

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../taxonomyContext.js', () => ({
@@ -27,6 +28,7 @@ const GOOD = JSON.stringify({
 function fakeEngine(opts: { enabled: boolean; response?: string; throws?: boolean }) {
   const transcript: TranscriptEntry[] = [];
   const engine = {
+    topic: BUILTIN_AI_CONTEXT,
     config: { narrativeVoicing: opts.enabled, activePovers: ['accelerationist', 'safetyist'] },
     session: { id: 'd1', topic: { final: 'Topic?', background: '' }, transcript } as Record<string, unknown>,
     progress: vi.fn(),

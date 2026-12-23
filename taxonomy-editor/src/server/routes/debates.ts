@@ -381,7 +381,7 @@ export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
       const camps = await ctx.topic.current(); // t/2778: the default topic's; /api/debates is default-only
       const highlights = extractTranscriptHighlights(transcript as never[], anNodes as never[], camps);
       const argSummary = summarizeArgumentNetwork(anNodes as never[], anEdges as never[], camps);
-      const prompt = newsReportPrompt(topic, synthesisJson, argSummary, highlights, docAnalysis, undefined, audience as import('../../../../lib/debate/types.js').DebateAudience | undefined);
+      const prompt = newsReportPrompt(camps, topic, synthesisJson, argSummary, highlights, docAnalysis, undefined, audience as import('../../../../lib/debate/types.js').DebateAudience | undefined);
       // t/2600: breadcrumb immediately before the AI call — the top-ranked site for
       // an intermittent prod 500 (backend/key/quota/timeout). If the FR's last
       // event is 'generating', the throw is generateTextByUsage, not extract/import.

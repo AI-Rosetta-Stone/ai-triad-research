@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { CampSlice } from './campSlice.js';
 import type { DebateConfig } from './debateEngine.js';
 import type { AIAdapter, ExtendedAIAdapter } from './aiAdapter.js';
 import type { DebateTaxonomy } from './taxonomyLoader.js';
@@ -41,6 +42,8 @@ export interface TopicPipelineContext {
   config: DebateConfig;
   adapter: AIAdapter | ExtendedAIAdapter;
   taxonomy: DebateTaxonomy;
+  /** The debate topic's camps (t/2754), for the topic prompts. */
+  camps: CampSlice;
   sourceEvidenceIndex?: SourceEvidenceIndex;
 
   generate(prompt: string, label: string): Promise<string>;
@@ -255,7 +258,7 @@ export class TopicPipeline {
 
     try {
       const scopeAdditions = this.ctx.session.topic.critique?.scope_additions;
-      const prompt = topicScopeExtractionPrompt(this.ctx.session.topic.final, scopeAdditions);
+      const prompt = topicScopeExtractionPrompt(this.ctx.camps, this.ctx.session.topic.final, scopeAdditions);
       const scopeModel = this.ctx.resolveStageModel('scope');
       const text = await this.ctx.generateWithModel(prompt, 'Topic scope extraction', scopeModel);
       const parsed = parseJsonRobust(text) as Record<string, unknown> | null;
@@ -385,7 +388,7 @@ export class TopicPipeline {
 
     let prompt: string;
     if (this.ctx.config.sourceType === 'document' || this.ctx.config.sourceType === 'url') {
-      prompt = documentClarificationPrompt(this.ctx.config.topic, this.ctx.config.sourceContent ?? '', this.ctx.config.audience, lineageCtx);
+      prompt = documentClarificationPrompt(this.ctx.camps, this.ctx.config.topic, this.ctx.config.sourceContent ?? '', this.ctx.config.audience, lineageCtx);
     } else if (this.ctx.config.sourceType === 'situations') {
       prompt = situationClarificationPrompt(this.ctx.config.topic, this.ctx.config.sourceContent ?? '', this.ctx.config.audience, lineageCtx);
     } else {

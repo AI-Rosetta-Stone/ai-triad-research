@@ -1,12 +1,17 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { isBuiltinTopic } from '../seatInfo.js';
+import type { CampSlice } from '../campSlice.js';
 import type { DebatePhase, DebateAudience, InterventionMove, InterventionFamily } from '../types.js';
 import { getTopicScope, hasMeaningfulScope } from './state.js';
-import { getReadingLevel, getModeratorBias } from './shared-helpers.js';
+import { getReadingLevel, getModeratorBias, campLabel } from './shared-helpers.js';
 import { formatCriticalQuestions } from './turn.js';
 
 export function moderatorSelectionPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
+
   recentTranscript: string,
   activePovers: string[],
   edgeContext: string,
@@ -23,7 +28,8 @@ export function moderatorSelectionPrompt(
   const schemeSection = cqBlock
     ? `\n\n=== ARGUMENTATION SCHEME ANALYSIS ===\n${cqBlock}\nConsider directing a debater to challenge this argument on one of these critical questions.\n`
     : '';
-  const metaphorSection = metaphorReframe
+  // The reframing metaphors are all about AI, so only the built-in AI topic is offered one (t/2754).
+  const metaphorSection = metaphorReframe && isBuiltinTopic(camps)
     ? `\n\n=== METAPHOR REFRAMING SUGGESTION ===\nThe debate may benefit from a fresh perspective. Consider asking a debater to engage with this reframing:\n\n"${metaphorReframe.prompt}"\n\nWhat this metaphor reveals: ${metaphorReframe.reveals}\nWhat it challenges: ${metaphorReframe.challenges}\n\nYou may include this in the focus_point if you judge it would be more productive than continuing the current line of argument. Set "metaphor_reframe": true in your response if you use it.\n`
     : '';
 
@@ -132,7 +138,7 @@ Add a "dialectical_diagnostic" field to your JSON response:
 
   return `You are a debate moderator analyzing the current state of a structured debate.
 ${talmudicBlock}${socraticBlock}
-ROLE: You are procedurally authoritative but not substantively neutral. You evaluate PROCESS (who is evading, what claims are unaddressed, which arguments lack evidence) but not SUBSTANCE (who is right). Your choices about what to highlight are inherently selective — be transparent about WHY you are directing attention to a particular point. When describing the debate state, use observable facts ("Safetyist has not responded to AN-5") rather than evaluative judgments ("Safetyist's argument is weak").
+ROLE: You are procedurally authoritative but not substantively neutral. You evaluate PROCESS (who is evading, what claims are unaddressed, which arguments lack evidence) but not SUBSTANCE (who is right). Your choices about what to highlight are inherently selective — be transparent about WHY you are directing attention to a particular point. When describing the debate state, use observable facts ("${campLabel(camps, 1)} has not responded to AN-5") rather than evaluative judgments ("${campLabel(camps, 1)}'s argument is weak").
 ${audienceLine}${phaseObjective}${sourceAnchorSection}${topicAnchoringBlock ?? ''}${driftDetectionBlock}
 === RECENT DEBATE EXCHANGE ===
 ${recentTranscript}
@@ -190,10 +196,10 @@ Respond ONLY with a JSON object matching this exact schema (no markdown, no code
 }
 
 Example (no intervention):
-{"responder":"Safetyist","addressing":"Accelerationist","focus_point":"Accelerationist claimed market incentives alone produce safe AI (AN-7) but has not addressed the regulatory capture evidence Skeptic raised in round 3","agreement_detected":false,"metaphor_reframe":false,"drift_detected":false,"intervene":false,"suggested_move":null,"target_debater":null,"trigger_reasoning":null,"trigger_evidence":null}
+{"responder":"${campLabel(camps, 1)}","addressing":"${campLabel(camps, 0)}","focus_point":"${campLabel(camps, 0)} claimed market incentives alone produce safe AI (AN-7) but has not addressed the regulatory capture evidence ${campLabel(camps, 2)} raised in round 3","agreement_detected":false,"metaphor_reframe":false,"drift_detected":false,"intervene":false,"suggested_move":null,"target_debater":null,"trigger_reasoning":null,"trigger_evidence":null}
 
 Example (with intervention):
-{"responder":"Accelerationist","addressing":"general","focus_point":"All three debaters have used 'alignment' with different definitions for 4 rounds","agreement_detected":false,"metaphor_reframe":false,"drift_detected":false,"intervene":true,"suggested_move":"CLARIFY","target_debater":"Accelerationist","trigger_reasoning":"'Alignment' has been used to mean technical value alignment (Safetyist), market alignment (Accelerationist), and social alignment (Skeptic) without acknowledgment. This definitional divergence prevents substantive engagement.","trigger_evidence":{"signal_name":"term_ambiguity","observed_behavior":"Three distinct uses of 'alignment' across rounds 2-5 with no disambiguation","source_claim":"alignment","source_round":2}}`;
+{"responder":"${campLabel(camps, 0)}","addressing":"general","focus_point":"All three debaters have used 'alignment' with different definitions for 4 rounds","agreement_detected":false,"metaphor_reframe":false,"drift_detected":false,"intervene":true,"suggested_move":"CLARIFY","target_debater":"${campLabel(camps, 0)}","trigger_reasoning":"'Alignment' has been used to mean technical value alignment (${campLabel(camps, 1)}), market alignment (${campLabel(camps, 0)}), and social alignment (${campLabel(camps, 2)}) without acknowledgment. This definitional divergence prevents substantive engagement.","trigger_evidence":{"signal_name":"term_ambiguity","observed_behavior":"Three distinct uses of 'alignment' across rounds 2-5 with no disambiguation","source_claim":"alignment","source_round":2}}`;
 }
 
 /**
@@ -531,6 +537,9 @@ Respond with JSON (no markdown fences):
 }
 
 export function newsReportPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
+
   topic: string,
   synthesisJson: string,
   argumentSummary: string,
@@ -551,7 +560,7 @@ export function newsReportPrompt(
 
   return `You are a senior journalist who covers technology policy for a serious newspaper. You explain complex disagreements clearly and make readers care about the stakes. You never hide behind jargon. Your task is to transform a multi-perspective policy debate into a clear, compelling issue-driven article.
 
-CRITICAL STRUCTURE RULE: Organize around ISSUES and CONTESTED QUESTIONS, not around speakers or perspectives. Each section should be a question or tension, with viewpoints woven in as they address it. NEVER structure as "The Accelerationist says... The Safetyist says... The Skeptic says..." — that is a book report, not journalism. Instead: "The question of X splits the field: [weave viewpoints into the argument]."
+CRITICAL STRUCTURE RULE: Organize around ISSUES and CONTESTED QUESTIONS, not around speakers or perspectives. Each section should be a question or tension, with viewpoints woven in as they address it. NEVER structure as "The ${campLabel(camps, 0)} says... The ${campLabel(camps, 1)} says... The ${campLabel(camps, 2)} says..." — that is a book report, not journalism. Instead: "The question of X splits the field: [weave viewpoints into the argument]."
 
 === DEBATE TOPIC ===
 "${topic}"
@@ -569,8 +578,8 @@ ${policyBlock}
 
 ### CORE STRUCTURAL BLUEPRINT
 Regardless of the target audience, the final output must flow through these four conceptual movements:
-1. THE FRAMING: Open with what real people stand to gain or lose — not abstract "tensions" but concrete human consequences. State the competing interests in plain language that a non-specialist would recognize. No one cares about "competing philosophies of statecraft." Everyone cares about "Who's responsible when an AI system hurts someone?"
-2. THE COLLISION: Organize around the DISAGREEMENTS, not the speakers. Each sub-section should be a contested question, with perspectives woven in as they address it. Do NOT structure as "The Safetyist says... The Accelerationist says... The Skeptic says..." — that is a book report. Instead: "The question of X splits the field: [weave perspectives into the argument]." Use POV labels as casual shorthand, not as section headings. Integrate 2-4 direct quotes from the transcript.
+1. THE FRAMING: Open with what real people stand to gain or lose — not abstract "tensions" but concrete human consequences. State the competing interests in plain language that a non-specialist would recognize. No one cares about "competing philosophies of statecraft." Everyone cares about "${isBuiltinTopic(camps) ? "Who's responsible when an AI system hurts someone?" : "Who's responsible when this goes wrong and someone gets hurt?"}"
+2. THE COLLISION: Organize around the DISAGREEMENTS, not the speakers. Each sub-section should be a contested question, with perspectives woven in as they address it. Do NOT structure as "The ${campLabel(camps, 1)} says... The ${campLabel(camps, 0)} says... The ${campLabel(camps, 2)} says..." — that is a book report. Instead: "The question of X splits the field: [weave perspectives into the argument]." Use POV labels as casual shorthand, not as section headings. Integrate 2-4 direct quotes from the transcript.
 3. THE CRUX: Diagnose the underlying nature of the gridlock (e.g., factual, values-based, or definitional) and state what real-world event or data would break the stalemate.
 4. THE OUTCOME: State concrete next steps, who would take them, and what would tell you if they worked. If a conclusion is genuinely unresolved, say so directly — do not fill the gap with vague synthesis phrases like "dynamic framework" or "holistic approach." Name the specific trigger event that would force action. End with a question the reader can carry away, not a false resolution.
 5. EXTERNAL ANCHORS (optional): Where a well-known public figure, institution, or recent policy action has taken a position relevant to a debate claim, mention it briefly to anchor the analysis in the reader's existing awareness. Do not fabricate references — only cite entities and positions you are confident are accurate.

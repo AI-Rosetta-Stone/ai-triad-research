@@ -395,6 +395,7 @@ export async function synthesizeInquiry(
   const debatedTopic = debatedTopicOfSession(request.question, session);
 
   const prompt = inquirySynthesisPrompt(
+    camps,
     request.question,
     transcriptHighlights,
     anSummary,

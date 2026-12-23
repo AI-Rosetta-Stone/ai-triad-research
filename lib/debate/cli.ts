@@ -361,7 +361,7 @@ async function main(): Promise<void> {
 
     const linkedDescriptions = linkedNodeDescriptions(taxonomy, (sitNode.linked_nodes ?? []).slice(0, 10));
 
-    sourceContent = formatSituationDebateContext({
+    sourceContent = formatSituationDebateContext(topicSel.ctx, {
       id: sitNode.id,
       label: sitNode.label,
       description: sitNode.description,

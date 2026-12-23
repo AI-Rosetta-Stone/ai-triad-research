@@ -3,6 +3,7 @@
 
 // t/285: the synthesis answers the question as asked, and flags when the debate drifted from it.
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect } from 'vitest';
 import {
   buildDirectAnswerField,
@@ -98,19 +99,19 @@ describe('t/285 question drift block', () => {
 
 describe('t/285 synthesis prompt', () => {
   it('shows the question as asked and the debated topic side by side when they differ', () => {
-    const p = inquirySynthesisPrompt('What is harm?', 'h', 's', 'g', 'How should harm be defined?');
+    const p = inquirySynthesisPrompt(BUILTIN_AI_CONTEXT, 'What is harm?', 'h', 's', 'g', 'How should harm be defined?');
     expect(p).toContain('QUESTION (as asked): "What is harm?"');
     expect(p).toContain('TOPIC THE DEBATE ADDRESSED (rewritten from the question): "How should harm be defined?"');
   });
 
   it('keeps the single QUESTION line when the debate ran on the question as asked', () => {
-    const p = inquirySynthesisPrompt('What is harm?', 'h', 's', 'g');
+    const p = inquirySynthesisPrompt(BUILTIN_AI_CONTEXT, 'What is harm?', 'h', 's', 'g');
     expect(p).toContain('QUESTION: "What is harm?"');
     expect(p).not.toContain('TOPIC THE DEBATE ADDRESSED');
   });
 
   it('asks for the direct answer first and the per-camp answer flags', () => {
-    const p = inquirySynthesisPrompt('What is harm?', 'h', 's', 'g');
+    const p = inquirySynthesisPrompt(BUILTIN_AI_CONTEXT, 'What is harm?', 'h', 's', 'g');
     expect(p).toContain('DIRECT ANSWER (produce this first');
     expect(p).toContain('answeredLiteralQuestion');
     expect(p.indexOf('DIRECT ANSWER')).toBeLessThan(p.indexOf('1. campVerdicts'));
