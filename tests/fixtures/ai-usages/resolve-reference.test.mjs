@@ -78,6 +78,13 @@ test('every other usage resolves to itself; a runtime {{variable}} is left alone
   assert.throws(() => resolveText('{{camps.keys|shout}}', AI, []), /unknown filter/);
 });
 
+test('no usage keeps a malformed or unresolved camp or domain token after resolving', () => {
+  for (const [id, entry] of Object.entries(registry)) {
+    if (id.startsWith('_')) continue;
+    assert.doesNotMatch(JSON.stringify(resolveUsage(entry, { ...AI, campWorldview: BUILTIN }).usage), /\{\{\s*(camps\.|domainPhrase)/, id);
+  }
+});
+
 test('the platform file names none of the AI camps and carries no leftover per-camp block', () => {
   const raw = readFileSync(path.join(here, '..', '..', '..', 'ai-usages.json'), 'utf8');
   assert.doesNotMatch(raw, /accelerationist|safetyist|skeptic/i);
