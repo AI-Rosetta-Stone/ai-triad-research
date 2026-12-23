@@ -90,6 +90,8 @@ test('freeze: the FIRST review is the earliest submitted one of any state; a pen
   assert.deepEqual(r.newTickets.map((n) => n.ticket), ['t/2']);
   assert.deepEqual(newTicketsAfterFirstReview({ commits, reviews: [] }), { ok: true, firstReviewAt: null, newTickets: [] });
   assert.deepEqual(newTicketsAfterFirstReview({ commits, reviews: [{ state: 'PENDING' }] }), { ok: true, firstReviewAt: null, newTickets: [] });
+  // t/2916#21: the STATE excludes a pending review even when it carries a time
+  assert.deepEqual(newTicketsAfterFirstReview({ commits, reviews: [{ state: 'PENDING', submittedAt: '2026-12-17T10:00:00Z' }] }), { ok: true, firstReviewAt: null, newTickets: [] });
 });
 
 test('freeze: a ticket in several later commits is reported once, with the first of them; commits are ordered by time, not by list order', () => {

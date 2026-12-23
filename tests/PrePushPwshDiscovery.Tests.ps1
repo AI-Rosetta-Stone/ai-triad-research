@@ -448,6 +448,8 @@ exit 0
             'no REG_SZ line'             = (Invoke-RegistryFunction $cygOk "#!/bin/sh`nprintf '%s\n' '    ProgramFilesDir    REG_DWORD    0x1'`n")
             'a relative value'           = (Invoke-RegistryFunction $cygOk "#!/bin/sh`nprintf '%s\n' '    ProgramFilesDir    REG_SZ    ..\evil'`n")
             'a UNC value'                = (Invoke-RegistryFunction $cygOk "#!/bin/sh`nprintf '%s\n' '    ProgramFilesDir    REG_SZ    \\server\share'`n")
+            'a bare drive path with no REG_SZ line' = (Invoke-RegistryFunction $cygOk "#!/bin/sh`nprintf '%s\n' 'C:\Bare Path'`n")
+            'another registry type carrying a drive path' = (Invoke-RegistryFunction $cygOk "#!/bin/sh`nprintf '%s\n' '    ProgramFilesDir    REG_EXPAND_SZ    C:\Expand Root'`n")
             'an empty value'             = (Invoke-RegistryFunction $cygOk "#!/bin/sh`nprintf '%s\n' '    ProgramFilesDir    REG_SZ    '`n")
             'cygpath fails'              = (Invoke-RegistryFunction 'exit 1' $ok)
             'cygpath answers a relative dir' = (Invoke-RegistryFunction 'echo relative/dir' $ok)
@@ -609,6 +611,35 @@ exit 0
         $res.Out | Should -Match 'present, failed verification'
         $res.Out | Should -Match 'RESULT dir=\[\]'
         $sw.Elapsed.TotalSeconds | Should -BeLessThan 120   # bounded: the hang never holds the run
+    }
+
+    It 'Windows: (Lead t/2916#21) a candidate is accepted only when the probe exits 0 AND reports major version 7' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        # The trust-anchor function is stubbed to a root whose pwsh.exe is a script with a chosen answer and exit code; the control proves this harness CAN accept a candidate.
+        foreach ($c in @(
+            @{ Name = 'reports 7, exit 0 (control)'; Body = "echo 7"; Accept = $true }
+            @{ Name = 'a working candidate that reports 5'; Body = "echo 5"; Accept = $false }
+            @{ Name = 'a working candidate that reports 70'; Body = "echo 70"; Accept = $false }
+            @{ Name = 'a FAILING probe that still prints 7'; Body = "echo 7`nexit 3"; Accept = $false }
+        )) {
+            $root = New-TempDir 't2656-version'
+            $dir = Join-Path $root 'PowerShell/7'
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            [IO.File]::WriteAllText((Join-Path $dir 'pwsh.exe'), "#!/bin/sh`n$($c.Body)`n")
+            $res = Invoke-Discovery "printf '%s\n' '$root'" @{}
+            if ($c.Accept) { $res.Out | Should -Match 'discovered PowerShell 7 at' -Because $c.Name }
+            else {
+                $res.Out | Should -Match 'present, failed verification' -Because $c.Name
+                $res.Out | Should -Match 'RESULT dir=\[\]' -Because $c.Name
+            }
+        }
+    }
+
+    It 'Windows: (Lead t/2916#21) on a non-Windows OSTYPE discovery does nothing: no candidate, no WARN' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'the harness runs the hook functions under Git sh' }
+        $res = Invoke-Discovery "echo CONSULTED" @{} 'OSTYPE=linux-gnu'
+        $res.Out | Should -Match 'RESULT dir=\[\]'
+        $res.Out | Should -Not -Match 't/2656|CONSULTED'
     }
 
     It 'Windows: a failing coreutils timeout (exit 125) fails closed' {
