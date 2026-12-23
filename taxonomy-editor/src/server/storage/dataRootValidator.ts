@@ -27,8 +27,14 @@ import fsp from 'fs/promises';
 import type { SiteTopic } from '../../../../lib/topic/siteTopics.js';
 import { BASE_BRANCH_REF } from './baseBranchRef.js';
 
-export async function validateDataRoot(): Promise<void> {
+/**
+ * `readiness` is for the DEFAULT topic of an explicit list that names a `repo` (t/2875 step 8, TL p/50#605): with `derived: 'optional'` the AI sentinels are skipped and the
+ * files the topic's manifest names are required instead, read through the process backend (which is where the default topic is served from). With no argument, or with
+ * `derived: 'required'`, the check below is today's, unchanged.
+ */
+export async function validateDataRoot(readiness?: TopicReadinessContext): Promise<void> {
   const backend = getBackend();
+  if (readiness?.derived === 'optional') return waitForManifestFiles(backend, topicContext(readiness));
   const sentinels = ['taxonomy', 'dictionary'] as const;
 
   const resolutionMethod = process.env.AI_TRIAD_DATA_ROOT
@@ -43,7 +49,7 @@ export async function validateDataRoot(): Promise<void> {
     : null;
 
   if (!strictFn) {
-    await waitForData(backend, true, resolutionMethod);
+    await waitForData(() => missingSentinel(backend, true), resolutionMethod);
     return;
   }
 
@@ -101,7 +107,7 @@ export async function validateDataRoot(): Promise<void> {
   // github-api mode: the directory listing above can succeed while the curated files still read as
   // absent through readFileStrict on a fresh revision (t/4760#6: entities.json 404-shaped for 2+ min
   // on the 10-27 rollback). Wait for the files the smoke test reads, through the same read path.
-  await waitForData(backend, false, resolutionMethod);
+  await waitForData(() => missingSentinel(backend, false), resolutionMethod);
 }
 
 // ── Wait until the data the app serves is actually readable (t/4760) ──
@@ -165,12 +171,14 @@ async function missingSentinel(backend: Backend, checkDirs: boolean): Promise<Mi
   return null;
 }
 
-async function waitForData(backend: Backend, checkDirs: boolean, resolutionMethod: string): Promise<void> {
+async function waitForData(
+  findMissing: () => Promise<MissingSentinel | null>, resolutionMethod: string, giveUp: typeof filesystemMissingError = filesystemMissingError,
+): Promise<void> {
   const budgetMs = envMs('DATA_ROOT_MOUNT_WAIT_MS', MOUNT_WAIT_BUDGET_MS);
   const delayMs = envMs('DATA_ROOT_MOUNT_RETRY_DELAY_MS', MOUNT_RETRY_DELAY_MS);
   const start = Date.now();
   for (let attempt = 1; ; attempt++) {
-    const missing = await missingSentinel(backend, checkDirs);
+    const missing = await findMissing();
     const elapsedMs = Date.now() - start;
     if (missing === null) {
       // Logged every boot: r/40 reads this to set the budget from data (t/4091#57 item 2).
@@ -182,13 +190,55 @@ async function waitForData(backend: Backend, checkDirs: boolean, resolutionMetho
       });
       return;
     }
-    if (elapsedMs + delayMs > budgetMs) throw filesystemMissingError(missing, elapsedMs, attempt, resolutionMethod);
+    if (elapsedMs + delayMs > budgetMs) throw giveUp(missing, elapsedMs, attempt, resolutionMethod);
     if (attempt === 1) {
       log.server.warn({ missing: missing.name, err: missing.err === undefined ? undefined : String(missing.err), budgetMs },
         'Data root not readable yet; waiting (/readyz reports warming meanwhile)');
     }
     await new Promise<void>(r => setTimeout(r, delayMs));
   }
+}
+
+/** The manifest's files of the default topic (t/2875 step 8), read as the sentinel files are: relative to the data root, through the process backend, with the same wait. */
+async function waitForManifestFiles(backend: Backend, ctx: TopicReadinessContext): Promise<void> {
+  if (ctx.requiredFiles.length === 0) {
+    throw new ActionableError({
+      goal: "Check the default topic's data", problem: 'no manifest file is named, so nothing would be checked', location: 'server/storage/dataRootValidator.ts → waitForManifestFiles',
+      nextSteps: ["Build the context from the topic's manifest (buildTopicReadinessContext)."],
+    });
+  }
+  const resolutionMethod = process.env.AI_TRIAD_DATA_ROOT ? 'AI_TRIAD_DATA_ROOT env var' : 'PROJECT_ROOT / .aitriad.json fallback';
+  await waitForData(() => missingManifestFile(backend, ctx.requiredFiles), resolutionMethod, manifestFileMissingError);
+}
+
+async function missingManifestFile(backend: Backend, files: readonly string[]): Promise<MissingSentinel | null> {
+  for (const rel of files) {
+    try {
+      const raw = await readSentinelFile(backend, resolveDataPath(rel));
+      if (!raw || raw.trim().length === 0) return { name: rel };
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'data-root', level: 'warn',
+        message: `validateDataRoot: reading '${rel}' failed; treated as not-ready-yet (t/2875)`,
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      return { name: rel, err };
+    }
+  }
+  return null;
+}
+
+function manifestFileMissingError(missing: MissingSentinel, waitedMs: number, attempts: number, resolutionMethod: string): ActionableError {
+  return new ActionableError({
+    goal: "Serve the default topic's data",
+    problem: `File '${missing.name}' named by the default topic's manifest is missing or empty after waiting ${Math.round(waitedMs / 1000)}s (${attempts} attempt(s)). dataRoot=${getDataRoot()} (resolved via: ${resolutionMethod}), STORAGE_MODE=${STORAGE_MODE}`,
+    innerError: missing.err,
+    location: 'server/storage/dataRootValidator.ts → validateDataRoot',
+    nextSteps: [
+      "Check that the repository the default topic is read from (GITHUB_REPO, at GITHUB_BRANCH) holds the pack at its root: topic.json, each camp's file and the situations file",
+      'If it is just slow, raise DATA_ROOT_MOUNT_WAIT_MS',
+    ],
+  });
 }
 
 function filesystemMissingError(missing: MissingSentinel, waitedMs: number, attempts: number, resolutionMethod: string): ActionableError {
