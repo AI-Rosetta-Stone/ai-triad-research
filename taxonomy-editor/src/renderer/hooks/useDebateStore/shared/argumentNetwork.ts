@@ -348,7 +348,7 @@ async function computeTaxonomyAttribution(newNodes: NewAnNode[], speaker: Speake
           const { attributions, summary } = await api.fetchClaimAttribution({
             pov: speakerPov,
             // t/3063: a steelman claim is attributed to the camp whose view it restates, so the host needs steelman_of.
-            claims: newNodes.map(n => ({ id: n.id, embedding: n.embedding, attribution_embedding: n.attribution_embedding, steelman_of: n.steelman_of })),
+            claims: newNodes.map(n => ({ id: n.id, embedding: n.embedding, attribution_embedding: n.attribution_embedding, steelman_of: n.steelman_of ?? undefined })),
           });
           // Re-apply per-claim attribution verbatim to each AN node (mirrors the old in-place mutation).
           for (const node of newNodes) {
