@@ -15,7 +15,7 @@ BeforeAll {
     $script:Yml = Get-Content -LiteralPath (Join-Path $script:Root '.github' 'workflows' 'deploy-azure.yml') -Raw
     $script:Module = Get-Content -LiteralPath (Join-Path $script:Root 'taxonomy-editor' 'src' 'server' 'storage' 'siteStateStore.ts') -Raw
 
-    # THE PINNED LISTS. All stores at phase 0 today: no store is wired yet (t/2429).
+    # THE PINNED LISTS. Each environment's current phase per store; a flip edits one entry here and in main.bicep (t/2429).
     $script:ExpectedProd    = 'authorized-users=0,admin-allowlist=1,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0'
     $script:ExpectedStaging = 'authorized-users=0,admin-allowlist=2,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0'
 
