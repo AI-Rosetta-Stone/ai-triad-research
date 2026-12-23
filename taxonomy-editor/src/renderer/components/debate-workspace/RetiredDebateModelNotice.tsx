@@ -45,7 +45,7 @@ export function RetiredDebateModelNotice() {
   };
 
   return (
-    <div className="retired-debate-model-notice" role="status" aria-live="polite">
+    <div className="retired-debate-model-notice" role="region" aria-label="Retired model" aria-live="polite">
       <span className="retired-debate-model-notice-text">
         This debate was set up with {retired.length === 1 ? 'a model that is' : 'models that are'} no longer available: {names}. Choose a
         current model to continue with. Turns already written keep the model that produced them.

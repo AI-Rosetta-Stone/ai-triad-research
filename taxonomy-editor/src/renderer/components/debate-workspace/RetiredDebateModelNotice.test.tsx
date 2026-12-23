@@ -54,17 +54,17 @@ describe('RetiredDebateModelNotice', () => {
   it('names a removed debate model', () => {
     setDebate({ debate_model: 'retired-model-x' });
     render(<RetiredDebateModelNotice />);
-    expect(screen.getByRole('status').textContent).toContain('retired-model-x');
+    expect(screen.getByRole('region', { name: 'Retired model' }).textContent).toContain('retired-model-x');
   });
   it('names a removed speaker model', () => {
     setDebate({ speaker_models: { a: 'retired-speaker' } });
     render(<RetiredDebateModelNotice />);
-    expect(screen.getByRole('status').textContent).toContain('retired-speaker');
+    expect(screen.getByRole('region', { name: 'Retired model' }).textContent).toContain('retired-speaker');
   });
   it('names a removed stage model', () => {
     setDebate({ stage_models: { s: 'retired-stage' } });
     render(<RetiredDebateModelNotice />);
-    expect(screen.getByRole('status').textContent).toContain('retired-stage');
+    expect(screen.getByRole('region', { name: 'Retired model' }).textContent).toContain('retired-stage');
   });
   it('shows nothing for a debate with no models, an ollama model, a closed debate or a read-only view', () => {
     setDebate({});
