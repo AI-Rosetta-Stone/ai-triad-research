@@ -3,7 +3,6 @@
 
 import fs from 'fs';
 import path from 'path';
-import { renameSyncWithRetry } from './persistence.js';
 import { isDebateSidecarFile } from './debateSidecarFiles.js';
 import { isSafeId } from '../electron-shared/safeId.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
@@ -158,8 +157,9 @@ function warnScanSkip(filePath: string, why: string): void {
 }
 
 /**
- * t/2970 (incident): this scan is a READ path. The only files it may move are CLI output (`{slug}-debate.json`, or anything in `cli-runs/`) with a safe id,
- * up to `debate-{id}.json`, and only when that name is free. Returns where the listed file is now, or null to leave the file out.
+ * t/2970, t/3010: this scan is a READ path. It never moves, rewrites or deletes a file. The one thing it adds: CLI output (`{slug}-debate.json`, or anything
+ * in `cli-runs/`) with a safe id is COPIED to `debate-{id}.json` when that name is free; the original stays. Returns the listed file, or null to leave
+ * this one out. A delete of the debate must also remove the CLI original, or the next scan brings it back (lib/debate has no delete of its own).
  */
 function settleDebateFile(debatesDir: string, filePath: string, id: unknown): string | null {
   if (typeof id !== 'string' || !isSafeId(id)) {
@@ -172,11 +172,14 @@ function settleDebateFile(debatesDir: string, filePath: string, id: unknown): st
     warnScanSkip(filePath, 'a debate file that is not where its id says was left in place and not listed');
     return null;
   }
-  if (fs.existsSync(target)) {
-    warnScanSkip(filePath, 'a CLI debate file whose debate already exists was left in place');
+  try {
+    fs.copyFileSync(filePath, target, fs.constants.COPYFILE_EXCL);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    // The usual state after the first copy, so silent unless the two have since diverged.
+    if (!fs.readFileSync(filePath).equals(fs.readFileSync(target))) warnScanSkip(filePath, 'a CLI debate file that differs from its stored debate was not listed');
     return null;
   }
-  renameSyncWithRetry(filePath, target);
   return target;
 }
 
@@ -239,7 +242,7 @@ export function listDebateSessionsIndexed(debatesDir: string): DebateSessionSumm
       newEntries[summary.id] = { ...summary, file_mtime: finalMtime };
       indexDirty = true;
     } catch (err) {
-      warnScanSkip(filePath, `a file could not be read, parsed or moved; left in place (${String(err)})`);
+      warnScanSkip(filePath, `a file could not be read, parsed or copied; left in place (${String(err)})`);
     }
   }
 

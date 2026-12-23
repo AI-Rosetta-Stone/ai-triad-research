@@ -3,10 +3,10 @@
 
 /**
  * t/2970: a debate's comments and glossary files (and what an earlier index rebuild made of them,
- * `debate-undefined.json`) start with `debate-` but are NOT debates. Never scanned, moved or deleted.
+ * `debate-undefined.json`) start with `debate-` but are NOT debates, and neither is a CLI run's `-diagnostics.json` (t/3010). Never scanned, moved or deleted.
  */
 export function isDebateSidecarFile(fileName: string): boolean {
-  return fileName.endsWith('-comments.json') || fileName.endsWith('-glossary.json') || fileName === 'debate-undefined.json';
+  return fileName.endsWith('-comments.json') || fileName.endsWith('-glossary.json') || fileName === 'debate-undefined.json' || fileName.endsWith('-diagnostics.json');
 }
 
 /**

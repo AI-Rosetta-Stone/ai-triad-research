@@ -82,12 +82,28 @@ describe('listDebateSessionsIndexed leaves other files alone (t/2970)', () => {
     expect(read('cli-runs/debate-a.json')).toBe(run);
   });
 
-  it('still moves CLI output up', () => {
-    put('topic-debate.json', debate('s'));
+  it('copies CLI output into place, leaves every original byte for byte, and lists each debate once', () => {
+    const originals: Record<string, string> = {
+      'topic-debate.json': put('topic-debate.json', debate('s')),
+      'cli-runs/debate-c.json': put('cli-runs/debate-c.json', debate('c')),
+      'cli-runs/other-debate.json': put('cli-runs/other-debate.json', debate('d')),
+      'cli-runs/debate-x-diagnostics.json': put('cli-runs/debate-x-diagnostics.json', { id: 'x' }),
+      'cli-runs/broken-debate.json': put('cli-runs/broken-debate.json', '{ not json'),
+      'notes.json': put('notes.json', { id: 'n' }),
+    };
+    const list = () => listDebateSessionsIndexed(dir).map(s => s.id).sort();
+    expect(list()).toEqual(['c', 'd', 's']);
+    expect(list()).toEqual(['c', 'd', 's']);
+    for (const [name, text] of Object.entries(originals)) expect(read(name)).toBe(text);
+    expect(tree()).toEqual([...Object.keys(originals), 'cli-runs', 'debate-c.json', 'debate-d.json', 'debate-s.json'].sort());
+  });
+
+  it('stays deleted when the stored debate and its CLI original are both removed', () => {
     put('cli-runs/debate-c.json', debate('c'));
-    put('cli-runs/other-debate.json', debate('d'));
-    expect(ids()).toEqual(['c', 'd', 's']);
-    expect(tree()).toEqual(['cli-runs', 'debate-c.json', 'debate-d.json', 'debate-s.json']);
+    expect(ids()).toEqual(['c']);
+    fs.rmSync(path.join(dir, 'debate-c.json'));
+    fs.rmSync(path.join(dir, 'cli-runs/debate-c.json'));
+    expect(ids()).toEqual([]);
   });
 });
 
@@ -98,7 +114,7 @@ describe('cliOutputSlug (t/2996)', () => {
     put(`${slug}-debate.json`, debate('s1'));
     put(`${slug}-diagnostics.json`, { id: 's1' });
     expect(ids()).toEqual(['s1']);
-    expect(tree()).toEqual(['debate-s1.json', `${slug}-diagnostics.json`]);
+    expect(tree()).toEqual(['debate-s1.json', `${slug}-debate.json`, `${slug}-diagnostics.json`]);
   });
 
   it('leaves every other slug as it was', () => {
