@@ -195,7 +195,7 @@ function Invoke-POVSummary {
     $unmappedConceptCount = Invoke-POVSummaryNodeIdCheck -SummaryObject $summaryObject -UnmappedConceptCount $unmappedConceptCount
     # The guards Finalize-Summary runs on the document path (t/2926): camp-bridge, numeric and verbatim grounding.
     $povTags = if ($metadata.PSObject.Properties['pov_tags']) { @($metadata.pov_tags) } else { @() }
-    $guards = Invoke-SummaryGroundingGuards -SummaryObject $summaryObject -SnapshotText $snapshotText -ThisDocId $DocId -PovTags $povTags
+    $guards = Invoke-SummaryGroundingGuards -SummaryObject $summaryObject -SnapshotText $snapshotText -ThisDocId $DocId -PovTags $povTags -Caller 'Invoke-POVSummary'
     if ($guards.NumericUngroundedDropped -gt 0) { $factualClaimCount -= $guards.NumericUngroundedDropped }
     $fireStats            = $pipelineResult.FireStats
     $usedFire             = $pipelineResult.UsedFire

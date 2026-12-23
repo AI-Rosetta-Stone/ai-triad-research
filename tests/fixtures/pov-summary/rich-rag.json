@@ -64,8 +64,8 @@
     "[Cyan] ════════════════════════════════════════════════════════════════════════\n"
   ],
   "warnings": [
-    "Finalize-Summary: altman-2024-agi-path accelerationist key_points[0] verbatim dropped, all spans (t/1109): span 0 (0-based) of 2 is rejected, it holds 7 letters or digits, fewer than the 20 a span needs: span one",
-    "Finalize-Summary: altman-2024-agi-path accelerationist key_points[1] verbatim dropped, not in the snapshot as written (t/389): single span [first mismatch at character 1 of 11: 1 of 10 letters match the snapshot from the start, then it differs near 'single span'; the last 2 letters are in the snapshot elsewhere]"
+    "Invoke-POVSummary: altman-2024-agi-path accelerationist key_points[0] verbatim dropped, all spans (t/1109): span 0 (0-based) of 2 is rejected, it holds 7 letters or digits, fewer than the 20 a span needs: span one",
+    "Invoke-POVSummary: altman-2024-agi-path accelerationist key_points[1] verbatim dropped, not in the snapshot as written (t/389): single span [first mismatch at character 1 of 11: 1 of 10 letters match the snapshot from the start, then it differs near 'single span'; the last 2 letters are in the snapshot elsewhere]"
   ],
   "verbose": [
     "Performing the operation \"Write POV summary, update metadata and log conflicts\" on target \"summaries/altman-2024-agi-path.json, sources/altman-2024-agi-path/metadata.json and conflicts/\"."

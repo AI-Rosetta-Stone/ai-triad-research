@@ -790,6 +790,21 @@ function Invoke-SummaryGroundingGuards {
         the camp-bridge filter (t/4742), then numeric grounding (t/375), then verbatim grounding (t/389). The order is pinned here.
         With no snapshot text the last two cannot run: they WARN and report $null.
     #>
+    param($SummaryObject, [string]$SnapshotText, [string]$ThisDocId, $PovTags, [string]$Caller = 'Finalize-Summary')
+    # The guards' warnings name Finalize-Summary; another write path names itself (t/2926).
+    $Result = $null
+    # 'Continue' only around the guards, so every warning reaches the redirect; the re-emit below follows the caller's own preference.
+    & {
+        $WarningPreference = 'Continue'
+        Invoke-SummaryGroundingGuardSet -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId -PovTags $PovTags
+    } 3>&1 | ForEach-Object {
+        if ($_ -is [System.Management.Automation.WarningRecord]) { Write-Warning ($_.Message -replace '^Finalize-Summary:', "${Caller}:") } else { $Result = $_ }
+    }
+    $Result
+}
+
+function Invoke-SummaryGroundingGuardSet {
+    # The guard calls themselves, in the pinned order; Invoke-SummaryGroundingGuards is the entry point.
     param($SummaryObject, [string]$SnapshotText, [string]$ThisDocId, $PovTags)
     # Drops, not flags, so what the two grounding guards see is what persists.
     $Stats = @{ Trimmed = 0 }
