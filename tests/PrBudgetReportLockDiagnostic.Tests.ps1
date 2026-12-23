@@ -204,7 +204,7 @@ Describe 'the lock diagnostic after a checkout retry (t/2971)' {
         New-Item -ItemType File -Path $script:R.Lock | Out-Null
         $text = @(Invoke-Twice $script:R @("fatal: Unable to create 'C:/elsewhere/index.lock': File exists.") @($script:LockLine, 'Another git process seems to be running', 'in this repository', 'or the lock file may be stale')) -join "`n"
         $text | Should -Match 'the task''s own worktree is blocked'
-        $text | Should -Match 'The stale-lock sweep ran before the retry'
+        $text | Should -Match 'retried once after the stale-lock sweep step'
         $text | Should -Not -Match 'Nothing was removed or moved|elsewhere'
     }
 }

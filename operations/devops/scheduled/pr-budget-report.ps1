@@ -29,7 +29,8 @@ $script:CheckoutLines = [System.Collections.Generic.List[string]]::new()
 $script:CheckoutRetried = $false
 function Log([string]$m) {
     Add-Content -Path $script:log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m)
-    if ($m -like 'checkout retry: *') { $script:CheckoutRetried = $true }
+    # t/2971#15: the retry's lines replace the first attempt's, with the whole cap to themselves
+    if ($m -like 'checkout retry: *' -and -not $script:CheckoutRetried) { $script:CheckoutRetried = $true; $script:CheckoutLines.Clear() }
     if ($m -match "^checkout(?: retry| -f)?: .*Unable to create '[^']+\.lock': File exists") {
         if ($script:CheckoutLines.Count -lt 20) { $script:CheckoutLines.Add($m) }
         elseif (-not $script:CheckoutLinesWarned) { $script:CheckoutLinesWarned = $true; Add-Content -Path $script:log -Value ("{0} WARN: more than 20 lock-shaped checkout lines; the rest are not kept for the lock diagnostic" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')) }
@@ -295,7 +296,7 @@ function Get-IndexLockDiagnostic {
         return @(
             'ERROR: git reported a lock that this task cannot prove is its own worktree''s index.lock.',
             '  Goal:       check out origin/main in the budget-report worktree so the report runs current code.',
-            ('  Problem:    git refused with "{0}: File exists"; the lock this worktree can own is {1}. No repair is advised and {2}.' -f $reported, $(if ($expected) { $expected } else { 'unknown (the worktree git dir could not be read)' }), $(if ($Swept) { 'this diagnostic changed nothing (the stale-lock sweep ran before the retry; its lines are above)' } else { 'nothing was removed or moved' })),
+            ('  Problem:    git refused with "{0}: File exists"; the lock this worktree can own is {1}. No repair is advised and {2}.' -f $reported, $(if ($expected) { $expected } else { 'unknown (the worktree git dir could not be read)' }), $(if ($Swept) { 'this diagnostic changed nothing (the checkout was retried once after the stale-lock sweep step; its lines are above)' } else { 'nothing was removed or moved' })),
             ('  Location:   {0} (worktree {1}).' -f $reported, $Dir),
             '  Next steps: do not delete or move that file on the strength of this log. Report it on t/2872 with this line so DevOps can establish who owns it.'
         )
@@ -314,7 +315,7 @@ function Get-IndexLockDiagnostic {
     return @(
         'ERROR: the task''s own worktree is blocked by a git lock this task did not clear.',
         '  Goal:       check out origin/main in the budget-report worktree so the report runs current code.',
-        ('  Problem:    git refused with "{0}: File exists"; {1}; {2}. {3}: a lock''s age and a killed git''s time window do not prove who owns it.' -f $lock, $facts, $live, $(if ($Swept) { 'The stale-lock sweep ran before the retry and left this lock or did not see it (its lines are above)' } else { 'Nothing was removed or moved' })),
+        ('  Problem:    git refused with "{0}: File exists"; {1}; {2}. {3}: a lock''s age and a killed git''s time window do not prove who owns it.' -f $lock, $facts, $live, $(if ($Swept) { 'The checkout was retried once after the stale-lock sweep step (the lines above say what it removed or left, or why it did not run)' } else { 'Nothing was removed or moved' })),
         ('  Location:   {0} (worktree {1}).' -f $lock, $Dir),
         '  Next steps: do not delete or move the file on the strength of this log; ownership is not proved. DevOps checks that no AITriad PR budget report task is Running and no git holds this worktree, snapshots the worktree, and only then repairs it (the t/2872 procedure). If the lock comes back after a repair, the cause is not known: one hypothesis is a git killed mid-checkout, but that is unproved; investigate on t/2871 and t/2872 before repairing again.'
     )

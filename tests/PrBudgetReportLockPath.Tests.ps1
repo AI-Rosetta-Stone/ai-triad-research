@@ -12,7 +12,7 @@ BeforeAll {
     $script:Script = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled/pr-budget-report.ps1')).Path
     $t = $null; $e = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Script, [ref]$t, [ref]$e)
-    $names = 'Log', 'Get-IndexLockDiagnostic', 'Get-GitCommandLines', 'Invoke-WorktreeCheckout', 'Assert-NotTimedOut', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-ValidSeconds', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Repair-KilledWorktree', 'Invoke-StaleLockSweep', 'Get-WorktreeGitDir'
+    $names = 'Log', 'Get-IndexLockDiagnostic', 'Get-CheckoutLockText', 'Get-GitCommandLines', 'Invoke-WorktreeCheckout', 'Assert-NotTimedOut', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-ValidSeconds', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Repair-KilledWorktree', 'Invoke-StaleLockSweep', 'Get-WorktreeGitDir'
     $src = foreach ($n in $names) { $f = $ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true); if (-not $f) { throw "pr-budget-report.ps1 has no $n" }; $f.Extent.Text }
     . ([scriptblock]::Create($src -join "`n"))
     # the shipped outer catch: the last top-level try statement of the script
@@ -23,7 +23,7 @@ BeforeAll {
     $script:LogFile = Join-Path ([IO.Path]::GetTempPath()) ('t2872p-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.log')
     $script:log = $script:LogFile
     $script:GitStageTimeoutSeconds = 120; $script:PreNodeBudgetSeconds = 600
-    function script:Reset-Run { $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new(); $script:CheckoutLines = [System.Collections.Generic.List[string]]::new(); $script:CheckoutLinesWarned = $false; Remove-Item -LiteralPath $script:LogFile -Force -ErrorAction SilentlyContinue }
+    function script:Reset-Run { $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new(); $script:CheckoutLines = [System.Collections.Generic.List[string]]::new(); $script:CheckoutLinesWarned = $false; $script:CheckoutRetried = $false; Remove-Item -LiteralPath $script:LogFile -Force -ErrorAction SilentlyContinue }
     # what the shipped try block does when Invoke-WorktreeCheckout throws: the catch runs on that exception
     function script:Invoke-ShippedCatch { param([string]$Dir, [hashtable]$CheckoutArgs, [string]$ThenThrow)
         $wt = $Dir
@@ -75,7 +75,8 @@ Describe 'the production path: shipped bounded git -> Invoke-WorktreeCheckout ->
             $text = $lines -join "`n"
             $text | Should -Match 'ERROR: the task''s own worktree is blocked by a git lock this task did not clear'
             $text | Should -Match 'it exists, 0 byte\(s\), last written \d{4}-\d{2}-\d{2}T'
-            $text | Should -Match 'Nothing was removed or moved'
+            $text | Should -Match 'retried once after the stale-lock sweep step'
+            $text | Should -Not -Match 'Nothing was removed or moved'
             $text | Should -Not -Match 'Move-Item|quarantine|mean a git is being killed'
             Test-Path -LiteralPath $r.Lock | Should -BeTrue
             (Get-Item -LiteralPath $r.Lock -Force).LastWriteTimeUtc | Should -Be $before.LastWriteTimeUtc
