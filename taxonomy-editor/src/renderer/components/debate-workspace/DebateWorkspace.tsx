@@ -10,6 +10,7 @@ import { isCompressionDue } from '../../hooks/useDebateStore/shared/compressionT
 import { useLongPressSelectionMenu } from '../../hooks/useLongPressSelectionMenu';
 import { useShallow } from 'zustand/react/shallow';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
+import { RetiredDebateModelNotice } from './RetiredDebateModelNotice';
 import type { SpeakerId } from '../../types/debate';
 import { NeutralEvaluationPanel } from '../analysis/NeutralEvaluationPanel';
 import { ParameterHistoryPanel } from '../analysis/ParameterHistoryPanel';
@@ -1202,6 +1203,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
             <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} actions={toolbar(true)} />
             <DebateLeadImage debateId={activeDebate.id} leadImage={activeDebate.lead_image} source={leadImageSourceOf(activeDebate)} />
             <DebatePhaseHeader activeDebate={activeDebate} isDebatePhase={isDebatePhase} />
+            <RetiredDebateModelNotice />
             <DebateTranscriptColumn
               roundHeadings={roundHeadings}
               synthesisEntryId={synthTop?.entry.id ?? null}
