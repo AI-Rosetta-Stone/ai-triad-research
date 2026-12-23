@@ -12,8 +12,7 @@ import { useUserProfile } from '../../hooks/useAuthStatus';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { CommunityShareBanner } from '../shared/CommunityShareBanner';
-import { askDebateSubmit, hasDebateDiagnostics } from '../shared/debateSubmit';
-import { DIAGNOSTICS_TOO_LARGE } from '../../bridge/submitTypes';
+import { askDebateSubmit, hasDebateDiagnostics, diagnosticsNotice } from '../shared/debateSubmit';
 import { stripRestorePoint } from '@lib/debate/restorePoint';
 import { isCommunityDebate } from '../../lib/isCommunityDebate';
 
@@ -50,7 +49,7 @@ function refreshAfterAlreadyPublished(debateId: string): void {
 export interface ShareController {
   state: ShareState;
   error: string | null;
-  /** Shown with the success banner when the submit went through without diagnostics (they were over the size cap). */
+  /** Shown in place of the success banner when diagnostics were not published as expected (diagnosticsNotice). */
   notice: string | null;
   configured: boolean;
   share: () => Promise<void>;
@@ -77,7 +76,7 @@ export function useShareToCommunity(debate: { id: string; topic: string; transcr
       const { note, ...options } = choice;
       // t/2473: the restore point holds deleted content and is never submitted
       const { submissionId, diagnostics_status } = await submitItem('debate', stripRestorePoint(debate), note, options);
-      setNotice(diagnostics_status === 'over_cap' ? DIAGNOSTICS_TOO_LARGE : null);
+      setNotice(diagnosticsNotice(diagnostics_status, choice, isAdmin));
       setState('success');
       getGlobalRecorder()?.record({
         type: 'lifecycle', component: 'debate-workspace', level: 'info', message: 'community.submit.ok',
@@ -123,8 +122,13 @@ export function ShareStatus({ controller }: { controller: ShareController }) {
   if (controller.state !== 'success' && !(controller.state === 'error' && controller.error)) return null;
   return (
     <span className="debate-share-status" aria-live="polite">
-      {controller.state === 'success' && <CommunityShareBanner itemType="debate" onDismiss={controller.dismiss} />}
-      {controller.state === 'success' && controller.notice && <span role="status" className="debate-toolbar-status">{controller.notice}</span>}
+      {controller.state === 'success' && !controller.notice && <CommunityShareBanner itemType="debate" onDismiss={controller.dismiss} />}
+      {controller.state === 'success' && controller.notice && (
+        <span role="status" className="debate-toolbar-status">
+          {controller.notice}
+          <button type="button" className="debate-share-error-dismiss" onClick={controller.dismiss} aria-label="Dismiss notice">x</button>
+        </span>
+      )}
       {controller.state === 'error' && controller.error && (
         <span className="debate-toolbar-status debate-share-error" title={controller.error}>
           {'Failed: ' + controller.error}

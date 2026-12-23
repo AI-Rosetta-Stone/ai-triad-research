@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, render, screen, fireEvent } from '@testing-library/react';
 
 const { submitItem, fetchDebates, loadSessions, tax, ask } = vi.hoisted(() => ({ submitItem: vi.fn(), fetchDebates: vi.fn(), loadSessions: vi.fn(), tax: { communityServerUrl: 'https://c' }, ask: vi.fn() }));
-vi.mock('../shared/debateSubmit', () => ({ askDebateSubmit: ask, hasDebateDiagnostics: () => true }));
+vi.mock('../shared/debateSubmit', async (orig) => ({ ...(await orig<typeof import('../shared/debateSubmit')>()), askDebateSubmit: ask, hasDebateDiagnostics: () => true }));
 vi.mock('../../hooks/useFeatureFlags', () => ({ useFlag: () => false }));
 vi.mock('../../hooks/useCommunityStore', () => {
   const state = { submitItem, fetchDebates };
@@ -57,6 +57,9 @@ describe('useShareToCommunity (t/1316)', () => {
     expect(submitItem).toHaveBeenCalledWith('debate', DEBATE, 'hi', { publishDiagnosticsAck: true });
     expect(result.current.state).toBe('success');
     expect(result.current.notice).toBe('Submitted without diagnostics: they were too large.');
+    render(<ShareStatus controller={result.current} />);
+    expect(screen.getByRole('status').textContent).toContain('too large');
+    expect(screen.queryByText('banner')).toBeNull();
     act(() => result.current.dismiss());
     expect(result.current.notice).toBeNull();
   });
