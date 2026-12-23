@@ -151,6 +151,8 @@ export interface WordingSlotMeta {
   /** True when the slot's text goes into a model prompt, so an edit to it changes behaviour. The behaviour revision hashes only these (t/2742#4). */
   readonly promptInput: boolean;
   readonly ifAbsent: WordingIfAbsent;
+  /** 'derived': how the renderers build the text from the manifest (promptRender's neutralStyle). A derived slot without one is refused when a template reads it. */
+  readonly neutralStyle?: string | Readonly<Record<string, string>>;
   /** True when a page shows the slot to a reader (t/2869): the page-copy route serves by this mark, not by `promptInput: false`, which also covers validation data (steelmanVocabulary). */
   readonly pageCopy?: true;
   /** True when New Topic and every authoring path never offer or write the slot (t/2869; PA condition of t/2787#11): `campBlock` is the AI pack's own wording only. */
@@ -158,6 +160,14 @@ export interface WordingSlotMeta {
   /** Documentation: which prompts read it (not emitted in wording.slots.json). */
   readonly usedBy: readonly string[];
 }
+
+/** The CAMP_LIST style of each campBlock prompt, used to build the block for a topic whose pack has none (t/2744#6). */
+const CAMP_BLOCK_STYLES: Readonly<Record<(typeof CAMP_BLOCK_PROMPT_IDS)[number], string>> = {
+  'graph-query': 'bullet-label-prefix',
+  'ingestion-priority': 'bullet-label-prefix',
+  'taxonomy-proposal': 'bullet-key-prefix',
+  'triad-dialogue-synthesis': 'bullet-label-key',
+};
 
 /** The registry: adding a slot is one entry here and one schema above. */
 export const WORDING_SLOTS: readonly WordingSlotMeta[] = [
@@ -169,12 +179,12 @@ export const WORDING_SLOTS: readonly WordingSlotMeta[] = [
   { id: 'claimAttributionExamples', kind: 'records', fields: ['campKey', 'bdiCategory', 'text'], promptInput: true, ifAbsent: 'derived', usedBy: ['lib/debate extractClaimsPrompt', 'lib/debate classifyClaimsPrompt'] },
   { id: 'reflectionDescriptionExample', kind: 'text', promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate reflection node-revision prompt'] },
   { id: 'campVoice', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'omit', usedBy: ['PowerShell pov-aphorism', 'PowerShell situation-candidates', 'PowerShell policy-actions'] },
-  { id: 'campClassificationGuidance', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', usedBy: ['PowerShell metadata-extraction', 'PowerShell pov-summary-system', 'PowerShell pov-summary-chunk-system'] },
-  { id: 'campWorldview', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', usedBy: ['lib/ai-client and PowerShell UsageRegistry: ai-usages.json enrichment.situation-bdi-decomposition ({{camps.worldviews}})'] },
+  { id: 'campClassificationGuidance', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', neutralStyle: 'camp-description', usedBy: ['PowerShell metadata-extraction', 'PowerShell pov-summary-system', 'PowerShell pov-summary-chunk-system'] },
+  { id: 'campWorldview', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', neutralStyle: 'camp-description', usedBy: ['lib/ai-client and PowerShell UsageRegistry: ai-usages.json enrichment.situation-bdi-decomposition ({{camps.worldviews}})'] },
   { id: 'steelmanVocabulary', kind: 'byKey', keys: 'camps', partial: true, value: 'list', promptInput: false, ifAbsent: 'omit', usedBy: ['lib/debate harvest vocabulary warning'] },
   { id: 'explainerExamples', kind: 'byKey', keys: 'open', partial: true, promptInput: false, pageCopy: true, ifAbsent: 'omit', usedBy: ['renderer fallacy, epistemic-type, rhetorical-strategy and emotional-register tooltips'] },
   { id: 'perspectiveProfiles', kind: 'byKey', keys: 'camps', value: 'profile', promptInput: false, pageCopy: true, ifAbsent: 'omit', usedBy: ['renderer perspective profile dialog, Home strip and perspective card'] },
-  { id: 'campBlock', kind: 'byKey', keys: CAMP_BLOCK_PROMPT_IDS, partial: true, promptInput: true, neverAuthored: true, ifAbsent: 'derived', usedBy: ['PowerShell ' + CAMP_BLOCK_PROMPT_IDS.join(', ')] },
+  { id: 'campBlock', kind: 'byKey', keys: CAMP_BLOCK_PROMPT_IDS, partial: true, promptInput: true, neverAuthored: true, ifAbsent: 'derived', neutralStyle: CAMP_BLOCK_STYLES, usedBy: ['PowerShell ' + CAMP_BLOCK_PROMPT_IDS.join(', ')] },
   { id: 'workedExamples', kind: 'byKey', keys: WORKED_EXAMPLE_PROMPT_IDS, partial: true, promptInput: true, ifAbsent: 'omit', usedBy: ['PowerShell ' + WORKED_EXAMPLE_PROMPT_IDS.join(', ')] },
 ];
 

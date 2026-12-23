@@ -150,7 +150,7 @@ export async function runOpeningStatements(engine: DebateEngineInternals): Promi
       briefMaxRetries: engine.config.briefMaxRetries,
       registry: engine.adapter.registry,
       narrativeVoicing: engine.session.narrative_voicing
-        ? narrativeBlockForDebater(engine.session.narrative_voicing.narratives, poverId)
+        ? narrativeBlockForDebater(engine.session.narrative_voicing.narratives, poverId, engine.topic)
         : undefined,
       soul: info,
       opponentSouls: Object.fromEntries(

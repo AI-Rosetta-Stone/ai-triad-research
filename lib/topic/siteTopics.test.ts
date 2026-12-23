@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: "ai-triad-data" appears as a repository name in site-topic fixtures; it reads no real AI data (t/2803)
 
 // t/2167 (K1): the schema and parser of the site's topic list (t/1951#5).
 

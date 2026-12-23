@@ -598,7 +598,7 @@ function userSeedNodes(get: () => DebateStore) {
 
 function narrativeBlockFor(get: () => DebateStore, poverId: string) {
   const voicing = get().activeDebate?.narrative_voicing;
-  return voicing ? narrativeBlockForDebater(voicing.narratives, poverId as any) : undefined;
+  return voicing ? narrativeBlockForDebater(voicing.narratives, poverId as any, storeTopic()) : undefined;
 }
 
 function stageTimeoutFor(speakerModel: string): number {

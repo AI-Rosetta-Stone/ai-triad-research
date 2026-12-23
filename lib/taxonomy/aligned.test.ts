@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: its fixture is a committed copy (__fixtures__/aligned-real-edges.json); the title names the data commit; it reads no real AI data (t/2803)
 
 // t/2510 (t/2509 Aligned tab): the selection rules of alignedItems, one by one, then one item taken from the real edges.
 

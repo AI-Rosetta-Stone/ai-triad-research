@@ -14,6 +14,7 @@ import type { TurnPipelineInput } from './turnPipeline.js';
 import type { PoverResponseMeta } from './helpers.js';
 import * as moderatorModule from './moderator.js';
 import { setGlobalRecorder, clearGlobalRecorder, type FlightRecorder, type RecordInput } from '../flight-recorder/index.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 const { initModeratorState } = moderatorModule;
 
 // ── Shared helpers ──────────────────────────────────────
@@ -49,6 +50,7 @@ function makeBaseModeratorInput(
     model: 'test-model',
     transcript: [],
     poverInfo: makePoverInfo(),
+    camps: BUILTIN_AI_CONTEXT,
     ...overrides,
   };
 }

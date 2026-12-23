@@ -61,7 +61,7 @@ export function applyRelevanceScores(taxonomyRefs: TaxonomyRef[], nodeScores: Ma
 }
 
 function recentTranscript(get: Get, count: number): string {
-  return formatRecentTranscript(get().activeDebate!.transcript, count, get().activeDebate!.context_summaries);
+  return formatRecentTranscript(get().activeDebate!.transcript, storeTopic(), count, get().activeDebate!.context_summaries);
 }
 
 interface QuestionPromptParts {

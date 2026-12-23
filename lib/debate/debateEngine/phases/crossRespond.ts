@@ -406,6 +406,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
   };
 
   const selectionInput: ModeratorSelectionInput = {
+    camps: engine.topic,
     round,
     phase,
     activePovers: engine.config.activePovers,
@@ -546,7 +547,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
         .slice(0, 2)
         .map(n => n.id))
     : [];
-  const updatedTranscript = formatRecentTranscript(engine.session.transcript, RECENT_TRANSCRIPT_WINDOW_TURNS, engine.session.context_summaries);
+  const updatedTranscript = formatRecentTranscript(engine.session.transcript, engine.topic, RECENT_TRANSCRIPT_WINDOW_TURNS, engine.session.context_summaries);
 
   // Collect this debater's prior move_types for diversity enforcement
   const debaterTurns = engine.session.transcript
@@ -933,7 +934,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
             pov: poverInfo.pov,
             topic: engine.session.topic.final,
             domainPhrase: engine.config.domainPhrase,
-            recentTranscript: formatRecentTranscript(engine.session.transcript, OVERGEN_TRANSCRIPT_WINDOW_TURNS, engine.session.context_summaries),
+            recentTranscript: formatRecentTranscript(engine.session.transcript, engine.topic, OVERGEN_TRANSCRIPT_WINDOW_TURNS, engine.session.context_summaries),
             audience: engine.config.audience,
             currentCruxContext: engine.session.crux_tracker?.length
               ? engine.session.crux_tracker.map(c => `- ${c.description} [${c.state}]`).join('\n')

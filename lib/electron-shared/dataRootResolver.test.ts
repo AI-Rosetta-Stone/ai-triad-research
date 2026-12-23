@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: tests the resolver against temp directories; it reads no real AI data (t/2803)
 
 // t/1610: the desktop app started from a git worktree falls back to the main checkout's data root, with a
 // WARN naming both paths; AI_TRIAD_DATA_ROOT always wins; no fallback outside a worktree. Real folders in a

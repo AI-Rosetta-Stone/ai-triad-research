@@ -37,15 +37,7 @@ describe('the checks follow the topic, not the AI camps', () => {
   });
 });
 
-describe('the real AI data passes the manifest checks (skipped when the data repository is not checked out)', () => {
-  const root = process.env.AI_TRIAD_DATA_ROOT ?? path.join(HERE, '..', '..', '..', 'ai-triad-data');
-  const dir = path.join(root, 'taxonomy', 'Origin');
-  const read = (rel: string): unknown => JSON.parse(fs.readFileSync(path.join(dir, rel), 'utf8'));
-  it.skipIf(!fs.existsSync(dir))('the three camp files and situations.json have no problems', () => {
-    for (const camp of CAMPS) expect(checkPovTaxonomyDocument(BUILTIN_AI_CONTEXT, read(`${camp}.json`)), `${camp}.json`).toEqual([]);
-    expect(checkSituationsDocument(BUILTIN_AI_CONTEXT, read('situations.json'))).toEqual([]);
-  });
-});
+// The real AI data passes the manifest checks: documentCheck.aipack.test.ts (needs the data; t/2803).
 
 describe('scripts/validate-schemas.mjs without the topic checks (gate-signal integrity, t/1968)', () => {
   it('under plain node it reports "could not run" and exits 2, never a quieter pass', () => {

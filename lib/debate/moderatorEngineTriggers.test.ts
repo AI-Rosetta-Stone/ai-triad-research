@@ -10,6 +10,7 @@ import { initModeratorState } from './moderator.js';
 import type { ConvergenceSignals } from './types/convergence.js';
 import type { UnansweredClaimEntry, ModeratorState } from './types/moderator.js';
 import type { SpeakerId } from './types/phase.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 
 const signal = (speaker: SpeakerId, round: number, outcome: 'none' | 'taken' | 'missed', attacks = 2): ConvergenceSignals => ({
   entry_id: `e-${speaker}-${round}`,
@@ -120,6 +121,7 @@ function moderatorInput(over: Partial<ModeratorSelectionInput> = {}): ModeratorS
     model: 'test-model',
     transcript: [{ id: 't1', timestamp: 't', type: 'statement', speaker: 'accelerationist', content: 'x', taxonomy_refs: [] }],
     poverInfo: { accelerationist: { label: 'Accelerationist', pov: 'acc' }, safetyist: { label: 'Safetyist', pov: 'saf' }, skeptic: { label: 'Skeptic', pov: 'skp' } },
+    camps: BUILTIN_AI_CONTEXT,
     convergenceSignals: [signal('safetyist', 1, 'missed'), signal('safetyist', 3, 'missed')],
     existingModState: modState,
     ...over,

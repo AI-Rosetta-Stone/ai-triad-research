@@ -1,0 +1,81 @@
+{
+  "doc_id": "tide-array-costs-2026",
+  "taxonomy_version": "1",
+  "generated_at": "2026-12-01T00:00:00Z",
+  "model_info": {
+    "model": "fixture",
+    "temperature": 0
+  },
+  "pov_summaries": {
+    "builder": {
+      "key_points": [
+        {
+          "stance": "aligned",
+          "taxonomy_node_id": "bld-beliefs-002",
+          "category": "Beliefs",
+          "point": "Output and cost improved with each generation of turbine, which supports building more.",
+          "verbatim": "Output rose with each generation of turbine",
+          "excerpt_context": "Findings",
+          "extraction_confidence": 0.9
+        }
+      ]
+    },
+    "steward": {
+      "key_points": [
+        {
+          "stance": "aligned",
+          "taxonomy_node_id": "stw-beliefs-002",
+          "category": "Beliefs",
+          "point": "Dredging near the second array silted a landing, so siting needs evidence first.",
+          "verbatim": "dredging near the second array silted a landing",
+          "excerpt_context": "Findings",
+          "extraction_confidence": 0.9
+        }
+      ]
+    },
+    "witness": {
+      "key_points": [
+        {
+          "stance": "aligned",
+          "taxonomy_node_id": "wit-beliefs-002",
+          "category": "Beliefs",
+          "point": "Only some figures were audited; the rest were self-reported by the operators.",
+          "verbatim": "which ones were audited and which were self-reported",
+          "excerpt_context": "Findings",
+          "extraction_confidence": 0.9
+        }
+      ]
+    }
+  },
+  "factual_claims": [
+    {
+      "claim": "The cost of each unit of electricity fell as operators learned the sites.",
+      "claim_label": "Cost fell with learning",
+      "doc_position": "supports",
+      "temporal_scope": "two years",
+      "linked_taxonomy_nodes": [
+        "bld-beliefs-002"
+      ],
+      "potential_taxonomy_nodes": [
+        "wit-beliefs-002"
+      ],
+      "evidence_criteria": "audited operator filings"
+    }
+  ],
+  "unmapped_concepts": [
+    {
+      "suggested_label": "Seasonal closure during spawning",
+      "suggested_description": "A closure of an array site during the spawning season.",
+      "concept": "A cooperative asked for a seasonal closure during spawning.",
+      "suggested_pov": "steward",
+      "suggested_category": "Intentions",
+      "reason": "No node covers seasonal closures",
+      "resolved_node_id": null,
+      "interpretations": {
+        "builder": "A closure is a cost to plan around, not a reason to stop building.",
+        "steward": "A closure is the minimum protection while evidence is gathered.",
+        "witness": "Whether a closure helps depends on monitoring data nobody has published yet."
+      }
+    }
+  ]
+}

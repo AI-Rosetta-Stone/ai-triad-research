@@ -75,7 +75,7 @@ export function inputOf(debate: Record<string, any>, model: string): SynthesisIn
   return {
     camps: BUILTIN_AI_CONTEXT,
     topic: debate.topic?.final ?? debate.topic?.refined ?? debate.topic?.original ?? '',
-    transcript: formatRecentTranscript(entries, SYNTHESIS_TRANSCRIPT_WINDOW, summaries),
+    transcript: formatRecentTranscript(entries, BUILTIN_AI_CONTEXT, SYNTHESIS_TRANSCRIPT_WINDOW, summaries),
     audience: debate.origin?.config_summary?.audience,
     cruxTracker: debate.crux_tracker,
     hasSourceDoc: debate.source_type === 'document' || debate.source_type === 'url',

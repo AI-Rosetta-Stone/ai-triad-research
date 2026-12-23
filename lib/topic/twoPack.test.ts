@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: asserts the two fixture packs never touch the AI data root or .aitriad.json; it reads no real AI data (t/2803)
 
 // @vitest-environment node
 // t/2202 (phase 4 A, part 1): the two-pack test at library level, the gate for phase 6's server work (t/2155#3).
@@ -12,7 +13,7 @@
 // takes the TopicContext alone.
 //
 // NOT COVERED YET (stated here so the gap is a decision, not a surprise):
-//   - personas and prompt wording: phase 3 moves them into the pack; this test is extended then (phase 4 B).
+//   - personas: the resolver of lib/debate seats them (t/2819); this file covers the wording and intro files (t/2809, below).
 //   - the server: phase 6's two-topic server test (t/2161).
 //
 // The mutant that must turn it red: a loader whose state is shared between instances (loader.ts `const states = new Map()` moved to module
@@ -23,9 +24,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DebateSessionSchema } from '../debate/schemas.js';
 import { loadTaxonomyFor, type TopicTaxonomy } from '../debate/taxonomyLoader.js';
+import { extractSummaryEvidenceLinks } from '../sourceIndex/evidenceUnion.js';
 import {
-  BUILTIN_AI_CONTEXT, createTopicContext, parseTopicManifest, checkConflictDocument, checkPovTaxonomyDocument, checkSituationsDocument, createFsTopicReader, createTopicLoader,
+  BUILTIN_AI_CONTEXT, createTopicContext, parseTopicManifest, checkConflictDocument, checkIntro, readCampRecord, checkWording, neutralCopy, checkPovTaxonomyDocument, checkSituationsDocument, createFsTopicReader, createTopicLoader,
   type TopicContext,
 } from './index.js';
 
@@ -321,5 +324,156 @@ describe('the taxonomy of two packs loaded in one process (t/2202 part 2)', () =
     const clean = JSON.stringify(loadTaxonomyFor(contextOf(A)));
     process.env.AI_TRIAD_DATA_ROOT = path.join(FIXTURES, 'pack-b');
     expect(JSON.stringify(loadTaxonomyFor(contextOf(A)))).toBe(clean);
+  });
+});
+
+// t/2809 (phase 4 B, B5a): the wording and intro files join the two-pack test. Each pack ships its own wording slots (camp voices keyed by its own camps, worked
+// examples naming its own node-id prefix) and intro copy; loaded through the tolerant loader in one process, neither sees the other's, and neither carries AI wording.
+describe('the wording and intro of two packs in one process (t/2809)', () => {
+  let savedRoot: string | undefined;
+  beforeEach(() => { savedRoot = process.env.AI_TRIAD_DATA_ROOT; delete process.env.AI_TRIAD_DATA_ROOT; warnings.length = 0; });
+  afterEach(() => { if (savedRoot === undefined) delete process.env.AI_TRIAD_DATA_ROOT; else process.env.AI_TRIAD_DATA_ROOT = savedRoot; });
+
+  const factsOf = (pack: PackSpec) => ({ campKeys: Object.keys(pack.camps), prefixes: Object.values(pack.camps) });
+  const AI_WORDS = /\b(accelerationist|safetyist|skeptic|AI policy|Rosetta|Triad)\b/i;
+  const wordingOn = (pack: PackSpec): Promise<unknown> => readJson(pack, 'wording/wording.json');
+  const introOn = (pack: PackSpec): Promise<unknown> => readJson(pack, 'wording/intro.json');
+
+  it('each pack wording and intro files pass the strict check against its own camps and fail against the other pack camps', async () => {
+    for (const [own, other] of [[A, B], [B, A]] as const) {
+      expect(checkWording(await wordingOn(own), factsOf(own)), own.dir).toEqual([]);
+      expect(checkIntro(await introOn(own), factsOf(own).campKeys), own.dir).toEqual([]);
+      expect(checkWording(await wordingOn(own), factsOf(other)).length, `${own.dir} wording against ${other.dir}`).toBeGreaterThan(0);
+      expect(checkIntro(await introOn(own), factsOf(other).campKeys).length, `${own.dir} intro against ${other.dir}`).toBeGreaterThan(0);
+    }
+  });
+
+  it('the loader reads each pack own slots and intro fields: camp voices keyed by its camps, no warning, nothing of the other pack or the AI pack', async () => {
+    for (const pack of [A, B, A, B]) {
+      const ctx = await load(pack);
+      expect(Object.keys(ctx.wording('campVoice') ?? {}).sort(), pack.dir).toEqual(Object.keys(pack.camps).sort());
+      expect(Object.keys(ctx.intro.voices ?? {}).sort(), pack.dir).toEqual(Object.keys(pack.camps).sort());
+      const text = JSON.stringify([ctx.wordingSlots, ctx.intro, ctx.summary]);
+      expect(text, pack.dir).not.toMatch(AI_WORDS);
+      const other = pack === A ? B : A;
+      for (const key of Object.keys(other.camps)) expect(text, `${pack.dir} must not name ${key}`).not.toContain(key);
+      for (const prefix of Object.values(other.camps)) expect(text, `${pack.dir} must not use the prefix ${prefix}-`).not.toContain(`${prefix}-`);
+    }
+    expect(warnings).toEqual([]);
+  });
+
+  it('interleaved loaders keep their own values: a load returns what the first load of that pack returned, and mutating a returned value changes nothing', async () => {
+    const first = new Map<string, string>();
+    for (const pack of [A, B, B, A, A, B]) {
+      const ctx = await load(pack);
+      const snap = JSON.stringify([ctx.wordingSlots, ctx.intro, ctx.summary]);
+      if (!first.has(pack.dir)) first.set(pack.dir, snap); else expect(snap, pack.dir).toBe(first.get(pack.dir));
+      const voices = ctx.wording('campVoice') as Record<string, string>;
+      voices[Object.keys(pack.camps)[0]] = 'MUTATED';
+    }
+    expect((await load(A)).wording('campVoice')?.[Object.keys(A.camps)[0]]).not.toBe('MUTATED');
+  });
+
+  it('a pack with no wording of its own reads empty and gets the neutral copy from its name, summary and camps, with no words of another pack', async () => {
+    const bare = createTopicContext(parseTopicManifest(JSON.parse(fs.readFileSync(path.join(A.root, 'topic.json'), 'utf8')), 'pack-a'), { packRoot: A.root });
+    expect(bare.wordingSlots).toEqual({});
+    expect(bare.intro).toEqual({});
+    const neutral = neutralCopy({ name: bare.name, summary: bare.summary, campLabels: bare.camps.map((c) => c.label) });
+    expect(JSON.stringify(neutral)).not.toMatch(AI_WORDS);
+    for (const key of Object.keys(B.camps)) expect(JSON.stringify(neutral).toLowerCase()).not.toContain(key);
+    expect(neutral.steps[1].text).toContain('Three perspectives');
+  });
+
+  it('a wording file that names the node-id prefix of the other pack is read as absent for that slot, with a warning, not served', async () => {
+    const wordingA = await wordingOn(A) as { wordingFormat: number; slots: Record<string, unknown> };
+    const poisoned = { ...wordingA, slots: { ...wordingA.slots, workedExamples: { 'pov-aphorism': `Example: [${Object.values(B.camps)[0]}-beliefs-001] is one line.` } } };
+    const reader = { readText: async (p: string) => (p === 'wording/wording.json' ? JSON.stringify(poisoned) : await createFsTopicReader(A.root).readText(p)) };
+    const seen: string[] = [];
+    const ctx = await createTopicLoader(reader, { packRoot: A.root, warn: (_l, m) => { seen.push(m); } }).load();
+    expect(ctx.wording('workedExamples')).toBeUndefined();
+    expect(ctx.wording('campVoice')).toBeDefined();
+    expect(seen.some((m) => m.includes('workedExamples'))).toBe(true);
+  });
+});
+
+// t/2804 (phase 4 B, B2): pack-a is the full pack. Besides its manifest, taxonomy and wording it holds what stage 6 and the debate path read: two source documents (a folder
+// each: metadata.json and snapshot.md), one summary of one of them and one debate in the current session format. pack-b stays the sparse pack on purpose (no embeddings,
+// no sources, no summary, no debate): topics that have no derived files must keep an example. The formats are the ones the code reads today (sources: lib/debate/evidenceRetriever.ts,
+// summaries: lib/sourceIndex/evidenceUnion.ts, debates: lib/debate/schemas.ts DebateSessionSchema); none of the three has a strict schema, so the checks here are the pack's own.
+describe('pack-a holds sources, a summary and a debate of its own, and pack-b stays sparse (t/2804)', () => {
+  const ctxA = contextOf(A);
+  const ctxB = contextOf(B);
+  const readFile = (pack: PackSpec, rel: string): string => fs.readFileSync(path.join(pack.root, ...rel.split('/')), 'utf8');
+  const json = (pack: PackSpec, rel: string): Record<string, unknown> => JSON.parse(readFile(pack, rel)) as Record<string, unknown>;
+  const AI_WORD = new RegExp('accelerationist|safetyist|skeptic|AI policy|Rosetta|Triad', 'i');
+  const SOURCES = ['tide-array-costs-2026', 'harbour-survey-2026'];
+  const SUMMARY = 'summaries/tide-array-costs-2026.json';
+  const DEBATE = 'debates/debate-00000000-0000-4000-8000-0000000000a1.json';
+  const nodeIdsIn = (text: string): string[] => [...text.matchAll(new RegExp('[a-z]{2,6}-(?:desires|beliefs|intentions)-[0-9]{3}', 'g'))].map((m) => m[0]);
+
+  it('two source documents: metadata with an id, a title and a url, a snapshot of at least 100 words, folder name equal to the id', () => {
+    for (const id of SOURCES) {
+      const meta = json(A, `sources/${id}/metadata.json`);
+      expect(meta.id).toBe(id);
+      expect(typeof meta.title).toBe('string');
+      expect(String(meta.url)).toMatch(new RegExp('^https://example[.]invalid/'));
+      const snapshot = readFile(A, `sources/${id}/snapshot.md`);
+      expect(snapshot.split(new RegExp('\\s+')).filter(Boolean).length, id).toBeGreaterThanOrEqual(100);
+      for (const tag of meta.pov_tags as string[]) expect(ctxA.campByKey(tag), `${id} pov_tags ${tag}`).toBeDefined();
+    }
+  });
+
+  it('the summary: its doc_id is a source, its key points sit under the pack\'s camp keys and name nodes of that camp, and it yields evidence links', () => {
+    const summary = json(A, SUMMARY);
+    expect(SOURCES).toContain(summary.doc_id);
+    const byCamp = summary.pov_summaries as Record<string, { key_points: { taxonomy_node_id: string }[] }>;
+    expect(Object.keys(byCamp).sort()).toEqual([...ctxA.campKeys].sort());
+    for (const [camp, { key_points }] of Object.entries(byCamp)) {
+      expect(key_points.length, camp).toBeGreaterThan(0);
+      for (const kp of key_points) expect(ctxA.campOfNodeId(kp.taxonomy_node_id), `${camp}: ${kp.taxonomy_node_id}`).toBe(ctxA.campByKey(camp));
+    }
+    expect(extractSummaryEvidenceLinks(summary as never).length).toBeGreaterThan(0);
+  });
+
+  it('an unmapped concept carries its per-camp text in the camp map of ADR-0005 section 7, read through readCampRecord, one entry per camp', () => {
+    const [concept] = json(A, SUMMARY).unmapped_concepts as Record<string, unknown>[];
+    const r = readCampRecord(ctxA, 'summary.unmapped_concept', concept);
+    expect(r.form).toBe('camp-map');
+    expect(Object.keys(r.values).sort()).toEqual([...ctxA.campKeys].sort());
+    expect(readCampRecord(ctxB, 'summary.unmapped_concept', concept).form).toBe('none');
+  });
+
+  it('the debate passes DebateSessionSchema, seats exactly the pack\'s camps, and every reference is a node of the pack', () => {
+    const session = json(A, DEBATE);
+    expect(DebateSessionSchema.safeParse(session).success).toBe(true);
+    expect((session.active_povers as string[]).sort()).toEqual([...ctxA.campKeys].sort());
+    for (const e of session.transcript as { speaker: string; taxonomy_refs: { node_id: string }[] }[]) {
+      expect(ctxA.campByKey(e.speaker), e.speaker).toBeDefined();
+      for (const ref of e.taxonomy_refs) expect(ctxA.isNodeId(ref.node_id), ref.node_id).toBe(true);
+    }
+  });
+
+  it('every node id the added files name is a node of pack-a taxonomy, and none is valid for pack-b: the documents FAIL pack-b\'s checks', () => {
+    const own = new Set<string>();
+    for (const f of ['builder.json', 'steward-camp.json', 'witness.json']) for (const n of (json(A, `taxonomy/data/${f}`).nodes as { id: string }[])) own.add(n.id);
+    const text = [SUMMARY, DEBATE].map((f) => readFile(A, f)).join('\n');
+    const ids = nodeIdsIn(text);
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) { expect(own.has(id), id).toBe(true); expect(ctxB.isNodeId(id), id).toBe(false); }
+  });
+
+  it('nothing added carries an AI camp key, label or the AI domain phrase', () => {
+    const files = [SUMMARY, DEBATE, ...SOURCES.flatMap((id) => [`sources/${id}/metadata.json`, `sources/${id}/snapshot.md`])];
+    for (const f of files) expect(readFile(A, f), f).not.toMatch(AI_WORD);
+  });
+
+  it('pack-b stays the sparse pack: no sources, summaries, debates or embeddings', () => {
+    for (const rel of ['sources', 'summaries', 'debates', 'taxonomy/data/embeddings.json']) expect(fs.existsSync(path.join(B.root, ...rel.split('/'))), rel).toBe(false);
+    expect(fs.existsSync(path.join(A.root, 'taxonomy', 'data', 'embeddings.json'))).toBe(true);
+  });
+
+  it('the pack stays small', () => {
+    const size = (dir: string): number => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? size(path.join(dir, e.name)) : fs.statSync(path.join(dir, e.name)).size), 0);
+    expect(size(A.root)).toBeLessThan(120 * 1024);
   });
 });

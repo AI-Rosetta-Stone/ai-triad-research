@@ -80,11 +80,11 @@ describe('linkPositionsToStatements', () => {
 
 describe('statement labels in the prompt', () => {
   it('formatRecentTranscript labels by full-transcript position only when asked', () => {
-    const labelled = formatRecentTranscript(TRANSCRIPT, 50, undefined, { statementLabels: true });
+    const labelled = formatRecentTranscript(TRANSCRIPT, BUILTIN_AI_CONTEXT, 50, undefined, { statementLabels: true });
     expect(labelled).toContain('[S2] ');
     expect(labelled).toContain('[S5] ');
     expect(labelled).not.toContain('[S1]'); // the system entry is skipped but still counted
-    expect(formatRecentTranscript(TRANSCRIPT, 50)).not.toMatch(/\[S\d+\]/);
+    expect(formatRecentTranscript(TRANSCRIPT, BUILTIN_AI_CONTEXT, 50)).not.toMatch(/\[S\d+\]/);
   });
 
   it('synthExtractPrompt asks for entry_id only when statement ids are shown', () => {
@@ -107,7 +107,7 @@ describe('runSynthesisPhases with transcriptEntries', () => {
     const prompts: string[] = [];
     const warn = vi.fn();
     const { data } = await runSynthesisPhases(
-      { topic: 'Q?', transcript: 'unlabelled', transcriptEntries: TRANSCRIPT },
+      { topic: 'Q?', transcript: 'unlabelled', transcriptEntries: TRANSCRIPT, camps: BUILTIN_AI_CONTEXT },
       async (p, label) => { prompts.push(p); return /Extract/.test(label) ? extract : '{}'; },
       undefined, warn, undefined, 1,
     );

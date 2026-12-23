@@ -1054,7 +1054,7 @@ async function beginSynthesis(get: () => DebateStore, set: (partial: any) => voi
 
 /** The synthesis input: transcript, crux tracker finalised at debate end (t/3226), and policy lines. Exported for its pin test (t/2084). */
 export function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracker: DebateSession['crux_tracker'], policyRegistry: PolicyRegistry, model: string): SynthesisInput {
-  const fullTranscript = formatRecentTranscript(activeDebate.transcript, 50);
+  const fullTranscript = formatRecentTranscript(activeDebate.transcript, storeTopic(), 50);
   const hasSourceDoc = activeDebate.source_type === 'document' || activeDebate.source_type === 'url';
 
   const policyLines = policyRegistry.length > 0
@@ -1185,7 +1185,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
     set({ debateError: null, debateWarnings: [], debateGenerating: 'system' as SpeakerId });
 
     const model = getConfiguredModel();
-    const fullTranscript = formatRecentTranscript(activeDebate.transcript, 50);
+    const fullTranscript = formatRecentTranscript(activeDebate.transcript, storeTopic(), 50);
 
     // Find taxonomy nodes not yet referenced
     const unreferenced = unreferencedNodeLines(activeDebate.transcript);

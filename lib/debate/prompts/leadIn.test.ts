@@ -5,12 +5,13 @@
 import { describe, it, expect } from 'vitest';
 import { buildLeadInBlock, leadInLines, LEAD_IN_MAX, type LeadInNodes } from './leadIn.js';
 import { leadInFields } from '../debateEngine/leadInContext.js';
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 
 const NODES: LeadInNodes = {
-  'AN-1': { speaker: 'skeptic', text: 'Independent audits catch planted flaws far more often than self-certification does in practice.', order: 0 },
-  'AN-2': { speaker: 'safetyist', text: 'A stopped clock keeps review honest.', order: 1 },
-  'AN-3': { speaker: 'accelerationist', text: 'Cooling-off periods slow hiring.', order: 2 },
-  'AN-4': { speaker: 'skeptic', text: 'Insurers price risk better than regulators.', order: 3 },
+  'AN-1': { speaker: 'skeptic', camp: 'Skeptic', text: 'Independent audits catch planted flaws far more often than self-certification does in practice.', order: 0 },
+  'AN-2': { speaker: 'safetyist', camp: 'Safetyist', text: 'A stopped clock keeps review honest.', order: 1 },
+  'AN-3': { speaker: 'accelerationist', camp: 'Accelerationist', text: 'Cooling-off periods slow hiring.', order: 2 },
+  'AN-4': { speaker: 'skeptic', camp: 'Skeptic', text: 'Insurers price risk better than regulators.', order: 3 },
 };
 const plan = (...moves: [string, string][]) => JSON.stringify({ planned_moves: moves.map(([move, target]) => ({ move, target, detail: 'x' })) });
 
@@ -78,6 +79,7 @@ describe('buildLeadInBlock (t/2342)', () => {
 describe('leadInFields', () => {
   const engine = (statementLeadIn: boolean, nodes?: { id: string; speaker: string; text: string; canonical_proposition?: string }[]) => ({
     config: { statementLeadIn },
+    topic: BUILTIN_AI_CONTEXT,
     session: { argument_network: nodes ? { nodes, edges: [] } : undefined },
   }) as never;
 
@@ -93,8 +95,13 @@ describe('leadInFields', () => {
       { id: 'AN-2', speaker: 'safetyist', text: 'other' },
     ]));
     expect(out.leadInNodes).toEqual({
-      'AN-1': { speaker: 'skeptic', text: 'short claim', order: 0 },
-      'AN-2': { speaker: 'safetyist', text: 'other', order: 1 },
+      'AN-1': { speaker: 'skeptic', camp: 'Skeptic', text: 'short claim', order: 0 },
+      'AN-2': { speaker: 'safetyist', camp: 'Safetyist', text: 'other', order: 1 },
     });
+  });
+
+  it("labels a pack camp from the engine's topic, even when its key matches a built-in camp (t/2880)", () => {
+    const e = { config: { statementLeadIn: true }, topic: { id: 'water-rights', camps: [{ key: 'skeptic', label: 'Irrigator' }] }, session: { argument_network: { nodes: [{ id: 'AN-1', speaker: 'skeptic', text: 'x' }], edges: [] } } } as never;
+    expect(leadInFields(e).leadInNodes?.['AN-1'].camp).toBe('Irrigator');
   });
 });

@@ -152,7 +152,7 @@ export const createDebatePhaseSlice: StateCreator<DebateStore, [], [], DebatePha
       return;
     }
 
-    const recentTranscript = formatRecentTranscript(activeDebate.transcript, 8, activeDebate.context_summaries);
+    const recentTranscript = formatRecentTranscript(activeDebate.transcript, storeTopic(), 8, activeDebate.context_summaries);
     const poverLabels = aiPovers.map((p) => POVER_INFO[p].label);
 
     // Bypass moderator when debate is already terminated/closed — pick missing debater directly
@@ -269,6 +269,7 @@ function summarizeSourceDoc(activeDebate: DebateSession): string | undefined {
 
 function buildSelectionInput(activeDebate: DebateSession, aiPovers: _AiPover[], model: string, crossRespondRound: number, phase: DebatePhase, totalRoundsForPhase: number): ModeratorSelectionInput {
   return {
+    camps: storeTopic(),
     round: crossRespondRound,
     phase,
     activePovers: aiPovers,
@@ -784,7 +785,7 @@ async function computeGapTrigger(
       allTaxNodes.push({ id: n.id, label: n.label, description: n.description });
     }
   }
-  const recentText = formatRecentTranscript(gapDebate.transcript, 8, gapDebate.context_summaries);
+  const recentText = formatRecentTranscript(gapDebate.transcript, storeTopic(), 8, gapDebate.context_summaries);
   const query = `${gapDebate.topic.final}\n\n${recentText}`.slice(0, 500);
   const scores = scoreNodesLexical(query, allTaxNodes, []);
   const unengaged = findUnengagedHighRelevanceNodes(allTaxNodes, engagedIds, scores);
@@ -831,7 +832,7 @@ export async function executeGapInjection(
   currentRound: number, get: _Get, set: _Set, addTranscriptEntry: _AddEntry, activeDebate: DebateSession,
 ): Promise<void> {
   const gapModel = getConfiguredModel();
-  const gapTranscript = formatRecentTranscript(gapDebate.transcript, 20, gapDebate.context_summaries);
+  const gapTranscript = formatRecentTranscript(gapDebate.transcript, storeTopic(), 20, gapDebate.context_summaries);
   const anTexts = (gapDebate.argument_network?.nodes || []).map(n => n.text);
   const gapPrompt = midDebateGapPrompt(gapDebate.topic.final, gapTranscript, buildGapSummaryLines().slice(0, 80).join('\n'), anTexts, focusNodes);
   const { text: gapText } = await debateGenerateText('mid-debate gap analysis', gapPrompt, gapModel);
@@ -1114,7 +1115,7 @@ async function runPostTerminationTurn(activeDebate: DebateSession, aiPovers: _Ai
   set({ debateGenerating: responderPover, debateActivity: `${POVER_INFO[responderPover].label} is preparing...`, debateStepStartedAt: Date.now() });
 
   const info = seatSouls(activeDebate, responderPover).soul; // t/3975
-  const currentTranscript = formatRecentTranscript(get().activeDebate!.transcript, 8, get().activeDebate!.context_summaries);
+  const currentTranscript = formatRecentTranscript(get().activeDebate!.transcript, storeTopic(), 8, get().activeDebate!.context_summaries);
   const ctx = await getRelevantTaxonomyContext(info.pov, topic, currentTranscript);
   const { pipelineInput, taxonomyBlock, commitBlock } = await buildPostTerminationPipelineInput(activeDebate, responderPover, info, topic, model, currentTranscript, ctx, phase, focusPoint, addressingLabel, get, crossRespondRound);
 
@@ -1178,7 +1179,7 @@ export async function buildTurnPipelineContext(responderPover: _ModResult['respo
 
   const crSouls = seatSouls(activeDebate, responderPover); // t/3975
   const info = crSouls.soul;
-  const currentTranscript = formatRecentTranscript(get().activeDebate!.transcript, 8, get().activeDebate!.context_summaries);
+  const currentTranscript = formatRecentTranscript(get().activeDebate!.transcript, storeTopic(), 8, get().activeDebate!.context_summaries);
   const ctx = await getRelevantTaxonomyContext(info.pov, topic, currentTranscript);
   const { speakerClaims, allANNodes, commitmentRecord, priorConceded } = buildSpeakerAndNetworkData(activeDebate, responderPover);
   const commitBlock = formatCommitments(commitmentRecord, speakerClaims);

@@ -1,14 +1,17 @@
-import { describe, it, expect } from 'vitest';
+// t/2818 (decision t/2803#3): this file reads the real dictionary in the AI data repository, so it is a *.aipack.test.ts: the platform run excludes it, the compatibility run
+// includes only it, and an absent data root is a skip, or a failure under AI_TRIAD_REQUIRE_DATA=1 (lib/test-support/aiPackData.ts).
+
+import { it, expect } from 'vitest';
+import { describeAiPack, findAiData } from '../../test-support/aiPackData';
 import fs from 'fs';
 import path from 'path';
 import { DictionaryLoader } from '../loader';
 import { lintDictionary, lintNodes, lintText } from '../lint';
 
-const dataRoot = path.resolve(__dirname, '../../../../ai-triad-data');
+const dataRoot = findAiData().root;
 const dictionaryDir = path.join(dataRoot, 'dictionary');
 const taxonomyDir = path.join(dataRoot, 'taxonomy', 'Origin');
 const summariesDir = path.join(dataRoot, 'summaries');
-const hasDataRepo = fs.existsSync(dictionaryDir);
 
 function loadTaxonomyNodes(file: string): Array<{ id: string; label?: string; description?: string; graph_attributes?: { characteristic_language?: string[] } }> {
   const raw = JSON.parse(fs.readFileSync(path.join(taxonomyDir, file), 'utf-8'));
@@ -18,7 +21,7 @@ function loadTaxonomyNodes(file: string): Array<{ id: string; label?: string; de
 // Labels are short titles where bare terms are intentional — only lint prose fields.
 const LINT_OPTS = { constraints: [4] as number[], skipFields: ['label'] };
 
-describe.skipIf(!hasDataRepo)('vocabulary lint: dictionary consistency', () => {
+describeAiPack('vocabulary lint: dictionary consistency', () => {
   it('dictionary has zero internal violations (constraints 1,3,7,8)', () => {
     const loader = new DictionaryLoader(dictionaryDir);
     const violations = lintDictionary(loader, undefined, { constraints: [1, 3, 7, 8] });
@@ -41,25 +44,30 @@ describe.skipIf(!hasDataRepo)('vocabulary lint: dictionary consistency', () => {
   });
 });
 
-describe.skipIf(!hasDataRepo)('vocabulary lint: taxonomy nodes (strict)', () => {
+describeAiPack('vocabulary lint: taxonomy nodes (strict)', () => {
   const povFiles = ['accelerationist.json', 'safetyist.json', 'skeptic.json'];
 
+  // A ratchet (TL ruling t/2822#3, c): each camp file's bare-term count is held to the committed baseline (vocabulary-baseline.json, from the real lint with this exact call,
+  // Documentation t/2822#8: 226, 504, 428 against ai-triad-data 39ef2f28). It fails on any rise, and it fails on a fall too, so the baseline is lowered in the same commit
+  // and the list only shrinks. Without the label skip the counts are 266, 627 and 517, so the call below is part of the contract.
+  const baseline = JSON.parse(fs.readFileSync(path.join(__dirname, 'vocabulary-baseline.json'), 'utf-8')) as Record<string, number>;
+  it('the baseline names exactly the three camp files', () => {
+    expect(Object.keys(baseline).sort()).toEqual([...povFiles].sort());
+  });
   for (const file of povFiles) {
-    it(`${file.replace('.json', '')} prose fields have zero bare-term violations`, () => {
+    it(`${file.replace('.json', '')} prose fields have no more bare-term violations than the baseline, and not fewer`, () => {
       const filePath = path.join(taxonomyDir, file);
-      if (!fs.existsSync(filePath)) return;
+      expect(fs.existsSync(filePath), `${filePath} must exist`).toBe(true);
       const loader = new DictionaryLoader(dictionaryDir);
-      const nodes = loadTaxonomyNodes(file);
-      const violations = lintNodes(nodes, loader, LINT_OPTS);
-      if (violations.length > 0) {
-        const summary = violations.slice(0, 5).map(v => `  ${v.file}: ${v.message}`).join('\n');
-        expect.fail(`${violations.length} bare-term violation(s) in ${file}:\n${summary}`);
-      }
+      const violations = lintNodes(loadTaxonomyNodes(file), loader, LINT_OPTS);
+      const sample = violations.slice(0, 5).map(v => `  ${v.file}: ${v.message}`).join('\n');
+      if (violations.length > baseline[file]) expect.fail(`${violations.length} bare-term violation(s) in ${file}, baseline ${baseline[file]}: new bare terms were added.\n${sample}`);
+      if (violations.length < baseline[file]) expect.fail(`${violations.length} bare-term violation(s) in ${file}, baseline ${baseline[file]}: lower the baseline to ${violations.length} in vocabulary-baseline.json (the list only shrinks).`);
     });
   }
 });
 
-describe.skipIf(!hasDataRepo)('vocabulary lint: taxonomy nodes (informational)', () => {
+describeAiPack('vocabulary lint: taxonomy nodes (informational)', () => {
   it('situations.json bare-term count (not yet reprocessed)', () => {
     const filePath = path.join(taxonomyDir, 'situations.json');
     if (!fs.existsSync(filePath)) return;
@@ -71,7 +79,7 @@ describe.skipIf(!hasDataRepo)('vocabulary lint: taxonomy nodes (informational)',
   });
 });
 
-describe.skipIf(!hasDataRepo)('vocabulary lint: summaries (informational)', () => {
+describeAiPack('vocabulary lint: summaries (informational)', () => {
   it('reports bare-term count across summaries', () => {
     if (!fs.existsSync(summariesDir)) return;
     const loader = new DictionaryLoader(dictionaryDir);

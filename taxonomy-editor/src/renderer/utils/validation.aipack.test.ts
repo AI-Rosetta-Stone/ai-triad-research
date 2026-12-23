@@ -9,39 +9,17 @@ function readJsonFile(filePath: string): string {
   return readFileSync(filePath, 'utf8').replace(/^﻿/, '');
 }
 import { povTaxonomyFileSchema, situationsFileSchema, conflictFileSchema, aggregateConflictsFileSchema } from './validation';
-import { resolveDataRoot } from '@lib/debate/taxonomyLoader';
+import { describeAiPack } from '../../../../lib/test-support/aiPackData';
 
 const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..');
 const configPath = join(REPO_ROOT, '.aitriad.json');
 
-/** t/52: resolve the data root exactly as the product does (root AGENTS.md: AI_TRIAD_DATA_ROOT beats
- *  .aitriad.json), through the shared resolver. It used to read only .aitriad.json, so in a
- *  .worktrees/<name> checkout `../ai-triad-data` pointed at nothing and the suite skipped silently.
- *  When no data is available the suite still skips, but with a WARN naming what it tried, so a
- *  skipped safety net never reads as green. */
-function resolveDataRootOrWarn(): string | null {
-  try {
-    return resolveDataRoot(REPO_ROOT);
-  } catch (err) {
-    const envRoot = process.env.AI_TRIAD_DATA_ROOT;
-    console.warn(
-      'WARN: validation.data.test.ts schema safety net SKIPPED (fallback: no real-data validation this run). '
-      + `Tried AI_TRIAD_DATA_ROOT=${envRoot ? `'${resolve(envRoot)}'` : '(unset)'}`
-      + `${envRoot ? '' : `, then .aitriad.json data_root from ${configPath}`}. `
-      + 'Set AI_TRIAD_DATA_ROOT to your ai-triad-data checkout to run it. '
-      + `Resolver said:\n${(err as Error).message}`,
-    );
-    return null;
-  }
-}
-
-const dataRoot = resolveDataRootOrWarn();
-const skipReason = dataRoot ? '' : 'Data repo not available: set AI_TRIAD_DATA_ROOT (see the WARN above)';
-
-describe.skipIf(!dataRoot)('Schema safety net — validation.ts vs real production data', () => {
-  const config = dataRoot ? JSON.parse(readFileSync(configPath, 'utf8')) : { taxonomy_dir: '', conflicts_dir: '' };
-  const taxonomyDir = join(dataRoot ?? '', config.taxonomy_dir);
-  const conflictsDir = join(dataRoot ?? '', config.conflicts_dir);
+// t/2808 (t/2800 rule 1): the schema safety net reads the AI data repository, so it is an AI-pack test: named *.aipack.test.ts and opened with describeAiPack,
+// which skips it with a reason when the data is absent and fails it under AI_TRIAD_REQUIRE_DATA=1 (the compatibility run). Replaces the early skip with a WARN (t/52).
+describeAiPack('Schema safety net - validation.ts vs real production data', (dataRoot) => {
+  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  const taxonomyDir = join(dataRoot, config.taxonomy_dir);
+  const conflictsDir = join(dataRoot, config.conflicts_dir);
 
   describe('POV taxonomy files', () => {
     const povFiles = ['accelerationist.json', 'safetyist.json', 'skeptic.json'];
@@ -104,8 +82,8 @@ describe.skipIf(!dataRoot)('Schema safety net — validation.ts vs real producti
   });
 
   describe('Conflict files', () => {
-    const conflictFiles = existsSync(join(dataRoot ?? '', config.conflicts_dir))
-      ? readdirSync(join(dataRoot ?? '', config.conflicts_dir))
+    const conflictFiles = existsSync(join(dataRoot, config.conflicts_dir))
+      ? readdirSync(join(dataRoot, config.conflicts_dir))
           .filter(f => f.startsWith('conflict-') && f.endsWith('.json'))
       : [];
 

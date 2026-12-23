@@ -176,7 +176,7 @@ describe('executeGapInjection characterization (t/1574)', () => {
     nodesPerPov = 40;
     const s = setup();
     await executeGapInjection(s.debate, 'scheduled', undefined, 2, s.get, s.set as never, s.addEntry as never, s.debate);
-    expect(vi.mocked(formatRecentTranscript).mock.calls[0][1]).toBe(20);
+    expect(vi.mocked(formatRecentTranscript).mock.calls[0][2]).toBe(20);
     expect((vi.mocked(midDebateGapPrompt).mock.calls[0][2] as string).split(String.fromCharCode(10))).toHaveLength(80);
   });
 });
