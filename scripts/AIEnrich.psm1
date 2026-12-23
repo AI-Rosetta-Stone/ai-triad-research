@@ -2236,6 +2236,8 @@ function Get-PovClassificationSampleLocal {
     and cheap for metadata tasks).
 .PARAMETER ApiKey
     Optional explicit API key.  If empty, resolved via Resolve-AIApiKey.
+.PARAMETER PromptText
+    The extraction prompt already rendered for the topic. Default: the prompt file as it is.
 .EXAMPLE
     $Meta = Get-AIMetadata -MarkdownText $Snapshot -SourceUrl 'https://example.com/paper'
     Write-Host "Title: $($Meta.title), POVs: $($Meta.pov_tags -join ', ')"
@@ -2252,7 +2254,8 @@ function Get-AIMetadata {
         [string]$SourceUrl     = '',
         [string]$FallbackTitle = '',
         [string]$Model         = 'gemini-2.5-flash-lite',
-        [string]$ApiKey        = ''
+        [string]$ApiKey        = '',
+        [string]$PromptText    = ''
     )
 
     $BackendLabel = $Model
@@ -2283,12 +2286,22 @@ function Get-AIMetadata {
         $Excerpt = $MarkdownText
     }
 
-    # Dev layout: scripts/AITriad/Prompts/; PSGallery: Prompts/ (flat)
-    $PromptPath = Join-Path (Join-Path (Join-Path $PSScriptRoot 'AITriad') 'Prompts') 'metadata-extraction.prompt'
-    if (-not (Test-Path $PromptPath)) {
-        $PromptPath = Join-Path (Join-Path $PSScriptRoot 'Prompts') 'metadata-extraction.prompt'
+    # The caller renders the prompt for its topic and passes it (t/2744): this module has no topic context. Without -PromptText the file
+    # is read as it is, which is only safe while it holds no platform token.
+    $StaticPrompt = $PromptText
+    if (-not $StaticPrompt) {
+        # Dev layout: scripts/AITriad/Prompts/; PSGallery: Prompts/ (flat)
+        $PromptPath = Join-Path (Join-Path (Join-Path $PSScriptRoot 'AITriad') 'Prompts') 'metadata-extraction.prompt'
+        if (-not (Test-Path $PromptPath)) {
+            $PromptPath = Join-Path (Join-Path $PSScriptRoot 'Prompts') 'metadata-extraction.prompt'
+        }
+        $StaticPrompt = (Get-Content -Path $PromptPath -Raw).TrimEnd()
+        if ($StaticPrompt -cmatch '\{\{(TOPIC_|CAMP_|SLOT|EACH_CAMP)') {
+            throw (New-AIEnrichActionableError -Goal 'Extract source metadata' `
+                -Problem 'metadata-extraction.prompt holds topic tokens and no -PromptText was given.' -Location 'Get-AIMetadata' `
+                -NextSteps @("Render the prompt for the topic (AITriad: Get-Prompt -Name 'metadata-extraction') and pass it as -PromptText"))
+        }
     }
-    $StaticPrompt = (Get-Content -Path $PromptPath -Raw).TrimEnd()
 
     $Prompt = @"
 $StaticPrompt

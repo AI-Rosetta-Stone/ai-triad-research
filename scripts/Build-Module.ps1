@@ -85,6 +85,8 @@ Write-Host '  + RosettaStone/'
 New-Item -ItemType Directory -Path (Join-Path (Join-Path $ModuleDir 'RosettaStone') 'schemas') -Force | Out-Null
 Copy-Item (Join-Path (Join-Path (Join-Path $RepoRoot 'taxonomy') 'schemas') 'topic.schema.json') (Join-Path (Join-Path (Join-Path $ModuleDir 'RosettaStone') 'schemas') 'topic.schema.json')
 Write-Host '  + RosettaStone/schemas/topic.schema.json'
+Copy-Item (Join-Path (Join-Path (Join-Path $RepoRoot 'taxonomy') 'schemas') 'wording.slots.json') (Join-Path (Join-Path (Join-Path $ModuleDir 'RosettaStone') 'schemas') 'wording.slots.json')
+Write-Host '  + RosettaStone/schemas/wording.slots.json'
 
 # The topic manifest reader resolves these two files from the module root in a package (RepoRoot = the module root there).
 # json-canonical.mjs and its format registry: every Write-PovTaxonomyFile caller needs them in a package (t/2075#27).
