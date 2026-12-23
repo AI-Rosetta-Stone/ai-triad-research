@@ -24,6 +24,11 @@
 # file comes from the BASE branch; NO checkout, no secret reference, no PR code executed; nothing is interpolated into a
 # script (github-script reads values from context); skipped unless the PR base is main; at most 30 runs are listed; a failed
 # re-run is a WARN and never fails the job. Not a required context, so a failure here blocks nothing.
+#
+# THIRD TRIGGER (t/2921): tier-check removes the consult-hold label with the workflow GITHUB_TOKEN, and GitHub creates no
+# workflow run for a GITHUB_TOKEN-made event, so the unlabeled trigger above never fires for that removal (#8270: the guard
+# failed, tier-check removed the label, the guard stayed red). The t/2921 step is payload-INDEPENDENT (t/2921#12): a tier-check
+# relay/comment run carries main's sha and no PR linkage, so the step resolves the PR from repo state, not the event payload.
 name: consult-hold-rerun
 
 on:
@@ -32,7 +37,7 @@ on:
   # Second trigger (t/1206#9): a successful pull_request_review run of the guard sweeps the failed guard runs of its head (see the
   # sweep step). workflow_run always runs from the default branch's copy of this file: no PR code, no checkout, no secret.
   workflow_run:
-    workflows: [consult-hold-guard]
+    workflows: [consult-hold-guard, tier-check]
     types: [completed]
 
 permissions:
@@ -145,3 +150,74 @@ jobs:
               }
             }
             logLine(done.length ? done.join(',') : 'none', done.length ? 'review-event run passed; failed guard runs of this head re-run' : 'every re-run failed');
+
+      # t/2921: the hold label is removed by tier-check with the workflow GITHUB_TOKEN, and GitHub creates no workflow run for a
+      # GITHUB_TOKEN-made event, so nothing in this workflow fires for that removal (#8270). This step is payload-INDEPENDENT
+      # (t/2921#12): it resolves the PR from repo state, not the event payload — failed consult-hold-guard runs index the heads;
+      # an open PR targeting main WITHOUT the consult-hold label names the PR; a failed guard run of such a head with
+      # run_attempt <= 2 is stale and is re-run. Bounded: run_attempt <= 2; every failed re-run is a WARN; not a required context;
+      # the guard's fail-closed semantics, the t/2632/t/2629 add-suppression and the pinned conditions are untouched.
+      - name: Re-run stale guard runs after the hold label is gone (t/2921)
+        if: github.event_name == 'workflow_run'
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
+        with:
+          script: |
+            // BEGIN select-stale-hold
+            function selectStaleHoldRuns(failedRuns, openPRs, maxAttempt) {
+              const byHead = new Map();
+              for (const r of (Array.isArray(failedRuns) ? failedRuns : []).slice(0, 30)) {
+                if (!r || r.status !== 'completed' || r.conclusion !== 'failure') continue;
+                const sha = r.head_sha || '';
+                if (!/^[0-9a-f]{40}$/.test(sha)) continue;
+                if (!byHead.has(sha)) byHead.set(sha, []);
+                byHead.get(sha).push(r);
+              }
+              const rerun = [];
+              const seen = new Set();
+              const exhausted = new Set();
+              for (const pr of (Array.isArray(openPRs) ? openPRs : [])) {
+                if (!pr || ((pr.base || {}).ref) !== 'main') continue;
+                const labels = Array.isArray(pr.labels) ? pr.labels : [];
+                if (labels.some((l) => (l || {}).name === 'consult-hold')) continue;
+                const sha = ((pr.head || {}).sha) || '';
+                const runs = byHead.get(sha) || [];
+                if (runs.length === 0) continue;
+                let stale = 0;
+                for (const r of runs) {
+                  if ((r.run_attempt || 1) <= maxAttempt && !seen.has(r.id)) { rerun.push(r.id); seen.add(r.id); stale += 1; }
+                }
+                if (stale === 0) exhausted.add(sha);
+              }
+              return { rerun, exhausted: [...exhausted].sort() };
+            }
+            // END select-stale-hold
+            const { owner, repo } = context.repo;
+            let failedRuns = [];
+            try {
+              const res = await github.rest.actions.listWorkflowRuns({ owner, repo, workflow_id: 'consult-hold-guard.yml', status: 'failure', per_page: 30 });
+              failedRuns = res.data.workflow_runs;
+            } catch (e) {
+              core.warning(`t/2921: could not list failed consult-hold-guard runs (${String(e && e.message).slice(0, 200)}); nothing re-run`);
+              return;
+            }
+            let openPRs = [];
+            try {
+              const res = await github.rest.pulls.list({ owner, repo, state: 'open', per_page: 100 });
+              openPRs = res.data;
+            } catch (e) {
+              core.warning(`t/2921: could not list open PRs (${String(e && e.message).slice(0, 200)}); nothing re-run`);
+              return;
+            }
+            const { rerun, exhausted } = selectStaleHoldRuns(failedRuns, openPRs, 2);
+            for (const sha of exhausted) core.warning(`t/2921: head ${sha} has only exhausted guard runs (run_attempt > 2); a human must look`);
+            const done = [];
+            for (const id of rerun) {
+              try {
+                await github.rest.actions.reRunWorkflowFailedJobs({ owner, repo, run_id: id });
+                done.push(id);
+              } catch (e) {
+                core.warning(`t/2921: could not re-run run ${id} (${String(e && e.message).slice(0, 200)})`);
+              }
+            }
+            core.info(`t/2921: trigger=${(context.payload.workflow_run || {}).id} failed=${failedRuns.length} openPRs=${openPRs.length} rerun=${done.join(',') || 'none'} exhausted=${exhausted.join(',') || 'none'}`);
