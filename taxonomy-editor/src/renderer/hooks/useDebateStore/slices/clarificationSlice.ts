@@ -584,7 +584,7 @@ function speakerCommitBlock(get: () => DebateStore, poverId: string): string {
 
 function establishedPointsBlock(get: () => DebateStore, label: string): string {
   const allANNodes = (get().activeDebate?.argument_network?.nodes || []).map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker }));
-  return formatEstablishedPoints(allANNodes, label, 10);
+  return formatEstablishedPoints(allANNodes, label, storeTopic(), 10);
 }
 
 function vocabularyBlock(get: () => DebateStore, info: Parameters<typeof deliverOpeningResult>[7]): string {

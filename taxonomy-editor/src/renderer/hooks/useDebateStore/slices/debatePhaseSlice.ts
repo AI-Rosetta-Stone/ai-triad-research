@@ -982,7 +982,7 @@ function buildPostTerminationContextBlocks(
   const allANNodes = (activeDebate.argument_network?.nodes || []).map(n => ({
     id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker,
   }));
-  const establishedBlock = formatEstablishedPoints(allANNodes, info.label, 10);
+  const establishedBlock = formatEstablishedPoints(allANNodes, info.label, storeTopic(), 10);
   const edgeBlock = formatDebaterEdgeContext(info.pov);
   const { concessionHint } = buildPtConcessionHint(activeDebate, responderPover);
   const crVocab = get().vocabularyTerms;
@@ -1182,7 +1182,7 @@ export async function buildTurnPipelineContext(responderPover: _ModResult['respo
   const ctx = await getRelevantTaxonomyContext(info.pov, topic, currentTranscript);
   const { speakerClaims, allANNodes, commitmentRecord, priorConceded } = buildSpeakerAndNetworkData(activeDebate, responderPover);
   const commitBlock = formatCommitments(commitmentRecord, speakerClaims);
-  const establishedBlock = formatEstablishedPoints(allANNodes, info.label, 10);
+  const establishedBlock = formatEstablishedPoints(allANNodes, info.label, storeTopic(), 10);
   const edgeBlock = formatDebaterEdgeContext(info.pov);
 
   const concessionAN = activeDebate.argument_network;

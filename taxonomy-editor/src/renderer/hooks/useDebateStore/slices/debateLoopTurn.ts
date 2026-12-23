@@ -15,6 +15,7 @@ import { parsePoverResponse, formatRecentTranscript } from '@lib/debate/helpers'
 import { formatTaxonomyContext } from '../../../utils/taxonomyContext';
 import { debatePolicyQuery } from '../../../utils/debatePolicyQuery'; // t/2892: the topic the policy list is ranked against
 import { formatCommitments, formatEstablishedPoints } from '../../../prompts/argumentNetwork';
+import { storeTopic } from '../shared/storeTopic';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { getSpeakerModel } from '../shared/modelConfig';
 import { generateTextWithProgress, summarizeTranscriptEntry } from '../shared/generation';
@@ -96,7 +97,7 @@ async function buildTaxonomyBlock(input: QuestionTurnInput, info: PovInfo): Prom
   const allANNodes = (get().activeDebate?.argument_network?.nodes || []).map(n => ({
     id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker,
   }));
-  const establishedBlock = formatEstablishedPoints(allANNodes, info.label, 10);
+  const establishedBlock = formatEstablishedPoints(allANNodes, info.label, storeTopic(), 10);
   const edgeBlock = formatDebaterEdgeContext(info.pov);
   const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, { policyQuery: debatePolicyQuery(get().activeDebate) }) + commitBlock + establishedBlock + edgeBlock;
   return { ctx, commitBlock, taxonomyBlock };

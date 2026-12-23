@@ -8,7 +8,8 @@
 
 import { ALREADY_MADE_HEADER, REPETITION_AND_CONSISTENCY_RULES, ESTABLISHED_POINTS_RULES, FACT_CHECK_RULE, STEELMAN_GIFT_RULES } from '../drafterRules.js';
 import { MOVE_EDGE_MAP } from '../helpers.js';
-import { POVER_INFO, type SpeakerId } from '../types.js';
+import { seatLabelFor } from '../seatInfo.js';
+import type { CampSlice } from '../campSlice.js';
 import { effectiveCamp } from './utils.js';
 import { normalizeVerdict } from '../types/factVerdict.js';
 
@@ -403,6 +404,7 @@ export function appendGroundingLine(
 export function formatEstablishedPoints(
   allNodes: { id: string; text: string; speaker: string; steelman_of?: string; verification_status?: string; verification_evidence?: string; claim_taxonomy_attribution?: { primary_ref?: string; grounding_statement?: string } }[],
   currentSpeaker: string,
+  camps: CampSlice,
   maxPoints: number = 10,
   edges?: { source: string; target: string; type: 'supports' | 'attacks' }[],
 ): string {
@@ -476,7 +478,7 @@ export function formatEstablishedPoints(
       ...STEELMAN_GIFT_RULES,
     );
     for (const c of ownSteelmans) {
-      const campLabel = `Charitable restatement of the ${POVER_INFO[c.steelman_of as Exclude<SpeakerId, 'user'>]?.label ?? c.steelman_of} position, authored by ${POVER_INFO[c.speaker as Exclude<SpeakerId, 'user'>]?.label ?? c.speaker}`;
+      const campLabel = `Charitable restatement of the ${seatLabelFor(camps, String(c.steelman_of))} position, authored by ${seatLabelFor(camps, c.speaker)}`;
       lines.push(`- ${c.id} (${campLabel}): ${c.text}`);
     }
   }
@@ -499,8 +501,8 @@ export function formatEstablishedPoints(
     for (const c of capped) {
       const tag = c.tag ? ` ${c.tag}` : '';
       const campLabel = c.steelman_of
-        ? `Charitable restatement of the ${POVER_INFO[c.steelman_of as Exclude<SpeakerId, 'user'>]?.label ?? c.steelman_of} position, authored by ${POVER_INFO[c.speaker as Exclude<SpeakerId, 'user'>]?.label ?? c.speaker}`
-        : (POVER_INFO[c.speaker as Exclude<SpeakerId, 'user'>]?.label ?? c.speaker);
+        ? `Charitable restatement of the ${seatLabelFor(camps, c.steelman_of)} position, authored by ${seatLabelFor(camps, c.speaker)}`
+        : seatLabelFor(camps, c.speaker);
       const normalized = c.verification_status ? normalizeVerdict(c.verification_status) : undefined;
       let factTag = '';
       if (normalized === 'false' || normalized === 'disputed') {
