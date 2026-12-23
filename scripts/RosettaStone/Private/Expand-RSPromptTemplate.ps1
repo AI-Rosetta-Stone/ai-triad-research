@@ -123,6 +123,10 @@ function Expand-RSPromptTemplate {
         [string]$PromptName = ''
     )
     Set-StrictMode -Version Latest
+    if (-not ($Context.Contains('camps') -and $null -ne $Context['camps'])) {
+        throw (New-RSActionableError -Goal 'Render a prompt template' -Problem "The render context has no 'camps'." -Location 'Expand-RSPromptTemplate' `
+            -NextSteps @('Pass the topic''s camps (key, label, prefix, description) in -Context'))
+    }
     $Camps = @($Context['camps'])
     $Wording = if ($Context.Contains('wording')) { $Context['wording'] } else { $null }
     $Esc = [string][char]0xE000

@@ -44,7 +44,7 @@ Describe 'Invoke-POVSummary -- conflict linked_taxonomy_nodes shape' -Tag 'confl
         $script:docDir       = Join-Path $sourcesDir 'doc-1'
         New-Item -ItemType Directory -Path $sourcesDir, $summariesDir, $conflictsDir, $taxonomyDir, $docDir -Force | Out-Null
 
-        Set-Content -Path (Join-Path $docDir 'snapshot.md') -Value "# Doc`n`nSome content." -Encoding utf8
+        Set-Content -Path (Join-Path $docDir 'snapshot.md') -Value "# Doc`n`nSome content. The model was trained on 10T tokens." -Encoding utf8
         $metadata = [ordered]@{ title = 'Doc 1'; pov_tags = @('accelerationist'); summary_status = 'pending' }
         Set-Content -Path (Join-Path $docDir 'metadata.json') -Value ($metadata | ConvertTo-Json -Depth 10) -Encoding utf8
 

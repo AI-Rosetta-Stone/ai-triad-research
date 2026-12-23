@@ -47,3 +47,26 @@ Describe 'organization pov_alignment_derived in either form (t/2773)' -Tag 'unit
         InModuleScope AITriad -Parameters @{ M = (& $script:Plain) } { param($M) (Read-AITOrgDerivedCamp -Manifest $M -Raw ('{"acc":{"n":1}}' | ConvertFrom-Json)).Count } | Should -Be 0
     }
 }
+
+Describe 'Invoke-OrgDerivedCampScores counts the pack''s camps (t/2773)' -Tag 'unit' {
+    It 'counts edges by the manifest prefixes, not by acc, saf and skp' {
+        $Edges = Join-Path $TestDrive 'organization_edges.json'
+        @{ edges = @(
+                @{ source = 'org-1'; target = 'sol-beliefs-001'; type = 'ADVOCATES_FOR'; status = 'approved' }
+                @{ source = 'org-1'; target = 'tid-intentions-002'; type = 'OPPOSES'; status = 'approved' }
+                @{ source = 'org-1'; target = 'acc-beliefs-001'; type = 'ADVOCATES_FOR'; status = 'approved' }
+            ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $Edges -Encoding utf8NoBOM
+        InModuleScope AITriad -Parameters @{ M = (& $script:Plain); EdgesPath = $Edges } {
+            param($M, $EdgesPath)
+            Mock Get-AITriadTopicContext { [pscustomobject]@{ Manifest = $M } }
+            Mock Get-OrganizationsStore { [pscustomobject]@{ organizations = @([pscustomobject]@{ id = 'org-1'; name = 'One' }) } }
+            $R = Invoke-OrgDerivedCampScores -OrgEdgesPath $EdgesPath 6>$null
+            $R.EdgesAfterFilter | Should -Be 2 -Because 'acc- is not a camp of this pack'
+            (@($R.Approved['org-1'].Keys) | Sort-Object) -join ',' | Should -Be 'sol,tid,win'
+            $R.Approved['org-1']['sol'].NetRatio | Should -Be 1.0
+            $R.Approved['org-1']['tid'].NetRatio | Should -Be (-1.0)
+            $R.Approved['org-1']['win'].N | Should -Be 0
+            (@($R.Distribution.Keys) | Sort-Object) -join ',' | Should -Be 'sol,tid,win'
+        }
+    }
+}

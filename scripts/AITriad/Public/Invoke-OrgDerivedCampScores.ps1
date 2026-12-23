@@ -8,7 +8,7 @@ function Invoke-OrgDerivedCampScores {
         derived alignment scores from approved org→POV-BDI edges.
     .DESCRIPTION
         For each organization, counts approved ADVOCATES_FOR and OPPOSES edges
-        targeting POV-BDI nodes (acc/saf/skp-{beliefs|desires|intentions}-NNN)
+        targeting POV-BDI nodes ({camp prefix}-{beliefs|desires|intentions}-NNN; the prefixes are the topic pack's)
         and produces a per-camp record:
 
             advocates_C = |{approved ADVOCATES_FOR edges: org → camp-C BDI node}|
@@ -141,7 +141,10 @@ function Invoke-OrgDerivedCampScores {
     }
 
     # ── Filter edges ─────────────────────────────────────────────────────
-    $povBdiPattern = '^(acc|saf|skp)-(beliefs|desires|intentions)-\d+$'
+    # The camps counted are the pack's (t/2773): a node id is <camp prefix>-<category>-NNN.
+    $manifest = (Get-AITriadTopicContext).Manifest
+    $campPrefixes = [string[]]@((Get-AITOrgCampKeyByPrefix -Manifest $manifest).Keys)
+    $povBdiPattern = '^(' + (@($campPrefixes | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')-(beliefs|desires|intentions)-\d+$'
     $campEdgeTypes = @('ADVOCATES_FOR', 'OPPOSES')
 
     # If -OrgId was passed, mirror the filter on the edge source so
@@ -184,8 +187,8 @@ function Invoke-OrgDerivedCampScores {
     })
 
     $dateCache = @{}
-    $approvedResolution  = _resolveOrgEdgeSupersession -Edges $approvedEdges  -DateCache $dateCache
-    $candidateResolution = _resolveOrgEdgeSupersession -Edges $candidateEdges -DateCache $dateCache
+    $approvedResolution  = _resolveOrgEdgeSupersession -Edges $approvedEdges  -CampPrefix $campPrefixes -DateCache $dateCache
+    $candidateResolution = _resolveOrgEdgeSupersession -Edges $candidateEdges -CampPrefix $campPrefixes -DateCache $dateCache
     $approvedByOrg  = $approvedResolution.ByOrg
     $candidateByOrg = $candidateResolution.ByOrg
     $supersededByOrg = $approvedResolution.Superseded
@@ -196,15 +199,12 @@ function Invoke-OrgDerivedCampScores {
     foreach ($w in @($allWarnings)) { Write-Warning $w }
 
     # ── Distribution histogram (approved only) ────────────────────────────
-    $distribution = @{
-        acc = _newBuckets
-        saf = _newBuckets
-        skp = _newBuckets
-    }
+    $distribution = @{}
+    foreach ($camp in $campPrefixes) { $distribution[$camp] = _newBuckets }
     foreach ($org in @($orgs)) {
         $orgIdStr = [string]$org.id
         if ($approvedByOrg.ContainsKey($orgIdStr)) {
-            foreach ($camp in 'acc','saf','skp') {
+            foreach ($camp in $campPrefixes) {
                 $rec = $approvedByOrg[$orgIdStr][$camp]
                 if ($null -eq $rec.NetRatio) {
                     $distribution[$camp].no_data++
@@ -221,9 +221,7 @@ function Invoke-OrgDerivedCampScores {
                 }
             }
         } else {
-            $distribution.acc.no_data++
-            $distribution.saf.no_data++
-            $distribution.skp.no_data++
+            foreach ($camp in $campPrefixes) { $distribution[$camp].no_data++ }
         }
     }
 
@@ -235,16 +233,15 @@ function Invoke-OrgDerivedCampScores {
         $mod   = Get-Module -Name AITriad
         $ver   = if ($mod) { $mod.Version.ToString() } else { '0.0.0' }
         $cmdletVersion = "Invoke-OrgDerivedCampScores@v$ver"
-        $manifest = (Get-AITriadTopicContext).Manifest
 
         foreach ($org in @($orgs)) {
             $orgIdStr = [string]$org.id
             # Emit even for orgs with 0 approved camp edges — three-state
             # semantics require "computed, no data" (all-null n=0) to be
             # visibly distinct from "never computed" (field absent).
-            $approvedRec = if ($approvedByOrg.ContainsKey($orgIdStr)) { $approvedByOrg[$orgIdStr] } else { _newCampCounts }
+            $approvedRec = if ($approvedByOrg.ContainsKey($orgIdStr)) { $approvedByOrg[$orgIdStr] } else { _newCampCounts -CampPrefix $campPrefixes }
             # Finalize n_C on the fresh block if no approved edges exist for this org.
-            foreach ($camp in 'acc','saf','skp') {
+            foreach ($camp in $campPrefixes) {
                 $r = $approvedRec[$camp]
                 $r.N = $r.Advocates + $r.Opposes
             }
@@ -255,10 +252,10 @@ function Invoke-OrgDerivedCampScores {
                 cmdlet_version         = $cmdletVersion
                 input_edges_sha        = $InputEdgesSha
                 included_status_filter = @('approved')
-                edge_count             = ($approvedRec['acc'].N + $approvedRec['saf'].N + $approvedRec['skp'].N)
+                edge_count             = [int](@($campPrefixes | ForEach-Object { $approvedRec[$_].N }) | Measure-Object -Sum).Sum
             }
             $countsByPrefix = [ordered]@{}
-            foreach ($p in 'acc','saf','skp') { $countsByPrefix[$p] = _toJsonRec $approvedRec[$p] }
+            foreach ($p in $campPrefixes) { $countsByPrefix[$p] = _toJsonRec $approvedRec[$p] }
             $derivedField = [PSCustomObject](ConvertTo-AITOrgDerivedStored -Manifest $manifest -CountsByPrefix $countsByPrefix -Provenance $provenance -DataRoot (Get-DataRoot))
             # Full-record upsert per Import-Organization's contract.
             $incoming = _cloneOrgPSObject $org
@@ -297,15 +294,17 @@ function Invoke-OrgDerivedCampScores {
 }
 
 function _newCampCounts {
-    @{
-        acc = [PSCustomObject]@{ Advocates = 0; Opposes = 0; N = 0; NetRatio = $null }
-        saf = [PSCustomObject]@{ Advocates = 0; Opposes = 0; N = 0; NetRatio = $null }
-        skp = [PSCustomObject]@{ Advocates = 0; Opposes = 0; N = 0; NetRatio = $null }
-    }
+    param([string[]]$CampPrefix)
+    $counts = @{}
+    foreach ($p in $CampPrefix) { $counts[$p] = [PSCustomObject]@{ Advocates = 0; Opposes = 0; N = 0; NetRatio = $null } }
+    $counts
 }
 
 function _newSupersededCounts {
-    @{ acc = 0; saf = 0; skp = 0 }
+    param([string[]]$CampPrefix)
+    $counts = @{}
+    foreach ($p in $CampPrefix) { $counts[$p] = 0 }
+    $counts
 }
 
 function _getOrgEdgeEvidenceDate {
@@ -364,7 +363,7 @@ function _resolveOrgEdgeSupersession {
     .OUTPUTS
         @{ ByOrg = <org -> camp counts>; Superseded = <org -> camp -> int>; Warnings = string[] }
     #>
-    param([object[]]$Edges, [hashtable]$DateCache)
+    param([object[]]$Edges, [string[]]$CampPrefix, [hashtable]$DateCache)
 
     $byOrgNode = @{}
     foreach ($e in $Edges) {
@@ -381,11 +380,11 @@ function _resolveOrgEdgeSupersession {
     $warnings = [System.Collections.Generic.List[string]]::new()
 
     foreach ($src in @($byOrgNode.Keys)) {
-        $byOrg[$src] = _newCampCounts
-        $superseded[$src] = _newSupersededCounts
+        $byOrg[$src] = _newCampCounts -CampPrefix $CampPrefix
+        $superseded[$src] = _newSupersededCounts -CampPrefix $CampPrefix
 
         foreach ($target in @($byOrgNode[$src].Keys)) {
-            $camp = $target.Substring(0, 3)
+            $camp = $target -replace '-(beliefs|desires|intentions)-\d+$', ''
             $pair = $byOrgNode[$src][$target]
             $adv = if ($pair.ContainsKey('ADVOCATES_FOR')) { $pair['ADVOCATES_FOR'] } else { $null }
             $opp = if ($pair.ContainsKey('OPPOSES')) { $pair['OPPOSES'] } else { $null }
@@ -410,7 +409,7 @@ function _resolveOrgEdgeSupersession {
     }
 
     foreach ($src in @($byOrg.Keys)) {
-        foreach ($camp in 'acc', 'saf', 'skp') {
+        foreach ($camp in $CampPrefix) {
             $rec = $byOrg[$src][$camp]
             $rec.N = $rec.Advocates + $rec.Opposes
             if ($rec.N -gt 0) {
