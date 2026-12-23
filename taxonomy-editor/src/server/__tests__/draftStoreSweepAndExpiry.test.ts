@@ -166,15 +166,16 @@ describe('DraftStore expiry, sweep and logging (t/185 TL t/185#44)', () => {
     expect(vi.mocked(log.server.warn).mock.calls.some(c => String(c[0]).includes('could not sweep draft community/_drafts/') && String(c[0]).includes('delete boom'))).toBe(true);
   });
 
-  it('an unparseable record is swept as dead, not left in place', async () => {
+  it('t/3013: an unparseable record is left in place', async () => {
     let t = 1_000_000;
     const store = createDraftStore({ backend: mockBackend, now: () => t });
     files.set(normalize('community/_drafts/drf_bad.json'), '{not json');
     await store.sweepExpiredDrafts();
-    t += 11 * 60 * 1000; // past the corrupt-record minimum age (t/756)
+    t += 11 * 60 * 1000;
     await store.sweepExpiredDrafts();
-    expect(files.has(normalize('community/_drafts/drf_bad.json'))).toBe(false);
+    expect(files.has(normalize('community/_drafts/drf_bad.json'))).toBe(true);
   });
+
   it('finalizeDraft refuses an anonymous cookie holder (anon-<uuid>) when isAnonymous is set, and writes nothing (Second-Opinion, t/185)', async () => {
     const store = createDraftStore({ backend: mockBackend, now: () => 1_000_000 });
     const created = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-anon' });
