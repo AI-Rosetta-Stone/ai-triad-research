@@ -64,9 +64,11 @@ test('nested exclusions and saved evidence do not count', () => {
   try {
     const excludedFiles = [
       'lib/nested/tests/test.prompt',
+      'lib/nested/__tests__/fixture.json',
       'lib/nested/docs/readme.md',
       'lib/nested/__fixtures__/fixture.json',
       'lib/debate/exp-1438-results/result.json',
+      'scripts/fol-eval-fn-fixture.json',
       'scripts/data-mutations/frozen.json',
       'scripts/TalmudicDebate/Log-From-Run-TalmudicDebate.txt',
     ];
@@ -101,6 +103,35 @@ test('missing manifest and required roots fail visibly', () => {
   }
 });
 
+test('malformed camp fields fail visibly', () => {
+  const root = sandbox();
+  try {
+    writeFileSync(
+      path.join(root, 'lib/topic/builtin-ai-manifest.json'),
+      JSON.stringify({ topic: { framing: { domainPhrase: 'AI policy' } }, camps: [{ key: '', prefix: 'acc', label: 'Accelerationist', shortLabel: 'Acc' }] }),
+    );
+    assert.throws(() => countContentCampLiterals(root), /missing key/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('no-git folder walk warns on stderr and still returns JSON', () => {
+  const root = sandbox();
+  try {
+    writeFileSync(path.join(root, 'lib/prompts/voice.prompt'), 'Accelerationist');
+    const counter = path.join(path.dirname(fileURLToPath(import.meta.url)), 'count-content-camp-literals.mjs');
+    const r = spawnSync(process.execPath, [counter], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 0);
+    assert.match(r.stderr, /camp-literal-counter\] WARN.*folder walk/);
+    assert.equal(JSON.parse(r.stdout).total, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 test('ai-usages and malformed manifest inputs fail visibly', () => {
   const root = sandbox();
   try {
@@ -128,6 +159,30 @@ test('AIEnrich and ai-usages count each text span once', () => {
   }
 });
 
+test('pnpm-workspace YAML registry is counted in folder-walk and git paths', () => {
+  const walk = sandbox();
+  try {
+    writeFileSync(path.join(walk, 'pnpm-workspace.yaml'), 'Accelerationist saf-category-001');
+    assert.equal(countContentCampLiterals(walk).total, 2);
+  } finally {
+    rmSync(walk, { recursive: true, force: true });
+  }
+
+  const tracked = sandbox();
+  try {
+    git(tracked, ['init', '-q']);
+    git(tracked, ['config', 'user.email', 'test@example.invalid']);
+    git(tracked, ['config', 'user.name', 'Test']);
+    writeFileSync(path.join(tracked, 'pnpm-workspace.yaml'), 'Accelerationist saf-category-001');
+    for (const file of ['pnpm-workspace.yaml', 'lib/topic/builtin-ai-manifest.json', 'ai-usages.json', 'package.json', 'ai-models.json']) {
+      git(tracked, ['add', file]);
+    }
+    git(tracked, ['commit', '-qm', 'fixture']);
+    assert.equal(countContentCampLiterals(tracked).total, 2);
+  } finally {
+    rmSync(tracked, { recursive: true, force: true });
+  }
+});
 test('git ls-files path excludes untracked prompt files', () => {
   const root = sandbox();
   try {
