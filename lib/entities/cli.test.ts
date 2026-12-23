@@ -38,7 +38,7 @@ describe('entities bridge', () => {
   });
 
   it('matches a common word exact-case only (the shipped alias policy)', async () => {
-    const r = await ask(bridge(), { id: 'd', text: 'In nature, and in Nature.' });
+    const r = await ask(bridge(), { id: 'd', text: 'In nature; a study published in Nature.' });
     expect(r.hits.map((h: { quote: string; match_mode: string }) => [h.quote, h.match_mode])).toEqual([['Nature', 'exact_case']]);
   });
 
