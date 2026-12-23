@@ -1401,3 +1401,177 @@ test('Quality p/119#401 (3): the clock-skew edge: a lock dated exactly FF_CLOCK_
     assert.match(warns[0], /its time is in the future/);
   } finally { L.done(); }
 });
+
+// ---- t/3001 (TL ruling t/3001#2): the repair may finish at an EARLIER landed commit; REAL git in a temporary repository ----
+// seed: one -> two -> three on origin/main. The clone is at 'one' with its index and tree at 'two' (a pull the hook refused, then main moved on).
+function laggingRepo({ moveOn = true, mid = false } = {}) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ff3001-'));
+  const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const origin = path.join(base, 'origin.git'); const seed = path.join(base, 'seed'); const clone = path.join(base, 'clone');
+  fs.mkdirSync(origin); execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+  fs.mkdirSync(seed); g(seed, 'init', '-q', '-b', 'main'); g(seed, 'remote', 'add', 'origin', origin);
+  const commit = (files, msg) => {
+    for (const [f, c] of Object.entries(files)) fs.writeFileSync(path.join(seed, f), c);
+    g(seed, 'add', '-A'); g(seed, 'commit', '-q', '-m', msg); g(seed, 'push', '-q', 'origin', 'main');
+    return g(seed, 'rev-parse', 'HEAD').trim();
+  };
+  const one = commit({ 'f.txt': 'one\n' }, 'one');
+  execFileSync('git', ['clone', '-q', '-c', 'core.autocrlf=false', origin, clone]);
+  const between = mid ? commit({ 'm.txt': 'm\n' }, 'between') : null;
+  const two = commit({ 'f.txt': 'two\n', 'g.txt': 'g\n' }, 'two');
+  g(clone, 'fetch', '-q', 'origin');
+  g(clone, 'read-tree', '-m', '-u', one, two);
+  const three = moveOn ? commit({ 'f.txt': 'three\n', 'h.txt': 'h\n' }, 'three') : null;
+  return { base, clone, g, commit, one, between, two, three };
+}
+async function goReal(r, { duringWait } = {}) {
+  const app = fakeApp(); const logs = [];
+  const mocks = [mock.method(console, 'log', (l) => logs.push(String(l))), mock.method(console, 'warn', (l) => logs.push(String(l)))];
+  const app2 = async (a, c, i) => (a === 'org-chart' ? { collaborator: { id: SENDER } } : app(a, c, i));
+  try {
+    const hooks = { make: () => fs.mkdtempSync(path.join(r.base, 'nohooks-')), remove: (d) => fs.rmdirSync(d) };
+    const out = await run({ root: r.clone, sender: SENDER, lead: LEAD, deps: { git: makeGit(r.clone), fsx: realFsx(), app: app2, hooks, quarantineDir: path.join(r.base, 'q'), stamp: () => 'S', sleep: async () => { if (duringWait) duringWait(r); }, now: () => Date.now() } });
+    return { out, app, logs };
+  } finally { mocks.forEach((m) => m.mock.restore()); }
+}
+const headOf = (r) => r.g(r.clone, 'rev-parse', 'HEAD').trim();
+const statusOf = (r) => r.g(r.clone, 'status', '--porcelain', '--untracked-files=no');
+const withRepo = async (opts, fn) => { const r = laggingRepo(opts); try { await fn(r); } finally { fs.rmSync(r.base, { recursive: true, force: true }); } };
+
+test('t/3001 REAL git: index and tree equal an OLDER landed commit: one run repairs to it and stops (partial); a second run, with its own notice, reaches main', () => withRepo({}, async (r) => {
+  const facts = collectFacts(r.clone, { git: makeGit(r.clone), fsx: realFsx() });
+  assert.equal(facts.healable, true); assert.equal(facts.healAt, r.two); assert.equal(facts.target, r.three);
+  const one = await goReal(r);
+  assert.equal(one.out.exit, 3, JSON.stringify(one.out)); assert.equal(one.out.action, 'partial'); assert.equal(one.out.after, r.two); assert.equal(headOf(r), r.two); assert.equal(statusOf(r), '');
+  assert.ok(sends(one.app).some((c) => c.input.body.includes('only HEAD moves, to that commit. origin/main is newer')), 'the notice names this run\'s scope');
+  assert.ok(sends(one.app).some((c) => /PARTIAL: .*run again to reach it.*State now, re-read: HEAD: /.test(c.input.body)));
+  assert.match(one.app.calls.find((c) => c.appName === 'tickets').input.body, /an earlier landed commit; origin\/main was /);
+  const two = await goReal(r);
+  assert.equal(two.out.exit, 0, JSON.stringify(two.out)); assert.equal(headOf(r), r.three); assert.equal(statusOf(r), '');
+  assert.equal(fs.readFileSync(path.join(r.clone, 'f.txt'), 'utf8'), 'three\n');
+}));
+
+test('t/3001 REAL git: ONE changed byte in the INDEX refuses; nothing is sent and HEAD does not move', () => withRepo({}, async (r) => {
+  fs.writeFileSync(path.join(r.clone, 'f.txt'), 'twO\n'); r.g(r.clone, 'add', 'f.txt');
+  const { out, app } = await goReal(r);
+  assert.equal(out.exit, 2); assert.ok(out.reasons.includes('tracked-modifications')); assert.deepEqual(app.calls, []); assert.equal(headOf(r), r.one);
+}));
+
+test('t/3001 REAL git: ONE changed byte in the WORKING TREE refuses; the changed file is left as it is', () => withRepo({}, async (r) => {
+  fs.writeFileSync(path.join(r.clone, 'f.txt'), 'twO\n');
+  const { out, app } = await goReal(r);
+  assert.equal(out.exit, 2); assert.ok(out.reasons.includes('differs-from-target: f.txt') || out.reasons.some((x) => x.startsWith('differs-from-target:'))); assert.deepEqual(app.calls, []);
+  assert.equal(headOf(r), r.one); assert.equal(fs.readFileSync(path.join(r.clone, 'f.txt'), 'utf8'), 'twO\n');
+}));
+
+test('t/3001#12 REAL git: main moving DURING the repair\'s notice: the run still only moves HEAD to the commit the notice named, then stops', () => withRepo({ moveOn: false }, async (r) => {
+  let three;
+  const { out, app } = await goReal(r, { duringWait: () => { three = r.commit({ 'f.txt': 'three\n' }, 'three'); } });
+  assert.ok(sends(app)[0].input.body.includes('only HEAD moves, to that commit.'));
+  assert.equal(out.action, 'partial', JSON.stringify(out)); assert.equal(headOf(r), r.two); assert.equal(statusOf(r), ''); assert.notEqual(three, r.two);
+  assert.equal(fs.readFileSync(path.join(r.clone, 'f.txt'), 'utf8'), 'two\n');
+}));
+
+test('t/3001#12 REAL git: an untracked file in the way of the newer commits is not touched by the repair; the second run refuses it', () => withRepo({}, async (r) => {
+  fs.writeFileSync(path.join(r.clone, 'h.txt'), 'mine\n');
+  assert.equal((await goReal(r)).out.action, 'partial'); assert.equal(headOf(r), r.two);
+  const two = await goReal(r);
+  assert.equal(two.out.exit, 2); assert.ok(two.out.reasons.some((x) => x.startsWith('untracked-collision: h.txt')), two.out.reasons.join(' | '));
+  assert.equal(headOf(r), r.two); assert.equal(fs.readFileSync(path.join(r.clone, 'h.txt'), 'utf8'), 'mine\n');
+}));
+
+test('t/3001 REAL git: the index changing during the wait to ANOTHER landed commit stops at the re-check; nothing moves', () => withRepo({}, async (r) => {
+  const { out } = await goReal(r, { duringWait: () => { r.g(r.clone, 'fetch', '-q', 'origin'); r.g(r.clone, 'read-tree', '-m', '-u', r.two, r.three); } });
+  assert.equal(out.exit, 3); assert.match(out.reasons[0], /^heal-target-changed: /); assert.equal(headOf(r), r.one);
+}));
+
+test('t/3001#17 REAL git: HEAD moving during the wait stops the run even though the heal target is the same', () => withRepo({ mid: true }, async (r) => {
+  const { out, app } = await goReal(r, { duringWait: () => { r.g(r.clone, 'update-ref', 'refs/heads/main', r.between); } });
+  assert.equal(out.exit, 3, JSON.stringify(out)); assert.equal(out.action, 'stopped'); assert.match(out.reasons[0], /^head-changed: /);
+  assert.equal(headOf(r), r.between, 'the run moved nothing');
+  assert.ok(sends(app).some((c) => /STOPPED at the re-check: head-changed: /.test(c.input.body)));
+}));
+
+test('t/3001 REAL git: output over 1 MiB (Node\'s default limit) is read; output over the tool\'s own limit stops the run and names the command', () => withRepo({}, async (r) => {
+  const long = 'u'.repeat(180);
+  fs.mkdirSync(path.join(r.clone, 'many'));
+  for (let i = 0; i < 6500; i++) fs.writeFileSync(path.join(r.clone, 'many', long + i), '');
+  const listed = makeGit(r.clone)(['ls-files', '--others', '--exclude-standard', '-z']);
+  assert.ok(listed.length > 1024 * 1024, String(listed.length));
+  assert.throws(() => makeGit(r.clone, execFileSync, 64 * 1024)(['ls-files', '--others', '--exclude-standard', '-z']), /git ls-files --others --exclude-standard -z: output over the 65536-byte limit \(ENOBUFS\)/);
+  const { out } = await goReal(r);
+  assert.equal(out.action, 'partial', JSON.stringify(out)); assert.equal(headOf(r), r.two);
+}));
+
+// ---- t/3001#7 (DevOps Lead): a partial or refused run reports only what was re-read ----
+// `wrap(git, r)` returns the git the run sees: the real one with one fault injected.
+async function goShim(r, wrap) {
+  const app = fakeApp(); const logs = [];
+  const mocks = [mock.method(console, 'log', (l) => logs.push(String(l))), mock.method(console, 'warn', (l) => logs.push(String(l)))];
+  const app2 = async (a, c, i) => (a === 'org-chart' ? { collaborator: { id: SENDER } } : app(a, c, i));
+  const moves = [];
+  try {
+    const hooks = { make: () => fs.mkdtempSync(path.join(r.base, 'nohooks-')), remove: (d) => fs.rmdirSync(d) };
+    const fsx = { ...realFsx(), moveAside: (a, b) => moves.push([a, b]) };
+    const git = wrap(makeGit(r.clone), r);
+    const out = await run({ root: r.clone, sender: SENDER, lead: LEAD, deps: { git, fsx, app: app2, hooks, quarantineDir: path.join(r.base, 'q'), stamp: () => 'S', sleep: async () => {}, now: () => Date.now() } });
+    return { out, app, moves };
+  } finally { mocks.forEach((m) => m.mock.restore()); }
+}
+const isMerge = (args) => args.includes('merge') && args.includes('--ff-only');
+const bodies = (app) => app.calls.filter((c) => c.command === 'send' || c.command === 'comment').map((c) => c.input.body).join('\n');
+
+test('t/3001#7 REAL git: a tracked edit arriving after the repair: the report says the working tree DIFFERS, never clean, and the edit is kept', () => withRepo({}, async (r) => {
+  const { out, app } = await goShim(r, (git) => (args, env) => { const x = git(args, env); if (isMerge(args)) fs.writeFileSync(path.join(r.clone, 'f.txt'), 'someone else\n'); return x; });
+  assert.equal(out.action, 'partial');
+  assert.match(out.state, /index: matches HEAD; working tree: DIFFERS from the index/);
+  assert.ok(bodies(app).includes('working tree: DIFFERS from the index')); assert.ok(!/clean index/.test(bodies(app)));
+  assert.equal(headOf(r), r.two); assert.equal(fs.readFileSync(path.join(r.clone, 'f.txt'), 'utf8'), 'someone else\n');
+}));
+
+test('t/3001#7 REAL git: a merge that writes the files and index and is then refused at the ref: the report says HEAD stayed and the index DIFFERS from it', () => withRepo({}, async (r) => {
+  const { out, app } = await goShim(r, (git) => (args, env) => { if (isMerge(args)) { git(['read-tree', '-m', '-u', r.two, r.three]); throw Object.assign(new Error('x'), { stderr: 'fatal: ref updates forbidden by hook' }); } return git(args, env); });
+  assert.equal(out.exit, 3); assert.equal(out.action, 'stopped'); assert.ok(out.reasons[0].startsWith('ff-failed: fatal: ref updates forbidden'), out.reasons.join(' | '));
+  assert.equal(headOf(r), r.one);
+  assert.match(bodies(app), new RegExp('State now, re-read: HEAD: ' + r.one.slice(0, 9) + '; index: DIFFERS from HEAD; working tree: matches the index\\. No git reset or restore was run\\.'));
+  assert.ok(!/clean index|Nothing else was touched/.test(bodies(app)));
+  assert.equal(fs.readFileSync(path.join(r.clone, 'f.txt'), 'utf8'), 'three\n', 'what the failed merge wrote is left for the next run to repair');
+}));
+
+test('t/3001#7 REAL git: when the state cannot be re-read the report says COULD NOT BE READ, and claims nothing', () => withRepo({}, async (r) => {
+  const { out, app } = await goShim(r, (git) => { let merged = false; return (args, env) => { if (merged && !isMerge(args)) throw Object.assign(new Error('x'), { stderr: 'fatal: index file corrupt' }); const x = git(args, env); if (isMerge(args)) merged = true; return x; }; });
+  assert.equal(out.action, 'partial'); assert.equal(out.after, null);
+  assert.match(out.state, /HEAD: COULD NOT BE READ \(fatal: index file corrupt\); index: COULD NOT BE READ/);
+  assert.match(bodies(app), /\(HEAD unreadable\), NOT confirmed at origin\/main/); assert.ok(!/NOT at origin\/main/.test(bodies(app)), 'an unread HEAD proves nothing about where it is');
+}));
+
+test('t/3001#7 REAL git: a git output over the limit stops run() itself: no notice, no move, no merge, and the reason names the command', () => withRepo({}, async (r) => {
+  fs.mkdirSync(path.join(r.clone, 'many'));
+  for (let i = 0; i < 700; i++) fs.writeFileSync(path.join(r.clone, 'many', 'u'.repeat(100) + i), '');
+  const calls = [];
+  const { out, app, moves } = await goShim(r, (_, repo) => { const small = makeGit(repo.clone, execFileSync, 64 * 1024); return (args, env) => { calls.push(args); return small(args, env); }; });
+  assert.equal(out.exit, 3); assert.match(out.reasons[0], /^writers-unreadable: git ls-files --others --modified --exclude-standard -z: output over the 65536-byte limit \(ENOBUFS\)/);
+  assert.deepEqual(moves, []); assert.equal(calls.filter(isMerge).length, 0); assert.equal(headOf(r), r.one);
+  assert.ok(sends(app).every((c) => c.input.to === LEAD && /NOT started/.test(c.input.body)), 'only the Lead stop message; no notice');
+}));
+
+test('t/3001 REAL git: the checkout restored or pulled DURING a repair\'s notice: the run stops; it never does a full fast-forward under a "only HEAD moves" notice', async () => {
+  for (const [name, reason, change] of [
+    ['the tree restored to HEAD', 'repair-no-longer-needed', (r) => r.g(r.clone, 'read-tree', '--reset', '-u', r.one)],
+    ['someone completed the fast-forward', 'head-changed', (r) => r.g(r.clone, 'merge', '--ff-only', '-q', r.two)],
+  ]) {
+    await withRepo({}, async (r) => {
+      let headAfterChange;
+      const { out, app } = await goReal(r, { duringWait: () => { change(r); headAfterChange = headOf(r); } });
+      assert.equal(out.exit, 3, name + ' ' + JSON.stringify(out)); assert.ok(out.reasons[0].startsWith(reason + ': '), name + ': ' + out.reasons[0]);
+      assert.equal(headOf(r), headAfterChange, name + ': the run moved HEAD'); assert.notEqual(headOf(r), r.three, name);
+      assert.ok(sends(app).some((c) => c.input.body.includes('STOPPED at the re-check: ' + reason)), name);
+    });
+  }
+});
+
+test('t/3001 REAL git: a pull refused at the ref DURING a plain run\'s notice: the run stops; it does not turn into a repair nobody was told about', () => withRepo({}, async (r) => {
+  r.g(r.clone, 'read-tree', '--reset', '-u', r.one);   // start clean at HEAD: the plain safe case
+  const { out } = await goReal(r, { duringWait: () => { r.g(r.clone, 'read-tree', '-m', '-u', r.one, r.two); } });
+  assert.equal(out.exit, 3, JSON.stringify(out)); assert.match(out.reasons[0], /^repair-now-needed: /); assert.equal(headOf(r), r.one);
+}));
