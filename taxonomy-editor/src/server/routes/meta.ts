@@ -386,7 +386,8 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
   // file so IDE agents / AI tools get structured context about the app instead of
   // parsing raw SPA HTML. Static + cacheable.
   get('/llms.txt', async (_req, res) => {
-    const body = buildLlmsTxt((await ctx.topic.current()).camps); // t/2748: the route list names the default topic's own camps
+    const topic = await ctx.topic.current();
+    const body = buildLlmsTxt(topic.camps, { id: String(topic.id), name: topic.name, summary: topic.summary }); // t/2748: the route list names the default topic's own camps
     res.writeHead(200, {
       'Content-Type': 'text/markdown; charset=utf-8',
       'Cache-Control': 'public, max-age=3600',

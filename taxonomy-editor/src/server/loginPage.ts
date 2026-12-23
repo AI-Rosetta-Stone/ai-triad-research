@@ -19,27 +19,19 @@ import { sanitizeReturnPath } from './returnPath.js';
 import { topicUrlPrefix } from './topicReturn.js';
 import { PRODUCT_NAME } from '../../../lib/electron-shared/productName.js'; // t/2761, D-232: the product is named once
 import {
-  INTRO_TITLE, INTRO_TAGLINE_LINES, INTRO_QUESTION, INTRO_VOICES, INTRO_CODA,
+  INTRO_TITLE, INTRO_TAGLINE_LINES, INTRO_CODA,
   type IntroSegment,
 } from '../../../lib/electron-shared/introCopy.js';
+import { defaultLoginHero, type LoginHero } from './loginHero.js'; // t/2761: the specimen belongs to the default topic
 
 // t/4183: the hero copy is shared with the intro tour's first page; only the markup lives here.
-const VOICE_STYLE: Record<(typeof INTRO_VOICES)[number]['pov'], { short: string; label: string }> = {
-  accelerationist: { short: 'acc', label: 'Accelerationist' },
-  safetyist: { short: 'saf', label: 'Safetyist' },
-  skeptic: { short: 'skp', label: 'Skeptic' },
-};
-
-function heroVoicesHtml(): string {
-  return INTRO_VOICES.map(({ pov, line }) => {
-    const { short, label } = VOICE_STYLE[pov];
-    return `
-        <div class="voice voice-${short}">
-          <span class="voice-dot" style="background:var(--color-${short});"></span>
-          <span class="voice-name" style="color:var(--color-${short});">${label}</span>
+function heroVoicesHtml(hero: LoginHero): string {
+  return hero.voices.map(({ short, label, line, color, animation }) => `
+        <div class="voice voice-${short}"${animation === undefined ? '' : ` style="animation:${animation};"`}>
+          <span class="voice-dot" style="background:${color};"></span>
+          <span class="voice-name" style="color:${color};">${escapeHtml(label)}</span>
           <span class="voice-line">${escapeHtml(line)}</span>
-        </div>`;
-  }).join('');
+        </div>`).join('');
 }
 
 // t/940: a stale Easy Auth cookie (AppServiceAuthSession present but no valid
@@ -108,6 +100,7 @@ const SW_HEAL_SCRIPT =
 export const SW_HEAL_SCRIPT_CSP_HASH = `'sha256-${crypto.createHash('sha256').update(SW_HEAL_SCRIPT).digest('base64')}'`;
 
 export function buildLoginPage(showAnonymous: boolean, returnPath?: string | null, topicId?: string): string {
+  const hero = defaultLoginHero();
   const prefix = topicUrlPrefix(topicId); // t/2383: '' for the default topic (today's page, byte for byte); /t/<id> for a sign-in started under that topic's address
   // t/1230: carry the requested path so the anonymous link lands the visitor back on it. Re-validated here
   // (the endpoint validates again); encodeURIComponent leaves nothing that can break out of the attribute.
@@ -252,7 +245,7 @@ export function buildLoginPage(showAnonymous: boolean, returnPath?: string | nul
       </div>
       <div class="specimen">
         <div class="specimen-sep"></div>
-        <div class="question">&ldquo;${escapeHtml(INTRO_QUESTION)}&rdquo;</div>${heroVoicesHtml()}
+        ${hero.question === undefined ? '' : `<div class="question">&ldquo;${escapeHtml(hero.question)}&rdquo;</div>`}${heroVoicesHtml(hero)}
         <div class="coda">${segmentsHtml(INTRO_CODA)}</div>
       </div>
     </div>
