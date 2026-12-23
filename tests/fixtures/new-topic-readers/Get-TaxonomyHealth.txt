@@ -1,0 +1,473 @@
+COVERAGE BALANCE (nodes per POV x category)
+CROSS-CUTTING REFERENCE HEALTH
+Cross-POV Connectivity:
+Echo Chamber Scores (intra-POV SUPPORTS:CONTRADICTS):
+Edge Orphans (6 nodes with zero edges):
+GRAPH STRUCTURAL HEALTH
+HIGH STANCE VARIANCE (both aligned-family AND opposed-family)
+Hub Concentration:
+MOST-CITED NODES (top 10)
+ORPHAN NODES (zero citations)
+PER-DOCUMENT BREAKDOWN
+SUMMARY STATISTICS
+TAXOADAPT DENSITY SIGNALS (6 signals)
+UNMAPPED CONCEPTS (top 1 by frequency)
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host: 0 citations [acc-beliefs-002] (accelerationist)
+host: 0 citations [acc-beliefs-003] (accelerationist)
+host: 0 citations [acc-beliefs-004] (accelerationist)
+host: 0 citations [acc-desires-001] (accelerationist)
+host: 0 citations [saf-desires-001] (safetyist)
+host: 0 citations [skp-desires-001] (skeptic)
+host: 0 citations [skp-intentions-001] (skeptic)
+host: 1 citations [skp-beliefs-001] (skeptic)
+host: 1 pts 1 claims 1 unmapped doc-3
+host: 2 citations [saf-beliefs-001] (safetyist)
+host: 2 pts 1 claims 1 unmapped doc-2
+host: 3 citations [acc-beliefs-001] (accelerationist)
+host: 3 pts 1 claims 1 unmapped doc-1
+host: 3x [safetyist] An unmapped concept
+host: Beliefs Desires Intentions
+host: Gini coefficient : 0.6167
+host: Label acc-beliefs-001
+host: Label acc-beliefs-002
+host: Label acc-beliefs-003
+host: Label acc-beliefs-004
+host: Label acc-desires-001
+host: Label saf-beliefs-001
+host: Label saf-desires-001
+host: Label skp-beliefs-001
+host: Label skp-desires-001
+host: Label skp-intentions-001
+host: POV imbalances (normalized, 6):
+host: Stances (3 total): aligned:1 opposed:2
+host: TAXONOMY HEALTH REPORT
+host: Taxonomy vunknown | 3 summaries | <TIME>
+host: [acc-beliefs-001] (accelerationist) Label acc-beliefs-001
+host: [acc-beliefs-002] (accelerationist) Label acc-beliefs-002
+host: [acc-beliefs-003] (accelerationist) Label acc-beliefs-003
+host: [acc-beliefs-004] (accelerationist) Label acc-beliefs-004
+host: [acc-desires-001] (accelerationist) Label acc-desires-001
+host: [saf-desires-001] (safetyist) Label saf-desires-001
+host: [sit-001] A situation
+host: [sit-002] An orphan situation
+host: [skp-desires-001] (skeptic) Label skp-desires-001
+host: [skp-intentions-001] (skeptic) Label skp-intentions-001
+host: acc-beliefs-004 — Label acc-beliefs-004
+host: acc-desires-001 — Label acc-desires-001
+host: accelerationist 2 supports / 1 contradicts = 2:1
+host: accelerationist 4 1 0
+host: accelerationist has 0 nodes in Intentions vs mean 0.3 (0% of mean)
+host: accelerationist has 4 nodes in Beliefs vs mean 2 (200% of mean) — expansion here would INCREASE imbalance
+host: safetyist 1 1 0
+host: safetyist 1 supports / 0 contradicts = Inf (no contradicts)
+host: safetyist has 0 nodes in Intentions vs mean 0.3 (0% of mean)
+host: safetyist has 1 nodes in Beliefs vs mean 2 (50% of mean)
+host: sit-001 — A situation
+host: sit-002 — An orphan situation
+host: skeptic 0 supports / 0 contradicts = 0:1
+host: skeptic 1 1 1
+host: skeptic has 1 nodes in Beliefs vs mean 2 (50% of mean)
+host: skeptic has 1 nodes in Intentions vs mean 0.3 (300% of mean) — expansion here would INCREASE imbalance
+host: skp-desires-001 — Label skp-desires-001
+host: skp-intentions-001 — Label skp-intentions-001
+host: → 1 / 5 edges cross POV boundaries (20%)
+host: → Avg key points/doc : 2
+host: → Fewest points : 1 (doc-3)
+host: → Max degree: 3 | Median degree: 1
+host: → Most points : 3 (doc-1)
+host: → Orphaned : 2
+host: → Referenced : 0
+host: → Total cc nodes : 2
+host: → Total factual claims : 3
+host: → Total key points : 6
+host: → Total unmapped : 3
+host: ────────────────────────────────────────
+host: ────────────────────────────────────────
+host: ────────────────────────────────────────
+host: ────────────────────────────────────────
+host: ────────────────────────────────────────
+host: ────────────────────────────────────────
+host: ────────────────────────────────────────
+host: ────────────────────────────────────────
+host: ────────────────────────────────────────
+host: ────────────────────────────────────────
+host: ════════════════════════════════════════════════════════════════════════
+host: ⚠ 1 concept(s) at frequency >= 3 — strong candidates for new nodes
+host: ⚠ 3 eligible POV node(s) have no aphorism (run Invoke-AphorismBatch): acc-desires-001, saf-desires-001, skp-desires-001
+host: ⚠ 7 POV node(s) have zero citations
+host: ⚠ Beliefs : imbalance detected (range 1-4, ratio 4x)
+host: ✓ No echo chamber nodes detected
+host: ✓ Scanned 3 summaries against taxonomy vunknown
+out.CoverageBalance.accelerationist.Beliefs = 4
+out.CoverageBalance.accelerationist.Desires = 1
+out.CoverageBalance.accelerationist.Intentions = 0
+out.CoverageBalance.safetyist.Beliefs = 1
+out.CoverageBalance.safetyist.Desires = 1
+out.CoverageBalance.safetyist.Intentions = 0
+out.CoverageBalance.skeptic.Beliefs = 1
+out.CoverageBalance.skeptic.Desires = 1
+out.CoverageBalance.skeptic.Intentions = 1
+out.CrossCuttingHealth.OrphanedCount = 2
+out.CrossCuttingHealth.Orphaned[].Category = Situations
+out.CrossCuttingHealth.Orphaned[].Category = Situations
+out.CrossCuttingHealth.Orphaned[].Citations = 0
+out.CrossCuttingHealth.Orphaned[].Citations = 0
+out.CrossCuttingHealth.Orphaned[].Id = sit-001
+out.CrossCuttingHealth.Orphaned[].Id = sit-002
+out.CrossCuttingHealth.Orphaned[].Label = A situation
+out.CrossCuttingHealth.Orphaned[].Label = An orphan situation
+out.CrossCuttingHealth.Orphaned[].POV = situations
+out.CrossCuttingHealth.Orphaned[].POV = situations
+out.CrossCuttingHealth.ReferencedCount = 0
+out.CrossCuttingHealth.TotalNodes = 2
+out.DensitySignals[].category = Beliefs
+out.DensitySignals[].category = Beliefs
+out.DensitySignals[].category = Beliefs
+out.DensitySignals[].category = Intentions
+out.DensitySignals[].category = Intentions
+out.DensitySignals[].category = Intentions
+out.DensitySignals[].detail = accelerationist has 0 nodes in Intentions vs mean 0.3 (0% of mean)
+out.DensitySignals[].detail = accelerationist has 4 nodes in Beliefs vs mean 2 (200% of mean) — expansion here would INCREASE imbalance
+out.DensitySignals[].detail = safetyist has 0 nodes in Intentions vs mean 0.3 (0% of mean)
+out.DensitySignals[].detail = safetyist has 1 nodes in Beliefs vs mean 2 (50% of mean)
+out.DensitySignals[].detail = skeptic has 1 nodes in Beliefs vs mean 2 (50% of mean)
+out.DensitySignals[].detail = skeptic has 1 nodes in Intentions vs mean 0.3 (300% of mean) — expansion here would INCREASE imbalance
+out.DensitySignals[].label = accelerationist/Beliefs
+out.DensitySignals[].label = accelerationist/Intentions
+out.DensitySignals[].label = safetyist/Beliefs
+out.DensitySignals[].label = safetyist/Intentions
+out.DensitySignals[].label = skeptic/Beliefs
+out.DensitySignals[].label = skeptic/Intentions
+out.DensitySignals[].metric = 0
+out.DensitySignals[].metric = 0
+out.DensitySignals[].metric = 0.5
+out.DensitySignals[].metric = 0.5
+out.DensitySignals[].metric = 2
+out.DensitySignals[].metric = 3
+out.DensitySignals[].node_id = <null>
+out.DensitySignals[].node_id = <null>
+out.DensitySignals[].node_id = <null>
+out.DensitySignals[].node_id = <null>
+out.DensitySignals[].node_id = <null>
+out.DensitySignals[].node_id = <null>
+out.DensitySignals[].pov = accelerationist
+out.DensitySignals[].pov = accelerationist
+out.DensitySignals[].pov = safetyist
+out.DensitySignals[].pov = safetyist
+out.DensitySignals[].pov = skeptic
+out.DensitySignals[].pov = skeptic
+out.DensitySignals[].signal = pov_imbalance_over
+out.DensitySignals[].signal = pov_imbalance_over
+out.DensitySignals[].signal = pov_imbalance_under
+out.DensitySignals[].signal = pov_imbalance_under
+out.DensitySignals[].signal = pov_imbalance_under
+out.DensitySignals[].signal = pov_imbalance_under
+out.GeneratedAt = <TIME>
+out.GraphHealth.CrossPovConnectivity.CrossPovEdges = 1
+out.GraphHealth.CrossPovConnectivity.Percentage = 20
+out.GraphHealth.CrossPovConnectivity.TotalEdges = 5
+out.GraphHealth.EchoChamberNodeCount = 0
+out.GraphHealth.EchoChamberScores.accelerationist.Ratio = 2
+out.GraphHealth.EchoChamberScores.accelerationist.SamePovContradicts = 1
+out.GraphHealth.EchoChamberScores.accelerationist.SamePovSupports = 2
+out.GraphHealth.EchoChamberScores.safetyist.Ratio = Infinity
+out.GraphHealth.EchoChamberScores.safetyist.SamePovContradicts = 0
+out.GraphHealth.EchoChamberScores.safetyist.SamePovSupports = 1
+out.GraphHealth.EchoChamberScores.skeptic.Ratio = 0
+out.GraphHealth.EchoChamberScores.skeptic.SamePovContradicts = 0
+out.GraphHealth.EchoChamberScores.skeptic.SamePovSupports = 0
+out.GraphHealth.EdgeOrphanCount = 6
+out.GraphHealth.EdgeOrphans[] = acc-beliefs-004
+out.GraphHealth.EdgeOrphans[] = acc-desires-001
+out.GraphHealth.EdgeOrphans[] = sit-001
+out.GraphHealth.EdgeOrphans[] = sit-002
+out.GraphHealth.EdgeOrphans[] = skp-desires-001
+out.GraphHealth.EdgeOrphans[] = skp-intentions-001
+out.GraphHealth.HubConcentration.GiniCoefficient = 0.6167
+out.GraphHealth.HubConcentration.MaxDegree = 3
+out.GraphHealth.HubConcentration.MedianDegree = 1
+out.GraphHealth.MissingEdgeTypePairs.Count = 0
+out.HighVarianceNodes[].Distribution.aligned = 1
+out.HighVarianceNodes[].Distribution.opposed = 2
+out.HighVarianceNodes[].HighVariance = True
+out.HighVarianceNodes[].Id = acc-beliefs-001
+out.HighVarianceNodes[].Label = Label acc-beliefs-001
+out.HighVarianceNodes[].POV = accelerationist
+out.HighVarianceNodes[].TotalStances = 3
+out.LeastCited[].Category = Beliefs
+out.LeastCited[].Category = Beliefs
+out.LeastCited[].Category = Beliefs
+out.LeastCited[].Citations = 1
+out.LeastCited[].Citations = 2
+out.LeastCited[].Citations = 3
+out.LeastCited[].DocIds[] = doc-1
+out.LeastCited[].DocIds[] = doc-1
+out.LeastCited[].DocIds[] = doc-1
+out.LeastCited[].DocIds[] = doc-2
+out.LeastCited[].DocIds[] = doc-2
+out.LeastCited[].DocIds[] = doc-3
+out.LeastCited[].Id = acc-beliefs-001
+out.LeastCited[].Id = saf-beliefs-001
+out.LeastCited[].Id = skp-beliefs-001
+out.LeastCited[].Label = Label acc-beliefs-001
+out.LeastCited[].Label = Label saf-beliefs-001
+out.LeastCited[].Label = Label skp-beliefs-001
+out.LeastCited[].POV = accelerationist
+out.LeastCited[].POV = safetyist
+out.LeastCited[].POV = skeptic
+out.MostCited[].Category = Beliefs
+out.MostCited[].Category = Beliefs
+out.MostCited[].Category = Beliefs
+out.MostCited[].Category = Beliefs
+out.MostCited[].Category = Beliefs
+out.MostCited[].Category = Beliefs
+out.MostCited[].Category = Desires
+out.MostCited[].Category = Desires
+out.MostCited[].Category = Desires
+out.MostCited[].Category = Intentions
+out.MostCited[].Citations = 0
+out.MostCited[].Citations = 0
+out.MostCited[].Citations = 0
+out.MostCited[].Citations = 0
+out.MostCited[].Citations = 0
+out.MostCited[].Citations = 0
+out.MostCited[].Citations = 0
+out.MostCited[].Citations = 1
+out.MostCited[].Citations = 2
+out.MostCited[].Citations = 3
+out.MostCited[].DocIds[] = doc-1
+out.MostCited[].DocIds[] = doc-1
+out.MostCited[].DocIds[] = doc-1
+out.MostCited[].DocIds[] = doc-2
+out.MostCited[].DocIds[] = doc-2
+out.MostCited[].DocIds[] = doc-3
+out.MostCited[].Id = acc-beliefs-001
+out.MostCited[].Id = acc-beliefs-002
+out.MostCited[].Id = acc-beliefs-003
+out.MostCited[].Id = acc-beliefs-004
+out.MostCited[].Id = acc-desires-001
+out.MostCited[].Id = saf-beliefs-001
+out.MostCited[].Id = saf-desires-001
+out.MostCited[].Id = skp-beliefs-001
+out.MostCited[].Id = skp-desires-001
+out.MostCited[].Id = skp-intentions-001
+out.MostCited[].Label = Label acc-beliefs-001
+out.MostCited[].Label = Label acc-beliefs-002
+out.MostCited[].Label = Label acc-beliefs-003
+out.MostCited[].Label = Label acc-beliefs-004
+out.MostCited[].Label = Label acc-desires-001
+out.MostCited[].Label = Label saf-beliefs-001
+out.MostCited[].Label = Label saf-desires-001
+out.MostCited[].Label = Label skp-beliefs-001
+out.MostCited[].Label = Label skp-desires-001
+out.MostCited[].Label = Label skp-intentions-001
+out.MostCited[].POV = accelerationist
+out.MostCited[].POV = accelerationist
+out.MostCited[].POV = accelerationist
+out.MostCited[].POV = accelerationist
+out.MostCited[].POV = accelerationist
+out.MostCited[].POV = safetyist
+out.MostCited[].POV = safetyist
+out.MostCited[].POV = skeptic
+out.MostCited[].POV = skeptic
+out.MostCited[].POV = skeptic
+out.NodeCitations[].Category = Beliefs
+out.NodeCitations[].Category = Beliefs
+out.NodeCitations[].Category = Beliefs
+out.NodeCitations[].Category = Beliefs
+out.NodeCitations[].Category = Beliefs
+out.NodeCitations[].Category = Beliefs
+out.NodeCitations[].Category = Desires
+out.NodeCitations[].Category = Desires
+out.NodeCitations[].Category = Desires
+out.NodeCitations[].Category = Intentions
+out.NodeCitations[].Category = Situations
+out.NodeCitations[].Category = Situations
+out.NodeCitations[].Citations = 0
+out.NodeCitations[].Citations = 0
+out.NodeCitations[].Citations = 0
+out.NodeCitations[].Citations = 0
+out.NodeCitations[].Citations = 0
+out.NodeCitations[].Citations = 0
+out.NodeCitations[].Citations = 0
+out.NodeCitations[].Citations = 0
+out.NodeCitations[].Citations = 0
+out.NodeCitations[].Citations = 1
+out.NodeCitations[].Citations = 2
+out.NodeCitations[].Citations = 3
+out.NodeCitations[].DocIds[] = doc-1
+out.NodeCitations[].DocIds[] = doc-1
+out.NodeCitations[].DocIds[] = doc-1
+out.NodeCitations[].DocIds[] = doc-2
+out.NodeCitations[].DocIds[] = doc-2
+out.NodeCitations[].DocIds[] = doc-3
+out.NodeCitations[].Id = acc-beliefs-001
+out.NodeCitations[].Id = acc-beliefs-002
+out.NodeCitations[].Id = acc-beliefs-003
+out.NodeCitations[].Id = acc-beliefs-004
+out.NodeCitations[].Id = acc-desires-001
+out.NodeCitations[].Id = saf-beliefs-001
+out.NodeCitations[].Id = saf-desires-001
+out.NodeCitations[].Id = sit-001
+out.NodeCitations[].Id = sit-002
+out.NodeCitations[].Id = skp-beliefs-001
+out.NodeCitations[].Id = skp-desires-001
+out.NodeCitations[].Id = skp-intentions-001
+out.NodeCitations[].Label = A situation
+out.NodeCitations[].Label = An orphan situation
+out.NodeCitations[].Label = Label acc-beliefs-001
+out.NodeCitations[].Label = Label acc-beliefs-002
+out.NodeCitations[].Label = Label acc-beliefs-003
+out.NodeCitations[].Label = Label acc-beliefs-004
+out.NodeCitations[].Label = Label acc-desires-001
+out.NodeCitations[].Label = Label saf-beliefs-001
+out.NodeCitations[].Label = Label saf-desires-001
+out.NodeCitations[].Label = Label skp-beliefs-001
+out.NodeCitations[].Label = Label skp-desires-001
+out.NodeCitations[].Label = Label skp-intentions-001
+out.NodeCitations[].POV = accelerationist
+out.NodeCitations[].POV = accelerationist
+out.NodeCitations[].POV = accelerationist
+out.NodeCitations[].POV = accelerationist
+out.NodeCitations[].POV = accelerationist
+out.NodeCitations[].POV = safetyist
+out.NodeCitations[].POV = safetyist
+out.NodeCitations[].POV = situations
+out.NodeCitations[].POV = situations
+out.NodeCitations[].POV = skeptic
+out.NodeCitations[].POV = skeptic
+out.NodeCitations[].POV = skeptic
+out.OrphanNodes[].Category = Beliefs
+out.OrphanNodes[].Category = Beliefs
+out.OrphanNodes[].Category = Beliefs
+out.OrphanNodes[].Category = Desires
+out.OrphanNodes[].Category = Desires
+out.OrphanNodes[].Category = Desires
+out.OrphanNodes[].Category = Intentions
+out.OrphanNodes[].Category = Situations
+out.OrphanNodes[].Category = Situations
+out.OrphanNodes[].Citations = 0
+out.OrphanNodes[].Citations = 0
+out.OrphanNodes[].Citations = 0
+out.OrphanNodes[].Citations = 0
+out.OrphanNodes[].Citations = 0
+out.OrphanNodes[].Citations = 0
+out.OrphanNodes[].Citations = 0
+out.OrphanNodes[].Citations = 0
+out.OrphanNodes[].Citations = 0
+out.OrphanNodes[].Id = acc-beliefs-002
+out.OrphanNodes[].Id = acc-beliefs-003
+out.OrphanNodes[].Id = acc-beliefs-004
+out.OrphanNodes[].Id = acc-desires-001
+out.OrphanNodes[].Id = saf-desires-001
+out.OrphanNodes[].Id = sit-001
+out.OrphanNodes[].Id = sit-002
+out.OrphanNodes[].Id = skp-desires-001
+out.OrphanNodes[].Id = skp-intentions-001
+out.OrphanNodes[].Label = A situation
+out.OrphanNodes[].Label = An orphan situation
+out.OrphanNodes[].Label = Label acc-beliefs-002
+out.OrphanNodes[].Label = Label acc-beliefs-003
+out.OrphanNodes[].Label = Label acc-beliefs-004
+out.OrphanNodes[].Label = Label acc-desires-001
+out.OrphanNodes[].Label = Label saf-desires-001
+out.OrphanNodes[].Label = Label skp-desires-001
+out.OrphanNodes[].Label = Label skp-intentions-001
+out.OrphanNodes[].POV = accelerationist
+out.OrphanNodes[].POV = accelerationist
+out.OrphanNodes[].POV = accelerationist
+out.OrphanNodes[].POV = accelerationist
+out.OrphanNodes[].POV = safetyist
+out.OrphanNodes[].POV = situations
+out.OrphanNodes[].POV = situations
+out.OrphanNodes[].POV = skeptic
+out.OrphanNodes[].POV = skeptic
+out.StanceVariance.acc-beliefs-001.Distribution.aligned = 1
+out.StanceVariance.acc-beliefs-001.Distribution.opposed = 2
+out.StanceVariance.acc-beliefs-001.HighVariance = True
+out.StanceVariance.acc-beliefs-001.Id = acc-beliefs-001
+out.StanceVariance.acc-beliefs-001.Label = Label acc-beliefs-001
+out.StanceVariance.acc-beliefs-001.POV = accelerationist
+out.StanceVariance.acc-beliefs-001.TotalStances = 3
+out.StanceVariance.saf-beliefs-001.Distribution.aligned = 2
+out.StanceVariance.saf-beliefs-001.HighVariance = False
+out.StanceVariance.saf-beliefs-001.Id = saf-beliefs-001
+out.StanceVariance.saf-beliefs-001.Label = Label saf-beliefs-001
+out.StanceVariance.saf-beliefs-001.POV = safetyist
+out.StanceVariance.saf-beliefs-001.TotalStances = 2
+out.StanceVariance.skp-beliefs-001.Distribution.opposed = 1
+out.StanceVariance.skp-beliefs-001.HighVariance = False
+out.StanceVariance.skp-beliefs-001.Id = skp-beliefs-001
+out.StanceVariance.skp-beliefs-001.Label = Label skp-beliefs-001
+out.StanceVariance.skp-beliefs-001.POV = skeptic
+out.StanceVariance.skp-beliefs-001.TotalStances = 1
+out.StrongCandidates[].Concept = An unmapped concept
+out.StrongCandidates[].ContributingDocs[] = doc-1
+out.StrongCandidates[].ContributingDocs[] = doc-2
+out.StrongCandidates[].ContributingDocs[] = doc-3
+out.StrongCandidates[].Frequency = 3
+out.StrongCandidates[].NormalizedKey = an unmapped concept
+out.StrongCandidates[].Reasons[] = new
+out.StrongCandidates[].SuggestedCategory = Beliefs
+out.StrongCandidates[].SuggestedPov = safetyist
+out.SummaryCount = 3
+out.SummaryStats.AvgKeyPoints = 2
+out.SummaryStats.MaxKeyPointsDoc.DocId = doc-1
+out.SummaryStats.MaxKeyPointsDoc.FactualClaims = 1
+out.SummaryStats.MaxKeyPointsDoc.KeyPoints = 3
+out.SummaryStats.MaxKeyPointsDoc.Title = <null>
+out.SummaryStats.MaxKeyPointsDoc.UnmappedCount = 1
+out.SummaryStats.MinKeyPointsDoc.DocId = doc-3
+out.SummaryStats.MinKeyPointsDoc.FactualClaims = 1
+out.SummaryStats.MinKeyPointsDoc.KeyPoints = 1
+out.SummaryStats.MinKeyPointsDoc.Title = <null>
+out.SummaryStats.MinKeyPointsDoc.UnmappedCount = 1
+out.SummaryStats.PerDoc[].DocId = doc-1
+out.SummaryStats.PerDoc[].DocId = doc-2
+out.SummaryStats.PerDoc[].DocId = doc-3
+out.SummaryStats.PerDoc[].FactualClaims = 1
+out.SummaryStats.PerDoc[].FactualClaims = 1
+out.SummaryStats.PerDoc[].FactualClaims = 1
+out.SummaryStats.PerDoc[].KeyPoints = 1
+out.SummaryStats.PerDoc[].KeyPoints = 2
+out.SummaryStats.PerDoc[].KeyPoints = 3
+out.SummaryStats.PerDoc[].Title = <null>
+out.SummaryStats.PerDoc[].Title = <null>
+out.SummaryStats.PerDoc[].Title = <null>
+out.SummaryStats.PerDoc[].UnmappedCount = 1
+out.SummaryStats.PerDoc[].UnmappedCount = 1
+out.SummaryStats.PerDoc[].UnmappedCount = 1
+out.SummaryStats.TotalClaims = 3
+out.SummaryStats.TotalDocs = 3
+out.SummaryStats.TotalKeyPoints = 6
+out.SummaryStats.TotalUnmapped = 3
+out.TaxonomyVersion = unknown
+out.UnmappedConcepts[].Concept = An unmapped concept
+out.UnmappedConcepts[].ContributingDocs[] = doc-1
+out.UnmappedConcepts[].ContributingDocs[] = doc-2
+out.UnmappedConcepts[].ContributingDocs[] = doc-3
+out.UnmappedConcepts[].Frequency = 3
+out.UnmappedConcepts[].NormalizedKey = an unmapped concept
+out.UnmappedConcepts[].Reasons[] = new
+out.UnmappedConcepts[].SuggestedCategory = Beliefs
+out.UnmappedConcepts[].SuggestedPov = safetyist
+════════════════════════════════════════════════════════════════════════
+════════════════════════════════════════════════════════════════════════
+▶ Computing taxonomy health data

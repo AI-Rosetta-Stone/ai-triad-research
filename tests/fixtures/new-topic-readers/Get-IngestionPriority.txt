@@ -1,0 +1,160 @@
+[ 4] single_pov_citations
+[ 4] single_pov_citations
+[ 4] single_pov_citations
+[ 5] coverage_imbalance
+[ 7] unmapped_concept
+[10] orphan_node
+[10] orphan_node
+[10] orphan_node
+[10] orphan_node
+[10] orphan_node
+[10] orphan_node
+[10] orphan_node
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host: (accelerationist)
+host: (accelerationist)
+host: (accelerationist)
+host: (accelerationist)
+host: (accelerationist)
+host: (safetyist)
+host: (safetyist)
+host: (safetyist)
+host: (safetyist)
+host: (skeptic)
+host: (skeptic)
+host: (skeptic)
+host: An unmapped concept
+host: Beliefs coverage gap (safetyist)
+host: Concept 'An unmapped concept' appeared 3 times across 3 docs but is not mapped to any taxonomy node.
+host: INGESTION PRIORITY — 12 gaps found, top 12 shown
+host: Label acc-beliefs-001
+host: Label acc-beliefs-002
+host: Label acc-beliefs-003
+host: Label acc-beliefs-004
+host: Label acc-desires-001
+host: Label saf-beliefs-001
+host: Label saf-desires-001
+host: Label skp-beliefs-001
+host: Label skp-desires-001
+host: Label skp-intentions-001
+host: Node [acc-beliefs-001] 'Label acc-beliefs-001' is only cited by docs tagged as 'accelerationist' — needs diverse sources.
+host: Node [acc-beliefs-002] 'Label acc-beliefs-002' has zero citations across all summaries.
+host: Node [acc-beliefs-003] 'Label acc-beliefs-003' has zero citations across all summaries.
+host: Node [acc-beliefs-004] 'Label acc-beliefs-004' has zero citations across all summaries.
+host: Node [acc-desires-001] 'Label acc-desires-001' has zero citations across all summaries.
+host: Node [saf-beliefs-001] 'Label saf-beliefs-001' is only cited by docs tagged as 'accelerationist' — needs diverse sources.
+host: Node [saf-desires-001] 'Label saf-desires-001' has zero citations across all summaries.
+host: Node [skp-beliefs-001] 'Label skp-beliefs-001' is only cited by docs tagged as 'accelerationist' — needs diverse sources.
+host: Node [skp-desires-001] 'Label skp-desires-001' has zero citations across all summaries.
+host: Node [skp-intentions-001] 'Label skp-intentions-001' has zero citations across all summaries.
+host: safetyist has only 1 nodes in Beliefs vs max 4 — 4x imbalance.
+host: ════════════════════════════════════════════════════════════════════════
+host: ✓ Found 12 total gaps, showing top 12
+host: ✓ Scanned 3 summaries, 12 nodes
+out.ai_enhanced = False
+out.gaps[].description = Concept 'An unmapped concept' appeared 3 times across 3 docs but is not mapped to any taxonomy node.
+out.gaps[].description = Node [acc-beliefs-001] 'Label acc-beliefs-001' is only cited by docs tagged as 'accelerationist' — needs diverse sources.
+out.gaps[].description = Node [acc-beliefs-002] 'Label acc-beliefs-002' has zero citations across all summaries.
+out.gaps[].description = Node [acc-beliefs-003] 'Label acc-beliefs-003' has zero citations across all summaries.
+out.gaps[].description = Node [acc-beliefs-004] 'Label acc-beliefs-004' has zero citations across all summaries.
+out.gaps[].description = Node [acc-desires-001] 'Label acc-desires-001' has zero citations across all summaries.
+out.gaps[].description = Node [saf-beliefs-001] 'Label saf-beliefs-001' is only cited by docs tagged as 'accelerationist' — needs diverse sources.
+out.gaps[].description = Node [saf-desires-001] 'Label saf-desires-001' has zero citations across all summaries.
+out.gaps[].description = Node [skp-beliefs-001] 'Label skp-beliefs-001' is only cited by docs tagged as 'accelerationist' — needs diverse sources.
+out.gaps[].description = Node [skp-desires-001] 'Label skp-desires-001' has zero citations across all summaries.
+out.gaps[].description = Node [skp-intentions-001] 'Label skp-intentions-001' has zero citations across all summaries.
+out.gaps[].description = safetyist has only 1 nodes in Beliefs vs max 4 — 4x imbalance.
+out.gaps[].gap_id = gap-N
+out.gaps[].gap_id = gap-N
+out.gaps[].gap_id = gap-N
+out.gaps[].gap_id = gap-N
+out.gaps[].gap_id = gap-N
+out.gaps[].gap_id = gap-N
+out.gaps[].gap_id = gap-N
+out.gaps[].gap_id = gap-N
+out.gaps[].gap_id = gap-N
+out.gaps[].gap_id = gap-N
+out.gaps[].gap_id = gap-N
+out.gaps[].gap_id = gap-N
+out.gaps[].label = An unmapped concept
+out.gaps[].label = Beliefs coverage gap (safetyist)
+out.gaps[].label = Label acc-beliefs-001
+out.gaps[].label = Label acc-beliefs-002
+out.gaps[].label = Label acc-beliefs-003
+out.gaps[].label = Label acc-beliefs-004
+out.gaps[].label = Label acc-desires-001
+out.gaps[].label = Label saf-beliefs-001
+out.gaps[].label = Label saf-desires-001
+out.gaps[].label = Label skp-beliefs-001
+out.gaps[].label = Label skp-desires-001
+out.gaps[].label = Label skp-intentions-001
+out.gaps[].node_id = <null>
+out.gaps[].node_id = <null>
+out.gaps[].node_id = acc-beliefs-001
+out.gaps[].node_id = acc-beliefs-002
+out.gaps[].node_id = acc-beliefs-003
+out.gaps[].node_id = acc-beliefs-004
+out.gaps[].node_id = acc-desires-001
+out.gaps[].node_id = saf-beliefs-001
+out.gaps[].node_id = saf-desires-001
+out.gaps[].node_id = skp-beliefs-001
+out.gaps[].node_id = skp-desires-001
+out.gaps[].node_id = skp-intentions-001
+out.gaps[].pov = accelerationist
+out.gaps[].pov = accelerationist
+out.gaps[].pov = accelerationist
+out.gaps[].pov = accelerationist
+out.gaps[].pov = accelerationist
+out.gaps[].pov = safetyist
+out.gaps[].pov = safetyist
+out.gaps[].pov = safetyist
+out.gaps[].pov = safetyist
+out.gaps[].pov = skeptic
+out.gaps[].pov = skeptic
+out.gaps[].pov = skeptic
+out.gaps[].score = 10
+out.gaps[].score = 10
+out.gaps[].score = 10
+out.gaps[].score = 10
+out.gaps[].score = 10
+out.gaps[].score = 10
+out.gaps[].score = 10
+out.gaps[].score = 4
+out.gaps[].score = 4
+out.gaps[].score = 4
+out.gaps[].score = 5
+out.gaps[].score = 7
+out.gaps[].type = coverage_imbalance
+out.gaps[].type = orphan_node
+out.gaps[].type = orphan_node
+out.gaps[].type = orphan_node
+out.gaps[].type = orphan_node
+out.gaps[].type = orphan_node
+out.gaps[].type = orphan_node
+out.gaps[].type = orphan_node
+out.gaps[].type = single_pov_citations
+out.gaps[].type = single_pov_citations
+out.gaps[].type = single_pov_citations
+out.gaps[].type = unmapped_concept
+out.generated_at = <TIME>
+out.shown = 12
+out.total_gaps = 12
+════════════════════════════════════════════════════════════════════════
+════════════════════════════════════════════════════════════════════════
+▶ Computing taxonomy health data with graph metrics
+▶ Scoring research gaps

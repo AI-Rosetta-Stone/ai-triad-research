@@ -1,0 +1,44 @@
+cluster-0: Label acc-beliefs-001 / Label saf-beliefs-001
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host:
+host: CROSS-CUTTING CANDIDATES — 1 found (threshold: 0.6)
+host: Similarity: 0.9 | POVs: accelerationist, safetyist
+host: [accelerationist]
+host: [safetyist]
+host: acc-beliefs-001 — Label acc-beliefs-001
+host: saf-beliefs-001 — Label saf-beliefs-001
+host: ════════════════════════════════════════════════════════════════════════
+host: ✓ Checked 5 cross-POV pairs, found 1 above threshold
+host: ✓ Formed 1 agreement groups + 0 debate groups; selected 1 shared + 0 debate (top 10)
+host: ✓ Indexed 12 nodes
+host: ✓ Loaded 4 embeddings
+host: ✓ Loaded edge data for boost scoring
+out.candidates[].avg_similarity = 0.9
+out.candidates[].cluster_id = cluster-0
+out.candidates[].max_boosted = 0.9
+out.candidates[].members[].id = acc-beliefs-001
+out.candidates[].members[].id = saf-beliefs-001
+out.candidates[].members[].label = Label acc-beliefs-001
+out.candidates[].members[].label = Label saf-beliefs-001
+out.candidates[].members[].pov = accelerationist
+out.candidates[].members[].pov = safetyist
+out.candidates[].povs_represented[] = accelerationist
+out.candidates[].povs_represented[] = safetyist
+out.candidates[].proposed_label = Label acc-beliefs-001 / Label saf-beliefs-001
+out.generated_at = <TIME>
+out.min_similarity = 0.6
+out.pairs_above = 1
+out.pairs_checked = 5
+════════════════════════════════════════════════════════════════════════
+════════════════════════════════════════════════════════════════════════
+▶ Building node index
+▶ Computing cross-POV pairwise cosine similarities
+▶ Loading edges
+▶ Loading embeddings
+▶ Merging overlapping pairs into clusters
