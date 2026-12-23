@@ -13,6 +13,7 @@ import { log } from '../logger.js';
 import fs from 'fs';
 import { readDataFile } from '../storage/readDataFile.js';
 import { readVectorFile, isRepoBackedSource, VECTOR_RETRY_MS } from './vectorSource.js';
+import { EMBEDDINGS_LOAD_RETRY_MS } from '../topicEmbeddingsReadiness.js';
 import { resolveEmbeddings, type EmbeddingFallback } from '../../../../lib/embeddings/embeddingResolver.js';
 import type { EmbeddingsFile } from '../../../../lib/electron-shared/embeddingIO.js';
 // t/1641/t/1643: in-process ONNX all-MiniLM-L6-v2 384-dim encoder (shared lib, t/1651).
@@ -59,7 +60,7 @@ async function loadEmbeddingsFileAsync(): Promise<EmbeddingsFile | null> {
   if (embeddingsCache) return embeddingsCache;
   if (embeddingsLoadInFlight) return embeddingsLoadInFlight;
   // t/2941 (Quality on #8358): hosted, a failed load is not repeated on every request: each try reads the file from the repository.
-  if (loadFailedAt !== 0 && isRepoBackedSource() && Date.now() - loadFailedAt < VECTOR_RETRY_MS) return null;
+  if (loadFailedAt !== 0 && isRepoBackedSource() && Date.now() - loadFailedAt < EMBEDDINGS_LOAD_RETRY_MS) return null;
   embeddingsLoadInFlight = (async () => {
     lastAttemptAt = Date.now();
     try {
@@ -104,11 +105,11 @@ export async function prewarmEmbeddingsCache(): Promise<void> {
 }
 
 /**
- * t/2941: after a fallback to the share (or a failed load) try the repository again, at most once per VECTOR_RETRY_MS and one read at a time. The old vectors keep being served
+ * t/2941: after a fallback to the share try the repository again, at most once per VECTOR_RETRY_MS (after a failed load: EMBEDDINGS_LOAD_RETRY_MS) and one read at a time. The old vectors keep being served
  * until a repository read succeeds; a share answer never replaces them. Triggered by the readiness and status reads, so a quiet revision recovers too.
  */
 function refreshIfStale(): void {
-  if ((embeddingsCache && embeddingsSource === 'repo') || lastAttemptAt === 0 || refreshInFlight || embeddingsLoadInFlight || Date.now() - lastAttemptAt < VECTOR_RETRY_MS) return;
+  if ((embeddingsCache && embeddingsSource === 'repo') || lastAttemptAt === 0 || refreshInFlight || embeddingsLoadInFlight || Date.now() - lastAttemptAt < (embeddingsCache ? VECTOR_RETRY_MS : EMBEDDINGS_LOAD_RETRY_MS)) return;
   if (!embeddingsCache) { loadFailedAt = 0; void loadEmbeddingsFileAsync(); return; }
   refreshInFlight = true;
   lastAttemptAt = Date.now();

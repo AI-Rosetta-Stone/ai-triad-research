@@ -98,6 +98,22 @@ describe('runBootEmbeddingsProbe', () => {
     await runBootEmbeddingsProbe({ registry: { derived: false, defaultId: 't' }, holder, embeddingsPath: async () => { throw new Error('no manifest'); }, canaryIds: async () => ['a'], after: Promise.resolve(), read: readOf(null), warn: vi.fn() });
     expect(holder.get()).toEqual({ kind: 'broken', reason: 'unreadable' });
   });
+  it('a failed read is tried again until one succeeds, with ONE warn for the same failure (t/2941: an explicit list has no other retry)', async () => {
+    const holder = createBootEmbeddingsReadiness(); const warn = vi.fn(); const pending: Array<() => void> = [];
+    let reads = 0;
+    const read: ReadText = async () => { if (++reads < 3) throw new Error('rate limited'); return file({ a: { vector: vec() } }); };
+    await runBootEmbeddingsProbe({ registry: { derived: false, defaultId: 't' }, holder, embeddingsPath: async () => '/p', canaryIds: async () => ['a'], after: Promise.resolve(), read, warn, later: (again) => { pending.push(again); } });
+    expect(holder.get()).toEqual({ kind: 'broken', reason: 'unreadable' });
+    pending.shift()!(); await vi.waitFor(() => expect(pending).toHaveLength(1));
+    pending.shift()!(); await vi.waitFor(() => expect(holder.get()).toMatchObject({ kind: 'ready' }));
+    expect(pending).toHaveLength(0);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+  it('a file that was read and is wrong is not retried', async () => {
+    const later = vi.fn();
+    await runBootEmbeddingsProbe({ registry: { derived: false, defaultId: 't' }, holder: createBootEmbeddingsReadiness(), embeddingsPath: async () => '/p', canaryIds: async () => ['a'], after: Promise.resolve(), read: readOf('{bad'), warn: vi.fn(), later });
+    expect(later).not.toHaveBeenCalled();
+  });
 });
 
 describe('the probe starts after the prewarm settles (Platform Architect p/475#32, point 2)', () => {

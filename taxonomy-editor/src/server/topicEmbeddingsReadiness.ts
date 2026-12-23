@@ -29,6 +29,9 @@ import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 
 export const EMBEDDING_DIMENSION = 384; // all-MiniLM-L6-v2, what the loader documents
 
+/** t/2941 (TL): how soon a failed READ is tried again while nothing is loaded. A share fallback waits longer (ai/vectorSource.ts). */
+export const EMBEDDINGS_LOAD_RETRY_MS = 60_000;
+
 export type EmbeddingsProbe =
   | { kind: 'absent' }
   | { kind: 'ready'; canaryId: string; nodeCount: number }
@@ -132,15 +135,30 @@ export interface BootEmbeddingsDeps {
   after: Promise<unknown>;
   read: ReadText;
   warn: (message: string) => void;
+  /** Runs `again` after EMBEDDINGS_LOAD_RETRY_MS; a test passes its own. */
+  later?: (again: () => void) => void;
 }
 
-/** Run once at boot, after the data root is ready. A derived list: nothing runs and the holder stays `unset`. Never throws. */
+const retryLater = (again: () => void): void => { setTimeout(again, EMBEDDINGS_LOAD_RETRY_MS).unref(); };
+
+/** A probe that did not get as far as judging the file: the store or the taxonomy could not be read. */
+const isFailedRead = (p: EmbeddingsProbe): boolean => p.kind === 'broken' && (p.reason === 'unreadable' || p.reason === 'no-canary-ids');
+
+/** Run at boot, after the data root is ready, and again after a failed read until one succeeds (t/2941: an explicit list has no other retry, so one failure would hold /readyz
+ *  not ready until a restart). A derived list: nothing runs and the holder stays `unset`. Never throws; resolves after the first try. */
 export async function runBootEmbeddingsProbe(deps: BootEmbeddingsDeps): Promise<void> {
   if (deps.registry.derived) return;
-  let probe: EmbeddingsProbe;
   await deps.after.catch(() => undefined);
+  await probeAndHold(deps, undefined);
+}
+
+async function probeAndHold(deps: BootEmbeddingsDeps, lastWarned: string | undefined): Promise<void> {
+  let probe: EmbeddingsProbe;
   try { probe = await probeEmbeddingsFile(await deps.embeddingsPath(), deps.read, await deps.canaryIds()); } catch { /* telemetry — silent by design: a path that cannot be built is the 'unreadable' state below */ probe = { kind: 'broken', reason: 'unreadable' }; }
   deps.holder.set(probe);
+  const outcome = probe.kind === 'broken' ? probe.reason : probe.kind;
+  if (isFailedRead(probe)) (deps.later ?? retryLater)(() => void probeAndHold(deps, outcome));
+  if (outcome === lastWarned) return; // the same failure again: one WARN, not one per retry
   if (probe.kind === 'absent') {
     deps.warn(deps.holder.absentIsReady
       ? `Topic '${deps.registry.defaultId}' has no embeddings file: it is ready without embeddings, and similarity features are off until the embedder has run`
