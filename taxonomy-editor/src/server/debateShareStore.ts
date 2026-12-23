@@ -28,9 +28,11 @@ const DEBATE_SHARE_CREATES_PER_HOUR = DEBATE_SHARE_CONFIG.CREATES_PER_HOUR;
 const DEBATE_SHARE_TTL_DAYS = DEBATE_SHARE_CONFIG.TTL_DAYS;
 const PUBLIC_DEBATE_SHARES_DIR = 'public/debate-shares';
 
-/** K1: Generate 128-bit share ID (randomBytes base64url, no padding). */
+/** K1: Generate 128-bit share ID (randomBytes base64url, no padding). Drawn again while it starts with '-', which `topicKey` refuses (t/3033). */
 function generateShareId(): string {
-  return randomBytes(16).toString('base64url');
+  let id = randomBytes(16).toString('base64url');
+  while (id.startsWith('-')) id = randomBytes(16).toString('base64url');
+  return id;
 }
 
 // ── Types ──
