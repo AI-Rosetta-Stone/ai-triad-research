@@ -58,7 +58,7 @@
 .syn-inline { min-height: 0; padding: 0 var(--sp-1); text-decoration: underline; }
 
 /* Outcome strip: t/1816, one card per dispute (docs/ux/debate-dispute-tiles.md). */
-/* The fill is spelled out per camp (not through --syn-camp) so the token-contrast gate can resolve it in every theme (t/2264). */
+/* The token-contrast gate cannot resolve --camp-color; topic/campPalette.contrast.test.ts measures the fill in every slot and theme (t/2757). */
 /* Unresolved / no verdict: a dashed border all round and an unfilled header with a dashed rule. */
 /* The legend swatches keep the camp fills. */
 .syn-seg-camp { color: var(--bg-primary); border: 1px solid transparent; }

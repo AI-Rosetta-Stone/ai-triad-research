@@ -152,3 +152,12 @@ describe('PublicInquiryShareContent direct answer and debated topic (t/286)', ()
     expect(group.compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+describe('PublicInquiryShareContent camp mark (t/2757)', () => {
+  afterEach(() => cleanup());
+  it('marks a situations verdict with data-camp="cc", the hook its colour rule uses', () => {
+    const doc = { ...BASE_DOC, campVerdicts: [{ camp: 'cc', verdict: 'Shared ground.', nodes: [] }] } as unknown as PublicInquiryShare;
+    const { container } = render(<PublicInquiryShareContent doc={doc} />);
+    expect(container.querySelector('.pov-inquiry-camp[data-camp="cc"]')).not.toBeNull();
+  });
+});
