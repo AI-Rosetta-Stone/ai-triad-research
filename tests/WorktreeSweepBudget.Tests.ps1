@@ -176,7 +176,7 @@ process.stdin.once('data', () => {
         $s = New-SweepRepo
         if ($BothLogs) { Set-Content -Path (Join-Path $s.Repo '.git/worktree-sweep') -Value 'a file where the log folder should be' }
         # the wrapper's REAL Log, pointed at a directory: every append fails
-        $log = $TestDrive
+        $script:log = $log = $TestDrive   # the wrapper's Log reads its script-scope log path
         $script:LogError = $null
         $f = $script:Ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Log' }, $true)
         . ([scriptblock]::Create($f.Extent.Text))
@@ -202,7 +202,7 @@ process.stdin.once('data', () => {
         }
         $sender = 'sender-id'; $lead = 'lead-id'
         $script:LogError = $null; $script:PingFailed = $false
-        $log = Join-Path $TestDrive ([guid]::NewGuid().ToString('N') + '.log')
+        $script:log = $log = Join-Path $TestDrive ([guid]::NewGuid().ToString('N') + '.log')
         Log 'a good start'
         $script:LogError | Should -BeNullOrEmpty
         $script:goodText = $null; $script:wrapperLog = $log
@@ -245,7 +245,7 @@ process.stdin.once('data', () => {
             $f = $script:Ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true)
             . ([scriptblock]::Create($f.Extent.Text))
         }
-        $sender = 'sender-id'; $lead = 'lead-id'; $log = $TestDrive
+        $sender = 'sender-id'; $lead = 'lead-id'; $script:log = $log = $TestDrive
         $script:LogError = $null; $script:PingFailed = $false
         $script:Sent = [System.Collections.Generic.List[string]]::new()
         Mock Invoke-RestMethod { $script:Sent.Add($Body); throw 'injected: refused' }
@@ -284,7 +284,7 @@ process.stdin.once('data', () => {
             . ([scriptblock]::Create($f.Extent.Text))
         }
         $sender = 'sender-id'; $lead = 'lead-id'
-        $log = if ($LogState -eq 'unwritable') { $TestDrive } else { Join-Path $TestDrive ([guid]::NewGuid().ToString('N') + '.log') }
+        $script:log = $log = if ($LogState -eq 'unwritable') { $TestDrive } else { Join-Path $TestDrive ([guid]::NewGuid().ToString('N') + '.log') }
         $script:LogError = $null; $script:PingFailed = $false
         $script:Json = $Json
         Mock Invoke-RestMethod { $script:Json | ConvertFrom-Json }
