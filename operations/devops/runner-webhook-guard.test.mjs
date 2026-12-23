@@ -12,8 +12,8 @@ const CLEAN = [
   'TAP version 13',
   '# Subtest: C1 registration-token handling',
   'ok 1 - C1 registration-token handling',
-  '# tests 10',
-  '# pass 10',
+  '# tests 14',
+  '# pass 14',
   '# fail 0',
   '# cancelled 0',
   '# skipped 0',
@@ -23,7 +23,7 @@ const CLEAN = [
 
 test('parseSummary: reads all six counts from a clean node --test summary', () => {
   const c = parseSummary(CLEAN);
-  assert.deepEqual(c, { tests: 10, pass: 10, fail: 0, cancelled: 0, skipped: 0, todo: 0 });
+  assert.deepEqual(c, { tests: 14, pass: 14, fail: 0, cancelled: 0, skipped: 0, todo: 0 });
 });
 
 test('parseSummary: unparseable input yields all-null counts (fail closed)', () => {
@@ -37,38 +37,38 @@ test('guardVerdict: clean counts -> ok (success arm)', () => {
   assert.deepEqual(v.problems, []);
 });
 
-test('guardVerdict: tests<10 refuses (site guardVerdict:tests)', () => {
-  const v = guardVerdict({ tests: 9, pass: 10, fail: 0, cancelled: 0, skipped: 0, todo: 0 });
+test('guardVerdict: tests<14 refuses (site guardVerdict:tests)', () => {
+  const v = guardVerdict({ tests: 13, pass: 14, fail: 0, cancelled: 0, skipped: 0, todo: 0 });
   assert.equal(v.ok, false);
   assert.deepEqual(v.problems.map((p) => p.site), ['guardVerdict:tests']);
 });
 
-test('guardVerdict: pass<10 refuses (site guardVerdict:pass)', () => {
-  const v = guardVerdict({ tests: 10, pass: 9, fail: 0, cancelled: 0, skipped: 0, todo: 0 });
+test('guardVerdict: pass<14 refuses (site guardVerdict:pass)', () => {
+  const v = guardVerdict({ tests: 14, pass: 13, fail: 0, cancelled: 0, skipped: 0, todo: 0 });
   assert.equal(v.ok, false);
   assert.deepEqual(v.problems.map((p) => p.site), ['guardVerdict:pass']);
 });
 
 test('guardVerdict: fail!=0 refuses (site guardVerdict:fail)', () => {
-  const v = guardVerdict({ tests: 10, pass: 10, fail: 1, cancelled: 0, skipped: 0, todo: 0 });
+  const v = guardVerdict({ tests: 14, pass: 14, fail: 1, cancelled: 0, skipped: 0, todo: 0 });
   assert.equal(v.ok, false);
   assert.deepEqual(v.problems.map((p) => p.site), ['guardVerdict:fail']);
 });
 
 test('guardVerdict: cancelled!=0 refuses (site guardVerdict:cancelled)', () => {
-  const v = guardVerdict({ tests: 10, pass: 10, fail: 0, cancelled: 1, skipped: 0, todo: 0 });
+  const v = guardVerdict({ tests: 14, pass: 14, fail: 0, cancelled: 1, skipped: 0, todo: 0 });
   assert.equal(v.ok, false);
   assert.deepEqual(v.problems.map((p) => p.site), ['guardVerdict:cancelled']);
 });
 
 test('guardVerdict: skipped!=0 refuses (site guardVerdict:skipped)', () => {
-  const v = guardVerdict({ tests: 10, pass: 10, fail: 0, cancelled: 0, skipped: 1, todo: 0 });
+  const v = guardVerdict({ tests: 14, pass: 14, fail: 0, cancelled: 0, skipped: 1, todo: 0 });
   assert.equal(v.ok, false);
   assert.deepEqual(v.problems.map((p) => p.site), ['guardVerdict:skipped']);
 });
 
 test('guardVerdict: todo!=0 refuses (site guardVerdict:todo)', () => {
-  const v = guardVerdict({ tests: 10, pass: 10, fail: 0, cancelled: 0, skipped: 0, todo: 1 });
+  const v = guardVerdict({ tests: 14, pass: 14, fail: 0, cancelled: 0, skipped: 0, todo: 1 });
   assert.equal(v.ok, false);
   assert.deepEqual(v.problems.map((p) => p.site), ['guardVerdict:todo']);
 });
@@ -87,7 +87,7 @@ test('guardVerdict: empty/unparseable input refuses on all six sites (fail close
 });
 
 test('guardVerdict: partial summary (missing fields) refuses on the missing sites', () => {
-  const v = guardVerdict({ tests: 10, pass: null, fail: 0, cancelled: null, skipped: 0, todo: 0 });
+  const v = guardVerdict({ tests: 14, pass: null, fail: 0, cancelled: null, skipped: 0, todo: 0 });
   assert.equal(v.ok, false);
   assert.deepEqual(v.problems.map((p) => p.site), ['guardVerdict:pass', 'guardVerdict:cancelled']);
 });
