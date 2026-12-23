@@ -28,6 +28,7 @@ import { getStorageUserId, isAnonymousUser, getAnonymousSessionId } from '../sec
 import { getAnonymousSessionStore } from './anonymousSessionStore.js';
 import { checkQuota, type QuotaCheckResult } from '../security/quotas.js';
 import { getUserContentBackend, assertSafeId } from './fileIO.js';
+import { listingScope, type ListingStore } from './listingStore.js';
 import { userStoreScope, userStoreScopesAllTopics, type UserStoreScope } from './userStoreScope.js';
 import type { StorageBackend } from './storageBackend.js';
 import { emptyGlossary, stampAudit, stripAdminFields, validateForWrite, invalidGlossaryError, type GlossaryFile } from './glossaryFile.js';
@@ -254,6 +255,22 @@ async function rebuildDebateIndex(): Promise<unknown[]> {
   return typed;
 }
 
+const isCliDebateSource = (f: string): boolean => !f.startsWith('debate-') && f.endsWith('-debate.json');
+
+/** t/3008: the CLI sources of debate `id`. A listing copies one into place and leaves it, so the user's delete has to remove it or the debate comes back.
+ *  Removed BEFORE the debate: a failure fails the delete. A source that is not JSON is left (it cannot be copied either); one that cannot be read fails the delete. */
+async function deleteCliDebateSources(backend: StorageBackend, dir: string, id: string): Promise<void> {
+  for (const scanDir of [dir, inDir(dir, 'cli-runs')]) {
+    for (const f of (await backend.listDirectory(scanDir)).filter(isCliDebateSource)) {
+      const content = await backend.readFile(inDir(scanDir, f));
+      if (content !== null && parsedId(content) === id) await backend.deleteFile(inDir(scanDir, f), { intent: 'user-delete', source: 'deleteDebateSession' });
+    }
+  }
+}
+function parsedId(content: string): unknown {
+  try { return (JSON.parse(content) as { id?: unknown } | null)?.id; } catch { /* telemetry — silent by design: not JSON, so no scan can copy it */ return undefined; }
+}
+
 /** WARN and record a file the scan leaves out. Names only, never contents. */
 function warnScanSkip(file: string, why: string): void {
   log.server.warn({ file }, `Debate scan: ${why}`);
@@ -261,12 +278,11 @@ function warnScanSkip(file: string, why: string): void {
 }
 
 /**
- * t/2970 (incident): this is a READ path, and the only thing it may move is a CLI-generated `{slug}-debate.json`, to `debate-{id}.json`, when its id is safe and that
- * target does not exist yet. It never writes or deletes anything for a file named `debate-*.json`: comments and glossary files have no `id` and were moved to
- * `debate-undefined.json`, each overwriting the last. Returns the id to list, or null to leave the file out.
+ * t/2970 (incident), t/3008: this is a READ path. It deletes and moves nothing. The one write is a COPY of a CLI-generated `{slug}-debate.json` to `debate-{id}.json`,
+ * when its id is safe and that target does not exist yet; the source stays, and the user's delete removes it. Returns the id to list, or null to leave the file out.
  */
 async function settleDebateFile(
-  backend: StorageBackend, dir: string, scanDir: string, file: string, content: string, id: unknown,
+  store: ListingStore, dir: string, scanDir: string, file: string, content: string, id: unknown,
 ): Promise<string | null> {
   if (typeof id !== 'string' || id === '') { warnScanSkip(file, 'a file with no debate id was left in place and not listed'); return null; }
   try { assertSafeId(id, 'debate id'); } catch (err) {
@@ -279,11 +295,8 @@ async function settleDebateFile(
     warnScanSkip(file, 'a debate file that is not where its id says was left in place and not listed');
     return null;
   }
-  const target = inDir(dir, `debate-${id}.json`);
-  if (await backend.fileExists(target)) { warnScanSkip(file, 'a CLI debate file whose debate already exists was left beside it'); return null; }
-  await backend.writeFile(target, content);
-  await backend.deleteFile(inDir(scanDir, file));
-  return id;
+  // 'exists' is the normal state of a source already copied; the debate is listed from its own file.
+  return (await store.createFile(inDir(dir, `debate-${id}.json`), content)) === 'created' ? id : null;
 }
 
 /** t/2992: the error NAME only, never its message: a JSON parse error quotes the user's file. Only unreadable CONTENT is remembered (t/2993);
@@ -295,19 +308,19 @@ function recordUnreadableDebateFile(scanDir: string, file: string, err: unknown)
 }
 
 async function scanDebateFiles(): Promise<DebateIndexEntry[]> {
-  const { backend, dir } = debatesScope();
+  const { store, dir } = listingScope(debatesScope());
   const summaries: DebateIndexEntry[] = [];
   const scanDirs = [dir, inDir(dir, 'cli-runs')];
 
   for (const scanDir of scanDirs) {
-    const files = (await backend.listDirectory(scanDir))
-      .filter(f => f.endsWith('.json') && !isDebateSidecarFile(f) && (f.startsWith('debate-') || f.endsWith('-debate.json')));
+    const files = (await store.listDirectory(scanDir))
+      .filter(f => f.endsWith('.json') && !isDebateSidecarFile(f) && (f.startsWith('debate-') || isCliDebateSource(f)));
     for (const f of files) {
       try {
-        const rawContent = await backend.readFile(inDir(scanDir, f));
+        const rawContent = await store.readFile(inDir(scanDir, f));
         if (rawContent === null) continue;
         const raw = JSON.parse(rawContent);
-        const id = await settleDebateFile(backend, dir, scanDir, f, rawContent, raw.id);
+        const id = await settleDebateFile(store, dir, scanDir, f, rawContent, raw.id);
         if (id === null) { unlistableDebateFiles.add(inDir(scanDir, f)); continue; }
         unlistableDebateFiles.delete(inDir(scanDir, f));
         const entry: DebateIndexEntry = {
@@ -411,9 +424,9 @@ const INQUIRY_DEBATE_PREFIX = 'inquiry-debate-';
  * back-fill continues.
  */
 async function discoverAndPersistInquiryDebates(): Promise<{ found: number; added: number }> {
-  const { backend, dir } = debatesScope();
+  const { store, dir } = listingScope(debatesScope());
   const userId = getStorageUserId();
-  const files = (await backend.listDirectory(dir)).filter(f => f.startsWith(INQUIRY_DEBATE_PREFIX) && f.endsWith('.json'));
+  const files = (await store.listDirectory(dir)).filter(f => f.startsWith(INQUIRY_DEBATE_PREFIX) && f.endsWith('.json'));
 
   const entries = (await readDebateIndex()) ?? [];
   const existingIds = new Set(entries.map(e => e.id));
@@ -423,7 +436,7 @@ async function discoverAndPersistInquiryDebates(): Promise<{ found: number; adde
     const idFromFile = f.slice(INQUIRY_DEBATE_PREFIX.length, -'.json'.length);
     if (existingIds.has(idFromFile)) continue; // already indexed — idempotent, no re-parse
     try {
-      const raw = await backend.readFile(inDir(dir, f));
+      const raw = await store.readFile(inDir(dir, f));
       if (raw === null) continue;
       const parsed = JSON.parse(raw) as Record<string, unknown>;
       discovered.push(summaryFromRaw((parsed.id as string) || idFromFile, parsed));
@@ -855,18 +868,20 @@ export async function deleteDebateSession(id: string): Promise<void> {
   assertSafeId(id, 'debate id');
   if (isAnonymousUser()) { const a = getAnonStore(); if (a) await a.store.deleteDebate(a.sessionId, id); return; }
   const { backend } = debatesScope();
-  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}.json`));
+  await deleteCliDebateSources(backend, getDebatesDir(), id);
+  const by = { intent: 'user-delete', source: 'deleteDebateSession' } as const;
+  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}.json`), by);
   // t/4680: a session may have been stored under the inquiry-debate-* prefix
   // (excludeFromQuota or listedButExempt) — delete that path too; no-op if absent,
   // since deleteFile is itself a no-op for a missing file (StorageBackend contract).
-  await backend.deleteFile(quotaExemptDebatePath(id));
-  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}-glossary.json`)); // t/1528: the admin glossary goes with its debate
+  await backend.deleteFile(quotaExemptDebatePath(id), by);
+  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}-glossary.json`), by); // t/1528: the admin glossary goes with its debate
   // t/2993: the comments go with the debate too. The debate is already gone, so a failure here is reported and does not fail the delete.
-  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}-comments.json`)).catch((err: unknown) => {
+  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}-comments.json`), by).catch((err: unknown) => {
     log.server.warn({ err, debateId: id }, 'Debate deleted, but its comments file could not be deleted');
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', message: `Debate deleted, but its comments file could not be deleted: ${id}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
   });
-  await deleteLeadImages(backend, getDebatesDir(), id); // t/2248: the stored lead image goes with its debate (TL p/50#407)
+  await deleteLeadImages(backend, getDebatesDir(), id, by); // t/2248: the stored lead image goes with its debate (TL p/50#407)
   // removeFromDebateIndex matches purely by id, so it works for either prefix.
   void removeFromDebateIndex(id).catch((err) => { log.server.warn({ err, debateId: id }, 'Debate index removal failed (best-effort)'); });
 }
@@ -993,12 +1008,12 @@ function chatsScope(): UserStoreScope {
 
 export async function listChatSessions(): Promise<unknown[]> {
   if (isAnonymousUser()) { const a = getAnonStore(); return a ? await a.store.listChats(a.sessionId) : []; }
-  const { backend, dir } = chatsScope();
-  const files = (await backend.listDirectory(dir)).filter(f => f.startsWith('chat-') && f.endsWith('.json'));
+  const { store, dir } = listingScope(chatsScope());
+  const files = (await store.listDirectory(dir)).filter(f => f.startsWith('chat-') && f.endsWith('.json'));
   const summaries: ({ id: string; title: string; created_at: string; updated_at: string; mode: string; pover: string } & ChatTitleFields)[] = [];
   for (const f of files) {
     try {
-      const raw = await backend.readFile(inDir(dir, f));
+      const raw = await store.readFile(inDir(dir, f));
       if (raw === null) continue;
       const parsed = JSON.parse(raw);
       summaries.push({
@@ -1063,5 +1078,5 @@ export async function deleteChatSession(id: string): Promise<void> {
   assertSafeId(id, 'chat id');
   if (isAnonymousUser()) { const a = getAnonStore(); if (a) await a.store.deleteChat(a.sessionId, id); return; }
   const { backend, dir } = chatsScope();
-  await backend.deleteFile(inDir(dir, `chat-${id}.json`));
+  await backend.deleteFile(inDir(dir, `chat-${id}.json`), { intent: 'user-delete', source: 'deleteChatSession' });
 }

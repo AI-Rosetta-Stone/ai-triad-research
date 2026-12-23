@@ -4,8 +4,9 @@
 
 /**
  * t/2970 (incident): a debate's comments and glossary files also start with `debate-`. The index rebuild took them for debates, renamed each to
- * `debate-undefined.json` (deleting the original) and listed it; the quota counted them. The scan is a read path: it may move only a CLI `{slug}-debate.json`,
+ * `debate-undefined.json` (deleting the original) and listed it; the quota counted them. The scan is a read path: it may copy only a CLI `{slug}-debate.json`,
  * and never onto an existing debate. Run on the filesystem backend and on the Azure blob backend.
+ * t/3008: the scan copies that CLI file and leaves it; the user's delete removes it with the debate.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -29,7 +30,10 @@ function memoryBlobBackend(): StorageBackend {
   const notFound = (): Error => new RestError('BlobNotFound', { code: 'BlobNotFound', statusCode: 404 });
   const client = (name: string) => ({
     download: async () => { const b = blobs.get(name); if (!b) throw notFound(); return { readableStreamBody: Readable.from([b]), etag: 'e' }; },
-    upload: async (body: string | Buffer) => { blobs.set(name, Buffer.from(body as string)); return { etag: 'e' }; },
+    upload: async (body: string | Buffer, _length?: number, opts?: { conditions?: { ifNoneMatch?: string } }) => {
+      if (opts?.conditions?.ifNoneMatch === '*' && blobs.has(name)) throw new RestError('BlobAlreadyExists', { code: 'BlobAlreadyExists', statusCode: 409 });
+      blobs.set(name, Buffer.from(body as string)); return { etag: 'e' };
+    },
     uploadData: async (body: Buffer) => { blobs.set(name, Buffer.from(body)); return { etag: 'e' }; },
     delete: async () => { if (!blobs.delete(name)) throw notFound(); },
     exists: async () => blobs.has(name),
@@ -71,7 +75,7 @@ describe.each(['filesystem', 'blob'] as const)('the debate scan leaves comments 
   afterEach(() => {
     delete process.env.AI_TRIAD_DATA_ROOT;
     resetUserContentBackendForTests();
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // Windows: a background index write can still be landing
   });
 
   const comments = (): Promise<unknown> => saveDebateComments('d1', { _schema_version: '1', debateId: 'd1', comments: [{ id: 'c1', text: 'mine' }] });
@@ -129,15 +133,46 @@ describe.each(['filesystem', 'blob'] as const)('the debate scan leaves comments 
     expect(await names()).toEqual(['debate-d1-comments.json']);
   });
 
-  it('a CLI file is renamed to its debate, but never onto an existing one or under an unsafe id', async () => {
+  it('a CLI file is copied to its debate and left, never onto an existing one or under an unsafe id', async () => {
     await store.writeFile(at('cli-runs', 'new-debate.json'), '{"id":"d2","title":"cli"}');
     await store.writeFile(at('cli-runs', 'stale-debate.json'), '{"id":"d1","title":"older"}');
     await store.writeFile(at('cli-runs', 'bad-debate.json'), '{"id":"../x","title":"bad"}');
     expect(await listed()).toEqual(['d1', 'd2']);
     expect(await store.readFile(at('debate-d2.json'))).toContain('cli');
-    expect(await store.readFile(at('cli-runs', 'new-debate.json'))).toBeNull();
+    expect(await store.readFile(at('cli-runs', 'new-debate.json'))).toContain('cli');
+    expect(await listed()).toEqual(['d1', 'd2']);
+    expect((await getDebatesQuotaStatus()).current).toBe(2);
     expect(await store.readFile(at('debate-d1.json'))).toContain('one');
     expect(await store.readFile(at('cli-runs', 'stale-debate.json'))).toContain('older');
     expect(await store.readFile(at('cli-runs', 'bad-debate.json'))).toContain('bad');
+  });
+
+  it('the create-only write never replaces a file (t/3008)', async () => {
+    const { listingStore } = await import('../storage/listingStore.js');
+    const only = listingStore(store);
+    expect(await only.createFile(at('debate-d1.json'), '{}')).toBe('exists');
+    expect(await store.readFile(at('debate-d1.json'))).toContain('one');
+    expect(Object.keys(only).sort()).toEqual(['createFile', 'fileExists', 'listDirectory', 'readFile']);
+  });
+
+  it('deleting a debate removes its CLI sources first, so it does not come back (t/3008)', async () => {
+    await store.writeFile(at('cli-runs', 'new-debate.json'), '{"id":"d2","title":"cli"}');
+    await store.writeFile(at('flat-debate.json'), '{"id":"d2","title":"cli flat"}');
+    await store.writeFile(at('cli-runs', 'other-debate.json'), '{"id":"d3","title":"other"}');
+    await store.writeFile(at('cli-runs', 'junk-debate.json'), 'not json');
+    await listed();
+    await deleteDebateSession('d2');
+    expect(await listed()).toEqual(['d1', 'd3']);
+    expect(await store.readFile(at('cli-runs', 'new-debate.json'))).toBeNull();
+    expect(await store.readFile(at('flat-debate.json'))).toBeNull();
+    expect(await store.readFile(at('cli-runs', 'junk-debate.json'))).toBe('not json');
+  });
+
+  it('a CLI source that cannot be removed fails the delete and the debate stays (t/3008)', async () => {
+    await store.writeFile(at('cli-runs', 'new-debate.json'), '{"id":"d1","title":"cli"}');
+    const real = store.deleteFile.bind(store);
+    store.deleteFile = async (p: string) => { if (p.endsWith('new-debate.json')) throw new Error('boom'); return real(p); };
+    await expect(deleteDebateSession('d1')).rejects.toThrow('boom');
+    expect(await store.readFile(at('debate-d1.json'))).toContain('one');
   });
 });

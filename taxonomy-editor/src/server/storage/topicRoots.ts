@@ -83,7 +83,7 @@ const RULES: readonly RootRule[] = [
   { when: s => at(s, 0, 'anon-oped'), route: s => blob('anon-oped', s.slice(1)) },
   { when: s => at(s, 0, 'community') && at(s, 1, '_submissions'), route: s => blob('community-moderation', s.slice(2)) },
   { when: s => at(s, 0, 'community') && oneOf(s[1], ['debates', 'chats', 'opeds', 'inquiries']), route: s => blob('community-published', s.slice(1)) },
-  { when: s => at(s, 0, 'community') && at(s, 1, 'oped-shares.json') && s.length === 2, route: s => blob('community-published', s.slice(1)) },
+  { when: s => at(s, 0, 'community') && at(s, 1, 'oped-shares.json') && s.length === 2, route: s => blob('community-moderation', s.slice(1)) },
   { when: s => at(s, 0, 'public') && oneOf(s[1], ['opeds', 'inquiries', 'debate-shares', 'chat-shares']), route: s => blob('community-published', s) },
 ];
 

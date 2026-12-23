@@ -15,6 +15,7 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import { getStorageUserId, isAnonymousUser } from '../security/userContext.js';
 import { getBriefExportBackend, assertSafeId } from './fileIO.js';
+import { listingStore } from './listingStore.js';
 import { userStoreScope, userStoreScopesAllTopics, type UserStoreScope } from './userStoreScope.js';
 import { checkQuota, type QuotaCheckResult } from '../security/quotas.js';
 import { BRIEF_ARTIFACTS, type BriefArtifactName, type BriefPreset, type ModelSource, type ExportErrorCode } from '../../../../lib/brief/types.js';
@@ -59,7 +60,7 @@ const INDEX_FILE = '_index.json';
 // ── Index helpers ──
 
 async function readIndex(scope: UserStoreScope = exportsScope()): Promise<BriefExportRecord[]> {
-  const raw = await scope.backend.readFile(scope.join(INDEX_FILE));
+  const raw = await listingStore(scope.backend).readFile(scope.join(INDEX_FILE));
   if (raw === null) return [];
   try { return JSON.parse(raw) as BriefExportRecord[]; } catch { /* telemetry — silent by design */ return []; }
 }
@@ -158,7 +159,7 @@ export async function deleteBriefExport(exportId: string): Promise<void> {
   if (isAnonymousUser()) return;
   const scope = exportsScope();
   const names: string[] = [...Object.values(BRIEF_ARTIFACTS), 'record.json'];
-  await Promise.all(names.map(n => scope.backend.deleteFile(exportFile(scope, exportId, n)).catch(() => { /* best-effort — file may be absent */ })));
+  await Promise.all(names.map(n => scope.backend.deleteFile(exportFile(scope, exportId, n), { intent: 'user-delete', source: 'deleteBriefExport' }).catch(() => { /* best-effort — file may be absent */ })));
   void removeFromIndex(exportId).catch((err) => {
     log.server.warn({ err, exportId }, 'Brief-export index removal failed (best-effort)');
   });

@@ -11,6 +11,7 @@
  * Nothing here fetches a URL, decodes an image or makes a model call.
  */
 
+import type { DeleteOptions } from './deleteIntent.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import {
   LEAD_IMAGE_BLOB_KEY, LEAD_IMAGE_CONTENT_TYPES,
@@ -75,7 +76,7 @@ export async function writeLeadImage(
 }
 
 /** Delete every stored lead image of a debate (one per possible extension; deleting a missing file is a no-op). Called when the debate is deleted (TL p/50#407). */
-export async function deleteLeadImages(backend: Pick<StorageBackend, 'deleteFile'>, debateDir: string, debateId: string): Promise<void> {
+export async function deleteLeadImages(backend: Pick<StorageBackend, 'deleteFile'>, debateDir: string, debateId: string, opts?: DeleteOptions): Promise<void> {
   if (!/^[A-Za-z0-9_-]+$/.test(debateId)) fail('LEAD_IMAGE_BAD_ID', 'the debate id is not a plain id (letters, digits, _ and - only)', ['Pass the debate id as stored']);
-  for (const ct of LEAD_IMAGE_CONTENT_TYPES) await backend.deleteFile(pathOf(debateDir, leadImageBlobKey(debateId, ct)));
+  for (const ct of LEAD_IMAGE_CONTENT_TYPES) await backend.deleteFile(pathOf(debateDir, leadImageBlobKey(debateId, ct)), opts);
 }

@@ -12,6 +12,7 @@
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import { getUserContentBackend, assertSafeId } from './fileIO.js';
+import { listingStore } from './listingStore.js';
 import { isAnonymousUser, getStorageUserId } from '../security/userContext.js';
 import { userStoreScope, type UserStoreScope } from './userStoreScope.js';
 
@@ -33,7 +34,7 @@ const templateFile = (scope: UserStoreScope, templateId: string, name: string): 
 
 async function readIndex(scope: UserStoreScope): Promise<TemplateRecord[]> {
   const file = scope.join(INDEX_FILE);
-  const raw = await scope.backend.readFile(file);
+  const raw = await listingStore(scope.backend).readFile(file);
   if (raw === null) return [];
   try { return JSON.parse(raw) as TemplateRecord[]; } catch (err) {
     log.server.warn({ err, file }, 'Template index is not valid JSON; treated as empty');
@@ -78,9 +79,10 @@ export async function saveTemplate(rec: TemplateRecord, bytes: Buffer): Promise<
 export async function listTemplates(): Promise<TemplateRecord[]> {
   if (isAnonymousUser()) return [];
   const scope = templates();
+  const store = listingStore(scope.backend);
   const listed = await readIndex(scope);
   const present = await Promise.all(listed.map(async e => {
-    const found = await scope.backend.fileExists(templateFile(scope, e.templateId, TEMPLATE_FILE));
+    const found = await store.fileExists(templateFile(scope, e.templateId, TEMPLATE_FILE));
     if (!found) log.server.warn({ templateId: e.templateId }, 'Listed template has no file; hidden from the list');
     return found;
   }));
@@ -108,7 +110,7 @@ export async function deleteTemplate(templateId: string): Promise<void> {
   if (isAnonymousUser()) return;
   const scope = templates();
   // Both backends treat an absent file as done, so any error here is a real failure and reaches the user.
-  await scope.backend.deleteFile(templateFile(scope, templateId, TEMPLATE_FILE));
-  await scope.backend.deleteFile(templateFile(scope, templateId, 'record.json'));
+  await scope.backend.deleteFile(templateFile(scope, templateId, TEMPLATE_FILE), { intent: 'user-delete', source: 'deleteTemplate' });
+  await scope.backend.deleteFile(templateFile(scope, templateId, 'record.json'), { intent: 'user-delete', source: 'deleteTemplate' });
   await removeFromIndex(templateId);
 }

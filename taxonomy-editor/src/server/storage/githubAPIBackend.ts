@@ -17,6 +17,7 @@
  *   - SIGUSR2: emergency dump bypasses blocked event loop
  */
 
+import { logUserFileDelete, type DeleteOptions } from './deleteIntent.js';
 import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
@@ -1915,7 +1916,7 @@ export class GitHubAPIBackend implements StorageBackend {
     }
   }
 
-  async deleteFile(filePath: string): Promise<void> {
+  async deleteFile(filePath: string, opts?: DeleteOptions): Promise<void> {
     const repoPath = this.toRepoPath(filePath);
     this.assertCommittablePath(repoPath, 'deleteFile'); // t/638
     const ref = this.getEffectiveRef();
@@ -1923,6 +1924,7 @@ export class GitHubAPIBackend implements StorageBackend {
     // When on a session branch, tombstone in overlay — no API call.
     if (ref !== this.baseBranch && this.hasSessionContext()) {
       await this.deleteFromOverlay(filePath, ref);
+      logUserFileDelete(repoPath, opts);
       return;
     }
 
@@ -1956,6 +1958,8 @@ export class GitHubAPIBackend implements StorageBackend {
         nextSteps: ['Check GitHub API status', 'Retry the operation'],
       });
     }
+
+    if (resp.ok) logUserFileDelete(repoPath, opts);
 
     // Write-through: remove from cache after confirmed deletion
     await this.removeFromDiskCache(repoPath);

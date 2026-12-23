@@ -28,6 +28,7 @@ import { parseInquiryResult, type InquiryResult } from '../../../../lib/inquiry/
 import { unpublishInquiryShare, refreshInquiryShareIfShared } from './inquiryShareStore.js';
 import { deleteDebateSession } from './debateStore.js';
 import { deleteInquiryJobRecord } from './inquiryJobStore.js';
+import { listingStore } from './listingStore.js';
 
 /** Cheap listing row — enough to render an inquiry history without loading each full result. */
 export interface InquiryResultSummary {
@@ -52,7 +53,7 @@ const INDEX_FILE = '_index.json';
 
 async function readIndex(): Promise<InquiryResultSummary[]> {
   const at = results();
-  const raw = await at.backend.readFile(at.join(INDEX_FILE));
+  const raw = await listingStore(at.backend).readFile(at.join(INDEX_FILE));
   if (raw === null) return [];
   try { return JSON.parse(raw) as InquiryResultSummary[]; } catch { /* telemetry — silent by design */ return []; }
 }
@@ -232,12 +233,12 @@ export async function deleteInquiryResult(jobId: string): Promise<void> {
   }
 
   // (3) Delete job record (idempotent, best-effort)
-  await deleteInquiryJobRecord(jobId).catch((err) => {
+  await deleteInquiryJobRecord(jobId, { intent: 'user-delete', source: 'deleteInquiryResult' }).catch((err) => {
     log.server.warn({ err, jobId }, 'Inquiry job record delete failed (best-effort); continuing with delete');
   });
 
   // (4) Delete result file and remove from index
-  await backend.deleteFile(resultFile);
+  await backend.deleteFile(resultFile, { intent: 'user-delete', source: 'deleteInquiryResult' });
   const entries = await readIndex();
   const i = entries.findIndex(e => e.jobId === jobId);
   if (i >= 0) {
