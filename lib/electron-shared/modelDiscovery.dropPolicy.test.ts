@@ -57,6 +57,12 @@ function stubFetch(extra?: (url: string, init?: RequestInit) => Response | undef
   }));
 }
 
+/** t/3005: a change to the model list is written only on an accept of the reviewed proposal. */
+async function refreshAndAccept(d: typeof deps = deps) {
+  const dry = await refreshAIModels(d, { dryRun: true });
+  return refreshAIModels(d, { accept: { principal: 'host:test', proposal: dry.proposal!, approvedBy: 'CL', reason: 'r' } });
+}
+
 let recorder: FlightRecorder;
 beforeEach(() => {
   fileContent = JSON.stringify(baseConfig());
@@ -70,7 +76,7 @@ afterEach(() => { vi.unstubAllGlobals(); clearGlobalRecorder(); });
 describe('SO 1: pinned ids are exempt from family curation; TL e/263#3 pinned-candidate report', () => {
   it('a newer model in a pinned default\'s family: no refusal, both kept, the unpinned older one drops', async () => {
     geminiCatalog = ['gemini-3.1-pro', 'gemini-3.6-pro', 'gemini-3.5-flash-lite', 'gemini-2.5-pro'];
-    const r = await refreshAIModels(deps);
+    const r = await refreshAndAccept();
     expect(r.refusal).toBeUndefined();
     expect(r.written).toBe(true);
     const ids = saved().models.filter((m: { backend: string }) => m.backend === 'gemini').map((m: { id: string }) => m.id);
@@ -87,12 +93,12 @@ describe('SO 1: pinned ids are exempt from family curation; TL e/263#3 pinned-ca
 describe('CL e/263#5: a pinned-candidate report on a debate-tier pin writes nothing to the slot and starts no epoch', () => {
   it('a newer flash-lite beside the pinned basic tier: tier unchanged, no sign-off, no epoch event', async () => {
     geminiCatalog = ['gemini-3.1-pro', 'gemini-3.5-flash-lite', 'gemini-3.9-flash-lite', 'gemini-2.5-pro'];
-    const r = await refreshAIModels(deps);
+    const r = await refreshAndAccept();
     expect(r.refusal).toBeUndefined();
     expect(r.pinnedCandidates).toContainEqual({ slots: ['debateTiers.basic.gemini', 'fallbackChains[gemini-3.1-pro]'], pinned: 'gemini-3.5-flash-lite', newerInFamily: 'gemini-3.9-flash-lite' });
     expect(saved().debateTiers.basic.gemini).toBe('gemini-3.5-flash-lite');
     expect(r.proposal!.changes).toEqual([]);
-    expect(r.signoff).toBeUndefined();
+    expect(r.signoff!.calibrationEpoch).toBe(false);
     expect(recorder.buffer.drain().some((e) => String(e.message).includes('calibration epoch'))).toBe(false);
   });
 });
@@ -163,13 +169,14 @@ describe('TL 2: an accept whose recomputed proposal differs is refused as propos
 });
 
 describe('SO e/263#4: pinned candidates are never compared, so they can\'t fail an accept', () => {
-  it('a newer flash-lite appears between the dry run and the accept: the accept still succeeds', async () => {
+  it('a newer model the accept would write appears after the dry run: proposal-changed, nothing written (t/3005#3)', async () => {
     geminiCatalog = ['gemini-3.6-pro', 'gemini-3.5-flash-lite', 'gemini-2.5-pro'];
     const dry = await refreshAIModels(deps, { dryRun: true });
     geminiCatalog = ['gemini-3.6-pro', 'gemini-3.5-flash-lite', 'gemini-3.9-flash-lite', 'gemini-2.5-pro'];
     const r = await refreshAIModels(deps, { accept: { principal: 'host:test', proposal: dry.proposal!, approvedBy: 'CL', reason: 'r' } });
-    expect(r.written).toBe(true);
-    expect(r.pinnedCandidates?.map((c) => c.newerInFamily)).toContain('gemini-3.9-flash-lite');
+    expect(r.written).toBe(false);
+    expect(r.refusal?.reason).toBe('proposal-changed');
+    expect(r.proposal!.addedIds).toContain('gemini-3.9-flash-lite');
     expect(r.proposal!.changes.some((c) => JSON.stringify(c).includes('3.9'))).toBe(false);
   });
 });
@@ -192,7 +199,7 @@ describe('TL 1: suspected-partial-catalog (never a proposal), measured before cu
 
   it('curation alone never trips it: a healthy catalog with many newer models writes', async () => {
     geminiCatalog = ['gemini-3.1-pro', 'gemini-3.5-flash-lite', 'gemini-2.5-pro', 'gemini-3.2-pro', 'gemini-3.3-pro', 'gemini-3.4-pro', 'gemini-3.6-flash-lite'];
-    const r = await refreshAIModels(deps);
+    const r = await refreshAndAccept();
     expect(r.refusal).toBeUndefined();
     expect(r.written).toBe(true);
   });
@@ -242,7 +249,7 @@ describe('SO 2: a probe-sourced backend is additive only', () => {
       }
       return undefined;
     });
-    const r = await refreshAIModels({ ...deps, loadApiKey: (b: string) => (b === 'gemini' || b === 'claude' ? 'test-key' : null) });
+    const r = await refreshAndAccept({ ...deps, loadApiKey: (b: string) => (b === 'gemini' || b === 'claude' ? 'test-key' : null) });
     expect(r.catalogSources?.claude).toBe('probe');
     expect(r.refusal).toBeUndefined();
     expect(r.written).toBe(true);
@@ -250,7 +257,7 @@ describe('SO 2: a probe-sourced backend is additive only', () => {
     expect(claudeIds).toEqual(['claude-sonnet-4-6', 'claude-opus-5']);
     expect(saved().defaults.claude).toBe('claude-sonnet-4-6');
     const warns = recorder.buffer.drain().filter((e) => e.level === 'warn' && String(e.message).includes('candidate probe'));
-    expect(warns).toHaveLength(1);
+    expect(warns).toHaveLength(2); // one per run: the dry run and the accept
   });
 });
 
@@ -270,7 +277,7 @@ describe('e/271#12: models named in code are pinned (1, 9) and their vendor abse
 
   it('item 9 (arm): without the code pin, the same catalog drops it', async () => {
     geminiCatalog = ['gemini-3.1-pro', 'gemini-3.5-flash-lite', 'gemini-2.5-pro'];
-    await refreshAIModels(deps);
+    await refreshAndAccept();
     expect(saved().models.map((m: { id: string }) => m.id)).not.toContain('gemini-2.5-pro');
   });
 
@@ -315,7 +322,7 @@ describe('e/271#12: models named in code are pinned (1, 9) and their vendor abse
       if (url.endsWith('/v1/messages')) return new Response('{}', { status: JSON.parse(String(init?.body)).model === 'claude-opus-5' ? 200 : 404 });
       return undefined;
     });
-    const r = await refreshAIModels({ ...deps, codeReferencedIds: ['claude-sonnet-4-5'], loadApiKey: (b: string) => (b === 'gemini' || b === 'claude' ? 'test-key' : null) });
+    const r = await refreshAndAccept({ ...deps, codeReferencedIds: ['claude-sonnet-4-5'], loadApiKey: (b: string) => (b === 'gemini' || b === 'claude' ? 'test-key' : null) });
     expect(r.catalogSources?.claude).toBe('probe');
     expect(r.refusal).toBeUndefined();
     expect(saved().models.map((m: { id: string }) => m.id)).toContain('claude-sonnet-4-5');

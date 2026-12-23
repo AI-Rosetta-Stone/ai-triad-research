@@ -8,6 +8,7 @@ import type { AIBackend, AIModel } from '../store/aiModels';
 import { AI_BACKENDS, initAIModels } from '../store/aiModels';
 import { useOllamaModels } from '../store/ollamaModels';
 import OllamaServerSection from './OllamaServerSection';
+import RefreshRefusalPanel from './RefreshRefusalPanel';
 import SettingsModelRow from './SettingsModelRow';
 import type { Theme } from '../types/types';
 import type { RefreshResult } from '@lib/electron-shared/modelDiscovery';
@@ -136,9 +137,15 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
                 </div>
               );
             })}
-            <div className="settings-refresh-total">
-              Total: {refreshResult.totalModels} models saved to ai-models.json
-            </div>
+            {refreshResult.written === false ? (
+              // t/3004: the lib refused to write (the model list would change, t/3005). Say nothing
+              // was saved, show what would change, and point to the Taxonomy Editor to accept.
+              <RefreshRefusalPanel result={refreshResult} />
+            ) : (
+              <div className="settings-refresh-total">
+                Total: {refreshResult.totalModels} models saved to ai-models.json
+              </div>
+            )}
           </div>
         )}
         {refreshError && <div className="settings-key-error">{refreshError}</div>}

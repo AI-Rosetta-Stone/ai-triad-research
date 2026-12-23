@@ -82,7 +82,7 @@ async function postRefresh(body: unknown, userId?: string): Promise<InvokeResult
   return result;
 }
 
-const PROPOSAL = { catalogFingerprint: 'fp1', hash: 'h1', changes: [] };
+const PROPOSAL = { catalogFingerprint: 'fp1', hash: 'h1', changes: [], addedIds: ['m-new'], removedIds: [], apiModelIdChanges: [{ id: 'm', from: 'm-1', to: 'm-2' }], labelChanges: [] }; // t/3005
 const ACCEPT_BODY = { accept: { proposal: PROPOSAL, approvedBy: 'Alice', reason: 'r' } };
 
 const ADMIN_ID = 'admin-user';

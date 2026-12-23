@@ -192,6 +192,7 @@
   justify-content: space-between;
   padding: 2px 0;
   color: var(--text-secondary);
+  gap: 8px;
 }
 
 .settings-refresh-line.settings-refresh-warn {
@@ -200,7 +201,6 @@
 
 .settings-refresh-backend {
   font-weight: 600;
-  text-transform: capitalize;
 }
 
 .settings-refresh-total {
@@ -515,5 +515,73 @@
 .settings-tab--active {
   color: var(--text-primary);
   border-bottom-color: var(--focus-ring);
+  font-weight: 600;
+}
+
+/* Model changes preview (t/3004, Design t/3004#3) */
+.model-changes {
+  background: var(--bg-primary);
+  max-height: min(320px, 40vh);
+  margin: 8px 0;
+  padding: 0 8px 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-size: 0.8rem;
+}
+
+.model-changes-heading {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 6px 0 4px;
+  background: var(--bg-primary);
+  font-size: 0.8rem;
+  color: var(--text-primary);
+}
+
+.model-changes-removed .model-changes-heading,
+.model-changes-removed .model-changes-mark {
+  color: var(--error-text);
+}
+
+.model-changes-provider {
+  margin-top: 2px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.model-changes-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-changes-row {
+  display: flex;
+  gap: 6px;
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.model-changes-id {
+  font-family: var(--font-mono, monospace);
+}
+
+.model-changes-reason {
+  display: block;
+  color: var(--text-secondary);
+}
+
+.settings-refresh-also {
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.settings-refresh-headline {
+  color: var(--text-primary);
   font-weight: 600;
 }

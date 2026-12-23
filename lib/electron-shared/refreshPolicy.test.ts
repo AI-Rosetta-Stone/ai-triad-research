@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   familyOf, curateByFamily, referenceSlots, partialCatalog, codeReferencedAbsent, CODE_LITERAL_SLOT, computeProposal, applyProposal,
-  proposalHash, catalogFingerprint, diffProposals, successorOf, crossFamilyChanges, type PolicyConfig, type PolicyModel,
+  proposalHash, NO_MODEL_CHANGES, describeModelChanges, catalogFingerprint, diffProposals, successorOf, crossFamilyChanges, type PolicyConfig, type PolicyModel,
 } from './refreshPolicy.js';
 
 const m = (backend: string, id: string, apiModelId = id): PolicyModel => ({ backend, id, apiModelId });
@@ -143,8 +143,13 @@ describe('proposal hash, fingerprint and diff (TL t/3553#5 cond 2)', () => {
   const c1 = { slot: 'defaults.gemini', from: 'a', to: 'b' };
   const c2 = { slot: 'debateTiers.basic.gemini', from: 'x', to: 'y' };
   it('the hash is order-independent and changes with any slot', () => {
-    expect(proposalHash([c1, c2])).toBe(proposalHash([c2, c1]));
-    expect(proposalHash([c1])).not.toBe(proposalHash([{ ...c1, to: 'c' }]));
+    const h = (changes: (typeof c1)[], models = {}) => proposalHash({ ...NO_MODEL_CHANGES, ...models, changes });
+    expect(h([c1, c2])).toBe(h([c2, c1]));
+    expect(h([c1])).not.toBe(h([{ ...c1, to: 'c' }]));
+    expect(h([], { addedIds: ['a', 'b'] })).toBe(h([], { addedIds: ['b', 'a'] }));
+    // Each list is hashed separately: the same id moving from added to removed is a different proposal.
+    expect(h([], { addedIds: ['a'] })).not.toBe(h([], { removedIds: ['a'] }));
+    expect(h([], { apiModelIdChanges: [{ id: 'a', from: 'x', to: 'y' }] })).not.toBe(h([], { labelChanges: [{ id: 'a', from: 'x', to: 'y' }] }));
   });
   it('the fingerprint is order-independent per backend', () => {
     expect(catalogFingerprint({ g: ['a', 'b'], c: ['x'] })).toBe(catalogFingerprint({ c: ['x'], g: ['b', 'a'] }));
@@ -220,5 +225,25 @@ describe('code-referenced pins (TL checklist e/271#12 items 1, 2, 9; SO e/271)',
     const registered = [m('claude', 'claude-sonnet-4-5')];
     const listed = new Map([['gemini', new Set<string>(['gemini-3.1-pro'])]]); // claude: probe or untouched
     expect(codeReferencedAbsent(['claude-sonnet-4-5', 'not-registered'], registered, listed)).toEqual([]);
+  });
+});
+
+describe('describeModelChanges (t/3005)', () => {
+  const e = (id: string, apiModelId = id, label = id) => ({ backend: 'claude', id, apiModelId, label });
+
+  it('a kept id whose apiModelId or label changes is listed', () => {
+    const c = describeModelChanges([e('claude-opus-4', 'claude-opus-4-20260101', 'Opus 4')], [e('claude-opus-4', 'claude-opus-4-20260601', 'Opus 4 (June)')], new Map());
+    expect(c.retargeted).toEqual([{ backend: 'claude', id: 'claude-opus-4', label: 'Opus 4 (June)', from: 'claude-opus-4-20260101', to: 'claude-opus-4-20260601' }]);
+    expect(c.relabelled).toEqual([{ backend: 'claude', id: 'claude-opus-4', apiModelId: 'claude-opus-4-20260601', from: 'Opus 4', to: 'Opus 4 (June)' }]);
+  });
+
+  it('gives each removal its reason', () => {
+    const before = [e('claude-opus-4'), e('claude-opus-3'), e('claude-instant')];
+    const listed = new Map([['claude', new Set(['claude-opus-4', 'claude-instant'])]]);
+    expect(describeModelChanges(before, [e('claude-opus-5')], listed).removed.map((m) => [m.id, m.reason, m.supersededBy])).toEqual([
+      ['claude-instant', 'filtered', undefined],
+      ['claude-opus-3', 'delisted', undefined],
+      ['claude-opus-4', 'superseded', 'claude-opus-5'],
+    ]);
   });
 });

@@ -91,7 +91,7 @@ describe('refresh-ai-models IPC handler (t/4161)', () => {
   });
 
   it('valid accept reaches refreshAIModels with the exact parsed shape, no coercion', async () => {
-    const proposal = { catalogFingerprint: 'sha256:a', hash: 'sha256:b', changes: [] };
+    const proposal = { catalogFingerprint: 'sha256:a', hash: 'sha256:b', changes: [], addedIds: [], removedIds: [], apiModelIdChanges: [], labelChanges: [] };
     const handler = getHandler('refresh-ai-models');
     const result = await handler({}, { accept: { proposal, approvedBy: 'Jane', reason: 'vendor rotation' } });
     expect(mockRefreshAIModels).toHaveBeenCalledWith({ accept: { proposal, approvedBy: 'Jane', reason: 'vendor rotation' } });
@@ -105,7 +105,7 @@ describe('refresh-ai-models IPC handler (t/4161)', () => {
   });
 
   it('an empty reason throws an ActionableError and refreshAIModels is never called', async () => {
-    const proposal = { catalogFingerprint: 'sha256:a', hash: 'sha256:b', changes: [] };
+    const proposal = { catalogFingerprint: 'sha256:a', hash: 'sha256:b', changes: [], addedIds: [], removedIds: [], apiModelIdChanges: [], labelChanges: [] };
     const handler = getHandler('refresh-ai-models');
     await expect(handler({}, { accept: { proposal, approvedBy: 'Jane', reason: '' } })).rejects.toThrow(ActionableError);
     expect(mockRefreshAIModels).not.toHaveBeenCalled();
@@ -156,7 +156,7 @@ describe('refresh-ai-models: no accept coerces to dryRun (t/4232, SO e/297#4 C6)
   });
 
   it('accept supplied: not coerced, no warn, forwarded as-is', async () => {
-    const proposal = { catalogFingerprint: 'sha256:a', hash: 'sha256:b', changes: [] };
+    const proposal = { catalogFingerprint: 'sha256:a', hash: 'sha256:b', changes: [], addedIds: [], removedIds: [], apiModelIdChanges: [], labelChanges: [] };
     const handler = getHandler('refresh-ai-models');
     const result = await handler({}, { accept: { proposal, approvedBy: 'Jane', reason: 'vendor rotation' } });
     expect(mockRefreshAIModels).toHaveBeenCalledWith({ accept: { proposal, approvedBy: 'Jane', reason: 'vendor rotation' } });

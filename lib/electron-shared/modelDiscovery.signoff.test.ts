@@ -133,7 +133,7 @@ describe('TL t/4031#2 adj. 1, as decided on t/4160: the accept is checked by pro
   it('a hand-edited `to` with a hash recomputed to match the edit is still refused: the lib re-derives the proposal', async () => {
     const proposal = await proposalFor(RETIRED);
     const changes = proposal.changes.map((c) => (c.slot === 'defaults.gemini' ? { ...c, to: 'gemini-2.5-pro' } : c));
-    const forged = { ...proposal, changes, hash: proposalHash(changes) }; // self-consistent, but not what the catalog proposes
+    const forged = { ...proposal, changes, hash: proposalHash({ ...proposal, changes }) }; // self-consistent, but not what the catalog proposes
     writes = 0;
     const r = await refreshAIModels(deps, { accept: accept({ proposal: forged }) });
     expect(r.refusal?.reason).toBe('proposal-changed');
@@ -141,9 +141,9 @@ describe('TL t/4031#2 adj. 1, as decided on t/4160: the accept is checked by pro
     expect(onDisk().signoffs).toBeUndefined();
   });
 
-  it('an unrelated catalog change after review still accepts (SO e/263#4), and the record shows both fingerprints', async () => {
+  it('a catalog change that alters nothing the accept writes still accepts, and the record shows both fingerprints', async () => {
     const proposal = await proposalFor(RETIRED);
-    geminiCatalog = [...RETIRED, 'gemini-3.9-flash-lite']; // a newer model in an unrelated family appears
+    geminiCatalog = [...RETIRED, 'gemini-2.0-pro']; // an older model curation discards: no write changes
     const r = await refreshAIModels(deps, { accept: accept({ proposal }) });
     expect(r.written).toBe(true);
     const rec = onDisk().signoffs[0] as SignoffRecord;

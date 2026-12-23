@@ -48,7 +48,10 @@ afterEach(() => { vi.unstubAllGlobals(); clearGlobalRecorder(); });
 
 describe('a listed model with no tier word (t/2968)', () => {
   it('is not drift: the refresh writes, keeps every such registered entry unchanged and proposes nothing', async () => {
-    const r = await refreshAIModels(deps);
+    const dry = await refreshAIModels(deps, { dryRun: true });
+    const r = dry.proposal!.addedIds.length + dry.proposal!.labelChanges.length === 0
+      ? await refreshAIModels(deps)
+      : await refreshAIModels(deps, { accept: { principal: 'host:test', proposal: dry.proposal!, approvedBy: 'CL', reason: 'r' } });
     expect(r.refusal).toBeUndefined();
     expect(r.written).toBe(true);
     expect(r.proposal?.changes).toEqual([]);

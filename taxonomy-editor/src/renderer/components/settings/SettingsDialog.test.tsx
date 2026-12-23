@@ -237,6 +237,83 @@ describe('SettingsDialog', () => {
     ],
   };
 
+  // ── t/3004: the preview of added, removed and relabelled models ───────────
+  const ref = (n: number, extra: Record<string, unknown> = {}) => ({ backend: 'gemini', id: 'm' + n, apiModelId: 'api-' + n, label: 'Model ' + n, ...extra });
+  const seven = (from: number) => Array.from({ length: 7 }, (_, i) => from + i);
+  const none = { added: [], removed: [], relabelled: [], retargeted: [], keptNotOnThisMachine: [] };
+  const additive = { catalogFingerprint: 'f', hash: 'h', changes: [], addedIds: [], removedIds: [] };
+  const dryRun = async (modelChanges: unknown) => {
+    const user = userEvent.setup();
+    mockApi.refreshAIModels.mockResolvedValueOnce({ ...cleanBackends, totalModels: 133, written: false, coerced: true, proposal: additive, modelChanges });
+    render(<SettingsDialog onClose={onClose} />);
+    await user.click(screen.getByText('Refresh Models'));
+    return user;
+  };
+
+  it('7 added and 7 removed: both lists, the true counts, never the registry total as new models (t/3004)', async () => {
+    await dryRun({ ...none, added: seven(1).map(n => ref(n)), removed: seven(20).map(n => ref(n, { reason: 'delisted' })) });
+    expect(await screen.findByText('7 models will be added, 7 removed')).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('heading', { name: 'Removed (7)' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Added (7)' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Model changes' })).toHaveAttribute('tabindex', '0');
+    expect(screen.getAllByText('no longer listed by the provider')).toHaveLength(7);
+    expect(screen.queryByText(/133 new/)).not.toBeInTheDocument();
+    expect(screen.getByText('Accept proposal')).toBeInTheDocument();
+  });
+
+  it('a removal-only refresh is shown, with the replacement as the reason (t/3004)', async () => {
+    await dryRun({ ...none, removed: [ref(1, { reason: 'superseded', supersededBy: 'api-9' })] });
+    expect(await screen.findByText('1 model will be removed')).toBeInTheDocument();
+    expect(screen.getByText('replaced by api-9')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Added/ })).not.toBeInTheDocument();
+  });
+
+  it('a kept name that would call a different model is listed and needs Accept (t/3005)', async () => {
+    await dryRun({ ...none, retargeted: [{ backend: 'gemini', id: 'm1', label: 'Model 1', from: 'api-old', to: 'api-new' }] });
+    expect(await screen.findByText('1 model name will point to a different model')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Same name, different model (1)' })).toBeInTheDocument();
+    expect(screen.getByText('Accept proposal')).toBeInTheDocument();
+  });
+
+  const pruned = [{ chain: 'gemini-3.5-flash', removed: ['m2'] }];
+  const also = 'Accepting also changes these fallback chains: gemini-3.5-flash (m2 removed)';
+  const slotChange = { slot: 'defaults.gemini', from: 'a', to: 'b', family: 'f', reason: 'vendor-absent' as const };
+  it.each([
+    ['a clean dry run', { coerced: true, proposal: additive }],
+    ['proposal-required', { coerced: true, refusal: { reason: 'proposal-required', proposal: { ...additive, changes: [slotChange] } } }],
+    ['proposal-changed', { refusal: { reason: 'proposal-changed', accepted: additive, recomputed: additive, diff: { added: [], removed: [], changed: [] } } }],
+  ])('%s: the fallback-chain entries an accept drops are shown above Accept (t/3004)', async (_name, extra) => {
+    const user = userEvent.setup();
+    mockApi.refreshAIModels.mockResolvedValueOnce({ ...cleanBackends, totalModels: 133, written: false, modelChanges: { ...none, removed: [ref(1, { reason: 'delisted' })] }, prunedChains: pruned, ...extra });
+    render(<SettingsDialog onClose={onClose} />);
+    await user.click(screen.getByText('Refresh Models'));
+    const line = await screen.findByText(also);
+    expect(line.compareDocumentPosition(screen.getByText('Accept proposal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('no changes: says so and offers no Accept (t/3004)', async () => {
+    await dryRun(none);
+    expect(await screen.findByText('Checked: no changes. 133 models.')).toBeInTheDocument();
+    expect(screen.queryByText('Accept proposal')).not.toBeInTheDocument();
+  });
+
+  it('keeps the typed name and reason when the proposal changed, and after Accept says what was saved (t/3004)', async () => {
+    const changes = { ...none, added: [ref(1)] };
+    const user = await dryRun(changes);
+    await user.type(await screen.findByPlaceholderText('Your name'), 'A Person');
+    await user.type(screen.getByPlaceholderText('Why this change is correct'), 'because');
+    mockApi.refreshAIModels.mockResolvedValueOnce({ ...cleanBackends, totalModels: 133, written: false, modelChanges: { ...none, added: [ref(2)] },
+      refusal: { reason: 'proposal-changed', accepted: additive, recomputed: additive, diff: { added: [], removed: [], changed: [] } } });
+    await user.click(screen.getByText('Accept proposal'));
+    expect(await screen.findByText('proposal-changed')).toBeInTheDocument();
+    expect(screen.getByText('api-2')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Your name')).toHaveValue('A Person');
+    expect(screen.getByPlaceholderText('Why this change is correct')).toHaveValue('because');
+    mockApi.refreshAIModels.mockResolvedValueOnce({ ...cleanBackends, totalModels: 134, written: true, modelChanges: { ...none, added: [ref(2)] } });
+    await user.click(screen.getByText('Accept proposal'));
+    expect(await screen.findByText('Saved: 1 added. 134 models.')).toBeInTheDocument();
+  });
+
   it('proposal-required: shows the proposed change and Accept sends the exact proposal, typed name and reason (t/4163)', async () => {
     const user = userEvent.setup();
     mockApi.refreshAIModels.mockResolvedValueOnce({
@@ -377,7 +454,7 @@ describe('SettingsDialog', () => {
     render(<SettingsDialog onClose={onClose} />);
     await user.click(screen.getByText('Refresh Models'));
 
-    expect(await screen.findByText(/no changes needed/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Checked: no changes/i)).toBeInTheDocument();
     expect(screen.queryByText(/refused the write/i)).not.toBeInTheDocument();
     expect(screen.queryByText('Accept proposal')).not.toBeInTheDocument();
   });
@@ -392,7 +469,7 @@ describe('SettingsDialog', () => {
     render(<SettingsDialog onClose={onClose} />);
     await user.click(screen.getByText('Refresh Models'));
 
-    expect(await screen.findByText(/9 new models found; accept to add them/i)).toBeInTheDocument();
+    expect(await screen.findByText(/There are model changes to accept/i)).toBeInTheDocument();
 
     mockApi.refreshAIModels.mockResolvedValueOnce({ ...cleanBackends, totalModels: 9, written: true });
     await user.type(screen.getByPlaceholderText('Your name'), 'Jeffrey Snover');
@@ -414,7 +491,7 @@ describe('SettingsDialog', () => {
     render(<SettingsDialog onClose={onClose} />);
     await user.click(screen.getByText('Refresh Models'));
 
-    expect(await screen.findByText(/9 new models found; accept to add them/i)).toBeInTheDocument();
+    expect(await screen.findByText(/There are model changes to accept/i)).toBeInTheDocument();
     expect(screen.getByText(/isn't available in the web app/i)).toBeInTheDocument();
     expect(screen.queryByText('Accept proposal')).not.toBeInTheDocument();
   });
