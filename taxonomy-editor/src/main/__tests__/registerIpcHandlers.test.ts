@@ -34,6 +34,7 @@ vi.mock('../ipc/opedHandlers.js', () => ({ registerOpEdHandlers: h.spy('oped') }
 vi.mock('../ipc/briefExportHandlers.js', () => ({ registerBriefExportHandlers: h.spy('briefExport') }));
 vi.mock('../ipc/inquiryHandlers.js', () => ({ registerInquiryHandlers: h.spy('inquiry') }));
 vi.mock('../ipc/debateLeadImageHandler.js', () => ({ registerDebateLeadImageHandler: h.spy('debateLeadImage') })); // t/2249
+vi.mock('../ipc/topicHandlers.js', () => ({ registerTopicHandlers: h.spy('topic') })); // t/3047
 
 import { registerIpcHandlers } from '../ipcHandlers.js';
 
@@ -44,7 +45,7 @@ describe('registerIpcHandlers(ctx)', () => {
     registerIpcHandlers(BUILTIN_AI_CONTEXT);
     expect(h.state.calls.map(c => c.group).sort()).toEqual([
       'ai', 'apiKey', 'briefExport', 'chat', 'community', 'dataRepo', 'debate', 'debateLeadImage', 'debateRoundTitles', 'entity', 'flightRecorder', 'inquiry',
-      'mention', 'ollama', 'oped', 'organization', 'prefs', 'source', 'system', 'taxonomy',
+      'mention', 'ollama', 'oped', 'organization', 'prefs', 'source', 'system', 'taxonomy', 'topic',
     ]);
   });
 
