@@ -165,6 +165,39 @@ process.stdin.once('data', () => {
         @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -match '46170' }) | Should -BeNullOrEmpty
     }
 
+    It 'with the wrapper log unwritable <Case>, the real run still reaches the timeout ping and it names the worktree' -ForEach @(
+        @{ Case = 'after start'; BothLogs = $false }
+        @{ Case = 'and the per-run log too'; BothLogs = $true }
+    ) {
+        $s = New-SweepRepo
+        if ($BothLogs) { Set-Content -Path (Join-Path $s.Repo '.git/worktree-sweep') -Value 'a file where the log folder should be' }
+        # the wrapper's REAL Log, pointed at a directory: every append fails
+        $log = $TestDrive
+        $script:LogError = $null
+        $f = $script:Ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Log' }, $true)
+        . ([scriptblock]::Create($f.Extent.Text))
+        $script:realRun = (Get-Command Invoke-SweepRun).ScriptBlock
+        Mock Invoke-SweepRun { & $script:realRun -Dir $Dir -TimeoutSeconds 20 }
+        # 900: a sweep budget of 600 s, so the removal is not deferred
+        Invoke-SweepAndReport -Dir $s.Repo -TimeoutSeconds 900 | Should -Be 1
+        $script:LogError | Should -Not -BeNullOrEmpty
+        $script:Pings.Count | Should -Be 1
+        $script:Pings[0] | Should -Match 'Last removal started: "sweep-landed-worktrees: removing \S+slow \(slow\)"'
+    }
+
+    It 'the last removal is named even when many later lines push it out of the tail, and an unknown one is said to be unknown' {
+        $out = @('sweep-landed-worktrees: removing /x/first (first)', 'sweep-landed-worktrees: removing /x/last (last)') + @(1..40 | ForEach-Object { "stderr noise $_" })
+        (Get-SweepTimeoutText 9 $out 'x') | Should -Match 'Last removal started: "sweep-landed-worktrees: removing /x/last \(last\)"'
+        (Get-SweepTimeoutText 9 @('nothing') 'x') | Should -Match 'is UNKNOWN'
+    }
+
+    It 'a genuine termination and query failure is reported as not confirmed' -Skip:(-not $IsWindows) {
+        Add-SweepJobType
+        $r = Stop-SweepJob ([IntPtr]::new(0x7FFFFFF0))
+        $r.Confirmed | Should -BeFalse
+        $r.Text | Should -Match 'MAY STILL BE RUNNING.*count could not be read.*TerminateJobObject failed, Win32 error \d+'
+    }
+
     It 'Invoke-SweepAndReport sends the timeout ping and returns 1' {
         $s = New-SweepRepo
         Mock Invoke-SweepRun { [pscustomobject]@{ Out = @('sweep-landed-worktrees: removing /x/slow (slow)'); Code = 124; TimedOut = $true } }

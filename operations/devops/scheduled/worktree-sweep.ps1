@@ -26,7 +26,12 @@ $wt = Join-Path $repo '.worktrees\main-tools'
 $log = Join-Path $env:LOCALAPPDATA 'aitriad\worktree-sweep.log'
 $sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9' # DevOps Worker's id, as the drift task does: chat refuses a send to yourself
 $lead = 'cad2074a-520d-414b-a665-d505a9d24de5'   # DevOps Lead
-function Log([string]$m) { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
+# t/2986#16: Log NEVER throws. A wrapper log that became unwritable made the timeout path and its catch both throw, so no ping was attempted.
+$script:LogError = $null
+function Log([string]$m) {
+    try { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) -ErrorAction Stop }
+    catch { $script:LogError = $_.Exception.Message; [Console]::Error.WriteLine("WARN: the wrapper log $log could not be written ($($_.Exception.Message)): $m") }
+}
 # t/1753 (Lead p/233#894): the stages before the work are BOUNDED. A git call that stalls (12-09: runs that never reported, 5 to 10 min lost before node started, ended by the task's
 # 20 min limit without a trace) is killed WITH its child processes after min(GitStageTimeoutSeconds, what is left of PreNodeBudgetSeconds), and the run STOPS with an ERROR and the failure ping;
 # a timed-out fetch is NOT retried (retries stay for the quick 'cannot lock ref' and DNS failures). Every bounded call logs one 'stage' line with its elapsed seconds. The budgets are
@@ -438,9 +443,12 @@ function Invoke-SweepRun {
 }
 function Get-SweepTimeoutText([int]$TimeoutSeconds, [string[]]$Output, [string]$Termination) {
     if (-not $Termination) { $Termination = 'whether all its processes ended was NOT verified' }
-    "Worktree sweep (automated, t/9, removal mode) TIMED OUT after $TimeoutSeconds s and was told to stop: $Termination. A removal may be HALF DONE (t/2986): the last 'removing' line below, or in <git common dir>\worktree-sweep\<date>.log, names the worktree; do not run git inside it. This ping does not establish how many worktrees were removed.`n`n``````text`n" + ((@($Output) | Select-Object -Last 15) -join "`n") + "`n``````"
+    $removing = @($Output | Where-Object { $_ -match '^sweep-landed-worktrees: removing ' }) | Select-Object -Last 1
+    $last = if ($removing) { "Last removal started: `"$removing`"." } else { 'No removal line was captured, so which worktree was being removed, if any, is UNKNOWN.' }
+    "Worktree sweep (automated, t/9, removal mode) TIMED OUT after $TimeoutSeconds s and was told to stop: $Termination. A removal may be HALF DONE (t/2986): $last The per-run log is <git common dir>\worktree-sweep\<date>.log. Do not run git inside that worktree. This ping does not establish how many worktrees were removed.`n`n``````text`n" + ((@($Output) | Select-Object -Last 15) -join "`n") + "`n``````"
 }
 function Ping([string]$body) {
+    if ($script:LogError) { $body += "`n`nThe wrapper log could not be written ($script:LogError), so this ping may be the only record." }
     try {
         $a = @{ sender = $sender; to = $lead; body = $body } | ConvertTo-Json -Compress
         $rpc = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = @{ name = 'app_run'; arguments = @{ app = 'chat'; command = 'send'; args = @($a) } } } | ConvertTo-Json -Depth 6 -Compress
