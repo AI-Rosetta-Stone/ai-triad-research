@@ -1063,7 +1063,7 @@ function buildProposal(authoritative: readonly Listing[], changes: Proposal['cha
   const bound = { changes, ...proposedModels(modelChanges) };
   return {
     catalogFingerprint: catalogFingerprint(Object.fromEntries(authoritative.map(d => [d.backend, d.models.map(m => m.id)]))),
-    hash: proposalHash(bound),
+    hash: proposalHash(bound, modelChanges.added),
     ...bound,
   };
 }
@@ -1088,7 +1088,7 @@ function writeAccepted(
   const proposal = result.proposal!;
   const accepted = accept.proposal;
   // The accepted lists are rehashed too: a client can't send one hash and different lists into the sign-off.
-  if (accepted.hash !== proposal.hash || proposalHash(accepted) !== accepted.hash) {
+  if (accepted.hash !== proposal.hash || proposalHash(accepted, result.modelChanges!.added) !== accepted.hash) {
     return refuse(result, { reason: 'proposal-changed', accepted, recomputed: proposal, diff: diffProposals(accepted.changes, proposal.changes) });
   }
   const unresolved = proposal.changes.filter(c => c.to === null).map(c => c.slot);

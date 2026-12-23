@@ -16,6 +16,7 @@ vi.mock('fs', () => ({
 }));
 
 import { refreshAIModels, type RefreshAccept, type RefreshResult } from './modelDiscovery.js';
+import { proposalHash } from './refreshPolicy.js';
 
 /** A family name per number, with no digit in it: `fam1` would read as family `fam`, version 1. */
 const fam = (n: number) => `fam-${String.fromCharCode(96 + n)}`;
@@ -146,5 +147,15 @@ describe('t/3005: the result lists what changes, and the accept is bound to it',
     expect(done.written).toBe(true);
     expect(done.prunedChains).toEqual(pruned);
     expect(onDisk().fallbackChains['groq-fam-l-2.0']).toEqual(['groq-fam-m-2.0']);
+  });
+
+  it('the hash covers each added entry's apiModelId and label, not only its id', async () => {
+    const dry = await refreshAIModels(deps, { dryRun: true });
+    const [first] = dry.modelChanges!.added;
+    const bound = (added: NonNullable<RefreshResult['modelChanges']>['added']) => proposalHash(dry.proposal!, added);
+    const rest = dry.modelChanges!.added.slice(1);
+    expect(bound(dry.modelChanges!.added)).toBe(dry.proposal!.hash);
+    expect(bound([{ ...first, apiModelId: `${first.apiModelId}-0901` }, ...rest])).not.toBe(dry.proposal!.hash);
+    expect(bound([{ ...first, label: 'Other' }, ...rest])).not.toBe(dry.proposal!.hash);
   });
 });
