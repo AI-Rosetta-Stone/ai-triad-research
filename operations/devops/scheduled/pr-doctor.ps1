@@ -379,7 +379,8 @@ function Save-LastGood {
     $h = Invoke-GitBounded -Dir $Dir -GitArgs @('rev-parse', 'HEAD') -Stage 'record rev-parse'
     $head = [string](@($h.Out) | Select-Object -First 1)
     if ($h.Code -ne 0 -or $head -notmatch '^[0-9a-f]{40}$') { Log ('WARN: the last-good record was NOT updated (rev-parse HEAD exit {0}); a later fetch failure falls back only to the older record, while it is under 6 h old' -f $h.Code); return }
-    @{ head = $head; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath $Path
+    try { @{ head = $head; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath $Path }
+    catch { Log ('WARN: the last-good record was NOT written ({0}); a later fetch failure falls back only to an older record, while it is under 6 h old' -f $_.Exception.Message.Split([char]10)[0]) }
 }
 # Returns @{ Head; AgeMinutes } for a checkout that may run, else throws naming why it may not.
 function Get-LastGoodCheckout {

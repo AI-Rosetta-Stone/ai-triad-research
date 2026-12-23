@@ -375,6 +375,14 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fail
         $rec.head | Should -Be (Invoke-Git $script:F.Repo @('rev-parse', 'origin/main'))
         ((Get-Date).ToUniversalTime() - ([datetime]$rec.at).ToUniversalTime()).TotalMinutes | Should -BeLessThan 5
     }
+    It 'a record that cannot be written is a WARN and never cancels a sweep that fetched fine' {
+        $rec = Join-Path $script:F.Base 'pr-doctor-last-good.json'
+        Remove-Item -LiteralPath $rec; New-Item -ItemType Directory -Path $rec | Out-Null
+        $r = Invoke-Tick $script:F $script:S
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Match 'WARN: the last-good record was NOT written'
+        $r.Log | Should -Match 'sweep: ARGS'
+    }
     It 'a connection failure with a fresh copy runs the sweep, WARNs the commit and age, and records it as old code, not clean' {
         Set-Remote $script:F $script:Refused
         $r = Invoke-Tick $script:F $script:S
