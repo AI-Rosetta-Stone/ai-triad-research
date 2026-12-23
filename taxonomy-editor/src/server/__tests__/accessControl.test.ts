@@ -523,3 +523,29 @@ describe('invalidRouteParam (t/810)', () => {
     expect(invalidRouteParam('/api/taxonomy/:pov', '/api/taxonomy/ACC')).toBe('pov'); // uppercase not allowed
   });
 });
+
+describe('invalidRouteParam: a URL source id (t/2835)', () => {
+  const url = 'https://arxiv.org/abs/2602.21012v1';
+  const MAPPED = [
+    ['/api/source-card/:docId', 'docId'],
+    ['/api/summaries/:docId', 'docId'],
+    ['/api/snapshots/:sourceId', 'sourceId'],
+    ['/api/source-documents/:docId', 'docId'],
+    ['/api/source-documents/:docId/file', 'docId'],
+  ] as const;
+  const at = (route: string, value: string): string => route.replace(/:[A-Za-z]+/, () => encodeURIComponent(value));
+
+  it.each(MAPPED)('%s accepts an http(s) URL and still refuses traversal', (route, name) => {
+    expect(invalidRouteParam(route, at(route, url))).toBeNull();
+    expect(invalidRouteParam(route, at(route, 'HTTP://example.org/a?b=1'))).toBeNull();
+    for (const bad of ['..', '../etc', 'a/b', 'ftp://example.org/x', 'file:///etc/passwd', 'https:/one-slash', 'https://h/a\\b', 'https://h/a\u0000b', 'https://h/a\nb', 'https://h/' + 'a'.repeat(2000)]) {
+      expect(invalidRouteParam(route, at(route, bad)), JSON.stringify(bad.slice(0, 40))).toBe(name);
+    }
+  });
+
+  it('every other route stays strict', () => {
+    for (const route of ['/api/documents/:docId/evidence', '/api/debates/:id', '/api/community/:type/:id']) {
+      expect(invalidRouteParam(route, route.replace(/:type/, 'chats').replace(/:[A-Za-z]+/, () => encodeURIComponent(url)))).not.toBeNull();
+    }
+  });
+});
