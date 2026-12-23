@@ -1480,6 +1480,9 @@ jobs:
   # totals to the job summary. It is the baseline t/2805 (B3) sorts from; t/2811 (B6) promotes or
   # folds this job in after phase 3 A. Skips on merge_group by design (t/2801#1). The test steps
   # exit 0 on test failures BY DESIGN — this job measures, it does not gate.
+  # t/2801: the Pester leg is 8-way duration-balanced sharded (ShardBalancer, the t/4095 shape,
+  # mirroring test-powershell): a single process over all 263 files exceeded the ~22-min job limit
+  # and was cancelled (run 51097810988, head 03ea43c63). The vitest leg runs on shard 1 only.
   count-tests-no-data:
     needs: [changes]
     if: >-
@@ -1487,6 +1490,10 @@ jobs:
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || needs.changes.outputs.powershell == 'true' || needs.changes.outputs.electron == 'true')
     timeout-minutes: 60
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       # The data root is a fixture pack, never the real AI data: this job has no data checkout.
       # Both runtimes resolve AI_TRIAD_DATA_ROOT first (t/2800#5), so tests that read data through
@@ -1558,13 +1565,47 @@ jobs:
         # Counting mode: the step exits 0 on test failures (that IS the measurement) and fails only
         # when Pester returns no result object at all (a broken run, not a counted result). No
         # flake rerun here: the count is the raw first-run picture t/2805 (B3) sorts from.
+        # t/2801: 8-way duration-balanced sharding (ShardBalancer, the t/4095 shape) — every shard
+        # job computes the FULL assignment and validates union-equals-all BEFORE selecting its slice,
+        # exactly as test-powershell does, so a slicing bug is caught by whichever shard would
+        # otherwise silently run a wrong/incomplete set.
         timeout-minutes: 40
         shell: pwsh
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARD_TOTAL: '8'  # must equal the matrix length above (checked against MATRIX_JOB_TOTAL)
+          MATRIX_JOB_TOTAL: ${{ strategy.job-total }}
         run: |
           . ./operations/devops/Get-PesterExcludePaths.ps1  # single source of truth (t/3010)
-          Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop
+          . ./operations/devops/ShardBalancer.ps1           # t/4095: duration-balanced LPT bin-pack
+          Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop  # t/885: never a newer preinstalled Pester (Pester 6.x fails every test, t/859)
+          # SHARD_TOTAL above the matrix length would assign files to shards no job runs; below it, a
+          # shard selects an empty slice. Fail either way.
+          $shard = [int]$env:SHARD; $shardTotal = [int]$env:SHARD_TOTAL
+          if ($shardTotal -ne [int]$env:MATRIX_JOB_TOTAL) {
+            Write-Host "::error::count-tests-no-data: SHARD_TOTAL=$shardTotal but the matrix runs $($env:MATRIX_JOB_TOTAL) shard jobs -- files assigned to a missing shard would never run. Set SHARD_TOTAL to the matrix length in ci.yml."
+            exit 1
+          }
+          $allTests = @(Get-ChildItem ./tests -Recurse -Filter *.Tests.ps1 | Sort-Object FullName)
+          $repoRoot = (Get-Location).Path
+          $allPaths = @($allTests | ForEach-Object { $_.FullName.Substring($repoRoot.Length + 1) -replace '\\', '/' })
+          $durationsRaw = Get-Content -Raw -LiteralPath './operations/devops/test-powershell-shard-durations.json' | ConvertFrom-Json
+          $durations = @{}
+          foreach ($prop in $durationsRaw.PSObject.Properties) { $durations[$prop.Name] = [double]$prop.Value }
+          $assignment = Get-ShardAssignment -Files $allPaths -Durations $durations -ShardTotal $shardTotal
+          $coverage = Test-ShardAssignmentCoverage -Files $allPaths -Shards $assignment.Shards
+          if (-not $coverage.IsValid) {
+            Write-Host "::error::count-tests-no-data shard assignment coverage check FAILED -- Missing=$($coverage.Missing.Count) Duplicated=$($coverage.Duplicated.Count) Extra=$($coverage.Extra.Count). Missing: $($coverage.Missing -join '; '). Duplicated: $($coverage.Duplicated -join '; '). Extra: $($coverage.Extra -join '; ')"
+            exit 1
+          }
+          $myRelPaths = @($assignment.Shards[$shard - 1])
+          $pathToFull = @{}
+          foreach ($t in $allTests) { $pathToFull[$t.FullName.Substring($repoRoot.Length + 1) -replace '\\', '/'] = $t.FullName }
+          $mine = @($myRelPaths | ForEach-Object { $pathToFull[$_] })
+          Write-Host "::notice::count-tests-no-data shard $shard/$shardTotal — running $($mine.Count) of $($allTests.Count) test files (duration-balanced, t/4095)"
+          if ($mine.Count -eq 0) { Write-Host "::error::count-tests-no-data: shard $shard matched 0 test files (slicing bug) — failing safe."; exit 1 }
           $config = New-PesterConfiguration
-          $config.Run.Path = @(Get-ChildItem ./tests -Recurse -Filter *.Tests.ps1 | Sort-Object FullName | ForEach-Object { $_.FullName })
+          $config.Run.Path = $mine
           $config.Run.ExcludePath = Get-PesterExcludePaths
           $config.Output.Verbosity = 'Detailed'
           $config.Run.Exit = $false
@@ -1576,7 +1617,7 @@ jobs:
           }
           $root = (Get-Location).Path
           $summary = @()
-          $summary += "### Pester without AI data (t/2801 B0; data root = fixture pack-b)"
+          $summary += "### Pester without AI data (t/2801 B0; shard $shard/$shardTotal; data root = fixture pack-b)"
           $summary += ""
           $summary += "- Totals: Passed=$($r.PassedCount) Failed=$($r.FailedCount) Skipped=$($r.SkippedCount) Total=$($r.TotalCount) Result=$($r.Result) FailedContainers=$($r.FailedContainersCount) Duration=$([math]::Round($r.Duration.TotalSeconds, 1))s"
           $summary += ""
@@ -1621,7 +1662,9 @@ jobs:
       - name: Count vitest results without AI data
         # Counting mode: exit 0 on test failures by design (see the Pester step above). The json
         # reporter's file is parsed by the summary step below; if vitest dies before writing it,
-        # the summary step warns rather than hiding the gap.
+        # the summary step warns rather than hiding the gap. One leg only (shard 1): the vitest
+        # suite is not sharded here, so 8 legs would 8x the same work for one count.
+        if: matrix.shard == 1
         timeout-minutes: 25
         shell: bash
         run: |
@@ -1634,7 +1677,7 @@ jobs:
           exit 0
 
       - name: Publish vitest counts to the job summary
-        if: always()
+        if: always() && matrix.shard == 1
         shell: pwsh
         run: |
           $path = "$env:RUNNER_TEMP/vitest-count.json"
