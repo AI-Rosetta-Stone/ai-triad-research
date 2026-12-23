@@ -9,8 +9,8 @@
 // a problem; the verdict is ok only when all six conditions hold.
 //
 // Conditions (each a decision site, named in the tests):
-//   C1 tests missing or < 4      (the file defines 4 tests; fewer means discovery broke)
-//   C2 pass  missing or < 4      (every test must actually run and pass)
+//   C1 tests missing or < 10     (the file defines 10 tests; fewer means discovery broke)
+//   C2 pass  missing or < 10     (every test must actually run and pass)
 //   C3 fail  missing or != 0     (a failing test must fail the step)
 //   C4 cancelled missing or != 0 (a cancelled test must fail the step)
 //   C5 skipped missing or != 0   (a skipped test must fail the step)
@@ -20,7 +20,8 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const FIELDS = Object.freeze(['tests', 'pass', 'fail', 'cancelled', 'skipped', 'todo']);
-export const EXPECTED = Object.freeze({ tests: 4, pass: 4, fail: 0, cancelled: 0, skipped: 0, todo: 0 });
+// t/2925: the webhook test file defines 10 tests (4 original + 6 job-id refusal cases); EXPECTED follows the file.
+export const EXPECTED = Object.freeze({ tests: 10, pass: 10, fail: 0, cancelled: 0, skipped: 0, todo: 0 });
 
 /** PURE. Parse a node --test TAP/summary text into counts; every field is a number or null when absent/unparseable. */
 export function parseSummary(text) {

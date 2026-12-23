@@ -154,6 +154,11 @@ app.http('github-webhook', {
     if (!runId || !jobId) {
       return { status: 400, body: 'Missing run_id or job id' };
     }
+    // t/2925 (Security p/249#398): the job id becomes part of an Azure resource name; GitHub sends a number, so only a positive safe integer passes.
+    if (!Number.isSafeInteger(jobId) || jobId <= 0) {
+      context.warn(`Refused job id that is not a positive safe integer (type ${typeof jobId})`);
+      return { status: 400, body: 'Invalid job id' };
+    }
 
     if (action === 'queued') {
       context.log(`Job queued: job_id=${jobId}, run_id=${runId}, labels=${labels.join(',')}`);

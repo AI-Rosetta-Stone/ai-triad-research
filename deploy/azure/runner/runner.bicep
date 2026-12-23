@@ -189,12 +189,24 @@ resource aciRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' 
   }
 }
 
-// ── RBAC: Function → Key Vault Secrets User (read KV references) ──
+// ── RBAC: Function → Key Vault Secrets User at SECRET scope (read KV references) ──
 var kvSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
 
-resource kvRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enabled) {
-  scope: keyVault
-  name: guid(keyVault.id, functionApp.id, kvSecretsUserRoleId)
+// t/2833 (Security, t/2827 ruling): the role is assigned at SECRET scope, one assignment per secret the function reads, never at vault scope.
+// Key Vault Secrets User on the shared vault would let a public, HMAC-only function read every secret in it.
+resource kvPatRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enabled) {
+  scope: patSecret
+  name: guid(patSecret.id, functionApp.id, kvSecretsUserRoleId)
+  properties: {
+    principalId: functionApp!.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', kvSecretsUserRoleId)
+  }
+}
+
+resource kvWebhookRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enabled) {
+  scope: webhookSecretKv
+  name: guid(webhookSecretKv.id, functionApp.id, kvSecretsUserRoleId)
   properties: {
     principalId: functionApp!.identity.principalId
     principalType: 'ServicePrincipal'
