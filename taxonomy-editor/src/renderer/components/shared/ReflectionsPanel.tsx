@@ -859,8 +859,8 @@ function EditCard({ edit, pover, editIndex }: {
   const [fixing, setFixing] = useState(false);
   // Integrity failures (e.g. dangling CONVERGES_WITH edges) are auto-fixable via "Fix it".
   const isIntegrityError = !!applyError && applyError.startsWith('Integrity check failed');
-  const [regeneratePhrases, setRegeneratePhrases] = useState(false);
-  const showRegenerateToggle = !resolved && (edit.edit_type === 'revise' || edit.edit_type === 'qualify');
+  const [regeneratePhrases, setRegeneratePhrases] = useState(true); // t/3014 (PI): on by default
+  const showRegenerateToggle = !resolved && ['revise', 'qualify'].includes(edit.edit_type);
   const [plainPreview, setPlainPreview] = useState<string | null>(null);
   const [plainLoading, setPlainLoading] = useState(false);
   const [plainError, setPlainError] = useState(false);
@@ -924,7 +924,7 @@ function EditCard({ edit, pover, editIndex }: {
   const handleReset = () => {
     setEditedLabel(edit.proposed_label);
     setEditedDescription(edit.proposed_description);
-    setRegeneratePhrases(false);
+    setRegeneratePhrases(true);
   };
 
   const handleCancel = () => {
@@ -987,7 +987,7 @@ function EditCard({ edit, pover, editIndex }: {
         applyReflectionEdit={applyReflectionEdit}
         editedLabel={editedLabel}
         editedDescription={editedDescription}
-        regeneratePhrases={regeneratePhrases}
+        regeneratePhrases={showRegenerateToggle && regeneratePhrases}
         pover={pover}
         editIndex={editIndex}
         handleReset={handleReset}
