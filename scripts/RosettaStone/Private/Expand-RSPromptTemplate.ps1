@@ -77,9 +77,26 @@ function Assert-RSPromptSlot {
     }
 }
 
+function Get-RSPromptDerivedValue {
+    # The text of a 'derived' slot the pack does not supply, built from the manifest. Never nothing: a slot with no way to build it is refused (t/2744#11).
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([object[]]$Camps, [System.Collections.IDictionary]$Definition, [string]$Id, [string]$Key, [string]$PromptName)
+    $Styles = if ($Definition.Contains('neutralStyle')) { $Definition['neutralStyle'] } else { $null }
+    $Style = if ($Styles -is [string]) { $Styles } elseif ($Key -and $Styles -is [System.Collections.IDictionary] -and $Styles.Contains($Key)) { [string]$Styles[$Key] } else { $null }
+    if ($Style -ceq 'camp-description') {
+        $Camp = $Camps | Where-Object { [string]$_['key'] -ceq $Key } | Select-Object -First 1
+        if ($Camp -and -not [string]::IsNullOrWhiteSpace([string]$Camp['description'])) { return [string]$Camp['description'] }
+    }
+    elseif ($Style -and $script:RSPromptListStyles.ContainsKey($Style)) {
+        return ((@($Camps | ForEach-Object { & $script:RSPromptListStyles[$Style] $_ })) -join "`n")
+    }
+    Stop-RSPromptTemplate -Code 'template_required_slot_missing' -Problem "The topic's wording has no value for slot '$Id', and none can be derived from the manifest." -PromptName $PromptName
+}
+
 function Get-RSPromptCampField {
     [CmdletBinding()]
-    param($Camp, [int]$Index, [string]$Field, $Wording, $Registry, [string]$Rest, [string]$PromptName, [string]$Token)
+    param($Camp, [int]$Index, [string]$Field, $Wording, $Registry, [string]$Rest, [string]$PromptName, [string]$Token, [object[]]$Camps)
     switch ($Field) {
         'key' { return [string]$Camp['key'] }
         'label' { return [string]$Camp['label'] }
@@ -90,8 +107,9 @@ function Get-RSPromptCampField {
             if (-not $Rest -or -not $Registry.ContainsKey($Rest) -or $Registry[$Rest]['kind'] -ne 'byKey') { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown camp slot in $Token." -PromptName $PromptName }
             Assert-RSPromptSlot -Definition $Registry[$Rest] -PromptName $PromptName -Token $Token
             $V = if ($Wording -and $Wording.ContainsKey($Rest) -and $Wording[$Rest] -is [System.Collections.IDictionary] -and $Wording[$Rest].Contains($Camp['key']) -and $Wording[$Rest][$Camp['key']] -is [string]) { $Wording[$Rest][$Camp['key']] } else { $null }
-            if ($null -eq $V) { return '' }
-            return $V
+            if ($null -ne $V) { return $V }
+            if ($Registry[$Rest]['ifAbsent'] -eq 'derived') { return (Get-RSPromptDerivedValue -Camps $Camps -Definition $Registry[$Rest] -Id $Rest -Key ([string]$Camp['key']) -PromptName $PromptName) }
+            return ''
         }
         default { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown camp field '$Field' in $Token." -PromptName $PromptName }
     }
@@ -107,11 +125,12 @@ function Expand-RSPromptTemplate {
         A value that is inserted is never rescanned for tokens. A reserved token with an unknown slot, style or separator throws an ActionableError whose
         Exception.Data['TemplateCode'] is 'template_unknown_token'; a required slot the pack does not supply throws 'template_required_slot_missing'.
         An absent slot follows the registry's ifAbsent: 'omit' (a token alone on its line removes the line; an inline token is empty, with one WARN) or
-        'neutral' (the camp list built from the manifest in the registry's neutralStyle).
+        'derived' (built from the manifest in the registry's neutralStyle, a camp list style or 'camp-description', one for the slot or one per key;
+        with no usable style, or a camp with no description, the template is refused with 'template_required_slot_missing'; never empty, t/2744#11).
     .PARAMETER Context
         @{ name; domainPhrase; camps = @(@{ key; label; prefix; description }); wording = @{ slotId = value } }. The camps are in manifest order; a prefix has no hyphen.
     .PARAMETER Registry
-        @{ slotId = @{ kind = 'text'|'list'|'byKey'|'records'; ifAbsent = 'omit'|'neutral'; neutralStyle; required; promptInput } } (from wording.slots.json). A template reads only a slot with promptInput = $true.
+        @{ slotId = @{ kind = 'text'|'list'|'byKey'|'records'; ifAbsent = 'omit'|'derived'; neutralStyle; required; promptInput } } (from wording.slots.json). A template reads only a slot with promptInput = $true.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -154,7 +173,7 @@ function Expand-RSPromptTemplate {
 
     $CampField = { param($Body, $Camp, $Index)
         Invoke-RSRegexReplace -Text $Body -Pattern '\{\{CAMP:([A-Za-z0-9_.-]+)(?::([A-Za-z0-9_.-]+))?\}\}' -Evaluator {
-            param($M) Get-RSPromptCampField -Camp $Camp -Index $Index -Field $M.Groups[1].Value -Rest $M.Groups[2].Value -Wording $Wording -Registry $Registry -PromptName $PromptName -Token $M.Value
+            param($M) Get-RSPromptCampField -Camp $Camp -Index $Index -Field $M.Groups[1].Value -Rest $M.Groups[2].Value -Wording $Wording -Registry $Registry -PromptName $PromptName -Token $M.Value -Camps $Camps
         }
     }
     $Blocks = {
@@ -214,9 +233,7 @@ function Expand-RSPromptTemplate {
                 }
                 if ($null -ne $Have) { return $Have }
                 if ($Def.ContainsKey('required') -and $Def['required']) { Stop-RSPromptTemplate -Code 'template_required_slot_missing' -Problem "The topic's wording has no value for required slot '$Id'." -PromptName $PromptName }
-                if ($Def['ifAbsent'] -eq 'neutral' -and $Def.ContainsKey('neutralStyle') -and $script:RSPromptListStyles.ContainsKey($Def['neutralStyle'])) {
-                    return ((@($Camps | ForEach-Object { & $script:RSPromptListStyles[$Def['neutralStyle']] $_ })) -join "`n")
-                }
+                if ($Def['ifAbsent'] -eq 'derived') { return (Get-RSPromptDerivedValue -Camps $Camps -Definition $Def -Id $Id -Key $Key -PromptName $PromptName) }
                 return $null   # omit
             }
         }
