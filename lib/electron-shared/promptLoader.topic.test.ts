@@ -32,12 +32,12 @@ describe('loadPromptWithFragments with a topic', () => {
   it('passes render warnings to onWarn', () => {
     const d = dir({ 'a.prompt': 'x{{SLOT:absent}}y\n' });
     const warns: string[] = [];
-    expect(loadPromptWithFragments(d, 'a', { context, registry: { absent: { kind: 'text', ifAbsent: 'omit' } }, onWarn: (m) => warns.push(m) })).toBe('xy\n');
+    expect(loadPromptWithFragments(d, 'a', { context, registry: { absent: { kind: 'text', ifAbsent: 'omit', promptInput: true } }, onWarn: (m) => warns.push(m) })).toBe('xy\n');
     expect(warns).toHaveLength(1);
   });
   it('a literal double brace from an escape or a wording value is not expanded as a fragment', () => {
     const d = dir({ 'a.prompt': 'esc \\{{frag}} / wording {{SLOT:note}} / real {{frag}}', 'frag.fragment.prompt': 'FRAGMENT' });
     const withNote = { ...context, wording: { note: 'see {{frag}}' } };
-    expect(loadPromptWithFragments(d, 'a', { context: withNote, registry: { note: { kind: 'text', ifAbsent: 'omit' } } })).toBe('esc {{frag}} / wording see {{frag}} / real FRAGMENT');
+    expect(loadPromptWithFragments(d, 'a', { context: withNote, registry: { note: { kind: 'text', ifAbsent: 'omit', promptInput: true } } })).toBe('esc {{frag}} / wording see {{frag}} / real FRAGMENT');
   });
 });

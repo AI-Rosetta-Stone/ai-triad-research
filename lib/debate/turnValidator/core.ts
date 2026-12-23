@@ -186,6 +186,8 @@ function checkParagraphCount(p: ValidateTurnParams, acc: StageAAccumulators): vo
 
 /** Rule 7: novelty (warning everywhere; harder expectation outside confrontation). */
 function checkNovelty(p: ValidateTurnParams, acc: StageAAccumulators): void {
+  // A concluding turn sharpens what was said and cites sources already used (t/2923 item 3), so a novelty hint would contradict it.
+  if (p.phase === 'concluding') return;
   const priorNodeIds = new Set<string>();
   for (const t of p.priorTurns) {
     for (const r of t.taxonomy_refs ?? []) priorNodeIds.add(r.node_id);

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  BUILTIN_AI_CONTEXT, PublicTopicSchema, WORDING_LIMITS, WORDING_SLOTS, WORDING_SLOT_IDS, checkIntro, checkWording, createPageTopicContext, createTopicContext,
+  BUILTIN_AI_CAMP_WORLDVIEW, BUILTIN_AI_CONTEXT, PublicTopicSchema, WORDING_LIMITS, WORDING_SLOTS, WORDING_SLOT_IDS, checkIntro, checkWording, createPageTopicContext, createTopicContext,
   parseTopicManifest, parsePublicTopic, readIntro, readWording, toPublicTopic, wordingSlotsJson,
 } from './browser.js';
 import { createTopicLoader } from './loader.js';
@@ -34,7 +34,7 @@ describe('the wording registry', () => {
   });
   it('pins the slot ids', () => {
     expect([...WORDING_SLOT_IDS].sort()).toEqual([
-      'audienceDeltas', 'campBlock', 'campClassificationGuidance', 'campVoice', 'claimAttributionExamples', 'cruxExamples', 'domainVocabulary',
+      'audienceDeltas', 'campBlock', 'campClassificationGuidance', 'campVoice', 'campWorldview', 'claimAttributionExamples', 'cruxExamples', 'domainVocabulary',
       'explainerExamples', 'perspectiveProfiles', 'reflectionDescriptionExample', 'reframingMetaphors', 'steelmanVocabulary', 'topicStructureExamples', 'workedExamples',
     ]);
   });
@@ -304,6 +304,42 @@ describe('campBlock (t/2787, PowerShell t/2744)', () => {
     const r = readWording(wordingOf({ campBlock: { 'graph-query': '- block', 'no-such-prompt': 'x' } }), facts);
     expect(r.slots.campBlock).toEqual({ 'graph-query': '- block' });
     expect(r.warnings).toHaveLength(1);
+  });
+});
+
+describe('slots a prompt may read (t/2744#9)', () => {
+  it('every promptInput byKey slot holds text, so the two renderers cannot print it differently', () => {
+    for (const s of WORDING_SLOTS.filter((m) => m.promptInput && m.kind === 'byKey')) expect(s.value ?? 'text', s.id).toBe('text');
+  });
+});
+
+describe('the campWorldview slot (t/2912)', () => {
+  const wordingOf = (slots: Record<string, unknown>) => ({ wordingFormat: 1, slots });
+  const ok = { builder: 'a', steward: 'b', witness: 'c' };
+  it('is a prompt-input byKey slot over the manifest camps, omitted when absent', () => {
+    expect(WORDING_SLOTS.find((m) => m.id === 'campWorldview')).toMatchObject({ kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'omit' });
+    expect(WORDING_SLOTS.find((m) => m.id === 'campWorldview')).not.toHaveProperty('partial');
+  });
+  it('strict check: exactly the camp keys, text within the limit', () => {
+    expect(checkWording(wordingOf({ campWorldview: ok }), facts)).toEqual([]);
+    expect(checkWording(wordingOf({ campWorldview: { builder: 'a' } }), facts)[0].message).toMatch(/camp keys/);
+    expect(checkWording(wordingOf({ campWorldview: { ...ok, builder: 'x'.repeat(WORDING_LIMITS.campWorldview.text + 1) } }), facts).length).toBeGreaterThan(0);
+  });
+  it('tolerant read: a missing or wrong-keyed slot is absent with one warning', () => {
+    const r = readWording(wordingOf({ campWorldview: { builder: 'a' } }), facts);
+    expect(r.slots.campWorldview).toBeUndefined();
+    expect(r.warnings).toHaveLength(1);
+    expect(readWording(wordingOf({}), facts).slots.campWorldview).toBeUndefined();
+  });
+  it('a fixture pack carries its own phrases, and the AI values are the text of the bdi-decomposition message as it stood on 2026-12-22', () => {
+    expect(Object.keys((wordingA().slots.campWorldview as object)).sort()).toEqual(['builder', 'steward', 'witness']);
+    // pinned as literals: ai-usages.json stops carrying this text once its message reads {{camps.worldviews}} (t/2756)
+    expect(BUILTIN_AI_CAMP_WORLDVIEW).toEqual({
+      accelerationist: 'capability growth, scaling, transformative upside',
+      safetyist: 'alignment, catastrophic/existential risk, deployment caution',
+      skeptic: 'immediate harms, institutional capture, labor/bias, accountability',
+    });
+    expect(checkWording(wordingOf({ campWorldview: BUILTIN_AI_CAMP_WORLDVIEW }), { campKeys: Object.keys(BUILTIN_AI_CAMP_WORLDVIEW), prefixes: [] })).toEqual([]);
   });
 });
 

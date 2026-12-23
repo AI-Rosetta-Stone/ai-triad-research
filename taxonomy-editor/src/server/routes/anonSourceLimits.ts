@@ -9,7 +9,7 @@
 import { log } from '../logger.js';
 
 export const ANON_SOURCE_PER_ADDRESS_PER_MINUTE = 12;
-/** t/2858 item 1 (Server Storage's recommendation, decided on t/2858#3): a SIGNED-IN caller's own ceiling on source reads (card, resolution, summary and file together), so one user cannot spend the reader's whole viewer bucket (30 a minute, process-wide). One document view is about 3 calls, so 30 is about 10 documents a minute. Keyed by the storage user id, in the same table under a `user:` prefix. */
+/** t/2858 item 1 (Server Storage's recommendation, decided on t/2858#3): a SIGNED-IN caller's own ceiling on source reads (card, resolution, summary and file together), so one user's reads are bounded. The reader's viewer bucket is 30 uncached reads a minute for the whole PROCESS, and one document view is about 3 calls that can cost up to 3 to 5 uncached reads each, so a single user at this ceiling can still reach it for a minute (viewer reads only: claims reads have their own bucket); that is accepted (Second Opinion, t/2858#7). 30 is about 10 documents a minute. Keyed by the storage user id, in the same table under a `user:` prefix. */
 export const SIGNED_IN_SOURCE_PER_USER_PER_MINUTE = 30;
 const WINDOW_MS = 60_000;
 /** Distinct addresses tracked at once; the oldest goes first, so a flood of addresses cannot grow the table without bound. */

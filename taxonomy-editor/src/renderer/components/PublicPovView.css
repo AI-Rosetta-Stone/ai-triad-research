@@ -20,9 +20,7 @@
 }
 
 /* Per-POV accent — mirrors POV_META colours via the theme's POV variables. */
-.ppv-pov-acc { --ppv-accent: var(--color-acc); }
-.ppv-pov-saf { --ppv-accent: var(--color-saf); }
-.ppv-pov-skp { --ppv-accent: var(--color-skp); }
+.ppv-root { --ppv-accent: var(--camp-color, var(--text-secondary)); } /* t/2757: --camp-color and --camp-tint are set on the root from the node id's prefix */
 
 .ppv-card {
   width: 100%;
@@ -72,9 +70,7 @@
   background: var(--bg-tertiary);
 }
 /* t/198: camp chip (camp text on its tint, as Design ruled for .rp-tag-chip, t/198#8), not white on solid */
-.ppv-pov-acc .ppv-badge-pov { color: var(--color-acc); background: var(--color-acc-bg); }
-.ppv-pov-saf .ppv-badge-pov { color: var(--color-saf); background: var(--color-saf-bg); }
-.ppv-pov-skp .ppv-badge-pov { color: var(--color-skp); background: var(--color-skp-bg); }
+.ppv-root .ppv-badge-pov { color: var(--camp-color, var(--text-secondary)); background: var(--camp-tint, var(--bg-tertiary)); }
 
 .ppv-badge-category {
   color: var(--text-secondary);

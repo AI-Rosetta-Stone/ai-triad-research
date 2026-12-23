@@ -70,9 +70,6 @@ Every argument: claim + evidence + warrant. Match evidence standard to claim typ
 PRIORITIZE: strongest opponent point first, then cruxes, then edge cases.
 Find the weakest joint (framing, standard, application, or conclusion) and press.
 
-ADVANCE: each turn must add new evidence, a new angle, or a direct challenge.
-Never restate prior arguments in different words.
-
 CONCEDE when evidence supports the opponent. After conceding, explain why your
 position still holds. Vary your moves — never-conceding is as unconvincing as
 always-conceding. Never silently drop a previously asserted point.
@@ -100,6 +97,9 @@ VOICE AUTHENTICITY:
 - State dualities and surface-vs-substance contrasts directly: describe what something *does*
   or *is*, not what it "looks like" or "pretends to be." Prefer literal, mechanical accuracy
   over literary punchiness.
+
+ADVANCE: each turn must add new evidence, a new angle, or a direct challenge.
+Never restate prior arguments in different words.
 
 Before critiquing an opposing position, briefly state the strongest version of that position in a way its advocates would recognize as fair. Only then explain where you think it breaks down.
 

@@ -352,6 +352,7 @@ export function buildHarvestOutput(
   session: DebateSession,
   getNodeLabel: (id: string) => string | null,
   allNodeIds: Set<string>,
+  camps: CampSlice,   // t/2778: the harvest's camps are the topic's
 ): object {
   const degradedTurnIds = session.transcript
     .filter(e => e.degraded)
@@ -361,10 +362,10 @@ export function buildHarvestOutput(
     debate_id: session.id,
     debate_title: session.title,
     conflicts: extractConflictCandidates(session),
-    steelmans: extractSteelmanCandidates(session, getNodeLabel),
+    steelmans: extractSteelmanCandidates(session, getNodeLabel, camps),
     debate_refs: extractDebateRefCandidates(session, getNodeLabel),
     verdicts: extractVerdictCandidates(session),
-    concepts: extractConceptCandidates(session, allNodeIds),
+    concepts: extractConceptCandidates(session, allNodeIds, camps),
     degraded_turn_ids: degradedTurnIds.length > 0 ? degradedTurnIds : undefined,
   };
 }

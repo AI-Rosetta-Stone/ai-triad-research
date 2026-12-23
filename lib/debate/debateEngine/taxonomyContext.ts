@@ -5,7 +5,7 @@ import type { DebateEngineInternals } from './internals.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { type ExtendedAIAdapter } from '../aiAdapter.js';
-import { type TaxonomyRef, POVER_INFO, POV_KEYS, type PovKey, type TurnValidation, type SpeakerId } from '../types.js';
+import { type TaxonomyRef, type TurnValidation, type SpeakerId } from '../types.js';
 import { policyQueryText, rankPolicyActionsByEmbedding, type PolicyRanker } from '../policySelect.js';
 import { type TaxonomyContext, formatTaxonomyContext, computeInjectionManifest } from '../taxonomyContext.js';
 import { resolveRepoRoot, resolveDataRoot, loadSituationStatements } from '../taxonomyLoader.js';
@@ -695,15 +695,11 @@ export function resolveGroundingOverrides(
 export function formatDebaterEdgeContext(engine: DebateEngineInternals, debaterPov: string): { text: string; edges_used: { source: string; target: string; type: string; confidence: number }[] } {
   if (!engine.taxonomy.edges?.edges) return { text: '', edges_used: [] };
 
-  const povPrefixes: Record<string, string> = {
-    accelerationist: 'acc-', safetyist: 'saf-', skeptic: 'skp-',
-  };
-  const myPrefix = povPrefixes[debaterPov];
+  const camps = engine.topic.camps;   // t/2778: the topic's camps and their node prefixes
+  const myPrefix = camps.find(c => c.key === debaterPov)?.nodePrefix;
   if (!myPrefix) return { text: '', edges_used: [] };
 
-  const otherPrefixes = Object.entries(povPrefixes)
-    .filter(([pov]) => pov !== debaterPov)
-    .map(([, prefix]) => prefix);
+  const otherPrefixes = camps.filter(c => c.key !== debaterPov).map(c => c.nodePrefix);
 
   const signalTypes = new Set(['CONTRADICTS', 'TENSION_WITH', 'WEAKENS']);
 
@@ -737,12 +733,9 @@ export function formatDebaterEdgeContext(engine: DebateEngineInternals, debaterP
 export function formatModeratorEdgeContext(engine: DebateEngineInternals): { text: string; edges_used: { source: string; target: string; type: string; confidence: number }[] } {
   if (!engine.taxonomy.edges?.edges) return { text: '', edges_used: [] };
 
-  const povPrefixes: Record<string, string> = {
-    accelerationist: 'acc-', safetyist: 'saf-', skeptic: 'skp-',
-  };
   const signalTypes = new Set(['CONTRADICTS', 'TENSION_WITH', 'WEAKENS', 'RESPONDS_TO']);
-  const activePovs = engine.config.activePovers.map(p => POVER_INFO[p].pov);
-  const activePrefixes = activePovs.map(p => povPrefixes[p]).filter(Boolean);
+  const activePovs: string[] = engine.config.activePovers;
+  const activePrefixes = engine.topic.camps.filter(c => activePovs.includes(c.key)).map(c => c.nodePrefix);   // t/2778: the seated camps of the topic
 
   const relevantEdges = engine.taxonomy.edges.edges.filter(e => {
     if (!signalTypes.has(e.type)) return false;
