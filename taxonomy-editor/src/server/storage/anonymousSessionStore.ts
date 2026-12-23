@@ -531,6 +531,18 @@ export class AnonymousSessionStore {
     return (await fsp.stat(sessionDir)).mtimeMs;
   }
 
+  /** t/3008: may the expiry sweep delete this session? Read again right before the delete. A marker that is present but not a valid stamp means the age is
+   *  unknown, so the session is kept; only a legacy session with NO marker is dated by its directory. */
+  private async isSweepable(dir: string): Promise<boolean> {
+    const marker = path.join(dir, '.last-access');
+    const stamp = await this.readValidStamp(marker);
+    if (stamp !== null) return Date.now() - stamp > this.sessionTtlMs;
+    try { await fsp.stat(marker); return false; } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') { log.server.warn({ errorName: (err as Error).name }, 'Anonymous session kept: its age could not be read (t/3008)'); return false; }
+    }
+    return Date.now() - (await fsp.stat(dir)).mtimeMs > this.sessionTtlMs;
+  }
+
   /** Delete sessions whose last access is older than the TTL. */
   async cleanup(): Promise<void> {
     let entries: string[];
@@ -544,12 +556,11 @@ export class AnonymousSessionStore {
       });
       return;
     }
-    const now = Date.now();
     let evicted = 0;
     for (const name of entries) {
       const dir = path.join(this.baseDir, name);
       try {
-        if (now - (await this.getLastAccess(dir)) > this.sessionTtlMs) {
+        if (await this.isSweepable(dir)) {
           await fsp.rm(dir, { recursive: true, force: true });
           evicted++;
         }
