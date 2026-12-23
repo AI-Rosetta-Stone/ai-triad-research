@@ -248,7 +248,8 @@ function Get-TopicNodePrefixMap {
     }
     $Sit = $Manifest['situations']
     if ($Sit -and $Sit['prefix']) { $PovByGlob["$($Sit['prefix'])-*"] = 'situations' }
-    $Maps = @{ TopicId = [string]$Manifest['topic']['id']; PovByGlob = $PovByGlob; PrefixByPov = $PrefixByPov; CampKeys = @($CampKeys); CampPrefixes = @($CampPrefixes); Camps = @($CampFacts) }
+    $TopicId = if ($Manifest['topic']) { [string]$Manifest['topic']['id'] } else { '' }
+    $Maps = @{ TopicId = $TopicId; PovByGlob = $PovByGlob; PrefixByPov = $PrefixByPov; CampKeys = @($CampKeys); CampPrefixes = @($CampPrefixes); Camps = @($CampFacts) }
     $script:TopicNodePrefixCache[$Path] = @{ Stamp = $Stamp; Maps = $Maps }
     $Maps
 }
