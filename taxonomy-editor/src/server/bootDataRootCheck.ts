@@ -41,7 +41,8 @@ export function chooseBootDataRootCheck(registry: BootRegistryView): BootDataRoo
 }
 
 export interface BootDataRootDeps {
-  validateLegacy: () => Promise<void>;
+  /** The legacy check (the process-wide backend). Handed the default entry when it names a repo, so it is checked by that pack's manifest when its `derived` is optional (t/2875 step 8); nothing for a derived list. */
+  validateLegacy: (topic?: SiteTopic) => Promise<void>;
   validateTopic: (topic: SiteTopic) => Promise<void>;
   /** The process-wide repository (GITHUB_REPO), compared with a default topic's listed `repo`. */
   processRepo: string | undefined;
@@ -108,5 +109,6 @@ export function assertBootConfig(registry: BootRegistryView, deps: Pick<BootData
 export async function runBootDataRootCheck(registry: BootRegistryView, deps: BootDataRootDeps): Promise<void> {
   const choice = chooseBootDataRootCheck(registry);
   assertBootConfig(registry, deps);
-  return choice.kind === 'topic' ? deps.validateTopic(choice.topic) : deps.validateLegacy();
+  if (choice.kind === 'topic') return deps.validateTopic(choice.topic);
+  return deps.validateLegacy(choice.reason === 'default-topic-repo' ? registry.list.topics.find((x) => x.id === registry.defaultId) : undefined);
 }

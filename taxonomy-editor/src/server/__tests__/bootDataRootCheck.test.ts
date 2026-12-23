@@ -92,6 +92,14 @@ describe('runBootDataRootCheck', () => {
     await runBootDataRootCheck(view({ topics: [topic('energy', { repo: 'org/energy' } as Partial<SiteTopic>)] }), b);
     expect(b.validateLegacy).toHaveBeenCalledTimes(1);
   });
+  it('t/2875 step 8: a default that names a repo hands its entry to the legacy check; a derived list hands none', async () => {
+    const d = deps('org/energy', '/packs/energy', 'github-api');
+    await runBootDataRootCheck(view({ topics: [topic('energy', { repo: 'org/energy' } as Partial<SiteTopic>)] }), d);
+    expect((d.validateLegacy.mock.calls[0] as unknown[])[0]).toMatchObject({ id: 'energy' });
+    const plain = deps();
+    await runBootDataRootCheck(view({ derived: true }), plain);
+    expect((plain.validateLegacy.mock.calls[0] as unknown[])[0]).toBeUndefined();
+  });
   it('a failing check rejects with its own error (the caller records it for /readyz)', async () => {
     const d = deps(); d.validateTopic.mockRejectedValue(new Error('sentinel missing'));
     await expect(runBootDataRootCheck(view(), d)).rejects.toThrow('sentinel missing');
@@ -101,7 +109,7 @@ describe('runBootDataRootCheck', () => {
 describe('server.ts boot wiring (a source pin: a fake context would not see it)', () => {
   const src = fs.readFileSync(path.resolve(__dirname, '../server.ts'), 'utf-8');
   it('the boot readiness check is run over the topic registry with both validators', () => {
-    expect(src).toMatch(/runBootDataRootCheck\(topicRegistry,\s*\{[^}]*validateLegacy: \(\) => fileIO\.validateDataRoot\(\)[^}]*validateTopic: async \(t\) => validateTopicDataRoot\(t, buildTopicReadinessContext\(await topicResolver\.forTopic\(t\.id\), t\.derived\)\)[^}]*processRepo: process\.env\.GITHUB_REPO/);
+    expect(src).toMatch(/runBootDataRootCheck\(topicRegistry,\s*\{[^}]*validateLegacy: async \(t\) => fileIO\.validateDataRoot\(t && buildTopicReadinessContext\(await topicResolver\.forTopic\(t\.id\), t\.derived\)\)[^}]*validateTopic: async \(t\) => validateTopicDataRoot\(t, buildTopicReadinessContext\(await topicResolver\.forTopic\(t\.id\), t\.derived\)\)[^}]*processRepo: process\.env\.GITHUB_REPO/);
     expect(src).toContain('processDataRoot: getDataRoot()'); // t/2824
     expect(src).toContain('onDefaultContext: setDefaultTopicLayout'); // t/2875: the resolver hands the default topic context to the layout slot
     expect(src).toContain('.then(() => readDefaultContextWithin(() => topicResolver.current()))');
