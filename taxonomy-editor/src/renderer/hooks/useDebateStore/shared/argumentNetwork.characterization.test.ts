@@ -156,6 +156,12 @@ describe('embedNewAnNodes (via extraction)', () => {
 });
 
 describe('computeTaxonomyAttribution (via extraction)', () => {
+  it('sends a steelman claim\'s steelman_of to attribution (t/3063)', async () => {
+    h.api.generateText.mockResolvedValue(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7, steelman_of: 'safetyist' }] }));
+    await run(makeStore());
+    expect(h.api.fetchClaimAttribution.mock.calls[0][0].claims[0]).toMatchObject({ steelman_of: 'safetyist' });
+  });
+
   it('applies per-node attribution and copies the summary onto the trace', async () => {
     h.api.fetchClaimAttribution.mockImplementation(async () => ({
       attributions: { 'AN-1': { tag: 'attr' } },
