@@ -1429,26 +1429,28 @@ export class GitHubAPIBackend implements StorageBackend {
     return { version: newSha };
   }
 
+  /** A forced ref that differs from the configured base branch would bypass base-branch isolation (e.g. a forced 'main' on a staging deployment leaks to prod).
+   *  No current caller forces one (t/2657); this keeps it that way. */
+  private assertForcedRefIsBase(forceRef: string | undefined, repoPath: string, method: 'writeFile' | 'writeBinaryFile'): void {
+    if (!forceRef || forceRef === this.baseBranch) return;
+    throw new ActionableError({
+      goal: `Force-write to ref '${forceRef}'`,
+      problem: `Forced ref '${forceRef}' does not match the configured base branch '${this.baseBranch}'. This would bypass base-branch isolation and risk writing to the wrong environment.`,
+      location: `GitHubAPIBackend.${method}(${repoPath})`,
+      nextSteps: [
+        `Set GITHUB_BRANCH=${forceRef} if this deployment should write there`,
+        'Or remove opts.ref to use the configured base branch',
+      ],
+    });
+  }
+
   /**
    * Guard rails for the direct-commit write path (not taken on a session
    * branch — see the overlay fast path above). Split out of writeFile to
    * keep its own complexity down (t/4187 cleanup).
    */
   private assertDirectWriteAllowed(forceRef: string | undefined, ref: string, repoPath: string): void {
-    // A forced ref that differs from the configured base branch would bypass
-    // base-branch isolation (e.g. forced 'main' on a staging deployment leaks to prod).
-    // Zero current consumers (t/2657) — this future-proofs against re-arming the incident.
-    if (forceRef && forceRef !== this.baseBranch) {
-      throw new ActionableError({
-        goal: `Force-write to ref '${forceRef}'`,
-        problem: `Forced ref '${forceRef}' does not match the configured base branch '${this.baseBranch}'. This would bypass base-branch isolation and risk writing to the wrong environment.`,
-        location: `GitHubAPIBackend.writeFile(${repoPath})`,
-        nextSteps: [
-          `Set GITHUB_BRANCH=${forceRef} if this deployment should write there`,
-          'Or remove opts.ref to use the configured base branch',
-        ],
-      });
-    }
+    this.assertForcedRefIsBase(forceRef, repoPath, 'writeFile');
 
     // Without a forced ref, writes must go to a session branch — caller should
     // create one first. A forced ref is an explicit opt-in to a direct commit.
@@ -1705,6 +1707,7 @@ export class GitHubAPIBackend implements StorageBackend {
     const repoPath = this.toRepoPath(filePath);
     this.assertCommittablePath(repoPath, 'writeBinaryFile'); // t/638
     const ref = opts?.ref ?? this.getEffectiveRef();
+    this.assertForcedRefIsBase(opts?.ref, repoPath, 'writeBinaryFile'); // t/2940
 
     if (this.rest.isTripped()) {
       throw new ActionableError({
@@ -2011,7 +2014,7 @@ export class GitHubAPIBackend implements StorageBackend {
     const creds = await this.getCredsCached();
     if (!creds) return false;
 
-    const qRef = ref === this.baseBranch ? '' : `?ref=${encodeURIComponent(ref)}`;
+    const qRef = ref === 'main' ? '' : `?ref=${encodeURIComponent(ref)}`; // t/2940: a base branch that is not the default needs its ref too
     const resp = await this.rest.request(creds, 'HEAD',
       `/repos/${creds.repo}/contents/${repoPath}${qRef}`);
     return resp.ok;
@@ -4108,8 +4111,10 @@ export class GitHubAPIBackend implements StorageBackend {
     const creds = await this.getCredsCached();
     if (!creds) return;
 
+    // t/2940: the cached entry is the base branch's, so ask that branch. With no ref GitHub answers for the repository's DEFAULT branch.
+    const qRef = this.baseBranch === 'main' ? '' : `?ref=${encodeURIComponent(this.baseBranch)}`;
     const resp = await this.rest.request(creds, 'GET',
-      `/repos/${creds.repo}/contents/${repoPath}`);
+      `/repos/${creds.repo}/contents/${repoPath}${qRef}`);
 
     if (resp.status === 200) {
       // Content changed but cache reported hit — coherency violation

@@ -15,7 +15,7 @@ import path from 'path';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { resolveDataPath } from '../config.js';
 import { log } from '../logger.js';
-import { debatesDirOfUser } from '../storage/debateStore.js';
+import { debatesScopeOfUser } from '../storage/debateStore.js';
 import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
 
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -27,7 +27,8 @@ async function communityOriginOf(data: Record<string, unknown>, submittedBy: str
   if (fromBody !== undefined || typeof data.id !== 'string' || data.id === '') return fromBody;
   try {
     assertSafeId(data.id, 'debate id');
-    const raw = await getUserContentBackend().readFile(path.join(debatesDirOfUser(submittedBy), `debate-${data.id}.json`));
+    const scope = debatesScopeOfUser(submittedBy); // t/2961: the request topic's folder and backend
+    const raw = await scope.backend.readFile(scope.join(`debate-${data.id}.json`));
     return raw === null ? undefined : originOf(JSON.parse(raw));
   } catch (err) {
     log.server.warn({ err: (err as Error)?.name }, 'Community re-share check could not read the submitter\'s stored debate; continuing (t/2469)'); // an anonymous submitter or a damaged file

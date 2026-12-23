@@ -19,8 +19,9 @@ import path from 'node:path';
 import {
   saveDebateSession, loadDebateSession, listDebateSessionsMeta, deleteDebateSession, getDebatesQuotaStatus, saveDebateComments, loadDebateComments,
   saveChatSession, loadChatSession, listChatSessions, deleteChatSession,
+  debatesDirOfUser, debatesScopeOfUser,
 } from '../storage/debateStore.js';
-import { storeOwnDebateLeadImage } from '../storage/debateLeadImage.js';
+import { storeOwnDebateLeadImage, copyLeadImageToCommunity, loadCommunityDebateLeadImage } from '../storage/debateLeadImage.js';
 import { configureUserStoreScopes } from '../storage/userStoreScope.js';
 import { setUserContentBackend, resetUserContentBackendForTests } from '../storage/fileIO.js';
 import { FilesystemBackend } from '../storage/filesystemBackend.js';
@@ -59,10 +60,11 @@ describe('debates and chats under a non-default topic (t/2172 2a)', () => {
     setUserContentBackend(listOnly);
 
     await saveDebateSession(debate, 'test');
+    // Listed BEFORE the comments file exists: the index rebuild counts `debate-*-comments.json` as a debate (t/2172 note), and whether its background run has finished is a race.
+    expect((await listDebateSessionsMeta() as { id: string }[]).map((d) => d.id)).toEqual(['d1']);
     await saveDebateComments('d1', { debateId: 'd1', comments: [] });
     await storeOwnDebateLeadImage('d1', { bytes: Buffer.from('89504e470d0a1a0a0000000d494844520000000100000001080600000000000000', 'hex'), contentType: 'image/png', width: 1, height: 1 });
     expect(await inner.readFile('users/energy-policy/u1/debates/debate-d1.json')).toContain('one');
-    expect((await listDebateSessionsMeta() as { id: string }[]).map((d) => d.id)).toEqual(['d1']);
     expect((await loadDebateSession('d1') as { id: string }).id).toBe('d1');
     expect((await loadDebateComments('d1') as { debateId: string }).debateId).toBe('d1');
 
@@ -87,6 +89,33 @@ describe('debates and chats under a non-default topic (t/2172 2a)', () => {
     expect((await getDebatesQuotaStatus()).current).toBe(2);
     topic.id = 'ai-policy';
     expect((await getDebatesQuotaStatus()).current).toBe(2);
+  });
+
+  it("another user's debate is read through the request topic, and the old directory-only form refuses there (t/2961)", async () => {
+    const data = new FilesystemBackend({ root: path.join(root, 'data') });
+    setUserContentBackend(data);
+    await data.writeFile(path.join(root, 'data', 'users', 'u2', 'debates', 'debate-d1.json'), '{"title":"default topic"}');
+
+    const scope = debatesScopeOfUser('u2');
+    expect(await scope.backend.readFile(scope.join('debate-d1.json'))).toBeNull();
+    expect(() => debatesDirOfUser('u2')).toThrow('not converted to topics');
+
+    topic.id = 'ai-policy';
+    expect(debatesDirOfUser('u2')).toBe(path.join(root, 'data', 'users', 'u2', 'debates'));
+    expect(await debatesScopeOfUser('u2').backend.readFile(debatesScopeOfUser('u2').join('debate-d1.json'))).toContain('default topic');
+  });
+
+  it('community lead images go to the passed destination, and without one a non-default topic is refused (t/2961)', async () => {
+    const png = Buffer.from('89504e470d0a1a0a0000000d494844520000000100000001080600000000000000', 'hex');
+    const stored = await storeOwnDebateLeadImage('d1', { bytes: png, contentType: 'image/png', width: 1, height: 1 });
+    const li = { ...stored, content_type: 'image/png' } as unknown as Parameters<typeof loadCommunityDebateLeadImage>[1];
+    await expect(copyLeadImageToCommunity('u1', 'd1', 'c1', li)).rejects.toThrow('no community destination');
+    await expect(loadCommunityDebateLeadImage('c1', li)).rejects.toThrow('no community destination');
+
+    const dest = { backend: new TopicContainedBackend(inner, 'community-published', 'energy-policy'), dir: 'community-published/energy-policy/debates' };
+    const out = await copyLeadImageToCommunity('u1', 'd1', 'c1', li, dest);
+    expect(out).toHaveProperty('record');
+    expect((await inner.readBinaryFile('community-published/energy-policy/debates/debate-c1.lead.png'))?.length).toBe(png.length);
   });
 
   it('a chat stays in its topic', async () => {

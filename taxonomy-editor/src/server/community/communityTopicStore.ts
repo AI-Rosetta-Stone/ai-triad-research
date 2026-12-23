@@ -14,6 +14,7 @@
  */
 
 import path from 'node:path';
+import { log } from '../logger.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getUserContentBackend } from '../storage/fileIO.js';
 import { resolveTopicPath } from '../storage/topicPaths.js';
@@ -40,15 +41,18 @@ export interface CommunityTopicStoresConfig {
   blobs: { get(topicId: string, kind: TopicBlobKind): StorageBackend };
 }
 
-/** Until server.ts configures the stores, only the built-in AI topic (`ai-policy`, the site list's default today) resolves, to today's backend; any other topic is refused. */
+/** Only server.ts may import the built-in manifest (topicContextResolver.test.ts), so the id is named here and a test pins it to the manifest's. */
+export const UNCONFIGURED_DEFAULT_TOPIC_ID = 'ai-policy';
+/** Until server.ts configures the stores, only that topic resolves, to today's backend; any other topic is refused. */
 const UNCONFIGURED: CommunityTopicStoresConfig = {
-  defaultTopicId: 'ai-policy',
+  defaultTopicId: UNCONFIGURED_DEFAULT_TOPIC_ID,
   blobs: { get(topicId: string): StorageBackend { throw unconfigured(topicId); } },
 };
 let config: CommunityTopicStoresConfig = UNCONFIGURED;
+let warnedUnconfigured = false;
 
 /** Called once by server.ts with the registry's default id and `ctx.topicBlobBackends`. `null` restores the unconfigured state (tests). */
-export function configureCommunityTopicStores(next: CommunityTopicStoresConfig | null): void { config = next ?? UNCONFIGURED; }
+export function configureCommunityTopicStores(next: CommunityTopicStoresConfig | null): void { config = next ?? UNCONFIGURED; warnedUnconfigured = false; }
 
 /** The default topic's id (for the callers that are default-topic only until PR 3 moves shared links and exports). */
 export function defaultCommunityTopicId(): string { return config.defaultTopicId; }
@@ -77,6 +81,10 @@ function unconfigured(topicId: string): ActionableError {
 export function communityStoreScope(topicId: string, collection: CommunityCollection): CommunityStoreScope {
   const cfg = config;
   if (topicId === cfg.defaultTopicId) {
+    if (cfg === UNCONFIGURED && !warnedUnconfigured) { // a fallback is always logged: the server should have configured the stores at start (TL #8303 review)
+      warnedUnconfigured = true;
+      log.server.warn({ component: 'community', topicId }, 'Community topic stores are not configured: serving the built-in AI topic from the default backend');
+    }
     const dir = DEFAULT_DIR[collection]();
     return { topicId, isDefault: true, collection, backend: getUserContentBackend(), dir, file: (fileName) => path.join(dir, fileName) };
   }

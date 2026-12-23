@@ -18,8 +18,7 @@
 // per-result files. Persistence goes through the StorageBackend interface (getUserContentBackend),
 // never raw fs. Authenticated-only (ADR-0002 §8) — anonymous callers cannot store or read results.
 
-import path from 'path';
-import { resolveDataPath } from '../config.js';
+import { userStoreScope, type UserStoreScope } from './userStoreScope.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
@@ -42,25 +41,24 @@ export interface InquiryResultSummary {
   title?: string;
 }
 
-function getResultsDir(): string {
-  const userId = getStorageUserId();
-  if (userId === '_local') return resolveDataPath('inquiry-results');
-  return resolveDataPath(`users/${userId}/inquiry-results`);
+/** This user's results folder for the request topic (t/2172 2a). */
+function results(): UserStoreScope {
+  return userStoreScope(getStorageUserId(), 'inquiry-results', getUserContentBackend);
 }
-function getResultFile(jobId: string): string {
-  return path.join(getResultsDir(), `inquiry-${jobId}.json`);
-}
+const resultFileIn = (at: UserStoreScope, jobId: string): string => at.join(`inquiry-${jobId}.json`);
 const INDEX_FILE = '_index.json';
 
 // ── Index helpers (mirror briefExportStore) ──
 
 async function readIndex(): Promise<InquiryResultSummary[]> {
-  const raw = await getUserContentBackend().readFile(path.join(getResultsDir(), INDEX_FILE));
+  const at = results();
+  const raw = await at.backend.readFile(at.join(INDEX_FILE));
   if (raw === null) return [];
   try { return JSON.parse(raw) as InquiryResultSummary[]; } catch { /* telemetry — silent by design */ return []; }
 }
 async function writeIndex(entries: InquiryResultSummary[]): Promise<void> {
-  await getUserContentBackend().writeFile(path.join(getResultsDir(), INDEX_FILE), JSON.stringify(entries, null, 2));
+  const at = results();
+  await at.backend.writeFile(at.join(INDEX_FILE), JSON.stringify(entries, null, 2));
 }
 async function upsertIndex(row: InquiryResultSummary): Promise<void> {
   const entries = await readIndex();
@@ -83,8 +81,8 @@ export async function saveInquiryResult(jobId: string, result: InquiryResult, su
       nextSteps: ['Sign in to run and save an inquiry'],
     });
   }
-  const backend = getUserContentBackend();
-  await backend.writeFile(getResultFile(jobId), JSON.stringify(result, null, 2));
+  const at = results();
+  await at.backend.writeFile(resultFileIn(at, jobId), JSON.stringify(result, null, 2));
   await upsertIndex(summary).catch((err) => {
     log.server.warn({ err, jobId }, 'Inquiry-result index upsert failed (best-effort)');
   });
@@ -96,7 +94,8 @@ export async function saveInquiryResult(jobId: string, result: InquiryResult, su
 export async function loadInquiryResult(jobId: string): Promise<InquiryResult | null> {
   assertSafeId(jobId, 'inquiry job id');
   if (isAnonymousUser()) return null;
-  const raw = await getUserContentBackend().readFile(getResultFile(jobId));
+  const at = results();
+  const raw = await at.backend.readFile(resultFileIn(at, jobId));
   if (raw === null) return null;
   let parsed: unknown;
   try {
@@ -150,8 +149,9 @@ export async function renameInquiryResult(jobId: string, title: string): Promise
     });
   }
 
-  const backend = getUserContentBackend();
-  const resultFile = getResultFile(jobId);
+  const at = results();
+  const { backend } = at;
+  const resultFile = resultFileIn(at, jobId);
 
   // Read and validate both file and index BEFORE any writes
   const raw = await backend.readFile(resultFile);
@@ -203,8 +203,9 @@ export async function deleteInquiryResult(jobId: string): Promise<void> {
       nextSteps: ['Sign in to manage your inquiries'],
     });
   }
-  const backend = getUserContentBackend();
-  const resultFile = getResultFile(jobId);
+  const at = results();
+  const { backend } = at;
+  const resultFile = resultFileIn(at, jobId);
   const raw = await backend.readFile(resultFile);
   if (raw === null) {
     const err = new ActionableError({

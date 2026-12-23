@@ -222,7 +222,7 @@ export async function approveSubmission(
   const published = submission.type === 'debate' ? await loadPublishedTaxonomyIds(topic) : undefined; // t/1832
   const sanitized = sanitizeForCommunity(dataToPublish, submission.submittedBy, submission.type, topic, published) as { id: string; public_additions_degraded?: unknown };
   if (sanitized.public_additions_degraded !== undefined) warnDegradedApproval(submissionId, sanitized.id, sanitized.public_additions_degraded);
-  if (submission.type === 'debate') await attachPublishedLeadImage(sanitized, submission.data, submission.submittedBy); // t/2248: from the submission, not the edits
+  if (submission.type === 'debate') await attachPublishedLeadImage(sanitized, submission.data, submission.submittedBy, topic.id); // t/2248: from the submission, not the edits
   const { dir, prefix } = submissionDirAndPrefix(submission.type);
 
   await backend.writeFile(

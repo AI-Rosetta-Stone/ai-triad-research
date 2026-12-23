@@ -14,10 +14,10 @@
  */
 
 import { validateLeadImage, publicLeadImage, type LeadImage } from '../../../../lib/debate/leadImage.js';
-import path from 'path';
 import { copyLeadImageToCommunity } from '../storage/debateLeadImage.js';
-import { debatesDirOfUser } from '../storage/debateStore.js';
-import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
+import { communityStoreScope } from './communityTopicStore.js';
+import { debatesScopeOfUser } from '../storage/debateStore.js';
+import { assertSafeId } from '../storage/fileIO.js';
 import { deleteLeadImages } from '../storage/leadImageStore.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { log } from '../logger.js';
@@ -47,7 +47,8 @@ export function projectLeadImageForRead(value: unknown, published: PublishedOrSt
  *  client-supplied and never trusted for this record (Debate Engine, t/2243 item 3): a forged credit next to a real sha256 would be published. */
 async function storedLeadImageOf(submittedBy: string, debateId: string): Promise<unknown> {
   assertSafeId(debateId, 'debate id');
-  const raw = await getUserContentBackend().readFile(path.join(debatesDirOfUser(submittedBy), `debate-${debateId}.json`));
+  const scope = debatesScopeOfUser(submittedBy); // t/2961: the request topic's folder and backend, never a default-topic debate with the same id
+  const raw = await scope.backend.readFile(scope.join(`debate-${debateId}.json`));
   if (raw === null) return undefined;
   const stored = JSON.parse(raw) as unknown;
   return isRec(stored) ? stored.lead_image : undefined;
@@ -55,7 +56,7 @@ async function storedLeadImageOf(submittedBy: string, debateId: string): Promise
 
 /** At approval: sets `sanitized.lead_image` from the submitter's STORED debate, re-validated; the submission's own `lead_image` is ignored. Without a
  *  stored record there is nothing to do; a record whose image cannot be copied leaves the item without one and WARNs (community id only). */
-export async function attachPublishedLeadImage(sanitized: Rec & { id: string }, submissionData: unknown, submittedBy: string): Promise<void> {
+export async function attachPublishedLeadImage(sanitized: Rec & { id: string }, submissionData: unknown, submittedBy: string, topicId: string): Promise<void> {
   const data = isRec(submissionData) ? submissionData : {};
   const skip = (reason: string, code?: string): void => { log.server.warn({ communityId: sanitized.id, reason, code }, 'Community debate published without its lead image (t/2248)'); };
   if (typeof data.id !== 'string') return;
@@ -67,7 +68,9 @@ export async function attachPublishedLeadImage(sanitized: Rec & { id: string }, 
   if (record === undefined) return;
   const checked = validateLeadImage(record, data.id);
   if (!checked.ok) return skip('invalid_record');
-  const copy = await copyLeadImageToCommunity(submittedBy, data.id, sanitized.id, checked.value);
+  // t/2961: under a non-default topic the image goes to that topic's community debates store; without it the copy refuses (COMMUNITY_DEST_MISSING).
+  const dest = debatesScopeOfUser(submittedBy).otherTopic ? [communityStoreScope(topicId, 'debates')] as const : [] as const;
+  const copy = await copyLeadImageToCommunity(submittedBy, data.id, sanitized.id, checked.value, ...dest);
   if ('skipped' in copy) return skip(copy.skipped, copy.code);
   sanitized.lead_image = pickLeadImage(copy.record as unknown as Rec);
 }

@@ -61,12 +61,26 @@ async function countAllTopics(folder: 'debates' | 'chats', matches: (name: strin
   return lists.reduce((sum, names) => sum + names.filter(matches).length, 0);
 }
 
-/** The debates directory of ANY storage user (t/2248: the public share reads the owner's lead image, and the caller is not the owner). The id is checked: it becomes a path segment.
- *  DEFAULT TOPIC ONLY: its callers (share and community reads) are not converted to topics yet. */
+/** The debates folder of ANY storage user, for the request topic (t/2248: the public share reads the owner's lead image, and the caller is not the owner). The id is
+ *  checked: it becomes a path segment. Read with `scope.backend` and `scope.join`. */
+export function debatesScopeOfUser(userId: string): UserStoreScope {
+  if (userId !== '_local') assertSafeId(userId, 'storage user id');
+  return userStoreScope(userId, 'debates', getUserContentBackend);
+}
+
+/** @deprecated for Community's callers until they move to `debatesScopeOfUser` (t/2961): a directory alone is only right with the default backend, so under a
+ *  non-default topic this THROWS rather than let a default-topic debate with the same id be read. */
 export function debatesDirOfUser(userId: string): string {
-  if (userId === '_local') return resolveDataPath('debates');
-  assertSafeId(userId, 'storage user id');
-  return resolveDataPath(`users/${userId}/debates`);
+  const scope = debatesScopeOfUser(userId);
+  if (scope.otherTopic) {
+    throw new ActionableError({
+      goal: "Read another user's debate",
+      problem: 'this read is not converted to topics: it would answer from the default topic',
+      location: 'server/storage/debateStore.ts → debatesDirOfUser',
+      nextSteps: ['Use debatesScopeOfUser and read through the backend it returns (t/2961)'],
+    });
+  }
+  return scope.dir;
 }
 
 const DEBATE_INDEX_FILE = '_index.json';

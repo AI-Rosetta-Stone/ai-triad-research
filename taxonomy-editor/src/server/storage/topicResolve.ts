@@ -55,6 +55,11 @@ export function resolveTopicStateTarget(topicId: string, defaultTopicId: string,
   return resolveFor(topicId, defaultTopicId, rel, resolveStatePath);
 }
 
+/** Is the current request's topic other than the default? For a caller that has no path to resolve but must not use a default-topic one (throws when the request has no topic). */
+export function isRequestTopicOtherThan(defaultTopicId: string): boolean {
+  return getRequestTopicId() !== defaultTopicId;
+}
+
 /** The request-scoped form: the topic of the current request (throws when the request has none, never a default). */
 export function requestTopicTarget(defaultTopicId: string, rel: string): TopicTarget {
   return resolveTopicDataTarget(getRequestTopicId(), defaultTopicId, rel);
