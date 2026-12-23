@@ -275,6 +275,16 @@ describe('SettingsDialog', () => {
     expect(screen.getByText('Accept proposal')).toBeInTheDocument();
   });
 
+  it('shows the fallback-chain changes an accept also writes, above Accept (t/3004)', async () => {
+    const user = userEvent.setup();
+    mockApi.refreshAIModels.mockResolvedValueOnce({ ...cleanBackends, totalModels: 133, written: false, coerced: true, proposal: additive, modelChanges: { ...none, removed: [ref(1, { reason: 'delisted' })] },
+      configWarning: 'Dry run, nothing written. Would apply: pruned 1 dangling fallbackChains["m2"] target(s).' });
+    render(<SettingsDialog onClose={onClose} />);
+    await user.click(screen.getByText('Refresh Models'));
+    const line = await screen.findByText(/Accepting also makes these changes: pruned 1 dangling/);
+    expect(line.compareDocumentPosition(screen.getByText('Accept proposal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('no changes: says so and offers no Accept (t/3004)', async () => {
     await dryRun(none);
     expect(await screen.findByText('Checked: no changes. 133 models.')).toBeInTheDocument();

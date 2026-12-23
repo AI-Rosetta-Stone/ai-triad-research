@@ -628,6 +628,7 @@ function RefreshStatusBlock({ outcome, onAccept, acceptAllowed }: {
           <UncheckedProviders outcome={outcome} />
           {outcome.proposal.changes.length > 0 && <ProposalChangesTable changes={outcome.proposal.changes} />}
           {changes && <ModelChangeLists changes={changes} />}
+          <AlsoApplies warning={outcome.configWarning} />
           <AcceptOrDisabled proposal={outcome.proposal} onAccept={onAccept} acceptAllowed={acceptAllowed} />
         </div>
       );
@@ -648,6 +649,12 @@ function RefreshStatusBlock({ outcome, onAccept, acceptAllowed }: {
       )}
     </div>
   );
+}
+
+/** t/3004 (TL, #8397): the dry run names the fallback-chain prunes an accept also writes; they are shown above Accept. */
+function AlsoApplies({ warning }: { warning: string | undefined }) {
+  if (!warning) return null;
+  return <div className="settings-refresh-refused-reason">{warning.replace('Dry run, nothing written. Would apply:', 'Accepting also makes these changes:')}</div>;
 }
 
 const isBackendResult = (e: [string, unknown]): e is [string, BackendResult] =>
