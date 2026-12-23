@@ -17,7 +17,7 @@ vi.mock('../security/userContext.js', async (orig) => ({ ...(await orig<typeof i
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { saveBriefExport, listBriefExports, loadBriefExportRecord, loadBriefArtifact, deleteBriefExport, type BriefExportRecord } from '../storage/briefExportStore.js';
+import { saveBriefExport, listBriefExports, loadBriefExportRecord, loadBriefArtifact, deleteBriefExport, getBriefExportsQuotaStatus, type BriefExportRecord } from '../storage/briefExportStore.js';
 import { saveTemplate, listTemplates, loadTemplateBytes, deleteTemplate } from '../storage/templateStore.js';
 import { configureUserStoreScopes } from '../storage/userStoreScope.js';
 import { setBriefExportBackend, resetUserContentBackendForTests, setUserContentBackend } from '../storage/fileIO.js';
@@ -41,11 +41,12 @@ describe('the brief-export and template stores under a non-default topic (t/2172
     inner = new FilesystemBackend({ root });
     setBriefExportBackend(forbidden);
     setUserContentBackend(forbidden);
-    configureUserStoreScopes({ defaultTopicId: 'ai-policy', blobs: { get: (id, kind) => new TopicContainedBackend(inner, kind, id) } });
+    configureUserStoreScopes({ defaultTopicId: 'ai-policy', topicIds: () => ['ai-policy', 'energy-policy', 'water-policy'], blobs: { get: (id, kind) => new TopicContainedBackend(inner, kind, id) } });
     topic.id = 'energy-policy';
   });
   afterEach(() => {
     configureUserStoreScopes(null);
+    delete process.env.AI_TRIAD_DATA_ROOT;
     setBriefExportBackend(undefined as unknown as StorageBackend);
     resetUserContentBackendForTests();
     fs.rmSync(root, { recursive: true, force: true });
@@ -68,6 +69,18 @@ describe('the brief-export and template stores under a non-default topic (t/2172
     await deleteBriefExport('ex1');
     expect(await loadBriefExportRecord('ex1')).toBeNull();
     await vi.waitFor(async () => expect(await listBriefExports()).toEqual([])); // the index removal is fire-and-forget: wait, or it runs after the topic setup is gone
+  });
+
+  it('the export quota counts every topic, so it does not grow with the number of topics (t/2172#40)', async () => {
+    setBriefExportBackend(inner); // the default topic is read too when counting
+    process.env.AI_TRIAD_DATA_ROOT = root; // and its paths are under the data root
+    await saveBriefExport(record, []);
+    topic.id = 'water-policy';
+    await saveBriefExport({ ...record, exportId: 'ex2' }, []);
+    expect((await listBriefExports()).map((e) => e.exportId)).toEqual(['ex2']); // the list stays per topic
+    expect((await getBriefExportsQuotaStatus()).current).toBe(2);
+    topic.id = 'ai-policy';
+    expect((await getBriefExportsQuotaStatus()).current).toBe(2);
   });
 
   it('brief templates: save, list, load and delete stay in the topic, and another topic sees none of it', async () => {
