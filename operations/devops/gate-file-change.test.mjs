@@ -83,6 +83,15 @@ test('t/2815#8: the camp-literal baseline is a gate file (the t/543 boundary, wi
   assert.deepEqual([withBaseline.allow, withBaseline.reason, withBaseline.gateFiles], [false, 'gate_files_no_override', [baseline]]);
 });
 
+test('t/2935: the pre-push checks are a gate file (real classifier and verdict); the files beside them keep theirs', () => {
+  const hook = 'operations/devops/pre-push-checks.sh';
+  assert.equal(isGateFile(hook), true, 'it blocks a push on every agent machine and locates and runs a binary');
+  assert.equal(CODE_UNDER_TEST.includes(hook), false);
+  for (const p of ['operations/devops/pre-push-checks.md', 'operations/devops/pre-push-notes.sh', 'docs/pre-push-checks.sh']) assert.equal(isGateFile(p), false, p);
+  const v = gateFileChangeVerdict({ files: { paths: [hook], expectedCount: 1, listedCount: 1 }, headSha: 'a'.repeat(40), override: null });
+  assert.deepEqual([v.allow, v.reason, v.gateFiles], [false, 'gate_files_no_override', [hook]]);
+});
+
 test('every listed script exists (a deleted or renamed script must leave the list)', () => {
   for (const p of [...GATE_SCRIPTS, ...WORKFLOW_RUN_SCRIPTS]) {
     assert.ok(fs.existsSync(path.join(REPO_ROOT, p)), `${p} is listed but does not exist`);
