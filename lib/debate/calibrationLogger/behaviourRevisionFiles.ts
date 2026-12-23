@@ -68,6 +68,7 @@ export function getBehaviourFiles(): string[] {
     // t/2928: the verified-source list shown to the drafter.
     path.join(debateDir, 'citationResolution.ts'),
     path.join(debateDir, 'policySelect.ts'),
+    path.join(debateDir, 'policyRanker.ts'),
     path.join(debateDir, 'taxonomyContext.ts'),
     path.join(debateDir, 'debateEngine', 'modelResolution.ts'),
     // Cross-package: taxonomy-editor model config (debate engine reads this at runtime).
