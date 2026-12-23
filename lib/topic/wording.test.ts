@@ -307,6 +307,12 @@ describe('campBlock (t/2787, PowerShell t/2744)', () => {
   });
 });
 
+describe('slots a prompt may read (t/2744#9)', () => {
+  it('every promptInput byKey slot holds text, so the two renderers cannot print it differently', () => {
+    for (const s of WORDING_SLOTS.filter((m) => m.promptInput && m.kind === 'byKey')) expect(s.value ?? 'text', s.id).toBe('text');
+  });
+});
+
 describe('compatNames answers only own keys', () => {
   it('an inherited name is not a record id, on the whole and the page context', () => {
     const page = createPageTopicContext('ai-policy', toPublicTopic(BUILTIN_AI_CONTEXT));

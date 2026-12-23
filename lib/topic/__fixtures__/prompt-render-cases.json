@@ -35,44 +35,87 @@
       ],
       "campBlock": {
         "graph-query": "- custom block"
+      },
+      "page": {
+        "solar": "shown on a page"
+      },
+      "unmarked": "never read",
+      "listed": {
+        "solar": [
+          "a",
+          "b"
+        ],
+        "wind": "text"
       }
     }
   },
   "registry": {
     "voice": {
       "kind": "byKey",
-      "ifAbsent": "omit"
+      "ifAbsent": "omit",
+      "promptInput": true
     },
     "note": {
       "kind": "text",
-      "ifAbsent": "omit"
+      "ifAbsent": "omit",
+      "promptInput": true
     },
     "steps": {
       "kind": "list",
-      "ifAbsent": "omit"
+      "ifAbsent": "omit",
+      "promptInput": true
     },
     "campBlock": {
       "kind": "byKey",
       "ifAbsent": "neutral",
-      "neutralStyle": "bullet-label-prefix"
+      "neutralStyle": "bullet-label-prefix",
+      "promptInput": true
     },
     "needed": {
       "kind": "text",
       "ifAbsent": "omit",
-      "required": true
+      "required": true,
+      "promptInput": true
     },
     "recs": {
       "kind": "records",
-      "ifAbsent": "omit"
+      "ifAbsent": "omit",
+      "promptInput": true
     },
     "absent": {
       "kind": "text",
+      "ifAbsent": "omit",
+      "promptInput": true
+    },
+    "page": {
+      "kind": "byKey",
+      "ifAbsent": "omit",
+      "promptInput": false
+    },
+    "unmarked": {
+      "kind": "text",
       "ifAbsent": "omit"
+    },
+    "listed": {
+      "kind": "byKey",
+      "ifAbsent": "omit",
+      "promptInput": true
     }
   },
   "cases": [
-    {"name": "a template that contains U+E000 is refused (the renderer uses it internally)", "template": "a \uE000 b", "errorCode": "template_reserved_character"},
-    {"name": "a caller value that contains U+E000 is refused", "template": "x {{CAMP}} y", "replacements": {"CAMP": "p\uE000q"}, "errorCode": "template_reserved_character"},
+    {
+      "name": "a template that contains U+E000 is refused (the renderer uses it internally)",
+      "template": "a  b",
+      "errorCode": "template_reserved_character"
+    },
+    {
+      "name": "a caller value that contains U+E000 is refused",
+      "template": "x {{CAMP}} y",
+      "replacements": {
+        "CAMP": "pq"
+      },
+      "errorCode": "template_reserved_character"
+    },
     {
       "name": "no tokens: text and caller placeholders are unchanged",
       "template": "Plain {{CAMP}} text.\n",
@@ -240,6 +283,32 @@
       "name": "other placeholders and fragments names are left alone",
       "template": "{{label}} {{edge-type-vocabulary}} {{CAMP:key}}",
       "expected": "{{label}} {{edge-type-vocabulary}} {{CAMP:key}}"
+    },
+    {
+      "name": "a SLOT token on a slot that is not a prompt input is refused",
+      "template": "{{SLOT:page:solar}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "a SLOT token on a slot with no promptInput field is refused",
+      "template": "{{SLOT:unmarked}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "a CAMP:slot token on a slot that is not a prompt input is refused",
+      "template": "{{EACH_CAMP:begin}}{{CAMP:slot:page}}{{EACH_CAMP:end}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "a byKey value that is not text is not supplied, alone on its line",
+      "template": "a\n{{SLOT:listed:solar}}\nb\n",
+      "expected": "a\nb\n",
+      "warnings": 0
+    },
+    {
+      "name": "a byKey value that is not text renders empty in a CAMP:slot",
+      "template": "{{EACH_CAMP:begin:comma}}[{{CAMP:slot:listed}}]{{EACH_CAMP:end}}",
+      "expected": "[], [text], []"
     }
   ]
 }
