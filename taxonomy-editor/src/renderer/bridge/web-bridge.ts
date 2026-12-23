@@ -5,7 +5,8 @@
  * Web bridge — implements AppAPI via REST and WebSocket calls to the server when run in a browser served by the container. All renderer HTTP calls must route through this bridge — never a bare `fetch()` — except `analyticsEmitter.ts` (sendBeacon telemetry), `flightRecorderInit.ts` (must work when the bridge is broken), `trace.ts` (low-level perf tracing), `dumpToast.ts` (error dump upload), `healthProbe.ts` (bypasses retry/circuit-breaker), and `components/PublicPovView.tsx` (public read-only view; session-recovery would mint an anonymous session, violating the no-session invariant, t/1790, TL t/1787#2).
  * Centralizes timeout, retry, error normalization, and 429/503 handling (t/4763, moved from taxonomy-editor/AGENTS.md).
  */
-import { readPublishedDiagnostics, DIAGNOSTICS_TIMEOUT_MS } from './publishedDiagnostics';
+import { publishedDiagnosticsReads } from './publishedDiagnostics';
+const publishedReads = publishedDiagnosticsReads((path, opts) => get(path, opts));
 import { webGlossaryMethods } from './webGlossary';
 import { webRoundTitles } from './webRoundTitles';
 import { webLeadImagePick } from './webLeadImagePick';
@@ -1204,18 +1205,14 @@ const rawApi: AppAPI = {
   // Proposals
   listProposals: () => get('/api/proposals'),
   saveProposal: (filename, data) => put(`/api/proposals/${encodeURIComponent(filename)}`, data),
-
   // PowerShell prompts
   readPsPrompt: (name, dir = 'ps') => get(`/api/ps-prompts/${encodeURIComponent(name)}?dir=${encodeURIComponent(dir)}`),
   listPsPrompts: () => get('/api/ps-prompts'),
-
   // Feedback & error reporting
   submitFeedback: (rating, text, category, context) => post('/api/admin/feedback', { rating, text, category: category ?? 'general', context: { ...context, url: location.href, userAgent: navigator.userAgent } }),
   reportError: (err, context) => guardedReport(err, () => post<{ ok: boolean }>('/api/admin/errors', { error: err, context: { ...context, url: location.href, userAgent: navigator.userAgent } })).catch(bridgeWarn('Error report submission failed', { ok: false })),
-
   // Telemetry
   trackEvent: (type, view, metadata) => { void post('/api/admin/telemetry', { type, view, metadata }).catch(bridgeWarn('Telemetry event failed', undefined)); },
-
   // Research file access
   readResearchFile: async () => { throw desktopOnlyError('readResearchFile'); }, // t/2602: the server serves no /api/research route; no request is made
   writeResearchFile: async () => { throw desktopOnlyError('writeResearchFile'); },
@@ -1231,8 +1228,8 @@ const rawApi: AppAPI = {
   submitToCommunity: (type, itemData, note, options) => post('/api/community/submit', { type, data: itemData, note, ...options }),
   copyFromCommunity: (type, communityId) => post('/api/community/copy', { type, communityId }),
   loadCommunityDebateSession: (id) => get(`/api/community/debates/${encodeURIComponent(id)}`),
-  loadCommunityDebateDiagnostics: (id) => readPublishedDiagnostics(() => get(`/api/community/debates/${encodeURIComponent(id)}/diagnostics`, { timeoutMs: DIAGNOSTICS_TIMEOUT_MS })),
-  loadPendingDebateDiagnostics: (submissionId) => readPublishedDiagnostics(() => get(`/api/admin/submissions/${encodeURIComponent(submissionId)}/diagnostics`, { timeoutMs: DIAGNOSTICS_TIMEOUT_MS })),
+  loadCommunityDebateDiagnostics: (id) => publishedReads.community(id), // t/3054
+  loadPendingDebateDiagnostics: (submissionId) => publishedReads.pending(submissionId),
   loadCommunityOpEd: (id) => get<OpEdSet>(`/api/community/opeds/${encodeURIComponent(id)}`),
   loadCommunityChatSession: (id) => get(`/api/community/chats/${encodeURIComponent(id)}`),
   communitySubmit: (_baseUrl, payload) => post('/api/community/submit', payload), // web mode: same-origin, baseUrl ignored

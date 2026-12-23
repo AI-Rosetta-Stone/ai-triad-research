@@ -24,3 +24,12 @@ export async function readPublishedDiagnostics(read: () => Promise<unknown>): Pr
     throw err;
   }
 }
+
+/** The web build's two reads, over its own GET. */
+export function publishedDiagnosticsReads(get: (path: string, opts: { timeoutMs: number }) => Promise<unknown>) {
+  const read = (path: string) => readPublishedDiagnostics(() => get(path, { timeoutMs: DIAGNOSTICS_TIMEOUT_MS }));
+  return {
+    community: (id: string) => read(`/api/community/debates/${encodeURIComponent(id)}/diagnostics`),
+    pending: (submissionId: string) => read(`/api/admin/submissions/${encodeURIComponent(submissionId)}/diagnostics`),
+  };
+}
