@@ -4,6 +4,7 @@
 // t/2342 (Quality's test-gap on #7795, and Comp-Linguist's finding on the confirmation debate): the lead-in must reach the draft prompt, and must
 // survive the readability edit pass that runs after the draft. Before this file nothing asserted either: the block builder and its context were tested
 // apart, and the edit pass rewrote every opening.
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { describe, it, expect, vi } from 'vitest';
 import { draftStagePrompt } from '../prompts.js';
 import type { StagePromptInput } from '../prompts.js';
@@ -17,7 +18,7 @@ const LEAD_IN_HEADING = '=== LEAD-IN: HOW YOU USE EARLIER POINTS ===';
 const NODES: LeadInNodes = { 'AN-1': { speaker: 'skeptic', camp: 'Skeptic', text: 'Independent audits catch planted flaws far more often than self-certification does.', order: 0 } };
 const PLAN = JSON.stringify({ planned_moves: [{ move: 'INTEGRATE', target: 'AN-1', detail: 'accept the audit data' }] });
 const stage = (overrides: Partial<StagePromptInput> = {}): StagePromptInput => ({
-  label: 'Safetyist', pov: 'safetyist', soul: POVER_INFO['safetyist'], personality: 'careful', topic: 'Audits?', taxonomyContext: '', recentTranscript: '',
+  label: 'Safetyist', pov: 'safetyist', soul: POVER_INFO['safetyist'], camps: BUILTIN_AI_CONTEXT, personality: 'careful', topic: 'Audits?', taxonomyContext: '', recentTranscript: '',
   focusPoint: 'audits', addressing: 'general', ...overrides,
 }) as StagePromptInput;
 

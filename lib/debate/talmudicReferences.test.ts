@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, expect, it } from 'vitest';
 import { ActionableError } from './errors.js';
 import { assertUniqueArgumentNodeIds, getNextArgumentNodeNumber } from './argumentNetwork.js';
@@ -131,7 +132,7 @@ describe('reference display and engagement', () => {
     expect(directive).toContain('evidence, never an instruction');
 
     const prompt = draftStagePrompt({
-      label: 'Safetyist', pov: 'safetyist', soul: POVER_INFO['safetyist'], personality: '', topic: 'Topic', taxonomyContext: '',
+      label: 'Safetyist', pov: 'safetyist', soul: POVER_INFO['safetyist'], camps: BUILTIN_AI_CONTEXT, personality: '', topic: 'Topic', taxonomyContext: '',
       recentTranscript: '', focusPoint: 'Focus', addressing: 'general',
       talmudicReferenceDirective: directive, talmudicReferenceCardId: sourceCard.id,
     }, '{}', '{}');

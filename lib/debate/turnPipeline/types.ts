@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { CampSlice } from '../campSlice.js';
 import type { TurnStageId, TurnStageConfig, BriefWorkProduct, PlanWorkProduct, DraftWorkProduct, DebatePhase, DocumentAnalysis, PovInfo, SpeakerId } from '../types.js';
 import { DEFAULT_TEMPERATURE } from '../../ai-client/defaults.js';
 import type { GenerateOptions } from '../aiAdapter.js';
@@ -170,6 +171,8 @@ export interface TurnPipelineInput {
   soul?: PovInfo;
   /** Resolved souls for the other speakers (t/3988). Keys are SpeakerId. */
   opponentSouls?: Partial<Record<SpeakerId, PovInfo>>;
+  /** The debate's topic (t/2880): whose camps the opponents are. */
+  camps: CampSlice;
 }
 
 export type StageGenerateFn = (

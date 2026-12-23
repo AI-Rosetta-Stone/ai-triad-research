@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { CampSlice } from '../campSlice.js';
 import { targetedClaimsSlot, backgroundBlock } from '../promptSlots.js';
 import type { DocumentAnalysis, DebatePhase, DebateAudience, PovInfo, SpeakerId, TopicScope } from '../types.js';
 import type { TopicStructure } from '../topicStructure.js';
@@ -55,6 +56,8 @@ export interface StagePromptInput {
   soul: PovInfo;
   /** Resolved souls for the other speakers (t/3988). Keys are SpeakerId. */
   opponentSouls?: Partial<Record<SpeakerId, PovInfo>>;
+  /** The debate's topic (t/2880): whose camps the opponents are. */
+  camps: CampSlice;
   priorMoves?: string[];
   turnsSinceLastConcession?: number;
   priorRefs?: string[];
@@ -430,7 +433,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
 
   return `You are ${input.label}, an AI debater representing the ${input.pov} perspective on ${domainPhraseOf(input.domainPhrase)}.
 ${getCharacterBlock(input.pov, input.soul, false, true)}
-${otherDebaters(input.label, input.opponentSouls)}
+${otherDebaters(input.label, input.camps, input.opponentSouls)}
 ${getReadingLevel(input.audience, 0, omitLead)}
 ${getDetailInstruction(input.audience)}
 ${getPolicymakerFraming(input.audience)}
@@ -509,6 +512,8 @@ export interface RewriteFromClaimsInput {
   soul: PovInfo;
   /** Resolved souls for the other speakers (t/3988). Keys are SpeakerId. */
   opponentSouls?: Partial<Record<SpeakerId, PovInfo>>;
+  /** The debate's topic (t/2880): whose camps the opponents are. */
+  camps: CampSlice;
 }
 
 /**
@@ -527,7 +532,7 @@ export function draftFromSelectedClaimsPrompt(input: RewriteFromClaimsInput): st
 
   return `You are ${input.label}, an AI debater representing the ${input.pov} perspective on ${domainPhraseOf(input.domainPhrase)}.
 ${getCharacterBlock(input.pov, input.soul, false, true)}
-${otherDebaters(input.label, input.opponentSouls)}
+${otherDebaters(input.label, input.camps, input.opponentSouls)}
 ${getReadingLevel(input.audience)}
 ${getDetailInstruction(input.audience)}
 ${getPolicymakerFraming(input.audience)}

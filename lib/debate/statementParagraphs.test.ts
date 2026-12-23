@@ -3,6 +3,7 @@
 
 // t/1888 (spec docs/ux/debate-statement-readability.md section 3): every statement-writing prompt asks for blank-line paragraphs, and a statement
 // over 150 words with no blank line logs a WARN (never a failure).
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   STATEMENT_PARAGRAPHS, openingStatementPrompt, debateResponsePrompt, crossRespondPrompt,
@@ -16,7 +17,7 @@ import * as recorder from '../flight-recorder/index.js';
 const D = { label: 'Sentinel', pov: 'safetyist', personality: 'careful' };
 const TOPIC = 'Should frontier labs pause?';
 const CTX = 'taxonomy context';
-const stage = { label: D.label, pov: D.pov, soul: POVER_INFO['safetyist'], personality: D.personality, topic: TOPIC, taxonomyContext: CTX, recentTranscript: 'transcript', focusPoint: 'f', addressing: 'general' };
+const stage = { label: D.label, pov: D.pov, soul: POVER_INFO['safetyist'], camps: BUILTIN_AI_CONTEXT, personality: D.personality, topic: TOPIC, taxonomyContext: CTX, recentTranscript: 'transcript', focusPoint: 'f', addressing: 'general' };
 
 describe('STATEMENT_PARAGRAPHS', () => {
   it('carries the spec rules: 120-word threshold, 3 to 5 paragraphs, one blank line, no markdown structure, one idea, first sentence, order, same budget', () => {
@@ -30,9 +31,9 @@ describe('STATEMENT_PARAGRAPHS', () => {
 
 describe('every statement-writing prompt includes the paragraph rules', () => {
   const builders: [string, () => string][] = [
-    ['openingStatementPrompt', () => openingStatementPrompt(D.label, D.pov, D.personality, TOPIC, CTX, '', true, undefined, undefined, undefined, undefined, undefined, undefined, POVER_INFO['safetyist'])],
-    ['debateResponsePrompt', () => debateResponsePrompt(D.label, D.pov, D.personality, TOPIC, CTX, 'transcript', 'What about safety?', 'Sentinel', undefined, undefined, undefined, undefined, undefined, POVER_INFO['safetyist'])],
-    ['crossRespondPrompt', () => crossRespondPrompt(D.label, D.pov, D.personality, TOPIC, CTX, 'transcript', 'Focus on evidence.', 'Sentinel', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, POVER_INFO['safetyist'])],
+    ['openingStatementPrompt', () => openingStatementPrompt(D.label, D.pov, D.personality, TOPIC, CTX, '', true, undefined, undefined, undefined, undefined, undefined, undefined, POVER_INFO['safetyist'], { camps: BUILTIN_AI_CONTEXT })],
+    ['debateResponsePrompt', () => debateResponsePrompt(D.label, D.pov, D.personality, TOPIC, CTX, 'transcript', 'What about safety?', 'Sentinel', undefined, undefined, undefined, undefined, undefined, POVER_INFO['safetyist'], { camps: BUILTIN_AI_CONTEXT })],
+    ['crossRespondPrompt', () => crossRespondPrompt(D.label, D.pov, D.personality, TOPIC, CTX, 'transcript', 'Focus on evidence.', 'Sentinel', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, POVER_INFO['safetyist'], { camps: BUILTIN_AI_CONTEXT })],
     ['draftOpeningStagePrompt', () => draftOpeningStagePrompt({ ...stage, priorStatements: '', isFirst: true } as never, '{}', '{}')],
     ['draftStagePrompt', () => draftStagePrompt(stage as never, '{}', '{}')],
     ['draftFromSelectedClaimsPrompt', () => draftFromSelectedClaimsPrompt({ ...stage, selectedClaims: [{ text: 'c', classification: 'STRONG', dominant_component: 'x', reason: 'r' }], avoidClaims: [] } as never)],
@@ -104,7 +105,7 @@ describe('runTurnPipeline: the WARN looks at the model output before the auto-sp
     const draft = { statement, claim_sketches: [{ claim: sentence(0), targets: [] }], move_types: [{ move: 'ASSERT', target: 'safetyist', detail: 't' }], disagreement_type: 'EMPIRICAL' };
     const responses: [string, string][] = [['micro-fix', '{}'], ['assumptions', '{}'], ['cite-retry', '{"taxonomy_refs":[],"policy_refs":[]}'], ['draft-quality', '{}'], ['brief', JSON.stringify(brief)], ['plan', JSON.stringify(plan)], ['draft', JSON.stringify(draft)], ['cite', '{"taxonomy_refs":[],"policy_refs":[]}']];
     const generate = vi.fn(async (_p: string, _m: string, _o: unknown, label: string) => responses.find(([k]) => label.includes(k))?.[1] ?? '{}');
-    const input = { label: 'Accelerationist', pov: 'accelerationist', soul: POVER_INFO['accelerationist'], personality: 'Bold', topic: 'AI governance', taxonomyContext: '', commitmentContext: '', establishedPoints: '', edgeContext: '', concessionHint: '', recentTranscript: 'Safetyist: We need strict regulation.', focusPoint: 'regulation', addressing: 'Safetyist', phase: 'argumentation', priorMoves: ['REBUT'], turnsSinceLastConcession: 3, priorRefs: [], availablePovNodeIds: [], model: 'test-model', skipPreCheck: true };
+    const input = { label: 'Accelerationist', pov: 'accelerationist', soul: POVER_INFO['accelerationist'], camps: BUILTIN_AI_CONTEXT, personality: 'Bold', topic: 'AI governance', taxonomyContext: '', commitmentContext: '', establishedPoints: '', edgeContext: '', concessionHint: '', recentTranscript: 'Safetyist: We need strict regulation.', focusPoint: 'regulation', addressing: 'Safetyist', phase: 'argumentation', priorMoves: ['REBUT'], turnsSinceLastConcession: 3, priorRefs: [], availablePovNodeIds: [], model: 'test-model', skipPreCheck: true };
     return runTurnPipeline(input as never, generate as never);
   }
 
@@ -130,7 +131,7 @@ describe('runTurnPipeline: the WARN looks at the model output before the auto-sp
 
 describe('no statement-writing prompt keeps the old always-3-to-5 rule (Quality p/132#291)', () => {
   const OLD = /3[-–]5 paragraphs|2[-–]4 paragraphs|MUST contain 3/i;
-  const stage = { label: 'Sentinel', pov: 'safetyist', soul: POVER_INFO['safetyist'], personality: 'careful', topic: 'T', taxonomyContext: 'c', recentTranscript: 't', focusPoint: 'f', addressing: 'general' };
+  const stage = { label: 'Sentinel', pov: 'safetyist', soul: POVER_INFO['safetyist'], camps: BUILTIN_AI_CONTEXT, personality: 'careful', topic: 'T', taxonomyContext: 'c', recentTranscript: 't', focusPoint: 'f', addressing: 'general' };
 
   it('allInstructions carries the reference to the PARAGRAPHS rules and not the old MUST', async () => {
     const { allInstructions } = await import('./prompts.js');
@@ -152,8 +153,8 @@ describe('no statement-writing prompt keeps the old always-3-to-5 rule (Quality 
     const { allInstructions } = await import('./prompts.js');
     const targeted = { isTargeted: true, targetDebater: 'Skeptic', moderator: 'x', question: 'q' } as never;
     const prompts = [
-      openingStatementPrompt('A', 'safetyist', 'p', 'T', 'c', '', true, undefined, undefined, undefined, undefined, undefined, undefined, POVER_INFO['safetyist']),
-      debateResponsePrompt('A', 'safetyist', 'p', 'T', 'c', 't', 'q', 'S', undefined, undefined, undefined, undefined, undefined, POVER_INFO['safetyist']),
+      openingStatementPrompt('A', 'safetyist', 'p', 'T', 'c', '', true, undefined, undefined, undefined, undefined, undefined, undefined, POVER_INFO['safetyist'], { camps: BUILTIN_AI_CONTEXT }),
+      debateResponsePrompt('A', 'safetyist', 'p', 'T', 'c', 't', 'q', 'S', undefined, undefined, undefined, undefined, undefined, POVER_INFO['safetyist'], { camps: BUILTIN_AI_CONTEXT }),
       draftOpeningStagePrompt({ ...stage, priorStatements: '', isFirst: true } as never, '{}', '{}'),
       draftStagePrompt(stage as never, '{}', '{}'),
       draftStagePrompt({ ...stage, pendingIntervention: targeted } as never, '{}', '{}'),
@@ -199,7 +200,7 @@ describe('warnUnparagraphed counts words by any whitespace (Quality p/132#291)',
 describe('the cached-envelope draft prompt (envelopes.ts) carries the same rules', () => {
   it('has the PARAGRAPHS block and no fixed 3-5 rule, with and without a targeted intervention', async () => {
     const { draftStageEnvelope } = await import('./envelopes.js');
-    const stage = { label: 'Sentinel', pov: 'safetyist', soul: POVER_INFO['safetyist'], personality: 'careful', topic: 'T', taxonomyContext: 'c', recentTranscript: 't', focusPoint: 'f', addressing: 'general', phase: 'argumentation' };
+    const stage = { label: 'Sentinel', pov: 'safetyist', soul: POVER_INFO['safetyist'], camps: BUILTIN_AI_CONTEXT, personality: 'careful', topic: 'T', taxonomyContext: 'c', recentTranscript: 't', focusPoint: 'f', addressing: 'general', phase: 'argumentation' };
     const targeted = { isTargeted: true, targetDebater: 'Skeptic', moderator: 'x', question: 'q', move: 'REBUT', directive: 'd' };
     for (const input of [stage, { ...stage, pendingIntervention: targeted }]) {
       const env = draftStageEnvelope(input as never, '{}', '{}');

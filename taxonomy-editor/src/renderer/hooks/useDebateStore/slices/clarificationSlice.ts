@@ -630,7 +630,7 @@ async function buildOpeningContextForSpeaker(
   const resolvedBriefModel = resolveBriefModel(activeDebate, poverId, model);
   const input: OpeningPipelineInput = {
     label: info.label, pov: info.pov, personality: info.personality,
-    soul: openingSouls.soul, opponentSouls: openingSouls.opponentSouls,
+    soul: openingSouls.soul, opponentSouls: openingSouls.opponentSouls, camps: storeTopic(),
     topic, domainPhrase: storeTopic().domainPhrase, taxonomyContext: taxonomyBlock, priorStatements: priorBlock,
     isFirst: priorStatements.length === 0,
     priorSpeakerLabels: priorStatements.length > 0 ? priorStatements.map(ps => ps.speaker) : undefined,

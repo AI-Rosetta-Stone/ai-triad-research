@@ -5,6 +5,7 @@
 // Drives the real turn pipeline, with such an entry in the evidence index, and asserts it does not
 // throw. The grounding loop in runTurn.ts called .toLowerCase() on that field and crashed the turn.
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { describe, it, expect } from 'vitest';
 import { runTurnPipeline } from './runTurn.js';
 import type { TurnPipelineInput } from './types.js';
@@ -22,7 +23,7 @@ const TURN_STUB = JSON.stringify({
 
 function makeInput(overrides: Partial<TurnPipelineInput> = {}): TurnPipelineInput {
   return {
-    label: 'TestAgent', pov: 'acc', soul: POVER_INFO['accelerationist'], personality: 'test', topic: 'test topic',
+    label: 'TestAgent', pov: 'acc', soul: POVER_INFO['accelerationist'], camps: BUILTIN_AI_CONTEXT, personality: 'test', topic: 'test topic',
     taxonomyContext: '', commitmentContext: '', establishedPoints: '', edgeContext: '',
     concessionHint: '', recentTranscript: '', focusPoint: '', addressing: '',
     phase: 'exploration', priorMoves: [], turnsSinceLastConcession: 0,

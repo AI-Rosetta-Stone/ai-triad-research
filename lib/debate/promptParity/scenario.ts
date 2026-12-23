@@ -6,6 +6,7 @@
  * so they change only on purpose, together with the snapshots. Nothing here is read from the data repository, the clock or the environment.
  */
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { POVER_INFO } from '../types.js';
 import type { BdiInterpretation } from '../taxonomyTypes.js';
 import type { OpeningStagePromptInput, StagePromptInput, SituationDebateInput, SituationTopicSynthesisInput } from '../prompts.js';
@@ -50,6 +51,7 @@ export function stageInput(camp: Camp, overrides: Partial<StagePromptInput> = {}
     label: LABELS[camp],
     pov: camp,
     soul: soulOf(camp),
+    camps: BUILTIN_AI_CONTEXT,
     personality: PERSONALITIES[camp],
     topic: TOPIC,
     taxonomyContext: TAXONOMY_CONTEXT,
@@ -65,6 +67,7 @@ export function openingInput(camp: Camp, overrides: Partial<OpeningStagePromptIn
     label: LABELS[camp],
     pov: camp,
     soul: soulOf(camp),
+    camps: BUILTIN_AI_CONTEXT,
     personality: PERSONALITIES[camp],
     topic: TOPIC,
     taxonomyContext: TAXONOMY_CONTEXT,

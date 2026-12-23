@@ -692,6 +692,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     pov: info.pov,
     soul: info,
     personality: info.personality,
+    camps: engine.topic,
     opponentSouls: Object.fromEntries(
       engine.config.activePovers
         .filter(id => id !== responder && (id as string) !== 'user')
@@ -926,6 +927,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
           draftFn, rewriteGenerateFn, embedFn,
           {
             speaker: responder,
+            camps: engine.topic,
             topicId: engine.topic.id,
             existingNodes: engine.session.argument_network?.nodes ?? [],
             existingEdges: engine.session.argument_network?.edges ?? [],

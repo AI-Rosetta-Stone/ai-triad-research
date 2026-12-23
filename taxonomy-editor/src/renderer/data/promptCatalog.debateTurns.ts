@@ -4,7 +4,7 @@
 // t/2370: 'debate-turns' group catalog entries, moved verbatim out of promptCatalog.ts (split by PromptGroup).
 import { crossRespondPrompt, debateResponsePrompt, openingStatementPrompt } from '../prompts/debate';
 import { citeRetryPrompt, draftQualityCheckPrompt } from '@lib/debate/prompts';
-import { CATALOG_TEMPLATE_SOUL } from './promptCatalog.soul';
+import { CATALOG_TEMPLATE_SOUL, CATALOG_TEMPLATE_OPPONENTS } from './promptCatalog.soul';
 import type { PromptCatalogEntry } from './promptCatalog';
 
 export const DEBATE_TURNS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
@@ -16,7 +16,7 @@ export const DEBATE_TURNS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     description: 'Generates an opening statement for a debater, grounded in taxonomy positions.',
     source: 'prompts/debate.ts',
     template: openingStatementPrompt('{debater}', '{pov}', '{personality}', '{topic}', '{taxonomy_context}', '', true,
-      undefined, undefined, undefined, undefined, undefined, undefined, CATALOG_TEMPLATE_SOUL),
+      undefined, undefined, undefined, undefined, undefined, undefined, CATALOG_TEMPLATE_SOUL, CATALOG_TEMPLATE_OPPONENTS),
     group: 'debate-turns',
     purpose: 'Fires at the start of each debate. Gives each debater their POV-grounded taxonomy context and asks them to state their position on the topic. The quality of this prompt determines how well-grounded the entire debate will be.',
     phase: 'opening',
@@ -28,7 +28,7 @@ export const DEBATE_TURNS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     description: 'Generates a debate response to a question or challenge, engaging with prior history.',
     source: 'prompts/debate.ts',
     template: debateResponsePrompt('{debater}', '{pov}', '{personality}', '{topic}', '{taxonomy_context}', '{transcript}', '{question}', '{addressing}',
-      undefined, undefined, undefined, undefined, undefined, CATALOG_TEMPLATE_SOUL),
+      undefined, undefined, undefined, undefined, undefined, CATALOG_TEMPLATE_SOUL, CATALOG_TEMPLATE_OPPONENTS),
     group: 'debate-turns',
     purpose: 'Fires for each debater turn after the opening. Includes taxonomy context, prior transcript, commitments, and argument network to produce a contextually aware response that engages with specific points from other debaters.',
     phase: 'response',
@@ -40,7 +40,7 @@ export const DEBATE_TURNS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     description: 'Generates a cross-response between debaters on a specific focus point.',
     source: 'prompts/debate.ts',
     template: crossRespondPrompt('{debater}', '{pov}', '{personality}', '{topic}', '{taxonomy_context}', '{transcript}', '{focus_point}', '{addressing}',
-      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, CATALOG_TEMPLATE_SOUL),
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, CATALOG_TEMPLATE_SOUL, CATALOG_TEMPLATE_OPPONENTS),
     group: 'debate-turns',
     purpose: 'Fires during cross-respond turns when the moderator directs a specific debater to address a specific point. Similar to response but with a narrower focus directive.',
     phase: 'cross-respond',

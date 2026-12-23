@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1952: parity cases for prompts/shared-helpers.ts (see ../harness.ts, ../registry.ts).
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import type { CaseMap } from '../harness.js';
 import type { DebateAudience, DebatePhase } from '../../types.js';
 import {
@@ -41,9 +42,9 @@ export const cases: CaseMap = {
   'shared-helpers.extractSpeakerVocabulary@none': () => extractSpeakerVocabulary([], 'accelerationist'),
   'shared-helpers.formatVocabularyExclusion@terms': () => formatVocabularyExclusion(extractSpeakerVocabulary(ENTRIES, 'accelerationist')),
   'shared-helpers.formatVocabularyExclusion@empty': () => formatVocabularyExclusion([]),
-  ...perCamp('otherDebaters', c => otherDebaters(LABELS[c])),
-  ...perCamp('otherDebaters', c => otherDebaters(LABELS[c], opponentSoulsOf(c)), '-with-souls'),
-  ...perCamp('otherDebaters', c => otherDebaters(LABELS[c], packSoulsOf(c) as never), '-pack-souls'), // t/2026: the opponents' persona text comes from the souls passed in
+  ...perCamp('otherDebaters', c => otherDebaters(LABELS[c], BUILTIN_AI_CONTEXT)),
+  ...perCamp('otherDebaters', c => otherDebaters(LABELS[c], BUILTIN_AI_CONTEXT, opponentSoulsOf(c)), '-with-souls'),
+  ...perCamp('otherDebaters', c => otherDebaters(LABELS[c], BUILTIN_AI_CONTEXT, packSoulsOf(c) as never), '-pack-souls'), // t/2026: the opponents' persona text comes from the souls passed in
   ...perCamp('formatDoctrinalBoundaries', c => formatDoctrinalBoundaries(c, soulOf(c))),
   ...perAudience('gradeTargetPreamble', a => gradeTargetPreamble(a)),
   ...perAudience('getReadingLevel', a => getReadingLevel(a)),

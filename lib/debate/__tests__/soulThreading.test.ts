@@ -4,6 +4,7 @@
 // t/3988 — soul threading tests for shared-helpers and stageValidation.
 // Verifies: tagged soul overrides POVER_INFO; untagged path is byte-identical to baseline.
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { describe, it, expect } from 'vitest';
 import {
   getCharacterBlock,
@@ -57,12 +58,12 @@ describe('soul threading — getCharacterBlock', () => {
 
 describe('soul threading — otherDebaters', () => {
   it('without opponentSouls: output is byte-identical to baseline', () => {
-    const base = otherDebaters('Accelerationist');
-    expect(otherDebaters('Accelerationist', undefined)).toBe(base);
+    const base = otherDebaters('Accelerationist', BUILTIN_AI_CONTEXT);
+    expect(otherDebaters('Accelerationist', BUILTIN_AI_CONTEXT, undefined)).toBe(base);
   });
 
   it('with opponentSouls: uses tagged disposition for specified opponent', () => {
-    const result = otherDebaters('Accelerationist', { safetyist: TAGGED_SAF });
+    const result = otherDebaters('Accelerationist', BUILTIN_AI_CONTEXT, { safetyist: TAGGED_SAF });
     expect(result).toContain('TAG-SAF-DISPOSITION');
     const baseDisposition = SAF_BASE.voice.disposition.split('—')[0]?.trim() ?? '';
     expect(result).not.toContain(baseDisposition);

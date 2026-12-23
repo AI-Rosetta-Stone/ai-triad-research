@@ -14,6 +14,7 @@
  * 5. Coherence gate — ≥3/4 selected claims preserved at cosine ≥ 0.80
  */
 
+import type { CampSlice } from './campSlice.js';
 import type {
   SpeakerId,
   ArgumentNetworkNode,
@@ -38,6 +39,8 @@ export interface OvergenPipelineInput {
   speaker: SpeakerId;
   /** The debate's topic id (`topic` below is the debate's question). */
   topicId: string;
+  /** The topic itself (t/2880): the rewrite prompt names the other debaters from its camps. */
+  camps: CampSlice;
   existingNodes: readonly ArgumentNetworkNode[];
   existingEdges: readonly ArgumentNetworkEdge[];
   cruxes?: readonly TrackedCrux[];
@@ -193,6 +196,7 @@ export async function runOvergenPipeline(
     pov: input.pov,
     topic: input.topic,
     domainPhrase: input.domainPhrase,
+    camps: input.camps,
     recentTranscript: input.recentTranscript,
     selectedClaims: selected.map(c => ({
       text: c.text,

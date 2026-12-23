@@ -153,6 +153,7 @@ export async function runOpeningStatements(engine: DebateEngineInternals): Promi
         ? narrativeBlockForDebater(engine.session.narrative_voicing.narratives, poverId, engine.topic)
         : undefined,
       soul: info,
+      camps: engine.topic,
       opponentSouls: Object.fromEntries(
         order.filter(id => id !== poverId).map(id => [id, engine.getSoulForSpeaker(id)]),
       ),

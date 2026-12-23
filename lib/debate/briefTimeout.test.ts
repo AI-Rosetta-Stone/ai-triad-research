@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect, vi } from 'vitest';
 import { runOpeningPipeline } from './turnPipeline.js';
 import { briefTimeoutForAttempt } from './turnPipeline/opening.js';
@@ -14,9 +15,9 @@ import { POVER_INFO } from './types.js';
 const INPUT: OpeningPipelineInput = {
   label: 'Accelerationist',
   pov: 'acc',
-  soul: POVER_INFO['accelerationist'],
+  soul: POVER_INFO['accelerationist'], camps: BUILTIN_AI_CONTEXT,
   personality: 'optimist',
-  soul: POVER_INFO.accelerationist,
+  soul: POVER_INFO.accelerationist, camps: BUILTIN_AI_CONTEXT,
   topic: 'Is AI good?',
   taxonomyContext: '',
   priorStatements: '',

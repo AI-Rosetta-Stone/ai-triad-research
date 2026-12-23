@@ -1,4 +1,5 @@
 // t/2923: every opening cell, by audience, through the real draft builders (Main CL, t/2923#5).
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, expect, it } from 'vitest';
 import { draftStagePrompt } from './prompts.js';
 import { draftStageEnvelope } from './envelopes.js';
@@ -28,7 +29,7 @@ const DIRECTIVES = {
 
 const base = (audience: string, phase: string, pi: unknown): StagePromptInput => ({
   label: 'Prometheus', pov: 'accelerationist', personality: 'p', topic: 'Should labs be licensed?', taxonomyContext: 'TAXONOMY',
-  recentTranscript: 'T', focusPoint: 'licensing', addressing: 'general', phase, audience, pendingIntervention: pi, soul: {} as never,
+  recentTranscript: 'T', focusPoint: 'licensing', addressing: 'general', phase, audience, pendingIntervention: pi, soul: {} as never, camps: BUILTIN_AI_CONTEXT,
 }) as unknown as StagePromptInput;
 
 const render = {

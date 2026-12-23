@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { CampSlice } from '../campSlice.js';
+import { isBuiltinTopic } from '../seatInfo.js';
 import type { DebateAudience, DebatePhase, PovInfo, SpeakerId, VoiceSpec } from '../types.js';
 import { POVER_INFO, DEFAULT_AUDIENCE } from '../types.js';
 import {
@@ -163,16 +165,22 @@ Using the same jargon as other speakers is a voice differentiation failure.\n`;
 }
 
 /** Build a line describing each debater the current speaker is debating against. */
-export function otherDebaters(currentLabel: string, opponentSouls?: Partial<Record<SpeakerId, PovInfo>>): string {
-  const others = Object.values(POVER_INFO)
-    .filter(c => c.label !== currentLabel)
-    .map(c => {
-      const soul = opponentSouls?.[c.pov as SpeakerId] ?? c;
-      const shortDisposition = soul.voice.disposition.split('—')[0]?.trim() ?? soul.personality;
-      return `- ${soul.label}, representing the ${soul.pov} perspective (${shortDisposition})`;
-    })
-    .join('\n');
-  return `You are debating:\n${others}`;
+export function otherDebaters(currentLabel: string, camps: CampSlice, opponentSouls?: Partial<Record<SpeakerId, PovInfo>>): string {
+  const line = (soul: PovInfo): string => {
+    const shortDisposition = soul.voice.disposition.split('—')[0]?.trim() ?? soul.personality;
+    return `- ${soul.label}, representing the ${soul.pov} perspective (${shortDisposition})`;
+  };
+  // t/2880: only the built-in AI topic reads the code table. Another topic's opponents are the seated souls passed in, else its own camps.
+  let others: string[];
+  if (isBuiltinTopic(camps)) {
+    others = Object.values(POVER_INFO).filter(c => c.label !== currentLabel).map(c => line(opponentSouls?.[c.pov as SpeakerId] ?? c));
+  } else {
+    const seated = Object.values(opponentSouls ?? {});
+    others = seated.length > 0
+      ? seated.map(line)
+      : camps.camps.filter(c => c.label !== currentLabel).map(c => `- ${c.label}, representing the ${c.key} perspective`);
+  }
+  return `You are debating:\n${others.join('\n')}`;
 }
 
 /** Format hardcoded/softcoded boundaries as a prompt injection block.

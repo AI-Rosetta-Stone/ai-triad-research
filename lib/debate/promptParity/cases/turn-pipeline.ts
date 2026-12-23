@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1952: parity cases for prompts/turn-pipeline.ts (see ../harness.ts, ../registry.ts).
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import type { CaseMap } from '../harness.js';
 import {
   briefStagePrompt, briefStagePromptV2, planStagePrompt, draftStagePrompt, draftFromSelectedClaimsPrompt, assumptionsExtractionPrompt,
@@ -78,7 +79,7 @@ for (const camp of CAMPS) {
   cases[`turn-pipeline.draftStagePrompt@${camp}`] = () => draftStagePrompt(base(), BRIEF, PLAN);
   cases[`turn-pipeline.citeStagePrompt@${camp}`] = () => citeStagePrompt(base(), PLAN, DRAFT);
   cases[`turn-pipeline.draftFromSelectedClaimsPrompt@${camp}`] = () => draftFromSelectedClaimsPrompt({
-    label: LABELS[camp], pov: camp, topic: TOPIC, recentTranscript: base().recentTranscript, soul: soulOf(camp), opponentSouls: opponentSoulsOf(camp),
+    label: LABELS[camp], pov: camp, topic: TOPIC, recentTranscript: base().recentTranscript, soul: soulOf(camp), opponentSouls: opponentSoulsOf(camp), camps: BUILTIN_AI_CONTEXT,
     selectedClaims: [{ text: 'Compute thresholds are easy to audit.', classification: 'STRONG', dominant_component: 'base_strength', reason: 'Checkable.' }, { text: 'Licensing may suit the largest runs.', classification: 'PRESERVE', dominant_component: 'concession', reason: 'Keeps credibility.' }],
     avoidClaims: [{ text: 'Open release is always safer.', reason: 'Contradicted by the last turn.' }],
   });
@@ -107,7 +108,7 @@ for (const camp of CAMPS) {
   cases['turn-pipeline.draftStagePrompt@safetyist-compact'] = () => { setPromptCompact(true); return draftStagePrompt(stageInput(camp, { opponentSouls: opponentSoulsOf(camp) }), BRIEF, PLAN); };
   cases['turn-pipeline.citeStagePrompt@safetyist-rich'] = () => citeStagePrompt(rich(), PLAN, DRAFT);
   cases['turn-pipeline.draftFromSelectedClaimsPrompt@safetyist-rich'] = () => draftFromSelectedClaimsPrompt({
-    label: LABELS[camp], pov: camp, topic: TOPIC, recentTranscript: rich().recentTranscript, soul: soulOf(camp), opponentSouls: opponentSoulsOf(camp),
+    label: LABELS[camp], pov: camp, topic: TOPIC, recentTranscript: rich().recentTranscript, soul: soulOf(camp), opponentSouls: opponentSoulsOf(camp), camps: BUILTIN_AI_CONTEXT,
     selectedClaims: [{ text: 'Compute thresholds are easy to audit.', classification: 'STRONG', dominant_component: 'base_strength', reason: 'Checkable.' }],
     avoidClaims: [], audience: 'policymakers', currentCruxContext: 'Open crux: is compute a usable proxy?', topicScope: SCOPE,
   });
@@ -116,7 +117,7 @@ for (const camp of CAMPS) {
   cases['turn-pipeline.briefStagePromptV2@pack-domain'] = () => briefStagePromptV2(pack());
   cases['turn-pipeline.draftStagePrompt@pack-domain'] = () => draftStagePrompt(pack(), BRIEF, PLAN);
   cases['turn-pipeline.draftFromSelectedClaimsPrompt@pack-domain'] = () => draftFromSelectedClaimsPrompt({
-    label: LABELS[camp], pov: camp, topic: TOPIC, domainPhrase: PACK_DOMAIN, recentTranscript: pack().recentTranscript, soul: soulOf(camp), opponentSouls: opponentSoulsOf(camp),
+    label: LABELS[camp], pov: camp, topic: TOPIC, domainPhrase: PACK_DOMAIN, recentTranscript: pack().recentTranscript, soul: soulOf(camp), opponentSouls: opponentSoulsOf(camp), camps: BUILTIN_AI_CONTEXT,
     selectedClaims: [{ text: 'Compute thresholds are easy to audit.', classification: 'STRONG', dominant_component: 'base_strength', reason: 'Checkable.' }], avoidClaims: [],
   });
 }

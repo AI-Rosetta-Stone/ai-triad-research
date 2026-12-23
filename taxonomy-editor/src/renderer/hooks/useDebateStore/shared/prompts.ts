@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { storeTopic } from './storeTopic';
 import type { DebateAudience, DocumentAnalysis, GapInjection } from '../../../types/debate';
 import type { SeatSouls } from './seatSouls';
 import type { TopicCritique } from '@lib/debate/topicCritique';
@@ -50,7 +51,7 @@ export function buildDebateResponsePrompt(
   lineageContext?: string,
 ): string {
   const { soul, opponentSouls } = souls;
-  return debateResponsePrompt(soul.label, soul.pov, soul.personality, topic, taxonomyContext, recentTranscript, question, addressing, sourceContent, length, docAnalysis, audience, lineageContext, soul, opponentSouls);
+  return debateResponsePrompt(soul.label, soul.pov, soul.personality, topic, taxonomyContext, recentTranscript, question, addressing, sourceContent, length, docAnalysis, audience, lineageContext, soul, { camps: storeTopic(), souls: opponentSouls });
 }
 
 export function formatGapHint(gapInjections?: GapInjection[]): string {
