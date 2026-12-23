@@ -100,7 +100,31 @@
       "keys": "open",
       "partial": true,
       "promptInput": false,
+      "pageCopy": true,
       "ifAbsent": "omit"
+    },
+    {
+      "id": "perspectiveProfiles",
+      "kind": "byKey",
+      "keys": "camps",
+      "value": "profile",
+      "promptInput": false,
+      "pageCopy": true,
+      "ifAbsent": "omit"
+    },
+    {
+      "id": "campBlock",
+      "kind": "byKey",
+      "keys": [
+        "graph-query",
+        "ingestion-priority",
+        "taxonomy-proposal",
+        "triad-dialogue-synthesis"
+      ],
+      "partial": true,
+      "promptInput": true,
+      "neverAuthored": true,
+      "ifAbsent": "derived"
     },
     {
       "id": "workedExamples",

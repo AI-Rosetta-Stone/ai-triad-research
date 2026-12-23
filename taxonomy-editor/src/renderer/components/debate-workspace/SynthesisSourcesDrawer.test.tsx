@@ -6,7 +6,7 @@
 // an anonymous session (the route is on the anon allowlist: server/security/anonGetAllowlist.ts, '/api/node-source-index/:nodeId').
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 
@@ -30,13 +30,18 @@ import * as T from './synthesisSourcesText';
 import { PerspectiveProfileHost } from '../perspectiveProfile/PerspectiveProfileHost';
 import { usePreferencesStore } from '../../store/preferencesStore';
 
+import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
+
 const docs = (n: number) => ({ sources: Array.from({ length: n }, (_, i) => ({ canonicalDocId: `doc-${i}` })), cards: {}, indexVersion: 1 });
 const refsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ node_id: `n${i + 1}`, label: `Node ${i + 1}`, relevance: `why ${i + 1}`, relevance_score: 1 - i / 20 }));
 const transcriptWith = (refs: unknown[]): TranscriptEntry[] => [
   { id: 'e1', timestamp: 't', type: 'statement', speaker: 'safetyist', content: 'We need a pause.', taxonomy_refs: refs } as unknown as TranscriptEntry,
 ];
 function mount(refs: unknown[], withTranscript = true) {
-  const view = buildSynthesisView({
+  const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
     synthesis: {
       topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed.', what_would_resolve_it: 'Data.' },
       areas_of_agreement: [{ point: 'agree', povers: ['safetyist', 'skeptic'] }],
@@ -385,7 +390,7 @@ describe('the link at panel level (t/1210)', () => {
     expect(openLink().textContent).toBe('What this drew on (0)');
   });
   it('no link when the transcript is given but does not hold the statement', () => {
-    const view = buildSynthesisView({
+    const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       synthesis: {
         topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed.', what_would_resolve_it: 'Data.' },
         areas_of_agreement: [{ point: 'agree', povers: ['safetyist', 'skeptic'] }],

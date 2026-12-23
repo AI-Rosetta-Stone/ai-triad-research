@@ -9,6 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { buildSynthesisView } from './synthesisView.js';
 import { synthesisBrief } from './synthesisBrief.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const dis = (point: string, type: string, extra: Record<string, unknown> = {}) => ({ point, type, positions: [], ...extra });
 
@@ -28,7 +29,7 @@ const synthesis = {
 };
 
 describe('Next-moves titles are fixed phrases (t/835)', () => {
-  const view = buildSynthesisView({ synthesis, debaters: CAMPS });
+  const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis, debaters: CAMPS });
 
   it('gives exactly the fixed title per type, with the chip naming every dispute of the type', () => {
     expect(view.nextMoves.map(m => [m.kind, m.title, m.chip])).toEqual([
@@ -46,7 +47,7 @@ describe('Next-moves titles are fixed phrases (t/835)', () => {
   it('no title contains any word of any dispute text', () => {
     // Distinctive tokens, so a stray ordinary word ('the', 'trade') in a fixed phrase can't count as a match.
     const odd = ['zorblax', 'quenthil', 'vamoora', 'plinth9'];
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: { areas_of_disagreement: [
         dis(`${odd[0]} ${odd[1]} whether exactly`, 'VALUES'),
@@ -62,7 +63,7 @@ describe('Next-moves titles are fixed phrases (t/835)', () => {
   });
 
   it('every move still has its body from the dispute (would-change-if, else the resolvability)', () => {
-    const withPref = buildSynthesisView({
+    const withPref = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: { ...synthesis, preferences: [{ conflict: VALUES_POINT, disagreement_id: 'd1', prevails: 'undecidable', criterion: 'scope', rationale: 'r', what_would_change_this: 'A pilot.' }] },
     });
@@ -71,13 +72,13 @@ describe('Next-moves titles are fixed phrases (t/835)', () => {
   });
 
   it('a type with no dispute has no move', () => {
-    const v = buildSynthesisView({ debaters: CAMPS, synthesis: { areas_of_disagreement: [dis(EMPIRICAL_POINT, 'EMPIRICAL')] } });
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis: { areas_of_disagreement: [dis(EMPIRICAL_POINT, 'EMPIRICAL')] } });
     expect(v.nextMoves.map(m => m.kind)).toEqual(['empirical']);
   });
 });
 
 describe('the Markdown brief prints the fixed titles (t/835)', () => {
-  const md = synthesisBrief(synthesis, { debaters: CAMPS }).join('\n');
+  const md = synthesisBrief(synthesis, { camps: BUILTIN_AI_CONTEXT, debaters: CAMPS }).join('\n');
 
   it('prints the fixed phrases and the dispute as a nested line, never in the title', () => {
     expect(md).toContain('- **Define the key terms** (Settles D2)');

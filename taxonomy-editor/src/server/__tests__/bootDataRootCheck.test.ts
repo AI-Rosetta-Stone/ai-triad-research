@@ -101,8 +101,12 @@ describe('runBootDataRootCheck', () => {
 describe('server.ts boot wiring (a source pin: a fake context would not see it)', () => {
   const src = fs.readFileSync(path.resolve(__dirname, '../server.ts'), 'utf-8');
   it('the boot readiness check is run over the topic registry with both validators', () => {
-    expect(src).toMatch(/runBootDataRootCheck\(topicRegistry,\s*\{[^}]*validateLegacy: \(\) => fileIO\.validateDataRoot\(\)[^}]*validateTopic: validateTopicDataRoot[^}]*processRepo: process\.env\.GITHUB_REPO/);
+    expect(src).toMatch(/runBootDataRootCheck\(topicRegistry,\s*\{[^}]*validateLegacy: \(\) => fileIO\.validateDataRoot\(\)[^}]*validateTopic: async \(t\) => validateTopicDataRoot\(t, buildTopicReadinessContext\(await topicResolver\.forTopic\(t\.id\), t\.derived\)\)[^}]*processRepo: process\.env\.GITHUB_REPO/);
     expect(src).toContain('processDataRoot: getDataRoot()'); // t/2824
+    expect(src).toContain('onDefaultContext: setDefaultTopicLayout'); // t/2875: the resolver hands the default topic context to the layout slot
+    expect(src).toContain('requireDefaultTopicLayout(); void readDefaultContextWithin(() => topicResolver.current())');
+    expect(src).toContain('void readDefaultContextWithin(() => topicResolver.current()).then(() => runBootDataRootCheck('); // t/2875: a failed read is NOT swallowed, so the boot never spends a second wait in the data-root check (warm gate 300 s) // t/2875: required, and the context read BEFORE the data-root check, which reads getTaxonomyDir
+    expect(src).toContain('.then(() => topicResolver.forTopic(topicRegistry.defaultId))'); // t/2825: the default topic manifest must name the listed id after WHICHEVER check ran (derived list, repo default, directory default)
     expect(src).not.toMatch(/void fileIO\.validateDataRoot\(\)\.then/);
   });
 });

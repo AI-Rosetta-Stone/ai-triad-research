@@ -4,7 +4,7 @@
 // t/2442 (Design t/2442#2): the `Research plan` button on an empirical crux: copy, copy and open Gemini or Claude, the visible notice, the failed-copy state.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { buildResearchBrief } from '@lib/debate/researchBrief';
 import type { SynthesisCrux } from '@lib/debate/types/synthesis';
@@ -21,6 +21,11 @@ import { expandAllSections } from './expandAllSections.test-util';
 import { researchPlansOf, GEMINI_URL, CLAUDE_URL } from './researchPlan';
 import { PLAN_NOTICE, COPY_FAILED, copiedLine, openFailedLine } from './ResearchPlanBlock';
 
+import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
+
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const crux = (over: Partial<SynthesisCrux> = {}): SynthesisCrux => ({
   question: 'Does retention increase self-censorship?', if_yes: 'The skeptic gains ground.', if_no: 'The safetyist gains ground.', type: 'EMPIRICAL', resolution_status: 'active', speakers: ['safetyist', 'skeptic'], ...over,
@@ -33,7 +38,7 @@ function synthesis(cruxes: SynthesisCrux[]) {
 }
 function mount(cruxes: SynthesisCrux[]) {
   const s = synthesis(cruxes);
-  const view = buildSynthesisView({ synthesis: s, debaters: CAMPS });
+  const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: s, debaters: CAMPS });
   const rendered = render(<SynthesisPanelView debateId="d1" view={view} plans={researchPlansOf(s, view.cruxes.length)} />); expandAllSections(); return rendered;
 }
 const planText = buildResearchBrief(crux()).kind === 'brief' ? (buildResearchBrief(crux()) as { text: string }).text : '';
@@ -166,7 +171,7 @@ describe('the Research plan button on a crux', () => {
 
   it('without plans (an older caller) no crux shows the button', () => {
     const s = synthesis([crux()]);
-    render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis: s, debaters: CAMPS })} />); expandAllSections();
+    render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: s, debaters: CAMPS })} />); expandAllSections();
     expect(screen.queryByRole('button', { name: 'Research plan' })).toBeNull();
   });
 });

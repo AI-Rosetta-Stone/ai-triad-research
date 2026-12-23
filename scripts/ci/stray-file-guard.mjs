@@ -8,7 +8,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
@@ -33,7 +33,6 @@ const ALLOWLIST = [
   'summary-viewer/',
   'taxonomy/',
   'taxonomy-editor/',
-  'taxonomy-snapshot/',
   'test-baselines/',
   'tests/',
   'tools/',
@@ -239,9 +238,14 @@ async function main() {
   }
 }
 
-main().catch(err => {
-  console.error('Fatal error:', err);
-  process.exit(1);
-});
+// CLI entry point: only run main() when this file IS the process entry (t/2777:
+// importing the module from a test ran the CLI with the runner's argv, which
+// threw and exited the process - "process.exit unexpectedly called").
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(err => {
+    console.error('Fatal error:', err);
+    process.exit(1);
+  });
+}
 
 export { StrayFileGuard };

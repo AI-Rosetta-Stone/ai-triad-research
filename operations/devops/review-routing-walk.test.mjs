@@ -154,7 +154,7 @@ export const RULES = {
     ],
   },
   'Design-gated paths outside the renderer (t/752#2)': {
-    quotes: ['`lib/debate/prompts/**`', 'Exempt: tests, `*.generated.ts`, `exp-*` files and context builders', '`design-review-scope.mjs`'],
+    quotes: ['Exempt: tests, `*.generated.ts`, `exp-*` files and context builders', '`design-review-scope.mjs`'],
     scenarios: [
       S('a lib/debate/synthesisPipeline.ts change with no Design verdict fails D', pr({ tier: 'T1', paths: ['lib/debate/synthesisPipeline.ts'], reviews: [approve('Quality')] }), { ok: false, B: true, D: false }),
       S('a lib/debate/context.ts change is exempt', pr({ tier: 'T0', paths: ['lib/debate/context.ts'] }), { D: true }),
@@ -211,7 +211,6 @@ export function pathSamples(token, { exempt, renderer }) {
   }
   if (token === 'lib/electron-shared/introCopy.ts') return [[token, true]];
   if (token === 'index.html') return [['index.html', true], ['summary-viewer/public/share/index.html', true]];
-  if (token === 'lib/debate/prompts/**') return [['lib/debate/prompts/opening.ts', true]];
   if (token === '*.generated.ts') return [['lib/debate/prompts.generated.ts', false]];
   if (token === 'exp-*') return [['lib/debate/exp-1.ts', false]];
   if (/^[\w/]+\.ts$/.test(token)) return [[renderer ? `${SHARED}${token.replace(/^shared\//, '')}` : `lib/debate/${token}`, !exempt]];
@@ -288,6 +287,23 @@ test('t/868: the shared predicate gives every documented verdict (drift set equa
   assert.ok(r.scenarios >= 30, `walked ${r.scenarios} PR fixtures`);
   assert.ok(r.samples >= 25, `walked ${r.samples} path samples`);
   assert.deepEqual(r.drift, [...KNOWN_DRIFT]);
+});
+
+// t/2881, t/2883: the doc says the debate PROMPT files are not Design-gated (a paragraph outside the walked bullets), so the doc and the predicate must agree on that too: every path the
+// paragraph names is NOT user-facing under the real predicate, and the paragraph says so. The other direction (a gated path the doc lists must be user-facing) is the walk above.
+test('t/2881: the doc paragraph naming the prompt files as NOT gated agrees with the predicate for every path it names', () => {
+  const para = DOC.split('\n').find((l) => l.startsWith('**Prompt files are not Design-gated'));
+  assert.ok(para, 'docs/review-routing.md has the prompt-files paragraph (t/2881)');
+  assert.match(para, /so they are not in the list above/);
+  const samples = new Map([
+    ['lib/debate/prompts.ts', 'lib/debate/prompts.ts'],
+    ['lib/debate/argumentNetwork/prompts.ts', 'lib/debate/argumentNetwork/prompts.ts'],
+    ['lib/debate/prompts/**', 'lib/debate/prompts/opening.ts'],
+    ['useDebateStore/shared/prompts.ts', 'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/prompts.ts'],
+  ]);
+  const tokens = [...para.matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((t) => samples.has(t));
+  assert.deepEqual([...tokens].sort(), [...samples.keys()].sort(), 'the paragraph names all four prompt paths');
+  for (const t of tokens) assert.equal(isUserFacingPath(samples.get(t)), false, `${t} is documented as not gated, so the predicate must say not user-facing`);
 });
 
 test('t/868: every gate rule is either walked with PR fixtures or named as process-only with a reason', () => {

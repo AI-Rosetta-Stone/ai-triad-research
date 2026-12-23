@@ -136,7 +136,7 @@ describe('published items (t/693)', () => {
       seedSubmission(`s-${type}`, type);
       ids[type] = (await approveSubmission(`s-${type}`, undefined, aiTopic)).communityId;
     }
-    const lists = [await listCommunityChats(), await listCommunityDebates(), await listCommunityOpEds(), await listCommunityInquiries()];
+    const lists = [await listCommunityChats('ai-policy'), await listCommunityDebates('ai-policy'), await listCommunityOpEds('ai-policy'), await listCommunityInquiries('ai-policy')];
     for (const list of lists) {
       expect(list).toHaveLength(1);
       expectNoStorageId(list);
@@ -214,7 +214,7 @@ describe('items published before t/693 are masked at read (no data write)', () =
 
   it.each(types)('%s: list and item show the pseudonym, not the storage id, and the stored file is untouched', async (type) => {
     const stored = seedLegacy(type);
-    const list = await LISTS[type]();
+    const list = await LISTS[type]('ai-policy');
     expect(list).toHaveLength(1);
     expectNoStorageId(list);
     const item = await loadCommunityItem(PLURAL[type], 'old', aiTopic) as { community_metadata: Record<string, unknown> };
@@ -233,7 +233,7 @@ describe('items published before t/693 are masked at read (no data write)', () =
       version: 'chat-v3',
       entries: [{ id: 'old', title: 'Old chat', created_at: '', updated_at: '', mode: 'chat', community_metadata: { submitted_by_display: EMAIL_ID } }],
     }));
-    const list = await listCommunityChats();
+    const list = await listCommunityChats('ai-policy');
     expect(list).toHaveLength(1);
     expectNoStorageId(list);
   });
@@ -241,7 +241,7 @@ describe('items published before t/693 are masked at read (no data write)', () =
   it('with no secret a legacy item shows the fixed word, never the storage id', async () => {
     clearAnonSessionSecret();
     seedLegacy('debate');
-    const list = await listCommunityDebates() as { community_metadata: { submitted_by_display: string } }[];
+    const list = await listCommunityDebates('ai-policy') as { community_metadata: { submitted_by_display: string } }[];
     expect(list[0].community_metadata.submitted_by_display).toBe(PSEUDONYM_FALLBACK);
     expectNoStorageId(await loadCommunityItem('debates', 'old', aiTopic));
   });

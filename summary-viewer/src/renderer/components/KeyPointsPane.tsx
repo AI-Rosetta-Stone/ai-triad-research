@@ -5,7 +5,7 @@ import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useStore } from '../store/useStore';
 import { useTopic } from '../topic/TopicProvider';
-import { initialExpandedPovs, emptyPovGroups, unmappedPovOrder } from '../topic/campViews';
+import { initialExpandedPovs, emptyPovGroups, unmappedPovOrder, povView, skepticRolePov } from '../topic/campViews';
 import type { KeyPoint, PipelineSummary, GraphAttributes, TaxonomyNode } from '../types/types';
 import { rankBySimilarity } from '../utils/similarity';
 import type { SemanticResult } from '../utils/similarity';
@@ -26,14 +26,9 @@ function checkDolce(desc: string, pov?: string): { pass: boolean; issues: string
   return { pass: issues.length === 0, issues };
 }
 
-import { POV_META } from '../../../../lib/electron-shared/povMeta';
-
-const POV_CONFIG: Record<string, { label: string; colorVar: string; bgVar: string }> = {
-  accelerationist: { label: POV_META.accelerationist.label, colorVar: `var(${POV_META.accelerationist.cssVar})`, bgVar: 'var(--bg-acc)' },
-  safetyist:       { label: POV_META.safetyist.label,       colorVar: `var(${POV_META.safetyist.cssVar})`,       bgVar: 'var(--bg-saf)' },
-  skeptic:         { label: POV_META.skeptic.label,          colorVar: `var(${POV_META.skeptic.cssVar})`,         bgVar: 'var(--bg-skp)' },
-  situations:      { label: POV_META.situations.label,       colorVar: 'var(--text-secondary)',                   bgVar: 'var(--bg-secondary)' },
-};
+import { readCampRecord } from '@lib/topic/browser';
+import { campColorRef } from '../topic/campColors';
+import { buildDolceRewritePrompt } from '../prompts/dolceRewrite';
 
 const STANCE_LABELS: Record<string, string> = {
   strongly_aligned: 'Strongly Aligned',
@@ -71,9 +66,8 @@ interface AggregatedUnmapped {
   suggested_category: string;
   reason: string;
   resolved_node_id?: string;
-  'Accelerationist Interpretation'?: string;
-  'Safetyist Interpretation'?: string;
-  'Skeptic Interpretation'?: string;
+  /** Per-camp values of the record's interpretations, in either stored form (t/2762). */
+  interpretations?: Record<string, string>;
 }
 
 const GA_LABELS: Record<string, string> = {
@@ -374,30 +368,10 @@ function UnmappedCard({ uc, index, onSelect }: { uc: AggregatedUnmapped; index: 
     try {
       const isSituation = uc.suggested_pov === 'situations';
       const category = uc.suggested_category || 'Beliefs';
-      const pov = uc.suggested_pov || 'skeptic';
-      const prompt = `Rewrite this taxonomy node description into DOLCE genus-differentia format.
-
-CURRENT DESCRIPTION:
-"${desc}"
-
-LABEL: "${uc.suggested_label || ''}"
-CATEGORY: ${category}
-POV: ${pov}
-
-REQUIRED FORMAT — exactly 3 parts:
-${isSituation
-  ? 'Line 1: "A situation that [ONE distinguishing concept]."'
-  : `Line 1: "A ${category.replace(/s$/, '')} within ${pov} discourse that [ONE distinguishing concept]."`}
-Line 2: "Encompasses: [3-5 concrete sub-themes as comma-separated list]."
-Line 3: "Excludes: [2-3 neighboring concepts this node is NOT about]."
-
-RULES:
-- The differentia states WHAT the position IS, not WHY it is correct
-- No causal connectors: do NOT use "rendering", "thereby", "thus", "therefore"
-- Encompasses items should be at the same abstraction level
-- Excludes items should be named neutrally without editorial
-
-Return ONLY the rewritten description text (no JSON, no markdown, no explanation).`;
+      // t/2762: the rewrite is written from the record's suggested pov, else the topic's skeptic-role camp,
+      // else none — no camp is assumed in code.
+      const pov = uc.suggested_pov || skepticRolePov(topic);
+      const prompt = buildDolceRewritePrompt({ desc, label: uc.suggested_label || '', category, isSituation, pov });
 
       const raw = await window.electronAPI.generateContent(
         'You are a taxonomy editor specializing in DOLCE-compliant ontological descriptions.',
@@ -424,7 +398,7 @@ Return ONLY the rewritten description text (no JSON, no markdown, no explanation
     } finally {
       setFixingDolce(false);
     }
-  }, [uc, fixedDescription, aiModel]);
+  }, [uc, fixedDescription, aiModel, topic]);
 
   const loadSimilar = useCallback(async () => {
     if (similarItems) { setSimilarExpanded(v => !v); return; }
@@ -471,12 +445,10 @@ Return ONLY the rewritten description text (no JSON, no markdown, no explanation
     setResult(null);
     const label = uc.suggested_label || uc.concept.slice(0, 80);
     const description = uc.suggested_description || uc.concept;
+    // t/2762: the payload's interpretations follow the topic's camps — one empty string per camp key,
+    // the same shape the AI topic's three camps produced before.
     const interpretations = uc.suggested_pov === 'situations'
-      ? {
-          accelerationist: uc['Accelerationist Interpretation'] || '',
-          safetyist: uc['Safetyist Interpretation'] || '',
-          skeptic: uc['Skeptic Interpretation'] || '',
-        }
+      ? Object.fromEntries(topic.campKeys.map((key) => [key, uc.interpretations?.[key] ?? '']))
       : undefined;
     const res = await addToTaxonomyIn(topic, uc.suggested_pov, uc.suggested_category, label, description, interpretations, uc.docId, uc.sourceIndex);
     setResult(res);
@@ -591,24 +563,16 @@ Return ONLY the rewritten description text (no JSON, no markdown, no explanation
       })()}
       {uc.suggested_pov === 'situations' && (
         <div className="unmapped-interpretations">
-          {uc['Accelerationist Interpretation'] && (
-            <div className="unmapped-interp">
-              <span className="unmapped-interp-label" style={{ color: 'var(--color-acc)' }}>Accelerationist:</span>
-              <span className="unmapped-interp-text">{uc['Accelerationist Interpretation']}</span>
-            </div>
-          )}
-          {uc['Safetyist Interpretation'] && (
-            <div className="unmapped-interp">
-              <span className="unmapped-interp-label" style={{ color: 'var(--color-saf)' }}>Safetyist:</span>
-              <span className="unmapped-interp-text">{uc['Safetyist Interpretation']}</span>
-            </div>
-          )}
-          {uc['Skeptic Interpretation'] && (
-            <div className="unmapped-interp">
-              <span className="unmapped-interp-label" style={{ color: 'var(--color-skp)' }}>Skeptic:</span>
-              <span className="unmapped-interp-text">{uc['Skeptic Interpretation']}</span>
-            </div>
-          )}
+          {topic.camps.map((camp) => {
+            const text = uc.interpretations?.[camp.key];
+            if (!text) return null;
+            return (
+              <div className="unmapped-interp" key={camp.key}>
+                <span className="unmapped-interp-label" style={{ color: campColorRef(camp.prefix) }}>{camp.label}:</span>
+                <span className="unmapped-interp-text">{text}</span>
+              </div>
+            );
+          })}
         </div>
       )}
       <div className="unmapped-meta">
@@ -784,7 +748,9 @@ export default function KeyPointsPane() {
       // Unmapped concepts
       if (summary.unmapped_concepts) {
         summary.unmapped_concepts.forEach((uc, idx) => {
-          unmapped.push({ docId: sourceId, docTitle, sourceIndex: idx, ...uc });
+          // t/2762: the record's per-camp values are read through the topic's reader, so both stored
+          // forms — the AI pack's listed names and a camp-map form — arrive as one camp-keyed record.
+          unmapped.push({ docId: sourceId, docTitle, sourceIndex: idx, ...uc, interpretations: readCampRecord(topic, 'summary.unmapped_concept', uc).values as Record<string, string> });
         });
       }
     }
@@ -812,7 +778,7 @@ export default function KeyPointsPane() {
       const fragmentOrder: string[] = [];
 
       for (const [pov, povSummary] of Object.entries(summary.pov_summaries)) {
-        if (!POV_CONFIG[pov]) continue;
+        if (!topic.campByKey(pov) && pov !== 'situations') continue;
         (povSummary.key_points ?? []).forEach((kp, idx) => {
           const ctx = kp.excerpt_context || '(no context)';
           if (!fragmentMap.has(ctx)) {
@@ -935,7 +901,8 @@ export default function KeyPointsPane() {
         )}
 
         {/* === POV View === */}
-        {viewMode === 'pov' && Object.entries(POV_CONFIG).map(([pov, config]) => {
+        {viewMode === 'pov' && unmappedPovOrder(topic).map((pov) => {
+          const config = povView(topic, pov);
           const points = groupedByPov[pov] || [];
           if (!hasSelection || points.length === 0) return null;
 
@@ -1084,7 +1051,7 @@ export default function KeyPointsPane() {
                         {isFragExpanded && (
                           <div className="fragment-accordion-body">
                             {fg.points.map((pt) => {
-                              const config = POV_CONFIG[pt.pov];
+                              const config = povView(topic, pt.pov);
                               const isSelected = selectedKeyPoint?.docId === dg.docId &&
                                 selectedKeyPoint?.pov === pt.pov &&
                                 selectedKeyPoint?.index === pt.index;
@@ -1274,9 +1241,9 @@ export default function KeyPointsPane() {
                   {POV_ORDER.map(pov => {
                     const group = byPov.get(pov) || [];
                     if (group.length === 0) return null;
-                    const cfg = POV_CONFIG[pov];
-                    const povLabel = cfg?.label || pov;
-                    const povColor = cfg?.colorVar || 'var(--text-secondary)';
+                    const cfg = povView(topic, pov);
+                    const povLabel = cfg.label;
+                    const povColor = cfg.colorVar;
                     const isPovCollapsed = unmappedCollapsedPovs.has(pov);
                     const togglePov = () => {
                       setUnmappedCollapsedPovs(prev => {

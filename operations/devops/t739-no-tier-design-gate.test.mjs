@@ -231,12 +231,11 @@ test('t/751 sweep: the Dependabot sweep reads enqueue-pr refusals no_tier_line a
 // ── t/752: the path list ──────────────────────────────────────────────────────────────────────
 test('t/752 paths: Design\'s gated list is user-facing, outside the renderer too', () => {
   for (const p of [
-    'lib/debate/prompts.ts', 'lib/debate/prompts/synthesis.ts', 'lib/debate/argumentNetwork/prompts.ts', 'lib/debate/entrySummaries.ts',
+    'lib/debate/entrySummaries.ts',   // t/2883: the prompt files left this list (they are in the not-gated list below)
     'lib/debate/factCheckFinding.ts', 'lib/debate/factCheckValidator.ts', 'lib/debate/synthesisOrder.ts', 'lib/debate/synthesisPipeline.ts',
     'lib/debate/synthesisPhases.ts', 'lib/debate/inquirySynthesis.ts', 'lib/debate/explorationSummary.ts', 'lib/debate/debateExport.ts',
     'lib/debate/formatters.ts', 'lib/debate/types/synthesis.ts',
     'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/factCheckFormat.ts',
-    'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/prompts.ts',
     'taxonomy-editor/src/renderer/components/x/Thing.tsx',
   ]) assert.equal(isUserFacingPath(p), true, p);
 });
@@ -248,6 +247,9 @@ test('t/752 paths: tests, generated files, exp-* results and context builders ar
     'lib/debate/prompts/vocabularyContext.ts', 'lib/debate/prompts/embedTexts.ts',
     'lib/debate/exp-1069-batch.json', 'lib/debate/aiAdapter.ts', 'lib/debate/debateEngine/context.ts', 'operations/devops/enqueue-pr.mjs',
     'lib/debate/__tests__/synthesisOrder.ts',
+    // t/2881, t/2883: the debate PROMPT files are model text, not screen copy, so they are not gated; promptCatalog*.ts stays ungated too (TL t/2883#2)
+    'lib/debate/prompts.ts', 'lib/debate/prompts/synthesis.ts', 'lib/debate/argumentNetwork/prompts.ts',
+    'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/prompts.ts', 'taxonomy-editor/src/renderer/data/promptCatalog.ts',
   ]) assert.equal(isUserFacingPath(p), false, p);
 });
 

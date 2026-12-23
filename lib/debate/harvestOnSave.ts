@@ -34,6 +34,10 @@ import { atomicWriteSync } from './persistence.js';
 import type { PovNode, DebateTestedEntry, DebateTestedRecord } from './taxonomyTypes.js';
 import type { ArgumentNetworkNode, ArgumentNetworkEdge } from './types.js';
 import type { InjectionManifest } from './debateTested.js';
+import type { CampSlice } from './campSlice.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: only its id, to tell the built-in AI topic apart (PA ruling t/2778#68)
+import { getGlobalRecorder } from '../flight-recorder/index.js';
+import { checkSessionTopic } from './sessionTopic.js';
 
 // debateTested.ts stays crypto-free for renderer bundling (t/1591).
 setDescriptionHasher(computeDescriptionHash);
@@ -44,9 +48,42 @@ setDescriptionHasher(computeDescriptionHash);
 // backfill --write run from the CLI).
 let _harvesting = false;
 
+// t/2778 (PA ruling t/2778#68): the harvest writes the built-in AI topic's taxonomy files only. Another topic is skipped, with one WARN per
+// process for each topic id; writing into another topic's camp files is new behaviour (phase 5, t/1947), not this refactor.
+const _warnedTopics = new Set<string>();
+
+function warnTopicNotSupported(topicId: string): void {
+  if (_warnedTopics.has(topicId)) return;
+  _warnedTopics.add(topicId);
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'harvestOnSave', level: 'warn',
+    message: `debate_tested harvest on save (harvestDebateTestedForSession) skipped: topic '${topicId}' is not the built-in AI topic, whose taxonomy files are the only ones it writes (WARN: skipped)`,
+    data: { topic: topicId },
+  });
+}
+
+/** The skip, if any, after the id check (t/2778): another topic than the built-in AI one, then a harvest already running. */
+function topicOrBusySkip(topic: CampSlice, session: { id?: string; topic_id?: string }): HarvestOnSaveResult | null {
+  if (topic.id !== BUILTIN_AI_CONTEXT.id) {
+    warnTopicNotSupported(topic.id);
+    return { entriesCreated: 0, nodesUpdated: [], skipped: 'topic-not-supported' };
+  }
+  // t/2855 (PA t/2855#7): a debate saved under another topic never writes its refs into this topic's camp files, even when its node ids look like ours.
+  if (!checkSessionTopic(session, topic.id, 'harvestDebateTestedForSession').ok) return { entriesCreated: 0, nodesUpdated: [], skipped: 'session-topic-mismatch' };
+  if (_harvesting) return { entriesCreated: 0, nodesUpdated: [], skipped: 'concurrency-guard' };
+  return null;
+}
+
+/** TEST ONLY: forgets which topic ids have been warned about, so a test can see the once-per-process WARN again. */
+export function resetHarvestTopicWarningsForTests(): void {
+  _warnedTopics.clear();
+}
+
 // ── Public types ──────────────────────────────────────────────────────────
 
 export interface HarvestableSession {
+  /** The topic the debate was run under (t/2855); absent in debates saved before it. */
+  topic_id?: string;
   id?: string;
   created_at?: string;
   app_version?: string;
@@ -63,7 +100,7 @@ export interface HarvestableSession {
 export interface HarvestOnSaveResult {
   entriesCreated: number;
   nodesUpdated: string[];
-  skipped: 'no-id' | 'concurrency-guard' | null;
+  skipped: 'no-id' | 'concurrency-guard' | 'topic-not-supported' | 'session-topic-mismatch' | null;
 }
 
 export interface DebateTestedLagResult {
@@ -165,9 +202,11 @@ export function collectSessionTaxonomyRefs(session: HarvestableSession): string[
 export function harvestDebateTestedForSession(
   session: HarvestableSession,
   repoRoot: string,
+  topic: CampSlice,
 ): HarvestOnSaveResult {
   if (!session.id) return { entriesCreated: 0, nodesUpdated: [], skipped: 'no-id' };
-  if (_harvesting) return { entriesCreated: 0, nodesUpdated: [], skipped: 'concurrency-guard' };
+  const skip = topicOrBusySkip(topic, session);
+  if (skip) return skip;
 
   _harvesting = true;
   try {

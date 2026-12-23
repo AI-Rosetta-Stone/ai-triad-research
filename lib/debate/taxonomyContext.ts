@@ -8,10 +8,13 @@
 
 import type { PovNode, SituationNode, GraphAttributes } from './taxonomyTypes.js';
 import { interpretationText, isBdiInterpretation } from './taxonomyTypes.js';
+import { policySectionLines } from './policySelect.js';
 import { POV_KEYS } from './types.js';
 import { stripExcludes } from './helpers.js';
 import { buildSituationRootLookup } from './taxonomyRelevance.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import { steelmanVulnerabilityText } from './steelmanVulnerability.js';
+import type { CampRecordContext } from '../topic/campRecords.js';
 
 export interface PolicyRef {
   id: string;
@@ -64,7 +67,7 @@ export const CATEGORY_TO_BDI: Record<string, { header: string; framing: string }
 };
 
 /** Format a single node's graph attributes as compact context lines */
-export function formatNodeAttributes(attrs: GraphAttributes | undefined): string[] {
+export function formatNodeAttributes(attrs: GraphAttributes | undefined, camps?: CampRecordContext): string[] {
   if (!attrs) return [];
   const lines: string[] = [];
   if (attrs.assumes && attrs.assumes.length > 0) {
@@ -72,7 +75,7 @@ export function formatNodeAttributes(attrs: GraphAttributes | undefined): string
   }
   if (attrs.steelman_vulnerability) {
     const sv = attrs.steelman_vulnerability;
-    lines.push(`  Key vulnerability: ${typeof sv === 'string' ? sv : Object.values(sv).filter(Boolean).join(' | ')}`);
+    lines.push(`  Key vulnerability: ${steelmanVulnerabilityText(sv, camps)}`);
   }
   if (attrs.possible_fallacies && attrs.possible_fallacies.length > 0) {
     const fallacyList = attrs.possible_fallacies
@@ -89,6 +92,8 @@ export function formatNodeAttributes(attrs: GraphAttributes | undefined): string
 
 /** Configurable limits for formatTaxonomyContext. All optional — defaults match prior hardcoded values. */
 export interface FormatContextConfig {
+  /** The debate topic's camps (t/2772): how a node's steelman_vulnerability record is read. Absent: the built-in AI context. */
+  camps?: CampRecordContext;
   maxNodes?: number;
   primaryCount?: number;
   /** Max Desires per turn. Desires show 1-15% utilization — capping reduces token waste. Default: 5. */
@@ -99,6 +104,8 @@ export interface FormatContextConfig {
   fallacyEnabled?: boolean;
   policyMax?: number;
   policyEnabled?: boolean;
+  /** Text the policy actions are ranked against (the debate topic and background); absent = registry order, logged (t/2892). */
+  policyQuery?: string;
   sitPrimary?: number;
   /**
    * CHESS: IDs of branch root nodes to inject deeply. When set, only nodes
@@ -144,7 +151,7 @@ export interface FormatContextConfig {
 /** Generate per-node inline guidance lines from metadata.
  *  Maps epistemic_type → ARGUE, falsifiability → ATTACK VIA, assumes → PREMISES,
  *  steelman_vulnerability → VULNERABLE, doctrinally_anchored → DO NOT CONCEDE. */
-export function generateNodeGuidance(node: PovNode, category: string): string[] {
+export function generateNodeGuidance(node: PovNode, category: string, camps?: CampRecordContext): string[] {
   const lines: string[] = [];
   const ga = node.graph_attributes;
 
@@ -177,7 +184,7 @@ export function generateNodeGuidance(node: PovNode, category: string): string[] 
   // VULNERABLE — from steelman_vulnerability (merged inline)
   if (ga?.steelman_vulnerability) {
     const sv = ga.steelman_vulnerability;
-    const svText = typeof sv === 'string' ? sv : Object.values(sv).filter(Boolean).join(' | ');
+    const svText = steelmanVulnerabilityText(sv, camps);
     if (svText) lines.push('  VULNERABLE: ' + svText);
   }
 
@@ -364,7 +371,7 @@ export function formatTaxonomyContext(ctx: TaxonomyContext, pov: string, maxNode
         lines.push(`  "${n.label}" — ${stripExcludes(text)}`);
         const sv = n.graph_attributes?.steelman_vulnerability;
         if (sv) {
-          const svText = typeof sv === 'string' ? sv : Object.values(sv).filter(Boolean).join(' | ');
+          const svText = steelmanVulnerabilityText(sv, cfg.camps);
           if (svText) lines.push(`  Vulnerability: ${svText}`);
         }
         // t/3269: classifications are always AI-generated — drop by default until
@@ -522,27 +529,8 @@ export function formatTaxonomyContext(ctx: TaxonomyContext, pov: string, maxNode
     }
   }
 
-  // Policy registry section — configurable limit, with top 3 marked as primary
-  if (ctx.policyRegistry && ctx.policyRegistry.length > 0 && (cfg.policyEnabled ?? true)) {
-    const POLICY_LIMIT = cfg.policyMax ?? 10;
-    const POLICY_PRIMARY = 3;
-    const policies = ctx.policyRegistry.slice(0, POLICY_LIMIT);
-
-    lines.push('');
-    lines.push('=== POLICY ACTIONS (reference by pol-NNN ID when relevant) ===');
-    lines.push('These are concrete policy actions identified in the research. When your argument supports or opposes a specific policy, reference its ID in your policy_refs.');
-    if (policies.length > POLICY_PRIMARY) {
-      lines.push('(★ = most relevant to current topic)');
-    }
-    for (let i = 0; i < policies.length; i++) {
-      const pol = policies[i];
-      const povTag = pol.source_povs && pol.source_povs.length > 0
-        ? ` (${pol.source_povs.join(', ')})`
-        : '';
-      const prefix = i < POLICY_PRIMARY ? '★ ' : '  ';
-      lines.push(`${prefix}[${pol.id}] ${pol.action}${povTag}`);
-    }
-  }
+  // Policy registry section — configurable limit, selected by topic relevance (t/2892)
+  lines.push(...policySectionLines(ctx.policyRegistry, cfg));
 
   return lines.join('\n');
 }

@@ -4,10 +4,15 @@
 // t/2597, t/2596 (Quality on #7921): one assertion per behaviour that could be removed with every other test green. Tier 3 of a dispute card keeps its disclosure button for each of its
 // four sources alone and has none without any; a clamped text that was expanded keeps its Show less; a pending strip renders no tally.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, within } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
+
+import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const synthesis = (over: Record<string, unknown> = {}) => ({
@@ -29,7 +34,7 @@ const synthesis = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const mount = (s = synthesis()) => {
-  const r = render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis: s, debaters: CAMPS })} />);
+  const r = render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: s, debaters: CAMPS })} />);
   expandAllSections();
   return r;
 };
@@ -64,12 +69,12 @@ describe('tier 3 keeps its disclosure button for each source alone (Quality pin 
 
 describe('a pending strip has no tally (Quality pin 3)', () => {
   it('while the synthesis runs there is no tally label and no zero counts', () => {
-    const view = buildSynthesisView({ synthesis: synthesis(), debaters: CAMPS, pending: true } as never);
+    const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: synthesis(), debaters: CAMPS, pending: true } as never);
     render(<SynthesisPanelView debateId="d1" view={view} />);
     expect(document.querySelector('.syn-tally')).toBeNull();
   });
   it('a settled strip labels its tally `Stronger case, by dispute:` (Quality pin 4)', () => {
-    render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis: synthesis(), debaters: CAMPS })} />);
+    render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: synthesis(), debaters: CAMPS })} />);
     expect(document.querySelector('.syn-tally-label')?.textContent).toBe('Stronger case, by dispute:');
   });
 });

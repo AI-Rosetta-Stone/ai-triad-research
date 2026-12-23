@@ -70,7 +70,7 @@ import { useDiagnoseEntry } from './useDiagnoseEntry';
 import { anLabel } from './anLabel';
 import { ConcludingSections } from './SynthesisSections';
 import { rowClickToggles } from './rowToggle';
-import { DEBATE_REMARK_PLUGINS, useDebateRemarkPlugins } from './debateRemark';
+import { useDebateBaseRemarkPlugins, useDebateRemarkPlugins } from './debateRemark';
 
 const SafeLink = ({ node: _, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) => (
   isSourceHref(props.href)
@@ -1135,6 +1135,7 @@ function FactCheckCitationList({ citations }: { citations: FactCheckCitation[] }
 
 /** §2: the queries, the grounding text and the numbered citations, or a note that no search ran. */
 function FactCheckWebSearch({ factCheck, citations }: { factCheck: FactCheckMeta | undefined; citations: FactCheckCitation[] }) {
+  const baseRemarkPlugins = useDebateBaseRemarkPlugins();
   const queries = factCheck?.web_search_queries ?? [];
   const evidence = factCheck?.web_search_evidence;
   if (queries.length === 0 && citations.length === 0 && !evidence) {
@@ -1146,7 +1147,7 @@ function FactCheckWebSearch({ factCheck, citations }: { factCheck: FactCheckMeta
       {queries.length > 0 && <p className="debate-fact-check-details-searched">Searched: {queries.map(q => `“${q}”`).join(' · ')}</p>}
       {evidence && (
         <div className="debate-fact-check-web-evidence-body markdown-body">
-          <Markdown remarkPlugins={DEBATE_REMARK_PLUGINS} components={{ a: SafeLink, span: RefLinkSpan }}>{fixMarkdownLinks(evidence)}</Markdown>
+          <Markdown remarkPlugins={baseRemarkPlugins} components={{ a: SafeLink, span: RefLinkSpan }}>{fixMarkdownLinks(evidence)}</Markdown>
         </div>
       )}
       <FactCheckCitationList citations={citations} />

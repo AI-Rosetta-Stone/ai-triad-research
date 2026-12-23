@@ -45,6 +45,7 @@ vi.mock('../../../../lib/debate/persistence.js', async (importOriginal) => {
 // Imported AFTER the mocks are registered so debateIO binds the mocked deps.
 import { saveDebateSession } from '../debateIO.js';
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';   // t/2778: the topic the desktop save is registered with
 beforeEach(() => { h.failWith = null; });
 afterAll(() => { if (h.debatesRoot) fs.rmSync(h.debatesRoot, { recursive: true, force: true }); });
 
@@ -66,7 +67,7 @@ describe('saveDebateSession enriches total-loss ActionableError (t/1638)', () =>
     };
 
     let caught: unknown;
-    try { await saveDebateSession(session, 'test'); } catch (e) { caught = e; }
+    try { await saveDebateSession(session, 'test', BUILTIN_AI_CONTEXT); } catch (e) { caught = e; }
 
     expect(caught).toBeInstanceOf(ActionableError);
     const ae = caught as ActionableError;
@@ -100,7 +101,7 @@ describe('saveDebateSession enriches total-loss ActionableError (t/1638)', () =>
     const session = { id: 'deb-min' }; // no run_id, no transcript
 
     let caught: unknown;
-    try { await saveDebateSession(session, 'test'); } catch (e) { caught = e; }
+    try { await saveDebateSession(session, 'test', BUILTIN_AI_CONTEXT); } catch (e) { caught = e; }
 
     expect(caught).toBeInstanceOf(ActionableError);
     const ae = caught as ActionableError;

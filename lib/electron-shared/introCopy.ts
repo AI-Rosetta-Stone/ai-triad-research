@@ -1,20 +1,19 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// The AI Rosetta Stone hero copy, shared by the server's login page (taxonomy-editor/src/server/loginPage.ts)
+// The Rosetta Stone hero copy, shared by the server's login page (taxonomy-editor/src/server/loginPage.ts)
 // and the renderer's intro tour (taxonomy-editor/src/renderer/components/OnboardingTour.tsx) so the two never
 // drift (t/4183). It lives in lib because depcruise forbids both renderer→server and server→renderer imports.
 // Plain strings only: each consumer does its own escaping and styling (POV colours come from povMeta).
 
 // The POV keys are spelled out rather than imported from povMeta, so the server build (which type-checks
 // everything this file pulls in) doesn't drag lib/debate in with it. They match povMeta's PovKey.
+import { PRODUCT_NAME } from './productName.js';
+
 type IntroPov = 'accelerationist' | 'safetyist' | 'skeptic';
 
-// t/4632: the PI asked to remove the eyebrow from both consumers' display. Kept exported rather
-// than deleted — taxonomy-editor/src/server/loginPage.ts (ServerAPI, t/4638) still imports it as
-// of this commit; t/4638 drops that import in its own PR. Remove this export once both land.
-export const INTRO_EYEBROW = 'AI Triad Research';
-export const INTRO_TITLE = 'AI Rosetta Stone';
+// The eyebrow (the research project name) was removed from both consumers' display (t/4632) and its export deleted here (Design, t/2829#2): nothing imports it.
+export const INTRO_TITLE = PRODUCT_NAME;
 
 /** A run of copy, optionally rendered bold. Each consumer escapes `text` and wraps `strong`
  *  segments in its own markup (`<strong>` in React / HTML) — this file holds plain strings only. */
@@ -68,13 +67,7 @@ export const INTRO_VOICES: readonly IntroVoice[] = [
 // wording of our own. Step 3 is the post-t/1196 wording (Documentation t/1190#4, CL-approved; t/1192). Plain strings:
 // each consumer escapes and styles them.
 
-/** The Home introduction (60 words). */
-export const HOME_INTRO =
-  'AI Rosetta Stone helps you understand the AI policy debate, not just pick a side. ' +
-  'Ask a question and see how three perspectives, Accelerationist, Safetyist and Skeptic, would argue it from ' +
-  'positions drawn from published sources. See where they agree, where they truly disagree, and why. ' +
-  'The aim is not to hand you a verdict. It is to provoke thinking.';
-
+// HOME_INTRO, HOME_SPECIMEN_LINK and HOME_ASK_YOUR_OWN were deleted: no screen shows them (Design, t/2829#6).
 export interface HomeStep {
   /** The bold lead word, e.g. "Ask". */
   title: string;
@@ -94,9 +87,6 @@ export const HOME_HOW_IT_WORKS: readonly HomeStep[] = [
   { title: 'Explore', text: "Follow a side's main points to the positions it drew on and the source documents recorded for them." },
 ];
 
-/** Specimen link text, then the call to action shown after it. */
-export const HOME_SPECIMEN_LINK = 'See a real debate between the three perspectives';
-export const HOME_ASK_YOUR_OWN = 'Now ask your own question';
 
 // ── t/1488 (t/1487 home redesign): the new home page's copy ──
 // Typed character for character from the PI-approved spec (home-redesign-issue.md, "What to build"); nothing here is wording of

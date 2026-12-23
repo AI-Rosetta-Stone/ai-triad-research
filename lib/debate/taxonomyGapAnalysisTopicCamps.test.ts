@@ -41,17 +41,28 @@ describe('computeTaxonomyGapAnalysis with the topic camps (t/2778)', () => {
     expect(gapIn(orchard, 'prometheus', 'see grw-')).toBe('cross_cutting');
   });
 
-  it('orchard-trade: records no WARN', () => {
+  it('orchard-trade: records no WARN when every speaker is a pack camp or user', () => {
     const record = vi.fn();
     setGlobalRecorder({ record } as never);
-    computeTaxonomyGapAnalysis([], [an('a', 'grower', 'x'), an('b', 'skeptic', 'x')], {}, [], orchard);
+    computeTaxonomyGapAnalysis([], [an('a', 'grower', 'x'), an('u', 'user', 'x'), an('c', 'critic', 'x')], {}, [], orchard);
     expect(warnsOf(record)).toEqual([]);
+  });
+
+  it('orchard-trade: a speaker the topic does not have is named in one WARN with the topic (PA t/2778#33 item 3)', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    computeTaxonomyGapAnalysis([], [an('a', 'grower', 'x'), an('b', 'skeptic', 'x'), an('c', 'skeptic', 'y'), an('p', 'prometheus', 'x')], {}, [], orchard);
+    expect(warnsOf(record)).toEqual([{
+      type: 'system.error', component: 'debate-engine', level: 'warn',
+      message: `Taxonomy gap analysis (computeUnmappedArguments): 2 speaker(s) are not camps of topic "${orchard.id}", so every camp prefix counts as another camp's for them; the debate may have been read under the wrong topic`,
+      data: { speakers: ['skeptic', 'prometheus'], topic: orchard.id },
+    }]);
   });
 
   it('the AI topic context classifies exactly as passing no camps, aliases included', () => {
     const nodes = ['accelerationist', 'safetyist', 'skeptic', 'prometheus', 'sentinel', 'cassandra', 'user']
       .flatMap((sp, i) => ['acc-', 'SAF-', 'skp-', 'plain'].map((t, j) => an(`${sp}-${j}`, sp, `see ${t}`, i % 4)));
-    expect(computeTaxonomyGapAnalysis([], nodes, {}, [], BUILTIN_AI_CONTEXT)).toEqual(computeTaxonomyGapAnalysis([], nodes, {}, []));
+    expect(computeTaxonomyGapAnalysis([], nodes, {}, [], BUILTIN_AI_CONTEXT)).toEqual(computeTaxonomyGapAnalysis([], nodes, {}, [], BUILTIN_AI_CONTEXT));
   });
 
   it('the engine pass hands its camps to the analysis', () => {
@@ -63,15 +74,15 @@ describe('computeTaxonomyGapAnalysis with the topic camps (t/2778)', () => {
   });
 });
 
-describe('computeTaxonomyGapAnalysis with no topic camps (t/2778 WARN)', () => {
-  it('names each speaker the AI camps cannot place once, in one WARN; user is not named', () => {
+describe('computeTaxonomyGapAnalysis on the AI topic (t/2778 WARN)', () => {
+  it('names each speaker the AI topic cannot place once, in one WARN with the topic id; user is not named', () => {
     const record = vi.fn();
     setGlobalRecorder({ record } as never);
-    computeTaxonomyGapAnalysis([], [an('a', 'grower', 'x'), an('b', 'broker', 'x'), an('c', 'grower', 'y'), an('u', 'user', 'x'), an('k', 'skeptic', 'x')], {}, []);
+    computeTaxonomyGapAnalysis([], [an('a', 'grower', 'x'), an('b', 'broker', 'x'), an('c', 'grower', 'y'), an('u', 'user', 'x'), an('k', 'skeptic', 'x')], {}, [], BUILTIN_AI_CONTEXT);
     expect(warnsOf(record)).toEqual([{
       type: 'system.error', component: 'debate-engine', level: 'warn',
-      message: 'Taxonomy gap analysis (computeUnmappedArguments): no topic camps were passed, so 2 speaker(s) that are not built-in AI camps are classified against the AI camp prefixes (WARN: fallback to the built-in AI camps)',
-      data: { speakers: ['grower', 'broker'] },
+      message: `Taxonomy gap analysis (computeUnmappedArguments): 2 speaker(s) are not camps of topic "${BUILTIN_AI_CONTEXT.id}", so every camp prefix counts as another camp's for them; the debate may have been read under the wrong topic`,
+      data: { speakers: ['grower', 'broker'], topic: BUILTIN_AI_CONTEXT.id },
     }]);
   });
 
@@ -79,12 +90,28 @@ describe('computeTaxonomyGapAnalysis with no topic camps (t/2778 WARN)', () => {
     const record = vi.fn();
     setGlobalRecorder({ record } as never);
     const withRefs = { ...an('r', 'grower', 'x'), taxonomy_refs: [{ node_id: 'grw-beliefs-001' }] } as unknown as ArgumentNetworkNode;
-    computeTaxonomyGapAnalysis([], [withRefs, an('s', 'system', 'x'), an('d', 'document', 'x')], {}, []);
+    computeTaxonomyGapAnalysis([], [withRefs, an('s', 'system', 'x'), an('d', 'document', 'x')], {}, [], BUILTIN_AI_CONTEXT);
     expect(warnsOf(record)).toEqual([]);
   });
 
   it('does not throw with no recorder installed', () => {
     clearGlobalRecorder();
-    expect(computeTaxonomyGapAnalysis([], [an('a', 'grower', 'see acc-')], {}, []).unmapped_arguments[0].gap_type).toBe('cross_cutting');
+    expect(computeTaxonomyGapAnalysis([], [an('a', 'grower', 'see acc-')], {}, [], BUILTIN_AI_CONTEXT).unmapped_arguments[0].gap_type).toBe('cross_cutting');
+  });
+});
+
+// t/2778 (PA t/2778#9 Q4, #88): the legacy speaker aliases belong to the built-in AI topic, chosen by its id, never by a key match.
+describe('the legacy speaker aliases apply on the built-in AI topic only (t/2778)', () => {
+  const gap = (camps: Parameters<typeof computeTaxonomyGapAnalysis>[4], speaker: string, text: string) =>
+    computeTaxonomyGapAnalysis([], [an('n1', speaker, text)], {}, [], camps).unmapped_arguments[0]?.gap_type;
+
+  it('on the AI topic, prometheus is the accelerationist camp: its own prefix is not another camp\'s', () => {
+    expect(gap(BUILTIN_AI_CONTEXT, 'prometheus', 'see acc-')).toBe('novel_argument');
+  });
+
+  it('on another topic with the same camp keys, prometheus is no camp: every prefix counts as another camp\'s', () => {
+    const lookalike = { ...BUILTIN_AI_CONTEXT, id: 'ai-lookalike' } as unknown as typeof BUILTIN_AI_CONTEXT;
+    expect(gap(lookalike, 'prometheus', 'see acc-')).toBe('cross_cutting');
+    expect(gap(lookalike, 'accelerationist', 'see acc-')).toBe('novel_argument');
   });
 });

@@ -4,7 +4,7 @@
 // t/1699 (Quality, p/57#645): the find counter and the panel's own offsets both include the Why tab's text. Unlike useDebateFind.test.tsx this does not
 // mock SynthesisTop, so a counter that forgets the Why state (panelFindOffsets without it) fails here.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, render, act, waitFor } from '@testing-library/react';
+import { renderHook as rtlRenderHook, render as rtlRender, act, waitFor } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 
@@ -17,17 +17,23 @@ import { useDebateFind } from './useDebateFind';
 import { SynthesisTop, type SynthesisTopData } from './SynthesisTop';
 import { resetWhyLookup } from './whyGrounding';
 
+import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
+const renderHook = ((cb: Parameters<typeof rtlRenderHook>[0], options?: Parameters<typeof rtlRenderHook>[1]) => rtlRenderHook(cb, { ...options, wrapper: topicWrapper() })) as typeof rtlRenderHook;
+
 const stmt = (id: string, relevance: string): TranscriptEntry =>
   ({ id, timestamp: 't', type: 'statement', speaker: 'safetyist', content: 'plain statement text', taxonomy_refs: [{ node_id: 'saf-desires-026', relevance }] }) as unknown as TranscriptEntry;
 const synthEntry = { id: 'syn', timestamp: 't', type: 'synthesis', speaker: 'system', content: 'pointer' } as unknown as TranscriptEntry;
 const transcript = [synthEntry, stmt('e1', 'zebra-only reasoning')];
-const view = buildSynthesisView({
+const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
   synthesis: { topic_resolution: { restated_question: 'Q?', where_it_landed: 'L.', what_would_resolve_it: 'D.' }, areas_of_agreement: [], areas_of_disagreement: [], preferences: [], cruxes: [], unresolved_questions: [] },
   debaters: ['accelerationist', 'safetyist', 'skeptic'],
 });
 const top: SynthesisTopData = { entry: synthEntry, view };
 // A panel text above the Why tab that also matches, so the Why match is number 1 and only the right offsets mark it.
-const viewAbove = buildSynthesisView({
+const viewAbove = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
   synthesis: { topic_resolution: { restated_question: 'Q?', where_it_landed: 'L.', what_would_resolve_it: 'D.' }, areas_of_agreement: [{ point: 'zebra-only agreement', povers: ['skeptic'] }], areas_of_disagreement: [], preferences: [], cruxes: [], unresolved_questions: [] },
   debaters: ['accelerationist', 'safetyist', 'skeptic'],
 });

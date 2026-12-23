@@ -13,8 +13,9 @@
  */
 
 import type { SituationNode } from './taxonomyTypes.js';
-import { interpretationText } from './taxonomyTypes.js';
+import { interpretationText, type RawInterpretation } from './taxonomyTypes.js';
 import type { TranscriptEntry } from './types.js';
+import type { CampSlice } from './campSlice.js';
 
 // ── Types ─────────────────────────────────────────────────
 
@@ -64,6 +65,7 @@ export function extractSituationDebateRefs(
   debateId: string,
   transcript: TranscriptEntry[],
   situationNodes: SituationNode[],
+  camps: CampSlice,
   semanticThreshold: number = 0.15,
 ): SituationRefExtractionResult {
   if (situationNodes.length === 0 || transcript.length === 0) {
@@ -88,9 +90,10 @@ export function extractSituationDebateRefs(
   }
 
   // Pre-tokenize situation nodes for semantic matching
+  const keys = camps.campKeys;
   const sitTokenSets = situationNodes.map(sit => ({
     id: sit.id,
-    tokens: tokenize(buildSituationText(sit)),
+    tokens: tokenize(buildSituationText(sit, keys)),
   }));
 
   // Pre-tokenize debate turns
@@ -166,11 +169,11 @@ export function extractSituationDebateRefs(
 // ── Helpers ───────────────────────────────────────────────
 
 /** Build a text representation of a situation node for tokenization. */
-function buildSituationText(sit: SituationNode): string {
+function buildSituationText(sit: SituationNode, keys: readonly string[]): string {
   const parts = [sit.label, sit.description];
   if (sit.interpretations) {
-    for (const key of ['accelerationist', 'safetyist', 'skeptic'] as const) {
-      const text = interpretationText(sit.interpretations[key]);
+    for (const key of keys) {
+      const text = interpretationText((sit.interpretations as Record<string, RawInterpretation | undefined>)[key]);
       if (text) parts.push(text);
     }
   }

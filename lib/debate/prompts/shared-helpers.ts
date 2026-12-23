@@ -17,13 +17,14 @@ export function domainPhraseOf(domainPhrase?: string): string {
 }
 
 /** Format a voice spec into prompt text. Uses short directives in compact mode. */
-function formatVoiceSpec(voice: VoiceSpec): string {
+function formatVoiceSpec(voice: VoiceSpec, forPlan = false): string {
   const lines = ['VOICE:'];
   lines.push(`- Disposition: ${voice.disposition}`);
   lines.push(`- Style: ${voice.style}`);
   lines.push(`- Reasoning: ${voice.reasoning}`);
   lines.push(`- Evidence: ${voice.evidence}`);
   lines.push(`- Signature move: ${voice.signature}`);
+  if (forPlan) return lines.join('\n');
   lines.push('');
   if (getPromptCompact()) {
     lines.push(voice.prose_style_short);
@@ -49,15 +50,22 @@ function formatValueHierarchy(hierarchy: string[]): string {
   return `\nVALUE HIERARCHY (resolve internal conflicts top-down):\n${tiers}\nWhen your values conflict, higher tiers override lower tiers. Tier 1 is non-negotiable.\n`;
 }
 
-export function getCharacterBlock(pov: string, soul: PovInfo): string {
+/**
+ * `forPlan` (t/2853): the PLAN stage outputs JSON, so how sentences are written cannot act there. It leaves out the PROSE STYLE
+ * and VOICE HYGIENE blocks (CL 2, t/2853#11 section A items 1 and 2; Main CL t/2853#12: only because the draft prompt still carries
+ * them). The Style and Signature move bullets stay until a plan-stage replay clears them (item 4); the disposition, reasoning,
+ * evidence, value hierarchy, epistemic stance and anti-patterns stay because they shape which arguments are planned.
+ */
+export function getCharacterBlock(pov: string, soul: PovInfo, forPlan = false): string {
   const info = soul;
   if (!info.voice) return '';
   const scope = getTopicScope();
   const scopeBlock = hasMeaningfulScope(scope) ? `\n${formatDebateScopeBlock(scope)}\n` : '';
   const valueBlock = formatValueHierarchy(info.value_hierarchy);
   const epistemicBlock = formatEpistemicStance(info.epistemic_stance);
-  return `=== YOUR CHARACTER ===${scopeBlock}
-${formatVoiceSpec(info.voice)}
+  // The scope block comes before the header: it used to sit between the header and the voice text, leaving the header apparently empty (t/2854 item 3).
+  return `${scopeBlock}=== YOUR CHARACTER ===
+${formatVoiceSpec(info.voice, forPlan)}
 ${valueBlock}${epistemicBlock}
 ${info.anti_patterns.length > 0 ? `DO NOT sound like the other debaters:\n${info.anti_patterns.map(a => `- ${a}`).join('\n')}` : ''}`;
 }
@@ -269,7 +277,7 @@ export function getDetailInstruction(audience?: DebateAudience): string {
 /** Compact style reminder placed at the end of draft prompts to counteract instruction dilution in long contexts. */
 export function getStyleReinforcement(audience?: DebateAudience): string {
   const key = audience ?? DEFAULT_AUDIENCE;
-  const base = 'STYLE REMINDER (re-read before writing): One idea per sentence. Maximum 30 words per sentence — if you need a comma, consider a period instead. No debate-procedural language ("I concede", "concession logged", "I conditionally agree"). State your position directly.';
+  const base = 'STYLE REMINDER (re-read before writing): One idea per sentence. Maximum 30 words per sentence — if you need a comma, consider a period instead. No debate-procedural language ("I concede", "concession logged", "I conditionally agree") — except the exact opening words a moderator directive prescribes for paragraph 1. State your position directly.';
   const audienceSpecific: Record<DebateAudience, string> = {
     policymakers: 'Every sentence must be quotable by a reporter without rewriting. Active voice, named actors, concrete numbers. Short, plain words over polysyllabic ones.',
     technical_researchers: 'Precise vocabulary. Quantify claims. Distinguish empirical from theoretical.',

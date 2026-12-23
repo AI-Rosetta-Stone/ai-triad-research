@@ -151,7 +151,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
   });
 
   get('/api/community/chats', async (_req, res) => {
-    try { json(res, await community.listCommunityChats()); }
+    try { json(res, await community.listCommunityChats((await ctx.topic.forRequest()).id)); }
     catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -184,7 +184,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
 
   get('/api/community/debates', async (_req, res) => {
     try {
-      const entries = await community.listCommunityDebates() as Record<string, unknown>[];
+      const entries = await community.listCommunityDebates((await ctx.topic.forRequest()).id) as Record<string, unknown>[];
       json(res, entries.map(e => ({ ...e, source: 'community' })));
     }
     catch (err) {
@@ -249,7 +249,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
   // tags rows the same way the debate listing does.
   get('/api/community/opeds', async (_req, res) => {
     try {
-      const entries = await community.listCommunityOpEds() as Record<string, unknown>[];
+      const entries = await community.listCommunityOpEds((await ctx.topic.forRequest()).id) as Record<string, unknown>[];
       json(res, entries.map(e => ({ ...e, source: 'community' })));
     }
     catch (err) {
@@ -287,7 +287,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
   // tags rows the same way the oped/debate listings do.
   get('/api/community/inquiries', async (_req, res) => {
     try {
-      const entries = await community.listCommunityInquiries() as Record<string, unknown>[];
+      const entries = await community.listCommunityInquiries((await ctx.topic.forRequest()).id) as Record<string, unknown>[];
       json(res, entries.map(e => ({ ...e, source: 'community' })));
     }
     catch (err) {

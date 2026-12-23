@@ -6,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { type ExtendedAIAdapter } from '../aiAdapter.js';
 import { type TaxonomyRef, POVER_INFO, POV_KEYS, type PovKey, type TurnValidation, type SpeakerId } from '../types.js';
+import { policyQueryText } from '../policySelect.js';
 import { type TaxonomyContext, formatTaxonomyContext, computeInjectionManifest } from '../taxonomyContext.js';
 import { resolveRepoRoot, resolveDataRoot, loadSituationStatements } from '../taxonomyLoader.js';
 import { scoreNodeRelevance, scoreNodesLexical, scoreNodesViaAN, selectRelevantNodes, selectRelevantSituationNodes, buildRelevanceQuery, computePolicymakerRelevanceBoost, excludeWellTestedModeOptions, summarizeTestingSelection, type RelevanceOptions, type ANClaimEmbedding, type ScoredPovNode, filterByTopicConstraints } from '../taxonomyRelevance.js';
@@ -162,7 +163,10 @@ function incrementScoringModeCounters(engine: DebateEngineInternals, scoringMode
   }
 }
 
-export async function getRelevantTaxonomyContext(engine: DebateEngineInternals, pov: string, priorRefs: string[] = []): Promise<string> {
+export async function getRelevantTaxonomyContext(
+  engine: DebateEngineInternals, pov: string, priorRefs: string[] = [],
+  capture?: { render?: (allow: ReadonlySet<string>) => string; candidates?: { id: string; text: string; situation: boolean }[] },
+): Promise<string> {
   const ctx = getTaxonomyContext(engine, pov);
 
   // Apply seat_tags selection: Scope narrows the candidate pool; Prioritize collects boost ids.
@@ -566,10 +570,25 @@ export async function getRelevantTaxonomyContext(engine: DebateEngineInternals, 
 
   const debateGroundingOverrides = resolveGroundingOverrides(engine, synthetic, filteredCtx.povNodes);
 
-  return formatTaxonomyContext(filteredCtx, pov, undefined, {
+  const formatCfg = {
+    camps: engine.topic,   // t/2772
+    policyQuery: policyQueryText([engine.session.topic.final, engine.session.topic.title, engine.session.topic.description, engine.session.topic.background]),
     ...(situationStatements ? { situationStatements } : undefined),
     ...(debateGroundingOverrides ? { debateGroundingOverrides } : undefined),
-  });
+  };
+  if (capture) {
+    // t/2851: the CITE stage may re-render this same block for a shortlist of ids.
+    capture.candidates = [
+      ...filteredCtx.povNodes.map(n => ({ id: n.id, text: `${n.label} ${n.description ?? ''}`, situation: false })),
+      ...filteredCtx.situationNodes.map(n => ({ id: n.id, text: `${n.label} ${n.description ?? ''}`, situation: true })),
+    ];
+    capture.render = allow => formatTaxonomyContext({
+      ...filteredCtx,
+      povNodes: filteredCtx.povNodes.filter(n => allow.has(n.id)),
+      situationNodes: filteredCtx.situationNodes.filter(n => allow.has(n.id)),
+    }, pov, undefined, formatCfg);
+  }
+  return formatTaxonomyContext(filteredCtx, pov, undefined, formatCfg);
 }
 
 // t/3366: debate_grounding register text per node when useDebateGrounding is on.

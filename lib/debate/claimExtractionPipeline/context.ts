@@ -22,8 +22,8 @@ export interface ClaimExtractionContext {
   adapter: ExtendedAIAdapter;
   taxonomy: DebateTaxonomy;
   contextManifests: ContextManifestEntry[];
-  /** The debate topic's camps (t/2778), for the gap analysis's camp prefixes. The engine always passes its topic. */
-  camps?: CampSlice;
+  /** The debate topic's camps (t/2778), for the gap analysis's camp prefixes and the situation refs' interpretation keys. */
+  camps: CampSlice;
 
   generate: (prompt: string, label: string) => Promise<string>;
   generateViaUsage: (usageId: string, prompt: string, label: string) => Promise<string>;

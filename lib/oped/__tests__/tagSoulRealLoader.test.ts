@@ -68,6 +68,6 @@ describe('tagged op-ed voice through the real Node soul loader (t/4002)', () => 
     expect(member!.soul).toMatchObject({ file: 'skeptic.critical.soul.json' });
     expect(member!.soul!.hash).toMatch(/^fnv1a64:[0-9a-f]{16}$/);
     // Identity stays the camp's (CL t/3960#5).
-    expect(member!.byline).toBe('By the Skeptic Camp (Critical wing), as modeled in AI Rosetta Stone');
+    expect(member!.byline).toBe('By the Skeptic Camp (Critical wing), as modeled in Rosetta Stone');
   });
 });

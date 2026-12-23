@@ -5,7 +5,7 @@
 // Vocabulary view, and gives useVocabMarks the speaker and a callback that switches the entry to the terms tier.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 vi.mock('react-markdown', () => ({
   default: ({ children }: { children: string }) => <div data-testid="markdown">{children}</div>,

@@ -21,13 +21,44 @@ export const DETAILS_FAILED = 'Details could not be loaded.';
 const cache = new Map<string, SourceCard | null>();
 const inflight = new Map<string, Promise<SourceCard | null>>();
 
+let running = 0;
+const waiting: Array<() => void> = [];
+
 /** Test hook: forget every answer. */
-export function resetSourceCardCache(): void { cache.clear(); inflight.clear(); }
+export function resetSourceCardCache(): void { cache.clear(); inflight.clear(); running = 0; waiting.length = 0; }
+
+/** t/2906: the source routes limit each caller (30 a minute signed in, 12 anonymous), and a debate cites up to about 65 documents. So the rows ask a few at a time,
+ *  and a 429 waits its Retry-After (at most MAX_WAIT_S) and asks again, up to MAX_RATE_RETRIES times; it is never kept as 'no card'. */
+export const MAX_CONCURRENT_CARDS = 3;
+const MAX_RATE_RETRIES = 2;
+const MAX_WAIT_S = 60;
+function release(): void { const next = waiting.shift(); if (next) next(); else running -= 1; }
+
+const sleep = (s: number) => new Promise<void>(resolve => { setTimeout(resolve, s * 1000); });
+const isRateLimited = (err: unknown): err is { httpStatus: 429; retryAfterS?: number } => (err as { httpStatus?: number })?.httpStatus === 429;
+
+async function askWithRateRetry(docId: string): Promise<SourceCardAnswer> {
+  for (let attempt = 0; ; attempt++) {
+    try { return await api.getSourceCard(docId); } catch (err) {
+      if (!isRateLimited(err) || attempt >= MAX_RATE_RETRIES) throw err;
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'source-card-details', level: 'warn', message: `Source card ${docId} is rate limited; asking again after its Retry-After (attempt ${attempt + 1} of ${MAX_RATE_RETRIES})` });
+      await sleep(Math.min(err.retryAfterS ?? 5, MAX_WAIT_S));
+    }
+  }
+}
+
+/** Runs `askWithRateRetry` in a free slot, at once when one is free (the call starts synchronously), else when one is released. */
+function askOnce(docId: string): Promise<SourceCardAnswer> {
+  return new Promise<SourceCardAnswer>((resolve, reject) => {
+    const run = (): void => { askWithRateRetry(docId).then(resolve, reject).finally(release); };
+    if (running < MAX_CONCURRENT_CARDS) { running += 1; run(); } else waiting.push(run);
+  });
+}
 
 function load(docId: string): Promise<SourceCard | null> {
   const known = inflight.get(docId);
   if (known) return known;
-  const p = api.getSourceCard(docId).then(a => {
+  const p = askOnce(docId).then(a => {
     const card = a.available ? a : null;
     cache.set(docId, card);
     return card;

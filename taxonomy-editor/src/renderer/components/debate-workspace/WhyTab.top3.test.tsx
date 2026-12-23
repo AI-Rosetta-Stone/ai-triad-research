@@ -25,6 +25,7 @@ import { synthesisFindOffsets } from './synthesisFind';
 import { resetWhyLookup, WHY_CAMPS, type WhyState, type GroundingLookup } from './whyGrounding';
 import { groundingFor } from '@lib/debate/grounding';
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the grounding category takes the topic's camps (condition 1)
 // Five skeptic beliefs (skp-beliefs-001 cited most so it sorts first), one desire, one belief the taxonomy does not know.
 const entry = (id: string, refs: [string, string][]): TranscriptEntry =>
   ({ id, timestamp: 't', type: 'statement', speaker: 'skeptic', content: 'x', taxonomy_refs: refs.map(([node_id, relevance]) => ({ node_id, relevance })) }) as unknown as TranscriptEntry;
@@ -34,7 +35,7 @@ const transcript: TranscriptEntry[] = [
 ];
 const LABELS: Record<string, string> = { 'skp-beliefs-001': 'Belief one', 'skp-beliefs-002': 'Belief two', 'skp-beliefs-003': 'Belief three', 'skp-beliefs-004': 'Belief four', 'skp-beliefs-005': 'Belief five', 'skp-desires-001': 'Desire one' };
 const TAXONOMY = { skeptic: { nodes: Object.entries(LABELS).map(([id, label]) => ({ id, label })) }, accelerationist: { nodes: [] }, safetyist: { nodes: [] }, situations: { nodes: [] } };
-const view = buildSynthesisView({
+const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
   synthesis: { topic_resolution: { restated_question: 'Q?', where_it_landed: 'L.', what_would_resolve_it: 'D.' }, areas_of_agreement: [], areas_of_disagreement: [], preferences: [], cruxes: [], unresolved_questions: [] },
   debaters: ['accelerationist', 'safetyist', 'skeptic'],
 });
@@ -43,7 +44,7 @@ const mount = (find?: { query: string; current: number }) => {
   let f;
   if (find) {
     const lookup: GroundingLookup = { label: id => LABELS[id], tier: () => undefined };
-    const why: WhyState = { status: 'ready', taxonomyLoaded: true, total: 7, camps: WHY_CAMPS.map(camp => ({ camp, nodes: groundingFor(transcript, lookup, { speakers: [camp.id] }).nodes })).filter(c => c.nodes.length > 0) };
+    const why: WhyState = { status: 'ready', taxonomyLoaded: true, total: 7, camps: WHY_CAMPS.map(camp => ({ camp, nodes: groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT, speakers: [camp.id] }).nodes })).filter(c => c.nodes.length > 0) };
     f = { ...find, offsets: synthesisFindOffsets(view, find.query, why).offsets };
   }
   const r = renderWithTopic(<SynthesisPanelView debateId="d1" view={view} transcript={transcript} find={f} />);

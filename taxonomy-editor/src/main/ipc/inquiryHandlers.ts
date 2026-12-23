@@ -491,7 +491,7 @@ async function runJob(ctx: TopicContext, job: InquiryJob, request: InquiryReques
     if (debateSession) {
       debateSession.origin = { mode: 'inquiry', inquiry_id: job.jobId };
       try {
-        await saveDebateSession(debateSession, 'inquiry-desktop');
+        await saveDebateSession(debateSession, 'inquiry-desktop', ctx); // t/2778: the topic these handlers were registered with
       } catch (saveErr) {
         // A failed save must not fail the inquiry itself — the answer is still shown this
         // session, "View raw run" and My Debates just won't have it. WARN per ADR-003.

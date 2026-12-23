@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { targetedClaimsSlot } from './promptSlots.js';
 import type { PromptEnvelope } from './cacheTypes.js';
 import type { StagePromptInput } from './prompts.js';
 import type { SpeakerId } from './types.js';
@@ -158,12 +159,12 @@ export function planStageEnvelope(input: StagePromptInput, brief: string): Promp
   return {
     layer1_static: '',
 
-    layer2_persona: `You are ${input.label}, planning your argumentative strategy for your next debate turn.\n${_getCharacterBlock(input.pov, input.soul)}\nYour perspective: ${input.pov}.`,
+    layer2_persona: `You are ${input.label}, planning your argumentative strategy for your next debate turn.\n${_getCharacterBlock(input.pov, input.soul, true)}\nYour perspective: ${input.pov}.`,
 
     layer3_turn: input.taxonomyContext,
 
     layer4_variable: [
-      `=== SITUATION BRIEF ===\n${brief}`,
+      `=== SITUATION BRIEF ===\n${brief}${targetedClaimsSlot(input)}`,
       moveHistoryBlock,
       flaggedBlock,
       interventionBlock,
@@ -225,7 +226,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
   ],
   "target_claims": ["AN-3", "AN-7"],
   "argument_sketch": "2-4 sentences outlining the argument structure: opening move, main thrust, closing",
-  "anticipated_responses": ["Safetyist will likely counter with precautionary principle", "Skeptic may challenge the evidence base"]${targetNodesField}${directiveField}
+  "anticipated_responses": ["An opposing camp will likely counter with the precautionary principle", "Another camp may challenge the evidence base"]${targetNodesField}${directiveField}
 }${targetNodesNote}`,
     ].filter(s => s.length > 0).join('\n\n'),
 
@@ -289,7 +290,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
 
     layer4_variable: [
       `=== SITUATION BRIEF ===\n${brief}`,
-      `=== YOUR ARGUMENT PLAN ===\n${plan}`,
+      `=== YOUR ARGUMENT PLAN ===\n${plan}${targetedClaimsSlot(input)}`,
       interventionBlock,
       `=== YOUR ASSIGNMENT ===\nAddress ${input.addressing === 'general' ? 'the panel' : input.addressing} on this point: ${input.focusPoint}`,
       phaseDirective,

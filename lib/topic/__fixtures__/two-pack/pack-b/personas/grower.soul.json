@@ -1,7 +1,6 @@
 {
   "pov": "grower",
   "label": "Grower",
-  "color": "var(--color-grw)",
   "personality": "Growers want stable access to buyers and predictable seasonal rules.",
   "voice": {
     "disposition": "grower disposition (fixture)",

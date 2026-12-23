@@ -4,11 +4,16 @@
 // t/1893: an opened dispute row with no positions still shows the reason, rationale, what would change it and resolvability; a row with nothing to show has no caret.
 
 import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
 import { DisputeExtras, MAP_DERIVED_NOTE } from './DisputeExtras';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView, type DisputeCardView } from '@lib/debate/synthesisView';
+
+import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const base = { n: 'D1', point: 'P', type: null, about: null, verdict: { kind: 'none' }, why: null, rationale: null, whatWouldChange: null, resolvability: null, positions: [], unmatched: false } as unknown as DisputeCardView;
 
@@ -44,7 +49,7 @@ describe('the map-derived note (t/1895)', () => {
 });
 
 describe('a dispute row in the panel (t/1893)', () => {
-  const view = buildSynthesisView({
+  const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
     synthesis: { areas_of_disagreement: [
       { id: 'd1', point: 'Has extras', resolvability: 'Empirical' },
       { id: 'd2', point: 'Has nothing' },
@@ -61,7 +66,7 @@ describe('a dispute row in the panel (t/1893)', () => {
 });
 
 describe('whyInPill comes from the winning position (Quality p/19#112)', () => {
-  const viewWith = (positions: unknown[]) => buildSynthesisView({
+  const viewWith = (positions: unknown[]) => buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
     synthesis: {
       argument_map: [{ claim_id: 'C1', claimant: 'skeptic' }, { claim_id: 'C2', claimant: 'safetyist' }],
       areas_of_disagreement: [{ id: 'd1', point: 'Does it work?', type: 'EMPIRICAL', positions }],

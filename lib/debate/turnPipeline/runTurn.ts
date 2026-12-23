@@ -67,7 +67,7 @@ function countPromptComponentChars(input: TurnPipelineInput): PromptComponentCha
 function sanitizeBriefJson(brief: BriefWorkProduct, briefJson: string, knownNodeIds: Set<string>): string {
   if (sanitizeBriefNodeIds(brief, knownNodeIds)) {
     // Re-serialize so downstream stages (PLAN/DRAFT) see the corrected IDs
-    briefJson = toPromptJson(brief);
+    briefJson = toPromptJson(brief, true); // compact: the hand-off is not for reading (t/2853)
   }
   return briefJson;
 }
@@ -184,7 +184,7 @@ export async function runTurnPipeline(
   } // end frozenDraft else
 
   // ── Stage 4: CITE (with per-stage validation + retry) ──
-  const cite = await citeStage(run, { planJson, draftJson, plan, citeModel, temps });
+  const cite = await citeStage(run, { briefJson, planJson, draftJson, plan, citeModel, temps });
 
   return {
     brief,

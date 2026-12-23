@@ -5,7 +5,7 @@
 // rows, or both, and leaves it out when it has neither; and the synthesis find still works with no dispute strip.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import Markdown from 'react-markdown';
 import type { GlossaryState } from './glossary/GlossaryContext';
 import type { DebateGlossaryEntry } from './glossary/types';
@@ -14,12 +14,13 @@ import type { EntityRegistryRow } from '@lib/debate/entityMentions';
 const state = vi.hoisted(() => ({ glossary: null as unknown }));
 vi.mock('./glossary/GlossaryContext', () => ({ useGlossary: () => state.glossary }));
 
-import { DEBATE_REMARK_PLUGINS, useDebateRemarkPlugins } from './debateRemark';
+import { useDebateRemarkPlugins } from './debateRemark';
 import { GLOSSARY_MATCH_CLASS } from './glossary/remarkGlossary';
 import { findGlossaryMatches } from './glossary/matcher';
 import { synthesisFindOffsets } from './synthesisFind';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 const TEXT = 'We keep the merged design, says ASCAP.';
 const coined: DebateGlossaryEntry = {
   id: 'g-merged', term: 'merged design', aliases: [], kind: 'text', definition: 'A shared plan.', origin: 'ai', source_turns: [1], updated_at: '',
@@ -72,19 +73,19 @@ describe('useDebateRemarkPlugins (D): markdown prose marks what the debate defin
     state.glossary = glossaryOf([], []);
     const a = render(<><Prose text={TEXT} /><Probe /></>);
     expect(marked(a.container)).toEqual([]);
-    expect(plugins).toBe(DEBATE_REMARK_PLUGINS); // a glossary with neither: no glossary plugin at all
+    expect(plugins).toHaveLength(3); // a glossary with neither: gfm, colour, refs; no glossary plugin
     a.unmount();
     state.glossary = null;
     plugins = null;
     const b = render(<><Prose text={TEXT} /><Probe /></>);
     expect(marked(b.container)).toEqual([]);
-    expect(plugins).toBe(DEBATE_REMARK_PLUGINS);
+    expect(plugins).toHaveLength(3);
   });
 });
 
 describe('synthesis find with no dispute strip (C)', () => {
   it('a synthesis with no disputes has no strip, and its text is still found', () => {
-    const view = buildSynthesisView({
+    const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       synthesis: {
         topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed on the merged design.', what_would_resolve_it: 'Data.' },
         argument_map: [], areas_of_agreement: [], areas_of_disagreement: [], preferences: [], cruxes: [], unresolved_questions: [],

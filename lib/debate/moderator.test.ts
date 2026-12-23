@@ -259,27 +259,27 @@ describe('adaptiveModifier', () => {
 describe('getPersonaModifier', () => {
   it('returns 1.0 for debaters with no persona priors', () => {
     const triggers: Record<string, Partial<Record<InterventionMove, number>>> = { user: {} };
-    expect(getPersonaModifier('user', 'PIN', triggers)).toBe(1.0);
+    expect(getPersonaModifier('user', 'PIN', triggers, 'ai-policy')).toBe(1.0);
   });
 
   it('returns prior for known debater with no triggers', () => {
     const triggers: Record<string, Partial<Record<InterventionMove, number>>> = { accelerationist: {} };
     // Prometheus has PIN: 0.85
-    const result = getPersonaModifier('accelerationist', 'PIN', triggers);
+    const result = getPersonaModifier('accelerationist', 'PIN', triggers, 'ai-policy');
     expect(result).toBeCloseTo(0.85);
   });
 
   it('returns 1.0 for move without a prior', () => {
     const triggers: Record<string, Partial<Record<InterventionMove, number>>> = { accelerationist: {} };
     // Prometheus has no prior for REDIRECT
-    expect(getPersonaModifier('accelerationist', 'REDIRECT', triggers)).toBe(1.0);
+    expect(getPersonaModifier('accelerationist', 'REDIRECT', triggers, 'ai-policy')).toBe(1.0);
   });
 
   it('decays prior with observed triggers', () => {
     const triggers: Record<string, Partial<Record<InterventionMove, number>>> = {
       accelerationist: { PIN: 3 },
     };
-    const result = getPersonaModifier('accelerationist', 'PIN', triggers);
+    const result = getPersonaModifier('accelerationist', 'PIN', triggers, 'ai-policy');
     expect(result).toBeGreaterThan(0.85);
     expect(result).toBeLessThan(1.0);
   });
@@ -357,14 +357,14 @@ describe('getSliModifier', () => {
 describe('computeEffectiveThreshold', () => {
   it('returns base threshold when all modifiers are 1.0', () => {
     const state = makeState();
-    const result = computeEffectiveThreshold(0.7, 'safetyist', 'REDIRECT', state);
+    const result = computeEffectiveThreshold(0.7, 'safetyist', 'REDIRECT', state, 'ai-policy');
     // safetyist has no prior for REDIRECT, trajectory=1.0, no SLI breaches
     expect(result).toBeCloseTo(0.7);
   });
 
   it('lowers threshold when trajectory declines', () => {
     const state = makeState({ consecutive_decline: 2 });
-    const result = computeEffectiveThreshold(0.7, 'safetyist', 'REDIRECT', state);
+    const result = computeEffectiveThreshold(0.7, 'safetyist', 'REDIRECT', state, 'ai-policy');
     // trajectory = 0.85, combined = 1.0 * 0.85 * 1.0 = 0.85
     expect(result).toBeCloseTo(0.7 * 0.85);
   });
@@ -377,7 +377,7 @@ describe('computeEffectiveThreshold', () => {
     });
     // persona(accelerationist, PIN) = 0.85, trajectory = 0.75, SLI = 0.75
     // combined = 0.85 * 0.75 * 0.75 = 0.478 → clamped to 0.6
-    const result = computeEffectiveThreshold(1.0, 'accelerationist', 'PIN', state);
+    const result = computeEffectiveThreshold(1.0, 'accelerationist', 'PIN', state, 'ai-policy');
     expect(result).toBeCloseTo(0.6);
   });
 
@@ -387,7 +387,7 @@ describe('computeEffectiveThreshold', () => {
       avg_burden: 2.0,
     });
     // safetyist burden (5.0) > avg (2.0) × 1.5 (3.0), PIN is elicitation (weight 1.0 > 0.5)
-    const result = computeEffectiveThreshold(0.7, 'safetyist', 'PIN', state);
+    const result = computeEffectiveThreshold(0.7, 'safetyist', 'PIN', state, 'ai-policy');
     expect(result).toBeCloseTo(0.7 * 1.3);
   });
 
@@ -398,7 +398,7 @@ describe('computeEffectiveThreshold', () => {
     });
     // REVOICE is reconciliation (weight 0.25 ≤ 0.5) — no burden modifier
     // safetyist has no persona modifier for REVOICE
-    const result = computeEffectiveThreshold(0.7, 'safetyist', 'REVOICE', state);
+    const result = computeEffectiveThreshold(0.7, 'safetyist', 'REVOICE', state, 'ai-policy');
     expect(result).toBeCloseTo(0.7);
   });
 });
@@ -908,7 +908,7 @@ describe('buildInterventionBriefInjection', () => {
       'reason',
       'evidence',
     );
-    const injection = buildInterventionBriefInjection(int, 'Safetyist');
+    const injection = buildInterventionBriefInjection(int, 'Safetyist', 'Safetyist');
     expect(injection).toContain('pin_response');
     expect(injection).toContain('MANDATORY RESPONSE FORMAT');
     expect(injection).toContain('Pin text');
@@ -922,7 +922,7 @@ describe('buildInterventionBriefInjection', () => {
       'reason',
       'evidence',
     );
-    const injection = buildInterventionBriefInjection(int, 'Accelerationist');
+    const injection = buildInterventionBriefInjection(int, 'Accelerationist', 'Safetyist');
     expect(injection).toContain('directed at Safetyist');
     expect(injection).toContain('not you');
     expect(injection).toContain('Pin text');
@@ -935,7 +935,7 @@ describe('buildInterventionBriefInjection', () => {
       'reason',
       'evidence',
     );
-    const injection = buildInterventionBriefInjection(int, 'Skeptic');
+    const injection = buildInterventionBriefInjection(int, 'Skeptic', 'Skeptic');
     expect(injection).toContain('REMINDER');
     expect(injection).toContain('"commitment"');
     expect(injection).toContain('trigger a retry');
@@ -948,7 +948,7 @@ describe('buildInterventionBriefInjection', () => {
       'reason',
       'evidence',
     );
-    const injection = buildInterventionBriefInjection(int);
+    const injection = buildInterventionBriefInjection(int, undefined, 'Safetyist');
     expect(injection).not.toContain('pin_response');
     expect(injection).toContain('Acknowledge text');
   });

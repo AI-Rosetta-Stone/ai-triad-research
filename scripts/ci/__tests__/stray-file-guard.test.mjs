@@ -14,6 +14,17 @@ describe('StrayFileGuard', () => {
       });
     });
 
+    it('flags a stray taxonomy-snapshot/ file again (t/2691: the folder is no longer an allowed top-level root)', () => {
+      const guard = new StrayFileGuard(['taxonomy-snapshot/x.ts']);
+      const result = guard.run();
+
+      expect(result.violations).toHaveLength(1);
+      expect(result.violations[0]).toMatchObject({
+        file: 'taxonomy-snapshot/x.ts',
+        arm: 1,
+      });
+    });
+
     it('allows taxonomy-editor/src/foo.ts', () => {
       const guard = new StrayFileGuard(['taxonomy-editor/src/foo.ts']);
       const result = guard.run();

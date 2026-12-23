@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
 import { debateToMarkdown, debateToText, debateToHtml, type ExportableDebateSession } from './debateExport.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 const DEBATERS = ['accelerationist', 'safetyist', 'skeptic'];
 
 const synth = () => ({
@@ -34,7 +35,7 @@ const synth = () => ({
 const at = (md: string, heading: string) => md.indexOf(heading);
 
 describe('synthesisBrief (t/810)', () => {
-  const md = synthesisBrief(synth(), { debaters: DEBATERS }).join('\n');
+  const md = synthesisBrief(synth(), { camps: BUILTIN_AI_CONTEXT, debaters: DEBATERS }).join('\n');
 
   it("has the panel's sections in the panel's order", () => {
     const order = ['Motion:', '### Bottom line', '### Next moves', '### Common ground', '### Disputes', '### Cruxes', '### Open questions', 'Synthesis of the full debate transcript.'].map(h => at(md, h));
@@ -72,7 +73,7 @@ describe('synthesisBrief (t/810)', () => {
     expect(md).not.toContain('Clearer terms (D3)');
   });
   it('leaves a blank line after the last settle sentence, so the next section does not touch it', () => {
-    const lines = synthesisBrief(synth(), { debaters: DEBATERS });
+    const lines = synthesisBrief(synth(), { camps: BUILTIN_AI_CONTEXT, debaters: DEBATERS });
     const last = lines.map((l, i) => (l.includes('which can be resolved via') ? i : -1)).filter(i => i >= 0).pop() as number;
     expect(last).toBeGreaterThan(0);
     expect(lines[last + 1]).toBe('');
@@ -84,11 +85,11 @@ describe('synthesisBrief (t/810)', () => {
       areas_of_disagreement: [{ id: 'd1', point: 'Whether audits work', type: 'EMPIRICAL', bdi_layer: 'belief', positions: [] }],
       preferences: [],
     };
-    const lines = synthesisBrief(one, { debaters: DEBATERS });
+    const lines = synthesisBrief(one, { camps: BUILTIN_AI_CONTEXT, debaters: DEBATERS });
     expect(lines.filter(l => l.includes('which can be resolved via'))).toEqual(['- (D1) is a dispute about **beliefs** which can be resolved via new evidence']);
   });
   it('the plain-text export says the same without the bold markers', () => {
-    const text = synthesisBrief(synth(), { debaters: DEBATERS }, { format: 'text' }).join('\n');
+    const text = synthesisBrief(synth(), { camps: BUILTIN_AI_CONTEXT, debaters: DEBATERS }, { format: 'text' }).join('\n');
     expect(text).toContain('  - (D2) is a dispute about beliefs which can be resolved via new evidence');
     expect(text).toContain('  - (D1) is a dispute about desires which can be resolved via a judgment call or a trade-off');
     expect(text).not.toContain('about **');
@@ -108,20 +109,20 @@ describe('synthesisBrief (t/810)', () => {
       { question: 'Same question?', type: 'EMPIRICAL', if_yes: 'first yes', if_no: 'first no' },
       { question: 'Same question?', type: 'VALUES', if_yes: 'second yes', if_no: 'second no' },
     ] };
-    const out = synthesisBrief(twin, { debaters: DEBATERS }).join('\n');
+    const out = synthesisBrief(twin, { camps: BUILTIN_AI_CONTEXT, debaters: DEBATERS }).join('\n');
     expect(out).toContain('**C1** (Empirical) Same question?\n  - **If yes:** first yes\n  - **If no:** first no');
     expect(out).toContain('**C2** (Values) Same question?\n  - **If yes:** second yes\n  - **If no:** second no');
   });
 
   it('nests the full dispute under its next move, not as a sibling bullet', () => {
     const long = { areas_of_disagreement: [{ point: 'Whether a six-month pause and mandatory compliance thresholds effectively shift research incentives toward safety without ceding advantage', type: 'VALUES', positions: [] }] };
-    const out = synthesisBrief(long, { debaters: DEBATERS }).join('\n');
+    const out = synthesisBrief(long, { camps: BUILTIN_AI_CONTEXT, debaters: DEBATERS }).join('\n');
     expect(out).toMatch(/\n- \*\*Name the trade-off[^\n]*\n  - \*The dispute in full:\*/);
   });
 
   it('groups open questions by theme only when a theme covers 2+ questions', () => {
     expect(md).toContain('**Funding**\n\n- Who pays?\n- Who audits?');
-    const flat = synthesisBrief({ ...synth(), unresolved_question_themes: ['A', 'B', 'C'] }, { debaters: DEBATERS }).join('\n');
+    const flat = synthesisBrief({ ...synth(), unresolved_question_themes: ['A', 'B', 'C'] }, { camps: BUILTIN_AI_CONTEXT, debaters: DEBATERS }).join('\n');
     expect(flat).not.toContain('**A**');
     expect(flat).toContain('- Who pays?');
   });
@@ -133,7 +134,7 @@ describe('synthesisBrief (t/810)', () => {
       preferences: [{ conflict: 'Old dispute', prevails: 'undecidable', criterion: 'scope', rationale: 'r' }],
       unresolved_questions: ['Old question?'],
     };
-    const out = synthesisBrief(old, { debaters: DEBATERS, topic: 'The topic' }).join('\n');
+    const out = synthesisBrief(old, { camps: BUILTIN_AI_CONTEXT, debaters: DEBATERS, topic: 'The topic' }).join('\n');
     expect(out).toContain('Motion:** The topic');
     expect(out).toContain('The camps stated a stronger case on 0 of 1 disputes');
     expect(out).toContain("Verdict**: Unresolved (model's assessment)");
@@ -142,13 +143,13 @@ describe('synthesisBrief (t/810)', () => {
   });
 
   it('omits empty sections and their headings', () => {
-    const out = synthesisBrief({ areas_of_agreement: [{ point: 'Only this', povers: [] }] }, { debaters: DEBATERS }).join('\n');
+    const out = synthesisBrief({ areas_of_agreement: [{ point: 'Only this', povers: [] }] }, { camps: BUILTIN_AI_CONTEXT, debaters: DEBATERS }).join('\n');
     expect(out).toContain('### Common ground');
     for (const h of ['Bottom line', 'Next moves', 'Disputes', 'Cruxes', 'Open questions']) expect(out).not.toContain(h);
   });
 
   it('renders plain text with no markup', () => {
-    const txt = synthesisBrief(synth(), { debaters: DEBATERS }, { format: 'text' }).join('\n');
+    const txt = synthesisBrief(synth(), { camps: BUILTIN_AI_CONTEXT, debaters: DEBATERS }, { format: 'text' }).join('\n');
     expect(txt).toContain('BOTTOM LINE');
     expect(txt).not.toMatch(/\*\*|^#/m);
   });
@@ -156,7 +157,7 @@ describe('synthesisBrief (t/810)', () => {
   it('does not rank by camp: swapping camp labels changes no section order', () => {
     const swapped = JSON.parse(JSON.stringify(synth()).replace(/accelerationist/g, 'TMP').replace(/skeptic/g, 'accelerationist').replace(/TMP/g, 'skeptic'));
     const heads = (s: string) => s.split('\n').filter(l => l.startsWith('### '));
-    expect(heads(synthesisBrief(swapped, { debaters: DEBATERS }).join('\n'))).toEqual(heads(md));
+    expect(heads(synthesisBrief(swapped, { camps: BUILTIN_AI_CONTEXT, debaters: DEBATERS }).join('\n'))).toEqual(heads(md));
   });
 });
 
@@ -182,24 +183,24 @@ function session(meta: Record<string, unknown> | undefined): ExportableDebateSes
 
 describe('exports render the brief (t/810)', () => {
   it("labels the engine's concluding entry Synthesis, not the raw type", () => {
-    expect(debateToMarkdown(session({ synthesis: synth() }))).toContain('### Synthesis');
-    expect(debateToMarkdown(session(undefined))).not.toContain('### concluding');
+    expect(debateToMarkdown(session({ synthesis: synth() }), { camps: BUILTIN_AI_CONTEXT })).toContain('### Synthesis');
+    expect(debateToMarkdown(session(undefined), { camps: BUILTIN_AI_CONTEXT })).not.toContain('### concluding');
   });
 
   it('markdown, text and html (PDF) use the brief when the synthesis entry is structured', () => {
     const s = session({ synthesis: synth() });
-    const md = debateToMarkdown(s);
+    const md = debateToMarkdown(s, { camps: BUILTIN_AI_CONTEXT });
     expect(md).toContain('#### Bottom line');
     expect(md).toContain("Verdict**: Unresolved (model's assessment)");
     expect(md).not.toContain('OLD STORED CONTENT');
-    expect(debateToText(s)).toContain('BOTTOM LINE');
-    expect(debateToHtml(s)).toContain('<h4>Bottom line</h4>');
+    expect(debateToText(s, { camps: BUILTIN_AI_CONTEXT })).toContain('BOTTOM LINE');
+    expect(debateToHtml(s, { camps: BUILTIN_AI_CONTEXT })).toContain('<h4>Bottom line</h4>');
   });
 
   it('an old synthesis entry with no structured data exports its stored content, as before', () => {
     for (const s of [session(undefined), session({}), session({ synthesis: {} })]) {
-      expect(debateToMarkdown(s)).toContain('OLD STORED CONTENT');
-      expect(debateToText(s)).toContain('OLD STORED CONTENT');
+      expect(debateToMarkdown(s, { camps: BUILTIN_AI_CONTEXT })).toContain('OLD STORED CONTENT');
+      expect(debateToText(s, { camps: BUILTIN_AI_CONTEXT })).toContain('OLD STORED CONTENT');
     }
   });
 });

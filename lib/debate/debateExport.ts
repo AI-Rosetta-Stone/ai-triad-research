@@ -8,10 +8,12 @@
 
 import { orderSynthesisLists } from './synthesisOrder.js';
 import { stripRestorePoint } from './restorePoint.js';
+import { assertExportTopic } from './sessionTopic.js';
 import { debateRoleLabel } from './debateRoleLabel.js';
 import { cleanLegacySynthesis } from './synthesisReaderText.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
 import { factCheckExportLines } from './factCheckExport.js';
+import type { CampSlice } from './campSlice.js';
 
 // ── Minimal types (avoids importing full renderer types) ──
 
@@ -38,6 +40,8 @@ export interface ExportableDebateSession {
   title: string;
   created_at: string;
   updated_at: string;
+  /** t/2855: the topic the debate was run under; absent in older debates. */
+  topic_id?: string;
   phase: string;
   topic: { original: string; refined?: string | null; final?: string };
   active_povers: string[];
@@ -61,12 +65,16 @@ export interface DebateExportOptions {
   /** Include the relevance/reasoning text alongside each taxonomy ref. Default: true.
    *  Has no effect when includeTaxonomyRefs is false. */
   includeReasoning?: boolean;
+  /** The debate topic's camps (t/2778, PA t/2778#33): the synthesis brief keeps the topic's debaters, with its labels. Each app edge passes
+   *  its own topic. */
+  camps: CampSlice;
 }
 
-function resolveOptions(options?: DebateExportOptions): Required<DebateExportOptions> {
+function resolveOptions(options: DebateExportOptions): Required<DebateExportOptions> {
   return {
-    includeTaxonomyRefs: options?.includeTaxonomyRefs ?? true,
-    includeReasoning: options?.includeReasoning ?? true,
+    includeTaxonomyRefs: options.includeTaxonomyRefs ?? true,
+    includeReasoning: options.includeReasoning ?? true,
+    camps: options.camps,
   };
 }
 
@@ -92,27 +100,27 @@ function formatTimestamp(iso: string): string {
 }
 
 /** One transcript entry's body in the text export. A fact check's verdict lives in metadata, not content (t/771). */
-function textEntryBody(entry: TranscriptEntry, session: ExportableDebateSession): string[] {
+function textEntryBody(entry: TranscriptEntry, session: ExportableDebateSession, camps: CampSlice): string[] {
   if (entry.type === 'fact-check') return factCheckExportLines(entry, 'text');
-  return synthesisEntryBrief(entry, session, 'text') ?? [entry.content];
+  return synthesisEntryBrief(entry, session, 'text', camps) ?? [entry.content];
 }
 
 /**
  * t/810: a synthesis entry with structured data exports as the brief, in the synthesis panel's sections and
  * order. An older entry with no structured data, or none the brief can show, keeps its stored content.
  */
-function synthesisEntryBrief(entry: TranscriptEntry, session: ExportableDebateSession, format: 'markdown' | 'text'): string[] | null {
+function synthesisEntryBrief(entry: TranscriptEntry, session: ExportableDebateSession, format: 'markdown' | 'text', camps: CampSlice): string[] | null {
   if (entry.type !== 'concluding') return null; // the engine's synthesis entry (formatters.ts, the panel)
   const raw = (entry.metadata as Record<string, unknown> | undefined)?.synthesis;
   if (!hasStructuredSynthesis(raw)) return null;
   const ordered = orderSynthesisLists(raw as Record<string, unknown>);
-  return synthesisBrief(ordered, { debaters: session.active_povers, topic: session.topic.final, argumentNetwork: session.argument_network, transcriptIds: session.transcript?.map(e => e.id) }, { level: 4, format });
+  return synthesisBrief(ordered, { debaters: session.active_povers, topic: session.topic.final, argumentNetwork: session.argument_network, transcriptIds: session.transcript?.map(e => e.id), camps }, { level: 4, format });
 }
 
 /** One transcript entry's body in the Markdown export. A fact check's verdict lives in metadata, not content (t/771). */
-function markdownEntryBody(entry: TranscriptEntry, session: ExportableDebateSession): string[] {
+function markdownEntryBody(entry: TranscriptEntry, session: ExportableDebateSession, camps: CampSlice): string[] {
   if (entry.type === 'fact-check') return factCheckExportLines(entry, 'markdown');
-  const brief = synthesisEntryBrief(entry, session, 'markdown');
+  const brief = synthesisEntryBrief(entry, session, 'markdown', camps);
   if (brief) return brief;
   if (entry.speaker === 'system') return [`> *${entry.content}*`];
   return [`**${speakerName(entry.speaker)}:**`, '', entry.content];
@@ -144,7 +152,7 @@ function entryTypeLabel(type: string): string {
 // Plain Text
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export function debateToText(input: ExportableDebateSession, options?: DebateExportOptions): string {
+export function debateToText(input: ExportableDebateSession, options: DebateExportOptions): string {
   const session = stripRestorePoint(input);
   const opts = resolveOptions(options);
   const lines: string[] = [];
@@ -168,7 +176,7 @@ export function debateToText(input: ExportableDebateSession, options?: DebateExp
     lines.push('');
     lines.push(`[${entryHeading(entry)}]`);
     lines.push('');
-    lines.push(...textEntryBody(entry, session));
+    lines.push(...textEntryBody(entry, session, opts.camps));
 
     if (opts.includeTaxonomyRefs && entry.taxonomy_refs && entry.taxonomy_refs.length > 0) {
       lines.push('');
@@ -231,8 +239,14 @@ export function debateToText(input: ExportableDebateSession, options?: DebateExp
 // Markdown
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export function debateToMarkdown(input: ExportableDebateSession, options?: DebateExportOptions): string {
+/** The topic the exporter holds: the camps' topic id (t/2855; the camps are required since t/2778 condition 1). */
+function readerTopicOf(options: DebateExportOptions): string {
+  return options.camps.id;
+}
+
+export function debateToMarkdown(input: ExportableDebateSession, options: DebateExportOptions): string {
   const session = stripRestorePoint(input);
+  assertExportTopic(session, readerTopicOf(options), 'debateToMarkdown');
   const opts = resolveOptions(options);
   const lines: string[] = [];
 
@@ -256,7 +270,7 @@ export function debateToMarkdown(input: ExportableDebateSession, options?: Debat
     }
 
     lines.push('');
-    lines.push(...markdownEntryBody(entry, session));
+    lines.push(...markdownEntryBody(entry, session, opts.camps));
 
     if (opts.includeTaxonomyRefs && entry.taxonomy_refs && entry.taxonomy_refs.length > 0) {
       lines.push('');
@@ -393,7 +407,7 @@ const PDF_STYLES = `
 `;
 
 /** Build a full HTML document from a debate session (for PDF rendering). */
-export function debateToHtml(session: ExportableDebateSession, options?: DebateExportOptions): string {
+export function debateToHtml(session: ExportableDebateSession, options: DebateExportOptions): string {
   const md = debateToMarkdown(session, options);
   const bodyHtml = markdownToHtml(md);
   return `<!DOCTYPE html>
@@ -433,7 +447,7 @@ export interface PackageOptions extends DebateExportOptions {
  */
 export async function debateToPackage(
   session: ExportableDebateSession & { diagnostics?: unknown },
-  options?: PackageOptions,
+  options: PackageOptions,
 ): Promise<Uint8Array> {
   // @ts-ignore — jszip types available at runtime via taxonomy-editor/node_modules
   const JSZip = (await import('jszip')).default;

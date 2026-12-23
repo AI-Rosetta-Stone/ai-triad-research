@@ -204,7 +204,7 @@ export function synthesisBriefLines(view: SynthesisView, options: BriefOptions =
 /** Build the view from a stored synthesis and render it. */
 export function synthesisBrief(
   synthesis: unknown,
-  context: { debaters: readonly string[]; topic?: string; argumentNetwork?: { nodes?: unknown; edges?: unknown } | null; transcriptIds?: readonly string[]; camps?: CampSlice },
+  context: { debaters: readonly string[]; topic?: string; argumentNetwork?: { nodes?: unknown; edges?: unknown } | null; transcriptIds?: readonly string[]; camps: CampSlice },
   options: BriefOptions = {},
 ): string[] {
   return synthesisBriefLines(buildSynthesisView({ synthesis, debaters: context.debaters, topic: context.topic, argumentNetwork: context.argumentNetwork, transcriptIds: context.transcriptIds, camps: context.camps }), options);

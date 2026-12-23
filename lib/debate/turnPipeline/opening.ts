@@ -241,7 +241,7 @@ export async function runOpeningPipeline(
       pipeline_run: 0, stage: 'brief', attempt: briefAttempt,
       model: oBriefModel, timestamp: new Date().toISOString(),
     });
-    briefJson = toPromptJson(brief);
+    briefJson = toPromptJson(brief, true); // compact: the hand-off is not for reading (t/2853)
     break;
   }
 

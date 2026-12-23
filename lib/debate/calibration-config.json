@@ -33,6 +33,8 @@
     "max_confrontation_rounds": 2,
     "min_argumentation_rounds": 2,
     "max_argumentation_rounds": 2,
+    "argumentation_dry_turns": 2,
+    "argumentation_dry_max_new_claims": 1,
     "min_concluding_rounds": 1,
     "max_concluding_rounds": 1,
     "max_total_rounds_default": 10,
@@ -47,7 +49,16 @@
   "network": {
     "gc_trigger": 175,
     "gc_target": 150,
-    "hard_cap": 200
+    "hard_cap": 200,
+    "prior_claims_older_top_k": 5,
+    "targeted_claims_max_chars": 1200,
+    "cite_shortlist_enabled": 0,
+    "cite_shortlist_pov_nodes": 15,
+    "cite_shortlist_situation_nodes": 12,
+    "moderator_context_recent_claims": 12,
+    "moderator_context_strongest_claims": 5,
+    "moderator_context_unaddressed_claims": 8,
+    "moderator_recent_exchange_max_chars": 8000
   },
   "budget": {
     "soft_multiplier": 8,

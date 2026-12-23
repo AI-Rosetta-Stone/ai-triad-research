@@ -34,8 +34,9 @@ describe('the debate entry points do not reach the legacy taxonomy converter (t/
 
   // PA t/2764#12 item 2: any context may come first, so a later slice can hand an entry point a pack's own context without editing this guard.
   // PA t/2764#18 item 3: the server's inquiry deps may not name the built-in context (t/1969#9 point A), so they load through the topic-shaped wrapper.
-  it.each(ENTRY_POINTS)('%s loads its taxonomy in the topic shape (loadTaxonomyIn or loadTopicTaxonomy)', (rel) => {
-    expect(code(rel)).toMatch(/\b(loadTaxonomyIn|loadTopicTaxonomy)\s*\(/);
+  // t/2813: the two debate CLIs load through loadSelectedTaxonomy (topicSelect.ts), which calls loadTaxonomyIn or loadTaxonomyFor, never the legacy loader.
+  it.each(ENTRY_POINTS)('%s loads its taxonomy in the topic shape (loadTaxonomyIn, loadTopicTaxonomy or loadSelectedTaxonomy)', (rel) => {
+    expect(code(rel)).toMatch(/\b(loadTaxonomyIn|loadTopicTaxonomy|loadSelectedTaxonomy)\s*\(/);
   });
 });
 

@@ -5,7 +5,8 @@
 // (t/1832#10: no `diagnostics`, no stage data, no moderator_trace; extraction_trace_public, counts-only gap fields).
 // Nothing renders empty, broken or with a "no diagnostics" note.
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { render, waitFor } from '@testing-library/react';
+import { waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { DebateSession } from '../../types/debate';
 
 vi.mock('@bridge', () => ({

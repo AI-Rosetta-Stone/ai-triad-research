@@ -16,6 +16,7 @@ import { researchPlansOf } from './researchPlan';
 import { DebateLeadImage, leadImageSourceOf } from './DebateLeadImage';
 import { SynthesisStaleNotice } from './SynthesisStaleNotice';
 import { scrollWithin } from '../../utils/scrollWithin';
+import { useTopic } from '../../topic/TopicProvider'; // t/2778: the view's camps come from this document's topic
 
 const TOP_ID = 'synthesis-v2-top';
 
@@ -42,13 +43,14 @@ export function useSynthesisTop(debate: DebateLike | null | undefined): Synthesi
   const argumentNetwork = debate?.argument_network;
   // t/848: a dispute position links to its statement only when that entry is in this debate.
   const transcriptIds = debate?.transcript.map(e => e.id).join('|') ?? '';
+  const camps = useTopic();
   return useMemo(
     () => (entry && synthesis
-      ? { entry, view: buildSynthesisView({ synthesis, debaters: povers ? povers.split('|') : [], topic, argumentNetwork, transcriptIds: transcriptIds ? transcriptIds.split('|') : [] }) }
+      ? { entry, view: buildSynthesisView({ synthesis, debaters: povers ? povers.split('|') : [], topic, argumentNetwork, transcriptIds: transcriptIds ? transcriptIds.split('|') : [], camps }) }
       : null),
     // `entry` changes identity only when the transcript entry does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [synthesis, povers, topic, argumentNetwork, transcriptIds],
+    [synthesis, povers, topic, argumentNetwork, transcriptIds, camps],
   );
 }
 

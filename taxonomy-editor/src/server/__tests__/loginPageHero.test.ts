@@ -6,6 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { buildLoginPage } from '../loginPage.js';
+import { INTRO_TITLE } from '../../../../lib/electron-shared/introCopy.js';
 
 function hero(): Element {
   const html = buildLoginPage(true);
@@ -22,7 +23,7 @@ describe('login page hero (t/4183 shared copy)', () => {
     const h = hero();
     expect(h.querySelector('.eyebrow')).toBeNull();
     expect(h.querySelector('.hero-row')).not.toBeNull();
-    expect(h.querySelector('.project-title')?.textContent).toBe('AI Rosetta Stone');
+    expect(h.querySelector('.project-title')?.textContent).toBe(INTRO_TITLE);
     // t/4739: caps → bold.
     expect(h.querySelector('.tagline')?.innerHTML).toBe(
       'The goal is <strong>not</strong> to <strong>provide answers</strong>.<br>The goal is to <strong>provoke thinking</strong>.',

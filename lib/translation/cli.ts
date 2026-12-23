@@ -24,7 +24,11 @@
  *              Same rule as lib/translation/locator.ts (only terms with status do_not_use_bare; quoted spans and code are
  *              skipped; boundary characters needed on both sides). `resolve` accepts an occurrence as returned here
  *              ({term, context_before, context_after}); start, end and quote are ignored.
- *   info     { "id", "op": "info" }  -> versions, prompt_path, prompt_sha256 (the template file, one source: lib/translation/fallbackPrompt.md)
+ *   info     { "id", "op": "info" }  -> versions, prompt_path, prompt_sha256 (the template as rendered for the topic, before the term, context and senses are added; one source file: lib/translation/fallbackPrompt.md. The built-in AI topic's value is the hash the file had before {{taxonomy_clause}})
+ *
+ * TOPIC: `--topic-pack <dir>` (a folder holding topic.json, relative to the cwd) names the topic the model-stage prompt is written for, through the one
+ * selection the debate CLI uses (lib/debate/topicSelect.ts); a missing or invalid pack stops the start (exit 2) and is never swapped for the AI topic.
+ * Without it the built-in AI topic. The dictionary is still the one --dictionary names.
  *
  * `resolver_version` = the stage source hash + config + the embedding model id from sense_embeddings.json + the ONNX model
  * file's sha256 (AI_TRIAD_ONNX_MODEL_DIR or ~/.cache/onnx-models/all-MiniLM-L6-v2), so an embedder change shows up.
@@ -45,6 +49,7 @@ import * as readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { argOf, BridgeRequestError, routeLogsToStderr, serveLines, type BridgeHandler } from '../claims/jsonLinesBridge.js';
 import { ActionableError } from '../debate/errors.js';
+import { selectTopic } from '../debate/topicSelect.js';
 import { createLoader, type DictionaryLoader } from '../dictionary/loader.js';
 import type { SenseEmbeddingEntry } from '../dictionary/types.js';
 import { resolveWithEnsemble } from './ensemble.js';
@@ -65,6 +70,8 @@ export interface TranslationBridgeDeps {
   /** Overrides the hashed-source directory (tests). */
   sourceDir?: string;
   warn?: (line: string) => void;
+  /** The topic the model-stage prompt is for (runCli: --topic-pack, else the built-in AI topic). */
+  topic: { id: string; domainPhrase: string };
 }
 
 /** Candidate senses shown to the model, as the pipeline's config default. */
@@ -90,7 +97,7 @@ export function createTranslationBridge(deps: TranslationBridgeDeps): { handler:
 
   type Req = Record<string, unknown> & { id: string };
 
-  const opInfo = (): Record<string, unknown> => ({ ...base, prompt_path: FALLBACK_PROMPT_PATH, prompt_sha256: fallbackPromptSha256() });
+  const opInfo = (): Record<string, unknown> => ({ ...base, prompt_path: FALLBACK_PROMPT_PATH, prompt_sha256: fallbackPromptSha256(deps.topic) });
 
   const opLocate = (req: Req): Record<string, unknown> => {
     const text = str(req.text, 'text');
@@ -133,10 +140,11 @@ export function createTranslationBridge(deps: TranslationBridgeDeps): { handler:
       candidateSenses: senses,
       config: { model: '', max_retries: 0, timeout_seconds: 0, max_candidate_senses: PROMPT_MAX_SENSES } as never,
       largerContext: `${o.contextBefore} ${o.term} ${o.contextAfter}`.trim(),
+      topic: deps.topic,
     });
     // the sense ids the prompt offers (buildFallbackPrompt: top PROMPT_MAX_SENSES by local score): a model answer outside them is rejected by the caller
     const offered = Object.entries(ens.signals).sort((a, b) => b[1].combined_score - a[1].combined_score).slice(0, PROMPT_MAX_SENSES).map(([canonical]) => canonical); // the signals are built from this term's own senses only
-    return { ...base, prompt, senses: offered, prompt_sha256: fallbackPromptSha256(), prompt_path: FALLBACK_PROMPT_PATH };
+    return { ...base, prompt, senses: offered, prompt_sha256: fallbackPromptSha256(deps.topic), prompt_path: FALLBACK_PROMPT_PATH };
   };
 
   const opResolve = async (req: Req): Promise<Record<string, unknown>> => {
@@ -174,6 +182,16 @@ function dictionaryDir(argv: readonly string[]): string {
   if (given) return path.resolve(given);
   const root = process.env.AI_TRIAD_DATA_ROOT ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../ai-triad-data');
   return path.join(root, 'dictionary');
+}
+
+/** The --topic-pack value, or undefined when the flag is absent. A flag with no value, a blank one or another flag in its place is refused: it must never start the AI topic by accident. */
+function topicPackArg(argv: readonly string[]): string | undefined {
+  if (!argv.includes('--topic-pack')) return undefined;
+  const v = argOf(argv, 'topic-pack');
+  if (v === undefined || v.trim() === '' || v.startsWith('--')) {
+    throw new ActionableError({ goal: 'Start the translation bridge', problem: '--topic-pack has no pack directory', location: 'translation/cli', nextSteps: ['Pass --topic-pack <dir> (a folder holding topic.json)', 'Or leave --topic-pack out to run the built-in AI topic'] });
+  }
+  return v;
 }
 
 export type ExecutionProvider = 'cpu' | 'gpu';
@@ -229,6 +247,7 @@ export async function runCli(
       onnxId: io.embedContext !== undefined ? undefined : onnxIdentity(onnxModelId(), ep),
       configHash: dictionaryConfigHash(dir, embText),
       warn,
+      topic: (await selectTopic(topicPackArg(argv), process.cwd(), (_level, message) => warn(message))).ctx,
     });
     console.error(`translation/cli: ready, resolver_version ${bridge.resolverVersion}, config_hash ${bridge.configHash}`);
     const rl = readline.createInterface({ input: io.input ?? process.stdin, crlfDelay: Infinity });

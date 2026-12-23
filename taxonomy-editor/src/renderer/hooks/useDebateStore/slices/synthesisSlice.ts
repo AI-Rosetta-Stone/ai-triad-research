@@ -59,6 +59,7 @@ import { runInteractiveGlossaryPass } from '../shared/glossaryRun';
 import { refreshAnStrengths } from '../shared/anStrengths';
 import { debateGenerateText, debateGenerateTextWithSearch } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 import { isPublishedCommunityCopy } from '../shared/compressionTrigger';
+import { storeTopic } from '../shared/storeTopic'; // t/2778: the gap analysis's camps, read at call time
 import {
   selectEntriesToCompress, formatEntriesForCompression, fallbackCompressionSummary, isContextOverflowError, normalizeProbingQuestions, unreferencedNodeLines,
   taxonomySummaryLines, cappedList, collectReferencedNodeIds, resolveReferencedNodes, rankByEngagement, argumentNetworkSummary, threeWayAgreements,
@@ -403,6 +404,7 @@ function runTaxonomyGapAnalysis(get: () => DebateStore, set: (partial: any) => v
             gapDebate.argument_network?.nodes || [],
             taxonomyNodes,
             [],  // Context manifests — TODO: collect during turns
+            storeTopic(), // t/2778: the camps of this document's topic (PA t/2778#33)
           );
 
           const freshGapDebate = get().activeDebate;
@@ -1137,7 +1139,7 @@ async function analyzeFactCheck(
   // an unsourced `partially_accurate` is downgraded to `unverifiable`, legacy `verified`
   // → `supported`, and a complete `discrepancy` is surfaced for display. Raw `result`
   // (esp. `points`) is still used below for the argument-network synthesis.
-  const validated = validateFactCheckResult(result, get().activeDebate?.id);
+  const validated = validateFactCheckResult(result, storeTopic(), get().activeDebate?.id); // t/2778: the topic's node ids stay out of a finding
 
   addFactCheckTranscriptEntry(addTranscriptEntry, { selectedText, validated, result, webContext, searchQueries, webCitations, webGrounding });
 

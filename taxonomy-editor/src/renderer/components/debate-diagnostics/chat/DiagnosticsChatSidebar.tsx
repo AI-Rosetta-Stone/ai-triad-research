@@ -12,7 +12,7 @@ import { backendForModel, getStoredModel } from '../../../hooks/useTaxonomyStore
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { remarkColorizePov } from '../../../utils/colorizePovPlugin';
+import { useColorizePovPlugin } from '../../../utils/colorizePovPlugin';
 import './DiagnosticsChatSidebar.css';
 
 export interface NavigateCommand {
@@ -690,6 +690,9 @@ function ChatScrollArea({
   onSuggestionClick: (s: string) => void;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
 }) {
+  // The topic in force supplies its own camp colours (t/2757 S2c), not the deprecated AI-three bare plugin.
+  const colorize = useColorizePovPlugin();
+  const remarkPlugins = useMemo(() => [remarkGfm, colorize], [colorize]);
   return (
     <div className="diag-chat-scroll-area">
       {messages.length === 0 && !generating && (
@@ -708,7 +711,7 @@ function ChatScrollArea({
               <div className="diag-chat-pre-wrap">{displayContent}</div>
             ) : (
               <div className="diag-chat-markdown">
-                <Markdown remarkPlugins={[remarkGfm, remarkColorizePov]}>{displayContent}</Markdown>
+                <Markdown remarkPlugins={remarkPlugins}>{displayContent}</Markdown>
               </div>
             )}
           </MessageBubble>

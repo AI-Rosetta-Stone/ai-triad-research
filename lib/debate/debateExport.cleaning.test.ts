@@ -7,6 +7,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { debateToText, debateToMarkdown, debateToHtml, type ExportableDebateSession } from './debateExport.js';
 import { setGlobalRecorder, clearGlobalRecorder } from '../flight-recorder/index.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the export takes the topic's camps (condition 1)
 const LEAK = 'Should the trigger be compute or capability? C9 attacks C3. The disagreement list was empty, so this entry comes from the argument map.';
 const IDS = /\bC\d/;
 const META = /disagreement list|argument map|this entry comes/i;
@@ -29,7 +30,7 @@ describe.each([
   ['debateToHtml', debateToHtml],
 ])('%s prints cleaned synthesis text (t/1926)', (_name, exporter) => {
   it('has no claim id and no pipeline meta-text in the summary, the lists or the questions', () => {
-    const out = exporter(session());
+    const out = exporter(session(), { camps: BUILTIN_AI_CONTEXT });
     expect(out).not.toMatch(IDS);
     expect(out).not.toMatch(META);
     expect(out).toContain('Should the trigger be compute or capability?');
@@ -38,7 +39,7 @@ describe.each([
   it('leaves the stored session untouched', () => {
     const s = session();
     const before = JSON.stringify(s);
-    exporter(s);
+    exporter(s, { camps: BUILTIN_AI_CONTEXT });
     expect(JSON.stringify(s)).toBe(before);
   });
   it('clean text exports unchanged and logs nothing', () => {
@@ -47,7 +48,7 @@ describe.each([
     try {
       const s = session();
       s.synthesis = { summary: 'A plain summary.', areas_of_agreement: ['One point.'], areas_of_disagreement: [], unresolved_questions: ['Is it so?'] };
-      const out = exporter(s);
+      const out = exporter(s, { camps: BUILTIN_AI_CONTEXT });
       expect(out).toContain('A plain summary.');
       expect(out).toContain('Is it so?');
       expect(record).not.toHaveBeenCalled();
@@ -60,7 +61,7 @@ describe('the export WARN', () => {
     const record = vi.fn();
     setGlobalRecorder({ record } as never);
     try {
-      debateToText(session());
+      debateToText(session(), { camps: BUILTIN_AI_CONTEXT });
       const warns = record.mock.calls.map(c => c[0]).filter(e => e.level === 'warn');
       expect(warns).toHaveLength(1);
       expect(warns[0].message).toMatch(/Synthesis export: cleaned/);
@@ -84,7 +85,7 @@ describe.each([
     return s;
   };
   it('an id that maps to a disagreement row and one that does not both read "that dispute"', () => {
-    const out = exporter(withDisputes());
+    const out = exporter(withDisputes(), { camps: BUILTIN_AI_CONTEXT });
     expect(out).not.toMatch(/dispute D\d|\(D\d\)|See D\d|Does D\d/i);
     expect(out).toContain('See that dispute for the main split.');
     expect(out).toContain('The first split (that dispute) is about cost.');

@@ -26,10 +26,13 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error, param, statusForError, codeForError, requireBaseVersion } from '../httpKit.js';
+import { json, error, param, statusForError, codeForError, requireBaseVersion, limiterKeyIp } from '../httpKit.js';
+import { checkAnonSourceRead, warnAnonSourceLimited, SIGNED_IN_SOURCE_PER_USER_PER_MINUTE } from './anonSourceLimits.js';
+import { sourceDocumentFilePath } from '../storage/topicClientPath.js'; // t/2899
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { DEFAULT_MODEL, withTimeout } from '../../../../lib/ai-client/index.js';
 import { log } from '../logger.js';
+import { docIdForUrlId } from '../sourceUrlId.js'; // t/2840
 import { loadSourcesIndex } from '../storage/sourcesIndexReader.js';
 import { docMetaMapFromSourcesIndex, usableTitle } from '../../../../lib/debate/docTitlesFromSourcesIndex.js';
 import * as ai from '../ai/aiBackends.js';
@@ -46,7 +49,7 @@ import { requireAdminOrOperator } from './adminGate.js';
 import { validateProposalFile } from './proposalSchema.js';
 import { assertProposalFilename } from './proposalFilename.js';
 import { refuseAnonymousSignInRequired, anonSourceDocumentView } from './signInRequired.js';
-import { isHostedAnonymousRequest } from '../security/userContext.js';
+import { isHostedAnonymousRequest, getCurrentUser } from '../security/userContext.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -207,6 +210,29 @@ export async function loadGreatestHitsNodeIds(): Promise<{ node_ids: string[] } 
   }
 }
 
+/** t/2845: a degraded read of the sources repo throws {kind:'transient'} (ServerStorage, t/2846): answer a retryable 503, never an absent document. True when it answered. */
+function refuseTransientSourceRead(res: Parameters<typeof error>[0], err: unknown): boolean {
+  const e = err as { kind?: unknown; retryAfterSeconds?: unknown } | null;
+  if (e?.kind !== 'transient') return false;
+  log.api.warn({ component: 'source-documents', reason: 'transient_read' }, 'source document read degraded; 503');
+  res.setHeader('Retry-After', String(typeof e.retryAfterSeconds === 'number' && e.retryAfterSeconds > 0 ? Math.ceil(e.retryAfterSeconds) : 10));
+  error(res, 'Source documents are temporarily unavailable. Retry in a moment.', 503, err);
+  return true;
+}
+
+/** t/2845 (Security) and t/2858: a read of the card, the resolution, the summary or the file costs sources-repo reads, so an ANONYMOUS caller is limited per client address and a SIGNED-IN caller per user; a local operator with no user is never limited. True when it answered 429. */
+function refuseAnonymousSourceOverLimit(req: Parameters<typeof limiterKeyIp>[0], res: Parameters<typeof error>[0]): boolean {
+  const user = getCurrentUser();
+  const signedIn = !isHostedAnonymousRequest() && user !== null && user.isAnonymous !== true;
+  if (!isHostedAnonymousRequest() && !signedIn) return false;
+  const verdict = signedIn ? checkAnonSourceRead(`user:${user.storageUserId}`, Date.now(), SIGNED_IN_SOURCE_PER_USER_PER_MINUTE) : checkAnonSourceRead(limiterKeyIp(req));
+  if (verdict.ok) return false;
+  warnAnonSourceLimited();
+  res.setHeader('Retry-After', String(verdict.retryAfterSec));
+  error(res, 'Too many source requests; retry shortly.', 429);
+  return true;
+}
+
 export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
   const { isDefault, scopeOf } = topicReaders(ctx);
   const { get, post, put } = r;
@@ -222,11 +248,14 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
   // source metadata anonymous), never a path or text. A duplicate_of copy answers with its canonical document's card (`id` is the canonical id). An unknown,
   // unreadable or path-shaped id is { available: false }, never an error: the panel shows a row without a card.
   get('/api/source-card/:docId', async (req, res) => {
-    const docId = param(req, 'docId', '/api/source-card/:docId');
+    if (refuseAnonymousSourceOverLimit(req, res)) return;
+    const docId = await docIdForUrlId(param(req, 'docId', '/api/source-card/:docId'), true); // t/2840: a URL id is mapped to its document id first
+    if (docId === null) { json(res, { available: false }); return; }
     try {
       const card = await fileIO.loadSourceCard(docId);
       json(res, card === null ? { available: false } : { available: true, ...card });
     } catch (err) {
+      if (refuseTransientSourceRead(res, err)) return;
       const unsafe = (err as { statusCode?: unknown } | null)?.statusCode === 400;
       if (!unsafe) {
         getGlobalRecorder()?.record({
@@ -239,18 +268,33 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
   });
 
   get('/api/summaries/:docId', async (req, res) => {
-    const docId = param(req, 'docId', '/api/summaries/:docId');
-    const data = await fileIO.loadSummary(docId);
-    if (data === null) { error(res, `Summary not found: ${docId}`, 404); return; }
-    json(res, data);
+    if (refuseAnonymousSourceOverLimit(req, res)) return; // t/2845 (Security p/93#674): loadSummary reads the sources repo through resolveDuplicateOf, same counter as the card
+    const docId = await docIdForUrlId(param(req, 'docId', '/api/summaries/:docId'), true); // t/2840
+    if (docId === null) { error(res, 'Summary not found', 404); return; }
+    try {
+      const data = await fileIO.loadSummary(docId);
+      if (data === null) { error(res, `Summary not found: ${docId}`, 404); return; }
+      json(res, data);
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'warn', message: 'summary read failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      if (refuseTransientSourceRead(res, err)) return; // t/2845 (Second Opinion): a degraded duplicate_of read is a retryable 503, not a 500
+      throw err;
+    }
   });
 
   get('/api/snapshots/:sourceId', async (req, res) => {
     if (refuseAnonymousSignInRequired(res)) return; // t/677: sign-in only (PI, t/574#13)
-    const sourceId = param(req, 'sourceId', '/api/snapshots/:sourceId');
-    const data = await fileIO.loadSnapshot(sourceId);
-    if (data === null) { error(res, `Snapshot not found: ${sourceId}`, 404); return; }
-    json(res, { content: data });
+    const sourceId = await docIdForUrlId(param(req, 'sourceId', '/api/snapshots/:sourceId'), true); // t/2840
+    if (sourceId === null) { error(res, 'Snapshot not found', 404); return; }
+    try {
+      const data = await fileIO.loadSnapshot(sourceId);
+      if (data === null) { error(res, `Snapshot not found: ${sourceId}`, 404); return; }
+      json(res, { content: data });
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'warn', message: 'snapshot read failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      if (refuseTransientSourceRead(res, err)) return; // t/2845 (Second Opinion)
+      throw err;
+    }
   });
 
   // ── Source documents (resolve doc_id → content/path; serve raw PDF) ──
@@ -258,13 +302,19 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
   // t/2170 B2 group 3c: both source-document routes answer for the request topic, so the JSON's PDF path and the file it names are always the SAME topic's. The default topic reads through
   // fileIO as before; another topic reads its own folder through its own backend (ServerStorage's resolveSourceDocumentFor and readSourceDocumentPdfFor, base ref pinned).
   get('/api/source-documents/:docId', async (req, res) => {
-    const docId = param(req, 'docId', '/api/source-documents/:docId');
+    if (refuseAnonymousSourceOverLimit(req, res)) return;
+    const rawId = param(req, 'docId', '/api/source-documents/:docId');
+    let docId: string | null = rawId;
     try {
       const topic = await ctx.topic.forRequest();
-      const doc = isDefault(topic) ? await fileIO.resolveSourceDocument(docId) : await resolveSourceDocumentFor(await scopeOf(topic), docId, { fileUrl: (id) => `/t/${topic.id}/api/source-documents/${encodeURIComponent(id)}/file` }); // the PDF path carries the topic prefix, so the client's iframe loads THIS topic's file (Quality p/17#459)
+      // t/2840 (Security p/93#704): a URL id is mapped through the DEFAULT topic's source index, so only the default topic maps it; another topic answers not-available (never a lookup in its store with the default's id)
+      docId = await docIdForUrlId(rawId, isDefault(topic));
+      if (docId === null) { const gone = { available: false, type: null }; json(res, isHostedAnonymousRequest() ? anonSourceDocumentView(gone) : gone); return; }
+      const doc = isDefault(topic) ? await fileIO.resolveSourceDocument(docId) : await resolveSourceDocumentFor(await scopeOf(topic), docId, { fileUrl: (id) => sourceDocumentFilePath(ctx.topic.registry, topic.id, id) }); // the PDF path carries the topic prefix, so the client's iframe loads THIS topic's file (Quality p/17#459)
       // t/677 (Rosetta Stone p/74#30): anonymous callers learn only that it exists and its type, never its text or path.
       json(res, isHostedAnonymousRequest() ? anonSourceDocumentView(doc as { available?: unknown; type?: unknown }) : doc);
     } catch (err) {
+      if (refuseTransientSourceRead(res, err)) return;
       getGlobalRecorder()?.record({
         type: 'system.error',
         component: 'server',
@@ -281,19 +331,24 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
 
   get('/api/source-documents/:docId/file', async (req, res) => {
     if (refuseAnonymousSignInRequired(res)) return; // t/677: sign-in only (PI, t/574#13)
-    const docId = param(req, 'docId', '/api/source-documents/:docId/file');
+    if (refuseAnonymousSourceOverLimit(req, res)) return; // t/2858: the signed-in per-user ceiling
+    const rawId = param(req, 'docId', '/api/source-documents/:docId/file');
+    let docId: string | null = rawId;
     try {
       const topic = await ctx.topic.forRequest();
+      docId = await docIdForUrlId(rawId, isDefault(topic)); // t/2840 (Security p/93#704): only the default topic maps a URL id
+      if (docId === null) { error(res, 'Source document not found', 404); return; }
       const pdf = isDefault(topic) ? await fileIO.readSourceDocumentPdf(docId) : await readSourceDocumentPdfFor(await scopeOf(topic), docId);
       if (pdf === null) { error(res, 'Source document not found', 404); return; }
       res.writeHead(200, {
         'Content-Type': 'application/pdf',
         'Content-Length': pdf.length,
         'Content-Disposition': `inline; filename="${encodeURIComponent(docId)}.pdf"`,
-        ...(isDefault(topic) ? {} : { 'Cache-Control': 'private, no-store' }),
+        'Cache-Control': 'private, no-store', // t/2845 (Security): a source file is for the signed-in caller only, never cached by a shared cache
       });
       res.end(pdf);
     } catch (err) {
+      if (refuseTransientSourceRead(res, err)) return;
       getGlobalRecorder()?.record({
         type: 'system.error',
         component: 'server',

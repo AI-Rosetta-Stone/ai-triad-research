@@ -4,7 +4,7 @@
 // t/1683 (docs/ux/debate-why-tab.md): the synthesis Why tab, BDI grounding by camp.
 import { expandAllSections } from './expandAllSections.test-util';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, waitFor, cleanup } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, within, waitFor, cleanup } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 
@@ -17,9 +17,14 @@ const land = vi.fn();
 vi.mock('./landOnStatement', () => ({ landOnStatement: (...a: unknown[]) => land(...a) }));
 
 import { SynthesisPanelView } from './SynthesisPanel';
-import { groundingFor, groundingCategory as categoryOf } from '@lib/debate/grounding';
+import { groundingFor, groundingCategoryIn } from '@lib/debate/grounding';
 import { resetWhyLookup, type GroundingLookup } from './whyGrounding';
 import { groupsOf } from './WhyTab';
+
+import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the grounding category takes the topic's camps (condition 1)
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const entry = (id: string, speaker: string, refs: [string, string][]): TranscriptEntry =>
   ({ id, timestamp: 't', type: 'statement', speaker, content: 'x', taxonomy_refs: refs.map(([node_id, relevance]) => ({ node_id, relevance })) }) as unknown as TranscriptEntry;
@@ -46,7 +51,7 @@ const lookup: GroundingLookup = {
 
 describe('groundingFor (the shared function, as the Why tab uses it)', () => {
   it('lists one node per distinct id with that camp\'s refs in transcript order, and keeps the full-transcript index', () => {
-    const { nodes } = groundingFor(transcript, lookup, { speakers: ['safetyist'] });
+    const { nodes } = groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT, speakers: ['safetyist'] });
     const sit = nodes.find(n => n.id === 'sit-026')!;
     expect(sit.refs.map(r => [r.entryId, r.index])).toEqual([['e1', 1]]);
     const des = nodes.find(n => n.id === 'saf-desires-026')!;
@@ -55,24 +60,24 @@ describe('groundingFor (the shared function, as the Why tab uses it)', () => {
   });
   it('excludes moderator and system statements when speakers are the camps; a camp filter of none counts none', () => {
     const camps = ['accelerationist', 'safetyist', 'skeptic'];
-    expect(groundingFor(transcript, lookup, { speakers: camps }).nodes.some(n => n.id === 'saf-beliefs-777')).toBe(false);
-    expect(groundingFor(transcript, lookup).nodes.some(n => n.id === 'saf-beliefs-777')).toBe(true);
-    expect(groundingFor(transcript, lookup, { speakers: [] }).nodes).toEqual([]);
+    expect(groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT, speakers: camps }).nodes.some(n => n.id === 'saf-beliefs-777')).toBe(false);
+    expect(groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT }).nodes.some(n => n.id === 'saf-beliefs-777')).toBe(true);
+    expect(groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT, speakers: [] }).nodes).toEqual([]);
   });
   it('a node with no taxonomy label is labelKnown false and carries the id; the tier key is absent when unknown', () => {
-    const miss = groundingFor(transcript, lookup).nodes.find(n => n.id === 'saf-beliefs-099')!;
+    const miss = groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT }).nodes.find(n => n.id === 'saf-beliefs-099')!;
     expect([miss.label, miss.labelKnown, 'tier' in miss]).toEqual(['saf-beliefs-099', false, false]);
   });
   it('categories come from the id', () => {
-    expect(['acc-beliefs-1', 'saf-desires-1', 'skp-intentions-1', 'sit-026', 'cc-x-1', 'weird'].map(categoryOf)).toEqual(['beliefs', 'desires', 'intentions', 'situations', 'other', 'other']);
+    expect(['acc-beliefs-1', 'saf-desires-1', 'skp-intentions-1', 'sit-026', 'cc-x-1', 'weird'].map(id => groundingCategoryIn(BUILTIN_AI_CONTEXT, id))).toEqual(['beliefs', 'desires', 'intentions', 'situations', 'other', 'other']);
   });
   it('sorts rows by reference count (most first), then id', () => {
     const t = [entry('x0', 'skeptic', [['skp-beliefs-009', 'one']]), entry('x1', 'skeptic', [['skp-beliefs-020', 'a'], ['skp-beliefs-001', 'b']]), entry('x2', 'skeptic', [['skp-beliefs-020', 'c']])];
-    const rows = groupsOf(groundingFor(t, lookup).nodes)[0].nodes.map(n => n.id);
+    const rows = groupsOf(groundingFor(t, lookup, { camps: BUILTIN_AI_CONTEXT }).nodes)[0].nodes.map(n => n.id);
     expect(rows).toEqual(['skp-beliefs-020', 'skp-beliefs-001', 'skp-beliefs-009']); // 020 has two references; the two with one sort by id
   });
   it('groups in BDI order then Situations, rows by reference count then id', () => {
-    const nodes = groundingFor(transcript, lookup).nodes;
+    const nodes = groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT }).nodes;
     const groups = groupsOf(nodes);
     expect(groups.map(g => g.category)).toEqual(['beliefs', 'desires', 'intentions', 'situations']);
     expect(groups[1].nodes.map(n => n.id)).toEqual(['saf-desires-026']);
@@ -80,7 +85,7 @@ describe('groundingFor (the shared function, as the Why tab uses it)', () => {
   });
 });
 
-const view = buildSynthesisView({
+const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
   synthesis: {
     topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed.', what_would_resolve_it: 'Data.' },
     areas_of_agreement: [{ point: 'agree', povers: ['skeptic'] }], areas_of_disagreement: [], preferences: [], cruxes: [], unresolved_questions: [],
@@ -122,7 +127,7 @@ describe('the Why tab', () => {
     expect(order.indexOf('why')).toBe(order.indexOf('common-ground') + 1);
   });
   it('sits between the argument tabs and Cruxes: Common ground, Why, Cruxes', async () => {
-    const withCruxes = buildSynthesisView({
+    const withCruxes = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       synthesis: {
         topic_resolution: { restated_question: 'Q?', where_it_landed: 'L.', what_would_resolve_it: 'D.' },
         areas_of_agreement: [{ point: 'agree', povers: ['skeptic'] }], areas_of_disagreement: [], preferences: [],
@@ -273,7 +278,7 @@ describe('survivors pinned (t/1683, Quality on #6438)', () => {
     expect(screen.getByText('sit-026').closest('button')).toHaveAttribute('aria-expanded', 'true');
   });
   it('sits right after Strongest arguments when the synthesis has them', async () => {
-    const withArgs = buildSynthesisView({
+    const withArgs = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       synthesis: { topic_resolution: { restated_question: 'Q?', where_it_landed: 'L.', what_would_resolve_it: 'D.' }, areas_of_agreement: [{ point: 'agree', povers: ['skeptic'] }], areas_of_disagreement: [], preferences: [], cruxes: [{ question: 'A crux?', type: 'EMPIRICAL' }], unresolved_questions: [] },
       debaters: ['accelerationist', 'safetyist', 'skeptic'],
       argumentNetwork: {

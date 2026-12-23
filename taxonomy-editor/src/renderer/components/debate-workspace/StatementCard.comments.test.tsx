@@ -13,7 +13,7 @@
 // silently missed).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { Comment } from '@lib/debate/comments';
 import { renderedOffsetOf } from './utils';
 

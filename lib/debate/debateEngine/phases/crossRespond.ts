@@ -2,6 +2,9 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { DebateEngineInternals } from '../internals.js';
+import { citeTaxonomyOf } from '../../turnPipeline/citeShortlist.js';
+import { anClaimLookupFor } from '../../turnPipeline/targetedClaims.js';
+import { seatInfoFor, seatLabelFor } from '../../seatInfo.js';
 import { opponentNodeFields } from '../../turnPipeline/stage-evidence.js';
 import path from 'path';
 import { type ExtendedAIAdapter } from '../../aiAdapter.js';
@@ -421,7 +424,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     gapInjections: engine.session.gap_injections,
     commitments: engine.session.commitments,
     existingModState: engine._moderatorState,
-    poverInfo: POVER_INFO as Record<string, { label: string; pov: string; personality?: string }>,
+    poverInfo: seatInfoFor(engine.topic),   // t/2878: the topic's seats
     cruxTracker: engine.session.crux_tracker as unknown as ModeratorSelectionInput['cruxTracker'],
     claimTexts: engine.session.argument_network
       ? Object.fromEntries(engine.session.argument_network.nodes.map(n => [n.id, n.text]))
@@ -442,7 +445,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
   const modEntry = engine.addEntry({
     type: 'system',
     speaker: 'system',
-    content: `[Round ${round}] Moderator: ${POVER_INFO[responder]?.label ?? responder} → ${addressing} on: ${focusPoint}${activeIntervention ? ` [${activeIntervention.move}]` : ''}`,
+    content: `[Round ${round}] Moderator: ${seatLabelFor(engine.topic, responder)} → ${addressing} on: ${focusPoint}${activeIntervention ? ` [${activeIntervention.move}]` : ''}`,
     taxonomy_refs: [],
     metadata: {
       moderator_trace: {
@@ -519,7 +522,8 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     .slice(-2)
     .flatMap(e => (e.taxonomy_refs ?? []).map(r => r.node_id));
 
-  const taxonomyContext = await getRelevantTaxonomyContext(engine, info.pov, priorRefsEarly);
+  const citeCapture: { render?: (allow: ReadonlySet<string>) => string; candidates?: { id: string; text: string; situation: boolean }[] } = {};
+  const taxonomyContext = await getRelevantTaxonomyContext(engine, info.pov, priorRefsEarly, citeCapture);
   const commitmentContext = getCommitmentContext(engine, responder);
   const establishedPoints = getEstablishedPointsContext(engine, responder) + getDefinedTermsContext(engine);
   const { text: debaterEdgeContext, edges_used: responderEdgesUsed } = formatDebaterEdgeContext(engine, info.pov);
@@ -644,7 +648,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     : '';
   // Inject moderator intervention context into the debater's BRIEF stage
   const interventionInjection = activeIntervention
-    ? buildInterventionBriefInjection(activeIntervention)
+    ? buildInterventionBriefInjection(activeIntervention, undefined, seatLabelFor(engine.topic, activeIntervention.target_debater))   // t/2880: the target's label from the topic
     : '';
 
   // Extract last opponent statement for the draft quality pre-check
@@ -695,6 +699,8 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     domainPhrase: engine.config.domainPhrase,
     background: engine.session.topic.background || undefined,
     taxonomyContext: taxonomyContext + turnVocabContext + interventionInjection + insularityInjection,
+    anClaimLookup: anClaimLookupFor(engine.session.argument_network, seatInfoFor(engine.topic)),
+    citeTaxonomy: citeTaxonomyOf(citeCapture, taxonomyContext, turnVocabContext, interventionInjection + insularityInjection),
     commitmentContext,
     establishedPoints,
     edgeContext: debaterEdgeContext,

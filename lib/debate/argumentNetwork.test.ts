@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
-import { processExtractedClaims, normalizeExtractedClaim, beliefVerificationToStrength, overlapToExtractionConfidence, sampleNodesForEntailment, pickEntailmentSample } from './argumentNetwork.js';
+import { processExtractedClaims, normalizeExtractedClaim, beliefVerificationToStrength, overlapToExtractionConfidence, sampleNodesForEntailment, formatArgumentNetworkContext, pickEntailmentSample } from './argumentNetwork.js';
 import type { BeliefVerification } from './argumentNetwork.js';
 import type { ArgumentNetworkNode } from './types.js';
 
@@ -962,5 +962,30 @@ describe('pickEntailmentSample', () => {
       counts.set(picked.id, (counts.get(picked.id) ?? 0) + 1);
     }
     expect([...counts.values()]).toEqual([1, 1, 1, 1, 1, 1]);
+  });
+});
+
+describe('formatArgumentNetworkContext limits (t/2850)', () => {
+  const nodes = Array.from({ length: 40 }, (_, i) => ({ id: `AN-${i + 1}`, text: `claim ${i + 1}`, speaker: 'a', computed_strength: i === 2 ? 0.99 : 0.5 }));
+  // every claim except AN-1, AN-2 and AN-3 is attacked by the next one, so most are addressed
+  const edges = nodes.slice(3, 39).map((n, i) => ({ source: nodes[i + 4].id, target: n.id, type: 'attacks' }));
+  const limits = { recent: 5, strongest: 1, unaddressed: 2 };
+
+  it('lists everything when no limits are given', () => {
+    const out = formatArgumentNetworkContext(nodes, edges);
+    expect(out).toContain('AN-20');
+    expect(out).not.toContain('not listed');
+  });
+  it('lists the newest, the strongest and the unaddressed, and counts the rest', () => {
+    const out = formatArgumentNetworkContext(nodes, edges, limits);
+    expect(out).toContain('AN-40');   // recent
+    expect(out).toContain('AN-36');   // recent
+    expect(out).toContain('AN-3');    // strongest
+    expect(out).toContain('AN-2');    // unaddressed, newest two of AN-1..3 are AN-2, AN-3
+    expect(out).not.toContain('"claim 20"');
+    expect(out).toMatch(/\(\d+ older, weaker, already-addressed claims not listed/);
+  });
+  it('is far shorter than the full listing on a long debate', () => {
+    expect(formatArgumentNetworkContext(nodes, edges, limits).length).toBeLessThan(formatArgumentNetworkContext(nodes, edges).length / 2);
   });
 });

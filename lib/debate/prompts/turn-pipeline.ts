@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { targetedClaimsSlot } from '../promptSlots.js';
 import type { DocumentAnalysis, DebatePhase, DebateAudience, PovInfo, SpeakerId, TopicScope } from '../types.js';
 import type { TopicStructure } from '../topicStructure.js';
 import { documentAnalysisContext } from '../documentAnalysis.js';
@@ -41,6 +42,8 @@ export interface StagePromptInput {
   /** User-supplied supporting context, kept separate from the topic question. */
   background?: string;
   taxonomyContext: string;
+  /** t/2853 E: verbatim text and speaker of the AN claims this stage targets; set per stage by withTargetedClaims. */
+  targetedClaims?: string;
   recentTranscript: string;
   focusPoint: string;
   addressing: string;
@@ -161,7 +164,7 @@ ${input.pendingIntervention ? `6. MODERATOR DIRECTIVE: A moderator ${input.pendi
 ${input.currentCruxContext ? `\nCRUX ENGAGEMENT: Your situation_assessment MUST identify which active cruxes (from IDENTIFIED CRUXES above) bear on the key claims. For each relevant crux, note whether this turn could advance, challenge, or resolve it.\n` : ''}
 GROUNDING DEPTH: Each claim MUST cite 2-4 grounding nodes from the taxonomy — a primary anchor plus 1-3 supporting or contrasting nodes. Draw from different BDI categories (Beliefs for evidence, Desires for values, Intentions for strategy). A single-node grounding is too shallow — show the full argumentative structure.
 
-GROUNDING WEIGHTS: For Belief grounding nodes, include "confidence" (0.0–1.0) from the taxonomy context. For Desire grounding nodes, include "priority" (1–5). For Intention grounding nodes, include "operationality" (1–5). These help downstream stages calibrate rhetorical strength.
+GROUNDING WEIGHTS: Some taxonomy nodes above show a weight beside their ID: (confidence: 0.00-1.00) on Beliefs, (priority: N/5) on Desires, (operationality: N/5) on Intentions. For a grounding node that shows one, copy that value into "confidence", "priority" or "operationality". When a node shows no weight, omit the field. Do not estimate a weight.
 
 NODE-ID ACCURACY: Copy taxonomy node IDs exactly as they appear in your context above. Do NOT modify, prefix, or "correct" them. "cc-040" stays "cc-040" — do not change it to "sit-cc-040" or any other variant.
 
@@ -209,7 +212,7 @@ ${input.pendingIntervention ? `6. MODERATOR DIRECTIVE: A moderator ${input.pendi
 ${input.currentCruxContext ? `\nCRUX ENGAGEMENT: Your situation_assessment MUST identify which active cruxes (from IDENTIFIED CRUXES in REFERENCE MATERIAL) bear on the key claims. For each relevant crux, note whether this turn could advance, challenge, or resolve it.\n` : ''}
 GROUNDING DEPTH: Each claim MUST cite 2-4 grounding nodes from the taxonomy — a primary anchor plus 1-3 supporting or contrasting nodes. Draw from different BDI categories (Beliefs for evidence, Desires for values, Intentions for strategy). A single-node grounding is too shallow — show the full argumentative structure.
 
-GROUNDING WEIGHTS: For Belief grounding nodes, include "confidence" (0.0–1.0) from the taxonomy context. For Desire grounding nodes, include "priority" (1–5). For Intention grounding nodes, include "operationality" (1–5). These help downstream stages calibrate rhetorical strength.
+GROUNDING WEIGHTS: Some taxonomy nodes above show a weight beside their ID: (confidence: 0.00-1.00) on Beliefs, (priority: N/5) on Desires, (operationality: N/5) on Intentions. For a grounding node that shows one, copy that value into "confidence", "priority" or "operationality". When a node shows no weight, omit the field. Do not estimate a weight.
 
 NODE-ID ACCURACY: Copy taxonomy node IDs exactly as they appear in REFERENCE MATERIAL. Do NOT modify, prefix, or "correct" them. "cc-040" stays "cc-040" — do not change it to "sit-cc-040" or any other variant.
 
@@ -316,11 +319,11 @@ Consider how the moderator's point relates to your own position and plan a brief
     : '';
 
   return `You are ${input.label}, planning your argumentative strategy for your next debate turn.
-${getCharacterBlock(input.pov, input.soul)}
+${getCharacterBlock(input.pov, input.soul, true)}
 Your perspective: ${input.pov}.
 ${formatDoctrinalBoundaries(input.pov, input.soul)}
-${gradeTargetPreamble(input.audience)}=== SITUATION BRIEF ===
-${brief}
+=== SITUATION BRIEF ===
+${brief}${targetedClaimsSlot(input)}
 ${moveHistoryBlock}${flaggedBlock}${phaseContextBlock}${interventionBlock}${strategicHintsBlock}${strongFoundationsBlock}${avoidClaimsBlock}${preserveConcessionsBlock}${cruxBlock}
 === AVAILABLE DIALECTICAL MOVES ===
 The 10 canonical moves: DISTINGUISH, COUNTEREXAMPLE, CONCEDE-AND-PIVOT, REFRAME, EMPIRICAL CHALLENGE, EXTEND, UNDERCUT, SPECIFY, INTEGRATE, BURDEN-SHIFT${constructiveMoveList}
@@ -348,7 +351,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
   ],
   "target_claims": ["AN-3", "AN-7"],
   "argument_sketch": "2-4 sentences outlining the argument structure: opening move, main thrust, closing",
-  "anticipated_responses": ["Safetyist will likely counter with precautionary principle", "Skeptic may challenge the evidence base"],
+  "anticipated_responses": ["An opposing camp will likely counter with the precautionary principle", "Another camp may challenge the evidence base"],
   "target_nodes": ["acc-beliefs-003", "saf-desires-007", "skp-intentions-002"]${directiveField}
 }
 
@@ -434,7 +437,7 @@ ${formatDoctrinalBoundaries(input.pov, input.soul)}
 ${brief}
 
 === YOUR ARGUMENT PLAN ===
-${plan}
+${plan}${targetedClaimsSlot(input)}
 ${buildLeadInBlock(plan, input.leadInNodes, input.pov)}${interventionBlock}${talmudicDirectiveSection}${buildTargetNodesBlock(plan, input.taxonomyContext)}${input.vocabularyExclusion ?? ''}${input.currentCruxContext ? `\n=== ACTIVE CRUXES ===\n${input.currentCruxContext}\n` : ''}${input.salienceBeacon && input.topicScope ? `
 === SALIENCE BEACON ===
 ATTENTION: Monitor your argument's structural fidelity to the debate scope.
@@ -598,7 +601,7 @@ export function _buildInterventionResponseField(pi?: StagePromptInput['pendingIn
     REVOICE:        ',\n  "revoice_response": {"accurate": true, "correction": "what was misrepresented (if inaccurate)", "nuance": "what the revoicing missed"}',
     'META-REFLECT': ',\n  "reflection": {"reasoning_pattern": "the pattern you identified in your own reasoning", "assessment": "whether this pattern strengthens or weakens your argument", "adjustment": "how you will adjust going forward"}',
     COMPRESS:       ',\n  "compressed_thesis": "your core position in 1-2 sentences — no hedging, no qualifiers, just the claim"',
-    COMMIT:         ',\n  "commitment": {"position": "the specific position you are committing to", "conditions": "under what conditions this commitment holds", "falsifiable": "what evidence would make you abandon this position"}',
+    COMMIT:         ',\n  "commitment": {"concessions": ["each specific point you concede to an opponent"], "conditions_for_change": ["If [specific evidence], then I would revise [specific claim]"], "sharpest_disagreements": {"opponent name": "one sentence: the irreducible disagreement"}}',
     CRUX_FOCUS:       ',\n  "crux_focus_response": {"type": "empirical | values | definitional", "evidence_or_tradeoff": "the specific evidence you cite (empirical), tradeoff you name (values), or definition you propose (definitional)", "conditional_agreement": "I would accept [X] if [Y] (optional)", "contested_term_definition": "your precise definition of the contested term (definitional only, optional)"}',
     POLICY_CHALLENGE: ',\n  "policy_challenge_response": {"mechanism": "the specific enforcement/regulatory mechanism you propose", "actor": "who would implement and enforce it", "feasibility": "assessment of political feasibility — what coalition supports this", "obstacle": "primary implementation obstacle"}',
   };

@@ -91,7 +91,6 @@ vi.mock('./components/settings/WhatsNewToast', () => ({ WhatsNewToast: () => nul
 vi.mock('./components/settings/HelpDialog', () => ({ HelpDialog: () => null }));
 vi.mock('./components/perspectiveProfile/PerspectiveProfileHost', () => ({ PerspectiveProfileHost: () => null }));
 vi.mock('./components/RosettaStoneTab', () => ({ RosettaStoneTab: () => <div data-testid="tab-rosetta-stone" /> }));
-vi.mock('./components/shared/BottomNav', () => ({ BottomNav: () => null }));
 vi.mock('./components/shared/HamburgerMenu', () => ({ HamburgerMenu: () => null }));
 vi.mock('./components/sync/GitProgressBanner', () => ({ GitProgressBanner: () => null }));
 vi.mock('./components/community/AnonymousBanner', () => ({ AnonymousBanner: () => null }));
@@ -250,7 +249,7 @@ describe('MainApp', () => {
     expect(screen.queryByTestId('loading-screen')).toBeNull();
     expect(h.focusNodeRequests).toHaveBeenCalled();
     expect(container.querySelector('div.app > div.mobile-header')).not.toBeNull();
-    expect(container.querySelector('.mobile-header .mobile-header-title')?.textContent).toBe('AI Rosetta Stone');
+    expect(container.querySelector('.mobile-header .mobile-header-title')?.textContent).toBe('Rosetta Stone');
     expect(container.querySelector('div.app > div.app-body > .tab-column > div.tab-content')).not.toBeNull();
     expect(container.querySelector('.app-body > [data-testid="toolbar"]')).not.toBeNull();
   });

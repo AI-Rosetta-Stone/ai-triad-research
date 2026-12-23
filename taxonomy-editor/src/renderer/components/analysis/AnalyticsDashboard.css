@@ -233,6 +233,29 @@
   color: var(--text-secondary);
 }
 
+/* t/2902: the Session Explorer's model chip is a button that clears the filter;
+   buttons don't inherit font-family, so opt back in and match the select pill. */
+button.adash-pill-button {
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+button.adash-pill-button:hover {
+  color: var(--text-primary);
+}
+
+/* t/2902: Design p/54#50 — the clear glyph makes the affordance visible
+   without hover; aria-hidden so screen readers keep the plain label. */
+.adash-pill-x {
+  margin-left: 4px;
+  opacity: 0.7;
+}
+
+button.adash-pill-button:hover .adash-pill-x {
+  opacity: 1;
+}
+
 .adash-session-select {
   font-size: 0.7rem;
   padding: 2px 6px;

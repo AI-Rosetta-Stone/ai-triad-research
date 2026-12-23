@@ -10,7 +10,7 @@
 // Scaffold mirrors DebateTab.communityInPlace.test.tsx (a real zustand debate store); the flight recorder is captured.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within, act, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, within, act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { registerRun, __resetRunningSignalForTest } from '../../navigation/runningSignal';
 import { absolutePageAddress } from '../../lib/siteAddress';
@@ -105,6 +105,11 @@ vi.mock('../shared/LineageDetailView', () => ({ LineageDetailView: () => null })
 vi.mock('../analysis/ParameterHistoryPanel', () => ({ ParameterHistoryPanel: () => null }));
 
 import { DebateTab } from './DebateTab';
+
+import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser'; // t/2778: the export asks with the document topic's camps
+// t/2778: DebateTab reads useTopic() (an export's camps), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const STORAGE_KEY = 'debate-export-options';
 
@@ -273,7 +278,7 @@ describe('Export Options dialog (t/2555 pins)', () => {
     expect(reasoning.disabled).toBe(false);
     await user.click(within(dialog).getByRole('button', { name: 'Export' }));
     expect(localStorage.getItem(STORAGE_KEY)).toBe(JSON.stringify({ includeTaxonomyRefs: true, includeReasoning: true }));
-    await waitFor(() => expect(bridge.exportDebateToFile).toHaveBeenCalledWith(COMMUNITY_SESSION, 'markdown', { includeTaxonomyRefs: true, includeReasoning: true }));
+    await waitFor(() => expect(bridge.exportDebateToFile).toHaveBeenCalledWith(COMMUNITY_SESSION, 'markdown', { includeTaxonomyRefs: true, includeReasoning: true, camps: BUILTIN_AI_CONTEXT }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -286,7 +291,7 @@ describe('Export Options dialog (t/2555 pins)', () => {
     expect(reasoning.disabled).toBe(true);
     await user.click(within(dialog).getByRole('button', { name: 'Export' }));
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual({ includeTaxonomyRefs: false, includeReasoning: false });
-    await waitFor(() => expect(bridge.exportDebateToFile).toHaveBeenCalledWith(COMMUNITY_SESSION, 'pdf', { includeTaxonomyRefs: false, includeReasoning: false }));
+    await waitFor(() => expect(bridge.exportDebateToFile).toHaveBeenCalledWith(COMMUNITY_SESSION, 'pdf', { includeTaxonomyRefs: false, includeReasoning: false, camps: BUILTIN_AI_CONTEXT }));
   });
 
   it('saved options are loaded; a missing field defaults to true', async () => {
@@ -321,7 +326,7 @@ describe('Export Options dialog (t/2555 pins)', () => {
     expect(h.records.filter(r => r.message === 'Failed to save export options to localStorage')).toEqual([
       expect.objectContaining({ type: 'system.error', component: 'debate-tab', level: 'warn', error: expect.objectContaining({ name: 'QuotaExceededError' }) }),
     ]);
-    await waitFor(() => expect(bridge.exportDebateToFile).toHaveBeenCalledWith(COMMUNITY_SESSION, 'markdown', { includeTaxonomyRefs: true, includeReasoning: true }));
+    await waitFor(() => expect(bridge.exportDebateToFile).toHaveBeenCalledWith(COMMUNITY_SESSION, 'markdown', { includeTaxonomyRefs: true, includeReasoning: true, camps: BUILTIN_AI_CONTEXT }));
   });
 
   it('Cancel closes the dialog without saving or exporting', async () => {

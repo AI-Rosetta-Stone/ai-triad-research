@@ -42,6 +42,7 @@ export const GATE_SCRIPTS = [
   'operations/devops/my-prs.mjs',
   'operations/devops/t1-approval-at-head.mjs',
   'operations/devops/t1-approval-guard-predicate.mjs',
+  'operations/devops/runner-webhook-guard.mjs', // t/2834 Rule 1: the fail-closed guard predicate the runner webhook test job runs; it decides the job's verdict
   'operations/devops/t1-approval-guard-merge-group-predicate.mjs',
   'operations/devops/role-review-verdicts.mjs',
   'operations/devops/github-retry.mjs',
@@ -222,6 +223,7 @@ export const VERDICT_SCRIPTS = [
   // PowerShell complexity steps, so the import walk does not see them; listed by hand.
   'lib/eslint-rules/complexity-baseline.json', // taxonomy-editor complexity-budget baseline
   'lib/eslint-rules/lib-complexity-baseline.json', // lib complexity-budget baseline
+  'lib/eslint-rules/camp-literal-baseline.json', // t/2815#8 (Lead decision, TL ruling t/2815#5 names it a gate file): the camp-literal per-file baseline read by the camp-literal report and its generator; a change moves what the camp-literal check counts as allowed, so it needs the same second reader as the other lint baselines
   'lib/eslint-rules/bare-throw-baseline.json', // no-bare-throw baseline (lib and taxonomy-editor)
   'workflow-app/complexity-baseline.json', // workflow-app complexity-budget baseline
   'taxonomy-editor/eslint-rules/scroll-ancestors-baseline.json', // no-scroll-ancestors baseline
@@ -254,6 +256,7 @@ export const CODE_UNDER_TEST = [
   'operations/devops/refactorer/packets.test.mjs', // t/1074: tests of the refactorer packet tool, run by ci.yml gate-self-health; the tool decides no check verdict
   'operations/devops/refactorer/verify.test.mjs', // t/1074: tests of the refactorer verify tool, run by ci.yml gate-self-health; the tool decides no check verdict
   'operations/devops/refactorer/mutation.test.mjs', // t/1095: tests of the refactorer mutation check, run by ci.yml gate-self-health; the tool decides no check verdict
+  'deploy/azure/runner/function/github-webhook.test.mjs', // t/2834: regression tests of the runner webhook handler (product code under deploy/azure/runner), run by ci.yml gate-self-health through node --test; the verdict is node's exit code, which the workflow step decides, so the test decides no check verdict (the workflow edit is protected)
   // Product config and data named in ci.yml path filters (what a change triggers) or read by checks.
   '.aitriad.json', // product data-root config; schema/container filters
   '.dockerignore', // container build context; container filter
@@ -265,7 +268,6 @@ export const CODE_UNDER_TEST = [
   'docs/agent-pr-approval.md', // doc linked from tier-check's PR comment text
   'docs/lessons/INDEX.md', // generated doc; the subject of the lessons-index freshness step
   'research/comp-linguist/docs/metric-provenance-register.md', // doc read by CalibrationEpochCheck (warn-only)
-  'taxonomy-snapshot/snapshot-meta.json', // overwritten by a stub in ci.yml before the container build
   'lib/debate/soul-docs/pov-tags.json', // product registry; the subject of the pov-tags scan step
   'Dockerfile', // dev image; Trivy scan subject
   'taxonomy-editor/Dockerfile', // prod image; container build and Trivy scan subject
@@ -372,6 +374,7 @@ export const CODE_UNDER_TEST = [
   'operations/devops/t0-enqueue-sweep.test.mjs', // test of t0-enqueue-sweep.mjs
   'operations/devops/t0-rule-order.test.mjs', // rule-order test of t0-enqueue-sweep.mjs
   'operations/devops/t1-approval-guard-predicate.test.mjs', // test of t1-approval-guard-predicate.mjs
+  'operations/devops/runner-webhook-guard.test.mjs', // t/2834: test of runner-webhook-guard.mjs (the guard predicate), run by ci.yml's runner webhook job; the predicate decides the verdict, the test verifies it
   'operations/devops/t1-approval-guard-workflow.test.mjs', // test of t1-approval-guard.yml wiring
   'operations/devops/t1-enqueue-sweep.test.mjs', // test of t1-enqueue-sweep.mjs
   'operations/devops/tier-check-predicate.test.mjs', // test of tier-check-predicate.mjs

@@ -31,7 +31,7 @@ import {
   userSeedClaimsPrompt,
 } from '../../../prompts/debate';
 import { critiqueTopicPrompt, parseTopicCritique } from '@lib/debate/topicCritique';
-import { documentTopic } from '../../../topic/documentTopic'; // t/2797: the bound topic's domain phrase, read at call time
+import { storeTopic } from '../shared/storeTopic'; // t/2797: the bound topic's domain phrase, read at call time
 import { decomposeResolutionPrompt, topicScopeExtractionPrompt, setTopicScope } from '@lib/debate/prompts';
 import { documentAnalysisPrompt, buildTaxonomySample } from '@lib/debate/documentAnalysis';
 import { runOpeningPipelineWithRepair, assembleOpeningPipelineResult } from '@lib/debate/turnPipeline';
@@ -630,7 +630,7 @@ async function buildOpeningContextForSpeaker(
   const input: OpeningPipelineInput = {
     label: info.label, pov: info.pov, personality: info.personality,
     soul: openingSouls.soul, opponentSouls: openingSouls.opponentSouls,
-    topic, domainPhrase: documentTopic().domainPhrase, taxonomyContext: taxonomyBlock, priorStatements: priorBlock,
+    topic, domainPhrase: storeTopic().domainPhrase, taxonomyContext: taxonomyBlock, priorStatements: priorBlock,
     isFirst: priorStatements.length === 0,
     priorSpeakerLabels: priorStatements.length > 0 ? priorStatements.map(ps => ps.speaker) : undefined,
     // t/284 item 3: the literal question an inquiry opening must answer.

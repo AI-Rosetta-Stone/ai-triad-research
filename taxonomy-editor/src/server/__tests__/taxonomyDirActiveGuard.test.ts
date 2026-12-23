@@ -66,3 +66,36 @@ describe('t/640: PUT /api/taxonomy-dir/active', () => {
     expect(h.setActive).not.toHaveBeenCalled();
   });
 });
+
+// t/2875 (Second Opinion on #8271, PA ruling t/2875#4 item 1): with the default topic's layout configured, the manifest names the directory, so the switch is refused.
+import { getDataRoot } from '../config.js';
+import { setDefaultTopicLayout, resetDefaultTopicLayoutForTests } from '../storage/defaultTopicLayout.js';
+import type { TopicContext } from '../../../lib/topic/context.js';
+
+async function getActive(): Promise<{ status: number; body: unknown }> {
+  const out = { status: 200, body: undefined as unknown };
+  const res = {
+    writableEnded: false, headersSent: false, setHeader: vi.fn(), getHeader: vi.fn(),
+    writeHead: vi.fn((c: number) => { out.status = c; }), end: vi.fn((b?: string) => { out.body = b ? JSON.parse(b) : undefined; }),
+  } as unknown as ServerResponse;
+  await handlers['GET /api/taxonomy-dir/active']({ url: '/api/taxonomy-dir/active', method: 'GET', headers: {} } as IncomingMessage, res);
+  return out;
+}
+
+describe('t/2875: the manifest names the default topic taxonomy directory', () => {
+  beforeEach(() => { resetDefaultTopicLayoutForTests(); });
+  it('with a layout configured the switch is refused 409 and nothing changes, even for an admin and an existing directory', async () => {
+    setDefaultTopicLayout({ taxonomyDir: 'taxonomy/data', packRoot: getDataRoot() } as unknown as TopicContext);
+    expect(await put({ dirName: 'Experimental_2' })).toBe(409);
+    expect(h.setActive).not.toHaveBeenCalled();
+  });
+  it('with a layout configured GET answers the manifest directory name, not the legacy active one', async () => {
+    setDefaultTopicLayout({ taxonomyDir: 'taxonomy/data', packRoot: getDataRoot() } as unknown as TopicContext);
+    expect(await getActive()).toEqual({ status: 200, body: 'data' });
+  });
+  it('without a layout (desktop, tests) the legacy rule is unchanged: the switch works and GET answers the active name', async () => {
+    expect(await put({ dirName: 'Experimental_2' })).toBe(200);
+    expect(h.setActive).toHaveBeenCalledWith('Experimental_2');
+    expect(await getActive()).toEqual({ status: 200, body: 'Origin' });
+  });
+});

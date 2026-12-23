@@ -71,11 +71,8 @@ export const PossibleFallacySchema = z.object({
 
 export const SteelmanVulnerabilitySchema = z.union([
   z.string(),
-  z.object({
-    from_accelerationist: z.string().optional(),
-    from_safetyist: z.string().optional(),
-    from_skeptic: z.string().optional(),
-  }),
+  // t/2772: the property names are the AI pack's `from_<camp>` or the camp keys; steelmanVulnerability.ts reads them through the manifest
+  z.record(z.string(), z.string().optional()),
 ]);
 
 export const IssueTypeProvenanceSchema = z.object({

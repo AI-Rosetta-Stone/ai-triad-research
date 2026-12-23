@@ -7,8 +7,9 @@ import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { reportSections } from './reportSections';
 import type { WhyState } from './whyGrounding';
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 const NO_WHY: WhyState = { status: 'hidden' };
-const synth = (over: Record<string, unknown> = {}) => buildSynthesisView({
+const synth = (over: Record<string, unknown> = {}) => buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
   synthesis: {
     topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed.', what_would_resolve_it: 'Data.' },
     argument_map: [{ claim_id: 'C1', claimant: 'skeptic' }],

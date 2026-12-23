@@ -1,0 +1,31 @@
+{
+  "id": "g2778-debatersof",
+  "file": "lib/debate/synthesisView.ts",
+  "function": "debatersOf",
+  "qname": "debatersOf",
+  "startLine": 660,
+  "endLine": 668,
+  "cc": 3,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/2778",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "disputeFromRaw",
+      "startLine": 364,
+      "cc": 14
+    },
+    {
+      "function": "readNodes",
+      "startLine": 587,
+      "cc": 11
+    },
+    {
+      "function": "buildStrongestArguments",
+      "startLine": 612,
+      "cc": 13
+    }
+  ],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/debate/synthesisViewCamps.test.ts lib/debate/synthesisViewTopicCamps.test.ts lib/debate/synthesisViewTopicLabels.test.ts"
+}

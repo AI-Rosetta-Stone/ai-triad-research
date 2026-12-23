@@ -4,7 +4,8 @@
 // t/1532 (t/1524#26): a community debate is read-only for a non-admin and editable for an admin (t/1567), and a stale load never overwrites the current debate's.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../topic/testing';
 import { GlossaryProvider, useGlossary } from './GlossaryContext';
 import { GlossaryScope, GlossaryTermsButton } from './GlossaryHost';
 import { CampText } from '../campText';

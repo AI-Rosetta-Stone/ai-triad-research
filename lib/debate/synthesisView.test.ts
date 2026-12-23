@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildSynthesisView, matchPointIndex } from './synthesisView.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 
 const argumentMap = [
@@ -20,7 +21,7 @@ function pref(conflict: string, prevails: string, extra: Record<string, unknown>
 
 describe('buildSynthesisView', () => {
   it('all resolved: each dispute carries its camp verdict and the strip counts match', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: {
         argument_map: argumentMap,
@@ -39,7 +40,7 @@ describe('buildSynthesisView', () => {
   });
 
   it('all unresolved: undecidable verdicts are Unresolved with no why line', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: {
         areas_of_disagreement: [dis('A?'), dis('B?')],
@@ -54,16 +55,16 @@ describe('buildSynthesisView', () => {
 
   it('two debaters: the camp that is not present is not listed; three debaters list a camp with 0 wins', () => {
     const synthesis = { areas_of_disagreement: [dis('A?')], preferences: [pref('A?', 'C1')], argument_map: argumentMap };
-    const two = buildSynthesisView({ debaters: ['accelerationist', 'safetyist'], synthesis });
+    const two = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: ['accelerationist', 'safetyist'], synthesis });
     expect(two.strip!.legend.map(l => l.key)).toEqual(['accelerationist', 'safetyist', 'unresolved']);
-    const three = buildSynthesisView({ debaters: CAMPS, synthesis });
+    const three = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis });
     expect(three.strip!.legend.map(l => [l.key, l.count])).toEqual([
       ['accelerationist', 1], ['safetyist', 0], ['skeptic', 0], ['unresolved', 0],
     ]);
   });
 
   it('an unknown type and criterion show their raw value; the type keeps its raw tag', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: {
         argument_map: argumentMap,
@@ -77,7 +78,7 @@ describe('buildSynthesisView', () => {
   });
 
   it('translates bdi_layer, and leaves an unknown layer out', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: { areas_of_disagreement: [dis('A?', { bdi_layer: 'desire' }), dis('B?', { bdi_layer: 'weird' })] },
     });
@@ -85,7 +86,7 @@ describe('buildSynthesisView', () => {
   });
 
   it('empty sections are omitted, along with their nav links', () => {
-    const v = buildSynthesisView({ debaters: CAMPS, synthesis: { cruxes: [{ question: 'Q?', type: 'VALUES' }] }, topic: 'T' });
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis: { cruxes: [{ question: 'Q?', type: 'VALUES' }] }, topic: 'T' });
     expect(v.nav).toEqual([{ key: 'cruxes', label: 'Cruxes', count: 1 }]);
     expect(v.strip).toBeNull();
     expect(v.title).toBe('T');
@@ -93,7 +94,7 @@ describe('buildSynthesisView', () => {
   });
 
   it('a preference matching no disagreement becomes its own card, never dropped', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: {
         argument_map: argumentMap,
@@ -107,7 +108,7 @@ describe('buildSynthesisView', () => {
   });
 
   it('old debate without ids: joins by normalised text; a dispute with no preference has no verdict', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: {
         argument_map: argumentMap,
@@ -123,7 +124,7 @@ describe('buildSynthesisView', () => {
   });
 
   it('ids win over text: disagreement_id joins even when the wording differs', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: {
         argument_map: argumentMap,
@@ -136,7 +137,7 @@ describe('buildSynthesisView', () => {
   });
 
   it('a verdict that names the camp directly resolves; an unreadable value stays Unresolved with the raw text', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: {
         areas_of_disagreement: [dis('A?'), dis('B?')],
@@ -148,7 +149,7 @@ describe('buildSynthesisView', () => {
   });
 
   it('pending: every segment is Unresolved and the heading says Verdicts pending', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS, pending: true,
       synthesis: { argument_map: argumentMap, areas_of_disagreement: [dis('A?')], preferences: [pref('A?', 'C3')] },
     });
@@ -157,7 +158,7 @@ describe('buildSynthesisView', () => {
   });
 
   it('bottom line: where_it_landed is capped at 3 sentences with the rest behind Read more', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: { topic_resolution: { where_it_landed: 'One. Two. Three. Four.', what_would_resolve_it: 'X' } },
     });
@@ -168,7 +169,7 @@ describe('buildSynthesisView', () => {
   });
 
   it('next moves come from the rule table, cheapest first, with no trade-off card without a Values dispute', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: {
         areas_of_disagreement: [
@@ -191,7 +192,7 @@ describe('buildSynthesisView', () => {
   });
 
   it('keeps the engine order: swapping camp labels does not change the list order (t/769)', () => {
-    const mk = (a: string, b: string) => buildSynthesisView({
+    const mk = (a: string, b: string) => buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: { areas_of_agreement: [{ point: 'one', povers: [a] }, { point: 'two', povers: [b] }] },
     }).agreements.items;
@@ -200,7 +201,7 @@ describe('buildSynthesisView', () => {
   });
 
   it('points carry each agreement\'s camps and flags in the same order as items (t/2528)', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: {
         areas_of_agreement: [
@@ -221,23 +222,23 @@ describe('buildSynthesisView', () => {
   });
 
   it('points treat null flags and a non-boolean converged as absent (t/2528)', () => {
-    const v = buildSynthesisView({ debaters: CAMPS, synthesis: { areas_of_agreement: [{ point: 'p', povers: ['safetyist'], converged: 'yes', conceded_by: null, original_disagreement: null }] } });
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis: { areas_of_agreement: [{ point: 'p', povers: ['safetyist'], converged: 'yes', conceded_by: null, original_disagreement: null }] } });
     expect(v.agreements.points).toEqual([{ text: 'p', povers: ['safetyist'], converged: false, concededBy: null }]);
   });
 
   it('an unreadable agreements list keeps its section and nav entry (t/774)', () => {
-    const v = buildSynthesisView({ debaters: CAMPS, synthesis: { unreadable_lists: ['areas_of_agreement'] } });
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis: { unreadable_lists: ['areas_of_agreement'] } });
     expect(v.agreements).toEqual({ items: [], points: [], unreadable: true });
     expect(v.nav[0]).toMatchObject({ key: 'common-ground', count: 0 });
   });
 
   it('survives a missing or malformed synthesis', () => {
-    expect(buildSynthesisView({ debaters: CAMPS, synthesis: undefined }).nav).toEqual([]);
-    expect(buildSynthesisView({ debaters: CAMPS, synthesis: { areas_of_disagreement: 'x', preferences: [null, 3] } }).disputes).toEqual([]);
+    expect(buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis: undefined }).nav).toEqual([]);
+    expect(buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis: { areas_of_disagreement: 'x', preferences: [null, 3] } }).disputes).toEqual([]);
   });
 
   it('numbers cruxes C1..Cn and open questions Q1..Qn, flat', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: CAMPS,
       synthesis: { cruxes: [{ question: 'a?' }, { question: 'b?', type: 'Empirical' }], unresolved_questions: ['x', 'y'] },
     });
@@ -266,7 +267,7 @@ describe('helpers', () => {
   });
 
   it('an unlinked preference stays unlinked: it gets its own card, never a dispute it only loosely resembles', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       debaters: ['skeptic'],
       synthesis: {
         areas_of_disagreement: [
@@ -283,7 +284,7 @@ describe('helpers', () => {
 
 describe('open question grouping (spec §8, Design p/14#151)', () => {
   const qs = ['q1', 'q2', 'q3', 'q4'];
-  const groups = (themes: unknown) => buildSynthesisView({
+  const groups = (themes: unknown) => buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
     debaters: CAMPS, synthesis: { unresolved_questions: qs, unresolved_question_themes: themes },
   }).openQuestionGroups.map(g => [g.theme, g.questions.map(q => q.id)]);
 
@@ -304,12 +305,12 @@ describe('open question grouping (spec §8, Design p/14#151)', () => {
   });
 
   it('has no groups without questions', () => {
-    expect(buildSynthesisView({ debaters: CAMPS, synthesis: {} }).openQuestionGroups).toEqual([]);
+    expect(buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis: {} }).openQuestionGroups).toEqual([]);
   });
 });
 
 describe('crux ifYes / ifNo (t/830)', () => {
-  const cruxView = (cruxes: unknown[]) => buildSynthesisView({ synthesis: { cruxes }, debaters: ['skeptic'] }).cruxes;
+  const cruxView = (cruxes: unknown[]) => buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: { cruxes }, debaters: ['skeptic'] }).cruxes;
 
   it('passes if_yes and if_no through as ifYes and ifNo, trimmed', () => {
     expect(cruxView([{ question: 'Q?', type: 'EMPIRICAL', if_yes: ' The safetyist concedes. ', if_no: 'The skeptic concedes.' }])[0])
@@ -348,13 +349,13 @@ describe('buildSynthesisView dispute links on cruxes and open questions (t/1155)
   };
 
   it('gives a crux the D# of the dispute its id resolves to, and nothing for a missing or unknown id', () => {
-    const v = buildSynthesisView({ debaters: CAMPS, synthesis, topic: 'T' });
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis, topic: 'T' });
     expect(v.cruxes.map(c => c.disputeN)).toEqual(['D2', undefined, undefined]);
     expect('disputeN' in v.cruxes[1]).toBe(false);
   });
 
   it('gives a question its D# by the ORIGINAL index (an empty question before it does not shift the link), in the flat list and in the groups', () => {
-    const v = buildSynthesisView({ debaters: CAMPS, synthesis, topic: 'T' });
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis, topic: 'T' });
     expect(v.openQuestions.map(q => [q.text, q.disputeN])).toEqual([['Q for d1', 'D1'], ['Q with none', undefined], ['Q for d2', 'D2']]);
     const grouped = v.openQuestionGroups.flatMap(g => g.questions.map(q => [q.text, q.disputeN]));
     expect(grouped).toEqual([['Q for d1', 'D1'], ['Q with none', undefined], ['Q for d2', 'D2']]);
@@ -362,7 +363,7 @@ describe('buildSynthesisView dispute links on cruxes and open questions (t/1155)
 
   it('an old debate (no ids anywhere) gives no disputeN and the same view otherwise', () => {
     const old = { areas_of_disagreement: [{ point: 'P', positions: [] }], cruxes: [{ question: 'C?' }], unresolved_questions: ['Q?'] };
-    const v = buildSynthesisView({ debaters: CAMPS, synthesis: old, topic: 'T' });
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis: old, topic: 'T' });
     expect('disputeN' in v.cruxes[0]).toBe(false);
     expect('disputeN' in v.openQuestions[0]).toBe(false);
   });
@@ -370,16 +371,16 @@ describe('buildSynthesisView dispute links on cruxes and open questions (t/1155)
 
 describe('derivedFrom: a map-derived dispute is marked (t/1895)', () => {
   it('an unmatched preference built from the argument map carries derivedFrom on its own card', () => {
-    const v = buildSynthesisView({ debaters: CAMPS, synthesis: { argument_map: argumentMap, areas_of_disagreement: [], preferences: [pref('Should the trigger be compute or capability?', 'C3', { derived_from: 'argument_map' }), pref('A second question?', 'C1', { derived_from: 'argument_map' })] } });
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis: { argument_map: argumentMap, areas_of_disagreement: [], preferences: [pref('Should the trigger be compute or capability?', 'C3', { derived_from: 'argument_map' }), pref('A second question?', 'C1', { derived_from: 'argument_map' })] } });
     expect(v.disputes).toHaveLength(2);
     for (const d of v.disputes) { expect(d.unmatched).toBe(true); expect(d.derivedFrom).toBe('argument_map'); expect(d.positions).toEqual([]); }
   });
   it('a preference joined to a real disagreement carries derivedFrom when its preference says so', () => {
-    const v = buildSynthesisView({ debaters: CAMPS, synthesis: { argument_map: argumentMap, areas_of_disagreement: [dis('Does a pause work?')], preferences: [pref('Does a pause work?', 'C3', { derived_from: 'argument_map' })] } });
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis: { argument_map: argumentMap, areas_of_disagreement: [dis('Does a pause work?')], preferences: [pref('Does a pause work?', 'C3', { derived_from: 'argument_map' })] } });
     expect(v.disputes[0].derivedFrom).toBe('argument_map');
   });
   it('an ordinary dispute has no derivedFrom key at all, and an unknown value is ignored', () => {
-    const v = buildSynthesisView({ debaters: CAMPS, synthesis: { argument_map: argumentMap, areas_of_disagreement: [dis('Does a pause work?')], preferences: [pref('Does a pause work?', 'C3'), pref('Another matter entirely', 'C1', { derived_from: 'something_else' })] } });
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis: { argument_map: argumentMap, areas_of_disagreement: [dis('Does a pause work?')], preferences: [pref('Does a pause work?', 'C3'), pref('Another matter entirely', 'C1', { derived_from: 'something_else' })] } });
     expect(v.disputes).toHaveLength(2);
     for (const d of v.disputes) expect('derivedFrom' in d).toBe(false);
   });

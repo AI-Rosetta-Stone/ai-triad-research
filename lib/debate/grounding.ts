@@ -9,6 +9,7 @@
  * label and testing tier are not, so the caller injects them through `lookup` at render time.
  */
 import type { TranscriptEntry } from './types/session.js';
+import type { CampSlice } from './campSlice.js';
 
 export type GroundingTier = 'well_tested' | 'contested' | 'cited' | 'untested';
 export type GroundingCategory = 'beliefs' | 'desires' | 'intentions' | 'situations' | 'other';
@@ -43,23 +44,31 @@ export interface GroundingOptions {
   speakers?: readonly string[];
   /** Called once per node id the lookup has no label for. */
   onUnknownLabel?: (id: string) => void;
+  /** The debate topic's camps (t/2778): a node of one of their prefixes gets its BDI category. */
+  camps: CampSlice;
 }
 
 type GroundingEntry = Pick<TranscriptEntry, 'id' | 'speaker'> & { taxonomy_refs?: readonly { node_id?: unknown; relevance?: unknown }[] | null };
 
 const BDI_CATEGORIES = ['beliefs', 'desires', 'intentions'] as const;
 
-/** The category from a `{pov}-{category}-{NNN}` id; `sit-*` is situations; anything else (cc-*, odd ids) is other. */
-export function groundingCategory(nodeId: string): GroundingCategory {
+/** The category from a `{pov}-{category}-{NNN}` id; `sit-*` is situations; anything else (cc-*, odd ids) is other.
+ *  t/2778: `{pov}` is one of the topic's camp prefixes (`camps`). */
+export function groundingCategoryIn(camps: CampSlice, nodeId: string): GroundingCategory {
   if (nodeId.startsWith('sit-')) return 'situations';
   const part = nodeId.split('-')[1];
-  return (BDI_CATEGORIES as readonly string[]).includes(part ?? '') && /^(acc|saf|skp)-/.test(nodeId) ? (part as GroundingCategory) : 'other';
+  return (BDI_CATEGORIES as readonly string[]).includes(part ?? '') && isCampNodeId(nodeId, camps) ? (part as GroundingCategory) : 'other';
+}
+
+/** Whether an id starts with one of the topic's camp node prefixes (t/2778). */
+function isCampNodeId(nodeId: string, camps: CampSlice): boolean {
+  return camps.camps.some(c => nodeId.startsWith(c.nodePrefix));
 }
 
 export function groundingFor(
   transcript: readonly GroundingEntry[],
   lookup: GroundingLookup,
-  opts: GroundingOptions = {},
+  opts: GroundingOptions,
 ): { nodes: GroundingNode[] } {
   const byId = new Map<string, GroundingNode>();
   transcript.forEach((entry, index) => {
@@ -73,7 +82,7 @@ export function groundingFor(
         const label = typeof found === 'string' && found.trim() !== '' ? found : undefined; // a blank label tells the reader nothing: unknown
         const tier = lookup.tier(id);
         if (label === undefined) opts.onUnknownLabel?.(id);
-        node = { id, label: label ?? id, labelKnown: label !== undefined, ...(tier ? { tier } : {}), category: groundingCategory(id), refs: [] };
+        node = { id, label: label ?? id, labelKnown: label !== undefined, ...(tier ? { tier } : {}), category: groundingCategoryIn(opts.camps, id), refs: [] };
         byId.set(id, node);
       }
       node.refs.push({ entryId: entry.id, index, speaker: entry.speaker, relevance: typeof ref.relevance === 'string' ? ref.relevance : '' });

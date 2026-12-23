@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CODE_UNDER_TEST, GATE_SCRIPTS, VERDICT_SCRIPTS, WORKFLOW_RUN_SCRIPTS, isGateFile } from './gate-file-change.mjs';
+import { gateFileChangeVerdict, CODE_UNDER_TEST, GATE_SCRIPTS, VERDICT_SCRIPTS, WORKFLOW_RUN_SCRIPTS, isGateFile } from './gate-file-change.mjs';
 import { listRepoFiles, localDependenciesOf, pathsNamedInWorkflow, readRepoText, walkDependencies } from './gate-path-walk.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -71,6 +71,16 @@ test('the four scripts the TL named are protected', () => {
   for (const p of ['guard-pr-read.sh', 'GateVerdict.ps1', 'FlakeVerdict.ps1', 'cl-path-check-predicate.mjs']) {
     assert.equal(isGateFile(`operations/devops/${p}`), true, p);
   }
+});
+
+test('t/2815#8: the camp-literal baseline is a gate file (the t/543 boundary, with the real classifier and verdict)', () => {
+  const baseline = 'lib/eslint-rules/camp-literal-baseline.json';
+  assert.equal(isGateFile(baseline), true, 'the baseline moves what the camp-literal check allows');
+  assert.equal(CODE_UNDER_TEST.includes(baseline), false, 'never both protected and code under test');
+  // effect on routing and approval: a PR that changes the baseline is refused without a gate-change review; the runner test alone is not
+  const files = (paths) => ({ paths, expectedCount: paths.length, listedCount: paths.length });
+  const withBaseline = gateFileChangeVerdict({ files: files([baseline, 'lib/eslint-rules/x.ts']), headSha: 'a'.repeat(40), override: null });
+  assert.deepEqual([withBaseline.allow, withBaseline.reason, withBaseline.gateFiles], [false, 'gate_files_no_override', [baseline]]);
 });
 
 test('every listed script exists (a deleted or renamed script must leave the list)', () => {
@@ -144,4 +154,10 @@ test('t/543: the new prefixes and a VERDICT_SCRIPTS entry are protected; CODE_UN
   assert.equal(isGateFile('.github/codeql/codeql-config.yml'), true);
   assert.equal(isGateFile('./scripts/check-quality-gates.sh'), true);
   assert.equal(isGateFile(CODE_UNDER_TEST[0]), false);
+});
+
+test('t/2834: the runner webhook test is code under test, not a gate file (the t/543 boundary)', () => {
+  const runnerTest = 'deploy/azure/runner/function/github-webhook.test.mjs';
+  assert.equal(isGateFile(runnerTest), false, 'a test of product code decides no verdict');
+  assert.equal(CODE_UNDER_TEST.includes(runnerTest), true);
 });

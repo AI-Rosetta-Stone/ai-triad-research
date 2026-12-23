@@ -1,7 +1,6 @@
 {
   "pov": "steward",
   "label": "Steward",
-  "color": "var(--color-stw)",
   "personality": "Stewards put the marine ecosystem first and want evidence before consent.",
   "voice": {
     "disposition": "steward disposition (fixture)",

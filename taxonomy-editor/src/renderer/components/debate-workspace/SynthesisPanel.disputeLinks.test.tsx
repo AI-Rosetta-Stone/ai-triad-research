@@ -6,7 +6,7 @@
 // question items by hand until the view builder (Debate Engine, t/1155) sets it.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, within } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView, type SynthesisView } from '@lib/debate/synthesisView';
@@ -17,6 +17,11 @@ vi.mock('../../utils/scrollWithin', async (orig) => {
   return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
 });
 import { scrollWithin } from '../../utils/scrollWithin';
+
+import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const synthesis = () => ({
@@ -34,14 +39,14 @@ const synthesis = () => ({
 
 /** A view with `disputeN` set by hand: cruxes [D1, D2, none], questions [D1, D1, none]. */
 function linkedView(over?: (v: SynthesisView) => void): SynthesisView {
-  const v = buildSynthesisView({ synthesis: synthesis(), debaters: CAMPS });
+  const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: synthesis(), debaters: CAMPS });
   const set = (items: object[], ns: (string | undefined)[]) => items.forEach((it, i) => { if (ns[i]) (it as { disputeN?: string }).disputeN = ns[i]; });
   set(v.cruxes, ['D1', 'D2', undefined]);
   set(v.openQuestionGroups.flatMap(g => g.questions), ['D1', 'D1', undefined]);
   over?.(v);
   return v;
 }
-const plainView = () => buildSynthesisView({ synthesis: synthesis(), debaters: CAMPS });
+const plainView = () => buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: synthesis(), debaters: CAMPS });
 const mount = (view: SynthesisView, props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}) => { const r = render(<SynthesisPanelView debateId="d1" view={view} {...props} />); expandAllSections(); return r; };
 const row = (n: string) => document.querySelector(`[data-dispute="${n}"]`) as HTMLElement;
 const chips = (n: string) => [...row(n).querySelectorAll('.syn-link-chip')].map(c => c.textContent);

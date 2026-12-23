@@ -65,7 +65,7 @@ function opedSet(id: string, tagged?: unknown): string {
 }
 
 async function list(): Promise<Entry[]> {
-  return await userContext.runWithUser(ctx, () => community.listCommunityOpEds()) as Entry[];
+  return await userContext.runWithUser(ctx, () => community.listCommunityOpEds('ai-policy')) as Entry[];
 }
 
 describe('community op-ed index entry carries the tag (t/3991)', () => {

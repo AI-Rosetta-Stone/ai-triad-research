@@ -1,7 +1,6 @@
 {
   "pov": "witness",
   "label": "Witness",
-  "color": "var(--color-wit)",
   "personality": "Witnesses ask what the monitoring data actually shows and who is accountable.",
   "voice": {
     "disposition": "witness disposition (fixture)",

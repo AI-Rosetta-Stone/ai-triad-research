@@ -31,7 +31,7 @@ import { isGateFile, gateFileChangeVerdict } from './gate-file-change.mjs';
 import { PLATFORM_RE } from './infra-rearm-sweep.mjs';
 import { resolveOwner, citedTickets, makeAppRun, SENDER, DEVOPS_LEAD, trainArea, TRAIN_OWNERS } from './stuck-pr-ping.mjs';
 import {
-  decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, ledgerProblem, recordResults, episodesToSee, valveNeedText, MONITOR_OVER_CAP, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
+  decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, ledgerProblem, recordResults, nextTrainStates, episodesToSee, valveNeedText, MONITOR_OVER_CAP, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
 } from './pr-doctor-decide.mjs';
 import { createWriter } from './pr-doctor-gh-write.mjs';
 import { MONITORED_WORKFLOWS, monitorRunOf, planMonitor, applyMonitorPings } from './pr-doctor-monitor.mjs';
@@ -110,6 +110,13 @@ export function blockerCiRunOf(item) {
   if (id == null) return null;
   const run = (item.facts?.runs ?? []).find((r) => r.id === id);
   return run && /(^|\/)ci\.yml$/.test(String(run.path ?? '')) ? run : null;
+}
+
+/** t/2815: the changed file names of one PR (paginated). Throws on a failed read, or at GitHub's 3000-file cap (the list may be incomplete). */
+export function prFilesOf(repo, number, ghRead) {
+  const names = String(ghRead(['api', `repos/${repo}/pulls/${number}/files?per_page=100`, '--paginate', '--jq', '.[].filename'])).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  if (names.length >= 3000) throw new Error('the file list reached the 3000-file cap and may be incomplete');
+  return names;
 }
 
 /**
@@ -254,6 +261,21 @@ export async function run(o, deps = {}) {
     }
   }
 
+  // ---- t/2815: the changed files of every non-draft area train that shares its area with another, so the parallel-train notice can name real overlap.
+  // A failed or capped read leaves `trainFiles` unset; the decision then fires the notice (an unreadable list is never read as "no overlap").
+  const trainsByArea = new Map();
+  for (const it of items.filter((x) => x.ok && x.meta && x.facts && !x.facts.isDraft)) {
+    const area = trainArea(it.meta.headRef);
+    if (area) trainsByArea.set(area, [...(trainsByArea.get(area) ?? []), it]);
+  }
+  for (const group of trainsByArea.values()) {
+    if (group.length < 2) continue;
+    for (const it of group) {
+      try { it.trainFiles = deps.trainFilesOf ? await deps.trainFilesOf(it.number) : prFilesOf(o.repo, it.number, ghRead); }
+      catch (e) { append(`WARN: #${it.number} could not read its changed files (${String(e?.message ?? e).split('\n')[0].slice(0, 160)}); the parallel-train notice (t/2815) is sent without an overlap list.`); }
+    }
+  }
+
   // ---- t/1927 rule 1: only when a PR has a required-check failure, read main's newest completed ci.yml run ONCE (and, only if it is red, the failed jobs of each such PR) ----
   const failing = items.filter((x) => x.ok && x.blocker?.class === 'required-check-failed');
   let main = null;
@@ -270,7 +292,7 @@ export async function run(o, deps = {}) {
   }
 
   // ---- decide, cap, carry out ----
-  const { actions, skipped, notes = [] } = decideActions(items, ledger, nowMs, { actClasses: o.actClasses, dryRun: o.dryRun, main });
+  const { actions, skipped, notes = [], trainStateUpdates = [] } = decideActions(items, ledger, nowMs, { actClasses: o.actClasses, dryRun: o.dryRun, main });
   // ---- t/2136: monitored workflows (health-monitor.yml): a red JOB pings its owner, once per streak and once more after 24 h. Read every sweep, whether or not a PR is failing.
   const monitorPlans = [];
   for (const file of o.monitors ?? MONITORED_WORKFLOWS) {
@@ -328,7 +350,7 @@ export async function run(o, deps = {}) {
   // ---- record only what happened; first-seen episodes always ----
   if (!o.dryRun) {
     const monitors = Object.fromEntries(monitorPlans.map((p) => [p.file, applyMonitorPings(p.state, done.filter((d) => d.monitor && d.file === p.file).flatMap((d) => d.jobs), nowMs)]));
-    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items), valve: valveMarks, monitors }, nowMs), fsx); }
+    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items), valve: valveMarks, monitors, trainStates: nextTrainStates(trainStateUpdates, ledger.trainStates, new Set(done.filter((d) => d.mode !== 'would-act').map((d) => d.key))) }, nowMs), fsx); }
     catch (e) { errors += 1; append(`WARN: could not write the ledger (${String(e.message).split('\n')[0]}); nothing is recorded, the next run retries.`); }
   }
   const classes = {};

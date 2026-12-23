@@ -10,10 +10,11 @@ import { computeTaxonomyGapAnalysis } from './taxonomyGapAnalysis.js';
 import type { ArgumentNetworkNode } from './types.js';
 import { setGlobalRecorder, clearGlobalRecorder } from '../flight-recorder/index.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the gap analysis takes the topic's camps (condition 1)
 const an = (id: string, speaker: string, text: string, turn = 1, refs: string[] = []): ArgumentNetworkNode =>
   ({ id, text, speaker, source_entry_id: `e-${id}`, taxonomy_refs: refs.map(node_id => ({ node_id })), turn_number: turn } as unknown as ArgumentNetworkNode);
 
-const unmapped = (nodes: ArgumentNetworkNode[]) => computeTaxonomyGapAnalysis([], nodes, {}, []).unmapped_arguments;
+const unmapped = (nodes: ArgumentNetworkNode[]) => computeTaxonomyGapAnalysis([], nodes, {}, [], BUILTIN_AI_CONTEXT).unmapped_arguments;
 const gap = (speaker: string, text: string, turn = 1) => unmapped([an('n1', speaker, text, turn)])[0]?.gap_type;
 
 afterEach(() => clearGlobalRecorder());

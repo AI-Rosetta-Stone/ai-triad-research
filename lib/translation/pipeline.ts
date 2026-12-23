@@ -19,6 +19,8 @@ export interface TranslationPipelineOptions {
   adapter?: LlmAdapter;
   embedContext?: (text: string) => Promise<number[]>;
   documentId?: string;
+  /** The topic the model stage names its taxonomy for. Required: nothing defaults to the AI topic. */
+  topic: { id: string; domainPhrase: string };
   onProgress?: (msg: string) => void;
 }
 
@@ -26,7 +28,7 @@ export async function translateDocument(
   text: string,
   options: TranslationPipelineOptions,
 ): Promise<TranslationResult> {
-  const { config, loader, senseEmbeddings, adapter, embedContext, documentId, onProgress } = options;
+  const { config, loader, senseEmbeddings, adapter, embedContext, documentId, onProgress, topic } = options;
   const colloquialTerms = loader.listColloquial({ status: 'do_not_use_bare' });
 
   onProgress?.(`Stage 1: Locating occurrences of ${colloquialTerms.length} colloquial terms...`);
@@ -109,7 +111,7 @@ export async function translateDocument(
       const largerContext = text.slice(largerContextStart, largerContextEnd);
 
       const fallbackResult = await resolveFallback(
-        { occurrence, signals, candidateSenses, config: config.llm_fallback, largerContext },
+        { occurrence, signals, candidateSenses, config: config.llm_fallback, largerContext, topic },
         adapter,
       );
 

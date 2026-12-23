@@ -11,8 +11,10 @@ import { debateRoleLabel } from './debateRoleLabel.js';
 import { POVER_INFO, normalizeVerdict } from './types.js';
 import { orderSynthesisLists } from './synthesisOrder.js';
 import { stripRestorePoint } from './restorePoint.js';
+import { assertExportTopic } from './sessionTopic.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
 import { factCheckExportView, factCheckSummaryText } from './factCheckExport.js';
+import type { CampSlice } from './campSlice.js';
 import {
   extractConflictCandidates,
   extractSteelmanCandidates,
@@ -67,14 +69,16 @@ function entryHeadingLabel(entry: { speaker: string; type: string }): string {
   return debateRoleLabel(entry)?.speaker ?? speakerLabel(entry.speaker);
 }
 
-export function formatDebateMarkdown(input: DebateSession): string {
+/** @param camps The debate topic's camps (t/2778, PA t/2778#33): the command line passes the topic it gave the engine. */
+export function formatDebateMarkdown(input: DebateSession, camps: CampSlice): string {
+  assertExportTopic(input, camps.id, 'formatDebateMarkdown');   // t/2855: before anything is built; the reader's topic is the camps' topic
   const session = stripRestorePoint(input); // t/2471: a restore point carries deleted text and is never exported
   const lines: string[] = [];
   pushHeaderBlock(lines, session);
   pushTopicBlock(lines, session);
   pushOpeningsSection(lines, session);
   pushDebateSection(lines, session);
-  pushSynthesisSection(lines, session);
+  pushSynthesisSection(lines, session, camps);
   pushFactChecksSection(lines, session);
   return lines.join('\n');
 }
@@ -177,7 +181,7 @@ function pushDebateEntryRefs(lines: string[], entry: TranscriptEntry): void {
   }
 }
 
-function pushSynthesisSection(lines: string[], session: DebateSession): void {
+function pushSynthesisSection(lines: string[], session: DebateSession, camps: CampSlice): void {
   const synthesis = session.transcript.find(e => e.type === 'concluding');
   if (!synthesis) return;
   lines.push('## Synthesis');
@@ -189,7 +193,7 @@ function pushSynthesisSection(lines: string[], session: DebateSession): void {
   const synthData = orderSynthesisLists(rawSynth);
   if (synthData && hasStructuredSynthesis(synthData)) {
     // t/810: the brief follows the synthesis panel's sections and order (spec docs/ux/debate-synthesis-v2.md §3).
-    lines.push(...synthesisBrief(synthData, { debaters: session.active_povers, topic: session.topic?.final, argumentNetwork: session.argument_network, transcriptIds: session.transcript?.map(e => e.id) }, { level: 3 }));
+    lines.push(...synthesisBrief(synthData, { debaters: session.active_povers, topic: session.topic?.final, argumentNetwork: session.argument_network, transcriptIds: session.transcript?.map(e => e.id), camps }, { level: 3 }));
     lines.push('');
   } else {
     // Fallback to raw content

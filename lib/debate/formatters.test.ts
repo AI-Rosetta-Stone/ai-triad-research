@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { formatDebateMarkdown } from './formatters.js';
 import type { DebateSession } from './types.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the formatter takes the topic's camps (condition 1)
 function makeMinimalSession(content: string): DebateSession {
   return {
     id: 'test-session',
@@ -26,7 +27,7 @@ function makeMinimalSession(content: string): DebateSession {
 
 describe('formatDebateMarkdown — @ and backslash escaping (sec fix t/2018)', () => {
   it('escapes @ so pandoc does not treat it as a citation', () => {
-    const out = formatDebateMarkdown(makeMinimalSession('Hello @world'));
+    const out = formatDebateMarkdown(makeMinimalSession('Hello @world'), BUILTIN_AI_CONTEXT);
     expect(out).toContain('Hello \\@world');
   });
 
@@ -34,17 +35,17 @@ describe('formatDebateMarkdown — @ and backslash escaping (sec fix t/2018)', (
     // Before fix: '\@something' → '\@something' (backslash went unescaped,
     // leaving the escape sequence unprotected if pandoc re-processes)
     // After fix: '\@something' → '\\\\@something' (both chars escaped)
-    const out = formatDebateMarkdown(makeMinimalSession('\\@something'));
+    const out = formatDebateMarkdown(makeMinimalSession('\\@something'), BUILTIN_AI_CONTEXT);
     expect(out).toContain('\\\\\\@something');
   });
 
   it('escapes backslash not followed by @ (plain backslash in content)', () => {
-    const out = formatDebateMarkdown(makeMinimalSession('path\\to\\file'));
+    const out = formatDebateMarkdown(makeMinimalSession('path\\to\\file'), BUILTIN_AI_CONTEXT);
     expect(out).toContain('path\\\\to\\\\file');
   });
 
   it('handles content with no @ and no backslash unchanged', () => {
-    const out = formatDebateMarkdown(makeMinimalSession('no special chars'));
+    const out = formatDebateMarkdown(makeMinimalSession('no special chars'), BUILTIN_AI_CONTEXT);
     expect(out).toContain('no special chars');
   });
 });

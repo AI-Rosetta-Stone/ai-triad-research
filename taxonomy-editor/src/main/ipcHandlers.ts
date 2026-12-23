@@ -39,8 +39,8 @@ export function registerIpcHandlers(ctx: TopicContext): void {
   registerTaxonomyHandlers(ctx);
   registerSourceHandlers();
   registerAiHandlers();
-  registerDebateHandlers();
-  registerDebateRoundTitlesHandler(); // t/2292
+  registerDebateHandlers(ctx);
+  registerDebateRoundTitlesHandler(ctx); // t/2292
   registerChatHandlers();
   registerApiKeyHandlers();
   registerDataRepoHandlers();
@@ -53,5 +53,5 @@ export function registerIpcHandlers(ctx: TopicContext): void {
   registerOpEdHandlers();
   registerBriefExportHandlers();
   registerInquiryHandlers(ctx);
-  registerDebateLeadImageHandler(); // t/2249
+  registerDebateLeadImageHandler(ctx); // t/2249
 }

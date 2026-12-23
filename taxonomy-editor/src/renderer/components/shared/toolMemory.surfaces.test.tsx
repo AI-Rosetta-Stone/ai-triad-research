@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/1936 (docs/ux/navigation-tool-memory.md sections 4 to 6, acceptance 2, 3, 7): the rail, the bottom nav and the More menu apply the same
+// t/1936 (docs/ux/navigation-tool-memory.md sections 4 to 6, acceptance 2, 3, 7): the rail and the More menu apply the same
 // tool-memory rules. activateTool is the unit under the surfaces' feet (covered in navigation/activateTool.test.ts): here it is a spy, and the
 // history is the real navHistory, so what the surfaces read (active tool, remembered instance) is what the app would show.
 
@@ -65,7 +65,6 @@ const activate = vi.hoisted(() => vi.fn());
 vi.mock('../../navigation/activateTool', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../navigation/activateTool')>()), activateTool: activate }));
 
 import { Toolbar } from './Toolbar';
-import { BottomNav } from './BottomNav';
 import { HamburgerMenu } from './HamburgerMenu';
 import { navHistory } from '../../navigation';
 import { __resetToolMemoryForTest } from '../../navigation/toolMemory';
@@ -198,41 +197,7 @@ describe('the rail (Toolbar)', () => {
   });
 });
 
-describe('the bottom nav', () => {
-  beforeEach(() => { mockBreakpoint.value = 'phone'; });
-
-  it('a tap on an inactive tool goes to its last state', () => {
-    seedDebateRemembered();
-    renderWithTopic(<BottomNav />);
-    fireEvent.click(screen.getByRole('button', { name: /Debate/ }));
-    expect(activate).toHaveBeenCalledWith('debate', 'last', expect.anything());
-  });
-
-  it('a tap on the ACTIVE tool, on an instance, goes to its collection (the touch equivalent)', () => {
-    navHistory.push(DEBATE);
-    mockTaxonomyStore.activeTab = 'debate';
-    renderWithTopic(<BottomNav />);
-    fireEvent.click(screen.getByRole('button', { name: /Debate/ }), { detail: 1 }); // a pointer click (detail 0 is a keyboard click)
-    expect(activate).toHaveBeenCalledWith('debate', 'collection', expect.anything());
-    expect(activate).not.toHaveBeenCalledWith('debate', 'last', expect.anything());
-  });
-
-  it('a tap on the active tool on its collection does the ordinary click (a no-op in activateTool)', () => {
-    navHistory.push(CHAT_LIST);
-    renderWithTopic(<BottomNav />);
-    fireEvent.click(screen.getByRole('button', { name: /Chat/ }));
-    expect(activate).toHaveBeenCalledWith('chat', 'last', expect.anything());
-  });
-
-  it('carries the same tooltip as the rail for a remembered instance', () => {
-    seedDebateRemembered();
-    renderWithTopic(<BottomNav />);
-    expect(screen.getByRole('button', { name: /Debate/ })).toHaveAttribute('title', 'Debate: back to Pause on frontier AI. Double-click for the list.');
-  });
-});
-
 describe('the More menu', () => {
-  // Debate and Chat are in the bottom nav while the debate context is active: the More sheet lists them on a phone from another tool.
   beforeEach(() => { mockBreakpoint.value = 'phone'; mockTaxonomyStore.activeTab = 'accelerationist'; });
 
   it('a tool row goes to the last state and the menu closes', () => {

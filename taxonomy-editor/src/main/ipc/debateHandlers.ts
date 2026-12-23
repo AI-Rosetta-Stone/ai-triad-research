@@ -45,13 +45,15 @@ import type * as PromptsModule from '../../../../lib/debate/prompts.js';
 import { VALID_POV, NodeId } from '../ipcSchemas.js';
 import { assertSafeId } from '../../../../lib/electron-shared/safeId.js';
 import { trustedHandle } from './trustedHandle.js';
+import type { TopicContext } from '../../../../lib/topic/index.js';
 
 /** t/2471: `stripRestorePoint` for a value that may not be an object (a bad payload is the handler's own problem, not a throw here). */
 function withoutRestorePoint(session: unknown): unknown {
   return session !== null && typeof session === 'object' ? stripRestorePoint(session) : session;
 }
 
-export function registerDebateHandlers(): void {
+/** @param ctx The topic these handlers serve (t/2778, PA t/2778#33): an export reads the debate with its camps. */
+export function registerDebateHandlers(ctx: TopicContext): void {
   // ── Debate session handlers ────────────────────────────
   trustedHandle('list-debate-sessions', () => {
     return listDebateSessions();
@@ -62,7 +64,7 @@ export function registerDebateHandlers(): void {
   });
 
   trustedHandle('save-debate-session', async (_event, session: unknown, caller: string) => {
-    await saveDebateSession(session, caller);
+    await saveDebateSession(session, caller, ctx); // t/2778: the harvest on save serves the topic these handlers were registered with
   });
 
   trustedHandle('delete-debate-session', (_event, id: string) => {
@@ -189,6 +191,7 @@ export function registerDebateHandlers(): void {
   trustedHandle('export-debate-to-file', async (event, sessionIn: unknown, format?: string, exportOptions?: { includeTaxonomyRefs?: boolean; includeReasoning?: boolean }) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win) return { cancelled: true };
+    const options = { ...exportOptions, camps: ctx }; // t/2778: the camps are the registered topic's, never the renderer's
     // t/2471: the restore point holds the DELETED text and never leaves in an export, in any format: strip it once, before any format reads the session.
     const session = withoutRestorePoint(sessionIn);
 
@@ -234,25 +237,25 @@ export function registerDebateHandlers(): void {
 
     switch (ext) {
       case 'md': {
-        const md = debateToMarkdown(debate, exportOptions);
+        const md = debateToMarkdown(debate, options);
         fs.writeFileSync(filePath, md, 'utf-8');
         break;
       }
       case 'txt': {
-        const txt = debateToText(debate, exportOptions);
+        const txt = debateToText(debate, options);
         fs.writeFileSync(filePath, txt, 'utf-8');
         break;
       }
       case 'pdf': {
-        const pdfBuffer = await debateToPdf(debate, exportOptions);
+        const pdfBuffer = await debateToPdf(debate, options);
         fs.writeFileSync(filePath, pdfBuffer);
         break;
       }
       case 'zip': {
         const zipBytes = await debateToPackage(debate, {
-          ...exportOptions,
+          ...options,
           generatePdf: async (s) => {
-            const buf = await debateToPdf(s, exportOptions);
+            const buf = await debateToPdf(s, options);
             return new Uint8Array(buf);
           },
         });

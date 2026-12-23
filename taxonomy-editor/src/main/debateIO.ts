@@ -17,6 +17,7 @@ import { normalizeDebateOrigin } from '../../../lib/debate/types/session.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { loadGlossaryFile, saveGlossaryFile } from './debateGlossaryIO.js';
 import type { LoadedDebateGlossary, SavedDebateGlossary } from './debateGlossaryTypes.js';
+import type { CampSlice } from '../../../lib/debate/campSlice.js';
 
 const DEBATES_DIR = resolveDataPath('debates');
 const INDEX_PATH = path.join(DEBATES_DIR, '.debate-index.json');
@@ -339,9 +340,10 @@ function readStoredDebateSync(filePath: string, onUnreadable: 'copy-aside' | 're
  * them, so a save of an old in-memory copy can neither erase nor set them. There is no flag to turn that off. Main's own passes write those fields
  * through saveServerOwnedFields, which no IPC save channel can reach.
  */
-export async function saveDebateSession(session: unknown, caller: string): Promise<void> {
+/** @param topic The topic the save is registered with (t/2778, PA ruling t/2778#68): the harvest on save writes the built-in AI topic's files only. */
+export async function saveDebateSession(session: unknown, caller: string, topic: CampSlice): Promise<void> {
   const id = (session as { id?: unknown } | null)?.id;
-  await saveLocked(id, caller, (stored) => keepStoredServerOwnedFields(session, stored));
+  await saveLocked(id, caller, topic, (stored) => keepStoredServerOwnedFields(session, stored));
 }
 
 /**
@@ -364,10 +366,11 @@ function serverOwnedFieldBlocksWrite(stored: Record<string, unknown>, field: str
  * pass: a record of the same pass that appeared while it ran wins; the other pass's fields do not block it), apart from the one retry of serverOwnedFieldBlocksWrite. Answers true when it wrote, false when it left the debate alone; an unknown debate rejects.
  * Not registered on any IPC channel: keep it that way (debateIO.test.ts pins it).
  */
-export async function saveServerOwnedFields(debateId: string, fields: Record<string, unknown>, caller: string): Promise<boolean> {
+/** @param topic The topic the save is registered with (t/2778): the harvest on save writes the built-in AI topic's files only. */
+export async function saveServerOwnedFields(debateId: string, fields: Record<string, unknown>, caller: string, topic: CampSlice): Promise<boolean> {
   const bad = Object.keys(fields).filter(k => !(SERVER_OWNED_DEBATE_FIELDS as readonly string[]).includes(k));
   if (bad.length > 0) throw new Error(`saveServerOwnedFields: ${bad.join(', ')} is not a server-owned debate field`);
-  return await saveLocked(debateId, caller, (stored) => {
+  return await saveLocked(debateId, caller, topic, (stored) => {
     if (stored === null || typeof stored !== 'object') throw new Error(`Debate session not found: ${debateId}`);
     const blocked = Object.keys(fields).some(f => serverOwnedFieldBlocksWrite(stored as Record<string, unknown>, f));
     return blocked ? null : { ...(stored as Record<string, unknown>), ...fields };
@@ -375,7 +378,7 @@ export async function saveServerOwnedFields(debateId: string, fields: Record<str
 }
 
 /** Writes the debate `compose(stored)` returns under the per-id write lock; `compose` returning null leaves the debate alone. Answers whether it wrote. */
-async function saveLocked(rawId: unknown, caller: string, compose: (stored: unknown) => unknown, onUnreadable: 'copy-aside' | 'refuse' = 'copy-aside'): Promise<boolean> {
+async function saveLocked(rawId: unknown, caller: string, topic: CampSlice, compose: (stored: unknown) => unknown, onUnreadable: 'copy-aside' | 'refuse' = 'copy-aside'): Promise<boolean> {
   ensureDebatesDir();
   if (!rawId || typeof rawId !== 'string') {
     throw new Error('Cannot save debate session: missing or invalid ID');
@@ -451,7 +454,7 @@ async function saveLocked(rawId: unknown, caller: string, compose: (stored: unkn
     setImmediate(() => {
       if (process.env.HARVEST_DEBATE_TESTED_ON_SAVE !== '1') return;
       try {
-        harvestDebateTestedForSession(_session as HarvestableSession, PROJECT_ROOT);
+        harvestDebateTestedForSession(_session as HarvestableSession, PROJECT_ROOT, topic);
       } catch (err) {
         getGlobalRecorder()?.record({
           type: 'system.error', component: 'debateIO', level: 'warn',

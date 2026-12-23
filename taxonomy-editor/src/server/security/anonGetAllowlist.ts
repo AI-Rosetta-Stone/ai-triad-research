@@ -35,6 +35,7 @@ export interface AnonGetEntry {
 /** Every non-public GET route, by its router pattern. Keep in route-table order of feature, not alphabetical. */
 export const ANON_GET_ROUTES: Readonly<Record<string, AnonGetEntry>> = {
   // ── shared: taxonomy and corpus ──
+  '/api/topic/page-copy': { class: 'shared', why: 'the request topic page-copy wording slots (registry mark pageCopy exactly true; no readers, root or other manifest field); a closed topic is refused by the topic readers gate before the handler, cache rule as /api/topic (t/2868)' },
   '/api/documents/:docId/evidence': { class: 'shared', why: 'document evidence for anonymous readers: capped and rate-limited in routes/documentEvidence.ts (t/1440, phase 3)' },
   '/api/taxonomy/:pov': { class: 'shared', why: 'core taxonomy (t/574#3 §1)' },
   '/api/taxonomy/synthetic/:pov': { class: 'shared', why: 'synthetic phrases panel' },

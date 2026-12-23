@@ -13,6 +13,7 @@ import type {
 } from './types.js';
 import type { CampSlice } from './campSlice.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: only its id, so the legacy speaker aliases apply to the built-in AI topic alone (PA t/2778#9 Q4, #88)
 
 // ── Helper types for inputs ──────────────────────────────────────────
 
@@ -33,13 +34,6 @@ export interface ContextManifestEntry {
 }
 
 // ── Internal constants ───────────────────────────────────────────────
-
-/** Map POV labels to SpeakerId speaker names. */
-const POV_TO_SPEAKER: Record<string, string> = {
-  accelerationist: 'accelerationist',
-  safetyist: 'safetyist',
-  skeptic: 'skeptic',
-};
 
 /** Map SpeakerId speaker names back to POV labels. */
 const SPEAKER_TO_POV: Record<string, string> = {
@@ -131,7 +125,7 @@ function computePovCoverage(
   contextManifests: ContextManifestEntry[],
   transcript: TranscriptEntry[],
 ): PovCoverage {
-  const speaker = POV_TO_SPEAKER[pov] ?? pov;
+  const speaker = pov;   // t/2778: a camp's debater speaks under its camp key
   const povManifests = contextManifests.filter(m => m.pov === pov);
 
   // Collect unique node IDs across all manifests for this POV
@@ -210,7 +204,7 @@ function computeBdiBalance(
   anNodes: ArgumentNetworkNode[],
   referencedNodeIds: Set<string>,
 ): BdiBalance {
-  const speaker = POV_TO_SPEAKER[pov] ?? pov;
+  const speaker = pov;   // t/2778: a camp's debater speaks under its camp key
 
   // Count taxonomy nodes per BDI category
   const catNodeCount: Record<string, number> = { Beliefs: 0, Desires: 0, Intentions: 0 };
@@ -286,26 +280,26 @@ function deriveBdiFromAnNode(node: ArgumentNetworkNode): string {
 // ── Unmapped Arguments computation ───────────────────────────────────
 
 /**
- * The camp a speaker argues for (t/2778). With the topic's camps: the speaker when it is one of them, or the camp a legacy
- * alias names when that camp is one of them; else ''. With none: the built-in AI map, aliases included, as before.
+ * The camp a speaker argues for (t/2778): the speaker when it is one of the topic's camps; on the built-in AI topic only (chosen by id,
+ * never by key match: PA t/2778#9 Q4, #88), the camp a legacy alias names; else ''.
  */
-function speakerCampOf(speaker: string, camps: CampSlice | undefined): string {
-  if (!camps) return SPEAKER_TO_POV[speaker] ?? '';
+function speakerCampOf(speaker: string, camps: CampSlice): string {
   if (camps.campKeys.includes(speaker)) return speaker;
+  if (camps.id !== BUILTIN_AI_CONTEXT.id) return '';
   const alias = SPEAKER_TO_POV[speaker] ?? '';
   return camps.campKeys.includes(alias) ? alias : '';
 }
 
-/** One WARN per run naming the speakers that the built-in AI fallback could not place (t/2778); 'user' is never a camp. */
-function warnUnplacedSpeakers(speakers: Set<string>): void {
+/** One WARN per run naming the speakers the topic's camps cannot place (t/2778); 'user' is never a camp. */
+function warnUnplacedSpeakers(speakers: Set<string>, camps: CampSlice): void {
   if (speakers.size === 0) return;
-  getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Taxonomy gap analysis (computeUnmappedArguments): no topic camps were passed, so ${speakers.size} speaker(s) that are not built-in AI camps are classified against the AI camp prefixes (WARN: fallback to the built-in AI camps)`, data: { speakers: [...speakers] } });
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Taxonomy gap analysis (computeUnmappedArguments): ${speakers.size} speaker(s) are not camps of topic "${camps.id}", so every camp prefix counts as another camp's for them; the debate may have been read under the wrong topic`, data: { speakers: [...speakers], topic: camps.id } });
 }
 
 function computeUnmappedArguments(
   anNodes: ArgumentNetworkNode[],
   allTaxonomyNodeIds: Set<string>,
-  camps?: CampSlice,
+  camps: CampSlice,
 ): UnmappedArgument[] {
   const unmapped: UnmappedArgument[] = [];
   const unplaced = new Set<string>();
@@ -319,7 +313,7 @@ function computeUnmappedArguments(
 
     // Determine gap type
     const speakerPov = speakerCampOf(node.speaker, camps);
-    if (!camps && !speakerPov && node.speaker !== 'user') unplaced.add(node.speaker);
+    if (!speakerPov && node.speaker !== 'user') unplaced.add(node.speaker);
     const gapType = classifyGapType(node, speakerPov, allTaxonomyNodeIds, camps);
 
     unmapped.push({
@@ -330,33 +324,21 @@ function computeUnmappedArguments(
     });
   }
 
-  warnUnplacedSpeakers(unplaced);
+  warnUnplacedSpeakers(unplaced, camps);
   return unmapped;
 }
 
-/** The built-in AI camps' id prefixes, the path taken when no topic camps are passed (t/2778). */
-function legacyPrefixOf(pov: string): string {
-  // POV namespace prefixes: acc-, saf-, skp-
-  if (pov === 'accelerationist') return 'acc-';
-  if (pov === 'safetyist') return 'saf-';
-  if (pov === 'skeptic') return 'skp-';
-  return '';
-}
 
 /** Classify the gap type for an unmapped AN node. */
 function classifyGapType(
   node: ArgumentNetworkNode,
   speakerPov: string,
   allTaxonomyNodeIds: Set<string>,
-  camps?: CampSlice,
+  camps: CampSlice,
 ): 'cross_cutting' | 'novel_argument' | 'refinement_needed' {
   // Check if the node text or ID references another POV's namespace
-  const otherPovPrefixes = camps
-    ? camps.camps.filter(c => c.key !== speakerPov).map(c => c.nodePrefix.toLowerCase())
-    : Object.entries(POV_TO_SPEAKER)
-      .filter(([pov]) => pov !== speakerPov)
-      .map(([pov]) => legacyPrefixOf(pov))
-      .filter(Boolean);
+  // POV namespace prefixes: the other camps' (acc-, saf-, skp- on the built-in AI topic)
+  const otherPovPrefixes = camps.camps.filter(c => c.key !== speakerPov).map(c => c.nodePrefix.toLowerCase());
 
   // Check if any part of the node text mentions concepts from other POV namespaces
   const textLower = node.text.toLowerCase();
@@ -416,7 +398,7 @@ function computeCrossPovGaps(
           const positions = disagreement.positions ?? [];
           const povInvolved = positions.some(p => {
             const speaker = p.pover ?? p.pov ?? '';
-            return speaker === pov || speaker === (POV_TO_SPEAKER[pov] ?? '');
+            return speaker === pov;   // t/2778: an unnamed position involves no camp, on every topic (Debate Engine p/396#191)
           });
 
           // Only flag gaps for POVs that are involved in or affected by the disagreement
@@ -520,7 +502,7 @@ export function computeTaxonomyGapAnalysis(
   anNodes: ArgumentNetworkNode[],
   taxonomyNodes: Record<string, TaxonomyNode[]>,
   contextManifests: ContextManifestEntry[],
-  camps?: CampSlice,
+  camps: CampSlice,
 ): TaxonomyGapAnalysis {
   const povs = Object.keys(taxonomyNodes);
 
@@ -538,7 +520,7 @@ export function computeTaxonomyGapAnalysis(
   // Build a global set of referenced node IDs per POV (for BDI balance)
   const referencedByPov: Record<string, Set<string>> = {};
   for (const pov of povs) {
-    const speaker = POV_TO_SPEAKER[pov] ?? pov;
+    const speaker = pov;   // t/2778: a camp's debater speaks under its camp key
     const povManifests = contextManifests.filter(m => m.pov === pov);
     const refs = new Set<string>();
     for (const m of povManifests) {

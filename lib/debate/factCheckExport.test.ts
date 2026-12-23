@@ -9,6 +9,7 @@ import { debateToText, debateToMarkdown, debateToHtml, type ExportableDebateSess
 import { formatDebateMarkdown } from './formatters.js';
 import type { DebateSession } from './types.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the export takes the topic's camps (condition 1)
 // A new app entry (after t/766): content is the claim and explanation only.
 const newEntry = {
   id: 'f1', timestamp: 't', type: 'fact-check', speaker: 'system', taxonomy_refs: [],
@@ -108,17 +109,17 @@ const session = (entries: unknown[]) => ({
 
 describe('exports carry the verdict once (t/771 regression)', () => {
   it('debateToText and debateToMarkdown: a new entry has its verdict', () => {
-    expect(debateToText(exportable([newEntry]))).toContain('Fact check: Partly accurate');
-    expect(debateToMarkdown(exportable([newEntry]))).toContain('**Fact check: Partly accurate**');
+    expect(debateToText(exportable([newEntry]), { camps: BUILTIN_AI_CONTEXT })).toContain('Fact check: Partly accurate');
+    expect(debateToMarkdown(exportable([newEntry]), { camps: BUILTIN_AI_CONTEXT })).toContain('**Fact check: Partly accurate**');
   });
 
   it('debateToHtml (what the PDF export prints) has the verdict', () => {
-    expect(debateToHtml(exportable([newEntry]))).toMatch(/<strong>Fact check: Partly accurate<\/strong>/);
+    expect(debateToHtml(exportable([newEntry]), { camps: BUILTIN_AI_CONTEXT })).toMatch(/<strong>Fact check: Partly accurate<\/strong>/);
   });
 
   it('debateToText and debateToMarkdown: an old entry and an engine entry have it exactly once', () => {
-    const text = debateToText(exportable([oldEntry, engineEntry]));
-    const md = debateToMarkdown(exportable([oldEntry, engineEntry]));
+    const text = debateToText(exportable([oldEntry, engineEntry]), { camps: BUILTIN_AI_CONTEXT });
+    const md = debateToMarkdown(exportable([oldEntry, engineEntry]), { camps: BUILTIN_AI_CONTEXT });
     for (const out of [text, md]) {
       expect(count(out.toLowerCase(), 'fact check: supported')).toBe(1);
       expect(count(out, 'false')).toBe(1);
@@ -126,7 +127,7 @@ describe('exports carry the verdict once (t/771 regression)', () => {
   });
 
   it('formatDebateMarkdown: labels from metadata, once each', () => {
-    const out = formatDebateMarkdown(session([newEntry, oldEntry, engineEntry]));
+    const out = formatDebateMarkdown(session([newEntry, oldEntry, engineEntry]), BUILTIN_AI_CONTEXT);
     expect(out).toContain('- **Partly accurate** _[user]_: Overstated. Women hold 29%');
     expect(out).toContain('- **Supported** _[user]_: Confirmed by the report.');
     expect(out).toContain('- **False** _[auto]_: Claim AN-3: The report says the opposite.');

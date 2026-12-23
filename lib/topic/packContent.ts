@@ -36,7 +36,7 @@ async function readJson(reader: TopicReader, topicId: string, packPath: string, 
 }
 
 export async function readPackContent(reader: TopicReader, manifest: TopicManifest, ref: string, warn: Warn): Promise<PackContent> {
-  const facts = { campKeys: manifest.camps.map((c) => c.key), prefixes: manifest.camps.map((c) => c.prefix) };
+  const facts = { campKeys: manifest.camps.map((c) => c.key), prefixes: manifest.camps.map((c) => c.prefix), variants: Object.fromEntries(manifest.camps.map((c) => [c.key, c.variants.map((v) => v.id)])) };
   const texts: string[] = [];
   let wording: TopicContent['wording'];
   let intro: TopicContent['intro'];

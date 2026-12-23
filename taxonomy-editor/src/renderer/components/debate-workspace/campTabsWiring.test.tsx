@@ -3,7 +3,7 @@
 
 // t/2642 (Quality on #7942): the two camp tab strips call useKeepTabInView with their own tab base id and the selected camp; removing either call site left every other test green.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 
@@ -18,6 +18,11 @@ import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { resetWhyLookup } from './whyGrounding';
 
+import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
+
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const entry = (id: string, speaker: string, refs: [string, string][]): TranscriptEntry =>
   ({ id, timestamp: 't', type: 'statement', speaker, content: 'x', taxonomy_refs: refs.map(([node_id, relevance]) => ({ node_id, relevance })) }) as unknown as TranscriptEntry;
@@ -25,7 +30,7 @@ const transcript = [entry('e0', 'accelerationist', [['acc-beliefs-001', 'r']]), 
 const TAXONOMY: Record<string, unknown> = {
   accelerationist: { nodes: [{ id: 'acc-beliefs-001', label: 'Acc belief' }] }, safetyist: { nodes: [{ id: 'saf-desires-026', label: 'Saf desire' }] }, skeptic: { nodes: [] }, situations: { nodes: [] },
 };
-const view = (argumentNetwork?: unknown) => buildSynthesisView({
+const view = (argumentNetwork?: unknown) => buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
   synthesis: { topic_resolution: { restated_question: 'Q?', where_it_landed: 'L.' }, areas_of_agreement: [], areas_of_disagreement: [], preferences: [], cruxes: [], unresolved_questions: [] },
   debaters: CAMPS, argumentNetwork: argumentNetwork as never,
 });

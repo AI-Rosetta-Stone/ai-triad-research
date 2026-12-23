@@ -5,6 +5,7 @@
 // the committed JSON files. Ruling t/2740#9: reading is tolerant, checking is strict, the wording file is not in the public form, limits hold the AI values.
 
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -16,7 +17,8 @@ import { parseIgnoringUnknownKeys } from './ignoreUnknown.js';
 import { generateIntroJsonSchema, generateWordingJsonSchema } from './jsonSchema.js';
 import type { TopicReader } from './reader.js';
 
-const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const here = (p: string): string => path.resolve(HERE, p);
 const json = (p: string): unknown => JSON.parse(readFileSync(here(p), 'utf8'));
 const PACK_A = '__fixtures__/two-pack/pack-a';
 const manifestA = (): unknown => json(`${PACK_A}/topic.json`);
@@ -32,8 +34,8 @@ describe('the wording registry', () => {
   });
   it('pins the slot ids', () => {
     expect([...WORDING_SLOT_IDS].sort()).toEqual([
-      'audienceDeltas', 'campClassificationGuidance', 'campVoice', 'claimAttributionExamples', 'cruxExamples', 'domainVocabulary',
-      'explainerExamples', 'reflectionDescriptionExample', 'reframingMetaphors', 'steelmanVocabulary', 'topicStructureExamples', 'workedExamples',
+      'audienceDeltas', 'campBlock', 'campClassificationGuidance', 'campVoice', 'claimAttributionExamples', 'cruxExamples', 'domainVocabulary',
+      'explainerExamples', 'perspectiveProfiles', 'reflectionDescriptionExample', 'reframingMetaphors', 'steelmanVocabulary', 'topicStructureExamples', 'workedExamples',
     ]);
   });
   it('the committed generated files equal what the code generates', () => {
@@ -245,9 +247,16 @@ describe('t/2781: tolerant reads strip unknown keys, flags, steelmanVocabulary, 
     }
     expect(readWording({ wordingFormat: 1, slots: {} }, facts).warnings).toEqual([]);
   });
-  it('promptInput is on every registry entry; only explainerExamples and steelmanVocabulary are false; slots.json carries it', () => {
+  it('promptInput is on every registry entry; only explainerExamples, perspectiveProfiles and steelmanVocabulary are false; slots.json carries it', () => {
     for (const s of WORDING_SLOTS) expect(typeof s.promptInput).toBe('boolean');
-    expect(WORDING_SLOTS.filter((s) => !s.promptInput).map((s) => s.id).sort()).toEqual(['explainerExamples', 'steelmanVocabulary']);
+    expect(WORDING_SLOTS.filter((s) => !s.promptInput).map((s) => s.id).sort()).toEqual(['explainerExamples', 'perspectiveProfiles', 'steelmanVocabulary']);
+  });
+  it('two marks (t/2869): a new slot forces a choice about page copy and about never being authored', () => {
+    expect(WORDING_SLOTS.filter((s) => s.pageCopy).map((s) => s.id).sort()).toEqual(['explainerExamples', 'perspectiveProfiles']);
+    expect(WORDING_SLOTS.filter((s) => s.neverAuthored).map((s) => s.id)).toEqual(['campBlock']);
+    const emitted = (wordingSlotsJson() as { slots: { id: string; pageCopy?: boolean; neverAuthored?: boolean }[] }).slots;
+    expect(emitted.filter((s) => s.pageCopy).map((s) => s.id).sort()).toEqual(['explainerExamples', 'perspectiveProfiles']);
+    expect(emitted.filter((s) => s.neverAuthored).map((s) => s.id)).toEqual(['campBlock']);
     for (const s of (wordingSlotsJson() as { slots: Record<string, unknown>[] }).slots) expect(s).toHaveProperty('promptInput');
   });
   it('steelmanVocabulary is a partial camp-keyed list: a subset of camps passes, an unknown camp or an over-limit entry does not', () => {
@@ -280,5 +289,58 @@ describe('t/2781: tolerant reads strip unknown keys, flags, steelmanVocabulary, 
     expect(warns).toHaveLength(1);
     expect(warns[0]).toMatch(/futureTop/);
     expect(() => parsePublicTopic({ ...newer, name: '' })).toThrow();
+  });
+});
+
+describe('campBlock (t/2787, PowerShell t/2744)', () => {
+  const wordingOf = (slots: Record<string, unknown>) => ({ wordingFormat: 1, slots });
+  it('is a prompt-input slot, partial over the closed prompt ids, derived from the manifest when absent', () => {
+    const meta = WORDING_SLOTS.find((m) => m.id === 'campBlock');
+    expect(meta).toMatchObject({ kind: 'byKey', partial: true, promptInput: true, ifAbsent: 'derived' });
+  });
+  it('accepts a subset of its prompt ids and refuses an id outside the list (strict), and reads an unknown id away (tolerant)', () => {
+    expect(checkWording(wordingOf({ campBlock: { 'graph-query': '- block' } }), facts)).toEqual([]);
+    expect(checkWording(wordingOf({ campBlock: { 'no-such-prompt': 'x' } }), facts).length).toBeGreaterThan(0);
+    const r = readWording(wordingOf({ campBlock: { 'graph-query': '- block', 'no-such-prompt': 'x' } }), facts);
+    expect(r.slots.campBlock).toEqual({ 'graph-query': '- block' });
+    expect(r.warnings).toHaveLength(1);
+  });
+});
+
+describe('compatNames answers only own keys', () => {
+  it('an inherited name is not a record id, on the whole and the page context', () => {
+    const page = createPageTopicContext('ai-policy', toPublicTopic(BUILTIN_AI_CONTEXT));
+    for (const bad of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+      expect(BUILTIN_AI_CONTEXT.compatNames(bad as never), bad).toBeUndefined();
+      expect(page.compatNames(bad as never), bad).toBeUndefined();
+    }
+  });
+});
+
+describe('the perspectiveProfiles slot (t/2758 b)', () => {
+  const profile = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    summary: 'They want the work to go faster.', howTheyArgueLine: 'By pointing at what slowness costs.', whoTheyAre: 'Builders.', whatTheyCareAbout: 'Progress.',
+    howTheyArgue: 'With examples.', howTheyMightPutIt: 'Why wait?', popoverSummary: 'Builders.', honesty: 'A sketch, not a person.',
+    whatTheyWillNotDo: ['a', 'b', 'c', 'd'], whereTheyCanShift: ['x', 'y', 'z'], ...over,
+  });
+  const allCamps = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ builder: profile(over), steward: profile(), witness: profile() });
+  const file = (profiles: unknown) => ({ wordingFormat: 1, slots: { perspectiveProfiles: profiles } });
+
+  it('passes for every camp, and reads tolerantly as absent when a camp is missing or the list length is wrong', () => {
+    expect(checkWording(file(allCamps()), facts)).toEqual([]);
+    expect(checkWording(file({ builder: profile() }), facts)).not.toEqual([]);
+    expect(checkWording(file(allCamps({ whatTheyWillNotDo: ['a', 'b', 'c'] })), facts)).not.toEqual([]);
+    expect(readWording(file({ builder: profile() }), facts).slots.perspectiveProfiles).toBeUndefined();
+  });
+  it('holds the word caps (summary 40 words) and refuses an unknown profile field', () => {
+    const long = Array.from({ length: 41 }, () => 'w').join(' ');
+    expect(checkWording(file(allCamps({ summary: long })), facts).map((i) => i.message).join(' ')).toContain('summary is over 40 words');
+    expect(checkWording(file(allCamps({ extra: 'x' })), facts)).not.toEqual([]);
+  });
+  it('a variant must be one the manifest declares for that camp (only checked when the facts carry variants)', () => {
+    const withVariant = file({ ...allCamps(), builder: { ...profile(), variants: { fast: profile() } } });
+    expect(checkWording(withVariant, facts)).toEqual([]);
+    expect(checkWording(withVariant, { ...facts, variants: { builder: ['fast'], steward: [], witness: [] } })).toEqual([]);
+    expect(checkWording(withVariant, { ...facts, variants: { builder: [], steward: [], witness: [] } }).map((i) => i.message).join(' ')).toContain('does not declare');
   });
 });

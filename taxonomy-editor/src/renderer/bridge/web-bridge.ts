@@ -15,7 +15,9 @@ import { submitAskToCommunityRest } from './communityAskSubmit';
 import { createTaxonomyVersions } from './taxonomyVersions';
 import { exportInquiryToFileWeb } from './inquiryExportWeb';
 import { instrumentBridge } from './instrumentBridge'; import { makeCancellationError } from './cancellation';
+import { parseRetryAfterS, rethrowIfRateLimited } from './retryAfter';
 import { ActionableError } from '@lib/debate/errors';
+import { briefExportOptions } from './webExportCamps'; // t/2778: the web export's camps check
 import { desktopOnlyError } from './desktopOnly';
 import { withTopicRefusal } from './topicRouteRefusal';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -219,10 +221,11 @@ async function isAnonymous(): Promise<boolean> {
 async function assertGetOk(path: string, res: Response): Promise<void> {
   if (!res.ok) {
     const text = await res.text();
-    throwHttpError(res.status, new ActionableError({
+    const retryAfterS = res.status === 429 ? parseRetryAfterS(res.headers.get('retry-after')) : undefined; // t/2906: a per-caller limit says when to ask again
+    throwHttpError(res.status, Object.assign(new ActionableError({
       goal: 'Fetch data from server', problem: `GET ${path} failed with HTTP ${res.status}: ${text}`, location: 'web-bridge.get',
       nextSteps: nextStepsForStatus(res.status, text),
-    }));
+    }), retryAfterS === undefined ? {} : { retryAfterS }));
   }
   const ct = res.headers.get('content-type') || '';
   if (ct.includes('text/html')) {
@@ -771,7 +774,7 @@ const rawApi: AppAPI = {
   loadSnapshot: (sourceId) => snapshotOrSignIn(get(`/api/snapshots/${encodeURIComponent(sourceId)}`), bridgeWarn('loadSnapshot failed', null)), // t/678: sign-in refusal → prompt
   // t/1513: the hosted server never fetches a user-supplied URL (HLD 2.6 option a): no Ollama server selection on the web build.
   listOllamaModels: async () => ({ models: [], error: 'Choosing an Ollama server is available in the desktop app only.' }),
-  getSourceCard: (docId) => get(`/api/source-card/${encodeURIComponent(docId)}`).then(r => r as SourceCardAnswer).catch(bridgeWarn('getSourceCard failed', { available: false } as SourceCardAnswer)), // t/2402
+  getSourceCard: (docId) => get(`/api/source-card/${encodeURIComponent(docId)}`).then(r => r as SourceCardAnswer).catch((err: unknown) => { rethrowIfRateLimited(err); return bridgeWarn('getSourceCard failed', { available: false } as SourceCardAnswer)(err); }), // t/2402, t/2906
   resolveSourceDocument: (docId) => get(`/api/source-documents/${encodeURIComponent(docId)}`).then(r => r as SourceDocumentResolution).catch(bridgeWarn('resolveSourceDocument failed', { available: false, type: null })),
 
   // Data management
@@ -1076,18 +1079,18 @@ const rawApi: AppAPI = {
 
     switch (format) {
       case 'markdown':
-        content = debateToMarkdown(debate, exportOptions);
+        content = debateToMarkdown(debate, briefExportOptions(format, exportOptions));
         mimeType = 'text/markdown';
         ext = 'md';
         break;
       case 'text':
-        content = debateToText(debate, exportOptions);
+        content = debateToText(debate, briefExportOptions(format, exportOptions));
         mimeType = 'text/plain';
         ext = 'txt';
         break;
       case 'pdf': {
         // Open styled HTML in a new tab and trigger browser print dialog
-        const html = debateToHtml(debate, exportOptions);
+        const html = debateToHtml(debate, briefExportOptions(format, exportOptions));
         const printWindow = window.open('', '_blank');
         if (printWindow) {
           printWindow.document.write(html);
@@ -1098,7 +1101,7 @@ const rawApi: AppAPI = {
       }
       case 'package': {
         // ZIP package — no PDF generator in browser, so HTML fallback is included
-        const zipBytes = await debateToPackage(debate, exportOptions);
+        const zipBytes = await debateToPackage(debate, briefExportOptions(format, exportOptions));
         const filename = debateExportFilename(debate.title, 'zip');
         const blob = new Blob([zipBytes.buffer as ArrayBuffer], { type: 'application/zip' });
         const a = document.createElement('a');

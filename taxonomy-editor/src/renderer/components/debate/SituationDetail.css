@@ -80,16 +80,8 @@
   line-height: 1.45;
 }
 
-.situation-detail-steelman-acc {
-  color: var(--color-acc);
-}
-
-.situation-detail-steelman-saf {
-  color: var(--color-saf);
-}
-
-.situation-detail-steelman-skp {
-  color: var(--color-skp);
+.situation-detail-steelman-camp {
+  color: var(--camp-name);
 }
 
 .situation-detail-bdi-view {

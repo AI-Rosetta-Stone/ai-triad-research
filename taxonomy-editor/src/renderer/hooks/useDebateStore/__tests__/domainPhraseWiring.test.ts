@@ -65,7 +65,7 @@ describe('debatePhaseSlice builds every TurnPipelineInput with the domain phrase
     expect(literals.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('every one reads documentTopic().domainPhrase at call time', () => {
-    for (const body of literals) expect(body, body.slice(0, 80)).toContain('domainPhrase: documentTopic().domainPhrase');
+  it('every one reads storeTopic().domainPhrase at call time (t/2778: the debate store topic accessor)', () => {
+    for (const body of literals) expect(body, body.slice(0, 80)).toContain('domainPhrase: storeTopic().domainPhrase');
   });
 });

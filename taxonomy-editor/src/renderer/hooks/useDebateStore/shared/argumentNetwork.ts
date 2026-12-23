@@ -25,6 +25,9 @@ import { trace, newCallId, TraceEventName } from '../../../lib/trace';
 import { factCheckToBaseStrength } from '@lib/debate/argumentNetwork';
 import { normalizeSteelmanTarget, steelmanVerdict } from '@lib/debate/steelman';
 import { validateFactCheckResult } from '@lib/debate/factCheckValidator';
+import { storeTopic } from './storeTopic'; // t/2778: the fact-check finding's camp prefixes, read at call time
+import { selectPriorClaims } from '@lib/debate/claimExtractionPipeline/priorClaimsSelector';
+import { loadProvisionalWeights } from '@lib/debate/phaseTransitions';
 import { evaluateLookaheadPerClaim, buildClaimAnalysis } from '@lib/debate/lookaheadGate';
 import type { LookaheadDiagnostics, LookaheadGateResult, ClaimAnalysis, PerClaimResult } from '@lib/debate/lookaheadGate';
 import { triggerManualDump } from '../../../lib/flightRecorderInit';
@@ -40,6 +43,12 @@ import { skipForAnonymous } from '../../../utils/anonRouteGate';
 import { runPostExtractionAnalytics } from './postExtractionAnalytics';
 
 // ── updateExtractionSummary helpers ──────────────────────────────────────────
+
+/** The debate-level inputs the engine path (lib/debate/claimExtractionPipeline/extract.ts) gives the prompt builders and this path left out (t/2844):
+ *  the audience, the topic and whether this is an opening turn (steelman tags are only meaningful there, t/3759, t/3765). */
+function extractionPromptContext(debate: DebateSession): { audience: string | undefined; topic: string; isOpening: boolean } {
+  return { audience: debate.audience, topic: debate.topic?.final ?? '', isOpening: debate.phase === 'opening' };
+}
 
 function detectPlateau(traces: ClaimExtractionTrace[]): {
   plateauDetected: boolean;
@@ -401,10 +410,11 @@ async function processOneRegenAttempt(
   model: string,
   parsed: ClaimExtractionResult,
 ): Promise<SingleRegenAttemptResult | null> {
+  const promptCtx = extractionPromptContext(debate);
   const isClassifyPath = !!(regenResult.debaterClaims && regenResult.debaterClaims.length > 0);
   const regenPrompt = regenResult.debaterClaims && isClassifyPath
-    ? classifyClaimsPrompt(regenResult.statement, speakerLabel, regenResult.debaterClaims, priorClaims)
-    : extractClaimsPrompt(regenResult.statement, speakerLabel, priorClaims);
+    ? classifyClaimsPrompt(regenResult.statement, speakerLabel, regenResult.debaterClaims, priorClaims, promptCtx.audience, promptCtx.isOpening)
+    : extractClaimsPrompt(regenResult.statement, speakerLabel, priorClaims, promptCtx.audience, promptCtx.topic, promptCtx.isOpening);
   try {
     const { text: regenText } = await debateGenerateText('claim extraction (regenerate)', regenPrompt, model);
     const regenParsed = parseAIJson<{ claims?: typeof parsed.claims }>(regenText);
@@ -827,7 +837,7 @@ export function performFactCheckVerdict(
   // Gate + normalize the auto-verification verdict (t/1828): unsourced
   // `partially_accurate` → `unverifiable`, legacy `verified` → `supported`, so the
   // verdict that reaches factCheckToBaseStrength (and verification_status) is correct.
-  const validated = validateFactCheckResult({ ...vParsed, explanation }, debateId);
+  const validated = validateFactCheckResult({ ...vParsed, explanation }, storeTopic(), debateId); // t/2778: the topic's node ids stay out of a finding
   const verdict = validated.verdict;
   const fcConfidence = vParsed.confidence as string | undefined;
 
@@ -1131,6 +1141,7 @@ function seedExtractionTrace(entryId: string, turnRound: number, speaker: Speake
 
 /** Reads the debate, opens the diagnostics/trace lifecycle and returns the shared run state; null when there is no active debate. */
 function beginExtraction(
+  statement: string,
   entryId: string,
   speaker: SpeakerId,
   debaterClaims: DebaterClaims | undefined,
@@ -1142,7 +1153,9 @@ function beginExtraction(
 
   const model = getConfiguredModel();
   const an = debate.argument_network || { nodes: [], edges: [] };
-  const priorClaims = an.nodes.map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker }));
+  const allPriorClaims = an.nodes.map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker }));
+  // t/2844: the same selector as the engine path (lib/debate/claimExtractionPipeline/extract.ts): the debater's declared targets, the most recent claims, and the few older ones closest to the statement.
+  const priorClaims = selectPriorClaims(allPriorClaims, (debaterClaims ?? []).flatMap(c => c.targets), { statement, olderTopK: loadProvisionalWeights().network?.prior_claims_older_top_k }).claims;
   const speakerLabel = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
 
   const sketchCount = debaterClaims?.length ?? 0;
@@ -1210,9 +1223,10 @@ function finishNoNewNodes(run: ExtractionRun, rejectedCount: number, anCountBefo
 function buildExtractionPrompt(statement: string, run: ExtractionRun, debaterClaims: DebaterClaims | undefined): string {
   // Hybrid approach: if debater supplied claims, use classifyClaimsPrompt (lighter).
   // Otherwise fall back to full extractClaimsPrompt (backward compat with older models).
+  const ctx = extractionPromptContext(run.debate);
   const prompt = hasDebaterClaims(debaterClaims)
-    ? classifyClaimsPrompt(statement, run.speakerLabel, debaterClaims, run.priorClaims)
-    : extractClaimsPrompt(statement, run.speakerLabel, run.priorClaims);
+    ? classifyClaimsPrompt(statement, run.speakerLabel, debaterClaims, run.priorClaims, ctx.audience, ctx.isOpening)
+    : extractClaimsPrompt(statement, run.speakerLabel, run.priorClaims, ctx.audience, ctx.topic, ctx.isOpening);
   run.extractionTrace.prompt_chars = prompt.length;
   run.extractionTrace.prompt_token_estimate = Math.round(prompt.length / 4);
   run.extractionTrace.prompt_hash = hashString(prompt);
@@ -1397,7 +1411,7 @@ export async function extractClaimsAndUpdateAN(
   debaterClaims?: { claim: string; targets: string[] }[],
   regenCallback?: LookaheadRegenCallback,
 ): Promise<void> {
-  const run = beginExtraction(entryId, speaker, debaterClaims, get, set);
+  const run = beginExtraction(statement, entryId, speaker, debaterClaims, get, set);
   if (!run) return;
   const { debate, extractionTrace, commitTrace, sketchCount } = run;
 

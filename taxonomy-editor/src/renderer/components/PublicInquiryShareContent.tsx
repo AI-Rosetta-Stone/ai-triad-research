@@ -15,6 +15,7 @@ import { InquiryTagScope } from './InquiryTagScope';
 import { PublicGroundingSection } from './inquiry/PublicGroundingSection';
 import { InquiryHowSection } from './inquiry/InquiryHowSection';
 import { DirectAnswerBlock, DebatedTopicLine } from './inquiry/DirectAnswer';
+import { PRODUCT_NAME } from '@lib/electron-shared/productName';
 import './PublicInquiryView.css';
 
 /** ADR-001 graceful-empty: a terminal share with no substantive content needs its own
@@ -159,7 +160,7 @@ export function PublicInquiryShareContent({ doc }: { doc: PublicInquiryShare }) 
       )}
 
       <footer className="pov-inquiry-footer">
-        <span className="pov-inquiry-brand">AI Triad Research</span>
+        <span className="pov-inquiry-brand">{PRODUCT_NAME}</span>
       </footer>
     </div>
   );

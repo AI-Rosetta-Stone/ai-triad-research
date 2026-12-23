@@ -5,10 +5,15 @@
 // the decisive crux on a labelled line, one tally strip, and none of the old tiles, strip heading or settle footnote.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, within } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
+
+import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const LONG = 'The debate settled on one point. Everyone agreed on the second. The third is where they part. A fourth sentence adds detail. A fifth sentence closes it.';
@@ -22,7 +27,7 @@ const synthesis = (over: Record<string, unknown> = {}) => ({
   preferences: [{ conflict: 'Does it work?', prevails: 'C1', criterion: 'empirical_evidence', rationale: 'r' }],
   cruxes: [], unresolved_questions: [], ...over,
 });
-const viewOf = (s: unknown = synthesis()) => buildSynthesisView({ synthesis: s, debaters: CAMPS });
+const viewOf = (s: unknown = synthesis()) => buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: s, debaters: CAMPS });
 const card = () => screen.getByRole('region', { name: 'At a glance' });
 /** jsdom has no layout: the text "overflows" its 3 lines when a test says so. */
 const overflow = (on: boolean) => {

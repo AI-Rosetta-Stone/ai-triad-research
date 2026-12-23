@@ -640,6 +640,69 @@ Checked and **not cosine** (excluded): `LINEAGE_THRESHOLD = 0.12` (`topicCritiqu
 
 **Revisit when** t/1243 reports. If EmbeddingGemma 2 is adopted, every row needs the recipe above before the switch lands; if not, the rows stay as stipulated. Nothing here has been re-derived.
 
+## 25. Moderator persona priors (`PERSONA_PRIOR_MODIFIERS`, `DECAY_RATE`; t/2754, t/2754#5, t/2754#7)
+
+`lib/debate/moderator.ts`: per-camp multipliers on a move's intervention threshold, softened by `adaptiveModifier` toward 1.0 as that camp's trigger count for the move grows.
+
+| Camp | Move: prior |
+|---|---|
+| accelerationist | PIN 0.85, PROBE 0.85, COMPRESS 1.15 |
+| safetyist | COMPRESS 0.85, CHALLENGE 1.2, ACKNOWLEDGE 0.85 |
+| skeptic | BALANCE 0.85, PIN 1.3, ACKNOWLEDGE 0.85 |
+| `DECAY_RATE` | 0.15 |
+
+**Provenance: stipulated.** No evidence pointer; no validation; n = 0. The values express a hand-set expectation of each camp's tendencies, not a measured rate. Pinned by `moderatorPersonaTopic.test.ts` and not reopened in t/2754.
+
+**Scope (t/2754, #8257).** The table is the built-in AI topic's only. `getPersonaModifier` applies it only when `topicId` equals the built-in manifest's id (`ai-policy`); a camp key that merely matches (`skeptic`, `safetyist`) in another topic gets 1.0. Other topics have no calibration baseline: with 1.0 the trigger-count path never applies, and their runs are not pooled with AI runs in `convergence_score` windows until they have their own baseline (R-4).
+
+**Reach (observed in code on #8257 at 3f8247949).** `computeEffectiveThreshold`, the only caller, has no production caller, so no live debate reads these priors. `moderator.ts` is not in `behaviourRevisionFiles.ts`; it joins at t/2821's one announced revision change, a hash-only split (AI numerics do not move), so a new revision is not read as a regression.
+
+## 26. Argumentation dry-up exit (t/2848, #8263)
+
+`lib/debate/calibration-config.json` `phase_bounds`: `argumentation_dry_turns` = 2 and `argumentation_dry_max_new_claims` = 1. `evaluateExplorationExit` (`phaseTransitions.ts`) exits argumentation to concluding (`force_active: false`) once the cold start is over and each of the last 2 debater turns has `extraction_status = ok` and `claims_accepted <= 1`.
+
+**Provenance: stipulated** (CL, t/2848#1). No measurement behind either value; n = 0 live runs. The hard cap still bounds the phase. Observed in code at #8263 17c681326: the dry path returns before the composite saturation check, so the composite's vetoes do not apply to it. Revisit with the first live Deep dive debates: exit reason versus cap exit, claims per turn, `crux_addressed_rate`. A debate that exits on this path is not comparable with one that ran to the cap without saying so.
+
+## 27. Moderator context bounds and the shared prior-claims selector (t/2850, t/2844, #8263)
+
+| Parameter | Value | Where | Provenance |
+|---|---|---|---|
+| `moderator_context_recent_claims` | 12 | `calibration-config.json` `network` | stipulated |
+| `moderator_context_strongest_claims` | 5 | same | stipulated |
+| `moderator_context_unaddressed_claims` | 8 | same | stipulated |
+| `moderator_recent_exchange_max_chars` | 8000 | same (equals the existing aggressive-compression default in `formatRecentTranscript`) | stipulated |
+| `RECENT_CLAIMS_CAP` | 30 | `claimExtractionPipeline/priorClaimsSelector.ts` | derived from a replay (t/2844#4), then stipulated as a threshold; not human-validated |
+| `DECLARED_TARGETS_CAP` | 10 | same | derived from the same replay (binds on 2 of 2,094 turns), stipulated as a threshold |
+
+The four moderator values have no evidence pointer; the before/after intervention-mix check on at least 10 runs (t/2850) was not done at 17c681326. The two selector constants rest on edge-target recall over 199 stored desktop debates (90.6% on turns with more than 30 prior claims, 30.2 claims sent against 44.7); edges the extractor finds on its own that point further back than 30 claims (9.4% of binding-turn edges) are lost. Runs before and after the `behaviour_revision` move are not pooled.
+
+## 28. Targeted-claims bound, older-claims retrieval and cite shortlist (t/2856, t/2853, t/2851, #8275)
+
+| Parameter | Value | Where | Provenance |
+|---|---|---|---|
+| `prior_claims_older_top_k` | 5 | `calibration-config.json` | stipulated |
+| older-claims tokeniser | words of 4+ characters, minus a STOP list | `priorClaimsSelector.ts` | stipulated |
+| `targeted_claims_max_chars` | 1200 | `calibration-config.json` | stipulated |
+| `cite_shortlist_pov_nodes` | 15 | `calibration-config.json` | stipulated |
+| `cite_shortlist_situation_nodes` | 5 | `calibration-config.json` | stipulated |
+| `cite_shortlist_enabled` | 0 (off) | `calibration-config.json` | stipulated |
+
+No evidence pointer behind any value; n = 0. `targeted_claims_max_chars` is a soft bound above 14 targets, because each claim keeps an 80-character floor. Observed in code at #8275 d0b0f96dd (not yet merged when this row was written; re-read against main once it lands). The `cite_shortlist_enabled` flag stays off until a replay shows at least 95% of the refs the debaters currently cite fall inside the shortlist on at least 10 runs (CL 2; not run). Runs with the shortlist on are not pooled with runs with it off.
+
+## 29. Replay rules, gate lines and brief/plan prompt rulings, Dec 2026 (t/2850, t/2852, t/2853, t/2901, t/2904, t/2849)
+
+| Item | Value | Where | Provenance |
+|---|---|---|---|
+| Moderator-context pooling | runs across a `behaviour_revision` move are not pooled | t/2850 ruling | stipulated |
+| Cite-shortlist gate (t/2901#8) | group needs n >= 300 block refs; (a) coverage, (b) self-found retention over block entries, (b') >= 85% when non-block refs exceed 10%; k of m reported, m < 30 means not measured | gate tool (t/2901#7, checked by CL 2 at t/2901#9) | stipulated (85% and 95% lines) |
+| Cite replay rule (t/2901#5, #6, #19) | floor = B vs A; sign test p < 0.05 on >= 10 discordant pairs, read per model across months; judge arm-blind, shuffled, 95/5 guard, n_unrated > 5% = uninterpretable | not run | stipulated |
+| `cite_shortlist_enabled` | stays 0: the shortlist saves 6.7% of the cite prompt (60,099 to 56,071 chars; about 1.7% of turn input), replay not worth about $3.50 (t/2901, closed by the Tech Lead) | `calibration-config.json` | stipulated |
+| Brief weights, defect D (t/2853, t/2904) | D reverted (t/2853#26); V2 copy-or-omit paragraph accepted (t/2904#11): invented-weight share 11.5% (55/479) vs 31.1% (139/447), limit 15.5%; fidelity 98.9% (281/284); judge 46 vs 45 (n=94); parse failures 17 vs 17 | `turn-pipeline.ts` (#8297) | derived from one replay, one model (gemini-3.5-flash-lite), debate-turn brief only; thresholds stipulated |
+| COMMIT directive check (t/2849) | requires concede, hold and change/revise/abandon/reconsider in paragraph 1 (3 of 3) | `directiveCompliance.ts` (#8300) | stipulated; no replay |
+| t/2852 trim | not cleared (t/2852#12) | n/a | n/a |
+
+Corrections and limits. Defect D as first stated in the t/2841 review was overstated: about two thirds of the old arm's weights sit on labelled nodes and copy the shown value 99% (285/288); the defect is weights on nodes that show none (t/2904#12). The `[Speculative, confidence: ...]` label form is untested, not passed: n = 0 grounded cases in the replay (t/2904#21, #22). The opening-statement brief still carries the pre-D paragraph and is unmeasured. The t/2853 plan cut (#8300, items 1 to 3) and the vocabulary-bullet removal have no effect size; watch plan-stage parse failures and voice-differentiation signals. Runs before and after each `behaviour_revision` move (#8297, #8300) are not pooled.
+
 ## Maintenance
 
 - Every PR adding or modifying a metric, threshold, weight, or lexicon must state its provenance class and update this register in the same PR (CL review checklist item).

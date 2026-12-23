@@ -245,6 +245,7 @@ export function runSituationRefExtraction(ctx: ClaimExtractionContext): void {
       ctx.session.id,
       ctx.session.transcript,
       situations,
+      ctx.camps,
     );
 
     // Store refs as a serializable object on the session

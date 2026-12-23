@@ -15,6 +15,6 @@ Output format: (1) the values in tension; (2) what is given up, by whom; (3) com
 
 How to search: Prefer primary sources: original studies, datasets, official statistics, court filings, the text of the law. For claims about AI systems, model cards, technical reports with reproducible evaluations, dated leaderboard snapshots (give the date) and official regulatory or legislative texts also count as primary.
 
-This brief was generated from a debate on the AI Triad Research platform. The quoted statements come from that debate; they are not verified facts.
+This brief was generated from a debate on Rosetta Stone. The quoted statements come from that debate; they are not verified facts.
 === words (json) ===
-278
+275

@@ -29,6 +29,7 @@ import { leadImageBlobKey } from '../../../../lib/debate/leadImageCredit.js';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 import { getDebateLeadImage, registerDebateLeadImageHandler } from '../ipc/debateLeadImageHandler.js';
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';   // t/2778: the topic the handlers are registered with
 const ID = '220842bf-1111-2222-3333-444455556666';
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('jfif-bytes')]);
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('png')]);
@@ -147,7 +148,7 @@ describe('getDebateLeadImage', () => {
 
 describe('registerDebateLeadImageHandler', () => {
   it('registers get-debate-lead-image always (no flag) and reads <data root>/debates', async () => {
-    registerDebateLeadImageHandler();
+    registerDebateLeadImageHandler(BUILTIN_AI_CONTEXT);
     expect([...h.handlers.keys()].sort()).toEqual(['get-debate-lead-image', 'pick-debate-lead-image']); // t/2278 adds the pick channel
     put(`debate-${ID}.lead.jpg`, JPEG);
     h.session = { lead_image: record(JPEG) };
@@ -155,7 +156,7 @@ describe('registerDebateLeadImageHandler', () => {
   });
 
   it('reads the debates folder of the data root, not the data root itself', async () => {
-    registerDebateLeadImageHandler();
+    registerDebateLeadImageHandler(BUILTIN_AI_CONTEXT);
     put(`debate-${ID}.lead.jpg`, JPEG);
     tfs.writeFileSync(path.join(base, `debate-${ID}.lead.jpg`), JPEG);
     tfs.rmSync(path.join(debates, `debate-${ID}.lead.jpg`));

@@ -6,7 +6,7 @@
 // top-of-page pointer row and the default-off switch (spec §3-§8, §12).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, renderHook, cleanup } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, within, renderHook as rtlRenderHook, cleanup } from '@testing-library/react';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { SynthesisTop, useSynthesisTop, findSynthesisEntry, panelFindOffsets } from './SynthesisTop';
@@ -17,6 +17,12 @@ vi.mock('../../utils/scrollWithin', async (orig) => {
   return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
 });
 import { scrollWithin } from '../../utils/scrollWithin';
+
+import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
+// t/2778: useSynthesisTop reads useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
+const renderHook = ((cb: Parameters<typeof rtlRenderHook>[0], options?: Parameters<typeof rtlRenderHook>[1]) => rtlRenderHook(cb, { ...options, wrapper: topicWrapper() })) as typeof rtlRenderHook;
 
 const ARGUMENT_MAP = [{ claim_id: 'C1', claimant: 'skeptic' }, { claim_id: 'C2', claimant: 'safetyist' }];
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
@@ -37,7 +43,7 @@ function synthesis(over: Record<string, unknown> = {}) {
   };
 }
 
-const viewOf = (s: unknown = synthesis()) => buildSynthesisView({ synthesis: s, debaters: CAMPS });
+const viewOf = (s: unknown = synthesis()) => buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: s, debaters: CAMPS });
 const mount = (s: unknown = synthesis(), props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}) => {
   const r = render(<SynthesisPanelView debateId="d1" view={viewOf(s)} {...props} />);
   expandAllSections();
@@ -81,14 +87,14 @@ describe('SynthesisPanelView', () => {
   it('the strip legend colours each camp name and leaves the other outcomes plain (t/873)', () => {
     const { container } = mount();
     const items = [...container.querySelectorAll('.syn-legend-item')].map(li => ({
-      text: li.textContent, coloured: [...li.querySelectorAll('.pov-name')].map(s => `${s.textContent}|${s.className}`),
+      text: li.textContent, coloured: [...li.querySelectorAll('.pov-name')].map(s =>       `${s.textContent}|${s.className}|${(s as HTMLElement).style.getPropertyValue('--camp-name')}`),
     }));
-    const camp: Record<string, string> = { Accelerationist: 'pov-acc', Safetyist: 'pov-saf', Skeptic: 'pov-skp' };
+          const camp: Record<string, string> = { Accelerationist: 'acc', Safetyist: 'saf', Skeptic: 'skp' };
     const campItems = items.filter(i => Object.keys(camp).some(c => i.text!.startsWith(c)));
     expect(campItems.length).toBeGreaterThan(0);
     for (const i of campItems) {
       const name = Object.keys(camp).find(c => i.text!.startsWith(c))!;
-      expect(i.coloured).toEqual([`${name}|pov-name ${camp[name]}`]);
+      expect(i.coloured).toEqual([`${name}|pov-name|var(--color-${camp[name]})`]);
     }
     const others = items.filter(i => !campItems.includes(i));
     expect(others.map(i => i.text)).toContain('No verdict 1');

@@ -12,6 +12,7 @@ import { toPublicTopic } from '../../../../lib/topic/pageContext.js';
 import { json, error, statusForError } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { topicIsOpen } from './topicOpen.js';
+import { pageCopySlots } from './topicPageCopy.js';
 
 export function registerTopicRoutes(r: Router, ctx: ServerCtx): void {
   const { get } = r;
@@ -27,6 +28,22 @@ export function registerTopicRoutes(r: Router, ctx: ServerCtx): void {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'topic', level: 'warn',
         message: 'GET /api/topic failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      error(res, 'This topic is not available right now', statusForError(err), err);
+    }
+  });
+
+  // t/2868: the request topic's page-copy slots (registry mark `pageCopy`, t/2869), for the words a reading page shows from the pack. Same reading rules and cache rule as /api/topic.
+  get('/api/topic/page-copy', async (_req, res) => {
+    try {
+      const topic = await ctx.topic.forRequest();
+      res.setHeader('Cache-Control', topicIsOpen(ctx, topic.id) ? 'public, max-age=60' : 'private, no-store');
+      json(res, { id: topic.id, slots: pageCopySlots(topic) });
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'topic', level: 'warn',
+        message: 'GET /api/topic/page-copy failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
       res.setHeader('Cache-Control', 'no-store');
       error(res, 'This topic is not available right now', statusForError(err), err);

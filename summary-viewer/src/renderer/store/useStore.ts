@@ -70,7 +70,7 @@ interface SummaryViewerState {
   clearKeyPoint: () => void;
   setTheme: (t: Theme) => void;
   togglePane1: () => void;
-  addToTaxonomyIn: (topic: TopicContext, pov: string, category: string, label: string, description: string, interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number) => Promise<{ success: boolean; nodeId: string; error?: string }>;
+  addToTaxonomyIn: (topic: TopicContext, pov: string, category: string, label: string, description: string, interpretations?: Record<string, string>, docId?: string, conceptIndex?: number) => Promise<{ success: boolean; nodeId: string; error?: string }>;
   runSimilarSearch: (concept: string, description: string) => Promise<void>;
   clearSimilarSearch: () => void;
   setSimilarThreshold: (t: number) => void;
@@ -161,7 +161,7 @@ interface NewNodeResult { success: boolean; nodeId: string; error?: string }
 
 function* addToTaxonomyFlow(
   get: StoreGet, set: StoreSet, topic: TopicContext, pov: string, category: string, label: string, description: string,
-  interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number,
+  interpretations?: Record<string, string>, docId?: string, conceptIndex?: number,
 ): Flow<NewNodeResult> {
   // Semantic dedup: check if a near-duplicate node already exists via embedding similarity
   try {
@@ -336,12 +336,12 @@ function* enrichParentPlacement(ctx: EnrichmentContext): Flow<void> {
 
 /** Step 2: attribute extraction. */
 function* enrichAttributes(ctx: EnrichmentContext): Flow<void> {
-  const { nodeId, pov, category, label, description, model, updateStep, cleanJson, reloadTaxonomy } = ctx;
+  const { nodeId, pov, category, label, description, model, updateStep, cleanJson, reloadTaxonomy, topic } = ctx;
   // ── Step 2: Attribute extraction ─────────────────────────────────────
   updateStep(2, 'running');
   try {
     const systemPrompt = (yield window.electronAPI.loadPrompt('attribute-extraction-single')) as string;
-    const userPrompt = buildAttributeExtractionUserPrompt({
+    const userPrompt = buildAttributeExtractionUserPrompt(topic, {
       id: nodeId,
       label: label || '',
       description: description || '',
@@ -729,7 +729,7 @@ export const useStore = create<SummaryViewerState>((set, get) => ({
     set(state => ({ pane1Visible: !state.pane1Visible }));
   },
 
-  addToTaxonomyIn: (topic: TopicContext, pov: string, category: string, label: string, description: string, interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number) =>
+  addToTaxonomyIn: (topic: TopicContext, pov: string, category: string, label: string, description: string, interpretations?: Record<string, string>, docId?: string, conceptIndex?: number) =>
     drive(addToTaxonomyFlow(get, set, topic, pov, category, label, description, interpretations, docId, conceptIndex)),
 
   runSimilarSearch: async (concept: string, description: string) => {

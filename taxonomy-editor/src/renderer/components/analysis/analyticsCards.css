@@ -46,6 +46,76 @@
   color: var(--text-muted);
 }
 
+/* Top Models card (t/2874) — rows are toggle buttons that filter the Session
+   Explorer to one model's ai.call events. Theme-aware via CSS variables. */
+
+.analytics-model-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+button.analytics-model-row:hover { background: var(--bg-hover); }
+
+button.analytics-model-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+button.analytics-model-row[aria-pressed='true'] {
+  border-color: var(--focus-ring);
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.analytics-model-other { cursor: default; }
+
+.analytics-model-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.analytics-model-track {
+  flex: 0 0 48px;
+  height: 6px;
+  border-radius: var(--radius-sm);
+  /* t/2874 Design review: --bg-primary vanished against the card in light themes;
+     tertiary is the paired between-surface token in all four themes (styles.css). */
+  background: var(--bg-tertiary);
+  overflow: hidden;
+}
+
+.analytics-model-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--link-color);
+}
+
+.analytics-model-share {
+  flex: 0 0 44px;
+  text-align: right;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.analytics-model-cost {
+  flex: 0 0 64px;
+  text-align: right;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Funnel */
 
 .analytics-panel {

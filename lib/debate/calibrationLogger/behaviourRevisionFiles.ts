@@ -61,6 +61,9 @@ export function getBehaviourFiles(): string[] {
     path.join(debateDir, 'convergenceSignals.ts'),
     path.join(debateDir, 'phaseTransitions.ts'),
     path.join(debateDir, 'cruxResolution.ts'),
+    // t/2892: the policy list's ranking and the section that renders it change the debater prompt (CL: policy_refs are not pooled across revisions).
+    path.join(debateDir, 'policySelect.ts'),
+    path.join(debateDir, 'taxonomyContext.ts'),
     path.join(debateDir, 'debateEngine', 'modelResolution.ts'),
     // Cross-package: taxonomy-editor model config (debate engine reads this at runtime).
     // NOTE: CI must include this path in the debate: paths filter so the staleness test

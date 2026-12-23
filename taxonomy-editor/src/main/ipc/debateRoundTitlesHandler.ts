@@ -14,6 +14,7 @@ import { loadDebateSession, saveServerOwnedFields } from '../debateIO.js';
 import { generateViaRoundTitlesUsage, resolveRoundTitlesUsage, type RoundTitlesUsage } from '../roundTitlesUsage.js';
 import { trustedHandle } from './trustedHandle.js';
 
+import type { CampSlice } from '../../../../lib/debate/campSlice.js';
 export interface RoundTitlesAnswer { round_titles?: RoundTitles; round_titles_attempt: RoundTitlesAttempt }
 
 export interface RoundTitlesDeps {
@@ -59,9 +60,10 @@ const warn: RoundTitlesDeps['warn'] = (operation, error, recovery) => {
   });
 };
 
-export function registerDebateRoundTitlesHandler(): void {
+/** @param ctx The topic these handlers serve (t/2778): the round-titles save passes it to the harvest on save. */
+export function registerDebateRoundTitlesHandler(ctx: CampSlice): void {
   trustedHandle('run-debate-round-titles', (_event, debateId: unknown) => runDebateRoundTitles(debateId, {
-    load: loadDebateSession, writeFields: (id, fields) => saveServerOwnedFields(id, fields, 'run-debate-round-titles'),
+    load: loadDebateSession, writeFields: (id, fields) => saveServerOwnedFields(id, fields, 'run-debate-round-titles', ctx),
     usage: resolveRoundTitlesUsage, generate: generateViaRoundTitlesUsage, warn,
   }));
 }

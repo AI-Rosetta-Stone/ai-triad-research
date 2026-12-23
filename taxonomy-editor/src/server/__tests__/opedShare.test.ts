@@ -39,7 +39,7 @@ interface InvokeResult { status: number; body: unknown; headers: Record<string, 
 // encoded-traversal segment. `ip` seeds x-forwarded-for → the rate key.
 async function invoke(shareId: string, ip = `2.3.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`): Promise<InvokeResult> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerOpedShareRoutes(createRouter(routes), {} as ServerCtx);
+  registerOpedShareRoutes(createRouter(routes), { topic: { forRequest: async () => ({ id: 'ai-policy' }) } } as unknown as ServerCtx);
   const route = routes.find(r => r.path === ROUTE);
   if (!route) throw new Error('oped share route not registered');
 
@@ -142,7 +142,7 @@ describe('GET /api/public/oped/:shareId (t/2727)', () => {
 // ── t/3481: GET /api/public/opeds (public index of shared community op-eds) ───────────────────
 async function invokeIndex(ip = `3.4.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`): Promise<InvokeResult> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerOpedShareRoutes(createRouter(routes), {} as ServerCtx);
+  registerOpedShareRoutes(createRouter(routes), { topic: { forRequest: async () => ({ id: 'ai-policy' }) } } as unknown as ServerCtx);
   const route = routes.find(r => r.path === '/api/public/opeds');
   if (!route) throw new Error('public opeds index route not registered');
 

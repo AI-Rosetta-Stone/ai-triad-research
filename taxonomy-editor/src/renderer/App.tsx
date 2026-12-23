@@ -32,7 +32,6 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { recordingLazy } from './utils/recordingLazy';
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { useIsTouchDevice } from './hooks/useIsTouchDevice';
-import { BottomNav } from './components/shared/BottomNav';
 import { HamburgerMenu } from './components/shared/HamburgerMenu';
 import { useNavigationShortcuts } from './hooks/useNavigationShortcuts';
 import { GitProgressBanner } from './components/sync/GitProgressBanner';
@@ -51,6 +50,7 @@ import { usePrecache } from './hooks/usePrecache';
 import { DiagnosticsDrawer } from './components/shared/DiagnosticsDrawer';
 import { GlobalDetailPaneHost } from './components/shared/GlobalDetailPaneHost';
 import { ToolbarPaneRenderer, PhoneToolClose } from './components/shared/ToolbarPaneRenderer';
+import { PRODUCT_NAME } from '@lib/electron-shared/productName';
 
 // Lazy-loaded tab components — only fetched when their tab is selected
 const SituationsTab = recordingLazy(() => import('./components/debate/SituationsTab').then(m => ({ default: m.SituationsTab })));
@@ -416,7 +416,7 @@ function MobileHeader({ onOpenMenu }: { onOpenMenu: () => void }) {
           <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
         </svg>
       </button>
-      <span className="mobile-header-title">AI Rosetta Stone</span>
+      <span className="mobile-header-title">{PRODUCT_NAME}</span>
     </div>
   );
 }
@@ -485,7 +485,6 @@ function MainApp() {
       <SaveBar />
       <SaveConflictBanner />
       <PolicyRecountNotice />
-      <BottomNav onOpenMore={() => setHamburgerOpen(true)} />
       {isMobile && <HamburgerMenu isOpen={hamburgerOpen} onClose={() => setHamburgerOpen(false)} />}
       {UpdatePrompt && !loading && <Suspense fallback={null}><UpdatePrompt /></Suspense>}
       <PrecacheToast progress={precacheProgress} onCancel={cancelPrecache} onDismiss={dismissPrecache} />

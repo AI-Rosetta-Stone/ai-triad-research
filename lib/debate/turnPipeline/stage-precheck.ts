@@ -12,6 +12,7 @@ import { parseDraftQualityResult } from '../turnValidator.js';
 import { draftStagePrompt, draftQualityCheckPrompt, classifyOffScopeDrift, offScopeRepairHint } from '../prompts.js';
 import { flattenEnvelope } from '../cacheTypes.js';
 import { draftStageEnvelope } from '../envelopes.js';
+import { withTargetedClaims } from './targetedClaims.js';
 import { parseStageResponse, tagProvenance, toPromptJson } from './runTurn-stages.js';
 import { buildRepairBlock } from './microFix.js';
 import type { StageGenerateFn } from './types.js';
@@ -133,7 +134,7 @@ async function qualityRetryViaEnvelope(run: StageRun, d: PreCheckInputs, repairB
   let retryDraftPrompt: string;
   let retryDraftRaw: string;
   let retryDraftUsage: { inputTokens: number; outputTokens: number } | undefined;
-  const env = draftStageEnvelope(stageInput, briefJson, planJson);
+  const env = draftStageEnvelope(withTargetedClaims(stageInput, planJson, 'plan'), briefJson, planJson);
   if (repairBlock) {
     env.layer4_variable = env.layer4_variable.replace(
       /Respond ONLY with a JSON/,
@@ -164,7 +165,7 @@ async function qualityRetryViaPrompt(run: StageRun, d: PreCheckInputs, repairBlo
   let retryDraftPrompt: string;
   let retryDraftRaw: string;
   let retryDraftUsage: { inputTokens: number; outputTokens: number } | undefined;
-  retryDraftPrompt = draftStagePrompt(stageInput, briefJson, planJson);
+  retryDraftPrompt = draftStagePrompt(withTargetedClaims(stageInput, planJson, 'plan'), briefJson, planJson);
   if (repairBlock) {
     retryDraftPrompt = retryDraftPrompt.replace(
       /Respond ONLY with a JSON/,

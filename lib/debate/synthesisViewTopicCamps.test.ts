@@ -38,16 +38,28 @@ describe('buildSynthesisView with the topic camps (t/2778)', () => {
     expect(v.strongestArguments.map(c => [c.camp.id, c.items.map(i => i.id)])).toEqual([['grower', ['g1']], ['broker', []], ['critic', ['c1']]]);
   });
 
-  it('orchard-trade: records no WARN', () => {
+  it('orchard-trade: records no WARN when every debater is a pack camp or user', () => {
     const record = vi.fn();
     setGlobalRecorder({ record } as never);
-    buildSynthesisView({ synthesis: {}, debaters: ['critic', 'skeptic', 'grower'], argumentNetwork: net, camps: orchard });
+    buildSynthesisView({ synthesis: {}, debaters: ['critic', 'user', 'grower'], argumentNetwork: net, camps: orchard });
     expect(record.mock.calls.filter(c => c[0].level === 'warn')).toEqual([]);
+  });
+
+  it('orchard-trade: a debater the topic does not have is left out with one WARN naming the topic (PA t/2778#33 item 3)', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    const v = buildSynthesisView({ synthesis: {}, debaters: ['critic', 'skeptic', 'grower', 'safetyist'], argumentNetwork: net, camps: orchard });
+    expect(v.debaters.map(d => d.id)).toEqual(['critic', 'grower']);
+    expect(record.mock.calls.map(c => c[0]).filter(e => e.level === 'warn')).toEqual([{
+      type: 'system.error', component: 'debate-engine', level: 'warn',
+      message: `Synthesis view (buildSynthesisView): 2 debater(s) are not camps of topic "${orchard.id}" and are left out; the debate may have been read under the wrong topic`,
+      data: { dropped: ['skeptic', 'safetyist'], topic: orchard.id },
+    }]);
   });
 
   it('the AI topic context gives the same view as passing no camps', () => {
     const input = { synthesis: {}, debaters: ['skeptic', 'user', 'accelerationist'], argumentNetwork: { nodes: [node('a1', 'accelerationist', 0.3, 1), node('k1', 'skeptic', 0.4, 2)], edges: [{ source: 'a1', target: 'k1', type: 'attacks' }] } };
-    expect(buildSynthesisView({ ...input, camps: BUILTIN_AI_CONTEXT })).toEqual(buildSynthesisView(input));
+    expect(buildSynthesisView({ ...input, camps: BUILTIN_AI_CONTEXT })).toEqual(buildSynthesisView({ ...input, camps: BUILTIN_AI_CONTEXT }));
   });
 
   it('synthesisBrief passes the topic camps through to the view', () => {
@@ -58,22 +70,22 @@ describe('buildSynthesisView with the topic camps (t/2778)', () => {
   });
 });
 
-describe('buildSynthesisView with no topic camps (t/2778 WARN)', () => {
-  it('leaves out a debater that is not a built-in AI camp, and records one WARN naming the site and the debaters', () => {
+describe('buildSynthesisView on the AI topic (t/2778 WARN)', () => {
+  it('leaves out a debater that is not an AI camp, and records one WARN naming the site, the topic and the debaters', () => {
     const record = vi.fn();
     setGlobalRecorder({ record } as never);
-    const v = buildSynthesisView({ synthesis: {}, debaters: ['critic', 'user', 'skeptic', 'grower'] });
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: {}, debaters: ['critic', 'user', 'skeptic', 'grower'] });
     expect(v.debaters.map(d => d.id)).toEqual(['skeptic']);
     const warns = record.mock.calls.map(c => c[0]).filter(e => e.level === 'warn');
     expect(warns).toEqual([{
       type: 'system.error', component: 'debate-engine', level: 'warn',
-      message: 'Synthesis view (buildSynthesisView): no topic camps were passed, so 2 debater(s) that are not built-in AI camps are left out (WARN: fallback to the built-in AI camps)',
-      data: { dropped: ['critic', 'grower'] },
+      message: `Synthesis view (buildSynthesisView): 2 debater(s) are not camps of topic "${BUILTIN_AI_CONTEXT.id}" and are left out; the debate may have been read under the wrong topic`,
+      data: { dropped: ['critic', 'grower'], topic: BUILTIN_AI_CONTEXT.id },
     }]);
   });
 
   it('does not throw with no recorder installed', () => {
     clearGlobalRecorder();
-    expect(buildSynthesisView({ synthesis: {}, debaters: ['grower'] }).debaters).toEqual([]);
+    expect(buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: {}, debaters: ['grower'] }).debaters).toEqual([]);
   });
 });

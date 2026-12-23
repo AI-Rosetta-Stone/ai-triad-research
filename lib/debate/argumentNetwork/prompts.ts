@@ -312,13 +312,42 @@ Full example response:
 }
 
 /** Format the argument network for injection into moderator prompts */
+/** Bound on the claims listed (t/2850): the newest, the strongest and the unaddressed ones; the rest are counted, not listed. */
+export interface ArgumentNetworkContextLimits {
+  recent: number;
+  strongest: number;
+  unaddressed: number;
+}
+
+/** The nodes to list under `limits`, oldest first; `omitted` is how many were left out. */
+function selectNetworkNodes<N extends { id: string; computed_strength?: number }>(
+  nodes: N[],
+  edges: { source: string; target: string }[],
+  limits: ArgumentNetworkContextLimits,
+): { shown: N[]; omitted: number } {
+  const keep = new Set<string>(nodes.slice(Math.max(0, nodes.length - limits.recent)).map(n => n.id));
+  const byStrength = nodes
+    .map((n, i) => ({ n, i }))
+    .sort((x, y) => (y.n.computed_strength ?? 0) - (x.n.computed_strength ?? 0) || y.i - x.i)
+    .slice(0, limits.strongest);
+  for (const { n } of byStrength) keep.add(n.id);
+  const touched = new Set(edges.flatMap(e => [e.source, e.target]));
+  const unaddressed = nodes.filter(n => !touched.has(n.id));
+  for (const n of unaddressed.slice(Math.max(0, unaddressed.length - limits.unaddressed))) keep.add(n.id);
+  const shown = nodes.filter(n => keep.has(n.id));
+  return { shown, omitted: nodes.length - shown.length };
+}
+
 export function formatArgumentNetworkContext(
-  nodes: { id: string; text: string; speaker: string }[],
+  allNodes: { id: string; text: string; speaker: string; computed_strength?: number }[],
   edges: { source: string; target: string; type: string; attack_type?: string; scheme?: string; argumentation_scheme?: string; warrant?: string }[],
+  limits?: ArgumentNetworkContextLimits,
 ): string {
-  if (nodes.length === 0) return '';
+  if (allNodes.length === 0) return '';
+  const { shown: nodes, omitted } = limits ? selectNetworkNodes(allNodes, edges, limits) : { shown: allNodes, omitted: 0 };
 
   const lines = ['', '=== ARGUMENT NETWORK (claims made so far) ==='];
+  if (omitted > 0) lines.push(`(${omitted} older, weaker, already-addressed claims not listed; showing the newest, the strongest and the unaddressed)`);
 
   // Build adjacency for display
   const attacksOn = new Map<string, { source: string; type: string; scheme?: string; argumentation_scheme?: string; warrant?: string }[]>();

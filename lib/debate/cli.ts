@@ -12,8 +12,9 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createCLIAdapter } from './aiAdapter.js';
-import { resolveRepoRoot, resolveDataRoot, loadTaxonomyIn, loadSourceContent, fetchUrlContent, loadConflicts, loadVocabulary } from './taxonomyLoader.js';
-import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2764: the AI topic's taxonomy in the topic shape (no legacy converter)
+import { selectTopic, resolveSeats, loadSelectedTaxonomy } from './topicSelect.js';
+import { assertExportTopic } from './sessionTopic.js';
+import { resolveRepoRoot, resolveDataRoot, loadSourceContent, fetchUrlContent, loadConflicts, loadVocabulary } from './taxonomyLoader.js';
 import { DebateEngine } from './debateEngine.js';
 import type { DebateConfig } from './debateEngine.js';
 import { evidenceConfigFields } from './debateEngine/phases/crossRespond.js';
@@ -43,6 +44,8 @@ interface CLIConfig {
   url?: string;
   situationId?: string;
   activePovers?: string[];
+  /** Directory holding a topic pack's topic.json (t/2813). Omitted: the built-in AI topic. */
+  topicPack?: string;
   model?: string;
   evaluatorModel?: string;
   rounds?: number;
@@ -307,7 +310,8 @@ async function main(): Promise<void> {
 
   // Load taxonomy
   log('Loading taxonomy...');
-  const taxonomy = loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot);
+  const topicSel = await selectTopic(config.topicPack, process.cwd(), (level, m) => log(`${level.toUpperCase()}: ${m}`));
+  const taxonomy = loadSelectedTaxonomy(topicSel, repoRoot);
   log(loadedSummary(taxonomy));
 
   // Load vocabulary for standardized term enforcement
@@ -382,28 +386,8 @@ async function main(): Promise<void> {
     ],
   });
 
-  // Validate debaters
-  const activePovers = (config.activePovers ?? ['accelerationist', 'safetyist', 'skeptic']) as Exclude<SpeakerId, 'user'>[];
-  if (activePovers.length < 1) throw new ActionableError({
-    goal: 'Validate debate configuration',
-    problem: `At least 1 debater required, but none specified`,
-    location: 'cli.main',
-    nextSteps: [
-      'Add at least 1 entry to the "activePovers" array in your config',
-      'Valid debaters: accelerationist, safetyist, skeptic',
-    ],
-  });
-  for (const p of activePovers) {
-    if (!POVER_INFO[p]) throw new ActionableError({
-      goal: 'Validate debate configuration',
-      problem: `Unknown debater: ${p}`,
-      location: 'cli.main',
-      nextSteps: [
-        `Replace '${p}' with one of: accelerationist, safetyist, skeptic`,
-        'Check the "activePovers" array in your config for typos',
-      ],
-    });
-  }
+  // Validate debaters: the config's seats, else the topic's camps in declared order (t/2813)
+  const activePovers = resolveSeats(config.activePovers, topicSel) as Exclude<SpeakerId, 'user'>[];
 
   // Initialize flight recorder + named pipe listener
   if (!getGlobalRecorder()) {
@@ -486,6 +470,8 @@ async function main(): Promise<void> {
     sourceRef,
     sourceContent,
     activePovers,
+    ...(topicSel.domainPhrase !== undefined ? { domainPhrase: topicSel.domainPhrase } : {}),
+    ...(topicSel.personas ? { personas: topicSel.personas } : {}),   // t/2880
     protocolId: config.protocolId ?? 'structured',
     model,
     evaluatorModel: config.evaluatorModel, // deprecated — constructor migrates to stageModels.evaluator
@@ -585,7 +571,8 @@ async function main(): Promise<void> {
     }
     log(`Resuming debate from checkpoint: ${resolvedResume}`);
     const checkpoint = JSON.parse(fs.readFileSync(resolvedResume, 'utf-8')) as import('./types.js').DebateSession;
-    session = await DebateEngine.resume(checkpoint, engineConfig, adapter, taxonomy, BUILTIN_AI_CONTEXT, (p) => {
+    assertExportTopic(checkpoint, topicSel.ctx.id, 'cli --resume', 'Resume debate from checkpoint');   // t/2855: fail here, not at the export
+    session = await DebateEngine.resume(checkpoint, engineConfig, adapter, taxonomy, topicSel.ctx, (p) => {
       log(`[resume:${p.phase}] ${p.speaker ? `${p.speaker}: ` : ''}${p.message}`);
     });
     log(`Resume complete: ${session.transcript.length} transcript entries`);
@@ -593,14 +580,14 @@ async function main(): Promise<void> {
     const resolvedExploreModel = cliExploreModel ?? config.exploreModel ?? 'groq-openai-gpt-oss-120b';
     log(`Explore-first pipeline: "${topic.slice(0, 80)}..." with ${activePovers.join(', ')}`);
     const result = await runExploreFirstPipeline(
-      engineConfig, adapter, taxonomy, BUILTIN_AI_CONTEXT, resolvedExploreModel, log,
+      engineConfig, adapter, taxonomy, topicSel.ctx, resolvedExploreModel, log,
       (p) => { log(`[${p.phase}] ${p.speaker ? `${p.speaker}: ` : ''}${p.message}`); },
     );
     explorationSession = result.exploration;
     session = result.production;
   } else {
     log(`Starting debate: "${topic.slice(0, 80)}..." with ${activePovers.join(', ')}, ${engineConfig.useAdaptiveStaging ? `adaptive (${config.pacing ?? 'moderate'})` : `${engineConfig.rounds} rounds`}`);
-    ({ session } = await runHeadlessDebate(engineConfig, adapter, taxonomy, BUILTIN_AI_CONTEXT, (p) => {
+    ({ session } = await runHeadlessDebate(engineConfig, adapter, taxonomy, topicSel.ctx, (p) => {
       log(`[${p.phase}] ${p.speaker ? `${p.speaker}: ` : ''}${p.message}`);
     }));
   }
@@ -687,7 +674,7 @@ async function main(): Promise<void> {
 
   // Write markdown (always, as a secondary artifact — derivable from session)
   const markdownPath = path.join(outputDir, `${slug}-debate.md`);
-  writeOutput(markdownPath, formatDebateMarkdown(session), 'debate markdown');
+  writeOutput(markdownPath, formatDebateMarkdown(session, topicSel.ctx), 'debate markdown');
 
   // Write diagnostics
   const diagPath = path.join(outputDir, `${slug}-diagnostics.json`);
@@ -785,7 +772,8 @@ async function runCiGolden(): Promise<void> {
   }
 
   log('Loading taxonomy...');
-  const taxonomy = loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot);
+  const goldenTopic = await selectTopic(process.env.AI_TRIAD_TOPIC_PACK, process.cwd(), (level, m) => log(`${level.toUpperCase()}: ${m}`));
+  const taxonomy = loadSelectedTaxonomy(goldenTopic, repoRoot);
   const vocab = loadVocabulary(repoRoot);
 
   if (!getGlobalRecorder()) {
@@ -816,7 +804,7 @@ async function runCiGolden(): Promise<void> {
 
       const adapter = createCLIAdapter(repoRoot, config.apiKey);
       const model = config.model ?? 'gemini-3.5-flash-lite';
-      const activePovers = (config.activePovers ?? ['accelerationist', 'safetyist', 'skeptic']) as Exclude<SpeakerId, 'user'>[];
+      const activePovers = resolveSeats(config.activePovers, goldenTopic) as Exclude<SpeakerId, 'user'>[];
       const qualityFloor = config.quality_floor ?? 30;
 
       const engineConfig: DebateConfig = {
@@ -826,6 +814,8 @@ async function runCiGolden(): Promise<void> {
         sourceRef: '',
         sourceContent: '',
         activePovers,
+        ...(goldenTopic.domainPhrase !== undefined ? { domainPhrase: goldenTopic.domainPhrase } : {}),
+        ...(goldenTopic.personas ? { personas: goldenTopic.personas } : {}),   // t/2880
         protocolId: config.protocolId ?? 'structured',
         model,
         rounds: config.rounds ?? 1,
@@ -841,7 +831,7 @@ async function runCiGolden(): Promise<void> {
           : undefined,
       };
 
-      const { session } = await runHeadlessDebate(engineConfig, adapter, taxonomy, BUILTIN_AI_CONTEXT, (p) => {
+      const { session } = await runHeadlessDebate(engineConfig, adapter, taxonomy, goldenTopic.ctx, (p) => {
         log(`  [${p.phase}] ${p.speaker ? `${p.speaker}: ` : ''}${p.message}`);
       });
 

@@ -17,6 +17,7 @@ import { hasEasyAuthSessionCookie, expiredAuthCookies } from './security/accessC
 import { parseCookies } from './httpCookies.js';
 import { sanitizeReturnPath } from './returnPath.js';
 import { topicUrlPrefix } from './topicReturn.js';
+import { PRODUCT_NAME } from '../../../lib/electron-shared/productName.js'; // t/2761, D-232: the product is named once
 import {
   INTRO_TITLE, INTRO_TAGLINE_LINES, INTRO_QUESTION, INTRO_VOICES, INTRO_CODA,
   type IntroSegment,
@@ -127,7 +128,7 @@ export function buildLoginPage(showAnonymous: boolean, returnPath?: string | nul
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign In — AI Rosetta Stone</title>
+<title>Sign In — ${PRODUCT_NAME}</title>
 <style>
   :root {
     --jacket:#111a28;
@@ -276,7 +277,7 @@ export const FORBIDDEN_PAGE = (name: string) => `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Access Denied — AI Rosetta Stone</title>
+<title>Access Denied — ${PRODUCT_NAME}</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { min-height: 100vh; display: flex; align-items: center; justify-content: center;

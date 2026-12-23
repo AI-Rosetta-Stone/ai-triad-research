@@ -161,7 +161,7 @@ export function createTopicContext(manifest: TopicManifest, opts: { packRoot: st
     issue: frozen.topic.issue,
     domainPhrase: frozen.topic.framing.domainPhrase,
     subtopics: frozen.topic.subtopics,
-    compatNames: (id) => frozen.compat?.campFields?.[id],
+    compatNames: (id) => (frozen.compat?.campFields && Object.hasOwn(frozen.compat.campFields, id) ? frozen.compat.campFields[id] : undefined),
     summary: frozen.topic.summary ?? frozen.topic.issue,
     wordingSlots: deepFreeze(structuredClone(opts.wording ?? {})),
     wording: (id) => (opts.wording ? structuredClone(opts.wording[id]) : undefined),
