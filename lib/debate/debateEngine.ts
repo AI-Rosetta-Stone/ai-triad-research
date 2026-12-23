@@ -697,7 +697,7 @@ export class DebateEngine {
             try {
               const registry = loadRegistry(dataRoot);
               const enrichFn = async (values: Record<string, string>) => {
-                const result = await callByUsage('enrichment.situation-bdi-decomposition', values, this.config.usageDeps!);
+                const result = await callByUsage('enrichment.situation-bdi-decomposition', values, { ...this.config.usageDeps!, topic: this.topic });
                 return result.text;
               };
               const candidates = await findAndEnrichPromotionCandidates(registry, enrichFn);
