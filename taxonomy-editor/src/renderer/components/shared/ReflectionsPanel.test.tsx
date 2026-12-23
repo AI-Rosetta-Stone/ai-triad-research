@@ -543,7 +543,7 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
     debateStore.applyReflectionEdit.mockResolvedValue({ ok: true });
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Approve All/ }));
-    await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('skeptic', 0));
+    await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('skeptic', 0, undefined, { regeneratePhrases: true }));
     expect(await screen.findByRole('status')).toHaveTextContent('Applied 1.');
   });
 });
@@ -598,5 +598,25 @@ describe('ReflectionsPanel — regenerate phrases is on by default (t/3014)', ()
     expect(box()).toBeNull();
     approve();
     await waitFor(() => expect(applied()).toMatchObject({ regeneratePhrases: false }));
+  });
+});
+
+describe('ReflectionsPanel — Approve All follows each card checkbox (t/3014)', () => {
+  const approveAll = () => fireEvent.click(screen.getByRole('button', { name: /Approve All/ }));
+  const sent = async () => { await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalled()); return debateStore.applyReflectionEdit.mock.calls[0][3]; };
+  beforeEach(() => debateStore.applyReflectionEdit.mockResolvedValue({ ok: true }));
+
+  it.each([[false, true], [true, false]])('a revise card unchecked=%s applies with regeneration %s', async (uncheck, expected) => {
+    addReviseReflection(true);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
+    if (uncheck) fireEvent.click(screen.getByRole('checkbox', { name: /Regenerate phrases/ }));
+    approveAll();
+    expect(await sent()).toEqual({ regeneratePhrases: expected });
+  });
+
+  it('an edit type with no checkbox never regenerates', async () => {
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />); // the default 'add' edit
+    approveAll();
+    expect(await sent()).toEqual({ regeneratePhrases: false });
   });
 });
