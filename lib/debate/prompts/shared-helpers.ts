@@ -260,9 +260,18 @@ export function gradeTargetPreamble(audience?: DebateAudience, gradesBelow = 0):
   return `READING LEVEL (measurable): target Flesch-Kincaid grade ~${target}, no higher than ${ceiling}, an informed general reader follows it without rereading. No jargon without a plain-English equivalent in the same sentence. Prefer short, plain words over abstract/polysyllabic ones. One idea per sentence; no sentence over 30 words.\n\n`;
 }
 
-export function getReadingLevel(audience?: DebateAudience, gradesBelow = 0): string {
+/** The sentences in each audience's text that tell the debater how to open. A turn whose opening is owned by a directive or by the concluding verdict leaves them out (t/2923). */
+export const AUDIENCE_LEAD_SENTENCE: Partial<Record<DebateAudience, string>> = {
+  policymakers: 'Lead with your main claim in the first sentence. ',
+  industry_leaders: 'Lead with the business-relevant conclusion. ',
+  general_public: "Lead with why this matters to people's daily lives — jobs, privacy, safety, fairness — before explaining the mechanism. ",
+};
+
+export function getReadingLevel(audience?: DebateAudience, gradesBelow = 0, omitLead = false): string {
   const key = audience ?? DEFAULT_AUDIENCE;
-  return gradeTargetPreamble(key, gradesBelow) + AUDIENCE_DIRECTIVES[key].readingLevel;
+  const text = AUDIENCE_DIRECTIVES[key].readingLevel;
+  const lead = omitLead ? AUDIENCE_LEAD_SENTENCE[key] : undefined;
+  return gradeTargetPreamble(key, gradesBelow) + (lead ? text.replace(lead, '') : text);
 }
 
 /** The reading level for a synthesis prompt: the statement target and ceiling, one grade lower (t/2193). */
@@ -275,7 +284,7 @@ export function getDetailInstruction(audience?: DebateAudience): string {
 }
 
 /** Compact style reminder placed at the end of draft prompts to counteract instruction dilution in long contexts. */
-export function getStyleReinforcement(audience?: DebateAudience): string {
+export function getStyleReinforcement(audience?: DebateAudience, omitLead = false): string {
   const key = audience ?? DEFAULT_AUDIENCE;
   const base = 'STYLE REMINDER (re-read before writing): One idea per sentence. Maximum 30 words per sentence — if you need a comma, consider a period instead. No debate-procedural language ("I concede", "concession logged", "I conditionally agree") — except the exact opening words a moderator directive prescribes for paragraph 1. State your position directly.';
   const audienceSpecific: Record<DebateAudience, string> = {
@@ -285,7 +294,8 @@ export function getStyleReinforcement(audience?: DebateAudience): string {
     academic_community: 'Name the theoretical tradition. Distinguish descriptive from normative. Hedge once per claim, not twice.',
     general_public: 'No jargon without a plain-English equivalent in the same sentence. Say one thing clearly per sentence.',
   };
-  return `${base} ${audienceSpecific[key]}`;
+  const specific = omitLead ? audienceSpecific[key].replace('Lead with the business conclusion. ', '') : audienceSpecific[key];
+  return `${base} ${specific}`;
 }
 
 export function getModeratorBias(audience?: DebateAudience): string {

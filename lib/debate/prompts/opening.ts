@@ -14,7 +14,7 @@ import {
   gradeTargetPreamble,
   domainPhraseOf,
 } from './shared-helpers.js';
-import { sourceContext, MUST_CORE_BEHAVIORS, STEELMAN_INSTRUCTION, STATEMENT_PARAGRAPHS } from './shared-instructions.js';
+import { sourceContext, MUST_CORE_BEHAVIORS, ADVANCE_RULE, STEELMAN_INSTRUCTION, STATEMENT_PARAGRAPHS } from './shared-instructions.js';
 import { NARRATIVE_CHECK_INSTRUCTION } from './narrative.js';
 
 // ── 4-Stage opening pipeline prompts ─────────────────────────
@@ -216,6 +216,8 @@ ${getPolicymakerFraming(input.audience)}
 OUTPUT: Respond ONLY with a JSON object (no markdown, no code fences, no preamble). Schema below.
 
 ${MUST_CORE_BEHAVIORS}
+
+${ADVANCE_RULE}
 
 ${STEELMAN_INSTRUCTION}
 ${formatDoctrinalBoundaries(input.pov, input.soul)}
