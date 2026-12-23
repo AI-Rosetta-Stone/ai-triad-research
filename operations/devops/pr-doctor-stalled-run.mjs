@@ -9,7 +9,7 @@
 //   reads and owner lookups stop STALL_SEND_RESERVE_MS before that end, or STALL_READ_MS after the stage starts, whichever is first;
 //   every gh call and every page is checked against that time and against STALL_MAX_CALLS, and its timeout is the time left;
 //   the API budget probe is one of those bounded calls;
-//   no send, list or failure notice, starts unless STALL_CALL_MS still fits. A PR not read in time is kept in `unread` and read by the
+//   no send, list or failure notice, starts unless STALL_SEND_MS still fits. A PR not read in time is kept in `unread` and read by the
 //   next run. A failure notice is kept in `owed`, per cause, until a send of it is confirmed; one notice reports all that is owed.
 // PRIORITY. Every send here, an owed notice included, comes after the run's other actions and only in the room they left: `room` is what is
 // left of the per-run and daily caps. Each attempt takes one place in this run; a confirmed one is also counted in the day.
@@ -17,13 +17,13 @@
 // further send of the stage: a send that could not be recorded may be repeated by a later run, at most as often as the tries allow.
 // DAILY CAP. Every send of the stage takes its place in the day BEFORE it goes and never gives it back, confirmed or not: whether an
 // unconfirmed or unrecorded ping arrived cannot be known. Nothing is marked delivered without confirmation, the backlog stays in the
-// ledger, and the count starts again with the next UTC day. The day is read from the clock at each send, not from the run's start; a send
-// that may still be in flight at 00:00 UTC takes its place in both days. Day and remaining time are read again after the place is saved,
-// just before the send. (The list's own day stays US Eastern.)
-// THE GUARANTEE: no send of this stage STARTS unless each UTC day it can reach within STALL_CALL_MS had a free place that was saved first,
-// and STALL_CALL_MS still fits the run. NOT GUARANTEED: that no day ever receives more than the cap. STALL_CALL_MS limits how long this
-// run waits for chat, not how long chat may take; a send the daemon completes later than that, past 00:00 UTC, is counted in the day it
-// was started only.
+// ledger, and the count starts again with the next UTC day. (The list's own day stays US Eastern.)
+// WHAT IS HELD. One clock reading, taken after the reserving save, decides a send: every UTC day in the STALL_SEND_MS after it
+// (STALL_CALL_MS of waiting for chat plus STALL_SLACK_MS) has a saved place, and STALL_SEND_MS still fits the run; the send is then
+// started with nothing in between. So the day and the run's end hold IF the process starts the send within STALL_SLACK_MS of that
+// reading, the clock does not jump, and chat delivers within STALL_CALL_MS of the start. NOT GUARANTEED: a longer pause of the process
+// (suspend, a stalled host), a clock step, or a send the daemon completes after this run stopped waiting can put a ping into a UTC day
+// that reserved no place for it, so a day can then receive more than the cap.
 
 import { checkBudget, refusalError } from './gh-budget.mjs';
 import { classifyPr, listOpenPrs, stalledExtras } from './pr-facts.mjs';
@@ -33,6 +33,8 @@ import { GH_CALL_TIMEOUT_S, RUN_BUDGET_MIN, runDeadlineMs } from './pr-doctor-li
 import { MAX_DIGEST_TRIES, addOwed, afterSend, beforeSend, digestDue, digestParts, digestProblem, easternDayHour, entryOf, isStalled, owedText, planDigest, reviewState } from './pr-doctor-stalled.mjs';
 
 export const STALL_CALL_MS = 30_000;          // one chat or ticket call
+export const STALL_SLACK_MS = 30_000;        // how late after its one clock reading a send may start and still be covered
+export const STALL_SEND_MS = STALL_CALL_MS + STALL_SLACK_MS;   // the window reserved in the day, and required in the run
 export const STALL_READ_MS = 5 * 60_000;      // all of the stage's reads
 export const STALL_SEND_RESERVE_MS = 3 * 60_000;
 export const STALL_MAX_CALLS = 300;           // gh calls, one per page
@@ -40,26 +42,27 @@ export const STALL_MAX_PAGES = 10;
 const MIN_CALL_MS = 5_000;
 
 /**
- * The day's places. `take(booked)` gives the ledger marks for the days a send started NOW could land in that are not yet `booked`, or null
- * when one of those is full. `claim(write)` books them with `write(marks)`, then looks at the clock again, because the save itself takes
- * time, and books a day that has come into reach. True: send now. False: do not send (what was booked stays booked).
+ * The day's places. `take(booked, at)` gives the ledger marks for the days a send decided at `at` could land in that are not yet `booked`,
+ * or null when one of those is full. `claim(write)` books them with `write(marks)`, then reads the clock again, because the save itself
+ * takes time, and books a day that has come into reach. It returns that last reading, which covers `STALL_SEND_MS` from it: the caller
+ * judges the run's time by the SAME reading and sends at once. Null: do not send (what was booked stays booked).
  */
 export function dailySlots({ ledger, perDay, clock }) {
-  const take = (booked = new Set()) => {
-    const now = clock();
-    const days = [...new Set([now, now + STALL_CALL_MS].map((t) => new Date(t).toISOString().slice(0, 10)))].filter((d) => !booked.has(d));
+  const take = (booked = new Set(), at = clock()) => {
+    const days = [...new Set([at, at + STALL_SEND_MS].map((t) => new Date(t).toISOString().slice(0, 10)))].filter((d) => !booked.has(d));
     return days.every((d) => Number(ledger().days?.[d] ?? 0) < perDay) ? days.map((day) => ({ digest: true, day })) : null;
   };
   const claim = (write) => {
     const booked = new Set();
     for (let i = 0; i < 3; i += 1) {
-      const marks = take(booked);
-      if (!marks) return false;
-      if (i > 0 && !marks.length) return true;
-      if (!write(marks)) return false;
+      const at = clock();
+      const marks = take(booked, at);
+      if (!marks) return null;
+      if (i > 0 && !marks.length) return at;
+      if (!write(marks)) return null;
       for (const m of marks) booked.add(m.day);
     }
-    return false;
+    return null;
   };
   return { take, claim };
 }
@@ -139,12 +142,12 @@ async function chase({ read, prs, ledger, commitLedger, slots, sendTo, ownerOf, 
   let errors = 0;
   for (const a of pings) {
     if (used >= room || !slots.take()) { append(`chase: the action cap is reached; ${pings.length - used} ping(s) wait`); break; }
-    if (clock() + STALL_CALL_MS > end) { append('chase: no time left to send; the rest waits'); break; }
+    if (clock() + STALL_SEND_MS > end) { append('chase: no time left to send; the rest waits'); break; }
     if (dryRun) { append(`WOULD ping ${a.to} (${a.template}): #${a.pr} ${a.class}`); used += 1; continue; }
     let tried = false;
     const booked = slots.claim((marks) => { const ok = commitLedger({ attempted: tried ? [] : [{ key: a.triesKey }], done: marks }); tried ||= ok; return ok; });
-    if (!booked) { append(`chase: #${a.pr} ${a.class} not sent: no daily place or it could not be saved`); break; }   // the try and the day's place, before the send
-    if (clock() + STALL_CALL_MS > end) { append(`chase: #${a.pr} ${a.class} not sent: saving took the rest of the time`); break; }   // the try and the place stay booked
+    if (booked === null) { append(`chase: #${a.pr} ${a.class} not sent: no daily place or it could not be saved`); break; }   // the try and the day's place, before the send
+    if (booked + STALL_SEND_MS > end) { append(`chase: #${a.pr} ${a.class} not sent: saving took the rest of the time`); break; }   // the try and the place stay booked
     used += 1;
     if (!await sendTo(a.to, a.template, a)) { errors += 1; continue; }
     if (!commitLedger({ done: [{ key: a.key, action: 'ping', reserved: true }] })) { append(`WARN: chase: #${a.pr} ${a.class}: the ping was delivered but NOT recorded; a later run may repeat it`); break; }
@@ -247,9 +250,10 @@ export async function runStalledList({ repo, gh, ledger, save, send, sendTo, own
   for (const p of parts) {
     if (left < 1) { append('stalled list: the action cap is reached; the rest waits'); break; }
     if (state.tries >= MAX_DIGEST_TRIES) break;
-    if (clock() + STALL_CALL_MS > end) { append('stalled list: no time left to send; the rest waits'); break; }
-    if (!slots.claim((marks) => commit(beforeSend(state), marks))) { append('stalled list: no daily place or it could not be saved; the rest waits'); commit(state); break; }
-    if (clock() + STALL_CALL_MS > end) { append('stalled list: saving took the rest of the time; the rest waits'); commit(state); break; }
+    if (clock() + STALL_SEND_MS > end) { append('stalled list: no time left to send; the rest waits'); break; }
+    const at = slots.claim((marks) => commit(beforeSend(state), marks));
+    if (at === null) { append('stalled list: no daily place or it could not be saved; the rest waits'); commit(state); break; }
+    if (at + STALL_SEND_MS > end) { append('stalled list: saving took the rest of the time; the rest waits'); commit(state); break; }
     const ok = await counted(p.body);
     state = afterSend(beforeSend(state), p.prs, ok);
     if (!commit(state)) break;
@@ -287,12 +291,13 @@ export async function sendOwed({ state, ...rest }) {
 
 async function sendNotice({ base, held = false, commit, slots, send, room, nowMs, clock, end, append }) {
   let later = held ? 'a notice already went unconfirmed this run' : base.tries >= MAX_DIGEST_TRIES ? 'the tries for today are used up'
-    : room < 1 ? 'the action cap is used up' : clock() + STALL_CALL_MS > end ? 'no time is left in this run' : null;
+    : room < 1 ? 'the action cap is used up' : clock() + STALL_SEND_MS > end ? 'no time is left in this run' : null;
   if (!later && !slots.take()) later = 'the action cap is used up';
   if (later) { append(`stalled list: could not be made, and ${later}; the notice is owed to a later run`); commit(base); return 0; }
   const trying = beforeSend(base);
-  if (!slots.claim((marks) => commit(trying, marks))) { append('stalled list: the notice is not sent: no daily place or it could not be saved; it stays owed'); commit(base); return 0; }
-  if (clock() + STALL_CALL_MS > end) { append('stalled list: the notice is not sent: saving took the rest of the time; it stays owed'); commit(base); return 0; }
+  const at = slots.claim((marks) => commit(trying, marks));
+  if (at === null) { append('stalled list: the notice is not sent: no daily place or it could not be saved; it stays owed'); commit(base); return 0; }
+  if (at + STALL_SEND_MS > end) { append('stalled list: the notice is not sent: saving took the rest of the time; it stays owed'); commit(base); return 0; }
   const { day } = easternDayHour(nowMs);
   const ok = await send(null, owedText(base.owed, day));
   const after = afterSend(trying, [], ok);

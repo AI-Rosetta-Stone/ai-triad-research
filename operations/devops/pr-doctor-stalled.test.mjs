@@ -886,7 +886,7 @@ for (const [route, prs, over] of [
   ['digest', () => [ghPr(5, { draft: true })], {}],
   ['owed notice', () => [], { digest: { ...OWED, day: '2026-12-23', listed: false } }],
 ]) {
-  const slow = (opts) => slowSave('2026-12-23T23:59:00Z', '2026-12-24T00:00:30Z', opts);
+  const slow = (opts) => slowSave('2026-12-23T23:58:00Z', '2026-12-24T00:00:30Z', opts);
   test(`${route}: a save that runs past midnight books the new day before sending`, async () => {
     const r = await sweep({ prs: prs(), ...slow(), ledger: { ...emptyLedger(), days: oneLeftToday, ...over } });
     assert.equal(r.sent.length, 1);
@@ -944,3 +944,43 @@ test('without --chase-stalled an existing ping that goes after midnight UTC is c
   assert.equal(r.ledger.days['2026-12-24'], 1);
   assert.equal(r.ledger.days['2026-12-23'], undefined);
 });
+
+// The last step before a send: the reserving save returns just short of the boundary and the clock moves on with every reading.
+function ticking(start, afterSave) {
+  let t = Date.parse(start);
+  let saved = false;
+  const fsx = { ...fs, writeFileSync: (file, data, ...rest) => {
+    const out = fs.writeFileSync(file, data, ...rest);
+    if (!saved && String(data).includes('"2026-12-23": 1')) { saved = true; t = Date.parse(afterSave); }
+    return out;
+  } };
+  const at = [];
+  return { now: Date.parse(start), clock: () => (saved ? t++ : t), fsx, send: (a, n) => { at.push(t); return OK(n); }, at };
+}
+for (const [route, prs, over] of [
+  ['chase', () => [heldDraft(5)], { digest: state() }],
+  ['digest', () => [ghPr(5, { draft: true })], {}],
+  ['owed notice', () => [], { digest: { ...OWED, day: '2026-12-23', listed: false } }],
+]) {
+  for (const read of ['23:59:29.999', '23:59:00.000']) {
+    test(`${route}: decided at ${read} with tomorrow full, nothing is sent that could reach tomorrow`, async () => {
+      const run = ticking('2026-12-23T23:58:00Z', `2026-12-23T${read}Z`);
+      const r = await sweep({ prs: prs(), ...run, ledger: { ...emptyLedger(), days: { '2026-12-24': 40 }, ...over } });
+      assert.equal(r.sent.length, 0);
+      assert.equal(r.ledger.days['2026-12-24'], 40);
+    });
+  }
+  test(`${route}: decided early enough before midnight with tomorrow full, it is sent with the whole window in today`, async () => {
+    const run = ticking('2026-12-23T23:58:00Z', '2026-12-23T23:58:59.000Z');
+    const r = await sweep({ prs: prs(), ...run, ledger: { ...emptyLedger(), days: { '2026-12-24': 40 }, ...over } });
+    assert.equal(r.sent.length, 1);
+    assert.ok(run.at[0] + 60000 < Date.parse('2026-12-24T00:00:00Z'));
+  });
+  test(`${route}: decided with less than the window left in the run, nothing is sent`, async () => {
+    // the run's budget is 15 min: a reading 14:00.5 in leaves less than 60 s, though 30 s would still fit
+    const run = ticking(new Date(NOW).toISOString(), new Date(NOW + 14 * 60000 + 500).toISOString());
+    const r = await sweep({ prs: prs(), ...run, ledger: { ...emptyLedger(), ...over } });
+    assert.equal(r.sent.length, 0);
+    assert.match(r.logs.join('\n'), /saving took the rest of the time/);
+  });
+}
