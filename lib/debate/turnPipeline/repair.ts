@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { POVER_INFO } from '../types.js';
+import { seatInfoFor } from '../seatInfo.js';
+import type { CampSlice } from '../campSlice.js';
 import type { DraftWorkProduct } from '../types.js';
 
 // ── Targeted repair instructions ─────────────────────────
@@ -9,21 +10,14 @@ import type { DraftWorkProduct } from '../types.js';
 // the LLM can't see), translate each failure type into a specific prompt modification
 // placed in the recency window just before the JSON schema.
 
-/** Cached codename→label regex pairs, built once from POVER_INFO. The
- *  pre-check / validator LLMs sometimes refer to speakers by internal codename
- *  (accelerationist / safetyist / skeptic) instead of the public label
- *  (Accelerationist / Safetyist / Skeptic) the debater sees everywhere else.
- *  Normalize so corrections are always in the speaker's own vocabulary. */
-const SPEAKER_RENAME_PATTERNS: { pattern: RegExp; label: string }[] = Object.entries(POVER_INFO)
-  .map(([codename, info]) => ({
-    pattern: new RegExp(`\\b${codename}\\b`, 'gi'),
-    label: info.label,
-  }));
-
-export function normalizeSpeakerNames(text: string): string {
+/**
+ * The pre-check / validator LLMs sometimes name a speaker by its camp key (accelerationist / safetyist / skeptic) instead of the label the debater sees
+ * everywhere else. Normalize so corrections are in the speaker's own vocabulary. Seat names come from the debate's topic (t/2880).
+ */
+export function normalizeSpeakerNames(text: string, camps: CampSlice): string {
   let out = text;
-  for (const { pattern, label } of SPEAKER_RENAME_PATTERNS) {
-    out = out.replace(pattern, label);
+  for (const [codename, info] of Object.entries(seatInfoFor(camps))) {
+    out = out.replace(new RegExp(`\\b${codename}\\b`, 'gi'), info.label);
   }
   return out;
 }

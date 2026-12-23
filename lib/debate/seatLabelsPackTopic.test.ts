@@ -9,6 +9,7 @@ import { runModeratorSelection, type ModeratorSelectionCallbacks, type Moderator
 import type { CampSlice } from './campSlice.js';
 import type { PovInfo } from './types.js';
 import { otherDebaters } from './prompts/shared-helpers.js';
+import { normalizeSpeakerNames } from './turnPipeline/repair.js';
 import type { TranscriptEntry, CampNarrative } from './types.js';
 
 const PACK = {
@@ -71,5 +72,11 @@ describe('the "You are debating" list under another topic', () => {
 
   it("falls back to the topic's other camps when no souls are given", () => {
     expect(otherDebaters('Irrigator', PACK)).toBe('You are debating:\n- Conservationist, representing the safetyist perspective');
+  });
+});
+
+describe('repair hints under another topic (t/2880)', () => {
+  it("names a seat by the topic's label, not the AI camp's", () => {
+    expect(normalizeSpeakerNames('The skeptic ignored safetyist data.', PACK)).toBe('The Irrigator ignored Conservationist data.');
   });
 });

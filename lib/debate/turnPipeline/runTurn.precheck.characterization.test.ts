@@ -8,6 +8,7 @@
 // outcome (fixed / partial / unchanged), and the two failure paths. The readability edit is mocked as a pass-through so the
 // checked statement is the drafted one.
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ records: [] as Array<Record<string, unknown>> }));
@@ -199,7 +200,7 @@ describe('PRE-CHECK: the quality retry (t/2277 pins)', () => {
     const calls = callsFor(gen, ' draft (quality retry)');
     expect(calls).toHaveLength(1);
     const [prompt, model, opts, label] = calls[0] as [string, string, unknown, string];
-    const block = buildRepairBlock(['too vague', 'no numbers'], STMT);
+    const block = buildRepairBlock(['too vague', 'no numbers'], BUILTIN_AI_CONTEXT, STMT);
     expect(block.length).toBeGreaterThan(0);
     expect(prompt).toContain(`${block}\nRespond ONLY with a JSON`);
     expect([model, opts, label]).toEqual(['test-model', { temperature: DEFAULT_STAGE_TEMPERATURES.draft_temperature }, 'Accelerationist draft (quality retry)']);
@@ -245,7 +246,7 @@ describe('PRE-CHECK: the quality retry (t/2277 pins)', () => {
     expect(q).toHaveLength(1);
     expect(q[0].req.model).toBe('test-model');
     expect(q[0].req.options).toEqual({ temperature: DEFAULT_STAGE_TEMPERATURES.draft_temperature });
-    expect(q[0].req.envelope.layer4_variable).toContain(`${buildRepairBlock(['too vague', 'no numbers'], STMT)}\nRespond ONLY with a JSON`);
+    expect(q[0].req.envelope.layer4_variable).toContain(`${buildRepairBlock(['too vague', 'no numbers'], BUILTIN_AI_CONTEXT, STMT)}\nRespond ONLY with a JSON`);
     const retryDiag = diags(r, 'draft').at(-1)!;
     expect(retryDiag).toMatchObject({ input_tokens: 111, output_tokens: 22 });
     expect(r.draft.statement).toBe(RETRY_STMT);
@@ -336,7 +337,7 @@ describe('PRE-CHECK: second-round pins from the gate (t/2277)', () => {
     const gen = genWith(FAIL);
     await runTurnPipeline(makeInput(), gen);
     const prompt = String(callsFor(gen, ' draft (quality retry)')[0][0]);
-    const block = buildRepairBlock(['too vague', 'no numbers'], STMT);
+    const block = buildRepairBlock(['too vague', 'no numbers'], BUILTIN_AI_CONTEXT, STMT);
     expect(occurrences(prompt, block)).toBe(MARKED(block) ? 1 : 2);
   });
 
@@ -349,7 +350,7 @@ describe('PRE-CHECK: second-round pins from the gate (t/2277)', () => {
       return { text, usage: undefined };
     }) as unknown as EnvelopeGenerateFn;
     await runTurnPipeline(makeInput(), gen, undefined, envGen);
-    const block = buildRepairBlock(['too vague', 'no numbers'], STMT);
+    const block = buildRepairBlock(['too vague', 'no numbers'], BUILTIN_AI_CONTEXT, STMT);
     expect(seen).toHaveLength(1);
     expect(occurrences(seen[0], block)).toBe(MARKED(block) ? 1 : 2);
   });

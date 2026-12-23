@@ -303,7 +303,7 @@ export async function runOpeningPipeline(
   onProgress?.('draft', `${input.label} is drafting...`, { step: ++step, total: totalStages });
   let draftPromptText = draftOpeningStagePrompt(stageInput, briefJson, planJson);
   if (input.repairHints && input.repairHints.length > 0) {
-    const openingRepairBlock = buildRepairBlock(input.repairHints);
+    const openingRepairBlock = buildRepairBlock(input.repairHints, input.camps);
     if (openingRepairBlock) {
       draftPromptText = draftPromptText.replace(
         /Respond ONLY with a JSON/,

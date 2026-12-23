@@ -19,6 +19,7 @@ const MOVED = [
   'repairTranscript.ts',
   'helpers.ts',
   'narrativeVoicing.ts',
+  'turnPipeline/repair.ts',
   'prompts/leadIn.ts',
   'debateEngine/leadInContext.ts',
   'newsReport.ts',

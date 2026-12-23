@@ -9,6 +9,7 @@ import { microFixAbstractClaims, microFixInterventionResponse, microFixDirective
 import type { MicroFixResult, InterventionMicroFixResult, DirectiveMicroFixResult } from '../prompts.js';
 import { checkInterventionCompliance, MOVE_RESPONSE_CONFIG, DIRECT_RESPONSE_PATTERNS } from '../moderator.js';
 import { normalizeSpeakerNames } from './repair.js';
+import type { CampSlice } from '../campSlice.js';
 import type { DraftField } from './repair.js';
 import { extractDraftMeta } from './assemble.js';
 import type { TurnPipelineInput, StageGenerateFn } from './types.js';
@@ -448,9 +449,9 @@ function directiveRequirement(hint: string): string {
  */
 const COMMITMENT_HINT_RE = /Your commitment must include|commitment.*sub-fields/i;
 
-export function buildRepairBlock(hints: string[], failedStatement?: string, priorDraft?: DraftWorkProduct, targetedFields?: Set<DraftField>): string {
+export function buildRepairBlock(hints: string[], camps: CampSlice, failedStatement?: string, priorDraft?: DraftWorkProduct, targetedFields?: Set<DraftField>): string {
   if (hints.length === 0) return '';
-  hints = hints.map(normalizeSpeakerNames);
+  hints = hints.map(h => normalizeSpeakerNames(h, camps));
   const sections: string[] = [];
 
   // Directive non-compliance — include the failed first paragraph so the LLM can see what it wrote
