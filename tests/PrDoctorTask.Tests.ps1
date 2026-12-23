@@ -490,7 +490,7 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fail
     It 'a damaged or unproven copy refuses: <Name>' -ForEach @(
         @{ Name = 'a tracked file changed'; Want = 'damaged: 1 file'; Break = { param($F) Add-Content -LiteralPath (Join-Path (Get-Worktree $F) 'operations/devops/pr-doctor-sweep.mjs') -Value '// half applied' } }
         @{ Name = 'a tracked file is missing'; Want = 'damaged: 1 file'; Break = { param($F) Remove-Item -LiteralPath (Join-Path (Get-Worktree $F) 'operations/devops/pr-doctor-sweep.mjs') } }
-        @{ Name = 'an index.lock'; Want = 'damaged: an index\.lock'; Break = { param($F) Set-Content -LiteralPath (Join-Path (Invoke-Git (Get-Worktree $F) @('rev-parse', '--absolute-git-dir')) 'index.lock') -Value '' } }
+        @{ Name = 'an index.lock'; Want = 'damaged: a lock file is present.*index\.lock'; Break = { param($F) Set-Content -LiteralPath (Join-Path (Invoke-Git (Get-Worktree $F) @('rev-parse', '--absolute-git-dir')) 'index.lock') -Value '' } }
         @{ Name = 'HEAD is not the recorded commit'; Want = 'HEAD is not the recorded commit'; Break = { param($F) Invoke-Git (Get-Worktree $F) @('commit', '-q', '--allow-empty', '-m', 'x') | Out-Null } }
         @{ Name = 'no record'; Want = 'no record of a successful update'; Break = { param($F) Remove-Item -LiteralPath (Join-Path $F.Base 'pr-doctor-last-good.json') } }
         @{ Name = 'an unreadable record'; Want = 'record cannot be read'; Break = { param($F) Set-Content -LiteralPath (Join-Path $F.Base 'pr-doctor-last-good.json') -Value '{ half' } }
@@ -611,6 +611,13 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the CHECKOUT f
         function script:Get-GitDir($F) { Invoke-Git (Get-Wt $F) @('rev-parse', '--absolute-git-dir') }
         function script:New-Lock($F, [string]$Name, [double]$AgeMinutes = 0) { $p = Join-Path (Get-GitDir $F) $Name; [IO.File]::WriteAllText($p, ''); if ($AgeMinutes) { (Get-Item -LiteralPath $p -Force).LastWriteTimeUtc = [datetime]::UtcNow.AddMinutes(-$AgeMinutes) }; $p }
         function script:Invoke-Tick($F, $S, [string[]]$Extra = @()) { Remove-Item -LiteralPath $F.Wlog -ErrorAction SilentlyContinue; Invoke-Doctor $F $S 0 'summary line' $Extra }
+        # a checkout failure that is not a lock: git has done the checkout, then the post-checkout hook fails it
+        function script:Set-FailingCheckout($F) {
+            $hooks = Join-Path $F.Repo '.git/hooks'
+            Invoke-Git $F.Repo @('config', 'core.hooksPath', ($hooks -replace '\\', '/')) | Out-Null
+            [IO.File]::WriteAllText((Join-Path $hooks 'post-checkout'), "#!/bin/sh`necho 'injected checkout failure' >&2`nexit 1`n")
+            if (-not $IsWindows) { chmod +x (Join-Path $hooks 'post-checkout') }
+        }
     }
     BeforeEach {
         $script:F = New-Fixture; $script:S = Start-ChatStub
@@ -620,8 +627,17 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the CHECKOUT f
     }
     AfterEach { $env:LOCALAPPDATA = $script:OldLocal; Stop-ChatStub $script:S; Remove-Item -LiteralPath $script:F.Base -Recurse -Force -ErrorAction SilentlyContinue }
 
+    It 'a lock a writer may hold refuses the copy and is left alone: <_>' -ForEach @('HEAD.lock', 'config.lock') {
+        $lock = New-Lock $script:F $_
+        Set-FailingCheckout $script:F
+        $r = Invoke-Tick $script:F $script:S
+        $r.Exit | Should -Be 1 -Because $r.Log
+        $r.Log | Should -Match ('damaged: a lock file is present.*' + [regex]::Escape($_))
+        $r.Log | Should -Not -Match 'sweep: ARGS'
+        Test-Path -LiteralPath $lock | Should -BeTrue
+    }
     It 'a checkout that fails and leaves the recorded commit clean runs the sweep on it, as old code' {
-        New-Lock $script:F 'HEAD.lock' | Out-Null
+        Set-FailingCheckout $script:F
         $r = Invoke-Tick $script:F $script:S
         $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
         $r.Log | Should -Match 'WARN: the checkout failed'
@@ -657,7 +673,7 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the CHECKOUT f
         $r = Invoke-Tick $script:F $script:S
         $r.Exit | Should -Be 1 -Because $r.Log
         $r.Log | Should -Match 'left .*index\.lock alone'
-        $r.Log | Should -Match 'damaged: an index\.lock is present'
+        $r.Log | Should -Match 'damaged: a lock file is present.*index\.lock'
         $r.Log | Should -Not -Match 'sweep: ARGS'
         Test-Path -LiteralPath $lock | Should -BeTrue
         (Get-Pings $script:S).Count | Should -Be 1
@@ -665,11 +681,11 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the CHECKOUT f
     It 'a failed checkout with a damaged or unproven copy refuses: <Name>' -ForEach @(
         @{ Name = 'a tracked file changed'; Want = 'damaged: 1 file'; Break = { param($F) Add-Content -LiteralPath (Join-Path (Get-Wt $F) 'operations/devops/pr-doctor-sweep.mjs') -Value '// half applied' } }
         @{ Name = 'an untracked file'; Want = 'damaged: 1 file'; Break = { param($F) Set-Content -LiteralPath (Join-Path (Get-Wt $F) 'stray.txt') -Value 'x' } }
-        @{ Name = 'HEAD is not the recorded commit'; Want = 'HEAD is not the recorded commit'; Break = { param($F) Invoke-Git (Get-Wt $F) @('commit', '-q', '--allow-empty', '-m', 'x') | Out-Null } }
+        @{ Name = 'HEAD is not the recorded commit'; Want = 'HEAD is not the recorded commit'; Break = { param($F) Invoke-Git $F.Repo @('commit', '-q', '--allow-empty', '-m', 'x') | Out-Null; Invoke-Git $F.Repo @('push', '-q', 'origin', 'main') | Out-Null } }
         @{ Name = 'a stale record'; Want = 'over 6 h'; Break = { param($F) $p = Join-Path $F.Base 'pr-doctor-last-good.json'; $r = Get-Content -Raw $p | ConvertFrom-Json; @{ head = $r.head; at = (Get-Date).ToUniversalTime().AddHours(-7).ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath $p } }
         @{ Name = 'an unreadable record'; Want = 'record cannot be read'; Break = { param($F) Set-Content -LiteralPath (Join-Path $F.Base 'pr-doctor-last-good.json') -Value '{ half' } }
     ) {
-        & $Break $script:F; New-Lock $script:F 'HEAD.lock' | Out-Null
+        & $Break $script:F; Set-FailingCheckout $script:F
         $r = Invoke-Tick $script:F $script:S
         $r.Exit | Should -Be 1 -Because $r.Log
         $r.Log | Should -Match $Want
@@ -687,6 +703,7 @@ Describe 'pr-doctor.ps1 fallback helpers (t/2932)' {
             $head = 'a' * 40
             $rec = Join-Path $tmp 'rec.json'; @{ head = $head; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath $rec
             function Get-WorktreeGitDir { $tmp.FullName }
+            function Get-WorktreeLocks { }
             function Invoke-GitBounded { param($Dir, $GitArgs, $Stage) if ($GitArgs[0] -eq $slow) { [pscustomobject]@{ Code = 124; Out = @(); TimedOut = $true } } else { [pscustomobject]@{ Code = 0; Out = @(if ($GitArgs[0] -eq 'rev-parse') { $head }) } } }
             { Get-LastGoodCheckout -Dir $tmp -Path $rec } | Should -Throw '*failed (exit 124)*'
         } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
@@ -722,6 +739,7 @@ Describe 'pr-doctor.ps1 fallback helpers (t/2932)' {
         $tmp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('t2932-age-' + [guid]::NewGuid().ToString('N').Substring(0, 8)))
         $head = 'a' * 40
         function Get-WorktreeGitDir { $tmp.FullName }
+        function Get-WorktreeLocks { }
         function Invoke-GitBounded { param($Dir, $GitArgs, $Stage) [pscustomobject]@{ Code = 0; Out = @(if ($GitArgs[0] -eq 'rev-parse') { $head }) } }
         $now = [datetime]::new(2026, 12, 22, 20, 0, 0, [DateTimeKind]::Utc)
         $try = { param([double]$ageSeconds) $p = Join-Path $tmp 'rec.json'; @{ head = $head; at = $now.AddSeconds(-$ageSeconds).ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath $p; Get-LastGoodCheckout -Dir 'x' -Path $p -Now $now }

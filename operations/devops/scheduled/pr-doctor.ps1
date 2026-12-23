@@ -412,6 +412,18 @@ function Save-LastGood {
     try { @{ head = $head; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath $Path }
     catch { Log ('WARN: the last-good record was NOT written ({0}); a later fetch failure falls back only to an older record, while it is under 6 h old' -f $_.Exception.Message.Split([char]10)[0]) }
 }
+# t/2971#9: every lock file a writer of THIS checkout could hold, by the stale-lock sweep's own listing: its git directory, plus the common directory and refs (other worktrees' directories excepted).
+# Any one of them refuses the copy, whatever its age or size: what is safe to remove is the sweep's decision, never this check's.
+function Get-WorktreeLocks {
+    param([string]$Dir)
+    . (Join-Path $PSScriptRoot 'Clear-StaleGitLocks.ps1')
+    $d = Get-StaleLockGitDirs $Dir
+    if (-not $d) { throw 'the git directories of the worktree cannot be read' }
+    $sep = [IO.Path]::DirectorySeparatorChar
+    $own = $d.GitDir.Replace('/', $sep) + $sep
+    $others = (Join-Path $d.Common 'worktrees') + $sep
+    @(Get-StaleLockCandidates -GitDir $d.GitDir -Common $d.Common | ForEach-Object { $_.FullName } | Where-Object { $_.StartsWith($own, [StringComparison]::OrdinalIgnoreCase) -or -not $_.StartsWith($others, [StringComparison]::OrdinalIgnoreCase) })
+}
 # Returns @{ Head; AgeMinutes } for a checkout that may run, else throws naming why it may not.
 function Get-LastGoodCheckout {
     param([string]$Dir, [string]$Path, [datetime]$Now = [datetime]::UtcNow, [double]$MaxAgeHours = 6)
@@ -428,7 +440,8 @@ function Get-LastGoodCheckout {
     if ($age.TotalHours -gt $MaxAgeHours) { & $refuse ('its last successful update was {0:N1} h ago ({1}), over {2} h' -f $age.TotalHours, $head.Substring(0, 9), $MaxAgeHours) }
     $gitDir = Get-WorktreeGitDir $Dir
     if (-not $gitDir -or -not (Test-Path -LiteralPath $gitDir -PathType Container)) { & $refuse 'it is not a linked worktree' }
-    if (Test-Path -LiteralPath (Join-Path $gitDir 'index.lock')) { & $refuse 'damaged: an index.lock is present (a checkout may be half applied)' }
+    try { $locks = @(Get-WorktreeLocks $Dir) } catch { & $refuse ('its lock files cannot be checked (' + $_.Exception.Message.Split([char]10)[0] + ')') }
+    if ($locks.Count) { & $refuse ('damaged: a lock file is present, so a writer may be active or a checkout half applied ({0})' -f (($locks | Select-Object -First 3) -join ' | ')) }
     $h = Invoke-GitBounded -Dir $Dir -GitArgs @('rev-parse', 'HEAD') -Stage 'fallback rev-parse'
     if ($h.Code -ne 0) { & $refuse ('damaged: rev-parse HEAD failed (exit {0})' -f $h.Code) }
     if ([string](@($h.Out) | Select-Object -First 1) -cne $head) { & $refuse ('its HEAD is not the recorded commit {0}' -f $head.Substring(0, 9)) }

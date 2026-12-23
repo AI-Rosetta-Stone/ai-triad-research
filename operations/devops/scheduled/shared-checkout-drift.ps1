@@ -26,7 +26,8 @@ $wt = Join-Path $repo (Join-Path '.worktrees' $WorktreeName)
 $log = $LogPath
 $lead = 'cad2074a-520d-414b-a665-d505a9d24de5'   # DevOps Lead: the recipient
 $sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9' # DevOps Worker (t/557's owner): chat refuses a send to yourself
-function Log([string]$m) { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
+# $script:log, not $log: the lock sweep calls this from inside a scope whose own $Log is its logging script block (t/2971).
+function Log([string]$m) { Add-Content -Path $script:log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
 # t/1753 (Lead p/233#894): the stages before the work are BOUNDED. A git call that stalls (12-09: runs that never reported, 5 to 10 min lost before node started, ended by the task's
 # 20 min limit without a trace) is killed WITH its child processes after min(GitStageTimeoutSeconds, what is left of PreNodeBudgetSeconds), and the run STOPS with an ERROR and the failure ping;
 # a timed-out fetch is NOT retried (retries stay for the quick 'cannot lock ref' and DNS failures). Every bounded call logs one 'stage' line with its elapsed seconds. The budgets are

@@ -28,9 +28,10 @@ $sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9' # DevOps Worker's id, as the dr
 $lead = 'cad2074a-520d-414b-a665-d505a9d24de5'   # DevOps Lead
 # t/2986#16: Log NEVER throws. A wrapper log that became unwritable made the timeout path and its catch both throw, so no ping was attempted.
 $script:LogError = $null
+# $script:log, not $log: the lock sweep calls this from inside a scope whose own $Log is its logging script block (t/2971).
 function Log([string]$m) {
-    try { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) -ErrorAction Stop }
-    catch { $script:LogError = $_.Exception.Message; [Console]::Error.WriteLine("WARN: the wrapper log $log could not be written ($($_.Exception.Message)): $m") }
+    try { Add-Content -Path $script:log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) -ErrorAction Stop }
+    catch { $script:LogError = $_.Exception.Message; [Console]::Error.WriteLine("WARN: the wrapper log $script:log could not be written ($($_.Exception.Message)): $m") }
 }
 # t/1753 (Lead p/233#894): the stages before the work are BOUNDED. A git call that stalls (12-09: runs that never reported, 5 to 10 min lost before node started, ended by the task's
 # 20 min limit without a trace) is killed WITH its child processes after min(GitStageTimeoutSeconds, what is left of PreNodeBudgetSeconds), and the run STOPS with an ERROR and the failure ping;
