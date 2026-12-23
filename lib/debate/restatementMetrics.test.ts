@@ -152,3 +152,15 @@ describe('the attribution marker reads the camps passed in (t/2879)', () => {
     expect(metricsIn(transcript, ['grower', 'broker']).unattributedPairs).toBeLessThan(metricsIn(transcript, BUILTIN_AI_CONTEXT.campKeys).unattributedPairs);
   });
 });
+
+describe('the attribution marker with no camp keys (t/2879, TL review of #8351)', () => {
+  const s = 'Municipal water pricing should reflect the real scarcity of supply during long droughts.';
+  const transcript = [
+    { speaker: 'grower', type: 'statement', content: s },
+    { speaker: 'broker', type: 'statement', content: s },
+  ];
+  it('matches no camp name, so an unmarked restatement stays unattributed', () => {
+    expect(metricsIn(transcript, []).unattributedPairs).toBe(metricsIn(transcript, ['grower']).unattributedPairs);
+    expect(metricsIn(transcript, []).unattributedPairs).toBeGreaterThan(0);
+  });
+});

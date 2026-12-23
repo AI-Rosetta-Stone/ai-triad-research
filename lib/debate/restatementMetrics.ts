@@ -19,7 +19,8 @@ const STOP = new Set('the a an of to and in is are be that this it as for on wit
 /** CL's marker regex: a camp name of the debate's topic (t/2879), or 'already', 'as <few words> said/noted/argued', 'agree'. */
 function attributionMarker(campKeys: readonly string[]): RegExp {
   const names = campKeys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-  return new RegExp(`(${names})|\\b(already|as .{0,30} (said|noted|argued)|agree)`, 'i');
+  const camps = names === '' ? '' : `(${names})|`;   // no camps: no name alternative, never an empty group that matches everything
+  return new RegExp(`${camps}\\b(already|as .{0,30} (said|noted|argued)|agree)`, 'i');
 }
 
 /** `metadata.difference_check` marks an answer to the difference-check question (t/2346): it restates by design, so the measure skips it (Comp-Linguist p/183#252). */

@@ -27,11 +27,6 @@ import type { AgentUtility } from '../agentUtility.js';
 import { computeOperationalClosure } from '../operationalClosure.js';
 import { restatementMetrics } from '../restatementMetrics.js';
 import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
-
-/** The camp names the restatement marker looks for (t/2879): the built-in AI camps, or, for a debate of another topic, the camps it seated. */
-function restatementCampKeys(session: { topic_id?: string; active_povers?: readonly string[] }): readonly string[] {
-  return !session.topic_id || session.topic_id === BUILTIN_AI_CONTEXT.id ? BUILTIN_AI_CONTEXT.campKeys : (session.active_povers ?? []);
-}
 import type { CalibrationDataPoint } from './schema.js';
 import {
   computeUtilizationRates,
@@ -50,6 +45,12 @@ import {
   computeFrameSurvivalMetrics,
   computeAifB5Metrics,
 } from './extract-metrics.js';
+
+/** The camp names the restatement marker looks for (t/2879): the built-in AI camps, or, for a debate of another topic, the camps it seated. A reader's `user` seat is not a camp. */
+function restatementCampKeys(session: { topic_id?: string; active_povers?: readonly string[] }): readonly string[] {
+  if (!session.topic_id || session.topic_id === BUILTIN_AI_CONTEXT.id) return BUILTIN_AI_CONTEXT.campKeys;
+  return (session.active_povers ?? []).filter(p => p !== 'user');
+}
 
 // ── Shared types ─────────────────────────────────────────────
 
