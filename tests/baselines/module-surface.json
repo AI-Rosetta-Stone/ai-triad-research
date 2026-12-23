@@ -456,6 +456,7 @@
       "bases": [],
       "members": [
         "prop Acc:OrganizationPovAlignmentDerivedPerCamp",
+        "prop Camps:System.Collections.Specialized.OrderedDictionary",
         "prop Provenance:OrganizationPovAlignmentDerivedProvenance",
         "prop Saf:OrganizationPovAlignmentDerivedPerCamp",
         "prop Skp:OrganizationPovAlignmentDerivedPerCamp"
