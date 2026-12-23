@@ -270,7 +270,7 @@ describe('SettingsDialog', () => {
 
   it('a kept name that would call a different model is listed and needs Accept (t/3005)', async () => {
     await dryRun({ ...none, retargeted: [{ backend: 'gemini', id: 'm1', label: 'Model 1', from: 'api-old', to: 'api-new' }] });
-    expect(await screen.findByText('1 model will be re-pointed')).toBeInTheDocument();
+    expect(await screen.findByText('1 model name will point to a different model')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Same name, different model (1)' })).toBeInTheDocument();
     expect(screen.getByText('Accept proposal')).toBeInTheDocument();
   });
@@ -281,7 +281,7 @@ describe('SettingsDialog', () => {
       configWarning: 'Dry run, nothing written. Would apply: pruned 1 dangling fallbackChains["m2"] target(s).' });
     render(<SettingsDialog onClose={onClose} />);
     await user.click(screen.getByText('Refresh Models'));
-    const line = await screen.findByText(/Accepting also makes these changes: pruned 1 dangling/);
+    const line = await screen.findByText(/Accepting also changes these fallback chains: pruned 1 dangling/);
     expect(line.compareDocumentPosition(screen.getByText('Accept proposal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

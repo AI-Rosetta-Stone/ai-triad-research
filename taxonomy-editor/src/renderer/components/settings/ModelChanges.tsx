@@ -21,7 +21,11 @@ const counted = (n: number): string => `${n} ${n === 1 ? 'model' : 'models'}`;
 
 /** `7 models will be added, 7 removed, 2 relabelled`: only the non-zero parts, the noun on the first. */
 export function headlineFor(c: ModelChanges): string {
-  return countsOf(c).map(([verb, n], i) => (i === 0 ? `${counted(n)} will be ${verb}` : `${n} ${verb}`)).join(', ');
+  return countsOf(c).map(([verb, n], i) => {
+    // Design (t/3004): a re-pointed model is said in plain words.
+    if (verb === 're-pointed') return i === 0 ? (n === 1 ? '1 model name will point to a different model' : `${n} model names will point to different models`) : `${n} will point to a different model`;
+    return i === 0 ? `${counted(n)} will be ${verb}` : `${n} ${verb}`;
+  }).join(', ');
 }
 
 export function savedSummary(c: ModelChanges, total: number): string {

@@ -574,6 +574,12 @@
   color: var(--text-secondary);
 }
 
+.settings-refresh-also {
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .settings-refresh-headline {
   color: var(--text-primary);
   font-weight: 600;
