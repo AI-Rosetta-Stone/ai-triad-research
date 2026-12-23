@@ -972,7 +972,7 @@ Alongside node retrieval, each turn injects a curated slice of the taxonomy edge
 
 1. **Type.** Debaters see `CONTRADICTS`, `TENSION_WITH`, `WEAKENS`; the moderator additionally sees `RESPONDS_TO`. Support edges are excluded — the debate context is structured around productive conflict, not agreement.
 2. **Quality gate.** `status === 'approved'` OR `confidence ≥ 0.75`. Low-confidence unreviewed edges are suppressed to avoid steering debaters toward weak tensions.
-3. **Directionality.** Only edges where one endpoint belongs to the speaker's POV prefix (`acc-` / `saf-` / `skp-`) and the other to a different POV. Same-POV edges are intra-camp refinements and don't belong in cross-POV exchanges.
+3. **Directionality.** Only edges where one endpoint belongs to the speaker's camp prefix, taken from the debate's topic (`acc-` / `saf-` / `skp-` on the built-in AI topic), and the other to a different POV. Same-POV edges are intra-camp refinements and don't belong in cross-POV exchanges.
 4. **Top 15 by confidence, descending.** Hard cap to bound context cost.
 
 ### Commitment & Argument-Network Layering
