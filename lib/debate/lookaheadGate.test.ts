@@ -47,6 +47,7 @@ describe('evaluateLookahead — basic', () => {
 
     const input: LookaheadGateInput = {
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges,
       tentativeClaims: [{ text: 'New strong argument for acceleration', base_strength: 0.8 }],
@@ -74,6 +75,7 @@ describe('evaluateLookahead — basic', () => {
 
     const input: LookaheadGateInput = {
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges,
       tentativeClaims: [{ text: 'Actually regulation might be good', base_strength: 0.7 }],
@@ -92,6 +94,7 @@ describe('evaluateLookahead — basic', () => {
 
     const input: LookaheadGateInput = {
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges,
       tentativeClaims: [
@@ -109,6 +112,7 @@ describe('evaluateLookahead — basic', () => {
   it('handles empty existing network', () => {
     const input: LookaheadGateInput = {
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes: [],
       existingEdges: [],
       tentativeClaims: [{ text: 'First claim ever', base_strength: 0.6 }],
@@ -125,6 +129,7 @@ describe('evaluateLookahead — basic', () => {
     const existingNodes = [makeNode({ id: 'AN-1', speaker: 'accelerationist', base_strength: 0.6 })];
     const input: LookaheadGateInput = {
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges: [],
       tentativeClaims: [],
@@ -144,6 +149,7 @@ describe('evaluateLookahead — threshold', () => {
   it('uses default threshold of -0.01 when not specified', () => {
     const input: LookaheadGateInput = {
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes: [makeNode({ id: 'AN-1', speaker: 'accelerationist', base_strength: 0.5 })],
       existingEdges: [],
       tentativeClaims: [{ text: 'Marginal claim', base_strength: 0.51 }],
@@ -162,6 +168,7 @@ describe('evaluateLookahead — threshold', () => {
 
     const input: LookaheadGateInput = {
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges: [],
       tentativeClaims: [{ text: 'Clarifying claim', base_strength: 0.3 }],
@@ -181,6 +188,7 @@ describe('evaluateLookahead — threshold', () => {
 
     const input: LookaheadGateInput = {
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges: [],
       tentativeClaims: [{ text: 'Weak claim', base_strength: 0.51 }],
@@ -210,6 +218,7 @@ describe('evaluateLookahead — utility delta', () => {
 
     const input: LookaheadGateInput = {
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges,
       tentativeClaims: [{ text: 'Counter to safetyist', base_strength: 0.8 }],
@@ -231,6 +240,7 @@ describe('evaluateLookahead — utility delta', () => {
 
     const input: LookaheadGateInput = {
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges: [],
       tentativeClaims: [{ text: 'Supporting evidence', base_strength: 0.7 }],
@@ -249,6 +259,7 @@ describe('buildRegenHint', () => {
   it('generates hint for negative delta', () => {
     const result = evaluateLookahead({
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes: [makeNode({ id: 'AN-1', speaker: 'accelerationist', base_strength: 0.8 })],
       existingEdges: [],
       tentativeClaims: [],
@@ -266,6 +277,7 @@ describe('buildRegenHint', () => {
   it('generates hint for marginal positive delta', () => {
     const result = evaluateLookahead({
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes: [makeNode({ id: 'AN-1', speaker: 'accelerationist', base_strength: 0.5 })],
       existingEdges: [],
       tentativeClaims: [{ text: 'Weak', base_strength: 0.5 }],
@@ -286,6 +298,7 @@ describe('evaluateLookaheadPerClaim', () => {
   it('returns empty perClaim for no tentative claims', () => {
     const { batchResult, perClaim } = evaluateLookaheadPerClaim({
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes: [makeNode({ id: 'AN-1', speaker: 'accelerationist', base_strength: 0.8 })],
       existingEdges: [],
       tentativeClaims: [],
@@ -298,6 +311,7 @@ describe('evaluateLookaheadPerClaim', () => {
   it('single claim marginal delta equals batch delta', () => {
     const { batchResult, perClaim } = evaluateLookaheadPerClaim({
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes: [makeNode({ id: 'AN-1', speaker: 'accelerationist', base_strength: 0.8 })],
       existingEdges: [],
       tentativeClaims: [{ text: 'Strong claim', base_strength: 0.9 }],
@@ -315,6 +329,7 @@ describe('evaluateLookaheadPerClaim', () => {
     ];
     const { perClaim } = evaluateLookaheadPerClaim({
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges: [],
       tentativeClaims: [
@@ -336,6 +351,7 @@ describe('evaluateLookaheadPerClaim', () => {
   it('preserves batch result unchanged', () => {
     const input: LookaheadGateInput = {
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes: [makeNode({ id: 'AN-1', speaker: 'accelerationist', base_strength: 0.5 })],
       existingEdges: [],
       tentativeClaims: [{ text: 'A', base_strength: 0.7 }],
@@ -353,6 +369,7 @@ describe('evaluateLookaheadPerClaim', () => {
     ];
     const { batchResult, perClaim } = evaluateLookaheadPerClaim({
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges: [],
       tentativeClaims: [
@@ -375,6 +392,7 @@ describe('buildClaimAnalysis', () => {
   it('separates strong and weak claims', () => {
     const { perClaim } = evaluateLookaheadPerClaim({
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes: [
         makeNode({ id: 'AN-1', speaker: 'accelerationist', base_strength: 0.8 }),
         makeNode({ id: 'AN-2', speaker: 'safetyist', base_strength: 0.7 }),
@@ -404,6 +422,7 @@ describe('buildClaimAnalysis', () => {
   it('generates human-readable reasons (no raw metrics)', () => {
     const { perClaim } = evaluateLookaheadPerClaim({
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes: [makeNode({ id: 'AN-1', speaker: 'accelerationist', base_strength: 0.7 })],
       existingEdges: [],
       tentativeClaims: [{ text: 'Test', base_strength: 0.9 }],
@@ -421,6 +440,7 @@ describe('buildClaimAnalysis', () => {
   it('sorts strong by delta descending, weak by delta ascending', () => {
     const { perClaim } = evaluateLookaheadPerClaim({
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes: [makeNode({ id: 'AN-1', speaker: 'accelerationist', base_strength: 0.5 })],
       existingEdges: [],
       tentativeClaims: [
@@ -459,6 +479,7 @@ describe('evaluateLookahead — concession exemption', () => {
 
     const result = evaluateLookahead({
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges,
       tentativeClaims: [{ text: 'Fair point that regulation alone cannot prevent misuse', base_strength: 0.6 }],
@@ -486,6 +507,7 @@ describe('evaluateLookahead — concession exemption', () => {
 
     const result = evaluateLookahead({
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges: [],
       tentativeClaims: [
@@ -512,6 +534,7 @@ describe('evaluateLookahead — concession exemption', () => {
 
     const result = evaluateLookahead({
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges: [],
       tentativeClaims: [{ text: 'Supporting evidence for my claim', base_strength: 0.7 }],
@@ -532,6 +555,7 @@ describe('evaluateLookaheadPerClaim — concession classification', () => {
 
     const { perClaim } = evaluateLookaheadPerClaim({
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges: [],
       tentativeClaims: [
@@ -558,6 +582,7 @@ describe('evaluateLookaheadPerClaim — concession classification', () => {
 
     const { perClaim } = evaluateLookaheadPerClaim({
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges: [],
       tentativeClaims: [

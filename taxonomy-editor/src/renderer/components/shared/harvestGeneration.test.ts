@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
+import { BUILTIN_AI_CONTEXT as AI } from '@lib/topic/browser';
 import {
   conceptFallbackPatch, conceptPatchFromReply, conflictFallbackPatch, conflictPatchFromReply, jsonTextOf,
   steelmanFallbackPatch, steelmanPatchFromReply,
@@ -68,18 +69,18 @@ describe('harvestGeneration (t/1587)', () => {
 
   describe('steelmanPatchFromReply', () => {
     it('trims, strips one leading and one trailing quote of either kind, and validates', () => {
-      expect(steelmanPatchFromReply(steelman(), '  "Condensed text"  ').proposedSteelman).toBe('Condensed text');
-      expect(steelmanPatchFromReply(steelman(), "'single'").proposedSteelman).toBe('single');
-      expect(steelmanPatchFromReply(steelman(), 'it\'s "fine"').proposedSteelman).toBe('it\'s "fine');
-      expect(steelmanPatchFromReply(steelman(), 'plain').proposedSteelman).toBe('plain');
-      expect(steelmanPatchFromReply(steelman(), '"lead only').proposedSteelman).toBe('lead only');
-      expect(steelmanPatchFromReply(steelman(), "trail only'").proposedSteelman).toBe('trail only');
-      expect(steelmanPatchFromReply(steelman(), "'mixed\"").proposedSteelman).toBe('mixed');
+      expect(steelmanPatchFromReply(steelman(), '  "Condensed text"  ', AI).proposedSteelman).toBe('Condensed text');
+      expect(steelmanPatchFromReply(steelman(), "'single'", AI).proposedSteelman).toBe('single');
+      expect(steelmanPatchFromReply(steelman(), 'it\'s "fine"', AI).proposedSteelman).toBe('it\'s "fine');
+      expect(steelmanPatchFromReply(steelman(), 'plain', AI).proposedSteelman).toBe('plain');
+      expect(steelmanPatchFromReply(steelman(), '"lead only', AI).proposedSteelman).toBe('lead only');
+      expect(steelmanPatchFromReply(steelman(), "trail only'", AI).proposedSteelman).toBe('trail only');
+      expect(steelmanPatchFromReply(steelman(), "'mixed\"", AI).proposedSteelman).toBe('mixed');
     });
     it('carries the validation warnings for the attacker POV and excerpt', () => {
-      const p = steelmanPatchFromReply(steelman({ sourceExcerpt: 'short' }), 'tiny');
+      const p = steelmanPatchFromReply(steelman({ sourceExcerpt: 'short' }), 'tiny', AI);
       expect(p.warnings).toEqual(expect.arrayContaining(['Too short (4 chars, min 50)', 'No safetyist vocabulary found — may be too generic']));
-      const ok = steelmanPatchFromReply(steelman({ sourceExcerpt: 'alignment oversight '.repeat(5) }), 'alignment oversight alignment oversight alignment oversight alignment');
+      const ok = steelmanPatchFromReply(steelman({ sourceExcerpt: 'alignment oversight '.repeat(5) }), 'alignment oversight alignment oversight alignment oversight alignment', AI);
       expect(ok.warnings).toEqual([]);
     });
     it('fallback keeps the first 150 chars of the excerpt', () => {
@@ -93,25 +94,25 @@ describe('harvestGeneration (t/1587)', () => {
   describe('conceptPatchFromReply', () => {
     const goodDesc = 'A Beliefs within skeptic discourse that doubts. Encompasses: x';
     it('maps label, description and category and validates against the existing labels', () => {
-      const p = conceptPatchFromReply(concept(), JSON.stringify({ label: 'Three word label', description: goodDesc, category: 'Desires' }), new Set());
+      const p = conceptPatchFromReply(concept(), JSON.stringify({ label: 'Three word label', description: goodDesc, category: 'Desires' }), new Set(), AI);
       expect(p).toEqual({ suggestedLabel: 'Three word label', suggestedDescription: goodDesc, suggestedCategory: 'Desires', warnings: [] });
     });
     it('a label that already exists warns', () => {
-      const p = conceptPatchFromReply(concept(), JSON.stringify({ label: 'Three Word Label', description: goodDesc }), new Set(['three word label']));
+      const p = conceptPatchFromReply(concept(), JSON.stringify({ label: 'Three Word Label', description: goodDesc }), new Set(['three word label']), AI);
       expect(p.warnings).toEqual(['Label "Three Word Label" already exists in taxonomy']);
     });
     it('empty fields fall back to the item text (40 chars for the label) and the suggested category', () => {
       const text = 'q'.repeat(60);
-      const p = conceptPatchFromReply(concept({ text }), JSON.stringify({ label: 'abc def ghi', description: '', category: '' }), new Set());
+      const p = conceptPatchFromReply(concept({ text }), JSON.stringify({ label: 'abc def ghi', description: '', category: '' }), new Set(), AI);
       expect(p.suggestedLabel).toBe('abc def ghi');
       expect(p.suggestedDescription).toBe(text);
       expect(p.suggestedCategory).toBe('Beliefs');
-      const q = conceptPatchFromReply(concept({ text }), JSON.stringify({ label: '', description: goodDesc }), new Set());
+      const q = conceptPatchFromReply(concept({ text }), JSON.stringify({ label: '', description: goodDesc }), new Set(), AI);
       expect(q).toMatchObject({ suggestedLabel: 'q'.repeat(40) });
     });
     it('throws when the reply is unparseable or has no label to validate', () => {
-      expect(() => conceptPatchFromReply(concept(), 'nope', new Set())).toThrow();
-      expect(() => conceptPatchFromReply(concept(), '{}', new Set())).toThrow();
+      expect(() => conceptPatchFromReply(concept(), 'nope', new Set(), AI)).toThrow();
+      expect(() => conceptPatchFromReply(concept(), '{}', new Set(), AI)).toThrow();
     });
     it('fallback patch', () => {
       expect(conceptFallbackPatch(concept({ text: 'z'.repeat(50) }))).toEqual({ suggestedLabel: 'z'.repeat(40), suggestedDescription: 'z'.repeat(50), warnings: ['AI generation failed'] });

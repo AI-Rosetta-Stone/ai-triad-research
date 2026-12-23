@@ -11,6 +11,7 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { getStoredModel } from '../../hooks/useTaxonomyStore';
+import type { CampSlice } from '@lib/debate/campSlice';
 import type { HarvestConflictItem, HarvestSteelmanItem, HarvestConceptItem } from '../../utils/harvestUtils';
 import {
   buildConceptProposalPrompt, buildConflictDescriptionPrompt, buildSteelmanCondensationPrompt,
@@ -29,6 +30,8 @@ interface Params {
   setConcepts: Dispatch<SetStateAction<HarvestConceptItem[]>>;
   allNodeIds: Set<string>;
   existingLabels: Set<string>;
+  /** The topic's camps, for the validators' warnings (t/2778). */
+  camps: CampSlice;
 }
 
 const currentModel = () => useDebateStore.getState().debateModel || getStoredModel();
@@ -79,7 +82,7 @@ export function useHarvestGeneration(p: Params) {
     for (const item of checked) {
       try {
         const { text } = await api.generateText(buildSteelmanCondensationPrompt(item), model);
-        p.setSteelmans(patchById(item.id, steelmanPatchFromReply(item, text)));
+        p.setSteelmans(patchById(item.id, steelmanPatchFromReply(item, text, p.camps)));
       } catch (err) {
         getGlobalRecorder()?.record({
           type: 'system.error',
@@ -104,7 +107,7 @@ export function useHarvestGeneration(p: Params) {
     for (const item of checked) {
       try {
         const { text } = await api.generateText(buildConceptProposalPrompt(item), model);
-        p.setConcepts(patchById(item.id, conceptPatchFromReply(item, text, p.existingLabels)));
+        p.setConcepts(patchById(item.id, conceptPatchFromReply(item, text, p.existingLabels, p.camps)));
       } catch (err) {
         getGlobalRecorder()?.record({
           type: 'system.error',

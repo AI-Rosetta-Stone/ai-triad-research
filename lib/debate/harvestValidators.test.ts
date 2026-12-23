@@ -2,13 +2,22 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/2778 slice 5: characterization pins for the harvest's two validators, written on the ORIGINAL code (the AI camp names built in).
+// After: the same pins on BUILTIN_AI_CONTEXT, and a three-camp non-AI pack (pack-b, orchard-trade: grower, broker, critic).
 
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import { validateCondensedSteelman, validateProposedConcept } from './harvestUtils.js';
+import { BUILTIN_AI_CONTEXT, createTopicContext, parseTopicManifest } from '../topic/browser.js';
+import type { CampSlice } from './campSlice.js';
 
-const steelman = (text: string, pov: string, original = text) => validateCondensedSteelman(text, original, pov);
-const concept = (over: Partial<Parameters<typeof validateProposedConcept>[0]> = {}, existing: string[] = []) =>
-  validateProposedConcept({ label: 'Three word label', description: 'A Beliefs within skeptic discourse that doubts', pov: 'skeptic', category: 'Beliefs', ...over }, new Set(existing));
+const packDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'topic', '__fixtures__', 'two-pack', 'pack-b');
+const orchard = createTopicContext(parseTopicManifest(JSON.parse(readFileSync(path.join(packDir, 'topic.json'), 'utf8')), 'pack-b'), { packRoot: 'pack-b' });
+
+const steelman = (text: string, pov: string, original = text, topic: CampSlice = BUILTIN_AI_CONTEXT) => validateCondensedSteelman(text, original, pov, topic);
+const concept = (over: Partial<Parameters<typeof validateProposedConcept>[0]> = {}, existing: string[] = [], camps: CampSlice = BUILTIN_AI_CONTEXT) =>
+  validateProposedConcept({ label: 'Three word label', description: 'A Beliefs within skeptic discourse that doubts', pov: 'skeptic', category: 'Beliefs', ...over }, new Set(existing), camps);
 
 const PATTERN = 'Description does not follow genus-differentia pattern';
 const PLAIN = 'nothing particular mentioned anywhere within these sentences today';
@@ -33,6 +42,21 @@ describe('validateCondensedSteelman (t/2778 slice 5)', () => {
 
   it('overlap below 15% of the long words warns', () => {
     expect(steelman(`${PLAIN} risk`, 'safetyist', 'entirely different source')).toEqual(['Low overlap with original (0%) — may have drifted']);
+  });
+});
+
+describe('on another topic (t/2778 slice 5)', () => {
+  it('no vocabulary check, even for a camp keyed skeptic; length and overlap still warn', () => {
+    const lookalike = { ...BUILTIN_AI_CONTEXT, id: 'ai-lookalike' };
+    expect(steelman(PLAIN, 'grower', PLAIN, orchard)).toEqual([]);
+    expect(steelman(PLAIN, 'skeptic', PLAIN, lookalike)).toEqual([]);
+    expect(steelman('tiny', 'grower', 'entirely different', orchard)).toEqual(['Too short (4 chars, min 50)', 'Low overlap with original (0%) — may have drifted']);
+  });
+
+  it('a concept names one of the topic\'s own camps', () => {
+    for (const pov of orchard.campKeys) expect(concept({ pov, description: `A Beliefs within ${pov} discourse that holds` }, [], orchard)).toEqual([]);
+    expect(concept({ pov: 'situations', description: 'A situation that arises' }, [], orchard)).toEqual([]);
+    expect(concept({}, [], orchard)).toEqual([PATTERN, 'Invalid POV: skeptic']);
   });
 });
 

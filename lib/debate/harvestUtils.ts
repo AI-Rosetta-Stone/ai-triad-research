@@ -9,6 +9,7 @@
 import type { DebateSession, TranscriptEntry } from './types.js';
 import { nodePovFromIdIn } from './nodeIdUtils.js';
 import type { CampSlice } from './campSlice.js';
+import { BUILTIN_AI_MANIFEST } from '../topic/builtinAi.js';
 import type { Verbatim } from '../sourceIndex/types.js';
 import { verbatimSpans } from '../sourceIndex/verbatim.js';
 
@@ -279,26 +280,31 @@ export function validateConflictDescription(
   return warnings;
 }
 
-/** Validate condensed steelman (V-H2.2) */
+/** Words expected in a steelman written from each camp of the built-in AI topic. */
+const AI_STEELMAN_VOCABULARY: Record<string, string[]> = {
+  accelerationist: ['progress', 'innovation', 'speed', 'scaling', 'open-source', 'abundance', 'growth', 'develop'],
+  safetyist: ['risk', 'alignment', 'control', 'oversight', 'catastroph', 'irreversibl', 'caution', 'safeguard'],
+  skeptic: ['bias', 'displac', 'accountab', 'harm', 'evidence', 'power', 'concentrat', 'inequal'],
+};
+
+/** Validate condensed steelman (V-H2.2). The vocabulary check is the built-in AI topic's, chosen by topic id and never by camp key (t/2778#9 Q4); another topic has no list, so it is not checked. */
 export function validateCondensedSteelman(
   condensed: string,
   originalStatement: string,
   attackerPov: string,
+  topic: Pick<CampSlice, 'id'>,
 ): string[] {
   const warnings: string[] = [];
 
   if (condensed.length < 50) warnings.push(`Too short (${condensed.length} chars, min 50)`);
   if (condensed.length > 200) warnings.push(`Too long (${condensed.length} chars, max 200)`);
 
-  const povVocab: Record<string, string[]> = {
-    accelerationist: ['progress', 'innovation', 'speed', 'scaling', 'open-source', 'abundance', 'growth', 'develop'],
-    safetyist: ['risk', 'alignment', 'control', 'oversight', 'catastroph', 'irreversibl', 'caution', 'safeguard'],
-    skeptic: ['bias', 'displac', 'accountab', 'harm', 'evidence', 'power', 'concentrat', 'inequal'],
-  };
-  const vocab = povVocab[attackerPov] || [];
-  const matches = vocab.filter(v => condensed.toLowerCase().includes(v));
-  if (matches.length === 0) {
-    warnings.push(`No ${attackerPov} vocabulary found — may be too generic`);
+  if (topic.id === BUILTIN_AI_MANIFEST.topic.id) {
+    const vocab = AI_STEELMAN_VOCABULARY[attackerPov] || [];
+    const matches = vocab.filter(v => condensed.toLowerCase().includes(v));
+    if (matches.length === 0) {
+      warnings.push(`No ${attackerPov} vocabulary found — may be too generic`);
+    }
   }
 
   const origWords = new Set(originalStatement.toLowerCase().split(/\s+/).filter(w => w.length > 4));
@@ -408,6 +414,7 @@ export function extractConceptCandidates(
 export function validateProposedConcept(
   concept: { label: string; description: string; pov: string; category: string },
   existingLabels: Set<string>,
+  camps: CampSlice,
 ): string[] {
   const warnings: string[] = [];
 
@@ -419,14 +426,14 @@ export function validateProposedConcept(
   if (words < 3) warnings.push(`Label too short (${words} words, need 3+)`);
   if (words > 8) warnings.push(`Label too long (${words} words, max 8)`);
 
-  const gdPov = /^A\s+(Desires|Beliefs|Intentions)\s+within\s+(accelerationist|safetyist|skeptic)\s+discourse\s+that\s+/i;
+  const gdPov = new RegExp(`^A\\s+(Desires|Beliefs|Intentions)\\s+within\\s+(${camps.campKeys.join('|')})\\s+discourse\\s+that\\s+`, 'i'); // a camp key is [a-z0-9_], so it needs no escaping
   const gdSit = /^A\s+situation\s+that\s+/i;
   const isSit = concept.pov === 'situations';
   if (isSit ? !gdSit.test(concept.description) : !gdPov.test(concept.description)) {
     warnings.push('Description does not follow genus-differentia pattern');
   }
 
-  if (!['accelerationist', 'safetyist', 'skeptic', 'situations'].includes(concept.pov)) {
+  if (![...camps.campKeys, 'situations'].includes(concept.pov)) {
     warnings.push(`Invalid POV: ${concept.pov}`);
   }
 

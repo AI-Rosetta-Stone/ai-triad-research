@@ -655,7 +655,7 @@ export function HarvestDialog({ onClose, fileData }: HarvestDialogProps) {
 
   const { generating, generateAll } = useHarvestGeneration({
     conflicts, steelmans, concepts, setConflicts, setSteelmans, setConcepts,
-    allNodeIds, existingLabels: collectExistingLabels(taxState),
+    allNodeIds, existingLabels: collectExistingLabels(taxState), camps: topic,
   });
 
   // Apply all checked items

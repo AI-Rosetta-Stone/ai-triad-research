@@ -387,6 +387,7 @@ function evaluateRegenClaims(
 ): SingleRegenAttemptResult {
   const { batchResult: retryResult, perClaim: retryPerClaim } = evaluateLookaheadPerClaim({
     speaker,
+    topicId: storeTopic().id,
     existingNodes: an.nodes,
     existingEdges: an.edges,
     tentativeClaims: regenClaims.newNodes.map(n => ({ text: n.text, base_strength: n.base_strength ?? 0.5 })),
@@ -560,6 +561,7 @@ async function runLookaheadGate(speaker: SpeakerId, an: { nodes: ArgumentNetwork
     const lookaheadStart = Date.now();
     const lookaheadInput = {
       speaker,
+      topicId: storeTopic().id,
       existingNodes: an.nodes,
       existingEdges: an.edges,
       tentativeClaims: newNodes.map(n => ({ text: n.text, base_strength: n.base_strength ?? 0.5 })),
