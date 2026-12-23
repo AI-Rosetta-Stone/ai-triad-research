@@ -64,4 +64,6 @@ export interface ServerCtx {
   readonly leadImage: LeadImageTrigger;
   /** The site's default topic id (the registry's), for a handler that must say whether the request's topic is the default (t/2303). */
   readonly defaultTopicId: string;
+  /** The AI topic's id (the built-in pack), told by server.ts: the only module that may import that pack (t/1969#9). */
+  readonly builtinTopicId: string;
 }
