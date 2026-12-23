@@ -64,6 +64,11 @@ vi.mock('../../hooks/usePromptConfigStore', () => ({
   PROMPT_CONFIG_DEFAULTS: { 'temperature.debate': 0.7 },
 }));
 
+vi.mock('../../topic/TopicProvider', async () => {
+  const { BUILTIN_AI_CONTEXT } = await import('@lib/topic/browser');
+  return { useTopic: () => BUILTIN_AI_CONTEXT }; // t/2880: the preview is built for the topic
+});
+
 vi.mock('../../utils/promptPreview', () => ({
   generatePromptPreview: vi.fn().mockReturnValue(null),
 }));

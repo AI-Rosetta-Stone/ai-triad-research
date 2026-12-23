@@ -1033,6 +1033,7 @@ export async function buildPostTerminationPipelineInput(
     pov: info.pov,
     personality: info.personality,
     ...seatSouls(activeDebate, responderPover), // t/3975: soul + opponentSouls
+    camps: storeTopic(),
     topic,
     domainPhrase: storeTopic().domainPhrase,
     taxonomyContext: taxonomyBlock,
@@ -1255,6 +1256,7 @@ export async function buildTurnPipelineContext(responderPover: _ModResult['respo
     pov: info.pov,
     personality: info.personality,
     ...crSouls, // t/3975: soul + opponentSouls
+    camps: storeTopic(),
     topic,
     domainPhrase: storeTopic().domainPhrase,
     taxonomyContext: taxonomyBlock,

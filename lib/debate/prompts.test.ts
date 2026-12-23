@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect } from 'vitest';
 import {
   clarificationPrompt,
@@ -67,7 +68,7 @@ function makeOpeningInput(overrides: Partial<OpeningStagePromptInput> = {}): Ope
   return {
     label: DEBATER.label,
     pov: DEBATER.pov,
-    soul: POVER_INFO['accelerationist'],
+    soul: POVER_INFO['accelerationist'], camps: BUILTIN_AI_CONTEXT,
     personality: DEBATER.personality,
     topic: TOPIC,
     taxonomyContext: TAXONOMY_CONTEXT,
@@ -81,7 +82,7 @@ function makeStageInput(overrides: Partial<StagePromptInput> = {}): StagePromptI
   return {
     label: DEBATER.label,
     pov: DEBATER.pov,
-    soul: POVER_INFO['accelerationist'],
+    soul: POVER_INFO['accelerationist'], camps: BUILTIN_AI_CONTEXT,
     personality: DEBATER.personality,
     topic: TOPIC,
     taxonomyContext: TAXONOMY_CONTEXT,
@@ -234,7 +235,7 @@ describe('openingStatementPrompt', () => {
       DEBATER.label, DEBATER.pov, DEBATER.personality,
       TOPIC, TAXONOMY_CONTEXT, '', true,
       undefined, undefined, undefined, undefined, undefined, undefined,
-      POVER_INFO['accelerationist'],
+      POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
     );
     expectNonEmpty(result);
     expectContains(result, DEBATER.label, DEBATER.pov, '"statement"', '"taxonomy_refs"', '"my_claims"');
@@ -245,7 +246,7 @@ describe('openingStatementPrompt', () => {
       DEBATER.label, DEBATER.pov, DEBATER.personality,
       TOPIC, TAXONOMY_CONTEXT, '', true, 'A paper about AI risk.',
       undefined, undefined, undefined, undefined, undefined,
-      POVER_INFO['accelerationist'],
+      POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
     );
     expectContains(result, 'document');
   });
@@ -256,7 +257,7 @@ describe('openingStatementPrompt', () => {
       TOPIC, TAXONOMY_CONTEXT, '', true, undefined, undefined, undefined, undefined,
       [{ id: 'UC-1', text: 'AI will be beneficial' }],
       undefined,
-      POVER_INFO['accelerationist'],
+      POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
     );
     expectContains(result, 'USER-STATED POSITIONS', 'UC-1', 'AI will be beneficial');
   });
@@ -266,7 +267,7 @@ describe('openingStatementPrompt', () => {
       DEBATER.label, DEBATER.pov, DEBATER.personality,
       TOPIC, TAXONOMY_CONTEXT, 'Sentinel spoke first', false,
       undefined, undefined, undefined, undefined, undefined, undefined,
-      POVER_INFO['accelerationist'],
+      POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
     );
     expectContains(result, 'prior opening statements');
   });
@@ -276,7 +277,7 @@ describe('openingStatementPrompt', () => {
       DEBATER.label, DEBATER.pov, DEBATER.personality,
       TOPIC, TAXONOMY_CONTEXT, '', true,
       undefined, undefined, undefined, undefined, undefined, undefined,
-      POVER_INFO['accelerationist'],
+      POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
     );
     expectContains(result, 'RECALL', 'acc-beliefs-001');
   });
@@ -286,7 +287,7 @@ describe('openingStatementPrompt', () => {
       DEBATER.label, DEBATER.pov, DEBATER.personality,
       TOPIC, TAXONOMY_CONTEXT, '', true, undefined, undefined, undefined, 'technical_researchers',
       undefined, undefined,
-      POVER_INFO['accelerationist'],
+      POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
     );
     expectContains(result, 'senior ML researcher');
   });
@@ -298,7 +299,7 @@ describe('debateResponsePrompt', () => {
       DEBATER.label, DEBATER.pov, DEBATER.personality,
       TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'What about safety?', 'Sentinel',
       undefined, undefined, undefined, undefined, undefined,
-      POVER_INFO['accelerationist'],
+      POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
     );
     expectNonEmpty(result);
     expectContains(result, DEBATER.label, '"statement"', '"taxonomy_refs"', '"move_types"', '"my_claims"');
@@ -309,7 +310,7 @@ describe('debateResponsePrompt', () => {
       DEBATER.label, DEBATER.pov, DEBATER.personality,
       TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'What about safety?', 'Sentinel',
       undefined, undefined, undefined, undefined, undefined,
-      POVER_INFO['accelerationist'],
+      POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
     );
     expectContains(result, 'What about safety?');
   });
@@ -319,7 +320,7 @@ describe('debateResponsePrompt', () => {
       DEBATER.label, DEBATER.pov, DEBATER.personality,
       TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'Q?', 'all',
       undefined, undefined, undefined, undefined, undefined,
-      POVER_INFO['accelerationist'],
+      POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
     );
     expectContains(result, 'QUESTION TO THE PANEL');
   });
@@ -434,7 +435,7 @@ describe('crossRespondPrompt', () => {
       DEBATER.label, DEBATER.pov, DEBATER.personality,
       TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'Focus on evidence.', 'Sentinel',
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-      POVER_INFO['accelerationist'],
+      POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
     );
     expectNonEmpty(result);
     expectContains(result, '"statement"', '"taxonomy_refs"', '"move_types"', '"my_claims"');
@@ -447,7 +448,7 @@ describe('crossRespondPrompt', () => {
       undefined, undefined, undefined,
       ['DISTINGUISH', 'COUNTEREXAMPLE'],
       undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-      POVER_INFO['accelerationist'],
+      POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
     );
     expectContains(result, 'YOUR RECENT MOVES', 'DISTINGUISH', 'COUNTEREXAMPLE');
   });
@@ -460,7 +461,7 @@ describe('crossRespondPrompt', () => {
       ['acc-beliefs-001', 'acc-desires-001'],
       ['acc-beliefs-002', 'acc-desires-003', 'acc-intentions-001'],
       undefined, undefined, undefined, undefined,
-      POVER_INFO['accelerationist'],
+      POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
     );
     expectContains(result, 'RECENT CITATIONS', 'acc-beliefs-001');
     expectContains(result, 'actually drew from');
@@ -472,7 +473,7 @@ describe('crossRespondPrompt', () => {
       TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'Focus.', 'Sentinel',
       undefined, undefined, undefined, undefined, 'concluding',
       undefined, undefined, undefined, undefined, undefined, undefined,
-      POVER_INFO['accelerationist'],
+      POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
     );
     expectContains(result, 'CONCLUDING', 'position_update', 'convergence');
   });
@@ -484,7 +485,7 @@ describe('crossRespondPrompt', () => {
         TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'Focus.', 'Sentinel',
         undefined, undefined, undefined, undefined, phase,
         undefined, undefined, undefined, undefined, undefined, undefined,
-        POVER_INFO['accelerationist'],
+        POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
       );
       expectContains(result, 'INTEGRATE', 'CONCEDE-AND-PIVOT');
     }
@@ -497,7 +498,7 @@ describe('crossRespondPrompt', () => {
       undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       ['Weak steelman', 'Missing evidence'],
       undefined, undefined, undefined,
-      POVER_INFO['accelerationist'],
+      POVER_INFO['accelerationist'], { camps: BUILTIN_AI_CONTEXT }
     );
     expectContains(result, 'PRIOR TURN FEEDBACK', 'Weak steelman', 'Missing evidence');
   });

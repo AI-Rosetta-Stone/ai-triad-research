@@ -5,6 +5,7 @@
 // per-stage characterization tests share it (Debate Engine p/396#67). makeGenerate answers each stage by the first label
 // substring that matches (overrides first, then these defaults); an unmatched label gets '{}'. Test support only.
 
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import { vi } from 'vitest';
 import type { TurnPipelineInput, StageGenerateFn } from '../../turnPipeline.js';
 import { POVER_INFO } from '../../types.js';
@@ -16,7 +17,7 @@ export function makeBaseInput(overrides?: Partial<TurnPipelineInput>): TurnPipel
     label: 'Accelerationist',
     pov: 'accelerationist',
     personality: 'Bold, technology-optimistic',
-    soul: POVER_INFO.accelerationist,
+    soul: POVER_INFO.accelerationist, camps: BUILTIN_AI_CONTEXT,
     topic: 'AI governance frameworks',
     taxonomyContext: '',
     commitmentContext: '',

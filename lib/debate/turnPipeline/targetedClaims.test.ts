@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { anIdsIn, buildTargetedClaimsBlock, withTargetedClaims } from './targetedClaims.js';
 import { setGlobalRecorder } from '../../flight-recorder/index.js';
 import { planStagePrompt, draftStagePrompt } from '../prompts.js';
@@ -46,7 +47,7 @@ describe('buildTargetedClaimsBlock (t/2853 E)', () => {
 });
 
 describe('withTargetedClaims (t/2853 E)', () => {
-  const base = { label: 'Accelerationist', pov: 'accelerationist', personality: 'p', topic: 't', taxonomyContext: 'TX', recentTranscript: '', focusPoint: '', addressing: 'general', soul: {} as never } as unknown as StagePromptInput;
+  const base = { label: 'Accelerationist', pov: 'accelerationist', personality: 'p', topic: 't', taxonomyContext: 'TX', recentTranscript: '', focusPoint: '', addressing: 'general', soul: {} as never, camps: BUILTIN_AI_CONTEXT } as unknown as StagePromptInput;
   it('leaves the input alone with no lookup or no ids', () => {
     expect(withTargetedClaims(base, JSON.stringify({ target_claims: ['AN-41'] }), 'plan')).toBe(base);
     expect(withTargetedClaims({ ...base, anClaimLookup: lookup } as StagePromptInput, '{}', 'plan')).toEqual({ ...base, anClaimLookup: lookup });

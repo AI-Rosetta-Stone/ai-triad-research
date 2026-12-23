@@ -8,6 +8,7 @@
 //   - Opening denominator jumped 4-of-4 → 5-of-5 on repair (hardcoded literal).
 //   - Micro-fix ran silently, making the counter appear to hang.
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { describe, it, expect } from 'vitest';
 import { runOpeningPipelineWithRepair, OPENING_TOTAL_STAGES } from './opening.js';
 import type { OpeningPipelineInput } from './opening.js';
@@ -34,7 +35,7 @@ const CITE_REPAIR_TRIGGER = JSON.stringify({
 });
 
 function makeOpeningInput(overrides: Partial<OpeningPipelineInput> = {}): OpeningPipelineInput {
-  return { label: 'TestAgent', pov: 'acc', soul: POVER_INFO['accelerationist'], personality: 'test', topic: 'test topic', taxonomyContext: '', priorStatements: '', isFirst: true, model: 'test-model', ...overrides };
+  return { label: 'TestAgent', pov: 'acc', soul: POVER_INFO['accelerationist'], camps: BUILTIN_AI_CONTEXT, personality: 'test', topic: 'test topic', taxonomyContext: '', priorStatements: '', isFirst: true, model: 'test-model', ...overrides };
 }
 
 // ── Turn stubs ───────────────────────────────────────────────────────────────
@@ -53,7 +54,7 @@ const TURN_STUB = JSON.stringify({
 
 function makeTurnInput(overrides: Partial<TurnPipelineInput> = {}): TurnPipelineInput {
   return {
-    label: 'TestAgent', pov: 'acc', soul: POVER_INFO['accelerationist'], personality: 'test', topic: 'test topic',
+    label: 'TestAgent', pov: 'acc', soul: POVER_INFO['accelerationist'], camps: BUILTIN_AI_CONTEXT, personality: 'test', topic: 'test topic',
     taxonomyContext: '', commitmentContext: '', establishedPoints: '', edgeContext: '',
     concessionHint: '', recentTranscript: '', focusPoint: '', addressing: '',
     phase: 'exploration', priorMoves: [], turnsSinceLastConcession: 0,

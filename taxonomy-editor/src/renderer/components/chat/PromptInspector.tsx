@@ -8,6 +8,7 @@ import { PROMPT_CATALOG, type PromptCatalogEntry, type PromptGroup, type DataSou
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore, MODELS_BY_BACKEND } from '../../hooks/useTaxonomyStore';
 import { generatePromptPreview } from '../../utils/promptPreview';
+import { useTopic } from '../../topic/TopicProvider';
 import { DataSourceCard } from '../shared/DataSourceCard';
 import { usePromptConfigStore, PROMPT_CONFIG_DEFAULTS } from '../../hooks/usePromptConfigStore';
 import { api } from '@bridge';
@@ -444,6 +445,7 @@ function PreviewSection({
 }
 
 export function PromptInspector() {
+  const topic = useTopic();
   const [selectedId, setSelectedId] = useState<string>(PROMPT_CATALOG[0]?.id ?? '');
   const [showTemplate, setShowTemplate] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
@@ -516,7 +518,7 @@ export function PromptInspector() {
   const livePreview = useMemo<PromptPreviewResult | null>(() => {
     if (!selected || !hasActiveSession) return null;
     try {
-      const result = generatePromptPreview(selected.id);
+      const result = generatePromptPreview(selected.id, topic);
       if (result) return result;
       // Fallback to template for prompts we can't assemble (PS backend, etc.)
       return { text: selected.template, tokenEstimate: estimateTokens(selected.template), sections: [] };

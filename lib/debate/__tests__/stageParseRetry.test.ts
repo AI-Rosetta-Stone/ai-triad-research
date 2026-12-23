@@ -1,6 +1,7 @@
 // Regression tests for t/2228: stage parse-failure retry (brief + plan, runTurnPipeline + runOpeningPipeline).
 // Covers: success-after-retry (guard fires, pipeline completes) and exhaustion (guard bounds, throws after MAX_STAGE_RETRIES+1).
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { describe, it, expect, vi } from 'vitest';
 import { runTurnPipeline, runOpeningPipeline } from '../turnPipeline.js';
 import type { TurnPipelineInput, StageGenerateFn } from '../turnPipeline.js';
@@ -40,9 +41,9 @@ function makeBaseInput(overrides?: Partial<TurnPipelineInput>): TurnPipelineInpu
   return {
     label: 'Accelerationist',
     pov: 'accelerationist',
-    soul: POVER_INFO['accelerationist'],
+    soul: POVER_INFO['accelerationist'], camps: BUILTIN_AI_CONTEXT,
     personality: 'Bold',
-    soul: POVER_INFO.accelerationist,
+    soul: POVER_INFO.accelerationist, camps: BUILTIN_AI_CONTEXT,
     topic: 'AI governance',
     taxonomyContext: '',
     commitmentContext: '',
@@ -67,9 +68,9 @@ function makeOpeningInput(overrides?: Partial<OpeningPipelineInput>): OpeningPip
   return {
     label: 'Accelerationist',
     pov: 'accelerationist',
-    soul: POVER_INFO['accelerationist'],
+    soul: POVER_INFO['accelerationist'], camps: BUILTIN_AI_CONTEXT,
     personality: 'Bold',
-    soul: POVER_INFO.accelerationist,
+    soul: POVER_INFO.accelerationist, camps: BUILTIN_AI_CONTEXT,
     topic: 'AI governance',
     taxonomyContext: '',
     priorStatements: '',

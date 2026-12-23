@@ -5,6 +5,7 @@
 // Test plan from t/3612#5 — tests use getMinTimeout=>0 (stub) and direct input.stageTimeoutMs
 // to avoid the t/3568 shape (injecting a working impl that hides the broken path).
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { describe, it, expect } from 'vitest';
 import { runOpeningPipelineWithRepair, runOpeningPipeline } from './opening.js';
 import type { OpeningPipelineInput } from './opening.js';
@@ -20,9 +21,9 @@ function makeInput(overrides: Partial<OpeningPipelineInput> = {}): OpeningPipeli
   return {
     label: 'TestAgent',
     pov: 'acc',
-    soul: POVER_INFO['accelerationist'],
+    soul: POVER_INFO['accelerationist'], camps: BUILTIN_AI_CONTEXT,
     personality: 'test',
-    soul: POVER_INFO.accelerationist,
+    soul: POVER_INFO.accelerationist, camps: BUILTIN_AI_CONTEXT,
     topic: 'test topic',
     taxonomyContext: '',
     priorStatements: '',

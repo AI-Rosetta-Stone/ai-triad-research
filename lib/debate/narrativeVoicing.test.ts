@@ -104,9 +104,9 @@ describe('formatting', () => {
 
 describe('opening prompt injection', () => {
   const base: OpeningStagePromptInput = {
-    label: 'Safetyist', pov: 'safetyist', personality: '', soul: POVER_INFO.safetyist, topic: 'T',
+    label: 'Safetyist', pov: 'safetyist', personality: '', soul: POVER_INFO.safetyist, camps: BUILTIN_AI_CONTEXT, topic: 'T',
     taxonomyContext: 'CTX', priorStatements: '', isFirst: true,
-    soul: POVER_INFO['safetyist'],
+    soul: POVER_INFO['safetyist'], camps: BUILTIN_AI_CONTEXT,
   };
   const block = '\n=== MODERATOR\'S OPENING: EACH CAMP\'S STORY ===\nBLOCK';
 

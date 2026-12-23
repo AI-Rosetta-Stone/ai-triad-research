@@ -6,6 +6,7 @@
 // the store passes exactly these fields. Together they catch a soul dropped anywhere between the session's
 // seat_tags and the prompt text, including inside lib's runners (t/3988).
 
+import { storeTopic } from './storeTopic';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -43,7 +44,7 @@ function base(speaker: Seat, session: object) {
   const souls = seatSouls(session, speaker);
   const info = souls.soul;
   return {
-    label: info.label, pov: info.pov, personality: info.personality, soul: souls.soul, opponentSouls: souls.opponentSouls,
+    label: info.label, pov: info.pov, personality: info.personality, soul: souls.soul, opponentSouls: souls.opponentSouls, camps: storeTopic(),
     topic: 'Should frontier AI labs be licensed?', taxonomyContext: '', model: 'test-model',
   };
 }
@@ -103,7 +104,7 @@ describe('buildDebateResponsePrompt with seat souls (t/3975)', () => {
     const base = souls.soul;
     expect(buildDebateResponsePrompt(souls, 'T', '', '', 'Q', 'all'))
       .toBe(debateResponsePrompt(base.label, base.pov, base.personality, 'T', '', '', 'Q', 'all',
-        undefined, undefined, undefined, undefined, undefined, souls.soul, souls.opponentSouls));
+        undefined, undefined, undefined, undefined, undefined, souls.soul, { camps: storeTopic(), souls: souls.opponentSouls }));
   });
 });
 

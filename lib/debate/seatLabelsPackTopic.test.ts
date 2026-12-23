@@ -7,6 +7,8 @@ import { formatRecentTranscript } from './helpers.js';
 import { narrativeBlockForDebater } from './narrativeVoicing.js';
 import { runModeratorSelection, type ModeratorSelectionCallbacks, type ModeratorSelectionInput } from './orchestration.js';
 import type { CampSlice } from './campSlice.js';
+import type { PovInfo } from './types.js';
+import { otherDebaters } from './prompts/shared-helpers.js';
 import type { TranscriptEntry, CampNarrative } from './types.js';
 
 const PACK = {
@@ -57,5 +59,17 @@ describe('seat names under another topic', () => {
     } as unknown as ModeratorSelectionInput;
     await runModeratorSelection(input, callbacks);
     expect(prompts[0]).toContain('Irrigator: Allocations should follow need.');
+  });
+});
+
+describe('the "You are debating" list under another topic', () => {
+  const soul = { label: 'Conservationist', pov: 'safetyist', personality: 'patient', voice: { disposition: 'Patient — long view' } } as unknown as PovInfo;
+
+  it('names the seated opponents, and no AI camp', () => {
+    expect(otherDebaters('Irrigator', PACK, { safetyist: soul })).toBe('You are debating:\n- Conservationist, representing the safetyist perspective (Patient)');
+  });
+
+  it("falls back to the topic's other camps when no souls are given", () => {
+    expect(otherDebaters('Irrigator', PACK)).toBe('You are debating:\n- Conservationist, representing the safetyist perspective');
   });
 });

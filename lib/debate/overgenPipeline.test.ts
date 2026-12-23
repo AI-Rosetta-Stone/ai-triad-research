@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect, vi } from 'vitest';
 import { selectGreedyClaims } from './lookaheadGate.js';
 import type { LookaheadGateInput, PerClaimResult } from './lookaheadGate.js';
@@ -190,7 +191,7 @@ describe('runOvergenPipeline', () => {
   const pipelineInput: OvergenPipelineInput = {
     speaker: 'accelerationist',
     topicId: 'ai-policy',
-    soul: POVER_INFO['accelerationist'],
+    soul: POVER_INFO['accelerationist'], camps: BUILTIN_AI_CONTEXT,
     existingNodes: [
       makeNode({ id: 'AN-1', speaker: 'accelerationist', base_strength: 0.6 }),
       makeNode({ id: 'AN-2', speaker: 'safetyist', base_strength: 0.5 }),
@@ -198,7 +199,7 @@ describe('runOvergenPipeline', () => {
     existingEdges: [],
     label: 'Accelerationist',
     pov: 'accelerationist',
-    soul: POVER_INFO.accelerationist,
+    soul: POVER_INFO.accelerationist, camps: BUILTIN_AI_CONTEXT,
     topic: 'Should AI development be accelerated?',
     recentTranscript: 'Prior debate context here.',
   };

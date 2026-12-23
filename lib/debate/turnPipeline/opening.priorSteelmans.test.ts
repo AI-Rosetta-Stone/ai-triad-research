@@ -5,6 +5,7 @@
 // from their draft work product. Maps to failure class: type/schema wired, prompt not
 // updated — field present in type but silently absent at runtime (t/3758 root cause).
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { describe, it, expect } from 'vitest';
 import { runOpeningPipeline } from './opening.js';
 import type { OpeningPipelineInput } from './opening.js';
@@ -37,9 +38,9 @@ function makeSecondSpeakerInput(overrides: Partial<OpeningPipelineInput> = {}): 
   return {
     label: 'Skeptic',
     pov: 'skp',
-    soul: POVER_INFO['skeptic'],
+    soul: POVER_INFO['skeptic'], camps: BUILTIN_AI_CONTEXT,
     personality: 'test',
-    soul: POVER_INFO.skeptic,
+    soul: POVER_INFO.skeptic, camps: BUILTIN_AI_CONTEXT,
     topic: 'AI safety policy',
     taxonomyContext: '',
     priorStatements: 'Accelerationist and Safetyist have spoken.',

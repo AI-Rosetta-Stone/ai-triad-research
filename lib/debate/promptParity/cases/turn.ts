@@ -56,9 +56,9 @@ for (const camp of CAMPS) {
   const opp = opponentSoulsOf(camp);
   const label = LABELS[camp];
   const personality = PERSONALITIES[camp];
-  cases[`turn.openingStatementPrompt@${camp}`] = () => openingStatementPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, '', true, undefined, undefined, undefined, undefined, undefined, undefined, soul, opp);
-  cases[`turn.debateResponsePrompt@${camp}`] = () => debateResponsePrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'Does licensing reduce risk?', ADDRESSED[camp], undefined, undefined, undefined, undefined, undefined, soul, opp);
-  cases[`turn.crossRespondPrompt@${camp}`] = () => crossRespondPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, soul, opp);
+  cases[`turn.openingStatementPrompt@${camp}`] = () => openingStatementPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, '', true, undefined, undefined, undefined, undefined, undefined, undefined, soul, { camps: BUILTIN_AI_CONTEXT, souls: opp });
+  cases[`turn.debateResponsePrompt@${camp}`] = () => debateResponsePrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'Does licensing reduce risk?', ADDRESSED[camp], undefined, undefined, undefined, undefined, undefined, soul, { camps: BUILTIN_AI_CONTEXT, souls: opp });
+  cases[`turn.crossRespondPrompt@${camp}`] = () => crossRespondPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, soul, { camps: BUILTIN_AI_CONTEXT, souls: opp });
 }
 
 // One camp is enough to pin the optional branches.
@@ -68,28 +68,28 @@ for (const camp of CAMPS) {
   const opp = opponentSoulsOf(camp);
   const label = LABELS[camp];
   const personality = PERSONALITIES[camp];
-  cases['turn.openingStatementPrompt@safetyist-document-seeds-lineage'] = () => openingStatementPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, 'Prometheus: Open release lowers risk.', false, undefined, undefined, DOC, 'policymakers', SEED_CLAIMS, LINEAGE, soul, opp);
-  cases['turn.openingStatementPrompt@safetyist-source-content'] = () => openingStatementPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, '', true, SOURCE_CONTENT, undefined, undefined, undefined, undefined, undefined, soul, opp);
-  cases['turn.openingStatementPrompt@safetyist-compact'] = () => { setPromptCompact(true); return openingStatementPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, '', true, undefined, undefined, undefined, undefined, undefined, undefined, soul, opp); };
-  cases['turn.debateResponsePrompt@safetyist-document-audience-lineage'] = () => debateResponsePrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'Does licensing reduce risk?', ADDRESSED[camp], undefined, undefined, DOC, 'policymakers', LINEAGE, soul, opp);
-  cases['turn.debateResponsePrompt@safetyist-source-content'] = () => debateResponsePrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'Does licensing reduce risk?', ADDRESSED[camp], SOURCE_CONTENT, undefined, undefined, undefined, undefined, soul, opp);
-  cases['turn.crossRespondPrompt@safetyist-argumentation-moves'] = () => crossRespondPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, undefined, undefined, ['ATTACK', 'CONCEDE', 'ATTACK'], 'argumentation', ['saf-beliefs-001', 'acc-beliefs-002'], ['saf-beliefs-001', 'saf-desires-002'], ['Prefer a concrete mechanism over a slogan.'], ['skp-beliefs-003'], 'policymakers', 'Avoid the terms: guardrail, moat.', soul, opp);
-  cases['turn.crossRespondPrompt@safetyist-concluding'] = () => crossRespondPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, undefined, undefined, undefined, 'concluding', undefined, undefined, undefined, undefined, undefined, undefined, soul, opp);
-  cases['turn.crossRespondPrompt@safetyist-document-source'] = () => crossRespondPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, SOURCE_CONTENT, DOC, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, soul, opp);
+  cases['turn.openingStatementPrompt@safetyist-document-seeds-lineage'] = () => openingStatementPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, 'Prometheus: Open release lowers risk.', false, undefined, undefined, DOC, 'policymakers', SEED_CLAIMS, LINEAGE, soul, { camps: BUILTIN_AI_CONTEXT, souls: opp });
+  cases['turn.openingStatementPrompt@safetyist-source-content'] = () => openingStatementPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, '', true, SOURCE_CONTENT, undefined, undefined, undefined, undefined, undefined, soul, { camps: BUILTIN_AI_CONTEXT, souls: opp });
+  cases['turn.openingStatementPrompt@safetyist-compact'] = () => { setPromptCompact(true); return openingStatementPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, '', true, undefined, undefined, undefined, undefined, undefined, undefined, soul, { camps: BUILTIN_AI_CONTEXT, souls: opp }); };
+  cases['turn.debateResponsePrompt@safetyist-document-audience-lineage'] = () => debateResponsePrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'Does licensing reduce risk?', ADDRESSED[camp], undefined, undefined, DOC, 'policymakers', LINEAGE, soul, { camps: BUILTIN_AI_CONTEXT, souls: opp });
+  cases['turn.debateResponsePrompt@safetyist-source-content'] = () => debateResponsePrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'Does licensing reduce risk?', ADDRESSED[camp], SOURCE_CONTENT, undefined, undefined, undefined, undefined, soul, { camps: BUILTIN_AI_CONTEXT, souls: opp });
+  cases['turn.crossRespondPrompt@safetyist-argumentation-moves'] = () => crossRespondPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, undefined, undefined, ['ATTACK', 'CONCEDE', 'ATTACK'], 'argumentation', ['saf-beliefs-001', 'acc-beliefs-002'], ['saf-beliefs-001', 'saf-desires-002'], ['Prefer a concrete mechanism over a slogan.'], ['skp-beliefs-003'], 'policymakers', 'Avoid the terms: guardrail, moat.', soul, { camps: BUILTIN_AI_CONTEXT, souls: opp });
+  cases['turn.crossRespondPrompt@safetyist-concluding'] = () => crossRespondPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, undefined, undefined, undefined, 'concluding', undefined, undefined, undefined, undefined, undefined, undefined, soul, { camps: BUILTIN_AI_CONTEXT, souls: opp });
+  cases['turn.crossRespondPrompt@safetyist-document-source'] = () => crossRespondPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, SOURCE_CONTENT, DOC, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, soul, { camps: BUILTIN_AI_CONTEXT, souls: opp });
 }
 
 {
   const camp = 'safetyist' as const;
   const soul = soulOf(camp);
   const opp = opponentSoulsOf(camp);
-  cases['turn.openingStatementPrompt@pack-domain'] = () => openingStatementPrompt(LABELS[camp], camp, PERSONALITIES[camp], TOPIC, TAXONOMY_CONTEXT, '', true, undefined, undefined, undefined, undefined, undefined, undefined, soul, opp, PACK_DOMAIN);
-  cases['turn.debateResponsePrompt@pack-domain'] = () => debateResponsePrompt(LABELS[camp], camp, PERSONALITIES[camp], TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'Does licensing reduce risk?', ADDRESSED[camp], undefined, undefined, undefined, undefined, undefined, soul, opp, PACK_DOMAIN);
-  cases['turn.crossRespondPrompt@pack-domain'] = () => crossRespondPrompt(LABELS[camp], camp, PERSONALITIES[camp], TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, soul, opp, PACK_DOMAIN);
+  cases['turn.openingStatementPrompt@pack-domain'] = () => openingStatementPrompt(LABELS[camp], camp, PERSONALITIES[camp], TOPIC, TAXONOMY_CONTEXT, '', true, undefined, undefined, undefined, undefined, undefined, undefined, soul, { camps: BUILTIN_AI_CONTEXT, souls: opp }, PACK_DOMAIN);
+  cases['turn.debateResponsePrompt@pack-domain'] = () => debateResponsePrompt(LABELS[camp], camp, PERSONALITIES[camp], TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'Does licensing reduce risk?', ADDRESSED[camp], undefined, undefined, undefined, undefined, undefined, soul, { camps: BUILTIN_AI_CONTEXT, souls: opp }, PACK_DOMAIN);
+  cases['turn.crossRespondPrompt@pack-domain'] = () => crossRespondPrompt(LABELS[camp], camp, PERSONALITIES[camp], TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, soul, { camps: BUILTIN_AI_CONTEXT, souls: opp }, PACK_DOMAIN);
   cases['turn.openingStatementPrompt@builtin-skeptic-variant'] = () => {
     const resolved = resolvePackPersonas(BUILTIN_AI_CONTEXT, () => undefined);
     const variant = resolved.variants.skeptic.critical;
     return openingStatementPrompt(variant.label, 'skeptic', variant.personality, TOPIC, TAXONOMY_CONTEXT, '', true, undefined, undefined, undefined, undefined, undefined, undefined, variant, {
-      accelerationist: resolved.defaults.accelerationist, safetyist: resolved.defaults.safetyist,
+      camps: BUILTIN_AI_CONTEXT, souls: { accelerationist: resolved.defaults.accelerationist, safetyist: resolved.defaults.safetyist },
     });
   };
 }

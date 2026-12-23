@@ -2,6 +2,7 @@
 // Covers: pipeline completes (no throw) on brief exhaustion, plan exhaustion; flag reaches result + stage_diagnostics.
 // Opening pipeline is NOT tested here — it still throws on exhaustion (by design).
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { describe, it, expect, vi } from 'vitest';
 import { runTurnPipeline } from '../turnPipeline.js';
 import type { TurnPipelineInput, StageGenerateFn } from '../turnPipeline.js';
@@ -39,9 +40,9 @@ function makeBaseInput(overrides?: Partial<TurnPipelineInput>): TurnPipelineInpu
   return {
     label: 'Accelerationist',
     pov: 'accelerationist',
-    soul: POVER_INFO['accelerationist'],
+    soul: POVER_INFO['accelerationist'], camps: BUILTIN_AI_CONTEXT,
     personality: 'Bold',
-    soul: POVER_INFO.accelerationist,
+    soul: POVER_INFO.accelerationist, camps: BUILTIN_AI_CONTEXT,
     topic: 'AI governance',
     taxonomyContext: '',
     commitmentContext: '',

@@ -150,6 +150,7 @@ async function runExtraRound(engine: DebateEngineInternals, round: number, spec:
       pov: info.pov,
       soul: info,
       personality: info.personality,
+      camps: engine.topic,
       opponentSouls: Object.fromEntries(
         engine.config.activePovers
           .filter(id => id !== pov && (id as string) !== 'user')

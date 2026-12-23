@@ -7,6 +7,7 @@
  * assembly logic outside its normal execution flow.
  */
 
+import type { TopicContext } from '@lib/topic/browser';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { seatSouls, type SeatSouls } from '../hooks/useDebateStore/shared/seatSouls';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -76,7 +77,7 @@ function previewSeatSouls(session: Pick<DebateSession, 'seat_tags' | 'active_pov
 }
 
 /** Generate a fully assembled prompt preview for the given prompt ID. */
-export function generatePromptPreview(promptId: string): PromptPreviewResult | null {
+export function generatePromptPreview(promptId: string, camps: TopicContext): PromptPreviewResult | null {
   const debate = getDebateState();
   const session = debate.activeDebate;
 
@@ -128,7 +129,7 @@ export function generatePromptPreview(promptId: string): PromptPreviewResult | n
           true,
           undefined, undefined, undefined, undefined, undefined,
           lineageCtx,
-          previewSouls.soul, previewSouls.opponentSouls,
+          previewSouls.soul, { camps, souls: previewSouls.opponentSouls },
         );
         sections.push(section('Instructions', text.slice(0, text.indexOf(taxonomyBlock))));
         sections.push(section('Taxonomy Context', taxonomyBlock));
@@ -146,7 +147,7 @@ export function generatePromptPreview(promptId: string): PromptPreviewResult | n
           'all',
           undefined, undefined, undefined, undefined,
           lineageCtx,
-          previewSouls.soul, previewSouls.opponentSouls,
+          previewSouls.soul, { camps, souls: previewSouls.opponentSouls },
         );
         sections.push(section('Instructions', text.length.toString()));
         sections.push(section('Taxonomy Context', taxonomyBlock));
@@ -172,7 +173,7 @@ export function generatePromptPreview(promptId: string): PromptPreviewResult | n
           undefined, undefined, undefined, undefined, undefined, undefined,
           undefined, undefined, undefined, undefined, undefined,
           // t/4007: lib requires the resolved soul (no POVER_INFO fallback).
-          previewSouls.soul, previewSouls.opponentSouls,
+          previewSouls.soul, { camps, souls: previewSouls.opponentSouls },
         );
         sections.push(section('Taxonomy Context', taxonomyBlock));
         sections.push(section('Transcript', transcript));

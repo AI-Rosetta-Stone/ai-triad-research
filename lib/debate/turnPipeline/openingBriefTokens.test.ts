@@ -7,6 +7,7 @@
 //
 // t/4121: plan/draft/cite stages also need a maxTokens cap on thinking models (same class).
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -25,7 +26,7 @@ function makeInput(overrides: Partial<OpeningPipelineInput> = {}): OpeningPipeli
   return {
     label: 'TestAgent',
     pov: 'acc',
-    soul: POVER_INFO.accelerationist,
+    soul: POVER_INFO.accelerationist, camps: BUILTIN_AI_CONTEXT,
     personality: 'test',
     topic: 'test topic',
     taxonomyContext: '',

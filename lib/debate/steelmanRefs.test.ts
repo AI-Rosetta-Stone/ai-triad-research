@@ -3,6 +3,7 @@
 
 // t/388: plan-level steelman references. Offer selection, plan tag handling, and the prompt block.
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect, vi } from 'vitest';
 
 // Only getGlobalRecorder is replaced, so the WARN tests can read what was recorded.
@@ -100,7 +101,7 @@ describe('plan to statement path (t/388, CL review t/388#11)', () => {
 
 describe('plan prompt steelman block (t/388)', () => {
   const base = {
-    label: 'Sentinel', pov: 'safetyist', soul: POVER_INFO['safetyist'], personality: 'test', topic: 'topic',
+    label: 'Sentinel', pov: 'safetyist', soul: POVER_INFO['safetyist'], camps: BUILTIN_AI_CONTEXT, personality: 'test', topic: 'topic',
     taxonomyContext: '', priorStatements: '', isFirst: true,
   } as never;
 
@@ -121,7 +122,7 @@ describe('plan prompt steelman block (t/388)', () => {
 
 describe('inquiry opening with both the question and steelman references (t/284 item 3 + t/388, CL note t/284#62)', () => {
   const both = {
-    label: 'Sentinel', pov: 'safetyist', soul: POVER_INFO['safetyist'], personality: 'test', topic: 'topic',
+    label: 'Sentinel', pov: 'safetyist', soul: POVER_INFO['safetyist'], camps: BUILTIN_AI_CONTEXT, personality: 'test', topic: 'topic',
     taxonomyContext: '', priorStatements: '', isFirst: false,
     anchorQuestion: 'Does regulation slow AI progress?',
     steelmanRefsOffered: [{ id: 'AN-2', steelman_of: 'skeptic', text: 'the skeptic case' }],

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { CampSlice } from '../campSlice.js';
 import type { TurnStageConfig, StageDiagnostics, DraftWorkProduct, OpeningBriefWorkProduct, OpeningPlanWorkProduct, OpeningCiteWorkProduct, OpeningPipelineResult, TaxonomyRef, DocumentAnalysis, EditingMeta, PovInfo, SpeakerId } from '../types.js';
 import { ActionableError } from '../errors.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
@@ -123,6 +124,8 @@ export interface OpeningPipelineInput {
   soul?: PovInfo;
   /** Resolved souls for the other speakers (t/3988). Keys are SpeakerId. */
   opponentSouls?: Partial<Record<SpeakerId, PovInfo>>;
+  /** The debate's topic (t/2880): whose camps the opponents are. */
+  camps: CampSlice;
 }
 
 export async function runOpeningPipeline(
@@ -159,6 +162,7 @@ export async function runOpeningPipeline(
     narrativeVoicing: input.narrativeVoicing,
     soul: input.soul!,
     opponentSouls: input.opponentSouls,
+    camps: input.camps,
     anchorQuestion: input.anchorQuestion,
   };
   const stageDiags: StageDiagnostics[] = [];

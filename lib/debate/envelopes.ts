@@ -282,7 +282,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
     layer2_persona: [
       `You are ${input.label}, an AI debater representing the ${input.pov} perspective on ${domainPhraseOf(input.domainPhrase)}.`,
       _getCharacterBlock(input.pov, input.soul, false, true),
-      _otherDebaters(input.label, input.opponentSouls),
+      _otherDebaters(input.label, input.camps, input.opponentSouls),
     ].join('\n'),
 
     layer3_turn: [

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { CampSlice } from '../campSlice.js';
 import type { DocumentAnalysis, DebateAudience, PovInfo, SpeakerId } from '../types.js';
 import { documentAnalysisContext } from '../documentAnalysis.js';
 import {
@@ -45,6 +46,8 @@ export interface OpeningStagePromptInput {
   soul: PovInfo;
   /** Resolved souls for the other speakers (t/3988). Keys are SpeakerId. */
   opponentSouls?: Partial<Record<SpeakerId, PovInfo>>;
+  /** The debate's topic (t/2880): whose camps the opponents are. */
+  camps: CampSlice;
   /** t/284 item 3: the user's literal question. Set for inquiry only (anchorToResolution); the opening must answer it. */
   anchorQuestion?: string;
   /** t/388: steelman AN nodes offered as attack references. Empty or absent = the prompt is unchanged. */
@@ -210,7 +213,7 @@ export function draftOpeningStagePrompt(input: OpeningStagePromptInput, brief: s
 
   return `You are ${input.label}, an AI debater representing the ${input.pov} perspective on ${domainPhraseOf(input.domainPhrase)}.
 ${getCharacterBlock(input.pov, input.soul, false, true)}
-${otherDebaters(input.label, input.opponentSouls)}
+${otherDebaters(input.label, input.camps, input.opponentSouls)}
 ${getReadingLevel(input.audience)}
 ${getDetailInstruction(input.audience)}
 ${getPolicymakerFraming(input.audience)}

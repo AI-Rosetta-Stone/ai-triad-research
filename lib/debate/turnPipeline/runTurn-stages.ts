@@ -54,6 +54,7 @@ export function buildStageInput(input: TurnPipelineInput): StagePromptInput {
     salienceBeacon: input.salienceBeacon,
     soul: input.soul!,
     opponentSouls: input.opponentSouls,
+    camps: input.camps,
     citeTaxonomy: input.citeTaxonomy,
     anClaimLookup: input.anClaimLookup,
   };

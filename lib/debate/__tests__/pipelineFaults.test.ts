@@ -1,6 +1,7 @@
 // Pipeline-level fault injection tests — Phase 3 (t/1086).
 // Validates turn pipeline behavior under faults at each stage.
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { describe, it, expect, vi } from 'vitest';
 import { runTurnPipeline } from '../turnPipeline.js';
 import type { TurnPipelineInput, StageGenerateFn } from '../turnPipeline.js';
@@ -12,9 +13,9 @@ function makeBaseInput(overrides?: Partial<TurnPipelineInput>): TurnPipelineInpu
   return {
     label: 'Accelerationist',
     pov: 'accelerationist',
-    soul: POVER_INFO['accelerationist'],
+    soul: POVER_INFO['accelerationist'], camps: BUILTIN_AI_CONTEXT,
     personality: 'Bold, technology-optimistic',
-    soul: POVER_INFO.accelerationist,
+    soul: POVER_INFO.accelerationist, camps: BUILTIN_AI_CONTEXT,
     topic: 'AI governance frameworks',
     taxonomyContext: '',
     commitmentContext: '',
