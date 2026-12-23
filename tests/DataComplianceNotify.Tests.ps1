@@ -3,6 +3,9 @@
 # Invoke-Pester ./tests/DataComplianceNotify.Tests.ps1
 
 BeforeAll {
+    # t/2802: this file names ai-triad-data issues; keep every child process off the real data checkout anyway.
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $null = Enter-IsolatedDataRoot
     $script:Notify = Join-Path $PSScriptRoot '..' 'operations' 'devops' 'scheduled' 'data-compliance-notify.ps1'
     $script:Watchdog = Join-Path $PSScriptRoot '..' 'operations' 'devops' 'scheduled' 'data-compliance-notify-watchdog.ps1'
     $script:Pwsh = (Get-Process -Id $PID).Path
@@ -87,6 +90,7 @@ AfterAll {
     $script:Listener.Stop()
     $script:Server | Remove-Job -Force
     Remove-Item Env:T2951_DIR -ErrorAction SilentlyContinue
+    Exit-IsolatedDataRoot
 }
 
 Describe 'data-compliance notifier' {
