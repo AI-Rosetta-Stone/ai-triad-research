@@ -11,6 +11,7 @@
  * window.electronAPI directly.
  */
 
+import type { PublishedDiagnostics } from './publishedDiagnostics';
 import type { SubmitOptions, SubmitResult } from './submitTypes';
 import type { StopReason, ProviderCallDiagnostics } from '@lib/ai-client/types';
 import type { DynamicModelEntry } from '@lib/ai-client/registry';
@@ -812,6 +813,10 @@ export interface AppAPI {
   submitToCommunity: (type: 'chat' | 'debate' | 'oped' | 'inquiry', itemData: unknown, note?: string, options?: SubmitOptions) => Promise<SubmitResult>;
   copyFromCommunity: (type: 'chats' | 'debates', communityId: string) => Promise<{ newId: string }>;
   loadCommunityDebateSession: (id: string) => Promise<unknown>;
+  /** t/3054: a community debate's published diagnostics. Web only. */
+  loadCommunityDebateDiagnostics: (id: string) => Promise<PublishedDiagnostics>;
+  /** t/3065: what approving a pending submission would publish, for the admin reviewer. Web only. */
+  loadPendingDebateDiagnostics: (submissionId: string) => Promise<PublishedDiagnostics>;
   loadCommunityOpEd: (id: string) => Promise<OpEdSet>;
   loadCommunityChatSession: (id: string) => Promise<unknown>;
   // Submit to a remote community server. In Electron this is proxied through the main

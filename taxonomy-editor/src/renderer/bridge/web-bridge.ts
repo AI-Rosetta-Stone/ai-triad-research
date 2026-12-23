@@ -5,6 +5,7 @@
  * Web bridge — implements AppAPI via REST and WebSocket calls to the server when run in a browser served by the container. All renderer HTTP calls must route through this bridge — never a bare `fetch()` — except `analyticsEmitter.ts` (sendBeacon telemetry), `flightRecorderInit.ts` (must work when the bridge is broken), `trace.ts` (low-level perf tracing), `dumpToast.ts` (error dump upload), `healthProbe.ts` (bypasses retry/circuit-breaker), and `components/PublicPovView.tsx` (public read-only view; session-recovery would mint an anonymous session, violating the no-session invariant, t/1790, TL t/1787#2).
  * Centralizes timeout, retry, error normalization, and 429/503 handling (t/4763, moved from taxonomy-editor/AGENTS.md).
  */
+import { readPublishedDiagnostics, DIAGNOSTICS_TIMEOUT_MS } from './publishedDiagnostics';
 import { webGlossaryMethods } from './webGlossary';
 import { webRoundTitles } from './webRoundTitles';
 import { webLeadImagePick } from './webLeadImagePick';
@@ -1230,6 +1231,8 @@ const rawApi: AppAPI = {
   submitToCommunity: (type, itemData, note, options) => post('/api/community/submit', { type, data: itemData, note, ...options }),
   copyFromCommunity: (type, communityId) => post('/api/community/copy', { type, communityId }),
   loadCommunityDebateSession: (id) => get(`/api/community/debates/${encodeURIComponent(id)}`),
+  loadCommunityDebateDiagnostics: (id) => readPublishedDiagnostics(() => get(`/api/community/debates/${encodeURIComponent(id)}/diagnostics`, { timeoutMs: DIAGNOSTICS_TIMEOUT_MS })),
+  loadPendingDebateDiagnostics: (submissionId) => readPublishedDiagnostics(() => get(`/api/admin/submissions/${encodeURIComponent(submissionId)}/diagnostics`, { timeoutMs: DIAGNOSTICS_TIMEOUT_MS })),
   loadCommunityOpEd: (id) => get<OpEdSet>(`/api/community/opeds/${encodeURIComponent(id)}`),
   loadCommunityChatSession: (id) => get(`/api/community/chats/${encodeURIComponent(id)}`),
   communitySubmit: (_baseUrl, payload) => post('/api/community/submit', payload), // web mode: same-origin, baseUrl ignored
