@@ -172,7 +172,7 @@
     {
       "name": "camp list: bullet-label-prefix",
       "template": "{{CAMP_LIST:bullet-label-prefix}}\n",
-      "expected": "- **solar** (prefix `sol-`): Backs solar first.\n- **wind** (prefix `win-`): Backs wind first.\n- **tidal** (prefix `tid-`): Backs tidal first.\n"
+      "expected": "- **Solar** (sol-): Backs solar first.\n- **Wind** (win-): Backs wind first.\n- **Tidal** (tid-): Backs tidal first.\n"
     },
     {
       "name": "camp list: bullet-key-prefix",
@@ -245,7 +245,7 @@
     {
       "name": "campBlock absent falls back to the manifest-derived list",
       "template": "{{SLOT:campBlock:taxonomy-proposal}}\n",
-      "expected": "- **Solar** (sol-): Backs solar first.\n- **Wind** (win-): Backs wind first.\n- **Tidal** (tid-): Backs tidal first.\n"
+      "expected": "- **solar** (prefix `sol-`): Backs solar first.\n- **wind** (prefix `win-`): Backs wind first.\n- **tidal** (prefix `tid-`): Backs tidal first.\n"
     },
     {
       "name": "EACH_CAMP inline with a separator",
