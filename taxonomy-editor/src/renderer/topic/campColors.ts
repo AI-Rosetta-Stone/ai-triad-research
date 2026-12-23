@@ -59,7 +59,11 @@ export function campColorCss(topic: TopicContext): string {
   const decls = campSlotsOf(topic)
     .map(({ prefix, slot }) => `--color-${prefix}:${ref(slot)};--color-${prefix}-bg:${ref(`${slot}-bg`)};`)
     .join('');
-  return decls ? `:root,[data-theme]{${decls}}` : '';
+  // t/2757: an element marked `data-camp="<prefix or key>"` gets the camp's colour and tint as `--camp-color` / `--camp-tint`, so no stylesheet names a camp.
+  const marks = campSlotsOf(topic)
+    .map(({ prefix }) => `[data-camp="${prefix}"],[data-camp="${topic.campByPrefix(prefix)?.key ?? prefix}"]{--camp-color:${campColorRef(prefix)};--camp-tint:${campTintRef(prefix)};}`)
+    .join('');
+  return decls ? `:root,[data-theme]{${decls}}${marks}` : '';
 }
 
 /** Test hook. */

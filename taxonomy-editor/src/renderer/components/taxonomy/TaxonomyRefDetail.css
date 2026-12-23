@@ -61,16 +61,8 @@
   cursor: not-allowed;
 }
 
-.taxref-tab-acc {
-  color: var(--color-acc, #f59e0b);
-}
-
-.taxref-tab-saf {
-  color: var(--color-saf, #3b82f6);
-}
-
-.taxref-tab-skp {
-  color: var(--color-skp, #a855f7);
+.node-detail-tab[data-camp] {
+  color: var(--camp-color);
 }
 
 .taxref-tab-content {

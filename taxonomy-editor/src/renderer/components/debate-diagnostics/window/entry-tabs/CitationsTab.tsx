@@ -238,7 +238,7 @@ function ToolCalls({ citationResDiag }: { citationResDiag: CitationResolutionDia
               <span>
                 Results: {tc.results_count}
                 {tc.top_result && (
-                  <> — top: <span className="ctn-saf">{tc.top_result.doc_id}</span> ({tc.top_result.relevance.toFixed(2)})</>
+                  <> — top: <span className="ctn-blue">{tc.top_result.doc_id}</span> ({tc.top_result.relevance.toFixed(2)})</>
                 )}
               </span>
             )}

@@ -107,7 +107,7 @@ function NodeRow({ r, state, onRetry, onCloseForProfile }: {
           </PerspectiveProfileButton>
         )}
         {camp && !onCloseForProfile && (
-          <span className={`syn-drew-camp-chip ${campClassOf(camp)}`}>
+          <span className={`syn-drew-camp-chip ${campClassOf(camp)}`} data-camp={camp}>
             <span className={`syn-camp-dot syn-drew-dot ${campClassOf(camp)}`} aria-hidden="true" />{campName(camp)}
           </span>
         )}
@@ -140,7 +140,7 @@ function Statement({ text, speaker }: { text: string; speaker: string }) {
   return (
     <div className="syn-drew-statement">
       <span className="syn-drew-label">{T.DREW_ON_THIS_STATEMENT}</span>{' '}
-      <span className={`syn-drew-camp ${campClassOf(speaker)}`}>{campName(speaker)}</span>
+      <span className={`syn-drew-camp ${campClassOf(speaker)}`} data-camp={speaker}>{campName(speaker)}</span>
       <blockquote className={full || !long ? undefined : 'syn-drew-clamp'}>{text}</blockquote>
       {long && <button type="button" className="syn-drew-btn" onClick={() => setFull(f => !f)}>{full ? T.DREW_ON_FEWER_STATEMENT : T.DREW_ON_FULL_STATEMENT}</button>}
     </div>

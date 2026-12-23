@@ -141,7 +141,7 @@ function DraftBody({ page, onSubmit, successRef }: {
           <DebatedTopicLine question={view.question} debatedTopic={view.debatedTopic} />
           {view.camps.map((c, i) => (
             <div className="cdv-camp" key={`${c.camp}-${i}`}>
-              <p className={`cdv-camp-name cdv-camp-${c.camp}`}>{CAMP_LABELS[c.camp as keyof typeof CAMP_LABELS] ?? c.camp}</p>
+              <p className="cdv-camp-name" data-camp={c.camp}>{CAMP_LABELS[c.camp as keyof typeof CAMP_LABELS] ?? c.camp}</p>
               <p className="cdv-camp-verdict">{c.verdict}</p>
             </div>
           ))}

@@ -414,7 +414,7 @@ function PrecedingInterventionSection({ precedingIntervention, entry, interventi
         <span className="det-mod-directive-title">
           Moderator Directive
         </span>
-        <span className="det-skp-badge">
+        <span className="det-purple-badge">
           {moveLabel}{familyLabel ? ` · ${familyLabel}` : ''}
         </span>
         <InterventionTargetBadge targetLabel={targetLabel} speakerIsTarget={speakerIsTarget} entry={entry} />
@@ -535,7 +535,7 @@ function MoveItem({ m, index, an, acceptedIds, allClaimTargetIds }: {
   return (
     // eslint-disable-next-line local/no-inline-style -- dynamic catColor border-left
     <div key={index} style={{ margin: '4px 0', paddingLeft: 8, borderLeft: `2px solid ${catColor}44` }}>
-      <span className="det-saf-badge">{name}</span>
+      <span className="det-blue-badge">{name}</span>
       {/* eslint-disable-next-line local/no-inline-style -- dynamic catColor background/color */}
       <span style={{ marginLeft: 6, padding: '1px 5px', borderRadius: 3, background: `${catColor}18`, color: catColor, fontSize: 'var(--text-2xs)', fontWeight: 600, textTransform: 'capitalize' }}>{cat}</span>
       <MoveTargets ann={ann} an={an} inferredTargets={inferredTargets} />

@@ -38,7 +38,7 @@ export function CommonGroundMeta({ point, campClass }: { point: AgreementPointVi
         <span className="syn-cg-meta">
           {shown.kind === 'all' && <span className="syn-cg-chip-all">All three camps</span>}
           {shown.kind === 'camps' && shown.camps.map(c => (
-            <span key={c} className={`syn-camp-chip syn-cg-chip ${campClass(c)}`}><span className="syn-camp-dot" aria-hidden="true" />{campName(c)}</span>
+            <span key={c} className={`syn-camp-chip syn-cg-chip ${campClass(c)}`} data-camp={c}><span className="syn-camp-dot" aria-hidden="true" />{campName(c)}</span>
           ))}
           {point.converged && <Flag text="Converged" tip={TIP_CONVERGED} />}
           {conceded && <Flag text={conceded} tip={TIP_CONCEDED} />}
