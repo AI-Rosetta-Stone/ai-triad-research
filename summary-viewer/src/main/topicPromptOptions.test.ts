@@ -5,6 +5,8 @@
 // Done-when (t/2788#1): the three summary prompts for the AI topic are byte-equal to today's; a template that holds a token shows it
 // rendered; a call whose template reads a required slot the pack lacks refuses. The registry must carry `promptInput` through (t/2787#21):
 // mapped down to kind/ifAbsent alone, every `{{SLOT:...}}` token is refused as an unknown token.
+// t/2974: the registry is the platform one-builder (lib/topic renderRegistry()), not a three-field copy — every slot field but usedBy
+// reaches the renderer, so a field the platform adds (t/2744#11: neutralStyle, required, …) is never dropped here.
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -30,11 +32,12 @@ afterEach(() => {
 });
 
 describe('topicPromptRenderOptions', () => {
-  it('carries every wording slot through with its promptInput, kind and ifAbsent (t/2787#21)', () => {
+  it('builds the registry with the platform one-builder: every slot field but usedBy reaches the renderer (t/2974)', () => {
     const { registry } = topicPromptRenderOptions(BUILTIN_AI_CONTEXT);
     expect(Object.keys(registry).sort()).toEqual([...WORDING_SLOTS.map((s) => s.id)].sort());
     for (const slot of WORDING_SLOTS) {
-      expect(registry[slot.id]).toEqual({ kind: slot.kind, ifAbsent: slot.ifAbsent, promptInput: slot.promptInput });
+      const { id: _id, usedBy: _usedBy, ...definition } = slot;
+      expect(registry[slot.id]).toEqual(definition);
     }
   });
 
