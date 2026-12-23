@@ -22,6 +22,8 @@ BeforeAll {
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
     $EnrichPath = Join-Path $PSScriptRoot '..' 'scripts' 'AIEnrich.psm1'
     Import-Module $EnrichPath -Force -WarningAction SilentlyContinue
+    # t/2094: the forced re-import above drops the topic's logger, so register a no-op one (an unlogged call is refused, t/2095).
+    Set-AIDefaultCallLogger -Logger { param($RetryCount, $Status, $Context) }
 
     $script:OllamaHost = if ($env:OLLAMA_HOST) { $env:OLLAMA_HOST.TrimEnd('/') } else { 'http://localhost:11434' }
 
