@@ -57,7 +57,7 @@ export function resolveUsage(registry, name) {
     throw fail(`no pricing for model "${modelId}"`, ['Add a pricing entry (inputPer1M, outputPer1M, cachedInputPer1M) for the model in ai-models.json', 'A run is never made without a price: the budget guard cannot estimate it']);
   }
   const pricing = { inputPer1M: price.inputPer1M, outputPer1M: price.outputPer1M, cachedInputPer1M: price.cachedInputPer1M ?? price.inputPer1M };
-  return { name, usage: merged, modelId, pricing, maxTokens: merged.maxTokens ?? null };
+  return { name, usage: merged, modelId, backend: entry?.backend ?? null, apiModelId: entry?.apiModelId ?? modelId, pricing, maxTokens: merged.maxTokens ?? null };
 }
 
 const round9 = (x) => Math.round(x * 1e9) / 1e9;
