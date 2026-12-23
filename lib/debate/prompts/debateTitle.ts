@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-export const DEBATE_TITLE_PROMPT_VERSION = 'debate-title-v3';
+export const DEBATE_TITLE_PROMPT_VERSION = 'debate-title-v4';
 
 /** The tags that fence the source in the prompt. A source that contains one is neutralised before it goes in (see `fenceSource`). */
 const FENCE_OPEN = '<source>';
@@ -15,6 +15,12 @@ export function fenceSource(text: string): string {
 /** What a short title is for (t/2493): it only changes the nouns in the prompt. The `debate` words are the original wording, byte for byte. */
 export type TitleKind = 'debate' | 'chat' | 'oped';
 
+/**
+ * t/3039: a draft titled a ban on 'Artificial Superintelligence' as a ban on 'Artificial Intelligence', a much broader thing. Used by the op-ed draft
+ * and by the op-ed rewrite call, since either can swap the term.
+ */
+const OPED_SUBJECT_TERM = 'Name the subject with the same term the article uses. You may shorten that term to its own abbreviation, but never replace it with a broader, narrower or different one.';
+
 /** The debate and chat closing sentence, byte for byte as it was before the op-ed wording (t/2567). */
 const NEUTRAL_CLOSING = (noun: string): string => `as the ${noun}'s own subject. Do not answer the question or take a side.`;
 
@@ -22,7 +28,7 @@ const NEUTRAL_CLOSING = (noun: string): string => `as the ${noun}'s own subject.
  * An op-ed has a thesis, not a question (t/2567; CL's note on #7836, and two weak drafts on real op-eds: 'The OpenAI Sandbox Breach Proves AI Speed' garbled a headline, 'The Human Toll of
  * Frontier AI Regulation' reversed one). So its title keeps the article's own position and its own words; it is a shorter version of the headline, not a topic label.
  */
-const OPED_CLOSING = (noun: string): string => `as the ${noun}'s own thesis, in its own words where you can. Keep the position it takes: do not soften it, reverse it, or turn it into a neutral topic label, and do not swap its subject for another. Shorten by cutting its least important words, and keep its main noun and verb together so the phrase still makes sense.`;
+const OPED_CLOSING = (noun: string): string => `as the ${noun}'s own thesis, in its own words where you can. Keep the position it takes: do not soften it, reverse it, or turn it into a neutral topic label, and do not swap its subject for another. Shorten by cutting its least important words, and keep its main noun and verb together so the phrase still makes sense. ${OPED_SUBJECT_TERM}`;
 
 const TITLE_KIND_WORDS: Record<TitleKind, { intro: string; label: string; noun: string; rewriteNoun: string; closing: (noun: string) => string }> = {
   debate: { intro: 'You write the heading of a debate that was started from one typed question or statement.', label: 'TOPIC', noun: 'topic', rewriteNoun: 'a debate', closing: NEUTRAL_CLOSING },
@@ -71,7 +77,7 @@ ${fenceSource(longTitle)}
 ${FENCE_CLOSE}
 === END OF THE TITLE ===
 
-Write "title": the same title, shorter: at most ${maxChars - 5} characters, a complete phrase that does not end on a connective (such as vs, or, and, for, of, in, to, with), on one line, with no repeated word. Keep its meaning; add nothing.
+Write "title": the same title, shorter: at most ${maxChars - 5} characters, a complete phrase that does not end on a connective (such as vs, or, and, for, of, in, to, with), on one line, with no repeated word. Keep its meaning; add nothing.${kind === 'oped' ? ` ${OPED_SUBJECT_TERM.replace('the article uses', 'the title uses')}` : ''}
 
 Rules:
 - Plain text only: no Markdown, no HTML, no web addresses, no quotation marks around the whole title, no trailing full stop.

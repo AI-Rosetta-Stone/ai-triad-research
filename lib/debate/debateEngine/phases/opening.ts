@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { seatInfoFor } from '../../seatInfo.js';
 import type { DebateEngineInternals } from '../internals.js';
 import path from 'path';
-import { POVER_INFO } from '../../types.js';
 import { formatVocabularyContext } from '../../vocabularyContext.js';
 import { getGlobalRecorder } from '../../../flight-recorder/index.js';
 import { embedTexts } from '../embedTexts.js';
@@ -49,7 +49,7 @@ export async function runOpeningStatements(engine: DebateEngineInternals): Promi
   // Iterate transcript in delivery order so priorStatements matches the sequence each speaker saw.
   for (const entry of engine.session.transcript) {
     if (entry.type === 'opening') {
-      const priorInfo = POVER_INFO[entry.speaker as keyof typeof POVER_INFO];
+      const priorInfo = seatInfoFor(engine.topic)[entry.speaker]; // t/2820
       if (priorInfo) {
         priorStatements.push({
           speaker: priorInfo.label,
