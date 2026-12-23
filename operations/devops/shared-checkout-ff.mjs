@@ -485,11 +485,14 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
     await pingLead(`Shared-checkout fast-forward (t/604) STOPPED at the re-check: ${v2.reasons.join('; ')}. Not fast-forwarding.`);
     return { exit: 3, action: 'stopped', reasons: v2.reasons, notices };
   }
-  // t/2047: v2 is the SAME verdict over fresh facts, so a tree that stopped equalling a landed commit is 'tracked-modifications' and stops above, and one whose modifications vanished is the plain safe case.
-  // t/3001: a repair must still be a repair to the SAME commit the notice was about (main moving does not change it; a changed index does).
-  if (v.heal && v2.heal && again.healAt !== facts.healAt) {
-    const why = `heal-target-changed: ${short(facts.healAt)} → ${short(again.healAt)}`;
-    await pingLead(`Shared-checkout fast-forward (t/604) STOPPED at the re-check: ${why} (the index changed during the wait). Not fast-forwarding.`);
+  // t/2047: v2 is the SAME verdict over fresh facts, so a tree that stopped equalling a landed commit is 'tracked-modifications' and stops above.
+  // t/3001: a run noticed as a repair ('only HEAD moves, to that commit') must still BE that repair. If the tree was restored or pulled during the wait, v2 is the plain safe case, which would
+  // fast-forward to the newest main under the narrower notice; the reverse (a pull refused during a plain run's wait) changes what was noticed too: stop either way.
+  // A changed index that equals ANOTHER landed commit stops as well; main merely moving changes none of this.
+  if (v.heal !== v2.heal || (v.heal && again.healAt !== facts.healAt)) {
+    const why = v.heal && !v2.heal ? 'repair-no-longer-needed: the checkout changed during the wait; run again'
+      : !v.heal ? 'repair-now-needed: the checkout changed during the wait; run again' : `heal-target-changed: ${short(facts.healAt)} → ${short(again.healAt)}`;
+    await pingLead(`Shared-checkout fast-forward (t/604) STOPPED at the re-check: ${why}. The notice described ${v.heal ? 'a repair only' : 'a plain fast-forward'}. Not fast-forwarding.`);
     return { exit: 3, action: 'stopped', reasons: [why], notices };
   }
 

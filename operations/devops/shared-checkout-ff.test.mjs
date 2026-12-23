@@ -1545,3 +1545,24 @@ test('t/3001#7 REAL git: a git output over the limit stops run() itself: no noti
   assert.deepEqual(moves, []); assert.equal(calls.filter(isMerge).length, 0); assert.equal(headOf(r), r.one);
   assert.ok(sends(app).every((c) => c.input.to === LEAD && /NOT started/.test(c.input.body)), 'only the Lead stop message; no notice');
 }));
+
+test('t/3001 REAL git: the checkout restored or pulled DURING a repair\'s notice: the run stops; it never does a full fast-forward under a "only HEAD moves" notice', async () => {
+  for (const [name, change] of [
+    ['the tree restored to HEAD', (r) => r.g(r.clone, 'read-tree', '--reset', '-u', r.one)],
+    ['someone completed the fast-forward', (r) => r.g(r.clone, 'merge', '--ff-only', '-q', r.two)],
+  ]) {
+    await withRepo({}, async (r) => {
+      let headAfterChange;
+      const { out, app } = await goReal(r, { duringWait: () => { change(r); headAfterChange = headOf(r); } });
+      assert.equal(out.exit, 3, name + ' ' + JSON.stringify(out)); assert.match(out.reasons[0], /^repair-no-longer-needed: /, name);
+      assert.equal(headOf(r), headAfterChange, name + ': the run moved HEAD'); assert.notEqual(headOf(r), r.three, name);
+      assert.ok(sends(app).some((c) => /STOPPED at the re-check: repair-no-longer-needed/.test(c.input.body)), name);
+    });
+  }
+});
+
+test('t/3001 REAL git: a pull refused at the ref DURING a plain run\'s notice: the run stops; it does not turn into a repair nobody was told about', () => withRepo({}, async (r) => {
+  r.g(r.clone, 'read-tree', '--reset', '-u', r.one);   // start clean at HEAD: the plain safe case
+  const { out } = await goReal(r, { duringWait: () => { r.g(r.clone, 'read-tree', '-m', '-u', r.one, r.two); } });
+  assert.equal(out.exit, 3, JSON.stringify(out)); assert.match(out.reasons[0], /^repair-now-needed: /); assert.equal(headOf(r), r.one);
+}));
