@@ -67,6 +67,7 @@ describe('the brief-export and template stores under a non-default topic (t/2172
 
     await deleteBriefExport('ex1');
     expect(await loadBriefExportRecord('ex1')).toBeNull();
+    await vi.waitFor(async () => expect(await listBriefExports()).toEqual([])); // the index removal is fire-and-forget: wait, or it runs after the topic setup is gone
   });
 
   it('brief templates: save, list, load and delete stay in the topic, and another topic sees none of it', async () => {
@@ -84,5 +85,6 @@ describe('the brief-export and template stores under a non-default topic (t/2172
 
     await deleteTemplate('t1');
     expect(await loadTemplateBytes('t1')).toBeNull();
+    await vi.waitFor(async () => expect(await listTemplates()).toEqual([])); // same: the index removal is fire-and-forget
   });
 });
