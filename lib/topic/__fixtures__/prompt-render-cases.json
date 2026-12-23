@@ -105,14 +105,14 @@
   "cases": [
     {
       "name": "a template that contains U+E000 is refused (the renderer uses it internally)",
-      "template": "a  b",
+      "template": "a \uE000 b",
       "errorCode": "template_reserved_character"
     },
     {
       "name": "a caller value that contains U+E000 is refused",
       "template": "x {{CAMP}} y",
       "replacements": {
-        "CAMP": "pq"
+        "CAMP": "p\uE000q"
       },
       "errorCode": "template_reserved_character"
     },
