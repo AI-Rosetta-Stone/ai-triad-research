@@ -64,7 +64,7 @@ function simulateReadyz(r: Resolution, dataRoot: DataRoot = { state: 'ready' }):
   }
   const { present, nodeCount, resolves } = r;
   if (present && (nodeCount ?? 0) > 0 && resolves) {
-    return { statusCode: 200, body: { status: 'ready', nodeCount, resolves: true } };
+    return { statusCode: 200, body: { status: 'ready', nodeCount, resolves: true, source: 'repo' } }; // t/2941
   }
   const reason = !present ? 'cache-absent' : !resolves ? 'canary-not-resolving' : 'empty';
   return { statusCode: 503, body: { status: 'warming', present, nodeCount, resolves: false, reason, canary: CANARY } };
@@ -74,7 +74,7 @@ describe('GET /readyz — response shape (t/3112, t/3165 resolution)', () => {
   it('200 { status: ready, nodeCount, resolves } when present, nodeCount>0 AND canary resolves', () => {
     const { statusCode, body } = simulateReadyz({ present: true, nodeCount: 4144, resolves: true });
     expect(statusCode).toBe(200);
-    expect(body).toEqual({ status: 'ready', nodeCount: 4144, resolves: true });
+    expect(body).toEqual({ status: 'ready', nodeCount: 4144, resolves: true, source: 'repo' });
   });
 
   it('t/3165: 503 when cache present + nodeCount>0 but the canary does NOT resolve (stale/wrong corpus)', () => {
@@ -130,7 +130,7 @@ describe('GET /readyz — data-root gate (t/3309)', () => {
   it("data-root 'ready' falls through to the embeddings gate — 200 unchanged (fixture-contract preserved)", () => {
     const { statusCode, body } = simulateReadyz(RESOLVING, { state: 'ready' });
     expect(statusCode).toBe(200);
-    expect(body).toEqual({ status: 'ready', nodeCount: 4144, resolves: true });
+    expect(body).toEqual({ status: 'ready', nodeCount: 4144, resolves: true, source: 'repo' });
   });
 
   it("data-root 'ready' but embeddings not resolving → the existing embeddings 503 (gates are independent)", () => {

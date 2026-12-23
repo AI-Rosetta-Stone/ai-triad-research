@@ -158,7 +158,7 @@ export function readyzAnswerFromBootEmbeddings(holder: BootEmbeddingsReadiness |
     case 'absent': return absentIsReady
       ? { statusCode: 200, body: { status: 'ready', nodeCount: null, resolves: false, embeddings: 'absent' } }
       : { statusCode: 503, body: { status: 'warming', present: false, resolves: false, reason: 'embeddings-absent' } };
-    case 'ready': return { statusCode: 200, body: { status: 'ready', nodeCount: state.nodeCount, resolves: true } };
+    case 'ready': return { statusCode: 200, body: { status: 'ready', nodeCount: state.nodeCount, resolves: true, source: 'repo' } }; // read through the backend (t/2941)
     case 'broken': return { statusCode: 503, body: { status: 'warming', present: true, resolves: false, reason: `embeddings-${state.reason}` } };
   }
 }

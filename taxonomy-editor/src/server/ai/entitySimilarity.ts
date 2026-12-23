@@ -15,7 +15,6 @@ import type { EntityVectorStored } from '../../../../lib/entities/entityVectors.
 import type { Entity } from '../../../../lib/entities/types.js';
 import type { SimilarEntitiesResult } from '../routes/glossary.js';
 
-const VECTORS_REL_PATH = path.join('taxonomy', 'Origin', 'entity_embeddings.json');
 const VECTORS_TTL_MS = 5 * 60_000;
 
 export interface EntityVectorEnvelope { vectors: Record<string, EntityVectorStored>; _src_hashes: Record<string, string> }
@@ -81,8 +80,14 @@ export function productionSimilarityDeps(): SimilarityDeps {
     readRegistry: async () => (await import('../storage/fileIO.js')).readEntityRegistry(),
     readVectors: async () => {
       if (cached && Date.now() - cached.at < VECTORS_TTL_MS) return cached.envelope;
-      const { readDataFile } = await import('../storage/readDataFile.js');
-      const buf = await readDataFile(VECTORS_REL_PATH, { largeFile: true });
+      const { readVectorFile } = await import('./vectorSource.js');
+      let buf: Buffer;
+      try { ({ buf } = await readVectorFile('entity_embeddings.json')); } catch (err) {
+        if (!cached) throw err;
+        log.server.warn({ component: 'entity-similarity', err: String(err).slice(0, 200) }, 'entity vectors: the reload failed; serving the previous vectors (t/2941)');
+        cached = { at: Date.now(), envelope: cached.envelope };
+        return cached.envelope;
+      }
       const parsed = JSON.parse(buf.toString('utf-8')) as Partial<EntityVectorEnvelope>;
       if (!parsed.vectors || typeof parsed.vectors !== 'object') return null;
       cached = { at: Date.now(), envelope: { vectors: parsed.vectors, _src_hashes: parsed._src_hashes ?? {} } };

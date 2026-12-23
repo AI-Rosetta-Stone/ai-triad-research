@@ -156,7 +156,7 @@ describe('readyzAnswerFromBootEmbeddings', () => {
     expect(readyzAnswerFromBootEmbeddings(h)).toEqual({ statusCode: 200, body: { status: 'ready', nodeCount: null, resolves: false, embeddings: 'absent' } });
   });
   it('ready is 200 with the node count, the same body shape as today', () => {
-    expect(answer({ kind: 'ready', canaryId: 'a', nodeCount: 3 })).toEqual({ statusCode: 200, body: { status: 'ready', nodeCount: 3, resolves: true } });
+    expect(answer({ kind: 'ready', canaryId: 'a', nodeCount: 3 })).toEqual({ statusCode: 200, body: { status: 'ready', nodeCount: 3, resolves: true, source: 'repo' } }); // t/2941: the topic probe reads through the backend
   });
   it('broken is 503 warming with its reason, and absent and broken never share an answer', () => {
     const b = answer({ kind: 'broken', reason: 'empty' });

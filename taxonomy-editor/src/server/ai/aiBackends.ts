@@ -624,7 +624,7 @@ export async function generateTextWithSearchByUsage(
 
 // t/2239: the embeddings section lives in aiBackends.embeddings.ts (the file was at the 1500-line cap); re-exported here unchanged,
 // so every importer (and every vi.mock of this module) keeps working.
-export { prewarmEmbeddingsCache, getEmbeddingsCacheStatus, getEmbeddingsResolution, _resetEmbeddingsCacheForTest, _setPythonAvailableForTest, _resetPythonAvailableForTest, EMBEDDINGS_REQUEST_TIMEOUT_MS, EMBEDDING_COMPUTE_CHUNK, resolveEmbeddingsChunked, logWorkerPoolShedIfApplicable, computeEmbeddings, computeQueryEmbedding, updateNodeEmbeddings } from './aiBackends.embeddings.js';
+export { prewarmEmbeddingsCache, getEmbeddingsCacheStatus, getEmbeddingsSource, getEmbeddingsResolution, _resetEmbeddingsCacheForTest, _setPythonAvailableForTest, _resetPythonAvailableForTest, EMBEDDINGS_REQUEST_TIMEOUT_MS, EMBEDDING_COMPUTE_CHUNK, resolveEmbeddingsChunked, logWorkerPoolShedIfApplicable, computeEmbeddings, computeQueryEmbedding, updateNodeEmbeddings } from './aiBackends.embeddings.js';
 import { PYTHON } from './aiBackends.embeddings.js';
 
 // ── NLI classification ──
