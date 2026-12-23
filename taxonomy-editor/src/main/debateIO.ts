@@ -183,7 +183,8 @@ function cliRunsDebateId(src: string): string | null {
     if (typeof id === 'string' && isSafeId(id)) return id;
     warnCliRuns(`${path.basename(src)} left alone: it has no safe debate id`);
   } catch (err) {
-    warnCliRuns(`${path.basename(src)} left alone: it could not be read as JSON`, err);
+    const message = consoleWarnCliRuns(`${path.basename(src)} left alone: it could not be read as JSON`);
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
   }
   return null;
 }
@@ -198,7 +199,8 @@ function copyCliRunsDebates(): void {
     try {
       fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL);
     } catch (err) {
-      warnCliRuns(`${path.basename(src)} could not be copied to debate-${id}.json`, err);
+      const message = consoleWarnCliRuns(`${path.basename(src)} could not be copied to debate-${id}.json`);
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
     }
   }
 }
@@ -210,11 +212,15 @@ function removeCliRunsSources(id: string): void {
   }
 }
 
-/** File names only, never contents. */
-function warnCliRuns(what: string, err?: unknown): void {
+/** File names only, never contents. A catch records its own error (ADR-003). */
+function consoleWarnCliRuns(what: string): string {
   const message = `cli-runs: ${what}`;
   console.warn(`WARN debateIO: ${message}`);
-  getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message, ...(err ? { error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } } : {}) });
+  return message;
+}
+
+function warnCliRuns(what: string): void {
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: consoleWarnCliRuns(what) });
 }
 
 /** Compute the debate-specific loss context (run_id, turn_count, preserved .tmp path) for
