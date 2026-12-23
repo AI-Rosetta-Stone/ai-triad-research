@@ -10,7 +10,10 @@ import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { cosineSimilarity } from '../embeddings/similarity.js';
 
 /** `policies` is the list to show; `matched` is how many of its first entries may be starred: those that share a content word with the query, or, under the embedding rank, those ranked by cosine. The rest are filler. */
-export interface PolicySelection<T> { policies: T[]; matched: number }
+export interface PolicySelection<T> { policies: T[]; matched: number; ranking?: PolicyRankingRecord }
+
+/** t/2895: which rank one policy list used, and how many policies had no usable vector (embedding rank only). */
+export interface PolicyRankingRecord { ranking: 'embedding' | 'word_overlap'; missing_vectors?: number }
 
 /** URLs carry no topic words ("https", the host): the query is the text around them (t/2892, CL 2: 12 of 65 stored topics are URL-only). */
 export function policyQueryText(parts: readonly (string | undefined)[]): string {
@@ -73,7 +76,7 @@ export function rankPolicyActionsByEmbedding<T extends { id: string; action: str
   const embedded = registry.filter(isEmbedded);
   if (embedded.length === 0) {
     warnFallback(topicVector && topicVector.length > 0 ? 'no policy action has a stored embedding of the topic vector\'s length' : 'there is no topic embedding', registry.length, 'embedding rank');
-    return selectPolicyActions(registry, query, limit);
+    return { ...selectPolicyActions(registry, query, limit), ranking: { ranking: 'word_overlap', missing_vectors: registry.length } };
   }
   const ranked = embedded
     .map((p, idx) => ({ p, idx, score: cosineSimilarity(topicVector as number[], vectors[p.id]!.vector) }))
@@ -85,9 +88,9 @@ export function rankPolicyActionsByEmbedding<T extends { id: string; action: str
   }
   if (top.length < limit && missing > 0) {
     const rest = selectPolicyActions(registry.filter(p => !isEmbedded(p)), query, limit - top.length);
-    return { policies: [...top, ...rest.policies], matched: top.length };
+    return { policies: [...top, ...rest.policies], matched: top.length, ranking: { ranking: 'embedding', missing_vectors: missing } };
   }
-  return { policies: top, matched: top.length };
+  return { policies: top, matched: top.length, ranking: { ranking: 'embedding', missing_vectors: missing } };
 }
 
 /** The POLICY ACTIONS section of the taxonomy block (empty when disabled or no registry); only matched entries are starred. */

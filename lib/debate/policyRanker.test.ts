@@ -26,14 +26,32 @@ describe('buildPolicyRanker', () => {
     expect(await section('licensing on', desktop)).toEqual(a);
     expect(a.filter(l => l.includes('[pol-')).map(l => l.match(/pol-./)?.[0])).toEqual(['pol-b', 'pol-c', 'pol-a']);
   });
-  it('flag off: no ranker, and both paths give the word-overlap list', async () => {
+  it('flag off: both paths give the word-overlap list', async () => {
     flag.value = 0;
-    expect(await buildPolicyRanker('licensing off', engine)).toBeUndefined();
-    expect(await section('licensing off', desktop)).toEqual(await section('licensing off', engine));
+    const off = await section('licensing off', engine);
+    expect(await section('licensing off', desktop)).toEqual(off);
+    expect(off).toEqual(policySectionLines(registry, { policyQuery: 'licensing off' }));
+  });
+  it('reports the rank used and the policies without a vector (the debate record)', async () => {
+    const seen: unknown[] = [];
+    const run = async (deps: PolicyRankerDeps) => (await buildPolicyRanker('licensing record', { ...deps, onRank: r => seen.push(r) }))(registry, 3);
+    flag.value = 1;
+    await run(engine);
+    await run({ ...engine, vectors: async () => ({ 'pol-b': { vector: [1, 0] } }) });
+    await run({ ...engine, vectors: async () => ({}) });
+    flag.value = 0;
+    await run(engine);
+    expect(seen).toEqual([
+      { ranking: 'embedding', missing_vectors: 0 },
+      { ranking: 'embedding', missing_vectors: 2 },
+      { ranking: 'word_overlap', missing_vectors: 3 },
+      { ranking: 'word_overlap' },
+    ]);
   });
   it('vectors that cannot be read mean word overlap, not a failed turn', async () => {
     flag.value = 1;
-    expect(await buildPolicyRanker('x', { embedQuery, vectors: async () => { throw new Error('no worker'); } })).toBeUndefined();
+    const broken: PolicyRankerDeps = { embedQuery, vectors: async () => { throw new Error('no worker'); } };
+    expect((await buildPolicyRanker('x', broken))(registry, 3).ranking).toEqual({ ranking: 'word_overlap' });
   });
   it('a failed topic embedding ranks by word overlap', async () => {
     flag.value = 1;

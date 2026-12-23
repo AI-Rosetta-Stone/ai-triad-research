@@ -5,7 +5,7 @@
 // send debaters the same ordered list. The flag `network.policy_rank_embedding_enabled` is read here and nowhere else.
 
 import { loadProvisionalWeights } from './phaseTransitions.js';
-import { rankPolicyActionsByEmbedding, type PolicyRanker } from './policySelect.js';
+import { rankPolicyActionsByEmbedding, selectPolicyActions, type PolicyRanker, type PolicyRankingRecord, type PolicySelection } from './policySelect.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 
 export type PolicyVectors = Readonly<Record<string, { vector: number[] } | undefined>>;
@@ -18,6 +18,8 @@ export interface PolicyRankerDeps {
   /** The policy actions' vectors by id (the engine's embeddings map, or `policyVectorsById` on the desktop). */
   vectors: () => Promise<PolicyVectors>;
   debateId?: string;
+  /** Called each time a list is built: store it with the turn (the injection manifest's `policy_ranking`). */
+  onRank?: (record: PolicyRankingRecord) => void;
 }
 
 /** The topic vector per distinct query text, so the list is stable across a debate's turns. */
@@ -43,9 +45,23 @@ async function topicVectorFor(query: string, deps: PolicyRankerDeps): Promise<nu
   }
 }
 
-/** The embedding ranker for the policy list when the flag is on; undefined (word overlap) when it is off or the vectors cannot be read. */
-export async function buildPolicyRanker(query: string | undefined, deps: PolicyRankerDeps): Promise<PolicyRanker<{ id: string; action: string }> | undefined> {
-  if (!loadProvisionalWeights().network.policy_rank_embedding_enabled) return undefined;
+type Action = { id: string; action: string };
+
+/**
+ * The ranker for one turn's policy list: by embedding when the flag is on, else (or when the vectors cannot be read) by
+ * word overlap with `query`. Either way it reports which rank it used.
+ */
+export async function buildPolicyRanker(query: string | undefined, deps: PolicyRankerDeps): Promise<PolicyRanker<Action>> {
+  const byWords: PolicyRanker<Action> = (registry, limit) => ({ ...selectPolicyActions(registry, query, limit), ranking: { ranking: 'word_overlap' } });
+  const rank = loadProvisionalWeights().network.policy_rank_embedding_enabled ? await embeddingRanker(query, deps) : undefined;
+  return (registry, limit) => {
+    const selection: PolicySelection<Action> = (rank ?? byWords)(registry, limit);
+    if (selection.ranking) deps.onRank?.(selection.ranking);
+    return selection;
+  };
+}
+
+async function embeddingRanker(query: string | undefined, deps: PolicyRankerDeps): Promise<PolicyRanker<Action> | undefined> {
   const vector = await topicVectorFor(query ?? '', deps);
   try {
     const vectors = await deps.vectors();

@@ -122,4 +122,10 @@ describe('getRelevantTaxonomyContext — policy section is selected by the debat
     const first = result.split('\n').find(l => /\[pol-\d+\]/.test(l));
     expect(first).toBe('★ [pol-004] Copyright reform for training data');
   });
+
+  it('writes the rank used to the turn\'s injection manifest (t/2895)', async () => {
+    const engine = makeEngine();
+    await getRelevantTaxonomyContext(engine, 'accelerationist', []);
+    expect(['embedding', 'word_overlap']).toContain(engine._lastInjectionManifest?.policy_ranking?.ranking);
+  });
 });

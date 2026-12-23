@@ -577,10 +577,11 @@ export async function getRelevantTaxonomyContext(
     embedQuery: async (q) => (await (engine.adapter as ExtendedAIAdapter).computeQueryEmbedding?.(q))?.vector,
     vectors: async () => engine.taxonomy.embeddings as PolicyVectors,
     debateId: engine.session?.id,
+    onRank: (record) => { if (engine._lastInjectionManifest) engine._lastInjectionManifest.policy_ranking = record; },
   });
   const formatCfg = {
     camps: engine.topic,   // t/2772
-    ...(policyRanker ? { policyRanker } : undefined),
+    policyRanker,
     policyQuery,
     ...(situationStatements ? { situationStatements } : undefined),
     ...(debateGroundingOverrides ? { debateGroundingOverrides } : undefined),
