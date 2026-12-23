@@ -18,7 +18,7 @@ import { resolvePoverInfo } from './soulDocLoader.js';
 import type { DebateSession } from './types.js';
 import { DebateSessionSchema } from './schemas.js';
 import { listDebateSessionsIndexed, updateDebateIndexEntry } from './debateIndex.js';
-import { isDebateSidecarFile } from './debateSidecarFiles.js';
+import { cliDebatePath } from './cliResult.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { assertSafeId, assertContainedIn } from '../electron-shared/safeId.js';
 
@@ -176,14 +176,9 @@ server.tool(
         };
       }
 
-      // Find the output session file — CLI writes to debates/ dir
-      const recentFiles = fs.readdirSync(debatesDir)
-        .filter(f => f.startsWith('debate-') && f.endsWith('.json') && !isDebateSidecarFile(f))
-        .map(f => ({ name: f, mtime: fs.statSync(path.join(debatesDir, f)).mtimeMs }))
-        .sort((a, b) => b.mtime - a.mtime);
-
-      if (recentFiles.length > 0) {
-        const sessionPath = path.join(debatesDir, recentFiles[0].name);
+      // t/3019: the file this run wrote, as the CLI reports it. Never "the newest debate", which may be another one.
+      const sessionPath = cliDebatePath(result.stdout);
+      if (sessionPath && fs.existsSync(sessionPath)) {
         const session = parseDebateSession(JSON.parse(fs.readFileSync(sessionPath, 'utf-8')), sessionPath);
         return { content: [{ type: 'text', text: JSON.stringify({ session, output_path: sessionPath }, null, 2) }] };
       }
