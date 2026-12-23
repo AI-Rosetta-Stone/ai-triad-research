@@ -220,6 +220,70 @@ export function partialCatalog(backend: string, registered: readonly string[], v
   return suspect ? { backend, registered: registered.length, vendorListed: vendorListed.size, wouldDrop } : null;
 }
 
+// ── Model changes (t/3005) ───────────────────────────────────────────────────────
+
+export interface ModelRef {
+  backend: string;
+  id: string;
+  apiModelId: string;
+  label: string;
+}
+
+export interface RemovedModel extends ModelRef {
+  /** `filtered`: the vendor still lists it but discovery no longer offers it. */
+  reason: 'delisted' | 'superseded' | 'filtered';
+  supersededBy?: string;
+}
+
+export interface ModelChanges {
+  added: ModelRef[];
+  removed: RemovedModel[];
+  relabelled: (Omit<ModelRef, 'label'> & { from: string; to: string })[];
+  /** Kept ids whose `apiModelId` changes: the app would call a different model under the same name. */
+  retargeted: (Omit<ModelRef, 'apiModelId'> & { from: string; to: string })[];
+  /** Ollama entries kept although this machine lacks them: a refresh never removes them. */
+  keptNotOnThisMachine: ModelRef[];
+}
+
+type LabelledModel = PolicyModel & { label: string };
+
+const refOf = ({ backend, id, apiModelId, label }: LabelledModel): ModelRef => ({ backend, id, apiModelId, label });
+const byBackendThenId = (a: ModelRef, b: ModelRef): number => a.backend.localeCompare(b.backend) || a.id.localeCompare(b.id);
+
+function removalReason(model: LabelledModel, after: readonly LabelledModel[], listed: ReadonlySet<string> | undefined): RemovedModel {
+  if (listed && !listed.has(model.apiModelId)) return { ...refOf(model), reason: 'delisted' };
+  const successor = successorOf(model.id, [model], after);
+  return successor ? { ...refOf(model), reason: 'superseded', supersededBy: successor } : { ...refOf(model), reason: 'filtered' };
+}
+
+/** What a refresh does to the registry's model list. `listedByBackend` holds each authoritative catalog's raw ids. */
+export function describeModelChanges(
+  before: readonly LabelledModel[],
+  after: readonly LabelledModel[],
+  listedByBackend: ReadonlyMap<string, ReadonlySet<string>>,
+  keptMissing: readonly LabelledModel[] = [],
+): ModelChanges {
+  const priorById = new Map(before.map((m) => [m.id, m]));
+  const afterIds = new Set(after.map((m) => m.id));
+  return {
+    added: after.filter((m) => !priorById.has(m.id)).map(refOf).sort(byBackendThenId),
+    removed: before.filter((m) => !afterIds.has(m.id)).map((m) => removalReason(m, after, listedByBackend.get(m.backend))).sort(byBackendThenId),
+    relabelled: after
+      .flatMap((m) => {
+        const prior = priorById.get(m.id);
+        return prior && prior.label !== m.label ? [{ backend: m.backend, id: m.id, apiModelId: m.apiModelId, from: prior.label, to: m.label }] : [];
+      })
+      .sort((a, b) => a.backend.localeCompare(b.backend) || a.id.localeCompare(b.id)),
+    retargeted: after
+      .flatMap((m) => {
+        const prior = priorById.get(m.id);
+        return prior && prior.apiModelId !== m.apiModelId ? [{ backend: m.backend, id: m.id, label: m.label, from: prior.apiModelId, to: m.apiModelId }] : [];
+      })
+      .sort((a, b) => a.backend.localeCompare(b.backend) || a.id.localeCompare(b.id)),
+    keptNotOnThisMachine: keptMissing.map(refOf).sort(byBackendThenId),
+  };
+}
+
 // ── Proposal ─────────────────────────────────────────────────────────────────────────────────────
 
 export interface ProposedChange {
@@ -234,10 +298,32 @@ export interface ProposedChange {
   reason?: 'vendor-absent';
 }
 
-export interface Proposal {
+/** The model-list writes an accept is bound to (t/3005). */
+export interface ProposedModels {
+  addedIds: string[];
+  removedIds: string[];
+  apiModelIdChanges: { id: string; from: string; to: string }[];
+  labelChanges: { id: string; from: string; to: string }[];
+}
+
+export const NO_MODEL_CHANGES: ProposedModels = { addedIds: [], removedIds: [], apiModelIdChanges: [], labelChanges: [] };
+
+export function proposedModels(c: ModelChanges): ProposedModels {
+  return {
+    addedIds: c.added.map((m) => m.id),
+    removedIds: c.removed.map((m) => m.id),
+    apiModelIdChanges: c.retargeted.map(({ id, from, to }) => ({ id, from, to })),
+    labelChanges: c.relabelled.map(({ id, from, to }) => ({ id, from, to })),
+  };
+}
+
+export const hasModelChanges = (m: ProposedModels): boolean =>
+  m.addedIds.length + m.removedIds.length + m.apiModelIdChanges.length + m.labelChanges.length > 0;
+
+export interface Proposal extends ProposedModels {
   /** sha256 over the per-backend vendor id lists, so a reviewer can see the catalog moved (TL t/3553#5 cond 2). */
   catalogFingerprint: string;
-  /** sha256 over `changes` only: what an accept pins and compares (SO e/263#4). */
+  /** sha256 over `changes` and the four model lists: what an accept pins and compares (t/3005#3, replacing SO e/263#4). */
   hash: string;
   changes: ProposedChange[];
 }
@@ -249,8 +335,11 @@ export function catalogFingerprint(vendorIdsByBackend: Record<string, readonly s
   return `sha256:${sha256(JSON.stringify(canonical))}`;
 }
 
-export function proposalHash(changes: readonly ProposedChange[]): string {
-  const canonical = [...changes].sort((a, b) => a.slot.localeCompare(b.slot)).map((c) => [c.slot, c.from, c.to]);
+export function proposalHash(proposal: { changes: readonly ProposedChange[] } & ProposedModels): string {
+  const slots = [...proposal.changes].sort((a, b) => a.slot.localeCompare(b.slot)).map((c) => [c.slot, c.from, c.to]);
+  const triples = (list: ProposedModels['labelChanges']) => list.map((c) => JSON.stringify([c.id, c.from, c.to])).sort();
+  // Separate sorted arrays, so an id moving from added to removed changes the hash (SO t/3005#3).
+  const canonical = [slots, [...proposal.addedIds].sort(), [...proposal.removedIds].sort(), triples(proposal.apiModelIdChanges), triples(proposal.labelChanges)];
   return `sha256:${sha256(JSON.stringify(canonical))}`;
 }
 

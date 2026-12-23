@@ -9,8 +9,8 @@ import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { findDanglingRefs, findChainlessDefaults, KNOWN_VERBATIM } from '../ai-config/validate.js';
 import codeReferencedModels from '../ai-config/codeReferencedModels.json' with { type: 'json' };
 import {
-  referenceSlots, curateByFamily, partialCatalog, codeReferencedAbsent, computeProposal, applyProposal, proposalHash, catalogFingerprint, diffProposals, crossFamilyChanges,
-  type CodeReferencedAbsence, type PartialCatalog, type PinnedCandidate, type Proposal,
+  referenceSlots, curateByFamily, partialCatalog, codeReferencedAbsent, computeProposal, applyProposal, proposalHash, catalogFingerprint, diffProposals, crossFamilyChanges, describeModelChanges, proposedModels, hasModelChanges,
+  type CodeReferencedAbsence, type ModelChanges, type ProposedModels, type PartialCatalog, type PinnedCandidate, type Proposal,
 } from './refreshPolicy.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -51,7 +51,10 @@ export interface RefreshResult {
   openai:   BackendResult;
   deepseek: BackendResult;
   ollama:   BackendResult;
+  /** Size of the whole registry after the refresh. NOT the number of new models: see `modelChanges` (t/3005). */
   totalModels: number;
+  /** What this refresh adds, removes and relabels; set whenever a proposal is (dry run, write or refusal). */
+  modelChanges?: ModelChanges;
   // t/2039 validate-before-write guard outcome (consumed by the Settings panel,
   // t/2041). `written` is false iff the guard REFUSED to persist because the
   // repaired registry would still be invalid — in that case ai-models.json is
@@ -649,13 +652,16 @@ async function discoverBackend(
   config: AIModelsConfig,
   deps: ModelDiscoveryDeps,
   catalogOnly = false,
-): Promise<{ models: ModelEntry[]; result: BackendResult; source: CatalogSource; listed?: ReadonlySet<string> }> {
+): Promise<{ models: ModelEntry[]; result: BackendResult; source: CatalogSource; listed?: ReadonlySet<string>; keptMissing?: ModelEntry[] }> {
   const existing = () => config.models.filter(m => m.backend === backendId);
   if (backendId === 'ollama') {
     try {
-      const models = await discoverOllamaRegistryEntries();
-      console.log(`[ModelDiscovery] Ollama: discovered ${models.length} local models`);
-      return { models, result: { ok: true, count: models.length }, source: 'catalog' };
+      const local = await discoverOllamaRegistryEntries();
+      console.log(`[ModelDiscovery] Ollama: discovered ${local.length} local models`);
+      // t/3005: the registry is shared, this list is one machine's. A model missing here is kept, never removed.
+      const localIds = new Set(local.map(m => m.id));
+      const keptMissing = existing().filter(m => !localIds.has(m.id));
+      return { models: [...local, ...keptMissing], result: { ok: true, count: local.length }, source: 'catalog', keptMissing };
     } catch (err) {
       recordError(err);
       const msg = err instanceof Error ? err.message : String(err);
@@ -791,6 +797,11 @@ export interface SignoffRecord {
   at: string;
   slots: string[];
   calibrationEpoch: boolean;
+  /** The model-list writes this accept covered (t/3005). Absent on records written before. */
+  addedIds?: string[];
+  removedIds?: string[];
+  apiModelIdChanges?: ProposedModels['apiModelIdChanges'];
+  labelChanges?: ProposedModels['labelChanges'];
 }
 
 export interface RefreshOptions {
@@ -822,6 +833,11 @@ export type RefreshRefusal =
   | { reason: 'no-principal' }
   | { reason: 'invalid'; dangling: string[]; chainless: string[] };
 
+const describeProposal = (p: Proposal): string => {
+  const slots = p.changes.length > 0 ? `: ${p.changes.map(c => c.slot).join(', ')}` : '';
+  return `${p.changes.length} selection slot(s)${slots}; models: ${p.addedIds.length} added, ${p.removedIds.length} removed, ${p.apiModelIdChanges.length} re-pointed, ${p.labelChanges.length} relabelled`;
+};
+
 const refusalText = (r: RefreshRefusal): string => {
   switch (r.reason) {
     case 'suspected-partial-catalog':
@@ -829,7 +845,7 @@ const refusalText = (r: RefreshRefusal): string => {
     case 'code-referenced-absent':
       return `the vendor no longer lists ${r.absent.length} model(s) that code still names: ${r.absent.map(a => `${a.id} (${a.backend})`).join(', ')}. No proposal can fix this. Update the code that names them, regenerate with \`npm run gen:code-referenced-models\`, then refresh again.`;
     case 'proposal-required':
-      return `this refresh would change ${r.proposal.changes.length} selection slot(s): ${r.proposal.changes.map(c => c.slot).join(', ')}. Review the proposal and accept it explicitly.`;
+      return `this refresh would change ${describeProposal(r.proposal)}. Review the proposal and accept it explicitly.`;
     case 'cross-family':
       return `the proposal would move ${r.slots.join(', ')} to a different model family, which a refresh never does (CL p/742#3). A human must choose.`;
     case 'needs-human': {
@@ -838,7 +854,7 @@ const refusalText = (r: RefreshRefusal): string => {
       return `${r.unresolved.length} slot(s) have no same-family successor and need a manual choice: ${listed}.`;
     }
     case 'proposal-changed':
-      return `the catalog moved since the proposal was made (${r.diff.added.length} added, ${r.diff.removed.length} removed, ${r.diff.changed.length} changed slot(s)). Review the new proposal.`;
+      return `the catalog moved since the proposal was made. It would now change ${describeProposal(r.recomputed)}. Review the new proposal.`;
     case 'no-principal':
       return 'an accept must carry the authenticated principal, set by the host (t/4160). Nothing was refreshed.';
     case 'invalid':
@@ -887,6 +903,32 @@ function warnProbeSourced(discovered: readonly { backend: string; models: ModelE
   }
 }
 
+type Discovered = Listing & { source: CatalogSource };
+
+/** Probe every backend not skipped this run, recording each outcome on `result`. */
+async function discoverAll(
+  config: AIModelsConfig,
+  deps: ModelDiscoveryDeps,
+  opts: RefreshOptions,
+  result: RefreshResult,
+): Promise<{ discovered: Discovered[]; keptMissing: ModelEntry[] }> {
+  const skip = new Set(opts.skipBackends ?? []);
+  const discovered: Discovered[] = [];
+  const keptMissing: ModelEntry[] = [];
+  for (const backendId of ALL_BACKENDS) {
+    if (skip.has(backendId)) {
+      // Not probed this run → treated as non-probed so its existing models survive untouched.
+      result[backendId] = { ok: false, count: 0, error: 'skipped this run' };
+      continue;
+    }
+    const discovery = await discoverBackend(backendId, config, deps, opts.catalogOnly);
+    discovered.push({ backend: backendId, models: discovery.models, source: discovery.source, listed: discovery.listed });
+    keptMissing.push(...discovery.keptMissing ?? []);
+    result[backendId] = discovery.result;
+  }
+  return { discovered, keptMissing };
+}
+
 /**
  * Refresh the model registry from the vendor catalogs. Replace mode (the default) curates each authoritative
  * catalog to the latest model per family, keeps every pinned (referenced) model the vendor still lists, and never
@@ -894,7 +936,6 @@ function warnProbeSourced(discovered: readonly { backend: string; models: ModelE
  * chain, is returned as a proposal and written only through `opts.accept`. Design and conditions: t/3553#6.
  */
 export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOptions = {}): Promise<RefreshResult> {
-  const skip = new Set(opts.skipBackends ?? []);
   const config = loadModelConfig(deps.repoRoot);
   const result: RefreshResult = {
     gemini:   { ok: false, count: 0 },
@@ -909,17 +950,7 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
 
   if (lacksPrincipal(opts)) return refuse(result, { reason: 'no-principal' });
 
-  const discovered: { backend: string; models: ModelEntry[]; source: CatalogSource; listed?: ReadonlySet<string> }[] = [];
-  for (const backendId of ALL_BACKENDS) {
-    if (skip.has(backendId)) {
-      // Not probed this run → treated as non-probed so its existing models survive untouched.
-      result[backendId] = { ok: false, count: 0, error: 'skipped this run' };
-      continue;
-    }
-    const discovery = await discoverBackend(backendId, config, deps, opts.catalogOnly);
-    discovered.push({ backend: backendId, models: discovery.models, source: discovery.source, listed: discovery.listed });
-    result[backendId] = discovery.result;
-  }
+  const { discovered, keptMissing } = await discoverAll(config, deps, opts, result);
   result.catalogSources = Object.fromEntries(discovered.map(d => [d.backend, d.source]));
 
   // openai is manually curated (t/3552 decision b) — absent from ALL_BACKENDS, so the loop never touches
@@ -934,13 +965,18 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
   if (opts.additive) {
     // Additive (t/3551 decision 2): keep every entry, append new ids. Nothing can dangle or move.
     const probed = new Set(discovered.map(d => d.backend));
-    config.models = mergeDiscoveredModels(config.models, discovered.flatMap(d => d.models), probed, true);
-    return guardAndWrite(deps, config, result, opts, [], undefined);
+    const before = config.models;
+    config.models = mergeDiscoveredModels(before, discovered.flatMap(d => d.models), probed, true);
+    result.modelChanges = describeModelChanges(before, config.models, new Map(), keptMissing);
+    result.proposal = buildProposal(discovered.filter(d => d.source === 'catalog'), [], result.modelChanges);
+    return writeModelsOnly(deps, config, result, opts, []);
   }
 
   // ── 1. Partial-catalog check, BEFORE curation (TL t/3553#5 cond 1; SO e/263#2 baseline) ─────────────
   const authoritative = discovered.filter(d => d.source === 'catalog');
+  // Ollama is left out: a refresh never removes its models (t/3005), and an empty local server is normal.
   const partial = authoritative
+    .filter(d => d.backend !== 'ollama')
     .map(d => partialCatalog(d.backend, config.models.filter(m => m.backend === d.backend).map(m => m.id), vendorIds(d, config.models)))
     .filter((p): p is PartialCatalog => p !== null);
   if (partial.length > 0) return refuse(result, { reason: 'suspected-partial-catalog', backends: partial });
@@ -974,15 +1010,13 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
   result.delistedModels = delistedIds(config.models, authoritative);
   const registeredApiIds = new Set(config.models.map(m => m.apiModelId));
   result.unplacedModels = authoritative.filter(d => d.backend === 'gemini').flatMap(d => unplacedGeminiIds(d.listed)).filter(id => !registeredApiIds.has(id)).sort();
+  const listedByBackend = new Map(authoritative.flatMap(d => (d.listed ? [[d.backend, d.listed] as const] : [])));
+  result.modelChanges = describeModelChanges(config.models, merged, listedByBackend, keptMissing);
   config.models = merged;
 
   // ── 3. Proposal: every selection-surface change, never applied on its own (TL t/3553#1, CL #2) ───────
   const { changes, autoPrunes } = computeProposal(config, removed);
-  const proposal: Proposal = {
-    catalogFingerprint: catalogFingerprint(Object.fromEntries(authoritative.map(d => [d.backend, d.models.map(m => m.id)]))),
-    hash: proposalHash(changes),
-    changes,
-  };
+  const proposal = buildProposal(authoritative, changes, result.modelChanges);
   result.proposal = proposal;
 
   // A dead target in a chain that stays non-empty is already a no-op: pruning it stays automatic, and logged.
@@ -992,7 +1026,8 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
     if (!changedSlots.has(`fallbackChains[${key}]`)) config.fallbackChains![key] = chain.filter(resolves);
   }
 
-  if (changes.length === 0) return guardAndWrite(deps, config, result, opts, autoPrunes, undefined);
+  // t/3005: an accept is checked and signed off even when no slot changes.
+  if (changes.length === 0) return writeModelsOnly(deps, config, result, opts, autoPrunes);
 
   // CL p/742#3 enforced, not assumed: a default or tier never changes family through refresh (TL review of #2984).
   const crossFamily = crossFamilyChanges(changes, removed, merged);
@@ -1007,13 +1042,45 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
   // ── 4. Accept: only the exact proposal, recomputed now (TL t/3553#5 cond 2; SO e/263#4) ─────────────
   // Compared by hash only, not catalogFingerprint: identical changes are exactly what today's catalog proposes, and
   // an unrelated catalog change must not fail an accept (SO e/263#4). Both fingerprints go in the sign-off (TL t/4160).
-  const accepted = opts.accept.proposal;
-  if (accepted.hash !== proposal.hash || proposalHash(accepted.changes) !== accepted.hash) {
-    return refuse(result, { reason: 'proposal-changed', accepted, recomputed: proposal, diff: diffProposals(accepted.changes, changes) });
+  return writeAccepted(deps, config, result, opts, autoPrunes, opts.accept);
+}
+
+function buildProposal(authoritative: readonly Listing[], changes: Proposal['changes'], modelChanges: ModelChanges): Proposal {
+  const bound = { changes, ...proposedModels(modelChanges) };
+  return {
+    catalogFingerprint: catalogFingerprint(Object.fromEntries(authoritative.map(d => [d.backend, d.models.map(m => m.id)]))),
+    hash: proposalHash(bound),
+    ...bound,
+  };
+}
+
+/** No slot changes. A change to the model list is still written only on an accept (t/3005#3). */
+function writeModelsOnly(deps: ModelDiscoveryDeps, config: AIModelsConfig, result: RefreshResult, opts: RefreshOptions, autoPrunes: string[]): RefreshResult {
+  if (opts.accept) return writeAccepted(deps, config, result, opts, autoPrunes, opts.accept);
+  const proposal = result.proposal!;
+  if (!opts.dryRun && hasModelChanges(proposal)) return refuse(result, { reason: 'proposal-required', proposal });
+  return guardAndWrite(deps, config, result, opts, autoPrunes, undefined);
+}
+
+/** Write an accept, but only of the exact proposal recomputed now (`result.proposal`). */
+function writeAccepted(
+  deps: ModelDiscoveryDeps,
+  config: AIModelsConfig,
+  result: RefreshResult,
+  opts: RefreshOptions,
+  autoPrunes: string[],
+  accept: RefreshAccept,
+): RefreshResult {
+  const proposal = result.proposal!;
+  const accepted = accept.proposal;
+  // The accepted lists are rehashed too: a client can't send one hash and different lists into the sign-off.
+  if (accepted.hash !== proposal.hash || proposalHash(accepted) !== accepted.hash) {
+    return refuse(result, { reason: 'proposal-changed', accepted, recomputed: proposal, diff: diffProposals(accepted.changes, proposal.changes) });
   }
+  const unresolved = proposal.changes.filter(c => c.to === null).map(c => c.slot);
   if (unresolved.length > 0) return refuse(result, { reason: 'needs-human', proposal, unresolved });
-  applyProposal(config, changes);
-  return guardAndWrite(deps, config, result, opts, autoPrunes, opts.accept);
+  applyProposal(config, proposal.changes);
+  return guardAndWrite(deps, config, result, opts, autoPrunes, accept);
 }
 
 /** Build the durable sign-off for an accepted proposal (t/4160). */
@@ -1032,6 +1099,10 @@ function signoffRecord(accept: RefreshAccept, proposal: Proposal, at: string): S
     at,
     slots,
     calibrationEpoch,
+    addedIds: proposal.addedIds,
+    removedIds: proposal.removedIds,
+    apiModelIdChanges: proposal.apiModelIdChanges,
+    labelChanges: proposal.labelChanges,
   };
 }
 
