@@ -52,10 +52,12 @@ from pathlib import Path
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-POINT_MAX = 250
+POINT_MAX = 1000
 VERBATIM_MAX = 200
 N2_FIELDS = ("chunk_generated_at", "chunk_model")
 _CHUNK_RE = re.compile(r"^(.+)-(\d+)$")
+# A sentence end: its mark and any closing quote or bracket, followed by the start of another sentence.
+_SENTENCE_END_RE = re.compile(r"""[.!?]["'\u201d\u2019)\]]*(?=\s+["'\u201c\u2018(\[]?[A-Z0-9])""")
 LEGACY_CHUNKS = _PROJECT_ROOT / "docs" / "specs" / "source-identity-legacy-chunks.json"
 
 
@@ -170,6 +172,20 @@ def _clip_verbatim(v):
     return (v or "")[:VERBATIM_MAX]
 
 
+def _clip_point(point):
+    """t/2934: a key point is shown to the drafter as a source line, so it is not cut mid-sentence. At most POINT_MAX
+    characters: whole if it fits, else up to the last sentence end, else up to the last word, ending in an ellipsis."""
+    s = point or ""
+    if len(s) <= POINT_MAX:
+        return s
+    ends = [m.end() for m in _SENTENCE_END_RE.finditer(s) if m.end() <= POINT_MAX]
+    if ends:
+        return s[:ends[-1]]
+    head = s[:POINT_MAX]  # one more than is kept, so a word ending exactly at the limit is found
+    cut = head.rfind(" ")
+    return (head[:cut] if cut > 0 else head[: POINT_MAX - 1]).rstrip() + "\u2026"
+
+
 def _text(o, names):
     for n in names:
         v = o.get(n)
@@ -199,7 +215,7 @@ def summary_links(summary):
                 if not isinstance(kp, dict) or not _is_node(kp.get("taxonomy_node_id")):
                     continue
                 rec = {"stance": kp.get("stance"), "pov": pov,
-                       "point": (kp.get("point") or "")[:POINT_MAX],
+                       "point": _clip_point(kp.get("point")),
                        "verbatim": _clip_verbatim(kp.get("verbatim"))}
                 out.append({"node": kp["taxonomy_node_id"], "field": "key_point",
                             "quote": _text(kp, ["verbatim", "point"]), "record": rec})
