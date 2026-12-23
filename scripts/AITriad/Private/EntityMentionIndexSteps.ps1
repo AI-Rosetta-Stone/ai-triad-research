@@ -272,7 +272,8 @@ function Read-EmiExistingIndex {
     $state = [pscustomobject]@{ ById = @{}; LastModified = $null }
     if (-not (Test-Path -LiteralPath $OutPath)) { return $state }
     try {
-        $prior = Get-Content -Raw -LiteralPath $OutPath -Encoding utf8 | ConvertFrom-Json
+        # Preserve-shape: ConvertFrom-Json turns an ISO extracted_at into a DateTime, and it was written back as 'MM/dd/yyyy' (t/2934).
+        $prior = ConvertFrom-JsonPreserveShape -Json (Get-Content -Raw -LiteralPath $OutPath -Encoding utf8)
         if ($prior.PSObject.Properties['last_modified']) { $state.LastModified = [string]$prior.last_modified }
         if ($prior.PSObject.Properties['containers'] -and $prior.containers) {
             foreach ($p in $prior.containers.PSObject.Properties) { $state.ById[$p.Name] = $p.Value }
@@ -338,6 +339,16 @@ function ConvertTo-EmiMentionRecords {
     }
 }
 
+function ConvertTo-EmiIsoTimestamp {
+    # A value written by the date-coercion defect ('MM/dd/yyyy HH:mm:ss', UTC) back to ISO; any other value unchanged.
+    param([string]$Value)
+    $parsed = [datetime]::MinValue
+    if ([datetime]::TryParseExact($Value, 'MM/dd/yyyy HH:mm:ss', [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$parsed)) {
+        return $parsed.ToString("yyyy-MM-ddTHH:mm:ss'Z'", [cultureinfo]::InvariantCulture)
+    }
+    $Value
+}
+
 function Get-EmiReusedExtractedAt {
     # The existing extracted_at when this container's text AND mentions are unchanged, else $null (new/changed).
     param($Existing, [string]$Sha, [object[]]$Mentions)
@@ -345,7 +356,7 @@ function Get-EmiReusedExtractedAt {
     $exMentions = if ($Existing.PSObject.Properties['mentions']) { @($Existing.mentions) } else { @() }
     if ($Existing.PSObject.Properties['text_sha256'] -and [string]$Existing.text_sha256 -eq $Sha -and
         (Test-EmiMentionsEqual $exMentions $Mentions) -and $Existing.PSObject.Properties['extracted_at']) {
-        return [string]$Existing.extracted_at
+        return ConvertTo-EmiIsoTimestamp ([string]$Existing.extracted_at)
     }
     return $null
 }

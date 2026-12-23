@@ -44,7 +44,7 @@
     },
     "summary:doc1#acc-kp-0": {
       "text_sha256": "368b0201a0ec191accf95b7a8706f721ab6a0f2ec45a69215a0a8f61e1baf178",
-      "extracted_at": "10/01/2026 09:00:00",
+      "extracted_at": "2026-10-01T09:00:00Z",
       "mentions": [
         {
           "entity_ref": "ent-001",
@@ -56,7 +56,7 @@
     },
     "summary:doc1#acc-kp-2": {
       "text_sha256": "a28340b58e81c2df95046ea7a91cd15f58ba3c5471cd20fd6c98e619679f76fe",
-      "extracted_at": "10/01/2026 09:00:00",
+      "extracted_at": "2026-10-01T09:00:00Z",
       "mentions": [
         {
           "entity_ref": "ent-002",
@@ -80,7 +80,7 @@
     },
     "summary:doc1#fc-2": {
       "text_sha256": "9e05d08bcb77e0b03a2661ecfafb72e71c00710dd652b832d9048ad7b94bfe16",
-      "extracted_at": "10/01/2026 09:00:00",
+      "extracted_at": "2026-10-01T09:00:00Z",
       "mentions": [
         {
           "entity_ref": "ent-003",
@@ -98,7 +98,7 @@
     },
     "summary:doc1#saf-kp-0": {
       "text_sha256": "deed03110191340f38ca2d511205e56fad294b474576c0a4402bb4dc5e8ee727",
-      "extracted_at": "10/01/2026 09:00:00",
+      "extracted_at": "2026-10-01T09:00:00Z",
       "mentions": [
         {
           "entity_ref": "ent-003",
