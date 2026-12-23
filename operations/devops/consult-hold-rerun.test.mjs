@@ -29,7 +29,7 @@ function block(text, indent, name = 'select-reruns') {
 }
 function stepScript(n = 0) {
   const all = [...wf.matchAll(/script: \|\n((?: {12}.*\n|\n)+)/g)];
-  assert.equal(all.length, 2, 'two github-script steps');
+  assert.equal(all.length, 3, 'three github-script steps');
   const m = all[n];
   return m[1].split('\n').map((l) => l.slice(12)).join('\n');
 }
@@ -217,7 +217,7 @@ test('sweep, the real step script: a failed read or re-run is a warning, never a
 });
 
 test('sweep security pins: workflow_run on consult-hold-guard completed, each step gated by its own event, permissions unchanged', () => {
-  assert.match(wf, /\n {2}workflow_run:\n {4}workflows: \[consult-hold-guard\]\n {4}types: \[completed\]\n/);
+  assert.match(wf, /\n {2}workflow_run:\n {4}workflows: \[consult-hold-guard, tier-check\]\n {4}types: \[completed\]\n/);
   assert.match(wf, /if: github\.event_name == 'pull_request_target'\n {8}continue-on-error: true/);
   assert.match(wf, /if: github\.event_name == 'workflow_run'\n {8}continue-on-error: true/);
   assert.match(wf, /\npermissions:\n {2}actions: write\n {2}pull-requests: read\n\njobs:/);

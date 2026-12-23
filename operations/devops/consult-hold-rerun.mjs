@@ -35,4 +35,40 @@ function selectSweepRuns(runs, headSha) {
 }
 // END select-sweep
 
-export { selectRerunRuns, selectSweepRuns };
+// t/2921: the payload-independent repair (consult-hold-rerun.yml's t/2921 step). The hold label is removed by tier-check with
+// the workflow GITHUB_TOKEN, and GitHub creates no workflow run for a GITHUB_TOKEN-made event, so the repair must resolve the
+// PR from repo state, not the event payload (a tier-check relay/comment run carries main's sha and no PR, t/2921#12). Failed
+// consult-hold-guard runs index the heads; an open PR targeting main WITHOUT the consult-hold label names the PR; a failed guard
+// run of such a head with run_attempt <= maxAttempt is stale and is re-run. Heads whose every failed run is exhausted are
+// reported so a human can look. Bounded; the guard's fail-closed semantics are untouched.
+// BEGIN select-stale-hold
+function selectStaleHoldRuns(failedRuns, openPRs, maxAttempt) {
+  const byHead = new Map();
+  for (const r of (Array.isArray(failedRuns) ? failedRuns : []).slice(0, 30)) {
+    if (!r || r.status !== 'completed' || r.conclusion !== 'failure') continue;
+    const sha = r.head_sha || '';
+    if (!/^[0-9a-f]{40}$/.test(sha)) continue;
+    if (!byHead.has(sha)) byHead.set(sha, []);
+    byHead.get(sha).push(r);
+  }
+  const rerun = [];
+  const seen = new Set();
+  const exhausted = new Set();
+  for (const pr of (Array.isArray(openPRs) ? openPRs : [])) {
+    if (!pr || ((pr.base || {}).ref) !== 'main') continue;
+    const labels = Array.isArray(pr.labels) ? pr.labels : [];
+    if (labels.some((l) => (l || {}).name === 'consult-hold')) continue;
+    const sha = ((pr.head || {}).sha) || '';
+    const runs = byHead.get(sha) || [];
+    if (runs.length === 0) continue;
+    let stale = 0;
+    for (const r of runs) {
+      if ((r.run_attempt || 1) <= maxAttempt && !seen.has(r.id)) { rerun.push(r.id); seen.add(r.id); stale += 1; }
+    }
+    if (stale === 0) exhausted.add(sha);
+  }
+  return { rerun, exhausted: [...exhausted].sort() };
+}
+// END select-stale-hold
+
+export { selectRerunRuns, selectSweepRuns, selectStaleHoldRuns };
