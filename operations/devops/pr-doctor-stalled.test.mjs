@@ -856,3 +856,53 @@ for (const [route, over] of [['chase', { digest: state() }], ['digest', {}], ['o
     assert.equal(full.sent.length, 0);
   });
 }
+
+const changedOne = () => ghPr(200, { reviews: [['Second Opinion', 'Changes requested', hoursAgo(30)]] });
+
+test('an ordinary ping that goes after midnight UTC is counted in the new day, so the stage cannot take its slot', async () => {
+  const run1 = crossing([changedOne(), heldDraft(5)], '2026-12-24T00:01:00Z');
+  const first = await sweep({ ...run1, ledger: { ...emptyLedger(), days: oneLeftToday, digest: state() } });
+  assert.equal(first.sent.length, 1, short(first.sent).join(','));
+  assert.equal(first.sent[0].to, to('DevOps Lead'));
+  assert.equal(first.ledger.days['2026-12-24'], 40);
+  assert.equal(first.ledger.days['2026-12-23'], undefined);
+});
+
+/** A ledger file whose first save that books 23 December takes until `until`; then, if `dies`, every later save fails. */
+function slowSave(start, until, { dies = false } = {}) {
+  let t = Date.parse(start);
+  let slowed = false;
+  const fsx = { ...fs, writeFileSync: (file, data, ...rest) => {
+    if (slowed && dies) throw new Error('EBUSY');
+    const out = fs.writeFileSync(file, data, ...rest);
+    if (!slowed && String(data).includes('"2026-12-23": 1')) { slowed = true; t = Date.parse(until); }
+    return out;
+  } };
+  return { now: Date.parse(start), clock: () => t, fsx };
+}
+
+for (const [route, prs, over] of [
+  ['chase', () => [heldDraft(5)], { digest: state() }],
+  ['digest', () => [ghPr(5, { draft: true })], {}],
+  ['owed notice', () => [], { digest: { ...OWED, day: '2026-12-23', listed: false } }],
+]) {
+  const slow = (opts) => slowSave('2026-12-23T23:59:00Z', '2026-12-24T00:00:30Z', opts);
+  test(`${route}: a save that runs past midnight books the new day before sending`, async () => {
+    const r = await sweep({ prs: prs(), ...slow(), ledger: { ...emptyLedger(), days: oneLeftToday, ...over } });
+    assert.equal(r.sent.length, 1);
+    assert.equal(r.ledger.days['2026-12-24'], 40);
+  });
+  test(`${route}: a save that runs past midnight into a full day sends nothing and keeps the backlog`, async () => {
+    const r = await sweep({ prs: prs(), ...slow(), ledger: { ...emptyLedger(), days: { '2026-12-24': 40 }, ...over } });
+    assert.equal(r.sent.length, 0);
+    const later = await sweep({ prs: prs(), ledger: r.ledger, now: Date.parse('2026-12-25T13:30:00Z') });
+    assert.ok(later.sent.length >= 1, 'sent once there is room again');
+  });
+  test(`${route}: interrupted after the slow save, nothing is sent and a restart stays within the cap`, async () => {
+    const r = await sweep({ prs: prs(), ...slow({ dies: true }), ledger: { ...emptyLedger(), days: oneLeftToday, ...over } });
+    assert.equal(r.sent.length, 0);
+    const next = await sweep({ prs: prs(), ledger: r.ledger, now: Date.parse('2026-12-24T00:30:00Z') });
+    assert.ok(next.sent.length <= 1);
+    assert.ok(next.ledger.days['2026-12-24'] <= 40);
+  });
+}

@@ -43,6 +43,8 @@ import { digestDue } from './pr-doctor-stalled.mjs';
 import { MONITORED_WORKFLOWS, monitorRunOf, planMonitor, applyMonitorPings } from './pr-doctor-monitor.mjs';
 import { ghLimitOptions, runDeadlineMs, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
 
+/** PURE. The UTC day(s) a send between two instants could have landed in: the daily cap is counted there, not at the run's start (t/2999). */
+const utcDays = (...at) => [...new Set(at.map((t) => new Date(t).toISOString().slice(0, 10)))];
 const appData = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'aitriad');
 export const DEFAULT_LEDGER = () => path.join(appData(), 'pr-doctor.json');
 export const DEFAULT_LOG = () => path.join(appData(), 'pr-doctor.log');
@@ -368,16 +370,18 @@ export async function run(o, deps = {}) {
   for (const a of toRun) {
     const tag = `${a.pr == null ? "main" : `#${a.pr}`} ${a.class} ${a.action}`;
     if (a.action === 'ping') {
+      const from = clock();
       const r = await ping(a.to, a.template, a);
-      if (!r.ok) errors += 1; else if (r.sent) { done.push(a); append(`pinged ${a.to} (${a.template}): ${tag}`); }
+      if (!r.ok) errors += 1; else if (r.sent) { done.push({ ...a, days: utcDays(from, clock()) }); append(`pinged ${a.to} (${a.template}): ${tag}`); }
       continue;
     }
     if (a.mode !== 'act') { append(`WOULD ${a.action} ${tag} (${a.reason}) [would act: ${o.dryRun ? 'dry-run' : `${a.action} is not in --act-classes`}] token=${tokens[a.action]}`); continue; }
     const call = { kind: 'rerun', runId: a.runIds[0], path: (items.find((i) => i.number === a.pr).facts.runs.find((r) => r.id === a.runIds[0]) ?? {}).path };
     let r;
+    const startedAt = clock();
     try { r = writer.write(call); } catch (e) { r = { ok: false, reason: `NOT ALLOWED: ${e.message}` }; }
     if (!r.ok) { errors += 1; if (a.action === 'rerun') attempted.push(a); append(`WARN: ${tag} failed (${String(r.reason).slice(0, 200)})`); continue; }
-    done.push(a);
+    done.push({ ...a, days: utcDays(startedAt, clock()) });
     append(`ACTED ${a.action} ${tag} token=${tokens[a.action]}`);
     const body = TEMPLATES[`comment-${a.action}`](a);
     try { writer.write({ kind: 'comment', pr: a.pr, body }); } catch (e) { append(`WARN: the comment for ${tag} failed (${String(e.message).split('\n')[0].slice(0, 160)}); the action itself was taken.`); }
