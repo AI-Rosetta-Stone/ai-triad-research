@@ -5,7 +5,7 @@
 
 /**
  * t/2172 2a (Quality on #8356): the brief-export and brief-template STORES themselves answer for the request topic. Under a non-default topic every read, write and delete
- * goes to that topic's `brief-exports` blob store (the one with the 30-day delete rule) and never to the default backend, and one topic never sees another's records. Reverting either store to its own paths fails here.
+ * goes to that topic's blob store (exports: `brief-exports`, with the 30-day delete rule; templates: `users`, kept, t/2948) and never to the default backend, and one topic never sees another's records. Reverting either store to its own paths fails here.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -87,17 +87,17 @@ describe('the brief-export and template stores under a non-default topic (t/2172
     await saveTemplate(template, Buffer.from([9, 8, 7]));
     expect((await listTemplates()).map((t) => t.templateId)).toEqual(['t1']);
     expect(await loadTemplateBytes('t1')).toEqual(Buffer.from([9, 8, 7]));
-    expect(await inner.readFile('brief-exports/energy-policy/u1/brief-templates/template-t1/record.json')).toContain('one');
+    expect(await inner.readFile('users/energy-policy/u1/brief-templates/template-t1/record.json')).toContain('one');
 
     topic.id = 'water-policy';
     expect(await listTemplates()).toEqual([]);
-    expect(await loadTemplateBytes('t1')).toBeNull();
+    await expect(loadTemplateBytes('t1')).rejects.toThrow('was not found');
     await deleteTemplate('t1');
     topic.id = 'energy-policy';
-    expect(await loadTemplateBytes('t1')).not.toBeNull();
+    expect(await loadTemplateBytes('t1')).toEqual(Buffer.from([9, 8, 7]));
 
     await deleteTemplate('t1');
-    expect(await loadTemplateBytes('t1')).toBeNull();
-    await vi.waitFor(async () => expect(await listTemplates()).toEqual([])); // same: the index removal is fire-and-forget
+    await expect(loadTemplateBytes('t1')).rejects.toThrow('was not found');
+    expect(await listTemplates()).toEqual([]);
   });
 });
