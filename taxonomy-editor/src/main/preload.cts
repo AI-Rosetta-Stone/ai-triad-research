@@ -267,7 +267,7 @@ function buildElectronApi() {
   getOpenTopic: (): Promise<OpenTopicAnswer> =>
     ipcRenderer.invoke('get-open-topic'),
 
-  // t/2751: the open topic's personas and wording. The handler lands with t/2821's resolver.
+  // t/2751: the open pack's personas and wording.
   getTopicPersonas: (): Promise<TopicPersonasAnswer> =>
     ipcRenderer.invoke('get-topic-personas'),
 

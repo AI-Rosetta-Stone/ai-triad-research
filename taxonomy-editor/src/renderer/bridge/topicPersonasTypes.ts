@@ -7,7 +7,10 @@ import type { ResolvedPersonaSet } from '@lib/debate/personaResolver';
 
 export interface TopicPersonasBody {
   id: string;
-  personas: Pick<ResolvedPersonaSet, 'defaults' | 'variants' | 'provenance' | 'source'>;
+  personas: Pick<ResolvedPersonaSet, 'defaults' | 'variants' | 'provenance' | 'source'> & {
+    /** Each camp's persona pack paths, so a page knows which `provenance` entry is whose. */
+    files?: Record<string, { default: string; variants: Record<string, string> }>;
+  };
   behaviourRevision: string;
   /** Every wording slot the topic holds, by slot id; `{}` when it holds none. */
   wording: Record<string, unknown>;
