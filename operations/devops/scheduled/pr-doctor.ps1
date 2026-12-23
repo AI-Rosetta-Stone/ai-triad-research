@@ -363,12 +363,16 @@ function Invoke-DoctorFetch {
 }
 # Transient = the retried errors of Invoke-GitFetchRetry (pinned equal by a test) plus connection-level and server 5xx failures.
 $script:RetriedFetchPattern = 'cannot lock ref|Could not resolve host|Temporary failure in name resolution|Unable to create ''[^'']+\.lock'': File exists|Operation too slow'
-$script:TransientFetchPattern = $script:RetriedFetchPattern + '|Failed to connect|Connection (timed out|was reset|reset by peer|refused)|Recv failure|returned error: 5\d\d|early EOF|unexpected disconnect'
+$script:TransientFetchPattern = $script:RetriedFetchPattern + '|Failed to connect|Connection (timed out|was reset|reset by peer|refused)|Recv failure|returned error: (5\d\d|429)|early EOF|unexpected disconnect|SSL_ERROR_SYSCALL|HTTP/2 stream \d+ was not closed cleanly|remote end hung up|failed to receive handshake|Empty reply from server'
+# A failure that says one of these stops the run even when the same output also carries a transient message (a hang-up often follows an auth error).
+$script:StopFetchPattern = 'Authentication failed|SSL certificate|certificate problem|Repository not found|not a git repository'
 # Returns @{ Ok; Why }: Ok = the fetch worked; otherwise Why is the transient reason. A failure that is not transient throws.
 function Get-DoctorFetchOutcome {
     param([string]$Dir)
     $script:LastFetch = $null
-    try { $r = Invoke-GitFetchRetry -Dir $Dir -Runner { param($d) Invoke-DoctorFetch -Dir $d } }
+    # a retry wait never runs past the pre-node budget in force (reduced while a last-good copy exists): the time held back for the fallback stays held back.
+    $wait = { param($s) Start-Sleep -Seconds ([Math]::Max(0, [Math]::Min($s, [Math]::Floor($script:PreNodeBudgetSeconds - $script:PreNodeClock.Elapsed.TotalSeconds)))) }
+    try { $r = Invoke-GitFetchRetry -Dir $Dir -Runner { param($d) Invoke-DoctorFetch -Dir $d } -Sleep $wait }
     catch {
         if ($script:LastFetch -and $script:LastFetch.TimedOut) { return @{ Ok = $false; Why = $_.Exception.Message } }
         throw
@@ -376,7 +380,7 @@ function Get-DoctorFetchOutcome {
     @($r.Out) | ForEach-Object { Log "fetch: $_" }
     if ($r.Code -eq 0) { return @{ Ok = $true; Why = '' } }
     $text = (@($r.Out) -join ' ')
-    if ($text -match $script:TransientFetchPattern) { return @{ Ok = $false; Why = ('git fetch failed (exit {0}): {1}' -f $r.Code, $text.Substring(0, [Math]::Min(200, $text.Length))) } }
+    if ($text -notmatch $script:StopFetchPattern -and $text -match $script:TransientFetchPattern) { return @{ Ok = $false; Why = ('git fetch failed (exit {0}): {1}' -f $r.Code, $text.Substring(0, [Math]::Min(200, $text.Length))) } }
     throw ('ERROR: git fetch failed and the failure is not transient (exit {0}): {1}; the run stops here so older code does not run as if it were current' -f $r.Code, ((@($r.Out) | Select-Object -Last 3) -join ' | '))
 }
 # The record is the provenance of the fallback: the commit and the time of the last successful fetch AND checkout (never a file date).

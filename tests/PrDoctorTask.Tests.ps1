@@ -406,6 +406,18 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fail
         $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
         $r.Log | Should -Match 'sweep: ARGS'; $r.Log | Should -Match 'completed on OLD CODE'
     }
+    It 'a STALLED fetch (git ends every try with Operation too slow) still leaves time to run the old copy: the retry waits do not spend the budget' {
+        $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $l.Start()
+        try {
+            Set-Remote $script:F ('http://127.0.0.1:{0}/x.git' -f $l.LocalEndpoint.Port)
+            # the production shape, scaled: 150 s of pre-node budget, 45 held back while a copy exists. Three tries of about 20 s each end on their own, and the third wait (120 s) would pass the whole budget
+            $r = Invoke-Tick $script:F $script:S 0 @('-PreNodeArg', '150')
+        } finally { $l.Stop() }
+        $r.Log | Should -Match 'retryable error .*Operation too slow' -Because 'the real git stall path, not the stage cut'
+        $r.Log | Should -Not -Match 'damaged'
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Match 'sweep: ARGS'; $r.Log | Should -Match 'completed on OLD CODE'
+    }
     It 'a copy last updated over 6 h ago refuses (exit 1, no sweep, the Lead is pinged)' {
         Set-RecordAge $script:F 6.1; Set-Remote $script:F $script:Refused
         $r = Invoke-Tick $script:F $script:S
@@ -543,6 +555,44 @@ Describe 'pr-doctor.ps1 fallback helpers (t/2932)' {
         . ([scriptblock]::Create((& $fn 'Assert-TimeForNode')))
         $script:RetryText = & $fn 'Invoke-GitFetchRetry'
         $script:Source = Get-Content -Raw -LiteralPath $script:Wrapper
+    }
+    It 'fetch failures are classed by the REAL function: network failures fall back, auth and certificate failures stop the run, and a stopping message wins (TL review of #8345)' {
+        $t = $null; $e = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Wrapper, [ref]$t, [ref]$e)
+        . ([scriptblock]::Create($ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Get-DoctorFetchOutcome' }, $true).Extent.Text))
+        foreach ($n in 'RetriedFetchPattern', 'TransientFetchPattern', 'StopFetchPattern') {
+            $a = $ast.Find({ param($x) $x -is [System.Management.Automation.Language.AssignmentStatementAst] -and $x.Left.Extent.Text -eq "`$script:$n" }, $true)
+            if ($a) { . ([scriptblock]::Create($a.Extent.Text)) }
+        }
+        function Log($m) {}
+        $script:PreNodeBudgetSeconds = 210; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew()
+        function Invoke-GitFetchRetry { param($Dir, $Runner, $Sleep) [pscustomobject]@{ Code = 128; Out = $script:Lines } }
+        $transient = @(
+            'fatal: unable to access: Could not resolve host: github.com'
+            'fatal: unable to access: Failed to connect to github.com port 443'
+            'fatal: unable to access: Connection timed out'
+            'fatal: unable to access: Recv failure: Connection was reset'
+            'fatal: unable to access: The requested URL returned error: 503'
+            'fatal: unable to access: The requested URL returned error: 429'
+            'fatal: unable to access: OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to github.com:443'
+            'error: RPC failed; curl 92 HTTP/2 stream 5 was not closed cleanly'
+            'fatal: the remote end hung up unexpectedly'
+            'fatal: unable to access: schannel: failed to receive handshake, SSL/TLS connection failed'
+            'fatal: unable to access: Empty reply from server'
+            'fatal: early EOF'
+            'fatal: unable to access: Operation too slow. Less than 1000 bytes/sec transferred the last 20 seconds'
+        )
+        foreach ($m in $transient) { $script:Lines = @($m); (Get-DoctorFetchOutcome 'x').Ok | Should -BeFalse -Because $m }
+        $stop = @(
+            'fatal: Authentication failed for ''https://github.com/x/y.git/'''
+            'fatal: unable to access: SSL certificate problem: unable to get local issuer certificate'
+            'remote: Repository not found.'
+            'fatal: not a git repository (or any of the parent directories): .git'
+        )
+        foreach ($m in $stop) {
+            $script:Lines = @($m); { Get-DoctorFetchOutcome 'x' } | Should -Throw '*not transient*' -Because $m
+            $script:Lines = @($m, 'fatal: the remote end hung up unexpectedly'); { Get-DoctorFetchOutcome 'x' } | Should -Throw '*not transient*' -Because "$m wins over a hang-up"
+        }
     }
     It 'the record age bound is 0 to 6 h exactly: 6 h runs, a second more refuses, and a timestamp even a second in the future refuses' {
         $t = $null; $e = $null
