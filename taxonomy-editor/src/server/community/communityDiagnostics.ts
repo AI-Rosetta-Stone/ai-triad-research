@@ -49,6 +49,13 @@ const SCRUBS: readonly (readonly [RegExp, string])[] = [
   [/([A-Za-z]:\\+[Uu]sers\\+|\/(?:Users|home)\/)(?:[^\\/\r\n"'<>|:]{1,64}(?=[\\/])|[^\\/\s"'<>|:,;)\]]{1,64})/g, '$1<user>'],
 ];
 
+export type DiagnosticsStatus = 'published' | 'not_published' | 'over_cap';
+
+/** The public item's server-set `diagnostics_status`; anything else is dropped. */
+export function projectDiagnosticsStatus(value: unknown): DiagnosticsStatus | undefined {
+  return value === 'published' || value === 'not_published' || value === 'over_cap' ? value : undefined;
+}
+
 export function scrubString(value: string, count: { redactions: number }): string {
   let out = value;
   for (const [re, replacement] of SCRUBS) {

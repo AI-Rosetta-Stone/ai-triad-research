@@ -18,7 +18,7 @@ import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryR
 import { deriveTruncation, type InquiryResult } from '../../../../lib/inquiry/index.js';
 import { attachPublishedLeadImage } from './communityLeadImage.js'; // t/2248
 import type { Submission, CommunityType } from './communityTypes.js';
-import { acceptsDiagnosticsAck, publishDiagnostics, prepareDiagnostics, type DiagnosticsStatus } from './communityDiagnosticsStore.js'; // t/3052
+import { diagnosticsConsent, expectedDiagnosticsStatus, attachDiagnostics, type DiagnosticsStatus } from './communityDiagnosticsStore.js'; // t/3052
 import { communityChatsDir, communityDebatesDir, communityOpedsDir, communityInquiriesDir, submissionsDir } from './communityPaths.js';
 import { assertNeverCommunityType, mintAndProjectCommunityOpEd, loadCommunityItem } from './communityRead.js';
 import { isAdmin } from './communityAdmin.js';
@@ -36,18 +36,6 @@ function submissionDirAndPrefix(type: Submission['type']): { dir: string; prefix
     case 'oped': return { dir: communityOpedsDir(), prefix: 'oped-' };
     case 'inquiry': return { dir: communityInquiriesDir(), prefix: 'inquiry-' };
     default: return assertNeverCommunityType(type);
-  }
-}
-
-/** What approval would do with this submission's diagnostics. Never fails the submit. */
-async function expectedDiagnosticsStatus(submission: Submission, topic: TopicContext): Promise<DiagnosticsStatus> {
-  if (!submission.publishDiagnosticsAck) return 'not_published';
-  try {
-    const item = sanitizeForCommunity(submission.data, submission.submittedBy, submission.type, topic, await loadPublishedTaxonomyIds(topic));
-    return (await prepareDiagnostics(submission.data, item)).status;
-  } catch (err) {
-    log.server.warn({ err, submissionId: submission.id }, 'Community submit: could not tell whether diagnostics will publish (t/3052)');
-    return 'not_published';
   }
 }
 
@@ -114,7 +102,7 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
     status: 'pending',
     note,
     data: dataToStore,
-    ...(type === 'debate' && acceptsDiagnosticsAck(opts?.publishDiagnosticsAck) ? { publishDiagnosticsAck: true as const } : {}),
+    ...diagnosticsConsent(type, opts?.publishDiagnosticsAck),
   };
 
   // t/700: community submissions live in Azure Blob (no git branches), so the
@@ -127,7 +115,7 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
   log.server.info({ submissionId, type, userId }, 'Community submission created');
 
   // t/3052: tell the publisher now whether their diagnostics will go out (`published` = on approval).
-  let diagnosticsStatus: DiagnosticsStatus | undefined = type === 'debate' ? await expectedDiagnosticsStatus(submission, topic) : undefined;
+  let diagnosticsStatus = await expectedDiagnosticsStatus(submission, topic);
 
   // Admin submissions are auto-approved — skip the pending queue.
   if (isAdmin()) {
@@ -136,7 +124,7 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
     log.server.info({ submissionId, type, userId }, 'Admin submission auto-approved');
   }
 
-  return { submissionId, ...(diagnosticsStatus ? { diagnostics_status: diagnosticsStatus } : {}) };
+  return { submissionId, ...(diagnosticsStatus && { diagnostics_status: diagnosticsStatus }) };
 }
 
 async function listSubmissionsForUser(userId: string): Promise<Submission[]> {
@@ -242,9 +230,7 @@ export async function approveSubmission(
   if (sanitized.public_additions_degraded !== undefined) warnDegradedApproval(submissionId, sanitized.id, sanitized.public_additions_degraded);
   if (submission.type === 'debate') await attachPublishedLeadImage(sanitized, submission.data, submission.submittedBy, topic.id); // t/2248: from the submission, not the edits
   const { dir, prefix } = submissionDirAndPrefix(submission.type);
-  // t/3052: before the item, so the status it carries is what really happened.
-  const diagnosticsStatus = submission.type === 'debate' ? await publishDiagnostics(backend, dir, sanitized.id, submission, sanitized) : undefined;
-  if (diagnosticsStatus) (sanitized as { diagnostics_status?: DiagnosticsStatus }).diagnostics_status = diagnosticsStatus;
+  const diagnosticsStatus = await attachDiagnostics(backend, dir, sanitized, submission); // t/3052: before the item is written
 
   await backend.writeFile(
     path.join(dir, `${prefix}${sanitized.id}.json`),

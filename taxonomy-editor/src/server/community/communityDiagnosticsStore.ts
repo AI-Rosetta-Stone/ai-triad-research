@@ -18,6 +18,7 @@ import { isHostedAnonymousRequest } from '../security/userContext.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
+import type { DiagnosticsStatus } from './communityDiagnostics.js';
 import { runDiagnosticsJob, type DiagnosticsJob, type DiagnosticsResult } from './communityDiagnosticsWorker.js';
 import { communityStoreScope } from './communityTopicStore.js';
 import { isCommunitySidecarId } from './debateItemFile.js';
@@ -26,16 +27,36 @@ import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
 import { submissionsDir } from './communityPaths.js';
 import type { Submission } from './communityTypes.js';
 
-export type DiagnosticsStatus = 'published' | 'not_published' | 'over_cap';
+export type { DiagnosticsStatus };
 
 /** t/3051#5: above this a debate publishes without diagnostics. */
 export const MAX_DIAGNOSTICS_BYTES = 25 * 1024 * 1024;
 
 export const diagnosticsFileName = (communityId: string): string => `debate-${communityId}-diagnostics.json`;
 
-/** Only the boolean `true` is consent (t/3051#8.F), and only from a signed-in publisher (t/3051#6.5). */
-export function acceptsDiagnosticsAck(ack: unknown): boolean {
-  return ack === true && !isHostedAnonymousRequest();
+/** The consent to store on a submission. Only the boolean `true` counts (t/3051#8.F), only for a debate, and only from a signed-in publisher (t/3051#6.5). */
+export function diagnosticsConsent(type: Submission['type'], ack: unknown): { publishDiagnosticsAck?: true } {
+  return type === 'debate' && ack === true && !isHostedAnonymousRequest() ? { publishDiagnosticsAck: true } : {};
+}
+
+/** What approval would do with this submission's diagnostics; undefined for anything but a debate. Never fails the submit. */
+export async function expectedDiagnosticsStatus(submission: Submission, topic: TopicContext): Promise<DiagnosticsStatus | undefined> {
+  if (submission.type !== 'debate') return undefined;
+  if (!submission.publishDiagnosticsAck) return 'not_published';
+  try {
+    const item = sanitizeForCommunity(submission.data, submission.submittedBy, submission.type, topic, await loadPublishedTaxonomyIds(topic));
+    return (await prepareDiagnostics(submission.data, item)).status;
+  } catch (err) {
+    log.server.warn({ err, submissionId: submission.id }, 'Community submit: could not tell whether diagnostics will publish (t/3052)');
+    return 'not_published';
+  }
+}
+
+/** At approval, BEFORE the item is written, so the status it carries is what really happened. Debates only. */
+export async function attachDiagnostics(backend: StorageBackend, dir: string, item: { id: string; diagnostics_status?: DiagnosticsStatus }, submission: Submission): Promise<DiagnosticsStatus | undefined> {
+  if (submission.type !== 'debate') return undefined;
+  item.diagnostics_status = await publishDiagnostics(backend, dir, item.id, submission, item);
+  return item.diagnostics_status;
 }
 
 function transcriptIds(item: unknown): Set<string> {

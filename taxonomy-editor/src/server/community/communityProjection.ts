@@ -10,6 +10,7 @@ import { log } from '../logger.js';
 import { communityPseudonym, publicCommunityMetadata } from './submitterPseudonym.js';
 import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, projectRoundTitles, narrowTranscriptMetadata, CHAT_TITLE_KEYS, projectChatTitleValue } from './argumentNetworkProjection.js';
 import { projectDebatePublicAdditions, projectDegradedMarker, applyDegradedMarker, PUBLIC_ADDITION_KEYS, type PublishedIds, type PublishedOrStored } from './debatePublicAdditions.js';
+import { projectDiagnosticsStatus } from './communityDiagnostics.js';
 import { deriveTruncation, type InquiryResult } from '../../../../lib/inquiry/index.js';
 import { projectLeadImageForRead } from './communityLeadImage.js'; // t/2248
 import { projectInquiryFields } from './inquiryProjection.js';
@@ -159,7 +160,7 @@ function projectDebateValue(key: string, value: unknown, published?: PublishedOr
   if (key === 'adaptive_staging') return projectAdaptiveStaging(value);
   if (key === 'argument_network') return projectArgumentNetwork(value);
   if (key === 'public_additions_degraded') return projectDegradedMarker(value);
-  if (key === 'diagnostics_status') return value === 'published' || value === 'not_published' || value === 'over_cap' ? value : undefined; // t/3052
+  if (key === 'diagnostics_status') return projectDiagnosticsStatus(value); // t/3052
   if (key === 'lead_image') return projectLeadImageForRead(value, published); if (key === 'round_titles') return projectRoundTitles(value); // t/2291
   if (key === 'context_summaries' || key === 'glossary') return projectDebateExtraKey(key, value);
   return key === 'topic' ? projectTopic(value) : value;
