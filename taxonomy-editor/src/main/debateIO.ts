@@ -9,6 +9,7 @@ import { harvestDebateTestedForSession, type HarvestableSession } from '../../..
 import { assertSafeId, isSafeId } from '../../../lib/electron-shared/safeId.js';
 import { isDebateSidecarFile } from '../../../lib/debate/debateSidecarFiles.js';
 import { extractCalibrationData, appendCalibrationLog } from '../../../lib/debate/calibrationLogger.js';
+import { topicRevisionFor } from '../../../lib/debate/personaResolverNode.js';
 import { safeSerialize, atomicWriteSync, renameSyncWithRetry } from '../../../lib/debate/persistence.js';
 import { recordLockHolder } from '../../../lib/debate/lockHolder.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
@@ -344,8 +345,9 @@ function embedCalibrationIfCompleted(session: unknown, topic: CampSlice): void {
     if (s?.transcript?.some(e => e.type === 'concluding') && !s.calibration_log) {
       const dataRoot = path.dirname(DEBATES_DIR);
       const dataPoint = extractCalibrationData(session as Parameters<typeof extractCalibrationData>[0], 'local' as const, { camps: topic });
+      const revision = topicRevisionFor(topic, session as { id?: string; topic_id?: string }); // may throw: before the field is set, so a later save retries
       s.calibration_log = dataPoint;
-      appendCalibrationLog(dataPoint, dataRoot);
+      appendCalibrationLog(dataPoint, dataRoot, revision);
     }
   } catch { /* telemetry — silent by design;  calibration logging never blocks save */ }
 }

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { selectRerunRuns, selectSweepRuns } from './consult-hold-rerun.mjs';
+import { selectRerunRuns, selectSweepRuns, selectStaleHoldRuns } from './consult-hold-rerun.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -29,7 +29,7 @@ function block(text, indent, name = 'select-reruns') {
 }
 function stepScript(n = 0) {
   const all = [...wf.matchAll(/script: \|\n((?: {12}.*\n|\n)+)/g)];
-  assert.equal(all.length, 2, 'two github-script steps');
+  assert.equal(all.length, 3, 'three github-script steps');
   const m = all[n];
   return m[1].split('\n').map((l) => l.slice(12)).join('\n');
 }
@@ -118,7 +118,8 @@ test('security pins: pull_request_target unlabeled only, exactly actions: write 
   assert.match(wf, /\non:\n {2}pull_request_target:\n {4}types: \[unlabeled\]\n/);
   assert.match(wf, /\npermissions:\n {2}actions: write\n {2}pull-requests: read\n\njobs:/);
   assert.doesNotMatch(code, /\n {4}permissions:|\n {6}permissions:/, 'no job-level permission change');
-  assert.doesNotMatch(code, /actions\/checkout|secrets\.|\n {2}pull_request:|workflow_dispatch|schedule:/);
+  assert.doesNotMatch(code, /actions\/checkout|secrets\.|\n {2}pull_request:|workflow_dispatch/);
+  assert.match(wf, /\n {2}schedule:\n {4}- cron: '[^']+'\n/, 'the t/2921#19 recovery schedule is present and bounded');
   assert.doesNotMatch(code, /\$\{\{/, 'no expression anywhere outside comments, so nothing is interpolated into the script');
   assert.match(wf, /continue-on-error: true\n {8}uses: actions\/github-script@[0-9a-f]{40}/);
 });
@@ -144,7 +145,7 @@ async function runSweep({ trigger = {}, pr = {}, runs = [], getThrows = false, l
       reRunWorkflowFailedJobs: async (a) => { if (rerunThrowsFor.includes(a.run_id)) throw new Error('nope'); calls.rerun.push(a.run_id); return {}; },
     },
   } };
-  const workflow_run = { id: 900, event: 'pull_request_review', conclusion: 'success', head_sha: SHA, pull_requests: [{ number: 7 }], ...trigger };
+  const workflow_run = { id: 900, name: 'consult-hold-guard', event: 'pull_request_review', conclusion: 'success', head_sha: SHA, pull_requests: [{ number: 7 }], ...trigger };
   const context = { repo: { owner: 'o', repo: 'r' }, payload: { workflow_run } };
   const core = { info: (m) => infos.push(m), warning: (m) => warnings.push(m) };
   const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
@@ -177,13 +178,13 @@ test('sweep, the real step script: a passing review-event run re-runs the failed
   assert.deepEqual(r.warnings, []);
 });
 
-test('sweep, the real step script: only a SUCCESSFUL review-event run triggers it (a re-run of a pull_request run, or a failed review run, cannot retrigger)', async () => {
+test('sweep, the real step script: only a SUCCESSFUL review-event run OF THE GUARD triggers it (a tier-check run, a pull_request run, or a failed review run cannot retrigger)', async () => {
   const runs = [guardRun({ id: 11 })];
-  for (const trigger of [{ event: 'pull_request' }, { event: 'pull_request', conclusion: 'failure' }, { event: 'pull_request_review', conclusion: 'failure' }, { event: 'pull_request_review', conclusion: 'cancelled' }, { event: 'push' }]) {
+  for (const trigger of [{ name: 'tier-check' }, { name: 'tier-check', event: 'pull_request_review', conclusion: 'success' }, { event: 'pull_request' }, { event: 'pull_request', conclusion: 'failure' }, { event: 'pull_request_review', conclusion: 'failure' }, { event: 'pull_request_review', conclusion: 'cancelled' }, { event: 'push' }]) {
     const r = await runSweep({ trigger, runs });
     assert.deepEqual(r.calls.rerun, [], JSON.stringify(trigger));
     assert.equal(r.calls.listed.length + r.calls.got.length, 0, 'no API call');
-    assert.match(r.infos[0], /rerun=none reason=trigger run (event|conclusion)/);
+    assert.match(r.infos[0], /rerun=none reason=trigger (run event|run conclusion|workflow)/);
   }
 });
 
@@ -217,8 +218,282 @@ test('sweep, the real step script: a failed read or re-run is a warning, never a
 });
 
 test('sweep security pins: workflow_run on consult-hold-guard completed, each step gated by its own event, permissions unchanged', () => {
-  assert.match(wf, /\n {2}workflow_run:\n {4}workflows: \[consult-hold-guard\]\n {4}types: \[completed\]\n/);
+  assert.match(wf, /const nameOk = wr\.name === 'consult-hold-guard';/, 'the sweep acts only on the guard identity (t/2921#14, Security t/2921#31)');
+  assert.match(wf, /const SWEEP_PATH = '\.github\/workflows\/consult-hold-guard\.yml';/, 'the sweep also pins the trigger path when present (t/2921#31)');
+  assert.match(wf, /\n {2}workflow_run:\n {4}workflows: \[consult-hold-guard, tier-check\]\n {4}types: \[completed\]\n/);
   assert.match(wf, /if: github\.event_name == 'pull_request_target'\n {8}continue-on-error: true/);
   assert.match(wf, /if: github\.event_name == 'workflow_run'\n {8}continue-on-error: true/);
   assert.match(wf, /\npermissions:\n {2}actions: write\n {2}pull-requests: read\n\njobs:/);
+});
+
+// ---- t/2921, t/2946: the third step (stale failed guard runs once the hold label is gone; triggers from tier-check identity only, t/2921#16) ----
+// The payload is deliberately useless for PR RESOLUTION (a relay or comment run of tier-check: main's sha, no linked PR): the
+// step must not read the PR from it. The one payload field it does read is the trigger identity (wr.name === 'tier-check').
+const MAIN = 'c'.repeat(40);
+const RELAY = { id: 900, name: 'tier-check', event: 'workflow_run', conclusion: 'success', head_sha: MAIN, head_branch: 'main', pull_requests: [] };
+const openPr = (o = {}) => ({ number: 7, base: { ref: 'main' }, head: { sha: SHA }, labels: [], ...o });
+const shaAt = (i) => (i + 1).toString(16).padStart(4, '0') + '0'.repeat(36); // distinct 40-hex heads for fixture arrays
+async function runStale({ runs = [], prs = [openPr()], payload = RELAY, eventName = 'workflow_run', listThrows = false, prsThrow = false, rerunThrowsFor = [], rerunAborts = false, abortSignals = false, runNumber, rlRemaining = 5000, rlLimit = 5000, rlThrows = false, rlMalformed = false }) {
+  const calls = { listed: [], prs: [], rerun: [], rerunAttempts: 0, probes: 0 };
+  const infos = [];
+  const warnings = [];
+  const github = { rest: {
+    rateLimit: { get: async () => { calls.probes += 1; if (rlThrows) throw new Error('boom'); if (rlMalformed) return { data: { resources: {} } }; return { data: { resources: { core: { remaining: rlRemaining, limit: rlLimit, used: 0, reset: 0 } } } }; } },
+    pulls: { list: async (a) => { calls.prs.push(a); if (prsThrow) throw new Error('boom'); return { data: prs }; } },
+    actions: {
+      listWorkflowRuns: async (a) => { calls.listed.push(a); if (listThrows) throw new Error('boom'); return { data: { workflow_runs: a.head_sha ? runs.filter((r) => (r.head_sha || '') === a.head_sha) : runs } }; },
+      reRunWorkflowFailedJobs: async (a) => { calls.rerunAttempts += 1; if (rerunThrowsFor.includes(a.run_id)) throw new Error('nope'); if (rerunAborts && a.request && a.request.signal && a.request.signal.aborted) { const e = new Error('The operation was aborted.'); e.name = 'AbortError'; throw e; } calls.rerun.push(a.run_id); return {}; },
+    },
+  } };
+  const context = { repo: { owner: 'o', repo: 'r' }, payload: eventName === 'schedule' ? {} : { workflow_run: payload }, eventName, runNumber };
+  const core = { info: (m) => infos.push(m), warning: (m) => warnings.push(m) };
+  const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+  // t/2921#30.8: abortSignals patches AbortSignal.timeout so every request carries an already-aborted signal;
+  // the re-run stub then throws AbortError, standing in for a request that never answers.
+  const realTimeout = globalThis.AbortSignal.timeout;
+  if (abortSignals) globalThis.AbortSignal.timeout = () => AbortSignal.abort();
+  try {
+    await new AsyncFunction('github', 'context', 'core', stepScript(2))(github, context, core);
+  } finally {
+    globalThis.AbortSignal.timeout = realTimeout;
+  }
+  return { calls, infos, warnings };
+}
+
+test('t/2921: the copy of selectStaleHoldRuns inside the workflow is identical to the tested module', () => {
+  assert.equal(block(wf, 12, 'select-stale-hold').trim(), block(mjs, 0, 'select-stale-hold').trim());
+});
+
+test('t/2921: a relay-run payload (main sha, no PR) still repairs the PR whose hold is gone', async () => {
+  const r = await runStale({ runs: [guardRun({ id: 11 }), guardRun({ id: 12, event: 'pull_request_review' })] });
+  assert.deepEqual(r.calls.rerun, [11, 12]);
+  assert.equal(r.calls.listed[0].workflow_id, 'consult-hold-guard.yml');
+  assert.equal(r.calls.listed[0].status, 'failure');
+  assert.equal(r.calls.listed[0].head_sha, SHA, 'the list is narrowed by the open PR head resolved from repo state, never by the payload');
+  assert.ok(r.calls.listed.every((a) => /^[0-9a-f]{40}$/.test(a.head_sha || '')), 'every failed-run list is per-head: there is no repo-wide window to fall off');
+  assert.equal(r.calls.prs[0].state, 'open');
+  assert.deepEqual(r.warnings, []);
+});
+
+test('t/2921#16: the repair triggers from ONE workflow (tier-check); a guard-name or nameless payload skips with no API call', async () => {
+  const runs = [guardRun({ id: 11 })];
+  const guardPayload = { id: 5, name: 'consult-hold-guard', event: 'pull_request', conclusion: 'failure', head_sha: OTHER, pull_requests: [{ number: 99 }] };
+  // NOTE: an explicitly-undefined payload would hit runStale's default (RELAY), so the nameless case is the {} payload:
+  // context.payload.workflow_run = {} gives wr.name === undefined, the same fail-closed skip path.
+  for (const payload of [guardPayload, {}]) {
+    const r = await runStale({ runs, payload });
+    assert.deepEqual(r.calls.rerun, [], JSON.stringify(payload) || '(undefined)');
+    assert.equal(r.calls.listed.length + r.calls.prs.length, 0, 'no API call for a non-tier-check trigger');
+    assert.match(r.infos[0], /trigger workflow .* is not tier-check; nothing re-run/);
+  }
+  assert.deepEqual((await runStale({ runs })).calls.rerun, [11], 'the tier-check trigger repairs, resolved from repo state');
+});
+
+test('t/2921#28.2: ONE rate probe per scan; the scan proceeds when remaining >= floor + 80 and skips one below', async () => {
+  // floor = max(100, 0.2 * cap) = 200 at the observed 1,000/h cap; the scan needs remaining >= 280.
+  const ok = await runStale({ runs: [guardRun({ id: 11 })] });
+  assert.deepEqual(ok.calls.rerun, [11]);
+  assert.equal(ok.calls.probes, 1, 'ONE probe per scan, never re-probed mid-scan');
+  assert.equal(ok.warnings.length, 0);
+
+  const edge = await runStale({ runs: [guardRun({ id: 11 })], rlRemaining: 280, rlLimit: 1000 });
+  assert.deepEqual(edge.calls.rerun, [11], 'exactly floor + budget proceeds');
+  const low = await runStale({ runs: [guardRun({ id: 11 })], rlRemaining: 279, rlLimit: 1000 });
+  assert.deepEqual(low.calls.rerun, [], 'one below the floor + budget skips');
+  assert.deepEqual(low.calls.listed.length + low.calls.prs.length, 0, 'no scan requests at all');
+  assert.equal(low.calls.probes, 1);
+  assert.equal(low.warnings.length, 1);
+  assert.match(low.warnings[0], /remaining=279 of 1000 is under the 200 floor \+ 80-request budget; skipping this scan/);
+
+  // A 5,000/h cap raises the floor to 1,000: 1,079 skips, 1,080 proceeds.
+  const bigLow = await runStale({ runs: [guardRun({ id: 11 })], rlRemaining: 1079, rlLimit: 5000 });
+  assert.deepEqual(bigLow.calls.rerun, []);
+  assert.match(bigLow.warnings[0], /under the 1000 floor \+ 80-request budget/);
+  const bigOk = await runStale({ runs: [guardRun({ id: 11 })], rlRemaining: 1080, rlLimit: 5000 });
+  assert.deepEqual(bigOk.calls.rerun, [11]);
+});
+
+test('t/2921: a failed run is matched to its PR by head sha; a run of a head that moved on, or of no open PR, is left alone', async () => {
+  const runs = [guardRun({ id: 11 }), guardRun({ id: 12, head_sha: OTHER })];
+  assert.deepEqual((await runStale({ runs })).calls.rerun, [11]);
+  assert.deepEqual((await runStale({ runs, prs: [openPr({ head: { sha: MAIN } })] })).calls.rerun, []);
+  assert.deepEqual((await runStale({ runs, prs: [] })).calls.rerun, []);
+  assert.deepEqual((await runStale({ runs, prs: [openPr(), openPr({ number: 8, head: { sha: OTHER } })] })).calls.rerun, [11, 12]);
+});
+
+test('t/2921: the hold label still on (first, or added again) means no re-run; another label does not hold', async () => {
+  const runs = [guardRun({ id: 11 })];
+  assert.deepEqual((await runStale({ runs, prs: [openPr({ labels: [{ name: 'consult-hold' }] })] })).calls.rerun, []);
+  assert.deepEqual((await runStale({ runs, prs: [openPr({ labels: [{ name: 'no-auto-enqueue' }] })] })).calls.rerun, [11]);
+});
+
+test('t/2921: only completed failures, on a PR into main', async () => {
+  const runs = [guardRun({ id: 11, conclusion: 'success' }), guardRun({ id: 12, status: 'in_progress', conclusion: null }), guardRun({ id: 13, conclusion: 'cancelled' })];
+  assert.deepEqual((await runStale({ runs })).calls.rerun, []);
+  assert.deepEqual((await runStale({ runs: [guardRun({ id: 11 })], prs: [openPr({ base: { ref: 'feature' } })] })).calls.rerun, []);
+});
+
+test('t/2921: the attempt bound ends the chain, and an exhausted head is surfaced', async () => {
+  for (const [attempt, expected] of [[1, [11]], [2, [11]], [3, []], [9, []]]) {
+    const r = await runStale({ runs: [guardRun({ id: 11, run_attempt: attempt })] });
+    assert.deepEqual(r.calls.rerun, expected, `attempt ${attempt}`);
+    assert.equal(r.warnings.filter((w) => /only exhausted guard runs/.test(w)).length, expected.length ? 0 : 1, `attempt ${attempt}`);
+  }
+});
+
+test('t/2921#14: a failure beyond any first page is still repaired, and a capped open-PR walk warns explicitly', async () => {
+  // 1,543 failed guard runs repo-wide would defeat a first-page window; the step never lists repo-wide, it resolves per head.
+  const runs = Array.from({ length: 40 }, (_, i) => guardRun({ id: 100 + i, head_sha: i === 0 ? SHA : 'd'.repeat(40) }));
+  const r = await runStale({ runs, prs: [openPr()] });
+  assert.deepEqual(r.calls.rerun, [100], 'the open PR is repaired no matter how many failed runs sit repo-wide');
+  assert.ok(r.calls.listed.every((a) => a.head_sha === SHA), 'every failed-run list is per-head');
+  const capped = await runStale({ runs: [], prs: Array.from({ length: 100 }, (_, i) => openPr({ number: i + 1 })) });
+  // Two warnings name the cap: the walk's own truncation warning (pre-existing, fires whenever the walk
+  // hits the page cap) and the stop summary's truncNote (t/2921#28.5: the early-stop WARN names the cap).
+  assert.equal(capped.warnings.filter((w) => /capped at 1000/.test(w)).length, 2, 'a capped open-PR walk is an explicit warning');
+});
+
+test('t/2921: a guard that keeps failing is re-run a bounded number of times (no loop)', async () => {
+  const run1 = guardRun({ id: 11, run_attempt: 1 });
+  let reruns = 0;
+  for (let i = 0; i < 10; i += 1) {
+    const r = await runStale({ runs: [run1] });
+    if (!r.calls.rerun.length) break;
+    reruns += 1;
+    run1.run_attempt += 1; // the re-run completes, fails again, and triggers this workflow again
+  }
+  assert.equal(reruns, 2);
+});
+
+test('t/2921: a failed list, PR list or re-run is a warning, never a throw, and the other runs still go', async () => {
+  const runs = [guardRun({ id: 11 }), guardRun({ id: 12 })];
+  for (const arm of [{ listThrows: true }, { prsThrow: true }]) {
+    const r = await runStale({ runs, ...arm });
+    assert.deepEqual(r.calls.rerun, [], JSON.stringify(arm));
+    assert.equal(r.warnings.length, 1, JSON.stringify(arm));
+  }
+  const r = await runStale({ runs, rerunThrowsFor: [11] });
+  assert.deepEqual(r.calls.rerun, [12]);
+  assert.equal(r.warnings.length, 1);
+});
+
+test('t/2921 security pins: the third step is gated on workflow_run, cannot fail the job, and reads nothing to identify a PR from the payload', () => {
+  const step = wf.slice(wf.indexOf('Re-run stale guard runs after the hold label is gone'));
+  assert.match(step, /if: github\.event_name == 'workflow_run' \|\| github\.event_name == 'schedule'\n {8}continue-on-error: true/);
+  assert.doesNotMatch(stepScript(2), /workflow_run[^\n]*(head_sha|pull_requests)/);
+});
+
+test('t/2921#16: the repair job is separate, serialized by a concurrency group that queues instead of cancelling', () => {
+  assert.match(wf, /\n  rerun:\n {4}if: github\.event_name != 'schedule'[^\n]*\n {4}runs-on: ubuntu-latest\n {4}timeout-minutes: 5\n {4}steps:\n/);
+  assert.match(wf, /\n  repair-stale-hold:\n/);
+  assert.match(wf, /\n {4}if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_run' && github\.event\.workflow_run\.name == 'tier-check'\)\n {4}runs-on: ubuntu-latest\n {4}timeout-minutes: 5\n {4}concurrency:\n {6}group: consult-hold-stale-repair\n {6}cancel-in-progress: false\n {4}steps:\n/);
+  assert.doesNotMatch(wf, /cancel-in-progress: true/, 'the repair group queues, it never cancels: the t/1206 steps must survive a burst');
+});
+
+test('t/2921#19: the nightly schedule is the recovery path and runs the same bounded scan with no tier-check payload', async () => {
+  const r = await runStale({ eventName: 'schedule', runs: [guardRun({ id: 11 })] });
+  assert.deepEqual(r.calls.rerun, [11]);
+  assert.ok(r.infos.some((m) => /event=schedule/.test(m)), 'the summary line names the trigger');
+});
+
+test('t/2921#28.4: the 3.5-minute deadline is the first thing checked; the scan stops with an explicit WARN', async () => {
+  const realNow = Date.now;
+  let fake = 0;
+  Date.now = () => { fake += 60000; return fake; };
+  try {
+    const r = await runStale({ runs: [], prs: Array.from({ length: 30 }, (_, i) => openPr({ number: i + 1 })) });
+    assert.equal(r.calls.listed.length, 1, 'the deadline stops the scan after the first head (fake clock: +60s per Date.now)');
+    assert.equal(r.calls.rerun.length, 0, 'no re-run POST fires once the deadline has passed');
+    assert.equal(r.warnings.length, 1);
+    assert.match(r.warnings[0], /scan stopped early \(the 3\.5-minute scan deadline\); 1 of 30 open PRs processed; unprocessed heads:/);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('t/2921#28.2: the rate probe happens exactly once per scan, never mid-scan', async () => {
+  const prs = Array.from({ length: 30 }, (_, i) => openPr({ number: 100 + i, head: { sha: shaAt(i) } }));
+  const runs = prs.map((pr, i) => guardRun({ id: 500 + i, head_sha: pr.head.sha, run_attempt: 1 }));
+  const r = await runStale({ prs, runs, runNumber: 1 });
+  assert.equal(r.calls.probes, 1, 'ONE probe at the start, not one per 25 PRs');
+  assert.equal(r.calls.listed.length, 30, 'every head reached: 1 page + 30 lists + 30 POSTs = 61 chargeable, under the 80 budget');
+  assert.equal(r.calls.rerun.length, 30);
+});
+
+test('t/2921#28.1: a burst of 25 heads with 6 stale runs each stops at exactly 80 chargeable requests, 5 re-runs per head', async () => {
+  const shas = Array.from({ length: 25 }, (_, i) => shaAt(i));
+  const prs = Array.from({ length: 25 }, (_, i) => openPr({ number: 100 + i, head: { sha: shas[i] } }));
+  const runs = [];
+  let id = 1000;
+  for (const sha of shas) for (let a = 1; a <= 6; a += 1) runs.push(guardRun({ id: id++, head_sha: sha, run_attempt: 1 }));
+  const headOf = new Map(runs.map((r) => [r.id, r.head_sha]));
+  const r = await runStale({ prs, runs, runNumber: 1 });
+  assert.equal(r.calls.probes, 1);
+  assert.equal(r.calls.listed.length, 14, '13 heads fully processed + the 14th listed before the budget stopped the scan');
+  assert.equal(r.calls.rerun.length, 65, '13 heads x 5 re-runs (the per-head cap), never more');
+  assert.equal(r.calls.rerunAttempts, 65, 'every POST attempted exactly once');
+  assert.equal(r.warnings.filter((w) => /scan stopped early \(the 80-request call budget\); 13 of 25 open PRs processed; unprocessed heads:/.test(w)).length, 1);
+  const perHead = new Map();
+  for (const runId of r.calls.rerun) perHead.set(headOf.get(runId), (perHead.get(headOf.get(runId)) || 0) + 1);
+  assert.equal(perHead.size, 13, 'exactly 13 heads got re-runs');
+  for (const n of perHead.values()) assert.equal(n, 5, 'the per-head cap of 5 held');
+  assert.deepEqual([...perHead.keys()], shas.slice(1, 14), 'rotation order: runNumber 1 starts at PR 101');
+});
+
+test('t/2921#30.7: qualifying PRs are sorted by number and rotated by context.runNumber', async () => {
+  const shas = ['a'.repeat(40), 'b'.repeat(40), 'c'.repeat(40), 'd'.repeat(40)];
+  const prs = [openPr({ number: 104, head: { sha: shas[3] } }), openPr({ number: 101, head: { sha: shas[0] } }), openPr({ number: 103, head: { sha: shas[2] } }), openPr({ number: 102, head: { sha: shas[1] } })];
+  const runs = prs.map((pr, i) => guardRun({ id: 900 + i, head_sha: pr.head.sha, run_attempt: 1 }));
+  const orderFor = async (rn) => (await runStale({ prs, runs, runNumber: rn })).calls.listed.map((a) => a.head_sha);
+  assert.deepEqual(await orderFor(1), [shas[1], shas[2], shas[3], shas[0]], 'start = 1 % 4');
+  assert.deepEqual(await orderFor(3), [shas[3], shas[0], shas[1], shas[2]], 'start = 3 % 4');
+  assert.deepEqual(await orderFor(4), [shas[0], shas[1], shas[2], shas[3]], 'start = 0');
+  assert.deepEqual(await orderFor(5), [shas[1], shas[2], shas[3], shas[0]], '5 % 4 = 1: non-consecutive run numbers rotate the same as consecutive ones');
+});
+
+test('t/2921#30.7: rotation over successive run numbers reaches every head even when each scan is budget-capped', async () => {
+  const n = 25;
+  const shas = Array.from({ length: n }, (_, i) => shaAt(i));
+  const prs = Array.from({ length: n }, (_, i) => openPr({ number: 100 + i, head: { sha: shas[i] } }));
+  const runs = [];
+  let id = 1000;
+  for (const sha of shas) for (let a = 1; a <= 6; a += 1) runs.push(guardRun({ id: id++, head_sha: sha, run_attempt: 1 }));
+  const reached = new Set();
+  for (const rn of [1, 4, 7, 10, 13, 16, 19, 22, 25, 28]) {
+    const r = await runStale({ prs, runs, runNumber: rn });
+    r.calls.listed.forEach((a) => reached.add(a.head_sha));
+  }
+  assert.equal(reached.size, n, 'step-3 rotation over 25 heads (gcd(3,25)=1) reaches all of them across successive scans');
+});
+
+test('t/2921#28.3: an unreadable or unknown rate-limit response skips the scan with a WARN (fail-closed)', async () => {
+  const threw = await runStale({ runs: [guardRun({ id: 11 })], rlThrows: true });
+  assert.deepEqual(threw.calls.rerun, []);
+  assert.deepEqual(threw.calls.listed.length + threw.calls.prs.length, 0, 'fail-closed: no scan requests');
+  assert.equal(threw.warnings.length, 1);
+  assert.match(threw.warnings[0], /could not read GET \/rate_limit/);
+  assert.match(threw.warnings[0], /skipping this scan \(fail-closed/);
+
+  const malformed = await runStale({ runs: [guardRun({ id: 11 })], rlMalformed: true });
+  assert.deepEqual(malformed.calls.rerun, []);
+  assert.deepEqual(malformed.calls.listed.length + malformed.calls.prs.length, 0);
+  assert.equal(malformed.warnings.length, 1);
+  assert.match(malformed.warnings[0], /unknown rate-limit response; skipping this scan \(fail-closed/);
+});
+
+test('t/2921#30.8: a timed-out re-run POST is UNKNOWN — counted once, warned, never repeated in-scan', async () => {
+  const prs = [openPr({ number: 101, head: { sha: shaAt(0) } }), openPr({ number: 102, head: { sha: shaAt(1) } }), openPr({ number: 103, head: { sha: shaAt(2) } })];
+  const runs = prs.map((pr, i) => guardRun({ id: 900 + i, head_sha: pr.head.sha, run_attempt: 1 }));
+  const r = await runStale({ prs, runs, runNumber: 1, abortSignals: true, rerunAborts: true });
+  assert.equal(r.calls.rerun.length, 0, 'nothing is confirmed when every POST times out');
+  assert.equal(r.calls.rerunAttempts, 3, 'each POST was attempted exactly once — never repeated in this scan');
+  assert.equal(r.calls.listed.length, 3, 'the scan still walked every head');
+  assert.equal(r.warnings.filter((w) => /timed out after 15000 ms; outcome UNKNOWN/.test(w)).length, 3);
+});
+
+test('t/2921#30.7: at most maxRerunsPerHead runs are re-run per head per scan (default 5)', () => {
+  const runs = Array.from({ length: 8 }, (_, i) => ({ id: 200 + i, head_sha: SHA, status: 'completed', conclusion: 'failure', run_attempt: 1 }));
+  const sel = selectStaleHoldRuns(runs, [openPr()], 2);
+  assert.equal(sel.rerun.length, 5, 'the per-head cap holds even when 8 stale runs exist');
+  assert.equal(sel.exhausted.length, 0, 'stale runs remain, so the head is not exhausted');
 });

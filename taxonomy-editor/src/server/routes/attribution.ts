@@ -34,6 +34,8 @@ interface AttributionClaim {
   embedding?: number[];
   attribution_embedding?: number[];
   claim_taxonomy_attribution?: ClaimTaxonomyAttribution;
+  /** The camp whose view a steelman claim restates (t/3044); the fn attributes it to that camp's nodes. */
+  steelman_of?: string | null;
 }
 
 interface AttributionBody {
@@ -54,12 +56,11 @@ export function registerAttributionRoutes(r: Router, ctx: ServerCtx): void {
       if (!isCampKey(topic, pov)) { error(res, `Invalid or missing pov (expected ${topic.campKeyList('|')})`, 400); return; }
       if (!Array.isArray(b.claims)) { error(res, 'Missing claims (expected array)', 400); return; }
 
-      // ── Corpus (main-pinned + process-memoized): shared with /api/taxonomy/relevant-nodes. ──
-      const { nodeEmbeddings, povNodes } = await getAssembledCorpus(pov);
+      const steelmanned = steelmanCamps(topic, b.claims);
+      if (!steelmanned) { error(res, `Invalid steelman_of (expected ${topic.campKeyList('|')})`, 400); return; }
 
-      // Candidate set = all same-POV taxonomy node IDs (all BDI categories) — mirrors the client's
-      // allPovNodeIds argument. The fn additionally filters on entry.pov === speakerPov.
-      const candidateNodeIds = new Set(povNodes.map(n => n.id));
+      // Candidate set = every node of the speaker's camp and of each steelmanned camp (all BDI categories). The fn picks a claim's camp by steelman_of ?? speakerPov.
+      const { nodeEmbeddings, candidateNodeIds } = await candidatesFor([pov, ...steelmanned]);
 
       const claims = b.claims;
       // Mutates each claim in place (sets claim_taxonomy_attribution); returns a diagnostics summary.
@@ -106,4 +107,24 @@ export function registerAttributionRoutes(r: Router, ctx: ServerCtx): void {
       error(res, String(err), (err as { statusCode?: number }).statusCode ?? 500);
     }
   });
+}
+
+/** The camps the claims restate (t/3061); null when a claim names something that is not a camp of the topic. An empty value is no steelman. */
+function steelmanCamps(topic: Parameters<typeof isCampKey>[0], claims: AttributionClaim[]): string[] | null {
+  const camps = new Set<string>();
+  for (const claim of claims) {
+    if (!claim.steelman_of) { delete claim.steelman_of; continue; }
+    if (!isCampKey(topic, claim.steelman_of)) return null;
+    camps.add(claim.steelman_of);
+  }
+  return [...camps];
+}
+
+/** The candidate nodes and their vectors for these camps, from the corpus shared with /api/taxonomy/relevant-nodes (main-pinned, process-memoized). */
+async function candidatesFor(povs: string[]) {
+  const corpora = await Promise.all([...new Set(povs)].map((p) => getAssembledCorpus(p)));
+  return {
+    nodeEmbeddings: Object.assign({}, ...corpora.map((c) => c.nodeEmbeddings)) as (typeof corpora)[number]['nodeEmbeddings'],
+    candidateNodeIds: new Set(corpora.flatMap((c) => c.povNodes.map((n) => n.id))),
+  };
 }

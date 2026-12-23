@@ -16,6 +16,7 @@ import { formatCriticalQuestions, extractSpeakerVocabulary, formatVocabularyExcl
 import { formatConcessionCandidatesHint } from '../../argumentNetwork.js';
 import { computeStrategicHints } from '../../strategicHints.js';
 import { evaluateLookahead, type LookaheadDiagnostics } from '../../lookaheadGate.js';
+import { scorePlannedClaims } from '../../planLookahead.js';
 import { runOvergenPipeline, type OvergenDiagnostics } from '../../overgenPipeline.js';
 import { formatCruxResolutionContext } from '../../cruxResolution.js';
 import { formatVocabularyContext } from '../../vocabularyContext.js';
@@ -1286,6 +1287,8 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
         regen_triggered: false,
         final_pass: gateResult.pass,
         elapsed_ms: Date.now() - lookaheadStart,
+        // t/3056: the same score taken from the plan, on the same pre-turn network. Recorded only.
+        plan: scorePlannedClaims(pipelineResult.plan?.planned_claims, { speaker: responder, topicId: engine.topic.id, existingNodes, existingEdges, cruxes: engine.session.crux_tracker }),
       };
       engine.recordDiagnostic(entry.id, { lookahead: lookaheadDiag });
     } catch (err) {

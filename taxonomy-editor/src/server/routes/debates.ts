@@ -59,7 +59,8 @@ async function logCalibrationIfComplete(body: unknown, topic: CampSlice): Promis
       const dataPoint = extractCalibrationData(session as unknown as Parameters<typeof extractCalibrationData>[0], getStorageUserId(), { camps: topic });
       // t/2643: calibration is class-A writable state (raw-fs append in the lib funnel, which
       // roots purely at this arg) → the writable state root, not prod's shared data root.
-      appendCalibrationLog(dataPoint, getStateRoot());
+      const { topicRevisionFor } = await import('../../../../lib/debate/personaResolverNode.js');
+      appendCalibrationLog(dataPoint, getStateRoot(), topicRevisionFor(topic, session));
     }
   } catch (err) {
     getGlobalRecorder()?.record({

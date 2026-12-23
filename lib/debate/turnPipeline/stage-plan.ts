@@ -92,6 +92,12 @@ function hintsIn(planRepairHints: string[]): string[] | undefined {
   return planRepairHints.length > 0 ? planRepairHints : undefined;
 }
 
+/** The plan as the later stages read it: without `planned_claims` (t/3056), which only the early score uses. */
+export function planJsonForLaterStages(plan: PlanWorkProduct): string {
+  const { planned_claims: _scoredOnly, ...rest } = plan;
+  return toPromptJson(rest);
+}
+
 /** An attempt that parsed and passed validation: the plan tagged with its provenance, its prompt JSON, and the PLAN-exit record. */
 function acceptPlan(input: StageRun['input'], product: PlanWorkProduct, isOuterRetry: boolean, planAttempt: number, planModel: string, elapsed: number): { plan: PlanWorkProduct; planJson: string } {
   const plan = tagProvenance(product, {
@@ -99,7 +105,7 @@ function acceptPlan(input: StageRun['input'], product: PlanWorkProduct, isOuterR
     stage: 'plan', attempt: planAttempt,
     model: planModel, timestamp: new Date().toISOString(),
   });
-  const planJson = toPromptJson(plan);
+  const planJson = planJsonForLaterStages(plan);
   getGlobalRecorder()?.record({
     type: 'turn.stage', component: 'turn-pipeline', level: 'info',
     speaker: input.label, duration_ms: elapsed,
@@ -123,7 +129,7 @@ export async function planStage(run: StageRun, briefJson: string, planModel: str
   if (input.frozenPlan) {
     // Frozen from prior pipeline run — skip generation, reuse output
     plan = input.frozenPlan;
-    planJson = toPromptJson(plan);
+    planJson = planJsonForLaterStages(plan);
     console.log(`[pipeline] Plan stage FROZEN — reusing prior output`);
   } else {
     let planRepairHints: string[] = [];

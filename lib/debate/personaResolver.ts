@@ -40,6 +40,12 @@ function canonical(value: unknown): unknown {
   return value;
 }
 
+/** The persona as the revision hashes it: without `color`, which the code files carry and the pack files do not (PA t/2821#2); no prompt reads it. */
+function hashed(parsed: unknown): string {
+  const { color: _color, ...rest } = parsed as Record<string, unknown>;
+  return JSON.stringify(canonical(rest));
+}
+
 function failure(file: PersonaFile, problem: string, nextSteps: string[], code: string): ActionableError {
   return new ActionableError({
     goal: `Load the persona for camp ${file.campKey}${file.variantId ? ` / variant ${file.variantId}` : ''}`,
@@ -81,14 +87,14 @@ function parseOne({ file, raw }: RawPersona, ctx: TopicContext): { soul: PovInfo
   if (!camp) throw failure(file, `manifest camp "${file.campKey}" is absent`, ['Use a camp declared by the active manifest.'], 'persona_camp_mismatch');
   if (file.variantId === null) {
     if (doc.tag !== undefined) throw failure(file, `the default persona unexpectedly carries tag "${doc.tag}"`, ['Remove tag from the default persona.'], 'persona_variant_mismatch');
-    return { soul: { ...doc, label: camp.label, pov: camp.key, color: `var(${camp.cssVar})` }, canonicalJson: JSON.stringify(canonical(parsed)), provenance: buildSoulProvenance(file.packPath, raw) };
+    return { soul: { ...doc, label: camp.label, pov: camp.key, color: `var(${camp.cssVar})` }, canonicalJson: hashed(parsed), provenance: buildSoulProvenance(file.packPath, raw) };
   }
   const variant = camp.variants.find(v => v.id === file.variantId);
   if (!variant) throw failure(file, `manifest variant "${file.variantId}" is absent from camp "${file.campKey}"`, ['Use a variant declared by the active manifest.'], 'persona_variant_mismatch');
   if (doc.tag !== file.variantId) {
     throw failure(file, `the persona tag "${doc.tag ?? ''}" does not match manifest variant "${file.variantId}"`, [`Set tag to "${file.variantId}".`], 'persona_variant_mismatch');
   }
-  return { soul: { ...doc, label: variant.label, pov: camp.key, tag: variant.id, color: `var(${camp.cssVar})` }, canonicalJson: JSON.stringify(canonical(parsed)), provenance: buildSoulProvenance(file.packPath, raw) };
+  return { soul: { ...doc, label: variant.label, pov: camp.key, tag: variant.id, color: `var(${camp.cssVar})` }, canonicalJson: hashed(parsed), provenance: buildSoulProvenance(file.packPath, raw) };
 }
 
 /** Resolve every manifest-named default and variant atomically. Pack parse/identity failures never fall back. */
