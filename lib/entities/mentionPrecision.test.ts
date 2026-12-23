@@ -53,7 +53,7 @@ describe('rescan: before and after the policy on a fixture corpus', () => {
     { id: 'e-nat', name: 'Nature', aliases: ['Nature journal'], status: 'approved' },
     { id: 'e-doj', name: 'Pentagon', aliases: [], status: 'approved' },
   ];
-  const containers = { b: 'The nature of capital. Nature said the Pentagon agreed.', a: 'Capital again, with more capital and nature.' };
+  const containers = { b: 'The nature of capital, said Marx. A study published in Nature said the Pentagon agreed.', a: 'Capital again, wrote Marx, with more capital and nature, the journal said.' };
 
   it('with no policy every ordinary word matches; with the shipped policy only the proper spellings do', () => {
     const before = rescan(containers, entities, NO_POLICY);

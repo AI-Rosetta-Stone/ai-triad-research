@@ -351,6 +351,30 @@
       "entities": [{ "id": "ent-20", "name": "FAIR", "aliases": [], "status": "approved" }, { "id": "ent-21", "name": "SCoRe", "aliases": [], "status": "approved" }],
       "text": "A fair score is not the point. Fair enough: Score it. FAIR and SCoRe are methods.",
       "quotes": [{ "ref": "ent-20", "quote": "FAIR" }, { "ref": "ent-21", "quote": "SCoRe" }]
+    },
+    {
+      "name": "t/3064: Capital counts only with Marx nearby",
+      "entities": [{"id":"ent-30","name":"Capital","aliases":[],"status":"approved"}],
+      "text": "AMG Capital Management lost. Capital requirements exceed the reach of most firms, and nothing here names an author or a book, so this stays unlinked.",
+      "quotes": []
+    },
+    {
+      "name": "t/3064: Nature counts as the journal, not inside a title",
+      "entities": [{"id":"ent-31","name":"Nature","aliases":[],"status":"approved"}],
+      "text": "The Future of Human Nature is a 2003 book by Habermas, on moral autonomy and what a person owes to later people in general. A study published in Nature found it.",
+      "quotes": [{"ref":"ent-31","quote":"Nature"}]
+    },
+    {
+      "name": "t/3064: DSA does not match inside ML-DSA",
+      "entities": [{"id":"ent-32","name":"Digital Services Act","aliases":["DSA"],"status":"approved"}],
+      "text": "Signatures use ML-DSA or ML-DSA-65. The DSA requires audits.",
+      "quotes": [{"ref":"ent-32","quote":"DSA"}]
+    },
+    {
+      "name": "t/3064: an all-capitals framework name still matches",
+      "entities": [{"id":"ent-33","name":"Colosseum","aliases":[],"status":"approved"}],
+      "text": "We introduce COLOSSEUM, a framework.",
+      "quotes": [{"ref":"ent-33","quote":"COLOSSEUM"}]
     }
   ]
 }

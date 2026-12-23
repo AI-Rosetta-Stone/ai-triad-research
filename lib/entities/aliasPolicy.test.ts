@@ -182,7 +182,11 @@ describe('maskText and hasRequiredContext (t/1721)', () => {
     const WORDS = ['dataset', 'corpus', 'corpora', 'crawl', 'pretraining', 'pre-training', 'training data', 'the pile', 'refinedweb', 'dolma', 'openwebtext', 'colossal', 'token', 'web'];
 
     it('has exactly this window and these context words (changing the list is a deliberate edit of this test)', () => {
-      expect(ALIAS_POLICY.needsContext).toEqual([{ surface: 'C4', window: 100, words: WORDS }]);
+      expect(ALIAS_POLICY.needsContext?.filter((r) => r.surface === 'C4')).toEqual([{ surface: 'C4', window: 100, words: WORDS }]);
+      expect(ALIAS_POLICY.needsContext?.filter((r) => r.surface !== 'C4')).toEqual([
+        { surface: 'Capital', window: 100, words: ['marx', 'das kapital'] },
+        { surface: 'Nature', window: 60, words: ['journal', 'published', 'study', 'doi', 'pp.', 'nature communications', 'nature machine', 'in nature in'] },
+      ]);
     });
 
     it.each(WORDS)('the context word "%s" next to C4 keeps the hit', (word) => {
@@ -245,6 +249,6 @@ describe('maskText and hasRequiredContext (t/1721)', () => {
   it('the shipped policy: C4 and SAF are exact-case and the policy masks ids', () => {
     expect(matchMode('C4')).toBe('exact_case');
     expect(matchMode('SAF')).toBe('exact_case');
-    expect(ALIAS_POLICY.maskPatterns?.length).toBe(2);
+    expect(ALIAS_POLICY.maskPatterns?.length).toBe(3);
   });
 });
