@@ -115,8 +115,6 @@ Describe 'stage 6 on a topic that is not the AI one (t/2799)' -Tag 'unit' {
         $script:Proposal = @((Get-Content -Raw -LiteralPath $proposalFile | ConvertFrom-Json).proposals)
 
         $null = Update-TaxEmbeddings -AutoCommit:$false 3>&1 6>&1
-        # The module re-checks its node cache at most every 30 seconds; a person takes longer than that between these commands, the test does not.
-        InModuleScope AITriad { $script:TaxonomyCacheLastCheck = $null }
         $script:Index = Build-NodeSourceIndex -PassThru 3>$null 6>$null
         $script:Health = Get-TaxonomyHealth -RepoRoot $script:Root -PassThru 3>$null 6>$null
         $script:PriorityFile = Join-Path $script:Root 'priority.json'

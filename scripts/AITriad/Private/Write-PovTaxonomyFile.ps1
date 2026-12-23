@@ -91,6 +91,8 @@ function Write-PovTaxonomyFile {
                 -Location 'Write-PovTaxonomyFile' `
                 -NextSteps @('Exit 3 or 4: the file has no pretty2-lf-nl entry in lib/data-formats/file-writers.json; use its own writer or add the entry', 'Exit 5: the data did not serialize to valid JSON', 'The target file was not modified') -Throw
         }
+        # t/3006: the next command re-checks the files instead of trusting a cache up to 30 s old.
+        $script:TaxonomyCacheLastCheck = $null
     }
     finally {
         Remove-Item -LiteralPath $Carrier -Force -ErrorAction SilentlyContinue
