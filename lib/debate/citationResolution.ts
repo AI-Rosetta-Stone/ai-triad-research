@@ -199,6 +199,23 @@ function classifySourceType(meta: { title: string; provenance_label?: string }):
 // ── Scoped Citation Bank (Path A — prompt injection) ──────
 
 /**
+ * The line shown for a tier 3 (buffer) source (t/2928 step 1): what the document says about a node the
+ * turn targets, not its first claim anywhere in the index. The first fact claim under the first target
+ * node (plan order, index order) that has one; else the first such node's key point; else undefined.
+ */
+export function tier3Line(docId: string, targetNodeIds: readonly string[], evidenceIndex: SourceEvidenceIndex): string | undefined {
+  for (const nodeId of targetNodeIds) {
+    const fact = evidenceIndex[nodeId]?.facts?.find(f => f.doc_id === docId && f.claim);
+    if (fact) return fact.claim;
+  }
+  for (const nodeId of targetNodeIds) {
+    const keyPoint = evidenceIndex[nodeId]?.keyPoints?.find(k => k.doc_id === docId && k.point);
+    if (keyPoint) return keyPoint.point;
+  }
+  return undefined;
+}
+
+/**
  * Build a turn-scoped citation bank from the full bank.
  * Filters to sources relevant to *this* turn: evidence-selected docs,
  * prior-cited docs, and a frequency-ranked buffer from target nodes.
@@ -274,7 +291,8 @@ export function buildScopedCitationBank(
     for (const [docId] of bufferDocs) {
       const entry = bankById.get(docId);
       if (entry) {
-        result.push(entry);
+        const line = tier3Line(docId, options.targetNodeIds, options.evidenceIndex);
+        result.push({ ...entry, key_findings: line ? [line] : [] });
         included.add(docId);
       }
     }

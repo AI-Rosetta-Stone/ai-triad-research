@@ -65,6 +65,8 @@ export function getBehaviourFiles(): string[] {
     path.join(debateDir, 'openingRule.ts'),
     // t/2924 item 2: the rule text the brief drops.
     path.join(debateDir, 'drafterRules.ts'),
+    // t/2928: the verified-source list shown to the drafter.
+    path.join(debateDir, 'citationResolution.ts'),
     path.join(debateDir, 'policySelect.ts'),
     path.join(debateDir, 'taxonomyContext.ts'),
     path.join(debateDir, 'debateEngine', 'modelResolution.ts'),
