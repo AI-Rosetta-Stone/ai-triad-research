@@ -6,9 +6,10 @@
  * Slug generation, Markdown export, diagnostics/harvest output builders.
  */
 
+import { seatInfoFor } from './seatInfo.js';
 import type { DebateSession, SpeakerId, TranscriptEntry } from './types.js';
 import { debateRoleLabel } from './debateRoleLabel.js';
-import { POVER_INFO, normalizeVerdict } from './types.js';
+import { normalizeVerdict } from './types.js';
 import { orderSynthesisLists } from './synthesisOrder.js';
 import { stripRestorePoint } from './restorePoint.js';
 import { assertExportTopic } from './sessionTopic.js';
@@ -57,16 +58,16 @@ export function generateSlug(text: string, maxLength: number = 60): string {
 
 // ── Markdown export ──────────────────────────────────────
 
-function speakerLabel(speaker: string): string {
+function speakerLabel(speaker: string, camps: CampSlice): string {
   if (speaker === 'user') return 'Moderator';
   if (speaker === 'system') return 'Moderator'; // t/2461: a debate-written entry says its role, never 'System' (the entry's own role is debateRoleLabel's)
-  const info = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>];
+  const info = seatInfoFor(camps)[speaker]; // t/2820
   return info ? `${info.label} (${info.pov})` : speaker;
 }
 
 /** The heading name of an entry: the debate role (Design t/2460#2) for an entry no camp and no person wrote, else the speaker's label. */
-function entryHeadingLabel(entry: { speaker: string; type: string }): string {
-  return debateRoleLabel(entry)?.speaker ?? speakerLabel(entry.speaker);
+function entryHeadingLabel(entry: { speaker: string; type: string }, camps: CampSlice): string {
+  return debateRoleLabel(entry)?.speaker ?? speakerLabel(entry.speaker, camps);
 }
 
 /** @param camps The debate topic's camps (t/2778, PA t/2778#33): the command line passes the topic it gave the engine. */
@@ -74,10 +75,10 @@ export function formatDebateMarkdown(input: DebateSession, camps: CampSlice): st
   assertExportTopic(input, camps.id, 'formatDebateMarkdown');   // t/2855: before anything is built; the reader's topic is the camps' topic
   const session = stripRestorePoint(input); // t/2471: a restore point carries deleted text and is never exported
   const lines: string[] = [];
-  pushHeaderBlock(lines, session);
+  pushHeaderBlock(lines, session, camps);
   pushTopicBlock(lines, session);
-  pushOpeningsSection(lines, session);
-  pushDebateSection(lines, session);
+  pushOpeningsSection(lines, session, camps);
+  pushDebateSection(lines, session, camps);
   pushSynthesisSection(lines, session, camps);
   pushFactChecksSection(lines, session);
   return lines.join('\n');
@@ -86,11 +87,11 @@ export function formatDebateMarkdown(input: DebateSession, camps: CampSlice): st
 // ── formatDebateMarkdown section builders (t/2654: one builder per section so
 //    each stays at McCabe complexity ≤ 10; the push order is unchanged) ──
 
-function pushHeaderBlock(lines: string[], session: DebateSession): void {
+function pushHeaderBlock(lines: string[], session: DebateSession, camps: CampSlice): void {
   lines.push(`# Debate: ${session.title}`);
   lines.push('');
   lines.push(`**Date:** ${session.created_at.slice(0, 10)} | **Model:** ${session.debate_model ?? 'default'} | **Protocol:** ${session.protocol_id ?? 'structured'}`);
-  lines.push(`**Debaters:** ${session.active_povers.filter(p => p !== 'user').map(p => speakerLabel(p)).join(', ')}`);
+  lines.push(`**Debaters:** ${session.active_povers.filter(p => p !== 'user').map(p => speakerLabel(p, camps)).join(', ')}`);
   lines.push('');
 }
 
@@ -106,13 +107,13 @@ function pushTopicBlock(lines: string[], session: DebateSession): void {
   lines.push('');
 }
 
-function pushOpeningsSection(lines: string[], session: DebateSession): void {
+function pushOpeningsSection(lines: string[], session: DebateSession, camps: CampSlice): void {
   const openings = session.transcript.filter(e => e.type === 'opening');
   if (openings.length === 0) return;
   lines.push('## Opening Statements');
   lines.push('');
   for (const entry of openings) {
-    lines.push(`### ${entryHeadingLabel(entry)}`);
+    lines.push(`### ${entryHeadingLabel(entry, camps)}`);
     lines.push('');
     lines.push(entry.content);
     lines.push('');
@@ -123,7 +124,7 @@ function pushOpeningsSection(lines: string[], session: DebateSession): void {
   }
 }
 
-function pushDebateSection(lines: string[], session: DebateSession): void {
+function pushDebateSection(lines: string[], session: DebateSession, camps: CampSlice): void {
   const debates = session.transcript.filter(e =>
     e.type === 'statement' || e.type === 'question' || e.type === 'probing',
   );
@@ -131,20 +132,20 @@ function pushDebateSection(lines: string[], session: DebateSession): void {
   lines.push('## Debate');
   lines.push('');
   for (const entry of debates) {
-    pushDebateEntryHeading(lines, entry);
+    pushDebateEntryHeading(lines, entry, camps);
     pushDebateEntryContent(lines, entry);
     pushDebateEntryRefs(lines, entry);
   }
 }
 
-function pushDebateEntryHeading(lines: string[], entry: TranscriptEntry): void {
+function pushDebateEntryHeading(lines: string[], entry: TranscriptEntry, camps: CampSlice): void {
   if (entry.type === 'question') {
     lines.push(`### Moderator`);
   } else if (entry.type === 'probing') {
     lines.push('### Probing Questions');
   } else {
-    const target = entry.addressing ? ` → ${speakerLabel(entry.addressing as string)}` : '';
-    lines.push(`### ${entryHeadingLabel(entry)}${target}`);
+    const target = entry.addressing ? ` → ${speakerLabel(entry.addressing as string, camps)}` : '';
+    lines.push(`### ${entryHeadingLabel(entry, camps)}${target}`);
   }
 }
 

@@ -52,6 +52,7 @@ vi.mock('../../../flight-recorder/index.js', () => ({
 import { runOpeningStatements } from './opening.js';
 import { runOpeningPipelineWithRepair } from '../../turnPipeline.js';
 import type { DebateEngineInternals } from '../internals.js';
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import { type TranscriptEntry, POVER_INFO } from '../../types.js';
 
 const POVER_ID_ACC = 'accelerationist';
@@ -61,6 +62,7 @@ const POVER_ID_SKP = 'skeptic';
 function fakeEngine(transcriptEntries: TranscriptEntry[] = []) {
   const transcript: TranscriptEntry[] = [...transcriptEntries];
   const engine = {
+    topic: BUILTIN_AI_CONTEXT,
     config: {
       activePovers: [POVER_ID_ACC, POVER_ID_SAF, POVER_ID_SKP],
       narrativeVoicing: false,

@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { seatInfoFor } from '../../seatInfo.js';
 import type { DebateEngineInternals } from '../internals.js';
 import { type ExtendedAIAdapter } from '../../aiAdapter.js';
-import { type ArgumentNetworkNode, POVER_INFO, type DocumentAnalysis } from '../../types.js';
+import { type ArgumentNetworkNode, type DocumentAnalysis } from '../../types.js';
 import { documentAnalysisPrompt, buildTaxonomySample } from '../../documentAnalysis.js';
 import { parseJsonRobust } from '../../helpers.js';
 import { getGlobalRecorder } from '../../../flight-recorder/index.js';
@@ -15,7 +16,7 @@ export async function runDocumentAnalysis(engine: DebateEngineInternals): Promis
 
   const taxonomySample = buildTaxonomySample(engine.taxonomy);
   const activePovers = engine.config.activePovers.map(
-    p => POVER_INFO[p].pov,
+    p => seatInfoFor(engine.topic)[p]?.pov ?? p, // t/2820
   );
   const { prompt, truncationMetrics } = documentAnalysisPrompt(
     engine.config.sourceContent ?? '',
