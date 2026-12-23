@@ -48,8 +48,71 @@ function ConvertTo-EvidenceKey {
     [regex]::Replace($s, ' +', ' ').Trim()
 }
 
+# t/3028: the same dynamic program compiled. Interpreted, it was most of a 2 h Update-EntityMentionIndex run.
+$script:EvidenceKernelTypeName = 'AITriad.EvidenceKernel'
+$script:EvidenceKernelTypeSource = @'
+namespace AITriad
+{
+    public static class EvidenceKernel
+    {
+        public static int Levenshtein(string a, string b)
+        {
+            int la = a.Length, lb = b.Length;
+            if (la == 0) return lb;
+            if (lb == 0) return la;
+            int[] prev = new int[lb + 1], cur = new int[lb + 1];
+            for (int j = 0; j <= lb; j++) prev[j] = j;
+            for (int i = 1; i <= la; i++)
+            {
+                cur[0] = i;
+                char ca = a[i - 1];
+                for (int j = 1; j <= lb; j++)
+                {
+                    int v = prev[j] + 1;
+                    if (cur[j - 1] + 1 < v) v = cur[j - 1] + 1;
+                    int s = prev[j - 1] + (ca == b[j - 1] ? 0 : 1);
+                    if (s < v) v = s;
+                    cur[j] = v;
+                }
+                int[] t = prev; prev = cur; cur = t;
+            }
+            return prev[lb];
+        }
+    }
+}
+'@
+$script:EvidenceKernelType = $null
+$script:EvidenceKernelFailed = $false
+
+function Initialize-EvidenceKernelType {
+    # Compiles the kernel once per process, on first use. $null when it can't: the caller then runs the
+    # PowerShell program, with one WARN.
+    [CmdletBinding()]
+    param()
+    if ($script:EvidenceKernelType -or $script:EvidenceKernelFailed) { return $script:EvidenceKernelType }
+    try {
+        if (-not ([System.Management.Automation.PSTypeName]$script:EvidenceKernelTypeName).Type) {
+            Add-Type -Language CSharp -TypeDefinition $script:EvidenceKernelTypeSource -ErrorAction Stop
+        }
+        $script:EvidenceKernelType = ([System.Management.Automation.PSTypeName]$script:EvidenceKernelTypeName).Type
+    }
+    catch {
+        $script:EvidenceKernelFailed = $true
+        Write-Warning "Get-EvidenceLevenshtein: the edit-distance kernel could not be compiled ($($_.Exception.Message)); using the PowerShell program, which is far slower (t/3028)."
+    }
+    $script:EvidenceKernelType
+}
+
 function Get-EvidenceLevenshtein {
     # Unit-cost edit distance over UTF-16 code units (spec 7.3 arm 3).
+    param([string]$A, [string]$B)
+    $kernel = Initialize-EvidenceKernelType
+    if ($kernel) { return $kernel::Levenshtein($A, $B) }
+    Get-EvidenceLevenshteinFallback -A $A -B $B
+}
+
+function Get-EvidenceLevenshteinFallback {
+    # The PowerShell program: the fallback, and the reference the kernel is pinned against.
     param([string]$A, [string]$B)
     $la = $A.Length; $lb = $B.Length
     if ($la -eq 0) { return $lb }
