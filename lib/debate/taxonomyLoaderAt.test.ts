@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: writes its own temp .aitriad.json and data folder; the AI data is not read
 
 // t/2171 (PI D-158: one site hosts several topics): loadTaxonomyAt takes the data root as an argument and reads no environment variable and no
 // .aitriad.json, so two roots can be loaded in one process with AI_TRIAD_DATA_ROOT pointing at a third.

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: writes its own temp .aitriad.json and data folder; the AI data is not read
 
 // t/2203 (phase 2 B5, t/1967; for t/2202 part 2): loadTaxonomyFor takes ONLY the TopicContext and reads root and folder from it. Two invented packs with different camp keys,
 // prefixes and file names sit in two temp roots; AI_TRIAD_DATA_ROOT points at a third. Each load holds only its own nodes, a folder outside the pack is refused, and the AI

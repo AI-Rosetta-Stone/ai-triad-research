@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: writes its own temp .aitriad.json and data folder; the AI data is not read
 
 // t/2063 (phase 2 slice B3, t/1967; gate t/1944#7): the CONTEXT-SWAP test for the taxonomy loader. loadTaxonomyIn must read the camp files, the situations
 // file and the synthetic corpus prefixes from the context it is given, not the built-in AI names. taxonomyLoaderCharacterisation.test.ts pins that the

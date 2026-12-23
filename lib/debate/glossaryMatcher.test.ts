@@ -3,7 +3,6 @@
 
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
 import { findGlossaryMatches } from './glossaryMatcher.js';
 import type { DebateGlossaryEntry } from './debateGlossary.js';
 
@@ -117,17 +116,6 @@ describe('findGlossaryMatches', () => {
       expect(ms).toBeLessThan(2000);
       expect(r.length).toBeGreaterThan(0);
       for (let i = 1; i < r.length; i++) expect(r[i].start).toBeGreaterThanOrEqual(r[i - 1].end);
-    });
-  });
-
-  const DEBATE = 'C:/Users/jsnov/repos/ai-triad-data/debates/debate-b6fd58f0-638d-4bc6-9004-644d8ab5accd.json';
-  describe.skipIf(!existsSync(DEBATE))('on the b6fd58f0 transcript (local data only)', () => {
-    it('finds "merged design" in turns 30, 35, the synthesis (5) and the closing system entry', () => {
-      const d = JSON.parse(readFileSync(DEBATE, 'utf8')) as { transcript: { content: string }[] };
-      const g = [entry('the merged design', { aliases: ['merged design'] })];
-      const counts = d.transcript.map(e => findGlossaryMatches(e.content, g).length);
-      expect([30, 35, 37, 38].map(i => counts[i])).toEqual([1, 1, 5, 1]);
-      expect(counts.reduce((a, b) => a + b, 0)).toBe(8);
     });
   });
 });

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: resolveDataRoot is mocked to a temp folder
 
 // Regression test for t/1781 fix (a): the post-completion settle-gate that waits
 // for the fire-and-forget evidence verifications (verifyPreciseClaims — which

@@ -1,3 +1,4 @@
+// aipack-exempt: the file system or data root is mocked; the AI data is not read
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import path from 'path';
 

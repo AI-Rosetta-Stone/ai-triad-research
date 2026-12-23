@@ -17,6 +17,8 @@ const MOVED = [
   'synthesisPipeline.ts',
   'concessionTracker.ts',
   'repairTranscript.ts',
+  'helpers.ts',
+  'narrativeVoicing.ts',
   'prompts/leadIn.ts',
   'debateEngine/leadInContext.ts',
   'newsReport.ts',

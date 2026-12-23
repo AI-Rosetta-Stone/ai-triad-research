@@ -24,23 +24,6 @@ const EXEMPT = new Set(['lib/test-support/aiPackMark.test.ts']);
 
 /** Other owners' files that match and are not yet moved (B4). Delete a line when its file is moved or no longer matches; never add one. */
 const PENDING: readonly string[] = [
-  'lib/debate/__tests__/generate-fixtures.test.ts',
-  'lib/debate/claimMapping/claimMappingCli.test.ts',
-  'lib/debate/claimVerifySettle.test.ts',
-  'lib/debate/debateEngine.calIsolation.test.ts',
-  'lib/debate/debateEngine.calSkipWarn.test.ts',
-  'lib/debate/debateEngine.evidenceIndexPath.test.ts',
-  'lib/debate/evidenceTitleFallback.test.ts',
-  'lib/debate/glossaryMatcher.test.ts',
-  'lib/debate/harvestOnSave.test.ts',
-  'lib/debate/sliceGatePins.test.ts',
-  'lib/debate/taxonomyLoadBaseline.test.ts',
-  'lib/debate/taxonomyLoader.test.ts',
-  'lib/debate/taxonomyLoaderAt.test.ts',
-  'lib/debate/taxonomyLoaderCharacterisation.test.ts',
-  'lib/debate/taxonomyLoaderContext.test.ts',
-  'lib/debate/taxonomyLoaderFor.test.ts',
-  'lib/debate/taxonomyLoaderSynthetic.test.ts',
   'operations/devops/actions-cache-budget.test.mjs',
   'operations/devops/actions-cache-prune-workflow.test.mjs',
   'operations/devops/actions-cache-prune.test.mjs',

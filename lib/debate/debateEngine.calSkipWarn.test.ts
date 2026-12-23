@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: resolveDataRoot is mocked to throw
 
 // t/58: when calibration logging fails before the row is written (e.g. the data
 // root does not resolve), the WARN must say the debate was skipped, not just

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: writes its own temp .aitriad.json and data folder; the AI data is not read
 
 // t/2061, t/2062, t/2063: tests-only pins for the ranges RefactorerComplex's re-gate at 3ff7bcb1d named (p/396#19). They pass on the code as it is:
 //   B1  nodeIdUtils: the sit-pol / pol-sit corrections and the non-string warning text; validateNodeId: every category constant and the node-type texts.

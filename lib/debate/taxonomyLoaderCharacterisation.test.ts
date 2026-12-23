@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: writes its own temp .aitriad.json and data folder; the AI data is not read
 
 // t/2063 (phase 2 slice B3, t/1967; gate t/1944#7): CHARACTERISATION of loadTaxonomy's camp handling BEFORE the camp list, the per-camp taxonomy
 // file names and the synthetic-corpus prefixes come from the topic context. It pins what the loader PRODUCES for the built-in AI topic against a
