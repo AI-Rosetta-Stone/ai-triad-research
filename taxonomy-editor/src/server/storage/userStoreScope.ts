@@ -31,6 +31,8 @@ export function configureUserStoreScopes(next: UserStoreConfig | null): void { c
 
 export interface UserStoreScope {
   readonly backend: StorageBackend;
+  /** True for a non-default topic's blob folder; false for today's directory and backend. */
+  readonly otherTopic: boolean;
   /** The folder itself (for `listDirectory`). */
   readonly dir: string;
   /** A name inside the folder. Use this, never `path.join`: a blob name is '/'-joined on every platform. */
@@ -63,10 +65,10 @@ export function userStoreScopesAllTopics(userId: string, folder: string, default
 function blobScope(cfg: UserStoreConfig, target: Extract<TopicTarget, { route: 'blob' }>, blobKind: TopicBlobKind = target.kind): UserStoreScope {
   const [, topicId, ...rest] = target.name.split('/') as [string, string, ...string[]]; // `<kind>/<topicId>/...`, built and checked by topicBlobName
   const dir = topicBlobName(blobKind, topicId, ...rest);
-  return { backend: cfg.blobs.get(topicId, blobKind), dir, join: (...parts) => path.posix.join(dir, ...parts) };
+  return { backend: cfg.blobs.get(topicId, blobKind), otherTopic: true, dir, join: (...parts) => path.posix.join(dir, ...parts) };
 }
 
 function defaultScope(userId: string, folder: string, defaultBackend: () => StorageBackend): UserStoreScope {
   const dir = resolveDataPath(userId === '_local' ? folder : `users/${userId}/${folder}`);
-  return { backend: defaultBackend(), dir, join: (...parts) => path.join(dir, ...parts) };
+  return { backend: defaultBackend(), otherTopic: false, dir, join: (...parts) => path.join(dir, ...parts) };
 }

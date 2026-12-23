@@ -9,7 +9,7 @@ import { leadImageBlobKey, type LeadImage, type LeadImageBytes, type LeadImageCo
 import { resolveDataPath } from '../config.js';
 import { isAnonymousUser } from '../security/userContext.js';
 import { getUserContentBackend, assertSafeId } from './fileIO.js';
-import { debatesScope, debatesDirOfUser } from './debateStore.js';
+import { debatesScope, debatesScopeOfUser } from './debateStore.js';
 import { readStoredLeadImage, writeLeadImage } from './leadImageStore.js';
 
 const communityDebatesDir = (): string => resolveDataPath('community/debates');
@@ -28,7 +28,8 @@ export async function loadOwnDebateLeadImage(debateId: string, li: LeadImage): P
 /** (2) The image of a debate owned by `storageUserId`, for the PUBLIC SHARE read (the share record holds the owner's id; the caller is not the owner and may be anonymous). */
 export async function loadDebateLeadImageOfUser(storageUserId: string, debateId: string, li: LeadImage): Promise<LeadImageBytes | null> {
   assertSafeId(debateId, 'debate id');
-  return readStoredLeadImage(getUserContentBackend(), debatesDirOfUser(storageUserId), debateId, li);
+  const { backend, dir } = debatesScopeOfUser(storageUserId);
+  return readStoredLeadImage(backend, dir, debateId, li);
 }
 
 /** (3) The image of a PUBLISHED (community) debate: stored next to `community/debates/debate-<id>.json`. */
@@ -68,7 +69,8 @@ export async function copyLeadImageToCommunity(ownerUserId: string, ownerDebateI
   assertSafeId(communityId, 'community debate id');
   let own: LeadImageBytes | null;
   try {
-    own = await readStoredLeadImage(getUserContentBackend(), debatesDirOfUser(ownerUserId), ownerDebateId, li);
+    const { backend, dir } = debatesScopeOfUser(ownerUserId);
+    own = await readStoredLeadImage(backend, dir, ownerDebateId, li);
   } catch (err) { // telemetry — silent by design: an invalid owner image is returned as skipped; the caller logs the WARN with the community id
     const code = err instanceof ActionableError ? err.code : undefined;
     if (code !== undefined && (code.startsWith('LEAD_IMAGE_') || code.startsWith('lead_image_'))) return { skipped: 'invalid', code };

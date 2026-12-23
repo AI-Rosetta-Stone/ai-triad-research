@@ -19,6 +19,7 @@ import path from 'node:path';
 import {
   saveDebateSession, loadDebateSession, listDebateSessionsMeta, deleteDebateSession, getDebatesQuotaStatus, saveDebateComments, loadDebateComments,
   saveChatSession, loadChatSession, listChatSessions, deleteChatSession,
+  debatesDirOfUser, debatesScopeOfUser,
 } from '../storage/debateStore.js';
 import { storeOwnDebateLeadImage } from '../storage/debateLeadImage.js';
 import { configureUserStoreScopes } from '../storage/userStoreScope.js';
@@ -87,6 +88,20 @@ describe('debates and chats under a non-default topic (t/2172 2a)', () => {
     expect((await getDebatesQuotaStatus()).current).toBe(2);
     topic.id = 'ai-policy';
     expect((await getDebatesQuotaStatus()).current).toBe(2);
+  });
+
+  it("another user's debate is read through the request topic, and the old directory-only form refuses there (t/2961)", async () => {
+    const data = new FilesystemBackend({ root: path.join(root, 'data') });
+    setUserContentBackend(data);
+    await data.writeFile(path.join(root, 'data', 'users', 'u2', 'debates', 'debate-d1.json'), '{"title":"default topic"}');
+
+    const scope = debatesScopeOfUser('u2');
+    expect(await scope.backend.readFile(scope.join('debate-d1.json'))).toBeNull();
+    expect(() => debatesDirOfUser('u2')).toThrow('not converted to topics');
+
+    topic.id = 'ai-policy';
+    expect(debatesDirOfUser('u2')).toBe(path.join(root, 'data', 'users', 'u2', 'debates'));
+    expect(await debatesScopeOfUser('u2').backend.readFile(debatesScopeOfUser('u2').join('debate-d1.json'))).toContain('default topic');
   });
 
   it('a chat stays in its topic', async () => {
