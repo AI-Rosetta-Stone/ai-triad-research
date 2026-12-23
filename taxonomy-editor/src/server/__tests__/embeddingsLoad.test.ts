@@ -6,7 +6,7 @@
 // and the load snapshot. The counter is the same one the t/2905 concurrency cap
 // will read, so its increment/decrement/floor invariants are load-bearing.
 
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import {
   beginEmbeddingCompute,
   endEmbeddingCompute,
@@ -16,6 +16,8 @@ import {
   evaluateEmbeddingLoadShed,
   decideLoadShed,
   readRecentLoopDelayMaxMs,
+  createStallWindow,
+  SHED_WINDOW_SAMPLE_MS,
   isEmbeddingModelWarm,
   markEmbeddingModelWarm,
   resetEmbeddingModelWarm,
@@ -193,6 +195,52 @@ describe('readRecentLoopDelayMaxMs — recent-window signal (t/2914 item 1)', ()
     const v = readRecentLoopDelayMaxMs();
     expect(Number.isFinite(v)).toBe(true);
     expect(v).toBeGreaterThanOrEqual(0);
+  });
+});
+
+// t/2985: the look-back is a fixed time, whatever the gap between requests. The histogram is a stand-in that holds the largest stall since its last reset; time is vitest's.
+describe('createStallWindow — a fixed look-back (t/2985)', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  const fake = () => {
+    const hist = { max: 0, reset() { this.max = 0; } };
+    return { hist, stall: (ms: number) => { hist.max = Math.max(hist.max, ms * 1e6); } };
+  };
+  const shed = (recent: () => number) => decideLoadShed({ mode: 'block', inFlight: 0, loopMaxMs: recent(), cap: 4, loopShedMs: 250, retryAfterMs: 2000 }).shed;
+
+  it('a stall 3 s ago sheds; one 11 s ago does not', () => {
+    const { hist, stall } = fake();
+    const recent = createStallWindow(hist);
+    stall(331);
+    vi.advanceTimersByTime(3_000);
+    expect(shed(recent)).toBe(true);
+    vi.advanceTimersByTime(8_000);
+    expect(shed(recent)).toBe(false);
+  });
+  it('a stall just before a sample closes is still seen after it', () => {
+    const { hist, stall } = fake();
+    const recent = createStallWindow(hist);
+    vi.advanceTimersByTime(SHED_WINDOW_SAMPLE_MS - 1);
+    stall(300);
+    vi.advanceTimersByTime(3_000);
+    expect(shed(recent)).toBe(true);
+  });
+  it('two requests in the same freeze both shed: reading resets nothing', () => {
+    const { hist, stall } = fake();
+    const recent = createStallWindow(hist);
+    stall(400);
+    expect(shed(recent)).toBe(true);
+    expect(shed(recent)).toBe(true);
+  });
+  it('a loop frozen for longer than the sample interval still sheds on the first request after it', () => {
+    const { hist, stall } = fake();
+    const recent = createStallWindow(hist);
+    stall(12_000); // the timer could not run during the freeze: it fires once, late, after the stall is recorded
+    vi.advanceTimersByTime(SHED_WINDOW_SAMPLE_MS);
+    expect(shed(recent)).toBe(true);
+  });
+  it('an empty histogram reads 0, not NaN', () => {
+    expect(createStallWindow({ max: NaN, reset: () => undefined })()).toBe(0);
   });
 });
 
