@@ -829,13 +829,58 @@ resource freePoolHeadroom 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
 // server.ts:1314 (ENFORCE → refuse-to-start error) and :1317 (WARN-only) — matching the shared prefix
 // catches BOTH paths (a superset: any misprovisioned boot). Change that message prefix in server.ts →
 // change it here, or a misprovisioned boot goes unmonitored (the paid-fallback-overflow lesson, t/3110).
+// t/3009 (D-253 b: no new rule): this rule also carries the two "user files deleted without a user asking" checks, because it is 15 min over 1 h with
+// NO mute. Each row names the check that fired and the first thing to do. A union leg with no hit returns no row, so each check fires on its own.
+//   delete-intent: the app's own line, written by taxonomy-editor/src/server/storage/deleteIntent.ts. MATCH-TOKENS ARE A CONTRACT: component
+//                  'user-file-delete', field 'intent', and the intent names in that file. A new maintenance name there must be added here.
+//   storage:       StorageBlobLogs, so it also sees deletes that bypass the app's backend. Lifecycle expiry is left out only when BOTH its sign-in type
+//                  and its user agent match. The app is told from anyone else by the two apps' managed identities.
+// isfuzzy: a missing table drops that leg instead of stopping the boot check.
+resource alertProdApp 'Microsoft.App/containerApps@2024-03-01' existing = {
+  name: prodContainerAppName
+}
+resource alertStagingApp 'Microsoft.App/containerApps@2024-03-01' existing = {
+  name: '${prodContainerAppName}-staging'
+}
+
+var userFileDeleteQuery = '''
+  let appIds = dynamic(["__PROD_APP_ID__", "__STAGING_APP_ID__"]);
+  let appDeletes = () {
+    StorageBlobLogs
+    | where OperationName == "DeleteBlob" and StatusCode startswith "2" and tostring(ObjectKey) contains "/users/"
+    | where not(AuthenticationType == "TrustedAccessSas" and UserAgentHeader contains "ObjectLifeCycle")
+  };
+  union isfuzzy=true
+    (ContainerAppConsoleLogs_CL
+      | where Log_s contains "Data root validation failed at boot"
+      | summarize Hits = count()
+      | extend Check = "data root failed validation at boot", FirstAction = "Panels may be empty. Check data-root provisioning for the revision."),
+    (ContainerAppConsoleLogs_CL
+      | where Log_s contains "user-file-delete"
+      | extend j = parse_json(Log_s)
+      | where tostring(j.component) == "user-file-delete"
+      | where tostring(j.intent) !in ("user-delete", "maintenance:anon-expiry", "maintenance:job-records", "maintenance:index-cleanup")
+      | summarize Hits = count() by App = ContainerAppName_s, Source = tostring(j.source), Kind = tostring(j.kind)
+      | extend Check = "user file deleted with no user intent", FirstAction = "Treat as data loss: find the code named in Source. Soft delete keeps the file 30 days."),
+    (appDeletes()
+      | where RequesterObjectId in (appIds)
+      | summarize Hits = count() by App = AccountName
+      | where Hits > 10
+      | extend Check = "more than 10 app deletes of user files in an hour", FirstAction = "Compare with the app's user file delete log lines. Soft delete keeps files 30 days."),
+    (appDeletes()
+      | where RequesterObjectId !in (appIds)
+      | summarize Hits = count() by App = AccountName, Source = strcat(AuthenticationType, " ", RequesterObjectId)
+      | extend Check = "user file deleted by someone other than the app", FirstAction = "Identify the caller in Source and whether the delete was approved. Soft delete keeps the file 30 days.")
+  | where Hits > 0
+'''
+
 resource dataRootBootWarn 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
   name: 'alert-data-root-boot-warn'
   location: location
   tags: tags
   properties: {
-    displayName: 'Data Root Boot Validation Failed (warn-only serving empty)'
-    description: 'The server failed to validate the data root at boot (taxonomy/ or dictionary/ missing or empty) and — in warn-only mode — kept serving. Panels may be empty. Re-check data-root provisioning for the affected revision. Load-bearing until DATA_ROOT_VALIDATION_ENFORCE=1 lands in prod (t/3305).'
+    displayName: 'Data root failed at boot, or user files deleted without a user asking'
+    description: 'Three causes; the Check column says which. (1) The server failed to validate the data root at boot and, in warn-only mode, kept serving: panels may be empty. (2) The app deleted a user file with no user intent. (3) Storage logs show more than 10 app deletes of user files in an hour, or a delete by anyone else (lifecycle expiry excluded). For 2 and 3, treat it as data loss first: soft delete keeps a file 30 days (t/2970).'
     severity: 1
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
@@ -844,12 +889,7 @@ resource dataRootBootWarn 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
     criteria: {
       allOf: [
         {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "Data root validation failed at boot"
-            | summarize BootValidationFailures = count()
-            | where BootValidationFailures > 0
-          '''
+          query: replace(replace(userFileDeleteQuery, '__PROD_APP_ID__', alertProdApp.identity.principalId), '__STAGING_APP_ID__', alertStagingApp.identity.principalId)
           timeAggregation: 'Count'
           operator: 'GreaterThan'
           threshold: 0
