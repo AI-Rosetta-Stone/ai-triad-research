@@ -516,6 +516,28 @@ test('on an early failure one notice reports the owed one and today\'s', async (
   assert.match(r.sent[0].body, /the open PRs could not be listed/);
   assert.equal(r.ledger.digest.owed, undefined);
   assert.equal(r.ledger.digest.failedDay, '2026-12-23');
+  assert.deepEqual(r.ledger.digest.told, ['list']);
+});
+
+test('a new cause after a confirmed same-day owed notice is reported, not dropped', async () => {
+  const owedToday = { ...OWED, day: '2026-12-23', listed: false, owed: { time: { first: '2026-12-23', last: '2026-12-23' } } };
+  const r = await sweep({ gh: noBudget(), ledger: { ...emptyLedger(), digest: owedToday } });
+  assert.equal(r.sent.length, 2);
+  assert.match(r.sent[1].body, /within the limits of the list/);
+  assert.deepEqual(r.ledger.digest.told, ['time', 'stage']);
+  assert.equal((await sweep({ gh: noBudget(), ledger: r.ledger, now: NOW + 1800000 })).sent.length, 0);   // the same cause once a day
+});
+
+test('a new cause that cannot be sent after a confirmed one is kept and delivered after a restart', async () => {
+  const owedToday = { ...OWED, day: '2026-12-23', listed: false, owed: { time: { first: '2026-12-23', last: '2026-12-23' } } };
+  const first = await sweep({ gh: noBudget(), ledger: { ...emptyLedger(), days: { '2026-12-23': 39 }, digest: owedToday } });
+  assert.equal(first.sent.length, 1);   // the last slot went to the owed notice
+  assert.deepEqual(first.ledger.digest.told, ['time']);
+  assert.deepEqual(Object.keys(first.ledger.digest.owed), ['stage']);
+  const next = await sweep({ prs: [], ledger: first.ledger, now: NOW + 24 * 3600000 });
+  assert.equal(next.sent.length, 1);
+  assert.match(next.sent[0].body, /within the limits of the list, on 2026-12-23/);
+  assert.equal(next.ledger.digest.owed, undefined);
 });
 
 test('an unconfirmed early notice keeps both, and a restart sends both', async () => {

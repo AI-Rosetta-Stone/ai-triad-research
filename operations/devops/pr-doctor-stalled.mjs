@@ -156,7 +156,7 @@ export function planDigest(state, { entries, unread, open }, nowMs) {
   const fresh = entries.filter((e) => !have.has(e.pr)).map((e) => ({ ...e, day }));
   return {
     day, listed: true, pending: [...left, ...fresh], unread, sent: same ? state.sent : 0, tries: same ? state.tries : 0,
-    ...(state?.inflight ? { inflight: true } : {}), ...(same && state.failedDay ? { failedDay: state.failedDay } : {}), ...(state?.owed ? { owed: state.owed } : {}),
+    ...(state?.inflight ? { inflight: true } : {}), ...(same && state.failedDay ? { failedDay: state.failedDay, told: state.told } : {}), ...(state?.owed ? { owed: state.owed } : {}),
   };
 }
 
@@ -209,6 +209,7 @@ export function digestProblem(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return 'digest is not an object';
   if (!DAY.test(d.day ?? '') || typeof d.listed !== 'boolean' || !count(d.sent) || !count(d.tries) || !list(d.unread, pr)) return 'digest has an unexpected shape';
   if (d.failedDay !== undefined && !DAY.test(d.failedDay)) return 'digest has an unexpected shape';
+  if (d.told !== undefined && !list(d.told, from(Object.keys(NEEDS)))) return 'digest has an unexpected shape';
   if (d.owed !== undefined && !(d.owed && typeof d.owed === 'object' && !Array.isArray(d.owed) && Object.entries(d.owed).every(([code, v]) => Object.hasOwn(NEEDS, code) && DAY.test(v?.first ?? '') && DAY.test(v?.last ?? '')))) return 'digest has an unexpected shape';
   const facts = (p) => p && pr(p.pr) && (p.hours === null || count(p.hours)) && list(p.flags, from(FLAGS)) && list(p.changes, from(ROLE_WORDS))
     && list(p.missing, from(ROLE_WORDS)) && list(p.notes, from(Object.keys(NOTE_WORDS))) && (p.owner === null || UUID.test(p.owner));

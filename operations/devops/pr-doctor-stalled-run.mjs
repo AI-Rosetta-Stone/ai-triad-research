@@ -157,13 +157,16 @@ function today(state, day) {
   return { day, listed: false, pending: state?.pending ?? [], unread: [], sent: 0, tries: 0, ...(state?.owed ? { owed: state.owed } : {}) };
 }
 
+/** The causes already confirmed reported today. */
+const toldToday = (state, day) => (state?.failedDay === day ? state.told ?? [] : []);
+
 /**
- * Says once a day that the list could not be made. The failure is added to `state.owed` and stays there until a notice naming it is
+ * Says that the list could not be made, each cause at most once a day. The failure is added to `state.owed` and stays there until a notice naming it is
  * confirmed: when it no longer fits before `end` or the caps, is held, or is not confirmed, a later run sends it. Returns the errors.
  */
 export async function tellFailed({ state, code, ...rest }) {
   const { day } = easternDayHour(rest.nowMs);
-  if (state?.failedDay === day) return 0;
+  if (toldToday(state, day).includes(code)) return 0;   // only a repeat of a reported cause is dropped
   const base = today(state, day);
   return sendNotice({ ...rest, base: { ...base, owed: addOwed(base.owed, code, day) } });
 }
@@ -183,7 +186,11 @@ async function sendNotice({ base, held = false, commit, send, room, nowMs, clock
   const { day } = easternDayHour(nowMs);
   const ok = await send(null, owedText(base.owed, day));
   const after = afterSend(trying, [], ok);
-  if (ok) { const { owed, ...rest } = after; commit({ ...rest, ...(Object.values(owed).some((v) => v.last === day) ? { failedDay: day } : {}) }, [{ digest: true }]); }
+  if (ok) {
+    const { owed, ...rest } = after;
+    const told = [...new Set([...toldToday(rest, day), ...Object.keys(owed).filter((code) => owed[code].last === day)])];
+    commit({ ...rest, ...(told.length ? { failedDay: day, told } : {}) }, [{ digest: true }]);
+  }
   else commit(after);
   return ok ? 0 : 1;
 }
