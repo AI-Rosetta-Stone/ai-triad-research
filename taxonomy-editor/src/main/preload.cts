@@ -23,6 +23,7 @@ import type { InquiryRequest, InquiryResult } from '../../../lib/inquiry/index.j
 import type { NodeDeleteLogEntry } from './nodeDeleteLog.js';
 import type { RecountPolicyMembersResult } from '../../../lib/policy/registryRecount.js';
 import type { RefreshResult } from '../../../lib/electron-shared/modelDiscovery.js';
+import type { TopicPersonasAnswer } from './topicPersonasTypes.js';
 import type { SourceReference, SourceCardMeta } from '../../../lib/sourceIndex/types.js';
 
 // t/3532: mirrors bridge/types.ts's FetchRelevantNodesPayload/FetchClaimAttributionPayload/
@@ -260,6 +261,10 @@ function buildElectronApi() {
 
   getFileDiff: (filePath: string): Promise<string> =>
     ipcRenderer.invoke('get-file-diff', filePath),
+
+  // t/2751: the open topic's personas and wording. The handler lands with t/2821's resolver.
+  getTopicPersonas: (): Promise<TopicPersonasAnswer> =>
+    ipcRenderer.invoke('get-topic-personas'),
 
   loadAIModels: (): Promise<unknown> =>
     ipcRenderer.invoke('load-ai-models'),
