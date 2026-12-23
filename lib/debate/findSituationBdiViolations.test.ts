@@ -61,7 +61,7 @@ function runPsCheck(nodes: SituationNode[]): PsDecompositionResult {
     writeFileSync(tempPath, JSON.stringify(nodes), 'utf-8');
     const fwdTemp = tempPath.replace(/\\/g, '/');
     const fwdScript = PS_SCRIPT.replace(/\\/g, '/');
-    const cmd = `$n = Get-Content '${fwdTemp}' -Raw | ConvertFrom-Json; . '${fwdScript}'; Test-SituationBdiDecomposition -Node $n | ConvertTo-Json -Compress`;
+    const cmd = `$n = Get-Content '${fwdTemp}' -Raw | ConvertFrom-Json; . '${fwdScript}'; Test-SituationBdiDecomposition -Node $n -CampKey accelerationist,safetyist,skeptic | ConvertTo-Json -Compress`;
     const raw = execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf-8' });
     const parsed = JSON.parse(raw) as Partial<PsDecompositionResult>;
     return {

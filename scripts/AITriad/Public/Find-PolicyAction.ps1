@@ -108,7 +108,9 @@ function Find-PolicyAction {
     }
 
     # ── Determine which files to process ──
-    $PovFiles = @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    # The active topic's camp files and its situations file; a broken topic.json refuses (t/2798).
+    $FileByPov = Get-TopicPovFileMap
+    $PovFiles = @($FileByPov.Keys)
     if ($POV) { $PovFiles = @($POV) }
 
     Write-OK "Processing: $($PovFiles -join ', ')"
@@ -145,7 +147,8 @@ function Find-PolicyAction {
     foreach ($PovKey in $PovFiles) {
         $FileNodeIds  = [System.Collections.Generic.List[string]]::new()
         $FilePriorIds = [System.Collections.Generic.List[string]]::new()
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
+        $FileName = if ($FileByPov.Contains($PovKey)) { $FileByPov[$PovKey] } else { "$PovKey.json" }
+        $FilePath = Join-Path $TaxDir $FileName
         if (-not (Test-Path $FilePath)) {
             Write-Warn "File not found, skipping: $FilePath"
             continue
@@ -155,7 +158,7 @@ function Find-PolicyAction {
         $FileData = Read-PovTaxonomyFile -Path $FilePath   # shape-preserving read for the canonical write (t/4356)
 
         # Work list only: superseded nodes get no AI call; $FileData (the written file) keeps them (t/4356).
-        $AllNodes = @(Select-SelectableTaxonomyNode -Nodes @($FileData.nodes) -Pov $PovKey)
+        $AllNodes = @(Select-SelectableTaxonomyNode -Nodes @($FileData.nodes) -Pov $FileName)
 
         # Filter by -Id if specified
         if ($Id -and $Id.Count -gt 0) {

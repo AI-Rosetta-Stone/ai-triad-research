@@ -55,15 +55,15 @@ function New-SituationNode {
 
     Set-StrictMode -Version Latest
 
+    # One empty interpretation per camp of the active topic, in its order (t/2798).
+    $Interpretations = [ordered]@{}
+    foreach ($Camp in (Get-TopicNodePrefixMap).CampKeys) { $Interpretations[$Camp] = '' }
+
     $NewNode = [ordered]@{
         id              = $Id
         label           = $Label
         description     = $Description
-        interpretations = [ordered]@{
-            accelerationist = ''
-            safetyist       = ''
-            skeptic         = ''
-        }
+        interpretations = $Interpretations
         linked_nodes    = @()
         conflict_ids    = @()
     }

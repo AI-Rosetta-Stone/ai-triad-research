@@ -52,7 +52,10 @@ function Write-Utf8NoBom {
             New-Item -ItemType Directory -Path $dir -Force | Out-Null
         }
         $fileName = Split-Path -Path $Path -Leaf
-        if ($fileName -match '^(accelerationist|safetyist|skeptic|situations)\.json$' -and $text.Length -gt 10MB) {
+        # The active topic's taxonomy files (t/2798). Dot-sourced without the module there is no topic reader, so every .json file is held to the limit.
+        if ($text.Length -gt 10MB -and $(
+                if (Get-Command Get-TopicTaxonomyFileList -ErrorAction SilentlyContinue) { $fileName -in @(Get-TopicTaxonomyFileList) }
+                else { $fileName -like '*.json' })) {
             Write-Warning "Write-Utf8NoBom: BLOCKED write to $fileName — content is $([math]::Round($text.Length / 1MB, 1)) MB (likely corrupted). This prevents a runaway encoding bug."
             return
         }

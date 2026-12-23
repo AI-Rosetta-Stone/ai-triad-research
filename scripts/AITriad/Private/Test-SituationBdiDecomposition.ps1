@@ -1,6 +1,23 @@
 # Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
+function Get-SituationBdiCampKey {
+    <#
+    .SYNOPSIS
+        The camp keys a situation must be decomposed for: the active topic's, in manifest order (t/2798).
+    .DESCRIPTION
+        This file is also dot-sourced without the module (the data repo's pre-commit hook, t/3901), where there is
+        no topic reader. It then returns the built-in AI topic's camps and logs a WARN; a caller that knows the
+        camps passes -CampKey to Test-SituationBdiDecomposition instead.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param()
+    if (Get-Command Get-TopicNodePrefixMap -ErrorAction SilentlyContinue) { return (Get-TopicNodePrefixMap).CampKeys }
+    Write-Warning "Situation BDI check: the topic reader is not loaded, so the built-in AI topic's camps are checked. Pass -CampKey for another topic."
+    'accelerationist', 'safetyist', 'skeptic'
+}
+
 function Test-SituationBdiDecomposition {
     <#
     .SYNOPSIS
@@ -11,7 +28,7 @@ function Test-SituationBdiDecomposition {
         (t/2332 — decouple the live-data baseline from the required CI gate).
 
         Every non-deprecated situation must carry an interpretations block where
-        {accelerationist, safetyist, skeptic} each hold a nested object with
+        each camp of the active topic holds a nested object with
         non-empty belief + desire + intention. A situation is exempt when its
         description starts with the '[DEPRECATED]' prefix (CL confirmed t/1312#2).
 
@@ -22,6 +39,8 @@ function Test-SituationBdiDecomposition {
         Situation node object(s) (as parsed from situations.json). Accepts an
         array or pipeline input; each must expose .id, and optionally
         .description / .interpretations.
+    .PARAMETER CampKey
+        The camp keys every situation must cover (default: Get-SituationBdiCampKey).
     .OUTPUTS
         [pscustomobject] with counts (Pass, NonDeprecated, Deprecated,
         NonDecomposed, Empty, Fail) and capped id samples (NonDecomposedIds,
@@ -35,12 +54,16 @@ function Test-SituationBdiDecomposition {
     param(
         [Parameter(ValueFromPipeline = $true)]
         [AllowNull()]
-        [object[]]$Node
+        [object[]]$Node,
+
+        [ValidateNotNullOrEmpty()]
+        [string[]]$CampKey
     )
 
     begin {
         Set-StrictMode -Version Latest
 
+        if (-not $CampKey) { $CampKey = @(Get-SituationBdiCampKey) }
         $pass = 0; $empty = 0; $nonDecomposed = 0; $nonDep = 0; $deprecated = 0
         $nonDecomposedIds = [System.Collections.Generic.List[string]]::new()
         $emptyIds         = [System.Collections.Generic.List[string]]::new()
@@ -69,10 +92,10 @@ function Test-SituationBdiDecomposition {
 
             $interps = if ($N.PSObject.Properties['interpretations']) { $N.interpretations } else { $null }
 
-            # 'empty': block missing/null, or all three POV entries are falsy/blank
+            # 'empty': block missing/null, or all the POV entries are falsy/blank
             $hasAnyPov = $false
             if ($interps) {
-                foreach ($pov in 'accelerationist', 'safetyist', 'skeptic') {
+                foreach ($pov in $CampKey) {
                     if ($interps.PSObject.Properties[$pov]) {
                         $val = $interps.$pov
                         if ($val) { $hasAnyPov = $true; break }
@@ -87,7 +110,7 @@ function Test-SituationBdiDecomposition {
 
             # Full-BDI: each POV entry must be a dict with non-empty belief/desire/intention
             $allOk = $true
-            foreach ($pov in 'accelerationist', 'safetyist', 'skeptic') {
+            foreach ($pov in $CampKey) {
                 if (-not $interps.PSObject.Properties[$pov]) { $allOk = $false; break }
                 $p = $interps.$pov
                 # Reject strings (legacy flat text) — must be a nested object

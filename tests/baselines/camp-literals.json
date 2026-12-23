@@ -1,12 +1,12 @@
 {
   "_doc": "Camp-literal baseline for scripts/AITriad outside tests (t/1953). Counting mode; produced by scripts/Measure-CampLiteral.ps1. Lines per category, not occurrences.",
   "totals": {
-    "files": 97,
+    "files": 93,
     "ValidateSetCamp": 2,
     "TaxonomyFileName": 8,
     "IdPrefixMap": 56,
-    "CampNameLiteral": 110,
-    "total": 176,
+    "CampNameLiteral": 102,
+    "total": 168,
     "filesNamingTaxonomyJson": 7
   },
   "files": [
@@ -136,14 +136,6 @@
       "TaxonomyFileName": 0,
       "IdPrefixMap": 1,
       "CampNameLiteral": 0,
-      "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Private/EntityMentionIndexSteps.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
       "total": 1
     },
     {
@@ -283,14 +275,6 @@
       "total": 1
     },
     {
-      "file": "scripts/AITriad/Private/Set-SituationBdiInterpretation.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 2,
-      "total": 2
-    },
-    {
       "file": "scripts/AITriad/Private/TaxonomySupersession.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 1,
@@ -319,8 +303,8 @@
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
-      "CampNameLiteral": 2,
-      "total": 2
+      "CampNameLiteral": 1,
+      "total": 1
     },
     {
       "file": "scripts/AITriad/Private/Test-TaxonomyNodeId.ps1",
@@ -399,8 +383,8 @@
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 1,
-      "CampNameLiteral": 1,
-      "total": 2
+      "CampNameLiteral": 0,
+      "total": 1
     },
     {
       "file": "scripts/AITriad/Public/Find-PossibleFallacy.ps1",
@@ -483,14 +467,6 @@
       "total": 5
     },
     {
-      "file": "scripts/AITriad/Public/Get-SituationBdiViolationsFromJson.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
-    },
-    {
       "file": "scripts/AITriad/Public/Get-Summary.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
@@ -539,14 +515,6 @@
       "total": 1
     },
     {
-      "file": "scripts/AITriad/Public/Invoke-AttributeExtraction.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
-    },
-    {
       "file": "scripts/AITriad/Public/Invoke-BDIWeightAssignment.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
@@ -591,8 +559,8 @@
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 1,
-      "CampNameLiteral": 1,
-      "total": 2
+      "CampNameLiteral": 0,
+      "total": 1
     },
     {
       "file": "scripts/AITriad/Public/Invoke-EdgeWeightEvaluation.ps1",
