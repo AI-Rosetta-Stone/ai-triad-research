@@ -451,7 +451,7 @@ export function registerOpedRoutes(r: Router, _ctx: ServerCtx): void {
     try { json(res, await listOpedSets()); }
     catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'oped', level: 'error', message: 'Failed to list oped-sets', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      error(res, String(err), 500, err);
+      error(res, String(err), (err as { statusCode?: number }).statusCode ?? 500, err); // t/2172: a refusal keeps its own status
     }
   });
 
@@ -465,7 +465,7 @@ export function registerOpedRoutes(r: Router, _ctx: ServerCtx): void {
     try { json(res, await opedQuotaStatus()); }
     catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'oped', level: 'error', message: 'Failed to check oped quota', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      error(res, String(err), 500, err);
+      error(res, String(err), (err as { statusCode?: number }).statusCode ?? 500, err); // t/2172: a refusal keeps its own status
     }
   });
 
@@ -492,7 +492,7 @@ export function registerOpedRoutes(r: Router, _ctx: ServerCtx): void {
       json(res, { ok: true });
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'oped', level: 'error', message: 'Failed to delete oped-set', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      error(res, String(err), 500, err);
+      error(res, String(err), (err as { statusCode?: number }).statusCode ?? 500, err); // t/2172: a refusal keeps its own status
     }
   });
 
