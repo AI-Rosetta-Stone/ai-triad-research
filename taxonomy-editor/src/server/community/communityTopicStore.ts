@@ -14,7 +14,6 @@
  */
 
 import path from 'node:path';
-import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
 import { log } from '../logger.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getUserContentBackend } from '../storage/fileIO.js';
@@ -42,9 +41,11 @@ export interface CommunityTopicStoresConfig {
   blobs: { get(topicId: string, kind: TopicBlobKind): StorageBackend };
 }
 
-/** Until server.ts configures the stores, only the built-in AI topic (`BUILTIN_AI_MANIFEST.topic.id`, the site list's default today) resolves, to today's backend; any other topic is refused. */
+/** Only server.ts may import the built-in manifest (topicContextResolver.test.ts), so the id is named here and a test pins it to the manifest's. */
+export const UNCONFIGURED_DEFAULT_TOPIC_ID = 'ai-policy';
+/** Until server.ts configures the stores, only that topic resolves, to today's backend; any other topic is refused. */
 const UNCONFIGURED: CommunityTopicStoresConfig = {
-  defaultTopicId: BUILTIN_AI_MANIFEST.topic.id,
+  defaultTopicId: UNCONFIGURED_DEFAULT_TOPIC_ID,
   blobs: { get(topicId: string): StorageBackend { throw unconfigured(topicId); } },
 };
 let config: CommunityTopicStoresConfig = UNCONFIGURED;

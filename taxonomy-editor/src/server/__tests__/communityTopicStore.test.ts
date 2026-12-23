@@ -11,7 +11,7 @@ const { userBackend } = vi.hoisted(() => ({ userBackend: { backendName: 'default
 vi.mock('../storage/fileIO.js', async (orig) => ({ ...(await orig<typeof import('../storage/fileIO.js')>()), getUserContentBackend: () => userBackend }));
 
 import { createTopicBlobBackends } from '../storage/topicBlobBackends.js';
-import { communityStoreScope, configureCommunityTopicStores } from '../community/communityTopicStore.js';
+import { UNCONFIGURED_DEFAULT_TOPIC_ID, communityStoreScope, configureCommunityTopicStores } from '../community/communityTopicStore.js';
 import { communityDebatesDir, submissionsDir } from '../community/communityPaths.js';
 import { TOPIC_PATH_ESCAPE } from '../storage/topicPaths.js';
 import { log } from '../logger.js';
@@ -112,6 +112,7 @@ describe('the listing and its _index.json are per topic (t/2176 PR 2)', () => {
 
 describe('the unconfigured fallback (TL #8303 review)', () => {
   it('serves only the built-in AI id, WARNs once, and refuses any other topic', () => {
+    expect(UNCONFIGURED_DEFAULT_TOPIC_ID).toBe(BUILTIN_AI_MANIFEST.topic.id);
     configureCommunityTopicStores(null);
     const warn = vi.spyOn(log.server, 'warn').mockImplementation(() => undefined);
     expect(communityStoreScope(BUILTIN_AI_MANIFEST.topic.id, 'chats').isDefault).toBe(true);
