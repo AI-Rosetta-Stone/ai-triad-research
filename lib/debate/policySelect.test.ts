@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { selectPolicyActions, policyQueryText, policySectionLines } from './policySelect.js';
+import { selectPolicyActions, policyQueryText, policySectionLines, rankPolicyActionsByEmbedding } from './policySelect.js';
 import { setGlobalRecorder } from '../flight-recorder/index.js';
 
 const registry = [
@@ -136,5 +136,37 @@ describe('policySectionLines (t/2892)', () => {
     expect(policySectionLines(five, { policyEnabled: false })).toEqual([]);
     expect(policySectionLines([], {})).toEqual([]);
     expect(policySectionLines(undefined, {})).toEqual([]);
+  });
+});
+
+describe('rankPolicyActionsByEmbedding (t/2895)', () => {
+  const reg = [
+    { id: 'pol-a', action: 'Retraining programmes for displaced workers' },
+    { id: 'pol-b', action: 'Licensing regime for frontier developers' },
+    { id: 'pol-c', action: 'Taxation of AI profits' },
+  ];
+  const vec = { 'pol-a': { vector: [0, 1] }, 'pol-b': { vector: [1, 0] }, 'pol-c': { vector: [0.7, 0.7] } };
+
+  it('ranks by cosine to the topic vector', () => {
+    const r = rankPolicyActionsByEmbedding(reg, 'licensing', [1, 0], vec, 2);
+    expect(r.policies.map(p => p.id)).toEqual(['pol-b', 'pol-c']);
+    expect(r.matched).toBe(2);
+  });
+  it('WARNs and uses word overlap when there is no topic vector', () => {
+    const r = rankPolicyActionsByEmbedding(reg, 'licensing regime', undefined, vec, 1);
+    expect(r.policies[0].id).toBe('pol-b');
+    expect(events.some(e => e.level === 'warn' && e.message?.includes('embedding rank'))).toBe(true);
+  });
+  it('a topic vector of another length counts as no embedding: word overlap, with a WARN', () => {
+    const r = rankPolicyActionsByEmbedding(reg, 'licensing regime', [1, 0, 0], vec, 1);
+    expect(r.policies[0].id).toBe('pol-b');
+    expect(events.some(e => e.level === 'warn' && e.message?.includes('embedding rank'))).toBe(true);
+  });
+  it('WARNs and ranks a policy without a vector after the embedded ones', () => {
+    const partial = { 'pol-b': { vector: [1, 0] } };
+    const r = rankPolicyActionsByEmbedding(reg, 'retraining workers', [1, 0], partial, 2);
+    expect(r.policies[0].id).toBe('pol-b');
+    expect(r.policies[1].id).toBe('pol-a');
+    expect(events.some(e => e.level === 'warn')).toBe(true);
   });
 });

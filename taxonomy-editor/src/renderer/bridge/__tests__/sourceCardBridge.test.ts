@@ -33,7 +33,7 @@ describe('web-bridge getSourceCard (t/2402)', () => {
     const { api } = await import('../web-bridge');
     await expect(api.getSourceCard('doc 1/a')).resolves.toEqual(CARD);
     const [path, init] = resilientFetch.mock.calls[0];
-    expect(path).toBe('/api/source-card/doc%201%2Fa');
+    expect(path).toBe('/api/source-card?id=doc%201%2Fa'); // t/2836: an id with a slash goes as ?id=
     expect(init?.method ?? 'GET').toBe('GET');
   });
 

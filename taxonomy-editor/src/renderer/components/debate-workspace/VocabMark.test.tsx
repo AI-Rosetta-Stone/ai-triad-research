@@ -3,8 +3,9 @@
 
 // t/1605: a vocabulary mark opens a card with that perspective's definition and 'See other perspectives (N)'; the Vocabulary view focuses the term.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { VocabMark } from './VocabMark';
 import { VocabTermsView } from './VocabularyPanel';
@@ -41,7 +42,7 @@ const info = { key: 'k', text: 'safety', colloquial: 'safety', canonical: 'safet
 
 describe('VocabMark', () => {
   it('pins a card with the term, the camp line and that perspective\'s definition', async () => {
-    render(<VocabMark info={info} speakerPov="safetyist" onSeeOthers={vi.fn()} />);
+    renderWithTopic(<VocabMark info={info} speakerPov="safetyist" onSeeOthers={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'safety' }));
     const card = screen.getByRole('dialog', { name: 'safety' });
     expect(card).toHaveTextContent('As the Safetyist uses it');
@@ -51,7 +52,7 @@ describe('VocabMark', () => {
 
   it('See other perspectives (1) closes the card and asks for the Vocabulary view at this term', async () => {
     const onSeeOthers = vi.fn();
-    render(<VocabMark info={info} speakerPov="safetyist" onSeeOthers={onSeeOthers} />);
+    renderWithTopic(<VocabMark info={info} speakerPov="safetyist" onSeeOthers={onSeeOthers} />);
     await userEvent.click(screen.getByRole('button', { name: 'safety' }));
     await userEvent.click(screen.getByRole('button', { name: 'See other perspectives (1)' }));
     expect(onSeeOthers).toHaveBeenCalledWith('safety');
@@ -60,7 +61,7 @@ describe('VocabMark', () => {
 
   it('no button, and a muted line, when only one perspective defines the term', async () => {
     mockColloquial = [{ colloquial_term: 'safety', resolves_to: [{ standardized_term: 'safety (existential)', when: '', default_for_camp: 'safetyist' }] }];
-    render(<VocabMark info={info} speakerPov="safetyist" onSeeOthers={vi.fn()} />);
+    renderWithTopic(<VocabMark info={info} speakerPov="safetyist" onSeeOthers={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'safety' }));
     expect(screen.queryByRole('button', { name: /See other perspectives/ })).toBeNull();
     expect(screen.getByRole('dialog')).toHaveTextContent('Only the Safetyist defines this term here.');
@@ -68,7 +69,7 @@ describe('VocabMark', () => {
 
   it('a missing definition says so rather than showing nothing', async () => {
     mockStandardized = [];
-    render(<VocabMark info={info} speakerPov="safetyist" onSeeOthers={vi.fn()} />);
+    renderWithTopic(<VocabMark info={info} speakerPov="safetyist" onSeeOthers={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'safety' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('No definition in the dictionary.');
   });
@@ -77,7 +78,7 @@ describe('VocabMark', () => {
 describe('VocabTermsView focusTerm', () => {
   const resolutions = [{ colloquial: 'safety', canonical: 'safety (existential)', confidence: 'high' }];
   it('opens the requested term, focuses its row and announces the view', () => {
-    const { rerender } = render(<VocabTermsView resolutions={resolutions} speakerPov="safetyist" />);
+    const { rerender } = renderWithTopic(<VocabTermsView resolutions={resolutions} speakerPov="safetyist" />);
     expect(screen.queryByRole('status')).toBeNull();
     act(() => { rerender(<VocabTermsView resolutions={resolutions} speakerPov="safetyist" focusTerm={{ term: 'safety', nonce: 1 }} />); });
     const toggle = screen.getByRole('button', { name: /safety/ });
@@ -87,13 +88,13 @@ describe('VocabTermsView focusTerm', () => {
   });
   it('centres the requested row in its pane through scrollWithin (t/1663)', () => {
     vi.mocked(scrollWithin).mockClear();
-    render(<VocabTermsView resolutions={resolutions} speakerPov="safetyist" focusTerm={{ term: 'safety', nonce: 1 }} />);
+    renderWithTopic(<VocabTermsView resolutions={resolutions} speakerPov="safetyist" focusTerm={{ term: 'safety', nonce: 1 }} />);
     const row = document.querySelector('[data-vocab-key]');
     expect(row).not.toBeNull();
     expect(scrollWithin).toHaveBeenCalledWith(row, { block: 'center' });
   });
   it('a focus request present at mount (the view mounts after the flip) is honoured', () => {
-    render(<VocabTermsView resolutions={resolutions} speakerPov="safetyist" focusTerm={{ term: 'safety', nonce: 1 }} />);
+    renderWithTopic(<VocabTermsView resolutions={resolutions} speakerPov="safetyist" focusTerm={{ term: 'safety', nonce: 1 }} />);
     expect(screen.getByRole('button', { name: /safety/ })).toHaveAttribute('aria-expanded', 'true');
   });
 });

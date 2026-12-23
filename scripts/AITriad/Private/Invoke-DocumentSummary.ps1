@@ -783,6 +783,31 @@ function Invoke-FinalizeVerbatimGrounding {
     return [PSCustomObject]@{ Snapped = $VerbatimSnapped; Dropped = $VerbatimDropped; Interleaved = $VerbatimInterleaved; Quotes = $VerbatimQuotes }
 }
 
+function Invoke-SummaryGroundingGuards {
+    <#
+    .SYNOPSIS
+        The guards every summary passes before it is written, on both write paths (Finalize-Summary and Invoke-POVSummary, t/2926):
+        the camp-bridge filter (t/4742), then numeric grounding (t/375), then verbatim grounding (t/389). The order is pinned here.
+        With no snapshot text the last two cannot run: they WARN and report $null.
+    #>
+    param($SummaryObject, [string]$SnapshotText, [string]$ThisDocId, $PovTags)
+    # Drops, not flags, so what the two grounding guards see is what persists.
+    $Stats = @{ Trimmed = 0 }
+    $Dropped = Invoke-SummaryCampBridgeFilter -SummaryObject $SummaryObject -ThisDocId $ThisDocId -PovTags $PovTags -Stats $Stats
+    if ($Dropped -gt 0) { Write-Host "  │  camp-bridge: $Dropped key_point(s) dropped" -ForegroundColor DarkYellow }
+    $Numeric = Invoke-FinalizeNumericGrounding -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
+    $Verbatim = Invoke-FinalizeVerbatimGrounding -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
+    @{
+        CampBridgeDropped        = $Dropped
+        CampBridgeTrimmed        = [int]$Stats['Trimmed']
+        NumericUngroundedDropped = $Numeric
+        VerbatimSnapped          = $Verbatim.Snapped
+        VerbatimDropped          = $Verbatim.Dropped
+        VerbatimInterleaved      = $Verbatim.Interleaved
+        VerbatimQuotes           = $Verbatim.Quotes
+    }
+}
+
 function Get-FinalizeClaimsAndConcepts {
     # The summary's factual claims and unmapped concepts, each @() when absent or null.
     param($SummaryObject)
@@ -877,27 +902,17 @@ function Finalize-Summary {
     # Get-SummaryField, not $Doc.PovTags: some callers' $Doc hashtable fixtures carry no 'PovTags'
     # key at all, and dot-access on an absent hashtable key throws under StrictMode (t/4742).
     $DocPovTags = Get-SummaryField $Doc 'PovTags'
-    $CampBridgeStats = @{ Trimmed = 0 }
-    $CampBridgeDropped = Invoke-SummaryCampBridgeFilter -SummaryObject $SummaryObject -ThisDocId $ThisDocId -PovTags $DocPovTags -Stats $CampBridgeStats
-    $CampBridgeTrimmed = [int]$CampBridgeStats['Trimmed']
-    if ($CampBridgeDropped -gt 0) {
-        $TotalPoints -= $CampBridgeDropped
-        Write-Host "  │  camp-bridge: $CampBridgeDropped key_point(s) dropped" -ForegroundColor DarkYellow
-    }
-
-    # -- Numeric grounding (t/375): drop factual claims citing numbers the source text doesn't contain --
-    # Every path (single-shot, FIRE, chunked) reaches here. With no snapshot text the guard can't run;
-    # that is a fallback, so it WARNs and records null rather than a misleading 0.
     $SnapshotText = Get-FinalizeSnapshotText -SnapshotText $SnapshotText -Doc $Doc -ThisDocId $ThisDocId
-    $NumericUngroundedDropped = Invoke-FinalizeNumericGrounding -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
-
-    # -- Verbatim grounding (t/389): keep each key_point quote that is in the source text, as the model wrote it; drop the rest --
-    # Same fallback as the numeric guard: no snapshot text means no guard, and the counts stay null.
-    $VerbatimGrounding = Invoke-FinalizeVerbatimGrounding -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
-    $VerbatimSnapped = $VerbatimGrounding.Snapped
-    $VerbatimDropped = $VerbatimGrounding.Dropped
-    $VerbatimInterleaved = $VerbatimGrounding.Interleaved
-    $VerbatimQuotes = $VerbatimGrounding.Quotes
+    # The three grounding guards, shared with Invoke-POVSummary (t/2926), in one order.
+    $Guards = Invoke-SummaryGroundingGuards -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId -PovTags $DocPovTags
+    $CampBridgeDropped = $Guards.CampBridgeDropped
+    $CampBridgeTrimmed = $Guards.CampBridgeTrimmed
+    $TotalPoints -= $CampBridgeDropped
+    $NumericUngroundedDropped = $Guards.NumericUngroundedDropped
+    $VerbatimSnapped = $Guards.VerbatimSnapped
+    $VerbatimDropped = $Guards.VerbatimDropped
+    $VerbatimInterleaved = $Guards.VerbatimInterleaved
+    $VerbatimQuotes = $Guards.VerbatimQuotes
 
     $ClaimsAndConcepts = Get-FinalizeClaimsAndConcepts -SummaryObject $SummaryObject
     $FactualClaims = $ClaimsAndConcepts.FactualClaims

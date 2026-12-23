@@ -9,7 +9,7 @@ import { useMemo } from 'react';
 import { DebateTerm } from '../shared/DebateTerm';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import type { VocabMark as VocabMarkInfo } from '../../utils/vocabularyAnnotations';
-import { POV_COLOR_VAR } from './utils';
+import { useCampColor } from '../shared/campOptions';
 import './VocabularyPanel.css';
 import { buildDefLookup, buildDictLookup, splitSenses } from './vocabLookups';
 import type { DebateGlossaryEntry } from '@lib/debate/debateGlossary';
@@ -28,6 +28,7 @@ export function VocabMark({ info, speakerPov, onSeeOthers }: {
   /** Switch the statement to its Vocabulary view at this term. */
   onSeeOthers: (colloquial: string) => void;
 }) {
+  const campColor = useCampColor();
   const colloquialTerms = useDebateStore(s => s.vocabularyTerms?.colloquial);
   const standardizedTerms = useDebateStore(s => s.vocabularyTerms?.standardized);
   const { ownSense, otherCount, definition, camp } = useMemo(() => {
@@ -51,8 +52,8 @@ export function VocabMark({ info, speakerPov, onSeeOthers }: {
           <span
             className="vocab-card-dot"
             aria-hidden="true"
-            // eslint-disable-next-line local/no-inline-style -- camp colour from the POV_COLOR_VAR lookup at runtime
-            style={{ background: POV_COLOR_VAR[camp] ?? 'var(--text-muted)' }}
+            // eslint-disable-next-line local/no-inline-style -- camp colour from the topic's camps at runtime
+            style={{ background: campColor(camp) ?? 'var(--text-muted)' }}
           />
         )}
         As {who} uses it

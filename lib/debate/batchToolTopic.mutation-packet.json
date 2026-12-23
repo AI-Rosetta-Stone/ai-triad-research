@@ -1,0 +1,15 @@
+{
+  "id": "g2778-topicpackof",
+  "file": "lib/debate/batchToolTopic.ts",
+  "function": "topicPackOf",
+  "qname": "topicPackOf",
+  "startLine": 40,
+  "endLine": 53,
+  "cc": 6,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/2778",
+  "issue": 4,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/debate/batchToolTopic.test.ts"
+}

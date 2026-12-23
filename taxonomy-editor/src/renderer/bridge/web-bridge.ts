@@ -32,7 +32,7 @@ import { checkAnonymousSessionForModelSelection } from './anonymousSessionCheck'
 import { absolutePageAddress, pageAddress, pageTopic, wsAddress } from '../lib/siteAddress'; // t/678
 import { runOpEdCreate, cancelActiveOpEdRun, opedProgressBus } from './opedStream';
 import { readByokKeys, maskByokKey } from './byokKeys'; import { anonMintOutcome, anonSessionUnavailableResponse, type AnonMintOutcome } from './anonSession'; // t/467
-import { pickBrowserDocument, extractDocumentText } from './webDocumentUpload'; import { snapshotOrSignIn } from './sourceAccess'; // t/276, t/678
+import { pickBrowserDocument, extractDocumentText } from './webDocumentUpload'; import { snapshotOrSignIn, urlIdRequestPath } from './sourceAccess'; // t/276, t/678
 import { onQuotaMilestone } from '../hooks/useQuotaWarning'; import { shareChatRest, unshareChatRest } from './chatShare'; import { pacedAi, noteAiRpmHeaders } from './aiPacer'; // t/4922, t/972
 import { fetchAlignedItems } from './alignedItems'; // t/2513
 import { stripRestorePoint } from '@lib/debate/restorePoint'; // t/2473
@@ -755,7 +755,7 @@ const rawApi: AppAPI = {
   buildPolicySourceIndex: () => get('/api/policy-source-index'),
   getNodeSources: (nodeId) => get(`/api/node-source-index/${encodeURIComponent(nodeId)}`),
   // t/1423: REST route owned by TaxonomyServer (t/1427). GET, so the resilient reader retries it.
-  getDocumentEvidence: (docId, opts) => get(`/api/documents/${encodeURIComponent(docId)}/evidence${opts?.includeRejected ? '?includeRejected=1' : ''}`),
+  getDocumentEvidence: (docId, opts) => get(urlIdRequestPath('/api/documents', docId, '/evidence', opts?.includeRejected ? 'includeRejected=1' : '')),
   getCorpusSourceCount: () => get('/api/corpus/source-count'), // t/1217: anonymous-readable
 
   // Conflict CRUD
@@ -770,12 +770,12 @@ const rawApi: AppAPI = {
 
   // Summaries & Sources
   discoverSources: () => get('/api/sources'),
-  loadSummary: (docId) => get(`/api/summaries/${encodeURIComponent(docId)}`).catch(bridgeWarn('loadSummary failed', null)),
-  loadSnapshot: (sourceId) => snapshotOrSignIn(get(`/api/snapshots/${encodeURIComponent(sourceId)}`), bridgeWarn('loadSnapshot failed', null)), // t/678: sign-in refusal → prompt
+  loadSummary: (docId) => get(urlIdRequestPath('/api/summaries', docId)).catch(bridgeWarn('loadSummary failed', null)),
+  loadSnapshot: (sourceId) => snapshotOrSignIn(get(urlIdRequestPath('/api/snapshots', sourceId)), bridgeWarn('loadSnapshot failed', null)), // t/678: sign-in refusal → prompt
   // t/1513: the hosted server never fetches a user-supplied URL (HLD 2.6 option a): no Ollama server selection on the web build.
   listOllamaModels: async () => ({ models: [], error: 'Choosing an Ollama server is available in the desktop app only.' }),
-  getSourceCard: (docId) => get(`/api/source-card/${encodeURIComponent(docId)}`).then(r => r as SourceCardAnswer).catch((err: unknown) => { rethrowIfRateLimited(err); return bridgeWarn('getSourceCard failed', { available: false } as SourceCardAnswer)(err); }), // t/2402, t/2906
-  resolveSourceDocument: (docId) => get(`/api/source-documents/${encodeURIComponent(docId)}`).then(r => r as SourceDocumentResolution).catch(bridgeWarn('resolveSourceDocument failed', { available: false, type: null })),
+  getSourceCard: (docId) => get(urlIdRequestPath('/api/source-card', docId)).then(r => r as SourceCardAnswer).catch((err: unknown) => { rethrowIfRateLimited(err); return bridgeWarn('getSourceCard failed', { available: false } as SourceCardAnswer)(err); }), // t/2402, t/2906
+  resolveSourceDocument: (docId) => get(urlIdRequestPath('/api/source-documents', docId)).then(r => r as SourceDocumentResolution).catch(bridgeWarn('resolveSourceDocument failed', { available: false, type: null })),
 
   // Data management
   isDataAvailable: () => get('/api/data/available'),

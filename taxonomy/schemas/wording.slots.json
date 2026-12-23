@@ -90,7 +90,7 @@
       "kind": "byKey",
       "keys": "camps",
       "promptInput": true,
-      "ifAbsent": "omit"
+      "ifAbsent": "derived"
     },
     {
       "id": "steelmanVocabulary",

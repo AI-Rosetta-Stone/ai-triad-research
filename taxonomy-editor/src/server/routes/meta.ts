@@ -153,7 +153,11 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
 
   get('/healthz', async (_req, res) => {
     const dataRoot = fileIO.getDataRootPath();
-    const dataAvailable = await fileIO.isDataAvailable();
+    let dataAvailable = false;
+    try { dataAvailable = await fileIO.isDataAvailable(); } catch (err) {
+      // DeployAzure t/2875#31: with the default topic's manifest never read, finding the taxonomy directory throws (the layout slot's 503). A health probe answers 'unhealthy', never a 500.
+      log.server.warn({ component: 'healthz', err: String(err).slice(0, 200) }, 'the data check could not run; reporting unhealthy (t/2875)');
+    }
     if (dataAvailable) {
       // Reset the readiness-log throttle so a later re-failure (a flapping
       // replica: failed → healthy → failed) re-logs instead of being swallowed

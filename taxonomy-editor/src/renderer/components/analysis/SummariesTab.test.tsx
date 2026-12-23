@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { screen, waitFor, fireEvent } from '@testing-library/react';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 vi.mock('@bridge', () => ({
@@ -28,12 +29,12 @@ describe('SummariesTab (t/1025)', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   it('renders the source filter input', () => {
-    render(<SummariesTab />);
+    renderWithTopic(<SummariesTab />);
     expect(screen.getByPlaceholderText('Filter sources...')).toBeInTheDocument();
   });
 
   it('shows the empty state when no summarized sources exist', async () => {
-    render(<SummariesTab />);
+    renderWithTopic(<SummariesTab />);
     await waitFor(() => expect(screen.getByText('No sources with summaries found.')).toBeInTheDocument());
   });
 
@@ -43,7 +44,7 @@ describe('SummariesTab (t/1025)', () => {
       { id: 'src-1', title: null as unknown as string, authors: [], tags: [], datePublished: '', dateIngested: '', summarized: true },
       { id: 'src-2', title: null as unknown as string, authors: [], tags: [], datePublished: '', dateIngested: '', summarized: true },
     ]);
-    render(<SummariesTab />);
+    renderWithTopic(<SummariesTab />);
     await waitFor(() => expect(screen.queryByText('No sources with summaries found.')).toBeNull());
     expect(() => fireEvent.click(screen.getByText('Title'))).not.toThrow();
   });
@@ -52,7 +53,7 @@ describe('SummariesTab (t/1025)', () => {
     const kp = (verbatim: string | string[] | undefined) => ({
       stance: 'neutral', taxonomy_node_id: null, category: 'Beliefs', point: 'A point', verbatim, pov: 'accelerationist',
     });
-    const renderView = (verbatim: string | string[] | undefined) => render(
+    const renderView = (verbatim: string | string[] | undefined) => renderWithTopic(
       <SummaryContentView
         viewMode="key-points" keyPoints={[kp(verbatim)]} summary={{ key_points: [] } as never}
         summariesFlag={false} snapshot={null} snapshotLoading={false} snapshotSignIn={false}

@@ -9,6 +9,7 @@ import { resolveModel, loadModelRegistry, withOverlayBaseUrl } from './registry.
 import { withRetry, type RetryConfig, CLI_RETRY_CONFIG } from './retry.js';
 import { callProvider } from './client.js';
 import type { UsageConfig, UsageRegistry } from './usageTypes.js';
+import type { UsageTopic } from './usagePlaceholders.js';
 import { renderTemplate, loadUsageRegistry } from './usageTypes.js';
 
 export interface UsageCallDeps {
@@ -17,24 +18,27 @@ export interface UsageCallDeps {
   resolveApiKey: (backend: string) => string | Promise<string>;
   onUsage?: (backend: string, model: string, latencyMs: number, usage?: TokenUsage) => void;
   retryConfig?: RetryConfig;
+  /** The active topic, which fills the camp and domain placeholders of the usages (t/2769). Absent: the built-in AI topic. */
+  topic?: UsageTopic;
 }
 
-let _cachedUsageRegistry: UsageRegistry | null = null;
+// Keyed by topic id ('' = none given): the placeholders are filled at load, so each topic has its own registry.
+const _cachedUsageRegistries = new Map<string, UsageRegistry>();
 let _cachedModelRegistry: ModelRegistry | null = null;
 let _cachedRepoRoot: string | null = null;
 
-function getOrLoadRegistries(repoRoot: string): { usages: UsageRegistry; models: ModelRegistry } {
-  if (_cachedUsageRegistry && _cachedModelRegistry && _cachedRepoRoot === repoRoot) {
-    return { usages: _cachedUsageRegistry, models: _cachedModelRegistry };
-  }
-  _cachedUsageRegistry = loadUsageRegistry(repoRoot);
-  _cachedModelRegistry = loadModelRegistry(repoRoot);
+function getOrLoadRegistries(repoRoot: string, topic?: UsageTopic): { usages: UsageRegistry; models: ModelRegistry } {
+  if (_cachedRepoRoot !== repoRoot) clearUsageRegistryCache();
+  const key = topic?.id ?? '';
+  const usages = _cachedUsageRegistries.get(key) ?? loadUsageRegistry(repoRoot, { topic });
+  _cachedModelRegistry ??= loadModelRegistry(repoRoot);
+  _cachedUsageRegistries.set(key, usages);
   _cachedRepoRoot = repoRoot;
-  return { usages: _cachedUsageRegistry, models: _cachedModelRegistry };
+  return { usages, models: _cachedModelRegistry };
 }
 
 export function clearUsageRegistryCache(): void {
-  _cachedUsageRegistry = null;
+  _cachedUsageRegistries.clear();
   _cachedModelRegistry = null;
   _cachedRepoRoot = null;
 }
@@ -73,7 +77,7 @@ export async function callByUsage(
   deps: UsageCallDeps,
   overrides?: Partial<UsageConfig>,
 ): Promise<ProviderResult> {
-  const { usages, models } = getOrLoadRegistries(deps.repoRoot);
+  const { usages, models } = getOrLoadRegistries(deps.repoRoot, deps.topic);
   const baseConfig = usages[usageId];
   if (!baseConfig) {
     const available = Object.keys(usages);

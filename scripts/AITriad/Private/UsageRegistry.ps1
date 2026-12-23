@@ -111,7 +111,11 @@ function Get-UsageConfig {
         [ValidateNotNullOrEmpty()]
         [string]$UsageId,
 
-        [object]$Registry
+        [object]$Registry,
+
+        # The topic's manifest (default: the AI pack's context, Get-AITriadTopicContext) and its campWorldview wording slot, for the placeholders (t/2768).
+        [System.Collections.IDictionary]$Manifest,
+        [System.Collections.IDictionary]$CampWorldview
     )
     Set-StrictMode -Version Latest
 
@@ -166,7 +170,21 @@ function Get-UsageConfig {
             $merged[$prop.Name] = $prop.Value
         }
     }
-    return $merged
+    # t/2768: the camp tokens and the schema's $perCamp / $campKeys come from the topic's manifest (the AI pack's three camps give back today's entry byte for byte).
+    if (-not $Manifest) {
+        $context = Get-AITriadTopicContext
+        $Manifest = $context.Manifest
+        if (Test-UsageTopicToken -Config $merged) {
+            # An invalid topic.json gives the built-in AI pack's manifest: a camp usage must not be filled from another topic's camps.
+            if (-not $context.IsValid) {
+                throw (New-ActionableError -PassThru -Goal "Resolve usage '$UsageId' for the active topic" `
+                    -Problem "The topic pack is not valid: $($context.ValidityProblem)" -Location 'Get-UsageConfig' `
+                    -NextSteps @("Fix topic.json in the data root, then check it with Test-TopicManifest"))
+            }
+            if (-not $CampWorldview) { $CampWorldview = Get-UsagePackCampWorldview -Manifest $Manifest -PackRoot $context.PackRoot }
+        }
+    }
+    return (Resolve-UsagePlaceholder -Config $merged -Manifest $Manifest -CampWorldview $CampWorldview)
 }
 
 function Convert-UsageTemplate {
@@ -225,4 +243,161 @@ function Convert-UsageTemplate {
         $name = $m.Groups[1].Value
         return [string]$Values[$name]
     })
+}
+
+# ── Placeholders from the topic (t/2756 contract, t/2768 reader) ─────────────────────────────────────────────────────────────────────────────────
+# ai-usages.json carries {{camps.*}} / {{domainPhrase*}} tokens in systemMessage and $perCamp / $campKeys in a responseSchema instead of the AI camps. The reference
+# resolver is tests/fixtures/ai-usages/resolve-reference.mjs and the byte-equal target is tests/fixtures/ai-usages/ai-topic-golden.json; this is its PowerShell twin.
+# Only tokens starting {{camps. or {{domainPhrase are resolved (an unknown one of those is an error); every other {{name}} is a runtime variable and is left alone.
+
+# The built-in AI topic's per-camp worldview phrases, used when its pack has no campWorldview slot (Shared Lib's BUILTIN_AI_CAMP_WORLDVIEW). Pinned to the golden by a test.
+$script:BuiltinAiCampWorldview = [ordered]@{
+    accelerationist = 'capability growth, scaling, transformative upside'
+    safetyist       = 'alignment, catastrophic/existential risk, deployment caution'
+    skeptic         = 'immediate harms, institutional capture, labor/bias, accountability'
+}
+
+function ConvertTo-UsageCountWord {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][int]$Count)
+    $Words = 'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'
+    if ($Count -ge 0 -and $Count -lt $Words.Count) { $Words[$Count] } else { [string]$Count }
+}
+
+function Get-UsageCampWorldviewText {
+    # ` (key: text; key: text; ...)` for the topic: the pack's slot, else (non-AI) the camps' manifest descriptions with one WARN, else (the built-in AI topic) the built-in text.
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Manifest,
+        [System.Collections.IDictionary]$CampWorldview,
+        [string]$BuiltinTopicId = 'ai-policy'
+    )
+    $TopicId = [string]$Manifest['topic']['id']
+    $Camps = @($Manifest['camps'])
+    $Pairs = [System.Collections.Generic.List[object]]::new()
+    $Source = if ($CampWorldview) { 'slot' } elseif ($TopicId -ceq $BuiltinTopicId) { 'builtin' } else { 'descriptions' }
+    if ($Source -eq 'descriptions') { Write-Warning "campWorldview absent for ${TopicId}; camp descriptions used" }
+    foreach ($C in $Camps) {
+        $Key = [string]$C['key']
+        $Text = switch ($Source) {
+            'slot'         { if ($CampWorldview.Contains($Key)) { $CampWorldview[$Key] } else { $null } }
+            'builtin'      { if ($script:BuiltinAiCampWorldview.Contains($Key)) { $script:BuiltinAiCampWorldview[$Key] } else { $null } }
+            'descriptions' { if ($C.Contains('description')) { $C['description'] } else { $null } }
+        }
+        if ($Text -isnot [string] -or [string]::IsNullOrWhiteSpace($Text)) {
+            throw (New-ActionableError -PassThru -Goal 'Resolve {{camps.worldviews}} in a usage' `
+                -Problem "Camp '$Key' of topic $TopicId has neither campWorldview text nor a description." -Location 'Get-UsageCampWorldviewText' `
+                -NextSteps @("Add '$Key' to the pack's campWorldview wording slot", "Or give the camp a description in topic.json"))
+        }
+        $Pairs.Add("${Key}: $Text")
+    }
+    " ($($Pairs -join '; '))"
+}
+
+function Test-UsageTopicToken {
+    # Does this usage take anything from the topic (a {{camps.*}} / {{domainPhrase*}} token, or $perCamp / $campKeys)?
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][hashtable]$Config)
+    if ($Config.ContainsKey('systemMessage') -and ([string]$Config['systemMessage']) -match '\{\{\s*(camps\.|domainPhrase)') { return $true }
+    $Config.ContainsKey('responseSchema') -and $null -ne $Config['responseSchema'] -and (ConvertTo-Json $Config['responseSchema'] -Depth 30) -match '\$(perCamp|campKeys)'
+}
+
+function Get-UsagePackCampWorldview {
+    # The pack's campWorldview wording slot (the file named by topic.framing.examples), or $null: no file, no slot, or a slot that does not cover every camp.
+    [CmdletBinding()]
+    [OutputType([System.Collections.IDictionary])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Manifest, [Parameter(Mandatory)][string]$PackRoot)
+    $Framing = $Manifest['topic']['framing']
+    if (-not ($Framing.Contains('examples') -and $Framing['examples'])) { return $null }
+    $Path = Join-Path $PackRoot ([string]$Framing['examples'])
+    try {
+        if (-not (Test-Path -LiteralPath $Path)) { Write-Warning "PACK_CONTENT_UNREADABLE kind=wording topic=$($Manifest['topic']['id']): wording file '$Path' is named by the manifest but absent"; return $null }
+        $Wording = Get-Content -Raw -LiteralPath $Path -Encoding utf8 | ConvertFrom-Json -AsHashtable -Depth 30
+    }
+    catch {
+        Write-Warning "PACK_CONTENT_UNREADABLE kind=wording topic=$($Manifest['topic']['id']): wording file '$Path' could not be read: $($_.Exception.Message)"
+        return $null
+    }
+    # The file is { wordingFormat, slots }, as the TypeScript reader takes it (lib/topic/wording.ts).
+    if ($Wording -isnot [System.Collections.IDictionary] -or -not $Wording.Contains('wordingFormat') -or $Wording['wordingFormat'] -ne 1 -or
+        -not $Wording.Contains('slots') -or $Wording['slots'] -isnot [System.Collections.IDictionary]) {
+        Write-Warning "PACK_CONTENT_UNREADABLE kind=wording topic=$($Manifest['topic']['id']): wording file '$Path' is not a wordingFormat 1 file with a 'slots' object"
+        return $null
+    }
+    if (-not $Wording['slots'].Contains('campWorldview')) { return $null }
+    $Slot = $Wording['slots']['campWorldview']
+    foreach ($C in @($Manifest['camps'])) {
+        if ($Slot -isnot [System.Collections.IDictionary] -or -not $Slot.Contains([string]$C['key']) -or $Slot[[string]$C['key']] -isnot [string] -or [string]::IsNullOrWhiteSpace($Slot[[string]$C['key']])) {
+            Write-Warning "wording slot 'campWorldview' of topic $($Manifest['topic']['id']) does not give text for every camp; ignored"
+            return $null
+        }
+    }
+    $Slot
+}
+
+function Resolve-UsageText {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowEmptyString()][string]$Text, [Parameter(Mandatory)][System.Collections.IDictionary]$Manifest, [System.Collections.IDictionary]$CampWorldview)
+    $Camps = @($Manifest['camps']); $Keys = @($Camps | ForEach-Object { [string]$_['key'] })
+    [regex]::Replace($Text, '\{\{((?:camps\.|domainPhrase)[^}|]*)((?:\|[a-z]+)*)\}\}', {
+        param($M)
+        $Name = $M.Groups[1].Value
+        $Out = switch ($Name) {
+            'camps.keys'       { $Keys -join ', ' }
+            'camps.count'      { ConvertTo-UsageCountWord -Count $Keys.Count }
+            'camps.count*3'    { ConvertTo-UsageCountWord -Count ($Keys.Count * 3) }
+            'camps.worldviews' { Get-UsageCampWorldviewText -Manifest $Manifest -CampWorldview $CampWorldview }
+            'domainPhrase'     { [string]$Manifest['topic']['framing']['domainPhrase'] }
+            default { throw (New-ActionableError -PassThru -Goal 'Resolve a usage placeholder' -Problem "Unknown token {{$Name}}" -Location 'Resolve-UsageText' -NextSteps @('Use one of camps.keys, camps.count, camps.count*3, camps.worldviews, domainPhrase')) }
+        }
+        $Filters = if ($M.Groups[2].Value) { $M.Groups[2].Value.Substring(1).Split('|') } else { @() }
+        foreach ($F in $Filters) {
+            if ($F -eq 'hyphen') { $Out = [regex]::Replace($Out, '\s+', '-') }
+            elseif ($F -eq 'indef') { $Out = "$(if ($Out -match '^[aeiouAEIOU]') { 'an' } else { 'a' }) $Out" }
+            else { throw (New-ActionableError -PassThru -Goal 'Resolve a usage placeholder' -Problem "Unknown filter '$F' on {{$Name}}" -Location 'Resolve-UsageText' -NextSteps @('Use the hyphen or indef filter')) }
+        }
+        $Out
+    })
+}
+
+function Resolve-UsageSchema {
+    # Expands "$perCamp" (one property per camp, in manifest order, at its position) and "$campKeys" (the camp keys, in place) in a responseSchema (a parsed JSON tree).
+    [CmdletBinding()]
+    param([AllowNull()]$Node, [Parameter(Mandatory)][string[]]$Keys)
+    if ($null -eq $Node -or $Node -is [string] -or $Node -is [ValueType]) { return $Node }
+    if ($Node -is [System.Collections.IList]) {
+        $Items = [System.Collections.Generic.List[object]]::new()
+        foreach ($V in $Node) { if ($V -is [string] -and $V -ceq '$campKeys') { foreach ($K in $Keys) { $Items.Add($K) } } else { $Items.Add((Resolve-UsageSchema -Node $V -Keys $Keys)) } }
+        return , $Items.ToArray()
+    }
+    $Out = [ordered]@{}
+    foreach ($P in $Node.PSObject.Properties) {
+        if ($P.Name -ceq 'properties' -and $P.Value -is [pscustomobject] -and $P.Value.PSObject.Properties['$perCamp']) {
+            $Props = [ordered]@{}
+            foreach ($Q in $P.Value.PSObject.Properties) {
+                if ($Q.Name -ceq '$perCamp') { foreach ($K in $Keys) { $Props[$K] = Resolve-UsageSchema -Node (ConvertFrom-Json (ConvertTo-Json $Q.Value -Depth 30)) -Keys $Keys } }
+                else { $Props[$Q.Name] = Resolve-UsageSchema -Node $Q.Value -Keys $Keys }
+            }
+            $Out[$P.Name] = [pscustomobject]$Props
+        } else { $Out[$P.Name] = Resolve-UsageSchema -Node $P.Value -Keys $Keys }
+    }
+    [pscustomobject]$Out
+}
+
+function Resolve-UsagePlaceholder {
+    # The resolved usage config: systemMessage tokens and the responseSchema's $perCamp / $campKeys expanded; everything else untouched.
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)][hashtable]$Config, [Parameter(Mandatory)][System.Collections.IDictionary]$Manifest, [System.Collections.IDictionary]$CampWorldview)
+    $Out = @{}; foreach ($K in $Config.Keys) { $Out[$K] = $Config[$K] }
+    if ($Out.ContainsKey('systemMessage') -and $Out['systemMessage'] -is [string]) { $Out['systemMessage'] = Resolve-UsageText -Text $Out['systemMessage'] -Manifest $Manifest -CampWorldview $CampWorldview }
+    if ($Out.ContainsKey('responseSchema') -and $null -ne $Out['responseSchema']) {
+        $Keys = [string[]]@(@($Manifest['camps']) | ForEach-Object { [string]$_['key'] })
+        $Out['responseSchema'] = Resolve-UsageSchema -Node $Out['responseSchema'] -Keys $Keys
+    }
+    $Out
 }

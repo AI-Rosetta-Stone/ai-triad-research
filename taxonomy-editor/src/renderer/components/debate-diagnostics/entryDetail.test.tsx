@@ -2,9 +2,10 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1849: the Diagnostics entry detail as a host-able component (the workspace's How (details) > Transcript row).
+import { renderWithTopic } from '../../topic/testing';
 import React from 'react';
 import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { DebateSession } from '../../types/debate';
 
@@ -58,7 +59,7 @@ beforeAll(async () => { await import('./EntryDetailHost'); }, 120000);
 
 const tabNames = (c: HTMLElement) => [...c.querySelectorAll('.edr-tab-bar > button')].map(b => b.textContent?.replace(/\(\d+\)|∅|⚠/g, '').trim());
 async function mount(ui: React.ReactElement) {
-  const r = render(ui);
+  const r = renderWithTopic(ui);
   await waitFor(() => expect(r.container.querySelector('.edr-root, [role="note"]')).not.toBeNull(), { timeout: 10000 });
   return r;
 }

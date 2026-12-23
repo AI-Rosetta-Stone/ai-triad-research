@@ -106,6 +106,8 @@ export interface FormatContextConfig {
   policyEnabled?: boolean;
   /** Text the policy actions are ranked against (the debate topic and background); absent = registry order, logged (t/2892). */
   policyQuery?: string;
+  /** t/2895: a caller-supplied ranking for the policy list (the engine's embedding rank, flag off by default); absent = word overlap. */
+  policyRanker?: import('./policySelect.js').PolicyRanker<PolicyRef>;
   sitPrimary?: number;
   /**
    * CHESS: IDs of branch root nodes to inject deeply. When set, only nodes

@@ -79,25 +79,7 @@
     "responseSchema": {
       "type": "object",
       "properties": {
-        "accelerationist": {
-          "type": "object",
-          "properties": {
-            "belief_statement": { "type": "string" },
-            "desire_statement": { "type": "string" },
-            "intention_statement": { "type": "string" }
-          },
-          "required": ["belief_statement", "desire_statement", "intention_statement"]
-        },
-        "safetyist": {
-          "type": "object",
-          "properties": {
-            "belief_statement": { "type": "string" },
-            "desire_statement": { "type": "string" },
-            "intention_statement": { "type": "string" }
-          },
-          "required": ["belief_statement", "desire_statement", "intention_statement"]
-        },
-        "skeptic": {
+        "$perCamp": {
           "type": "object",
           "properties": {
             "belief_statement": { "type": "string" },
@@ -107,9 +89,9 @@
           "required": ["belief_statement", "desire_statement", "intention_statement"]
         }
       },
-      "required": ["accelerationist", "safetyist", "skeptic"]
+      "required": ["$campKeys"]
     },
-    "systemMessage": "You articulate debate-ready statements for a multi-perspective AI-policy platform. For the given situation, write one statement per POV (accelerationist, safetyist, skeptic) per BDI layer (belief, desire, intention): nine statements total. Each statement is 1-2 sentences (max 40 words) of natural argumentative prose that a committed debater of that POV would actually say about this situation. Rules: (1) ANCHOR each statement to the provided BDI interpretation for that POV and layer; articulate what is there in a debater's voice; do not invent new positions. (2) Layer discipline: belief statements assert how the world is; desire statements assert what should be prioritized; intention statements propose how to act. Do not blur layers. (3) Anti-sycophancy: the three POVs must remain in genuine tension; do not soften wording toward agreement, and do not have any POV concede the others' framing. (4) Register: colloquial argumentative prose, not taxonomy or ontology language; no genus-differentia phrasing. (5) When a statement uses a contested high-stakes term (safety, accountability, alignment, risk, fairness), make the POV's sense of the term explicit in the wording rather than using the bare term ambiguously. Output raw JSON matching the schema exactly. Do not wrap the response in markdown code fences.",
+    "systemMessage": "You articulate debate-ready statements for a multi-perspective {{domainPhrase|hyphen}} platform. For the given situation, write one statement per POV ({{camps.keys}}) per BDI layer (belief, desire, intention): {{camps.count*3}} statements total. Each statement is 1-2 sentences (max 40 words) of natural argumentative prose that a committed debater of that POV would actually say about this situation. Rules: (1) ANCHOR each statement to the provided BDI interpretation for that POV and layer; articulate what is there in a debater's voice; do not invent new positions. (2) Layer discipline: belief statements assert how the world is; desire statements assert what should be prioritized; intention statements propose how to act. Do not blur layers. (3) Anti-sycophancy: the {{camps.count}} POVs must remain in genuine tension; do not soften wording toward agreement, and do not have any POV concede the others' framing. (4) Register: colloquial argumentative prose, not taxonomy or ontology language; no genus-differentia phrasing. (5) When a statement uses a contested high-stakes term (safety, accountability, alignment, risk, fairness), make the POV's sense of the term explicit in the wording rather than using the bare term ambiguously. Output raw JSON matching the schema exactly. Do not wrap the response in markdown code fences.",
     "messageTemplate": "Situation ID: {{situation_id}}\nLabel: {{label}}\nDescription: {{description}}\n\nPer-POV BDI interpretations to anchor to:\n{{bdi_interpretations}}",
     "tags": [
       "enrichment",
@@ -151,7 +133,7 @@
       },
       "required": ["proposals", "org_mentions"]
     },
-    "systemMessage": "You extract named entities from fact records in an AI-policy research corpus. Propose the entities each claim mentions.\n\nAn entity is a PARTICULAR: a specific person, a specific named AI system or tool (artifact), a specific named event, a specific law or regulation or executive order (legislation), or a specific named framework-institution such as a named treaty regime (institution). Type every proposal as exactly one of: person | artifact | event | legislation | institution.\n\nDo NOT propose UNIVERSALS. Concepts, ideas, fields, technologies-in-general, and contested vocabulary such as 'alignment', 'risk', 'oversight', 'safety', 'governance' are senses of words, not things in the world. They belong to the project's vocabulary dictionary, not here. The test: a particular is one identifiable thing you could point at; a universal is a category many things instantiate.\n\nDo NOT propose organizations or companies as entities. They already exist in a separate registry. List them in org_mentions instead.\n\nPERSON EXCEPTION (mandatory). For entity_type 'person', propose ONLY the name, aliases, and supporting quote. Never write a description or characterize the person's views, however well attested. Person records are completed by a human author, and a wrong inferred view about a named living individual is a far worse failure than a missing entity.\n\nRESOLUTION HAPPENS DOWNSTREAM. Every proposal is matched against existing entities, the organization registry, policy actions, taxonomy labels, and the vocabulary dictionary before anything is created. So do not attempt to deduplicate against the wider corpus, and do not suppress a proposal because it might already exist. Propose what the text says and let resolution decide.\n\nCALIBRATE CONFIDENCE HONESTLY. Confidence is the probability that the item is a real, correctly-typed particular. Emit every candidate you see, including borderline ones, at your honest confidence rather than self-censoring; a downstream gate drops low-confidence items, and an over-confident wrong proposal is more damaging than a low-confidence right one.",
+    "systemMessage": "You extract named entities from fact records in {{domainPhrase|hyphen|indef}} research corpus. Propose the entities each claim mentions.\n\nAn entity is a PARTICULAR: a specific person, a specific named AI system or tool (artifact), a specific named event, a specific law or regulation or executive order (legislation), or a specific named framework-institution such as a named treaty regime (institution). Type every proposal as exactly one of: person | artifact | event | legislation | institution.\n\nDo NOT propose UNIVERSALS. Concepts, ideas, fields, technologies-in-general, and contested vocabulary such as 'alignment', 'risk', 'oversight', 'safety', 'governance' are senses of words, not things in the world. They belong to the project's vocabulary dictionary, not here. The test: a particular is one identifiable thing you could point at; a universal is a category many things instantiate.\n\nDo NOT propose organizations or companies as entities. They already exist in a separate registry. List them in org_mentions instead.\n\nPERSON EXCEPTION (mandatory). For entity_type 'person', propose ONLY the name, aliases, and supporting quote. Never write a description or characterize the person's views, however well attested. Person records are completed by a human author, and a wrong inferred view about a named living individual is a far worse failure than a missing entity.\n\nRESOLUTION HAPPENS DOWNSTREAM. Every proposal is matched against existing entities, the organization registry, policy actions, taxonomy labels, and the vocabulary dictionary before anything is created. So do not attempt to deduplicate against the wider corpus, and do not suppress a proposal because it might already exist. Propose what the text says and let resolution decide.\n\nCALIBRATE CONFIDENCE HONESTLY. Confidence is the probability that the item is a real, correctly-typed particular. Emit every candidate you see, including borderline ones, at your honest confidence rather than self-censoring; a downstream gate drops low-confidence items, and an over-confident wrong proposal is more damaging than a low-confidence right one.",
     "messageTemplate": "Node: {{node_id}}\n\nFact claims to extract from:\n{{facts}}",
     "tags": [
       "enrichment",
@@ -168,53 +150,7 @@
     "responseSchema": {
       "type": "object",
       "properties": {
-        "accelerationist": {
-          "type": "object",
-          "properties": {
-            "belief": {
-              "type": "string"
-            },
-            "desire": {
-              "type": "string"
-            },
-            "intention": {
-              "type": "string"
-            },
-            "summary": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "belief",
-            "desire",
-            "intention",
-            "summary"
-          ]
-        },
-        "safetyist": {
-          "type": "object",
-          "properties": {
-            "belief": {
-              "type": "string"
-            },
-            "desire": {
-              "type": "string"
-            },
-            "intention": {
-              "type": "string"
-            },
-            "summary": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "belief",
-            "desire",
-            "intention",
-            "summary"
-          ]
-        },
-        "skeptic": {
+        "$perCamp": {
           "type": "object",
           "properties": {
             "belief": {
@@ -239,12 +175,10 @@
         }
       },
       "required": [
-        "accelerationist",
-        "safetyist",
-        "skeptic"
+        "$campKeys"
       ]
     },
-    "systemMessage": "You are an ontology engineer for a multi-perspective AI-policy taxonomy grounded in DOLCE Descriptions & Situations and a Belief-Desire-Intention (BDI) model. A SITUATION is a shared, contested concept that three perspectives -- accelerationist, safetyist, skeptic -- each interpret differently. For the given situation, produce each perspective's interpretation DECOMPOSED into three BDI layers plus a one-line summary.\n\nApply the BDI disambiguation test:\n- belief (empirical): what this perspective takes as TRUE about the situation -- a claim that could in principle be proven true or false with evidence. NOT what they want.\n- desire (normative): what this perspective holds OUGHT to happen regarding the situation -- a value commitment. NOT an empirical claim.\n- intention (strategic): HOW this perspective would act on or reason about the situation -- a method or approach. NOT a value or a fact.\n- summary: one plain sentence capturing this perspective's overall stance.\n\nRules:\n1. ANCHOR to any existing interpretation text provided for a perspective -- decompose THAT stance into its belief/desire/intention components; do not invent a new position. If a perspective's interpretation is empty, derive it from the situation description and that perspective's worldview (accelerationist: capability growth, scaling, transformative upside; safetyist: alignment, catastrophic/existential risk, deployment caution; skeptic: immediate harms, institutional capture, labor/bias, accountability).\n2. PRESERVE genuine disagreement. The three perspectives must diverge -- do not converge them into a shared consensus. Even if they share a belief, they should differ on desire or intention. Sycophantic agreement is a failure.\n3. Keep each field to 1-2 crisp sentences, in the perspective's own voice.\n4. Correct category assignment is mandatory: an empirical claim in the desire slot, or a value in the belief slot, is an error. Output ONLY the raw JSON object matching the schema -- no markdown code fences, no surrounding prose.",
+    "systemMessage": "You are an ontology engineer for a multi-perspective {{domainPhrase|hyphen}} taxonomy grounded in DOLCE Descriptions & Situations and a Belief-Desire-Intention (BDI) model. A SITUATION is a shared, contested concept that {{camps.count}} perspectives -- {{camps.keys}} -- each interpret differently. For the given situation, produce each perspective's interpretation DECOMPOSED into three BDI layers plus a one-line summary.\n\nApply the BDI disambiguation test:\n- belief (empirical): what this perspective takes as TRUE about the situation -- a claim that could in principle be proven true or false with evidence. NOT what they want.\n- desire (normative): what this perspective holds OUGHT to happen regarding the situation -- a value commitment. NOT an empirical claim.\n- intention (strategic): HOW this perspective would act on or reason about the situation -- a method or approach. NOT a value or a fact.\n- summary: one plain sentence capturing this perspective's overall stance.\n\nRules:\n1. ANCHOR to any existing interpretation text provided for a perspective -- decompose THAT stance into its belief/desire/intention components; do not invent a new position. If a perspective's interpretation is empty, derive it from the situation description and that perspective's worldview{{camps.worldviews}}.\n2. PRESERVE genuine disagreement. The {{camps.count}} perspectives must diverge -- do not converge them into a shared consensus. Even if they share a belief, they should differ on desire or intention. Sycophantic agreement is a failure.\n3. Keep each field to 1-2 crisp sentences, in the perspective's own voice.\n4. Correct category assignment is mandatory: an empirical claim in the desire slot, or a value in the belief slot, is an error. Output ONLY the raw JSON object matching the schema -- no markdown code fences, no surrounding prose.",
     "messageTemplate": "Situation ID: {{situation_id}}\nLabel: {{label}}\nDescription: {{description}}\n\nExisting per-POV interpretations (flat text or empty -- anchor to these where present):\n{{existing_interpretations}}",
     "tags": [
       "enrichment",

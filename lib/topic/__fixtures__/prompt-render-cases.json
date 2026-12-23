@@ -309,6 +309,24 @@
       "name": "a byKey value that is not text renders empty in a CAMP:slot",
       "template": "{{EACH_CAMP:begin:comma}}[{{CAMP:slot:listed}}]{{EACH_CAMP:end}}",
       "expected": "[], [text], []"
+    },
+    {
+      "name": "U+E000 in a topic name is refused",
+      "context": { "name": "n\uE000" },
+      "template": "plain",
+      "errorCode": "template_reserved_character"
+    },
+    {
+      "name": "U+E000 in a camp description is refused",
+      "context": { "camps": [{ "key": "solar", "label": "Solar", "prefix": "sol", "description": "d\uE000" }] },
+      "template": "plain",
+      "errorCode": "template_reserved_character"
+    },
+    {
+      "name": "U+E000 in a nested wording value is refused",
+      "context": { "wording": { "voice": { "solar": ["a", "b\uE000"] } } },
+      "template": "plain",
+      "errorCode": "template_reserved_character"
     }
   ]
 }

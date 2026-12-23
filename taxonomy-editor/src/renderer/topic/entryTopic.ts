@@ -5,23 +5,27 @@
 // Another topic comes from its public answer, never from the built-in AI context. Every failure is a named error outcome, not a fallback.
 
 import { BUILTIN_AI_CONTEXT, createPageTopicContext, type TopicContext } from '@lib/topic/browser';
-import { getTopicManifest, type TopicManifestAnswer } from '../bridge/topicManifest';
+import { getTopicManifest, getTopicPageCopy, type TopicManifestAnswer } from '../bridge/topicManifest';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 export type EntryTopicError = 'unknown' | 'unavailable' | 'load';
 export type EntryTopic = { kind: 'ready'; context: TopicContext } | { kind: 'error'; error: EntryTopicError };
 type Loader = (id: string) => Promise<TopicManifestAnswer>;
+type CopyLoader = (id: string) => Promise<Record<string, unknown>>;
+type PageWording = NonNullable<Parameters<typeof createPageTopicContext>[2]>['wording'];
 
 // t/2794: an unknown key in the answer is ignored (the load goes on), and the ignoring is recorded, never silent.
 function warnIgnoredKeys(message: string): void {
   getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-entry', level: 'warn', message, error: { name: 'IgnoredTopicKeys', message } });
 }
 
-export async function resolveEntryTopic(topicId: string | null, load: Loader = getTopicManifest): Promise<EntryTopic> {
+export async function resolveEntryTopic(topicId: string | null, load: Loader = getTopicManifest, loadCopy: CopyLoader = getTopicPageCopy): Promise<EntryTopic> {
   if (topicId === null) return { kind: 'ready', context: BUILTIN_AI_CONTEXT };
   try {
+    // t/2930: after the manifest, the page-copy slots, one request each. A prefixed address of the default topic reads its copy from the app, as before.
     const answer = await load(topicId);
-    return { kind: 'ready', context: createPageTopicContext(topicId, answer.manifest, { warn: warnIgnoredKeys }) };
+    const wording = answer.isDefault ? undefined : await loadCopy(topicId) as PageWording;
+    return { kind: 'ready', context: createPageTopicContext(topicId, answer.manifest, { warn: warnIgnoredKeys, wording }) };
   } catch (err) {
     const code = (err as { code?: unknown })?.code;
     const e = err as Error;

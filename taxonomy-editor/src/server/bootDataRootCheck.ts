@@ -41,12 +41,15 @@ export function chooseBootDataRootCheck(registry: BootRegistryView): BootDataRoo
 }
 
 export interface BootDataRootDeps {
-  validateLegacy: () => Promise<void>;
+  /** The legacy check (the process-wide backend). Handed the default entry when it names a repo, so it is checked by that pack's manifest when its `derived` is optional (t/2875 step 8); nothing for a derived list. */
+  validateLegacy: (topic?: SiteTopic) => Promise<void>;
   validateTopic: (topic: SiteTopic) => Promise<void>;
   /** The process-wide repository (GITHUB_REPO), compared with a default topic's listed `repo`. */
   processRepo: string | undefined;
   /** The process data root (`getDataRoot()`): where every request for the DEFAULT topic is read from (topicContextResolver). */
   processDataRoot: string;
+  /** The process-wide storage mode (STORAGE_MODE): 'github-api' reads the default topic from GITHUB_REPO, anything else from the data root. */
+  storageMode: string;
 }
 
 /** Two `owner/name` repository names are the same repository (GitHub compares them without case). Unset or blank is never the same. */
@@ -61,31 +64,51 @@ function sameRoot(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
+const refuse = (problem: string, nextSteps: string[]): ActionableError => new ActionableError({
+  goal: 'Check the default topic data root at boot', problem, location: 'server/bootDataRootCheck.ts → assertBootConfig', nextSteps,
+});
+
+/**
+ * The CONFIGURATION refusals of an explicit list (t/2875 step 7, PA t/2875#34), decided from the settings alone, so server.ts runs them BEFORE the default context is read
+ * (not after its 180 s budget). The default topic is served through the process backend, so the entry must describe that backend:
+ *   - github-api process: the entry must name `repo`, equal to GITHUB_REPO (an entry without one was checked on the mount while every request read the repository);
+ *   - filesystem process: the entry must name no `repo`, and its `dataRoot` must be the process data root (t/2824).
+ * A derived one-topic list is unaffected.
+ */
+export function assertBootConfig(registry: BootRegistryView, deps: Pick<BootDataRootDeps, 'processRepo' | 'processDataRoot' | 'storageMode'>): void {
+  if (registry.derived) return;
+  const topic = registry.list.topics.find((t) => t.id === registry.defaultId);
+  if (topic === undefined) return; // chooseBootDataRootCheck refuses it
+  if (deps.storageMode === 'github-api') {
+    if (topic.repo === undefined) {
+      throw refuse(
+        `the default topic '${topic.id}' names no repo, but on this github-api process it is read from the process-wide repository (GITHUB_REPO='${deps.processRepo ?? 'not set'}')`,
+        ['Add `repo` to the default entry of SITE_TOPICS, equal to GITHUB_REPO']);
+    }
+    if (!sameRepo(topic.repo, deps.processRepo)) {
+      throw refuse(
+        `the default topic lists repo '${topic.repo}' but the process-wide repository (GITHUB_REPO) is '${deps.processRepo ?? 'not set'}'; the site would serve the process-wide repository under the listed topic`,
+        ['Make the repo of the default topic the same as GITHUB_REPO', 'Or wait for per-topic github-api storage (t/2161, t/2173)']);
+    }
+    return;
+  }
+  if (topic.repo !== undefined) {
+    throw refuse(
+      `the default topic '${topic.id}' names repo '${topic.repo}' but this process-wide storage is '${deps.storageMode}', not github-api`,
+      ['Remove `repo` from the default entry, or run the process with STORAGE_MODE=github-api']);
+  }
+  // t/2824: the default topic is SERVED from the process data root, so the list must name that same directory or the site turns ready on one and serves the other.
+  if (!sameRoot(topic.dataRoot, deps.processDataRoot)) {
+    throw refuse(
+      `the default topic '${topic.id}' lists dataRoot '${topic.dataRoot}' but the process data root (AI_TRIAD_DATA_ROOT) is '${deps.processDataRoot}'; the site would serve the process data root under the listed topic's id`,
+      ['Make the dataRoot of the default topic the same directory as the process data root (AI_TRIAD_DATA_ROOT)', 'Or make another topic the default']);
+  }
+}
+
 /** The boot validation, run once; resolves when the chosen check passes and rejects with its error. */
-export function runBootDataRootCheck(registry: BootRegistryView, deps: BootDataRootDeps): Promise<void> {
+export async function runBootDataRootCheck(registry: BootRegistryView, deps: BootDataRootDeps): Promise<void> {
   const choice = chooseBootDataRootCheck(registry);
-  if (choice.kind === 'topic') {
-    // t/2824: the default topic is SERVED from the process data root, so the list must name that same directory or the site turns ready on one and serves the other.
-    if (!sameRoot(choice.topic.dataRoot, deps.processDataRoot)) {
-      return Promise.reject(new ActionableError({
-        goal: 'Check the default topic data root at boot',
-        problem: `the default topic '${choice.topic.id}' lists dataRoot '${choice.topic.dataRoot}' but the process data root (AI_TRIAD_DATA_ROOT) is '${deps.processDataRoot}'; the site would serve the process data root under the listed topic's id`,
-        location: 'server/bootDataRootCheck.ts → runBootDataRootCheck',
-        nextSteps: ['Make the dataRoot of the default topic the same directory as the process data root (AI_TRIAD_DATA_ROOT)', 'Or make another topic the default'],
-      }));
-    }
-    return deps.validateTopic(choice.topic);
-  }
-  if (choice.reason === 'default-topic-repo') {
-    const listed = registry.list.topics.find((x) => x.id === registry.defaultId)?.repo;
-    if (!sameRepo(listed, deps.processRepo)) {
-      return Promise.reject(new ActionableError({
-        goal: 'Check the default topic data root at boot',
-        problem: `the default topic lists repo '${listed}' but the process-wide repository (GITHUB_REPO) is '${deps.processRepo ?? 'not set'}'; the site would serve the process-wide repository under the listed topic`,
-        location: 'server/bootDataRootCheck.ts → runBootDataRootCheck',
-        nextSteps: ['Make the repo of the default topic the same as GITHUB_REPO', 'Or wait for per-topic github-api storage (t/2161, t/2173)'],
-      }));
-    }
-  }
-  return deps.validateLegacy();
+  assertBootConfig(registry, deps);
+  if (choice.kind === 'topic') return deps.validateTopic(choice.topic);
+  return deps.validateLegacy(choice.reason === 'default-topic-repo' ? registry.list.topics.find((x) => x.id === registry.defaultId) : undefined);
 }

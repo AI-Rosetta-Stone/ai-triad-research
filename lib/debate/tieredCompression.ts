@@ -11,8 +11,11 @@ import type {
   SpeakerId,
   UnansweredClaimEntry,
 } from './types.js';
-import { POVER_INFO } from './types.js';
+
 import { isTerminalCruxState } from './cruxResolution.js';
+
+import { seatLabelFor } from './seatInfo.js';
+import type { CampSlice } from './campSlice.js';
 
 export interface TieredCompressionInput {
   transcript: TranscriptEntry[];
@@ -22,6 +25,8 @@ export interface TieredCompressionInput {
   cruxTracker?: TrackedCrux[];
   unansweredClaims?: { claim_id: string; text: string; speaker: string }[];
   existingSummaries: ContextSummary[];
+  /** The debate topic's camps (t/2880): seat labels come from them, never the AI table. */
+  camps: CampSlice;
 }
 
 const DEFAULT_RECENT_WINDOW = 8;
@@ -38,6 +43,7 @@ export function buildMediumTierSummary(
   nodes: ReadonlyArray<ArgumentNetworkNode>,
   edges: ReadonlyArray<ArgumentNetworkEdge>,
   commitments: Record<string, CommitmentStore>,
+  camps: CampSlice,
 ): string {
   const lines: string[] = [];
 
@@ -53,7 +59,7 @@ export function buildMediumTierSummary(
   }
 
   for (const [speaker, claims] of bySpeaker) {
-    const label = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label ?? speaker;
+    const label = seatLabelFor(camps, speaker);
     const topClaims = claims
       .sort((a, b) => (b.computed_strength ?? 0.5) - (a.computed_strength ?? 0.5))
       .slice(0, 5);
@@ -66,7 +72,7 @@ export function buildMediumTierSummary(
 
   // Commitments made during this window
   for (const [speaker, store] of Object.entries(commitments)) {
-    const label = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label ?? speaker;
+    const label = seatLabelFor(camps, speaker);
     const recentConcessions = store.conceded.slice(-3);
     if (recentConcessions.length > 0) {
       lines.push(`${label} conceded: ${recentConcessions.join('; ')}`);
@@ -97,6 +103,7 @@ export function buildDistantTierSummary(
   nodes: ReadonlyArray<ArgumentNetworkNode>,
   edges: ReadonlyArray<ArgumentNetworkEdge>,
   commitments: Record<string, CommitmentStore>,
+  camps: CampSlice,
   cruxTracker?: TrackedCrux[],
   unansweredClaims?: UnansweredClaimEntry[],
   transcript?: ReadonlyArray<TranscriptEntry>,
@@ -105,7 +112,7 @@ export function buildDistantTierSummary(
 
   // Concession summary
   for (const [speaker, store] of Object.entries(commitments)) {
-    const label = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label ?? speaker;
+    const label = seatLabelFor(camps, speaker);
     if (store.conceded.length > 0) {
       lines.push(`${label} has conceded ${store.conceded.length} point(s): ${store.conceded.slice(0, 5).join('; ')}${store.conceded.length > 5 ? ` (+${store.conceded.length - 5} more)` : ''}`);
     }
@@ -151,7 +158,7 @@ export function buildDistantTierSummary(
   if (topNodes.length > 0) {
     lines.push('Strongest surviving claims:');
     for (const n of topNodes) {
-      const label = POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label ?? n.speaker;
+      const label = seatLabelFor(camps, n.speaker);
       lines.push(`  - [${label}, ${n.computed_strength?.toFixed(2)}] ${n.text}`);
     }
   }
@@ -162,7 +169,7 @@ export function buildDistantTierSummary(
     if (stillOpen.length > 0) {
       lines.push(`Unanswered claims (${stillOpen.length}):`);
       for (const c of stillOpen.slice(0, 5)) {
-        const label = POVER_INFO[c.speaker as Exclude<SpeakerId, 'user'>]?.label ?? c.speaker;
+        const label = seatLabelFor(camps, c.speaker);
         lines.push(`  - [${label}] ${c.claim_text}`);
       }
       if (stillOpen.length > 5) lines.push(`  ... +${stillOpen.length - 5} more`);
@@ -185,8 +192,8 @@ export function buildDistantTierSummary(
       const src = nodes.find(n => n.id === e.source);
       const tgt = nodes.find(n => n.id === e.target);
       if (!src || !tgt) continue;
-      const srcLabel = POVER_INFO[src.speaker as Exclude<SpeakerId, 'user'>]?.label ?? src.speaker;
-      const tgtLabel = POVER_INFO[tgt.speaker as Exclude<SpeakerId, 'user'>]?.label ?? tgt.speaker;
+      const srcLabel = seatLabelFor(camps, src.speaker);
+      const tgtLabel = seatLabelFor(camps, tgt.speaker);
       const attackType = (e as { attack_type?: string }).attack_type ?? 'attacks';
       const warrant = (e as { warrant?: string }).warrant;
       lines.push(`  - ${srcLabel} ${attackType}s ${tgtLabel}: "${src.text.slice(0, 80)}..." → "${tgt.text.slice(0, 80)}..."${warrant ? ` (${warrant})` : ''}`);
@@ -249,7 +256,7 @@ export function buildTieredContext(input: TieredCompressionInput): {
   let mediumSummary: string | null = null;
   if (mediumEntries.length > 0) {
     mediumSummary = buildMediumTierSummary(
-      mediumEntries, input.nodes, input.edges, input.commitments,
+      mediumEntries, input.nodes, input.edges, input.commitments, input.camps,
     );
   }
 
@@ -258,7 +265,7 @@ export function buildTieredContext(input: TieredCompressionInput): {
   const distantEntries = filtered.slice(0, mediumStart);
   if (distantEntries.length > 0 || total > MEDIUM_WINDOW) {
     distantSummary = buildDistantTierSummary(
-      input.nodes, input.edges, input.commitments, input.cruxTracker,
+      input.nodes, input.edges, input.commitments, input.camps, input.cruxTracker,
       input.unansweredClaims as UnansweredClaimEntry[] | undefined, distantEntries,
     );
   }
@@ -277,10 +284,11 @@ export function formatTieredTranscript(
   nodes: ReadonlyArray<ArgumentNetworkNode>,
   edges: ReadonlyArray<ArgumentNetworkEdge>,
   commitments: Record<string, CommitmentStore>,
+  camps: CampSlice,
   cruxTracker?: TrackedCrux[],
 ): string {
   const tiered = buildTieredContext({
-    transcript, nodes, edges, commitments, cruxTracker,
+    transcript, nodes, edges, commitments, camps, cruxTracker,
     existingSummaries: contextSummaries,
   });
 
@@ -309,7 +317,7 @@ export function formatTieredTranscript(
   for (const e of recent) {
     const label = e.speaker === 'user' ? 'Moderator'
       : e.speaker === 'system' ? 'System'
-      : POVER_INFO[e.speaker as Exclude<SpeakerId, 'user'>]?.label || e.speaker;
+      : seatLabelFor(camps, e.speaker);
     const typeTag = e.type === 'question' ? ' [question]' : e.type === 'opening' ? ' [opening]' : '';
     const contentStr = typeof e.content === 'string' ? e.content : JSON.stringify(e.content);
     parts.push(`${label}${typeTag}: ${contentStr}`);

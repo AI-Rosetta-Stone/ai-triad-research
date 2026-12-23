@@ -8,6 +8,7 @@ import { POV_KEYS } from '@lib/debate/types';
 import { api } from '@bridge';
 import './FallacyPanel.css';
 import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { useCampColor } from '../shared/campOptions';
 
 const CATEGORY_LABELS: Record<string, string> = {
   informal: 'Informal',
@@ -51,13 +52,6 @@ function getNodesWithFallacy(fallacyKey: string): { id: string; label: string; p
   }
   return results;
 }
-
-const POV_COLOR: Record<string, string> = {
-  accelerationist: 'var(--color-acc)',
-  safetyist: 'var(--color-saf)',
-  skeptic: 'var(--color-skp)',
-  'situations': 'var(--color-sit)',
-};
 
 interface FallacyPanelProps {
   onSelectFallacy?: (key: string | null) => void;
@@ -202,6 +196,7 @@ export function FallacyPanel({ onSelectFallacy }: FallacyPanelProps) {
 
 /** Detail view for pane 2 when a fallacy is selected */
 export function FallacyDetailPanel({ fallacyKey, onSelectNode }: { fallacyKey: string | null; onSelectNode?: (nodeId: string, pov: string) => void }) {
+  const campColor = useCampColor();
   if (!fallacyKey) {
     return <div className="detail-panel-empty">Select a fallacy to view details</div>;
   }
@@ -257,7 +252,7 @@ export function FallacyDetailPanel({ fallacyKey, onSelectNode }: { fallacyKey: s
                   <span
                     className="fallacy-detail-node-pov"
                     /* eslint-disable-next-line local/no-inline-style -- dynamic: data-driven POV color */
-                    style={{ color: POV_COLOR[n.pov] || 'var(--text-muted)' }}
+                    style={{ color: campColor(n.pov) || 'var(--text-muted)' }}
                   >
                     {n.pov.slice(0, 3)}
                   </span>

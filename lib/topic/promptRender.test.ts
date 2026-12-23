@@ -13,7 +13,7 @@ import { renderPromptTemplate, type RenderContext, type RenderRegistryEntry } fr
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-interface Case { name: string; template: string; replacements?: Record<string, string>; expected?: string; errorCode?: string; warnings?: number }
+interface Case { name: string; template: string; replacements?: Record<string, string>; expected?: string; errorCode?: string; warnings?: number; context?: Partial<RenderContext> }
 const file = JSON.parse(readFileSync(path.join(HERE, '__fixtures__', 'prompt-render-cases.json'), 'utf8')) as {
   context: RenderContext; registry: Record<string, RenderRegistryEntry>; cases: Case[];
 };
@@ -27,9 +27,10 @@ describe('prompt renderer vectors (shared with PowerShell)', () => {
     const pester = path.join(HERE, '..', '..', 'tests', 'RosettaStone.PromptRender.Tests.ps1');
     if (existsSync(pester)) expect(readFileSync(pester, 'utf8')).toContain('prompt-render-cases.json');
   });
+  // A case's own `context` replaces the shared one key by key, as the Pester runner does (t/2826).
   for (const c of file.cases) {
     it(c.name, () => {
-      const run = (): ReturnType<typeof renderPromptTemplate> => renderPromptTemplate(c.template, { context: file.context, registry: file.registry, replacements: c.replacements, promptName: 'vector' });
+      const run = (): ReturnType<typeof renderPromptTemplate> => renderPromptTemplate(c.template, { context: { ...file.context, ...c.context }, registry: file.registry, replacements: c.replacements, promptName: 'vector' });
       if (c.errorCode) {
         let caught: unknown;
         try { run(); } catch (e) { caught = e; }

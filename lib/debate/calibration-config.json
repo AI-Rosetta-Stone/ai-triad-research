@@ -52,6 +52,7 @@
     "hard_cap": 200,
     "prior_claims_older_top_k": 5,
     "targeted_claims_max_chars": 1200,
+    "policy_rank_embedding_enabled": 0,
     "cite_shortlist_enabled": 0,
     "cite_shortlist_pov_nodes": 15,
     "cite_shortlist_situation_nodes": 12,

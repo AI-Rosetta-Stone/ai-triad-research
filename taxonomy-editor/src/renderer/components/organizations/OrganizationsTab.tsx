@@ -8,12 +8,7 @@ import { useResizablePanel } from '../../hooks/useResizablePanel';
 import { OrganizationDetail, OrgLogo } from './OrganizationDetail';
 import { DocLink } from '../shared/TheoryLink';
 import type { Organization, PovStance, PovAlignmentTier } from '../../bridge/types';
-
-const POV_COLORS: Record<string, string> = {
-  accelerationist: '#f97316',
-  safetyist: '#22c55e',
-  skeptic: '#a855f7',
-};
+import { useCampColor } from '../shared/campOptions';
 
 const TIER_TO_SCORE: Record<PovAlignmentTier, number> = {
   opposes: -1.0, leans_against: -0.5, mixed_or_silent: 0, leans_toward: 0.5, champions: 1.0,
@@ -24,6 +19,7 @@ const TYPE_OPTIONS = ['think_tank', 'advocacy', 'regulatory', 'academic', 'corpo
 const POV_OPTIONS = ['accelerationist', 'safetyist', 'skeptic'] as const;
 
 function PovDots({ alignment }: { alignment?: Organization['pov_alignment'] }) {
+  const campColor = useCampColor();
   if (!alignment) return null;
   return (
     <span className="orgs-tab-pov-dots">
@@ -31,7 +27,7 @@ function PovDots({ alignment }: { alignment?: Organization['pov_alignment'] }) {
         const stance = alignment[pov];
         if (!stance) return null;
         const score = tierScore(stance);
-        const color = POV_COLORS[pov] ?? 'var(--text-muted)';
+        const color = campColor(pov) ?? 'var(--text-muted)';
         return (
           <span
             key={pov}
@@ -47,6 +43,7 @@ function PovDots({ alignment }: { alignment?: Organization['pov_alignment'] }) {
 }
 
 export function OrganizationsTab() {
+  const campColor = useCampColor();
   const {
     organizations, selectedOrg, loading, error,
     searchQuery, filters,
@@ -124,9 +121,9 @@ export function OrganizationsTab() {
               className={`btn-xs orgs-tab-pov-btn${filters.pov === pov ? '' : ' btn-ghost'}`}
               // eslint-disable-next-line local/no-inline-style -- background/color/border depend on selected pov filter
               style={{
-                background: filters.pov === pov ? POV_COLORS[pov] : undefined,
-                color: filters.pov === pov ? '#000' : POV_COLORS[pov],
-                border: `1px solid ${POV_COLORS[pov]}`,
+                background: filters.pov === pov ? campColor(pov) : undefined,
+                color: filters.pov === pov ? 'var(--bg-primary)' : campColor(pov),
+                border: `1px solid ${campColor(pov)}`,
               }}
               onClick={() => setFilters({ ...filters, pov: filters.pov === pov ? undefined : pov })}
             >

@@ -68,3 +68,11 @@ Describe 'Expand-RSPromptTemplate refuses the reserved character U+E000 (t/2826)
         $Code | Should -Be 'template_reserved_character'
     }
 }
+
+Describe 'Expand-RSPromptTemplate names a context with no camps (t/2826 review)' -Tag 'unit' {
+    It 'refuses with a message that names camps, not a null-index error' {
+        InModuleScope RosettaStone {
+            { Expand-RSPromptTemplate -Text 'plain' -Context @{ name = 'X'; domainPhrase = 'x' } } | Should -Throw -ExpectedMessage "*no 'camps'*"
+        }
+    }
+}

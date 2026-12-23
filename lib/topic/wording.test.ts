@@ -316,8 +316,8 @@ describe('slots a prompt may read (t/2744#9)', () => {
 describe('the campWorldview slot (t/2912)', () => {
   const wordingOf = (slots: Record<string, unknown>) => ({ wordingFormat: 1, slots });
   const ok = { builder: 'a', steward: 'b', witness: 'c' };
-  it('is a prompt-input byKey slot over the manifest camps, omitted when absent', () => {
-    expect(WORDING_SLOTS.find((m) => m.id === 'campWorldview')).toMatchObject({ kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'omit' });
+  it('is a prompt-input byKey slot over the manifest camps, derived from the manifest when absent', () => {
+    expect(WORDING_SLOTS.find((m) => m.id === 'campWorldview')).toMatchObject({ kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived' });
     expect(WORDING_SLOTS.find((m) => m.id === 'campWorldview')).not.toHaveProperty('partial');
   });
   it('strict check: exactly the camp keys, text within the limit', () => {

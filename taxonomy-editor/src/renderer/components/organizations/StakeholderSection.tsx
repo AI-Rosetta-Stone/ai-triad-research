@@ -6,19 +6,15 @@ import './StakeholderSection.css';
 import { api } from '@bridge';
 import type { Organization, PovStance, PovAlignmentTier } from '../../bridge/types';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { useCampColor } from '../shared/campOptions';
 
 const TIER_TO_SCORE: Record<PovAlignmentTier, number> = {
   opposes: -1.0, leans_against: -0.5, mixed_or_silent: 0, leans_toward: 0.5, champions: 1.0,
 };
 function tierScore(stance: PovStance): number { return TIER_TO_SCORE[stance.tier] ?? 0; }
 
-const POV_COLORS: Record<string, string> = {
-  accelerationist: '#f97316',
-  safetyist: '#22c55e',
-  skeptic: '#a855f7',
-};
-
 function PovDots({ alignment }: { alignment?: Organization['pov_alignment'] }) {
+  const campColor = useCampColor();
   if (!alignment) return null;
   return (
     <span className="stakeholder-section-pov-dots">
@@ -26,7 +22,7 @@ function PovDots({ alignment }: { alignment?: Organization['pov_alignment'] }) {
         const stance = alignment[pov];
         if (!stance) return null;
         const score = tierScore(stance);
-        const color = POV_COLORS[pov] ?? 'var(--text-muted)';
+        const color = campColor(pov) ?? 'var(--text-muted)';
         return (
           <span
             key={pov}

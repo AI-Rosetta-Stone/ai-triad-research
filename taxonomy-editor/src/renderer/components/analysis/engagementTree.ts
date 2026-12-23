@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { campColorRef } from '../../topic/campColors';
+
 /**
  * Shared tree-traversal utilities for engagement analytics panels.
  * Consumed by EngagementDashboard (admin) and YourActivityPanel (self-view).
@@ -111,12 +113,8 @@ export function engagementTreeToTreeNode(tree: WireEngagementTree | null | undef
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-export const CAMP_COLORS: Record<string, string> = {
-  acc: 'var(--color-acc, #b84e13)',
-  saf: 'var(--color-saf, #2b5fad)',
-  skp: 'var(--color-skp, #7b4fa6)',
-  cc:  '#6b7280',
-};
+/** The colour of a camp by its node-id prefix, from the topic's colour token; cross-cutting is not a camp and keeps its grey. */
+export const campColorOfPrefix = (prefix: string): string => (prefix === 'cc' ? '#6b7280' : campColorRef(prefix));
 
 export const CAMP_LABELS: Record<string, string> = {
   acc: 'Accelerationist', saf: 'Safetyist', skp: 'Skeptic', cc: 'Cross-Cutting',

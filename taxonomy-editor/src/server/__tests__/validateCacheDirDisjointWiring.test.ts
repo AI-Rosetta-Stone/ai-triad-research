@@ -23,7 +23,7 @@ describe('t/4300 — server.ts calls validateCacheDirDisjoint() at boot', () => 
 
   it('calls fileIO.validateCacheDirDisjoint() at boot, after validateDataRoot', () => {
     // t/4760: validateDataRoot is started (not awaited) before listen, so match the call, not `await`.
-    const validateDataRootIdx = serverSrc.indexOf('fileIO.validateDataRoot()');
+    const validateDataRootIdx = serverSrc.indexOf('fileIO.validateDataRoot(') // t/2875 step 8: a default that names a repo passes its readiness context;
     const disjointIdx = serverSrc.indexOf('fileIO.validateCacheDirDisjoint()');
     expect(validateDataRootIdx).toBeGreaterThan(-1);
     expect(disjointIdx).toBeGreaterThan(validateDataRootIdx);

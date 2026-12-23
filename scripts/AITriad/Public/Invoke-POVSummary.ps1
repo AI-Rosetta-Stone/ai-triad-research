@@ -193,6 +193,10 @@ function Invoke-POVSummary {
     $unmappedConceptCount = $pipelineResult.UnmappedCount
     # Unknown cited node ids go to unmapped, as Finalize-Summary does on the document path (t/4430).
     $unmappedConceptCount = Invoke-POVSummaryNodeIdCheck -SummaryObject $summaryObject -UnmappedConceptCount $unmappedConceptCount
+    # The guards Finalize-Summary runs on the document path (t/2926): camp-bridge, numeric and verbatim grounding.
+    $povTags = if ($metadata.PSObject.Properties['pov_tags']) { @($metadata.pov_tags) } else { @() }
+    $guards = Invoke-SummaryGroundingGuards -SummaryObject $summaryObject -SnapshotText $snapshotText -ThisDocId $DocId -PovTags $povTags
+    if ($guards.NumericUngroundedDropped -gt 0) { $factualClaimCount -= $guards.NumericUngroundedDropped }
     $fireStats            = $pipelineResult.FireStats
     $usedFire             = $pipelineResult.UsedFire
 
@@ -213,7 +217,7 @@ function Invoke-POVSummary {
 
         $nodeCount = Get-POVSummaryTaxonomyNodeCount -TaxonomyJson $pipelineResult.TaxonomyJson
         $modelInfo = Get-POVSummaryModelInfo -Model $Model -Temperature $Temperature -UsedFire $usedFire -FireStats $fireStats `
-            -FullTaxonomy:$FullTaxonomy -TaxonomyNodeCount $nodeCount -MaxTokens (Get-SummaryField $pipelineResult 'MaxTokens')
+            -FullTaxonomy:$FullTaxonomy -TaxonomyNodeCount $nodeCount -MaxTokens (Get-SummaryField $pipelineResult 'MaxTokens') -Guards $guards
         Write-POVSummaryFile -Path $paths.SummaryFile -DocId $DocId -TaxonomyVersion $taxonomyVersion -ModelInfo $modelInfo `
             -SummaryObject $summaryObject -ContextRotObj $contextRot.Obj
 
