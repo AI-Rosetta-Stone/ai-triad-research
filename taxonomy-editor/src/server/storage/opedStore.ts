@@ -173,10 +173,10 @@ async function deleteExpiredAnonSet(at: OpedDir, setId: string, reason: 'read' |
   await unpublishOpedShare(setId).catch((err: unknown) => {
     log.server.warn({ err: String(err), setId }, 'expired anonymous op-ed: share revocation failed (best-effort; t/665)');
   });
-  await backend.deleteFile(setFile(at, setId)).catch((err: unknown) => {
+  await backend.deleteFile(setFile(at, setId), { intent: 'maintenance:anon-expiry', source: 'deleteExpiredAnonSet' }).catch((err: unknown) => {
     log.server.warn({ err: String(err), setId, reason }, 'expired anonymous op-ed: set delete failed; the next read or sweep retries (t/665)');
   });
-  await backend.deleteFile(inProgressFile(at, setId)).catch(() => { /* best-effort — .inprogress may not exist */ });
+  await backend.deleteFile(inProgressFile(at, setId), { intent: 'maintenance:anon-expiry', source: 'deleteExpiredAnonSet' }).catch(() => { /* best-effort — .inprogress may not exist */ });
   log.server.info({ setId, reason }, 'anonymous op-ed set removed: not opened by its owner within the retention window (t/665)');
   return true;
 }
@@ -330,7 +330,7 @@ export async function finalizeOpedSet(set: OpEdSet): Promise<void> {
   });
 
   // (c) Delete .inprogress — best-effort, never throws
-  void backend.deleteFile(inProgressFile(owner, set.set_id))
+  void backend.deleteFile(inProgressFile(owner, set.set_id), { intent: 'user-delete', source: 'finalizeOpedSet' })
     .catch((err) => { log.server.warn({ err, setId: set.set_id }, 'Oped-set .inprogress cleanup failed (best-effort)'); });
 }
 
@@ -343,11 +343,11 @@ export async function deleteOpedSet(setId: string): Promise<void> {
   await unpublishOpedShare(setId).catch((err) => {
     log.server.warn({ err, setId }, 'Oped-set share revocation failed (best-effort); continuing with delete');
   });
-  await backend.deleteFile(setFile(owner, setId));
+  await backend.deleteFile(setFile(owner, setId), { intent: 'user-delete', source: 'deleteOpedSet' });
   void removeFromOpedSetIndex(owner, setId).catch((err) => {
     log.server.warn({ err, setId }, 'Oped-set index removal failed (best-effort)');
   });
-  void backend.deleteFile(inProgressFile(owner, setId))
+  void backend.deleteFile(inProgressFile(owner, setId), { intent: 'user-delete', source: 'deleteOpedSet' })
     .catch(() => { /* best-effort — .inprogress may not exist */ });
 }
 
@@ -385,7 +385,7 @@ export async function sweepExpiredAnonOpedSets(
       const live = await dropExpiredAnonEntries(at, entries, now, 'sweep');
       if (live.length === entries.length) continue;
       setsDeleted += entries.length - live.length;
-      if (live.length === 0) await at.backend.deleteFile(at.join(OPED_INDEX_FILE));
+      if (live.length === 0) await at.backend.deleteFile(at.join(OPED_INDEX_FILE), { intent: 'maintenance:index-cleanup', source: 'sweepExpiredAnonOpedSets' });
       else await writeOpedSetIndex(at, live);
     } catch (err: unknown) {
       log.server.warn({ err: String(err) }, 'anonymous op-ed sweep: one visitor directory failed; continuing (t/665)');

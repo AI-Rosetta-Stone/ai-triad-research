@@ -11,6 +11,7 @@
  * listing is filtered: an entry that is not one plain path segment (an inner backend answering with another name, a `..`, a separator) is dropped with a WARN, never returned.
  */
 
+import type { DeleteOptions } from './deleteIntent.js';
 import { assertBlobNameInTopic, plainSegments } from './topicPaths.js';
 import { log } from '../logger.js';
 import type { TopicBlobKind } from './topicBlobKinds.js';
@@ -59,7 +60,7 @@ export class TopicContainedBackend implements StorageBackend {
     if (kept.length !== names.length) log.storage.warn({ kind: this.kind, topic: this.topicId, dropped: names.length - kept.length }, `topic backend listing of ${dirPath}: entries that are not plain path segments were dropped`);
     return kept;
   }
-  async deleteFile(filePath: string): Promise<void> { this.chk(filePath); return this.inner.deleteFile(filePath); }
+  async deleteFile(filePath: string, opts?: DeleteOptions): Promise<void> { this.chk(filePath); return this.inner.deleteFile(filePath, opts); }
   async fileExists(filePath: string, opts?: { ref?: string }): Promise<boolean> { this.chk(filePath); return this.inner.fileExists(filePath, noRef(opts)); }
   async readBinaryFile(filePath: string, opts?: { ref?: string }): Promise<Buffer | null> { this.chk(filePath); return this.inner.readBinaryFile(filePath, noRef(opts)); }
   async writeBinaryFile(filePath: string, content: Buffer, opts?: { ref?: string }): Promise<void> { this.chk(filePath); return this.inner.writeBinaryFile(filePath, content, noRef(opts)); }

@@ -251,7 +251,7 @@ describe('deleteInquiryResult (t/4892)', () => {
 
     expect(unpublishInquiryShare).toHaveBeenCalledWith('job-005');
     expect(deleteDebateSession).toHaveBeenCalledWith('debate-002');
-    expect(deleteInquiryJobRecord).toHaveBeenCalledWith('job-005');
+    expect(deleteInquiryJobRecord).toHaveBeenCalledWith('job-005', { intent: 'user-delete', source: 'deleteInquiryResult' });
   });
 
   it('delete skips deleteDebateSession if result has no debateId', async () => {

@@ -159,7 +159,7 @@ export async function deleteBriefExport(exportId: string): Promise<void> {
   if (isAnonymousUser()) return;
   const scope = exportsScope();
   const names: string[] = [...Object.values(BRIEF_ARTIFACTS), 'record.json'];
-  await Promise.all(names.map(n => scope.backend.deleteFile(exportFile(scope, exportId, n)).catch(() => { /* best-effort — file may be absent */ })));
+  await Promise.all(names.map(n => scope.backend.deleteFile(exportFile(scope, exportId, n), { intent: 'user-delete', source: 'deleteBriefExport' }).catch(() => { /* best-effort — file may be absent */ })));
   void removeFromIndex(exportId).catch((err) => {
     log.server.warn({ err, exportId }, 'Brief-export index removal failed (best-effort)');
   });

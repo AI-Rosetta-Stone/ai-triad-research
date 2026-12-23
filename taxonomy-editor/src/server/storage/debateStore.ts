@@ -263,7 +263,7 @@ async function deleteCliDebateSources(backend: StorageBackend, dir: string, id: 
   for (const scanDir of [dir, inDir(dir, 'cli-runs')]) {
     for (const f of (await backend.listDirectory(scanDir)).filter(isCliDebateSource)) {
       const content = await backend.readFile(inDir(scanDir, f));
-      if (content !== null && parsedId(content) === id) await backend.deleteFile(inDir(scanDir, f));
+      if (content !== null && parsedId(content) === id) await backend.deleteFile(inDir(scanDir, f), { intent: 'user-delete', source: 'deleteDebateSession' });
     }
   }
 }
@@ -869,18 +869,19 @@ export async function deleteDebateSession(id: string): Promise<void> {
   if (isAnonymousUser()) { const a = getAnonStore(); if (a) await a.store.deleteDebate(a.sessionId, id); return; }
   const { backend } = debatesScope();
   await deleteCliDebateSources(backend, getDebatesDir(), id);
-  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}.json`));
+  const by = { intent: 'user-delete', source: 'deleteDebateSession' } as const;
+  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}.json`), by);
   // t/4680: a session may have been stored under the inquiry-debate-* prefix
   // (excludeFromQuota or listedButExempt) — delete that path too; no-op if absent,
   // since deleteFile is itself a no-op for a missing file (StorageBackend contract).
-  await backend.deleteFile(quotaExemptDebatePath(id));
-  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}-glossary.json`)); // t/1528: the admin glossary goes with its debate
+  await backend.deleteFile(quotaExemptDebatePath(id), by);
+  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}-glossary.json`), by); // t/1528: the admin glossary goes with its debate
   // t/2993: the comments go with the debate too. The debate is already gone, so a failure here is reported and does not fail the delete.
-  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}-comments.json`)).catch((err: unknown) => {
+  await backend.deleteFile(inDir(getDebatesDir(), `debate-${id}-comments.json`), by).catch((err: unknown) => {
     log.server.warn({ err, debateId: id }, 'Debate deleted, but its comments file could not be deleted');
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', message: `Debate deleted, but its comments file could not be deleted: ${id}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
   });
-  await deleteLeadImages(backend, getDebatesDir(), id); // t/2248: the stored lead image goes with its debate (TL p/50#407)
+  await deleteLeadImages(backend, getDebatesDir(), id, by); // t/2248: the stored lead image goes with its debate (TL p/50#407)
   // removeFromDebateIndex matches purely by id, so it works for either prefix.
   void removeFromDebateIndex(id).catch((err) => { log.server.warn({ err, debateId: id }, 'Debate index removal failed (best-effort)'); });
 }
@@ -1077,5 +1078,5 @@ export async function deleteChatSession(id: string): Promise<void> {
   assertSafeId(id, 'chat id');
   if (isAnonymousUser()) { const a = getAnonStore(); if (a) await a.store.deleteChat(a.sessionId, id); return; }
   const { backend, dir } = chatsScope();
-  await backend.deleteFile(inDir(dir, `chat-${id}.json`));
+  await backend.deleteFile(inDir(dir, `chat-${id}.json`), { intent: 'user-delete', source: 'deleteChatSession' });
 }

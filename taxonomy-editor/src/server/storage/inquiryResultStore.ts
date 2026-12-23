@@ -233,12 +233,12 @@ export async function deleteInquiryResult(jobId: string): Promise<void> {
   }
 
   // (3) Delete job record (idempotent, best-effort)
-  await deleteInquiryJobRecord(jobId).catch((err) => {
+  await deleteInquiryJobRecord(jobId, { intent: 'user-delete', source: 'deleteInquiryResult' }).catch((err) => {
     log.server.warn({ err, jobId }, 'Inquiry job record delete failed (best-effort); continuing with delete');
   });
 
   // (4) Delete result file and remove from index
-  await backend.deleteFile(resultFile);
+  await backend.deleteFile(resultFile, { intent: 'user-delete', source: 'deleteInquiryResult' });
   const entries = await readIndex();
   const i = entries.findIndex(e => e.jobId === jobId);
   if (i >= 0) {

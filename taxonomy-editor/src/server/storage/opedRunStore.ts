@@ -96,7 +96,7 @@ export async function countRunningOpedRuns(userId: string): Promise<number> {
     const isStale = Date.now() - record.startedAt > RUNNING_STALE_TTL_MS;
     if (isStale) {
       // Lazy delete — best-effort fire-and-forget; stale blob is NOT counted
-      backend.deleteFile(path.join(dir, file)).catch(() => { /* telemetry — silent by design */ });
+      backend.deleteFile(path.join(dir, file), { intent: 'maintenance:job-records', source: 'countRunningOpedRuns' }).catch(() => { /* telemetry — silent by design */ });
       log.server.warn({ runId: record.runId, startedAt: record.startedAt },
         'countRunningOpedRuns: lazy-expired stale running blob (crashed-A protection)');
     } else {

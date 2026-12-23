@@ -43,6 +43,7 @@
 //
 // Cross-user safety: all operations are user-scoped via getStorageUserId().
 
+import type { DeleteOptions } from './deleteIntent.js';
 import path from 'path';
 import { resolveDataPath } from '../config.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
@@ -182,10 +183,10 @@ export async function loadInquiryJobRecord(jobId: string): Promise<InquiryJobRec
 
 /** Delete a job record. Called on successful completion (mechanism 1) so the record does not
  *  outlive the result. Best-effort: a delete failure is logged but not thrown. */
-export async function deleteInquiryJobRecord(jobId: string): Promise<void> {
+export async function deleteInquiryJobRecord(jobId: string, opts: DeleteOptions = { intent: 'maintenance:job-records', source: 'deleteInquiryJobRecord' }): Promise<void> {
   if (isAnonymousUser()) return;
   assertSafeId(jobId, 'inquiry job id');
-  await getUserContentBackend().deleteFile(getJobFile(jobId)).catch((err) => {
+  await getUserContentBackend().deleteFile(getJobFile(jobId), opts).catch((err) => {
     log.server.warn({ err, jobId }, 'inquiry-job-record delete failed (best-effort)');
   });
 }
