@@ -7,6 +7,7 @@ import { POVER_INFO } from '../../types/debate';
 import type { SpeakerId } from '../../types/debate';
 import { SUPPORT_MOVES } from '@lib/debate/helpers';
 import './ConvergenceSignalsPanel.css';
+import { useCampColor } from '../shared/campOptions';
 
 interface Props {
   debate: DebateSession;
@@ -31,14 +32,10 @@ function speakerLabel(speaker: SpeakerId): string {
   return POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
 }
 
-function speakerColor(speaker: SpeakerId): string {
-  const colors: Record<string, string> = {
-    accelerationist: 'var(--color-acc, #f59e0b)',
-    safetyist: 'var(--color-saf, #3b82f6)',
-    skeptic: 'var(--color-skp, #a855f7)',
-    user: 'var(--success)',
-  };
-  return colors[speaker] ?? 'var(--text-muted)';
+/** A speaker's colour: the camp's from the topic, the user's own, else muted. */
+function useSpeakerColor(): (speaker: SpeakerId) => string {
+  const campColor = useCampColor();
+  return speaker => campColor(speaker) ?? (speaker === 'user' ? 'var(--success)' : 'var(--text-muted)');
 }
 
 function pct(v: number): string {
@@ -77,6 +74,7 @@ function MiniBar({ value, max, color }: { value: number; max: number; color: str
 }
 
 function DispositionChart({ signals }: { signals: ConvergenceSignals[] }) {
+  const speakerColor = useSpeakerColor();
   const W = 420, H = 90, PAD = 20;
   if (signals.length < 2) return null;
   const maxRound = signals[signals.length - 1].round;
@@ -134,6 +132,7 @@ function DispositionChart({ signals }: { signals: ConvergenceSignals[] }) {
 }
 
 function SummaryStats({ signals }: { signals: ConvergenceSignals[] }) {
+  const speakerColor = useSpeakerColor();
   const speakers = [...new Set(signals.map(s => s.speaker))];
   const stats = speakers.map(spkr => {
     const spkrSignals = signals.filter(s => s.speaker === spkr);
@@ -315,6 +314,7 @@ function ConcessionVerbatims({ items }: { items: ConcessionVerbatim[] }) {
 }
 
 function ConvergenceDetailPanel({ selected, concessionVerbatims }: { selected: ConvergenceSignals; concessionVerbatims: ConcessionVerbatim[] }) {
+  const speakerColor = useSpeakerColor();
   return (
     <div
       className="conv-detail"
@@ -368,6 +368,7 @@ function CruxMiniCell({ cr }: { cr: ConvergenceSignals['crux_engagement_rate'] }
 }
 
 function ConvergenceRow({ sig, selected, onClick }: { sig: ConvergenceSignals; selected: boolean; onClick: () => void }) {
+  const speakerColor = useSpeakerColor();
   return (
     <tr
       onClick={onClick}
@@ -408,6 +409,7 @@ function ConvergenceRow({ sig, selected, onClick }: { sig: ConvergenceSignals; s
 }
 
 export function ConvergenceSignalsPanel({ debate }: Props) {
+  const speakerColor = useSpeakerColor();
   const signals = debate.convergence_signals ?? [];
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
 

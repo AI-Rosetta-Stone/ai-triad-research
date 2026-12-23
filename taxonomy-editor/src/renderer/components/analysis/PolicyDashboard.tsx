@@ -15,13 +15,7 @@ import './PolicyDashboard.css';
 import { useShallow } from 'zustand/react/shallow';
 import { campFile, campKeysOf, campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopic } from '../../topic/TopicProvider';
-
-const POV_COLORS: Record<string, string> = {
-  accelerationist: 'var(--color-acc)',
-  safetyist: 'var(--color-saf)',
-  skeptic: 'var(--color-skp)',
-  'situations': 'var(--color-sit)',
-};
+import { useCampColor } from '../shared/campOptions';
 
 type PolicySourceIndex = Record<string, PolicySourceReference[]>;
 
@@ -94,6 +88,7 @@ interface PolicyDashboardProps {
 }
 
 export function PolicyDashboard({ section }: PolicyDashboardProps = {}) {
+  const campColor = useCampColor();
   const edgeWords = useEdgeWording();
   const { policyRegistry, edgesFile, setToolbarPanel, situations } = useTaxonomyStore();
   const topic = useTopic();
@@ -246,7 +241,7 @@ export function PolicyDashboard({ section }: PolicyDashboardProps = {}) {
                 <span
                   className="policy-dashboard-bar-label"
                   /* eslint-disable-next-line local/no-inline-style -- dynamic: data-driven POV color */
-                  style={{ color: POV_COLORS[tag] ?? 'var(--text-secondary)' }}
+                  style={{ color: campColor(tag) ?? 'var(--text-secondary)' }}
                 >
                   {tag}
                 </span>
@@ -256,7 +251,7 @@ export function PolicyDashboard({ section }: PolicyDashboardProps = {}) {
                     /* eslint-disable-next-line local/no-inline-style -- dynamic: data-driven bar width/color */
                     style={{
                       width: `${(count / stats.maxTag) * 100}%`,
-                      backgroundColor: POV_COLORS[tag] ?? 'var(--text-muted)',
+                      backgroundColor: campColor(tag) ?? 'var(--text-muted)',
                     }}
                   />
                 </div>

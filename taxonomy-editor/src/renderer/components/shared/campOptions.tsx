@@ -29,3 +29,12 @@ export function campColorVar(topic: TopicContext, key: string): string | undefin
   const camp = topic.campByKey(key);
   return camp ? `var(${camp.cssVar})` : undefined;
 }
+
+/** t/2757: a camp's colour by its key or node-id prefix, `situations` / `sit` included, from the topic's camps. Undefined for anything else (a caller keeps its own neutral). */
+export function useCampColor(): (keyOrPrefix: string) => string | undefined {
+  const topic = useTopic();
+  return (keyOrPrefix: string) => {
+    if (keyOrPrefix === 'sit') return campColorVar(topic, 'situations');
+    return campColorVar(topic, keyOrPrefix) ?? campColorVar(topic, topic.campByPrefix(keyOrPrefix)?.key ?? '');
+  };
+}

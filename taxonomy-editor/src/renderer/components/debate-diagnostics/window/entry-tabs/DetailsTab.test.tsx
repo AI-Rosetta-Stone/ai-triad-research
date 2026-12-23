@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { renderWithTopic } from '../../../../topic/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { DetailsTab } from './DetailsTab';
 import type { DetailsTabProps } from './DetailsTab';
 
@@ -103,13 +104,13 @@ describe('DetailsTab', () => {
 
   it('renders without crash with minimal props', () => {
     expect(() => {
-      render(<DetailsTab {...makeProps()} />);
+      renderWithTopic(<DetailsTab {...makeProps()} />);
     }).not.toThrow();
   });
 
   it('renders without crash when diag, meta, an, and turnValTrail are all undefined', () => {
     expect(() => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             diag: undefined,
@@ -128,7 +129,7 @@ describe('DetailsTab', () => {
 
   describe('pipeline error banner', () => {
     it('shows when stage_diagnostics are present but no extracted_claims or extraction_trace', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             diag: {
@@ -146,7 +147,7 @@ describe('DetailsTab', () => {
     });
 
     it('lists the completed stage names in the banner text', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             diag: {
@@ -159,7 +160,7 @@ describe('DetailsTab', () => {
     });
 
     it('does not show banner when extracted_claims exist', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             diag: {
@@ -173,7 +174,7 @@ describe('DetailsTab', () => {
     });
 
     it('does not show banner when extraction_trace exists', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             diag: {
@@ -192,7 +193,7 @@ describe('DetailsTab', () => {
     });
 
     it('does not show banner for opening entry type even with stage_diagnostics', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             entry: makeEntry({ type: 'opening' }),
@@ -204,12 +205,12 @@ describe('DetailsTab', () => {
     });
 
     it('does not show banner when diag is undefined', () => {
-      render(<DetailsTab {...makeProps({ diag: undefined })} />);
+      renderWithTopic(<DetailsTab {...makeProps({ diag: undefined })} />);
       expect(screen.queryByText('Pipeline Error')).not.toBeInTheDocument();
     });
 
     it('does not show banner when stage_diagnostics is an empty array', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             diag: { stage_diagnostics: [] } as any,
@@ -226,12 +227,12 @@ describe('DetailsTab', () => {
 
   describe('suppressed intervention', () => {
     it('does not render the section when suppressedIntervention is null', () => {
-      render(<DetailsTab {...makeProps({ suppressedIntervention: null })} />);
+      renderWithTopic(<DetailsTab {...makeProps({ suppressedIntervention: null })} />);
       expect(screen.queryByText(/Suppressed Intervention/)).not.toBeInTheDocument();
     });
 
     it('renders the section heading when suppressedIntervention is provided', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             suppressedIntervention: {
@@ -248,7 +249,7 @@ describe('DetailsTab', () => {
     });
 
     it('renders the intervention_move badge when intervention_move is set', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             suppressedIntervention: {
@@ -267,7 +268,7 @@ describe('DetailsTab', () => {
     });
 
     it('renders the intervention_target via speakerLabel when target is set', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             suppressedIntervention: {
@@ -289,7 +290,7 @@ describe('DetailsTab', () => {
       // This is the core regression test for t/770 — the old `as string` cast would
       // have thrown when passing null here.
       expect(() => {
-        render(
+        renderWithTopic(
           <DetailsTab
             {...makeProps({
               suppressedIntervention: {
@@ -308,7 +309,7 @@ describe('DetailsTab', () => {
 
     it('does not crash when intervention_suppressed_reason is null', () => {
       expect(() => {
-        render(
+        renderWithTopic(
           <DetailsTab
             {...makeProps({
               suppressedIntervention: {
@@ -326,7 +327,7 @@ describe('DetailsTab', () => {
     });
 
     it('formats the suppression reason code with underscores replaced and title-cased', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             suppressedIntervention: {
@@ -345,7 +346,7 @@ describe('DetailsTab', () => {
     });
 
     it('renders the suppression explanation text after the reason code', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             suppressedIntervention: {
@@ -362,7 +363,7 @@ describe('DetailsTab', () => {
     });
 
     it('shows "No reason recorded" when both reason and explanation are null', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             suppressedIntervention: {
@@ -379,7 +380,7 @@ describe('DetailsTab', () => {
     });
 
     it('renders trigger_reasoning text when set', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             suppressedIntervention: {
@@ -398,7 +399,7 @@ describe('DetailsTab', () => {
     });
 
     it('does not render trigger_reasoning block when trigger_reasoning is null', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             suppressedIntervention: {
@@ -418,7 +419,7 @@ describe('DetailsTab', () => {
 
     it('does not crash when intervention_move is an empty string (falsy move)', () => {
       expect(() => {
-        render(
+        renderWithTopic(
           <DetailsTab
             {...makeProps({
               suppressedIntervention: {
@@ -435,7 +436,7 @@ describe('DetailsTab', () => {
     });
 
     it('falls back to "intervention" in body text when intervention_move is null', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             suppressedIntervention: {
@@ -455,7 +456,7 @@ describe('DetailsTab', () => {
     it('does not crash when suppressedIntervention has all fields undefined (empty object)', () => {
       // Regression test: the old unsafe `as string` casts would throw on undefined fields.
       expect(() => {
-        render(
+        renderWithTopic(
           <DetailsTab
             {...makeProps({
               suppressedIntervention: {} as DetailsTabProps['suppressedIntervention'],
@@ -474,7 +475,7 @@ describe('DetailsTab', () => {
 
   describe('preceding intervention', () => {
     it('renders the Moderator Directive section when precedingIntervention is provided', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             precedingIntervention: {
@@ -501,7 +502,7 @@ describe('DetailsTab', () => {
     });
 
     it('shows Responded status and response text when interventionResponseField is a string', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             precedingIntervention: {
@@ -523,7 +524,7 @@ describe('DetailsTab', () => {
     });
 
     it('shows "No response" when interventionResponseField is null and speaker is the target', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             entry: makeEntry({ speaker: 'safetyist' }),
@@ -546,7 +547,7 @@ describe('DetailsTab', () => {
     });
 
     it('does not render the Moderator Directive section when precedingIntervention is null', () => {
-      render(<DetailsTab {...makeProps({ precedingIntervention: null })} />);
+      renderWithTopic(<DetailsTab {...makeProps({ precedingIntervention: null })} />);
       expect(screen.queryByText('Moderator Directive')).not.toBeInTheDocument();
     });
   });
@@ -556,7 +557,7 @@ describe('DetailsTab', () => {
   // -------------------------------------------------------------------------
 
   it('renders model and timing section when diag.model is set', () => {
-    render(
+    renderWithTopic(
       <DetailsTab
         {...makeProps({
           diag: {
@@ -573,7 +574,7 @@ describe('DetailsTab', () => {
   });
 
   it('does not render model section when diag.model is absent', () => {
-    render(
+    renderWithTopic(
       <DetailsTab
         {...makeProps({
           diag: { extracted_claims: { accepted: [], rejected: [] } } as any,
@@ -589,7 +590,7 @@ describe('DetailsTab', () => {
 
   describe('turn validation section', () => {
     it('renders turn validation outcome and score when turnValTrail is provided', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             turnValTrail: {
@@ -608,7 +609,7 @@ describe('DetailsTab', () => {
     });
 
     it('shows attempt count in the section title', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             turnValTrail: {
@@ -627,7 +628,7 @@ describe('DetailsTab', () => {
     });
 
     it('renders repair hints in the turn validation section', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             turnValTrail: {
@@ -641,7 +642,7 @@ describe('DetailsTab', () => {
     });
 
     it('does not render turn validation when turnValTrail is undefined', () => {
-      render(<DetailsTab {...makeProps({ turnValTrail: undefined })} />);
+      renderWithTopic(<DetailsTab {...makeProps({ turnValTrail: undefined })} />);
       expect(screen.queryByText(/Turn Validation/)).not.toBeInTheDocument();
     });
   });
@@ -651,7 +652,7 @@ describe('DetailsTab', () => {
   // -------------------------------------------------------------------------
 
   it('renders the Statement section for opening entries', () => {
-    render(
+    renderWithTopic(
       <DetailsTab
         {...makeProps({
           entry: makeEntry({ type: 'opening', content: 'This is the opening statement text.' }),
@@ -664,7 +665,7 @@ describe('DetailsTab', () => {
   });
 
   it('does not render the Statement section for regular statement entries', () => {
-    render(
+    renderWithTopic(
       <DetailsTab
         {...makeProps({
           entry: makeEntry({ type: 'statement', content: 'Regular turn content.' }),
@@ -682,7 +683,7 @@ describe('DetailsTab', () => {
 
   describe('flight recorder errors section', () => {
     it('renders the section with error count when entryErrors are provided', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             entryErrors: [
@@ -705,7 +706,7 @@ describe('DetailsTab', () => {
     });
 
     it('shows speaker and round number in the error header', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             entryErrors: [
@@ -724,7 +725,7 @@ describe('DetailsTab', () => {
     });
 
     it('renders a stack trace details element when error.stack is provided', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             entryErrors: [
@@ -746,12 +747,12 @@ describe('DetailsTab', () => {
     });
 
     it('does not render flight recorder section when entryErrors is undefined', () => {
-      render(<DetailsTab {...makeProps({ entryErrors: undefined })} />);
+      renderWithTopic(<DetailsTab {...makeProps({ entryErrors: undefined })} />);
       expect(screen.queryByText(/Flight Recorder Errors/)).not.toBeInTheDocument();
     });
 
     it('does not render flight recorder section when entryErrors is an empty array', () => {
-      render(<DetailsTab {...makeProps({ entryErrors: [] })} />);
+      renderWithTopic(<DetailsTab {...makeProps({ entryErrors: [] })} />);
       expect(screen.queryByText(/Flight Recorder Errors/)).not.toBeInTheDocument();
     });
   });
@@ -762,7 +763,7 @@ describe('DetailsTab', () => {
 
   describe('policy refs section', () => {
     it('renders policy refs from entry.policy_refs with policyMap lookup', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             entry: makeEntry({ policy_refs: ['pol-001', 'pol-002'] }),
@@ -789,7 +790,7 @@ describe('DetailsTab', () => {
     });
 
     it('renders policy refs from meta.policy_refs when entry.policy_refs is empty', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             entry: makeEntry({ policy_refs: [] }),
@@ -814,7 +815,7 @@ describe('DetailsTab', () => {
     });
 
     it('does not render policy refs section when there are no refs', () => {
-      render(
+      renderWithTopic(
         <DetailsTab
           {...makeProps({
             entry: makeEntry({ policy_refs: [] }),
@@ -831,7 +832,7 @@ describe('DetailsTab', () => {
   // -------------------------------------------------------------------------
 
   it('renders commitments section when diag.commitment_context is set', () => {
-    render(
+    renderWithTopic(
       <DetailsTab
         {...makeProps({
           diag: { commitment_context: 'Prior commitments injected here.' } as any,
@@ -847,7 +848,7 @@ describe('DetailsTab', () => {
   });
 
   it('does not render commitments section when diag.commitment_context is absent', () => {
-    render(<DetailsTab {...makeProps({ diag: undefined })} />);
+    renderWithTopic(<DetailsTab {...makeProps({ diag: undefined })} />);
     expect(screen.queryByText('Commitments Injected')).not.toBeInTheDocument();
   });
 });

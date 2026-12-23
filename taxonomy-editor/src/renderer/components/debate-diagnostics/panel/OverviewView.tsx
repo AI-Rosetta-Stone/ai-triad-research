@@ -20,6 +20,8 @@ import { useDescriptionMode, DescriptionToggle } from '../../shared/DescriptionT
 import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
 import { allNodesById } from '../../../hooks/useTaxonomyStore/superseded';
 import { generatePlainPreview } from '../../../utils/regeneratePlainDescription';
+import { useTopic } from '../../../topic/TopicProvider';
+import { useCampColor } from '../../shared/campOptions';
 
 type DebateState = ReturnType<typeof useDebateStore.getState>;
 type ActiveDebate = NonNullable<DebateState['activeDebate']>;
@@ -36,11 +38,6 @@ const AIF_TOOLTIPS = {
   'PA': 'PA-node (Preference Application) — resolves conflicts by determining which argument prevails and why, based on criteria like evidence strength or logical validity.',
 };
 
-const TIMELINE_SPEAKER_COLORS: Record<string, string> = {
-  accelerationist: 'var(--color-acc)',
-  safetyist: 'var(--color-saf)',
-  skeptic: 'var(--color-skp)',
-};
 const TIMELINE_W = 560;
 const TIMELINE_H = 200;
 const TIMELINE_PAD = { top: 20, right: 20, bottom: 30, left: 40 };
@@ -50,6 +47,8 @@ function StrengthTimeline({ timeline, nodes, onSelectClaim }: {
   nodes: ArgumentNetworkNode[];
   onSelectClaim?: (nodeId: string) => void;
 }) {
+  const topic = useTopic();
+  const campColor = useCampColor();
   const [hoveredClaim, setHoveredClaim] = useState<string | null>(null);
   const qbafEnabled = useFlag('release-qbaf-analysis');
 
@@ -89,7 +88,7 @@ function StrengthTimeline({ timeline, nodes, onSelectClaim }: {
         {claimIds.map(claimId => {
           const node = nodes.find(n => n.id === claimId);
           const speaker = node?.speaker ?? 'system';
-          const color = TIMELINE_SPEAKER_COLORS[speaker] ?? 'var(--text-muted)';
+          const color = campColor(speaker) ?? 'var(--text-muted)';
           const points = timeline
             .filter(s => s.strengths[claimId] != null)
             .map(s => `${xScale(s.turn)},${yScale(s.strengths[claimId])}`);
@@ -157,10 +156,10 @@ function StrengthTimeline({ timeline, nodes, onSelectClaim }: {
 
       {/* Legend */}
       <div className="diag-timeline-legend">
-        {Object.entries(TIMELINE_SPEAKER_COLORS).map(([speaker, color]) => (
+        {topic.campKeys.map(speaker => (
           <span key={speaker} className="diag-timeline-legend-item">
             {/* eslint-disable-next-line local/no-inline-style -- data-driven background color */}
-            <span className="ovw-legend-swatch" style={{ background: color }} />
+            <span className="ovw-legend-swatch" style={{ background: campColor(speaker) }} />
             {speakerLabel(speaker as SpeakerId)}
           </span>
         ))}

@@ -12,17 +12,12 @@ import type { GoldenClaim, Verdict, SpeakerFilter, VerdictFilter } from '../../t
 import type { PovNode } from '../../types/taxonomy';
 import { useDescriptionMode, resolveDescription } from '../shared/DescriptionToggle';
 import './ValidationTab.css';
+import { useCampColor } from '../shared/campOptions';
 
 type SearchPovFilter = 'same' | 'all' | 'accelerationist' | 'safetyist' | 'skeptic';
 
 const POV_ABBREV: Record<string, string> = {
   acc: 'Acc', saf: 'Saf', skp: 'Skp', cc: 'Situations',
-};
-
-const SPEAKER_COLORS: Record<string, string> = {
-  accelerationist: '#f97316',
-  safetyist: '#3b82f6',
-  skeptic: '#a855f7',
 };
 
 const VERDICT_LABELS: Record<Verdict, string> = {
@@ -38,10 +33,6 @@ const VERDICT_KEYS: Record<string, Verdict> = {
   '3': 'uncertain',
   '4': 'novel',
 };
-
-function speakerColor(speaker: string): string {
-  return SPEAKER_COLORS[speaker.toLowerCase()] ?? '#888';
-}
 
 function scoreColor(score: number): string {
   if (score > 0.5) return 'var(--success, #22c55e)';
@@ -79,6 +70,7 @@ function ClaimListSidebar({ width, onResizeMouseDown }: {
   width: number;
   onResizeMouseDown: (e: MouseEvent) => void;
 }) {
+  const campColor = useCampColor();
   const {
     claims: allClaims, results, currentClaimIndex, goToIndex,
     speakerFilter, setSpeakerFilter, verdictFilter, setVerdictFilter,
@@ -177,7 +169,7 @@ function ClaimListSidebar({ width, onResizeMouseDown }: {
               </span>
               <span className="validation-claim-id">{claim.claim_id}</span>
               {/* eslint-disable-next-line local/no-inline-style -- speaker-derived color lookup */}
-              <span className="validation-speaker-badge" style={{ backgroundColor: speakerColor(claim.speaker) }}>
+              <span className="validation-speaker-badge" style={{ backgroundColor: campColor(claim.speaker.toLowerCase()) ?? 'var(--text-secondary)' }}>
                 {claim.speaker.slice(0, 3)}
               </span>
               <span className="validation-claim-text">{truncate(claim.claim_text, 60)}</span>
@@ -197,6 +189,7 @@ function ClaimListSidebar({ width, onResizeMouseDown }: {
 // ── Claim Detail (Col 2) ────────────────────────────────────────────────────
 
 function ClaimDetail({ claim }: { claim: GoldenClaim | null }) {
+  const campColor = useCampColor();
   const {
     results, setVerdict, clearVerdict, setReviewerNotes, nextUnreviewed,
   } = useValidationStore();
@@ -227,7 +220,7 @@ function ClaimDetail({ claim }: { claim: GoldenClaim | null }) {
     <div className="validation-detail">
       <div className="validation-detail-header">
         {/* eslint-disable-next-line local/no-inline-style -- speaker-derived color lookup */}
-        <span className="validation-speaker-badge large" style={{ backgroundColor: speakerColor(claim.speaker) }}>
+        <span className="validation-speaker-badge large" style={{ backgroundColor: campColor(claim.speaker.toLowerCase()) ?? 'var(--text-secondary)' }}>
           {claim.speaker}
         </span>
         <span className="validation-claim-id-large">{claim.claim_id}</span>

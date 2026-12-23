@@ -9,6 +9,7 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { nodePovFromId } from '@lib/debate/nodeIdUtils';
 import type { TabId } from '../../types/taxonomy';
+import { campColorRef } from '../../topic/campColors';
 
 // ── Speaker helpers ──────────────────────────────────────
 // Defined in ./speakerHelpers (thin delegates to the shared resolveSpeaker, t/2256).
@@ -54,21 +55,12 @@ export const STRENGTH_BAND = (v: number) =>
 
 export function pctFmt(v: number): string { return `${(v * 100).toFixed(0)}%`; }
 
-// ── POV color map ────────────────────────────────────────
-
-export const POV_COLOR_VAR: Record<string, string> = {
-  accelerationist: 'var(--color-acc)',
-  safetyist: 'var(--color-saf)',
-  skeptic: 'var(--color-skp)',
-  situations: 'var(--color-sit)',
-};
-
 // ── Taxonomy cross-navigation helpers ────────────────────
 
 /** Map node_id prefix to the taxonomy tab and CSS color */
 export function nodeIdToTab(nodeId: string): { tab: TabId; colorVar: string } {
   const pov = nodePovFromId(nodeId);
-  if (pov) return { tab: pov as TabId, colorVar: POV_COLOR_VAR[pov] || 'var(--text-muted)' };
+  if (pov) return { tab: pov as TabId, colorVar: campColorRef(nodeId.split('-')[0]) };
   return { tab: 'situations', colorVar: 'var(--text-muted)' };
 }
 

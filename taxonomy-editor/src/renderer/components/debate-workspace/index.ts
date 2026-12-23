@@ -4,7 +4,7 @@ export { VocabTermCard, VocabTermsView } from './VocabularyPanel';
 export { TopicCritiqueCard, CritiqueColumn, RadarChart } from './TopicCritique';
 export {
   speakerLabel, speakerColor, getPolicyAction, groundingLabel, GROUNDING_COLORS,
-  STRENGTH_BAND, pctFmt, POV_COLOR_VAR, nodeIdToTab, getNodeLabel, getNodeWeight,
+  STRENGTH_BAND, pctFmt, nodeIdToTab, getNodeLabel, getNodeWeight,
   focusMainWindowNode, resolvePolRef, buildExplainPrompt,
   stripLeadingHeadings, fixMarkdownLinks, countOccurrences,
 } from './utils';

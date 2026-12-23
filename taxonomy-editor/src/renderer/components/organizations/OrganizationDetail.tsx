@@ -28,6 +28,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useOrganizationStore } from '../../hooks/useOrganizationStore';
 import { groupVisibleEdges } from './organizationEdgeGroups';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
+import { useCampColor } from '../shared/campOptions';
 
 const INITIALS_PALETTE = [
   '#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6',
@@ -100,12 +101,6 @@ function PersonAvatar({ name, size = 24 }: { name: string; size?: number }) {
   );
 }
 
-const POV_COLORS: Record<string, string> = {
-  accelerationist: '#f97316',
-  safetyist: '#22c55e',
-  skeptic: '#a855f7',
-};
-
 const POV_LABELS: Record<string, string> = {
   accelerationist: 'Acc',
   safetyist: 'Saf',
@@ -113,6 +108,7 @@ const POV_LABELS: Record<string, string> = {
 };
 
 function PovAlignmentBar({ alignment }: { alignment?: Organization['pov_alignment'] }) {
+  const campColor = useCampColor();
   if (!alignment) return <span className="od-muted-075">No alignment data</span>;
   const povs = ['accelerationist', 'safetyist', 'skeptic'] as const;
   return (
@@ -122,12 +118,12 @@ function PovAlignmentBar({ alignment }: { alignment?: Organization['pov_alignmen
         if (!stance) return null;
         const score = tierScore(stance);
         const absScore = Math.abs(score);
-        const color = POV_COLORS[pov] ?? 'var(--text-muted)';
+        const color = campColor(pov) ?? 'var(--text-muted)';
         const chipColors = TIER_CHIP_COLORS[stance.tier] ?? TIER_CHIP_COLORS.mixed_or_silent;
         return (
           <div key={pov} className="od-flex-col-2">
             <div className="od-pov-row-header">
-              {/* eslint-disable-next-line local/no-inline-style -- per-POV color computed from POV_COLORS, passed as CSS custom property */}
+              {/* eslint-disable-next-line local/no-inline-style -- per-POV color computed from the topic's camps, passed as CSS custom property */}
               <span className="od-pov-label" style={{ '--pov-color': color } as React.CSSProperties}>{POV_LABELS[pov]}</span>
               <span className="od-pov-scale-label">−1</span>
               <div className="od-pov-track">
