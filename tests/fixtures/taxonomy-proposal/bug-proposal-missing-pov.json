@@ -68,6 +68,6 @@
   "tree": {
     "taxonomy/": "(dir)",
     "taxonomy/proposals/": "(dir)",
-    "taxonomy/proposals/proposal-20260102-030405.json": "{\n  \"generated_at\": \"2026-01-02T03:04:05Z\",\n  \"model\": \"gemini-3.6-flash\",\n  \"taxonomy_version\": \"9.9.9\",\n  \"summary_count\": 42,\n  \"proposals\": []\n}\n"
+    "taxonomy/proposals/proposal-20260102-030405.json": "{\n  \"generated_at\": \"2026-01-02T03:04:05Z\",\n  \"model\": \"gemini-3.6-flash\",\n  \"topic_id\": \"ai-policy\",\n  \"taxonomy_version\": \"9.9.9\",\n  \"summary_count\": 42,\n  \"proposals\": []\n}\n"
   }
 }

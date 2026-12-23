@@ -148,6 +148,8 @@ BeforeAll {
         for ($i = 0; $i -lt 3; $i++) {
             $text = $text.Replace($Camps[$i].Key.ToUpperInvariant(), $script:AiCamps[$i].Key.ToUpperInvariant()).Replace($Camps[$i].Key, $script:AiCamps[$i].Key).Replace("$($Camps[$i].Prefix)-", "$($script:AiCamps[$i].Prefix)-")
         }
+        # The proposal file names its own topic (t/2975); checked here to be the pack's, then compared as the AI one.
+        if ($Pack) { $text = $text.Replace("file.topic_id = $((Get-Content -Raw -LiteralPath $script:PackA | ConvertFrom-Json).topic.id)", 'file.topic_id = ai-policy') }
         # Out of the comparison: times, camp colours (each topic has its own), path separators, and gap numbers (they follow hash-table order).
         $text = $text.Replace('\', '/') -replace '(?m)^(\S*generated_at) = .*$', '$1 = <TIME>' -replace '\x1b\[[0-9;]*m', '' -replace '\d{4}-\d\d-\d\d[T ]\d\d:\d\d\S*', '<TIME>' -replace 'proposal-\d{8}-\d{6}', 'proposal-<TIME>' -replace 'gap-\d+', 'gap-N' -replace '\d+ chars \(~\d+ tokens', 'N chars (~N tokens' -replace '[ \t]+', ' '
         $sorted = [string[]]@($text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })

@@ -42,7 +42,7 @@ function Import-HierarchyTaxonomy {
         if (Test-Path $FilePath) {
             $AllTaxData[$PovKey] = Get-Content -Raw -Path $FilePath -Encoding UTF8 | ConvertFrom-Json
             # Proposal input only; Set-TaxonomyHierarchy reads the files itself when it writes (t/4356).
-            Set-TaxonomyDocumentSelectable -Document $AllTaxData[$PovKey] -Name $PovKey
+            Set-TaxonomyDocumentSelectable -Document $AllTaxData[$PovKey] -Name $PovFileMap[$PovKey]
             Write-OK "$PovKey`: $($AllTaxData[$PovKey].nodes.Count) nodes"
         }
     }

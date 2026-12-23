@@ -71,7 +71,7 @@
     "dictionary/standardized/b-term.json": "sha256:e98eac6991b8000c4be1f6c98d6edcdabdad7a944fca2c0a518c8491a24b596e (123 chars)",
     "out/": "(dir)",
     "out/custom/": "(dir)",
-    "out/custom/my-proposal.json": "{\n  \"generated_at\": \"2026-01-02T03:04:05Z\",\n  \"model\": \"groq-openai-gpt-oss-20b\",\n  \"taxonomy_version\": \"9.9.9\",\n  \"summary_count\": 42,\n  \"proposals\": []\n}\n",
+    "out/custom/my-proposal.json": "{\n  \"generated_at\": \"2026-01-02T03:04:05Z\",\n  \"model\": \"groq-openai-gpt-oss-20b\",\n  \"topic_id\": \"ai-policy\",\n  \"taxonomy_version\": \"9.9.9\",\n  \"summary_count\": 42,\n  \"proposals\": []\n}\n",
     "taxonomy/": "(dir)",
     "taxonomy/proposals/": "(dir)"
   }

@@ -74,6 +74,6 @@
     "taxonomy/proposals/notes.json": "sha256:7be70675252fc68c297c81f53d533963775cf8769325d7b4321389a26a1c6822 (75 chars)",
     "taxonomy/proposals/proposal-20251201-000000.json": "sha256:e7da74c6117ef7589cebd079fc8fa834c100b1f89cfc51c4c3beb33bd56f7b05 (768 chars)",
     "taxonomy/proposals/proposal-20251202-000000.json": "sha256:57093f37ac2b47779b650d7e597671ab4d459f90e5404f7a6a424260bf387f6f (17 chars)",
-    "taxonomy/proposals/proposal-20260102-030405.json": "{\n  \"generated_at\": \"2026-01-02T03:04:05Z\",\n  \"model\": \"gemini-3.6-flash\",\n  \"taxonomy_version\": \"9.9.9\",\n  \"summary_count\": 42,\n  \"proposals\": [\n    {\n      \"action\": \"MERGE\",\n      \"pov\": \"accelerationist\",\n      \"rationale\": \"r\",\n      \"merge_node_ids\": [\n        \"acc-d-1\",\n        \"acc-d-9\"\n      ],\n      \"surviving_node_id\": \"acc-d-1\"\n    }\n  ]\n}\n"
+    "taxonomy/proposals/proposal-20260102-030405.json": "{\n  \"generated_at\": \"2026-01-02T03:04:05Z\",\n  \"model\": \"gemini-3.6-flash\",\n  \"topic_id\": \"ai-policy\",\n  \"taxonomy_version\": \"9.9.9\",\n  \"summary_count\": 42,\n  \"proposals\": [\n    {\n      \"action\": \"MERGE\",\n      \"pov\": \"accelerationist\",\n      \"rationale\": \"r\",\n      \"merge_node_ids\": [\n        \"acc-d-1\",\n        \"acc-d-9\"\n      ],\n      \"surviving_node_id\": \"acc-d-1\"\n    }\n  ]\n}\n"
   }
 }
