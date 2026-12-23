@@ -70,7 +70,7 @@ function Get-EvidenceIndexVerdict {
     }
     $hours = [math]::Round(($Now - $StaleSince).TotalHours, 1)
     $shas = "committed sha256 $CommittedSha, rebuilt sha256 $BuiltSha"
-    if ($hours -le $GraceHours) {
+    if (($Now - $StaleSince).TotalHours -le $GraceHours) {   # the unrounded age: 24 h 1 min is over
         return [pscustomobject]@{ Verdict = 'PASS'; Action = 'none'; Reason = "differs for $hours h, within the $GraceHours h allowed for the rebuild PR; $shas" }
     }
     [pscustomobject]@{ Verdict = 'FAIL'; Action = 'open'; Reason = "stale for $hours h; $shas" }
@@ -97,12 +97,25 @@ function Expand-EvidenceInput {
     Remove-Item -LiteralPath $tar -Force
 }
 
+function Get-EvidenceFolderChange {
+    # The times of the sources commits after -Since that add or remove a top-level folder: a folder is an id to the builder, with or without metadata.json.
+    param([string]$SourcesRepo, [string]$Since)
+    foreach ($line in @(Invoke-EvidenceGit $SourcesRepo @('log', "--since=$Since", '--format=%H %cI', 'HEAD'))) {
+        if (-not $line) { continue }
+        $commit, $at = $line -split ' ', 2
+        $names = @(Invoke-EvidenceGit $SourcesRepo @('-c', 'core.quotePath=false', 'ls-tree', '-d', '--name-only', $commit))
+        $before = @(Invoke-EvidenceGit $SourcesRepo @('-c', 'core.quotePath=false', 'ls-tree', '-d', '--name-only', "$commit^"))
+        if (($names -join "`n") -cne ($before -join "`n")) { $at }
+    }
+}
+
 function Get-EvidenceStaleSince {
     param([string]$DataRepo, [string]$SourcesRepo, [string]$CodeRoot)
     $indexAt = [string](Invoke-EvidenceGit $DataRepo @('log', '-1', '--format=%cI', 'HEAD', '--', $script:IndexPath))
     if (-not $indexAt) { return $null }
     $indexTime = [datetimeoffset]::Parse($indexAt, [cultureinfo]::InvariantCulture)
     $after = @(
+        Get-EvidenceFolderChange $SourcesRepo $indexAt
         Invoke-EvidenceGit $DataRepo @('log', "--since=$indexAt", '--format=%cI', 'HEAD', '--', 'summaries')
         Invoke-EvidenceGit $SourcesRepo @('log', "--since=$indexAt", '--format=%cI', 'HEAD', '--', ':(glob)*/metadata.json')
         Invoke-EvidenceGit $CodeRoot (@('log', "--since=$indexAt", '--format=%cI', 'HEAD', '--') + $script:BuilderPaths)
@@ -154,8 +167,10 @@ function Invoke-EvidenceGh {
 function Set-EvidenceIndexAlarm {
     # One issue: opened or reopened while stale, closed once the index matches again. Reads the state back, so a silent no-op is an error.
     param([ValidateSet('open', 'close')][string]$Action, [string]$Repo, [string]$Body)
-    $found = @(Invoke-EvidenceGh @('issue', 'list', '--repo', $Repo, '--label', $script:IssueLabel, '--state', 'all', '--limit', '200', '--json', 'number,title,state') | ConvertFrom-Json |
-            Where-Object title -CEQ $script:IssueTitle)
+    # Every page of the labelled issues: a capped list would open a second issue once the alarm falls off it.
+    $listed = Invoke-EvidenceGh @('api', '--paginate', "repos/$Repo/issues?labels=$($script:IssueLabel)&state=all&per_page=100",
+        '--jq', '.[] | select(has("pull_request") | not) | {number, title, state: (.state | ascii_upcase)} | tojson')
+    $found = @($listed -split "`n" | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object title -CEQ $script:IssueTitle)
     $issue = $found | Select-Object -First 1
     if ($Action -eq 'close') {
         if (-not $issue -or $issue.state -ne 'OPEN') { return }

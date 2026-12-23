@@ -78,6 +78,22 @@ Describe 'the stale evidence index alarm (t/3003)' -Tag 'unit' {
             $r.Result.Action | Should -Be 'open'
             $r.Result.Reason | Should -Match 'committed sha256 [0-9a-f]{64}, rebuilt sha256 [0-9a-f]{64}'
         }
+        It 'allows exactly 24 hours and nothing over it: <Minutes> min past is <Verdict>' -ForEach @(
+            @{ Minutes = 0; Verdict = 'PASS' }
+            @{ Minutes = 1; Verdict = 'FAIL' }
+        ) {
+            $now = [datetimeoffset]::UtcNow
+            (Get-EvidenceIndexVerdict -CommittedSha 'a' -BuiltSha 'b' -StaleSince $now.AddHours(-24).AddMinutes(-$Minutes) -Now $now).Verdict | Should -Be $Verdict
+        }
+        It 'counts the age from the commit that only added a source folder' {
+            $w = script:New-World ([timespan]::FromDays(3))
+            script:Write-Text (Join-Path $w.Sources 'doc-b' 'notes.txt') 'no metadata.json here'
+            script:Save-Repo $w.Sources ([datetimeoffset]::UtcNow.AddHours(-30))
+            script:Add-Summary $w ([timespan]::FromHours(2))
+            $r = script:Get-Result $w
+            $r.Result.Verdict | Should -Be 'FAIL'
+            $r.Result.Reason | Should -Match 'stale for 30'
+        }
         It 'raises nothing while the change is less than 24 hours old' {
             $w = script:New-World ([timespan]::FromDays(3))
             script:Add-Summary $w ([timespan]::FromHours(2))
@@ -118,7 +134,7 @@ Describe 'the stale evidence index alarm (t/3003)' -Tag 'unit' {
             Mock Invoke-EvidenceGh {
                 $script:Calls.Add("$($Arguments[0]) $($Arguments[1])")
                 switch ($Arguments[1]) {
-                    'list' { $script:Existing }
+                    '--paginate' { @($script:Existing | ConvertFrom-Json | ForEach-Object { $_ | ConvertTo-Json -Compress }) -join "`n" }
                     'create' { 'https://github.com/o/r/issues/7' }
                     'view' { "{`"state`":`"$($script:ViewState)`"}" }
                     default { '' }
@@ -127,21 +143,21 @@ Describe 'the stale evidence index alarm (t/3003)' -Tag 'unit' {
         }
         It 'creates the issue when there is none' {
             Set-EvidenceIndexAlarm -Action open -Repo 'o/r' -Body 'b'
-            $script:Calls | Should -Be @('issue list', 'issue create', 'issue view')
+            $script:Calls | Should -Be @('api --paginate', 'issue create', 'issue view')
         }
         It 'reopens and comments on the closed one instead of creating another' {
             $script:Existing = '[{"number":5,"title":"Data boundary: source_evidence_index.json is stale","state":"CLOSED"}]'
             Set-EvidenceIndexAlarm -Action open -Repo 'o/r' -Body 'b'
-            $script:Calls | Should -Be @('issue list', 'issue reopen', 'issue comment', 'issue view')
+            $script:Calls | Should -Be @('api --paginate', 'issue reopen', 'issue comment', 'issue view')
         }
         It 'closes the open one, and does nothing when none is open' {
             Set-EvidenceIndexAlarm -Action close -Repo 'o/r' -Body 'b'
-            $script:Calls | Should -Be @('issue list')
+            $script:Calls | Should -Be @('api --paginate')
             $script:Calls.Clear()
             $script:Existing = '[{"number":5,"title":"Data boundary: source_evidence_index.json is stale","state":"OPEN"}]'
             $script:ViewState = 'CLOSED'
             Set-EvidenceIndexAlarm -Action close -Repo 'o/r' -Body 'b'
-            $script:Calls | Should -Be @('issue list', 'issue close', 'issue view')
+            $script:Calls | Should -Be @('api --paginate', 'issue close', 'issue view')
         }
         It 'fails when the issue did not reach the wanted state' {
             $script:ViewState = 'CLOSED'
