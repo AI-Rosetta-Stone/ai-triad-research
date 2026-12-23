@@ -195,7 +195,7 @@ export function ArgumentGraph({ nodes, edges, selectedNodeId, onSelectNode, turn
                 />
               )}
               {/* AN ID label */}
-              <text x={pos.x} y={pos.y + 4} className="ag-node-label" textAnchor="middle" fill="#fff" fontSize={9} fontWeight={600}>
+              <text x={pos.x} y={pos.y + 4} className="ag-node-label" textAnchor="middle" fill="var(--text-primary)" stroke="var(--bg-primary)" strokeWidth={3} paintOrder="stroke" fontSize={9} fontWeight={600}>
                 {node.id}
               </text>
               {/* BDI badge */}

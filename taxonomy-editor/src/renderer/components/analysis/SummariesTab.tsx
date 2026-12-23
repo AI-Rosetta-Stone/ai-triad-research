@@ -224,7 +224,7 @@ function ViewModeTabs({ viewMode, setViewMode, keyPointsCount, summary, povFilte
               /* eslint-disable-next-line local/no-inline-style -- dynamic: active-filter POV color */
               style={{
                 background: povFilter === pov ? (campColor(pov) || '#666') : 'var(--bg-secondary)',
-                color: povFilter === pov ? '#fff' : 'var(--text-muted)',
+                color: povFilter === pov ? 'var(--bg-primary)' : 'var(--text-muted)',
               }}
             >{pov.slice(0, 3)}</button>
           ))}

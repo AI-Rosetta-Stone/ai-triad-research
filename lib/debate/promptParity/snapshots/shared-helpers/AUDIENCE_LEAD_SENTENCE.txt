@@ -1,0 +1,6 @@
+=== policymakers ===
+Lead with your main claim in the first sentence. 
+=== industry_leaders ===
+Lead with the business-relevant conclusion. 
+=== general_public ===
+Lead with why this matters to people's daily lives — jobs, privacy, safety, fairness — before explaining the mechanism. 

@@ -3,6 +3,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { extractClaims } from './extract.js';
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import type { ClaimExtractionContext } from './context.js';
 
 // t/1106: the entailment post-pass runs at most one 'Entailment check' per extracted entry.
@@ -30,6 +31,7 @@ describe('extractClaims entailment cap', () => {
         : JSON.stringify({ verdict: 'entailed', explanation: 'ok', repaired_claim: null });
     });
     const ctx = {
+      camps: BUILTIN_AI_CONTEXT,   // t/2879: seat labels come from the debate's topic
       session: {
         id: 's1', phase: 'argumentation', audience: 'general_public', transcript: [],
         topic: { final: 'Should AI labs disclose training data?' },

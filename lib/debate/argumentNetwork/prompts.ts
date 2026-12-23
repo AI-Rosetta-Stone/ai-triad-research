@@ -147,7 +147,7 @@ For each claim, also classify:
   "A [Belief|Desire|Intention] within [POV] discourse that [differentia]. Encompasses: [2-3 specific concepts from the claim]."
   Rules:
   1. Use BDI modal form (beliefs=indicative, desires=deontic, intentions=instrumental)
-  2. Replace colloquial phrasing with domain vocabulary (see PREFERRED DOMAIN TERMINOLOGY above)
+  2. Replace colloquial phrasing with domain vocabulary (see PREFERRED DOMAIN TERMINOLOGY below)
   3. Be specific — name concrete mechanisms, not broad categories
   4. Resolve pronouns, decode metaphors, name the policy domain
   5. 40-80 words. Do not add claims not in the original.

@@ -42,7 +42,7 @@ const TIMELINE_W = 560;
 const TIMELINE_H = 200;
 const TIMELINE_PAD = { top: 20, right: 20, bottom: 30, left: 40 };
 
-function StrengthTimeline({ timeline, nodes, onSelectClaim }: {
+export function StrengthTimeline({ timeline, nodes, onSelectClaim }: {
   timeline: QbafTimelineEntry[];
   nodes: ArgumentNetworkNode[];
   onSelectClaim?: (nodeId: string) => void;

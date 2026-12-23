@@ -26,6 +26,7 @@ vi.mock('./nliDirectionGate.js', async (importOriginal) => {
 
 import { extractClaims } from './extract.js';
 import type { ClaimExtractionContext } from './context.js';
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 
 const CLAIM_TEXT = 'Copyright holders deserve licensing fees whenever scraped novels train commercial chatbots.';
 const node = (id: string) => ({ id, label: `label ${id}`, description: `description ${id}`, category: 'Beliefs' });
@@ -38,6 +39,7 @@ function ctxWith(taxonomy: unknown): ClaimExtractionContext {
   const generateWithEvaluator = vi.fn(async (_p: string, label: string) => (
     label === 'Claim extraction' ? JSON.stringify({ claims }) : JSON.stringify({ verdict: 'entailed', explanation: 'ok', repaired_claim: null })));
   return {
+    camps: BUILTIN_AI_CONTEXT,   // t/2879: seat labels come from the debate's topic
     session: {
       id: 's1', phase: 'argumentation', audience: 'general_public', transcript: [],
       topic: { final: 'Should AI labs disclose training data?' },

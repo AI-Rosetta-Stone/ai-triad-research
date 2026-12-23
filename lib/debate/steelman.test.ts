@@ -8,6 +8,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { normalizeSteelmanTarget, steelmanVerdict, steelmanTargetLabel, STEELMAN_ENTAILMENT_THRESHOLD } from './steelman.js';
 import { processExtractedClaims } from './argumentNetwork.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { validateSteelmans } from './claimExtractionPipeline/gapAndDrift.js';
 import type { ClaimExtractionContext } from './claimExtractionPipeline/context.js';
 import type { ArgumentNetworkNode } from './types.js';
@@ -104,6 +105,7 @@ describe('validateSteelmans (engine path)', () => {
     return {
       addEntry,
       c: {
+        camps: BUILTIN_AI_CONTEXT,   // t/2879: seat labels come from the debate's topic
         adapter: nli ? { nliClassify: nli } : {},
         session: { id: 'd1', commitments: { safetyist: { asserted, conceded: [], challenged: [] } } },
         addEntry,

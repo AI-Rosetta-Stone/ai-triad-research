@@ -60,7 +60,8 @@ export function pctFmt(v: number): string { return `${(v * 100).toFixed(0)}%`; }
 /** Map node_id prefix to the taxonomy tab and CSS color */
 export function nodeIdToTab(nodeId: string): { tab: TabId; colorVar: string } {
   const pov = nodePovFromId(nodeId);
-  if (pov) return { tab: pov as TabId, colorVar: campColorRef(nodeId.split('-')[0]) };
+  // Only a camp or situations has a colour token; any other kind of id (conflict-) stays muted.
+  if (pov) return { tab: pov as TabId, colorVar: pov === 'conflicts' ? 'var(--text-muted)' : campColorRef(nodeId.split('-')[0]) };
   return { tab: 'situations', colorVar: 'var(--text-muted)' };
 }
 

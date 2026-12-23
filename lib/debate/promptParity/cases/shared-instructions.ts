@@ -4,7 +4,7 @@
 // t/1952: parity cases for prompts/shared-instructions.ts (see ../harness.ts, ../registry.ts).
 import type { CaseMap } from '../harness.js';
 import type { DebatePhase } from '../../types.js';
-import { allInstructions, sourceContext, sourceReminder, truncationNotice } from '../../prompts/shared-instructions.js';
+import { advanceRule, allInstructions, sourceContext, sourceReminder, truncationNotice } from '../../prompts/shared-instructions.js';
 import { SOURCE_CONTENT } from '../scenario.js';
 
 const PHASES: DebatePhase[] = ['confrontation', 'argumentation', 'concluding'];
@@ -15,6 +15,8 @@ const LONG_DOC = (() => {
 })();
 
 export const cases: CaseMap = {
+  'shared-instructions.advanceRule@argumentation': () => advanceRule('argumentation'),
+  'shared-instructions.advanceRule@concluding': () => advanceRule('concluding'),
   'shared-instructions.allInstructions@none': () => allInstructions(),
   ...Object.fromEntries(PHASES.map(p => [`shared-instructions.allInstructions@${p}`, () => allInstructions(p)])),
   'shared-instructions.truncationNotice@with-heading': () => truncationNotice('# Overview\nText.\n## Scope\nMore text here.\n## Enforcement\nEnd.', 40),

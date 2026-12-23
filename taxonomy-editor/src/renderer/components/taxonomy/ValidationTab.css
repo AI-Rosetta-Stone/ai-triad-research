@@ -537,12 +537,10 @@
   padding: 1px 5px;
   border-radius: var(--radius-sm);
   letter-spacing: 0.03em;
-  color: #fff;
+  color: var(--bg-primary);
 }
 
-.validation-pov-badge.pov-acc { background: #f97316; }
-.validation-pov-badge.pov-saf { background: #3b82f6; }
-.validation-pov-badge.pov-skp { background: #a855f7; }
+.validation-pov-badge { background: var(--camp-color, var(--text-secondary)); } /* t/2757: --camp-color comes from CampBadge; was three fixed hexes named for camps */
 
 .validation-beliefs-toggle {
   font-size: var(--text-xs);

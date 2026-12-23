@@ -871,7 +871,7 @@ export class DebateEngine {
     });
 
     engine._synthesisPipeline = new SynthesisPipeline({
-      session: engine.session,
+      session: engine.session, camps: engine.topic,
       config: engine.config,
       taxonomy: engine.taxonomy,
       adapter: engine.adapter,
@@ -1103,7 +1103,7 @@ export class DebateEngine {
 
     // Construct SynthesisPipeline collaborator (Cluster 3 — t/1300)
     this._synthesisPipeline = new SynthesisPipeline({
-      session: this.session,
+      session: this.session, camps: this.topic,
       config: this.config,
       taxonomy: this.taxonomy,
       adapter: this.adapter,
