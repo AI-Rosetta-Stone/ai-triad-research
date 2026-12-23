@@ -459,6 +459,16 @@ describe('runPostExtractionAnalytics and computeConvergenceAndReward (via extrac
 });
 
 describe('runLookaheadGate and regen (via extraction)', () => {
+  it('t/3056: records the plan score beside the statement score, or why there is none', async () => {
+    const planned = [{ claim: 'the planned claim', strength: 0.8 }];
+    const s = makeStore({ diagnostics: { enabled: true, entries: { 'entry-1': { stage_diagnostics: [{ stage: 'plan', work_product: { planned_claims: planned } }] } }, overview: { total_ai_calls: 0, total_response_time_ms: 0 } } } as any);
+    await run(s);
+    expect(diag(s).lookahead.plan).toMatchObject({ status: 'scored', claims: [{ claim: 'the planned claim', strength: 0.8, target_resolved: false }] });
+    const none = makeStore();
+    await run(none);
+    expect(diag(none).lookahead.plan).toEqual({ status: 'no_early_score', reason: 'no_planned_claims' });
+  });
+
   const failing = (delta: number, pass = false, perClaim: any[] = [{ index: 0, text: CLAIM_A, base_strength: 0.7, marginal_delta: delta, classification: 'WEAK', dominant_component: 'x' }]) => ({
     batchResult: { pass, utility_delta: delta, threshold: -0.01, utility_before: 0, utility_after: delta, tentative_claims: [], tentative_network_size: { nodes: 1, edges: 0 } },
     perClaim,
