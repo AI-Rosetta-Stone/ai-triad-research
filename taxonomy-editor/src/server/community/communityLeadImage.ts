@@ -15,11 +15,12 @@
 
 import { validateLeadImage, publicLeadImage, type LeadImage } from '../../../../lib/debate/leadImage.js';
 import { copyLeadImageToCommunity } from '../storage/debateLeadImage.js';
+import { communityStoreScope } from './communityTopicStore.js';
 import { debatesScopeOfUser } from '../storage/debateStore.js';
 import { assertSafeId } from '../storage/fileIO.js';
 import { deleteLeadImages } from '../storage/leadImageStore.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
-import { log } from '../logger.js';
+import { log, getRequestTopicId } from '../logger.js';
 import { STORED, type PublishedOrStored } from './debatePublicAdditions.js';
 
 type Rec = Record<string, unknown>;
@@ -67,7 +68,9 @@ export async function attachPublishedLeadImage(sanitized: Rec & { id: string }, 
   if (record === undefined) return;
   const checked = validateLeadImage(record, data.id);
   if (!checked.ok) return skip('invalid_record');
-  const copy = await copyLeadImageToCommunity(submittedBy, data.id, sanitized.id, checked.value);
+  // t/2961: under a non-default topic the image goes to that topic's community debates store; without it the copy refuses (COMMUNITY_DEST_MISSING).
+  const dest = debatesScopeOfUser(submittedBy).otherTopic ? [communityStoreScope(getRequestTopicId(), 'debates')] as const : [] as const;
+  const copy = await copyLeadImageToCommunity(submittedBy, data.id, sanitized.id, checked.value, ...dest);
   if ('skipped' in copy) return skip(copy.skipped, copy.code);
   sanitized.lead_image = pickLeadImage(copy.record as unknown as Rec);
 }

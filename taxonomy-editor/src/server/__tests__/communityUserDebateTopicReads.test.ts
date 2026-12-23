@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const topic = vi.hoisted(() => ({ id: 'energy-policy' }));
+vi.mock('../security/userContext.js', async (orig) => ({ ...(await orig<typeof import('../security/userContext.js')>()), isAnonymousUser: () => false, getStorageUserId: () => 'u2' }));
 vi.mock('../logger.js', async (orig) => ({ ...(await orig<typeof import('../logger.js')>()), getRequestTopicId: () => topic.id }));
 
 import { assertNotCommunityReshare } from '../community/communityReshare.js';
@@ -17,6 +18,9 @@ import { setUserContentBackend, resetUserContentBackendForTests } from '../stora
 import { FilesystemBackend } from '../storage/filesystemBackend.js';
 import { TopicContainedBackend } from '../storage/topicContainedBackend.js';
 import { log } from '../logger.js';
+import { saveDebateSession, debatesScopeOfUser } from '../storage/debateStore.js';
+import { storeOwnDebateLeadImage } from '../storage/debateLeadImage.js';
+import { communityStoreScope, configureCommunityTopicStores } from '../community/communityTopicStore.js';
 
 let root: string;
 let data: FilesystemBackend;
@@ -47,6 +51,26 @@ describe('Community reads of the submitter\'s debate are topic-scoped (t/2961)',
     await expect(assertNotCommunityReshare('debate', { id: 'd1' }, 'u2')).resolves.toBeUndefined();
     topic.id = 'ai-policy';
     await expect(assertNotCommunityReshare('debate', { id: 'd1' }, 'u2')).rejects.toMatchObject({ code: 'already_published' });
+  });
+
+  it('under another topic the published image is written into that topic community debates, not the default topic ones', async () => {
+    configureCommunityTopicStores({ defaultTopicId: 'ai-policy', blobs: { get: (id, kind) => new TopicContainedBackend(blobs, kind, id) } });
+    const png = Buffer.from('89504e470d0a1a0a0000000d494844520000000100000001080600000000000000', 'hex');
+    await saveDebateSession({ id: 'd2', title: 't', transcript: [] }, 'test');
+    const stored = await storeOwnDebateLeadImage('d2', { bytes: png, contentType: 'image/png', width: 1, height: 1 });
+    const scope = debatesScopeOfUser('u2');
+    await scope.backend.writeFile(scope.join('debate-d2.json'), JSON.stringify({ id: 'd2', lead_image: {
+      source: 'openverse', openverse_id: 'ov-1', title: 'A picture', creator: 'Someone', creator_url: 'https://example.org/c', license: 'by', license_version: '4.0',
+      license_url: 'https://creativecommons.org/licenses/by/4.0/', landing_url: 'https://example.org/p', query: 'q', matched_terms: ['ai'], alt: 'A picture',
+      content_type: 'image/png', width: 1, height: 1, stored_at: '2026-12-14T00:00:00Z', ...stored,
+    } }));
+    const out: { id: string; lead_image?: { blob_key?: string } } = { id: 'pub2' };
+    await attachPublishedLeadImage(out, { id: 'd2' }, 'u2');
+    expect(out.lead_image?.blob_key).toBeTruthy();
+    const dest = communityStoreScope('energy-policy', 'debates');
+    expect(await dest.backend.readBinaryFile(`${dest.dir}/${out.lead_image?.blob_key}`)).not.toBeNull();
+    expect(fs.existsSync(path.join(root, 'data', 'community', 'debates', String(out.lead_image?.blob_key)))).toBe(false);
+    configureCommunityTopicStores(null);
   });
 
   it('the lead image comes from the topic\'s stored debate, never the default topic\'s', async () => {
