@@ -26,8 +26,8 @@
 //
 // Exit: 0 = ran (WARNs included; the task pings them); 1 = refused or the sweep could not run.
 
-import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkRunningCopy, currencyRefusalMessage, currencyOkLine, REPO_ROOT } from './running-copy-current.mjs';
@@ -38,6 +38,33 @@ export const SWEEP_SCRIPT = 'operations/devops/sweep-landed-worktrees.sh';
 /** The line sweep-landed-worktrees.sh prints last, only when it walked the worktrees to the end. */
 export const DONE_LINE = 'sweep-landed-worktrees: done';
 
+/**
+ * t/2986: runs a command and hands each output line to onLine AS IT ARRIVES, so a run that is killed part-way has already recorded what it did.
+ * Resolves { status, error?, stdout, stderr } like spawnSync.
+ */
+export function streamCommand(file, args, { cwd, onLine = () => {} } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(file, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    const got = { stdout: '', stderr: '' };
+    const partial = { stdout: '', stderr: '' };
+    for (const k of ['stdout', 'stderr']) {
+      child[k].setEncoding('utf8');
+      child[k].on('data', (d) => {
+        got[k] += d;
+        const lines = (partial[k] + d).split(/\r?\n/);
+        partial[k] = lines.pop();
+        for (const l of lines) if (l) onLine(l);
+      });
+    }
+    let error;
+    child.on('error', (err) => { error = err; });
+    child.on('close', (status) => {
+      for (const k of ['stdout', 'stderr']) if (partial[k]) onLine(partial[k]);
+      resolve({ status, error, ...got });
+    });
+  });
+}
+
 /** PURE. Counts and WARN lines from the sweep's output. */
 export function summarize(output) {
   const lines = String(output ?? '').split(/\r?\n/).filter(Boolean);
@@ -46,6 +73,7 @@ export function summarize(output) {
     removed: pick(/^sweep-landed-worktrees: removed /).length,
     wouldRemove: pick(/^sweep-landed-worktrees: WOULD remove /).length,
     skipped: pick(/^sweep-landed-worktrees: skip /).length,
+    deferred: pick(/^sweep-landed-worktrees: skip .*: deferred to the next run/).length,
     warnings: pick(/^sweep-landed-worktrees: WARN /),
   };
 }
@@ -105,8 +133,33 @@ export function resolveSh({ env = process.env, platform = process.platform, exis
 
 export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git, readLocal, sweep, findSh = resolveSh, now = new Date(), remotePass = null } = {}) {
   const read = readLocal ?? ((p) => { try { return readFileSync(path.join(REPO_ROOT, p), 'utf8'); } catch { return null; } });
-  const out = [];
-  const log = (l) => { out.push(l); console.log(l); };
+  // t/2986: the per-run log is written LINE BY LINE; before, it was written once at the end and a killed run left nothing.
+  let logPath = null;
+  let pending = [];
+  let logFailed = false;
+  const record = (l) => {
+    pending.push(l);
+    if (!logPath) return;
+    try {
+      appendFileSync(logPath, `${pending.join('\n')}\n`);
+      pending = [];
+    } catch (err) {
+      if (!logFailed) console.warn(`WARN run-worktree-sweep: could not write the log file (${err.message}); the summary below is the record.`);
+      logFailed = true;
+      logPath = null;
+    }
+  };
+  const openLog = () => {
+    try {
+      const common = path.resolve(REPO_ROOT, gitFn(['rev-parse', '--git-common-dir']).trim());
+      const dir = path.join(common, 'worktree-sweep');
+      mkdirSync(dir, { recursive: true });
+      logPath = path.join(dir, `${now.toISOString().slice(0, 10)}.log`);
+    } catch (err) {
+      console.warn(`WARN run-worktree-sweep: could not write the log file (${err.message}); the summary below is the record.`);
+    }
+  };
+  const log = (l) => { record(l); console.log(l); };
 
   // 1. Running-copy check (fail closed).
   const cur = currency({ entries: [SELF] });
@@ -123,6 +176,7 @@ export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git
     console.log(JSON.stringify({ ok: false, refused: `script_${sc.reason}` }));
     return 1;
   }
+  openLog();
   log(currencyOkLine(cur));
   log(`run-worktree-sweep: ${SWEEP_SCRIPT} matches origin/main ${cur.mainSha}`);
 
@@ -145,14 +199,15 @@ export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git
     }
     if (found.how !== 'path') {
       const warn = `WARN run-worktree-sweep: sh is not on PATH; using Git for Windows' own at ${found.sh} (t/727). Add its folder to the task's PATH to stop this warning.`;
-      out.push(warn);
+      record(warn);
       console.warn(warn);
     }
-    doSweep = () => spawnSync(found.sh, [SWEEP_SCRIPT, ...(reportOnly ? ['--dry-run'] : [])], { cwd: REPO_ROOT, encoding: 'utf8' });
+    doSweep = (onLine) => streamCommand(found.sh, [SWEEP_SCRIPT, ...(reportOnly ? ['--dry-run'] : [])], { cwd: REPO_ROOT, onLine });
   }
-  const r = doSweep();
+  let streamed = 0;
+  const r = await doSweep((l) => { streamed++; record(l); });
   const text = `${r.stdout ?? ''}${r.stderr ?? ''}`;
-  for (const l of text.split(/\r?\n/).filter(Boolean)) out.push(l);
+  if (!streamed) for (const l of text.split(/\r?\n/).filter(Boolean)) record(l);
   if (r.status !== 0 || r.error) {
     console.error(`run-worktree-sweep: the sweep did not run cleanly (status ${r.status}${r.error ? `, ${r.error.message}` : ''}).`);
     console.log(JSON.stringify({ ok: false, mode, failed: true }));
@@ -177,25 +232,15 @@ export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git
   let remote = null;
   if (remotePass) {
     try { remote = remotePass(); } catch (err) { remote = { evaluated: false, lines: [], summary: `remote branches: could not evaluate (${String(err?.message ?? err).split('\n')[0].slice(0, 120)}); nothing listed as merged`, counts: null }; }
-    for (const l of remote.lines) out.push(l);
-    out.push(remote.summary);
+    for (const l of remote.lines) record(l);
+    record(remote.summary);
   }
 
-  // 3. Log file and summary.
-  let logPath = null;
-  try {
-    const common = path.resolve(REPO_ROOT, gitFn(['rev-parse', '--git-common-dir']).trim());
-    const dir = path.join(common, 'worktree-sweep');
-    mkdirSync(dir, { recursive: true });
-    logPath = path.join(dir, `${now.toISOString().slice(0, 10)}.log`);
-    writeFileSync(logPath, `${out.join('\n')}\n`, { flag: 'a' });
-  } catch (err) {
-    console.warn(`WARN run-worktree-sweep: could not write the log file (${err.message}); the summary below is the record.`);
-  }
+  // 3. Summary.
   for (const w of s.warnings) console.log(w);
   if (remote) console.log(`run-worktree-sweep: ${remote.summary}`);
-  console.log(`run-worktree-sweep: ${mode}: ${reportOnly ? `${s.wouldRemove} would be removed` : `${s.removed} removed`}, ${s.warnings.length} WARN, ${s.skipped} skipped${logPath ? `; log ${logPath}` : ''}`);
-  console.log(JSON.stringify({ ok: true, mode, mainSha: cur.mainSha, removed: s.removed, wouldRemove: s.wouldRemove, skipped: s.skipped, warnings: s.warnings, remoteBranches: remote ? { evaluated: remote.evaluated, ...(remote.counts ?? {}) } : null, log: logPath }));
+  console.log(`run-worktree-sweep: ${mode}: ${reportOnly ? `${s.wouldRemove} would be removed` : `${s.removed} removed`}, ${s.warnings.length} WARN, ${s.skipped} skipped (${s.deferred} deferred)${logPath ? `; log ${logPath}` : ''}`);
+  console.log(JSON.stringify({ ok: true, mode, mainSha: cur.mainSha, removed: s.removed, wouldRemove: s.wouldRemove, skipped: s.skipped, deferred: s.deferred, warnings: s.warnings, remoteBranches: remote ? { evaluated: remote.evaluated, ...(remote.counts ?? {}) } : null, log: logPath }));
   return 0;
 }
 

@@ -6,6 +6,7 @@
 # read fails closed). The keep list (worktree-keep.json) gates the idle sweep (sweep-idle-worktrees.mjs),
 # not this one. Per-run logs: <git common dir>\worktree-sweep\<date>.log; wrapper log:
 # %LOCALAPPDATA%\aitriad\worktree-sweep.log.
+# t/2986: the sweep itself is bounded (NodeBudgetSeconds, below the task's 30 min limit) and a kill pings the Lead; the sweep stops starting removals earlier on its own budget.
 # Runs from .worktrees\main-tools re-detached at origin/main, never the shared checkout. The script
 # itself refuses (exit 1, nothing run) unless its running copy equals origin/main's.
 # Pings the DevOps Lead over the local Interweave daemon when the sweep prints WARN lines or fails.
@@ -305,6 +306,18 @@ function Invoke-WorktreeCheckout {
     }
     throw ('git checkout --detach origin/main failed (exit {0}): {1}' -f $r.Code, ((@($r.Out) | Select-Object -Last 3) -join ' | '))
 }
+# t/2986: the sweep is BOUNDED below the task's PT30M limit. On 12-23 the task limit ended the run: no log, no ping, one worktree half-removed.
+# pre-node 180 s + this 1500 s + margin 60 s = 1740 s < 1800 s. sweep-landed-worktrees.sh stops starting removals well before this (1200 s budget, 300 s reserve).
+$script:NodeBudgetSeconds = 1500
+function Invoke-SweepRun {
+    param([string]$Dir, [int]$TimeoutSeconds = $script:NodeBudgetSeconds)
+    Push-Location $Dir
+    try { Invoke-BoundedProcess -File 'node' -ArgumentList @('operations/devops/run-worktree-sweep.mjs') -TimeoutSeconds $TimeoutSeconds -Stage 'sweep' }
+    finally { Pop-Location }
+}
+function Get-SweepTimeoutText([int]$TimeoutSeconds, [string[]]$Output) {
+    "Worktree sweep (automated, t/9, removal mode) TIMED OUT after $TimeoutSeconds s and was killed with its child processes. A removal may be HALF DONE (t/2986): the last 'removing' line in <git common dir>\worktree-sweep\<date>.log names the worktree; do not run git inside it. This ping does not establish how many worktrees were removed.`n`n``````text`n" + ((@($Output) | Select-Object -Last 15) -join "`n") + "`n``````"
+}
 function Ping([string]$body) {
     try {
         $a = @{ sender = $sender; to = $lead; body = $body } | ConvertTo-Json -Compress
@@ -334,13 +347,11 @@ try {
     $gitBin = 'C:\Program Files\Git\bin'
     if (-not (Test-Path (Join-Path $gitBin 'sh.exe'))) { throw "sh.exe not found in $gitBin" }
     $env:PATH = "$gitBin;$env:PATH"
-    Push-Location $wt
-    try {
-        $out = & node operations/devops/run-worktree-sweep.mjs 2>&1
-        $code = $LASTEXITCODE
-    } finally { Pop-Location }
+    $run = Invoke-SweepRun $wt
+    $out = @($run.Out); $code = $run.Code
     $out | ForEach-Object { Log "sweep: $_" }
     Log "exit $code"
+    if ($run.TimedOut) { Ping (Get-SweepTimeoutText $script:NodeBudgetSeconds $out); exit 1 }
     # Only real WARN lines ('<script>: WARN ...' or 'WARN <script>: ...'). A bare 'WARN' match counted the
     # summary line ('... 0 WARN ...'), so every clean run reported 1 WARN (p/233#344, #349).
     $warns = @($out | ForEach-Object { "$_" } | Where-Object { $_ -match '^(\S+: WARN\b|WARN\b)' })
