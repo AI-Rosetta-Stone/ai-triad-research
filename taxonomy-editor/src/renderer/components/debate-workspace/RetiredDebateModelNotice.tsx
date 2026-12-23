@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { DEFAULT_MODEL } from '@lib/ai-client/defaults';
 import { useDebateStore } from '../../hooks/useDebateStore';
-import { useTaxonomyStore, MODELS_BY_BACKEND } from '../../hooks/useTaxonomyStore';
+import { useTaxonomyStore, MODELS_BY_BACKEND, isRegisteredModelId } from '../../hooks/useTaxonomyStore';
 import { findRetiredDebateModels, replaceRetiredDebateModels } from './retiredDebateModels';
 import './RetiredDebateModelNotice.css';
 
@@ -15,20 +15,19 @@ export function RetiredDebateModelNotice() {
   const communityReadOnly = useDebateStore((s) => s.communityReadOnly);
   const saveDebate = useDebateStore((s) => s.saveDebate);
   const defaultModel = useTaxonomyStore((s) => s.geminiModel) || DEFAULT_MODEL;
-  const registered = useMemo(() => {
-    const entries = Object.values(MODELS_BY_BACKEND).flat();
-    return { ids: new Set<string>(entries.map((m) => m.value)), entries };
-  }, []);
+  const entries = Object.values(MODELS_BY_BACKEND).flat();
   const [choice, setChoice] = useState<string | null>(null);
   const [dismissedFor, setDismissedFor] = useState<string | null>(null);
 
   if (!activeDebate || communityReadOnly || activeDebate.phase === 'closed') return null;
-  const retired = findRetiredDebateModels(activeDebate, registered.ids);
+  // Retired = absent from the whole registry (read on every render, so a refresh is seen); the picker list is only the choices.
+  const retired = findRetiredDebateModels(activeDebate, { has: (id: string) => isRegisteredModelId(id) });
   if (retired.length === 0) return null;
   const key = `${activeDebate.id}:${retired.join(',')}`;
   if (dismissedFor === key) return null;
 
-  const replacement = choice && registered.ids.has(choice) ? choice : registered.ids.has(defaultModel) ? defaultModel : registered.entries[0]?.value;
+  const pickable = new Set<string>(entries.map((m) => m.value));
+  const replacement = choice && pickable.has(choice) ? choice : pickable.has(defaultModel) ? defaultModel : entries[0]?.value;
   const names = retired.join(', ');
 
   const accept = () => {
@@ -53,7 +52,7 @@ export function RetiredDebateModelNotice() {
       <label className="retired-debate-model-notice-pick">
         <span className="retired-debate-model-notice-label">Replacement model</span>
         <select className="retired-debate-model-notice-select" value={replacement ?? ''} onChange={(e) => setChoice(e.target.value)}>
-          {registered.entries.map((m) => (
+          {entries.map((m) => (
             <option key={m.value} value={m.value}>{m.label}</option>
           ))}
         </select>
