@@ -18,6 +18,7 @@
 //
 // The mutant that must turn it red: a loader whose state is shared between instances (loader.ts `const states = new Map()` moved to module
 // scope, so the second pack is served the first pack's context). Run it by hand and read the failure; see the PR body.
+// The wording half's mutant (t/2809): `readWording`'s result cached in one module-level map keyed by file alone (packContent.ts) turns its cases red.
 
 import fs from 'node:fs';
 import path from 'node:path';
