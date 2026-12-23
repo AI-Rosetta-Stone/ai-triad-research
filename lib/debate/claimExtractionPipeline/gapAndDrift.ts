@@ -60,7 +60,7 @@ export async function runGapInjection(
     const label = trigger === 'responsive' ? 'Responsive gap check' : 'Analyzing debate gaps';
     ctx.progress('gap-injection', undefined, label);
 
-    const transcriptText = formatRecentTranscript(ctx.session.transcript, 20, ctx.session.context_summaries);
+    const transcriptText = formatRecentTranscript(ctx.session.transcript, ctx.camps, 20, ctx.session.context_summaries);
 
     const summaryLines: string[] = [];
     for (const { key: povKey, nodes } of campEntries(ctx.taxonomy)) {
@@ -154,7 +154,7 @@ export function computeResponsiveGap(
     allTaxNodes.push({ id: node.id, label: node.label, description: node.description });
   }
 
-  const recentText = formatRecentTranscript(ctx.session.transcript, 8, ctx.session.context_summaries);
+  const recentText = formatRecentTranscript(ctx.session.transcript, ctx.camps, 8, ctx.session.context_summaries);
   const query = `${ctx.session.topic.final}\n\n${recentText}`.slice(0, 500);
   const scores = scoreNodesLexical(query, allTaxNodes, []);
 

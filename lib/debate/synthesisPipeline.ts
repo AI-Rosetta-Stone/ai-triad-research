@@ -63,7 +63,7 @@ export class SynthesisPipeline {
   async runSynthesis(maxPhase?: number): Promise<void> {
     this.ctx.progress('concluding', undefined, 'Generating synthesis');
 
-    const fullTranscript = formatRecentTranscript(this.ctx.session.transcript, SYNTHESIS_TRANSCRIPT_WINDOW, this.ctx.session.context_summaries);
+    const fullTranscript = formatRecentTranscript(this.ctx.session.transcript, this.ctx.camps, SYNTHESIS_TRANSCRIPT_WINDOW, this.ctx.session.context_summaries);
 
     const policyLines = this.ctx.taxonomy.policyRegistry.length > 0
       ? this.ctx.taxonomy.policyRegistry.slice(0, 10).map(p => `${p.id}: ${p.action}`)

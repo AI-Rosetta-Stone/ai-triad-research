@@ -21,6 +21,7 @@ import { formatStrippedTranscript, buildSpeakerMapping } from './neutralEvaluato
 import { formatRecentTranscript } from './helpers.js';
 import type { CampNarrative, TranscriptEntry } from './types.js';
 import { POVER_INFO } from './types.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 
 const ALL = ['accelerationist', 'safetyist', 'skeptic'] as const;
 
@@ -75,7 +76,7 @@ describe('formatting', () => {
   });
 
   it('debater block labels its own camp separately from the others', () => {
-    const block = narrativeBlockForDebater(narratives(), 'safetyist');
+    const block = narrativeBlockForDebater(narratives(), 'safetyist', BUILTIN_AI_CONTEXT);
     expect(block).toContain('YOUR camp (Safetyist)');
     expect(block).toContain('the Accelerationist camp');
     expect(block).toContain('the Skeptic camp');
@@ -189,7 +190,7 @@ describe('isolation of the voicing entry', () => {
   });
 
   it('is not replayed to debaters through the recent-transcript window', () => {
-    const text = formatRecentTranscript([voicingEntry, opening]);
+    const text = formatRecentTranscript([voicingEntry, opening], BUILTIN_AI_CONTEXT);
     expect(text).not.toContain('If I were');
     expect(text).toContain('OPENING TEXT');
   });

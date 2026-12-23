@@ -17,10 +17,11 @@
  */
 
 import type { CampNarrative, SpeakerId } from './types.js';
-import { POVER_INFO } from './poverInfo.js';
 import { parseAIJson } from './helpers.js';
 import { narrativeVoicingDebaterBlock } from './prompts/narrative.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import { seatLabelFor } from './seatInfo.js';
+import type { CampSlice } from './campSlice.js';
 
 type PoverId = Exclude<SpeakerId, 'user'>;
 
@@ -81,8 +82,8 @@ export function formatNarrativeVoicingEntry(narratives: CampNarrative[]): string
 }
 
 /** Prompt block for one debater's opening: its own camp's voicing plus the others'. */
-export function narrativeBlockForDebater(narratives: CampNarrative[], speaker: PoverId): string {
-  const toItem = (n: CampNarrative) => ({ label: POVER_INFO[n.speaker]?.label ?? n.speaker, narrative: n.narrative });
+export function narrativeBlockForDebater(narratives: CampNarrative[], speaker: PoverId, camps: CampSlice): string {
+  const toItem = (n: CampNarrative) => ({ label: seatLabelFor(camps, n.speaker), narrative: n.narrative });
   const own = narratives.find(n => n.speaker === speaker);
   const others = narratives.filter(n => n.speaker !== speaker);
   return narrativeVoicingDebaterBlock(own ? toItem(own) : undefined, others.map(toItem));

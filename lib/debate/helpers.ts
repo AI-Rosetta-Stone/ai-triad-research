@@ -7,13 +7,14 @@
  */
 
 import type { SpeakerId, TranscriptEntry, TaxonomyRef, TurnSymbol } from './types.js';
-import { POVER_INFO } from './types.js';
 import { LEGACY_SPEAKER_MAP } from './types/phase.js';
 import type { Pov, Category, GraphAttributes } from './taxonomyTypes.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { ActionableError } from './errors.js';
 import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 import { salvageJsonArray } from './partialJsonSalvage.js';
+import { seatLabelFor } from './seatInfo.js';
+import type { CampSlice } from './campSlice.js';
 
 export function generateId(): string {
   return crypto.randomUUID();
@@ -399,6 +400,8 @@ function statementPrefix(transcript: TranscriptEntry[], e: TranscriptEntry, opts
  *  (maxEntries ≤ 8); synthesis and calibration callers passing larger windows are unaffected. */
 export function formatRecentTranscript(
   transcript: TranscriptEntry[],
+  /** The debate topic's camps (t/2880): speakers are named by their seat labels in this topic. */
+  camps: CampSlice,
   maxEntries: number = 8,
   contextSummaries?: { up_to_entry_id: string; summary: string; tier?: string }[],
   compressionOpts?: TranscriptCompressionOpts,
@@ -442,7 +445,7 @@ export function formatRecentTranscript(
     const e = recent[idx];
     const label = e.speaker === 'user' ? 'Moderator'
       : e.speaker === 'system' ? 'System'
-      : POVER_INFO[e.speaker as Exclude<SpeakerId, 'user'>]?.label || e.speaker;
+      : seatLabelFor(camps, e.speaker);
     const typeTag = e.type === 'question' ? ' [question]' : e.type === 'opening' ? ' [opening]' : '';
     const contentStr = typeof e.content === 'string' ? e.content : JSON.stringify(e.content);
     const stmt = statementPrefix(transcript, e, compressionOpts);
@@ -466,7 +469,7 @@ export function formatRecentTranscript(
       const nextEntry = recent[idx + 1];
       const nextContent = typeof nextEntry.content === 'string' ? nextEntry.content : '';
       const nextLabel = nextEntry.speaker === 'user' ? 'Moderator'
-        : POVER_INFO[nextEntry.speaker as Exclude<SpeakerId, 'user'>]?.label || nextEntry.speaker;
+        : seatLabelFor(camps, nextEntry.speaker);
       entryText += `\n  [Predicted: ${priorAnticipated.slice(0, 2).join('; ')}]`;
       if (nextContent) {
         entryText += `\n  [Actual (${nextLabel}): see next entry — assess prediction accuracy]`;

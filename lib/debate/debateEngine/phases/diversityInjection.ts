@@ -122,7 +122,7 @@ async function runExtraRound(engine: DebateEngineInternals, round: number, spec:
     const { text: edgeContext } = formatDebaterEdgeContext(engine, info.pov);
 
     const selfTranscript = spec.visibleTranscript(engine.session.transcript, pov);
-    const recentTranscript = formatRecentTranscript(selfTranscript, 8, engine.session.context_summaries);
+    const recentTranscript = formatRecentTranscript(selfTranscript, engine.topic, 8, engine.session.context_summaries);
 
     const debaterTurns = engine.session.transcript
       .filter(e => e.speaker === pov && (e.type === 'opening' || e.type === 'statement'));

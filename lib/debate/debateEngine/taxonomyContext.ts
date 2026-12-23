@@ -199,7 +199,7 @@ export async function getRelevantTaxonomyContext(
   const tagCtx = tagSelection ? { ...ctx, povNodes: tagFilteredNodes } : ctx;
 
   // Build the per-turn query from topic + recent transcript
-  const recentTranscript = formatRecentTranscript(engine.session.transcript, 8, engine.session.context_summaries);
+  const recentTranscript = formatRecentTranscript(engine.session.transcript, engine.topic, 8, engine.session.context_summaries);
   const query = buildRelevanceQuery(engine.session.topic.final, recentTranscript);
 
   let scores: Map<string, number> | null = null;

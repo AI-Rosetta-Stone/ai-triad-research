@@ -146,7 +146,7 @@ describe('debateLoopTurn transcript windows (t/1874 mutation pins)', () => {
     setup({ active_povers: ['accelerationist'] });
     vi.mocked(formatRecentTranscript).mockClear();
     await useDebateStore.getState().askQuestion('Why?');
-    const counts = vi.mocked(formatRecentTranscript).mock.calls.map((c) => c[1]);
+    const counts = vi.mocked(formatRecentTranscript).mock.calls.map((c) => c[2]);
     expect(counts).toContain(4);
     expect(counts).toContain(8);
   });

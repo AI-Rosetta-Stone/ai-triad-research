@@ -82,6 +82,7 @@ import { inferBackend } from '../ai-client/registry.js';
 import { DEFAULT_TEMPERATURE } from '../ai-client/defaults.js';
 import { runPropositionalGate } from './revoiceGate.js';
 import { priorCommitTexts, latestTurnOf, warnOnCommitRepeat } from './commitOpenings.js';
+import type { CampSlice } from './campSlice.js';
 
 const SLOW_BACKEND_TIMEOUT_MS = 180_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
@@ -114,6 +115,8 @@ export interface ModeratorSelectionCallbacks {
 // ── Input / Output Types ────────────────────────────────
 
 export interface ModeratorSelectionInput {
+  /** The debate topic's camps (t/2880): the recent-exchange text names speakers by their seat labels. */
+  camps: CampSlice;
   round: number;
   phase: DebatePhase;
   activePovers: Exclude<SpeakerId, 'user'>[];
@@ -331,13 +334,13 @@ export async function runModeratorSelection(
     audience, moderatorMode, sourceDocSummary, resolution, resolutionClauses,
     topicDriftState, transcript, contextSummaries,
     argumentNetwork: an, convergenceSignals, unansweredLedger,
-    gapInjections, commitments, existingModState, poverInfo,
+    gapInjections, commitments, existingModState, poverInfo, camps,
   } = input;
 
   const activeLabels = activePovers.map(p => poverInfo[p].label);
   const netCfg = loadProvisionalWeights().network;
   const recentTranscript = formatRecentTranscript(
-    transcript as TranscriptEntry[], 8, contextSummaries,
+    transcript as TranscriptEntry[], camps, 8, contextSummaries,
     { includeTaxonomyRefs: false, maxChars: netCfg.moderator_recent_exchange_max_chars },
   );
 
@@ -454,7 +457,7 @@ export async function runModeratorSelection(
           poverInfo[engineValidation.validated_target]?.label ?? engineValidation.validated_target,
           'Automatic synthesis-phase COMMIT',
           undefined,
-          formatRecentTranscript(transcript as TranscriptEntry[], 4, contextSummaries, { includeTaxonomyRefs: false }),
+          formatRecentTranscript(transcript as TranscriptEntry[], camps, 4, contextSummaries, { includeTaxonomyRefs: false }),
           audience,
           sourceDocSummary,
           resolution,
@@ -543,7 +546,7 @@ export async function runModeratorSelection(
             poverInfo[engineValidation.validated_target]?.label ?? engineValidation.validated_target,
             'Automatic policymaker POLICY_CHALLENGE — debaters converging on principles without addressing implementation',
             undefined,
-            formatRecentTranscript(transcript as TranscriptEntry[], 4, contextSummaries, { includeTaxonomyRefs: false }),
+            formatRecentTranscript(transcript as TranscriptEntry[], camps, 4, contextSummaries, { includeTaxonomyRefs: false }),
             audience,
             sourceDocSummary,
             resolution,
@@ -811,7 +814,7 @@ export async function runModeratorSelection(
               poverInfo[engineValidation.validated_target]?.label ?? engineValidation.validated_target,
               selectionResultObj.trigger_reasoning ?? '',
               selectionResultObj.trigger_evidence?.source_claim,
-              formatRecentTranscript(transcript as TranscriptEntry[], 4, contextSummaries, { includeTaxonomyRefs: false }),
+              formatRecentTranscript(transcript as TranscriptEntry[], camps, 4, contextSummaries, { includeTaxonomyRefs: false }),
               audience,
               sourceDocSummary,
               resolution,

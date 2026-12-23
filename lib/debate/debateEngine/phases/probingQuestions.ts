@@ -27,7 +27,7 @@ export async function runProbingQuestions(engine: DebateEngineInternals, round: 
     }
   }
 
-  const transcript = formatRecentTranscript(engine.session.transcript, PROBING_TRANSCRIPT_WINDOW_TURNS, engine.session.context_summaries);
+  const transcript = formatRecentTranscript(engine.session.transcript, engine.topic, PROBING_TRANSCRIPT_WINDOW_TURNS, engine.session.context_summaries);
   const hasSourceDoc = engine.config.sourceType === 'document' || engine.config.sourceType === 'url';
 
   // CT-4/CT-11: Compute uncovered document claims, sorted by QBAF strength weight (load-bearing first)

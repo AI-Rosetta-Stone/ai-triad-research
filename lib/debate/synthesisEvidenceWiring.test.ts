@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { runSynthesisPhases } from './synthesisPhases.js';
 import { SynthesisPipeline, type SynthesisContext } from './synthesisPipeline.js';
 import type { SynthesisEvidenceBase } from './synthesisEvidenceBase.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 
 const INPUT = { topic: 'AI governance', transcript: 'ACC: We need speed. SAF: We need caution.' };
 const BASE: SynthesisEvidenceBase = {
@@ -35,6 +36,7 @@ describe('SynthesisPipeline builds the base from the session', () => {
     const prompts: string[] = [];
     const generate = vi.fn(async (prompt: string, label: string) => { if (/Extract/.test(label)) prompts.push(prompt); return '{}'; });
     const ctx = {
+      camps: BUILTIN_AI_CONTEXT,
       session: {
         id: 'd1', topic: { final: 'Should AI agents get legal personhood?' },
         transcript: [{ id: 'e1', type: 'statement', speaker: 'safetyist', content: 'x', taxonomy_refs: [], timestamp: '2026-12-16T00:00:00.000Z' }],
