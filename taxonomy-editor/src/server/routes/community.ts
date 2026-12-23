@@ -13,7 +13,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error, param } from '../httpKit.js';
+import { json, error, param, limiterKeyIp } from '../httpKit.js';
 import { sendConditionalJson, sendConditionalText } from './conditionalJson.js';
 import { readPublishedDiagnostics } from '../community/communityDiagnosticsStore.js';
 import { withPublicLeadImage } from './leadImage.js';
@@ -82,6 +82,9 @@ function requireSession<A extends unknown[]>(handler: (req: IncomingMessage, res
     await handler(req, res, ...rest);
   };
 }
+
+/** t/3073: a reader opens one debate's diagnostics at a time; this stops one client looping the 25 MB read. */
+const DIAGNOSTICS_READS_PER_MINUTE = 30;
 
 export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
   const { get, post, del, patch } = r;
@@ -222,6 +225,13 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
   // t/3053 (D-262): the diagnostics a publisher chose to publish with a debate. Same visibility and auth as the item route above; the stored file is sent as it is, never parsed (megabytes).
   get('/api/community/debates/:id/diagnostics', async (req, res) => {
     try {
+      // t/3073: anonymous, and each request (a 304 too) reads and hashes up to 25 MB, so it is limited per client before the read.
+      const rate = rateLimiter.checkRate(`community-diagnostics-read:${limiterKeyIp(req)}`, DIAGNOSTICS_READS_PER_MINUTE, 60_000);
+      if (!rate.allowed) {
+        res.setHeader('Retry-After', String(Math.ceil((rate.retryAfterMs ?? 60_000) / 1000)));
+        json(res, { error: 'Too many diagnostics requests; try again shortly', code: 'rate_limited', retryAfterMs: rate.retryAfterMs }, 429);
+        return;
+      }
       const id = param(req, 'id', '/api/community/debates/:id/diagnostics');
       const text = await readPublishedDiagnostics(id, await ctx.topic.current());
       if (text === null) { json(res, { error: 'No diagnostics are published for this debate', code: 'diagnostics_not_published' }, 404); return; }
