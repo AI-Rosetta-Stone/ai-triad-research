@@ -28,9 +28,11 @@ const PUBLIC_CHAT_SHARES_DIR = 'public/chat-shares';
 export const CHAT_SHARE_MAX_MESSAGES = 500;
 export const CHAT_SHARE_MAX_TOTAL_CHARS = 1_000_000;
 
-/** K1: Generate 128-bit share ID (randomBytes base64url, no padding). */
+/** K1: Generate 128-bit share ID (randomBytes base64url, no padding). Drawn again while it starts with '-', which `topicKey` refuses (t/3033). */
 function generateShareId(): string {
-  return randomBytes(16).toString('base64url');
+  let id = randomBytes(16).toString('base64url');
+  while (id.startsWith('-')) id = randomBytes(16).toString('base64url');
+  return id;
 }
 
 // ── Types ──

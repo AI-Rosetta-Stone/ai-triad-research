@@ -15,7 +15,14 @@ import path from 'node:path';
 import type { TopicBlobKind } from '../storage/topicBlobKinds.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 
-const h = vi.hoisted(() => ({ topic: 'ai-policy', files: new Map<string, string>() }));
+const h = vi.hoisted(() => ({ topic: 'ai-policy', files: new Map<string, string>(), draws: [] as Buffer[] }));
+
+// Real randomness unless a test queues the next draws.
+vi.mock('crypto', async (orig) => {
+  const actual = await orig<typeof import('crypto')>();
+  const randomBytes = (n: number) => h.draws.shift() ?? actual.randomBytes(n);
+  return { ...actual, default: { ...actual, randomBytes }, randomBytes };
+});
 
 vi.mock('../logger.js', async (orig) => ({ ...(await orig<typeof import('../logger.js')>()), getRequestTopicId: () => h.topic }));
 vi.mock('../security/userContext.js', async (orig) => ({ ...(await orig<typeof import('../security/userContext.js')>()), getStorageUserId: () => 'u1' }));
@@ -56,7 +63,7 @@ describe.each(stores)('$name shares and the request topic (t/2172)', ({ dir, reg
     topicIds: () => ['ai-policy', 'energy-policy', 'water-policy'],
     blobs: { get: (topicId: string, kind: TopicBlobKind) => new TopicContainedBackend(inner, kind, topicId) },
   }));
-  afterEach(() => { h.topic = 'ai-policy'; h.files.clear(); });
+  afterEach(() => { h.topic = 'ai-policy'; h.files.clear(); h.draws.length = 0; });
   afterAll(() => { configureUserStoreScopes(null); });
 
   it('PIN: the default topic keeps today\'s paths on the default container', async () => {
@@ -65,6 +72,14 @@ describe.each(stores)('$name shares and the request topic (t/2172)', ({ dir, reg
       path.join(resolveDataPath(dir), `${share.id}.json`),
       path.join(resolveDataPath('users/u1'), registry),
     ].sort());
+  });
+
+  it('an id that would start with a dash is drawn again, so another topic can store it (t/3033)', async () => {
+    h.topic = 'energy-policy';
+    h.draws.push(Buffer.alloc(16, 0xf8), Buffer.alloc(16, 0));
+    const share = await create();
+    expect(share.id).toBe('A'.repeat(22));
+    expect((await mod.loadShare(share.id))?.id).toBe(share.id);
   });
 
   it('another topic: its own registry and public copy, not found or revoked elsewhere', async () => {
