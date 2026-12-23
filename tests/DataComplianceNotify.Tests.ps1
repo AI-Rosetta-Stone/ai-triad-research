@@ -10,31 +10,44 @@ BeforeAll {
     $script:PowerShellRole = '73fad27e-2c27-4559-be5e-8f2757bd4c58'
     $script:Lead = 'cad2074a-520d-414b-a665-d505a9d24de5'
 
-    # The stand-in gh: records its arguments, prints gh.json and exits with gh.exit.
+    # The stand-in gh: records its arguments and answers by path (label, an issue's events, the open-issue list), exiting with that file's code.
     $script:FakeGh = Join-Path $TestDrive 'fake-gh.ps1'
     Set-Content -LiteralPath $script:FakeGh -Value @'
 Add-Content -LiteralPath (Join-Path $env:T2951_DIR 'gh.args') -Value ($args -join ' ')
-Get-Content -Raw -LiteralPath (Join-Path $env:T2951_DIR 'gh.json')
-exit [int](Get-Content -Raw -LiteralPath (Join-Path $env:T2951_DIR 'gh.exit'))
+$path = $args[-1]
+$name = if ($path -match '/labels/') { 'label' } elseif ($path -match '/issues/(\d+)/events') { "events-$($Matches[1])" } else { 'gh' }
+$file = Join-Path $env:T2951_DIR "$name.json"
+if (Test-Path -LiteralPath $file) { Get-Content -Raw -LiteralPath $file } elseif ($name -like 'events-*') { '[[]]' }
+$code = Join-Path $env:T2951_DIR "$name.exit"
+exit $(if (Test-Path -LiteralPath $code) { [int](Get-Content -Raw -LiteralPath $code) } else { 0 })
 '@
 
-    # The stand-in daemon: every request is kept in $Sent; a body naming an issue listed in $Refuse (or 'all') gets an error answer.
+    # The stand-in daemon, answering in chat's real shapes: send and redeliver return a ping ref AND a delivery outcome. $Sent keeps the messages of
+    # `send`, $Redelivered the refs of `redeliver`. $Mode[<issue number> | 'all' | 'redeliver'] = 'failed' | 'unknown' | 'refused' | 'conflict'.
     $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $probe.Start(); $port = $probe.LocalEndpoint.Port; $probe.Stop()
     $script:ChatUri = "http://127.0.0.1:$port/api/mcp/"
     $script:Listener = [Net.HttpListener]::new()
     $script:Listener.Prefixes.Add($script:ChatUri); $script:Listener.Start()
     $script:Sent = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
-    $script:Refuse = [System.Collections.Concurrent.ConcurrentDictionary[string, bool]]::new()
-    $script:Server = Start-ThreadJob -ArgumentList $script:Listener, $script:Sent, $script:Refuse -ScriptBlock {
-        param($listener, $sent, $refuse)
+    $script:Redelivered = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
+    $script:Mode = [System.Collections.Concurrent.ConcurrentDictionary[string, string]]::new()
+    $script:Server = Start-ThreadJob -ArgumentList $script:Listener, $script:Sent, $script:Redelivered, $script:Mode -ScriptBlock {
+        param($listener, $sent, $redelivered, $mode)
         while ($listener.IsListening) {
             try { $c = $listener.GetContext() } catch { break }
-            $body = [IO.StreamReader]::new($c.Request.InputStream).ReadToEnd()
-            $msg = ($body | ConvertFrom-Json).params.arguments.args[0]
-            $sent.Enqueue($msg)
-            $stdout = '{"ping":"p/1#1"}'
-            foreach ($k in @($refuse.Keys)) { if ($k -eq 'all') { $stdout = '{"error":{"code":"Busy"}}' } elseif (($msg | ConvertFrom-Json).body -match [regex]::Escape("#$k is open")) { $stdout = '{"error":{"code":"Busy"}}' } }
-            $bytes = [Text.Encoding]::UTF8.GetBytes((@{ result = @{ structuredContent = @{ result = @{ stdout = $stdout } } } } | ConvertTo-Json -Depth 6 -Compress))
+            $call = ([IO.StreamReader]::new($c.Request.InputStream).ReadToEnd() | ConvertFrom-Json).params.arguments
+            $msg = $call.args[0]; $in = $msg | ConvertFrom-Json
+            $how = $mode['all']
+            if ($call.command -eq 'redeliver') { $redelivered.Enqueue($in.ping); if ($mode['redeliver']) { $how = $mode['redeliver'] }; $ref = $in.ping }
+            else { $sent.Enqueue($msg); $ref = "p/1#$($sent.Count)"; foreach ($k in @($mode.Keys)) { if ($in.body -match [regex]::Escape("#$k is open")) { $how = $mode[$k] } } }
+            $answer = switch ($how) {
+                'failed' { @{ ping = $ref; delivery = @{ failed = @{ code = 'DaemonUnreachable' } } } }
+                'unknown' { @{ ping = $ref; delivery = $null } }
+                'refused' { @{ error = @{ code = 'Busy'; message = 'ping store locked' } } }
+                'conflict' { @{ error = @{ code = 'Conflict'; message = 'no retryable failure' } } }
+                default { @{ ping = $ref; delivery = @{ accepted = $true } } }
+            }
+            $bytes = [Text.Encoding]::UTF8.GetBytes((@{ result = @{ structuredContent = @{ result = @{ stdout = ($answer | ConvertTo-Json -Depth 5 -Compress) } } } } | ConvertTo-Json -Depth 6 -Compress))
             $c.Response.ContentType = 'application/json'
             $c.Response.OutputStream.Write($bytes, 0, $bytes.Length); $c.Response.Close()
         }
@@ -47,13 +60,16 @@ exit [int](Get-Content -Raw -LiteralPath (Join-Path $env:T2951_DIR 'gh.exit'))
         Set-Content -LiteralPath (Join-Path $script:Dir 'gh.json') -Value $json
         Set-Content -LiteralPath (Join-Path $script:Dir 'gh.exit') -Value $Exit
     }
+    function Set-Event([int]$Number, [string]$Type, [double]$HoursAgo) {
+        Set-Content -LiteralPath (Join-Path $script:Dir "events-$Number.json") -Value ('[[{{"event":"{0}","created_at":"{1}"}}]]' -f $Type, (Get-Date).ToUniversalTime().AddHours(-$HoursAgo).ToString('yyyy-MM-ddTHH:mm:ssZ'))
+    }
     function Invoke-Notify([string]$Uri = $script:ChatUri) {
         $env:T2951_DIR = $script:Dir
         $null = & $script:Pwsh -NoProfile -File $script:Notify -Dir $script:Dir -ChatUri $Uri -GhPath $script:FakeGh 2>&1
         $LASTEXITCODE
     }
     function Invoke-Watchdog([string]$Uri = $script:ChatUri) {
-        $null = & $script:Pwsh -NoProfile -File $script:Watchdog -Dir $script:Dir -ChatUri $Uri 2>&1
+        $null = & $script:Pwsh -NoProfile -File $script:Watchdog -Dir $script:Dir -ChatUri $Uri -TaskName '' 2>&1
         $LASTEXITCODE
     }
     function Get-Sent { @($script:Sent.ToArray() | ForEach-Object { $_ | ConvertFrom-Json }) }
@@ -62,7 +78,7 @@ exit [int](Get-Content -Raw -LiteralPath (Join-Path $env:T2951_DIR 'gh.exit'))
     function Set-SendTime([string]$Key, [double]$HoursAgo) {
         $p = Join-Path $script:Dir 'data-compliance-notify-state.json'
         $s = Get-Content -Raw $p | ConvertFrom-Json -AsHashtable -DateKind String
-        $s[$Key] = (Get-Date).ToUniversalTime().AddHours(-$HoursAgo).ToString('o')
+        $s[$Key] = @{ sentAt = (Get-Date).ToUniversalTime().AddHours(-$HoursAgo).ToString('o') }
         Set-Content $p ($s | ConvertTo-Json -Compress)
     }
 }
@@ -77,19 +93,42 @@ Describe 'data-compliance notifier' {
     BeforeEach {
         $script:Dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
         $null = New-Item -ItemType Directory $script:Dir
-        $script:Sent.Clear(); $script:Refuse.Clear()
+        $script:Sent.Clear(); $script:Redelivered.Clear(); $script:Mode.Clear()
+        Set-Content (Join-Path $script:Dir 'label.json') '{"name":"data-compliance"}'
     }
 
-    It 'sends each open issue once, routes summary titles to PowerShell, reads every page and every state, and stamps success' {
-        Set-Gh @( , @((New-Issue 200), (New-Issue 6 'closed')); , @((New-Issue 301 'open' 'Data: a summary lost all key points'), @{ number = 5; state = 'open'; title = 'a PR'; pull_request = @{ url = 'x' } }) )
+    It 'sends each open issue once, reads every page, and stamps success' {
+        Set-Gh @( , @((New-Issue 200)); , @((New-Issue 301), @{ number = 5; state = 'open'; title = 'a PR'; pull_request = @{ url = 'x' } }) )
         Invoke-Notify | Should -Be 0
-        $sent = Get-Sent
-        @($sent.to) | Should -Be @($script:Linguist, $script:PowerShellRole)
-        $sent[0].body | Should -Match 'ai-triad-data#200 is open'
-        (Get-Content (Join-Path $script:Dir 'gh.args')) | Should -Match '^api --paginate --slurp .*labels=data-compliance&state=all&per_page=100$'
+        @((Get-Sent).to) | Should -Be @($script:Linguist, $script:Linguist)
+        (Get-Sent)[0].body | Should -Match 'ai-triad-data#200 is open'
+        (Get-Content (Join-Path $script:Dir 'gh.args'))[1] | Should -Match '^api --paginate --slurp .*labels=data-compliance&state=open&per_page=100$'
         (Get-Content -Raw (Get-Stamp) | ConvertFrom-Json).open | Should -Be 2
         Invoke-Notify | Should -Be 0
         @(Get-Sent).Count | Should -Be 2 -Because 'nothing is due again within 24 h'
+    }
+
+    # The titles the ai-triad-data workflows create (read 2026-12-23), each as that workflow writes it.
+    It 'routes <Title>' -ForEach @(
+        @{ Title = 'Data: summaries lost their key points or claims on push'; To = 'PowerShell'; Known = $true }
+        @{ Title = 'Data: citation-link integrity offender(s) on push'; To = 'Linguist'; Known = $true }
+        @{ Title = 'Data: source_index staleness (citation leg-c, advisory) on push'; To = 'Linguist'; Known = $true }
+        @{ Title = 'Data: source_index stale AFTER regen (post-regen leg-c red)'; To = 'Linguist'; Known = $true }
+        @{ Title = 'Data: post-regen leg-c could NOT be evaluated'; To = 'Linguist'; Known = $true }
+        @{ Title = '[dry-run] Data: source_index.json regeneration failed'; To = 'Linguist'; Known = $true }
+        @{ Title = 'Data: embeddings regeneration failed'; To = 'Linguist'; Known = $true }
+        @{ Title = 'Data boundary: BDI decomposition violation on push'; To = 'Linguist'; Known = $true }
+        @{ Title = 'Data boundary: unacknowledged taxonomy node removal on push'; To = 'Linguist'; Known = $true }
+        @{ Title = 'Large-file guard: tracked-file size threshold breach'; To = 'Linguist'; Known = $true }
+        @{ Title = 'data main advanced without CI'; To = 'Linguist'; Known = $true }
+        @{ Title = 'main-without-ci check could NOT run'; To = 'Linguist'; Known = $true }
+        @{ Title = 'something nobody has seen: summary'; To = 'Linguist'; Known = $false }
+    ) {
+        Set-Gh @( , @((New-Issue 9 'open' $Title)) )
+        Invoke-Notify | Should -Be 0
+        (Get-Sent)[0].to | Should -Be $(if ($To -eq 'PowerShell') { $script:PowerShellRole } else { $script:Linguist })
+        $warned = (Get-Content -Raw (Join-Path $script:Dir 'data-compliance-notify.log')) -match 'title of no known class'
+        $warned | Should -Be (-not $Known)
     }
 
     It 'sends again after 24 h, and not before' {
@@ -106,20 +145,77 @@ Describe 'data-compliance notifier' {
 
     It 'forgets a closed issue, so reopening it sends at once' {
         Set-Gh @( , @((New-Issue 200)) ); Invoke-Notify | Should -Be 0
-        Set-Gh @( , @((New-Issue 200 'closed')) ); Invoke-Notify | Should -Be 0
+        Set-Gh @( , @() ); Invoke-Notify | Should -Be 0
         @(Get-StateKey).Count | Should -Be 0
         Set-Gh @( , @((New-Issue 200)) ); Invoke-Notify | Should -Be 0
         @(Get-Sent).Count | Should -Be 2
     }
 
+    It 'sends at once an issue closed AND reopened between two runs, and only once' {
+        Set-Gh @( , @((New-Issue 200)) ); Invoke-Notify | Should -Be 0
+        Set-SendTime '200' 5
+        Set-Event 200 'reopened' 2
+        Invoke-Notify | Should -Be 0
+        @(Get-Sent).Count | Should -Be 2
+        (Get-Sent)[1].body | Should -Match '\(reopened,'
+        Invoke-Notify | Should -Be 0
+        @(Get-Sent).Count | Should -Be 2
+    }
+
+    It 'ignores a reopening older than the last message' {
+        Set-Gh @( , @((New-Issue 200)) ); Invoke-Notify | Should -Be 0
+        Set-Event 200 'reopened' 30
+        Invoke-Notify | Should -Be 0
+        @(Get-Sent).Count | Should -Be 1
+    }
+
+    It 'fails when the events of a sent issue cannot be read' {
+        Set-Gh @( , @((New-Issue 200)) ); Invoke-Notify | Should -Be 0
+        Set-Content (Join-Path $script:Dir 'events-200.exit') 1
+        Invoke-Notify | Should -Be 1
+    }
+
+    It 'a ping written but not delivered (<Outcome>) is not success, and the next run redelivers that ping without a second one' -ForEach @(
+        @{ Outcome = 'failed' }, @{ Outcome = 'unknown' }
+    ) {
+        Set-Gh @( , @((New-Issue 200), (New-Issue 201)) )
+        $script:Mode['200'] = $Outcome
+        Invoke-Notify | Should -Be 1
+        Test-Path (Get-Stamp) | Should -BeFalse
+        (Get-Content -Raw (Join-Path $script:Dir 'data-compliance-notify.log')) | Should -Match '#200 was not delivered.*written but not delivered'
+        $script:Mode.Clear()
+        Invoke-Notify | Should -Be 0
+        @($script:Redelivered.ToArray()) | Should -Be @('p/1#1')
+        @(Get-Sent).Count | Should -Be 2 -Because 'the two first sends; the retry was a redelivery'
+        Test-Path (Get-Stamp) | Should -BeTrue
+        Invoke-Notify | Should -Be 0
+        @($script:Redelivered.ToArray()).Count | Should -Be 1
+    }
+
+    It 'a redelivery that fails again stays pending' {
+        Set-Gh @( , @((New-Issue 200)) )
+        $script:Mode['200'] = 'failed'; Invoke-Notify | Should -Be 1
+        $script:Mode['redeliver'] = 'failed'; Invoke-Notify | Should -Be 1
+        @(Get-Sent).Count | Should -Be 1
+        Test-Path (Get-Stamp) | Should -BeFalse
+    }
+
+    It 'sends anew when chat will not redeliver the pending ping' {
+        Set-Gh @( , @((New-Issue 200)) )
+        $script:Mode['200'] = 'unknown'; Invoke-Notify | Should -Be 1
+        $script:Mode.Clear(); $script:Mode['redeliver'] = 'conflict'
+        Invoke-Notify | Should -Be 0
+        @(Get-Sent).Count | Should -Be 2
+    }
+
     It 'a refused send is not recorded and does not advance the stamp; the others are sent; the next run retries only it' {
         Set-Gh @( , @((New-Issue 200), (New-Issue 201)) )
-        $script:Refuse['200'] = $true
+        $script:Mode['200'] = 'refused'
         Invoke-Notify | Should -Be 1
         @(Get-Sent).Count | Should -Be 2
         Get-StateKey | Should -Be @('201')
         Test-Path (Get-Stamp) | Should -BeFalse
-        $script:Refuse.Clear(); $script:Sent.Clear()
+        $script:Mode.Clear(); $script:Sent.Clear()
         Invoke-Notify | Should -Be 0
         @(Get-Sent).Count | Should -Be 1
         (Get-Sent)[0].body | Should -Match '#200 is open'
@@ -133,18 +229,25 @@ Describe 'data-compliance notifier' {
         Test-Path (Get-Stamp) | Should -BeFalse
     }
 
-    It 'a successful scan with nothing open is a success' {
-        Set-Gh @( , @((New-Issue 6 'closed')) )
+    It 'a successful scan that finds no issue at all is a success' {
+        Set-Gh @( , @() )
         Invoke-Notify | Should -Be 0
         @(Get-Sent).Count | Should -Be 0
         (Get-Content -Raw (Get-Stamp) | ConvertFrom-Json).open | Should -Be 0
     }
 
+    It 'fails, with no stamp, when the label does not exist there (wrong or renamed repo or label)' {
+        Set-Gh @( , @() )
+        Set-Content (Join-Path $script:Dir 'label.json') '{"message":"Not Found"}'
+        Set-Content (Join-Path $script:Dir 'label.exit') 1
+        Invoke-Notify | Should -Be 1
+        Test-Path (Get-Stamp) | Should -BeFalse
+    }
+
     It 'fails, with no stamp, on <Name>' -ForEach @(
-        @{ Name = 'a gh error'; Raw = '[[{"number":6,"state":"closed","title":"t"}]]'; Exit = 1 }
-        @{ Name = 'no issue of any state (wrong repo or label)'; Raw = '[[]]'; Exit = 0 }
+        @{ Name = 'a gh error'; Raw = '[[]]'; Exit = 1 }
         @{ Name = 'an empty answer'; Raw = ''; Exit = 0 }
-        @{ Name = 'a truncated answer'; Raw = '[[{"number":6,"state":"clo'; Exit = 0 }
+        @{ Name = 'a truncated answer'; Raw = '[[{"number":6,"state":"op'; Exit = 0 }
         @{ Name = 'an error object instead of pages'; Raw = '{"message":"Bad credentials"}'; Exit = 0 }
         @{ Name = 'an error object as a page'; Raw = '[{"message":"rate limited"}]'; Exit = 0 }
         @{ Name = 'an item with no state'; Raw = '[[{"number":6,"title":"t"}]]'; Exit = 0 }
@@ -180,7 +283,8 @@ Describe 'data-compliance notifier watchdog' {
     BeforeEach {
         $script:Dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
         $null = New-Item -ItemType Directory $script:Dir
-        $script:Sent.Clear(); $script:Refuse.Clear()
+        $script:Sent.Clear(); $script:Redelivered.Clear(); $script:Mode.Clear()
+        Set-Content (Join-Path $script:Dir 'label.json') '{"name":"data-compliance"}'
     }
 
     BeforeAll {
@@ -206,7 +310,7 @@ Describe 'data-compliance notifier watchdog' {
         Set-Record 200
         Invoke-Watchdog | Should -Be 0
         (Get-Sent)[0].body | Should -Match ': stale\.'
-        Set-Gh -Raw '[[]]'; Invoke-Notify | Should -Be 1
+        Set-Gh -Raw '' -Exit 1; Invoke-Notify | Should -Be 1
         Invoke-Watchdog | Should -Be 0
         (Get-Sent)[1].body | Should -Match 'stale,last-run-failed'
         @(Get-Sent).to | Should -Be @($script:Lead, $script:Lead)
@@ -225,11 +329,66 @@ Describe 'data-compliance notifier watchdog' {
         Test-Path $p | Should -BeFalse
     }
 
-    It 'does not record a ping that was not accepted' {
-        Invoke-Watchdog -Uri 'http://127.0.0.1:9/api/mcp' | Should -Be 1
-        $script:Refuse['all'] = $true
+    It 'sees a run that was killed half way, though the last success is still fresh' {
+        Set-Record 30
+        Set-Content (Join-Path $script:Dir 'data-compliance-notify-last-run.json') (@{ startedAt = (Get-Date).ToUniversalTime().AddMinutes(-20).ToString('yyyy-MM-ddTHH:mm:ssZ'); exit = $null } | ConvertTo-Json)
+        Invoke-Watchdog | Should -Be 0
+        (Get-Sent)[0].body | Should -Match ': run-did-not-finish\.'
+    }
+
+    It 'leaves a run that has only just started alone' {
+        Set-Record 30
+        Set-Content (Join-Path $script:Dir 'data-compliance-notify-last-run.json') (@{ startedAt = (Get-Date).ToUniversalTime().AddMinutes(-2).ToString('yyyy-MM-ddTHH:mm:ssZ'); exit = $null } | ConvertTo-Json)
+        Invoke-Watchdog | Should -Be 0
+        @(Get-Sent).Count | Should -Be 0
+    }
+
+    It 'the notifier marks itself running before it reads anything, so a kill leaves that mark' {
+        Set-Gh @( , @((New-Issue 200)) )
+        Set-Content -LiteralPath (Join-Path $script:Dir 'label.json') '{"name":"data-compliance"}'
+        $slow = Join-Path $script:Dir 'killing-gh.ps1'
+        Set-Content $slow "Stop-Process -Id `$PID -Force"
+        $env:T2951_DIR = $script:Dir
+        $null = & $script:Pwsh -NoProfile -File $script:Notify -Dir $script:Dir -ChatUri $script:ChatUri -GhPath $slow 2>&1
+        $run = Get-Content -Raw (Join-Path $script:Dir 'data-compliance-notify-last-run.json') | ConvertFrom-Json
+        $run.exit | Should -BeNullOrEmpty
+        $run.startedAt | Should -Not -BeNullOrEmpty
+    }
+
+    It 'reports the notifier task as <Reason>' -ForEach @(
+        @{ Task = "@{ State = 'Missing' }"; Reason = 'task-missing' }
+        @{ Task = "@{ State = 'Disabled' }"; Reason = 'task-disabled' }
+        @{ Task = "@{ State = 'Ready'; Result = 267014 }"; Reason = 'task-result-267014' }
+        @{ Task = "throw 'access denied'"; Reason = 'task-unreadable' }
+    ) {
+        Set-Record 30
+        $null = & $script:Pwsh -NoProfile -Command "& '$($script:Watchdog)' -Dir '$($script:Dir)' -ChatUri '$($script:ChatUri)' -GetTaskInfo { $Task }" 2>&1
+        $LASTEXITCODE | Should -Be 0
+        (Get-Sent)[0].body | Should -Match ": $Reason\."
+    }
+
+    It 'is quiet for a task that is <Name>' -ForEach @(
+        @{ Name = 'healthy'; Task = "@{ State = 'Ready'; Result = 0 }" }
+        @{ Name = 'running'; Task = "@{ State = 'Running'; Result = 267009 }" }
+    ) {
+        Set-Record 30
+        $null = & $script:Pwsh -NoProfile -Command "& '$($script:Watchdog)' -Dir '$($script:Dir)' -ChatUri '$($script:ChatUri)' -GetTaskInfo { $Task }" 2>&1
+        @(Get-Sent).Count | Should -Be 0
+    }
+
+    It 'does not record a ping that was written but not delivered, and redelivers it' {
+        $script:Mode['all'] = 'failed'
         Invoke-Watchdog | Should -Be 1
+        $script:Mode.Clear()
+        Invoke-Watchdog | Should -Be 0
+        @($script:Redelivered.ToArray()) | Should -Be @('p/1#1')
         @(Get-Sent).Count | Should -Be 1
+        Invoke-Watchdog | Should -Be 0
+        @($script:Redelivered.ToArray()).Count | Should -Be 1
+    }
+
+    It 'does not record a ping to an unreachable daemon' {
+        Invoke-Watchdog -Uri 'http://127.0.0.1:9/api/mcp' | Should -Be 1
         Test-Path (Join-Path $script:Dir 'data-compliance-notify-watchdog-state.json') | Should -BeFalse
     }
 }
