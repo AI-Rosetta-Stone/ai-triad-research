@@ -294,7 +294,7 @@ Describe 'the summary commands follow the active topic (t/2798 slice 2)' -Tag 's
             $r = script:Invoke-ForTopic -Pack:$Pack { param($K, $P)
                 $other = if ($P[0] -eq 'acc') { 'bld' } else { 'acc' }
                 $c = @("$($P[0])-beliefs-001", "$($P[2])-intentions-12", 'sit-004', 'cc-009', 'pol-001', "$other-beliefs-001", 'free text') | ForEach-Object { [pscustomobject]@{ concept = 'the text'; suggested_label = $_ } }
-                @(Repair-IdShapedSuggestedLabel -Concepts $c -Model 'm' -WarningAction SilentlyContinue) + @($c.suggested_label[5..6])
+                @(Repair-IdShapedSuggestedLabel -Concepts $c -WarningAction SilentlyContinue) + @($c.suggested_label[5..6])
             }
             $r[0] | Should -Be 5
             $r[1] | Should -Match '^(bld|acc)-beliefs-001$'
