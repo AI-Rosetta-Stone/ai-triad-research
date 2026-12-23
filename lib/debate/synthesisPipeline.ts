@@ -508,7 +508,7 @@ export class SynthesisPipeline {
     // lapses and Security must re-review. Projection: `projectContextSummaries`, server/community/argumentNetworkProjection.ts.
     if (mediumEntries.length > 0 && an) {
       const mediumSummary = buildMediumTierSummary(
-        mediumEntries, an.nodes, an.edges, this.ctx.session.commitments ?? {},
+        mediumEntries, an.nodes, an.edges, this.ctx.session.commitments ?? {}, this.ctx.camps,
       );
       this.ctx.session.context_summaries.push({
         up_to_entry_id: mediumEntries[mediumEntries.length - 1].id,
@@ -519,7 +519,7 @@ export class SynthesisPipeline {
 
     if (distantEntries.length >= 4 && an) {
       const distantSummary = buildDistantTierSummary(
-        an.nodes, an.edges, this.ctx.session.commitments ?? {}, this.ctx.session.crux_tracker,
+        an.nodes, an.edges, this.ctx.session.commitments ?? {}, this.ctx.camps, this.ctx.session.crux_tracker,
         this.ctx.session.unanswered_claims_ledger, distantEntries,
       );
 
@@ -548,7 +548,7 @@ export class SynthesisPipeline {
       }
     } else if (toCompress.length >= 4 && an) {
       const summary = buildDistantTierSummary(
-        an.nodes, an.edges, this.ctx.session.commitments ?? {}, this.ctx.session.crux_tracker,
+        an.nodes, an.edges, this.ctx.session.commitments ?? {}, this.ctx.camps, this.ctx.session.crux_tracker,
         this.ctx.session.unanswered_claims_ledger, toCompress,
       );
 
