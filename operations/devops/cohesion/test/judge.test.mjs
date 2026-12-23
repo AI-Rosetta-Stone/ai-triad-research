@@ -12,6 +12,7 @@ import path from 'node:path';
 import { INVALID_BUDGET_CODE, Ledger, PHASE1_CAP_USD, isBudgetStop, loadRegistry, priceTokens, resolveUsage } from '../budget.mjs';
 import { candidateFacts, checkCoverage, checkCycle, checkSchema, checkSymbols, runChecks } from '../checks.mjs';
 import { MAX_RANGE_LINES, buildPrefix, extractJson, judgeCandidate, loadPrompt, main as judgeMain } from '../judge.mjs';
+import { CONTEXT_REFUSED_CODE, loadedContextTokens } from '../context.mjs';
 import { DEFAULT_TIER_USAGES, TIER_ORDER, buildReplayInput, makeReplayer, planRuns, runTiers, selectTier, tierStats, varianceReport, wilson } from '../tiers.mjs';
 import { assertValid } from '../contracts.mjs';
 import { loadConfig, makeWarn, sha256, TOOL_DIR } from '../util.mjs';
@@ -594,4 +595,32 @@ test('CLI: there is no --ledger flag (it would restart the cumulative cap); an u
     await assert.rejects(judgeMain([candFile, '--usage', 'cohesion-judge-mid', ...extra], { callModel: stub([reply(good())]) }), (e) => e.name === 'ActionableError' && /unknown flag/.test(e.message), extra.join(' '));
   }
   assert.equal(fs.existsSync(other), false);
+});
+
+test('t/3016: a local prompt that does not fit the loaded context is refused before any call or reservation', async () => {
+  const callModel = stub([reply(good())]);
+  const s = setup({ callModel, contextSize: async () => 4096 });
+  s.resolved = { ...s.resolved, backend: 'ollama', apiModelId: 'local:1', maxTokens: 4096 };
+  await assert.rejects(judgeCandidate(s), { code: CONTEXT_REFUSED_CODE });
+  assert.equal(callModel.calls.length, 0);
+  assert.equal(s.ledger.entries().length, 0);
+});
+
+test('t/3016: a local prompt that fits is judged', async () => {
+  const s = setup({ callModel: stub([reply(good())]), contextSize: async () => 32768 });
+  s.resolved = { ...s.resolved, backend: 'ollama', apiModelId: 'local:1' };
+  assert.equal((await judgeCandidate(s)).status, 'proposal');
+});
+
+test('t/3016: the context size is read from /api/ps, loading the model when needed; unreadable refuses', async () => {
+  const seen = [];
+  let loaded = false;
+  const fetchFn = async (url) => {
+    seen.push(url);
+    if (url.endsWith('/api/generate')) loaded = true;
+    return { ok: true, json: async () => ({ models: loaded ? [{ name: 'local:1', context_length: 8192 }] : [] }) };
+  };
+  assert.equal(await loadedContextTokens('local:1', { fetchFn, base: 'http://x' }), 8192);
+  assert.deepEqual(seen, ['http://x/api/ps', 'http://x/api/generate', 'http://x/api/ps']);
+  await assert.rejects(loadedContextTokens('local:1', { fetchFn: async () => { throw new Error('refused'); }, base: 'http://x' }), { code: CONTEXT_REFUSED_CODE });
 });

@@ -21,6 +21,7 @@ import { pathToFileURL } from 'node:url';
 import { git } from './lib/git-cochange/index.mjs';
 import { Ledger, DEFAULT_LEDGER_PATH, PHASE1_CAP_USD, assertValidCap, estimateCost, estimateTokens, loadRegistry, resolveUsage } from './budget.mjs';
 import { candidateFacts, runChecks } from './checks.mjs';
+import { assertFitsContext, loadedContextTokens, needsContextCheck } from './context.mjs';
 import { assertValid, readCandidate } from './contracts.mjs';
 import { DEFAULT_CONFIG_PATH, DEFAULT_OUT_DIR, TOOL_DIR, actionableError, loadConfig, makeWarn, sha256, toJson } from './util.mjs';
 
@@ -104,7 +105,7 @@ const reaskMessage = (problems) => `Your reply failed validation: ${problems.sli
  * @param {Function} p.callModel
  * @param {Ledger} p.ledger
  */
-export async function judgeCandidate({ candidate, facts, readFile, resolved, callModel, ledger, prompt = loadPrompt(), warn = makeWarn(), cap = PHASE1_CAP_USD, maxInlineLines = 1500, neighbourSignatures, maxRangeReads = MAX_RANGE_READS }) {
+export async function judgeCandidate({ candidate, facts, readFile, resolved, callModel, ledger, prompt = loadPrompt(), warn = makeWarn(), cap = PHASE1_CAP_USD, maxInlineLines = 1500, neighbourSignatures, maxRangeReads = MAX_RANGE_READS, contextSize = loadedContextTokens }) {
   const sources = new Map(candidate.files.map((f) => [f, readFile(f)]));
   const totalLines = [...sources.values()].reduce((a, t) => a + t.split('\n').length, 0);
   const inline = totalLines <= maxInlineLines;
@@ -120,8 +121,13 @@ export async function judgeCandidate({ candidate, facts, readFile, resolved, cal
     return done('dropped', null, problems);
   };
 
+  let contextTokens = null;
   const call = async () => {
     const inputTokens = estimateTokens(prompt.text) + estimateTokens(prefix) + estimateTokens(JSON.stringify(messages));
+    if (needsContextCheck(resolved)) { // t/3016: checked on every turn, since read_range replies grow the prompt
+      contextTokens ??= await contextSize(resolved.apiModelId);
+      assertFitsContext({ apiModelId: resolved.apiModelId, contextTokens, inputTokens, maxOutputTokens: maxTokens });
+    }
     const handle = ledger.reserve({ cap, estimateUsd: estimateCost(resolved.pricing, { inputTokens, maxOutputTokens: maxTokens }), label });
     let reply;
     try {

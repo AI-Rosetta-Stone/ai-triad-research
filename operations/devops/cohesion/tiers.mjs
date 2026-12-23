@@ -15,6 +15,7 @@
 
 import { replayPartition } from './lib/partition-replay/partition-replay.mjs';
 import { isBudgetStop } from './budget.mjs';
+import { CONTEXT_REFUSED_CODE } from './context.mjs';
 import { makeWarn } from './util.mjs';
 
 export const TIER_ORDER = Object.freeze(['local', 'small', 'mid', 'top']);
@@ -157,6 +158,11 @@ export async function runTiers({ candidates, judgeOne, replayOne, replayBaseline
       if (!scorable.has(c.id)) continue; // a watchlist candidate cannot be scored, so it is not worth a model run
       let res;
       try { res = await judgeOne(c, step.usageName); } catch (err) {
+        if (err.code === CONTEXT_REFUSED_CODE) { // t/3016: too big for the local model: a non-win at this tier, the sweep goes on
+          warn(`dropped ${c.id} at ${step.label}: ${err.problem ?? err.message}`);
+          runs.push({ label: step.label, tier: step.tier, usageName: step.usageName, candidateId: c.id, status: 'dropped', replay: null, costUsd: 0, promptHash: null });
+          continue;
+        }
         if (!isBudgetStop(err)) throw err;
         stopped = { label: step.label, usageName: step.usageName, candidateId: c.id, spentUsd: err.spentUsd ?? null, estimateUsd: err.estimateUsd ?? null, capUsd: err.capUsd ?? null, message: err.message };
         warn(`budget stop at ${step.label} on ${c.id}: ${err.problem ?? err.message}`);
