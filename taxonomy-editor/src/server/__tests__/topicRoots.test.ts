@@ -23,6 +23,7 @@ describe('classifyTopicRoot: the golden list of the AI topic\'s roots', () => {
     ['anon-oped/uuid-1/o.json', 'anon-oped', ['uuid-1', 'o.json']],
     ['community/_submissions/s1.json', 'community-moderation', ['s1.json']],
     ['community/debates/debate-x.json', 'community-published', ['debates', 'debate-x.json']],
+    ['community/debates/debate-x-glossary.json', 'community-glossary', ['debates', 'debate-x-glossary.json']],
     ['community/chats/c.json', 'community-published', ['chats', 'c.json']],
     ['community/opeds/o.json', 'community-published', ['opeds', 'o.json']],
     ['community/inquiries/i.json', 'community-published', ['inquiries', 'i.json']],
