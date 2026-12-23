@@ -5,12 +5,12 @@
 // uses it and names the point in words (never an id). Off unless the debate option `statementLeadIn` is on. Text reviewed by Comp-Linguist
 // (p/183#261-#264).
 
-import { POVER_INFO } from '../poverInfo.js';
 import { MOVE_RELATION_MAP, type MoveRelation } from '../moveRelations.js';
 import { resolveMoveName } from '../turnValidator/moves.js';
 
 /** An argument-network node a plan can target, as the lead-in needs it. `order` is its position in the network (later = more recent). */
-export interface LeadInNode { speaker: string; text: string; order: number }
+/** `camp` is the speaker's seat label under the debate's topic (t/2880), resolved by the builder of the nodes. */
+export interface LeadInNode { speaker: string; camp: string; text: string; order: number }
 export type LeadInNodes = Readonly<Record<string, LeadInNode>>;
 
 /** At most this many lead-ins. */
@@ -36,8 +36,6 @@ const quote = (text: string): string => {
   return ws.length > LEAD_IN_QUOTE_WORDS ? `${shown}...` : shown;
 };
 
-const campOf = (speaker: string): string => (POVER_INFO as Record<string, { label: string } | undefined>)[speaker]?.label ?? speaker;
-
 function lineFor(relation: Exclude<MoveRelation, 'new'>, own: boolean, node: LeadInNode): string | null {
   const q = `"${quote(node.text)}"`;
   if (own) {
@@ -45,7 +43,7 @@ function lineFor(relation: Exclude<MoveRelation, 'new'>, own: boolean, node: Lea
     if (relation === 'dispute') return null;
     return `- Build on your own earlier point ${q}: start "Building on my point that ..."`;
   }
-  const camp = campOf(node.speaker);
+  const camp = node.camp;
   if (relation === 'adopt') return `- Adopt the ${camp}'s point ${q}: start "Adopting the ${camp}'s point that ..."`;
   if (relation === 'refine') return `- Refine the ${camp}'s point ${q}: start "Refining the ${camp}'s point that ..., by ..." (say what you change)`;
   return `- Dispute the ${camp}'s point ${q}: start "Disputing the ${camp}'s point that ..., because ..." (say why)`;

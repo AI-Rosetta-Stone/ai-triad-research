@@ -14,7 +14,7 @@ import { keepLeadInThroughEdit } from './leadInEdit.js';
 import type { LeadInNodes } from '../prompts/leadIn.js';
 
 const LEAD_IN_HEADING = '=== LEAD-IN: HOW YOU USE EARLIER POINTS ===';
-const NODES: LeadInNodes = { 'AN-1': { speaker: 'skeptic', text: 'Independent audits catch planted flaws far more often than self-certification does.', order: 0 } };
+const NODES: LeadInNodes = { 'AN-1': { speaker: 'skeptic', camp: 'Skeptic', text: 'Independent audits catch planted flaws far more often than self-certification does.', order: 0 } };
 const PLAN = JSON.stringify({ planned_moves: [{ move: 'INTEGRATE', target: 'AN-1', detail: 'accept the audit data' }] });
 const stage = (overrides: Partial<StagePromptInput> = {}): StagePromptInput => ({
   label: 'Safetyist', pov: 'safetyist', soul: POVER_INFO['safetyist'], personality: 'careful', topic: 'Audits?', taxonomyContext: '', recentTranscript: '',
