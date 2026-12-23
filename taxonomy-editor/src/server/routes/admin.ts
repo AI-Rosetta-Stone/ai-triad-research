@@ -15,7 +15,7 @@ import fs from 'fs';
 import path from 'path';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error, param, query } from '../httpKit.js';
+import { json, error, param, query, statusForError, codeForError } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { log } from '../logger.js';
 import { getStateRoot, getProjectRoot, rotateApiKeyMaterial, STORAGE_MODE, getPaidGeminiFallbackKey, setPaidGeminiFallbackKey, deletePaidGeminiFallbackKey } from '../config.js';
@@ -343,7 +343,7 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
       log.api.warn({ err }, 'calibration pending failed');
-      error(res, String(err), (err as { statusCode?: number }).statusCode ?? 500);
+      error(res, String(err), statusForError(err, (err as { statusCode?: number }).statusCode ?? 500), err, codeForError(err));
     }
   });
 
@@ -371,7 +371,7 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
       log.api.warn({ err }, 'calibration promote failed');
-      error(res, String(err), (err as { statusCode?: number }).statusCode ?? 500);
+      error(res, String(err), statusForError(err, (err as { statusCode?: number }).statusCode ?? 500), err, codeForError(err));
     }
   });
 
@@ -394,7 +394,7 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
       log.api.warn({ err }, 'calibration reject failed');
-      error(res, String(err), (err as { statusCode?: number }).statusCode ?? 500);
+      error(res, String(err), statusForError(err, (err as { statusCode?: number }).statusCode ?? 500), err, codeForError(err));
     }
   });
 
