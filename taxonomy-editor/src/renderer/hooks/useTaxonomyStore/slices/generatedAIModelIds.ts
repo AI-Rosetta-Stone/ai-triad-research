@@ -129,7 +129,6 @@ export type AIModel =
   | 'groq-openai-gpt-oss-20b'
   | 'groq-allam-2-7b'
   | 'groq-qwen-qwen3.8-27b'
-  | 'deepseek-deepseek-flash'
   | 'deepseek-deepseek-v4-pro'
   | 'ollama-gemma4-e4b-it-q4-k-m'
   | 'ollama-qwen2.5-coder-14b'

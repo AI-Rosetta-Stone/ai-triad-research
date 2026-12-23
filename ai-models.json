@@ -995,12 +995,6 @@
       "backend": "groq"
     },
     {
-      "id": "deepseek-deepseek-flash",
-      "apiModelId": "deepseek-flash",
-      "label": "Deepseek Flash",
-      "backend": "deepseek"
-    },
-    {
       "id": "deepseek-deepseek-v4-pro",
       "apiModelId": "deepseek-v4-pro",
       "label": "Deepseek V4 Pro",
