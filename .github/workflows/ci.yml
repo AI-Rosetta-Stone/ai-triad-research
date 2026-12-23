@@ -1474,6 +1474,10 @@ jobs:
           retention-days: 1
 
   # ── count-tests-no-data: B0 (t/2801) counting-mode job — advisory; NOT in ci-gate's needs ──
+  # Trigger (TL gate-change review at 272244b8b): schedule, workflow_dispatch, and pull requests
+  # carrying the `count-no-data` label — a bare pull_request clause started the 8 legs on every PR
+  # event whatever changed (~53 runner-minutes on run 51238065190 while required shards queued).
+  # B3 (t/2805) and B4 (t/2806/t/2807) ask for a count by labeling; the schedule is the baseline.
   # Runs the Pester suite and the taxonomy-editor vitest with NO AI-data checkout (rule 3 of
   # t/2800#1: the platform jobs' proof is absence), with the data root pointed at the fixture pack
   # lib/topic/__fixtures__/two-pack/pack-b, and publishes every failure and every skip by file plus
@@ -1487,7 +1491,8 @@ jobs:
     needs: [changes]
     if: >-
       always() && !cancelled() && github.event_name != 'merge_group' &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || needs.changes.outputs.powershell == 'true' || needs.changes.outputs.electron == 'true')
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'count-no-data')))
     timeout-minutes: 60
     runs-on: ubuntu-latest
     strategy:
@@ -1576,12 +1581,13 @@ jobs:
           SHARD_TOTAL: '8'  # must equal the matrix length above (checked against MATRIX_JOB_TOTAL)
           MATRIX_JOB_TOTAL: ${{ strategy.job-total }}
         run: |
-          # Capture the summary path BEFORE Pester runs: six test files (Test-SignInSecretDrift,
+          # Capture the summary path BEFORE Pester runs. Six test files (Test-SignInSecretDrift,
           # DeployAzureAgeGuardOverride, GatedRollback, SignInSecretExpiryVerdict, DeployInfraWorkflow,
-          # DeployAzureProductionGoRef) Remove-Item/null $env:GITHUB_STEP_SUMMARY in-process without
-          # restoring it, and Pester runs every test file in this one process -- the env var is gone for
-          # the rest of the step. The local survives; the guard below logs a WARN and prints to the log
-          # if it ever isn't set. (t/2801 first-run diagnosis: 5 of 8 legs died on this null bind.)
+          # DeployAzureProductionGoRef) used to Remove-Item/null $env:GITHUB_STEP_SUMMARY in-process
+          # without restoring it (t/2801 first-run diagnosis: 5 of 8 legs died on this null bind);
+          # t/2936 in this PR makes all six save-and-restore it. Pester runs every test file in this
+          # one process, so the capture and the guard below stay as the belt-and-suspenders for any
+          # file that does it again.
           $stepSummaryPath = $env:GITHUB_STEP_SUMMARY
           . ./operations/devops/Get-PesterExcludePaths.ps1  # single source of truth (t/3010)
           . ./operations/devops/ShardBalancer.ps1           # t/4095: duration-balanced LPT bin-pack
@@ -1693,6 +1699,7 @@ jobs:
         shell: pwsh
         run: |
           $path = "$env:RUNNER_TEMP/vitest-count.json"
+          $root = (Get-Location).Path
           $summary = @()
           $summary += "### taxonomy-editor vitest without AI data (t/2801 B0)"
           $summary += ""
@@ -1707,21 +1714,47 @@ jobs:
                 $summary += "| --- | --- | --- | --- |"
                 $failedNames = @()
                 $skippedNames = @()
+                $loadFailures = @()
+                $totPassed = 0; $totFailed = 0; $totSkipped = 0
                 foreach ($f in $files) {
                   $ar = @($f.assertionResults)
                   $fail = @($ar | Where-Object { $_.status -eq 'failed' })
                   $skip = @($ar | Where-Object { $_.status -eq 'skipped' -or $_.status -eq 'pending' -or $_.status -eq 'todo' })
                   $pass = @($ar | Where-Object { $_.status -eq 'passed' })
-                  $summary += "| $($f.name) | $($fail.Count) | $($skip.Count) | $($pass.Count) |"
-                  foreach ($x in $fail) { $failedNames += $x.fullName }
-                  foreach ($x in $skip) { $skippedNames += $x.fullName }
+                  # The file path, relative to the workspace (Quality: a vitest fullName alone does not
+                  # say which file to open, or tell two same-named tests apart). The JSON reporter's
+                  # name is file.filepath, absolute; strip the workspace root when it is under it.
+                  $rel = [string]$f.name
+                  if ($rel.StartsWith($root)) { $rel = $rel.Substring($root.Length).TrimStart('/') }
+                  $summary += "| $rel | $($fail.Count) | $($skip.Count) | $($pass.Count) |"
+                  $totPassed += $pass.Count; $totFailed += $fail.Count; $totSkipped += $skip.Count
+                  foreach ($x in $fail) { $failedNames += "$rel :: $($x.fullName)" }
+                  foreach ($x in $skip) { $skippedNames += "$rel :: $($x.fullName)" }
+                  # TL blocking 1: a file that throws while loading has no assertionResults, so it reads
+                  # 0/0/0 and is missing from the failed list; its failure is only visible at file level
+                  # (status failed, message). Name it with the first line of its message, and count it in
+                  # the totals (the Pester step does this for containers). Neither runner reports a skip
+                  # reason (Pester 5.7.1's Skip is a Boolean; vitest's JSON has no reason field), so the
+                  # skipped lists name tests only.
+                  if ($f.status -eq 'failed' -and $fail.Count -eq 0) {
+                    $msg = '(no message)'
+                    if ($f.message) { $msg = (($f.message -split "\r?\n")[0]).Trim() }
+                    $loadFailures += "$rel :: $msg"
+                  }
                 }
+                $summary += ""
+                $summary += "- Totals: Files=$($files.Count) Passed=$totPassed Failed=$totFailed Skipped=$totSkipped LoadFailed=$($loadFailures.Count)"
                 $summary += ""
                 $summary += "#### Failed tests ($($failedNames.Count))"
                 foreach ($n in ($failedNames | Sort-Object)) { $summary += "- $n" }
                 $summary += ""
                 $summary += "#### Skipped tests ($($skippedNames.Count))"
                 foreach ($n in ($skippedNames | Sort-Object)) { $summary += "- $n" }
+                if ($loadFailures.Count -gt 0) {
+                  $summary += ""
+                  $summary += "#### Files that failed to load or collect ($($loadFailures.Count))"
+                  foreach ($n in ($loadFailures | Sort-Object)) { $summary += "- $n" }
+                }
               }
             } catch {
               Write-Host "::warning::count-tests-no-data: could not parse $path ($_ )"
