@@ -5,7 +5,7 @@
 
 /**
  * t/2172 2a (Quality on #8356): the brief-export and brief-template STORES themselves answer for the request topic. Under a non-default topic every read, write and delete
- * goes to that topic's `users` blob store and never to the default backend, and one topic never sees another's records. Reverting either store to its own paths fails here.
+ * goes to that topic's `brief-exports` blob store (the one with the 30-day delete rule) and never to the default backend, and one topic never sees another's records. Reverting either store to its own paths fails here.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -57,7 +57,7 @@ describe('the brief-export and template stores under a non-default topic (t/2172
     expect((await listBriefExports()).map((e) => e.exportId)).toEqual(['ex1']);
     expect(await loadBriefExportRecord('ex1')).toMatchObject({ exportId: 'ex1' });
     expect(await loadBriefArtifact('ex1', BRIEF_ARTIFACTS.pptx)).toEqual({ bytes: Buffer.from([1, 2, 3]) });
-    expect(await inner.readFile('users/energy-policy/u1/brief-exports/export-ex1/record.json')).toContain('ex1');
+    expect(await inner.readFile('brief-exports/energy-policy/u1/brief-exports/export-ex1/record.json')).toContain('ex1');
 
     topic.id = 'water-policy';
     expect(await listBriefExports()).toEqual([]);
@@ -87,7 +87,7 @@ describe('the brief-export and template stores under a non-default topic (t/2172
     await saveTemplate(template, Buffer.from([9, 8, 7]));
     expect((await listTemplates()).map((t) => t.templateId)).toEqual(['t1']);
     expect(await loadTemplateBytes('t1')).toEqual(Buffer.from([9, 8, 7]));
-    expect(await inner.readFile('users/energy-policy/u1/brief-templates/template-t1/record.json')).toContain('one');
+    expect(await inner.readFile('brief-exports/energy-policy/u1/brief-templates/template-t1/record.json')).toContain('one');
 
     topic.id = 'water-policy';
     expect(await listTemplates()).toEqual([]);
