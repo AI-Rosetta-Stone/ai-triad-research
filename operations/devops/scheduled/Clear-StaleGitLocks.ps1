@@ -14,7 +14,7 @@
 # Only a LINKED worktree (a .git FILE naming its git directory, which has a commondir) is ever the anchor: a directory .git, as the shared checkout has, is refused. Every removal is logged with its path, size and time.
 # The delete (t/2971#17, #19): a lock is removed only through ONE handle that was opened with no sharing and on which its size, age and the live-git rule were judged again; never by path. While it is
 # held nobody can delete, rename or replace the file. The listing checks before it only skip locks that are clearly not stale, so that an active lock is never opened. If the helper cannot be
-# compiled, or any call fails, nothing is removed. LIMITS: Windows only (elsewhere nothing is removed); NTFS is ASSUMED, not checked (TL ruling on t/2971#23); file and process timestamps are trusted; a program other than git that creates a
+# compiled, or any call fails, nothing is removed. LIMITS: Windows only (elsewhere nothing is removed); the repository is ASSUMED to be on a LOCAL NTFS volume, which is not checked, so anyone who moves it to another filesystem re-checks this first (TL ruling t/2971#24); file and process timestamps are trusted; a program other than git that creates a
 # lock, closes it and leaves it empty for 10 minutes is not recognised.
 # This file is installed next to the wrappers (Install-ScheduledTaskScripts.ps1) and dot-sourced by their Invoke-StaleLockSweep.
 

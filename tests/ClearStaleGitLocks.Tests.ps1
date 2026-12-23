@@ -195,8 +195,8 @@ Describe 'Clear-StaleGitLocks deletes through the file it checked (t/2971)' -Ski
         $log = { param($m) $script:F.Logged.Add($m) }
         try {
             $deadline = [datetime]::UtcNow.AddSeconds(20)
-            while (@(& $mine).Count -eq 0 -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 200 }
-            @(& $mine).Count | Should -BeGreaterThan 0 -Because 'the real listing must see the live git'
+            while ((& $mine).Count -eq 0 -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 200 }
+            (& $mine).Count | Should -BeGreaterThan 0 -Because 'the real listing must see the live git'
             Start-Sleep -Milliseconds 100
             [IO.File]::WriteAllText($script:P, '')
             $later = [datetime]::UtcNow.AddMinutes(15)
