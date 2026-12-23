@@ -3,10 +3,16 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   evaluateEnvironmentBranchPolicy,
   evaluateAll,
   workflowEnvironmentNames,
+  readWorkflowEnvironments,
   requiredEnvironments,
   EXEMPT_ENVIRONMENTS,
   CREDENTIAL_LESS_ENVIRONMENTS,
@@ -252,6 +258,8 @@ test('workflowEnvironmentNames: a bare mapping key does not suppress a real scal
   const files = [{
     path: 'mixed.yml',
     text: [
+      'on:',
+      '  workflow_dispatch:',
       '    inputs:',
       '      environment:',
       "        description: 'x'",
@@ -302,4 +310,116 @@ test('CONTROL: an environment on the exemption list is excluded from what\'s req
 test('requiredEnvironments: empty/undefined input never throws', () => {
   assert.doesNotThrow(() => requiredEnvironments(undefined, undefined));
   assert.deepEqual(requiredEnvironments(undefined, undefined), []);
+});
+
+// ── t/2980: every YAML form of `environment:`, and nothing silently skipped ──────────────────
+const inJob = (...lines) => [{ path: 'w.yml', text: ['jobs:', '  deploy:', '    runs-on: x', ...lines, ''].join('\n') }];
+
+for (const [form, lines, expected] of [
+  ['a trailing comment', ['    environment: release  # t/908 (t/853): secrets resolve from `release`'], ['release']],
+  ['a double-quoted name', ['    environment: "ops-apps"'], ['ops-apps']],
+  ['a single-quoted name with a comment', ["    environment: 'ai-batch' # why"], ['ai-batch']],
+  ['a `#` inside quotes', ['    environment: "rel # 1"'], ['rel # 1']],
+  ['a `#` with no space before it', ['    environment: rel#1'], ['rel#1']],
+  ['the block form', ['    environment:', '      name: ops-apps', '      deployment: false'], ['ops-apps']],
+  ['the block form with `name` second and comments', ['    environment:  # why', '      # why', '      url: ${{ steps.a.outputs.url }}', '      name: production # why'], ['production']],
+  ['the flow form', ['    environment: { name: production, url: "https://x/#a" }'], ['production']],
+  ['the flow form, quoted', ["    environment: {name: 'staging'}  # why"], ['staging']],
+  ['a quoted key', ['    "environment": monitoring'], ['monitoring']],
+  ['a reusable-workflow `with:` input', ['    uses: ./.github/workflows/x.yml', '    with:', '      environment: production'], ['production']],
+  ['an expression', ['    environment: ${{ inputs.environment }}  # why'], []],
+  ['an expression in the block form', ['    environment:', "      name: ${{ inputs.e || 'staging' }}"], []],
+  ['`environment:` inside a run script', ['    steps:', '      - run: |', '          environment: not-a-key', '          echo done', '      - name: next'], []],
+]) {
+  test(`t/2980 form: ${form}`, () => {
+    assert.deepEqual(workflowEnvironmentNames(inJob(...lines)), expected);
+  });
+}
+
+for (const [form, lines] of [
+  ['part literal, part expression', ['    environment: prod-${{ inputs.region }}']],
+  ['an alias', ['    environment: *shared']],
+  ['a block with no `name:`', ['    environment:', '      url: https://x']],
+  ['nothing at all', ['    environment:']],
+  ['a value on the next line', ['    environment:', '      production']],
+  ['an unclosed flow mapping', ['    environment: {', '      name: production }']],
+  ['a flow mapping with no name', ['    environment: { url: x }']],
+  ['a sequence', ['    environment: [a, b]']],
+  ['a job written as a flow mapping', ['  other: { runs-on: x, environment: production }']],
+  ['a block scalar', ['    environment: >-', '      production']],
+  ['an explicit `?` key', ['    ? environment', '    : production']],
+  ['an escaped quoted key', ['    "environ\\u006dent": production']],
+  ['an escaped quoted key in a flow mapping', ['  other: {"environ\\u006dent": production}']],
+  ['a tagged key', ['    !!str environment: production']],
+  ['an anchored key', ['    &k environment: production']],
+  ['a tagged key in a flow mapping', ['  other: {!!str environment: production}']],
+  ['an explicit key in a flow mapping', ['  other: {? environment: production}']],
+  ['an alias as a key', ['    *k : production']],
+  ['a bare JSON-style line in a multi-line flow mapping', ['  other: {', '    "environment":"production"', '  }']],
+]) {
+  test(`t/2980 FIRE ARM: unresolved, never skipped: ${form}`, () => {
+    assert.throws(() => workflowEnvironmentNames(inJob(...lines)), /w\.yml:\d+ /);
+  });
+}
+
+test('t/2980: input DEFINITIONS named environment are skipped, and do not hide a job after them', () => {
+  const text = ['on:', '  workflow_dispatch:', '    inputs:', '      environment:', '        type: choice', '        options:', '          - production',
+    '  workflow_call:', '    inputs:', '      environment:', '        type: string', 'jobs:', '  a:', '    environment: staging', ''].join('\r\n');
+  assert.deepEqual(workflowEnvironmentNames([{ path: 'w.yml', text }]), ['staging']);
+});
+
+const workflowsDir = fileURLToPath(new URL('../../.github/workflows/', import.meta.url));
+
+test('t/2980: the exact environment name set of the real workflows', () => {
+  const files = readdirSync(workflowsDir).filter((f) => /\.ya?ml$/.test(f))
+    .map((f) => ({ path: f, text: readFileSync(workflowsDir + f, 'utf8') }));
+  // A new environment in a workflow is added here on purpose, after it has a branch policy.
+  assert.deepEqual(workflowEnvironmentNames(files),
+    ['ai-batch', 'author-app', 'merge-approval', 'monitoring', 'ops-apps', 'production', 'release', 'staging']);
+  // An expression's value is not read, so each new one is added here on purpose, after review.
+  const expressions = readWorkflowEnvironments(files).expressions.map((e) => `${e.path} ${e.value}`);
+  assert.deepEqual([...new Set(expressions)].sort(), ['deploy-azure.yml ${{ inputs.environment }}']);
+});
+
+// The workflow's own evaluate script, run whole against a fake GitHub and a temporary checkout.
+async function runEvaluateStep(jobLines) {
+  const yml = readFileSync(workflowsDir + 'environment-branch-policy-check.yml', 'utf8').split(/\r?\n/);
+  const start = yml.findIndex((l) => l.trim() === 'script: |') + 1;
+  const end = yml.findIndex((l, i) => i > start && l.trim() === '- name: Open or update an alert issue');
+  const script = yml.slice(start, end).map((l) => l.slice(12)).join('\n');
+  const root = mkdtempSync(join(tmpdir(), 't2980-'));
+  mkdirSync(join(root, 'operations', 'devops'), { recursive: true });
+  mkdirSync(join(root, '.github', 'workflows'), { recursive: true });
+  copyFileSync(fileURLToPath(new URL('./environment-branch-policy-predicate.mjs', import.meta.url)), join(root, 'operations', 'devops', 'environment-branch-policy-predicate.mjs'));
+  writeFileSync(join(root, '.github', 'workflows', 'w.yml'), inJob(...jobLines)[0].text);
+  const outputs = {};
+  const failed = [];
+  const core = { info() {}, error() {}, setOutput: (k, v) => { outputs[k] = v; }, setFailed: (m) => failed.push(m) };
+  const environments = ['ops-apps', 'release'].map((name) => ({ name, deployment_branch_policy: { protected_branches: true, custom_branch_policies: false } }));
+  const github = { paginate: async () => environments, rest: { repos: {} } };
+  const saved = process.env.GITHUB_WORKSPACE;
+  process.env.GITHUB_WORKSPACE = root;
+  try {
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+    await new AsyncFunction('require', 'core', 'github', 'context', script)(createRequire(import.meta.url), core, github, { repo: { owner: 'o', repo: 'r' } });
+  } finally {
+    if (saved === undefined) delete process.env.GITHUB_WORKSPACE;
+    else process.env.GITHUB_WORKSPACE = saved;
+    rmSync(root, { recursive: true, force: true });
+  }
+  return { outputs, failed };
+}
+
+test('t/2980 real path: commented and block-form names evaluate against the repo list and pass', async () => {
+  const { outputs, failed } = await runEvaluateStep(['    environment: release  # t/908', '  b:', '    environment:', '      name: ops-apps']);
+  assert.deepEqual(failed, []);
+  assert.equal(outputs.status, 'evaluated');
+  assert.equal(outputs.evaluated_count, '2');
+});
+
+test('t/2980 real path: an unresolved form fails the step and reports an error, not a verdict', async () => {
+  const { outputs, failed } = await runEvaluateStep(['    environment: *shared']);
+  assert.equal(outputs.status, 'error');
+  assert.match(outputs.error_message, /w\.yml:4 /);
+  assert.equal(failed.length, 1);
 });

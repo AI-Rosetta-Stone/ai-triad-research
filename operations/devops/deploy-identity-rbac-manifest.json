@@ -1,9 +1,19 @@
 {
-  "_comment": "t/4397: the EXPECTED role assignments for github-ai-triad-deploy (appId f62b48bb-b61f-4907-a9fe-9e556ab485e7), none of which are declared in main.bicep -- all made out-of-band via `az role assignment create`. This manifest is the checked-in source of truth a scheduled check compares live state against, since IaC can't catch drift on grants it never declared in the first place. roleScopeSuffix is the scope path AFTER the RG (empty string = the RG itself).",
+  "_comment": "t/4397: the EXPECTED role assignments for github-ai-triad-deploy (appId f62b48bb-b61f-4907-a9fe-9e556ab485e7), The two resource-group roles are not declared in main.bicep (made out-of-band); the per-container Storage Blob Data Reader entries are declared there (t/2186, t/2178) and tests/DeployIdentityRbacManifest.Tests.ps1 keeps the two in step. This manifest is the checked-in source of truth a scheduled check compares live state against. The *-published containers must never be listed (t/2161#15). roleScopeSuffix is the scope path AFTER the RG (empty string = the RG itself).",
   "principalAppId": "f62b48bb-b61f-4907-a9fe-9e556ab485e7",
   "principalName": "github-ai-triad-deploy",
   "expectedAssignments": [
     { "roleDefinitionName": "Contributor", "roleScopeSuffix": "", "why": "fleet deploy identity, pre-existing (date/reason unknown, predates this manifest)" },
-    { "roleDefinitionName": "User Access Administrator", "roleScopeSuffix": "", "why": "fleet deploy identity, pre-existing (date/reason unknown, predates this manifest)" }
+    { "roleDefinitionName": "User Access Administrator", "roleScopeSuffix": "", "why": "fleet deploy identity, pre-existing (date/reason unknown, predates this manifest)" },
+    { "roleDefinitionName": "Storage Blob Data Reader", "roleScopeSuffix": "/providers/Microsoft.Storage/storageAccounts/staitriadkvwl3nywge4iw/blobServices/default/containers/analytics", "why": "deploy gate reads this container (main.bicep, t/2186)" },
+    { "roleDefinitionName": "Storage Blob Data Reader", "roleScopeSuffix": "/providers/Microsoft.Storage/storageAccounts/staitriadkvwl3nywge4iw/blobServices/default/containers/staging-analytics", "why": "deploy gate reads this container (main.bicep, t/2186)" },
+    { "roleDefinitionName": "Storage Blob Data Reader", "roleScopeSuffix": "/providers/Microsoft.Storage/storageAccounts/staitriadkvwl3nywge4iw/blobServices/default/containers/user-content", "why": "deploy gate reads this container (main.bicep, t/2186)" },
+    { "roleDefinitionName": "Storage Blob Data Reader", "roleScopeSuffix": "/providers/Microsoft.Storage/storageAccounts/staitriadkvwl3nywge4iw/blobServices/default/containers/staging-user-content", "why": "deploy gate reads this container (main.bicep, t/2186)" },
+    { "roleDefinitionName": "Storage Blob Data Reader", "roleScopeSuffix": "/providers/Microsoft.Storage/storageAccounts/staitriadkvwl3nywge4iw/blobServices/default/containers/community", "why": "deploy gate reads this container (main.bicep, t/2186)" },
+    { "roleDefinitionName": "Storage Blob Data Reader", "roleScopeSuffix": "/providers/Microsoft.Storage/storageAccounts/staitriadkvwl3nywge4iw/blobServices/default/containers/staging-community", "why": "deploy gate reads this container (main.bicep, t/2186)" },
+    { "roleDefinitionName": "Storage Blob Data Reader", "roleScopeSuffix": "/providers/Microsoft.Storage/storageAccounts/staitriadkvwl3nywge4iw/blobServices/default/containers/brief-exports", "why": "deploy gate reads this container (main.bicep, t/2186)" },
+    { "roleDefinitionName": "Storage Blob Data Reader", "roleScopeSuffix": "/providers/Microsoft.Storage/storageAccounts/staitriadkvwl3nywge4iw/blobServices/default/containers/staging-brief-exports", "why": "deploy gate reads this container (main.bicep, t/2186)" },
+    { "roleDefinitionName": "Storage Blob Data Reader", "roleScopeSuffix": "/providers/Microsoft.Storage/storageAccounts/staitriadkvwl3nywge4iw/blobServices/default/containers/topics", "why": "deploy gate reads this container (main.bicep, t/2178)" },
+    { "roleDefinitionName": "Storage Blob Data Reader", "roleScopeSuffix": "/providers/Microsoft.Storage/storageAccounts/staitriadkvwl3nywge4iw/blobServices/default/containers/staging-topics", "why": "deploy gate reads this container (main.bicep, t/2178)" }
   ]
 }
