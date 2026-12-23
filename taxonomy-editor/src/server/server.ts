@@ -124,7 +124,7 @@ import { classifyRoute, topicRouteGate, topicGatedForCaller, NOT_AVAILABLE_BODY 
 import { createCallerMayReadTopic } from './topicCallerGate.js'; // t/2590
 import { loadRoleRecordsAtBoot } from './roleRecords.js'; // t/2174 R1: role records name their topic; loaded once, compared with the env lists, read by nothing yet
 import { logTopicWarning } from './topicWarn.js';
-import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
+import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js'; import { setLoginHeroAiTopicId } from './loginHero.js'; // t/2761
 import { BASE_BRANCH_REF } from './storage/baseBranchRef.js';
 import { requestClientFields } from './requestFingerprint.js';
 import {
@@ -422,7 +422,7 @@ const topicRegistry = createTopicRegistry({
   builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
   warn: (message) => log.server.warn({ component: 'topic' }, message),
 });
-setDefaultTopicCampPrefixes(BUILTIN_AI_MANIFEST.camps.map((c) => c.prefix)); // t/1969 S5 (i): the default topic's camps for fileIO's synthetic reads, handed over here at the edge
+setDefaultTopicCampPrefixes(BUILTIN_AI_MANIFEST.camps.map((c) => c.prefix)); setLoginHeroAiTopicId(BUILTIN_AI_MANIFEST.topic.id); /* t/2761 */ // t/1969 S5 (i): the default topic's camps for fileIO's synthetic reads, handed over here at the edge
 
 // t/2170 slice 2 A (t/2173): one storage backend per NON-default topic, built lazily from the site list (a repo topic: its own GitHub backend and credentials; a topic with no repo: a filesystem
 // backend at its dataRoot). The default topic does not use it: fileIO's process-wide backend stays its backend, byte for byte.
@@ -490,7 +490,7 @@ const serverCtx: ServerCtx = {
   emitToUser,
   topic: topicResolver,
   leadImage: createHostedLeadImageTrigger(), // t/2279
-  defaultTopicId: topicRegistry.defaultId,
+  defaultTopicId: topicRegistry.defaultId, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
 };
 
 // Client IP for rate limiting (M7): the rightmost X-Forwarded-For entry when the
