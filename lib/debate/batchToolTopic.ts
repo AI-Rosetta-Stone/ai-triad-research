@@ -11,7 +11,7 @@
 import path from 'node:path';
 import { ActionableError } from './errors.js';
 import { selectTopic } from './topicSelect.js';
-import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 import type { CampSlice } from './campSlice.js';
 
 const FLAG = '--topic-pack';
@@ -57,7 +57,7 @@ export async function requireBuiltinAiTopic(
   tool: BatchTool,
   argv: readonly string[] = process.argv.slice(2),
   env: Readonly<Record<string, string | undefined>> = process.env,
-): Promise<CampSlice> {
+): Promise<TopicContext> {
   const { ctx } = await selectTopic(topicPackOf(argv, env, tool), process.cwd());
   assertBuiltinAiTopic(ctx, tool);
   return ctx;

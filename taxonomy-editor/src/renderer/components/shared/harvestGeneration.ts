@@ -10,6 +10,7 @@ import {
   validateCondensedSteelman,
   validateProposedConcept,
 } from '../../utils/harvestUtils';
+import type { CampSlice } from '@lib/debate/campSlice';
 import type { HarvestConflictItem, HarvestSteelmanItem, HarvestConceptItem } from '../../utils/harvestUtils';
 import { harvestFallbackDescription, harvestFallbackLabel } from './harvestVerbatimText'; // t/1226
 
@@ -47,11 +48,11 @@ export function conflictFallbackPatch(item: HarvestConflictItem): Partial<Harves
 }
 
 /** Steelman item patch from a reply: the text with its surrounding quotes removed, and its warnings. */
-export function steelmanPatchFromReply(item: HarvestSteelmanItem, replyText: string): Partial<HarvestSteelmanItem> {
+export function steelmanPatchFromReply(item: HarvestSteelmanItem, replyText: string, camps: CampSlice): Partial<HarvestSteelmanItem> {
   const condensed = replyText.trim().replace(/^["']|["']$/g, '');
   return {
     proposedSteelman: condensed,
-    warnings: validateCondensedSteelman(condensed, item.sourceExcerpt, item.attackerPov),
+    warnings: validateCondensedSteelman(condensed, item.sourceExcerpt, item.attackerPov, camps),
   };
 }
 
@@ -64,12 +65,13 @@ export function steelmanFallbackPatch(item: HarvestSteelmanItem): Partial<Harves
 
 /** Concept item patch from a reply. Throws when the reply is not JSON. */
 export function conceptPatchFromReply(
-  item: HarvestConceptItem, replyText: string, existingLabels: Set<string>,
+  item: HarvestConceptItem, replyText: string, existingLabels: Set<string>, camps: CampSlice,
 ): Partial<HarvestConceptItem> {
   const parsed = JSON.parse(jsonTextOf(replyText));
   const warnings = validateProposedConcept(
     { label: parsed.label, description: parsed.description, pov: item.suggestedPov, category: parsed.category || item.suggestedCategory },
     existingLabels,
+    camps,
   );
   return {
     suggestedLabel: parsed.label || item.text.slice(0, 40),

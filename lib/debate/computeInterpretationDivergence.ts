@@ -7,6 +7,8 @@
  * Usage:
  *   npx tsx lib/debate/computeInterpretationDivergence.ts [--dry-run]
  *
+ * Built-in AI topic only: another topic named by --topic-pack or AI_TRIAD_TOPIC_PACK is refused before any file is read or written.
+ *
  * For each situation node, embeds the three POV interpretations using
  * all-MiniLM-L6-v2 (local Python), computes mean pairwise cosine distance,
  * and stores `interpretation_divergence` (0–1) on the node.
@@ -21,7 +23,7 @@ import path from 'path';
 import { execFileSync } from 'child_process';
 import { resolveRepoRoot, resolveDataRoot } from './taxonomyLoader.js';
 import { computeDivergenceIn, missingCampsIn } from './interpretationDivergence.js';
-import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
+import { requireBuiltinAiTopic, isBatchToolEntry, type BatchTool } from './batchToolTopic.js';
 import { isBdiInterpretation } from './taxonomyTypes.js';
 import type { SituationNode, RawInterpretation } from './taxonomyTypes.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
@@ -95,9 +97,16 @@ interface InterpretationEmbeddingsFile {
 
 // ── Main ────────────────────────────────────────────────
 
-async function main(): Promise<void> {
+const TOOL: BatchTool = {
+  goal: 'Compute the interpretation divergence of the situation nodes',
+  scope: "computeInterpretationDivergence reads and writes only the AI topic's situations.json and interpretation_embeddings.json",
+  location: 'computeInterpretationDivergence.main',
+  nextSteps: ['Leave --topic-pack out and unset AI_TRIAD_TOPIC_PACK to run the built-in AI topic'],
+};
+
+export async function main(): Promise<void> {
   // The CLI edge: this batch tool serves the built-in AI topic (the one place a built-in context is handed down).
-  const ctx = BUILTIN_AI_CONTEXT;
+  const ctx = await requireBuiltinAiTopic(TOOL);
   const POVS = ctx.campKeys;
   const dryRun = process.argv.includes('--dry-run');
   const repoRoot = resolveRepoRoot(process.cwd());
@@ -272,7 +281,7 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch(err => {
+if (isBatchToolEntry('computeInterpretationDivergence')) main().catch(err => {
   console.error(err);
   getGlobalRecorder()?.record({
     type: 'system.error',

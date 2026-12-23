@@ -58,6 +58,7 @@ function makeDraft(claimTexts: string[]): DraftWorkProduct {
 describe('selectGreedyClaims', () => {
   const baseInput: LookaheadGateInput = {
     speaker: 'accelerationist',
+    topicId: 'ai-policy',
     existingNodes: [
       makeNode({ id: 'AN-1', speaker: 'accelerationist', base_strength: 0.6 }),
       makeNode({ id: 'AN-2', speaker: 'safetyist', base_strength: 0.5 }),
@@ -138,6 +139,7 @@ describe('selectGreedyClaims', () => {
 
     const input: LookaheadGateInput = {
       speaker: 'accelerationist',
+      topicId: 'ai-policy',
       existingNodes,
       existingEdges,
       tentativeClaims: candidates.map(c => ({ text: c.text, base_strength: 0.6 })),
@@ -187,6 +189,7 @@ describe('selectGreedyClaims', () => {
 describe('runOvergenPipeline', () => {
   const pipelineInput: OvergenPipelineInput = {
     speaker: 'accelerationist',
+    topicId: 'ai-policy',
     soul: POVER_INFO['accelerationist'],
     existingNodes: [
       makeNode({ id: 'AN-1', speaker: 'accelerationist', base_strength: 0.6 }),

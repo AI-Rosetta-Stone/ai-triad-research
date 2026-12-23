@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertBuiltinAiTopic, isBatchToolEntry, requireBuiltinAiTopic, topicPackOf, type BatchTool } from './batchToolTopic.js';
+import { main as computeInterpretationDivergence } from './computeInterpretationDivergence.js';
 import { main as assignWeights } from './assignWeights.js';
 import { main as modulateEdgeWeights } from './modulateEdgeWeights.js';
 import { main as relinkVocabulary } from './relinkVocabulary.js';
@@ -64,6 +65,7 @@ describe.each([
   ['assignWeights', assignWeights],
   ['modulateEdgeWeights', modulateEdgeWeights],
   ['relinkVocabulary', relinkVocabulary],
+  ['computeInterpretationDivergence', computeInterpretationDivergence],
 ])('%s (t/2778)', (name, main) => {
   const savedArgv = process.argv;
   let tmp: string;

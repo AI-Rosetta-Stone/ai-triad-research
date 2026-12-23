@@ -36,6 +36,8 @@ import { getGlobalRecorder } from '../flight-recorder/index.js';
 
 export interface OvergenPipelineInput {
   speaker: SpeakerId;
+  /** The debate's topic id (`topic` below is the debate's question). */
+  topicId: string;
   existingNodes: readonly ArgumentNetworkNode[];
   existingEdges: readonly ArgumentNetworkEdge[];
   cruxes?: readonly TrackedCrux[];
@@ -169,6 +171,7 @@ export async function runOvergenPipeline(
 
   const lookaheadInput: LookaheadGateInput = {
     speaker: input.speaker,
+    topicId: input.topicId,
     existingNodes: input.existingNodes,
     existingEdges: input.existingEdges,
     tentativeClaims: dedupedPool.map(c => ({

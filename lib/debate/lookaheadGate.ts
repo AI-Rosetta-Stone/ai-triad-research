@@ -38,6 +38,8 @@ export interface LookaheadTentativeClaim {
 export interface LookaheadGateInput {
   /** Speaker whose draft is being evaluated. */
   speaker: SpeakerId;
+  /** The debate's topic id: the persona utility weights are the built-in AI topic's only. */
+  topicId: string;
   /** Current argument network nodes (before this turn). */
   existingNodes: readonly ArgumentNetworkNode[];
   /** Current argument network edges (before this turn). */
@@ -146,6 +148,7 @@ export function evaluateLookahead(input: LookaheadGateInput): LookaheadGateResul
     input.speaker,
     nodesWithStrengths,
     input.existingEdges as ArgumentNetworkEdge[],
+    input.topicId,
     input.cruxes as TrackedCrux[] | undefined,
   );
 
@@ -188,6 +191,7 @@ export function evaluateLookahead(input: LookaheadGateInput): LookaheadGateResul
       input.speaker,
       gateWithStrengths,
       gateAllEdges as ArgumentNetworkEdge[],
+      input.topicId,
       augmentedCruxes,
     );
   } else {
@@ -201,6 +205,7 @@ export function evaluateLookahead(input: LookaheadGateInput): LookaheadGateResul
       input.speaker,
       tentativeWithStrengths,
       allTentativeEdges as ArgumentNetworkEdge[],
+      input.topicId,
       augmentedCruxes,
     );
   }

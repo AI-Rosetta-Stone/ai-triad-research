@@ -33,7 +33,7 @@ describe('computeAgentUtility — steelman classification', () => {
     });
     const regularSkpNode = makeNode('AN-11', 'skeptic', { computed_strength: 0.7 });
 
-    const result = computeAgentUtility('skeptic', [steelmanNode, regularSkpNode], []);
+    const result = computeAgentUtility('skeptic', [steelmanNode, regularSkpNode], [], 'ai-policy');
 
     // Both AN-10 (steelman) and AN-11 (own) should count as skeptic's nodes.
     // position_strength = mean of undefeated (both >= 0.3) = (0.8 + 0.7) / 2 = 0.75
@@ -50,7 +50,7 @@ describe('computeAgentUtility — steelman classification', () => {
     });
     const accNode = makeNode('AN-11', 'accelerationist', { computed_strength: 0.7 });
 
-    const result = computeAgentUtility('accelerationist', [steelmanNode, accNode], []);
+    const result = computeAgentUtility('accelerationist', [steelmanNode, accNode], [], 'ai-policy');
 
     // agentNodes = [AN-11] only. position_strength = 0.7.
     expect(result.position_strength).toBeCloseTo(0.7, 2);

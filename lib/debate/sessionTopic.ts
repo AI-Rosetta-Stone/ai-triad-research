@@ -10,6 +10,11 @@ import { BUILTIN_AI_MANIFEST } from '../topic/builtinAi.js';
 
 export type SessionTopicCheck = { ok: true } | { ok: false; sessionTopicId: string; readerTopicId: string };
 
+/** The id of the topic a session was run under: its own, or the built-in AI topic's when it records none. */
+export function sessionTopicIdOf(session: { topic_id?: string }): string {
+  return session.topic_id || BUILTIN_AI_MANIFEST.topic.id;
+}
+
 /** Equal ids or no id on the session: `{ ok: true }`, silent. Another id: one WARN naming the reader, both ids and the session; the caller must not render the session. */
 export function checkSessionTopic(session: { id?: string; topic_id?: string }, readerTopicId: string, readerName: string): SessionTopicCheck {
   const sessionTopicId = session.topic_id;

@@ -12,6 +12,7 @@ import type {
   TrackedCrux,
 } from './types.js';
 import { effectiveCamp } from './argumentNetwork/utils.js';
+import { BUILTIN_AI_MANIFEST } from '../topic/builtinAi.js';
 
 export interface AgentUtility {
   /** Mean computed_strength of agent's undefeated nodes. */
@@ -34,6 +35,15 @@ export const PERSONA_UTILITY_WEIGHTS: Record<string, { position: number; attack:
 };
 
 /**
+ * The utility weights of a speaker. The table holds stipulated values for the built-in AI topic's three camps: it applies only when `topicId` is the
+ * built-in topic's id, never because a camp key happens to match (t/2778#9 Q4). Every other topic's camps are neutral.
+ */
+function utilityWeightsOf(speaker: SpeakerId, topicId: string): { position: number; attack: number; crux: number } {
+  const own = topicId === BUILTIN_AI_MANIFEST.topic.id ? PERSONA_UTILITY_WEIGHTS[speaker] : undefined;
+  return own ?? { position: 0.33, attack: 0.34, crux: 0.33 };
+}
+
+/**
  * Compute the utility score for a single agent at a point in the debate.
  * Pure function — no side effects.
  */
@@ -41,10 +51,11 @@ export function computeAgentUtility(
   speaker: SpeakerId,
   nodes: readonly ArgumentNetworkNode[],
   edges: readonly ArgumentNetworkEdge[],
+  topicId: string,
   cruxNodes?: readonly TrackedCrux[],
   weights?: { position: number; attack: number; crux: number },
 ): AgentUtility {
-  const w = weights ?? PERSONA_UTILITY_WEIGHTS[speaker] ?? { position: 0.33, attack: 0.34, crux: 0.33 };
+  const w = weights ?? utilityWeightsOf(speaker, topicId);
 
   const agentNodes = nodes.filter(n => effectiveCamp(n) === speaker);
   const undefeated = agentNodes.filter(n => (n.computed_strength ?? n.base_strength ?? 0.5) >= 0.3);

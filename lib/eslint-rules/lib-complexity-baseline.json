@@ -60,10 +60,6 @@
     "max": 17,
     "countOver": 1
   },
-  "debate/agentUtility.ts": {
-    "max": 16,
-    "countOver": 1
-  },
   "debate/aiAdapter.ts": {
     "max": 39,
     "countOver": 2

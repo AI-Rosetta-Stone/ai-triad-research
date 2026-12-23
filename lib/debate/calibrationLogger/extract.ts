@@ -22,6 +22,7 @@ import { DEFAULT_ATTACK_WEIGHTS } from '../qbaf.js';
 import { POLARITY_RESOLVED_THRESHOLD, SEMANTIC_RECYCLING_THRESHOLD, ATTACK_DEDUP_THRESHOLD } from '../constants.js';
 import { weightedSituationScore, MID_DEBATE_WEIGHTS } from '../situationScoring.js';
 import { DEFAULT_TEMPERATURE } from '../../ai-client/defaults.js';
+import { sessionTopicIdOf } from '../sessionTopic.js';
 import { computeAgentUtility } from '../agentUtility.js';
 import type { AgentUtility } from '../agentUtility.js';
 import { computeOperationalClosure } from '../operationalClosure.js';
@@ -342,7 +343,7 @@ export function extractCalibrationData(
     if (speakers.length > 0) {
       agentUtilities = {};
       for (const sp of speakers) {
-        agentUtilities[sp] = computeAgentUtility(sp, an.nodes, an.edges, cruxes ?? []);
+        agentUtilities[sp] = computeAgentUtility(sp, an.nodes, an.edges, sessionTopicIdOf(session), cruxes ?? []);
       }
     }
   }

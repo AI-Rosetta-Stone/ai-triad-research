@@ -924,6 +924,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
           draftFn, rewriteGenerateFn, embedFn,
           {
             speaker: responder,
+            topicId: engine.topic.id,
             existingNodes: engine.session.argument_network?.nodes ?? [],
             existingEdges: engine.session.argument_network?.edges ?? [],
             cruxes: engine.session.crux_tracker,
@@ -1268,6 +1269,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
       });
       const gateResult = evaluateLookahead({
         speaker: responder,
+        topicId: engine.topic.id,
         existingNodes,
         existingEdges,
         tentativeClaims: newNodes.map(n => ({ text: n.text, base_strength: n.base_strength ?? 0.5 })),

@@ -1,21 +1,15 @@
 {
-  "id": "g2778-steelmanattacker",
+  "id": "g2778-validateconcept",
   "file": "lib/debate/harvestUtils.ts",
-  "function": "steelmanAttackerOf",
-  "qname": "steelmanAttackerOf",
-  "startLine": 141,
-  "endLine": 152,
-  "cc": 10,
+  "function": "validateProposedConcept",
+  "qname": "validateProposedConcept",
+  "startLine": 414,
+  "endLine": 445,
+  "cc": 9,
   "targetCc": 10,
   "characterizationTest": null,
   "ticket": "t/2778",
-  "issue": 2,
-  "fileBaseline": [
-    {
-      "function": "extractSteelmanCandidates",
-      "startLine": 147,
-      "cc": 19
-    }
-  ],
-  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/debate/harvestUtilsCamps.test.ts lib/debate/harvestUtils.verbatim.test.ts"
+  "issue": 5,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/debate/harvestValidators.test.ts"
 }

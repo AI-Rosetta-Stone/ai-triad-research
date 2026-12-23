@@ -17,6 +17,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ recor
 vi.mock('../../hooks/useDebateStore', () => ({ useDebateStore: { getState: h.getState } }));
 vi.mock('../../hooks/useTaxonomyStore', () => ({ getStoredModel: () => 'stored-model' }));
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { useHarvestGeneration } from './useHarvestGeneration';
 import { conceptFallbackPatch, conflictFallbackPatch, steelmanFallbackPatch } from './harvestGeneration';
 
@@ -37,7 +38,7 @@ function setup(items: { conflicts?: Any[]; steelmans?: Any[]; concepts?: Any[] }
   const setConflicts = vi.fn(); const setSteelmans = vi.fn(); const setConcepts = vi.fn();
   const params = {
     conflicts: items.conflicts ?? [], steelmans: items.steelmans ?? [], concepts: items.concepts ?? [],
-    setConflicts, setSteelmans, setConcepts, allNodeIds: new Set<string>(), existingLabels: new Set<string>(),
+    setConflicts, setSteelmans, setConcepts, allNodeIds: new Set<string>(), existingLabels: new Set<string>(), camps: BUILTIN_AI_CONTEXT,
   };
   const view = renderHook(() => useHarvestGeneration(params));
   return { ...view, setConflicts, setSteelmans, setConcepts };
