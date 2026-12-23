@@ -307,13 +307,73 @@ function Invoke-WorktreeCheckout {
     throw ('git checkout --detach origin/main failed (exit {0}): {1}' -f $r.Code, ((@($r.Out) | Select-Object -Last 3) -join ' | '))
 }
 # t/2986: the sweep is BOUNDED below the task's PT30M limit. On 12-23 the task limit ended the run: no log, no ping, one worktree half-removed.
-# pre-node 180 s + this 1500 s + margin 60 s = 1740 s < 1800 s. sweep-landed-worktrees.sh stops starting removals well before this (1200 s budget, 300 s reserve).
+# The bound is what is LEFT of the 1800 s when node starts (the earlier stages' actual time, retries and heals included), less 60 s for the kill, the log and the ping,
+# and never more than 1500 s. The sweep's own budget is set 300 s under it, so it stops starting removals first. A single removal can still overrun; the kill then reports it.
 $script:NodeBudgetSeconds = 1500
+$script:TaskLimitSeconds = 1800
+function Get-SweepBound([double]$ElapsedSeconds) {
+    [int][Math]::Min($script:NodeBudgetSeconds, [Math]::Floor($script:TaskLimitSeconds - 60 - $ElapsedSeconds))
+}
+function Invoke-SweepAndReport {
+    param([string]$Dir, [int]$TimeoutSeconds)
+    if ($TimeoutSeconds -lt 360) { throw "ERROR: only $TimeoutSeconds s of the task limit are left for the sweep (at least 360 s are needed); not starting it" }
+    $env:SWEEP_BUDGET_SECONDS = [string][Math]::Min(1200, $TimeoutSeconds - 300)
+    $run = Invoke-SweepRun -Dir $Dir -TimeoutSeconds $TimeoutSeconds
+    $out = @($run.Out); $code = $run.Code
+    $out | ForEach-Object { Log "sweep: $_" }
+    Log "exit $code"
+    if ($run.TimedOut) { Ping (Get-SweepTimeoutText $TimeoutSeconds $out); return 1 }
+    # Only real WARN lines ('<script>: WARN ...' or 'WARN <script>: ...'). A bare 'WARN' match counted the
+    # summary line ('... 0 WARN ...'), so every clean run reported 1 WARN (p/233#344, #349).
+    $warns = @($out | ForEach-Object { "$_" } | Where-Object { $_ -match '^(\S+: WARN\b|WARN\b)' })
+    if ($code -ne 0) {
+        Ping ("Worktree sweep (automated, t/9, removal mode) exited $code without completing cleanly; this ping does not establish how many worktrees were removed - the sweep log and the output below are the record.`n`n``````text`n" + (($out | Select-Object -Last 15) -join "`n") + "`n``````")
+    } elseif ($warns.Count -gt 0) {
+        Ping ("Worktree sweep (automated, t/9, removal mode) ran with $($warns.Count) WARN line(s); this ping does not establish how many worktrees were removed - the WARN lines below and the sweep log are the record.`n`n``````text`n" + (($warns | Select-Object -First 20) -join "`n") + "`n``````")
+    }
+    return $code
+}
+# Kill($true) is NOT enough for the sweep: it walks parent process ids, and Git's sh forks children whose parent chain is broken, so on a timeout the
+# sh loop SURVIVED and went on removing worktrees (seen with a probe, t/2986). On Windows the run is therefore put in a job object and the whole job is ended.
+function New-SweepJob([Diagnostics.Process]$Process) {
+    if (-not $IsWindows) { return [IntPtr]::Zero }
+    try {
+        if (-not ('AITriad.SweepJob' -as [type])) {
+            Add-Type -Namespace AITriad -Name SweepJob -MemberDefinition @'
+[DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr CreateJobObject(IntPtr attributes, string name);
+[DllImport("kernel32.dll", SetLastError = true)] public static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+[DllImport("kernel32.dll", SetLastError = true)] public static extern bool TerminateJobObject(IntPtr job, uint exitCode);
+[DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
+'@
+        }
+        $job = [AITriad.SweepJob]::CreateJobObject([IntPtr]::Zero, $null)
+        if ($job -eq [IntPtr]::Zero -or -not [AITriad.SweepJob]::AssignProcessToJobObject($job, $Process.Handle)) { throw "Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+        return $job
+    } catch { Log "WARN: the sweep is not in a job object ($($_.Exception.Message)); on a timeout some of its processes may survive and keep removing"; return [IntPtr]::Zero }
+}
 function Invoke-SweepRun {
     param([string]$Dir, [int]$TimeoutSeconds = $script:NodeBudgetSeconds)
-    Push-Location $Dir
-    try { Invoke-BoundedProcess -File 'node' -ArgumentList @('operations/devops/run-worktree-sweep.mjs') -TimeoutSeconds $TimeoutSeconds -Stage 'sweep' }
-    finally { Pop-Location }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-ProgramPath -File 'node' -Stage 'sweep'))
+    $psi.ArgumentList.Add('operations/devops/run-worktree-sweep.mjs')
+    $psi.WorkingDirectory = $Dir
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $p = [Diagnostics.Process]::new(); $p.StartInfo = $psi
+    $null = $p.Start()
+    $job = New-SweepJob $p
+    $so = $p.StandardOutput.ReadToEndAsync(); $se = $p.StandardError.ReadToEndAsync()
+    $timedOut = -not $p.WaitForExit([int]($TimeoutSeconds * 1000))
+    if ($timedOut) {
+        if ($job -ne [IntPtr]::Zero) { $null = [AITriad.SweepJob]::TerminateJobObject($job, 124) }
+        try { $p.Kill($true) } catch { }
+        [void]$p.WaitForExit(5000)
+    } else { $p.WaitForExit() }
+    try { [void][Threading.Tasks.Task]::WaitAll(@($so, $se), 5000) } catch { }
+    if ($job -ne [IntPtr]::Zero) { $null = [AITriad.SweepJob]::CloseHandle($job) }
+    $text = ''; if ($so.IsCompleted -and -not $so.IsFaulted) { $text += $so.Result }; if ($se.IsCompleted -and -not $se.IsFaulted) { $text += $se.Result }
+    $code = if ($timedOut) { 124 } else { $p.ExitCode }
+    Log ('stage sweep: {0} in {1:N1} s' -f $(if ($timedOut) { "TIMED OUT after $TimeoutSeconds s (killed with all its processes)" } else { "exit $code" }), $sw.Elapsed.TotalSeconds)
+    [pscustomobject]@{ Out = @($text -split "`r?`n" | Where-Object { $_ }); Code = $code; TimedOut = $timedOut }
 }
 function Get-SweepTimeoutText([int]$TimeoutSeconds, [string[]]$Output) {
     "Worktree sweep (automated, t/9, removal mode) TIMED OUT after $TimeoutSeconds s and was killed with its child processes. A removal may be HALF DONE (t/2986): the last 'removing' line in <git common dir>\worktree-sweep\<date>.log names the worktree; do not run git inside it. This ping does not establish how many worktrees were removed.`n`n``````text`n" + ((@($Output) | Select-Object -Last 15) -join "`n") + "`n``````"
@@ -322,7 +382,7 @@ function Ping([string]$body) {
     try {
         $a = @{ sender = $sender; to = $lead; body = $body } | ConvertTo-Json -Compress
         $rpc = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = @{ name = 'app_run'; arguments = @{ app = 'chat'; command = 'send'; args = @($a) } } } | ConvertTo-Json -Depth 6 -Compress
-        $resp = Invoke-RestMethod -Uri 'http://127.0.0.1:7420/api/mcp' -Method Post -ContentType 'application/json' -Headers @{ Accept = 'application/json, text/event-stream' } -Body $rpc
+        $resp = Invoke-RestMethod -TimeoutSec 20 -Uri 'http://127.0.0.1:7420/api/mcp' -Method Post -ContentType 'application/json' -Headers @{ Accept = 'application/json, text/event-stream' } -Body $rpc
         $out = $resp.result.structuredContent.result.stdout
         if ($out -and $out -match '"ping"') { Log "pinged: $out" } else { Log "WARN: ping not confirmed: $out" }
     } catch { Log "WARN: ping failed: $($_.Exception.Message)" }
@@ -347,19 +407,7 @@ try {
     $gitBin = 'C:\Program Files\Git\bin'
     if (-not (Test-Path (Join-Path $gitBin 'sh.exe'))) { throw "sh.exe not found in $gitBin" }
     $env:PATH = "$gitBin;$env:PATH"
-    $run = Invoke-SweepRun $wt
-    $out = @($run.Out); $code = $run.Code
-    $out | ForEach-Object { Log "sweep: $_" }
-    Log "exit $code"
-    if ($run.TimedOut) { Ping (Get-SweepTimeoutText $script:NodeBudgetSeconds $out); exit 1 }
-    # Only real WARN lines ('<script>: WARN ...' or 'WARN <script>: ...'). A bare 'WARN' match counted the
-    # summary line ('... 0 WARN ...'), so every clean run reported 1 WARN (p/233#344, #349).
-    $warns = @($out | ForEach-Object { "$_" } | Where-Object { $_ -match '^(\S+: WARN\b|WARN\b)' })
-    if ($code -ne 0) {
-        Ping ("Worktree sweep (automated, t/9, removal mode) exited $code without completing cleanly; this ping does not establish how many worktrees were removed - the sweep log and the output below are the record.`n`n``````text`n" + (($out | Select-Object -Last 15) -join "`n") + "`n``````")
-    } elseif ($warns.Count -gt 0) {
-        Ping ("Worktree sweep (automated, t/9, removal mode) ran with $($warns.Count) WARN line(s); this ping does not establish how many worktrees were removed - the WARN lines below and the sweep log are the record.`n`n``````text`n" + (($warns | Select-Object -First 20) -join "`n") + "`n``````")
-    }
+    $code = Invoke-SweepAndReport -Dir $wt -TimeoutSeconds (Get-SweepBound $script:PreNodeClock.Elapsed.TotalSeconds)
     exit $code
 } catch {
     Log "ERROR: $($_.Exception.Message)"

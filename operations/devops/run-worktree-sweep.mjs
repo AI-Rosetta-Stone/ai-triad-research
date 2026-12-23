@@ -144,7 +144,7 @@ export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git
       appendFileSync(logPath, `${pending.join('\n')}\n`);
       pending = [];
     } catch (err) {
-      if (!logFailed) console.warn(`WARN run-worktree-sweep: could not write the log file (${err.message}); the summary below is the record.`);
+      if (!logFailed) console.warn(`WARN run-worktree-sweep: could not write the log file (${err.message}); this output is the only record, and a killed run shows only its "removing" lines.`);
       logFailed = true;
       logPath = null;
     }
@@ -156,7 +156,7 @@ export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git
       mkdirSync(dir, { recursive: true });
       logPath = path.join(dir, `${now.toISOString().slice(0, 10)}.log`);
     } catch (err) {
-      console.warn(`WARN run-worktree-sweep: could not write the log file (${err.message}); the summary below is the record.`);
+      console.warn(`WARN run-worktree-sweep: could not write the log file (${err.message}); this output is the only record, and a killed run shows only its "removing" lines.`);
     }
   };
   const log = (l) => { record(l); console.log(l); };
@@ -205,7 +205,9 @@ export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git
     doSweep = (onLine) => streamCommand(found.sh, [SWEEP_SCRIPT, ...(reportOnly ? ['--dry-run'] : [])], { cwd: REPO_ROOT, onLine });
   }
   let streamed = 0;
-  const r = await doSweep((l) => { streamed++; record(l); });
+  // The "removing" line also goes to stdout AT ONCE: it does not depend on the log file, so the wrapper's captured output names the worktree
+  // even when the log cannot be written and the run is killed (t/2986#8).
+  const r = await doSweep((l) => { streamed++; record(l); if (/^sweep-landed-worktrees: removing /.test(l)) console.log(l); });
   const text = `${r.stdout ?? ''}${r.stderr ?? ''}`;
   if (!streamed) for (const l of text.split(/\r?\n/).filter(Boolean)) record(l);
   if (r.status !== 0 || r.error) {
