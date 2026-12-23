@@ -126,6 +126,21 @@ Describe 'Update-TaxEmbeddings on a topic context (t/2075 step 3)' -Tag 'unit' {
         @($w.Platform | Where-Object { $_ -like 'Update-RSTaxEmbeddings: -AutoCommit skipped*not a git work tree*' }).Count | Should -Be 1
     }
 
+    It 'clears the cache cooldown after the loader runs, so the next command reads the new vectors (t/3006)' {
+        $s = script:New-Setup 'taxonomy/Origin'
+        $last = InModuleScope AITriad -Parameters @{ S = $s } {
+            param($S)
+            $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
+            Mock Get-DataRoot { $S.Data }
+            Mock Get-TaxonomyDir { Join-Path $S.Data $S.TaxRel }
+            Mock Update-RSTaxEmbeddings { }
+            $script:TaxonomyCacheLastCheck = [DateTime]::UtcNow
+            Update-TaxEmbeddings -AutoCommit:$false 6>$null 3>$null
+            @{ Value = $script:TaxonomyCacheLastCheck }
+        }
+        $last.Value | Should -BeNullOrEmpty
+    }
+
     It 'a missing loader script is refused with the old text, and nothing runs' {
         $s = script:New-Setup 'taxonomy/Origin'
         Remove-Item (Join-Path $s.Scripts 'embed_taxonomy.py')

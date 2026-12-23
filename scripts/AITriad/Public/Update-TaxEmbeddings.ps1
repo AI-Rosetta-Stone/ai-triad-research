@@ -70,4 +70,5 @@ function Update-TaxEmbeddings {
         if ($_ -is [System.Management.Automation.WarningRecord]) { Write-Warning ($_.Message -replace '^Update-RSTaxEmbeddings:', 'Update-TaxEmbeddings:') }
         else { $_ }
     }
+    $script:TaxonomyCacheLastCheck = $null   # t/3006: the next command re-checks embeddings.json
 }
