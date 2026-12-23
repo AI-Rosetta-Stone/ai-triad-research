@@ -90,3 +90,20 @@ describe('PUT /api/debates in-flight guard (t/1461)', () => {
     expect(res2._status).toBe(200);
   });
 });
+
+describe('PUT /api/debates resolves its topic once, before the save (t/2944)', () => {
+  it('a completed debate that saved answers 200 even if the topic could not be read a second time', async () => {
+    saveResolvers.length = 0;
+    const current = vi.fn().mockResolvedValueOnce(BUILTIN_AI_CONTEXT).mockRejectedValue(new Error('topic unavailable'));
+    const { router, handlers } = makeRouter();
+    registerDebatesRoutes(router as never, { leadImage: { after: () => undefined, inFlight: () => 0 }, topic: { current } } as never);
+    const res = fakeRes();
+    const p = handlers['PUT /api/debates']({} as IncomingMessage, res, { id: 'debate-z' });
+    await tick();
+    expect(current).toHaveBeenCalledTimes(1);
+    saveResolvers[0]();
+    await p;
+    expect(res._status).toBe(200);
+    expect(current).toHaveBeenCalledTimes(1);
+  });
+});

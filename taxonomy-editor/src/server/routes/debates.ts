@@ -154,7 +154,8 @@ export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
     // t/723: a hosted anonymous visitor may save Quick Take shaped debates only (403 before anything is stored).
     redactAnonDiagnosticKeys(body, 'PUT /api/debates'); // t/1331: key-shaped strings in the kept diagnostics, before the size check
     stripAnonEmbeddings(body, 'PUT /api/debates'); // t/1018 node embeddings only; diagnostics are kept (D-26, t/1331)
-    if (refuseAnonDebateSave(res, body, await ctx.topic.current())) return;
+    const topic = await ctx.topic.current(); // t/2944: once, before the save, so that a save that succeeded cannot fail on it
+    if (refuseAnonDebateSave(res, body, topic)) return;
     const debateId = (body as { id?: string })?.id;
     // t/927 (t/925): a community debate being viewed is never written into the viewer's own store.
     if (isCommunityDebateInPersonalPut(body)) { refuseCommunityDebatePut(res, debateId); return; }
@@ -173,11 +174,11 @@ export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
       // t/2247: the four server-owned fields (lead image, round titles) are never the client's: what it sent is dropped here, and saveDebateSession carries
       // the STORED ones over under the versioned write (one read of the stored copy, where the write is made; it refuses on any load error but not-found).
       await fileIO.saveDebateSession(keepStoredServerOwnedFields(body, undefined), 'PUT /api/debates');
-      invalidateAnonDebateShape(debateId, await ctx.topic.current());
+      invalidateAnonDebateShape(debateId, topic);
       if (debateId) ctx.leadImage.after(debateId, savedBodyCarriesSynthesis(body)); // t/2279, t/2296 item 2: after the save has succeeded; fire and forget, never blocks it
       logAnonDebateSave(req, debateId); // t/927: the anonymous path has no save line of its own
 
-      await logCalibrationIfComplete(body, await ctx.topic.current());
+      await logCalibrationIfComplete(body, topic);
       recordSlowSaveIfNeeded(debateId, body, startedAt);
 
       json(res, { ok: true });
@@ -376,7 +377,7 @@ export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
       // throw (prior 'importing') and from the AI call (next 'generating').
       getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debates', level: 'info', message: 'news-report: extracting', data: { debateId, phase: 'extracting' } });
       const { anNodes, anEdges, synthesisJson, docAnalysis, topic, audience } = extractNewsReportFields(session, transcript);
-      const camps = await ctx.topic.current(); // t/2778: the debates store is the request topic's
+      const camps = await ctx.topic.current(); // t/2778: the default topic's; /api/debates is default-only
       const highlights = extractTranscriptHighlights(transcript as never[], anNodes as never[], camps);
       const argSummary = summarizeArgumentNetwork(anNodes as never[], anEdges as never[], camps);
       const prompt = newsReportPrompt(topic, synthesisJson, argSummary, highlights, docAnalysis, undefined, audience as import('../../../../lib/debate/types.js').DebateAudience | undefined);
