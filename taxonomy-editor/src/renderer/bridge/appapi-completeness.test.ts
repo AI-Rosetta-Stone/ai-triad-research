@@ -61,7 +61,8 @@ function bridgeHasKey(src: string, key: string): boolean {
 describe('AppAPI completeness', () => {
   const types = readFileSync(resolve(dir, 'types.ts'), 'utf-8');
   const electron = readFileSync(resolve(dir, 'electron-bridge.ts'), 'utf-8');
-  const web = readFileSync(resolve(dir, 'web-bridge.ts'), 'utf-8');
+  // web-bridge.ts plus the method groups it spreads into rawApi (t/3068).
+  const web = ['web-bridge.ts', 'webApiKeys.ts'].map(f => readFileSync(resolve(dir, f), 'utf-8')).join('\n');
 
   const methods = extractAppApiMethods(types);
 
