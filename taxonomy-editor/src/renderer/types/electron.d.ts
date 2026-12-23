@@ -6,6 +6,7 @@ import type { EntityDetail, EntitySummary, EntityListQuery } from '@lib/entities
 import type { ContainerMentions } from '@lib/entities/mentionTypes';
 import type { DebateGlossary, GlossaryDraftRequest, GlossaryDraftResult, RegistryAddRequest, SavedDebateGlossary, SimilarEntitiesResult } from '../bridge/debateGlossaryTypes';
 import type { EdgesFile } from '@lib/debate/taxonomyTypes';
+import type { TopicPersonasAnswer } from '../bridge/topicPersonasTypes';
 import type { DynamicModelEntry } from '@lib/ai-client/registry';
 import type { UserPreferences, BriefExportRequest, BriefExportJobView, BriefExportRecord, FetchRelevantNodesPayload, RelevantTaxonomyResult, FetchClaimAttributionPayload, ClaimAttributionResponse, GenerateTextIpcPayload, StartInquiryRequest, InquiryStatusResponse, InquiryResult, InquiryResultSummary, NodeDeleteLogEntry, RefreshModelsRequest, RefreshModelsResponse } from '../bridge/types';
 import type { BriefArtifactName } from '../../../../lib/brief/types';
@@ -150,6 +151,8 @@ export interface ElectronAPI {
   getFileDiff: (filePath: string) => Promise<string>;
 
   // AI models & keys
+  /** t/2751: the open topic's personas and wording; a resolver error comes back as a value. Desktop only. */
+  getTopicPersonas: () => Promise<TopicPersonasAnswer>;
   loadAIModels: () => Promise<unknown>;
   refreshAIModels: (opts?: RefreshModelsRequest) => Promise<RefreshModelsResponse>;
   // Unconditionally implemented in preload.cts; required-ness verified t/3532.
