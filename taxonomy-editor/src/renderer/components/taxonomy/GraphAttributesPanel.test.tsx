@@ -6,7 +6,8 @@
 // opens the docs/bdi-scales.md GitHub blob URL through the bridge.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { screen, fireEvent, cleanup } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { RankedSelectCell, ConfidenceCell, GraphAttributesPanel } from './GraphAttributesPanel';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import type { GraphAttributes } from '@lib/debate/taxonomyTypes';

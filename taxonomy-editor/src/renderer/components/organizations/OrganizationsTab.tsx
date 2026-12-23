@@ -8,7 +8,7 @@ import { useResizablePanel } from '../../hooks/useResizablePanel';
 import { OrganizationDetail, OrgLogo } from './OrganizationDetail';
 import { DocLink } from '../shared/TheoryLink';
 import type { Organization, PovStance, PovAlignmentTier } from '../../bridge/types';
-import { useCampColor } from '../shared/campOptions';
+import { useCampColor, useCampShort } from '../shared/campOptions';
 
 const TIER_TO_SCORE: Record<PovAlignmentTier, number> = {
   opposes: -1.0, leans_against: -0.5, mixed_or_silent: 0, leans_toward: 0.5, champions: 1.0,
@@ -44,6 +44,7 @@ function PovDots({ alignment }: { alignment?: Organization['pov_alignment'] }) {
 
 export function OrganizationsTab() {
   const campColor = useCampColor();
+  const campShort = useCampShort();
   const {
     organizations, selectedOrg, loading, error,
     searchQuery, filters,
@@ -127,7 +128,7 @@ export function OrganizationsTab() {
               }}
               onClick={() => setFilters({ ...filters, pov: filters.pov === pov ? undefined : pov })}
             >
-              {pov.slice(0, 3).toUpperCase()}
+              {campShort(pov).toUpperCase()}
             </button>
           ))}
           {(filters.type || filters.pov || searchQuery) && (

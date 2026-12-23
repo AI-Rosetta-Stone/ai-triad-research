@@ -38,3 +38,12 @@ export function useCampColor(): (keyOrPrefix: string) => string | undefined {
     return campColorVar(topic, keyOrPrefix) ?? campColorVar(topic, topic.campByPrefix(keyOrPrefix)?.key ?? '');
   };
 }
+
+/** t/3032: a camp's three-letter mark by its key or node-id prefix, lower case, from the topic (skeptic reads 'skp', never a slice of the key). Anything else keeps its first three letters. */
+export function useCampShort(): (keyOrPrefix: string) => string {
+  const topic = useTopic();
+  return (keyOrPrefix: string) => {
+    const camp = topic.campByKey(keyOrPrefix) ?? topic.campByPrefix(keyOrPrefix);
+    return (camp ? camp.shortLabel ?? camp.prefix : keyOrPrefix.slice(0, 3)).toLowerCase();
+  };
+}

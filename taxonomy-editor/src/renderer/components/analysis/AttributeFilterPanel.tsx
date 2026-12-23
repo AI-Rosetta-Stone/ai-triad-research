@@ -10,6 +10,7 @@ import { SituationDetail } from '../debate/SituationDetail';
 import { nodeTypeFromId } from '@lib/debate/nodeIdUtils';
 import { POV_KEYS } from '@lib/debate/types';
 import './AttributeFilterPanel.css';
+import { useCampShort } from '../shared/campOptions';
 import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 const LABEL_MAP: Record<string, string> = {
@@ -53,6 +54,7 @@ interface AttributeFilterPanelProps {
 }
 
 export function AttributeFilterPanel({ width }: AttributeFilterPanelProps) {
+  const campShort = useCampShort();
   const { attributeFilter, clearAttributeFilter, runAttributeFilter, navigateToNode } = useTaxonomyStore();
   const [collapsed, setCollapsed] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -219,7 +221,7 @@ export function AttributeFilterPanel({ width }: AttributeFilterPanelProps) {
                   /* eslint-disable-next-line local/no-inline-style -- dynamic: data-driven POV color */
                   style={{ color: povColor(r.pov) }}
                 >
-                  {r.pov.slice(0, 3)}
+                  {campShort(r.pov)}
                 </span>
                 <span className="attr-filter-row-id">{r.id}</span>
                 <span className="attr-filter-row-label">{r.label}</span>

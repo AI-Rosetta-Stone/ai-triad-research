@@ -5,7 +5,8 @@
 // (open/close, assumptions editing, BDI cells per category, policy picker/edit/remove, edge lookup, context menu).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
+import { screen, fireEvent, cleanup, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { GraphAttributesPanel } from './GraphAttributesPanel';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import type { GraphAttributes } from '@lib/debate/taxonomyTypes';

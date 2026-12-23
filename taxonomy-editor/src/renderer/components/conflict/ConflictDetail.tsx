@@ -23,6 +23,7 @@ import { InlineConfirm } from './InlineConfirm';
 import { earliestInstanceDate, campColorVarForNodeId } from './conflictMeta';
 import { allNodesById, isSuperseded } from '../../hooks/useTaxonomyStore/superseded';
 import './ConflictDetail.css';
+import { useCampShort } from '../shared/campOptions';
 
 interface ConflictDetailProps {
   conflict: ConflictFile;
@@ -759,6 +760,7 @@ function ConflictAnalysisPanels({ qbaf, trace }: { qbaf?: ConflictQbaf; trace?: 
 
 /** Mini QBAF argument map + resolution card for conflict detail */
 function QbafConflictPanel({ qbaf }: { qbaf: ConflictQbaf }) {
+  const campShort = useCampShort();
   const { graph, resolution } = qbaf;
 
   function strengthBand(score: number): { label: string; cls: string } {
@@ -780,7 +782,7 @@ function QbafConflictPanel({ qbaf }: { qbaf: ConflictQbaf }) {
           const isPrevailing = resolution?.prevailing_claim === node.id;
           return (
             <div key={node.id} className={`conflict-qbaf-claim ${isPrevailing ? 'conflict-qbaf-prevailing' : ''}`}>
-              <span className="conflict-qbaf-pov">{node.source_pov.slice(0, 3).toUpperCase()}</span>
+              <span className="conflict-qbaf-pov">{campShort(node.source_pov).toUpperCase()}</span>
               {node.bdi_category && <span className="conflict-qbaf-bdi">{node.bdi_category[0].toUpperCase()}</span>}
               <span className="conflict-qbaf-text" title={node.attribution_text_genus || undefined}>{node.text.slice(0, 100)}{node.text.length > 100 ? '...' : ''}</span>
               <span className={`qbaf-badge ${band.cls}`} style={{ opacity: 0.3 + node.computed_strength * 0.7 }}>
