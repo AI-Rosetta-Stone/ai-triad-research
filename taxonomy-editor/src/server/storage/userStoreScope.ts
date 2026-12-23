@@ -1,0 +1,49 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * t/2172 PR2 slice 2a: the ONE place a per-user store asks "which backend, and which directory or blob name" for `users/<userId>/<folder>`.
+ *
+ *  - Not configured (desktop, tests, a server that has not wired the topic stores) or the DEFAULT topic: exactly today's answer, the store's own backend and
+ *    `resolveDataPath('users/<userId>/<folder>')` (`_local`: `resolveDataPath('<folder>')`). The unconfigured form never reads the request topic.
+ *  - Another topic: its `users` blob backend and '/'-joined blob names. `_local` is refused (`TOPIC_LOCAL_REFUSED`), and a request with no resolved topic throws:
+ *    a non-default topic is NEVER answered from the default topic's directories.
+ */
+
+import path from 'path';
+import { resolveDataPath } from '../config.js';
+import { requestTopicTarget } from './topicResolve.js';
+import type { TopicBlobKind } from './topicBlobKinds.js';
+import type { StorageBackend } from './storageBackend.js';
+
+export interface UserStoreConfig {
+  defaultTopicId: string;
+  blobs: { get(topicId: string, kind: TopicBlobKind): StorageBackend };
+}
+
+let config: UserStoreConfig | null = null;
+
+/** Called once by server.ts with the registry's default id and the per-topic blob stores. `null` restores today's behaviour (tests). */
+export function configureUserStoreScopes(next: UserStoreConfig | null): void { config = next; }
+
+export interface UserStoreScope {
+  readonly backend: StorageBackend;
+  /** The folder itself (for `listDirectory`). */
+  readonly dir: string;
+  /** A name inside the folder. Use this, never `path.join`: a blob name is '/'-joined on every platform. */
+  join(...parts: string[]): string;
+}
+
+/** The scope of `users/<userId>/<folder>` for the request topic. `defaultBackend` is the store's own backend, asked only for the default topic. */
+export function userStoreScope(userId: string, folder: string, defaultBackend: () => StorageBackend): UserStoreScope {
+  const cfg = config;
+  if (cfg !== null) {
+    const target = requestTopicTarget(cfg.defaultTopicId, `users/${userId}/${folder}`);
+    if (target.route === 'blob') {
+      const topicId = target.name.split('/')[1]!; // `<kind>/<topicId>/...`, built and checked by topicBlobName
+      return { backend: cfg.blobs.get(topicId, target.kind), dir: target.name, join: (...parts) => path.posix.join(target.name, ...parts) };
+    }
+  }
+  const dir = resolveDataPath(userId === '_local' ? folder : `users/${userId}/${folder}`);
+  return { backend: defaultBackend(), dir, join: (...parts) => path.join(dir, ...parts) };
+}

@@ -40,6 +40,9 @@ export interface RunControlRecord {
 /** Hard ceiling for a stuck 'running' blob — lazy-expire after this TTL. */
 const RUNNING_STALE_TTL_MS = 15 * 60_000; // 15 min
 
+// SITE-WIDE on purpose (t/2172, Security p/228#123): these records are the cross-replica check of the op-ed run cap, which bounds spend, so it counts across topics.
+// Do NOT move this store onto userStoreScope; a record holds ids and status, no topic content.
+
 // ── Dir helper ─────────────────────────────────────────────────────────────────
 
 function getOpedRunsDir(userId: string): string {

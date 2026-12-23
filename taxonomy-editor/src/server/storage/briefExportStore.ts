@@ -11,12 +11,11 @@
 // persists its audit-manifest + record so the failure is diagnosable. Only the pptx is
 // absent on a render/verify failure; the manifest (which records *why*) is always stored.
 
-import path from 'path';
-import { resolveDataPath } from '../config.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import { getStorageUserId, isAnonymousUser } from '../security/userContext.js';
 import { getBriefExportBackend, assertSafeId } from './fileIO.js';
+import { userStoreScope, type UserStoreScope } from './userStoreScope.js';
 import { checkQuota, type QuotaCheckResult } from '../security/quotas.js';
 import { BRIEF_ARTIFACTS, type BriefArtifactName, type BriefPreset, type ModelSource, type ExportErrorCode } from '../../../../lib/brief/types.js';
 
@@ -50,25 +49,24 @@ export interface ArtifactBlob { name: BriefArtifactName; text?: string; bytes?: 
 
 // ── Dir helpers (mirror opedStore) ──
 
-function getExportsDir(): string {
-  const userId = getStorageUserId();
-  if (userId === '_local') return resolveDataPath('brief-exports');
-  return resolveDataPath(`users/${userId}/brief-exports`);
+/** This user's export folder for the request topic (t/2172 2a). */
+function exportsScope(): UserStoreScope {
+  return userStoreScope(getStorageUserId(), 'brief-exports', getBriefExportBackend);
 }
-function getExportDir(exportId: string): string {
-  return path.join(getExportsDir(), `export-${exportId}`);
-}
+const exportFile = (scope: UserStoreScope, exportId: string, name: string): string => scope.join(`export-${exportId}`, name);
 const INDEX_FILE = '_index.json';
 
 // ── Index helpers ──
 
 async function readIndex(): Promise<BriefExportRecord[]> {
-  const raw = await getBriefExportBackend().readFile(path.join(getExportsDir(), INDEX_FILE));
+  const scope = exportsScope();
+  const raw = await scope.backend.readFile(scope.join(INDEX_FILE));
   if (raw === null) return [];
   try { return JSON.parse(raw) as BriefExportRecord[]; } catch { /* telemetry — silent by design */ return []; }
 }
 async function writeIndex(entries: BriefExportRecord[]): Promise<void> {
-  await getBriefExportBackend().writeFile(path.join(getExportsDir(), INDEX_FILE), JSON.stringify(entries, null, 2));
+  const scope = exportsScope();
+  await scope.backend.writeFile(scope.join(INDEX_FILE), JSON.stringify(entries, null, 2));
 }
 async function upsertIndex(rec: BriefExportRecord): Promise<void> {
   const entries = await readIndex();
@@ -98,14 +96,14 @@ export async function saveBriefExport(rec: BriefExportRecord, artifacts: Artifac
       nextSteps: ['Sign in to export debate briefs'],
     });
   }
-  const backend = getBriefExportBackend();
-  const dir = getExportDir(rec.exportId);
+  const scope = exportsScope();
+  const backend = scope.backend;
   for (const a of artifacts) {
-    const p = path.join(dir, a.name);
+    const p = exportFile(scope, rec.exportId, a.name);
     if (a.bytes !== undefined) await backend.writeBinaryFile(p, Buffer.from(a.bytes));
     else await backend.writeFile(p, a.text ?? '');
   }
-  await backend.writeFile(path.join(dir, 'record.json'), JSON.stringify(rec, null, 2));
+  await backend.writeFile(exportFile(scope, rec.exportId, 'record.json'), JSON.stringify(rec, null, 2));
   await upsertIndex(rec).catch((err) => {
     log.server.warn({ err, exportId: rec.exportId }, 'Brief-export index upsert failed (best-effort)');
   });
@@ -130,7 +128,8 @@ export async function listBriefExports(debateId?: string): Promise<BriefExportRe
 export async function loadBriefExportRecord(exportId: string): Promise<BriefExportRecord | null> {
   assertSafeId(exportId, 'export id');
   if (isAnonymousUser()) return null;
-  const raw = await getBriefExportBackend().readFile(path.join(getExportDir(exportId), 'record.json'));
+  const scope = exportsScope();
+  const raw = await scope.backend.readFile(exportFile(scope, exportId, 'record.json'));
   if (raw === null) return null;
   try { return JSON.parse(raw) as BriefExportRecord; } catch { /* telemetry — silent by design */ return null; }
 }
@@ -140,8 +139,9 @@ export async function loadBriefExportRecord(exportId: string): Promise<BriefExpo
 export async function loadBriefArtifact(exportId: string, name: BriefArtifactName): Promise<{ bytes: Buffer } | { text: string } | null> {
   assertSafeId(exportId, 'export id');
   if (isAnonymousUser()) return null;
-  const backend = getBriefExportBackend();
-  const p = path.join(getExportDir(exportId), name);
+  const scope = exportsScope();
+  const backend = scope.backend;
+  const p = exportFile(scope, exportId, name);
   if (name === BRIEF_ARTIFACTS.pptx) {
     const bytes = await backend.readBinaryFile(p);
     return bytes === null ? null : { bytes };
@@ -155,10 +155,9 @@ export async function loadBriefArtifact(exportId: string, name: BriefArtifactNam
 export async function deleteBriefExport(exportId: string): Promise<void> {
   assertSafeId(exportId, 'export id');
   if (isAnonymousUser()) return;
-  const backend = getBriefExportBackend();
-  const dir = getExportDir(exportId);
+  const scope = exportsScope();
   const names: string[] = [...Object.values(BRIEF_ARTIFACTS), 'record.json'];
-  await Promise.all(names.map(n => backend.deleteFile(path.join(dir, n)).catch(() => { /* best-effort — file may be absent */ })));
+  await Promise.all(names.map(n => scope.backend.deleteFile(exportFile(scope, exportId, n)).catch(() => { /* best-effort — file may be absent */ })));
   void removeFromIndex(exportId).catch((err) => {
     log.server.warn({ err, exportId }, 'Brief-export index removal failed (best-effort)');
   });
