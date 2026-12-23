@@ -520,6 +520,7 @@
 
 /* Model changes preview (t/3004, Design t/3004#3) */
 .model-changes {
+  background: var(--bg-primary);
   max-height: min(320px, 40vh);
   margin: 8px 0;
   padding: 0 8px 6px;

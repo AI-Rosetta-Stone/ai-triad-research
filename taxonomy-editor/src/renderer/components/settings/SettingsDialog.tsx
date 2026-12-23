@@ -654,7 +654,10 @@ function RefreshStatusBlock({ outcome, onAccept, acceptAllowed }: {
 /** t/3004 (TL, #8397): the dry run names the fallback-chain prunes an accept also writes; they are shown above Accept. */
 function AlsoApplies({ warning }: { warning: string | undefined }) {
   if (!warning) return null;
-  return <div className="settings-refresh-also">{warning.replace('Dry run, nothing written. Would apply:', 'Accepting also changes these fallback chains:')}</div>;
+  return <div className="settings-refresh-also">{warning
+    .replace('Dry run, nothing written. Would apply:', 'Accepting also changes these fallback chains:')
+    // Design (t/3004): the library's prune note, said as the chain and how much it loses.
+    .replace(/pruned (\d+) dangling fallbackChains\["(.+?)"\] target\(s\)/g, (_m, n: string, chain: string) => `${chain} (${n} ${n === '1' ? 'entry' : 'entries'} removed)`)}</div>;
 }
 
 const isBackendResult = (e: [string, unknown]): e is [string, BackendResult] =>

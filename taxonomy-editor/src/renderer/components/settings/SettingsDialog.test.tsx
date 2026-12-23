@@ -281,7 +281,7 @@ describe('SettingsDialog', () => {
       configWarning: 'Dry run, nothing written. Would apply: pruned 1 dangling fallbackChains["m2"] target(s).' });
     render(<SettingsDialog onClose={onClose} />);
     await user.click(screen.getByText('Refresh Models'));
-    const line = await screen.findByText(/Accepting also changes these fallback chains: pruned 1 dangling/);
+    const line = await screen.findByText(/Accepting also changes these fallback chains: m2 \(1 entry removed\)/);
     expect(line.compareDocumentPosition(screen.getByText('Accept proposal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
