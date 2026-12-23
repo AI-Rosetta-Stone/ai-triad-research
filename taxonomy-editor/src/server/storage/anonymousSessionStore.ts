@@ -531,16 +531,19 @@ export class AnonymousSessionStore {
     return (await fsp.stat(sessionDir)).mtimeMs;
   }
 
+  /** t/3026: how many sessions the last sweep kept for an unknown age, so the WARN is written when that changes and not on every sweep. */
+  private lastKeptUnknownAge = 0;
+
   /** t/3008: may the expiry sweep delete this session? Read again right before the delete. A marker that is present but not a valid stamp means the age is
    *  unknown, so the session is kept; only a legacy session with NO marker is dated by its directory. */
-  private async isSweepable(dir: string): Promise<boolean> {
+  private async sweepVerdict(dir: string): Promise<'expired' | 'live' | 'unknown-age'> {
     const marker = path.join(dir, '.last-access');
     const stamp = await this.readValidStamp(marker);
-    if (stamp !== null) return Date.now() - stamp > this.sessionTtlMs;
-    try { await fsp.stat(marker); return false; } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') { log.server.warn({ errorName: (err as Error).name }, 'Anonymous session kept: its age could not be read (t/3008)'); return false; }
+    if (stamp !== null) return Date.now() - stamp > this.sessionTtlMs ? 'expired' : 'live';
+    try { await fsp.stat(marker); return 'unknown-age'; } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') { log.server.warn({ errorName: (err as Error).name }, 'Anonymous session kept: its age could not be read (t/3008)'); return 'unknown-age'; }
     }
-    return Date.now() - (await fsp.stat(dir)).mtimeMs > this.sessionTtlMs;
+    return Date.now() - (await fsp.stat(dir)).mtimeMs > this.sessionTtlMs ? 'expired' : 'live';
   }
 
   /** Delete sessions whose last access is older than the TTL. */
@@ -557,10 +560,13 @@ export class AnonymousSessionStore {
       return;
     }
     let evicted = 0;
+    let keptUnknownAge = 0;
     for (const name of entries) {
       const dir = path.join(this.baseDir, name);
       try {
-        if (await this.isSweepable(dir)) {
+        const verdict = await this.sweepVerdict(dir);
+        if (verdict === 'unknown-age') keptUnknownAge++;
+        if (verdict === 'expired') {
           await fsp.rm(dir, { recursive: true, force: true });
           evicted++;
         }
@@ -575,6 +581,10 @@ export class AnonymousSessionStore {
         /* skip */
       }
     }
+    if (keptUnknownAge > 0 && keptUnknownAge !== this.lastKeptUnknownAge) {
+      log.server.warn({ keptUnknownAge }, 'Anonymous session cleanup kept sessions of unknown age: they never expire until their marker is repaired or they are removed (t/3026)');
+    }
+    this.lastKeptUnknownAge = keptUnknownAge;
     if (evicted > 0) {
       log.server.info(`Anonymous session cleanup: evicted ${evicted} expired sessions`);
     }
