@@ -113,6 +113,19 @@ function Select-InfraRun {
             $_.PSObject.Properties['created_at'] -and (ConvertTo-ReleaseUtc $_.created_at) -ge $DispatchedAt })
 }
 
+function Read-InfraRunAfterDispatch {
+    # t/2945: a GitHub read that fails AFTER the dispatch must say a run was started, or the caller takes it for "nothing happened" and dispatches again.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Path, [switch]$AllowNotFound, [Parameter(Mandatory)][string]$Apply,
+        [Parameter(Mandatory)][string]$Actions, [string]$Goal = 'Read the infra run')
+    try { Invoke-ReleaseGhApi -Ctx $Ctx -Path $Path -AllowNotFound:$AllowNotFound -Goal $Goal }
+    catch {
+        $done = if ($Apply -eq 'true') { 'An APPLY was dispatched and may be live: it may have changed production.' } else { 'The what-if run was dispatched and may be live.' }
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Identify the infra run' -Problem "$done The GitHub read of $Path failed: $(Get-ReleaseRedactedText $_.Exception.Message)" `
+                -Location 'Read-InfraRunAfterDispatch (t/2945)' -NextSteps @("Read $Actions", 'Do not dispatch again while a run is live'))
+    }
+}
+
 function Wait-InfraRunName {
     # t/2929: the run gh printed can still carry its bare workflow name, because GitHub sets 'run-name' a moment after the run is created. It is waited for only when the run is
     # otherwise the one just dispatched (deploy-infra.yml, workflow_dispatch, this commit, created at or after the dispatch). A settled name that says the other apply value,
@@ -135,7 +148,7 @@ function Wait-InfraRunName {
         }
         if ($i -eq 0) { Write-ReleaseLog -Ctx $Ctx -EventName 'infra-run-name-unsettled' -Detail "run $RunId is not named yet ($seen); waiting up to 2 minutes for the run name" -Warn }
         Start-ReleaseSleep -Seconds 10
-        $r = Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/actions/runs/$RunId" -AllowNotFound -Goal 'Read the infra run'
+        $r = Read-InfraRunAfterDispatch -Ctx $Ctx -Path "repos/$($Ctx.Repo)/actions/runs/$RunId" -AllowNotFound -Apply $Apply -Actions $Actions
         if ($r.Status -ne 404 -and $r.Body) {
             $Run = $r.Body
             $hit = @(Select-InfraRun -Ctx $Ctx -Runs @($Run) -Apply $Apply -DispatchedAt $DispatchedAt)
@@ -173,7 +186,7 @@ function Invoke-InfraWorkflowRun {
     $lost = "The dispatch of deploy-infra.yml apply=$Apply may have landed but no run could be identified. Read $actions before anything else; do NOT dispatch again while a run is live."
     $matched = @()
     if ($hint) {
-        $r = Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/actions/runs/$hint" -AllowNotFound -Goal 'Read the infra run'
+        $r = Read-InfraRunAfterDispatch -Ctx $Ctx -Path "repos/$($Ctx.Repo)/actions/runs/$hint" -AllowNotFound -Apply $Apply -Actions $actions
         if ($r.Status -ne 404 -and $r.Body) {
             $matched = @(Select-InfraRun -Ctx $Ctx -Runs @($r.Body) -Apply $Apply -DispatchedAt $now)
             if ($matched.Count -eq 0) { $matched = @(Wait-InfraRunName -Ctx $Ctx -Run $r.Body -RunId $hint -Apply $Apply -DispatchedAt $now -Actions $actions) }
@@ -181,7 +194,7 @@ function Invoke-InfraWorkflowRun {
         else { Write-ReleaseLog -Ctx $Ctx -EventName 'infra-run-fallback' -Detail "run $hint was not readable by id; falling back to the run list" -Warn }
     }
     for ($i = 0; $i -lt 12 -and $matched.Count -eq 0; $i++) {
-        $l = Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/actions/workflows/deploy-infra.yml/runs?event=workflow_dispatch&per_page=20" -Goal 'List the infra runs'
+        $l = Read-InfraRunAfterDispatch -Ctx $Ctx -Path "repos/$($Ctx.Repo)/actions/workflows/deploy-infra.yml/runs?event=workflow_dispatch&per_page=20" -Apply $Apply -Actions $actions -Goal 'List the infra runs'
         $matched = @(Select-InfraRun -Ctx $Ctx -Runs @($l.Body.workflow_runs) -Apply $Apply -DispatchedAt $now)
         if ($matched.Count -eq 0) { Start-ReleaseSleep -Seconds 10 }
     }
