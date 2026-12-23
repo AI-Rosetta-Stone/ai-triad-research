@@ -13,6 +13,7 @@
  */
 
 import path from 'path';
+import { ActionableError } from '../../../../lib/debate/errors.js';
 import { resolveDataPath } from '../config.js';
 import { isRequestTopicOtherThan, requestTopicTarget, resolveTopicDataTarget, type TopicTarget } from './topicResolve.js';
 import { topicBlobName } from './topicPaths.js';
@@ -34,6 +35,20 @@ export function configureUserStoreScopes(next: UserStoreConfig | null): void { c
 /** True when the stores are wired and this request is for a non-default topic: a path built for the default topic must not be used. Throws if wired and the request has no topic. */
 export function isOtherTopicRequest(): boolean {
   return config !== null && isRequestTopicOtherThan(config.defaultTopicId);
+}
+
+/** For a store whose files are in the DEFAULT topic's pack repository (harvests, calibration), until it goes through the topic's own backend (t/2172 slice 2c):
+ *  under another topic it refuses, so that topic's request never reads or writes the default pack. */
+export function assertDefaultTopicPack(what: string): void {
+  if (!isOtherTopicRequest()) return;
+  throw new ActionableError({
+    goal: what,
+    problem: 'This store reaches only the default topic\'s pack repository, and the request is for another topic.',
+    location: 'storage/userStoreScope.ts assertDefaultTopicPack',
+    nextSteps: ['Use the default topic\'s address.', 'Per-topic harvest and calibration storage is t/2172 slice 2c.'],
+    code: 'TOPIC_PACK_STORE_DEFAULT_ONLY',
+    httpStatus: 403,
+  });
 }
 
 export interface UserStoreScope {

@@ -16,6 +16,7 @@ import path from 'path';
 import { resolveDataPath } from '../config.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getBackend, assertSafeId, isSafeId } from './fileIO.js';
+import { assertDefaultTopicPack } from './userStoreScope.js';
 import { BASE_BRANCH_REF } from './baseBranchRef.js';
 import { log } from '../logger.js';
 
@@ -88,6 +89,7 @@ function parseJsonlEntries<T = CalibrationLogEntry>(raw: string | null): T[] {
 
 /** Read the promote/reject audit log. Returns [] when absent. */
 export async function readCalibrationIntegrationLog(): Promise<CalibrationIntegrationRecord[]> {
+  assertDefaultTopicPack('Read the calibration log');
   // t/4510: consultOverlayOnPin — this log can be appended to earlier in the
   // same request (appendIntegrationRecord), and the append lands in the
   // session overlay even though the write has no ref override.
@@ -121,6 +123,7 @@ async function readUserCalibrationLog(origin: string, kind: CalibrationKind = 'c
  * integration record are excluded (AC #1). Defaults to the calibration-log kind.
  */
 export async function listPendingCalibration(kind: CalibrationKind = 'calibration-log'): Promise<PendingCalibrationGroup[]> {
+  assertDefaultTopicPack('List pending calibration');
   const userDirs = await getBackend().listDirectory(calibrationUsersDir());
   const resolved = await resolvedCalibrationDebateIds(kind);
 
@@ -207,6 +210,7 @@ export async function promoteCalibrationEntries(
   edits?: Record<string, Record<string, unknown>>,
   kind: CalibrationKind = 'calibration-log',
 ): Promise<{ promoted: number; entries: string[]; edited: string[] }> {
+  assertDefaultTopicPack('Promote calibration entries');
   const origin = parseCalibrationSource(source);
   const wanted = new Set(entryIds);
   const matched = (await readUserCalibrationLog(origin, kind))
@@ -257,6 +261,7 @@ export async function rejectCalibrationEntries(
   reason: string,
   kind: CalibrationKind = 'calibration-log',
 ): Promise<{ rejected: number; entries: string[] }> {
+  assertDefaultTopicPack('Reject calibration entries');
   const origin = parseCalibrationSource(source);
   const wanted = new Set(entryIds);
   const rejectedIds = (await readUserCalibrationLog(origin, kind))
@@ -277,6 +282,7 @@ export async function rejectCalibrationEntries(
 
 /** Read the curated core JSONL entries for a kind (for averages / comparison). */
 export async function readCoreCalibrationEntries(kind: CalibrationKind = 'calibration-log'): Promise<CalibrationLogEntry[]> {
+  assertDefaultTopicPack('Read core calibration');
   // t/4510: consultOverlayOnPin — a promote in the same request may have just
   // appended here; the append lands in the session overlay.
   return parseJsonlEntries(await getBackend().readFile(calibrationCoreLogPath(kind), { ref: BASE_BRANCH_REF, optional: true, consultOverlayOnPin: true }));
@@ -293,11 +299,13 @@ function lineageUserMapPath(origin: string): string {
 
 /** Read the curated core lineage-enrichments map (raw topic→value form). */
 export async function readCoreLineageEnrichmentsMap(): Promise<Record<string, unknown>> {
+  assertDefaultTopicPack('Read core lineage enrichments');
   return readLineageMap(lineageCoreMapPath());
 }
 
 /** Read one user's raw lineage-enrichments map (topic→value). */
 export async function readUserLineageEnrichmentsMap(origin: string): Promise<Record<string, unknown>> {
+  assertDefaultTopicPack('Read user lineage enrichments');
   assertSafeId(origin, 'calibration origin');
   return readLineageMap(lineageUserMapPath(origin));
 }
@@ -328,6 +336,7 @@ async function resolvedLineageKeys(): Promise<Set<string>> {
 
 /** One user's lineage-enrichment keys not yet promoted/rejected, grouped by user. */
 export async function listPendingLineageEnrichments(): Promise<Array<{ origin: string; source: string; keys: string[] }>> {
+  assertDefaultTopicPack('List pending lineage enrichments');
   const userDirs = await getBackend().listDirectory(calibrationUsersDir());
   const resolved = await resolvedLineageKeys();
 
@@ -355,6 +364,7 @@ export async function promoteLineageEnrichments(
   notes?: string,
   edits?: Record<string, Record<string, unknown>>,
 ): Promise<{ promoted: number; entries: string[]; edited: string[] }> {
+  assertDefaultTopicPack('Promote lineage enrichments');
   const origin = parseCalibrationSource(source);
   const userMap = await readLineageMap(lineageUserMapPath(origin));
   const wanted = keys.filter(k => Object.prototype.hasOwnProperty.call(userMap, k));
@@ -401,6 +411,7 @@ export async function rejectLineageEnrichments(
   by: string,
   reason: string,
 ): Promise<{ rejected: number; entries: string[] }> {
+  assertDefaultTopicPack('Reject lineage enrichments');
   const origin = parseCalibrationSource(source);
   const userMap = await readLineageMap(lineageUserMapPath(origin));
   const rejected = keys.filter(k => Object.prototype.hasOwnProperty.call(userMap, k));
