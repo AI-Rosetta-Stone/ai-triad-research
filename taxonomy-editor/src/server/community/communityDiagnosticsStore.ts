@@ -8,14 +8,17 @@
  * exist, so a sibling left behind by a failed delete is never served.
  */
 
+import fs from 'fs';
 import path from 'path';
+import { Worker } from 'node:worker_threads';
+import { fileURLToPath } from 'node:url';
 import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { isHostedAnonymousRequest } from '../security/userContext.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
-import { buildPublishedDiagnostics } from './communityDiagnostics.js';
+import { runDiagnosticsJob, type DiagnosticsJob, type DiagnosticsResult } from './communityDiagnosticsWorker.js';
 import { communityStoreScope } from './communityTopicStore.js';
 import { isCommunitySidecarId } from './debateItemFile.js';
 import { sanitizeForCommunity } from './communityProjection.js';
@@ -41,11 +44,32 @@ function transcriptIds(item: unknown): Set<string> {
     .map(e => (e as { id?: unknown } | null)?.id).filter((id): id is string => typeof id === 'string'));
 }
 
-/** The bytes that would be published for this debate, or why there are none. Never throws on the debate's content. */
-export function prepareDiagnostics(submitted: unknown, publishedItem: unknown): { status: DiagnosticsStatus; text?: string } {
-  const built = buildPublishedDiagnostics(submitted, transcriptIds(publishedItem));
+const WORKER_TIMEOUT_MS = 60_000;
+
+/** One short-lived worker per publish (a rare operation). Run from TypeScript sources (tests), where
+ *  there is no compiled worker to start, it runs inline and says so. */
+function runOffThread(job: DiagnosticsJob): Promise<DiagnosticsResult | null> {
+  const entry = new URL('./communityDiagnosticsWorker.js', import.meta.url);
+  if (!fs.existsSync(fileURLToPath(entry))) {
+    log.server.warn('Community diagnostics: no compiled worker beside this module; building on the main thread (t/3052)');
+    return Promise.resolve(runDiagnosticsJob(job));
+  }
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(entry, { workerData: { communityDiagnostics: true } });
+    const timer = setTimeout(() => { void worker.terminate(); reject(new Error(`diagnostics worker gave no result in ${WORKER_TIMEOUT_MS} ms`)); }, WORKER_TIMEOUT_MS);
+    const done = (fn: () => void): void => { clearTimeout(timer); void worker.terminate(); fn(); };
+    worker.once('message', (result: DiagnosticsResult | null) => done(() => resolve(result)));
+    worker.once('error', (err) => done(() => reject(err)));
+    worker.once('exit', (code) => done(() => reject(new Error(`diagnostics worker exited with code ${code} before answering`))));
+    worker.postMessage(job);
+  });
+}
+
+/** The bytes that would be published for this debate, or why there are none. */
+export async function prepareDiagnostics(submitted: unknown, publishedItem: unknown): Promise<{ status: DiagnosticsStatus; text?: string }> {
+  const built = await runOffThread({ submitted, publishedEntryIds: [...transcriptIds(publishedItem)] });
   if (!built) return { status: 'not_published' };
-  const text = JSON.stringify(built.document);
+  const { text } = built;
   const bytes = Buffer.byteLength(text);
   if (bytes > MAX_DIAGNOSTICS_BYTES) {
     log.server.warn({ bytes, cap: MAX_DIAGNOSTICS_BYTES }, 'Community debate diagnostics exceed the cap; publishing without them (t/3052)');
@@ -62,7 +86,7 @@ export async function publishDiagnostics(
 ): Promise<DiagnosticsStatus> {
   if (submission.publishDiagnosticsAck !== true) return 'not_published';
   try {
-    const { status, text } = prepareDiagnostics(submission.data, publishedItem);
+    const { status, text } = await prepareDiagnostics(submission.data, publishedItem);
     if (text !== undefined) await backend.writeFile(path.join(dir, diagnosticsFileName(communityId)), text);
     return status;
   } catch (err) {
@@ -108,5 +132,5 @@ export async function previewSubmissionDiagnostics(submissionId: string, topic: 
   const submission = JSON.parse(raw) as Submission;
   if (submission.type !== 'debate' || submission.publishDiagnosticsAck !== true) return null;
   const item = sanitizeForCommunity(submission.data, submission.submittedBy, 'debate', topic, await loadPublishedTaxonomyIds(topic));
-  return prepareDiagnostics(submission.data, item).text ?? null;
+  return (await prepareDiagnostics(submission.data, item)).text ?? null;
 }

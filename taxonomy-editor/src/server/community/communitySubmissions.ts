@@ -44,7 +44,7 @@ async function expectedDiagnosticsStatus(submission: Submission, topic: TopicCon
   if (!submission.publishDiagnosticsAck) return 'not_published';
   try {
     const item = sanitizeForCommunity(submission.data, submission.submittedBy, submission.type, topic, await loadPublishedTaxonomyIds(topic));
-    return prepareDiagnostics(submission.data, item).status;
+    return (await prepareDiagnostics(submission.data, item)).status;
   } catch (err) {
     log.server.warn({ err, submissionId: submission.id }, 'Community submit: could not tell whether diagnostics will publish (t/3052)');
     return 'not_published';
