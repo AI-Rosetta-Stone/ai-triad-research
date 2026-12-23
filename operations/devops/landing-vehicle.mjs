@@ -59,9 +59,15 @@ export function classifyBranch(branch) {
 const splitRow = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 const isSeparator = (cells) => cells.length > 0 && cells.every((c) => /^:?-{3,}:?$/.test(c));
 
+/** A ticket-table header cell: "Ticket" or "Tickets" (also "Ticket(s)"), ignoring bold and code marks. */
+const isTicketHeader = (h) => /^tickets?(\(s\))?$/i.test(h.replace(/[*`]/g, '').replace(/\s+/g, ''));
+
 /**
- * PURE. The PR body's ticket table(s): every markdown table row's `t/<N>` references (distinct
- * tickets), and the distinct values of a column headed Owner/Author (distinct owners).
+ * PURE. The PR body's ticket table: every `t/<N>` reference in a row of a markdown table whose header
+ * has a Ticket column (distinct tickets), and the distinct values of a column headed Owner/Author
+ * (distinct owners). t/2886#3 (TL, from AI Rosetta Stone, p/7#1152): ONLY the per-ticket table counts
+ * tickets. Another table in the body (the Behaviour to test table of t/2887, whose Source cells name
+ * tickets and rulings) never adds to the count that decides whether a PR is a feature PR (3+ tickets).
  * Returns { tickets: string[], owners: string[] }.
  */
 export function ticketTableFacts(body) {
@@ -74,16 +80,129 @@ export function ticketTableFacts(body) {
     const header = splitRow(lines[i]);
     if (i + 1 >= lines.length || !isSeparator(splitRow(lines[i + 1]))) continue;
     const ownerCol = header.findIndex((h) => /^(owner|author)s?$/i.test(h.replace(/\*/g, '')));
+    const isTicketTable = header.some(isTicketHeader);
     let j = i + 2;
     for (; j < lines.length && /^\s*\|/.test(lines[j]); j++) {
       const cells = splitRow(lines[j]);
-      for (const c of cells) for (const t of c.matchAll(/\bt\/(\d+)\b/g)) tickets.add(`t/${t[1]}`);
+      if (isTicketTable) for (const c of cells) for (const t of c.matchAll(/\bt\/(\d+)\b/g)) tickets.add(`t/${t[1]}`);
       if (ownerCol >= 0 && cells[ownerCol]) owners.add(cells[ownerCol].replace(/[`*]/g, '').trim().toLowerCase());
     }
     i = j - 1;
   }
   owners.delete('');
   return { tickets: [...tickets].sort(), owners: [...owners].sort() };
+}
+
+// ── t/2886, t/2916: two WARN-ONLY signals for train and feature PRs (TL t/2884: fewer review rounds) ──────────────────────────────
+// Neither can fail a check or refuse an enqueue: they return facts, and check-pr-vehicle.mjs prints them as GitHub `::warning` annotations.
+
+/** The ticket ids (`t/<N>`, distinct, in order of appearance) a commit headline names. */
+export const ticketIdsIn = (text) => [...new Set([...String(text ?? '').matchAll(/\bt\/(\d+)\b/g)].map((m) => `t/${m[1]}`))];
+
+/**
+ * PURE. The train-freeze signal (t/2886#1): ticket ids that first appear in a commit headline committed AFTER the PR's first review.
+ * `commits`: [{ sha, headline, committerDate, authorDate? }]. LIMITS (Lead t/2916#3, all accepted for a warn-only signal): (1) the time is the commit's own COMMITTER
+ * date, not the time it was pushed, and a cherry-pick, rebase or amend resets it: a rewritten commit counts as "after", so a recut branch (like #8191's) reports every
+ * ticket it names; (2) `reviews`: [{ state, submittedAt }]; the first review is the earliest SUBMITTED one of ANY reviewer and ANY state, including the review bot's
+ * (a pending review has no time and is ignored), so a bot review that arrives before a human one is the clock; (3) only commit HEADLINES are read, so a ticket named
+ * only in a body or a file is not seen; (4) the commit list API stops at 250 commits (check-pr-vehicle.mjs does not use a list that long).
+ * Returns { ok:false, reason } when the data cannot be trusted (not lists, a commit without a usable date), else
+ * { ok:true, firstReviewAt: ISO|null, newTickets: [{ ticket, sha, headline, committerDate }] } (firstReviewAt null: no review yet, nothing to warn about).
+ */
+export function newTicketsAfterFirstReview({ commits, reviews } = {}) {
+  if (!Array.isArray(commits) || !Array.isArray(reviews)) return { ok: false, reason: 'the commit or review list is not a list' };
+  const dated = [];
+  for (const c of commits) {
+    const ms = Date.parse(c?.committerDate ?? c?.authorDate);
+    if (!Number.isFinite(ms)) return { ok: false, reason: `commit ${String(c?.sha ?? '?').slice(0, 9)} has no usable date` };
+    dated.push({ ...c, ms });
+  }
+  const times = reviews.filter((r) => r && r.state !== 'PENDING' && r.submittedAt).map((r) => Date.parse(r.submittedAt));
+  if (times.some((t) => !Number.isFinite(t))) return { ok: false, reason: 'a review has an unreadable submitted time' };
+  if (!times.length) return { ok: true, firstReviewAt: null, newTickets: [] };
+  const first = Math.min(...times);
+  dated.sort((a, b) => a.ms - b.ms);
+  const seen = new Set();
+  for (const c of dated) if (c.ms <= first) for (const id of ticketIdsIn(c.headline)) seen.add(id);
+  const newTickets = [];
+  for (const c of dated) {
+    if (c.ms <= first) continue;
+    for (const id of ticketIdsIn(c.headline)) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      newTickets.push({ ticket: id, sha: c.sha, headline: String(c.headline ?? ''), committerDate: c.committerDate ?? c.authorDate });
+    }
+  }
+  return { ok: true, firstReviewAt: new Date(first).toISOString(), newTickets };
+}
+
+export const SLICE_LINE_CAP = 400;
+/** The GitHub pull-request files API lists at most this many files; a list this long is treated as possibly cut. */
+export const PR_FILES_API_LIMIT = 3000;
+// Test material as this repo actually names it (survey of `git ls-files`, 2026-12-22; Lead t/2916#3 and #6). Two kinds of rule:
+//  (1) FILE NAMES, which hold anywhere: *.test.* (2,783 files), *.Tests.ps1 (703), test_*.py (29), *.smoke.*, *_test.*, *-test.*, *.fixture.*, *.snap and *mutation-packet.json.
+//  (2) DIRECTORY names that say what they hold, which hold everywhere EXCEPT under docs/ (a docs/ tree is documentation and design, never test material): test, tests,
+//      __tests__ (1,178 files), __mocks__, __fixtures__, __snapshots__, test-support, test-baselines, test-data, test-screenshots, load-test, prompt-test, and the two generic
+//      names fixtures and snapshots, which in this repo hold only test data (lib/debate/promptParity/snapshots 482 snapshot files, operations/devops/fixtures, promptParity/fixtures, ...).
+//      A test HELPER (summary-viewer/src/test/setupDataRootGuard.ts, operations/devops/cohesion/test/helpers/fixture.mjs) is test code too, so the directory rule counts it.
+//  NOT a rule, on purpose (t/2916#6, checked against every tracked file): `mocks/` is only docs/ux/mocks, 50 HTML design mocks that are real design work and DO count, and
+//  `smoke/` is taxonomy-editor/smoke, where only the *.smoke.* specs are tests (serve-topics.mjs, playwright.config.mjs, run-smoke.mjs and the README are reviewable harness code).
+const TEST_DIR_RE = /(^|\/)(__tests__|__mocks__|__fixtures__|__snapshots__|tests?|fixtures|snapshots|test-support|test-baselines|test-data|test-screenshots|load-test|prompt-test)\//i;
+const TEST_NAME_RE = /\.(test|spec|smoke|fixture)\.[^/]+$|\.Tests\.ps1$|[_-]test\.[^/]+$|(^|\/)test_[^/]+\.py$|\.snap$|mutation-packet\.json$/i;
+const GENERATED_PATH_RE = /\.generated\.[^/]+$|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/i;
+/** PURE. Whether a path is test code or test data under this repo's real naming (see the survey above): a test file NAME anywhere, or a test-named directory outside docs/. */
+export const isTestPath = (p) => {
+  const path = String(p ?? '').replaceAll('\\', '/');
+  return TEST_NAME_RE.test(path) || (!/^docs\//i.test(path) && TEST_DIR_RE.test(path));
+};
+/** PURE. Whether a path is generated (`*.generated.*`, or a package-lock.json, pnpm-lock.yaml or yarn.lock). */
+export const isGeneratedPath = (p) => GENERATED_PATH_RE.test(String(p ?? '').replaceAll('\\', '/'));
+
+/**
+ * PURE. The slice-size signal (t/2886#2): the changed lines (additions + deletions) of the PR's NON-test, NON-generated files against `cap`
+ * (over = strictly more than the cap, so exactly 400 does not warn). `files`: [{ filename, additions, deletions }]. A list as long as the API's
+ * limit may be cut: `truncated` is true and the count is "at least". Returns { ok:false, reason } for an unusable list or a file with
+ * non-integer counts, else { ok:true, counted, over, cap, files, excludedTest, excludedGenerated, truncated }.
+ */
+export function changedLinesOverCap({ files, cap = SLICE_LINE_CAP } = {}) {
+  if (!Array.isArray(files)) return { ok: false, reason: 'the file list is not a list' };
+  let counted = 0; let used = 0; let excludedTest = 0; let excludedGenerated = 0;
+  for (const f of files) {
+    const a = f?.additions; const d = f?.deletions;
+    if (!Number.isInteger(a) || !Number.isInteger(d) || a < 0 || d < 0 || typeof f?.filename !== 'string') return { ok: false, reason: `file ${String(f?.filename ?? '?')} has no usable line counts` };
+    if (isTestPath(f.filename)) { excludedTest += 1; continue; }
+    if (isGeneratedPath(f.filename)) { excludedGenerated += 1; continue; }
+    counted += a + d; used += 1;
+  }
+  return { ok: true, counted, over: counted > cap, cap, files: used, excludedTest, excludedGenerated, truncated: files.length >= PR_FILES_API_LIMIT };
+}
+
+const escData = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+const escProp = (s) => escData(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
+/** PURE. A GitHub Actions `::warning` workflow command (annotation); the title and message are escaped, never trusted. */
+export const warningAnnotation = (title, message) => `::warning title=${escProp(title)}::${escData(message)}`;
+
+/** PURE. The annotation lines for the two signals' results (each result as returned above, or null when not computed). */
+export function landingWarnings({ freeze = null, size = null, prNumber = '?' } = {}) {
+  const out = [];
+  if (freeze?.ok && freeze.newTickets.length) {
+    for (const n of freeze.newTickets) {
+      out.push(warningAnnotation('landing-vehicle: new ticket after the first review',
+        `#${prNumber}: ${n.ticket} first appears in commit ${String(n.sha).slice(0, 9)} ("${n.headline.slice(0, 120)}") committed ${n.committerDate}, after the first review at ${freeze.firstReviewAt}. ` +
+        'Train-freeze rule (t/2886): a ticket added after the first review costs another review round; land it on the next train instead. Warning only (it never fails this check).'));
+    }
+  }
+  if (size?.ok && size.truncated) {
+    // A list as long as the API limit may be cut: a count under the cap proves nothing (t/2916#3, Lead), so this is ALWAYS a visible annotation, over the cap or not.
+    out.push(warningAnnotation('landing-vehicle: slice size incomplete',
+      `#${prNumber}: the changed-file list reached the API limit of ${PR_FILES_API_LIMIT} files and may be cut, so the slice size is INCOMPLETE: the files read hold ${size.counted} non-test, non-generated changed lines in ${size.files} file(s) ` +
+      `(cap ${size.cap}; ${size.excludedTest} test and ${size.excludedGenerated} generated file(s) not counted)${size.over ? ', which already exceeds the cap' : ', which says nothing about the files not read'}. Consider splitting it. Warning only (it never fails this check).`));
+  } else if (size?.ok && size.over) {
+    out.push(warningAnnotation('landing-vehicle: large slice',
+      `#${prNumber} changes ${size.counted} non-test, non-generated lines in ${size.files} file(s) (cap ${size.cap}; ${size.excludedTest} test and ${size.excludedGenerated} generated file(s) not counted). ` +
+      'Under 200 lines averages 1.2 reviewed heads and over 800 averages 2.4 (t/2884): consider splitting it. Warning only (it never fails this check).'));
+  }
+  return out;
 }
 
 /**

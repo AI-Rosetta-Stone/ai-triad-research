@@ -1,0 +1,550 @@
+{
+ "about": "Real data of PR #7837 (train/renderer-20261218a), read 2026-12-22 with the GitHub REST API: commits (committer date, headline), submitted reviews (state, time) and files (additions, deletions). t/2916 fixture for the post-first-review ticket and the size warnings.",
+ "pr": {
+  "additions": 1938,
+  "baseRefName": "main",
+  "changedFiles": 49,
+  "createdAt": "2026-12-17T18:57:38Z",
+  "deletions": 90,
+  "headRefName": "train/renderer-20261218a",
+  "mergedAt": "2026-12-17T23:49:19Z",
+  "number": 7837
+ },
+ "commits": [
+  {
+   "sha": "4a46ea047ab73d4d504ade23977b2190046c587a",
+   "committerDate": "2026-12-17T18:06:29Z",
+   "authorDate": "2026-12-17T18:01:01Z",
+   "headline": "t/2521 (t/2520): the Chats Community list has no 'by <contributor>' second line (T1)"
+  },
+  {
+   "sha": "6c3d0ba1ff1f9011f97264c9e3547d0d7cec5283",
+   "committerDate": "2026-12-17T18:06:36Z",
+   "authorDate": "2026-12-17T18:06:36Z",
+   "headline": "t/2518 (PI; Design t/2455): the library list row is one box: a subgrid spanning every column, the hover and focus band painted on the row rounded once (6px), the divider on the row, 8px inset on the first and last cell, focus ring 2px offset -2px (T1)"
+  },
+  {
+   "sha": "d92dcd9ad53bebad1b31ea39c96a0953299ffcec",
+   "committerDate": "2026-12-17T18:06:38Z",
+   "authorDate": "2026-12-17T18:06:38Z",
+   "headline": "t/2520 (PI, Design, TL t/2520): no 'by <contributor>' line on Debates, Ask a Question and Op-Ed rows (Op-Eds lose the whole second line); every row has one minimum height with its content centred; the empty second line renders no element (T1)"
+  },
+  {
+   "sha": "71b409c5cebeb6fa4358d440d5143cf27e573da9",
+   "committerDate": "2026-12-17T18:08:26Z",
+   "authorDate": "2026-12-17T18:04:53Z",
+   "headline": "t/2522: the debate's main content slides 24px and crossfades between its top-level views (View Transitions API, 180 ms, direction by view order; instant for reduced motion, no API, or a running transition) (T1)"
+  },
+  {
+   "sha": "c24c151dbe79ade9c9e286277dca972de373088a",
+   "committerDate": "2026-12-17T18:08:27Z",
+   "authorDate": "2026-12-17T18:05:08Z",
+   "headline": "t/2522: the outgoing content fades in 90 ms linear while it slides (Design t/2522#2) (T1)"
+  },
+  {
+   "sha": "14edb49cfcd63dc0aff68cdccaa3fa28ef81ccfd",
+   "committerDate": "2026-12-17T18:12:55Z",
+   "authorDate": "2026-12-17T18:12:51Z",
+   "headline": "t/2518 (Design p/25#1254): the list header is a subgrid row too: one continuous divider on the row and the same 8px inset as the body rows (T1)"
+  },
+  {
+   "sha": "afbb3d43b187f1ee1ce2b39478f0f72428efbbf1",
+   "committerDate": "2026-12-17T18:14:56Z",
+   "authorDate": "2026-12-17T18:13:08Z",
+   "headline": "t/2523: revealInTranscript({ entryId, passage }) marks the best-matching passage of the statement (Custom Highlight API), keeps the card outline until Esc, a click, a 400px scroll or the next reveal; no match shows the whole card with a note; Report > Disputes and Strongest arguments use it (T1)"
+  },
+  {
+   "sha": "ebdb8ac0130c7363eb22f9469707573c97af8554",
+   "committerDate": "2026-12-17T18:23:08Z",
+   "authorDate": "2026-12-17T18:23:08Z",
+   "headline": "t/2523: only the reader's own scroll (wheel, touch, scroll keys) of 400px dismisses a reveal; the landing scroll and app scrolls never do (T1)"
+  },
+  {
+   "sha": "725696522430edf7b867fdc19d54a8f8dac3503e",
+   "committerDate": "2026-12-17T18:35:46Z",
+   "authorDate": "2026-12-17T18:35:46Z",
+   "headline": "t/2522: no 250 ms group morph; the transition ends with the 180 ms motion (T1)"
+  },
+  {
+   "sha": "4e475ae27a0253c13ee863e80f4ec0c3254424e0",
+   "committerDate": "2026-12-17T18:49:29Z",
+   "authorDate": "2026-12-17T18:40:38Z",
+   "headline": "t/2489 (PI; TL ruling p/10#1426, Design copy): Edit stays on every community bulk list, and says what to do: 'Select items to delete.' beside a disabled Delete (danger) from the start, then 'N selected' and 'Delete N', one shared string and a polite status; a test that on Op-Ed Community Edit, select, Delete 1 calls the page's admin delete (T1)"
+  },
+  {
+   "sha": "5d88cc995acdda11fbaedba2bdb22d5c35560fe0",
+   "committerDate": "2026-12-17T18:59:09Z",
+   "authorDate": "2026-12-17T18:50:57Z",
+   "headline": "t/2523: a reveal lands the passage, the note or the card top clear of the measured sticky stack plus 16px, at every width (Design p/14#683) (T1)"
+  },
+  {
+   "sha": "f340ea269ce2f971c14febf805a266ac9331ef90",
+   "committerDate": "2026-12-17T18:59:10Z",
+   "authorDate": "2026-12-17T18:57:49Z",
+   "headline": "t/2523: a reveal lands at least 96px below the top of the pane (Design p/14#683) (T1)"
+  },
+  {
+   "sha": "2e4e397516321ed052f6767e3d8fb6f5ac3c38cd",
+   "committerDate": "2026-12-17T19:04:44Z",
+   "authorDate": "2026-12-17T19:04:44Z",
+   "headline": "t/2489: on a phone the community bulk instruction takes its own line above the buttons"
+  },
+  {
+   "sha": "8530712f7ac3e3e74c961ff1f3bdfa7c3b5c626e",
+   "committerDate": "2026-12-17T19:25:17Z",
+   "authorDate": "2026-12-17T19:25:17Z",
+   "headline": "t/2522: tests pin that selectView goes through runViewTransition (and Back does not), and that a throwing startViewTransition still switches the view with a WARN (Quality) (T1)"
+  },
+  {
+   "sha": "763bc9c92b9541787aa00448eab29d58cb1a5565",
+   "committerDate": "2026-12-17T19:27:27Z",
+   "authorDate": "2026-12-17T19:25:17Z",
+   "headline": "t/2518, t/2520: tests Quality asked for on #7837: the header row carries lib-header-row (removing it fails), Op-Ed rows have no second line (voices and author), Ask a Question keeps only 'N verdicts' (T1)"
+  },
+  {
+   "sha": "00766f58d68b3c0372ecbda989c4566393536af7",
+   "committerDate": "2026-12-17T19:27:28Z",
+   "authorDate": "2026-12-17T19:25:54Z",
+   "headline": "t/2505: the chat export menu is anchored to the Export button's left edge below 768px, so it does not run off the screen (T1)"
+  },
+  {
+   "sha": "2e1d72f40a065041306e7ef37b186bda85875be1",
+   "committerDate": "2026-12-17T19:28:43Z",
+   "authorDate": "2026-12-17T19:27:32Z",
+   "headline": "t/2505: the Diagnostics OverflowMenu is a bottom sheet at 639px and below (backdrop, 44px rows) and a viewport-guarded popover above (measured clipped by 40px at 390) (T1)"
+  },
+  {
+   "sha": "74b8d5d9f97f471941b838a6c4790b564950f937",
+   "committerDate": "2026-12-17T19:31:53Z",
+   "authorDate": "2026-12-17T19:31:48Z",
+   "headline": "t/2476 (PI; Design t/2476#2): a node's Related tab shows Debate Refs and Conflicts as disclosure rows with their titles, a short inline summary and one action (Open debate / Open conflict); a missing reference reads 'not available' with the short id, a loading one 'Loading…'; one row open per list (T1)"
+  },
+  {
+   "sha": "11164b34b98fca581e7ba240cb8493dee44e418f",
+   "committerDate": "2026-12-17T19:41:41Z",
+   "authorDate": "2026-12-17T19:41:41Z",
+   "headline": "t/2476: tests Quality asked for on #7837: the Related tab uses the titled rows (not chips), both lists are requested on a mount with empty stores, own beats community, the community list loading alone keeps 'Loading', one open conflict row (T1)"
+  },
+  {
+   "sha": "1c15196cf670dc2d6c8a2c44c43fe639cb6d1e4a",
+   "committerDate": "2026-12-17T19:43:22Z",
+   "authorDate": "2026-12-17T19:43:12Z",
+   "headline": "t/2505: tests for the OverflowMenu survivors Quality found on #7837: the 639px JS breakpoint, room-above before flipping, the left clamp, and the sheet CSS rules (T1)"
+  },
+  {
+   "sha": "72ff16ada5ef4cc2f6df87875057f0e37d5c0be4",
+   "committerDate": "2026-12-17T19:46:44Z",
+   "authorDate": "2026-12-17T19:46:41Z",
+   "headline": "t/2497 (PI; Design t/2497#2): the detail pane header names the kind (Taxonomy node, Situation, Policy, Organization, else Details), so the item's title appears once, in the body; the pane's accessible name stays the title (T1)"
+  },
+  {
+   "sha": "cc4c4b17dd9206b825c5a22398012df25a22c42d",
+   "committerDate": "2026-12-17T19:50:04Z",
+   "authorDate": "2026-12-17T19:50:04Z",
+   "headline": "t/2498 (PI; Design t/2498#2): the 'You' chip is a soft slate token (--color-user, with --color-on-user, in all four themes at >= 4.5:1) with the icon set's User glyph instead of a dark pill with an emoji; the debate list's You colour uses the token (T1)"
+  },
+  {
+   "sha": "26505b72230bb1a595cdc77e483fb73ec3fc8e13",
+   "committerDate": "2026-12-17T19:50:06Z",
+   "authorDate": "2026-12-17T19:50:06Z",
+   "headline": "t/2476: pin the debate list's click-again-to-close and the once-per-id WARN (Quality's two survivors on #7837) (T1)"
+  },
+  {
+   "sha": "cb37763ab9cc651ce383e6c01d051fb2cc8cf777",
+   "committerDate": "2026-12-17T19:56:20Z",
+   "authorDate": "2026-12-17T19:56:20Z",
+   "headline": "t/2519 (Design): on a phone the closed taxonomy list overlay is clipped and hidden (its toolbar no longer spills over the app banner), and the list toolbar wraps inside its panel in both the list view and the overlay (T1)"
+  },
+  {
+   "sha": "d5850c5d7d67b8982339ba435e20e2bb085ff1ea",
+   "committerDate": "2026-12-17T21:21:21Z",
+   "authorDate": "2026-12-17T21:10:51Z",
+   "headline": "t/2518: the hovered or focused row's title uses --accent-text, so the title clears the contrast check against the row band (CI contrast-check: the band moved to the row, and --lib-accent on --lib-row-hover is 3.44:1 in light) (T1)"
+  },
+  {
+   "sha": "5c27edfb9bbc6a04e4099d9da04d411f6b48837b",
+   "committerDate": "2026-12-17T22:16:21Z",
+   "authorDate": "2026-12-17T22:16:21Z",
+   "headline": "t/2518: the library list header row keeps its grid and divider: the rule is .lib-row.lib-header-row, so the later .lib-row { display: contents } no longer wins (TL review on #7837); test pins it, and fails with the old selector (T1)"
+  },
+  {
+   "sha": "507d9bef1ce5599cc37e73e2f8f0d515f0c6a2a3",
+   "committerDate": "2026-12-17T22:21:22Z",
+   "authorDate": "2026-12-17T22:21:07Z",
+   "headline": "t/2522: a second view switch during a running transition is not undone by the first transition's late callback (generation counter; the running transition is skipped) (T1; TL review of #7837)"
+  }
+ ],
+ "reviews": [
+  {
+   "state": "APPROVED",
+   "submittedAt": "2026-12-17T19:06:27Z",
+   "commitId": "2e4e397516321ed052f6767e3d8fb6f5ac3c38cd"
+  },
+  {
+   "state": "CHANGES_REQUESTED",
+   "submittedAt": "2026-12-17T19:23:19Z",
+   "commitId": "2e4e397516321ed052f6767e3d8fb6f5ac3c38cd"
+  },
+  {
+   "state": "APPROVED",
+   "submittedAt": "2026-12-17T19:29:17Z",
+   "commitId": "00766f58d68b3c0372ecbda989c4566393536af7"
+  },
+  {
+   "state": "APPROVED",
+   "submittedAt": "2026-12-17T19:34:08Z",
+   "commitId": "74b8d5d9f97f471941b838a6c4790b564950f937"
+  },
+  {
+   "state": "APPROVED",
+   "submittedAt": "2026-12-17T19:37:50Z",
+   "commitId": "74b8d5d9f97f471941b838a6c4790b564950f937"
+  },
+  {
+   "state": "CHANGES_REQUESTED",
+   "submittedAt": "2026-12-17T19:40:33Z",
+   "commitId": "74b8d5d9f97f471941b838a6c4790b564950f937"
+  },
+  {
+   "state": "APPROVED",
+   "submittedAt": "2026-12-17T19:53:59Z",
+   "commitId": "26505b72230bb1a595cdc77e483fb73ec3fc8e13"
+  },
+  {
+   "state": "APPROVED",
+   "submittedAt": "2026-12-17T19:58:08Z",
+   "commitId": "cb37763ab9cc651ce383e6c01d051fb2cc8cf777"
+  },
+  {
+   "state": "APPROVED",
+   "submittedAt": "2026-12-17T20:02:53Z",
+   "commitId": "cb37763ab9cc651ce383e6c01d051fb2cc8cf777"
+  },
+  {
+   "state": "APPROVED",
+   "submittedAt": "2026-12-17T22:04:18Z",
+   "commitId": "d5850c5d7d67b8982339ba435e20e2bb085ff1ea"
+  },
+  {
+   "state": "APPROVED",
+   "submittedAt": "2026-12-17T22:05:09Z",
+   "commitId": "d5850c5d7d67b8982339ba435e20e2bb085ff1ea"
+  },
+  {
+   "state": "CHANGES_REQUESTED",
+   "submittedAt": "2026-12-17T22:14:16Z",
+   "commitId": "d5850c5d7d67b8982339ba435e20e2bb085ff1ea"
+  },
+  {
+   "state": "APPROVED",
+   "submittedAt": "2026-12-17T22:27:12Z",
+   "commitId": "507d9bef1ce5599cc37e73e2f8f0d515f0c6a2a3"
+  },
+  {
+   "state": "APPROVED",
+   "submittedAt": "2026-12-17T22:27:16Z",
+   "commitId": "507d9bef1ce5599cc37e73e2f8f0d515f0c6a2a3"
+  },
+  {
+   "state": "APPROVED",
+   "submittedAt": "2026-12-17T22:28:03Z",
+   "commitId": "507d9bef1ce5599cc37e73e2f8f0d515f0c6a2a3"
+  }
+ ],
+ "files": [
+  {
+   "filename": "taxonomy-editor/src/renderer/components/chat/ChatWorkspace.css",
+   "additions": 10,
+   "deletions": 0,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/chat/ChatWorkspace.test.tsx",
+   "additions": 15,
+   "deletions": 0,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/chat/chatLibraryListConfig.test.tsx",
+   "additions": 9,
+   "deletions": 0,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/chat/chatLibraryListConfig.tsx",
+   "additions": 3,
+   "deletions": 5,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/OverflowMenu.css",
+   "additions": 14,
+   "deletions": 0,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/OverflowMenu.test.tsx",
+   "additions": 158,
+   "deletions": 1,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/OverflowMenu.tsx",
+   "additions": 25,
+   "deletions": 1,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/DebateWorkspace.tsx",
+   "additions": 1,
+   "deletions": 0,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisPanel.css",
+   "additions": 0,
+   "deletions": 1,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisPanel.links.test.tsx",
+   "additions": 7,
+   "deletions": 4,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisPanel.round2.test.tsx",
+   "additions": 3,
+   "deletions": 2,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisPanel.tsx",
+   "additions": 2,
+   "deletions": 15,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/passageMatch.test.ts",
+   "additions": 60,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/passageMatch.ts",
+   "additions": 60,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/revealInTranscript.css",
+   "additions": 11,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/revealInTranscript.test.ts",
+   "additions": 152,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/revealInTranscript.ts",
+   "additions": 205,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/useDebateViewModel.transition.test.tsx",
+   "additions": 40,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/useDebateViewModel.ts",
+   "additions": 4,
+   "deletions": 1,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/viewTransition.css",
+   "additions": 18,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/viewTransition.test.ts",
+   "additions": 131,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate-workspace/viewTransition.ts",
+   "additions": 58,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate/DebateTab.tsx",
+   "additions": 1,
+   "deletions": 1,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate/NewDebateDialog.css",
+   "additions": 2,
+   "deletions": 1,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate/NewDebateDialog.tsx",
+   "additions": 3,
+   "deletions": 2,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate/NewDebateDialog.youChip.test.ts",
+   "additions": 54,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate/debateLibraryConfig.test.ts",
+   "additions": 2,
+   "deletions": 2,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/debate/debateLibraryConfig.tsx",
+   "additions": 1,
+   "deletions": 4,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/inquiry/InquiryTab.secondaryLine.test.tsx",
+   "additions": 52,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/inquiry/InquiryTab.tsx",
+   "additions": 1,
+   "deletions": 5,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/opeds/OpEdTab.communityBulkDelete.test.tsx",
+   "additions": 72,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/opeds/OpEdTab.secondaryLine.test.tsx",
+   "additions": 50,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/opeds/OpEdTab.tsx",
+   "additions": 1,
+   "deletions": 9,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/shared/DetailPane.test.tsx",
+   "additions": 44,
+   "deletions": 0,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/shared/DetailPane.tsx",
+   "additions": 15,
+   "deletions": 1,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/shared/LibraryCommunityBulkDelete.tsx",
+   "additions": 9,
+   "deletions": 5,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/shared/LibraryListPage.communityBulk.test.tsx",
+   "additions": 14,
+   "deletions": 11,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/shared/LibraryListPage.css",
+   "additions": 44,
+   "deletions": 12,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/shared/LibraryListPage.rowBand.test.ts",
+   "additions": 68,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/shared/LibraryListPage.test.tsx",
+   "additions": 8,
+   "deletions": 0,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/shared/LibraryListPage.tsx",
+   "additions": 7,
+   "deletions": 4,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/taxonomy/RelatedRefRows.css",
+   "additions": 78,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/taxonomy/RelatedRefRows.test.tsx",
+   "additions": 180,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/taxonomy/RelatedRefRows.tsx",
+   "additions": 151,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/taxonomy/TaxonomyRefDetail.relatedRefs.test.tsx",
+   "additions": 25,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/components/taxonomy/TaxonomyRefDetail.tsx",
+   "additions": 3,
+   "deletions": 2,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/responsive.css",
+   "additions": 19,
+   "deletions": 1,
+   "status": "modified"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/responsive.phoneListPane.test.ts",
+   "additions": 40,
+   "deletions": 0,
+   "status": "added"
+  },
+  {
+   "filename": "taxonomy-editor/src/renderer/styles.css",
+   "additions": 8,
+   "deletions": 0,
+   "status": "modified"
+  }
+ ]
+}

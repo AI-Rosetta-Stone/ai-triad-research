@@ -6,7 +6,9 @@
 
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { classifyBranch, secondOpenTrainVerdict, trainArea, vehicleRefusalMessage, vehicleVerdict } from './landing-vehicle.mjs';
+import {
+  changedLinesOverCap, classifyBranch, landingWarnings, newTicketsAfterFirstReview, secondOpenTrainVerdict, trainArea, vehicleRefusalMessage, vehicleVerdict, warningAnnotation,
+} from './landing-vehicle.mjs';
 
 const SUFFIX_HINT = 'The suffix after the date is ONE optional lowercase letter (train/devops-20261204b); `-pm`, `-am` and the like are not accepted. ' +
   'Renaming a head branch closes the PR, so open the PR from a correctly named branch.';
@@ -63,8 +65,67 @@ export function readOpenPullRequests(repo, exec = execFileSync) {
   return { ok: true, pullRequests: pulls };
 }
 
-/** Reads the inputs from `env` and returns { code, lines[] }. */
-export function runCheck(env = process.env, nowIso = new Date().toISOString(), { readPullRequests = readOpenPullRequests } = {}) {
+// t/2886, t/2916: the two warn-only signals read three lists of the PR through the REST API (one `gh api --paginate` each). The commit list API stops at 250
+// commits and the file list at 3000: a list that long may be cut, so the commit signal is not evaluated and the size signal says "at least".
+export const PR_COMMITS_API_LIMIT = 250;
+const GH_TIMEOUT_MS = 60_000;
+
+/** Reads one paginated list as parsed objects (one JSON object per line from `--jq '.[]|tojson'`). Throws on any failure. */
+function readPages(path, exec) {
+  const out = exec('gh', ['api', '--paginate', path, '--jq', '.[]|tojson'], { encoding: 'utf8', timeout: GH_TIMEOUT_MS, maxBuffer: 1 << 26 });
+  return String(out).split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
+}
+
+/**
+ * Reads { commits, reviews, files } of one PR for the two warnings. Each list is read on its own: a failure leaves that list null and
+ * adds a sentence to `errors`, so one unreadable list never hides the other signal. Never throws. `freeze: false` (a feature PR: the train-freeze rule is for trains only,
+ * t/2886#1) reads only the file list.
+ */
+export function readWarningFacts(repo, number, exec = execFileSync, { freeze = true } = {}) {
+  const facts = { commits: null, reviews: null, files: null, errors: [] };
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(String(repo ?? '')) || !Number.isInteger(number) || number < 1) {
+    facts.errors.push('the repository or the PR number is missing or malformed');
+    return facts;
+  }
+  const base = `repos/${repo}/pulls/${number}`;
+  if (freeze) try {
+    const commits = readPages(`${base}/commits?per_page=100`, exec).map((c) => ({ sha: c.sha, headline: String(c.commit?.message ?? '').split('\n')[0], committerDate: c.commit?.committer?.date, authorDate: c.commit?.author?.date }));
+    if (commits.length >= PR_COMMITS_API_LIMIT) facts.errors.push(`the commit list has ${commits.length} entries, the API's limit, so it may be cut`);
+    else facts.commits = commits;
+  } catch (error) { facts.errors.push(`could not read the commits (${errorText(error)})`); }
+  if (freeze) try {
+    facts.reviews = readPages(`${base}/reviews?per_page=100`, exec).map((r) => ({ state: r.state, submittedAt: r.submitted_at }));
+  } catch (error) { facts.errors.push(`could not read the reviews (${errorText(error)})`); }
+  try {
+    facts.files = readPages(`${base}/files?per_page=100`, exec).map((f) => ({ filename: f.filename, additions: f.additions, deletions: f.deletions }));
+  } catch (error) { facts.errors.push(`could not read the changed files (${errorText(error)})`); }
+  return facts;
+}
+
+/** PURE. The `::warning` annotations for a train or feature PR from what was read; a list that could not be read or used becomes ONE visible warning, never a silent skip and never a failure. */
+export function warningLines({ facts, prNumber, freeze: runFreeze = true }) {
+  const out = [];
+  const unavailable = [...(facts?.errors ?? [])];
+  let freeze = null; let size = null;
+  if (runFreeze && facts?.commits && facts?.reviews) {
+    freeze = newTicketsAfterFirstReview({ commits: facts.commits, reviews: facts.reviews });
+    if (!freeze.ok) { unavailable.push(`the post-first-review ticket check could not use the data (${freeze.reason})`); freeze = null; }
+  }
+  if (facts?.files) {
+    size = changedLinesOverCap({ files: facts.files });
+    if (!size.ok) { unavailable.push(`the slice-size check could not use the data (${size.reason})`); size = null; }
+  }
+  out.push(...landingWarnings({ freeze, size, prNumber }));
+  if (!facts) unavailable.push('no data was read');
+  if (unavailable.length) {
+    out.push(warningAnnotation('landing-vehicle: warning checks not fully evaluated',
+      `#${prNumber}: ${unavailable.join('; ')}. The post-first-review ticket and slice-size warnings were not (fully) evaluated; they are warnings only, so this check is not affected.`));
+  }
+  return out;
+}
+
+/** Reads the inputs from `env` and returns { code, lines[], warnings[] } (warnings: `::warning` annotations; they never change `code`). */
+export function runCheck(env = process.env, nowIso = new Date().toISOString(), { readPullRequests = readOpenPullRequests, readFacts = (repo, number, opts) => readWarningFacts(repo, number, execFileSync, opts) } = {}) {
   const head = String(env.PR_HEAD_REF ?? '').trim();
   if (!head) return { code: 2, lines: ['check-pr-vehicle: PR_HEAD_REF is not set; nothing to check (the job must run on a pull_request event).'] };
   const number = Number(env.PR_NUMBER);
@@ -83,11 +144,25 @@ export function runCheck(env = process.env, nowIso = new Date().toISOString(), {
     pr: { headRefName: head, author: env.PR_AUTHOR ?? '', createdAt: env.PR_CREATED_AT ?? nowIso, number: validNumber, isDraft: isDraftValue === 'true', body: env.PR_BODY ?? '' },
     repo: env.GITHUB_REPOSITORY || '<repo>', nowIso, openPullRequests,
   });
-  return { code: r.code ?? (r.ok ? 0 : 1), lines: r.lines };
+  // t/2886, t/2916: the two warn-only signals, for train and feature PRs only. They are computed AFTER the verdict and cannot change it: any failure inside
+  // is caught and becomes a visible `::warning` line, never an exception and never a different exit code.
+  const kind = classifyBranch(head).kind;
+  let warnings = [];
+  if (kind === 'train' || kind === 'feature') {
+    try {
+      const freeze = kind === 'train';   // t/2886#1: the train-freeze signal is for TRAINS; a feature PR gets the size signal only (Lead t/2916#3)
+      const facts = validNumber ? readFacts(env.GITHUB_REPOSITORY || '', validNumber, { freeze }) : { errors: ['PR_NUMBER is missing or invalid'] };
+      warnings = warningLines({ facts, prNumber: validNumber ?? '?', freeze });
+    } catch (error) {
+      warnings = [warningAnnotation('landing-vehicle: warning checks not evaluated', `#${validNumber ?? '?'}: ${errorText(error)}. They are warnings only, so this check is not affected.`)];
+    }
+  }
+  return { code: r.code ?? (r.ok ? 0 : 1), lines: r.lines, warnings };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { code, lines } = runCheck();
+  const { code, lines, warnings = [] } = runCheck();
   for (const l of lines) (code === 0 ? console.log : console.error)(l);
+  for (const w of warnings) console.log(w);   // a workflow command is read from stdout; it never changes the exit code
   process.exit(code);
 }
