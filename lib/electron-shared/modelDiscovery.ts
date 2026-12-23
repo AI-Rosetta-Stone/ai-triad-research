@@ -9,8 +9,8 @@ import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { findDanglingRefs, findChainlessDefaults, KNOWN_VERBATIM } from '../ai-config/validate.js';
 import codeReferencedModels from '../ai-config/codeReferencedModels.json' with { type: 'json' };
 import {
-  referenceSlots, curateByFamily, partialCatalog, codeReferencedAbsent, computeProposal, applyProposal, proposalHash, catalogFingerprint, diffProposals, crossFamilyChanges, describeModelChanges, proposedModels, hasModelChanges,
-  type CodeReferencedAbsence, type ModelChanges, type ProposedModels, type PartialCatalog, type PinnedCandidate, type Proposal,
+  referenceSlots, curateByFamily, partialCatalog, codeReferencedAbsent, computeProposal, applyProposal, proposalHash, catalogFingerprint, diffProposals, crossFamilyChanges, describeModelChanges, proposedModels, hasModelChanges, asRegistered,
+  type CodeReferencedAbsence, type ModelChanges, type AlreadyRegistered, type ProposedModels, type PartialCatalog, type PinnedCandidate, type Proposal,
 } from './refreshPolicy.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -64,6 +64,8 @@ export interface RefreshResult {
   /** Set on every result, `[]` when none. A write applies them without them being proposal slots, so show them
    *  before an accept; `configWarning` also names them, but a refusal overwrites it. */
   prunedChains?: PrunedChain[];
+  /** Set on every result, `[]` when none: vendor models not added because they are registered under another id (t/3017). */
+  alreadyRegistered?: AlreadyRegistered[];
   // t/2039 validate-before-write guard outcome (consumed by the Settings panel,
   // t/2041). `written` is false iff the guard REFUSED to persist because the
   // repaired registry would still be invalid — in that case ai-models.json is
@@ -956,11 +958,17 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
     totalModels: 0,
     written: false,
     prunedChains: [],
+    alreadyRegistered: [],
   };
 
   if (lacksPrincipal(opts)) return refuse(result, { reason: 'no-principal' });
 
-  const { discovered, keptMissing } = await discoverAll(config, deps, opts, result);
+  const { discovered: offered, keptMissing } = await discoverAll(config, deps, opts, result);
+  const discovered = offered.map(d => {
+    const { models, matches } = asRegistered(d.models, config.models);
+    result.alreadyRegistered!.push(...matches);
+    return { ...d, models };
+  });
   result.catalogSources = Object.fromEntries(discovered.map(d => [d.backend, d.source]));
 
   // openai is manually curated (t/3552 decision b) — absent from ALL_BACKENDS, so the loop never touches
