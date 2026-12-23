@@ -34,12 +34,21 @@
 # one's failed guard runs by head_sha, so there is no repo-wide first page to fall off; a capped open-PR walk is an explicit
 # WARN, never a silent miss. TRIGGER IDENTITY (t/2921#16): the repair triggers from ONE workflow only — tier-check. A guard
 # completion is the sweep step's trigger, not this step's, so the repair's call budget never rides the guard's completions.
-# Coverage note (t/2921#16): a guard failure that completes AFTER the last tier-check run for a head is therefore not repaired
-# here; the sweep step (t/1206#9) remains the second line for review-event-driven staleness. COST: the scan is 1 pulls.list
-# page per 100 open PRs plus 1 listWorkflowRuns per open PR without the hold (~8 REST calls at the current ~7 open PRs), per
-# tier-check completion (~56/h observed); the GITHUB_TOKEN cap is 1,000/h per repo shared with every required guard, so the
-# step skips itself with a WARN when GET /rate_limit shows remaining under max(100, 20% of the token's limit), and a
-# job-level concurrency group (cancel-in-progress: false) serializes the scans so a burst collapses instead of stacking.
+# The identity gate sits on the JOB, before the concurrency group is entered, so a guard- or schedule-event run can never
+# displace a pending tier-check scan: GitHub keeps at most one pending run per concurrency group and a newer pending one
+# replaces an older (documented in main-ci-monitor.yml), which is harmless here because every scan covers every open PR — the
+# replacing scan subsumes the one it replaced, so a burst of tier-check completions coalesces into one scan instead of stacking.
+# RECOVERY PATH (t/2921#19): a workflow_run trigger cannot see a guard failure that completes AFTER the last tier-check for a
+# head, and the rate-limit floor can skip a scan. The nightly `schedule` run (07:23 UTC, quiet) is the backstop: the same
+# bounded scan, once a night. Until it fires, the next tier-check completion of any T2 PR repairs the head (~56/h observed
+# during activity), and the sweep step (t/1206#9) remains the second line for review-event-driven staleness.
+# COST (t/2921#16, #19): a scan is 1 pulls.list page per 100 open PRs plus 1 listWorkflowRuns per open PR without the hold
+# plus 1 re-run POST per stale failed guard run re-run, bounded by PR_PAGES and a 4-minute wall-clock deadline; ~8 REST calls
+# plus re-runs at the current ~7 open PRs, per tier-check completion (~56/h observed). The GITHUB_TOKEN cap is 1,000/h per
+# repo shared with every required guard, so the step probes GET /rate_limit (which does not count against the limit) and skips
+# itself with a WARN when remaining is under max(100, 20% of the token's limit); the probe is re-checked every 25 PRs
+# mid-scan so the scan reserves the floor instead of spending into it, and an unreadable or malformed rate-limit response is a
+# WARN, never a block.
 name: consult-hold-rerun
 
 on:
@@ -50,6 +59,12 @@ on:
   workflow_run:
     workflows: [consult-hold-guard, tier-check]
     types: [completed]
+  # Recovery path (t/2921#19): the missed-event backstop. A workflow_run trigger cannot see a guard failure that completes
+  # after the last tier-check for a head, and the rate-limit floor can skip a scan; this runs the same bounded scan once a
+  # night (07:23 UTC = 02:23 EST / 03:23 EDT, quiet). The repair job's `if` admits it; the t/1206 steps above are gated to
+  # their own events and skip.
+  schedule:
+    - cron: '23 7 * * *'
 
 permissions:
   actions: write
@@ -57,6 +72,7 @@ permissions:
 
 jobs:
   rerun:
+    if: github.event_name != 'schedule'  # t/2921#19: the nightly run only drives the repair job
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -167,14 +183,18 @@ jobs:
 
       # t/2921: the hold label is removed by tier-check with the workflow GITHUB_TOKEN, and GitHub creates no workflow run for a
       # GITHUB_TOKEN-made event, so nothing in this workflow fires for that removal (#8270). This step is payload-INDEPENDENT
-      # (t/2921#12): it resolves the PR from repo state, not the event payload — failed consult-hold-guard runs index the heads;
-      # an open PR targeting main WITHOUT the consult-hold label names the PR; a failed guard run of such a head with
-      # run_attempt <= 2 is stale and is re-run. Bounded: run_attempt <= 2; every failed re-run is a WARN; not a required context;
-      # the guard's fail-closed semantics, the t/2632/t/2629 add-suppression and the pinned conditions are untouched. It lives in
-      # its own job so the job-level concurrency group serializes only these scans (t/2921#16): the t/1206 steps above are never
-      # cancelled or queued by it.
+      # (t/2921#12): it resolves the PR from repo state, not the event payload — it walks every open PR and lists each one's
+      # failed guard runs by head; an open PR targeting main WITHOUT the consult-hold label names the PR; a failed guard run of
+      # such a head with run_attempt <= 2 is stale and is re-run. Bounded: run_attempt <= 2; every failed re-run is a WARN; not
+      # a required context; the scan is bounded by PR_PAGES, a 4-minute wall-clock deadline and a rate-limit floor re-checked
+      # every 25 PRs, and unprocessed heads are an explicit WARN (t/2921#19); the guard's fail-closed semantics, the t/2632/t/2629
+      # add-suppression and the pinned conditions are untouched. It lives in its own job so the job-level concurrency group
+      # serializes only these scans (t/2921#16): the t/1206 steps above are never cancelled or queued by it.
   repair-stale-hold:
-    if: github.event_name == 'workflow_run'
+    # t/2921#19: the identity gate sits HERE, before the concurrency group is entered, so a guard- or schedule-event run can
+    # never displace a pending tier-check scan. Short-circuit order matters: on a schedule run the first clause is true and
+    # github.event.workflow_run.name is never evaluated; on a pull_request_target run the second clause's first term is false.
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'tier-check')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
@@ -182,7 +202,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Re-run stale guard runs after the hold label is gone (t/2921)
-        if: github.event_name == 'workflow_run'
+        if: github.event_name == 'workflow_run' || github.event_name == 'schedule'
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
         with:
@@ -217,29 +237,48 @@ jobs:
             }
             // END select-stale-hold
             const wr = context.payload.workflow_run || {};
-            // Trigger identity (t/2921#16): the repair triggers from ONE workflow — tier-check. A guard completion is the sweep
-            // step's trigger, not this step's, so the repair's call budget never rides the guard's completions. A missing name
-            // (undefined) fails closed to the same skip: the step does not guess.
-            if (wr.name !== 'tier-check') {
+            // Trigger identity (t/2921#16, #19): the event-driven repair triggers from ONE workflow — tier-check. A guard
+            // completion is the sweep step's trigger, not this step's, so the repair's call budget never rides the guard's
+            // completions. A missing name fails closed to the same skip: the step does not guess. The nightly `schedule` run
+            // is the recovery path for a guard failure that completes after the last tier-check for a head, or for a scan the
+            // rate-limit floor skipped; it runs this same bounded scan (context.eventName === 'schedule', as pr-triage.yml does).
+            const isSchedule = context.eventName === 'schedule';
+            if (!isSchedule && wr.name !== 'tier-check') {
               core.info(`t/2921: trigger workflow ${JSON.stringify(wr.name)} is not tier-check; nothing re-run`);
               return;
             }
-            // Rate-limit guard (t/2921#16, Quality p/280#61): the Actions GITHUB_TOKEN is capped at 1,000/h per repo and every
-            // required guard shares it; exhausting it fails the guards closed. GET /rate_limit does not count against the primary
-            // limit. Skip this scan with a WARN when remaining is under max(100, 20% of the token's own limit) — 200 at the
-            // observed 1,000 cap, 1,000 at a 5,000 cap — and let the next tier-check completion retry when the window resets.
-            try {
-              const rl = await github.rest.rateLimit.get();
-              const coreRes = ((rl.data || {}).resources || {}).core || {};
-              const cap = coreRes.limit || 0;
-              const remaining = coreRes.remaining;
-              const floor = Math.max(100, Math.floor(cap * 0.2));
-              if (typeof remaining === 'number' && remaining < floor) {
-                core.warning(`t/2921: GITHUB_TOKEN core remaining=${remaining} of ${cap} is under the ${floor} floor; skipping this scan (the next tier-check completion retries)`);
-                return;
+            // Rate-limit guard (t/2921#16, #19, Quality p/280#61): the Actions GITHUB_TOKEN is capped at 1,000/h per repo and
+            // every required guard shares it; exhausting it fails the guards closed. GET /rate_limit does not count against the
+            // primary limit. The gate below returns null when the scan may proceed, or { remaining, cap, floor } when the token
+            // is under max(100, 20% of the token's own limit) — 200 at the observed 1,000 cap, 1,000 at a 5,000 cap. It is
+            // checked once before the scan and re-checked every SCAN_REPROBE_EVERY PRs mid-scan, so the scan reserves the floor
+            // instead of spending into it. An unreadable or malformed response is a WARN and a proceed: the walk stays bounded by
+            // PR_PAGES and the deadline. The next tier-check completion (or the nightly schedule) retries a skipped scan.
+            const SCAN_REPROBE_EVERY = 25;
+            let rlProbes = 0;
+            const rateGate = async () => {
+              rlProbes += 1;
+              try {
+                const rl = await github.rest.rateLimit.get();
+                const coreRes = ((rl.data || {}).resources || {}).core || {};
+                const cap = coreRes.limit;
+                const remaining = coreRes.remaining;
+                if (typeof remaining !== 'number' || typeof cap !== 'number' || cap <= 0) {
+                  core.warning(`t/2921: unknown rate-limit response (probe #${rlProbes}); scanning anyway, bounded by PR_PAGES and the deadline`);
+                  return null;
+                }
+                const floor = Math.max(100, Math.floor(cap * 0.2));
+                if (remaining < floor) return { remaining, cap, floor };
+                return null;
+              } catch (e) {
+                core.warning(`t/2921: could not read GET /rate_limit (${String(e && e.message).slice(0, 200)}); scanning anyway, bounded by PR_PAGES and the deadline`);
+                return null;
               }
-            } catch (e) {
-              core.warning(`t/2921: could not read GET /rate_limit (${String(e && e.message).slice(0, 200)}); scanning anyway, bounded by PR_PAGES`);
+            };
+            const rlGate = await rateGate();
+            if (rlGate) {
+              core.warning(`t/2921: GITHUB_TOKEN core remaining=${rlGate.remaining} of ${rlGate.cap} is under the ${rlGate.floor} floor; skipping this scan (the next tier-check completion retries)`);
+              return;
             }
             const { owner, repo } = context.repo;
             // Resolve per current PR head (t/2921#14): walk EVERY open PR, then list that head's failed guard runs by head_sha.
@@ -261,9 +300,20 @@ jobs:
               return;
             }
             if (truncated) core.warning(`t/2921: open PR list capped at ${PR_PAGES * 100}; heads beyond the cap are not checked`);
+            // Deadline (t/2921#19): the scan is bounded in wall-clock, not only in API calls — a slow API must not eat the
+            // 5-minute job timeout. Stopping early is an explicit WARN naming the unprocessed heads, never a silent stop.
+            const SCAN_BUDGET_MS = 4 * 60 * 1000;
+            const deadline = Date.now() + SCAN_BUDGET_MS;
             const rerun = [];
             const exhausted = new Set();
-            for (const pr of openPRs) {
+            let stoppedAt = -1;
+            let stopReason = '';
+            for (const [i, pr] of openPRs.entries()) {
+              if (Date.now() >= deadline) { stoppedAt = i; stopReason = 'the 4-minute scan deadline'; break; }
+              if (i > 0 && i % SCAN_REPROBE_EVERY === 0) {
+                const gate = await rateGate();
+                if (gate) { stoppedAt = i; stopReason = `GITHUB_TOKEN core remaining=${gate.remaining} of ${gate.cap} is under the ${gate.floor} floor mid-scan`; break; }
+              }
               if (!pr || ((pr.base || {}).ref) !== 'main') continue;
               const labels = Array.isArray(pr.labels) ? pr.labels : [];
               if (labels.some((l) => (l || {}).name === 'consult-hold')) continue;
@@ -289,5 +339,10 @@ jobs:
               }
               for (const sha2 of sel.exhausted) exhausted.add(sha2);
             }
+            if (stoppedAt >= 0) {
+              const rest = openPRs.slice(stoppedAt);
+              const heads = rest.map((pr) => ((pr.head || {}).sha) || '?');
+              core.warning(`t/2921: scan stopped early (${stopReason}); ${stoppedAt} of ${openPRs.length} open PRs processed; unprocessed heads: ${heads.slice(0, 20).join(',')}${heads.length > 20 ? ` (+${heads.length - 20} more)` : ''}; the next tier-check completion or the nightly schedule retries`);
+            }
             for (const sha2 of [...exhausted].sort()) core.warning(`t/2921: head ${sha2} has only exhausted guard runs (run_attempt > 2); a human must look`);
-            core.info(`t/2921: trigger=${(context.payload.workflow_run || {}).id} openPRs=${openPRs.length} truncated=${truncated} rerun=${rerun.join(',') || 'none'} exhausted=${[...exhausted].sort().join(',') || 'none'}`);
+            core.info(`t/2921: event=${context.eventName} trigger=${(context.payload.workflow_run || {}).id} openPRs=${openPRs.length} truncated=${truncated} stopped=${stoppedAt} rerun=${rerun.join(',') || 'none'} exhausted=${[...exhausted].sort().join(',') || 'none'}`);
