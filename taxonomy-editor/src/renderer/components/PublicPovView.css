@@ -70,7 +70,7 @@
   background: var(--bg-tertiary);
 }
 /* t/198: camp chip (camp text on its tint, as Design ruled for .rp-tag-chip, t/198#8), not white on solid */
-.ppv-root .ppv-badge-pov { color: var(--camp-color); background: var(--camp-tint); }
+.ppv-root .ppv-badge-pov { color: var(--camp-color, var(--text-secondary)); background: var(--camp-tint, var(--bg-tertiary)); }
 
 .ppv-badge-category {
   color: var(--text-secondary);

@@ -162,7 +162,7 @@ export function LineageDetailView({ value, onSelectValue, onOpenLink }: LineageD
               className={`btn btn-xs${refPovFilter === pov ? '' : ' btn-ghost'} lineage-detail-filter-btn`}
               onClick={() => setRefPovFilter(refPovFilter === pov ? null : pov)}
             >
-              <CampBadge prefix={pov.slice(0, 3)} className="pov-badge lineage-detail-pov-badge-sm">{pov.slice(0, 3).toUpperCase()}</CampBadge>
+              <CampBadge camp={pov} className="pov-badge lineage-detail-pov-badge-sm" />
               {POV_LABELS[pov] ?? pov} ({count})
             </button>
           ))}
@@ -176,7 +176,7 @@ export function LineageDetailView({ value, onSelectValue, onOpenLink }: LineageD
             onClick={() => setRefPreviewNodeId(refPreviewNodeId === ref.id ? null : ref.id)}
             title={`Preview ${ref.id}`}
           >
-            <CampBadge prefix={ref.pov.slice(0, 3)}>{ref.pov.slice(0, 3).toUpperCase()}</CampBadge>
+            <CampBadge camp={ref.pov} />
             <span className="lineage-ref-label">{ref.label}</span>
           </button>
         ))}
@@ -303,7 +303,7 @@ export function LineageDetailView({ value, onSelectValue, onOpenLink }: LineageD
           <div>
             <div className="lineage-detail-secondary-eyebrow">Referenced By</div>
             <h3 className="lineage-detail-secondary-title">
-              <CampBadge prefix={refNode.pov.slice(0, 3)}>{refNode.pov.slice(0, 3).toUpperCase()}</CampBadge>
+              <CampBadge camp={refNode.pov} />
               {' '}{refNode.category && <span className="lineage-category-badge">{refNode.category}</span>}
             </h3>
             <h3 className="lineage-detail-secondary-title">{refNode.label}</h3>

@@ -653,7 +653,7 @@ export function SituationsTab() {
               onClick={() => useTaxonomyStore.getState().navigateToNode(ref.pov as any, ref.id)}
               title={`Open ${ref.id} in ${ref.pov} tree`}
             >
-              <CampBadge prefix={ref.pov.slice(0, 3)}>{ref.pov.slice(0, 3).toUpperCase()}</CampBadge>
+              <CampBadge camp={ref.pov} />
               <span className="lineage-ref-label">{ref.label}</span>
             </button>
           ))}

@@ -4,7 +4,7 @@
 .why-note { margin: var(--sp-3) 0; font-size: var(--text-sm); color: var(--text-secondary); }
 .debate-mode-group.why-camp-tabs { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; } /* one control that scrolls sideways at 390, never wrapping onto two lines (§5); the .debate-mode-group rule wraps */
 .why-camp-tab { white-space: nowrap; flex: 0 0 auto; }
-.why-dot { background: var(--camp-color); } /* t/2757: --camp-color is set on the dot from the topic's camp */
+.why-dot { background: var(--camp-color, var(--text-secondary)); } /* t/2757: --camp-color is set on the dot from the topic's camp */
 /* t/2708: one table per camp. Node id first (its prefix says what it is), the label second; a node is one tbody with its row and the row of its references. */
 .why-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: var(--sp-2); }
 .why-table th { padding: var(--sp-1) var(--sp-2) var(--sp-1) 0; font-size: var(--text-xs); font-weight: 600; text-align: left; color: var(--text-secondary); }
