@@ -23,6 +23,7 @@ export const GATE_CHANGE_APPROVER_ROLES = ['Tech Lead', 'Security'];
 
 /** Scripts the merge gates load or that decide an enqueue. Paths are repo-relative. */
 export const GATE_SCRIPTS = [
+  'operations/devops/pre-push-checks.sh', // t/2935 (TL t/2916#19): blocks a push on every agent machine, and locates and runs a binary
   'operations/devops/enqueue-pr.mjs',
   'operations/devops/gate-file-change.mjs',
   'operations/devops/running-copy-current.mjs', // t/556: enqueue-pr.mjs's origin/main currency check

@@ -3247,6 +3247,12 @@ jobs:
           wait_ready() { for i in $(seq 1 45); do [ "$(code "$1" /healthz)" = 200 ] && return 0; sleep 2; done; echo "::error title=Multi-topic smoke::$1 /healthz was not ready within ~90 s"; docker logs "$1" --tail 80 2>&1 || true; fail=1; return 1; }
           wait_topic() { # name path — readiness for runs whose /healthz is 503 'failed' on purpose (t/2307): poll a topic route instead
             for i in $(seq 1 45); do [ "$(code "$1" "$2")" = 200 ] && return 0; sleep 2; done; echo "::error title=Multi-topic smoke::$1 $2 was not ready within ~90 s"; docker logs "$1" --tail 80 2>&1 || true; fail=1; return 1; }
+          wait_refused() { # name path — poll until the route answers 503 (t/2825 refuses a swapped mount on EVERY answer, so the arm waits for the refusal, not for readiness; t/2938)
+            for i in $(seq 1 45); do [ "$(code "$1" "$2")" = 503 ] && return 0; sleep 2; done; echo "::error title=Multi-topic smoke::$1 $2 was not refused (503) within ~90 s"; docker logs "$1" --tail 80 2>&1 || true; fail=1; return 1; }
+          expect_log() { # name needle — the container log must contain the refusal reason; tr strips pino's JSON quote-escapes so plain and escaped formats both match (t/2938)
+            local logs; logs=$(docker logs "$1" 2>&1 | tr -d '\\')
+            case "$logs" in *"$2"*) echo "ok   $1 log has: $2";; *) echo "::error title=Multi-topic smoke::$1 log lacks: $2"; fail=1;; esac
+          }
           run_site() { # name topics-json data-root [extra docker args...]
             local name="$1" topics="$2" data_root="$3"; shift 3
             docker run -d --name "$name" --network container-smoke-net \
@@ -3315,25 +3321,24 @@ jobs:
           fi
           docker rm -f multi-topic-one-fixture >/dev/null 2>&1 || true
 
-          # 4. SWAPPED MOUNTS — the red arm (t/2307 criterion 6, Lead t/2307#14): the same two topics with the two packs' mounts
-          # exchanged. The site must still START — a startup failure would be the wrong failure mode — and the manifest arm must flip
-          # BY VALUE: each topic serves the OTHER pack's manifest (expect_lacks/expect_contains below). This is what proves run 2's
-          # value assertions discriminate: the values follow the mount, not the topic id. The taxonomy arm does NOT flip with the mount
-          # and cannot carry the red arm: observed live (dvo-swap, current source), every name under a non-default id answers 404
-          # TAXONOMY_FILE_NOT_FOUND whichever pack is mounted — taxonomy reads key on the SITE_TOPICS default, not on the mount
-          # (t/2875 family). Those lines are recorded via note_observed, never gated; the taxonomy red arm belongs to t/2875's acceptance.
+          # 4. SWAPPED MOUNTS — the red arm, now the t/2825 refusal (t/2938; TL decision t/2938#2): the same two topics with the two
+          # packs' mounts exchanged. The resolver refuses a topic whose root manifest names a DIFFERENT topic, so under the exchanged
+          # mounts BOTH /api/topic routes answer 503 topic_unavailable — the refusal IS the value evidence: the manifest follows the
+          # mount, not the topic id (t/2307 criterion 6). The container log must name BOTH cross pairs (tidal-power's address refuses
+          # with orchard-trade's name and back), which keeps a site that fails to start, or serves a manifest for another reason, from
+          # passing the arm. The taxonomy lines stay recorded-not-gated (t/2875 family; the taxonomy red arm belongs to t/2875's
+          # acceptance).
           swapped='{"default":"tidal-power","topics":[{"id":"tidal-power","dataRoot":"/topics/pack-b","stateRoot":"/tmp/state-sw-a","derived":"optional"},{"id":"orchard-trade","dataRoot":"/topics/pack-a","stateRoot":"/tmp/state-sw-b","anonymousReading":true,"derived":"optional"}]}'
           run_site multi-topic-swapped "$swapped" /topics/pack-b -e SITE_TOPICS_REQUIRED=true -v "$PWD/lib/topic/__fixtures__/two-pack:/topics:ro"
-          if wait_topic multi-topic-swapped /t/tidal-power/api/topic; then
-            # Startup succeeded — the red arm's failure mode must be VALUE, not startup. The default topic now reads through the
-            # process root at pack-b, so it serves orchard-trade's manifest; the non-default topic reads its own entry (pack-a)
-            # and serves tidal-power's manifest.
-            expect_lacks multi-topic-swapped /t/tidal-power/api/topic '"id":"tidal-power"'
-            expect_contains multi-topic-swapped /t/tidal-power/api/topic '"id":"orchard-trade"'
-            expect_lacks multi-topic-swapped /t/orchard-trade/api/topic '"id":"orchard-trade"'
-            expect_contains multi-topic-swapped /t/orchard-trade/api/topic '"id":"tidal-power"'
-            # Criterion 3's taxonomy arm, recorded not gated: under the swapped mount every name under the non-default id answers
-            # 404 whichever pack is mounted (t/2875 family). The manifest inversion above is the discriminating value evidence.
+          if wait_refused multi-topic-swapped /t/tidal-power/api/topic && wait_refused multi-topic-swapped /t/orchard-trade/api/topic; then
+            # Both routes answer the t/2825 refusal — the arm's failure mode is now the refusal itself, never a value flip.
+            expect multi-topic-swapped /t/tidal-power/api/topic 503
+            expect multi-topic-swapped /t/orchard-trade/api/topic 503
+            # The log must name BOTH cross pairs: that is the value evidence in refusal form (the manifest follows the mount).
+            expect_log multi-topic-swapped 'the manifest at the root of topic "tidal-power" names topic "orchard-trade"'
+            expect_log multi-topic-swapped 'the manifest at the root of topic "orchard-trade" names topic "tidal-power"'
+            # Criterion 3's taxonomy arm, recorded not gated (t/2875 family): under the refusal the taxonomy reads answer with the
+            # topic's refusal; whatever they answer belongs to t/2875's acceptance, not this arm.
             SWAPPED_COOKIE=$(docker exec multi-topic-swapped node -e "fetch('http://127.0.0.1:7863/api/auth/anonymous',{method:'POST'}).then(r=>console.log((r.headers.getSetCookie()||[]).map(c=>c.split(';')[0]).join('; ')))" 2>/dev/null | tail -n 1)
             note_observed multi-topic-swapped /t/orchard-trade/api/taxonomy/builder "$SWAPPED_COOKIE"
             note_observed multi-topic-swapped /t/orchard-trade/api/taxonomy/grower "$SWAPPED_COOKIE"
@@ -3343,7 +3348,7 @@ jobs:
             echo "::group::docker logs multi-topic-swapped (last 80 lines)"; docker logs multi-topic-swapped --tail 80 2>&1 || true; echo "::endgroup::"
             echo "multi-topic smoke FAILED (non-blocking, t/2180)" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "multi-topic smoke passed: one topic, two fixture topics (each serves its own pack by value), cross-pack taxonomy 404 under session for the NON-DEFAULT fixture only (the default-fixture line is not discriminating, t/2875), swapped-mount red arm fails on the manifest value not startup (criterion 6; the swapped mount's taxonomy arm is recorded, t/2875), unknown prefix 404 (non-blocking, t/2180, t/2307; criterion 4 not claimed — t/2875)" >> "$GITHUB_STEP_SUMMARY"
+            echo "multi-topic smoke passed: one topic, two fixture topics (each serves its own pack by value), cross-pack taxonomy 404 under session for the NON-DEFAULT fixture only (the default-fixture line is not discriminating, t/2875), swapped-mount arm expects the t/2825 refusal — 503 on both topics, container log names both cross pairs (criterion 6, t/2938; the swapped mount's taxonomy arm is recorded, t/2875), unknown prefix 404 (non-blocking, t/2180, t/2307; criterion 4 not claimed — t/2875)" >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$fail"
 

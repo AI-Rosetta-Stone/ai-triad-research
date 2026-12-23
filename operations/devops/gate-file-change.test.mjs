@@ -77,10 +77,19 @@ test('t/2815#8: the camp-literal baseline is a gate file (the t/543 boundary, wi
   const baseline = 'lib/eslint-rules/camp-literal-baseline.json';
   assert.equal(isGateFile(baseline), true, 'the baseline moves what the camp-literal check allows');
   assert.equal(CODE_UNDER_TEST.includes(baseline), false, 'never both protected and code under test');
-  // effect on routing and approval: a PR that changes the baseline is refused without a gate-change review; the runner test alone is not
+  // effect on routing and approval: a PR that changes the baseline is refused without a gate-change review
   const files = (paths) => ({ paths, expectedCount: paths.length, listedCount: paths.length });
   const withBaseline = gateFileChangeVerdict({ files: files([baseline, 'lib/eslint-rules/x.ts']), headSha: 'a'.repeat(40), override: null });
   assert.deepEqual([withBaseline.allow, withBaseline.reason, withBaseline.gateFiles], [false, 'gate_files_no_override', [baseline]]);
+});
+
+test('t/2935: the pre-push checks are a gate file (real classifier and verdict); the files beside them keep theirs', () => {
+  const hook = 'operations/devops/pre-push-checks.sh';
+  assert.equal(isGateFile(hook), true, 'it blocks a push on every agent machine and locates and runs a binary');
+  assert.equal(CODE_UNDER_TEST.includes(hook), false);
+  for (const p of ['operations/devops/pre-push-checks.md', 'operations/devops/pre-push-notes.sh', 'docs/pre-push-checks.sh']) assert.equal(isGateFile(p), false, p);
+  const v = gateFileChangeVerdict({ files: { paths: [hook], expectedCount: 1, listedCount: 1 }, headSha: 'a'.repeat(40), override: null });
+  assert.deepEqual([v.allow, v.reason, v.gateFiles], [false, 'gate_files_no_override', [hook]]);
 });
 
 test('every listed script exists (a deleted or renamed script must leave the list)', () => {
