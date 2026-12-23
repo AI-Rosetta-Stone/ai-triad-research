@@ -23,6 +23,8 @@ import type { InquiryRequest, InquiryResult } from '../../../lib/inquiry/index.j
 import type { NodeDeleteLogEntry } from './nodeDeleteLog.js';
 import type { RecountPolicyMembersResult } from '../../../lib/policy/registryRecount.js';
 import type { RefreshResult } from '../../../lib/electron-shared/modelDiscovery.js';
+import type { OpenTopicAnswer } from './openTopicTypes.js';
+import type { TopicPersonasAnswer } from './topicPersonasTypes.js';
 import type { SourceReference, SourceCardMeta } from '../../../lib/sourceIndex/types.js';
 
 // t/3532: mirrors bridge/types.ts's FetchRelevantNodesPayload/FetchClaimAttributionPayload/
@@ -45,7 +47,7 @@ interface FetchRelevantNodesPayload {
 }
 interface FetchClaimAttributionPayload {
   pov: string;
-  claims: { id: string; embedding?: number[]; attribution_embedding?: number[] }[];
+  claims: { id: string; embedding?: number[]; attribution_embedding?: number[]; steelman_of?: string }[];
   topN?: number;
 }
 interface ClaimAttributionResponse {
@@ -260,6 +262,14 @@ function buildElectronApi() {
 
   getFileDiff: (filePath: string): Promise<string> =>
     ipcRenderer.invoke('get-file-diff', filePath),
+
+  // t/3047: the open pack's public manifest and page-copy slots.
+  getOpenTopic: (): Promise<OpenTopicAnswer> =>
+    ipcRenderer.invoke('get-open-topic'),
+
+  // t/2751: the open pack's personas and wording.
+  getTopicPersonas: (): Promise<TopicPersonasAnswer> =>
+    ipcRenderer.invoke('get-topic-personas'),
 
   loadAIModels: (): Promise<unknown> =>
     ipcRenderer.invoke('load-ai-models'),

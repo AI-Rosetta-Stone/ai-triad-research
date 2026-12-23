@@ -27,6 +27,7 @@ const site = (reason: string): ClassRow => ({ class: 'site', reason });
  */
 export const EXACT_ROUTE_ROWS: Readonly<Record<string, ClassRow>> = Object.freeze({
   'GET /api/config/client': topic('answers with the request topic id (t/2303)'),
+  'GET /api/topic/personas': topic('the request topic personas and wording slots, the persona files read through its own backend (t/2750)'),
   'GET /api/topic/page-copy': topic('the request topic page-copy wording slots, read through ctx.topic.forRequest() (t/2868)'),
   'GET /api/topic': topic('answers the request topic manifest, read through ctx.topic.forRequest() (t/2603)'),
   'GET /api/data/available': topic('whether the request topic has taxonomy data, read through its own backend (t/2170 B2 group 1)'),

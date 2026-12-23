@@ -20,7 +20,9 @@ function Show-TaxonomyEditor {
         Before launching, the local data repository (and, in dev mode, the code
         repository) is synced with GitHub via a fast-forward-only pull. If GitHub
         is unreachable or local history has diverged, a warning is shown and the
-        launch proceeds with the local copy.
+        launch proceeds with the local copy. A guarded checkout (the main checkout
+        with a reference-transaction hook) is not pulled: it is fetched, and you
+        are told how far behind it is.
 
         In dev mode the app is rebuilt from source on every launch (npm run dev),
         and Node dependencies are reinstalled automatically when pnpm-lock.yaml no

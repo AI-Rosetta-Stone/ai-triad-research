@@ -196,7 +196,7 @@ import type { ClaimTaxonomyAttribution as _ClaimTaxonomyAttribution } from '@lib
 export interface FetchClaimAttributionPayload {
   /** Speaker POV file key: accelerationist | safetyist | skeptic. */
   pov: string;
-  claims: { id: string; embedding?: number[]; attribution_embedding?: number[] }[];
+  claims: { id: string; embedding?: number[]; attribution_embedding?: number[]; steelman_of?: string }[];
   topN?: number;
 }
 

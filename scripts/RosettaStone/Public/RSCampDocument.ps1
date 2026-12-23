@@ -25,8 +25,7 @@ function Get-RSCampDocumentRelativePath {
         throw (New-RSActionableError -Goal 'Find a camp document' -Problem "The topic '$($Fact.TopicId)' names no file for the bucket '$Bucket'." -Location $Location `
                 -NextSteps @("Pass one of the manifest's camp keys, or 'situations' when the manifest has a situations file"))
     }
-    $Taxonomy = $Manifest['topic']
-    $Dir = if ($Taxonomy.Contains('taxonomyDir')) { [string]$Taxonomy['taxonomyDir'] } else { 'taxonomy' }
+    $Dir = Get-RSTaxonomyRelativeDir -Manifest $Manifest
     ('{0}/{1}' -f $Dir.Replace('\', '/').TrimEnd('/'), $File) -replace '^\./', ''
 }
 

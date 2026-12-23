@@ -703,6 +703,12 @@ No evidence pointer behind any value; n = 0. `targeted_claims_max_chars` is a so
 
 Corrections and limits. Defect D as first stated in the t/2841 review was overstated: about two thirds of the old arm's weights sit on labelled nodes and copy the shown value 99% (285/288); the defect is weights on nodes that show none (t/2904#12). The `[Speculative, confidence: ...]` label form is untested, not passed: n = 0 grounded cases in the replay (t/2904#21, #22). The opening-statement brief still carries the pre-D paragraph and is unmeasured. The t/2853 plan cut (#8300, items 1 to 3) and the vocabulary-bullet removal have no effect size; watch plan-stage parse failures and voice-differentiation signals. Runs before and after each `behaviour_revision` move (#8297, #8300) are not pooled.
 
+## 27. Early plan score (`lookahead.plan`; t/3056, t/3057)
+
+`lib/debate/planLookahead.ts`: the PLAN stage's claims scored by `evaluateLookahead`, on the same pre-turn network and with the same threshold as the Lookahead score of the written statement. Claim strengths are the planner's own ratings. Recorded only; nothing acts on it.
+
+**Provenance: stipulated.** Self-rated strengths, no validation; n = 0. Evidence pointer when it exists: t/3057.
+
 ## Maintenance
 
 - Every PR adding or modifying a metric, threshold, weight, or lexicon must state its provenance class and update this register in the same PR (CL review checklist item).

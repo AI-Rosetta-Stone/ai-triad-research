@@ -73,6 +73,13 @@ export function getBehaviourFiles(): string[] {
     path.join(debateDir, 'policyRanker.ts'),
     path.join(debateDir, 'taxonomyContext.ts'),
     path.join(debateDir, 'debateEngine', 'modelResolution.ts'),
+    // t/2821 (t/2821#3): prompt sources sent to a model that the list missed, and the moderator (t/2754#7). The research brief and plans are
+    // text a person copies to an outside tool, not a model input, so they stay out.
+    path.join(debateDir, 'argumentNetwork', 'prompts.ts'),
+    path.join(debateDir, 'documentAnalysis.ts'),
+    path.join(debateDir, 'turnValidator', 'repair.ts'),
+    path.join(debateDir, 'topicCritique.ts'),
+    path.join(debateDir, 'moderator.ts'),
     // Cross-package: taxonomy-editor model config (debate engine reads this at runtime).
     // NOTE: CI must include this path in the debate: paths filter so the staleness test
     // runs when only modelConfig.ts changes (see ci.yml debate: paths).

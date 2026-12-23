@@ -25,3 +25,4 @@ export * from './calibrationLogger/io.js';
 export * from './calibrationLogger/replicationGate.js';
 export * from './calibrationLogger/coverage.js';
 export * from './calibrationLogger/history.js';
+export { topicRevisionFor } from './personaResolverNode.js'; // t/2821: the third argument of appendCalibrationLog

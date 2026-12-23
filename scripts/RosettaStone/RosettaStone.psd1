@@ -19,6 +19,8 @@
         'Read-RSCampRecord'
         'Resolve-RSTopicContext'
         'Save-RSCampDocument'
+        'Save-RSProposalFile'
+        'Set-RSProposalDecision'
         'Test-RSTaxonomyDir'
         'Test-RSTopicManifest'
         'Update-RSTaxEmbeddings'
