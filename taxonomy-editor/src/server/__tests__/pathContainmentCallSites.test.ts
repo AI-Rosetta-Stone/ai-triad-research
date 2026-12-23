@@ -101,7 +101,7 @@ describe('2. every declared route param is guarded by invalidRouteParam', () => 
 /** Every file that calls `assertSafeId(` and how many times (comment mentions included, so this is an upper bound). A file or a count above the table fails: add the call site here ON PURPOSE, after checking its first argument is a validated id and never a path. */
 const ASSERT_SAFE_ID_SITES: Record<string, number> = {
   // t/2446: community.ts's 6 calls moved verbatim by its split: communityRead 2, communityRemoval 1, communityRename 1, communitySubmissions 2.
-  'chatShareStore.ts': 2, 'community/communityGlossary.ts': 1, 'community/communityGlossaryApplyDeps.ts': 2, 'community/communityGlossaryApplyRun.ts': 1,
+  'chatShareStore.ts': 2, 'community/communityDiagnosticsStore.ts': 2, 'community/communityGlossary.ts': 1, 'community/communityGlossaryApplyDeps.ts': 2, 'community/communityGlossaryApplyRun.ts': 1,
   'community/communityGlossaryWrite.ts': 3, 'community/communityLeadImage.ts': 1, 'community/communityOpedShares.ts': 3, 'community/communityPublicAdditionsApply.ts': 2,
   'community/communityRead.ts': 2, 'community/communityRemoval.ts': 1, 'community/communityRename.ts': 1, 'community/communityReshare.ts': 2,
   'community/communitySubmissions.ts': 2, 'community/duplicateSubmission.ts': 1, 'debateShareStore.ts': 2, 'storage/briefExportJobStore.ts': 3, 'storage/briefExportStore.ts': 4,
