@@ -34,6 +34,16 @@ describe('scrubString (t/3051#8)', () => {
     expect(out.endsWith(' after text')).toBe(true);
   });
 
+  it.each(SECRETS)('removes a %s key that follows an escaped newline or tab', (_name, secret) => {
+    for (const escape of ['\\n', '\\t', '\\r']) expect(scrubbed(`{"k":"line${escape}${secret}"}`)).not.toContain(secret);
+  });
+
+  it('redacts a spaced user name that ends the path, and keeps the sentence after it', () => {
+    expect(scrubbed('in C:\\Users\\Jane Doe')).toBe('in C:\\Users\\<user>');
+    expect(scrubbed('in /home/Jane Van Doe. Next')).toBe('in /home/<user>. Next');
+    expect(scrubbed('C:/Users/jane and more')).toBe('C:/Users/<user> and more');
+  });
+
   it('redacts an unterminated private key to the end', () => {
     const out = scrubbed(['x -----BEGIN ', 'PRIVATE KEY-----\n', a(60)].join(''));
     expect(out).toBe('x <redacted-key>');

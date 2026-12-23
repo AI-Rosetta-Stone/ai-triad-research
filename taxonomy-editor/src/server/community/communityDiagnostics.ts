@@ -29,24 +29,25 @@ export const DIAGNOSTIC_OVERVIEW_FIELDS: ReadonlySet<string> = new Set([
 /** Deeper input than this is replaced by null, so a crafted submission can't overflow the walker. */
 const MAX_DEPTH = 64;
 
-/** Every quantifier is bounded or cannot restart inside its own match, so each pass is linear (t/3051#8.A). */
+/** A key may start right after a `\n`, `\r` or `\t` still escaped in JSON text: that letter is not part of a word (t/3051, Security).
+ *  Every quantifier is bounded or cannot restart inside its own match, so each pass is linear (t/3051#8.A). */
 const SCRUBS: readonly (readonly [RegExp, string])[] = [
   // A private key with no END line is redacted to the next BEGIN or the end of the string.
   [/-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----(?:(?!-----BEGIN)[\s\S])*?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|(?=-----BEGIN)|$)/g, '<redacted-key>'],
-  [/(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '<redacted-key>'],
-  [/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}/g, '<redacted-key>'],
-  [/(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{30,}/g, '<redacted-key>'],
-  [/(?<![A-Za-z0-9])AQ\.[A-Za-z0-9_-]{20,}/g, '<redacted-key>'],
-  [/(?<![A-Za-z0-9])(?:gsk_|xai-)[A-Za-z0-9_-]{20,}/g, '<redacted-key>'],
-  [/(?<![A-Za-z0-9])tvly-[A-Za-z0-9_-]{16,}/g, '<redacted-key>'],
-  [/(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, '<redacted-key>'],
-  [/(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}/g, '<redacted-key>'],
-  [/(?<![A-Za-z0-9])Bearer\s{1,8}[A-Za-z0-9._~+/=-]{20,}/g, 'Bearer <redacted-key>'],
+  [/(?<!(?<!\\)[A-Za-z0-9_-])eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '<redacted-key>'],
+  [/(?<!(?<!\\)[A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}/g, '<redacted-key>'],
+  [/(?<!(?<!\\)[A-Za-z0-9])AIza[0-9A-Za-z_-]{30,}/g, '<redacted-key>'],
+  [/(?<!(?<!\\)[A-Za-z0-9])AQ\.[A-Za-z0-9_-]{20,}/g, '<redacted-key>'],
+  [/(?<!(?<!\\)[A-Za-z0-9])(?:gsk_|xai-)[A-Za-z0-9_-]{20,}/g, '<redacted-key>'],
+  [/(?<!(?<!\\)[A-Za-z0-9])tvly-[A-Za-z0-9_-]{16,}/g, '<redacted-key>'],
+  [/(?<!(?<!\\)[A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, '<redacted-key>'],
+  [/(?<!(?<!\\)[A-Za-z0-9])AKIA[0-9A-Z]{16}/g, '<redacted-key>'],
+  [/(?<!(?<!\\)[A-Za-z0-9])Bearer\s{1,8}[A-Za-z0-9._~+/=-]{20,}/g, 'Bearer <redacted-key>'],
   [/(?<=:\/\/)[^\s/?#@"'<>]{1,512}@/g, '<redacted>@'],
   [/([?&]sig=)[^&\s"'<>]+/g, '$1<redacted-key>'],
   [/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}/g, '<email>'],
   // The user name in a home-directory path. A name with spaces is taken whole when a separator follows it.
-  [/([A-Za-z]:\\+[Uu]sers\\+|\/(?:Users|home)\/)(?:[^\\/\r\n"'<>|:]{1,64}(?=[\\/])|[^\\/\s"'<>|:,;)\]]{1,64})/g, '$1<user>'],
+  [/([A-Za-z]:\\+[Uu]sers\\+|\/(?:Users|home)\/)(?:[^\\/\r\n"'<>|:]{1,64}(?=[\\/])|[^\\/\s"'<>|:,;)\]]{1,64}(?: [A-ZÀ-Þ][^\\/\s"'<>|:,;.)\]]{0,30}){0,2})/g, '$1<user>'],
 ];
 
 export type DiagnosticsStatus = 'published' | 'not_published' | 'over_cap';
