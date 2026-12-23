@@ -679,6 +679,8 @@ exit 0
         Get-ChildItem -LiteralPath $usrBin -File | Where-Object Name -ne 'cygpath.exe' | Copy-Item -Destination "$root/usr/bin"
         Copy-Item (Join-Path $gitRoot 'etc/fstab') "$root/etc"
         [IO.File]::WriteAllText("$root/usr/bin/cygpath", "#!/bin/sh`necho `"`$STUB_SYSDIR`"`n")
+        # the private runtime's own tools come first: the caller's PATH may hold no sed, or Windows' own timeout.exe (TL review of #8341)
+        $hookPath = ("$root/usr/bin" -replace '/', '\') + $script:Sep + (Get-PathWithout 'pwsh')
         # a new repo per run: a repo the hook already passed once is not tested again (delta run)
         $newRepo = { $r = New-ScratchRepo; New-Item -ItemType Directory -Path "$r/rel" | Out-Null; $r }
         $sysDir = New-TempDir 't2656-sys'
@@ -707,7 +709,7 @@ exit 0
                 $text = & $reg $c.Line ($c.RegExit ?? 0)
                 [IO.File]::WriteAllText("$sysDir/reg.exe", $text)
                 [IO.File]::WriteAllText("$repo/rel/reg.exe", $text)
-                $res = Invoke-Checks $repo (Get-PathWithout 'pwsh') @{ STUB_SYSDIR = ($c.SysDir ?? $sys); AITRIAD_TEST_LOG = (Join-Path $root 'log.txt') }
+                $res = Invoke-Checks $repo $hookPath @{ STUB_SYSDIR = ($c.SysDir ?? $sys); AITRIAD_TEST_LOG = (Join-Path $root 'log.txt') }
                 if ($c.Accept) {
                     $res.Out | Should -Match 'discovered PowerShell 7 at' -Because "$($c.Name): $($res.Out)"
                     $res.Code | Should -Be 0 -Because $c.Name
@@ -720,11 +722,11 @@ exit 0
             [IO.File]::WriteAllText("$pf/PowerShell/7/pwsh.exe", "#!/bin/sh`necho 7`n")
             [IO.File]::WriteAllText("$sysDir/reg.exe", (& $reg $good))
             $repo = & $newRepo
-            $zero = Invoke-Checks $repo (Get-PathWithout 'pwsh') @{ STUB_SYSDIR = $sys; AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT = '0'; AITRIAD_TEST_LOG = (Join-Path $root 'log.txt') }
+            $zero = Invoke-Checks $repo $hookPath @{ STUB_SYSDIR = $sys; AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT = '0'; AITRIAD_TEST_LOG = (Join-Path $root 'log.txt') }
             $zero.Out | Should -Match "AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT='0' is not a positive integer; using 20s"
             # non-Windows: bash keeps an inherited OSTYPE, so the hook takes its other arm with the same good answers
             $repo = & $newRepo
-            $other = Invoke-Checks $repo (Get-PathWithout 'pwsh') @{ STUB_SYSDIR = $sys; OSTYPE = 'linux-gnu'; AITRIAD_TEST_LOG = (Join-Path $root 'log.txt') }
+            $other = Invoke-Checks $repo $hookPath @{ STUB_SYSDIR = $sys; OSTYPE = 'linux-gnu'; AITRIAD_TEST_LOG = (Join-Path $root 'log.txt') }
             $other.Out | Should -Not -Match 't/2656' -Because $other.Out
             $other.Code | Should -Be 1 -Because $other.Out
         } finally { $script:Sh = $realSh }
