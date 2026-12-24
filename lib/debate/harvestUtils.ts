@@ -9,7 +9,7 @@
 import type { DebateSession, TranscriptEntry } from './types.js';
 import { nodePovFromIdIn } from './nodeIdUtils.js';
 import type { CampSlice } from './campSlice.js';
-import type { WordedTopic } from './topicWording.js';
+import { warnSlotFallback, type WordedTopic } from './topicWording.js';
 import { BUILTIN_AI_MANIFEST } from '../topic/builtinAi.js';
 import type { Verbatim } from '../sourceIndex/types.js';
 import { verbatimSpans } from '../sourceIndex/verbatim.js';
@@ -293,7 +293,7 @@ export function validateCondensedSteelman(
   condensed: string,
   originalStatement: string,
   attackerPov: string,
-  topic: Pick<CampSlice, 'id'> & Partial<Pick<WordedTopic, 'wording'>>,
+  topic: Pick<CampSlice, 'id'> & Partial<Pick<WordedTopic, 'wording' | 'wordingSlots'>>,
 ): string[] {
   const warnings: string[] = [];
 
@@ -301,7 +301,9 @@ export function validateCondensedSteelman(
   if (condensed.length > 200) warnings.push(`Too long (${condensed.length} chars, max 200)`);
 
   const builtinVocab = topic.id === BUILTIN_AI_MANIFEST.topic.id ? AI_STEELMAN_VOCABULARY[attackerPov] ?? [] : undefined;
-  const vocab = topic.wording?.('steelmanVocabulary')?.[attackerPov] ?? builtinVocab;
+  const packVocab = topic.wording?.('steelmanVocabulary')?.[attackerPov];
+  if (packVocab === undefined && builtinVocab) warnSlotFallback(topic, 'steelmanVocabulary');
+  const vocab = packVocab ?? builtinVocab;
   if (vocab) {
     const matches = vocab.filter(v => condensed.toLowerCase().includes(v.toLowerCase()));
     if (matches.length === 0) {
