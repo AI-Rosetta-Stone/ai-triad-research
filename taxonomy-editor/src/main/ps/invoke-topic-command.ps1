@@ -92,13 +92,18 @@ finally {
     # Anything the command started and left running would hold the app's pipes, and the key in its environment.
     # Windows is asked for this process's children alone: .Parent on every process takes seconds. It reuses ids, so a
     # child must also be newer than this process.
-    $Started = (Get-Process -Id $PID).StartTime
-    $Children = if ($IsWindows) {
-        Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId=$PID" |
-            Where-Object { $_.Name -ne 'conhost.exe' -and $_.CreationDate -ge $Started } |
-            ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction Ignore }
+    # A look-up that fails must not turn a finished step into one with no result: the app ends what is left after 3 s.
+    $Children = @()
+    try {
+        $Started = (Get-Process -Id $PID).StartTime
+        $Children = if ($IsWindows) {
+            Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId=$PID" |
+                Where-Object { $_.Name -ne 'conhost.exe' -and $_.CreationDate -ge $Started } |
+                ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction Ignore }
+        }
+        else { Get-Process | Where-Object { $_.Parent -and $_.Parent.Id -eq $PID -and $_.StartTime -ge $Started } }
     }
-    else { Get-Process | Where-Object { $_.Parent -and $_.Parent.Id -eq $PID -and $_.StartTime -ge $Started } }
+    catch { [Console]::Error.WriteLine("invoke-topic-command: the processes the command started could not be listed: $($_.Exception.Message)") }
     foreach ($Left in @($Children)) {
         try { $Left.Kill($true) }
         catch { [Console]::Error.WriteLine("invoke-topic-command: a process the command started could not be ended: $($_.Exception.Message)") }

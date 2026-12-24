@@ -25,11 +25,14 @@ const SECRET = 'sk-test-0123456789abcdefghij';
 
 // The stand-in commands. Each does one thing a test needs to see.
 const MODULE = String.raw`
+# A look-up the script's clean-up makes, failing on request.
+function Get-CimInstance { if ($global:BreakLookup) { throw 'the management service is down' }; CimCmdlets\Get-CimInstance @args }
+function Get-Process { if ($global:BreakLookup) { throw 'the process list is unavailable' }; Microsoft.PowerShell.Management\Get-Process @args }
 function Use-TopicPack { param([string]$Path) $env:AI_TRIAD_DATA_ROOT = $Path; $global:Opened = $Path; [pscustomobject]@{ Path = $Path } }
 function Get-TopicStatus {
   [pscustomobject]@{ opened = $global:Opened; keys = @(Get-ChildItem env: | Where-Object Name -match 'KEY|TOKEN' | ForEach-Object Name); cwd = (Get-Location).Path }
 }
-function Set-TopicIssue { param([string]$Issue, [string]$TopicId, [string]$DomainPhrase, [string[]]$Tension) [pscustomobject]@{ issue = $Issue; type = $Issue.GetType().Name; tension = @($Tension) } }
+function Set-TopicIssue { param([string]$Issue, [string]$TopicId, [string]$DomainPhrase, [string[]]$Tension) if ($Issue -eq 'break the look-up') { $global:BreakLookup = $true }; [pscustomobject]@{ issue = $Issue; type = $Issue.GetType().Name; tension = @($Tension) } }
 function Get-TopicCoverage { [Console]::Out.WriteLine('##result {"command":"Get-TopicCoverage","status":"Completed","calls":0,"costUsd":0,"done":[],"remaining":[]}'); 'x' }
 function Test-TopicPack { exit 3 }
 function Find-TopicSubtopic {
@@ -230,6 +233,11 @@ describe('the real setup runner', { timeout: 60_000 }, () => {
     const result = await one.run(request('Find-TopicCamp'), () => { expect(() => cancel.abort()).not.toThrow(); one.dispose(); }, cancel.signal);
     spy.mockRestore();
     expect(result.error?.problem).toContain('What it cost is not known.');
+  });
+
+  it('keeps a finished step\'s result when the clean-up cannot list processes', async () => {
+    const result = await run('Set-TopicIssue', { Issue: 'break the look-up' });
+    expect(result).toMatchObject({ status: 'Completed', result: { issue: 'break the look-up' } });
   });
 
   it('reads the progress file from the open pack', async () => {
