@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Optional
 
 from data_tree_guard import assert_clean_data_tree  # t/2902
+from camp_args import SITUATIONS_KEY, add_camp_options, read_camp_options, require_configured  # t/2766
 
 import numpy as np
 
@@ -91,6 +92,15 @@ def _load_conflicts():
         return []
 
 
+CAMP_FILES = None  # camp key -> taxonomy file name (t/2766)
+SITUATIONS_FILE = None
+
+
+def configure(camp_files: dict, situations_file: str) -> None:
+    global CAMP_FILES, SITUATIONS_FILE
+    CAMP_FILES, SITUATIONS_FILE = dict(camp_files), situations_file
+
+
 def _load_taxonomy_embeddings():
     """Load pre-computed taxonomy node embeddings from embeddings.json.
 
@@ -104,8 +114,9 @@ def _load_taxonomy_embeddings():
 
     # Also load node labels/descriptions from POV files
     meta = {}
-    for pov_name in ("accelerationist", "safetyist", "skeptic", "situations"):
-        pov_path = TAXONOMY_DIR / f"{pov_name}.json"
+    files = {**require_configured(CAMP_FILES, "consolidate_conflicts"), SITUATIONS_KEY: SITUATIONS_FILE}
+    for pov_name, file_name in files.items():
+        pov_path = TAXONOMY_DIR / file_name
         if not pov_path.exists():
             continue
         pov_data = json.loads(pov_path.read_text(encoding="utf-8"))
@@ -588,7 +599,9 @@ def main():
                         help="Output directory (default: ai-triad-data/conflicts-consolidated/)")
     parser.add_argument("--skip-nli", action="store_true",
                         help="Skip NLI attack type classification (faster)")
+    add_camp_options(parser, "camp_file", "situations_file")
     args = parser.parse_args()
+    configure(*read_camp_options(parser, args, "camp_file", "situations_file"))
 
     if args.replace and not args.write:
         parser.error("--replace requires --write")

@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Optional
 
 from data_tree_guard import assert_clean_data_tree  # t/2902
+from camp_args import SITUATIONS_KEY, add_camp_options, read_camp_options, require_configured  # t/2766
 
 import numpy as np
 
@@ -55,6 +56,18 @@ CONFLICTS_DIR: Optional[Path] = None
 TAXONOMY_DIR: Optional[Path] = None
 
 
+CAMP_FILES = None  # camp key -> taxonomy file name (t/2766)
+CAMP_PREFIXES = None  # camp key -> id prefix, without the hyphen
+SITUATIONS_FILE = None
+SITUATIONS_PREFIX = None
+
+
+def configure(camp_files: dict, camp_prefixes: dict, situations_file: str, situations_prefix: str) -> None:
+    global CAMP_FILES, CAMP_PREFIXES, SITUATIONS_FILE, SITUATIONS_PREFIX
+    CAMP_FILES, CAMP_PREFIXES = dict(camp_files), dict(camp_prefixes)
+    SITUATIONS_FILE, SITUATIONS_PREFIX = situations_file, situations_prefix
+
+
 def _log(msg):
     print(msg, file=sys.stderr)
 
@@ -62,8 +75,9 @@ def _log(msg):
 def _load_taxonomy_nodes():
     """Load taxonomy node metadata for POV classification."""
     meta = {}
-    for pov_name in ("accelerationist", "safetyist", "skeptic", "situations"):
-        pov_path = TAXONOMY_DIR / f"{pov_name}.json"
+    files = {**require_configured(CAMP_FILES, "enrich_conflicts_qbaf"), SITUATIONS_KEY: SITUATIONS_FILE}
+    for pov_name, file_name in files.items():
+        pov_path = TAXONOMY_DIR / file_name
         if not pov_path.exists():
             continue
         pov_data = json.loads(pov_path.read_text(encoding="utf-8"))
@@ -92,15 +106,11 @@ def _infer_pov(instance, linked_nodes, node_meta):
         return max(pov_votes, key=pov_votes.get)
 
     # Fallback: infer from node ID prefix in linked nodes
+    prefixes = {**require_configured(CAMP_PREFIXES, "enrich_conflicts_qbaf"), SITUATIONS_KEY: SITUATIONS_PREFIX}
     for nid in linked_nodes:
-        if nid.startswith("acc-"):
-            return "accelerationist"
-        elif nid.startswith("saf-"):
-            return "safetyist"
-        elif nid.startswith("skp-"):
-            return "skeptic"
-        elif nid.startswith("sit-"):
-            return "situations"
+        for key, prefix in prefixes.items():
+            if nid.startswith(prefix + "-"):
+                return key
 
     return "situations"  # default
 
@@ -451,12 +461,7 @@ def enrich_conflict(conflict, node_meta, extra_edges=None):
         })
 
         # Map POV names to schema enum
-        pov_map = {
-            "accelerationist": "accelerationist",
-            "safetyist": "safetyist",
-            "skeptic": "skeptic",
-            "situations": "situations",
-        }
+        pov_map = {key: key for key in [*require_configured(CAMP_PREFIXES, "enrich_conflicts_qbaf"), SITUATIONS_KEY]}
 
         node_out: dict = {
             "id": node_id,
@@ -856,7 +861,9 @@ def main():
     parser.add_argument("--semantic-dedup-threshold", type=float, default=0.93,
                         help="Cosine >= this drops a same-doc pair as a duplicate extraction (CL gate, t/3336#7). "
                              "Only used with --semantic-include-samedoc.")
+    add_camp_options(parser, "camp_file", "camp_prefix", "situations_file", "situations_prefix")
     args = parser.parse_args()
+    configure(*read_camp_options(parser, args, "camp_file", "camp_prefix", "situations_file", "situations_prefix"))
 
     _log("=" * 60)
     _log("QBAF Enrichment Pipeline")

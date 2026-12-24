@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Optional
 
 from data_tree_guard import assert_clean_data_tree  # t/2902
+from camp_args import SITUATIONS_KEY, add_camp_options, read_camp_options, require_configured  # t/2766
 
 import numpy as np
 
@@ -78,20 +79,27 @@ def load_taxonomy_ids(tax_dir: Path) -> set:
     return ids
 
 
+CAMP_PREFIXES = None  # camp key -> id prefix, without the hyphen (t/2766)
+SITUATIONS_PREFIX = None
+
+
+def configure(camp_prefixes: dict, situations_prefix: str) -> None:
+    global CAMP_PREFIXES, SITUATIONS_PREFIX
+    CAMP_PREFIXES, SITUATIONS_PREFIX = dict(camp_prefixes), situations_prefix
+
+
 def node_pov_from_id(nid: str) -> str:
-    if nid.startswith("acc-"):
-        return "accelerationist"
-    if nid.startswith("saf-"):
-        return "safetyist"
-    if nid.startswith("skp-"):
-        return "skeptic"
-    if nid.startswith("sit-") or nid.startswith("cc-"):
-        return "situations"
+    for key, prefix in require_configured(CAMP_PREFIXES, "backfill_taxonomy_mappings").items():
+        if nid.startswith(prefix + "-"):
+            return key
+    if nid.startswith(SITUATIONS_PREFIX + "-"):
+        return SITUATIONS_KEY
     return "unknown"
 
 
 def pov_prefix(pov: str) -> str:
-    return {"accelerationist": "acc-", "safetyist": "saf-", "skeptic": "skp-"}.get(pov, "")
+    prefix = require_configured(CAMP_PREFIXES, "backfill_taxonomy_mappings").get(pov)
+    return prefix + "-" if prefix else ""
 
 
 def encode_texts(texts: list[str], model=None) -> np.ndarray:
@@ -160,7 +168,9 @@ def main():
                         help="Also re-evaluate existing mappings for better matches")
     parser.add_argument("--re-evaluate-margin", type=float, default=0.08,
                         help="Minimum improvement to reassign an existing mapping (default: 0.08)")
+    add_camp_options(parser, "camp_prefix", "situations_prefix")
     args = parser.parse_args()
+    configure(*read_camp_options(parser, args, "camp_prefix", "situations_prefix"))
 
     tax_dir, summ_dir = resolve_paths()
 

@@ -19,6 +19,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import enrich_conflicts_qbaf as eq  # noqa: E402
 
+# t/2766: the script names no camp; main() configures it from the --camp-* options.
+eq.configure({"north": "north.json", "south": "south.json"}, {"north": "nth", "south": "sth"}, "situations.json", "sit")
+
 
 def _finalize(strengths):
     """Run _finalize_qbaf over two instances with the given computed strengths."""
