@@ -8,6 +8,7 @@ import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDebateFiles, writeHeldFile } from '../debateFiles.js';
+import { createDesktopLeadImageStore } from '../leadImageStore.js';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 vi.mock('../../../../lib/debate/lockHolder.js', () => ({ recordLockHolder: () => 'MsMpEng.exe (pid 1)' }));
@@ -40,6 +41,12 @@ describe('debate files (t/3217)', () => {
     expect(() => writeHeldFile(files, path.join(debates, 'debate-a.json'), 'new')).toThrow(/link/);
     expect(() => files.remove(path.join(debates, 'debate-a.json'))).toThrow(/link/);
     expect(fs.readFileSync(path.join(outside, 'debate-a.json'), 'utf-8')).toBe('{}');
+  });
+
+  it('does not read a lead image through a debates folder that links out', async () => {
+    guardedFs(outside).writeFileSync(path.join(outside, 'debate-a.lead.png'), 'x');
+    fs.symlinkSync(outside, debates, 'junction');
+    await expect(createDesktopLeadImageStore(debates).read('debate-a.lead.png', 100)).rejects.toThrow(/outside the topic folder/);
   });
 
   it('writes, and removes an earlier failed save copy', () => {

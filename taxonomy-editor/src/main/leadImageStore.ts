@@ -13,6 +13,7 @@ import fs from 'fs';
 import path from 'path';
 
 import { ActionableError } from '../../../lib/debate/errors.js';
+import { createDebateFiles } from './debateFiles.js';
 import { assertStorableLeadImage } from '../../../lib/debate/leadImagePick.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 
@@ -71,6 +72,7 @@ export function createDesktopLeadImageStore(debatesDir: string): DesktopLeadImag
       const file = path.join(debatesDir, blobKey);
       // Open ONCE and judge the open handle (fstat), not the path: no check-then-use gap between the checks and the read (CodeQL js/file-system-race).
       // O_NOFOLLOW refuses a link at the last component where the platform has it; elsewhere the lstat and real-path checks after the open refuse it.
+      createDebateFiles(debatesDir).realPath(file); // t/3217: throws when the debates folder itself is a link out of the data root
       const fd = openPlainForRead(file, blobKey);
       if (fd === null) return null; // no such file
       try {
@@ -120,14 +122,7 @@ export function createDesktopLeadImageWriter(debatesDir: string): DesktopLeadIma
       if (existing && (existing.isSymbolicLink() || !existing.isFile())) {
         refuse(`"${blobKey}" exists and is not a plain file (a link, junction or folder is refused)`, ['Remove it, then retry'], 'write');
       }
-      fs.mkdirSync(debatesDir, { recursive: true });
-      const tmp = `${file}.${process.pid}.tmp`;
-      try {
-        fs.writeFileSync(tmp, bytes, { flag: 'wx' });
-        fs.renameSync(tmp, file);
-      } finally {
-        fs.rmSync(tmp, { force: true }); // gone after a rename; removes a leftover after a failure
-      }
+      createDebateFiles(debatesDir).write(file, bytes, fs.renameSync); // t/3217: temp file + rename, and no link anywhere on the way
     },
   };
 }
