@@ -10,6 +10,7 @@ import { usableTitle } from './docTitlesFromSourcesIndex.js';
 import type { SourceEvidenceIndex, DocMetaMap } from './evidenceFromSummaries.js';
 import { isBuiltinTopic } from './seatInfo.js';
 import { packFile } from './runDataRoot.js';
+import { listSourceFolders, readSourceFile } from './sourceFiles.js';
 import type { TopicContext } from '../topic/browser.js';
 
 /** Whose data to read (t/3138). Absent means the built-in AI topic. */
@@ -111,19 +112,18 @@ function resolveSourcesRoot(root: string): string | null {
 
 function loadDocMetadataMap(sourcesRoot: string): DocMetaMap | undefined {
   const metaMap: Record<string, { title: string; resolved_url?: string; provenance_label?: string }> = {};
-  for (const entry of fs.readdirSync(sourcesRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const metaPath = path.join(sourcesRoot, entry.name, 'metadata.json');
-    if (!fs.existsSync(metaPath)) continue;
-    const docMeta = loadSingleDocMeta(metaPath, entry.name);
-    if (docMeta) metaMap[entry.name] = docMeta;
+  for (const folder of listSourceFolders(sourcesRoot)) { // t/3283: the safe path, so a link cannot lead elsewhere
+    const metadata = readSourceFile(sourcesRoot, `${folder}/metadata.json`);
+    if (metadata === undefined) continue;
+    const docMeta = loadSingleDocMeta(metadata, folder);
+    if (docMeta) metaMap[folder] = docMeta;
   }
   return Object.keys(metaMap).length > 0 ? metaMap : undefined;
 }
 
-function loadSingleDocMeta(metaPath: string, docName: string): { title: string; resolved_url?: string; provenance_label?: string } | null {
+function loadSingleDocMeta(metadata: string, docName: string): { title: string; resolved_url?: string; provenance_label?: string } | null {
   try {
-    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    const meta = JSON.parse(metadata);
     // t/492: a title that is only an identifier counts as no title, the same rule the hosted mapping uses.
     const title = usableTitle(meta.title, docName);
     if (!title) return null;
@@ -138,7 +138,7 @@ function loadSingleDocMeta(metaPath: string, docName: string): { title: string; 
       type: 'state.error',
       component: 'debate-engine',
       level: 'warn',
-      message: `Skipping unreadable doc metadata for ${docName}: ${metaPath}`,
+      message: `Skipping unreadable doc metadata for ${docName}`,
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
     return null;

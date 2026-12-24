@@ -3,12 +3,13 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { retrieveEvidence, clearSourceIndex } from './evidenceRetriever.js';
 
-// ── Mock filesystem ──────────────────────────────────────
+// ── Sample sources, on disk ──────────────────────────────────────
 
-const MOCK_SOURCES_DIR = '/mock/sources';
+let MOCK_SOURCES_DIR: string;
 
 function mockSource(id: string, title: string, oneLiner: string, tags: string[], snapshot: string) {
   return { id, title, oneLiner, tags, snapshot };
@@ -38,60 +39,14 @@ const MOCK_SOURCES = [
   ),
 ];
 
-function setupMockFs() {
-  const originalReaddir = fs.readdirSync;
-  const originalReadFile = fs.readFileSync;
-  const originalExists = fs.existsSync;
-  const originalStat = fs.statSync;
-
-  vi.spyOn(fs, 'readdirSync').mockImplementation(((dir: string, opts?: unknown) => {
-    if (dir === MOCK_SOURCES_DIR) {
-      return MOCK_SOURCES.map(s => ({
-        name: s.id,
-        isDirectory: () => true,
-        isFile: () => false,
-      }));
-    }
-    return originalReaddir(dir, opts as fs.ObjectEncodingOptions & { withFileTypes: boolean; recursive?: boolean });
-  }) as typeof fs.readdirSync);
-
-  vi.spyOn(fs, 'readFileSync').mockImplementation(((filePath: string, encoding?: unknown) => {
-    const p = filePath as string;
-    for (const src of MOCK_SOURCES) {
-      if (p === path.join(MOCK_SOURCES_DIR, src.id, 'metadata.json')) {
-        return JSON.stringify({
-          id: src.id,
-          title: src.title,
-          one_liner: src.oneLiner,
-          topic_tags: src.tags,
-        });
-      }
-      if (p === path.join(MOCK_SOURCES_DIR, src.id, 'snapshot.md')) {
-        return src.snapshot;
-      }
-    }
-    return originalReadFile(filePath, encoding as BufferEncoding);
-  }) as typeof fs.readFileSync);
-
-  vi.spyOn(fs, 'existsSync').mockImplementation(((filePath: string) => {
-    const p = filePath as string;
-    if (p === MOCK_SOURCES_DIR) return true;
-    for (const src of MOCK_SOURCES) {
-      if (p === path.join(MOCK_SOURCES_DIR, src.id, 'metadata.json')) return true;
-      if (p === path.join(MOCK_SOURCES_DIR, src.id, 'snapshot.md')) return true;
-    }
-    return originalExists(p);
-  }) as typeof fs.existsSync);
-
-  vi.spyOn(fs, 'statSync').mockImplementation(((filePath: string) => {
-    const p = filePath as string;
-    for (const src of MOCK_SOURCES) {
-      if (p === path.join(MOCK_SOURCES_DIR, src.id, 'snapshot.md')) {
-        return { isDirectory: () => false, isFile: () => true } as fs.Stats;
-      }
-    }
-    return originalStat(p);
-  }) as typeof fs.statSync);
+function writeSources(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'retriever-'));
+  for (const src of MOCK_SOURCES) {
+    fs.mkdirSync(path.join(dir, src.id));
+    fs.writeFileSync(path.join(dir, src.id, 'metadata.json'), JSON.stringify({ id: src.id, title: src.title, one_liner: src.oneLiner, topic_tags: src.tags }));
+    fs.writeFileSync(path.join(dir, src.id, 'snapshot.md'), src.snapshot);
+  }
+  return dir;
 }
 
 // ── Tests ─────────────────────────────────────────────────
@@ -99,12 +54,13 @@ function setupMockFs() {
 describe('evidenceRetriever', () => {
   beforeEach(() => {
     clearSourceIndex();
-    setupMockFs();
+    MOCK_SOURCES_DIR = writeSources();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
     clearSourceIndex();
+    fs.rmSync(MOCK_SOURCES_DIR, { recursive: true, force: true });
   });
 
   it('retrieves relevant evidence for a matching claim', () => {
@@ -170,13 +126,11 @@ describe('evidenceRetriever', () => {
   });
 
   it('caches source index across calls', () => {
-    retrieveEvidence('test claim one', MOCK_SOURCES_DIR);
-    const readDirSpy = vi.mocked(fs.readdirSync);
-    const callCountAfterFirst = readDirSpy.mock.calls.length;
-    retrieveEvidence('test claim two', MOCK_SOURCES_DIR);
-    // readdirSync for the sources dir should not be called again
-    const newCalls = readDirSpy.mock.calls.slice(callCountAfterFirst);
-    const sourcesDirCalls = newCalls.filter(c => c[0] === MOCK_SOURCES_DIR);
-    expect(sourcesDirCalls.length).toBe(0);
+    const first = retrieveEvidence('AI regulation requires risk management frameworks', MOCK_SOURCES_DIR);
+    // The index is kept: a document added afterwards is not listed until the index is cleared.
+    fs.cpSync(path.join(MOCK_SOURCES_DIR, 'ai-regulation-2026'), path.join(MOCK_SOURCES_DIR, 'late-copy'), { recursive: true });
+    const spy = vi.spyOn(fs, 'readdirSync');
+    expect(retrieveEvidence('AI regulation requires risk management frameworks', MOCK_SOURCES_DIR)).toEqual(first);
+    expect(spy).not.toHaveBeenCalled();
   });
 });
