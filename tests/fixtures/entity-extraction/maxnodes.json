@@ -6,6 +6,10 @@
   ],
   "warnings": [
     "Invoke-EntityExtraction: organizations.json could not be loaded (\n  Goal:     Load organizations registry\n  Error:    organizations.json not found at <ROOT>/taxonomy/organizations.json\n  Location: Get-OrganizationsStore\n  Resolve:\n   1. Verify the data repo is present at ../ai-triad-data/\n   2. Check .aitriad.json or $env:AI_TRIAD_DATA_ROOT for override\n   3. Confirm taxonomy/Origin/organizations.json exists in the data repo); continuing without it, so proposals it would have linked may be minted as new entities.",
+    "Invoke-EntityExtraction: the topic's taxonomy file <ROOT>/taxonomy/accelerationist.json is missing, so proposals that match its node labels may be created as new entities. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder.",
+    "Invoke-EntityExtraction: the topic's taxonomy file <ROOT>/taxonomy/safetyist.json is missing, so proposals that match its node labels may be created as new entities. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder.",
+    "Invoke-EntityExtraction: the topic's taxonomy file <ROOT>/taxonomy/skeptic.json is missing, so proposals that match its node labels may be created as new entities. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder.",
+    "Invoke-EntityExtraction: the topic's taxonomy file <ROOT>/taxonomy/situations.json is missing, so proposals that match its node labels may be created as new entities. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder.",
     "Invoke-EntityExtraction: existing-entity candidate stage skipped (entity_embeddings.json not found); 1 minted proposal(s) were not compared with existing entities."
   ],
   "verbose": [

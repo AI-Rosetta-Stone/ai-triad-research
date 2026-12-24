@@ -6,6 +6,7 @@
   ],
   "warnings": [
     "Invoke-EntityExtraction: skeptic.json could not be loaded (Conversion from JSON failed with error: Unexpected end when reading token. Path 'nodes'.); continuing without it, so proposals it would have linked may be minted as new entities.",
+    "Invoke-EntityExtraction: the topic's taxonomy file <ROOT>/taxonomy/situations.json is missing, so proposals that match its node labels may be created as new entities. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder.",
     "Invoke-EntityExtraction: dictionary/standardized/broken.json could not be loaded (Conversion from JSON failed with error: Unexpected character encountered while parsing value: n. Path '', line 0, position 0.); continuing without it, so proposals it would have linked may be minted as new entities.",
     "Invoke-EntityExtraction: node-c: response has no 'org_mentions'; treating it as empty.",
     "ConvertFrom-TruncatableJson: node-k : response JSON was truncated (Conversion from JSON failed with error: Unterminated string. Expected delimiter: \". Path 'proposals[1].name', line 1, position 118.) — recovered the valid prefix via Repair-TruncatedJson; trailing partial item(s) dropped.",
