@@ -25,7 +25,7 @@ import { CommunityShareBanner } from '../shared/CommunityShareBanner';
 import { useGeminiOnboarding } from '../../hooks/useGeminiOnboarding';
 import { useTierInfo, isFreeTier } from '../../hooks/useTierInfo';
 import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
-import { CampGlyph, povToCamp } from '../shared/CampGlyph';
+import { CampGlyph, useSpeakerCamp } from '../shared/CampGlyph';
 import { SpeakerIdentity } from '../shared/SpeakerIdentity';
 import { EmptyState } from '../shared/EmptyState';
 import { ThinkingIndicator, MessageBubble } from '../shared/ChatBubble';
@@ -107,7 +107,7 @@ export function TaxonomyRefsSection({ refs, emptyText, collapsibleGroups = true 
  *  an avatar here — "You" renders in the header instead, beside the dark bubble (CSS). Split out
  *  of ChatMessage to keep its branching within the complexity budget. */
 function ChatMessageAvatar({ isUser, chatRedesign, speaker, camp }: {
-  isUser: boolean; chatRedesign: boolean; speaker: string; camp: ReturnType<typeof povToCamp>;
+  isUser: boolean; chatRedesign: boolean; speaker: string; camp: string | undefined;
 }) {
   if (isUser) return null;
   if (chatRedesign) return <SpeakerIdentity variant="avatar" speaker={speaker} className="chat-message-avatar-identity" />;
@@ -122,7 +122,7 @@ function ChatMessageAvatar({ isUser, chatRedesign, speaker, camp }: {
 /** The separate text label would duplicate SpeakerIdentity's own label once the redesign flag's
  *  avatar is showing, so this renders nothing for a redesigned agent turn. */
 function ChatMessageHeader({ isUser, chatRedesign, speaker, camp }: {
-  isUser: boolean; chatRedesign: boolean; speaker: string; camp: ReturnType<typeof povToCamp>;
+  isUser: boolean; chatRedesign: boolean; speaker: string; camp: string | undefined;
 }) {
   if (isUser) return <div className="chat-message-header"><span className="chat-message-speaker">You</span></div>;
   if (chatRedesign) return null;
@@ -151,7 +151,8 @@ function useChatAnswerRemarkPlugins() {
  *  `aria-busy` while it streams, and not a live region: assistive tech reads the finished reply once. */
 function StreamingChatMessage({ speaker, content, onSelectRef }: { speaker: string; content: string; onSelectRef: (ref: EntityRef | null) => void }) {
   const remarkPlugins = useChatAnswerRemarkPlugins();
-  const camp = povToCamp(speaker);
+  const speakerCamp = useSpeakerCamp();
+  const camp = speakerCamp(speaker);
   const mdComponents = useChatMarkdownComponents(onSelectRef);
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
   return (
@@ -171,7 +172,8 @@ function StreamingChatMessage({ speaker, content, onSelectRef }: { speaker: stri
 function ChatMessage({ entry, onSelectRef }: { entry: ChatEntry; onSelectRef: (ref: EntityRef | null) => void }) {
   const remarkPlugins = useChatAnswerRemarkPlugins();
   const isUser = entry.speaker === 'user';
-  const camp = povToCamp(entry.speaker);
+  const speakerCamp = useSpeakerCamp();
+  const camp = speakerCamp(entry.speaker);
   const mdComponents = useChatMarkdownComponents(onSelectRef);
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
 

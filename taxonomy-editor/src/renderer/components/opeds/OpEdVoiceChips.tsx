@@ -9,7 +9,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { PovKey } from '../../../../../lib/oped/types';
 import { POV_META } from '@lib/electron-shared/povMeta';
 import { POV_KEYS } from '@lib/debate/types';
-import { CampGlyph, povToCamp } from '../shared/CampGlyph';
+import { CampGlyph, useSpeakerCamp } from '../shared/CampGlyph';
 import { ANON_ONE_VOICE_LINE } from './anonOpEdCopy';
 
 function voiceLabels(voices: PovKey[]): string {
@@ -48,6 +48,7 @@ export function OpEdVoiceChips({ voices, orderedVoices, isAnonymous, toggleVoice
   isAnonymous: boolean;
   toggleVoice: (pov: PovKey) => void;
 }) {
+  const speakerCamp = useSpeakerCamp();
   return (
     <div>
       <label className="oped-field-label" id="oped-voices-label">
@@ -60,7 +61,7 @@ export function OpEdVoiceChips({ voices, orderedVoices, isAnonymous, toggleVoice
         onKeyDown={isAnonymous ? (e) => onVoiceRadioKey(e, voices, toggleVoice) : undefined}
       >
         {POV_KEYS.map(pov => {
-          const camp = povToCamp(pov);
+          const camp = speakerCamp(pov);
           const selected = voices.has(pov);
           return (
             <button

@@ -6,13 +6,14 @@
 
 import { useCallback, useState } from 'react';
 import type { VocabMark as VocabMarkInfo } from '../../utils/vocabularyAnnotations';
-import { povToCamp } from '../shared/CampGlyph';
+import { useSpeakerCamp } from '../shared/CampGlyph';
 import { VocabMark } from './VocabMark';
 
 export interface VocabFocus { term: string; nonce: number }
 
 export function useVocabMarks(speaker: string | null | undefined, showVocabulary: () => void): { vocabFocus: VocabFocus | null; renderVocabMark: (m: VocabMarkInfo) => React.ReactNode } {
-  const speakerPov = speaker && povToCamp(speaker) ? speaker : undefined;
+  const speakerCamp = useSpeakerCamp();
+  const speakerPov = speaker && speakerCamp(speaker) ? speaker : undefined;
   const [vocabFocus, setVocabFocus] = useState<VocabFocus | null>(null);
   const seeOthers = useCallback((term: string) => {
     setVocabFocus(prev => ({ term, nonce: (prev?.nonce ?? 0) + 1 }));

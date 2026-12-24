@@ -12,7 +12,7 @@ import { POVER_INFO, DEBATE_AUDIENCES } from '../../types/debate';
 import type { SpeakerId, DebateSourceType, DebateAudience, SeatTag } from '../../types/debate';
 import { DEBATE_PROTOCOLS } from '../../data/debateProtocols';
 import { AI_POVERS, DEFAULT_AUDIENCE } from '@lib/debate/types';
-import { CampGlyph, povToCamp } from '../shared/CampGlyph';
+import { CampGlyph, useSpeakerCamp } from '../shared/CampGlyph';
 import { ProfileLink, howTheyArgueLine } from '../perspectiveProfile/ProfileLink';
 import { ModelPicker } from '../shared/ModelPicker';
 import './NewDebateDialog.css';
@@ -473,6 +473,7 @@ interface VoicesAudienceProps {
   localSeatTagIssue: ReturnType<typeof seatTagRefusal>;
 }
 function VoicesAudienceSection({ isSocratic, localSelected, setLocalSelected, toggleDebater, localSeatTags, setLocalSeatTags, povTagRegistry, localUserIsPover, setLocalUserIsPover, localAudience, setLocalAudience, localSeatTagIssue }: VoicesAudienceProps) {
+  const speakerCamp = useSpeakerCamp();
   return (
     <>
       <h3 className="ndd-settings-section-title">Voices &amp; audience</h3>
@@ -481,7 +482,7 @@ function VoicesAudienceSection({ isSocratic, localSelected, setLocalSelected, to
       <div className="ndd-settings-debaters">
         {AI_POVERS.map(id => {
           const info = POVER_INFO[id];
-          const camp = povToCamp(id);
+          const camp = speakerCamp(id);
           const sel = localSelected.has(id);
           const tagLabel = seatTagLabel(id, localSeatTags[id], povTagRegistry);
           return (
@@ -860,6 +861,7 @@ interface DebateBodyContentProps {
   handlePickFile: () => void; handleRevertToTopic: () => void; onUrlBlur: () => void;
 }
 function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic, onUrlBlur }: DebateBodyContentProps) {
+  const speakerCamp = useSpeakerCamp();
   return (
     <div className="ndd-dialog-body">
       {activeAdder !== 'source' ? (
@@ -924,7 +926,7 @@ function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setAc
       <div className="ndd-voices-row">
         <div className="ndd-debater-chips" role="list" aria-label="Selected debaters">
           {AI_POVERS.filter(id => selected.has(id)).map(id => {
-            const camp = povToCamp(id);
+            const camp = speakerCamp(id);
             const tagLabel = seatTagLabel(id, seatTags[id], povTagRegistry);
             return (
               <span key={id} className="ndd-debater-chip" data-camp={camp} role="listitem">

@@ -92,7 +92,16 @@ vi.mock('../../hooks/useTierInfo', () => ({
 }));
 
 // t/2763: NewChatDialog reads the active topic (useTopic) for its default camp; the AI topic's first camp is Accelerationist.
-vi.mock('../../topic/TopicProvider', () => ({ useTopic: () => ({ camps: [{ key: 'accelerationist', label: 'Accelerationist' }] }) }));
+// t/3098: useSpeakerCamp reads topic.campByKey — the mock carries the AI topic's three camps (with prefixes),
+// so the chip wiring behaves exactly as it did under povToCamp.
+vi.mock('../../topic/TopicProvider', () => {
+  const camps = [
+    { key: 'accelerationist', label: 'Accelerationist', prefix: 'acc' },
+    { key: 'safetyist', label: 'Safetyist', prefix: 'saf' },
+    { key: 'skeptic', label: 'Skeptic', prefix: 'skp' },
+  ];
+  return { useTopic: () => ({ camps, campByKey: (key: string) => camps.find((c) => c.key === key) }) };
+});
 
 import { NewChatDialog } from './NewChatDialog';
 

@@ -33,7 +33,7 @@ import { turnLabel } from './glossary/editorLogic';
 import { StatementLabel, statementTitle } from './StatementLabel';
 import { debateRoleLabel } from '@lib/debate/debateRoleLabel';
 import { useGlossarySlicer, GlossaryText } from './glossary/glossarySlice';
-import { CampGlyph, povToCamp } from '../shared/CampGlyph';
+import { CampGlyph, useSpeakerCamp } from '../shared/CampGlyph';
 import { hasDropCap } from './dropCap';
 import { TheoryLink } from '../shared/TheoryLink';
 import './StatementCard.css';
@@ -364,7 +364,7 @@ function StatementCardHeader({
 }: {
   entry: TranscriptEntry;
   statementId?: string;
-  camp: ReturnType<typeof povToCamp> | undefined;
+  camp: string | undefined;
   color: string | undefined;
   activeDebate: ActiveDebateT;
   anNodeId: string | null;
@@ -633,6 +633,7 @@ function StatementBody({
   const hasVocab = !!vocabResolutions && vocabResolutions.length > 0;
   const claimCount = claimCountOf(activeDebate, entry.id);
   const lineageCount = useMemo(() => lineageItemsOf(entry.content).length, [entry.content]);
+  const speakerCamp = useSpeakerCamp();
   return (
     <div className={`debate-statement-body${isMetaView ? ' meta-view' : ''}`} ref={bodyRef} id={`debate-statement-body-${entry.id}`}>
       <div key={flipKey} ref={innerRef} className={`debate-flip-inner${flipping ? ' flipping' : ''}`} onAnimationEnd={handleFlipEnd}>
@@ -642,7 +643,7 @@ function StatementBody({
       )}
       {displayedTier === 'terms' && hasVocab ? (
         <div className="debate-statement-content">
-          <VocabTermsView resolutions={vocabResolutions} ambiguities={meta?.vocabulary_ambiguities as { colloquial: string; offset?: number }[] | undefined} statementText={entry.content} speakerPov={povToCamp(entry.speaker) ? entry.speaker : undefined} focusTerm={vocabFocus} />
+          <VocabTermsView resolutions={vocabResolutions} ambiguities={meta?.vocabulary_ambiguities as { colloquial: string; offset?: number }[] | undefined} statementText={entry.content} speakerPov={speakerCamp(entry.speaker) ? entry.speaker : undefined} focusTerm={vocabFocus} />
         </div>
       ) : displayedTier === 'lineage' ? (
         <div className="debate-statement-content">
@@ -678,7 +679,7 @@ function StatementBody({
               (the t/1694 root cause). CommentOverlay decorates this same container
               in-place with highlight spans; it degrades gracefully (full markdown
               stays intact) when a comment's selectedText can't be resolved. */}
-          <div className={`debate-statement-content markdown-body prose${dropCapClass(entry)}`} ref={contentRef}>
+          <div className={`debate-statement-content markdown-body prose${dropCapClass(entry, speakerCamp)}`} ref={contentRef}>
             {renderedStatementBody}
           </div>
           {readMore}
@@ -691,8 +692,8 @@ function StatementBody({
 }
 
 /** t/2710: the drop cap is for a debater's statement, not a moderator or system line. */
-function dropCapClass(entry: TranscriptEntry): string {
-  return povToCamp(entry.speaker) && hasDropCap(entry.content) ? ' has-dropcap' : '';
+function dropCapClass(entry: TranscriptEntry, speakerCamp: (speaker: string) => string | undefined): string {
+  return speakerCamp(entry.speaker) && hasDropCap(entry.content) ? ' has-dropcap' : '';
 }
 
 function StatementExploreSuggestion({ entry, debateGenerating, askQuestion }: {
@@ -810,7 +811,8 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
 }) {
   const color = entrySpeakerColor(entry);
   const isPover = entry.speaker !== 'system' && entry.speaker !== 'user';
-  const camp = isPover ? povToCamp(entry.speaker) : undefined;
+  const speakerCamp = useSpeakerCamp();
+  const camp = isPover ? speakerCamp(entry.speaker) : undefined;
   const activeDebate = useDebateStore(s => s.activeDebate);
   // Display-tier fallback is the (unpersisted) defaultDisplayTier, NOT responseLength
   // (t/2269 Option 2 / t/2282): responseLength governs generation verbosity only, so a
