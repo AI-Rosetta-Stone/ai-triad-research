@@ -772,6 +772,29 @@ export function fetchGateReviewInputs(repo, prNumber, ghFn = gh) {
   }
 }
 
+const gateApprovalRole = (r) => canonicalRole(/^Approved \(([^)]+)\):/.exec(String(r?.body ?? '').trimStart())?.[1]?.trim() ?? '');
+
+function namesRole(body, role) {
+  const first = String(body ?? '').trimStart().split('\n')[0].replace(/^[\s*_#>]+/, '');
+  const named = [...first.matchAll(/\(([^)]*)\)/g)].flatMap((m) => m[1].split(',')).concat(/^([A-Za-z -]+?)\s*:/.exec(first)?.[1] ?? []);
+  // "TL" counts here only: this can withdraw an approval, never grant one (t/3118; Second Opinion on #8482).
+  const full = (n) => (n.toLowerCase() === 'tl' ? 'Tech Lead' : canonicalRole(n));
+  return named.some((n) => full(n.trim()).toLowerCase() === role.toLowerCase());
+}
+
+/**
+ * PURE. Has a later reviewer-App review or comment that is not itself an approval named this approval's role? Then it is withdrawn, however it is worded
+ * ("NOT approved (Security):"). With `headSha`, only reviews at that head count (the lookup). Without it, reviews at ANY head count: a named review may be
+ * carried over from an earlier head, and a later withdrawal anywhere must stop it (t/3118). Comments carry no head and always count.
+ */
+export function approvalWithdrawn(approval, { reviews, comments, headSha = null, reviewerLogin = REVIEWER_APP_REST_LOGIN }) {
+  const role = gateApprovalRole(approval);
+  const since = Date.parse(approval.submitted_at ?? '');
+  const later = (at) => !(Date.parse(at ?? '') < since);   // an unreadable time counts as later
+  return (reviews ?? []).some((r) => r && r.user?.login === reviewerLogin && (headSha == null || r.commit_id === headSha) && r.state !== 'APPROVED' && later(r.submitted_at) && namesRole(r.body, role))
+    || (comments ?? []).some((c) => c && c.user?.login === reviewerLogin && later(c.updated_at ?? c.created_at) && !/^[\s*_]*Approved\s*\(/.test(String(c.body ?? '')) && namesRole(c.body, role));
+}
+
 /**
  * PURE. The reviewer-App gate approval to use at `headSha`: { review, outstanding }. Verdicts, role spellings and clearing are the shared gate rules
  * (role-review-verdicts.mjs, latestRoleVerdicts mode 'gate', over the same reviews and comments merge-approval reads).
@@ -794,24 +817,12 @@ export function pickGateReview({ reviews, comments, headSha, blockingAssociation
   }).values()];
   const outstanding = verdicts.filter((v) => v.kind === 'changes_requested').map((v) => v.role);
   if (outstanding.length) return { review: null, outstanding };
-  const roleOf = (r) => canonicalRole(/^Approved \(([^)]+)\):/.exec(String(r.body ?? '').trimStart())?.[1]?.trim() ?? '');
-  const namesRole = (body, role) => {
-    const first = String(body ?? '').trimStart().split('\n')[0].replace(/^[\s*_#>]+/, '');
-    const named = [...first.matchAll(/\(([^)]*)\)/g)].flatMap((m) => m[1].split(',')).concat(/^([A-Za-z -]+?)\s*:/.exec(first)?.[1] ?? []);
-    return named.some((n) => canonicalRole(n.trim()).toLowerCase() === role.toLowerCase());
-  };
-  const questioned = (approval) => {
-    const role = roleOf(approval);
-    const since = Date.parse(approval.submitted_at ?? '');
-    const later = (at) => !(Date.parse(at ?? '') < since);   // an unreadable time counts as later
-    return mine.some((r) => r.commit_id === headSha && r.state !== 'APPROVED' && later(r.submitted_at) && namesRole(r.body, role))
-      || myComments.some((c) => later(c.updated_at ?? c.created_at) && !/^[\s*_]*Approved\s*\(/.test(String(c.body ?? '')) && namesRole(c.body, role));
-  };
+  const roleOf = gateApprovalRole;
   const usable = mine.filter((r) => {
     // lint:review-state-ok: exact head, reviewer App, and the shared slot must also be approved at the head
     if (r.state !== 'APPROVED' || r.commit_id !== headSha || !GATE_CHANGE_APPROVER_ROLES.includes(roleOf(r))) return false;
     const slot = verdicts.find((v) => v.role === roleOf(r));
-    return slot?.kind === 'approved' && slot.atHead === true && !questioned(r);
+    return slot?.kind === 'approved' && slot.atHead === true && !approvalWithdrawn(r, { reviews, comments, headSha, reviewerLogin });
   });
   const rank = (r) => GATE_CHANGE_APPROVER_ROLES.indexOf(roleOf(r));
   return { review: usable.sort((x, y) => rank(x) - rank(y) || Date.parse(y.submitted_at ?? '') - Date.parse(x.submitted_at ?? ''))[0] ?? null, outstanding };
