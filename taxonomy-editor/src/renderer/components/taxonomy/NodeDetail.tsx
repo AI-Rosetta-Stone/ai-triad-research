@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { SourceNotice } from '../sourceMark/SourceMark';
 import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
 import { PossiblyRelatedTab } from './PossiblyRelatedTab'; // t/2513
 import { usePossiblyRelated, listedCount, type PossiblyRelated } from './usePossiblyRelated';
@@ -438,6 +439,7 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
           update={update}
           labelContent={labelContent}
         />
+        <SourceNotice nodeId={node.id} />
         <NodeDetailMetaLine
           pov={pov}
           node={node}

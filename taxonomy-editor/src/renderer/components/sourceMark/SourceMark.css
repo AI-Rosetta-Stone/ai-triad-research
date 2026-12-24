@@ -1,0 +1,43 @@
+/* t/3155: a quiet dashed ring, never coloured: on a new topic every node has one. */
+.source-glyph {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 6px;
+  border: 1.5px dashed var(--text-muted);
+  border-radius: 50%;
+  box-sizing: border-box;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.source-glyph--none { border-color: transparent; }
+@media (forced-colors: active) {
+  .source-glyph:not(.source-glyph--none) { border-color: CanvasText; }
+}
+.source-notice {
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+  margin: 8px 0;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+.source-notice p { margin: 4px 0 0; }
+.source-unchecked {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  padding: 8px 10px;
+  margin: 8px 0;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+.source-unchecked p { margin: 4px 0 0; color: var(--text-secondary); }
+.source-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  color: var(--text-primary);
+}
+.source-page h1 { margin: 0 0 16px; }
+.source-page p { margin: 0 0 12px; line-height: 1.5; }
