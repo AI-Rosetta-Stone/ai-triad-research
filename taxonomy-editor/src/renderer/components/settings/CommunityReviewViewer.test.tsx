@@ -21,8 +21,8 @@ vi.mock('@lib/electron-shared/povMeta', () => ({
 }));
 
 vi.mock('../debate-diagnostics', () => ({
-  PendingDebateDiagnostics: ({ submissionId, debate }: { submissionId: string; debate: unknown }) => (
-    <div data-testid="diagnostics-preview">{submissionId} {(debate as { id?: string })?.id}</div>
+  PendingDebateDiagnostics: ({ submissionId, debate, onClose }: { submissionId: string; debate: unknown; onClose: () => void }) => (
+    <div data-testid="diagnostics-preview">{submissionId} {(debate as { id?: string })?.id}<button onClick={onClose}>Close</button></div>
   ),
 }));
 
@@ -102,6 +102,9 @@ describe('CommunityReviewViewer: AI diagnostics (t/3081)', () => {
     expect(open.compareDocumentPosition(screen.getByRole('button', { name: 'Promote' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.setup().click(open);
     expect(screen.getByTestId('diagnostics-preview')).toHaveTextContent('sub-abc d1');
+    expect(screen.getByTestId('diagnostics-preview').parentElement).toHaveFocus();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Close' }));
+    expect(open).toHaveFocus();
   });
 
   it('shows neither when the submitter did not tick the box', async () => {
