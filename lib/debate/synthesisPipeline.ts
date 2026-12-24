@@ -12,6 +12,9 @@
 // compressContext             → context_summaries[], context_rot.stages[]
 // ────────────────────────────────────────────────────────────
 
+import type { ExtendedAIAdapter } from './aiAdapter.js';
+import { debatePolicyRanker, synthesisPolicyLines, type PolicyVectors } from './policyRanker.js';
+import type { PolicyRankingRecord } from './policySelect.js';
 import type { AIAdapter } from './aiAdapter.js';
 import type { DebateConfig } from './debateEngine.js';
 import type { DebateSession, TranscriptEntry, SpeakerId, MissingArgument } from './types.js';
@@ -60,14 +63,24 @@ export class SynthesisPipeline {
     this.ctx = ctx;
   }
 
+  /** t/3170: ranked against the debate topic exactly as each turn's policy list is. */
+  private async synthesisPolicies(onRank: (record: PolicyRankingRecord) => void): Promise<string[] | undefined> {
+    const { policyRanker } = await debatePolicyRanker(this.ctx.session.topic, {
+      embedQuery: async (q) => (await (this.ctx.adapter as ExtendedAIAdapter).computeQueryEmbedding?.(q))?.vector,
+      vectors: async () => this.ctx.taxonomy.embeddings as PolicyVectors,
+      debateId: this.ctx.session.id,
+      onRank,
+    });
+    return synthesisPolicyLines(this.ctx.taxonomy.policyRegistry, policyRanker);
+  }
+
   async runSynthesis(maxPhase?: number): Promise<void> {
     this.ctx.progress('concluding', undefined, 'Generating synthesis');
 
     const fullTranscript = formatRecentTranscript(this.ctx.session.transcript, this.ctx.camps, SYNTHESIS_TRANSCRIPT_WINDOW, this.ctx.session.context_summaries);
 
-    const policyLines = this.ctx.taxonomy.policyRegistry.length > 0
-      ? this.ctx.taxonomy.policyRegistry.slice(0, 10).map(p => `${p.id}: ${p.action}`)
-      : undefined;
+    let policyRanking: PolicyRankingRecord | undefined;
+    const policyLines = await this.synthesisPolicies(record => { policyRanking = record; });
 
     const result = await runSynthesisPhases(
       {
@@ -206,6 +219,7 @@ export class SynthesisPipeline {
     });
 
     this.ctx.recordDiagnostic(entry.id, {
+      policy_ranking: policyRanking,
       raw_response: JSON.stringify({ ...result.rawResponses, stop_reasons: result.stopReasons }), // t/1895
       model: this.ctx.config.model,
       response_time_ms: elapsed,

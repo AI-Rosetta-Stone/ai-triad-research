@@ -5,7 +5,7 @@
 // send debaters the same ordered list. The flag `network.policy_rank_embedding_enabled` is read here and nowhere else.
 
 import { loadProvisionalWeights } from './phaseTransitions.js';
-import { rankPolicyActionsByEmbedding, selectPolicyActions, type PolicyRanker, type PolicyRankingRecord, type PolicySelection } from './policySelect.js';
+import { policyQueryText, rankPolicyActionsByEmbedding, selectPolicyActions, type PolicyRanker, type PolicyRankingRecord, type PolicySelection } from './policySelect.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 
 export type PolicyVectors = Readonly<Record<string, { vector: number[] } | undefined>>;
@@ -79,4 +79,24 @@ export async function policyVectorsById(
 ): Promise<PolicyVectors> {
   const vectors = await embed(registry.map(p => p.action), registry.map(p => p.id));
   return Object.fromEntries(registry.map((p, i) => [p.id, vectors[i] ? { vector: vectors[i] } : undefined]));
+}
+
+/** The debate topic fields the policy list is ranked against, and its stored embedding. */
+export interface PolicyTopic { final?: string; title?: string; description?: string; background?: string; embedding?: number[] }
+
+/**
+ * t/3170: the one way the engine builds a debate's policy rank, for turns and for the synthesis, so the two cannot drift.
+ */
+export async function debatePolicyRanker(
+  topic: PolicyTopic,
+  deps: Omit<PolicyRankerDeps, 'topicVector'>,
+): Promise<{ policyQuery: string; policyRanker: PolicyRanker<Action> }> {
+  const policyQuery = policyQueryText([topic.final, topic.title, topic.description, topic.background]);
+  return { policyQuery, policyRanker: await buildPolicyRanker(policyQuery, { ...deps, topicVector: topic.embedding }) };
+}
+
+/** The ten `pol-NNN: action` lines the synthesis is shown, from a debate's ranker; undefined when there is no registry. */
+export function synthesisPolicyLines(registry: readonly Action[], ranker: PolicyRanker<Action>): string[] | undefined {
+  if (registry.length === 0) return undefined;
+  return ranker(registry, 10).policies.map(p => `${p.id}: ${p.action}`);
 }

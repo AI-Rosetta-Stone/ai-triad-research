@@ -4,8 +4,7 @@
 import type { DebateEngineInternals } from './internals.js';
 import { type ExtendedAIAdapter } from '../aiAdapter.js';
 import { type TaxonomyRef, type TurnValidation, type SpeakerId } from '../types.js';
-import { policyQueryText } from '../policySelect.js';
-import { buildPolicyRanker, type PolicyVectors } from '../policyRanker.js';
+import { debatePolicyRanker, type PolicyVectors } from '../policyRanker.js';
 import { type TaxonomyContext, formatTaxonomyContext, computeInjectionManifest } from '../taxonomyContext.js';
 import { runGreatestHits, runSituationStatements } from '../runDataRoot.js';
 import { scoreNodeRelevance, scoreNodesLexical, scoreNodesViaAN, selectRelevantNodes, selectRelevantSituationNodes, buildRelevanceQuery, computePolicymakerRelevanceBoost, excludeWellTestedModeOptions, summarizeTestingSelection, type RelevanceOptions, type ANClaimEmbedding, type ScoredPovNode, filterByTopicConstraints } from '../taxonomyRelevance.js';
@@ -548,9 +547,7 @@ export async function getRelevantTaxonomyContext(
 
   const debateGroundingOverrides = resolveGroundingOverrides(engine, synthetic, filteredCtx.povNodes);
 
-  const policyQuery = policyQueryText([engine.session.topic.final, engine.session.topic.title, engine.session.topic.description, engine.session.topic.background]);
-  const policyRanker = await buildPolicyRanker(policyQuery, {
-    topicVector: engine.session.topic.embedding,
+  const { policyQuery, policyRanker } = await debatePolicyRanker(engine.session.topic, {
     embedQuery: async (q) => (await (engine.adapter as ExtendedAIAdapter).computeQueryEmbedding?.(q))?.vector,
     vectors: async () => engine.taxonomy.embeddings as PolicyVectors,
     debateId: engine.session?.id,
