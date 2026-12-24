@@ -138,6 +138,7 @@
           "description": "Debate session IDs that referenced this node. Added by harvest.",
           "items": { "type": "string" }
         },
+        "origin": { "type": "string", "description": "How the node was first drafted: seed, document, debate or person (t/3148). Written once; absent means unknown. Open on purpose: a later pack format may add values." },
         "plain_description": { "type": "string", "description": "Plain-language rewrite of the description. Listed by t/2133 from the committed data (typed in lib/debate/taxonomyTypes.ts for some); the inner shape is deliberately not pinned." },
         "plain_description_version": { "type": "string", "description": "Version tag of the plain_description rewrite. Listed by t/2133 from the committed data (typed in lib/debate/taxonomyTypes.ts for some); the inner shape is deliberately not pinned." },
         "plain_description_provenance": { "type": ["string", "null"], "enum": ["agent-corrected", "human-edited", "ai-generated", null], "description": "Who last wrote plain_description when it was fixed by hand or overwritten (t/1897): agent-corrected and human-edited mark a hand-fixed text, ai-generated a machine rewrite. The writers are in the code (lib/debate/taxonomyTypes.ts, #6744); data #186 to #188 set agent-corrected on 52 nodes. Added by t/2133." },

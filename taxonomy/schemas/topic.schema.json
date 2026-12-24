@@ -326,6 +326,23 @@
             "enabled"
           ],
           "additionalProperties": {}
+        },
+        "unsourcedMark": {
+          "type": "object",
+          "properties": {
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "off",
+                "desktop",
+                "everywhere"
+              ]
+            }
+          },
+          "required": [
+            "visibility"
+          ],
+          "additionalProperties": {}
         }
       },
       "additionalProperties": {}

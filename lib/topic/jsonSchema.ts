@@ -13,6 +13,7 @@
 import { z } from 'zod';
 import { IntroFileSchema } from './intro.js';
 import { TopicManifestStructureSchema } from './schema.js';
+import { CampProfileSchema, SetupFlowStructureSchema, SetupScopeSchema, SetupSubtopicsStructureSchema, SetupThresholdsSchema } from './setupSchema.js';
 import { WordingFileSchema } from './wording.js';
 
 /**
@@ -56,3 +57,15 @@ function generate(schema: z.ZodType, id: string, title: string): Record<string, 
 export const generateWordingJsonSchema = (): Record<string, unknown> => generate(WordingFileSchema, 'wording.schema.json', 'Topic wording file');
 /** The intro file's JSON Schema. Committed as taxonomy/schemas/intro.schema.json. */
 export const generateIntroJsonSchema = (): Record<string, unknown> => generate(IntroFileSchema, 'intro.schema.json', 'Topic intro copy file');
+
+/**
+ * The setup files' JSON Schemas (t/3148), by the name of the file each is committed as under taxonomy/schemas/. Structure only:
+ * an approved stage naming its approver and sub-topic labels being unique are checked by the TypeScript schemas.
+ */
+export const generateSetupJsonSchemas = (): Record<string, Record<string, unknown>> => ({
+  'setup-flow.schema.json': generate(SetupFlowStructureSchema, 'setup-flow.schema.json', 'Topic setup progress (setup/flow.json)'),
+  'setup-scope.schema.json': generate(SetupScopeSchema, 'setup-scope.schema.json', 'Topic scope (setup/scope.json)'),
+  'setup-subtopics.schema.json': generate(SetupSubtopicsStructureSchema, 'setup-subtopics.schema.json', 'Topic sub-topics (setup/subtopics.json)'),
+  'setup-thresholds.schema.json': generate(SetupThresholdsSchema, 'setup-thresholds.schema.json', 'Topic setup thresholds (setup/thresholds.json)'),
+  'camp-profile.schema.json': generate(CampProfileSchema, 'camp-profile.schema.json', 'Camp profile (camps/<key>.profile.json)'),
+});
