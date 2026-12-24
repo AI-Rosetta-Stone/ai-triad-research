@@ -1,0 +1,139 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`SyncDiagnosticsDialog > shows the connection and the actions: API > actions 1`] = `
+"div ; sync-diag-actions
+button ; btn btn-primary btn-sm ; title=Create a pull request from your local changes ; Create Pull Request
+button ; btn btn-sm sync-diag-btn-danger ; title=Delete your session branch and reset to main ; Reset session"
+`;
+
+exports[`SyncDiagnosticsDialog > shows the connection and the actions: API > connection 1`] = `
+"div ; sync-diag-kv
+span ; sync-diag-kv-label ; Storage Mode
+span ; sync-diag-kv-value ; GitHub API
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Git Sync Enabled
+span ; sync-diag-kv-value ;  Yes
+span ; sync-diag-dot sync-diag-dot--ok
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Data Root
+span ; sync-diag-kv-value ; /data
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Credentials
+span ; sync-diag-kv-value ;  Valid
+span ; sync-diag-dot sync-diag-dot--ok
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Cache Hit Rate
+span ; sync-diag-kv-value ; 50.0%
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Cached Files
+span ; sync-diag-kv-value ; 7
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Circuit Breaker
+span ; sync-diag-kv-value ;  closed
+span ; sync-diag-dot sync-diag-dot--ok
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; API Rate Limit
+span ; sync-diag-kv-value ; 0 remaining"
+`;
+
+exports[`SyncDiagnosticsDialog > shows the connection and the actions: API, values missing > actions 1`] = `
+"div ; sync-diag-actions
+button ; btn btn-primary btn-sm ; title=GitHub credentials required ; disabled= ; Create Pull Request
+button ; btn btn-sm sync-diag-btn-danger ; title=Delete your session branch and reset to main ; Reset session"
+`;
+
+exports[`SyncDiagnosticsDialog > shows the connection and the actions: API, values missing > connection 1`] = `
+"div ; sync-diag-kv
+span ; sync-diag-kv-label ; Storage Mode
+span ; sync-diag-kv-value ; GitHub API
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Git Sync Enabled
+span ; sync-diag-kv-value ;  Yes
+span ; sync-diag-dot sync-diag-dot--ok
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Data Root
+span ; sync-diag-kv-value ; /data
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Credentials
+span ; sync-diag-kv-value ;  Not configured
+span ; sync-diag-dot sync-diag-dot--err
+button ; btn btn-ghost btn-xs ; style=margin-left: 8px; font-size: var(--text-2xs); ; Configure
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Cache Hit Rate
+span ; sync-diag-kv-value ; --
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Cached Files
+span ; sync-diag-kv-value ; --
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Circuit Breaker
+span ; sync-diag-kv-value ;  --
+span ; sync-diag-dot sync-diag-dot--err
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; API Rate Limit
+span ; sync-diag-kv-value ; --"
+`;
+
+exports[`SyncDiagnosticsDialog > shows the connection and the actions: git > actions 1`] = `
+"div ; sync-diag-actions
+button ; btn btn-primary btn-sm ; title=Create a pull request from your local changes ; Create Pull Request
+button ; btn btn-sm ; title=Fetch latest commits from origin without changing local files ; Fetch from Origin
+button ; btn btn-sm sync-diag-btn-danger ; title=Reset local data to match origin/main — discards all local changes ; Reset to origin/main"
+`;
+
+exports[`SyncDiagnosticsDialog > shows the connection and the actions: git > connection 1`] = `
+"div ; sync-diag-kv
+span ; sync-diag-kv-label ; Storage Mode
+span ; sync-diag-kv-value ; Filesystem (Git)
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Git Sync Enabled
+span ; sync-diag-kv-value ;  Yes
+span ; sync-diag-dot sync-diag-dot--ok
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Data Root
+span ; sync-diag-kv-value ; /data
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Git Initialized
+span ; sync-diag-kv-value ;  Yes
+span ; sync-diag-dot sync-diag-dot--ok
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; GitHub Repo
+span ; sync-diag-kv-value ; o/r
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Credentials
+span ; sync-diag-kv-value ;  Valid
+span ; sync-diag-dot sync-diag-dot--ok
+button ; btn btn-ghost btn-xs ; title=Clear stored credentials ; style=margin-left: 8px; font-size: var(--text-2xs); ; Clear"
+`;
+
+exports[`SyncDiagnosticsDialog > shows the connection and the actions: git, nothing set up > actions 1`] = `
+"div ; sync-diag-actions
+button ; btn btn-primary btn-sm ; title=GitHub credentials required ; disabled= ; Create Pull Request
+button ; btn btn-sm ; title=Fetch latest commits from origin without changing local files ; disabled= ; Fetch from Origin
+button ; btn btn-sm sync-diag-btn-danger ; title=Reset local data to match origin/main — discards all local changes ; disabled= ; Reset to origin/main"
+`;
+
+exports[`SyncDiagnosticsDialog > shows the connection and the actions: git, nothing set up > connection 1`] = `
+"div ; sync-diag-kv
+span ; sync-diag-kv-label ; Storage Mode
+span ; sync-diag-kv-value ; Filesystem (Git)
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Git Sync Enabled
+span ; sync-diag-kv-value ;  No
+span ; sync-diag-dot sync-diag-dot--err
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Data Root
+span ; sync-diag-kv-value ; /data
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Git Initialized
+span ; sync-diag-kv-value ;  No
+span ; sync-diag-dot sync-diag-dot--err
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; GitHub Repo
+span ; sync-diag-kv-value
+span ; sync-diag-muted ; Not configured
+div ; sync-diag-kv
+span ; sync-diag-kv-label ; Credentials
+span ; sync-diag-kv-value ;  Not configured
+span ; sync-diag-dot sync-diag-dot--err
+button ; btn btn-ghost btn-xs ; style=margin-left: 8px; font-size: var(--text-2xs); ; Configure"
+`;
