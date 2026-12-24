@@ -103,15 +103,44 @@ export function publicShareTarget(dir: `public/${string}`, name: string, default
   return shareTarget(dir, name, defaultBackend);
 }
 
+/** One topic's side of a user's shares: the owner's registry there, and that topic's public copy by file name. */
+export interface TopicShares {
+  readonly registry: ShareTarget;
+  publicCopy(name: string): ShareTarget;
+}
+
+/** The owner's shares in EVERY topic of the site, default first, for a per-user cap that must not grow with the number of topics (t/2172#72). A caller that
+ *  prunes expired entries before counting uses the same topic's `publicCopy`. Unconfigured, or `_local`: today's alone. The request topic is not consulted. */
+export function userSharesAllTopics(userId: string, file: string, publicDir: `public/${string}`, defaultBackend: () => StorageBackend): TopicShares[] {
+  const today: TopicShares = {
+    registry: defaultShare(`users/${userId}`, file, defaultBackend),
+    publicCopy: (name) => defaultShare(publicDir, name, defaultBackend),
+  };
+  const cfg = config;
+  if (cfg === null || userId === '_local') return [today];
+  const at = (topicId: string, key: string): ShareTarget => blobShare(cfg, resolveTopicDataTarget(topicId, cfg.defaultTopicId, key) as Extract<TopicTarget, { route: 'blob' }>);
+  const others = cfg.topicIds().filter((id) => id !== cfg.defaultTopicId).map((id): TopicShares => ({
+    registry: at(id, `users/${userId}/${file}`), // `users/...` and `public/...` of a non-default topic are always blob roots
+    publicCopy: (name) => at(id, `${publicDir}/${name}`),
+  }));
+  return [today, ...others];
+}
+
 function shareTarget(dir: string, name: string, defaultBackend: () => StorageBackend): ShareTarget {
   const cfg = config;
   if (cfg !== null) {
     const target = requestTopicTarget(cfg.defaultTopicId, `${dir}/${name}`);
-    if (target.route === 'blob') {
-      const [, topicId] = target.name.split('/') as [string, string];
-      return { backend: cfg.blobs.get(topicId, target.kind), otherTopic: true, path: target.name };
-    }
+    if (target.route === 'blob') return blobShare(cfg, target);
   }
+  return defaultShare(dir, name, defaultBackend);
+}
+
+function blobShare(cfg: UserStoreConfig, target: Extract<TopicTarget, { route: 'blob' }>): ShareTarget {
+  const [, topicId] = target.name.split('/') as [string, string];
+  return { backend: cfg.blobs.get(topicId, target.kind), otherTopic: true, path: target.name };
+}
+
+function defaultShare(dir: string, name: string, defaultBackend: () => StorageBackend): ShareTarget {
   return { backend: defaultBackend(), otherTopic: false, path: path.join(resolveDataPath(dir), name) };
 }
 

@@ -16,7 +16,7 @@ import path from 'node:path';
 const topic = vi.hoisted(() => ({ id: 'ai-policy' }));
 vi.mock('../logger.js', async (orig) => ({ ...(await orig<typeof import('../logger.js')>()), getRequestTopicId: () => topic.id }));
 
-import { publicShareTarget, shareRegistryTarget, configureUserStoreScopes } from '../storage/userStoreScope.js';
+import { publicShareTarget, shareRegistryTarget, userSharesAllTopics, configureUserStoreScopes } from '../storage/userStoreScope.js';
 import { readShareRegistry, updateShareRegistry } from '../storage/shareRegistry.js';
 import { FilesystemBackend } from '../storage/filesystemBackend.js';
 import { TopicContainedBackend } from '../storage/topicContainedBackend.js';
@@ -73,5 +73,27 @@ describe('share targets (t/2172 slice 2b)', () => {
     topic.id = 'energy-policy';
     expect(await readShareRegistry(reg.backend, reg.path)).toEqual({ 'set-1': 's1' });
     expect(await copy.backend.readFile(copy.path)).toBe('{"share":"energy"}');
+  });
+});
+
+describe('a user\'s shares across topics (t/2172)', () => {
+  const none = () => ({}) as never;
+  afterEach(() => { configureUserStoreScopes(null); });
+
+  it('unconfigured, and _local: today\'s registry alone', () => {
+    expect(userSharesAllTopics('u1', 'chat-shares.json', 'public/chat-shares', none)).toHaveLength(1);
+  });
+
+  it('every topic\'s registry and public copy, the default first, each the same place its own request would use', () => {
+    configureUserStoreScopes({ defaultTopicId: 'ai-policy', topicIds: () => ['energy-policy', 'ai-policy', 'water-policy'], blobs: { get: () => ({}) as never } });
+    const all = userSharesAllTopics('u1', 'chat-shares.json', 'public/chat-shares', none);
+    expect(all.map((s) => [s.registry.otherTopic, s.registry.path.replace(/\\/g, '/').replace(/^.*\/users\/u1/, 'users/u1')])).toEqual([
+      [false, 'users/u1/chat-shares.json'],
+      [true, 'users/energy-policy/u1/chat-shares.json'],
+      [true, 'users/water-policy/u1/chat-shares.json'],
+    ]);
+    expect(all[1]!.publicCopy('s1.json').path).toBe('community-published/energy-policy/public/chat-shares/s1.json');
+    expect(all[0]!.publicCopy('s1.json').otherTopic).toBe(false);
+    expect(userSharesAllTopics('_local', 'chat-shares.json', 'public/chat-shares', none)).toHaveLength(1);
   });
 });
