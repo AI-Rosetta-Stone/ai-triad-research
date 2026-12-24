@@ -149,7 +149,7 @@ Describe 'pr-doctor.ps1 (t/1499)' {
         $r.Exit | Should -Be 0 -Because $r.Out
         Test-Path (Join-Path $script:F.Repo '.worktrees/pr-doctor/.git') | Should -BeTrue
         $r.Log | Should -Match 'sweep: ARGS --ledger=.* --log='
-        $r.Log | Should -Not -Match '--send-pings|--act-classes|--init-ledger'
+        $r.Log | Should -Not -Match '--send-pings|--act-classes|--init-ledger|--chase-stalled'
         $r.Log | Should -Match 'node exit 0'
         (Get-Content -Raw $script:F.Last | ConvertFrom-Json).exit | Should -Be 0
         (Get-Pings $script:S).Count | Should -Be 0
@@ -162,6 +162,14 @@ Describe 'pr-doctor.ps1 (t/1499)' {
         $r.Log | Should -Match '--send-pings'
         $r.Log | Should -Match '--act-classes=enqueue,rerun'
         $r.Log | Should -Match '--init-ledger'
+    }
+
+    It 't/2999: the stalled-review chase is off unless asked: -SendPings alone does not pass --chase-stalled, -ChaseStalled does' {
+        $off = Invoke-Doctor $script:F $script:S 0 '' @('-SendPings')
+        $off.Log | Should -Match '--send-pings'
+        $off.Log | Should -Not -Match '--chase-stalled'
+        $on = Invoke-Doctor $script:F $script:S 0 '' @('-SendPings', '-ChaseStalled')
+        (($on.Log -split "`n" | Select-String -SimpleMatch '--send-pings' | Select-Object -Last 1).ToString()) | Should -Match '--chase-stalled'
     }
 
     It 't/1927: -DailyCap N reaches the sweep as --max-actions-per-day=N; without it the flag is NOT passed (the sweep default applies)' {
@@ -412,6 +420,27 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fail
         $last.oldCode.head | Should -Be (Get-Record $script:F).head
         (Get-Pings $script:S).Count | Should -Be 0
     }
+    It 'with a copy to fall back to, the fetch gets <Fetch> s of a <Budget> s budget (t/2871)' -ForEach @(
+        @{ Budget = 210; Fetch = 135; Extra = @() }
+        @{ Budget = 150; Fetch = 96; Extra = @('-PreNodeArg', '150') }
+        @{ Budget = 59; Fetch = 38; Extra = @('-PreNodeArg', '59') }
+    ) {
+        $r = Invoke-Tick $script:F $script:S 0 $Extra
+        $r.Log | Should -Match "fetch budget: $Fetch s of the $Budget s pre-node budget"
+    }
+    It 'a stalled fetch is killed at the budget less the holdback, and the fallback runs in the time held back (t/2871)' {
+        $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $l.Start()
+        try {
+            Set-Remote $script:F ('http://127.0.0.1:{0}/x.git' -f $l.LocalEndpoint.Port)
+            # 30 s of budget, 10 held back: the fetch is cut near 20 s, under git's own 20 s stall abort. With the old 45 s holdback the fetch got 1 s and was never run.
+            $r = Invoke-Tick $script:F $script:S 0 @('-PreNodeArg', '30')
+        } finally { $l.Stop() }
+        $r.Log | Should -Match 'stage git fetch: TIMED OUT after \d+ s'
+        [int][regex]::Match($r.Log, 'stage git fetch: TIMED OUT after (\d+) s').Groups[1].Value | Should -BeIn (10..20)
+        $r.Log | Should -Match 'stage fallback status: exit 0'
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Match 'sweep: ARGS'; $r.Log | Should -Match 'completed on OLD CODE'
+    }
     It 'a fetch that TIMES OUT (a server that never answers) with a fresh copy runs the sweep' {
         $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $l.Start()
         try {
@@ -426,7 +455,7 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fail
         $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $l.Start()
         try {
             Set-Remote $script:F ('http://127.0.0.1:{0}/x.git' -f $l.LocalEndpoint.Port)
-            # the production shape, scaled: 150 s of pre-node budget, 45 held back while a copy exists. Three tries of about 20 s each end on their own, and the third wait (120 s) would pass the whole budget
+            # the production shape, scaled: 150 s of pre-node budget, 54 held back while a copy exists. Three tries of about 20 s each end on their own, and the third wait (120 s) would pass the whole budget
             $r = Invoke-Tick $script:F $script:S 0 @('-PreNodeArg', '150')
         } finally { $l.Stop() }
         $r.Log | Should -Match 'retryable error .*Operation too slow' -Because 'the real git stall path, not the stage cut'
@@ -719,7 +748,7 @@ Describe 'pr-doctor.ps1 fallback helpers (t/2932)' {
             function Get-WorktreeGitDir { $tmp.FullName }
             function Get-WorktreeLocks { }
             function Invoke-GitBounded { param($Dir, $GitArgs, $Stage) if ($GitArgs[0] -eq $slow) { [pscustomobject]@{ Code = 124; Out = @(); TimedOut = $true } } else { [pscustomobject]@{ Code = 0; Out = @(if ($GitArgs[0] -eq 'rev-parse') { $head }) } } }
-            { Get-LastGoodCheckout -Dir $tmp -Path $rec } | Should -Throw '*failed (exit 124)*'
+            { Get-LastGoodCheckout -Dir $tmp -Path $rec } | Should -Throw '*could not be checked*(exit 124)*'
         } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
     }
     It 'the heal reports a lock left by its own killed git (t/2971)' {
@@ -774,5 +803,37 @@ Describe 'pr-doctor.ps1 fallback helpers (t/2932)' {
         $mine = [regex]::Match($script:Source, "\`$script:RetriedFetchPattern = ('(?:[^']|'')+')").Groups[1].Value
         $inFn | Should -Not -BeNullOrEmpty
         $mine | Should -BeExactly $inFn
+    }
+}
+
+Describe 'pr-doctor.ps1 Get-LastGoodCheckout words a check that ran out of time apart from a damaged copy (t/2871)' {
+    BeforeAll {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..' 'operations/devops/scheduled/pr-doctor.ps1'), [ref]$null, [ref]$null)
+        $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-LastGoodCheckout' }, $true)
+        . ([scriptblock]::Create($fn.Extent.Text))
+        function Get-WorktreeGitDir($Dir) { $Dir }
+        function Get-WorktreeLocks($Dir) { @() }
+        function Invoke-GitBounded { param([string]$Dir, [string[]]$GitArgs, [string]$Stage) $script:Answers[$Stage] }
+        $script:Head = 'a' * 40
+        $script:Record = Join-Path $TestDrive 'last-good.json'
+        @{ head = $script:Head; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath $script:Record
+        function script:Get-Refusal($RevParse, $Status) {
+            $script:Answers = @{ 'fallback rev-parse' = $RevParse; 'fallback status' = $Status }
+            try { $null = Get-LastGoodCheckout -Dir $TestDrive -Path $script:Record; 'ran' } catch { $_.Exception.Message }
+        }
+        $script:Ok = [pscustomobject]@{ Out = @($script:Head); Code = 0; TimedOut = $false }
+        $script:Clean = [pscustomobject]@{ Out = @(); Code = 0; TimedOut = $false }
+        $script:Late = [pscustomobject]@{ Out = @(); Code = 124; TimedOut = $true }
+        $script:Broken = [pscustomobject]@{ Out = @(); Code = 128; TimedOut = $false }
+    }
+    It 'a clean copy runs' { Get-Refusal $script:Ok $script:Clean | Should -Be 'ran' }
+    It 'a <Stage> that ran out of time is "could not be checked", never damaged' -ForEach @(@{ Stage = 'rev-parse' }, @{ Stage = 'status' }) {
+        $m = if ($Stage -eq 'rev-parse') { Get-Refusal $script:Late $script:Clean } else { Get-Refusal $script:Ok $script:Late }
+        $m | Should -Match 'could not be checked: .* did not finish'
+        $m | Should -Not -Match 'damaged'
+    }
+    It 'a <Stage> that failed on its own is still damaged' -ForEach @(@{ Stage = 'rev-parse' }, @{ Stage = 'status' }) {
+        $m = if ($Stage -eq 'rev-parse') { Get-Refusal $script:Broken $script:Clean } else { Get-Refusal $script:Ok $script:Broken }
+        $m | Should -Match 'damaged: .* failed \(exit 128\)'
     }
 }
