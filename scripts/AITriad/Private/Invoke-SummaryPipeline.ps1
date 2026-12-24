@@ -481,7 +481,8 @@ function Get-PipelinePolicyBlock {
     try {
         $PolicyReg = Get-Content -Raw -Path $PolicyPath | ConvertFrom-Json
         if ($PolicyReg.policies -and $PolicyReg.policies.Count -gt 0) {
-            $PolicyLines = $PolicyReg.policies | ForEach-Object { "$($_.id): $($_.action)" }
+            $PolicyLines = $PolicyReg.policies | Where-Object { -not (Test-PolicyMerged $_) } |
+                ForEach-Object { "$($_.id): $($_.action)" }
             $PB = $PolicyLines -join "`n"
             if ($PB.Length -gt 5000) { $PB = $PB.Substring(0, 5000) + "`n... (truncated)" }
             return "`n=== POLICY REGISTRY (use pol-NNN IDs when referencing policy actions) ===`n$PB"

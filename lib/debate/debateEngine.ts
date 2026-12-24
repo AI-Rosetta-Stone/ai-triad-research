@@ -97,7 +97,7 @@ import { persistDebateCruxes, loadRegistry, findRelevantPriorCruxes, formatPrior
 import { findAndEnrichPromotionCandidates, computeWeightAdjustments, weightAdjustmentsToProposals } from './cruxTaxonomyFeedback.js';
 import { computeConfidenceUpdates, computePriorityUpdates, confidenceUpdatesToProposals, priorityUpdatesToProposals } from './confidenceEvolution.js';
 import { computeOperationalityUpdates, operationalityUpdatesToProposals } from './operationalityEvolution.js';
-import { computeInterpretationRevisionProposals } from './situationInterpretationEvolution.js';
+import { computeInterpretationRevisionProposalsIn } from './situationInterpretationEvolution.js';
 import { formatTaxonomyContext, computeInjectionManifest } from './taxonomyContext.js';
 import { formatVocabularyContext } from './vocabularyContext.js';
 import { disambiguateTerms } from './vocabularyDisambiguation.js';
@@ -789,7 +789,7 @@ export class DebateEngine {
           const sitNodes = (this.taxonomy as unknown as Record<string, { nodes?: SituationNode[] }>).situations?.nodes ?? [];
           if (sitNodes.length > 0) {
             try {
-              const interpProposals = computeInterpretationRevisionProposals({
+              const interpProposals = computeInterpretationRevisionProposalsIn(this.topic, {
                 nodes: an.nodes, edges: an.edges, situations: sitNodes, debateId,
               });
               proposals.push(...interpProposals);

@@ -2282,7 +2282,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "All",
-      "help_sha256": "a4d56349454c14a05e7749aaf5a5296a67816f6a7121d1630e363b1252cc31c5"
+      "help_sha256": "f3dffce255d61fdd077ca09d5a6c384aa08f18ebae63d905b25f14bd71f643ee"
     },
     "Get-PovLineage": {
       "syntax": [
@@ -4129,7 +4129,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "Pilot",
-      "help_sha256": "f8620618ecd046f2c0cfa909d577ac8eebf625129697bec0a69f91ef382b09dd"
+      "help_sha256": "e8436f82a5fbc09c5d30ba66d0794dc3aabd7ff9daa91b19e4359d40db6cd0be"
     },
     "New-TopicPack": {
       "syntax": [

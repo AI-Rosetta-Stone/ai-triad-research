@@ -140,9 +140,7 @@ def cmd_filter_statements(args):
 
     (files,) = read_camp_options(args.parser, args, "camp_file")
     taxonomy_dir = _resolve_taxonomy_dir(args.taxonomy_dir)
-    if not args.profile_dir:
-        print("WARN: no --profile-dir: no confusable neighbors, so no statement is filtered for a neighbor.", file=sys.stderr)
-    assembler = _get_assembler(taxonomy_dir, files, profile_dir=args.profile_dir)
+    assembler = _get_assembler(taxonomy_dir, files)
     assembler._load()
 
     raw = sys.stdin.read()
@@ -150,8 +148,7 @@ def cmd_filter_statements(args):
     node_id = data.get("node_id", "")
     statements = data.get("statements", [])
 
-    nb_data = assembler._neighbors.get(node_id, {})
-    neighbor_ids = [n.get("node_id", "") for n in nb_data.get("neighbors", [])]
+    neighbor_ids = [n["node_id"] for n in assembler.neighbors(node_id)]
 
     kept, filtered = filter_by_rationale(statements, node_id, neighbor_ids)
 
@@ -273,7 +270,7 @@ def main():
     gp.add_argument("--taxonomy-dir", default=None)
     gp.add_argument("--node-ids", help="Comma-separated node IDs")
     gp.add_argument("--pov", help="Generate for all nodes of one camp prefix, or all")
-    gp.add_argument("--profile-dir", help="Folder of this topic's POV profiles and confusable neighbors")
+    gp.add_argument("--profile-dir", help="Folder of this topic's POV profiles")
     add_camp_options(gp, "camp_file", "camp_prefix", "camp_label")
 
     gh = sub.add_parser("get-hashes", help="Compute description hashes for all nodes")
@@ -282,7 +279,7 @@ def main():
 
     fs = sub.add_parser("filter-statements", help="Filter statements by rationale (stdin JSON)")
     fs.add_argument("--taxonomy-dir", default=None)
-    fs.add_argument("--profile-dir", help="Folder of this topic's confusable neighbors")
+    fs.add_argument("--profile-dir", help="Accepted and unused: confusable neighbors are computed from the taxonomy")
     add_camp_options(fs, "camp_file")
 
     ee = sub.add_parser("export-embeddings", help="Embed corpus and export")

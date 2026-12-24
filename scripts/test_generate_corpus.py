@@ -90,20 +90,28 @@ def _pin_fixture(tmp_path, camps):
     return tax, prof
 
 
-def test_the_ai_topic_gets_byte_identical_prompts(tmp_path):
-    tax, prof = _pin_fixture(tmp_path, AI)
+def _all_prompts(tax, prof):
     assembler = PromptAssembler(str(tax), [f"{k}.json" for k in AI], dict(AI.values()), str(prof))
     out = []
     for prefix, _ in AI.values():
         for p in assembler.generate_all_prompts(f"{prefix}-beliefs-001")[0]:
             out.append((p["node_id"], p["archetype"], p["audience"], p["count"], p["system"], p["user"]))
+    return out
+
+
+def test_the_ai_topic_gets_byte_identical_prompts(tmp_path, monkeypatch):
+    tax, prof = _pin_fixture(tmp_path, AI)
+    # The pin was taken with no confusable neighbors; they are computed from the taxonomy now (t/3123), so they are held out of it.
+    with monkeypatch.context() as m:
+        m.setattr(PromptAssembler, "neighbors", lambda self, node_id: [])
+        out = _all_prompts(tax, prof)
     assert len(out) == 57
     assert hashlib.sha256(json.dumps(out).encode()).hexdigest() == AI_PROMPTS_PIN
 
     r = _run("get-prompts", "--taxonomy-dir", str(tax), "--pov", "all", "--profile-dir", str(prof), *AI_PROMPT_OPTIONS)
     assert r.returncode == 0, r.stderr
     cli = json.loads(r.stdout)["prompts"]
-    assert sorted((p["system"], p["user"]) for p in cli) == sorted((o[4], o[5]) for o in out)
+    assert sorted((p["system"], p["user"]) for p in cli) == sorted((o[4], o[5]) for o in _all_prompts(tax, prof))
 
 
 def test_another_topic_gets_its_own_names_and_no_ai_exemplar(tmp_path):
@@ -139,3 +147,27 @@ def test_a_pov_that_is_no_camp_of_the_topic_is_refused(taxonomy):
 
 def test_the_assembler_module_sits_next_to_the_cli():
     assert (SCRIPT.parent / "_archetype_templates.py").is_file()
+
+
+def test_confusable_neighbors_come_from_the_taxonomy_with_no_stored_file(taxonomy):
+    r = _run("get-prompts", "--taxonomy-dir", str(taxonomy), "--node-ids", "acc-beliefs-001", *AI_PROMPT_OPTIONS)
+    assert r.returncode == 0, r.stderr
+    user = json.loads(r.stdout)["prompts"][0]["user"]
+    assert "acc-beliefs-002" in user and "Markets self-correct" in user
+    assert "No close neighbors identified." not in user
+
+
+def test_a_statement_whose_rationale_points_at_a_neighbor_is_filtered(taxonomy):
+    stdin = json.dumps({"node_id": "acc-beliefs-001", "statements": [
+        {"statement": "Markets fix unsafe deployments faster than any regulator ever could.", "rationale": "This is closer to acc-beliefs-002."},
+        {"statement": "Adding compute and data keeps making these models more capable.", "rationale": "Names the node."}]})
+    r = subprocess.run([sys.executable, str(SCRIPT), "filter-statements", "--taxonomy-dir", str(taxonomy), *AI_FILES],
+                       input=stdin, capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert (out["kept_count"], out["filtered_count"]) == (1, 1)
+
+
+def test_a_node_alone_in_the_taxonomy_is_counted_in_a_warning():
+    from _confusable_neighbors import confusable_neighbors
+    assert confusable_neighbors({"acc-beliefs-001": _node("acc-beliefs-001", "A", "Only one.")}) == {"acc-beliefs-001": []}

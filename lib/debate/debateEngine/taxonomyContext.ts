@@ -269,6 +269,7 @@ export async function getRelevantTaxonomyContext(
 
   const relevanceOpts: RelevanceOptions = {
     scoringMode,
+    campPrefixes: engine.topic?.camps && Object.fromEntries(engine.topic.camps.map(c => [c.nodePrefix, c.key])),
     embeddingThreshold: loadProvisionalWeights().relevance!.embedding_threshold,
     lexicalThreshold: loadProvisionalWeights().relevance!.lexical_threshold,
     minPerCategory: parseInt(process.env.TAXONOMY_MIN_PER_BDI || '') || TAXONOMY_MIN_NODES_PER_BDI_DEFAULT,

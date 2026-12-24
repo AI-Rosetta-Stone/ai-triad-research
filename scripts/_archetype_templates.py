@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from camp_args import add_camp_options, read_camp_options, require_same_camps  # noqa: E402
+from _confusable_neighbors import confusable_neighbors
 
 sys.stdout.reconfigure(encoding='utf-8')
 
@@ -379,13 +380,13 @@ class PromptAssembler:
 
     def __init__(self, data_root, camp_files, camp_labels=None, profile_dir=None):
         """camp_files: the camps' taxonomy file names. camp_labels: node-id prefix -> label, in manifest order.
-        profile_dir: the folder of this topic's _pov_profile_<prefix>.json and _confusable_neighbors.json, or None."""
+        profile_dir: the folder of this topic's _pov_profile_<prefix>.json, or None. Confusable neighbors come from the nodes."""
         self.data_root = data_root
         self.camp_files = list(camp_files)
         self.camp_labels = dict(camp_labels or {})
         self.profile_dir = profile_dir
         self._nodes = {}
-        self._neighbors = {}
+        self._neighbors = None  # computed on first use: a hashes-only load needs none
         self._profiles = {}
         self._loaded = False
 
@@ -402,11 +403,8 @@ class PromptAssembler:
 
         if self.profile_dir is None:
             if self.camp_labels:  # prompts are being built; a hashes-only load needs no profile
-                print('WARN: no --profile-dir: the prompts carry no exemplar claims, no vocabulary profile and no '
-                      'confusable neighbors.', file=sys.stderr)
+                print('WARN: no --profile-dir: the prompts carry no exemplar claims and no vocabulary profile.', file=sys.stderr)
         else:
-            nb_data = self._read_profile_file('_confusable_neighbors.json')
-            self._neighbors = nb_data.get('nodes', {})
             for pov in self.camp_labels:
                 self._profiles[pov] = self._read_profile_file(f'_pov_profile_{pov}.json').get('profile', {})
 
@@ -419,6 +417,13 @@ class PromptAssembler:
             return {}
         with open(path, encoding='utf-8') as f:
             return json.load(f)
+
+    def neighbors(self, node_id):
+        """The nodes this one is most easily confused with, best first."""
+        self._load()
+        if self._neighbors is None:
+            self._neighbors = confusable_neighbors(self._nodes)
+        return self._neighbors.get(node_id, [])
 
     def get_node(self, node_id):
         self._load()
@@ -480,8 +485,7 @@ class PromptAssembler:
         rhetorical_strategy = self.get_ga(node, 'rhetorical_strategy', '')
 
         # ── Neighbors ──
-        nb_data = self._neighbors.get(node_id, {})
-        neighbors = nb_data.get('neighbors', [])
+        neighbors = self.neighbors(node_id)
 
         # ── Assemble system prompt ──
         sys_prompt = SYSTEM_PROMPT.format(
