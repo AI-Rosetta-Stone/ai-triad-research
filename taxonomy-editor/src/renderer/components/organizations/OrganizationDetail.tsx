@@ -29,6 +29,7 @@ import { useOrganizationStore } from '../../hooks/useOrganizationStore';
 import { groupVisibleEdges } from './organizationEdgeGroups';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useCampColor } from '../shared/campOptions';
+import { keptPolicyMap } from '../../utils/policyRegistry';
 
 const INITIALS_PALETTE = [
   '#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6',
@@ -244,11 +245,7 @@ export function OrganizationDetail({ org, onSelectOrg }: { org: Organization; on
   const situations = useTaxonomyStore((s) => s.situations);
 
   const policyNameMap = useMemo(() => {
-    const map = new Map<string, string>();
-    if (policyRegistry) {
-      for (const p of policyRegistry) map.set(p.id, p.action);
-    }
-    return map;
+    return new Map([...keptPolicyMap(policyRegistry)].map(([id, p]) => [id, p.action]));
   }, [policyRegistry]);
 
   const situationNameMap = useMemo(() => {

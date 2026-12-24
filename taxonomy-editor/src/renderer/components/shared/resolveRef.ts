@@ -6,6 +6,7 @@ import type { PolicyAction } from '@lib/policy/types';
 import { api } from '@bridge';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { allNodesById } from '../../hooks/useTaxonomyStore/superseded';
+import { keptPolicy } from '../../utils/policyRegistry';
 
 /**
  * Resolve an {@link EntityRef} to its {@link EntityDetail} for the DetailPane
@@ -67,7 +68,7 @@ function resolvePolicy(ref: Extract<EntityRef, { kind: 'policy' }>): EntityDetai
   // The store holds the lighter PolicyRegistryEntry; PolicyAction requires only
   // id+action (the rest optional), so the entry satisfies it structurally — the
   // same source shape the server returns for pol-* (entity.ts:161-165).
-  const entry = useTaxonomyStore.getState().policyRegistry?.find(p => p.id === ref.id);
+  const entry = keptPolicy(useTaxonomyStore.getState().policyRegistry, ref.id);
   return entry
     ? { kind: 'policy', ref, record: entry as PolicyAction }
     : { kind: 'not_found', ref };

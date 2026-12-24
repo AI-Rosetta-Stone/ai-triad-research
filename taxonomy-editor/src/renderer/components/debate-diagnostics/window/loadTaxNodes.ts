@@ -4,6 +4,7 @@
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { TaxRefEdge } from '../../taxonomy/TaxonomyRefDetail';
+import { keptPolicyMap } from '../../../utils/policyRegistry';
 
 // --- Taxonomy data loading (extracted from loadTaxonomyData for complexity) ---
 export async function loadTaxNodesData(
@@ -49,9 +50,7 @@ export async function loadPolicyData(
     const registryRaw = await api.loadPolicyRegistry() as { policies?: { id: string; action: string; source_povs: string[]; member_count: number }[] } | null;
     const policies = registryRaw?.policies;
     if (!signal.cancelled && Array.isArray(policies)) {
-      const pm = new Map<string, { id: string; action: string; source_povs: string[]; member_count: number }>();
-      for (const p of policies) pm.set(p.id, p);
-      return pm;
+      return keptPolicyMap(policies); // t/3255: an old debate's merged id shows the kept policy
     }
     return null;
   } catch (err) {

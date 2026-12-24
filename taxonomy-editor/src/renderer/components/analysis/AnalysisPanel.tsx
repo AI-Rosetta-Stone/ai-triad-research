@@ -10,6 +10,7 @@ import { ApiKeyErrorMessage } from '../settings/ApiKeyErrorMessage';
 import type { PovNode } from '../../types/taxonomy';
 import type { AnalysisElement } from '../../hooks/useTaxonomyStore/slices/analysisSlice';
 import './AnalysisPanel.css';
+import { listedPolicies } from '../../utils/policyRegistry';
 
 type AnalysisRetryInfo = {
   attempt: number;
@@ -576,7 +577,7 @@ export function AnalysisPanel({ width }: AnalysisPanelProps) {
         for (const pa of pas) {
           if (pa.policy_id && !registryIds.has(pa.policy_id)) {
             // AI proposed a non-existent policy_id — try to find a match by action text
-            const match = policyRegistry.find(p => p.action.toLowerCase() === pa.action.toLowerCase());
+            const match = listedPolicies(policyRegistry).find(p => p.action.toLowerCase() === pa.action.toLowerCase());
             if (match) {
               pa.policy_id = match.id;
             } else {
