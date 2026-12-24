@@ -13,6 +13,7 @@ vi.mock('@bridge', () => ({ api: { loadCommunityDebateDiagnostics: load, openExt
 
 import { resetCommunityDiagnosticsCache } from '../debate-diagnostics/community/useCommunityDiagnostics';
 import { EvidenceContext, useEvidenceState } from './EvidenceContext';
+import { evidenceOfDebate } from './evidenceOfDebate';
 import { EvidencePage } from './EvidencePage';
 import { EvidenceLink } from './StatementEvidence';
 
@@ -53,7 +54,8 @@ describe('Evidence of a published community copy', () => {
     load.mockResolvedValue({ published: true, file });
     renderWithTopic(<Harness debate={published()} />);
     fireEvent.click(screen.getByText('open evidence'));
-    expect(screen.getByText('Loading the evidence...')).toBeInTheDocument();
+    expect(screen.getByText('Loading evidence. This can take a moment for a long debate.')).toBeInTheDocument();
+    expect(screen.queryByText(/No evidence was collected/)).toBeNull();
     await waitFor(() => expect(screen.getByText('Showing 1 of 1')).toBeInTheDocument());
     expect(load).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('total')).toHaveTextContent('1');
@@ -75,6 +77,22 @@ describe('Evidence of a published community copy', () => {
     renderWithTopic(<Harness debate={published()} />);
     fireEvent.click(screen.getByText('open evidence'));
     await waitFor(() => expect(screen.getByText('No evidence was collected for this debate.')).toBeInTheDocument());
+  });
+
+  it('a file that is gone says the evidence is no longer available, not none collected', async () => {
+    load.mockResolvedValue({ published: false });
+    renderWithTopic(<Harness debate={published()} />);
+    fireEvent.click(screen.getByText('open evidence'));
+    await waitFor(() => expect(screen.getByText('This debate\'s evidence is no longer available.')).toBeInTheDocument());
+    expect(screen.queryByText(/No evidence was collected/)).toBeNull();
+  });
+
+  it('before the fetch is requested, a published copy shows loading, never none-collected', () => {
+    const state = { evidence: evidenceOfDebate(null), published: true, requested: false, fetch: 'idle', gone: false, request: vi.fn(), retry: vi.fn() };
+    renderWithTopic(<EvidenceContext.Provider value={state as never}><EvidencePage debateId="pub1" transcript={transcript} /></EvidenceContext.Provider>);
+    expect(screen.getByText(/^Loading evidence/)).toBeInTheDocument();
+    expect(screen.queryByText(/No evidence was collected/)).toBeNull();
+    expect(state.request).toHaveBeenCalled();
   });
 
   it('the owner\'s own debate needs no fetch', () => {

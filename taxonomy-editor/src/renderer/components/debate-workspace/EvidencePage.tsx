@@ -164,11 +164,12 @@ function EvidenceNotice({ children, onRetry }: { children: string; onRetry?: () 
 
 /** A published community copy fetches its diagnostics only now, when Evidence is opened (t/3169#6). */
 export function EvidencePage(props: { debateId: string; transcript: ReadonlyArray<{ id: string }> }) {
-  const { evidence, published, fetch, request, retry } = useContext(EvidenceContext);
+  const { evidence, published, requested, fetch, gone, request, retry } = useContext(EvidenceContext);
   useEffect(() => { if (published) request(); }, [published, request]);
   if (published && evidence.total === 0) {
-    if (fetch === 'error') return <EvidenceNotice onRetry={retry}>Couldn&apos;t load this debate&apos;s evidence.</EvidenceNotice>;
-    if (fetch !== 'idle') return <EvidenceNotice>Loading the evidence...</EvidenceNotice>;
+    if (requested && fetch === 'error') return <EvidenceNotice onRetry={retry}>Couldn&apos;t load this debate&apos;s evidence.</EvidenceNotice>;
+    if (!requested || fetch !== 'idle') return <EvidenceNotice>Loading evidence. This can take a moment for a long debate.</EvidenceNotice>;
+    if (gone) return <EvidenceNotice>This debate&apos;s evidence is no longer available.</EvidenceNotice>;
     return <EvidenceNotice>No evidence was collected for this debate.</EvidenceNotice>;
   }
   return <EvidenceTablePage {...props} />;
