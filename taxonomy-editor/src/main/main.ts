@@ -24,7 +24,6 @@ console.log('[main] terminal import OK');
 import { warmupEmbeddingModel } from './embeddings.js';
 console.log('[main] embeddings import OK');
 import { PROJECT_ROOT, validateDataRoot, getDataRootPath } from './fileIO.js';
-import { rendererIndexPath } from './rendererIndex.js';
 console.log('[main] fileIO import OK');
 import { registerChatWindowHandlers } from './ipc/chatWindowHandlers.js';
 import { trustedHandle, trustedOn } from './ipc/trustedHandle.js';
@@ -205,7 +204,7 @@ function createWindow(): void {
     console.log('[main] Loading dev URL: http://localhost:5173');
     void mainWindow.loadURL('http://localhost:5173');
   } else {
-    const filePath = rendererIndexPath(app, PROJECT_ROOT);
+    const filePath = path.join(PROJECT_ROOT, 'taxonomy-editor/dist/renderer/index.html');
     console.log('[main] Loading production build:', filePath);
     void mainWindow.loadFile(filePath);
   }
@@ -421,7 +420,7 @@ void app.whenReady().then(async () => {
   // t/969: handlers wrapped in trustedHandle accept only the top frame of our own pages: the packed
   // index.html always, the Vite dev origin only while unpackaged. Unconfigured = everything refused.
   configureTrustedPages({
-    indexFileUrl: pathToFileURL(rendererIndexPath(app, PROJECT_ROOT)).href,
+    indexFileUrl: pathToFileURL(path.join(PROJECT_ROOT, 'taxonomy-editor/dist/renderer/index.html')).href,
     devOrigin: app.isPackaged ? null : 'http://localhost:5173',
   });
   // t/3121: the one choice of topic for the main process, before any handler or the data-root check can run.
@@ -515,7 +514,7 @@ void app.whenReady().then(async () => {
     if (isDev) {
       void diagWindow.loadURL('http://localhost:5173#diagnostics-window');
     } else {
-      void diagWindow.loadFile(rendererIndexPath(app, PROJECT_ROOT), { hash: 'diagnostics-window' });
+      void diagWindow.loadFile(path.join(PROJECT_ROOT, 'taxonomy-editor/dist/renderer/index.html'), { hash: 'diagnostics-window' });
     }
     diagWindow.webContents.on('did-finish-load', () => {
       // t/2692: record whether the buffered state existed the moment the diag window
@@ -594,7 +593,7 @@ void app.whenReady().then(async () => {
     if (isDev) {
       void promptDiffWindow.loadURL(`http://localhost:5173#${hash}`);
     } else {
-      void promptDiffWindow.loadFile(rendererIndexPath(app, PROJECT_ROOT), { hash });
+      void promptDiffWindow.loadFile(path.join(PROJECT_ROOT, 'taxonomy-editor/dist/renderer/index.html'), { hash });
     }
     promptDiffWindow.on('closed', () => { promptDiffWindow = null; });
   });
@@ -607,7 +606,7 @@ void app.whenReady().then(async () => {
       if (isDev) {
         void diffWindow.loadURL(`http://localhost:5173#${hash}`);
       } else {
-        void diffWindow.loadFile(rendererIndexPath(app, PROJECT_ROOT), { hash });
+        void diffWindow.loadFile(path.join(PROJECT_ROOT, 'taxonomy-editor/dist/renderer/index.html'), { hash });
       }
       if (diffWindow.isMinimized()) diffWindow.restore();
       diffWindow.show();
@@ -635,7 +634,7 @@ void app.whenReady().then(async () => {
     if (isDev) {
       void diffWindow.loadURL(`http://localhost:5173#${hash}`);
     } else {
-      void diffWindow.loadFile(rendererIndexPath(app, PROJECT_ROOT), { hash });
+      void diffWindow.loadFile(path.join(PROJECT_ROOT, 'taxonomy-editor/dist/renderer/index.html'), { hash });
     }
     diffWindow.on('closed', () => { diffWindow = null; });
   });
@@ -679,7 +678,7 @@ void app.whenReady().then(async () => {
     if (isDev) {
       void povProgWindow.loadURL('http://localhost:5173#pov-progression-window');
     } else {
-      void povProgWindow.loadFile(rendererIndexPath(app, PROJECT_ROOT), { hash: 'pov-progression-window' });
+      void povProgWindow.loadFile(path.join(PROJECT_ROOT, 'taxonomy-editor/dist/renderer/index.html'), { hash: 'pov-progression-window' });
     }
     povProgWindow.webContents.on('did-finish-load', () => {
       if (_lastDiagnosticsState && povProgWindow && !povProgWindow.isDestroyed()) {
@@ -733,7 +732,7 @@ void app.whenReady().then(async () => {
     if (isDev) {
       void win.loadURL(`http://localhost:5173#${debateHash}`);
     } else {
-      void win.loadFile(rendererIndexPath(app, PROJECT_ROOT), { hash: debateHash });
+      void win.loadFile(path.join(PROJECT_ROOT, 'taxonomy-editor/dist/renderer/index.html'), { hash: debateHash });
     }
     // Send debate ID on every load (initial + HMR reload)
     win.webContents.on('did-finish-load', () => {
