@@ -637,7 +637,9 @@ export function newsReportPrompt(
 
   const audienceDelta = audienceDeltaFor(camps, audience ?? 'general_public');
 
-  return `You are a senior journalist who covers technology policy for a serious newspaper. You explain complex disagreements clearly and make readers care about the stakes. You never hide behind jargon. Your task is to transform a multi-perspective policy debate into a clear, compelling issue-driven article.
+  const beat = isBuiltinTopic(camps) ? 'technology policy' : (camps as WordedTopic).domainPhrase || 'public policy';
+
+  return `You are a senior journalist who covers ${beat} for a serious newspaper. You explain complex disagreements clearly and make readers care about the stakes. You never hide behind jargon. Your task is to transform a multi-perspective policy debate into a clear, compelling issue-driven article.
 
 CRITICAL STRUCTURE RULE: Organize around ISSUES and CONTESTED QUESTIONS, not around speakers or perspectives. Each section should be a question or tension, with viewpoints woven in as they address it. NEVER structure as "The ${campLabel(camps, 0)} says... The ${campLabel(camps, 1)} says... The ${campLabel(camps, 2)} says..." — that is a book report, not journalism. Instead: "The question of X splits the field: [weave viewpoints into the argument]."
 

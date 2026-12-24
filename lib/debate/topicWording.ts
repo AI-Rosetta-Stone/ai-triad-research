@@ -12,13 +12,17 @@ export type WordedTopic = CampSlice & Partial<Pick<TopicContext, 'wording' | 'wo
 /** The slots already reported per wording file, so a debate warns once and not on every prompt. */
 const warned = new WeakMap<object, Set<string>>();
 
-/** A wording file that holds some slots and lacks this one (or one of its keys): the reader falls back, and says so (t/3102#3, t/3107). */
+/**
+ * A reader found no wording for this slot (or one of its keys) and fell back: say so (t/3102#3, t/3107, t/3108). The built-in AI topic with no
+ * wording file at all stays silent, because the code's text is its normal source.
+ */
 export function warnSlotFallback(topic: Pick<WordedTopic, 'id' | 'wordingSlots'>, slot: string, fallback = "the code's text"): void {
-  if (!topic.wordingSlots || Object.keys(topic.wordingSlots).length === 0) return;
-  const seen = warned.get(topic.wordingSlots) ?? new Set<string>();
+  if (isBuiltinTopic(topic) && Object.keys(topic.wordingSlots ?? {}).length === 0) return;
+  const key = topic.wordingSlots ?? topic;
+  const seen = warned.get(key) ?? new Set<string>();
   if (seen.has(slot)) return;
-  warned.set(topic.wordingSlots, seen.add(slot));
-  getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-wording', level: 'warn', message: `Topic "${topic.id}" wording file has no "${slot}" slot; using ${fallback}`, data: { slot } });
+  warned.set(key, seen.add(slot));
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-wording', level: 'warn', message: `Topic "${topic.id}" has no wording for "${slot}"; using ${fallback}`, data: { slot } });
 }
 
 /**

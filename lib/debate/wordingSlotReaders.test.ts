@@ -88,6 +88,24 @@ describe('a news report audience the pack has no text for (t/3107)', () => {
     expect(report(BARE, audience)).not.toMatch(AI_TEXT);
   });
 
+  it('opens with the topic\'s own beat, and keeps the AI topic\'s', () => {
+    const opening = (c: TopicContext): string => news(c).split('\n')[0];
+    expect(opening(BARE)).toContain(`who covers ${BARE.domainPhrase} for`);
+    expect(opening({ ...BARE, domainPhrase: '' })).toContain('who covers public policy for');
+    expect(opening(BUILTIN_AI_CONTEXT)).toContain('who covers technology policy for');
+  });
+
+  it('warns once for a topic with no wording file, and not for the AI topic without one', () => {
+    const fresh = createTopicContext(manifest, { packRoot: PACK });
+    record.mockClear();
+    report(fresh, 'policymakers');
+    report(fresh, 'policymakers');
+    expect(warnedSlots()).toEqual(['audienceDeltas']);
+    record.mockClear();
+    report(BUILTIN_AI_CONTEXT, 'policymakers');
+    expect(warnedSlots()).toEqual([]);
+  });
+
   it('warns for an audience the pack lacks, on another topic and on the AI topic', () => {
     const pack = createTopicContext(manifest, { packRoot: PACK, wording: { audienceDeltas: { general_public: S('audienceDeltas') } } });
     record.mockClear();
