@@ -321,7 +321,7 @@ function parseJsonFile(filePath: string): unknown {
 const RENAME_RETRY_MS = 700;
 const renameWhileHeld = (from: string, to: string): void => renameSyncWithRetry(from, to, undefined, RENAME_RETRY_MS, recordLockHolder);
 
-function writeStringAtomic(filePath: string, content: string, caller: string): void {
+export function writeStringAtomic(filePath: string, content: string, caller: string): void {
   try {
     dataFiles.write(filePath, content, renameWhileHeld);
   } catch (err) {

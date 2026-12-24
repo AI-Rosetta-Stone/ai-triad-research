@@ -54,6 +54,9 @@ vi.mock('../fileIO.js', () => ({
   getDataRootPath: vi.fn(() => '/fake/data'),
   loadDataConfig: vi.fn(() => ({ taxonomy_dir: 'taxonomy' })),
   getSourcesDir: vi.fn(() => null),
+  // t/3217: topic files are read and written through these; the safe path itself is tested in packDataFiles.test.ts.
+  dataFiles: { exists: () => mockExistsSync(), read: () => Buffer.from(mockReadFileSync()), list: () => [] },
+  writeStringAtomic: mockWriteFileSync,
 }));
 
 vi.mock('../embeddings.js', () => ({ generateText: vi.fn() }));
