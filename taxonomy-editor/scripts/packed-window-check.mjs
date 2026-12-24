@@ -8,7 +8,7 @@
 //
 // Run: node scripts/packed-window-check.mjs --unpacked release/linux-unpacked   (on Linux under xvfb-run)
 
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -50,7 +50,11 @@ try {
   const install = join(work, 'app');
   cpSync(unpacked, install, { recursive: true, verbatimSymlinks: true });
   const dataRoot = join(work, 'data');
-  mkdirSync(dataRoot);
+  // The two folders the app requires, each with something in it: without them it stops on an error box.
+  for (const name of ['taxonomy', 'dictionary']) {
+    mkdirSync(join(dataRoot, name), { recursive: true });
+    writeFileSync(join(dataRoot, name, 'placeholder.json'), '{}');
+  }
   const page = pathToFileURL(join(install, 'resources', 'app.asar', 'dist', 'renderer', 'index.html')).href;
   // No keys or tokens: only what a desktop process needs to start.
   const keep = ['PATH', 'HOME', 'DISPLAY', 'XAUTHORITY', 'SystemRoot', 'TEMP', 'TMP', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE'];
