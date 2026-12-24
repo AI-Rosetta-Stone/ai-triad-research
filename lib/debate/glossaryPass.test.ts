@@ -13,6 +13,7 @@ import { setGlobalRecorder, clearGlobalRecorder } from '../flight-recorder/index
 import { BillingFailureError } from './billingFailure.js';
 import { ActionableError } from './errors.js';
 import { SynthesisPipeline, type SynthesisContext } from './synthesisPipeline.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { glossaryPrompt, GLOSSARY_PASS_MAX_TERMS } from './prompts/glossary.js';
 import type { TranscriptEntry } from './types.js';
 
@@ -30,7 +31,7 @@ function run(response: string | Error, over: Partial<Parameters<typeof runGlossa
   const warn = vi.fn();
   const generate = vi.fn(async (_prompt: string) => { if (response instanceof Error) throw response; return response; });
   const p = runGlossaryPass({
-    debateId: 'debate-x', topic: 'Is AI good?', transcript, model: 'm-1', generate, warn,
+    debateId: 'debate-x', topic: 'Is AI good?', otherTopic: false, transcript, model: 'm-1', generate, warn,
     now: () => '2026-12-07T12:00:00.000Z', ...over,
   });
   return { p, warn, generate };
@@ -299,7 +300,7 @@ describe('SynthesisPipeline.runGlossaryPass (TL t/1524#26)', () => {
     const warn = vi.fn();
     const generate = vi.fn(async () => JSON.stringify({ terms: [term()] }));
     const session = { id: 'd1', topic: { final: 'Q?' }, transcript, glossary: undefined as unknown };
-    const ctx = { session, config: { model: 'debate-model', usageDeps }, generate, warn } as unknown as SynthesisContext;
+    const ctx = { session, camps: BUILTIN_AI_CONTEXT, config: { model: 'debate-model', usageDeps }, generate, warn } as unknown as SynthesisContext;
     return { p: new SynthesisPipeline(ctx), warn, generate, session };
   };
 

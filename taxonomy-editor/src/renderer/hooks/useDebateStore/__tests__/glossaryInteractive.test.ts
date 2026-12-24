@@ -164,12 +164,16 @@ describe('requestSynthesis runs the glossary pass (t/1637)', () => {
     vi.resetModules();
     vi.doMock('@lib/debate/glossaryPass', () => ({ runGlossaryPass: vi.fn().mockRejectedValue(new Error('pass blew up')) }));
     try {
+      // the reset modules have an unbound topic: bind it, or the pass stops at storeTopic() and never reaches the throw below
+      const { bindDocumentTopic } = await import('../../../topic/documentTopic');
+      const { BUILTIN_AI_CONTEXT } = await import('@lib/topic/browser');
+      bindDocumentTopic(BUILTIN_AI_CONTEXT);
       const { runInteractiveGlossaryPass } = await import('../shared/glossaryRun');
       const state = { communityReadOnly: false, activeDebate: { id: 'd1', topic: { final: 't' }, transcript: [{ id: 'e1' }] } as Record<string, unknown> };
       const set = vi.fn();
       await expect(runInteractiveGlossaryPass(() => state, set, 'm')).resolves.toBeUndefined();
       expect(set).not.toHaveBeenCalled();
-      expect(recorderMock.record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', message: expect.stringContaining('Non-critical') }));
+      expect(recorderMock.record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', message: expect.stringContaining('Non-critical'), error: expect.objectContaining({ message: expect.stringContaining('pass blew up') }) }));
     } finally {
       vi.doUnmock('@lib/debate/glossaryPass');
       vi.resetModules();

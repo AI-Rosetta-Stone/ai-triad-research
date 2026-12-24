@@ -7,8 +7,10 @@
 // failure and every dropped term is a WARN), and skips a published community copy. The renderer has no usage routing, so it uses
 // the debate model and says so, as the engine does when usageDeps is unset (synthesisPipeline.ts runGlossaryPass).
 import { runGlossaryPass } from '@lib/debate/glossaryPass';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { debateGenerateText } from './rateLimitRetry';
+import { storeTopic } from './storeTopic';
 
 const GLOSSARY_TIMEOUT_MS = 180_000; // as the engine's
 
@@ -35,6 +37,7 @@ export async function runInteractiveGlossaryPass(get: () => any, set: (partial: 
     const glossary = await runGlossaryPass({
       debateId,
       topic: debate.topic.final,
+      otherTopic: !isBuiltinTopic(storeTopic()), // t/3132: another topic's prompt carries no AI example
       transcript: debate.transcript,
       model,
       generate: async (prompt) => {
