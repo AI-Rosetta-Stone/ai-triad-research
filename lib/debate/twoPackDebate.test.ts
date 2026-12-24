@@ -24,9 +24,9 @@ const DOCUMENT = 'Tidal arrays in the northern strait produced 40 GWh in 2025.';
 
 interface Run { session: DebateSession; prompts: string[] }
 
-async function run(topic: SelectedTopic, extra: Partial<DebateConfig>): Promise<Run> {
+async function run(topic: SelectedTopic, extra: Partial<DebateConfig>, reply: (prompt: string) => string = () => '{"response":"stub"}'): Promise<Run> {
   const prompts: string[] = [];
-  const adapter = { generateText: async (prompt: string) => { prompts.push(prompt); return '{"response":"stub"}'; }, registry: { backends: [], models: [] } };
+  const adapter = { generateText: async (prompt: string) => { prompts.push(prompt); return reply(prompt); }, registry: { backends: [], models: [] } };
   const config: DebateConfig = {
     topic: topic.ctx.issue, sourceType: 'topic', activePovers: topic.defaultSeats, model: 'gemini-2.0-flash', rounds: 2, responseLength: 'medium',
     domainPhrase: topic.domainPhrase, personas: topic.personas, ...extra,
@@ -83,5 +83,53 @@ describe('a whole debate on another topic pack (t/2779)', () => {
   it.each(['domainVocabulary', 'claimAttributionExamples'] as const)('renders the pack\'s %s', (slot) => {
     const text = slot === 'domainVocabulary' ? 'capacity factor' : 'The builder view is that the evidence supports acting now.';
     expect(fromTopic.prompts.some(p => p.includes(text))).toBe(true);
+  });
+});
+
+/** Stubs with usable replies (t/3133): each debater cites only its own camp, so the engine's camp logic has something to act on. */
+describe('the engine\'s camp logic on another topic pack (t/3133)', () => {
+  let topic: SelectedTopic;
+  let result: Run;
+  beforeAll(async () => {
+    topic = await selectTopic(PACK, PACK);
+    let prefix = '';
+    const reply = (prompt: string): string => {
+      const brief = /situation brief for [^,]+, who represents the (\S+) perspective/.exec(prompt);
+      if (brief) prefix = topic.ctx.camps.find(c => c.key === brief[1])?.prefix ?? '';
+      if (prefix && prompt.includes('"grounding_confidence"')) {
+        const why = 'This node carries the central claim the statement makes about the tidal array.';
+        return JSON.stringify({ taxonomy_refs: ['desires-001', 'beliefs-002', 'intentions-003'].map(n => ({ node_id: `${prefix}-${n}`, relevance: why })), policy_refs: [], grounding_confidence: 0.9 });
+      }
+      if (prompt.startsWith('You are an independent, neutral evaluator')) {
+        return JSON.stringify({ cruxes: [], claims: [], overall_assessment: { strongest_unaddressed_claim_id: null, debate_is_engaging_real_disagreement: true, notes: 'stub' } });
+      }
+      if (prompt.includes('"areas_of_agreement"')) {
+        // The model lists the two-camp agreement first; the one all three camps of this pack hold must be shown first.
+        return JSON.stringify({ areas_of_agreement: [
+          { point: 'Two camps agree the data is thin.', povers: ['builder', 'witness'] },
+          { point: 'All three camps agree monitoring is needed.', povers: [...topic.ctx.campKeys] },
+        ], areas_of_disagreement: [], cruxes: [], unresolved_questions: [] });
+      }
+      return '{"response":"stub","statement":"The tidal array has to be judged on what it delivers to the strait."}';
+    };
+    result = await run(topic, { rounds: 9, enableInsularityIntervention: true }, reply);
+  }, 60_000);
+
+  it('answers debaters who cite only their own camp with a node from another camp of the pack', () => {
+    const injected = result.prompts.flatMap(p => [...p.matchAll(/=== CROSS-CAMP PERSPECTIVE ===\nThe following perspective from the (\S+) camp[^\n]*\n- \[(\S+)\]/g)]);
+    expect(injected.length).toBeGreaterThan(0);
+    for (const [, camp, nodeId] of injected) {
+      expect(topic.ctx.campKeys).toContain(camp);
+      expect(nodeId.startsWith(`${topic.ctx.camps.find(c => c.key === camp)!.prefix}-`)).toBe(true);
+    }
+  });
+
+  it('orders the synthesis by the pack\'s camps: what all of them hold comes first', () => {
+    const synthesis = (result.session.transcript.at(-1)?.metadata as { synthesis: { areas_of_agreement: { point: string }[] } }).synthesis;
+    expect(synthesis.areas_of_agreement.map(a => a.point)).toEqual(['All three camps agree monitoring is needed.', 'Two camps agree the data is thin.']);
+  });
+
+  it('puts no word of the AI topic in any of those prompts either', () => {
+    expect(leaks(result.prompts)).toEqual([]);
   });
 });
