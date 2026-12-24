@@ -5,6 +5,8 @@
 # a throwaway RSA key is generated per run, so no real App key is ever needed here.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     # CI runners don't have Microsoft.PowerShell.SecretManagement, and Pester can only mock a
     # command that exists. Provide a stand-in Get-Secret when the real one is absent; every test
     # mocks it anyway. The module itself already turns a missing Get-Secret into an actionable error.
@@ -34,6 +36,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     $script:rsa.Dispose()
     Remove-Module AgentAppToken -ErrorAction SilentlyContinue
     if ($script:stubbedGetSecret) { Remove-Item Function:\global:Get-Secret -ErrorAction SilentlyContinue }

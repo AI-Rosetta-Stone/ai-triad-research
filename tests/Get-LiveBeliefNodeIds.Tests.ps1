@@ -10,8 +10,6 @@
 # on the fresh index, corrupt the index, leg-c fails.
 
 BeforeAll {
-    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
-    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 
     function script:WriteJson($path, $obj) {
@@ -29,7 +27,10 @@ BeforeAll {
 }
 
 Describe 'Get-LiveBeliefNodeIds (t/4441)' -Tag 'config' {
+    AfterAll { Exit-IsolatedDataRoot }
     BeforeAll {
+        . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: fixtures use the AI camps, so the built-in topic
+        $null = Enter-IsolatedDataRoot
         $script:F = New-Fixture
         WriteJson (Join-Path $script:F.Tax 'accelerationist.json') @{ nodes = @(
                 @{ id = 'acc-old'; superseded_by = 'acc-new' }, @{ id = 'acc-new' },
@@ -64,23 +65,13 @@ Describe 'Get-LiveBeliefNodeIds (t/4441)' -Tag 'config' {
         { Build-NodeSourceIndex -SummariesDir $f.Sum -TaxonomyDir $f.Tax -SourcesDir $f.Src -OutputPath $f.Index -WarningAction SilentlyContinue 6>$null } | Should -Throw '*skeptic.json*'
         { Test-CitationLinkIntegrity -SummariesDir $f.Sum -TaxonomyDir $f.Tax -SourceIndexPath $f.Index -SourcesRoot $f.Src -WarningAction SilentlyContinue 6>$null } | Should -Throw '*skeptic.json*'
     }
-
-    It 'matches the old inline loop on the real POV files (differential)' {
-        $tax = InModuleScope AITriad { Get-TaxonomyDir }
-        if (-not $tax -or -not (Test-Path (Join-Path $tax 'accelerationist.json'))) { Set-ItResult -Skipped -Because 'no ai-triad-data checkout resolves here (CI has none)'; return }
-        $old = [System.Collections.Generic.HashSet[string]]::new()
-        foreach ($f in 'accelerationist.json', 'safetyist.json', 'skeptic.json') {
-            $doc = Get-Content -Raw -LiteralPath (Join-Path $tax $f) | ConvertFrom-Json
-            foreach ($n in @($doc.nodes)) { if ($n.PSObject.Properties['id'] -and $n.id) { [void]$old.Add([string]$n.id) } }
-        }
-        $new = InModuleScope AITriad -Parameters @{ T = $tax } { param($T) Get-LiveBeliefNodeIds -TaxonomyDir $T 3>$null }
-        $new.All.SetEquals($old) | Should -BeTrue
-        if ($new.ResolveMap.Count -eq 0) { $new.Live.SetEquals($old) | Should -BeTrue -Because 'with no superseded node the live set is unchanged' }
-    }
 }
 
 Describe 'SO arm (d): a superseded node, builder and leg-c agree (t/4441)' -Tag 'config' {
+    AfterAll { Exit-IsolatedDataRoot }
     BeforeAll {
+        . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: fixtures use the AI camps, so the built-in topic
+        $null = Enter-IsolatedDataRoot
         $script:D = New-Fixture
         WriteJson (Join-Path $script:D.Tax 'accelerationist.json') @{ nodes = @(@{ id = 'acc-old'; superseded_by = 'acc-new' }, @{ id = 'acc-new' }, @{ id = 'acc-other' }) }
         WriteJson (Join-Path $script:D.Tax 'safetyist.json') @{ nodes = @() }
@@ -114,7 +105,10 @@ Describe 'SO arm (d): a superseded node, builder and leg-c agree (t/4441)' -Tag 
 }
 
 Describe 'SO arm (e): a duplicate_of-marked summary, builder and leg-c agree (t/4441)' -Tag 'config' {
+    AfterAll { Exit-IsolatedDataRoot }
     BeforeAll {
+        . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: fixtures use the AI camps, so the built-in topic
+        $null = Enter-IsolatedDataRoot
         $script:E = New-Fixture
         WriteJson (Join-Path $script:E.Tax 'accelerationist.json') @{ nodes = @(@{ id = 'acc-1' }, @{ id = 'acc-2' }) }
         WriteJson (Join-Path $script:E.Tax 'safetyist.json') @{ nodes = @() }
@@ -143,6 +137,22 @@ Describe 'SO arm (e): a duplicate_of-marked summary, builder and leg-c agree (t/
     }
 }
 
-AfterAll {
-    Exit-IsolatedDataRoot
+Describe 'Get-LiveBeliefNodeIds on the real POV files (t/4441)' -Tag 'config', 'ai-pack' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'AIPack.Helpers.ps1')
+        $null = Assert-AIPackData -TestFile 'Get-LiveBeliefNodeIds.Tests.ps1'
+    }
+
+    It 'matches the old inline loop on the real POV files (differential)' {
+        $tax = InModuleScope AITriad { Get-TaxonomyDir }
+        if (-not (Use-AIPackData)) { return }
+        $old = [System.Collections.Generic.HashSet[string]]::new()
+        foreach ($f in 'accelerationist.json', 'safetyist.json', 'skeptic.json') {
+            $doc = Get-Content -Raw -LiteralPath (Join-Path $tax $f) | ConvertFrom-Json
+            foreach ($n in @($doc.nodes)) { if ($n.PSObject.Properties['id'] -and $n.id) { [void]$old.Add([string]$n.id) } }
+        }
+        $new = InModuleScope AITriad -Parameters @{ T = $tax } { param($T) Get-LiveBeliefNodeIds -TaxonomyDir $T 3>$null }
+        $new.All.SetEquals($old) | Should -BeTrue
+        if ($new.ResolveMap.Count -eq 0) { $new.Live.SetEquals($old) | Should -BeTrue -Because 'with no superseded node the live set is unchanged' }
+    }
 }

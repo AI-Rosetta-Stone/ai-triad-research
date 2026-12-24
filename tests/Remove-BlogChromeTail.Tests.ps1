@@ -93,7 +93,7 @@ Ralph Losey Copyright 2026 -- All Rights Reserved
     }
 }
 
-Describe 'Remove-BlogChromeTail corpus prevalence (t/4564 AC)' -Tag 'ingestion' {
+Describe 'Remove-BlogChromeTail corpus prevalence (t/4564 AC)' -Tag 'ingestion', 'ai-pack' {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
     }

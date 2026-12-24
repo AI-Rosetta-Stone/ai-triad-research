@@ -11,6 +11,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'RosettaStone' 'RosettaStone.psd1') -Force -WarningAction SilentlyContinue
     $script:Base = Join-Path ([System.IO.Path]::GetTempPath()) "rspp-$([guid]::NewGuid().ToString('N').Substring(0,8))"
     New-Item -ItemType Directory -Path $script:Base -Force | Out-Null
@@ -55,6 +57,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     if ($script:Base -and (Test-Path -LiteralPath $script:Base)) {
         foreach ($l in 'leak', 'alias', 'dangmid', 'danglast', 'sib') { $p = Join-Path $script:Pack 'taxonomy' $l; if (Test-Path -LiteralPath $p) { (Get-Item -LiteralPath $p -Force).Delete() } }
         if (Test-Path -LiteralPath $script:PackLink) { (Get-Item -LiteralPath $script:PackLink -Force).Delete() }

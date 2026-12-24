@@ -12,6 +12,11 @@
     Fixtures are the stagingEnvOverrides lines the resolver reads, with parameter defaults.
 #>
 
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
+}
+
 Describe 'Test-StagingPreRevisionGate (t/404)' {
 
     BeforeAll {
@@ -110,4 +115,8 @@ var stagingEnvOverrides = [
         $r.Exit | Should -Be 1
         $r.Output | Should -Match 'vars.SYNC_GITHUB_REPO or SYNC_GITHUB_APP_ID is unset'
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

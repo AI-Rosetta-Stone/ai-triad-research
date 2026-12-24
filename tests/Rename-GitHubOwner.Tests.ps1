@@ -4,6 +4,8 @@
 # t/4096: the org move rewrites the repo OWNER and must leave the jpsnover USER IDENTITY alone.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     . (Join-Path $PSScriptRoot '..' 'operations' 'devops' 'Rename-GitHubOwner.ps1')
     $script:Rules = Get-OwnerRenameRules -OldOwner 'jpsnover' -RepoOwner 'AI-Rosetta-Stone'
     function Convert-Line([string] $Text) {
@@ -134,4 +136,8 @@ Describe 'Rename-GitHubOwner: file handling' {
         { Invoke-OwnerRename -RepoRoot $TestDrive -RepoOwner 'X' -OldOwner 'jpsnover' } |
             Should -Throw '*Next Steps:*'
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

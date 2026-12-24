@@ -17,6 +17,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
     $script:OrigRoot = [Environment]::GetEnvironmentVariable('AI_TRIAD_DATA_ROOT')
     $script:OrigGuard = [Environment]::GetEnvironmentVariable('AI_TRIAD_DATA_WRITE_GUARD')
@@ -47,6 +49,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     [Environment]::SetEnvironmentVariable('AI_TRIAD_DATA_ROOT', $script:OrigRoot)
     [Environment]::SetEnvironmentVariable('AI_TRIAD_DATA_WRITE_GUARD', $script:OrigGuard)
 }

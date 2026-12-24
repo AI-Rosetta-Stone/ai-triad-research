@@ -72,6 +72,7 @@ $script:ScopeFixtures = @(
 )
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'AIPack.Helpers.ps1')
     $script:RepoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
     Import-Module (Join-Path $script:RepoRoot 'scripts\AITriad\AITriad.psm1') -WarningAction SilentlyContinue
 
@@ -338,9 +339,10 @@ process.stdout.write(out);
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'PS↔TS parity: grounding selection (Arm 2)' -Tag 'parity' {
+Describe 'PS↔TS parity: grounding selection (Arm 2)' -Tag 'parity', 'ai-pack' {
 
     It 'PS and TS select identical safetyist node IDs in the same order (fixed embedding)' {
+        if (-not (Use-AIPackData)) { return }
         if (-not $script:TsxAvailable)       { Set-ItResult -Skipped -Because 'tsx not available'; return }
         if (-not $script:EmbeddingsAvailable) { Set-ItResult -Skipped -Because 'embeddings.json not present'; return }
 
@@ -403,6 +405,7 @@ process.stdout.write(JSON.stringify(safetyistIds));
     # noise and may yield empty, making the proof vacuous). Negating every element
     # flips all cosine signs below 0 → nothing passes the 0.0 cutoff → empty result.
     It 'Gate fires when the embedding vector differs (divergence sensitivity)' {
+        if (-not (Use-AIPackData)) { return }
         if (-not $script:EmbeddingsAvailable) { Set-ItResult -Skipped -Because 'embeddings.json not present'; return }
 
         $CanonIds = @(

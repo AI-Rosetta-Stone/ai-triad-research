@@ -421,7 +421,7 @@ Describe 'Code-referenced model emitter shares the lint scan (t/3553, SO e/271)'
         # tests/ + production literals, and the lint's offender set must be the remaining unregistered,
         # unexempted ones — i.e. literal ids = emitted ∪ offenders ∪ exempt-unregistered, nothing else.
         $emitter = Join-Path $script:RepoRoot 'scripts' 'Get-CodeReferencedModels.ps1'
-        $emitted = @(pwsh -NoProfile -NonInteractive -File $emitter -Scope All -Json | ConvertFrom-Json)
+        $emitted = @(pwsh -NoProfile -NonInteractive -Command "`$WarningPreference='SilentlyContinue'; & '$emitter' -Scope All -Json" | ConvertFrom-Json)
         $all = @($script:ModelLiterals) + @($script:ProdLiterals)
         $expected = @(script:Get-CodeReferencedModelIds -Literals $all -ValidIds $script:ValidIds)
         @($emitted | Sort-Object) | Should -Be @($expected | Sort-Object)
@@ -478,7 +478,7 @@ Describe 'Code-referenced model emitter: output shape and lint-set equality (t/3
     It 'emits a JSON ARRAY for zero ids: []' {
         $root = script:New-EmitterFixture @('# nothing here')
         try {
-            $raw = (pwsh -NoProfile -NonInteractive -File $script:Emitter -Scope All -Json -RepoRoot $root) -join ''
+            $raw = (pwsh -NoProfile -NonInteractive -Command "`$WarningPreference='SilentlyContinue'; & '$script:Emitter' -Scope All -Json -RepoRoot '$root'") -join ''
             $raw.Trim() | Should -Be '[]'
         } finally { Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue }
     }
@@ -488,7 +488,7 @@ Describe 'Code-referenced model emitter: output shape and lint-set equality (t/3
         $one = @($script:ValidIds)[0]
         $root = script:New-EmitterFixture @("Invoke-X $flag '$one'")
         try {
-            $raw = (pwsh -NoProfile -NonInteractive -File $script:Emitter -Scope All -Json -RepoRoot $root) -join ''
+            $raw = (pwsh -NoProfile -NonInteractive -Command "`$WarningPreference='SilentlyContinue'; & '$script:Emitter' -Scope All -Json -RepoRoot '$root'") -join ''
             $raw.Trim() | Should -Be ('["' + $one + '"]')
         } finally { Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue }
     }

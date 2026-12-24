@@ -12,6 +12,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
     $script:Rationale = { param([hashtable]$A) InModuleScope AITriad -Parameters @{ A = $A } { param($A) New-OrgEdgeRationale @A } }
     $script:L = [string][char]0x201C; $script:R = [string][char]0x201D
@@ -131,4 +133,8 @@ Describe 'New-OrgEdgeMatchMeta (t/584)' -Tag 'organizations' {
         $M = InModuleScope AITriad { New-OrgEdgeMatchMeta -Stage 0 -Basis 'domain' }
         @($M.Keys) | Should -Be @('stage', 'basis')
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

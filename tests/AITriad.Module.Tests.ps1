@@ -15,6 +15,7 @@
 #>
 
 BeforeDiscovery {
+    . (Join-Path $PSScriptRoot 'AIPack.Helpers.ps1')
     # Detect whether the separate data repo is available (may not be in CI).
     # Must be in BeforeDiscovery so -Skip: expressions can reference $HasDataRepo.
     $repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..')
@@ -32,6 +33,8 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'AIPack.Helpers.ps1')
+    $null = Assert-AIPackData -TestFile 'AITriad.Module.Tests.ps1'
     # Load module from source (dev layout)
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psd1'
     if (-not (Test-Path $ModulePath)) {
@@ -73,7 +76,7 @@ Describe 'Module Loading' {
 }
 
 Describe 'Data Path Resolution' {
-    It 'Get-Tax should return nodes when data is available' -Skip:(-not $HasDataRepo) {
+    It 'Get-Tax should return nodes when data is available' -Tag 'ai-pack' -Skip:(-not $HasDataRepo) {
         $nodes = Get-Tax
         $nodes | Should -Not -BeNullOrEmpty -Because 'Data repo should be available'
     }
@@ -112,7 +115,7 @@ Describe 'AI Model Configuration' {
         }
     }
 
-    It 'Model validation should work for known models' -Skip:(-not $HasDataRepo) {
+    It 'Model validation should work for known models' -Tag 'ai-pack' -Skip:(-not $HasDataRepo) {
         # Test via parameter validation on a real cmdlet (requires taxonomy data)
         { Find-PolicyAction -Model 'gemini-3.8-flash' -DryRun -POV accelerationist -ErrorAction Stop } | Should -Not -Throw
     }

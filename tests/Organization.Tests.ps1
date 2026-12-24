@@ -5,21 +5,13 @@
 #Requires -Module Pester
 
 BeforeDiscovery {
-    $repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..')
-    $configPath = Join-Path $repoRoot '.aitriad.json'
-    if (Test-Path $configPath) {
-        $cfg = Get-Content -Raw $configPath | ConvertFrom-Json
-        $dataRoot = [System.IO.Path]::GetFullPath((Join-Path $repoRoot $cfg.data_root))
-        $orgPath = Join-Path $dataRoot 'taxonomy' 'Origin' 'organizations.json'
-        $HasDataRepo = Test-Path $orgPath
-    } else {
-        $HasDataRepo = $false
-    }
+    . (Join-Path $PSScriptRoot 'AIPack.Helpers.ps1')
+    $HasDataRepo = Test-AIPackData
 }
 
 BeforeAll {
-    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
-    $null = Enter-IsolatedDataRoot
+    . (Join-Path $PSScriptRoot 'AIPack.Helpers.ps1')
+    $null = Assert-AIPackData -TestFile 'Organization.Tests.ps1'
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
 }
@@ -86,7 +78,7 @@ Describe 'Organization edge-type registry (t/1224)' -Tag 'taxonomy' {
 # ─────────────────────────────────────────────────────────────────────────────
 # organizations.json integrity
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'organizations.json integrity (t/1224 AC#4)' -Tag 'taxonomy' -Skip:(-not $HasDataRepo) {
+Describe 'organizations.json integrity (t/1224 AC#4)' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
 
     It 'Loads via Get-OrganizationsStore' {
         InModuleScope AITriad {
@@ -221,7 +213,7 @@ Describe 'organizations.json integrity (t/1224 AC#4)' -Tag 'taxonomy' -Skip:(-no
 # ─────────────────────────────────────────────────────────────────────────────
 # Get-Organization
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Get-Organization' -Tag 'taxonomy' -Skip:(-not $HasDataRepo) {
+Describe 'Get-Organization' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
 
     It 'Is exported' {
         Get-Command Get-Organization -Module AITriad -ErrorAction Stop | Should -Not -BeNullOrEmpty
@@ -256,7 +248,7 @@ Describe 'Get-Organization' -Tag 'taxonomy' -Skip:(-not $HasDataRepo) {
 # ─────────────────────────────────────────────────────────────────────────────
 # Find-OrganizationByPOV
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Find-OrganizationByPOV' -Tag 'taxonomy' -Skip:(-not $HasDataRepo) {
+Describe 'Find-OrganizationByPOV' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
 
     It 'Is exported' {
         Get-Command Find-OrganizationByPOV -Module AITriad | Should -Not -BeNullOrEmpty
@@ -290,7 +282,7 @@ Describe 'Find-OrganizationByPOV' -Tag 'taxonomy' -Skip:(-not $HasDataRepo) {
 # ─────────────────────────────────────────────────────────────────────────────
 # Find-OrganizationByTopic
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Find-OrganizationByTopic' -Tag 'taxonomy' -Skip:(-not $HasDataRepo) {
+Describe 'Find-OrganizationByTopic' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
 
     It 'Is exported' {
         Get-Command Find-OrganizationByTopic -Module AITriad | Should -Not -BeNullOrEmpty
@@ -315,7 +307,7 @@ Describe 'Find-OrganizationByTopic' -Tag 'taxonomy' -Skip:(-not $HasDataRepo) {
 # ─────────────────────────────────────────────────────────────────────────────
 # Get-OrganizationStakeholders
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Get-OrganizationStakeholders' -Tag 'taxonomy' -Skip:(-not $HasDataRepo) {
+Describe 'Get-OrganizationStakeholders' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
 
     It 'Is exported' {
         Get-Command Get-OrganizationStakeholders -Module AITriad | Should -Not -BeNullOrEmpty
@@ -342,7 +334,7 @@ Describe 'Get-OrganizationStakeholders' -Tag 'taxonomy' -Skip:(-not $HasDataRepo
 # ─────────────────────────────────────────────────────────────────────────────
 # Compare-OrganizationPositions
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Compare-OrganizationPositions' -Tag 'taxonomy' -Skip:(-not $HasDataRepo) {
+Describe 'Compare-OrganizationPositions' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
 
     It 'Is exported' {
         Get-Command Compare-OrganizationPositions -Module AITriad | Should -Not -BeNullOrEmpty
@@ -372,7 +364,7 @@ Describe 'Compare-OrganizationPositions' -Tag 'taxonomy' -Skip:(-not $HasDataRep
 # ─────────────────────────────────────────────────────────────────────────────
 # Import-Organization (WhatIf only to avoid file writes)
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Import-Organization' -Tag 'taxonomy' -Skip:(-not $HasDataRepo) {
+Describe 'Import-Organization' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
 
     It 'Is exported' {
         Get-Command Import-Organization -Module AITriad | Should -Not -BeNullOrEmpty
@@ -402,7 +394,7 @@ Describe 'Import-Organization' -Tag 'taxonomy' -Skip:(-not $HasDataRepo) {
 # ─────────────────────────────────────────────────────────────────────────────
 # Review-fixes regression (t/1224#4)
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Test-OrganizationIntegrity -Path (t/1224#4 fix 1)' -Tag 'taxonomy' -Skip:(-not $HasDataRepo) {
+Describe 'Test-OrganizationIntegrity -Path (t/1224#4 fix 1)' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
     It 'Validates a fixture file supplied via -Path, not the live registry' {
         InModuleScope AITriad {
             $fixture = Join-Path ([System.IO.Path]::GetTempPath()) "orgs-fixture-$(Get-Random).json"
@@ -591,6 +583,11 @@ Describe 'Set-OrgAssessedAt preserve/refresh rule (t/1555)' -Tag 'taxonomy' {
 # (TL condition 2 at t/1560#4 — same risk class as Merge-CruxExternalEvidence)
 # ─────────────────────────────────────────────────────────────────────────────
 Describe 'Set-OrgPreserveDerived helper (t/1560)' -Tag 'taxonomy' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: built-in AI topic on an empty root
+        $null = Enter-IsolatedDataRoot
+    }
+    AfterAll { Exit-IsolatedDataRoot }
 
     It 'Copies existing pov_alignment_derived onto incoming when incoming omits it' {
         InModuleScope AITriad {
@@ -681,8 +678,4 @@ Describe 'Set-OrgPreserveDerived helper (t/1560)' -Tag 'taxonomy' {
             $r.PovAlignmentDerived.Provenance.IncludedStatusFilter[0] | Should -Be 'approved'
         }
     }
-}
-
-AfterAll {
-    Exit-IsolatedDataRoot
 }

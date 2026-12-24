@@ -10,6 +10,7 @@
 # Node from the ORIGINAL text, so the test compares against the TS rule itself, not a PowerShell imitation.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'AIPack.Helpers.ps1')
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
     $script:Node = (Get-Command node -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 
@@ -89,9 +90,9 @@ Describe 'Write-PovTaxonomyFile: canonical TS bytes on a round trip' -Tag 'write
         [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($target)) | Should -BeExactly ([Convert]::ToBase64String($expected))
     }
 
-    It 'round-trips the real <Name> byte-identically' -ForEach @(@{ Name = 'accelerationist.json' }, @{ Name = 'safetyist.json' }) {
+    It 'round-trips the real <Name> byte-identically' -Tag 'ai-pack' -ForEach @(@{ Name = 'accelerationist.json' }, @{ Name = 'safetyist.json' }) {
         $src = InModuleScope AITriad -Parameters @{ N = $Name } { param($N) Get-TaxonomyDir $N }
-        if (-not $src -or -not (Test-Path $src)) { Set-ItResult -Skipped -Because 'no ai-triad-data checkout resolves here (CI has none)'; return }
+        if (-not (Use-AIPackData)) { return }
         $target = New-PovTarget $Name
         Copy-Item -LiteralPath $src -Destination $target
         $before = [System.IO.File]::ReadAllBytes($target)

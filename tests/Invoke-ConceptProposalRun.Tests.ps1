@@ -14,6 +14,8 @@
 $script:Good = '{"shared_concept":true,"why_not":"","covered_by":null,"covered_reason":"","label":"L","kind":"K","differentia":"D","excludes":"E","kind_hint":"belief","cites":[1,2]}'
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
     function script:In([scriptblock]$Block, [object[]]$ArgumentList = @()) { & (Get-Module AITriad) $Block @ArgumentList }
     $script:Model = 'gemini-3.1-pro-preview'   # $2 / $12 per 1M in ai-models.json
@@ -273,4 +275,8 @@ Describe 'Test-ConceptProposalAnswer' -Tag 'ingestion' {
     ) {
         script:Check $Json | Should -BeLike $Why
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
