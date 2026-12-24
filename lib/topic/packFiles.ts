@@ -164,6 +164,16 @@ async function writeTarget(root: string, segments: readonly string[], packPath: 
 
 const temporaryName = (target: string): string => `${target}.${randomBytes(6).toString('hex')}.tmp`;
 
+function asyncRename(packPath: string, moved: PromiseLike<unknown>): ActionableError {
+  moved.then(undefined, () => { /* the move fails once the temporary file is gone; the error below is the report */ });
+  return new ActionableError({
+    goal: 'Write a file of a topic',
+    problem: `writePackFileSync was given an asynchronous rename for ${JSON.stringify(packPath)}, so the file was not written`,
+    location: 'lib/topic/packFiles.ts writePackFileSync',
+    nextSteps: ['Pass a rename that finishes before it returns', 'Or call writePackFile, which awaits it'],
+  });
+}
+
 /**
  * Writes through a temporary file and a rename: a reader never sees half a file, and a rename replaces a link instead of following it.
  *
@@ -176,7 +186,9 @@ export function writePackFileSync(root: string, packPath: string, data: string |
   try {
     fs.writeFileSync(temporary, data, { flag: 'wx' });
     // Checked again right before the rename: the path may have changed while the data was written.
-    rename(temporary, writeTargetSync(root, segments, packPath));
+    const moved: unknown = rename(temporary, writeTargetSync(root, segments, packPath));
+    // An async rename type-checks here, and the finally below would remove the file before it moved: refuse it instead.
+    if (typeof (moved as PromiseLike<unknown> | undefined)?.then === 'function') throw asyncRename(packPath, moved as PromiseLike<unknown>);
   } finally {
     fs.rmSync(temporary, { force: true });
   }

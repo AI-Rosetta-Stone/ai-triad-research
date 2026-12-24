@@ -145,3 +145,8 @@ describe.each(WRITERS)('a host\'s rename (%s)', (name) => {
     expect(called).toBe(false);
   });
 });
+
+it('refuses an asynchronous rename in the synchronous writer', () => {
+  expect(() => files.writePackFileSync(pack, 'async-rename.json', 'x', async () => {})).toThrow(/asynchronous rename/);
+  expect(fs.readdirSync(pack).filter((f) => f.startsWith('async-rename'))).toEqual([]);
+});
