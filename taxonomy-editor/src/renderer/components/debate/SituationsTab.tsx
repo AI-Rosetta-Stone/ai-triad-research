@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { topicKey } from '../../topic/rememberedState';
 import { useState, useEffect, useRef, useMemo, useCallback, type ReactNode } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { PovNode, SituationNode } from '../../types/taxonomy';
@@ -385,7 +386,7 @@ export function SituationsTab() {
   const [sitSortMode, setSitSortMode] = useState<SitSortMode>('label');
   const [hierarchyView, setHierarchyView] = useState<boolean>(() => {
     try {
-      const v = localStorage.getItem('taxonomy-editor-sit-hierarchy');
+      const v = localStorage.getItem(topicKey('taxonomy-editor-sit-hierarchy'));
       return v === null ? true : v === 'true';
     } catch (err) {
       getGlobalRecorder()?.record({
@@ -400,12 +401,12 @@ export function SituationsTab() {
   });
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => {
     try {
-      const version = Number(localStorage.getItem('taxonomy-editor-sit-collapsed-version') || '0');
+      const version = Number(localStorage.getItem(topicKey('taxonomy-editor-sit-collapsed-version')) || '0');
       if (version >= 3) {
-        const raw = localStorage.getItem('taxonomy-editor-sit-collapsed');
+        const raw = localStorage.getItem(topicKey('taxonomy-editor-sit-collapsed'));
         if (raw) return new Set(JSON.parse(raw));
       }
-      localStorage.setItem('taxonomy-editor-sit-collapsed-version', '3');
+      localStorage.setItem(topicKey('taxonomy-editor-sit-collapsed-version'), '3');
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -473,7 +474,7 @@ export function SituationsTab() {
   const toggleHierarchy = useCallback(() => {
     setHierarchyView(prev => {
       const next = !prev;
-      localStorage.setItem('taxonomy-editor-sit-hierarchy', String(next));
+      localStorage.setItem(topicKey('taxonomy-editor-sit-hierarchy'), String(next));
       return next;
     });
   }, []);
@@ -483,7 +484,7 @@ export function SituationsTab() {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
-      localStorage.setItem('taxonomy-editor-sit-collapsed', JSON.stringify([...next]));
+      localStorage.setItem(topicKey('taxonomy-editor-sit-collapsed'), JSON.stringify([...next]));
       return next;
     });
   }, []);
@@ -541,7 +542,7 @@ export function SituationsTab() {
     if (collapsedGroups.has('__default_collapsed__') && roots.length > 0) {
       const allIds = new Set(roots.map(r => r.id));
       setCollapsedGroups(allIds);
-      localStorage.setItem('taxonomy-editor-sit-collapsed', JSON.stringify([...allIds]));
+      localStorage.setItem(topicKey('taxonomy-editor-sit-collapsed'), JSON.stringify([...allIds]));
     }
   }, [roots]);
 

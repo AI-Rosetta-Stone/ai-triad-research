@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { topicKey } from '../../../topic/rememberedState';
 import type { StateCreator } from 'zustand';
 import type { TaxonomyStore } from '../types';
 import type { PovNode, Pov } from '../../../types/taxonomy';
@@ -41,7 +42,7 @@ function buildAnalysisCacheId(
 
 function loadAnalysisCache(): Map<string, AnalysisCacheEntry> {
   try {
-    const raw = localStorage.getItem(ANALYSIS_CACHE_KEY);
+    const raw = localStorage.getItem(topicKey(ANALYSIS_CACHE_KEY));
     if (!raw) return new Map();
     const arr: [string, AnalysisCacheEntry][] = JSON.parse(raw);
     return new Map(arr);
@@ -55,7 +56,7 @@ function saveAnalysisCache(cache: Map<string, AnalysisCacheEntry>): void {
   try {
     const entries = [...cache.entries()];
     const trimmed = entries.slice(-50);
-    localStorage.setItem(ANALYSIS_CACHE_KEY, JSON.stringify(trimmed));
+    localStorage.setItem(topicKey(ANALYSIS_CACHE_KEY), JSON.stringify(trimmed));
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to save analysis cache to localStorage', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
   }

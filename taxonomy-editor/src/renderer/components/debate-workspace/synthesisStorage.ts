@@ -6,11 +6,12 @@
 // them; the store is Rosetta Stone's). A blocked or corrupt store is recorded and the default is
 // used, so the panel never fails because of it.
 
+import { topicKey } from '../../topic/rememberedState';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 function read(key: string, what: string): string | null {
   try {
-    return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(topicKey(key)) : null;
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'SynthesisPanel', level: 'error', message: `${what} unreadable; using the default`,
@@ -22,7 +23,7 @@ function read(key: string, what: string): string | null {
 
 function write(key: string, value: string, what: string): void {
   try {
-    localStorage.setItem(key, value);
+    localStorage.setItem(topicKey(key), value);
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'SynthesisPanel', level: 'error', message: `${what} not saved`,
