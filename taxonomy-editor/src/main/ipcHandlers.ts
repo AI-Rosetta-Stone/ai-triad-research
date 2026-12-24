@@ -50,7 +50,7 @@ export function registerIpcHandlers(ctx: TopicContext): void {
   registerEntityHandlers(ctx);
   registerMentionHandlers();
   registerFlightRecorderHandlers();
-  registerCommunityHandlers();
+  registerCommunityHandlers(ctx);
   registerSystemHandlers();
   registerOpEdHandlers();
   registerBriefExportHandlers();
