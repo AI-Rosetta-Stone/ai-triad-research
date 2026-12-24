@@ -8982,10 +8982,10 @@ Secondary failure: `git rev-parse --show-toplevel` inside a worktree returns the
 **Prevention:**
 1. Do fault injection with `withMutant` (`safe-mutant-write.mjs`), not a hand-written restore.
 2. Never keep a restore path in `$p` across `Invoke-Pester`.
-3. Protect the installed module itself: read-only attribute on its files.
+3. Protect the installed module itself: read-only attribute on its files. This makes the write fail loudly, but it is not a security boundary: clearing the attribute or replacing the file bypasses it.
 4. A guard for this class must see inline commands, not only saved or committed scripts.
 5. After such an overwrite: don't trust local Pester results from the window (watch for `0 passed`, `0 failed`), and check that the fault was not committed.
 
-**Status:** Active — 3 instances. Module restored; read-only attribute and a hook (t/3224) ordered in t/3220#6.
+**Status:** Active — 3 instances. Module restored from a signed copy; all 19 installed files made read-only and a write-open verified refused (t/3220#10). Hook covering inline commands still open (t/3224).
 
 **Applies To:** All agents running Pester, especially mutation or fault-injection checks.
