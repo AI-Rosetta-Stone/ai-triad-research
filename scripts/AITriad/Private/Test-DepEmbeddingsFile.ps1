@@ -21,10 +21,7 @@ function Test-DepEmbeddingsFile {
             # Test mode: check if embeddings are stale (more taxonomy nodes than embeddings)
             if ($IsTestMode -and $EmbCount -ne '?') {
                 $TotalTaxNodes = 0
-                foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic', 'situations')) {
-                    $E = $script:TaxonomyData[$PovKey]
-                    if ($E) { $TotalTaxNodes += @($E.nodes).Count }
-                }
+                foreach ($E in (Get-TopicTaxonomyEntryMap).Values) { $TotalTaxNodes += @($E.nodes).Count }   # the active topic's files (t/3271)
                 if ($TotalTaxNodes -gt [int]$EmbCount) {
                     Write-DepStale -Ctx $Ctx -Message "embeddings.json has $EmbCount embeddings but taxonomy has $TotalTaxNodes nodes — run Update-TaxEmbeddings"
                 }

@@ -33,7 +33,7 @@ function Get-SituationLinkMaps {
         }
     }
     $NodeSitRefs = @{}  # POV node id -> HashSet of its situation refs
-    foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic')) {
+    foreach ($PovKey in (Get-TopicNodePrefixMap).CampKeys) {   # the active topic's camps (t/3271)
         if (-not $LoadedFiles.ContainsKey($PovKey)) { continue }
         foreach ($Node in $LoadedFiles[$PovKey].Data.nodes) {
             $Set = [System.Collections.Generic.HashSet[string]]::new()

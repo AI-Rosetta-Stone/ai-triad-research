@@ -85,13 +85,15 @@ function Add-SituationEvidenceLink {
     $ErrorActionPreference = 'Stop'
 
     $TaxDir  = if ($RepoRoot) { Join-Path $RepoRoot 'taxonomy/Origin' } else { Get-TaxonomyDir }
-    $PovKeys = @('accelerationist', 'safetyist', 'skeptic')
-    $SitPath = Join-Path $TaxDir 'situations.json'
+    # The topic of the data root being written, read strictly: an invalid topic.json refuses (t/3271).
+    $FileMap = if ($RepoRoot) { Get-TopicPovFileMap -DataRoot $RepoRoot } else { Get-TopicPovFileMap }
+    $PovKeys = @($FileMap.Keys | Where-Object { $_ -ne 'situations' })
+    $SitPath = Join-Path $TaxDir $FileMap['situations']
 
     if (-not (Test-Path -LiteralPath $SitPath)) {
         New-ActionableError `
             -Goal 'Commit situation evidence links' `
-            -Problem "situations.json not found at $SitPath" `
+            -Problem "$($FileMap['situations']) not found at $SitPath" `
             -Location 'Add-SituationEvidenceLink' `
             -NextSteps 'Verify the data root (Get-TaxonomyDir) or pass -RepoRoot to the repo containing taxonomy/Origin/situations.json.' `
             -Throw
@@ -106,7 +108,7 @@ function Add-SituationEvidenceLink {
     $NodeIndex  = @{}   # POV node id -> node object
     $NodePovKey = @{}   # POV node id -> povKey (which file to mark dirty)
     foreach ($k in $PovKeys) {
-        $p = Join-Path $TaxDir "$k.json"
+        $p = Join-Path $TaxDir $FileMap[$k]
         if (-not (Test-Path -LiteralPath $p)) { continue }
         $d = Read-PovTaxonomyFile -Path $p
         $PovFiles[$k] = @{ Path = $p; Data = $d }

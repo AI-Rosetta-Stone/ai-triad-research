@@ -75,7 +75,8 @@ function Test-TaxonomyIntegrity {
     $Passed = 0
 
     # ── Load all data ──
-    $PovFiles = @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    # The active topic's buckets and files (t/3271). -Repair writes, so it reads topic.json strictly and refuses an invalid one.
+    $PovFiles = if ($Repair) { Get-TopicPovFileMap } else { Get-TopicPovFileMapForRead }
     $AllNodeIds = [System.Collections.Generic.HashSet[string]]::new()
     $PovNodeIds = [System.Collections.Generic.HashSet[string]]::new()
     $PolicyRefs = @{}          # policy_id -> list of node_ids
@@ -86,8 +87,8 @@ function Test-TaxonomyIntegrity {
     $LoadedFiles = @{}         # povKey -> { Path, Data }
     $Dirty = @{}               # povKey -> $true if modified
 
-    foreach ($PovKey in $PovFiles) {
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
+    foreach ($PovKey in $PovFiles.Keys) {
+        $FilePath = Join-Path $TaxDir $PovFiles[$PovKey]
         if (-not (Test-Path $FilePath)) { continue }
         $FileData = Read-PovTaxonomyFile -Path $FilePath   # shape-preserving read for the -Fix write (t/4356)
         $LoadedFiles[$PovKey] = @{ Path = $FilePath; Data = $FileData }

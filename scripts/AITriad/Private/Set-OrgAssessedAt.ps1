@@ -67,7 +67,7 @@ function Test-PovAlignmentUnchanged {
     .SYNOPSIS
         True iff two pov_alignment blocks have matching per-camp score+rationale (t/1555).
     .DESCRIPTION
-        Compares only the camp entries (accelerationist/safetyist/skeptic) —
+        Compares only the camp entries (the active topic's camps) —
         assessed_at itself is excluded from the diff so we don't chase our
         own tail.
     #>
@@ -80,7 +80,8 @@ function Test-PovAlignmentUnchanged {
 
     if ($null -eq $A -or $null -eq $B) { return $false }
 
-    $camps = @('accelerationist', 'safetyist', 'skeptic')
+    # Read strictly: this decides what Import-Organization writes (t/3271).
+    $camps = @((Get-TopicPovFileMap).Keys | Where-Object { $_ -ne 'situations' })
     foreach ($camp in $camps) {
         $hasA = $A.PSObject.Properties[$camp] -and $null -ne $A.$camp
         $hasB = $B.PSObject.Properties[$camp] -and $null -ne $B.$camp

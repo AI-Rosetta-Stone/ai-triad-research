@@ -271,6 +271,7 @@ Export-ModuleMember -Function Invoke-AIByUsage, ConvertFrom-TruncatableJson
                 [pscustomobject]@{ Rel = $_.FullName.Substring($base.Length + 1).Replace('\', '/'); Item = $_ } })
         foreach ($e in @($items | Sort-Object { $_.Rel } -CaseSensitive)) {
             if ($e.Item.PSIsContainer) { $tree[$e.Rel + '/'] = '(dir)'; continue }
+            if ($e.Rel -ceq 'topic.json') { continue }
             $text = [System.IO.File]::ReadAllText($e.Item.FullName) -replace "`r`n", "`n"
             if ($e.Rel -like '*entities.json') { $text = script:Sort-JsonBlock $text 'discovered_by' }
             $tree[$e.Rel] = $text
@@ -285,6 +286,8 @@ Export-ModuleMember -Function Invoke-AIByUsage, ConvertFrom-TruncatableJson
         $root = script:New-EeFixture $S
         $script:RootCurrent = [System.IO.Path]::GetFullPath($root).TrimEnd('\', '/')
         $script:RootFixture = $root
+        # The run reads the topic's file names strictly (t/3271); without a manifest it would add a 'topic.json not found' WARN. Get-Tree leaves this input out.
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'ai-pack-topic.json') -Destination (Join-Path $root 'topic.json')
         & (Get-Module AITriad) { Clear-EntitiesCache; Clear-OrganizationsCache }
 
         Mock Get-Date -ModuleName AITriad {

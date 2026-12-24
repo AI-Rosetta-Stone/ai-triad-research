@@ -27,7 +27,7 @@ function Get-DanglingParentIssue {
     Set-StrictMode -Version Latest
 
     $DanglingParents = [System.Collections.Generic.List[PSCustomObject]]::new()
-    foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic')) {
+    foreach ($PovKey in (Get-TopicNodePrefixMap).CampKeys) {   # the active topic's camps (t/3271)
         if (-not $LoadedFiles.ContainsKey($PovKey)) { continue }
         foreach ($Node in $LoadedFiles[$PovKey].Data.nodes) {
             $ParentId = if ($Node.PSObject.Properties['parent_id']) { $Node.parent_id } else { $null }

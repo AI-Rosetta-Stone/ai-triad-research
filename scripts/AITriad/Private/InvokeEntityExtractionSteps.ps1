@@ -123,18 +123,19 @@ function Write-EntityStoreFallback {
 
 function Add-TaxonomyLabelMatch {
     param([hashtable]$Index, [string]$TaxDir)
-    foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic', 'situations')) {
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
+    # The active topic's files, read strictly because the run writes entities (t/3271). Supersession is keyed by file name, so the file is passed, not the camp key.
+    foreach ($File in (Get-TopicPovFileMap).Values) {
+        $FilePath = Join-Path $TaxDir $File
         if (-not (Test-Path $FilePath)) { continue }
         try {
             $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
             # New entity links go to selectable nodes only, never to a retired one (t/4356).
-            foreach ($n in @(Select-SelectableTaxonomyNode -Nodes @($FileData.nodes) -Pov $PovKey)) {
+            foreach ($n in @(Select-SelectableTaxonomyNode -Nodes @($FileData.nodes) -Pov $File)) {
                 if (-not $n.PSObject.Properties['id']) { continue }
                 $lbl = if ($n.PSObject.Properties['label']) { [string]$n.label } else { '' }
                 Add-EntityMatch $Index $lbl 'node' ([string]$n.id) $lbl
             }
-        } catch { Write-EntityStoreFallback "$PovKey.json" $_ }
+        } catch { Write-EntityStoreFallback $File $_ }
     }
 }
 

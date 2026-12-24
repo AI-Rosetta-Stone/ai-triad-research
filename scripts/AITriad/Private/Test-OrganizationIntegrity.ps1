@@ -47,7 +47,7 @@ function Test-OrganizationIntegrity {
     $store = Get-OrganizationsStore -Force -Path $Path
 
     $validTypes    = @('think_tank','advocacy','regulatory','academic','corporate','intergovernmental','civil_society','standards_body','research_lab')
-    $validPovs     = @('accelerationist','safetyist','skeptic')
+    $validPovs     = (Get-TopicNodePrefixMap).CampKeys   # the active topic's camps (t/3271)
     $validTopicStances  = @('advocate','opponent','researcher','neutral')
     $validPolicyStances = @('supports','opposes')
     $validStatuses = @('active','dissolved','merged')
@@ -65,7 +65,7 @@ function Test-OrganizationIntegrity {
     if ($ResolveRefs) {
         try {
             $tax = Get-TaxonomyDir
-            $sitPath = Join-Path $tax 'situations.json'
+            $sitPath = Join-Path $tax (Get-TopicPovFileMapForRead)['situations']
             $polPath = Join-Path $tax 'policy_actions.json'
             if (Test-Path $sitPath) {
                 $sitData = Get-Content -Raw -Path $sitPath -Encoding utf8 | ConvertFrom-Json
