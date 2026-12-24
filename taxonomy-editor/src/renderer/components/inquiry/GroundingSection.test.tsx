@@ -2,10 +2,12 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 import { GroundingSection } from './GroundingSection';
 import type { GroundingEnvelope } from '@lib/inquiry';
+import { BUILTIN_AI_MANIFEST, createTopicContext } from '@lib/topic/browser';
 
 const KNOWN_NODE_IDS = new Set(['acc-beliefs-001', 'saf-beliefs-001', 'skp-beliefs-001']);
 const KNOWN_SITUATION_LABELS: Record<string, string> = { 'cc-situations-live': 'Live Situation Label' };
@@ -176,5 +178,25 @@ describe('GroundingSection (t/4591)', () => {
     render(<GroundingSection grounding={g} />);
     await user.click(screen.getByRole('tab', { name: 'Safetyist' }));
     expect(screen.getByText('AI safety belief node')).toBeInTheDocument();
+  });
+});
+
+/** A topic with two camps of its own, to check that no AI camp is named under it (t/2763). */
+const TWO_CAMPS = (() => {
+  const base = BUILTIN_AI_MANIFEST.camps[0];
+  return createTopicContext({
+    ...structuredClone(BUILTIN_AI_MANIFEST),
+    camps: [
+      { ...base, key: 'alpha', prefix: 'alp', label: 'Alpha' },
+      { ...base, key: 'beta', prefix: 'bet', label: 'Beta' },
+    ],
+  }, { packRoot: '<fixture>' });
+})();
+
+describe('GroundingSection under another topic (t/2763)', () => {
+  it("has a tab per camp of the topic and names no AI camp", () => {
+    render(<GroundingSection grounding={{ nodesByCamp: {} }} />, TWO_CAMPS);
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Alpha', 'Beta', 'Situation']);
+    expect(screen.getByText('No grounding items for Alpha')).toBeInTheDocument();
   });
 });

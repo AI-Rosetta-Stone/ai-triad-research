@@ -40,7 +40,7 @@ export interface Crumb {
   /** The full text when `text` is a short label of it (t/1804): the tooltip and accessible name; Recent, Back and the announcement use it too. */
   title?: string;
   /** Camp dot before the text. */
-  camp?: 'acc' | 'saf' | 'skp';
+  camp?: string; // the camp prefix (t/2763): the dot takes the topic's colour through data-camp
   /** Set only on an ancestor that leads UP to a different place (§ Clickable breadcrumb). */
   href?: string;
   /** A sub-crumb (t/1767): in-page navigation, rendered as a button; adds no history entry. */

@@ -70,8 +70,7 @@ const SITUATIONS: TaxonomyTab = { pov: 'sit', name: 'Situations' };
 function taxonomyTabOf(topic: TopicContext, tab: string): TaxonomyTab | undefined {
   if (tab === SITUATIONS_TAB_ID) return SITUATIONS;
   const camp = topic.campByKey(tab);
-  // Crumb.camp is typed to the built-in topic's three dots; a camp outside that set has no dot class yet (phase 3 widens the type).
-  return camp ? { pov: camp.prefix, name: camp.label, camp: camp.prefix as Crumb['camp'] } : undefined;
+  return camp ? { pov: camp.prefix, name: camp.label, camp: camp.prefix } : undefined;
 }
 
 const PLACE_RESOLVERS: Record<string, PlaceResolver> = {

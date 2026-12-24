@@ -12,14 +12,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { DebateSession, TranscriptEntry, ArgumentNetworkNode, ArgumentNetworkEdge, SpeakerId } from '../../types/debate';
-import { POVER_INFO } from '../../types/debate';
-import { AI_POVERS } from '@lib/debate/types';
+import type { TopicContext } from '@lib/topic/browser';
+import { useTopic } from '../../topic/TopicProvider';
+import { campColorRef } from '../../topic/campColors';
 import './PovProgressionView.css';
 
 // ── Local view types ──────────────────────────────────────
 
 type Pover = Exclude<SpeakerId, 'user'>;
-const POVS = AI_POVERS;
+
+/** A speaker's name and colour when it is a camp of the topic (t/2763), else undefined. */
+function campSpeaker(topic: TopicContext, speaker: string): { label: string; color: string } | undefined {
+  const camp = topic.campByKey(speaker);
+  return camp && { label: camp.label, color: campColorRef(camp.prefix) };
+}
+/** The debating camps of the topic, one lane each. */
+const laneKeys = (topic: TopicContext): Pover[] => topic.campKeys as readonly string[] as Pover[];
 
 type Mode = 'snapshot' | 'diff' | 'since-opening';
 
@@ -114,7 +122,7 @@ function diffOf(prev: PovTurnState, curr: PovTurnState): TurnDiff {
  * cross-respond round = one turn (entries with the same round number);
  * synthesis = its own turn at the end.
  */
-function buildTimeline(session: DebateSession): TurnSnapshot[] {
+function buildTimeline(session: DebateSession, povs: readonly Pover[]): TurnSnapshot[] {
   const transcript = session.transcript ?? [];
   const an = session.argument_network;
   const anNodes = an?.nodes ?? [];
@@ -144,7 +152,7 @@ function buildTimeline(session: DebateSession): TurnSnapshot[] {
   // Turn 0: openings
   const openings = transcript.filter(e => e.type === 'opening');
   if (openings.length > 0) {
-    turns.push(makeTurn(0, 'Opening', openings, anByEntry, edgesByEntry, anById));
+    turns.push(makeTurn(0, 'Opening', openings, anByEntry, edgesByEntry, anById, povs));
   }
 
   // Cross-respond rounds — group by metadata.round if present, else by speaker triplets
@@ -163,13 +171,13 @@ function buildTimeline(session: DebateSession): TurnSnapshot[] {
   for (const r of sortedRounds) {
     const entries = byRound.get(r)!;
     const label = r >= 0 ? `Round ${r}` : 'Debate';
-    turns.push(makeTurn(turns.length, label, entries, anByEntry, edgesByEntry, anById));
+    turns.push(makeTurn(turns.length, label, entries, anByEntry, edgesByEntry, anById, povs));
   }
 
   // Synthesis
   const synthesis = transcript.find(e => e.type === 'concluding');
   if (synthesis) {
-    turns.push(makeTurn(turns.length, 'Synthesis', [synthesis], anByEntry, edgesByEntry, anById));
+    turns.push(makeTurn(turns.length, 'Synthesis', [synthesis], anByEntry, edgesByEntry, anById, povs));
   }
 
   return turns;
@@ -182,17 +190,12 @@ function makeTurn(
   anByEntry: Map<string, ArgumentNetworkNode[]>,
   edgesByEntry: Map<string, ArgumentNetworkEdge[]>,
   anById: Map<string, ArgumentNetworkNode>,
+  povs: readonly Pover[],
 ): TurnSnapshot {
-  const byPov: Record<Pover, PovTurnState> = {
-    accelerationist: emptyPovState('accelerationist'),
-    safetyist: emptyPovState('safetyist'),
-    skeptic: emptyPovState('skeptic'),
-  };
+  const byPov = Object.fromEntries(povs.map(p => [p, emptyPovState(p)])) as Record<Pover, PovTurnState>;
   for (const entry of entries) {
-    const sp = entry.speaker;
-    if (sp === 'accelerationist' || sp === 'safetyist' || sp === 'skeptic') {
-      byPov[sp] = buildPovState(sp, entry);
-    }
+    const sp = povs.find(p => p === entry.speaker);
+    if (sp) byPov[sp] = buildPovState(sp, entry);
   }
   const anIntroduced: ArgumentNetworkNode[] = [];
   const anTargeted: AnTargeting[] = [];
@@ -302,7 +305,8 @@ interface PovLaneProps {
 }
 
 function PovLane({ pov, curr, prev, mode, pinnedNodes, togglePin, nodeLabels }: PovLaneProps) {
-  const info = POVER_INFO[pov];
+  const topic = useTopic();
+  const info = campSpeaker(topic, pov) ?? { label: pov, color: 'var(--text-muted)' };
 
   // What to display for context
   const ctxItems = useMemo(() => {
@@ -364,7 +368,7 @@ function PovLane({ pov, curr, prev, mode, pinnedNodes, togglePin, nodeLabels }: 
       <div className="pov-prog-lane-header">
         <strong className="pov-prog-lane-title">{info.label}</strong>
         <span className="pov-prog-meta">
-          ({info.pov}) — context: {curr.contextIds.size} • cited: {curr.citedIds.size}
+          ({pov}) — context: {curr.contextIds.size} • cited: {curr.citedIds.size}
         </span>
         {!curr.entry && (
           <span className="pov-prog-meta">— did not speak this turn</span>
@@ -431,6 +435,7 @@ const VERIFICATION_OUTLINE: Record<string, string> = {
 };
 
 function AnSubstrateLane({ snapshot }: { snapshot: TurnSnapshot }) {
+  const topic = useTopic();
   const introduced = snapshot.anIntroduced;
   const targeted = snapshot.anTargeted;
 
@@ -452,8 +457,7 @@ function AnSubstrateLane({ snapshot }: { snapshot: TurnSnapshot }) {
           <span className="pov-prog-meta">none</span>
         )}
         {introduced.map(n => {
-          const speakerInfo = (n.speaker === 'accelerationist' || n.speaker === 'safetyist' || n.speaker === 'skeptic')
-            ? POVER_INFO[n.speaker] : null;
+          const speakerInfo = campSpeaker(topic, n.speaker);
           const color = speakerInfo?.color ?? 'var(--text-muted)';
           const outline = VERIFICATION_OUTLINE[n.verification_status ?? 'pending'];
           const strength = n.base_strength ?? 0.5;
@@ -490,10 +494,8 @@ function AnSubstrateLane({ snapshot }: { snapshot: TurnSnapshot }) {
       <table className="pov-prog-an-table">
         <tbody>
           {targeted.map((t, i) => {
-            const fromInfo = (t.fromSpeaker === 'accelerationist' || t.fromSpeaker === 'safetyist' || t.fromSpeaker === 'skeptic')
-              ? POVER_INFO[t.fromSpeaker] : null;
-            const toInfo = (t.targetSpeaker === 'accelerationist' || t.targetSpeaker === 'safetyist' || t.targetSpeaker === 'skeptic')
-              ? POVER_INFO[t.targetSpeaker] : null;
+            const fromInfo = campSpeaker(topic, t.fromSpeaker);
+            const toInfo = campSpeaker(topic, t.targetSpeaker);
             const isAttack = t.edgeType === 'attacks';
             return (
               <tr key={i}>
@@ -534,9 +536,11 @@ interface MiniMapProps {
 }
 
 function MiniMap({ turns, selectedTurn, setSelectedTurn, pinnedNodes }: MiniMapProps) {
+  const topic = useTopic();
+  const povs = useMemo(() => laneKeys(topic), [topic]);
   // Compute change magnitude per turn per POV
   const rows = useMemo(() => {
-    return POVS.map(pov => {
+    return povs.map(pov => {
       const cells = turns.map((turn, i) => {
         if (i === 0) {
           return {
@@ -550,20 +554,20 @@ function MiniMap({ turns, selectedTurn, setSelectedTurn, pinnedNodes }: MiniMapP
       const max = Math.max(1, ...cells.flatMap(c => [c.ctx, c.cite]));
       return { pov, cells, max };
     });
-  }, [turns]);
+  }, [turns, povs]);
 
   // Pinned-node presence track
   const pinnedTrack = useMemo(() => {
     return [...pinnedNodes].slice(0, 5).map(nodeId => {
       const presence = turns.map(turn => {
-        const states = POVS.map(p => turn.byPov[p]);
+        const states = povs.map(p => turn.byPov[p]);
         const inContext = states.some(s => s.contextIds.has(nodeId));
         const cited = states.some(s => s.citedIds.has(nodeId));
         return { inContext, cited };
       });
       return { nodeId, presence };
     });
-  }, [turns, pinnedNodes]);
+  }, [turns, pinnedNodes, povs]);
 
   return (
     <div className="pov-prog-mini">
@@ -587,7 +591,7 @@ function MiniMap({ turns, selectedTurn, setSelectedTurn, pinnedNodes }: MiniMapP
         </thead>
         <tbody>
           {rows.map(({ pov, cells, max }) => {
-            const info = POVER_INFO[pov];
+            const info = campSpeaker(topic, pov) ?? { label: pov, color: 'var(--text-muted)' };
             return (
               <tr key={pov}>
                 <td
@@ -679,7 +683,9 @@ export function PovProgressionView({ session, nodeLabels }: PovProgressionViewPr
   const [mode, setMode] = useState<Mode>('diff');
   const [pinnedNodes, setPinnedNodes] = useState<Set<string>>(new Set());
 
-  const turns = useMemo(() => session ? buildTimeline(session) : [], [session]);
+  const topic = useTopic();
+  const povs = useMemo(() => laneKeys(topic), [topic]);
+  const turns = useMemo(() => session ? buildTimeline(session, povs) : [], [session, povs]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -781,7 +787,7 @@ export function PovProgressionView({ session, nodeLabels }: PovProgressionViewPr
         <div className="pov-prog-stream-label">
           {curr.label} — Perspective streams
         </div>
-        {POVS.map(p => (
+        {povs.map(p => (
           <PovLane
             key={p}
             pov={p}

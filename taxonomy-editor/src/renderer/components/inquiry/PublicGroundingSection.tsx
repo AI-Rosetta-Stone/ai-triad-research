@@ -3,16 +3,11 @@
 
 import { useState, useMemo } from 'react';
 import type { Camp, PublicInquiryShare } from '@lib/inquiry';
+import { useTopic } from '../../topic/TopicProvider';
 
-const CAMP_TABS = ['acc', 'saf', 'skp'] as const satisfies readonly Camp[];
-type CampTab = typeof CAMP_TABS[number];
-type TabId = CampTab | 'situation';
-
-const CAMP_LABELS: Record<CampTab, string> = {
-  acc: 'Accelerationist',
-  saf: 'Safetyist',
-  skp: 'Skeptic',
-};
+// t/2763: one tab per camp of the topic on screen. A record is keyed by camp prefix (`lib/inquiry`'s schema allows the AI prefixes only, so another
+// topic's tabs are empty until it widens). 'situation' is the platform's own tab; no camp prefix can take that name.
+type TabId = string;
 
 // The public share's grounding projection strips nodeId (private taxonomy id — see
 // lib/inquiry/publicShare.ts PublicNodeRefSchema) — only label + camp survive. This component
@@ -24,13 +19,15 @@ interface PublicGroundingSectionProps {
 }
 
 export function PublicGroundingSection({ grounding }: PublicGroundingSectionProps) {
-  const [activeTab, setActiveTab] = useState<TabId>('acc');
+  const camps = useTopic().camps;
+  const campLabel = (prefix: string): string => camps.find(c => c.prefix === prefix)?.label ?? prefix;
+  const [activeTab, setActiveTab] = useState<TabId>(camps[0].prefix);
 
   const handleTabChange = (tab: TabId) => {
     setActiveTab(tab);
   };
 
-  const getCampLabels = (camp: CampTab) => (grounding.nodesByCamp[camp] ?? []).map(node => node.label);
+  const getCampLabels = (camp: string) => (grounding.nodesByCamp[camp as Camp] ?? []).map(node => node.label);
 
   // Falls back to the anchor summary when the child ticket's ranked situationNodes list
   // (t/4592) isn't populated — mirrors GroundingSection's internal-view fallback.
@@ -51,7 +48,7 @@ export function PublicGroundingSection({ grounding }: PublicGroundingSectionProp
       <span className="pov-inquiry-eyebrow">Why</span>
 
       <div className="pov-grounding-tabs" role="tablist">
-        {CAMP_TABS.map(camp => (
+        {camps.map(({ prefix: camp }) => (
           <button
             key={camp}
             role="tab"
@@ -60,7 +57,7 @@ export function PublicGroundingSection({ grounding }: PublicGroundingSectionProp
             className={`pov-grounding-tab ${activeTab === camp ? 'active' : ''}`}
             onClick={() => handleTabChange(camp)}
           >
-            {CAMP_LABELS[camp]}
+            {campLabel(camp)}
           </button>
         ))}
         <button
@@ -83,7 +80,7 @@ export function PublicGroundingSection({ grounding }: PublicGroundingSectionProp
           <div className="pov-grounding-empty">
             {activeTab === 'situation'
               ? 'No situation nodes available'
-              : `No grounding nodes for ${CAMP_LABELS[activeTab]}`}
+              : `No grounding nodes for ${campLabel(activeTab)}`}
           </div>
         ) : (
           <div className="pov-grounding-nodes mono">

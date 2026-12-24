@@ -116,9 +116,7 @@
   border-radius: 50%;
   vertical-align: middle;
 }
-.nav-locbar-dot-acc { background: var(--color-acc); }
-.nav-locbar-dot-saf { background: var(--color-saf); }
-.nav-locbar-dot-skp { background: var(--color-skp); }
+.nav-locbar-dot[data-camp] { background: var(--camp-color, var(--text-secondary)); }
 
 /* Phone: the current crumb only. */
 @media (max-width: 479px) {

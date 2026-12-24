@@ -6,7 +6,8 @@
 // InquiryShareDialog.tsx's mint-time preview (t/3654) — one structural fix here covers both.
 
 import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { screen, cleanup } from '@testing-library/react';
+import { renderWithTopic as render } from '../topic/testing';
 import type { PublicInquiryShare } from '@lib/inquiry';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

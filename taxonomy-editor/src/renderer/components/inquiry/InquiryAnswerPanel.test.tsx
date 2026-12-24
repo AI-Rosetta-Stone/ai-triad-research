@@ -7,7 +7,8 @@
 // which is exactly the failure this ticket exists to prevent.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { InquiryResult } from '../../bridge/types';
 
 const { mockUseInquiryStore, mockLoadDebate, mockSetActiveTab, mockApi } = vi.hoisted(() => ({

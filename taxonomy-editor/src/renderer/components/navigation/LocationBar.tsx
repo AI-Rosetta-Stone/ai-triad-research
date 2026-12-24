@@ -24,7 +24,7 @@ const isWeb = import.meta.env.VITE_TARGET === 'web';
 function CrumbText({ crumb }: { crumb: Crumb }) {
   return (
     <>
-      {crumb.camp && <span className={`nav-locbar-dot nav-locbar-dot-${crumb.camp}`} aria-hidden="true" />}
+      {crumb.camp && <span className="nav-locbar-dot" data-camp={crumb.camp} aria-hidden="true" />}
       {crumb.text}
     </>
   );
