@@ -83,7 +83,7 @@ describe('normaliseFlag / prepareSynthesisLists decisive (t/770)', () => {
       areas_of_agreement: [{ point: 'a', povers: ALL, answers_question: true }],
       areas_of_disagreement: [{ point: 'd1', decisive: true, positions: [] }, { point: 'd2', decisive: true, positions: ALL.map(p => ({ pover: p })) }],
       cruxes: [{ question: 'c1', decisive: true }],
-    });
+    }, 3);
     const dis = out.areas_of_disagreement as Record<string, unknown>[];
     expect(dis.map(d => [d.point, d.decisive])).toEqual([['d1', true], ['d2', false]]);
     const msgs = record.mock.calls.map(c => c[0].message ?? '');
@@ -97,7 +97,7 @@ describe('normaliseFlag / prepareSynthesisLists decisive (t/770)', () => {
       areas_of_agreement: [{ point: 'a', povers: ALL, answers_question: true }],
       areas_of_disagreement: [{ point: 'd1', decisive: false, positions: [] }, { point: 'd2', decisive: true, positions: [] }],
       cruxes: [{ question: 'c1', decisive: false }, { question: 'c2', decisive: true }, { question: 'c3', decisive: true }],
-    });
+    }, 3);
     expect(points(out.areas_of_disagreement as Record<string, unknown>[])).toEqual(['d2', 'd1']);
     expect(points(out.cruxes as Record<string, unknown>[])).toEqual(['c2', 'c1', 'c3']);
     const msgs = record.mock.calls.map(c => c[0].message ?? '');
@@ -107,7 +107,7 @@ describe('normaliseFlag / prepareSynthesisLists decisive (t/770)', () => {
   it('prepareSynthesisLists: a missing decisive flag WARNs once per list', () => {
     const record = vi.fn<(e: RecordInput) => void>();
     setGlobalRecorder({ record } as unknown as FlightRecorder);
-    prepareSynthesisLists({ areas_of_agreement: [], areas_of_disagreement: [{ point: 'd', positions: [] }], cruxes: [{ question: 'c' }] });
+    prepareSynthesisLists({ areas_of_agreement: [], areas_of_disagreement: [{ point: 'd', positions: [] }], cruxes: [{ question: 'c' }] }, 3);
     const msgs = record.mock.calls.map(c => c[0].message ?? '');
     expect(msgs).toHaveLength(2);
     expect(msgs[0]).toMatch(/Synthesis disagreements: decisive missing on 1/);
@@ -190,5 +190,28 @@ describe('synthesis prompts (t/769)', () => {
     expect(p).toContain('"answers_question": false');
     expect(p).toContain('Set "decisive": true on exactly one disagreement and exactly one crux');
     expect(p.split('"decisive": false').length - 1).toBe(2);
+  });
+});
+
+
+describe('held by all camps follows the topic\'s camp count (t/3141)', () => {
+  const two = () => ({ point: 'two', povers: ['a', 'b'] });
+  const three = () => ({ point: 'three', povers: ['a', 'b', 'c'] });
+  const four = () => ({ point: 'four', povers: ['a', 'b', 'c', 'd'] });
+  const order = (items: Record<string, unknown>[], count: number) =>
+    (prepareSynthesisLists({ areas_of_agreement: items }, count).areas_of_agreement as Record<string, unknown>[]);
+
+  it('two camps: both holding it is all camps', () => {
+    expect(order([{ point: 'one', povers: ['a'], converged: true }, two()], 2).map(a => a.point)).toEqual(['two', 'one']);
+  });
+
+  it('four camps: three holders is not all camps, and a re-order of the saved list keeps that', () => {
+    const items = order([three(), four()], 4);
+    expect(items.map(a => a.point)).toEqual(['four', 'three']);
+    expect(orderAgreements([items[1], items[0]]).map(a => a.point)).toEqual(['four', 'three']);
+  });
+
+  it('three camps: nothing is added to the items', () => {
+    expect(order([two(), three()], 3)).toEqual([three(), two()]);
   });
 });

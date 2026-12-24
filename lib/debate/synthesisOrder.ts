@@ -6,7 +6,7 @@
  * most important items must come first. A deterministic, stable sort runs before the markdown is built
  * and in every export, so the model's own order is only the tie-break. Rules (Design, t/769, t/770):
  *
- * - Agreements: `answers_question` first; then held by all three camps; then converged / conceded; then model order.
+ * - Agreements: `answers_question` first; then held by all the topic's camps; then converged / conceded; then model order.
  * - Disagreements: the one the model flagged `decisive` first; then more camps with a position; then model
  *   order. (No ranking by resolution type: how it could be settled is not how important it is.)
  * - Cruxes: the one flagged `decisive` first; then model order.
@@ -36,10 +36,19 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const distinctCount = (v: unknown) => (Array.isArray(v) ? new Set(v.map(String)).size : 0);
 const flagged = (x: Item, key: string) => (x[key] === true ? 0 : 1);
 
+/** Whether every camp holds it: the mark set at generation, else three holders (the AI topic, and syntheses saved without the mark). */
+const heldByAllCamps = (a: Item) => (typeof a.all_camps === 'boolean' ? a.all_camps : distinctCount(a.povers) >= 3);
+
+/** t/3141: a topic without three camps stores the mark on each agreement, so exports of a saved debate order the same way. */
+function markAllCamps(items: unknown, campCount: number): void {
+  if (campCount === 3 || !Array.isArray(items)) return;
+  for (const a of items as Item[]) if (a && typeof a === 'object') a.all_camps = distinctCount(a.povers) >= campCount;
+}
+
 export function orderAgreements(items: Item[]): Item[] {
   return stableSortBy(items, a => [
     flagged(a, 'answers_question'),
-    distinctCount(a.povers) >= 3 ? 0 : 1,
+    heldByAllCamps(a) ? 0 : 1,
     a.converged === true || str(a.conceded_by).trim() !== '' ? 0 : 1,
   ]);
 }
@@ -110,7 +119,8 @@ function warnFlag(list: string, key: string, c: FlagCounts, debateId?: string): 
  * Fresh model output: normalise the flags (one WARN per list that needed it), then order the lists.
  * Called once by SynthesisPipeline before the markdown and the stored metadata are built.
  */
-export function prepareSynthesisLists(data: Item, debateId?: string): Item {
+export function prepareSynthesisLists(data: Item, campCount: number, debateId?: string): Item {
+  markAllCamps(data.areas_of_agreement, campCount);
   warnFlag('agreements', 'answers_question', normaliseFlag(data.areas_of_agreement, 'answers_question'), debateId);
   warnFlag('disagreements', 'decisive', normaliseFlag(data.areas_of_disagreement, 'decisive', true), debateId);
   warnFlag('cruxes', 'decisive', normaliseFlag(data.cruxes, 'decisive', true), debateId);
