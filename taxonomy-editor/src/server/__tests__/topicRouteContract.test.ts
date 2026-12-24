@@ -32,7 +32,7 @@ import { nonAiTopicContext } from './nonAiTopicContext.js';
 // t/3154: the default topic reads through fileIO's process-wide backend, so that read is faked here: an index that knows of citations and links nothing, and one camp node.
 vi.mock('../storage/fileIO.js', async (orig) => ({
   ...(await orig<typeof import('../storage/fileIO.js')>()),
-  getBackend: () => ({ readFile: async (p: string) => (p.endsWith('source_index.json') ? JSON.stringify({ totals: { byLinkSource: { citation: 0 } }, index: {} }) : null) }),
+  getBackend: () => ({ readFile: async (p: string) => (p.endsWith('source_index.json') ? JSON.stringify({ totals: { byLinkSource: { citation: 0 } }, index: { 'accelerationist-node': [] } }) : null) }),
   readTaxonomyFile: async (stem: string) => ({ nodes: [{ id: `${stem}-node` }] }),
 }));
 
@@ -136,7 +136,7 @@ function backendFor(topic: TopicContext): { readFile: (p: string) => Promise<str
   const camps = new Map(topic.id === BUILTIN_AI_CONTEXT.id ? [] : topic.personaFiles().map((file) => [file.path, file.campKey]));
   return {
     readFile: async (p) => {
-      if (p.endsWith('source_index.json')) return JSON.stringify({ totals: { byLinkSource: { citation: 0 } }, index: {} });
+      if (p.endsWith('source_index.json')) return JSON.stringify({ totals: { byLinkSource: { citation: 0 } }, index: { 'utl-beliefs-001': [] } });
       if (topic.id !== BUILTIN_AI_CONTEXT.id && p.endsWith('utilities.json')) return JSON.stringify({ nodes: [{ id: 'utl-beliefs-001' }] });
       if (topic.id !== BUILTIN_AI_CONTEXT.id && p.endsWith('regulators.json')) return JSON.stringify({ nodes: [] });
       const camp = camps.get(p); return camp ? JSON.stringify({ ...JSON.parse(SOUL), pov: camp }) : null;

@@ -29,8 +29,8 @@ function ctxWith(index: unknown, fail = false): ServerCtx {
 beforeEach(() => { reads = []; clearSourceMarksCacheForTests(); });
 
 describe('source marks (t/3154)', () => {
-  it('marks only nodes with no link at all: a cited node and an unknown link kind are not marked', async () => {
-    expect(await sourceMarksAnswer(ctxWith(INDEX), withMark('everywhere'))).toEqual({ status: 'marks', noSourceNodeIds: ['utl-beliefs-004', 'utl-beliefs-005'], indexBuiltAt: null });
+  it('marks only a node the index lists with no link: not a cited node, an unknown link kind, or a node the index does not list', async () => {
+    expect(await sourceMarksAnswer(ctxWith(INDEX), withMark('everywhere'))).toEqual({ status: 'marks', noSourceNodeIds: ['utl-beliefs-004'] });
   });
 
   it.each([['off'], ['desktop']])("a setting of '%s' answers off and reads nothing", async (visibility) => {

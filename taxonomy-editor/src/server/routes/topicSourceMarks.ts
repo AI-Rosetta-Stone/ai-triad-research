@@ -14,8 +14,7 @@ import { readTaxonomyFileFor, type TopicReadScope } from '../storage/topicPackRe
 import { log } from '../logger.js';
 
 export type SourceMarksAnswer =
-  /** `indexBuiltAt` is null while the index file records no build date. */
-  | { status: 'marks'; noSourceNodeIds: string[]; indexBuiltAt: string | null }
+  | { status: 'marks'; noSourceNodeIds: string[] }
   | { status: 'off' }
   | { status: 'cannot-tell' };
 
@@ -42,11 +41,12 @@ async function compute(ctx: ServerCtx, topic: TopicContext): Promise<SourceMarks
     const file = (isDefault ? await fileIO.readTaxonomyFile(camp.fileStem, { ref: BASE_BRANCH_REF }) : await readTaxonomyFileFor(scope, camp.key, { ref: BASE_BRANCH_REF })) as NodeFile;
     for (const { id } of file.nodes ?? []) {
       if (typeof id !== 'string') continue;
+      // The builder writes every live node as a key, with an empty list when it has no source. A missing key means 'not in the index' (a replaced node, or one added since the build), never 'no source'.
       const own = Object.prototype.hasOwnProperty.call(links, id) ? links[id] : undefined;
-      if (nodeSourceState(Array.isArray(own) ? own : undefined) === 'none') noSourceNodeIds.push(id);
+      if (Array.isArray(own) && nodeSourceState(own) === 'none') noSourceNodeIds.push(id);
     }
   }
-  return { status: 'marks', noSourceNodeIds, indexBuiltAt: null };
+  return { status: 'marks', noSourceNodeIds };
 }
 
 /** The answer for a topic. A pack whose setting is not 'everywhere' is 'off' and nothing is read. A failure is not cached. */
