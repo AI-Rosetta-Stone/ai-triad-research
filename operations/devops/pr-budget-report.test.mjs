@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, formatText, formatTrains, isolationReason, SMALL_LINES, changedLines, formatSummary, pairing, openTrainAreas, planMessages, run, ticketsOf, trainAreaOf, vehicleOf, withFeatureBodies } from './pr-budget-report.mjs';
+import { analyze, formatText, formatTrains, isolationReason, SMALL_LINES, changedLines, formatSummary, pairing, openTrainAreas, planMessages, run, ticketsOf, trainAreaOf, vehicleOf, withBodies } from './pr-budget-report.mjs';
 
 const TODAY = '2026-11-26';
 const NOW = `${TODAY}T18:00:00Z`;
@@ -285,13 +285,13 @@ test('t/1094 landingsPerClose: security trains with a Security-fix: line are cou
   assert.equal(byArea(broken, 'security').multi[0].prs[0].unreadable, true, 'an unreadable body stays counted');
 });
 
-test('t/1094 run: the line is in the report text and JSON, with no extra search call (one search for the whole report)', async () => {
-  const prs = [landed('train/devops-20261125', '2026-11-25T07:00:00Z'), landed('train/devops-20261125b', '2026-11-25T08:00:00Z')];
+test('t/1094 run: the line is in the report text and JSON, with no search beyond the two reads, by creation and by merge date', async () => {
+  const prs = [landed('train/devops-20261125', '2026-11-25T07:00:00Z', { body: table(['t/1']) }), landed('train/devops-20261125b', '2026-11-25T08:00:00Z', { body: table(['t/2']) })];
   const out = [];
   let searches = 0;
   const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => { searches++; return { prs, calls: 1 }; }, readBody: () => '', log: (l) => out.push(l), warn: () => {} });
-  assert.equal(searches, 1);
-  assert.equal(res.report.githubCalls.search, 1); assert.equal(res.report.githubCalls.bodyReads, 0, 'no body read: no security PR');
+  assert.equal(searches, 2);
+  assert.equal(res.report.githubCalls.search, 2); assert.equal(res.report.githubCalls.bodyReads, 0, 'no body read: no security PR');
   assert.match(out.join('\n'), /landings per close, devops: 1 windows, max 2, mean 2\.0/);
   const j = [];
   await run({ repo: 'o/r', json: true, send: false }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), readBody: () => '', log: (l) => j.push(l), warn: () => {} });
@@ -299,7 +299,7 @@ test('t/1094 run: the line is in the report text and JSON, with no extra search 
   assert.match(formatLandings({ areas: [] }).join(''), /no area train merged/);
 });
 
-test('t/1865 withFeatureBodies: a merged feature PR with no body is read; a train, an incident, Dependabot, an unmerged PR and one that already has a body are not', () => {
+test('t/1865 withBodies: every merged, counted PR with no body is read; Dependabot, an unmerged PR and one that already has a body are not', () => {
   const feat = mk({ headRefName: 'feat/t1801-x', body: '' });
   const train = mk({ headRefName: 'train/devops-20261126', body: undefined });
   const inc = mk({ headRefName: 'incident/t5-x', body: undefined });
@@ -307,9 +307,9 @@ test('t/1865 withFeatureBodies: a merged feature PR with no body is read; a trai
   const has = mk({ headRefName: 'feat/t8-x', body: table(['t/8']) });
   const bot = mk({ headRefName: 'dependabot/npm_and_yarn/x', body: undefined, author: 'dependabot[bot]' });
   const asked = [];
-  const out = withFeatureBodies([feat, train, inc, open, has, bot], (num) => { asked.push(num); return table(['t/1', 't/2', 't/3']); });
-  assert.deepEqual(asked, [feat.number], 'only the merged feature PR without a body is read');
-  assert.equal(out.reads, 1); assert.deepEqual(out.unreadable, []);
+  const out = withBodies([feat, train, inc, open, has, bot], (num) => { asked.push(num); return table(['t/1', 't/2', 't/3']); });
+  assert.deepEqual(asked, [feat.number, train.number, inc.number], 'the merged, counted PRs without a body');
+  assert.equal(out.reads, 3); assert.deepEqual(out.unreadable, []);
   assert.equal(ticketsOf(out.prs[0]).length, 3);
   assert.equal(feat.body, '', 'the input is not mutated');
 });
@@ -326,9 +326,9 @@ test('t/1865 run: an unreadable feature body keeps the title/branch count and is
   const out = [];
   const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs: [feat], calls: 1 }), readBody: () => { throw new Error('HTTP 502'); }, log: (l) => out.push(l), warn: () => {} });
   assert.equal(res.report.featureMerges[0].tickets.length, 1);
-  assert.deepEqual(res.report.featureBodyUnreadable, [feat.number]);
+  assert.deepEqual(res.report.bodyUnreadable, [feat.number]);
   const text = out.join('\n');
-  assert.ok(text.includes('body unreadable (counted from title/branch, so possibly undercounted, t/1865): #' + feat.number), text);
+  assert.ok(text.includes('body unreadable (left out of the paired share; tickets shown from title/branch, t/1865): #' + feat.number), text);
 });
 
 test('t/1865 run: a train-only day reads no feature body (no extra calls)', async () => {
@@ -341,7 +341,7 @@ test('t/1865 run: a readBody that returns null does not throw and the PR counts 
   const feat = mk({ headRefName: 'feat/t1801-big', title: 't/1801: big', body: '' });
   const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs: [feat], calls: 1 }), readBody: () => null, ...quiet });
   assert.equal(res.report.featureMerges[0].tickets.length, 1);
-  assert.deepEqual(res.report.featureBodyUnreadable, [], 'a null body is read, not unreadable');
+  assert.deepEqual(res.report.bodyUnreadable, [], 'a null body is read, not unreadable');
 });
 
 // ---------------- t/2737: the stalled/owed line ----------------
@@ -378,4 +378,41 @@ test('t/2737: the default reader asks only the ticket-nudge interface: stalled o
   await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), appRun, fetch: () => ({ prs: [], calls: 1 }), readBody: () => '', log: (l) => logs.push(l), warn: () => {} });
   assert.deepEqual(calls, [['ticket-nudge', 'stalled', '{"hours":2}'], ['ticket-nudge', 'owed', '{"all":true}']]);
   assert.ok(logs.join('\n').includes('stalled: 1 wait(s) over for more than 2 h with no update; owed: Three 1 (oldest 3h)'), logs.join('\n'));
+});
+
+// ── t/3163 (DevOps Lead review): every counted merged PR's table is read, and the windows are by MERGE date ──
+const runWith = async (deps) => (await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), readStall: STALL_STUB, ...quiet, ...deps })).report;
+const sized = { changedFiles: 1, files: [{ path: 'a.mjs', additions: 10, deletions: 0 }] };
+
+test('t/3163 run: a train whose search row has no body counts its ticket table, so it is paired', async () => {
+  const train = mk({ headRefName: 'train/devops-20261126', title: 'train/devops-20261126: things', body: '', ...sized });
+  const r = await runWith({ fetch: () => ({ prs: [train], calls: 1 }), readBody: () => table(['t/1', 't/2']) });
+  assert.deepEqual([r.day.paired, r.day.small], [2, 2]);
+});
+
+test('t/3163 run: an unreadable train body is named and left out of the share, not counted as single', async () => {
+  const train = mk({ headRefName: 'train/devops-20261126', title: 't/1: x', body: '', ...sized });
+  const r = await runWith({ fetch: () => ({ prs: [train], calls: 1 }), readBody: () => { throw new Error('HTTP 502'); } });
+  assert.deepEqual([r.day.small, r.day.unknown, r.bodyUnreadable], [0, [train.number], [train.number]]);
+});
+
+test('t/3163 run: a PR created long ago and merged today is counted, through the merged-date search', async () => {
+  const old = mk({ headRefName: 'train/devops-20261001', createdAt: '2026-10-01T00:00:00Z', body: table(['t/1', 't/2']), ...sized });
+  const asked = [];
+  const fetch = (repo, a, b, gh, opts) => { asked.push([opts.by, new Date(a).toISOString().slice(0, 10)]); return { prs: opts.by === 'merged' ? [old] : [], calls: 1 }; };
+  const r = await runWith({ fetch });
+  assert.deepEqual([r.day.paired, r.day.small], [2, 2]);
+  assert.deepEqual(asked, [['created', '2026-11-05'], ['merged', '2026-11-13']]);
+});
+
+test('t/3163 analyze: the two 7-day windows meet without overlap or gap', () => {
+  const at = (mergedAt) => mk({ createdAt: '2026-09-01T00:00:00Z', mergedAt, headRefName: 'train/devops-x', body: table(['t/1', 't/2']), ...sized });
+  const r = analyze([at('2026-11-20T00:00:00Z'), at('2026-11-19T23:59:59Z'), at('2026-11-13T00:00:00Z'), at('2026-11-12T23:59:59Z')], NOW);
+  assert.deepEqual([r.week.small, r.prevWeek.small], [2, 4]);
+});
+
+test('t/3163 run: a PR merged before both windows costs no body read', async () => {
+  const before = mk({ headRefName: 'train/devops-20261101', createdAt: '2026-11-08T00:00:00Z', mergedAt: '2026-11-12T23:59:59Z', body: '' });
+  const r = await runWith({ fetch: () => ({ prs: [before], calls: 1 }), readBody: () => { throw new Error('must not be read'); } });
+  assert.deepEqual([r.githubCalls.bodyReads, r.bodyUnreadable], [0, []]);
 });

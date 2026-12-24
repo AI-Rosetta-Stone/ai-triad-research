@@ -296,9 +296,9 @@ const isoSec = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
  * incomplete page set, or a cap overflow in a range of one minute or less (fail closed).
  * Returns { prs, calls }.
  */
-export function fetchPrsCreated(repo, startMs, endMs, ghFn = gh, { files = false } = {}) {
+export function fetchPrsCreated(repo, startMs, endMs, ghFn = gh, { files = false, by = 'created' } = {}) {
   const query = 'query($q:String!,$after:String){search(query:$q,type:ISSUE,first:100,after:$after){' +
-    `issueCount pageInfo{hasNextPage endCursor} nodes{... on PullRequest{${PR_FIELDS}${files ? ' changedFiles files(first:100){nodes{path additions deletions}}' : ''}}}}}`;
+    `issueCount pageInfo{hasNextPage endCursor} nodes{... on PullRequest{${PR_FIELDS}${files ? ' body changedFiles files(first:100){nodes{path additions deletions}}' : ''}}}}}`;
   let calls = 0;
   const page = (q, after) => {
     calls++;
@@ -309,7 +309,7 @@ export function fetchPrsCreated(repo, startMs, endMs, ghFn = gh, { files = false
     return s;
   };
   const range = (a, b) => {
-    const q = `repo:${repo} is:pr created:${isoSec(a)}..${isoSec(b)}`;
+    const q = `repo:${repo} is:pr ${by === 'merged' ? 'is:merged ' : ''}${by}:${isoSec(a)}..${isoSec(b)}`;
     let s = page(q, null);
     if (s.issueCount > SEARCH_CAP) {
       if (b - a <= 60_000) throw new Error(`more than ${SEARCH_CAP} PRs created in ${isoSec(a)}..${isoSec(b)}; search cannot list them all`);
