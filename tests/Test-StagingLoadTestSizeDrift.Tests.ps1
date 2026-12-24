@@ -149,8 +149,24 @@ Describe 'Test-StagingLoadTestSizeDrift (orchestrator WARN, t/3085 review p/584#
     BeforeAll {
         $global:T2964AzOutput = ''
         $global:T2964Warnings = [System.Collections.Generic.List[string]]::new()
+        # A caller's own global `az` / `Write-Warning` functions, restored in AfterAll.
+        $script:PriorShadows = @{}
+        foreach ($name in 'az', 'Write-Warning') {
+            $prior = Get-Item -Path "Function:\$name" -ErrorAction Ignore
+            if ($prior) { $script:PriorShadows[$name] = $prior.ScriptBlock }
+        }
         function global:az { $global:LASTEXITCODE = 0; return $global:T2964AzOutput }
         function global:Write-Warning { param([Parameter(Position=0)][string[]]$Message) $global:T2964Warnings.Add([string]$Message) }
+    }
+
+    # The global shadows outlive this file otherwise: every later suite in the same Pester run would
+    # lose its warnings (CI run 51512355002 failed four ClaudeSamplingMemo tests this way).
+    AfterAll {
+        foreach ($name in 'az', 'Write-Warning') {
+            if ($script:PriorShadows.ContainsKey($name)) { Set-Item -Path "function:global:$name" -Value $script:PriorShadows[$name] }
+            else { Remove-Item -Path "Function:\$name" }
+        }
+        Remove-Variable -Name T2964AzOutput, T2964Warnings -Scope Global -ErrorAction SilentlyContinue
     }
 
     BeforeEach {
