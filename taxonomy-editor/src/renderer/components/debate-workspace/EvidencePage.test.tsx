@@ -4,7 +4,7 @@
 // t/3169: the Evidence page and a statement's evidence link, from one saved debate (Design t/3168#2/#3, TL t/3169#4).
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithTopic } from '../../topic/testing';
 
 vi.mock('@bridge', () => ({ api: { openExternal: vi.fn(), getSourceCard: vi.fn(() => Promise.resolve({ available: false })) } }));
@@ -87,17 +87,42 @@ describe('Evidence page', () => {
     expect(bodyTexts()[0]).toBe('Grid load doubles');
   });
 
-  it('two filters and a search together; no match offers Clear filters', () => {
+  it('two filters and a search together (search applies after a pause); no match offers Clear filters', async () => {
     renderWithTopic(page());
     fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'fact' } });
     fireEvent.change(screen.getByLabelText('Speaker'), { target: { value: 'sentinel' } });
-    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'GRID' } });
-    expect(bodyTexts()).toEqual(['Grid load doubles']);
+    fireEvent.change(screen.getByLabelText('Search evidence'), { target: { value: 'GRID' } });
+    await waitFor(() => expect(bodyTexts()).toEqual(['Grid load doubles']));
     expect(screen.getByText('Showing 1 of 6')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'zzz' } });
-    expect(screen.getByText('No items match.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    fireEvent.change(screen.getByLabelText('Search evidence'), { target: { value: 'zzz' } });
+    expect(await screen.findByText('No items match.')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]!);
     expect(bodyTexts()).toHaveLength(6);
+    expect(screen.getByLabelText('Search evidence')).toHaveValue('');
+  });
+
+  it('Esc clears the search at once, and the search box comes first in the bar', () => {
+    renderWithTopic(page());
+    const bar = screen.getByRole('group', { name: 'Filter evidence' });
+    expect(bar.firstElementChild).toContainElement(screen.getByLabelText('Search evidence'));
+    fireEvent.change(screen.getByLabelText('Search evidence'), { target: { value: 'grid' } });
+    fireEvent.keyDown(screen.getByLabelText('Search evidence'), { key: 'Escape' });
+    expect(screen.getByLabelText('Search evidence')).toHaveValue('');
+    expect(bodyTexts()).toHaveLength(6);
+  });
+
+  it('Quality filter has Source facts and Key points groups, and Source options carry counts, A to Z', () => {
+    renderWithTopic(page());
+    const quality = screen.getByLabelText('Quality');
+    expect([...quality.querySelectorAll('optgroup')].map(g => g.label)).toEqual(['Source facts', 'Key points']);
+    expect([...screen.getByLabelText('Source').querySelectorAll('option')].map(o => o.textContent)).toEqual(['All', 'd2 (1)', 'Frontier AI Auditing (5)']);
+  });
+
+  it('every heading has an arrow cue: unsorted, then ascending', () => {
+    renderWithTopic(page());
+    expect(screen.getByRole('button', { name: 'Quality' })).toHaveTextContent('\u2195');
+    fireEvent.click(screen.getByRole('button', { name: 'Quality' }));
+    expect(screen.getByRole('button', { name: 'Quality' })).toHaveTextContent('\u2191');
   });
 
   it('keeps the sort and filters after going to a statement and coming back', () => {
@@ -113,13 +138,30 @@ describe('Evidence page', () => {
     expect(screen.getByRole('columnheader', { name: /Evidence/ })).toHaveAttribute('aria-sort', 'ascending');
   });
 
-  it('below 640 px shows a list with a Sort by control, not a table', () => {
+  it('below 640 px shows a list, with Filters closed by default and a Sort by using the specified words', () => {
     window.matchMedia = mql(false) as never;
     renderWithTopic(page());
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getAllByRole('listitem')).toHaveLength(6);
-    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'quality:asc' } });
+    expect(screen.queryByLabelText('Type')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Filters' })).toHaveAttribute('aria-expanded', 'false');
+    const sortBy = screen.getByLabelText('Sort by');
+    expect([...sortBy.querySelectorAll('option')].map(o => o.textContent).slice(0, 6))
+      .toEqual(['Debate order', 'Statement: latest first', 'Type: A to Z', 'Type: Z to A', 'Quality: strongest first', 'Quality: weakest first']);
+    fireEvent.change(sortBy, { target: { value: 'quality:asc' } });
     expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('Grid load doubles');
+  });
+
+  it('below 640 px Filters opens the selects, shows how many are set, and is kept after going away and back', () => {
+    window.matchMedia = mql(false) as never;
+    const first = renderWithTopic(page());
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    fireEvent.change(screen.getByLabelText('Speaker'), { target: { value: 'sentinel' } });
+    expect(screen.getByRole('button', { name: 'Filters (1)' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+    first.unmount();
+    renderWithTopic(page());
+    expect(screen.getByLabelText('Speaker')).toHaveValue('sentinel');
   });
 });
 

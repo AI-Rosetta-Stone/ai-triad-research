@@ -100,7 +100,9 @@ describe('filters', () => {
   it('options list only values present, qualities by strength, sources once', () => {
     const o = filterOptions(all, q);
     expect(o.speakers).toEqual(['safetyist', 'accelerationist']);
-    expect(o.qualities).toEqual(['Precise', 'Vague', 'Aligned with Safetyist view']);
-    expect(o.sources).toEqual([{ id: 'd1', title: 'Energy Report' }, { id: 'd2', title: 'Trends' }]);
+    expect(o.qualityGroups.facts).toEqual(['Precise', 'Vague']);
+    expect(o.qualityGroups.keyPoints).toEqual(['Aligned with Safetyist view']);
+    expect(o.sources.map(s => [s.id, s.title])).toEqual([['d1', 'Energy Report'], ['d2', 'Trends']]);
+    expect(o.sources.every(s => s.count > 0)).toBe(true);
   });
 });
