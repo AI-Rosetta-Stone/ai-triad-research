@@ -146,5 +146,5 @@ function Test-PromptPlatformToken {
     [CmdletBinding()]
     [OutputType([bool])]
     param([AllowEmptyString()][string]$Text)
-    $Text -cmatch '\{\{(TOPIC_NAME|TOPIC_DOMAIN|CAMP_COUNT|CAMP_KEYS|CAMP_PREFIXES|CAMP_LABELS|CAMP_LIST|SLOT|EACH_CAMP)(:|\}\})|\\\{\{'
+    $Text -cmatch '\{\{(TOPIC_NAME|TOPIC_DOMAIN|CAMP_COUNT|CAMP_KEYS|CAMP_PREFIXES|CAMP_LABELS|CAMP_LIST|CAMP_AT|SLOT|SLOT_ELSE|EACH_CAMP)(:|\}\})|\\\{\{'
 }

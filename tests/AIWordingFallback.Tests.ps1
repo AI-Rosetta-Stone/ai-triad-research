@@ -42,7 +42,7 @@ Describe 'AI fallback wording (t/2744 step c)' {
     It 'every slot an AITriad prompt file reads has AI text' {
         $Table = & (Get-Module AITriad) { Get-AIWordingFallback }
         $Missing = foreach ($F in Get-ChildItem $PromptFiles -Filter *.prompt) {
-            foreach ($M in [regex]::Matches((Get-Content $F.FullName -Raw), '\{\{(?:SLOT|CAMP:slot):([A-Za-z0-9_.-]+)(?::([A-Za-z0-9_.-]+))?\}\}')) {
+            foreach ($M in [regex]::Matches((Get-Content $F.FullName -Raw), '\{\{(?:SLOT|CAMP:slot|SLOT_ELSE:begin):([A-Za-z0-9_.-]+)(?::([A-Za-z0-9_.-]+))?\}\}')) {
                 $Id = $M.Groups[1].Value; $Key = $M.Groups[2].Value
                 if (-not $Table.ContainsKey($Id) -or ($Key -and -not $Table[$Id].ContainsKey($Key))) { "$($F.Name): $($M.Value)" }
             }
@@ -70,6 +70,9 @@ Describe 'Get-Prompt: fragments and escaped braces (t/2755#9)' {
     It 'refuses a fragment that holds a platform token, on the <_> topic' -ForEach 'fixture', 'AI' {
         $Ctx = if ($_ -eq 'AI') { $Ai } else { $Fixture }
         { Invoke-Prompt @{ Name = 'frag-arg'; PromptsDir = $Prompts; TopicContext = $Ctx } } | Should -Throw -ExpectedMessage '*camps-piece.fragment.prompt*'
+    }
+    It 'sees <_> as a platform token, so a fragment holding one is refused and a template with only that token is rendered (t/3142)' -ForEach '{{CAMP_AT:1:label}}', '{{SLOT_ELSE:begin:workedExamples:policy-actions}}' {
+        & (Get-Module AITriad) { param($T) Test-PromptPlatformToken -Text $T } $_ | Should -BeTrue
     }
     It 'leaves an escaped brace as literal text: not a placeholder, not a fragment' {
         Invoke-Prompt @{ Name = 'escaped'; PromptsDir = $Prompts; TopicContext = $Fixture; Replacements = @{ QUESTION = 'why' } } |
