@@ -187,6 +187,8 @@ while IFS="$(printf '	')" read -r path ref locked; do
   echo "sweep-landed-worktrees: removing $path ($branch)"
   if git worktree remove "$path" 2>/dev/null; then
     echo "sweep-landed-worktrees: removed $path ($branch, $merged)"
+    # t/2986: git can report success and leave a folder behind (empty directories). Say so; nothing more is deleted.
+    [ -e "$path" ] && echo "sweep-landed-worktrees: removed, folder left: $path"
     git branch -D "$branch" >/dev/null 2>&1 && echo "sweep-landed-worktrees: deleted local branch $branch"
   else
     echo "sweep-landed-worktrees: WARN could not remove $path; left in place" >&2

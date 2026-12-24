@@ -8,11 +8,11 @@
 import { test, mock } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { run, summarize, scriptCurrency, resolveSh, SELF, DONE_LINE, cliOptions, streamCommand } from './run-worktree-sweep.mjs';
+import { run, summarize, scriptCurrency, resolveSh, SELF, DONE_LINE, cliOptions, streamCommand, reportDeadline, WALK_HEADROOM_SECONDS } from './run-worktree-sweep.mjs';
 
 const CURRENT = () => ({ ok: true, reason: 'current', mainSha: 'abc123', paths: [SELF] });
 const quiet = (fn) => async () => {
@@ -202,7 +202,7 @@ test('t/718: without a remotePass (a test run) nothing remote is read; the CLI w
   assert.equal(none.json.remoteBranches, null);
   const src = readFileSync(new URL('./run-worktree-sweep.mjs', import.meta.url), 'utf8');
   assert.match(src, /const opts = cliOptions\(args\);/);
-  assert.match(src, /run\(\{ reportOnly: opts\.reportOnly, remotePass: \(\) => remoteBranchPass\(\{ deleteMerged: opts\.deleteMerged \}\) \}\)/);
+  assert.match(src, /run\(\{ reportOnly: opts\.reportOnly, remotePass: \(o\) => remoteBranchPass\(\{ \.\.\.o, deleteMerged: opts\.deleteMerged \}\) \}\)/);
   assert.match(src, /usage: node operations\/devops\/run-worktree-sweep\.mjs \[--report-only\] \[--delete-remote-merged\]/);
 });
 
@@ -264,4 +264,57 @@ test('with --wait-for-go and no "go", the CLI exits 1 before it does anything (t
   assert.equal(r.status, 1);
   assert.match(r.stderr, /not released/);
   assert.equal(r.stdout, '');
+});
+
+// ── t/2986: the walk's result comes first, the report is bounded by the stage and leaves a cursor ──
+test('t/2986: the deadline is the stage limit (walk budget + 300 s) less the margin; no budget, no deadline', () => {
+  assert.equal(reportDeadline({ SWEEP_BUDGET_SECONDS: '1200' }, 1000), 1000 + 1410 * 1000);
+  assert.equal(reportDeadline({}, 1000), null);
+  assert.equal(reportDeadline({ SWEEP_BUDGET_SECONDS: 'x' }, 1000), null);
+});
+
+test('t/2986: the wrapper still sets the walk budget to the stage limit less the headroom the runner adds back', () => {
+  const ps = readFileSync(new URL('./scheduled/worktree-sweep.ps1', import.meta.url), 'utf8');
+  assert.ok(ps.includes(`$env:SWEEP_BUDGET_SECONDS = [string][Math]::Min(1200, $TimeoutSeconds - ${WALK_HEADROOM_SECONDS})`));
+  assert.ok(ps.includes('$script:NodeBudgetSeconds = 1500'));   // Min(1200, ...) does not cut the budget below limit - headroom
+});
+
+async function runBounded({ remotePass, dir }) {
+  const logs = [];
+  const restore = [mock.method(console, 'log', (l) => logs.push(String(l))), mock.method(console, 'error', () => {}), mock.method(console, 'warn', () => {})];
+  let code;
+  try {
+    code = await run({
+      reportOnly: false, currency: CURRENT, gitFn: (args) => (args[0] === 'show' ? 'same\n' : dir), readLocal: () => 'same\n',
+      env: { SWEEP_BUDGET_SECONDS: '1200' }, clock: () => 5000,
+      sweep: () => ({ status: 0, stdout: `sweep-landed-worktrees: removed /a (a, PR MERGED at its head)\n${DONE_LINE}\n`, stderr: '' }), remotePass,
+    });
+  } finally { restore.forEach((m) => m.mock.restore()); }
+  return { code, logs };
+}
+
+test('t/2986: the removal summary and result are printed before the report, and the report gets the deadline, the cursor and a line writer', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'rws-cursor-'));
+  const given = [];
+  let printedBefore = null;
+  const logsSoFar = [];
+  const pass = (cursor) => (o) => {
+    given.push({ deadline: o.deadline, resumeAfter: o.resumeAfter });
+    printedBefore = logsSoFar.length;
+    o.onLine('remote-branch: ancestor feat/t1-a');
+    return { evaluated: true, partial: cursor !== null, cursor, lines: ['remote-branch: ancestor feat/t1-a'], summary: 'remote branches: partial: 1 of 2', counts: {} };
+  };
+  const first = await runBounded({ remotePass: pass('feat/t1-a'), dir });
+  assert.equal(first.code, 0);
+  const walk = first.logs.findIndex((l) => l.startsWith('{') && JSON.parse(l).phase === 'walk');
+  const report = first.logs.findIndex((l) => l.startsWith('run-worktree-sweep: remote branches: partial'));
+  assert.ok(walk >= 0 && walk < report);
+  assert.match(first.logs.slice(0, report).join('\n'), /run-worktree-sweep: live: 1 removed/);
+  assert.equal(JSON.parse(first.logs.at(-1)).remoteBranches.partial, true);
+  await runBounded({ remotePass: pass(null), dir });
+  await runBounded({ remotePass: pass(null), dir });
+  assert.deepEqual(given.map((g) => g.resumeAfter), [null, 'feat/t1-a', null]);
+  assert.equal(given[0].deadline, 5000 + 1410 * 1000);
+  const logFile = path.join(dir, 'worktree-sweep', readdirSync(path.join(dir, 'worktree-sweep')).find((f) => f.endsWith('.log')));
+  assert.equal(readFileSync(logFile, 'utf8').split('\n').filter((l) => l === 'remote-branch: ancestor feat/t1-a').length, 3);   // once per run, not twice
 });

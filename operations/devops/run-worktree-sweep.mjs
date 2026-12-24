@@ -27,7 +27,7 @@
 // Exit: 0 = ran (WARNs included; the task pings them); 1 = refused or the sweep could not run.
 
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkRunningCopy, currencyRefusalMessage, currencyOkLine, REPO_ROOT } from './running-copy-current.mjs';
@@ -131,7 +131,38 @@ export function resolveSh({ env = process.env, platform = process.platform, exis
   return fromGit ? { sh: fromGit, how: 'git-install', searched } : { sh: null, searched };
 }
 
-export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git, readLocal, sweep, findSh = resolveSh, now = new Date(), remotePass = null } = {}) {
+/**
+ * PURE (t/2986). When the remote-branch report must stop, from the time left in the scheduled stage. The wrapper (scheduled/worktree-sweep.ps1)
+ * sets SWEEP_BUDGET_SECONDS to the stage limit less WALK_HEADROOM_SECONDS, so the limit is that sum. REPORT_MARGIN_SECONDS covers the last
+ * branch in flight, writing the record and exiting. Without the variable (a hand run) there is no deadline.
+ */
+export const WALK_HEADROOM_SECONDS = 300;
+export const REPORT_MARGIN_SECONDS = 90;
+export function reportDeadline(env, startedAt) {
+  const budget = Number(env?.SWEEP_BUDGET_SECONDS);
+  return Number.isFinite(budget) && budget > 0 ? startedAt + (budget + WALK_HEADROOM_SECONDS - REPORT_MARGIN_SECONDS) * 1000 : null;
+}
+
+const REMOTE_CURSOR_FILE = 'remote-cursor.json';
+function readCursor(file) {
+  if (!file || !existsSync(file)) return null;
+  try {
+    const after = JSON.parse(readFileSync(file, 'utf8')).after;
+    return typeof after === 'string' && after ? after : null;
+  } catch (err) {
+    console.warn(`WARN run-worktree-sweep: could not read ${file} (${err.message}); the remote-branch report starts from the beginning.`);
+    return null;
+  }
+}
+function writeCursor(file, after) {
+  if (!file) return;
+  try { writeFileSync(file, JSON.stringify({ after })); } catch (err) {
+    console.warn(`WARN run-worktree-sweep: could not write ${file} (${err.message}); the next remote-branch report repeats from the same place.`);
+  }
+}
+
+export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git, readLocal, sweep, findSh = resolveSh, now = new Date(), remotePass = null, env = process.env, clock = Date.now } = {}) {
+  const deadline = reportDeadline(env, clock());
   const read = readLocal ?? ((p) => { try { return readFileSync(path.join(REPO_ROOT, p), 'utf8'); } catch { return null; } });
   // t/2986: the per-run log is written LINE BY LINE; before, it was written once at the end and a killed run left nothing.
   let logPath = null;
@@ -230,19 +261,33 @@ export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git
   }
   const s = summarize(text);
 
-  // 2b. The remote-branch pass (t/718, report only). A crash in it must never fail the sweep.
+  // 3. The walk's summary and result, BEFORE the remote-branch pass (t/2986): a run stopped during that pass still has them.
+  const counted = `${mode}: ${reportOnly ? `${s.wouldRemove} would be removed` : `${s.removed} removed`}, ${s.warnings.length} WARN, ${s.skipped} skipped (${s.deferred} deferred)${logPath ? `; log ${logPath}` : ''}`;
+  const result = { ok: true, mode, mainSha: cur.mainSha, removed: s.removed, wouldRemove: s.wouldRemove, skipped: s.skipped, deferred: s.deferred, warnings: s.warnings, log: logPath };
+  for (const w of s.warnings) console.log(w);
+  console.log(`run-worktree-sweep: ${counted}`);
+  record(`run-worktree-sweep: ${counted}`);
+  if (remotePass) console.log(JSON.stringify({ ...result, phase: 'walk' }));
+
+  // 3b. The remote-branch pass (t/718, report only). A crash in it must never fail the sweep. Its lines are written as they are judged, and a
+  // partial report leaves a cursor for the next run.
   let remote = null;
   if (remotePass) {
-    try { remote = remotePass(); } catch (err) { remote = { evaluated: false, lines: [], summary: `remote branches: could not evaluate (${String(err?.message ?? err).split('\n')[0].slice(0, 120)}); nothing listed as merged`, counts: null }; }
-    for (const l of remote.lines) record(l);
+    const cursorPath = logPath ? path.join(path.dirname(logPath), REMOTE_CURSOR_FILE) : null;
+    const written = new Set();
+    try {
+      remote = remotePass({ deadline, resumeAfter: readCursor(cursorPath), onLine: (l) => { written.add(l); record(l); } });
+    } catch (err) {
+      remote = { evaluated: false, lines: [], summary: `remote branches: could not evaluate (${String(err?.message ?? err).split('\n')[0].slice(0, 120)}); nothing listed as merged`, counts: null };
+    }
+    for (const l of remote.lines) if (!written.has(l)) record(l);
     record(remote.summary);
+    if (remote.evaluated) writeCursor(cursorPath, remote.cursor ?? null);
+    console.log(`run-worktree-sweep: ${remote.summary}`);
   }
 
-  // 3. Summary.
-  for (const w of s.warnings) console.log(w);
-  if (remote) console.log(`run-worktree-sweep: ${remote.summary}`);
-  console.log(`run-worktree-sweep: ${mode}: ${reportOnly ? `${s.wouldRemove} would be removed` : `${s.removed} removed`}, ${s.warnings.length} WARN, ${s.skipped} skipped (${s.deferred} deferred)${logPath ? `; log ${logPath}` : ''}`);
-  console.log(JSON.stringify({ ok: true, mode, mainSha: cur.mainSha, removed: s.removed, wouldRemove: s.wouldRemove, skipped: s.skipped, deferred: s.deferred, warnings: s.warnings, remoteBranches: remote ? { evaluated: remote.evaluated, ...(remote.counts ?? {}) } : null, log: logPath }));
+  // 4. The last line: the whole result.
+  console.log(JSON.stringify({ ...result, remoteBranches: remote ? { evaluated: remote.evaluated, ...(remote.partial ? { partial: true } : {}), ...(remote.counts ?? {}) } : null }));
   return 0;
 }
 
@@ -284,5 +329,5 @@ if (isCli) {
     console.error('run-worktree-sweep: not released (no "go" on stdin); the sweep did not run and nothing was removed.');
     process.exit(1);
   }
-  run({ reportOnly: opts.reportOnly, remotePass: () => remoteBranchPass({ deleteMerged: opts.deleteMerged }) }).then((code) => process.exit(code), (err) => { console.error(err?.stack ?? err); process.exit(1); });
+  run({ reportOnly: opts.reportOnly, remotePass: (o) => remoteBranchPass({ ...o, deleteMerged: opts.deleteMerged }) }).then((code) => process.exit(code), (err) => { console.error(err?.stack ?? err); process.exit(1); });
 }

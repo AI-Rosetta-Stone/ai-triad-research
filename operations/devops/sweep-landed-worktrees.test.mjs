@@ -430,3 +430,24 @@ test('t/2986: a run KILLED mid-removal has named the worktree, and the next run 
   assert.equal(existsSync(path.join(w.path, 'torn.txt')), true);
   assert.equal(s.branchExists('torn'), true);
 });
+
+test('t/2986: a removal that leaves its folder behind is logged "removed, folder left", with nothing more deleted', opts, () => {
+  const s = setup();
+  const w = s.wt('done9', { commit: true });
+  s.pr('done9', 'MERGED', w.head);
+  // A git that succeeds at `worktree remove` and leaves empty directories, as on 12-24 (ps-slot).
+  const shim = path.join(s.repo, '..', 'leave-folder.sh');
+  writeFileSync(shim, 'git() { command git "$@"; local rc=$?; if [ "$1 $2" = "worktree remove" ]; then mkdir -p "$3/lib"; fi; return $rc; }\n');
+  const r = s.run({ env: { BASH_ENV: posix(shim) } });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /removed .*done9 \(done9, PR MERGED at its head\)/);
+  assert.match(r.out, /removed, folder left: .*done9/);
+  assert.equal(existsSync(path.join(w.path, 'lib')), true);
+});
+
+test('t/2986: an ordinary removal logs no folder left', opts, () => {
+  const s = setup();
+  const w = s.wt('done10', { commit: true });
+  s.pr('done10', 'MERGED', w.head);
+  assert.doesNotMatch(s.run().out, /folder left/);
+});

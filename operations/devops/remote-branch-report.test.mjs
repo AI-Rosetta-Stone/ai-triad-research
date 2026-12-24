@@ -313,3 +313,69 @@ test('t/718: nothing is deleted unless deleteMerged is passed, and an unevaluate
     assert.ok(!seen2.some((c) => /^push\b/.test(c)), 'an unreadable PR list deletes nothing even with the flag');
   } finally { fx.cleanup(); }
 });
+
+// ── t/2986: the pass is bounded and resumes ──
+const SHAS = { e: 'e'.repeat(40), a: 'a'.repeat(40), b: 'b'.repeat(40), c: 'c'.repeat(40), d: 'd'.repeat(40) };
+function stubGit(names, { seen = [], tick = () => {}, failOn = null } = {}) {
+  return (args) => {
+    if (args[0] === 'for-each-ref') return names.map((n) => `refs/remotes/origin/${n}\t${SHAS[n.at(-1)]}\t2026-12-01T00:00:00Z`).join('\n');
+    if (args[0] === 'merge-base') { const e = new Error('no'); e.status = 1; throw e; }
+    if (args[0] === 'cherry') {
+      const n = names.find((x) => SHAS[x.at(-1)] === args[2]);
+      if (n === failOn) throw new Error('bad object');
+      tick();   // one slow git call per branch
+      seen.push(n);
+      return '+ 1';
+    }
+    return '';
+  };
+}
+const slowPass = (names, { deadline = 25, resumeAfter = null, ...over } = {}) => {
+  let now = 0;
+  const seen = [];
+  const lines = [];
+  const r = remoteBranchPass({ gitFn: stubGit(names, { seen, tick: () => { now += 10; }, ...over }), ghFn: () => '', repoSlug: SLUG, fetch: false, clock: () => now, deadline, resumeAfter, onLine: (l) => lines.push(l) });
+  return { r, seen, lines };
+};
+const FOUR = ['feat/x-a', 'feat/x-b', 'feat/x-c', 'feat/x-d'];
+
+test('t/2986: past the deadline the report stops between branches, writes each line as it goes and says partial: N of M', () => {
+  const { r, seen, lines } = slowPass(FOUR);
+  assert.deepEqual(seen, ['feat/x-a', 'feat/x-b', 'feat/x-c']);
+  assert.equal(r.evaluated, true);
+  assert.equal(r.partial, true);
+  assert.equal(r.cursor, 'feat/x-c');
+  assert.match(r.summary, /^remote branches: partial: 3 of 4 judged this run, the next run starts after feat\/x-c; 3 without a PR/);
+  assert.equal(lines.length, 3);
+});
+
+test('t/2986: the next report starts after the cursor and wraps, and a whole report has no cursor', () => {
+  const next = slowPass(FOUR, { resumeAfter: 'feat/x-c' });
+  assert.deepEqual(next.seen, ['feat/x-d', 'feat/x-a', 'feat/x-b']);
+  assert.equal(next.r.cursor, 'feat/x-b');
+  const whole = slowPass(FOUR, { deadline: null, resumeAfter: 'feat/x-b' });
+  assert.equal(whole.seen.length, 4);
+  assert.equal(whole.r.cursor, null);
+  assert.ok(!whole.r.summary.includes('partial'));
+});
+
+test('t/2986: a changed branch list still resumes in place (cursor branch deleted, new branches on both sides)', () => {
+  const changed = ['feat/x-a', 'feat/x-b', 'feat/x-d'];   // x-c, the cursor, is gone
+  assert.deepEqual(slowPass(changed, { resumeAfter: 'feat/x-c', deadline: null }).seen, ['feat/x-d', 'feat/x-a', 'feat/x-b']);
+  assert.deepEqual(slowPass(['feat/a-e', ...FOUR], { resumeAfter: 'feat/x-b', deadline: null }).seen, ['feat/x-c', 'feat/x-d', 'feat/a-e', 'feat/x-a', 'feat/x-b']);
+  assert.deepEqual(slowPass(FOUR, { resumeAfter: 'zzz', deadline: null }).seen, FOUR);
+});
+
+test('t/2986: with no time left nothing is judged and the cursor stays where it was', () => {
+  const { r, seen } = slowPass(FOUR, { deadline: 0, resumeAfter: 'feat/x-b' });
+  assert.deepEqual(seen, []);
+  assert.equal(r.cursor, 'feat/x-b');
+  assert.match(r.summary, /partial: 0 of 4/);
+});
+
+test('t/2986: an unreadable branch still reports could not evaluate, with no line for it', () => {
+  const { r, lines } = slowPass(FOUR, { deadline: null, failOn: 'feat/x-b' });
+  assert.equal(r.evaluated, false);
+  assert.match(r.summary, /could not evaluate \(merge state: bad object\)/);
+  assert.equal(lines.length, 1);
+});

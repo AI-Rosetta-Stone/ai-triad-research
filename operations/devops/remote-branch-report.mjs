@@ -87,21 +87,27 @@ export function mergeStateOf({ isAncestor, cherryLines }) {
  * PURE. The report from already-read facts. `branches`: [{ name, sha, date, state?, unmerged? }] for the unprotected ones is
  * not needed here: pass every branch with its mergeState filled in by the caller for those it computed.
  */
-export function buildReport({ branches, open, merge }) {
+export function buildReport({ branches, open, merge, onLine = () => {}, stop = () => false }) {
   const lines = [];
   const counts = { withoutPr: 0, ancestor: 0, patchEquivalent: 0, unmerged: 0, protected: 0 };
+  let judgedLast = null;
+  let partial = false;
   for (const b of branches) {
     if (protectedReason(b.name, open)) { counts.protected++; continue; }
+    if (stop()) { partial = true; break; }
     const m = merge(b);
+    judgedLast = b.name;
     counts.withoutPr++;
     if (m.state === 'ancestor') counts.ancestor++;
     else if (m.state === 'patch-equivalent') counts.patchEquivalent++;
     else counts.unmerged++;
     const detail = m.state === 'unmerged' ? `unmerged: ${m.unmerged} commit${m.unmerged === 1 ? '' : 's'}` : m.state;
-    lines.push(`remote-branch: ${detail} ${b.name} tip=${b.sha.slice(0, 9)} pushed=${b.date.slice(0, 10)} ticket=${ticketOf(b.name) ?? 'none'}`);
+    const line = `remote-branch: ${detail} ${b.name} tip=${b.sha.slice(0, 9)} pushed=${b.date.slice(0, 10)} ticket=${ticketOf(b.name) ?? 'none'}`;
+    lines.push(line);
+    onLine(line);
   }
   const summary = `remote branches: ${counts.withoutPr} without a PR; ${counts.ancestor} ancestor, ${counts.patchEquivalent} patch-equivalent, ${counts.unmerged} unmerged; ${counts.protected} protected (report only, nothing deleted)`;
-  return { lines, summary, counts };
+  return { lines, summary, counts, partial, judgedLast };
 }
 
 function git(args) {
@@ -120,8 +126,10 @@ export function repoSlugOf(url) {
 /**
  * Reads origin's branches and the open PRs and returns { evaluated, lines, summary, counts, reason }. Never throws. Report only.
  * `fetch`: false skips the fetch (tests that built the remote-tracking refs themselves).
+ * t/2986: the pass costs one `git cherry` per branch and outgrew the scheduled stage. `deadline` (ms since the epoch, or null) stops it between branches;
+ * each line goes to `onLine` as it is judged; a partial report returns `cursor`, and `resumeAfter` starts the next one after it (by name, wrapping).
  */
-export function remoteBranchPass({ gitFn = git, ghFn = gh, repoSlug, fetch = true, deleteMerged = false, now = new Date() } = {}) {
+export function remoteBranchPass({ gitFn = git, ghFn = gh, repoSlug, fetch = true, deleteMerged = false, now = new Date(), deadline = null, resumeAfter = null, onLine = () => {}, clock = Date.now } = {}) {
   const fail = (reason) => ({ evaluated: false, lines: [], summary: `remote branches: could not evaluate (${reason}); nothing listed as merged`, counts: null, reason });
   let slug = repoSlug;
   try {
@@ -152,29 +160,31 @@ export function remoteBranchPass({ gitFn = git, ghFn = gh, repoSlug, fetch = tru
   try { open = readOpen(); } catch (err) {
     return fail(`open PR list: ${String(err?.message ?? err).split('\n')[0].slice(0, 120)}`);
   }
-  let mergeError = null;
   const judged = [];
   const merge = (b) => {
-    try {
-      let isAncestor = false;
-      try { gitFn(['merge-base', '--is-ancestor', b.sha, 'refs/remotes/origin/main']); isAncestor = true; } catch (e) { if (e?.status !== 1) throw e; }
-      const cherryLines = isAncestor ? [] : gitFn(['cherry', 'refs/remotes/origin/main', b.sha]).split(/\r?\n/).filter(Boolean);
-      const m = mergeStateOf({ isAncestor, cherryLines });
-      judged.push({ name: b.name, sha: b.sha, date: b.date, state: m.state });
-      return m;
-    } catch (err) {
-      mergeError = err;
-      return { state: 'unmerged', unmerged: -1 };
-    }
+    let isAncestor = false;
+    try { gitFn(['merge-base', '--is-ancestor', b.sha, 'refs/remotes/origin/main']); isAncestor = true; } catch (e) { if (e?.status !== 1) throw e; }
+    const cherryLines = isAncestor ? [] : gitFn(['cherry', 'refs/remotes/origin/main', b.sha]).split(/\r?\n/).filter(Boolean);
+    const m = mergeStateOf({ isAncestor, cherryLines });
+    judged.push({ name: b.name, sha: b.sha, date: b.date, state: m.state });
+    return m;
   };
-  const report = buildReport({ branches, open, merge });
-  if (mergeError) return fail(`merge state: ${String(mergeError?.message ?? mergeError).split('\n')[0].slice(0, 120)}`);
+  // for-each-ref lists by name, so "after the cursor, then the rest" covers every branch over successive partial runs.
+  const ordered = resumeAfter ? [...branches.filter((b) => b.name > resumeAfter), ...branches.filter((b) => b.name <= resumeAfter)] : branches;
+  const total = branches.filter((b) => !protectedReason(b.name, open)).length;
+  let report;
+  try {
+    report = buildReport({ branches: ordered, open, merge, onLine, stop: () => deadline !== null && clock() >= deadline });
+  } catch (err) {
+    return fail(`merge state: ${String(err?.message ?? err).split('\n')[0].slice(0, 120)}`);
+  }
   const candidates = deletionCandidates(judged, { now });
   const lines = [...report.lines];
   let deleted = 0;
   let deleteNote = deleteMerged ? '' : ' (report only, nothing deleted)';
   for (const c of candidates) lines.push(`remote-branch-delete-candidate: ${c.name} sha=${c.sha} pushed=${c.date.slice(0, 10)} state=${c.state}`);
-  if (deleteMerged && candidates.length) {
+  if (report.partial && deleteMerged) deleteNote = ' (partial report, nothing deleted)';
+  if (deleteMerged && !report.partial && candidates.length) {
     let fresh = null;
     try { fresh = readOpen(); } catch (err) {
       lines.push(`WARN remote-branch: not deleting anything, the fresh open-PR read failed (${String(err?.message ?? err).split('\n')[0].slice(0, 100)})`);
@@ -193,6 +203,8 @@ export function remoteBranchPass({ gitFn = git, ghFn = gh, repoSlug, fetch = tru
     }
     deleteNote = `; ${deleted} deleted`;
   }
+  const cursor = report.partial ? (report.judgedLast ?? resumeAfter) : null;
   const summary = report.summary.replace(' (report only, nothing deleted)', '') + `; ${candidates.length} delete candidate${candidates.length === 1 ? '' : 's'}${deleteNote}`;
-  return { evaluated: true, ...report, lines, summary, counts: { ...report.counts, candidates: candidates.length, deleted } };
+  const partialNote = report.partial ? `partial: ${report.counts.withoutPr} of ${total} judged this run, the next run starts after ${cursor ?? 'the beginning'}; ` : '';
+  return { evaluated: true, ...report, cursor, lines, summary: summary.replace('remote branches: ', `remote branches: ${partialNote}`), counts: { ...report.counts, candidates: candidates.length, deleted } };
 }
