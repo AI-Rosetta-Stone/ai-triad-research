@@ -141,3 +141,20 @@
   font-family: monospace;
 }
 
+.harvest-group-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+.harvest-section .harvest-group-heading h3 {
+  margin: 0;
+  border-bottom: none;
+}
+.harvest-chosen {
+  margin-right: auto;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}

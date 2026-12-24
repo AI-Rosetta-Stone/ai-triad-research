@@ -4,6 +4,7 @@
 // The frame, result view and action row of HarvestDialog (t/1587, t/1576). Presentational:
 // the dialog owns the state and passes values and handlers down.
 
+import { useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { UseDialogResult } from './useDialog';
 
@@ -53,14 +54,16 @@ interface ActionsProps {
   generating: boolean;
   applying: boolean;
   checkedCount: number;
+  totalCount: number;
   onClose: () => void;
   onGenerate: () => void;
   onApply: () => void;
 }
 
-export function HarvestActions({ needsGeneration, generating, applying, checkedCount, onClose, onGenerate, onApply }: ActionsProps) {
+export function HarvestActions({ needsGeneration, generating, applying, checkedCount, totalCount, onClose, onGenerate, onApply }: ActionsProps) {
   return (
     <div className="dialog-actions">
+      <span className="harvest-chosen" role="status">{checkedCount} of {totalCount} chosen</span>
       <button className="btn" onClick={onClose}>Cancel</button>
       {needsGeneration && (
         <button className="btn" onClick={onGenerate} disabled={generating}>
@@ -73,6 +76,39 @@ export function HarvestActions({ needsGeneration, generating, applying, checkedC
         disabled={checkedCount === 0 || applying || needsGeneration}
       >
         {applying ? 'Applying...' : `Apply ${checkedCount} items`}
+      </button>
+    </div>
+  );
+}
+
+type Tickable = { checked: boolean };
+type SetItems<T> = React.Dispatch<React.SetStateAction<T[]>>;
+
+/** Ticks one row; with Shift held, gives every row back to the last one clicked the same state. */
+export function useRangeToggle<T extends Tickable>(setItems: SetItems<T>) {
+  const last = useRef<number | null>(null);
+  return (index: number, event: React.ChangeEvent<HTMLInputElement>) => {
+    const { checked } = event.target;
+    const anchor = (event.nativeEvent as MouseEvent).shiftKey && last.current !== null ? last.current : index;
+    last.current = index;
+    const [from, to] = anchor < index ? [anchor, index] : [index, anchor];
+    setItems(prev => prev.map((item, i) => (i >= from && i <= to ? { ...item, checked } : item)));
+  };
+}
+
+export function HarvestGroupHeading<T extends Tickable>({ title, items, setItems }: { title: string; items: T[]; setItems: SetItems<T> }) {
+  const chosen = items.filter(i => i.checked).length;
+  return (
+    <div className="harvest-group-heading">
+      <h3>{title} ({chosen}/{items.length})</h3>
+      <button
+        type="button"
+        className="btn btn-sm"
+        aria-label={`Select all in ${title}`}
+        disabled={chosen === items.length}
+        onClick={() => setItems(prev => prev.map(item => ({ ...item, checked: true })))}
+      >
+        Select all in this group
       </button>
     </div>
   );

@@ -93,7 +93,17 @@ function extract(o: { conflicts?: unknown[]; steelmans?: unknown[]; verdicts?: u
   h.ext.concepts.mockReturnValue(o.concepts ?? []);
 }
 const mount = (props: Record<string, unknown> = {}) => renderWithTopic(<HarvestDialog onClose={onClose} {...props} />);
-const mountDebate = (o: Parameters<typeof extract>[0] = {}, debate: Record<string, unknown> = {}) => { setDebate(debate); extract(o); return mount(); };
+const selectAll = () => screen.queryAllByRole('button', { name: /^Select all in / }).forEach(b => fireEvent.click(b));
+/** Everything opens unticked (t/3152). This chooses it all, except the items a test marks `checked: false`. */
+const mountDebate = (o: Parameters<typeof extract>[0] = {}, debate: Record<string, unknown> = {}) => {
+  setDebate(debate); extract(o);
+  const view = mount();
+  selectAll();
+  const items = [o.conflicts, o.steelmans, o.verdicts, o.concepts].flatMap(list => (list ?? []) as { checked?: boolean }[]);
+  const boxes = screen.queryAllByRole('checkbox');
+  items.forEach((item, i) => { if (item.checked === false) fireEvent.click(boxes[i]); });
+  return view;
+};
 const headings = () => screen.getAllByRole('heading', { level: 3 }).map(e => e.textContent);
 const applyBtn = () => screen.getByRole('button', { name: /^(Apply \d+ items|Applying\.\.\.)$/ });
 
@@ -167,7 +177,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
   describe('loading', () => {
     it('file mode shows only conflicts, steelmans, verdicts and concepts from the file and never calls the extractors', () => {
       mount({ fileData: { conflicts: [conflict('c1')], steelmans: [steelman('s1')], verdicts: [verdict('v1')], concepts: [concept('k1')], proposals: [{ x: 1 }] } });
-      expect(headings()).toEqual(['Conflicts (1/1)', 'Steelman Refinements (1/1)', 'Preference Verdicts (1/1)', 'New Concepts (1/1)']);
+      expect(headings()).toEqual(['Conflicts (0/1)', 'Steelman Refinements (0/1)', 'Preference Verdicts (0/1)', 'New Concepts (0/1)']);
       expect(h.ext.conflicts).not.toHaveBeenCalled();
       expect(h.ext.steelmans).not.toHaveBeenCalled();
       expect(screen.queryByText(/No harvestable/)).not.toBeInTheDocument();
@@ -226,31 +236,40 @@ describe('HarvestDialog characterization (t/1587)', () => {
       expect(screen.getByText('kept')).toBeInTheDocument();
     });
 
-    describe('QBAF pre-uncheck', () => {
-      const an = (refs: string[], strength?: number | null) => ({ id: `n${refs.join('')}`, taxonomy_refs: refs, computed_strength: strength });
-      it('flag on: items whose related nodes average below 0.7 are unchecked; others stay checked', () => {
-        h.flags['release-qbaf-analysis'] = true;
-        mountDebate({ conflicts: [
-          conflict('weak', { linkedNodes: ['a'] }), conflict('strong', { linkedNodes: ['b'] }), conflict('mixed', { linkedNodes: ['c'] }),
-          conflict('norelated', { linkedNodes: ['zzz'] }), conflict('nullstrength', { linkedNodes: ['d'] }),
-        ] }, { argument_network: { nodes: [an(['a'], 0.5), an(['b'], 0.9), an(['c'], 0.9), an(['c'], 0.5), an(['d'], null), an(['x'], 0.1)] } });
-        const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
-        // weak(0.5<0.7)=off, strong(0.9)=on, mixed(avg 0.7 not <0.7)=on, norelated(0.5)=off, nullstrength(?? 0.5)=off
-        expect(boxes.map(b => b.checked)).toEqual([false, true, true, false, false]);
+    describe('nothing starts chosen (t/3152)', () => {
+      const boxes = () => (screen.getAllByRole('checkbox') as HTMLInputElement[]);
+      const open = (o: Parameters<typeof extract>[0]) => { setDebate(); extract(o); return mount(); };
+
+      it('opening the dialog and pressing nothing accepts nothing', () => {
+        open({ conflicts: [conflict('c1')], steelmans: [steelman('s1')], verdicts: [verdict('v1')], concepts: [concept('k1')] });
+        expect(boxes().map(b => b.checked)).toEqual([false, false, false, false]);
+        expect(screen.getByRole('status')).toHaveTextContent('0 of 4 chosen');
+        expect(applyBtn()).toHaveTextContent('Apply 0 items');
+        expect(applyBtn()).toBeDisabled();
+        // the details show before an item is chosen
+        expect(document.querySelectorAll('.harvest-item-body')).toHaveLength(4);
       });
-      it('flag off: nothing is unchecked', () => {
-        mountDebate({ conflicts: [conflict('weak', { linkedNodes: ['a'] })] }, { argument_network: { nodes: [an(['a'], 0.1)] } });
-        expect((screen.getAllByRole('checkbox') as HTMLInputElement[])[0].checked).toBe(true);
+
+      it('file mode starts unticked even when the file says ticked', () => {
+        mount({ fileData: { conflicts: [conflict('c1'), conflict('c2')] } });
+        expect(boxes().map(b => b.checked)).toEqual([false, false]);
       });
-      it('flag on but no node has a computed strength: nothing is unchecked', () => {
-        h.flags['release-qbaf-analysis'] = true;
-        mountDebate({ conflicts: [conflict('weak', { linkedNodes: ['a'] })] }, { argument_network: { nodes: [an(['a'], null)] } });
-        expect((screen.getAllByRole('checkbox') as HTMLInputElement[])[0].checked).toBe(true);
+
+      it('Select all chooses one group only, and the count follows', () => {
+        open({ conflicts: [conflict('c1'), conflict('c2')], verdicts: [verdict('v1')] });
+        fireEvent.click(screen.getByRole('button', { name: 'Select all in Conflicts' }));
+        expect(boxes().map(b => b.checked)).toEqual([true, true, false]);
+        expect(screen.getByRole('status')).toHaveTextContent('2 of 3 chosen');
+        expect(screen.getByRole('button', { name: 'Select all in Conflicts' })).toBeDisabled();
       });
-      it('flag on and no argument network at all is fine', () => {
-        h.flags['release-qbaf-analysis'] = true;
-        mountDebate({ conflicts: [conflict('c')] });
-        expect((screen.getAllByRole('checkbox') as HTMLInputElement[])[0].checked).toBe(true);
+
+      it('shift-click gives the rows back to the last one clicked the same state', () => {
+        open({ conflicts: [conflict('c1'), conflict('c2'), conflict('c3'), conflict('c4')] });
+        fireEvent.click(boxes()[0]);
+        fireEvent.click(boxes()[2], { shiftKey: true });
+        expect(boxes().map(b => b.checked)).toEqual([true, true, true, false]);
+        fireEvent.click(boxes()[1], { shiftKey: true });
+        expect(boxes().map(b => b.checked)).toEqual([true, false, false, false]);
       });
     });
 
@@ -288,7 +307,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
         expect(screen.getAllByText(/Concession evidence:/)).toHaveLength(3);
         expect(screen.getAllByText('sp → ct').length).toBeGreaterThan(0);
       });
-      it('singular "debate" wording, 150/120 truncation, unchecking hides the body, and the id order is hc-0.. across POVs', () => {
+      it('singular "debate" wording, 150/120 truncation, unchecking keeps the body, and the id order is hc-0.. across POVs', () => {
         const long = 'x'.repeat(200);
         (h.tax.accelerationist as { nodes: unknown[] }).nodes.push(node('acc-c', 'Acc concession', { description: long, concession_history: [hist('full', 'd1', 'belief', { text: long }), hist('full', 'd2'), hist('full', 'd2')] }));
         mountDebate();
@@ -299,7 +318,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
         const text = document.querySelector('.harvest-concession-text')!.textContent!;
         expect(text).toBe(`"${'x'.repeat(120)}..."`);
         fireEvent.click(screen.getAllByRole('checkbox')[0]);
-        expect(document.querySelector('.harvest-item-body')).toBeNull();
+        expect(document.querySelector('.harvest-item-body')).not.toBeNull();
         expect(headings()).toEqual(['Concession-Driven Updates (0/1)']);
       });
       it('a pov file without nodes is skipped; unknown concession types weigh 0 and default BDI is belief', () => {
@@ -371,7 +390,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
       expect(screen.getByDisplayValue('Edited')).toBeInTheDocument();
       expect(screen.getByDisplayValue('Edited desc')).toBeInTheDocument();
       fireEvent.click(screen.getAllByRole('checkbox')[0]);
-      expect(screen.queryByText('W1')).not.toBeInTheDocument();
+      expect(screen.getByText('W1')).toBeInTheDocument(); // details stay on an unticked item
       expect(headings()).toEqual(['Conflicts (0/1)']);
       fireEvent.click(screen.getAllByRole('checkbox')[0]);
       expect(screen.getByText('W1')).toBeInTheDocument();
