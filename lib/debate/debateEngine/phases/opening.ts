@@ -195,7 +195,7 @@ export async function runOpeningStatements(engine: DebateEngineInternals): Promi
       );
     });
 
-    const { statement, taxonomyRefs, meta } = assembleOpeningPipelineResult(pipelineResult, engine.getKnownNodeIds());
+    const { statement, taxonomyRefs, meta } = assembleOpeningPipelineResult(pipelineResult, engine.getKnownNodeIds(), engine.getPolicyIds());
     enrichTaxonomyRefs(engine, taxonomyRefs);
 
     // h3: record the debater's affirm/amend check of its own camp's narrative

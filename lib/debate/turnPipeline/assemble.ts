@@ -9,6 +9,7 @@ import type { PoverResponseMeta, MoveAnnotation } from '../helpers.js';
 import { sanitizeNodeIds } from '../nodeIdUtils.js';
 import { relationsWithOneWarn } from '../moveRelations.js';
 import { normalizeDisagreementType } from './types.js';
+import { savedPolicyRefs } from '../policySelect.js';
 
 /** Extract PoverResponseMeta-compatible object from DraftWorkProduct for validation. */
 export function extractDraftMeta(draft: DraftWorkProduct): PoverResponseMeta {
@@ -129,6 +130,8 @@ export function assemblePipelineResult(
   validNodeIds?: Set<string>,
   /** t/2342: the argument-network node ids a move's target may name; without them no relation that points at a prior point is kept. */
   validRefIds?: ReadonlySet<string>,
+  /** t/3236: the loaded policy ids; a cited id outside them is dropped. Absent keeps every id and logs that. */
+  policyIds?: Iterable<string>,
 ): { statement: string; taxonomyRefs: TaxonomyRef[]; meta: PoverResponseMeta } {
   // Moves come from the plan (source of truth), not from draft/cite LLM output.
   // The plan's planned_moves are already validated against the canonical move list.
@@ -186,7 +189,7 @@ export function assemblePipelineResult(
       disagreement_type: normalizeDisagreementType(result.draft.disagreement_type),
       key_assumptions: result.draft.key_assumptions?.length ? result.draft.key_assumptions : undefined,
       my_claims: groundedClaims?.length ? groundedClaims : undefined,
-      policy_refs: result.cite.policy_refs?.length ? result.cite.policy_refs : undefined,
+      policy_refs: savedPolicyRefs(result.cite.policy_refs, policyIds, 'a turn', result.draft.statement ?? ''),
       position_update: result.draft.position_update || undefined,
       turn_symbols: result.draft.turn_symbols?.length ? sanitizeTurnSymbols(result.draft.turn_symbols) : undefined,
       pin_response: result.draft.pin_response,
