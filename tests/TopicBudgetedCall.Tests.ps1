@@ -74,6 +74,27 @@ Describe 'Invoke-TopicBudgetedCall (t/3175)' -Tag 'topic','cost' {
         & (Get-Module RosettaStone) { param($P) Test-RSStageRunning -Path $P -Stage 6 } $script:Root | Should -BeFalse
     }
 
+    It 'continues after the budget is raised, with no stale stage lock' {
+        & (Get-Module RosettaStone) { param($P)
+            Update-RSSetupFlow -Path $P -Change { param($f) $f['budgetUsd'] = 0.0000001 }
+        } $script:Root
+        { & (Get-Module AITriad) { param($P, $Root, $Call)
+            Invoke-TopicBudgetedCall -Part $P -Command 'Invoke-TaxonomyProposal' -DataRoot $Root -Caller $Call
+        } $script:Part $script:Root $script:Caller } | Should -Throw '*above the*budget*'
+        $script:CallCount | Should -Be 0
+        & (Get-Module RosettaStone) { param($P)
+            Update-RSSetupFlow -Path $P -Change { param($f) $f['budgetUsd'] = 1.0 }
+        } $script:Root
+        $r = & (Get-Module AITriad) { param($P, $Root, $Call)
+            Invoke-TopicBudgetedCall -Part $P -Command 'Invoke-TaxonomyProposal' -DataRoot $Root -Caller $Call
+        } $script:Part $script:Root $script:Caller
+        $r.Text | Should -Be 'ok'
+        $script:CallCount | Should -Be 1
+        $stage = (Get-RSTopicFlow -Path $script:Root)['stages']['6']
+        $stage['calls'] | Should -Be 1
+        & (Get-Module RosettaStone) { param($P) Test-RSStageRunning -Path $P -Stage 6 } $script:Root | Should -BeFalse
+    }
+
     It 'runs unchanged when the pack has no flow file' {
         $empty = Join-Path $TestDrive 'no-flow'
         $r = & (Get-Module AITriad) { param($P, $Root, $Call)
