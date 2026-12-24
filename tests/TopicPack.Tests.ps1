@@ -1,0 +1,220 @@
+#Requires -Version 7.0
+# Tag: unit (t/3174): create a topic pack, open it, save a draft, and the two locks of setup/flow.json.
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
+    $script:Repo = Split-Path $PSScriptRoot -Parent
+    Import-Module (Join-Path $script:Repo 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
+    Import-Module (Join-Path $script:Repo 'scripts' 'RosettaStone' 'RosettaStone.psd1')
+
+    # The test user's git identity is the only git config (HOME carries it past the reader, which clears GIT_*).
+    $script:Saved = @{}
+    foreach ($Name in 'HOME', 'USERPROFILE', 'XDG_CONFIG_HOME', 'AI_TRIAD_DATA_ROOT', 'AI_TRIAD_SOURCES_ROOT') { $script:Saved[$Name] = [Environment]::GetEnvironmentVariable($Name) }
+    $script:User = Join-Path $TestDrive 'home'
+    $script:Nameless = Join-Path $TestDrive 'home-nameless'
+    $null = New-Item -ItemType Directory -Path $script:User, $script:Nameless -Force
+    [System.IO.File]::WriteAllText((Join-Path $script:User '.gitconfig'), "[user]`n`tname = Test Person`n`temail = test@example.invalid`n")
+    [System.IO.File]::WriteAllText((Join-Path $script:Nameless '.gitconfig'), "[user]`n`tuseConfigOnly = true`n")
+    function script:Use-GitHome([string]$Folder) { $env:HOME = $Folder; $env:USERPROFILE = $Folder; $env:XDG_CONFIG_HOME = $Folder }
+    script:Use-GitHome $script:User
+
+    function script:New-Pack([string]$Leaf, [string]$Name = 'Tidal power') {
+        New-TopicPack -Path (Join-Path $TestDrive $Leaf) -Name $Name 6>$null
+    }
+}
+
+AfterAll {
+    foreach ($Name in $script:Saved.Keys) { [Environment]::SetEnvironmentVariable($Name, $script:Saved[$Name]) }
+    InModuleScope AITriad { $script:DataConfig = $null; $script:TopicContextCache = @{}; $script:TopicManifestReadCache = @{}; $script:TaxonomyData = @{} }
+    RosettaStone\Use-RSTopic -Clear
+    Exit-IsolatedDataRoot
+}
+
+Describe 'New-TopicPack' {
+    It 'creates the folder, the setup file and a first commit, with no hooks' {
+        $Pack = script:New-Pack 'new-a'
+        $Pack.Commit | Should -Match '^[0-9a-f]{40}$'
+        $Flow = Get-RSTopicFlow -Path $Pack.Path
+        $Flow['revision'] | Should -Be 0
+        $Flow['pending']['name'] | Should -Be 'Tidal power'
+        Test-Path (Join-Path $Pack.Path '.git' 'hooks') | Should -BeFalse
+        (Get-Content -Raw (Join-Path $Pack.Path 'wording' 'wording.json') | ConvertFrom-Json).wordingFormat | Should -Be 1
+        Get-Content -Raw (Join-Path $Pack.Path 'README.md') | Should -Match 'campVoice'
+        Get-Content -Raw (Join-Path $Pack.Path 'README.md') | Should -Not -Match 'domainScope' -Because 'that slot is never authored'
+    }
+
+    It 'refuses a folder that already holds something' {
+        $Folder = Join-Path $TestDrive 'occupied'
+        $null = New-Item -ItemType Directory $Folder
+        Set-Content (Join-Path $Folder 'mine.txt') 'x'
+        { New-TopicPack -Path $Folder -Name 'x' } | Should -Throw '*not an empty folder*'
+        Get-ChildItem $Folder -Force | Should -HaveCount 1
+    }
+
+    It 'saves but does not commit when git has no user name, and says so' {
+        script:Use-GitHome $script:Nameless
+        try {
+            $Pack = New-TopicPack -Path (Join-Path $TestDrive 'nameless') -Name 'x' 3>$null
+            $Pack.Commit | Should -BeNullOrEmpty
+            $Pack.Note | Should -Match 'not committed'
+            (RosettaStone\Get-RSTopicPack -Path $Pack.Path).State | Should -Be 'InSetup'
+        }
+        finally { script:Use-GitHome $script:User }
+    }
+
+    It 'creates nothing under -WhatIf' {
+        $Folder = Join-Path $TestDrive 'whatif'
+        New-TopicPack -Path $Folder -Name 'x' -WhatIf
+        Test-Path $Folder | Should -BeFalse
+    }
+}
+
+Describe 'Use-TopicPack' {
+    It 'points the data root, the sources root and the data folders at the pack, and writes nothing' {
+        $Pack = script:New-Pack 'use-a'
+        $Before = @(Get-ChildItem $Pack.Path -Recurse -File -Force | ForEach-Object { "$($_.FullName)|$((Get-FileHash $_.FullName).Hash)" })
+        $Opened = Use-TopicPack $Pack.Path 6>$null
+        $Opened.State | Should -Be 'InSetup'
+        InModuleScope AITriad -Parameters @{ Root = $Pack.Path } {
+            Get-DataRoot | Should -Be (Resolve-Path $Root).Path
+            Get-SourcesDir | Should -Be ([System.IO.Path]::GetFullPath((Join-Path $Root 'sources')))
+            Get-TaxonomyDir | Should -Be (Join-Path (Get-DataRoot) 'taxonomy')
+            Get-ConflictsDir | Should -Be (Join-Path (Get-DataRoot) 'conflicts')
+        }
+        @(Get-ChildItem $Pack.Path -Recurse -File -Force | ForEach-Object { "$($_.FullName)|$((Get-FileHash $_.FullName).Hash)" }) | Should -Be $Before
+    }
+
+    It 'refuses a folder that is not a pack, and leaves the open topic as it was' {
+        $Folder = Join-Path $TestDrive 'not-a-pack'
+        $null = New-Item -ItemType Directory $Folder
+        $Open = $env:AI_TRIAD_DATA_ROOT
+        { Use-TopicPack $Folder } | Should -Throw '*neither topic.json nor setup/flow.json*'
+        $env:AI_TRIAD_DATA_ROOT | Should -Be $Open
+    }
+}
+
+Describe 'Save-TopicDraft and the flow writer' {
+    It 'saves a draft, raises the revision and marks the stage in progress' {
+        $Pack = script:New-Pack 'draft-a'
+        $Saved = Save-TopicDraft -Path $Pack.Path -Stage 2 -Draft @{ schemaVersion = 1; note = 'first' } 6>$null
+        $Saved.Revision | Should -Be 1
+        $Flow = Get-RSTopicFlow -Path $Pack.Path
+        $Flow['stages']['2']['state'] | Should -Be 'in_progress'
+        $Flow['stages']['2']['draft']['note'] | Should -Be 'first'
+        $Again = Save-TopicDraft -Path $Pack.Path -Stage 2 -Draft @{ schemaVersion = 1; note = 'second' } -DraftUpdatedAt $Saved.DraftUpdatedAt 6>$null
+        $Again.Revision | Should -Be 2
+    }
+
+    It 'refuses a second writer that started from an older draft (Changed)' {
+        $Pack = script:New-Pack 'draft-b'
+        $First = Save-TopicDraft -Path $Pack.Path -Stage 1 -Draft @{ schemaVersion = 1; note = 'app' } 6>$null
+        $Caught = { Save-TopicDraft -Path $Pack.Path -Stage 1 -Draft @{ schemaVersion = 1; note = 'terminal' } 6>$null } | Should -Throw -PassThru
+        $Caught.Exception.Data['TopicCode'] | Should -Be 'Changed'
+        (Get-RSTopicFlow -Path $Pack.Path)['stages']['1']['draft']['note'] | Should -Be 'app'
+    }
+
+    It 'refuses an edit while the stage runs (Busy), and a second run of it' {
+        $Pack = script:New-Pack 'busy'
+        Lock-RSTopicStage -Path $Pack.Path -Stage 4
+        try {
+            $Caught = { Save-TopicDraft -Path $Pack.Path -Stage 4 -Draft @{ schemaVersion = 1 } 6>$null } | Should -Throw -PassThru
+            $Caught.Exception.Data['TopicCode'] | Should -Be 'Busy'
+            { Lock-RSTopicStage -Path $Pack.Path -Stage 4 } | Should -Throw '*already running*'
+            { Save-TopicDraft -Path $Pack.Path -Stage 3 -Draft @{ schemaVersion = 1 } 6>$null } | Should -Not -Throw
+        }
+        finally { Unlock-RSTopicStage -Path $Pack.Path -Stage 4 }
+        { Save-TopicDraft -Path $Pack.Path -Stage 4 -Draft @{ schemaVersion = 1 } 6>$null } | Should -Not -Throw
+    }
+
+    It 'takes over a lock left by a process that is gone' {
+        $Pack = script:New-Pack 'stale'
+        $Gone = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList '-NoProfile', '-Command', 'exit' -PassThru -WindowStyle Hidden
+        $Gone.WaitForExit()
+        foreach ($Lock in 'flow.lock', 'stage-1.lock') { [System.IO.File]::WriteAllText((Join-Path $Pack.Path 'setup' $Lock), "$($Gone.Id) 1") }
+        $Saved = Save-TopicDraft -Path $Pack.Path -Stage 1 -Draft @{ schemaVersion = 1 } 3>$null 6>$null
+        $Saved.Revision | Should -Be 1
+        { Lock-RSTopicStage -Path $Pack.Path -Stage 1 3>$null } | Should -Not -Throw
+        Unlock-RSTopicStage -Path $Pack.Path -Stage 1
+    }
+
+    It 'cleans and shortens a provider error, and the topic still opens' {
+        $Pack = script:New-Pack 'long-error'
+        $Message = "<html>`r`n<b>500</b>`n" + ('x' * 1000)
+        & (Get-Module RosettaStone) {
+            param($Root, $Message)
+            $null = Update-RSSetupFlow -Path $Root -Change {
+                param($Flow)
+                $Entry = Get-RSSetupStage -Flow $Flow -Stage 1
+                $Entry['lastRun'] = [ordered]@{ outcome = 'failed'; message = $Message; at = '2026-12-24T15:00:00Z' }
+                $Entry['state'] = 'approved'
+                $Entry['approved'] = [ordered]@{ by = 'Sam <sam@example.invalid>'; at = '2026-12-24T15:00:00Z' }
+            }
+        } $Pack.Path $Message
+        $Stage = (Get-RSTopicFlow -Path $Pack.Path)['stages']['1']
+        $Stage['lastRun']['message'].Length | Should -BeLessOrEqual 300
+        $Stage['lastRun']['message'] | Should -Not -Match '[<>\r\n]'
+        $Stage['approved']['by'] | Should -Not -Match '[@<>]'
+        (RosettaStone\Get-RSTopicPack -Path $Pack.Path).State | Should -Be 'InSetup'
+    }
+
+    It 'keeps the old file when a change would break the schema (Internal)' {
+        $Pack = script:New-Pack 'bad-change'
+        $File = Join-Path $Pack.Path 'setup' 'flow.json'
+        $Before = Get-Content -Raw $File
+        $Caught = { Add-RSTopicStageCost -Path $Pack.Path -Stage 1 -CostUsd 0.1 -Calls 1; & (Get-Module RosettaStone) { param($P) Update-RSSetupFlow -Path $P -Change { param($f) $f['budgetUsd'] = -1 } } $Pack.Path } | Should -Throw -PassThru
+        $Caught.Exception.Data['TopicCode'] | Should -Be 'Internal'
+        (Get-RSTopicFlow -Path $Pack.Path)['stages']['1']['costUsd'] | Should -Be 0.1
+        Get-Content -Raw $File | Should -Not -Match 'budgetUsd'
+        Test-Path (Join-Path $Pack.Path 'setup' 'flow.lock') | Should -BeFalse
+    }
+}
+
+Describe 'the folder state' {
+    It 'reads an invalid flow with no topic.json as broken' {
+        $Pack = script:New-Pack 'broken'
+        Set-Content (Join-Path $Pack.Path 'setup' 'flow.json') '{ "schemaVersion": 1 }'
+        (RosettaStone\Get-RSTopicPack -Path $Pack.Path).State | Should -Be 'Broken'
+        { Use-TopicPack $Pack.Path } | Should -Throw
+    }
+
+    It 'reads the two-pack fixture as ready' {
+        $State = RosettaStone\Get-RSTopicPack -Path (Join-Path $script:Repo 'lib' 'topic' '__fixtures__' 'two-pack' 'pack-a')
+        $State.State | Should -Be 'Ready'
+        $State.TopicId | Should -Be 'tidal-power'
+        $State.TaxonomyDir | Should -Be 'taxonomy/data'
+    }
+}
+
+Describe 'the run helpers' {
+    It 'turns a refusal into the contract''s error object, and hides an unexpected exception''s text' {
+        $Pack = script:New-Pack 'errors'
+        $Record = try { RosettaStone\New-RSTopicPack -Path $Pack.Path -Name 'x' } catch { $_ }
+        (RosettaStone\New-RSTopicError -ErrorRecord $Record).code | Should -Be 'InvalidInput'
+        $Raw = try { throw 'sk-secret-text' } catch { $_ }
+        $Object = RosettaStone\New-RSTopicError -ErrorRecord $Raw
+        $Object.code | Should -Be 'Internal'
+        ($Object | ConvertTo-Json) | Should -Not -Match 'sk-secret'
+    }
+
+    It 'sees the cancel file' {
+        $File = Join-Path $TestDrive 'cancel'
+        RosettaStone\Test-RSTopicCancel -CancelFile $File | Should -BeFalse
+        Set-Content $File ''
+        RosettaStone\Test-RSTopicCancel -CancelFile $File | Should -BeTrue
+        RosettaStone\Test-RSTopicCancel | Should -BeFalse
+    }
+}
+
+Describe 'a topic still in setup is never written as the AI topic' {
+    It 'gives an invalid context, which writing commands refuse' {
+        $Pack = script:New-Pack 'in-setup'
+        $null = Use-TopicPack $Pack.Path 6>$null
+        InModuleScope AITriad {
+            $Context = Get-AITriadTopicContext 3>$null
+            $Context.IsValid | Should -BeFalse
+            $Context.ValidityProblem | Should -Match 'still being set up'
+        }
+    }
+}

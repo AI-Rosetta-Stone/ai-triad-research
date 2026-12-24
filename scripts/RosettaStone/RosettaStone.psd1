@@ -13,20 +13,32 @@
 
     # Every exported name carries the RS noun prefix (TL t/1948#5) and none names the AI topic (a test pins both).
     FunctionsToExport = @(
+        'Add-RSTopicStageCost'
         'Expand-RSTopicPrompt'
         'Get-RSCampDocumentPath'
+        'Get-RSTopicFlow'
+        'Get-RSTopicPack'
         'Invoke-RSProposalApply'
+        'Lock-RSTopicStage'
         'New-RSTopicContext'
+        'New-RSTopicError'
+        'New-RSTopicPack'
+        'New-RSTopicStepResult'
         'Read-RSCampRecord'
         'Resolve-RSTopicContext'
         'Save-RSCampDocument'
         'Save-RSProposalFile'
+        'Save-RSTopicDraft'
         'Set-RSProposalDecision'
         'Test-RSTaxonomyDir'
+        'Test-RSTopicCancel'
         'Test-RSTopicManifest'
+        'Unlock-RSTopicStage'
         'Update-RSTaxEmbeddings'
         'Use-RSTopic'
         'Write-RSCampRecord'
+        'Write-RSTopicProgress'
+        'Write-RSTopicResult'
     )
     CmdletsToExport   = @()
     VariablesToExport = @()
