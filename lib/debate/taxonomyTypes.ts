@@ -178,6 +178,8 @@ export interface EditHistoryEntry {
 
 export interface PovNode {
   id: string;
+  /** How the node was first drafted (seed, document, debate, person; lib/topic NODE_ORIGINS). Written once; an unknown value is kept (t/3148). */
+  origin?: string;
   category: Category;
   label: string;
   description: string;
@@ -330,6 +332,8 @@ export function findSituationBdiViolations(
 
 export interface SituationNode {
   id: string;
+  /** How the node was first drafted (seed, document, debate, person; lib/topic NODE_ORIGINS). Written once; an unknown value is kept (t/3148). */
+  origin?: string;
   label: string;
   description: string;
   parent_id?: string | null;
