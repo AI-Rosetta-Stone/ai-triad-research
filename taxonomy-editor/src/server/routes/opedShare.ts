@@ -160,7 +160,7 @@ export function registerOpedShareRoutes(r: Router, ctx: ServerCtx): void {
       for (const s of summaries) {
         const id = typeof s.id === 'string' ? s.id : null;
         if (!id) continue;
-        const entry = await getCommunityOpedShareEntry(id);
+        const entry = await getCommunityOpedShareEntry(id, (await ctx.topic.forRequest()).id);
         if (!entry) continue; // not shared yet → no public projection → omit (deviation note above)
         opeds.push({
           shareId: entry.shareId,

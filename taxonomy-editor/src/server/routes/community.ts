@@ -110,7 +110,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
       if (type !== 'chats' && type !== 'debates' && type !== 'opeds' && type !== 'inquiries') { error(res, 'type must be "chats", "debates", "opeds", or "inquiries"', 400); return; }
       const id = param(req, 'id', '/api/community/:type/:id');
       const reason = (body as { reason?: string } | undefined)?.reason;
-      await community.removeCommunityItem(type as 'chats' | 'debates' | 'opeds' | 'inquiries', id, typeof reason === 'string' ? reason : undefined);
+      await community.removeCommunityItem(type as 'chats' | 'debates' | 'opeds' | 'inquiries', id, typeof reason === 'string' ? reason : undefined, (await ctx.topic.forRequest()).id);
       json(res, { ok: true });
     } catch (err) {
       getGlobalRecorder()?.record({
@@ -140,7 +140,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
       if ('invalid' in parsed) { error(res, parsed.invalid, 400); return; }
       const by = getStableId();
       if (!by) { error(res, 'Admin identity unavailable', 403); return; }
-      await community.renameCommunityItem(type, id, parsed.title, { by, reason: parsed.reason });
+      await community.renameCommunityItem(type, id, parsed.title, { by, reason: parsed.reason, topicId: (await ctx.topic.forRequest()).id });
       json(res, { ok: true });
     } catch (err) {
       getGlobalRecorder()?.record({
@@ -370,7 +370,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
       // t/712: no pre-read. mintAndProjectCommunityOpEd takes the share owner from the stored item's own owner key
       // (communityItemOwnerKey, t/693); the second argument is only the fallback for an item with no community_metadata,
       // which has no submitter to name, so ''. It is the SINGLE mint+project path (t/3483#2).
-      const result = await community.mintAndProjectCommunityOpEd(id, '');
+      const result = await community.mintAndProjectCommunityOpEd(id, '', (await ctx.topic.forRequest()).id);
       if (result.outcome === 'skipped') {
         // Preserve the t/3334/t/3430 discrimination via the helper's `reason`:
         if (result.reason === 'malformed') {
@@ -412,11 +412,11 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
   del('/api/community/opeds/:id/share', async (req, res) => {
     try {
       const id = param(req, 'id', '/api/community/opeds/:id/share');
-      const entry = await getCommunityOpedShareEntry(id);
+      const entry = await getCommunityOpedShareEntry(id, (await ctx.topic.forRequest()).id);
       const isSubmitter = !!entry && entry.submittedBy !== '' && getStorageUserId() === entry.submittedBy;
       if (!community.isAdmin() && !isSubmitter) { json(res, { error: 'Forbidden' }, 403); return; }
 
-      const removed = await revokeCommunityOpedShare(id);
+      const removed = await revokeCommunityOpedShare(id, (await ctx.topic.forRequest()).id);
       if (!removed) { json(res, { revoked: false }); return; } // not shared — idempotent no-op
       await deletePublicCommunityOpEd(removed.shareId);
       json(res, { revoked: true });
