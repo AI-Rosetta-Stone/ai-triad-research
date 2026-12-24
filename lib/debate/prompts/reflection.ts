@@ -5,7 +5,9 @@ import { isBuiltinTopic } from '../seatInfo.js';
 import type { CampSlice } from '../campSlice.js';
 import type { DebateAudience, PovInfo } from '../types.js';
 import { stripExcludes } from '../helpers.js';
-import { getCharacterBlock, getReadingLevel, formatDoctrinalBoundaries, domainPhraseOf, campKey, campLabel, exampleNodeId, joinList, allCampsPhrase } from './shared-helpers.js';
+import { getCharacterBlock, getReadingLevel, formatDoctrinalBoundaries, domainPhraseOf, campKey, campLabel, exampleNodeId, joinList, allCampsPhrase, campCountWord } from './shared-helpers.js';
+
+const capitalize = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
 // ── Mid-Debate Gap Injection ─────────────────────────────
 
@@ -32,7 +34,7 @@ export function midDebateGapPrompt(
     ? `\n\nPRIORITY — UNENGAGED HIGH-RELEVANCE NODES:\nThe following taxonomy nodes are highly relevant to this debate but no debater has engaged them. Prioritize arguments that incorporate these perspectives:\n${focusNodes.map(n => `  [${n.id}] ${n.label}: ${stripExcludes(n.description).slice(0, 120)}`).join('\n')}\n`
     : '';
 
-  return `You are an independent analyst reviewing a multi-perspective debate on AI policy. You have NO assigned perspective — you are looking for what is MISSING.
+  return `You are an independent analyst reviewing a multi-perspective debate${isBuiltinTopic(camps) ? ' on AI policy' : ''}. You have NO assigned perspective — you are looking for what is MISSING.
 
 DEBATE TOPIC: ${topic}
 
@@ -255,7 +257,7 @@ duplicate. Instead, focus your edits on:
 3. If you agree with another camp's proposed node, that's fine — they own it. Move on.
 
 The goal is ONE node per concept in the taxonomy, owned by whichever camp has the
-strongest claim to it. Three camps proposing "Epistemic Asymmetry" is redundancy,
+strongest claim to it. ${capitalize(campCountWord(camps))} camps proposing "Epistemic Asymmetry" is redundancy,
 not convergence.\n`
     : '';
 

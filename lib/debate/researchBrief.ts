@@ -14,6 +14,8 @@
  * What it never includes: ids, model names, diagnostics, the source document, taxonomy text, fact-check entries (a fact check is keyed to a statement, not a crux).
  */
 
+import type { CampSlice } from './campSlice.js';
+import { isBuiltinTopic } from './seatInfo.js';
 import { PRODUCT_NAME } from '../electron-shared/productName.js';
 import type { SynthesisCrux } from './types/synthesis.js';
 
@@ -27,7 +29,8 @@ export const NOTE_NO_TYPE = 'This debate did not record what kind of question th
 export const NOTE_RESOLVED = 'The debate resolved this question.';
 export const NOTE_NO_DECISION_RULE = 'This question does not have both a yes outcome and a no outcome recorded, so no research brief is offered.';
 
-const TASK = 'You are helping me research one factual disagreement that came out of a debate between AI-policy positions. Work only on the question below. Do not argue a side.';
+export const between = (camps?: CampSlice): string => `between ${!camps || isBuiltinTopic(camps) ? 'AI-policy ' : ''}positions`;
+const task = (camps?: CampSlice): string => `You are helping me research one factual disagreement that came out of a debate ${between(camps)}. Work only on the question below. Do not argue a side.`;
 const YES_NO = 'Treat it as a yes/no question. If it is not exactly yes/no, restate it first as one yes/no proposition (if the question is either/or, restate it as yes/no for the first option) and show me your restatement before you continue. Then, before any search, write operational definitions of the key terms in the question: what would count as an instance of the phenomenon and what would not. Say whether you are treating the question as a historical claim, a present-tense claim or a forward-looking prediction.';
 // v1.2: if_yes and if_no say which POSITION gains or loses, not what the evidence shows, so they are framed as that and the researcher is asked for the measurable tests.
 // v1.4 (CL, stipulated, t/2561): they stay as context only ("do not weigh them"); the researcher states the empirical implication of yes and no without naming a camp,
@@ -104,12 +107,12 @@ export function lowerFirst(s: string): string {
 /**
  * The brief for one crux, or the note that says why there is none.
  */
-export function buildResearchBrief(crux: SynthesisCrux): ResearchBriefResult {
+export function buildResearchBrief(crux: SynthesisCrux, camps?: CampSlice): ResearchBriefResult {
   const note = noteFor(crux);
   if (note !== null) return { kind: 'note', text: note };
   const why = whyDisputed(crux);
   const brief = [
-    TASK,
+    task(camps),
     `The question: ${clipField(crux.question)}\n${YES_NO}`,
     ...(why === '' ? [] : [`Why it is disputed:\n${why}`]),
     turnsOn(crux),

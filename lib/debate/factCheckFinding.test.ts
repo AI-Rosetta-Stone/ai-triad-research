@@ -158,7 +158,7 @@ describe('validateFactCheckResult carries the finding (t/763)', () => {
 });
 
 describe('factCheckPrompt (t/763)', () => {
-  const p = factCheckPrompt('claim', 'context', 'nodes', 'conflicts');
+  const p = factCheckPrompt(BUILTIN_AI_CONTEXT, 'claim', 'context', 'nodes', 'conflicts');
   it('asks for finding, finding_points and an optional limit, with the verdict words and the id rule', () => {
     for (const s of ['Never put it in the finding', 'No source checked here reports', "this project's taxonomy", 'Never write \"conflict data\"', 'Never invent a source', 'Never leave it as the bare verdict words', '"finding"', '"finding_points"', '"limit"', 'Accurate.', 'Partly accurate.', 'Overstated.', "Can't be verified.", 'never by a raw document id', 'no intensifiers']) {
       expect(p).toContain(s);
@@ -168,17 +168,17 @@ describe('factCheckPrompt (t/763)', () => {
 
 describe('factCheckPrompt web-search line (t/763 ruling 3)', () => {
   it('says no web search ran, and forbids mentioning it, when none ran', () => {
-    expect(factCheckPrompt('c', 'ctx', 'n', 'conflicts only')).toContain('WEB SEARCH: none ran for this check. Do not mention web search');
-    expect(factCheckPrompt('c', 'ctx', 'n', 'x', undefined, false)).toContain('none ran');
+    expect(factCheckPrompt(BUILTIN_AI_CONTEXT, 'c', 'ctx', 'n', 'conflicts only')).toContain('WEB SEARCH: none ran for this check. Do not mention web search');
+    expect(factCheckPrompt(BUILTIN_AI_CONTEXT, 'c', 'ctx', 'n', 'x', undefined, false)).toContain('none ran');
   });
   it('says a web search ran when the host says so, or when the results block is present', () => {
-    expect(factCheckPrompt('c', 'ctx', 'n', 'x', undefined, true)).toContain('a web search ran for this check');
-    expect(factCheckPrompt('c', 'ctx', 'n', 'x\n\n=== WEB SEARCH RESULTS ===\nr')).toContain('a web search ran for this check');
+    expect(factCheckPrompt(BUILTIN_AI_CONTEXT, 'c', 'ctx', 'n', 'x', undefined, true)).toContain('a web search ran for this check');
+    expect(factCheckPrompt(BUILTIN_AI_CONTEXT, 'c', 'ctx', 'n', 'x\n\n=== WEB SEARCH RESULTS ===\nr')).toContain('a web search ran for this check');
   });
 });
 
 describe('verdict rule for specifics (t/767, Comp-Linguist p/183#91)', () => {
-  const p = factCheckPrompt('c', 'ctx', 'n', 'x');
+  const p = factCheckPrompt(BUILTIN_AI_CONTEXT, 'c', 'ctx', 'n', 'x');
   it('requires the specific itself to be confirmed for supported', () => {
     expect(p).toContain('"supported" requires evidence that confirms THAT specific');
   });
@@ -236,13 +236,13 @@ describe('pipeline names in reader text (t/869, Design p/308#113, #115)', () => 
 
 describe('searched checks: name the source, never the method (t/869, Quality #5684)', () => {
   it('the ran branch tells the model not to name the search', () => {
-    const ran = factCheckPrompt('c', 'ctx', 'n', 'x', undefined, true);
+    const ran = factCheckPrompt(BUILTIN_AI_CONTEXT, 'c', 'ctx', 'n', 'x', undefined, true);
     expect(ran).toContain('Name the source, never the method');
     expect(ran).toContain('never as "web search results"');
     expect(ran).toContain('never supply a publisher from memory');
     expect(ran).toContain('To say nothing was found, write "No source checked here reports ..."');
   });
   it('the none-ran branch keeps its own rule', () => {
-    expect(factCheckPrompt('c', 'ctx', 'n', 'x', undefined, false)).toContain('Do not mention web search');
+    expect(factCheckPrompt(BUILTIN_AI_CONTEXT, 'c', 'ctx', 'n', 'x', undefined, false)).toContain('Do not mention web search');
   });
 });

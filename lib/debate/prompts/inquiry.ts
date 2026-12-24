@@ -51,7 +51,7 @@ export function inquirySynthesisPrompt(
   const topicLines = debatedTopic
     ? `QUESTION (as asked): "${question}"\nTOPIC THE DEBATE ADDRESSED (rewritten from the question): "${debatedTopic}"`
     : `QUESTION: "${question}"`;
-  return `You are a research analyst synthesizing a multi-perspective AI policy debate into a structured answer artifact.
+  return `You are a research analyst synthesizing a multi-perspective ${isBuiltinTopic(camps) ? 'AI policy ' : ''}debate into a structured answer artifact.
 
 ${topicLines}
 

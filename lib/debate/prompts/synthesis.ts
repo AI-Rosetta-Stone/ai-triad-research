@@ -222,7 +222,7 @@ ${disagreements}
 ${argumentMap}
 
 Tasks:
-0. **TOPIC RESOLUTION (required).** The reader's first question is "what did the debate conclude about what I actually asked?" Restate the original debate question — "${topic}" — as one sentence, then answer it directly across all three perspectives: name where they converged, where they remain genuinely split, and the one crux that would most move the outcome. This is a direct answer to the original question, not a summary of the agreement/disagreement lists.
+0. **TOPIC RESOLUTION (required).** The reader's first question is "what did the debate conclude about what I actually asked?" Restate the original debate question — "${topic}" — as one sentence, then answer it directly across ${allCampsPhrase(camps)} perspectives: name where they converged, where they remain genuinely split, and the one crux that would most move the outcome. This is a direct answer to the original question, not a summary of the agreement/disagreement lists.
 1. For each disagreement, evaluate which position is STRONGER and why. Give each disagreement its own entry in "preferences" and set "disagreement_id" to that disagreement's "id".
    Apply these preference criteria (in order of priority):
    a. "empirical_evidence" — which position cites more or better evidence?
@@ -432,6 +432,8 @@ Respond ONLY with a JSON object (no markdown, no code fences):
 }
 
 export function factCheckPrompt(
+  /** The debate topic's camps (t/2754). */
+  camps: CampSlice,
   selectedText: string,
   statementContext: string,
   taxonomyNodes: string,
@@ -445,7 +447,7 @@ export function factCheckPrompt(
   const webLine = ranWeb
     ? 'WEB SEARCH: a web search ran for this check; its results are in the section above. Name the source, never the method: cite a result by its title, publisher or author, using only what the result itself shows; if it shows none of the three, cite its site name, and never supply a publisher from memory. Never write "web search", "search results" or "web results", and never say how you found the evidence. To say nothing was found, write "No source checked here reports ...".'
     : 'WEB SEARCH: none ran for this check. Do not mention web search, web results or online searches anywhere in your answer.';
-  return `You are a fact-checker analyzing a claim made during a structured AI policy debate.
+  return `You are a fact-checker analyzing a claim made during a structured ${isBuiltinTopic(camps) ? 'AI policy ' : ''}debate.
 ${getSynthesisReadingLevel(audience)}
 ${webLine}
 
@@ -760,6 +762,8 @@ Respond ONLY with a JSON object in this exact format (no markdown, no code fence
 
 /** Clarification prompt specialized for situation debates */
 export function situationClarificationPrompt(
+  /** The debate topic's camps (t/2754). */
+  camps: CampSlice,
   topic: string,
   ccContext: string,
   audience?: DebateAudience,
@@ -769,7 +773,7 @@ export function situationClarificationPrompt(
     ? `\n=== INTELLECTUAL TRADITIONS IN PLAY ===\nThis topic intersects the following intellectual traditions (ranked by relevance across the taxonomy):\n${lineageContext}\nConsider how these traditions shape each perspective's interpretation.\n`
     : '';
 
-  return `You are a neutral debate facilitator preparing a structured debate grounded in a situation from an AI policy taxonomy.
+  return `You are a neutral debate facilitator preparing a structured debate grounded in a situation from ${isBuiltinTopic(camps) ? 'an AI policy' : 'a'} taxonomy.
 ${getSynthesisReadingLevel(audience)}
 
 The user wants to debate this topic:
