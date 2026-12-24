@@ -35,7 +35,8 @@ BeforeAll {
         $Repl = @{}
         foreach ($M in [regex]::Matches($Raw, '\{\{([A-Za-z0-9_-]+)\}\}')) {
             $Key = $M.Groups[1].Value
-            if (-not (Test-Path -LiteralPath (Join-Path $script:PromptsDir "$Key.fragment.prompt"))) {
+            # A platform topic token (t/2744) is the renderer's to fill, not a caller's value (t/2755).
+            if ($Key -cnotin 'TOPIC_NAME', 'TOPIC_DOMAIN', 'CAMP_COUNT' -and -not (Test-Path -LiteralPath (Join-Path $script:PromptsDir "$Key.fragment.prompt"))) {
                 $Repl[$Key] = "<<$Key>>"
             }
         }

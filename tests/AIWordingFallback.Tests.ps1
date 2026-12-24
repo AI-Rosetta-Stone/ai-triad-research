@@ -33,10 +33,11 @@ BeforeAll {
 }
 
 Describe 'AI fallback wording (t/2744 step c)' {
-    It 'is the prompt files'' own text: <_>' -ForEach 'graph-query', 'ingestion-priority', 'taxonomy-proposal', 'triad-dialogue-synthesis' {
+    # The prompt files read the slot since t/2755, so the words they held are in the committed AI snapshots.
+    It 'is the text the AI prompt has always carried: <_>' -ForEach 'graph-query', 'ingestion-priority', 'taxonomy-proposal', 'triad-dialogue-synthesis' {
         $Block = (& (Get-Module AITriad) { Get-AIWordingFallback }).campBlock[$_]
-        $File = (Get-Content (Join-Path $PromptFiles "$_.prompt") -Raw -Encoding UTF8) -replace "`r`n", "`n"
-        $File.Contains($Block) | Should -BeTrue
+        $Snapshot = (Get-Content (Join-Path $PSScriptRoot 'snapshots' 'prompts' "$_.prompt.txt") -Raw -Encoding UTF8) -replace "`r`n", "`n"
+        $Snapshot.Contains($Block) | Should -BeTrue
     }
     It 'every slot an AITriad prompt file reads has AI text' {
         $Table = & (Get-Module AITriad) { Get-AIWordingFallback }
@@ -49,6 +50,7 @@ Describe 'AI fallback wording (t/2744 step c)' {
         $Missing | Should -BeNullOrEmpty
     }
     It 'the AI topic without a wording file gets the built-in text, and warns once per run' {
+        & (Get-Module RosettaStone) { $script:RSFallbackWarned = $false }   # once per process: an earlier file may have used it
         $Splat = @{ Name = 'block'; PromptsDir = $Prompts; TopicContext = $Ai }
         $Out = & (Get-Module AITriad) { param($S) $A = Get-Prompt @S -WarningVariable w1 -WarningAction SilentlyContinue; $B = Get-Prompt @S -WarningVariable w2 -WarningAction SilentlyContinue
             @{ Text = $A; Again = $B; First = @($w1 | Where-Object { "$_" -match 'built-in text' }).Count; Second = @($w2 | Where-Object { "$_" -match 'built-in text' }).Count } } $Splat

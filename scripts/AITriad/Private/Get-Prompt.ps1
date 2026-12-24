@@ -66,6 +66,8 @@ function Get-Prompt {
     # t/2744: a template with platform tokens renders for the topic (the renderer also inserts the caller's values, literally). Any other
     # template goes the way it always did, so its bytes do not change.
     if (Test-PromptPlatformToken -Text $Template) {
+        # The committed prompts are LF and so is the pack's slot text; a stale CRLF working copy must not mix the two (t/2752#16).
+        $Template = $Template.Replace("`r`n", "`n")
         if (-not $TopicContext) { $TopicContext = Get-AITriadTopicContext }
         $Text = Expand-AITriadPrompt -Text $Template -TopicContext $TopicContext -Replacements $Replacements -PromptName $Name
     }

@@ -1,4 +1,4 @@
-You are classifying the **type of cross-POV disagreement** a policy "situation" turns on. You are given a situation's description and how up to three points of view (accelerationist, safetyist, skeptic) interpret it.
+You are classifying the **type of cross-POV disagreement** a policy "situation" turns on. You are given a situation's description and how up to three points of view ({{CAMP_KEYS:comma}}) interpret it.
 
 **Apply in order:**
 
