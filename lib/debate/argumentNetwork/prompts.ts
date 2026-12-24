@@ -13,8 +13,8 @@ import type { CampSlice } from '../campSlice.js';
 import type { TopicContext } from '../../topic/browser.js';
 import { isBuiltinTopic } from '../seatInfo.js';
 import { joinList } from '../prompts/shared-helpers.js';
-import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { effectiveCamp } from './utils.js';
+import { warnSlotFallback } from '../topicWording.js';
 import { normalizeVerdict } from '../types/factVerdict.js';
 
 const SUPPORT_SCHEMES = Object.entries(MOVE_EDGE_MAP)
@@ -97,12 +97,6 @@ function neutralExtractionWording(camps: CampSlice): typeof AI_EXTRACTION_WORDIN
     desire: `A Desire within ${key(1)} discourse that approval ought to depend on independent measurement of the effects before any expansion. Encompasses: independent measurement, approval conditions, staged expansion.`,
     intention: `An Intention within ${key(2)} discourse that regulators should require a monitored pilot with published results before permitting wider rollout. Encompasses: pilot design, published monitoring, staged permits.`,
   };
-}
-
-/** A wording file that holds some slots and lacks this one: the AI topic keeps the code's text, and says so (t/3102#3). */
-function warnSlotFallback(camps: ExtractionTopic, slot: string): void {
-  if (!camps.wordingSlots || Object.keys(camps.wordingSlots).length === 0) return;
-  getGlobalRecorder()?.record({ type: 'system.error', component: 'argument-network', level: 'warn', message: `Topic "${camps.id}" wording file has no "${slot}" slot; using the code's text`, data: { slot } });
 }
 
 /**
