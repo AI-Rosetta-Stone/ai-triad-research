@@ -20,6 +20,7 @@ import { registerChatHandlers } from './ipc/chatHandlers.js';
 import { registerApiKeyHandlers } from './ipc/apiKeyHandlers.js';
 import { registerDataRepoHandlers } from './ipc/dataRepoHandlers.js';
 import { registerOrganizationHandlers } from './ipc/organizationHandlers.js';
+import { registerTopicSetupHandlers } from './ipc/topicSetupHandlers.js';
 import { registerEntityHandlers } from './ipc/entityHandlers.js';
 import { registerMentionHandlers } from './ipc/mentionHandlers.js';
 import { registerFlightRecorderHandlers } from './ipc/flightRecorderHandlers.js';
@@ -48,6 +49,7 @@ export function registerIpcHandlers(ctx: TopicContext): void {
   registerDataRepoHandlers();
   registerOrganizationHandlers();
   registerEntityHandlers(ctx);
+  registerTopicSetupHandlers(); // t/3191
   registerMentionHandlers();
   registerFlightRecorderHandlers();
   registerCommunityHandlers(ctx);

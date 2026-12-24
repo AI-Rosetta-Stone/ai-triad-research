@@ -894,6 +894,20 @@ function buildElectronApi() {
     ipcRenderer.on('oped-progress', listener);
     return () => { ipcRenderer.removeListener('oped-progress', listener); };
   },
+  // t/3191: the new-topic setup commands.
+  planTopicCommand: (request: import('./topicSetup/contract.js').TopicCommandRequest): Promise<import('./topicSetup/contract.js').TopicPlanOutcome> =>
+    ipcRenderer.invoke('topic-setup-plan', request),
+  runTopicCommand: (request: import('./topicSetup/contract.js').TopicCommandRequest): Promise<import('./topicSetup/contract.js').TopicStepResult> =>
+    ipcRenderer.invoke('topic-setup-run', request),
+  cancelTopicCommand: (runId: string): void =>
+    void ipcRenderer.invoke('topic-setup-cancel', runId),
+  readTopicSetupFlow: (): Promise<import('./topicSetup/contract.js').TopicFlowRead> =>
+    ipcRenderer.invoke('topic-setup-read-flow'),
+  onTopicCommandProgress: (callback: (message: import('./topicSetup/contract.js').TopicProgressMessage) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: import('./topicSetup/contract.js').TopicProgressMessage) => callback(data);
+    ipcRenderer.on('topic-setup-progress', listener);
+    return () => { ipcRenderer.removeListener('topic-setup-progress', listener); };
+  },
   listOpEdSets: (): Promise<OpEdSetSummary[]> =>
     ipcRenderer.invoke('list-oped-sets'),
   loadOpEdSet: (setId: string): Promise<OpEdSet> =>
