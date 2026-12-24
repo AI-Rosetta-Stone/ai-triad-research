@@ -101,7 +101,7 @@ export const need = (a: Record<string, string[]>, name: string, help: string): s
 export interface FileRec { key: string; raw: string }
 export interface Store { list(): AsyncIterable<FileRec>; write(key: string, expectedRaw: string, next: string): Promise<boolean> }
 
-/** The published debate items only, as DIRECT children of community/debates/: debate-<id>.json (not -glossary files, .lead.<ext> images, _index.json or a nested path). */
+/** The published debate items only, as DIRECT children of community/debates/: debate-<id>.json (not the -glossary or -diagnostics sidecars, .lead.<ext> images, _index.json or a nested path). */
 export const isItem = (name: string): boolean => name.startsWith(`${COMMUNITY_DEBATES}/`) && !name.slice(COMMUNITY_DEBATES.length + 1).includes('/') && communityIdOfKey(name) !== null;
 
 export function communityStore(container: ContainerClient): Store {
