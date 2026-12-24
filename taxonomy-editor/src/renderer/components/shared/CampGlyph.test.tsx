@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '@lib/topic/browser';
 import { renderWithTopic } from '../../topic/testing';
-import { CampGlyph, povToCamp } from './CampGlyph';
+import { CampGlyph, povToCamp, useSpeakerCamp } from './CampGlyph';
 import type { CampKey } from './CampGlyph';
 
 describe('CampGlyph', () => {
@@ -68,6 +68,19 @@ describe('CampGlyph on another topic (t/2757)', () => {
 
   it('draws nothing for something that is no camp of the topic', () => {
     expect(renderWithTopic(<CampGlyph camp="acc" />, packTopic()).container.querySelector('svg')).toBeNull();
+  });
+});
+
+describe('useSpeakerCamp (t/2757)', () => {
+  const Probe = () => { const camp = useSpeakerCamp(); return <p>{['skeptic', 'accelerationist', 'moderator'].map(k => camp(k) ?? '-').join(' ')}</p>; };
+
+  it('answers the prefix for a camp of the topic on screen, and nothing for anyone else', () => {
+    const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
+    manifest.topic = { ...manifest.topic, id: 'one-camp' };
+    manifest.camps = [manifest.camps.find(c => c.key === 'skeptic')!];
+    const topic = createTopicContext(manifest, { packRoot: '<test>' });
+    expect(renderWithTopic(<Probe />, topic).container.textContent).toBe('skp - -');
+    expect(renderWithTopic(<Probe />).container.textContent).toBe('skp acc -');
   });
 });
 

@@ -17,7 +17,7 @@ import type { PovKey } from '../../../../../lib/oped/types';
 import outletsData from '@lib/oped/outlets.json';
 import { POV_META } from '@lib/electron-shared/povMeta';
 import { POV_KEYS } from '@lib/debate/types';
-import { CampGlyph, povToCamp } from '../shared/CampGlyph';
+import { CampGlyph, useSpeakerCamp } from '../shared/CampGlyph';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import {
   AI_BACKENDS, backendForModelWithFallback, useTaxonomyStore, type AIBackend,
@@ -417,6 +417,7 @@ function OpEdProgressPanel({
   progress: Record<string, { stage: string; error?: string }>;
   onCancel: () => void;
 }) {
+  const speakerCamp = useSpeakerCamp();
   const heading = voices.length === 1 ? 'Drafting your op-ed…' : `Drafting ${voices.length} op-eds…`;
   const hasGraceful = Object.values(progress).some(p => p.stage === 'failed');
 
@@ -426,7 +427,7 @@ function OpEdProgressPanel({
       <ul className="oped-progress-list" aria-live="polite">
         {voices.map(pov => {
           const p = progress[pov] ?? { stage: 'queued' };
-          const camp = povToCamp(pov);
+          const camp = speakerCamp(pov);
           const state = p.stage === 'failed' || p.stage === 'cancelled' ? 'failed' : (p.stage === 'complete' ? 'complete' : 'active');
           return (
             <li key={pov} className="oped-progress-item" data-state={state}>

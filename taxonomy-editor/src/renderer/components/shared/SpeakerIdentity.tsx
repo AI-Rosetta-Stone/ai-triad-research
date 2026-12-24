@@ -22,8 +22,7 @@
 import { debateRoleLabel } from '@lib/debate/debateRoleLabel';
 import { POVER_INFO } from '../../types/debate';
 import type { SpeakerId } from '../../types/debate';
-import { CampGlyph, povToCamp } from './CampGlyph';
-import type { CampKey } from './CampGlyph';
+import { CampGlyph, povToCamp, useSpeakerCamp } from './CampGlyph';
 import './SpeakerIdentity.css';
 
 /** Every speaker the UI can render, including the non-POV participants. */
@@ -39,7 +38,7 @@ export interface ResolvedSpeaker {
   /** Accent color, or undefined for participants that carry no camp color. */
   color?: string;
   /** Camp key for glyph rendering; undefined for non-POV participants. */
-  camp?: CampKey;
+  camp?: string;
 }
 
 /**
@@ -126,12 +125,14 @@ export function SpeakerIdentity({
   className?: string;
   title?: string;
 }) {
-  const resolved = resolveSpeaker(speaker);
+  const speakerCamp = useSpeakerCamp();
+  const known = resolveSpeaker(speaker);
+  const resolved = { ...known, camp: speakerCamp(known.id) };
   const props = { resolved, size, showLabel, title, rootClass: rootClassFor(resolved.camp, variant, className) };
   return variant === 'badge' ? <SpeakerBadge {...props} /> : <SpeakerGlyphAndLabel {...props} />;
 }
 
-function rootClassFor(camp: CampKey | undefined, variant: SpeakerVariant, className?: string): string {
+function rootClassFor(camp: string | undefined, variant: SpeakerVariant, className?: string): string {
   return [`speaker-identity speaker-identity-${variant}`, camp && `camp-${camp}`, className]
     .filter(Boolean)
     .join(' ');
