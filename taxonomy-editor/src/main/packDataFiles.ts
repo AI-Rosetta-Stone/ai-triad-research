@@ -9,7 +9,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { packReadPathSync, writePackFileSync, PACK_PATH_ESCAPES, PACK_PATH_FORBIDDEN } from '../../../lib/topic/packFiles.js';
+import { packReadPathSync, writePackFileSync, removePackFileSync, PACK_PATH_ESCAPES, PACK_PATH_FORBIDDEN } from '../../../lib/topic/packFiles.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
 
 /** True for the safe path's refusal of a link or a path. A caller that degrades on a bad file must still let this through. */
@@ -26,12 +26,16 @@ export interface DataRoot {
 export interface DataFiles {
   /** True when something is there. A link that leaves the topic folder throws; it does not read as absent. */
   exists(file: string): boolean;
+  /** Where to read `file`, or null when nothing is there; for a caller that reads or stats it itself. */
+  realPath(file: string): string | null;
+  /** Deletes a file; a missing one is not an error. A link on the way throws. */
+  remove(file: string): void;
   /** The file's bytes. A missing file throws with code ENOENT, as fs.readFileSync does. */
   read(file: string): Buffer;
   /** The names in a folder, or null when there is none. Read each one through `read`. */
   list(dir: string): string[] | null;
   /** Replaces the file whole through a temporary file; missing folders are made. A link anywhere on the way throws. */
-  write(file: string, data: string, rename: (from: string, to: string) => void): void;
+  write(file: string, data: string | Uint8Array, rename: (from: string, to: string) => void): void;
 }
 
 export function createDataFiles(data: DataRoot): DataFiles {
@@ -55,6 +59,12 @@ export function createDataFiles(data: DataRoot): DataFiles {
   };
   return {
     exists: (file) => realPath(file) !== null,
+    realPath,
+    remove(file) {
+      const relative = inRoot(file);
+      if (relative === null) fs.rmSync(file, { force: true });
+      else if (fs.existsSync(data.root())) removePackFileSync(data.root(), relative);
+    },
     write(file, text, rename) {
       const relative = inRoot(file);
       if (relative !== null) {

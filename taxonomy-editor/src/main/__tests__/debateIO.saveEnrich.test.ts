@@ -17,7 +17,7 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
  *
  * debateIO transitively pulls in Electron via fileIO, so we mock fileIO's
  * resolveDataPath to a temp dir (no Electron loaded), and mock persistence's
- * atomicWriteSync to fail on demand while keeping the real safeSerialize.
+ * writeHeldFile to fail on demand while keeping the real safeSerialize.
  */
 
 const h = vi.hoisted(() => ({ debatesRoot: '', failWith: null as Error | null }));
@@ -31,13 +31,13 @@ vi.mock('../fileIO.js', () => ({
   },
 }));
 
-vi.mock('../../../../lib/debate/persistence.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../../lib/debate/persistence.js')>();
+vi.mock('../debateFiles.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../debateFiles.js')>();
   return {
     ...actual,
-    atomicWriteSync: (filePath: string, content: string): void => {
+    writeHeldFile: (...args: Parameters<typeof actual.writeHeldFile>): void => {
       if (h.failWith) throw h.failWith;
-      actual.atomicWriteSync(filePath, content);
+      actual.writeHeldFile(...args);
     },
   };
 });
@@ -51,11 +51,11 @@ afterAll(() => { if (h.debatesRoot) fs.rmSync(h.debatesRoot, { recursive: true, 
 
 describe('saveDebateSession enriches total-loss ActionableError (t/1638)', () => {
   it('re-throws with debate id, run_id, turn_count, and the preserved .tmp path', async () => {
-    // Simulate the exact contract atomicWriteSync throws on total loss (t/1627).
+    // Simulate the exact contract writeHeldFile throws on total loss (t/1627).
     h.failWith = new ActionableError({
       goal: 'Persist bytes to debate file',
       problem: 'Atomic rename and in-place copy fallback were both denied (rename EPERM, copy EPERM).',
-      location: 'lib/debate/persistence.ts atomicWriteSync',
+      location: 'main/debateFiles.ts writeHeldFile',
       nextSteps: ['The new content is preserved at the .tmp and was NOT deleted.'],
     });
 
