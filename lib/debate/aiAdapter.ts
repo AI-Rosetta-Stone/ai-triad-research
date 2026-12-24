@@ -457,6 +457,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
           options?.signal,
         );
         emitUsageTelemetry(fb.backend, fb.apiModelId, performance.now() - t0, fbResult.usage, fbModel);
+        reportUsage(options, fbResult.usage, fb.apiModelId);
         return fbResult.text;
       } catch (err) {
         if (isKeyRoutingRefusal(err)) throw err; // cond 6: a refusal is never absorbed by the cascade

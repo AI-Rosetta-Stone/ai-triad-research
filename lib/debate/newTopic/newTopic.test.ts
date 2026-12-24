@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { main } from './cli.js';
 import issueCases from './issueCases.json' with { type: 'json' };
 import { classifyCallError, partsOf, planStep, runStep } from './run.js';
@@ -223,6 +223,24 @@ describe('step 4, starting points', () => {
     const situation = { label: 'Permit', description: 'A situation concept that a permit is sought. Encompasses: hearings. Excludes: repairs.', rationale: 'r', subtopics: ['fish'],
       interpretations: { builders: 'Supply rises 90% once it is granted.', guardians: 'The salmon are lost for good.', accountants: 'Who carries the cost?' } };
     expect((await runStep('seeds', input, stub({ proposals: [situation] }).call, 'situations')).error?.problem).toContain('no source');
+  });
+
+  it('keeps the larger first set when a clean retry returns fewer', async () => {
+    const two = [good, { ...good, label: 'Local supply' }, { ...good, label: 'No form', description: 'Tides are good.' }];
+    const reply = await runStep('seeds', input, stub({ proposals: two }, { proposals: [{ ...good, label: 'Fixed one' }] }).call, 'builders');
+    expect((reply.result as { proposals: { label: string }[] }).proposals.map(p => p.label)).toEqual(['Predictable tides', 'Local supply']);
+    expect(reply.calls).toHaveLength(2);
+  });
+
+  it('says so when the retry call fails and the first items are kept', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const first = { proposals: [good, { ...good, label: 'No form', description: 'Tides are good.' }] };
+    const reply = await runStep('seeds', input, stub(first, new Error('fetch failed')).call, 'builders');
+    expect(reply.ok).toBe(true);
+    expect(reply.error).toBeUndefined();
+    expect(reply.warnings).toContainEqual(expect.stringContaining('the retry failed (offline: fetch failed)'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('the retry failed'));
+    warn.mockRestore();
   });
 
   it('is bad_answer only when nothing passes', async () => {

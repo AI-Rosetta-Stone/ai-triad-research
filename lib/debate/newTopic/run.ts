@@ -4,6 +4,7 @@
 // t/3176: run one setup step (or one part of it): at most one paid call and one retry. It writes nothing into a pack.
 
 import { ActionableError } from '../errors.js';
+import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { parseAIJson } from '../helpers.js';
 import { checkCamps, checkCampSeeds, checkContrast, checkIssue, checkPersona, checkSituations, checkSubtopics, type Checked } from './checks.js';
 import { campsPrompt, contrastPrompt, issuePrompt, personaPrompt, PROMPT_VERSION, seedsPrompt, situationsPrompt, subtopicsPrompt } from './prompts.js';
@@ -152,8 +153,9 @@ async function attempts(reply: StepReply & { rawAnswer?: string }, plan: PartPla
     reply.calls.push({ part: reply.part!, model: answer.model, inputTokens: answer.inputTokens, outputTokens: answer.outputTokens });
     reply.rawAnswer = answer.text;
     checked = judge(plan, answer.text);
-    if (plan.partial && goodCount(checked) > goodCount(kept)) kept = checked;
-    if (checked.failures.length === 0) return checked;
+    if (plan.partial && goodCount(checked) >= goodCount(kept)) kept = checked;
+    // Step 4: a clean retry that returns fewer items than the first answer kept does not replace it.
+    if (checked.failures.length === 0 && goodCount(kept) <= goodCount(checked)) return checked;
     prompt = retryPrompt(plan.prompt, checked.failures);
   }
   return kept ?? checked;
@@ -168,14 +170,23 @@ export async function runStep(step: StepName, raw: unknown, call: ModelCall, par
 
 const goodCount = (c: Checked<unknown> | undefined) => (Array.isArray(c?.result) ? c.result.length : 0);
 
+/** Step 4 keeps the first answer's good items when the retry call fails; the reply says so and a WARN is logged. */
+function retryFailure(reply: StepReply): string[] {
+  if (!reply.error) return [];
+  const message = `the retry failed (${reply.error.code}: ${reply.error.problem}); these are the items of the first answer`;
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'new-topic', level: 'warn', message: `${reply.step}/${reply.part}: ${message}` });
+  console.warn(`[new-topic] WARN ${reply.step}/${reply.part}: ${message}`);
+  return [message];
+}
+
 /** A whole answer must pass; step 4 returns what passed and lists the rest. */
 function finish(reply: StepReply, plan: PartPlan, checked: Checked<unknown>, step: StepName): StepReply {
   const good = plan.partial ? goodCount(checked) > 0 : checked.failures.length === 0 && checked.result !== undefined;
   if (good) {
     reply.ok = true;
-    delete reply.error;
     reply.result = plan.shapeResult(checked.result);
-    reply.warnings = checked.warnings;
+    reply.warnings = [...checked.warnings, ...retryFailure(reply)];
+    delete reply.error;
     if (checked.dropped?.length) reply.dropped = checked.dropped;
     return reply;
   }
