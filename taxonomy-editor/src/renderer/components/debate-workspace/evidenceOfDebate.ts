@@ -43,24 +43,31 @@ interface DebateLike {
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
 const list = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
 
+type Docs = Map<string, OfferedDoc>;
+const docOf = (docs: Docs, id: unknown): OfferedDoc | null => docs.get(str(id) ?? '') ?? null;
+
+function itemsOfEntry(entry: EntryLike, stages: unknown[], docMeta: DebateLike['doc_meta']): EvidenceItem[] {
+  const wp = (stages as Array<{ stage?: string; work_product?: Record<string, unknown> | null }>).find(s => s?.stage === 'evidence')?.work_product;
+  if (!wp) return [];
+  const docs: Docs = new Map(offeredDocsOf(stages as Parameters<typeof offeredDocsOf>[0], docMeta).map(d => [d.docId, d]));
+  const base = { entryId: entry.id, speaker: entry.speaker };
+  const facts = list(wp.facts).flatMap((f): EvidenceItem[] => {
+    const text = str(f.claim);
+    return text ? [{ ...base, kind: 'fact', text, quality: str(f.specificity), pov: null, docPosition: str(f.doc_position), doc: docOf(docs, f.doc_id) }] : [];
+  });
+  const keyPoints = list(wp.keyPoints).flatMap((k): EvidenceItem[] => {
+    const text = str(k.point);
+    return text ? [{ ...base, kind: 'keyPoint', text, quality: str(k.stance), pov: str(k.pov), docPosition: null, doc: docOf(docs, k.doc_id) }] : [];
+  });
+  return [...facts, ...keyPoints];
+}
+
 export function evidenceOfDebate(debate: DebateLike | null | undefined): EvidenceOfDebate {
   const items: EvidenceItem[] = [];
   const byEntry = new Map<string, EvidenceItem[]>();
   for (const entry of debate?.transcript ?? []) {
     const stages = debate?.diagnostics?.entries?.[entry.id]?.stage_diagnostics;
-    if (!Array.isArray(stages)) continue;
-    const wp = (stages as Array<{ stage?: string; work_product?: Record<string, unknown> | null }>).find(s => s?.stage === 'evidence')?.work_product;
-    if (!wp) continue;
-    const docs = new Map(offeredDocsOf(stages as Parameters<typeof offeredDocsOf>[0], debate?.doc_meta).map(d => [d.docId, d]));
-    const own: EvidenceItem[] = [];
-    for (const f of list(wp.facts)) {
-      const text = str(f.claim);
-      if (text) own.push({ entryId: entry.id, speaker: entry.speaker, kind: 'fact', text, quality: str(f.specificity), pov: null, docPosition: str(f.doc_position), doc: docs.get(str(f.doc_id) ?? '') ?? null });
-    }
-    for (const k of list(wp.keyPoints)) {
-      const text = str(k.point);
-      if (text) own.push({ entryId: entry.id, speaker: entry.speaker, kind: 'keyPoint', text, quality: str(k.stance), pov: str(k.pov), docPosition: null, doc: docs.get(str(k.doc_id) ?? '') ?? null });
-    }
+    const own = Array.isArray(stages) ? itemsOfEntry(entry, stages, debate?.doc_meta) : [];
     if (own.length === 0) continue;
     items.push(...own);
     byEntry.set(entry.id, own);
