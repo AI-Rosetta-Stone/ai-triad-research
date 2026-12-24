@@ -18,6 +18,7 @@ import { readTaxonomyFileFor, readPolicyRegistry, getDataRootPath, readEntities,
 import { getOrganizationById } from '../organizations.js';
 import { parseEntityRef } from '../../../../lib/entities/types.js';
 import { resolveMergedInto, normalizeEntity } from '../../../../lib/entities/entityResolve.js';
+import { createPolicyIdResolver, type PolicyLifecycle } from '../../../../lib/policy/mergedPolicies.js';
 import { resolveRefsThroughDuplicateOf } from '../../../../lib/sourceIndex/types.js';
 import type { Entity, EntityDetail, EntityRef, EntitySummary, EntityListQuery } from '../../../../lib/entities/types.js';
 import type { PovNode, SituationNode } from '../../../../lib/debate/taxonomyTypes.js';
@@ -111,7 +112,10 @@ function resolveEntityRef(ctx: TopicContext, ref: EntityRef): EntityDetail {
     }
 
     case 'policy': {
-      const found = policiesOf(readPolicyRegistry()).find(p => p.id === ref.id);
+      const policies = policiesOf(readPolicyRegistry());
+      // t/3252: an id that was merged away opens the policy it was merged into.
+      const id = createPolicyIdResolver(policies as unknown as PolicyLifecycle[])(ref.id);
+      const found = policies.find(p => p.id === id);
       return found ? { ref, kind: 'policy', record: found as unknown as PolicyAction } : notFound(ref);
     }
 

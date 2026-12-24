@@ -26,6 +26,7 @@ import {
 import { verbatimSpans } from '../../../lib/sourceIndex/verbatim.js';
 import type { TopicContext } from '../../../lib/topic/index.js';
 import { servedTopic } from './servedTopic.js';
+import { createPolicyIdResolver, isRetiredPolicy, type PolicyLifecycle } from '../../../lib/policy/mergedPolicies.js';
 import { createTopicFolders, packSourcesDir } from './topicFolders.js';
 import { createDataFiles } from './packDataFiles.js';
 import { taxonomyFileMapOf, unknownPovError } from './taxonomyFileMap.js';
@@ -1432,11 +1433,13 @@ export function buildPolicySourceIndexFor(ctx: TopicContext): PolicySourceIndex 
   const result: PolicySourceIndex = {};
 
   // 1. Load policy registry to get all policy IDs
-  const regRaw = readPolicyRegistry() as { policies?: { id: string }[] } | null;
+  const regRaw = readPolicyRegistry() as { policies?: PolicyLifecycle[] } | null;
   if (!regRaw?.policies) return result;
+  // t/3252: a retired policy gets no entry of its own, and a reference to a merged one counts under the kept one.
   for (const pol of regRaw.policies) {
-    result[pol.id] = [];
+    if (!isRetiredPolicy(pol)) result[pol.id] = [];
   }
+  const currentId = createPolicyIdResolver(regRaw.policies);
 
   // 2. Build node → policy mapping by scanning all POV files
   const nodeToPolicies = buildNodePolicyMap(ctx);
@@ -1455,7 +1458,7 @@ export function buildPolicySourceIndexFor(ctx: TopicContext): PolicySourceIndex 
     const sourceRefs = nodeSourceIdx[nodeId];
     if (!sourceRefs) continue;
 
-    for (const polId of policyIds) {
+    for (const polId of new Set(policyIds.map(currentId))) { // two old ids of one policy count once
       if (!result[polId]) result[polId] = [];
       for (const ref of sourceRefs) {
         const meta = metaCache[ref.docId] || { dateIngested: ref.datePublished, sourceTime: '' };
