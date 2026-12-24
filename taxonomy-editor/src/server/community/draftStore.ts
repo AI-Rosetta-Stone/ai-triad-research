@@ -14,6 +14,7 @@ import { isAnonymousUser } from '../security/userContext.js';
 import { stripSensitiveKeys as stripSensitiveKeysCore } from '../../../../lib/sanitize/stripSensitiveKeys.js';
 import { sanitizeUserText, withSanitizeBudget } from '../security/contentSanitizer.js';
 import { projectInquiryFields, UNKNOWN_CAMP_KEY } from './inquiryProjection.js';
+import { communityStoreScope, defaultCommunityTopicId } from './communityTopicStore.js';
 import { engagementCampSet } from '../topicCamps.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 
@@ -186,11 +187,28 @@ function hasNodeRefs(obj: any): boolean {
   return false;
 }
 
+// t/2176: the topic a draft was created under. A record written before topics carried one belongs to the default topic.
+function draftTopicId(record: { topicId?: unknown } | null): string {
+  return typeof record?.topicId === 'string' && record.topicId ? record.topicId : defaultCommunityTopicId();
+}
+
+interface SubmissionQueue { backend: StorageBackend; dir: string; file(name: string): string }
+
 /**
  * Implementation of DraftStore
  */
 class DraftStoreImpl implements DraftStore {
   constructor(private backend: StorageBackend, private now: () => number = () => Date.now()) {}
+
+  // t/2176: the review queue of one topic. Drafts themselves stay in one store: they are reached by id alone and their caps
+  // are a site-wide limit on anonymous writes.
+  private submissionQueue(topicId: string): SubmissionQueue {
+    if (topicId === defaultCommunityTopicId()) {
+      return { backend: this.backend, dir: 'community/_submissions', file: (n) => `community/_submissions/${n}` };
+    }
+    const scope = communityStoreScope(topicId, '_submissions');
+    return { backend: scope.backend, dir: scope.dir, file: (n) => scope.file(n) };
+  }
 
   private async checkGlobalCap(): Promise<'ok' | 'cap_reached'> {
     const pendingCount = await this.countPendingDrafts();
@@ -410,6 +428,7 @@ class DraftStoreImpl implements DraftStore {
 
     const draftRecord = {
       draftId,
+      topicId: ctx.topic.id,
       projection: validation.projected,
       note: validation.sanitizedNote,
       clientId: ctx.clientId,
@@ -465,6 +484,9 @@ class DraftStoreImpl implements DraftStore {
         return { ok: false, reason: 'expired' };
       }
 
+      // A finalize whose marker and delete both failed leaves the body behind; its submission is in the draft's topic.
+      if (await this.submittedToOwnTopic(draftId, record)) return { ok: false, reason: 'already_claimed' };
+
       return {
         ok: true,
         draft: {
@@ -513,6 +535,19 @@ class DraftStoreImpl implements DraftStore {
     return false;
   }
 
+  // checkAlreadyClaimed looks in the default queue; this looks in a non-default draft's own queue, and fails closed like it.
+  private async submittedToOwnTopic(draftId: string, record: { topicId?: unknown }): Promise<boolean> {
+    const topicId = draftTopicId(record);
+    if (topicId === defaultCommunityTopicId()) return false;
+    try {
+      const queue = this.submissionQueue(topicId);
+      return (await queue.backend.readFile(queue.file(`sub-${draftId}.json`))) !== null;
+    } catch (err) {
+      log.server.warn(`submittedToOwnTopic: read failed for draft ${logDraftId(draftId)}: ${logSafeError(err)} (treated as claimed; fail closed)`);
+      return true;
+    }
+  }
+
   private async loadDraft(draftId: string): Promise<{ ok: false; reason: 'not_found' | 'expired' } | { ok: true; record: any }> {
     let draftData: string | null;
     try {
@@ -552,7 +587,7 @@ class DraftStoreImpl implements DraftStore {
 
   // Returns 'exists' when another finalize won the race: the loser reports already_claimed, not an error (t/185 follow-up).
   private async writeSubmissionAndMarker(draftId: string, record: any, principal: DraftPrincipal): Promise<'written' | 'exists'> {
-    const submissionPath = `community/_submissions/sub-${draftId}.json`;
+    const queue = this.submissionQueue(draftTopicId(record));
     // B5: the same Submission shape submitToCommunity writes (community.ts), so the per-user and
     // global caps on both paths count every pending submission, and the approval flow reads it.
     const projection = record.projection as Record<string, unknown>;
@@ -568,7 +603,7 @@ class DraftStoreImpl implements DraftStore {
     };
 
     try {
-      const result = await writeFileIfAbsentStrict(this.backend, submissionPath, JSON.stringify(submission));
+      const result = await writeFileIfAbsentStrict(queue.backend, queue.file(`sub-${draftId}.json`), JSON.stringify(submission));
       if (result === 'exists') return 'exists';
     } catch (err) {
       if (err instanceof ActionableError) throw err;
@@ -631,10 +666,11 @@ class DraftStoreImpl implements DraftStore {
     const record = draftResult.record;
 
     // Check caps against the community queue's own limits (B5), so both paths share one cap.
-    const userCount = await this.countUserPendingSubmissions(principal.storageUserId);
+    const queue = this.submissionQueue(draftTopicId(record));
+    const userCount = await this.countUserPendingSubmissions(queue, principal.storageUserId);
     if (userCount >= getConfig().community.maxPendingPerUser) return { ok: false, reason: 'user_cap_reached' };
 
-    const globalCount = await this.countGlobalPendingSubmissions();
+    const globalCount = await this.countGlobalPendingSubmissions(queue);
     if (globalCount >= getConfig().community.globalPendingCap) return { ok: false, reason: 'queue_full' };
 
     // Write submission and markers
@@ -762,13 +798,13 @@ class DraftStoreImpl implements DraftStore {
     return count;
   }
 
-  private async countUserPendingSubmissions(userId: string): Promise<number> {
+  private async countUserPendingSubmissions(queue: SubmissionQueue, userId: string): Promise<number> {
     let count = 0;
     try {
-      const files = await this.backend.listDirectory('community/_submissions');
+      const files = await queue.backend.listDirectory(queue.dir);
       for (const file of files) {
         if (!file.endsWith('.json')) continue;
-        const data = await this.backend.readFile(`community/_submissions/${file}`);
+        const data = await queue.backend.readFile(queue.file(file));
         if (data !== null) {
           const rec = JSON.parse(data);
           if (rec.submittedBy === userId && rec.status === 'pending') count++;
@@ -787,13 +823,13 @@ class DraftStoreImpl implements DraftStore {
     return count;
   }
 
-  private async countGlobalPendingSubmissions(): Promise<number> {
+  private async countGlobalPendingSubmissions(queue: SubmissionQueue): Promise<number> {
     let count = 0;
     try {
-      const files = await this.backend.listDirectory('community/_submissions');
+      const files = await queue.backend.listDirectory(queue.dir);
       for (const file of files) {
         if (!file.endsWith('.json')) continue;
-        const data = await this.backend.readFile(`community/_submissions/${file}`);
+        const data = await queue.backend.readFile(queue.file(file));
         if (data !== null) {
           const rec = JSON.parse(data);
           if (rec.status === 'pending') count++;
