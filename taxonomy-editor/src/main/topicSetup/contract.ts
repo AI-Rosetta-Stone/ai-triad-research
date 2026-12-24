@@ -3,7 +3,7 @@
 
 // t/3191: what the new-topic screens and the main process say to each other about the setup commands. The shapes
 // follow the command contract (t/3149#9). Types and names only, so the renderer and the preload can import it.
-// Two points the contract does not settle are marked ASSUMED; the real bridge (t/3192) confirms them.
+// Two points the contract left open were confirmed by PowerShell (p/373#11).
 
 import type { SetupFlow, StageId } from '../../../../lib/topic/setupSchema.js';
 
@@ -22,7 +22,7 @@ export interface TopicCommandRequest {
   params: Record<string, unknown>;
 }
 
-/** ASSUMED: the `##topic` line names its kind in `event`. */
+/** The `##topic` line names its kind in `event`. */
 export type TopicProgressEvent =
   | { event: 'start'; command: TopicCommandName; stage: StageId; totalCalls: number }
   | { event: 'call'; n: number; of: number; part: string }
@@ -52,7 +52,7 @@ export interface TopicCommandError {
 
 /**
  * How every run ends. A command that fails, or is refused, resolves with status `Failed`; it does not reject.
- * ASSUMED: a command that calls no model reports success the same way, with its object in `result` and `calls` 0.
+ * A command that calls no model reports success the same way, with its object in `result` and `calls` 0.
  */
 export interface TopicStepResult {
   command: TopicCommandName;
