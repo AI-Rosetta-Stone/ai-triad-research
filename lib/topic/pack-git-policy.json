@@ -102,7 +102,7 @@
       ".lfsconfig",
       ".gitmodules"
     ],
-    "walk": "The `Anywhere` rules cover the whole pack except `.git` at its root. Never follow a link; judge the link entry itself. A folder that has its own `.git` is NOT skipped for that reason: the outer git still reads attribute files under it for paths it tracks. A folder may be skipped only when both hold: `git worktree list --porcelain` lists it, and `git ls-files -z -- <folder>` prints nothing. Run both with git.args, and only after the config check has passed.",
+    "walk": "The `Anywhere` rules cover the whole pack except `.git` at its root. Never follow a link; judge the link entry itself. A folder that has its own `.git` is NOT skipped for that reason: the outer git still reads attribute files under it for paths it tracks. The pack root is never skipped. Any other folder may be skipped only when both hold: `git worktree list --porcelain` lists it, and `git ls-files -z -- ':(icase,literal)<folder>'` (folder relative to the pack root) prints nothing. Run both with git.args, and only after the config check has passed.",
     "attributeFilesAnywhere": [
       ".gitattributes"
     ],

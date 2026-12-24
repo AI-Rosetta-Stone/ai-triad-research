@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared cases for lib/topic/pack-git-policy.json (t/3159). Build each case in an empty folder that stands for the pack: every `files` entry is path -> exact text (parent folders included), then every `links` entry is a link at `path` to `target` (relative to the pack), of kind file or dir. On Windows a dir link may be a junction; a suite that cannot create a file link must report that case as skipped, not passed. `expect.verdict` is allow or refuse; for refuse, `reason` is one of the policy's `reasons`, and `key` (config cases) is the name as git lists it. Each refuse case holds exactly one offence.",
+  "_comment": "Shared cases for lib/topic/pack-git-policy.json (t/3159). Build each case in an empty folder that stands for the pack: first, if present, run each `setup` entry as git arguments in that folder (no global or system config, with a throwaway user.name and user.email); then every `files` entry is path -> exact text (parent folders included), then every `links` entry is a link at `path` to `target` (relative to the pack), of kind file or dir. On Windows a dir link may be a junction; a suite that cannot create a file link must report that case as skipped, not passed. `expect.verdict` is allow or refuse; for refuse, `reason` is one of the policy's `reasons`, and `key` (config cases) is the name as git lists it. Each refuse case holds exactly one offence.",
   "version": 1,
   "cases": [
     {
@@ -651,6 +651,62 @@
         "sub/.git/HEAD": "ref: refs/heads/main\n",
         "sub/.gitattributes": "* filter=x\n"
       },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "attribute"
+      }
+    },
+    {
+      "id": "walk-root",
+      "name": "the pack root is a listed worktree with an empty index, and is still read",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        ".gitattributes": "* filter=x\n"
+      },
+      "setup": [
+        [
+          "init",
+          "-q"
+        ]
+      ],
+      "expect": {
+        "verdict": "refuse",
+        "reason": "attribute"
+      }
+    },
+    {
+      "id": "walk-index-case",
+      "name": "a listed worktree whose folder the index tracks under another case is still read",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        "sub/.gitattributes": "* filter=x\n"
+      },
+      "setup": [
+        [
+          "init",
+          "-q"
+        ],
+        [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "x"
+        ],
+        [
+          "worktree",
+          "add",
+          "-q",
+          "--detach",
+          "sub"
+        ],
+        [
+          "update-index",
+          "--add",
+          "--cacheinfo",
+          "100644,e69de29bb2d1d6434b8b29ae775ad8c2e48c5391,Sub/.gitattributes"
+        ]
+      ],
       "expect": {
         "verdict": "refuse",
         "reason": "attribute"

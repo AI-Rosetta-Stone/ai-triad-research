@@ -3,9 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -29,6 +29,7 @@ const put = (root, path, text) => {
 };
 /** Builds a case's folder. Returns false when this machine cannot create one of its links. */
 function build(root, c) {
+  for (const args of c.setup ?? []) execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@example.invalid', ...args], { cwd: root, env: cleanEnv(), stdio: 'pipe' });
   for (const [path, text] of Object.entries(c.files)) put(root, path, text);
   for (const l of c.links ?? []) {
     mkdirSync(dirname(join(root, l.path)), { recursive: true });
@@ -52,12 +53,27 @@ function shape(key) {
   const variable = lower(key.slice(last + 1));
   return first === last ? { name: `${section}.${variable}`, sub: null } : { name: `${section}.*.${variable}`, sub: key.slice(first + 1, last) };
 }
-function walk(dir, rel = '') {
+function walk(dir, skip, rel = '') {
   return readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((e) => {
     const path = rel ? `${rel}/${e.name}` : e.name;
     if (lower(path) === '.git') return [];
-    return [{ path, name: lower(e.name), link: e.isSymbolicLink() }, ...(e.isDirectory() ? walk(dir, path) : [])];
+    return [{ path, name: lower(e.name), link: e.isSymbolicLink() }, ...(e.isDirectory() && !skip(path) ? walk(dir, skip, path) : [])];
   });
+}
+/** `layout.walk`: the folders a reader may skip. Only after the config check. Never the root. */
+function skippable(pack) {
+  const fixed = policy.git.args.map((a) => a.replace('{pack}', pack).replace('{emptyDir}', join(tmpdir(), 'no-such-hooks')));
+  const git = (args) => spawnSync('git', [...fixed, ...args], { cwd: pack, env: cleanEnv(), encoding: 'utf8' });
+  const list = git(['worktree', 'list', '--porcelain']);
+  if (list.status !== 0) return () => false;
+  const root = realpathSync.native(pack);
+  const listed = new Set(list.stdout.split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9))
+    .filter((p) => existsSync(p)).map((p) => relative(root, realpathSync.native(p)).replaceAll('\\', '/')));
+  return (rel) => {
+    if (!rel || !listed.has(rel)) return false;
+    const r = git(['ls-files', '-z', '--', `:(icase,literal)${rel}`]);
+    return r.status === 0 && r.stdout === '';
+  };
 }
 const badAttributes = (text) => text.split(/\r?\n/).filter((l) => !/^\s*(#|$)/.test(l))
   .some((l) => l.trim().split(/\s+/).some((tok) => policy.layout.forbiddenAttributes.some((a) => lower(tok).startsWith(`${a}=`))));
@@ -73,12 +89,6 @@ function check(pack) {
   if (layout.forbidden.some((p) => statOf(join(pack, p)))) return no('forbidden_file');
   const holds = (p) => { const s = statOf(join(pack, p)); return s !== null && (!s.isDirectory() || readdirSync(join(pack, p)).length > 0); };
   if (layout.mustBeEmptyIfPresent.some(holds)) return no('forbidden_file');
-  const tree = walk(pack);
-  if (tree.some((e) => layout.mustNotBeLinkAnywhere.includes(e.name) && e.link)) return no('link');
-  if (tree.some((e) => layout.forbiddenAnywhere.includes(e.name))) return no('forbidden_file');
-  const attributeFiles = [...tree.filter((e) => layout.attributeFilesAnywhere.includes(e.name)).map((e) => e.path), ...layout.attributeFiles];
-  if (attributeFiles.some((p) => existsSync(join(pack, p)) && badAttributes(readFileSync(join(pack, p), 'utf8')))) return no('attribute');
-
   const entries = [];
   for (const file of config.files.filter((f) => existsSync(join(pack, f)))) {
     const args = policy.git.readConfigArgs.map((a) => a.replace('{file}', join(pack, file)));
@@ -101,6 +111,11 @@ function check(pack) {
     if (rule.kind === 'url' && !config.valueKinds.url.patterns.some((p) => new RegExp(p).test(value))) return no('value', key);
     if (rule.kind === 'listedRemoteOrDot' && value !== '.' && !remotes.has(value)) return no('value', key);
   }
+  const tree = walk(pack, skippable(pack));
+  if (tree.some((e) => layout.mustNotBeLinkAnywhere.includes(e.name) && e.link)) return no('link');
+  if (tree.some((e) => layout.forbiddenAnywhere.includes(e.name))) return no('forbidden_file');
+  const attributeFiles = [...tree.filter((e) => layout.attributeFilesAnywhere.includes(e.name)).map((e) => e.path), ...layout.attributeFiles];
+  if (attributeFiles.some((p) => existsSync(join(pack, p)) && badAttributes(readFileSync(join(pack, p), 'utf8')))) return no('attribute');
   return { verdict: 'allow' };
 }
 

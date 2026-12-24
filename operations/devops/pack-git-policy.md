@@ -8,9 +8,9 @@ A folder that arrives with its own `.git/` can make git run programs, on `status
 
 ## Order
 
-1. **Layout**, from the file system only: `.git` is a real directory; the listed paths are not links; no forbidden file; `.git/remotes` and `.git/branches` hold nothing; no `filter=`, `diff=` or `merge=` attribute.
+1. **Layout**, the fixed paths, from the file system only: `.git` is a real directory; the listed paths are not links; no forbidden file; `.git/remotes` and `.git/branches` hold nothing; no `filter=`, `diff=` or `merge=` attribute.
 2. **Config**, with `git <readConfigArgs>` on `.git/config` and, if it exists, `.git/config.worktree`. `--no-includes --list` reads a file without acting on it. Run it outside the pack with the cleared environment.
-3. Walk rule (`layout.walk`): never follow a link. A folder with its own `.git` is still read. Only a listed worktree with nothing tracked under it may be skipped, after the config check.
+3. Walk rule (`layout.walk`): never follow a link. A folder with its own `.git` is still read. The pack root is never skipped; only another listed worktree with nothing tracked under it (checked without case) may be, and only after the config check, so the `Anywhere` rules then run after step 2.
 4. Refuse on the first offence. Never "fix" a pack's config.
 
 Only then run git, and **every** call uses `git.args` and the cleared environment from the policy.
