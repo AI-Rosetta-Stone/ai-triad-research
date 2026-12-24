@@ -77,6 +77,7 @@ export const WORKED_EXAMPLE_PROMPT_IDS = [
   'taxonomy-proposal-camp-term-example',
   'logical-form-formalization-wrapper-examples',
   'logical-form-formalization-stance-examples',
+  'logical-form-formalization-subject-example',
   'pov-summary-chunk-system-edge-cases',
   'pov-summary-chunk-system-precedence-examples',
   'pov-summary-chunk-system-empty-cell-example',
