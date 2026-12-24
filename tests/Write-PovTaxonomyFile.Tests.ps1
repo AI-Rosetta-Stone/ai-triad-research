@@ -260,6 +260,21 @@ Describe 'Write-PovTaxonomyFile: carries the t/2902 guard and the 10 MB block' -
         [System.IO.File]::ReadAllText($script:GuardTarget) | Should -BeExactly $before
     }
 
+    It '-RequireCleanTree with -AllowDirty checks nothing, and writes' {
+        Mock -ModuleName AITriad Assert-DataWriteAllowed { }
+        Mock -ModuleName AITriad Assert-CleanDataTree { throw 'dirty-tree guard: target already carries uncommitted changes' }
+        InModuleScope AITriad -Parameters @{ T = $script:GuardTarget } { param($T) Write-PovTaxonomyFile -Path $T -Data ([pscustomobject]@{ x = 1 }) -RequireCleanTree -AllowDirty }
+        Should -Invoke -ModuleName AITriad Assert-CleanDataTree -Times 0 -Exactly
+        [System.IO.File]::ReadAllText($script:GuardTarget) | Should -BeExactly "{`n  `"x`": 1`n}`n"
+    }
+
+    It 'removes its temporary file' {
+        Mock -ModuleName AITriad Assert-DataWriteAllowed { }
+        Mock -ModuleName AITriad Remove-Item { [System.IO.File]::Delete("$LiteralPath") }
+        InModuleScope AITriad -Parameters @{ T = $script:GuardTarget } { param($T) Write-PovTaxonomyFile -Path $T -Data ([pscustomobject]@{ x = 1 }) }
+        Should -Invoke -ModuleName AITriad Remove-Item -Times 1 -Exactly -ParameterFilter { "$LiteralPath".StartsWith([System.IO.Path]::GetTempPath()) }
+    }
+
     It 'throws an ActionableError on content over 10 MB and writes nothing' {
         Mock -ModuleName AITriad Assert-DataWriteAllowed { }
         $before = [System.IO.File]::ReadAllText($script:GuardTarget)
