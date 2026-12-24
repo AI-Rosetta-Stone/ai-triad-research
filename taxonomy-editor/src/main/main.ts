@@ -14,7 +14,7 @@ import { buildDebateHash } from './debateWindowUtils.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 console.log('[main] Core imports OK');
-import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/index.js';
+import { chooseServedTopic } from './servedTopic.js';
 import { PRODUCT_NAME } from '../../../lib/electron-shared/productName.js';
 import { registerIpcHandlers } from './ipcHandlers.js';
 import { configureTrustedPages } from './ipc/trustedHandle.js';
@@ -23,7 +23,7 @@ import { registerTerminalHandlers, cleanupTerminal } from './terminal.js';
 console.log('[main] terminal import OK');
 import { warmupEmbeddingModel } from './embeddings.js';
 console.log('[main] embeddings import OK');
-import { PROJECT_ROOT, validateDataRoot } from './fileIO.js';
+import { PROJECT_ROOT, validateDataRoot, getDataRootPath } from './fileIO.js';
 console.log('[main] fileIO import OK');
 import { registerChatWindowHandlers } from './ipc/chatWindowHandlers.js';
 import { trustedHandle, trustedOn } from './ipc/trustedHandle.js';
@@ -378,7 +378,7 @@ if (process.argv.includes('--debug-cdp') || process.env.DEBUG_CDP === '1') {
   console.log('[main] CDP enabled on port 9223 (--debug-cdp)');
 }
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
   console.log('[main] app.whenReady fired');
 
   const mainRecorder = new FlightRecorder({ capacity: RECORDER_CAPACITY_SECONDARY, dumpOnError: true });
@@ -423,7 +423,10 @@ void app.whenReady().then(() => {
     indexFileUrl: pathToFileURL(path.join(PROJECT_ROOT, 'taxonomy-editor/dist/renderer/index.html')).href,
     devOrigin: app.isPackaged ? null : 'http://localhost:5173',
   });
-  registerIpcHandlers(BUILTIN_AI_CONTEXT); // the one place the built-in AI topic is chosen for the main process (t/1971)
+  // t/3121: the one choice of topic for the main process, before any handler or the data-root check can run.
+  const served = await chooseServedTopic(getDataRootPath());
+  console.log(`[main] serving topic: ${served.kind} (${served.kind === 'refused' ? served.error.code : served.ctx.id})`);
+  registerIpcHandlers(served.ctx);
   console.log('[main] IPC handlers registered');
   registerTerminalHandlers(() => mainWindow);
   registerWindowHandlers();

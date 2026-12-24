@@ -36,10 +36,11 @@ import type { GroundingTaxonomy } from '../../../../lib/debate/inquiryGrounding.
 import { runInquiryPipeline, type InquiryPipelineDeps, type InquiryStage } from '../../../../lib/debate/inquiryPipeline.js';
 import { runHeadlessDebate } from '../../../../lib/debate/headlessRunner.js';
 import { resolvePoverInfo } from '../../../../lib/debate/soulDocLoader.js';
-import { loadTaxonomyIn, type TopicTaxonomy } from '../../../../lib/debate/taxonomyLoader.js';
+import { loadTaxonomyIn, loadTaxonomyFor, type TopicTaxonomy } from '../../../../lib/debate/taxonomyLoader.js';
 import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
 import type { DebateSession } from '../../../../lib/debate/types/session.js';
 import { stageProgress, type DebateProgressUpdate } from '../../../../lib/debate/debateProgressMapping.js';
+import { assertTopicServed } from '../servedTopic.js';
 import { loadModelRegistry } from '../../../../lib/ai-client/registry.js';
 import { saveDebateSession, deleteDebateSession } from '../debateIO.js';
 import {
@@ -378,7 +379,7 @@ async function buildGroundingTaxonomy(ctx: TopicContext): Promise<GroundingTaxon
 // rather than re-reading per inquiry (mirrors server's getLoadedTaxonomy, t/3581).
 let _loadedTaxonomy: { topic: TopicContext; taxonomy: TopicTaxonomy } | null = null;
 function getLoadedTaxonomy(ctx: TopicContext): TopicTaxonomy {
-  if (_loadedTaxonomy?.topic !== ctx) _loadedTaxonomy = { topic: ctx, taxonomy: loadTaxonomyIn(ctx, PROJECT_ROOT) };
+  if (_loadedTaxonomy?.topic !== ctx) _loadedTaxonomy = { topic: ctx, taxonomy: ctx.id === BUILTIN_AI_MANIFEST.topic.id ? loadTaxonomyIn(ctx, PROJECT_ROOT) : loadTaxonomyFor(ctx) };
   return _loadedTaxonomy.taxonomy;
 }
 
@@ -576,6 +577,14 @@ export function registerInquiryHandlers(ctx: TopicContext): void {
   const { Request } = createInquirySchemas(ctx);
   const exportOpts = ctx.id === BUILTIN_AI_MANIFEST.topic.id ? undefined : { camps: ctx.camps };
   trustedHandle('start-inquiry', (_event, request: unknown): { jobId: string } => {
+    // t/3121: the grounding and debate code behind this handler knows only the AI camps. Refuse before any AI call (lifted after t/3110, t/3136).
+    assertTopicServed();
+    if (ctx.id !== BUILTIN_AI_MANIFEST.topic.id) {
+      throw new ActionableError({
+        goal: 'Answer a question', problem: `Ask a Question is not yet available for the topic '${ctx.id}' [INQUIRY_TOPIC_NOT_SERVED]`,
+        location: 'ipc/inquiryHandlers.ts → start-inquiry', nextSteps: ['Open the AI policy data folder to ask a question'], code: 'INQUIRY_TOPIC_NOT_SERVED',
+      });
+    }
     const parsed = Request.safeParse(request);
     if (!parsed.success) {
       throw new Error('Invalid inquiry request: ' + parsed.error.message);
