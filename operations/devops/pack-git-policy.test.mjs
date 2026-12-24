@@ -14,9 +14,9 @@ const policy = load('lib/topic/pack-git-policy.json');
 const { cases } = load('lib/topic/__fixtures__/pack-git-policy-cases.json');
 
 /** An environment with no inherited GIT_* and none of this machine's git settings. */
-const cleanEnv = () => ({
+const cleanEnv = (global = join(tmpdir(), 'no-such-gitconfig')) => ({
   ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith('GIT_'))),
-  GIT_CONFIG_GLOBAL: join(tmpdir(), 'no-such-gitconfig'), GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
+  GIT_CONFIG_GLOBAL: global, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
 });
 const temp = (t, name) => {
   const dir = mkdtempSync(join(tmpdir(), `pack-git-${name}-`));
@@ -60,10 +60,28 @@ function walk(dir, skip, rel = '') {
     return [{ path, name: lower(e.name), link: e.isSymbolicLink() }, ...(e.isDirectory() && !skip(path) ? walk(dir, skip, path) : [])];
   });
 }
+const fill = (pack) => policy.git.args.map((a) => a.replace('{pack}', pack.replaceAll('\\', '/')).replace('{emptyDir}', join(tmpdir(), 'no-such-hooks')));
+/** `git.drivers`: the fixed arguments plus an override for every named driver git would see, or the reason to refuse. */
+function neutralised(pack, env) {
+  const r = spawnSync('git', [...fill(pack), ...policy.git.drivers.listArgs], { cwd: pack, env, encoding: 'utf8' });
+  if (r.status !== 0) return { reason: 'config_unreadable' };
+  const found = new Set();
+  for (const key of r.stdout.split('\0').filter(Boolean)) {
+    const { name, sub } = shape(key);
+    const section = name.split('.')[0];
+    if (sub !== null && ['filter.*.', 'merge.*.driver', 'diff.*.command', 'diff.*.textconv'].some((k) => (k.endsWith('.') ? name.startsWith(k) : name === k))) found.add(`${section}\0${sub}`);
+  }
+  const overrides = [];
+  for (const entry of found) {
+    const [section, n] = entry.split('\0');
+    if (n.includes('=')) return { reason: 'driver_name' };
+    for (const o of policy.git.drivers[section]) overrides.push('-c', o.replace('<n>', () => n));
+  }
+  return { args: [...fill(pack), ...overrides] };
+}
 /** `layout.walk`: the folders a reader may skip. Only after the config check. Never the root. */
-function skippable(pack) {
-  const fixed = policy.git.args.map((a) => a.replace('{pack}', pack).replace('{emptyDir}', join(tmpdir(), 'no-such-hooks')));
-  const git = (args) => spawnSync('git', [...fixed, ...args], { cwd: pack, env: cleanEnv(), encoding: 'utf8' });
+function skippable(pack, fixed, env) {
+  const git = (args) => spawnSync('git', [...fixed, ...args], { cwd: pack, env, encoding: 'utf8' });
   const list = git(['worktree', 'list', '--porcelain']);
   if (list.status !== 0) return () => false;
   const root = realpathSync.native(pack);
@@ -78,7 +96,7 @@ function skippable(pack) {
 const badAttributes = (text) => text.split(/\r?\n/).filter((l) => !/^\s*(#|$)/.test(l))
   .some((l) => l.trim().split(/\s+/).some((tok) => policy.layout.forbiddenAttributes.some((a) => lower(tok).startsWith(`${a}=`))));
 
-function check(pack) {
+function check(pack, env = cleanEnv()) {
   const no = (reason, key) => ({ verdict: 'refuse', reason, ...(key ? { key } : {}) });
   const { layout, config } = policy;
   const git = statOf(join(pack, layout.gitDirectory));
@@ -92,7 +110,7 @@ function check(pack) {
   const entries = [];
   for (const file of config.files.filter((f) => existsSync(join(pack, f)))) {
     const args = policy.git.readConfigArgs.map((a) => a.replace('{file}', join(pack, file)));
-    const r = spawnSync('git', args, { cwd: tmpdir(), env: cleanEnv(), encoding: 'utf8' });
+    const r = spawnSync('git', args, { cwd: tmpdir(), env, encoding: 'utf8' });
     if (r.status !== 0) return no('config_unreadable');
     for (const item of r.stdout.split('\0').filter(Boolean)) {
       const at = item.indexOf('\n');
@@ -111,7 +129,9 @@ function check(pack) {
     if (rule.kind === 'url' && !config.valueKinds.url.patterns.some((p) => new RegExp(p).test(value))) return no('value', key);
     if (rule.kind === 'listedRemoteOrDot' && value !== '.' && !remotes.has(value)) return no('value', key);
   }
-  const tree = walk(pack, skippable(pack));
+  const drivers = neutralised(pack, env);
+  if (drivers.reason) return no(drivers.reason);
+  const tree = walk(pack, skippable(pack, drivers.args, env));
   if (tree.some((e) => layout.mustNotBeLinkAnywhere.includes(e.name) && e.link)) return no('link');
   if (tree.some((e) => layout.forbiddenAnywhere.includes(e.name))) return no('forbidden_file');
   const attributeFiles = [...tree.filter((e) => layout.attributeFilesAnywhere.includes(e.name)).map((e) => e.path), ...layout.attributeFiles];
@@ -123,7 +143,9 @@ for (const c of cases) {
   test(`t/3159 case ${c.id}: ${c.name}`, (t) => {
     const pack = temp(t, c.id);
     if (!build(pack, c)) { t.skip('this machine cannot create a file link'); return; }
-    assert.deepEqual(check(pack), c.expect);
+    let env = cleanEnv();
+    if (c.global !== undefined) { const g = join(temp(t, 'global'), 'gitconfig'); writeFileSync(g, c.global); env = cleanEnv(g); }
+    assert.deepEqual(check(pack, env), c.expect);
   });
 }
 
@@ -204,27 +226,55 @@ test('t/3159 real git: a legacy remote file gives a remote the config never list
   assert.deepEqual(check(pack), { verdict: 'refuse', reason: 'forbidden_file' });
 });
 
-test('t/3159 real git: the fixed arguments stop a machine-wide LFS filter that an attribute from the index selects', (t) => {
-  const attempt = (fixed) => {
-    const pack = temp(t, 'lfs');
-    const env = cleanEnv();
-    const marker = join(pack, 'ran.marker').replaceAll('\\', '/');
-    execFileSync('git', ['init', '-q', pack], { env });
-    const global = join(temp(t, 'global'), 'gitconfig');
-    writeFileSync(global, `[filter "lfs"]\n\tclean = "echo ran > '${marker}'; cat"\n\trequired = true\n`);
-    env.GIT_CONFIG_GLOBAL = global;
-    const git = (args) => execFileSync('git', args, { cwd: pack, env, stdio: 'pipe' });
-    put(pack, '.gitattributes', '* filter=lfs\n');
-    git([...fixedArgs(t, pack), 'add', '.gitattributes']);
-    rmSync(join(pack, '.gitattributes')); // only the index holds the attribute now: a working-folder check does not see it
-    rmSync(marker, { force: true });
-    put(pack, 'f.txt', 'one\n');
-    git([...(fixed ? fixedArgs(t, pack) : []), 'add', 'f.txt']);
-    return existsSync(marker);
-  };
-  assert.equal(attempt(false), true, 'without the protections git runs the filter');
-  assert.equal(attempt(true), false, 'with the fixed arguments it does not');
-});
+// Security t/3159#10: a program named in the USER's config, selected by an attribute no folder check sees (held in the index, or arriving by a pull).
+// Each row: the global config, the attribute, and the git command that would run it. `M` is replaced by the marking command.
+const DRIVERS = [
+  { id: 'filter-clean', global: '[filter "Evil.x"]\n\tclean = "M; cat"\n\trequired = true\n', attr: '* filter=Evil.x\n', act: 'add' },
+  { id: 'filter-lfs', global: '[filter "lfs"]\n\tclean = "M; cat"\n\trequired = true\n', attr: '* filter=lfs\n', act: 'add' },
+  { id: 'filter-process', global: '[filter "x"]\n\tprocess = "M; false"\n', attr: '* filter=x\n', act: 'add' },
+  { id: 'filter-smudge', global: '[filter "x"]\n\tsmudge = "M; cat"\n', attr: '* filter=x\n', act: 'checkout' },
+  { id: 'filter-smudge-on-pull', global: '[filter "x"]\n\tsmudge = "M; cat"\n', attr: '* filter=x\n', act: 'pull' },
+  { id: 'diff-textconv', global: '[diff "x"]\n\ttextconv = "M; cat"\n', attr: '* diff=x\n', act: 'textconv' },
+  { id: 'diff-command', global: '[diff "x"]\n\tcommand = "M; true"\n', attr: '* diff=x\n', act: 'diff' },
+  { id: 'merge-driver', global: '[merge "x"]\n\tdriver = "M; true"\n', attr: '* merge=x\n', act: 'merge' },
+];
+for (const d of DRIVERS) {
+  test(`t/3159 real git: a global ${d.id} selected from the index runs, and the listed overrides stop it`, (t) => {
+    const attempt = (fixed) => {
+      const pack = temp(t, d.id);
+      const marker = join(temp(t, 'mark'), 'ran.marker').replaceAll('\\', '/');
+      const global = join(temp(t, 'global'), 'gitconfig');
+      const plain = cleanEnv();
+      const git = (args, env = plain) => spawnSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@example.invalid', ...args], { cwd: pack, env, encoding: 'utf8' });
+      const must = (args) => { const r = git(args); assert.equal(r.status, 0, `${args.join(' ')}: ${r.stderr}`); };
+      must(['init', '-q', '-b', 'main']);
+      put(pack, 'f.txt', 'one\n'); must(['add', 'f.txt']); must(['commit', '-q', '-m', 'one']);
+      put(pack, '.gitattributes', d.attr);
+      if (d.act === 'merge' || d.act === 'pull') {
+        must(['checkout', '-q', '-b', 'side']);
+        put(pack, 'f.txt', 'side\n'); must(['add', '.gitattributes', 'f.txt']); must(['commit', '-q', '-m', 'side']);
+        must(['checkout', '-q', 'main']);
+        if (d.act === 'merge') { put(pack, '.gitattributes', d.attr); put(pack, 'f.txt', 'main\n'); must(['add', '.gitattributes', 'f.txt']); must(['commit', '-q', '-m', 'main']); }
+      } else {
+        must(['add', '.gitattributes']);
+        must(['commit', '-q', '-m', 'attrs']);
+        rmSync(join(pack, '.gitattributes')); // only the index holds the attribute now
+      }
+      writeFileSync(global, d.global.replace('M', () => `echo ran > '${marker}'`));
+      const env = cleanEnv(global);
+      const overrides = fixed ? neutralised(pack, env).args : [];
+      if (d.act === 'add') put(pack, 'f.txt', 'two\n');
+      if (d.act === 'diff') put(pack, 'f.txt', 'two\n');
+      if (d.act === 'checkout') rmSync(join(pack, 'f.txt'));
+      const run = { add: ['add', 'f.txt'], checkout: ['checkout', '--', 'f.txt'], pull: ['pull', '-q', '--ff-only', '.', 'side'], textconv: ['diff', 'HEAD~1'], diff: ['diff'], merge: ['merge', '--no-edit', 'side'] }[d.act];
+      if (d.act === 'textconv') put(pack, 'f.txt', 'two\n');
+      git([...overrides, ...run], env);
+      return existsSync(marker);
+    };
+    assert.equal(attempt(false), true, 'without the overrides git runs the program');
+    assert.equal(attempt(true), false, 'with them it does not');
+  });
+}
 
 test('t/3159 real git: the outer repository reads attributes under a nested folder that has its own .git', (t) => {
   const pack = temp(t, 'nested');

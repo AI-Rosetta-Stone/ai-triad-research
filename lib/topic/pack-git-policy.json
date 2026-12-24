@@ -124,10 +124,34 @@
     "attribute",
     "config_unreadable",
     "key",
-    "value"
+    "value",
+    "driver_name"
   ],
   "git": {
-    "note": "Every platform git call in a pack, not only the commit. {pack} is the pack folder, {emptyDir} an empty folder the platform owns.",
+    "note": "Every platform git call in a pack, not only the commit, takes `args` AND the overrides from `drivers`. {pack} is the pack folder, {emptyDir} an empty folder the platform owns.",
+    "drivers": {
+      "note": "The user's global or system config can define a program that an attribute selects, and the attribute can come from the index or a pulled commit, which no folder check sees. After the layout and config checks, and before any other git call (the walk rule's calls included), list the effective config with `args` + `listArgs`. For every name <n> of a `filter.<n>.*`, `diff.<n>.command`, `diff.<n>.textconv` or `merge.<n>.driver` key (<n> may contain dots), add `-c <override>` for each entry under its section, to every later git call, pull and checkout included. List again before each new operation. Refuse (driver_name) if <n> contains `=`, which -c cannot express; refuse (config_unreadable) if the listing fails.",
+      "listArgs": [
+        "config",
+        "--list",
+        "--name-only",
+        "-z",
+        "--includes"
+      ],
+      "filter": [
+        "filter.<n>.clean=",
+        "filter.<n>.smudge=",
+        "filter.<n>.process=",
+        "filter.<n>.required=false"
+      ],
+      "diff": [
+        "diff.<n>.command=",
+        "diff.<n>.textconv="
+      ],
+      "merge": [
+        "merge.<n>.driver="
+      ]
+    },
     "args": [
       "--git-dir={pack}/.git",
       "--work-tree={pack}",
@@ -138,15 +162,7 @@
       "-c",
       "protocol.ext.allow=never",
       "-c",
-      "submodule.recurse=false",
-      "-c",
-      "filter.lfs.clean=",
-      "-c",
-      "filter.lfs.smudge=",
-      "-c",
-      "filter.lfs.process=",
-      "-c",
-      "filter.lfs.required=false"
+      "submodule.recurse=false"
     ],
     "clearEnvironment": "Remove every inherited variable whose name starts with GIT_. Remove API keys and other secrets the platform holds (t/3144#17).",
     "readConfigArgs": [
