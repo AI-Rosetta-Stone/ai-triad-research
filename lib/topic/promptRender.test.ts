@@ -107,3 +107,25 @@ describe('t/3105: count words, hyphenated domain, domain short name', () => {
     expect(() => render(template, ctx(3))).toThrowError(expect.objectContaining({ code: 'template_unknown_token' }) as Error);
   });
 });
+
+// t/3142: a topic with no campBlock gets one built from its own voice and guidance. PowerShell's half adds the same rows to the shared vector file.
+describe('t/3142: derived camp blocks from the camp slots', () => {
+  const camps = [{ key: 'solar', label: 'Solar', prefix: 'sol', description: 'Backs solar first.' }, { key: 'wind', label: 'Wind', prefix: 'win', description: 'Backs wind first.' }];
+  const render = (prompt: string, wording?: RenderContext['wording']): string =>
+    renderPromptTemplate(`{{SLOT:campBlock:${prompt}}}`, { context: { name: 'Power', domainPhrase: 'power', camps, wording }, registry: renderRegistry() }).text;
+  const several = { solar: 'Bright.\nAlways on.', wind: 'Steady.' };
+
+  it.each([
+    ['pov-aphorism', 'campVoice', '  solar — Bright.\nAlways on.\n  wind — Steady.', '  solar — Backs solar first.\n  wind — Backs wind first.'],
+    ['metadata-extraction', 'campClassificationGuidance', '  solar — Bright.\nAlways on.\n  wind — Steady.', '  solar — Backs solar first.\n  wind — Backs wind first.'],
+    ['situation-candidates', 'campVoice', 'solar: Bright. Always on; wind: Steady', 'solar: Backs solar first; wind: Backs wind first'],
+  ])('%s uses %s, and the description without it', (prompt, slot, supplied, derived) => {
+    expect(render(prompt, { [slot]: several })).toBe(supplied);
+    expect(render(prompt)).toBe(derived);
+    expect(render(prompt, { [slot]: { solar: ' ' } })).toBe(derived);
+  });
+
+  it("a pack's own block wins", () => {
+    expect(render('pov-aphorism', { campBlock: { 'pov-aphorism': 'its own' }, campVoice: several })).toBe('its own');
+  });
+});

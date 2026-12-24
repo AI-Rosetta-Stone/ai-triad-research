@@ -25,9 +25,34 @@ export const WORDING_FORMAT = 1;
 
 /** The platform's audience ids (the moderator's news-report audiences) and the prompt ids a worked example may be keyed by. */
 export const AUDIENCE_IDS = ['policymakers', 'academic_community', 'technical_researchers', 'industry_leaders', 'general_public'] as const;
-/** The prompts that describe the camps in their own words (`campBlock`): PowerShell's graph-query, ingestion-priority, taxonomy-proposal and triad-dialogue-synthesis (t/2744#6). Adding one is one entry. */
-export const CAMP_BLOCK_PROMPT_IDS = ['graph-query', 'ingestion-priority', 'taxonomy-proposal', 'triad-dialogue-synthesis'] as const;
-export const WORKED_EXAMPLE_PROMPT_IDS = ['attribute-extraction', 'edge-discovery', 'fallacy-analysis', 'policy-actions', 'pov-aphorism', 'triad-dialogue-synthesis'] as const;
+/** The PowerShell prompts that describe the camps in their own words (`campBlock`, t/2744#6, t/3142). Adding one is one entry, with its derived style below. */
+export const CAMP_BLOCK_PROMPT_IDS = [
+  'graph-query', 'ingestion-priority', 'taxonomy-proposal', 'triad-dialogue-synthesis', 'metadata-extraction', 'pov-aphorism', 'situation-candidates',
+] as const;
+/** One key per passage that names camps to illustrate a rule: the prompt, or `<prompt>-<part>` when it has several (t/2755#31). */
+export const WORKED_EXAMPLE_PROMPT_IDS = [
+  'attribute-extraction', 'edge-discovery', 'fallacy-analysis', 'policy-actions', 'pov-aphorism', 'triad-dialogue-synthesis',
+  'metadata-extraction-concerns',
+  'metadata-extraction-tagging',
+  'metadata-extraction-topic-tags',
+  'metadata-extraction-output',
+  'situation-candidates-contradiction',
+  'situation-candidates-debate-label',
+  'situation-candidates-confidence-high',
+  'situation-candidates-confidence-mid',
+  'situation-candidates-definitional',
+  'situation-candidates-interpretive',
+  'situation-candidates-structural',
+  'fol-clause-classify',
+  // The AI JSON shapes; the neutral shape is the body of a SLOT_ELSE block in the prompt file (t/3142#3).
+  'hierarchy-proposal-schema',
+  'topic-frequency-label-schema',
+  'policy-actions-target',
+  'policy-actions-examples',
+  'policy-actions-reuse',
+] as const;
+/** The prompts whose AI text names the domain with a scope ('AI policy and safety'); another topic gets its domain phrase alone (t/3142#3; goes in phase 3 B). */
+export const DOMAIN_SCOPE_PROMPT_IDS = ['graph-query', 'ingestion-priority', 'edge-rationale-backfill'] as const;
 
 /**
  * Prompt text may span lines and carry markup (it goes into a model prompt, never onto a page), so the plain-text rule is relaxed to: no control
@@ -54,6 +79,7 @@ export const WORDING_LIMITS = {
   workedExamples: { text: 12000 },
   explainerExamples: { entries: 200, text: 600 },
   campBlock: { text: 6000 },
+  domainScope: { text: 200 },
   campWorldview: { text: 300 },
   steelmanVocabulary: { entries: 40, text: 40 },
   perspectiveProfiles: { text: 600, summaryWords: 40, argueLineWords: 30, sectionWords: 70, bodyWords: 420, notDo: 4, canShift: 3 },
@@ -121,6 +147,7 @@ const SLOT_SCHEMAS = {
   workedExamples: byKeys(WORKED_EXAMPLE_PROMPT_IDS, prompt(L.workedExamples.text), true),
   /** The AI pack's camp wording for each prompt that describes the camps (three prompts describe the same camp three ways). Absent: the renderer builds the camp list from the manifest. New Topic never writes it. */
   campBlock: byKeys(CAMP_BLOCK_PROMPT_IDS, prompt(L.campBlock.text), true),
+  domainScope: byKeys(DOMAIN_SCOPE_PROMPT_IDS, prompt(L.domainScope.text), true),
   /** One short worldview phrase per camp (t/2912): the platform's usage files fill it into the camp-carrying system messages through {{camps.worldviews}} (t/2756). Every camp or none; New Topic may write it. */
   campWorldview: byCamp(L.campWorldview.text),
   /** Validation data, not prompt text and not page copy: the words a steelman of a camp is expected to use. Entries are substrings the consumer matches. */
@@ -163,12 +190,18 @@ export interface WordingSlotMeta {
   readonly usedBy: readonly string[];
 }
 
-/** The CAMP_LIST style of each campBlock prompt, used to build the block for a topic whose pack has none (t/2744#6). */
+/**
+ * How each campBlock prompt's block is built for a topic whose pack has none (t/2744#6): a CAMP_LIST style, or (t/3142) one that uses the topic's own
+ * `campVoice` or `campClassificationGuidance`, the camp's manifest description where that is absent. So authored text reaches these prompts through the block.
+ */
 const CAMP_BLOCK_STYLES: Readonly<Record<(typeof CAMP_BLOCK_PROMPT_IDS)[number], string>> = {
   'graph-query': 'bullet-label-prefix',
   'ingestion-priority': 'bullet-label-prefix',
   'taxonomy-proposal': 'bullet-key-prefix',
   'triad-dialogue-synthesis': 'bullet-label-key',
+  'metadata-extraction': 'lines-key-guidance',
+  'pov-aphorism': 'lines-key-voice',
+  'situation-candidates': 'inline-key-voice',
 };
 
 /** The registry: adding a slot is one entry here and one schema above. */
@@ -181,8 +214,9 @@ export const WORDING_SLOTS: readonly WordingSlotMeta[] = [
   { id: 'claimAttributionExamples', kind: 'records', fields: ['campKey', 'bdiCategory', 'text'], promptInput: true, ifAbsent: 'derived', usedBy: ['lib/debate extractClaimsPrompt', 'lib/debate classifyClaimsPrompt'] },
   { id: 'reflectionDescriptionExample', kind: 'text', promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate reflection node-revision prompt'] },
   { id: 'domainShortName', kind: 'text', promptInput: true, ifAbsent: 'derived', neutralStyle: 'domain-phrase', usedBy: ['PowerShell prompt files (t/2755)'] },
-  { id: 'campVoice', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'omit', usedBy: ['PowerShell pov-aphorism', 'PowerShell situation-candidates', 'PowerShell policy-actions'] },
-  { id: 'campClassificationGuidance', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', neutralStyle: 'camp-description', usedBy: ['PowerShell metadata-extraction', 'PowerShell pov-summary-system', 'PowerShell pov-summary-chunk-system'] },
+  { id: 'domainScope', kind: 'byKey', keys: DOMAIN_SCOPE_PROMPT_IDS, partial: true, promptInput: true, neverAuthored: true, ifAbsent: 'derived', neutralStyle: 'domain-phrase', usedBy: ['PowerShell ' + DOMAIN_SCOPE_PROMPT_IDS.join(', ')] },
+  { id: 'campVoice', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'omit', usedBy: ['PowerShell pov-aphorism (and its derived campBlock)', 'PowerShell situation-candidates (and its derived campBlock)', 'PowerShell policy-actions'] },
+  { id: 'campClassificationGuidance', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', neutralStyle: 'camp-description', usedBy: ['PowerShell metadata-extraction (and its derived campBlock)', 'PowerShell pov-summary-system', 'PowerShell pov-summary-chunk-system'] },
   { id: 'campWorldview', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', neutralStyle: 'camp-description', usedBy: ['lib/ai-client and PowerShell UsageRegistry: ai-usages.json enrichment.situation-bdi-decomposition ({{camps.worldviews}})'] },
   { id: 'steelmanVocabulary', kind: 'byKey', keys: 'camps', partial: true, value: 'list', promptInput: false, ifAbsent: 'omit', usedBy: ['lib/debate harvest vocabulary warning'] },
   { id: 'explainerExamples', kind: 'byKey', keys: 'open', partial: true, promptInput: false, pageCopy: true, ifAbsent: 'omit', usedBy: ['renderer fallacy, epistemic-type, rhetorical-strategy and emotional-register tooltips'] },
