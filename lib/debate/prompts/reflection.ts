@@ -335,7 +335,7 @@ Edit types (apply when disposition = "edit_existing" — all MODIFY an existing 
 PROPOSE-NEW rules (apply when disposition = "propose_new"):
 - Provide: pov (${joinList(camps.campKeys, ' | ')} — normally your own), category (Beliefs | Desires | Intentions), label, description (genus-differentia format below), optional interpretations, and a rationale grounded in specific debate moments.
 - proposed_edges: 1 or MORE edges connecting the new item to the EXISTING taxonomy. A propose_new with zero valid edges will be DISCARDED — an unconnected node is useless.
-  - target_node_id: MUST be an EXISTING node id drawn from the taxonomy/context provided above (a pov-* id like "${exampleNodeId(camps, 1, 'beliefs-003')}", or a situation id like "sit-014"/"cc-042"). NEVER invent an id, NEVER use a transcript claim id (e.g. "AN-7"), and NEVER use a crux id.
+  - target_node_id: MUST be an EXISTING node id drawn from the taxonomy/context provided above (a pov-* id like "${exampleNodeId(camps, 1, 'beliefs-003')}", or a situation id like "sit-014"${isBuiltinTopic(camps) ? '/"cc-042"' : ''}). NEVER invent an id, NEVER use a transcript claim id (e.g. "AN-7"), and NEVER use a crux id.
   - edge_type: MUST be exactly one of the 8 canonical types: SUPPORTS, CONTRADICTS, ASSUMES, WEAKENS, RESPONDS_TO, TENSION_WITH, INTERPRETS, CONVERGES_WITH.
   - new_node_role: "source" if the new item is the origin of the edge, "target" if it is the destination.
   - rationale: one sentence, per edge, naming why this relationship holds (cite the debate moment).

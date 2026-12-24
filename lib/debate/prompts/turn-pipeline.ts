@@ -138,6 +138,12 @@ function topicPremiseFidelityInstruction(structure?: TopicStructure): string {
   return 'TOPIC PREMISE FIDELITY: When the DEBATE TOPIC states an explicit structural feature of the proposal (e.g., conditions, mechanisms, exclusions, exemptions), treat it as a given of the debate. You may question its enforceability, sufficiency, or practical consequences — but do not recharacterize it as a "claim" or "assertion." When referencing a topic feature, use the topic\'s own language or clearly mark your interpretation.';
 }
 
+/** The NODE-ID ACCURACY example. `cc` is the AI topic's prefix (t/3133), so another topic's example uses one of its own. */
+function idAccuracyExample(camps: CampSlice): string {
+  const id = isBuiltinTopic(camps) ? 'cc-040' : exampleNodeId(camps, 0, 'beliefs-040');
+  return `"${id}" stays "${id}" — do not change it to "sit-${id}" or any other variant.`;
+}
+
 export function briefStagePrompt(input: StagePromptInput): string {
   const documentBlock = input.documentAnalysis
     ? documentAnalysisContext(input.documentAnalysis)
@@ -174,7 +180,7 @@ GROUNDING DEPTH: Each claim MUST cite 2-4 grounding nodes from the taxonomy — 
 
 GROUNDING WEIGHTS: Some taxonomy nodes above show a weight beside their ID: (confidence: 0.00-1.00) on Beliefs, (priority: N/5) on Desires, (operationality: N/5) on Intentions. For a grounding node that shows one, copy that value into "confidence", "priority" or "operationality". When a node shows no weight, omit the field. Do not estimate a weight.
 
-NODE-ID ACCURACY: Copy taxonomy node IDs exactly as they appear in your context above. Do NOT modify, prefix, or "correct" them. "cc-040" stays "cc-040" — do not change it to "sit-cc-040" or any other variant.
+NODE-ID ACCURACY: Copy taxonomy node IDs exactly as they appear in your context above. Do NOT modify, prefix, or "correct" them. ${idAccuracyExample(input.camps)}
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
@@ -222,7 +228,7 @@ GROUNDING DEPTH: Each claim MUST cite 2-4 grounding nodes from the taxonomy — 
 
 GROUNDING WEIGHTS: Some taxonomy nodes above show a weight beside their ID: (confidence: 0.00-1.00) on Beliefs, (priority: N/5) on Desires, (operationality: N/5) on Intentions. For a grounding node that shows one, copy that value into "confidence", "priority" or "operationality". When a node shows no weight, omit the field. Do not estimate a weight.
 
-NODE-ID ACCURACY: Copy taxonomy node IDs exactly as they appear in REFERENCE MATERIAL. Do NOT modify, prefix, or "correct" them. "cc-040" stays "cc-040" — do not change it to "sit-cc-040" or any other variant.
+NODE-ID ACCURACY: Copy taxonomy node IDs exactly as they appear in REFERENCE MATERIAL. Do NOT modify, prefix, or "correct" them. ${idAccuracyExample(input.camps)}
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {

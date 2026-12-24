@@ -38,8 +38,12 @@ async function run(topic: SelectedTopic, extra: Partial<DebateConfig>): Promise<
 /** The AI topic's camp keys, labels, id prefixes and domain phrase, and the bare word AI ("an AI debater" is true of the debater on any topic). */
 const aiWords = new RegExp([
   ...BUILTIN_AI_CONTEXT.camps.flatMap(c => [c.key, c.label, `\\b${c.prefix}-`]), BUILTIN_AI_CONTEXT.domainPhrase, '\\bAI\\b(?! debater)',
-].join('|'));
-const leaks = (prompts: string[]): string[] => prompts.flatMap(p => { const m = aiWords.exec(p); return m ? [p.slice(Math.max(0, m.index - 80), m.index + 80)] : []; });
+  // Subject words, legacy ids and persona names of the AI topic (Platform Architect, t/3133).
+  '\\b(?:sit-)?cc-\\d', '\\b(?:LLMs?|GPT|Anthropic|OpenAI|ImageNet|AGI|Prometheus|Sentinel|Cassandra)\\b', '[Ff]rontier', '[Ss]uperintelligen',
+].join('|'), 'g');
+/** Every distinct leaked word with its surroundings, so one run lists all of them. */
+const leaks = (prompts: string[]): string[] => [...new Map(prompts.flatMap(p => [...p.matchAll(aiWords)]
+  .map(m => [m[0], p.slice(Math.max(0, m.index - 80), m.index + 80)] as const))).values()];
 
 describe('a whole debate on another topic pack (t/2779)', () => {
   let topic: SelectedTopic;
