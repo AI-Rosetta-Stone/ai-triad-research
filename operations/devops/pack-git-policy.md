@@ -20,7 +20,8 @@ After step 2 the only git commands are step 3's listing, then step 4's two listi
 
 - **No git LFS** in a pack or its sources repository, because `filter=` is refused. A source document must stay under GitHub's 100 MB file limit.
 - Every filter, diff and merge driver in the user's global and system config (git LFS included) is switched off in a pack, so an attribute in the index or in a pulled commit selects nothing. A merge or diff that names a switched-off driver may fail.
-- A global `includeIf` that depends on the branch can add a driver after a checkout; listing again before each operation covers the next operation, not the one that changes the branch.
+- A branch include (`includeIf "onbranch:..."`) in the user's global or system config makes every pack refused until it is removed, active or not. With git 2.54 I could not make such an include run a driver during `checkout`, `switch` or `rebase`; the refusal is there in case another command or version does.
+- A diff or merge driver that is switched off makes `diff` or `merge` fail on the files that select it.
 - A key that runs a command (an editor, a pager, an alias) is refused, not overridden.
 - A tool that writes its own keys into a repository (for example `gh` writes `remote.<name>.gh-resolved`) makes the pack refused until the key is removed.
 

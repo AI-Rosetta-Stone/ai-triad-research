@@ -66,7 +66,9 @@ function neutralised(pack, env) {
   const r = spawnSync('git', [...fill(pack), ...policy.git.drivers.listArgs], { cwd: pack, env, encoding: 'utf8' });
   if (r.status !== 0) return { reason: 'config_unreadable' };
   const found = new Set();
-  for (const key of r.stdout.split('\0').filter(Boolean)) {
+  const keys = r.stdout.split('\0').filter(Boolean);
+  if (keys.some((k) => lower(k).startsWith('includeif.onbranch:'))) return { reason: 'branch_include' };
+  for (const key of keys) {
     const { name, sub } = shape(key);
     const section = name.split('.')[0];
     if (sub !== null && ['filter.*.', 'merge.*.driver', 'diff.*.command', 'diff.*.textconv'].some((k) => (k.endsWith('.') ? name.startsWith(k) : name === k))) found.add(`${section}\0${sub}`);
@@ -229,14 +231,14 @@ test('t/3159 real git: a legacy remote file gives a remote the config never list
 // Security t/3159#10: a program named in the USER's config, selected by an attribute no folder check sees (held in the index, or arriving by a pull).
 // Each row: the global config, the attribute, and the git command that would run it. `M` is replaced by the marking command.
 const DRIVERS = [
-  { id: 'filter-clean', global: '[filter "Evil.x"]\n\tclean = "M; cat"\n\trequired = true\n', attr: '* filter=Evil.x\n', act: 'add' },
-  { id: 'filter-lfs', global: '[filter "lfs"]\n\tclean = "M; cat"\n\trequired = true\n', attr: '* filter=lfs\n', act: 'add' },
-  { id: 'filter-process', global: '[filter "x"]\n\tprocess = "M; false"\n', attr: '* filter=x\n', act: 'add' },
-  { id: 'filter-smudge', global: '[filter "x"]\n\tsmudge = "M; cat"\n', attr: '* filter=x\n', act: 'checkout' },
-  { id: 'filter-smudge-on-pull', global: '[filter "x"]\n\tsmudge = "M; cat"\n', attr: '* filter=x\n', act: 'pull' },
-  { id: 'diff-textconv', global: '[diff "x"]\n\ttextconv = "M; cat"\n', attr: '* diff=x\n', act: 'textconv' },
-  { id: 'diff-command', global: '[diff "x"]\n\tcommand = "M; true"\n', attr: '* diff=x\n', act: 'diff' },
-  { id: 'merge-driver', global: '[merge "x"]\n\tdriver = "M; true"\n', attr: '* merge=x\n', act: 'merge' },
+  { ok: { index: 'two\n' }, id: 'filter-clean', global: '[filter "Evil.x"]\n\tclean = "M; cat"\n\trequired = true\n', attr: '* filter=Evil.x\n', act: 'add' },
+  { ok: { index: 'two\n' }, id: 'filter-lfs', global: '[filter "lfs"]\n\tclean = "M; cat"\n\trequired = true\n', attr: '* filter=lfs\n', act: 'add' },
+  { ok: { index: 'two\n' }, id: 'filter-process', global: '[filter "x"]\n\tprocess = "M; false"\n', attr: '* filter=x\n', act: 'add' },
+  { ok: { file: 'one\n' }, id: 'filter-smudge', global: '[filter "x"]\n\tsmudge = "M; cat"\n', attr: '* filter=x\n', act: 'checkout' },
+  { ok: { file: 'side\n' }, id: 'filter-smudge-on-pull', global: '[filter "x"]\n\tsmudge = "M; cat"\n', attr: '* filter=x\n', act: 'pull' },
+  { fails: 128, id: 'diff-textconv', global: '[diff "x"]\n\ttextconv = "M; cat"\n', attr: '* diff=x\n', act: 'textconv' },
+  { fails: 128, id: 'diff-command', global: '[diff "x"]\n\tcommand = "M; true"\n', attr: '* diff=x\n', act: 'diff' },
+  { fails: 1, id: 'merge-driver', global: '[merge "x"]\n\tdriver = "M; true"\n', attr: '* merge=x\n', act: 'merge' },
 ];
 for (const d of DRIVERS) {
   test(`t/3159 real git: a global ${d.id} selected from the index runs, and the listed overrides stop it`, (t) => {
@@ -268,7 +270,20 @@ for (const d of DRIVERS) {
       if (d.act === 'checkout') rmSync(join(pack, 'f.txt'));
       const run = { add: ['add', 'f.txt'], checkout: ['checkout', '--', 'f.txt'], pull: ['pull', '-q', '--ff-only', '.', 'side'], textconv: ['diff', 'HEAD~1'], diff: ['diff'], merge: ['merge', '--no-edit', 'side'] }[d.act];
       if (d.act === 'textconv') put(pack, 'f.txt', 'two\n');
-      git([...overrides, ...run], env);
+      const res = git([...overrides, ...run], env);
+      if (fixed) {
+        // The protected command's own outcome: without this, a command that failed before the risky path would pass too.
+        const said = `${run.join(' ')}: exit ${res.status}: ${res.stderr}`;
+        if (d.fails !== undefined) {
+          assert.equal(res.status, d.fails, said);
+          assert.match(res.stderr, /cannot (spawn|run|exec)/, 'git reached the switched-off driver');
+          if (d.act === 'merge') assert.equal(git(['status', '--porcelain', '--', 'f.txt']).stdout, 'UU f.txt\n');
+        } else {
+          assert.equal(res.status, 0, said);
+          if (d.ok.index !== undefined) assert.equal(git(['cat-file', 'blob', ':f.txt']).stdout, d.ok.index);
+          if (d.ok.file !== undefined) assert.equal(readFileSync(join(pack, 'f.txt'), 'utf8'), d.ok.file);
+        }
+      }
       return existsSync(marker);
     };
     assert.equal(attempt(false), true, 'without the overrides git runs the program');

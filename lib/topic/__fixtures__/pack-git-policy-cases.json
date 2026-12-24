@@ -736,6 +736,29 @@
       }
     },
     {
+      "id": "global-branch-include",
+      "name": "a branch include in the user's global config, even one that is not active",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "global": "[includeIf \"onbranch:no-such-branch\"]\n\tpath = no-such-file\n",
+      "expect": {
+        "verdict": "refuse",
+        "reason": "branch_include"
+      }
+    },
+    {
+      "id": "global-gitdir-include",
+      "name": "a folder include in the user's global config stays allowed",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "global": "[includeIf \"gitdir:/no/such/folder/\"]\n\tpath = no-such-file\n",
+      "expect": {
+        "verdict": "allow"
+      }
+    },
+    {
       "id": "git-missing",
       "name": "a folder with no .git",
       "files": {

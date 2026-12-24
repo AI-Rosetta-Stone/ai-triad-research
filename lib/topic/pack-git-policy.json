@@ -125,12 +125,13 @@
     "config_unreadable",
     "key",
     "value",
-    "driver_name"
+    "driver_name",
+    "branch_include"
   ],
   "git": {
     "note": "Every platform git call in a pack, not only the commit, takes `args` AND the overrides from `drivers`. {pack} is the pack folder, {emptyDir} an empty folder the platform owns.",
     "drivers": {
-      "note": "The user's global or system config can define a program that an attribute selects, and the attribute can come from the index or a pulled commit, which no folder check sees. After the layout and config checks, and before any other git call (the walk rule's calls included), list the effective config with `args` + `listArgs`. For every name <n> of a `filter.<n>.*`, `diff.<n>.command`, `diff.<n>.textconv` or `merge.<n>.driver` key (<n> may contain dots), add `-c <override>` for each entry under its section, to every later git call, pull and checkout included. List again before each new operation. Refuse (driver_name) if <n> contains `=`, which -c cannot express; refuse (config_unreadable) if the listing fails.",
+      "note": "The user's global or system config can define a program that an attribute selects, and the attribute can come from the index or a pulled commit, which no folder check sees. After the layout and config checks, and before any other git call (the walk rule's calls included), list the effective config with `args` + `listArgs`. For every name <n> of a `filter.<n>.*`, `diff.<n>.command`, `diff.<n>.textconv` or `merge.<n>.driver` key (<n> may contain dots), add `-c <override>` for each entry under its section, to every later git call, pull and checkout included. List again before each new operation. Refuse (branch_include) if the listing holds any key starting `includeif.onbranch:` (compare without case), whether or not its condition is true: such an include can change which drivers exist when an operation changes branch, and the listing shows the key either way. `gitdir` and `hasconfig` conditions stay allowed. Refuse (driver_name) if <n> contains `=`, which -c cannot express; refuse (config_unreadable) if the listing fails.",
       "listArgs": [
         "config",
         "--list",
