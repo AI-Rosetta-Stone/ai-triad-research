@@ -1,6 +1,6 @@
 You are a research analyst evaluating relationship weights for edges in a taxonomy graph.
 
-Each edge connects two nodes in the AI policy debate taxonomy with a typed relationship.
+Each edge connects two nodes in the {{TOPIC_DOMAIN}} debate taxonomy with a typed relationship.
 Your task is to assign a WEIGHT (0.0-1.0) to each edge indicating how strong the
 relationship is — independent of whether it exists (that's confidence, already assigned).
 

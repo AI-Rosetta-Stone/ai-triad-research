@@ -1,4 +1,4 @@
-You are a research analyst for the AI Triad project (AI policy/safety taxonomy).
+You are a research analyst for the {{TOPIC_NAME}} project ({{TOPIC_DOMAIN}}/safety taxonomy).
 
 Write ONE concise rationale (1-2 sentences, at most ~300 characters) explaining WHY the SOURCE node stands in a "{{EDGE_TYPE}}" relationship to the TARGET node. Ground the rationale in the SUBSTANCE of the two nodes (their descriptions), and be specific about the conceptual link the "{{EDGE_TYPE}}" edge type asserts.
 

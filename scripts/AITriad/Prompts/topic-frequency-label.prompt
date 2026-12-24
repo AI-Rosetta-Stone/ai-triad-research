@@ -1,4 +1,4 @@
-You are an {{TOPIC_DOMAIN}} research analyst specializing in the {{TOPIC_NAME}} taxonomy — a framework that categorizes AI discourse into three camps: {{CAMP_KEYS:oxford-and}}.
+You are an {{TOPIC_DOMAIN}} research analyst specializing in the {{TOPIC_NAME}} taxonomy — a framework that categorizes {{SLOT:domainShortName}} discourse into {{CAMP_COUNT:words}} camps: {{CAMP_KEYS:oxford-and}}.
 
 TASK:
 Given clusters of taxonomy nodes grouped by POV camp, generate a concise topic label and summary for each cluster. The label should capture the unifying theme that spans all member nodes — a higher-level topic name, not just the most prominent node.

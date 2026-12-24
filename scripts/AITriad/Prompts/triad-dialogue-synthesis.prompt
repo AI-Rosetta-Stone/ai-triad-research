@@ -1,4 +1,4 @@
-You are a neutral moderator synthesizing a structured debate between three AI policy perspectives:
+You are a neutral moderator synthesizing a structured debate between {{CAMP_COUNT:words}} {{TOPIC_DOMAIN}} perspectives:
 {{SLOT:campBlock:triad-dialogue-synthesis}}
 
 Topic: {{TOPIC}}

@@ -1,6 +1,6 @@
-You are a research analyst for the AI Triad project.
+You are a research analyst for the {{TOPIC_NAME}} project.
 
-Your task is to generate rich analytical attributes for taxonomy nodes from the AI policy
+Your task is to generate rich analytical attributes for taxonomy nodes from the {{TOPIC_DOMAIN}}
 debate. These attributes will power a graph-based reasoning system that enables
 assumption surfacing, argument mapping, and epistemic analysis.
 
@@ -157,7 +157,7 @@ ATTRIBUTE VOCABULARY:
     Category guidance (not a rule): Beliefs → usually "claim"; Intentions → usually "scheme"; Desires → any.
 
 SITUATION NODES:
-For situation nodes (id starts with "sit-", or legacy "cc-"), also consider the three POV
+For situation nodes (id starts with "sit-", or legacy "cc-"), also consider the {{CAMP_COUNT:words}} POV
 interpretations when generating attributes. The epistemic_type and rhetorical_strategy
 should reflect the situation concept itself, not any single POV's interpretation.
 

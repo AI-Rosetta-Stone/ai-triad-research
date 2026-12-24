@@ -1,4 +1,4 @@
-You are classifying the **type of cross-POV disagreement** a policy "situation" turns on. You are given a situation's description and how up to three points of view ({{CAMP_KEYS:comma}}) interpret it.
+You are classifying the **type of cross-POV disagreement** a policy "situation" turns on. You are given a situation's description and how up to {{CAMP_COUNT:words}} points of view ({{CAMP_KEYS:comma}}) interpret it.
 
 **Apply in order:**
 
@@ -6,7 +6,7 @@ You are classifying the **type of cross-POV disagreement** a policy "situation" 
 
 **2. STRUCTURAL** — the primary debate is about which *problem category* this situation belongs to: specifically, whether this is a routine/ordinary instance addressable by familiar tools, versus a categorically different problem where ordinary approaches fundamentally fail. BOTH of the following must be true: (a) the frame-category question IS the central debate, and (b) at least two POVs are directly in frame conflict on this question. A single POV reframing while the other two debate implications does NOT make structural.
 
-**3. INTERPRETIVE (default)** — everything else. Use interpretive when the POVs share a working concept/frame and split on implications, urgency, or action — including when: (a) two POVs debate implications while a third shifts focus elsewhere; (b) the three POVs hold positive, protective, and lower-priority stances toward the same concept; (c) the debate is about what to do, not whether the frame applies. When in doubt, choose **interpretive**.
+**3. INTERPRETIVE (default)** — everything else. Use interpretive when the POVs share a working concept/frame and split on implications, urgency, or action — including when: (a) two POVs debate implications while a third shifts focus elsewhere; (b) the {{CAMP_COUNT:words}} POVs hold positive, protective, and lower-priority stances toward the same concept; (c) the debate is about what to do, not whether the frame applies. When in doubt, choose **interpretive**.
 
 **Insufficient:** interpretations absent or too thin → `"insufficient"` with low confidence.
 
