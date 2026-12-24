@@ -80,21 +80,8 @@ describe('the Terms view (t/1809)', () => {
   });
   it('holds no statements: its tier is the brief one, and it follows Transcript (How (details) is last, t/1812)', () => {
     expect(tierOfView('terms')).toBe('brief');
-    expect(DEBATE_VIEWS).toEqual(['report', 'brief', 'transcript', 'terms', 'evidence', 'how']);
+    expect(DEBATE_VIEWS).toEqual(['report', 'brief', 'transcript', 'terms', 'how']);
     expect(VIEW_LABEL.terms).toBe('Terms');
-  });
-});
-
-describe('the Evidence view (t/3167)', () => {
-  it('sits directly under Terms and above How (details)', () => {
-    expect(DEBATE_VIEWS.indexOf('evidence')).toBe(DEBATE_VIEWS.indexOf('terms') + 1);
-    expect(VIEW_LABEL.evidence).toBe('Evidence');
-  });
-  it('a saved ?view=evidence is read, and opens the page only when the debate has evidence', () => {
-    expect(parseView('?view=evidence')).toBe('evidence');
-    expect(resolveView('evidence', true, false, true)).toBe('evidence');
-    expect(resolveView('evidence', true, false, false)).toBe('report');
-    expect(resolveView('evidence', false, false, false)).toBe('brief');
   });
 });
 

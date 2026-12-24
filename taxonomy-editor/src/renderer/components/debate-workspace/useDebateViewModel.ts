@@ -23,15 +23,6 @@ export function isHiddenTranscriptType(type: string): boolean {
   return type === 'clarification' || type === 'system';
 }
 
-/** What a user-initiated switch to `view` announces once. */
-function announcementOf(view: DebateView, sections: number, terms: number, evidence: number, statements: number): string {
-  if (view === 'report') return `Report view, ${sections} sections`;
-  if (view === 'terms') return `Terms view, ${terms} terms`;
-  if (view === 'evidence') return `Evidence view, ${evidence} items`;
-  if (view === 'how') return 'How (details) view';
-  return `${VIEW_LABEL[view]} view, ${statements} statements`;
-}
-
 function scrollPageToTop(): void {
   const scroller = document.querySelector<HTMLElement>('.debate-scroll-content');
   if (!scroller) { warnFallback('useDebateViewModel', 'ScrollerMissing', 'scrollPageToTop: no .debate-scroll-content to scroll'); return; }
@@ -41,15 +32,13 @@ function scrollPageToTop(): void {
 
 /** What the Terms rows say about the Terms view (t/1809): reported from inside the glossary scope, so null until the scope has measured. */
 export interface TermsAvailability { available: boolean; count: number }
-/** t/3167: the Evidence view exists while the debate has evidence items; `available` is also true while a community copy's diagnostics load, so a saved ?view=evidence is kept. */
-export interface EvidenceAvailability { available: boolean; count: number }
 
-export function useDebateViewModel(activeDebate: DWStore['activeDebate'], synthTop: SynthesisTopData | null, storedTier: string, terms: TermsAvailability | null = null, evidence: EvidenceAvailability = { available: true, count: 0 }) {
+export function useDebateViewModel(activeDebate: DWStore['activeDebate'], synthTop: SynthesisTopData | null, storedTier: string, terms: TermsAvailability | null = null) {
   // The Why state is read once for the outline and the Report.
   const why = useWhyGrounding(synthTop ? activeDebate?.transcript : undefined);
   // t/1809: the Terms view exists while the debate has terms. Until the glossary scope has reported (terms is null) a ?view=terms deep link is kept, not dropped.
   const termsCount = terms?.count ?? 0;
-  const { view, setView, how, setHow, normaliseHow, openEntry, setEntryTab, normaliseEntry } = useDebateView(activeDebate?.id ?? '', !!synthTop, terms ? terms.available : true, evidence.available);
+  const { view, setView, how, setHow, normaliseHow, openEntry, setEntryTab, normaliseEntry } = useDebateView(activeDebate?.id ?? '', !!synthTop, terms ? terms.available : true);
   // A link that names a statement (Show in transcript, an S link, Go to fact checks) switches to the Transcript when the Report is showing (§3).
   // t/2609: the link's switch flips like a tab switch (runViewTransition); the landing waits for the flip to finish (viewSwitcher).
   useEffect(() => registerViewSwitcher(next => runViewTransition(view, next, () => setView(next))), [view, setView]);
@@ -63,9 +52,9 @@ export function useDebateViewModel(activeDebate: DWStore['activeDebate'], synthT
   /** A user-initiated switch: push the view, start at its top, announce it once. */
   const applyViewSwitch = useCallback((next: DebateView) => {
     setView(next);
-    setAnnounced({ view: next, text: announcementOf(next, sections?.length ?? 0, termsCount, evidence.count, statementCount) });
+    setAnnounced({ view: next, text: next === 'report' ? `Report view, ${sections?.length ?? 0} sections` : next === 'terms' ? `Terms view, ${termsCount} terms` : next === 'how' ? 'How (details) view' : `${VIEW_LABEL[next]} view, ${statementCount} statements` });
     scrollPageToTop();
-  }, [setView, sections, statementCount, termsCount, evidence.count]);
+  }, [setView, sections, statementCount, termsCount]);
   // t/2522: the switch, its announcement and the scroll to the top happen together, inside a view transition where one can run.
   const selectView = useCallback((next: DebateView) => runViewTransition(view, next, () => applyViewSwitch(next)), [view, applyViewSwitch]);
   return { view, why, tier: effectiveTier(storedTier, view) as DWStore['defaultDisplayTier'], sections, reportState, announcement, selectView, how, setHow, normaliseHow, openEntry, setEntryTab, normaliseEntry };

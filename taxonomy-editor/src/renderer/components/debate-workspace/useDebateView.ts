@@ -12,7 +12,7 @@ import { warnFallback } from './fallbackWarn';
 
 export interface HowRequest { item: string | null; at: string | null; entry?: string | null; tab?: string | null }
 
-export function useDebateView(debateId: string, hasReport: boolean, hasTerms = false, hasEvidence = true): { view: DebateView; setView: (v: DebateView) => void; how: HowRequest; setHow: (item: string, at?: string) => void; normaliseHow: (item: string) => void;
+export function useDebateView(debateId: string, hasReport: boolean, hasTerms = false): { view: DebateView; setView: (v: DebateView) => void; how: HowRequest; setHow: (item: string, at?: string) => void; normaliseHow: (item: string) => void;
   /** t/1850: open a transcript entry in How (details) (a push), return to the list (a push), keep the entry's tab (a replace), drop an unknown entry (a replace). */
   openEntry: (entryId: string | null) => void; setEntryTab: (tab: string) => void; normaliseEntry: () => void } {
   const placeKey = `debate:${debateId}`;
@@ -20,7 +20,7 @@ export function useDebateView(debateId: string, hasReport: boolean, hasTerms = f
   // Another debate: start from its entry's query.
   const current = requested.id === debateId ? requested.view : parseView(navHistory.current()?.path);
   if (requested.id !== debateId) setRequested({ id: debateId, view: current });
-  const view = resolveView(current, hasReport, hasTerms, hasEvidence);
+  const view = resolveView(current, hasReport, hasTerms);
 
   // t/1812: the How (details) item (?how=, ?at=) is read from the current entry; the entry is the one source, so Back and Forward restore it.
   const [howTick, setHowTick] = useState(0);
@@ -52,11 +52,10 @@ export function useDebateView(debateId: string, hasReport: boolean, hasTerms = f
   const setView = useCallback((next: DebateView) => {
     if (next === 'report' && !hasReport) return;
     if (next === 'terms' && !hasTerms) return;
-    if (next === 'evidence' && !hasEvidence) return;
     setRequested({ id: debateId, view: next });
     const entry = navHistory.current();
     if (entry && entry.placeKey === placeKey) pushView(withView(entry.path, next), placeKey);
-  }, [debateId, placeKey, hasReport, hasTerms, hasEvidence]);
+  }, [debateId, placeKey, hasReport, hasTerms]);
 
   /** Open a How (details) item; the first open from another view and a change of item each earn a Back step. */
   const setHow = useCallback((item: string, at?: string) => {

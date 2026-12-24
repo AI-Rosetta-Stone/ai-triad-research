@@ -9,17 +9,16 @@ import { lengthTier, modeOfTier, shownTier } from './utils';
 
 // t/1809: Terms is its own view (the debate's glossary, organizations and people), after Transcript; it holds no statements.
 // t/1812: How (details) is the last view: the theory page and the Diagnostics sections, one item at a time (?how=). It holds no statements.
-// t/3167: Evidence is its own view (the evidence collected for the debate's statements), after Terms; it holds no statements.
-export type DebateView = 'report' | 'brief' | 'transcript' | 'terms' | 'evidence' | 'how';
-export const DEBATE_VIEWS: readonly DebateView[] = ['report', 'brief', 'transcript', 'terms', 'evidence', 'how'];
-export const VIEW_LABEL: Record<DebateView, string> = { report: 'Report', brief: 'Brief', transcript: 'Transcript', terms: 'Terms', evidence: 'Evidence', how: 'How (details)' };
+export type DebateView = 'report' | 'brief' | 'transcript' | 'terms' | 'how';
+export const DEBATE_VIEWS: readonly DebateView[] = ['report', 'brief', 'transcript', 'terms', 'how'];
+export const VIEW_LABEL: Record<DebateView, string> = { report: 'Report', brief: 'Brief', transcript: 'Transcript', terms: 'Terms', how: 'How (details)' };
 
 /** The statement form a view shows: Brief is brief, Transcript is full. Report shows no statements. */
 export function tierOfView(view: DebateView): 'brief' | 'detailed' {
   return view === 'transcript' ? 'detailed' : 'brief';
 }
 
-const isView = (v: string | null | undefined): v is DebateView => v === 'report' || v === 'brief' || v === 'transcript' || v === 'terms' || v === 'evidence' || v === 'how';
+const isView = (v: string | null | undefined): v is DebateView => v === 'report' || v === 'brief' || v === 'transcript' || v === 'terms' || v === 'how';
 
 /** The `view` query value of a history path: a valid view, or null when it is absent or unknown. */
 export function parseView(path: string | null | undefined): DebateView | null {
@@ -30,8 +29,8 @@ export function parseView(path: string | null | undefined): DebateView | null {
 }
 
 /** The view shown: the requested one, else Report when a synthesis exists, else Brief. A Report asked for with no synthesis is Brief (spec §3). */
-export function resolveView(requested: DebateView | null, hasReport: boolean, hasTerms = false, hasEvidence = true): DebateView {
-  if ((requested === 'terms' && !hasTerms) || (requested === 'evidence' && !hasEvidence)) return hasReport ? 'report' : 'brief';
+export function resolveView(requested: DebateView | null, hasReport: boolean, hasTerms = false): DebateView {
+  if (requested === 'terms' && !hasTerms) return hasReport ? 'report' : 'brief';
   if (requested === 'report' && !hasReport) return 'brief';
   return requested ?? (hasReport ? 'report' : 'brief');
 }

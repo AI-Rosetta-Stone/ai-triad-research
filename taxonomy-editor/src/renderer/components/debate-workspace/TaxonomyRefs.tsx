@@ -18,7 +18,6 @@ import { TheoryLink } from '../shared/TheoryLink';
 import { SectionErrorBoundary } from './SectionErrorBoundary';
 import { normalizeAnticipatedItem, parseLenses, parseWorkProduct, stripLeadingVerb, type ParsedAssumption, type ParsedAttack, type ParsedClaim, type ParsedLens, type SteelmanContext, type WarnFn } from './claimMap';
 import { ExplainPanel } from './ExplainPanel';
-import { EvidenceLink, EvidenceSlot, useEvidenceDisclosure } from './StatementEvidence';
 import { registerExplainTarget } from './explainRequestBus';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
@@ -96,17 +95,14 @@ function CaveatsBox({ caveats }: { caveats: string[] }) {
   );
 }
 
-function RefsHeader({ entry, explainOpen, onExplain, onToggleCaveats, evidenceOpen, onToggleEvidence }: {
+function RefsHeader({ entry, explainOpen, onExplain, onToggleCaveats }: {
   entry?: TranscriptEntry;
   explainOpen: boolean;
   onExplain: () => void;
   onToggleCaveats: () => void;
-  evidenceOpen: boolean;
-  onToggleEvidence: () => void;
 }) {
   return (
     <div className="debate-taxonomy-refs">
-      {entry && <EvidenceLink entryId={entry.id} open={evidenceOpen} onToggle={onToggleEvidence} />}
       {entry && entry.speaker !== 'system' && entry.type !== 'fact-check' && (
         <button
           className="debate-reasoning-toggle"
@@ -956,7 +952,6 @@ export function TaxonomyRefsSection({ refs, policyRefs, metaPolicyRefs, entry, s
   forceExpanded?: boolean;
 }) {
   const [caveatsExpanded, setCaveatsExpanded] = useState(false);
-  const evidence = useEvidenceDisclosure(entry);
   const { explainScope, explainKey, handleExplainClick, closeExplain } = useExplainPanel(entry);
   // Selected PLAN-view taxonomy anchor → shows its POV details inline (t/1724).
   const polRefs = metaPolicyRefs || policyRefs || [];
@@ -975,10 +970,7 @@ export function TaxonomyRefsSection({ refs, policyRefs, metaPolicyRefs, entry, s
         explainOpen={!!explainScope}
         onExplain={handleExplainClick}
         onToggleCaveats={() => setCaveatsExpanded(e => !e)}
-        evidenceOpen={evidence.open}
-        onToggleEvidence={evidence.toggle}
       />
-      <EvidenceSlot entry={entry} disclosure={evidence} />
       <ExplainPanelSlot explainScope={explainScope} explainKey={explainKey} onClose={closeExplain} />
       {caveatsExpanded && entry?.caveats && entry.caveats.length > 0 && <CaveatsBox caveats={entry.caveats} />}
       {forceExpanded && (
