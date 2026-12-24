@@ -4,7 +4,8 @@
 // t/4718: camp chip beside each chat's title, My and Community. Tests `rowCampChip` directly
 // (mirrors debateLibraryConfig.test.ts's pattern for renderDebateStatus) rather than through a
 // full LibraryListPage render, since the chip is the only new logic here — getTitle/filter are
-// untouched by this ticket.
+// untouched by this ticket. t/3098: the chip's guard reads the topic on screen (useSpeakerCamp),
+// so every render here goes through a TopicProvider (topicWrapper from topic/testing).
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -13,6 +14,9 @@ import { rowCampChip, buildChatLibraryListConfig, type ChatLibraryListDeps } fro
 import { visibleLibraryColumns } from '../shared/libraryColumnVisibility';
 import type { ChatSessionSummary } from '../../types/chat';
 import type { CommunityChat } from '../../hooks/useCommunityStore';
+import { topicWrapper } from '../../topic/testing'; // t/3098: rowCampChip's guard reads the topic on screen
+
+const WithTopic = topicWrapper(); // t/3098: the built-in AI topic, as the app edge provides
 
 function myRow(overrides: Partial<ChatSessionSummary> = {}): ChatSessionSummary {
   return {
@@ -33,7 +37,7 @@ describe('rowCampChip (t/1307: ACC/SAF/SKP tag, as in the Op-Ed Studies table)',
       ['skeptic', 'skp', 'Skp', 'Skeptic'],
     ];
     for (const [pover, camp, short, full] of cases) {
-      const html = renderToStaticMarkup(rowCampChip(myRow({ pover }), 'my'));
+      const html = renderToStaticMarkup(<WithTopic>{rowCampChip(myRow({ pover }), 'my')}</WithTopic>);
       expect(html).toContain(`oped-camptag-${camp}`);
       expect(html).toContain(`<span>${short}</span>`); // t/1451: the short code is in the accessible name, not aria-hidden
       expect(html).not.toContain(`aria-hidden="true">${short}<`);
@@ -43,17 +47,17 @@ describe('rowCampChip (t/1307: ACC/SAF/SKP tag, as in the Op-Ed Studies table)',
   });
 
   it('renders a tag for a Community row once pover is present (t/4721)', () => {
-    const html = renderToStaticMarkup(rowCampChip(communityRow({ pover: 'skeptic' }), 'community'));
+    const html = renderToStaticMarkup(<WithTopic>{rowCampChip(communityRow({ pover: 'skeptic' }), 'community')}</WithTopic>);
     expect(html).toContain('oped-camptag-skp');
     expect(html).toContain('Skeptic');
   });
 
   it('renders no tag for a missing pover on Community (pre-t/4721 rows)', () => {
-    expect(rowCampChip(communityRow(), 'community')).toBeNull();
+    expect(renderToStaticMarkup(<WithTopic>{rowCampChip(communityRow(), 'community')}</WithTopic>)).toBe('');
   });
 
   it('renders no tag for an unresolvable pover value rather than an empty tag', () => {
-    expect(rowCampChip(myRow({ pover: 'not-a-real-pover' as ChatSessionSummary['pover'] }), 'my')).toBeNull();
+    expect(renderToStaticMarkup(<WithTopic>{rowCampChip(myRow({ pover: 'not-a-real-pover' as ChatSessionSummary['pover'] }), 'my')}</WithTopic>)).toBe('');
   });
 
   it('keeps the CAMP header on a narrow column', () => {
@@ -82,7 +86,7 @@ describe('Chat list Model column (t/1184)', () => {
 // t/1399: the camp tag is a PerspectiveChip: it opens the About card and does not open the chat row.
 describe('rowCampChip as a PerspectiveChip (t/1399)', () => {
   it('is a button named for the camp plus the hidden suffix, with the tag inside', () => {
-    render(<div>{rowCampChip(myRow({ pover: 'safetyist' }), 'my')}</div>);
+    render(<WithTopic><div>{rowCampChip(myRow({ pover: 'safetyist' }), 'my')}</div></WithTopic>);
     const b = screen.getByRole('button', { name: 'Saf Safetyist about this perspective' });
     expect(b).toHaveAttribute('aria-haspopup', 'dialog');
     expect(b.querySelector('.oped-camptag-saf')).not.toBeNull();
@@ -90,7 +94,7 @@ describe('rowCampChip as a PerspectiveChip (t/1399)', () => {
 
   it('pressing it opens the card and does not trigger the row\'s own click', () => {
     const rowClick = vi.fn();
-    render(<div onClick={rowClick}>{rowCampChip(myRow({ pover: 'skeptic' }), 'my')}</div>);
+    render(<WithTopic><div onClick={rowClick}>{rowCampChip(myRow({ pover: 'skeptic' }), 'my')}</div></WithTopic>);
     fireEvent.click(screen.getByRole('button', { name: /^Skp Skeptic/ }));
     expect(screen.getByRole('dialog', { name: 'About this perspective' })).toBeInTheDocument();
     expect(rowClick).not.toHaveBeenCalled();

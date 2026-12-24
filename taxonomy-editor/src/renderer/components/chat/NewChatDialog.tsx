@@ -23,7 +23,7 @@ import { ModelPicker } from '../shared/ModelPicker';
 import { ChatTagPicker, tagBlockedReason } from './ChatTagPicker';
 import { useDialog } from '../shared/useDialog'; // t/4901
 import { PerspectiveChip } from '../debate-workspace/PerspectiveCard';
-import { povToCamp } from '../shared/CampGlyph';
+import { useSpeakerCamp } from '../shared/CampGlyph';
 import './NewChatDialog.css';
 import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
@@ -50,6 +50,7 @@ const MODE_ICONS: Record<ChatMode, string> = {
 export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic, initialCamp }: NewChatDialogProps) {
   const { dialogRef, titleId } = useDialog({ onCancel: onClose });
   const topicContext = useTopic(); // t/2763: the active topic — the default camp comes from it, not a platform union
+  const speakerCamp = useSpeakerCamp(); // t/3098: the speaker's camp in the topic on screen
   const { createChat } = useChatStore();
   const [mode, setMode] = useState<ChatMode>(initialMode ?? 'brainstorm');
   // t/4774 AC3: the slider follows the selected mode's default until the user moves it — a dirty
@@ -148,7 +149,7 @@ export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic, i
         <div className="new-chat-povers">
           {AI_POVERS.map((id, i) => {
             const info = POVER_INFO[id];
-            const camp = povToCamp(id);
+            const camp = speakerCamp(id);
             return (
               <div key={id} className="new-chat-pover-row">
               <label

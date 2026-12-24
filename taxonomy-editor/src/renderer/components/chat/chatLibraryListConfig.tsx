@@ -9,7 +9,7 @@
 import type { LibraryListPageConfig, LibraryVariant, LibraryEditModeAction } from '../shared/LibraryListPage.types';
 import type { ChatSessionSummary, ChatMode } from '../../types/chat';
 import type { CommunityChat } from '../../hooks/useCommunityStore';
-import { povToCamp } from '../shared/CampGlyph';
+import { useSpeakerCamp } from '../shared/CampGlyph';
 import { OpEdCampTags } from '../opeds/OpEdCampTags';
 import { PerspectiveChip } from '../debate-workspace/PerspectiveCard';
 import type { PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
@@ -24,10 +24,17 @@ const MODE_LABELS: Record<ChatMode, string> = {
  *  now a PerspectiveChip: pressing it opens the 'About this perspective' card and does not open the chat row.
  *  `pover` lives on `ChatSessionSummary` (My) and, since t/4721, on `CommunityChat` too — both optional, so a
  *  missing/unresolvable value (old rows) renders no tag rather than an empty one. The full camp name stays as the
- *  tag's title and accessible name (PovShortLabel). */
+ *  tag's title and accessible name (PovShortLabel).
+ *  t/3098: the guard asks the topic on screen (useSpeakerCamp), not the static three-AI-camp map.
+ */
 export function rowCampChip(row: ChatSessionSummary | CommunityChat, variant: LibraryVariant) {
+  return <RowCampChip row={row} variant={variant} />;
+}
+
+function RowCampChip({ row, variant }: { row: ChatSessionSummary | CommunityChat; variant: LibraryVariant }) {
+  const speakerCamp = useSpeakerCamp();
   const pover = variant === 'my' ? (row as ChatSessionSummary).pover : (row as CommunityChat).pover;
-  if (!pover || !povToCamp(pover)) return null;
+  if (!pover || !speakerCamp(pover)) return null;
   return <PerspectiveChip camp={pover as PerspectiveCamp} className="perspective-chip--plain"><OpEdCampTags camps={[pover]} /></PerspectiveChip>;
 }
 
