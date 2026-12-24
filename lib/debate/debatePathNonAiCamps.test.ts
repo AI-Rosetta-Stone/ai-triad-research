@@ -33,13 +33,14 @@ function synthesis(taxonomy: TopicTaxonomy, refs: string[]) {
     ] },
     config: { model: 'm' },
     taxonomy,
+    camps: PRO_CON_TOPIC,
     generate: vi.fn(async (prompt: string) => { prompts.push(prompt); return '{}'; }),
     generateWithEvaluator: vi.fn(), addEntry: vi.fn(), adapter: {}, recordDiagnostic: vi.fn(), progress: vi.fn(), warn: vi.fn(), checkAborted: vi.fn(),
   } as unknown as SynthesisContext;
   return { pipeline: new SynthesisPipeline(ctx), prompts, ctx };
 }
 
-const PRO_CON_TOPIC = { id: 'pro-con', campKeys: ['pro', 'con'], camps: [{ key: 'pro', nodePrefix: 'pro-' }, { key: 'con', nodePrefix: 'con-' }], personaFiles: () => [] } as never;   // t/2878: the seat pre-flight takes the topic
+const PRO_CON_TOPIC = { id: 'pro-con', campKeys: ['pro', 'con'], camps: [{ key: 'pro', label: 'Pro', prefix: 'pro', nodePrefix: 'pro-' }, { key: 'con', label: 'Con', prefix: 'con', nodePrefix: 'con-' }], personaFiles: () => [] } as never;   // t/2878: the seat pre-flight takes the topic
 
 describe('the debate path reads a topic whose camps are not the AI three (t/2764)', () => {
   it('runMissingArgumentsPass lists every camp node with its camp key, camps in declared order', async () => {

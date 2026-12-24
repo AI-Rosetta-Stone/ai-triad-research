@@ -51,19 +51,19 @@ describe('elementDecompositionPrompt', async () => {
   const { elementDecompositionPrompt } = await import('./prompts.js');
 
   it('includes the statement text', () => {
-    const result = elementDecompositionPrompt('AI will transform education');
+    const result = elementDecompositionPrompt(BUILTIN_AI_CONTEXT, 'AI will transform education');
     expect(result).toContain('AI will transform education');
   });
 
   it('includes granularity guide', () => {
-    const result = elementDecompositionPrompt('test');
+    const result = elementDecompositionPrompt(BUILTIN_AI_CONTEXT, 'test');
     expect(result).toContain('GRANULARITY GUIDE');
     expect(result).toContain('verifiable');
     expect(result).toContain('normative');
   });
 
   it('requests JSON output', () => {
-    const result = elementDecompositionPrompt('test');
+    const result = elementDecompositionPrompt(BUILTIN_AI_CONTEXT, 'test');
     expect(result).toContain('"elements"');
     expect(result).toContain('"element_type"');
   });

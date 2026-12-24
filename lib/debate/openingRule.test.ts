@@ -108,8 +108,8 @@ describe('novelty hint (t/2923 item 3)', () => {
 describe('advance rule placement (t/2923 item 3)', () => {
   it('is out of the static core and present in every non-concluding instruction set', () => {
     expect(MUST_CORE_BEHAVIORS).not.toContain('ADVANCE:');
-    for (const phase of [undefined, 'confrontation', 'argumentation'] as const) expect(allInstructions(phase)).toContain(ADVANCE_RULE);
-    expect(allInstructions('concluding')).toContain(CONCLUDING_ADVANCE_RULE);
-    expect(allInstructions('concluding')).not.toContain(ADVANCE_RULE);
+    for (const phase of [undefined, 'confrontation', 'argumentation'] as const) expect(allInstructions(BUILTIN_AI_CONTEXT, phase)).toContain(ADVANCE_RULE);
+    expect(allInstructions(BUILTIN_AI_CONTEXT, 'concluding')).toContain(CONCLUDING_ADVANCE_RULE);
+    expect(allInstructions(BUILTIN_AI_CONTEXT, 'concluding')).not.toContain(ADVANCE_RULE);
   });
 });

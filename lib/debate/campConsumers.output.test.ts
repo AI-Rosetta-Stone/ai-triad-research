@@ -29,6 +29,7 @@ describe('gapAndDrift reads every camp in declared order (t/1967)', () => {
     const prompts: string[] = [];
     const ctx = {
       taxonomy,
+      camps: { id: 'two-camps', campKeys: ['a', 'b'], camps: [{ key: 'a', label: 'A', prefix: 'a' }, { key: 'b', label: 'B', prefix: 'b' }] },
       session: { id: 'd1', topic: { final: 'topic' }, transcript: [], context_summaries: [] },
       config: { model: 'm' },
       progress: vi.fn(), incrementApiCallCount: vi.fn(), warn: vi.fn(), recordDiagnostic: vi.fn(),
@@ -44,6 +45,7 @@ describe('gapAndDrift reads every camp in declared order (t/1967)', () => {
   it('computeResponsiveGap: an unengaged relevant node from each camp is returned', () => {
     const ctx = {
       taxonomy,
+      camps: { id: 'two-camps', campKeys: ['a', 'b'], camps: [{ key: 'a', label: 'A', prefix: 'a' }, { key: 'b', label: 'B', prefix: 'b' }] },
       session: { id: 'd1', topic: { final: 'alpha bravo wealth' }, transcript: [], argument_network: { nodes: [] }, context_summaries: [] },
       config: { maxGapInjections: 5, gapCheckInterval: 1 },
     } as unknown as ClaimExtractionContext;
@@ -57,6 +59,7 @@ describe('gapAndDrift reads every camp in declared order (t/1967)', () => {
   it('runTaxonomyGapAnalysisPass: the analysis is built over both camps, keyed by camp', () => {
     const ctx = {
       taxonomy,
+      camps: { id: 'two-camps', campKeys: ['a', 'b'], camps: [{ key: 'a', label: 'A', prefix: 'a' }, { key: 'b', label: 'B', prefix: 'b' }] },
       session: { id: 'd1', topic: { final: 't' }, transcript: [], argument_network: { nodes: [] } },
       contextManifests: [],
       warn: vi.fn(),
@@ -76,6 +79,7 @@ describe('synthesisPipeline reads every camp in declared order (t/1967)', () => 
       session: { id: 'd1', topic: { final: 'topic' }, transcript },
       config: { model: 'm' },
       taxonomy,
+      camps: { id: 'two-camps', campKeys: ['a', 'b'], camps: [{ key: 'a', label: 'A', prefix: 'a' }, { key: 'b', label: 'B', prefix: 'b' }] },
       generate: vi.fn(async (p: string) => { prompts.push(p); return reply; }),
       addEntry: vi.fn(), adapter: {}, recordDiagnostic: vi.fn(), progress: vi.fn(), warn: vi.fn(), checkAborted: vi.fn(),
     } as unknown as SynthesisContext;
