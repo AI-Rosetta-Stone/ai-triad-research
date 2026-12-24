@@ -431,7 +431,7 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
   let gateVerdict = gateFileChangeVerdict({ files: changed, headSha, override, scriptsPaths: scripts.paths });
   // t/2864: no review named, so look for the TL or Security gate approval at this exact head. Only for a hand enqueue (--by): the sweeps pass no --by and keep skipping gate files.
   let found = null;
-  if (gateVerdict.reason === 'gate_files_no_override' && gateChangeReviewId == null && typeof by === 'string' && by.trim()) {
+  if (gateVerdict.reason === 'gate_files_no_override' && typeof by === 'string' && by.trim()) {
     const listed = fetchAllReviews(repo, prNumber, ghFn);
     if (listed.error) console.warn(`WARN: enqueue-pr could not list the reviews of #${prNumber} on ${repo} to find a gate review (${listed.error.message ?? listed.error}); refusing.`);
     found = listed.error ? null : pickGateReview({ reviews: listed.reviews, headSha });

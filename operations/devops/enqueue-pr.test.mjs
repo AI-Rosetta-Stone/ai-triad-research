@@ -1351,3 +1351,35 @@ test('t/2864: a named review that does not qualify is not replaced by a discover
   const r = await run2864(fakeGh, { gateChangeReviewId: '77' });
   assert.match(String(r.error?.message), /override_unreadable/);
 });
+
+test('t/2864: a commented "Approved" body is not an approval', async () => {
+  const fakeGh = discoveryFake([tlReview({ state: 'COMMENTED', submitted_at: at(1) })]);
+  const r = await run2864(fakeGh);
+  assert.match(String(r.error?.message), /No usable/);
+});
+
+test('t/2864: a later dismissed review by the same role withdraws an approval', async () => {
+  const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) }), tlReview({ id: 78, state: 'DISMISSED', submitted_at: at(2) })]);
+  const r = await run2864(fakeGh);
+  assert.match(String(r.error?.message), /No usable/);
+});
+
+test('t/2864: an approval given after a change request is used', async () => {
+  const fakeGh = discoveryFake([tlReview({ id: 78, state: 'CHANGES_REQUESTED', body: 'Changes requested (Tech Lead): no', submitted_at: at(1) }), tlReview({ id: 79, submitted_at: at(2) })]);
+  const r = await run2864(fakeGh);
+  assert.equal(r.error, null);
+  assert.match(r.line, /review=79 /);
+});
+
+test('t/2864: with both roles approving, the Tech Lead review is used even when older', async () => {
+  const fakeGh = discoveryFake([tlReview({ id: 80, submitted_at: at(1) }), tlReview({ id: 81, body: 'Approved (Security): read.', submitted_at: at(2) })]);
+  const r = await run2864(fakeGh);
+  assert.match(r.line, /review=80 approver="Tech Lead"/);
+});
+
+test('t/2864: a reviews answer that is not a list of pages is unreadable, not empty', async () => {
+  const fakeGh = discoveryFake(null);   // slurps to [null]
+  const r = await run2864(fakeGh);
+  assert.match(String(r.error?.message), /could not be listed/);
+  assert.equal(merges(fakeGh), 0);
+});
