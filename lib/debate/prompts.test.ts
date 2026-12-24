@@ -152,41 +152,41 @@ function expectContains(result: string, ...substrings: string[]): void {
 
 describe('clarificationPrompt', () => {
   it('returns a non-empty string', () => {
-    expectNonEmpty(clarificationPrompt(TOPIC));
+    expectNonEmpty(clarificationPrompt(BUILTIN_AI_CONTEXT, TOPIC));
   });
 
   it('includes the topic', () => {
-    expectContains(clarificationPrompt(TOPIC), TOPIC);
+    expectContains(clarificationPrompt(BUILTIN_AI_CONTEXT, TOPIC), TOPIC);
   });
 
   it('includes JSON schema hints', () => {
-    expectContains(clarificationPrompt(TOPIC), '"questions"', '"question"', '"options"');
+    expectContains(clarificationPrompt(BUILTIN_AI_CONTEXT, TOPIC), '"questions"', '"question"', '"options"');
   });
 
   it('incorporates source content when provided', () => {
-    const result = clarificationPrompt(TOPIC, 'The paper argues AI is safe.');
+    const result = clarificationPrompt(BUILTIN_AI_CONTEXT, TOPIC, 'The paper argues AI is safe.');
     expectContains(result, 'SOURCE DOCUMENT', 'The paper argues AI is safe.');
   });
 
   it('includes audience reading level when audience is provided', () => {
-    const result = clarificationPrompt(TOPIC, undefined, 'general_public');
+    const result = clarificationPrompt(BUILTIN_AI_CONTEXT, TOPIC, undefined, 'general_public');
     expectContains(result, 'informed citizen');
   });
 
   it('handles empty topic gracefully', () => {
-    const result = clarificationPrompt('');
+    const result = clarificationPrompt(BUILTIN_AI_CONTEXT, '');
     expectNonEmpty(result);
     expectContains(result, '""');
   });
 
   it('includes lineage context when provided', () => {
     const lineage = '  - Rawlsian Justice (45%)\n  - Chicago School Economics (30%)';
-    const result = clarificationPrompt(TOPIC, undefined, undefined, lineage);
+    const result = clarificationPrompt(BUILTIN_AI_CONTEXT, TOPIC, undefined, undefined, lineage);
     expectContains(result, 'INTELLECTUAL TRADITIONS IN PLAY', 'Rawlsian Justice', 'Chicago School Economics');
   });
 
   it('omits lineage block when lineageContext is undefined', () => {
-    const result = clarificationPrompt(TOPIC);
+    const result = clarificationPrompt(BUILTIN_AI_CONTEXT, TOPIC);
     expect(result).not.toContain('INTELLECTUAL TRADITIONS IN PLAY');
   });
 });
@@ -1060,18 +1060,18 @@ describe('probingQuestionsPrompt', () => {
 
 describe('factCheckPrompt', () => {
   it('returns a non-empty string with verdict schema', () => {
-    const result = factCheckPrompt('AI is safe', 'full statement', 'taxonomy nodes', '');
+    const result = factCheckPrompt(BUILTIN_AI_CONTEXT, 'AI is safe', 'full statement', 'taxonomy nodes', '');
     expectNonEmpty(result);
     expectContains(result, '"verdict"', '"explanation"', '"points"', 'supported', 'disputed', 'false');
   });
 
   it('includes conflict data when provided', () => {
-    const result = factCheckPrompt('claim', 'context', 'nodes', 'Conflict: study shows otherwise');
+    const result = factCheckPrompt(BUILTIN_AI_CONTEXT, 'claim', 'context', 'nodes', 'Conflict: study shows otherwise');
     expectContains(result, 'Conflict: study shows otherwise');
   });
 
   it('handles empty conflict data gracefully', () => {
-    const result = factCheckPrompt('claim', 'context', 'nodes', '');
+    const result = factCheckPrompt(BUILTIN_AI_CONTEXT, 'claim', 'context', 'nodes', '');
     expectContains(result, 'No relevant conflicts');
   });
 });
@@ -1134,7 +1134,7 @@ describe('documentClarificationPrompt', () => {
 
 describe('situationClarificationPrompt', () => {
   it('returns a non-empty string with topic and context', () => {
-    const result = situationClarificationPrompt(TOPIC, 'cc context here');
+    const result = situationClarificationPrompt(BUILTIN_AI_CONTEXT, TOPIC, 'cc context here');
     expectNonEmpty(result);
     expectContains(result, TOPIC, 'cc context here', '"questions"');
   });

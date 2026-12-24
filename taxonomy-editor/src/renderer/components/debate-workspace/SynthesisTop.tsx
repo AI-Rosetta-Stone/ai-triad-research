@@ -84,7 +84,8 @@ export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrent
   const ownWhy = useWhyCamps(why ? undefined : transcript);
   const whyState = why ?? ownWhy;
   const { offsets } = useMemo(() => synthesisFindOffsets(top.view, findQuery, whyState), [top.view, findQuery, whyState]);
-  const plans = useMemo(() => researchPlansOf(top.entry.metadata?.synthesis, top.view.cruxes.length), [top.entry, top.view]);
+  const topic = useTopic();
+  const plans = useMemo(() => researchPlansOf(top.entry.metadata?.synthesis, top.view.cruxes.length, topic), [top.entry, top.view, topic]);
   const find: PanelFind | null = findQuery ? { query: findQuery, current: findCurrentIndex, offsets } : null;
   return (
     <div id={TOP_ID} tabIndex={-1} className="syn-top">

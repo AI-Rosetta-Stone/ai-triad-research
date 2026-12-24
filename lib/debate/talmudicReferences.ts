@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { CampSlice } from './campSlice.js';
+import { isBuiltinTopic } from './seatInfo.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -249,7 +251,8 @@ export function retrieveTalmudicReference(input: RetrieveTalmudicReferenceInput)
   };
 }
 
-export function formatTalmudicSourceDirective(selection: TalmudicReferenceSelection, targetLabel: string): string {
+export function formatTalmudicSourceDirective(selection: TalmudicReferenceSelection, targetLabel: string, camps?: CampSlice): string {
+  const ruling = !camps || isBuiltinTopic(camps) ? 'a modern AI-policy ruling' : 'a modern policy ruling';   // t/2754
   const card = selection.selected_card;
   if (!card || !selection.usage_type) return '';
   const guardrails = card.analogy_guardrails.map(item => `- ${item}`).join('\n');
@@ -266,7 +269,7 @@ export function formatTalmudicSourceDirective(selection: TalmudicReferenceSelect
     guardrails,
     '',
     `Directive to ${targetLabel}: State whether you accept, reject, distinguish, or limit this comparison. Name one relevant similarity and one limiting difference.`,
-    'This source is a provisional research aid, not a claim that the Talmud supplies a modern AI-policy ruling.',
+    `This source is a provisional research aid, not a claim that the Talmud supplies ${ruling}.`,
   ].join('\n');
 }
 

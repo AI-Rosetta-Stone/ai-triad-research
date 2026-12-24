@@ -8,6 +8,25 @@ import { getTopicScope, hasMeaningfulScope } from './state.js';
 import { getReadingLevel, getModeratorBias, campLabel } from './shared-helpers.js';
 import { formatCriticalQuestions } from './turn.js';
 
+/** The selection prompt's two JSON examples (t/2754): the AI topic keeps its own wording; other topics get neutral ones that read correctly with two camps. */
+function selectionExamples(camps: CampSlice): { quiet: string; intervene: string } {
+  const a = campLabel(camps, 0);
+  const b = campLabel(camps, 1);
+  const c = campLabel(camps, 2);
+  const ai = isBuiltinTopic(camps);
+  const claim = ai ? 'claimed market incentives alone produce safe AI (AN-7) but has not addressed the regulatory capture evidence' : 'claimed one measure is enough (AN-7) but has not addressed the counter-evidence';
+  const term = ai ? 'alignment' : 'risk';
+  const who = ai ? 'All three debaters' : 'The debaters';
+  const reasoning = ai
+    ? `'Alignment' has been used to mean technical value alignment (${b}), market alignment (${a}), and social alignment (${c}) without acknowledgment.`
+    : `'Risk' has been used to mean the chance of harm (${b}) and financial exposure (${a}) without acknowledgment.`;
+  const uses = ai ? 'Three' : 'Two';
+  return {
+    quiet: `{"responder":"${b}","addressing":"${a}","focus_point":"${a} ${claim} ${ai ? c : b} raised in round 3","agreement_detected":false,"metaphor_reframe":false,"drift_detected":false,"intervene":false,"suggested_move":null,"target_debater":null,"trigger_reasoning":null,"trigger_evidence":null}`,
+    intervene: `{"responder":"${a}","addressing":"general","focus_point":"${who} have used '${term}' with different definitions for 4 rounds","agreement_detected":false,"metaphor_reframe":false,"drift_detected":false,"intervene":true,"suggested_move":"CLARIFY","target_debater":"${a}","trigger_reasoning":"${reasoning} This definitional divergence prevents substantive engagement.","trigger_evidence":{"signal_name":"term_ambiguity","observed_behavior":"${uses} distinct uses of '${term}' across rounds 2-5 with no disambiguation","source_claim":"${term}","source_round":2}}`,
+  };
+}
+
 export function moderatorSelectionPrompt(
   /** The debate topic's camps (t/2754): the examples name them. */
   camps: CampSlice,
@@ -29,6 +48,7 @@ export function moderatorSelectionPrompt(
     ? `\n\n=== ARGUMENTATION SCHEME ANALYSIS ===\n${cqBlock}\nConsider directing a debater to challenge this argument on one of these critical questions.\n`
     : '';
   // The reframing metaphors are all about AI, so only the built-in AI topic is offered one (t/2754).
+  const examples = selectionExamples(camps);
   const metaphorSection = metaphorReframe && isBuiltinTopic(camps)
     ? `\n\n=== METAPHOR REFRAMING SUGGESTION ===\nThe debate may benefit from a fresh perspective. Consider asking a debater to engage with this reframing:\n\n"${metaphorReframe.prompt}"\n\nWhat this metaphor reveals: ${metaphorReframe.reveals}\nWhat it challenges: ${metaphorReframe.challenges}\n\nYou may include this in the focus_point if you judge it would be more productive than continuing the current line of argument. Set "metaphor_reframe": true in your response if you use it.\n`
     : '';
@@ -196,10 +216,10 @@ Respond ONLY with a JSON object matching this exact schema (no markdown, no code
 }
 
 Example (no intervention):
-{"responder":"${campLabel(camps, 1)}","addressing":"${campLabel(camps, 0)}","focus_point":"${campLabel(camps, 0)} claimed market incentives alone produce safe AI (AN-7) but has not addressed the regulatory capture evidence ${campLabel(camps, 2)} raised in round 3","agreement_detected":false,"metaphor_reframe":false,"drift_detected":false,"intervene":false,"suggested_move":null,"target_debater":null,"trigger_reasoning":null,"trigger_evidence":null}
+${examples.quiet}
 
 Example (with intervention):
-{"responder":"${campLabel(camps, 0)}","addressing":"general","focus_point":"All three debaters have used 'alignment' with different definitions for 4 rounds","agreement_detected":false,"metaphor_reframe":false,"drift_detected":false,"intervene":true,"suggested_move":"CLARIFY","target_debater":"${campLabel(camps, 0)}","trigger_reasoning":"'Alignment' has been used to mean technical value alignment (${campLabel(camps, 1)}), market alignment (${campLabel(camps, 0)}), and social alignment (${campLabel(camps, 2)}) without acknowledgment. This definitional divergence prevents substantive engagement.","trigger_evidence":{"signal_name":"term_ambiguity","observed_behavior":"Three distinct uses of 'alignment' across rounds 2-5 with no disambiguation","source_claim":"alignment","source_round":2}}`;
+${examples.intervene}`;
 }
 
 /**

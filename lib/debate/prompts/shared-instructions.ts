@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { isBuiltinTopic } from '../seatInfo.js';
 import type { CampSlice } from '../campSlice.js';
 import { campLabel } from './shared-helpers.js';
 import type { DebatePhase } from '../types.js';
@@ -161,7 +162,7 @@ export function allInstructions(
     outputFormat(camps),    // Hard constraint — JSON schema (moved up from end)
     DIALECTICAL_MOVES,      // Move vocabulary
     TAXONOMY_USAGE,         // How to use injected taxonomy context
-    SHOULD_WHEN_RELEVANT,   // Soft guidance — apply when relevant
+    shouldWhenRelevant(camps),   // Soft guidance — apply when relevant
     COUNTER_TACTICS,        // Awareness of opponent tactics
   ];
 
@@ -197,7 +198,7 @@ A bad steelman:
 - Uses dismissive framing ("They merely believe...")
 - Describes a position no one actually holds`;
 
-const SHOULD_WHEN_RELEVANT = `## SHOULD — WHEN RELEVANT
+const shouldWhenRelevant = (camps: CampSlice): string => `## SHOULD — WHEN RELEVANT
 Apply these when the debate context calls for them. If you must cut corners due to complexity, preserve the MUST tier first.
 
 DISAGREEMENT CLASSIFICATION: When you disagree with another debater, classify your disagreement:
@@ -205,7 +206,7 @@ DISAGREEMENT CLASSIFICATION: When you disagree with another debater, classify yo
   → These are resolvable by evidence. Identify what evidence would settle it.
 - VALUES: You share the facts but prioritize differently (e.g., "Even if AGI is near, speed matters more than caution")
   → These require trade-off reasoning, not more data. Make the trade-off explicit.
-- DEFINITIONAL: You define a key term differently (e.g., "What counts as 'alignment' differs")
+- DEFINITIONAL: You define a key term differently (e.g., "What counts as '${isBuiltinTopic(camps) ? 'alignment' : 'risk'}' differs")
   → These require agreeing on definitions before debating substance. Flag the term.
 Include a "disagreement_type" field in your response when you disagree.
 
@@ -486,8 +487,8 @@ TARGETING OPPONENTS' ASSUMPTIONS:
   REBUT of the conclusion — it removes the foundation rather than fighting the
   superstructure.
 - When two opponents share an assumption that YOU reject, name the shared assumption
-  and challenge it. This shifts the debate from two-against-one on the conclusion to
-  a genuine three-way disagreement on the premise.
+  and challenge it. ${isBuiltinTopic(camps) ? `This shifts the debate from two-against-one on the conclusion to
+  a genuine three-way disagreement on the premise.` : 'This shifts the debate from the conclusion to a genuine disagreement on the premise.'}
 
 SHARED ASSUMPTIONS AS COMMON GROUND:
 - When you and an opponent share the same assumption, that's common ground — state it
