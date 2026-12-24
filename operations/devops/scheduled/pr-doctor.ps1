@@ -6,6 +6,8 @@
 # THE DEFAULT IS A DRY RUN: with no switch the sweep only logs what it WOULD do (pr-doctor-sweep.mjs's own default). Going live is a CHANGE OF THE TASK
 # COMMAND LINE, made by the DevOps Lead on the TL's go, one class at a time:  -SendPings  (the ping classes, which include approved-green-not-queued: the doctor never enqueues, t/1611)  and/or  -ActClasses rerun (the only acting class; an old -ActClasses enqueue is ignored with a WARN).
 # -InitLedger is for the very first run only (a missing ledger is otherwise untrusted: the sweep acts on nothing and pings).
+# -ChaseStalled (t/2999, OFF by default) passes --chase-stalled: late-review chases and the daily stalled list. It sends only together with -SendPings, and
+# adding it to the task command line needs its own go (DevOps Lead t/2999#59).
 # TOKENS (Security t/1495#5 (1)): the sweep's reads and comments use the REVIEWER-APP token. This wrapper mints it with Invoke-AsAgentApp (the token lives only
 # for the node run and is revoked after), hands it to node as $env:PR_DOCTOR_APP_TOKEN, and CLEARS GH_TOKEN inside the block, so the user's gh (the only thing
 # allowed to rerun a check) never carries the App token. If the App token cannot be minted the sweep falls back to the user's gh
@@ -30,6 +32,7 @@ param(
     [string]$ActClasses = '',
     [string]$DailyCap = '',
     [switch]$InitLedger,
+    [switch]$ChaseStalled,
     [switch]$NoAppToken,
     [switch]$ForceToolsClone,   # t/2386: use the lean tools clone even with an explicit -Repo (the Pester test of the clone path; the task passes neither)
     [string]$StageTimeoutArg = '',   # t/2932: tests only; empty keeps the built-in git stage limit
@@ -543,6 +546,7 @@ try {
     if ($SendPings) { $nodeArgs += '--send-pings' }
     if ($ActClasses) { $nodeArgs += "--act-classes=$ActClasses" }
     if ($InitLedger) { $nodeArgs += '--init-ledger' }
+    
     if ($null -ne $script:DailyCapValue) { $nodeArgs += "--max-actions-per-day=$($script:DailyCapValue)" }
     # t/1753: node runs under a HARD cap that kills its whole process tree. Its own run budget (15 min, #6487) is the normal end; this is the backstop for a stall that budget cannot see.
     $runNode = {

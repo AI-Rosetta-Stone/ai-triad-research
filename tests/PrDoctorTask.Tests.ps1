@@ -149,7 +149,7 @@ Describe 'pr-doctor.ps1 (t/1499)' {
         $r.Exit | Should -Be 0 -Because $r.Out
         Test-Path (Join-Path $script:F.Repo '.worktrees/pr-doctor/.git') | Should -BeTrue
         $r.Log | Should -Match 'sweep: ARGS --ledger=.* --log='
-        $r.Log | Should -Not -Match '--send-pings|--act-classes|--init-ledger'
+        $r.Log | Should -Not -Match '--send-pings|--act-classes|--init-ledger|--chase-stalled'
         $r.Log | Should -Match 'node exit 0'
         (Get-Content -Raw $script:F.Last | ConvertFrom-Json).exit | Should -Be 0
         (Get-Pings $script:S).Count | Should -Be 0
@@ -162,6 +162,14 @@ Describe 'pr-doctor.ps1 (t/1499)' {
         $r.Log | Should -Match '--send-pings'
         $r.Log | Should -Match '--act-classes=enqueue,rerun'
         $r.Log | Should -Match '--init-ledger'
+    }
+
+    It 't/2999: the stalled-review chase is off unless asked: -SendPings alone does not pass --chase-stalled, -ChaseStalled does' {
+        $off = Invoke-Doctor $script:F $script:S 0 '' @('-SendPings')
+        $off.Log | Should -Match '--send-pings'
+        $off.Log | Should -Not -Match '--chase-stalled'
+        $on = Invoke-Doctor $script:F $script:S 0 '' @('-SendPings', '-ChaseStalled')
+        (($on.Log -split "`n" | Select-String -SimpleMatch '--send-pings' | Select-Object -Last 1).ToString()) | Should -Match '--chase-stalled'
     }
 
     It 't/1927: -DailyCap N reaches the sweep as --max-actions-per-day=N; without it the flag is NOT passed (the sweep default applies)' {
