@@ -72,6 +72,13 @@
       "ifAbsent": "omit"
     },
     {
+      "id": "domainShortName",
+      "kind": "text",
+      "promptInput": true,
+      "ifAbsent": "derived",
+      "neutralStyle": "domain-phrase"
+    },
+    {
       "id": "campVoice",
       "kind": "byKey",
       "keys": "camps",

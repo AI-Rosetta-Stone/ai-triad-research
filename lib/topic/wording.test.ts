@@ -34,7 +34,7 @@ describe('the wording registry', () => {
   });
   it('pins the slot ids', () => {
     expect([...WORDING_SLOT_IDS].sort()).toEqual([
-      'audienceDeltas', 'campBlock', 'campClassificationGuidance', 'campVoice', 'campWorldview', 'claimAttributionExamples', 'cruxExamples', 'domainVocabulary',
+      'audienceDeltas', 'campBlock', 'campClassificationGuidance', 'campVoice', 'campWorldview', 'claimAttributionExamples', 'cruxExamples', 'domainShortName', 'domainVocabulary',
       'explainerExamples', 'perspectiveProfiles', 'reflectionDescriptionExample', 'reframingMetaphors', 'steelmanVocabulary', 'topicStructureExamples', 'workedExamples',
     ]);
   });

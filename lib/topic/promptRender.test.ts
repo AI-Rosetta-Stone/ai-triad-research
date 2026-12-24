@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ActionableError } from '../debate/errors.js';
 import { renderPromptTemplate, type RenderContext, type RenderRegistryEntry } from './promptRender.js';
+import { BUILTIN_AI_DOMAIN_SHORT_NAME, builtinAiPromptWording } from './builtinAiWording.js';
+import { BUILTIN_AI_CONTEXT } from './builtinContext.js';
+import { renderRegistry } from './renderRegistry.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -67,5 +70,40 @@ describe('renderer properties', () => {
   it('is pure: the same input renders the same text twice', () => {
     const a = renderPromptTemplate('{{CAMP_LIST:bullet-label-key}}', { context: ctx });
     expect(renderPromptTemplate('{{CAMP_LIST:bullet-label-key}}', { context: ctx }).text).toBe(a.text);
+  });
+});
+
+// t/3105: camp counts in words, the hyphenated domain phrase and `domainShortName`. PowerShell's half adds the same rows to the shared vector file.
+describe('t/3105: count words, hyphenated domain, domain short name', () => {
+  const camp = (key: string) => ({ key, label: key, prefix: key, description: `${key} camp` });
+  const ctx = (n: number, wording?: RenderContext['wording']): RenderContext => ({ name: 'AI Policy', domainPhrase: 'AI policy', camps: ['one', 'two', 'three'].slice(0, n).map(camp), wording });
+  const registry = renderRegistry();
+  const render = (template: string, context: RenderContext): string => renderPromptTemplate(template, { context, registry }).text;
+
+  it.each([
+    ['{{CAMP_COUNT}}', '3', '2'],
+    ['{{CAMP_COUNT:words}}', 'three', 'two'],
+    ['{{CAMP_COUNT:all}}', 'all three', 'both'],
+    ['{{CAMP_COUNT:words-with-situations}}', 'four', 'three'],
+    ['{{TOPIC_DOMAIN:hyphenated}} views', 'AI-policy views', 'AI-policy views'],
+    ['the {{SLOT:domainShortName}} debate', 'the AI policy debate', 'the AI policy debate'],
+  ])('%s', (template, three, two) => {
+    expect(render(template, ctx(3))).toBe(three);
+    expect(render(template, ctx(2))).toBe(two);
+  });
+
+  it('a supplied domainShortName wins over the domain phrase', () => {
+    expect(render('the {{SLOT:domainShortName}} debate', ctx(3, { domainShortName: 'AI' }))).toBe('the AI debate');
+  });
+
+  it('the built-in AI topic gets AI, a pack value beats it, and no other topic gets it', () => {
+    const out = (id: string, wording: Record<string, unknown>) => render('{{SLOT:domainShortName}}', ctx(3, builtinAiPromptWording(id, wording)));
+    expect(out(BUILTIN_AI_CONTEXT.id, {})).toBe(BUILTIN_AI_DOMAIN_SHORT_NAME);
+    expect(out(BUILTIN_AI_CONTEXT.id, { domainShortName: 'machine' })).toBe('machine');
+    expect(out('tidal-energy', {})).toBe('AI policy');
+  });
+
+  it.each(['{{CAMP_COUNT:word}}', '{{CAMP_COUNT:words:all}}', '{{TOPIC_DOMAIN:hyphen}}', '{{TOPIC_DOMAIN:hyphenated:x}}'])('%s is refused', (template) => {
+    expect(() => render(template, ctx(3))).toThrowError(expect.objectContaining({ code: 'template_unknown_token' }) as Error);
   });
 });

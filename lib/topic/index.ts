@@ -15,6 +15,7 @@ export {
 } from './pageContext.js';
 export { BUILTIN_AI_MANIFEST } from './builtinAi.js';
 export { BUILTIN_AI_CONTEXT, BUILTIN_PACK_ROOT } from './builtinContext.js';
+export { BUILTIN_AI_DOMAIN_SHORT_NAME, builtinAiPromptWording } from './builtinAiWording.js';
 export { generateIntroJsonSchema, generateTopicJsonSchema, generateWordingJsonSchema } from './jsonSchema.js';
 export * from './wordingExports.js';
 export { checkConflictDocument, checkPovTaxonomyDocument, checkSituationsDocument, type CampSource, type TopicDocProblem } from './documentCheck.js';
