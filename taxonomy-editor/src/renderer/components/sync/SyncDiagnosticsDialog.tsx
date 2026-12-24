@@ -219,6 +219,68 @@ export function SyncDiagnosticsDialog({ open, onClose }: SyncDiagnosticsDialogPr
 
 // ── Connection Status section ──
 
+function GitModeRows({ diag }: { diag: SyncDiagnostics }) {
+  return (
+    <>
+      <KV label="Git Initialized"><StatusDot ok={diag.data_root_has_git} /> {diag.data_root_has_git ? 'Yes' : 'No'}</KV>
+      <KV label="GitHub Repo">{diag.github_repo ?? <span className="sync-diag-muted">Not configured</span>}</KV>
+    </>
+  );
+}
+
+function ApiModeRows({ diag }: { diag: SyncDiagnostics }) {
+  return (
+    <>
+      <KV label="Cache Hit Rate">{typeof diag.cache_hit_rate === 'number' ? `${(diag.cache_hit_rate * 100).toFixed(1)}%` : '--'}</KV>
+      <KV label="Cached Files">{diag.cache_file_count ?? '--'}</KV>
+      <KV label="Circuit Breaker">
+        <StatusDot ok={diag.circuit_state === 'closed'} />{' '}
+        {diag.circuit_state ?? '--'}
+      </KV>
+      <KV label="API Rate Limit">{diag.rate_limit_remaining != null ? `${diag.rate_limit_remaining} remaining` : '--'}</KV>
+    </>
+  );
+}
+
+function CredentialsValue({ diag, credFormOpen, setCredFormOpen, refresh }: {
+  diag: SyncDiagnostics; credFormOpen: boolean; setCredFormOpen: (v: boolean) => void; refresh: () => void;
+}) {
+  return (
+    <>
+      <StatusDot ok={diag.github_credentials_valid} />{' '}
+      {diag.github_credentials_valid ? (
+        <>
+          Valid
+          {diag.mode !== 'github-api' && (
+            <button
+              className="btn btn-ghost btn-xs"
+              style={{ marginLeft: 8, fontSize: 'var(--text-2xs)' }}
+              onClick={async () => {
+                await clearGithubCredentials();
+                void refresh();
+              }}
+              title="Clear stored credentials"
+            >
+              Clear
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          Not configured
+          <button
+            className="btn btn-ghost btn-xs"
+            style={{ marginLeft: 8, fontSize: 'var(--text-2xs)' }}
+            onClick={() => setCredFormOpen(!credFormOpen)}
+          >
+            {credFormOpen ? 'Cancel' : 'Configure'}
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
 function ConnectionStatusSection({
   diag, action, credFormOpen, setCredFormOpen, setAction, refresh,
 }: {
@@ -234,55 +296,11 @@ function ConnectionStatusSection({
       <KV label="Storage Mode">{diag.mode === 'github-api' ? 'GitHub API' : 'Filesystem (Git)'}</KV>
       <KV label="Git Sync Enabled"><StatusDot ok={diag.git_sync_enabled} /> {diag.git_sync_enabled ? 'Yes' : 'No'}</KV>
       <KV label="Data Root">{diag.data_root}</KV>
-      {diag.mode !== 'github-api' && (
-        <>
-          <KV label="Git Initialized"><StatusDot ok={diag.data_root_has_git} /> {diag.data_root_has_git ? 'Yes' : 'No'}</KV>
-          <KV label="GitHub Repo">{diag.github_repo ?? <span className="sync-diag-muted">Not configured</span>}</KV>
-        </>
-      )}
+      {diag.mode !== 'github-api' && <GitModeRows diag={diag} />}
       <KV label="Credentials">
-        <StatusDot ok={diag.github_credentials_valid} />{' '}
-        {diag.github_credentials_valid ? (
-          <>
-            Valid
-            {diag.mode !== 'github-api' && (
-              <button
-                className="btn btn-ghost btn-xs"
-                style={{ marginLeft: 8, fontSize: 'var(--text-2xs)' }}
-                onClick={async () => {
-                  await clearGithubCredentials();
-                  void refresh();
-                }}
-                title="Clear stored credentials"
-              >
-                Clear
-              </button>
-            )}
-          </>
-        ) : (
-          <>
-            Not configured
-            <button
-              className="btn btn-ghost btn-xs"
-              style={{ marginLeft: 8, fontSize: 'var(--text-2xs)' }}
-              onClick={() => setCredFormOpen(!credFormOpen)}
-            >
-              {credFormOpen ? 'Cancel' : 'Configure'}
-            </button>
-          </>
-        )}
+        <CredentialsValue diag={diag} credFormOpen={credFormOpen} setCredFormOpen={setCredFormOpen} refresh={refresh} />
       </KV>
-      {diag.mode === 'github-api' && (
-        <>
-          <KV label="Cache Hit Rate">{typeof diag.cache_hit_rate === 'number' ? `${(diag.cache_hit_rate * 100).toFixed(1)}%` : '--'}</KV>
-          <KV label="Cached Files">{diag.cache_file_count ?? '--'}</KV>
-          <KV label="Circuit Breaker">
-            <StatusDot ok={diag.circuit_state === 'closed'} />{' '}
-            {diag.circuit_state ?? '--'}
-          </KV>
-          <KV label="API Rate Limit">{diag.rate_limit_remaining != null ? `${diag.rate_limit_remaining} remaining` : '--'}</KV>
-        </>
-      )}
+      {diag.mode === 'github-api' && <ApiModeRows diag={diag} />}
       {credFormOpen && !diag.github_credentials_valid && (
         <GitHubCredentialsForm
           defaultRepo={diag.github_repo ?? ''}
