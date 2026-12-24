@@ -206,7 +206,7 @@ export function extractPolicyContext(
       const entry = policyRegistry?.find(p => p.id === pid);
       const action = entry?.action ?? pid;
       const povs = entry?.source_povs?.join(', ') ?? 'unknown';
-      lines.push(`- ${action} (${pid}, endorsed by: ${povs})`);
+      lines.push(`- ${action} (${pid}, mentioned in the taxonomy of: ${povs})`);
       if (imp.implication) {
         lines.push(`  Impact: ${imp.implication}`);
       }

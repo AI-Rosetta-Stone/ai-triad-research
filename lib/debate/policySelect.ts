@@ -20,6 +20,19 @@ export function policyQueryText(parts: readonly (string | undefined)[]): string 
   return parts.filter((p): p is string => !!p).join(' ').replace(/https?:\/\/\S+/gi, ' ');
 }
 
+/**
+ * t/3170: the policy lines the synthesis is shown, ranked against the debate topic as each turn's list is. It used to be
+ * the first ten of the registry whatever the topic. Undefined when there is no registry.
+ */
+export function synthesisPolicyLines(
+  registry: readonly { id: string; action: string }[],
+  topic: { final?: string; title?: string; description?: string; background?: string },
+): string[] | undefined {
+  if (registry.length === 0) return undefined;
+  const query = policyQueryText([topic.final, topic.title, topic.description, topic.background]);
+  return selectPolicyActions(registry, query, 10).policies.map(p => `${p.id}: ${p.action}`);
+}
+
 export function selectPolicyActions<T extends { id: string; action: string }>(
   registry: readonly T[],
   query: string | undefined,

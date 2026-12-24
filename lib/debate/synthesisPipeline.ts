@@ -12,6 +12,7 @@
 // compressContext             → context_summaries[], context_rot.stages[]
 // ────────────────────────────────────────────────────────────
 
+import { synthesisPolicyLines } from './policySelect.js';
 import type { AIAdapter } from './aiAdapter.js';
 import type { DebateConfig } from './debateEngine.js';
 import type { DebateSession, TranscriptEntry, SpeakerId, MissingArgument } from './types.js';
@@ -65,9 +66,7 @@ export class SynthesisPipeline {
 
     const fullTranscript = formatRecentTranscript(this.ctx.session.transcript, this.ctx.camps, SYNTHESIS_TRANSCRIPT_WINDOW, this.ctx.session.context_summaries);
 
-    const policyLines = this.ctx.taxonomy.policyRegistry.length > 0
-      ? this.ctx.taxonomy.policyRegistry.slice(0, 10).map(p => `${p.id}: ${p.action}`)
-      : undefined;
+    const policyLines = synthesisPolicyLines(this.ctx.taxonomy.policyRegistry, this.ctx.session.topic);
 
     const result = await runSynthesisPhases(
       {
