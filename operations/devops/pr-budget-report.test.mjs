@@ -393,7 +393,7 @@ test('t/3163 run: a train whose search row has no body counts its ticket table, 
 test('t/3163 run: an unreadable train body is named and left out of the share, not counted as single', async () => {
   const train = mk({ headRefName: 'train/devops-20261126', title: 't/1: x', body: '', ...sized });
   const r = await runWith({ fetch: () => ({ prs: [train], calls: 1 }), readBody: () => { throw new Error('HTTP 502'); } });
-  assert.deepEqual([r.day.small, r.day.unknown, r.bodyUnreadable], [0, [train.number], [train.number]]);
+  assert.deepEqual([r.day.small, r.day.unknown, r.day.unreadable, r.bodyUnreadable], [0, [], [train.number], [train.number]]);
 });
 
 test('t/3163 run: a PR created long ago and merged today is counted, through the merged-date search', async () => {
@@ -415,4 +415,20 @@ test('t/3163 run: a PR merged before both windows costs no body read', async () 
   const before = mk({ headRefName: 'train/devops-20261101', createdAt: '2026-11-08T00:00:00Z', mergedAt: '2026-11-12T23:59:59Z', body: '' });
   const r = await runWith({ fetch: () => ({ prs: [before], calls: 1 }), readBody: () => { throw new Error('must not be read'); } });
   assert.deepEqual([r.githubCalls.bodyReads, r.bodyUnreadable], [0, []]);
+});
+
+test('t/3163: an incomplete previous week is said so, with the reason, and the detail names the PRs', () => {
+  const past = (d, over) => mk({ createdAt: `2026-11-${d}T01:00:00Z`, mergedAt: `2026-11-${d}T10:00:00Z`, headRefName: 'train/devops-x', body: table(['t/1', 't/2']), ...sized, ...over });
+  const complete = [past('25'), past('15')];
+  assert.doesNotMatch(formatText(analyze(complete, NOW)), /incomplete|left out/i);
+  const noSize = past('16', { files: undefined });
+  const noBody = past('17', { bodyUnreadable: true });
+  const r = analyze([...complete, noSize, noBody], NOW);
+  const summary = formatSummary(r);
+  assert.match(summary, /\(100% \(2\/2\)\), on incomplete figures\./);
+  assert.match(summary, /Incomplete, PRs left out: 7 days before: 1 of unknown size, 1 with an unreadable body\./);
+  assert.doesNotMatch(summary, /last 7 days: 1/);
+  const detail = formatText(r);
+  assert.match(detail, new RegExp(`left out of 7 days before, unknown size: #${noSize.number}`));
+  assert.match(detail, new RegExp(`left out of 7 days before, unreadable body: #${noBody.number}`));
 });
