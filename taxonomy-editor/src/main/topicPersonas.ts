@@ -9,11 +9,11 @@ import { createTopicContext } from '../../../lib/topic/context.js';
 import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
 import { WORDING_SLOTS } from '../../../lib/topic/wording.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
-import { loadTopicAt } from './openTopic.js';
+import { loadTopicAt, type LoadedTopic } from './openTopic.js';
 import type { TopicPersonasAnswer } from './topicPersonasTypes.js';
 
-export async function readTopicPersonas(root: string): Promise<TopicPersonasAnswer> {
-  const loaded = await loadTopicAt(root);
+export async function readTopicPersonas(root: string, atStart?: LoadedTopic): Promise<TopicPersonasAnswer> {
+  const loaded = atStart ?? await loadTopicAt(root);
   if ('error' in loaded) return { error: { code: loaded.error.code, message: loaded.error.message } };
   try {
     // A root with no manifest is the built-in AI topic: its pack paths under this root, with the resolver's own WARN fallback.

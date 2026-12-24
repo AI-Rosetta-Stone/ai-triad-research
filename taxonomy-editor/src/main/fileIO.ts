@@ -25,6 +25,8 @@ import {
 } from '../../../lib/sourceIndex/types.js';
 import { verbatimSpans } from '../../../lib/sourceIndex/verbatim.js';
 import type { TopicContext } from '../../../lib/topic/index.js';
+import { servedTopic } from './servedTopic.js';
+import { createTopicFolders, packSourcesDir } from './topicFolders.js';
 import { taxonomyFileMapOf, unknownPovError } from './taxonomyFileMap.js';
 import { followDuplicateOf } from './duplicateOfHop.js';
 import {
@@ -121,10 +123,16 @@ function resolveDataPath(subPath: string): string {
   return path.isAbsolute(subPath) ? subPath : path.resolve(currentDataRoot().dataRoot, subPath);
 }
 
+// t/3121: the served topic decides the taxonomy folders (topicFolders.ts).
+const folders = createTopicFolders({ configuredDir: () => resolveDataPath(loadDataConfig().taxonomy_dir), assertSafeId });
+const taxonomyDir = folders.taxonomyDir;
+export const getServedTaxonomyDir = folders.servedDir;
+
 /** Check if data directory exists and has taxonomy files */
 export function isDataAvailable(): boolean {
+  if (servedTopic().kind === 'refused') return true; // the data is there; the page must open to show the manifest's error (t/3121)
   try {
-    const taxDir = resolveDataPath(loadDataConfig().taxonomy_dir);
+    const taxDir = getServedTaxonomyDir();
     return fs.existsSync(taxDir) && fs.readdirSync(taxDir).some(f => f.endsWith('.json') && f !== 'embeddings.json' && f !== 'edges.json');
   } catch (err) {
     getGlobalRecorder()?.record({
@@ -168,7 +176,10 @@ export function validateDataRoot(): void {
   }
   const triedNote = dataRootTrialNote(resolution); // names the main checkout's path too when a worktree fell back (t/1610)
 
-  const REQUIRED_DIRS = ['taxonomy', 'dictionary'] as const;
+  const { kind, ctx } = servedTopic();
+  if (kind === 'refused') return; // the app must open to show why the manifest is unusable (t/3121)
+  // A pack need not have a dictionary, and its taxonomy folder is the manifest's.
+  const REQUIRED_DIRS = kind === 'pack' ? [ctx.taxonomyDir] : ['taxonomy', 'dictionary'];
   for (const dir of REQUIRED_DIRS) {
     const fullPath = path.join(dataRoot, dir);
     // Use readdirSync directly — ENOENT = definitive absent (same ActionableError class as empty).
@@ -217,8 +228,6 @@ export function setDataRootPath(newRoot: string): void {
 }
 
 const _config = loadDataConfig();
-const TAXONOMY_BASE = path.dirname(resolveDataPath(_config.taxonomy_dir));
-let activeTaxonomyDir = resolveDataPath(_config.taxonomy_dir);
 const CONFLICTS_DIR = resolveDataPath(_config.conflicts_dir);
 const SUMMARIES_DIR = resolveDataPath(_config.summaries_dir);
 const SOURCES_DIR_LEGACY = resolveDataPath(_config.sources_dir);
@@ -227,6 +236,9 @@ const SOURCES_DIR_LEGACY = resolveDataPath(_config.sources_dir);
 export { PROJECT_ROOT, resolveDataPath, writeJsonFileAtomic };
 
 export function getSourcesDir(): string | null {
+  const topic = servedTopic();
+  if (topic.kind === 'refused') return null;
+  if (topic.kind === 'pack') return packSourcesDir(topic.ctx, PROJECT_ROOT);
   return resolveSourcesRoot({
     env: process.env.AI_TRIAD_SOURCES_ROOT,
     configRoot: loadDataConfig().sources_root,
@@ -239,43 +251,15 @@ export function getSummariesDir(): string { return SUMMARIES_DIR; }
 /** Resolve the situations file for a topic: its situations file first, then the manifest's fallback file (AI topic: cross-cutting.json). */
 export function resolveSituationsFilePathFor(ctx: TopicContext): string {
   const { file, fallbackFile } = ctx.manifest.situations;
-  const sitPath = path.join(activeTaxonomyDir, file);
+  const sitPath = path.join(taxonomyDir(), file);
   if (fs.existsSync(sitPath)) return sitPath;
-  return path.join(activeTaxonomyDir, fallbackFile ?? file);
+  return path.join(taxonomyDir(), fallbackFile ?? file);
 }
 
-export function getTaxonomyDirs(): string[] {
-  if (!fs.existsSync(TAXONOMY_BASE)) return [];
-  return fs.readdirSync(TAXONOMY_BASE, { withFileTypes: true })
-    .filter(d => d.isDirectory() && d.name !== 'schemas')
-    .map(d => d.name);
-}
-
-export function getActiveTaxonomyDirPath(): string {
-  return activeTaxonomyDir;
-}
-
-export function getActiveTaxonomyDirName(): string {
-  return path.basename(activeTaxonomyDir);
-}
-
-export function setActiveTaxonomyDir(dirName: string): void {
-  assertSafeId(dirName, 'taxonomy directory name');
-  const newDir = path.join(TAXONOMY_BASE, dirName);
-  if (!fs.existsSync(newDir)) {
-    throw new ActionableError({
-      goal: 'Load taxonomy directory',
-      problem: `Taxonomy directory not found: ${dirName}`,
-      location: 'main/fileIO.ts → setActiveTaxonomyDir',
-      nextSteps: [
-        `Verify that the directory "${dirName}" exists under ${TAXONOMY_BASE}`,
-        'Run getTaxonomyDirs() to list available taxonomy directories',
-        'Check .aitriad.json data_root points to the correct data location',
-      ],
-    });
-  }
-  activeTaxonomyDir = newDir;
-}
+export function getTaxonomyDirs(): string[] { return folders.list(); }
+export function getActiveTaxonomyDirPath(): string { return taxonomyDir(); }
+export function getActiveTaxonomyDirName(): string { return path.basename(taxonomyDir()); }
+export function setActiveTaxonomyDir(dirName: string): void { folders.setActive(dirName); }
 
 /** Parse JSON with diagnostic error messages that identify the problem and suggest a fix. */
 function parseJsonFile(filePath: string): unknown {
@@ -375,13 +359,13 @@ export function readTaxonomyFileFor(ctx: TopicContext, pov: string): unknown {
   const fileMap = taxonomyFileMapOf(ctx);
   const filename = Object.hasOwn(fileMap, pov) ? fileMap[pov] : undefined; // a renderer key like 'constructor' is not a camp
   if (!filename) throw unknownPovError(fileMap, pov, 'main/fileIO.ts → readTaxonomyFile');
-  return parseJsonFile(path.join(activeTaxonomyDir, filename));
+  return parseJsonFile(path.join(taxonomyDir(), filename));
 }
 
 /** The synthetic corpus files are named by the camp's node-id prefix (acc/saf/skp for the AI topic), from the topic context (t/2192). */
 export function loadSyntheticCorpus(ctx: TopicContext, prefix: string): unknown | null {
   if (!ctx.campByPrefix(prefix)) return null;
-  const filePath = path.join(activeTaxonomyDir, 'synthetic', `corpus_${prefix}.json`);
+  const filePath = path.join(taxonomyDir(), 'synthetic', `corpus_${prefix}.json`);
   if (!fs.existsSync(filePath)) return null;
   return parseJsonFile(filePath);
 }
@@ -393,10 +377,10 @@ let _syntheticEmbeddingsPrefixes: string | null = null;
 export function loadSyntheticEmbeddings(ctx: TopicContext): Record<string, { pov: string; vectors: number[][] }> | null {
   const prefixes = ctx.camps.map((c) => c.prefix);
   const cacheKey = prefixes.join('|');
-  if (_syntheticEmbeddingsCache && _syntheticEmbeddingsTaxDir === activeTaxonomyDir && _syntheticEmbeddingsPrefixes === cacheKey) {
+  if (_syntheticEmbeddingsCache && _syntheticEmbeddingsTaxDir === taxonomyDir() && _syntheticEmbeddingsPrefixes === cacheKey) {
     return _syntheticEmbeddingsCache;
   }
-  const synDir = path.join(activeTaxonomyDir, 'synthetic');
+  const synDir = path.join(taxonomyDir(), 'synthetic');
   const result: Record<string, { pov: string; vectors: number[][] }> = {};
   let found = false;
 
@@ -413,13 +397,13 @@ export function loadSyntheticEmbeddings(ctx: TopicContext): Record<string, { pov
   }
 
   _syntheticEmbeddingsCache = found ? result : null;
-  _syntheticEmbeddingsTaxDir = activeTaxonomyDir;
+  _syntheticEmbeddingsTaxDir = taxonomyDir();
   _syntheticEmbeddingsPrefixes = cacheKey;
   return _syntheticEmbeddingsCache;
 }
 
 export function updateSyntheticEmbeddings(nodeId: string, pov: string, vectors: number[][]): void {
-  const synDir = path.join(activeTaxonomyDir, 'synthetic');
+  const synDir = path.join(taxonomyDir(), 'synthetic');
   // mkdirSync({recursive:true}) is idempotent — no existsSync guard (js/file-system-race, t/2022).
   fs.mkdirSync(synDir, { recursive: true });
   const filePath = path.join(synDir, 'synthetic_embeddings.json');
@@ -440,11 +424,11 @@ export function updateSyntheticEmbeddings(nodeId: string, pov: string, vectors: 
   file.node_count = Object.keys(file.nodes).length;
   fs.writeFileSync(filePath, JSON.stringify(file, null, 2), 'utf-8');
   _syntheticEmbeddingsCache = file.nodes;
-  _syntheticEmbeddingsTaxDir = activeTaxonomyDir;
+  _syntheticEmbeddingsTaxDir = taxonomyDir();
 }
 
 export function readLineageCategories(): unknown {
-  const filePath = path.join(activeTaxonomyDir, 'lineage_categories.json');
+  const filePath = path.join(taxonomyDir(), 'lineage_categories.json');
   if (!fs.existsSync(filePath)) return null;
   return parseJsonFile(filePath);
 }
@@ -484,11 +468,11 @@ export function writeTaxonomyFileFor(ctx: TopicContext, pov: string, data: unkno
   const fileMap = taxonomyFileMapOf(ctx);
   const filename = Object.hasOwn(fileMap, pov) ? fileMap[pov] : undefined; // a renderer key like 'constructor' is not a camp
   if (!filename) throw unknownPovError(fileMap, pov, 'main/fileIO.ts → writeTaxonomyFile');
-  writeJsonFileAtomic(path.join(activeTaxonomyDir, filename), data);
+  writeJsonFileAtomic(path.join(taxonomyDir(), filename), data);
 }
 
 export function readPolicyRegistry(): unknown {
-  const filePath = path.join(activeTaxonomyDir, 'policy_actions.json');
+  const filePath = path.join(taxonomyDir(), 'policy_actions.json');
   if (!fs.existsSync(filePath)) return null;
   return parseJsonFile(filePath);
 }
@@ -503,7 +487,7 @@ const POLICY_LOCK_STALE_MS = 120_000;
 const POLICY_LOCK_POLL_MS = 500;
 
 function policyRegistryLockPath(): string {
-  return path.join(activeTaxonomyDir, 'policy_actions.lock');
+  return path.join(taxonomyDir(), 'policy_actions.lock');
 }
 
 /** Acquire policy_actions.lock. Returns the open handle, or null on a 60s timeout (caller maps
@@ -546,14 +530,14 @@ export function releasePolicyRegistryLock(handle: fs.promises.FileHandle): void 
  *  string from lib/policy/registryRecount.ts's serializePolicyRegistry, so the editor and
  *  PowerShell never fight over formatting (e/264#7 point 3). */
 export function writePolicyRegistryRaw(content: string): void {
-  const filePath = path.join(activeTaxonomyDir, 'policy_actions.json');
+  const filePath = path.join(taxonomyDir(), 'policy_actions.json');
   writeStringAtomic(filePath, content, 'writePolicyRegistryRaw');
 }
 
 // t/4054: pov-tag-proposals.json (t/4052) — absent file is a legitimate "nothing to review yet"
 // state (null), not an error; a present-but-malformed file is the caller's problem to surface.
 export function readPovTagProposals(): unknown {
-  const filePath = path.join(activeTaxonomyDir, 'pov-tag-proposals.json');
+  const filePath = path.join(taxonomyDir(), 'pov-tag-proposals.json');
   if (!fs.existsSync(filePath)) return null;
   return parseJsonFile(filePath);
 }
@@ -561,12 +545,12 @@ export function readPovTagProposals(): unknown {
 // serializePovTagProposals is the one serializer (lib/schema/povTagProposals.ts) — byte-identical
 // to the committed file — so desktop and the server route never fight over formatting (t/4052).
 export function writePovTagProposals(file: PovTagProposalsFile): void {
-  const filePath = path.join(activeTaxonomyDir, 'pov-tag-proposals.json');
+  const filePath = path.join(taxonomyDir(), 'pov-tag-proposals.json');
   writeStringAtomic(filePath, serializePovTagProposals(file), 'writePovTagProposals');
 }
 
 export function readAggregatedCruxes(): unknown | null {
-  const filePath = path.join(activeTaxonomyDir, 'aggregated-cruxes.json');
+  const filePath = path.join(taxonomyDir(), 'aggregated-cruxes.json');
   if (!fs.existsSync(filePath)) return null;
   try {
     return parseJsonFile(filePath);
@@ -903,14 +887,14 @@ export function taxonomyChangeSignature(ctx: TopicContext): string {
   const files = ['edges.json', ...ctx.campKeys.map(pov => taxonomyFileMapOf(ctx)[pov]).filter((f): f is string => !!f)];
   return files.map(f => {
     try {
-      const st = fs.statSync(path.join(activeTaxonomyDir, f));
+      const st = fs.statSync(path.join(taxonomyDir(), f));
       return `${f}:${st.mtimeMs}:${st.size}`;
     } catch { return `${f}:absent`; /* telemetry — silent by design; absent file is part of the signature */ }
-  }).join('|') + `|${activeTaxonomyDir}`;
+  }).join('|') + `|${taxonomyDir()}`;
 }
 
 export function readEdgesFile(): unknown | null {
-  const edgesPath = path.join(activeTaxonomyDir, 'edges.json');
+  const edgesPath = path.join(taxonomyDir(), 'edges.json');
   if (!fs.existsSync(edgesPath)) return null;
   return parseJsonFile(edgesPath);
 }
@@ -924,7 +908,7 @@ export function readEdgesFile(): unknown | null {
  * to an empty browser instead of crashing.
  */
 export function readEntities(): Entity[] {
-  const entitiesPath = path.join(activeTaxonomyDir, 'entities.json');
+  const entitiesPath = path.join(taxonomyDir(), 'entities.json');
   if (!fs.existsSync(entitiesPath)) return [];
   try {
     const data = parseJsonFile(entitiesPath) as { entities?: Entity[] } | null;
@@ -953,7 +937,7 @@ export function readEntities(): Entity[] {
  * rendering never crashes.
  */
 export function readContainerMentions(containerId: string): ContainerMentions | null {
-  const mentionsPath = path.join(activeTaxonomyDir, 'entity_mentions.json');
+  const mentionsPath = path.join(taxonomyDir(), 'entity_mentions.json');
   if (!fs.existsSync(mentionsPath)) return null;
   try {
     const file = parseJsonFile(mentionsPath) as EntityMentionsFile | null;
@@ -971,7 +955,7 @@ export function readContainerMentions(containerId: string): ContainerMentions | 
 }
 
 export function writeEdgesFile(data: unknown): void {
-  const edgesPath = path.join(activeTaxonomyDir, 'edges.json');
+  const edgesPath = path.join(taxonomyDir(), 'edges.json');
   // edges.json uses the shared HYBRID format (t/673, docs/edges-json-format.md) so the
   // desktop and web writers stay byte-identical and don't churn the 14 MB file on every
   // build alternation. serializeEdgesJson supplies its own single trailing newline — do

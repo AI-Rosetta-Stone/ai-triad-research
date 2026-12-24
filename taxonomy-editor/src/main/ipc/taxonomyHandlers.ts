@@ -43,7 +43,7 @@ import {
   loadSyntheticEmbeddings,
   updateSyntheticEmbeddings,
   getDataRootPath,
-  loadDataConfig,
+  getServedTaxonomyDir,
 } from '../fileIO.js';
 import { parsePovTagProposals, applyProposalDecision, type ProposalDecision, type ProposalStatus } from '../../../../lib/schema/povTagProposals.js';
 import { ActionableError, errorMessage } from '../../../../lib/debate/errors.js';
@@ -518,7 +518,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
 
   // Taxonomy proposal files (for batch approve UI)
   trustedHandle('list-proposals', () => {
-    const proposalDir = path.join(getDataRootPath(), loadDataConfig().taxonomy_dir, 'proposals');
+    const proposalDir = path.join(getServedTaxonomyDir(), 'proposals');
     if (!fs.existsSync(proposalDir)) return [];
     return fs.readdirSync(proposalDir)
       .filter(f => f.endsWith('.json'))
@@ -542,7 +542,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
   });
 
   trustedHandle('save-proposal', (_event, filename: string, data: unknown) => {
-    const proposalDir = path.join(getDataRootPath(), loadDataConfig().taxonomy_dir, 'proposals');
+    const proposalDir = path.join(getServedTaxonomyDir(), 'proposals');
     if (!fs.existsSync(proposalDir)) fs.mkdirSync(proposalDir, { recursive: true });
     if (!/^proposal-[\d-]+\.json$/.test(filename)) {
       return { error: 'Invalid proposal filename' };

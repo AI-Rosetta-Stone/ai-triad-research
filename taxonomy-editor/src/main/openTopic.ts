@@ -28,7 +28,7 @@ function failure(code: string, problem: string, file: string): TopicFailure {
     goal: 'Open the topic of this data folder',
     problem: `${problem} [${code}]`,
     location: file,
-    nextSteps: ['Fix topic.json so it passes taxonomy/schemas/topic.schema.json, then reload.'],
+    nextSteps: ['Fix topic.json so it passes taxonomy/schemas/topic.schema.json, then restart the app.'],
     code,
   });
   return { error: { code, message, file } };
@@ -62,8 +62,9 @@ export async function loadTopicAt(root: string): Promise<LoadedTopic> {
   }
 }
 
-export async function readOpenTopic(root: string): Promise<OpenTopicAnswer> {
-  const loaded = await loadTopicAt(root);
+/** `atStart` is the main process's start-up read (t/3121): the page is answered from it, so the two never disagree. */
+export async function readOpenTopic(root: string, atStart?: LoadedTopic): Promise<OpenTopicAnswer> {
+  const loaded = atStart ?? await loadTopicAt(root);
   if (!('topic' in loaded)) return loaded;
   try {
     return { id: loaded.topic.id, manifest: toPublicTopic(loaded.topic), slots: pageCopySlots(loaded.topic) };
