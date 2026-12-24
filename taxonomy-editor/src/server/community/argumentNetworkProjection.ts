@@ -215,6 +215,44 @@ export function projectSynthesis(value: unknown): Record<string, unknown> | unde
   return out;
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** t/3259: `policy_implications[].positions` (each camp's side on a policy) was right in only 24 of 78 checked, so it is left out of a served debate.
+ *  Applied when serving, so debates already stored are covered. Returns a copy; anything without positions is returned as given. */
+export function withoutPolicyPositions<T>(synthesis: T): T {
+  if (!isRecord(synthesis)) return synthesis;
+  const list: unknown = synthesis.policy_implications;
+  if (!Array.isArray(list) || !list.some(p => isRecord(p) && 'positions' in p)) return synthesis;
+  return { ...synthesis, policy_implications: list.map(p => (isRecord(p) ? Object.fromEntries(Object.entries(p).filter(([k]) => k !== 'positions')) : p)) };
+}
+
+/** An entry's `content` can be the synthesis object as JSON (older concluding entries), which carries the same positions. */
+function contentWithoutPolicyPositions(content: unknown): unknown {
+  if (typeof content !== 'string' || !content.trimStart().startsWith('{') || !content.includes('"policy_implications"')) return content;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch (err) {
+    log.server.warn({ err: (err as Error).name }, 'Community debate entry names policy_implications but is not JSON; served as stored (t/3259)');
+    return content;
+  }
+  const stripped = withoutPolicyPositions(parsed);
+  return stripped === parsed ? content : JSON.stringify(stripped);
+}
+
+/** t/3259: a debate's transcript with policy positions left out of every entry's `metadata.synthesis` and JSON `content`. */
+export function withoutTranscriptPolicyPositions(transcript: unknown): unknown {
+  if (!Array.isArray(transcript)) return transcript;
+  return transcript.map((entry: unknown) => {
+    if (!isRecord(entry)) return entry;
+    const content = contentWithoutPolicyPositions(entry.content);
+    const meta = isRecord(entry.metadata) ? entry.metadata : undefined;
+    const synthesis = withoutPolicyPositions(meta?.synthesis);
+    if (content === entry.content && synthesis === meta?.synthesis) return entry;
+    return { ...entry, content, ...(meta ? { metadata: { ...meta, ...(synthesis !== undefined ? { synthesis } : {}) } } : {}) };
+  });
+}
+
 /** t/2617 (t/2615 step 1, Security's field list t/2615#8): the public `metadata.my_claims`, an entry's claim sketches, as `{ claim }[]` and nothing else.
  *  `targets` (argument-network and document claim ids), `steelman_of`, `relationship`, and every other key are never copied: each claim is built fresh, naming the one
  *  key it takes. A claim is a plain object with a non-empty string `claim`, whitespace-collapsed and cut at MY_CLAIM_MAX_CHARS; any other entry is dropped, not coerced.

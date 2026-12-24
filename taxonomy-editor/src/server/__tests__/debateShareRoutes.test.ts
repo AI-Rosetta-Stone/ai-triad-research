@@ -263,6 +263,19 @@ describe('GET /api/public/debate/:shareId', () => {
     expect(raw).not.toContain('preferences');
   });
 
+  it('t/3259: a stored share with policy positions is served without them', async () => {
+    const { toPublicView } = await import('../debateShareStore.js');
+    const implication = { disagreement: 'd1', policy_refs: ['pol-001'], implication: 'x', positions: { accelerationist: 'support' } };
+    const synthesis = { policy_implications: [implication] };
+    const view = toPublicView({
+      id: 's', debateId: 'd', userId: 'u', created_at: 'a', expires_at: 'b',
+      snapshot: { id: 'd', topic: 't', activePovers: [], degraded: false, synthesis, transcript: [{ speaker: 'system', content: JSON.stringify(synthesis), metadata: { synthesis } }] as never },
+    });
+    const served = JSON.stringify(view);
+    expect(served).not.toContain('positions');
+    expect(served).toContain('pol-001');
+  });
+
   it('D3: a degraded transcript entry sets the share-level flag AND suppresses synthesis entirely', async () => {
     h.session = makeSession({
       transcript: [
