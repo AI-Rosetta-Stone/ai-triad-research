@@ -150,6 +150,13 @@ describe('the engine\'s camp logic on another topic pack (t/3133)', () => {
     expect(synthesis.areas_of_agreement.map(a => a.point)).toEqual(['All three camps agree monitoring is needed.', 'Two camps agree the data is thin.']);
   });
 
+  it('shows each debater every camp\'s reading of a situation (t/3264)', () => {
+    const readings = ['Builder', 'Steward', 'Witness'].map(camp => `How the ${camp} camp reads this situation.`);
+    const withSituations = result.prompts.filter(p => p.includes('[sit-001]') && p.includes('=== SITUATIONS'));
+    expect(withSituations.length).toBeGreaterThan(0);
+    for (const prompt of withSituations) for (const reading of readings) expect(prompt).toContain(reading);
+  });
+
   it('puts no word of the AI topic in any of those prompts either', () => {
     expect(leaks(result.prompts)).toEqual([]);
   });

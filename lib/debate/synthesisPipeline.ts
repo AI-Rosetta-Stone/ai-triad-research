@@ -36,8 +36,7 @@ import { runNeutralEvaluation, buildSpeakerMapping, resolveEvaluatorModel } from
 import { buildMediumTierSummary, buildDistantTierSummary } from './tieredCompression.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { unreadableListLines } from './synthesisOrder.js';
-import { computeNodeEngagement, type EngagementTranscriptEntry } from './reflectionScope.js';
-import { POV_PREFIXES } from './nodeIdUtils.js';
+import { engagementByNode, type EngagementTranscriptEntry } from './reflectionScope.js';
 
 export interface SynthesisContext {
   session: DebateSession;
@@ -320,16 +319,11 @@ export class SynthesisPipeline {
       // Rank by engagement before the 25-node cap (t/3512): the cap used to keep whatever the POV
       // files listed first, so a node cited 5x and attacked could be cut while an incidental one
       // survived. Nodes the debate actually tested now come first.
-      const refEngagement = new Map<string, number>();
-      for (const povPrefix of Object.keys(POV_PREFIXES)) {
-        for (const e of computeNodeEngagement({
-          transcript: this.ctx.session.transcript as unknown as EngagementTranscriptEntry[],
-          anNodes: this.ctx.session.argument_network?.nodes ?? [],
-          anEdges: this.ctx.session.argument_network?.edges ?? [],
-        }, povPrefix)) {
-          refEngagement.set(e.nodeId, e.score);
-        }
-      }
+      const refEngagement = engagementByNode({
+        transcript: this.ctx.session.transcript as unknown as EngagementTranscriptEntry[],
+        anNodes: this.ctx.session.argument_network?.nodes ?? [],
+        anEdges: this.ctx.session.argument_network?.edges ?? [],
+      }, this.ctx.camps.camps.map(camp => camp.nodePrefix));
       referencedNodes.sort((a, b) => (refEngagement.get(b.id) ?? 0) - (refEngagement.get(a.id) ?? 0) || a.id.localeCompare(b.id));
 
       const an = this.ctx.session.argument_network;

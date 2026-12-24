@@ -51,6 +51,15 @@ const NON_DEBATE_ENTRY_TYPES = new Set(['reflection', 'system']);
 
 const refId = (r: string | { node_id: string }): string => (typeof r === 'string' ? r : r.node_id);
 
+/** t/3264: each node's engagement score across the camps named by their node id prefixes (the debate's topic's). */
+export function engagementByNode(input: EngagementInput, povPrefixes: readonly string[]): Map<string, number> {
+  const scores = new Map<string, number>();
+  for (const prefix of povPrefixes) {
+    for (const e of computeNodeEngagement(input, prefix)) scores.set(e.nodeId, e.score);
+  }
+  return scores;
+}
+
 /**
  * Engagement for every node of `povPrefix` (e.g. 'saf-') that the debate touched.
  * A node absent from the result was neither injected nor cited nor claim-referenced.
