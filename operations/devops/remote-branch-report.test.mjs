@@ -334,7 +334,7 @@ const slowPass = async (names, { deadline = 25, resumeAfter = null, ...over } = 
   let now = 0;
   const seen = [];
   const lines = [];
-  const r = await remoteBranchPass({ gitFn: stubGit(names, { seen, tick: () => { now += 10; }, ...over }), ghFn: () => '', repoSlug: SLUG, fetch: false, clock: () => now, deadline, resumeAfter, onLine: (l) => lines.push(l) });
+  const r = await remoteBranchPass({ gitFn: stubGit(names, { seen, tick: () => { now += 10; }, ...over }), ghFn: () => '', repoSlug: SLUG, fetch: false, clock: () => now, minCallMs: 0, deadline, resumeAfter, onLine: (l) => lines.push(l) });
   return { r, seen, lines };
 };
 const FOUR = ['feat/x-a', 'feat/x-b', 'feat/x-c', 'feat/x-d'];
@@ -391,7 +391,7 @@ test('t/2986: a partial report deletes nothing, even when asked to; a whole one 
       if (args[0] === 'cherry') { base(args); return ''; }   // patch-equivalent, so old enough to be a candidate
       return base(args);
     };
-    const r = await remoteBranchPass({ gitFn, ghFn: () => '', repoSlug: SLUG, fetch: false, clock: () => now, deadline, deleteMerged: true, now: new Date('2027-01-01T00:00:00Z') });
+    const r = await remoteBranchPass({ gitFn, ghFn: () => '', repoSlug: SLUG, fetch: false, clock: () => now, minCallMs: 0, deadline, deleteMerged: true, now: new Date('2027-01-01T00:00:00Z') });
     return { r, n: calls.filter((a) => a[0] === 'push').length };
   };
   const partial = (await pushes(25));

@@ -113,27 +113,38 @@ function summaryOf(counts) {
   return `remote branches: ${counts.withoutPr} without a PR; ${counts.ancestor} ancestor, ${counts.patchEquivalent} patch-equivalent, ${counts.unmerged} unmerged; ${counts.protected} protected (report only, nothing deleted)`;
 }
 
-/** Ends a command and everything it started: a git or gh that outlives its limit must not outlive the run. */
-function killTree(child) {
+/**
+ * Asks the system to end a command and everything it started (Windows: taskkill /T; elsewhere: its process group). Returns false when that
+ * request failed, for example because the command itself had already exited and left a child behind; the command is then killed alone.
+ */
+export function killTree(child) {
+  let asked = true;
   try {
     if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', timeout: 5000, windowsHide: true });
     else process.kill(-child.pid, 'SIGKILL');
   } catch (err) {
-    console.warn(`WARN remote-branch-report: could not kill the process tree of pid ${child.pid} (${String(err?.message ?? err).split('\n')[0]}); killing the process itself.`);
+    asked = false;
+    console.warn(`WARN remote-branch-report: could not end the process tree of pid ${child.pid} (${String(err?.message ?? err).split('\n')[0]}); killing the process itself.`);
   }
   child.kill('SIGKILL');
+  return asked;
 }
+
+/** How long a timed-out command has to close its pipes before its end is called unverified. */
+export const CLOSE_WAIT_MS = 3000;
 
 /**
  * t/2986: runs a command without blocking, with a time limit. Resolves its stdout; rejects with `status` on a non-zero exit, or with
- * `timedOut` after killing the whole process tree. It does not wait for the pipes of a timed-out command: a surviving child could hold them.
+ * `timedOut`. A kill is claimed only when the tree kill succeeded AND the pipes then closed (nothing left holds them); otherwise the error is
+ * also `unconfirmed`. A descendant that closed its own pipes and escaped the tree would not be seen.
  */
-export function runCommand(file, args, { timeoutMs = null } = {}) {
+export function runCommand(file, args, { timeoutMs = null, kill = killTree, closeWaitMs = CLOSE_WAIT_MS } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
     let out = '';
     let errText = '';
     let timer = null;
+    let timedOut = false;
     let settled = false;
     const settle = (fn, value) => {
       if (settled) return;
@@ -147,17 +158,29 @@ export function runCommand(file, args, { timeoutMs = null } = {}) {
     child.stderr.on('data', (d) => { errText += d; });
     child.on('error', (err) => settle(reject, err));
     child.on('close', (status) => {
+      if (timedOut) return;
       if (status === 0) settle(resolve, out);
       else settle(reject, Object.assign(new Error(`${file} ${args[0]} exited ${status}: ${errText.trim().split('\n')[0]}`), { status }));
     });
-    if (timeoutMs !== null) {
-      timer = setTimeout(() => {
-        killTree(child);
+    if (timeoutMs === null) return;
+    timer = setTimeout(() => {
+      timedOut = true;
+      const asked = kill(child);
+      let wait = null;
+      const done = (closed) => {
+        clearTimeout(wait);
         child.stdout.destroy();
         child.stderr.destroy();
-        settle(reject, Object.assign(new Error(`${file} ${args[0]} timed out after ${Math.round(timeoutMs / 1000)} s and was killed`), { timedOut: true }));
-      }, timeoutMs);
-    }
+        child.unref();
+        const ended = asked && closed;
+        // The verdict comes before the command, so a shortened line still says whether the end was verified.
+        const after = `timed out after ${Math.round(timeoutMs / 1000)} s`;
+        const command = `${file} ${args[0]}`;
+        settle(reject, Object.assign(new Error(ended ? `${after} and was killed: ${command}` : `${after}, the end of its processes was NOT verified: ${command}`), { timedOut: true, unconfirmed: !ended }));
+      };
+      wait = setTimeout(() => done(false), closeWaitMs);
+      child.once('close', () => done(true));
+    }, timeoutMs);
   });
 }
 
@@ -169,6 +192,10 @@ export function repoSlugOf(url) {
 
 /** How long one branch's git call may take in a bounded run, so one bad branch cannot use the whole budget on every run. */
 export const BRANCH_CALL_MS = 60_000;
+/** A bounded run starts no call with less than this left: it would only be killed as it started. */
+export const MIN_CALL_MS = 1000;
+
+const firstLine = (err) => String(err?.message ?? err).split('\n')[0].slice(0, 160);
 
 /**
  * Reads origin's branches and the open PRs and returns { evaluated, lines, summary, counts, reason }. Never throws. Report only unless `deleteMerged`.
@@ -177,15 +204,16 @@ export const BRANCH_CALL_MS = 60_000;
  * call is limited to the time left and nothing starts after it. Each line goes to `onLine` as it is judged; a partial report returns `cursor`,
  * and `resumeAfter` starts the next one after it (by name, wrapping).
  */
-export async function remoteBranchPass({ gitFn = (args, o) => runCommand('git', args, o), ghFn = (args, o) => runCommand('gh', args, o), repoSlug, fetch = true, deleteMerged = false, now = new Date(), deadline = null, resumeAfter = null, onLine = () => {}, clock = Date.now, branchCallMs = BRANCH_CALL_MS } = {}) {
-  const fail = (reason) => ({ evaluated: false, lines: [], summary: `remote branches: could not evaluate (${reason}); nothing listed as merged`, counts: null, reason });
+export async function remoteBranchPass({ gitFn = (args, o) => runCommand('git', args, o), ghFn = (args, o) => runCommand('gh', args, o), repoSlug, fetch = true, deleteMerged = false, now = new Date(), deadline = null, resumeAfter = null, onLine = () => {}, clock = Date.now, branchCallMs = BRANCH_CALL_MS, minCallMs = MIN_CALL_MS } = {}) {
+  // `err.unconfirmed`: a killed command may still be running, which the operator has to hear about.
+  const fail = (reason, err) => ({ evaluated: false, lines: err?.unconfirmed ? [`WARN remote-branch: ${firstLine(err)}`] : [], summary: `remote branches: could not evaluate (${reason}); nothing listed as merged`, counts: null, reason });
   const expired = () => deadline !== null && clock() >= deadline;
   if (expired()) return { ...fail('no time left'), partial: true, cursor: resumeAfter, summary: 'remote branches: partial: no time left to start the report' };
   // Every external call goes through here: limited to the time left (and to `cap`), refused once the deadline has passed.
   const bounded = async (fn, args, cap = null) => {
     if (deadline === null) return fn(args, {});
     const left = deadline - clock();
-    if (left <= 0) throw Object.assign(new Error('no time left'), { timedOut: true, byDeadline: true });
+    if (left <= 0 || left < minCallMs) throw Object.assign(new Error('no time left'), { timedOut: true, byDeadline: true });
     const timeoutMs = cap === null ? left : Math.min(cap, left);
     try { return await fn(args, { timeoutMs }); } catch (err) {
       if (err?.timedOut) err.byDeadline = timeoutMs >= left;
@@ -193,7 +221,6 @@ export async function remoteBranchPass({ gitFn = (args, o) => runCommand('git', 
     }
   };
   const run = (args, cap) => bounded(gitFn, args, cap);
-  const firstLine = (err) => String(err?.message ?? err).split('\n')[0].slice(0, 120);
   let slug = repoSlug;
   try {
     if (!slug) slug = repoSlugOf(await run(['remote', 'get-url', 'origin']));
@@ -201,13 +228,13 @@ export async function remoteBranchPass({ gitFn = (args, o) => runCommand('git', 
     if (fetch) await run(['fetch', '--prune', '--quiet', 'origin']);
     await run(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main']);
   } catch (err) {
-    return fail(`git: ${firstLine(err)}`);
+    return fail(`git: ${firstLine(err)}`, err);
   }
   let branches;
   try {
     branches = parseRemoteBranches(await run(['for-each-ref', '--format=%(refname)%09%(objectname)%09%(committerdate:iso-strict)', 'refs/remotes/origin']));
   } catch (err) {
-    return fail(`branch list: ${firstLine(err)}`);
+    return fail(`branch list: ${firstLine(err)}`, err);
   }
   const readOpen = async () => {
     const set = new Set();
@@ -221,7 +248,7 @@ export async function remoteBranchPass({ gitFn = (args, o) => runCommand('git', 
   };
   let open;
   try { open = await readOpen(); } catch (err) {
-    return fail(`open PR list: ${firstLine(err)}`);
+    return fail(`open PR list: ${firstLine(err)}`, err);
   }
   const judged = [];
   const judge = async (b) => {
@@ -240,16 +267,20 @@ export async function remoteBranchPass({ gitFn = (args, o) => runCommand('git', 
   const emit = (line) => { lines.push(line); onLine(line); };
   let partial = false;
   let judgedLast = null;
+  let notJudged = 0;
   for (const b of ordered) {
     if (protectedReason(b.name, open)) { counts.protected++; continue; }
     if (expired()) { partial = true; break; }
     let m;
     try { m = await judge(b); } catch (err) {
-      if (err?.timedOut && err.byDeadline) { partial = true; break; }
+      if (err?.timedOut && err.byDeadline && !err.unconfirmed) { partial = true; break; }
       if (!err?.timedOut) return fail(`merge state: ${firstLine(err)}`);
-      // One branch over its own limit: said, not listed as anything, and passed so the next run does not stall on it.
-      judgedLast = b.name;
-      emit(`WARN remote-branch: not judged, git timed out: ${b.name} tip=${b.sha.slice(0, 9)}`);
+      // Not judged: said as a WARN, counted in the summary and listed as nothing. A branch over its OWN limit is passed, so the next run does
+      // not stall on it; one that only ran out of the run's time is not. An unverified end also stops the report: nothing more is started.
+      notJudged++;
+      if (!err.byDeadline) judgedLast = b.name;
+      emit(`WARN remote-branch: not judged: ${b.name} tip=${b.sha.slice(0, 9)} (${firstLine(err)})`);
+      if (err.unconfirmed) { partial = true; break; }
       continue;
     }
     countState(counts, m);
@@ -281,8 +312,9 @@ export async function remoteBranchPass({ gitFn = (args, o) => runCommand('git', 
     deleteNote = `; ${deleted} deleted`;
   }
   const cursor = partial ? (judgedLast ?? resumeAfter) : null;
+  const missed = notJudged ? `incomplete: ${notJudged} not judged (git timed out); ` : '';
   const note = partial ? `partial: ${counts.withoutPr} of ${total} judged this run, the next run starts after ${cursor ?? 'the beginning'}; ` : '';
-  const summary = summaryOf(counts).replace(' (report only, nothing deleted)', '').replace('remote branches: ', `remote branches: ${note}`)
+  const summary = summaryOf(counts).replace(' (report only, nothing deleted)', '').replace('remote branches: ', `remote branches: ${missed}${note}`)
     + `; ${candidates.length} delete candidate${candidates.length === 1 ? '' : 's'}${deleteNote}`;
-  return { evaluated: true, lines, summary, counts: { ...counts, candidates: candidates.length, deleted }, partial, cursor };
+  return { evaluated: true, lines, summary, counts: { ...counts, ...(notJudged ? { notJudged } : {}), candidates: candidates.length, deleted }, partial, cursor };
 }

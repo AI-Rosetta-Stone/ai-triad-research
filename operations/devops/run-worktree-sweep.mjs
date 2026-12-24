@@ -272,11 +272,13 @@ export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git
   // 3b. The remote-branch pass (t/718, report only). A crash in it must never fail the sweep. Its lines are written as they are judged, and a
   // partial report leaves a cursor for the next run.
   let remote = null;
+  const remoteWarnings = [];
   if (remotePass) {
     const cursorPath = logPath ? path.join(path.dirname(logPath), REMOTE_CURSOR_FILE) : null;
     const written = new Set();
-    // A line the log did not take is printed instead (the wrapper captures stdout), and the cursor then stays where it was.
-    const keep = (l) => { written.add(l); record(l); if (!logPath) console.log(l); };
+    // A line the log did not take is printed instead (the wrapper captures stdout), and the cursor then stays where it was. A WARN is always
+    // printed: the wrapper finds warnings in what it captures, not in the log file.
+    const keep = (l) => { written.add(l); record(l); if (/^WARN /.test(l)) remoteWarnings.push(l); if (!logPath || /^WARN /.test(l)) console.log(l); };
     try {
       remote = await remotePass({ deadline, resumeAfter: readCursor(cursorPath), onLine: keep });
     } catch (err) {
@@ -290,7 +292,7 @@ export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git
   }
 
   // 4. The last line: the whole result.
-  console.log(JSON.stringify({ ...result, remoteBranches: remote ? { evaluated: remote.evaluated, ...(remote.partial ? { partial: true } : {}), ...(remote.counts ?? {}) } : null }));
+  console.log(JSON.stringify({ ...result, warnings: [...s.warnings, ...remoteWarnings], remoteBranches: remote ? { evaluated: remote.evaluated, ...(remote.partial ? { partial: true } : {}), ...(remote.counts ?? {}) } : null }));
   return 0;
 }
 

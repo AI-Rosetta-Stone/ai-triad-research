@@ -360,7 +360,7 @@ const logOf = (dir) => path.join(dir, 'worktree-sweep', `${NOW.toISOString().sli
 const NOW = new Date('2026-12-24T09:30:00Z');
 
 /** The real runner and the real report, with `leftMs` to go before the report's deadline. */
-async function boundedRun(world, { leftMs, branchCallMs, hook = () => {} }) {
+async function boundedRun(world, { leftMs, branchCallMs, kill, hook = () => {} }) {
   const logs = [];
   const restore = [mock.method(console, 'log', (l) => logs.push(String(l))), mock.method(console, 'error', () => {}), mock.method(console, 'warn', () => {})];
   const started = Date.now();
@@ -371,7 +371,7 @@ async function boundedRun(world, { leftMs, branchCallMs, hook = () => {} }) {
       sweep: () => ({ status: 0, stdout: `${DONE_LINE}\n`, stderr: '' }),
       // the runner's own formula, run backwards: a budget of 10 s is a stage of 310 s, whose report deadline is 220 s after its start
       env: { SWEEP_BUDGET_SECONDS: '10' }, clock: () => Date.now() - 220_000 + leftMs,
-      remotePass: (o) => remoteBranchPass({ ...o, gitFn: (args, opts) => { hook(args); return world.external(args, opts); }, ghFn: (args, opts) => world.external(['gh', ...args], opts), repoSlug: 'o/r', fetch: true, branchCallMs }),
+      remotePass: (o) => remoteBranchPass({ ...o, gitFn: (args, opts) => { hook(args); return world.external(args, kill ? { ...opts, kill, closeWaitMs: 1000 } : opts); }, ghFn: (args, opts) => world.external(['gh', ...args], opts), repoSlug: 'o/r', fetch: true, branchCallMs }),
     });
   } finally { restore.forEach((m) => m.mock.restore()); }
   const cursorFile = path.join(world.dir, 'worktree-sweep', 'remote-cursor.json');
@@ -411,9 +411,60 @@ test('t/2986 real processes: a hung git is killed with its child at the deadline
 test('t/2986 real processes: one branch over its own limit is said and passed, not stalled on', async () => {
   const world = stubWorld({ hang: 'feat/x-b' });
   const r = await boundedRun(world, { leftMs: 60_000, branchCallMs: 1500 });
-  assert.match(readFileSync(logOf(world.dir), 'utf8'), /WARN remote-branch: not judged, git timed out: feat\/x-b/);
+  assert.match(readFileSync(logOf(world.dir), 'utf8'), /WARN remote-branch: not judged: feat\/x-b .*timed out/);
   assert.equal(recorded(world.dir).length, BRANCHES.length - 1);
   assert.equal(r.cursor, null);
+  // the run is not reported as whole, and the wrapper sees the warning in what it captures (its own test for a WARN line)
+  assert.match(r.logs.join('\n'), /remote branches: incomplete: 1 not judged \(git timed out\); 5 without a PR/);
+  assert.equal(r.logs.filter((l) => /^(\S+: WARN\b|WARN\b)/.test(l) && l.includes('feat/x-b')).length, 1);
+  assert.equal(r.result.remoteBranches.notJudged, 1);
+  assert.equal(r.result.warnings.length, 1);
+});
+
+// A kill is claimed only when it happened (review 6494871405). `orphan`: the command exits and leaves a child holding its pipes.
+for (const [name, orphan, kill] of [
+  ['the tree kill fails and a child survives', false, (child) => { child.kill('SIGKILL'); return false; }],
+  ['the command already exited and left a child holding its pipes', true, undefined],
+]) {
+  test(`t/2986 real processes: ${name}`, async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'rws-orphan-'));
+    const pidFile = path.join(dir, 'pid');
+    const script = path.join(dir, 'parent.mjs');
+    writeFileSync(script, `
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: ['ignore', 'inherit', 'inherit'], detached: true });
+writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));
+child.unref();
+${orphan ? 'process.exit(0);' : 'setInterval(() => {}, 1000);'}
+`);
+    const warn = mock.method(console, 'warn', () => {});
+    let error;
+    try { await runCommand(process.execPath, [script], { timeoutMs: 2000, closeWaitMs: 1000, ...(kill ? { kill } : {}) }); } catch (err) { error = err; } finally { warn.mock.restore(); }
+    const pid = Number(readFileSync(pidFile, 'utf8'));
+    await new Promise((done) => setTimeout(done, 300));
+    const survived = alive(pid);
+    try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+    assert.equal(error.timedOut, true);
+    // Whatever the platform managed, the claim matches what happened.
+    if (survived) assert.equal(error.unconfirmed, true);
+    if (!error.unconfirmed) assert.equal(survived, false);
+    if (process.platform === 'win32' || kill) assert.match(error.message, /NOT verified/);
+  });
+}
+
+test('t/2986 real processes: an unverified kill stops the report, warns the wrapper and starts nothing more', async () => {
+  const world = stubWorld({ hang: 'feat/x-b' });
+  const survivor = (child) => { child.kill('SIGKILL'); return false; };
+  const r = await boundedRun(world, { leftMs: 60_000, branchCallMs: 1500, kill: survivor });
+  const callsAtEnd = world.calls().length;
+  for (const pid of world.pids()) { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
+  assert.equal(r.code, 0);
+  assert.ok(r.logs.some((l) => /^WARN remote-branch: not judged: feat\/x-b .*NOT verified/.test(l)));
+  assert.equal(r.result.remoteBranches.partial, true);
+  assert.equal(r.cursor, 'feat/x-b');   // over its own limit, so passed
+  assert.equal(world.calls().filter((c) => c === 'cherry').length, 2);
+  assert.equal(world.calls().length, callsAtEnd);
 });
 
 test('t/2986 real processes: a hung fetch, and a hung PR list, end by the deadline as could not evaluate', async () => {
@@ -449,4 +500,22 @@ test('t/2986: a log that stops taking writes mid-report prints the remaining lin
   rmSync(logOf(world.dir), { recursive: true });
   await boundedRun(world, { leftMs: 60_000 });
   assert.equal(recorded(world.dir)[0], BRANCHES[BRANCHES.indexOf(before) + 1]);
+});
+
+test('t/2986: an unverified kill AT the deadline warns and does not move past that branch', async () => {
+  const lines = [];
+  const unverified = () => { throw Object.assign(new Error('timed out after 5 s, the end of its processes was NOT verified: git cherry'), { timedOut: true, unconfirmed: true }); };
+  const r = await remoteBranchPass({
+    gitFn: (args) => {
+      if (args[0] === 'for-each-ref') return BRANCHES.map((n) => `refs/remotes/origin/${n}\t${n.at(-1).repeat(40)}\t2026-12-01T00:00:00Z`).join('\n');
+      if (args[0] === 'cherry' && args[2] === 'b'.repeat(40)) return unverified();
+      if (args[0] === 'merge-base') throw Object.assign(new Error('no'), { status: 1 });
+      return args[0] === 'cherry' ? '+ 1' : '';
+    },
+    ghFn: () => '', repoSlug: 'o/r', fetch: false, deadline: 5000, clock: () => 0, branchCallMs: 60_000, onLine: (l) => lines.push(l),
+  });
+  assert.equal(r.partial, true);
+  assert.equal(r.cursor, 'feat/x-a');
+  assert.match(lines.at(-1), /^WARN remote-branch: not judged: feat\/x-b .*NOT verified/);
+  assert.equal(r.counts.notJudged, 1);
 });
