@@ -115,6 +115,7 @@ function Get-IngestionPriority {
             }
             catch { continue }
 
+            if (-not $Conflict.PSObject.Properties['instances']) { continue }
             $Instances = @($Conflict.instances)
             if ($Instances.Count -lt 2) { continue }
 
