@@ -44,6 +44,15 @@ Describe 'Invoke-BatchSummary budget accounting (t/3175)' -Tag 'ingestion','cost
         }
     }
 
+    It 'prorates the high estimate across planned calls before applying actual call count' {
+        $plan = [pscustomobject]@{ CostUsdHigh = 0.195; Calls = 5 }
+        $result = [pscustomobject]@{ total_api_calls = 5 }
+        $cost = & (Get-Module AITriad) { param($P, $R)
+            Get-TopicCallCost -Model 'test-model' -Result $R -Plan $P -PriceTable @{}
+        } $plan $result
+        $cost | Should -Be 0.195
+    }
+
     It 'records actual API calls and releases the stage lock' {
         Invoke-BatchSummary -ForceAll -Model 'gemini-3.6-flash' 6>$null
         $stage = (Get-RSTopicFlow -Path $script:Root)['stages']['6']

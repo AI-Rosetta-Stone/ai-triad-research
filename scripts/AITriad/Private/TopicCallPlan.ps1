@@ -171,8 +171,11 @@ function Get-TopicCallCost {
     if ($null -eq $Result -or -not $Result.PSObject.Properties['Usage'] -or $null -eq $Result.Usage) {
         if ($null -ne $Plan) {
             $callCount = Get-TopicCallCount -Result $Result
-            Write-Warning "Topic budget: no provider usage was returned; charging the plan's high estimate of $($Plan.CostUsdHigh) USD per call for $callCount call(s), not a flat fallback."
-            return [double]($Plan.CostUsdHigh * $callCount)
+            $plannedCalls = if ($Plan.PSObject.Properties['Calls']) { [int]$Plan.Calls } else { 1 }
+            if ($plannedCalls -lt 1) { $plannedCalls = 1 }
+            $highPerCall = [double]$Plan.CostUsdHigh / $plannedCalls
+            Write-Warning "Topic budget: no provider usage was returned; charging the plan's per-call high estimate of $highPerCall USD for $callCount call(s)."
+            return [double]($highPerCall * $callCount)
         }
         Write-Warning 'Topic budget: no provider usage was returned and no plan was supplied; charging the 0.001 USD fallback.'
         return 0.001
