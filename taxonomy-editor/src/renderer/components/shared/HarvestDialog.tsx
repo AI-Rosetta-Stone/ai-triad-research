@@ -161,8 +161,7 @@ async function applyConceptItem(
   debateId: string,
 ): Promise<ApplyResult> {
   if (!item.checked || !item.suggestedLabel) {
-    const status = item.checked ? 'rejected' : 'rejected';
-    return { manifest: { type: 'concept', action: 'queued', id: item.id, status }, success: false };
+    return { manifest: { type: 'concept', action: 'queued', id: item.id, status: 'rejected' }, success: false };
   }
   try {
     await api.harvestQueueConcept({
@@ -223,12 +222,12 @@ interface ApplySets {
   modifications: TaxonomyModification[];
 }
 
-/** Applies every item, one at a time, in a fixed order; unchecked items come back rejected. */
+/** Applies the chosen items, one at a time, in a fixed order. An item nobody ticked was not judged: it is neither recorded nor counted (t/3166). */
 async function applyAllItems(sets: ApplySets, debateId: string): Promise<{ manifest: HarvestManifestItem[]; successes: boolean[] }> {
   const manifest: HarvestManifestItem[] = [];
   const successes: boolean[] = [];
-  const applyEach = async <T,>(items: T[], apply: (item: T, debateId: string) => Promise<ApplyResult>) => {
-    for (const item of items) {
+  const applyEach = async <T extends { checked: boolean }>(items: T[], apply: (item: T, debateId: string) => Promise<ApplyResult>) => {
+    for (const item of items.filter(i => i.checked)) {
       const r = await apply(item, debateId);
       manifest.push(r.manifest);
       successes.push(r.success);

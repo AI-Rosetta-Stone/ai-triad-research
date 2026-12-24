@@ -661,7 +661,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
       expect(await screen.findByText(/^Applied 1 items\.$/)).toBeInTheDocument();
     });
 
-    it('API failures are recorded per item and counted as failed; unchecked items count as failed too', async () => {
+    it('API failures are recorded per item and counted as failed; unchecked items are not recorded', async () => {
       api.harvestCreateConflict.mockRejectedValue(new Error('c fail'));
       api.harvestUpdateSteelman.mockRejectedValue(new Error('s fail'));
       api.harvestAddVerdict.mockRejectedValue(new Error('v fail'));
@@ -673,7 +673,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
         concepts: [concept('k1', { suggestedLabel: 'K' }), concept('k2', { suggestedLabel: '', checked: false })],
       });
       await applyAll();
-      await waitFor(() => expect(document.querySelector('.harvest-result-summary')?.textContent ?? document.body.textContent).toBe('Applied 0 items, 7 failed.'));
+      await waitFor(() => expect(document.querySelector('.harvest-result-summary')?.textContent ?? document.body.textContent).toBe('Applied 0 items, 4 failed.'));
       const msgs = h.record.mock.calls.map(c => c[0].message);
       expect(msgs).toEqual(expect.arrayContaining([
         expect.stringMatching(/^Failed to create conflict conflict-l1-l-l-debate-1/),
@@ -683,10 +683,8 @@ describe('HarvestDialog characterization (t/1587)', () => {
       ]));
       expect(h.record).toHaveBeenCalledWith(expect.objectContaining({ message: 'harvest.complete', level: 'warn' }));
       const items = api.harvestSaveManifest.mock.calls[0][0].items;
-      expect(items.map((i: { status: string }) => i.status)).toEqual(Array(7).fill('rejected'));
-      expect(items[1]).toEqual({ type: 'conflict', action: 'created', id: 'c2', status: 'rejected' });
-      expect(items[2]).toEqual({ type: 'steelman', action: 'updated', id: 'saf-b-1', status: 'rejected' });
-      expect(items[6]).toEqual({ type: 'concept', action: 'queued', id: 'k2', status: 'rejected' });
+      expect(items.map((i: { status: string }) => i.status)).toEqual(Array(4).fill('rejected'));
+      expect(items.map((i: { id: string }) => i.id)).not.toEqual(expect.arrayContaining(['c2', 'k2'])); // never ticked, never judged (t/3166)
     });
 
     it('modification: only refine_description with a change is applied; first POV holding the node; unknown node still counts as applied', async () => {

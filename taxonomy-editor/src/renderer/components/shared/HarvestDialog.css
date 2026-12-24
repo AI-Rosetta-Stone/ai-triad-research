@@ -162,3 +162,18 @@
 .harvest-dialog .dialog-actions {
   flex-wrap: wrap;
 }
+
+/* t/3166: the count and Apply stay in view while the list scrolls. */
+.harvest-dialog .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 0;
+  background: var(--bg-primary);
+  border-top: 1px solid var(--border-color);
+}
+.harvest-proposal-edit label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+}
