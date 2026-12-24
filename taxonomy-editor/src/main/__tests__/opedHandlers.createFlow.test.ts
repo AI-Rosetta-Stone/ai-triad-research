@@ -333,7 +333,7 @@ describe('create-oped-set from a web link in a packed build without the shim (t/
     try {
       const err = await caught(handler('create-oped-set')({ sender: makeSender().sender }, { topic: '', url: 'https://e.x/a', params, voices: ['accelerationist'] }));
       expect(err.problem).toContain("can't read web links");
-      expect(err.nextSteps[0]).toContain('choose it as the document');
+      expect(err.nextSteps[0]).toContain('add it under Document');
       expect(mockFetchBinary).not.toHaveBeenCalled();
       expect(mockSpawn).not.toHaveBeenCalled();
     } finally {

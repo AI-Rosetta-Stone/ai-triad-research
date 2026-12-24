@@ -2513,6 +2513,11 @@ jobs:
             --check lib/extraction/packed-extract-check.cjs \
             --fixtures lib/extraction/packed-fixtures
 
+      # t/3153: an installed copy has no checkout around it. The script copies the build outside this
+      # one before it starts it. Exit 1 (fail) and exit 2 (no verdict) both fail the job.
+      - name: Packed window check (the installed app draws its page)
+        run: xvfb-run -a node taxonomy-editor/scripts/packed-window-check.mjs --unpacked taxonomy-editor/release/linux-unpacked
+
   # ── lib lint + typecheck: ESLint + tsc for the shared lib ──
   # lib is NOT a test-electron matrix app, so its `eslint .` runs nowhere else in
   # CI — without this job t/1685's max-lines gate is local-only (t/1692). Plain

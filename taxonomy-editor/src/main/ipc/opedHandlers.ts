@@ -434,7 +434,7 @@ function assertUrlSourceSupported(): void {
     goal: 'Write an opinion piece from a web link',
     problem: "This installed copy of the app can't read web links: the part that converts the page isn't included in it",
     location: 'opedHandlers → assertUrlSourceSupported',
-    nextSteps: ['Save the page as a PDF and choose it as the document', 'Or write the opinion piece from a topic'],
+    nextSteps: ['Save the page as a PDF, then add it under Document.', 'Or write the op-ed from a topic.'],
   });
 }
 
