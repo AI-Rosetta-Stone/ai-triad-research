@@ -1,0 +1,315 @@
+# Tag: unit (t/3271, platform separation phase 3 A)
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+#Requires -Module Pester
+
+<#
+.SYNOPSIS
+    The checks, readers and writers a person needs while building a topic use the ACTIVE topic's camps and files (t/3271).
+.DESCRIPTION
+    Every case runs on the same small world under three topics: the built-in AI topic; fixture pack-a (tidal-power), whose Steward camp keeps its taxonomy in
+    steward-camp.json; and pack-a with its third camp in skeptic.json, the name AI uses too, as a topic built from the camp template can have. The faults and the
+    data under test sit in the second camp. The AI cases passed on the code before t/3271.
+#>
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
+    Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
+    $script:Fixtures = Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__'
+    $script:Utf8 = [System.Text.UTF8Encoding]::new($false)
+
+    function script:Write-FixtureJson([string]$Path, $Object) {
+        [void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $Path))
+        [System.IO.File]::WriteAllText($Path, ($Object | ConvertTo-Json -Depth 20), $script:Utf8)
+    }
+    function script:Read-Nodes([string]$File) { @((Get-Content -Raw -LiteralPath (Join-Path $script:Tax $File) | ConvertFrom-Json).nodes) }
+
+    # Writes a clean, fully linked world for one topic and points the module at it. $script:K = camp keys, $script:F = camp files, $script:N = each camp's node id.
+    # -Edit changes the second camp's node (and may change the situation) before the files are written.
+    function script:Enter-World([string]$World, [scriptblock]$Edit) {
+        $Pack = $World -ne 'AI topic'
+        $third = if ($World -eq 'pack-a') { 'witness' } else { 'skeptic' }
+        $script:K = if ($Pack) { 'builder', 'steward', $third } else { 'accelerationist', 'safetyist', $third }
+        $script:F = if ($Pack) { 'builder.json', 'steward-camp.json', "$third.json" } else { 'accelerationist.json', 'safetyist.json', "$third.json" }
+        $script:N = @(if ($Pack) { 'bld', 'stw', 'wit' } else { 'acc', 'saf', 'skp' }) | ForEach-Object { "$_-beliefs-001" }
+        $script:Root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $script:Tax = Join-Path $script:Root 'taxonomy' 'Origin'
+        foreach ($d in 'taxonomy/Origin', 'summaries', 'sources') { [void][System.IO.Directory]::CreateDirectory((Join-Path $script:Root $d)) }
+        $manifest = if ($Pack) { Join-Path $script:Fixtures 'two-pack' 'pack-a' 'topic.json' } else { Join-Path $script:Fixtures 'ai-pack-topic.json' }
+        $topic = Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json -AsHashtable
+        $topic['topic']['taxonomyDir'] = 'taxonomy/Origin'
+        $topic['camps'][2]['key'] = $third
+        $topic['camps'][2]['taxonomyFile'] = "$third.json"
+        script:Write-FixtureJson (Join-Path $script:Root 'topic.json') $topic
+
+        $nodes = foreach ($id in $script:N) {
+            [ordered]@{ id = $id; category = 'Beliefs'; label = "Label $id"; description = "About $id."; parent_id = $null; children = @(); situation_refs = @('sit-001')
+                graph_attributes = [ordered]@{ policy_actions = @([ordered]@{ policy_id = 'pol-001'; action = 'Act'; framing = "f $id" }) } }
+        }
+        $sit = [ordered]@{ id = 'sit-001'; label = 'A situation'; description = 'About sit-001.'; linked_nodes = @($script:N) }
+        if ($Edit) { & $Edit $nodes[1] $sit }
+        for ($i = 0; $i -lt 3; $i++) { script:Write-FixtureJson (Join-Path $script:Tax $script:F[$i]) ([ordered]@{ pov = $script:K[$i]; last_modified = '2026-01-01'; nodes = @($nodes[$i]) }) }
+        script:Write-FixtureJson (Join-Path $script:Tax 'situations.json') ([ordered]@{ last_modified = '2026-01-01'; nodes = @($sit) })
+        script:Write-FixtureJson (Join-Path $script:Tax 'policy_actions.json') ([ordered]@{ policies = @([ordered]@{ id = 'pol-001'; action = 'Act'; source_povs = $script:K; member_count = 3 }) })
+        script:Write-FixtureJson (Join-Path $script:Tax 'edges.json') ([ordered]@{ _schema_version = '1.0.0'; last_modified = '2026-01-01'; edges = @([ordered]@{ source = $script:N[0]; target = $script:N[1]; type = 'SUPPORTS'; status = 'approved' }, [ordered]@{ source = $script:N[2]; target = 'sit-001'; type = 'SUPPORTS'; status = 'approved' }) })
+
+        $env:AI_TRIAD_DATA_ROOT = $script:Root
+        $env:AI_TRIAD_SOURCES_ROOT = Join-Path $script:Root 'sources'
+        script:Reset-ModuleState
+        Mock Assert-DataWriteAllowed -ModuleName AITriad { }
+        Mock Assert-CleanDataTree -ModuleName AITriad { }
+    }
+    # Points the active data root at a world of a DIFFERENT topic, so -RepoRoot works only if the command reads the topic of the root it was given.
+    function script:Use-OtherDataRoot([string]$World) {
+        $keep = $script:K, $script:F, $script:N, $script:Root, $script:Tax
+        script:Enter-World -World $(if ($World -eq 'AI topic') { 'pack-a' } else { 'AI topic' })
+        $script:K, $script:F, $script:N, $script:Root, $script:Tax = $keep
+    }
+    function script:Reset-ModuleState {
+        InModuleScope AITriad {
+            $script:TopicManifestReadCache = @{}; $script:TopicReadPending.Clear()
+            $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
+            $script:TaxonomyData = @{}; $script:TaxonomyCacheLastCheck = $null; $script:TaxonomySupersession = $null
+            $script:OrganizationsCache = $null; $script:OrganizationsCachePath = $null
+        }
+    }
+    function script:Write-Orgs([object[]]$Alignments) {
+        $n = 0
+        $orgs = foreach ($a in $Alignments) { $n++; [ordered]@{ id = "org-00$n"; name = "Org $n"; short_name = "O$n"; type = 'academic'; pov_alignment = $a } }
+        script:Write-FixtureJson (Join-Path $script:Tax 'organizations.json') ([ordered]@{ org_count = $n; organizations = @($orgs) })
+    }
+    # File name -> text, for "nothing was written" checks.
+    function script:Get-TaxText { $h = @{}; Get-ChildItem -LiteralPath $script:Tax -File | ForEach-Object { $h[$_.Name] = [System.IO.File]::ReadAllText($_.FullName) }; $h }
+}
+
+AfterAll {
+    InModuleScope AITriad { $script:TopicManifestReadCache = @{}; $script:TaxonomyData = @{}; $script:TaxonomyCacheLastCheck = $null; $script:OrganizationsCache = $null }
+    Exit-IsolatedDataRoot
+}
+
+Describe 'Topic tools use the active topic''s camps: <World>' -Tag 'unit' -ForEach @(@{ World = 'AI topic' }, @{ World = 'pack-a' }, @{ World = 'pack-a with skeptic.json' }) {
+
+    Context 'Test-TaxonomyIntegrity' {
+        It 'reads every camp file: a clean topic has 4 nodes and no reference or policy-count issue' {
+            script:Enter-World -World $World
+            $r = Test-TaxonomyIntegrity -PassThru 6>$null
+            $r.Nodes | Should -Be 4
+            @($r.Details.Check | Where-Object { $_ -match 'Dangling|Edge|Reciprocity|MemberCount|Orphaned|PolicyRef' }) | Should -BeNullOrEmpty
+        }
+        It 'finds a dangling child, parent and situation reference in the second camp' {
+            script:Enter-World -World $World -Edit { param($n) $n.children = @('gone-1'); $n.parent_id = 'gone-2'; $n.situation_refs = @('sit-001', 'sit-999') }
+            $r = Test-TaxonomyIntegrity -PassThru 6>$null
+            $d = @($r.Details | Where-Object Check -In 'DanglingChild', 'DanglingParent', 'DanglingSitRef')
+            $d.Check | Should -Be @('DanglingChild', 'DanglingParent', 'DanglingSitRef')
+            foreach ($x in $d) { $x.Count | Should -Be 1; $x.Detail | Should -Match ([regex]::Escape($script:N[1])) }
+        }
+        It 'finds a one-sided situation link of the second camp' {
+            script:Enter-World -World $World -Edit { param($n) $n.situation_refs = @() }
+            $r = Test-TaxonomyIntegrity -PassThru 6>$null
+            $x = @($r.Details | Where-Object Check -EQ 'SituationReciprocity')
+            $x.Count | Should -Be 1
+            $x[0].Count | Should -Be 1
+        }
+        It '-Repair removes only the dangling reference and keeps every valid link and edge' {
+            script:Enter-World -World $World -Edit { param($n) $n.children = @('gone-1') }
+            $before = script:Get-TaxText
+            Test-TaxonomyIntegrity -Repair 6>$null 3>$null
+            $after = script:Get-TaxText
+            @((script:Read-Nodes 'situations.json')[0].linked_nodes) | Should -Be $script:N
+            @((script:Read-Nodes $script:F[1])[0].children) | Should -BeNullOrEmpty
+            foreach ($f in 'situations.json', 'edges.json', $script:F[0], $script:F[2]) { $after[$f] | Should -BeExactly $before[$f] -Because "$f had nothing to repair" }
+        }
+    }
+
+    Context 'Test-DepEmbeddingsFile' {
+        It 'counts the nodes of every loaded file of the topic (<Count> embeddings: stale is <Stale>)' -ForEach @(@{ Count = 3; Stale = $true }, @{ Count = 4; Stale = $false }) {
+            script:Enter-World -World $World
+            script:Write-FixtureJson (Join-Path $script:Tax 'embeddings.json') ([ordered]@{ node_count = $Count; nodes = @{} })
+            $ctx = InModuleScope AITriad -Parameters @{ Tax = $script:Tax; Files = @($script:F) + 'situations.json' } {
+                param($Tax, $Files)
+                foreach ($f in $Files) { $script:TaxonomyData[[System.IO.Path]::GetFileNameWithoutExtension($f)] = Get-Content -Raw -LiteralPath (Join-Path $Tax $f) | ConvertFrom-Json }
+                $c = @{ Passed = 0; Warned = 0; Failed = 0; Outdated = 0; Results = [System.Collections.Generic.List[object]]::new() }
+                Test-DepEmbeddingsFile -Ctx $c -IsTestMode $true 6>$null
+                $c
+            }
+            $ctx.Outdated | Should -Be ([int]$Stale)
+        }
+    }
+
+    Context 'Organizations' {
+        It 'Test-OrganizationIntegrity accepts the topic''s camps, checks their scores, and warns about any other name' {
+            script:Enter-World -World $World
+            script:Write-Orgs @([ordered]@{ $script:K[1] = [ordered]@{ score = 3.0; rationale = 'r' }; elsewhere = [ordered]@{ score = 0.1; rationale = 'r' } })
+            $issues = InModuleScope AITriad { @((Test-OrganizationIntegrity).Issues) }
+            @($issues.Field) | Should -Be @("pov_alignment.$($script:K[1]).score", 'pov_alignment.elsewhere')
+            $issues[1].Message | Should -BeExactly "Unknown POV 'elsewhere' (expected: $($script:K -join ', '))"
+        }
+        It 'Compare-OrganizationPositions gives one row per camp, in topic order, with its scores' {
+            script:Enter-World -World $World
+            script:Write-Orgs @([ordered]@{ $script:K[1] = [ordered]@{ score = 0.5; rationale = 'r' } }, [ordered]@{ $script:K[2] = [ordered]@{ score = -0.5; rationale = 'r' } })
+            $rows = @(Compare-OrganizationPositions -Id 'org-001', 'org-002')
+            $rows.POV | Should -Be $script:K
+            $rows[1].O1 | Should -Be 0.5
+            $rows[2].O2 | Should -Be -0.5
+            $rows[0].O1 | Should -BeNullOrEmpty
+        }
+        It 'Set-OrgAssessedAt re-dates an assessment whose second camp changed, and keeps the date of an unchanged one' {
+            script:Enter-World -World $World
+            $dates = InModuleScope AITriad -Parameters @{ Camp = $script:K[1] } {
+                param($Camp)
+                $mk = { param($Score, $At) $a = [ordered]@{ $Camp = [ordered]@{ score = $Score; rationale = 'r' } }; if ($At) { $a.assessed_at = $At }; [ordered]@{ pov_alignment = $a } | ConvertTo-Json -Depth 5 | ConvertFrom-Json }
+                foreach ($s in 0.5, 0.9) { (Set-OrgAssessedAt -Existing (& $mk 0.5 'before') -Incoming (& $mk $s $null)).pov_alignment.assessed_at }
+            }
+            $dates[0] | Should -Be 'before'
+            $dates[1] | Should -Match '^\d{4}-\d\d-\d\d$'
+        }
+    }
+
+    Context 'Readers' {
+        It 'Get-Summary counts and lists the key points of every camp' {
+            script:Enter-World -World $World
+            $povs = [ordered]@{}
+            for ($i = 0; $i -lt 3; $i++) { $povs[$script:K[$i]] = [ordered]@{ key_points = @(1..($i + 1) | ForEach-Object { [ordered]@{ stance = 'aligned'; category = 'Beliefs'; taxonomy_node_id = $script:N[$i]; point = "p$_" } }) } }
+            script:Write-FixtureJson (Join-Path $script:Root 'summaries' 'doc-1.json') ([ordered]@{ doc_id = 'doc-1'; generated_at = '2026-01-01'; ai_model = 'm'; pov_summaries = $povs })
+            $s = Get-Summary -Detailed
+            foreach ($i in 0..2) { $s.PointCounts[$script:K[$i]] | Should -Be ($i + 1) }
+            $s.PointCounts.Count | Should -Be 3
+            $s.KeyPoints.POV | Should -Be @($script:K[0], $script:K[1], $script:K[1], $script:K[2], $script:K[2], $script:K[2])
+        }
+        It 'Get-Policy -IncludeUsage lists the nodes of every camp' {
+            script:Enter-World -World $World
+            $u = (Get-Policy -Id 'pol-001' -IncludeUsage).Usage
+            $u.NodeId | Should -Be $script:N
+            $u.POV | Should -Be $script:K
+        }
+        It 'Find-GraphPath finds the path between two camps and names them' {
+            script:Enter-World -World $World
+            $p = Find-GraphPath -From $script:N[0] -To $script:N[1] 6>$null
+            $p.path_count | Should -Be 1
+            $p.paths[0].steps.pov | Should -Be @($script:K[0], $script:K[1])
+        }
+        It 'entity extraction matches the labels of every camp, and leaves a retired node out' {
+            script:Enter-World -World $World
+            $file = Join-Path $script:Tax $script:F[1]
+            $d = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
+            $d.nodes += @{ id = 'old-1'; label = 'Retired label'; superseded_by = $script:N[1] }
+            script:Write-FixtureJson $file $d
+            $ids = InModuleScope AITriad -Parameters @{ Tax = $script:Tax } { param($Tax) $ix = @{}; Add-TaxonomyLabelMatch -Index $ix -TaxDir $Tax; @($ix.Values | ForEach-Object { $_.Id }) }
+            @($ids | Sort-Object) | Should -Be @(@($script:N) + 'sit-001' | Sort-Object)
+        }
+    }
+
+    Context 'Writers' {
+        It 'Repair-SituationReciprocity adds the missing side of a link in the second camp (<Mode>)' -ForEach @(@{ Mode = 'data root' }, @{ Mode = '-RepoRoot' }) {
+            script:Enter-World -World $World -Edit { param($n) $n.situation_refs = @() }
+            $a = @{}
+            if ($Mode -eq '-RepoRoot') { $a.RepoRoot = $script:Root; script:Use-OtherDataRoot -World $World }
+            $null = Repair-SituationReciprocity @a -Confirm:$false 6>$null
+            @((script:Read-Nodes $script:F[1])[0].situation_refs) | Should -Be @('sit-001')
+        }
+        It 'Repair-SituationReciprocity adds a missing link to the situation' {
+            script:Enter-World -World $World -Edit { param($n, $s) $s.linked_nodes = @($s.linked_nodes | Where-Object { $_ -ne $n.id }) }
+            $null = Repair-SituationReciprocity -Confirm:$false 6>$null
+            @((script:Read-Nodes 'situations.json')[0].linked_nodes) | Should -Contain $script:N[1]
+        }
+        It 'Add-SituationEvidenceLink links a node of the second camp in both files (<Mode>)' -ForEach @(@{ Mode = 'data root' }, @{ Mode = '-RepoRoot' }) {
+            script:Enter-World -World $World -Edit { param($n, $s) $n.situation_refs = @(); $s.linked_nodes = @() }
+            $prop = Join-Path $script:Root 'proposal.json'
+            script:Write-FixtureJson $prop @(, [ordered]@{ situation_id = 'sit-001'; camp = $script:K[1]; node_id = $script:N[1]; score = 0.9; rank = 1 })
+            $a = @{}
+            if ($Mode -eq '-RepoRoot') { $a.RepoRoot = $script:Root; script:Use-OtherDataRoot -World $World }
+            $r = Add-SituationEvidenceLink @a -ProposalPath $prop -Confirm:$false 6>$null
+            $r.LinksAdded | Should -Be 1
+            $r.SkippedDangling | Should -Be 0
+            @((script:Read-Nodes $script:F[1])[0].situation_refs) | Should -Be @('sit-001')
+            @((script:Read-Nodes 'situations.json')[0].linked_nodes) | Should -Be @($script:N[1])
+        }
+    }
+}
+
+Describe 'An invalid topic.json: writers refuse, and write nothing' -Tag 'unit' {
+    It '<Name> refuses' -ForEach @(
+        @{ Name = 'Test-TaxonomyIntegrity -Repair'; Run = { Test-TaxonomyIntegrity -Repair 6>$null 3>$null } }
+        @{ Name = 'Repair-SituationReciprocity'; Run = { Repair-SituationReciprocity -Confirm:$false 6>$null 3>$null } }
+        @{ Name = 'Add-SituationEvidenceLink -Purge'; Run = { Add-SituationEvidenceLink -Purge -Confirm:$false 6>$null 3>$null } }
+        @{ Name = 'entity extraction''s label index'; Run = { InModuleScope AITriad -Parameters @{ Tax = $script:Tax } { param($Tax) Add-TaxonomyLabelMatch -Index @{} -TaxDir $Tax } } }
+        @{ Name = 'Set-OrgAssessedAt'; Run = { InModuleScope AITriad { $o = '{"pov_alignment":{"builder":{"score":1}}}'; Set-OrgAssessedAt -Existing ($o | ConvertFrom-Json) -Incoming ($o | ConvertFrom-Json) } } }
+    ) {
+        script:Enter-World -World 'pack-a' -Edit { param($n) $n.situation_refs = @(); $n.children = @('gone-1') }
+        [System.IO.File]::WriteAllText((Join-Path $script:Root 'topic.json'), '{ "packFormat": 1 }', $script:Utf8)
+        script:Reset-ModuleState
+        $before = script:Get-TaxText
+        $Run | Should -Throw '*topic.json*'
+        $after = script:Get-TaxText
+        foreach ($f in $before.Keys) { $after[$f] | Should -BeExactly $before[$f] }
+        $after.Count | Should -Be $before.Count
+    }
+}
+
+Describe 'A topic and its folder that do not agree: nothing is written (t/3271)' -Tag 'unit' {
+    It '-Repair refuses when a camp file topic.json names is missing' {
+        script:Enter-World -World 'pack-a' -Edit { param($n) $n.children = @('gone-1') }
+        Remove-Item -LiteralPath (Join-Path $script:Tax 'witness.json')
+        $before = script:Get-TaxText
+        { Test-TaxonomyIntegrity -Repair 6>$null 3>$null } | Should -Throw '*witness.json*'
+        $after = script:Get-TaxText
+        foreach ($f in $before.Keys) { $after[$f] | Should -BeExactly $before[$f] }
+    }
+    It '<Name> refuses when topic.json names another taxonomy folder' -ForEach @(
+        @{ Name = 'Test-TaxonomyIntegrity -Repair'; Run = { Test-TaxonomyIntegrity -Repair 6>$null 3>$null } }
+        @{ Name = 'Repair-SituationReciprocity'; Run = { Repair-SituationReciprocity -Confirm:$false 6>$null } }
+        @{ Name = 'Repair-SituationReciprocity -RepoRoot'; Run = { Repair-SituationReciprocity -RepoRoot $script:Root -Confirm:$false 6>$null } }
+        @{ Name = 'Add-SituationEvidenceLink'; Run = { Add-SituationEvidenceLink -Purge -Confirm:$false 6>$null } }
+    ) {
+        script:Enter-World -World 'pack-a' -Edit { param($n, $s) $n.situation_refs = @(); $n.children = @('gone-1'); $s.linked_nodes = @($n.id) }
+        $file = Join-Path $script:Root 'topic.json'
+        $topic = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
+        $topic['topic'].Remove('taxonomyDir')   # the schema's default: 'taxonomy'
+        script:Write-FixtureJson $file $topic
+        script:Reset-ModuleState
+        $before = script:Get-TaxText
+        $Run | Should -Throw '*is not the one topic.json names*'
+        $after = script:Get-TaxText
+        foreach ($f in $before.Keys) { $after[$f] | Should -BeExactly $before[$f] }
+    }
+    It 'the embeddings check does not report a pass when the topic cannot be read' {
+        script:Enter-World -World 'pack-a'
+        script:Write-FixtureJson (Join-Path $script:Tax 'embeddings.json') ([ordered]@{ node_count = 4; nodes = @{} })
+        Mock Get-TopicTaxonomyEntryMap -ModuleName AITriad { throw 'the topic schema is missing' }
+        { InModuleScope AITriad { Test-DepEmbeddingsFile -Ctx @{ Passed = 0; Results = [System.Collections.Generic.List[object]]::new() } -IsTestMode $true 6>$null } } | Should -Throw '*topic schema is missing*'
+    }
+}
+
+Describe 'The canonical writer accepts a topic''s own files only (t/3271)' -Tag 'unit' {
+    It 'writes <File>: <Ok>' -ForEach @(
+        @{ File = 'steward-camp.json'; Ok = $true }      # named by topic.json, not in the registry
+        @{ File = 'situations.json'; Ok = $true }
+        @{ File = 'other.json'; Ok = $false }            # in the same folder, named by nothing
+        @{ File = 'edges.json'; Ok = $false }            # the registry gives it another format
+        @{ File = 'sub/steward-camp.json'; Ok = $false } # the right name in the wrong folder
+    ) {
+        script:Enter-World -World 'pack-a'
+        $path = Join-Path $script:Tax $File
+        script:Write-FixtureJson $path ([ordered]@{ nodes = @() })
+        $before = [System.IO.File]::ReadAllText($path)
+        $write = { InModuleScope AITriad -Parameters @{ Path = $path } { param($Path) Write-PovTaxonomyFile -Path $Path -Data ([pscustomobject]@{ changed = 1 }) } }
+        if ($Ok) { & $write; [System.IO.File]::ReadAllText($path) | Should -BeExactly "{`n  `"changed`": 1`n}`n" }
+        else { $write | Should -Throw '*json-canonical*'; [System.IO.File]::ReadAllText($path) | Should -BeExactly $before }
+    }
+    It 'refuses a platform file even when topic.json names it (<File>)' -ForEach @(@{ File = 'entities.json' }, @{ File = 'Edges.json' }) {
+        script:Enter-World -World 'pack-a'
+        $manifest = Join-Path $script:Root 'topic.json'
+        $topic = Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json -AsHashtable
+        $topic['camps'][0]['taxonomyFile'] = $File
+        script:Write-FixtureJson $manifest $topic
+        script:Reset-ModuleState
+        $path = Join-Path $script:Tax $File
+        script:Write-FixtureJson $path ([ordered]@{ keep = 1 })
+        $before = [System.IO.File]::ReadAllText($path)
+        { InModuleScope AITriad -Parameters @{ Path = $path } { param($Path) Write-PovTaxonomyFile -Path $Path -Data ([pscustomobject]@{ changed = 1 }) } } | Should -Throw
+        [System.IO.File]::ReadAllText($path) | Should -BeExactly $before
+    }
+}

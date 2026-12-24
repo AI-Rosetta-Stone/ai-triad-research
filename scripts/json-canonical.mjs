@@ -4,13 +4,15 @@
 
 // Canonical JSON writer for the PowerShell write funnel (t/4356 PR C; TL t/4356#2, #4).
 //
-//   node scripts/json-canonical.mjs --in <json file> --out <target corpus file>
+//   node scripts/json-canonical.mjs --in <json file> --out <target corpus file> [--topic-file yes]
 //
 // Re-serializes <in> as JSON.stringify(obj, null, 2) + "\n" (UTF-8, no BOM, LF) and writes <out>
 // atomically. The format comes from lib/data-formats/file-writers.json (t/4353), the single
 // file-to-writer registry: <out> must match a registry key by path suffix and that entry's format must
 // be `pretty2-lf-nl`. Anything else is refused, so edges.json (edges-hybrid, Write-EdgesFile) and
 // embeddings.json (the Python producer's format) can never be reformatted through here.
+// The registry lists the AI corpus only. `--topic-file yes` is Write-PovTaxonomyFile's statement that a VALID topic.json
+// names <out> as a camp or situations file (t/3271): those have this same format. A registry entry still wins.
 //
 // Numbers are re-emitted by JavaScript itself, which is why this is Node and not ConvertTo-Json: PowerShell
 // can't match JavaScript's number formatting. Exit codes: 0 written, 2 usage, 3 no registry entry,
@@ -35,6 +37,7 @@ function parseArgs(argv) {
     if (!key?.startsWith('--') || value === undefined) fail(2, `usage: --in <json file> --out <target file> (got ${argv.join(' ')})`);
     args[key.slice(2)] = value;
   }
+  if (args['topic-file'] !== undefined && args['topic-file'] !== 'yes') fail(2, `--topic-file takes only 'yes' (got ${args['topic-file']})`);
   if (!args.in || !args.out) fail(2, 'usage: --in <json file> --out <target file>');
   return args;
 }
@@ -71,7 +74,8 @@ function main() {
     fail(3, `cannot read the format registry ${registryPath}: ${err.message}`);
   }
 
-  const found = findRegistryEntry(registry, path.resolve(args.out));
+  const found = findRegistryEntry(registry, path.resolve(args.out))
+    ?? (args['topic-file'] === 'yes' ? { key: path.basename(args.out), entry: { format: CANONICAL } } : null);
   if (!found) fail(3, `${args.out} has no entry in lib/data-formats/file-writers.json; add one (Shared Lib, T1) before writing it through the funnel`);
   if (found.entry.format !== CANONICAL) {
     fail(4, `${found.key} is format '${found.entry.format}', not '${CANONICAL}'; write it with its own writer (${(found.entry.writers ?? []).join('; ')})`);

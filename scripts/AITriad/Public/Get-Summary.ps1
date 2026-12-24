@@ -82,6 +82,7 @@ function Get-Summary {
         return
     }
 
+    $PovNames = (Get-TopicNodePrefixMap).CampKeys   # the active topic's camps (t/3271)
     $Results = [System.Collections.Generic.List[PSObject]]::new()
 
     foreach ($File in $SummaryFiles) {
@@ -109,7 +110,6 @@ function Get-Summary {
         }
 
         # Collect key_points and build counts
-        $PovNames    = @('accelerationist', 'safetyist', 'skeptic')
         $PointCounts = @{}
         $MatchedPoints = [System.Collections.Generic.List[PSObject]]::new()
 

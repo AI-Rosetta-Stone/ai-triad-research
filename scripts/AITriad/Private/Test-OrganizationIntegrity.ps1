@@ -47,7 +47,7 @@ function Test-OrganizationIntegrity {
     $store = Get-OrganizationsStore -Force -Path $Path
 
     $validTypes    = @('think_tank','advocacy','regulatory','academic','corporate','intergovernmental','civil_society','standards_body','research_lab')
-    $validPovs     = @('accelerationist','safetyist','skeptic')
+    $validPovs     = (Get-TopicNodePrefixMap).CampKeys   # the active topic's camps (t/3271)
     $validTopicStances  = @('advocate','opponent','researcher','neutral')
     $validPolicyStances = @('supports','opposes')
     $validStatuses = @('active','dissolved','merged')
@@ -65,7 +65,7 @@ function Test-OrganizationIntegrity {
     if ($ResolveRefs) {
         try {
             $tax = Get-TaxonomyDir
-            $sitPath = Join-Path $tax 'situations.json'
+            $sitPath = Join-Path $tax (Get-TopicPovFileMapForRead)['situations']
             $polPath = Join-Path $tax 'policy_actions.json'
             if (Test-Path $sitPath) {
                 $sitData = Get-Content -Raw -Path $sitPath -Encoding utf8 | ConvertFrom-Json
@@ -204,7 +204,7 @@ function Test-OrganizationIntegrity {
                 } elseif ($validSitIds -and -not $validSitIds.Contains($tref)) {
                     $iss = [OrganizationIntegrityIssue]::new()
                     $iss.OrgId = $id; $iss.Severity = 'error'; $iss.Field = 'topic_engagement.topic_ref'
-                    $iss.Message = "topic_ref '$tref' does not resolve to any record in situations.json"
+                    $iss.Message = "topic_ref '$tref' does not resolve to any record in $(Split-Path -Leaf $sitPath)"
                     $issues.Add($iss)
                 }
                 if ($t.PSObject.Properties['stance'] -and $validTopicStances -notcontains [string]$t.stance) {
