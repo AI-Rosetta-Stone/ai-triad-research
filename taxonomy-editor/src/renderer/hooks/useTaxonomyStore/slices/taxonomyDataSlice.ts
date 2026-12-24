@@ -587,11 +587,6 @@ function findPolicyPinData(id: string, state: SaveState): PinnedData | null {
 
 // ── Slice creator ──
 
-function policyActionForId(state: TaxonomyDataSlice, id: string): string {
-  const pol = keptPolicy(state.policyRegistry, id);
-  return pol?.action || '';
-}
-
 function situationLabelForId(state: TaxonomyDataSlice, id: string): string {
   const node = state.situations?.nodes.find(n => n.id === id);
   return node?.label || '';
@@ -600,11 +595,6 @@ function situationLabelForId(state: TaxonomyDataSlice, id: string): string {
 function conflictLabelForId(state: TaxonomyDataSlice, id: string): string {
   const conflict = state.conflicts.find(c => c.claim_id === id);
   return conflict?.claim_label || '';
-}
-
-function policyDescriptionForId(state: TaxonomyDataSlice, id: string): string {
-  const pol = keptPolicy(state.policyRegistry, id);
-  return pol?.description || '';
 }
 
 function situationDescriptionForId(state: TaxonomyDataSlice, id: string): string {
@@ -1218,7 +1208,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
 
   getLabelForId: (id: string) => {
     const state = get();
-    if (id.startsWith('pol-')) return policyActionForId(state, id);
+    if (id.startsWith('pol-')) return keptPolicy(state.policyRegistry, id)?.action || '';
     if (nodeTypeFromId(id) === 'situation') return situationLabelForId(state, id);
     if (id.startsWith('conflict-')) return conflictLabelForId(state, id);
     return allNodesById(state).get(id)?.label ?? ''; // t/4355: the exact node, superseded included (cited ids)
@@ -1226,7 +1216,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
 
   getDescriptionForId: (id: string) => {
     const state = get();
-    if (id.startsWith('pol-')) return policyDescriptionForId(state, id);
+    if (id.startsWith('pol-')) return keptPolicy(state.policyRegistry, id)?.description || '';
     if (nodeTypeFromId(id) === 'situation') return situationDescriptionForId(state, id);
     return allNodesById(state).get(id)?.description ?? ''; // t/4355: exact node, superseded included
   },
