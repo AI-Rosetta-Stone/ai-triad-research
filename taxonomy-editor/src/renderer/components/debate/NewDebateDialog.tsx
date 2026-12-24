@@ -8,10 +8,10 @@ import { useFocusTrap, useMediaQuery } from './NewDebateDialog.hooks';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useTaxonomyStore, AI_BACKENDS, FALLBACK_CHAINS, backendForModelWithFallback, initAIModels, type AIBackend } from '../../hooks/useTaxonomyStore';
-import { POVER_INFO, DEBATE_AUDIENCES } from '../../types/debate';
+import { DEBATE_AUDIENCES } from '../../types/debate';
 import type { SpeakerId, DebateSourceType, DebateAudience, SeatTag } from '../../types/debate';
 import { DEBATE_PROTOCOLS } from '../../data/debateProtocols';
-import { AI_POVERS, DEFAULT_AUDIENCE } from '@lib/debate/types';
+import { DEFAULT_AUDIENCE } from '@lib/debate/types';
 import { CampGlyph, useSpeakerCamp } from '../shared/CampGlyph';
 import { ProfileLink, howTheyArgueLine } from '../perspectiveProfile/ProfileLink';
 import { ModelPicker } from '../shared/ModelPicker';
@@ -34,6 +34,7 @@ import { useAnonDebatesOff } from '../../hooks/useAnonDebatesOff'; // t/961, t/9
 import { SeatTagPicker, seatTagLabel, seatTagRefusal, seatTagIssueMessage, registryOrNull } from './SeatTagPicker';
 import { pageAddress } from '../../lib/siteAddress';
 import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { useTopicSeats, type SeatKey } from '../../topic/seats';
 
 // t/4773: matches ModelPicker's own "Default 0.8." hint, so the slider's stated default is true.
 const DEFAULT_DEBATE_TEMPERATURE = 0.8;
@@ -63,12 +64,20 @@ interface NewDebateDialogProps {
 
 // ── Module-level helpers ──────────────────────────────────────────────────────
 
+function useSeatKeys(): readonly SeatKey[] {
+  const seats = useTopicSeats();
+  return useMemo(() => seats.map((seat) => seat.key), [seats]);
+}
+
 // t/4563: ?? defaults live here, not in NewDebateDialog's body (local/complexity-budget)
 function seedTopicAndPovers(
   initialTopic: string | undefined,
   initialPovers: readonly SpeakerId[] | undefined,
+  seatKeys: readonly SeatKey[],
 ): { topic: string; povers: Set<SpeakerId> } {
-  return { topic: initialTopic ?? '', povers: new Set(initialPovers ?? AI_POVERS) };
+  // t/3127: a starter that names another topic's camps seats this topic's camps instead.
+  const known = initialPovers?.filter((id) => (seatKeys as readonly SpeakerId[]).includes(id));
+  return { topic: initialTopic ?? '', povers: new Set<SpeakerId>(known?.length ? known : seatKeys) };
 }
 async function fetchDebateUrlContent(sourceRef: string): Promise<string> {
   try {
@@ -334,6 +343,7 @@ interface DebateSettingsProps {
 
 type PresetDef = typeof PRESET_DEFAULTS[BuiltInPresetId];
 type SectionDiffState = {
+  seatKeys: readonly SeatKey[];
   protocolId: string; dialecticalStyle: DialecticalStyle;
   confrontationRounds: number; argumentationRounds: number; concludingRounds: number;
   stepMode: boolean; narrativeVoicing: boolean; useCustomModel: boolean; temperature: number;
@@ -347,7 +357,7 @@ function fmtDiff(p: PresetDef, s: SectionDiffState): boolean {
     s.concludingRounds !== p.concludingRounds || s.stepMode !== p.stepMode || s.narrativeVoicing;
 }
 function voicesDiff(s: SectionDiffState): boolean {
-  return s.selected.size !== AI_POVERS.length || AI_POVERS.some(id => !s.selected.has(id)) ||
+  return s.selected.size !== s.seatKeys.length || s.seatKeys.some(id => !s.selected.has(id)) ||
     s.userIsPover || s.audience !== DEFAULT_AUDIENCE;
 }
 function modelDiff(s: SectionDiffState): boolean {
@@ -474,14 +484,14 @@ interface VoicesAudienceProps {
 }
 function VoicesAudienceSection({ isSocratic, localSelected, setLocalSelected, toggleDebater, localSeatTags, setLocalSeatTags, povTagRegistry, localUserIsPover, setLocalUserIsPover, localAudience, setLocalAudience, localSeatTagIssue }: VoicesAudienceProps) {
   const speakerCamp = useSpeakerCamp();
+  const seats = useTopicSeats();
   return (
     <>
       <h3 className="ndd-settings-section-title">Voices &amp; audience</h3>
       <label className="ndd-field-label">Debaters</label>
       {isSocratic && <p className="ndd-settings-field-hint">Socratic elenchus examines one interlocutor. Select one perspective.</p>}
       <div className="ndd-settings-debaters">
-        {AI_POVERS.map(id => {
-          const info = POVER_INFO[id];
+        {seats.map(({ key: id, label }) => {
           const camp = speakerCamp(id);
           const sel = localSelected.has(id);
           const tagLabel = seatTagLabel(id, localSeatTags[id], povTagRegistry);
@@ -491,9 +501,9 @@ function VoicesAudienceSection({ isSocratic, localSelected, setLocalSelected, to
                 <input type="checkbox" checked={sel} onChange={() => isSocratic ? setLocalSelected(new Set([id])) : toggleDebater(id)} />
                 <span className="ndd-debater-chip" data-camp={camp}>
                   <span className="ndd-debater-chip-icon" aria-hidden="true"><CampGlyph camp={camp!} size={12} /></span>
-                  {info.label}{tagLabel && ` · ${tagLabel}`}
+                  {label}{tagLabel && ` · ${tagLabel}`}
                 </span>
-                <span className="ndd-step-help" style={{ margin: 0 }}>{howTheyArgueLine(id) ?? info.personality}</span>
+                <span className="ndd-step-help" style={{ margin: 0 }}>{howTheyArgueLine(id)}</span>
               </label>
               {/* t/1393: outside the <label>, so opening the profile never toggles the choice. */}
               <ProfileLink pov={id} seatTag={localSeatTags[id]?.pov_tag} />
@@ -666,7 +676,9 @@ function DebateSettingsDialog({
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const seatKeys = useSeatKeys();
   const currentSettings = useMemo<Parameters<typeof sectionHasDiff>[2]>(() => ({
+    seatKeys,
     protocolId: localProtocolId, dialecticalStyle: localStyle,
     confrontationRounds: localConfrontation, argumentationRounds: localArgumentation,
     concludingRounds: localConcluding, stepMode: localStepMode, narrativeVoicing: localNarrativeVoicing,
@@ -700,7 +712,7 @@ function DebateSettingsDialog({
 
   const handleReset = () => {
     const p = PRESET_DEFAULTS[basePreset];
-    setLocalSelected(p.protocolId === 'socratic' ? new Set([AI_POVERS[0]]) : new Set(AI_POVERS));
+    setLocalSelected(new Set<SpeakerId>(p.protocolId === 'socratic' ? [seatKeys[0]] : seatKeys));
     setLocalUserIsPover(false);
     setLocalAudience(DEFAULT_AUDIENCE);
     setLocalProtocolId(p.protocolId);
@@ -862,6 +874,7 @@ interface DebateBodyContentProps {
 }
 function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic, onUrlBlur }: DebateBodyContentProps) {
   const speakerCamp = useSpeakerCamp();
+  const seats = useTopicSeats();
   return (
     <div className="ndd-dialog-body">
       {activeAdder !== 'source' ? (
@@ -925,13 +938,13 @@ function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setAc
 
       <div className="ndd-voices-row">
         <div className="ndd-debater-chips" role="list" aria-label="Selected debaters">
-          {AI_POVERS.filter(id => selected.has(id)).map(id => {
+          {seats.filter(({ key }) => selected.has(key)).map(({ key: id, label }) => {
             const camp = speakerCamp(id);
             const tagLabel = seatTagLabel(id, seatTags[id], povTagRegistry);
             return (
               <span key={id} className="ndd-debater-chip" data-camp={camp} role="listitem">
                 <span className="ndd-debater-chip-icon" aria-hidden="true"><CampGlyph camp={camp!} size={12} /></span>
-                {POVER_INFO[id].label}{tagLabel && ` · ${tagLabel}`}
+                {label}{tagLabel && ` · ${tagLabel}`}
               </span>
             );
           })}
@@ -971,7 +984,8 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   const { createDebate, loadDebate } = useDebateStore(
     useShallow(s => ({ createDebate: s.createDebate, loadDebate: s.loadDebate }))
   );
-  const seed = seedTopicAndPovers(initialTopic, initialPovers);
+  const seatKeys = useSeatKeys();
+  const seed = seedTopicAndPovers(initialTopic, initialPovers, seatKeys);
 
   // Topic / source
   const [topic, setTopic] = useState(seed.topic);
@@ -1077,7 +1091,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
     return topic.trim().length > 0;
   }, [activeAdder, sourceType, sourceContent, sourceRef, topic]);
 
-  const seatTagIssue = AI_POVERS.map(id => seatTagRefusal(campFile(useTaxonomyStore.getState(), id)?.nodes ?? [], seatTags[id])).find(Boolean);
+  const seatTagIssue = seatKeys.map(id => seatTagRefusal(campFile(useTaxonomyStore.getState(), id)?.nodes ?? [], seatTags[id])).find(Boolean);
   const canStart = computeCanStart(hasSource, selected.size, activeModelHasKey, seatTagIssue, ollamaGate.missing);
 
   const handlePresetSelect = (id: BuiltInPresetId) => {
@@ -1089,7 +1103,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
     setArgumentationRounds(p.argumentationRounds);
     setConcludingRounds(p.concludingRounds);
     setStepMode(p.stepMode);
-    if (id === 'socratic') { setSelected(new Set([AI_POVERS[0]])); setUserIsPover(false); }
+    if (id === 'socratic') { setSelected(new Set<SpeakerId>([seatKeys[0]])); setUserIsPover(false); }
   };
 
   // t/725: an anonymous visitor runs Quick take only (the server refuses the rest). A session that turns out to be

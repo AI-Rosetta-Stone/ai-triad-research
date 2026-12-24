@@ -4,7 +4,8 @@
 // t/2555: moved verbatim from DebateTab.tsx (split by concern; DebateTab.tsx re-exports the public names).
 
 import type { DebateSession } from '../../types/debate';
-import { POVER_INFO, normalizeDebateOrigin } from '@lib/debate/types';
+import { normalizeDebateOrigin } from '@lib/debate/types';
+import type { Seat } from '../../topic/seats';
 
 
 // t/4678/t/4683: `inquiryJobId` is a legacy sibling of `origin`, not nested under it (persisted by
@@ -32,12 +33,13 @@ export const SOURCE_TYPE_LABELS: Record<string, string> = {
   situations: 'Cross-cutting',
 };
 
-export const POVER_LABELS: Record<string, { label: string; color: string }> = {
-  accelerationist: { label: POVER_INFO.accelerationist.label, color: POVER_INFO.accelerationist.color },
-  safetyist: { label: POVER_INFO.safetyist.label, color: POVER_INFO.safetyist.color },
-  skeptic: { label: POVER_INFO.skeptic.label, color: POVER_INFO.skeptic.color },
-  user: { label: 'You', color: 'var(--color-user)' }, // t/2498: the one 'You' colour
-};
+/** Label and colour of each speaker of a debate: the topic's seats, and 'You' (t/2498: the one 'You' colour). */
+export function povLabels(seats: readonly Seat[]): Record<string, { label: string; color: string }> {
+  return {
+    ...Object.fromEntries(seats.map((seat) => [seat.key, { label: seat.label, color: seat.color }])),
+    user: { label: 'You', color: 'var(--color-user)' },
+  };
+}
 
 export function formatDateLong(iso: string): string {
   const d = new Date(iso);

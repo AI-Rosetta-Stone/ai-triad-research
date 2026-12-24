@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useBriefTimeoutEvents } from './useBriefTimeoutEvents';
 import { useDebateStore } from '../../hooks/useDebateStore';
+import { topicWrapper } from '../../topic/testing';
 
 // ── Bridge mock ─────────────────────────────────────────────────────────────
 
@@ -65,7 +66,7 @@ describe('useBriefTimeoutEvents', () => {
   });
 
   it('shows toast on brief-timeout event', () => {
-    const { result } = renderHook(() => useBriefTimeoutEvents(DEBATE_ID));
+    const { result } = renderHook(() => useBriefTimeoutEvents(DEBATE_ID), { wrapper: topicWrapper() });
     expect(result.current.toastData).toBeNull();
 
     act(() => emitTimeout(1, 3));
@@ -77,7 +78,7 @@ describe('useBriefTimeoutEvents', () => {
   });
 
   it('dismisses toast on dismissToast', () => {
-    const { result } = renderHook(() => useBriefTimeoutEvents(DEBATE_ID));
+    const { result } = renderHook(() => useBriefTimeoutEvents(DEBATE_ID), { wrapper: topicWrapper() });
     act(() => emitTimeout());
     expect(result.current.toastData).not.toBeNull();
 
@@ -86,7 +87,7 @@ describe('useBriefTimeoutEvents', () => {
   });
 
   it('clears toast and shows dialog on retries-exhausted event', () => {
-    const { result } = renderHook(() => useBriefTimeoutEvents(DEBATE_ID));
+    const { result } = renderHook(() => useBriefTimeoutEvents(DEBATE_ID), { wrapper: topicWrapper() });
     act(() => emitTimeout(3, 3));
     expect(result.current.toastData).not.toBeNull();
 
@@ -99,7 +100,7 @@ describe('useBriefTimeoutEvents', () => {
   });
 
   it('promoteToDiag moves toast to dialog early (mid-retry switch)', () => {
-    const { result } = renderHook(() => useBriefTimeoutEvents(DEBATE_ID));
+    const { result } = renderHook(() => useBriefTimeoutEvents(DEBATE_ID), { wrapper: topicWrapper() });
     act(() => emitTimeout(1, 3));
     expect(result.current.toastData).not.toBeNull();
 
@@ -111,7 +112,7 @@ describe('useBriefTimeoutEvents', () => {
   });
 
   it('retryWithModel aborts the in-flight run, clears the guard, and restarts on the new model (t/2505)', () => {
-    const { result } = renderHook(() => useBriefTimeoutEvents(DEBATE_ID));
+    const { result } = renderHook(() => useBriefTimeoutEvents(DEBATE_ID), { wrapper: topicWrapper() });
     act(() => emitExhausted());
 
     act(() => result.current.retryWithModel('claude-sonnet-5'));
@@ -131,13 +132,13 @@ describe('useBriefTimeoutEvents', () => {
   });
 
   it('ignores events for a different debateId', () => {
-    const { result } = renderHook(() => useBriefTimeoutEvents(DEBATE_ID));
+    const { result } = renderHook(() => useBriefTimeoutEvents(DEBATE_ID), { wrapper: topicWrapper() });
     act(() => timeoutCb?.({ debateId: 'other-debate', speaker: 'safetyist', attempt: 1, maxAttempts: 3, currentModel: 'x' }));
     expect(result.current.toastData).toBeNull();
   });
 
   it('unsubscribes from bridge on unmount', () => {
-    const { unmount } = renderHook(() => useBriefTimeoutEvents(DEBATE_ID));
+    const { unmount } = renderHook(() => useBriefTimeoutEvents(DEBATE_ID), { wrapper: topicWrapper() });
     expect(timeoutCb).not.toBeNull();
     unmount();
     expect(timeoutCb).toBeNull();

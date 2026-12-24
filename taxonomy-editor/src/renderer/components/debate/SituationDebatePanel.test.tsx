@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SituationDebatePanel } from './SituationDebatePanel';
 import type { SituationNode } from '../../types/taxonomy';
+import { topicWrapper } from '../../topic/testing';
 
 const mockRecord = vi.hoisted(() => vi.fn());
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: mockRecord }) }));
@@ -90,7 +91,7 @@ describe('SituationDebatePanel', () => {
       return new Promise<string>((resolve) => { resolveCreate = resolve; });
     });
 
-    render(<SituationDebatePanel node={mockNode} />);
+    render(<SituationDebatePanel node={mockNode} />, { wrapper: topicWrapper() });
     fireEvent.click(screen.getByText('Start Situation Debate'));
 
     await waitFor(() => {
@@ -111,7 +112,7 @@ describe('SituationDebatePanel', () => {
   // t/968: with anonymous debates OFF the panel shows the t/961 line, disables Start, and creates nothing (no empty shell).
   it('anonymous debates off: shows the off-line, disables Start, and creates no debate (t/968)', () => {
     anon.off = true;
-    render(<SituationDebatePanel node={mockNode} />);
+    render(<SituationDebatePanel node={mockNode} />, { wrapper: topicWrapper() });
     expect(screen.getByText('Anonymous debates are off right now. Sign in to run debates.')).toBeTruthy();
     const start = screen.getByText('Start Situation Debate') as HTMLButtonElement;
     expect(start.disabled).toBe(true);
@@ -121,20 +122,20 @@ describe('SituationDebatePanel', () => {
 
   // t/2193 (Quality p/57#900): the panel's initial audience is the default, general_public; reverting it to 'policymakers' passed before.
   it('starting without touching the audience passes the default, general_public (t/2193)', async () => {
-    render(<SituationDebatePanel node={mockNode} />);
+    render(<SituationDebatePanel node={mockNode} />, { wrapper: topicWrapper() });
     fireEvent.click(screen.getByText('Start Situation Debate'));
     await waitFor(() => expect(mockCreateSituationDebate).toHaveBeenCalledTimes(1));
     expect(mockCreateSituationDebate.mock.calls[0][1]).toMatchObject({ audience: 'general_public' });
   });
 
   it('anonymous debates on (or a signed-in user): no off-line and Start works (t/968)', () => {
-    render(<SituationDebatePanel node={mockNode} />);
+    render(<SituationDebatePanel node={mockNode} />, { wrapper: topicWrapper() });
     expect(screen.queryByText(/Anonymous debates are off/)).toBeNull();
     expect((screen.getByText('Start Situation Debate') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('opens the debate popout window and switches tabs on launch (t/3749)', async () => {
-    render(<SituationDebatePanel node={mockNode} />);
+    render(<SituationDebatePanel node={mockNode} />, { wrapper: topicWrapper() });
 
     fireEvent.click(screen.getByText('Start Situation Debate'));
 
@@ -149,7 +150,7 @@ describe('SituationDebatePanel', () => {
   // the original bug's symptom was "Starting…" with no signal of what happened.
   it('shows an inline error when the popout is at the open-window cap (t/3749)', async () => {
     mockOpenDebateWindow.mockResolvedValueOnce({ atCap: true });
-    render(<SituationDebatePanel node={mockNode} />);
+    render(<SituationDebatePanel node={mockNode} />, { wrapper: topicWrapper() });
 
     fireEvent.click(screen.getByText('Start Situation Debate'));
 
@@ -164,7 +165,7 @@ describe('SituationDebatePanel', () => {
   // discarded by clarificationSlice's concurrent `set({ activeDebate: { ...fresh } })`
   // replacements during the opening/clarification pipeline (TL diagnosis, t/3783#4).
   it('passes the selected pacing and adaptive-staging config into createSituationDebate (t/3783)', async () => {
-    render(<SituationDebatePanel node={mockNode} />);
+    render(<SituationDebatePanel node={mockNode} />, { wrapper: topicWrapper() });
 
     fireEvent.click(screen.getByRole('radio', { name: 'Tight' }));
     fireEvent.click(screen.getByText('Start Situation Debate'));
@@ -184,7 +185,7 @@ describe('SituationDebatePanel', () => {
     ['Moderate', { maxConfrontationRounds: 1, maxArgumentationRounds: 3, maxConcludingRounds: 1 }],
     ['Thorough', { maxConfrontationRounds: 2, maxArgumentationRounds: 4, maxConcludingRounds: 2 }],
   ])('maps %s pacing to the matching normal-preset phaseBoundsOverride (t/3928)', async (label, bounds) => {
-    render(<SituationDebatePanel node={mockNode} />);
+    render(<SituationDebatePanel node={mockNode} />, { wrapper: topicWrapper() });
 
     fireEvent.click(screen.getByRole('radio', { name: label }));
     fireEvent.click(screen.getByText('Start Situation Debate'));
@@ -199,7 +200,7 @@ describe('SituationDebatePanel', () => {
 
   it('surfaces an error and does not navigate when createSituationDebate rejects', async () => {
     mockCreateSituationDebate.mockRejectedValueOnce(new Error('node not found'));
-    render(<SituationDebatePanel node={mockNode} />);
+    render(<SituationDebatePanel node={mockNode} />, { wrapper: topicWrapper() });
 
     fireEvent.click(screen.getByText('Start Situation Debate'));
 

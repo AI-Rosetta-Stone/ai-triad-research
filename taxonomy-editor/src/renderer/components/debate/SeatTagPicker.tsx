@@ -7,8 +7,9 @@ import type { SeatTag, TagMode } from '@lib/debate/types';
 import { loadPovTagRegistry, type PovTagRegistry } from '@lib/schema/povTags';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './SeatTagPicker.css';
+import type { SeatKey } from '../../topic/seats';
 
-export type PovName = 'accelerationist' | 'safetyist' | 'skeptic';
+export type PovName = SeatKey;
 
 /** The bundled registry, or `null` on a load failure (malformed committed file) —
  *  callers render no picker rather than crash the setup dialog. */

@@ -7,7 +7,9 @@
 import { describe, it, expect } from 'vitest';
 import { POVER_INFO, normalizeDebateOrigin } from '@lib/debate/types';
 import type { DebateSession } from '../../types/debate';
-import { debateOrigin, PHASE_LABELS, SOURCE_TYPE_LABELS, POVER_LABELS, formatDateLong } from './debateDetailShared';
+import { debateOrigin, PHASE_LABELS, SOURCE_TYPE_LABELS, povLabels, formatDateLong } from './debateDetailShared';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
+import { topicSeats } from '../../topic/seats';
 
 describe('debateDetailShared label tables (t/2568 pins)', () => {
   it('PHASE_LABELS', () => {
@@ -26,8 +28,8 @@ describe('debateDetailShared label tables (t/2568 pins)', () => {
     expect(SOURCE_TYPE_LABELS).toEqual({ topic: 'Topic', document: 'Document', url: 'Web URL', situations: 'Cross-cutting' });
   });
 
-  it('POVER_LABELS: the three camps from POVER_INFO, and "You" in the user colour', () => {
-    expect(POVER_LABELS).toEqual({
+  it('povLabels on the AI topic: the three camps from POVER_INFO, and "You" in the user colour', () => {
+    expect(povLabels(topicSeats(BUILTIN_AI_CONTEXT))).toEqual({
       accelerationist: { label: POVER_INFO.accelerationist.label, color: POVER_INFO.accelerationist.color },
       safetyist: { label: POVER_INFO.safetyist.label, color: POVER_INFO.safetyist.color },
       skeptic: { label: POVER_INFO.skeptic.label, color: POVER_INFO.skeptic.color },
