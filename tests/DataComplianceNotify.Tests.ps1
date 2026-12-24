@@ -126,6 +126,7 @@ Describe 'data-compliance notifier' {
         $log = Get-Content -Raw (Join-Path $script:Dir 'data-compliance-notify.log')
         $log | Should -Match 'ERROR: .*lookup .* failed \(gh exit 1\): .*error connecting.*3 attempts'
         $log | Should -Not -Match 'label was not found'
+        $log | Should -Match 'ERROR: .*Goal: .*Problem: .*Location: .*Next Steps: .*gh auth status'
         @(Get-Content (Join-Path $script:Dir 'gh.args') | Where-Object { $_ -match '/labels/' }).Count | Should -Be 3
         @(Get-Sent).Count | Should -Be 0
         Test-Path (Get-Stamp) | Should -BeFalse
@@ -135,7 +136,7 @@ Describe 'data-compliance notifier' {
         Set-Content (Join-Path $script:Dir 'label.exit') '1'
         Set-Gh @( , @((New-Issue 200)) )
         Invoke-Notify | Should -Be 1
-        (Get-Content -Raw (Join-Path $script:Dir 'data-compliance-notify.log')) | Should -Match 'label was not found'
+        (Get-Content -Raw (Join-Path $script:Dir 'data-compliance-notify.log')) | Should -Match 'Goal: .*Problem: the data-compliance label was not found.*Location: .*Next Steps: .*create the label'
         @(Get-Content (Join-Path $script:Dir 'gh.args') | Where-Object { $_ -match '/labels/' }).Count | Should -Be 1
     }
 
