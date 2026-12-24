@@ -1512,7 +1512,7 @@ test('t/2864: a review page holding a null entry is unreadable', async () => {
 
 // DevOps Lead on #8482: a blocker the list returns incomplete must not disappear beside a good approval.
 const goodComment = (over = {}) => ({ id: 500, user: { login: 'ai-triad-reviewer-jpsnover[bot]' }, body: 'Changes requested (Quality): no', created_at: at(2), updated_at: at(2), ...over });
-const BAD_REVIEWS = { 'no user': { user: null }, 'no date': { submitted_at: null }, 'an unreadable date': { submitted_at: 'soon' }, 'no head': { commit_id: null }, 'no association': { author_association: undefined }, 'no state': { state: undefined }, 'an unknown state': { state: 'changes_requested' }, 'a body that is not text': { body: 7 } };
+const BAD_REVIEWS = { 'no user': { user: null }, 'no date': { submitted_at: null }, 'an unreadable date': { submitted_at: 'soon' }, 'no head': { commit_id: null }, 'no association': { author_association: undefined }, 'an unknown association': { author_association: 'unexpected' }, 'an association in another case': { author_association: 'owner' }, 'no state': { state: undefined }, 'an unknown state': { state: 'changes_requested' }, 'a body that is not text': { body: 7 } };
 const BAD_COMMENTS = { 'no user': { user: null }, 'no body': { body: null }, 'no date': { created_at: null }, 'an unreadable edit date': { updated_at: 'soon' } };
 for (const [tier, view] of [['T0', T0_VIEW], ['T1', T1_PR_VIEW]]) {
   for (const [kind, name, reviews, comments] of [
@@ -1547,3 +1547,14 @@ test('t/2864: a person approving at the head does not revive the reviewer App ap
   const person = tlReview({ id: 99, user: { login: 'jpsnover' }, author_association: 'OWNER', submitted_at: at(2) });
   assert.equal(pick({ reviews: [tlReview({ commit_id: '0ldhead00', submitted_at: at(1) }), person], headSha: 'cafebabe' }).review, null);
 });
+
+// The other side of the unknown-association refusal: GitHub's non-blocking values stay readable, and do not block.
+for (const association of ['CONTRIBUTOR', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR', 'MANNEQUIN', 'NONE']) {
+  test(`t/2864: T0, a change request from a ${association} account is read and does not block`, async () => {
+    const outsider = qualityBlock({ user: { login: 'someone' }, author_association: association, body: 'no' });
+    const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) }), outsider], [], T0_VIEW);
+    const r = await run2864(fakeGh);
+    assert.equal(r.error, null);
+    assert.match(r.line, /review=77 /);
+  });
+}

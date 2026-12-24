@@ -748,10 +748,12 @@ export function fetchReview(repo, prNumber, reviewId, ghFn = gh) {
 // An entry missing a field a verdict depends on could hide a block, so one such entry makes the whole list unreadable (DevOps Lead on #8482).
 // A PENDING review is an unsent draft: GitHub gives it no date, and it carries no verdict.
 const REVIEW_STATES = ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING'];
+// GitHub's CommentAuthorAssociation values. Any other value cannot be classed as able or unable to block, so it is unreadable.
+const AUTHOR_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR', 'CONTRIBUTOR', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR', 'MANNEQUIN', 'NONE'];
 const text = (v) => typeof v === 'string' && v !== '';
 const dated = (v) => text(v) && !Number.isNaN(Date.parse(v));
 const reviewReadable = (r) => text(r.user?.login) && REVIEW_STATES.includes(r.state) && (r.body == null || typeof r.body === 'string')
-  && (r.state === 'PENDING' || (text(r.author_association) && text(r.commit_id) && dated(r.submitted_at)));
+  && (r.state === 'PENDING' || (AUTHOR_ASSOCIATIONS.includes(r.author_association) && text(r.commit_id) && dated(r.submitted_at)));
 const commentReadable = (c) => text(c.user?.login) && typeof c.body === 'string' && dated(c.created_at) && (c.updated_at == null || dated(c.updated_at));
 
 export function fetchGateReviewInputs(repo, prNumber, ghFn = gh) {
