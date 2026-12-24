@@ -13,13 +13,13 @@ import type { EntityEmbeddingsFile } from './glossarySimilarEntities.js';
 
 export function readEntityEmbeddings(): EntityEmbeddingsFile | null {
   const filePath = path.join(getActiveTaxonomyDirPath(), 'entity_embeddings.json');
-  if (!dataFiles.exists(filePath)) return null;
   try {
+    if (!dataFiles.exists(filePath)) return null;
     return JSON.parse(dataFiles.read(filePath).toString('utf-8').replace(/^﻿/, '')) as EntityEmbeddingsFile;
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'entityEmbeddingsIO', level: 'warn',
-      message: 'entity_embeddings.json could not be parsed; similar-entity search is alias-only',
+      message: 'entity_embeddings.json could not be read; similar-entity search is alias-only',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
     return null;

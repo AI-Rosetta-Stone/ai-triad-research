@@ -11,6 +11,7 @@ import { api } from '@bridge';
 import { TheoryLink } from '../shared/TheoryLink';
 import './GraphAttributesPanel.css';
 import { useCampShort } from '../shared/campOptions';
+import { keptPolicy, listedPolicies, policyIdResolver } from '../../utils/policyRegistry';
 
 // Doc-link to the BDI scales reference (t/2448), rendered beside each scale label
 // (Priority / Operationality / Confidence — one doc documents all three). Kept inside
@@ -572,8 +573,9 @@ function filterPolicyRegistry(
 ): PolicyRegistryEntry[] {
   if (!policyRegistry || !query.trim()) return [];
   const q = query.toLowerCase();
-  const currentIds = new Set((currentActions || []).map(pa => pa.policy_id).filter(Boolean));
-  return policyRegistry
+  const resolve = policyIdResolver(policyRegistry);
+  const currentIds = new Set((currentActions || []).map(pa => pa.policy_id && resolve(pa.policy_id)).filter(Boolean));
+  return listedPolicies(policyRegistry)
     .filter(p => !currentIds.has(p.id) && (p.id.toLowerCase().includes(q) || p.action.toLowerCase().includes(q)))
     .slice(0, 20);
 }
@@ -587,7 +589,7 @@ function buildPolicyEdgeMap(
   if (!edgesFile) return map;
   const addEdge = (polId: string, otherId: string, type: string) => {
     const list = map.get(polId) || [];
-    const reg = policyRegistry?.find(p => p.id === otherId);
+    const reg = keptPolicy(policyRegistry, otherId);
     list.push({ type, target: otherId, targetAction: reg?.action || otherId });
     map.set(polId, list);
   };
@@ -747,7 +749,7 @@ function PolicyActionsList({ actions, policyRegistry, policyEdges, readOnly, exp
             key={i}
             pa={pa}
             index={i}
-            reg={policyRegistry?.find(p => p.id === pa.policy_id)}
+            reg={keptPolicy(policyRegistry, pa.policy_id)}
             edges={pa.policy_id ? policyEdges.get(pa.policy_id) : undefined}
             readOnly={readOnly}
             expanded={expandedPolicyId === pa.policy_id}

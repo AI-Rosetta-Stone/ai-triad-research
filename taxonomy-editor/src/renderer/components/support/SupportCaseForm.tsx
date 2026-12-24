@@ -49,13 +49,41 @@ function getSystemInfo(): SupportCaseCreatePayload['systemInfo'] {
   };
 }
 
-/** Only an idle form with a subject and a long enough description can be submitted. Both texts are already trimmed. */
+/** An idle form, or one whose last send failed (t/3260), can be submitted with a subject and a long enough description. Both texts are already trimmed. */
 function canSubmitCase(formState: FormState, subject: string, description: string): boolean {
-  return formState === 'idle'
+  return isEditable(formState)
     && subject.length > 0
     && subject.length <= MAX_SUBJECT
     && description.length >= MIN_DESCRIPTION
     && description.length <= MAX_DESCRIPTION;
+}
+
+/** Idle or failed: the person can change things and send. */
+function isEditable(formState: FormState): boolean {
+  return formState === 'idle' || formState === 'error';
+}
+
+/** Uploads what `done` doesn't hold yet, in order, adding each success. Stops at the first failure and names that file (t/3260: a retry sends only the rest). */
+async function uploadPending(caseId: string, attachments: AttachmentEntry[], done: Set<string>, onProgress: (label: string) => void): Promise<string | null> {
+  const pending = attachments.filter(a => !done.has(a.id));
+  for (let i = 0; i < pending.length; i++) {
+    const { id, file } = pending[i];
+    onProgress(`Uploading ${i + 1}/${pending.length}...`);
+    try {
+      await api.uploadCaseAttachment(caseId, file);
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error',
+        component: 'support-case-form',
+        level: 'error',
+        message: `Failed to upload attachment ${file.name}`,
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      return file.name;
+    }
+    done.add(id);
+  }
+  return null;
 }
 
 function minDescriptionHint(length: number): string {
@@ -75,7 +103,7 @@ function DiagnosticsButton({ formState, attached, attachmentCount, onClick }: {
     <button
       className="btn btn-sm btn-ghost"
       onClick={onClick}
-      disabled={formState !== 'idle' || attached || attachmentCount >= MAX_ATTACHMENTS}
+      disabled={!isEditable(formState) || attached || attachmentCount >= MAX_ATTACHMENTS}
       title={attached ? 'Diagnostics already attached' : 'Attach flight recorder dump'}
     >
       {attached ? 'Diagnostics Attached' : 'Include Diagnostics'}
@@ -92,6 +120,9 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
   const [uploadProgress, setUploadProgress] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [attachError, setAttachError] = useState('');
+  // t/3260: set once the case exists, so a retry never creates a second one.
+  const [caseId, setCaseId] = useState<string | null>(null);
+  const uploadedRef = useRef(new Set<string>());
   const fileInputRef = useRef<HTMLInputElement>(null);
   // t/4901/t/4909 complexity-budget note: a plain `&&`/`||` here counts toward THIS function's
   // own complexity (unlike the old window-level useEffect, whose condition lived inside a nested
@@ -107,6 +138,9 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
   const subjectTrimmed = subject.trim();
   const descTrimmed = description.trim();
   const canSubmit = canSubmitCase(formState, subjectTrimmed, descTrimmed);
+  // The text is already sent once the case exists; only the files can still change.
+  const textLocked = useMemo(() => !isEditable(formState) || caseId !== null, [formState, caseId]);
+  const filesLocked = !isEditable(formState);
 
   const addAttachmentError = useCallback((msg: string) => {
     setAttachError(msg);
@@ -215,53 +249,45 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
     setFormState('submitting');
     setErrorMsg('');
 
-    let caseId: string;
-    try {
-      const result = await api.createSupportCase({
-        subject: subjectTrimmed,
-        description: descTrimmed,
-        priority,
-        systemInfo: getSystemInfo(),
-      });
-      caseId = result.id;
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'support-case-form',
-        level: 'error',
-        message: 'Failed to create support case',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      setFormState('error');
-      setErrorMsg(`Failed to create case: ${(err as Error).message || String(err)}`);
-      return;
+    let id = caseId;
+    if (!id) {
+      try {
+        const result = await api.createSupportCase({
+          subject: subjectTrimmed,
+          description: descTrimmed,
+          priority,
+          systemInfo: getSystemInfo(),
+        });
+        id = result.id;
+      } catch (err) {
+        getGlobalRecorder()?.record({
+          type: 'system.error',
+          component: 'support-case-form',
+          level: 'error',
+          message: 'Failed to create support case',
+          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+        });
+        setFormState('error');
+        setErrorMsg(`Failed to create case: ${(err as Error).message || String(err)}`);
+        return;
+      }
+      setCaseId(id);
     }
 
     if (attachments.length > 0) {
       setFormState('uploading');
-      for (let i = 0; i < attachments.length; i++) {
-        setUploadProgress(`Uploading ${i + 1}/${attachments.length}...`);
-        try {
-          await api.uploadCaseAttachment(caseId, attachments[i].file);
-        } catch (err) {
-          getGlobalRecorder()?.record({
-            type: 'system.error',
-            component: 'support-case-form',
-            level: 'error',
-            message: `Failed to upload attachment ${attachments[i].file.name}`,
-            error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-          });
-          setFormState('error');
-          setErrorMsg(`Case created (${caseId}) but attachment upload failed: ${attachments[i].file.name}. You can retry from My Cases.`);
-          return;
-        }
+      const failed = await uploadPending(id, attachments, uploadedRef.current, setUploadProgress);
+      if (failed !== null) {
+        setFormState('error');
+        setErrorMsg(`Case created (${id}) but attachment upload failed: ${failed}. Press Retry, or remove that file and then press Retry.`);
+        return;
       }
     }
 
     setFormState('success');
-    onSubmitted?.(caseId);
+    onSubmitted?.(id);
     setTimeout(() => onClose(), 2000);
-  }, [canSubmit, subjectTrimmed, descTrimmed, priority, attachments, onSubmitted, onClose]);
+  }, [canSubmit, caseId, subjectTrimmed, descTrimmed, priority, attachments, onSubmitted, onClose]);
 
   const systemInfo = getSystemInfo();
   const hasDiagnosticsAttached = attachments.some(a => a.file.name === 'flight-recorder-dump.jsonl');
@@ -296,7 +322,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="Brief summary of the issue"
                 maxLength={MAX_SUBJECT}
-                disabled={formState !== 'idle'}
+                disabled={textLocked}
                 className="support-form-input"
               />
             </div>
@@ -313,7 +339,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Describe what happened, what you expected, and steps to reproduce"
                 maxLength={MAX_DESCRIPTION}
-                disabled={formState !== 'idle'}
+                disabled={textLocked}
                 rows={5}
                 className="support-form-textarea"
               />
@@ -331,7 +357,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
                       value={p}
                       checked={priority === p}
                       onChange={() => setPriority(p)}
-                      disabled={formState !== 'idle'}
+                      disabled={textLocked}
                     />
                     {p.charAt(0).toUpperCase() + p.slice(1)}
                   </label>
@@ -355,15 +381,18 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
                         {a.file.name}
                       </span>
                       <span className="support-form-attachment-size">{formatBytes(a.file.size)}</span>
-                      <button
-                        onClick={() => handleRemoveAttachment(a.id)}
-                        disabled={formState !== 'idle'}
-                        className="support-form-attachment-remove-btn"
-                        aria-label={`Remove ${a.file.name}`}
-                        title="Remove"
-                      >
-                        &times;
-                      </button>
+                      {/* t/3260: a sent file is on the case; removing it here would not take it back (Design). */}
+                      {formState === 'error' && uploadedRef.current.has(a.id) ? <span className="support-form-attachment-size">Sent</span> : (
+                        <button
+                          onClick={() => handleRemoveAttachment(a.id)}
+                          disabled={filesLocked}
+                          className="support-form-attachment-remove-btn"
+                          aria-label={`Remove ${a.file.name}`}
+                          title="Remove"
+                        >
+                          &times;
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -373,7 +402,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
                 <button
                   className="btn btn-sm btn-ghost"
                   onClick={handleFileSelect}
-                  disabled={formState !== 'idle' || attachments.length >= MAX_ATTACHMENTS}
+                  disabled={filesLocked || attachments.length >= MAX_ATTACHMENTS}
                 >
                   Add File
                 </button>

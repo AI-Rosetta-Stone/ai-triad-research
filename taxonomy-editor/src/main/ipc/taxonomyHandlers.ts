@@ -46,6 +46,7 @@ import {
   getDataRootPath,
   getServedTaxonomyDir,
 } from '../fileIO.js';
+import { isRetiredPolicy } from '../../../../lib/policy/mergedPolicies.js';
 import { parsePovTagProposals, applyProposalDecision, type ProposalDecision, type ProposalStatus } from '../../../../lib/schema/povTagProposals.js';
 import { ActionableError, errorMessage } from '../../../../lib/debate/errors.js';
 import { findSituationBdiViolations, validateBdiFields, type SituationNode } from '../../../../lib/debate/taxonomyTypes.js';
@@ -809,8 +810,9 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
     const povNodes = (povFile?.nodes ?? []).filter(n => !n.superseded_by);
     const sitFile = readTaxonomyFileFor(ctx, 'situations') as { nodes?: SelectRelevantTaxonomyInput['situationNodes'] };
     const situationNodes = (sitFile?.nodes ?? []).filter(n => !n.superseded_by);
-    const policyRaw = readPolicyRegistry() as { policies?: { id: string; action: string; source_povs?: string[] }[] } | null;
-    const policyRegistry = (policyRaw?.policies ?? []).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
+    const policyRaw = readPolicyRegistry() as { policies?: { id: string; action: string; source_povs?: string[]; status?: string }[] } | null;
+    // t/3252: a merged or retired policy is not offered as a new selection candidate.
+    const policyRegistry = (policyRaw?.policies ?? []).filter(p => !isRetiredPolicy(p)).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
     const lineageRaw = readLineageCategories() as { mapping?: Record<string, { l2: string }> } | null;
     const lineageMapping = lineageRaw?.mapping;
     // t/3977: resolvePoverInfo returns the tag soul WHOLE when a POV tag is selected (it replaces

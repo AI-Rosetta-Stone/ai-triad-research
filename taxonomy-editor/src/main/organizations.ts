@@ -10,6 +10,7 @@
 import path from 'path';
 import { dataFiles, getDataRootPath, getServedTaxonomyDir } from './fileIO.js';
 import { assertTopicServed, servedTopic } from './servedTopic.js';
+import { isPackPathRefusal } from './packDataFiles.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import type { Pov, PovAlignmentTier, Organization, OrganizationEdge } from '../../../lib/organizations/types.js';
 
@@ -99,6 +100,7 @@ function load(): OrgIndexes {
       message: 'Failed to load organizations.json; serving empty set',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
+    if (isPackPathRefusal(err)) throw err; // t/3217: a refused link is shown, never an empty set
     cache = emptyIndexes();
   }
   return cache;

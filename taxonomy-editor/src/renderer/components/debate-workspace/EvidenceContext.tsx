@@ -39,6 +39,11 @@ function isPublishedPending(debate: DebateSession | null): boolean {
   return Object.keys(debate.diagnostics?.entries ?? {}).length === 0;
 }
 
+/** t/3262: the Evidence view is available while the debate is not loaded yet (its answer is unknown), so a direct ?view=evidence link is kept; once loaded it needs items or a published copy. */
+export function evidenceAvailability(debate: DebateSession | null | undefined, state: Pick<EvidenceState, 'evidence' | 'published'>): { available: boolean; count: number } {
+  return { available: !debate || state.evidence.total > 0 || state.published, count: state.evidence.total };
+}
+
 export function useEvidenceState(debate: DebateSession | null | undefined): EvidenceState {
   const source = debate ?? null;
   const published = isPublishedPending(source);

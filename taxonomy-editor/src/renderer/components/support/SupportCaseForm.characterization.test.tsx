@@ -134,7 +134,7 @@ describe('SupportCaseForm', () => {
   });
 
   it.each([[new Error('down'), 'Error', 'down', 'Error: down'], ['plain', 'Error', 'plain', 'plain']])(
-    'a failed create is recorded and shown, and Retry stays disabled (case %#)', async (err, name, shown, message) => {
+    'a failed create is recorded and shown, and Retry is on with the fields open (case %#)', async (err, name, shown, message) => {
       createSupportCase.mockRejectedValue(err);
       show();
       add(file('a.txt'));
@@ -146,11 +146,36 @@ describe('SupportCaseForm', () => {
         error: { name, message, stack: (err as Error).stack },
       });
       expect(uploadCaseAttachment).not.toHaveBeenCalled();
-      // Today's behaviour, not an endorsement: only the idle state can submit, and the fields stay locked.
-      expect([button('Retry').disabled, subject().disabled, button('Cancel').disabled]).toEqual([true, true, false]);
+      expect([button('Retry').disabled, subject().disabled, button('Cancel').disabled]).toEqual([false, false, false]);
       fireEvent.mouseDown(overlay());
       expect(onClose).toHaveBeenCalledOnce();
     });
+
+  it('Retry after a failed create sends the case again (t/3260)', async () => {
+    createSupportCase.mockRejectedValueOnce(new Error('down'));
+    show();
+    fill();
+    await click('Submit Case');
+    await click('Retry');
+    expect(createSupportCase).toHaveBeenCalledTimes(2);
+  });
+
+  it('Retry after a failed upload sends only the rest, to the same case (t/3260)', async () => {
+    uploadCaseAttachment.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('413'));
+    show();
+    const [a, b] = [file('a.txt'), file('b.txt')];
+    add(a, b);
+    fill();
+    await click('Submit Case');
+    expect(subject().disabled).toBe(true);
+    // The file already on the case says so and can't be removed; the failed one can.
+    expect(document.body.textContent).toContain('Sent');
+    expect(document.querySelector('[aria-label="Remove a.txt"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Remove b.txt"]')).not.toBeNull();
+    await click('Retry');
+    expect(createSupportCase).toHaveBeenCalledOnce();
+    expect(uploadCaseAttachment.mock.calls.map(c => c[1])).toEqual([a, b, b]);
+  });
 
   it('a failed upload stops there, names the file and is recorded', async () => {
     const err = new Error('413');
@@ -160,7 +185,7 @@ describe('SupportCaseForm', () => {
     fill();
     await click('Submit Case');
     expect(document.querySelector('.support-form-error-msg')?.textContent)
-      .toBe('Case created (case-1) but attachment upload failed: a.txt. You can retry from My Cases.');
+      .toBe('Case created (case-1) but attachment upload failed: a.txt. Press Retry, or remove that file and then press Retry.');
     expect(record).toHaveBeenCalledExactlyOnceWith({
       type: 'system.error', component: 'support-case-form', level: 'error', message: 'Failed to upload attachment a.txt',
       error: { name: 'Error', message: 'Error: 413', stack: err.stack },

@@ -8,6 +8,7 @@ import type { TaxonomyStore } from '../types';
 import type { PovNode, Pov, PovTaxonomyFile } from '../../../types/taxonomy';
 import { POV_META } from '@lib/electron-shared/povMeta';
 import { campFile } from '../campFiles'; // t/2674 PR1
+import { listedPolicies, policyIdResolver } from '../../../utils/policyRegistry';
 
 type Edge = NonNullable<TaxonomyStore['edgesFile']>['edges'][number];
 
@@ -71,8 +72,10 @@ function policyRegistryJsonOf(registry: TaxonomyStore['policyRegistry'], node: P
     if (e.source.startsWith('pol-')) nodePolIds.add(e.source);
     if (e.target.startsWith('pol-')) nodePolIds.add(e.target);
   }
-  return JSON.stringify(registry
-    .filter(p => nodePolIds.has(p.id) || nodePolIds.size === 0)
+  const resolve = policyIdResolver(registry);
+  const wanted = new Set([...nodePolIds].map(id => resolve(id!)));
+  return JSON.stringify(listedPolicies(registry)
+    .filter(p => wanted.has(p.id) || wanted.size === 0)
     .map(p => ({
       id: p.id, action: p.action, source_povs: p.source_povs,
     })), null, 2);

@@ -29,6 +29,7 @@ import { useOrganizationStore } from '../../hooks/useOrganizationStore';
 import { groupVisibleEdges } from './organizationEdgeGroups';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useCampColor } from '../shared/campOptions';
+import { keptPolicyMap } from '../../utils/policyRegistry';
 
 const INITIALS_PALETTE = [
   '#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6',
@@ -321,11 +322,8 @@ function PolicyEngagementSection({ org }: { org: Organization }) {
   const policyRegistry = useTaxonomyStore((s) => s.policyRegistry);
 
   const policyNameMap = useMemo(() => {
-    const map = new Map<string, string>();
-    if (policyRegistry) {
-      for (const p of policyRegistry) map.set(p.id, p.action);
-    }
-    return map;
+    // t/3255: a merged id shows the kept policy's name.
+    return new Map([...keptPolicyMap(policyRegistry)].map(([id, p]) => [id, p.action]));
   }, [policyRegistry]);
 
   if (!items || items.length === 0) return null;

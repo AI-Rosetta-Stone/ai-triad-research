@@ -24,6 +24,7 @@ import { earliestInstanceDate, campColorVarForNodeId } from './conflictMeta';
 import { allNodesById, isSuperseded } from '../../hooks/useTaxonomyStore/superseded';
 import './ConflictDetail.css';
 import { useCampShort } from '../shared/campOptions';
+import { policyIdResolver } from '../../utils/policyRegistry';
 
 interface ConflictDetailProps {
   conflict: ConflictFile;
@@ -382,7 +383,8 @@ function computeRelatedPolicies(linkedNodes: string[], policyRegistry: StoreStat
   const policyIdSet = collectLinkedPolicyIds(linkedNodes);
 
   const policies: RelatedPolicy[] = [];
-  for (const id of policyIdSet) {
+  const resolve = policyIdResolver(policyRegistry);
+  for (const id of new Set([...policyIdSet].map(resolve))) {
     const pol = policyRegistry?.find(p => p.id === id);
     policies.push({ id, action: pol?.action ?? id });
   }
