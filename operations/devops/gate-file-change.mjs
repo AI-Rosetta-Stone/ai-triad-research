@@ -742,12 +742,46 @@ export function fetchReview(repo, prNumber, reviewId, ghFn = gh) {
   }
 }
 
+// ── t/2864: find the gate-change review at the head when none is named ──────────────────────────────────────────────
+/** Every page of the PR's reviews. An unreadable or odd answer is an error, never an empty list. */
+export function fetchAllReviews(repo, prNumber, ghFn = gh) {
+  try {
+    const pages = JSON.parse(ghFn(['api', '--paginate', '--slurp', `repos/${repo}/pulls/${prNumber}/reviews?per_page=100`]));
+    if (!Array.isArray(pages) || !pages.every(Array.isArray)) throw new Error('the reviews answer is not a list of pages');
+    return { reviews: pages.flat(), error: null };
+  } catch (err) {
+    return { reviews: null, error: err };
+  }
+}
+
+/**
+ * PURE. The reviewer-App gate approval to use at `headSha`, or null. Exact head only (nothing is carried from an earlier head). A role's approval is not used
+ * when that role asked for changes (state, or a body starting "Changes requested (Role)") or had a review dismissed at this head at the same time or later; such
+ * a block that names no role withdraws every approval. Tech Lead is preferred, then the newest. gateFileChangeVerdict still judges what is returned.
+ */
+export function pickGateReview({ reviews, headSha, reviewerLogin = REVIEWER_APP_REST_LOGIN }) {
+  const atHead = (reviews ?? []).filter((r) => r && r.user?.login === reviewerLogin && headSha && r.commit_id === headSha);
+  const roleIn = (r, verb) => new RegExp(`^${verb} \\(([^)]+)\\):`).exec(String(r.body ?? '').trimStart())?.[1] ?? null;
+  const time = (r) => Date.parse(r.submitted_at ?? '');
+  // lint:review-state-ok: exact-head, reviewer-App only; a later block by the same role withdraws the approval
+  const blocks = atHead.filter((r) => r.state === 'CHANGES_REQUESTED' || r.state === 'DISMISSED' || /^\s*Changes requested\b/i.test(String(r.body ?? '')))
+    .map((r) => ({ role: roleIn(r, 'Changes requested') ?? roleIn(r, 'Approved'), at: time(r) }));
+  const usable = atHead.filter((r) => {
+    const role = roleIn(r, 'Approved');
+    // lint:review-state-ok: see above
+    if (r.state !== 'APPROVED' || !GATE_CHANGE_APPROVER_ROLES.includes(role) || !Number.isFinite(time(r))) return false;
+    return !blocks.some((b) => (b.role === null || b.role === role) && !(b.at < time(r)));
+  });
+  const rank = (r) => GATE_CHANGE_APPROVER_ROLES.indexOf(roleIn(r, 'Approved'));
+  return usable.sort((a, b) => rank(a) - rank(b) || time(b) - time(a))[0] ?? null;
+}
+
 /** PURE. The refusal text for a verdict that does not allow (Goal / Problem / Location / Next steps). */
 export function gateFileRefusalMessage({ repo, prNumber, headSha, verdict }) {
   const shown = verdict.gateFiles.slice(0, 8).join(', ') + (verdict.gateFiles.length > 8 ? `, and ${verdict.gateFiles.length - 8} more` : '');
   const problem = {
     files_unreadable: `cannot tell whether this PR changes a workflow or a gate script: ${verdict.detail}.`,
-    gate_files_no_override: `this PR changes workflow or gate-script files, or a package.json scripts block (${shown}), which need a second reader before they land.`,
+    gate_files_no_override: `this PR changes workflow or gate-script files, or a package.json scripts block (${shown}), which need a second reader before they land.${verdict.detail ? ` ${verdict.detail}` : ''}`,
     override_unreadable: `this PR changes workflow or gate-script files (${shown}), and ${verdict.detail}.`,
     override_invalid: `this PR changes workflow or gate-script files (${shown}), and the named review does not release it: ${verdict.detail}.`,
   }[verdict.reason];
