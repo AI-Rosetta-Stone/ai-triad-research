@@ -7,7 +7,7 @@
 import { CAMP_ROLES } from '../../topic/schema.js';
 import type { CampRef, StepInput } from './types.js';
 
-export const PROMPT_VERSION = '2026-12-24.3';
+export const PROMPT_VERSION = '2026-12-24.4';
 /** The pack format's role name (CAMP_ROLES), not a camp of any topic. */
 const SKEPTIC = CAMP_ROLES[2];
 
@@ -92,7 +92,7 @@ ${CATEGORY_GUIDE}
 ${ROLE_JOB[camp.role]}
 Choose ideas this camp holds that the other camps would dispute or weigh differently.
 Every sub-topic is served by at least one of your ideas; each idea names the sub-topic ids it serves.
-Each description has exactly this form: "A Belief within ${camp.label} discourse that <what sets it apart>. Encompasses: <what it covers>. Excludes: <what it does not>." It opens "A Belief", "A Desire" or "An Intention", by its category.
+Each description has exactly this form: "A Belief within ${camp.label} discourse that <what sets it apart>. Encompasses: <what it covers>. Excludes: <what it does not>." It opens "A Belief", "A Desire" or "An Intention", by its category. The words "discourse that" are fixed for all three: never "discourse to".
 Name no study, law, figure, organisation or person, give no number and no web address: nothing here has a source yet.
 ${JSON_ONLY}
 {"proposals":[{"category":"Beliefs","label":"","description":"","rationale":"","subtopics":["<sub-topic id>"]}]}`;
