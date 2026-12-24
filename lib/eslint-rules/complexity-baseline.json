@@ -111,10 +111,6 @@
     "max": 19,
     "countOver": 1
   },
-  "src/renderer/components/sync/SyncDiagnosticsDialog.tsx": {
-    "max": 22,
-    "countOver": 2
-  },
   "src/renderer/components/taxonomy/ArgumentGraph.tsx": {
     "max": 16,
     "countOver": 1
