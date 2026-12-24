@@ -20,6 +20,7 @@ import { gitBlobSha } from './storage/gitBlobSha.js';
 import { loadDebateSession } from './storage/debateStore.js';
 import { DEBATE_SHARE_CONFIG } from './config/debateShareConfig.js';
 import { isCampKey } from './topicCamps.js';
+import { withoutPolicyPositions, withoutTranscriptPolicyPositions } from './community/argumentNetworkProjection.js';
 import type { TopicContext } from '../../../lib/topic/context.js';
 
 // ── Configuration (K5: externalized) ──
@@ -97,10 +98,19 @@ export interface PublicDebateShareView {
   expires_at: string;
 }
 
+/** t/3259: a policy's per-camp positions are not reliable, so they are left out when served. Stored shares are not rewritten. */
+function withoutUnreliablePositions(snapshot: DebateSnapshot): DebateSnapshot {
+  return {
+    ...snapshot,
+    transcript: withoutTranscriptPolicyPositions(snapshot.transcript) as DebateSnapshot['transcript'],
+    ...(snapshot.synthesis ? { synthesis: withoutPolicyPositions(snapshot.synthesis) } : {}),
+  };
+}
+
 export function toPublicView(share: PublicDebateShare): PublicDebateShareView {
   return {
     id: share.id,
-    snapshot: share.snapshot,
+    snapshot: withoutUnreliablePositions(share.snapshot),
     created_at: share.created_at,
     expires_at: share.expires_at,
   };
