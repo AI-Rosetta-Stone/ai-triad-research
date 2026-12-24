@@ -97,7 +97,7 @@ test('t/686: run_clean wraps every child runner, and none of the hook\'s own git
   const src = fs.readFileSync(CHECKS, 'utf8');
   const code = src.split('\n').filter((l) => !/^\s*#/.test(l));
   for (const runner of ['pnpm exec eslint', 'pnpm exec tsc', 'pnpm run --silent', 'pnpm exec vitest related',
-    'pwsh -NoProfile -NonInteractive -File "$ROOT/operations/devops/Test-PowerShellSyntax.ps1"',
+    '"$parse_pwsh" -NoProfile -NonInteractive -File "$ROOT/operations/devops/Test-PowerShellSyntax.ps1"',
     '"$PWSH" -NoProfile -NonInteractive -File "$ROOT/operations/devops/Invoke-PrePushPsLint.ps1"',
     '"$pybin" -I -m py_compile']) {
     const hits = code.filter((l) => l.includes(runner));
