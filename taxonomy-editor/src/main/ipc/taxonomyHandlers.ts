@@ -234,7 +234,7 @@ function guardSituationsBdiSave(ctx: TopicContext, newNodes: unknown[]): void {
   const oldNodes = (diff.status === 'ok' ? diff.nodes : []) as SituationNode[];
   const baseline = Object.fromEntries(oldNodes.map(n => [n.id, interpretationsKey(n.interpretations)]));
   const changed = changedSituations(newNodes as SituationNode[], baseline);
-  const violations = findSituationBdiViolations(changed);
+  const violations = findSituationBdiViolations(changed, ctx.campKeys);
   if (violations.length === 0) return;
 
   const byId = new Map((newNodes as SituationNode[]).map(n => [n.id, n]));
