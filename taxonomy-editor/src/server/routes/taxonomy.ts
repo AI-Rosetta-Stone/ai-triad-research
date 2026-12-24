@@ -191,6 +191,7 @@ function situationsBdiGate(
   oldNodesErr: Error | null,
   oldNodes: unknown[],
   incomingNodes: unknown[],
+  campKeys: readonly string[],
 ): { status: 400 | 500; message: string } | null {
   const isEnoent = (oldNodesErr as NodeJS.ErrnoException)?.code === 'ENOENT';
   if (oldNodesErr !== null && !isEnoent) {
@@ -212,7 +213,7 @@ function situationsBdiGate(
   } else {
     nodesToCheck = incomingNodes as SituationNode[]; // ENOENT or empty baseline: validate all
   }
-  const violations = findSituationBdiViolations(nodesToCheck);
+  const violations = findSituationBdiViolations(nodesToCheck, campKeys);
   if (violations.length > 0) {
     const details = violations.map(v => `${v.id} (${v.pov}): ${v.reason}`).join('; ');
     return { status: 400, message: `BDI validation failed — ${violations.length} violation(s): ${details}` };
@@ -276,6 +277,7 @@ async function prepareTaxonomyNodeWrite(
   pov: string,
   incoming: { nodes?: unknown[] },
   baseSha: string,
+  topic: ServerCtx['topic'],
 ): Promise<{ gate: TaxonomyWriteGate | null; changedNodeIds: string[] }> {
   let oldNodes: unknown[] = [];
   let oldNodesErr: Error | null = null;
@@ -291,7 +293,8 @@ async function prepareTaxonomyNodeWrite(
 
   // t/3890: BDI gate — situations only, changed nodes only, fail-closed on unreadable baseline
   if (pov === 'situations') {
-    const gate = situationsBdiGate(oldNodesErr, oldNodes, incoming.nodes as unknown[]);
+    const { campKeys } = await topic.current(); // t/3139: the camps an interpretation is keyed by are the topic's
+    const gate = situationsBdiGate(oldNodesErr, oldNodes, incoming.nodes as unknown[], campKeys);
     if (gate) return { gate, changedNodeIds: [] };
   }
 
@@ -522,7 +525,7 @@ export function registerTaxonomyRoutes(r: Router, ctx: ServerCtx): void {
       // while oldNodes is in scope. Only computed when the flag is on → flag-OFF adds one getFlag().
       let changedNodeIds: string[] = [];
       if (incoming.nodes && Array.isArray(incoming.nodes)) {
-        const result = await prepareTaxonomyNodeWrite(pov, incoming, baseSha);
+        const result = await prepareTaxonomyNodeWrite(pov, incoming, baseSha, ctx.topic);
         if (result.gate) { error(res, result.gate.message, result.gate.status, undefined, result.gate.code ? { code: result.gate.code } : undefined); return; }
         changedNodeIds = result.changedNodeIds;
       }
