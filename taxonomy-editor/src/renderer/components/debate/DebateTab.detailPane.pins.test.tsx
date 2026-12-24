@@ -45,6 +45,7 @@ vi.mock('./CommunityDebateDetail', () => ({ CommunityDebateDetail: ({ debate }: 
 import { DebateRightPane, DebateConfigSection } from './DebateDetailPane';
 import type { DebateRightPaneProps } from './DebateDetailPane';
 import type { DebateSession } from '../../types/debate';
+import { topicWrapper } from '../../topic/testing';
 
 function makeDebate(o: Record<string, unknown> = {}): DebateSession {
   return {
@@ -64,7 +65,7 @@ function pane(o: Partial<DebateRightPaneProps> = {}) {
     nav: {} as never, handleExport: vi.fn(), exportStatus: null, handleNewDebate: vi.fn() as never, handleDebateTopic: vi.fn(),
     ...o,
   };
-  return { ...render(<DebateRightPane {...props} />), props };
+  return { ...render(<DebateRightPane {...props} />, { wrapper: topicWrapper() }), props };
 }
 
 const summary = (debate: DebateSession, o: Partial<DebateRightPaneProps> = {}) => pane({ activeDebate: debate, ...o });
@@ -365,7 +366,7 @@ describe('DebateConfigSection (t/2568 pins)', () => {
   const rows = (container: HTMLElement) => Array.from(container.querySelectorAll('.debate-detail-meta-row')).map(r => r.textContent);
 
   it('nothing to show without audience, model, protocol or origin', () => {
-    const { container } = render(<DebateConfigSection debate={makeDebate()} />);
+    const { container } = render(<DebateConfigSection debate={makeDebate()} />, { wrapper: topicWrapper() });
     expect(container.childElementCount).toBe(0);
   });
 
@@ -375,7 +376,7 @@ describe('DebateConfigSection (t/2568 pins)', () => {
     ['protocol', { protocol_id: 'p' }],
     ['origin', { origin: { mode: 'cli' } }],
   ] as const)('any one of them (%s) shows the section', (_n, o) => {
-    const { container } = render(<DebateConfigSection debate={makeDebate(o)} />);
+    const { container } = render(<DebateConfigSection debate={makeDebate(o)} />, { wrapper: topicWrapper() });
     const section = container.firstElementChild!;
     expect(section.className).toBe('debate-detail-section');
     expect(section.querySelector('h3')!.textContent).toBe('Configuration');
@@ -385,7 +386,7 @@ describe('DebateConfigSection (t/2568 pins)', () => {
     const { container } = render(<DebateConfigSection debate={makeDebate({
       origin: { mode: 'gui', command: 'run it' }, audience: 'policy_makers', debate_model: 'model-x', protocol_id: 'proto-1',
       model_tier: 'tier-2', exclude_greatest_hits: true, speaker_models: { prometheus: 'm1', sentinel: 'm2' },
-    })} />);
+    })} />, { wrapper: topicWrapper() });
     expect(rows(container)).toEqual([
       'Created via:GUI (Electron app)', 'Command:run it', 'Audience:policy makers', 'Model:model-x', 'Protocol:proto-1',
       'Model Tier:tier-2', 'Well-tested exclusion:On',
@@ -405,16 +406,16 @@ describe('DebateConfigSection (t/2568 pins)', () => {
     ['inquiry', 'Ask a Question'],
     ['other-mode', 'other-mode'],
   ])('origin mode %s reads "%s"', (mode, label) => {
-    const { container } = render(<DebateConfigSection debate={makeDebate({ origin: { mode } })} />);
+    const { container } = render(<DebateConfigSection debate={makeDebate({ origin: { mode } })} />, { wrapper: topicWrapper() });
     expect(rows(container)[0]).toBe(`Created via:${label}`);
   });
 
   it('exclusion Off; hidden for a copy; no speaker table when empty', () => {
-    const a = render(<DebateConfigSection debate={makeDebate({ audience: 'a', speaker_models: {} })} />);
+    const a = render(<DebateConfigSection debate={makeDebate({ audience: 'a', speaker_models: {} })} />, { wrapper: topicWrapper() });
     expect(rows(a.container)).toEqual(['Audience:a', 'Well-tested exclusion:Off']);
     expect(a.container.querySelector('.debate-tab-speaker-models')).toBeNull();
     a.unmount();
-    const b = render(<DebateConfigSection debate={makeDebate({ audience: 'a', copied_from_community: 'c-1' })} />);
+    const b = render(<DebateConfigSection debate={makeDebate({ audience: 'a', copied_from_community: 'c-1' })} />, { wrapper: topicWrapper() });
     expect(rows(b.container)).toEqual(['Audience:a']);
   });
 });

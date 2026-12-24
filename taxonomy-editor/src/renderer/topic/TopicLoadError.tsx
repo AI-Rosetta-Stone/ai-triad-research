@@ -25,7 +25,10 @@ export function TopicLoadError({ error, detail }: { error: EntryTopicError; deta
       <div className="topic-load-error-actions">
         {error === 'unknown'
           ? <a className="btn btn-primary" href="/">Back to the default topic</a>
-          : <button className="btn btn-primary" type="button" onClick={() => window.location.reload()}>Try again</button>}
+          // The desktop's reason comes from the manifest read at start, so a reload cannot change it (Design, #8494).
+          : detail
+            ? <p>Restart the app after fixing it.</p>
+            : <button className="btn btn-primary" type="button" onClick={() => window.location.reload()}>Try again</button>}
       </div>
     </main>
   );

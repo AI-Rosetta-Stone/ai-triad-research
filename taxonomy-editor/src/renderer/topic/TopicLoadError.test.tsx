@@ -18,6 +18,12 @@ describe('TopicLoadError (t/2604)', () => {
     }
   });
 
+  it('with a desktop reason, offers no retry and says to restart', () => {
+    render(<TopicLoadError error="load" detail="topic.json is not valid JSON" />);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.getByText('Restart the app after fixing it.')).toBeInTheDocument();
+  });
+
   it('unknown offers the default topic and the others offer a retry', () => {
     const first = render(<TopicLoadError error="unknown" />);
     expect(screen.getByRole('link', { name: 'Back to the default topic' })).toHaveAttribute('href', '/');

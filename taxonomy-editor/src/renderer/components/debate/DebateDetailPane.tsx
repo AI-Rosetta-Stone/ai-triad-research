@@ -29,7 +29,8 @@ import { HomeExampleBar } from './HomeExampleBar';
 import { stripRestorePoint } from '@lib/debate/restorePoint'; // t/2473
 import { isCommunityDebate, isAlreadyCommunityError, ALREADY_COMMUNITY_MESSAGE } from '../../lib/isCommunityDebate'; // t/2467
 import { CommunityDebateDetail } from './CommunityDebateDetail';
-import { PHASE_LABELS, POVER_LABELS, formatDateLong, SOURCE_TYPE_LABELS, debateOrigin } from './debateDetailShared';
+import { PHASE_LABELS, povLabels, formatDateLong, SOURCE_TYPE_LABELS, debateOrigin } from './debateDetailShared';
+import { useTopicSeats } from '../../topic/seats';
 
 
 // Prop-type aliases derived from the hooks/stores so the extracted presentational
@@ -171,6 +172,7 @@ function DebateDetailSummary({
   onExport: (format: string) => void;
   exportStatus: string | null;
 }) {
+  const speakerLabels = povLabels(useTopicSeats());
   const [showCalibration, setShowCalibration] = useState(false);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
   // Brief Export (t/2805, T7) — web-only v1; the menu item signals web-only on desktop.
@@ -225,7 +227,7 @@ function DebateDetailSummary({
         </button>
         <div className="debate-detail-povers">
           {debate.active_povers.map(p => {
-            const info = POVER_LABELS[p] ?? { label: p, color: 'var(--text-muted)' };
+            const info = speakerLabels[p] ?? { label: p, color: 'var(--text-muted)' };
             return (
               // eslint-disable-next-line local/no-inline-style -- dynamic: pover accent border color
               <span key={p} className="debate-detail-pover" style={{ borderColor: info.color }}>

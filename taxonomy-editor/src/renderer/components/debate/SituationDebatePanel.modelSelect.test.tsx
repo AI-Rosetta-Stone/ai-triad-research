@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SituationDebatePanel } from './SituationDebatePanel';
 import type { SituationNode } from '../../types/taxonomy';
+import { topicWrapper } from '../../topic/testing';
 
 const h = vi.hoisted(() => ({
   create: vi.fn(),
@@ -51,13 +52,13 @@ describe('SituationDebatePanel custom model select (characterisation, t/1515)', 
   });
 
   it('shows the current model as text and no select until Custom model is checked', () => {
-    render(<SituationDebatePanel node={node} />);
+    render(<SituationDebatePanel node={node} />, { wrapper: topicWrapper() });
     expect(document.querySelector('select.sit-debate-model-select')).toBeNull();
     expect(document.querySelector('.sit-debate-model-current')?.textContent).toBe('claude-haiku');
   });
 
   it('lists every backend\'s models in registry order, labelled with the backend, with no title attribute', () => {
-    render(<SituationDebatePanel node={node} />);
+    render(<SituationDebatePanel node={node} />, { wrapper: topicWrapper() });
     const select = customSelect();
     const opts = Array.from(select.options);
     expect(opts.map(o => [o.value, o.textContent])).toEqual([
@@ -72,14 +73,14 @@ describe('SituationDebatePanel custom model select (characterisation, t/1515)', 
   });
 
   it('starts on the store model and the checkbox hides the current-model text', () => {
-    render(<SituationDebatePanel node={node} />);
+    render(<SituationDebatePanel node={node} />, { wrapper: topicWrapper() });
     const select = customSelect();
     expect(select.value).toBe('claude-haiku');
     expect(document.querySelector('.sit-debate-model-current')).toBeNull();
   });
 
   it('Start passes the chosen model as effectiveModel, and undefined when Custom model is off', async () => {
-    render(<SituationDebatePanel node={node} />);
+    render(<SituationDebatePanel node={node} />, { wrapper: topicWrapper() });
     const select = customSelect();
     fireEvent.change(select, { target: { value: 'llama-70b' } });
     expect(select.value).toBe('llama-70b');
