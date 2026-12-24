@@ -1,7 +1,14 @@
 # t/3246: a merged policy stays in the registry but is never offered or listed again.
 
 BeforeAll {
+    . "$PSScriptRoot/DataRootIsolation.Helpers.ps1"
+    $script:IsoRootDir = Enter-IsolatedDataRoot
     Import-Module "$PSScriptRoot/../scripts/AITriad/AITriad.psm1" -Force
+    Assert-DataRootIsolated -Root $script:IsoRootDir
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'merged policies (t/3246)' {
