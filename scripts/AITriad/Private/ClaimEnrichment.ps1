@@ -238,8 +238,9 @@ function Invoke-ClaimStancePass {
     $emb = Read-ClaimEmbeddingFile -Run $Run
     $promptPath = if ($PromptFile) { $PromptFile } else { Join-Path (Join-Path $script:ModuleRoot 'Prompts') 'claim-stance-v2a.prompt' }
     if (-not (Test-Path -LiteralPath $promptPath -PathType Leaf)) { throw (New-ActionableError -AsErrorRecord -Goal 'Run the stance pass (E1)' -Problem "Prompt file not found: $promptPath" -Location 'ClaimEnrichment.ps1: Invoke-ClaimStancePass' -NextSteps @('Pass -PromptFile, or restore Prompts/claim-stance-v2a.prompt')) }
-    $system = [System.IO.File]::ReadAllText($promptPath).TrimEnd()
-    $promptSha = (Get-FileHash -LiteralPath $promptPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $pr = Get-ClaimEnrichPrompt -Name 'claim-stance-v2a' -PromptFile $promptPath
+    $system = $pr.Text
+    $promptSha = $pr.Sha256
     $matrixSha = [string]$Run.Manifest.embedding_matrix_sha256
     $cfg = Get-ClaimStanceConfigSha256 -PromptSha256 $promptSha -Model $Model -EmbeddingMatrixSha256 $matrixSha
     $descHash = @{}; foreach ($n in $Nodes) { $descHash[[string]$n.id] = Get-ClaimSha256Hex -Text ([string]$n.description) }

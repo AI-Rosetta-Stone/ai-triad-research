@@ -100,13 +100,16 @@ function Get-ClaimEnrichPrompt {
     param([Parameter(Mandatory)][string]$Name, [string]$PromptFile, [psobject]$TopicContext)
     $path = if ($PromptFile) { $PromptFile } else { Join-Path (Join-Path $script:ModuleRoot 'Prompts') "$Name.prompt" }
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw (New-ActionableError -AsErrorRecord -Goal 'Load an enrichment prompt' -Problem "Prompt file not found: $path" -Location 'ClaimEnrichmentPasses.ps1: Get-ClaimEnrichPrompt' -NextSteps @('Pass -PromptFile, or restore the file under Prompts/')) }
-    $text = [System.IO.File]::ReadAllText($path).TrimEnd()
+    $raw = [System.IO.File]::ReadAllText($path)
+    $text = $raw.TrimEnd()
     # A prompt with platform tokens is rendered for the topic, and its hash is the RENDERED text's: another topic is another prompt (t/2744).
-    # One without tokens keeps the file's hash, so existing checkpoints stay valid.
+    # The trailing whitespace trimmed off goes back into the hash, with LF line ends, so a tokenised prompt whose render is the old text keeps the
+    # old file's hash and nothing is paid for again (t/2755). One without tokens keeps the file's hash.
     if (Test-PromptPlatformToken -Text $text) {
         if (-not $TopicContext) { $TopicContext = Get-AITriadTopicContext }
-        $text = Expand-AITriadPrompt -Text $text -TopicContext $TopicContext -PromptName $Name
-        $sha = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
+        $tail = $raw.Substring($text.Length).Replace("`r`n", "`n")
+        $text = Expand-AITriadPrompt -Text $text.Replace("`r`n", "`n") -TopicContext $TopicContext -PromptName $Name
+        $sha = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($text + $tail))).ToLowerInvariant()
     }
     else { $sha = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
     [pscustomobject]@{ Text = $text; Sha256 = $sha }
@@ -271,7 +274,16 @@ function Get-ClaimKeyPointView {
     [pscustomobject]@{ File = $f.File; View = $view; ConfigSha256 = $cfg }
 }
 
-$script:ClaimDocAnalysisSchema = '{"type":"object","properties":{"thesis":{"type":"string"},"argument_structure":{"type":"array","items":{"type":"object","properties":{"conclusion":{"type":"array","items":{"type":"string"}},"premises":{"type":"array","items":{"type":"string"}}},"required":["conclusion","premises"]}},"counterarguments_addressed":{"type":"array","items":{"type":"object","properties":{"objection":{"type":"array","items":{"type":"string"}},"response":{"type":"array","items":{"type":"string"}}},"required":["objection","response"]}},"concessions":{"type":"array","items":{"type":"string"}},"perspective_stance":{"type":"object","properties":{"accelerationist":{"$ref":"#/$defs/ps"},"safetyist":{"$ref":"#/$defs/ps"},"skeptic":{"$ref":"#/$defs/ps"}},"required":["accelerationist","safetyist","skeptic"]},"schools_of_thought":{"type":"array","items":{"type":"string"}}},"required":["thesis","argument_structure","counterarguments_addressed","concessions","perspective_stance","schools_of_thought"],"$defs":{"ps":{"type":"object","properties":{"stance":{"type":"string","enum":["supports","opposes","mixed","not_addressed"]},"basis":{"type":"array","items":{"type":"string"}}},"required":["stance","basis"]}}}'
+$script:ClaimDocAnalysisSchemaTemplate = '{"type":"object","properties":{"thesis":{"type":"string"},"argument_structure":{"type":"array","items":{"type":"object","properties":{"conclusion":{"type":"array","items":{"type":"string"}},"premises":{"type":"array","items":{"type":"string"}}},"required":["conclusion","premises"]}},"counterarguments_addressed":{"type":"array","items":{"type":"object","properties":{"objection":{"type":"array","items":{"type":"string"}},"response":{"type":"array","items":{"type":"string"}}},"required":["objection","response"]}},"concessions":{"type":"array","items":{"type":"string"}},"perspective_stance":{"type":"object","properties":{__CAMP_PROPERTIES__},"required":[__CAMP_KEYS__]},"schools_of_thought":{"type":"array","items":{"type":"string"}}},"required":["thesis","argument_structure","counterarguments_addressed","concessions","perspective_stance","schools_of_thought"],"$defs":{"ps":{"type":"object","properties":{"stance":{"type":"string","enum":["supports","opposes","mixed","not_addressed"]},"basis":{"type":"array","items":{"type":"string"}}},"required":["stance","basis"]}}}'
+
+function Get-ClaimDocAnalysisSchema {
+    # The E6 reply schema for one topic's camps (t/2755). The string is part of the pass's config hash, so the AI topic's is byte-identical to the one before.
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string[]]$CampKey)
+    $names = @($CampKey | ForEach-Object { ConvertTo-Json -InputObject $_ -Compress })
+    $script:ClaimDocAnalysisSchemaTemplate.Replace('__CAMP_PROPERTIES__', (@($names | ForEach-Object { $_ + ':{"$ref":"#/$defs/ps"}' }) -join ',')).Replace('__CAMP_KEYS__', ($names -join ','))
+}
 
 function Invoke-ClaimDocAnalysisPass {
     <#
@@ -289,10 +301,14 @@ function Invoke-ClaimDocAnalysisPass {
     $cur = $Run.Manifest.enrich_current
     if ($null -eq $cur -or -not $cur.PSObject.Properties['evidence_profile']) { throw (New-ActionableError -AsErrorRecord -Goal 'Run the document analysis (E6)' -Problem "Run $($Run.RunId) has no evidence profile (E3); cited works come from it." -Location 'ClaimEnrichmentPasses.ps1: Invoke-ClaimDocAnalysisPass' -NextSteps @('Run Invoke-ClaimEvidenceProfilePass first')) }
     if ($null -eq $Metadata) { $Metadata = (Get-ClaimSegmentStoreForDoc -DocId $Run.DocId -SourcesDir $SourcesDir 3>$null).document }
-    $pr = Get-ClaimEnrichPrompt -Name 'claim-doc-analysis-v2a' -PromptFile $PromptFile
-    $schema = $script:ClaimDocAnalysisSchema | ConvertFrom-Json -AsHashtable
+    # One context for the prompt, the reply schema and the parser: camps asked for are the camps read (t/2755).
+    $topic = Get-AITriadTopicContext
+    $campKeys = @($topic.Manifest['camps'] | ForEach-Object { [string]$_['key'] })
+    $pr = Get-ClaimEnrichPrompt -Name 'claim-doc-analysis-v2a' -PromptFile $PromptFile -TopicContext $topic
+    $schemaText = Get-ClaimDocAnalysisSchema -CampKey $campKeys
+    $schema = $schemaText | ConvertFrom-Json -AsHashtable
     $profFile = Join-Path $Run.RunDir $cur.evidence_profile
-    $cfg = Get-ClaimSha256Hex -Text (@('doc_analysis', $pr.Sha256, $Model, $script:ClaimDocAnalysisSchema, (Get-FileHash -LiteralPath $profFile -Algorithm SHA256).Hash) -join '|')
+    $cfg = Get-ClaimSha256Hex -Text (@('doc_analysis', $pr.Sha256, $Model, $schemaText, (Get-FileHash -LiteralPath $profFile -Algorithm SHA256).Hash) -join '|')
     $attr = @{ document = 'document'; reported_endorsed = 'reported view; the document endorses it'; reported_disputed = 'reported view; the document disputes it'; reported_neutral = 'reported view; the document is neutral on it' }
     $label = @{}; $lines = [System.Collections.Generic.List[string]]::new(); $n = 0
     foreach ($c in @($Run.Claims)) {
@@ -305,7 +321,7 @@ function Invoke-ClaimDocAnalysisPass {
     $user = "Title: $(& $g $Metadata 'title')`nAuthor: $(& $g $Metadata 'author')`nDate: $(& $g $Metadata 'date')`nType: $(& $g $Metadata 'type')`n`nClaims:`n" + ($lines -join "`n")
     $sources = [System.Collections.Generic.List[string]]::new()
     foreach ($l in @(Get-Content -LiteralPath $profFile -Encoding utf8 | Where-Object { $_.Trim() })) { foreach ($s in @(($l | ConvertFrom-Json).named_sources)) { if ($s -and -not $sources.Contains([string]$s)) { $sources.Add([string]$s) } } }
-    $units = @([pscustomobject]@{ Key = 'document'; User = $(if ($n -eq 0) { $null } else { $user }); SkipWarn = 'no_claims'; Meta = @{ label = $label; doc_id = $Run.DocId; run_id = $Run.RunId; cited = @($sources); cfg = $cfg } })
+    $units = @([pscustomobject]@{ Key = 'document'; User = $(if ($n -eq 0) { $null } else { $user }); SkipWarn = 'no_claims'; Meta = @{ label = $label; doc_id = $Run.DocId; run_id = $Run.RunId; cited = @($sources); cfg = $cfg; camps = $campKeys } })
     $parse = {
         param($Unit, $Text, $CallId)
         $o = $null; try { $o = $Text | ConvertFrom-Json -ErrorAction Stop } catch { return $null }
@@ -319,7 +335,7 @@ function Invoke-ClaimDocAnalysisPass {
         $arg = @(foreach ($a in @($o.argument_structure)) { [ordered]@{ conclusion = (& $ids 'argument_structure.conclusion' (& $gp $a 'conclusion')); premises = (& $ids 'argument_structure.premises' (& $gp $a 'premises')) } })
         $ctr = @(foreach ($a in @($o.counterarguments_addressed)) { [ordered]@{ objection = (& $ids 'counterarguments.objection' (& $gp $a 'objection')); response = (& $ids 'counterarguments.response' (& $gp $a 'response')) } })
         $ps = [ordered]@{}; $warn = [System.Collections.Generic.List[string]]::new()
-        foreach ($k in 'accelerationist', 'safetyist', 'skeptic') {
+        foreach ($k in $Unit.Meta.camps) {
             $p = & $gp (& $gp $o 'perspective_stance') $k; $basis = if ($null -ne $p) { & $ids "perspective_stance.$k" (& $gp $p 'basis') } else { @() }
             $st = if ($null -ne $p) { [string](& $gp $p 'stance') } else { '' }
             if (@('supports', 'opposes', 'mixed', 'not_addressed') -cnotcontains $st) { $ps[$k] = $null; $warn.Add('bad_perspective_stance') }
