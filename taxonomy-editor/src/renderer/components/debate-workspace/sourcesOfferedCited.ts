@@ -57,7 +57,7 @@ function attributions(rawResponse: string | undefined): Array<{ title: string; y
 
 function docIdsOf(wp: Record<string, unknown>): string[] {
   const items = [...((wp.facts as Array<{ doc_id?: string }> | undefined) ?? []), ...((wp.keyPoints as Array<{ doc_id?: string }> | undefined) ?? [])];
-  return items.map(i => i.doc_id ?? '');
+  return items.map(i => i?.doc_id ?? '');
 }
 
 /** The documents this entry's debater was offered, one per document, in first-offered order. Empty when the entry has no evidence stage. */
