@@ -143,7 +143,7 @@ describe('each section renders in a plain div host', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const bare = bareDebate();
-    const { container, unmount } = render(<def.Component debate={bare} host="workspace" />, { container: host });
+    const { container, unmount } = render(<def.Component debate={bare} host="workspace" />, TOPIC, { container: host });
     await waitFor(() => expect(loadedText(container)).toBeGreaterThan(0), { timeout: 10000 });
     if (!def.visible(bare, TOPIC)) {
       expect(container.textContent).toBe(`No ${def.label} data recorded for this debate.`);

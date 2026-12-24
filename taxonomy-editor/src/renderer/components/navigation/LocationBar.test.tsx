@@ -106,7 +106,7 @@ describe('LocationBar', () => {
     const { container } = render(
       <LocationBar crumbs={[{ text: 'Taxonomy' }, { text: 'Safetyist', camp: 'saf' }]} tool="taxonomy" onUp={vi.fn()} />,
     );
-    const dot = container.querySelector('.nav-locbar-dot-saf');
+    const dot = container.querySelector('.nav-locbar-dot[data-camp="saf"]');
     expect(dot).not.toBeNull();
     expect(dot).toHaveAttribute('aria-hidden', 'true');
   });

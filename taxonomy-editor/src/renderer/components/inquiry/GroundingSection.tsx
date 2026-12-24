@@ -3,19 +3,14 @@
 
 import { useState, useMemo } from 'react';
 import type { Camp, GroundingEnvelope } from '@lib/inquiry';
+import { useTopic } from '../../topic/TopicProvider';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { LinkedNodePreview } from '../shared/LinkedNodePreview';
 import './GroundingSection.css';
 
-const CAMP_TABS = ['acc', 'saf', 'skp'] as const satisfies readonly Camp[];
-type CampTab = typeof CAMP_TABS[number];
-type TabId = CampTab | 'situation';
-
-const CAMP_LABELS: Record<CampTab, string> = {
-  acc: 'Accelerationist',
-  saf: 'Safetyist',
-  skp: 'Skeptic',
-};
+// t/2763: one tab per camp of the topic on screen. A record is keyed by camp prefix (`lib/inquiry`'s schema allows the AI prefixes only, so another
+// topic's tabs are empty until it widens). 'situation' is the platform's own tab; no camp prefix can take that name.
+type TabId = string;
 
 interface GroundingSectionProps {
   grounding: GroundingEnvelope;
@@ -25,7 +20,9 @@ export function GroundingSection({ grounding }: GroundingSectionProps) {
   const lookupPinnedData = useTaxonomyStore(s => s.lookupPinnedData);
   const getLabelForId = useTaxonomyStore(s => s.getLabelForId);
 
-  const [activeTab, setActiveTab] = useState<TabId>('acc');
+  const camps = useTopic().camps;
+  const campLabel = (prefix: string): string => camps.find(c => c.prefix === prefix)?.label ?? prefix;
+  const [activeTab, setActiveTab] = useState<TabId>(camps[0].prefix);
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
 
   const handleTabChange = (tab: TabId) => {
@@ -39,9 +36,9 @@ export function GroundingSection({ grounding }: GroundingSectionProps) {
   // t/998: a community result can carry camp nodes with neither id nor label (the server's projection dropped
   // them, t/999); those rows would render blank, so they are not rows. `droppedBlank` drives an explanation.
   const hasContent = (node: { nodeId?: string; label?: string }) => Boolean(node.nodeId || node.label);
-  const getCampRows = (camp: CampTab) =>
-    (grounding.nodesByCamp[camp] ?? []).filter(hasContent).map(node => ({ id: node.nodeId, label: node.label }));
-  const droppedBlank = (camp: CampTab) => (grounding.nodesByCamp[camp] ?? []).length - getCampRows(camp).length;
+  const getCampRows = (camp: string) =>
+    (grounding.nodesByCamp[camp as Camp] ?? []).filter(hasContent).map(node => ({ id: node.nodeId, label: node.label }));
+  const droppedBlank = (camp: string) => (grounding.nodesByCamp[camp as Camp] ?? []).length - getCampRows(camp).length;
 
   // Falls back to the single anchor situation (always present once a situation was tagged)
   // when the child ticket's ranked situationNodes list (t/4592) isn't populated — the tab must
@@ -78,7 +75,7 @@ export function GroundingSection({ grounding }: GroundingSectionProps) {
       <span className="inquiry-eyebrow">Why</span>
 
       <div className="grounding-tabs" role="tablist">
-        {CAMP_TABS.map(camp => (
+        {camps.map(({ prefix: camp }) => (
           <button
             key={camp}
             role="tab"
@@ -87,7 +84,7 @@ export function GroundingSection({ grounding }: GroundingSectionProps) {
             className={`grounding-tab ${activeTab === camp ? 'active' : ''}`}
             onClick={() => handleTabChange(camp)}
           >
-            {CAMP_LABELS[camp]}
+            {campLabel(camp)}
           </button>
         ))}
         <button
@@ -111,12 +108,12 @@ export function GroundingSection({ grounding }: GroundingSectionProps) {
             {activeTab === 'situation'
               ? 'No situation nodes available'
               : droppedBlank(activeTab) > 0
-                ? `The ${CAMP_LABELS[activeTab]} grounding items are not available on this shared result.`
-                : `No grounding items for ${CAMP_LABELS[activeTab]}`}
+                ? `The ${campLabel(activeTab)} grounding items are not available on this shared result.`
+                : `No grounding items for ${campLabel(activeTab)}`}
           </div>
         ) : (
           <div className="grounding-content">
-            <table className="grounding-table" aria-label={`${activeTab === 'situation' ? 'Situation' : CAMP_LABELS[activeTab]} grounding nodes`}>
+            <table className="grounding-table" aria-label={`${activeTab === 'situation' ? 'Situation' : campLabel(activeTab)} grounding nodes`}>
               <thead>
                 <tr>
                   <th scope="col">ID</th>

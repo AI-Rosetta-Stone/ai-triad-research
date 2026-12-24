@@ -8,7 +8,8 @@
 // directly, not a separately-assembled preview.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { toPublicInquiryShare } from '@lib/inquiry';
 import type { InquiryResult } from '../../bridge/types';
 import { InquiryShareDialog } from './InquiryShareDialog';
