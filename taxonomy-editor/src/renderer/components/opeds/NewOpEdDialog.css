@@ -65,6 +65,9 @@
 
 .oped-required-mark { color: var(--danger, var(--warning)); }
 
+/* t/3228: a neutral note, not the error box. */
+.oped-web-link-note { font-size: var(--text-xs); color: var(--text-primary); background: var(--bg-secondary); border: 1px solid var(--border-color); padding: 6px 8px; border-radius: var(--radius-sm); margin: 6px 0 0; }
+
 .oped-inline-hint { font-weight: 400; font-size: 0.75rem; color: var(--text-muted); }
 
 .oped-field-hint {

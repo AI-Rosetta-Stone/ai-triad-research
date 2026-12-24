@@ -40,7 +40,7 @@ import {
 } from './NewOpEdSource';
 import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { toActionable, type ActionableShape } from './opedErrorText';
-import { WebLinkNote } from './WebLinkNote';
+import { WebLinkNote, useWebLinkGate, draftDescribedBy } from './WebLinkNote';
 
 // ── Outlets (t/3864) ───────────────────────────────────────────────────────────
 // The option SET and the default come from the SSOT (lib/oped/outlets.json, t/3861) — never
@@ -107,6 +107,7 @@ function computeActiveModel(freeTier: boolean, tierInfo: TierInfo | null, model:
 function withModelGate(canStart: boolean, reason: string | undefined, gate: { missing: boolean; line: string }): { canStart: boolean; startReason: string | undefined } {
   return { canStart: canStart && !gate.missing, startReason: reason ?? (gate.missing ? gate.line : undefined) };
 }
+
 
 /** t/1514 (PI D-71 (a)): a model whose reply had no usable JSON stops the draft with a line naming the model and the step. */
 function opedStartFailure(err: unknown, model: string): ActionableShape {
@@ -463,6 +464,8 @@ interface CreateFormProps {
   onRemoveDocument: () => void;
   /** Why Start is off, shown as a visible line beside it (Design t/272#7). */
   startReason: string | undefined;
+  /** Web page is chosen and this copy can't read links (t/3228). */
+  linksBlocked: boolean;
   topic: string;
   setTopic: (v: string) => void;
   url: string;
@@ -546,7 +549,7 @@ function OpEdCreateForm(p: CreateFormProps) {
               placeholder="https://…"
               autoFocus
             />
-            <WebLinkNote />
+            {p.linksBlocked && <WebLinkNote />}
           </div>
         )}
 
@@ -622,7 +625,7 @@ function OpEdCreateForm(p: CreateFormProps) {
               className="btn btn-primary"
               onClick={() => { if (p.canStart) p.onDraft(); }}
               aria-disabled={!p.canStart}
-              aria-describedby={p.startReason ? 'oped-start-reason' : undefined}
+              aria-describedby={draftDescribedBy(p.linksBlocked, p.startReason)}
               title={p.startReason}
             >
               {p.submitLabel}
@@ -756,11 +759,12 @@ export function NewOpEdDialog({ open, onClose, onCreated, allowUrlSource = true,
   const hasSource = hasSourceFor(sourceMode, topic, url, docState, docFile);
   // t/3992: a tag below its minimum refuses at setup (TL t/3957#7 B(a)), never mid-generation.
   const ollamaGate = useSelectedModelMissing(activeModel); // t/1514: a saved Ollama model that is not on the server blocks Start
-  const { canStart, startReason } = withModelGate(
+  const modelGate = withModelGate(
     hasSource && orderedVoices.length >= 1 && modelHasKey && !opEdTagBlocksStart(tagChoice, orderedVoices, nodesFor),
     sourceStartReason(sourceMode, docState, hasSource, orderedVoices.length, modelHasKey, docError, isAnonymous),
     ollamaGate,
   );
+  const { canStart, startReason, linksBlocked } = useWebLinkGate(modelGate, sourceMode);
 
   // A URL pasted into the topic box → FromTopic → no source brief → no claims, silently (t/2899).
   // Detect it so we can steer the user to the web-page path (desktop only; web has no URL path).
@@ -906,6 +910,7 @@ export function NewOpEdDialog({ open, onClose, onCreated, allowUrlSource = true,
             onDropDocument={handleDropDocument}
             onRemoveDocument={handleRemoveDocument}
             startReason={startReason}
+            linksBlocked={linksBlocked}
             topic={topic}
             setTopic={setTopic}
             url={url}

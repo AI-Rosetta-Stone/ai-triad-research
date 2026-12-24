@@ -6,9 +6,10 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 export const NO_WEB_LINKS_LINE = "This installed copy of the app can't read web links. Save the page as a PDF, then add it under Document, or write the op-ed from a topic.";
+export const WEB_LINK_NOTE_ID = 'oped-web-link-note';
 
-/** t/3228: under the Web page field, say before Draft that this copy can't read links. Silent while unknown: Draft still refuses with its reason. */
-export function WebLinkNote() {
+/** t/3228: true once this copy is known not to read web links. While unknown, false: Draft still refuses with its reason. */
+export function useWebLinksBlocked(): boolean {
   const [blocked, setBlocked] = useState(false);
   useEffect(() => {
     let live = true;
@@ -20,5 +21,21 @@ export function WebLinkNote() {
       });
     return () => { live = false; };
   }, []);
-  return blocked ? <p className="oped-doc-error" role="status">{NO_WEB_LINKS_LINE}</p> : null;
+  return blocked;
+}
+
+/** A copy that can't read links turns Draft off for Web page. The note under the field is the reason, so no second line. */
+export function useWebLinkGate(gate: { canStart: boolean; startReason: string | undefined }, sourceMode: string) {
+  const linksBlocked = useWebLinksBlocked() && sourceMode === 'web';
+  return linksBlocked ? { canStart: false, startReason: undefined, linksBlocked } : { ...gate, linksBlocked };
+}
+
+export function draftDescribedBy(linksBlocked: boolean, startReason: string | undefined): string | undefined {
+  if (linksBlocked) return WEB_LINK_NOTE_ID;
+  return startReason ? 'oped-start-reason' : undefined;
+}
+
+/** Neutral, not an error box: nothing has failed yet (Design t/3228#4). */
+export function WebLinkNote() {
+  return <p className="oped-web-link-note" id={WEB_LINK_NOTE_ID} role="status">{NO_WEB_LINKS_LINE}</p>;
 }
