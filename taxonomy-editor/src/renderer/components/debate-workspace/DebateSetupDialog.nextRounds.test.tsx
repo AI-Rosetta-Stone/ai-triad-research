@@ -5,7 +5,8 @@
 // store: unchecking a camp when 2+ take part, and the locked sole remaining camp.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 vi.mock('@bridge', () => ({ api: { clipboardWriteText: vi.fn(), openExternal: vi.fn() } }));
 vi.mock('../debate/DebateSourceViewer', () => ({ DebateSourceViewer: () => null }));

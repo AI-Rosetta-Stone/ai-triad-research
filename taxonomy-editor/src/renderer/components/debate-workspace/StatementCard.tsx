@@ -6,7 +6,7 @@ import { useDebateStore } from '../../hooks/useDebateStore';
 import { escapeMarkdownEmphasis } from '../../hooks/useDebateStore/shared/factCheckFormat';
 import { useShallow } from 'zustand/react/shallow';
 import { useFlag } from '../../hooks/useFeatureFlags';
-import { POVER_INFO } from '../../types/debate';
+import { useTopicSeats } from '../../topic/seats';
 import type { SpeakerId, TranscriptEntry, TaxonomyRef } from '../../types/debate';
 import Markdown, { type Components } from 'react-markdown';
 import { useClaimHighlight } from './useClaimHighlight';
@@ -1026,14 +1026,16 @@ export function ProbingCard({ entry, statementId }: { entry: TranscriptEntry; st
   const { askQuestion, debateGenerating } = useDebateStore(
     useShallow(s => ({ askQuestion: s.askQuestion, debateGenerating: s.debateGenerating }))
   );
+  const seats = useTopicSeats();
+  const seatOf = (t: string) => seats.find(s => s.key === t);
   const moderatorColor = entrySpeakerColor(entry);
   const questions = (entry.metadata?.probing_questions as { text: string; targets: string[]; threatens?: string; type?: string }[]) || [];
 
   const handleAsk = async (q: { text: string; targets: string[] }) => {
     if (debateGenerating) return;
-    const validTargets = (q.targets || []).filter(t => POVER_INFO[t as Exclude<SpeakerId, 'user'>]);
-    if (validTargets.length > 0 && validTargets.length < 3) {
-      const mentions = validTargets.map(t => `@${POVER_INFO[t as Exclude<SpeakerId, 'user'>]?.label}`).join(' ');
+    const validTargets = (q.targets || []).filter(t => seatOf(t));
+    if (validTargets.length > 0 && validTargets.length < seats.length) {
+      const mentions = validTargets.map(t => `@${seatOf(t)?.label}`).join(' ');
       await askQuestion(`${mentions} ${q.text}`);
       return;
     }
@@ -1050,8 +1052,8 @@ export function ProbingCard({ entry, statementId }: { entry: TranscriptEntry; st
       </div>
       <div className="debate-probing-questions">
         {questions.map((q, i) => {
-          const validTargets = (q.targets || []).filter(t => POVER_INFO[t as Exclude<SpeakerId, 'user'>]);
-          const hasTargets = validTargets.length > 0 && validTargets.length < 3;
+          const validTargets = (q.targets || []).filter(t => seatOf(t));
+          const hasTargets = validTargets.length > 0 && validTargets.length < seats.length;
           return (
             <button
               key={i}
@@ -1059,13 +1061,13 @@ export function ProbingCard({ entry, statementId }: { entry: TranscriptEntry; st
               onClick={() => void handleAsk(q)}
               disabled={!!debateGenerating}
               title={[
-                q.targets?.length > 0 ? `Directed at: ${q.targets.map((t) => POVER_INFO[t as Exclude<SpeakerId, 'user'>]?.label || t).join(', ')}` : null,
+                q.targets?.length > 0 ? `Directed at: ${q.targets.map((t) => seatOf(t)?.label || t).join(', ')}` : null,
                 q.threatens ? `Threatens: ${q.threatens}` : null,
                 q.type ? `Type: ${q.type}` : null,
               ].filter(Boolean).join('\n') || 'Ask this question to all debaters'}
             >
               {hasTargets && validTargets.map(t => {
-                const info = POVER_INFO[t as Exclude<SpeakerId, 'user'>];
+                const info = seatOf(t);
                 return (
                   <span key={t} className="debate-probing-target" style={info?.color ? { color: info.color } : undefined}>
                     @{info?.label}

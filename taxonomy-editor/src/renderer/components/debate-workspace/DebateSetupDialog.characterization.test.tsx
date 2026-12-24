@@ -5,7 +5,8 @@
 // section components. They pin the rendered markup (snapshot) and each section's branches, so the split is behaviour-preserving.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 const { mockClipboard, mockOpen, store } = vi.hoisted(() => ({ mockClipboard: vi.fn(), mockOpen: vi.fn(), store: { communityReadOnly: false } }));
 vi.mock('@bridge', () => ({ api: { clipboardWriteText: mockClipboard, openExternal: mockOpen } }));

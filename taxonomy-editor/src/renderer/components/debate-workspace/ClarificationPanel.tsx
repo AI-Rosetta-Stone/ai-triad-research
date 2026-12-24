@@ -8,7 +8,7 @@ import { anonRefusalOf, type AnonRefusal } from '../../bridge/anonLimit'; // t/9
 import { AnonStartRefusal } from '../debate/NewDebateAnon'; // t/968
 import { getGlobalRecorder } from '@lib/flight-recorder/index'; // t/968
 import { useShallow } from 'zustand/react/shallow';
-import { POVER_INFO } from '../../types/debate';
+import { useTopicSeats } from '../../topic/seats';
 import type { SpeakerId, TranscriptEntry, DocumentINode } from '../../types/debate';
 import type { TopicCritique } from '@lib/debate/topicCritique';
 import Markdown from 'react-markdown';
@@ -245,6 +245,7 @@ function DebateOptionsPopover({
   setExplorationModel: (v: string) => void;
   cheapModels: CheapModel[];
 }) {
+  const seats = useTopicSeats();
   return (
     <div className="debate-options-popover" role="dialog" aria-label="Debate options">
       <div className="debate-options-section">
@@ -286,7 +287,8 @@ function DebateOptionsPopover({
           <div className="debate-opening-order">
             <ol className="debate-opening-order-list">
               {openingOrder.map((poverId, idx) => {
-                const info = POVER_INFO[poverId];
+                const info = seats.find(s => s.key === poverId);
+                if (!info) return null;
                 return (
                   <li key={poverId} className="debate-opening-order-item">
                     {/* eslint-disable-next-line local/no-inline-style -- dynamic per-pover color */}

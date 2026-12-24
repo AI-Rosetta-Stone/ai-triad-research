@@ -3,7 +3,8 @@
 
 // t/1857 (Design docs/ux/debate-generated-title.md §3-§4): what the heading shows for each shape of topic, as plain text.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { screen, cleanup } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 vi.mock('../../hooks/useDebateStore', () => ({ useDebateStore: Object.assign(() => ({}), { getState: () => ({}) }) }));

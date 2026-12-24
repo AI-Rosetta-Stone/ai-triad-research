@@ -7,7 +7,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React, { type ReactNode } from 'react';
-import { render, screen, cleanup, within } from '@testing-library/react';
+import { screen, cleanup, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous: false }), useUserProfile: () => null }));
@@ -54,7 +55,7 @@ describe('OpEdTab Camps column (t/1394)', () => {
     render(<OpEdTab />);
     const camps = capturedColumns.find(c => c.key === 'camps')!;
     expect(camps).toBeTruthy();
-    render(<div>{camps.render({ camps: ['accelerationist', 'skeptic'] }, 'my')}</div>, { container: document.body.appendChild(document.createElement('div')) });
+    render(<div>{camps.render({ camps: ['accelerationist', 'skeptic'] }, 'my')}</div>, undefined, { container: document.body.appendChild(document.createElement('div')) });
     const acc = screen.getByRole('button', { name: 'Acc Accelerationist about this perspective' });
     expect(acc.className).toContain('perspective-chip');
     expect(screen.getByRole('button', { name: 'Skp Skeptic about this perspective' })).toBeInTheDocument();
