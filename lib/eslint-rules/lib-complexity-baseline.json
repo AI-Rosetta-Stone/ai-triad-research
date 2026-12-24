@@ -320,10 +320,6 @@
     "max": 33,
     "countOver": 4
   },
-  "debate/policyDebateHistory.ts": {
-    "max": 21,
-    "countOver": 1
-  },
   "debate/policyScoring.ts": {
     "max": 18,
     "countOver": 1

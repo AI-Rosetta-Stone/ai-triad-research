@@ -20,13 +20,13 @@ describe('buildSynthesisInput passes evidenceBase (t/2366)', () => {
       entries[e.id] = { stage_diagnostics: [{ stage: 'evidence', work_product: { evidence_utilization: { cited_docs: [{ doc_id: (e as { _doc: string })._doc, title: (e as { _title: string })._title }] } } }] };
     }
     const debate = makeSession({ transcript, diagnostics: { enabled: true, entries, overview: {} } });
-    const input = buildSynthesisInput(debate as never, undefined as never, [] as never, 'model-x', (() => ({ policies: [] })) as never);
+    const input = buildSynthesisInput(debate as never, undefined as never, 'model-x');
     expect(input.evidenceBase?.sources.map(s => [s.doc_id, s.title, s.camps])).toEqual([['doc-a-2026', 'Audit study', ['accelerationist', 'safetyist']]]);
     expect(input.evidenceBase?.verdicts).toEqual([{ verdict: 'supported', finding: 'The audit study exists.' }]);
   });
 
   it('a debate with no citations and no verdicts gets an empty evidence base, not none', () => {
-    const input = buildSynthesisInput(makeSession({ transcript: [] }) as never, undefined as never, [] as never, 'model-x', (() => ({ policies: [] })) as never);
+    const input = buildSynthesisInput(makeSession({ transcript: [] }) as never, undefined as never, 'model-x');
     expect(input.evidenceBase).toEqual({ sources: [], verdicts: [], total: { sources: 0, verdicts: 0 } });
   });
 });

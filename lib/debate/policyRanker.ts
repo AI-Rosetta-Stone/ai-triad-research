@@ -96,9 +96,3 @@ export async function debatePolicyRanker(
   return { policyQuery, policyRanker: await buildPolicyRanker(policyQuery, { ...deps, topicVector: topic.embedding }) };
 }
 
-/** The ten `pol-NNN: action` lines the synthesis is shown, from a debate's ranker; undefined when there is no registry. */
-export function synthesisPolicyLines(all: readonly (Action & { status?: string })[], ranker: PolicyRanker<Action>): string[] | undefined {
-  const registry = all.filter(p => !isRetiredPolicy(p));
-  if (registry.length === 0) return undefined;
-  return ranker(registry, 10).policies.map(p => `${p.id}: ${p.action}`);
-}

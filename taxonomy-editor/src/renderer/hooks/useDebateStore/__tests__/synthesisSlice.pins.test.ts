@@ -2,13 +2,13 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1880 (t/1576): pins for the synthesisSlice.ts survivors of Quality's operator-mutation run on #6742 (p/418#11): the Resolution Analysis claim lookup,
-// the argument map's string support, the evidence QBAF guard, the fact-check entry id, the policy lines and hasSourceDoc. Same harness as the
+// the argument map's string support, the evidence QBAF guard, the fact-check entry id, and hasSourceDoc. Same harness as the
 // characterization test.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeSession, mockApi, mockTaxonomyState } from './storeTestHarness';
 import { probingQuestionsPrompt } from '../../../prompts/debate';
-import { synthEvaluatePrompt, synthMapPrompt } from '@lib/debate/prompts';
+import { synthMapPrompt } from '@lib/debate/prompts';
 
 const recorderMock = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', async (importOriginal) => {
@@ -157,26 +157,6 @@ describe('the fact-check entry id', () => {
     expect(last.id).not.toBe('e2');
     expect(point.source_entry_id).toBe(last.id);
     expect(nodes.find(n => n.speaker === 'system' && n.text !== 'Point one')!.source_entry_id).toBe('e1');
-  });
-});
-
-describe('policy lines in the synthesis input', () => {
-  it('the first 10 registry entries go to the evaluate prompt as "<id>: <action>" lines', async () => {
-    mockTaxonomyState.policyRegistry = Array.from({ length: 12 }, (_, i) => ({ id: `pol-${String(i + 1).padStart(3, '0')}`, action: `Action ${i + 1}` }));
-    seedDebate(); route(); vi.mocked(synthEvaluatePrompt).mockClear();
-    await state().requestSynthesis();
-    const ctx = String(vi.mocked(synthEvaluatePrompt).mock.calls[0][4]);
-    expect(ctx).toContain('=== POLICY REGISTRY');
-    expect(ctx).toContain('pol-001: Action 1\npol-002: Action 2');
-    expect(ctx).toContain('pol-010: Action 10');
-    expect(ctx).not.toContain('pol-011');
-  });
-
-  it('an empty registry sends no policy section', async () => {
-    mockTaxonomyState.policyRegistry = [];
-    seedDebate(); route(); vi.mocked(synthEvaluatePrompt).mockClear();
-    await state().requestSynthesis();
-    expect(vi.mocked(synthEvaluatePrompt).mock.calls[0][4]).toBe('');
   });
 });
 
