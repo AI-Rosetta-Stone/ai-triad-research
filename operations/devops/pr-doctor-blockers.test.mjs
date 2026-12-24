@@ -75,3 +75,18 @@ test('skip reasons carry the note; drafts and failed reads are left alone', () =
   annotateBlockers([item({ body: 'Requires: Security', isDraft: true }), { number: 7, ok: false }], [], left, NOW);
   assert.equal(left[0].reason, 'draft');
 });
+
+test('t/3085: a check that throws is warned by name, and the warning reaches the decision notes the sweep logs', () => {
+  const broken = { ...item({}), facts: { isDraft: false, labels: [], runs: [], body: '', get roleReview() { throw new Error('boom'); } } };
+  const warned = [];
+  blockerNotes(broken, NOW, (w) => warned.push(w));
+  assert.deepEqual(warned.length, 1);
+  assert.match(warned[0], /`Requires:` roles threw: boom/);
+  const warnings = [];
+  annotateBlockers([broken], [], [], NOW, warnings);
+  assert.deepEqual(warnings.map((w) => w.pr), [7]);
+  const viaDecide = decideActions([item({ roleReview: { reviewerAppLogin: APP, get reviews() { return reviewsThatThrowLater(); } } })], { keys: {}, episodes: {} }, NOW, {});
+  assert.ok(viaDecide.notes.some((n) => n.pr === 7 && /threw: late/.test(n.note)));
+});
+let reads = 0;
+const reviewsThatThrowLater = () => { reads += 1; if (reads > 1) throw new Error('late'); return []; };
