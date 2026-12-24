@@ -21,7 +21,9 @@ import {
   loadDataConfig,
   PROJECT_ROOT,
   getServedTaxonomyDir,
+  dataFiles,
 } from '../fileIO.js';
+import { folderFiles } from '../packDataFiles.js';
 import { servedTopic } from '../servedTopic.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { usableTitle } from '../../../../lib/debate/docTitlesFromSourcesIndex.js';
@@ -116,8 +118,8 @@ export function registerSourceHandlers(): void {
     try {
       const taxDir = getServedTaxonomyDir();
       const indexPath = path.join(taxDir, 'source_evidence_index.json');
-      if (!fs.existsSync(indexPath)) return null;
-      _evidenceIndex = JSON.parse(fs.readFileSync(indexPath, 'utf-8'));
+      if (!dataFiles.exists(indexPath)) return null;
+      _evidenceIndex = JSON.parse(dataFiles.read(indexPath).toString('utf-8'));
       return _evidenceIndex;
     } catch (err) {
       getGlobalRecorder()?.record({
@@ -139,12 +141,13 @@ export function registerSourceHandlers(): void {
       if (!sourcesRoot) return undefined;
       const metaMap: Record<string, { title: string; resolved_url?: string; provenance_label?: string }> = {};
       const dirs = fs.readdirSync(sourcesRoot, { withFileTypes: true });
+      const files = folderFiles(sourcesRoot);
       for (const entry of dirs) {
         if (!entry.isDirectory()) continue;
         const metaPath = path.join(sourcesRoot, entry.name, 'metadata.json');
-        if (!fs.existsSync(metaPath)) continue;
         try {
-          const docMeta = buildDocMeta(entry.name, JSON.parse(fs.readFileSync(metaPath, 'utf-8')));
+          if (!files.exists(metaPath)) continue;
+          const docMeta = buildDocMeta(entry.name, JSON.parse(files.read(metaPath).toString('utf-8')));
           if (docMeta) metaMap[entry.name] = docMeta;
         } catch { /* telemetry — silent by design;  skip malformed metadata */ }
       }
@@ -176,8 +179,8 @@ export function registerSourceHandlers(): void {
   trustedHandle('load-greatest-hits', (): { node_ids: string[] } | null => {
     try {
       const filePath = path.join(getDataRootPath(), 'calibration', 'greatest-hits.json');
-      if (!fs.existsSync(filePath)) return null;
-      const data = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as {
+      if (!dataFiles.exists(filePath)) return null;
+      const data = JSON.parse(dataFiles.read(filePath).toString('utf-8')) as {
         node_ids?: string[];
         nodes?: { node_id?: string }[];
       };

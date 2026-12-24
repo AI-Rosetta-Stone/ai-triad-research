@@ -92,3 +92,11 @@ export function createDataFiles(data: DataRoot): DataFiles {
     },
   };
 }
+
+/**
+ * A folder that is its own root: a link under it may not leave it. For the sources folder, which may sit outside the data root
+ * (AI_TRIAD_SOURCES_ROOT, sources_root). List the folder itself with fs; this checks what is under it.
+ */
+export function folderFiles(dir: string): DataFiles {
+  return createDataFiles({ root: () => dir, isPack: () => true });
+}

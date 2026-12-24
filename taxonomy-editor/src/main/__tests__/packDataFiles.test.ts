@@ -7,7 +7,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { createDataFiles } from '../packDataFiles.js';
+import { createDataFiles, folderFiles } from '../packDataFiles.js';
+import { followDuplicateOf } from '../duplicateOfHop.js';
+import { readSourceCard } from '../sourceCard.js';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-data-files-'));
@@ -68,5 +70,24 @@ describe('createDataFiles', () => {
     const other = path.join(outside, 'secret.json');
     expect(() => files(true).read(other)).toThrow(/outside the topic folder/);
     expect(files(false).read(other).toString()).toBe('{}');
+  });
+});
+
+describe('a sources folder is its own root (t/3217)', () => {
+  it('does not read a document folder that links out of it', () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'sources-link-'));
+    const guarded = guardedFs(base);
+    const sources = path.join(base, 'sources');
+    const elsewhere = path.join(base, 'elsewhere');
+    guarded.mkdirSync(sources);
+    guarded.mkdirSync(elsewhere);
+    guarded.writeFileSync(path.join(elsewhere, 'metadata.json'), '{"title":"private","duplicate_of":"other"}');
+    guarded.mkdirSync(path.join(sources, 'other'));
+    guarded.writeFileSync(path.join(sources, 'other', 'metadata.json'), '{}');
+    fs.symlinkSync(elsewhere, path.join(sources, 'doc'), 'junction');
+    expect(() => folderFiles(sources).read(path.join(sources, 'doc', 'metadata.json'))).toThrow(/outside the topic folder/);
+    expect(readSourceCard(sources, 'doc')).toEqual({ available: false });
+    expect(followDuplicateOf(sources, 'doc')).toEqual({ id: 'doc' }); // the linked file's mark is not read
+    guarded.rmSync(base, { recursive: true, force: true });
   });
 });

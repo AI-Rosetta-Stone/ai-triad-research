@@ -28,7 +28,7 @@ import type { TopicContext } from '../../../lib/topic/index.js';
 import { servedTopic } from './servedTopic.js';
 import { createPolicyIdResolver, isRetiredPolicy, type PolicyLifecycle } from '../../../lib/policy/mergedPolicies.js';
 import { createTopicFolders, packSourcesDir } from './topicFolders.js';
-import { createDataFiles, isPackPathRefusal } from './packDataFiles.js';
+import { createDataFiles, folderFiles, isPackPathRefusal } from './packDataFiles.js';
 import { taxonomyFileMapOf, unknownPovError } from './taxonomyFileMap.js';
 import { followDuplicateOf } from './duplicateOfHop.js';
 import {
@@ -239,10 +239,16 @@ const SOURCES_DIR_LEGACY = resolveDataPath(_config.sources_dir);
 // eslint-disable-next-line @typescript-eslint/no-use-before-define -- function declaration is hoisted
 export { PROJECT_ROOT, resolveDataPath, writeJsonFileAtomic };
 
+/** t/3217: a pack's own sources folder may not be a link out of the pack. One named by AI_TRIAD_SOURCES_ROOT is the person's. */
+function checkedPackSources(dir: string | null): string | null {
+  if (dir !== null && !path.relative(resolveDataPath('.'), dir).startsWith('..')) dataFiles.realPath(dir);
+  return dir;
+}
+
 export function getSourcesDir(): string | null {
   const topic = servedTopic();
   if (topic.kind === 'refused') return null;
-  if (topic.kind === 'pack') return packSourcesDir(topic.ctx, PROJECT_ROOT);
+  if (topic.kind === 'pack') return checkedPackSources(packSourcesDir(topic.ctx, PROJECT_ROOT));
   return resolveSourcesRoot({
     env: process.env.AI_TRIAD_SOURCES_ROOT,
     configRoot: loadDataConfig().sources_root,
@@ -723,12 +729,13 @@ export function discoverSources(): DiscoveredSource[] {
   const summariesDir = resolveDataPath(loadDataConfig().summaries_dir);
 
   const sources: DiscoveredSource[] = [];
+  const files = folderFiles(sourcesDir);
   for (const entry of fs.readdirSync(sourcesDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const metaPath = path.join(sourcesDir, entry.name, 'metadata.json');
     try {
-      if (!fs.existsSync(metaPath)) continue;
-      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+      if (!files.exists(metaPath)) continue;
+      const meta = JSON.parse(files.read(metaPath).toString('utf-8'));
       const summaryPath = path.join(summariesDir, `${entry.name}.json`);
       sources.push({
         id: entry.name,
@@ -737,7 +744,7 @@ export function discoverSources(): DiscoveredSource[] {
         sourceType: meta.source_type || 'unknown',
         datePublished: meta.date_published || meta.source_time || '',
         dateIngested: meta.date_ingested || '',
-        hasSummary: fs.existsSync(summaryPath),
+        hasSummary: dataFiles.exists(summaryPath),
         tags: meta.pov_tags || [],
         authors: meta.authors || [],
       });
@@ -757,9 +764,9 @@ export function loadSummary(citedId: string): unknown | null {
   const config = loadDataConfig();
   const summariesDir = resolveDataPath(config.summaries_dir);
   const filePath = path.join(summariesDir, `${docId}.json`);
-  if (!fs.existsSync(filePath)) return null;
+  if (!dataFiles.exists(filePath)) return null;
   try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    return JSON.parse(dataFiles.read(filePath).toString('utf-8'));
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',
@@ -781,9 +788,10 @@ function readSnapshotRaw(sourceId: string): string | null {
   const sourcesDir = getSourcesDir();
   if (!sourcesDir) return null;
   const filePath = path.join(sourcesDir, sourceId, 'snapshot.md');
-  if (!fs.existsSync(filePath)) return null;
+  const files = folderFiles(sourcesDir);
+  if (!files.exists(filePath)) return null;
   try {
-    return fs.readFileSync(filePath, 'utf-8');
+    return files.read(filePath).toString('utf-8');
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',
@@ -819,9 +827,9 @@ function findRawPdfPath(docId: string): string | null {
   const sourcesDir = getSourcesDir();
   if (!sourcesDir) return null;
   const rawDir = path.join(sourcesDir, docId, 'raw');
-  if (!fs.existsSync(rawDir)) return null;
-  const pdf = fs.readdirSync(rawDir).find(e => e.toLowerCase().endsWith('.pdf'));
-  return pdf ? path.join(rawDir, pdf) : null;
+  const files = folderFiles(sourcesDir);
+  const pdf = files.list(rawDir)?.find(e => e.toLowerCase().endsWith('.pdf'));
+  return pdf ? files.realPath(path.join(rawDir, pdf)) : null; // the page opens this path, so it is the checked one
 }
 
 /**
@@ -850,8 +858,9 @@ function resolveSourceDocumentById(docId: string): SourceDocumentResolution {
   let sourceType = '';
   try {
     const metaPath = path.join(docDir, 'metadata.json');
-    if (fs.existsSync(metaPath)) {
-      sourceType = String(JSON.parse(fs.readFileSync(metaPath, 'utf-8')).source_type ?? '').toLowerCase();
+    const files = folderFiles(sourcesDir);
+    if (files.exists(metaPath)) {
+      sourceType = String(JSON.parse(files.read(metaPath).toString('utf-8')).source_type ?? '').toLowerCase();
     }
   } catch (err) {
     // Malformed/missing metadata — fall back to content detection below.
@@ -1003,12 +1012,13 @@ function loadSourceMetadata<T>(mapMeta: (meta: SourceMetaJson, name: string) => 
   const out: Record<string, T> = {};
   const srcDir = getSourcesDir();
   if (!srcDir) return out;
+  const files = folderFiles(srcDir);
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const metaPath = path.join(srcDir, entry.name, 'metadata.json');
     try {
-      if (fs.existsSync(metaPath)) {
-        out[entry.name] = mapMeta(JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as SourceMetaJson, entry.name);
+      if (files.exists(metaPath)) {
+        out[entry.name] = mapMeta(JSON.parse(files.read(metaPath).toString('utf-8')) as SourceMetaJson, entry.name);
       }
     } catch { /* telemetry — silent by design;  skip */ }
   }
@@ -1111,13 +1121,14 @@ function loadSourceMetaAndIdentity(): {
   const snapshotHashes: Record<string, string | null> = {};
   const srcDir = getSourcesDir();
   if (!srcDir) return { metaCache, identityMeta, snapshotHashes };
+  const files = folderFiles(srcDir);
 
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const metaPath = path.join(srcDir, entry.name, 'metadata.json');
     try {
-      if (!fs.existsSync(metaPath)) continue;
-      const raw = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as SourceMetaJson;
+      if (!files.exists(metaPath)) continue;
+      const raw = JSON.parse(files.read(metaPath).toString('utf-8')) as SourceMetaJson;
       metaCache[entry.name] = {
         title: raw.title || entry.name,
         url: raw.url || null,
@@ -1309,19 +1320,20 @@ function applyCanonicalDocIds(
 function buildNodeSourceIndexWithMeta(): { index: NodeSourceIndex; metaCache: Record<string, NodeSourceMeta> } {
   const index: NodeSourceIndex = {};
 
-  if (!fs.existsSync(SUMMARIES_DIR)) return { index, metaCache: {} };
+  const summaryNames = dataFiles.list(SUMMARIES_DIR);
+  if (summaryNames === null) return { index, metaCache: {} };
 
   // Pre-load source metadata for titles/URLs, plus the full source-identity metadata.
   const { metaCache, identityMeta, snapshotHashes } = loadSourceMetaAndIdentity();
 
   // Scan all summary files
-  for (const file of fs.readdirSync(SUMMARIES_DIR)) {
+  for (const file of summaryNames) {
     if (!file.endsWith('.json')) continue;
     const docId = file.replace(/\.json$/, '');
 
     let summary: SummaryFile;
     try {
-      summary = JSON.parse(fs.readFileSync(path.join(SUMMARIES_DIR, file), 'utf-8'));
+      summary = JSON.parse(dataFiles.read(path.join(SUMMARIES_DIR, file)).toString('utf-8'));
     } catch { /* telemetry — silent by design */ continue; }
 
     const meta = metaCache[docId] || { title: docId, url: null, sourceType: 'unknown', datePublished: '', authors: [], topicTags: [], oneLiner: null };
