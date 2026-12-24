@@ -7,6 +7,7 @@
  * identifies cross-POV tension points, and produces a claims summary.
  */
 
+import { isRetiredPolicy } from '../policy/mergedPolicies.js';
 import type { CampSlice } from './campSlice.js';
 import { isBuiltinTopic } from './seatInfo.js';
 import type { DocumentAnalysis, ContextRotStage } from './types.js';
@@ -70,7 +71,7 @@ export function buildTaxonomySample(
     lines.push('');
   }
 
-  let policies = taxonomy.policyRegistry;
+  let policies = taxonomy.policyRegistry.filter(p => !isRetiredPolicy(p));
   if (policies.length > 0) {
     policies = policies.slice(0, POLICY_LIMIT);
     lines.push('POLICY ITEMS:');

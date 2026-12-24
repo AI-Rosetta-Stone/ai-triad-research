@@ -7,7 +7,7 @@
 import { CAMP_ROLES } from '../../topic/schema.js';
 import type { CampRef, StepInput } from './types.js';
 
-export const PROMPT_VERSION = '2026-12-24.6';
+export const PROMPT_VERSION = '2026-12-24.7';
 /** The pack format's role name (CAMP_ROLES), not a camp of any topic. */
 const SKEPTIC = CAMP_ROLES[2];
 
@@ -66,6 +66,7 @@ ${data('Camps', input.accepted.map(c => ({ key: c.key, label: c.label, descripti
 ${data('Sub-topics', subtopics.map(s => ({ id: s.id, label: s.label, description: s.description })))}
 
 For each sub-topic, write one paragraph per camp, in that camp's own terms.
+Name no study, law, figure, organisation or person, give no number and no web address: nothing here has a source yet.
 Do not use markup.
 ${JSON_ONLY}
 {"contrast":[{"subtopic":"<sub-topic id>","views":[{"campKey":"","paragraph":""}]}]}`;

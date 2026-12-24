@@ -7,6 +7,7 @@
 import { loadProvisionalWeights } from './phaseTransitions.js';
 import { policyQueryText, rankPolicyActionsByEmbedding, selectPolicyActions, type PolicyRanker, type PolicyRankingRecord, type PolicySelection } from './policySelect.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import { isRetiredPolicy } from '../policy/mergedPolicies.js';
 
 export type PolicyVectors = Readonly<Record<string, { vector: number[] } | undefined>>;
 
@@ -96,7 +97,8 @@ export async function debatePolicyRanker(
 }
 
 /** The ten `pol-NNN: action` lines the synthesis is shown, from a debate's ranker; undefined when there is no registry. */
-export function synthesisPolicyLines(registry: readonly Action[], ranker: PolicyRanker<Action>): string[] | undefined {
+export function synthesisPolicyLines(all: readonly (Action & { status?: string })[], ranker: PolicyRanker<Action>): string[] | undefined {
+  const registry = all.filter(p => !isRetiredPolicy(p));
   if (registry.length === 0) return undefined;
   return ranker(registry, 10).policies.map(p => `${p.id}: ${p.action}`);
 }

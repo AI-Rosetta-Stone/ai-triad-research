@@ -167,9 +167,18 @@ const contrastAnswer = z.looseObject({
   contrast: z.array(z.looseObject({ subtopic: z.string(), views: z.array(z.looseObject({ campKey: z.string(), paragraph: t(1500) })) })).length(2),
 });
 
-export function checkContrast(raw: unknown, camps: CampRef[], subtopicIds: string[]): Checked<unknown> {
+export function checkContrast(raw: unknown, camps: CampRef[], subtopicIds: string[], namesToAvoid?: string[]): Checked<unknown> {
   const c = shape(contrastAnswer, raw);
   if (!c.result) return c;
+  // t/3257: a paragraph carries no source, so no figure, year, web address or listed name.
+  if (!namesToAvoid) c.warnings.push('the comparison was not checked for names: the input has no namesToAvoid list');
+  for (const row of c.result.contrast) {
+    for (const view of row.views) {
+      const where = `sub-topic "${row.subtopic}", camp "${view.campKey}"`;
+      if (UNSUPPORTED.test(view.paragraph)) c.failures.push(`${where}: the paragraph gives a figure, a year or a web address`);
+      for (const name of usable(namesToAvoid ?? [])) if (mentions(view.paragraph, name)) c.failures.push(`${where}: the paragraph names "${name}", a listed name`);
+    }
+  }
   for (const id of subtopicIds) {
     const row = c.result.contrast.find(r => r.subtopic === id);
     if (!row) { c.failures.push(`sub-topic "${id}" is not compared`); continue; }

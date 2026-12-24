@@ -160,6 +160,23 @@ describe('step 3, camps', () => {
     expect(reply.error!.problem).toContain('no camp has the role "skeptic"');
   });
 
+  it.each([
+    ['a listed organisation', 'Acme Institute says so.', 'names "Acme Institute"'],
+    ['a year', 'Things changed in 2019.', 'a figure, a year or a web address'],
+  ])('refuses a comparison paragraph with %s', async (_what, paragraph, problem) => {
+    const views = camps.map(c => ({ campKey: c.key, paragraph }));
+    const reply = await runStep('camps', { ...input, accepted: camps, contrastSubtopics: ['fish', 'bills'], namesToAvoid: ['Acme Institute'] }, stub({ contrast: [{ subtopic: 'fish', views }, { subtopic: 'bills', views }] }).call, 'contrast');
+    expect(reply.ok).toBe(false);
+    expect(reply.error!.problem).toContain(problem);
+  });
+
+  it('warns when the comparison has no list of names to check against', async () => {
+    const views = camps.map(c => ({ campKey: c.key, paragraph: `How ${c.label} see it.` }));
+    const reply = await runStep('camps', { ...input, accepted: camps, contrastSubtopics: ['fish', 'bills'] }, stub({ contrast: [{ subtopic: 'fish', views }, { subtopic: 'bills', views }] }).call, 'contrast');
+    expect(reply.ok).toBe(true);
+    expect(reply.warnings.join(' ')).toContain('not checked for names');
+  });
+
   it('compares the two sub-topics the input names', async () => {
     const views = camps.map(c => ({ campKey: c.key, paragraph: `How ${c.label} see it.` }));
     const { call, prompts } = stub({ contrast: [{ subtopic: 'fish', views }, { subtopic: 'bills', views }] });
