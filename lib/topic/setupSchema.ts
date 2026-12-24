@@ -91,6 +91,8 @@ export const SetupFlowStructureSchema = z.looseObject({
   updatedAt: isoTime.optional(),
   pending: pending.optional(),
   budgetUsd: usd.optional(),
+  /** Real people and organisations no debater voice may use, for the whole topic (t/3225). It never says who holds which view. Missing means never asked; [] means none. */
+  namesToAvoid: textList(200, 100).optional(),
   /** A missing stage is not_started. */
   stages,
   /** Items drafted from text that has since changed. A person's decision removes the entry. */
@@ -132,13 +134,11 @@ export const SetupSubtopicsSchema = SetupSubtopicsStructureSchema.superRefine((f
   });
 });
 
-/** A model's suggestions for a camp. Never counted as sources. The key must equal the file name (the reader checks it). */
+/** A camp's profile: `proponents` are a model's suggestions of kinds of people; `keyTexts` is filled in only by a person. Never counted as sources. The key must equal the file name (the reader checks it). */
 export const CampProfileSchema = z.looseObject({
   schemaVersion: z.literal(1),
   key: z.string().regex(CAMP_KEY),
   proponents: textList(200, 20),
-  /** Real people and organisations, apart from the kinds of people in `proponents` (t/3225): no debater voice may use one. Missing means never asked; [] means none. */
-  namedProponents: textList(200, 20).optional(),
   keyTexts: z.array(z.looseObject({
     title: plainText(300),
     author: plainText(200).optional(),
