@@ -140,6 +140,60 @@ function Get-DigestParityVerdict {
 
 <#
 .SYNOPSIS
+    Pure predicate (t/2958): direction of a serving skew. A digest mismatch alone is not an alert:
+    staging AHEAD of prod is the normal between-releases state (staging deploys first, prod promotes
+    later) and must stay silent; only behind-prod or diverged histories alert. No Azure and no git
+    calls -- the merge-base test is injected, same pattern as Get-StagingCurrentDeployComparison.
+
+    `git merge-base --is-ancestor $ProdDeploySha $StagingDeploySha` answers "is prod's deployed commit
+    in staging's history": exit 0 -> staging is AHEAD (silent); exit 1 -> behind OR diverged (both
+    alert, and the alert does not need to tell them apart); anything else (128: a SHA does not resolve
+    in this checkout) -> undeterminable. Missing SHAs are undeterminable too -- fail closed, never a
+    silent pass of a real skew.
+#>
+function Get-ParityDirectionVerdict {
+    param(
+        [string]$ProdDeploySha = '',
+        [string]$StagingDeploySha = '',
+        [scriptblock]$GitMergeBaseFn
+    )
+    $result = [PSCustomObject]@{
+        Direction        = 'undeterminable'
+        Message          = ''
+        ProdDeploySha    = $ProdDeploySha
+        StagingDeploySha = $StagingDeploySha
+    }
+    if ([string]::IsNullOrWhiteSpace($ProdDeploySha) -or [string]::IsNullOrWhiteSpace($StagingDeploySha)) {
+        $missing = @()
+        if ([string]::IsNullOrWhiteSpace($ProdDeploySha)) { $missing += 'prod' }
+        if ([string]::IsNullOrWhiteSpace($StagingDeploySha)) { $missing += 'staging' }
+        $result.Message = "direction UNDETERMINABLE: DEPLOY_SHA missing for $($missing -join ' and ') -- failing closed, never a silent pass."
+        return $result
+    }
+    if (-not $GitMergeBaseFn) {
+        $result.Message = 'direction UNDETERMINABLE: no merge-base function supplied -- failing closed.'
+        return $result
+    }
+    if ($ProdDeploySha -eq $StagingDeploySha) {
+        $result.Direction = 'equal'
+        $result.Message = "prod and staging are on the same DEPLOY_SHA ($ProdDeploySha)."
+        return $result
+    }
+    $exit = & $GitMergeBaseFn $ProdDeploySha $StagingDeploySha
+    if ($exit -eq 0) {
+        $result.Direction = 'ahead'
+        $result.Message = "staging is AHEAD of prod (prod's DEPLOY_SHA $ProdDeploySha is an ancestor of staging's $StagingDeploySha) -- the normal between-releases state; silent per t/2958."
+    } elseif ($exit -eq 1) {
+        $result.Direction = 'behind-or-divergent'
+        $result.Message = "staging is BEHIND prod or the histories DIVERGED (prod's DEPLOY_SHA $ProdDeploySha is not an ancestor of staging's $StagingDeploySha) -- alerting per t/2958."
+    } else {
+        $result.Message = "direction UNDETERMINABLE: merge-base exited $exit (a SHA does not resolve in this checkout) -- failing closed."
+    }
+    return $result
+}
+
+<#
+.SYNOPSIS
     Pure (t/4496): map a Get-DigestParityVerdict result onto the three-state gate verdict.
     Determinable=false is GATE-UNREADABLE (no verdict), never PASS: that is the t/4390 class, where a
     gate that could not read its target looked the same as a clean run.
@@ -211,6 +265,48 @@ function Test-ProdStagingDigestParity {
             return [PSCustomObject]@{ Image = $null; Revisions = @(); Reason = "live query for '$App' threw: $(Get-GateReadFailureReason -ErrorText $_.Exception.Message)" }
         }
     }
+    # t/2958: an app's deployed DEPLOY_SHA, read from its highest-traffic-weight ACTIVE revision --
+    # the revision that actually SERVES, not the app template (t/4399's lesson: the template can lag
+    # a traffic pin). Same top-active-weight rule as Get-StagingCurrentDeployComparison.
+    function Get-LiveDeploySha([string]$App) {
+        try {
+            $list = Invoke-AzCapture -AzArgs @('containerapp', 'revision', 'list', '-n', $App, '-g', $ResourceGroup,
+                '--query', '[?properties.active].[name, properties.trafficWeight]', '-o', 'tsv')
+            if ($list.ExitCode -ne 0) {
+                return [PSCustomObject]@{ Sha = ''; Reason = "az containerapp revision list failed for '$App' (exit $($list.ExitCode)): $(Get-GateReadFailureReason -ErrorText $list.Stderr)" }
+            }
+            # tsv lines are "<revisionName><TAB><trafficWeight>"; anything without a tab (an az
+            # warning line, the containerapp-extension banner) is not a revision row.
+            $lines = @($list.Stdout -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match "`t" })
+            if ($lines.Count -eq 0) {
+                return [PSCustomObject]@{ Sha = ''; Reason = "no active revision for '$App'" }
+            }
+            $best = $null; $bestWeight = -1
+            foreach ($line in $lines) {
+                $parts = $line -split "`t"
+                $w = 0
+                if ($parts.Count -ge 2) { [void][int]::TryParse($parts[1].Trim(), [ref]$w) }
+                if ($w -gt $bestWeight) { $bestWeight = $w; $best = $parts[0].Trim() }
+            }
+            $show = Invoke-AzCapture -AzArgs @('containerapp', 'revision', 'show', '-n', $App, '-g', $ResourceGroup,
+                '--revision', $best, '--query', 'properties.template.containers[0].env', '-o', 'json')
+            if ($show.ExitCode -ne 0) {
+                return [PSCustomObject]@{ Sha = ''; Reason = "az containerapp revision show '$best' failed for '$App' (exit $($show.ExitCode)): $(Get-GateReadFailureReason -ErrorText $show.Stderr)" }
+            }
+            try {
+                $envVars = @($show.Stdout | ConvertFrom-Json)
+            } catch {
+                return [PSCustomObject]@{ Sha = ''; Reason = "serving revision '$best' env for '$App' did not parse: $(Get-GateReadFailureReason -ErrorText $_.Exception.Message)" }
+            }
+            $shaVar = @($envVars | Where-Object { $_.name -eq 'DEPLOY_SHA' })
+            if ($shaVar.Count -eq 0) {
+                return [PSCustomObject]@{ Sha = ''; Reason = "serving revision '$best' of '$App' has no DEPLOY_SHA env var" }
+            }
+            return [PSCustomObject]@{ Sha = [string]$shaVar[0].value; Reason = $null }
+        } catch {
+            return [PSCustomObject]@{ Sha = ''; Reason = "live DEPLOY_SHA query for '$App' threw: $(Get-GateReadFailureReason -ErrorText $_.Exception.Message)" }
+        }
+    }
     $prod = Get-LiveServingImage $ProdApp
     $staging = Get-LiveServingImage $StagingApp
     $verdict = Get-DigestParityVerdict -ProdImage $prod.Image -StagingImage $staging.Image `
@@ -219,8 +315,24 @@ function Test-ProdStagingDigestParity {
     # Step summary + step outputs (gate=, verdict=, reason=) + one console/annotation line.
     $gateVerdict = ConvertTo-DigestParityGateVerdict -ParityVerdict $verdict
     Write-GateVerdict -Verdict $gateVerdict -SuppressAnnotations:$SuppressAnnotations
+    # t/2958: direction of any skew -- digest mismatch alone is not the alert; staging-ahead is the
+    # normal between-releases state. The merge-base fn resets $LASTEXITCODE right after capturing it
+    # (t/4252 pattern: a native command's exit code must not leak into the step's reported result).
+    $prodSha = Get-LiveDeploySha $ProdApp
+    $stagingSha = Get-LiveDeploySha $StagingApp
+    $direction = Get-ParityDirectionVerdict -ProdDeploySha $prodSha.Sha -StagingDeploySha $stagingSha.Sha -GitMergeBaseFn {
+        param($Ancestor, $Descendant)
+        git merge-base --is-ancestor $Ancestor $Descendant 2>$null
+        $code = $LASTEXITCODE
+        $global:LASTEXITCODE = 0
+        $code
+    }
     # Additive: callers that read .Determinable / .Match / .Message (health-monitor.yml) are unchanged.
     $verdict | Add-Member -NotePropertyName GateVerdict -NotePropertyValue $gateVerdict.Verdict -Force
+    $verdict | Add-Member -NotePropertyName Direction -NotePropertyValue $direction.Direction -Force
+    $verdict | Add-Member -NotePropertyName DirectionMessage -NotePropertyValue $direction.Message -Force
+    $verdict | Add-Member -NotePropertyName ProdDeploySha -NotePropertyValue $prodSha.Sha -Force
+    $verdict | Add-Member -NotePropertyName StagingDeploySha -NotePropertyValue $stagingSha.Sha -Force
     return $verdict
 }
 

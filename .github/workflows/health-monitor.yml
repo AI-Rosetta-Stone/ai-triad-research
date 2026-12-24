@@ -733,7 +733,12 @@ jobs:
     # t/4340 step 2: same Reader-only monitoring identity as health-check -- read-only query.
     environment: monitoring
     steps:
+      # t/2958: full history -- the parity direction predicate runs `git merge-base --is-ancestor`
+      # between prod's and staging's deployed DEPLOY_SHA values; a shallow clone cannot resolve the
+      # older of the two and would report every skew as direction-undeterminable.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          fetch-depth: 0
 
       - name: Log in to Azure
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
@@ -751,9 +756,18 @@ jobs:
           # Tri-state, same pattern as staging-load-test-size-drift: Determinable=false (az query
           # failed, traffic split, etc.) must NOT read as "in parity" -- that would auto-close a
           # genuinely open skew issue on a transient Azure error.
-          $State = if (-not $Verdict.Determinable) { 'unknown' } elseif ($Verdict.Match) { 'match' } else { 'mismatch' }
+          # t/2958: a digest mismatch is only an ALERT when staging is BEHIND prod or the histories
+          # diverged. Staging AHEAD of prod is the normal between-releases state (staging deploys
+          # first, prod promotes later) and must stay silent -- it maps to 'match', so any stale skew
+          # issue auto-closes. Direction undeterminable with differing digests fails closed as
+          # 'mismatch' (never a silent pass of a real skew).
+          $State = if (-not $Verdict.Determinable) { 'unknown' }
+                   elseif ($Verdict.Match) { 'match' }
+                   elseif ($Verdict.Direction -eq 'ahead') { 'match' }
+                   else { 'mismatch' }
           Add-Content -Path $env:GITHUB_OUTPUT -Value "state=$State"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "message=$($Verdict.Message)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "direction=$($Verdict.Direction)"
 
       - name: Open or update the skew issue, escalate if it persists
         if: steps.parity.outputs.state == 'mismatch'
@@ -777,6 +791,8 @@ jobs:
                   `Detected at ${new Date().toISOString()}: ${message}`,
                   '',
                   'This can be intentional (staging mid-promotion, or deliberately holding back a risky change) -- no action needed if so. If not, this is the t/4194 class: staging silently stale.',
+                  '',
+                  `Direction (t/2958): ${{ steps.parity.outputs.direction }} — this alert fires only when staging is behind prod or the histories diverged; staging-ahead is silent by design.`,
                   '',
                   `This issue stays open and is escalated (\`alert-escalated\`) if it persists past ${ESCALATE_AFTER_HOURS}h.`,
                 ].join('\n'),
@@ -817,7 +833,7 @@ jobs:
               await github.rest.issues.createComment({
                 owner: context.repo.owner, repo: context.repo.repo,
                 issue_number: issue.number,
-                body: `Resolved at ${new Date().toISOString()} — prod and staging are serving the same image again.`,
+                body: `Resolved at ${new Date().toISOString()} — prod/staging skew cleared: same image, or staging legitimately ahead between releases (t/2958).`,
               });
               await github.rest.issues.update({
                 owner: context.repo.owner, repo: context.repo.repo,
