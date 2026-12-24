@@ -8,6 +8,9 @@
 // existing use of the same primitive; flagged to TL for a possible future extract to lib/errors.ts.)
 
 export * from './schema.js';
+// Another topic's schemas (t/3109): same shapes, that topic's camps.
+export { createInquirySchemas, inquiryCampSet, AI_SHARED_CAMP } from './topicSchemas.js';
+export type { InquiryTopic } from './topicSchemas.js';
 export { parseInquiryResult } from './parse.js';
 // Job-status vocabulary + truncation derivation, hoisted from server/inquiryJobs.ts (t/3609) so the
 // server, Electron main, and renderer bridge all consume ONE definition instead of three copies.

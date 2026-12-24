@@ -11,6 +11,7 @@
 // extracted to a neutral lib/errors.ts this import moves with it.
 
 import { ActionableError } from '../debate/errors.js';
+import type { z } from 'zod';
 import { INQUIRY_SCHEMA_VERSION, InquiryResultSchema, type InquiryResult } from './schema.js';
 
 /** Read the version defensively — a non-number (or absent) version is treated as "no usable version"
@@ -45,7 +46,7 @@ function migrate(_raw: unknown, fromVersion: number): unknown {
  * A structurally invalid same-major payload is refused with an `ActionableError` carrying the zod issues,
  * never a bare throw.
  */
-export function parseInquiryResult(raw: unknown): InquiryResult {
+export function parseInquiryResult(raw: unknown, schema: z.ZodType = InquiryResultSchema): InquiryResult {
   const v = readVersion(raw);
 
   if (v !== undefined && v > INQUIRY_SCHEMA_VERSION) {
@@ -62,7 +63,7 @@ export function parseInquiryResult(raw: unknown): InquiryResult {
 
   const candidate = v !== undefined && v < INQUIRY_SCHEMA_VERSION ? migrate(raw, v) : raw;
 
-  const result = InquiryResultSchema.safeParse(candidate);
+  const result = schema.safeParse(candidate);
   if (!result.success) {
     const issues = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     throw new ActionableError({
@@ -75,5 +76,6 @@ export function parseInquiryResult(raw: unknown): InquiryResult {
       ],
     });
   }
-  return result.data;
+  // Every schema passed here is InquiryResultSchema or a topic's narrowing of its camp members (topicSchemas.ts).
+  return result.data as InquiryResult;
 }
