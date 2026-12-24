@@ -416,3 +416,35 @@ test('t/2986: one branch timing out stops every deletion, though all others were
   assert.equal(r.counts.deleted, 0);
   assert.match(r.summary, /incomplete: 1 not judged.*incomplete report, nothing deleted/);
 });
+
+for (const [name, fault] of [['unconfirmed', { timedOut: true, unconfirmed: true }], ['killed', { timedOut: true }]]) {
+  test(`t/2986: a delete push that times out (${name}) is reported as OUTCOME UNKNOWN and no second push starts`, async () => {
+    const calls = [];
+    const seen = [];
+    const gitFn = (args) => {
+      calls.push(args);
+      if (args[0] === 'for-each-ref') return ['feat/x-a', 'feat/x-b'].map((n) => `refs/remotes/origin/${n}\t${n.at(-1).repeat(40)}\t2026-12-01T00:00:00Z`).join('\n');
+      if (args[0] === 'push') throw Object.assign(new Error('timed out after 60 s: git push'), fault);
+      return '';
+    };
+    const r = await remoteBranchPass({ gitFn, ghFn: () => '', repoSlug: SLUG, fetch: false, deleteMerged: true, now: new Date('2027-01-01T00:00:00Z'), onLine: (l) => seen.push(l) });
+    assert.equal(calls.filter((a) => a[0] === 'push').length, 1);
+    assert.equal(seen.filter((l) => /^WARN remote-branch: OUTCOME UNKNOWN for the delete of feat\/x-a .*1 candidate\(s\) not attempted/.test(l)).length, 1);
+    assert.ok(!r.lines.some((l) => /could not delete/.test(l)));
+    assert.match(r.summary, /0 deleted, 1 outcome UNKNOWN, 1 not attempted/);
+    assert.equal(r.counts.unknown, 1);
+  });
+}
+
+test('t/2986: a delete push that is refused is reported as failed and the next candidate is tried', async () => {
+  let pushes = 0;
+  const gitFn = (args) => {
+    if (args[0] === 'for-each-ref') return ['feat/x-a', 'feat/x-b'].map((n) => `refs/remotes/origin/${n}\t${n.at(-1).repeat(40)}\t2026-12-01T00:00:00Z`).join('\n');
+    if (args[0] === 'push' && ++pushes === 1) throw new Error('stale info');
+    return '';
+  };
+  const r = await remoteBranchPass({ gitFn, ghFn: () => '', repoSlug: SLUG, fetch: false, deleteMerged: true, now: new Date('2027-01-01T00:00:00Z') });
+  assert.equal(pushes, 2);
+  assert.match(r.lines.join('\n'), /could not delete feat\/x-a[\s\S]*DELETED feat\/x-b/);
+  assert.match(r.summary, /1 deleted$/);
+});

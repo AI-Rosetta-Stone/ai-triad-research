@@ -291,6 +291,8 @@ export async function remoteBranchPass({ gitFn = (args, o) => runCommand('git', 
   for (const c of candidates) lines.push(`remote-branch-delete-candidate: ${c.name} sha=${c.sha} pushed=${c.date.slice(0, 10)} state=${c.state}`);
   let deleted = 0;
   let deleteNote = deleteMerged ? '' : ' (report only, nothing deleted)';
+  let unknown = 0;
+  let notAttempted = 0;
   // Deleting needs a report of EVERY branch: a branch cut off by the deadline or by its own limit stops all deletion (review 6495085762).
   const whole = !partial && notJudged === 0;
   if (!whole && deleteMerged) deleteNote = ' (incomplete report, nothing deleted)';
@@ -300,23 +302,28 @@ export async function remoteBranchPass({ gitFn = (args, o) => runCommand('git', 
       lines.push(`WARN remote-branch: not deleting anything, the fresh open-PR read failed (${firstLine(err).slice(0, 100)})`);
     }
     if (fresh) {
-      for (const c of candidates) {
-        if (fresh.has(c.name)) { lines.push(`remote-branch: kept ${c.name}: a PR was opened since the first read`); continue; }
+      for (const [i, c] of candidates.entries()) {
+        if (fresh.has(c.name)) { emit(`remote-branch: kept ${c.name}: a PR was opened since the first read`); continue; }
         try {
           await run(['push', '--quiet', `--force-with-lease=refs/heads/${c.name}:${c.sha}`, 'origin', `:refs/heads/${c.name}`]);
           deleted++;
-          lines.push(`remote-branch: DELETED ${c.name} sha=${c.sha} (restore: git push origin ${c.sha}:refs/heads/${c.name})`);
+          emit(`remote-branch: DELETED ${c.name} sha=${c.sha} (restore: git push origin ${c.sha}:refs/heads/${c.name})`);
         } catch (err) {
-          lines.push(`WARN remote-branch: could not delete ${c.name} sha=${c.sha}: ${firstLine(err)}`);
+          if (!err.timedOut && !err.unconfirmed) { emit(`WARN remote-branch: could not delete ${c.name} sha=${c.sha}: ${firstLine(err)}`); continue; }
+          // A push that timed out may already have reached the server, or still be running: not "failed", and nothing more is started.
+          unknown = 1;
+          notAttempted = candidates.length - i - 1;
+          emit(`WARN remote-branch: OUTCOME UNKNOWN for the delete of ${c.name} sha=${c.sha}; ${notAttempted} candidate(s) not attempted. Check: git ls-remote --heads origin ${c.name} ; restore if it is gone: git push origin ${c.sha}:refs/heads/${c.name} (${firstLine(err)})`);
+          break;
         }
       }
     }
-    deleteNote = `; ${deleted} deleted`;
+    deleteNote = `; ${deleted} deleted${unknown ? `, 1 outcome UNKNOWN, ${notAttempted} not attempted` : ''}`;
   }
   const cursor = partial ? (judgedLast ?? resumeAfter) : null;
   const missed = notJudged ? `incomplete: ${notJudged} not judged (git timed out); ` : '';
   const note = partial ? `partial: ${counts.withoutPr} of ${total} judged this run, the next run starts after ${cursor ?? 'the beginning'}; ` : '';
   const summary = summaryOf(counts).replace(' (report only, nothing deleted)', '').replace('remote branches: ', `remote branches: ${missed}${note}`)
     + `; ${candidates.length} delete candidate${candidates.length === 1 ? '' : 's'}${deleteNote}`;
-  return { evaluated: true, lines, summary, counts: { ...counts, ...(notJudged ? { notJudged } : {}), candidates: candidates.length, deleted }, partial, cursor };
+  return { evaluated: true, lines, summary, counts: { ...counts, ...(notJudged ? { notJudged } : {}), candidates: candidates.length, deleted, ...(unknown ? { unknown, notAttempted } : {}) }, partial, cursor };
 }
