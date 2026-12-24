@@ -7,6 +7,7 @@
  */
 import { publishedDiagnosticsReads } from './publishedDiagnostics';
 const publishedReads = publishedDiagnosticsReads((path, opts) => get(path, opts));
+import { getTopicPersonas } from './topicManifest';
 import { webGlossaryMethods } from './webGlossary';
 import { webRoundTitles } from './webRoundTitles';
 import { webLeadImagePick } from './webLeadImagePick';
@@ -172,14 +173,12 @@ async function isNoSessionResponse(res: Response): Promise<boolean> {
 // ── Auth state cache ──
 
 let _authAnonymous: boolean | null = null;
-
 // An auth-wall failure can surface two ways: a 401 { reason: 'no_session' }
 // (JSON) or an HTTP 200 whose body is the login page (Content-Type: text/html).
 // isNoSessionResponse only sees the former; isHtmlLoginPage covers the latter.
 function isHtmlLoginPage(res: Response): boolean {
   return (res.headers.get('content-type') ?? '').includes('text/html');
 }
-
 export async function fetchWithSessionRecovery(path: string, init: RequestInit, opts: import('./resilience').ResilientFetchOptions): Promise<Response> {
   // t/1735: a first-time guest's page fires its first reads before any session exists. While a mint is running, a new request waits for it instead of
   // going out with the cookie the mint is about to replace (a community deep link read 401, the debate "couldn't be found", fine on reload).
@@ -855,6 +854,7 @@ const rawApi: AppAPI = {
   computeEmbeddings: (texts, ids) => computeEmbeddingsChunked(post, texts, ids), // ≤EMBEDDINGS_MAX_BATCH sequential chunks so an oversized batch can't blow the 50s server timeout (t/3072)
   updateNodeEmbeddings: (nodes) => post('/api/embeddings/update-nodes', { nodes }).then(() => ({ staleNodeIds: [] as string[] })), // Web: server embed backend has no GPU-OOM mode → nothing stale → always [] (t/2060).
   computeQueryEmbedding: (text) => post('/api/embeddings/query', { text }),
+  getTopicPersonas: (topicId) => getTopicPersonas(topicId),
   chatSyntheticStatements: (payload) => post('/api/taxonomy/chat-synthetic-statements', payload), // t/348 (#5124): EXACT path
   fetchRelevantNodes: (payload) => post('/api/taxonomy/relevant-nodes', payload), // t/3258 (T3): EXACT path — anon free-tier gate is exact-match (TL t/3284#2)
   fetchClaimAttribution: (payload) => post('/api/argument-network/attribution', payload), // t/3316 (t/3297 client half): server-side per-claim attribution

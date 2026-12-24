@@ -5,11 +5,9 @@
 // soul; lib's prompt builders take that soul (and the opponents') explicitly (t/3988), because they
 // otherwise look personas up by POV key and would emit the BASE soul next to a tagged personality.
 //
-// Browser-safe on purpose: resolvePoverInfo comes from tagSoulRegistry, never soulDocLoader
-// (Node-only; the renderer-not-to-soulDocLoader depcruise rule enforces this, t/3975).
+// The personas are the document topic's (t/2749): topic/personas.ts, never soulDocLoader (Node-only, t/3975).
 
-import { resolvePoverInfo } from '@lib/debate/tagSoulRegistry';
-import { POV_KEYS } from '@lib/debate/types';
+import { debaterKeys, hasOwnPersonas, topicPersona } from '../../../topic/personas';
 import type { PovInfo, SpeakerId } from '@lib/debate/types';
 import type { DebateSession, TagSelection } from '@lib/debate/types/session';
 
@@ -25,20 +23,21 @@ export interface SeatSouls {
   /** This speaker's soul: the tag soul when its seat is tagged, else the base soul. Label and pov are
    *  always the base soul's (resolvePoverInfo enforces it), so label/pov reads are unaffected. */
   soul: PovInfo;
-  /** Every other debater's soul. Omitted when no seat in the session is tagged, so untagged debates
-   *  hand lib exactly what they did before t/3975 and their prompts stay byte-identical. */
+  /** Every other debater's soul. Omitted when no seat is tagged AND the topic is the built-in AI one, so those
+   *  debates hand lib exactly what they did before t/3975 and their prompts stay byte-identical. Another topic
+   *  always sends them: lib's own table holds the AI personas (t/2880). */
   opponentSouls?: Partial<Record<SpeakerId, PovInfo>>;
 }
 
 /** Resolve the souls a prompt for `speaker` needs. Throws (lib ActionableError) if a seat names a tag
  *  whose soul is not in the registry: a scoped debate must not silently run as the base persona. */
 export function seatSouls(session: Pick<DebateSession, 'seat_tags'> | null | undefined, speaker: Seat): SeatSouls {
-  const soul = resolvePoverInfo(speaker, seatTagSelection(session, speaker)).soul;
+  const soul = topicPersona(speaker, seatTagSelection(session, speaker)).soul;
   const anyTagged = Object.keys(session?.seat_tags ?? {}).length > 0;
-  if (!anyTagged) return { soul };
+  if (!anyTagged && !hasOwnPersonas()) return { soul };
   const opponentSouls: Partial<Record<SpeakerId, PovInfo>> = {};
-  for (const other of POV_KEYS as readonly Seat[]) {
-    if (other !== speaker) opponentSouls[other] = resolvePoverInfo(other, seatTagSelection(session, other)).soul;
+  for (const other of debaterKeys()) {
+    if (other !== speaker) opponentSouls[other] = topicPersona(other, seatTagSelection(session, other)).soul;
   }
   return { soul, opponentSouls };
 }

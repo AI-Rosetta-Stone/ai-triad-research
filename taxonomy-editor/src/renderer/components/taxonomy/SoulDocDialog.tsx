@@ -5,7 +5,7 @@
 // Perspective profile dialog (t/1384, Advanced view only). Souls come from the browser-safe resolver.
 
 import { useMemo } from 'react';
-import { resolvePoverInfo } from '@lib/debate/tagSoulRegistry';
+import { topicPersona } from '../../topic/personas';
 import { tagSoulFileName } from '@lib/schema/povTags';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { ActionableError } from '@lib/debate/errors';
@@ -31,10 +31,10 @@ const BASE_TAB = '__base__';
 type TabContent = { soul: PovInfo } | { missing: string } | { loadError: string };
 
 function resolveTab(speaker: Speaker, tabId: string): TabContent {
-  if (tabId === BASE_TAB) return { soul: resolvePoverInfo(speaker).soul };
+  if (tabId === BASE_TAB) return { soul: topicPersona(speaker).soul };
   try {
     // The mode only affects how debates use the tag, not the soul's content.
-    return { soul: resolvePoverInfo(speaker, { tag: tabId, mode: 'scope' }).soul };
+    return { soul: topicPersona(speaker, { tag: tabId, mode: 'scope' }).soul };
   } catch (err) {
     const notFound = err instanceof ActionableError && err.problem.startsWith('Tag soul not found in registry');
     getGlobalRecorder()?.record({

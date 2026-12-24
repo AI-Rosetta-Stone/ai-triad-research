@@ -497,6 +497,9 @@ function LineageDetailPane({ value, linkUrl, onSelectValue, onOpenLink, onCloseL
 export function PovTab({ pov }: PovTabProps) {
   const topic = useTopic();
   const offersEdit = useTopicOffers('edit'); // t/2791: a topic without `edit` reads, it does not edit
+  // t/2749 (t/2750#7): a topic's personas are served to its Debate and Chat tools only; a topic with neither has none to show, so no control for them.
+  const offersDebate = useTopicOffers('debate');
+  const offersChat = useTopicOffers('chat');
   const edgeWords = useEdgeWording();
   const {
     selectedNodeId, setSelectedNodeId, pinnedStack, pinAtDepth,
@@ -946,7 +949,7 @@ export function PovTab({ pov }: PovTabProps) {
         )}
         {selectedNode ? (
           <><SupersededBanner node={selectedNode} />
-          <NodeDetail pov={pov} node={selectedNode} readOnly={isSupersededNode(selectedNode)} onPin={handlePin} onSimilarSearch={handleSimilarSearch} onRelated={handleRelated} onOpenSoulDoc={(nodeTags) => {
+          <NodeDetail pov={pov} node={selectedNode} readOnly={isSupersededNode(selectedNode)} onPin={handlePin} onSimilarSearch={handleSimilarSearch} onRelated={handleRelated} onOpenSoulDoc={!(offersDebate || offersChat) ? undefined : (nodeTags) => {
             // t/1384: the Advanced scroll icon opens the shared Perspective profile, on the node's Skeptic variant if it has one.
             const camp = POV_TO_SPEAKER[pov.toLowerCase()];
             if (!camp) return;

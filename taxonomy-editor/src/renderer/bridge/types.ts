@@ -13,6 +13,7 @@
 
 import type { PublishedDiagnostics } from './publishedDiagnostics';
 import type { SubmitOptions, SubmitResult } from './submitTypes';
+import type { TopicPersonasBody as TopicPersonas } from './topicPersonasTypes';
 import type { StopReason, ProviderCallDiagnostics } from '@lib/ai-client/types';
 import type { DynamicModelEntry } from '@lib/ai-client/registry';
 import type { PovTagProposalsFile, ProposalDecision, ProposalStatus, ApplyProposalDecisionResult } from '@lib/schema/povTagProposals';
@@ -610,6 +611,8 @@ export interface AppAPI {
   // (t/2060). Electron computes it; the web transport returns [] (server backend doesn't DML-OOM).
   updateNodeEmbeddings: (nodes: { id: string; text: string; pov: string; exclusionText?: string }[]) => Promise<{ staleNodeIds: string[] }>;
   computeQueryEmbedding: (text: string) => Promise<{ vector: number[] }>;
+  /** t/2749: the open topic's personas, resolved and validated by the host. A resolver failure rejects with its `code`. */
+  getTopicPersonas: (topicId: string) => Promise<TopicPersonas>;
   // t/3258 (T3): server/main-side taxonomy relevance selection — the debate client stops fetching
   // the corpus to score locally. Both transports run the SAME shared lib (selectRelevantTaxonomy),
   // so the result is parity-identical by construction. Web → REST POST /api/taxonomy/relevant-nodes;

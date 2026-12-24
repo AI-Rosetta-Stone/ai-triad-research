@@ -5,6 +5,7 @@
  * Electron bridge — delegates every AppAPI method to window.electronAPI (IPC).
  * Used when the app runs inside Electron (desktop mode).
  */
+import type { TopicPersonasBody as TopicPersonas } from './topicPersonasTypes';
 import type { AppAPI, UserPreferences, LoadedDebateGlossary, LinkTargetSearchResult, GlossaryLinkCapabilities, SavedDebateGlossary } from './types';
 import { makeCancellationError } from './cancellation';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -315,6 +316,21 @@ export const api: AppAPI = {
     }
   },
   updateNodeEmbeddings: (nodes) => window.electronAPI.updateNodeEmbeddings(nodes),
+  // t/2749 / t/2751: the desktop answers for the open topic (no argument; `id` in the body says which). A resolver error comes back as a value,
+  // because IPC drops a thrown error's `code`; it is thrown here.
+  getTopicPersonas: async () => {
+    const answer = await window.electronAPI.getTopicPersonas();
+    if ('error' in answer) {
+      throw new ActionableError({
+        goal: 'Load the personas of the open topic',
+        problem: answer.error.message,
+        location: 'src/renderer/bridge/electron-bridge.ts getTopicPersonas',
+        nextSteps: ['Check the persona files that the topic\'s manifest names, then restart the app.'],
+        code: answer.error.code,
+      });
+    }
+    return answer;
+  },
   computeQueryEmbedding: async (text) => {
     if (isLocalEmbeddingReady()) {
       try {

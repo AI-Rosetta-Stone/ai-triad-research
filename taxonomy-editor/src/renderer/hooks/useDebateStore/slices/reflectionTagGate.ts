@@ -15,7 +15,7 @@ import {
   buildCustodianCheckPrompt, parseCustodianCheckOutput,
   type CustodianCheckInput, type CustodianCheckSoul, type CustodianVerdictRow,
 } from '@lib/debate/prompts/reflectionTagCheck';
-import { resolvePoverInfo } from '@lib/debate/tagSoulRegistry';
+import { topicPersona } from '../../../topic/personas';
 import { loadPovTagRegistry } from '@lib/schema/povTags';
 import { hashString } from '@lib/debate/helpers';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -48,7 +48,7 @@ export function checkedTextHash(label: string, description: string): string {
 /** A custodian soul id (`skeptic` or `skeptic.institutional`) as the judge's input. */
 function custodianSoul(soulId: string): CustodianCheckSoul {
   const [speaker, tag] = soulId.split('.') as [Speaker, string | undefined];
-  const soul: PovInfo = tag ? resolvePoverInfo(speaker, { tag, mode: 'scope' }).soul : resolvePoverInfo(speaker).soul;
+  const soul: PovInfo = tag ? topicPersona(speaker, { tag, mode: 'scope' }).soul : topicPersona(speaker).soul;
   const rec = soul as unknown as { value_hierarchy?: string[] };
   return {
     soul: soulId,
