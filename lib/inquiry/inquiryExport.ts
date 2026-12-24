@@ -32,24 +32,32 @@ export interface InquiryExportOptions {
   title?: string;
   /** ISO timestamp stamped into the export; defaults to now. Injectable for deterministic tests. */
   exportedAt?: string;
+  /** Another topic's camps (t/3109): their labels and colours. Absent: the AI topic's, 'Common Concerns' included. */
+  camps?: readonly { readonly prefix: string; readonly label: string; readonly color?: string }[];
 }
 
-const CAMP_LABELS: Record<Camp, string> = {
+const CAMP_LABELS = {
   acc: 'Accelerationist',
   saf: 'Safetyist',
   skp: 'Skeptic',
   cc: 'Common Concerns',
 };
 
-const CAMP_COLORS: Record<Camp, string> = {
+const CAMP_COLORS = {
   acc: '#2e7d32',
   saf: '#dc2626',
   skp: '#6a1b9a',
   cc: '#424242',
 };
 
-function campLabel(camp: Camp): string {
-  return CAMP_LABELS[camp] ?? String(camp);
+function campLabel(camp: Camp, opts?: InquiryExportOptions): string {
+  const label = opts?.camps ? opts.camps.find((c) => c.prefix === camp)?.label : (CAMP_LABELS as Record<string, string>)[camp];
+  return label ?? String(camp);
+}
+
+function campColor(camp: Camp, opts?: InquiryExportOptions): string {
+  const color = opts?.camps ? opts.camps.find((c) => c.prefix === camp)?.color : (CAMP_COLORS as Record<string, string>)[camp];
+  return color ?? '#222';
 }
 
 function resolvedTitle(result: InquiryResult, opts?: InquiryExportOptions): string {
@@ -142,7 +150,7 @@ export function inquiryToMarkdown(result: InquiryResult, opts?: InquiryExportOpt
     lines.push('## Perspectives');
     lines.push('');
     for (const cv of result.campVerdicts) {
-      lines.push(`### ${campLabel(cv.camp)}`);
+      lines.push(`### ${campLabel(cv.camp, opts)}`);
       lines.push('');
       lines.push(cv.verdict);
       if (cv.nodes.length > 0) {
@@ -236,12 +244,12 @@ export function inquiryToPrintHtml(result: InquiryResult, opts?: InquiryExportOp
   if (result.campVerdicts.length > 0) {
     sections.push('<h2>Perspectives</h2>');
     for (const cv of result.campVerdicts as CampVerdict[]) {
-      const color = CAMP_COLORS[cv.camp] ?? '#222';
+      const color = escapeHtml(campColor(cv.camp, opts));
       const refs = cv.nodes.length > 0
         ? `<div class="inquiry-refs">refs: ${cv.nodes.map(n => `${escapeHtml(n.nodeId)}${n.label ? ` "${escapeHtml(n.label)}"` : ''}`).join(', ')}</div>`
         : '';
       sections.push(`<div class="inquiry-verdict">
-  <div class="inquiry-verdict-camp" style="color: ${color}">${escapeHtml(campLabel(cv.camp))}</div>
+  <div class="inquiry-verdict-camp" style="color: ${color}">${escapeHtml(campLabel(cv.camp, opts))}</div>
   <div class="inquiry-verdict-body">${escapeHtml(cv.verdict)}</div>
   ${refs}
 </div>`);

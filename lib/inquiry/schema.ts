@@ -14,7 +14,7 @@
 // Schema only. No pipeline logic ships here — the four DebateTool stage tickets build behind this.
 
 import { z } from 'zod';
-import { TagSelectionSchema, AppliedTagSchema, validatePovTagSelection } from '../schema/povTags.js';
+import { TagSelectionSchema, AppliedTagSchema, validatePovTagSelection, type PovName } from '../schema/povTags.js';
 
 // The tag schemas moved to lib/schema/povTags.ts (t/3960) so Inquiry and op-ed share one definition.
 // Re-exported here so every existing `lib/inquiry` import keeps working.
@@ -35,8 +35,9 @@ export const INQUIRY_SCHEMA_VERSION = 1;
 export const FidelitySchema = z.enum(['quick', 'standard', 'deep']);
 export type Fidelity = z.infer<typeof FidelitySchema>;
 
-/** POV camp codes (root AGENTS.md): acc / saf / skp / cc. */
+/** The AI topic's camp codes (root AGENTS.md): acc / saf / skp / cc. Another topic's schemas come from createInquirySchemas(topic) (t/3109). */
 export const CampSchema = z.enum(['acc', 'saf', 'skp', 'cc']);
+/** The AI codes. Another topic's answer carries its own prefixes, checked by its schemas; the type widens when `lib/debate` takes the topic's camps (t/3110). */
 export type Camp = z.infer<typeof CampSchema>;
 
 export const TrustVerdictSchema = z.enum(['trust', 'censored']);
@@ -92,12 +93,15 @@ export const InquiryRequestSchema = z
   // SO e/252 cond 4: the tag is checked against the registry HERE, at the live boundary, so an unknown tag
   // is rejected instead of the inquiry silently running untagged. Only the live schema carries this check;
   // the stored copy below does not, so a result stays readable after its tag is retired from the registry.
-  .superRefine((req, ctx) => {
-    if (!req.tagSelection) return;
-    for (const message of validatePovTagSelection(req.tagSelection.pov, req.tagSelection.tag)) {
-      ctx.addIssue({ code: 'custom', path: ['tagSelection', 'tag'], message });
-    }
-  });
+  .superRefine((req, ctx) => checkTagSelection(req, ctx));
+
+/** The live boundary's registry check, shared with the per-topic request schema (topicSchemas.ts). */
+export function checkTagSelection(req: { tagSelection?: { pov: string; tag: string } }, ctx: z.RefinementCtx): void {
+  if (!req.tagSelection) return;
+  for (const message of validatePovTagSelection(req.tagSelection.pov as PovName, req.tagSelection.tag)) {
+    ctx.addIssue({ code: 'custom', path: ['tagSelection', 'tag'], message });
+  }
+}
 export type InquiryRequest = z.infer<typeof InquiryRequestSchema>;
 
 /** The COPY embedded in a persisted `InquiryResult` (TL t/3574#2). Passthrough, not strict: a v1 reader

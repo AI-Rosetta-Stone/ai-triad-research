@@ -74,12 +74,12 @@ export const POV_TAG_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const TagModeSchema = z.enum(['scope', 'prioritize']);
 export type TagMode = z.infer<typeof TagModeSchema>;
 
-/** The ask: one tag for one camp. Strict, so a mistyped key fails instead of being dropped. */
-export const TagSelectionSchema = z.object({
-  pov: PovNameSchema,
-  tag: z.string().min(1),
-  mode: TagModeSchema,
-}).strict();
+/** The ask: one tag for one camp. Strict, so a mistyped key fails instead of being dropped. `povName` is a topic's camp-key schema (createPovNameSchema). */
+export function createTagSelectionSchema<P extends z.ZodType>(povName: P) {
+  return z.object({ pov: povName, tag: z.string().min(1), mode: TagModeSchema }).strict();
+}
+/** @deprecated [topic-wrapper] The AI topic's. */
+export const TagSelectionSchema = createTagSelectionSchema(PovNameSchema);
 export type TagSelection = z.infer<typeof TagSelectionSchema>;
 
 /**
@@ -98,13 +98,17 @@ export const APPLIED_TAG_COUNT_MEANING = {
 } as const;
 
 /** What the tag actually did, kept apart from the ask (SO e/252 cond 3). Filled by the generator. */
-export const AppliedTagSchema = z.object({
-  pov: PovNameSchema,
-  tag: z.string().min(1),
-  mode: TagModeSchema,
-  included: z.number().int().nonnegative().describe(APPLIED_TAG_COUNT_MEANING.included),
-  excludedUntagged: z.number().int().nonnegative().describe(APPLIED_TAG_COUNT_MEANING.excludedUntagged),
-});
+export function createAppliedTagSchema<P extends z.ZodType>(povName: P) {
+  return z.object({
+    pov: povName,
+    tag: z.string().min(1),
+    mode: TagModeSchema,
+    included: z.number().int().nonnegative().describe(APPLIED_TAG_COUNT_MEANING.included),
+    excludedUntagged: z.number().int().nonnegative().describe(APPLIED_TAG_COUNT_MEANING.excludedUntagged),
+  });
+}
+/** @deprecated [topic-wrapper] The AI topic's. */
+export const AppliedTagSchema = createAppliedTagSchema(PovNameSchema);
 export type AppliedTag = z.infer<typeof AppliedTagSchema>;
 
 const PovTagEntrySchema = z.object({

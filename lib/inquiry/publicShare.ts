@@ -235,7 +235,7 @@ function truncateExcerpt(text: string, max: number = PUBLIC_EXCERPT_MAX_CHARS): 
  * anchorSituationId) is omitted by simply never being read. The result is validated against
  * PublicInquiryShareSchema before return (defence-in-depth: a construction bug fails loud, not open).
  */
-export function toPublicInquiryShare(result: InquiryResult): PublicInquiryShare {
+export function toPublicInquiryShare(result: InquiryResult, schema: z.ZodType = PublicInquiryShareSchema): PublicInquiryShare {
   const share: PublicInquiryShare = {
     version: PUBLIC_INQUIRY_SHARE_VERSION,
     request: {
@@ -314,5 +314,6 @@ export function toPublicInquiryShare(result: InquiryResult): PublicInquiryShare 
       ? { questionDrift: shownQuestionDrift(result.questionDrift) }
       : {}),
   };
-  return PublicInquiryShareSchema.parse(share);
+  // `schema` is PublicInquiryShareSchema or a topic's narrowing of its camp members (topicSchemas.ts).
+  return schema.parse(share) as PublicInquiryShare;
 }
