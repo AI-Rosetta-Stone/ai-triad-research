@@ -2,9 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/2595 (t/2594, docs/ux/debate-report-calmer.md §4): each Report section is a row you can open. The row is a real button across the header line
-// (chevron, name, count, a one-line teaser that is hidden under 640px) over the section's existing body. A closed body stays in the page with `hidden`
+// (chevron, name, count; the heading only, no preview of the first item, PI p/90#52) over the section's existing body. A closed body stays in the page with `hidden`
 // (so links and the outline still find their targets) and is shown again by the row, by a jump to it (outline rail, chip, deep link) or by a find.
-// The teaser is drawn from `data-teaser` by CSS: it is the first item's own text, so as real text it would be a second copy of that item on the page (find counts, a screen reader).
 
 import { createContext, useContext, useEffect, useId, useRef } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
@@ -39,7 +38,7 @@ export function openSectionAt(anchor: HTMLElement | null): void {
   if (anchor instanceof HTMLElement && anchor.hasAttribute('data-syn-heading')) anchor.dispatchEvent(new CustomEvent(OPEN_SECTION_EVENT));
 }
 
-export function ReportSection({ k, count, teaser, children }: { k: ReportSectionKey; count: number | null; teaser: string | null; children: React.ReactNode }) {
+export function ReportSection({ k, count, children }: { k: ReportSectionKey; count: number | null; children: React.ReactNode }) {
   const api = useContext(ReportSectionsContext);
   const bodyId = useId();
   const rowRef = useRef<HTMLButtonElement>(null);
@@ -58,7 +57,6 @@ export function ReportSection({ k, count, teaser, children }: { k: ReportSection
         {open ? <ChevronDown size={16} aria-hidden="true" className="rs-chevron" /> : <ChevronRight size={16} aria-hidden="true" className="rs-chevron" />}
         <span className="rs-name">{REPORT_SECTION_LABEL[k]}</span>
         {count !== null && <span className="rs-count">({count})</span>}
-        {teaser && <span className="rs-teaser" aria-hidden="true" data-teaser={teaser} />}
       </button>
       <div id={bodyId} className="rs-body" hidden={!open}>{children}</div>
     </div>

@@ -726,25 +726,13 @@ function TabPane({ tab, view, ids, debateId }: { tab: SynthesisTab; view: Synthe
 }
 
 /** t/1768: the Report's sections, one after another in TAB_ORDER (each omitted when empty). The former tabs are plain sections now. */
-/** The teaser of a section row: the first item's own text, cut to one line by CSS. No generated text. */
-const firstOf = <T,>(items: readonly T[] | undefined, text: (t: T) => string | undefined): string | null => (items?.length ? (text(items[0]) ?? null) : null);
-const TEASER: Record<ReportSectionKey, (v: SynthesisView) => string | null> = {
-  disputes: v => firstOf(v.disputes, d => d.point),
-  'common-ground': v => firstOf(v.agreements.items, t => t),
-  'strongest-arguments': v => firstOf(v.strongestArguments.find(c => c.items.length > 0)?.items, i => i.text),
-  why: () => null,
-  cruxes: v => firstOf(v.cruxes, c => c.question),
-  'open-questions': v => firstOf(v.openQuestions, q => q.text),
-  'next-moves': v => firstOf(v.nextMoves, m => m.title),
-};
-const teaserOf = (view: SynthesisView, k: ReportSectionKey): string | null => TEASER[k](view);
 
 function FlatSections({ view, ids, debateId, tabs }: { view: SynthesisView; ids: Record<SectionKey, string>; debateId: string; tabs: TabInfo[] }) {
   return (
     <>
       {tabs.map(t => (
         <div key={t.key} className="syn-flat-section" data-syn-section={t.key}>
-          <ReportSection k={t.key} count={t.count} teaser={teaserOf(view, t.key)}><TabPane tab={t.key} view={view} ids={ids} debateId={debateId} /></ReportSection>
+          <ReportSection k={t.key} count={t.count}><TabPane tab={t.key} view={view} ids={ids} debateId={debateId} /></ReportSection>
         </div>
       ))}
     </>
@@ -764,7 +752,7 @@ function ExpandedSections({ view, ids, debateId, closedDisputes, onToggleDispute
       <ExpandAllSections keys={keys} />
       <div className="rs-list">
         {view.disputes.length > 0 && (
-          <ReportSection k="disputes" count={view.disputes.length} teaser={teaserOf(view, 'disputes')}>
+          <ReportSection k="disputes" count={view.disputes.length}>
             <ContestedRows disputes={view.disputes} id={ids.disputes} closed={closedDisputes} onToggle={onToggleDispute} />
           </ReportSection>
         )}
