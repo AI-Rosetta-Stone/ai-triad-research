@@ -281,6 +281,7 @@ function Expand-RSPromptTemplate {
     $Blocks = {
         param($Body, $RawArgs, $Term)
         $SepName, $Which, $Extra = @($RawArgs.Split(':', [System.StringSplitOptions]::RemoveEmptyEntries))
+        $SepName = [string]$SepName   # absent is '', not $null: ContainsKey($null) throws
         if ($Extra -or ($Which -and $Which -cne 'after-first')) { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown argument in {{EACH_CAMP:begin$RawArgs}}." -PromptName $PromptName }
         # 'after-first' drops the first camp; CAMP:index still counts from the manifest
         $First = if ($Which) { 1 } else { 0 }

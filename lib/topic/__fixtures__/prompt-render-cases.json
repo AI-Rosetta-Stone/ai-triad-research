@@ -840,6 +840,33 @@
       "name": "the spaced-pipe separator",
       "template": "{{CAMP_KEYS:spaced-pipe}} / {{EACH_CAMP:begin:spaced-pipe}}{{CAMP:label}}{{EACH_CAMP:end}}",
       "expected": "solar | wind | tidal / Solar | Wind | Tidal"
+    },
+    {
+      "name": "EACH_CAMP whole-line with no separator is refused",
+      "template": "{{EACH_CAMP:begin}}\nx\n{{EACH_CAMP:end}}\n",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "EACH_CAMP after-first never reads the dropped camp: its missing by-key slot is not derived",
+      "context": {
+        "camps": [
+          {
+            "key": "solar",
+            "label": "Solar",
+            "prefix": "sol",
+            "description": ""
+          },
+          {
+            "key": "wind",
+            "label": "Wind",
+            "prefix": "win",
+            "description": "Backs wind first."
+          }
+        ],
+        "wording": {}
+      },
+      "template": "{{EACH_CAMP:begin:comma:after-first}}{{CAMP:slot:guide}}{{EACH_CAMP:end}}",
+      "expected": "Backs wind first."
     }
   ]
 }

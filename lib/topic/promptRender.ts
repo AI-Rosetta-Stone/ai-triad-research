@@ -304,7 +304,9 @@ export function renderPromptTemplate(template: string, opts: RenderOptions): Ren
     const [sepName, which, ...extra] = rawArgs.split(':').filter(Boolean);
     if (extra.length > 0 || (which !== undefined && which !== AFTER_FIRST)) return fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown argument in {{EACH_CAMP:begin${rawArgs}}}.`, promptName);
     // 'after-first' drops the first camp; CAMP:index still counts from the manifest
-    const items = camps.map((c, i) => expandCampFields(body, c, i).replaceAll('{{', ESC)).slice(which === AFTER_FIRST ? 1 : 0);
+    const first = which === AFTER_FIRST ? 1 : 0;
+    // slice before expanding, as PowerShell does: a dropped camp's fields are never read
+    const items = camps.slice(first).map((c, i) => expandCampFields(body, c, i + first).replaceAll('{{', ESC));
     if (term !== null) {
       // whole-line block: the body carries its own terminator; join on the separator, then restore one terminator
       const trimmed = items.map((s) => s.replace(/[\r\n]+$/, ''));
