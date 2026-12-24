@@ -194,7 +194,7 @@ active topic's persona files (t/1943#3).
 | | |
 |---|---|
 | **The person** | Chooses documents and gives them to the tool as links or files, guided by the coverage grid. Reviews the taxonomy changes each batch proposes. |
-| **The tool** | Shows a grid of camps against sub-topics. For thin cells it suggests search queries and names any key texts a person added to the camp profiles. It ingests each document, summarises it from each camp's view, links passages to nodes, and proposes new and changed nodes. |
+| **The tool** | Shows a grid of camps against sub-topics. For thin cells it suggests search queries, which need no key texts and never name a title, author, organisation or study. It also lists any key texts a person added to the camp profiles. It ingests each document, summarises it from each camp's view, links passages to nodes, and proposes new and changed nodes. |
 | **Written** | The document, its snapshot and metadata in the topic's sources repository; `summaries/<id>.json`; conflict records; proposal files; on approval, the taxonomy and `source_index.json` |
 | **Approved** | Which documents to ingest, and each proposed taxonomy change |
 | **Reuses** | `Get-IngestionPriority` (gaps with a suggested search query and a reason), `Import-AITriadDocument`, `Invoke-POVSummary` and `Invoke-BatchSummary`, `Invoke-TaxonomyProposal`, `Approve-TaxonomyProposal`, `Build-NodeSourceIndex` |
