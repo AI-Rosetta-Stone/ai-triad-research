@@ -172,6 +172,14 @@
   border-top: 1px solid var(--border-color);
 }
 
+/* In the modal the bar reaches the dialog's edges, so no list text shows below or beside it. */
+.dialog.harvest-dialog .dialog-actions {
+  bottom: -24px;
+  margin: 12px -24px -24px;
+  padding: 12px 24px;
+  background: var(--bg-secondary);
+}
+
 .harvest-info-only {
   font-size: var(--text-sm);
   color: var(--text-secondary);
