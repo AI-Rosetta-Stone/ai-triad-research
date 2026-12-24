@@ -256,6 +256,19 @@ Describe 'E6 document analysis' {
         $res.Warnings.bad_perspective_stance | Should -Be 1
         @($res.Dropped).Count | Should -Be 0
     }
+    It 'reads another topic''s reply with that topic''s camps (t/2755)' {
+        $Old = $env:AI_TRIAD_DATA_ROOT
+        $env:AI_TRIAD_DATA_ROOT = Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'two-pack' 'pack-a'
+        try {
+            $script:Reply = '{"thesis":"T.","argument_structure":[],"counterarguments_addressed":[],"concessions":[],"perspective_stance":{"builder":{"stance":"supports","basis":["c1"]},"steward":{"stance":"opposes","basis":["c2"]},"witness":{"stance":"not_addressed","basis":[]}},"schools_of_thought":[]}'
+            $r = (script:Analyse 3>$null).Rows[0]
+        }
+        finally { $env:AI_TRIAD_DATA_ROOT = $Old }
+        @($r.perspective_stance.Keys) | Should -Be @('builder', 'steward', 'witness')
+        $r.perspective_stance.builder.stance | Should -Be 'supports'
+        $r.perspective_stance.steward.basis | Should -Be 'doc-a@b#0'
+        $r.perspective_stance.witness.stance | Should -Be 'not_addressed'
+    }
     It 'needs the E3 pass first' {
         Remove-Item -Recurse -Force (Join-Path $script:RunDir 'enrich'); script:M { param($Root) $m = Join-Path (Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a').RunDir 'manifest.json'; [System.IO.File]::WriteAllText($m, '{"run_id":"run-1","doc_id":"doc-a","enrich_current":{}}') } @($script:Root)
         { script:Analyse } | Should -Throw '*evidence profile*'
