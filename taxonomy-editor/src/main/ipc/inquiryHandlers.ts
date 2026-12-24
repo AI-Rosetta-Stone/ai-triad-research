@@ -37,13 +37,13 @@ import { runInquiryPipeline, type InquiryPipelineDeps, type InquiryStage } from 
 import { runHeadlessDebate } from '../../../../lib/debate/headlessRunner.js';
 import { resolvePoverInfo } from '../../../../lib/debate/soulDocLoader.js';
 import { loadTaxonomyIn, type TopicTaxonomy } from '../../../../lib/debate/taxonomyLoader.js';
-import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';   // t/2764: the AI topic's taxonomy in the topic shape (no legacy converter)
+import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
 import type { DebateSession } from '../../../../lib/debate/types/session.js';
 import { stageProgress, type DebateProgressUpdate } from '../../../../lib/debate/debateProgressMapping.js';
 import { loadModelRegistry } from '../../../../lib/ai-client/registry.js';
 import { saveDebateSession, deleteDebateSession } from '../debateIO.js';
 import {
-  InquiryRequestSchema, type InquiryRequest, type InquiryResult,
+  createInquirySchemas, type InquiryRequest, type InquiryResult,
   type InquiryJobStatus, isTerminalStatus, deriveTruncation,
 } from '../../../../lib/inquiry/index.js';
 import type { InquiryPipelineStage, InquiryStageTimings } from '../../../../lib/inquiry/jobStatus.js';
@@ -376,10 +376,10 @@ async function buildGroundingTaxonomy(ctx: TopicContext): Promise<GroundingTaxon
 
 // Main-branch taxonomy is immutable at runtime within a single desktop session — memoize
 // rather than re-reading per inquiry (mirrors server's getLoadedTaxonomy, t/3581).
-let _loadedTaxonomy: TopicTaxonomy | null = null;
-function getLoadedTaxonomy(): TopicTaxonomy {
-  if (_loadedTaxonomy === null) _loadedTaxonomy = loadTaxonomyIn(BUILTIN_AI_CONTEXT, PROJECT_ROOT);
-  return _loadedTaxonomy;
+let _loadedTaxonomy: { topic: TopicContext; taxonomy: TopicTaxonomy } | null = null;
+function getLoadedTaxonomy(ctx: TopicContext): TopicTaxonomy {
+  if (_loadedTaxonomy?.topic !== ctx) _loadedTaxonomy = { topic: ctx, taxonomy: loadTaxonomyIn(ctx, PROJECT_ROOT) };
+  return _loadedTaxonomy.taxonomy;
 }
 
 // ── Job creation + async runner ──
@@ -439,7 +439,7 @@ async function runJob(ctx: TopicContext, job: InquiryJob, request: InquiryReques
             nextSteps: ['Check deriveDebateConfig: config.topic must equal request.question'],
           });
         }
-        return runHeadlessDebate({ ...config, soulResolver: resolvePoverInfo }, adapter, getLoadedTaxonomy(), BUILTIN_AI_CONTEXT, onProgress)
+        return runHeadlessDebate({ ...config, soulResolver: resolvePoverInfo }, adapter, getLoadedTaxonomy(ctx), ctx, onProgress)
           .then(r => {
             debateSession = r.session;
             return { session: r.session, terminationReason: r.terminationReason };
@@ -572,12 +572,15 @@ async function renderHtmlToPdf(html: string): Promise<Buffer> {
 // ── IPC registration ──
 
 export function registerInquiryHandlers(ctx: TopicContext): void {
+  // t/3117: questions and exports take the registered topic's camps. The AI topic passes none to the export: it keeps its built-in labels.
+  const { Request } = createInquirySchemas(ctx);
+  const exportOpts = ctx.id === BUILTIN_AI_MANIFEST.topic.id ? undefined : { camps: ctx.camps };
   trustedHandle('start-inquiry', (_event, request: unknown): { jobId: string } => {
-    const parsed = InquiryRequestSchema.safeParse(request);
+    const parsed = Request.safeParse(request);
     if (!parsed.success) {
       throw new Error('Invalid inquiry request: ' + parsed.error.message);
     }
-    const job = startJob(ctx, parsed.data);
+    const job = startJob(ctx, parsed.data as InquiryRequest);
     return { jobId: job.jobId };
   });
 
@@ -623,13 +626,13 @@ export function registerInquiryHandlers(ctx: TopicContext): void {
 
     switch (format) {
       case 'json':
-        fs.writeFileSync(filePath, inquiryToJson(result), 'utf-8');
+        fs.writeFileSync(filePath, inquiryToJson(result, exportOpts), 'utf-8');
         break;
       case 'markdown':
-        fs.writeFileSync(filePath, inquiryToMarkdown(result), 'utf-8');
+        fs.writeFileSync(filePath, inquiryToMarkdown(result, exportOpts), 'utf-8');
         break;
       case 'pdf':
-        fs.writeFileSync(filePath, await renderHtmlToPdf(inquiryToPrintHtml(result)));
+        fs.writeFileSync(filePath, await renderHtmlToPdf(inquiryToPrintHtml(result, exportOpts)));
         break;
       default: { const _x: never = format; return _x; }
     }

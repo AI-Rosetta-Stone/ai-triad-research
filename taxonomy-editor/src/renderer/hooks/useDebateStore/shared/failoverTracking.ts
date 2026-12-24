@@ -11,8 +11,8 @@
 // promote a session whose earlier turns went unobserved. Only this module and the store read it; the
 // calibration gate reads failover_tracking alone.
 
-import { AI_POVERS } from '@lib/debate/types';
 import type { DebateSession } from '@lib/debate/types';
+import { storeSeatKeys } from './storeSeats';
 
 /** The session fields this reads and writes. Structural, so it fits DebateSession. */
 export interface FailoverTrackingState {
@@ -42,8 +42,6 @@ export function applyServedTurn<T extends FailoverTrackingState>(session: T, spe
   return next.failover_tracking === tracking ? next : { ...next, failover_tracking: tracking };
 }
 
-const AI_SPEAKERS: ReadonlySet<string> = new Set(AI_POVERS);
-
 /**
  * SO e/281#2 condition 1, applied on load: a session saved before per-turn tracking existed has speaker
  * turns nobody observed. If it has any speaker turn, isn't already tracked, and has no latch, set the
@@ -52,7 +50,7 @@ const AI_SPEAKERS: ReadonlySet<string> = new Set(AI_POVERS);
  */
 export function latchUnobservedHistory<T extends FailoverTrackingState>(session: T): T {
   if (session.failover_tracking === 'tracked' || session.failover_untracked) return session;
-  const hasSpeakerTurn = (session.transcript ?? []).some(e => AI_SPEAKERS.has(e.speaker));
+  const hasSpeakerTurn = (session.transcript ?? []).some(e => (storeSeatKeys() as readonly string[]).includes(e.speaker));
   return hasSpeakerTurn ? { ...session, failover_untracked: true, failover_tracking: 'unavailable' } : session;
 }
 

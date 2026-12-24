@@ -4,9 +4,9 @@
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { trackDebateStart } from '../../../lib/analyticsEmitter';
-import { AI_POVERS } from '../../../types/debate';
 import type { DebateSession, DebateSourceType, DebateAudience, SpeakerId, SeatTag } from '../../../types/debate';
 import { sessionModelFingerprint } from './sessionFingerprint';
+import { storeSeatKeys } from './storeSeats';
 
 declare const __APP_VERSION__: string;
 
@@ -130,7 +130,7 @@ export function trackDebateCreated(session: DebateSession, protocolId: string | 
 
 /** The AI seats that are in the debate, in a random opening order (Fisher-Yates). */
 export function shuffledAiPovers(povers: SpeakerId[]) {
-  const order = AI_POVERS.filter(p => povers.includes(p));
+  const order = storeSeatKeys().filter(p => povers.includes(p));
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];

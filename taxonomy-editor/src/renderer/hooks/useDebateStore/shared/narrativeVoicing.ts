@@ -9,7 +9,6 @@ import { seatInfoFor } from '@lib/debate/seatInfo';
 import { storeTopic } from './storeTopic';
 import { storeSeatLabel } from './storeSeatLabel';
 import type { DebateSession, NarrativeVoicing, SpeakerId, TranscriptEntry } from '../../../types/debate';
-import { AI_POVERS } from '../../../types/debate';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { narrativeVoicingPrompt } from '@lib/debate/prompts';
@@ -28,6 +27,7 @@ import { getRelevantTaxonomyContext } from './taxonomyContext';
 import { generateTextWithProgress } from './generation';
 import { recordDiagnostic, pushWarning } from './diagnostics';
 import { isCancellationError } from './guards';
+import { storeSeatKeys } from './storeSeats';
 
 type Get = () => { activeDebate: DebateSession | null };
 type Set = (partial: Record<string, unknown>) => void;
@@ -57,7 +57,7 @@ function patchVoicing(get: Get, set: Set, fn: (v: NarrativeVoicing) => Narrative
 export async function runNarrativeVoicing(get: Get, set: Set, addTranscriptEntry: AddEntry, model: string): Promise<void> {
   const debate = get().activeDebate;
   if (!debate?.narrative_voicing_enabled || debate.narrative_voicing) return;
-  const povers = debate.active_povers.filter((p): p is PoverId => (AI_POVERS as readonly string[]).includes(p));
+  const povers = debate.active_povers.filter((p): p is PoverId => (storeSeatKeys() as readonly string[]).includes(p));
   if (povers.length === 0) return;
 
   const moderatorModel = debate.stage_models?.moderator || model;

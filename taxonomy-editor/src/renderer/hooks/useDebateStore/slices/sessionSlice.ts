@@ -26,7 +26,7 @@ import type {
   TranscriptEntry,
   EntryDiagnostics,
 } from '../../../types/debate';
-import { AI_POVERS, POV_KEYS, normalizeActivePovers, migrateSpeakerId } from '../../../types/debate';
+import { POV_KEYS, normalizeActivePovers, migrateSpeakerId } from '../../../types/debate';
 import { api, setActiveDebateId, isElectronMode } from '@bridge';
 import { persistRename } from '../shared/renameSave';
 import { runInteractiveTitleDraft } from '../shared/debateTitleRun';
@@ -56,6 +56,7 @@ import { resetSignalHistory, resetGapInjectionCount, setGapInjectionCount } from
 import { isStateAhead } from '../shared/phaseOrder';
 import { runLeadImagePick } from '../shared/leadImageRun';
 import { isTopicRouteUnavailable } from '../../../bridge/topicRouteRefusal';
+import { storeSeatKeys } from '../shared/storeSeats';
 
 /** t/1491: what Home asks New Debate to open with. sourceType opens the dialog's source adder (Attach a document / Use a URL). */
 export interface HomeDebateRequest { topic?: string; sourceType?: 'document' | 'url' }
@@ -631,7 +632,7 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
     const proposition = await synthesizeSituationTopic(ccNode, conflictSummaries, get().audience, taxState.geminiModel);
 
     const topic = proposition ?? ccNode.label;
-    const allPovers = [...AI_POVERS] as SpeakerId[];
+    const allPovers = [...storeSeatKeys()] as SpeakerId[];
     const args = situationCreateArgs(ccNode, config);
 
     const id = await get().createDebate(
@@ -651,7 +652,7 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
 
     const sourceContent = buildConflictSource(conflict, taxState);
     const topic = `Conflict: ${conflict.claim_label}`;
-    const allPovers = [...AI_POVERS] as SpeakerId[];
+    const allPovers = [...storeSeatKeys()] as SpeakerId[];
 
     const id = await get().createDebate(topic, allPovers, false, 'topic', claimId, sourceContent);
     await enterClarificationOrBegin(get);

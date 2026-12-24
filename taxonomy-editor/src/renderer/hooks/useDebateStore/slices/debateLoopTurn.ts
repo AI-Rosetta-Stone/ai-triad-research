@@ -9,7 +9,6 @@ import { buildDebateResponsePrompt } from '../shared/prompts';
 import { seatSouls } from '../shared/seatSouls';
 import type { DebateStore } from '../types';
 import type { DebateSession, PovInfo, SpeakerId, TaxonomyRef } from '../../../types/debate';
-import { AI_POVERS } from '../../../types/debate';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { parsePoverResponse, formatRecentTranscript } from '@lib/debate/helpers';
@@ -24,8 +23,9 @@ import { isCancellationError } from '../shared/guards';
 import { recordDiagnostic } from '../shared/diagnostics';
 import { buildLineageContext, serializeNodeSourceMap, formatDebaterEdgeContext, getRelevantTaxonomyContext } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN } from '../shared/argumentNetwork';
+import { storeSeatKeys, type SeatKey } from '../shared/storeSeats';
 
-type AiPover = (typeof AI_POVERS)[number];
+type AiPover = SeatKey;
 export type Get = () => DebateStore;
 export type Set = (partial: Partial<DebateStore>) => void;
 type RelevanceContext = Awaited<ReturnType<typeof getRelevantTaxonomyContext>>;
@@ -43,7 +43,7 @@ export function inactiveTargetError(activeDebate: DebateSession, targets: Speake
 
 /** Targeted: only the mentioned POVers. Untargeted: every active AI POVer. */
 export function selectRespondingPovers(activeDebate: DebateSession, targets: SpeakerId[]): AiPover[] {
-  const aiPovers = AI_POVERS.filter((p) => activeDebate.active_povers.includes(p));
+  const aiPovers = storeSeatKeys().filter((p) => activeDebate.active_povers.includes(p));
   return targets.length > 0 ? aiPovers.filter((p) => targets.includes(p)) : aiPovers;
 }
 

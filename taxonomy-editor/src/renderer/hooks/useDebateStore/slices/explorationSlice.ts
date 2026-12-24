@@ -8,6 +8,8 @@ import { extractExplorationSummary } from '@lib/debate/explorationSummary';
 import { EXPLORATION_PRESET } from '@lib/debate/explorationPresetConfig';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { enterClarificationOrBegin } from '../shared/clarificationGuard';
+import { storeSeatKeys } from '../shared/storeSeats';
+import type { SpeakerId } from '@lib/debate/types';
 
 export interface ExplorationSlice {
   explorationSummary: ExplorationSummary | null;
@@ -127,7 +129,7 @@ export const createExplorationSlice: StateCreator<DebateStore, [], [], Explorati
     try {
       const id = await createDebate(
         explorationSummary.topic.final || explorationSummary.topic.refined || explorationSummary.topic.original,
-        currentDebate?.active_povers ?? ['accelerationist', 'safetyist', 'skeptic'] as any[],
+        currentDebate?.active_povers ?? ([...storeSeatKeys()] as SpeakerId[]),
         currentDebate?.user_is_pover ?? false,
         currentDebate?.source_type ?? 'topic',
         currentDebate?.source_ref ?? '',

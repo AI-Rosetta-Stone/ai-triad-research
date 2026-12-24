@@ -21,10 +21,12 @@ import {
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { communitySubmitPayloadSchema } from './communitySubmitSchema.js';
-import { inquiryPayloadSchema } from '../../../../lib/inquiry/index.js';
+import { createInquirySchemas } from '../../../../lib/inquiry/index.js';
+import type { TopicContext } from '../../../../lib/topic/index.js';
 import { trustedHandle } from './trustedHandle.js';
 
-export function registerCommunityHandlers(): void {
+export function registerCommunityHandlers(ctx: TopicContext): void {
+  const { Payload } = createInquirySchemas(ctx); // t/3117: the registered topic's camps
   // Submit a debate/chat to the remote Community Library.
   // Routed through the main process (net.fetch) rather than a renderer fetch:
   // the renderer origin (http://localhost:5173 in dev, file:// when packaged) is
@@ -84,7 +86,7 @@ export function registerCommunityHandlers(): void {
       }
       // t/4743: strict Zod parse at the client boundary too — not just server-side — so a
       // malformed payload (or an oversized note) never reaches the network call at all.
-      const payload = inquiryPayloadSchema.parse({ result, note });
+      const payload = Payload.parse({ result, note });
       const url = `${base}/api/community/submit/draft`;
       try {
         const res = await net.fetch(url, {

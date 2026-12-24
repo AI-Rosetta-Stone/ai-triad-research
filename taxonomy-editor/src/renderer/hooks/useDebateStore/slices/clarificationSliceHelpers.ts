@@ -8,7 +8,6 @@ import { seatInfoFor } from '@lib/debate/seatInfo';
 import { storeTopic } from '../shared/storeTopic';
 import { storeSeatLabel } from '../shared/storeSeatLabel';
 import type { DebateSession, TranscriptEntry, SpeakerId, DocumentAnalysis, ArgumentNetworkNode } from '../../../types/debate';
-import { AI_POVERS } from '../../../types/debate';
 import type { TopicScope, TopicScopeRiskLevel } from '@lib/debate/types';
 import type { PhaseTransitionConfig } from '@lib/debate/types';
 import type { RunLease } from '../shared/debateRunLease';
@@ -17,6 +16,7 @@ import { buildClarificationPrompt } from '../shared/prompts';
 import { situationClarificationPrompt, documentClarificationPrompt } from '../../../prompts/debate';
 import { parseAIJson } from '@lib/debate/helpers';
 import { effectiveRoundCap, maxTurnCeiling } from '@lib/debate/phaseTransitions';
+import { storeSeatKeys, type SeatKey } from '../shared/storeSeats';
 
 /** The AI's clarification response is spec'd as `questions: string[]`, but some models return
  *  structured items (`{ question, options }`) instead — normalize to a display string rather
@@ -60,7 +60,7 @@ export function buildTopicScopeFromJson(scopeParsed: Record<string, unknown>, to
 export function resolveOpeningOrder(openingOrder: readonly string[], debate: DebateSession): readonly string[] {
   if (openingOrder.length > 0) return openingOrder;
   if (debate.opening_order && debate.opening_order.length > 0) return debate.opening_order;
-  return AI_POVERS;
+  return storeSeatKeys();
 }
 
 /** t/3937: the adaptive loop's caps, in turns. `effectiveCap` is the engine's round cap
@@ -73,7 +73,7 @@ export function resolveLoopCaps(
   phaseBoundsOverride: PhaseTransitionConfig['phaseBoundsOverride'],
   debate: DebateSession | null | undefined,
 ): { presetMax: number; effectiveCap: number; turnCeiling: number; speakers: number } {
-  const speakers = (debate?.active_povers ?? []).filter(p => (AI_POVERS as readonly string[]).includes(p)).length;
+  const speakers = (debate?.active_povers ?? []).filter(p => (storeSeatKeys() as readonly string[]).includes(p)).length;
   const config = { maxTotalRounds: presetMax, phaseBoundsOverride } as PhaseTransitionConfig; // the only fields the cap functions read
   return { presetMax, effectiveCap: effectiveRoundCap(config, speakers), turnCeiling: maxTurnCeiling(config, speakers), speakers };
 }
@@ -232,7 +232,7 @@ export function documentActivePovers(activeDebate: DebateSession) {
   return activePovers;
 }
 
-export function deliveredOpeningsOf(activeDebate: DebateSession, aiPovers: readonly (typeof AI_POVERS[number])[]) {
+export function deliveredOpeningsOf(activeDebate: DebateSession, aiPovers: readonly SeatKey[]) {
   const existingOpenings = new Set(
     activeDebate.transcript.filter(isDeliveredOpening).map(e => e.speaker as string),
   ) as Set<string>;

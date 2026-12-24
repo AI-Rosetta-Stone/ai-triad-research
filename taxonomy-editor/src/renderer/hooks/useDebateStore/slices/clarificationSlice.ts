@@ -14,7 +14,6 @@ import type {
   DocumentAnalysis,
   ArgumentNetworkNode,
 } from '../../../types/debate';
-import { AI_POVERS } from '../../../types/debate';
 import type { TopicScope, TopicScopeRiskLevel } from '@lib/debate/types';
 import type { PovNode, CrossCuttingNode as SituationNode } from '../../../types/taxonomy';
 import type { OpeningPipelineInput, BriefEventFn } from '@lib/debate/turnPipeline';
@@ -61,6 +60,7 @@ import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-4
 import { assertOpeningStatementLongEnough, baselineCritiqueOf, baselineScoreOf, buildTopicScopeFromJson, checkClarificationGuards, clarificationsFromTranscript, documentActivePovers, documentNodesFor, guardWithLease, hasDocumentClaims, isDeliveredOpening, isTerminatedPhase, lineageStatusMessage, lineageTraditions, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, priorStatementsBlock, refinementOutcome, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt, stageModelOverrides, deliveredOpeningsOf, assessAdaptiveRound, type AdaptiveIterResult } from './clarificationSliceHelpers.js';
 import { campFile, campKeysOf } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
 import { POV_KEYS } from '@lib/debate/types';
+import { storeSeatKeys, type SeatKey } from '../shared/storeSeats';
 
 export interface ClarificationSlice {
   runClarification: () => Promise<void>;
@@ -1382,7 +1382,7 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
     // Only shuffle if no order has been set yet (preserves user customization from setup screen)
     const { openingOrder: existingOrder } = get();
     if (existingOrder.length === 0) {
-      const aiPovers = AI_POVERS.filter((p) => activeDebate.active_povers.includes(p));
+      const aiPovers = storeSeatKeys().filter((p) => activeDebate.active_povers.includes(p));
       const shuffled = [...aiPovers];
       for (let i = shuffled.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -1444,7 +1444,7 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
     }
 
     const resolvedOrder = resolveOpeningOrder(get().openingOrder, activeDebate);
-    const aiPovers = (resolvedOrder as readonly (typeof AI_POVERS[number])[]).filter(
+    const aiPovers = (resolvedOrder as readonly SeatKey[]).filter(
       (p) => activeDebate.active_povers.includes(p),
     );
 
