@@ -188,8 +188,8 @@ function Show-POVSummaryDryRun {
     $TaxonomyJson = $TaxonomyContext | ConvertTo-Json -Depth 20 -Compress:$false
 
     $WordCount = ($SnapshotText -split '\s+').Count
-    $OutputSchema = Get-Prompt -Name 'pov-summary-schema'
-    $SystemPrompt = Get-Prompt -Name 'pov-summary-system' -Replacements @{
+    $OutputSchema = Get-AITSummaryPrompt -Name 'pov-summary-schema'
+    $SystemPrompt = Get-AITSummaryPrompt -Name 'pov-summary-system' -Replacements @{
         WORD_COUNT   = $WordCount
         KP_MAX       = [Math]::Max(8,  [int]($WordCount / 200))
         UC_MAX       = [Math]::Max(5,  [int]($WordCount / 800))

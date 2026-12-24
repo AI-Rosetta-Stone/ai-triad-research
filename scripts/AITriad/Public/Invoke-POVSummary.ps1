@@ -168,8 +168,8 @@ function Invoke-POVSummary {
     # -- STEP 3 — Run extraction pipeline --------------------------------------
     Write-Step "Running extraction pipeline"
 
-    $systemPromptTemplate = Get-Prompt -Name 'pov-summary-system'
-    $outputSchema = Get-Prompt -Name 'pov-summary-schema'
+    $systemPromptTemplate = Get-AITSummaryPrompt -Name 'pov-summary-system'
+    $outputSchema = Get-AITSummaryPrompt -Name 'pov-summary-schema'
 
     $pipelineResult = Invoke-SummaryPipeline `
         -SnapshotText          $snapshotText `

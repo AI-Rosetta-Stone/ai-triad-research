@@ -62,6 +62,9 @@ that repository declares what the code hard-codes today:
 The exact shape of the manifest is specified in the HLD. Its camp section follows the
 camp-structure ADR (`ADR-0005-camp-structure.md`).
 
+For a new topic, the sources repository sits at `sources/` inside the data repository's folder. The data repository ignores that
+folder and never tracks a file in it.
+
 ### 3. The AI topic's pack is today's `ai-triad-data` and `ai-triad-sources`
 
 Nothing inside them is renamed or moved. The manifest is added to describe what is already there,
@@ -81,8 +84,8 @@ data repository has 11 workflows of its own, for example `bdi-boundary-check` an
 
 The PI decided to add a platform module and keep `AITriad` as a thin wrapper whose commands keep
 working (D-127). The platform module is named `RosettaStone` (TL, t/1940#3). It holds the
-topic-neutral commands and takes the topic from the pack. `AITriad` keeps its name and its 254
-exported names (247 functions and 7 aliases), and binds them to the AI pack. Scripts written
+topic-neutral commands and takes the topic from the pack. `AITriad` keeps its name and its 257
+exported names (250 functions and 7 aliases), and binds them to the AI pack. Scripts written
 against `AITriad` run unchanged. The count was 256 until the PI retired two apps (D-138). He then
 kept the Workflow Runner (2026-12-14, t/2183), so `Show-WorkflowRunner` and its alias `Workflow` are
 back; only the viewer's launch command and alias stay gone, and a script that calls those two names no

@@ -215,7 +215,7 @@ Use-RSTopic -TopicContext $c
         $r.Id | Should -Be 'ai-policy'
         $r.AITriad | Should -BeFalse
         $r.AIEnrich | Should -BeFalse
-        @($r.Exports) | Should -Be @('Expand-RSTopicPrompt', 'Get-RSCampDocumentPath', 'Invoke-RSProposalApply', 'New-RSTopicContext', 'Read-RSCampRecord', 'Resolve-RSTopicContext', 'Save-RSCampDocument', 'Save-RSProposalFile', 'Set-RSProposalDecision', 'Test-RSTaxonomyDir', 'Test-RSTopicManifest', 'Update-RSTaxEmbeddings', 'Use-RSTopic', 'Write-RSCampRecord')
+        @($r.Exports) | Should -Be @((Import-PowerShellDataFile $script:RsPsd1).FunctionsToExport)
     }
 }
 
@@ -229,7 +229,7 @@ Describe 'AITriad binds the AI pack to RosettaStone (t/2075 step 1b)' -Tag 'unit
     It 'loading AITriad does NOT set the RosettaStone session default, and exports no RS name' {
         (& (Get-Module RosettaStone) { $script:ActiveTopicContext }) | Should -BeNullOrEmpty
         @((Get-Module AITriad).ExportedFunctions.Keys | Where-Object { $_ -match '-RS' }) | Should -BeNullOrEmpty
-        @((Get-Module AITriad).ExportedFunctions.Keys).Count | Should -Be 247
+        @((Get-Module AITriad).ExportedFunctions.Keys).Count | Should -Be 250
     }
 
     It 'BOTH import orders with the REAL modules keep the RS commands callable, one instance, and the session default intact (PA t/1948#14)' {

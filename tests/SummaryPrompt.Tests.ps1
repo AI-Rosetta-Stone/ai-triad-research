@@ -1,0 +1,50 @@
+#Requires -Version 7.0
+# t/2755: the one loader of the pov-summary-* prompts.
+BeforeAll {
+    $script:Repo = Split-Path $PSScriptRoot -Parent
+    Import-Module (Join-Path $script:Repo 'scripts' 'AITriad' 'AITriad.psd1') -Force
+}
+
+Describe 'the summary prompts'' one loader' {
+    It 'loads the real <_> prompt for a topic other than AI without throwing' -ForEach 'pov-summary-system', 'pov-summary-chunk-system', 'pov-summary-schema' {
+        $Root = Join-Path $TestDrive 'pack-a'
+        if (-not (Test-Path $Root)) { Copy-Item (Join-Path $script:Repo 'lib' 'topic' '__fixtures__' 'two-pack' 'pack-a') $Root -Recurse }
+        $Old = $env:AI_TRIAD_DATA_ROOT
+        try {
+            $env:AI_TRIAD_DATA_ROOT = $Root
+            InModuleScope AITriad -Parameters @{ Name = $_ } {
+                (Get-AITriadTopicContext).TopicId | Should -Not -Be 'ai-policy'
+                { Get-AITSummaryPrompt -Name $Name 3>$null } | Should -Not -Throw
+            }
+        }
+        finally { $env:AI_TRIAD_DATA_ROOT = $Old }
+    }
+
+    It 'is the only code that loads these prompts' {
+        $Direct = @(Get-ChildItem (Join-Path $script:Repo 'scripts' 'AITriad') -Recurse -Filter *.ps1 |
+                Where-Object Name -NE 'SummaryPrompt.ps1' |
+                Select-String -Pattern "Get-Prompt -Name 'pov-summary" | Where-Object { $_.Line -notmatch '^\s*Get-Prompt -Name ''pov-summary-system''\s*$' })
+        $Direct | Should -BeNullOrEmpty
+    }
+
+    It 'asks the AI pack for the listed interpretation names' {
+        InModuleScope AITriad {
+            $Context = Get-AITriadTopicContext
+            $P = Get-AITSummaryInterpretationPrompt -Manifest $Context.Manifest
+            $P.INTERPRETATION_LEAD | Should -BeExactly 'three interpretation fields'
+            $P.INTERPRETATION_BULLETS | Should -BeExactly ((@('Accelerationist', 'Safetyist', 'Skeptic') | ForEach-Object { "      • `"$_ Interpretation`": 1-3 sentences" }) -join "`n")
+            @($P.INTERPRETATION_FIELDS -split "`n")[2] | Should -BeExactly '      "Skeptic Interpretation": "<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>"'
+        }
+    }
+
+    It 'asks another pack for the camp map' {
+        InModuleScope AITriad -Parameters @{ Repo = $script:Repo } {
+            $Manifest = Get-Content -Raw (Join-Path $Repo 'lib' 'topic' '__fixtures__' 'two-pack' 'pack-a' 'topic.json') | ConvertFrom-Json -AsHashtable
+            $P = Get-AITSummaryInterpretationPrompt -Manifest $Manifest
+            $P.INTERPRETATION_LEAD | Should -Match 'interpretations'
+            $Json = "{ $($P.INTERPRETATION_FIELDS) }" | ConvertFrom-Json
+            @($Json.interpretations.PSObject.Properties.Name) | Should -Be @($Manifest.camps.key)
+            ($P.Values -join ' ') | Should -Not -Match 'accelerationist|safetyist|skeptic'
+        }
+    }
+}

@@ -45,6 +45,10 @@ function Get-AITriadTopicContext {
             if (-not $Problem) { $Problem = "topic.json at '$Path' is invalid" }
         }
     }
+    elseif (Test-Path -LiteralPath (Join-Path $DataRoot 'setup' 'flow.json') -PathType Leaf) {
+        # A topic still being set up has no topic.json yet (t/3174). The built-in AI pack stands in for reads only: nothing is written here as AI.
+        $Problem = "the topic in '$DataRoot' is still being set up and has no topic.json"
+    }
     # The conflicts directory goes into the context RELATIVE to the data root (PA t/2075#17). .aitriad.json may name one outside the data root, or one the
     # pack pattern refuses: then the context is built without it (reads keep working; a command that needs it refuses), with ONE warning per process and directory.
     $ConflictsRel = ''
