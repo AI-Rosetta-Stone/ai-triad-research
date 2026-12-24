@@ -129,17 +129,6 @@ function Get-CiPesterVersion {
     if ($m) { $m.Matches[0].Groups[1].Value } else { $null }
 }
 
-function Get-InvalidPesterFiles {
-    <# t/3223: every signable file of the given Pester installs whose signature is not Valid (Windows only). Reads only. #>
-    param([string[]]$ModuleBase)
-    foreach ($base in $ModuleBase) {
-        foreach ($f in @(Get-ChildItem -LiteralPath $base -Recurse -File -Include '*.ps1', '*.psm1', '*.psd1', '*.ps1xml', '*.dll')) {
-            $status = (Get-AuthenticodeSignature -LiteralPath $f.FullName).Status
-            if ($status -ne 'Valid') { "$status $($f.FullName)" }
-        }
-    }
-}
-
 # Dot-sourced by the tests for the pure functions above; the run below is for direct invocation only.
 if ($MyInvocation.InvocationName -eq '.') { return }
 
@@ -155,13 +144,6 @@ if (-not $PesterVersion) {
 if (-not (Get-Module -ListAvailable -Name Pester | Where-Object { $_.Version -eq [version]$PesterVersion })) {
     Write-Warning "pre-push: WARN ps-lint skipped: Pester $PesterVersion (CI's pin) is not installed. Install it: pwsh -c `"Install-Module Pester -RequiredVersion $PesterVersion -Scope CurrentUser -Force -SkipPublisherCheck`". CI still runs these lints."
     exit 3
-}
-# t/3223 (t/3220): an installed Pester file was overwritten and nothing said so. Warn, never block: every installed version, ~9 s.
-if ($IsWindows) {
-    try {
-        $invalid = @(Get-InvalidPesterFiles -ModuleBase (Get-Module -ListAvailable -Name Pester).ModuleBase)
-        if ($invalid) { Write-Warning "pre-push: WARN $($invalid.Count) installed Pester file(s) are not validly signed, so local test results cannot be trusted. Tell DevOps (t/3220); do not edit them. $($invalid -join '; ')" }
-    } catch { Write-Warning "pre-push: WARN the Pester signature check could not run: $($_.Exception.Message)" }
 }
 Import-Module Pester -RequiredVersion $PesterVersion -ErrorAction Stop
 

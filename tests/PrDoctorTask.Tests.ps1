@@ -420,6 +420,14 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fail
         $last.oldCode.head | Should -Be (Get-Record $script:F).head
         (Get-Pings $script:S).Count | Should -Be 0
     }
+    It 'with a copy to fall back to, the fetch gets <Fetch> s of a <Budget> s budget (t/2871)' -ForEach @(
+        @{ Budget = 210; Fetch = 135; Extra = @() }
+        @{ Budget = 150; Fetch = 96; Extra = @('-PreNodeArg', '150') }
+        @{ Budget = 59; Fetch = 38; Extra = @('-PreNodeArg', '59') }
+    ) {
+        $r = Invoke-Tick $script:F $script:S 0 $Extra
+        $r.Log | Should -Match "fetch budget: $Fetch s of the $Budget s pre-node budget"
+    }
     It 'a fetch that TIMES OUT (a server that never answers) with a fresh copy runs the sweep' {
         $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $l.Start()
         try {
@@ -434,7 +442,7 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fail
         $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $l.Start()
         try {
             Set-Remote $script:F ('http://127.0.0.1:{0}/x.git' -f $l.LocalEndpoint.Port)
-            # the production shape, scaled: 150 s of pre-node budget, 45 held back while a copy exists. Three tries of about 20 s each end on their own, and the third wait (120 s) would pass the whole budget
+            # the production shape, scaled: 150 s of pre-node budget, 54 held back while a copy exists. Three tries of about 20 s each end on their own, and the third wait (120 s) would pass the whole budget
             $r = Invoke-Tick $script:F $script:S 0 @('-PreNodeArg', '150')
         } finally { $l.Stop() }
         $r.Log | Should -Match 'retryable error .*Operation too slow' -Because 'the real git stall path, not the stage cut'

@@ -525,6 +525,7 @@ try {
     # t/2871: 75 s, not 45: on 12-24 07:10 EST a loaded PC spent 25.6 s on the fallback rev-parse and left git status 3 s. At most 36% of the budget, so it is 75 s of the real 210 s and a test budget stays usable. Only the fetch is shortened (135 s, above its 120 s limit).
     $budget = $script:PreNodeBudgetSeconds
     if (Test-Path -LiteralPath $LastGoodPath) { $script:PreNodeBudgetSeconds = [Math]::Max(1, $budget - [Math]::Min(75, [Math]::Floor($budget * 0.36))) }
+    if ($script:PreNodeBudgetSeconds -ne $budget) { Log ('fetch budget: {0} s of the {1} s pre-node budget; the rest is held back for the fallback checks' -f $script:PreNodeBudgetSeconds, $budget) }
     try { $fetched = Get-DoctorFetchOutcome $wt } finally { $script:PreNodeBudgetSeconds = $budget }
     $updateFailure = ''
     if ($fetched.Ok) {
