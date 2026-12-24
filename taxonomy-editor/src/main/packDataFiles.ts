@@ -1,16 +1,22 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3217: the main process reads a topic's files through lib/topic/packFiles.ts, which refuses a link that leaves the
+// t/3217: the main process reads and writes a topic's files through lib/topic/packFiles.ts, which refuses a link that leaves the
 // topic folder or reaches into .git. The callers here hold absolute paths, so this maps one to (data root, path in it).
 //
 // A path outside the data root exists only when the app's own .aitriad.json puts a folder elsewhere. That file is the
-// person's, not the topic's, so the built-in AI topic reads it directly. A topic pack is refused.
+// person's, not the topic's, so the built-in AI topic reads and writes it directly. A topic pack is refused.
 
 import fs from 'fs';
 import path from 'path';
-import { packReadPathSync, PACK_PATH_ESCAPES } from '../../../lib/topic/packFiles.js';
+import { packReadPathSync, writePackFileSync, PACK_PATH_ESCAPES, PACK_PATH_FORBIDDEN } from '../../../lib/topic/packFiles.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
+
+/** True for the safe path's refusal of a link or a path. A caller that degrades on a bad file must still let this through. */
+export function isPackPathRefusal(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return code === PACK_PATH_ESCAPES || code === PACK_PATH_FORBIDDEN;
+}
 
 export interface DataRoot {
   root: () => string;
@@ -24,26 +30,47 @@ export interface DataFiles {
   read(file: string): Buffer;
   /** The names in a folder, or null when there is none. Read each one through `read`. */
   list(dir: string): string[] | null;
+  /** Replaces the file whole through a temporary file; missing folders are made. A link anywhere on the way throws. */
+  write(file: string, data: string, rename: (from: string, to: string) => void): void;
 }
 
 export function createDataFiles(data: DataRoot): DataFiles {
-  const realPath = (file: string): string | null => {
-    const root = data.root();
-    const relative = path.relative(root, file);
-    if (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) {
-      return packReadPathSync(root, relative.split(path.sep).join('/'));
-    }
-    if (!data.isPack()) return fs.existsSync(file) ? file : null;
+  /** The path inside the data root, or null for the built-in topic's folder elsewhere. A pack's outside path throws. */
+  const inRoot = (file: string): string | null => {
+    const relative = path.relative(data.root(), file);
+    if (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) return relative.split(path.sep).join('/');
+    if (!data.isPack()) return null;
     throw new ActionableError({
-      goal: 'Read a file of a topic',
+      goal: 'Read or write a file of a topic',
       problem: `${JSON.stringify(file.slice(0, 200))} is outside the topic folder`,
       location: 'main/packDataFiles.ts',
       nextSteps: ['Move the file into the topic folder.'],
       code: PACK_PATH_ESCAPES,
     });
   };
+  const realPath = (file: string): string | null => {
+    const relative = inRoot(file);
+    if (relative === null) return fs.existsSync(file) ? file : null;
+    return packReadPathSync(data.root(), relative);
+  };
   return {
     exists: (file) => realPath(file) !== null,
+    write(file, text, rename) {
+      const relative = inRoot(file);
+      if (relative !== null) {
+        fs.mkdirSync(data.root(), { recursive: true }); // the safe path resolves the root, so it must exist
+        writePackFileSync(data.root(), relative, text, rename);
+        return;
+      }
+      const temporary = `${file}.tmp`;
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      try {
+        fs.writeFileSync(temporary, text, 'utf-8');
+        rename(temporary, file);
+      } finally {
+        fs.rmSync(temporary, { force: true });
+      }
+    },
     list(dir) {
       const real = realPath(dir);
       return real === null ? null : fs.readdirSync(real);

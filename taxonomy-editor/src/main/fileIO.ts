@@ -28,7 +28,7 @@ import type { TopicContext } from '../../../lib/topic/index.js';
 import { servedTopic } from './servedTopic.js';
 import { createPolicyIdResolver, isRetiredPolicy, type PolicyLifecycle } from '../../../lib/policy/mergedPolicies.js';
 import { createTopicFolders, packSourcesDir } from './topicFolders.js';
-import { createDataFiles } from './packDataFiles.js';
+import { createDataFiles, isPackPathRefusal } from './packDataFiles.js';
 import { taxonomyFileMapOf, unknownPovError } from './taxonomyFileMap.js';
 import { followDuplicateOf } from './duplicateOfHop.js';
 import {
@@ -316,11 +316,14 @@ function parseJsonFile(filePath: string): unknown {
  * point so a failed edges write reports `writeEdgesFile`, not this helper (the Location
  * field must name the path actually taken — docs/error-handling.md).
  */
+// t/3217: the rename runs after the safe path's last link check, so retrying is kept under a second (Security, #8631).
+// It retries EPERM and EACCES only.
+const RENAME_RETRY_MS = 700;
+const renameWhileHeld = (from: string, to: string): void => renameSyncWithRetry(from, to, undefined, RENAME_RETRY_MS, recordLockHolder);
+
 function writeStringAtomic(filePath: string, content: string, caller: string): void {
-  const tmpPath = filePath + '.tmp';
   try {
-    fs.writeFileSync(tmpPath, content, 'utf-8');
-    renameSyncWithRetry(tmpPath, filePath, 7, undefined, recordLockHolder);
+    dataFiles.write(filePath, content, renameWhileHeld);
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',
@@ -329,8 +332,7 @@ function writeStringAtomic(filePath: string, content: string, caller: string): v
       message: 'Operation failed',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
-    // Clean up tmp file if rename failed
-    try { fs.unlinkSync(tmpPath); } catch { /* telemetry — silent by design;  ignore */ }
+    if (isPackPathRefusal(err)) throw err; // t/3217: say what was refused, not that the disk may be full
     throw new ActionableError({
       goal: 'Save taxonomy data',
       problem: `Failed to write ${path.basename(filePath)}`,
@@ -408,8 +410,6 @@ export function loadSyntheticEmbeddings(ctx: TopicContext): Record<string, { pov
 
 export function updateSyntheticEmbeddings(nodeId: string, pov: string, vectors: number[][]): void {
   const synDir = path.join(taxonomyDir(), 'synthetic');
-  // mkdirSync({recursive:true}) is idempotent — no existsSync guard (js/file-system-race, t/2022).
-  fs.mkdirSync(synDir, { recursive: true });
   const filePath = path.join(synDir, 'synthetic_embeddings.json');
   let file: { model: string; dimension: number; node_count: number; nodes: Record<string, { pov: string; vectors: number[][] }> };
   try {
@@ -426,7 +426,7 @@ export function updateSyntheticEmbeddings(nodeId: string, pov: string, vectors: 
   }
   file.nodes[nodeId] = { pov, vectors };
   file.node_count = Object.keys(file.nodes).length;
-  fs.writeFileSync(filePath, JSON.stringify(file, null, 2), 'utf-8');
+  writeStringAtomic(filePath, JSON.stringify(file, null, 2), 'updateSyntheticEmbeddings');
   _syntheticEmbeddingsCache = file.nodes;
   _syntheticEmbeddingsTaxDir = taxonomyDir();
 }
@@ -595,9 +595,6 @@ function readConflictsWrapper(): ConflictsWrapper | null {
 
 /** Persist the conflicts array back to conflicts.json, refreshing wrapper metadata (preserves extra fields like _doc). */
 function writeConflictsWrapper(wrapper: ConflictsWrapper): void {
-  if (!fs.existsSync(CONFLICTS_DIR)) {
-    fs.mkdirSync(CONFLICTS_DIR, { recursive: true });
-  }
   const out: ConflictsWrapper = {
     ...wrapper,
     _schema_version: wrapper._schema_version ?? '2.0',
