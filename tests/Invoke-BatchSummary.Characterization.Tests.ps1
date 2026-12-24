@@ -199,8 +199,8 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
         }
 
         It 'git diff of TAXONOMY_VERSION commits picks the affected camps; others are marked current' {
-            Mock git -ModuleName AITriad -ParameterFilter { $args[0] -eq 'log' } { 'bbbbbbbbbbbbbbbb', 'aaaaaaaaaaaaaaaa' }
-            Mock git -ModuleName AITriad -ParameterFilter { $args[0] -eq 'diff' } { 'taxonomy/Origin/safetyist.json', 'taxonomy/Origin/README.md' }
+            Mock Invoke-AITDataGit -ModuleName AITriad -ParameterFilter { $Arguments[0] -eq 'log' } { [pscustomobject]@{ Output = @('bbbbbbbbbbbbbbbb', 'aaaaaaaaaaaaaaaa') } }
+            Mock Invoke-AITDataGit -ModuleName AITriad -ParameterFilter { $Arguments[0] -eq 'diff' } { [pscustomobject]@{ Output = @('taxonomy/Origin/safetyist.json', 'taxonomy/Origin/README.md') } }
             New-Doc -Id 'saf' -PovTags 'safetyist'
             New-Doc -Id 'acc' -PovTags 'accelerationist'
             New-Doc -Id 'none' -PovTags @()
@@ -221,8 +221,8 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
         }
 
         It 'situations.json fans out to every camp' {
-            Mock git -ModuleName AITriad -ParameterFilter { $args[0] -eq 'log' } { 'bbbbbbbbbbbbbbbb', 'aaaaaaaaaaaaaaaa' }
-            Mock git -ModuleName AITriad -ParameterFilter { $args[0] -eq 'diff' } { 'taxonomy/Origin/situations.json' }
+            Mock Invoke-AITDataGit -ModuleName AITriad -ParameterFilter { $Arguments[0] -eq 'log' } { [pscustomobject]@{ Output = @('bbbbbbbbbbbbbbbb', 'aaaaaaaaaaaaaaaa') } }
+            Mock Invoke-AITDataGit -ModuleName AITriad -ParameterFilter { $Arguments[0] -eq 'diff' } { [pscustomobject]@{ Output = @('taxonomy/Origin/situations.json') } }
             New-Doc -Id 'acc' -PovTags 'accelerationist'
             New-Doc -Id 'skp' -PovTags 'skeptic'
             $out = Invoke-Batch
@@ -231,7 +231,7 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
         }
 
         It 'treats every taxonomy file as changed when there is only one version commit' {
-            Mock git -ModuleName AITriad -ParameterFilter { $args[0] -eq 'log' } { 'bbbbbbbbbbbbbbbb' }
+            Mock Invoke-AITDataGit -ModuleName AITriad -ParameterFilter { $Arguments[0] -eq 'log' } { [pscustomobject]@{ Output = @('bbbbbbbbbbbbbbbb') } }
             New-Doc -Id 'acc' -PovTags 'accelerationist'
             $out = Invoke-Batch
             $out | Should -Match 'No previous version commit found'
@@ -240,8 +240,8 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
         }
 
         It 'returns early, touching nothing, when no taxonomy file changed' {
-            Mock git -ModuleName AITriad -ParameterFilter { $args[0] -eq 'log' } { 'bbbbbbbbbbbbbbbb', 'aaaaaaaaaaaaaaaa' }
-            Mock git -ModuleName AITriad -ParameterFilter { $args[0] -eq 'diff' } { 'taxonomy/Origin/README.md' }
+            Mock Invoke-AITDataGit -ModuleName AITriad -ParameterFilter { $Arguments[0] -eq 'log' } { [pscustomobject]@{ Output = @('bbbbbbbbbbbbbbbb', 'aaaaaaaaaaaaaaaa') } }
+            Mock Invoke-AITDataGit -ModuleName AITriad -ParameterFilter { $Arguments[0] -eq 'diff' } { [pscustomobject]@{ Output = @('taxonomy/Origin/README.md') } }
             New-Doc -Id 'acc' -PovTags 'accelerationist'
             $out = Invoke-Batch
             $out | Should -Match 'No taxonomy files changed. Nothing to reprocess.'
