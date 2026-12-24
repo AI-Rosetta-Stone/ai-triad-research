@@ -1279,3 +1279,75 @@ test('t/2024: the gh wrapper reads a >1 MiB reply: maxBuffer is 64 MiB by defaul
   assert.equal(out.length, size);
   assert.throws(() => execFileSync(process.execPath, ['-e', 'process.stdout.write("x".repeat(' + size + '))'], { encoding: 'utf8' }), (e) => e.code === 'ENOBUFS');
 });
+
+// ── t/2864: with --by and no named review, the gate approval at the exact head is found ──
+function discoveryFake(reviews) {
+  const inner = gateFake(T1_PR_VIEW, ['.github/workflows/ci.yml']);
+  const fn = (args) => {
+    if (args.includes('--slurp') && /\/pulls\/\d+\/reviews\?/.test(args[args.length - 1])) {
+      inner.calls.push(args);
+      if (reviews === 'throw') throw new Error('gh: HTTP 502');
+      return JSON.stringify([reviews]);
+    }
+    return inner(args);
+  };
+  return Object.assign(fn, { calls: inner.calls });
+}
+const at = (min) => `2026-12-24T10:${String(min).padStart(2, '0')}:00Z`;
+const run2864 = async (fakeGh, over = {}) => {
+  const log = mock.method(console, 'log', () => {});
+  const warn = mock.method(console, 'warn', () => {});
+  try {
+    await enqueuePR('o/r', 42, { sleepMs: 0, currency: CURRENT, vehicle: VEHICLE_OK, gh: fakeGh, by: 'lead-id', ...over });
+    return { error: null, line: log.mock.calls.map((c) => String(c.arguments[0])).find((l) => l.startsWith('GATE-CHANGE-OVERRIDE')) };
+  } catch (error) {
+    return { error, warned: warn.mock.calls.map((c) => String(c.arguments[0])).join('\n') };
+  } finally { log.mock.restore(); warn.mock.restore(); }
+};
+
+test('t/2864: a Security approval at the head is found, logged as discovered, and the PR is merged', async () => {
+  const fakeGh = discoveryFake([tlReview({ id: 5, body: 'Approved (Quality): x', submitted_at: at(1) }), tlReview({ id: 91, body: 'Approved (Security): read.', submitted_at: at(2) })]);
+  const r = await run2864(fakeGh);
+  assert.equal(r.error, null);
+  assert.match(r.line, /review=91 approver="Security" by=lead-id source=discovered /);
+  assert.equal(merges(fakeGh), 1);
+});
+
+for (const [name, reviews] of [
+  ['only an approval at an older head', [tlReview({ commit_id: '0ldhead00', submitted_at: at(1) })]],
+  ['only another account\'s approval', [tlReview({ user: { login: 'jpsnover' }, submitted_at: at(1) })]],
+  ['only a role that may not release it', [tlReview({ body: 'Approved (Quality): fine.', submitted_at: at(1) })]],
+  ['a dismissed approval', [tlReview({ state: 'DISMISSED', submitted_at: at(1) })]],
+  ['the same role asking for changes afterwards', [tlReview({ submitted_at: at(1) }), tlReview({ id: 78, state: 'CHANGES_REQUESTED', body: 'Changes requested (Tech Lead): no', submitted_at: at(2) })]],
+  ['a later comment saying changes requested', [tlReview({ submitted_at: at(1) }), tlReview({ id: 78, state: 'COMMENTED', body: 'Changes requested (Tech Lead): no', submitted_at: at(2) })]],
+  ['a later change request that names no role', [tlReview({ submitted_at: at(1) }), tlReview({ id: 78, state: 'CHANGES_REQUESTED', body: 'stop', submitted_at: at(2) })]],
+  ['no reviews', []],
+]) {
+  test(`t/2864: ${name} is not used`, async () => {
+    const fakeGh = discoveryFake(reviews);
+    const r = await run2864(fakeGh);
+    assert.match(String(r.error?.message), /gate_files_no_override[\s\S]*No usable/);
+    assert.equal(merges(fakeGh), 0);
+  });
+}
+
+test('t/2864: an unreadable review list refuses with a WARN', async () => {
+  const fakeGh = discoveryFake('throw');
+  const r = await run2864(fakeGh);
+  assert.match(String(r.error?.message), /gate_files_no_override[\s\S]*could not be listed/);
+  assert.match(r.warned, /could not list the reviews/);
+  assert.equal(merges(fakeGh), 0);
+});
+
+test('t/2864: without --by (the sweeps) nothing is looked up and the PR is refused', async () => {
+  const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) })]);
+  const r = await run2864(fakeGh, { by: null });
+  assert.match(String(r.error?.message), /gate_files_no_override/);
+  assert.ok(!fakeGh.calls.some((a) => a.includes('--slurp')));
+});
+
+test('t/2864: a named review that does not qualify is not replaced by a discovered one', async () => {
+  const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) })]);
+  const r = await run2864(fakeGh, { gateChangeReviewId: '77' });
+  assert.match(String(r.error?.message), /override_unreadable/);
+});
