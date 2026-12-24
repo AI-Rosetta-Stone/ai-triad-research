@@ -42,13 +42,15 @@ function Get-StagingLoadTestSizeDriftVerdict {
     if (-not [string]::IsNullOrWhiteSpace($BaselineCpu)) {
         try { $baseline = [double]$BaselineCpu } catch { $baseline = $null }
     }
-    if ($null -eq $live -or $null -eq $baseline) {
+    $liveIsValid = $null -ne $live -and -not [double]::IsNaN($live) -and -not [double]::IsInfinity($live) -and $live -gt 0
+    $baselineIsValid = $null -ne $baseline -and -not [double]::IsNaN($baseline) -and -not [double]::IsInfinity($baseline) -and $baseline -gt 0
+    if (-not $liveIsValid -or -not $baselineIsValid) {
         return [PSCustomObject]@{
             Determinable = $false
             Drifted      = $false
             LiveCpu      = $LiveCpu
             BaselineCpu  = $BaselineCpu
-            Message      = "Could not determine staging size drift (live cpu='$LiveCpu', baseline cpu='$BaselineCpu') — UNKNOWN, not a confirmed pass."
+            Message      = "Could not determine staging size drift: both CPU values must be finite and above zero (live cpu='$LiveCpu', baseline cpu='$BaselineCpu') — UNKNOWN, not a confirmed pass."
         }
     }
     $drifted = ($live -gt $baseline)
@@ -123,5 +125,15 @@ function Test-StagingLoadTestSizeDrift {
         BaselineCpu  = [string]$baselineCpu
         MaxReplicas  = $maxReplicas
         Message      = $verdict.Message
+    }
+}
+
+function Get-StagingLoadTestSizeDriftWorkflowActions {
+    param([Parameter(Mandatory)]$Verdict)
+    $drifted = if (-not $Verdict.Determinable) { 'unknown' } elseif ($Verdict.Drifted) { 'true' } else { 'false' }
+    return [PSCustomObject]@{
+        Drifted        = $drifted
+        OpenOrEscalate = ($drifted -eq 'true')
+        AutoClose      = ($drifted -eq 'false')
     }
 }

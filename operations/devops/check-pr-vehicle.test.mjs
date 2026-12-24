@@ -98,6 +98,29 @@ test('parallel-train requires a non-empty line and passes only with the TL-repor
   assert.match(r.lines[0], /PR Doctor will report it to the Tech Lead/);
 });
 
+test('t/2865#14 reports a refused train branch and unknown Requires role together on drafts and ready PRs', () => {
+  const branch = 'train/devops-20261204-pm';
+  const body = 'Requires: Quality (review at the head)';
+  const draft = run(branch, { PR_BODY: body });
+  assert.equal(draft.code, 1);
+  assert.match(draft.lines.join('\n'), /::warning/);
+  assert.match(draft.lines.join('\n'), /does not know \(Quality \(review at the head\)\)/);
+  assert.match(draft.lines.join('\n'), /refusing to arm\/enqueue #5874 on o\/r \(not_a_vehicle\)/);
+  const ready = activeRun(branch, { PR_BODY: body });
+  assert.equal(ready.code, 1);
+  assert.match(ready.lines.join('\n'), /does not know \(Quality \(review at the head\)\)/);
+  assert.match(ready.lines.join('\n'), /refusing to arm\/enqueue #7000 on o\/r \(not_a_vehicle\)/);
+});
+
+test('an open-train conflict is reported alongside an unknown Requires role', () => {
+  const r = activeRun('train/devops-20261204b', { PR_BODY: 'Requires: Quality (review at the head)' }, [
+    { number: 5874, isDraft: false, headRefName: 'train/devops-20261204' },
+  ]);
+  assert.equal(r.code, 1);
+  assert.match(r.lines.join('\n'), /second open devops train/);
+  assert.match(r.lines.join('\n'), /does not know \(Quality \(review at the head\)\)/);
+});
+
 test('an unreadable open-PR list is exit 2 and never a pass', () => {
   const r = runCheck({ PR_HEAD_REF: 'train/devops-20261204', PR_NUMBER: '7', PR_IS_DRAFT: 'false', GITHUB_REPOSITORY: 'o/r' }, NOW, { readPullRequests: () => ({ ok: false, error: 'API unavailable' }) });
   assert.equal(r.code, 2);

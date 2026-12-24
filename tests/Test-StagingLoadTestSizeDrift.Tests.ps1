@@ -60,12 +60,61 @@ Describe 'Get-StagingLoadTestSizeDriftVerdict' {
         $v.Determinable | Should -Be $false
     }
 
-    It 'an undeterminable verdict never flips a genuinely open drift issue closed (Drifted=false only with Determinable=true)' {
-        # The workflow gates auto-close on the exact 'false' string; 'unknown' (this verdict)
-        # skips both the open/escalate and the auto-close steps (t/4203 SO C2b).
-        $v = Get-StagingLoadTestSizeDriftVerdict -LiveCpu '' -BaselineCpu ''
-        $v.Determinable | Should -Be $false
-        $v.Drifted | Should -Be $false
+    It 'a NaN live cpu is UNDETERMINABLE' {
+        (Get-StagingLoadTestSizeDriftVerdict -LiveCpu 'NaN' -BaselineCpu '0.5').Determinable | Should -BeFalse
+    }
+
+    It 'an infinite live cpu is UNDETERMINABLE' {
+        (Get-StagingLoadTestSizeDriftVerdict -LiveCpu 'Infinity' -BaselineCpu '0.5').Determinable | Should -BeFalse
+    }
+
+    It 'a zero live cpu is UNDETERMINABLE' {
+        (Get-StagingLoadTestSizeDriftVerdict -LiveCpu '0' -BaselineCpu '0.5').Determinable | Should -BeFalse
+    }
+
+    It 'a negative live cpu is UNDETERMINABLE' {
+        (Get-StagingLoadTestSizeDriftVerdict -LiveCpu '-0.1' -BaselineCpu '0.5').Determinable | Should -BeFalse
+    }
+
+    It 'a NaN baseline is UNDETERMINABLE' {
+        (Get-StagingLoadTestSizeDriftVerdict -LiveCpu '1.5' -BaselineCpu 'NaN').Determinable | Should -BeFalse
+    }
+
+    It 'an infinite baseline is UNDETERMINABLE' {
+        (Get-StagingLoadTestSizeDriftVerdict -LiveCpu '1.5' -BaselineCpu 'Infinity').Determinable | Should -BeFalse
+    }
+
+    It 'a zero baseline is UNDETERMINABLE' {
+        (Get-StagingLoadTestSizeDriftVerdict -LiveCpu '1.5' -BaselineCpu '0').Determinable | Should -BeFalse
+    }
+
+    It 'a negative baseline is UNDETERMINABLE' {
+        (Get-StagingLoadTestSizeDriftVerdict -LiveCpu '1.5' -BaselineCpu '-0.1').Determinable | Should -BeFalse
+    }
+
+    It 'an undeterminable result does not auto-close an existing drift issue' {
+        $v = Get-StagingLoadTestSizeDriftVerdict -LiveCpu 'NaN' -BaselineCpu '0.5'
+        $v.Determinable | Should -BeFalse
+        $actions = Get-StagingLoadTestSizeDriftWorkflowActions -Verdict $v
+        $actions.Drifted | Should -Be 'unknown'
+        $actions.OpenOrEscalate | Should -BeFalse
+        $actions.AutoClose | Should -BeFalse
+    }
+}
+
+Describe 'health-monitor.yml uses the tested tri-state (t/3085)' {
+    # The action mapping is only protected by the tests above if the workflow runs that same function.
+    BeforeAll {
+        $script:Workflow = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '..' '.github' 'workflows' 'health-monitor.yml')
+    }
+
+    It 'derives drifted from Get-StagingLoadTestSizeDriftWorkflowActions' {
+        $script:Workflow | Should -Match '\$Drifted = \(Get-StagingLoadTestSizeDriftWorkflowActions -Verdict \$Verdict\)\.Drifted'
+    }
+
+    It 'opens the drift issue only on true and auto-closes it only on false' {
+        $script:Workflow | Should -Match "Open or update the drift issue[^\r\n]*\r?\n\s*if: steps\.sizecheck\.outputs\.drifted == 'true'"
+        $script:Workflow | Should -Match "Auto-close resolved drift issues\r?\n\s*if: steps\.sizecheck\.outputs\.drifted == 'false'"
     }
 }
 

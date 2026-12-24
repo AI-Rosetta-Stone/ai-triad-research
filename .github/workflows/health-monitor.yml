@@ -640,7 +640,7 @@ jobs:
           # auto-close step below CLOSE a genuinely open drift issue on a transient Azure error.
           # Tri-state output instead: both the open/escalate step and the auto-close step are gated
           # on an exact 'true'/'false' match, so 'unknown' naturally skips both.
-          $Drifted = if (-not $Verdict.Determinable) { 'unknown' } elseif ($Verdict.Drifted) { 'true' } else { 'false' }
+          $Drifted = (Get-StagingLoadTestSizeDriftWorkflowActions -Verdict $Verdict).Drifted
           Write-Host "staging cpu=$($Verdict.LiveCpu) maxReplicas=$($Verdict.MaxReplicas) baseline=$($Verdict.BaselineCpu) drifted=$Drifted"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "drifted=$Drifted"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "cpu=$($Verdict.LiveCpu)"
@@ -801,7 +801,7 @@ jobs:
                   '',
                   `Direction (t/2958): ${direction} — ${directionMessage}`,
                   '',
-                  'This alert fires when staging is behind prod, the histories diverged, or the direction is undeterminable (fail closed: a missing DEPLOY_SHA or an unresolvable merge-base counts as skew, never a silent pass); staging-ahead is silent by design.',
+                  'This alert fires when staging is behind prod, the histories diverged, both apps have the same DEPLOY_SHA but different images, or the direction is undeterminable (fail closed: a missing DEPLOY_SHA or an unresolvable merge-base counts as skew, never a silent pass); staging-ahead is silent by design.',
                   '',
                   `This issue stays open and is escalated (\`alert-escalated\`) if it persists past ${ESCALATE_AFTER_HOURS}h.`,
                 ].join('\n'),

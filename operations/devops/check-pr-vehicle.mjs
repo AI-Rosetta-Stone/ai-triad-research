@@ -18,49 +18,57 @@ const MAX_OPEN_PULL_REQUESTS = 1000;
 const errorText = (error) => String(error?.message ?? error).replace(/[\r\n]+/g, ' ').slice(0, 200);
 
 /** PURE. { ok, lines[] } for a PR's head branch and, for an active area train, its open-train set. */
-export function checkPrVehicle({ pr, repo = '<repo>', nowIso = new Date().toISOString(), openPullRequests }) {
+export function checkPrVehicle({ pr, repo = '<repo>', nowIso = new Date().toISOString(), openPullRequests, openPullRequestsError }) {
   const kind = classifyBranch(pr.headRefName).kind;
-  // t/2865 (TL t/2865#11): two checks at PR open -- the feature ticket table (feat/ branches only) and unknown roles in Requires:
-  // lines (every PR). Severity: a draft gets a ::warning:: and the check passes (the body may be unfinished); ready for review the
-  // check fails, as it does for a bad branch name. The check is not required: enqueue-pr and merge-approval remain the enforcers.
+  // t/2865#14: collect body, branch, and open-train findings before deciding draft severity.
   const findings = [];
+  const addFinding = (text, warnOnDraft = false) => findings.push({ text, warnOnDraft });
+  let code;
+  let successLine;
+
   if (kind === 'feature') {
-    // The ticket-table rule is checked HERE, not deferred to enqueue: the same vehicleVerdict enqueue-pr runs, on the real body.
     const table = vehicleVerdict({ pr, nowIso });
-    if (!table.allow) findings.push(vehicleRefusalMessage({ repo, prNumber: pr.number ?? '?', verdict: table }));
+    if (!table.allow) addFinding(vehicleRefusalMessage({ repo, prNumber: pr.number ?? '?', verdict: table }), true);
+    else successLine = `landing vehicle: ${pr.headRefName} is a feature branch; its ticket table was checked at PR open and is complete.`;
   }
   const req = requiredRolesOfDescription(pr.body ?? '');
   if (req.unknown.length) {
-    findings.push(`check-pr-vehicle: #${pr.number ?? '?'} has a Requires: line naming a role this check does not know (${req.unknown.join(', ')}); known roles: ${REQUIRES_ROLES.join(', ')}; write the line as: Requires: Quality, Security`);
+    addFinding(`check-pr-vehicle: #${pr.number ?? '?'} has a Requires: line naming a role this check does not know (${req.unknown.join(', ')}); known roles: ${REQUIRES_ROLES.join(', ')}; write the line as: Requires: Quality, Security`, true);
   }
-  if (findings.length) {
-    if (pr.isDraft === true) return { ok: true, lines: findings.map((f) => warningAnnotation('landing-vehicle: PR-open check', f)) };
-    return { ok: false, lines: findings };
-  }
-  if (kind === 'feature') {
-    return { ok: true, lines: [`landing vehicle: ${pr.headRefName} is a feature branch; its ticket table was checked at PR open and is complete.`] };
-  }
+
   if (kind === 'incident') {
-    return { ok: true, lines: [`landing vehicle: ${pr.headRefName} is an incident branch; its INCIDENT-ticket rule is checked when it is enqueued.`] };
-  }
-  const verdict = vehicleVerdict({ pr: { ...pr, body: '' }, nowIso });
-  if (verdict.allow) {
-    if (trainArea(pr.headRefName)) {
-      const trainVerdict = secondOpenTrainVerdict({ branch: pr.headRefName, prNumber: pr.number, isDraft: pr.isDraft === true, body: pr.body, openPullRequests });
-      if (trainVerdict.reason === 'open_train_list_unreadable') {
-        return { ok: false, code: 2, lines: [`check-pr-vehicle: could not verify open ${trainVerdict.area} trains; refusing to pass without the open-PR list.`] };
-      }
-      if (!trainVerdict.allow) {
-        const conflict = trainVerdict.conflicts[0];
-        return { ok: false, lines: [`landing-vehicle-check: #${pr.number ?? '?'} is a second open ${trainVerdict.area} train (other open train #${conflict.number}). Fold this PR into #${conflict.number}, or mark this PR draft. To proceed in parallel, add a non-empty "parallel-train: <reason>" line; the PR Doctor reports that exception to the Tech Lead.`] };
-      }
-      if (trainVerdict.reason === 'parallel_train_exception') {
-        return { ok: true, lines: [`landing vehicle: ${pr.headRefName} uses a parallel-train exception; the PR Doctor will report it to the Tech Lead.`] };
+    successLine = `landing vehicle: ${pr.headRefName} is an incident branch; its INCIDENT-ticket rule is checked when it is enqueued.`;
+  } else if (kind !== 'feature') {
+    const verdict = vehicleVerdict({ pr: { ...pr, body: '' }, nowIso });
+    if (!verdict.allow) {
+      addFinding(vehicleRefusalMessage({ repo, prNumber: pr.number ?? '?', verdict }));
+      addFinding(`  Branch name: ${SUFFIX_HINT}`);
+    } else {
+      successLine = `landing vehicle: ${pr.headRefName} is allowed (${verdict.reason}).`;
+      if (trainArea(pr.headRefName)) {
+        const trainVerdict = secondOpenTrainVerdict({ branch: pr.headRefName, prNumber: pr.number, isDraft: pr.isDraft === true, body: pr.body, openPullRequests });
+        if (trainVerdict.reason === 'open_train_list_unreadable') {
+          code = 2;
+          addFinding(openPullRequestsError
+            ? `check-pr-vehicle: could not verify open ${trainVerdict.area} trains: ${openPullRequestsError}. Refusing to pass.`
+            : `check-pr-vehicle: could not verify open ${trainVerdict.area} trains; refusing to pass without the open-PR list.`);
+        } else if (!trainVerdict.allow) {
+          const conflict = trainVerdict.conflicts[0];
+          addFinding(`landing-vehicle-check: #${pr.number ?? '?'} is a second open ${trainVerdict.area} train (other open train #${conflict.number}). Fold this PR into #${conflict.number}, or mark this PR draft. To proceed in parallel, add a non-empty "parallel-train: <reason>" line; the PR Doctor reports that exception to the Tech Lead.`);
+        } else if (trainVerdict.reason === 'parallel_train_exception') {
+          successLine = `landing vehicle: ${pr.headRefName} uses a parallel-train exception; the PR Doctor will report it to the Tech Lead.`;
+        }
       }
     }
-    return { ok: true, lines: [`landing vehicle: ${pr.headRefName} is allowed (${verdict.reason}).`] };
   }
-  return { ok: false, lines: [vehicleRefusalMessage({ repo, prNumber: pr.number ?? '?', verdict }), `  Branch name: ${SUFFIX_HINT}`] };
+
+  const lines = findings.map(({ text: finding, warnOnDraft }) => pr.isDraft === true && warnOnDraft
+    ? warningAnnotation('landing-vehicle: PR-open check', finding)
+    : finding);
+  if (code) return { ok: false, code, lines };
+  if (findings.some(({ warnOnDraft }) => pr.isDraft !== true || !warnOnDraft)) return { ok: false, lines };
+  if (findings.length) return { ok: true, lines };
+  return { ok: true, lines: [successLine] };
 }
 
 /** Reads and validates the full open-PR list; a capped result is not treated as complete. */
@@ -155,16 +163,17 @@ export function runCheck(env = process.env, nowIso = new Date().toISOString(), {
   const area = trainArea(head);
   const isDraftValue = env.PR_IS_DRAFT;
   let openPullRequests;
+  let openPullRequestsError;
   if (area && isDraftValue !== 'true' && isDraftValue !== 'false') return { code: 2, lines: ['check-pr-vehicle: PR_IS_DRAFT is not set to true or false; cannot safely count open trains.'] };
   if (area && isDraftValue === 'false') {
     if (!validNumber) return { code: 2, lines: ['check-pr-vehicle: PR_NUMBER is missing or invalid; cannot exclude the current PR from the open-train list.'] };
     const result = readPullRequests(env.GITHUB_REPOSITORY || '');
-    if (!result?.ok) return { code: 2, lines: [`check-pr-vehicle: could not verify open ${area} trains: ${result?.error ?? 'open-PR reader returned no result'}. Refusing to pass.`] };
-    openPullRequests = result.pullRequests;
+    if (result?.ok) openPullRequests = result.pullRequests;
+    else openPullRequestsError = result?.error ?? 'open-PR reader returned no result';
   }
   const r = checkPrVehicle({
     pr: { headRefName: head, author: env.PR_AUTHOR ?? '', createdAt: env.PR_CREATED_AT ?? nowIso, number: validNumber, isDraft: isDraftValue === 'true', body: env.PR_BODY ?? '' },
-    repo: env.GITHUB_REPOSITORY || '<repo>', nowIso, openPullRequests,
+    repo: env.GITHUB_REPOSITORY || '<repo>', nowIso, openPullRequests, openPullRequestsError,
   });
   // t/2886, t/2916: the two warn-only signals, for train and feature PRs only. They are computed AFTER the verdict and cannot change it: any failure inside
   // is caught and becomes a visible `::warning` line, never an exception and never a different exit code.
