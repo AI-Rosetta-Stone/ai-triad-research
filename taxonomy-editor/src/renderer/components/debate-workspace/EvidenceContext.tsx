@@ -18,11 +18,13 @@ export interface EvidenceState {
   /** The fetch has been asked for (the reader opened Evidence). */
   requested: boolean;
   fetch: CommunityDiagnosticsState;
+  /** The copy was listed as published but its diagnostics file is gone. */
+  gone: boolean;
   request: () => void;
   retry: () => void;
 }
 
-const NONE: EvidenceState = { evidence: evidenceOfDebate(null), published: false, requested: false, fetch: 'idle', request: () => {}, retry: () => {} };
+const NONE: EvidenceState = { evidence: evidenceOfDebate(null), published: false, requested: false, fetch: 'idle', gone: false, request: () => {}, retry: () => {} };
 
 export const EvidenceContext = createContext<EvidenceState>(NONE);
 
@@ -46,5 +48,6 @@ export function useEvidenceState(debate: DebateSession | null | undefined): Evid
   const { debate: full, state, retry } = useCommunityDiagnostics(requested ? source : null);
   const evidence = useMemo(() => evidenceOfDebate(requested ? (full ?? source) : source), [requested, full, source]);
   const request = useCallback(() => { if (source) setRequestedFor(source.id); }, [source]);
-  return useMemo(() => ({ evidence, published, requested: published && requested, fetch: state, request, retry }), [evidence, published, requested, state, request, retry]);
+  const gone = published && requested && (full as { diagnostics_status?: unknown } | null)?.diagnostics_status === 'not_published';
+  return useMemo(() => ({ evidence, published, requested: published && requested, fetch: state, gone, request, retry }), [evidence, published, requested, state, gone, request, retry]);
 }
