@@ -9,7 +9,7 @@ function Set-OrgAssessedAt {
         Called from Import-Organization's update path. Given the record
         already on disk and the incoming record:
 
-          - If pov_alignment values (score/rationale per camp) match, the
+          - If pov_alignment values (tier, score and rationale per camp) match, the
             existing assessed_at is carried through — unrelated updates
             (name, external_links, etc.) don't perturb the staleness signal.
           - If pov_alignment values differ, stamp today's ISO date so the
@@ -65,7 +65,7 @@ function Set-OrgAssessedAt {
 function Test-PovAlignmentUnchanged {
     <#
     .SYNOPSIS
-        True iff two pov_alignment blocks have matching per-camp score+rationale (t/1555).
+        True iff two pov_alignment blocks have matching per-camp tier, score and rationale (t/1555, t/3274).
     .DESCRIPTION
         Compares only the camp entries (the active topic's camps) —
         assessed_at itself is excluded from the diff so we don't chase our
@@ -93,6 +93,11 @@ function Test-PovAlignmentUnchanged {
         $ratA   = if ($A.$camp.PSObject.Properties['rationale']) { [string]$A.$camp.rationale } else { '' }
         $ratB   = if ($B.$camp.PSObject.Properties['rationale']) { [string]$B.$camp.rationale } else { '' }
 
+        # Records since t/1583 carry tier instead of score, so a changed position may change only this.
+        $tierA  = if ($A.$camp.PSObject.Properties['tier'])      { [string]$A.$camp.tier }      else { '' }
+        $tierB  = if ($B.$camp.PSObject.Properties['tier'])      { [string]$B.$camp.tier }      else { '' }
+
+        if ($tierA -cne $tierB)   { return $false }
         if ($scoreA -ne $scoreB) { return $false }
         if ($ratA -ne $ratB)     { return $false }
     }

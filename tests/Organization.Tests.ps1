@@ -481,6 +481,16 @@ Describe 'Set-OrgAssessedAt preserve/refresh rule (t/1555)' -Tag 'taxonomy' {
         }
     }
 
+    It "Stamps today's date when only a camp tier changes (t/3274)" {
+        InModuleScope AITriad {
+            $existing = [PSCustomObject]@{ id = 'org-502'; pov_alignment = [PSCustomObject]@{
+                    safetyist = [PSCustomObject]@{ tier = 'leans_toward'; rationale = 'r' }; assessed_at = '2026-01-01' } }
+            $incoming = [PSCustomObject]@{ id = 'org-502'; pov_alignment = [PSCustomObject]@{
+                    safetyist = [PSCustomObject]@{ tier = 'opposes'; rationale = 'r' } } }
+            (Set-OrgAssessedAt -Existing $existing -Incoming $incoming).pov_alignment.assessed_at | Should -Be (Get-Date).ToString('yyyy-MM-dd')
+        }
+    }
+
     It "Stamps today's date when a camp score changes" {
         InModuleScope AITriad {
             $today = (Get-Date).ToString('yyyy-MM-dd')
