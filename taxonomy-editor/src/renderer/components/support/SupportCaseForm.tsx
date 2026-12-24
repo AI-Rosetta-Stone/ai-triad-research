@@ -49,6 +49,40 @@ function getSystemInfo(): SupportCaseCreatePayload['systemInfo'] {
   };
 }
 
+/** Only an idle form with a subject and a long enough description can be submitted. Both texts are already trimmed. */
+function canSubmitCase(formState: FormState, subject: string, description: string): boolean {
+  return formState === 'idle'
+    && subject.length > 0
+    && subject.length <= MAX_SUBJECT
+    && description.length >= MIN_DESCRIPTION
+    && description.length <= MAX_DESCRIPTION;
+}
+
+function minDescriptionHint(length: number): string {
+  return length > 0 && length < MIN_DESCRIPTION ? `, min ${MIN_DESCRIPTION}` : '';
+}
+
+function submitLabel(formState: FormState, uploadProgress: string): string {
+  if (formState === 'submitting') return 'Submitting...';
+  if (formState === 'uploading') return uploadProgress;
+  return formState === 'error' ? 'Retry' : 'Submit Case';
+}
+
+function DiagnosticsButton({ formState, attached, attachmentCount, onClick }: {
+  formState: FormState; attached: boolean; attachmentCount: number; onClick: () => void;
+}) {
+  return (
+    <button
+      className="btn btn-sm btn-ghost"
+      onClick={onClick}
+      disabled={formState !== 'idle' || attached || attachmentCount >= MAX_ATTACHMENTS}
+      title={attached ? 'Diagnostics already attached' : 'Attach flight recorder dump'}
+    >
+      {attached ? 'Diagnostics Attached' : 'Include Diagnostics'}
+    </button>
+  );
+}
+
 export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) {
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
@@ -72,11 +106,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
   const totalBytes = attachments.reduce((sum, a) => sum + a.file.size, 0);
   const subjectTrimmed = subject.trim();
   const descTrimmed = description.trim();
-  const canSubmit = formState === 'idle'
-    && subjectTrimmed.length > 0
-    && subjectTrimmed.length <= MAX_SUBJECT
-    && descTrimmed.length >= MIN_DESCRIPTION
-    && descTrimmed.length <= MAX_DESCRIPTION;
+  const canSubmit = canSubmitCase(formState, subjectTrimmed, descTrimmed);
 
   const addAttachmentError = useCallback((msg: string) => {
     setAttachError(msg);
@@ -275,7 +305,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
             <div>
               <label className="support-form-label">
                 Description <span className="support-form-label-hint">
-                  ({descTrimmed.length}/{MAX_DESCRIPTION}{descTrimmed.length > 0 && descTrimmed.length < MIN_DESCRIPTION ? `, min ${MIN_DESCRIPTION}` : ''})
+                  ({descTrimmed.length}/{MAX_DESCRIPTION}{minDescriptionHint(descTrimmed.length)})
                 </span>
               </label>
               <textarea
@@ -347,14 +377,12 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
                 >
                   Add File
                 </button>
-                <button
-                  className="btn btn-sm btn-ghost"
+                <DiagnosticsButton
+                  formState={formState}
+                  attached={hasDiagnosticsAttached}
+                  attachmentCount={attachments.length}
                   onClick={handleIncludeDiagnostics}
-                  disabled={formState !== 'idle' || hasDiagnosticsAttached || attachments.length >= MAX_ATTACHMENTS}
-                  title={hasDiagnosticsAttached ? 'Diagnostics already attached' : 'Attach flight recorder dump'}
-                >
-                  {hasDiagnosticsAttached ? 'Diagnostics Attached' : 'Include Diagnostics'}
-                </button>
+                />
               </div>
 
               <input
@@ -415,10 +443,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
                 onClick={handleSubmit}
                 disabled={!canSubmit}
               >
-                {formState === 'submitting' ? 'Submitting...'
-                  : formState === 'uploading' ? uploadProgress
-                  : formState === 'error' ? 'Retry'
-                  : 'Submit Case'}
+                {submitLabel(formState, uploadProgress)}
               </button>
             </>
           )}
