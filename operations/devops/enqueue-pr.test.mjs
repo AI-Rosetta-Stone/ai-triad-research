@@ -233,7 +233,7 @@ test('classifyT1GuardForEnqueue: tierCheckDisagreesOnT0 is only consulted for T0
 const APP = 'ai-triad-reviewer-jpsnover[bot]';
 const PUSHED = '2026-11-09T00:00:00Z';
 const appReview = (over = {}) => ({
-  state: 'APPROVED', body: 'Approved (Quality): read it.', submitted_at: '2026-11-09T01:00:00Z',
+  author_association: 'NONE', state: 'APPROVED', body: 'Approved (Quality): read it.', submitted_at: '2026-11-09T01:00:00Z',
   commit_id: 'cafebabe', user: { login: APP }, ...over,
 });
 const sharedComment = (body, at = '2026-11-09T01:00:00Z', login = 'jpsnover') => ({ body, created_at: at, updated_at: at, user: { login } });
@@ -872,7 +872,7 @@ test('enqueuePR shim (t/73): a matching expectedHeadOid proceeds and pins --matc
 const merges = (fakeGh) => fakeGh.calls.filter((a) => a[0] === 'pr' && a[1] === 'merge').length;
 const guardReads = (fakeGh) => fakeGh.calls.filter((a) => a.join(' ').includes('check-runs')).length;
 const tlReview = (over = {}) => ({
-  id: 77, user: { login: 'ai-triad-reviewer-jpsnover[bot]' }, state: 'APPROVED', commit_id: 'cafebabe',
+  id: 77, user: { login: 'ai-triad-reviewer-jpsnover[bot]' }, state: 'APPROVED', commit_id: 'cafebabe', submitted_at: '2026-11-09T01:00:00Z',
   body: 'Approved (Tech Lead): workflow diff read.', author_association: 'NONE', ...over,
 });
 function gateFake(prView, files, review = null) {
@@ -1281,8 +1281,8 @@ test('t/2024: the gh wrapper reads a >1 MiB reply: maxBuffer is 64 MiB by defaul
 });
 
 // ── t/2864: with --by and no named review, the gate approval at the exact head is found ──
-function discoveryFake(reviews, comments = [], view = T1_PR_VIEW) {
-  const inner = gateFake(view, ['.github/workflows/ci.yml']);
+function discoveryFake(reviews, comments = [], view = T1_PR_VIEW, named = null) {
+  const inner = gateFake(view, ['.github/workflows/ci.yml'], named);
   const fn = (args) => {
     if (args.includes('--slurp') && !args.includes('-X') && /\/issues\/\d+\/comments\?/.test(args[args.length - 1])) {
       inner.calls.push(args);
@@ -1567,7 +1567,7 @@ for (const [name, view, reviews, comments] of [
   ['T0, a request made in a comment', T0_VIEW, [tlReview({ submitted_at: at(1) })], [{ user: { login: 'ai-triad-reviewer-jpsnover[bot]' }, body: 'Changes requested (Quality): no', created_at: at(2) }]],
 ]) {
   test(`t/3118: ${name} stops a named review`, async () => {
-    const fakeGh = discoveryFake(reviews, comments, view);
+    const fakeGh = discoveryFake(reviews, comments, view, tlReview());
     const r = await run2864(fakeGh, { gateChangeReviewId: '77' });
     assert.match(String(r.error?.message), /override_invalid[\s\S]*change request is outstanding, from: /);
     assert.equal(merges(fakeGh), 0);
