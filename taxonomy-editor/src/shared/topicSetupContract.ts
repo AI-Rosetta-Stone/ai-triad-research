@@ -2,10 +2,10 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/3191: what the new-topic screens and the main process say to each other about the setup commands. The shapes
-// follow the command contract (t/3149#9). Types and names only, so the renderer and the preload can import it.
+// follow the command contract (t/3149#9). Types and names only; it is outside main/ and renderer/ so both may import it.
 // Two points the contract left open were confirmed by PowerShell (p/373#11).
 
-import type { SetupFlow, StageId } from '../../../../lib/topic/setupSchema.js';
+import type { SetupFlow, StageId } from '../../../lib/topic/setupSchema.js';
 
 export type TopicModelCommand =
   | 'Test-TopicIssue' | 'Find-TopicSubtopic' | 'Find-TopicCamp' | 'New-TopicSeed' | 'New-CampPersona' | 'Test-CampPersona';

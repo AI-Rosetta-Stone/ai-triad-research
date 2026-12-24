@@ -895,16 +895,16 @@ function buildElectronApi() {
     return () => { ipcRenderer.removeListener('oped-progress', listener); };
   },
   // t/3191: the new-topic setup commands.
-  planTopicCommand: (request: import('./topicSetup/contract.js').TopicCommandRequest): Promise<import('./topicSetup/contract.js').TopicPlanOutcome> =>
+  planTopicCommand: (request: import('../shared/topicSetupContract.js').TopicCommandRequest): Promise<import('../shared/topicSetupContract.js').TopicPlanOutcome> =>
     ipcRenderer.invoke('topic-setup-plan', request),
-  runTopicCommand: (request: import('./topicSetup/contract.js').TopicCommandRequest): Promise<import('./topicSetup/contract.js').TopicStepResult> =>
+  runTopicCommand: (request: import('../shared/topicSetupContract.js').TopicCommandRequest): Promise<import('../shared/topicSetupContract.js').TopicStepResult> =>
     ipcRenderer.invoke('topic-setup-run', request),
   cancelTopicCommand: (runId: string): void =>
     void ipcRenderer.invoke('topic-setup-cancel', runId),
-  readTopicSetupFlow: (): Promise<import('./topicSetup/contract.js').TopicFlowRead> =>
+  readTopicSetupFlow: (): Promise<import('../shared/topicSetupContract.js').TopicFlowRead> =>
     ipcRenderer.invoke('topic-setup-read-flow'),
-  onTopicCommandProgress: (callback: (message: import('./topicSetup/contract.js').TopicProgressMessage) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: import('./topicSetup/contract.js').TopicProgressMessage) => callback(data);
+  onTopicCommandProgress: (callback: (message: import('../shared/topicSetupContract.js').TopicProgressMessage) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: import('../shared/topicSetupContract.js').TopicProgressMessage) => callback(data);
     ipcRenderer.on('topic-setup-progress', listener);
     return () => { ipcRenderer.removeListener('topic-setup-progress', listener); };
   },

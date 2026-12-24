@@ -15,7 +15,7 @@ vi.mock('../ipc/trustedHandle.js', () => ({
   trustedHandle: (channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) => { handlers.set(channel, fn); },
 }));
 
-import { TOPIC_ERROR_CODES, type TopicProgressEvent, type TopicStepResult } from '../topicSetup/contract.js';
+import { TOPIC_ERROR_CODES, type TopicProgressEvent, type TopicStepResult } from '../../shared/topicSetupContract.js';
 import { createFakeRunner, FAKE_CASES } from '../topicSetup/fake/fakeRunner.js';
 import { notBuiltRunner } from '../topicSetup/runner.js';
 import { chooseTopicSetupRunner, registerTopicSetupHandlers } from '../ipc/topicSetupHandlers.js';
