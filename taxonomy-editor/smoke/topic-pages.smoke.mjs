@@ -156,7 +156,8 @@ async function assertTopicLoaded(page, seen, id, timeout = 30_000) {
 async function assertCampShown(page, id, { prefix, key, labels, timeout = 30_000 }) {
   const tabs = page.locator('[role="tablist"][aria-label="Perspectives"] [role="tab"]');
   await tabs.first().waitFor({ timeout }).catch(() => { throw new Error('no camp tabs are shown'); });
-  expect((await tabs.allTextContents()).map((t) => t.trim()), 'the camp tabs are the topic\'s own camps, in its order').toEqual(labels);
+  // Retried: the tab list can be redrawn after its first tab appears, and a single read then sees no tabs (t/3216).
+  await expect(tabs, 'the camp tabs are the topic\'s own camps, in its order').toHaveText(labels, { timeout });
   await expect(page.locator('[role="tablist"][aria-label="Perspectives"] [role="tab"][aria-selected="true"]'), 'exactly the wanted camp tab is selected').toHaveAttribute('data-tab', key, { timeout });
   expect(new URL(page.url()).pathname, 'the address still names the camp').toBe(`/t/${id}/taxonomy/${prefix}`);
 }
@@ -261,7 +262,9 @@ test('gate: the camp check fails when a deep link lands on Home (the t/2714 shap
 
 test('gate: the camp check fails when the wrong camp is selected or the tabs are another topic\'s', async ({ page }) => {
   await page.goto(`${BASE}/t/${TOPIC}/taxonomy/saf`, { waitUntil: 'domcontentloaded' });
-  await page.locator('[role="tablist"][aria-label="Perspectives"] [role="tab"]').first().waitFor({ timeout: 30_000 });
+  // Wait for a non-zero category count, which shows only once the taxonomy has loaded: the tabs also show BEFORE the load, then the loading screen replaces them (t/3216).
+  await page.getByText(/^\([1-9]\d*\)$/).first().waitFor({ timeout: 30_000 });
+  await assertCampShown(page, TOPIC, { ...AI_CAMP, prefix: 'saf', key: 'safetyist' }); // the clean arm passes first, so the failures below are the faults
   await expectCheckFails('the Safetyist camp is open where the Accelerationist was asked for', () => assertCampShown(page, TOPIC, { ...AI_CAMP, timeout: SHORT }), /exactly the wanted camp tab is selected/);
   await expectCheckFails('the AI topic is checked against the orchard camps', () => assertCampShown(page, TOPIC, { ...ORCHARD_CAMP, key: 'safetyist', timeout: SHORT }), /the camp tabs are the topic/);
 });

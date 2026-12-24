@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { EvidenceContext } from './EvidenceContext';
 import { findingOf, type FactCheckFindingFields } from './factCheckView';
 import { useTermsRows } from './glossary/TermsRowsContext';
 import './TranscriptOutline.css';
@@ -302,7 +303,7 @@ function NarrowOutline({ view, views, labelOf, currentLabel, open, setOpen, list
 
 /** Report, Terms and How (details) are outlines of their own; Brief and Transcript need something to point at (not setup or clarification). */
 function hasOutline(view: DebateView, items: readonly OutlineItem[]): boolean {
-  return items.length > 0 || view === 'report' || view === 'terms' || view === 'how';
+  return items.length > 0 || view === 'report' || view === 'terms' || view === 'evidence' || view === 'how';
 }
 
 /** A press on a view row: a Report that is not written yet says so; the active view scrolls to its top; another view is asked for. */
@@ -334,7 +335,7 @@ const TREE_AT = 5;
 /** The breadcrumb after the place's own: How (details) has its own item crumb; a view with no items has only the view crumb (Terms) or none. */
 function subCrumbsOf(view: DebateView, items: readonly OutlineItem[], current: number, how: HowOutlineModel | null, goTo: (index: number) => void): SubCrumb[] | null {
   if (view === 'how') return how ? howCrumbs(how, VIEW_LABEL.how, scrollTopOfView) : [{ key: 'view-how', text: VIEW_LABEL.how, onSelect: scrollTopOfView }];
-  return items.length === 0 && view !== 'terms' ? null : crumbsFor(view, items, current, scrollTopOfView, goTo);
+  return items.length === 0 && view !== 'terms' && view !== 'evidence' ? null : crumbsFor(view, items, current, scrollTopOfView, goTo);
 }
 
 /** t/1809: the view rows; Terms is the last, shown while the debate has terms (rows still being looked up count), with its count in its label. */
@@ -342,9 +343,20 @@ function useOutlineViews(view: DebateView): { views: readonly DebateView[]; labe
   const termsState = useTermsRows();
   const termsCount = termsState?.rows.length ?? 0;
   const termsShown = termsCount > 0 || !!termsState?.looking || view === 'terms';
-  const views = useMemo(() => DEBATE_VIEWS.filter(v => v !== 'terms' || termsShown), [termsShown]);
-  const labelOf = (v: DebateView): string => (v === 'terms' && termsCount > 0 ? `Terms (${termsCount})` : VIEW_LABEL[v]);
+  const { evidence, published } = useContext(EvidenceContext);
+  const evidenceCount = evidence.total;
+  // A published community copy shows Evidence without a count until the reader opens it (t/3169#6).
+  const evidenceShown = evidenceCount > 0 || view === 'evidence' || published;
+  const views = useMemo(() => DEBATE_VIEWS.filter(v => (v !== 'terms' || termsShown) && (v !== 'evidence' || evidenceShown)), [termsShown, evidenceShown]);
+  const labelOf = (v: DebateView): string => countedLabel(v, termsCount, evidenceCount);
   return { views, labelOf };
+}
+
+/** A view row's label: Terms and Evidence carry their count (t/3167: the Evidence count is the table's rows). */
+function countedLabel(v: DebateView, termsCount: number, evidenceCount: number): string {
+  if (v === 'terms' && termsCount > 0) return `Terms (${termsCount})`;
+  if (v === 'evidence' && evidenceCount > 0) return `Evidence (${evidenceCount})`;
+  return VIEW_LABEL[v];
 }
 
 /** The outline items of the view shown: the Report's sections, or the statements' phases, rounds and fact checks. */
@@ -357,7 +369,7 @@ function useOutlineItems(transcript: readonly OutlineTranscriptEntry[], view: De
       }));
     }
     // t/1809: the Terms view is one page with no sections of its own (Terms left Brief and Transcript).
-    if (view === 'terms' || view === 'how') return [];
+    if (view === 'terms' || view === 'evidence' || view === 'how') return [];
     return buildOutline(transcript, roundTitles);
   }, [transcript, view, reportSections, roundTitles]);
 }
