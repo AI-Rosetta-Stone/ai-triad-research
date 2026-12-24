@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-11  **Last updated:** 2026-12-23  **Author:** Platform Architect
 
-**Status:** Accepted 2026-12-11 (TL review t/1940#3). Amended 2026-12-14 for the PI's decision D-158, which replaces D-124 (TL review t/2155). Amended 2026-12-21 for the decisions and rulings of the week of 2026-12-14 (t/2184). Amended 2026-12-23 for Security's rule on what opening a topic publishes (t/3070).
+**Status:** Accepted 2026-12-11 (TL review t/1940#3). Amended 2026-12-14 for the PI's decision D-158, which replaces D-124 (TL review t/2155). Amended 2026-12-21 for the decisions and rulings of the week of 2026-12-14 (t/2184). Amended 2026-12-23 for Security's rule on what opening a topic publishes (t/3070), and for what a topic that offers reading only may leave until later (t/2172#75).
 **Deciders:** PI (D-158, t/1931#27, replacing D-124; also D-125, D-131, D-132, D-160, D-161, D-195, D-208, D-211, D-212). Tech Lead for the conditions on the shared site (t/1931#26, p/471#144, t/2155#3 and #7), for the storage layout (t/1951#8 and #10) and for the resources of a separate deployment (t/1940#3).
 **Context ticket:** t/1931 · **Design:** `docs/design/HLD-platform-topic-separation.md`
 
@@ -187,6 +187,27 @@ the Tech Lead set (t/1931#26).
 Conditions 1 to 4 and 6 are met before a second topic is served in production. Condition 2 cannot
 wait even though every topic on the site is the PI's. Its purpose there is integrity: a routing
 mistake could write energy policy data into the AI topic's store.
+
+**What a topic that offers reading only may leave until later** (amended 2026-12-23, t/2172#73 and
+#75). Section 8 lets a topic open with reading alone (D-212). Four parts of conditions 2 and 3
+serve only the routes that save or share:
+
+- anonymous sessions per topic;
+- the wiring of the per-topic user stores;
+- the share caps counted over every topic;
+- the topic in share links and exports.
+
+A second topic may be served before these are built, as long as every route that saves or shares
+refuses it. The server does this by the class of the route. A route classed `default-only`, or
+with no class, answers 403 for any topic but the default
+(`taxonomy-editor/src/server/routeTopicClasses.ts`). The four parts are finished before the first
+such route opens to a second topic (t/3093, t/2176). The order matters. Until the user stores are
+wired, a store asked under another topic answers with the default topic's own folders
+(`taxonomy-editor/src/server/storage/userStoreScope.ts`), and the route class is the only thing
+that prevents it.
+
+Everything a reading page uses is still required first. That covers the topic's own repository
+and its base branch, every cache a reading route reaches, and the topic on each analytics event.
 
 **What a topic keeps on the site can be rebuilt.** A pack's source is always a git repository,
 and nothing that cannot be rebuilt is kept in a topic's state directory. Losing a topic's root on

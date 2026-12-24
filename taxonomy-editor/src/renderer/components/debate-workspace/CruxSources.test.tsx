@@ -72,7 +72,7 @@ function mount(cruxes: Record<string, unknown>[], debate: ReturnType<typeof deba
   const ids = ['e1', 'e2'];
   const view = { ...built, disputes: built.disputes.map(d => ({ ...d, positions: d.positions.map((p, i) => ({ ...p, sourceEntryId: ids[i] })) })) };
   useDebateStore.setState({ activeDebate: debate as never });
-  const rendered = renderWithTopic(<SynthesisPanelView debateId="deb1" view={view} plans={researchPlansOf(s, view.cruxes.length)} />); expandAllSections(); return rendered;
+  const rendered = renderWithTopic(<SynthesisPanelView debateId="deb1" view={view} plans={researchPlansOf(s, view.cruxes.length, BUILTIN_AI_CONTEXT)} />); expandAllSections(); return rendered;
 }
 const toggle = (n: number | RegExp = /^Sources cited \(/) => screen.getByRole('button', { name: n });
 

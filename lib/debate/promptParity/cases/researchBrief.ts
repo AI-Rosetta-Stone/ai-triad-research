@@ -26,4 +26,5 @@ export const excluded: Record<string, string> = {
   clipField: 'field-clipping utility, not a prompt builder; researchBrief.test.ts covers it',
   noteFor: 'note-selection helper whose text is pinned through buildResearchBrief cases and exported note constants',
   lowerFirst: 'string utility, not a prompt builder; researchBrief.test.ts covers it',
+  between: 'one phrase of a research plan task line, pinned through the brief and plan cases',
 };

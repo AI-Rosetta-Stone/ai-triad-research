@@ -35,8 +35,8 @@ const DOC: DocumentAnalysis = {
 };
 
 export const cases: CaseMap = {
-  'turn.clarificationPrompt': () => clarificationPrompt(TOPIC),
-  'turn.clarificationPrompt@source-audience-lineage': () => clarificationPrompt(TOPIC, SOURCE_CONTENT, 'policymakers', LINEAGE),
+  'turn.clarificationPrompt': () => clarificationPrompt(BUILTIN_AI_CONTEXT, TOPIC),
+  'turn.clarificationPrompt@source-audience-lineage': () => clarificationPrompt(BUILTIN_AI_CONTEXT, TOPIC, SOURCE_CONTENT, 'policymakers', LINEAGE),
   'turn.concludingPrompt': () => concludingPrompt(TOPIC, QA),
   'turn.concludingPrompt@critique-lineage-audience': () => concludingPrompt(TOPIC, QA, 'policymakers', CRITIQUE, LINEAGE),
   'turn.userSeedClaimsPrompt': () => userSeedClaimsPrompt(TOPIC, QA),

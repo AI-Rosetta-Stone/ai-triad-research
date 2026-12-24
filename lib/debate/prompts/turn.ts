@@ -16,8 +16,11 @@ import {
 } from './shared-helpers.js';
 import { allInstructions, sourceContext, sourceReminder, STATEMENT_PARAGRAPHS } from './shared-instructions.js';
 import { _buildMoveHistoryBlock } from './opening.js';
+import { isBuiltinTopic } from '../seatInfo.js';
 
 export function clarificationPrompt(
+  /** The debate topic's camps (t/2754). */
+  camps: CampSlice,
   topic: string,
   debateSourceContent?: string,
   audience?: DebateAudience,
@@ -27,7 +30,7 @@ export function clarificationPrompt(
     ? `\n\n=== INTELLECTUAL TRADITIONS IN PLAY ===\nThis topic intersects the following intellectual traditions (ranked by relevance across the taxonomy):\n${lineageContext}\nConsider how these traditions frame the core tensions differently.\n`
     : '';
 
-  return `You are a neutral debate facilitator preparing a multi-perspective debate on AI policy.
+  return `You are a neutral debate facilitator preparing a multi-perspective debate${isBuiltinTopic(camps) ? ' on AI policy' : ''}.
 ${getReadingLevel(audience)}
 
 A user wants to debate the following topic:

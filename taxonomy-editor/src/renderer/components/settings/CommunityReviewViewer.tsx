@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { resolveEntrySpeaker, resolveSpeaker } from '../shared/SpeakerIdentity';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
@@ -237,17 +237,26 @@ function EditFields({
 /** t/3081 (Security t/3051#8.F): the reviewer is told, and can read what would go out, before Promote. */
 function DiagnosticsSection({ detail }: { detail: CommunityDetail }) {
   const [open, setOpen] = useState(false);
+  const openRef = useRef<HTMLButtonElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  // Design (#8451): focus goes into the preview when it opens, and back to the button when it closes.
+  useEffect(() => { if (open) previewRef.current?.focus({ preventScroll: true }); }, [open]);
+  const close = () => { setOpen(false); openRef.current?.focus({ preventScroll: true }); };
   if (detail.type !== 'debate' || detail.publishDiagnosticsAck === false) return null;
   if (detail.publishDiagnosticsAck === undefined) {
-    return <div className="crv-diagnostics" role="alert">Can&#39;t tell whether this submission carries AI diagnostics. Promoting may publish them.</div>;
+    return <div className="crv-diagnostics crv-diagnostics-unknown" role="alert">Can&#39;t tell whether this submission carries AI diagnostics. Promoting may publish them.</div>;
   }
   return (
     <>
       <div className="crv-diagnostics">
         <span>Carries AI diagnostics</span>
-        <button type="button" className="btn btn-sm" aria-expanded={open} onClick={() => setOpen(true)}>Open diagnostics</button>
+        <button ref={openRef} type="button" className="btn btn-sm" aria-expanded={open} onClick={() => setOpen(true)}>Open diagnostics</button>
       </div>
-      {open && <PendingDebateDiagnostics submissionId={detail.submissionId} debate={detail.debate} onClose={() => setOpen(false)} />}
+      {open && (
+        <div ref={previewRef} tabIndex={-1}>
+          <PendingDebateDiagnostics submissionId={detail.submissionId} debate={detail.debate} onClose={close} />
+        </div>
+      )}
     </>
   );
 }

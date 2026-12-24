@@ -91,7 +91,7 @@ export function guardWithLease(debateGuard: () => boolean, lease: RunLease): () 
 export function selectClarificationPrompt(activeDebate: DebateSession, lineageCtx: string): string {
   const { topic, source_type, source_content, audience } = activeDebate;
   const t = topic.final;
-  if (source_type === 'situations') return situationClarificationPrompt(t, source_content, audience, lineageCtx);
+  if (source_type === 'situations') return situationClarificationPrompt(storeTopic(), t, source_content, audience, lineageCtx);
   if (source_type === 'document' || source_type === 'url') return documentClarificationPrompt(storeTopic(), t, source_content, audience, lineageCtx);
   return buildClarificationPrompt(t, source_content || undefined, audience, lineageCtx);
 }

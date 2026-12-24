@@ -30,7 +30,7 @@ describe('FactVerdict vocabulary (t/1715)', () => {
   });
 
   it('factCheckPrompt names all five verdict values and the discrepancy fields (end-to-end)', () => {
-    const prompt = factCheckPrompt('AI cut costs in 12 states', 'context', 'taxonomy nodes', '');
+    const prompt = factCheckPrompt(BUILTIN_AI_CONTEXT, 'AI cut costs in 12 states', 'context', 'taxonomy nodes', '');
     for (const v of FACT_VERDICTS) expect(prompt).toContain(v);
     // discrepancy emission instructions
     for (const field of ['discrepancy', 'dimension', 'claimed', 'actual', 'source', 'severity']) {

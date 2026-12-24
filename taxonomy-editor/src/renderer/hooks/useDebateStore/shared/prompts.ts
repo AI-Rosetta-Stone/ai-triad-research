@@ -16,7 +16,7 @@ import {
 import { formatCritiqueForRefinement } from '@lib/debate/topicCritique';
 
 export function buildClarificationPrompt(topic: string, sourceContent?: string, audience?: DebateAudience, lineageContext?: string): string {
-  return clarificationPrompt(topic, sourceContent, audience, lineageContext);
+  return clarificationPrompt(storeTopic(), topic, sourceContent, audience, lineageContext);
 }
 
 export function buildSynthesisPrompt(
@@ -82,7 +82,7 @@ export function buildFactCheckPrompt(
   audience?: DebateAudience,
   webSearchRan?: boolean,
 ): string {
-  return factCheckPrompt(selectedText, statementContext, taxonomyNodes, conflictData, audience, webSearchRan);
+  return factCheckPrompt(storeTopic(), selectedText, statementContext, taxonomyNodes, conflictData, audience, webSearchRan);
 }
 
 export function buildContextCompressionPrompt(

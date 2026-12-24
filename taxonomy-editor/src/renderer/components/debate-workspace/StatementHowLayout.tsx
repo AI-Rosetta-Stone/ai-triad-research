@@ -3,7 +3,10 @@
 // only where its field exists; no plan-stage section is used.
 
 import type { ArgumentNetworkNode, ArgumentNetworkEdge, TranscriptEntry } from '../../types/debate';
-import { buildStatementHow, readDebateHow, statementCounts, type StatementHowModel } from './statementHow';
+import type { DebateSession } from '../../types/debate';
+import { useCommunityDiagnostics, type CommunityDiagnosticsState } from '../debate-diagnostics/community/useCommunityDiagnostics';
+import { CommunityDiagnosticsNotice } from '../debate-diagnostics/community/CommunityDiagnosticsNotice';
+import { buildStatementHow, readDebateHow, statementCounts, withPlanStage, type StatementHowModel } from './statementHow';
 import { ClaimRow, type GoToClaim } from './StatementHowClaims';
 import { anLabel } from './anLabel';
 import { GlossaryText } from './glossary/glossarySlice';
@@ -108,6 +111,20 @@ function planIsEmpty(model: StatementHowModel): boolean {
   return !model.focus && model.moves.length === 0 && model.assumptions.length === 0 && model.anticipated.length === 0;
 }
 
+/** t/3082: the statement's How model; a published community copy has no plan stage until its diagnostics are fetched. */
+function useHowModel(entry: TranscriptEntry, debate: StatementHowDebate | null | undefined, nodes: ArgumentNetworkNode[], edges: ArgumentNetworkEdge[]) {
+  const { debate: full, state, retry } = useCommunityDiagnostics((debate ?? null) as DebateSession | null);
+  const stages = full?.diagnostics?.entries?.[entry.id]?.stage_diagnostics;
+  const model = withPlanStage(buildStatementHow(entry, nodes, edges, debate?.transcript), stages);
+  return { model, state, retry };
+}
+
+/** A statement with no plan says so (t/1465); while a community copy's diagnostics load, it says that instead. */
+function EmptyPlan({ state, retry }: { state: CommunityDiagnosticsState; retry: () => void }) {
+  if (state !== 'idle') return <CommunityDiagnosticsNotice state={state} onRetry={retry} />;
+  return <div className="claims-empty">No plan was recorded for this statement</div>;
+}
+
 export function StatementHowLayout({ entry, debate, onGoToClaim, part = 'all' }: {
   entry: TranscriptEntry;
   debate: StatementHowDebate | null | undefined;
@@ -116,16 +133,16 @@ export function StatementHowLayout({ entry, debate, onGoToClaim, part = 'all' }:
   part?: HowPart;
 }) {
   const { nodes: networkNodes, edges } = readDebateHow(debate);
+  const nodes = networkNodes ?? [];
+  const { model, state, retry } = useHowModel(entry, debate, nodes, edges);
   const showPlan = part !== 'claims';
   const showClaims = part !== 'plan';
   // The claims need the argument network; the plan (focus, moves, assumptions, responses) is the statement's own metadata and does
   // not, so the Plan tab is not hidden behind "No argument network yet" (t/1465).
-  if (showClaims && !networkNodes?.length) return <div className="claims-empty">No argument network yet</div>;
-  const nodes = networkNodes ?? [];
-  const model = buildStatementHow(entry, nodes, edges, debate?.transcript);
+  if (showClaims && !nodes.length) return <div className="claims-empty">No argument network yet</div>;
   const counts = statementCounts(model);
-  // t/1465: a statement with nothing recorded for the plan says so; the Plan tab is never a bare 'SAFETYIST · STATEMENT' header.
-  if (part === 'plan' && planIsEmpty(model)) return <div className="claims-empty">No plan was recorded for this statement</div>;
+  if (part === 'plan' && planIsEmpty(model)) return <EmptyPlan state={state} retry={retry} />;
+  // t/1465: the Plan tab is never a bare statement header.
   return (
     <div className="sh-layout">
       {showPlan && <PlanHeader entry={entry} model={model} counts={counts} nodes={nodes} />}

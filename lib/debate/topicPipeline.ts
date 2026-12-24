@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { CampSlice } from './campSlice.js';
+import { allCampsPhrase } from './prompts/shared-helpers.js';
 import type { DebateConfig } from './debateEngine.js';
 import type { AIAdapter, ExtendedAIAdapter } from './aiAdapter.js';
 import type { DebateTaxonomy } from './taxonomyLoader.js';
@@ -390,9 +391,9 @@ export class TopicPipeline {
     if (this.ctx.config.sourceType === 'document' || this.ctx.config.sourceType === 'url') {
       prompt = documentClarificationPrompt(this.ctx.camps, this.ctx.config.topic, this.ctx.config.sourceContent ?? '', this.ctx.config.audience, lineageCtx);
     } else if (this.ctx.config.sourceType === 'situations') {
-      prompt = situationClarificationPrompt(this.ctx.config.topic, this.ctx.config.sourceContent ?? '', this.ctx.config.audience, lineageCtx);
+      prompt = situationClarificationPrompt(this.ctx.camps, this.ctx.config.topic, this.ctx.config.sourceContent ?? '', this.ctx.config.audience, lineageCtx);
     } else {
-      prompt = clarificationPrompt(this.ctx.config.topic, this.ctx.config.sourceContent, this.ctx.config.audience, lineageCtx);
+      prompt = clarificationPrompt(this.ctx.camps, this.ctx.config.topic, this.ctx.config.sourceContent, this.ctx.config.audience, lineageCtx);
     }
 
     const text = await this.ctx.generateViaUsage('debate.clarification-questions', prompt, 'Clarification questions');
@@ -423,7 +424,7 @@ export class TopicPipeline {
     this.ctx.recordDiagnostic(clarEntry.id, { prompt, raw_response: text });
 
     this.ctx.progress('clarification', undefined, 'Synthesizing refined topic');
-    const qaPairs = questionTexts.map(q => `Q: ${q}\nA: [Automated: The debate should explore this from all three perspectives.]`).join('\n\n');
+    const qaPairs = questionTexts.map(q => `Q: ${q}\nA: [Automated: The debate should explore this from ${allCampsPhrase(this.ctx.camps)} perspectives.]`).join('\n\n');
     const concludingPromptText = concludingPrompt(this.ctx.config.topic, qaPairs, this.ctx.config.audience, undefined, lineageCtx);
     const synthText = await this.ctx.generateViaUsage('debate.topic-synthesis', concludingPromptText, 'Topic synthesis');
 

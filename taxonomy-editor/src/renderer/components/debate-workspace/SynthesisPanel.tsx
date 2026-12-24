@@ -40,6 +40,7 @@ import { commonGroundIntro, warnFewCampsOnce } from './commonGroundPoints';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { FindContext, type PanelFind } from './panelFindContext';
 import { rowClickToggles } from './rowToggle';
+import { useTopic } from '../../topic/TopicProvider';
 import './SynthesisPanel.css';
 
 export type { PanelFind };
@@ -872,8 +873,9 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
   const ownWhy = useWhyGrounding(whyIn ? undefined : transcript);
   const why = whyIn ?? ownWhy;
   // t/2586: the plans of the Open questions and Next moves rows, built from the view the panel shows (the builders work from it directly).
-  const oqPlans = useMemo(() => openQuestionPlansOf(view), [view]);
-  const nmPlans = useMemo(() => nextMovePlansOf(view), [view]);
+  const topic = useTopic();
+  const oqPlans = useMemo(() => openQuestionPlansOf(view, topic), [view, topic]);
+  const nmPlans = useMemo(() => nextMovePlansOf(view, topic), [view, topic]);
   const { closedDisputes, toggleDispute, disputeLinks, disputeFilter, sectionsApi } = useSynthesisPanelState(view, find, rootRef);
   const drewOn = useDrewOn(transcript);
   const disputeEntries = useMemo(() => disputeEntryIds(view.disputes), [view.disputes]);

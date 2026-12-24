@@ -801,7 +801,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
       minScore: engine.config.talmudicReferences?.minScore,
     });
     if (_talmudicSelection.selected_card) {
-      const directive = formatTalmudicSourceDirective(_talmudicSelection, info.label);
+      const directive = formatTalmudicSourceDirective(_talmudicSelection, info.label, engine.topic);
       const cardEntry = engine.addEntry({ type: 'system', speaker: 'system', content: directive, taxonomy_refs: [] });
       _talmudicCardEntryId = cardEntry.id;
       pipelineInput.talmudicReferenceDirective = directive;

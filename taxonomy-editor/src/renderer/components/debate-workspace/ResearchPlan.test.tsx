@@ -39,7 +39,7 @@ function synthesis(cruxes: SynthesisCrux[]) {
 function mount(cruxes: SynthesisCrux[]) {
   const s = synthesis(cruxes);
   const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: s, debaters: CAMPS });
-  const rendered = render(<SynthesisPanelView debateId="d1" view={view} plans={researchPlansOf(s, view.cruxes.length)} />); expandAllSections(); return rendered;
+  const rendered = render(<SynthesisPanelView debateId="d1" view={view} plans={researchPlansOf(s, view.cruxes.length, BUILTIN_AI_CONTEXT)} />); expandAllSections(); return rendered;
 }
 const planText = buildResearchBrief(crux()).kind === 'brief' ? (buildResearchBrief(crux()) as { text: string }).text : '';
 const planBtn = () => screen.getByRole('button', { name: 'Research plan' });
@@ -49,18 +49,24 @@ beforeEach(() => { clipboardWriteText.mockReset().mockResolvedValue(undefined); 
 describe('researchPlansOf (t/2442)', () => {
   it('keys the plan by the number the panel shows, skipping cruxes the panel skips', () => {
     const s = { cruxes: [crux(), 'junk', { question: '  ' }, crux({ question: 'Second?', type: 'VALUES' })] };
-    const plans = researchPlansOf(s, 2);
+    const plans = researchPlansOf(s, 2, BUILTIN_AI_CONTEXT);
     expect([...plans.keys()]).toEqual(['C1', 'C2']);
     expect(plans.get('C1')?.kind).toBe('brief');
     expect(plans.get('C2')?.kind).toBe('note');
   });
+  it('names no AI policy in a brief for another topic (t/2754)', () => {
+    const harbour = { id: 'harbour', camps: [{ key: 'dredger', label: 'Dredger', prefix: 'drd' }, { key: 'keeper', label: 'Keeper', prefix: 'kpr' }], campKeys: ['dredger', 'keeper'] } as unknown as typeof BUILTIN_AI_CONTEXT;
+    const plan = researchPlansOf({ cruxes: [crux()] }, 1, harbour).get('C1');
+    expect(plan?.kind).toBe('brief');
+    expect(plan?.text).not.toContain('AI-policy');
+  });
   it('on a count mismatch offers no plan at all and records one WARN', () => {
-    const plans = researchPlansOf({ cruxes: [crux()] }, 2);
+    const plans = researchPlansOf({ cruxes: [crux()] }, 2, BUILTIN_AI_CONTEXT);
     expect(plans.size).toBe(0);
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', component: 'research-plan' }));
   });
   it('no cruxes: an empty map, no WARN', () => {
-    expect(researchPlansOf(undefined, 0).size).toBe(0);
+    expect(researchPlansOf(undefined, 0, BUILTIN_AI_CONTEXT).size).toBe(0);
     expect(record).not.toHaveBeenCalled();
   });
 });

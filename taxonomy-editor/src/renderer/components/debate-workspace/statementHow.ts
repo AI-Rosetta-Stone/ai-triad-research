@@ -1,6 +1,6 @@
 // t/469: pure data model for the per-statement HOW view (Layout A, docs/ux/debate-statement-how.md).
 // No React. Every field is read from the statement's own record or its argument network; nothing
-// is synthesised, and nothing from the plan stage is used (no statement has one).
+// is synthesised. The plan stage is read only as a fallback for a community copy (withPlanStage, t/3082).
 
 import type { ArgumentNetworkNode, ArgumentNetworkEdge, TranscriptEntry } from '../../types/debate';
 
@@ -124,6 +124,26 @@ export function buildStatementHow(entry: TranscriptEntry, nodes: ArgumentNetwork
     moves,
     assumptions,
     anticipated,
+  };
+}
+
+/** t/3082: a community copy drops plan metadata but keeps the plan stage in its published diagnostics. Fills the focus, moves and anticipated
+ *  responses from that stage when the statement's own metadata gave none. Assumptions are not in the plan stage. */
+export function withPlanStage(model: StatementHowModel, stages: unknown): StatementHowModel {
+  if (!Array.isArray(stages)) return model;
+  const plan = (stages as { stage?: string; work_product?: Record<string, unknown> }[]).filter(s => s?.stage === 'plan').at(-1)?.work_product;
+  if (!plan) return model;
+  const moves = Array.isArray(plan.planned_moves)
+    ? (plan.planned_moves as Record<string, unknown>[]).map(m => ({ move: asString(m.move) ?? '', target: asString(m.target), detail: asString(m.detail) })).filter(m => m.move !== '')
+    : [];
+  const anticipated = Array.isArray(plan.anticipated_responses)
+    ? (plan.anticipated_responses as unknown[]).map(asString).filter((s): s is string => s !== undefined)
+    : [];
+  return {
+    ...model,
+    focus: model.focus ?? asString(plan.strategic_goal),
+    moves: model.moves.length > 0 ? model.moves : moves,
+    anticipated: model.anticipated.length > 0 ? model.anticipated : anticipated,
   };
 }
 

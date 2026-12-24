@@ -13,8 +13,9 @@
  */
 
 import type { DisputeTypeKey, NextMoveView, OpenQuestionView, SynthesisView } from './synthesisView.js';
+import type { CampSlice } from './campSlice.js';
 import {
-  clipField, countWords, normalise, HOW_TO_SEARCH, PITFALLS, PROVENANCE, NOTE_VALUES, NOTE_DEFINITIONAL,
+  between, clipField, countWords, normalise, HOW_TO_SEARCH, PITFALLS, PROVENANCE, NOTE_VALUES, NOTE_DEFINITIONAL,
   type ResearchBriefResult,
 } from './researchBrief.js';
 
@@ -33,7 +34,7 @@ export const NEXT_MOVE_BODY_MIN_WORDS = 6;
 
 // ── Open question (template section 1.3) ────────────────────────────────────
 
-const OQ_TASK = 'You are helping me research one open question that came out of a debate between AI-policy positions and was left unanswered. Work only on the question below. Do not argue a side.';
+const openQuestionTask = (camps?: CampSlice): string => `You are helping me research one open question that came out of a debate ${between(camps)} and was left unanswered. Work only on the question below. Do not argue a side.`;
 const OQ_QUESTION_NOTE = 'This is an open question, not necessarily a yes/no question. Before any search, restate it as one precise question, write operational definitions of its key terms (what would count as an instance and what would not), and say whether you are treating it as a historical claim, a present-tense claim or a forward-looking prediction.';
 const OQ_NEEDS = 'Say first what a good answer would consist of: the quantity, comparison or finding that would settle the disagreement above, and what result would count as an answer. Write that down before searching.';
 const OQ_OUTPUT = "Reply with: (1) your restatement and the scope, definitions and time framing you used, in 2 to 4 sentences; (2) what is already known: findings, one block per source; (3) what is not known, and why the evidence stops there; (4) what evidence would answer it: the data or study, the comparison, a decision rule fixed in advance, and whether data that already exists could do it; (5) the best current answer in one or two sentences, with a confidence of high, medium or low, or 'cannot tell: not yet empirically tractable' under the same guard as before (use it only when the question is purely about the future, no relevant analogy exists, and no type of source could settle it; then say which analogies and source types you searched for); (6) what would change your answer. If you cannot find evidence, say so. Do not guess, and do not invent sources.";
@@ -56,7 +57,7 @@ function themeOf(view: SynthesisView, question: OpenQuestionView): string | null
 }
 
 /** The plan for one open question, or the note that says why there is none. */
-export function buildOpenQuestionPlan(view: SynthesisView, question: OpenQuestionView): ResearchPlanResult {
+export function buildOpenQuestionPlan(view: SynthesisView, question: OpenQuestionView, camps?: CampSlice): ResearchPlanResult {
   const text = normalise(question.text ?? '');
   const dispute = question.disputeN ? view.disputes.find(d => d.n === question.disputeN) : undefined;
   if (text === '') return { kind: 'note', text: NOTE_OQ_UNLINKED };
@@ -65,7 +66,7 @@ export function buildOpenQuestionPlan(view: SynthesisView, question: OpenQuestio
   const theme = themeOf(view, question);
   const where = [`The disagreement this question belongs to, in the debate's words: ${clipField(dispute.point)}`, ...(theme ? [`Topic label: ${theme}.`] : [])].join('\n');
   const plan = [
-    OQ_TASK,
+    openQuestionTask(camps),
     `The question: ${clipField(text)}\n${OQ_QUESTION_NOTE}`,
     `Where it came from:\n${where}`,
     `What the answer would need: ${OQ_NEEDS}`,
@@ -79,7 +80,7 @@ export function buildOpenQuestionPlan(view: SynthesisView, question: OpenQuestio
 
 // ── Next move (template section 2.3) ────────────────────────────────────────
 
-const NM_COMMON = 'You are helping me plan one next step for a debate between AI-policy positions that ended with disagreements. Work only on the step named below. Do not argue a side and do not decide the disagreement.';
+const nextMoveTask = (camps?: CampSlice): string => `You are helping me plan one next step for a debate ${between(camps)} that ended with disagreements. Work only on the step named below. Do not argue a side and do not decide the disagreement.`;
 
 interface NextMoveTemplate { task: string; ask: string; output: string; fullSearch: boolean }
 
@@ -114,7 +115,7 @@ const bodySentence = (body: string | null | undefined): string | null => {
 };
 
 /** The plan for one next move: always a plan when the move has a context (the report builds one for every move it shows), else a note. */
-export function buildNextMovePlan(view: SynthesisView, move: NextMoveView): ResearchPlanResult {
+export function buildNextMovePlan(view: SynthesisView, move: NextMoveView, camps?: CampSlice): ResearchPlanResult {
   const template = NEXT_MOVE_TEMPLATE[move.kind];
   if (!template || !move.context || normalise(move.context) === '') return { kind: 'note', text: 'This next step has no disagreement attached, so no research plan is offered.' };
   const points = view.disputes.filter(d => d.type?.key === move.kind).map(d => normalise(d.point)).filter(p => p !== '').slice(0, NEXT_MOVE_MAX_DISPUTES);
@@ -122,7 +123,7 @@ export function buildNextMovePlan(view: SynthesisView, move: NextMoveView): Rese
   const body = bodySentence(move.body);
   const search = template.fullSearch ? HOW_TO_SEARCH : firstTwoSentences(HOW_TO_SEARCH);
   const plan = [
-    NM_COMMON,
+    nextMoveTask(camps),
     template.task,
     quoted,
     ...(body ? [`The synthesis suggested: ${clipField(body)}`] : []),

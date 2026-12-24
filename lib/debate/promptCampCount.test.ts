@@ -8,6 +8,12 @@ import { crossCuttingNodePrompt, dolceComplianceRetryPrompt, midDebateGapPrompt,
 import { contextCompressionPrompt, documentClarificationPrompt, missingArgumentsPrompt, situationTopicSynthesisPrompt, synthMapPrompt } from './prompts/synthesis.js';
 import { improveDebateTopicPrompt, topicScopeExtractionPrompt } from './prompts/topic-crux.js';
 import { joinList } from './prompts/shared-helpers.js';
+import { factCheckPrompt, situationClarificationPrompt, synthEvaluatePrompt } from './prompts/synthesis.js';
+import { clarificationPrompt } from './prompts/turn.js';
+import { inquirySynthesisPrompt } from './prompts/inquiry.js';
+import { moderatorSelectionPrompt } from './prompts/moderator.js';
+import { allInstructions } from './prompts/shared-instructions.js';
+import { buildResearchBrief } from './researchBrief.js';
 import { POVER_INFO } from './poverInfo.js';
 
 const camps = (keys: string[]): CampSlice => ({
@@ -49,5 +55,33 @@ describe.each([['two', TWO], ['four', FOUR]])('camp lists for a topic with %s ca
   it('offers every declared camp as the pov of a reflection edit', () => {
     const text = reflectionPrompt(ctx, 'L', keys[0], 'p', 'T', [], 'transcript', undefined, undefined, undefined, undefined, undefined, undefined, POVER_INFO['safetyist']);
     expect(text).toContain(`pov (${keys.join(' | ')} — normally your own)`);
+  });
+});
+
+describe('a non-AI topic gets no AI wording (t/2754)', () => {
+  const two = camps(TWO);
+  const moderator = moderatorSelectionPrompt(two, 'transcript', ['a', 'b'], '', '', '');
+
+  it.each([
+    ['fact check', factCheckPrompt(two, 'claim', 'context', 'nodes', 'none')],
+    ['clarification', clarificationPrompt(two, 'Should the harbour be dredged?')],
+    ['situation clarification', situationClarificationPrompt(two, 'Dredging', 'context')],
+    ['mid-debate gap', midDebateGapPrompt(two, 'Dredging', 't', 's', ['a'])],
+    ['evaluation', synthEvaluatePrompt(two, 'Dredging', 'd', 'm')],
+    ['inquiry', inquirySynthesisPrompt(two, 'q', 't', 'an', 'g')],
+    ['moderator', moderator],
+    ['shared instructions', allInstructions(two)],
+  ])('%s', (_name, text) => {
+    expect(text).not.toMatch(/AI[ -]policy|safe AI|'alignment'|three-way|All three|all three (camps|perspectives|debaters)/);
+  });
+
+  it('gives the moderator examples that hold for two camps', () => {
+    expect(moderator).toContain('Two distinct uses');
+  });
+
+  it('keeps the AI wording of a research brief only when no other topic is passed', () => {
+    const crux = { question: 'Will dredging raise flood risk?', type: 'empirical' } as unknown as Parameters<typeof buildResearchBrief>[0];
+    const text = (result: ReturnType<typeof buildResearchBrief>): string => result.text;
+    expect(text(buildResearchBrief(crux, two))).not.toContain('AI-policy');
   });
 });
