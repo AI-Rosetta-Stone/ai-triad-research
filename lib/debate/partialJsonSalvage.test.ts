@@ -3,6 +3,7 @@
 
 // t/774: one malformed list item must not lose the whole list.
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { salvageJsonArray } from './partialJsonSalvage.js';
 import { runSynthesisPhases } from './synthesisPhases.js';
@@ -69,7 +70,7 @@ describe('synthesis phases salvage (t/774)', () => {
 
   it('runSynthesisPhases keeps every agreement, answering one first, and WARNs naming the repaired index', async () => {
     const warn = vi.fn();
-    const { data } = await runSynthesisPhases({ topic: 'Q?', transcript: 't' }, async (_p, label) => (/Extract/.test(label) ? GLITCHED : '{}'), undefined, warn, undefined, 1);
+    const { data } = await runSynthesisPhases({ camps: BUILTIN_AI_CONTEXT, topic: 'Q?', transcript: 't' }, async (_p, label) => (/Extract/.test(label) ? GLITCHED : '{}'), undefined, warn, undefined, 1);
     const points = (data.areas_of_agreement as { point: string }[]).map(a => a.point);
     expect(points).toHaveLength(3);
     expect(points[0]).toBe('AI agents should not be granted legal personhood.');
@@ -80,7 +81,7 @@ describe('synthesis phases salvage (t/774)', () => {
   it('runSynthesisPhases WARNs naming a dropped index when an item cannot be repaired', async () => {
     const warn = vi.fn();
     const oneBad = '{ "areas_of_agreement": [\n { "point": "good", "povers": [] },\n { "point" "bad" }\n], "areas_of_disagreement": [], "cruxes": [], "unresolved_questions": [] }';
-    const { data } = await runSynthesisPhases({ topic: 'Q?', transcript: 't' }, async (_p, label) => (/Extract/.test(label) ? oneBad : '{}'), undefined, warn, undefined, 1);
+    const { data } = await runSynthesisPhases({ camps: BUILTIN_AI_CONTEXT, topic: 'Q?', transcript: 't' }, async (_p, label) => (/Extract/.test(label) ? oneBad : '{}'), undefined, warn, undefined, 1);
     expect((data.areas_of_agreement as unknown[]).length).toBe(1);
     expect(warn).toHaveBeenCalledWith('Synthesis Phase 1 parse', expect.stringMatching(/areas_of_agreement: dropped malformed item\(s\) #1 .*kept 1/), 'The remaining items are kept');
   });
@@ -88,17 +89,19 @@ describe('synthesis phases salvage (t/774)', () => {
   it('records the raw head and tail for inspection', async () => {
     const record = vi.fn<(e: RecordInput) => void>();
     setGlobalRecorder({ record } as unknown as FlightRecorder);
-    await runSynthesisPhases({ topic: 'Q?', transcript: 't' }, async (_p, label) => (/Extract/.test(label) ? GLITCHED : '{}'), undefined, undefined, undefined, 1);
+    await runSynthesisPhases({ camps: BUILTIN_AI_CONTEXT, topic: 'Q?', transcript: 't' }, async (_p, label) => (/Extract/.test(label) ? GLITCHED : '{}'), undefined, undefined, undefined, 1);
     const ev = record.mock.calls.map(c => c[0]).find(e => /salvaged lists element by element/.test(e.message ?? ''));
     expect(ev?.data).toMatchObject({ phase: 'Phase 1', raw_head: expect.stringContaining('areas_of_agreement'), raw_tail: expect.any(String) });
   });
 
   it('marks a list with every item malformed as unreadable, and the card says so instead of omitting it', async () => {
-    const { data } = await runSynthesisPhases({ topic: 'Q?', transcript: 't' }, async (_p, label) => (/Extract/.test(label) ? ALL_BAD : '{}'), undefined, undefined, undefined, 1);
+    const { data } = await runSynthesisPhases({ camps: BUILTIN_AI_CONTEXT, topic: 'Q?', transcript: 't' }, async (_p, label) => (/Extract/.test(label) ? ALL_BAD : '{}'), undefined, undefined, undefined, 1);
     expect(data.unreadable_lists).toEqual(['areas_of_agreement']);
 
     const added: { content: string }[] = [];
     const ctx = {
+      camps: BUILTIN_AI_CONTEXT,
+      camps: BUILTIN_AI_CONTEXT,
       session: { id: 'd1', topic: { final: 'Q?' }, transcript: [] }, config: { model: 'm' }, taxonomy: { policyRegistry: [] },
       generate: async (_p: string, label: string) => (/Extract/.test(label) ? ALL_BAD : '{}'), generateWithEvaluator: vi.fn(),
       addEntry: vi.fn((e) => { added.push(e as never); return { ...e, id: 'c1', timestamp: 't' }; }),
@@ -122,6 +125,8 @@ describe('synthesis phases salvage (t/774)', () => {
     const allBadOne = `{ "areas_of_agreement": ${lists.areas_of_agreement}, "areas_of_disagreement": ${lists.areas_of_disagreement}, "cruxes": ${lists.cruxes}, "unresolved_questions": [] }`;
     const added: { content: string }[] = [];
     const ctx = {
+      camps: BUILTIN_AI_CONTEXT,
+      camps: BUILTIN_AI_CONTEXT,
       session: { id: 'd1', topic: { final: 'Q?' }, transcript: [] }, config: { model: 'm' }, taxonomy: { policyRegistry: [] },
       generate: async (_p: string, label: string) => (/Extract/.test(label) ? allBadOne : '{}'), generateWithEvaluator: vi.fn(),
       addEntry: vi.fn((e) => { added.push(e as never); return { ...e, id: 'c1', timestamp: 't' }; }),

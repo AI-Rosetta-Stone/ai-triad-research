@@ -55,7 +55,7 @@ export async function runProbingQuestions(engine: DebateEngineInternals, round: 
     }
   }
 
-  const prompt = probingQuestionsPrompt(engine.session.topic.final, transcript, unreferencedNodes, hasSourceDoc, uncoveredClaims, engine.config.audience);
+  const prompt = probingQuestionsPrompt(engine.topic, engine.session.topic.final, transcript, unreferencedNodes, hasSourceDoc, uncoveredClaims, engine.config.audience);
   const text = await engine.generate(prompt, 'Probing questions');
 
   let questions: { text: string; targets: string[] }[] = [];

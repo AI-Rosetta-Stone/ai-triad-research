@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1952: parity cases for prompts/shared-instructions.ts (see ../harness.ts, ../registry.ts).
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import type { CaseMap } from '../harness.js';
 import type { DebatePhase } from '../../types.js';
 import { advanceRule, allInstructions, sourceContext, sourceReminder, truncationNotice } from '../../prompts/shared-instructions.js';
@@ -17,8 +18,8 @@ const LONG_DOC = (() => {
 export const cases: CaseMap = {
   'shared-instructions.advanceRule@argumentation': () => advanceRule('argumentation'),
   'shared-instructions.advanceRule@concluding': () => advanceRule('concluding'),
-  'shared-instructions.allInstructions@none': () => allInstructions(),
-  ...Object.fromEntries(PHASES.map(p => [`shared-instructions.allInstructions@${p}`, () => allInstructions(p)])),
+  'shared-instructions.allInstructions@none': () => allInstructions(BUILTIN_AI_CONTEXT),
+  ...Object.fromEntries(PHASES.map(p => [`shared-instructions.allInstructions@${p}`, () => allInstructions(BUILTIN_AI_CONTEXT, p)])),
   'shared-instructions.truncationNotice@with-heading': () => truncationNotice('# Overview\nText.\n## Scope\nMore text here.\n## Enforcement\nEnd.', 40),
   'shared-instructions.truncationNotice@no-heading': () => truncationNotice('Plain text with no headings at all in it.', 20),
   'shared-instructions.sourceContext@short': () => sourceContext(SOURCE_CONTENT),

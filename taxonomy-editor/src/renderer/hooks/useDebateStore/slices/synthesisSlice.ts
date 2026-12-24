@@ -264,6 +264,7 @@ async function runMissingArgumentsPass(get: () => DebateStore, set: (partial: an
         const synthText = lines.join('\n').slice(0, 4000);
         const summaryLines = taxonomySummaryLines();
         const maPrompt = missingArgumentsPrompt(
+          storeTopic(),
           activeDebate.topic.final,
           summaryLines.slice(0, 80).join('\n'),
           synthText,
@@ -308,6 +309,7 @@ async function reviewReferencedTaxonomyNodes(get: () => DebateStore, set: (parti
   if (referencedNodes.length === 0) return;
 
   const trPrompt = taxonomyRefinementPrompt(
+    storeTopic(),
     currentD.topic.final,
     synthText,
     referencedNodes.slice(0, 25),
@@ -366,9 +368,11 @@ async function proposeCrossCuttingNodes(get: () => DebateStore, set: (partial: a
   const ccTaxState = useTaxonomyStore.getState();
   const sitLabels = (ccTaxState.situations?.nodes || []).map(n => n.label);
   const ccPrompt = crossCuttingNodePrompt(
+    storeTopic(),
     agreements.map(a => ({ point: a.point, povers: a.povers ?? [] })),
     sitLabels,
     ccDebate.topic.final,
+    storeTopic().domainPhrase,
   );
   const { text: ccText } = await debateGenerateText('synthesis (cross-cutting)', ccPrompt, model);
   const ccParsed = parseAIJson<{ proposals: CrossCuttingProposal[] }>(ccText);

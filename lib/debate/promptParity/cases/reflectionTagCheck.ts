@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1952: parity cases for prompts/reflectionTagCheck.ts (see ../harness.ts, ../registry.ts).
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import type { CaseMap } from '../harness.js';
 import { buildCustodianCheckPrompt } from '../../prompts/reflectionTagCheck.js';
 import type { CustodianCheckInput } from '../../prompts/reflectionTagCheck.js';
@@ -22,9 +23,9 @@ const INPUT: CustodianCheckInput = {
 };
 
 export const cases: CaseMap = {
-  'reflectionTagCheck.buildCustodianCheckPrompt@revise': () => buildCustodianCheckPrompt(INPUT),
-  'reflectionTagCheck.buildCustodianCheckPrompt@qualify-untagged-seat': () => buildCustodianCheckPrompt({ ...INPUT, editType: 'qualify', seatTag: null, nodeTags: [] }),
-  'reflectionTagCheck.buildCustodianCheckPrompt@deprecate': () => buildCustodianCheckPrompt({ ...INPUT, editType: 'deprecate', proposedLabel: '', proposedDescription: '', nodeTags: ['critical', 'institutional'], seatTag: 'critical' }),
+  'reflectionTagCheck.buildCustodianCheckPrompt@revise': () => buildCustodianCheckPrompt(BUILTIN_AI_CONTEXT, INPUT),
+  'reflectionTagCheck.buildCustodianCheckPrompt@qualify-untagged-seat': () => buildCustodianCheckPrompt(BUILTIN_AI_CONTEXT, { ...INPUT, editType: 'qualify', seatTag: null, nodeTags: [] }),
+  'reflectionTagCheck.buildCustodianCheckPrompt@deprecate': () => buildCustodianCheckPrompt(BUILTIN_AI_CONTEXT, { ...INPUT, editType: 'deprecate', proposedLabel: '', proposedDescription: '', nodeTags: ['critical', 'institutional'], seatTag: 'critical' }),
 };
 
 export const excluded: Record<string, string> = {

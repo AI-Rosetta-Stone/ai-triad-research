@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1952: parity cases for inquiry (see ../harness.ts, ../registry.ts).
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import type { CaseMap } from '../harness.js';
 import { inquirySynthesisPrompt, formatGroundingContext } from '../../prompts/inquiry.js';
 import { CAMPS, TOPIC } from '../scenario.js';
@@ -16,8 +17,8 @@ const AN_SUMMARY = '3 claims, 2 attacks, 1 support. Strongest: Sentinel claim 2.
 const grounding = formatGroundingContext(NODES);
 
 export const cases: CaseMap = {
-  'inquiry.inquirySynthesisPrompt@asked-as-debated': () => inquirySynthesisPrompt(TOPIC, HIGHLIGHTS, AN_SUMMARY, grounding),
-  'inquiry.inquirySynthesisPrompt@rewritten-topic': () => inquirySynthesisPrompt(TOPIC, HIGHLIGHTS, AN_SUMMARY, grounding, 'Should the federal government license frontier AI models?'),
+  'inquiry.inquirySynthesisPrompt@asked-as-debated': () => inquirySynthesisPrompt(BUILTIN_AI_CONTEXT, TOPIC, HIGHLIGHTS, AN_SUMMARY, grounding),
+  'inquiry.inquirySynthesisPrompt@rewritten-topic': () => inquirySynthesisPrompt(BUILTIN_AI_CONTEXT, TOPIC, HIGHLIGHTS, AN_SUMMARY, grounding, 'Should the federal government license frontier AI models?'),
   'inquiry.formatGroundingContext@nodes': () => formatGroundingContext(NODES),
   'inquiry.formatGroundingContext@low-coverage': () => formatGroundingContext(NODES, { safetyist: { lowCoverage: true }, skeptic: { lowCoverage: false } }),
   'inquiry.formatGroundingContext@empty': () => formatGroundingContext({}),

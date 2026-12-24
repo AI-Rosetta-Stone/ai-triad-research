@@ -18,6 +18,38 @@ export function domainPhraseOf(domainPhrase?: string): string {
   return domainPhrase ?? 'AI policy';
 }
 
+/** An example node id in the topic's own prefixes (t/2754): `campIndex` picks the camp in declared order, wrapping for a topic with fewer camps. */
+export function exampleNodeId(camps: CampSlice, campIndex: number, suffix: string): string {
+  return `${camps.camps[campIndex % camps.camps.length].prefix}-${suffix}`;
+}
+
+/** A camp of the topic for an example, by declared order, wrapping for a topic with fewer camps (t/2754). */
+export function campLabel(camps: CampSlice, index: number): string {
+  return camps.camps[index % camps.camps.length].label;
+}
+
+/** As {@link campLabel}, the camp's key. */
+export function campKey(camps: CampSlice, index: number): string {
+  return camps.campKeys[index % camps.campKeys.length];
+}
+
+/** A list in prose: `sep` between items, `last` before the final one (its comma goes when there are only two: 'a or b'). */
+export function joinList(items: readonly string[], sep: string, last: string = sep): string {
+  if (items.length < 2) return items.join('');
+  const end = items.length === 2 ? last.replace(/^, (?=and |or )/, ' ') : last;
+  return `${items.slice(0, -1).join(sep)}${end}${items[items.length - 1]}`;
+}
+
+/** The number of the topic's camps as a word ('three'); a pack declares 2 to 5 (t/2754). */
+export function campCountWord(camps: CampSlice): string {
+  return ['zero', 'one', 'two', 'three', 'four', 'five'][camps.campKeys.length] ?? String(camps.campKeys.length);
+}
+
+/** 'both' for two camps, else 'all three', 'all four'. */
+export function allCampsPhrase(camps: CampSlice): string {
+  return camps.campKeys.length === 2 ? 'both' : `all ${campCountWord(camps)}`;
+}
+
 /** Format a voice spec into prompt text. Uses short directives in compact mode. */
 function formatVoiceSpec(voice: VoiceSpec, forPlan = false, hasSharedRules = false): string {
   const lines = ['VOICE:'];

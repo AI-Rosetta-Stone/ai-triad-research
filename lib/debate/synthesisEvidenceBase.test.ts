@@ -3,6 +3,7 @@
 
 // t/2332 (t/2328 D): the evidence base of a debate for synthesis: what is listed, in which order, within which caps, and that the prompt
 // is unchanged without it. Deterministic, no model call.
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect, vi } from 'vitest';
 import { buildSynthesisEvidenceBase, formatSynthesisEvidenceBlock, isEmptyEvidenceBase, SYNTHESIS_EVIDENCE_CAPS } from './synthesisEvidenceBase.js';
 import { runSynthesisPhases } from './synthesisPhases.js';
@@ -100,19 +101,19 @@ describe('formatSynthesisEvidenceBlock', () => {
 describe('the Phase 1 prompt', () => {
   const block = formatSynthesisEvidenceBlock(buildSynthesisEvidenceBase(ENTRIES, diag({ e1: [{ doc_id: 'alpha-2024', title: 'Alpha Report' }] })));
   it('is byte for byte unchanged without a block (absent or empty)', () => {
-    const plain = synthExtractPrompt('T', 'TR', 'policymakers');
-    expect(synthExtractPrompt('T', 'TR', 'policymakers', undefined, undefined, undefined)).toBe(plain);
-    expect(synthExtractPrompt('T', 'TR', 'policymakers', undefined, undefined, '')).toBe(plain);
+    const plain = synthExtractPrompt(BUILTIN_AI_CONTEXT, 'T', 'TR', 'policymakers');
+    expect(synthExtractPrompt(BUILTIN_AI_CONTEXT, 'T', 'TR', 'policymakers', undefined, undefined, undefined)).toBe(plain);
+    expect(synthExtractPrompt(BUILTIN_AI_CONTEXT, 'T', 'TR', 'policymakers', undefined, undefined, '')).toBe(plain);
     expect(plain).not.toContain('EVIDENCE CITED');
   });
   it('carries the block between the transcript and the concession rule', () => {
-    const p = synthExtractPrompt('T', 'TR', 'policymakers', undefined, undefined, block);
+    const p = synthExtractPrompt(BUILTIN_AI_CONTEXT, 'T', 'TR', 'policymakers', undefined, undefined, block);
     expect(p.indexOf('TR')).toBeLessThan(p.indexOf('=== EVIDENCE CITED IN THE DEBATE ==='));
     expect(p.indexOf('=== EVIDENCE CITED IN THE DEBATE ===')).toBeLessThan(p.indexOf('CRITICAL — CONCESSION AWARENESS'));
   });
   it('runSynthesisPhases hands the block to Phase 1 only', async () => {
     const generate = vi.fn().mockResolvedValue(JSON.stringify({ areas_of_agreement: [], areas_of_disagreement: [], cruxes: [], unresolved_questions: [] }));
-    await runSynthesisPhases({ topic: 'T', transcript: 'TR', evidenceBase: buildSynthesisEvidenceBase(ENTRIES, diag({ e1: [{ doc_id: 'alpha-2024', title: 'Alpha Report' }] })) }, generate);
+    await runSynthesisPhases({ camps: BUILTIN_AI_CONTEXT, topic: 'T', transcript: 'TR', evidenceBase: buildSynthesisEvidenceBase(ENTRIES, diag({ e1: [{ doc_id: 'alpha-2024', title: 'Alpha Report' }] })) }, generate);
     const prompts = generate.mock.calls.map((c) => String(c[0]));
     expect(prompts[0]).toContain('"Alpha Report"');
     expect(prompts.slice(1).some((p) => p.includes('EVIDENCE CITED IN THE DEBATE'))).toBe(false);

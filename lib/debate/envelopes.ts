@@ -7,7 +7,7 @@ import type { StagePromptInput } from './prompts.js';
 import { openingCell, limitsParagraphOne, concludingAssignment } from './openingRule.js';
 import type { SpeakerId } from './types.js';
 import { documentAnalysisContext } from './documentAnalysis.js';
-import { domainPhraseOf } from './prompts/shared-helpers.js';
+import { domainPhraseOf, exampleNodeId } from './prompts/shared-helpers.js';
 import {
   _MUST_CORE_BEHAVIORS,
   _MUST_EXTENDED,
@@ -83,7 +83,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "situation_assessment": "2-4 sentences describing the current debate state and what just happened",
   "key_claims_to_address": [
-    {"claim": "the claim text or summary", "speaker": "who made it", "an_id": "AN-ID if known", "grounding": [{"node_id": "acc-beliefs-003", "why": "anchors the response to this claim"}]}
+    {"claim": "the claim text or summary", "speaker": "who made it", "an_id": "AN-ID if known", "grounding": [{"node_id": "${exampleNodeId(input.camps, 0, 'beliefs-003')}", "why": "anchors the response to this claim"}]}
   ],
   "relevant_commitments": [
     {"speaker": "who", "commitment": "what was committed", "type": "asserted | conceded | challenged"}
@@ -374,9 +374,9 @@ export function citeStageEnvelope(
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "taxonomy_refs": [
-    {"node_id": "acc-beliefs-003", "relevance": "1-4 sentences: how this node informed the argument"},
-    {"node_id": "acc-desires-002", "relevance": "1-4 sentences explaining connection"},
-    {"node_id": "acc-intentions-001", "relevance": "1-4 sentences explaining connection"}
+    {"node_id": "${exampleNodeId(input.camps, 0, 'beliefs-003')}", "relevance": "1-4 sentences: how this node informed the argument"},
+    {"node_id": "${exampleNodeId(input.camps, 0, 'desires-002')}", "relevance": "1-4 sentences explaining connection"},
+    {"node_id": "${exampleNodeId(input.camps, 0, 'intentions-001')}", "relevance": "1-4 sentences explaining connection"}
   ],
   "policy_refs": ["pol-001", "pol-012"],
   "move_annotations": [

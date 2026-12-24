@@ -666,6 +666,7 @@ export async function runModeratorSelection(
     // ── Stage 1: Enhanced moderator selection ──
     const topicAnchoringBlock = buildTopicAnchoringBlock(resolution, resolutionClauses, topicDriftState);
     selectionPrompt = moderatorSelectionPrompt(
+      camps,
       recentTranscript, activeLabels,
       edgeContext + anContext + qbafContext + ledgerHint + specifyHint + gapHint,
       triggerBlock,

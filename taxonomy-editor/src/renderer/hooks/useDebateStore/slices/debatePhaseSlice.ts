@@ -836,7 +836,7 @@ export async function executeGapInjection(
   const gapModel = getConfiguredModel();
   const gapTranscript = formatRecentTranscript(gapDebate.transcript, storeTopic(), 20, gapDebate.context_summaries);
   const anTexts = (gapDebate.argument_network?.nodes || []).map(n => n.text);
-  const gapPrompt = midDebateGapPrompt(gapDebate.topic.final, gapTranscript, buildGapSummaryLines().slice(0, 80).join('\n'), anTexts, focusNodes);
+  const gapPrompt = midDebateGapPrompt(storeTopic(), gapDebate.topic.final, gapTranscript, buildGapSummaryLines().slice(0, 80).join('\n'), anTexts, focusNodes);
   const { text: gapText } = await debateGenerateText('mid-debate gap analysis', gapPrompt, gapModel);
   const gapArgs = parseAIJson<{ gap_arguments: GapArgument[] }>(gapText)?.gap_arguments ?? [];
   if (gapArgs.length === 0) return;

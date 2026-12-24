@@ -5,6 +5,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { interpretationText } from '@lib/debate/taxonomyTypes';
 import { parseAIJson } from '@lib/debate/helpers';
 import { formatSituationDebateContext, situationTopicSynthesisPrompt } from '../../../prompts/debate';
+import { storeTopic } from './storeTopic';
 import type { SituationTopicSynthesisResult } from '../../../prompts/debate';
 import { resolveNode } from '../../useTaxonomyStore/superseded'; // t/4355
 import type { DebateAudience } from '@lib/debate/types';
@@ -21,7 +22,7 @@ type TaxState = ReturnType<typeof useTaxonomyStore.getState>;
 /** A situation node of the loaded taxonomy. */
 export type SituationNode = NonNullable<TaxState['situations']>['nodes'][number];
 type Attrs = Record<string, unknown> | undefined;
-type SituationContextInput = Parameters<typeof formatSituationDebateContext>[0];
+type SituationContextInput = Parameters<typeof formatSituationDebateContext>[1];
 /** The caller's config for createSituationDebate. */
 export type SituationConfig = Parameters<DebateStore['createSituationDebate']>[1];
 
@@ -73,7 +74,7 @@ export function situationSourceContent(ccNode: SituationNode, linkedNodeDescript
     linkedNodeDescriptions,
     conflictSummaries,
   };
-  return formatSituationDebateContext(input);
+  return formatSituationDebateContext(storeTopic(), input);
 }
 
 /**
@@ -85,7 +86,7 @@ export async function synthesizeSituationTopic(
   ccNode: SituationNode, conflictSummaries: string[], audience: DebateAudience | undefined, model: string,
 ): Promise<string | undefined> {
   try {
-    const prompt = situationTopicSynthesisPrompt({
+    const prompt = situationTopicSynthesisPrompt(storeTopic(), {
       label: ccNode.label,
       description: ccNode.description,
       interpretations: ccNode.interpretations,

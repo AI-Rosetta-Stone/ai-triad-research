@@ -288,7 +288,7 @@ export async function runSynthesisPhases(
   onProgress?.(1, 'Phase 1/3: Extracting agreements and disagreements');
   const extractRaw = await synthGenerate(
     'synthesis.extract',
-    synthExtractPrompt(input.topic, extractTranscript, input.audience, cruxContext, labelled, formatSynthesisEvidenceBlock(input.evidenceBase)),
+    synthExtractPrompt(input.camps, input.topic, extractTranscript, input.audience, cruxContext, labelled, formatSynthesisEvidenceBlock(input.evidenceBase)),
     'Synthesis Phase 1: Extract',
   );
   const extractData = parsePhaseResponse(extractRaw, 'Phase 1', PHASE_KEYS.extract, warn);
@@ -319,7 +319,7 @@ export async function runSynthesisPhases(
   const disagreementsSummary = JSON.stringify(data.areas_of_disagreement ?? []);
   const mapRaw = await synthGenerate(
     'synthesis.map',
-    synthMapPrompt(input.topic, input.transcript, disagreementsSummary, input.hasSourceDoc ?? false, input.audience),
+    synthMapPrompt(input.camps, input.topic, input.transcript, disagreementsSummary, input.hasSourceDoc ?? false, input.audience),
     'Synthesis Phase 2: Map',
   );
   let mapData = parsePhaseResponse(mapRaw, 'Phase 2', PHASE_KEYS.map, warn);
@@ -332,7 +332,7 @@ export async function runSynthesisPhases(
     checkAborted?.();
     const retryRaw = await synthGenerate(
       'synthesis.map',
-      synthMapPrompt(input.topic, input.transcript, disagreementsSummary, input.hasSourceDoc ?? false, input.audience),
+      synthMapPrompt(input.camps, input.topic, input.transcript, disagreementsSummary, input.hasSourceDoc ?? false, input.audience),
       'Synthesis Phase 2: Map (retry)',
     );
     const retryData = parsePhaseResponse(retryRaw, 'Phase 2 retry', PHASE_KEYS.map, warn);
@@ -362,7 +362,7 @@ export async function runSynthesisPhases(
   const argMapSummary = JSON.stringify(mapData.argument_map ?? []);
   const evalRaw = await synthGenerate(
     'synthesis.evaluate',
-    synthEvaluatePrompt(input.topic, disagreementsSummary, argMapSummary, policyContext, input.audience),
+    synthEvaluatePrompt(input.camps, input.topic, disagreementsSummary, argMapSummary, policyContext, input.audience),
     'Synthesis Phase 3: Evaluate',
   );
   let evalData = parsePhaseResponse(evalRaw, 'Phase 3', PHASE_KEYS.evaluate, warn);
@@ -375,7 +375,7 @@ export async function runSynthesisPhases(
     checkAborted?.();
     const retryRaw = await synthGenerate(
       'synthesis.evaluate',
-      synthEvaluatePrompt(input.topic, disagreementsSummary, argMapSummary, policyContext, input.audience),
+      synthEvaluatePrompt(input.camps, input.topic, disagreementsSummary, argMapSummary, policyContext, input.audience),
       'Synthesis Phase 3: Evaluate (retry)',
     );
     const retryData = parsePhaseResponse(retryRaw, 'Phase 3 retry', PHASE_KEYS.evaluate, warn);

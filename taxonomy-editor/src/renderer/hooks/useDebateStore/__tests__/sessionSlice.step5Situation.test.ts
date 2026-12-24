@@ -81,7 +81,7 @@ describe('createSituationDebate: the context it builds (t/1590 step 5)', () => {
     await useDebateStore.getState().createSituationDebate('sit-1');
 
     expect(formatSituationDebateContext).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(formatSituationDebateContext).mock.calls[0][0]).toEqual({
+    expect(vi.mocked(formatSituationDebateContext).mock.calls[0][1]).toEqual({
       id: 'sit-1',
       label: 'The situation',
       description: 'The situation description',
@@ -96,7 +96,7 @@ describe('createSituationDebate: the context it builds (t/1590 step 5)', () => {
 
   it('a situation with no graph attributes passes undefined for the three attribute fields', async () => {
     await useDebateStore.getState().createSituationDebate('sit-1');
-    const arg = vi.mocked(formatSituationDebateContext).mock.calls[0][0];
+    const arg = vi.mocked(formatSituationDebateContext).mock.calls[0][1];
     expect(arg.assumes).toBeUndefined();
     expect(arg.steelmanVulnerability).toBeUndefined();
     expect(arg.possibleFallacies).toBeUndefined();
@@ -111,7 +111,7 @@ describe('createSituationDebate: the context it builds (t/1590 step 5)', () => {
 
     await useDebateStore.getState().createSituationDebate('sit-1');
 
-    expect(vi.mocked(formatSituationDebateContext).mock.calls[0][0].linkedNodeDescriptions).toEqual([
+    expect(vi.mocked(formatSituationDebateContext).mock.calls[0][1].linkedNodeDescriptions).toEqual([
       '[saf-1] S one: saf desc',
       '[acc-1] A one: acc desc',
     ]);
@@ -128,7 +128,7 @@ describe('createSituationDebate: the context it builds (t/1590 step 5)', () => {
 
     await useDebateStore.getState().createSituationDebate('sit-1');
 
-    expect(vi.mocked(formatSituationDebateContext).mock.calls[0][0].conflictSummaries).toEqual([
+    expect(vi.mocked(formatSituationDebateContext).mock.calls[0][1].conflictSummaries).toEqual([
       '[c-2] Claim two — Desc two ()',
       '[c-1] Claim one — Desc one (d1: for; d2: against)',
     ]);
@@ -145,7 +145,7 @@ describe('createSituationDebate: the topic synthesis and its fallbacks (t/1590 s
     await useDebateStore.getState().createSituationDebate('sit-1');
 
     expect(situationTopicSynthesisPrompt).toHaveBeenCalledTimes(1);
-    const [arg, audience] = vi.mocked(situationTopicSynthesisPrompt).mock.calls[0];
+    const [, arg, audience] = vi.mocked(situationTopicSynthesisPrompt).mock.calls[0];
     expect(arg).toEqual({
       label: 'The situation',
       description: 'The situation description',

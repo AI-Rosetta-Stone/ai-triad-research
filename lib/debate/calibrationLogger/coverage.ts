@@ -9,6 +9,7 @@
  * Mutates the session's per-entry diagnostics in place; failures are non-blocking.
  */
 
+import type { CampSlice } from '../campSlice.js';
 import type { DebateSession } from '../types.js';
 import { elementDecompositionPrompt, coverageCheckPrompt } from '../prompts.js';
 import { parseJsonRobust } from '../helpers.js';
@@ -31,6 +32,8 @@ interface CoverageResult {
 export async function computeExtractionCoverage(
   session: DebateSession,
   generateFn: GenerateFn,
+  /** The debate topic's camps (t/2754), for the element decomposition prompt. */
+  camps: CampSlice,
   rng: () => number = Math.random,
 ): Promise<void> {
   const diagEntries = session.diagnostics?.entries;
@@ -58,7 +61,7 @@ export async function computeExtractionCoverage(
     if (myClaims.length === 0) continue;
 
     try {
-      const decompRaw = await generateFn(elementDecompositionPrompt(entry.content));
+      const decompRaw = await generateFn(elementDecompositionPrompt(camps, entry.content));
       const decompResult = parseJsonRobust(decompRaw) as { elements?: InformationElement[] };
       const elements = decompResult.elements ?? [];
       if (elements.length === 0) continue;

@@ -3,6 +3,7 @@
 
 // t/2193 (PI request, CL review): default audience general_public; grade targets one lower; synthesis one grade below the statement
 // target; the preamble text derives from the table, not a second copy. The numbers are STIPULATED (no evidence behind them).
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect } from 'vitest';
 import {
   AUDIENCE_GRADE_TARGET, DEFAULT_AUDIENCE, SYNTHESIS_GRADE_OFFSET, getReadingLevel, getSynthesisReadingLevel, gradeTargetFor, gradeTargetPreamble,
@@ -59,11 +60,11 @@ describe('synthesis reads one grade below the statement target', () => {
     expect(getReadingLevel('policymakers', 0)).toBe(getReadingLevel('policymakers'));
   });
   it('a synthesis prompt carries the synthesis numbers, not the statement ones', () => {
-    const p = contextCompressionPrompt('A short transcript.', 'general_public');
+    const p = contextCompressionPrompt(BUILTIN_AI_CONTEXT, 'A short transcript.', 'general_public');
     expect(p).toContain(line(8, 9));
     expect(p).not.toContain(line(9, 10));
-    expect(contextCompressionPrompt('A short transcript.')).toContain(line(8, 9));
-    expect(contextCompressionPrompt('A short transcript.', 'policymakers')).toContain(line(10, 11));
+    expect(contextCompressionPrompt(BUILTIN_AI_CONTEXT, 'A short transcript.')).toContain(line(8, 9));
+    expect(contextCompressionPrompt(BUILTIN_AI_CONTEXT, 'A short transcript.', 'policymakers')).toContain(line(10, 11));
   });
 });
 

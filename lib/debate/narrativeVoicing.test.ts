@@ -91,7 +91,7 @@ describe('formatting', () => {
   });
 
   it('voicing prompt carries topic, every camp label and the no-judgment rule', () => {
-    const prompt = narrativeVoicingPrompt('Should frontier training runs be licensed?', [
+    const prompt = narrativeVoicingPrompt(BUILTIN_AI_CONTEXT, 'Should frontier training runs be licensed?', [
       { pov: 'safetyist', label: 'Safetyist', context: 'SAF CONTEXT' },
       { pov: 'skeptic', label: 'Skeptic', context: 'SKP CONTEXT' },
     ]);

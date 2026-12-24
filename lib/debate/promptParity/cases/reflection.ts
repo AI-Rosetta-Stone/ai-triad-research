@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1952: parity cases for prompts/reflection.ts (see ../harness.ts, ../registry.ts).
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import type { CaseMap } from '../harness.js';
 import type { DebateAudience } from '../../types.js';
 import { consensusSituationPrompt, crossCuttingNodePrompt, dolceComplianceRetryPrompt, midDebateGapPrompt, reflectionPrompt } from '../../prompts/reflection.js';
@@ -33,30 +34,30 @@ const PROPOSALS = [
 ];
 
 const reflect = (camp: typeof CAMPS[number], extra: unknown[] = []) => (reflectionPrompt as (...a: unknown[]) => string)(
-  LABELS[camp], camp, PERSONALITIES[camp], TOPIC, NODES, TRANSCRIPT, ...extra);
+  BUILTIN_AI_CONTEXT, LABELS[camp], camp, PERSONALITIES[camp], TOPIC, NODES, TRANSCRIPT, ...extra);
 
 export const cases: CaseMap = {
-  'reflection.midDebateGapPrompt@plain': () => midDebateGapPrompt(TOPIC, TRANSCRIPT, 'Accelerationist: 12 nodes. Safetyist: 11 nodes. Skeptic: 10 nodes.', ['Licensing slows open research.', 'Compute thresholds age badly.']),
-  'reflection.midDebateGapPrompt@focus': () => midDebateGapPrompt(TOPIC, TRANSCRIPT, 'Accelerationist: 12 nodes.', ['Licensing slows open research.'], [{ id: 'saf-beliefs-004', label: 'Deployment Audits', description: 'Audits before release catch failure modes. Excludes: post-hoc review.' }]),
-  'reflection.crossCuttingNodePrompt': () => crossCuttingNodePrompt([{ point: 'Independent audits help.', povers: ['safetyist', 'skeptic'] }, { point: 'A fast licence path is acceptable.', povers: ['accelerationist', 'safetyist'] }], ['Frontier Licensing', 'Open Weights'], TOPIC),
+  'reflection.midDebateGapPrompt@plain': () => midDebateGapPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, 'Accelerationist: 12 nodes. Safetyist: 11 nodes. Skeptic: 10 nodes.', ['Licensing slows open research.', 'Compute thresholds age badly.']),
+  'reflection.midDebateGapPrompt@focus': () => midDebateGapPrompt(BUILTIN_AI_CONTEXT, TOPIC, TRANSCRIPT, 'Accelerationist: 12 nodes.', ['Licensing slows open research.'], [{ id: 'saf-beliefs-004', label: 'Deployment Audits', description: 'Audits before release catch failure modes. Excludes: post-hoc review.' }]),
+  'reflection.crossCuttingNodePrompt': () => crossCuttingNodePrompt(BUILTIN_AI_CONTEXT, [{ point: 'Independent audits help.', povers: ['safetyist', 'skeptic'] }, { point: 'A fast licence path is acceptable.', povers: ['accelerationist', 'safetyist'] }], ['Frontier Licensing', 'Open Weights'], TOPIC),
   ...Object.fromEntries(CAMPS.map(c => [`reflection.reflectionPrompt@${c}`, () => (reflectionPrompt as (...a: unknown[]) => string)(
-    LABELS[c], c, PERSONALITIES[c], TOPIC, NODES, TRANSCRIPT, undefined, undefined, undefined, undefined, undefined, undefined, soulOf(c))])),
+    BUILTIN_AI_CONTEXT, LABELS[c], c, PERSONALITIES[c], TOPIC, NODES, TRANSCRIPT, undefined, undefined, undefined, undefined, undefined, undefined, soulOf(c))])),
   'reflection.reflectionPrompt@context': () => reflect('accelerationist', [ARGS, COMMITMENTS, CONVERGENCE, 'policymakers', PRIOR, UNENGAGED, soulOf('accelerationist')]),
   'reflection.reflectionPrompt@engagement': () => (reflectionPrompt as (...a: unknown[]) => string)(
-    LABELS.accelerationist, 'accelerationist', PERSONALITIES.accelerationist, TOPIC, ENGAGED_NODES, TRANSCRIPT, undefined, undefined, undefined, undefined, undefined, undefined, soulOf('accelerationist')),
+    BUILTIN_AI_CONTEXT, LABELS.accelerationist, 'accelerationist', PERSONALITIES.accelerationist, TOPIC, ENGAGED_NODES, TRANSCRIPT, undefined, undefined, undefined, undefined, undefined, undefined, soulOf('accelerationist')),
   'reflection.reflectionPrompt@tagged-seat': () => (reflectionPrompt as (...a: unknown[]) => string)(
-    LABELS.skeptic, 'skeptic', PERSONALITIES.skeptic, TOPIC, TAGGED_NODES, TRANSCRIPT, undefined, undefined, undefined, undefined, undefined, undefined, soulOf('skeptic'), 'critical', TAG_LABELS),
+    BUILTIN_AI_CONTEXT, LABELS.skeptic, 'skeptic', PERSONALITIES.skeptic, TOPIC, TAGGED_NODES, TRANSCRIPT, undefined, undefined, undefined, undefined, undefined, undefined, soulOf('skeptic'), 'critical', TAG_LABELS),
   'reflection.reflectionPrompt@untagged-seat': () => (reflectionPrompt as (...a: unknown[]) => string)(
-    LABELS.skeptic, 'skeptic', PERSONALITIES.skeptic, TOPIC, TAGGED_NODES, TRANSCRIPT, undefined, undefined, undefined, undefined, undefined, undefined, soulOf('skeptic'), null, TAG_LABELS),
+    BUILTIN_AI_CONTEXT, LABELS.skeptic, 'skeptic', PERSONALITIES.skeptic, TOPIC, TAGGED_NODES, TRANSCRIPT, undefined, undefined, undefined, undefined, undefined, undefined, soulOf('skeptic'), null, TAG_LABELS),
   'reflection.reflectionPrompt@pack-domain': () => (reflectionPrompt as (...a: unknown[]) => string)(
-    LABELS.skeptic, 'skeptic', PERSONALITIES.skeptic, TOPIC, NODES, TRANSCRIPT, undefined, undefined, undefined, undefined, undefined, undefined, soulOf('skeptic'), null, undefined, 'tidal-energy policy and coastal resilience'),
+    BUILTIN_AI_CONTEXT, LABELS.skeptic, 'skeptic', PERSONALITIES.skeptic, TOPIC, NODES, TRANSCRIPT, undefined, undefined, undefined, undefined, undefined, undefined, soulOf('skeptic'), null, undefined, 'tidal-energy policy and coastal resilience'),
   ...Object.fromEntries(AUDIENCES.map(a => [`reflection.reflectionPrompt@accelerationist-${a}`, () => (reflectionPrompt as (...x: unknown[]) => string)(
-    LABELS.accelerationist, 'accelerationist', PERSONALITIES.accelerationist, TOPIC, NODES, TRANSCRIPT, undefined, undefined, undefined, a, undefined, undefined, soulOf('accelerationist'))])),
+    BUILTIN_AI_CONTEXT, LABELS.accelerationist, 'accelerationist', PERSONALITIES.accelerationist, TOPIC, NODES, TRANSCRIPT, undefined, undefined, undefined, a, undefined, undefined, soulOf('accelerationist'))])),
   'reflection.consensusSituationPrompt': () => consensusSituationPrompt(PROPOSALS, { 'accelerationist|safetyist': 0.74 }, 'debate-0001'),
-  'reflection.dolceComplianceRetryPrompt@first': () => dolceComplianceRetryPrompt(
+  'reflection.dolceComplianceRetryPrompt@first': () => dolceComplianceRetryPrompt(BUILTIN_AI_CONTEXT, 
     { edit_type: 'revise', node_id: 'acc-beliefs-001', category: 'Beliefs', proposed_label: 'Rapid Innovation', proposed_description: 'Progress compounds under open development.', rationale: 'The debate showed it.', confidence: 'high', evidence_entries: ['e3'] },
     [{ rule: 'no-self-reference', severity: 'error', message: 'The description refers to the debate.' }], 1),
-  'reflection.dolceComplianceRetryPrompt@second-no-optional': () => dolceComplianceRetryPrompt(
+  'reflection.dolceComplianceRetryPrompt@second-no-optional': () => dolceComplianceRetryPrompt(BUILTIN_AI_CONTEXT, 
     { edit_type: 'add', node_id: null, category: 'Desires', proposed_label: 'Fast Licence Path', proposed_description: 'A licence that clears in 30 days.', rationale: 'Speed answers the slowdown worry.' },
     [{ rule: 'label-length', severity: 'warn', message: 'The label is too long.' }, { rule: 'no-self-reference', severity: 'error', message: 'The description refers to the debate.' }], 2),
 };

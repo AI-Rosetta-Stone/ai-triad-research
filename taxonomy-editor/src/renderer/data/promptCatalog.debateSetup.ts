@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/2370: 'debate-setup' group catalog entries, moved verbatim out of promptCatalog.ts (split by PromptGroup).
+import { CATALOG_CAMPS } from './promptCatalog.camps';
 import { clarificationPrompt, concludingPrompt, documentClarificationPrompt, situationClarificationPrompt, userSeedClaimsPrompt } from '../prompts/debate';
 import { decomposeResolutionPrompt } from '@lib/debate/prompts';
 import { critiqueTopicPrompt } from '@lib/debate/topicCritique';
@@ -37,7 +38,7 @@ export const DEBATE_SETUP_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     title: 'Debate: Document Clarification',
     description: 'Generates clarifying questions for a debate grounded in a specific document or URL.',
     source: 'lib/debate/prompts.ts',
-    template: documentClarificationPrompt('{topic}', '{source_content}'),
+    template: documentClarificationPrompt(CATALOG_CAMPS, '{topic}', '{source_content}'),
     group: 'debate-setup',
     purpose: 'Fires at the start of a document-grounded debate. Identifies the document\'s most debatable claims and generates targeted questions to help the user focus the debate on specific tensions.',
     phase: 'clarification',

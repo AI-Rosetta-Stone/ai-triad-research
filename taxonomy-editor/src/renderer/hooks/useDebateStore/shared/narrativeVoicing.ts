@@ -68,7 +68,7 @@ export async function runNarrativeVoicing(get: Get, set: Set, addTranscriptEntry
       const ctx = await getRelevantTaxonomyContext(info.pov, debate.topic.final, '');
       materials.push({ pov: info.pov, label: info.label, context: truncateNarrativeMaterial(formatTaxonomyContext(ctx, info.pov)) });
     }
-    const prompt = narrativeVoicingPrompt(debate.topic.final, materials, debate.topic.background || undefined);
+    const prompt = narrativeVoicingPrompt(storeTopic(), debate.topic.final, materials, debate.topic.background || undefined, storeTopic().domainPhrase);
     const { text } = await generateTextWithProgress(prompt, moderatorModel, 'Moderator is voicing each camp\'s story', set);
     const narratives = parseNarrativeVoicing(text, povers);
     if (!narratives) { // parseNarrativeVoicing already logged the WARN

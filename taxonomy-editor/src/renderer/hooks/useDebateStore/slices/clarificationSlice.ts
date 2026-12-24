@@ -85,7 +85,7 @@ async function extractTopicScope(get: () => DebateStore, set: (partial: any) => 
     if (!activeDebate.topic.scope) {
       try {
         set({ debateActivity: 'Extracting topic scope...' });
-        const scopePrompt = topicScopeExtractionPrompt(topic);
+        const scopePrompt = topicScopeExtractionPrompt(storeTopic(), topic);
         const { text: scopeText } = await debateGenerateText('clarification scope', scopePrompt, model);
         const scopeParsed = parseAIJson<Record<string, unknown>>(scopeText);
         if (scopeParsed && typeof scopeParsed === 'object') await applyExtractedTopicScope(get, set, activeDebate, scopeParsed, topic);

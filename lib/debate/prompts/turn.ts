@@ -164,7 +164,7 @@ ${otherDebaters(label, opponents.camps, opponents.souls)}
 ${getReadingLevel(audience)}
 ${getDetailInstruction(audience)}
 
-${allInstructions()}
+${allInstructions(opponents.camps)}
 
 ${taxonomyContext}
 ${priorBlock}
@@ -244,7 +244,7 @@ ${otherDebaters(label, opponents.camps, opponents.souls)}
 ${getReadingLevel(audience)}
 ${getDetailInstruction(audience)}
 
-${allInstructions()}
+${allInstructions(opponents.camps)}
 
 ${taxonomyContext}
 ${lineageBlock}
@@ -581,7 +581,7 @@ ${otherDebaters(label, opponents.camps, opponents.souls)}
 ${getReadingLevel(audience)}
 ${getDetailInstruction(audience)}
 ${formatDoctrinalBoundaries(pov, soul!)}
-${allInstructions(phase)}
+${allInstructions(opponents.camps, phase)}
 
 ${taxonomyContext}
 

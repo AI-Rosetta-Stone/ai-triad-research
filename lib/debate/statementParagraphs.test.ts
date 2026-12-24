@@ -136,7 +136,7 @@ describe('no statement-writing prompt keeps the old always-3-to-5 rule (Quality 
   it('allInstructions carries the reference to the PARAGRAPHS rules and not the old MUST', async () => {
     const { allInstructions } = await import('./prompts.js');
     for (const phase of [undefined, 'argumentation', 'concluding'] as const) {
-      const text = allInstructions(phase as never);
+      const text = allInstructions(BUILTIN_AI_CONTEXT, phase as never);
       expect(text).toContain('follows the PARAGRAPHS rules');
       expect(text).not.toContain('MUST contain 3');
     }
@@ -161,7 +161,7 @@ describe('no statement-writing prompt keeps the old always-3-to-5 rule (Quality 
       draftFromSelectedClaimsPrompt({ ...stage, selectedClaims: [{ text: 'c', classification: 'STRONG', dominant_component: 'x', reason: 'r' }], avoidClaims: [] } as never),
     ];
     for (const p of prompts) {
-      const stripped = p.split(STATEMENT_PARAGRAPHS).join('').split(allInstructions(undefined)).join('');
+      const stripped = p.split(STATEMENT_PARAGRAPHS).join('').split(allInstructions(BUILTIN_AI_CONTEXT, undefined)).join('');
       expect(stripped).not.toMatch(OLD);
     }
   });

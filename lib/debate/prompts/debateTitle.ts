@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-export const DEBATE_TITLE_PROMPT_VERSION = 'debate-title-v4';
+export const DEBATE_TITLE_PROMPT_VERSION = 'debate-title-v5';
 
 /** The tags that fence the source in the prompt. A source that contains one is neutralised before it goes in (see `fenceSource`). */
 const FENCE_OPEN = '<source>';
@@ -28,7 +28,7 @@ const NEUTRAL_CLOSING = (noun: string): string => `as the ${noun}'s own subject.
  * An op-ed has a thesis, not a question (t/2567; CL's note on #7836, and two weak drafts on real op-eds: 'The OpenAI Sandbox Breach Proves AI Speed' garbled a headline, 'The Human Toll of
  * Frontier AI Regulation' reversed one). So its title keeps the article's own position and its own words; it is a shorter version of the headline, not a topic label.
  */
-const OPED_CLOSING = (noun: string): string => `as the ${noun}'s own thesis, in its own words where you can. Keep the position it takes: do not soften it, reverse it, or turn it into a neutral topic label, and do not swap its subject for another. Shorten by cutting its least important words, and keep its main noun and verb together so the phrase still makes sense. ${OPED_SUBJECT_TERM}`;
+const OPED_CLOSING = (noun: string): string => `as the ${noun}'s own thesis, in its own words where you can. Keep the position it takes: do not soften it, reverse it, or turn it into a neutral topic label, and do not swap its subject for another. Shorten by cutting its least important words, and keep its main noun and verb together so the phrase still makes sense. State what the article argues, not only the view it answers. ${OPED_SUBJECT_TERM}`;
 
 const TITLE_KIND_WORDS: Record<TitleKind, { intro: string; label: string; noun: string; rewriteNoun: string; closing: (noun: string) => string }> = {
   debate: { intro: 'You write the heading of a debate that was started from one typed question or statement.', label: 'TOPIC', noun: 'topic', rewriteNoun: 'a debate', closing: NEUTRAL_CLOSING },

@@ -53,16 +53,14 @@ describe('draftShortTitle', () => {
     ['a thrown call', undefined],
     ['a reply that is not JSON', 'not json at all'],
     ['a reply with a web address', JSON.stringify({ title: 'See https://example.org for the licensing story' })],
-  ])('%s: the text cut at the cap, provenance fallback, one WARN with the kind label', async (_n, bad) => {
+  ])('%s: an op-ed stores no short title, one WARN with the op-ed label (t/3039: never a cut)', async (_n, bad) => {
     const warn = vi.fn();
     const generate = bad === undefined ? vi.fn(async () => { throw new Error('boom'); }) : vi.fn(async () => bad);
     const out = await draftShortTitle({ kind: 'oped', text: LONG, maxChars: 50, model: 'm', generate, warn });
-    expect(out?.provenance).toBe('fallback');
-    expect(out!.title.length).toBeGreaterThan(0);
-    expect(out!.title.length).toBeLessThanOrEqual(50);
+    expect(out).toBeNull();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toBe('Op-ed title');
-    expect(String(warn.mock.calls[0][2])).toContain('article cut to');
+    expect(String(warn.mock.calls[0][2])).toContain('Storing no short title');
   });
 
   // t/2532: the op-ed cap is 80 (above the default 60). No test used a cap over 60, so edits that fall back to the default cap survived.
@@ -116,5 +114,43 @@ describe('a debate topic is unchanged by the extraction (t/2493)', () => {
     expect(topicTitlePrompt(LONG)).toContain('You write the heading of a debate that was started from one typed question or statement.');
     expect(topicTitlePrompt(LONG)).toContain('at most 55 characters for this topic');
     expect(titleRewritePrompt('x')).toContain('You shorten the heading of a debate.');
+  });
+});
+
+// t/3039 (CL t/3039#11): the recheck's failures, as fixed replies.
+describe('op-ed short titles are whole or absent (t/3039)', () => {
+  const HEADLINE = 'The Dangerous Moral Blind Spot of the Artificial Superintelligence Ban';
+  const oped = (...replies: string[]) => run({ kind: 'oped', maxChars: 48, text: `${HEADLINE}\n\nThe lede says AI and more.`, replies: replies.map(reply) });
+  const LONG_DRAFT = 'The Dangerous Ban on Artificial Superintelligence Research';
+
+  it('accepts a whole short rewrite such as "The ASI Ban" instead of cutting the draft', async () => {
+    const r = oped(LONG_DRAFT, 'The ASI Ban');
+    expect(await r.promise).toMatchObject({ title: 'The ASI Ban', provenance: 'ai-drafted' });
+  });
+
+  it.each([
+    ['still over the cap', LONG_DRAFT],
+    ['ends on a connective', 'The Dangerous Moral Ban on'],
+    ['too short', 'The Ban'],
+  ])('a rewrite that is %s gives no title', async (_n, rewrite) => {
+    const r = oped(LONG_DRAFT, rewrite);
+    expect(await r.promise).toBeNull();
+    expect(r.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['The Dangerous Ban on Artificial Intelligence', 'Why the AI Ban Is Dangerous', 'The A.I. Ban Is Dangerous'])(
+    'rejects %s when the headline says neither', async (title) => {
+      const r = oped(title);
+      expect(await r.promise).toBeNull();
+      expect(String(r.warn.mock.calls[0][1])).toContain('the headline does not');
+    });
+
+  it('accepts AI in the title when the headline says it', async () => {
+    const r = run({ kind: 'oped', maxChars: 48, text: 'Stop Calling AI Bad Software. It is Our Fastest Route to Abundance.\n\nLede.', replies: [reply('AI Is Our Fastest Route to Abundance')] });
+    expect(await r.promise).toMatchObject({ title: 'AI Is Our Fastest Route to Abundance' });
+  });
+
+  it('asks the draft to state what the article argues', () => {
+    expect(topicTitlePrompt('x', 'oped', 48)).toContain('State what the article argues, not only the view it answers.');
   });
 });

@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { CampSlice } from '../campSlice.js';
+import { campLabel } from './shared-helpers.js';
 import type { DebatePhase } from '../types.js';
 import { DOC_TRUNCATION_LIMIT } from '../constants.js';
 
@@ -146,13 +148,17 @@ CONSTRUCTIVE EMPHASIS — in this phase, prioritize these moves from the canonic
 
 /** Assemble all instruction blocks — hard constraints first, then guidance.
  * Order matters: LLMs attend more strongly to early instructions (primacy bias). */
-export function allInstructions(phase?: DebatePhase): string {
+export function allInstructions(
+  /** The debate topic's camps (t/2754): the node-id example names one. */
+  camps: CampSlice,
+  phase?: DebatePhase,
+): string {
   const blocks = [
     MUST_CORE_BEHAVIORS,    // Hard constraints — read these first
     advanceRule(phase),     // Phase-dependent (t/2923)
     MUST_EXTENDED,          // Hard constraints — continued
     STEELMAN_INSTRUCTION,   // Hard constraint — steelman before critiquing
-    OUTPUT_FORMAT,          // Hard constraint — JSON schema (moved up from end)
+    outputFormat(camps),    // Hard constraint — JSON schema (moved up from end)
     DIALECTICAL_MOVES,      // Move vocabulary
     TAXONOMY_USAGE,         // How to use injected taxonomy context
     SHOULD_WHEN_RELEVANT,   // Soft guidance — apply when relevant
@@ -598,12 +604,12 @@ const COUNTER_TACTICS = `RECOGNIZE AND COUNTER THESE PATTERNS when opponents use
 When you detect one of these patterns, name it briefly in your statement before countering.
 Naming the tactic neutralizes it by making the rhetorical move visible to the audience.`;
 
-const OUTPUT_FORMAT = `## OUTPUT FORMAT
+const outputFormat = (camps: CampSlice): string => `## OUTPUT FORMAT
 Structure your response as the following JSON object. Every field must be present.
 
 PARAGRAPH STRUCTURE: Your "statement" follows the PARAGRAPHS rules given with your task: over about 120 words, 3–5 paragraphs separated by \\n\\n, one idea each; a shorter statement stays one paragraph.
 
-NODE-ID PROHIBITION: Node IDs are system metadata, not part of the conversation. Never surface them in your statement text — no "AN-64," no "According to taxonomy node X," no "Skeptic's AN-64 point." Instead, describe the actual argument in plain language. Use the taxonomy_refs field for attribution.
+NODE-ID PROHIBITION: Node IDs are system metadata, not part of the conversation. Never surface them in your statement text — no "AN-64," no "According to taxonomy node X," no "${campLabel(camps, 2)}'s AN-64 point." Instead, describe the actual argument in plain language. Use the taxonomy_refs field for attribution.
 
 CLAIM SKETCHING: As you write your response, identify 3-6 claims — the headline assertion
 AND the supporting sub-claims that carry your argument. For each claim, extract a near-verbatim

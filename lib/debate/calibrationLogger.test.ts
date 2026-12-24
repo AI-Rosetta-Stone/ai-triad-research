@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { describe, it, expect, vi, type Mock } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -50,19 +51,19 @@ describe('elementDecompositionPrompt', async () => {
   const { elementDecompositionPrompt } = await import('./prompts.js');
 
   it('includes the statement text', () => {
-    const result = elementDecompositionPrompt('AI will transform education');
+    const result = elementDecompositionPrompt(BUILTIN_AI_CONTEXT, 'AI will transform education');
     expect(result).toContain('AI will transform education');
   });
 
   it('includes granularity guide', () => {
-    const result = elementDecompositionPrompt('test');
+    const result = elementDecompositionPrompt(BUILTIN_AI_CONTEXT, 'test');
     expect(result).toContain('GRANULARITY GUIDE');
     expect(result).toContain('verifiable');
     expect(result).toContain('normative');
   });
 
   it('requests JSON output', () => {
-    const result = elementDecompositionPrompt('test');
+    const result = elementDecompositionPrompt(BUILTIN_AI_CONTEXT, 'test');
     expect(result).toContain('"elements"');
     expect(result).toContain('"element_type"');
   });
@@ -138,7 +139,7 @@ describe('computeExtractionCoverage', () => {
       }));
 
     // RNG always returns 0 → all entries sampled (0 < 0.20 = true)
-    await computeExtractionCoverage(session, mockGenerate, () => 0);
+    await computeExtractionCoverage(session, mockGenerate, BUILTIN_AI_CONTEXT, () => 0);
 
     const diag = session.diagnostics!.entries['e1'] as EntryDiagnostics;
     expect(diag.extraction_coverage).toBeDefined();
@@ -169,7 +170,7 @@ describe('computeExtractionCoverage', () => {
 
     const mockGenerate = vi.fn();
     // RNG always returns 0.99 → nothing sampled (0.99 >= 0.20)
-    await computeExtractionCoverage(session, mockGenerate, () => 0.99);
+    await computeExtractionCoverage(session, mockGenerate, BUILTIN_AI_CONTEXT, () => 0.99);
 
     expect(mockGenerate).not.toHaveBeenCalled();
     expect((session.diagnostics!.entries['e1'] as EntryDiagnostics).extraction_coverage).toBeUndefined();
@@ -192,7 +193,7 @@ describe('computeExtractionCoverage', () => {
     });
 
     const mockGenerate = vi.fn().mockRejectedValue(new Error('LLM error'));
-    await computeExtractionCoverage(session, mockGenerate, () => 0);
+    await computeExtractionCoverage(session, mockGenerate, BUILTIN_AI_CONTEXT, () => 0);
 
     expect((session.diagnostics!.entries['e1'] as EntryDiagnostics).extraction_coverage).toBeUndefined();
   });
@@ -211,7 +212,7 @@ describe('computeExtractionCoverage', () => {
     });
 
     const mockGenerate = vi.fn();
-    await computeExtractionCoverage(session, mockGenerate, () => 0);
+    await computeExtractionCoverage(session, mockGenerate, BUILTIN_AI_CONTEXT, () => 0);
     expect(mockGenerate).not.toHaveBeenCalled();
   });
 });

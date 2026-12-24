@@ -6,8 +6,20 @@ import { interpretationText, isBdiInterpretation } from '../taxonomyTypes.js';
 import type { RawInterpretation } from '../taxonomyTypes.js';
 import { stripExcludes } from '../helpers.js';
 import { DOC_TRUNCATION_LIMIT } from '../constants.js';
-import { getSynthesisReadingLevel } from './shared-helpers.js';
+import { getSynthesisReadingLevel, campKey, campLabel, exampleNodeId, joinList, campCountWord, allCampsPhrase } from './shared-helpers.js';
 import { truncationNotice } from './shared-instructions.js';
+import { isBuiltinTopic } from '../seatInfo.js';
+import type { CampSlice } from '../campSlice.js';
+
+/** Two of the topic's camp keys for a JSON example; a one-camp topic repeats its camp. */
+function exampleCamps(camps: CampSlice): [string, string] {
+  return [camps.campKeys[0], camps.campKeys[1] ?? camps.campKeys[0]];
+}
+
+/** The AI topic names how each camp's rhetoric sounds; no other topic has such a list yet. */
+function rhetoricExamples(camps: CampSlice): string {
+  return isBuiltinTopic(camps) ? ' (accelerationist urgency framing, safetyist catastrophism, skeptic dismissiveness)' : '';
+}
 
 /**
  * t/1895: every text field of the evaluation is shown to readers, in the tiles, the rows, the Brief export and community debates. A model that was
@@ -31,6 +43,8 @@ Only do this for a name that has no meaning outside this debate. Do NOT explain 
 
 /** Phase 1: Extract core synthesis — agreement, disagreement, cruxes, unresolved questions */
 export function synthExtractPrompt(
+  /** The debate topic's camps (t/2754): the JSON examples name its camp keys. */
+  camps: CampSlice,
   topic: string,
   transcript: string,
   audience?: DebateAudience,
@@ -41,6 +55,7 @@ export function synthExtractPrompt(
   /** t/2332: the debate's evidence base block (synthesisEvidenceBase.ts formatSynthesisEvidenceBlock), or '' / absent: the prompt is then byte for byte unchanged. */
   evidenceBlock?: string,
 ): string {
+  const [first, second] = exampleCamps(camps);
   const evidenceSection = evidenceBlock ? `
 ${evidenceBlock}
 ` : '';
@@ -48,8 +63,8 @@ ${evidenceBlock}
     ? `\nSTATEMENT IDS: each transcript entry starts with its statement id in brackets, e.g. [S12]. For every position in areas_of_disagreement, set "entry_id" to the id of ONE statement by THAT debater where they state this stance, written as "S12" (no brackets). Use only an id shown in the transcript, from an entry spoken by that same debater. If no single statement by that debater states it, omit "entry_id" for that position. Never guess an id.\n`
     : '';
   const positionsSchema = statementIds
-    ? `[{"pover": "accelerationist", "stance": "...", "entry_id": "S4"}, {"pover": "safetyist", "stance": "...", "entry_id": "S7"}]`
-    : `[{"pover": "accelerationist", "stance": "..."}, {"pover": "safetyist", "stance": "..."}]`;
+    ? `[{"pover": "${first}", "stance": "...", "entry_id": "S4"}, {"pover": "${second}", "stance": "...", "entry_id": "S7"}]`
+    : `[{"pover": "${first}", "stance": "..."}, {"pover": "${second}", "stance": "..."}]`;
   const cruxBlock = cruxResolutionContext
     ? `\n=== CRUX RESOLUTION STATUS (from argument network analysis) ===\n${cruxResolutionContext}\nUse this to accurately classify crux resolution_status:\n- "resolved": the crux was engaged and settled (evidence or argument converged).\n- "irreducible": the crux was identified AND shown permanently unresolvable (e.g. a values clash that cannot be adjudicated by evidence).\n- "active": the crux is under productive live examination.\n- "undecided": the debate terminated without establishing whether the crux is resolvable — either the crux was never surfaced as an explicit point of disagreement, or the iteration cap was reached before sufficient evidence accumulated. Use ONLY when the crux was NOT adjudicated by both sides; if both debaters engaged the crux proposition, choose resolved/irreducible/active instead. (This convergence-layer "undecided" is distinct from the preference-layer "undecidable", which means two claims' strength cannot be ordered.)\n`
     : '';
@@ -85,7 +100,7 @@ ${SELF_CONTAINED_NAMES_RULE}
 === NEUTRALIZATION PASS ===
 After completing your analysis, review every free-text field before writing the final JSON:
 - PRESERVE: all substantive claims, factual content, and structural relationships (agreement/disagreement classifications, crux logic)
-- NEUTRALIZE: stance-loaded vocabulary (e.g., "reckless," "visionary"), camp-specific rhetorical moves (accelerationist urgency framing, safetyist catastrophism, skeptic dismissiveness), and emotional register tied to one position
+- NEUTRALIZE: stance-loaded vocabulary (e.g., "reckless," "visionary"), camp-specific rhetorical moves${rhetoricExamples(camps)}, and emotional register tied to one position
 - "point" and "question" fields must read as neutral descriptions of the issue, not as advocacy for either side
 - Attributed fields ("stance", "if_yes", "if_no") may retain position-specific language since they describe which debater must concede, but strip emotional amplification (e.g., "argues X is dangerous" → "argues X poses risks")
 
@@ -95,7 +110,7 @@ LINKS: for each crux and each unresolved question, set "disagreement_ref" to the
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
-  "areas_of_agreement": [{"point": "...", "povers": ["accelerationist", "safetyist"], "answers_question": false, "converged": false, "conceded_by": null, "original_disagreement": null}],
+  "areas_of_agreement": [{"point": "...", "povers": ["${first}", "${second}"], "answers_question": false, "converged": false, "conceded_by": null, "original_disagreement": null}],
   "areas_of_disagreement": [{"point": "...", "decisive": false, "type": "EMPIRICAL or VALUES or DEFINITIONAL", "bdi_layer": "belief or desire or intention", "resolvability": "resolvable_by_evidence or negotiable_via_tradeoffs or requires_term_clarification", "positions": ${positionsSchema}}],
   "cruxes": [
     {"question": "the factual or value question that would change minds", "decisive": false, "if_yes": "which debater's position weakens — who must concede or revise, and what they must give up", "if_no": "which debater's position weakens — who must concede or revise, and what they must give up", "type": "EMPIRICAL or VALUES", "counterfactual_type": "interventional, backtracking, normative, or none if the crux is not counterfactual in form", "resolution_status": "resolved or irreducible or active or undecided", "resolution_evidence": "what resolved it, if applicable", "disagreement_ref": null}
@@ -106,18 +121,21 @@ Respond ONLY with a JSON object (no markdown, no code fences):
 
 /** Phase 2: Build argument map + taxonomy coverage from transcript and Phase 1 disagreements */
 export function synthMapPrompt(
+  /** The debate topic's camps (t/2754): the JSON examples name its camp keys. */
+  camps: CampSlice,
   topic: string,
   transcript: string,
   disagreements: string,
   hasSourceDocument: boolean = false,
   audience?: DebateAudience,
 ): string {
+  const [first, second] = exampleCamps(camps);
   const documentAnalysis = hasSourceDocument ? `
 7. Document vs. debater claims: Separate the claims that originate from the source document from arguments the debaters constructed independently.` : '';
 
   const documentSchema = hasSourceDocument ? `,
   "document_claims": [
-    {"claim": "what the document asserts", "accepted_by": ["accelerationist"], "challenged_by": ["safetyist"], "challenge_basis": "brief summary"}
+    {"claim": "what the document asserts", "accepted_by": ["${first}"], "challenged_by": ["${second}"], "challenge_basis": "brief summary"}
   ]` : '';
 
   return `You are a debate analyst. Build an argument map from this structured debate.
@@ -166,28 +184,31 @@ CRITICAL: The argument_map array below is the primary output. It MUST contain at
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "argument_map": [
-    {"claim_id": "C1", "claim": "near-verbatim from transcript", "claimant": "accelerationist", "type": "empirical or normative or definitional", "supported_by": [{"claim_id": "C3", "scheme": "argument_from_evidence", "warrant": "1 sentence: WHY C3 supports C1"}], "attacked_by": [
-      {"claim_id": "C2", "claim": "the attacking claim text", "claimant": "safetyist", "attack_type": "rebut or undercut or undermine", "scheme": "COUNTEREXAMPLE or DISTINGUISH or REDUCE or REFRAME or CONCEDE or ESCALATE", "argumentation_scheme": "ARGUMENT_FROM_EVIDENCE or ARGUMENT_FROM_ANALOGY or PRACTICAL_REASONING etc", "critical_question_addressed": 2}
+    {"claim_id": "C1", "claim": "near-verbatim from transcript", "claimant": "${first}", "type": "empirical or normative or definitional", "supported_by": [{"claim_id": "C3", "scheme": "argument_from_evidence", "warrant": "1 sentence: WHY C3 supports C1"}], "attacked_by": [
+      {"claim_id": "C2", "claim": "the attacking claim text", "claimant": "${second}", "attack_type": "rebut or undercut or undermine", "scheme": "COUNTEREXAMPLE or DISTINGUISH or REDUCE or REFRAME or CONCEDE or ESCALATE", "argumentation_scheme": "ARGUMENT_FROM_EVIDENCE or ARGUMENT_FROM_ANALOGY or PRACTICAL_REASONING etc", "critical_question_addressed": 2}
     ]}
   ],
   "taxonomy_coverage": [{"node_id": "<a real node_id from transcript context>", "how_used": "brief description"}],
   "taxonomy_proposals": [
-    {"label": "Mitigating Workforce Displacement Risk", "description": "A Desire within safetyist discourse that [differentia].\nEncompasses: [concrete sub-themes].\nExcludes: [neighboring concepts].", "pov": "accelerationist or safetyist or skeptic or situations", "category": "Beliefs or Desires or Intentions", "rationale": "why this debate surfaced a gap", "source_claims": ["C1", "C3"]}
+    {"label": "Mitigating Workforce Displacement Risk", "description": "A Desire within ${second} discourse that [differentia].\nEncompasses: [concrete sub-themes].\nExcludes: [neighboring concepts].", "pov": "${joinList(camps.campKeys, ' or ')} or situations", "category": "Beliefs or Desires or Intentions", "rationale": "why this debate surfaced a gap", "source_claims": ["C1", "C3"]}
   ],
   "taxonomy_modifications": [
-    {"node_id": "acc-desires-001", "modification_type": "refine_description or add_nuance or recategorize or split", "suggested_change": "what to change", "rationale": "what the debate revealed", "source_claims": ["C2"]}
+    {"node_id": "${exampleNodeId(camps, 0, 'desires-001')}", "modification_type": "refine_description or add_nuance or recategorize or split", "suggested_change": "what to change", "rationale": "what the debate revealed", "source_claims": ["C2"]}
   ]${documentSchema}
 }`;
 }
 
 /** Phase 3: Evaluate preferences + policy implications from argument map and disagreements */
 export function synthEvaluatePrompt(
+  /** The debate topic's camps (t/2754): the JSON examples name its camp keys. */
+  camps: CampSlice,
   topic: string,
   disagreements: string,
   argumentMap: string,
   policyContext: string = '',
   audience?: DebateAudience,
 ): string {
+  const [first, second] = exampleCamps(camps);
   return `You are a debate analyst. Evaluate which arguments are stronger and identify policy implications.
 ${getSynthesisReadingLevel(audience)}
 
@@ -232,32 +253,35 @@ Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "topic_resolution": {
     "restated_question": "<the debate's original question, one crisp sentence>",
-    "where_it_landed": "<2-4 sentences: directly answer the question across the three perspectives — what each concluded, where they converged, where they remain split. NOT a rehash of the agreement/disagreement lists.>",
+    "where_it_landed": "<2-4 sentences: directly answer the question across the ${campCountWord(camps)} perspectives — what each concluded, where they converged, where they remain split. NOT a rehash of the agreement/disagreement lists.>",
     "what_would_resolve_it": "<the single most decisive crux whose resolution would most change positions>"
   },
   "preferences": [
     {"conflict": "description of disagreement", "disagreement_id": "the id of the disagreement above this evaluates, copied exactly (e.g. d1)", "claim_ids": ["C1", "C2"], "prevails": "C2 or undecidable", "criterion": "empirical_evidence or logical_validity or source_authority or specificity or scope", "rationale": "2-3 sentences explaining why", "what_would_change_this": "what evidence would flip the verdict"}
   ],
   "policy_implications": [
-    {"disagreement": "the policy-relevant disagreement", ${policyContext ? '"policy_refs": ["pol-NNN"], ' : ''}"positions": [{"pover": "accelerationist", "stance": "supports/opposes/modifies and why"}], "implication": "how this affects what policy should be adopted"}
+    {"disagreement": "the policy-relevant disagreement", ${policyContext ? '"policy_refs": ["pol-NNN"], ' : ''}"positions": [{"pover": "${first}", "stance": "supports/opposes/modifies and why"}], "implication": "how this affects what policy should be adopted"}
   ]
 }`;
 }
 
 /** @deprecated Use multi-phase synthesis (synthExtractPrompt + synthMapPrompt + synthEvaluatePrompt). Kept for backward compatibility. */
 export function debateSynthesisPrompt(
+  /** The debate topic's camps (t/2754): the JSON examples name its camp keys. */
+  camps: CampSlice,
   topic: string,
   transcript: string,
   hasSourceDocument: boolean = false,
   policyContext: string = '',
   audience?: DebateAudience,
 ): string {
+  const [first, second] = exampleCamps(camps);
   const documentAnalysis = hasSourceDocument ? `
 7. Document vs. debater claims: Separate the claims that originate from the source document from arguments the debaters constructed independently. For each document claim that was contested, note which debaters accepted it and which challenged it.` : '';
 
   const documentSchema = hasSourceDocument ? `,
   "document_claims": [
-    {"claim": "what the document asserts", "accepted_by": ["accelerationist"], "challenged_by": ["safetyist"], "challenge_basis": "brief summary of why it was challenged"}
+    {"claim": "what the document asserts", "accepted_by": ["${first}"], "challenged_by": ["${second}"], "challenge_basis": "brief summary of why it was challenged"}
   ]` : '';
 
   return `You are a debate analyst. Analyze this structured debate and produce a synthesis.
@@ -329,28 +353,30 @@ ORDER: list areas_of_agreement, areas_of_disagreement and cruxes by importance t
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
-  "areas_of_agreement": [{"point": "...", "povers": ["accelerationist", "safetyist"], "answers_question": false, "converged": false, "conceded_by": null, "original_disagreement": null}],
-  "areas_of_disagreement": [{"point": "...", "decisive": false, "type": "EMPIRICAL or VALUES or DEFINITIONAL", "bdi_layer": "belief or desire or intention", "resolvability": "resolvable_by_evidence or negotiable_via_tradeoffs or requires_term_clarification", "positions": [{"pover": "accelerationist", "stance": "..."}, {"pover": "safetyist", "stance": "..."}]}],
+  "areas_of_agreement": [{"point": "...", "povers": ["${first}", "${second}"], "answers_question": false, "converged": false, "conceded_by": null, "original_disagreement": null}],
+  "areas_of_disagreement": [{"point": "...", "decisive": false, "type": "EMPIRICAL or VALUES or DEFINITIONAL", "bdi_layer": "belief or desire or intention", "resolvability": "resolvable_by_evidence or negotiable_via_tradeoffs or requires_term_clarification", "positions": [{"pover": "${first}", "stance": "..."}, {"pover": "${second}", "stance": "..."}]}],
   "cruxes": [
     {"question": "the factual or value question that would change minds", "decisive": false, "if_yes": "which debater's position weakens — who must concede or revise, and what they must give up", "if_no": "which debater's position weakens — who must concede or revise, and what they must give up", "type": "EMPIRICAL or VALUES", "counterfactual_type": "interventional, backtracking, normative, or none if the crux is not counterfactual in form"}
   ],
   "unresolved_questions": ["..."],
   "taxonomy_coverage": [{"node_id": "<a real node_id from transcript context>", "how_used": "brief description"}],
   "argument_map": [
-    {"claim_id": "C1", "claim": "near-verbatim from transcript", "claimant": "accelerationist", "type": "empirical or normative or definitional", "supported_by": [{"claim_id": "C3", "scheme": "argument_from_evidence or argument_from_analogy or argument_from_authority or argument_from_consequences or causal_argument or practical_reasoning", "warrant": "1 sentence: WHY C3 supports C1"}], "attacked_by": [
-      {"claim_id": "C2", "claim": "the attacking claim text", "claimant": "safetyist", "attack_type": "rebut or undercut or undermine", "scheme": "COUNTEREXAMPLE or DISTINGUISH or REDUCE or REFRAME or CONCEDE or ESCALATE", "argumentation_scheme": "ARGUMENT_FROM_EVIDENCE or ARGUMENT_FROM_ANALOGY or PRACTICAL_REASONING etc", "critical_question_addressed": 2}
+    {"claim_id": "C1", "claim": "near-verbatim from transcript", "claimant": "${first}", "type": "empirical or normative or definitional", "supported_by": [{"claim_id": "C3", "scheme": "argument_from_evidence or argument_from_analogy or argument_from_authority or argument_from_consequences or causal_argument or practical_reasoning", "warrant": "1 sentence: WHY C3 supports C1"}], "attacked_by": [
+      {"claim_id": "C2", "claim": "the attacking claim text", "claimant": "${second}", "attack_type": "rebut or undercut or undermine", "scheme": "COUNTEREXAMPLE or DISTINGUISH or REDUCE or REFRAME or CONCEDE or ESCALATE", "argumentation_scheme": "ARGUMENT_FROM_EVIDENCE or ARGUMENT_FROM_ANALOGY or PRACTICAL_REASONING etc", "critical_question_addressed": 2}
     ]}
   ],
   "preferences": [
     {"conflict": "description of the disagreement", "claim_ids": ["C1", "C2"], "prevails": "C2 or undecidable", "criterion": "empirical_evidence or logical_validity or source_authority or specificity or scope", "rationale": "2-3 sentences explaining why", "what_would_change_this": "what evidence would flip the verdict"}
   ],
   "policy_implications": [
-    {"disagreement": "the policy-relevant disagreement", ${policyContext ? '"policy_refs": ["pol-NNN"], ' : ''}"positions": [{"pover": "accelerationist", "stance": "supports/opposes/modifies and why"}], "implication": "how this disagreement affects what policy should be adopted"}
+    {"disagreement": "the policy-relevant disagreement", ${policyContext ? '"policy_refs": ["pol-NNN"], ' : ''}"positions": [{"pover": "${first}", "stance": "supports/opposes/modifies and why"}], "implication": "how this disagreement affects what policy should be adopted"}
   ]${documentSchema}
 }`;
 }
 
 export function probingQuestionsPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
   topic: string,
   transcript: string,
   unreferencedNodes: string[],
@@ -400,7 +426,7 @@ ${unreferencedBlock}${uncoveredBlock}
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "questions": [
-    {"text": "the probing question", "targets": ["accelerationist", "safetyist"], "threatens": "which position this most challenges and why", "type": "EMPIRICAL or VALUES or DEFINITIONAL"}
+    {"text": "the probing question", "targets": ["${campKey(camps, 0)}", "${campKey(camps, 1)}"], "threatens": "which position this most challenges and why", "type": "EMPIRICAL or VALUES or DEFINITIONAL"}
   ]
 }`;
 }
@@ -508,13 +534,15 @@ The "points" array should contain 1-4 discrete, specific findings from your anal
 }
 
 export function contextCompressionPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
   entries: string,
   audience?: DebateAudience,
 ): string {
   return `Summarize the following debate segment concisely.
 ${getSynthesisReadingLevel(audience)}
 Preserve:
-- Key arguments and who made them (Accelerationist, Safetyist, Skeptic, Moderator)
+- Key arguments and who made them (${camps.camps.map(c => c.label).join(', ')}, Moderator)
 - Points of agreement and disagreement, including whether disagreements are empirical, values-based, or definitional
 - Any concessions, steelmans, or dialectical moves made
 - Any factual claims or evidence cited
@@ -535,7 +563,8 @@ export interface SituationDebateInput {
   id: string;
   label: string;
   description: string;
-  interpretations: { accelerationist: RawInterpretation; safetyist: RawInterpretation; skeptic: RawInterpretation };
+  /** One reading per camp of the debate topic, by camp key (t/2754). */
+  interpretations: Readonly<Record<string, RawInterpretation>>;
   disagreementType?: 'definitional' | 'interpretive' | 'structural';
   interpretationDivergence?: number;
   assumes?: string[];
@@ -548,7 +577,8 @@ export interface SituationDebateInput {
 export interface SituationTopicSynthesisInput {
   label: string;
   description: string;
-  interpretations: { accelerationist: RawInterpretation; safetyist: RawInterpretation; skeptic: RawInterpretation };
+  /** One reading per camp of the debate topic, by camp key (t/2754). */
+  interpretations: Readonly<Record<string, RawInterpretation>>;
   disagreementType?: 'definitional' | 'interpretive' | 'structural';
   assumes?: string[];
   conflictSummaries?: string[];
@@ -557,7 +587,8 @@ export interface SituationTopicSynthesisInput {
 export interface SituationTopicSynthesisResult {
   proposition: string;
   framing_rationale?: string;
-  cruxes?: { question: string; type: 'empirical' | 'normative' | 'definitional'; accelerationist: string; safetyist: string; skeptic: string }[];
+  /** Each crux also carries one stance per camp, keyed by camp key. */
+  cruxes?: { question: string; type: 'empirical' | 'normative' | 'definitional'; [campKey: string]: string }[];
 }
 
 /**
@@ -566,6 +597,8 @@ export interface SituationTopicSynthesisResult {
  * POVs genuinely split on, plus the cruxes that make the split real.
  */
 export function situationTopicSynthesisPrompt(
+  /** The debate topic's camps (t/2754): the sides, their readings and the crux stances. */
+  camps: CampSlice,
   cc: SituationTopicSynthesisInput,
   audience?: DebateAudience,
 ): string {
@@ -579,27 +612,27 @@ export function situationTopicSynthesisPrompt(
     structural: 'The core split is STRUCTURAL — the camps disagree about the underlying causal mechanism. Frame a resolution about that mechanism.',
   }[cc.disagreementType ?? 'interpretive'];
 
-  return `You are a neutral debate architect. Turn the situation below into ONE sharply contestable resolution for a three-way debate between an Accelerationist, a Safetyist, and a Skeptic.
+  const sides = camps.camps.map(c => `${/^[aeiou]/i.test(c.label) ? 'an' : 'a'} ${c.label}`);
+  const sideList = joinList(sides, ', ', ', and ');
+  const readings = camps.camps.map(c => `${c.label}:\n  ${bdi(cc.interpretations[c.key])}`).join('\n');
+  const stances = camps.campKeys.map(k => `"${k}": "..."`).join(', ');
+
+  return `You are a neutral debate architect. Turn the situation below into ONE sharply contestable resolution for a ${campCountWord(camps)}-way debate between ${sideList}.
 ${getSynthesisReadingLevel(audience)}
 
 === SITUATION ===
 ${cc.label}: ${stripExcludes(cc.description)}
 
 === HOW EACH CAMP READS IT (belief = empirical, desire = normative, intention = strategic) ===
-Accelerationist:
-  ${bdi(cc.interpretations.accelerationist)}
-Safetyist:
-  ${bdi(cc.interpretations.safetyist)}
-Skeptic:
-  ${bdi(cc.interpretations.skeptic)}
+${readings}
 ${cc.assumes?.length ? `\n=== CONTESTED ASSUMPTIONS ===\n${cc.assumes.map(a => `- ${a}`).join('\n')}` : ''}${cc.conflictSummaries?.length ? `\n=== DOCUMENTED REAL-WORLD CONFLICTS ===\n${cc.conflictSummaries.join('\n')}` : ''}
 
 ${typeHint}
 
 Produce a RESOLUTION, not a topic heading. Requirements:
 - A single declarative sentence that can be affirmed or denied (not a question, not a noun phrase).
-- Framed so at least one camp affirms and at least one denies — NONE trivially right. If all three would agree, you have picked the wrong axis; find the one where the belief/desire/intention layers above actually diverge.
-- Specific to THIS situation and tractable — no "Is AI good?" abstractions.
+- Framed so at least one camp affirms and at least one denies — NONE trivially right. If ${allCampsPhrase(camps)} would agree, you have picked the wrong axis; find the one where the belief/desire/intention layers above actually diverge.
+- Specific to THIS situation and tractable — no "${isBuiltinTopic(camps) ? 'Is AI good?' : 'Is this good?'}" abstractions.
 - Steelman-fair: a proposition each camp takes seriously, not a strawman of any side.
 
 Then list the 2-4 cruxes — the sub-disagreements that decide the resolution. For each, say whether it is empirical (a fact question), normative (a values question), or definitional (a meaning question), and give each camp's one-line stance.
@@ -610,13 +643,17 @@ Respond ONLY with JSON (no markdown, no code fences):
   "framing_rationale": "one sentence: which layer the camps split on and why this proposition surfaces it",
   "cruxes": [
     {"question": "the sub-disagreement", "type": "empirical | normative | definitional",
-     "accelerationist": "...", "safetyist": "...", "skeptic": "..."}
+     ${stances}}
   ]
 }`;
 }
 
 /** Build a rich source-content block from a situation node for prompt injection */
-export function formatSituationDebateContext(cc: SituationDebateInput): string {
+export function formatSituationDebateContext(
+  /** The debate topic's camps (t/2754): one block per camp, in declared order. */
+  camps: CampSlice,
+  cc: SituationDebateInput,
+): string {
   const bdiBlock = (label: string, i: RawInterpretation): string[] => {
     if (isBdiInterpretation(i)) {
       return [
@@ -635,11 +672,7 @@ export function formatSituationDebateContext(cc: SituationDebateInput): string {
     `Description: ${stripExcludes(cc.description)}`,
     '',
     '=== POV INTERPRETATIONS ===',
-    ...bdiBlock('Accelerationist', cc.interpretations.accelerationist),
-    '',
-    ...bdiBlock('Safetyist', cc.interpretations.safetyist),
-    '',
-    ...bdiBlock('Skeptic', cc.interpretations.skeptic),
+    ...camps.camps.flatMap((c, i) => [...(i > 0 ? [''] : []), ...bdiBlock(c.label, cc.interpretations[c.key])]),
   ];
 
   if (cc.disagreementType) {
@@ -680,6 +713,8 @@ export function formatSituationDebateContext(cc: SituationDebateInput): string {
 
 /** Clarification prompt specialized for document/URL debates */
 export function documentClarificationPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
   topic: string,
   sourceContent: string,
   audience?: DebateAudience,
@@ -705,14 +740,14 @@ ${content}
 === END SOURCE DOCUMENT ===${lineageBlock}
 
 Before the debate begins, you need to help the user focus. Generate 1 to 3 clarifying questions that:
-- Identify the document's 2-3 most debatable claims — the ones where the three AI policy perspectives (accelerationist, safetyist, skeptic) would disagree most sharply
+- Identify the document's 2-3 most debatable claims — the ones where the ${campCountWord(camps)} ${isBuiltinTopic(camps) ? 'AI policy perspectives' : 'perspectives'} (${joinList(camps.campKeys, ', ')}) would disagree most sharply
 - Ask which of these claims or tensions the user most wants to explore
 - Surface whether the user is more interested in the document's empirical claims (are the facts right?), its normative framing (are the values right?), or its methodology (is the reasoning sound?)
 - Note any key terms the document defines in a way that different perspectives would contest
 - Be neutral — do not favor any perspective
 - Be concise (one sentence each)
 
-IMPORTANT: Your questions must be REFINEMENT questions that help the user decide what to focus on — not debate propositions that the agents would argue about. Good: "Which of the paper's claims do you most want the debaters to challenge?" Bad: "Should the paper's recommendation for mandatory AI audits be adopted?"
+IMPORTANT: Your questions must be REFINEMENT questions that help the user decide what to focus on — not debate propositions that the agents would argue about. Good: "Which of the paper's claims do you most want the debaters to challenge?" Bad: "Should the paper's recommendation for mandatory ${isBuiltinTopic(camps) ? 'AI audits' : 'audits'} be adopted?"
 
 For each question, generate 3-5 answer options that cover the reasonable answer space. Options should be:
 - Topic-specific and substantive (not generic like "yes/no")
@@ -793,6 +828,8 @@ Respond ONLY with a JSON object (no markdown, no code fences):
  * Identifies the strongest arguments that were never raised during the debate.
  */
 export function missingArgumentsPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
   topic: string,
   taxonomyNodesSummary: string,
   concludingText: string,
@@ -809,7 +846,7 @@ A "missing argument" is one that a well-prepared debater would have raised but n
 TOPIC:
 ${topic}
 
-AVAILABLE POSITIONS (each position belongs to one of three perspectives — accelerationist, safetyist, or skeptic — and one BDI category — Belief, Desire, or Intention):
+AVAILABLE POSITIONS (each position belongs to one of ${campCountWord(camps)} perspectives — ${joinList(camps.campKeys, ', ', ', or ')} — and one BDI category — Belief, Desire, or Intention):
 ${taxonomyNodesSummary}
 
 CONCLUDING SUMMARY OF WHAT WAS DISCUSSED:
@@ -817,7 +854,7 @@ ${concludingText}
 
 For each missing argument:
 - "argument": State the argument in 1-2 sentences, as a debater would actually make it
-- "side": Which perspective this strengthens ("accelerationist", "safetyist", or "skeptic")
+- "side": Which perspective this strengthens (${joinList(camps.campKeys.map(k => `"${k}"`), ', ', ', or ')})
 - "why_strong": Why this argument is compelling and hard to dismiss (1 sentence)
 - "bdi_layer": "belief" (empirical claim), "desire" (normative claim), or "intention" (strategic claim)
 
@@ -828,7 +865,7 @@ Return ONLY JSON (no markdown, no code fences):
   "missing_arguments": [
     {
       "argument": "...",
-      "side": "accelerationist or safetyist or skeptic",
+      "side": "${joinList(camps.campKeys, ' or ')}",
       "why_strong": "...",
       "bdi_layer": "belief or desire or intention"
     }
@@ -842,6 +879,8 @@ Return ONLY JSON (no markdown, no code fences):
  * referenced during the debate. Produces before/after suggestions for node revisions.
  */
 export function taxonomyRefinementPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
   topic: string,
   concludingText: string,
   referencedNodes: { id: string; label: string; pov: string; category: string; description: string }[],
@@ -896,9 +935,9 @@ Return ONLY JSON (no markdown, no code fences):
 {
   "taxonomy_suggestions": [
     {
-      "node_id": "acc-beliefs-003",
+      "node_id": "${exampleNodeId(camps, 0, 'beliefs-003')}",
       "node_label": "Current label",
-      "node_pov": "accelerationist",
+      "node_pov": "${campKey(camps, 0)}",
       "suggestion_type": "clarify",
       "current_description": "The current description text (copy exactly from above)",
       "proposed_description": "The complete revised description in genus-differentia format",
@@ -908,5 +947,5 @@ Return ONLY JSON (no markdown, no code fences):
   ]
 }
 
-For new_node suggestions, omit current_description and use the node_id format of the relevant POV (e.g., "acc-beliefs-NEW", "saf-desires-NEW").`;
+For new_node suggestions, omit current_description and use the node_id format of the relevant POV (e.g., "${exampleNodeId(camps, 0, 'beliefs-NEW')}", "${exampleNodeId(camps, 1, 'desires-NEW')}").`;
 }

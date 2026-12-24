@@ -71,7 +71,7 @@ export function buildProbingQuestionsPrompt(
   hasSourceDocument: boolean = false,
   audience?: DebateAudience,
 ): string {
-  return probingQuestionsPrompt(topic, transcript, unreferencedNodes, hasSourceDocument, undefined, audience);
+  return probingQuestionsPrompt(storeTopic(), topic, transcript, unreferencedNodes, hasSourceDocument, undefined, audience);
 }
 
 export function buildFactCheckPrompt(
@@ -89,5 +89,5 @@ export function buildContextCompressionPrompt(
   entries: string,
   audience?: DebateAudience,
 ): string {
-  return contextCompressionPrompt(entries, audience);
+  return contextCompressionPrompt(storeTopic(), entries, audience);
 }

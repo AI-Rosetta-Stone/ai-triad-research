@@ -182,13 +182,13 @@ export function generatePromptPreview(promptId: string, camps: TopicContext): Pr
         break;
       }
       case 'debate-full-synthesis': {
-        text = debateSynthesisPrompt(topic, transcript);
+        text = debateSynthesisPrompt(camps, topic, transcript);
         sections.push(section('Instructions', text.slice(0, 500)));
         sections.push(section('Transcript', transcript));
         break;
       }
       case 'debate-probing': {
-        text = probingQuestionsPrompt(topic, transcript, []);
+        text = probingQuestionsPrompt(camps, topic, transcript, []);
         sections.push(section('Prompt', text));
         break;
       }
@@ -198,7 +198,7 @@ export function generatePromptPreview(promptId: string, camps: TopicContext): Pr
         break;
       }
       case 'debate-compression': {
-        text = contextCompressionPrompt(transcript);
+        text = contextCompressionPrompt(camps, transcript);
         sections.push(section('Transcript', transcript));
         break;
       }

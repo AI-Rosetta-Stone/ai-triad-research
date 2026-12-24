@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1952: parity cases for narrative (see ../harness.ts, ../registry.ts).
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import type { CaseMap } from '../harness.js';
 import { narrativeVoicingPrompt, narrativeVoicingDebaterBlock } from '../../prompts/narrative.js';
 import { CAMPS, LABELS, TOPIC, BACKGROUND, BDI } from '../scenario.js';
@@ -14,9 +15,9 @@ const materials = () => CAMPS.map(c => ({
 const NARRATIVE = (label: string) => `If I were ${label}, I would remember the winters when promising work was shut down.`;
 
 export const cases: CaseMap = {
-  'narrative.narrativeVoicingPrompt@no-background': () => narrativeVoicingPrompt(TOPIC, materials()),
-  'narrative.narrativeVoicingPrompt@background': () => narrativeVoicingPrompt(TOPIC, materials(), BACKGROUND),
-  'narrative.narrativeVoicingPrompt@two-camps': () => narrativeVoicingPrompt(TOPIC, materials().slice(0, 2)),
+  'narrative.narrativeVoicingPrompt@no-background': () => narrativeVoicingPrompt(BUILTIN_AI_CONTEXT, TOPIC, materials()),
+  'narrative.narrativeVoicingPrompt@background': () => narrativeVoicingPrompt(BUILTIN_AI_CONTEXT, TOPIC, materials(), BACKGROUND),
+  'narrative.narrativeVoicingPrompt@two-camps': () => narrativeVoicingPrompt(BUILTIN_AI_CONTEXT, TOPIC, materials().slice(0, 2)),
   ...Object.fromEntries(CAMPS.map(c => [
     `narrative.narrativeVoicingDebaterBlock@${c}`,
     () => narrativeVoicingDebaterBlock(

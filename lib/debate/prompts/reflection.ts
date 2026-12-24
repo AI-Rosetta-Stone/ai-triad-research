@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { isBuiltinTopic } from '../seatInfo.js';
+import type { CampSlice } from '../campSlice.js';
 import type { DebateAudience, PovInfo } from '../types.js';
 import { stripExcludes } from '../helpers.js';
-import { getCharacterBlock, getReadingLevel, formatDoctrinalBoundaries, domainPhraseOf } from './shared-helpers.js';
+import { getCharacterBlock, getReadingLevel, formatDoctrinalBoundaries, domainPhraseOf, campKey, campLabel, exampleNodeId, joinList, allCampsPhrase } from './shared-helpers.js';
 
 // ── Mid-Debate Gap Injection ─────────────────────────────
 
@@ -13,6 +15,9 @@ import { getCharacterBlock, getReadingLevel, formatDoctrinalBoundaries, domainPh
  * assigned perspectives would be unlikely to originate.
  */
 export function midDebateGapPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
+
   topic: string,
   transcriptSoFar: string,
   taxonomySummary: string,
@@ -43,7 +48,7 @@ ${focusBlock}
 YOUR TASK: Identify 1-2 strong arguments that NONE of the debaters have made and that their assigned perspectives would be unlikely to make. Focus on:
 - Cross-cutting positions that synthesize elements from multiple perspectives
 - Compromise proposals that no single perspective would champion
-- Blind spots where all three perspectives share an unstated assumption
+- Blind spots where ${allCampsPhrase(camps)} perspectives share an unstated assumption
 - Strong arguments that are "homeless" — too nuanced for any single camp
 
 For each argument:
@@ -60,7 +65,7 @@ Respond with JSON:
       "argument": "...",
       "why_missing": "...",
       "gap_type": "cross_cutting | compromise | blind_spot | unstated_assumption",
-      "relevant_povs": ["accelerationist", "safetyist", "skeptic"],
+      "relevant_povs": [${joinList(camps.campKeys.map(k => `"${k}"`), ', ')}],
       "bdi_layer": "belief | desire | intention"
     }
   ]
@@ -74,9 +79,13 @@ Respond with JSON:
  * propose new situation nodes (or map to existing ones).
  */
 export function crossCuttingNodePrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
+
   agreements: { point: string; povers: string[] }[],
   existingSituationLabels: string[],
   topic: string,
+  domainPhrase?: string,
 ): string {
   const agreementList = agreements.map((a, i) =>
     `${i + 1}. "${a.point}" (agreed by: ${a.povers.join(', ')})`
@@ -86,11 +95,11 @@ export function crossCuttingNodePrompt(
     ? existingSituationLabels.map(l => `  - ${l}`).join('\n')
     : '  (none)';
 
-  return `You are analyzing areas of agreement from a multi-perspective AI policy debate to identify candidates for shared "situation nodes" — contested concepts that all perspectives engage with.
+  return `You are analyzing areas of agreement from a multi-perspective ${domainPhraseOf(domainPhrase)} debate to identify candidates for shared "situation nodes" — contested concepts that all perspectives engage with.
 
 DEBATE TOPIC: ${topic}
 
-AREAS OF AGREEMENT (all three perspectives concur):
+AREAS OF AGREEMENT (${allCampsPhrase(camps)} perspectives concur):
 ${agreementList}
 
 EXISTING SITUATION NODES (do not duplicate):
@@ -106,7 +115,7 @@ Even when perspectives agree on a surface point, they often agree FOR DIFFERENT 
 - intention: one-sentence strategic reasoning about HOW this POV would implement it
 - summary: headline summary of this POV's interpretation
 
-Node descriptions should follow genus-differentia format: "A situation within AI policy discourse that [differentia]. Encompasses: [scope]. Excludes: [boundaries]."
+Node descriptions should follow genus-differentia format: "A situation within ${domainPhraseOf(domainPhrase)} discourse that [differentia]. Encompasses: [scope]. Excludes: [boundaries]."
 
 Respond with JSON:
 {
@@ -114,13 +123,11 @@ Respond with JSON:
     {
       "agreement_text": "...",
       "proposed_label": "Short Label",
-      "proposed_description": "A situation within AI policy discourse that ...",
+      "proposed_description": "A situation within ${domainPhraseOf(domainPhrase)} discourse that ...",
       "interpretations": {
-        "accelerationist": { "belief": "...", "desire": "...", "intention": "...", "summary": "..." },
-        "safetyist": { "belief": "...", "desire": "...", "intention": "...", "summary": "..." },
-        "skeptic": { "belief": "...", "desire": "...", "intention": "...", "summary": "..." }
+${camps.campKeys.map(k => `        "${k}": { "belief": "...", "desire": "...", "intention": "...", "summary": "..." }`).join(',\n')}
       },
-      "linked_nodes": ["acc-beliefs-001", "saf-desires-003"],
+      "linked_nodes": ["${exampleNodeId(camps, 0, 'beliefs-001')}", "${exampleNodeId(camps, 1, 'desires-003')}"],
       "rationale": "...",
       "maps_to_existing": null
     }
@@ -155,6 +162,9 @@ export interface ReflectionTaxonomyNode {
 }
 
 export function reflectionPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
+
   label: string,
   pov: string,
   personality: string,
@@ -311,9 +321,9 @@ Edit types (apply when disposition = "edit_existing" — all MODIFY an existing 
 - DEPRECATE: mark a node as weak/unsupported if the debate effectively refuted it
 
 PROPOSE-NEW rules (apply when disposition = "propose_new"):
-- Provide: pov (accelerationist | safetyist | skeptic — normally your own), category (Beliefs | Desires | Intentions), label, description (genus-differentia format below), optional interpretations, and a rationale grounded in specific debate moments.
+- Provide: pov (${joinList(camps.campKeys, ' | ')} — normally your own), category (Beliefs | Desires | Intentions), label, description (genus-differentia format below), optional interpretations, and a rationale grounded in specific debate moments.
 - proposed_edges: 1 or MORE edges connecting the new item to the EXISTING taxonomy. A propose_new with zero valid edges will be DISCARDED — an unconnected node is useless.
-  - target_node_id: MUST be an EXISTING node id drawn from the taxonomy/context provided above (a pov-* id like "saf-beliefs-003", or a situation id like "sit-014"/"cc-042"). NEVER invent an id, NEVER use a transcript claim id (e.g. "AN-7"), and NEVER use a crux id.
+  - target_node_id: MUST be an EXISTING node id drawn from the taxonomy/context provided above (a pov-* id like "${exampleNodeId(camps, 1, 'beliefs-003')}", or a situation id like "sit-014"/"cc-042"). NEVER invent an id, NEVER use a transcript claim id (e.g. "AN-7"), and NEVER use a crux id.
   - edge_type: MUST be exactly one of the 8 canonical types: SUPPORTS, CONTRADICTS, ASSUMES, WEAKENS, RESPONDS_TO, TENSION_WITH, INTERPRETS, CONVERGES_WITH.
   - new_node_role: "source" if the new item is the origin of the edge, "target" if it is the destination.
   - rationale: one sentence, per edge, naming why this relationship holds (cite the debate moment).
@@ -322,7 +332,7 @@ Rules:
 - Only propose edits with clear debate evidence. Do not suggest changes based on general knowledge.
 - EVIDENCE RULE (enforced): evidence_entries for an edit to an EXISTING node MUST cite argument-network
   claim ids ("AN-6", "AN-15") drawn from that node's DEBATE RECORD above. An edit is REJECTED when none
-  of its cited claims reference the node being edited. Transcript labels ("S13"), prose ("the skeptic's
+  of its cited claims reference the node being edited. Transcript labels ("S13"), prose ("the ${campKey(camps, 2)}'s
   turn on leakage") and claims that reference a DIFFERENT node do not establish that THIS node was
   tested. Prefer nodes whose record shows citations or attacks — those are where the debate spoke.
 - Labels: Desires use present participle targeting ideal state, Beliefs use noun phrase, Intentions use present participle denoting strategic action.
@@ -330,7 +340,7 @@ Rules:
 - Be intellectually honest — if an opponent landed a strong blow, acknowledge it.
 - Propose 0 edits if nothing warrants change. Quality over quantity.
 - Limit to your 3-5 most important edits.
-- node_id rules: For REVISE/QUALIFY/DEPRECATE (the only edit_existing types), node_id MUST be a valid existing ID from YOUR taxonomy above (e.g. "saf-beliefs-003") — edit_existing NEVER creates a node. New nodes are created only via disposition "propose_new" (which generates the ID and wires edges).
+- node_id rules: For REVISE/QUALIFY/DEPRECATE (the only edit_existing types), node_id MUST be a valid existing ID from YOUR taxonomy above (e.g. "${exampleNodeId(camps, 1, 'beliefs-003')}") — edit_existing NEVER creates a node. New nodes are created only via disposition "propose_new" (which generates the ID and wires edges).
 - For each edit, assess your confidence: how strong is the debate evidence supporting this change?
 
 DESCRIPTION FORMAT — all proposed descriptions MUST follow this exact 3-line structure:
@@ -349,7 +359,7 @@ DESCRIPTION FORMAT — all proposed descriptions MUST follow this exact 3-line s
   Caveats and conditions belong in the assumes field or as separate nodes, NOT in the description.
 
   EXAMPLE (correct):
-    "A Belief within safetyist discourse that current interpretability tools cannot provide formal verification of AI safety in deep neural networks.
+    "A Belief within ${campKey(camps, 1)} discourse that ${isBuiltinTopic(camps) ? 'current interpretability tools cannot provide formal verification of AI safety in deep neural networks' : 'current measurement tools cannot confirm that the claimed effect holds'}.
     Encompasses: opacity of high-dimensional latent spaces, absence of proven causal links between internal activations and model behavior, limitations of mechanistic interpretability at scale.
     Excludes: the claim that model insights are theoretically impossible, transparency achieved through open-source code access."
 
@@ -368,30 +378,30 @@ Return ONLY JSON (no markdown, no code fences):
     {
       "disposition": "edit_existing",
       "edit_type": "revise",
-      "node_id": "acc-beliefs-003",
+      "node_id": "${exampleNodeId(camps, 0, 'beliefs-003')}",
       "category": "Beliefs",
       "current_label": "Current Label Text",
       "proposed_label": "Revised Label Text",
       "current_description": "Copy the current description exactly",
       "proposed_description": "Complete revised description in genus-differentia format. Encompasses: [...]. Excludes: [...].",
-      "rationale": "In turn S13, Safetyist showed X and I couldn't counter it. That told me...",
+      "rationale": "In turn S13, ${campLabel(camps, 1)} showed X and I couldn't counter it. That told me...",
       "confidence": "high",
       "evidence_entries": ["S13", "S15"]
     },
     {
       "disposition": "propose_new",
-      "pov": "safetyist",
+      "pov": "${campKey(camps, 1)}",
       "category": "Beliefs",
       "label": "New POV Item Label",
-      "proposed_description": "A Belief within safetyist discourse that [ONE concept]. Encompasses: [...]. Excludes: [...].",
+      "proposed_description": "A Belief within ${campKey(camps, 1)} discourse that [ONE concept]. Encompasses: [...]. Excludes: [...].",
       "interpretations": ["Optional per-facet framings of this item"],
       "rationale": "The debate in turns S8 and S12 surfaced a distinct position that no existing node captures; it must attach to the taxonomy to matter...",
       "proposed_edges": [
         {
-          "target_node_id": "saf-beliefs-002",
+          "target_node_id": "${exampleNodeId(camps, 1, 'beliefs-002')}",
           "edge_type": "SUPPORTS",
           "new_node_role": "source",
-          "rationale": "This new item reinforces saf-beliefs-002 as shown in turn S8.",
+          "rationale": "This new item reinforces ${exampleNodeId(camps, 1, 'beliefs-002')} as shown in turn S8.",
           "confidence": 0.75
         }
       ],
@@ -461,6 +471,9 @@ Return ONLY JSON (no markdown, no code fences):
 }
 
 export function dolceComplianceRetryPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: CampSlice,
+
   edit: {
     edit_type: string;
     node_id: string | null;
@@ -496,8 +509,8 @@ Violations found:
 ${violationLines}
 
 FIX the proposed_description to resolve ALL violations above. The required format is exactly:
-  Line 1: "A [Belief|Desire|Intention] within [accelerationist|safetyist|skeptic] discourse that [ONE distinguishing concept]."
-  IMPORTANT: The POV discourse term MUST be exactly one of: accelerationist, safetyist, or skeptic. No other term is valid.
+  Line 1: "A [Belief|Desire|Intention] within [${joinList(camps.campKeys, '|')}] discourse that [ONE distinguishing concept]."
+  IMPORTANT: The POV discourse term MUST be exactly one of: ${joinList(camps.campKeys, ', ', ', or ')}. No other term is valid.
   Line 2: "Encompasses: [2-5 sub-themes as comma-separated list]."
   Line 3: "Excludes: [1-3 neighboring concepts named neutrally]."
 

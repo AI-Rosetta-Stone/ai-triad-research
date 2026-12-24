@@ -46,8 +46,8 @@ function seedDebate(overrides: Record<string, unknown> = {}) {
   });
 }
 
-const reflectionNodes = () => (reflectionPrompt as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![4] as { id: string; engagement?: unknown }[];
-const sweptNodes = () => (reflectionPrompt as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![11] as { id: string }[] | undefined;
+const reflectionNodes = () => (reflectionPrompt as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![5] as { id: string; engagement?: unknown }[];
+const sweptNodes = () => (reflectionPrompt as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![12] as { id: string }[] | undefined;
 
 function respondWithEdit(edit: Record<string, unknown>) {
   mockApi.generateText.mockResolvedValue({
