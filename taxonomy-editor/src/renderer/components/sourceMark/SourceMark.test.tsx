@@ -12,7 +12,7 @@ import { SourceNotice, SourceRowMark, NO_SOURCE_SENTENCE, UNCHECKED_SENTENCE } f
 import { resetSourceMarksForTests } from './useSourceMarks';
 
 const show = () => render(<><SourceRowMark nodeId="acc-beliefs-001" /><SourceRowMark nodeId="acc-beliefs-002" /><SourceNotice nodeId="acc-beliefs-001" /></>);
-const marks = async () => ({ status: 'marks', noSourceNodeIds: ['acc-beliefs-001'], indexBuiltAt: '2026-12-09T00:00:00Z' });
+const marks = async () => ({ status: 'marks', noSourceNodeIds: ['acc-beliefs-001'] });
 
 describe('the No source mark (t/3155)', () => {
   beforeEach(() => { resetSourceMarksForTests(); h.record.mockReset(); });

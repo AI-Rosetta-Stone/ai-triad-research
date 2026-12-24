@@ -10,7 +10,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 export type SourceMarks =
   | { kind: 'none' }                                            // the setting is off, the desktop, or still loading
-  | { kind: 'marks'; noSource: ReadonlySet<string>; indexBuiltAt: string }
+  | { kind: 'marks'; noSource: ReadonlySet<string> }
   | { kind: 'unchecked' };
 
 const NONE: SourceMarks = { kind: 'none' };
@@ -30,7 +30,7 @@ export function loadSourceMarks(): Promise<SourceMarks> {
   loading ??= read().then(
     (a): SourceMarks => {
       if (a.status === 'off') return NONE;
-      if (a.status === 'marks') return { kind: 'marks', noSource: new Set(a.noSourceNodeIds), indexBuiltAt: a.indexBuiltAt };
+      if (a.status === 'marks') return { kind: 'marks', noSource: new Set(a.noSourceNodeIds) };
       return unchecked(`the server answered '${a.status}'`);
     },
     (err: unknown) => unchecked('the request failed', err as Error),
