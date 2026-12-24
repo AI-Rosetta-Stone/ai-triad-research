@@ -48,6 +48,7 @@ import { pollLeaseConfigFromEnv } from './pollLeaseConfig.js';
 import { sharedOverlayStateFromEnv, startSharedOverlayDrainFromEnv } from './sharedOverlayWiring.js';
 import { writeLifecycleDump, lifecycleDumpPruneSince, LIFECYCLE_DUMP_MAX_COUNT, LIFECYCLE_DUMP_MAX_AGE_MS } from './lifecycleDumps.js';
 import { SessionBranchManager, setSessionBranchNameStore } from './storage/sessionBranchManager.js';
+import { requestSessionBranch } from './requestSessionBranch.js';
 import { initAzureBlobBackends } from './storage/blobBackendInit.js';
 import { bootSourcesReader } from './sourcesBoot.js';
 import { flushOverlaysWithDeadline, shutdownGates, FORCE_EXIT_TIMEOUT_MS } from './shutdownOverlayFlush.js';
@@ -911,9 +912,10 @@ async function resolveRequestUserContext(req: http.IncomingMessage, res: http.Se
   // Resolve session branch for the ALS context (if any).
   // Reads start with the active branch (or undefined → 'main').
   // Writes call ensureSessionBranch() which updates the ALS mid-request.
-  const sessionBranch = (githubBackend && sessionManager)
-    ? await sessionManager.resolveBranch(principalName || '_local')
-    : undefined;
+  // t/3092: the manager is the default topic's, so only a default-topic request gets its branch.
+  const sessionBranch = await requestSessionBranch(getRequestTopicId(), topicRegistry.defaultId, async () => (githubBackend && sessionManager)
+    ? sessionManager.resolveBranch(principalName || '_local')
+    : undefined);
   const isAnon = !principalName;
   const effectivePrincipal = principalName || '_local';
   const effectiveIdp = idp || '_local';
