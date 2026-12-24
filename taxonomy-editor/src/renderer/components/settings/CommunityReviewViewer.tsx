@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { resolveEntrySpeaker, resolveSpeaker } from '../shared/SpeakerIdentity';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
+import { PendingDebateDiagnostics } from '../debate-diagnostics';
 import './CommunityReviewViewer.css';
 
 // ── Types ──
@@ -37,6 +38,10 @@ interface CommunityDetail {
     willStrip: string[];
     willAdd: string[];
   };
+  /** t/3081: the submitter ticked the box, so promoting publishes the AI prompts and replies too. Missing: the server didn't say. */
+  publishDiagnosticsAck?: boolean;
+  /** The pending debate without its raw diagnostics, sent when the flag is true. */
+  debate?: unknown;
 }
 
 // ── Props ──
@@ -229,6 +234,24 @@ function EditFields({
   );
 }
 
+/** t/3081 (Security t/3051#8.F): the reviewer is told, and can read what would go out, before Promote. */
+function DiagnosticsSection({ detail }: { detail: CommunityDetail }) {
+  const [open, setOpen] = useState(false);
+  if (detail.type !== 'debate' || detail.publishDiagnosticsAck === false) return null;
+  if (detail.publishDiagnosticsAck === undefined) {
+    return <div className="crv-diagnostics" role="alert">Can&#39;t tell whether this submission carries AI diagnostics. Promoting may publish them.</div>;
+  }
+  return (
+    <>
+      <div className="crv-diagnostics">
+        <span>Carries AI diagnostics</span>
+        <button type="button" className="btn btn-sm" aria-expanded={open} onClick={() => setOpen(true)}>Open diagnostics</button>
+      </div>
+      {open && <PendingDebateDiagnostics submissionId={detail.submissionId} debate={detail.debate} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 function ActionButtons({
   busy, rejectReason, setRejectReason, onPromote, onReject,
 }: {
@@ -404,6 +427,8 @@ export function CommunityReviewViewer({ groupId, onActionComplete }: CommunityRe
         editDescription={editDescription}
         setEditDescription={setEditDescription}
       />
+
+      <DiagnosticsSection key={detail.submissionId} detail={detail} />
 
       {/* Actions */}
       <ActionButtons

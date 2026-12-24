@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('@bridge', () => ({
@@ -18,6 +18,12 @@ vi.mock('@lib/electron-shared/povMeta', () => ({
     safetyist: { color: '#3b82f6', label: 'Safetyist' },
     skeptic: { color: '#22c55e', label: 'Skeptic' },
   },
+}));
+
+vi.mock('../debate-diagnostics', () => ({
+  PendingDebateDiagnostics: ({ submissionId, debate }: { submissionId: string; debate: unknown }) => (
+    <div data-testid="diagnostics-preview">{submissionId} {(debate as { id?: string })?.id}</div>
+  ),
 }));
 
 import { api } from '@bridge';
@@ -77,5 +83,36 @@ describe('CommunityReviewViewer', () => {
     const speakers = Array.from(document.querySelectorAll('.crv-transcript-speaker')).map((e) => e.textContent);
     expect(speakers).toEqual(['Moderator', 'Rapporteur', 'Fact-checker', 'Debate note', 'Safetyist']);
     expect(screen.queryByText('System')).not.toBeInTheDocument();
+  });
+});
+
+describe('CommunityReviewViewer: AI diagnostics (t/3081)', () => {
+  const show = async (extra: object) => {
+    vi.clearAllMocks();
+    vi.mocked(api.adminReviewDetail).mockResolvedValue({ ...MOCK_DETAIL, ...extra });
+    render(<CommunityReviewViewer groupId="group-1" />);
+    await screen.findByRole('button', { name: 'Promote' });
+  };
+  afterEach(cleanup);
+
+  it('marks a submission that carries diagnostics and opens the preview, ahead of Promote', async () => {
+    await show({ publishDiagnosticsAck: true, debate: { id: 'd1' } });
+    const open = screen.getByRole('button', { name: 'Open diagnostics' });
+    expect(screen.getByText('Carries AI diagnostics')).toBeInTheDocument();
+    expect(open.compareDocumentPosition(screen.getByRole('button', { name: 'Promote' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.setup().click(open);
+    expect(screen.getByTestId('diagnostics-preview')).toHaveTextContent('sub-abc d1');
+  });
+
+  it('shows neither when the submitter did not tick the box', async () => {
+    await show({ publishDiagnosticsAck: false });
+    expect(screen.queryByText('Carries AI diagnostics')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open diagnostics' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('says it cannot tell when the server does not say', async () => {
+    await show({});
+    expect(screen.getByRole('alert')).toHaveTextContent('tell whether this submission carries AI diagnostics');
   });
 });

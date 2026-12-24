@@ -249,3 +249,5 @@
   background: var(--bg-panel);
   color: var(--text-primary);
 }
+
+.crv-diagnostics { display: flex; align-items: center; gap: 8px; margin: 12px 0; font-size: var(--text-sm); }
