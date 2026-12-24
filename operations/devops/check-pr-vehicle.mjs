@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1126 and t/2566: fail fast on an invalid landing vehicle and a second open train for an area.
+// t/2865 (TL t/2865#11): the feature ticket-table and Requires: line checks also run here, at PR open.
 // The job is an early signal only; it is deliberately not in ci-gate or branch protection.
 
 import { execFileSync } from 'node:child_process';
@@ -9,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import {
   changedLinesOverCap, classifyBranch, landingWarnings, newTicketsAfterFirstReview, secondOpenTrainVerdict, trainArea, vehicleRefusalMessage, vehicleVerdict, warningAnnotation,
 } from './landing-vehicle.mjs';
+import { REQUIRES_ROLES, requiredRolesOfDescription } from './role-review-verdicts.mjs';
 
 const SUFFIX_HINT = 'The suffix after the date is ONE optional lowercase letter (train/devops-20261204b); `-pm`, `-am` and the like are not accepted. ' +
   'Renaming a head branch closes the PR, so open the PR from a correctly named branch.';
@@ -18,8 +20,28 @@ const errorText = (error) => String(error?.message ?? error).replace(/[\r\n]+/g,
 /** PURE. { ok, lines[] } for a PR's head branch and, for an active area train, its open-train set. */
 export function checkPrVehicle({ pr, repo = '<repo>', nowIso = new Date().toISOString(), openPullRequests }) {
   const kind = classifyBranch(pr.headRefName).kind;
-  if (kind === 'feature' || kind === 'incident') {
-    return { ok: true, lines: [`landing vehicle: ${pr.headRefName} is a ${kind} branch; its ticket-table or INCIDENT-ticket rule is checked when it is enqueued.`] };
+  // t/2865 (TL t/2865#11): two checks at PR open -- the feature ticket table (feat/ branches only) and unknown roles in Requires:
+  // lines (every PR). Severity: a draft gets a ::warning:: and the check passes (the body may be unfinished); ready for review the
+  // check fails, as it does for a bad branch name. The check is not required: enqueue-pr and merge-approval remain the enforcers.
+  const findings = [];
+  if (kind === 'feature') {
+    // The ticket-table rule is checked HERE, not deferred to enqueue: the same vehicleVerdict enqueue-pr runs, on the real body.
+    const table = vehicleVerdict({ pr, nowIso });
+    if (!table.allow) findings.push(vehicleRefusalMessage({ repo, prNumber: pr.number ?? '?', verdict: table }));
+  }
+  const req = requiredRolesOfDescription(pr.body ?? '');
+  if (req.unknown.length) {
+    findings.push(`check-pr-vehicle: #${pr.number ?? '?'} has a Requires: line naming a role this check does not know (${req.unknown.join(', ')}); known roles: ${REQUIRES_ROLES.join(', ')}; write the line as: Requires: Quality, Security`);
+  }
+  if (findings.length) {
+    if (pr.isDraft === true) return { ok: true, lines: findings.map((f) => warningAnnotation('landing-vehicle: PR-open check', f)) };
+    return { ok: false, lines: findings };
+  }
+  if (kind === 'feature') {
+    return { ok: true, lines: [`landing vehicle: ${pr.headRefName} is a feature branch; its ticket table was checked at PR open and is complete.`] };
+  }
+  if (kind === 'incident') {
+    return { ok: true, lines: [`landing vehicle: ${pr.headRefName} is an incident branch; its INCIDENT-ticket rule is checked when it is enqueued.`] };
   }
   const verdict = vehicleVerdict({ pr: { ...pr, body: '' }, nowIso });
   if (verdict.allow) {

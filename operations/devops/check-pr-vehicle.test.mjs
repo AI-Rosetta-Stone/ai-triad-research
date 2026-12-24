@@ -22,12 +22,17 @@ test('valid vehicles pass: area trains with and without ONE letter suffix, weekl
   }
 });
 
-test('feat/ and incident/ branches pass here even though enqueue may still ask for a ticket table or an open INCIDENT', () => {
+test('t/2865 (TL t/2865#11): feat/ branches carry the ticket-table rule at PR open -- ready + too-small table fails with enqueue-pr\'s text, draft warns; incident keeps its enqueue-time pass', () => {
   assert.equal(classifyBranch('feat/t5-x').kind, 'feature');
-  const r = run('feat/t5-x');
-  assert.equal(r.code, 0);
-  assert.match(r.lines[0], /checked when it is enqueued/);
+  const draft = run('feat/t5-x');   // run() is PR_IS_DRAFT: 'true', empty body
+  assert.equal(draft.code, 0);
+  assert.match(draft.lines[0], /^::warning title=/);
+  assert.match(draft.lines.join('\n'), /feature_too_small/);
+  const ready = activeRun('feat/t5-x');   // ready for review: the check fails, as it does for a bad branch name
+  assert.equal(ready.code, 1);
+  assert.match(ready.lines.join('\n'), /refusing to arm\/enqueue #7000 on o\/r \(feature_too_small\)/);
   assert.equal(run('incident/t5-x').code, 0);
+  assert.equal(activeRun('incident/t5-x').code, 0);
 });
 
 test('the -pm case (#5865, #5874): a two-letter suffix fails with enqueue-pr\'s message and names the pattern', () => {
@@ -118,7 +123,9 @@ test('drafts and non-train branches do not query the open-PR API', () => {
   let reads = 0;
   const reader = () => { reads++; return { ok: true, pullRequests: [] }; };
   assert.equal(runCheck({ PR_HEAD_REF: 'train/devops-20261204', PR_IS_DRAFT: 'true', PR_NUMBER: '7' }, NOW, { readPullRequests: reader }).code, 0);
-  assert.equal(runCheck({ PR_HEAD_REF: 'feat/t5-change', PR_IS_DRAFT: 'false', PR_NUMBER: '7' }, NOW, { readPullRequests: reader }).code, 0);
+  // t/2865: a ready feat/ PR passes only with a complete ticket table; the table check never queries the open-PR API.
+  const tableBody = 'Tier: T1\n\n| Ticket | Owner |\n| --- | --- |\n| t/1 | a |\n| t/2 | b |\n| t/3 | a |\n';
+  assert.equal(runCheck({ PR_HEAD_REF: 'feat/t5-change', PR_IS_DRAFT: 'false', PR_NUMBER: '7', PR_BODY: tableBody }, NOW, { readPullRequests: reader }).code, 0);
   assert.equal(reads, 0);
 });
 test('checkPrVehicle without a PR number still names the vehicles', () => {

@@ -32,13 +32,17 @@ test('a TRAIN: exit 0, the verdict line, and ONE visible warning that names all 
   assert.match(w[0], /warnings only, so this check is not affected/);
 });
 
-test('a FEATURE PR: the freeze data is not read at all, so the one warning names only the changed-file list (t/2886#1: freeze is for trains)', () => {
+test('a FEATURE PR: the freeze data is not read at all (t/2886#1: freeze is for trains); the empty body now also shows the t/2865 PR-open ticket-table annotation (draft -> warning, never a silent pass)', () => {
   const r = run({ PR_HEAD_REF: 'feat/t7837-big-thing' });
   assert.equal(r.status, 0, r.stderr);
   const w = warnings(r);
-  assert.equal(w.length, 1, r.stdout);
-  assert.match(w[0], /could not read the changed files/);
-  assert.doesNotMatch(w[0], /commits|reviews/);
+  assert.equal(w.length, 2, r.stdout);   // the t/2865 PR-open annotation + the t/2916 freeze warning
+  const ann = w.find((l) => l.includes('feature_too_small'));
+  const freeze = w.find((l) => !l.includes('feature_too_small'));
+  assert.ok(ann, r.stdout);
+  assert.match(ann, /^::warning title=landing-vehicle%3A PR-open check::enqueue-pr: refusing to arm\/enqueue #7837/);
+  assert.match(freeze, /could not read the changed files/);
+  assert.doesNotMatch(freeze, /commits|reviews/);
 });
 
 test('a refused branch and an incident branch print no warning and keep their exit codes', () => {
