@@ -1,0 +1,834 @@
+{
+  "_comment": "Shared cases for lib/topic/pack-git-policy.json (t/3159). Build each case in an empty folder that stands for the pack: every `files` entry is path -> exact text (parent folders included), then every `links` entry is a link at `path` to `target` (relative to the pack), of kind file or dir. On Windows a dir link may be a junction; a suite that cannot create a file link must report that case as skipped, not passed. `expect.verdict` is allow or refuse; for refuse, `reason` is one of the policy's `reasons`, and `key` (config cases) is the name as git lists it. Each refuse case holds exactly one offence.",
+  "version": 1,
+  "cases": [
+    {
+      "id": "clone-https",
+      "name": "what git clone writes for an https address",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "expect": {
+        "verdict": "allow"
+      }
+    },
+    {
+      "id": "clone-ssh",
+      "name": "what git clone writes for an ssh:// address",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = ssh://git@github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "expect": {
+        "verdict": "allow"
+      }
+    },
+    {
+      "id": "clone-scp",
+      "name": "what git clone writes for a git@host:path address",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = git@github.com:example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "expect": {
+        "verdict": "allow"
+      }
+    },
+    {
+      "id": "clone-windows",
+      "name": "the extra core keys a clone writes on Windows",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[core]\n\tsymlinks = false\n\tignorecase = true\n\tlongpaths = true\n"
+      },
+      "expect": {
+        "verdict": "allow"
+      }
+    },
+    {
+      "id": "clone-macos",
+      "name": "the extra core keys a clone writes on macOS",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[core]\n\tignorecase = true\n\tprecomposeunicode = true\n"
+      },
+      "expect": {
+        "verdict": "allow"
+      }
+    },
+    {
+      "id": "ai-data",
+      "name": "the setting names of today's AI data repository, with made-up values",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[core]\n\tsymlinks = false\n\tignorecase = true\n\tautocrlf = false\n\teol = lf\n\tcompression = 9\n\thooksPath = .githooks\n[branch \"main\"]\n\tvscode-merge-base = origin/main\n[branch \"data/example-t1\"]\n\tremote = origin\n\tmerge = refs/heads/data/example-t1\n[user]\n\tname = Example\n\temail = someone@example.invalid\n[http]\n\tpostBuffer = 524288000\n\tlowSpeedLimit = 1000\n\tlowSpeedTime = 60\n[pack]\n\twindowMemory = 100m\n[sendpack]\n\tsideband = false\n[advice]\n\taddIgnoredFile = false\n[lfs]\n\trepositoryformatversion = 0\n[extensions]\n\tworktreeConfig = true\n",
+        ".gitattributes": "* text=auto\n*.json text eol=lf\n*.pdf binary\n"
+      },
+      "expect": {
+        "verdict": "allow"
+      }
+    },
+    {
+      "id": "subsection-case",
+      "name": "a remote whose name has capitals",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"Origin\"]\n\turl = https://github.com/example/pack.git\n[branch \"main\"]\n\tremote = Origin\n"
+      },
+      "expect": {
+        "verdict": "allow"
+      }
+    },
+    {
+      "id": "branch-remote-dot",
+      "name": "a branch that tracks a local branch",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[branch \"topic\"]\n\tremote = .\n\tmerge = refs/heads/main\n"
+      },
+      "expect": {
+        "verdict": "allow"
+      }
+    },
+    {
+      "id": "override-hookspath",
+      "name": "core.hooksPath is allowed: every call overrides it",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[core]\n\thooksPath = evil-hooks\n"
+      },
+      "expect": {
+        "verdict": "allow"
+      }
+    },
+    {
+      "id": "override-fsmonitor",
+      "name": "core.fsmonitor is allowed: every call overrides it",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[core]\n\tfsmonitor = run-me\n"
+      },
+      "expect": {
+        "verdict": "allow"
+      }
+    },
+    {
+      "id": "plain-attributes",
+      "name": "attributes that set only text rules",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        ".gitattributes": "# filter=in a comment\n* text=auto\n*.png binary\n"
+      },
+      "expect": {
+        "verdict": "allow"
+      }
+    },
+    {
+      "id": "filter-clean",
+      "name": "a clean filter",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[filter \"x\"]\n\tclean = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "filter.x.clean"
+      }
+    },
+    {
+      "id": "filter-smudge",
+      "name": "a smudge filter",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[filter \"x\"]\n\tsmudge = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "filter.x.smudge"
+      }
+    },
+    {
+      "id": "filter-process",
+      "name": "a long-running filter",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[filter \"x\"]\n\tprocess = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "filter.x.process"
+      }
+    },
+    {
+      "id": "ssh-command",
+      "name": "core.sshCommand",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[core]\n\tsshCommand = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "core.sshcommand"
+      }
+    },
+    {
+      "id": "editor",
+      "name": "an editor command",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[core]\n\teditor = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "core.editor"
+      }
+    },
+    {
+      "id": "sequence-editor",
+      "name": "a sequence editor command",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[sequence]\n\teditor = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "sequence.editor"
+      }
+    },
+    {
+      "id": "pager",
+      "name": "a pager command",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[core]\n\tpager = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "core.pager"
+      }
+    },
+    {
+      "id": "credential-helper",
+      "name": "a credential helper",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[credential]\n\thelper = !run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "credential.helper"
+      }
+    },
+    {
+      "id": "askpass",
+      "name": "core.askPass",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[core]\n\taskPass = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "core.askpass"
+      }
+    },
+    {
+      "id": "diff-external",
+      "name": "an external diff",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[diff]\n\texternal = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "diff.external"
+      }
+    },
+    {
+      "id": "diff-textconv",
+      "name": "a textconv driver",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[diff \"x\"]\n\ttextconv = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "diff.x.textconv"
+      }
+    },
+    {
+      "id": "merge-driver",
+      "name": "a merge driver",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[merge \"x\"]\n\tdriver = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "merge.x.driver"
+      }
+    },
+    {
+      "id": "alias",
+      "name": "an alias",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[alias]\n\tstatus = !run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "alias.status"
+      }
+    },
+    {
+      "id": "gpg-program",
+      "name": "a signing program",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[gpg]\n\tprogram = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "gpg.program"
+      }
+    },
+    {
+      "id": "upload-pack",
+      "name": "a remote upload-pack command",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[remote \"origin\"]\n\tuploadpack = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "remote.origin.uploadpack"
+      }
+    },
+    {
+      "id": "include",
+      "name": "include",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[include]\n\tpath = ../other.config\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "include.path"
+      }
+    },
+    {
+      "id": "include-if",
+      "name": "includeIf",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[includeIf \"gitdir:**\"]\n\tpath = ../other.config\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "includeif.gitdir:**.path"
+      }
+    },
+    {
+      "id": "instead-of",
+      "name": "a URL rewrite",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[url \"ext::run-me \"]\n\tinsteadOf = https://github.com/\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "url.ext::run-me .insteadof"
+      }
+    },
+    {
+      "id": "protocol-ext",
+      "name": "allowing the ext transport",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[protocol \"ext\"]\n\tallow = always\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "protocol.ext.allow"
+      }
+    },
+    {
+      "id": "core-worktree",
+      "name": "core.worktree",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[core]\n\tworktree = ../..\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "core.worktree"
+      }
+    },
+    {
+      "id": "attributes-file",
+      "name": "core.attributesFile",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[core]\n\tattributesFile = ../attrs\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "core.attributesfile"
+      }
+    },
+    {
+      "id": "proxy",
+      "name": "a proxy (same section as allowed keys, not allowed itself)",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[http]\n\tproxy = http://proxy.invalid\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "http.proxy"
+      }
+    },
+    {
+      "id": "unknown",
+      "name": "a key nobody listed",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[future]\n\tthing = 1\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "future.thing"
+      }
+    },
+    {
+      "id": "url-ext",
+      "name": "an ext:: remote",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = ext::sh -c run-me\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "remote.origin.url"
+      }
+    },
+    {
+      "id": "url-file",
+      "name": "a file:// remote",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = file:///tmp/other\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "remote.origin.url"
+      }
+    },
+    {
+      "id": "url-path",
+      "name": "a local path remote",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = ../other\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "remote.origin.url"
+      }
+    },
+    {
+      "id": "url-drive",
+      "name": "a Windows drive remote",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = C:/other\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "remote.origin.url"
+      }
+    },
+    {
+      "id": "url-http",
+      "name": "a plain http remote",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = http://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "remote.origin.url"
+      }
+    },
+    {
+      "id": "url-git",
+      "name": "a git:// remote",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = git://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "remote.origin.url"
+      }
+    },
+    {
+      "id": "url-ssh-dash",
+      "name": "an ssh host that starts with -",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = ssh://-oProxyCommand=run-me/pack\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "remote.origin.url"
+      }
+    },
+    {
+      "id": "url-scp-dash",
+      "name": "an scp host that starts with -",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = -oProxyCommand=run-me:pack\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "remote.origin.url"
+      }
+    },
+    {
+      "id": "url-https-dash",
+      "name": "an https host that starts with -",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://-host.invalid/pack\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "remote.origin.url"
+      }
+    },
+    {
+      "id": "url-newline",
+      "name": "a url with a newline after it",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = \"https://github.com/example/pack.git\\n\"\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "remote.origin.url"
+      }
+    },
+    {
+      "id": "pushurl",
+      "name": "a pushurl that is not https or ssh",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[remote \"origin\"]\n\tpushurl = ext::run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "remote.origin.pushurl"
+      }
+    },
+    {
+      "id": "url-no-value",
+      "name": "a url key with no value",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "remote.origin.url"
+      }
+    },
+    {
+      "id": "branch-remote-url",
+      "name": "branch.remote holding a URL",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[branch \"x\"]\n\tremote = https://github.com/example/other.git\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "branch.x.remote"
+      }
+    },
+    {
+      "id": "branch-remote-unlisted",
+      "name": "branch.remote naming no listed remote",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[branch \"x\"]\n\tremote = nowhere\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "branch.x.remote"
+      }
+    },
+    {
+      "id": "branch-push-remote",
+      "name": "branch.pushRemote holding a path",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[branch \"x\"]\n\tpushRemote = ../other\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "value",
+        "key": "branch.x.pushremote"
+      }
+    },
+    {
+      "id": "unreadable",
+      "name": "a config git cannot parse",
+      "files": {
+        ".git/config": "[core\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "config_unreadable"
+      }
+    },
+    {
+      "id": "worktree-key",
+      "name": "a refused key only in config.worktree, with the extension",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[extensions]\n\tworktreeConfig = true\n",
+        ".git/config.worktree": "[core]\n\tsshCommand = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "core.sshcommand"
+      }
+    },
+    {
+      "id": "worktree-key-no-extension",
+      "name": "a refused key in config.worktree without the extension",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        ".git/config.worktree": "[core]\n\tsshCommand = run-me\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "core.sshcommand"
+      }
+    },
+    {
+      "id": "git-missing",
+      "name": "a folder with no .git",
+      "files": {
+        "topic.json": "{}\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "git_missing"
+      }
+    },
+    {
+      "id": "git-is-file",
+      "name": ".git is a file that points elsewhere",
+      "files": {
+        ".git": "gitdir: ../elsewhere\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "git_not_directory"
+      }
+    },
+    {
+      "id": "commondir",
+      "name": ".git/commondir",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        ".git/commondir": "../../elsewhere\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "forbidden_file"
+      }
+    },
+    {
+      "id": "alternates",
+      "name": ".git/objects/info/alternates",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        ".git/objects/info/alternates": "../../elsewhere/objects\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "forbidden_file"
+      }
+    },
+    {
+      "id": "lfsconfig",
+      "name": ".lfsconfig",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        ".lfsconfig": "[lfs]\n\turl = https://example.invalid\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "forbidden_file"
+      }
+    },
+    {
+      "id": "lfsconfig-deep",
+      "name": ".lfsconfig in a subfolder",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        "sources/a/.lfsconfig": "[lfs]\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "forbidden_file"
+      }
+    },
+    {
+      "id": "gitmodules",
+      "name": ".gitmodules",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        ".gitmodules": "[submodule \"x\"]\n\tpath = x\n\turl = https://example.invalid/x.git\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "forbidden_file"
+      }
+    },
+    {
+      "id": "attr-filter",
+      "name": "a filter attribute",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        ".gitattributes": "*.pdf filter=lfs -text\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "attribute"
+      }
+    },
+    {
+      "id": "attr-diff-deep",
+      "name": "a diff attribute in a subfolder",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        "sources/.gitattributes": "*.md diff=x\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "attribute"
+      }
+    },
+    {
+      "id": "attr-merge-info",
+      "name": "a merge attribute in .git/info/attributes",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        ".git/info/attributes": "* merge=x\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "attribute"
+      }
+    },
+    {
+      "id": "attr-macro",
+      "name": "a filter attribute inside a macro",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        ".gitattributes": "[attr]big FILTER=lfs\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "attribute"
+      }
+    },
+    {
+      "id": "link-git",
+      "name": ".git is a link to a folder",
+      "files": {
+        "real-git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "links": [
+        {
+          "path": ".git",
+          "target": "real-git",
+          "kind": "dir"
+        }
+      ],
+      "expect": {
+        "verdict": "refuse",
+        "reason": "link"
+      }
+    },
+    {
+      "id": "link-config",
+      "name": ".git/config is a link",
+      "files": {
+        "outside.config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "links": [
+        {
+          "path": ".git/config",
+          "target": "outside.config",
+          "kind": "file"
+        }
+      ],
+      "expect": {
+        "verdict": "refuse",
+        "reason": "link"
+      }
+    },
+    {
+      "id": "link-worktree-config",
+      "name": ".git/config.worktree is a link",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        "outside.config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+      },
+      "links": [
+        {
+          "path": ".git/config.worktree",
+          "target": "outside.config",
+          "kind": "file"
+        }
+      ],
+      "expect": {
+        "verdict": "refuse",
+        "reason": "link"
+      }
+    },
+    {
+      "id": "link-info",
+      "name": ".git/info is a link",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        "outside-info/keep": ""
+      },
+      "links": [
+        {
+          "path": ".git/info",
+          "target": "outside-info",
+          "kind": "dir"
+        }
+      ],
+      "expect": {
+        "verdict": "refuse",
+        "reason": "link"
+      }
+    },
+    {
+      "id": "link-attributes",
+      "name": ".gitattributes is a link",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        "outside.attributes": "* text\n"
+      },
+      "links": [
+        {
+          "path": ".gitattributes",
+          "target": "outside.attributes",
+          "kind": "file"
+        }
+      ],
+      "expect": {
+        "verdict": "refuse",
+        "reason": "link"
+      }
+    }
+  ]
+}
