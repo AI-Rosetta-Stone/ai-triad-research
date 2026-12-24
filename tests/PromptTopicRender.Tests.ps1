@@ -62,3 +62,30 @@ Describe 'Number words and domain phrases follow the topic (t/2755, t/3105)' {
         $Text | Should -Not -Match '\{\{(TOPIC_|CAMP_|SLOT:|EACH_CAMP)'
     }
 }
+
+Describe 'Worked examples and camp schemas follow the topic (t/2755)' {
+    It '<Name> holds no AI camp, node id or worked example for a fixture topic' -ForEach @(
+        @{ Name = 'attribute-extraction' }
+        @{ Name = 'edge-discovery' }
+        @{ Name = 'policy-actions' }
+        @{ Name = 'situation-candidates-schema' }
+    ) {
+        $Text = InModuleScope AITriad -Parameters @{ N = $Name; P = $script:Pack } {
+            param($N, $P)
+            $script:PromptCache = @{}; $script:PromptFragmentCache = @{}
+            Get-Prompt -Name $N -TopicContext (Get-AITriadTopicContext -DataRoot $P) -AllowUnresolved -WarningAction SilentlyContinue
+        }
+        $Text | Should -Not -Match '(?i)accelerationist|safetyist|skeptic|\b(acc|saf|skp)-|WORKED EXAMPLE|AI is complex'
+    }
+    It 'the situation schema asks a fixture topic for each of its camps' {
+        $Camps = InModuleScope AITriad -Parameters @{ P = $script:Pack } {
+            param($P)
+            $script:PromptCache = @{}
+            $Context = Get-AITriadTopicContext -DataRoot $P
+            $Text = Get-Prompt -Name 'situation-candidates-schema' -TopicContext $Context
+            $Json = [regex]::Match($Text, '(?s)```json\s*(.*?)```').Groups[1].Value | ConvertFrom-Json
+            @{ Asked = @($Json.candidates[0].interpretations.PSObject.Properties.Name); Want = @($Context.Manifest['camps'] | ForEach-Object { $_['key'] }) }
+        }
+        $Camps.Asked | Should -Be $Camps.Want
+    }
+}

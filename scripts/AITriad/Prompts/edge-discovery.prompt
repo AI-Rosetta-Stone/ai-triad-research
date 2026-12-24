@@ -100,33 +100,7 @@ Before proposing edges, think step by step for each candidate:
 Include your reasoning in the "rationale" field of each edge. This reasoning
 is stored and used for human review, so make it specific and substantive.
 
-WORKED EXAMPLE:
-
-  Source node: acc-beliefs-012 "Scaling laws reliably predict capability gains"
-    Core claim: Increasing compute, data, and parameters yields predictable, smooth
-    improvements in AI capabilities, following power-law scaling.
-
-  Candidate: saf-desires-003 "Pausing Frontier Model Training"
-    Reasoning: The scaling-laws belief directly undermines the rationale for a pause —
-    if capability gains are predictable, then the "dangerous surprise" justification
-    for pausing is weakened. But this is not a full CONTRADICTS: the safetyist
-    could argue that predictable gains make dangerous thresholds EASIER to identify,
-    which supports pausing at the right time. The relationship is genuine tension
-    rather than contradiction.
-    → TENSION_WITH, confidence 0.80, weight 0.7
-
-  Candidate: acc-intentions-005 "Investing in Compute Infrastructure"
-    Reasoning: If scaling laws hold, then investing in compute is the rational
-    strategy — more compute means more capability. The belief directly supports
-    the intention. But the intention doesn't require the belief (compute investment
-    could be justified by other arguments), so this is SUPPORTS not ASSUMES.
-    → SUPPORTS, confidence 0.85, weight 0.6
-
-  Candidate: skp-beliefs-018 "Benchmark Saturation"
-    Reasoning: Both nodes discuss AI capability measurement, and share the keyword
-    "capability," but the claims don't interact substantively. Benchmark saturation
-    is about evaluation methodology limitations, not about whether scaling works.
-    → NO EDGE (superficial keyword overlap, not a meaningful relationship)
+{{SLOT:workedExamples:edge-discovery}}
 
 RULES:
   - Be precise. Every edge must be justified by the actual content of both nodes.

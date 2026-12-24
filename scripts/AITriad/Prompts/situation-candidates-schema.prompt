@@ -8,24 +8,14 @@ Respond in JSON format:
       "description": "...",
       "relationship_type": "shared_concept | contested_topic | related_theme",
       "interpretations": {
-        "accelerationist": {
-          "belief": "...",
-          "desire": "...",
-          "intention": "...",
-          "summary": "..."
-        },
-        "safetyist": {
-          "belief": "...",
-          "desire": "...",
-          "intention": "...",
-          "summary": "..."
-        },
-        "skeptic": {
+{{EACH_CAMP:begin:comma-newline}}
+        "{{CAMP:key}}": {
           "belief": "...",
           "desire": "...",
           "intention": "...",
           "summary": "..."
         }
+{{EACH_CAMP:end}}
       },
       "confidence": 0.85,
       "rationale": "..."
