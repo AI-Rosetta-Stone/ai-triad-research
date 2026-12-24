@@ -25,17 +25,17 @@ import { SpeakerIdentity, resolveSpeaker, resolveEntrySpeaker } from './SpeakerI
 
 describe('resolveSpeaker — POV speakers', () => {
   it.each([
-    ['accelerationist', 'Accelerationist', 'acc'],
-    ['safetyist', 'Safetyist', 'saf'],
-    ['skeptic', 'Skeptic', 'skp'],
-  ])('resolves %s to its label, color, and camp', (id, label, camp) => {
+    ['accelerationist', 'Accelerationist'],
+    ['safetyist', 'Safetyist'],
+    ['skeptic', 'Skeptic'],
+  ])('resolves %s to its label and color', (id, label) => {
     const r = resolveSpeaker(id);
-    expect(r).toMatchObject({ id, label, camp });
+    expect(r).toMatchObject({ id, label });
     expect(r.color).toBeTruthy();
   });
 
   it('accepts a display label, not just the canonical id', () => {
-    expect(resolveSpeaker('Safetyist')).toMatchObject({ id: 'safetyist', label: 'Safetyist', camp: 'saf' });
+    expect(resolveSpeaker('Safetyist')).toMatchObject({ id: 'safetyist', label: 'Safetyist' });
   });
 });
 
@@ -45,11 +45,13 @@ describe('resolveSpeaker — persona aliases (the regex this replaces)', () => {
     ['Sentinel', 'safetyist', 'saf'],
     ['Cassandra', 'skeptic', 'skp'],
   ])('maps %s to its camp', (alias, id, camp) => {
-    expect(resolveSpeaker(alias)).toMatchObject({ id, camp });
+    expect(resolveSpeaker(alias).id).toBe(id);
+    const { container } = renderWithTopic(<SpeakerIdentity speaker={alias} />);
+    expect(container.querySelector('.speaker-identity')).toHaveClass(`camp-${camp}`);
   });
 
   it('is case- and whitespace-insensitive', () => {
-    expect(resolveSpeaker('  pROMETHEUS ')).toMatchObject({ id: 'accelerationist', camp: 'acc' });
+    expect(resolveSpeaker('  pROMETHEUS ')).toMatchObject({ id: 'accelerationist' });
   });
 });
 

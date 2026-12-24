@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { POV_META, type PovMeta, type PovMetaKey } from '@lib/electron-shared/povMeta';
-import { type CampKey, povToCamp } from '../shared/CampGlyph';
+import { type CampKey } from '../shared/CampGlyph';
 
 // Persisted op-ed voices carry the SHORT camp code in `OpEdMember.pov` — the create
 // flow writes `'acc'`/`'saf'`/`'skp'`, not the full PovKey (`'accelerationist'`…) that
@@ -17,6 +17,13 @@ const CAMP_TO_POV: Record<string, PovMetaKey> = {
   saf: 'safetyist',
   skp: 'skeptic',
   sit: 'situations',
+};
+
+// Op-ed voices are the AI camps only, so their glyph/tag keys are too. `situations` has no camp.
+const AI_CAMP_KEY: Partial<Record<PovMetaKey, CampKey>> = {
+  accelerationist: 'acc',
+  safetyist: 'saf',
+  skeptic: 'skp',
 };
 
 // Neutral chip for an unrecognized code — never throws, keeps the row/reader rendering.
@@ -43,5 +50,5 @@ export function resolvePovMeta(pov: string): PovMeta {
 /** Short camp key (for the glyph) from a persisted pov value, or undefined if unknown. */
 export function resolveCampKey(pov: string): CampKey | undefined {
   const key = resolvePovMetaKey(pov);
-  return key ? povToCamp(key) : undefined;
+  return key ? AI_CAMP_KEY[key] : undefined;
 }
