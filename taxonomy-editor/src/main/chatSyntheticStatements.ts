@@ -6,7 +6,8 @@ import { bestMatchingSyntheticStatement } from '../../../lib/debate/syntheticSta
 import { cosineSimilarity } from '../../../lib/embeddings/similarity.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 
-export type ChatSyntheticPov = 'accelerationist' | 'safetyist' | 'skeptic';
+/** A camp key of the served topic (t/3121); the handler checks it against that topic. */
+export type ChatSyntheticPov = string;
 
 export interface ChatSyntheticStatementsInput {
   pov: ChatSyntheticPov;

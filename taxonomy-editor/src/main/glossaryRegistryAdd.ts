@@ -19,16 +19,21 @@ import {
 } from '../../../lib/linkTargets/index.js';
 import type { TranscriptEntry } from '../../../lib/debate/types.js';
 import type { CreatedRegistryEntry, RegistryAddRequest, RegistryRefusal } from './debateGlossaryTypes.js';
+import { servedTopic } from './servedTopic.js';
+import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
 
 const ADD_KINDS: readonly AddKind[] = ['entity', 'organization', 'vocabulary'];
 const ENTITY_TYPES = ['person', 'artifact', 'event', 'legislation', 'institution'];
 const ORG_TYPES = ['corporate', 'regulatory', 'advocacy', 'civil_society', 'research_lab', 'academic', 'think_tank', 'intergovernmental', 'standards_body'];
-const CAMPS = ['accelerationist', 'safetyist', 'skeptic'] as const;
-/** Legacy speaker names still present in older debates. */
-const SPEAKER_CAMP: Record<string, (typeof CAMPS)[number]> = {
-  accelerationist: 'accelerationist', safetyist: 'safetyist', skeptic: 'skeptic',
-  prometheus: 'accelerationist', sentinel: 'safetyist', cassandra: 'skeptic',
-};
+/** Legacy speaker names still present in older debates of the AI topic. */
+const AI_SPEAKER_CAMP: Record<string, string> = { prometheus: 'accelerationist', sentinel: 'safetyist', cassandra: 'skeptic' };
+
+/** The served topic's camp a speaker stands for (t/3121). */
+function speakerCamp(speaker: string): string | undefined {
+  const { ctx } = servedTopic();
+  if (ctx.campKeys.includes(speaker)) return speaker;
+  return ctx.id === BUILTIN_AI_MANIFEST.topic.id && Object.hasOwn(AI_SPEAKER_CAMP, speaker) ? AI_SPEAKER_CAMP[speaker] : undefined;
+}
 
 export interface RegistryAddDeps {
   add?: (kind: AddKind, paths: LinkPaths, input: AddInput, opts?: AddOptions) => Promise<AddResult | AddRefusal>;
@@ -54,12 +59,12 @@ function text(v: unknown, max: number): string | undefined {
 }
 
 /** The camp of the debater who introduced the term; the first opening speaker when a moderator or system turn did (flagged). */
-export function campOfEntry(entry: DebateGlossaryEntry, transcript: readonly TranscriptEntry[]): { camp?: (typeof CAMPS)[number]; fallback: boolean } {
+export function campOfEntry(entry: DebateGlossaryEntry, transcript: readonly TranscriptEntry[]): { camp?: string; fallback: boolean } {
   const at = entry.first_turn !== undefined ? transcript[entry.first_turn] : undefined;
-  const direct = at ? SPEAKER_CAMP[String(at.speaker)] : undefined;
+  const direct = at ? speakerCamp(String(at.speaker)) : undefined;
   if (direct) return { camp: direct, fallback: false };
-  const opener = transcript.find((e) => e.type === 'opening' && SPEAKER_CAMP[String(e.speaker)]);
-  return { camp: opener ? SPEAKER_CAMP[String(opener.speaker)] : undefined, fallback: true };
+  const opener = transcript.find((e) => e.type === 'opening' && speakerCamp(String(e.speaker)));
+  return { camp: opener ? speakerCamp(String(opener.speaker)) : undefined, fallback: true };
 }
 
 /** Entity fields: the closed entity_type list, and the optional links, which main checks again because the renderer is untrusted (t/1869). */
