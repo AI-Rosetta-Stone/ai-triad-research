@@ -28,6 +28,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 
 import { ipcMain } from 'electron';
 import { registerCommunityHandlers } from '../ipc/communityHandlers.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';
 import type { InquiryResult } from '../../../../lib/inquiry/index.js';
 import { makeDriftedResult } from '../../../../lib/inquiry/__fixtures__/validResult.js';
 
@@ -55,7 +56,7 @@ describe('submit-ask-to-community IPC handler (t/4746)', () => {
   beforeEach(() => {
     (ipcMain.handle as unknown as { mockReset: () => void }).mockReset();
     fetchMock.mockReset();
-    registerCommunityHandlers();
+    registerCommunityHandlers(BUILTIN_AI_CONTEXT);
   });
 
   it('POSTs the validated { result, note } payload to /api/community/submit/draft and returns { draftId, link }', async () => {

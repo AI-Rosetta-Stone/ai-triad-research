@@ -19,6 +19,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 
 import { ipcMain } from 'electron';
 import { registerCommunityHandlers } from '../ipc/communityHandlers.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';
 
 const submit = (payload: unknown): Promise<unknown> => {
   const call = (ipcMain.handle as unknown as { mock: { calls: [string, (...a: unknown[]) => Promise<unknown>][] } }).mock.calls.find(([c]) => c === 'community-submit');
@@ -31,7 +32,7 @@ beforeEach(() => {
   (ipcMain.handle as unknown as { mockReset: () => void }).mockReset();
   fetchMock.mockReset();
   fetchMock.mockResolvedValue({ ok: true, json: async () => answer });
-  registerCommunityHandlers();
+  registerCommunityHandlers(BUILTIN_AI_CONTEXT);
 });
 
 describe('community-submit publishDiagnosticsAck (t/3060)', () => {
