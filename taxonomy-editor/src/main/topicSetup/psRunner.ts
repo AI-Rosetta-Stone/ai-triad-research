@@ -74,6 +74,37 @@ interface Launch {
   cancel?: AbortSignal;
 }
 
+/** A run folder older than this belongs to no live run, whichever copy of the app made it. */
+const STALE_MS = 24 * 3_600_000;
+
+/** Removes the run folders a crash left behind: nothing needs what a person typed after its run. */
+function sweep(runRoot: string): void {
+  try {
+    if (!fs.existsSync(runRoot)) return;
+    for (const name of fs.readdirSync(runRoot)) {
+      const dir = path.join(runRoot, name);
+      if (Date.now() - fs.statSync(dir).mtimeMs > STALE_MS) fs.rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'topicSetup', level: 'warn', message: 'left-over run folders could not be removed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+  }
+}
+
+/** A folder Windows will not delete yet is left for the sweep: it must never replace a finished step's result. */
+function removeRunFolder(dir: string): void {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'topicSetup', level: 'warn', message: 'a run folder could not be removed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+  }
+}
+
 type Answer = { ok: true; value: unknown } | { ok: false; failure: TopicStepResult };
 
 export function createPsRunner(deps: PsRunnerDeps): PsRunner {
@@ -83,22 +114,24 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
   let chosen: string | null = null;
   const pack = () => chosen ?? deps.openPack();
 
-  // A run folder left by a crash holds what a person typed; nothing needs it after its run.
-  try {
-    fs.rmSync(deps.runRoot, { recursive: true, force: true });
-  } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error', component: 'topicSetup', level: 'warn', message: 'left-over run folders could not be removed',
-      error: { name: (err as Error).name ?? 'Error', message: String(err) },
-    });
-  }
+  sweep(deps.runRoot);
 
   /** One process: the request file, the run, and the folder gone again whatever happened. */
   async function launch(run: Invocation, how: Launch): Promise<Answer> {
     const dir = path.join(deps.runRoot, randomUUID());
     const requestFile = path.join(dir, 'request.json');
     const cancelFile = path.join(dir, 'cancel');
-    const askToStop = () => { fs.writeFileSync(cancelFile, ''); };
+    // An abort listener: a throw here would reach uncaughtException.
+    const askToStop = () => {
+      try {
+        fs.writeFileSync(cancelFile, '');
+      } catch (err) {
+        getGlobalRecorder()?.record({
+          type: 'system.error', component: 'topicSetup', level: 'warn', message: 'the cancel file could not be written',
+          error: { name: (err as Error).name ?? 'Error', message: String(err) },
+        });
+      }
+    };
     try {
       fs.mkdirSync(dir, { recursive: true });
       const params = { ...run.params };
@@ -123,10 +156,11 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
       if (spawned) children.delete(spawned);
       if (outcome.ok) return { ok: true, value: outcome.result };
       record(run.request.command, outcome.problem, outcome.notes);
-      return { ok: false, failure: internalFailure(run.request, outcome.problem) };
+      const unknownCost = run.spec.callsModel && !how.whatIf ? ' What it cost is not known.' : '';
+      return { ok: false, failure: internalFailure(run.request, outcome.problem + unknownCost) };
     } finally {
       how.cancel?.removeEventListener('abort', askToStop);
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeRunFolder(dir);
     }
   }
 

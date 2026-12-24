@@ -88,4 +88,11 @@ catch {
         Write-TopicRefusal $Command 'Internal' 'The command failed unexpectedly.' @('Try again.')
     }
 }
+finally {
+    # Anything the command started and left running would hold the app's pipes, and the key in its environment.
+    Get-Process | Where-Object { $_.Parent -and $_.Parent.Id -eq $PID } | ForEach-Object {
+        try { $_.Kill($true) }
+        catch { [Console]::Error.WriteLine("invoke-topic-command: a process the command started could not be ended: $($_.Exception.Message)") }
+    }
+}
 exit 0

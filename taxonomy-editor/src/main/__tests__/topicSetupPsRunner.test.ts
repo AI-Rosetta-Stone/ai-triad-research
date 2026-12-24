@@ -48,6 +48,12 @@ function Find-TopicCamp {
   while (-not [System.IO.File]::Exists($CancelFile)) { Start-Sleep -Milliseconds 50 }
   [pscustomobject]@{ command = 'Find-TopicCamp'; stage = 3; status = 'Cancelled'; calls = 0; costUsd = 0; done = @(); remaining = @(); result = $null; error = $null }
 }
+function Start-Holder {
+  $child = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 120' -PassThru -NoNewWindow
+  [System.IO.File]::WriteAllText((Join-Path $env:AI_TRIAD_DATA_ROOT 'holder.pid'), [string]$child.Id)
+}
+function Set-CampPersona { Start-Holder; 'done' }
+function Set-TopicSubtopic { Start-Holder; [Environment]::Exit(0) }
 function Resolve-TopicFlag {
   $child = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 120' -PassThru -NoNewWindow
   [System.IO.File]::WriteAllText((Join-Path $env:AI_TRIAD_DATA_ROOT 'grandchild.pid'), [string]$child.Id)
@@ -167,6 +173,48 @@ describe('the real setup runner', { timeout: 60_000 }, () => {
     one.dispose();
     expect((await going).error?.code).toBe('Internal');
     await vi.waitFor(() => expect(() => process.kill(grandchild, 0)).toThrow(), { timeout: 10_000 });
+  });
+
+  it.each([
+    ['returns while something it started still holds the output', 'Set-CampPersona', 'Completed'],
+    ['ends PowerShell while something it started still holds the output', 'Set-TopicSubtopic', 'Failed'],
+  ])('finishes, and ends the process left behind, when a command %s', async (_what, command, status) => {
+    const result = await run(command);
+    expect(result.status).toBe(status);
+    const holder = Number(fs.readFileSync(path.join(pack, 'holder.pid'), 'utf8'));
+    await vi.waitFor(() => expect(() => process.kill(holder, 0)).toThrow(), { timeout: 10_000 });
+  });
+
+  it('sweeps only old run folders, so a second copy of the app leaves a live run alone', () => {
+    const runs = path.join(root, 'runs');
+    const [live, stale] = [path.join(runs, 'live'), path.join(runs, 'stale')];
+    for (const dir of [live, stale]) tfs.mkdirSync(dir, { recursive: true });
+    const old = new Date(Date.now() - 48 * 3_600_000);
+    fs.utimesSync(stale, old, old);
+    runner();
+    expect([fs.existsSync(live), fs.existsSync(stale)]).toEqual([true, false]);
+    tfs.rmSync(live, { recursive: true, force: true });
+  });
+
+  it('returns a finished step whose run folder cannot be deleted', async () => {
+    const one = runner();
+    const spy = vi.spyOn(fs, 'rmSync').mockImplementation(() => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); });
+    const result = await one.run(request('Get-TopicStatus'), () => {}, new AbortController().signal);
+    spy.mockRestore();
+    expect(result.status).toBe('Completed');
+  });
+
+  it('does not throw when the cancel file cannot be written', async () => {
+    const one = runner();
+    const real = fs.writeFileSync;
+    const spy = vi.spyOn(fs, 'writeFileSync').mockImplementation((file, ...rest) => {
+      if (String(file).endsWith('cancel')) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      return real(file, ...(rest as [string]));
+    });
+    const cancel = new AbortController();
+    const result = await one.run(request('Find-TopicCamp'), () => { expect(() => cancel.abort()).not.toThrow(); one.dispose(); }, cancel.signal);
+    spy.mockRestore();
+    expect(result.error?.problem).toContain('What it cost is not known.');
   });
 
   it('reads the progress file from the open pack', async () => {

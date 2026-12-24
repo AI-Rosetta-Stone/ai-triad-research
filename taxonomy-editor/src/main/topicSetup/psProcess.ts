@@ -7,6 +7,7 @@
 import { spawn, type ChildProcess } from 'child_process';
 import path from 'path';
 import { redactString } from '../../../../lib/flight-recorder/redact.js';
+import { baseEnv } from './psEnv.js';
 
 const PROGRESS = '##topic ';
 const RESULT = '##result ';
@@ -41,6 +42,31 @@ export function killTree(child: ChildProcess): void {
     /* telemetry — silent by design: the group is already gone */
     child.kill('SIGKILL');
   }
+}
+
+/** How long after PowerShell exits its output may still be open before what holds it is ended. */
+const GRACE_MS = 3_000;
+
+/**
+ * Ends what a PowerShell that has already exited left behind. taskkill cannot walk down from a process that is gone, so
+ * Windows is asked for the children by their parent's id. The only variable part of the command is that number, and the
+ * process is given no key.
+ */
+function killLeftBehind(pwsh: string, pid: number): Promise<void> {
+  if (process.platform !== 'win32') {
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      /* telemetry — silent by design: the group is already gone */
+    }
+    return Promise.resolve();
+  }
+  const command = `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${Math.trunc(pid)}' | ForEach-Object { & "$env:SystemRoot\\System32\\taskkill.exe" /T /F /PID $_.ProcessId }`;
+  return new Promise((resolve) => {
+    spawn(pwsh, ['-NoProfile', '-NonInteractive', '-Command', command], { env: baseEnv(), shell: false, windowsHide: true, stdio: 'ignore', timeout: 30_000 })
+      .on('error', () => resolve())
+      .on('close', () => resolve());
+  });
 }
 
 export interface ScriptRun {
@@ -111,7 +137,7 @@ export function runScript(run: ScriptRun): Promise<ScriptOutcome> {
     const listen = (stream: NodeJS.ReadableStream, reader: ReturnType<typeof lineReader>) => {
       stream.setEncoding('utf8');
       stream.on('data', (chunk: string) => {
-        timer.refresh();
+        if (child.exitCode === null) timer.refresh();
         received += chunk.length;
         if (received > MAX_OUTPUT) stop('The command printed more than the app accepts.');
         else reader.push(chunk);
@@ -133,6 +159,14 @@ export function runScript(run: ScriptRun): Promise<ScriptOutcome> {
       resolve(outcome(code));
     };
     child.on('error', (err) => { note(String(err)); stop('PowerShell could not be started.'); finish(null); });
-    child.on('close', finish);
+    // 'close' waits for the output pipes, which anything the command started can hold open after PowerShell is gone.
+    let grace: NodeJS.Timeout | undefined;
+    child.on('exit', () => {
+      clearTimeout(timer);
+      grace = setTimeout(() => {
+        void killLeftBehind(run.pwsh, child.pid as number).then(() => { child.stdout.destroy(); child.stderr.destroy(); });
+      }, GRACE_MS);
+    });
+    child.on('close', (code) => { clearTimeout(grace); finish(code); });
   });
 }
