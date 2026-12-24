@@ -1435,7 +1435,7 @@ test('t/2864: a change request at an earlier head with no later approval by that
 });
 
 // Second Opinion on #8482: refusals the shared grammar does not read.
-for (const body of ['NOT approved (Tech Lead): no', 'Do not proceed (Tech Lead).', 'Request changes (Tech Lead): no', '**Not cleared (Tech Lead)**', 'Tech Lead: hold this', 'Not cleared (Tech Lead, Security)']) {
+for (const body of ['NOT approved (Tech Lead): no', 'Do not proceed (Tech Lead).', 'Request changes (Tech Lead): no', '**Not cleared (Tech Lead)**', 'Tech Lead: hold this', 'Not cleared (Tech Lead, Security)', 'NOT approved (TL): no', 'TL: hold this']) {
   test(`t/2864: a later comment "${body}" withdraws the approval`, async () => {
     const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) }), tlReview({ id: 78, state: 'COMMENTED', body, submitted_at: at(2) })]);
     const r = await run2864(fakeGh);
@@ -1558,3 +1558,27 @@ for (const association of ['CONTRIBUTOR', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR
     assert.match(r.line, /review=77 /);
   });
 }
+
+// t/3118: the named path refuses on any outstanding change request, like the lookup.
+for (const [name, view, reviews, comments] of [
+  ['T0, a Quality request at the head', T0_VIEW, [tlReview({ submitted_at: at(1) }), qualityBlock()], []],
+  ['T0, a Quality request at an earlier head', T0_VIEW, [tlReview({ submitted_at: at(3) }), qualityBlock({ commit_id: '0ldhead00' })], []],
+  ['T1, a Community request', T1_PR_VIEW, [tlReview({ submitted_at: at(1) }), qualityBlock({ body: 'Changes requested (Community): no' })], []],
+  ['T0, a request made in a comment', T0_VIEW, [tlReview({ submitted_at: at(1) })], [{ user: { login: 'ai-triad-reviewer-jpsnover[bot]' }, body: 'Changes requested (Quality): no', created_at: at(2) }]],
+]) {
+  test(`t/3118: ${name} stops a named review`, async () => {
+    const fakeGh = discoveryFake(reviews, comments, view);
+    const r = await run2864(fakeGh, { gateChangeReviewId: '77' });
+    assert.match(String(r.error?.message), /override_invalid[\s\S]*change request is outstanding, from: /);
+    assert.equal(merges(fakeGh), 0);
+  });
+}
+
+test('t/3118: an unreadable review list stops a named review, with a WARN', async () => {
+  const fakeGh = gateFake(T0_VIEW, ['.github/workflows/ci.yml'], tlReview());
+  const failing = Object.assign((args, o) => { if (args.includes('--slurp')) throw new Error('HTTP 502'); return fakeGh(args, o); }, { calls: fakeGh.calls });
+  const r = await run2864(failing, { gateChangeReviewId: '77' });
+  assert.match(String(r.error?.message), /override_invalid[\s\S]*could not be listed/);
+  assert.match(r.warned, /could not list the reviews/);
+  assert.equal(merges(failing), 0);
+});

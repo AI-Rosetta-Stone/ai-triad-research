@@ -443,6 +443,15 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
       ? gateFileChangeVerdict({ files: changed, headSha, override: { review: found, error: null }, scriptsPaths: scripts.paths })
       : { ...gateVerdict, detail: none };
   }
+  // t/3118: a NAMED review releases nothing while any role's change request is outstanding, at every tier (the same rule as the lookup; at T0 nothing later checks it).
+  if (gateChangeReviewId != null && gateVerdict.reason === 'gate_files_overridden') {
+    const listed = fetchGateReviewInputs(repo, prNumber, ghFn);
+    if (listed.error) console.warn(`WARN: enqueue-pr could not list the reviews and comments of #${prNumber} on ${repo} to check for outstanding change requests (${listed.error.message ?? listed.error}); refusing.`);
+    const outstanding = listed.error ? null : pickGateReview({ reviews: listed.reviews, comments: listed.comments, headSha, blockingAssociations: BLOCKING_REVIEW_ASSOCIATIONS, farFuturePush: FAR_FUTURE_PUSH }).outstanding;
+    if (!outstanding || outstanding.length) {
+      gateVerdict = { ...gateVerdict, allow: false, reason: 'override_invalid', detail: outstanding ? `a change request is outstanding, from: ${outstanding.join(', ')}` : 'the reviews and comments could not be listed to check for outstanding change requests' };
+    }
+  }
   if (gateVerdict.allow && gateVerdict.reason === 'gate_files_overridden' && !(typeof by === 'string' && by.trim())) {
     throw new Error(
       `enqueue-pr: refusing to arm/enqueue #${prNumber} on ${repo} (override_without_by).\n` +

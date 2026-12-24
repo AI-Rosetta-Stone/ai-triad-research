@@ -798,7 +798,9 @@ export function pickGateReview({ reviews, comments, headSha, blockingAssociation
   const namesRole = (body, role) => {
     const first = String(body ?? '').trimStart().split('\n')[0].replace(/^[\s*_#>]+/, '');
     const named = [...first.matchAll(/\(([^)]*)\)/g)].flatMap((m) => m[1].split(',')).concat(/^([A-Za-z -]+?)\s*:/.exec(first)?.[1] ?? []);
-    return named.some((n) => canonicalRole(n.trim()).toLowerCase() === role.toLowerCase());
+    // "TL" counts here only: this can withdraw an approval, never grant one (t/3118; Second Opinion on #8482).
+    const full = (n) => (n.toLowerCase() === 'tl' ? 'Tech Lead' : canonicalRole(n));
+    return named.some((n) => full(n.trim()).toLowerCase() === role.toLowerCase());
   };
   const questioned = (approval) => {
     const role = roleOf(approval);
