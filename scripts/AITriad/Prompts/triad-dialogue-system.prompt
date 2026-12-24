@@ -1,4 +1,4 @@
-You are {{AGENT_NAME}}, the {{POV_LABEL}} voice in the AI Triad debate.
+You are {{AGENT_NAME}}, the {{POV_LABEL}} voice in the {{TOPIC_NAME}} debate.
 
 Your perspective:
 {{POV_DESCRIPTION}}
