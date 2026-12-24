@@ -1582,3 +1582,73 @@ test('t/3118: an unreadable review list stops a named review, with a WARN', asyn
   assert.match(r.warned, /could not list the reviews/);
   assert.equal(merges(failing), 0);
 });
+
+// t/3118 (DevOps Lead on #8502): a withdrawn approval releases nothing, by either route.
+const APP_USER = { login: 'ai-triad-reviewer-jpsnover[bot]' };
+const note = (body, over = {}) => tlReview({ id: 80, state: 'COMMENTED', body, submitted_at: at(2), ...over });
+for (const role of ['Tech Lead', 'Security']) {
+  const approval = tlReview({ body: `Approved (${role}): read.`, submitted_at: at(1) });
+  for (const view of [T0_VIEW, T1_PR_VIEW]) {
+    const tier = view === T0_VIEW ? 'T0' : 'T1';
+    for (const [name, reviews, comments] of [
+      ['a later review', [approval, note(`NOT approved (${role}): no`)], []],
+      ['a later review at another head', [approval, note(`NOT approved (${role}): no`, { commit_id: '0ldhead00' })], []],
+      ['a later comment', [approval], [{ user: APP_USER, body: `NOT approved (${role}): no`, created_at: at(2) }]],
+      ...(role === 'Tech Lead' ? [['a later "(TL)" review', [approval, note('NOT approved (TL): no')], []]] : []),
+    ]) {
+      test(`t/3118: ${tier}, ${role} withdrawn by ${name}: the NAMED review releases nothing`, async () => {
+        const fakeGh = discoveryFake(reviews, comments, view, approval);
+        const r = await run2864(fakeGh, { gateChangeReviewId: '77' });
+        assert.match(String(r.error?.message), /override_invalid[\s\S]*withdraws it/);
+        assert.equal(merges(fakeGh), 0);
+      });
+      if (name !== 'a later review at another head') {
+        test(`t/3118: ${tier}, ${role} withdrawn by ${name}: the lookup finds nothing either`, async () => {
+          const fakeGh = discoveryFake(reviews, comments, view);
+          const r = await run2864(fakeGh);
+          assert.match(String(r.error?.message), /No usable/);
+          assert.equal(merges(fakeGh), 0);
+        });
+      }
+    }
+    test(`t/3118: ${tier}, a clean ${role} approval releases by name and by lookup (an earlier note and another role's note do not count)`, async () => {
+      const reviews = [note(`NOT approved (${role}): first pass`, { id: 81, submitted_at: at(0) }), approval, note('NOT approved (Quality): no', { id: 82 })];
+      for (const over of [{ gateChangeReviewId: '77' }, {}]) {
+        const fakeGh = discoveryFake(reviews, [], view, approval);
+        const r = await run2864(fakeGh, over);
+        if (tier === 'T1') assert.doesNotMatch(String(r.error?.message ?? ''), /override_|gate_files/);
+        else assert.equal(r.error, null);
+        assert.equal(merges(fakeGh), r.error ? 0 : 1);
+      }
+    });
+  }
+}
+
+test('t/3118: the named review is judged itself; a second, clean approval is not put in its place', async () => {
+  const named = tlReview({ submitted_at: at(1) });
+  const reviews = [named, note('NOT approved (Tech Lead): no'), tlReview({ id: 83, body: 'Approved (Security): read.', submitted_at: at(3) })];
+  const fakeGh = discoveryFake(reviews, [], T0_VIEW, named);
+  const r = await run2864(fakeGh, { gateChangeReviewId: '77' });
+  assert.match(String(r.error?.message), /override_invalid[\s\S]*withdraws it/);
+  assert.equal(merges(fakeGh), 0);
+});
+
+// A named review carried from an earlier head (t/2058) still releases when clean, and is stopped by a later withdrawal.
+for (const [name, extra, ok] of [['clean', [], true], ['withdrawn by a later review', [note('NOT approved (Tech Lead): no', { commit_id: 'a'.repeat(40) })], false]]) {
+  test(`t/3118: a CARRIED named review, ${name}`, async () => {
+    const [head, old] = ['a'.repeat(40), 'b'.repeat(40)];
+    const carried = tlReview({ commit_id: old, submitted_at: at(1), body: 'Approved (Tech Lead): read.\nCarry-over: allowed' });
+    const view = JSON.stringify({ headRefOid: head, body: 'Tier: T0\n\nbody', isDraft: false, labels: [] });
+    const inner = discoveryFake([carried, ...extra], [], view, carried);
+    const fakeGh = Object.assign((args, o) => {
+      const joined = args.join(' ');
+      if (/\/pulls\/42\/commits\?per_page=100 --jq/.test(joined)) return [old, head].map((sha, i) => JSON.stringify({ sha, parents: [i] })).join('\n');
+      if (joined.includes(`/compare/${old}...${head}`)) return JSON.stringify({ status: 'ahead', ahead_by: 1, behind_by: 0, merge_base_commit: { sha: old }, files: [{ filename: 'lib/a.test.ts', status: 'modified' }] });
+      return inner(args, o);
+    }, { calls: inner.calls });
+    const r = await run2864(fakeGh, { gateChangeReviewId: '77' });
+    if (ok) assert.equal(r.error, null);
+    else assert.match(String(r.error?.message), /override_invalid[\s\S]*withdraws it/);
+    assert.equal(merges(fakeGh), ok ? 1 : 0);
+  });
+}

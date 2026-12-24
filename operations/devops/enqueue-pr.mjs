@@ -75,7 +75,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { extractTier } from './tier-check-predicate.mjs';
-import { REVIEWER_APP_REST_LOGIN, fetchChangedFiles, fetchReview, fetchScriptsGatePaths, fetchGateReviewInputs, pickGateReview, gateFileChangeVerdict, gateFileRefusalMessage } from './gate-file-change.mjs';
+import { REVIEWER_APP_REST_LOGIN, fetchChangedFiles, fetchReview, fetchScriptsGatePaths, fetchGateReviewInputs, pickGateReview, approvalWithdrawn, gateFileChangeVerdict, gateFileRefusalMessage } from './gate-file-change.mjs';
 import { carryApprovals, carryRecordLines, compareViaGh, readPrCommitsViaGh } from './approval-carry-over.mjs';
 import { checkRunningCopy, currencyOkLine, currencyRefusalMessage } from './running-copy-current.mjs';
 import { checkLandingVehicle, vehicleOkLine, vehicleRefusalMessage } from './landing-vehicle.mjs';
@@ -443,14 +443,17 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
       ? gateFileChangeVerdict({ files: changed, headSha, override: { review: found, error: null }, scriptsPaths: scripts.paths })
       : { ...gateVerdict, detail: none };
   }
-  // t/3118: a NAMED review releases nothing while any role's change request is outstanding, at every tier (the same rule as the lookup; at T0 nothing later checks it).
+  // t/3118: a NAMED review releases nothing while any role's change request is outstanding, at every tier, or once it has been withdrawn (the lookup's rules;
+  // at T0 nothing later checks either). The named review is judged itself: no other review is put in its place.
   if (gateChangeReviewId != null && gateVerdict.reason === 'gate_files_overridden') {
     const listed = fetchGateReviewInputs(repo, prNumber, ghFn);
-    if (listed.error) console.warn(`WARN: enqueue-pr could not list the reviews and comments of #${prNumber} on ${repo} to check for outstanding change requests (${listed.error.message ?? listed.error}); refusing.`);
-    const outstanding = listed.error ? null : pickGateReview({ reviews: listed.reviews, comments: listed.comments, headSha, blockingAssociations: BLOCKING_REVIEW_ASSOCIATIONS, farFuturePush: FAR_FUTURE_PUSH }).outstanding;
-    if (!outstanding || outstanding.length) {
-      gateVerdict = { ...gateVerdict, allow: false, reason: 'override_invalid', detail: outstanding ? `a change request is outstanding, from: ${outstanding.join(', ')}` : 'the reviews and comments could not be listed to check for outstanding change requests' };
-    }
+    if (listed.error) console.warn(`WARN: enqueue-pr could not list the reviews and comments of #${prNumber} on ${repo} to check the named review (${listed.error.message ?? listed.error}); refusing.`);
+    const why = listed.error ? 'the reviews and comments could not be listed to check for change requests and withdrawals' : (() => {
+      const { outstanding } = pickGateReview({ reviews: listed.reviews, comments: listed.comments, headSha, blockingAssociations: BLOCKING_REVIEW_ASSOCIATIONS, farFuturePush: FAR_FUTURE_PUSH });
+      if (outstanding.length) return `a change request is outstanding, from: ${outstanding.join(', ')}`;
+      return approvalWithdrawn(override.review, { reviews: listed.reviews, comments: listed.comments }) ? 'a later review or comment naming its role withdraws it' : null;
+    })();
+    if (why) gateVerdict = { ...gateVerdict, allow: false, reason: 'override_invalid', detail: why };
   }
   if (gateVerdict.allow && gateVerdict.reason === 'gate_files_overridden' && !(typeof by === 'string' && by.trim())) {
     throw new Error(
