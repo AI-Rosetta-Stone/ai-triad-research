@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { topicKey } from '../../topic/rememberedState';
 import { useState, useMemo, useEffect, useRef, useLayoutEffect } from 'react';
 import type { TextareaHTMLAttributes, Dispatch, SetStateAction, ReactNode } from 'react';
 import { User } from 'lucide-react'; // t/2498: the icon set's user glyph (currentColor) replaces the emoji
@@ -1005,7 +1006,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
   // Audience — persisted to localStorage
   const [audience, setAudience] = useState<DebateAudience>(() =>
-    initialAudience ?? (localStorage.getItem(LS_LAST_AUDIENCE) as DebateAudience | null) ?? DEFAULT_AUDIENCE
+    initialAudience ?? (localStorage.getItem(topicKey(LS_LAST_AUDIENCE)) as DebateAudience | null) ?? DEFAULT_AUDIENCE
   );
 
   // Preset system
@@ -1043,7 +1044,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
   // Queue (overflow menu)
   const [queuedTopics, setQueuedTopics] = useState<{ text: string; sourceType: DebateSourceType; sourceRef: string; timestamp: string }[]>(() => {
-    try { const raw = localStorage.getItem(LS_TOPIC_QUEUE); return raw ? JSON.parse(raw) : []; } catch { /* telemetry — silent by design */ return []; }
+    try { const raw = localStorage.getItem(topicKey(LS_TOPIC_QUEUE)); return raw ? JSON.parse(raw) : []; } catch { /* telemetry — silent by design */ return []; }
   });
 
   // UI state
@@ -1113,7 +1114,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
   const handleAudienceChange = (val: DebateAudience) => {
     setAudience(val);
-    localStorage.setItem(LS_LAST_AUDIENCE, val);
+    localStorage.setItem(topicKey(LS_LAST_AUDIENCE), val);
   };
 
   const handlePickFile = async () => {
@@ -1143,7 +1144,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
   const persistQueue = (next: typeof queuedTopics) => {
     setQueuedTopics(next);
-    localStorage.setItem(LS_TOPIC_QUEUE, JSON.stringify(next));
+    localStorage.setItem(topicKey(LS_TOPIC_QUEUE), JSON.stringify(next));
   };
 
   const handleQueueTopic = () => {
@@ -1181,7 +1182,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
   const handleSaveAsPreset = (name: string, settings: SettingsApply) => {
     try {
-      const raw = localStorage.getItem(LS_CUSTOM_PRESETS);
+      const raw = localStorage.getItem(topicKey(LS_CUSTOM_PRESETS));
       const existing: { name: string; settings: Record<string, unknown>; basePreset: string }[] = raw ? JSON.parse(raw) : [];
       const entry = {
         name,
@@ -1193,7 +1194,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
       };
       const idx = existing.findIndex(p => p.name === name);
       if (idx >= 0) existing[idx] = entry; else existing.push(entry);
-      localStorage.setItem(LS_CUSTOM_PRESETS, JSON.stringify(existing));
+      localStorage.setItem(topicKey(LS_CUSTOM_PRESETS), JSON.stringify(existing));
     } catch { /* telemetry — silent by design */ }
     setShowSettings(false);
   };

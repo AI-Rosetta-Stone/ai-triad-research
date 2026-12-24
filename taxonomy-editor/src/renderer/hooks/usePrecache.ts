@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { topicKey } from '../topic/rememberedState';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import type { TopicContext } from '@lib/topic/browser';
 import { useOnlineStatus, useConnectionType } from './useOnlineStatus';
@@ -56,7 +57,7 @@ async function checkStorageBudget(): Promise<{ sufficient: boolean; availableMB:
 
 function getStoredVersions(): Record<string, string> {
   try {
-    const raw = localStorage.getItem(VERSION_KEY);
+    const raw = localStorage.getItem(topicKey(VERSION_KEY));
     return raw ? JSON.parse(raw) : {};
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'precache', level: 'warn', message: 'Failed to read precache versions from localStorage', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
@@ -66,7 +67,7 @@ function getStoredVersions(): Record<string, string> {
 
 function setStoredVersions(versions: Record<string, string>) {
   try {
-    localStorage.setItem(VERSION_KEY, JSON.stringify(versions));
+    localStorage.setItem(topicKey(VERSION_KEY), JSON.stringify(versions));
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { topicKey } from '../topic/rememberedState';
 import { useState, useCallback, useRef } from 'react';
 
 const STORAGE_PREFIX = 'search-history:';
@@ -9,7 +10,7 @@ const MIN_TERM_LENGTH = 2;
 
 function loadHistory(area: string): string[] {
   try {
-    const raw = localStorage.getItem(`${STORAGE_PREFIX}${area}`);
+    const raw = localStorage.getItem(topicKey(`${STORAGE_PREFIX}${area}`));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === 'string') : [];
@@ -18,7 +19,7 @@ function loadHistory(area: string): string[] {
 
 function saveHistory(area: string, terms: string[]): void {
   try {
-    localStorage.setItem(`${STORAGE_PREFIX}${area}`, JSON.stringify(terms.slice(0, MAX_ENTRIES)));
+    localStorage.setItem(topicKey(`${STORAGE_PREFIX}${area}`), JSON.stringify(terms.slice(0, MAX_ENTRIES)));
   } catch { /* telemetry — silent by design */ }
 }
 
@@ -40,7 +41,7 @@ export function useSearchHistory(area: string) {
 
   const clearHistory = useCallback(() => {
     setHistory([]);
-    try { localStorage.removeItem(`${STORAGE_PREFIX}${areaRef.current}`); } catch { /* telemetry — silent by design */ }
+    try { localStorage.removeItem(topicKey(`${STORAGE_PREFIX}${areaRef.current}`)); } catch { /* telemetry — silent by design */ }
   }, []);
 
   return { history, addTerm, clearHistory };
