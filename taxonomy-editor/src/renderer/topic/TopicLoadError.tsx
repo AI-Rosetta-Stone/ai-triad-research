@@ -20,7 +20,7 @@ export function TopicLoadError({ error, detail }: { error: EntryTopicError; deta
     <main className="topic-load-error">
       <div role="alert">
         <h1 ref={headingRef} tabIndex={-1}>{copy.title}</h1>
-        <p>{detail ?? copy.body}</p>
+        <p className={detail ? 'topic-load-error-detail' : undefined}>{detail ?? copy.body}</p>
       </div>
       <div className="topic-load-error-actions">
         {error === 'unknown'
