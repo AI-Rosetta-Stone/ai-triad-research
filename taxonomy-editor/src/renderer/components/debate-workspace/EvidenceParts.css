@@ -31,8 +31,12 @@
 .evidence-arrow { margin-left: var(--sp-1); color: var(--text-secondary); }
 .evidence-arrow-on { color: var(--text-primary); }
 .evidence-filters-phone { flex-direction: column; align-items: stretch; }
+.evidence-filters-phone > *, .evidence-phone-selects > * { min-width: 0; max-width: 100%; }
+.evidence-filters-phone select, .evidence-filters-phone input { width: 100%; max-width: 100%; box-sizing: border-box; }
 .evidence-filters-phone .evidence-search { flex: none; }
-.evidence-phone-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: flex-end; }
+.evidence-phone-row { display: flex; gap: var(--sp-2); align-items: flex-end; }
+.evidence-phone-row .evidence-sortby { flex: 1 1 0; min-width: 0; flex-direction: column; flex-wrap: nowrap; gap: 2px; font-size: var(--text-xs); color: var(--text-secondary); }
+.evidence-phone-row .evidence-sortby select { width: 100%; box-sizing: border-box; font: inherit; font-size: var(--text-sm); min-height: 44px; }
 .evidence-phone-selects { display: flex; flex-direction: column; gap: var(--sp-2); align-items: flex-start; }
 .evidence-phone-selects label { align-self: stretch; }
 .evidence-phone-selects select { max-width: 100%; }
