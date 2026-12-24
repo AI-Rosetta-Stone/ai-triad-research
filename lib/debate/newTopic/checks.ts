@@ -101,7 +101,8 @@ const campsAnswer = z.looseObject({
   subjectLike: z.array(z.looseObject({ campKey: z.string(), reason: t(400) })).default([]),
   modules: z.looseObject({ policyActions: z.boolean(), empiricalFactCheck: z.boolean() }),
   /** One list for the whole topic, with no camp beside any name: nothing records that a real person holds a view. */
-  namesToAvoid: z.array(t(200)).max(100).default([]),
+  /** Optional, so a model that leaves it out is not mistaken for one that had no names. */
+  namesToAvoid: z.array(t(200)).max(100).optional(),
 });
 
 /** `name` as whole words inside `text`, ignoring case. */
@@ -134,7 +135,7 @@ function tidyCamps(raw: unknown): unknown {
     const { keyTexts: _keyTexts, namedProponents: _named, ...rest } = camp ?? {};
     return { ...rest, proponents: tidy(rest.proponents) ?? [] };
   });
-  return { ...answer, camps, namesToAvoid: tidy(answer.namesToAvoid) ?? [], subjectLike: Array.isArray(answer.subjectLike) ? (tidy(answer.subjectLike) as Entry[]).filter(x => !blank(x.campKey)) : answer.subjectLike };
+  return { ...answer, camps, namesToAvoid: tidy(answer.namesToAvoid), subjectLike: Array.isArray(answer.subjectLike) ? (tidy(answer.subjectLike) as Entry[]).filter(x => !blank(x.campKey)) : answer.subjectLike };
 }
 
 export function checkCamps(raw: unknown, input: StepInput<'camps'>): Checked<unknown> {
@@ -148,12 +149,16 @@ export function checkCamps(raw: unknown, input: StepInput<'camps'>): Checked<unk
     if (similarity(a.description, b.description) >= NEAR_DUPLICATE) c.warnings.push(`camps "${a.label}" and "${b.label}" read much alike`);
   }));
   // Sorted, so the order says nothing about which camp a name came with.
-  const names = [...new Map(c.result.namesToAvoid.map(n => [n.toLowerCase(), n])).values()].sort((a, b) => a.localeCompare(b));
-  c.result.namesToAvoid = names;
+  const listed = c.result.namesToAvoid;
+  const names = [...new Map((listed ?? []).map(n => [n.toLowerCase(), n])).values()].sort((a, b) => a.localeCompare(b));
+  if (listed) c.result.namesToAvoid = names;
+  else c.warnings.push('the answer has no namesToAvoid list, so personas cannot be checked against it');
+  // Neither field may hold a name: both are stored beside a camp.
   for (const camp of camps) {
     for (const entry of camp.proponents) {
       if (usable(names).some(n => mentions(entry, n))) c.failures.push(`camp "${camp.label}": the proponent "${entry}" names someone; give kinds of people, not names`);
     }
+    for (const n of usable(names)) if (mentions(camp.description, n)) c.failures.push(`camp "${camp.label}": the description names "${n}"; a description names no one`);
   }
   return c;
 }

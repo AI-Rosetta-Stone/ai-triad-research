@@ -130,6 +130,19 @@ describe('step 3, camps', () => {
     expect(prompts[0]).not.toContain('keyTexts');
   });
 
+  it('refuses a listed name in a camp description', async () => {
+    const named = [{ ...camps[0], description: `${camps[0].description} So says Mara Quill.` }, camps[1], camps[2]];
+    const reply = await runStep('camps', input, stub({ ...answer(named), namesToAvoid: ['Mara Quill'] }).call, 'camps');
+    expect(reply.error!.problem).toContain('description names');
+  });
+
+  it('warns, and leaves the list out, when the model gives none', async () => {
+    const reply = await runStep('camps', input, stub(answer(camps)).call, 'camps');
+    expect(reply.ok).toBe(true);
+    expect(reply.warnings).toEqual(['the answer has no namesToAvoid list, so personas cannot be checked against it']);
+    expect((reply.result as { namesToAvoid?: string[] }).namesToAvoid).toBeUndefined();
+  });
+
   it('refuses a name on the list used as a kind of proponent', async () => {
     const named = [{ ...camps[0], proponents: ['members of the Harbour Trust'] }, camps[1], camps[2]];
     const reply = await runStep('camps', input, stub({ ...answer(named), namesToAvoid: ['Harbour Trust'] }).call, 'camps');
