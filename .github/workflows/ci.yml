@@ -3637,6 +3637,7 @@ jobs:
             # Criterion 3's taxonomy arm, recorded not gated (t/2875 family): under the refusal the taxonomy reads answer with the
             # topic's refusal; whatever they answer belongs to t/2875's acceptance, not this arm.
             SWAPPED_COOKIE=$(docker exec multi-topic-swapped node -e "fetch('http://127.0.0.1:7863/api/auth/anonymous',{method:'POST'}).then(r=>console.log((r.headers.getSetCookie()||[]).map(c=>c.split(';')[0]).join('; ')))" 2>/dev/null | tail -n 1)
+            if [ -z "$SWAPPED_COOKIE" ]; then echo "::warning::t/2865: multi-topic-swapped anonymous auth produced no cookie -- the taxonomy/builder and taxonomy/grower observations below run unauthenticated (t/2307#20 audit LOW)"; fi
             note_observed multi-topic-swapped /t/orchard-trade/api/taxonomy/builder "$SWAPPED_COOKIE"
             note_observed multi-topic-swapped /t/orchard-trade/api/taxonomy/grower "$SWAPPED_COOKIE"
           fi
