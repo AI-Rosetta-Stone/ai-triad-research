@@ -44,8 +44,10 @@ function selectSweepRuns(runs, headSha) {
 // a human can look — and a failed guard run on an unheld head can also be a LEGITIMATE red (a T2 PR awaiting Second Opinion
 // clearance fails closed until the clearance lands), so the exhausted report is informational, not an error (SO t/2921#32).
 // Bounded; the guard's fail-closed semantics are untouched.
+// t/3067 (DevOps Lead t/2921#43): the dedup state (seen run ids + the per-head cap) is scan-wide when the caller
+// supplies it, so two open PRs on one head cannot each spend the cap or re-POST a run after an unknown outcome.
 // BEGIN select-stale-hold
-function selectStaleHoldRuns(failedRuns, openPRs, maxAttempt, maxRerunsPerHead = 5) {
+function selectStaleHoldRuns(failedRuns, openPRs, maxAttempt, maxRerunsPerHead = 5, dedup = null) {
   const byHead = new Map();
   for (const r of (Array.isArray(failedRuns) ? failedRuns : []).slice(0, 30)) {
     if (!r || r.status !== 'completed' || r.conclusion !== 'failure') continue;
@@ -55,9 +57,13 @@ function selectStaleHoldRuns(failedRuns, openPRs, maxAttempt, maxRerunsPerHead =
     byHead.get(sha).push(r);
   }
   const rerun = [];
-  const seen = new Set();
+  // t/3067 (DevOps Lead t/2921#43): the dedup state is SCAN-WIDE when the caller passes it in — two open PRs on one
+  // head must not each spend the per-head cap, and a run id already selected is never selected again after an unknown
+  // outcome. It is recorded here, before the caller sends. Without caller-supplied state the function keeps its own,
+  // so a single-PR call behaves exactly as before.
+  const seen = (dedup && dedup.seen) || new Set();
   const exhausted = new Set();
-  const takenByHead = new Map();
+  const takenByHead = (dedup && dedup.takenByHead) || new Map();
   for (const pr of (Array.isArray(openPRs) ? openPRs : [])) {
     if (!pr || ((pr.base || {}).ref) !== 'main') continue;
     const labels = Array.isArray(pr.labels) ? pr.labels : [];
@@ -68,10 +74,11 @@ function selectStaleHoldRuns(failedRuns, openPRs, maxAttempt, maxRerunsPerHead =
     let stale = 0;
     let taken = takenByHead.get(sha) || 0;
     for (const r of runs) {
-      if ((r.run_attempt || 1) <= maxAttempt && !seen.has(r.id)) {
-        stale += 1;
-        if (taken < maxRerunsPerHead) { rerun.push(r.id); seen.add(r.id); taken += 1; }
-      }
+      if ((r.run_attempt || 1) > maxAttempt) continue;
+      // t/3067: stale counts attempt-eligible runs whether or not dedup has seen them — an exhausted head is a
+      // run_attempt fact, not an artifact of this scan's dedup state.
+      stale += 1;
+      if (taken < maxRerunsPerHead && !seen.has(r.id)) { rerun.push(r.id); seen.add(r.id); taken += 1; }
     }
     takenByHead.set(sha, taken);
     if (stale === 0) exhausted.add(sha);

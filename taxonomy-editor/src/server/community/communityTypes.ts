@@ -19,5 +19,7 @@ export interface Submission {
   status: 'pending' | 'approved' | 'rejected';
   note?: string;
   rejectionReason?: string;
+  /** t/3052: set only when the publisher acknowledged that this debate's diagnostics become public. */
+  publishDiagnosticsAck?: true;
   data: unknown;
 }

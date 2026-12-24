@@ -22,6 +22,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { getUsage, callByUsage } from '../ai-client/usageRegistry.js';
+import { isDebateSidecarFile } from './debateSidecarFiles.js';
 import { resolveRepoRoot } from './taxonomyLoader.js';
 import { runGlossaryPass, checkGrounding, squash } from './glossaryPass.js';
 import { validateDebateGlossary, type DebateGlossary } from './debateGlossary.js';
@@ -84,10 +85,10 @@ function fileLedger(p: string): LedgerStore {
 interface Loaded { targets: BackfillTarget[]; badBytes: string[] }
 
 /** Debates with a concluding entry. A file whose UTF-8 text does not re-encode to the same bytes is listed in badBytes, never targeted. */
-function loadTargets(debatesDir: string): Loaded {
+export function loadTargets(debatesDir: string): Loaded {
   const targets: BackfillTarget[] = [];
   const badBytes: string[] = [];
-  for (const file of fs.readdirSync(debatesDir).filter(f => /^debate-.*\.json$/.test(f) && !f.endsWith('-glossary.json')).sort()) {
+  for (const file of fs.readdirSync(debatesDir).filter(f => /^debate-.*\.json$/.test(f) && !isDebateSidecarFile(f)).sort()) {
     const raw = fs.readFileSync(path.join(debatesDir, file));
     const text = raw.toString('utf8');
     let doc: { transcript?: { type?: string; content?: unknown }[] };

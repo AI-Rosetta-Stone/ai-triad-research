@@ -1,0 +1,39 @@
+/* t/3055: the debate submit dialog. The body scrolls; the title and buttons stay in view (390px). */
+.debate-submit-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+}
+.debate-submit-body {
+  overflow-y: auto;
+  min-height: 0;
+}
+.debate-submit-note-label {
+  display: block;
+  margin-bottom: 4px;
+}
+.debate-submit-note {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 12px;
+}
+.debate-submit-diagnostics {
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin: 0 0 12px;
+  color: var(--text-primary);
+}
+.debate-submit-diagnostics p,
+.debate-submit-diagnostics ul {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+}
+.debate-submit-ack {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.debate-submit-hint {
+  font-size: 0.85em;
+}

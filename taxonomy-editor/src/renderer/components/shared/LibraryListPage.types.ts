@@ -199,7 +199,7 @@ export interface LibraryListPageConfig<TMy extends { id: string }, TCommunity ex
   extraExportMenuItems?: (row: TMy | TCommunity, variant: LibraryVariant) => Array<{ label: string; onClick: () => void; disabled?: boolean }>;
   /** My-tab action — mirrors submitToCommunity; the page owns the actual call. A page with `submitToCommunity` returns the promise and lets a failure
    *  throw: the shell confirms first, then toasts the result (t/1741). Without it the shell toasts nothing about the result. */
-  onShare: (row: TMy) => void | Promise<void>;
+  onShare: (row: TMy) => unknown; // t/3055: a debate answers false (cancelled) or a toast message
   /** t/1741: this page's My-row action SUBMITS to the community (Op-Eds). The shell labels it 'Submit to Community', asks to confirm (admins: published
    *  right away; others: review queue), toasts the result once, and shows it disabled with the reason for a guest. Off: the plain 'Share' button. */
   submitToCommunity?: boolean;
@@ -207,6 +207,8 @@ export interface LibraryListPageConfig<TMy extends { id: string }, TCommunity ex
   canSubmitToCommunity?: (row: TMy) => boolean;
   /** t/1745: what the confirm calls the thing submitted ('chat', 'debate'); default 'op-ed'. Only read with submitToCommunity. */
   submitNoun?: string;
+  /** t/3055: onShare asks with its own dialog (debates), so the page shows no confirm of its own. */
+  submitOwnDialog?: boolean;
   /** t/1741: the column that orders the tab when no column sort is set, newest first; undefined for a tab whose own order stands (a saved custom order). */
   defaultSortKey?: (variant: LibraryVariant) => string | undefined;
   /** Community-tab action — copies the item into My; the page owns the actual call. */

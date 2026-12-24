@@ -234,24 +234,27 @@ const RELAY = { id: 900, name: 'tier-check', event: 'workflow_run', conclusion: 
 const openPr = (o = {}) => ({ number: 7, base: { ref: 'main' }, head: { sha: SHA }, labels: [], ...o });
 const shaAt = (i) => (i + 1).toString(16).padStart(4, '0') + '0'.repeat(36); // distinct 40-hex heads for fixture arrays
 async function runStale({ runs = [], prs = [openPr()], payload = RELAY, eventName = 'workflow_run', listThrows = false, prsThrow = false, rerunThrowsFor = [], rerunAborts = false, abortSignals = false, runNumber, rlRemaining = 5000, rlLimit = 5000, rlThrows = false, rlMalformed = false }) {
-  const calls = { listed: [], prs: [], rerun: [], rerunAttempts: 0, probes: 0 };
+  const calls = { listed: [], prs: [], rerun: [], rerunAttempts: 0, rerunAttemptedIds: [], probes: 0 };
   const infos = [];
   const warnings = [];
   const github = { rest: {
     rateLimit: { get: async () => { calls.probes += 1; if (rlThrows) throw new Error('boom'); if (rlMalformed) return { data: { resources: {} } }; return { data: { resources: { core: { remaining: rlRemaining, limit: rlLimit, used: 0, reset: 0 } } } }; } },
-    pulls: { list: async (a) => { calls.prs.push(a); if (prsThrow) throw new Error('boom'); return { data: prs }; } },
+    // t/3067: the stub paginates faithfully — it slices per page the way GitHub does, so a walk that stops
+    // mid-pagination is exercised the way production would see it.
+    pulls: { list: async (a) => { calls.prs.push(a); if (prsThrow) throw new Error('boom'); const per = a.per_page || 100; const page = a.page || 1; return { data: prs.slice((page - 1) * per, page * per) }; } },
     actions: {
       listWorkflowRuns: async (a) => { calls.listed.push(a); if (listThrows) throw new Error('boom'); return { data: { workflow_runs: a.head_sha ? runs.filter((r) => (r.head_sha || '') === a.head_sha) : runs } }; },
-      reRunWorkflowFailedJobs: async (a) => { calls.rerunAttempts += 1; if (rerunThrowsFor.includes(a.run_id)) throw new Error('nope'); if (rerunAborts && a.request && a.request.signal && a.request.signal.aborted) { const e = new Error('The operation was aborted.'); e.name = 'AbortError'; throw e; } calls.rerun.push(a.run_id); return {}; },
+      reRunWorkflowFailedJobs: async (a) => { calls.rerunAttempts += 1; calls.rerunAttemptedIds.push(a.run_id); if (rerunThrowsFor.includes(a.run_id)) throw new Error('nope'); if (rerunAborts && a.request && a.request.signal) { await new Promise((resolve) => { if (a.request.signal.aborted) resolve(); else a.request.signal.addEventListener('abort', () => resolve(), { once: true }); }); const e = new Error('The operation was aborted.'); e.name = 'AbortError'; throw e; } calls.rerun.push(a.run_id); return {}; },
     },
   } };
   const context = { repo: { owner: 'o', repo: 'r' }, payload: eventName === 'schedule' ? {} : { workflow_run: payload }, eventName, runNumber };
   const core = { info: (m) => infos.push(m), warning: (m) => warnings.push(m) };
   const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
-  // t/2921#30.8: abortSignals patches AbortSignal.timeout so every request carries an already-aborted signal;
-  // the re-run stub then throws AbortError, standing in for a request that never answers.
+  // t/3067 (#36.2): the abort stub now mimics the real AbortSignal.timeout — a live signal that aborts when the timeout
+  // elapses — instead of starting already aborted. The re-run stub (rerunAborts) then waits for the signal's abort before
+  // throwing, as a request that never answers would, so the UNKNOWN path is exercised the way production hits it.
   const realTimeout = globalThis.AbortSignal.timeout;
-  if (abortSignals) globalThis.AbortSignal.timeout = () => AbortSignal.abort();
+  if (abortSignals) globalThis.AbortSignal.timeout = (ms) => { const ac = new AbortController(); setTimeout(() => ac.abort(), Math.min(ms, 25)); return ac.signal; };
   try {
     await new AsyncFunction('github', 'context', 'core', stepScript(2))(github, context, core);
   } finally {
@@ -347,7 +350,9 @@ test('t/2921#14: a failure beyond any first page is still repaired, and a capped
   const r = await runStale({ runs, prs: [openPr()] });
   assert.deepEqual(r.calls.rerun, [100], 'the open PR is repaired no matter how many failed runs sit repo-wide');
   assert.ok(r.calls.listed.every((a) => a.head_sha === SHA), 'every failed-run list is per-head');
-  const capped = await runStale({ runs: [], prs: Array.from({ length: 100 }, (_, i) => openPr({ number: i + 1 })) });
+  // t/3067: the stub now paginates faithfully, so the walk needs more than one full page set (≥10 pages = 1000 PRs)
+  // to hit the cap and warn about it.
+  const capped = await runStale({ runs: [], prs: Array.from({ length: 1000 }, (_, i) => openPr({ number: i + 1 })) });
   // Two warnings name the cap: the walk's own truncation warning (pre-existing, fires whenever the walk
   // hits the page cap) and the stop summary's truncNote (t/2921#28.5: the early-stop WARN names the cap).
   assert.equal(capped.warnings.filter((w) => /capped at 1000/.test(w)).length, 2, 'a capped open-PR walk is an explicit warning');
@@ -386,7 +391,7 @@ test('t/2921 security pins: the third step is gated on workflow_run, cannot fail
 test('t/2921#16: the repair job is separate, serialized by a concurrency group that queues instead of cancelling', () => {
   assert.match(wf, /\n  rerun:\n {4}if: github\.event_name != 'schedule'[^\n]*\n {4}runs-on: ubuntu-latest\n {4}timeout-minutes: 5\n {4}steps:\n/);
   assert.match(wf, /\n  repair-stale-hold:\n/);
-  assert.match(wf, /\n {4}if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_run' && github\.event\.workflow_run\.name == 'tier-check'\)\n {4}runs-on: ubuntu-latest\n {4}timeout-minutes: 5\n {4}concurrency:\n {6}group: consult-hold-stale-repair\n {6}cancel-in-progress: false\n {4}steps:\n/);
+  assert.match(wf, /\n {4}if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_run' && github\.event\.workflow_run\.name == 'tier-check' && \(github\.event\.workflow_run\.path == null \|\| github\.event\.workflow_run\.path == '\.github\/workflows\/tier-check\.yml'\)\)\n {4}runs-on: ubuntu-latest\n {4}timeout-minutes: 5\n {4}concurrency:\n {6}group: consult-hold-stale-repair\n {6}cancel-in-progress: false\n {4}steps:\n/);
   assert.doesNotMatch(wf, /cancel-in-progress: true/, 'the repair group queues, it never cancels: the t/1206 steps must survive a burst');
 });
 
@@ -496,4 +501,75 @@ test('t/2921#30.7: at most maxRerunsPerHead runs are re-run per head per scan (d
   const sel = selectStaleHoldRuns(runs, [openPr()], 2);
   assert.equal(sel.rerun.length, 5, 'the per-head cap holds even when 8 stale runs exist');
   assert.equal(sel.exhausted.length, 0, 'stale runs remain, so the head is not exhausted');
+});
+
+// t/3067 (DevOps Lead t/2921#43, Security t/2921#39, SO t/2921#37): the five follow-up fixes to the scan.
+test('t/3067: scan-wide dedup — two open PRs on one head share the 5-per-head cap and never double-POST a run', async () => {
+  const prs = [openPr({ number: 101, head: { sha: SHA } }), openPr({ number: 102, head: { sha: SHA } })];
+  const runs = Array.from({ length: 8 }, (_, i) => guardRun({ id: 900 + i, head_sha: SHA, run_attempt: 1 }));
+  const r = await runStale({ prs, runs, runNumber: 1 });
+  assert.equal(r.calls.rerun.length, 5, 'the per-head cap holds across PRs sharing the head: 5, never 10');
+  assert.equal(r.calls.rerunAttempts, 5, 'no run id is POSTed twice in one scan');
+  assert.equal(new Set(r.calls.rerun).size, 5, 'no duplicate run ids');
+});
+
+test('t/3067: the #40 case — two PRs on one commit with a first POST that times out: 5 attempts, never 10', async () => {
+  const prs = [openPr({ number: 101, head: { sha: SHA } }), openPr({ number: 102, head: { sha: SHA } })];
+  const runs = Array.from({ length: 8 }, (_, i) => guardRun({ id: 900 + i, head_sha: SHA, run_attempt: 1 }));
+  const r = await runStale({ prs, runs, runNumber: 1, abortSignals: true, rerunAborts: true });
+  assert.equal(r.calls.rerunAttempts, 5, 'timed-out POSTs are not repeated across the two PRs on the shared head');
+  assert.equal(r.calls.rerun.length, 0, 'nothing is confirmed when every POST times out');
+  assert.equal(r.warnings.filter((w) => /timed out after 15000 ms; outcome UNKNOWN/.test(w)).length, 5, 'five UNKNOWNs, not ten');
+});
+
+// t/3067#7 (TL t/3067#7.2, DevOps Lead t/3067#6.2): the per-head cap of five HIDES the run-id check when a head has
+// five or more eligible runs — the first PR spends the whole cap, so the second cannot POST even with `seen` removed.
+// With ONE eligible run the cap never binds: only the scan-wide `seen` set keeps the second PR from re-POSTing the same
+// run id after the first POST's outcome is UNKNOWN. This test pins `seen` itself, not the cap.
+test('t/3067#7: one stale run on two PRs sharing a head is attempted exactly once — pins `seen`, not the cap', async () => {
+  const prs = [openPr({ number: 101, head: { sha: SHA } }), openPr({ number: 102, head: { sha: SHA } })];
+  const runs = [guardRun({ id: 901, head_sha: SHA, run_attempt: 1 })];
+  const r = await runStale({ prs, runs, runNumber: 1, abortSignals: true, rerunAborts: true });
+  assert.deepEqual(r.calls.rerunAttemptedIds, [901], 'the exact run id is attempted exactly once across the two PRs');
+  assert.equal(r.calls.rerunAttempts, 1, 'a timed-out POST is not repeated in this scan');
+  assert.equal(r.calls.rerun.length, 0, 'nothing is confirmed when the only POST times out');
+  assert.equal(r.warnings.filter((w) => /timed out after 15000 ms; outcome UNKNOWN/.test(w)).length, 1, 'one UNKNOWN, not two');
+});
+
+test('t/3067: the deadline stops the open-PR walk mid-pagination and the WARN says the PR list is incomplete (#36.1)', async () => {
+  const realNow = Date.now;
+  let fake = 0;
+  Date.now = () => { fake += 60000; return fake; };
+  try {
+    // 250 open PRs = 3 pages of 100; the fake clock (+60s per Date.now) runs the deadline out inside the walk.
+    const prs = Array.from({ length: 250 }, (_, i) => openPr({ number: 100 + i, head: { sha: shaAt(i) } }));
+    const r = await runStale({ prs, runs: [] });
+    assert.equal(r.calls.prs.length, 2, 'the walk fetched two pages before the deadline stopped it');
+    assert.equal(r.warnings.length, 1);
+    assert.match(r.warnings[0], /scan stopped early \(the 3\.5-minute scan deadline\); 0 of 200 open PRs processed; unprocessed heads:/);
+    assert.match(r.warnings[0], /the open PR list is incomplete \(the walk stopped at page 3 of 10\)/);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('t/3067: the deadline stops the scan before the first re-run POST (#36.2)', async () => {
+  const realNow = Date.now;
+  let fake = 0;
+  Date.now = () => { fake += 60000; return fake; };
+  try {
+    const r = await runStale({ runs: [guardRun({ id: 11 })], prs: [openPr()], runNumber: 1 });
+    assert.equal(r.calls.listed.length, 1, 'the head was listed');
+    assert.equal(r.calls.rerunAttempts, 0, 'the POST was never attempted once the deadline had passed');
+    assert.match(r.warnings[0], /scan stopped early \(the 3\.5-minute scan deadline\); 0 of 1 open PRs processed/);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('t/3067: the exhausted-head warning wording is pinned (SO t/2921#37)', async () => {
+  const r = await runStale({ runs: [guardRun({ id: 11, run_attempt: 3 })], prs: [openPr()] });
+  assert.deepEqual(r.calls.rerun, []);
+  assert.equal(r.warnings.length, 1);
+  assert.equal(r.warnings[0], `t/2921: head ${SHA} has only exhausted guard runs (run_attempt > 2); a failed guard run on an unheld head can be a legitimate red (a T2 PR awaiting Second Opinion clearance fails closed), so this is informational — a human should look`);
 });

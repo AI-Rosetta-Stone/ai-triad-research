@@ -11,6 +11,8 @@
  * window.electronAPI directly.
  */
 
+import type { PublishedDiagnostics } from './publishedDiagnostics';
+import type { SubmitOptions, SubmitResult } from './submitTypes';
 import type { StopReason, ProviderCallDiagnostics } from '@lib/ai-client/types';
 import type { DynamicModelEntry } from '@lib/ai-client/registry';
 import type { PovTagProposalsFile, ProposalDecision, ProposalStatus, ApplyProposalDecisionResult } from '@lib/schema/povTagProposals';
@@ -808,14 +810,18 @@ export interface AppAPI {
   // --- Community Library ---
   listCommunityChats: () => Promise<unknown[]>;
   listCommunityDebates: () => Promise<unknown[]>;
-  submitToCommunity: (type: 'chat' | 'debate' | 'oped' | 'inquiry', itemData: unknown, note?: string) => Promise<{ submissionId: string }>;
+  submitToCommunity: (type: 'chat' | 'debate' | 'oped' | 'inquiry', itemData: unknown, note?: string, options?: SubmitOptions) => Promise<SubmitResult>;
   copyFromCommunity: (type: 'chats' | 'debates', communityId: string) => Promise<{ newId: string }>;
   loadCommunityDebateSession: (id: string) => Promise<unknown>;
+  /** t/3054: a community debate's published diagnostics. Web only. */
+  loadCommunityDebateDiagnostics: (id: string) => Promise<PublishedDiagnostics>;
+  /** t/3065: what approving a pending submission would publish, for the admin reviewer. Web only. */
+  loadPendingDebateDiagnostics: (submissionId: string) => Promise<PublishedDiagnostics>;
   loadCommunityOpEd: (id: string) => Promise<OpEdSet>;
   loadCommunityChatSession: (id: string) => Promise<unknown>;
   // Submit to a remote community server. In Electron this is proxied through the main
   // process (net.fetch) so it is not blocked by browser CORS; baseUrl is the server origin.
-  communitySubmit: (baseUrl: string, payload: { type: 'chat' | 'debate' | 'oped' | 'inquiry'; data: unknown; note?: string }) => Promise<{ submissionId: string }>;
+  communitySubmit: (baseUrl: string, payload: { type: 'chat' | 'debate' | 'oped' | 'inquiry'; data: unknown; note?: string } & SubmitOptions) => Promise<SubmitResult>;
   // t/4746/t/4612: desktop Ask "Share to Community" — uploads the full InquiryResult to the
   // unauthenticated draft endpoint (a desktop result has no server-side counterpart, t/4611).
   // Distinct from communitySubmit above: separate endpoint, separate (stricter) payload schema,

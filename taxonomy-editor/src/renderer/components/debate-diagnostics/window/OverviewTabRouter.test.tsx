@@ -151,7 +151,7 @@ describe('OverviewTabRouter', () => {
     it('community copy: one line with the community wording', () => {
       const { container } = render(<OverviewTabRouter {...makeProps({ debate: { ...makeDebate(), diagnostics: undefined, community_metadata: { submitted_by_display: 'x' } } })} />);
       expect(line(container)).toHaveLength(1);
-      expect(line(container)[0].textContent).toBe("Diagnostics aren't published with community debates.");
+      expect(line(container)[0].textContent).toBe("Diagnostics weren't published with this debate.");
     });
     // t/1332 (Design p/86#21): an old anonymous save has no diagnostics at all; same rule as a community copy.
     it.each([

@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { useFlag } from '../../hooks/useFeatureFlags';
+import { askDebateSubmit, hasDebateDiagnostics, diagnosticsNotice } from '../shared/debateSubmit';
 import { useHomeNewDebateRequest } from './useHomeNewDebateRequest';
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -307,10 +309,16 @@ export function DebateTab() {
   }, [runExport]);
 
   // Per-row share (My tab) — loads full session, then submits to community.
-  const handleRowShare = useCallback(async (session: SessionRowData): Promise<void> => {
+  // t/3055: the debate submit dialog is this step's own. False: cancelled. A string: toasted in place of the usual success line.
+  const isAdminSubmit = useFlag('permission-admin-features');
+  const handleRowShare = useCallback(async (session: SessionRowData): Promise<boolean | string> => {
     const full = await api.loadDebateSession(session.id);
-    await api.submitToCommunity('debate', stripRestorePoint(full as object)); // t/2473
-  }, []);
+    const choice = await askDebateSubmit({ title: session.title, isAdmin: isAdminSubmit, hasDiagnostics: hasDebateDiagnostics(full) });
+    if (!choice) return false;
+    const { note, ...options } = choice;
+    const result = await api.submitToCommunity('debate', stripRestorePoint(full as object), note, options); // t/2473
+    return diagnosticsNotice(result.diagnostics_status, choice, isAdminSubmit) ?? true;
+  }, [isAdminSubmit]);
 
   // Per-row export for community debates.
   const handleRowCommunityExport = useCallback(async (cd: CommunityDebate, format: string) => {

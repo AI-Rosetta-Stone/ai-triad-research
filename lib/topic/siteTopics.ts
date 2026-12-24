@@ -54,7 +54,13 @@ export const SiteTopicSchema = z.strictObject({
   repo: z.string().regex(REPO, 'owner/name').optional(),
   branch: z.string().regex(BRANCH, 'a branch name').optional(),
   installationId: z.string().regex(INSTALLATION_ID, 'digits only').optional(),
-  /** Absent means false, applied here so that no consumer picks its own default: a forgotten field never opens a topic to anonymous reading (PA, p/476#73). */
+  /**
+   * Absent means false, applied here so that no consumer picks its own default: a forgotten field never opens a topic to anonymous reading (PA, p/476#73).
+   *
+   * Wording rule (Security, t/3070#4): `true` publishes EVERY wording slot and persona file of the topic (`GET /api/topic/personas`); nothing marked private is
+   * held back. A topic with wording that must not be public keeps this false and names who may read it in `readers` (without `readers`, admins only). The default
+   * topic is public whatever this says. Never put secrets, personal data or unreleased material in wording slots or persona files.
+   */
   anonymousReading: z.boolean().default(false),
   /**
    * Whether this topic's DERIVED files must exist for the topic to report ready: the embeddings file plus the dictionary, entities, organizations and edges files (t/2420,

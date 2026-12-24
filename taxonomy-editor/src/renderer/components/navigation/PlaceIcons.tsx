@@ -72,6 +72,7 @@ export function PublishShareButton({ publisher }: { publisher: PlacePublisher })
     setSharing(true);
     try {
       const outcome = await publisher.publish();
+      if (outcome === null) return; // t/3055: cancelled
       setDone(outcome);
       postNavNotice(outcome);
     } catch (err) {

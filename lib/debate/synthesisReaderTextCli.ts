@@ -17,6 +17,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDebateSidecarFile } from './debateSidecarFiles.js';
 import { sanitizeSynthesisReaderText } from './synthesisReaderText.js';
 import { checkSessionTopic } from './sessionTopic.js';
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
@@ -108,7 +109,7 @@ export function serialiseLike(raw: string, data: Rec): string {
 
 export function scanFolder(dir: string, outDir?: string): FolderReport {
   const report: FolderReport = { scanned: 0, withSynthesis: 0, unreadable: [], changed: [], degraded: [], emptyPhase1WithPreferences: [], phase1RawUnparseable: [] };
-  for (const f of fs.readdirSync(dir).filter(n => /^debate-.*\.json$/.test(n) && !n.endsWith('-glossary.json'))) {
+  for (const f of fs.readdirSync(dir).filter(n => /^debate-.*\.json$/.test(n) && !isDebateSidecarFile(n))) {
     report.scanned++;
     let d: Rec;
     let raw = '';

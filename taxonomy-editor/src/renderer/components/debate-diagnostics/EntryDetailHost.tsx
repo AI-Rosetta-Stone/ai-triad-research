@@ -14,6 +14,8 @@ import { loadTaxNodesData, loadPolicyData, loadEdgesData } from './window/loadTa
 import { computePerTurnUtilities } from './window/perTurnUtilities';
 import { deriveProxiedModeratorTrace } from './window/entryDerivations';
 import type { EntryTab } from './window/types';
+import { useCommunityDiagnostics } from './community/useCommunityDiagnostics';
+import { CommunityDiagnosticsNotice } from './community/CommunityDiagnosticsNotice';
 import { ENGINE_DETAILS_NOTE, HOSTED_ENTRY_ENGINE_TABS, isEntryTab, type EntryDetailHostProps } from './entryDetail';
 
 const NOOP = () => { /* the workspace has no overview tab or selection pane to drive */ };
@@ -24,7 +26,8 @@ function startTab(initial: EntryTab | undefined, hosted: boolean): EntryTab {
   return hosted && HOSTED_ENTRY_ENGINE_TABS.includes(initial) ? 'details' : initial;
 }
 
-export function EntryDetailHost({ debate, entryId, host, hosted, onSelectEntry, initialTab, onTabChange }: EntryDetailHostProps) {
+export function EntryDetailHost({ debate: itemDebate, entryId, host, hosted, onSelectEntry, initialTab, onTabChange }: EntryDetailHostProps) {
+  const { debate, state: diagState, retry } = useCommunityDiagnostics(itemDebate);
   const [entryTab, setTab] = useState<EntryTab>(() => startTab(initialTab, hosted));
   useEffect(() => { setTab(startTab(initialTab, hosted)); }, [initialTab, hosted]);
   // A deep link to a hidden tab is replaced in the host's URL by the tab actually shown.
@@ -72,6 +75,8 @@ export function EntryDetailHost({ debate, entryId, host, hosted, onSelectEntry, 
 
   if (!entry) return <p className="ovr-italic-muted" role="note">This entry is not in this debate.</p>;
   return (
+    <>
+    <CommunityDiagnosticsNotice state={diagState} onRetry={retry} />
     <EntryDetailRouter
       debate={debate}
       entry={entry}
@@ -107,5 +112,6 @@ export function EntryDetailHost({ debate, entryId, host, hosted, onSelectEntry, 
       hiddenEntryTabs={hosted ? HOSTED_ENTRY_ENGINE_TABS : undefined}
       hiddenTabsNote={hosted ? ENGINE_DETAILS_NOTE : undefined}
     />
+    </>
   );
 }

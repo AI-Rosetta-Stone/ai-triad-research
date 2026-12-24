@@ -14,6 +14,8 @@ import { revokeCommunityOpedShare } from './communityOpedShares.js';
 import { communityItemOwnerKey } from './submitterPseudonym.js';
 import { deletePublicCommunityOpEd } from '../storage/communityOpedShareStore.js';
 import { removeCommunityLeadImages } from './communityLeadImage.js'; // t/2248
+import { removePublishedDiagnostics } from './communityDiagnosticsStore.js'; // t/3052
+import { isCommunitySidecarId } from './debateItemFile.js';
 import type { CommunityType } from './communityTypes.js';
 import { assertNeverCommunityType, communityDirAndPrefix } from './communityRead.js';
 import { COMMUNITY_INDEX_FILE } from './communityListingIndex.js';
@@ -107,6 +109,7 @@ export async function removeCommunityItem(
   reason?: string,
 ): Promise<void> {
   assertSafeId(id, 'community id'); // block path traversal
+  if (isCommunitySidecarId(id)) throw Object.assign(new Error('Community item not found'), { statusCode: 404 }); // t/3052
   const backend = getUserContentBackend();
   const { dir, prefix } = communityDirAndPrefix(type);
   const filePath = path.join(dir, `${prefix}${id}.json`);
@@ -140,6 +143,7 @@ export async function removeCommunityItem(
   // Hard delete the file, then write the audit record (a completed removal), then invalidate the cached listing index.
   await backend.deleteFile(filePath);
   if (type === 'debates') await removeCommunityLeadImages(backend, dir, id); // t/2248: the image goes with the debate
+  if (type === 'debates') await removePublishedDiagnostics(backend, dir, id); // t/3052: and so do its diagnostics
 
   await backend.writeFile(
     path.join(removalsDir(), `rem-${crypto.randomUUID()}.json`),

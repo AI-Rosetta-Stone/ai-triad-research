@@ -51,7 +51,7 @@ interface ListingIndex<T> {
 /** Direct-child item files in `dir` matching `prefix` (excludes `_index.json`). */
 async function listIndexedFiles(scope: CommunityStoreScope, prefix: string): Promise<string[]> {
   return (await scope.backend.listDirectory(scope.dir))
-    .filter(f => f.startsWith(prefix) && f.endsWith('.json') && !f.endsWith('-glossary.json')); // t/1534: the admin glossary file sits beside the item files and is not an item; a bulk copy, export or mirror of this folder must skip it too (Security t/2161#26, debateItemFile.ts)
+    .filter(f => f.startsWith(prefix) && f.endsWith('.json') && !f.endsWith('-glossary.json') && !f.endsWith('-diagnostics.json')); // t/1534: the admin glossary file sits beside the item files and is not an item; a bulk copy, export or mirror of this folder must skip it too (Security t/2161#26, debateItemFile.ts)
 }
 
 /** Full scan: read every item file, build the lean index, persist it (best-effort). */

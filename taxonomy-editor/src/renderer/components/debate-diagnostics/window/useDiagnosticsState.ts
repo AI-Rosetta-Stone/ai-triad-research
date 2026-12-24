@@ -17,6 +17,7 @@ import { deriveProxiedModeratorTrace } from './entryDerivations';
 import { isDiagnosticsSectionVisible, visibleDiagnosticsSections } from '../diagnosticsRegistry';
 import { parseHashParams } from '../../../lib/parseHash';
 import { usePopoutTheme } from '../../../hooks/usePopoutTheme';
+import { useCommunityDiagnostics } from '../community/useCommunityDiagnostics';
 
 function countMatchesInValue(value: unknown, term: string): number {
   if (typeof value === 'string') return countMatches(value, term);
@@ -268,13 +269,14 @@ function handleDiagnosticsKeydown(e: KeyboardEvent, ctx: KeydownCtx): void {
 }
 
 export function useDiagnosticsState(initialData?: Record<string, unknown>) {
-  const [debate, setDebate] = useState<DebateSession | null>(() => {
+  const [itemDebate, setDebate] = useState<DebateSession | null>(() => {
     if (initialData) {
       const d = initialData as { debate?: DebateSession; selectedEntry?: string };
       return (d.debate as DebateSession) ?? (initialData as unknown as DebateSession);
     }
     return null;
   });
+  const { debate, state: communityState, retry: retryCommunity } = useCommunityDiagnostics(itemDebate);
   const [selectedEntry, setSelectedEntry] = useState<string | null>(null);
   const [localOverride, setLocalOverride] = useState(true);
   const [showHelp, setShowHelp] = useState(false);
@@ -493,7 +495,7 @@ export function useDiagnosticsState(initialData?: Record<string, unknown>) {
   }, [debate, entry, entryTab, overviewTab, effectiveOverviewTab, an, commitments, focusedNodeId]);
 
   return {
-    debate, setDebate,
+    debate, setDebate, communityState, retryCommunity,
     selectedEntry, setSelectedEntry,
     localOverride, setLocalOverride,
     showHelp, setShowHelp,
