@@ -784,3 +784,35 @@ Describe 'pr-doctor.ps1 fallback helpers (t/2932)' {
         $mine | Should -BeExactly $inFn
     }
 }
+
+Describe 'pr-doctor.ps1 Get-LastGoodCheckout words a check that ran out of time apart from a damaged copy (t/2871)' {
+    BeforeAll {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..' 'operations/devops/scheduled/pr-doctor.ps1'), [ref]$null, [ref]$null)
+        $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-LastGoodCheckout' }, $true)
+        . ([scriptblock]::Create($fn.Extent.Text))
+        function Get-WorktreeGitDir($Dir) { $Dir }
+        function Get-WorktreeLocks($Dir) { @() }
+        function Invoke-GitBounded { param([string]$Dir, [string[]]$GitArgs, [string]$Stage) $script:Answers[$Stage] }
+        $script:Head = 'a' * 40
+        $script:Record = Join-Path $TestDrive 'last-good.json'
+        @{ head = $script:Head; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath $script:Record
+        function script:Get-Refusal($RevParse, $Status) {
+            $script:Answers = @{ 'fallback rev-parse' = $RevParse; 'fallback status' = $Status }
+            try { $null = Get-LastGoodCheckout -Dir $TestDrive -Path $script:Record; 'ran' } catch { $_.Exception.Message }
+        }
+        $script:Ok = [pscustomobject]@{ Out = @($script:Head); Code = 0; TimedOut = $false }
+        $script:Clean = [pscustomobject]@{ Out = @(); Code = 0; TimedOut = $false }
+        $script:Late = [pscustomobject]@{ Out = @(); Code = 124; TimedOut = $true }
+        $script:Broken = [pscustomobject]@{ Out = @(); Code = 128; TimedOut = $false }
+    }
+    It 'a clean copy runs' { Get-Refusal $script:Ok $script:Clean | Should -Be 'ran' }
+    It 'a <Stage> that ran out of time is "could not be checked", never damaged' -ForEach @(@{ Stage = 'rev-parse' }, @{ Stage = 'status' }) {
+        $m = if ($Stage -eq 'rev-parse') { Get-Refusal $script:Late $script:Clean } else { Get-Refusal $script:Ok $script:Late }
+        $m | Should -Match 'could not be checked: .* did not finish'
+        $m | Should -Not -Match 'damaged'
+    }
+    It 'a <Stage> that failed on its own is still damaged' -ForEach @(@{ Stage = 'rev-parse' }, @{ Stage = 'status' }) {
+        $m = if ($Stage -eq 'rev-parse') { Get-Refusal $script:Broken $script:Clean } else { Get-Refusal $script:Ok $script:Broken }
+        $m | Should -Match 'damaged: .* failed \(exit 128\)'
+    }
+}

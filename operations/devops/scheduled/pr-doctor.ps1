@@ -445,9 +445,12 @@ function Get-LastGoodCheckout {
     try { $locks = @(Get-WorktreeLocks $Dir) } catch { & $refuse ('its lock files cannot be checked (' + $_.Exception.Message.Split([char]10)[0] + ')') }
     if ($locks.Count) { & $refuse ('damaged: a lock file is present, so a writer may be active or a checkout half applied ({0})' -f (($locks | Select-Object -First 3) -join ' | ')) }
     $h = Invoke-GitBounded -Dir $Dir -GitArgs @('rev-parse', 'HEAD') -Stage 'fallback rev-parse'
+    # t/2871: a check that ran out of time says nothing about the copy, so it is refused as unchecked, never as damaged.
+    if ($h.TimedOut) { & $refuse ('it could not be checked: rev-parse HEAD did not finish in the time left (exit {0})' -f $h.Code) }
     if ($h.Code -ne 0) { & $refuse ('damaged: rev-parse HEAD failed (exit {0})' -f $h.Code) }
     if ([string](@($h.Out) | Select-Object -First 1) -cne $head) { & $refuse ('its HEAD is not the recorded commit {0}' -f $head.Substring(0, 9)) }
     $st = Invoke-GitBounded -Dir $Dir -GitArgs @('status', '--porcelain', '--untracked-files=normal') -Stage 'fallback status'
+    if ($st.TimedOut) { & $refuse ('it could not be checked: git status did not finish in the time left (exit {0})' -f $st.Code) }
     if ($st.Code -ne 0) { & $refuse ('damaged: git status failed (exit {0})' -f $st.Code) }
     $dirty = @(@($st.Out) | Where-Object { $_ })
     if ($dirty.Count) { & $refuse ('damaged: {0} file(s) differ from {1} or are untracked ({2})' -f $dirty.Count, $head.Substring(0, 9), (($dirty | Select-Object -First 3) -join ' | ')) }
@@ -518,9 +521,10 @@ try {
         @($wa.Out) | ForEach-Object { Log "worktree: $_" }
         Assert-NotTimedOut $wa 'git worktree add'
     }
-    # t/2932: while a record exists, 45 s of the pre-node budget are held back from the fetch so the fallback checks still fit.
+    # t/2932: while a record exists, part of the pre-node budget is held back from the fetch so the fallback checks still fit.
+    # t/2871: 75 s, not 45: on 12-24 07:10 EST a loaded PC spent 25.6 s on the fallback rev-parse and left git status 3 s.
     $budget = $script:PreNodeBudgetSeconds
-    if (Test-Path -LiteralPath $LastGoodPath) { $script:PreNodeBudgetSeconds = [Math]::Max(1, $budget - 45) }
+    if (Test-Path -LiteralPath $LastGoodPath) { $script:PreNodeBudgetSeconds = [Math]::Max(1, $budget - 75) }
     try { $fetched = Get-DoctorFetchOutcome $wt } finally { $script:PreNodeBudgetSeconds = $budget }
     $updateFailure = ''
     if ($fetched.Ok) {
@@ -546,7 +550,7 @@ try {
     if ($SendPings) { $nodeArgs += '--send-pings' }
     if ($ActClasses) { $nodeArgs += "--act-classes=$ActClasses" }
     if ($InitLedger) { $nodeArgs += '--init-ledger' }
-    
+    if ($ChaseStalled) { $nodeArgs += '--chase-stalled' }
     if ($null -ne $script:DailyCapValue) { $nodeArgs += "--max-actions-per-day=$($script:DailyCapValue)" }
     # t/1753: node runs under a HARD cap that kills its whole process tree. Its own run budget (15 min, #6487) is the normal end; this is the backstop for a stall that budget cannot see.
     $runNode = {
