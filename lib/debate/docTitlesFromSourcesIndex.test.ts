@@ -8,6 +8,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { docMetaMapFromSourcesIndex, isIdentifierOnlyTitle, usableTitle } from './docTitlesFromSourcesIndex.js';
 import { retrieveSourceEvidence, linkifyEvidenceCitations, type SourceEvidenceIndex } from './evidenceFromSummaries.js';
 import { loadDocTitles } from './evidenceIndexLoader.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { DebateEngine } from './debateEngine.js';
 import { setGlobalRecorder, clearGlobalRecorder } from '../flight-recorder/index.js';
 
@@ -103,6 +104,7 @@ describe('DebateEngine.docTitles prefers the host-supplied titles (t/492)', () =
     const engine = Object.create(DebateEngine.prototype);
     engine.session = { id: 'sess-t492' };
     engine.config = config;
+    engine.topic = BUILTIN_AI_CONTEXT;   // a real engine always has one (t/3138)
     return engine;
   }
 
@@ -121,7 +123,7 @@ describe('DebateEngine.docTitles prefers the host-supplied titles (t/492)', () =
     const engine = engineWith({});
     expect(engine.docTitles).toBe(fromDisk);
     expect(loadDocTitles).toHaveBeenCalledTimes(1);
-    expect(loadDocTitles).toHaveBeenCalledWith('sess-t492');
+    expect(loadDocTitles).toHaveBeenCalledWith('sess-t492', expect.objectContaining({ topic: BUILTIN_AI_CONTEXT }));
   });
 });
 

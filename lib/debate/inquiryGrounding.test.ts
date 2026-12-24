@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { buildGroundingEnvelope, type GroundingTaxonomy } from './inquiryGrounding.js';
 import { formatGroundingContext } from './prompts/inquiry.js';
 import type { NodeEmbeddingMap } from './relevanceSelection.js';
@@ -74,12 +75,12 @@ function makeTaxonomy(overrides: Partial<GroundingTaxonomy> = {}): GroundingTaxo
 
 describe('buildGroundingEnvelope — basic', () => {
   it('returns an envelope with nodesByCamp when corpus is populated', async () => {
-    const { envelope } = await buildGroundingEnvelope('test question', makeTaxonomy(), flatEmbed);
+    const { envelope } = await buildGroundingEnvelope('test question', makeTaxonomy(), flatEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(envelope.nodesByCamp).toBeDefined();
   });
 
   it('groups nodes by camp', async () => {
-    const { envelope } = await buildGroundingEnvelope('test question', makeTaxonomy(), flatEmbed);
+    const { envelope } = await buildGroundingEnvelope('test question', makeTaxonomy(), flatEmbed, { camps: BUILTIN_AI_CONTEXT });
     const camps = Object.keys(envelope.nodesByCamp);
     expect(camps).toContain('acc');
     expect(camps).toContain('saf');
@@ -88,14 +89,14 @@ describe('buildGroundingEnvelope — basic', () => {
   });
 
   it('respects topNodesPerCamp limit', async () => {
-    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), flatEmbed, { topNodesPerCamp: 1 });
+    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), flatEmbed, { camps: BUILTIN_AI_CONTEXT, topNodesPerCamp: 1 });
     for (const refs of Object.values(envelope.nodesByCamp)) {
       expect((refs ?? []).length).toBeLessThanOrEqual(1);
     }
   });
 
   it('NodeRef carries nodeId, label, and camp', async () => {
-    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), flatEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), flatEmbed, { camps: BUILTIN_AI_CONTEXT });
     const accRefs = envelope.nodesByCamp['acc'] ?? [];
     expect(accRefs.length).toBeGreaterThan(0);
     const ref = accRefs[0]!;
@@ -105,7 +106,7 @@ describe('buildGroundingEnvelope — basic', () => {
   });
 
   it('appliedTag is undefined when no tagSelection provided', async () => {
-    const { appliedTag } = await buildGroundingEnvelope('q', makeTaxonomy(), flatEmbed);
+    const { appliedTag } = await buildGroundingEnvelope('q', makeTaxonomy(), flatEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(appliedTag).toBeUndefined();
   });
 });
@@ -114,23 +115,23 @@ describe('buildGroundingEnvelope — basic', () => {
 
 describe('buildGroundingEnvelope — anchor situation', () => {
   it('sets anchorSituationId when situations are available', async () => {
-    const { envelope } = await buildGroundingEnvelope('ai safety question', makeTaxonomy(), flatEmbed);
+    const { envelope } = await buildGroundingEnvelope('ai safety question', makeTaxonomy(), flatEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(envelope.anchorSituationId).toBeDefined();
   });
 
   it('uses pinned situationId when provided', async () => {
-    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), flatEmbed, { situationId: 'sit-002' });
+    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), flatEmbed, { camps: BUILTIN_AI_CONTEXT, situationId: 'sit-002' });
     expect(envelope.anchorSituationId).toBe('sit-002');
   });
 
   it('derives anchor from similarity when no situationId pinned', async () => {
     // With distinct embed: question gets vec[0], sit-001 gets vec[0] → highest similarity
-    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), distinctEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), distinctEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(envelope.anchorSituationId).toBe('sit-001');
   });
 
   it('falls back gracefully when pinned id is not found', async () => {
-    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), flatEmbed, { situationId: 'nonexistent' });
+    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), flatEmbed, { camps: BUILTIN_AI_CONTEXT, situationId: 'nonexistent' });
     // Should still return an envelope, possibly with a derived anchor
     expect(envelope.nodesByCamp).toBeDefined();
   });
@@ -162,7 +163,7 @@ function makeManySituationsTaxonomy(): GroundingTaxonomy {
 describe('buildGroundingEnvelope — top situation nodes (t/4592)', () => {
   it('returns the top 3 situation nodes ordered by similarity, anchor first', async () => {
     // distinctEmbed gives the question vec[0] — sit-001 (vec[0]) scores highest, then sit-002, sit-003.
-    const { envelope } = await buildGroundingEnvelope('q', makeManySituationsTaxonomy(), distinctEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', makeManySituationsTaxonomy(), distinctEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(envelope.situationNodes).toEqual([
       { nodeId: 'sit-001', label: 'Situation A' },
       { nodeId: 'sit-002', label: 'Situation B' },
@@ -172,13 +173,13 @@ describe('buildGroundingEnvelope — top situation nodes (t/4592)', () => {
   });
 
   it('caps at 3 even with more embedded candidates', async () => {
-    const { envelope } = await buildGroundingEnvelope('q', makeManySituationsTaxonomy(), distinctEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', makeManySituationsTaxonomy(), distinctEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(envelope.situationNodes).toHaveLength(3);
   });
 
   it('puts the pinned anchor first even when another candidate scores higher', async () => {
     // Pin sit-003 — distinctEmbed makes sit-001 the highest-scoring candidate, not the pinned one.
-    const { envelope } = await buildGroundingEnvelope('q', makeManySituationsTaxonomy(), distinctEmbed, { situationId: 'sit-003' });
+    const { envelope } = await buildGroundingEnvelope('q', makeManySituationsTaxonomy(), distinctEmbed, { camps: BUILTIN_AI_CONTEXT, situationId: 'sit-003' });
     expect(envelope.anchorSituationId).toBe('sit-003');
     expect(envelope.situationNodes?.[0]).toEqual({ nodeId: 'sit-003', label: 'Situation C' });
     expect(envelope.situationNodes).toHaveLength(3);
@@ -191,7 +192,7 @@ describe('buildGroundingEnvelope — top situation nodes (t/4592)', () => {
     const taxonomy = makeManySituationsTaxonomy();
     const pinnedCopy = { id: 'sit-001', label: 'Situation A (pinned copy)', description: 'desc A copy' };
     taxonomy.situationNodes = [pinnedCopy, ...taxonomy.situationNodes.slice(1)] as unknown as GroundingTaxonomy['situationNodes'];
-    const { envelope } = await buildGroundingEnvelope('q', taxonomy, distinctEmbed, { situationId: 'sit-001' });
+    const { envelope } = await buildGroundingEnvelope('q', taxonomy, distinctEmbed, { camps: BUILTIN_AI_CONTEXT, situationId: 'sit-001' });
     const ids = (envelope.situationNodes ?? []).map(n => n.nodeId);
     expect(ids.filter(id => id === 'sit-001')).toHaveLength(1);
     expect(ids).toEqual(['sit-001', 'sit-002', 'sit-003']);
@@ -199,7 +200,7 @@ describe('buildGroundingEnvelope — top situation nodes (t/4592)', () => {
 
   it('breaks a score tie by the corpus\'s original order (Array#sort stability — first occurrence wins)', async () => {
     // flatEmbed gives every node the same vector → every situation scores identically.
-    const { envelope } = await buildGroundingEnvelope('q', makeManySituationsTaxonomy(), flatEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', makeManySituationsTaxonomy(), flatEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(envelope.situationNodes).toEqual([
       { nodeId: 'sit-001', label: 'Situation A' },
       { nodeId: 'sit-002', label: 'Situation B' },
@@ -209,7 +210,7 @@ describe('buildGroundingEnvelope — top situation nodes (t/4592)', () => {
 
   it('omits situationNodes entirely when the situation corpus is empty', async () => {
     const taxonomy = makeTaxonomy({ situationNodes: [] });
-    const { envelope } = await buildGroundingEnvelope('q', taxonomy, flatEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(envelope.situationNodes).toBeUndefined();
   });
 });
@@ -219,26 +220,26 @@ describe('buildGroundingEnvelope — top situation nodes (t/4592)', () => {
 describe('buildGroundingEnvelope — ADR-001 graceful empty', () => {
   it('returns empty envelope when no povNodes', async () => {
     const taxonomy = makeTaxonomy({ povNodes: [], nodeEmbeddings: {} });
-    const { envelope } = await buildGroundingEnvelope('q', taxonomy, flatEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(envelope.nodesByCamp).toEqual({});
     expect(envelope.anchorSituationId).toBeUndefined();
   });
 
   it('returns empty envelope when embed throws', async () => {
     const failEmbed = async () => { throw new Error('embed failure'); };
-    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), failEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), failEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(envelope.nodesByCamp).toEqual({});
   });
 
   it('returns empty envelope when embed returns empty vector', async () => {
     const emptyVecEmbed = async (texts: string[]): Promise<number[][]> => texts.map(() => []);
-    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), emptyVecEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), emptyVecEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(envelope.nodesByCamp).toEqual({});
   });
 
   it('omits anchor when no situationNodes', async () => {
     const taxonomy = makeTaxonomy({ situationNodes: [] });
-    const { envelope } = await buildGroundingEnvelope('q', taxonomy, flatEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(envelope.anchorSituationId).toBeUndefined();
   });
 });
@@ -249,7 +250,7 @@ describe('buildGroundingEnvelope — similarity ordering', () => {
   it('places the node most similar to the question first', async () => {
     // acc-beliefs-001 has vec[0], question has vec[0] → similarity 1.0
     // acc-beliefs-002 has vec[1], question has vec[0] → similarity 0.0
-    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), distinctEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), distinctEmbed, { camps: BUILTIN_AI_CONTEXT });
     const accRefs = envelope.nodesByCamp['acc'] ?? [];
     expect(accRefs[0]?.nodeId).toBe('acc-beliefs-001');
   });
@@ -313,9 +314,8 @@ describe('buildGroundingEnvelope — tag selection', () => {
   // C5: tag on 'skeptic' — Acc and Saf envelopes toEqual the untagged run (t/3965)
   it('C5: acc and saf nodesByCamp are identical to untagged run when tag scopes skeptic', async () => {
     const taxonomy = makeTaggedTaxonomy();
-    const { envelope: untagged } = await buildGroundingEnvelope('q', taxonomy, flatEmbed);
-    const { envelope: tagged } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, {
-      tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
+    const { envelope: untagged } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT });
+    const { envelope: tagged } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
     });
 
     // Other camps are byte-for-byte identical to the untagged run (POV-scoped correctness)
@@ -326,9 +326,8 @@ describe('buildGroundingEnvelope — tag selection', () => {
 
   it('C5: acc and saf nodesByCamp are identical to untagged run when tag prioritizes skeptic', async () => {
     const taxonomy = makeTaggedTaxonomy();
-    const { envelope: untagged } = await buildGroundingEnvelope('q', taxonomy, flatEmbed);
-    const { envelope: tagged } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, {
-      tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'prioritize' },
+    const { envelope: untagged } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT });
+    const { envelope: tagged } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'prioritize' },
     });
 
     expect(tagged.nodesByCamp['acc']).toEqual(untagged.nodesByCamp['acc']);
@@ -338,8 +337,7 @@ describe('buildGroundingEnvelope — tag selection', () => {
 
   it('scope mode: skp camp contains only tagged nodes', async () => {
     const taxonomy = makeTaggedTaxonomy();
-    const { envelope } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, {
-      tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
+    const { envelope } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
     });
     const skpRefs = envelope.nodesByCamp['skp'] ?? [];
     expect(skpRefs.length).toBeGreaterThan(0);
@@ -351,8 +349,7 @@ describe('buildGroundingEnvelope — tag selection', () => {
 
   it('scope mode: appliedTag carries correct pov/tag/mode/included/excludedUntagged', async () => {
     const taxonomy = makeTaggedTaxonomy();
-    const { appliedTag } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, {
-      tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
+    const { appliedTag } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
     });
     expect(appliedTag).toBeDefined();
     expect(appliedTag!.pov).toBe('skeptic');
@@ -364,8 +361,7 @@ describe('buildGroundingEnvelope — tag selection', () => {
 
   it('prioritize mode: appliedTag has excludedUntagged=0', async () => {
     const taxonomy = makeTaggedTaxonomy();
-    const { appliedTag } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, {
-      tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'prioritize' },
+    const { appliedTag } = await buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'prioritize' },
     });
     expect(appliedTag).toBeDefined();
     expect(appliedTag!.mode).toBe('prioritize');
@@ -380,8 +376,7 @@ describe('buildGroundingEnvelope — thin-scope / no-tag refusal', () => {
   it('scope mode: throws ActionableError when tagged nodes below floor', async () => {
     const taxonomy = makeThinTaggedTaxonomy(); // 1 tagged < TAG_SCOPE_MINIMUM_NODES
     await expect(
-      buildGroundingEnvelope('q', taxonomy, flatEmbed, {
-        tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
+      buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
       }),
     ).rejects.toThrow(/Scope is too thin/);
   });
@@ -390,8 +385,7 @@ describe('buildGroundingEnvelope — thin-scope / no-tag refusal', () => {
     const taxonomy = makeThinTaggedTaxonomy();
     let msg = '';
     try {
-      await buildGroundingEnvelope('q', taxonomy, flatEmbed, {
-        tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
+      await buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
       });
     } catch (e) { msg = String(e); }
     expect(msg).toContain('1');   // in-scope count
@@ -403,8 +397,7 @@ describe('buildGroundingEnvelope — thin-scope / no-tag refusal', () => {
     const taxonomy = makeThinTaggedTaxonomy();
     // Use a tag that no node carries — reason is none-tagged, not below-floor
     await expect(
-      buildGroundingEnvelope('q', taxonomy, flatEmbed, {
-        tagSelection: { pov: 'skeptic', tag: 'nonexistent', mode: 'scope' },
+      buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'nonexistent', mode: 'scope' },
       }),
     ).rejects.toThrow(/No nodes carry tag/);
   });
@@ -412,8 +405,7 @@ describe('buildGroundingEnvelope — thin-scope / no-tag refusal', () => {
   it('prioritize mode: throws when no node carries the tag (included === 0)', async () => {
     const taxonomy = makeThinTaggedTaxonomy();
     await expect(
-      buildGroundingEnvelope('q', taxonomy, flatEmbed, {
-        tagSelection: { pov: 'skeptic', tag: 'nonexistent', mode: 'prioritize' },
+      buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'nonexistent', mode: 'prioritize' },
       }),
     ).rejects.toThrow(/No nodes carry tag/);
   });
@@ -421,8 +413,7 @@ describe('buildGroundingEnvelope — thin-scope / no-tag refusal', () => {
   it('prioritize mode: succeeds when at least one node carries the tag (no floor)', async () => {
     const taxonomy = makeThinTaggedTaxonomy(); // 1 tagged — enough for Prioritize
     await expect(
-      buildGroundingEnvelope('q', taxonomy, flatEmbed, {
-        tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'prioritize' },
+      buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'prioritize' },
       }),
     ).resolves.toBeDefined();
   });
@@ -438,8 +429,7 @@ describe('buildGroundingEnvelope — thin-scope / no-tag refusal', () => {
       },
     };
     await expect(
-      buildGroundingEnvelope('q', taxonomy, flatEmbed, {
-        tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
+      buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
       }),
     ).rejects.toThrow(/No groundable nodes/);
   });
@@ -456,8 +446,7 @@ describe('buildGroundingEnvelope — thin-scope / no-tag refusal', () => {
     };
     const taxonomy: GroundingTaxonomy = { povNodes, situationNodes: [], nodeEmbeddings };
     await expect(
-      buildGroundingEnvelope('q', taxonomy, flatEmbed, {
-        tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
+      buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
       }),
     ).rejects.toThrow(/Scope is too thin/);
   });
@@ -476,8 +465,7 @@ describe('buildGroundingEnvelope — thin-scope / no-tag refusal', () => {
     );
     const taxonomy: GroundingTaxonomy = { povNodes, situationNodes: [], nodeEmbeddings };
     await expect(
-      buildGroundingEnvelope('q', taxonomy, flatEmbed, {
-        tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
+      buildGroundingEnvelope('q', taxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
       }),
     ).resolves.toBeDefined();
   });
@@ -520,7 +508,7 @@ describe('buildGroundingEnvelope — pov file-name normalization (t/4255)', () =
   }
 
   it('populates all four camps from file-name-stamped embeddings', async () => {
-    const { envelope } = await buildGroundingEnvelope('q', makeFileNameTaxonomy(), flatEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', makeFileNameTaxonomy(), flatEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect((envelope.nodesByCamp['acc'] ?? []).length).toBeGreaterThan(0);
     expect((envelope.nodesByCamp['saf'] ?? []).length).toBeGreaterThan(0);
     expect((envelope.nodesByCamp['skp'] ?? []).length).toBeGreaterThan(0);
@@ -528,15 +516,14 @@ describe('buildGroundingEnvelope — pov file-name normalization (t/4255)', () =
   });
 
   it('accepts cross-cutting → cc normalization', async () => {
-    const { envelope } = await buildGroundingEnvelope('q', makeFileNameTaxonomy(), flatEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', makeFileNameTaxonomy(), flatEmbed, { camps: BUILTIN_AI_CONTEXT });
     const ccRefs = envelope.nodesByCamp['cc'] ?? [];
     expect(ccRefs.length).toBeGreaterThan(0);
     expect(ccRefs[0]?.nodeId).toBe('cc-beliefs-001');
   });
 
   it('tag selection works against file-name-stamped embeddings and returns appliedTag', async () => {
-    const { appliedTag } = await buildGroundingEnvelope('q', makeFileNameTaxonomy(), flatEmbed, {
-      tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
+    const { appliedTag } = await buildGroundingEnvelope('q', makeFileNameTaxonomy(), flatEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'scope' },
     });
     expect(appliedTag).toBeDefined();
     expect(appliedTag!.pov).toBe('skeptic');
@@ -566,7 +553,7 @@ describe('buildGroundingEnvelope — label deduplication', () => {
   }
 
   it('skips the duplicate-label node and backfills with the next unique one', async () => {
-    const { envelope } = await buildGroundingEnvelope('q', makeDedupTaxonomy(), distinctEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', makeDedupTaxonomy(), distinctEmbed, { camps: BUILTIN_AI_CONTEXT });
     const refs = envelope.nodesByCamp['acc'] ?? [];
     const ids = refs.map(r => r.nodeId);
     expect(ids).toContain('acc-beliefs-001');
@@ -575,7 +562,7 @@ describe('buildGroundingEnvelope — label deduplication', () => {
   });
 
   it('leaves selection unchanged when no label duplicates exist', async () => {
-    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), flatEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), flatEmbed, { camps: BUILTIN_AI_CONTEXT });
     const allLabels = Object.values(envelope.nodesByCamp).flat().map(r => r.label);
     const uniqueLabels = new Set(allLabels.map(l => l.trim().toLowerCase()));
     expect(uniqueLabels.size).toBe(allLabels.length);
@@ -588,7 +575,7 @@ describe('buildGroundingEnvelope — low coverage (t/4374)', () => {
   it('sets lowCoverage on a camp whose best raw score is below 0.45', async () => {
     // distinctEmbed: question gets vec[0], acc-beliefs-001 gets vec[0] → similarity 1.0 (above threshold)
     // All other camp nodes are orthogonal to question → similarity 0.0 (below threshold)
-    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), distinctEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', makeTaxonomy(), distinctEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(envelope.campCoverage?.['acc']?.lowCoverage).toBe(false);
     expect(envelope.campCoverage?.['saf']?.lowCoverage).toBe(true);
     expect(envelope.campCoverage?.['skp']?.lowCoverage).toBe(true);
@@ -606,8 +593,7 @@ describe('buildGroundingEnvelope — low coverage (t/4374)', () => {
       situationNodes: [],
       nodeEmbeddings: { 'skp-beliefs-001': { pov: 'skp', vector: rawVec } },
     };
-    const { envelope } = await buildGroundingEnvelope('q', taxonomy, customEmbed, {
-      tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'prioritize' },
+    const { envelope } = await buildGroundingEnvelope('q', taxonomy, customEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'safety', mode: 'prioritize' },
     });
     expect(envelope.campCoverage?.['skp']?.lowCoverage).toBe(true);
     expect(envelope.campCoverage?.['skp']?.bestRawScore).toBeCloseTo(rawTarget, 2);
@@ -631,7 +617,7 @@ describe('buildGroundingEnvelope — low coverage (t/4374)', () => {
         'cc-beliefs-001':  { pov: 'cc',  vector: highVec },
       },
     };
-    const { envelope } = await buildGroundingEnvelope('q', allHighTaxonomy, flatEmbed);
+    const { envelope } = await buildGroundingEnvelope('q', allHighTaxonomy, flatEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(envelope.campCoverage?.['acc']?.lowCoverage).toBe(false);
     expect(envelope.campCoverage?.['saf']?.lowCoverage).toBe(false);
     expect(envelope.campCoverage?.['skp']?.lowCoverage).toBe(false);
@@ -664,8 +650,7 @@ describe('buildGroundingEnvelope — low coverage under SCOPE (t/4374)', () => {
       'skp-beliefs-006': { pov: 'skp', vector: unitVec(8, 0) }, // high-scoring but untagged
     };
     const taxonomy: GroundingTaxonomy = { povNodes, situationNodes: [], nodeEmbeddings };
-    const { envelope } = await buildGroundingEnvelope('q', taxonomy, distinctEmbed, {
-      tagSelection: { pov: 'skeptic', tag: 'critical', mode: 'scope' },
+    const { envelope } = await buildGroundingEnvelope('q', taxonomy, distinctEmbed, { camps: BUILTIN_AI_CONTEXT, tagSelection: { pov: 'skeptic', tag: 'critical', mode: 'scope' },
     });
     expect(envelope.campCoverage?.['skp']?.lowCoverage).toBe(true);
     // The untagged high-scoring node must NOT appear in the grounded set

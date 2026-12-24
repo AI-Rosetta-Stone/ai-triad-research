@@ -36,6 +36,8 @@ import {
 } from './prompts/inquiry.js';
 import type { AIAdapter } from './aiAdapter.js';
 import type { CampSlice } from './campSlice.js';
+import { createInquirySchemas } from '../inquiry/topicSchemas.js';
+import { isBuiltinTopic } from './seatInfo.js';
 
 // ── LLM output shape ──────────────────────────────────────────────────────────
 // The LLM returns node IDs, not full NodeRef objects. We resolve labels from the
@@ -465,5 +467,6 @@ export async function synthesizeInquiry(
 
   // 7. Validate through the contract schema — producers go through the same validated
   //    path as consumers so the shape never drifts (TL t/3580#2 design note).
-  return parseInquiryResult(assembled);
+  // Another topic's answer names its own camps, so it is checked by that topic's schemas (t/3109, t/3110).
+  return isBuiltinTopic(camps) ? parseInquiryResult(assembled) : createInquirySchemas(camps).parseResult(assembled);
 }

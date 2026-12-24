@@ -94,7 +94,7 @@ describe('t/4256 — server-built grounding taxonomy through the real buildGroun
   // back empty for every camp. Run this test against the pre-fix tree to confirm it fails here.
   it('nodesByCamp.acc, .saf and .skp are non-empty for the real, server-built taxonomy', async () => {
     const taxonomy = await buildRealTaxonomy();
-    const { envelope } = await buildGroundingEnvelope('any question', taxonomy, fakeEmbed);
+    const { envelope } = await buildGroundingEnvelope('any question', taxonomy, fakeEmbed, { camps: BUILTIN_AI_CONTEXT });
     expect(envelope.nodesByCamp.acc ?? []).not.toHaveLength(0);
     expect(envelope.nodesByCamp.saf ?? []).not.toHaveLength(0);
     expect(envelope.nodesByCamp.skp ?? []).not.toHaveLength(0);
@@ -102,7 +102,7 @@ describe('t/4256 — server-built grounding taxonomy through the real buildGroun
 
   it('with tagSelection {skeptic, critical, scope}: appliedTag is set, and only tagged skp nodes are returned', async () => {
     const taxonomy = await buildRealTaxonomy();
-    const { envelope, appliedTag } = await buildGroundingEnvelope('any question', taxonomy, fakeEmbed, {
+    const { envelope, appliedTag } = await buildGroundingEnvelope('any question', taxonomy, fakeEmbed, { camps: BUILTIN_AI_CONTEXT,
       tagSelection: { pov: 'skeptic', tag: 'critical', mode: 'scope' },
     });
     expect(appliedTag).toEqual(expect.objectContaining({ pov: 'skeptic', tag: 'critical', mode: 'scope' }));
