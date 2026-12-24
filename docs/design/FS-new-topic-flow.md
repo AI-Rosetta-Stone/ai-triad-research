@@ -60,7 +60,7 @@ record beside it.
 | `setup/flow.json` | Stage 1 onward | Per stage: state (not started, in progress, approved, reopened), who approved and when, calls made and cost, and the stage's working draft. The topic id and name. |
 | `setup/scope.json` | Stage 1 | What is in and out of scope, the core proposition, the tensions. The manifest has no field for scope today. |
 | `setup/subtopics.json` | Stage 2 | Each sub-topic's label, one-paragraph description and tensions. The manifest's `topic.subtopics` holds the labels only (up to 80 characters each). |
-| `camps/<key>.profile.json` | Stage 3 | Typical proponents and key texts for the camp. The manifest's camp entry holds the label, role, description, colour and glyph. |
+| `camps/<key>.profile.json` | Stage 3 | Typical proponents (kinds of people), and any key texts a person adds. The manifest's camp entry holds the label, role, description, colour and glyph. |
 | `topic.json` | End of stage 3 | The manifest. Written once it can be valid; updated by later stages only through the flow. |
 | `taxonomy/…`, `personas/…`, `summaries/…`, `debates/…` | Stages 4 to 8 | The same files the AI pack has |
 
@@ -129,7 +129,7 @@ description good enough to sort nodes and document passages by subject.
 | | |
 |---|---|
 | **The person** | Edits and accepts the proposed camps. |
-| **The tool** | Proposes three camps on the template of D-126: one for the issue, one against it, and a skeptic that sees both sides and reframes. For each: a label, a role, a description (up to 600 characters), typical proponents, key texts, a key, an id prefix, a colour and a glyph. It then shows two of the chosen sub-topics as each camp sees them, one paragraph per camp. |
+| **The tool** | Proposes three camps on the template of D-126: one for the issue, one against it, and a skeptic that sees both sides and reframes. For each: a label, a role, a description (up to 600 characters), typical proponents, a key, an id prefix, a colour and a glyph. It suggests no key texts, because a model invents them; real sources come in stage 6. It then shows two of the chosen sub-topics as each camp sees them, one paragraph per camp. |
 | **Written** | `topic.json` (first write, `campsVersion` 1), `camps/<key>.profile.json` |
 | **Approved** | The camps. The flow states that each camp's key and prefix are fixed once stage 4 writes nodes. |
 | **Reuses** | The manifest schema's checks: two to five camps, unique keys, prefixes and labels, and the reserved prefixes (`sit`, `pol`, `ent`, `org`, `cc`, `term`). |
@@ -194,7 +194,7 @@ active topic's persona files (t/1943#3).
 | | |
 |---|---|
 | **The person** | Chooses documents and gives them to the tool as links or files, guided by the coverage grid. Reviews the taxonomy changes each batch proposes. |
-| **The tool** | Shows a grid of camps against sub-topics. For thin cells it suggests search queries and names key texts from the camp profiles. It ingests each document, summarises it from each camp's view, links passages to nodes, and proposes new and changed nodes. |
+| **The tool** | Shows a grid of camps against sub-topics. For thin cells it suggests search queries, which need no key texts and never name a title, author, organisation or study. It also lists any key texts a person added to the camp profiles. It ingests each document, summarises it from each camp's view, links passages to nodes, and proposes new and changed nodes. |
 | **Written** | The document, its snapshot and metadata in the topic's sources repository; `summaries/<id>.json`; conflict records; proposal files; on approval, the taxonomy and `source_index.json` |
 | **Approved** | Which documents to ingest, and each proposed taxonomy change |
 | **Reuses** | `Get-IngestionPriority` (gaps with a suggested search query and a reason), `Import-AITriadDocument`, `Invoke-POVSummary` and `Invoke-BatchSummary`, `Invoke-TaxonomyProposal`, `Approve-TaxonomyProposal`, `Build-NodeSourceIndex` |

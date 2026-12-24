@@ -781,6 +781,11 @@ describe('aiAdapter', () => {
 
       const result = await runWithTimers(adapter.generateText('test', 'gemini-2.5-flash'));
       expect(result).toBe('fallback response');
+
+      // t/3176: a caller that records spending gets the answering model's counts, not zero under the model it asked for.
+      const onUsage = vi.fn();
+      await runWithTimers(adapter.generateText('test', 'gemini-2.5-flash', { onUsage }));
+      expect(onUsage.mock.calls).toEqual([[{ inputTokens: 10, outputTokens: 5, model: 'claude-sonnet-4-5' }]]);
     });
 
     it('cascades to second fallback when first fallback also fails', async () => {
