@@ -1386,6 +1386,7 @@ test('t/2864: a reviews answer that is not a list of pages is unreadable, not em
   const fakeGh = discoveryFake(null);   // slurps to [null]
   const r = await run2864(fakeGh);
   assert.match(String(r.error?.message), /could not be listed/);
+  assert.match(r.warned, /did not return a list of pages/);
   assert.equal(merges(fakeGh), 0);
 });
 
@@ -1506,6 +1507,7 @@ test('t/2864: a review page holding a null entry is unreadable', async () => {
   const fakeGh = discoveryFake([null]);
   const r = await run2864(fakeGh);
   assert.match(String(r.error?.message), /could not be listed/);
+  assert.match(r.warned, /did not return a list of pages/);
 });
 
 // DevOps Lead on #8482: a blocker the list returns incomplete must not disappear beside a good approval.
@@ -1533,4 +1535,15 @@ test('t/2864: a pending draft review and a comment never edited do not make the 
   const r = await run2864(fakeGh);
   assert.equal(r.error, null);
   assert.match(r.line, /review=77 /);
+});
+
+test('t/2864: a later approval by the same role at another head leaves no usable approval', async () => {
+  const pick = await picker();
+  assert.equal(pick({ reviews: [tlReview({ submitted_at: at(1) }), tlReview({ id: 99, commit_id: '0ldhead00', submitted_at: at(5) })], headSha: 'cafebabe' }).review, null);
+});
+
+test('t/2864: a person approving at the head does not revive the reviewer App approval from an older head', async () => {
+  const pick = await picker();
+  const person = tlReview({ id: 99, user: { login: 'jpsnover' }, author_association: 'OWNER', submitted_at: at(2) });
+  assert.equal(pick({ reviews: [tlReview({ commit_id: '0ldhead00', submitted_at: at(1) }), person], headSha: 'cafebabe' }).review, null);
 });
