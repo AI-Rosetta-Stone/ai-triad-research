@@ -1,0 +1,47 @@
+/* t/3169 (Design t/3168#2): the Evidence page and a statement's evidence list. Tokens only; no new colours. */
+.evidence-chip {
+  display: inline-block; font-size: var(--text-xs); color: var(--text-primary); background: var(--bg-tertiary);
+  border-radius: var(--radius-sm, 4px); padding: 0 var(--sp-2);
+}
+.evidence-position { display: block; font-size: var(--text-xs); color: var(--text-secondary); margin-top: 2px; }
+.evidence-source { position: relative; display: inline-block; }
+.evidence-source-btn {
+  font: inherit; color: var(--accent-text); background: none; border: 0; padding: 0; cursor: pointer; text-align: left;
+  text-decoration: underline; overflow-wrap: anywhere;
+}
+.evidence-source-note, .evidence-no-source { display: block; font-size: var(--text-xs); color: var(--text-secondary); }
+.evidence-popover {
+  position: fixed; z-index: 60; max-height: 70vh; overflow: auto; background: var(--bg-secondary); border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm, 4px); padding: var(--sp-3); box-shadow: 0 4px 16px rgb(0 0 0 / 25%); display: flex; flex-direction: column; gap: var(--sp-2);
+}
+.evidence-popover .sources-doc-card { margin: 0; background: none; border: 0; padding: 0; }
+@media (pointer: coarse), (max-width: 639px) {
+  .evidence-source-btn, .evidence-popover .sources-doc-btn { min-height: 44px; display: inline-flex; align-items: center; }
+}
+
+.evidence-page { padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
+.evidence-page h2 { margin: 0; font-size: var(--text-lg); }
+.evidence-intro, .evidence-legend { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.evidence-filters { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: flex-end; }
+.evidence-filters label { display: flex; flex-direction: column; gap: 2px; font-size: var(--text-xs); color: var(--text-secondary); }
+.evidence-filters select, .evidence-filters input { font: inherit; font-size: var(--text-sm); min-height: 32px; max-width: 100%; }
+.evidence-filters input[type='search'] { min-width: 12rem; }
+.evidence-count { font-size: var(--text-sm); }
+.evidence-empty { display: flex; gap: var(--sp-2); align-items: baseline; font-size: var(--text-sm); }
+.evidence-scroll { overflow-x: auto; }
+.evidence-table { border-collapse: collapse; width: 100%; font-size: var(--text-sm); }
+.evidence-table th, .evidence-table td { text-align: left; vertical-align: top; padding: var(--sp-2); border-bottom: 1px solid var(--border-color); }
+.evidence-table thead th { position: sticky; top: 0; background: var(--bg-primary); z-index: 1; }
+.evidence-sort-btn { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.evidence-sort-btn:hover { text-decoration: underline; }
+.evidence-text { overflow-wrap: anywhere; }
+.evidence-link { font: inherit; color: var(--accent-text); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-align: left; }
+.evidence-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.evidence-block { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-sm, 4px); }
+.evidence-block .evidence-link, .evidence-block .evidence-sort-btn { min-height: 44px; }
+.evidence-sortby { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+
+.statement-evidence { margin: var(--sp-2) 0; padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-sm, 4px); display: flex; flex-direction: column; gap: var(--sp-2); }
+.statement-evidence h4 { margin: 0; font-size: var(--text-sm); }
+.statement-evidence-close { align-self: flex-start; font: inherit; font-size: var(--text-sm); min-height: 32px; cursor: pointer; }
+@media (pointer: coarse), (max-width: 639px) { .statement-evidence-close { min-height: 44px; } }
