@@ -148,3 +148,19 @@ Describe 'Camp descriptions, JSON shapes and "and safety" follow the topic (t/27
         @($Positions | Where-Object { $_ -notin '1', '2' }) | Should -BeNullOrEmpty
     }
 }
+
+Describe 'The FOL eval renders its tokenised prompt the way the script does (t/2755)' {
+    It 'renders fol-clause-classify through the script''s own Get-Prompt, with no token left' {
+        $Ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..' 'scripts' 'run-fol-debate-eval.ps1'), [ref]$null, [ref]$null)
+        $Wrapper = $Ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-Prompt' }, $true)
+        $Wrapper | Should -Not -BeNullOrEmpty
+        $Text = & {
+            $Mod = Get-Module AITriad
+            . ([scriptblock]::Create($Wrapper.Extent.Text))
+            Get-Prompt -Name 'fol-clause-classify' -Replacements @{ clauses_block = 'CLAUSES-HERE' }
+        }
+        $Text | Should -Match 'CLAUSES-HERE'
+        $Text | Should -Match 'Accelerationist proposes that P'
+        $Text | Should -Not -Match '\{\{'
+    }
+}
