@@ -39,6 +39,7 @@ export const GATE_SCRIPTS = [
   'operations/devops/ci-pull-image.mjs', // t/2381 P2: the action pulls the buildkit image through it; which source it picks and whether it fails the job is a check input
   'operations/devops/ci-image-probe.mjs', // t/2381 P2: the action's advisory probe (cannot fail a job, but it is the fallback signal the daily count reads)
   'operations/devops/ci-image-pins.mjs', // t/2381 P2: ci-pull-image.mjs loads it to validate the data file
+  'operations/devops/small-train.mjs', // t/3162: the small-change wait enqueue-pr applies
   'operations/devops/train-window.mjs', // t/1139, t/1149: the pre-close window both enqueue sweeps apply to area trains
   'operations/devops/check-pr-vehicle.mjs', // t/1126: the PR-open vehicle check (ci.yml landing-vehicle-check) runs it
   'operations/devops/my-prs.mjs',

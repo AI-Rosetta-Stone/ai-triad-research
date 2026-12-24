@@ -37,7 +37,7 @@ import { SMALL_LINES, changedLines, ticketsOf } from './small-train.mjs';
 export { SMALL_LINES, changedLines, ticketsOf };
 export const defaultOutPath = () => path.join(process.env.LOCALAPPDATA ?? path.join(homedir(), '.local', 'share'), 'aitriad', 'pr-budget-report-detail.txt');
 export const WINDOW_DAYS = 7;
-export const LOOKBACK_DAYS = 21; // PRs merged in the window may have been opened up to this long before
+export const LOOKBACK_DAYS = 21; // the creation search (opened today, open trains); merged PRs are searched by merge date
 
 export function parseArgs(argv) {
   const o = { repo: 'AI-Rosetta-Stone/ai-triad-research', daemon: DEFAULT_DAEMON, json: false, send: false, sender: null, tl: null, out: null };
@@ -163,18 +163,19 @@ export function formatLandings(l) {
     ])];
 }
 
-/** PURE. Over merged, counted PRs: the tickets in small PRs, and how many of them shared their PR. PRs of unknown size are named, not guessed. */
+/** PURE. Over merged, counted PRs: the tickets in small PRs, and how many of them shared their PR. PRs left out (unknown size, or an unreadable body) are named by reason, not guessed. */
 export function pairing(rows) {
   let small = 0; let paired = 0;
-  const unknown = [];
+  const unknown = []; const unreadable = [];
   for (const x of rows) {
+    if (x.pr.bodyUnreadable) { unreadable.push(x.pr.number); continue; }
     const lines = changedLines(x.pr);
     if (lines === null) { unknown.push(x.pr.number); continue; }
     if (lines >= SMALL_LINES) continue;
     small += x.tickets.length;
     if (x.tickets.length >= 2) paired += x.tickets.length;
   }
-  return { small, paired, share: small ? paired / small : null, unknown };
+  return { small, paired, share: small ? paired / small : null, unknown, unreadable };
 }
 
 /** PURE. The batching numbers from every PR created in the lookback. */
@@ -208,14 +209,19 @@ const trend = (now, before) => (now == null || before == null ? 'n/a' : `${now -
 
 /** PURE. The lines that are sent: PRs merged today, the paired share, the 7-day trend, stalled waits, open-train alerts and where the detail is. */
 export function formatSummary(r, { outPath = null } = {}) {
-  const unknown = r.week.unknown.length;
+  const windows = [['today', r.day], [`last ${WINDOW_DAYS} days`, r.week], [`${WINDOW_DAYS} days before`, r.prevWeek]];
+  const gaps = windows.flatMap(([label, s]) => {
+    const why = [...(s.unknown.length ? [`${s.unknown.length} of unknown size`] : []), ...(s.unreadable.length ? [`${s.unreadable.length} with an unreadable body`] : [])];
+    return why.length ? [`${label}: ${why.join(', ')}`] : [];
+  });
+  const partial = r.week.unknown.length + r.week.unreadable.length + r.prevWeek.unknown.length + r.prevWeek.unreadable.length > 0;
   return [
     ...formatTrains(r.openTrains),
     `Batching ${r.today} (UTC). Goal: 2-3 small tickets per PR, under ${SMALL_LINES} lines (D-259).`,
     `Merged today: ${r.mergedToday} PR(s) (${r.day.prs} counted); opened today: ${r.openedToday}.`,
     `Small tickets landed paired: today ${share(r.day)}; last ${WINDOW_DAYS} days ${share(r.week)}.`,
-    `Trend: ${trend(r.week.share, r.prevWeek.share)} against the ${WINDOW_DAYS} days before (${share(r.prevWeek)}).`,
-    ...(unknown ? [`${unknown} PR(s) of unknown size are not counted in the ${WINDOW_DAYS}-day share.`] : []),
+    `Trend: ${trend(r.week.share, r.prevWeek.share)} against the ${WINDOW_DAYS} days before (${share(r.prevWeek)})${partial ? ', on incomplete figures' : ''}.`,
+    ...(gaps.length ? [`Incomplete, PRs left out: ${gaps.join('; ')}.`] : []),
     ...(r.stallLine ? [r.stallLine] : []),
     ...(outPath ? [`Per-PR and per-close lists: ${outPath}`] : []),
   ].join('\n');
@@ -234,11 +240,15 @@ export function formatText(r) {
   const row = (x) => `  #${x.pr.number} [${x.vehicle}] ${x.tickets.length} ticket(s)${x.tickets.length ? ` (${x.tickets.join(', ')})` : ''}, ${changedLines(x.pr) ?? 'unknown'} lines: ${x.pr.title}`;
   return [
     formatSummary(r),
+    ...[['today', r.day], [`last ${WINDOW_DAYS} days`, r.week], [`${WINDOW_DAYS} days before`, r.prevWeek]].flatMap(([label, s]) => [
+      ...(s.unknown.length ? [`  left out of ${label}, unknown size: ${s.unknown.map((n) => `#${n}`).join(', ')}`] : []),
+      ...(s.unreadable.length ? [`  left out of ${label}, unreadable body: ${s.unreadable.map((n) => `#${n}`).join(', ')}`] : []),
+    ]),
     '',
     ...formatLandings(r.landings),
     `Feature PRs merged today (author-written ticket tables; spot-check for padding) (${r.featureMerges.length}):`,
     ...(r.featureMerges.length ? r.featureMerges.map((x) => `  #${x.pr.number}: ${x.tickets.length} ticket(s) (${x.tickets.join(', ') || 'none'})`) : ['  none']),
-    ...((r.featureBodyUnreadable ?? []).length ? [`  ! body unreadable (counted from title/branch, so possibly undercounted, t/1865): ${r.featureBodyUnreadable.map((n) => `#${n}`).join(', ')}`] : []),
+    ...((r.bodyUnreadable ?? []).length ? [`  ! body unreadable (left out of the paired share; tickets shown from title/branch, t/1865): ${r.bodyUnreadable.map((n) => `#${n}`).join(', ')}`] : []),
     `Merged today (${r.mergedTodayList.length}):`, ...(r.mergedTodayList.length ? r.mergedTodayList.map(row) : ['  none']),
     'Not measured yet: time from ticket-done to landed.',
   ].join('\n');
@@ -251,18 +261,17 @@ export function planMessages(r, { tl, outPath = null }) {
 }
 
 /**
- * t/1865: the search result has no bodies, so a feature PR (whose tickets live in its body's ticket table) fell back to the t/N refs in its title and branch and
- * counted as 1 (#6589: 12 tickets). Reads the body of each MERGED feature PR (the only ones analyze counts) that has none, through `bodyOf(number)`; a train, an
- * incident, Dependabot or an unmerged PR is never read. A body that cannot be read keeps the title/branch fallback and is listed in `unreadable`.
- * Returns { prs, reads, unreadable }; the input is not mutated.
+ * t/1865, t/3163: a PR's tickets live in its body's ticket table (#6589: 12 tickets counted as 1 without it). Reads the body of every MERGED PR
+ * that analyze counts and that has none, through `bodyOf(number)`; Dependabot, automated and unmerged PRs are never read. A body that cannot
+ * be read is marked `bodyUnreadable` (left out of the paired share, never guessed) and listed in `unreadable`. The input is not mutated.
  */
-export function withFeatureBodies(prs, bodyOf) {
+export function withBodies(prs, bodyOf) {
   let reads = 0;
   const unreadable = [];
   const out = prs.map((p) => {
-    if (!p.mergedAt || p.body || vehicleOf(p) !== 'feature') return p; // the search returns body '' (toPr), so an empty body means not read
+    if (!p.mergedAt || p.body || EXCLUDED.has(vehicleOf(p))) return p; // a PR with no body in the search result has not been read yet
     reads++;
-    try { return { ...p, body: String(bodyOf(p.number) ?? '') }; } catch { unreadable.push(p.number); return p; }
+    try { return { ...p, body: String(bodyOf(p.number) ?? '') }; } catch { unreadable.push(p.number); return { ...p, bodyUnreadable: true }; }
   });
   return { prs: out, reads, unreadable };
 }
@@ -274,13 +283,21 @@ export async function run(o, deps = {}) {
   const now = deps.now ?? Date.now();
   const nowIso = new Date(now).toISOString();
   const start = Date.parse(`${addDays(utcDay(nowIso), -LOOKBACK_DAYS)}T00:00:00Z`);
-  const fetched = (deps.fetch ?? fetchPrsCreated)(o.repo, start, now, deps.gh, { files: true });
-  const calls = fetched.calls;
-  // t/1865: a feature PR's tickets are in its body, which the search does not return: read it for merged feature PRs only.
-  const fb = withFeatureBodies(fetched.prs, (n) => (deps.readBody ?? ((x) => readPrFacts(o.repo, x, deps.gh).body))(n));
-  const prs = fb.prs;
+  const fetch = deps.fetch ?? fetchPrsCreated;
+  // Two searches: by creation (opened today, open trains) and by MERGE date for the today, 7-day and previous-7-day windows, so a PR opened
+  // long before it merged is still counted. The merged search carries bodies and file counts; its rows replace the creation search's.
+  const mergedStart = Date.parse(`${addDays(utcDay(nowIso), -(2 * WINDOW_DAYS - 1))}T00:00:00Z`);
+  const created = fetch(o.repo, start, now, deps.gh, { by: 'created' });
+  const mergedSearch = fetch(o.repo, mergedStart, now, deps.gh, { files: true, by: 'merged' });
+  const calls = created.calls + mergedSearch.calls;
+  const byNumber = new Map([...created.prs, ...mergedSearch.prs].map((p) => [p.number, p]));
+  // t/1865: any body the searches did not give is read, but only for PRs merged inside the windows (the creation search also returns older merges).
+  const all = [...byNumber.values()];
+  const windowed = (p) => Date.parse(p.mergedAt) >= mergedStart;
+  const fb = withBodies(all.filter(windowed), (n) => (deps.readBody ?? ((x) => readPrFacts(o.repo, x, deps.gh).body))(n));
+  const prs = [...all.filter((p) => !windowed(p)), ...fb.prs];
   const r = analyze(prs, nowIso);
-  r.featureBodyUnreadable = fb.unreadable;
+  r.bodyUnreadable = fb.unreadable;
   // t/889: bodies are not in the search result (they would make it heavy), so they are read ONLY for the areas that already have 2+ open trains.
   let bodyReads = fb.reads;
   r.openTrains = openTrainAreas(prs, (n) => { bodyReads++; return (deps.readBody ?? ((x) => readPrFacts(o.repo, x, deps.gh).body))(n); });
