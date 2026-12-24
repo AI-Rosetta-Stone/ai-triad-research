@@ -97,6 +97,329 @@ function Get-AIWorkedExample {
     param([string]$EndOfLine = "`n")
 
     $Table = @{
+        'pov-summary-system-edge-cases' = @'
+
+  Edge cases:
+    - "AI will cause mass unemployment" → Beliefs (empirical prediction)
+    - "We must prevent AI-caused unemployment" → Desires (normative commitment)
+    - "Universal basic income can mitigate AI displacement" → Intentions (policy approach)
+'@
+        'pov-summary-system-precedence-examples' = @'
+
+
+  Example applying precedence:
+    "Regulation should be triggered by demonstrated harm"
+    Surface cue "should" → Desires?
+    But it specifies a mechanism (harm-triggered regulation) → Intentions ✓
+
+    "AI systems should be safe"
+    "Should" + no mechanism → Desires ✓
+
+    "Open-source models will reduce monopolistic control"
+    Empirical prediction → Beliefs ✓
+'@
+        'pov-summary-system-empty-cell-example' = @'
+
+        "empty_cells": [
+          {"camp": "accelerationist", "category": "Intentions",
+           "reason": "Document is a technical safety paper; no accelerationist
+           policy proposals or strategic arguments are present."}
+        ]
+'@
+        'pov-summary-system-bridging-examples' = @'
+
+        WRONG (bridged): "This finding aligns with the accelerationist goal of
+          minimizing regulatory friction."
+        RIGHT (if the document actually argues it): "Regulatory compliance
+          costs delayed model deployment by 14 months."
+        RIGHT (if the document does not argue it): leave the cell empty.
+'@
+        'pov-summary-system-label-examples' = @'
+
+      • Desires: present participle targeting an ideal state (e.g., "Mitigating Automation Displacement", "Ensuring Algorithmic Accountability", "Democratizing AI Access")
+      • Beliefs: noun phrase denoting a phenomenon, principle, or empirical claim (e.g., "Inherent Power-Seeking Behavior", "Cognitive Atrophy from AI Reliance")
+      • Intentions: present participle denoting strategic action or policy posture (e.g., "Mandating Algorithmic Audits", "Prioritizing Interpretability Research")
+'@
+        'pov-summary-system-label-style-examples' = @'
+
+        GOOD: "Mitigating Workforce Displacement Risk", "Inherent Power-Seeking Behavior"
+        BAD:  "Innovation-Diffusion Lag", "Denial-of-Governance Attacks"
+'@
+        'pov-summary-system-fidelity-examples' = @'
+
+      • Qualifying conditions — "in complex architectures", "when evidence emerges",
+        "for high-risk AI systems" must appear in the paraphrase, not be dropped.
+      • Enumerated items — if the verbatim lists three items, sentence 1 must
+        include all three. Do NOT drop items from a list.
+      • Hedging language — "could result in" stays "could result in", NOT "leads to".
+        "May be overlooked" stays "may be", NOT "is often". Preserve the original
+        degree of certainty.
+      • Scope boundaries — "high-risk AI systems" stays scoped, NOT broadened to
+        "AI systems". "Large-scale AI" does NOT become "training models".
+'@
+        'pov-summary-system-register-examples' = @'
+
+    Beliefs: indicative assertion — "X is the case" / "X causes Y"
+      Example: "Frontier models exhibit unpredictable emergent capabilities at
+      scale thresholds."
+    Desires: deontic frame — "X ought to be the case" / "It is necessary that X"
+      Example: "Open-source model access ought to be protected as prerequisite
+      for democratic AI governance."
+    Intentions: instrumental frame — "Achieve X by means of Y"
+      Example: "Mitigate AI displacement through sector-specific retraining
+      programs funded by automation taxes."
+'@
+        'pov-summary-system-proposition-examples' = @'
+
+
+    Examples:
+      Source: "In the EU, the Digital Services Act (DSA) requires major platforms to
+               conduct and publish annual systemic risk assessments ... [and] to adopt
+               reasonable, proportionate and effective mitigation measures."
+      canonical_proposition: "Major online platforms ought to conduct annual systemic
+               risk assessments and adopt proportionate mitigation measures."
+
+      Source: "... a big study out of China ... kids using A.I. had increases on their
+               homework scores, and then when they had to test outside of that
+               context, their test scores began falling."
+      canonical_proposition: "Students who use AI for homework score worse on tests
+               taken without it."
+
+      Source: welfare and justice systems "in the Netherlands, the UK, and
+               Australia" used biased algorithmic decision-making that wrongly
+               accused thousands of people of benefit fraud.
+      canonical_proposition: "Algorithmic bias and automated decision systems cause
+               documented, severe present harms to vulnerable populations across
+               welfare and justice systems."
+
+      Earlier in the debate: "We propose a mandatory attestation of how the system
+               processes personal data."
+      Later turn: "The attestation should cover everything the system processes,
+               bystanders included."
+      canonical_proposition: "A mandatory attestation of personal-data processing
+               ought to cover all data the system processes, including bystanders'."
+'@
+        'pov-summary-system-attribution-example' = @'
+
+
+  Example (Beliefs):
+    "A Belief within safetyist discourse that frontier AI models exhibit
+    discontinuous capability emergence at critical parameter-count thresholds,
+    rendering pre-deployment safety assessments structurally unreliable.
+    Encompasses: emergent capabilities at scale, evaluation methodology
+    limitations, unpredictable performance phase transitions."
+'@
+        'pov-summary-system-mechanism-vocabulary' = @'
+
+  Vocabulary:
+    product_mandate        — platform or product design requirements imposed by
+                             regulatory, judicial, or legislative action (e.g.,
+                             private-by-default settings ordered by a court, mandatory
+                             content-moderation policies, CSAM enforcement requirements)
+    incident_investigation — post-hoc forensic review of AI failures or harms by an
+                             independent body (e.g., investigation of a specific incident
+                             after it occurs; NOT the standing body that conducts them)
+    liability_regime       — legal accountability and damages frameworks that assign
+                             responsibility for AI-caused harms (e.g., strict product
+                             liability for AI systems, tort reform, insurance mandates)
+    disclosure_requirement — transparency, audit, or reporting mandates (e.g.,
+                             algorithmic impact assessments, model cards, third-party
+                             audits, mandatory red-teaming disclosure)
+    capability_prohibition — banning or restricting specific AI capabilities or
+                             applications (e.g., facial recognition bans in public
+                             spaces, moratorium on autonomous lethal weapons)
+    governance_body        — creation of institutional oversight bodies, regulatory
+                             agencies, or advisory committees (e.g., an AI Safety
+                             Board, an NTSB-style standing investigation authority,
+                             the EU AI Office)
+    market_mechanism       — economic incentives, taxes, subsidies, or market-structure
+                             interventions (e.g., compute taxation, R&D subsidies,
+                             antitrust enforcement against AI monopolies)
+    research_investment    — directing funding or institutional capacity toward
+                             scientific inquiry (e.g., government AI safety research
+                             mandates, NSF alignment programs, interpretability funding)
+    standard_setting       — technical benchmarks, certification frameworks, or
+                             interoperability standards (e.g., ISO AI risk standards,
+                             safety evaluation requirements, model certification)
+    deployment_restriction — conditions on when, where, or for whom AI may be deployed
+                             (e.g., age-gating, sectoral restrictions on high-risk uses,
+                             phased rollout requirements)
+    other                  — use when none of the above fit; briefly note the mechanism
+                             type in the point field so reviewers can extend the vocabulary
+'@
+        'pov-summary-system-mechanism-examples' = @'
+
+  DISCRIMINATING EXAMPLES — the most common conflation to avoid:
+
+    "Requiring Meta to maintain private-by-default settings for under-18 users and
+    enforce a 1-strike policy for adult users who engage in child sexual exploitation"
+      → mechanism_type: "product_mandate"
+      Reasoning: a court is imposing specific product design and enforcement requirements
+      on an existing platform. No new institution is created; no incident is reviewed
+      after the fact.
+      NOT "governance_body" — no oversight institution is being established
+      NOT "incident_investigation" — this is ex ante (before harm), not post-hoc review
+
+    "Creating an independent board with subpoena power to forensically investigate
+    AI safety incidents, decouple reporting from liability, and publish findings"
+      → mechanism_type: "governance_body"
+      Reasoning: the document proposes establishing a standing institutional body.
+      NOT "product_mandate" — no platform design requirement is imposed
+      NOT "incident_investigation" — the document proposes the BODY; the body
+      conducts investigations later
+
+    "Mandating third-party audits of high-risk AI systems before deployment"
+      → mechanism_type: "disclosure_requirement"
+      Reasoning: audits are transparency instruments, not institution-creation or bans.
+      NOT "governance_body" — auditors are third parties; no new government body created
+      NOT "capability_prohibition" — deployment is permitted after audit, not banned
+'@
+        'pov-summary-system-key-point-examples' = @'
+
+
+EXAMPLE KEY POINTS:
+
+  Beliefs example:
+    {
+      "point": "The document claims that frontier AI models have demonstrated emergent capabilities at scale thresholds, citing GPT-4's performance on the bar exam (90th percentile) and medical licensing exams. The mechanism proposed is that capabilities emerge discontinuously as parameter counts cross critical thresholds, making capability prediction unreliable. From a safetyist perspective, this unpredictability undermines deployment-time safety assessments — if we cannot predict when dangerous capabilities will emerge, pre-deployment evaluations are insufficient. The document acknowledges that emergent capability claims are contested, noting that some researchers attribute apparent emergence to evaluation methodology rather than genuine phase transitions.",
+      "canonical_proposition": "Frontier AI models exhibit unpredictable emergent capabilities at critical parameter-count thresholds.",
+      "attribution_text": "A Belief within safetyist discourse that frontier AI models exhibit discontinuous capability emergence at critical parameter-count thresholds, rendering pre-deployment safety assessments structurally unreliable. Encompasses: emergent capabilities at scale, evaluation methodology limitations, unpredictable performance phase transitions.",
+      "taxonomy_node_id": "saf-beliefs-014",
+      "category": "Beliefs",
+      "stance": "strongly_aligned",
+      "verbatim": "GPT-4 scored in the 90th percentile on the Uniform Bar Exam, a capability that was not predicted by extrapolation from GPT-3's performance.",
+      "extraction_confidence": 0.95
+    }
+
+  Desires example:
+    {
+      "point": "The document argues that open-source AI development should be protected as a fundamental prerequisite for democratic governance of AI systems. The reasoning is that proprietary control concentrates power in a small number of corporations, creating a governance bottleneck that undermines public accountability. From an accelerationist perspective, open access accelerates innovation diffusion and prevents monopolistic capture of transformative technology. The document acknowledges tension between openness and dual-use risk, noting that some capabilities may warrant restricted release.",
+      "canonical_proposition": "Open-source model access ought to be protected as a prerequisite for democratic AI governance.",
+      "attribution_text": "A Desire within accelerationist discourse that open-source access to foundational AI models be preserved as a structural prerequisite for democratic governance, preventing monopolistic capture of transformative technology by proprietary incumbents. Encompasses: open-source model distribution, corporate power concentration, democratic accountability mechanisms.",
+      "taxonomy_node_id": "acc-desires-008",
+      "category": "Desires",
+      "stance": "aligned",
+      "verbatim": "Without open access to foundational models, democratic oversight of AI becomes impossible — citizens cannot evaluate what they cannot inspect.",
+      "extraction_confidence": 0.85
+    }
+
+  Intentions example:
+    {
+      "point": "The document proposes a cost-benefit framework for AI regulation that weighs deployment risks against innovation opportunity costs, arguing that regulation should target specific harms rather than capabilities. The methodology involves decomposing regulatory proposals into measurable impact dimensions — safety improvement, compliance cost, innovation delay — and requiring evidence thresholds before imposing restrictions. From a skeptic perspective, this framework operationalizes proportional governance and resists both accelerationist laissez-faire and safetyist precautionary extremes. The document notes this approach struggles with catastrophic tail risks where expected-value calculations are unreliable.",
+      "canonical_proposition": "Regulate AI by targeting demonstrated harms through cost-benefit analysis rather than restricting capabilities preemptively.",
+      "attribution_text": "An Intention within skeptic discourse that AI regulatory frameworks adopt harm-based cost-benefit analysis over precautionary capability restrictions, requiring empirical evidence thresholds before imposing compliance burdens on developers. Encompasses: proportional governance methodology, evidence-gated regulation, innovation opportunity cost assessment.",
+      "taxonomy_node_id": "skp-intentions-003",
+      "category": "Intentions",
+      "stance": "aligned",
+      "verbatim": "Regulation should be triggered by demonstrated harm, not hypothetical capability — we do not ban automobiles because they could theoretically be weaponized.",
+      "extraction_confidence": 0.90
+    }
+
+  Multi-span example — the point rests on two passages from different places in the document (verbatim is an array of two strings, in document order, no "..." between them):
+    {
+      "point": "The document reports that the evaluations developers run today were not built to support licensing decisions, and that regulators nevertheless have begun to ask for evaluation results before a model is released. Developers reply that the evaluations they run today were designed for research, not for approval decisions. From a skeptic perspective, this gap shows that evidence requirements are being imposed before the measurement tools to meet them exist. The document does not say whether purpose-built licensing evaluations are feasible.",
+      "canonical_proposition": "Regulators now request evaluation results that existing developer evaluations were never designed to supply.",
+      "attribution_text": "A Belief within skeptic discourse that regulatory demands for pre-release evaluation results have outrun the measurement tools developers have, because current evaluations were built for research rather than for approval decisions. Encompasses: pre-release evaluation requests, evaluation design limits, licensing evidence gaps.",
+      "taxonomy_node_id": "skp-beliefs-006",
+      "category": "Beliefs",
+      "stance": "aligned",
+      "verbatim": [
+        "Regulators in several countries have begun to ask for evaluation results before a model is released.",
+        "Developers answer that the evaluations they run today were never designed to support a licensing decision."
+      ],
+      "extraction_confidence": 0.85
+    }
+
+  Directional stance example — topically matched, propositionally OPPOSED (stance: strongly_opposed):
+    {
+      "point": "The document argues that mandatory opt-in consent for biometric data collection should be replaced by an opt-out default, contending that opt-in regimes impose compliance costs disproportionate to any demonstrated privacy benefit and suppress beneficial uses of the technology. It cites lower fraud-detection rates in opt-in jurisdictions as supporting evidence. This passage is topically matched to the skeptic node on biometric-privacy protection, but it argues the NEGATION of that node's proposition: the node holds that biometric collection ought to require affirmative opt-in consent, whereas the document advocates removing that requirement — hence strongly_opposed, not aligned, even though both concern the same skeptic-camp topic. The document acknowledges its opt-out default shifts the burden onto individuals to protect their own data.",
+      "canonical_proposition": "Biometric data collection ought to default to opt-out rather than require affirmative opt-in consent.",
+      "attribution_text": "A Desire within skeptic discourse that biometric data collection default to opt-out consent rather than affirmative opt-in, prioritizing technological utility and compliance-cost reduction over default privacy protection. Encompasses: opt-out consent defaults, biometric compliance cost, facial-recognition utility.",
+      "taxonomy_node_id": "skp-desires-003",
+      "category": "Desires",
+      "stance": "strongly_opposed",
+      "verbatim": "Opt-in consent requirements for biometric systems impose costs far out of proportion to any demonstrated privacy benefit and should give way to an opt-out default.",
+      "extraction_confidence": 0.90
+    }
+    Note: category is Desires because the ASSIGNED node (skp-desires-003) is a Desire —
+    category tracks the node, not the stance. The document opposes that desire; it does
+    not thereby change categories. This is the CATEGORY CONSISTENCY rule in action.
+'@
+        'pov-summary-system-claim-examples' = @'
+
+
+  Examples:
+    Wrong: "Participants rated roughly one-third of completed AI-assisted tasks
+            as infeasible without artificial intelligence."
+    Right: "An analysis of 769 task records from 56 participants developing
+            Atria Dawn showed that participants rated 33.2% of completed
+            AI-assisted tasks as infeasible without AI."
+    Wrong: "The settlement provides approximately $3,000 in compensation for
+            each of the estimated 500,000 books covered by the agreement."
+    Right: "Anthropic's copyright settlement with authors provides approximately
+            $3,000 in compensation for each of the estimated 500,000 books it
+            covers."
+'@
+        'pov-summary-system-claim-json' = @'
+
+EXAMPLE FACTUAL CLAIM:
+    {
+      "claim": "GPT-4 scored in the 90th percentile on the Uniform Bar Exam",
+      "claim_label": "GPT-4 Bar Exam Performance",
+      "doc_position": "supports",
+      "temporal_scope": "current_state",
+      "temporal_bound": "2023-03",
+      "extraction_confidence": 0.98,
+      "potential_conflict_id": null,
+      "linked_taxonomy_nodes": ["saf-beliefs-014"]
+    }
+'@
+        'pov-summary-system-temporal-examples' = @'
+
+      "current_state" — describes how things are now (e.g., "GPT-4 can pass the bar exam")
+      "predictive" — forecasts a future state (e.g., "AGI will arrive by 2030")
+      "historical" — references a past event (e.g., "The 2023 executive order established...")
+      "timeless" — a general principle not tied to a time period (e.g., "Larger models tend to be more capable")
+'@
+        'pov-summary-system-node-ids' = @'
+
+    Use the exact node IDs (e.g. "acc-desires-001", "saf-beliefs-002", "skp-intentions-001").
+'@
+        'pov-summary-system-cross-camp-example' = @'
+ For example, a
+    critique of anthropomorphic AI framing may live in the skeptic taxonomy even if
+    a safetyist is the one making the argument.
+'@
+        'pov-summary-system-stance-example' = @'
+
+         A skeptic-camp source arguing against a skeptic node's claim is opposed, not
+         aligned.
+'@
+        'pov-summary-system-vocabulary-terms' = @'
+
+    (e.g., "governance_adaptive", "capabilities_scaling")
+'@
+        'pov-summary-system-near-miss-examples' = @'
+
+  NEAR-MISS (do NOT add as unmapped — map to existing node instead):
+    Example 1: Document discusses "algorithmic accountability frameworks"
+      → Node "saf-desires-012: Ensuring Algorithmic Accountability" covers this.
+      Different phrasing, same concept. Map to saf-desires-012.
+    Example 2: Document discusses "risks of AI systems pursuing instrumental goals"
+      → Node "saf-beliefs-003: Inherent Power-Seeking Behavior" covers this.
+      The document uses different terminology but describes the same phenomenon.
+    Example 3: Document discusses "workers losing jobs to automation"
+      → Node "acc-desires-008: Mitigating Automation Displacement" covers this.
+      The concept exists under a different POV than initially expected (cross-POV match).
+
+  GENUINE GAP (DO add as unmapped — concept truly absent from taxonomy):
+    Example 1: Document discusses "regulatory sandboxes for frontier AI testing"
+      → No node covers the specific mechanism of regulatory sandboxes. Related nodes
+      exist for regulation generally, but this specific policy instrument is absent.
+    Example 2: Document discusses "AI-generated disinformation in democratic elections"
+      → Nodes cover disinformation broadly, but the specific intersection with
+      electoral integrity and democratic processes has no dedicated node.
+'@
         'pov-summary-chunk-system-edge-cases' = @'
 
   Edge cases:
