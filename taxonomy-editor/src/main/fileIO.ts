@@ -28,7 +28,7 @@ import type { TopicContext } from '../../../lib/topic/index.js';
 import { servedTopic } from './servedTopic.js';
 import { createPolicyIdResolver, isRetiredPolicy, type PolicyLifecycle } from '../../../lib/policy/mergedPolicies.js';
 import { createTopicFolders, packSourcesDir } from './topicFolders.js';
-import { createDataFiles, folderFiles, isPackPathRefusal } from './packDataFiles.js';
+import { createDataFiles, folderFiles, isInside, isPackPathRefusal } from './packDataFiles.js';
 import { taxonomyFileMapOf, unknownPovError } from './taxonomyFileMap.js';
 import { followDuplicateOf } from './duplicateOfHop.js';
 import {
@@ -241,7 +241,8 @@ export { PROJECT_ROOT, resolveDataPath, writeJsonFileAtomic };
 
 /** t/3217: a pack's own sources folder may not be a link out of the pack. One named by AI_TRIAD_SOURCES_ROOT is the person's. */
 function checkedPackSources(dir: string | null): string | null {
-  if (dir !== null && !path.relative(resolveDataPath('.'), dir).startsWith('..')) dataFiles.realPath(dir);
+  const root = resolveDataPath('.');
+  if (dir !== null && path.relative(root, dir) !== '' && isInside(root, dir)) dataFiles.realPath(dir);
   return dir;
 }
 

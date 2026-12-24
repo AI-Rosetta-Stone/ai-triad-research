@@ -38,11 +38,19 @@ export interface DataFiles {
   write(file: string, data: string | Uint8Array, rename: (from: string, to: string) => void): void;
 }
 
+/**
+ * True when `file` is `root` or under it. On Windows a path on another drive has an absolute "relative" path, which does not start
+ * with '..'. `paths` is for tests of the Windows rules on any machine.
+ */
+export function isInside(root: string, file: string, paths: typeof path.posix = path): boolean {
+  const relative = paths.relative(root, file);
+  return relative !== '..' && !relative.startsWith(`..${paths.sep}`) && !paths.isAbsolute(relative);
+}
+
 export function createDataFiles(data: DataRoot): DataFiles {
   /** The path inside the data root, or null for the built-in topic's folder elsewhere. A pack's outside path throws. */
   const inRoot = (file: string): string | null => {
-    const relative = path.relative(data.root(), file);
-    if (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) return relative.split(path.sep).join('/');
+    if (isInside(data.root(), file)) return path.relative(data.root(), file).split(path.sep).join('/');
     if (!data.isPack()) return null;
     throw new ActionableError({
       goal: 'Read or write a file of a topic',
