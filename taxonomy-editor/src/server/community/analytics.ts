@@ -17,6 +17,7 @@ import { getConfig } from '../runtimeConfig.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { ANALYTICS_EXCLUDED_SESSIONS, ANALYTICS_AMBIGUOUS_SESSIONS } from './analyticsExclusions.js';
+import { defaultCommunityTopicId } from './communityTopicStore.js';
 
 // ── Types ──
 
@@ -32,6 +33,8 @@ export interface AnalyticsEvent {
    *  never set anywhere in this file, and a client-supplied value in the body is ignored on
    *  that side. Absent for normal traffic. */
   internal?: boolean;
+  /** t/3094: the topic of the request that sent the event, stamped by appendEvents. Absent on events stored before topics: they are the default topic's. */
+  topic?: string;
 }
 
 /**
@@ -40,6 +43,8 @@ export interface AnalyticsEvent {
  * the default direction is reversed (ambiguous sessions count unless this is set).
  */
 export interface AnalyticsExclusionOptions {
+  /** t/3094: the one topic a query answers for. Default: the default topic, so a query never mixes topics. */
+  topic?: string;
   /** Include sessions in `ANALYTICS_EXCLUDED_SESSIONS` (staging-leak, pi-test). Default: excluded. */
   includeListed?: boolean;
   /** Include events with `internal === true`. Default: excluded. */
@@ -260,15 +265,18 @@ export async function reportStartupProbe(backendKind: string, container: string)
   }
 }
 
-/** Append a batch of events. Fire-and-forget safe — errors are recorded, not thrown. */
-export async function appendEvents(events: AnalyticsEvent[]): Promise<void> {
+/**
+ * Append a batch of events. Fire-and-forget safe — errors are recorded, not thrown.
+ * `topicId` is the REQUEST's topic (t/3094, ADR-0004 condition 3); it replaces anything on the event, so a client cannot name one.
+ */
+export async function appendEvents(events: AnalyticsEvent[], topicId: string): Promise<void> {
   if (!backend || events.length === 0) return;
 
   const byDate = new Map<string, string[]>();
   for (const evt of events) {
     const date = evt.timestamp.slice(0, 10);
     const lines = byDate.get(date) || [];
-    lines.push(JSON.stringify(evt));
+    lines.push(JSON.stringify({ ...evt, topic: topicId }));
     byDate.set(date, lines);
   }
 
@@ -303,7 +311,11 @@ async function readEvents(from: string, to: string, exclusionOpts?: AnalyticsExc
     }
   }
 
-  const { kept, excludedCount } = applyExclusions(events, exclusionOpts);
+  const defaultTopic = defaultCommunityTopicId();
+  const wanted = exclusionOpts?.topic ?? defaultTopic;
+  const ofTopic = events.filter((e) => (e.topic ?? defaultTopic) === wanted);
+
+  const { kept, excludedCount } = applyExclusions(ofTopic, exclusionOpts);
   if (excludedCount > 0) {
     log.analytics.debug({ from, to, excludedCount, totalRead: events.length }, 'analytics: excluded events for this query (t/4960)');
   }

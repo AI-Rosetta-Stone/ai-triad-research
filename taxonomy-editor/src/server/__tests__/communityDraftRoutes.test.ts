@@ -263,7 +263,7 @@ describe('t/184: POST /api/community/submit/draft (anonymous create)', () => {
     expect(out.status).toBe(200);
     const draftId = parse(out.text).draftId as string;
     const raw = h.files.get(`community/_drafts/${draftId}.json`)!;
-    expect(Object.keys(JSON.parse(raw)).sort()).toEqual(['clientId', 'createdAt', 'draftId', 'droppedAuthFields', 'droppedRefs', 'expiresAt', 'note', 'projection']);
+    expect(Object.keys(JSON.parse(raw)).sort()).toEqual(['clientId', 'createdAt', 'draftId', 'droppedAuthFields', 'droppedRefs', 'expiresAt', 'note', 'projection', 'topicId']);
     for (const secret of ['alice@example.com', 'alice-example-com', 'SECRET-COOKIE-VALUE', 'deadbeef', 'github:']) expect(raw).not.toContain(secret);
     expect(JSON.parse(raw).clientId).toBe(ip);
     expect(JSON.stringify(h.logs)).not.toContain('alice');

@@ -107,9 +107,10 @@ async function serveEngagementTree(
  *  a signed-in non-admin reads only their own activity (?user=<self>, YourActivityPanel), bound to their derived id.
  *  An anonymous caller derives the '_local' id, which is the owner's, so it never matches. Returns whether the caller
  *  is admin, or null when the request must be refused. */
-function engagementAccess(callerId: string, user: string | undefined, session: string | undefined, subject: string | undefined): boolean | null {
+function engagementAccess(callerId: string, user: string | undefined, session: string | undefined, subject: string | undefined, topic: string | undefined): boolean | null {
   if (isAuthDisabledMode() || isAdmin(callerId)) return true;
-  if (subject !== undefined || session !== undefined) return null;
+  // t/3094: `topic` too: the request's topic gate never saw `?topic=`, so a non-reader must not name a gated topic (D-211).
+  if (subject !== undefined || session !== undefined || topic !== undefined) return null;
   return isOwnSignedInId(user, callerId) ? false : null;
 }
 
@@ -240,7 +241,7 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
     res.end(internalTesterPage(on === '1'));
   });
 
-  post('/api/analytics/event', (req, res, body) => {
+  post('/api/analytics/event', async (req, res, body) => {
     const raw = (body as { events?: unknown[] }).events;
     if (!Array.isArray(raw)) { json(res, { error: 'events array required' }, 400); return; }
     // t/4962: only the server-set tester cookie marks traffic internal; a client-supplied
@@ -265,7 +266,7 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
         ...(internal ? { internal: true } : {}),
       });
     }
-    analytics.appendEvents(events).catch((e) => {
+    analytics.appendEvents(events, (await ctx.topic.forRequest()).id).catch((e) => {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'analytics', level: 'error',
         message: 'Analytics append failed',
@@ -313,7 +314,7 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
   });
 
   // t/2467: engagement tree (view.dwell roll-up — tool→camp→category→node).
-  // Aggregate + daily open to any authenticated caller.
+  // Aggregate + daily open to a signed-in caller who passes their own user=<id>.
   // t/2559 (spec §7) — three admin-only extensions over the same single pass:
   //   ?session=<id>              → aggregate/daily recomputed for one session (§7.1)
   //   sessions[] (admin)         → per-session rollup for the session picker (§7.2)
@@ -340,7 +341,7 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
 
     // t/593: the request context's storage id (the same id every per-user store uses; a staging persona is itself).
     const currentUserId = getStorageUserId();
-    const admin = engagementAccess(currentUserId, user, session, subject);
+    const admin = engagementAccess(currentUserId, user, session, subject, exclusion.topic);
     if (admin === null) { forbid(res); return; }
     if (subject !== undefined) { await serveSubjectBreakdown(res, from, to, subject, groupBy, user, exclusion); return; }
     await serveEngagementTree(res, from, to, user, session, currentUserId, admin, exclusion, engagementCampSet(await ctx.topic.current()));

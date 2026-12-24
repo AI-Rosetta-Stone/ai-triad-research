@@ -25,6 +25,7 @@ import { createTopicBlobBackends } from '../storage/topicBlobBackends.js';
 import { communityStoreScope, configureCommunityTopicStores } from '../community/communityTopicStore.js';
 import { submitToCommunity, listSubmissions, approveSubmission, rejectSubmission } from '../community/communitySubmissions.js';
 import { getCommunityOpedShareEntry } from '../community/communityOpedShares.js';
+import { mintAndProjectCommunityOpEd } from '../community/communityRead.js';
 import * as userContext from '../security/userContext.js';
 import { nonAiTopicContext } from './nonAiTopicContext.js';
 
@@ -78,13 +79,15 @@ describe('community submissions are per topic (t/2176)', () => {
     expect(defaultWrites).toEqual([]);
   });
 
-  it('approving an op-ed mints into that topic\'s share registry', async () => {
+  it('approving an op-ed publishes the item but shares nothing publicly, and a manual share is refused (t/3087)', async () => {
     const { submissionId } = await submit('oped', { id: 's1', set_id: 's1', topic: 'Grid policy', opeds: [{ id: 'o1', title: 'T', body: 'B' }] });
 
     const { communityId } = await userContext.runWithUser(user, () => approveSubmission(submissionId, undefined, energy));
 
-    expect(await getCommunityOpedShareEntry(communityId, 'energy')).not.toBeNull();
-    expect(await getCommunityOpedShareEntry(communityId, 'water')).toBeNull();
+    expect(await item('energy', 'opeds', `oped-${communityId}.json`)).not.toBeNull();
+    expect(await getCommunityOpedShareEntry(communityId, 'energy')).toBeNull();
+    expect(defaultWrites).toEqual([]);
+    await expect(mintAndProjectCommunityOpEd(communityId, '', 'energy')).rejects.toMatchObject({ statusCode: 409 });
   });
 
   it('another topic cannot approve or reject the submission: 404, and it stays pending', async () => {

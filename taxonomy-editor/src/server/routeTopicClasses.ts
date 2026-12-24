@@ -109,7 +109,7 @@ export const EXACT_ROUTE_ROWS: Readonly<Record<string, ClassRow>> = Object.freez
   "GET /api/auth/me": site("sign-in state, the same for every topic"),
   "GET /api/user/profile": site("the caller, not a topic"),
   "GET /api/analytics/internal": site("usage analytics, one stream across topics"),
-  "POST /api/analytics/event": site("usage analytics, one stream across topics"),
+  "POST /api/analytics/event": topic("stamps each event with the request topic, read through ctx.topic.forRequest() (t/3094)"),
   "POST /api/diagnostics/sw-state": site("diagnostic log pings, site level"),
   "GET /api/analytics/query": site("usage analytics, one stream across topics"),
   "GET /api/analytics/engagement": site("usage analytics, one stream across topics"),

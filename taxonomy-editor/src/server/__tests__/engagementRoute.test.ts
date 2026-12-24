@@ -83,6 +83,25 @@ describe('GET /api/analytics/engagement — route layer (t/2559)', () => {
     engagement = handlers['GET /api/analytics/engagement'];
   });
 
+  // ── ?topic= (t/3094): the topic gate never saw it, so it is admin only ──
+  it('403s a signed-in non-admin who names a topic, even with their own user id, and queries nothing', async () => {
+    const res = fakeRes();
+    await runWithUser({ principalName: 'alice', idp: 'github', storageUserId: 'alice', isAnonymous: false }, () => Promise.resolve(engagement(fakeReq('?user=alice&topic=energy'), res, undefined)));
+    expect(res._status).toBe(403);
+    expect(queryEngagement).not.toHaveBeenCalled();
+  });
+
+  it('the same caller without a topic is answered, and an admin may name one', async () => {
+    const own = fakeRes();
+    await runWithUser({ principalName: 'alice', idp: 'github', storageUserId: 'alice', isAnonymous: false }, () => Promise.resolve(engagement(fakeReq('?user=alice'), own, undefined)));
+    expect(own._status).toBe(200);
+    adminState = true;
+    const named = fakeRes();
+    await engagement(fakeReq('?topic=energy'), named, undefined);
+    expect(named._status).toBe(200);
+    expect(JSON.stringify(queryEngagement.mock.calls.at(-1))).toContain('"topic":"energy"');
+  });
+
   // ── Safe-ID validation (t/2526), before any auth or query ──
   it('400s a non-safe-ID session param', async () => {
     const res = fakeRes();
