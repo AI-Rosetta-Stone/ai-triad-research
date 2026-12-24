@@ -97,6 +97,8 @@ function Get-AIWorkedExample {
     param([string]$EndOfLine = "`n")
 
     $Table = @{
+        'taxonomy-proposal-canonical-forms-example' = ' (e.g., `safety_alignment`, `governance_adaptive`)'
+        'taxonomy-proposal-camp-term-example' = ' (e.g., `safety_alignment` for safetyist, `commercial_alignment` for accelerationist)'
         'pov-summary-system-edge-cases' = @'
 
   Edge cases:
