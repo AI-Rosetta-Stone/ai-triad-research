@@ -17,7 +17,7 @@
     "[Yellow]   DRY RUN: FULL PROMPT PREVIEW",
     "[DarkGray] ────────────────────────────────────────────────────────────────────────",
     "[Cyan] \n[SYSTEM PROMPT]",
-    "[Gray] <<pov-summary-system>>\n{KP_MAX}=8\n{UC_MAX}=5\n{WORD_COUNT}=14",
+    "[Gray] <<pov-summary-system>>\n{INTERPRETATION_BULLETS}=      • \"Accelerationist Interpretation\": 1-3 sentences\n      • \"Safetyist Interpretation\": 1-3 sentences\n      • \"Skeptic Interpretation\": 1-3 sentences\n{INTERPRETATION_FIELDS}=      \"Accelerationist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>\",\n      \"Safetyist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>\",\n      \"Skeptic Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>\"\n{INTERPRETATION_LEAD}=three interpretation fields\n{KP_MAX}=8\n{UC_MAX}=5\n{WORD_COUNT}=14",
     "[Cyan] \n[TAXONOMY CONTEXT — first 500 chars]",
     "[Gray] {}",
     "[DarkGray] ... (truncated for display)",
@@ -25,7 +25,7 @@
     "[Gray] # Doc\n\nThe snapshot body. It has a few sentences.\nAnd a second line.",
     "[DarkGray] ... (truncated for display)",
     "[Cyan] \n[OUTPUT SCHEMA]",
-    "[Gray] <<pov-summary-schema>>",
+    "[Gray] <<pov-summary-schema>>\n{INTERPRETATION_BULLETS}=      • \"Accelerationist Interpretation\": 1-3 sentences\n      • \"Safetyist Interpretation\": 1-3 sentences\n      • \"Skeptic Interpretation\": 1-3 sentences\n{INTERPRETATION_FIELDS}=      \"Accelerationist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>\",\n      \"Safetyist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>\",\n      \"Skeptic Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>\"\n{INTERPRETATION_LEAD}=three interpretation fields",
     "[DarkGray] \n────────────────────────────────────────────────────────────────────────",
     "[Yellow]   DRY RUN complete. No API call made. No files written.",
     "[DarkGray] ────────────────────────────────────────────────────────────────────────\n"
@@ -38,12 +38,19 @@
     {
       "call": "prompt",
       "name": "pov-summary-schema",
-      "replacements": null
+      "replacements": {
+        "INTERPRETATION_BULLETS": "      • \"Accelerationist Interpretation\": 1-3 sentences\n      • \"Safetyist Interpretation\": 1-3 sentences\n      • \"Skeptic Interpretation\": 1-3 sentences",
+        "INTERPRETATION_FIELDS": "      \"Accelerationist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>\",\n      \"Safetyist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>\",\n      \"Skeptic Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>\"",
+        "INTERPRETATION_LEAD": "three interpretation fields"
+      }
     },
     {
       "call": "prompt",
       "name": "pov-summary-system",
       "replacements": {
+        "INTERPRETATION_BULLETS": "      • \"Accelerationist Interpretation\": 1-3 sentences\n      • \"Safetyist Interpretation\": 1-3 sentences\n      • \"Skeptic Interpretation\": 1-3 sentences",
+        "INTERPRETATION_FIELDS": "      \"Accelerationist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>\",\n      \"Safetyist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>\",\n      \"Skeptic Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>\"",
+        "INTERPRETATION_LEAD": "three interpretation fields",
         "KP_MAX": 8,
         "UC_MAX": 5,
         "WORD_COUNT": 14

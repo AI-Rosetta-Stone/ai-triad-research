@@ -421,7 +421,7 @@ function Invoke-ChunkedSummary {
     if ($ChunkSystemPromptTemplate) {
         $ChunkSystemPrompt = $ChunkSystemPromptTemplate
     } else {
-        $ChunkSystemPrompt = Get-Prompt -Name 'pov-summary-chunk-system'
+        $ChunkSystemPrompt = Get-AITSummaryPrompt -Name 'pov-summary-chunk-system'
     }
     $DocHeader = Build-DocHeader -Doc $Doc -Meta $Meta -ThisDocId $ThisDocId
 

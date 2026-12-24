@@ -28,12 +28,20 @@
     {
       "call": "prompt",
       "name": "pov-summary-system",
-      "replacements": null
+      "replacements": {
+        "INTERPRETATION_BULLETS": "      • \"Accelerationist Interpretation\": 1-3 sentences\n      • \"Safetyist Interpretation\": 1-3 sentences\n      • \"Skeptic Interpretation\": 1-3 sentences",
+        "INTERPRETATION_FIELDS": "      \"Accelerationist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>\",\n      \"Safetyist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>\",\n      \"Skeptic Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>\"",
+        "INTERPRETATION_LEAD": "three interpretation fields"
+      }
     },
     {
       "call": "prompt",
       "name": "pov-summary-schema",
-      "replacements": null
+      "replacements": {
+        "INTERPRETATION_BULLETS": "      • \"Accelerationist Interpretation\": 1-3 sentences\n      • \"Safetyist Interpretation\": 1-3 sentences\n      • \"Skeptic Interpretation\": 1-3 sentences",
+        "INTERPRETATION_FIELDS": "      \"Accelerationist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>\",\n      \"Safetyist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>\",\n      \"Skeptic Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>\"",
+        "INTERPRETATION_LEAD": "three interpretation fields"
+      }
     },
     {
       "call": "pipeline",
@@ -42,8 +50,8 @@
       "apiKey": "",
       "temperature": 0.1,
       "taxonomyVersion": "2.4.0",
-      "systemPromptTemplate": "<<pov-summary-system>>",
-      "outputSchema": "<<pov-summary-schema>>",
+      "systemPromptTemplate": "<<pov-summary-system>>\n{INTERPRETATION_BULLETS}=      • \"Accelerationist Interpretation\": 1-3 sentences\n      • \"Safetyist Interpretation\": 1-3 sentences\n      • \"Skeptic Interpretation\": 1-3 sentences\n{INTERPRETATION_FIELDS}=      \"Accelerationist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>\",\n      \"Safetyist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>\",\n      \"Skeptic Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>\"\n{INTERPRETATION_LEAD}=three interpretation fields",
+      "outputSchema": "<<pov-summary-schema>>\n{INTERPRETATION_BULLETS}=      • \"Accelerationist Interpretation\": 1-3 sentences\n      • \"Safetyist Interpretation\": 1-3 sentences\n      • \"Skeptic Interpretation\": 1-3 sentences\n{INTERPRETATION_FIELDS}=      \"Accelerationist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>\",\n      \"Safetyist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>\",\n      \"Skeptic Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>\"\n{INTERPRETATION_LEAD}=three interpretation fields",
       "fullTaxonomy": false,
       "iterativeExtraction": false,
       "autoFire": false,

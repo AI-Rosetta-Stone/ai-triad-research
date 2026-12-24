@@ -227,9 +227,9 @@ function Invoke-BatchSummary {
         Temperature                = $Temperature
         TaxonomyVersion            = $TaxonomyVersion
         TaxonomyJson               = $TaxonomyJson
-        OutputSchema               = Get-Prompt -Name 'pov-summary-schema'
-        SystemPromptTemplate       = Get-Prompt -Name 'pov-summary-system' -AllowUnresolved
-        ChunkSystemPromptTemplate  = Get-Prompt -Name 'pov-summary-chunk-system' -AllowUnresolved
+        OutputSchema               = Get-AITSummaryPrompt -Name 'pov-summary-schema'
+        SystemPromptTemplate       = Get-AITSummaryPrompt -Name 'pov-summary-system'
+        ChunkSystemPromptTemplate  = Get-AITSummaryPrompt -Name 'pov-summary-chunk-system'
         SummariesDir               = $SummariesDir
         Now                        = $Now
     }
