@@ -11,7 +11,8 @@ const COPY: Record<EntryTopicError, { title: string; body: string }> = {
   load: { title: 'The topic could not be loaded', body: 'Check your connection and try again. Nothing else is shown in its place.' },
 };
 
-export function TopicLoadError({ error }: { error: EntryTopicError }) {
+/** `detail` is the desktop's reason and file (t/3048); it replaces the web's advice about the connection. */
+export function TopicLoadError({ error, detail }: { error: EntryTopicError; detail?: string }) {
   const copy = COPY[error];
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => { headingRef.current?.focus({ preventScroll: true }); }, [error]);
@@ -19,7 +20,7 @@ export function TopicLoadError({ error }: { error: EntryTopicError }) {
     <main className="topic-load-error">
       <div role="alert">
         <h1 ref={headingRef} tabIndex={-1}>{copy.title}</h1>
-        <p>{copy.body}</p>
+        <p>{detail ?? copy.body}</p>
       </div>
       <div className="topic-load-error-actions">
         {error === 'unknown'
