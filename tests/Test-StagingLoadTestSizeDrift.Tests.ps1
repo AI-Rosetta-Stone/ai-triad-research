@@ -2,7 +2,8 @@
 # Licensed under the MIT License. See LICENSE file in the project root.
 
 # t/2964: both arms of the pure size-drift predicate + the Bicep baseline extractor (no Azure calls,
-# mirroring tests/Test-ProdStagingDigestParity.Tests.ps1).
+# mirroring tests/Test-ProdStagingDigestParity.Tests.ps1), plus the orchestrator-level WARN coverage
+# from the t/3085 review (p/584#12).
 
 BeforeAll {
     . (Join-Path $PSScriptRoot '..' 'operations' 'devops' 'Test-StagingLoadTestSizeDrift.ps1')
@@ -89,5 +90,50 @@ Describe 'Get-DeclaredStagingBaselineCpu' {
 
     It 'ignores a commented-out declaration (fail closed, not a silent 0)' {
         Get-DeclaredStagingBaselineCpu -BicepText "// var stagingCpu = '0.5'" | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Test-StagingLoadTestSizeDrift (orchestrator WARN, t/3085 review p/584#12)' {
+    # t/2964 review (p/584#12): run the orchestrator with no Azure. A global-scope `az` function shadows the
+    # native CLI (functions beat applications in command resolution) and a global Write-Warning makes the WARN
+    # stream observable; $global: variables sidestep Pester's nested-scope variable traps.
+    BeforeAll {
+        $global:T2964AzOutput = ''
+        $global:T2964Warnings = [System.Collections.Generic.List[string]]::new()
+        function global:az { $global:LASTEXITCODE = 0; return $global:T2964AzOutput }
+        function global:Write-Warning { param([Parameter(Position=0)][string[]]$Message) $global:T2964Warnings.Add([string]$Message) }
+    }
+
+    BeforeEach {
+        $global:T2964AzOutput = ''
+        $global:T2964Warnings.Clear()
+    }
+
+    It 'a malformed live cpu (az returned JSON but cpu is not a number) is UNDETERMINABLE and WARNs the reason' {
+        $global:T2964AzOutput = '{"cpu":"abc","maxReplicas":"3"}'
+        $bicep = Join-Path $TestDrive 'good.bicep'
+        Set-Content -Path $bicep -Value "var stagingCpu = '0.5'"
+        $result = Test-StagingLoadTestSizeDrift -ResourceGroup 'rg' -BicepPath $bicep
+        $result.Determinable | Should -BeFalse
+        ($global:T2964Warnings -join "`n") | Should -Match 'UNDETERMINABLE'
+        ($global:T2964Warnings -join "`n") | Should -Match 'Could not determine staging size drift'
+    }
+
+    It 'a malformed declared baseline (var stagingCpu is not a number) is UNDETERMINABLE and WARNs' {
+        $global:T2964AzOutput = '{"cpu":"0.5","maxReplicas":"3"}'
+        $bicep = Join-Path $TestDrive 'bad.bicep'
+        Set-Content -Path $bicep -Value "var stagingCpu = 'not-a-number'"
+        $result = Test-StagingLoadTestSizeDrift -ResourceGroup 'rg' -BicepPath $bicep
+        $result.Determinable | Should -BeFalse
+        ($global:T2964Warnings -join "`n") | Should -Match 'UNDETERMINABLE'
+    }
+
+    It 'a healthy staging (live cpu at the declared baseline) is determinable and adds no UNDETERMINABLE WARN' {
+        $global:T2964AzOutput = '{"cpu":"0.5","maxReplicas":"3"}'
+        $bicep = Join-Path $TestDrive 'good.bicep'
+        Set-Content -Path $bicep -Value "var stagingCpu = '0.5'"
+        $result = Test-StagingLoadTestSizeDrift -ResourceGroup 'rg' -BicepPath $bicep
+        $result.Determinable | Should -BeTrue
+        ($global:T2964Warnings -join "`n") | Should -Not -Match 'UNDETERMINABLE'
     }
 }

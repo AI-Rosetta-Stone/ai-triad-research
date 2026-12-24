@@ -111,6 +111,11 @@ function Test-StagingLoadTestSizeDrift {
     $liveCpu = if ($null -ne $Info) { [string]$Info.cpu } else { '' }
     $maxReplicas = if ($null -ne $Info) { [string]$Info.maxReplicas } else { '' }
     $verdict = Get-StagingLoadTestSizeDriftVerdict -LiveCpu $liveCpu -BaselineCpu ([string]$baselineCpu)
+    # t/2964 review (p/584#12): every undeterminable verdict gets a WARN naming the reason, including the
+    # malformed-non-numeric-CPU path (az returned JSON, but cpu is not a number) that no cause-WARN above covers.
+    if (-not $verdict.Determinable) {
+        Write-Warning "t/2964: staging size drift UNDETERMINABLE: $($verdict.Message) — the open/escalate and auto-close steps are both skipped (fail closed)."
+    }
     return [PSCustomObject]@{
         Determinable = $verdict.Determinable
         Drifted      = $verdict.Drifted
