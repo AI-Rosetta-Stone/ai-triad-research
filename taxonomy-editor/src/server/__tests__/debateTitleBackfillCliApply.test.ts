@@ -5,7 +5,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runApply, runRollback } from '../storage/debateTitleBackfillCli.js';
+import { runApply, runRollback, isDebateFile } from '../storage/debateTitleBackfillCli.js';
 import { dryRun, SpendMeter, sha256, type DraftResult } from '../storage/debateTitleBackfill.js';
 import { excludeSetHash } from '../storage/debateTitleBackfillGuards.js';
 
@@ -131,5 +131,12 @@ describe('runApply --only (a canary), the backup before each write, and runRollb
     const { areas, dir } = await setup();
     await expect(runRollback(['rollback', '--backup-dir', path.join(dir, 'backups')], areas)).rejects.toThrow(/--go/);
     await expect(runRollback(['rollback', '--go', 't/2150#x'], areas)).rejects.toThrow(/--backup-dir/);
+  });
+});
+
+describe('which files are debates (t/3072)', () => {
+  it('takes debate-<id>.json and not its sidecars', () => {
+    expect(['debate-a1.json', 'users/u/debates/debate-a1.json'].map(isDebateFile)).toEqual([true, true]);
+    expect(['debate-a1-glossary.json', 'debate-a1-diagnostics.json', '_index.json'].map(isDebateFile)).toEqual([false, false, false]);
   });
 });
