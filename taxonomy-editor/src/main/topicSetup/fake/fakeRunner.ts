@@ -10,10 +10,10 @@
 // or to @<file>, whose text is the case, read again on every run (change the file, no restart).
 
 import fs from 'fs';
-import { TOPIC_ERROR_CODES } from '../contract.js';
+import { TOPIC_ERROR_CODES } from '../../../shared/topicSetupContract.js';
 import type {
   TopicCommandName, TopicCommandRequest, TopicErrorCode, TopicStepResult, TopicStatus,
-} from '../contract.js';
+} from '../../../shared/topicSetupContract.js';
 import { internalFailure, type TopicSetupRunner } from '../runner.js';
 import type { StageId } from '../../../../../lib/topic/setupSchema.js';
 

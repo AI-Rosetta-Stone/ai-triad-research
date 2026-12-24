@@ -266,11 +266,11 @@ export interface ElectronAPI {
     voices: string[];
   }) => Promise<{ set_id: string }>;
   // t/3191: the new-topic setup commands. Electron only; the web build rejects.
-  planTopicCommand: (request: import('../../main/topicSetup/contract.js').TopicCommandRequest) => Promise<import('../../main/topicSetup/contract.js').TopicPlanOutcome>;
-  runTopicCommand: (request: import('../../main/topicSetup/contract.js').TopicCommandRequest) => Promise<import('../../main/topicSetup/contract.js').TopicStepResult>;
+  planTopicCommand: (request: import('../../shared/topicSetupContract.js').TopicCommandRequest) => Promise<import('../../shared/topicSetupContract.js').TopicPlanOutcome>;
+  runTopicCommand: (request: import('../../shared/topicSetupContract.js').TopicCommandRequest) => Promise<import('../../shared/topicSetupContract.js').TopicStepResult>;
   cancelTopicCommand: (runId: string) => void;
-  readTopicSetupFlow: () => Promise<import('../../main/topicSetup/contract.js').TopicFlowRead>;
-  onTopicCommandProgress: (callback: (message: import('../../main/topicSetup/contract.js').TopicProgressMessage) => void) => () => void;
+  readTopicSetupFlow: () => Promise<import('../../shared/topicSetupContract.js').TopicFlowRead>;
+  onTopicCommandProgress: (callback: (message: import('../../shared/topicSetupContract.js').TopicProgressMessage) => void) => () => void;
   cancelOpEdSet: (setId: string) => void;
   exportOpEdSet: (setId: string) => Promise<{ cancelled: boolean; filePath?: string }>;
   onOpEdProgress: (callback: (event: { set_id: string; voice: string; stage: string; error?: string }) => void) => () => void;

@@ -746,11 +746,11 @@ export interface AppAPI {
   deleteOpEdSet: (id: string) => Promise<void>;
   // PR#2 create flow — Electron-only (New-OpEd is PowerShell); web rejects with a desktop-only error.
   // t/3191: the new-topic setup commands. Electron only; the web build rejects.
-  planTopicCommand: (request: import('../../main/topicSetup/contract.js').TopicCommandRequest) => Promise<import('../../main/topicSetup/contract.js').TopicPlanOutcome>;
-  runTopicCommand: (request: import('../../main/topicSetup/contract.js').TopicCommandRequest) => Promise<import('../../main/topicSetup/contract.js').TopicStepResult>;
+  planTopicCommand: (request: import('../../shared/topicSetupContract.js').TopicCommandRequest) => Promise<import('../../shared/topicSetupContract.js').TopicPlanOutcome>;
+  runTopicCommand: (request: import('../../shared/topicSetupContract.js').TopicCommandRequest) => Promise<import('../../shared/topicSetupContract.js').TopicStepResult>;
   cancelTopicCommand: (runId: string) => void;
-  readTopicSetupFlow: () => Promise<import('../../main/topicSetup/contract.js').TopicFlowRead>;
-  onTopicCommandProgress: (callback: (message: import('../../main/topicSetup/contract.js').TopicProgressMessage) => void) => () => void;
+  readTopicSetupFlow: () => Promise<import('../../shared/topicSetupContract.js').TopicFlowRead>;
+  onTopicCommandProgress: (callback: (message: import('../../shared/topicSetupContract.js').TopicProgressMessage) => void) => () => void;
   createOpEdSet: (payload: CreateOpEdPayload) => Promise<{ set_id: string }>;
   cancelOpEdSet: (setId: string) => void;
   onOpEdProgress: (callback: (event: OpEdProgressEvent) => void) => () => void;

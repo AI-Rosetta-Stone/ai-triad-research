@@ -6,7 +6,7 @@
 import { app } from 'electron';
 import { trustedHandle } from './trustedHandle.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
-import type { TopicCommandRequest, TopicProgressEvent } from '../topicSetup/contract.js';
+import type { TopicCommandRequest, TopicProgressEvent } from '../../shared/topicSetupContract.js';
 import { internalFailure, notBuiltRunner, type TopicSetupRunner } from '../topicSetup/runner.js';
 
 /** The stand-in in a dev app that asked for it, else the real runner. A packed app never loads the stand-in. */

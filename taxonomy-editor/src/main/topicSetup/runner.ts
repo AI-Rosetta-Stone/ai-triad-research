@@ -3,7 +3,7 @@
 
 // t/3191: what runs a setup command. The real one is t/3192; until it lands, every run is refused plainly.
 
-import type { TopicCommandRequest, TopicFlowRead, TopicPlanOutcome, TopicProgressEvent, TopicStepResult } from './contract.js';
+import type { TopicCommandRequest, TopicFlowRead, TopicPlanOutcome, TopicProgressEvent, TopicStepResult } from '../../shared/topicSetupContract.js';
 
 export interface TopicSetupRunner {
   plan(request: TopicCommandRequest): Promise<TopicPlanOutcome>;
