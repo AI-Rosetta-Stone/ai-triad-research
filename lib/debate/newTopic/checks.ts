@@ -23,6 +23,16 @@ function shape<S extends z.ZodType>(schema: S, raw: unknown): Checked<z.output<S
   return { failures: parsed.error.issues.slice(0, 15).map(i => `${i.path.join('.') || 'answer'}: ${i.message}`), warnings: [] };
 }
 
+type Entry = Record<string, unknown>;
+const blank = (v: unknown): boolean => v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.every(x => blank(x)));
+/** A model often copies a template's empty entry for "none". Drop empty fields, then entries with nothing left. */
+function tidy(list: unknown): unknown {
+  if (!Array.isArray(list)) return list;
+  return list
+    .map(e => (e && typeof e === 'object' ? Object.fromEntries(Object.entries(e as Entry).filter(([, v]) => !blank(v))) : e))
+    .filter(e => !blank(e) && !(typeof e === 'object' && Object.keys(e as Entry).length === 0));
+}
+
 const duplicates = (values: string[]) => [...new Set(values.filter((v, i) => values.indexOf(v) !== i))];
 const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}]{4,}/gu) ?? []);
 /** Plain word overlap (Jaccard); no embeddings, so it needs nothing beyond this file. */
@@ -50,7 +60,10 @@ const issueAnswer = z.looseObject({
 });
 
 export function checkIssue(raw: unknown, input: StepInput<'issue'>): Checked<unknown> {
-  const c = shape(issueAnswer, raw);
+  const answer = raw as Entry | null;
+  // With all four checks passed there is nothing to rewrite; an entry with no sentence is the template's.
+  const rewrites = tidy(answer?.rewrites);
+  const c = shape(issueAnswer, answer && { ...answer, rewrites: Array.isArray(rewrites) ? rewrites.filter(r => !blank((r as Entry).sentence)) : rewrites });
   if (!c.result) return c;
   const a = c.result;
   const failed = CHECK_IDS.filter(id => !a.checks[id].pass);
@@ -84,7 +97,8 @@ const keyText = z.looseObject({ title: t(300), author: t(200).optional(), year: 
 const campsAnswer = z.looseObject({
   camps: z.array(z.looseObject({
     key: z.string().regex(CAMP_KEY), prefix: z.string().regex(CAMP_PREFIX), label: t(TOPIC_LIMITS.campLabel), role: z.enum(CAMP_ROLES),
-    description: t(TOPIC_LIMITS.campDescription), proponents: z.array(t(200)).max(20), keyTexts: z.array(keyText).max(30).default([]),
+    description: t(TOPIC_LIMITS.campDescription), proponents: z.array(t(200)).max(20),
+    namedProponents: z.array(t(200)).max(20).default([]), keyTexts: z.array(keyText).max(30).default([]),
   })),
   subjectLike: z.array(z.looseObject({ campKey: z.string(), reason: t(400) })).default([]),
   modules: z.looseObject({ policyActions: z.boolean(), empiricalFactCheck: z.boolean() }),
@@ -108,9 +122,21 @@ function manifestProblems(camps: { key: string; prefix: string; label: string; r
   return parsed.ok ? [] : parsed.issues.map(i => `${i.path}: ${i.message}`);
 }
 
+function tidyCamps(raw: unknown): unknown {
+  const answer = raw as Entry | null;
+  if (!answer || !Array.isArray(answer.camps)) return raw;
+  const camps = (answer.camps as Entry[]).map(camp => ({
+    ...camp,
+    proponents: tidy(camp?.proponents) ?? [],
+    namedProponents: tidy(camp?.namedProponents) ?? [],
+    keyTexts: Array.isArray(camp?.keyTexts) ? (tidy(camp.keyTexts) as Entry[]).filter(k => !blank(k.title)) : camp?.keyTexts,
+  }));
+  return { ...answer, camps, subjectLike: Array.isArray(answer.subjectLike) ? (tidy(answer.subjectLike) as Entry[]).filter(x => !blank(x.campKey)) : answer.subjectLike };
+}
+
 export function checkCamps(raw: unknown, input: StepInput<'camps'>): Checked<unknown> {
   // `keyTexts` carry no url from the model: a made-up link looks checked.
-  const c = shape(campsAnswer, raw);
+  const c = shape(campsAnswer, tidyCamps(raw));
   if (!c.result) return c;
   const camps = c.result.camps;
   if (camps.length !== input.roles.length) c.failures.push(`${input.roles.length} camps are needed, got ${camps.length}`);
@@ -142,6 +168,8 @@ export function checkContrast(raw: unknown, camps: CampRef[], subtopicIds: strin
 
 const CATEGORIES = ['Beliefs', 'Desires', 'Intentions'] as const;
 const WORD: Record<(typeof CATEGORIES)[number], string> = { Beliefs: 'Belief', Desires: 'Desire', Intentions: 'Intention' };
+/** The aim of step 4; fewer is a warning, never a failure. */
+const PER_CATEGORY = 5, SITUATIONS = 10;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PARTS = String.raw`[\s\S]+?Encompasses:[\s\S]+?Excludes:[\s\S]+`;
 /** Numbers and web addresses a seed cannot support. */
@@ -169,7 +197,9 @@ function items<T extends { label: string; description: string; subtopics: string
       reasons.push(...rules.describe(item));
       if (taken.has(item.label.toLowerCase())) reasons.push('the label is already used');
       if (item.subtopics.some(id => !known.has(id))) reasons.push('it names a sub-topic id that does not exist');
-      if (UNSUPPORTED.test(`${item.label} ${item.description}`)) reasons.push('it gives a number, year or web address with no source');
+      // Everything stored is checked, not only the description.
+      const stored = [item.label, item.description, ...Object.values(item as Entry).flatMap(v => (typeof v === 'string' ? [v] : v && !Array.isArray(v) ? Object.values(v as Entry) : []))];
+      if (stored.some(v => UNSUPPORTED.test(String(v)))) reasons.push('it gives a number, year or web address with no source');
     }
     if (item && reasons.length === 0) { good.push(item); taken.add(item.label.toLowerCase()); }
     else dropped.push({ item: String((entry as { label?: unknown })?.label ?? 'unnamed').slice(0, 120), reasons });
@@ -178,15 +208,25 @@ function items<T extends { label: string; description: string; subtopics: string
 }
 
 export function checkCampSeeds(raw: unknown, input: StepInput<'seeds'>, camp: CampRef): Checked<unknown[]> {
-  return items(raw, input, {
+  const checked = items(raw, input, {
     schema: campSeed,
     describe: item => new RegExp(`^A ${WORD[item.category]} within ${escape(camp.label)} discourse that ${PARTS}`).test(item.description)
       ? [] : [`the description is not in the form "A ${WORD[item.category]} within ${camp.label} discourse that … Encompasses: … Excludes: …"`],
   });
+  if (checked.result) {
+    const good = checked.result;
+    for (const category of CATEGORIES) {
+      const n = good.filter(i => i.category === category).length;
+      if (n < PER_CATEGORY) checked.warnings.push(`only ${n} of ${PER_CATEGORY} ${category}`);
+    }
+    const uncovered = input.subtopics.filter(s => !good.some(i => i.subtopics.includes(s.id)));
+    if (uncovered.length > 0) checked.warnings.push(`no idea serves: ${uncovered.map(s => s.label).join(', ')}`);
+  }
+  return checked;
 }
 
 export function checkSituations(raw: unknown, input: StepInput<'seeds'>): Checked<unknown[]> {
-  return items(raw, input, {
+  const checked = items(raw, input, {
     schema: situationSeed,
     describe: item => {
       const out: string[] = [];
@@ -197,6 +237,8 @@ export function checkSituations(raw: unknown, input: StepInput<'seeds'>): Checke
       return out;
     },
   });
+  if (checked.result && checked.result.length < SITUATIONS) checked.warnings.push(`only ${checked.result.length} of ${SITUATIONS} situations`);
+  return checked;
 }
 
 // ── 5. Personas ──
@@ -205,9 +247,10 @@ export function checkPersona(raw: unknown, input: StepInput<'personas'>, camp: C
   // Code, not the model, sets the camp and its label.
   const c = shape(SoulDocumentSchema, { ...(raw as object), pov: camp.key, label: camp.label, tag: undefined });
   if (!c.result) return c;
-  const body = JSON.stringify(c.result).toLowerCase();
-  for (const name of input.camps.flatMap(x => x.proponents)) {
-    if (name.trim().length > 3 && body.includes(name.trim().toLowerCase())) c.failures.push(`it names "${name}", a listed proponent; a persona names no one`);
+  // Only named proponents: the kinds of people in `proponents` are ordinary words a persona may use.
+  const body = JSON.stringify(c.result);
+  for (const name of new Set(input.camps.flatMap(x => x.namedProponents).map(n => n.trim()).filter(n => n.length > 2))) {
+    if (new RegExp(`(?<![\\p{L}\\p{N}])${escape(name)}(?![\\p{L}\\p{N}])`, 'iu').test(body)) c.failures.push(`it names "${name}", a listed proponent; a persona names no one`);
   }
   return c;
 }

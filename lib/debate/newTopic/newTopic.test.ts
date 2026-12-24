@@ -19,7 +19,7 @@ const subtopics = [
   { id: 'fish', label: 'Fish passage', description: 'How migrating fish get past turbines.' },
   { id: 'bills', label: 'Household bills', description: 'What the power costs households.' },
 ];
-const camp = (key: string, prefix: string, label: string, role: string, description: string) => ({ key, prefix, label, role, description, proponents: ['Harbour Trust'], keyTexts: [] });
+const camp = (key: string, prefix: string, label: string, role: string, description: string) => ({ key, prefix, label, role, description, proponents: ['engineers'], namedProponents: ['Harbour Trust'], keyTexts: [] });
 const camps = [
   camp('builders', 'bld', 'Builders', 'for', 'Holds that the estuary tides are a dependable local supply worth building now.'),
   camp('guardians', 'grd', 'Guardians', 'against', 'Holds that the estuary is a living system whose damage cannot be undone.'),
@@ -145,6 +145,13 @@ describe('step 3, camps', () => {
     expect(prompts[0]).toContain('"fish"');
   });
 
+  it('accepts an answer that copied the empty template entries', async () => {
+    const copied = camps.map(c => ({ ...c, namedProponents: [''], keyTexts: [{ title: 'Tides', author: '' }, { title: '', author: '' }] }));
+    const reply = await runStep('camps', input, stub({ ...answer(copied), subjectLike: [{ campKey: '', reason: '' }] }).call, 'camps');
+    expect(reply.ok).toBe(true);
+    expect(reply.result).toMatchObject({ subjectLike: [], camps: [{ namedProponents: [], keyTexts: [{ title: 'Tides' }] }, {}, {}] });
+  });
+
   it('asks for a part', async () => {
     expect((await runStep('camps', input, stub({}).call)).error?.code).toBe('input_invalid');
   });
@@ -165,6 +172,20 @@ describe('step 4, starting points', () => {
     expect((reply.result as { proposals: object[] }).proposals).toEqual([expect.objectContaining({ action: 'NEW', pov: 'builders', origin: 'seed', label: 'Predictable tides', target_node_id: null, evidence_count: 0 })]);
     expect(reply.dropped?.map(d => d.item)).toEqual(['No form', 'Already there', 'Made-up figure']);
     expect(reply.calls).toHaveLength(2);
+  });
+
+  it('warns when the set is short or leaves a sub-topic out', async () => {
+    const reply = await runStep('seeds', input, stub({ proposals: [good] }).call, 'builders');
+    expect(reply.ok).toBe(true);
+    expect(reply.warnings).toEqual(['only 1 of 5 Beliefs', 'only 0 of 5 Desires', 'only 0 of 5 Intentions', 'no idea serves: Fish passage']);
+  });
+
+  it('refuses a figure in any stored field', async () => {
+    const reply = await runStep('seeds', input, stub({ proposals: [good, { ...good, label: 'In the rationale', rationale: 'A 2019 study found it.' }] }).call, 'builders');
+    expect(reply.dropped?.map(d => d.item)).toEqual(['In the rationale']);
+    const situation = { label: 'Permit', description: 'A situation concept that a permit is sought. Encompasses: hearings. Excludes: repairs.', rationale: 'r', subtopics: ['fish'],
+      interpretations: { builders: 'Supply rises 90% once it is granted.', guardians: 'The salmon are lost for good.', accountants: 'Who carries the cost?' } };
+    expect((await runStep('seeds', input, stub({ proposals: [situation] }).call, 'situations')).error?.problem).toContain('no source');
   });
 
   it('is bad_answer only when nothing passes', async () => {
@@ -196,6 +217,11 @@ describe('step 5, personas', () => {
   it('takes the camp key and label from the camp', async () => {
     const reply = await runStep('personas', input, stub({ ...persona, pov: 'someone', label: 'Someone' }).call, 'builders');
     expect(reply.result).toMatchObject({ pov: 'builders', label: 'Builders' });
+  });
+
+  it('may use the word for a kind of proponent', async () => {
+    const reply = await runStep('personas', input, stub({ ...persona, personality: 'Thinks like engineers do.' }).call, 'builders');
+    expect(reply.ok).toBe(true);
   });
 
   it('refuses a persona that names a listed proponent', async () => {

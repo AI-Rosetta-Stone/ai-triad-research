@@ -7,7 +7,7 @@
 import { CAMP_ROLES } from '../../topic/schema.js';
 import type { CampRef, StepInput } from './types.js';
 
-export const PROMPT_VERSION = '2026-12-24.1';
+export const PROMPT_VERSION = '2026-12-24.2';
 /** The pack format's role name (CAMP_ROLES), not a camp of any topic. */
 const SKEPTIC = CAMP_ROLES[2];
 
@@ -27,12 +27,12 @@ Judge four things, each on its own, with a one-sentence reason:
 - single_issue: it is one issue, not a whole field of subjects.
 - two_sided: a reasonable person could be for it and another against it.
 - neutral_wording: the wording does not assume that one side is right.
-- clear_scope: a reader can tell what is inside the topic and what is outside it.
-If any check fails, offer up to three sharper wordings. Each names in "fixes" the failed checks it repairs and favours no side.
+- clear_scope: a reader of the sentence together with the two scope lists can tell what is inside the topic and what is outside it.
+If any check fails, offer up to three sharper wordings; if all pass, "rewrites" is []. Each names in "fixes" the failed checks it repairs and favours no side.
 Also give: a topic id (lowercase words joined by hyphens, 3 to 40 characters), a short domain phrase naming the field (at most 60 characters), the core proposition of the sentence as checked, and the main tensions within it.
 ${NEUTRAL}
 ${JSON_ONLY}
-{"checks":{"single_issue":{"pass":true,"reason":""},"two_sided":{"pass":true,"reason":""},"neutral_wording":{"pass":true,"reason":""},"clear_scope":{"pass":true,"reason":""}},"rewrites":[{"sentence":"","why":"","fixes":["clear_scope"]}],"topicId":"","domainPhrase":"","coreProposition":"","tensions":[""]}`;
+{"checks":{"single_issue":{"pass":true|false,"reason":""},"two_sided":{"pass":true|false,"reason":""},"neutral_wording":{"pass":true|false,"reason":""},"clear_scope":{"pass":true|false,"reason":""}},"rewrites":[{"sentence":"","why":"","fixes":["clear_scope"]}],"topicId":"","domainPhrase":"","coreProposition":"","tensions":[""]}`;
 }
 
 export function subtopicsPrompt(input: StepInput<'subtopics'>): string {
@@ -49,13 +49,14 @@ export function campsPrompt(input: StepInput<'camps'>): string {
   return `Propose the camps of a debate: ${input.roles.length} worldviews that would argue about this issue.
 ${data('Issue', { issue: input.issue, inScope: input.scope.in, outOfScope: input.scope.out, subtopics: input.subtopics.map(s => s.label) })}
 
-One camp for each of these roles, in this order: ${input.roles.join(', ')}. "for" supports the issue's proposal and "against" opposes it; "${SKEPTIC}" sees what is right in both and reframes the question. A ${SKEPTIC} is not a halfway point between the other two.
+One camp for each of these roles, in this order: ${input.roles.join(', ')}. "for" supports the issue's proposal and "against" opposes it; "${SKEPTIC}" sees what is right in both and reframes the question; "other" holds a distinct view that is none of those three. A ${SKEPTIC} is not a halfway point between the other two.
 A camp is a worldview that has a view on every sub-topic, never a subject itself.
-For each camp give: a key (lowercase letters, digits or underscore), an id prefix (2 to 6 lowercase letters), a label of at most 40 characters, the role, a description of at most 600 characters that says what the camp holds, typical proponents (kinds of people or institutions), and key texts (title, and author or year when you are sure). Give no web address.
+For each camp give: a key (lowercase letters, digits or underscore), an id prefix (2 to 6 lowercase letters), a label of at most 40 characters, the role, a description of at most 600 characters that says what the camp holds, typical proponents (kinds of people or institutions, never names), named proponents (real people or organisations you are sure hold this view), and key texts (title, with author or year only when you are sure; leave them out otherwise). Give no web address. Use [] for any list with nothing in it.
 Also say which of your camps reads more like a subject than a worldview, if any, and suggest whether the topic should recommend policy actions and whether its claims can be checked against evidence.
 Describe every camp in words its own members would accept.
 ${JSON_ONLY}
-{"camps":[{"key":"","prefix":"","label":"","role":"for","description":"","proponents":[""],"keyTexts":[{"title":"","author":"","year":2000}]}],"subjectLike":[{"campKey":"","reason":""}],"modules":{"policyActions":true,"empiricalFactCheck":true}}`;
+{"camps":[{"key":"","prefix":"","label":"","role":"for","description":"","proponents":[""],"namedProponents":[],"keyTexts":[{"title":""}]}],"subjectLike":[],"modules":{"policyActions":true|false,"empiricalFactCheck":true|false}}
+Each entry of "subjectLike", when there is one, is {"campKey":"","reason":""}.`;
 }
 
 export function contrastPrompt(input: StepInput<'camps'>, subtopics: { id: string; label: string; description: string }[]): string {
@@ -80,6 +81,7 @@ ${data('Other camps', input.camps.filter(c => c.key !== camp.key).map(c => ({ la
 ${data('Ideas already recorded (do not repeat them)', input.existing.map(e => ({ label: e.label, category: e.category })))}
 
 ${CATEGORY_GUIDE}
+Choose ideas this camp holds that the other camps would dispute or weigh differently.
 Every sub-topic is served by at least one of your ideas; each idea names the sub-topic ids it serves.
 Each description has exactly this form: "A <Belief|Desire|Intention> within ${camp.label} discourse that <what sets it apart>. Encompasses: <what it covers>. Excludes: <what it does not>."
 Name no study, law, figure, organisation or person, give no number and no web address: nothing here has a source yet.
@@ -109,7 +111,12 @@ ${data('Its recorded ideas', input.nodes.map(n => ({ category: n.category, label
 ${data('Other camps', input.camps.filter(c => c.key !== camp.key).map(c => ({ label: c.label, description: c.description })))}
 
 The persona is not a real person and names none. It claims nothing as fact that the data above does not say. It argues in good faith, can concede a point, and never misstates another camp.
-Every field is text in the persona's own manner of working, addressed to the persona.
+Every field is text in the persona's own manner of working, addressed to the persona. The fields:
+- personality: who this voice is, in a few sentences.
+- disposition: stance and tone. style: how it argues. reasoning: its habit of inference and the question it asks. evidence: what it counts as evidence. signature: its characteristic move, not a stock example.
+- prose_style and voice_hygiene: writing rules, and things never to do; the _short forms say the same in one or two sentences.
+- anti_patterns: mistakes it must not make. value_hierarchy: its values, most important first. epistemic_stance: how it weighs claims.
+- boundaries.hardcoded: what it never concedes. boundaries.softcoded: what it may concede, and on what condition.
 ${JSON_ONLY}
 {"personality":"","voice":{"disposition":"","style":"","reasoning":"","evidence":"","signature":"","prose_style":"","voice_hygiene":"","prose_style_short":"","voice_hygiene_short":""},"anti_patterns":[""],"value_hierarchy":[""],"epistemic_stance":[""],"boundaries":{"hardcoded":[""],"softcoded":[""]}}`;
 }

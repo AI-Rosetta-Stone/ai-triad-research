@@ -39,6 +39,8 @@ const campRef = z.looseObject({
   role: z.enum(CAMP_ROLES),
   description: text(TOPIC_LIMITS.campDescription),
   proponents: list(200, 20).default([]),
+  /** Real people and organisations, kept apart from `proponents` (kinds of them) so a persona can be checked for names. */
+  namedProponents: list(200, 20).default([]),
 });
 export type CampRef = z.infer<typeof campRef>;
 
