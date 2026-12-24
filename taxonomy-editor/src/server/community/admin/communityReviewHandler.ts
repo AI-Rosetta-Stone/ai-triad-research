@@ -11,6 +11,7 @@
  */
 
 import { listSubmissions, approveSubmission, rejectSubmission } from '../community.js';
+import { defaultCommunityTopicId } from '../communityTopicStore.js';
 import { SENSITIVE_KEYS } from '../../../../../lib/sanitize/stripSensitiveKeys.js';
 import type { ReviewAction, ReviewDomainHandler, ReviewItem } from './types.js';
 import type { TopicContext } from '../../../../../lib/topic/context.js';
@@ -117,7 +118,7 @@ function activePoversOf(d: Record<string, unknown>): string[] {
 }
 
 async function findPendingSubmission(id: string): Promise<Submission | null> {
-  const all = await listSubmissions() as Submission[];
+  const all = await listSubmissions(undefined, defaultCommunityTopicId()) as Submission[];
   return all.find(s => s.id === id) ?? null;
 }
 
@@ -125,7 +126,7 @@ export const communityReviewHandler: ReviewDomainHandler = {
   domain: DOMAIN,
 
   async getPendingItems(userId?: string): Promise<ReviewItem[]> {
-    const pending = (await listSubmissions('pending')) as Submission[];
+    const pending = (await listSubmissions('pending', defaultCommunityTopicId())) as Submission[]; // the review framework names no topic when it lists
     return pending
       .filter(s => !userId || s.submittedBy === userId)
       .map(s => ({
@@ -185,7 +186,7 @@ export const communityReviewHandler: ReviewDomainHandler = {
         const edits = action.edits?.[raw] ?? action.edits?.[id];
         await approveSubmission(id, edits && typeof edits === 'object' ? edits as Record<string, unknown> : undefined, topic);
       } else {
-        await rejectSubmission(id, action.reason); // reason persisted (t/650 AC#6)
+        await rejectSubmission(id, action.reason, topic.id); // reason persisted (t/650 AC#6)
       }
     }
   },

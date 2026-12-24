@@ -4,11 +4,10 @@
 // t/2446: moved verbatim from community.ts (split by concern; community.ts re-exports the public names).
 
 import crypto from 'crypto';
-import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
+import { assertSafeId } from '../storage/fileIO.js';
 import { getStorageUserId, isAnonymousUser } from '../security/userContext.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
-import path from 'path';
 import { getConfig } from '../runtimeConfig.js';
 import { assertNotDuplicateSubmission, assertNotCommunityReshare, sourceIdOf } from './duplicateSubmission.js'; // t/2469: the re-share check is re-exported from there
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
@@ -19,35 +18,36 @@ import { deriveTruncation, type InquiryResult } from '../../../../lib/inquiry/in
 import { attachPublishedLeadImage } from './communityLeadImage.js'; // t/2248
 import type { Submission, CommunityType } from './communityTypes.js';
 import { diagnosticsConsent, expectedDiagnosticsStatus, attachDiagnostics, type DiagnosticsStatus } from './communityDiagnosticsStore.js'; // t/3052
-import { communityChatsDir, communityDebatesDir, communityOpedsDir, communityInquiriesDir, submissionsDir } from './communityPaths.js';
 import { assertNeverCommunityType, mintAndProjectCommunityOpEd, loadCommunityItem } from './communityRead.js';
 import { isAdmin } from './communityAdmin.js';
 import { sanitizeForCommunity } from './communityProjection.js';
 import { invalidateListingIndex } from './communityRemoval.js';
-import { defaultCommunityTopicId } from './communityTopicStore.js';
+import { communityStoreScope, type CommunityStoreScope } from './communityTopicStore.js';
 
 
 /** t/3650: exhaustive-switch counterpart to communityDirAndPrefix for the singular Submission.type
  *  union (approveSubmission's only caller) — same anti-silent-misfile guard, separate helper because
  *  it's a different union (singular 'chat'/'debate'/... vs. the reader surface's plural). */
-function submissionDirAndPrefix(type: Submission['type']): { dir: string; prefix: string } {
+function submissionTarget(type: Submission['type']): { collection: CommunityType; prefix: string } {
   switch (type) {
-    case 'chat': return { dir: communityChatsDir(), prefix: 'chat-' };
-    case 'debate': return { dir: communityDebatesDir(), prefix: 'debate-' };
-    case 'oped': return { dir: communityOpedsDir(), prefix: 'oped-' };
-    case 'inquiry': return { dir: communityInquiriesDir(), prefix: 'inquiry-' };
+    case 'chat': return { collection: 'chats', prefix: 'chat-' };
+    case 'debate': return { collection: 'debates', prefix: 'debate-' };
+    case 'oped': return { collection: 'opeds', prefix: 'oped-' };
+    case 'inquiry': return { collection: 'inquiries', prefix: 'inquiry-' };
     default: return assertNeverCommunityType(type);
   }
 }
 
+/** t/2176: one topic's moderation queue. */
+const submissionsOf = (topicId: string): CommunityStoreScope => communityStoreScope(topicId, '_submissions');
+
 export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inquiry', itemData: unknown, note: string | undefined, topic: TopicContext, opts?: { publishDiagnosticsAck?: unknown }): Promise<{ submissionId: string; diagnostics_status?: DiagnosticsStatus }> {
   const userId = getStorageUserId();
-  const backend = getUserContentBackend();
-  const dir = submissionsDir();
+  const queue = submissionsOf(topic.id);
 
   // Rate limit: max pending submissions per user (t/929: runtime-configurable, default 20)
   const maxPendingPerUser = getConfig().community.maxPendingPerUser;
-  const existing = await listSubmissionsForUser(userId);
+  const existing = await listSubmissionsForUser(userId, topic.id);
   const pending = existing.filter(s => s.status === 'pending');
   if (pending.length >= maxPendingPerUser) {
     throw Object.assign(new Error(`Maximum ${maxPendingPerUser} pending submissions allowed`), { statusCode: 429 });
@@ -56,7 +56,7 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
   // L7 (t/720): global pending-queue cap — backstop against many users (or
   // anonymous sessions) collectively exhausting the review queue / storage.
   const GLOBAL_PENDING_CAP = getConfig().community.globalPendingCap; // t/929: runtime-configurable (default 500)
-  const allSubmissions = await listSubmissions() as Submission[];
+  const allSubmissions = await listSubmissions(undefined, topic.id) as Submission[];
   const allPending = allSubmissions.filter(x => x.status === 'pending');
   if (allPending.length >= GLOBAL_PENDING_CAP) {
     throw Object.assign(new Error('Community submission queue is full; please try again later.'), { statusCode: 503 });
@@ -89,9 +89,10 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
   const item = dataToStore as { id: string };
   const sourceId = sourceIdOf(type, dataToStore); // op-eds: set_id (an op-ed set has no `id`), else id (t/1743)
 
-  await assertNotCommunityReshare(type, dataToStore, userId); // t/2469: a copy of a published community debate is not shared again (409 already_published); t/1204 below: the same source twice
-  const { dir: itemDir, prefix: itemPrefix } = submissionDirAndPrefix(type);
-  await assertNotDuplicateSubmission(allSubmissions, type, sourceId, (id) => path.join(itemDir, `${itemPrefix}${id}.json`), (p) => backend.readFile(p), assertSafeId);
+  await assertNotCommunityReshare(type, dataToStore, userId, topic.id); // t/2469: a copy of a published community debate is not shared again (409 already_published); t/1204 below: the same source twice
+  const target = submissionTarget(type);
+  const items = communityStoreScope(topic.id, target.collection);
+  await assertNotDuplicateSubmission(allSubmissions, type, sourceId, (id) => items.file(`${target.prefix}${id}.json`), (p) => items.backend.readFile(p), assertSafeId);
 
   const submissionId = crypto.randomUUID();
   const submission: Submission = {
@@ -108,8 +109,8 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
 
   // t/700: community submissions live in Azure Blob (no git branches), so the
   // ref:'main' overlay-bypass that was needed on the GitHub backend (t/694) is gone.
-  await backend.writeFile(
-    path.join(dir, `sub-${submissionId}.json`),
+  await queue.backend.writeFile(
+    queue.file(`sub-${submissionId}.json`),
     JSON.stringify(submission, null, 2),
   );
 
@@ -128,14 +129,13 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
   return { submissionId, ...(diagnosticsStatus && { diagnostics_status: diagnosticsStatus }) };
 }
 
-async function listSubmissionsForUser(userId: string): Promise<Submission[]> {
-  const backend = getUserContentBackend();
-  const dir = submissionsDir();
+async function listSubmissionsForUser(userId: string, topicId: string): Promise<Submission[]> {
+  const { backend, dir, file } = submissionsOf(topicId);
   const files = (await backend.listDirectory(dir)).filter(f => f.startsWith('sub-') && f.endsWith('.json'));
   const subs: Submission[] = [];
   for (const f of files) {
     try {
-      const raw = await backend.readFile(path.join(dir, f));
+      const raw = await backend.readFile(file(f));
       if (raw === null) continue;
       const s = JSON.parse(raw) as Submission;
       if (s.submittedBy === userId) subs.push(s);
@@ -153,14 +153,13 @@ async function listSubmissionsForUser(userId: string): Promise<Submission[]> {
   return subs;
 }
 
-export async function listSubmissions(statusFilter?: string): Promise<unknown[]> {
-  const backend = getUserContentBackend();
-  const dir = submissionsDir();
+export async function listSubmissions(statusFilter: string | undefined, topicId: string): Promise<unknown[]> {
+  const { backend, dir, file } = submissionsOf(topicId);
   const files = (await backend.listDirectory(dir)).filter(f => f.startsWith('sub-') && f.endsWith('.json'));
   const subs: Submission[] = [];
   for (const f of files) {
     try {
-      const raw = await backend.readFile(path.join(dir, f));
+      const raw = await backend.readFile(file(f));
       if (raw === null) continue;
       const s = JSON.parse(raw) as Submission;
       if (!statusFilter || s.status === statusFilter) subs.push(s);
@@ -178,15 +177,27 @@ export async function listSubmissions(statusFilter?: string): Promise<unknown[]>
   return subs.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
 }
 
+/** A submission of this topic's queue that still awaits review: 404 when the topic has none with this id, 409 when it was already decided. */
+async function readPendingSubmission(submissionId: string, topicId: string): Promise<{ queue: CommunityStoreScope; subPath: string; submission: Submission }> {
+  assertSafeId(submissionId, 'submission id'); // t/850: defense-in-depth parity with sibling fns
+  const queue = submissionsOf(topicId);
+  const subPath = queue.file(`sub-${submissionId}.json`);
+  const raw = await queue.backend.readFile(subPath);
+  if (!raw) throw Object.assign(new Error('Submission not found'), { statusCode: 404 });
+  const submission = JSON.parse(raw) as Submission;
+  if (submission.status !== 'pending') throw Object.assign(new Error(`Submission already ${submission.status}`), { statusCode: 409 });
+  return { queue, subPath, submission };
+}
+
 /**
  * t/3483 Part B: mint + project the public share at approve time (not submit — the item is
  * unreviewed until now) so it appears on the public index without anyone clicking Share.
  * Never fails the approve: a WARN'd item (thrown error or skipped outcome) is caught by the
  * next backfill run (idempotent).
  */
-async function autoShareApprovedOped(communityId: string, submittedBy: string): Promise<void> {
+async function autoShareApprovedOped(communityId: string, submittedBy: string, topicId: string): Promise<void> {
   try {
-    const result = await mintAndProjectCommunityOpEd(communityId, submittedBy, defaultCommunityTopicId()); // approve writes the default store until its own t/2176 slice
+    const result = await mintAndProjectCommunityOpEd(communityId, submittedBy, topicId);
     if (result.outcome === 'skipped') {
       log.server.warn(
         { communityId, reason: result.reason },
@@ -211,14 +222,7 @@ export async function approveSubmission(
   edits: Record<string, unknown> | undefined,
   topic: TopicContext,
 ): Promise<{ communityId: string; diagnostics_status?: DiagnosticsStatus }> {
-  assertSafeId(submissionId, 'submission id'); // t/850: defense-in-depth parity with sibling fns
-  const backend = getUserContentBackend();
-  const subPath = path.join(submissionsDir(), `sub-${submissionId}.json`);
-  const raw = await backend.readFile(subPath);
-  if (!raw) throw Object.assign(new Error('Submission not found'), { statusCode: 404 });
-
-  const submission = JSON.parse(raw) as Submission;
-  if (submission.status !== 'pending') throw Object.assign(new Error(`Submission already ${submission.status}`), { statusCode: 409 });
+  const { queue, subPath, submission } = await readPendingSubmission(submissionId, topic.id);
 
   // Edit-on-promote (t/650 AC#4): shallow-merge admin edits (e.g. title /
   // description) onto the data before sanitizing + publishing. The user's stored
@@ -230,46 +234,40 @@ export async function approveSubmission(
   const sanitized = sanitizeForCommunity(dataToPublish, submission.submittedBy, submission.type, topic, published) as { id: string; public_additions_degraded?: unknown };
   if (sanitized.public_additions_degraded !== undefined) warnDegradedApproval(submissionId, sanitized.id, sanitized.public_additions_degraded);
   if (submission.type === 'debate') await attachPublishedLeadImage(sanitized, submission.data, submission.submittedBy, topic.id); // t/2248: from the submission, not the edits
-  const { dir, prefix } = submissionDirAndPrefix(submission.type);
-  const diagnosticsStatus = await attachDiagnostics(backend, dir, sanitized, submission); // t/3052: before the item is written
+  const target = submissionTarget(submission.type);
+  const items = communityStoreScope(topic.id, target.collection);
+  const diagnosticsStatus = await attachDiagnostics(items, sanitized, submission); // t/3052: before the item is written
 
-  await backend.writeFile(
-    path.join(dir, `${prefix}${sanitized.id}.json`),
+  await items.backend.writeFile(
+    items.file(`${target.prefix}${sanitized.id}.json`),
     JSON.stringify(sanitized, null, 2),
   );
 
   // Invalidate the listing index so the published item appears immediately on the next list call (t/4611).
   // The index caches directory contents + version; without this, listViaIndex serves the stale cached copy
   // that was built before the item was written, so the newly approved item doesn't appear until the cache TTL expires.
-  await invalidateListingIndex({ backend, file: (name) => path.join(dir, name) });
+  await invalidateListingIndex(items);
 
   // Update submission status
   submission.status = 'approved';
-  await backend.writeFile(subPath, JSON.stringify(submission, null, 2));
+  await queue.backend.writeFile(subPath, JSON.stringify(submission, null, 2));
 
   log.server.info({ submissionId, communityId: sanitized.id, type: submission.type }, 'Community submission approved');
 
   if (submission.type === 'oped') {
-    await autoShareApprovedOped(sanitized.id, submission.submittedBy);
+    await autoShareApprovedOped(sanitized.id, submission.submittedBy, topic.id);
   }
 
   return { communityId: sanitized.id, diagnostics_status: diagnosticsStatus }; // t/3075: what really happened, not what was expected
 }
 
-export async function rejectSubmission(submissionId: string, reason?: string): Promise<void> {
-  assertSafeId(submissionId, 'submission id'); // t/850: defense-in-depth parity with sibling fns
-  const backend = getUserContentBackend();
-  const subPath = path.join(submissionsDir(), `sub-${submissionId}.json`);
-  const raw = await backend.readFile(subPath);
-  if (!raw) throw Object.assign(new Error('Submission not found'), { statusCode: 404 });
-
-  const submission = JSON.parse(raw) as Submission;
-  if (submission.status !== 'pending') throw Object.assign(new Error(`Submission already ${submission.status}`), { statusCode: 409 });
+export async function rejectSubmission(submissionId: string, reason: string | undefined, topicId: string): Promise<void> {
+  const { queue, subPath, submission } = await readPendingSubmission(submissionId, topicId);
 
   submission.status = 'rejected';
   // Persist the admin's reason so it can surface in a "My Submissions" view (t/650 AC#6).
   if (reason) submission.rejectionReason = reason;
-  await backend.writeFile(subPath, JSON.stringify(submission, null, 2));
+  await queue.backend.writeFile(subPath, JSON.stringify(submission, null, 2));
 
   log.server.info({ submissionId, type: submission.type }, 'Community submission rejected');
 }

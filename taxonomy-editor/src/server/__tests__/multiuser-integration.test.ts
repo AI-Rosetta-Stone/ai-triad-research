@@ -459,7 +459,7 @@ describe('Community Library workflow (integration)', () => {
     expect(submissionId).toBeTruthy();
 
     // Admin lists pending submissions
-    const pending = await userContext.runWithUser(admin, () => community.listSubmissions('pending'));
+    const pending = await userContext.runWithUser(admin, () => community.listSubmissions('pending', 'ai-policy'));
     expect(pending).toHaveLength(1);
     expect((pending[0] as any).submittedBy).toBe('alice');
 
@@ -501,16 +501,16 @@ describe('Community Library workflow (integration)', () => {
       community.submitToCommunity('debate', { id: 'd1', title: 'Bad Take', phase: 'completed' }, undefined, aiTopic)
     );
 
-    const pending = await userContext.runWithUser(admin, () => community.listSubmissions('pending'));
+    const pending = await userContext.runWithUser(admin, () => community.listSubmissions('pending', 'ai-policy'));
     expect(pending).toHaveLength(1);
 
     const subId = (pending[0] as any).id;
-    await userContext.runWithUser(admin, () => community.rejectSubmission(subId));
+    await userContext.runWithUser(admin, () => community.rejectSubmission(subId, undefined, 'ai-policy'));
 
-    const afterReject = await userContext.runWithUser(admin, () => community.listSubmissions('pending'));
+    const afterReject = await userContext.runWithUser(admin, () => community.listSubmissions('pending', 'ai-policy'));
     expect(afterReject).toHaveLength(0);
 
-    const rejected = await userContext.runWithUser(admin, () => community.listSubmissions('rejected'));
+    const rejected = await userContext.runWithUser(admin, () => community.listSubmissions('rejected', 'ai-policy'));
     expect(rejected).toHaveLength(1);
 
     const debates = await userContext.runWithUser(author, () => community.listCommunityDebates('ai-policy'));

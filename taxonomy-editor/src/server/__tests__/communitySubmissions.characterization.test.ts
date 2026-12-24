@@ -144,14 +144,14 @@ describe('listSubmissions and the per-user list (t/2560 pins)', () => {
     sub('c', { submittedAt: '2026-02-01T00:00:00Z', status: 'pending' });
     files.set(`${SUBS}/notes.json`, JSON.stringify({ id: 'x', submittedAt: '2026-09-01T00:00:00Z', status: 'pending' }));
     files.set(`${SUBS}/sub-d.txt`, JSON.stringify({ id: 'y', submittedAt: '2026-09-01T00:00:00Z', status: 'pending' }));
-    expect(((await listSubmissions()) as Array<{ id: string }>).map(s => s.id)).toEqual(['b', 'c', 'a']);
-    expect(((await listSubmissions('pending')) as Array<{ id: string }>).map(s => s.id)).toEqual(['c', 'a']);
+    expect(((await listSubmissions(undefined, 'ai-policy')) as Array<{ id: string }>).map(s => s.id)).toEqual(['b', 'c', 'a']);
+    expect(((await listSubmissions('pending', 'ai-policy')) as Array<{ id: string }>).map(s => s.id)).toEqual(['c', 'a']);
   });
 
   it('a malformed file is skipped with one WARN (admin list)', async () => {
     sub('a', {});
     files.set(`${SUBS}/sub-bad.json`, '{oops');
-    expect(((await listSubmissions()) as Array<{ id: string }>).map(s => s.id)).toEqual(['a']);
+    expect(((await listSubmissions(undefined, 'ai-policy')) as Array<{ id: string }>).map(s => s.id)).toEqual(['a']);
     const r = h.records.filter(x => x.message === 'Skipping malformed submission file (admin list)');
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ type: 'system.error', component: 'community', level: 'warn', error: { name: 'SyntaxError' } });

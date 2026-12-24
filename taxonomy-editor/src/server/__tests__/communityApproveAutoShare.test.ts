@@ -73,7 +73,7 @@ describe('approveSubmission auto-share hook (t/3483 Part B)', () => {
     const { approveSubmission: approveWithBrokenMint } = await import('../community/community.js');
 
     seedSubmission('sub-2', { topic: 'AI Safety', opeds: [{ pov: 'acc', headline: 'h', status: 'complete', body: 'text' }] });
-    await expect(approveWithBrokenMint('sub-2')).resolves.toMatchObject({ communityId: expect.any(String) });
+    await expect(approveWithBrokenMint('sub-2', undefined, aiTopic)).resolves.toMatchObject({ communityId: expect.any(String) });
 
     expect(warnSpy).toHaveBeenCalledWith(
       expect.objectContaining({ err: expect.any(Error) }),

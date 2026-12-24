@@ -9,11 +9,9 @@
  */
 
 import fs from 'fs';
-import path from 'path';
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
-import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
-import type { StorageBackend } from '../storage/storageBackend.js';
+import { assertSafeId } from '../storage/fileIO.js';
 import { isHostedAnonymousRequest } from '../security/userContext.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
@@ -24,7 +22,6 @@ import { communityStoreScope, type CommunityStoreScope } from './communityTopicS
 import { isCommunitySidecarId } from './debateItemFile.js';
 import { sanitizeForCommunity } from './communityProjection.js';
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
-import { submissionsDir } from './communityPaths.js';
 import type { Submission } from './communityTypes.js';
 
 export type { DiagnosticsStatus };
@@ -53,9 +50,9 @@ export async function expectedDiagnosticsStatus(submission: Submission, topic: T
 }
 
 /** At approval, BEFORE the item is written, so the status it carries is what really happened. Debates only. */
-export async function attachDiagnostics(backend: StorageBackend, dir: string, item: { id: string; diagnostics_status?: DiagnosticsStatus }, submission: Submission): Promise<DiagnosticsStatus | undefined> {
+export async function attachDiagnostics(scope: Pick<CommunityStoreScope, 'backend' | 'file'>, item: { id: string; diagnostics_status?: DiagnosticsStatus }, submission: Submission): Promise<DiagnosticsStatus | undefined> {
   if (submission.type !== 'debate') return undefined;
-  item.diagnostics_status = await publishDiagnostics(backend, dir, item.id, submission, item);
+  item.diagnostics_status = await publishDiagnostics(scope, item.id, submission, item);
   return item.diagnostics_status;
 }
 
@@ -103,12 +100,12 @@ export async function prepareDiagnostics(submitted: unknown, publishedItem: unkn
 
 /** At approval: write the sibling file if the publisher acknowledged, and say what happened. A failed write never blocks the publish. */
 export async function publishDiagnostics(
-  backend: StorageBackend, dir: string, communityId: string, submission: Submission, publishedItem: unknown,
+  scope: Pick<CommunityStoreScope, 'backend' | 'file'>, communityId: string, submission: Submission, publishedItem: unknown,
 ): Promise<DiagnosticsStatus> {
   if (submission.publishDiagnosticsAck !== true) return 'not_published';
   try {
     const { status, text } = await prepareDiagnostics(submission.data, publishedItem);
-    if (text !== undefined) await backend.writeFile(path.join(dir, diagnosticsFileName(communityId)), text);
+    if (text !== undefined) await scope.backend.writeFile(scope.file(diagnosticsFileName(communityId)), text);
     return status;
   } catch (err) {
     log.server.warn({ err, communityId }, 'Community debate published without its diagnostics: preparing or writing them failed (t/3052)');
@@ -148,7 +145,8 @@ export async function readPublishedDiagnostics(communityId: string, topic: Topic
  */
 export async function previewSubmissionDiagnostics(submissionId: string, topic: TopicContext): Promise<string | null> {
   assertSafeId(submissionId, 'submission id');
-  const raw = await getUserContentBackend().readFile(path.join(submissionsDir(), `sub-${submissionId}.json`));
+  const queue = communityStoreScope(topic.id, '_submissions');
+  const raw = await queue.backend.readFile(queue.file(`sub-${submissionId}.json`));
   if (!raw) return null;
   const submission = JSON.parse(raw) as Submission;
   if (submission.type !== 'debate' || submission.publishDiagnosticsAck !== true) return null;
