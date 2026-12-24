@@ -3,7 +3,7 @@
 
 // Text and record guards for the registry writers (t/1620; HLD §10.3, §13.5, Security (a)).
 
-import fs from 'node:fs';
+import { readText } from './linkFiles.js';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { ActionableError, errorMessage } from '../debate/errors.js';
 import { glossaryEntryId, validateDebateGlossary } from '../debate/debateGlossary.js';
@@ -138,10 +138,10 @@ function assertMatchesTemplate(r: Record<string, unknown>, template: Record<stri
 }
 
 /** Validate a vocabulary term file against the dictionary's own JSON schema (dictionary/schema/standardized_term.schema.json). */
-export function assertTermRecord(r: Record<string, unknown>, schemaFile: string): void {
+export function assertTermRecord(r: Record<string, unknown>, schemaFile: string, root?: string): void {
   let schema: object;
   try {
-    schema = JSON.parse(fs.readFileSync(schemaFile, 'utf-8')) as object;
+    schema = JSON.parse(readText(schemaFile, root)) as object;
   } catch (e) {
     throw new ActionableError({
       goal: 'Add a vocabulary term to the dictionary',
