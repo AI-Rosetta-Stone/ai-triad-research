@@ -1,0 +1,137 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`OrganizationDetail > renders every section of a full record 1`] = `
+"div
+div ; od-header-row
+img ; org-logo-img ; src=https://www.google.com/s2/favicons?domain=www.ff.org&sz=64
+h2 ; od-title ; Future Forum
+span ; od-type-badge ; think tank
+span ; od-status ; defunct
+div ; od-short-name ; FF
+div ; od-meta-row
+span ; Boston
+span ; Founded 1999
+button ; btn-xs btn-ghost od-website-link ; Website
+div
+h3 ; od-section-h3 ; About
+p ; od-description ; About them.
+div
+h3 ; od-section-h3-md ; Perspective Alignment
+div ; od-flex-col-6
+div ; od-flex-col-2
+div ; od-pov-row-header
+span ; od-pov-label ; style=--pov-color: var(--color-acc); ; Acc
+span ; od-pov-scale-label ; −1
+div ; od-pov-track
+div ; od-pov-fill ; style=--left: 0%; --width: 50%; --fill-color: var(--color-acc);
+div ; od-pov-center-line
+span ; od-pov-scale-label ; +1
+span ; od-pov-tier-chip ; style=--chip-bg: #fecaca; --chip-fg: #991b1b; ; Opposes
+div ; od-pov-notes ; Against speed.
+div ; od-flex-col-2
+div ; od-pov-row-header
+span ; od-pov-label ; style=--pov-color: var(--color-saf); ; Saf
+span ; od-pov-scale-label ; −1
+div ; od-pov-track
+div ; od-pov-fill ; style=--left: 50%; --width: 50%; --fill-color: var(--color-saf);
+div ; od-pov-center-line
+span ; od-pov-scale-label ; +1
+span ; od-pov-tier-chip ; style=--chip-bg: #86efac; --chip-fg: #14532d; ; Champions
+div ; od-flex-col-2
+div ; od-pov-row-header
+span ; od-pov-label ; style=--pov-color: var(--color-skp); ; Skp
+span ; od-pov-scale-label ; −1
+div ; od-pov-track
+div ; od-pov-fill ; style=--left: 50%; --width: 0%; --fill-color: var(--color-skp);
+div ; od-pov-center-line
+span ; od-pov-scale-label ; +1
+span ; od-pov-tier-chip ; style=--chip-bg: #e2e8f0; --chip-fg: #475569; ; unheard_of
+div
+h3 ; od-section-h3 ; Topic Engagement
+div ; od-flex-col-6
+div ; od-text-078
+div ; od-row-baseline-6
+span ; od-item-label ; Open weights
+span ; od-stance-badge ; active
+span ; od-ref-mono ; sit-1
+div ; od-note-072 ; Wrote on it.
+div ; od-text-078
+div ; od-row-baseline-6
+span ; od-item-label ; sit-9
+span ; od-ref-mono ; sit-9
+div
+h3 ; od-section-h3 ; Policy Engagement
+div ; od-flex-col-6
+div ; od-text-078
+div ; od-row-baseline-6
+span ; od-item-label ; Pause training
+span ; od-policy-stance-badge ; style=--stance-bg: rgba(34,197,94,0.15); --stance-fg: #22c55e; ; supports
+span ; od-ref-mono ; pol-1
+div ; od-text-078
+div ; od-row-baseline-6
+span ; od-item-label ; pol-9
+span ; od-policy-stance-badge ; style=--stance-bg: rgba(239,68,68,0.15); --stance-fg: #ef4444; ; opposes
+span ; od-ref-mono ; pol-9
+div
+h3 ; od-section-h3-md ; Relationships
+div ; od-flex-col-8
+div
+div ; od-rel-group-header ; Funders / Funded (1)
+div ; od-flex-col-4
+div ; od-text-078
+div ; od-row-baseline-6
+button ; btn-xs btn-ghost od-rel-link-btn ; title=org-5 ; style=--cursor: pointer;
+span ; od-rel-link-name ; Funded Org
+div ; od-note-072 ; Grant.
+div
+h3 ; od-section-h3-md ; Key Figures
+div ; od-figures-grid
+div ; od-figure-row
+span ; person-avatar ; style=--size: 1.5em; --font-size: 0.6000000000000001em; --bg: #ec4899; ; AL
+span ; od-figure-name ; Ann Lee
+div ; od-figure-row-start
+span ; person-avatar ; style=--size: 1.5em; --font-size: 0.6000000000000001em; --bg: #06b6d4; ; BR
+div ; od-figure-body
+div ; od-figure-name ; Bo Ray Cox
+span ; od-figure-role ;  · Chair
+div ; od-figure-relevance ; title=Founded it. ; Founded it.
+div ; od-figure-row-start
+span ; person-avatar ; style=--size: 1.5em; --font-size: 0.6000000000000001em; --bg: #10b981; ; D
+div ; od-figure-body
+div ; od-figure-name ; Di
+div
+h3 ; od-section-h3 ; External Links
+div ; od-flex-col-2
+button ; btn-ghost od-ext-link-btn ; title=https://plain.org/ ; aria-label=plain.org, opens plain.org in browser ; style=--cursor: pointer; --opacity: 1;
+img ; od-ext-favicon-img ; src=https://www.google.com/s2/favicons?domain=plain.org&sz=32
+span ; od-ext-label ; style=--label-color: var(--info, #3b82f6); ; plain.org
+span ; od-ext-domain ; ↗
+button ; btn-ghost od-ext-link-btn ; title=https://titled.org/x ; aria-label=Titled, opens titled.org in browser ; style=--cursor: pointer; --opacity: 1;
+img ; od-ext-favicon-img ; src=https://www.google.com/s2/favicons?domain=titled.org&sz=32
+span ; od-ext-label ; style=--label-color: var(--info, #3b82f6); ; Titled
+span ; od-ext-type-badge ; blog
+span ; od-ext-domain ; titled.org ↗
+button ; btn-ghost od-ext-link-btn ; title=https://www.ff.org/b ; aria-label=Own site, opens ff.org in browser ; style=--cursor: pointer; --opacity: 1;
+img ; od-ext-favicon-img ; src=https://www.google.com/s2/favicons?domain=www.ff.org&sz=32
+span ; od-ext-label ; style=--label-color: var(--info, #3b82f6); ; Own site
+span ; od-ext-domain ; ff.org ↗
+div
+h3 ; od-section-h3 ; Sources
+div ; od-flex-col-2
+button ; btn-ghost od-ext-link-btn ; title=https://titled.org/x ; aria-label=Titled, opens titled.org in browser ; style=--cursor: pointer; --opacity: 1;
+img ; od-ext-favicon-img ; src=https://www.google.com/s2/favicons?domain=titled.org&sz=32
+span ; od-ext-label ; style=--label-color: var(--info, #3b82f6); ; Titled
+span ; od-ext-domain ; titled.org ↗
+button ; btn-ghost od-ext-link-btn ; title=HTTPS://other.org/y ; aria-label=other.org / y, opens other.org in browser ; style=--cursor: pointer; --opacity: 1;
+img ; od-ext-favicon-img ; src=https://www.google.com/s2/favicons?domain=other.org&sz=32
+span ; od-ext-label ; style=--label-color: var(--info, #3b82f6); ; other.org / y
+span ; od-ext-domain ; ↗
+span ; od-ref-chip ; title=doc-7 ; doc-7
+div ; od-tags-row
+span ; od-tag-chip ; policy
+span ; od-tag-chip ; labs
+div ; od-footer
+span ; od-footer-id ; org-1
+span ; od-footer-spaced ; Created: CREATED
+span ; od-footer-spaced ; Modified: MODIFIED"
+`;

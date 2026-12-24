@@ -20,6 +20,7 @@
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
 import { json, error } from '../httpKit.js';
+import { isRetiredPolicy } from '../../../../lib/policy/mergedPolicies.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { log } from '../logger.js';
 import * as fileIO from '../storage/fileIO.js';
@@ -93,8 +94,9 @@ export function registerRelevantNodesRoutes(r: Router, ctx: ServerCtx): void {
       const { nodeEmbeddings, povNodes, situationNodes } = await getAssembledCorpus(pov);
 
       // ── Other static selection inputs (per-request; NOT part of the embedded corpus) ──
-      const policyRaw = await fileIO.readPolicyRegistry() as { policies?: { id: string; action: string; source_povs?: string[] }[] } | null;
-      const policyRegistry = (policyRaw?.policies ?? []).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
+      const policyRaw = await fileIO.readPolicyRegistry() as { policies?: { id: string; action: string; source_povs?: string[]; status?: string }[] } | null;
+      // Merged and retired policies stay in the file for old debates, and are never offered as candidates (t/3254).
+      const policyRegistry = (policyRaw?.policies ?? []).filter(p => !isRetiredPolicy(p)).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
 
       const lineageRaw = await fileIO.readLineageCategories() as { mapping?: Record<string, { l2: string }> } | null;
       const lineageMapping = lineageRaw?.mapping; // verbatim passthrough (getLineageMapping equivalent, Rosetta p/528)

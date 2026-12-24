@@ -1,0 +1,21 @@
+{
+  "id": "t3256-OrganizationDetail",
+  "file": "taxonomy-editor/src/renderer/components/organizations/OrganizationDetail.tsx",
+  "function": "range",
+  "qname": "range",
+  "startLine": 242,
+  "endLine": 503,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/3256",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "OrganizationDetail",
+      "startLine": 242,
+      "cc": 23
+    }
+  ],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run OrganizationDetail"
+}
