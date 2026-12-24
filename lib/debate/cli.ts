@@ -12,6 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createCLIAdapter } from './aiAdapter.js';
+import { planDebate } from './debatePlan.js';
 import { selectTopic, resolveSeats, loadSelectedTaxonomy } from './topicSelect.js';
 import { assertExportTopic } from './sessionTopic.js';
 import { resolveRunDataRoot, runVocabulary, runConflicts, assertSeatedCampsHaveNodes } from './runDataRoot.js';
@@ -154,7 +155,7 @@ function parseArgs(): ParsedArgs {
   if (resumeIdx >= 0 && args[resumeIdx + 1]) resumePath = args[resumeIdx + 1];
 
   if (!configPath) {
-    console.error('Usage: npx tsx lib/debate/cli.ts --config <path.json> [--no-turn-validation] [--max-turn-retries 0|1|2] [--perturbation <prompt> --perturbation-turn <N>] [--explore-first [--explore-model <model>]] [--resume <partial-path>]');
+    console.error('Usage: npx tsx lib/debate/cli.ts --config <path.json> [--no-turn-validation] [--max-turn-retries 0|1|2] [--perturbation <prompt> --perturbation-turn <N>] [--explore-first [--explore-model <model>]] [--resume <partial-path>] [--plan]');
     process.exit(1);
   }
 
@@ -208,6 +209,13 @@ function resolvePerturbationConfig(
       measure_recovery_window: config.perturbation.measure_recovery_window ?? 3,
     }
     : undefined;
+}
+
+/** t/3180: `--plan` prints the high estimate of this debate's calls on stdout and makes none. */
+function printPlan(config: CLIConfig, seats: readonly string[]): void {
+  const model = config.model ?? process.env.AI_MODEL ?? 'gemini-3.5-flash-lite';
+  const calls = planDebate({ seats, rounds: config.rounds ?? 3, model, adaptive: config.useAdaptiveStaging, exploreFirst: config.exploreFirst || process.argv.includes('--explore-first') });
+  process.stdout.write(JSON.stringify({ step: 'debate', calls }) + '\n');
 }
 
 // Extracted from `main` to keep `main` within the complexity baseline (t/4305).
@@ -391,6 +399,7 @@ async function main(): Promise<void> {
   // Validate debaters: the config's seats, else the topic's camps in declared order (t/2813)
   const activePovers = resolveSeats(config.activePovers, topicSel) as Exclude<SpeakerId, 'user'>[];
   assertSeatedCampsHaveNodes(taxonomy, activePovers, topicSel.ctx, () => repoRoot);   // t/3165: before any AI call
+  if (process.argv.includes('--plan')) return printPlan(config, activePovers);
 
   // Initialize flight recorder + named pipe listener
   if (!getGlobalRecorder()) {

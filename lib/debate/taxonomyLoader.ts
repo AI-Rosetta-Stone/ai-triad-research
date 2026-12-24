@@ -632,6 +632,8 @@ export function loadVocabularyDir(dictDir: string): { standardized: unknown[]; c
   const colloquial: unknown[] = [];
 
   const stdReadable = readablePath(stdDir);
+  // t/3180: a new topic has no dictionary yet; say so once instead of returning two empty lists in silence.
+  if (!fs.existsSync(dictDir)) process.stderr.write(`[taxonomy-loader] Warning: No dictionary at ${dictDir} — using an empty one\n`);
   if (stdReadable !== null && fs.existsSync(stdReadable)) {
     for (const f of fs.readdirSync(stdReadable).filter(f => f.endsWith('.json'))) {
       const data = loadJsonSafe(path.join(stdDir, f), null);
