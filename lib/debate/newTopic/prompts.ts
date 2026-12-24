@@ -7,7 +7,7 @@
 import { CAMP_ROLES } from '../../topic/schema.js';
 import type { CampRef, StepInput } from './types.js';
 
-export const PROMPT_VERSION = '2026-12-24.2';
+export const PROMPT_VERSION = '2026-12-24.3';
 /** The pack format's role name (CAMP_ROLES), not a camp of any topic. */
 const SKEPTIC = CAMP_ROLES[2];
 
@@ -28,7 +28,7 @@ Judge four things, each on its own, with a one-sentence reason:
 - two_sided: a reasonable person could be for it and another against it.
 - neutral_wording: the wording does not assume that one side is right.
 - clear_scope: a reader of the sentence together with the two scope lists can tell what is inside the topic and what is outside it.
-If any check fails, offer up to three sharper wordings; if all pass, "rewrites" is []. Each names in "fixes" the failed checks it repairs and favours no side.
+If any check fails, offer up to three sharper wordings; if all pass, "rewrites" is []. A rewrite states the proposal only, with no reason, goal or benefit clause. Each names in "fixes" the failed checks it repairs and favours no side.
 Also give: a topic id (lowercase words joined by hyphens, 3 to 40 characters), a short domain phrase naming the field (at most 60 characters), the core proposition of the sentence as checked, and the main tensions within it.
 ${NEUTRAL}
 ${JSON_ONLY}
@@ -51,12 +51,12 @@ ${data('Issue', { issue: input.issue, inScope: input.scope.in, outOfScope: input
 
 One camp for each of these roles, in this order: ${input.roles.join(', ')}. "for" supports the issue's proposal and "against" opposes it; "${SKEPTIC}" sees what is right in both and reframes the question; "other" holds a distinct view that is none of those three. A ${SKEPTIC} is not a halfway point between the other two.
 A camp is a worldview that has a view on every sub-topic, never a subject itself.
-For each camp give: a key (lowercase letters, digits or underscore), an id prefix (2 to 6 lowercase letters), a label of at most 40 characters, the role, a description of at most 600 characters that says what the camp holds, typical proponents (kinds of people or institutions, never names), named proponents (real people or organisations you are sure hold this view), and key texts (title, with author or year only when you are sure; leave them out otherwise). Give no web address. Use [] for any list with nothing in it.
+For each camp give: a key (lowercase letters, digits or underscore), an id prefix (2 to 6 lowercase letters), a label of at most 40 characters, the role, a description of at most 80 words that says what the camp holds, typical proponents (kinds of people or institutions, never names), named proponents (only real people or organisations that have publicly stated this position; otherwise []), and key texts (only works whose author and year you are sure of; otherwise []). Give no web address. Use [] for any list with nothing in it.
 Also say which of your camps reads more like a subject than a worldview, if any, and suggest whether the topic should recommend policy actions and whether its claims can be checked against evidence.
 Describe every camp in words its own members would accept.
 ${JSON_ONLY}
-{"camps":[{"key":"","prefix":"","label":"","role":"for","description":"","proponents":[""],"namedProponents":[],"keyTexts":[{"title":""}]}],"subjectLike":[],"modules":{"policyActions":true|false,"empiricalFactCheck":true|false}}
-Each entry of "subjectLike", when there is one, is {"campKey":"","reason":""}.`;
+{"camps":[{"key":"","prefix":"","label":"","role":"for","description":"","proponents":[""],"namedProponents":[],"keyTexts":[]}],"subjectLike":[],"modules":{"policyActions":true|false,"empiricalFactCheck":true|false}}
+Each entry of "subjectLike", when there is one, is {"campKey":"","reason":""}. Each entry of "keyTexts" is {"title":"","author":"","year":<number>}.`;
 }
 
 export function contrastPrompt(input: StepInput<'camps'>, subtopics: { id: string; label: string; description: string }[]): string {
@@ -72,6 +72,14 @@ ${JSON_ONLY}
 
 const CATEGORY_GUIDE = 'Beliefs are claims about what is so. Desires are what the camp wants to be so. Intentions are how it means to get there.';
 
+/** What a camp's own ideas are for, by its role in the pack. */
+const ROLE_JOB: Record<CampRef['role'], string> = {
+  [CAMP_ROLES[0]]: 'This camp supports the proposal: its ideas make the case for it.',
+  [CAMP_ROLES[1]]: 'This camp opposes the proposal: its ideas make the case against it.',
+  [SKEPTIC]: 'This camp does not argue for or against the proposal: its ideas reframe the question. Do not restate another camp\'s idea.',
+  [CAMP_ROLES[3]]: 'This camp holds its own view, which is none of for, against or reframing.',
+};
+
 export function seedsPrompt(input: StepInput<'seeds'>, camp: CampRef): string {
   return `Draft the starting ideas of one camp in a debate: five Beliefs, five Desires and five Intentions. A person will accept or reject each one.
 ${data('Issue', { issue: input.issue, inScope: input.scope.in, outOfScope: input.scope.out })}
@@ -81,9 +89,10 @@ ${data('Other camps', input.camps.filter(c => c.key !== camp.key).map(c => ({ la
 ${data('Ideas already recorded (do not repeat them)', input.existing.map(e => ({ label: e.label, category: e.category })))}
 
 ${CATEGORY_GUIDE}
+${ROLE_JOB[camp.role]}
 Choose ideas this camp holds that the other camps would dispute or weigh differently.
 Every sub-topic is served by at least one of your ideas; each idea names the sub-topic ids it serves.
-Each description has exactly this form: "A <Belief|Desire|Intention> within ${camp.label} discourse that <what sets it apart>. Encompasses: <what it covers>. Excludes: <what it does not>."
+Each description has exactly this form: "A Belief within ${camp.label} discourse that <what sets it apart>. Encompasses: <what it covers>. Excludes: <what it does not>." It opens "A Belief", "A Desire" or "An Intention", by its category.
 Name no study, law, figure, organisation or person, give no number and no web address: nothing here has a source yet.
 ${JSON_ONLY}
 {"proposals":[{"category":"Beliefs","label":"","description":"","rationale":"","subtopics":["<sub-topic id>"]}]}`;
@@ -111,7 +120,7 @@ ${data('Its recorded ideas', input.nodes.map(n => ({ category: n.category, label
 ${data('Other camps', input.camps.filter(c => c.key !== camp.key).map(c => ({ label: c.label, description: c.description })))}
 
 The persona is not a real person and names none. It claims nothing as fact that the data above does not say. It argues in good faith, can concede a point, and never misstates another camp.
-Every field is text in the persona's own manner of working, addressed to the persona. The fields:
+Write every field in the second person, as instructions to the persona ("you ..."). Give two or three sentences for each voice field (one or two for the _short forms). The fields:
 - personality: who this voice is, in a few sentences.
 - disposition: stance and tone. style: how it argues. reasoning: its habit of inference and the question it asks. evidence: what it counts as evidence. signature: its characteristic move, not a stock example.
 - prose_style and voice_hygiene: writing rules, and things never to do; the _short forms say the same in one or two sentences.

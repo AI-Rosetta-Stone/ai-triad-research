@@ -168,6 +168,8 @@ export function checkContrast(raw: unknown, camps: CampRef[], subtopicIds: strin
 
 const CATEGORIES = ['Beliefs', 'Desires', 'Intentions'] as const;
 const WORD: Record<(typeof CATEGORIES)[number], string> = { Beliefs: 'Belief', Desires: 'Desire', Intentions: 'Intention' };
+/** The taxonomy writes "A Belief", "A Desire", "An Intention". */
+const opening = (category: (typeof CATEGORIES)[number]) => `${category === 'Intentions' ? 'An' : 'A'} ${WORD[category]}`;
 /** The aim of step 4; fewer is a warning, never a failure. */
 const PER_CATEGORY = 5, SITUATIONS = 10;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -183,7 +185,8 @@ interface ItemRules<T> { schema: z.ZodType<T>; describe: (item: T) => string[] }
 
 /** Each item is checked on its own: one bad item does not cost the person the good ones. */
 function items<T extends { label: string; description: string; subtopics: string[] }>(raw: unknown, input: StepInput<'seeds'>, rules: ItemRules<T>): Checked<T[]> {
-  const list = (raw as { proposals?: unknown })?.proposals;
+  // A model sometimes returns the list itself; refusing that only buys a retry.
+  const list = Array.isArray(raw) ? raw : (raw as { proposals?: unknown })?.proposals;
   if (!Array.isArray(list) || list.length === 0) return { failures: ['"proposals" is missing or empty'], warnings: [] };
   const known = new Set(input.subtopics.map(s => s.id));
   const taken = new Set(input.existing.map(e => e.label.toLowerCase()));
@@ -210,8 +213,8 @@ function items<T extends { label: string; description: string; subtopics: string
 export function checkCampSeeds(raw: unknown, input: StepInput<'seeds'>, camp: CampRef): Checked<unknown[]> {
   const checked = items(raw, input, {
     schema: campSeed,
-    describe: item => new RegExp(`^A ${WORD[item.category]} within ${escape(camp.label)} discourse that ${PARTS}`).test(item.description)
-      ? [] : [`the description is not in the form "A ${WORD[item.category]} within ${camp.label} discourse that … Encompasses: … Excludes: …"`],
+    describe: item => new RegExp(`^${opening(item.category)} within ${escape(camp.label)} discourse that ${PARTS}`).test(item.description)
+      ? [] : [`the description is not in the form "${opening(item.category)} within ${camp.label} discourse that … Encompasses: … Excludes: …"`],
   });
   if (checked.result) {
     const good = checked.result;

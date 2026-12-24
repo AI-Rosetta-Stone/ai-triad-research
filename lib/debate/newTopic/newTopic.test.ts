@@ -174,6 +174,20 @@ describe('step 4, starting points', () => {
     expect(reply.calls).toHaveLength(2);
   });
 
+  it('wants "An Intention", and takes a bare list', async () => {
+    const intention = { ...good, category: 'Intentions', label: 'Stage the licences', description: 'An Intention within Builders discourse that licences come in stages. Encompasses: permits. Excludes: tariffs.' };
+    const wrong = { ...intention, label: 'Wrong article', description: intention.description.replace('An Intention', 'A Intention') };
+    const reply = await runStep('seeds', input, stub([intention, wrong]).call, 'builders');
+    expect((reply.result as { proposals: { label: string }[] }).proposals.map(p => p.label)).toEqual(['Stage the licences']);
+    expect(reply.dropped?.[0].reasons[0]).toContain('An Intention within Builders');
+  });
+
+  it('tells a skeptic camp to reframe, not to take a side', async () => {
+    const { call, prompts } = stub({ proposals: [good] });
+    await runStep('seeds', input, call, 'accountants');
+    expect(prompts[0]).toContain('does not argue for or against');
+  });
+
   it('warns when the set is short or leaves a sub-topic out', async () => {
     const reply = await runStep('seeds', input, stub({ proposals: [good] }).call, 'builders');
     expect(reply.ok).toBe(true);
