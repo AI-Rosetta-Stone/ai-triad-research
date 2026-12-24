@@ -17,6 +17,7 @@
 import { useState, type ReactNode } from 'react';
 import { getPerspectiveProfile, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { openPerspectiveProfile } from '../perspectiveProfile/openPerspectiveProfile';
+import { useTopicSeats } from '../../topic/seats';
 import { PopoverCard } from './PopoverCard';
 import './PerspectiveCard.css';
 
@@ -25,12 +26,6 @@ export const READ_FULL_PROFILE = 'Read the full profile';
 /** Read after the chip's visible text (after a space); visually hidden. */
 export const CHIP_NAME_SUFFIX = 'about this perspective';
 
-const CAMP_NAME: Record<PerspectiveCamp, string> = {
-  accelerationist: 'Accelerationist',
-  safetyist: 'Safetyist',
-  skeptic: 'Skeptic',
-};
-
 /** Opens the full perspective profile (t/1384's openPerspectiveProfile). */
 export type OpenProfile = (opts: { camp: PerspectiveCamp }) => void;
 
@@ -38,11 +33,12 @@ export function PerspectiveCard({ camp, anchor, onClose, openProfile }: {
   camp: PerspectiveCamp; anchor: HTMLElement; onClose: () => void; openProfile: OpenProfile;
 }) {
   const profile = getPerspectiveProfile(camp);
+  const name = useTopicSeats().find(s => s.key === camp)?.label ?? camp; // the topic's seat label (t/3128)
   return (
     <PopoverCard anchor={anchor} onClose={onClose} title={PERSPECTIVE_CARD_TITLE}>
       <p className="perspective-card-camp">
         <span className={`perspective-card-dot perspective-card-dot--${camp}`} aria-hidden="true" />
-        {CAMP_NAME[camp]}
+        {name}
       </p>
       <p className="perspective-card-summary">{profile.popoverSummary}</p>
       <button

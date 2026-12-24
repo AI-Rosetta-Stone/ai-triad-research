@@ -5,7 +5,8 @@ import { useState, useRef, useEffect, type RefObject } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import type { RunLease } from '../../hooks/useDebateStore/shared/debateRunLease';
 import { useShallow } from 'zustand/react/shallow';
-import { POVER_INFO, DEBATE_AUDIENCES } from '../../types/debate';
+import { DEBATE_AUDIENCES } from '../../types/debate';
+import { useTopicSeats } from '../../topic/seats';
 import type { SpeakerId, DebateAudience } from '../../types/debate';
 import { getCurrentPhase } from '@lib/debate/phaseTransitions';
 import { speakerLabel } from './utils';
@@ -284,12 +285,6 @@ export function UnifiedPhaseIndicator({ phase, roundCount, adaptive }: {
     </div>
   );
 }
-
-const AI_MENTION_OPTIONS: { id: string; label: string; color: string }[] = [
-  { id: 'accelerationist', label: POVER_INFO.accelerationist.label, color: POVER_INFO.accelerationist.color },
-  { id: 'safetyist', label: POVER_INFO.safetyist.label, color: POVER_INFO.safetyist.color },
-  { id: 'skeptic', label: POVER_INFO.skeptic.label, color: POVER_INFO.skeptic.color },
-];
 
 function isPhaseTerminated(d: any): boolean {
   return d?.adaptive_staging?.phase_state?.current_phase === 'terminated';
@@ -814,6 +809,7 @@ export function DebateActions({ showParamHistory, setShowParamHistory, showEvalu
   const [showReflections, setShowReflections] = useState(false);
   const [showNewsReport, setShowNewsReport] = useState(false);
   const [crossRespondTurns, setCrossRespondTurns] = useState(1);
+  const seats = useTopicSeats();
   const inputRef = useRef<HTMLInputElement>(null);
   // useFlag is a React hook — call it unconditionally, above any early return.
   // isElectronMode() is a plain function and can stay in the `||`; only the hook must be unconditional.
@@ -834,7 +830,7 @@ export function DebateActions({ showParamHistory, setShowParamHistory, showEvalu
   // Same eligibility the removed inline RerunInsightsSlot used (t/2308).
   const canRerunInsights = isClosed && activeDebate.protocol_id !== 'exploration' && !explorationSummary;
 
-  const mentionOptions = AI_MENTION_OPTIONS.filter(o => activeDebate.active_povers.includes(o.id as SpeakerId));
+  const mentionOptions = seats.map(s => ({ id: s.key as string, label: s.label, color: s.color })).filter(o => activeDebate.active_povers.includes(o.id as SpeakerId));
 
   const insertMention = (label: string) => {
     const atIdx = input.lastIndexOf('@');

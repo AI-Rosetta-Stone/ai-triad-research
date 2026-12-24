@@ -6,8 +6,9 @@ import type { ReactNode } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useInquiryStore } from '../../hooks/useInquiryStore';
-import { POVER_INFO } from '../../types/debate';
-import { AI_POVERS, normalizeDebateOrigin } from '@lib/debate/types';
+import { normalizeDebateOrigin } from '@lib/debate/types';
+import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
+import { useTopicSeats } from '../../topic/seats';
 import { TheoryLink } from '../shared/TheoryLink';
 import { isDebatePopoutWindow } from '../../hooks/useDebateStore/shared/guards';
 import { PerspectiveChip } from './PerspectiveCard';
@@ -22,6 +23,10 @@ type ActiveDebateSession = NonNullable<DWStore['activeDebate']>;
 // strip — openings + statements + cross-responses, matching the set the transcript
 // renders as that speaker's cards (t/2293 spec §Band 3).
 const TURN_ENTRY_TYPES = new Set(['opening', 'statement', 'cross_respond']);
+
+function isPerspectiveCamp(key: string): key is PerspectiveCamp {
+  return (PERSPECTIVE_ORDER as readonly string[]).includes(key);
+}
 
 function poverTurnCount(activeDebate: ActiveDebateSession, pover: string): number {
   return activeDebate.transcript.filter(e => e.speaker === pover && TURN_ENTRY_TYPES.has(e.type)).length;
@@ -182,10 +187,11 @@ export function DebateHeader({
 }) {
   // POVs actually present, in canonical acc → saf → skp order; falls back to all three
   // if the session doesn't declare active_povers (spec §edge cases).
-  const presentPovers = AI_POVERS.filter(p => (activeDebate.active_povers ?? AI_POVERS).includes(p));
+  const seats = useTopicSeats();
+  const presentPovers = seats.map(s => s.key).filter(p => (activeDebate.active_povers ?? seats.map(s => s.key)).includes(p));
   // t/1378 (Design): a camp that is out of the rounds but already spoke stays in the band, marked 'sitting out', so a reader can tell
   // why it stops speaking (the control that took a camp out is gone from the UI; a saved debate can still have one out).
-  const bandPovers = AI_POVERS.filter(p => presentPovers.includes(p) || poverTurnCount(activeDebate, p) > 0);
+  const bandSeats = seats.filter(s => presentPovers.includes(s.key) || poverTurnCount(activeDebate, s.key) > 0);
   const { displayTitle, sourceDisplay } = deriveHeaderTitle(activeDebate.topic.final, activeDebate.source_ref);
   const runningChip = notClosedChip(activeDebate.phase);
   // t/1857: a generated title replaces the raw address as the heading, with the description and a Source link under it; no title, or 'fallback', is today's heading.
@@ -214,15 +220,16 @@ export function DebateHeader({
           <span className="debate-hdr-debaters-label">DEBATERS</span>
           <span className="debate-hdr-debaters-count">{presentPovers.length} position{presentPovers.length === 1 ? '' : 's'}</span>
         </div>
-        {bandPovers.map(pover => {
-          const info = POVER_INFO[pover];
+        {bandSeats.map(({ key: pover, label, color }) => {
           const turns = poverTurnCount(activeDebate, pover);
           const sittingOut = !presentPovers.includes(pover);
           return (
             <div className={`debate-hdr-pov-cell${sittingOut ? ' debate-hdr-pov-cell-out' : ''}`} key={pover}>
-              <span className="debate-hdr-pov-accent" aria-hidden="true" style={{ background: info.color }} />
-              {/* t/1398 (D-36 A): the name opens the 'About this perspective' card. */}
-              <PerspectiveChip camp={pover} className="perspective-chip--plain debate-hdr-pov-name">{info.label}</PerspectiveChip>
+              <span className="debate-hdr-pov-accent" aria-hidden="true" style={{ background: color }} />
+              {/* t/1398 (D-36 A): the name opens the 'About this perspective' card. Only the AI camps have a profile (t/3128). */}
+              {isPerspectiveCamp(pover)
+                ? <PerspectiveChip camp={pover} className="perspective-chip--plain debate-hdr-pov-name">{label}</PerspectiveChip>
+                : <span className="debate-hdr-pov-name">{label}</span>}
               <span className="debate-hdr-pov-turns">{turns} turn{turns === 1 ? '' : 's'}{sittingOut && <span className="debate-hdr-pov-out">, sitting out</span>}</span>
             </div>
           );
