@@ -164,25 +164,31 @@ async function writeTarget(root: string, segments: readonly string[], packPath: 
 
 const temporaryName = (target: string): string => `${target}.${randomBytes(6).toString('hex')}.tmp`;
 
-/** Writes through a temporary file and a rename: a reader never sees half a file, and a rename replaces a link instead of following it. */
-export function writePackFileSync(root: string, packPath: string, data: string | Uint8Array): void {
+/**
+ * Writes through a temporary file and a rename: a reader never sees half a file, and a rename replaces a link instead of following it.
+ *
+ * `rename` replaces the plain rename, for a host that retries while the file is held. It must move `from` onto `to` or throw.
+ * It runs after the last link check, so keep any retrying short: the longer it waits, the older that check is.
+ */
+export function writePackFileSync(root: string, packPath: string, data: string | Uint8Array, rename: (from: string, to: string) => void = fs.renameSync): void {
   const segments = assertSafeRelativePath(packPath);
   const temporary = temporaryName(writeTargetSync(root, segments, packPath));
   try {
     fs.writeFileSync(temporary, data, { flag: 'wx' });
     // Checked again right before the rename: the path may have changed while the data was written.
-    fs.renameSync(temporary, writeTargetSync(root, segments, packPath));
+    rename(temporary, writeTargetSync(root, segments, packPath));
   } finally {
     fs.rmSync(temporary, { force: true });
   }
 }
 
-export async function writePackFile(root: string, packPath: string, data: string | Uint8Array): Promise<void> {
+/** The asynchronous form of writePackFileSync, with the same `rename` rule. */
+export async function writePackFile(root: string, packPath: string, data: string | Uint8Array, rename: (from: string, to: string) => void | Promise<void> = fs.promises.rename): Promise<void> {
   const segments = assertSafeRelativePath(packPath);
   const temporary = temporaryName(await writeTarget(root, segments, packPath));
   try {
     await fs.promises.writeFile(temporary, data, { flag: 'wx' });
-    await fs.promises.rename(temporary, await writeTarget(root, segments, packPath));
+    await rename(temporary, await writeTarget(root, segments, packPath));
   } finally {
     await fs.promises.rm(temporary, { force: true });
   }
