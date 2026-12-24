@@ -3,7 +3,7 @@
 
 import { GLOSSARY_MAX_DEFINITION_WORDS } from '../debateGlossary.js';
 
-export const GLOSSARY_PROMPT_VERSION = 'glossary-v3'; // v2 (t/1720): names coined in the topic or question count, not only the debaters' own; v3: no easy empty exit
+export const GLOSSARY_PROMPT_VERSION = 'glossary-v4'; // v2 (t/1720): names coined in the topic or question count, not only the debaters' own; v3: no easy empty exit; v4 (t/2754): no fixed camp count
 
 /** Most terms the pass is asked for; the validator's hard bound (200) is far above this. */
 export const GLOSSARY_PASS_MAX_TERMS = 25;
@@ -28,7 +28,7 @@ ${numberedTranscript}
 Task: find the names, labels and short phrases this debate COINED. A name is coined when the user wrote it into the topic or question (for example a quoted phrase like "weight escrow"), or when the DEBATERS invented it for something they built, proposed or agreed together (invented illustrations: "the bridge compromise", "the two-key rule"). It does not matter who coined it. Include a name when its meaning depends on this debate: it is not an established term, and a reader could not understand it without the debate. When the topic coins a phrase and the debaters then use, define or argue about it, include it. Only include names that appear in the transcript turns. Do NOT include:
 - general vocabulary, technical terms or acronyms that exist outside this debate
 - real organizations, laws, people, products, models, datasets or standards (for example the EU AI Act, Anthropic, GPT-4, ImageNet, ISO 27001), even if the debaters use them heavily
-- the names of the three perspectives or of the debaters
+- the names of the perspectives or of the debaters
 - a phrase used once that needs no explanation
 
 For each coined name give:
