@@ -42,7 +42,7 @@
 .evidence-phone-selects select { max-width: 100%; }
 .evidence-filters-btn { font: inherit; font-size: var(--text-sm); min-height: 44px; padding: 0 var(--sp-3); cursor: pointer; }
 @media (max-width: 639px) {
-  .evidence-filters select, .evidence-filters input { font-size: 16px; min-height: 44px; }
+  .evidence-filters select, .evidence-filters input { font-size: 1rem; min-height: 44px; }
   .evidence-phone-selects .evidence-link { min-height: 44px; }
 }
 .evidence-count { font-size: var(--text-sm); }
