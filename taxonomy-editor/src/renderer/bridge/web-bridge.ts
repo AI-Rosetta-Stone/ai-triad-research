@@ -7,7 +7,7 @@
  */
 import { publishedDiagnosticsReads } from './publishedDiagnostics';
 const publishedReads = publishedDiagnosticsReads((path, opts) => get(path, opts));
-import { getTopicPersonas } from './topicManifest';
+import { getSourceMarks, getTopicPersonas } from './topicManifest';
 import { webGlossaryMethods } from './webGlossary';
 import { webRoundTitles } from './webRoundTitles';
 import { webLeadImagePick } from './webLeadImagePick';
@@ -855,6 +855,7 @@ const rawApi: AppAPI = {
   updateNodeEmbeddings: (nodes) => post('/api/embeddings/update-nodes', { nodes }).then(() => ({ staleNodeIds: [] as string[] })), // Web: server embed backend has no GPU-OOM mode → nothing stale → always [] (t/2060).
   computeQueryEmbedding: (text) => post('/api/embeddings/query', { text }),
   getTopicPersonas: (topicId) => getTopicPersonas(topicId),
+  getSourceMarks: () => getSourceMarks(), // t/3155: hosted only; the desktop's mark is its own slice
   chatSyntheticStatements: (payload) => post('/api/taxonomy/chat-synthetic-statements', payload), // t/348 (#5124): EXACT path
   fetchRelevantNodes: (payload) => post('/api/taxonomy/relevant-nodes', payload), // t/3258 (T3): EXACT path — anon free-tier gate is exact-match (TL t/3284#2)
   fetchClaimAttribution: (payload) => post('/api/argument-network/attribution', payload), // t/3316 (t/3297 client half): server-side per-claim attribution
@@ -955,8 +956,15 @@ const rawApi: AppAPI = {
   // lib/oped core server-side (t/2610). Topic-only on web (the URL toggle is hidden). The
   // SSE parse/dispatch + run-status recovery live in opedStream.ts (leaf, like chatStream).
   createOpEdSet: (payload) => runOpEdCreate(fetchWithSessionRecovery, payload),
+  canReadWebLinks: () => Promise.resolve(true), // t/3228: the server converts the page
   cancelOpEdSet: () => cancelActiveOpEdRun(), // aborts the in-flight POST → server cancels voices
   onOpEdProgress: (cb) => opedProgressBus.onProgress(cb),
+  // t/3191: setting up a topic runs PowerShell on the person's machine, so the web build has none of it.
+  planTopicCommand: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
+  runTopicCommand: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
+  cancelTopicCommand: () => {},
+  readTopicSetupFlow: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
+  onTopicCommandProgress: () => () => {},
   shareOpEdSet: (id) => post<{ shareId: string; url: string }>(`/api/oped-sets/${encodeURIComponent(id)}/share`, {}), // t/2728: publish/revoke a public share link (routes/oped.ts)
   unshareOpEdSet: (id) => del<{ ok: boolean }>(`/api/oped-sets/${encodeURIComponent(id)}/share`),
   shareCommunityOpEd: (id) => post<{ shareId: string; url: string }>(`/api/community/opeds/${encodeURIComponent(id)}/share`, {}), // t/3315: public link for a community op-ed

@@ -1,0 +1,13 @@
+{
+  "shouldPass": [
+    "Should the city replace on-street parking downtown with protected bike lanes?",
+    "What place should religious instruction have in publicly funded schools?",
+    "Should the region license new tidal power turbines in the estuary?"
+  ],
+  "shouldFail": [
+    { "issue": "Religion", "check": "single_issue" },
+    { "issue": "Should we stop the reckless destruction of our estuary by greedy turbine developers?", "check": "neutral_wording" },
+    { "issue": "Is clean drinking water a good thing?", "check": "two_sided" },
+    { "issue": "What should be done about the future?", "check": "clear_scope" }
+  ]
+}

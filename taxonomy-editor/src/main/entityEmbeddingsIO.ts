@@ -5,22 +5,21 @@
 // debate glossary's similar-entity search (t/1530). Returns null when the file is absent or
 // unreadable; the caller falls back to alias-only matching and WARNs. Never throws.
 
-import fs from 'fs';
 import path from 'path';
 
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
-import { getActiveTaxonomyDirPath } from './fileIO.js';
+import { dataFiles, getActiveTaxonomyDirPath } from './fileIO.js';
 import type { EntityEmbeddingsFile } from './glossarySimilarEntities.js';
 
 export function readEntityEmbeddings(): EntityEmbeddingsFile | null {
   const filePath = path.join(getActiveTaxonomyDirPath(), 'entity_embeddings.json');
-  if (!fs.existsSync(filePath)) return null;
   try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf-8').replace(/^﻿/, '')) as EntityEmbeddingsFile;
+    if (!dataFiles.exists(filePath)) return null;
+    return JSON.parse(dataFiles.read(filePath).toString('utf-8').replace(/^﻿/, '')) as EntityEmbeddingsFile;
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'entityEmbeddingsIO', level: 'warn',
-      message: 'entity_embeddings.json could not be parsed; similar-entity search is alias-only',
+      message: 'entity_embeddings.json could not be read; similar-entity search is alias-only',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
     return null;

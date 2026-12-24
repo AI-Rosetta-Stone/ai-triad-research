@@ -5,7 +5,7 @@ Decided in t/1948#4, #5, #7, #8, #10, #11, #13. A moved command keeps its AITria
 ## Topic
 
 - `-TopicContext` (never `-Topic`) on every platform command and library function. Only `Resolve-RSTopicContext` resolves a missing one, once, at the top of a command: explicit, then the session default (`Use-RSTopic`), else an ActionableError. It never falls back to the AI pack.
-- The wrapper always passes `-TopicContext (Get-AITriadTopicContext)`. AITriad never calls `Use-RSTopic`.
+- The wrapper always passes `-TopicContext (Get-AITriadTopicContext)`. AITriad never calls `Use-RSTopic`, except in `Use-TopicPack` (t/3174), where the person asks for that topic for the session.
 - RosettaStone reads no environment variable and no config file, and never calls AITriad. `Get-AITriadTopicContext` is the one place AITriad turns `AI_TRIAD_DATA_ROOT`, `.aitriad.json` and `topic.json` into a context.
 - The context is immutable; validity is its property (`IsValid`, `ValidityProblem`). A platform command that writes calls `Assert-RSTopicContextValid`; a read uses the built-in manifest (TL t/1973#3).
 

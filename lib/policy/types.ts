@@ -10,4 +10,5 @@ export interface PolicyAction {
   source_povs?: string[];     // which camps propose it
   member_count?: number;
   real_world_refs?: unknown[];
+  merged_into?: string;       // with status 'merged': the policy kept in its place (read it with mergedPolicies.ts)
 }

@@ -26,7 +26,9 @@ import {
 import { verbatimSpans } from '../../../lib/sourceIndex/verbatim.js';
 import type { TopicContext } from '../../../lib/topic/index.js';
 import { servedTopic } from './servedTopic.js';
+import { createPolicyIdResolver, isRetiredPolicy, type PolicyLifecycle } from '../../../lib/policy/mergedPolicies.js';
 import { createTopicFolders, packSourcesDir } from './topicFolders.js';
+import { createDataFiles, isPackPathRefusal } from './packDataFiles.js';
 import { taxonomyFileMapOf, unknownPovError } from './taxonomyFileMap.js';
 import { followDuplicateOf } from './duplicateOfHop.js';
 import {
@@ -126,6 +128,8 @@ function resolveDataPath(subPath: string): string {
 // t/3121: the served topic decides the taxonomy folders (topicFolders.ts).
 const folders = createTopicFolders({ configuredDir: () => resolveDataPath(loadDataConfig().taxonomy_dir), assertSafeId });
 const taxonomyDir = folders.taxonomyDir;
+// t/3217: a topic's files are read through the one safe path.
+export const dataFiles = createDataFiles({ root: () => resolveDataPath('.'), isPack: () => servedTopic().kind === 'pack' });
 export const getServedTaxonomyDir = folders.servedDir;
 
 /** Check if data directory exists and has taxonomy files */
@@ -252,7 +256,7 @@ export function getSummariesDir(): string { return SUMMARIES_DIR; }
 export function resolveSituationsFilePathFor(ctx: TopicContext): string {
   const { file, fallbackFile } = ctx.manifest.situations;
   const sitPath = path.join(taxonomyDir(), file);
-  if (fs.existsSync(sitPath)) return sitPath;
+  if (dataFiles.exists(sitPath)) return sitPath;
   return path.join(taxonomyDir(), fallbackFile ?? file);
 }
 
@@ -264,7 +268,7 @@ export function setActiveTaxonomyDir(dirName: string): void { folders.setActive(
 /** Parse JSON with diagnostic error messages that identify the problem and suggest a fix. */
 function parseJsonFile(filePath: string): unknown {
   // Strip UTF-8 BOM if present — PowerShell's Set-Content writes BOM by default
-  const raw = fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, '');
+  const raw = dataFiles.read(filePath).toString('utf-8').replace(/^\uFEFF/, '');
   try {
     return JSON.parse(raw);
   } catch (err) {
@@ -312,11 +316,14 @@ function parseJsonFile(filePath: string): unknown {
  * point so a failed edges write reports `writeEdgesFile`, not this helper (the Location
  * field must name the path actually taken — docs/error-handling.md).
  */
+// t/3217: the rename runs after the safe path's last link check, so retrying is kept under a second (Security, #8631).
+// It retries EPERM and EACCES only.
+const RENAME_RETRY_MS = 700;
+const renameWhileHeld = (from: string, to: string): void => renameSyncWithRetry(from, to, undefined, RENAME_RETRY_MS, recordLockHolder);
+
 function writeStringAtomic(filePath: string, content: string, caller: string): void {
-  const tmpPath = filePath + '.tmp';
   try {
-    fs.writeFileSync(tmpPath, content, 'utf-8');
-    renameSyncWithRetry(tmpPath, filePath, 7, undefined, recordLockHolder);
+    dataFiles.write(filePath, content, renameWhileHeld);
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',
@@ -325,8 +332,7 @@ function writeStringAtomic(filePath: string, content: string, caller: string): v
       message: 'Operation failed',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
-    // Clean up tmp file if rename failed
-    try { fs.unlinkSync(tmpPath); } catch { /* telemetry — silent by design;  ignore */ }
+    if (isPackPathRefusal(err)) throw err; // t/3217: say what was refused, not that the disk may be full
     throw new ActionableError({
       goal: 'Save taxonomy data',
       problem: `Failed to write ${path.basename(filePath)}`,
@@ -366,7 +372,7 @@ export function readTaxonomyFileFor(ctx: TopicContext, pov: string): unknown {
 export function loadSyntheticCorpus(ctx: TopicContext, prefix: string): unknown | null {
   if (!ctx.campByPrefix(prefix)) return null;
   const filePath = path.join(taxonomyDir(), 'synthetic', `corpus_${prefix}.json`);
-  if (!fs.existsSync(filePath)) return null;
+  if (!dataFiles.exists(filePath)) return null;
   return parseJsonFile(filePath);
 }
 
@@ -387,11 +393,11 @@ export function loadSyntheticEmbeddings(ctx: TopicContext): Record<string, { pov
   for (const pov of prefixes) {
     const npyPath = path.join(synDir, `embeddings_${pov}.npy`);
     const idxPath = path.join(synDir, `index_${pov}.json`);
-    if (!fs.existsSync(npyPath) || !fs.existsSync(idxPath)) continue;
+    if (!dataFiles.exists(npyPath) || !dataFiles.exists(idxPath)) continue;
 
-    const npyBuf = fs.readFileSync(npyPath);
+    const npyBuf = dataFiles.read(npyPath);
     const parsed = parseNpy(npyBuf);
-    const index = JSON.parse(fs.readFileSync(idxPath, 'utf-8')) as Record<string, { start: number; count: number }>;
+    const index = JSON.parse(dataFiles.read(idxPath).toString('utf-8')) as Record<string, { start: number; count: number }>;
     Object.assign(result, extractNodeVectors(parsed, index, pov));
     found = true;
   }
@@ -404,8 +410,6 @@ export function loadSyntheticEmbeddings(ctx: TopicContext): Record<string, { pov
 
 export function updateSyntheticEmbeddings(nodeId: string, pov: string, vectors: number[][]): void {
   const synDir = path.join(taxonomyDir(), 'synthetic');
-  // mkdirSync({recursive:true}) is idempotent — no existsSync guard (js/file-system-race, t/2022).
-  fs.mkdirSync(synDir, { recursive: true });
   const filePath = path.join(synDir, 'synthetic_embeddings.json');
   let file: { model: string; dimension: number; node_count: number; nodes: Record<string, { pov: string; vectors: number[][] }> };
   try {
@@ -422,14 +426,14 @@ export function updateSyntheticEmbeddings(nodeId: string, pov: string, vectors: 
   }
   file.nodes[nodeId] = { pov, vectors };
   file.node_count = Object.keys(file.nodes).length;
-  fs.writeFileSync(filePath, JSON.stringify(file, null, 2), 'utf-8');
+  writeStringAtomic(filePath, JSON.stringify(file, null, 2), 'updateSyntheticEmbeddings');
   _syntheticEmbeddingsCache = file.nodes;
   _syntheticEmbeddingsTaxDir = taxonomyDir();
 }
 
 export function readLineageCategories(): unknown {
   const filePath = path.join(taxonomyDir(), 'lineage_categories.json');
-  if (!fs.existsSync(filePath)) return null;
+  if (!dataFiles.exists(filePath)) return null;
   return parseJsonFile(filePath);
 }
 
@@ -438,7 +442,7 @@ let lineageInfoCache: Record<string, unknown> | null = null;
 export function readLineageEnrichments(): Record<string, unknown> {
   if (lineageInfoCache) return lineageInfoCache;
   const filePath = path.join(getDataRootPath(), 'calibration', 'core', 'lineage-enrichments.json');
-  if (!fs.existsSync(filePath)) return {};
+  if (!dataFiles.exists(filePath)) return {};
   try {
     const raw = parseJsonFile(filePath) as Record<string, { category?: string; description?: string; url?: string | null }>;
     const result: Record<string, unknown> = {};
@@ -473,7 +477,7 @@ export function writeTaxonomyFileFor(ctx: TopicContext, pov: string, data: unkno
 
 export function readPolicyRegistry(): unknown {
   const filePath = path.join(taxonomyDir(), 'policy_actions.json');
-  if (!fs.existsSync(filePath)) return null;
+  if (!dataFiles.exists(filePath)) return null;
   return parseJsonFile(filePath);
 }
 
@@ -538,7 +542,7 @@ export function writePolicyRegistryRaw(content: string): void {
 // state (null), not an error; a present-but-malformed file is the caller's problem to surface.
 export function readPovTagProposals(): unknown {
   const filePath = path.join(taxonomyDir(), 'pov-tag-proposals.json');
-  if (!fs.existsSync(filePath)) return null;
+  if (!dataFiles.exists(filePath)) return null;
   return parseJsonFile(filePath);
 }
 
@@ -551,7 +555,7 @@ export function writePovTagProposals(file: PovTagProposalsFile): void {
 
 export function readAggregatedCruxes(): unknown | null {
   const filePath = path.join(taxonomyDir(), 'aggregated-cruxes.json');
-  if (!fs.existsSync(filePath)) return null;
+  if (!dataFiles.exists(filePath)) return null;
   try {
     return parseJsonFile(filePath);
   } catch { /* telemetry — silent by design */ return null; }
@@ -559,7 +563,7 @@ export function readAggregatedCruxes(): unknown | null {
 
 export function readConflictClusters(): unknown | null {
   const filePath = path.join(CONFLICTS_DIR, '_conflict-clusters.json');
-  if (!fs.existsSync(filePath)) return null;
+  if (!dataFiles.exists(filePath)) return null;
   try {
     return parseJsonFile(filePath);
   } catch { /* telemetry — silent by design */ return null; }
@@ -583,7 +587,7 @@ function getClaimId(conflict: unknown): string | undefined {
 
 /** Read the consolidated conflicts.json wrapper. Returns null if absent. Throws ActionableError on corrupt JSON. */
 function readConflictsWrapper(): ConflictsWrapper | null {
-  if (!fs.existsSync(CONFLICTS_FILE)) return null;
+  if (!dataFiles.exists(CONFLICTS_FILE)) return null;
   const parsed = parseJsonFile(CONFLICTS_FILE) as ConflictsWrapper;
   if (!parsed || !Array.isArray(parsed.conflicts)) return null;
   return parsed;
@@ -591,9 +595,6 @@ function readConflictsWrapper(): ConflictsWrapper | null {
 
 /** Persist the conflicts array back to conflicts.json, refreshing wrapper metadata (preserves extra fields like _doc). */
 function writeConflictsWrapper(wrapper: ConflictsWrapper): void {
-  if (!fs.existsSync(CONFLICTS_DIR)) {
-    fs.mkdirSync(CONFLICTS_DIR, { recursive: true });
-  }
   const out: ConflictsWrapper = {
     ...wrapper,
     _schema_version: wrapper._schema_version ?? '2.0',
@@ -895,7 +896,7 @@ export function taxonomyChangeSignature(ctx: TopicContext): string {
 
 export function readEdgesFile(): unknown | null {
   const edgesPath = path.join(taxonomyDir(), 'edges.json');
-  if (!fs.existsSync(edgesPath)) return null;
+  if (!dataFiles.exists(edgesPath)) return null;
   return parseJsonFile(edgesPath);
 }
 
@@ -909,7 +910,7 @@ export function readEdgesFile(): unknown | null {
  */
 export function readEntities(): Entity[] {
   const entitiesPath = path.join(taxonomyDir(), 'entities.json');
-  if (!fs.existsSync(entitiesPath)) return [];
+  if (!dataFiles.exists(entitiesPath)) return [];
   try {
     const data = parseJsonFile(entitiesPath) as { entities?: Entity[] } | null;
     return data?.entities ?? [];
@@ -938,7 +939,7 @@ export function readEntities(): Entity[] {
  */
 export function readContainerMentions(containerId: string): ContainerMentions | null {
   const mentionsPath = path.join(taxonomyDir(), 'entity_mentions.json');
-  if (!fs.existsSync(mentionsPath)) return null;
+  if (!dataFiles.exists(mentionsPath)) return null;
   try {
     const file = parseJsonFile(mentionsPath) as EntityMentionsFile | null;
     return file?.containers?.[containerId] ?? null;
@@ -1429,11 +1430,13 @@ export function buildPolicySourceIndexFor(ctx: TopicContext): PolicySourceIndex 
   const result: PolicySourceIndex = {};
 
   // 1. Load policy registry to get all policy IDs
-  const regRaw = readPolicyRegistry() as { policies?: { id: string }[] } | null;
+  const regRaw = readPolicyRegistry() as { policies?: PolicyLifecycle[] } | null;
   if (!regRaw?.policies) return result;
+  // t/3252: a retired policy gets no entry of its own, and a reference to a merged one counts under the kept one.
   for (const pol of regRaw.policies) {
-    result[pol.id] = [];
+    if (!isRetiredPolicy(pol)) result[pol.id] = [];
   }
+  const currentId = createPolicyIdResolver(regRaw.policies);
 
   // 2. Build node → policy mapping by scanning all POV files
   const nodeToPolicies = buildNodePolicyMap(ctx);
@@ -1452,7 +1455,7 @@ export function buildPolicySourceIndexFor(ctx: TopicContext): PolicySourceIndex 
     const sourceRefs = nodeSourceIdx[nodeId];
     if (!sourceRefs) continue;
 
-    for (const polId of policyIds) {
+    for (const polId of new Set(policyIds.map(currentId))) { // two old ids of one policy count once
       if (!result[polId]) result[polId] = [];
       for (const ref of sourceRefs) {
         const meta = metaCache[ref.docId] || { dateIngested: ref.datePublished, sourceTime: '' };

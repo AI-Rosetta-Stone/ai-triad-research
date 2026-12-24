@@ -35,3 +35,13 @@ describe('situationBdiGate (t/3888)', () => {
     expect(refusal?.errors['nodes.sit-001.interpretations.skeptic']).toBe('skeptic: belief, desire are empty or a placeholder (N/A, TBD, none…)');
   });
 });
+
+describe('checkSituationBdi on another topic (t/3139)', () => {
+  const full = { belief: 'b', desire: 'd', intention: 'i', summary: 's' };
+  const node = { id: 'sit-001', label: 'L', description: 'D', interpretations: { grower: full, steward: full } } as never;
+
+  it("checks the open topic's camps, not the AI three", () => {
+    expect(checkSituationBdi([node], {}, ['grower', 'steward'])).toBeNull();
+    expect(checkSituationBdi([node], {})).not.toBeNull();
+  });
+});

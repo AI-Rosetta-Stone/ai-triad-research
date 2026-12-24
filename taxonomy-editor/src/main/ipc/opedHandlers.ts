@@ -6,7 +6,7 @@
 // Stage B: lib/oped generate.ts in-process core — parallel voice fan-out via AIAdapter.
 // Partial-set contract: failed/cancelled members persisted; whole-set Markdown export.
 
-import { dialog, BrowserWindow } from 'electron';
+import { app, dialog, BrowserWindow } from 'electron';
 import { spawn } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -334,6 +334,9 @@ export function registerOpEdHandlers(): void {
     return { set_id: setId };
   });
 
+  // t/3228: the dialog asks before the person fills it in; the same test the run itself applies.
+  trustedHandle('can-read-web-links', () => canReadWebLinks());
+
   trustedHandle('cancel-oped-set', (_event, setId: string) => {
     activeOpEdRuns.get(setId)?.abort();
   });
@@ -422,9 +425,30 @@ function describeFetchFailure(url: string, result: Extract<Awaited<ReturnType<ty
   return { problem, nextSteps };
 }
 
+/**
+ * t/3153: the installed app ships neither the convert shim nor the AITriad module it loads, so a web link
+ * can't be read there. Say so before fetching, instead of failing inside pwsh. Lifted once the installer
+ * carries the modules (t/3144, S11).
+ */
+function canReadWebLinks(): boolean {
+  const modulePath = path.join(PROJECT_ROOT, 'scripts', 'AITriad', 'AITriad.psd1');
+  return !app.isPackaged || (fs.existsSync(PREP_SHIM_PATH) && fs.existsSync(modulePath));
+}
+
+function assertUrlSourceSupported(): void {
+  if (canReadWebLinks()) return;
+  throw new ActionableError({
+    goal: 'Write an opinion piece from a web link',
+    problem: "This installed copy of the app can't read web links: the part that converts the page isn't included in it",
+    location: 'opedHandlers → assertUrlSourceSupported',
+    nextSteps: ['Save the page as a PDF, then add it under Document.', 'Or write the op-ed from a topic.'],
+  });
+}
+
 async function prepareUrlSource(setId: string, url: string, signal: AbortSignal): Promise<string | undefined> {
   let tempPath: string | undefined;
   try {
+    assertUrlSourceSupported();
     const fetched = await fetchOpEdSourceBytes(url, getVoiceTimeoutMs());
     tempPath = fetched.tempPath;
     try {

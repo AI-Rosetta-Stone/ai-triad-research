@@ -60,6 +60,7 @@ import { loadLineageCategoriesData } from '../../../data/lineageCategories';
 import { loadLineageInfoData } from '../../../data/lineageLookup';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { trackNodeMutation } from '../../../lib/analyticsEmitter';
+import { keptPolicy, policyIdResolver } from '../../../utils/policyRegistry';
 
 /**
  * t/3376: re-read the on-disk POV file immediately before a whole-file save and reattach any
@@ -151,6 +152,10 @@ export interface PolicyRegistryEntry {
   description?: string;
   source_povs: string[];
   member_count: number;
+  /** 'merged' | 'superseded' | 'archived' are not listed (t/3255). Absent = active. */
+  status?: string;
+  /** The policy a merged one now means. */
+  merged_into?: string;
 }
 
 // `CruxSource` and the shared `AggregatedCrux` shape are owned by lib/debate
@@ -194,8 +199,8 @@ const emptyBdi = (): Interpretation => ({ belief: '', desire: '', intention: '',
 // complexity-budget baseline; the rule itself lives in lib (findSituationBdiViolations).
 const NO_BDI_REFUSAL: SituationBdiRefusal = { errors: {}, message: '' };
 
-function situationBdiOutcome(nodes: SituationNode[], baseline: Record<string, string>): SituationBdiRefusal {
-  return checkSituationBdi(nodes, baseline) ?? NO_BDI_REFUSAL;
+function situationBdiOutcome(nodes: SituationNode[], baseline: Record<string, string>, campKeys: readonly string[]): SituationBdiRefusal {
+  return checkSituationBdi(nodes, baseline, campKeys) ?? NO_BDI_REFUSAL;
 }
 
 /** What a cross-POV move did to the node's POV tags (t/3972), shown on the moved node. */
@@ -433,7 +438,7 @@ function validateSituationsKey(state: SaveState, errors: ValidationErrors): Situ
   if (!file) return NO_BDI_REFUSAL;
   const result = situationsFileSchema.safeParse(file);
   if (!result.success) Object.assign(errors, extractPovErrors(result.error, file.nodes));
-  const bdi = situationBdiOutcome(file.nodes, state.situationsBaseline);
+  const bdi = situationBdiOutcome(file.nodes, state.situationsBaseline, campKeysOf(state));
   Object.assign(errors, bdi.errors);
   return bdi;
 }
@@ -565,14 +570,15 @@ function buildEmbeddingBatch(
 // --- lookupPinnedData helper ---
 
 function findPolicyPinData(id: string, state: SaveState): PinnedData | null {
-  const policy = state.policyRegistry?.find(p => p.id === id);
+  const policy = keptPolicy(state.policyRegistry, id);
   if (!policy) return null;
+  const resolve = policyIdResolver(state.policyRegistry);
   const referencingNodes: PolicyReferencingNode[] = [];
   for (const pov of campKeysOf(state)) {
     const file = campFile(state, pov);
     if (!file?.nodes) continue;
     for (const n of file.nodes) {
-      const match = n.graph_attributes?.policy_actions?.find(p => p.policy_id === id);
+      const match = n.graph_attributes?.policy_actions?.find(p => !!p.policy_id && resolve(p.policy_id) === policy.id);
       if (match) referencingNodes.push({ id: n.id, label: n.label, pov: pov as Pov, action: match.action, framing: match.framing });
     }
   }
@@ -580,11 +586,6 @@ function findPolicyPinData(id: string, state: SaveState): PinnedData | null {
 }
 
 // ── Slice creator ──
-
-function policyActionForId(state: TaxonomyDataSlice, id: string): string {
-  const pol = state.policyRegistry?.find(p => p.id === id);
-  return pol?.action || '';
-}
 
 function situationLabelForId(state: TaxonomyDataSlice, id: string): string {
   const node = state.situations?.nodes.find(n => n.id === id);
@@ -594,11 +595,6 @@ function situationLabelForId(state: TaxonomyDataSlice, id: string): string {
 function conflictLabelForId(state: TaxonomyDataSlice, id: string): string {
   const conflict = state.conflicts.find(c => c.claim_id === id);
   return conflict?.claim_label || '';
-}
-
-function policyDescriptionForId(state: TaxonomyDataSlice, id: string): string {
-  const pol = state.policyRegistry?.find(p => p.id === id);
-  return pol?.description || '';
 }
 
 function situationDescriptionForId(state: TaxonomyDataSlice, id: string): string {
@@ -1212,7 +1208,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
 
   getLabelForId: (id: string) => {
     const state = get();
-    if (id.startsWith('pol-')) return policyActionForId(state, id);
+    if (id.startsWith('pol-')) return keptPolicy(state.policyRegistry, id)?.action || '';
     if (nodeTypeFromId(id) === 'situation') return situationLabelForId(state, id);
     if (id.startsWith('conflict-')) return conflictLabelForId(state, id);
     return allNodesById(state).get(id)?.label ?? ''; // t/4355: the exact node, superseded included (cited ids)
@@ -1220,7 +1216,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
 
   getDescriptionForId: (id: string) => {
     const state = get();
-    if (id.startsWith('pol-')) return policyDescriptionForId(state, id);
+    if (id.startsWith('pol-')) return keptPolicy(state.policyRegistry, id)?.description || '';
     if (nodeTypeFromId(id) === 'situation') return situationDescriptionForId(state, id);
     return allNodesById(state).get(id)?.description ?? ''; // t/4355: exact node, superseded included
   },

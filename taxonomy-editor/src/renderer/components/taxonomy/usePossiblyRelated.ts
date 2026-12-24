@@ -20,6 +20,11 @@ export interface PossiblyRelated {
 
 type Loaded = { nodeId: string; status: 'ready' | 'error'; rows: AlignedRow[] };
 
+/** The tab's count: every row it lists, or none until they are loaded (t/3208). */
+export function listedCount(related: Pick<PossiblyRelated, 'status' | 'rows'>): number | null {
+  return related.status === 'ready' ? related.rows.length : null;
+}
+
 export function usePossiblyRelated(nodeId: string): PossiblyRelated {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState(0);

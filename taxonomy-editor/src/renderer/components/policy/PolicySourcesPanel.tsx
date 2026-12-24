@@ -8,6 +8,8 @@ import { groupByDocument, sortDocumentGroups } from './sourceGrouping';
 import { PovShortLabel } from '../shared/PovShortLabel';
 import { SourcesSortControl, useSourcesSortMode } from './SourcesSortControl';
 import './PolicySourcesPanel.css';
+import { idsMeaning } from '../../utils/policyRegistry';
+import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 
 export interface PolicySourceReference {
   docId: string;
@@ -84,7 +86,9 @@ export function PolicySourcesPanel({ policyId }: PolicySourcesPanelProps) {
     setLoading(true);
     setExpanded(null);
     void getPolicySourceIndex().then((index) => {
-      setRefs(index[policyId] || []);
+      // t/3255: documents filed under a merged id belong to the kept policy.
+      const registry = useTaxonomyStore.getState().policyRegistry;
+      setRefs(idsMeaning(registry, policyId).flatMap(id => index[id] || []));
       setLoading(false);
     });
   }, [policyId]);

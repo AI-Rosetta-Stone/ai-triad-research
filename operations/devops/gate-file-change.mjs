@@ -39,6 +39,7 @@ export const GATE_SCRIPTS = [
   'operations/devops/ci-pull-image.mjs', // t/2381 P2: the action pulls the buildkit image through it; which source it picks and whether it fails the job is a check input
   'operations/devops/ci-image-probe.mjs', // t/2381 P2: the action's advisory probe (cannot fail a job, but it is the fallback signal the daily count reads)
   'operations/devops/ci-image-pins.mjs', // t/2381 P2: ci-pull-image.mjs loads it to validate the data file
+  'operations/devops/small-train.mjs', // t/3162: the small-change wait enqueue-pr applies
   'operations/devops/train-window.mjs', // t/1139, t/1149: the pre-close window both enqueue sweeps apply to area trains
   'operations/devops/check-pr-vehicle.mjs', // t/1126: the PR-open vehicle check (ci.yml landing-vehicle-check) runs it
   'operations/devops/my-prs.mjs',
@@ -203,6 +204,7 @@ export const VERDICT_SCRIPTS = [
   'taxonomy-editor/scripts/check-contrast.mjs', // the contrast checker check-contrast.sh runs
   'taxonomy-editor/scripts/contrast-gate.mjs', // the contrast verdict predicate check-contrast.sh runs
   'taxonomy-editor/scripts/check-px-font-size.mjs', // the px font-size checker ci.yml's contrast-check job runs with --max 0 (t/932)
+  'taxonomy-editor/scripts/packed-window-check.mjs', // t/3153: decides the verdict of ci.yml's packed window check step
   'lib/schema/checkSchemaDrift.ts', // schema-drift predicate, loaded only by operations/devops/run-schema-drift.ts
   'lib/schema/extractors.ts', // schema-drift field extractors, loaded only by the drift check
   'lib/schema/promptWriterGuard.ts', // schema-drift prompt-writer guard, loaded only by the drift check

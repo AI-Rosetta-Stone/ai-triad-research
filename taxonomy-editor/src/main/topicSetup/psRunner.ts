@@ -1,0 +1,255 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3192: the real setup runner. It runs one command from its table through ps/invoke-topic-command.ps1. A command
+// that calls a model is planned first with no key; the plan names the models, and only their keys are set for the run.
+// The app runs no git and writes nothing in a pack. Design t/3192#3, Security's conditions t/3192#4. No Electron import.
+
+import fs from 'fs';
+import path from 'path';
+import { randomUUID } from 'crypto';
+import type { ChildProcess } from 'child_process';
+import { readPackFileSync } from '../../../../lib/topic/packFiles.js';
+import { SETUP_FILES, SetupFlowSchema } from '../../../../lib/topic/setupSchema.js';
+import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import type {
+  TopicCommandName, TopicCommandRequest, TopicErrorCode, TopicFlowRead, TopicPlanOutcome, TopicProgressEvent, TopicStepResult,
+} from '../../shared/topicSetupContract.js';
+import { internalFailure, type TopicSetupRunner } from './runner.js';
+import { checkRequest, type CommandSpec } from './commandTable.js';
+import { baseEnv, findPwsh, keysForModels, type KeyDeps } from './psEnv.js';
+import { killTree, redactValue, runScript } from './psProcess.js';
+import { readPlan, readProgress, readStep } from './psSchemas.js';
+
+export interface PsRunnerDeps extends KeyDeps {
+  /** The command script, by absolute path. */
+  script: string;
+  /** The manifests of the two modules that hold the commands. */
+  modules: string[];
+  /** An app-owned folder, one subfolder per run. Also the command's working folder. */
+  runRoot: string;
+  /** The folder of the topic pack the app has open, or null. */
+  openPack: () => string | null;
+  /** Asks the person for a folder; null when they close the dialog. */
+  chooseFolder: (command: TopicCommandName) => Promise<string | null>;
+  pwsh?: () => string | null;
+}
+
+export interface PsRunner extends TopicSetupRunner {
+  /** Stops every running command, with everything it started. */
+  dispose(): void;
+}
+
+function failure(request: TopicCommandRequest, code: TopicErrorCode, problem: string, nextSteps: string[] = []): TopicStepResult {
+  return {
+    command: request.command, status: 'Failed', calls: 0, costUsd: 0, done: [], remaining: [],
+    error: { code, goal: 'Set up a new topic', problem, location: 'topicSetup', nextSteps },
+  };
+}
+
+const cancelled = (request: TopicCommandRequest): TopicStepResult =>
+  ({ command: request.command, status: 'Cancelled', calls: 0, costUsd: 0, done: [], remaining: [] });
+
+function record(command: string, message: string, detail: string): void {
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'topicSetup', level: 'warn', message: `${command}: ${message}`,
+    error: { name: 'TopicCommandError', message: detail },
+  });
+}
+
+interface Invocation {
+  request: TopicCommandRequest;
+  spec: CommandSpec;
+  pwsh: string;
+  /** The open pack, or the chosen folder. */
+  folder: string;
+  params: Record<string, unknown>;
+}
+
+interface Launch {
+  whatIf: boolean;
+  env: Record<string, string>;
+  secrets: string[];
+  onProgress: (event: TopicProgressEvent) => void;
+  cancel?: AbortSignal;
+}
+
+/** A run folder older than this belongs to no live run, whichever copy of the app made it. */
+const STALE_MS = 24 * 3_600_000;
+
+/** Removes the run folders a crash left behind: nothing needs what a person typed after its run. */
+function sweep(runRoot: string): void {
+  try {
+    if (!fs.existsSync(runRoot)) return;
+    for (const name of fs.readdirSync(runRoot)) {
+      const dir = path.join(runRoot, name);
+      if (Date.now() - fs.statSync(dir).mtimeMs > STALE_MS) fs.rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'topicSetup', level: 'warn', message: 'left-over run folders could not be removed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+  }
+}
+
+/** A folder Windows will not delete yet is left for the sweep: it must never replace a finished step's result. */
+function removeRunFolder(dir: string): void {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'topicSetup', level: 'warn', message: 'a run folder could not be removed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+  }
+}
+
+type Answer = { ok: true; value: unknown } | { ok: false; failure: TopicStepResult };
+
+export function createPsRunner(deps: PsRunnerDeps): PsRunner {
+  const children = new Set<ChildProcess>();
+  const busy = new Set<string>();
+  /** A pack made or opened here; it stands in for the app's own until a restart serves it. */
+  let chosen: string | null = null;
+  const pack = () => chosen ?? deps.openPack();
+
+  sweep(deps.runRoot);
+
+  /** One process: the request file, the run, and the folder gone again whatever happened. */
+  async function launch(run: Invocation, how: Launch): Promise<Answer> {
+    const dir = path.join(deps.runRoot, randomUUID());
+    const requestFile = path.join(dir, 'request.json');
+    const cancelFile = path.join(dir, 'cancel');
+    // An abort listener: a throw here would reach uncaughtException.
+    const askToStop = () => {
+      try {
+        fs.writeFileSync(cancelFile, '');
+      } catch (err) {
+        getGlobalRecorder()?.record({
+          type: 'system.error', component: 'topicSetup', level: 'warn', message: 'the cancel file could not be written',
+          error: { name: (err as Error).name ?? 'Error', message: String(err) },
+        });
+      }
+    };
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const params = { ...run.params };
+      if (how.whatIf) params.WhatIf = true;
+      else if (run.spec.callsModel) Object.assign(params, { ProgressJson: true, CancelFile: cancelFile });
+      fs.writeFileSync(requestFile, JSON.stringify({
+        command: run.request.command, callsModel: run.spec.callsModel, modules: deps.modules,
+        pack: run.spec.choosesFolder ? '' : run.folder, params,
+      }), { encoding: 'utf8', mode: 0o600 });
+      how.cancel?.addEventListener('abort', askToStop);
+      let spawned: ChildProcess | undefined;
+      const outcome = await runScript({
+        pwsh: run.pwsh, args: ['-NoProfile', '-NonInteractive', '-File', deps.script, '-Request', requestFile], cwd: dir,
+        env: how.env, secrets: how.secrets, silenceMs: run.spec.silenceMs,
+        onSpawn: (child) => { spawned = child; children.add(child); },
+        onProgress: (value) => {
+          const event = readProgress(value);
+          if (event) how.onProgress(event);
+          else record(run.request.command, 'a progress line was not in the expected form', '');
+        },
+      });
+      if (spawned) children.delete(spawned);
+      if (outcome.ok) return { ok: true, value: outcome.result };
+      record(run.request.command, outcome.problem, outcome.notes);
+      const unknownCost = run.spec.callsModel && !how.whatIf ? ' What it cost is not known.' : '';
+      return { ok: false, failure: internalFailure(run.request, outcome.problem + unknownCost) };
+    } finally {
+      how.cancel?.removeEventListener('abort', askToStop);
+      removeRunFolder(dir);
+    }
+  }
+
+  /** Checks the request and finds what it runs on. A closed dialog is a cancel. */
+  async function prepare(request: TopicCommandRequest): Promise<Invocation | TopicStepResult> {
+    const checked = checkRequest(request.command, request.params);
+    if (!checked.ok) return failure(request, 'InvalidInput', checked.problem);
+    const pwsh = (deps.pwsh ?? findPwsh)();
+    if (!pwsh) return failure(request, 'MissingTool', 'PowerShell 7 was not found on this machine.', ['Install PowerShell 7, then try again.']);
+    if (![deps.script, ...deps.modules].every((file) => fs.existsSync(file))) {
+      return failure(request, 'MissingTool', 'This copy of the app does not include the topic setup commands.');
+    }
+    const { spec, params } = checked;
+    if (spec.choosesFolder) {
+      const folder = await deps.chooseFolder(request.command);
+      return folder ? { request, spec, pwsh, folder, params: { ...params, Path: folder } } : cancelled(request);
+    }
+    const folder = pack();
+    return folder ? { request, spec, pwsh, folder, params } : failure(request, 'InvalidPack', 'No topic folder is open.', ['Open or create a topic first.']);
+  }
+
+  async function planFor(run: Invocation): Promise<TopicPlanOutcome> {
+    const answer = await launch(run, { whatIf: true, env: baseEnv(deps.source), secrets: [], onProgress: () => {} });
+    if (!answer.ok) return answer;
+    const plan = readPlan(answer.value);
+    if (plan) return { ok: true, plan };
+    // A refusal under -WhatIf is a step result with its reason.
+    const refused = readStep(answer.value, run.request.command);
+    return { ok: false, failure: refused?.status === 'Failed' ? refused : internalFailure(run.request, 'The command\'s estimate could not be read.') };
+  }
+
+  async function execute(run: Invocation, onProgress: (event: TopicProgressEvent) => void, cancel: AbortSignal): Promise<TopicStepResult> {
+    let env = baseEnv(deps.source);
+    let secrets: string[] = [];
+    if (run.spec.callsModel) {
+      const planned = await planFor(run);
+      if (!planned.ok) return planned.failure;
+      const keys = keysForModels(planned.plan.parts.map((p) => p.model), deps);
+      if (!keys.ok) return failure(run.request, keys.code, keys.problem, keys.code === 'NoKey' ? ['Add the key in Settings.'] : []);
+      env = { ...env, ...keys.env };
+      secrets = keys.secrets;
+    }
+    if (cancel.aborted) return cancelled(run.request);
+    const answer = await launch(run, { whatIf: false, env, secrets, onProgress, cancel });
+    if (!answer.ok) return answer.failure;
+    const result = readStep(answer.value, run.request.command);
+    if (!result) return internalFailure(run.request, 'The command\'s result could not be read.');
+    if (run.spec.choosesFolder && result.status === 'Completed') chosen = run.folder;
+    return result;
+  }
+
+  return {
+    async plan(request) {
+      const run = await prepare(request);
+      if ('status' in run) return { ok: false, failure: run };
+      if (!run.spec.callsModel) return { ok: false, failure: failure(request, 'InvalidInput', 'This step calls no model, so it has no estimate.') };
+      return planFor(run);
+    },
+
+    async run(request, onProgress, cancel) {
+      const run = await prepare(request);
+      if ('status' in run) return run;
+      if (busy.has(run.folder)) return failure(request, 'Busy', 'Another step is already running for this topic.', ['Wait for it to finish.']);
+      busy.add(run.folder);
+      try {
+        return await execute(run, onProgress, cancel);
+      } finally {
+        busy.delete(run.folder);
+      }
+    },
+
+    async readFlow(): Promise<TopicFlowRead> {
+      const folder = pack();
+      if (!folder) return { state: 'absent' };
+      try {
+        const bytes = readPackFileSync(folder, SETUP_FILES.flow);
+        if (!bytes) return { state: 'absent' };
+        const read = SetupFlowSchema.safeParse(JSON.parse(bytes.toString('utf8')));
+        if (read.success) return { state: 'ok', flow: redactValue(read.data, []) as typeof read.data };
+        return { state: 'invalid', problem: 'The topic\'s progress file is not in the expected form.' };
+      } catch (err) {
+        getGlobalRecorder()?.record({
+          type: 'system.error', component: 'topicSetup', level: 'warn', message: 'the progress file could not be read',
+          error: { name: (err as Error).name ?? 'Error', message: String(err) },
+        });
+        return { state: 'invalid', problem: 'The topic\'s progress file could not be read.' };
+      }
+    },
+
+    dispose() { for (const child of children) killTree(child); },
+  };
+}

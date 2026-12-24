@@ -16,7 +16,12 @@ export {
 export { BUILTIN_AI_MANIFEST } from './builtinAi.js';
 export { BUILTIN_AI_CONTEXT, BUILTIN_PACK_ROOT } from './builtinContext.js';
 export { BUILTIN_AI_DOMAIN_SHORT_NAME, builtinAiPromptWording } from './builtinAiWording.js';
-export { generateIntroJsonSchema, generateTopicJsonSchema, generateWordingJsonSchema } from './jsonSchema.js';
+export {
+  CampProfileSchema, FLAGGED_KINDS, NODE_ORIGINS, RUN_OUTCOMES, SETUP_FILES, STAGE_IDS, STAGE_STATES, SetupFlowSchema, SetupScopeSchema, SetupSubtopicsSchema, SetupThresholdsSchema, campProfilePath,
+  type CampProfile, type NodeOrigin, type SetupFlow, type SetupScope, type SetupStage, type SetupSubtopics, type StageId,
+} from './setupSchema.js';
+export { packFolderState, readSetupThresholds, type PackFolderState, type SetupWarn } from './setupState.js';
+export { generateSetupJsonSchemas, generateIntroJsonSchema, generateTopicJsonSchema, generateWordingJsonSchema } from './jsonSchema.js';
 export * from './wordingExports.js';
 export { checkConflictDocument, checkPovTaxonomyDocument, checkSituationsDocument, type CampSource, type TopicDocProblem } from './documentCheck.js';
 export { RESERVED_TOPIC_IDS, SITE_WIDE_TOPIC, assertTopicId, isTopicId, topicKey } from './topicId.js';

@@ -18,6 +18,7 @@ import { stripLeadingHeadings, deduplicateStatement, warnUnparagraphed } from '.
 import { DEFAULT_STAGE_TEMPERATURES } from './types.js';
 import type { StageGenerateFn, StageProgressFn } from './types.js';
 import { runReadabilityEditPass } from './readabilityEditPass.js';
+import { savedPolicyRefs } from '../policySelect.js';
 
 // ── Opening pipeline ──────────────────────────────────
 
@@ -506,7 +507,9 @@ function planAnticipated(v: unknown): string[] | undefined {
 
 export function assembleOpeningPipelineResult(
   result: OpeningPipelineResult,
-  validNodeIds?: Set<string>,
+  validNodeIds: Set<string> | undefined,
+  /** t/3236: the loaded policy ids; a cited id outside them is dropped. Absent keeps every id and logs that. */
+  policyIds: Iterable<string> | undefined,
 ): { statement: string; taxonomyRefs: TaxonomyRef[]; meta: PoverResponseMeta } {
   const rawRefs = (result.cite.taxonomy_refs ?? []).map(r => ({
     node_id: r.node_id,
@@ -568,7 +571,7 @@ export function assembleOpeningPipelineResult(
       anticipated_responses: planAnticipated(result.plan?.anticipated_challenges),
       key_assumptions: result.draft.key_assumptions?.length ? result.draft.key_assumptions : undefined,
       my_claims: allClaims?.length ? allClaims : undefined,
-      policy_refs: result.cite.policy_refs?.length ? result.cite.policy_refs : undefined,
+      policy_refs: savedPolicyRefs(result.cite.policy_refs, policyIds, 'an opening', result.draft.statement ?? ''),
       turn_symbols: result.draft.turn_symbols?.length ? sanitizeTurnSymbols(result.draft.turn_symbols) : undefined,
     },
   };

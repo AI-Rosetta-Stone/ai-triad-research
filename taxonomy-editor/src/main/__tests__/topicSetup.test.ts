@@ -1,0 +1,125 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3191: every situation a new-topic screen must show can be produced by the stand-in, the channels carry it,
+// and the packed app does not get the stand-in.
+
+import { describe, it, expect, vi } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
+vi.mock('electron', () => ({ app: { isPackaged: false } }));
+vi.mock('../ipc/trustedHandle.js', () => ({
+  trustedHandle: (channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) => { handlers.set(channel, fn); },
+}));
+
+import { TOPIC_ERROR_CODES, type TopicProgressEvent, type TopicStepResult } from '../../shared/topicSetupContract.js';
+import { createFakeRunner, FAKE_CASES } from '../topicSetup/fake/fakeRunner.js';
+import { chooseTopicSetupRunner, registerTopicSetupHandlers } from '../ipc/topicSetupHandlers.js';
+import type { TopicSetupRunner } from '../topicSetup/runner.js';
+
+const stand = {} as TopicSetupRunner;
+import { SetupFlowSchema } from '../../../../lib/topic/setupSchema.js';
+
+const request = { runId: 'r1', command: 'New-TopicSeed' as const, params: {} };
+
+async function run(fakeCase: string, cancel = new AbortController().signal) {
+  const events: TopicProgressEvent[] = [];
+  const result = await createFakeRunner(fakeCase, { stepMs: 0 }).run(request, (e) => events.push(e), cancel);
+  return { events, result, kinds: events.map((e) => e.event) };
+}
+
+describe('the stand-in produces each case', () => {
+  it('completed: each call is reported, then end', async () => {
+    const { kinds, result } = await run('completed');
+    expect(kinds).toEqual(['start', 'call', 'callDone', 'call', 'callDone', 'call', 'callDone', 'end']);
+    expect(result).toMatchObject({ status: 'Completed', calls: 3, remaining: [] });
+  });
+
+  it('partial, cancelled and budget stop keep what was done and name what is left', async () => {
+    for (const [name, status, calls] of [['partial', 'Partial', 2], ['cancelled', 'Cancelled', 1], ['budgetStop', 'BudgetStop', 1]] as const) {
+      const { result, events } = await run(name);
+      expect(result).toMatchObject({ status, calls });
+      expect(result.done.length + result.remaining.length).toBe(3);
+      expect(events.at(-1)).toEqual({ event: 'end', status });
+    }
+    expect((await run('budgetStop')).result).toMatchObject({ budgetUsd: 5, spentUsd: 4.99 });
+  });
+
+  it('a cancel from the screen stops before the next call', async () => {
+    const cancel = new AbortController();
+    cancel.abort();
+    expect((await run('completed', cancel.signal)).result).toMatchObject({ status: 'Cancelled', calls: 0 });
+  });
+
+  it('failed with every error code, Busy and Changed among them', async () => {
+    for (const code of TOPIC_ERROR_CODES) {
+      const { result } = await run(`failed:${code}`);
+      expect(result).toMatchObject({ status: 'Failed', error: { code } });
+      expect(result.error?.problem.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('a crash sends no end and reads as Internal', async () => {
+    const { kinds, result } = await run('crash');
+    expect(kinds).not.toContain('end');
+    expect(result).toMatchObject({ status: 'Failed', error: { code: 'Internal' } });
+  });
+
+  it('gives a flow file the shared schema accepts, or says it is invalid', async () => {
+    const read = await createFakeRunner('completed').readFlow();
+    expect(read.state).toBe('ok');
+    if (read.state === 'ok') expect(SetupFlowSchema.safeParse(read.flow).success).toBe(true);
+    expect((await createFakeRunner('failed:InvalidPack').readFlow()).state).toBe('invalid');
+  });
+
+  it('gives a plan without running, and status for Get-TopicStatus', async () => {
+    const fake = createFakeRunner('completed', { stepMs: 0 });
+    const plan = await fake.plan(request);
+    expect(plan).toMatchObject({ ok: true, plan: { calls: 3 } });
+    const status = await fake.run({ runId: 'r2', command: 'Get-TopicStatus', params: {} }, () => {}, new AbortController().signal);
+    expect(status).toMatchObject({ status: 'Completed', calls: 0, result: { topicId: 'energy-policy' } });
+    expect(FAKE_CASES).toHaveLength(5 + TOPIC_ERROR_CODES.length);
+  });
+});
+
+describe('the channels', () => {
+  const sent: unknown[] = [];
+  const event = { sender: { isDestroyed: () => false, send: (channel: string, data: unknown) => sent.push([channel, data]) } };
+
+  it('sends progress with the run id and resolves with the result', async () => {
+    registerTopicSetupHandlers(Promise.resolve(createFakeRunner('completed', { stepMs: 0 })));
+    const result = (await handlers.get('topic-setup-run')!(event, request)) as TopicStepResult;
+    expect(result.status).toBe('Completed');
+    expect(sent[0]).toEqual(['topic-setup-progress', { runId: 'r1', progress: expect.objectContaining({ event: 'start' }) }]);
+  });
+
+  it('cancels the named run, and a runner that throws reads as Internal', async () => {
+    registerTopicSetupHandlers(Promise.resolve(createFakeRunner('completed', { stepMs: 5 })));
+    const going = handlers.get('topic-setup-run')!(event, request) as Promise<TopicStepResult>;
+    await handlers.get('topic-setup-cancel')!(event, 'r1');
+    expect((await going).status).toBe('Cancelled');
+
+    registerTopicSetupHandlers(Promise.resolve({ ...stand, run: async () => { throw new Error('boom'); } }));
+    expect(await handlers.get('topic-setup-run')!(event, request)).toMatchObject({ error: { code: 'Internal' } });
+  });
+});
+
+describe('the packed app does not get the stand-in', () => {
+  const editor = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+
+  it('a packed app uses the real runner even with the variable set', async () => {
+    expect(await chooseTopicSetupRunner(true, 'completed', async () => stand)).toBe(stand);
+    expect(await chooseTopicSetupRunner(false, undefined, async () => stand)).toBe(stand);
+    expect(await chooseTopicSetupRunner(false, 'completed', async () => stand)).not.toBe(stand);
+  });
+
+  it('electron-builder leaves its compiled folder out', () => {
+    const yml = fs.readFileSync(path.join(editor, 'electron-builder.yml'), 'utf-8');
+    const excluded = /- "!(dist\/main\/\*\*\/topicSetup\/fake\/\*\*)"/.exec(yml)?.[1];
+    expect(excluded).toBeDefined();
+    expect(path.posix.matchesGlob('dist/main/taxonomy-editor/src/main/topicSetup/fake/fakeRunner.js', excluded!)).toBe(true);
+  });
+});

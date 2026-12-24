@@ -84,8 +84,9 @@ function Assert-CleanDataTree {
             # path-conversion quirks — see "Git Forensics" in root AGENTS.md).
             # `--untracked-files=no`: an untracked (brand-new) file cannot be swept
             # by a rewrite of an existing file; we only defend tracked-modified state.
-            $status = & git -C $dir status --porcelain --untracked-files=no -- $leaf 2>$null
-            $exit = $LASTEXITCODE
+            $run = Invoke-AITDataGit -Directory $dir -Arguments @('status', '--porcelain', '--untracked-files=no', '--', $leaf)
+            $status = $run.Output
+            $exit = $run.ExitCode
             if ($exit -ne 0) {
                 # Not a git work tree (or git unavailable). The guard defends tracked
                 # state only; a target outside git has nothing to sweep — do not block.

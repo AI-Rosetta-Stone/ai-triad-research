@@ -54,6 +54,17 @@ describe('buildPolicySourceIndexFor follows the context (t/1971)', () => {
     expect(idx['pol-002']).toEqual([]);
   });
 
+  it('a merged policy is not listed, and a node naming it counts under the kept one, once (t/3252)', () => {
+    writeJson(taxDir, 'policy_actions.json', { policies: [
+      { id: 'pol-001' }, { id: 'pol-002', status: 'merged', merged_into: 'pol-001' }, { id: 'pol-003', status: 'archived' },
+    ] });
+    const both = { id: 'saf-beliefs-001', graph_attributes: { policy_actions: [{ policy_id: 'pol-001' }, { policy_id: 'pol-002' }] } };
+    writeJson(taxDir, 'safety-v2.json', { nodes: [both] });
+    const idx = buildPolicySourceIndexFor(swapped);
+    expect(Object.keys(idx)).toEqual(['pol-001']);
+    expect(idx['pol-001']).toHaveLength(1);
+  });
+
   it('the built-in context does not see that file: a context that names another file gives another answer', () => {
     writeJson(taxDir, 'safety-v2.json', { nodes: [node('saf-beliefs-001', 'pol-001')] });
     expect(buildPolicySourceIndexFor(BUILTIN_AI_CONTEXT)['pol-001']).toEqual([]);

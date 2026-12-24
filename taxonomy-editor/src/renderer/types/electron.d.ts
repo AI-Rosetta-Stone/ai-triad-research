@@ -265,6 +265,14 @@ export interface ElectronAPI {
     params: unknown;
     voices: string[];
   }) => Promise<{ set_id: string }>;
+  // t/3191: the new-topic setup commands. Electron only; the web build rejects.
+  planTopicCommand: (request: import('../../shared/topicSetupContract.js').TopicCommandRequest) => Promise<import('../../shared/topicSetupContract.js').TopicPlanOutcome>;
+  runTopicCommand: (request: import('../../shared/topicSetupContract.js').TopicCommandRequest) => Promise<import('../../shared/topicSetupContract.js').TopicStepResult>;
+  cancelTopicCommand: (runId: string) => void;
+  readTopicSetupFlow: () => Promise<import('../../shared/topicSetupContract.js').TopicFlowRead>;
+  onTopicCommandProgress: (callback: (message: import('../../shared/topicSetupContract.js').TopicProgressMessage) => void) => () => void;
+  /** t/3228: can this copy turn a web link into an op-ed source? An installed desktop copy may not; web always can. */
+  canReadWebLinks: () => Promise<boolean>;
   cancelOpEdSet: (setId: string) => void;
   exportOpEdSet: (setId: string) => Promise<{ cancelled: boolean; filePath?: string }>;
   onOpEdProgress: (callback: (event: { set_id: string; voice: string; stage: string; error?: string }) => void) => () => void;

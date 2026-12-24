@@ -211,7 +211,7 @@ function Assert-ClaimArchiveRoot {
     $store = [System.IO.Path]::GetFullPath($StoreRoot).TrimEnd('\', '/')
     $inside = { param($child, $parent) $c = $child.Replace('\', '/').TrimEnd('/') + '/'; $p = $parent.Replace('\', '/').TrimEnd('/') + '/'; $c.StartsWith($p, [System.StringComparison]::OrdinalIgnoreCase) }
     $top = $null
-    if (Test-Path -LiteralPath $store -PathType Container) { $top = (& git -C $store rev-parse --show-toplevel 2>$null); if ($LASTEXITCODE -ne 0) { $top = $null } }
+    if (Test-Path -LiteralPath $store -PathType Container) { $run = Invoke-AITDataGit -Directory $store -Arguments @('rev-parse', '--show-toplevel'); $top = if ($run.ExitCode -eq 0) { $run.Output | Select-Object -First 1 } }
     if ((& $inside $arch $store) -or ($top -and (& $inside $arch ([string]$top)))) {
         throw (New-ActionableError -AsErrorRecord -Goal 'Archive an old claim run' -Problem "ArchiveRoot '$ArchiveRoot' is inside the served data repo or the store ('$top'); it would count toward the tree cap." -Location 'ClaimRunStore.ps1: Assert-ClaimArchiveRoot' `
             -NextSteps @('Use a directory outside the repository working tree'))

@@ -7,6 +7,7 @@
 import { useState, useMemo, type Ref } from 'react';
 import { POV_META, type PovMetaKey } from '@lib/electron-shared/povMeta';
 import './PolicyAlignmentSection.css';
+import { listedPolicies, policyIdResolver } from '../../utils/policyRegistry';
 
 /** The section's DOM id and its jump-link target. Rosetta Stone's redirect (t/1406) passes this as `section`. */
 export const POLICY_ALIGNMENT_SECTION_ID = 'policy-alignment';
@@ -36,17 +37,25 @@ export type PovFiles = Record<string, { nodes: PolicyActionNode[] } | null | und
  *  `povFiles` maps a POV key (or 'situations') to its taxonomy file. */
 export function buildSharedPolicies(
   povFiles: PovFiles,
-  registry: { id: string; action: string }[] | null | undefined,
+  registry: { id: string; action: string; status?: string; merged_into?: string }[] | null | undefined,
 ): SharedPolicy[] {
+  const resolve = policyIdResolver(registry);
+  const listed = new Map(listedPolicies(registry).map(p => [p.id, p]));
+  const namedAs = new Map<string, string>();
   const usageMap = new Map<string, PolicyUsage[]>();
   for (const [pov, file] of Object.entries(povFiles)) {
     if (!file) continue;
     for (const node of file.nodes) {
       for (const pa of node.graph_attributes?.policy_actions || []) {
         if (!pa.policy_id) continue;
-        const list = usageMap.get(pa.policy_id) || [];
+        const id = resolve(pa.policy_id);
+        const list = usageMap.get(id) || [];
+        // A node that named both a policy and its merged copy counts once, under whichever it named first.
+        const use = `${pov}/${node.id}/${id}`;
+        if ((namedAs.get(use) ?? pa.policy_id) !== pa.policy_id) continue;
+        namedAs.set(use, pa.policy_id);
         list.push({ nodeId: node.id, pov, framing: pa.framing });
-        usageMap.set(pa.policy_id, list);
+        usageMap.set(id, list);
       }
     }
   }
@@ -54,7 +63,7 @@ export function buildSharedPolicies(
   const result: SharedPolicy[] = [];
   for (const [polId, usages] of usageMap) {
     if (usages.length < 2) continue;
-    const reg = registry?.find((p) => p.id === polId);
+    const reg = listed.get(polId);
     if (!reg) continue;
     result.push({ id: polId, action: reg.action, povs: [...new Set(usages.map((u) => u.pov))].sort(), usages });
   }

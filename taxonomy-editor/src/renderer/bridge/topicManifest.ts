@@ -5,6 +5,7 @@
 // It goes through the bridge's resilience layer, never a bare renderer fetch, and records every failed load before throwing.
 
 import type { TopicPersonasBody as TopicPersonas } from './topicPersonasTypes';
+import type { SourceMarksAnswer } from './sourceMarksTypes';
 import { ActionableError } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { pageAddress } from '../lib/siteAddress';
@@ -75,4 +76,16 @@ export async function getTopicPersonas(topicId: string): Promise<TopicPersonas> 
     throw failure('getTopicPersonas', typeof body.code === 'string' ? body.code : 'topic_load_failed', message, res.status);
   }
   return await res.json() as TopicPersonas;
+}
+
+/** t/3155: which of the current topic's camp nodes have no source (`GET /api/topic/source-marks`, t/3154). Signed-out safe: mints no session. */
+export async function getSourceMarks(): Promise<SourceMarksAnswer> {
+  const res = await resilientFetch('/api/topic/source-marks', {}, { timeoutMs: 15_000, maxRetries: 1, critical: false, category: categorizeEndpoint('/api/topic/source-marks', 'GET') });
+  if (!res.ok) {
+    throw new ActionableError({
+      goal: 'Show which points have no source', problem: `The source-marks request failed with HTTP ${res.status}.`,
+      location: 'src/renderer/bridge/topicManifest.ts getSourceMarks', nextSteps: ['Reload the page later.'], code: 'source_marks_failed', httpStatus: res.status,
+    });
+  }
+  return await res.json() as SourceMarksAnswer;
 }

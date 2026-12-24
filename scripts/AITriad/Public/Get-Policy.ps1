@@ -95,9 +95,9 @@ function Get-Policy {
     # ── Build usage map if requested ──
     $UsageMap = @{}
     if ($IncludeUsage) {
-        $PovFiles = @('accelerationist', 'safetyist', 'skeptic', 'situations')
-        foreach ($PovKey in $PovFiles) {
-            $FilePath = Join-Path $TaxDir "$PovKey.json"
+        $PovFiles = Get-TopicPovFileMapForRead   # the active topic's buckets and files (t/3271)
+        foreach ($PovKey in $PovFiles.Keys) {
+            $FilePath = Join-Path $TaxDir $PovFiles[$PovKey]
             if (-not (Test-Path $FilePath)) { continue }
             $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
             foreach ($Node in $FileData.nodes) {

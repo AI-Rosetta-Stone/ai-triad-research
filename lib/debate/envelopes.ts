@@ -367,7 +367,14 @@ export function citeStageEnvelope(
       ...(extractCitePlanContext(plan) ? [`=== PLANNED MOVES ===\n${extractCitePlanContext(plan)}`] : []),
       `Ground the draft statement in the taxonomy. For each connection:
 1. TAXONOMY REFS: Tag 4-6 taxonomy nodes that the statement draws from. Cover all three BDI sections (Beliefs, Desires, Intentions). For each, explain in 1-4 sentences how the node informed the argument.
-2. POLICY REFS: Identify any policy actions the argument supports, opposes, or implies.
+2. POLICY REFS: List only policies the statement itself argues about: it makes the case for the action, against it, or for it only if something holds. Sharing a topic or a keyword is not enough. Many statements bear on none or one; [] is a normal answer.
+For each, first copy into "quote" one sentence from the statement, word for word, that argues for or against doing this action. If no sentence does, leave the policy out.
+Then give policy_id, stance, relevance (1-2 sentences) and, when conditional, condition.
+- "support": the statement argues the action should be taken, including when it also says how the action should be designed
+- "oppose": it argues the action should not be taken, or would fail or do harm
+- "conditional": the statement says it would NOT accept the action unless a stated requirement is met; put that requirement in "condition"
+- "none": it names or describes this action without taking a side
+Judge the stance toward the action sentence as written, from the statement's words only, not from the speaker's camp or the camps listed beside the policy. Rejecting one argument for a policy is not opposing the policy.
 3. MOVE ANNOTATIONS: Finalize the dialectical move annotations. For each move actually executed in the statement (not just planned), provide the move name, optional AN-ID target, and a brief description.
 4. GROUNDING CONFIDENCE: Rate 0-1 how well the statement is grounded in the taxonomy (1.0 = every claim traceable to a node, 0.5 = loosely connected, 0.0 = no taxonomy basis).
 
@@ -378,7 +385,9 @@ Respond ONLY with a JSON object (no markdown, no code fences):
     {"node_id": "${exampleNodeId(input.camps, 0, 'desires-002')}", "relevance": "1-4 sentences explaining connection"},
     {"node_id": "${exampleNodeId(input.camps, 0, 'intentions-001')}", "relevance": "1-4 sentences explaining connection"}
   ],
-  "policy_refs": ["pol-001", "pol-012"],
+  "policy_refs": [
+    {"policy_id": "<id from the list>", "quote": "<one sentence copied from the statement>", "stance": "support|oppose|conditional|none", "relevance": "", "condition": ""}
+  ],
   "move_annotations": [
     {"move": "DISTINGUISH", "target": "AN-3", "detail": "Separated regulatory capture from legitimate oversight"},
     {"move": "EXTEND", "detail": "Built on innovation metrics with new evidence"}

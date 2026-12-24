@@ -29,6 +29,7 @@ import { useOrganizationStore } from '../../hooks/useOrganizationStore';
 import { groupVisibleEdges } from './organizationEdgeGroups';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useCampColor } from '../shared/campOptions';
+import { keptPolicyMap } from '../../utils/policyRegistry';
 
 const INITIALS_PALETTE = [
   '#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6',
@@ -239,17 +240,45 @@ export function RelationshipSection({ orgId, onSelectOrg }: { orgId: string; onS
   );
 }
 
-export function OrganizationDetail({ org, onSelectOrg }: { org: Organization; onSelectOrg?: (id: string) => void }) {
-  const policyRegistry = useTaxonomyStore((s) => s.policyRegistry);
-  const situations = useTaxonomyStore((s) => s.situations);
+function OrgHeader({ org }: { org: Organization }) {
+  return (
+    <div>
+      <div className="od-header-row">
+        <OrgLogo name={org.name} url={org.url} size={32} />
+        <h2 className="od-title">{org.name}</h2>
+        <TypeBadge type={org.type} />
+        {org.status && org.status !== 'active' && (
+          <span className="od-status">{org.status}</span>
+        )}
+      </div>
+      {org.short_name && org.short_name !== org.name && (
+        <div className="od-short-name">{org.short_name}</div>
+      )}
+      <div className="od-meta-row">
+        {org.headquarters && <span>{org.headquarters}</span>}
+        {org.founded && <span>Founded {org.founded}</span>}
+        {org.url && (
+          <button
+            className="btn-xs btn-ghost od-website-link"
+            onClick={() => { void api.openExternal(org.url!).catch((err: unknown) => {
+              getGlobalRecorder()?.record({
+                type: 'system.error', component: 'org-detail', level: 'error',
+                message: 'Failed to open external URL',
+                error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+              });
+            }); }}
+          >
+            Website
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
-  const policyNameMap = useMemo(() => {
-    const map = new Map<string, string>();
-    if (policyRegistry) {
-      for (const p of policyRegistry) map.set(p.id, p.action);
-    }
-    return map;
-  }, [policyRegistry]);
+function TopicEngagementSection({ org }: { org: Organization }) {
+  const items = org.topic_engagement;
+  const situations = useTaxonomyStore((s) => s.situations);
 
   const situationNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -259,6 +288,118 @@ export function OrganizationDetail({ org, onSelectOrg }: { org: Organization; on
     return map;
   }, [situations]);
 
+  if (!items || items.length === 0) return null;
+  return (
+    <div>
+      <h3 className="od-section-h3">Topic Engagement</h3>
+      <div className="od-flex-col-6">
+        {items.map((te, i) => {
+          const label = situationNameMap.get(te.topic_ref);
+          return (
+            <div key={i} className="od-text-078">
+              <div className="od-row-baseline-6">
+                <span className="od-item-label">{label ?? te.topic_ref}</span>
+                {te.stance && (
+                  <span className="od-stance-badge">
+                    {te.stance}
+                  </span>
+                )}
+                <span className="od-ref-mono">{te.topic_ref}</span>
+              </div>
+              {te.description && (
+                <div className="od-note-072">{te.description}</div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function PolicyEngagementSection({ org }: { org: Organization }) {
+  const items = org.policy_engagement;
+  const policyRegistry = useTaxonomyStore((s) => s.policyRegistry);
+
+  const policyNameMap = useMemo(() => {
+    // t/3255: a merged id shows the kept policy's name.
+    return new Map([...keptPolicyMap(policyRegistry)].map(([id, p]) => [id, p.action]));
+  }, [policyRegistry]);
+
+  if (!items || items.length === 0) return null;
+  return (
+    <div>
+      <h3 className="od-section-h3">Policy Engagement</h3>
+      <div className="od-flex-col-6">
+        {items.map((pe, i) => {
+          const label = policyNameMap.get(pe.policy_ref);
+          return (
+            <div key={i} className="od-text-078">
+              <div className="od-row-baseline-6">
+                <span className="od-item-label">{label ?? pe.policy_ref}</span>
+                <span
+                  className="od-policy-stance-badge"
+                  style={{
+                    '--stance-bg': pe.stance === 'supports' ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)',
+                    '--stance-fg': pe.stance === 'supports' ? '#22c55e' : '#ef4444',
+                  } as React.CSSProperties}
+                >
+                  {pe.stance}
+                </span>
+                <span className="od-ref-mono">{pe.policy_ref}</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function KeyFiguresSection({ org }: { org: Organization }) {
+  const figures = org.key_figures;
+  if (!figures || figures.length === 0) return null;
+  return (
+    <div>
+      <h3 className="od-section-h3-md">Key Figures</h3>
+      <div className="od-figures-grid">
+        {figures.map((kf, i) => {
+          if (typeof kf === 'string') {
+            return (
+              <div key={i} className="od-figure-row">
+                <PersonAvatar name={kf} />
+                <span className="od-figure-name">{kf}</span>
+              </div>
+            );
+          }
+          const fig = kf as KeyFigure;
+          if (!fig.name) return null;
+          return (
+            <div key={i} className="od-figure-row-start">
+              <PersonAvatar name={fig.name} />
+              <div className="od-figure-body">
+                <div className="od-figure-name">
+                  {fig.name}
+                  {fig.role && <span className="od-figure-role">{' · '}{fig.role}</span>}
+                </div>
+                {fig.relevance && (
+                  <div
+                    title={fig.relevance}
+                    className="od-figure-relevance"
+                  >
+                    {fig.relevance}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function OrganizationDetail({ org, onSelectOrg }: { org: Organization; onSelectOrg?: (id: string) => void }) {
   const linkTitleByUrl = useMemo(() => {
     const map = new Map<string, string>();
     if (org.external_links) {
@@ -272,37 +413,7 @@ export function OrganizationDetail({ org, onSelectOrg }: { org: Organization; on
   return (
     <div className="org-detail">
       {/* Header */}
-      <div>
-        <div className="od-header-row">
-          <OrgLogo name={org.name} url={org.url} size={32} />
-          <h2 className="od-title">{org.name}</h2>
-          <TypeBadge type={org.type} />
-          {org.status && org.status !== 'active' && (
-            <span className="od-status">{org.status}</span>
-          )}
-        </div>
-        {org.short_name && org.short_name !== org.name && (
-          <div className="od-short-name">{org.short_name}</div>
-        )}
-        <div className="od-meta-row">
-          {org.headquarters && <span>{org.headquarters}</span>}
-          {org.founded && <span>Founded {org.founded}</span>}
-          {org.url && (
-            <button
-              className="btn-xs btn-ghost od-website-link"
-              onClick={() => { void api.openExternal(org.url!).catch((err: unknown) => {
-                getGlobalRecorder()?.record({
-                  type: 'system.error', component: 'org-detail', level: 'error',
-                  message: 'Failed to open external URL',
-                  error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-                });
-              }); }}
-            >
-              Website
-            </button>
-          )}
-        </div>
-      </div>
+      <OrgHeader org={org} />
 
       {/* Description */}
       {org.description && (
@@ -319,61 +430,10 @@ export function OrganizationDetail({ org, onSelectOrg }: { org: Organization; on
       </div>
 
       {/* Topic Engagement */}
-      {org.topic_engagement && org.topic_engagement.length > 0 && (
-        <div>
-          <h3 className="od-section-h3">Topic Engagement</h3>
-          <div className="od-flex-col-6">
-            {org.topic_engagement.map((te, i) => {
-              const label = situationNameMap.get(te.topic_ref);
-              return (
-                <div key={i} className="od-text-078">
-                  <div className="od-row-baseline-6">
-                    <span className="od-item-label">{label ?? te.topic_ref}</span>
-                    {te.stance && (
-                      <span className="od-stance-badge">
-                        {te.stance}
-                      </span>
-                    )}
-                    <span className="od-ref-mono">{te.topic_ref}</span>
-                  </div>
-                  {te.description && (
-                    <div className="od-note-072">{te.description}</div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <TopicEngagementSection org={org} />
 
       {/* Policy Engagement */}
-      {org.policy_engagement && org.policy_engagement.length > 0 && (
-        <div>
-          <h3 className="od-section-h3">Policy Engagement</h3>
-          <div className="od-flex-col-6">
-            {org.policy_engagement.map((pe, i) => {
-              const label = policyNameMap.get(pe.policy_ref);
-              return (
-                <div key={i} className="od-text-078">
-                  <div className="od-row-baseline-6">
-                    <span className="od-item-label">{label ?? pe.policy_ref}</span>
-                    <span
-                      className="od-policy-stance-badge"
-                      style={{
-                        '--stance-bg': pe.stance === 'supports' ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)',
-                        '--stance-fg': pe.stance === 'supports' ? '#22c55e' : '#ef4444',
-                      } as React.CSSProperties}
-                    >
-                      {pe.stance}
-                    </span>
-                    <span className="od-ref-mono">{pe.policy_ref}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <PolicyEngagementSection org={org} />
 
       {/* Relationships */}
       <div>
@@ -382,44 +442,7 @@ export function OrganizationDetail({ org, onSelectOrg }: { org: Organization; on
       </div>
 
       {/* Key Figures */}
-      {org.key_figures && org.key_figures.length > 0 && (
-        <div>
-          <h3 className="od-section-h3-md">Key Figures</h3>
-          <div className="od-figures-grid">
-            {org.key_figures.map((kf, i) => {
-              if (typeof kf === 'string') {
-                return (
-                  <div key={i} className="od-figure-row">
-                    <PersonAvatar name={kf} />
-                    <span className="od-figure-name">{kf}</span>
-                  </div>
-                );
-              }
-              const fig = kf as KeyFigure;
-              if (!fig.name) return null;
-              return (
-                <div key={i} className="od-figure-row-start">
-                  <PersonAvatar name={fig.name} />
-                  <div className="od-figure-body">
-                    <div className="od-figure-name">
-                      {fig.name}
-                      {fig.role && <span className="od-figure-role">{' · '}{fig.role}</span>}
-                    </div>
-                    {fig.relevance && (
-                      <div
-                        title={fig.relevance}
-                        className="od-figure-relevance"
-                      >
-                        {fig.relevance}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <KeyFiguresSection org={org} />
 
       {/* External Links */}
       {org.external_links && org.external_links.length > 0 && (

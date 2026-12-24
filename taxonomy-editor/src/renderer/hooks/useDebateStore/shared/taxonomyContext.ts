@@ -4,6 +4,7 @@
 import type { PovNode, CrossCuttingNode as SituationNode } from '../../../types/taxonomy';
 import { POV_KEYS } from '../../../types/debate';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
+import { listedPolicies } from '../../../utils/policyRegistry';
 import { allNodesById, allPovNodeIds, isSuperseded, povOfNode } from '../../useTaxonomyStore/superseded'; // t/4355
 // Circular import — safe because all references are at call-time, never at module init
 import { useDebateStore } from '../store';
@@ -156,7 +157,7 @@ export function getTaxonomyContext(pov: string): TaxonomyContext {
   const povFile = hasCampField(state, pov) ? campFile(state, pov) : null;
   const povNodes: PovNode[] = povFile?.nodes ?? [];
   const situationNodes: SituationNode[] = state.situations?.nodes ?? [];
-  const policyRegistry = (state.policyRegistry ?? []).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
+  const policyRegistry = listedPolicies(state.policyRegistry).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
 
   return { povNodes, situationNodes, policyRegistry };
 }
@@ -384,7 +385,7 @@ function buildUnfilteredFallback(
       useDebateStore.setState({ debateWarnings: [...s.debateWarnings, 'Taxonomy relevance scoring unavailable'] });
     }
   } catch (e) { getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', message: 'Store not ready during relevance scoring fallback', error: { name: (e as Error).name ?? 'Error', message: String(e), stack: (e as Error).stack } }); }
-  const policyRegistry = (state.policyRegistry ?? []).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
+  const policyRegistry = listedPolicies(state.policyRegistry).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
   // Fallback: first 21 POV nodes + first 10 CC nodes
   return {
     povNodes: allPovNodes.slice(0, 21),

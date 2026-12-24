@@ -96,24 +96,34 @@ export function useRangeToggle<T extends Tickable>(setItems: SetItems<T>) {
   };
 }
 
-export function HarvestGroupHeading<T extends Tickable>({ title, items, setItems, selectAll = true }: {
-  title: string; items: T[]; setItems: SetItems<T>; selectAll?: boolean;   // false where Apply saves nothing for the group
+export function HarvestGroupHeading<T extends Tickable>({ title, items, setItems }: {
+  title: string; items: T[]; setItems: SetItems<T>;
 }) {
   const chosen = items.filter(i => i.checked).length;
   return (
     <div className="harvest-group-heading">
       <h3>{title} ({chosen}/{items.length})</h3>
-      {selectAll && (
-        <button
-          type="button"
-          className="btn btn-sm"
-          aria-label={`Select all in this group: ${title}`}
-          disabled={chosen === items.length}
-          onClick={() => setItems(prev => prev.map(item => ({ ...item, checked: true })))}
-        >
-          Select all in this group
-        </button>
-      )}
+      <button
+        type="button"
+        className="btn btn-sm"
+        aria-label={`Select all in this group: ${title}`}
+        disabled={chosen === items.length}
+        onClick={() => setItems(prev => prev.map(item => ({ ...item, checked: true })))}
+      >
+        Select all in this group
+      </button>
+    </div>
+  );
+}
+
+export const NOT_SAVED_NOTE = 'For information only: Harvest does not save these.';
+
+/** A group Apply never writes: no checkboxes, and it says so. */
+export function ReadOnlyHeading({ title, count }: { title: string; count: number }) {
+  return (
+    <div className="harvest-group-heading">
+      <h3>{title} ({count})</h3>
+      <span className="harvest-info-only">{NOT_SAVED_NOTE}</span>
     </div>
   );
 }

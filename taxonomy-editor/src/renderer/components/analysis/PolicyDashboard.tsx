@@ -16,6 +16,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { campFile, campKeysOf, campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopic } from '../../topic/TopicProvider';
 import { useCampColor } from '../shared/campOptions';
+import { listedPolicies, policyIdResolver, idsMeaning } from '../../utils/policyRegistry';
 
 type PolicySourceIndex = Record<string, PolicySourceReference[]>;
 
@@ -51,6 +52,7 @@ function buildNodeToPolicies(): Map<string, string[]> {
 function computeContradictHotspots(
   edgesFile: EdgesFile | null,
   policies: PolicyRegistryEntry[],
+  resolve: (id: string) => string,
 ): ContradictHotspot[] {
   const contradictCounts = new Map<string, number>();
   if (edgesFile) {
@@ -66,7 +68,7 @@ function computeContradictHotspots(
     for (const edge of contradictEdges) {
       const sourcePolicies = nodeToPolicies.get(edge.source) ?? [];
       const targetPolicies = nodeToPolicies.get(edge.target) ?? [];
-      const allPolicies = [...sourcePolicies, ...targetPolicies];
+      const allPolicies = [...sourcePolicies, ...targetPolicies].map(resolve);
       for (const polId of allPolicies) {
         contradictCounts.set(polId, (contradictCounts.get(polId) ?? 0) + 1);
       }
@@ -102,7 +104,7 @@ export function PolicyDashboard({ section }: PolicyDashboardProps = {}) {
   }, []);
 
   const stats = useMemo(() => {
-    const policies = policyRegistry ?? [];
+    const policies = listedPolicies(policyRegistry);
     const totalCount = policies.length;
 
     // Cross-POV: policies with source_povs spanning more than one POV
@@ -127,7 +129,7 @@ export function PolicyDashboard({ section }: PolicyDashboardProps = {}) {
 
     // Contradiction hotspots: count CONTRADICTS edges per policy
     // (mapping node IDs to their policy_actions to connect edges to policies)
-    const contradictHotspots = computeContradictHotspots(edgesFile, policies);
+    const contradictHotspots = computeContradictHotspots(edgesFile, policies, policyIdResolver(policyRegistry));
 
     return { totalCount, crossPovCount, top10, tagEntries, maxTag, contradictHotspots };
   }, [policyRegistry, edgesFile]);
@@ -135,9 +137,9 @@ export function PolicyDashboard({ section }: PolicyDashboardProps = {}) {
   // Timeline: sort policies by earliest dateIngested from their sources
   const timeline = useMemo(() => {
     if (!policyRegistry || !policySourceIndex) return [];
-    return policyRegistry
+    return listedPolicies(policyRegistry)
       .map((pol) => {
-        const refs = policySourceIndex[pol.id] || [];
+        const refs = idsMeaning(policyRegistry, pol.id).flatMap(id => policySourceIndex[id] || []);
         const dates = refs
           .map((r) => r.dateIngested)
           .filter((d) => d && d.length > 0)

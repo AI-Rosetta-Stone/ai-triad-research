@@ -87,6 +87,11 @@ Copy-Item (Join-Path (Join-Path (Join-Path $RepoRoot 'taxonomy') 'schemas') 'top
 Write-Host '  + RosettaStone/schemas/topic.schema.json'
 Copy-Item (Join-Path (Join-Path (Join-Path $RepoRoot 'taxonomy') 'schemas') 'wording.slots.json') (Join-Path (Join-Path (Join-Path $ModuleDir 'RosettaStone') 'schemas') 'wording.slots.json')
 Write-Host '  + RosettaStone/schemas/wording.slots.json'
+# The pack commands (t/3174) check a topic folder's git settings and its setup file against these, from the module's own folder.
+foreach ($Rel in @('lib/topic/pack-git-policy.json', 'taxonomy/schemas/setup-flow.schema.json')) {
+    Copy-Item (Join-Path $RepoRoot $Rel) (Join-Path (Join-Path (Join-Path $ModuleDir 'RosettaStone') 'schemas') (Split-Path -Leaf $Rel))
+    Write-Host "  + RosettaStone/schemas/$(Split-Path -Leaf $Rel)"
+}
 
 # The topic manifest reader resolves these two files from the module root in a package (RepoRoot = the module root there).
 # json-canonical.mjs and its format registry: every Write-PovTaxonomyFile caller needs them in a package (t/2075#27).

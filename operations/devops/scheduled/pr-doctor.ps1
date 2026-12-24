@@ -6,6 +6,8 @@
 # THE DEFAULT IS A DRY RUN: with no switch the sweep only logs what it WOULD do (pr-doctor-sweep.mjs's own default). Going live is a CHANGE OF THE TASK
 # COMMAND LINE, made by the DevOps Lead on the TL's go, one class at a time:  -SendPings  (the ping classes, which include approved-green-not-queued: the doctor never enqueues, t/1611)  and/or  -ActClasses rerun (the only acting class; an old -ActClasses enqueue is ignored with a WARN).
 # -InitLedger is for the very first run only (a missing ledger is otherwise untrusted: the sweep acts on nothing and pings).
+# -ChaseStalled (t/2999, OFF by default) passes --chase-stalled: late-review chases and the daily stalled list. It sends only together with -SendPings, and
+# adding it to the task command line needs its own go (DevOps Lead t/2999#59).
 # TOKENS (Security t/1495#5 (1)): the sweep's reads and comments use the REVIEWER-APP token. This wrapper mints it with Invoke-AsAgentApp (the token lives only
 # for the node run and is revoked after), hands it to node as $env:PR_DOCTOR_APP_TOKEN, and CLEARS GH_TOKEN inside the block, so the user's gh (the only thing
 # allowed to rerun a check) never carries the App token. If the App token cannot be minted the sweep falls back to the user's gh
@@ -30,6 +32,7 @@ param(
     [string]$ActClasses = '',
     [string]$DailyCap = '',
     [switch]$InitLedger,
+    [switch]$ChaseStalled,
     [switch]$NoAppToken,
     [switch]$ForceToolsClone,   # t/2386: use the lean tools clone even with an explicit -Repo (the Pester test of the clone path; the task passes neither)
     [string]$StageTimeoutArg = '',   # t/2932: tests only; empty keeps the built-in git stage limit
@@ -442,9 +445,12 @@ function Get-LastGoodCheckout {
     try { $locks = @(Get-WorktreeLocks $Dir) } catch { & $refuse ('its lock files cannot be checked (' + $_.Exception.Message.Split([char]10)[0] + ')') }
     if ($locks.Count) { & $refuse ('damaged: a lock file is present, so a writer may be active or a checkout half applied ({0})' -f (($locks | Select-Object -First 3) -join ' | ')) }
     $h = Invoke-GitBounded -Dir $Dir -GitArgs @('rev-parse', 'HEAD') -Stage 'fallback rev-parse'
+    # t/2871: a check that ran out of time says nothing about the copy, so it is refused as unchecked, never as damaged.
+    if ($h.TimedOut) { & $refuse ('it could not be checked: rev-parse HEAD did not finish in the time left (exit {0})' -f $h.Code) }
     if ($h.Code -ne 0) { & $refuse ('damaged: rev-parse HEAD failed (exit {0})' -f $h.Code) }
     if ([string](@($h.Out) | Select-Object -First 1) -cne $head) { & $refuse ('its HEAD is not the recorded commit {0}' -f $head.Substring(0, 9)) }
     $st = Invoke-GitBounded -Dir $Dir -GitArgs @('status', '--porcelain', '--untracked-files=normal') -Stage 'fallback status'
+    if ($st.TimedOut) { & $refuse ('it could not be checked: git status did not finish in the time left (exit {0})' -f $st.Code) }
     if ($st.Code -ne 0) { & $refuse ('damaged: git status failed (exit {0})' -f $st.Code) }
     $dirty = @(@($st.Out) | Where-Object { $_ })
     if ($dirty.Count) { & $refuse ('damaged: {0} file(s) differ from {1} or are untracked ({2})' -f $dirty.Count, $head.Substring(0, 9), (($dirty | Select-Object -First 3) -join ' | ')) }
@@ -515,9 +521,11 @@ try {
         @($wa.Out) | ForEach-Object { Log "worktree: $_" }
         Assert-NotTimedOut $wa 'git worktree add'
     }
-    # t/2932: while a record exists, 45 s of the pre-node budget are held back from the fetch so the fallback checks still fit.
+    # t/2932: while a record exists, part of the pre-node budget is held back from the fetch so the fallback checks still fit.
+    # t/2871: 75 s, not 45: on 12-24 07:10 EST a loaded PC spent 25.6 s on the fallback rev-parse and left git status 3 s. At most 36% of the budget, so it is 75 s of the real 210 s and a test budget stays usable. This lowers the pre-node deadline while the fetch runs (135 s of 210); it is not the fetch timeout: each git stage is still capped at 120 s, less what earlier stages used.
     $budget = $script:PreNodeBudgetSeconds
-    if (Test-Path -LiteralPath $LastGoodPath) { $script:PreNodeBudgetSeconds = [Math]::Max(1, $budget - 45) }
+    if (Test-Path -LiteralPath $LastGoodPath) { $script:PreNodeBudgetSeconds = [Math]::Max(1, $budget - [Math]::Min(75, [Math]::Floor($budget * 0.36))) }
+    if ($script:PreNodeBudgetSeconds -ne $budget) { Log ('fetch budget: {0} s of the {1} s pre-node budget; the rest is held back for the fallback checks' -f $script:PreNodeBudgetSeconds, $budget) }
     try { $fetched = Get-DoctorFetchOutcome $wt } finally { $script:PreNodeBudgetSeconds = $budget }
     $updateFailure = ''
     if ($fetched.Ok) {
@@ -543,6 +551,7 @@ try {
     if ($SendPings) { $nodeArgs += '--send-pings' }
     if ($ActClasses) { $nodeArgs += "--act-classes=$ActClasses" }
     if ($InitLedger) { $nodeArgs += '--init-ledger' }
+    if ($ChaseStalled) { $nodeArgs += '--chase-stalled' }
     if ($null -ne $script:DailyCapValue) { $nodeArgs += "--max-actions-per-day=$($script:DailyCapValue)" }
     # t/1753: node runs under a HARD cap that kills its whole process tree. Its own run budget (15 min, #6487) is the normal end; this is the backstop for a stall that budget cannot see.
     $runNode = {

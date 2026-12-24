@@ -1,0 +1,19 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3191: what runs a setup command: psRunner.ts (t/3192), or the development stand-in.
+
+import type { TopicCommandRequest, TopicFlowRead, TopicPlanOutcome, TopicProgressEvent, TopicStepResult } from '../../shared/topicSetupContract.js';
+
+export interface TopicSetupRunner {
+  plan(request: TopicCommandRequest): Promise<TopicPlanOutcome>;
+  run(request: TopicCommandRequest, onProgress: (event: TopicProgressEvent) => void, cancel: AbortSignal): Promise<TopicStepResult>;
+  readFlow(): Promise<TopicFlowRead>;
+}
+
+export function internalFailure(request: TopicCommandRequest, problem: string): TopicStepResult {
+  return {
+    command: request.command, status: 'Failed', calls: 0, costUsd: 0, done: [], remaining: [],
+    error: { code: 'Internal', goal: 'Set up a new topic', problem, location: 'topicSetup', nextSteps: ['Restart the app and try again.'] },
+  };
+}

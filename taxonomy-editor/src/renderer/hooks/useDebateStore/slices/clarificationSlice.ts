@@ -42,6 +42,7 @@ import aiModelsRegistry from '../../../../../../ai-models.json';
 import { loadProvisionalWeights, effectiveRoundCap, maxTurnCeiling } from '@lib/debate/phaseTransitions';
 import type { PhaseTransitionConfig } from '@lib/debate/types';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
+import { listedPolicies } from '../../../utils/policyRegistry';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { stopLineOr } from '../shared/structuredStop';
 import { isLineageDataLoaded } from '../../../data/lineageCategories';
@@ -54,7 +55,7 @@ import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { runNarrativeVoicing, recordNarrativeCheck, finalizeNarrativeReference } from '../shared/narrativeVoicing';
 import { narrativeBlockForDebater } from '@lib/debate/narrativeVoicing';
-import { buildLineageContext, getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getAllKnownNodeIds, getSelectableNodeIds } from '../shared/taxonomyContext';
+import { buildLineageContext, getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getAllKnownNodeIds, getSelectableNodeIds, getAllPolicyIds } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN } from '../shared/argumentNetwork';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 import { assertOpeningStatementLongEnough, baselineCritiqueOf, baselineScoreOf, buildTopicScopeFromJson, checkClarificationGuards, clarificationsFromTranscript, documentActivePovers, documentNodesFor, guardWithLease, hasDocumentClaims, isDeliveredOpening, isTerminatedPhase, lineageStatusMessage, lineageTraditions, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, priorStatementsBlock, refinementOutcome, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt, stageModelOverrides, deliveredOpeningsOf, assessAdaptiveRound, type AdaptiveIterResult } from './clarificationSliceHelpers.js';
@@ -536,7 +537,7 @@ export function documentTaxonomySample() {   // exported for its pin (t/2764)
   const taxonomySample = buildTaxonomySample({
     camps: Object.fromEntries(campKeysOf(taxStore).map(k => [k, { nodes: (campFile(taxStore, k)?.nodes ?? []) as unknown as PovNode[] }])),
     situations: { nodes: (taxStore.situations?.nodes ?? []) as SituationNode[] },
-    policyRegistry: (taxStore.policyRegistry ?? []).map((p: { id: string; action: string }) => ({ id: p.id, action: p.action })),
+    policyRegistry: listedPolicies(taxStore.policyRegistry).map((p: { id: string; action: string }) => ({ id: p.id, action: p.action })),
   });
   return taxonomySample;
 }
@@ -709,7 +710,7 @@ async function deliverOpeningResult(
   priorStatements: { speaker: string; statement: string }[],
 ): Promise<{ statement: string }> {
   const knownNodeIds = getAllKnownNodeIds();
-  const { statement, taxonomyRefs, meta } = assembleOpeningPipelineResult(pipelineResult, knownNodeIds);
+  const { statement, taxonomyRefs, meta } = assembleOpeningPipelineResult(pipelineResult, knownNodeIds, getAllPolicyIds());
   assertOpeningStatementLongEnough(statement);
   recordNarrativeCheck(get, set, poverId as any, pipelineResult.draft as unknown as Record<string, unknown>);
   meta.policy_refs = enrichPolicyRefs(meta.policy_refs, pipelineResult.draft as unknown as Record<string, unknown>);

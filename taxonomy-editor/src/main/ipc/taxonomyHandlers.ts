@@ -31,6 +31,7 @@ import {
   getNodeSources,
   getSourcesDir,
   readPolicyRegistry,
+  dataFiles,
   acquirePolicyRegistryLock,
   releasePolicyRegistryLock,
   writePolicyRegistryRaw,
@@ -45,6 +46,7 @@ import {
   getDataRootPath,
   getServedTaxonomyDir,
 } from '../fileIO.js';
+import { isRetiredPolicy } from '../../../../lib/policy/mergedPolicies.js';
 import { parsePovTagProposals, applyProposalDecision, type ProposalDecision, type ProposalStatus } from '../../../../lib/schema/povTagProposals.js';
 import { ActionableError, errorMessage } from '../../../../lib/debate/errors.js';
 import { findSituationBdiViolations, validateBdiFields, type SituationNode } from '../../../../lib/debate/taxonomyTypes.js';
@@ -234,7 +236,7 @@ function guardSituationsBdiSave(ctx: TopicContext, newNodes: unknown[]): void {
   const oldNodes = (diff.status === 'ok' ? diff.nodes : []) as SituationNode[];
   const baseline = Object.fromEntries(oldNodes.map(n => [n.id, interpretationsKey(n.interpretations)]));
   const changed = changedSituations(newNodes as SituationNode[], baseline);
-  const violations = findSituationBdiViolations(changed);
+  const violations = findSituationBdiViolations(changed, ctx.campKeys);
   if (violations.length === 0) return;
 
   const byId = new Map((newNodes as SituationNode[]).map(n => [n.id, n]));
@@ -276,6 +278,18 @@ function warnOnLabelDedup(injectionManifest: Record<string, unknown> | undefined
     message: `fetch-relevant-nodes: ${labelDedup.length} label-duplicate node(s) skipped (t/4369)`,
     data: { labelDedup },
   });
+}
+
+/** The `.json` entries of one dictionary folder. A malformed file is skipped; a refused link throws, it is not malformed. */
+function readDictionaryEntries(dir: string, names: string[]): unknown[] {
+  const entries: unknown[] = [];
+  for (const name of names.filter(n => n.endsWith('.json'))) {
+    const text = dataFiles.read(path.join(dir, name)).toString('utf-8');
+    try {
+      entries.push(JSON.parse(text));
+    } catch { /* telemetry — silent by design;  skip malformed */ }
+  }
+  return entries;
 }
 
 export function registerTaxonomyHandlers(ctx: TopicContext): void {
@@ -446,14 +460,14 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
       // (dir-missing vs empty-listing) + the RESOLVED data root, so "which root did getDataRootPath()
       // resolve to?" is answerable (the suspected Electron root cause — env not inherited at GUI launch).
       const standardized: unknown[] = [];
-      if (!fs.existsSync(stdDir)) {
+      if (!dataFiles.exists(stdDir)) {
         getGlobalRecorder()?.record({
           type: 'system.error', component: 'ipc-handlers', level: 'warn',
           message: 'load-dictionary: standardized dir missing — returning empty (t/3290)',
           data: { dir: stdDir, cause: 'dir-missing', dataRoot: getDataRootPath() },
         });
       } else {
-        const stdJson = fs.readdirSync(stdDir).filter(f => f.endsWith('.json'));
+        const stdJson = (dataFiles.list(stdDir) ?? []).filter(f => f.endsWith('.json'));
         if (stdJson.length === 0) {
           getGlobalRecorder()?.record({
             type: 'system.error', component: 'ipc-handlers', level: 'warn',
@@ -461,26 +475,18 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
             data: { dir: stdDir, cause: 'empty-listing' },
           });
         }
-        for (const f of stdJson) {
-          try {
-            standardized.push(JSON.parse(fs.readFileSync(path.join(stdDir, f), 'utf-8')));
-          } catch { /* telemetry — silent by design;  skip malformed */ }
-        }
+        standardized.push(...readDictionaryEntries(stdDir, stdJson));
       }
 
       const colloquial: unknown[] = [];
-      if (!fs.existsSync(colDir)) {
+      if (!dataFiles.exists(colDir)) {
         getGlobalRecorder()?.record({
           type: 'system.error', component: 'ipc-handlers', level: 'warn',
           message: 'load-dictionary: colloquial dir missing — returning empty (t/3290)',
           data: { dir: colDir, cause: 'dir-missing', dataRoot: getDataRootPath() },
         });
       } else {
-        for (const f of fs.readdirSync(colDir).filter(f => f.endsWith('.json'))) {
-          try {
-            colloquial.push(JSON.parse(fs.readFileSync(path.join(colDir, f), 'utf-8')));
-          } catch { /* telemetry — silent by design;  skip malformed */ }
-        }
+        colloquial.push(...readDictionaryEntries(colDir, dataFiles.list(colDir) ?? []));
       }
 
       return { standardized, colloquial, lintViolations: [] };
@@ -804,8 +810,9 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
     const povNodes = (povFile?.nodes ?? []).filter(n => !n.superseded_by);
     const sitFile = readTaxonomyFileFor(ctx, 'situations') as { nodes?: SelectRelevantTaxonomyInput['situationNodes'] };
     const situationNodes = (sitFile?.nodes ?? []).filter(n => !n.superseded_by);
-    const policyRaw = readPolicyRegistry() as { policies?: { id: string; action: string; source_povs?: string[] }[] } | null;
-    const policyRegistry = (policyRaw?.policies ?? []).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
+    const policyRaw = readPolicyRegistry() as { policies?: { id: string; action: string; source_povs?: string[]; status?: string }[] } | null;
+    // t/3252: a merged or retired policy is not offered as a new selection candidate.
+    const policyRegistry = (policyRaw?.policies ?? []).filter(p => !isRetiredPolicy(p)).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
     const lineageRaw = readLineageCategories() as { mapping?: Record<string, { l2: string }> } | null;
     const lineageMapping = lineageRaw?.mapping;
     // t/3977: resolvePoverInfo returns the tag soul WHOLE when a POV tag is selected (it replaces

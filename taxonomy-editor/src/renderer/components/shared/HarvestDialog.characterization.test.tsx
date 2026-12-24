@@ -19,7 +19,6 @@ const h = vi.hoisted(() => ({
   debateState: { activeDebate: null as unknown, debateModel: '' },
   tax: {} as Record<string, unknown>,
   flags: {} as Record<string, boolean>,
-  regen: vi.fn(),
   ext: {
     conflicts: vi.fn(), steelmans: vi.fn(), refs: vi.fn(), verdicts: vi.fn(), concepts: vi.fn(),
   },
@@ -41,7 +40,6 @@ vi.mock('../../hooks/useFeatureFlags', () => ({
   useFeatureFlagStore: { getState: () => ({ flags: h.flags }) },
 }));
 vi.mock('../taxonomy/QbafOverlay', () => ({ QbafClaimBadge: () => null }));
-vi.mock('../../utils/regeneratePlainDescription', () => ({ triggerPovNodeRegeneration: h.regen }));
 vi.mock('../../utils/harvestUtils', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   extractConflictCandidates: h.ext.conflicts,
@@ -94,7 +92,7 @@ function extract(o: { conflicts?: unknown[]; steelmans?: unknown[]; verdicts?: u
 }
 const mount = (props: Record<string, unknown> = {}) => renderWithTopic(<HarvestDialog onClose={onClose} {...props} />);
 const selectAll = () => screen.queryAllByRole('button', { name: /^Select all in this group/ }).forEach(b => fireEvent.click(b));
-/** Ticks every row: the two groups Apply never saves have no Select all. */
+/** Ticks every row there is a checkbox for. */
 const tickRows = () => (screen.queryAllByRole('checkbox') as HTMLInputElement[]).forEach(b => { if (!b.checked) fireEvent.click(b); });
 /** Everything opens unticked (t/3152). This chooses it all, except the items a test marks `checked: false`. */
 const mountDebate = (o: Parameters<typeof extract>[0] = {}, debate: Record<string, unknown> = {}) => {
@@ -115,7 +113,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
     resetTax();
     h.debateState.activeDebate = null; h.debateState.debateModel = '';
     h.flags = {};
-    h.record.mockReset(); h.regen.mockReset(); onClose.mockReset();
+    h.record.mockReset(); onClose.mockReset();
     for (const f of Object.values(h.ext)) f.mockReset().mockReturnValue([]);
     for (const f of Object.values(api)) f.mockReset();
     api.generateText.mockResolvedValue({ text: '' });
@@ -265,7 +263,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
         expect(screen.getByRole('button', { name: 'Select all in this group: Conflicts' })).toBeDisabled();
       });
 
-      it('offers no Select all on the two groups Apply never saves, and says "1 item"', () => {
+      it('offers no Select all on a group Harvest does not save, and says "1 item"', () => {
         setDebate({ transcript: [{ type: 'concluding', metadata: { synthesis: { taxonomy_proposals: [{ label: 'P' }] } } }] });
         extract({ verdicts: [verdict('v1')] });
         mount();
@@ -300,7 +298,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
         withHistory('skp-nonarray', 'oops');
         mountDebate();
         tickRows();
-        expect(headings()).toEqual(['Concession-Driven Updates (3/3)']);
+        expect(headings()).toEqual(['Concession-Driven Updates (3)']);
         const html = document.body.textContent!;
         expect(html).toContain('Label skp-q');
         expect(html).toContain('Label skp-w');
@@ -319,7 +317,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
         expect(screen.getAllByText(/Concession evidence:/)).toHaveLength(3);
         expect(screen.getAllByText('sp → ct').length).toBeGreaterThan(0);
       });
-      it('singular "debate" wording, 150/120 truncation, unchecking keeps the body, and the id order is hc-0.. across POVs', () => {
+      it('singular "debate" wording and 150/120 truncation, shown to read', () => {
         const long = 'x'.repeat(200);
         (h.tax.accelerationist as { nodes: unknown[] }).nodes.push(node('acc-c', 'Acc concession', { description: long, concession_history: [hist('full', 'd1', 'belief', { text: long }), hist('full', 'd2'), hist('full', 'd2')] }));
         mountDebate();
@@ -330,9 +328,8 @@ describe('HarvestDialog characterization (t/1587)', () => {
         expect(nodeDesc).not.toContain('x'.repeat(151));
         const text = document.querySelector('.harvest-concession-text')!.textContent!;
         expect(text).toBe(`"${'x'.repeat(120)}..."`);
-        fireEvent.click(screen.getAllByRole('checkbox')[0]);
-        expect(document.querySelector('.harvest-item-body')).not.toBeNull();
-        expect(headings()).toEqual(['Concession-Driven Updates (0/1)']);
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(headings()).toEqual(['Concession-Driven Updates (1)']);
       });
       it('a pov file without nodes is skipped; unknown concession types weigh 0 and default BDI is belief', () => {
         h.tax.skeptic = null;
@@ -354,7 +351,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
           ],
         })] });
         tickRows();
-        expect(headings()).toEqual(['New Node Proposals (2/2)', 'Node Modifications (3/3)']);
+        expect(headings()).toEqual(['New Node Proposals (2)', 'Node Modifications (3)']);
         expect(screen.getByText('Prop A')).toBeInTheDocument();
         expect(screen.getByText('(untitled)')).toBeInTheDocument();
         expect(screen.getByText('Acc belief')).toBeInTheDocument();
@@ -373,9 +370,10 @@ describe('HarvestDialog characterization (t/1587)', () => {
         mountDebate({}, { transcript: [concluding({ taxonomy_proposals: 'x', taxonomy_modifications: {} })] });
         expect(screen.getByText(/No harvestable/)).toBeInTheDocument();
       });
-      it('proposals and modifications are not part of the checked-item count except modifications', () => {
+      it('proposals and modifications are not part of the checked-item count', () => {
         mountDebate({ conflicts: [conflict('c1')] }, { transcript: [concluding({ taxonomy_proposals: [{ label: 'P' }], taxonomy_modifications: [{ node_id: 'acc-b-1', modification_type: 'refine_description', suggested_change: 'x' }] })] });
-        expect(applyBtn()).toHaveTextContent('Apply 2 items');
+        expect(applyBtn()).toHaveTextContent(/^Apply 1 item$/);
+        expect(screen.getByRole('status')).toHaveTextContent('1 of 1 chosen');
       });
     });
 
@@ -464,26 +462,21 @@ describe('HarvestDialog characterization (t/1587)', () => {
       expect(headings()).toEqual(['New Concepts (1/2)']);
     });
 
-    it('proposal and modification sections edit and toggle by index', () => {
-      mountDebate({}, { transcript: [{ type: 'concluding', metadata: { synthesis: {
-        taxonomy_proposals: [{ label: 'P1', description: 'd1', pov: 'skeptic', category: 'Beliefs', rationale: 'r1' }, { label: 'P2', description: 'd2', pov: 'safetyist', category: 'Beliefs', rationale: 'r2' }],
-        taxonomy_modifications: [{ node_id: 'acc-b-1', modification_type: 'refine_description', suggested_change: 'chg', rationale: 'mr' }, { node_id: 'skp-b-1', modification_type: 'other_type', suggested_change: 'c2', rationale: 'mr2' }],
-      } } }] });
-      fireEvent.change(screen.getByDisplayValue('P1'), { target: { value: 'P1x' } });
-      fireEvent.change(screen.getByDisplayValue('d2'), { target: { value: 'd2x' } });
-      const sels = document.querySelectorAll('.harvest-proposal-edit select');
-      fireEvent.change(sels[0], { target: { value: 'safetyist' } });
-      fireEvent.change(sels[3], { target: { value: 'Intentions' } });
-      expect(screen.getByDisplayValue('P1x')).toBeInTheDocument();
-      expect(screen.getByDisplayValue('d2x')).toBeInTheDocument();
-      expect((sels[0] as HTMLSelectElement).value).toBe('safetyist');
-      expect((sels[3] as HTMLSelectElement).value).toBe('Intentions');
-      const boxes = screen.getAllByRole('checkbox');
-      fireEvent.click(boxes[0]); // proposal 0 off
-      fireEvent.click(boxes[2]); // modification 0 off
-      expect(headings()).toEqual(['New Node Proposals (1/2)', 'Node Modifications (1/2)']);
-      expect(screen.getByText('other type')).toBeInTheDocument();
-      expect(screen.getByText('mr2')).toBeInTheDocument();
+    it.each([
+      ['New Node Proposals', { taxonomy_proposals: [{ label: 'P1', description: 'd1', pov: 'skeptic', category: 'Beliefs', rationale: 'r1' }] }, 'd1'],
+      ['Node Modifications', { taxonomy_modifications: [{ node_id: 'acc-b-1', modification_type: 'refine_description', suggested_change: 'chg', rationale: 'mr' }] }, 'chg'],
+      ['Node Modifications', { taxonomy_modifications: [{ node_id: 'acc-b-1', modification_type: 'add_nuance', suggested_change: 'more', rationale: 'mr' }] }, 'more'],
+      ['Node Modifications', { taxonomy_modifications: [{ node_id: 'acc-b-1', modification_type: 'recategorize', suggested_change: 'move', rationale: 'mr' }] }, 'move'],
+      ['Node Modifications', { taxonomy_modifications: [{ node_id: 'acc-b-1', modification_type: 'split', suggested_change: 'two', rationale: 'mr' }] }, 'two'],
+    ])('%s is shown to read: no checkbox, no edit field, and it says Harvest does not save it (t/3166)', (heading, synthesis, text) => {
+      mountDebate({}, { transcript: [{ type: 'concluding', metadata: { synthesis } }] });
+      expect(headings()).toEqual([`${heading} (1)`]);
+      expect(document.body.textContent).toContain(text);
+      expect(screen.getByText('For information only: Harvest does not save these.')).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+      expect(applyBtn()).toBeDisabled();
     });
   });
 
@@ -611,7 +604,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
         concepts: [concept('k1', { suggestedLabel: 'Concept lbl', suggestedDescription: 'cd', suggestedPov: 'skeptic', suggestedCategory: 'Beliefs' })],
       }, { transcript: [{ type: 'concluding', metadata: { synthesis: { taxonomy_modifications: [{ node_id: 'acc-b-1', modification_type: 'refine_description', suggested_change: 'New acc text', rationale: 'because' }] } } }] });
       await applyAll();
-      expect(await screen.findByText('Applied 6 items.')).toBeInTheDocument();
+      expect(await screen.findByText('Applied 5 items.')).toBeInTheDocument();
       expect(order).toEqual(['harvestCreateConflict', 'harvestUpdateSteelman', 'harvestAddVerdict', 'harvestAddVerdict', 'harvestQueueConcept']);
       const conf = api.harvestCreateConflict.mock.calls[0][0];
       expect(conf).toMatchObject({
@@ -631,9 +624,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
         label: 'Concept lbl', description: 'cd', suggested_pov: 'skeptic', suggested_category: 'Beliefs',
         source_debate_id: 'debate-12345678-xyz', evidence: 'Concept text k1',
       });
-      const tax = h.tax as { updatePovNode: ReturnType<typeof vi.fn> };
-      expect(tax.updatePovNode).toHaveBeenCalledWith('accelerationist', 'acc-b-1', { description: 'New acc text' }, { source: 'debate_reflection', debateId: 'debate-12345678-xyz', reason: 'because' });
-      expect(h.regen).toHaveBeenCalledWith('accelerationist', 'acc-b-1', 'New acc text', tax.updatePovNode);
+      expect((h.tax as { updatePovNode: ReturnType<typeof vi.fn> }).updatePovNode).not.toHaveBeenCalled(); // a description change is never written (t/3166)
       const manifest = api.harvestSaveManifest.mock.calls[0][0];
       expect(manifest).toMatchObject({ debate_id: 'debate-12345678-xyz', debate_title: 'Pause debate' });
       expect(manifest.items).toEqual([
@@ -642,10 +633,9 @@ describe('HarvestDialog characterization (t/1587)', () => {
         { type: 'verdict', action: 'updated', id: 'existing-slug', status: 'applied' },
         { type: 'verdict', action: 'updated', id: 'conflict-some-conflict-debate-1', status: 'applied' },
         { type: 'concept', action: 'queued', id: 'Concept lbl', status: 'applied' },
-        { type: 'modification', action: 'updated', id: 'acc-b-1', status: 'applied' },
       ]);
       expect(h.record).toHaveBeenCalledWith(expect.objectContaining({ message: 'harvest.start', data: { debate_id: 'debate-12345678-xyz', conflicts: 1, steelmans: 1, debate_refs: 0, verdicts: 2, concepts: 1 } }));
-      expect(h.record).toHaveBeenCalledWith(expect.objectContaining({ message: 'harvest.complete', level: 'info', data: { debate_id: 'debate-12345678-xyz', applied: 6, failed: 0, manifest_items: 6 } }));
+      expect(h.record).toHaveBeenCalledWith(expect.objectContaining({ message: 'harvest.complete', level: 'info', data: { debate_id: 'debate-12345678-xyz', applied: 5, failed: 0, manifest_items: 5 } }));
       fireEvent.click(screen.getByRole('button', { name: 'Done' }));
       expect(onClose).toHaveBeenCalledTimes(1);
     });
@@ -661,7 +651,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
       expect(await screen.findByText(/^Applied 1 items\.$/)).toBeInTheDocument();
     });
 
-    it('API failures are recorded per item and counted as failed; unchecked items count as failed too', async () => {
+    it('API failures are logged per item and counted as failed; the record holds none of them, nor unticked items', async () => {
       api.harvestCreateConflict.mockRejectedValue(new Error('c fail'));
       api.harvestUpdateSteelman.mockRejectedValue(new Error('s fail'));
       api.harvestAddVerdict.mockRejectedValue(new Error('v fail'));
@@ -673,7 +663,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
         concepts: [concept('k1', { suggestedLabel: 'K' }), concept('k2', { suggestedLabel: '', checked: false })],
       });
       await applyAll();
-      await waitFor(() => expect(document.querySelector('.harvest-result-summary')?.textContent ?? document.body.textContent).toBe('Applied 0 items, 7 failed.'));
+      await waitFor(() => expect(document.querySelector('.harvest-result-summary')?.textContent ?? document.body.textContent).toBe('Applied 0 items, 4 failed.'));
       const msgs = h.record.mock.calls.map(c => c[0].message);
       expect(msgs).toEqual(expect.arrayContaining([
         expect.stringMatching(/^Failed to create conflict conflict-l1-l-l-debate-1/),
@@ -682,38 +672,10 @@ describe('HarvestDialog characterization (t/1587)', () => {
         'Failed to queue concept k1',
       ]));
       expect(h.record).toHaveBeenCalledWith(expect.objectContaining({ message: 'harvest.complete', level: 'warn' }));
-      const items = api.harvestSaveManifest.mock.calls[0][0].items;
-      expect(items.map((i: { status: string }) => i.status)).toEqual(Array(7).fill('rejected'));
-      expect(items[1]).toEqual({ type: 'conflict', action: 'created', id: 'c2', status: 'rejected' });
-      expect(items[2]).toEqual({ type: 'steelman', action: 'updated', id: 'saf-b-1', status: 'rejected' });
-      expect(items[6]).toEqual({ type: 'concept', action: 'queued', id: 'k2', status: 'rejected' });
+      expect(api.harvestSaveManifest.mock.calls[0][0].items).toEqual([]); // a failed save is not a rejection (t/3166)
     });
 
-    it('modification: only refine_description with a change is applied; first POV holding the node; unknown node still counts as applied', async () => {
-      mountDebate({}, { transcript: [{ type: 'concluding', metadata: { synthesis: { taxonomy_modifications: [
-        { node_id: 'skp-b-1', modification_type: 'refine_description', suggested_change: 'S new', rationale: 'r' },
-        { node_id: 'ghost', modification_type: 'refine_description', suggested_change: 'G', rationale: 'r' },
-        { node_id: 'acc-b-1', modification_type: 'merge', suggested_change: 'x', rationale: 'r' },
-        { node_id: 'acc-b-1', modification_type: 'refine_description', suggested_change: '', rationale: 'r' },
-      ] } } }] });
-      await applyAll();
-      expect(await screen.findByText('Applied 2 items, 2 failed.')).toBeInTheDocument();
-      const tax = h.tax as { updatePovNode: ReturnType<typeof vi.fn> };
-      expect(tax.updatePovNode).toHaveBeenCalledTimes(1);
-      expect(tax.updatePovNode).toHaveBeenCalledWith('skeptic', 'skp-b-1', { description: 'S new' }, expect.anything());
-      expect(h.regen).toHaveBeenCalledTimes(1);
-      const items = api.harvestSaveManifest.mock.calls[0][0].items;
-      expect(items.map((i: { id: string; status: string }) => `${i.id}:${i.status}`)).toEqual(['skp-b-1:applied', 'ghost:applied', 'acc-b-1:rejected', 'acc-b-1:rejected']);
-    });
 
-    it('a throwing store update records and rejects the modification', async () => {
-      (h.tax as { updatePovNode: ReturnType<typeof vi.fn> }).updatePovNode.mockImplementation(() => { throw new Error('store broke'); });
-      mountDebate({}, { transcript: [{ type: 'concluding', metadata: { synthesis: { taxonomy_modifications: [{ node_id: 'acc-b-1', modification_type: 'refine_description', suggested_change: 'x', rationale: 'r' }] } } }] });
-      await applyAll();
-      expect(await screen.findByText('Applied 0 items, 1 failed.')).toBeInTheDocument();
-      expect(h.record).toHaveBeenCalledWith(expect.objectContaining({ message: 'Failed to apply modification to acc-b-1' }));
-      expect(h.regen).not.toHaveBeenCalled();
-    });
 
     it('conflict slug falls back to the verbatim text when no label was generated (never reached for unchecked)', async () => {
       api.harvestCreateConflict.mockResolvedValue(undefined);
@@ -742,7 +704,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
   });
   // #6755 mutation-gate pins (t/1587): exact failure records and manifest rows, class hooks, row isolation, truncation edges.
   describe('#6755 pins', () => {
-    it('a failed conflict create and a failed steelman update record exact error events and a rejected created-conflict row', async () => {
+    it('a failed conflict create and a failed steelman update record exact error events and no manifest row', async () => {
       const err = new TypeError('c fail');
       api.harvestCreateConflict.mockRejectedValue(err);
       const sErr = new RangeError('s fail');
@@ -761,7 +723,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
         type: 'system.error', component: 'harvest-dialog', level: 'error', message: 'Failed to update steelman for saf-b-1',
         error: { name: 'RangeError', message: String(sErr), stack: sErr.stack },
       });
-      expect(api.harvestSaveManifest.mock.calls[0][0].items[0]).toEqual({ type: 'conflict', action: 'created', id: 'conflict-l1-l-l-debate-1', status: 'rejected' });
+      expect(api.harvestSaveManifest.mock.calls[0][0].items).toEqual([]);
     });
 
     it('a nameless concept-queue rejection records the Error name fallback', async () => {
@@ -787,16 +749,12 @@ describe('HarvestDialog characterization (t/1587)', () => {
       expect(document.querySelector('.harvest-concession-score')!.textContent).toMatch(/^\s*Weighted score: 3\.0 \/ 3 across 3 debates\s*$/);
     });
 
-    it('an item is marked checked only while it is checked (concession row)', () => {
-      const hist = (type: string, debate: string) => ({ concession_type: type, debate_id: debate, bdi_impact: 'belief', text: `t-${type}`, speaker: 'sp', conceded_to: 'ct' });
-      (h.tax.skeptic as { nodes: unknown[] }).nodes.push(node('skp-q', 'Label skp-q', { concession_history: [hist('full', 'd1'), hist('full', 'd2'), hist('full', 'd3')] }));
-      mountDebate();
-        tickRows();
+    it('an item is marked checked only while it is checked', () => {
+      mountDebate({ conflicts: [conflict('c1')] });
       const row = () => document.querySelector('.harvest-section .harvest-item') as HTMLElement;
       expect(row().className).toBe('harvest-item harvest-item-checked');
       fireEvent.click(screen.getAllByRole('checkbox')[0]);
       expect(row().className.trim()).toBe('harvest-item');
-      expect(row().className).not.toContain('harvest-item-checked');
     });
 
     it('a concession text of exactly 120 characters and a node description of exactly 150 are not truncated', () => {

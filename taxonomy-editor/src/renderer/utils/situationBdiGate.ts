@@ -53,8 +53,10 @@ export interface SituationBdiRefusal {
 }
 
 /** Validate the changed situations; null when the save may proceed. */
-export function checkSituationBdi(nodes: SituationNode[], baseline: Record<string, string>): SituationBdiRefusal | null {
-  const violations = findSituationBdiViolations(changedSituations(nodes, baseline));
+export function checkSituationBdi(
+  nodes: SituationNode[], baseline: Record<string, string>, campKeys?: readonly string[], // t/3139: the open topic's camps; absent = the AI three
+): SituationBdiRefusal | null {
+  const violations = findSituationBdiViolations(changedSituations(nodes, baseline), campKeys?.length ? campKeys : undefined);
   if (violations.length === 0) return null;
 
   const byId = new Map(nodes.map(n => [n.id, n]));

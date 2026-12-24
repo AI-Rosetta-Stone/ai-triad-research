@@ -10,7 +10,7 @@
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js'));
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EventEmitter } from 'events';
-import { ipcMain } from 'electron';
+import { app, ipcMain } from 'electron';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 
 const mockSpawn = vi.hoisted(() => vi.fn());
@@ -323,5 +323,32 @@ describe('create-oped-set handler flow (t/1034)', () => {
   it('an invalid payload is refused before anything starts', async () => {
     await expect(handler('create-oped-set')({ sender: makeSender().sender }, { topic: '', params, voices: [] })).rejects.toThrow();
     expect(mockGenerate).not.toHaveBeenCalled();
+  });
+});
+
+describe('create-oped-set from a web link in a packed build without the shim (t/3153)', () => {
+  it('can-read-web-links answers the dialog the same way: no when packed without the shim, yes in a dev build (t/3228)', async () => {
+    const electronApp = app as unknown as { isPackaged?: boolean };
+    expect(await handler('can-read-web-links')({ sender: makeSender().sender })).toBe(true);
+    electronApp.isPackaged = true;
+    try {
+      expect(await handler('can-read-web-links')({ sender: makeSender().sender })).toBe(false);
+    } finally {
+      delete electronApp.isPackaged;
+    }
+  });
+
+  it('says why before fetching anything or starting PowerShell', async () => {
+    const electronApp = app as unknown as { isPackaged?: boolean };
+    electronApp.isPackaged = true;
+    try {
+      const err = await caught(handler('create-oped-set')({ sender: makeSender().sender }, { topic: '', url: 'https://e.x/a', params, voices: ['accelerationist'] }));
+      expect(err.problem).toContain("can't read web links");
+      expect(err.nextSteps[0]).toContain('add it under Document');
+      expect(mockFetchBinary).not.toHaveBeenCalled();
+      expect(mockSpawn).not.toHaveBeenCalled();
+    } finally {
+      delete electronApp.isPackaged;
+    }
   });
 });

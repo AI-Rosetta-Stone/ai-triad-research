@@ -57,7 +57,7 @@ function Compare-OrganizationPositions {
         $orgs += @($o)[0]
     }
 
-    $povs = @('accelerationist','safetyist','skeptic')
+    $povs = (Get-TopicNodePrefixMap).CampKeys   # the active topic's camps (t/3271)
     $rows = foreach ($pov in $povs) {
         $row = [ordered]@{ POV = $pov }
         foreach ($o in $orgs) {

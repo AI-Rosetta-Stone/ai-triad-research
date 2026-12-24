@@ -129,7 +129,7 @@ describe('GET /api/node-source-index/:nodeId answers for the request topic (t/21
     expect(r.status).toBe(200); expect(h.fileIOCalls).toEqual(['nodeSources']);
   });
   it('another topic answers from its own files through its own backend; fileIO is never asked', async () => {
-    const own = backend((p) => (/source_index\.json/.test(p) ? JSON.stringify({ nodes: { 'utl-beliefs-001': [{ source_id: 'doc-1', quote: 'q' }] } }) : null));
+    const own = backend((p) => (/source_index\.json/.test(p) ? JSON.stringify({ nodes: { 'utl-beliefs-001': [{ source_id: 'doc-1', link_source: 'key_point', quote: 'q' }] } }) : null));
     const r = await rigFor(registerEdgesRoutes, '/api/node-source-index/:nodeId', async () => energy, { [energy.id]: own })('/api/node-source-index/utl-beliefs-001');
     expect(r.status).toBe(200);
     expect(JSON.parse(r.text).sources[0].docId).toBe('doc-1');

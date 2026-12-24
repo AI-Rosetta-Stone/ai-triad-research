@@ -13,6 +13,7 @@
 
 import type { PublishedDiagnostics } from './publishedDiagnostics';
 import type { SubmitOptions, SubmitResult } from './submitTypes';
+import type { SourceMarksAnswer } from './sourceMarksTypes';
 import type { TopicPersonasBody as TopicPersonas } from './topicPersonasTypes';
 import type { StopReason, ProviderCallDiagnostics } from '@lib/ai-client/types';
 import type { DynamicModelEntry } from '@lib/ai-client/registry';
@@ -616,6 +617,8 @@ export interface AppAPI {
   getTopicPersonas: (topicId: string) => Promise<TopicPersonas>;
   /** t/3048, desktop only: the topic of the pack at the data root (t/3047). The web reads its topic from the page address. */
   getOpenTopic?: () => Promise<OpenTopicAnswer>;
+  /** t/3155: web only. Absent on the desktop, which draws no hosted mark. */
+  getSourceMarks?: () => Promise<SourceMarksAnswer>;
   // t/3258 (T3): server/main-side taxonomy relevance selection — the debate client stops fetching
   // the corpus to score locally. Both transports run the SAME shared lib (selectRelevantTaxonomy),
   // so the result is parity-identical by construction. Web → REST POST /api/taxonomy/relevant-nodes;
@@ -745,7 +748,15 @@ export interface AppAPI {
   saveOpEdSet: (set: OpEdSet) => Promise<void>;
   deleteOpEdSet: (id: string) => Promise<void>;
   // PR#2 create flow — Electron-only (New-OpEd is PowerShell); web rejects with a desktop-only error.
+  // t/3191: the new-topic setup commands. Electron only; the web build rejects.
+  planTopicCommand: (request: import('../../shared/topicSetupContract.js').TopicCommandRequest) => Promise<import('../../shared/topicSetupContract.js').TopicPlanOutcome>;
+  runTopicCommand: (request: import('../../shared/topicSetupContract.js').TopicCommandRequest) => Promise<import('../../shared/topicSetupContract.js').TopicStepResult>;
+  cancelTopicCommand: (runId: string) => void;
+  readTopicSetupFlow: () => Promise<import('../../shared/topicSetupContract.js').TopicFlowRead>;
+  onTopicCommandProgress: (callback: (message: import('../../shared/topicSetupContract.js').TopicProgressMessage) => void) => () => void;
   createOpEdSet: (payload: CreateOpEdPayload) => Promise<{ set_id: string }>;
+  /** t/3228: can this copy turn a web link into an op-ed source? An installed desktop copy may not; web always can. */
+  canReadWebLinks: () => Promise<boolean>;
   cancelOpEdSet: (setId: string) => void;
   onOpEdProgress: (callback: (event: OpEdProgressEvent) => void) => () => void;
   /** t/2728: publish a durable public share link for an op-ed set. Web-only (the public

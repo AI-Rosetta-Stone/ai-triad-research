@@ -204,3 +204,22 @@ describe('resolveEntrySpeaker (t/2462)', () => {
     expect(resolveSpeaker('system').label).toBe('System');
   });
 });
+
+describe('resolveSpeaker — a topic with camps of its own (t/2749)', () => {
+  const seats = [{ key: 'grower', label: 'Grower', prefix: 'grw', color: 'var(--camp-grw)' }] as unknown as Parameters<typeof resolveSpeaker>[1];
+
+  it("names and colours the topic's own camp, by key or label", () => {
+    for (const name of ['grower', 'Grower']) {
+      expect(resolveSpeaker(name, seats)).toEqual({ id: 'grower', label: 'Grower', color: 'var(--camp-grw)' });
+    }
+  });
+
+  it('gives no AI identity to an AI camp name or alias', () => {
+    for (const name of ['accelerationist', 'prometheus']) expect(resolveSpeaker(name, seats).color).toBeUndefined();
+    expect(resolveSpeaker('prometheus', seats).label).toBe('Prometheus');
+  });
+
+  it('still names the people who are no camp', () => {
+    expect(resolveSpeaker('user', seats).label).toBe('You');
+  });
+});

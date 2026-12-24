@@ -31,4 +31,4 @@ foreach ($_dir in 'Private', 'Public') {
     }
 }
 
-Export-ModuleMember -Function 'Expand-RSTopicPrompt', 'Get-RSCampDocumentPath', 'Invoke-RSProposalApply', 'New-RSTopicContext', 'Read-RSCampRecord', 'Resolve-RSTopicContext', 'Save-RSCampDocument', 'Save-RSProposalFile', 'Set-RSProposalDecision', 'Test-RSTaxonomyDir', 'Test-RSTopicManifest', 'Update-RSTaxEmbeddings', 'Use-RSTopic', 'Write-RSCampRecord'
+Export-ModuleMember -Function 'Add-RSTopicStageCost', 'Expand-RSTopicPrompt', 'Get-RSCampDocumentPath', 'Get-RSTopicFlow', 'Get-RSTopicFolder', 'Get-RSTopicPack', 'Invoke-RSProposalApply', 'Invoke-RSTopicGit', 'Lock-RSTopicStage', 'New-RSTopicContext', 'New-RSTopicError', 'New-RSTopicPack', 'New-RSTopicStepResult', 'Read-RSCampRecord', 'Resolve-RSTopicContext', 'Save-RSCampDocument', 'Save-RSProposalFile', 'Save-RSTopicDraft', 'Set-RSProposalDecision', 'Test-RSTaxonomyDir', 'Test-RSTopicCancel', 'Test-RSTopicManifest', 'Test-RSTopicSecret', 'Unlock-RSTopicStage', 'Update-RSTaxEmbeddings', 'Use-RSTopic', 'Write-RSCampRecord', 'Write-RSTopicProgress', 'Write-RSTopicResult'

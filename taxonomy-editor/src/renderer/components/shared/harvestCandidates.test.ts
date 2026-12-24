@@ -172,9 +172,9 @@ describe('harvestCandidates (t/1587)', () => {
   });
 
   describe('summaries', () => {
-    it('checkedItemCount sums the checked items of the five lists', () => {
-      expect(checkedItemCount({ conflicts: [ck(true), ck(false)], steelmans: [ck(true)], verdicts: [ck(true), ck(true)], concepts: [ck(false)], modifications: [ck(true)] })).toBe(5);
-      expect(checkedItemCount({ conflicts: [], steelmans: [], verdicts: [], concepts: [], modifications: [] })).toBe(0);
+    it('checkedItemCount sums the checked items of the four lists Harvest saves', () => {
+      expect(checkedItemCount({ conflicts: [ck(true), ck(false)], steelmans: [ck(true)], verdicts: [ck(true), ck(true)], concepts: [ck(false)] })).toBe(4);
+      expect(checkedItemCount({ conflicts: [], steelmans: [], verdicts: [], concepts: [] })).toBe(0);
     });
     it('needsGenerationFor: any checked conflict / steelman / concept still missing its text', () => {
       const c = (checked: boolean, generatedLabel?: string) => ({ checked, generatedLabel }) as Any;

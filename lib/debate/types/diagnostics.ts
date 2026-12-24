@@ -9,6 +9,8 @@ import type { StageDiagnostics } from './pipeline.js';
 // ── Diagnostics types ─────────────────────────────────
 
 export interface EntryDiagnostics {
+  /** Which rank the synthesis's policy list used (t/3170); a turn records its own on the injection manifest. */
+  policy_ranking?: import('../policySelect.js').PolicyRankingRecord;
   prompt?: string;
   raw_response?: string;
   model?: string;

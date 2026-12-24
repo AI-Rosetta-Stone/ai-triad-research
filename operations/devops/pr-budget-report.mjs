@@ -31,10 +31,10 @@ import { fileURLToPath } from 'node:url';
 import { addDays, fetchPrsCreated, isDependabotAuthor, readPrFacts, utcDay } from './pr-budget.mjs';
 import { assertLoopback, DEFAULT_DAEMON, makeAppRun } from './pr-budget-notify.mjs';
 import { readStallSources, stallLine } from './stall-summary.mjs';
-import { classifyBranch, closeWindow, isGeneratedPath, ticketTableFacts, trainArea } from './landing-vehicle.mjs';
+import { classifyBranch, closeWindow, trainArea } from './landing-vehicle.mjs';
+import { SMALL_LINES, changedLines, ticketsOf } from './small-train.mjs';
 
-export const SMALL_LINES = 400;     // D-259 (t/3038): a PR under this many changed lines is small; exactly 400 is not
-const FILE_PAGE = 100;              // the search reads this many files per PR
+export { SMALL_LINES, changedLines, ticketsOf };
 export const defaultOutPath = () => path.join(process.env.LOCALAPPDATA ?? path.join(homedir(), '.local', 'share'), 'aitriad', 'pr-budget-report-detail.txt');
 export const WINDOW_DAYS = 7;
 export const LOOKBACK_DAYS = 21; // the creation search (opened today, open trains); merged PRs are searched by merge date
@@ -51,17 +51,6 @@ export function parseArgs(argv) {
   assertLoopback(o.daemon);
   if (o.send && (!o.sender || !o.tl)) throw new Error('--send needs --sender <collaborator id> and --tl <collaborator id>');
   return o;
-}
-
-/** PURE. A PR's tickets: its body's ticket table, else the t/<N> refs in its title and head branch. */
-export function ticketsOf(pr) {
-  const table = ticketTableFacts(pr.body).tickets;
-  if (table.length) return table;
-  const refs = new Set();
-  for (const s of [pr.title, String(pr.headRefName ?? '').replace(/^(?:feat|fix|incident|devops|docs|ci)\/t(\d+)/, 't/$1')]) {
-    for (const m of String(s ?? '').matchAll(/\bt\/(\d+)\b/g)) refs.add(`t/${m[1]}`);
-  }
-  return [...refs].sort();
 }
 
 /** PURE. 'dependabot' | 'automated' | 'incident' | 'train' | 'feature' | 'other'. */
@@ -172,21 +161,6 @@ export function formatLandings(l) {
       `landings per close, ${a.area}: ${a.windows} windows, max ${a.max}, mean ${a.mean.toFixed(1)}`,
       ...a.multi.map((m) => `  ! ${m.label}: ${m.prs.length} landings (${m.prs.map(mark).join(', ')})`),
     ])];
-}
-
-/**
- * PURE. A PR's changed lines without generated files and lockfiles, or null when they cannot be told: no file list, a count that is not
- * an integer, or more files than were read whose read part is still under SMALL_LINES (a cut list at or over it is already not small).
- */
-export function changedLines(pr) {
-  if (!Array.isArray(pr.files)) return null;
-  let total = 0;
-  for (const f of pr.files) {
-    if (!Number.isInteger(f?.additions) || !Number.isInteger(f?.deletions)) return null;
-    if (!isGeneratedPath(f.path)) total += f.additions + f.deletions;
-  }
-  const cut = !Number.isInteger(pr.changedFiles) || pr.changedFiles > pr.files.length || pr.files.length > FILE_PAGE;
-  return cut && total < SMALL_LINES ? null : total;
 }
 
 /** PURE. Over merged, counted PRs: the tickets in small PRs, and how many of them shared their PR. PRs left out (unknown size, or an unreadable body) are named by reason, not guessed. */

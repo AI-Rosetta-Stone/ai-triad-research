@@ -364,6 +364,210 @@
               "minLength": 1,
               "maxLength": 12000,
               "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-edge-cases": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-precedence-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-empty-cell-example": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-bridging-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-label-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-label-style-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-fidelity-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-register-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-proposition-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-attribution-example": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-mechanism-vocabulary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-mechanism-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-key-point-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-claim-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-claim-json": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-temporal-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-node-ids": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-cross-camp-example": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-vocabulary-terms": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-near-miss-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-chunk-system-edge-cases": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-chunk-system-precedence-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-chunk-system-empty-cell-example": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-chunk-system-claim-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-chunk-system-label-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-chunk-system-label-style-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-chunk-system-fidelity-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-chunk-system-proposition-examples": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-chunk-system-mechanism-discriminator": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-chunk-system-node-ids": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-schema-claim-label-example": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-schema-concept-label-example": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-schema-situation-label-example": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-schema-vocabulary-terms": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
             }
           },
           "additionalProperties": false

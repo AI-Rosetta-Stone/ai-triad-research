@@ -7,10 +7,10 @@
 // instead of the server storage backend. Degrades to an empty set when the files are
 // absent or malformed — queries return [] / null rather than crashing (AC #4).
 
-import fs from 'fs';
 import path from 'path';
-import { getDataRootPath, getServedTaxonomyDir } from './fileIO.js';
+import { dataFiles, getDataRootPath, getServedTaxonomyDir } from './fileIO.js';
 import { assertTopicServed, servedTopic } from './servedTopic.js';
+import { isPackPathRefusal } from './packDataFiles.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import type { Pov, PovAlignmentTier, Organization, OrganizationEdge } from '../../../lib/organizations/types.js';
 
@@ -41,8 +41,8 @@ function readOriginJson(file: string): unknown {
   // t/3121: a pack's organizations are in its own taxonomy folder; the AI topic keeps taxonomy/Origin.
   const dir = servedTopic().kind === 'pack' ? getServedTaxonomyDir() : path.join(getDataRootPath(), 'taxonomy', 'Origin');
   const fp = path.join(dir, file);
-  if (!fs.existsSync(fp)) return null;
-  return JSON.parse(fs.readFileSync(fp, 'utf-8'));
+  if (!dataFiles.exists(fp)) return null;
+  return JSON.parse(dataFiles.read(fp).toString('utf-8'));
 }
 
 /** Append `val` to the array bucket at `key`, creating the bucket if absent. */
@@ -100,6 +100,7 @@ function load(): OrgIndexes {
       message: 'Failed to load organizations.json; serving empty set',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
+    if (isPackPathRefusal(err)) throw err; // t/3217: a refused link is shown, never an empty set
     cache = emptyIndexes();
   }
   return cache;

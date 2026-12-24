@@ -208,7 +208,10 @@ function Invoke-BatchSummary {
 
     # -- DRY RUN — print plan and return --------------------------------------
     if ($DryRun) {
+        $state = Get-TopicBudgetState
+        $callPlan = if ($state.Exists) { New-TopicBatchSummaryPlan -Doc $DocsToProcess -Model $Model -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd } else { $null }
         Write-BatchDryRunPlan -DocsToProcess $DocsToProcess -DocsToSkip $DocsToSkip
+        if ($WhatIfPreference -and $state.Exists) { return $callPlan }
         return
     }
 
@@ -224,9 +227,9 @@ function Invoke-BatchSummary {
         Temperature                = $Temperature
         TaxonomyVersion            = $TaxonomyVersion
         TaxonomyJson               = $TaxonomyJson
-        OutputSchema               = Get-Prompt -Name 'pov-summary-schema'
-        SystemPromptTemplate       = Get-Prompt -Name 'pov-summary-system' -AllowUnresolved
-        ChunkSystemPromptTemplate  = Get-Prompt -Name 'pov-summary-chunk-system' -AllowUnresolved
+        OutputSchema               = Get-AITSummaryPrompt -Name 'pov-summary-schema'
+        SystemPromptTemplate       = Get-AITSummaryPrompt -Name 'pov-summary-system'
+        ChunkSystemPromptTemplate  = Get-AITSummaryPrompt -Name 'pov-summary-chunk-system'
         SummariesDir               = $SummariesDir
         Now                        = $Now
     }

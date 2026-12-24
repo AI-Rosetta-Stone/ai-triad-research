@@ -71,10 +71,6 @@
     "max": 20,
     "countOver": 1
   },
-  "src/renderer/components/organizations/OrganizationDetail.tsx": {
-    "max": 23,
-    "countOver": 1
-  },
   "src/renderer/components/organizations/OrganizationsTab.tsx": {
     "max": 18,
     "countOver": 1
@@ -110,14 +106,6 @@
   "src/renderer/components/shared/VocabularyPanel.tsx": {
     "max": 19,
     "countOver": 1
-  },
-  "src/renderer/components/support/SupportCaseForm.tsx": {
-    "max": 22,
-    "countOver": 1
-  },
-  "src/renderer/components/sync/SyncDiagnosticsDialog.tsx": {
-    "max": 22,
-    "countOver": 2
   },
   "src/renderer/components/taxonomy/ArgumentGraph.tsx": {
     "max": 16,

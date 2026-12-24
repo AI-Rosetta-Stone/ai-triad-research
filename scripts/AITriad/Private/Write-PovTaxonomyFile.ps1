@@ -85,11 +85,16 @@ function Write-PovTaxonomyFile {
         [System.IO.File]::WriteAllText($Carrier, $Json, [System.Text.UTF8Encoding]::new($false))
         $Output = & $Node.Source $Script --in $Carrier --out $Path 2>&1
         $Exit = $LASTEXITCODE
+        # Exit 3: not in the registry, which lists the AI corpus. Another topic's own camp files have the same format (t/3271).
+        if ($Exit -eq 3 -and (Test-TopicTaxonomyFilePath -Path $Path)) {
+            $Output = & $Node.Source $Script --in $Carrier --out $Path --topic-file yes 2>&1
+            $Exit = $LASTEXITCODE
+        }
         if ($Exit -ne 0) {
             New-ActionableError -Goal "write $Path in its canonical format" `
                 -Problem "json-canonical.mjs exited $Exit`: $(@($Output) -join ' ')" `
                 -Location 'Write-PovTaxonomyFile' `
-                -NextSteps @('Exit 3 or 4: the file has no pretty2-lf-nl entry in lib/data-formats/file-writers.json; use its own writer or add the entry', 'Exit 5: the data did not serialize to valid JSON', 'The target file was not modified') -Throw
+                -NextSteps @('Exit 3 or 4: the file has no pretty2-lf-nl entry in lib/data-formats/file-writers.json and is not a camp or situations file its topic.json names; use its own writer, correct topic.json, or add the entry', 'Exit 5: the data did not serialize to valid JSON', 'The target file was not modified') -Throw
         }
         # t/3006: the next command re-checks the files instead of trusting a cache up to 30 s old.
         $script:TaxonomyCacheLastCheck = $null

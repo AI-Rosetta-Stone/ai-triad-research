@@ -162,3 +162,25 @@
 .harvest-dialog .dialog-actions {
   flex-wrap: wrap;
 }
+
+/* t/3166: the count and Apply stay in view while the list scrolls. */
+.harvest-dialog .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 0;
+  background: var(--bg-primary);
+  border-top: 1px solid var(--border-color);
+}
+
+/* In the modal the bar reaches the dialog's edges, so no list text shows below or beside it. */
+.dialog.harvest-dialog .dialog-actions {
+  bottom: -24px;
+  margin: 12px -24px -24px;
+  padding: 12px 24px;
+  background: var(--bg-secondary);
+}
+
+.harvest-info-only {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}

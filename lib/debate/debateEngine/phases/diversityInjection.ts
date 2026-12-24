@@ -230,7 +230,7 @@ async function runExtraRound(engine: DebateEngineInternals, round: number, spec:
         envelopeGenerate,
         preCheckGenerate,
       ),
-      assembleResult: (result) => assemblePipelineResult(result, knownIds),
+      assembleResult: (result) => assemblePipelineResult(result, knownIds, undefined, engine.getPolicyIds()),
       callJudge: (p, l) => engine.generateWithModel(p, l, vConfig.judgeModel, JUDGE_TIMEOUT_MS),
       callJudgeFallback: engine.config.model !== vConfig.judgeModel
         ? (p, l) => engine.generateWithModel(p, l, engine.config.model, 20000)

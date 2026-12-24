@@ -216,12 +216,11 @@ export interface CheckableLists {
   steelmans: { checked: boolean }[];
   verdicts: { checked: boolean }[];
   concepts: { checked: boolean }[];
-  modifications: { checked: boolean }[];
 }
 
 /** How many items are checked across the lists the Apply button counts. */
 export function checkedItemCount(l: CheckableLists): number {
-  return [l.conflicts, l.steelmans, l.verdicts, l.concepts, l.modifications]
+  return [l.conflicts, l.steelmans, l.verdicts, l.concepts]
     .reduce((sum, list) => sum + list.filter(i => i.checked).length, 0);
 }
 

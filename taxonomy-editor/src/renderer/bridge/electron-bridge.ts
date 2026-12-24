@@ -476,8 +476,14 @@ export const api: AppAPI = {
   saveOpEdSet: (set) => window.electronAPI.saveOpEdSet(set),
   deleteOpEdSet: (id) => window.electronAPI.deleteOpEdSet(id),
   createOpEdSet: (payload) => window.electronAPI.createOpEdSet(payload),
+  canReadWebLinks: () => window.electronAPI.canReadWebLinks(),
   cancelOpEdSet: (setId) => { window.electronAPI.cancelOpEdSet(setId); },
   onOpEdProgress: (cb) => window.electronAPI.onOpEdProgress(cb),
+  planTopicCommand: (request) => window.electronAPI.planTopicCommand(request),
+  runTopicCommand: (request) => window.electronAPI.runTopicCommand(request),
+  cancelTopicCommand: (runId) => window.electronAPI.cancelTopicCommand(runId),
+  readTopicSetupFlow: () => window.electronAPI.readTopicSetupFlow(),
+  onTopicCommandProgress: (cb) => window.electronAPI.onTopicCommandProgress(cb),
   // t/2728: op-ed public sharing is a hosted-web feature (needs the public server route);
   // desktop has no public URL, so reject with the standard web-only actionable error.
   shareOpEdSet: () => rejectOpEdIpc('share an op-ed', 'shareOpEdSet'),

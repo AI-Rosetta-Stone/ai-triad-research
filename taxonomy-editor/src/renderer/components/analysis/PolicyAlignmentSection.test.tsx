@@ -157,3 +157,18 @@ describe('PolicyAlignmentSection (t/1405)', () => {
     expect(screen.queryByText('Accelerate via pol-001')).toBeNull();
   });
 });
+
+describe('buildSharedPolicies with a merged policy (t/3255)', () => {
+  const registry = [{ id: 'pol-1', action: 'kept' }, { id: 'pol-2', action: 'copy', status: 'merged', merged_into: 'pol-1' }];
+  const node = (id: string, ...ids: string[]) => ({ id, graph_attributes: { policy_actions: ids.map(policy_id => ({ policy_id, framing: 'f' })) } });
+
+  it('counts a reference to the copy under the kept policy', () => {
+    const [shared, ...rest] = buildSharedPolicies({ acc: { nodes: [node('a', 'pol-1')] }, saf: { nodes: [node('b', 'pol-2')] } }, registry);
+    expect(rest).toEqual([]);
+    expect(shared).toMatchObject({ id: 'pol-1', action: 'kept', povs: ['acc', 'saf'] });
+  });
+
+  it('does not call a policy shared because one node names it and its copy', () => {
+    expect(buildSharedPolicies({ acc: { nodes: [node('a', 'pol-1', 'pol-2')] } }, registry)).toEqual([]);
+  });
+});

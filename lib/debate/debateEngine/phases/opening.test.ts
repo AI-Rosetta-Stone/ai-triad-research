@@ -96,6 +96,7 @@ function fakeEngine(transcriptEntries: TranscriptEntry[] = []) {
     recordDiagnostic: vi.fn(),
     summarizeEntry: vi.fn(async () => {}),
     getKnownNodeIds: vi.fn(() => new Set<string>()),
+    getPolicyIds: vi.fn(() => new Set<string>()),
     addEntry: vi.fn((e: Partial<TranscriptEntry>) => {
       const full = { id: `e${transcript.length}`, timestamp: 't', ...e } as TranscriptEntry;
       transcript.push(full);

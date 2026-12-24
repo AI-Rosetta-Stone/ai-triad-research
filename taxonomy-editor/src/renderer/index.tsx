@@ -24,6 +24,7 @@ import { PublicPovView } from './components/PublicPovView';
 import { PublicOpEdView } from './components/PublicOpEdView';
 import { PublicOpEdIndexView } from './components/PublicOpEdIndexView';
 import { PublicInquiryView } from './components/PublicInquiryView';
+import { PublicSourceMarkView } from './components/sourceMark/PublicSourceMarkView';
 import { CommunityDraftView } from './components/communityDraft/CommunityDraftView';
 import { installVitePreloadRecovery } from './lib/vitePreloadRecovery';
 import './BaseReset.css'; // t/4647: global [hidden] reset, loaded before styles.css
@@ -52,7 +53,7 @@ import './components/shared/DialogOverlay.css';
 installVitePreloadRecovery();
 applyThemeToRoot(getStoredTheme()); // t/2604: the error page gets the same saved/OS theme as the full app
 
-const PUBLIC_VIEWS = { pov: <PublicPovView />, opedIndex: <PublicOpEdIndexView />, oped: <PublicOpEdView />, inquiry: <PublicInquiryView />, communityDraft: <CommunityDraftView /> } as const; // t/2177 S2-4: publicViewOf (routing/publicView.ts) is tested
+const PUBLIC_VIEWS = { pov: <PublicPovView />, opedIndex: <PublicOpEdIndexView />, oped: <PublicOpEdView />, inquiry: <PublicInquiryView />, communityDraft: <CommunityDraftView />, sourceMark: <PublicSourceMarkView /> } as const; // t/2177 S2-4: publicViewOf (routing/publicView.ts) is tested
 const kind = publicViewOf(pagePath());
 const publicView = kind ? PUBLIC_VIEWS[kind] : null;
 

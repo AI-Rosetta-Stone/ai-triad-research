@@ -1,0 +1,21 @@
+{
+  "_comment": "Shared cases for a node's source state (t/3206, D-147), run by lib/sourceIndex/nodeSourceLinks.test.ts and by PowerShell's status and pack-check tests. `states`: a node's entries in source_index.json -> state. `indexes`: a parsed source_index.json -> whether it can tell cited from none.",
+  "states": [
+    { "name": "no entry in the index", "links": null, "state": "none" },
+    { "name": "an empty list", "links": [], "state": "none" },
+    { "name": "a key point", "links": [{ "link_source": "key_point" }], "state": "evidenced" },
+    { "name": "a factual claim", "links": [{ "link_source": "factual_claim" }], "state": "evidenced" },
+    { "name": "a citation only", "links": [{ "link_source": "citation" }], "state": "cited" },
+    { "name": "a citation beside a passage", "links": [{ "link_source": "citation" }, { "link_source": "key_point" }], "state": "evidenced" },
+    { "name": "a link kind this build does not know", "links": [{ "link_source": "something_new" }], "state": "cited" },
+    { "name": "a link with no kind", "links": [{}], "state": "cited" }
+  ],
+  "indexes": [
+    { "name": "built before citation links", "index": { "totals": { "byLinkSource": { "key_point": 2, "factual_claim": 1 } } }, "distinguishesCited": false },
+    { "name": "a citation count of 0", "index": { "totals": { "byLinkSource": { "key_point": 2, "factual_claim": 1, "citation": 0 } } }, "distinguishesCited": true },
+    { "name": "a citation count above 0", "index": { "totals": { "byLinkSource": { "citation": 3 } } }, "distinguishesCited": true },
+    { "name": "no totals", "index": { "index": {} }, "distinguishesCited": false },
+    { "name": "no index at all", "index": null, "distinguishesCited": false },
+    { "name": "not an object", "index": "unreadable", "distinguishesCited": false }
+  ]
+}

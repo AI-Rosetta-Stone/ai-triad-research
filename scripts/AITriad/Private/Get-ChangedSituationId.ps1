@@ -52,16 +52,16 @@ function Get-ChangedSituationId {
     $leaf = Split-Path -Leaf   $SituationsPath
 
     # Baseline must be a real commit in a git work tree, else fail safe (-> $null).
-    $null = & git -C $dir rev-parse --verify --quiet "$BaseRef^{commit}" 2>$null
-    if ($LASTEXITCODE -ne 0) {
+    if ((Invoke-AITDataGit -Directory $dir -Arguments @('rev-parse', '--verify', '--quiet', "$BaseRef^{commit}")).ExitCode -ne 0) {
         Write-Verbose "Get-ChangedSituationId: baseline '$BaseRef' does not resolve to a commit in '$dir' — returning null (fail-safe full scan)."
         return $null
     }
 
     # File content at the baseline. A miss (file absent at BaseRef) means every
     # current situation is new — return all current ids.
-    $baseText = & git -C $dir show "${BaseRef}:./$leaf" 2>$null
-    if ($LASTEXITCODE -ne 0) {
+    $shown = Invoke-AITDataGit -Directory $dir -Arguments @('show', "${BaseRef}:./$leaf")
+    $baseText = $shown.Output
+    if ($shown.ExitCode -ne 0) {
         Write-Verbose "Get-ChangedSituationId: '$leaf' absent at '$BaseRef' — treating all current situations as new."
         return @($CurrentNodes | Where-Object { $_.PSObject.Properties['id'] } | ForEach-Object { [string]$_.id })
     }

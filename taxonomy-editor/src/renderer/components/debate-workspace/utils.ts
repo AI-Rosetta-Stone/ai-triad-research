@@ -10,6 +10,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { nodePovFromId } from '@lib/debate/nodeIdUtils';
 import type { TabId } from '../../types/taxonomy';
 import { campColorRef } from '../../topic/campColors';
+import { keptPolicy } from '../../utils/policyRegistry';
 
 // ── Speaker helpers ──────────────────────────────────────
 // Defined in ./speakerHelpers (thin delegates to the shared resolveSpeaker, t/2256).
@@ -25,7 +26,7 @@ export { speakerLabel, speakerColor } from './speakerHelpers';
 export function getPolicyAction(polId: string): string {
   const registry = useTaxonomyStore.getState().policyRegistry;
   if (!registry) return polId;
-  const entry = registry.find(p => p.id === polId);
+  const entry = keptPolicy(registry, polId);
   return entry ? entry.action : polId;
 }
 

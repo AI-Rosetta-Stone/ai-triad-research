@@ -13,6 +13,8 @@ import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/index.js';
 const h = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
   selectCalls: [] as { minPerCategory?: number; maxTotal?: number }[],
+  offered: [] as string[],
+  policies: [] as { id: string; action: string; status?: string }[],
   recorded: [] as unknown[],
   selectResult: { injectionManifest: {} as Record<string, unknown> },
 }));
@@ -30,7 +32,7 @@ vi.mock('../fileIO.js', () => {
     writeConflictFile: stub, createConflictFile: stub, deleteConflictFile: stub,
     readEdgesFile: stub, writeEdgesFile: stub, getTaxonomyDirs: stub,
     getActiveTaxonomyDirName: stub, setActiveTaxonomyDir: stub, buildNodeSourceIndex: stub,
-    buildPolicySourceIndexFor: stub, readPolicyRegistry: (): unknown => ({ policies: [] }),
+    buildPolicySourceIndexFor: stub, readPolicyRegistry: (): unknown => ({ policies: h.policies }),
     readAggregatedCruxes: stub, readLineageCategories: (): unknown => ({ mapping: {} }),
     readLineageEnrichments: stub, loadSyntheticCorpus: stub, loadSyntheticEmbeddings: (): null => null,
     updateSyntheticEmbeddings: stub,
@@ -48,7 +50,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({
 // Mocked so only the handler's label_dedup → WARN routing is under test, not real selection.
 vi.mock('../../../../lib/debate/relevanceSelection.js', () => ({
   assembleNodeEmbeddings: vi.fn(async () => ({ nodeEmbeddings: {} })),
-  selectRelevantTaxonomy: vi.fn(async (args: { params: { minPerCategory?: number; maxTotal?: number } }) => { h.selectCalls.push({ minPerCategory: args.params.minPerCategory, maxTotal: args.params.maxTotal }); return h.selectResult; }),
+  selectRelevantTaxonomy: vi.fn(async (args: { params: { minPerCategory?: number; maxTotal?: number }; policyRegistry?: { id: string }[] }) => { h.offered = (args.policyRegistry ?? []).map((p) => p.id); h.selectCalls.push({ minPerCategory: args.params.minPerCategory, maxTotal: args.params.maxTotal }); return h.selectResult; }),
 }));
 
 // Imported AFTER the mocks so taxonomyHandlers binds the mocked deps.
@@ -82,6 +84,13 @@ describe('fetch-relevant-nodes IPC: pool sizing (t/424)', () => {
     expect(h.selectCalls).toHaveLength(1);
     expect(h.selectCalls[0].minPerCategory).toBeUndefined();
     expect(h.selectCalls[0].maxTotal).toBeUndefined();
+  });
+
+  it('a merged policy is not offered for selection (t/3252)', async () => {
+    h.policies = [{ id: 'pol-001', action: 'a' }, { id: 'pol-002', action: 'b', status: 'merged' }];
+    await fetchRelevantNodes({ pov: 'accelerationist', topic: 't', recentTranscript: 'r' });
+    expect(h.offered).toEqual(['pol-001']);
+    h.policies = [];
   });
 
   it('chat can request the full pool: minPerCategory and maxTotal reach the lib', async () => {
