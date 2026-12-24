@@ -912,10 +912,8 @@ async function resolveRequestUserContext(req: http.IncomingMessage, res: http.Se
   // Resolve session branch for the ALS context (if any).
   // Reads start with the active branch (or undefined → 'main').
   // Writes call ensureSessionBranch() which updates the ALS mid-request.
-  // t/3092: the manager is the default topic's, so only a default-topic request gets its branch.
-  const sessionBranch = await requestSessionBranch(getRequestTopicId(), topicRegistry.defaultId, async () => (githubBackend && sessionManager)
-    ? sessionManager.resolveBranch(principalName || '_local')
-    : undefined);
+  const sessionBranch = await requestSessionBranch(getRequestTopicId(), topicRegistry.defaultId, async () => // t/3092: the manager is the default topic's
+    (githubBackend && sessionManager) ? sessionManager.resolveBranch(principalName || '_local') : undefined);
   const isAnon = !principalName;
   const effectivePrincipal = principalName || '_local';
   const effectiveIdp = idp || '_local';

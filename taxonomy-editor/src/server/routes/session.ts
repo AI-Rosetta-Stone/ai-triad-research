@@ -107,9 +107,10 @@ async function serveEngagementTree(
  *  a signed-in non-admin reads only their own activity (?user=<self>, YourActivityPanel), bound to their derived id.
  *  An anonymous caller derives the '_local' id, which is the owner's, so it never matches. Returns whether the caller
  *  is admin, or null when the request must be refused. */
-function engagementAccess(callerId: string, user: string | undefined, session: string | undefined, subject: string | undefined): boolean | null {
+function engagementAccess(callerId: string, user: string | undefined, session: string | undefined, subject: string | undefined, topic: string | undefined): boolean | null {
   if (isAuthDisabledMode() || isAdmin(callerId)) return true;
-  if (subject !== undefined || session !== undefined) return null;
+  // t/3094: `topic` too: the request's topic gate never saw `?topic=`, so a non-reader must not name a gated topic (D-211).
+  if (subject !== undefined || session !== undefined || topic !== undefined) return null;
   return isOwnSignedInId(user, callerId) ? false : null;
 }
 
@@ -340,10 +341,8 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
 
     // t/593: the request context's storage id (the same id every per-user store uses; a staging persona is itself).
     const currentUserId = getStorageUserId();
-    const admin = engagementAccess(currentUserId, user, session, subject);
+    const admin = engagementAccess(currentUserId, user, session, subject, exclusion.topic);
     if (admin === null) { forbid(res); return; }
-    // t/3094: `?topic=` is not what the request's topic gate checked, so only an admin may name one (D-211: a non-reader must not get a gated topic's figures).
-    if (exclusion.topic !== undefined && !admin) { forbid(res); return; }
     if (subject !== undefined) { await serveSubjectBreakdown(res, from, to, subject, groupBy, user, exclusion); return; }
     await serveEngagementTree(res, from, to, user, session, currentUserId, admin, exclusion, engagementCampSet(await ctx.topic.current()));
   });
