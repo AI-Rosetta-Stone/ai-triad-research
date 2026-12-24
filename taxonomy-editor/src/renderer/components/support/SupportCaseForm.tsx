@@ -279,7 +279,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
       const failed = await uploadPending(id, attachments, uploadedRef.current, setUploadProgress);
       if (failed !== null) {
         setFormState('error');
-        setErrorMsg(`Case created (${id}) but attachment upload failed: ${failed}. Press Retry to upload the rest, or remove that file first.`);
+        setErrorMsg(`Case created (${id}) but attachment upload failed: ${failed}. Press Retry, or remove that file and then press Retry.`);
         return;
       }
     }
@@ -381,15 +381,18 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
                         {a.file.name}
                       </span>
                       <span className="support-form-attachment-size">{formatBytes(a.file.size)}</span>
-                      <button
-                        onClick={() => handleRemoveAttachment(a.id)}
-                        disabled={filesLocked}
-                        className="support-form-attachment-remove-btn"
-                        aria-label={`Remove ${a.file.name}`}
-                        title="Remove"
-                      >
-                        &times;
-                      </button>
+                      {/* t/3260: a sent file is on the case; removing it here would not take it back (Design). */}
+                      {uploadedRef.current.has(a.id) ? <span className="support-form-attachment-size">Sent</span> : (
+                        <button
+                          onClick={() => handleRemoveAttachment(a.id)}
+                          disabled={filesLocked}
+                          className="support-form-attachment-remove-btn"
+                          aria-label={`Remove ${a.file.name}`}
+                          title="Remove"
+                        >
+                          &times;
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>

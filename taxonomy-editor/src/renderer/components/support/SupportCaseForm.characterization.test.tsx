@@ -168,6 +168,10 @@ describe('SupportCaseForm', () => {
     fill();
     await click('Submit Case');
     expect(subject().disabled).toBe(true);
+    // The file already on the case says so and can't be removed; the failed one can.
+    expect(document.body.textContent).toContain('Sent');
+    expect(document.querySelector('[aria-label="Remove a.txt"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Remove b.txt"]')).not.toBeNull();
     await click('Retry');
     expect(createSupportCase).toHaveBeenCalledOnce();
     expect(uploadCaseAttachment.mock.calls.map(c => c[1])).toEqual([a, b, b]);
@@ -181,7 +185,7 @@ describe('SupportCaseForm', () => {
     fill();
     await click('Submit Case');
     expect(document.querySelector('.support-form-error-msg')?.textContent)
-      .toBe('Case created (case-1) but attachment upload failed: a.txt. Press Retry to upload the rest, or remove that file first.');
+      .toBe('Case created (case-1) but attachment upload failed: a.txt. Press Retry, or remove that file and then press Retry.');
     expect(record).toHaveBeenCalledExactlyOnceWith({
       type: 'system.error', component: 'support-case-form', level: 'error', message: 'Failed to upload attachment a.txt',
       error: { name: 'Error', message: 'Error: 413', stack: err.stack },
