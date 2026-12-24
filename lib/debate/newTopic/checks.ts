@@ -249,8 +249,10 @@ export function checkPersona(raw: unknown, input: StepInput<'personas'>, camp: C
   if (!c.result) return c;
   // Only named proponents: the kinds of people in `proponents` are ordinary words a persona may use.
   const body = JSON.stringify(c.result);
-  for (const name of new Set(input.camps.flatMap(x => x.namedProponents).map(n => n.trim()).filter(n => n.length > 2))) {
-    if (new RegExp(`(?<![\\p{L}\\p{N}])${escape(name)}(?![\\p{L}\\p{N}])`, 'iu').test(body)) c.failures.push(`it names "${name}", a listed proponent; a persona names no one`);
+  const listed = input.camps.flatMap(x => [...(x.namedProponents ?? []), ...(x.keyTexts ?? []).map(k => k.author ?? '')]);
+  for (const x of input.camps) if (!x.namedProponents) c.warnings.push(`names were not checked for camp "${x.label}": it has no namedProponents list`);
+  for (const name of new Set(listed.map(n => n.trim()).filter(n => n.length > 2))) {
+    if (new RegExp(`(?<![\\p{L}\\p{N}])${escape(name)}(?![\\p{L}\\p{N}])`, 'iu').test(body)) c.failures.push(`it names "${name}", a listed proponent or key-text author; a persona names no one`);
   }
   return c;
 }

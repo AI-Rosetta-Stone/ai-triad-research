@@ -219,6 +219,19 @@ describe('step 5, personas', () => {
     expect(reply.result).toMatchObject({ pov: 'builders', label: 'Builders' });
   });
 
+  it('refuses the author of a key text', async () => {
+    const withAuthor = [{ ...camps[0], keyTexts: [{ title: 'Tides', author: 'Mara Quill' }] }, camps[1], camps[2]];
+    const reply = await runStep('personas', { ...input, camps: withAuthor }, stub({ ...persona, personality: 'Argues as Mara Quill would.' }).call, 'builders');
+    expect(reply.error!.problem).toContain('Mara Quill');
+  });
+
+  it('warns when a camp lists no names at all, and not when the list is empty', async () => {
+    const { namedProponents: _none, ...bare } = camps[0];
+    const reply = await runStep('personas', { ...input, camps: [bare, { ...camps[1], namedProponents: [] }, camps[2]] }, stub(persona).call, 'builders');
+    expect(reply.ok).toBe(true);
+    expect(reply.warnings).toEqual(['names were not checked for camp "Builders": it has no namedProponents list']);
+  });
+
   it('may use the word for a kind of proponent', async () => {
     const reply = await runStep('personas', input, stub({ ...persona, personality: 'Thinks like engineers do.' }).call, 'builders');
     expect(reply.ok).toBe(true);

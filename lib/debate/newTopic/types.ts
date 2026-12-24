@@ -40,7 +40,10 @@ const campRef = z.looseObject({
   description: text(TOPIC_LIMITS.campDescription),
   proponents: list(200, 20).default([]),
   /** Real people and organisations, kept apart from `proponents` (kinds of them) so a persona can be checked for names. */
-  namedProponents: list(200, 20).default([]),
+  /** Absent is not the same as empty: absent means nobody listed names, and the persona step says so. */
+  namedProponents: list(200, 20).optional(),
+  /** Their authors are real people too. */
+  keyTexts: z.array(z.looseObject({ title: z.string(), author: text(200).optional() })).max(30).optional(),
 });
 export type CampRef = z.infer<typeof campRef>;
 
