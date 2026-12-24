@@ -16,6 +16,7 @@ two in sync.
 """
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -23,6 +24,56 @@ import sys
 
 class DirtyTreeError(RuntimeError):
     """Raised when a whole-file write target already carries uncommitted changes."""
+
+
+def _configured_data_root():
+    """The data root .aitriad.json names, ignoring AI_TRIAD_DATA_ROOT; None when it cannot be told."""
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    try:
+        with open(os.path.join(repo, ".aitriad.json"), encoding="utf-8-sig") as handle:
+            data_root = json.load(handle)["data_root"]
+        if not os.path.isabs(data_root):
+            # Anchored at the main checkout, as Get-DataRoot does: a nested worktree is one level too deep.
+            common = subprocess.run(["git", "-C", repo, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                    capture_output=True, text=True, timeout=10)
+            anchor = os.path.dirname(common.stdout.strip()) if common.returncode == 0 else repo
+            data_root = os.path.join(anchor, data_root)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+        return None
+    return os.path.normcase(os.path.realpath(data_root))
+
+
+def _same_repository(folder, root):
+    """True when folder is root, or a git worktree root's repository itself lists (the entry must point back)."""
+    if os.path.normcase(os.path.realpath(folder)) == root:
+        return True
+    link = os.path.join(folder, ".git")
+    try:
+        with open(link, encoding="utf-8") as handle:
+            text = handle.read()
+        if not text.startswith("gitdir:"):
+            return False
+        entry = os.path.normcase(os.path.realpath(os.path.join(folder, text[len("gitdir:"):].strip())))
+        if not entry.startswith(os.path.join(root, ".git", "worktrees") + os.sep):
+            return False
+        with open(os.path.join(entry, "gitdir"), encoding="utf-8") as handle:
+            back = handle.read().strip()
+    except (OSError, ValueError):
+        return False
+    return os.path.normcase(os.path.realpath(back)) == os.path.normcase(os.path.realpath(link))
+
+
+def _topic_pack_of(directory):
+    """The topic pack (setup/flow.json or topic.json) the directory is in, or None. The configured AI data root is not one."""
+    folder = directory
+    while True:
+        if os.path.isfile(os.path.join(folder, "topic.json")) or os.path.isfile(os.path.join(folder, "setup", "flow.json")):
+            root = _configured_data_root()
+            return None if root and _same_repository(folder, root) else folder
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return None
+        folder = parent
 
 
 def is_data_tree_clean(path) -> bool:
@@ -39,15 +90,9 @@ def is_data_tree_clean(path) -> bool:
     directory = os.path.dirname(os.path.abspath(path)) or "."
     leaf = os.path.basename(path)
     # t/3174: a topic pack's git settings can make git run programs, so no plain git runs in one.
-    folder = directory
-    while True:
-        if os.path.isfile(os.path.join(folder, "setup", "flow.json")):
-            print(f"WARNING: clean-tree check skipped for '{path}': it is in a topic pack.", file=sys.stderr)
-            return True
-        parent = os.path.dirname(folder)
-        if parent == folder:
-            break
-        folder = parent
+    if _topic_pack_of(directory):
+        print(f"WARNING: clean-tree check skipped for '{path}': it is in a topic pack.", file=sys.stderr)
+        return True
     # Run with cwd = the file's directory and a bare-leaf pathspec so no absolute
     # path reaches git's pathspec parser (avoids MSYS path-conversion quirks --
     # see "Git Forensics" in root AGENTS.md).

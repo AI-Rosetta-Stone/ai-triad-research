@@ -254,7 +254,8 @@ function Assert-AITSourcesNotLinked {
     param([Parameter(Mandatory)][string]$Path)
     $Item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
     if (-not $Item -or -not $Item.LinkType) { return }
-    if (-not (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $Path) 'setup' 'flow.json'))) { return }
+    $Parent = Split-Path -Parent $Path
+    if ((RosettaStone\Get-RSTopicFolder -Path $Parent -PlainGitRoot (Get-DataRoot -IgnoreEnvOverride)) -ne $Parent.TrimEnd('\', '/')) { return }
     throw (New-ActionableError -AsErrorRecord -Goal 'Use the topic''s sources folder' -Problem "'$Path' is a link, so documents written to it would land outside the topic." `
         -Location 'Get-SourcesDir' -NextSteps @('Replace the link with a real folder'))
 }

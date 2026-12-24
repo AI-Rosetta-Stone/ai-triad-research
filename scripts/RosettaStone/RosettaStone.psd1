@@ -17,6 +17,7 @@
         'Expand-RSTopicPrompt'
         'Get-RSCampDocumentPath'
         'Get-RSTopicFlow'
+        'Get-RSTopicFolder'
         'Get-RSTopicPack'
         'Invoke-RSProposalApply'
         'Invoke-RSTopicGit'

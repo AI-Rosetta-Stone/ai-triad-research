@@ -278,19 +278,6 @@ function Test-RSPackGit {
     [ordered]@{ Verdict = 'allow'; Reason = ''; Key = ''; Path = ''; Overrides = $Overrides.ToArray() }
 }
 
-function Test-RSTopicFolder {
-    # $true when the folder, or one above it, is a topic pack made here (it has setup/flow.json). The AI topic's data has none.
-    [CmdletBinding()]
-    [OutputType([bool])]
-    param([Parameter(Mandatory)][string]$Path)
-    $Folder = [System.IO.Path]::GetFullPath($Path)
-    while ($Folder) {
-        if ([System.IO.File]::Exists([System.IO.Path]::Combine($Folder, 'setup', 'flow.json'))) { return $true }
-        $Folder = [System.IO.Path]::GetDirectoryName($Folder)
-    }
-    $false
-}
-
 function Get-RSPackLinkedFolder {
     # The first template folder of a pack that is a link, or '' (t/3174: a write through it would land outside the topic).
     [CmdletBinding()]
@@ -330,7 +317,7 @@ function Invoke-RSPackGit {
         # A command to copy is printed only for a key that cannot hold shell syntax.
         $Plain = $Check.Key -cmatch '^[A-Za-z0-9._/-]+$'
         $What, $Fix = switch ($Check.Reason) {
-            'key' { "its git settings hold '$Key', which this platform does not allow.", $(if ($Plain) { "Remove it: git config --file `"$Pack/.git/config`" --unset $Key" } else { "Edit $Pack/.git/config and remove that setting" }) }
+            'key' { "its git settings hold '$Key', which this platform does not allow.", $(if ($Plain) { "Remove it: git config --file '$($Pack.Replace("'", "''"))/.git/config' --unset $Key" } else { "Edit $Pack/.git/config and remove that setting" }) }
             'value' { "its git setting '$Key' has a value that is not allowed.", "Edit $Pack/.git/config and change or remove that setting" }
             'branch_include' { "your git settings hold a branch-conditional include ('$Key').", $(if ($Plain) { "Remove that includeIf from your global or system git config: git config --global --unset $Key" } else { 'Edit your global git config and remove that includeIf' }) }
             'driver_name' { "your git settings name a driver that cannot be switched off ('$Key').", 'Rename or remove that driver in your global or system git config' }

@@ -24,7 +24,9 @@ function Update-RSTaxEmbeddings {
     [OutputType([void])]
     param(
         [psobject]$TopicContext,
-        [switch]$AutoCommit = $true
+        [switch]$AutoCommit = $true,
+        # The data root whose git is run as it is; any other topic folder goes through the pack's policy check (t/3174).
+        [AllowEmptyString()][string]$PlainGitRoot = ''
     )
 
     Set-StrictMode -Version Latest
@@ -107,7 +109,7 @@ function Update-RSTaxEmbeddings {
         $EmbFile  = Join-Path $Fact.TaxonomyDir 'embeddings.json'
         $GitCmd   = Get-Command git -ErrorAction SilentlyContinue
 
-        if ($GitCmd -and $DataRoot -and (Test-RSTopicFolder -Path $DataRoot)) {
+        if ($GitCmd -and $DataRoot -and (Get-RSTopicFolder -Path $DataRoot -PlainGitRoot $PlainGitRoot)) {
             # A topic pack's git runs only through the policy check.
             try { $null = Save-RSPackCommit -Path $DataRoot -Files @([System.IO.Path]::GetRelativePath($DataRoot, $EmbFile).Replace('\', '/')) -Message 'chore(embed): auto-commit embeddings [Update-TaxEmbeddings]' }
             catch { Write-Warning "Update-RSTaxEmbeddings: -AutoCommit skipped. $($_.Exception.Message)" }

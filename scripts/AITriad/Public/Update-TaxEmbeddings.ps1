@@ -66,7 +66,7 @@ function Update-TaxEmbeddings {
             -Location 'Update-TaxEmbeddings' `
             -NextSteps $Steps)
     }
-    RosettaStone\Update-RSTaxEmbeddings -TopicContext $Context @PSBoundParameters 3>&1 | ForEach-Object {
+    RosettaStone\Update-RSTaxEmbeddings -TopicContext $Context -PlainGitRoot (Get-DataRoot -IgnoreEnvOverride) @PSBoundParameters 3>&1 | ForEach-Object {
         if ($_ -is [System.Management.Automation.WarningRecord]) { Write-Warning ($_.Message -replace '^Update-RSTaxEmbeddings:', 'Update-TaxEmbeddings:') }
         else { $_ }
     }

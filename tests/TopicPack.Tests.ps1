@@ -301,3 +301,51 @@ Describe 'the two repositories of a pack (t/3174)' {
         $Message | Should -Not -Match ([char]27)
     }
 }
+
+Describe 'what counts as a topic pack (t/3174)' {
+    It 'is checked without setup/flow.json, in a child process and in the Python guard' {
+        $Pack = script:New-Pack 'no-flow'
+        Copy-Item (Join-Path $script:Repo 'lib' 'topic' '__fixtures__' 'two-pack' 'pack-a' 'topic.json') $Pack.Path
+        Remove-Item (Join-Path $Pack.Path 'setup' 'flow.json')
+        $Program = "$($Pack.Path)/.git/planted.sh".Replace('\', '/')
+        $Mark = (Join-Path $TestDrive 'ran-no-flow').Replace('\', '/')
+        [System.IO.File]::WriteAllText($Program, "#!/bin/sh`necho ran > '$Mark'`n")
+        if (-not $IsWindows) { & chmod +x $Program }
+        Add-Content -LiteralPath (Join-Path $Pack.Path '.git' 'config') -Value "[core]`n`tfsmonitor = $Program"
+        $File = Join-Path $Pack.Path 'README.md'
+        Set-Content $File 'changed'
+        $null = & git -C $Pack.Path status 2>$null
+        $Mark | Should -Exist
+        Remove-Item $Mark
+
+        $Module = Join-Path $script:Repo 'scripts' 'AITriad' 'AITriad.psm1'
+        $env:AI_TRIAD_DATA_ROOT = $Pack.Path
+        & (Get-Process -Id $PID).Path -NoProfile -Command "Import-Module '$Module' -WarningAction SilentlyContinue; & (Get-Module AITriad) { Assert-CleanDataTree -Path '$File' -Force -WarningAction SilentlyContinue }" *> $null
+        $Mark | Should -Not -Exist
+        $Python = Get-Command python, python3 -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($Python) {
+            & $Python.Source -c "import sys; sys.path.insert(0, sys.argv[1]); import data_tree_guard as g; g.is_data_tree_clean(sys.argv[2]) or sys.exit(1)" (Join-Path $script:Repo 'scripts') $File *> $null
+            $LASTEXITCODE | Should -Be 0
+            $Mark | Should -Not -Exist
+        }
+    }
+
+    It 'excepts the configured data root and a worktree it lists, not a folder that only claims to be one' {
+        $Root = Join-Path $TestDrive 'data-root'
+        $null = New-Item -ItemType Directory $Root
+        Set-Content (Join-Path $Root 'topic.json') '{}'
+        $null = & git -C $Root init -q
+        $null = & git -C $Root add -A
+        $null = & git -C $Root commit -qm data
+        $Tree = Join-Path $TestDrive 'data-tree'
+        $null = & git -C $Root worktree add -q $Tree 2>&1
+        $Claim = Join-Path $TestDrive 'claim'
+        $null = New-Item -ItemType Directory $Claim
+        Set-Content (Join-Path $Claim 'topic.json') '{}'
+        Copy-Item (Join-Path $Tree '.git') (Join-Path $Claim '.git')
+        RosettaStone\Get-RSTopicFolder -Path $Root -PlainGitRoot $Root | Should -Be ''
+        RosettaStone\Get-RSTopicFolder -Path $Tree -PlainGitRoot $Root | Should -Be ''
+        RosettaStone\Get-RSTopicFolder -Path $Claim -PlainGitRoot $Root | Should -Be $Claim
+        RosettaStone\Get-RSTopicFolder -Path $Root | Should -Be $Root
+    }
+}

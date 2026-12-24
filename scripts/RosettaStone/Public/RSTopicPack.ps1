@@ -85,6 +85,53 @@ function New-RSTopicPack {
     [pscustomobject]@{ PSTypeName = 'RosettaStone.TopicPack'; Path = $Pack; Name = $Name; Commit = $Commit.Commit; SourcesCommit = $SourcesCommit.Commit; Note = $Commit.Note }
 }
 
+function Get-RSTopicFolder {
+    <#
+    .SYNOPSIS
+        The topic pack a folder is in, or ''. Git in a topic pack runs only through Invoke-RSTopicGit.
+    .DESCRIPTION
+        A topic pack is a folder with setup/flow.json or topic.json. Whoever sends a folder chooses its files, so either one is
+        enough. -PlainGitRoot names the one exception, the configured AI topic data root (and its git worktrees).
+    .PARAMETER Path
+        A folder inside or at the pack.
+    .PARAMETER PlainGitRoot
+        The data root whose git is run as it is.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Path, [AllowEmptyString()][string]$PlainGitRoot = '')
+    Set-StrictMode -Version Latest
+    $Trim = { param($Value) [System.IO.Path]::GetFullPath($Value).TrimEnd('\', '/') }
+    $Plain = if ($PlainGitRoot) { & $Trim $PlainGitRoot } else { '' }
+    $Folder = & $Trim $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+    while ($Folder) {
+        if ([System.IO.File]::Exists([System.IO.Path]::Combine($Folder, 'topic.json')) -or [System.IO.File]::Exists([System.IO.Path]::Combine($Folder, 'setup', 'flow.json'))) {
+            if ($Plain -and (Test-RSSameRepository -Folder $Folder -Root $Plain)) { return '' }
+            return $Folder
+        }
+        $Folder = [System.IO.Path]::GetDirectoryName($Folder)
+    }
+    ''
+}
+
+function Test-RSSameRepository {
+    # $true when Folder is Root, or a git worktree Root's repository itself lists. A .git file alone proves nothing: its author
+    # writes it, so the entry inside Root's .git must point back.
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Root)
+    $Compare = if ($IsWindows) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
+    if ($Folder.Equals($Root, $Compare)) { return $true }
+    $Link = [System.IO.Path]::Combine($Folder, '.git')
+    if (-not [System.IO.File]::Exists($Link)) { return $false }
+    if ([System.IO.File]::ReadAllText($Link) -notmatch '^gitdir:\s*([^\r\n]+)') { return $false }
+    $Entry = [System.IO.Path]::GetFullPath($Matches[1].Trim(), $Folder)
+    $Listed = [System.IO.Path]::Combine($Root, '.git', 'worktrees') + [System.IO.Path]::DirectorySeparatorChar
+    $Back = [System.IO.Path]::Combine($Entry, 'gitdir')
+    $Entry.StartsWith($Listed, $Compare) -and [System.IO.File]::Exists($Back) -and
+        [System.IO.Path]::GetFullPath([System.IO.File]::ReadAllText($Back).Trim()).Equals([System.IO.Path]::GetFullPath($Link), $Compare)
+}
+
 function Invoke-RSTopicGit {
     <#
     .SYNOPSIS

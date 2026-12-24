@@ -13,9 +13,11 @@ function Get-AITTopicRepository {
     $Opened = @(Get-Variable -Scope Script -Name OpenTopicPacks -ValueOnly -ErrorAction SilentlyContinue)
     $Folder = $Full
     while ($Folder) {
-        if (($Opened -contains $Folder) -or [System.IO.File]::Exists([System.IO.Path]::Combine($Folder, 'setup', 'flow.json'))) { break }
+        if ($Opened -contains $Folder) { break }
         $Folder = [System.IO.Path]::GetDirectoryName($Folder)
     }
+    # The files decide, not the session: a child process has opened nothing.
+    if (-not $Folder) { $Folder = RosettaStone\Get-RSTopicFolder -Path $Full -PlainGitRoot (Get-DataRoot -IgnoreEnvOverride) }
     if (-not $Folder) { return $null }
     $Sources = [System.IO.Path]::Combine($Folder, 'sources')
     $Root = $Folder
