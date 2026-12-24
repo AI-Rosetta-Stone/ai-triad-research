@@ -379,3 +379,22 @@ test('t/2986: an unreadable branch still reports could not evaluate, with no lin
   assert.match(r.summary, /could not evaluate \(merge state: bad object\)/);
   assert.equal(lines.length, 1);
 });
+
+test('t/2986: a partial report deletes nothing, even when asked to; a whole one deletes its candidates', () => {
+  const pushes = (deadline) => {
+    const calls = [];
+    let now = 0;
+    const base = stubGit(FOUR, { tick: () => { now += 10; } });
+    const gitFn = (args) => {
+      calls.push(args);
+      if (args[0] === 'cherry') { base(args); return ''; }   // patch-equivalent, so old enough to be a candidate
+      return base(args);
+    };
+    const r = remoteBranchPass({ gitFn, ghFn: () => '', repoSlug: SLUG, fetch: false, clock: () => now, deadline, deleteMerged: true, now: new Date('2027-01-01T00:00:00Z') });
+    return { r, n: calls.filter((a) => a[0] === 'push').length };
+  };
+  const partial = pushes(25);
+  assert.equal(partial.n, 0);
+  assert.match(partial.r.summary, /partial report, nothing deleted/);
+  assert.equal(pushes(null).n, 4);
+});
