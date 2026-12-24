@@ -223,3 +223,30 @@ test('LINT: every job gated on github.event.schedule names a cron its workflow d
   assert.match(hm, /^\s*if:.*github\.event\.schedule == '43 5 \* \* \*'/m, "health-monitor.yml's staging-role-drift gate is the population this lint must see");
   assert.ok(gatedWorkflows >= 1, 'no workflow gates a job on github.event.schedule: the detector found nothing to check');
 });
+
+test("t/2979: real sbom.yml monthly budget stays quiet through 744h plus 15h and alarms after a missed month", () => {
+  const list = JSON.parse(readFileSync(listPath, "utf8")).workflows;
+  const sbom = list.find((w) => w.file === "sbom.yml");
+  assert.ok(sbom, "sbom.yml must remain listed");
+  assert.equal(sbom.maxSilentHours, 792);
+  const now = Date.parse("2027-01-01T00:00:00Z");
+  const monthlyGapPlusThrottle = 744 + 15;
+  assert.equal(
+    scheduledWorkflowVerdict({
+      file: "sbom.yml",
+      runs: [{ conclusion: "success", createdAt: new Date(now - monthlyGapPlusThrottle * 3600000).toISOString() }],
+      maxSilentHours: sbom.maxSilentHours,
+      nowMs: now,
+    }).status,
+    "ok",
+  );
+  assert.equal(
+    scheduledWorkflowVerdict({
+      file: "sbom.yml",
+      runs: [{ conclusion: "success", createdAt: new Date(now - 793 * 3600000).toISOString() }],
+      maxSilentHours: sbom.maxSilentHours,
+      nowMs: now,
+    }).status,
+    "silent",
+  );
+});
