@@ -27,9 +27,9 @@ export function clearSourceMarksCacheForTests(): void { cache.clear(); }
 type NodeFile = { nodes?: Array<{ id?: unknown }> };
 
 async function compute(ctx: ServerCtx, topic: TopicContext): Promise<SourceMarksAnswer> {
-  // The default topic reads through the process-wide backend, as its other pack files do; any other topic through its own.
-  const isDefault = topic.id === ctx.defaultTopicId;
-  const scope: TopicReadScope = { backend: isDefault ? fileIO.getBackend() : (await ctx.topicBackends.get(topic.id)).backend, ctx: topic };
+  // The default topic's backend is the process-wide one; any other topic has its own. Both read through the topic-aware pack readers, by the context's layout.
+  const backend = topic.id === ctx.defaultTopicId ? fileIO.getBackend() : (await ctx.topicBackends.get(topic.id)).backend;
+  const scope: TopicReadScope = { backend, ctx: topic };
   const index = (await readPackFileFor(scope, 'sourceIndex', { ref: BASE_BRANCH_REF }))?.data as { index?: Record<string, unknown> } | undefined;
   if (!indexDistinguishesCited(index)) {
     log.server.warn({ topicId: topic.id, indexPresent: index !== undefined }, 'Source marks: the source index cannot tell a cited node from one with no source, so none are marked (t/3154)');
@@ -38,7 +38,7 @@ async function compute(ctx: ServerCtx, topic: TopicContext): Promise<SourceMarks
   const links = index?.index ?? {};
   const noSourceNodeIds: string[] = [];
   for (const camp of topic.camps) {
-    const file = (isDefault ? await fileIO.readTaxonomyFile(camp.fileStem, { ref: BASE_BRANCH_REF }) : await readTaxonomyFileFor(scope, camp.key, { ref: BASE_BRANCH_REF })) as NodeFile;
+    const file = await readTaxonomyFileFor(scope, camp.key, { ref: BASE_BRANCH_REF }) as NodeFile;
     for (const { id } of file.nodes ?? []) {
       if (typeof id !== 'string') continue;
       // The builder writes every live node as a key, with an empty list when it has no source. A missing key means 'not in the index' (a replaced node, or one added since the build), never 'no source'.

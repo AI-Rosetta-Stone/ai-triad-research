@@ -29,11 +29,13 @@ import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 import { nonAiTopicContext } from './nonAiTopicContext.js';
 
-// t/3154: the default topic reads through fileIO's process-wide backend, so that read is faked here: an index that knows of citations and links nothing, and one camp node.
+// t/3154: the default topic reads through fileIO's process-wide backend, so that backend is faked here: an index that knows of citations, and one camp node with no link.
 vi.mock('../storage/fileIO.js', async (orig) => ({
   ...(await orig<typeof import('../storage/fileIO.js')>()),
-  getBackend: () => ({ readFile: async (p: string) => (p.endsWith('source_index.json') ? JSON.stringify({ totals: { byLinkSource: { citation: 0 } }, index: { 'accelerationist-node': [] } }) : null) }),
-  readTaxonomyFile: async (stem: string) => ({ nodes: [{ id: `${stem}-node` }] }),
+  getBackend: () => ({
+    readFile: async (p: string) => (p.endsWith('source_index.json') ? JSON.stringify({ totals: { byLinkSource: { citation: 0 } }, index: { 'accelerationist-node': [] } })
+      : JSON.stringify({ nodes: p.endsWith('accelerationist.json') ? [{ id: 'accelerationist-node' }] : [] })),
+  }),
 }));
 
 const here = path.dirname(fileURLToPath(import.meta.url));
