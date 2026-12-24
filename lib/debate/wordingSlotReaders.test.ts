@@ -118,6 +118,15 @@ describe('a news report audience the pack has no text for (t/3107)', () => {
   });
 });
 
+describe('claim extraction on another topic without the slots (t/3120)', () => {
+  it('warns that it uses the neutral wording', () => {
+    const fresh = createTopicContext(manifest, { packRoot: PACK });
+    record.mockClear();
+    extraction(fresh);
+    expect(record.mock.calls.map(c => (c[0] as { data: { slot: string } }).data.slot)).toEqual(['domainVocabulary', 'claimAttributionExamples']);
+  });
+});
+
 describe('the steelman vocabulary (t/3102)', () => {
   const text = 'The harbour should be measured before any turbine is placed in it, however long that takes.';
   const vocabWarning = (topic: TopicContext, camp: string): boolean => validateCondensedSteelman(text, text, camp, topic).some(w => w.includes('vocabulary'));

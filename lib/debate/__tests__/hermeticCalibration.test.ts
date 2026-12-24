@@ -26,7 +26,11 @@ function testFiles(dir: string): string[] {
   return out;
 }
 
-function isHermetic(src: string): boolean {
+/** t/3136's proof must not mock the logger: it asserts where the row lands, with the data root redirected to a temporary folder. */
+const REDIRECTS_DATA_ROOT = 'twoPackDataRoot.test.ts';
+
+function isHermetic(src: string, file: string): boolean {
+  if (path.basename(file) === REDIRECTS_DATA_ROOT) return /vi\.stubEnv\('AI_TRIAD_DATA_ROOT'/.test(src);
   if (src.includes('hermeticCalibrationLogger(')) return true;
   const mocksLogger = /vi\.mock\(\s*['"](\.\.?\/)+calibrationLogger\.js['"]/.test(src);
   return mocksLogger
@@ -46,7 +50,7 @@ describe('engine-run tests keep calibration I/O hermetic (t/57)', () => {
 
   it('every engine-run test file mocks calibration I/O', () => {
     const offenders = engineRunFiles
-      .filter(f => !isHermetic(fs.readFileSync(f, 'utf-8')))
+      .filter(f => !isHermetic(fs.readFileSync(f, 'utf-8'), f))
       .map(f => path.relative(DEBATE_DIR, f));
     expect(offenders, 'add the hermeticCalibrationLogger vi.mock (see __tests__/hermeticCalibration.ts)').toEqual([]);
   });

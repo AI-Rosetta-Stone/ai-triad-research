@@ -14,7 +14,8 @@ import { fileURLToPath } from 'url';
 import { createCLIAdapter } from './aiAdapter.js';
 import { selectTopic, resolveSeats, loadSelectedTaxonomy } from './topicSelect.js';
 import { assertExportTopic } from './sessionTopic.js';
-import { resolveRepoRoot, resolveDataRoot, loadSourceContent, fetchUrlContent, loadConflicts, loadVocabulary } from './taxonomyLoader.js';
+import { resolveRunDataRoot } from './runDataRoot.js';
+import { resolveRepoRoot, loadSourceContent, fetchUrlContent, loadConflicts, loadVocabulary } from './taxonomyLoader.js';
 import { DebateEngine } from './debateEngine.js';
 import type { DebateConfig } from './debateEngine.js';
 import { evidenceConfigFields } from './debateEngine/phases/crossRespond.js';
@@ -518,7 +519,8 @@ async function main(): Promise<void> {
 
   // Prepare output paths early so the snapshot callback can write partial files
   const slug = cliOutputSlug(config.slug ?? generateSlug(config.name ?? topic)); // t/2996
-  const dataRoot = resolveDataRoot(repoRoot);
+  // t/3136: another topic's debate and calibration rows go into its own pack.
+  const dataRoot = resolveRunDataRoot(topicSel.ctx, () => repoRoot)!;
   const outputDir = path.resolve(config.outputDir ?? path.join(dataRoot, 'debates'));
   try {
     fs.mkdirSync(outputDir, { recursive: true });

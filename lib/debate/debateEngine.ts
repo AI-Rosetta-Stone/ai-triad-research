@@ -80,7 +80,7 @@ import {
 } from './prompts.js';
 import { extractClaimsPrompt, classifyClaimsPrompt, formatArgumentNetworkContext, formatCommitments, formatEstablishedPoints, updateUnansweredLedger, formatUnansweredClaimsHint, formatSpecifyHint, formatConcessionCandidatesHint, processExtractedClaims, factCheckToBaseStrength, computeClaimTaxonomyAttribution, sampleNodesForEntailment, type RawExtractedClaim } from './argumentNetwork.js';
 import { embedDoctrinalBoundaries, computeDoctrinalAnchoring, checkThresholdAnomalies, type BoundaryEmbeddings, type DoctrinalAnchoringConfig } from './doctrinalAnchoring.js';
-import { extractCalibrationData, appendCalibrationLog, readCalibrationLog, topicRevisionFor } from './calibrationLogger.js';
+import { extractCalibrationData, readCalibrationLog, topicRevisionFor } from './calibrationLogger.js';
 import { DEFAULT_ATTACK_WEIGHTS } from './qbaf.js';
 import { DEFAULT_AI_TIMEOUT_MS } from './constants.js';
 import { liveRelevanceThreshold } from './liveRelevanceThreshold.js';
@@ -91,7 +91,7 @@ import { computeSituationCitations } from './debateEngine/diagnostics.js';
 import { evaluateLookahead, type LookaheadDiagnostics } from './lookaheadGate.js';
 import { runOvergenPipeline, type OvergenDiagnostics } from './overgenPipeline.js';
 import { classifyTopicComplexity, extractTopicStructure } from './topicStructure.js';
-import { resolveRepoRoot, resolveDataRoot, resolveSourcesDir, loadSituationStatements, loadConflicts } from './taxonomyLoader.js';
+import { resolveSourcesDir, loadSituationStatements } from './taxonomyLoader.js';
 import { updateCruxTracker, formatCruxResolutionContext, detectConcessionCascade, transitionCrux, finalizeUndecidedCruxes } from './cruxResolution.js';
 import { persistDebateCruxes, loadRegistry, findRelevantPriorCruxes, formatPriorCruxContext } from './cruxRegistry.js';
 import { findAndEnrichPromotionCandidates, computeWeightAdjustments, weightAdjustmentsToProposals } from './cruxTaxonomyFeedback.js';
@@ -135,6 +135,7 @@ import { computeTaxonomyGapAnalysis } from './taxonomyGapAnalysis.js';
 import { checkClaimExclusionBoundary, checkDraftScopeBoundary, filterByExclusionAbsolute, EXCLUSION_RATIO_THRESHOLD, SCOPE_BOUNDARY_THRESHOLD } from './exclusionGuard.js';
 import { ActionableError } from './errors.js';
 import { seatLabelFor, builtinSoulFor } from './seatInfo.js';
+import { engineRunDataRoot, assertRunDataRoot, runCruxRegistry, runConflicts, appendRunCalibration, tuneFromRun } from './runDataRoot.js';
 import { assertTopicMatchesTaxonomy, type TopicContext } from './debateEngine/engineTopic.js';   // t/2778: the engine's topic, a constructor dependency
 import { isInsularityCritical, selectCrossCampNode, type InsularityInjection } from './schemeStagnation.js';
 import { nodePovFromId } from './nodeIdUtils.js';
@@ -441,6 +442,8 @@ export class DebateEngine {
     this._resolvedSouls = resolvedSouls;
     this._soulProvenance = soulProv;
 
+    assertRunDataRoot(this.topic, this.config.packOnStorage);   // t/3136: before the first AI call
+
     this.initSession();
 
     // Route prompt directives based on model capability (t/331)
@@ -503,10 +506,7 @@ export class DebateEngine {
       // Phase 0.8: Seed prior crux context from registry (t/367)
       if (this.config.embedFn) {
         try {
-          const __engineDir = path.dirname(fileURLToPath(import.meta.url));
-          const repoRoot = resolveRepoRoot(__engineDir);
-          const dataRoot = resolveDataRoot(repoRoot);
-          const registry = loadRegistry(dataRoot);
+          const registry = runCruxRegistry(engineRunDataRoot(this.topic, this.config.packOnStorage));
           if (registry.entries.length > 0) {
             const topicEmbedding = await this.config.embedFn(this.session.topic.final);
             const relevant = findRelevantPriorCruxes(topicEmbedding, registry);
@@ -665,8 +665,7 @@ export class DebateEngine {
       }
 
       const weights = loadProvisionalWeights();
-      const repoRoot = resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
-      const dataRoot = resolveDataRoot(repoRoot), conflicts = loadConflicts(repoRoot);
+      const dataRoot = engineRunDataRoot(this.topic, this.config.packOnStorage), conflicts = runConflicts(this.topic);
       const dataPoint = extractCalibrationData(this.session, 'local', {
         argumentationExitThreshold: weights.thresholds.argumentation_exit,
         relevanceThreshold: liveRelevanceThreshold(weights),
@@ -681,14 +680,13 @@ export class DebateEngine {
       if (this._overgenCoherenceGateMiss) {
         dataPoint.coherence_gate_miss = true;
       }
-      appendCalibrationLog(dataPoint, this.config.calibrationDataRoot ?? dataRoot, topicRevisionFor(this.topic, this.session, this.config.personas));
-      calibrationWritten = true;
+      calibrationWritten = appendRunCalibration(dataPoint, this.config.calibrationDataRoot, dataRoot, topicRevisionFor(this.topic, this.session, this.config.personas));
 
       // Post-debate adaptive threshold write-back
-      this._claimPipeline.runPostDebateCalibration(dataRoot);
+      tuneFromRun(this.topic, dataRoot, root => this._claimPipeline.runPostDebateCalibration(root));
 
       // Persist unresolved cruxes to cross-debate registry (t/367)
-      if (this.config.embedFn && this.session.crux_tracker?.length) {
+      if (dataRoot && this.config.embedFn && this.session.crux_tracker?.length) {
         try {
           const generateFn = (prompt: string) => this.generateWithEvaluator(prompt, 'Crux decontextualization');
           const cruxResult = await persistDebateCruxes(this.session, dataRoot, this.config.embedFn, generateFn);
@@ -771,10 +769,7 @@ export class DebateEngine {
           // 4. Crux weight adjustments (if registry available)
           if (this.config.embedFn && this.session.crux_tracker?.length) {
             try {
-              const __engineDir = path.dirname(fileURLToPath(import.meta.url));
-              const cruxDataRoot = resolveDataRoot(resolveRepoRoot(__engineDir));
-              const registry = loadRegistry(cruxDataRoot);
-              const adjustments = computeWeightAdjustments(registry);
+              const adjustments = computeWeightAdjustments(runCruxRegistry(engineRunDataRoot(this.topic, this.config.packOnStorage)));
               if (adjustments.length > 0) {
                 const currentValues = new Map<string, number>();
                 for (const a of adjustments) {
