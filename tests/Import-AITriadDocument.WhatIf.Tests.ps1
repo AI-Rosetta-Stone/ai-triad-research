@@ -39,6 +39,21 @@ Describe 'Import-AITriadDocument -WhatIf (t/3175)' -Tag 'ingestion','cost' {
         @(Get-ChildItem -LiteralPath $script:Sources -Directory -Force | Where-Object { $_.Name -notmatch '^[._]' }).Count | Should -Be 0
     }
 
+    It 'returns one plan for every inbox file without removing either file' {
+        $inbox = Join-Path $script:Sources '_inbox'
+        foreach ($name in 'one.md', 'two.md') {
+            [System.IO.File]::WriteAllText((Join-Path $inbox $name), "# $name`n`nEvidence.`n", [System.Text.UTF8Encoding]::new($false))
+        }
+        $plans = @(Import-AITriadDocument -Inbox -Model 'gemini-3.6-flash' -WhatIf 6>$null)
+        $plans.Count | Should -Be 2
+        @($plans | ForEach-Object { $_.PSObject.TypeNames } | Where-Object { $_ -eq 'TopicCallPlan' }).Count | Should -Be 2
+        ($plans | Measure-Object -Property Calls -Sum).Sum | Should -Be 4
+        Test-Path -LiteralPath (Join-Path $inbox 'one.md') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $inbox 'two.md') | Should -BeTrue
+        Should -Invoke Get-AIMetadata -ModuleName AITriad -Times 0 -Exactly
+        Should -Invoke Invoke-BatchSummary -ModuleName AITriad -Times 0 -Exactly
+    }
+
     It 'returns a zero-call plan when enrichment and summarisation are skipped' {
         $r = Import-AITriadDocument -File $script:File -Model 'gemini-3.6-flash' -SkipAiMeta -NoSummarize -WhatIf 6>$null
         $r.PSObject.TypeNames | Should -Contain 'TopicCallPlan'

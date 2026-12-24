@@ -151,6 +151,9 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
 
         It '-WhatIf returns the TopicCallPlan contract without spending (t/3175)' {
             New-Doc -Id 'd1' -PovTags 'safetyist'
+            & (Get-Module RosettaStone) { param($P)
+                Update-RSSetupFlow -Path $P -Create -Change { param($f) }
+            } $script:root
             $r = Invoke-BatchSummary -ForceAll -WhatIf 6>$null 3>$null
             $r.PSObject.TypeNames | Should -Contain 'TopicCallPlan'
             $r.Calls | Should -Be 1
@@ -161,6 +164,13 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
             [double]$r.CostUsdHigh | Should -BeGreaterThan ([double]$r.CostUsdLow)
             $r.WithinBudget | Should -BeTrue
             Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 0 -Exactly
+        }
+
+        It 'keeps unpriced models working when the AI topic has no setup flow' {
+            New-Doc -Id 'd1' -PovTags 'safetyist'
+            { Invoke-BatchSummary -ForceAll -Model 'openai-o4-mini' -DryRun 6>$null 3>$null } | Should -Not -Throw
+            Invoke-BatchSummary -ForceAll -Model 'openai-o4-mini' 6>$null 3>$null
+            Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 1 -Exactly
         }
 
         It 'skips docs whose snapshot is missing or empty, and ignores _inbox' {

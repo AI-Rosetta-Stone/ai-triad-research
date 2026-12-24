@@ -33,20 +33,18 @@ function Invoke-BatchParallelSummarySet {
         $Item = $_
         $Params = $using:SharedParams
         # t/1728/t/1774 — the shared capture fn (private) runs inside this runspace
-        # via the module scope. It never throws — it records a failure PSCustomObject
-        # with the inner $_.ScriptStackTrace on error — so one doc's failure cannot
-        # terminate the whole parallel block (which would kill every in-flight doc).
-        # See Invoke-DocSummaryWithCapture. The budget wrapper counts each worker
-        # before it starts and records its actual API-call count afterward (t/3175).
-        $callPlan = & $Mod { param($D, $M) New-TopicBatchSummaryPlan -Doc @($D) -Model $M } $Item $Params['Model']
-        $Result = if ($callPlan.Parts.Count -eq 0) {
-            & $Mod { param($D, $P) Invoke-DocSummaryWithCapture -Doc $D -Params $P } $Item $Params
-        } else {
-            & $Mod { param($Plan, $D, $P)
-                Invoke-TopicBudgetedCall -Plan $Plan -Part $Plan.Parts[0] -Command 'Invoke-BatchSummary' -StageAlreadyLocked -Caller {
-                    Invoke-DocSummaryWithCapture -Doc $D -Params $P
-                }
-            } $callPlan $Item $Params
+        # via the module scope. A topic with setup/flow.json takes the sequential path
+        # in Invoke-BatchDocumentSet, so no pricing or budget write happens here.
+        try {
+            $Result = & $Mod { param($D, $P) Invoke-DocSummaryWithCapture -Doc $D -Params $P } $Item $Params
+        }
+        catch {
+            $Result = [PSCustomObject]@{
+                Success = $false
+                DocId = $Item.DocId
+                Error = $_.Exception.Message
+                ScriptStackTrace = $_.ScriptStackTrace
+            }
         }
         [void]$bag.Add($Result)
     } -ThrottleLimit $MaxConcurrent

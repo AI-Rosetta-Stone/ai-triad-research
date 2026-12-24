@@ -63,11 +63,29 @@ Describe 'Invoke-BatchSummary budget accounting (t/3175)' -Tag 'ingestion','cost
         Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 1 -Exactly
     }
 
+    It 'uses sequential budget checks for a parallel request and records no extra call' {
+        Copy-Item -LiteralPath $script:DocDir -Destination (Join-Path $script:SourcesDir 'd2') -Recurse
+        @{ id = 'd2'; title = 'Doc 2'; pov_tags = @('accelerationist'); summary_status = 'pending' } |
+            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $script:SourcesDir 'd2' 'metadata.json')
+        $plan = & (Get-Module AITriad) { param($D)
+            New-TopicBatchSummaryPlan -Doc @($D) -Model 'gemini-3.6-flash'
+        } (@{ DocId = 'd1'; SnapshotFile = (Join-Path $script:DocDir 'snapshot.md') })
+        & (Get-Module RosettaStone) { param($P, $B)
+            Update-RSSetupFlow -Path $P -Change { param($f) $f['budgetUsd'] = $B }
+        } $script:Root ([double]$plan.CostUsdHigh)
+        { Invoke-BatchSummary -ForceAll -MaxConcurrent 2 -Model 'gemini-3.6-flash' 6>$null } |
+            Should -Throw '1 document(s) failed during batch summarization.'
+        Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 1 -Exactly
+        $stage = (Get-RSTopicFlow -Path $script:Root)['stages']['6']
+        $stage['calls'] | Should -Be 1
+        & (Get-Module RosettaStone) { param($P) Test-RSStageRunning -Path $P -Stage 6 } $script:Root | Should -BeFalse
+    }
+
     It 'stops before the batch call when its high estimate crosses the budget' {
         & (Get-Module RosettaStone) { param($P)
             Update-RSSetupFlow -Path $P -Change { param($f) $f['budgetUsd'] = 0.0000001 }
         } $script:Root
-        { Invoke-BatchSummary -ForceAll -Model 'gemini-3.6-flash' 6>$null } | Should -Throw '*above the*budget*'
+        { Invoke-BatchSummary -ForceAll -Model 'gemini-3.6-flash' 6>$null } | Should -Throw '1 document(s) failed during batch summarization.'
         Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 0 -Exactly
         $stage = (Get-RSTopicFlow -Path $script:Root)['stages']['6']
         $stageCalls = if ($stage) { $stage['calls'] } else { 0 }
@@ -92,7 +110,7 @@ Describe 'Invoke-BatchSummary budget accounting (t/3175)' -Tag 'ingestion','cost
             Update-RSSetupFlow -Path $P -Change { param($f) $f['budgetUsd'] = 0.0000001 }
             Add-RSTopicStageCost -Path $P -Stage 6 -Calls 1 -CostUsd 0.0000001
         } $script:Root
-        { Invoke-BatchSummary -ForceAll -Model 'gemini-3.6-flash' 6>$null } | Should -Throw '*above the*budget*'
+        { Invoke-BatchSummary -ForceAll -Model 'gemini-3.6-flash' 6>$null } | Should -Throw '1 document(s) failed during batch summarization.'
         Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 0 -Exactly
         $stage = (Get-RSTopicFlow -Path $script:Root)['stages']['6']
         $stageCalls = if ($stage) { $stage['calls'] } else { 0 }

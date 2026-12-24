@@ -54,6 +54,19 @@ Describe 'Test-RSTopicSecret (t/3205)' -Tag 'topic','security' {
         $json | Should -Not -Match 'madeUpGeminiKey1234567890|madeUpAnthropicKey1234567890|ghp_abcdefghijklmnopqrstuvwxyz1234'
     }
 
+    It 'scans .key, .ppk and .asc files for private key blocks' {
+        foreach ($extension in 'key', 'ppk', 'asc') {
+            $root = Join-Path $TestDrive "key-$extension"
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            '-----BEGIN PRIVATE KEY-----' | Set-Content -LiteralPath (Join-Path $root "private.$extension")
+            $r = Test-RSTopicSecret -Path $root
+            $r.Passed | Should -BeFalse
+            @($r.Findings).Count | Should -Be 1
+            $r.Findings[0].Path | Should -Be "private.$extension`:1"
+            $r.Findings[0].Code | Should -Be 'private_key'
+        }
+    }
+
     It 'skips .git contents but scans a root dotenv file' {
         $root = Join-Path $TestDrive 'git-excluded'
         New-Item -ItemType Directory -Path (Join-Path $root '.git') -Force | Out-Null

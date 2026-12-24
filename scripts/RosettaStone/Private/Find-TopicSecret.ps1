@@ -62,7 +62,7 @@ function Find-TopicSecret {
     [OutputType([pscustomobject[]])]
     param([Parameter(Mandatory)][string]$Root)
     Set-StrictMode -Version Latest
-    $extensions = @('.json', '.md', '.txt', '.yml', '.yaml', '.ps1', '.psm1', '.psd1', '.js', '.jsx', '.ts', '.tsx', '.cs', '.py', '.xml', '.config', '.env', '.sh', '.toml', '.ini', '.csv', '.html', '.htm', '.properties', '.pem', '.local')
+    $extensions = @('.json', '.md', '.txt', '.yml', '.yaml', '.ps1', '.psm1', '.psd1', '.js', '.jsx', '.ts', '.tsx', '.cs', '.py', '.xml', '.config', '.env', '.sh', '.toml', '.ini', '.csv', '.html', '.htm', '.properties', '.pem', '.key', '.ppk', '.asc', '.local')
     $files = @(Get-ChildItem -LiteralPath $Root -Recurse -File -Force | Where-Object {
             $_.FullName -notmatch '[\\/]\.git([\\/]|$)' -and
             ($extensions -contains $_.Extension.ToLowerInvariant() -or -not $_.Extension)

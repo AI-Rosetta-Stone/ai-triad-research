@@ -617,6 +617,7 @@ function Import-AITriadDocument {
 
             Write-Step "Processing $($InboxFiles.Count) file(s) from inbox"
             $IngestedIds = @()
+            $WhatIfPlans = @()
             # Track inbox files for deferred cleanup — only remove after full pipeline succeeds
             $InboxCleanup = @{}  # DocId → @{ File = path; Sidecar = path }
 
@@ -646,7 +647,10 @@ function Import-AITriadDocument {
                         -PovTags    $SidecarPov `
                         -TopicTags  $SidecarTopic
 
-                    if ($ImportWhatIf) { return $DocId }
+                    if ($ImportWhatIf) {
+                        if ($DocId) { $WhatIfPlans += $DocId }
+                        continue
+                    }
                     if (-not $DocId) { continue }   # refused (WARNed): the file stays in the inbox
                     $IngestedIds += $DocId
                     $InboxCleanup[$DocId] = @{
@@ -660,6 +664,8 @@ function Import-AITriadDocument {
                     Write-Info "File left in inbox for retry."
                 }
             }
+
+            if ($ImportWhatIf) { return @($WhatIfPlans) }
 
             Write-Host ''
             Write-Host "  Inbox complete. Ingested $($IngestedIds.Count) document(s):" -ForegroundColor Cyan

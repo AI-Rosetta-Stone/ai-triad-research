@@ -17,7 +17,7 @@ function Test-RSTopicSecret {
     .OUTPUTS
         PSCustomObject { Passed, Path, Findings[] }, where each finding has severity, code, path and message.
     .EXAMPLE
-        Test-TopicSecret -Path ./energy-policy
+        Test-RSTopicSecret -Path ./energy-policy
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]

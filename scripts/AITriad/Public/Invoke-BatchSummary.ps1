@@ -209,9 +209,9 @@ function Invoke-BatchSummary {
     # -- DRY RUN — print plan and return --------------------------------------
     if ($DryRun) {
         $state = Get-TopicBudgetState
-        $callPlan = New-TopicBatchSummaryPlan -Doc $DocsToProcess -Model $Model -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd
+        $callPlan = if ($state.Exists) { New-TopicBatchSummaryPlan -Doc $DocsToProcess -Model $Model -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd } else { $null }
         Write-BatchDryRunPlan -DocsToProcess $DocsToProcess -DocsToSkip $DocsToSkip
-        if ($WhatIfPreference) { return $callPlan }
+        if ($WhatIfPreference -and $state.Exists) { return $callPlan }
         return
     }
 

@@ -34,21 +34,29 @@ function Invoke-BatchDocumentSet {
         if ($IterativeExtraction -or $AutoFire) {
         Invoke-BatchFireSummarySet -Doc $Doc -SharedParams $SharedParams -Results $Results -IterativeExtraction:$IterativeExtraction -AutoFire:$AutoFire
     }
-    elseif ($MaxConcurrent -le 1) {
+    elseif ($MaxConcurrent -le 1 -or $null -ne $flow) {
+        if ($null -ne $flow -and $MaxConcurrent -gt 1) {
+            Write-Warn 'Topic budget accounting is active; running documents sequentially so each call sees the recorded spend.'
+        }
         $SystemPrompt = Get-BatchDebateSystemPrompt -BaseTemplate $SharedParams['SystemPromptTemplate'] -DebateContext $DebateContext
         foreach ($Item in $Doc) {
             $DocSharedParams = $SharedParams.Clone()
             $DocSharedParams['SystemPromptTemplate'] = $SystemPrompt
-            $callPlan = New-TopicBatchSummaryPlan -Doc @($Item) -Model $DocSharedParams['Model']
+            $callPlan = if ($null -ne $flow) { New-TopicBatchSummaryPlan -Doc @($Item) -Model $DocSharedParams['Model'] } else { $null }
             # t/1774 — shared capture: never throws, returns a failure record on error.
-            $Result = if ($callPlan.Parts.Count -eq 0) {
-                & (Get-Module AITriad) { param($D, $P) Invoke-DocSummaryWithCapture -Doc $D -Params $P } $Item $DocSharedParams
-            } else {
-                & (Get-Module AITriad) { param($Plan, $D, $P)
-                    Invoke-TopicBudgetedCall -Plan $Plan -Part $Plan.Parts[0] -Command 'Invoke-BatchSummary' -StageAlreadyLocked -Caller {
-                        Invoke-DocSummaryWithCapture -Doc $D -Params $P
-                    }
-                } $callPlan $Item $DocSharedParams
+            try {
+                $Result = if ($null -eq $callPlan -or $callPlan.Parts.Count -eq 0) {
+                    & (Get-Module AITriad) { param($D, $P) Invoke-DocSummaryWithCapture -Doc $D -Params $P } $Item $DocSharedParams
+                } else {
+                    & (Get-Module AITriad) { param($Plan, $D, $P)
+                        Invoke-TopicBudgetedCall -Plan $Plan -Part $Plan.Parts[0] -Command 'Invoke-BatchSummary' -StageAlreadyLocked -Caller {
+                            Invoke-DocSummaryWithCapture -Doc $D -Params $P
+                        }
+                    } $callPlan $Item $DocSharedParams
+                }
+            }
+            catch {
+                $Result = [PSCustomObject]@{ Success = $false; DocId = $Item.DocId; Error = $_.Exception.Message }
             }
             if ($Result.PSObject.Properties['Success'] -and -not $Result.Success) {
                 Write-Warn "  ✗ $($Item.DocId) — $($Result.Error)"

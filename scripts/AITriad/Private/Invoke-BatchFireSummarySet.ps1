@@ -34,8 +34,8 @@ function Invoke-BatchFireSummarySet {
             if ($IterativeExtraction) { $PovParams['IterativeExtraction'] = $true }
             if ($AutoFire)            { $PovParams['AutoFire'] = $true }
 
-            $callPlan = New-TopicBatchSummaryPlan -Doc @($Item) -Model $SharedParams.Model
-            $Stats = if ($callPlan.Parts.Count -eq 0) {
+            $callPlan = if (Get-RSTopicFlow -Path (Get-DataRoot)) { New-TopicBatchSummaryPlan -Doc @($Item) -Model $SharedParams.Model } else { $null }
+            $Stats = if ($null -eq $callPlan -or $callPlan.Parts.Count -eq 0) {
                 Invoke-POVSummary @PovParams
                 Get-BatchSummaryFileStat -SummaryPath (Join-Path $SharedParams.SummariesDir "$($Item.DocId).json")
             } else {
