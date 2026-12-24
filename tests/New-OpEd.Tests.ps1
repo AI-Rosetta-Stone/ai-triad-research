@@ -1,6 +1,11 @@
 # Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
+}
+
 Describe 'New-OpEd' -Tag 'oped' {
     BeforeAll {
         Import-Module "$PSScriptRoot/../scripts/AITriad/AITriad.psm1" -Force
@@ -259,4 +264,8 @@ Describe 'New-OpEd' -Tag 'oped' {
             { New-OpEd -Topic 'x' -Pov 'centrist' } | Should -Throw
         }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

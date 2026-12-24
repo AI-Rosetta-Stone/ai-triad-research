@@ -16,6 +16,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
 }
@@ -375,4 +377,8 @@ Describe 'Merge-ChunkSummaries semantic clustering + evidence folding (t/4472)' 
             @($w | Where-Object { "$_" -match 'embedding model unavailable' }).Count | Should -BeGreaterThan 0
         }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

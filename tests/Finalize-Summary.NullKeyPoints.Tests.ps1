@@ -17,6 +17,8 @@
 # -WarningVariable. Write-Utf8NoBom is mocked; the metadata read/write is try/caught inside the function.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 }
 
@@ -71,4 +73,8 @@ Describe 'Finalize-Summary null/absent camp key_points (t/3434)' -Tag 'summariza
     # NOTE: since t/4079 a camp with an empty array `[]` is "present but empty" (Get-SummaryField no
     # longer unrolls @() to $null), so it does NOT take the warn path; that arm is pinned in
     # Finalize-Summary.PinnedBugs.Tests.ps1 (item 5).
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

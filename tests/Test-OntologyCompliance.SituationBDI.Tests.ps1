@@ -18,6 +18,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
 
@@ -258,4 +260,8 @@ Describe 'Ingestion no-op confirmation (t/1312 Part 2)' -Tag 'taxonomy' {
         # UsageID pattern in the newly-writing cmdlet before merging.
         @($writers).Count | Should -Be 0
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

@@ -14,6 +14,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 
     $script:StubDir = Join-Path ([System.IO.Path]::GetTempPath()) "povtags-cli-stub-$(New-Guid)"
@@ -63,6 +65,7 @@ exit 2
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     Remove-Item -LiteralPath $script:StubDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 

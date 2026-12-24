@@ -14,6 +14,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     $script:Repo = Join-Path $PSScriptRoot '..'
     $script:Baseline = Join-Path $PSScriptRoot 'baselines' 'module-surface.json'
     $script:Now = & (Join-Path $script:Repo 'scripts' 'Measure-ModuleSurface.ps1') -NoWrite
@@ -87,4 +89,8 @@ Export-ModuleMember -Function Get-LiteralSet, Get-GeneratedSet
         }
         $vals[1] | Should -BeExactly $vals[0]
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

@@ -25,6 +25,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
 }
@@ -142,4 +144,8 @@ Describe 'Test-SummaryDensity dictionary-shape density accounting' -Tag 'ingesti
                 Should -Be 0 -Because 'a single empty_cells entry naming the camp is a rationale for the whole camp'
         }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

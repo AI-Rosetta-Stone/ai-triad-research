@@ -13,6 +13,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 
     function script:New-Filler([int]$From, [int]$Count) {
@@ -248,4 +250,8 @@ Describe 'verbatim as an array of spans (t/1109)' -Tag 'summarization' {
         @($W).Count | Should -Be 1
         @($W)[0] | Should -Match 'span 1 could not be placed'
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

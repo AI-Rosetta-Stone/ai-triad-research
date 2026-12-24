@@ -10,6 +10,8 @@
 # on the fresh index, corrupt the index, leg-c fails.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 
     function script:WriteJson($path, $obj) {
@@ -139,4 +141,8 @@ Describe 'SO arm (e): a duplicate_of-marked summary, builder and leg-c agree (t/
         Set-Content -LiteralPath $bad.Index -Value ($ix | ConvertTo-Json -Depth 10) -Encoding utf8NoBOM
         (Leg (Check $bad) 'c').pass | Should -BeFalse
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

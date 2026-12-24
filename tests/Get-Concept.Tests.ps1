@@ -5,6 +5,8 @@
 #Requires -Module Pester
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 
     # Build a deterministic fixture dictionary in TestDrive so filter logic is testable without
@@ -128,4 +130,8 @@ Describe 'Get-Concept (t/3291)' -Tag 'unit' {
             (Test-ModuleManifest -Path $manifestPath).ExportedFunctions.Keys | Should -Contain 'Get-Concept'
         }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
