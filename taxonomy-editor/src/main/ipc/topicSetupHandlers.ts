@@ -7,18 +7,27 @@ import { app } from 'electron';
 import { trustedHandle } from './trustedHandle.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { TopicCommandRequest, TopicProgressEvent } from '../../shared/topicSetupContract.js';
-import { internalFailure, notBuiltRunner, type TopicSetupRunner } from '../topicSetup/runner.js';
+import { internalFailure, type TopicSetupRunner } from '../topicSetup/runner.js';
+
+const realRunner = async (): Promise<TopicSetupRunner> => (await import('../topicSetup/electronRunner.js')).createElectronRunner();
 
 /** The stand-in in a dev app that asked for it, else the real runner. A packed app never loads the stand-in. */
-export async function chooseTopicSetupRunner(isPackaged: boolean, fakeCase: string | undefined): Promise<TopicSetupRunner> {
-  if (isPackaged || !fakeCase) return notBuiltRunner;
+export async function chooseTopicSetupRunner(isPackaged: boolean, fakeCase: string | undefined, real = realRunner): Promise<TopicSetupRunner> {
+  if (isPackaged || !fakeCase) return real();
   console.warn(`[topicSetup] WARN: AITRIAD_FAKE_TOPIC_SETUP is set: the setup commands are a stand-in (${fakeCase})`);
   const { createFakeRunner } = await import('../topicSetup/fake/fakeRunner.js');
   return createFakeRunner(fakeCase);
 }
 
 export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>): void {
+  // Chosen at start: the real runner sweeps run folders a crash left behind.
   const chosen = runner ?? chooseTopicSetupRunner(app.isPackaged, process.env.AITRIAD_FAKE_TOPIC_SETUP);
+  chosen.catch((err) => {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'topicSetup', level: 'error', message: 'the setup runner could not be built',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+  });
   const running = new Map<string, AbortController>();
 
   trustedHandle('topic-setup-plan', async (_event, request: TopicCommandRequest) => (await chosen).plan(request));

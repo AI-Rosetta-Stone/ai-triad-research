@@ -17,8 +17,10 @@ vi.mock('../ipc/trustedHandle.js', () => ({
 
 import { TOPIC_ERROR_CODES, type TopicProgressEvent, type TopicStepResult } from '../../shared/topicSetupContract.js';
 import { createFakeRunner, FAKE_CASES } from '../topicSetup/fake/fakeRunner.js';
-import { notBuiltRunner } from '../topicSetup/runner.js';
 import { chooseTopicSetupRunner, registerTopicSetupHandlers } from '../ipc/topicSetupHandlers.js';
+import type { TopicSetupRunner } from '../topicSetup/runner.js';
+
+const stand = {} as TopicSetupRunner;
 import { SetupFlowSchema } from '../../../../lib/topic/setupSchema.js';
 
 const request = { runId: 'r1', command: 'New-TopicSeed' as const, params: {} };
@@ -100,7 +102,7 @@ describe('the channels', () => {
     await handlers.get('topic-setup-cancel')!(event, 'r1');
     expect((await going).status).toBe('Cancelled');
 
-    registerTopicSetupHandlers(Promise.resolve({ ...notBuiltRunner, run: async () => { throw new Error('boom'); } }));
+    registerTopicSetupHandlers(Promise.resolve({ ...stand, run: async () => { throw new Error('boom'); } }));
     expect(await handlers.get('topic-setup-run')!(event, request)).toMatchObject({ error: { code: 'Internal' } });
   });
 });
@@ -109,9 +111,9 @@ describe('the packed app does not get the stand-in', () => {
   const editor = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
   it('a packed app uses the real runner even with the variable set', async () => {
-    expect(await chooseTopicSetupRunner(true, 'completed')).toBe(notBuiltRunner);
-    expect(await chooseTopicSetupRunner(false, undefined)).toBe(notBuiltRunner);
-    expect(await chooseTopicSetupRunner(false, 'completed')).not.toBe(notBuiltRunner);
+    expect(await chooseTopicSetupRunner(true, 'completed', async () => stand)).toBe(stand);
+    expect(await chooseTopicSetupRunner(false, undefined, async () => stand)).toBe(stand);
+    expect(await chooseTopicSetupRunner(false, 'completed', async () => stand)).not.toBe(stand);
   });
 
   it('electron-builder leaves its compiled folder out', () => {
