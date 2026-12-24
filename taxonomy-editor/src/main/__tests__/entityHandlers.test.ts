@@ -132,6 +132,11 @@ describe('entity-resolve IPC handler (t/1809)', () => {
     expect(resolve('pol-001')).toMatchObject({ kind: 'policy', record: { id: 'pol-001' } });
   });
 
+  it('an id merged away opens the policy it was merged into (t/3252)', () => {
+    h.policy = { policies: [{ id: 'pol-001' }, { id: 'pol-002', status: 'merged', merged_into: 'pol-001' }] };
+    expect(resolve('pol-002')).toMatchObject({ kind: 'policy', record: { id: 'pol-001' } });
+  });
+
   it('resolves a situation ref from the situations file', () => {
     h.taxonomy = { situations: { nodes: [{ id: 'sit-007' }] } };
     expect(resolve('sit-007')).toMatchObject({ kind: 'situation', record: { id: 'sit-007' } });
