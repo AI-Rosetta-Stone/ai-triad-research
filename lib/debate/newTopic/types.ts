@@ -54,6 +54,8 @@ export const INPUTS = {
     /** For the `contrast` part: the accepted camps and the two sub-topics to compare. */
     accepted: z.array(campRef).default([]),
     contrastSubtopics: z.array(z.string()).length(2).optional(),
+    /** For the `contrast` part: the topic's `namesToAvoid`, so a paragraph can be checked for names (t/3257). Absent is not the same as empty. */
+    namesToAvoid: list(200, 100).optional(),
   }),
   seeds: z.looseObject({
     issue: text(TOPIC_LIMITS.issue),
