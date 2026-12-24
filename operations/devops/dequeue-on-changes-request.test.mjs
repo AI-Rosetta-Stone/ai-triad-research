@@ -5,7 +5,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run, targets, printableRoles, main } from './dequeue-on-changes-request.mjs';
+import { spawnSync } from 'node:child_process';
+import { run, targets, printableRoles, main, tokenRefused } from './dequeue-on-changes-request.mjs';
+import { sweep as dependabotSweep } from './dependabot-enqueue-sweep.mjs';
+import { enqueueOne } from './t0-enqueue-sweep.mjs';
+import { enqueuePR } from './enqueue-pr.mjs';
 import { REVIEWER_APP_REST_LOGIN } from './gate-file-change.mjs';
 
 const HEAD = 'a'.repeat(40);
@@ -168,7 +172,8 @@ function sweepAll(gh) {
   const lines = [];
   try {
     const code = main([REPO, '--all'], { gh, env: { GITHUB_OUTPUT: out }, log: (l) => lines.push(l), error: (l) => lines.push(l) });
-    return { code, swept: fs.readFileSync(out, 'utf8').includes('swept=true'), lines };
+    const written = fs.readFileSync(out, 'utf8');
+    return { code, swept: written.includes('swept=true'), skip: written.match(/^skip=(.*)$/m)?.[1] ?? null, lines };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -185,6 +190,7 @@ test('one PR that cannot be read is skipped and named: the other is still handle
   const r = sweepAll(gh);
   assert.deepEqual([r.code, r.swept, g.s.queued], [1, true, false]);
   assert.ok(r.lines.some((l) => l.startsWith('::error::') && l.includes('#9: failed')));
+  assert.equal(r.skip, '9');
 });
 
 for (const [name, when] of [['an unreadable PR list', 'pullRequests(states:OPEN'], ['a token refused at the removal', 'dequeuePullRequest('], ['a token refused at a read', 'pulls/7/reviews']]) {
@@ -202,6 +208,54 @@ for (const [name, when] of [['an unreadable PR list', 'pullRequests(states:OPEN'
 test('a clean sweep is swept', () => {
   const r = sweepAll(github().gh);
   assert.deepEqual([r.code, r.swept], [0, true]);
+});
+
+// Lead t/3285#19, Security #20: any 401 or 403 that is not a rate limit is a refusal.
+test('which gh failures are a refused token', () => {
+  for (const s of ['gh: Bad credentials (HTTP 401)', 'gh: Resource not accessible by personal access token (HTTP 403)', 'gh: Forbidden (HTTP 403)',
+    'gh: You do not have permission to dequeue', 'GraphQL: Resource not accessible by integration (dequeuePullRequest)', 'gh: Must have admin rights (HTTP 403)']) {
+    assert.equal(tokenRefused(s), true, s);
+  }
+  for (const s of ['gh: API rate limit exceeded for installation (HTTP 403)', 'gh: You have exceeded a secondary rate limit (HTTP 403)', 'gh: HTTP 502', 'gh: Not Found (HTTP 404)']) {
+    assert.equal(tokenRefused(s), false, s);
+  }
+});
+
+// The failed PR, looking green and armed, through each path that enqueues or re-arms. Nothing may touch it.
+async function skipping(number, fn) {
+  const before = process.env.DEQUEUE_SKIP_PRS;
+  process.env.DEQUEUE_SKIP_PRS = `3,${number}`;
+  try { return await fn(); } finally {
+    if (before === undefined) delete process.env.DEQUEUE_SKIP_PRS; else process.env.DEQUEUE_SKIP_PRS = before;
+  }
+}
+const never = (what) => () => assert.fail(`${what} was called for a skipped PR`);
+
+test('Dependabot path: a skipped PR is not disarmed or enqueued', () => skipping(9, async () => {
+  const pr = { number: 9, headRefOid: HEAD, headRefName: 'dependabot/npm/x', author: { login: 'app/dependabot' }, isDraft: false, autoMergeRequest: {}, labels: [],
+    contexts: ['ci-gate', 'CodeQL Analysis'].map((name) => ({ name, conclusion: 'SUCCESS', status: 'COMPLETED' })) };
+  const r = await dependabotSweep(REPO, { deps: { list: () => [pr], gh: never('gh'), enqueue: never('enqueue'), readLive: never('readLive') } });
+  assert.equal(r.enqueued, 0);
+}));
+
+test('T0 path (and T1, see t1-enqueue-sweep.test.mjs): enqueueOne leaves a skipped PR alone', () => skipping(9, async () => {
+  const pr = { number: 9, headRefOid: HEAD, headRefName: 'train/devops-20261225a', armed: true };
+  assert.equal(await enqueueOne(REPO, pr, { deps: { ghFn: never('gh'), enqueue: never('enqueue'), readLive: never('readLive') } }), 'skipped');
+}));
+
+test('enqueue-pr refuses a skipped PR before any read, which covers the re-arm sweep', () => skipping(9, async () => {
+  await assert.rejects(enqueuePR(REPO, 9, { gh: never('gh'), currency: never('currency') }), /\(dequeue_skipped\)/);
+  // The exact command infra-rearm runs, inheriting the step's environment.
+  const cli = spawnSync(process.execPath, [path.join(HERE, 'enqueue-pr.mjs'), REPO, '9'], { encoding: 'utf8', env: process.env });
+  assert.notEqual(cli.status, 0);
+  assert.match(`${cli.stdout}${cli.stderr}`, /dequeue_skipped/);
+  assert.match(fs.readFileSync(path.join(HERE, 'infra-rearm-sweep.mjs'), 'utf8'), /'enqueue-pr\.mjs'\), repo, String\(n\)\]/);
+}));
+
+test('every enqueue step is given the skipped PRs', () => {
+  const steps = yml('enqueue-sweep.yml').split(/^ {6}- name: /m).filter((s) => s.includes('steps.dequeue.outputs.swept'));
+  assert.equal(steps.length, 4);
+  for (const s of steps) assert.match(s, /^ {10}DEQUEUE_SKIP_PRS: \$\{\{ steps\.dequeue\.outputs\.skip \}\}$/m, s.split('\n')[0]);
 });
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

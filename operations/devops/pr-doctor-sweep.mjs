@@ -374,7 +374,7 @@ export async function run(o, deps = {}) {
       if (owners.get(f.number) === SENDER) append(`#${f.number}: its owner is the sender of this doctor; the late-request alert goes to the Tech Lead only (t/3285)`);
     }
     // First in line for the send caps: the merge has happened or is about to.
-    actions.unshift(...planLateRequestPings(late.found, { ledger, ownerOfPr: (n) => owners.get(n), techLead: COLLABORATORS['Tech Lead'], sender: SENDER, keyOf }));
+    actions.unshift(...planLateRequestPings(late.found, { repo: o.repo, ledger, ownerOfPr: (n) => owners.get(n), techLead: COLLABORATORS['Tech Lead'], sender: SENDER, keyOf }));
   }
   for (const s of skipped) append(`skip #${s.pr}: ${s.reason}`);
   for (const n of notes) append(`WARN: #${n.pr} ${n.note}`);
@@ -390,7 +390,9 @@ export async function run(o, deps = {}) {
       const from = clock();
       // A late-request alert is recorded only when chat confirms delivery; unconfirmed, the next run sends it again.
       const r = a.late && !o.dryRun && o.sendPings ? await sendTo(a.to, a.template, a).then((ok) => ({ ok, sent: ok })) : await ping(a.to, a.template, a);
-      if (!r.ok) { errors += 1; if (a.late) unsentLate += 1; } else if (r.sent) { done.push({ ...a, days: utcDays(from, clock()) }); if (!a.late) append(`pinged ${a.to} (${a.template}): ${tag}`); }
+      // t/3285: due and not delivered is pending and not clean, in the no-send modes too.
+      if (a.late && !r.sent) { unsentLate += 1; if (r.ok) errors += 1; }
+      if (!r.ok) errors += 1; else if (r.sent) { done.push({ ...a, days: utcDays(from, clock()) }); if (!a.late) append(`pinged ${a.to} (${a.template}): ${tag}`); }
       continue;
     }
     if (a.mode !== 'act') { append(`WOULD ${a.action} ${tag} (${a.reason}) [would act: ${o.dryRun ? 'dry-run' : `${a.action} is not in --act-classes`}] token=${tokens[a.action]}`); continue; }

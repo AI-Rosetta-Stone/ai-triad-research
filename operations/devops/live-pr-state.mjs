@@ -45,3 +45,11 @@ export function readLivePR(repo, number) {
     return null;
   }
 }
+
+/**
+ * t/3285 (TL t/3285#15, Lead #19): the PRs enqueue-sweep's dequeue step could not read or remove this run, as the workflow passes them
+ * in DEQUEUE_SKIP_PRS. No enqueue path touches one: its head verdict may be an older green one.
+ */
+export function skippedByDequeue(prNumber, env = process.env) {
+  return String(env.DEQUEUE_SKIP_PRS ?? '').split(',').map((s) => s.trim()).includes(String(prNumber));
+}

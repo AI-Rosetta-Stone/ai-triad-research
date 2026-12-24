@@ -27,7 +27,7 @@ function github({ merged = [], open = [], reviews = R8647, comments = [], merged
   };
 }
 const find = (opts, nowMs = NOW) => findLateRequests({ repo: 'o/r', ghRead: github(opts), nowMs });
-const plan = (found, ledger = { keys: {} }, owner = 'OWNER') => planLateRequestPings(found, { ledger, ownerOfPr: () => owner, techLead: 'TL', sender: 'ME', keyOf });
+const plan = (found, ledger = { keys: {} }, owner = 'OWNER') => planLateRequestPings(found, { repo: 'o/r', ledger, ownerOfPr: () => owner, techLead: 'TL', sender: 'ME', keyOf });
 
 test('#8647: merged with Quality outstanding pings the owner and the Tech Lead, naming the merge commit', () => {
   const r = find({ merged: [{ number: 8647 }] });
@@ -101,8 +101,8 @@ test('the doctor run: an alert held by the send cap is an error and is sent on a
 });
 
 // The doctor's own run, with the real check: the pings go out, a failed send is retried next run, a failed read is an error.
-async function sweep(dir, gh, send, extra = []) {
-  const { o } = parseArgs(['--send-pings', ...extra, `--ledger=${path.join(dir, 'ledger.json')}`, `--log=${path.join(dir, 'log.txt')}`, '--init-ledger']);
+async function sweep(dir, gh, send, extra = [], mode = ['--send-pings']) {
+  const { o } = parseArgs([...mode, ...extra, `--ledger=${path.join(dir, 'ledger.json')}`, `--log=${path.join(dir, 'log.txt')}`, '--init-ledger']);
   const sent = [];
   const logs = [];
   const code = await run(o, {
@@ -139,3 +139,21 @@ test('the doctor run: a failed send is retried on the next run, then not repeate
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the queued ping carries the whole disarm command', () => {
+  assert.match(plan(find({ open: [{ number: 8647, queued: true }] }).found)[0].need, /node operations\/devops\/disarm-pr\.mjs o\/r 8647`/);
+});
+
+for (const [name, mode] of [['a dry run', ['--dry-run']], ['a run without --send-pings', []]]) {
+  test(`${name} with an alert due says pending and is not clean`, async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'late-'));
+    try {
+      const r = await sweep(dir, github({ merged: [{ number: 8647 }] }), undefined, [], mode);
+      assert.equal(r.code, 1);
+      assert.equal(r.sent.length, 0);
+      assert.ok(r.logs.some((l) => l.includes('pending=late-requests(2 unsent)')), r.logs.join('\n'));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}

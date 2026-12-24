@@ -629,6 +629,7 @@ test('enqueue-sweep.yml T1 ENQUEUE IS ON (t/73): T1_ENQUEUE is the literal \'on\
   assert.deepEqual(code.filter((l) => /T1_ENQUEUE\s*:/.test(l)).map((l) => l.trim()), ["T1_ENQUEUE: 'on'"]);
   // The whole env of the step.
   assert.deepEqual(env, [
+    'DEQUEUE_SKIP_PRS: ${{ steps.dequeue.outputs.skip }}',
     'GH_TOKEN: ${{ steps.app.outputs.token }}',
     "DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}",
     "T1_ENQUEUE: 'on'",
@@ -912,3 +913,23 @@ test('t/2058 sweep: when fetchApprovalInputs carried the approval to this head, 
   assert.equal(headBoundApprover(forged), null);
   assert.deepEqual(only(forged).enqueue, []);
 });
+
+// t/3285: a PR the dequeue step could not check, green and approved (its verdict may be stale), through the real T1 sweep.
+test('t/3285: the T1 sweep leaves a PR named in DEQUEUE_SKIP_PRS alone', async () => {
+  const p = pr();
+  const calls = [];
+  const deps = {
+    nowMs: Date.parse('2026-11-09T12:00:00Z'), list: () => [p], fetchApproval: () => p.approvalInputs, ghFn: () => { calls.push('gh'); return '{}'; },
+    enqueueDeps: { readLive: () => { calls.push('readLive'); }, enqueue: () => { calls.push('enqueue'); }, ghFn: () => { calls.push('gh'); } },
+  };
+  assert.equal(selectT1Candidates([p], deps.nowMs).enqueue.length, 1, 'it is a candidate without the skip');
+  const before = process.env.DEQUEUE_SKIP_PRS;
+  process.env.DEQUEUE_SKIP_PRS = String(p.number);
+  try {
+    await sweep('o/r', { enqueueEnabled: true, deps });
+  } finally {
+    if (before === undefined) delete process.env.DEQUEUE_SKIP_PRS; else process.env.DEQUEUE_SKIP_PRS = before;
+  }
+  assert.deepEqual(calls, []);
+});
+

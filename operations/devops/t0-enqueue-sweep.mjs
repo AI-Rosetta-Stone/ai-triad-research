@@ -41,7 +41,7 @@ import { checkVerdict, classifyEnqueueFailure, disarmViaGraphql, pendingCheckNam
 // logged as skips, never a failed sweep (landing-vehicle.mjs ROUTE_REASONS, the set enqueue-pr pings).
 import { classifyBranch, readMergeApprovalRuns, trainArea, ROUTE_REASONS as BUDGET_SKIP_REASONS } from './landing-vehicle.mjs';
 import { liftDiagLine, trainWindowSkipReason } from './train-window.mjs';
-import { liveEnqueueVerdict, readLivePR } from './live-pr-state.mjs';
+import { liveEnqueueVerdict, readLivePR, skippedByDequeue } from './live-pr-state.mjs';
 import { ejectedBatchVerdict, listMergeGroupRuns, listRunJobs, readJobLog } from './ejected-batch.mjs';
 import { allContextsFor } from './pr-contexts.mjs';
 import { designGateVerdict } from './design-gate.mjs';
@@ -583,6 +583,11 @@ export async function enqueueOne(repo, pr, { enqueueOpts, deps = {}, humanReason
   // every run. Incident PRs are enqueued by hand with enqueue-pr.mjs; the sweeps skip them.
   if (classifyBranch(pr.headRefName).kind === 'incident') {
     console.log(`skip #${pr.number}: an incident PR (${pr.headRefName}) is enqueued by hand with enqueue-pr.mjs, never by a sweep (t/656)`);
+    return 'skipped';
+  }
+  // t/3285: before the disarm, so it keeps whatever state it has.
+  if (skippedByDequeue(pr.number)) {
+    console.log(`skip #${pr.number}: the dequeue step could not check it this run (t/3285)`);
     return 'skipped';
   }
   // Search results lag: re-read the PR directly right before acting (see live-pr-state.mjs).

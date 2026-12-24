@@ -83,13 +83,13 @@ export function findLateRequests({ repo, ghRead, nowMs }) {
  * PURE. One ping per PR, head and case to its owner and the Tech Lead. Already-recorded keys are not sent again. The doctor sends as
  * `sender`, which chat will not ping: the Tech Lead's ping then says to forward it, and no owner ping is planned or recorded.
  */
-export function planLateRequestPings(found, { ledger, ownerOfPr, techLead, sender, keyOf }) {
+export function planLateRequestPings(found, { repo, ledger, ownerOfPr, techLead, sender, keyOf }) {
   const actions = [];
   for (const f of found) {
     const owner = ownerOfPr(f.number) ?? null;
     const need = {
       merged: `it MERGED as ${String(f.mergeSha).slice(0, 9)} with a change request outstanding from ${printableRoles(f.roles)}. Check what was not addressed.`,
-      queued: `it is still armed or queued with a change request outstanding from ${printableRoles(f.roles)}. Run \`node operations/devops/disarm-pr.mjs\` on it.`,
+      queued: `it is still armed or queued with a change request outstanding from ${printableRoles(f.roles)}. Run \`node operations/devops/disarm-pr.mjs ${repo} ${f.number}\`.`,
     }[f.kind];
     for (const [who, to] of [['tl', techLead], ['owner', owner]]) {
       if (!to || (who === 'owner' && (to === techLead || to === sender))) continue;

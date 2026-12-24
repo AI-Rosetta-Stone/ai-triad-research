@@ -21,7 +21,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { enqueuePR } from './enqueue-pr.mjs';
-import { liveEnqueueVerdict, readLivePR } from './live-pr-state.mjs';
+import { liveEnqueueVerdict, readLivePR, skippedByDequeue } from './live-pr-state.mjs';
 import { allContextsFor } from './pr-contexts.mjs';
 
 /** Required contexts that must have passed before a PR is enqueued (root AGENTS.md). */
@@ -236,6 +236,7 @@ export async function sweep(repo, { dryRun = false, deps = {} } = {}) {
   const needsPerson = []; // t/944: refusals only a person can clear; not failures
   for (const pr of enqueue) {
     if (dryRun) { console.log(`[dry-run] would enqueue #${pr.number} at ${pr.headRefOid}`); continue; }
+    if (skippedByDequeue(pr.number)) { console.log(`skip #${pr.number}: the dequeue step could not check it this run (t/3285)`); continue; }
     // Search results lag: re-read the PR directly before touching it (see live-pr-state.mjs).
     // Checked BEFORE the disarm, so a PR that has moved on keeps its policy arm.
     const before = liveEnqueueVerdict(readLive(repo, pr.number), pr.headRefOid);

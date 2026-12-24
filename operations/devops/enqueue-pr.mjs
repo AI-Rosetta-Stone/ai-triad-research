@@ -72,6 +72,7 @@
 // from a reviewer-App REVIEW bound to the head (commit_id); no comment ever approves, and the
 // `t1-approval-guard` row is never read (Security t/534#16). Every read fails closed.
 
+import { skippedByDequeue } from './live-pr-state.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { extractTier } from './tier-check-predicate.mjs';
@@ -327,6 +328,15 @@ export async function readMergeable(repo, prNumber, { gh: ghFn = gh, sleepMs = 5
 }
 
 export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh, expectedHeadOid = null, gateChangeReviewId = null, by = null, overrideHold = false, currency = checkRunningCopy, vehicle = checkLandingVehicle, budgetExemptReviewId = null, now = Date.now } = {}) {
+  // t/3285: refused first, before any read: a refusal needs no current copy of anything.
+  if (skippedByDequeue(prNumber)) {
+    throw Object.assign(new Error(
+      `enqueue-pr: refusing to arm/enqueue #${prNumber} on ${repo} (dequeue_skipped).\n` +
+      '  Goal:       never enqueue a PR whose change requests could not be checked in this sweep.\n' +
+      '  Problem:    the dequeue step could not read or remove it (DEQUEUE_SKIP_PRS).\n' +
+      '  Location:   operations/devops/enqueue-pr.mjs (t/3285).\n' +
+      "  Next Steps: read the dequeue step's ::error:: line for this PR; the next sweep reads it again."), { name: 'ActionableError', reason: 'dequeue_skipped' });
+  }
   // t/556: BEFORE ANY OTHER CHECK, refuse unless this running copy (this file, gate-file-change.mjs
   // and every local module they import) is origin/main's. A stale copy can lack a refusal entirely
   // (t/537#40). Fail closed: a failed fetch or read refuses. `currency` is injectable for tests only.

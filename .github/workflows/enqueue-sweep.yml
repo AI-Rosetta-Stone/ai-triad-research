@@ -190,6 +190,7 @@ jobs:
         id: dependabot
         if: always() && steps.cfg.outputs.configured == 'true' && steps.app.outcome == 'success' && (inputs.dry_run || steps.dequeue.outputs.swept == 'true')
         env:
+          DEQUEUE_SKIP_PRS: ${{ steps.dequeue.outputs.skip }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: node operations/devops/dependabot-enqueue-sweep.mjs "${{ github.repository }}" $DRY_RUN
@@ -218,6 +219,7 @@ jobs:
       - name: T1 sweep (enqueues only when T1_ENQUEUE is 'on')
         if: always() && steps.cfg.outputs.configured == 'true' && steps.app.outcome == 'success' && (inputs.dry_run || steps.dequeue.outputs.swept == 'true')
         env:
+          DEQUEUE_SKIP_PRS: ${{ steps.dequeue.outputs.skip }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
           T1_ENQUEUE: 'on'
@@ -230,6 +232,7 @@ jobs:
       - name: Enqueue green, idle T0 PRs
         if: always() && steps.cfg.outputs.configured == 'true' && steps.app.outcome == 'success' && (inputs.dry_run || steps.dequeue.outputs.swept == 'true')
         env:
+          DEQUEUE_SKIP_PRS: ${{ steps.dequeue.outputs.skip }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
           # Dry runs report once; real runs wait up to 16 min for PRs blocked only by the idle window.
           MODE: ${{ inputs.dry_run && '--dry-run' || '--wait-max-minutes=16' }}
@@ -243,6 +246,7 @@ jobs:
       - name: Re-arm PRs ejected by an infra failure (t/387)
         if: always() && steps.cfg.outputs.configured == 'true' && steps.app.outcome == 'success' && (inputs.dry_run || steps.dequeue.outputs.swept == 'true')
         env:
+          DEQUEUE_SKIP_PRS: ${{ steps.dequeue.outputs.skip }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: node operations/devops/infra-rearm-sweep.mjs "${{ github.repository }}" $DRY_RUN
