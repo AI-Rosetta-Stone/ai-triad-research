@@ -14,6 +14,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { topicIsOpen } from './topicOpen.js';
 import { pageCopySlots } from './topicPageCopy.js';
 import { offersPersonas, topicPersonasAnswer } from './topicPersonas.js';
+import { sourceMarksAnswer } from './topicSourceMarks.js';
 import { NOT_AVAILABLE_BODY } from '../routeTopicClasses.js';
 
 export function registerTopicRoutes(r: Router, ctx: ServerCtx): void {
@@ -49,6 +50,22 @@ export function registerTopicRoutes(r: Router, ctx: ServerCtx): void {
       });
       res.setHeader('Cache-Control', 'no-store');
       error(res, 'This topic is not available right now', statusForError(err), err);
+    }
+  });
+
+  // t/3154 (D-148): the request topic's nodes with no source, for the hosted mark. Same reading rules and cache rule as /api/topic.
+  get('/api/topic/source-marks', async (_req, res) => {
+    try {
+      const topic = await ctx.topic.forRequest();
+      res.setHeader('Cache-Control', topicIsOpen(ctx, topic.id) ? 'public, max-age=60' : 'private, no-store');
+      json(res, await sourceMarksAnswer(ctx, topic));
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'topic', level: 'warn',
+        message: 'GET /api/topic/source-marks failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      error(res, 'The sources of this topic could not be checked', statusForError(err), err);
     }
   });
 
