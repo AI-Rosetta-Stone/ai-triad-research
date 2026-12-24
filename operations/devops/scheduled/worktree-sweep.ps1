@@ -28,9 +28,10 @@ $sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9' # DevOps Worker's id, as the dr
 $lead = 'cad2074a-520d-414b-a665-d505a9d24de5'   # DevOps Lead
 # t/2986#16: Log NEVER throws. A wrapper log that became unwritable made the timeout path and its catch both throw, so no ping was attempted.
 $script:LogError = $null
+# $script:log, not $log: the lock sweep calls this from inside a scope whose own $Log is its logging script block (t/2971).
 function Log([string]$m) {
-    try { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) -ErrorAction Stop }
-    catch { $script:LogError = $_.Exception.Message; [Console]::Error.WriteLine("WARN: the wrapper log $log could not be written ($($_.Exception.Message)): $m") }
+    try { Add-Content -Path $script:log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) -ErrorAction Stop }
+    catch { $script:LogError = $_.Exception.Message; [Console]::Error.WriteLine("WARN: the wrapper log $script:log could not be written ($($_.Exception.Message)): $m") }
 }
 # t/1753 (Lead p/233#894): the stages before the work are BOUNDED. A git call that stalls (12-09: runs that never reported, 5 to 10 min lost before node started, ended by the task's
 # 20 min limit without a trace) is killed WITH its child processes after min(GitStageTimeoutSeconds, what is left of PreNodeBudgetSeconds), and the run STOPS with an ERROR and the failure ping;
@@ -268,6 +269,8 @@ function Repair-KilledWorktree {
     $n = if ($st -and $st.Code -eq 0) { @(@($st.Out) | Where-Object { $_ }).Count } else { -1 }
     $f = & $HealRunner $Dir @('checkout', '-f', '--detach', 'origin/main')
     @($f.Out) | ForEach-Object { Log "heal checkout -f: $_" }
+    # t/2971: the heal's own git can be killed (or fail) and leave the lock again; say so, or the next tick fails on a lock nobody was told about
+    if ($f.Code -ne 0 -and (Test-Path -LiteralPath $lock)) { Log ('WARN: the heal left {0} behind ({1} bytes, written {2:o}); the next checkout fails on it until the stale-lock sweep may remove it (0 bytes, 10 min old, no older git) or a person checks it' -f $lock, (Get-Item -LiteralPath $lock -Force).Length, (Get-Item -LiteralPath $lock -Force).LastWriteTimeUtc) }
     if ($f.Code -ne 0) { Log ('WARN: the forced checkout of origin/main in {0} after the killed git failed (exit {1}); the next tick will report it' -f $Dir, $f.Code); return 'heal-failed' }
     Log ('WARN: forced the checkout of origin/main in {0} after the killed git; {1} tracked file(s) were reset ({2})' -f $Dir, $(if ($n -ge 0) { $n } else { 'count unknown' }), $(if ($n -ge 0) { 'status read before the force' } else { 'status could not be read' }))
     return 'healed'
@@ -280,6 +283,13 @@ function Invoke-WorktreeCheckout {
     $inner = $Runner; $Runner = { param($d, $a) $x = & $inner $d $a; if ($x -and $x.TimedOut -and -not $x.NotStarted) { try { $null = & $Heal $d } catch { Log ('WARN: healing the worktree after the killed git failed: ' + $_.Exception.Message) } }; Assert-NotTimedOut $x ('git ' + ($a -join ' ')); $x }   # t/1753: any timed-out git call stops the run (a plain scriptblock: it must see the script-scope functions)
     $r = & $Runner $Dir @('checkout', '-q', '--detach', 'origin/main')
     @($r.Out) | ForEach-Object { Log "checkout: $_" }
+    if ($r.Code -ne 0 -and (@($r.Out) -join ' ') -match '\.lock''?: File exists') {   # t/2971: the same stale-lock sweep as a fetch lock error, then ONE retry
+        Log ('WARN: the first checkout failed on a lock, retrying once: ' + (@($r.Out) -match 'File exists' | Select-Object -First 1))   # said before the sweep and the retry, which may print nothing
+        Invoke-StaleLockSweep -Dir $Dir
+        Log 'checkout retry: starting'   # logged before it runs, so a retry that prints nothing is still known to have run
+        $r = & $Runner $Dir @('checkout', '-q', '--detach', 'origin/main')
+        @($r.Out) | ForEach-Object { Log "checkout retry: $_" }
+    }
     if ($r.Code -eq 0) { return }
     $text = (@($r.Out) -join ' ')
     if ($text -match 'would be overwritten|Please commit your changes or stash') {
