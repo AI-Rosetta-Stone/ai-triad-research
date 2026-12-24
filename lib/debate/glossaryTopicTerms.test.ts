@@ -37,7 +37,7 @@ const strictModel = () => vi.fn(async (prompt: string) => {
   return JSON.stringify(counts ? PROPOSED : { terms: [] });
 });
 
-const base = { debateId: 'eb257784', topic: TOPIC, transcript: TRANSCRIPT, model: 'm-1', now: () => '2026-12-09T12:00:00.000Z' };
+const base = { debateId: 'eb257784', topic: TOPIC, otherTopic: false, transcript: TRANSCRIPT, model: 'm-1', now: () => '2026-12-09T12:00:00.000Z' };
 
 describe('glossary pass on a debate whose topic coins its terms (t/1720)', () => {
   it('the prompt carries the topic phrases and says a name coined in the topic counts, whoever coined it', () => {

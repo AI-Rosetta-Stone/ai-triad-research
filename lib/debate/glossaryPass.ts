@@ -34,7 +34,7 @@ export interface GlossaryPassInput {
   debateId: string;
   topic: string;
   /** True for a topic other than the built-in AI one: the prompt's examples then name no subject (t/3132). */
-  otherTopic?: boolean;
+  otherTopic: boolean;
   transcript: readonly TranscriptEntry[];
   model: string;
   /** One model call: prompt in, raw text (or text plus the serving model) out. */

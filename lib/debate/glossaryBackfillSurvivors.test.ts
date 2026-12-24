@@ -14,6 +14,7 @@ vi.mock('./glossaryPass.js', async (orig) => ({ ...(await orig<typeof import('./
 vi.mock('../ai-client/usageRegistry.js', async (orig) => ({ ...(await orig<typeof import('../ai-client/usageRegistry.js')>()), callByUsage: vi.fn() }));
 
 import { backup, restore, curate, apply, review, refresh, makePass, type Args, type FreezeRecord } from './glossaryBackfillCli.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { insertGlossary, lfSha, freezeDigest, HASH_FORM, PassFailure, type BackfillItem } from './glossaryBackfillCore.js';
 import type { DebateGlossary } from './debateGlossary.js';
 
@@ -134,6 +135,18 @@ describe('refresh leaves other statuses and clears the review', () => {
     expect(after.items.map(i => i.status)).toEqual(['not_run', 'ok', 'failed']);
     expect(after.fidelity_review).toBeNull();
     expect(after.freeze_digest).toBeUndefined();
+  });
+});
+
+describe('makePass tells the pass which topic the debate is on (t/3135)', () => {
+  it.each([
+    [undefined, false], ['ai-policy-builtin', undefined], ['tidal-power', true],
+  ])('topic_id %s', async (topicId, expected) => {
+    const seen: boolean[] = [];
+    passMock.run.mockImplementation(async (input: { otherTopic: boolean }) => { seen.push(input.otherTopic); return undefined; });
+    const id = topicId === 'ai-policy-builtin' ? BUILTIN_AI_CONTEXT.id : topicId;
+    await makePass('C:/repo', 'key')({ file: 'debate-a.json', text: JSON.stringify({ id: 'a', topic: 't', ...(id ? { topic_id: id } : {}), transcript: [{ content: 'x' }] }) });
+    expect(seen).toEqual([expected ?? false]);
   });
 });
 

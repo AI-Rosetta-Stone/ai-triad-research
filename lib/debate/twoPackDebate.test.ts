@@ -66,6 +66,12 @@ describe('a whole debate on another topic pack (t/2779)', () => {
     }
   });
 
+  it('gives the glossary neutral examples', () => {
+    const glossary = fromTopic.prompts.find(p => p.startsWith('You are building a glossary'));
+    expect(glossary).toContain('"the night-rate rule"');
+    expect(glossary).not.toContain('weight escrow');
+  });
+
   it('analyses the document', () => {
     expect(fromDocument.prompts.some(p => p.startsWith('You are a neutral analyst preparing a structured breakdown') && p.includes(DOCUMENT))).toBe(true);
   });

@@ -22,6 +22,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { getUsage, callByUsage } from '../ai-client/usageRegistry.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { isDebateSidecarFile } from './debateSidecarFiles.js';
 import { resolveRepoRoot } from './taxonomyLoader.js';
 import { runGlossaryPass, checkGrounding, squash } from './glossaryPass.js';
@@ -160,10 +161,12 @@ export function makePass(repoRoot: string, key: string): (t: BackfillTarget) => 
   return async t => {
     state.usage = {}; state.dropped = 0; state.failure = undefined;
     try {
-      const doc = JSON.parse(t.text) as { id: string; topic?: { final?: string } | string; transcript: never[] };
+      const doc = JSON.parse(t.text) as { id: string; topic?: { final?: string } | string; topic_id?: string; transcript: never[] };
       let served: string | undefined;
       const glossary = await runGlossaryPass({
         debateId: doc.id, topic: typeof doc.topic === 'string' ? doc.topic : (doc.topic?.final ?? ''), transcript: doc.transcript, model: USAGE_ID,
+        // A debate saved without a topic id is an AI-topic debate (t/2855).
+        otherTopic: doc.topic_id !== undefined && doc.topic_id !== BUILTIN_AI_CONTEXT.id,
         generate: async prompt => { const r = await callByUsage(USAGE_ID, { prompt }, deps); served = r.providerReportedModel; return { text: r.text, ...(r.providerReportedModel ? { model: r.providerReportedModel } : {}) }; },
         warn: (op, err, recovery) => { trackPassWarn(state, err, recovery); console.error(`WARN ${t.file} ${op}: ${String(err).slice(0, 160)} (${recovery})`); },
       });

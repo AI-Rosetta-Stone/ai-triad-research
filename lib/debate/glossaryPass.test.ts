@@ -31,7 +31,7 @@ function run(response: string | Error, over: Partial<Parameters<typeof runGlossa
   const warn = vi.fn();
   const generate = vi.fn(async (_prompt: string) => { if (response instanceof Error) throw response; return response; });
   const p = runGlossaryPass({
-    debateId: 'debate-x', topic: 'Is AI good?', transcript, model: 'm-1', generate, warn,
+    debateId: 'debate-x', topic: 'Is AI good?', otherTopic: false, transcript, model: 'm-1', generate, warn,
     now: () => '2026-12-07T12:00:00.000Z', ...over,
   });
   return { p, warn, generate };
