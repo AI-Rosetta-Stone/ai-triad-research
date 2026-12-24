@@ -22,7 +22,12 @@ exports[`a moderator intervention > REVOICE or CHECK links the revoiced claim, o
     },
   ],
   "said": [
-    "REVOICE confirmed: linked revoice-2 → AN-1",
+    {
+      "component": "revoice-linkage",
+      "level": "info",
+      "message": "REVOICE confirmed: linked revoice-2 → AN-1",
+      "type": "debate.moderate",
+    },
   ],
 }
 `;
@@ -1282,6 +1287,180 @@ The following perspective from the accelerationist camp may offer a productive c
     "acc-B-001",
   ],
 }
+`;
+
+exports[`the smaller rules > records the last scheme and its critical questions > ARGUMENT_FROM_ANALOGY 1`] = `
+[
+  "ARGUMENT_FROM_ANALOGY",
+  "The most recent argument uses ARGUMENT_FROM_ANALOGY. Critical questions to consider:
+1. Are the compared cases genuinely similar in relevant respects?
+2. Are there important differences that prevent the transfer?
+3. Is the analogy illuminating or substituting for direct evidence?
+4. Does the analogy break down at the point where the conclusion is drawn?",
+]
+`;
+
+exports[`the smaller rules > records the last scheme and its critical questions > not a scheme 1`] = `
+[
+  "not a scheme",
+  null,
+]
+`;
+
+exports[`the smaller rules > scores the phase from the signals, cold until the phase has run long enough > cold start by phase and round 1`] = `
+[
+  [
+    "confrontation",
+    0,
+    [
+      true,
+      true,
+    ],
+  ],
+  [
+    "confrontation",
+    1,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "confrontation",
+    2,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "confrontation",
+    3,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "confrontation",
+    4,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "argumentation",
+    0,
+    [
+      true,
+      true,
+    ],
+  ],
+  [
+    "argumentation",
+    1,
+    [
+      true,
+      true,
+    ],
+  ],
+  [
+    "argumentation",
+    2,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "argumentation",
+    3,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "argumentation",
+    4,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "concluding",
+    0,
+    [
+      true,
+      true,
+    ],
+  ],
+  [
+    "concluding",
+    1,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "concluding",
+    2,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "concluding",
+    3,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "concluding",
+    4,
+    [
+      false,
+      false,
+    ],
+  ],
+]
+`;
+
+exports[`the smaller rules > scores the phase from the signals, cold until the phase has run long enough > context and calls 1`] = `
+[
+  {
+    "approaching_transition": true,
+    "phase_progress": 1,
+    "rationale": "Exploration phase, turn 3. Saturation at 30% of 65% threshold.",
+  },
+  [
+    "saturation",
+    {
+      "round": 2,
+    },
+    false,
+  ],
+  [
+    "convergence",
+    {
+      "round": 2,
+    },
+    false,
+  ],
+]
+`;
+
+exports[`the smaller rules > trims the session and the moderator state at the end 1`] = `
+[
+  30,
+  20,
+]
 `;
 
 exports[`the turn input, part by part > carries the optional settings only when they are set 1`] = `

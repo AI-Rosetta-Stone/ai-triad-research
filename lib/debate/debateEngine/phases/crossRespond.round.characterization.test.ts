@@ -5,7 +5,7 @@
 // everything the round builds from them, hands on, saves and logs is recorded. A snapshot that changes during that refactor is a behaviour change.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const h = vi.hoisted(() => ({ log: [] as unknown[][], mod: {} as any, turn: {} as any, turnArgs: null as any, modArgs: null as any, overgen: null as any, lookahead: null as any, frames: null as any, card: null as any }));
+const h = vi.hoisted(() => ({ log: [] as unknown[][], mod: {} as any, turn: {} as any, turnArgs: null as any, modArgs: null as any, overgen: null as any, lookahead: null as any, frames: null as any, card: null as any, hints: null as any, cold: [] as unknown[] }));
 
 vi.mock('../../orchestration.js', () => ({
   runModeratorSelection: vi.fn(async (input: unknown, callbacks: unknown) => { h.modArgs = { input, callbacks }; h.log.push(['runModeratorSelection']); return h.mod; }),
@@ -26,6 +26,11 @@ vi.mock('../../overgenPipeline.js', () => ({ runOvergenPipeline: vi.fn(async (..
 vi.mock('../../talmudicReferences.js', async (orig) => ({ ...(await orig<object>()),
   retrieveTalmudicReference: vi.fn((input: unknown) => { h.log.push(['retrieveTalmudicReference', input]); return h.card; }), formatTalmudicSourceDirective: vi.fn(() => '<card directive>'),
   validateTalmudicReferenceResponse: vi.fn((raw: unknown) => ({ validated: raw })),
+}));
+vi.mock('../../strategicHints.js', async (orig) => { const real = await orig<any>(); return { ...real, computeStrategicHints: vi.fn((...args: unknown[]) => h.hints ?? real.computeStrategicHints(...args)) }; });
+vi.mock('../adaptiveStaging.js', async (orig) => ({ ...(await orig<object>()), buildSignalContext: vi.fn((_e: unknown, round: number) => ({ round })) }));
+vi.mock('../../phaseTransitions.js', async (orig) => ({ ...(await orig<object>()),
+  computeSaturationScore: vi.fn((_r: unknown, ctx: unknown, cold: boolean) => { h.cold.push(['saturation', ctx, cold]); return 0.3; }), computeConvergenceScore: vi.fn((ctx: unknown, cold: boolean) => { h.cold.push(['convergence', ctx, cold]); return 0.4; }),
 }));
 vi.mock('../../lookaheadGate.js', async (orig) => ({ ...(await orig<object>()), evaluateLookahead: vi.fn((input: unknown) => { h.log.push(['evaluateLookahead', input]); return h.lookahead(); }) }));
 vi.mock('../embedTexts.js', () => ({ embedTexts: vi.fn(async (_a: unknown, texts: string[]) => { h.log.push(['embedTexts', texts]); return h.frames(texts); }) }));
@@ -112,7 +117,7 @@ const records = () => calls('record').map(([r]) => r as any).filter((r) => r.com
 const diagnosticOf = (id: string) => Object.assign({}, ...calls('recordDiagnostic').filter(([i]) => i === id).map(([, d]) => d as object));
 
 beforeEach(() => {
-  h.log.length = 0; h.mod = moderator(); h.turn = turn(); h.turnArgs = h.modArgs = null;
+  h.log.length = 0; h.cold.length = 0; h.mod = moderator(); h.turn = turn(); h.turnArgs = h.modArgs = h.hints = null;
   h.overgen = () => { throw new Error('not scripted'); }; h.lookahead = () => ({ pass: true, score: 1 }); h.frames = (t: string[]) => t.map(() => [1, 0]);
   vi.spyOn(Date, 'now').mockReturnValue(1_000); vi.spyOn(Math, 'random').mockReturnValue(0.4); vi.spyOn(console, 'log').mockImplementation(() => {});
 });
@@ -212,7 +217,7 @@ describe('a moderator intervention', () => {
   it('REVOICE or CHECK links the revoiced claim, only when the speaker confirms it and the claim is known', async () => {
     const linked = async (move: string, accurate: unknown, over: object = {}) => {
       h.log.length = 0; h.mod = moderator({ intervention: step(move, over) }); h.turn = turn({ meta: { revoice_response: { accurate } } });
-      const { nodes, edges } = (await run(makeEngine())).session.argument_network; return { nodes: nodes.slice(2), edges, said: records().map((r) => r.message) };
+      const { nodes, edges } = (await run(makeEngine())).session.argument_network; return { nodes: nodes.slice(2), edges, said: records() };
     };
     expect(await linked('REVOICE', true)).toMatchSnapshot();
     expect((await linked('CHECK', true)).edges).toHaveLength(1);
@@ -382,5 +387,63 @@ describe('the callbacks the round hands on', () => {
     expect([await send('req', 'label'), e.apiCallCount, e.totalResponseTimeMs, e.lastApiCallTime, e._rateLimitBackoffMs, h.log]).toMatchSnapshot();
     e.lastApiCallTime = 0; generate.mockRejectedValueOnce(new Error('plain')); await expect(send('req', 'l')).rejects.toThrow('plain'); expect([e.apiCallCount, e.lastApiCallTime, e._rateLimitBackoffMs]).toMatchSnapshot('after a plain failure');
     generate.mockRejectedValueOnce(new Error('429 rate limit exceeded')); await expect(send('req', 'l')).rejects.toThrow('429'); expect(e._rateLimitBackoffMs).toBeGreaterThanOrEqual(15_000);
+  });
+});
+
+describe('the smaller rules', () => {
+  const opening = (id: string, node: string) => say(id, 'safetyist', id, { type: 'opening', taxonomy_refs: [ref(node)], metadata: { move_types: ['CONCEDE'] } });
+  const inputFor = async (engine: any, round = 2) => { await run(engine, round); return pipelineInput(); };
+
+  it('an opening is not a prior turn: its citations and flags do not count, but its moves do', async () => {
+    const p = await inputFor(makeEngine({ config: { enableInsularityIntervention: true }, session: { transcript: [say('u', 'user', 'a user'), opening('o', 'saf-0'), say('t', 'safetyist', 'one', { metadata: { move_types: ['EXTEND'] } }), say('t2', 'safetyist', 'two'), opening('late', 'saf-9'), say('late-user', 'user', 'asks')], turn_validations: { late: { final: { outcome: 'accept_with_flag', repairHints: ['no'] } } } } }));
+    expect([p.priorRefs, p.priorFlaggedHints, p.priorMoves, p.turnsSinceLastConcession, p.lastOpponentStatement, h.turnArgs.input.priorTurns.map((t: any) => t.id), h.turnArgs.input.recentTurns.map((t: any) => t.id)]).toEqual([[], undefined, ['CONCEDE', 'EXTEND', 'CONCEDE'], 0, undefined, ['t', 't2'], ['t2', 'late']]);
+  });
+  it('counts turns since the last concession from the end', async () => {
+    const t = (id: string, move: string) => say(id, 'safetyist', id, { metadata: { move_types: [move] } });
+    expect((await inputFor(makeEngine({ session: { transcript: [t('a', 'X'), t('b', 'CONCEDE'), t('c', 'X'), t('d', 'X')] } }))).turnsSinceLastConcession).toBe(2);
+  });
+  it('gives souls for the other debaters only, never the user', async () => { expect(Object.keys((await inputFor(makeEngine({ config: { activePovers: ['accelerationist', 'safetyist', 'skeptic', 'user'] } }))).opponentSouls)).toEqual(['accelerationist', 'skeptic']); });
+  it('announces the speaker', async () => { await run(makeEngine()); expect(calls('progress')).toEqual([['debate', 'safetyist', 'Label safetyist responding (round 2)']]); });
+  it('records the last scheme and its critical questions', async () => {
+    for (const recentScheme of ['ARGUMENT_FROM_ANALOGY', 'not a scheme']) { h.mod = moderator(); h.mod.diagnostics.recentScheme = recentScheme; const t = trace(await run(makeEngine())); expect([t.recent_scheme, t.critical_questions]).toMatchSnapshot(recentScheme); }
+  });
+  it('hands on strategic hints, and says how many were dropped', async () => {
+    h.hints = { hints: ['a hint'], dropped: 2 }; expect((await inputFor(makeEngine())).strategicHints).toEqual(['a hint']);
+    expect(vi.mocked(console.log).mock.calls).toEqual([['[strategic-hints] Dropped 2 hint(s) due to char budget']]);
+    h.hints = { hints: [], dropped: 0 }; expect((await inputFor(makeEngine())).strategicHints).toBeUndefined();
+    expect((await inputFor(makeEngine({ session: { commitments: undefined } }))).strategicHints).toBeUndefined();
+    expect(vi.mocked(console.log)).toHaveBeenCalledTimes(1);
+  });
+  it('scores the phase from the signals, cold until the phase has run long enough', async () => {
+    const at = async (current_phase: string, rounds_in_phase: number) => { h.cold.length = 0; const p = await inputFor(makeEngine({ _signalRegistry: ['s'], _adaptiveConfig: { maxTotalRounds: 12, pacing: 'moderate' }, _phaseState: { current_phase, rounds_in_phase, total_rounds_elapsed: 2, argumentation_exit_threshold: 0.65, concluding_exit_threshold: 0.7 } })); return [p.phaseContext, ...h.cold]; };
+    const seen: unknown[] = []; for (const phase of ['confrontation', 'argumentation', 'concluding']) for (const n of [0, 1, 2, 3, 4]) seen.push([phase, n, (await at(phase, n)).slice(1).map((c: any) => c[2])]);
+    expect(seen).toMatchSnapshot('cold start by phase and round');
+    expect(await at('argumentation', 3)).toMatchSnapshot('context and calls');
+    expect((await inputFor(makeEngine({ _phaseState: { current_phase: 'argumentation' } }))).phaseContext).toBeUndefined();
+  });
+  it('reads an over-generated draft\'s lists, and names the cruxes to the pipeline', async () => {
+    let drafted: unknown; h.overgen = async (draft: any) => { drafted = await draft(); return { diagnostics: {}, coherence_gate_miss: false, draft: { statement: 'x' } }; };
+    const e = makeEngine({ config: { experiment_overgen_select_rewrite: true, embedFn: async () => [] }, session: { crux_tracker: [{ id: 'c1', description: 'one', state: 'identified', support_polarity: 0, history: [], speakers_involved: [], attacking_claim_ids: [] }, { id: 'c2', description: 'two', state: 'engaged', support_polarity: 0, history: [], speakers_involved: [], attacking_claim_ids: [] }] } });
+    e.stageGenerate = async () => '{"statement":"s","turn_symbols":["t"],"claim_sketches":["c"],"key_assumptions":["k"],"disagreement_type":"causal"}'; await run(e);
+    expect(drafted).toEqual({ statement: 's', turn_symbols: ['t'], claim_sketches: ['c'], key_assumptions: ['k'], disagreement_type: 'causal' });
+    expect((calls('runOvergenPipeline')[0][0] as any).currentCruxContext).toBe('- one [identified]\n- two [engaged]');
+  });
+  it('names a thrown value that is not an Error "Error" in the log', async () => {
+    const thrown = () => { throw { message: 'odd' }; }; h.overgen = h.lookahead = h.frames = thrown;
+    await run(makeEngine({ newClaims: [claim('AN-3', 'safetyist', 0.5)], config: { experiment_overgen_select_rewrite: true, embedFn: async () => [] }, session: { frame_embeddings: { skeptic: { frames: [{ frame: 'f', embedding: [1] }] } } } }));
+    expect(records().map((r) => [r.message, r.error.name])).toEqual([['Over-gen pipeline failed \u2014 using original draft', 'Error'], ['Frame similarity series update failed', 'Error'], ['Lookahead gate failed', 'Error']]);
+  });
+  it('leaves empty lists out of the saved entry', async () => {
+    h.turn = turn({ meta: { key_assumptions: [] }, pipeline: { plan: { anticipated_responses: [] } } }); const m = statement(await run(makeEngine({ session: { argument_network: { nodes: [], edges: [] } } }))).metadata;
+    expect([m.key_assumptions, m.anticipated_responses, m.concession_candidates_offered]).toEqual([undefined, undefined, undefined]);
+  });
+  it('trims the session and the moderator state at the end', async () => {
+    const e = makeEngine({ session: { convergence_signals: Array.from({ length: 5_000 }, () => ({ crux_engagement_rate: {} })) } }); h.mod.modState.health_history = Array.from({ length: 5_000 }, () => ({ value: 1 })); await run(e);
+    expect([e.session.convergence_signals.length, e.session.moderator_state.health_history.length]).toMatchSnapshot();
+  });
+  it('defaults to the argumentation phase', async () => { await runCrossRespondRound(makeEngine(), 2); expect([h.modArgs.input.phase, pipelineInput().phase]).toEqual(['argumentation', 'argumentation']); });
+  it('saves the Talmudic card as a system entry', async () => {
+    h.card = { selected_card: { id: 'tm-1' } }; h.mod = moderator({ selectionResult: { dialectical_diagnostic: {} } }); const e = await run(makeEngine({ _talmudicCorpus: 'corpus' }));
+    expect(e.session.transcript.find((t: any) => t.content === '<card directive>')).toEqual({ id: 'new-2', type: 'system', speaker: 'system', content: '<card directive>', taxonomy_refs: [] });
   });
 });
