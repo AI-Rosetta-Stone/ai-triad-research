@@ -88,13 +88,15 @@ Describe 'New-TopicCallPlan and Assert-TopicBudget (t/3175)' -Tag 'topic','cost'
         $r.WithinBudget | Should -BeTrue
     }
 
-    It 'reads budget and stage spend without writing the flow file' {
+    It 'reads budget and stage spend from the real writer without writing the flow file' {
         $root = Join-Path $TestDrive 'pack'
-        $setup = Join-Path $root 'setup'
-        New-Item -ItemType Directory -Path $setup -Force | Out-Null
-        $flowPath = Join-Path $setup 'flow.json'
-        @{ budgetUsd = 12.5; stages = @(@{ costUsd = 1.25 }, @{ costUsd = 0.75 }) } |
-            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $flowPath
+        $null = New-TopicPack -Path $root -Name 'Budget state' 6>$null
+        & (Get-Module RosettaStone) { param($P)
+            Update-RSSetupFlow -Path $P -Change { param($f) $f['budgetUsd'] = 12.5 }
+            Add-RSTopicStageCost -Path $P -Stage 6 -Calls 1 -CostUsd 1.25
+            Add-RSTopicStageCost -Path $P -Stage 6 -Calls 1 -CostUsd 0.75
+        } $root
+        $flowPath = Join-Path $root 'setup' 'flow.json'
         $before = Get-Content -Raw -LiteralPath $flowPath
         $r = & (Get-Module AITriad) { param($P) Get-TopicBudgetState -DataRoot $P } $root
         $r.Exists | Should -BeTrue

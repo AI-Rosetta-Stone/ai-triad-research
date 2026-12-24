@@ -69,12 +69,25 @@ Describe 'Invoke-BatchSummary budget accounting (t/3175)' -Tag 'ingestion','cost
     It 'records the FIRE path through the same budget wrapper' {
         Mock Invoke-POVSummary -ModuleName AITriad { }
         Mock Get-BatchSummaryFileStat -ModuleName AITriad {
-            [pscustomobject]@{ TotalPoints = 1; FactualCount = 0; UnmappedCount = 0 }
+            [pscustomobject]@{ TotalPoints = 1; FactualCount = 0; UnmappedCount = 0; total_api_calls = 2 }
         }
         Invoke-BatchSummary -ForceAll -AutoFire -Model 'gemini-3.6-flash' 6>$null
         $stage = (Get-RSTopicFlow -Path $script:Root)['stages']['6']
-        $stage['calls'] | Should -Be 1
+        $stage['calls'] | Should -Be 2
         [double]$stage['costUsd'] | Should -BeGreaterThan 0.001
+        & (Get-Module RosettaStone) { param($P) Test-RSStageRunning -Path $P -Stage 6 } $script:Root | Should -BeFalse
+    }
+
+    It 'stops on spend already accumulated by the real writer, not only on one large estimate' {
+        & (Get-Module RosettaStone) { param($P)
+            Update-RSSetupFlow -Path $P -Change { param($f) $f['budgetUsd'] = 0.0000001 }
+            Add-RSTopicStageCost -Path $P -Stage 6 -Calls 1 -CostUsd 0.0000001
+        } $script:Root
+        { Invoke-BatchSummary -ForceAll -Model 'gemini-3.6-flash' 6>$null } | Should -Throw '*above the*budget*'
+        Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 0 -Exactly
+        $stage = (Get-RSTopicFlow -Path $script:Root)['stages']['6']
+        $stageCalls = if ($stage) { $stage['calls'] } else { 0 }
+        $stageCalls | Should -Be 1
         & (Get-Module RosettaStone) { param($P) Test-RSStageRunning -Path $P -Stage 6 } $script:Root | Should -BeFalse
     }
 }

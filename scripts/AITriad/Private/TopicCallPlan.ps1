@@ -170,8 +170,9 @@ function Get-TopicCallCost {
     }
     if ($null -eq $Result -or -not $Result.PSObject.Properties['Usage'] -or $null -eq $Result.Usage) {
         if ($null -ne $Plan) {
-            Write-Warning "Topic budget: no provider usage was returned; charging the plan's high estimate of $($Plan.CostUsdHigh) USD instead of a flat fallback."
-            return [double]$Plan.CostUsdHigh
+            $callCount = Get-TopicCallCount -Result $Result
+            Write-Warning "Topic budget: no provider usage was returned; charging the plan's high estimate of $($Plan.CostUsdHigh) USD per call for $callCount call(s), not a flat fallback."
+            return [double]($Plan.CostUsdHigh * $callCount)
         }
         Write-Warning 'Topic budget: no provider usage was returned and no plan was supplied; charging the 0.001 USD fallback.'
         return 0.001
@@ -190,6 +191,7 @@ function Get-TopicCallCount {
     [OutputType([int])]
     param($Result)
     Set-StrictMode -Version Latest
+    if ($null -ne $Result -and $Result.PSObject.Properties['total_api_calls'] -and [int]$Result.total_api_calls -gt 0) { return [int]$Result.total_api_calls }
     if ($null -ne $Result -and $Result.PSObject.Properties['FireStats'] -and $null -ne $Result.FireStats) {
         $stats = $Result.FireStats
         if ($stats.PSObject.Properties['total_api_calls'] -and [int]$stats.total_api_calls -gt 0) { return [int]$stats.total_api_calls }
@@ -282,7 +284,7 @@ function Get-TopicBudgetState {
     $budget = if ($flow.PSObject.Properties['budgetUsd']) { [double]$flow.budgetUsd } else { 0.0 }
     $spent = if ($flow.PSObject.Properties['spentUsd']) { [double]$flow.spentUsd } else { 0.0 }
     if (-not $flow.PSObject.Properties['spentUsd'] -and $flow.PSObject.Properties['stages']) {
-        $stageRows = if ($flow.stages -is [System.Collections.IDictionary]) { @($flow.stages.Values) } else { @($flow.stages) }
+        $stageRows = if ($flow.stages -is [System.Collections.IDictionary]) { @($flow.stages.Values) } else { @($flow.stages.PSObject.Properties | ForEach-Object { $_.Value }) }
         foreach ($stage in @($stageRows)) {
             if ($null -ne $stage -and $stage.PSObject.Properties['costUsd']) { $spent += [double]$stage.costUsd }
         }
