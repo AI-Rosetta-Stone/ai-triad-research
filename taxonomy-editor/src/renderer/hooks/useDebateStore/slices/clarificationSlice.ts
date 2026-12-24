@@ -42,6 +42,7 @@ import aiModelsRegistry from '../../../../../../ai-models.json';
 import { loadProvisionalWeights, effectiveRoundCap, maxTurnCeiling } from '@lib/debate/phaseTransitions';
 import type { PhaseTransitionConfig } from '@lib/debate/types';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
+import { listedPolicies } from '../../../utils/policyRegistry';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { stopLineOr } from '../shared/structuredStop';
 import { isLineageDataLoaded } from '../../../data/lineageCategories';
@@ -536,7 +537,7 @@ export function documentTaxonomySample() {   // exported for its pin (t/2764)
   const taxonomySample = buildTaxonomySample({
     camps: Object.fromEntries(campKeysOf(taxStore).map(k => [k, { nodes: (campFile(taxStore, k)?.nodes ?? []) as unknown as PovNode[] }])),
     situations: { nodes: (taxStore.situations?.nodes ?? []) as SituationNode[] },
-    policyRegistry: (taxStore.policyRegistry ?? []).map((p: { id: string; action: string }) => ({ id: p.id, action: p.action })),
+    policyRegistry: listedPolicies(taxStore.policyRegistry).map((p: { id: string; action: string }) => ({ id: p.id, action: p.action })),
   });
   return taxonomySample;
 }

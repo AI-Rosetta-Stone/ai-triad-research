@@ -382,7 +382,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
                       </span>
                       <span className="support-form-attachment-size">{formatBytes(a.file.size)}</span>
                       {/* t/3260: a sent file is on the case; removing it here would not take it back (Design). */}
-                      {uploadedRef.current.has(a.id) ? <span className="support-form-attachment-size">Sent</span> : (
+                      {formState === 'error' && uploadedRef.current.has(a.id) ? <span className="support-form-attachment-size">Sent</span> : (
                         <button
                           onClick={() => handleRemoveAttachment(a.id)}
                           disabled={filesLocked}

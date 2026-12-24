@@ -10,6 +10,7 @@
 import { seatLabelFor } from '@lib/debate/seatInfo';
 import type { TopicContext } from '@lib/topic/browser';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
+import { listedPolicies } from './policyRegistry';
 import { seatSouls, type SeatSouls } from '../hooks/useDebateStore/shared/seatSouls';
 import { debaterKeys } from '../topic/personas';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -50,7 +51,7 @@ function getTaxCtx(pov: string): TaxonomyContext {
   const povFile = campFile(state, pov);
   const povNodes: PovNode[] = povFile?.nodes ?? [];
   const situationNodes: SituationNode[] = state.situations?.nodes ?? [];
-  const policyRegistry = (state.policyRegistry ?? []).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
+  const policyRegistry = listedPolicies(state.policyRegistry).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
   return { povNodes, situationNodes, policyRegistry };
 }
 

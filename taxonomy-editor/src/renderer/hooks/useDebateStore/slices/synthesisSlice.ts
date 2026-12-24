@@ -13,6 +13,7 @@ import type {
 import { POV_KEYS } from '../../../types/debate';
 import { api } from '@bridge';
 import { synthesisPolicyLines } from '@lib/debate/policyRanker';
+import { listedPolicies } from '../../../utils/policyRegistry';
 import type { PolicyRanker } from '@lib/debate/policySelect';
 import { desktopPolicyOptions } from '../../../utils/desktopPolicyRank';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -1038,7 +1039,7 @@ async function beginSynthesis(get: () => DebateStore, set: (partial: any) => voi
   getGlobalRecorder()?.record({ type: 'debate.phase', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'Phase: concluding', data: { phase: 'concluding' } });
   // Read before the save await, as before the extraction: the store may change during the save.
   const model = getConfiguredModel();
-  const policyRegistry = useTaxonomyStore.getState().policyRegistry ?? [];
+  const policyRegistry = listedPolicies(useTaxonomyStore.getState().policyRegistry);
 
   // t/3226: debate-end finalization sweep — transition unadjudicated `identified` cruxes to the
   // terminal `undecided` state (t/1676) BEFORE synthesis reads crux_tracker, so calibration
