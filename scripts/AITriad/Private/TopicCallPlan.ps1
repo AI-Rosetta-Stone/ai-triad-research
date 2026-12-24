@@ -206,6 +206,7 @@ function Invoke-TopicBudgetedCall {
         [string]$DataRoot = (Get-DataRoot),
         [string]$CancelFile = '',
         [switch]$ProgressJson,
+        [switch]$StageAlreadyLocked,
         [ValidateRange(1, [int]::MaxValue)][int]$CallNumber = 1,
         [ValidateRange(1, [int]::MaxValue)][int]$TotalCalls = 1,
         [hashtable]$PriceTable
@@ -230,7 +231,7 @@ function Invoke-TopicBudgetedCall {
         Write-RSTopicProgress -Event 'start' -Data @{ command = $Command; stage = $Stage; totalCalls = $TotalCalls }
         Write-RSTopicProgress -Event 'call' -Data @{ n = $CallNumber; of = $TotalCalls; part = [string]$Part.Part }
     }
-    Lock-RSTopicStage -Path $DataRoot -Stage $Stage
+    if (-not $StageAlreadyLocked) { Lock-RSTopicStage -Path $DataRoot -Stage $Stage }
     $status = 'Completed'
     try {
         $result = & $Caller
@@ -247,7 +248,7 @@ function Invoke-TopicBudgetedCall {
         throw
     }
     finally {
-        Unlock-RSTopicStage -Path $DataRoot -Stage $Stage
+        if (-not $StageAlreadyLocked) { Unlock-RSTopicStage -Path $DataRoot -Stage $Stage }
         if ($ProgressJson) { Write-RSTopicProgress -Event 'end' -Data @{ status = $status } }
     }
 }

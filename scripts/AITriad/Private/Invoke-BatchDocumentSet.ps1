@@ -24,7 +24,14 @@ function Invoke-BatchDocumentSet {
         [switch]$AutoFire
     )
 
-    if ($IterativeExtraction -or $AutoFire) {
+    $stageLocked = $false
+    $flow = Get-RSTopicFlow -Path (Get-DataRoot)
+    if ($null -ne $flow) {
+        Lock-RSTopicStage -Path (Get-DataRoot) -Stage 6
+        $stageLocked = $true
+    }
+    try {
+        if ($IterativeExtraction -or $AutoFire) {
         Invoke-BatchFireSummarySet -Doc $Doc -SharedParams $SharedParams -Results $Results -IterativeExtraction:$IterativeExtraction -AutoFire:$AutoFire
     }
     elseif ($MaxConcurrent -le 1) {
@@ -38,7 +45,7 @@ function Invoke-BatchDocumentSet {
                 & (Get-Module AITriad) { param($D, $P) Invoke-DocSummaryWithCapture -Doc $D -Params $P } $Item $DocSharedParams
             } else {
                 & (Get-Module AITriad) { param($Plan, $D, $P)
-                    Invoke-TopicBudgetedCall -Plan $Plan -Part $Plan.Parts[0] -Command 'Invoke-BatchSummary' -Caller {
+                    Invoke-TopicBudgetedCall -Plan $Plan -Part $Plan.Parts[0] -Command 'Invoke-BatchSummary' -StageAlreadyLocked -Caller {
                         Invoke-DocSummaryWithCapture -Doc $D -Params $P
                     }
                 } $callPlan $Item $DocSharedParams
@@ -51,5 +58,9 @@ function Invoke-BatchDocumentSet {
     }
     else {
         Invoke-BatchParallelSummarySet -Doc $Doc -SharedParams $SharedParams -Results $Results -MaxConcurrent $MaxConcurrent
+    }
+    }
+    finally {
+        if ($stageLocked) { Unlock-RSTopicStage -Path (Get-DataRoot) -Stage 6 }
     }
 }

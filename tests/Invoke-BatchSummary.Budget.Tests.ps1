@@ -34,6 +34,7 @@ Describe 'Invoke-BatchSummary budget accounting (t/3175)' -Tag 'ingestion','cost
         Mock Get-UnregisteredPolicyActionNodeIds -ModuleName AITriad { @() }
         Mock Write-BatchExtractionMetric -ModuleName AITriad { }
         Mock Invoke-DocSummaryWithCapture -ModuleName AITriad {
+            $script:StageRunningDuringCall = & (Get-Module RosettaStone) { param($P) Test-RSStageRunning -Path $P -Stage 6 } $script:Root
             [PSCustomObject]@{
                 Success = $true; DocId = 'd1'; TotalPoints = 1; NullNodes = 0; FactualCount = 0; UnmappedCount = 0
                 ElapsedSecs = 1; ChunkCount = 0; OutputTokens = 100
@@ -48,6 +49,7 @@ Describe 'Invoke-BatchSummary budget accounting (t/3175)' -Tag 'ingestion','cost
         $stage['calls'] | Should -Be 1
         [double]$stage['costUsd'] | Should -BeGreaterThan 0
         & (Get-Module RosettaStone) { param($P) Test-RSStageRunning -Path $P -Stage 6 } $script:Root | Should -BeFalse
+        $script:StageRunningDuringCall | Should -BeTrue
         Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 1 -Exactly
     }
 }

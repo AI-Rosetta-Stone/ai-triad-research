@@ -43,7 +43,7 @@ function Invoke-BatchParallelSummarySet {
             & $Mod { param($D, $P) Invoke-DocSummaryWithCapture -Doc $D -Params $P } $Item $Params
         } else {
             & $Mod { param($Plan, $D, $P)
-                Invoke-TopicBudgetedCall -Plan $Plan -Part $Plan.Parts[0] -Command 'Invoke-BatchSummary' -Caller {
+                Invoke-TopicBudgetedCall -Plan $Plan -Part $Plan.Parts[0] -Command 'Invoke-BatchSummary' -StageAlreadyLocked -Caller {
                     Invoke-DocSummaryWithCapture -Doc $D -Params $P
                 }
             } $callPlan $Item $Params
