@@ -48,6 +48,8 @@ vi.mock('../storage/fileIO.js', () => ({
 import { registerCommunityGlossaryRoutes, type CommunityGlossaryPutDeps } from '../routes/communityGlossary.js';
 import { _resetLinkRegistryCacheForTest } from '../ai/linkRegistries.js';
 import type { ServerCtx } from '../routes/context.js';
+import { configureCommunityTopicStores } from '../community/communityTopicStore.js';
+import type { StorageBackend } from '../storage/storageBackend.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, body?: unknown) => Promise<void> | void;
@@ -55,11 +57,12 @@ const handlers: { method: string; re: RegExp; h: Handler }[] = [];
 const reg = (method: string) => (p: string, fn: Handler) => handlers.push({ method, re: new RegExp(`^${p.replace(/:[^/]+/g, '[^/]+')}$`), h: fn });
 const router = { get: reg('GET'), put: reg('PUT'), post: reg('POST'), patch: vi.fn(), del: vi.fn() };
 
+let requestTopic = BUILTIN_AI_CONTEXT; // the request's topic; a test sets another
 const putDeps: CommunityGlossaryPutDeps = {}; // read per request, so a test sets the readers and the flag here
 let server: http.Server;
 let base: string;
 beforeAll(async () => {
-  registerCommunityGlossaryRoutes(router as never, { topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx, putDeps);
+  registerCommunityGlossaryRoutes(router as never, { topic: { current: async () => requestTopic } } as unknown as ServerCtx, putDeps);
   server = http.createServer((req, res) => {
     const path = new URL(req.url!, 'http://x').pathname;
     const m = handlers.find((x) => x.method === req.method && x.re.test(path));
@@ -74,13 +77,32 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 afterAll(() => new Promise<void>((r) => { server.close(() => r()); }));
-beforeEach(() => { cfg.linkKinds = false; _resetLinkRegistryCacheForTest(); delete putDeps.readers; delete putDeps.linkKindsEnabled; files.clear(); published.clear(); published.add('deb-1'); h.anon = false; h.admin = true; h.stable = 'github:admin-1'; h.failWrites = false; h.loads = 0; recordMock.mockClear(); });
+beforeEach(() => { cfg.linkKinds = false; _resetLinkRegistryCacheForTest(); delete putDeps.readers; delete putDeps.linkKindsEnabled; files.clear(); published.clear(); published.add('deb-1'); h.anon = false; h.admin = true; h.stable = 'github:admin-1'; h.failWrites = false; h.loads = 0; requestTopic = BUILTIN_AI_CONTEXT; recordMock.mockClear(); });
 
 const ENTRY = { id: 'g-ladder', term: 'ladder', aliases: [], kind: 'text', definition: 'A rung-by-rung escalation.', origin: 'admin', source_turns: [1], updated_at: '2026-12-07T00:00:00Z' };
 const put = (id: string, body: unknown) => fetch(`${base}/api/community/debates/${id}/glossary`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 const fileFor = (id: string) => files.get(`${COMMUNITY_DIR}/debate-${id}-glossary.json`);
 
 describe('PUT /api/community/debates/:id/glossary (t/1563)', () => {
+  it('under another topic the admin file is written to that topic\'s own community-glossary store, never the default one (t/3070)', async () => {
+    const writes: string[] = [];
+    const own = new Map<string, string>();
+    configureCommunityTopicStores({ defaultTopicId: BUILTIN_AI_CONTEXT.id, blobs: { get: (topicId, kind) => ({
+      readFile: async (p: string) => own.get(normalize(p)) ?? null,
+      writeFile: async (p: string, content: string) => { writes.push(`${topicId}:${kind}:${normalize(p)}`); own.set(normalize(p), content); },
+      listDirectory: async () => [],
+    }) as unknown as StorageBackend } });
+    requestTopic = { ...BUILTIN_AI_CONTEXT, id: 'energy-policy' };
+    try {
+      expect((await put('deb-1', { baseVersion: null, entries: [ENTRY] })).status).toBe(200);
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toMatch(/^energy-policy:community-glossary:.*energy-policy.*debate-deb-1-glossary\.json$/);
+      expect(files.size).toBe(0);
+    } finally {
+      configureCommunityTopicStores(null);
+    }
+  });
+
   it('an admin save writes the community glossary file, stamps who/when server-side and returns the new version', async () => {
     const res = await put('deb-1', { baseVersion: null, entries: [{ ...ENTRY, approved_by: 'forged-admin', updated_at: '1999-01-01T00:00:00Z' }] });
     expect(res.status).toBe(200);

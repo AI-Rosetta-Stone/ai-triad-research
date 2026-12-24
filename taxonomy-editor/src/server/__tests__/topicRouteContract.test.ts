@@ -42,7 +42,7 @@ type Row =
 const TABLE: Readonly<Record<string, Row>> = {
   'GET /api/topic': { kind: 'executed', url: '/api/topic' },
   'GET /api/topic/page-copy': { kind: 'covered', url: '/api/topic/page-copy', file: 'topicPageCopy.test.ts' }, // t/2868: covered by its own test (two fixtures not yet; the pack's wording needs a fixture slot)
-  'GET /api/topic/personas': { kind: 'covered', url: '/api/topic/personas', file: 'topicPersonas.test.ts' }, // t/2750: covered by its own test until the resolver with the revision (t/2821) is in
+  'GET /api/topic/personas': { kind: 'executed', url: '/api/topic/personas' },
   'GET /api/config/client': { kind: 'covered', url: '/api/config/client', file: 'clientConfigTopic.test.ts' },
   'GET /api/data/available': { kind: 'covered', url: '/api/data/available', file: 'topicRoutesGroup1.test.ts' },
   'GET /api/taxonomy/synthetic/:pov': { kind: 'covered', url: '/api/taxonomy/synthetic/acc', file: 'topicRoutesGroup1.test.ts' },
@@ -120,12 +120,20 @@ function fakeRes(out: Out): ServerResponse {
   } as unknown as ServerResponse;
 }
 
+/** Each topic's OWN backend: it holds that topic's persona files and nothing else (t/2750). The AI fixture holds none, so it answers the built-in personas. */
+const SOUL = fs.readFileSync(path.resolve(here, '../../../../lib/debate/soul-docs/skeptic.soul.json'), 'utf8');
+function backendFor(topic: TopicContext): { readFile: (p: string) => Promise<string | null> } {
+  const camps = new Map(topic.id === BUILTIN_AI_CONTEXT.id ? [] : topic.personaFiles().map((file) => [file.path, file.campKey]));
+  return { readFile: async (p) => { const camp = camps.get(p); return camp ? JSON.stringify({ ...JSON.parse(SOUL), pov: camp }) : null; } };
+}
+
 async function runTopicRoute(pattern: string, topic: TopicContext, open: boolean): Promise<Out> {
   const routes: Array<{ method: string; path: string; handler: Handler }> = [];
   const ctx = {
     defaultTopicId: BUILTIN_AI_CONTEXT.id,
     topic: { forRequest: async () => topic, current: async () => { throw new Error('a topic route must read forRequest(), never current()'); }, registry: { has: () => true, forTopic: () => ({ anonymousReading: open }) } },
     topicTools: () => 'all',
+    topicBackends: { get: async (id: string) => { expect(id).toBe(topic.id); return { backend: backendFor(topic) }; } },
   } as unknown as ServerCtx;
   registerTopicRoutes(createRouter(routes), ctx);
   const route = routes.find((r) => r.method === 'GET' && r.path === pattern)!;
