@@ -43,7 +43,7 @@ const structure = (c: TopicContext): string => extractTopicStructurePrompt('Tide
 const selection = (c: TopicContext): string => moderatorSelectionPrompt(c, 't', ['builder', 'steward'], '', '', undefined, selectReframingMetaphor([], 0, c));
 const news = (c: TopicContext): string => newsReportPrompt(c, 'Tides', '{}', 'a', 'h');
 const reflection = (c: TopicContext): string => reflectionPrompt(c, 'Builder', 'builder', 'p', 'Tides', [], 'transcript', undefined, undefined, undefined, undefined, undefined, undefined,
-  { label: 'Builder', pov: 'builder', color: '', personality: 'p', voice: {}, anti_patterns: [], boundaries: { hardcoded: [], softcoded: [] }, value_hierarchy: [], epistemic_stance: [], doctrinal_boundaries: [] } as unknown as PovInfo, undefined, undefined, c.domainPhrase);
+  { label: 'Builder', pov: 'builder', color: '', personality: 'p', voice: {}, anti_patterns: [], boundaries: { hardcoded: [], softcoded: [] }, value_hierarchy: [], epistemic_stance: [], doctrinal_boundaries: [] } as unknown as PovInfo);
 const extraction = (c: TopicContext): string => extractClaimsPrompt('A statement.', 'Builder', [], 'policymakers', 'Tides', true, c);
 
 const READERS: Record<string, (c: TopicContext) => string> = {

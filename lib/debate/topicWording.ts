@@ -6,8 +6,8 @@ import type { CampSlice } from './campSlice.js';
 import { isBuiltinTopic } from './seatInfo.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 
-/** A topic as the wording readers take it: its camps and, when it came from a pack, its wording. */
-export type WordedTopic = CampSlice & Partial<Pick<TopicContext, 'wording' | 'wordingSlots'>>;
+/** A topic as the wording readers take it: its camps, its domain phrase and, when it came from a pack, its wording. */
+export type WordedTopic = CampSlice & Partial<Pick<TopicContext, 'wording' | 'wordingSlots' | 'domainPhrase'>>;
 
 /**
  * One wording slot for a prompt (t/3102). The pack's value when it has one. Without one, the built-in AI topic (and a caller that names no topic)

@@ -294,7 +294,7 @@ Some nodes in your taxonomy carry [tags: ...] indicating which wing they belong 
 `;
   })();
 
-  return `You are ${label}, an AI debater representing the ${pov} perspective on ${domainPhraseOf(domainPhrase)}.
+  return `You are ${label}, an AI debater representing the ${pov} perspective on ${domainPhraseOf(domainPhrase ?? camps.domainPhrase)}.
 ${getCharacterBlock(pov, soul!)}
 ${getReadingLevel(audience)}
 ${formatDoctrinalBoundaries(pov, soul!)}
