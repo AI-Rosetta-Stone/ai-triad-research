@@ -26,7 +26,7 @@ import { checkRate } from '../security/rateLimiter.js';
 import { isAnonymousUser, getStorageUserId } from '../security/userContext.js';
 import { getDraftStore, isDraftId, type CanonicalNodeRef } from '../community/draftStore.js';
 import { communityPseudonym } from '../community/submitterPseudonym.js';
-import { inquiryPayloadSchema } from '../../../../lib/inquiry/index.js';
+import { createInquirySchemas, type InquiryPayload } from '../../../../lib/inquiry/index.js';
 import { readTaxonomyFile } from '../storage/fileIO.js';
 import { log } from '../logger.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
@@ -105,14 +105,14 @@ function rateLimited(res: http.ServerResponse, retryAfterMs: number | undefined)
 }
 
 /** The body → a strictly validated payload, or null with a 413 or 400 already written. No input is echoed. */
-async function parseCreateBody(req: http.IncomingMessage, res: http.ServerResponse) {
+async function parseCreateBody(req: http.IncomingMessage, res: http.ServerResponse, topic: TopicContext) {
   const declared = Number(req.headers['content-length']);
   if (Number.isFinite(declared) && declared > DRAFT_BODY_MAX_BYTES) { tooLarge(res); return null; }
   const raw = await readCappedBody(req, DRAFT_BODY_MAX_BYTES);
   if (raw === null) { tooLarge(res); return null; }
   let parsed: unknown;
   try { parsed = JSON.parse(raw.toString('utf8')); } catch { /* telemetry — silent by design; the body is untrusted and never logged or echoed */ error(res, 'Invalid draft payload', 400); return null; }
-  const payload = inquiryPayloadSchema.safeParse(parsed);
+  const payload = createInquirySchemas(topic).Payload.safeParse(parsed); // t/3115: the topic's camps
   if (!payload.success) { error(res, 'Invalid draft payload', 400); return null; }
   return payload.data;
 }
@@ -133,9 +133,9 @@ async function createDraft(req: http.IncomingMessage, res: http.ServerResponse, 
   const ip = limiterKeyIp(req);
   const rate = checkRate(`community-draft:${ip}`, DRAFT_POSTS_PER_IP_PER_MINUTE, 60_000); // BEFORE the body is read
   if (!rate.allowed) { rateLimited(res, rate.retryAfterMs); return; }
-  const payload = await parseCreateBody(req, res);
+  const payload = await parseCreateBody(req, res, topic);
   if (payload === null) return;
-  const created = await getDraftStore().createDraft(payload, { nodesById: await loadNodesById(topic), clientId: ip, topic });
+  const created = await getDraftStore().createDraft(payload as InquiryPayload, { nodesById: await loadNodesById(topic), clientId: ip, topic });
   if (created.ok) { json(res, { draftId: created.draftId, link: `${DRAFT_REVIEW_LINK_PREFIX}${created.draftId}` }); return; }
   if (created.reason === 'cap_reached') { error(res, 'Too many drafts are waiting for review; try again later.', 429); return; }
   error(res, 'Invalid draft payload', 400); // the store's detail names a rule, never the input; not echoed either
