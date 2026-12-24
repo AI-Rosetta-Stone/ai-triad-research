@@ -317,7 +317,7 @@ async function runTurnWithValidation(turn: _TurnCtx, base: { model: string; resp
       input, stageGenerate,
       (_stage, label) => set({ debateActivity: label }),
     ),
-    assembleResult: (result) => assemblePipelineResult(result, getAllKnownNodeIds()),
+    assembleResult: (result) => assemblePipelineResult(result, getAllKnownNodeIds(), undefined, getAllPolicyIds()),
     callJudge: async (jp: string, label: string) => {
       const r = await generateTextWithProgress(jp, vConfig.judgeModel, label, set);
       return r.text;

@@ -114,3 +114,50 @@ export function policySectionLines(
   });
   return lines;
 }
+
+/** A turn's saved citation of a policy. */
+export type PolicyCitation = string | { policy_id: string; relevance: string };
+/** A citation as the model returned it: the citing prompts also ask for a quote, a stance and a condition. */
+type ReturnedCitation = string | { policy_id: string; relevance: string; quote?: unknown };
+
+/**
+ * t/3236: what a saved turn may carry. An id that is not in the loaded list is dropped with a WARN; with no list
+ * loaded nothing can be checked, so the ids are kept and that is logged. An entry whose `quote` is not in the statement is
+ * dropped with a WARN too (spacing and quote marks ignored). Undefined when nothing is left.
+ * Only `policy_id` and `relevance` are saved: the returned stance was right too seldom to keep.
+ */
+export function savedPolicyRefs(refs: readonly ReturnedCitation[] | undefined, knownIds: Iterable<string> | undefined, speaker: string, statement: string): PolicyCitation[] | undefined {
+  if (!refs?.length) return undefined;
+  const idOf = (r: ReturnedCitation): string => (typeof r === 'string' ? r : r?.policy_id);
+  const known = new Set(knownIds ?? []);
+  let kept = refs.filter(r => !!idOf(r));
+  if (known.size === 0) warnCitation(`no policy list is loaded, so ${kept.length} id(s) cited by ${speaker} were not checked`);
+  else {
+    const unknown = kept.filter(r => !known.has(idOf(r))).map(idOf);
+    if (unknown.length > 0) warnCitation(`dropped unknown policy ids cited by ${speaker}: ${unknown.join(', ')}`);
+    kept = kept.filter(r => known.has(idOf(r)));
+  }
+  kept = quotedRefs(kept, statement, speaker);
+  return kept.length > 0 ? kept.map(r => (typeof r === 'string' ? r : { policy_id: r.policy_id, relevance: r.relevance })) : undefined;
+}
+
+/** Text compared for the quote check: quote marks removed and runs of spacing made one space. Nothing else is forgiven. */
+const quoteText = (s: string): string => s.replace(/["'`\u00ab\u00bb\u2018\u2019\u201a\u201b\u201c\u201d\u201e\u201f]/g, '').replace(/\s+/g, ' ').trim();
+
+/** The entries whose quote is a passage of the statement; each other one is dropped and logged with what it quoted. */
+function quotedRefs(refs: ReturnedCitation[], statement: string, speaker: string): ReturnedCitation[] {
+  const text = quoteText(statement);
+  return refs.filter(r => {
+    const quote = typeof r === 'string' || typeof r.quote !== 'string' ? '' : quoteText(r.quote);
+    if (quote && text.includes(quote)) return true;
+    const id = typeof r === 'string' ? r : r.policy_id;
+    const why = quote ? `its quote is not in the statement: ${quote.slice(0, 300)}` : 'it has no quote';
+    warnCitation(`dropped policy ${id} cited by ${speaker}: ${why}`);
+    return false;
+  });
+}
+
+function warnCitation(message: string): void {
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'policy-select', level: 'warn', message });
+  console.warn(`[policy-select] ${message}`);
+}

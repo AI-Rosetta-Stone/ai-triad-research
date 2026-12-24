@@ -211,7 +211,8 @@ export interface PreferenceEntry {
 export interface PolicyImplication {
   disagreement: string;
   policy_refs: string[];
-  positions: { pover: string; stance: string }[];
+  /** Absent since t/3258: each camp's side was wrong too often. Older debates still carry it; do not show it. */
+  positions?: { pover: string; stance: string }[];
   implication: string;
 }
 

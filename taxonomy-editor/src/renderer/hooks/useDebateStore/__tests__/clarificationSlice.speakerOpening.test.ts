@@ -9,6 +9,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mockApi, makeSession, mockBriefEmitters } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
+import { useTaxonomyStore } from '../../useTaxonomyStore';
+import { savedPolicyRefs } from '@lib/debate/policySelect';
 import { createClarificationSlice } from '../slices/clarificationSlice';
 import { runOpeningPipelineWithRepair, assembleOpeningPipelineResult } from '@lib/debate/turnPipeline';
 import { makeCancellationError, DAILY_LIMIT_MESSAGE } from '../shared/guards';
@@ -56,6 +58,22 @@ describe('generateSingleSpeakerOpening and deliverOpeningResult (t/1035)', () =>
     expect(added).toMatchObject({ type: 'debate.opening_added', component: 'debate-store', level: 'info', debate_id: 'session-1' });
     expect(added.data).toEqual({ speaker: 'skeptic', entryId: e.id, prior_steelmans_count: 0, is_first_speaker: true });
     expect(mockApi.saveDebateSession).toHaveBeenCalled();
+  });
+
+  it('saves an opening without a policy id that is not on the list (t/3236)', async () => {
+    arrange();
+    const cited = (policy_id: string) => ({ policy_id, relevance: 'r', quote: 'sufficiently long opening statement' });
+    // The assemble step is mocked in this harness; this one keeps its real citation rule, fed by what the slice passes it.
+    vi.mocked(assembleOpeningPipelineResult).mockImplementation((_result, _nodeIds, policyIds) => ({
+      statement: LONG, taxonomyRefs: [], meta: { policy_refs: savedPolicyRefs([cited('pol-001'), cited('pol-999')], policyIds, 'an opening', LONG) },
+    }) as never);
+    (useTaxonomyStore.getState() as { policyRegistry: unknown[] }).policyRegistry = [{ id: 'pol-001', action: 'Require audits', source_povs: [] }];
+    setActive();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await s().runOpeningStatements();
+    warn.mockRestore();
+    expect(opening().policy_refs).toEqual([{ policy_id: 'pol-001', relevance: 'r' }]);
+    (useTaxonomyStore.getState() as { policyRegistry: unknown[] }).policyRegistry = [];
   });
 
   it('records the draft diagnostic with prompt, response, timing and the context blocks', async () => {

@@ -89,7 +89,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
     {"conflict": "description of the disagreement", "claim_ids": ["C1", "C2"], "prevails": "C2 or undecidable", "criterion": "empirical_evidence or logical_validity or source_authority or specificity or scope", "rationale": "2-3 sentences explaining why", "what_would_change_this": "what evidence would flip the verdict"}
   ],
   "policy_implications": [
-    {"disagreement": "the policy-relevant disagreement", "policy_refs": ["pol-NNN"], "positions": [{"pover": "accelerationist", "stance": "supports/opposes/modifies and why"}], "implication": "how this disagreement affects what policy should be adopted"}
+    {"disagreement": "the policy-relevant disagreement", "policy_refs": ["pol-NNN"], "implication": "how this disagreement affects what policy should be adopted"}
   ],
   "document_claims": [
     {"claim": "what the document asserts", "accepted_by": ["accelerationist"], "challenged_by": ["safetyist"], "challenge_basis": "brief summary of why it was challenged"}

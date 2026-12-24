@@ -28,7 +28,7 @@ import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { routeTurnValidatorHintsIntoSuggestions, summarizeTranscriptEntry, makeStageGenerate } from '../shared/generation';
 import { recordDiagnostic } from '../shared/diagnostics';
 import { extractClaimsAndUpdateAN } from '../shared/argumentNetwork';
-import { getAllKnownNodeIds } from '../shared/taxonomyContext';
+import { getAllKnownNodeIds, getAllPolicyIds } from '../shared/taxonomyContext';
 import { updateNarrativeSimilarity } from '../shared/narrativeVoicing';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
 
@@ -247,7 +247,7 @@ export async function recordLastEntryDiagnosticsAndDrift(
           avoidClaims: guidance.avoidClaims,
         };
         const regenPipelineResult = await runTurnPipeline(regenPipelineInput as TurnPipelineInput, stageGenerate, (_stage, label) => set({ debateActivity: `Regenerating: ${label}` }));
-        const regenAssembled = assemblePipelineResult(regenPipelineResult, getAllKnownNodeIds());
+        const regenAssembled = assemblePipelineResult(regenPipelineResult, getAllKnownNodeIds(), undefined, getAllPolicyIds());
         if (!regenAssembled) return null;
         const { statement: newStatement, meta: newMeta } = regenAssembled;
         return { statement: newStatement, debaterClaims: newMeta.my_claims };
