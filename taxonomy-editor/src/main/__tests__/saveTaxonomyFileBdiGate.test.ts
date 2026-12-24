@@ -12,6 +12,9 @@
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+import { createTopicContext } from '../../../../lib/topic/context.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/index.js';
 
 const h = vi.hoisted(() => ({
@@ -178,5 +181,31 @@ describe('t/1971 slice 2 gate survivors (CI mutation gate at 5f5478e8e)', () => 
     expect(fn({ sender: {} })).toBe('policy-index');
     expect(h.policyIndexArgs).toEqual([BUILTIN_AI_CONTEXT]);
     expect(h.policyIndexArgs?.[0]).toBe(BUILTIN_AI_CONTEXT);
+  });
+});
+
+// t/3139: another topic's situations are keyed by its own camps (pack-a: builder, steward, witness).
+describe('save-taxonomy-file: situations BDI gate on another topic (t/3139)', () => {
+  const PACK_A = path.join(__dirname, '../../../../lib/topic/__fixtures__/two-pack/pack-a');
+  const pack = createTopicContext(JSON.parse(fs.readFileSync(path.join(PACK_A, 'topic.json'), 'utf-8')), { packRoot: PACK_A });
+  const packNode = (interpretations: Record<string, BdiInterpretation>): SituationNode =>
+    makeNode('sit-001', { interpretations: interpretations as unknown as SituationNode['interpretations'] });
+  const complete = () => ({ builder: fullBdi('b'), steward: fullBdi('s'), witness: fullBdi('w') });
+
+  beforeEach(() => {
+    registerTaxonomyHandlers(pack);
+    h.readReturn = { nodes: [packNode(complete())] };
+  });
+
+  it('a complete change for all of the topic\'s camps is written', () => {
+    const edited = packNode({ ...complete(), builder: fullBdi('new') });
+    saveTaxonomyFile('situations', { nodes: [edited] });
+    expect(h.writeArg).toEqual({ nodes: [edited] });
+  });
+
+  it('an empty field for one of them is refused, naming that camp, and nothing is written', () => {
+    const edited = packNode({ ...complete(), steward: { ...fullBdi('s'), belief: '' } });
+    expect(() => saveTaxonomyFile('situations', { nodes: [edited] })).toThrow(/steward: belief/);
+    expect(h.writeArg).toBeUndefined();
   });
 });

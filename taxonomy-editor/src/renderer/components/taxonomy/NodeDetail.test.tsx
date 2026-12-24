@@ -286,6 +286,15 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('the Possibly Aligned count is every row the tab lists, and same-camp rows alone do not make it the default (t/3208)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    const row = (id: string) => ({ id, label: id, pov: 'accelerationist', category: 'Beliefs', score: 0.95, mutual: true, direction: 'both', rationale: null, sameCamp: true });
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([row('acc-beliefs-007'), row('acc-beliefs-008'), row('acc-beliefs-009')]);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned\s*3/i })).toBeInTheDocument());
+    expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('the Possibly Aligned tab is REMOUNTED for another item, so its open rationales and same-camp group never carry over (TL #7914)', async () => {
     mockPrefsState.viewMode = 'simple';
     (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([

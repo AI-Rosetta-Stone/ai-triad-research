@@ -64,13 +64,12 @@ describe('the row', () => {
     fireEvent.click(r);
     expect(body.hidden).toBe(true);
   });
-  it('shows the name and the count, and a teaser drawn from the first item (not a second copy of its text in the page)', () => {
+  it('shows the name and the count only: no preview of the first item', () => {
     mount();
     const r = rows().find(x => x.getAttribute('data-syn-heading') === 'cruxes') as HTMLButtonElement;
     expect(r.querySelector('.rs-name')?.textContent).toBe('Cruxes');
     expect(r.querySelector('.rs-count')?.textContent).toBe('(1)'); // t/2704
-    expect(r.querySelector('.rs-teaser')?.getAttribute('data-teaser')).toBe('crux alpha');
-    expect(r.textContent).not.toContain('crux alpha');
+    expect(r.textContent).toBe('Cruxes(1)');
   });
   it('a section with no items has no row', () => {
     mount({}, synthesis({ cruxes: [], unresolved_questions: [] }));
@@ -148,22 +147,15 @@ describe('a D# link jumps to its dispute and opens the disputes section', () => 
   });
 });
 
-describe('the teaser of each section is its first item\'s text', () => {
-  it('names the first dispute, agreement, strongest argument, open question and next move; Why has none', () => {
-    const synth = synthesis({
-      areas_of_agreement: [{ point: 'first agreement', povers: ['skeptic', 'safetyist'] }, { point: 'second agreement', povers: ['skeptic', 'safetyist'] }],
-    });
-    mount({}, synth);
-    const teaser = (k: string) => rows().find(x => x.getAttribute('data-syn-heading') === k)?.querySelector('.rs-teaser')?.getAttribute('data-teaser') ?? null;
-    expect(teaser('disputes')).toBe('Does it work?');
-    expect(teaser('common-ground')).toBe('first agreement');
-    expect(teaser('cruxes')).toBe('crux alpha');
-    expect(teaser('open-questions')).toBe('Who pays?');
-    expect(teaser('next-moves')).toBeTruthy(); // the first move's title
-    const view = viewOf(synth);
-    expect(teaser('next-moves')).toBe(view.nextMoves[0].title);
-    const strongest = view.strongestArguments.find(c => c.items.length > 0)?.items[0]?.text ?? null;
-    expect(teaser('strongest-arguments')).toBe(strongest);
-    expect(teaser('why')).toBeNull();
+describe('a section row is the heading only', () => {
+  it('no row of any section carries a preview of its first item', () => {
+    mount({}, synthesis({
+      areas_of_agreement: [{ point: 'first agreement', povers: ['skeptic', 'safetyist'] }],
+    }));
+    expect(rows().length).toBeGreaterThan(4);
+    for (const r of rows()) {
+      expect(r.querySelector('.rs-teaser')).toBeNull();
+      expect(r.querySelector('[data-teaser]')).toBeNull();
+    }
   });
 });
