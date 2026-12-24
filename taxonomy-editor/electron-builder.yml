@@ -76,6 +76,9 @@ extraResources:
   # which is the resources dir in a packaged app; without it no legacy chunks are folded (WARN).
   - from: "../docs/specs/source-identity-legacy-chunks.json"
     to: "docs/specs/source-identity-legacy-chunks.json"
+  # t/3153: op-ed generation reads its prompts from PROJECT_ROOT/lib/oped/prompts; without them every op-ed fails.
+  - from: "../lib/oped/prompts/"
+    to: "lib/oped/prompts/"
   - from: "../taxonomy/schemas/"
     to: "taxonomy/schemas/"
   - from: "THIRD-PARTY-NOTICES.txt"
