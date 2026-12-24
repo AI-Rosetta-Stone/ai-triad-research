@@ -612,6 +612,11 @@ export async function enqueueOne(repo, pr, { enqueueOpts, deps = {}, humanReason
     // day's slots (the 12:00Z/18:00Z budget report already names it to its owner) and stays unarmed
     // (t/600: never re-arm). Every other refusal and failure still fails the job.
     const c = classifyEnqueueFailure(err);
+    // t/3162: the small-change wait ends by itself (2 hours from the PR being opened), so a later sweep enqueues it.
+    if (c.kind === 'policy' && c.reason === 'small_single_ticket_train') {
+      console.log(`skip #${pr.number}: waiting to be grouped (${c.reason}); a later sweep enqueues it`);
+      return 'skipped';
+    }
     if (c.kind === 'policy' && BUDGET_SKIP_REASONS.includes(c.reason)) {
       console.log(`skip #${pr.number}: not on a landing vehicle (${c.reason}); land it on an area train (t/656)`);
       return 'skipped';
