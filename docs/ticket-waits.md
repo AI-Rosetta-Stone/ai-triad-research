@@ -6,7 +6,7 @@ A ticket that waits on something says what, in a line the machine can check. The
 
 ## The line
 
-Write a comment on the ticket whose line starts `Waits-on:`. The title stays human (`WAITING: <EST time> – <who/what>`).
+Write a comment on the ticket whose line starts `Waits-on:`. The wait goes only in this line; the title says what the ticket is about (`docs/writing-tickets.md`).
 
 ```
 Waits-on: pr#7492 merged, t/2300 done
@@ -38,7 +38,7 @@ Waits-on: pr#7492 merged, t/2300 done
 - **Wait over.** One comment, `Wait over (auto): pr#7492 merged as 8c9b18343`, and an immediate ping to the assignee. It does not repeat; a new `Waits-on:` line arms it again.
 - **Decision wait.** The collaborator named in `decision <X>` is pinged (not the assignee) when the line is first seen and every 4 hours. After 24 hours the Tech Lead is told it is owed by X (unless X is the Tech Lead). Answer with a comment whose first line starts `Decision:` or `Ruling:`; any other comment does not end the wait.
 - **A check that fails** (GitHub unreachable or rate limited, a PR or ticket that does not exist) is a WARN and the wait is treated as **not** met. It is never silently counted as met.
-- **Free-text waits.** 24 hours after the grace window opens, a `WAITING:` title with no `Waits-on:` line and no date is nudged like an actionable ticket, with the sentence "add a `Waits-on:` line". Dated titles keep working (the date is an `at` condition). `BACKLOG` stays the explicit "parked on purpose" marker.
+- **Old `WAITING:` titles.** Don't write new ones. For those that remain: 24 hours after the grace window opens, a `WAITING:` title with no `Waits-on:` line and no date is nudged like an actionable ticket, with the sentence "add a `Waits-on:` line". Dated titles keep working (the date is an `at` condition). `BACKLOG` stays the explicit "parked on purpose" marker.
 
 ## Closing tickets
 
