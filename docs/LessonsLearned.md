@@ -8967,3 +8967,25 @@ Secondary failure: `git rev-parse --show-toplevel` inside a worktree returns the
 **Status:** Fixed in production and on main. Prevention (t/3008) and alerting (t/3009) open.
 
 **Applies To:** All agents writing storage, listing, scanning, migration or cleanup code.
+
+## #440 [PowerShell] An Inline Mutation Restore Around `Invoke-Pester` Overwrites the Installed Pester Module (`$p` Is Clobbered) (t/3220)
+
+**Pattern:** A shell command injects a fault into a file, runs `Invoke-Pester`, then restores through the variable that held the file path. `Invoke-Pester` has changed the caller's `$p` to the path of its own `Pester.ps1`, so the "restore" writes the source file over the installed module.
+
+**Instances:**
+- t/2231 — first overwrite; the `$p` behaviour was identified there (t/2231#5).
+- t/2355 — second overwrite.
+- 2026-12-24 10:28:59 EST — DevOps Worker (t/3220): an inline command restored `pr-doctor.ps1` with `[IO.File]::WriteAllText((Resolve-Path $p), $orig)` and wrote it over Pester 5.7.1. The restore never reached the worktree, so the injected fault was committed (`663ff62c9`, local only). Later local Pester runs executed the PR doctor wrapper instead of Pester.
+
+**Root Cause:** The restore target was held in a variable that the test run could change. Earlier guards read committed scripts, or protected only callers of `safe-mutant-write.mjs`; an inline command passes neither.
+
+**Prevention:**
+1. Do fault injection with `withMutant` (`safe-mutant-write.mjs`), not a hand-written restore.
+2. Never keep a restore path in `$p` across `Invoke-Pester`.
+3. Protect the installed module itself: read-only attribute on its files.
+4. A guard for this class must see inline commands, not only saved or committed scripts.
+5. After such an overwrite: don't trust local Pester results from the window (watch for `0 passed`, `0 failed`), and check that the fault was not committed.
+
+**Status:** Active — 3 instances. Module restored; read-only attribute and a hook (t/3224) ordered in t/3220#6.
+
+**Applies To:** All agents running Pester, especially mutation or fault-injection checks.

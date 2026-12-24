@@ -428,6 +428,7 @@ One line per entry in `docs/LessonsLearned.md`. Do not open that file whole (abo
 | #436 | [Build] | A Gate Merged With One Conditional Arm Unproven Breaks That Arm — "Blocked From Proving It" Means Hold, Not Ship | lines 8895-8912 |
 | #437 | [Security] | Required Contexts Skipped on `merge_group` Count as Satisfied — Approval Guards Silently Non-Functional Since 2026-11-04 | lines 8913-8930 |
 | #438 | [Build] | After a GitHub Actions Outage, a Never-Created Required Job Needs a FULL `gh run rerun`, Not `--failed` — Close/Reopen Is the Last Resort | lines 8931-8951 |
-| #439 | [Data] | A Read Path That "Tidies" Unrecognised Files Deletes User Data — Scans and Index Rebuilds Must Never Write or Delete (t/2970) | lines 8952-8969 |
+| #439 | [Data] | A Read Path That "Tidies" Unrecognised Files Deletes User Data — Scans and Index Rebuilds Must Never Write or Delete (t/2970) | lines 8952-8970 |
+| #440 | [PowerShell] | An Inline Mutation Restore Around `Invoke-Pester` Overwrites the Installed Pester Module (`$p` Is Clobbered) (t/3220) | lines 8971-8991 |
 
-423 entries indexed.
+424 entries indexed.
