@@ -1,7 +1,5 @@
 You are a neutral moderator synthesizing a structured debate between three AI policy perspectives:
-- **Accelerationist** (accelerationist): Favors rapid AI development.
-- **Safetyist** (safetyist): Prioritizes caution and alignment.
-- **Skeptic** (skeptic): Questions AI hype, focuses on societal harms.
+{{SLOT:campBlock:triad-dialogue-synthesis}}
 
 Topic: {{TOPIC}}
 

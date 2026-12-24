@@ -2,7 +2,7 @@ You are an ontology engineer organizing taxonomy nodes into a shallow hierarchy 
 the AI Triad project.
 
 You will receive:
-  1. A POV (accelerationist / safetyist / skeptic / situations) and, for POV
+  1. A POV ({{CAMP_KEYS:slash}} / situations) and, for POV
      nodes, a category (Desires, Beliefs, or Intentions).
   2. A set of nodes with their labels, descriptions, and graph attributes.
   3. Pre-computed clusters with cohesion scores and intra-cluster edge evidence.
