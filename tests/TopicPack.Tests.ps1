@@ -198,6 +198,14 @@ Describe 'the run helpers' {
         ($Object | ConvertTo-Json) | Should -Not -Match 'sk-secret'
     }
 
+    It 'sends nextSteps as a list with one step and with none' {
+        $One = try { RosettaStone\New-RSTopicPack -Path (script:New-Pack 'steps').Path -Name 'x' } catch { $_ }
+        $One.TargetObject['NextSteps'] = @('Only step')
+        (RosettaStone\New-RSTopicError -ErrorRecord $One | ConvertTo-Json -Compress) | Should -Match '"nextSteps":\["Only step"\]'
+        $Raw = try { throw 'x' } catch { $_ }
+        (RosettaStone\New-RSTopicError -ErrorRecord $Raw | ConvertTo-Json -Compress) | Should -Match '"nextSteps":\[\]'
+    }
+
     It 'sees the cancel file' {
         $File = Join-Path $TestDrive 'cancel'
         RosettaStone\Test-RSTopicCancel -CancelFile $File | Should -BeFalse
