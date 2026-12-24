@@ -25,6 +25,7 @@ import { createHash } from 'node:crypto';
 import { isGateFile } from './gate-file-change.mjs';
 import { escalationLevel, REQUIRED_CONTEXTS, REQUIRED_CONTEXT_PATHS } from './stuck-pr-classifier.mjs';
 import { monitorsProblem } from './pr-doctor-monitor.mjs';
+import { annotateBlockers } from './pr-doctor-blockers.mjs';
 import { hasChildStillToPush, parallelTrainReason, trainArea } from './landing-vehicle.mjs';
 
 export const STUCK_RERUN_MINUTES = 90;      // a required run queued/in-flight this long is re-run once (t/1495#2 c)
@@ -80,10 +81,13 @@ export function ownerWhyOf(owner) {
 const whyLine = (a) => (a.ownerWhy ? ` Why this owner: ${a.ownerWhy}.` : '');
 
 /** Fixed message templates. Built ONLY from the PR number, the 7-char head, the class and a fixed sentence: never a PR title, body or review text. */
+/** t/2863: the proven blockers of the PR (pr-doctor-blockers.mjs), each on its own line. */
+const blockerLines = (a) => (a.blockers ?? []).map((b) => `\n${b}`).join('');
+
 export const TEMPLATES = Object.freeze({
   'comment-rerun': (a) => `**PR doctor** (automated, t/1495): a required check at head \`${a.sha7}\` (class \`${a.class}\`) was re-run once (failed jobs only).\n${DOCTOR_MARKER}${a.key} -->`,
-  'ping-approved': (a) => `PR doctor (automated, t/1611): #${a.pr} is approved, green, not queued at head \`${a.sha7}\`.${a.need ? ` ${a.need}` : ''} Enqueue it (pinned to that head) when it is ready; the doctor never enqueues.${whyLine(a)}`,
-  'ping-conductor': (a) => `PR doctor (automated, t/2566): #${a.pr} is still approved, green and not queued at head \`${a.sha7}\` after the one-hour follow-up threshold. Please check why it is not queued and enqueue it if ready; the doctor never enqueues.${whyLine(a)}`,
+  'ping-approved': (a) => `PR doctor (automated, t/1611): #${a.pr} is approved, green, not queued at head \`${a.sha7}\`.${a.need ? ` ${a.need}` : ''} Enqueue it (pinned to that head) when it is ready; the doctor never enqueues.${whyLine(a)}${blockerLines(a)}`,
+  'ping-conductor': (a) => `PR doctor (automated, t/2566): #${a.pr} is still approved, green and not queued at head \`${a.sha7}\` after the one-hour follow-up threshold. Please check why it is not queued and enqueue it if ready; the doctor never enqueues.${whyLine(a)}${blockerLines(a)}`,
   'ping-parallel-train': (a) => {
     const tick = (f) => '`' + f + '`';
     const files = (a.overlap ?? []).slice(0, 10).map(tick).join(', ') + ((a.overlap?.length ?? 0) > 10 ? ', ...' : '');
@@ -93,11 +97,11 @@ export const TEMPLATES = Object.freeze({
     const whyText = a.why === 'line' ? 'The `parallel-train:` line changed. ' : a.why === 'overlap' ? 'The shared files changed. ' : '';
     return `PR doctor (automated, t/2566): #${a.pr} at head ${tick(a.sha7)} uses a ${tick('parallel-train:')} exception (${a.line ?? 'reason not shown'}) while another non-draft train in that area is, or may be, open. ${overlapText}${uncertainText}${noneText}${whyText}Tech Lead: review the stated reason before treating this exception as intentional; the ${tick('parallel-train-reviewed')} label is advisory only (sent per change of the line or the shared files or an unreadable list, never per push).`;
   },
-  'ping-invalid-no-auto-enqueue': (a) => `PR doctor (automated, t/2566): #${a.pr} at head \`${a.sha7}\` has \`no-auto-enqueue\` on a non-draft PR without an allowed pending-child record. Remove the label, make the PR a draft, or add \`Children still to push: t/<N>\` to an area train's body.${whyLine(a)}`,
-  'ping-owner': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`. It needs its owner: ${a.need}${whyLine(a)}`,
-  'ping-reviewer': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is waiting for your review (${a.need}).`,
-  'ping-lead': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`: ${a.need}${whyLine(a)}`,
-  'ping-tl': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` has been \`${a.class}\` past the 6 h TL SLA: ${a.need}${whyLine(a)}`,
+  'ping-invalid-no-auto-enqueue': (a) => `PR doctor (automated, t/2566): #${a.pr} at head \`${a.sha7}\` has \`no-auto-enqueue\` on a non-draft PR without an allowed pending-child record. Remove the label, make the PR a draft, or add \`Children still to push: t/<N>\` to an area train's body.${whyLine(a)}${blockerLines(a)}`,
+  'ping-owner': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`. It needs its owner: ${a.need}${whyLine(a)}${blockerLines(a)}`,
+  'ping-reviewer': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is waiting for your review (${a.need}).${blockerLines(a)}`,
+  'ping-lead': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`: ${a.need}${whyLine(a)}${blockerLines(a)}`,
+  'ping-tl': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` has been \`${a.class}\` past the 6 h TL SLA: ${a.need}${whyLine(a)}${blockerLines(a)}`,
   'ping-main-red': (a) => `PR doctor (automated, t/1927): main is red: ${a.need}`,
   'ping-monitor-red': (a) => `PR doctor (automated, t/2136): ${a.need}`,
   'ping-valve': (a) => `PR doctor (automated, t/1495): the valve was hit (${a.need}). The remaining actions were NOT taken this run.`,
@@ -417,6 +421,8 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     }
     skipped.push({ pr, reason: `class ${cls} has no doctor action` });
   }
+
+  annotateBlockers(items, actions, skipped, nowMs);
 
   // t/2566: report only explicit parallel-train exceptions while another non-draft train for that area is open.
   // t/2815 (replaces the t/2816 per-day throttle; TL ruling t/2815#5). The notice follows each exception PR's STATE across runs, not its head: the ledger keeps the
