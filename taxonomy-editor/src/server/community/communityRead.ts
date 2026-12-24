@@ -23,6 +23,7 @@ import { campsFromTranscript, type DebateCamp } from '../../../../lib/debate/deb
 import { listViaIndex, CHAT_INDEX_VERSION, DEBATE_INDEX_VERSION, OPED_INDEX_VERSION, INQUIRY_INDEX_VERSION } from './communityListingIndex.js';
 import { communityChatsDir, communityDebatesDir, communityOpedsDir, communityInquiriesDir } from './communityPaths.js';
 import { stripOriginalId, projectStoredForRead } from './communityProjection.js';
+import { withoutTranscriptPolicyPositions } from './argumentNetworkProjection.js';
 import type { CommunityType } from './communityTypes.js';
 
 
@@ -238,6 +239,7 @@ export async function loadCommunityItem(type: CommunityType, id: string, topic: 
   const parsed = projectStoredForRead(type, JSON.parse(raw) as Record<string, unknown>, published);
   // t/856: don't expose the pre-share private UUID in public responses.
   if (parsed.community_metadata) parsed.community_metadata = stripOriginalId(parsed.community_metadata);
+  if (type === 'debates' && parsed.transcript !== undefined) parsed.transcript = withoutTranscriptPolicyPositions(parsed.transcript); // t/3259
   return parsed;
 }
 
