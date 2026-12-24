@@ -38,6 +38,16 @@ def is_data_tree_clean(path) -> bool:
         return True
     directory = os.path.dirname(os.path.abspath(path)) or "."
     leaf = os.path.basename(path)
+    # t/3174: a topic pack's git settings can make git run programs, so no plain git runs in one.
+    folder = directory
+    while True:
+        if os.path.isfile(os.path.join(folder, "setup", "flow.json")):
+            print(f"WARNING: clean-tree check skipped for '{path}': it is in a topic pack.", file=sys.stderr)
+            return True
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            break
+        folder = parent
     # Run with cwd = the file's directory and a bare-leaf pathspec so no absolute
     # path reaches git's pathspec parser (avoids MSYS path-conversion quirks --
     # see "Git Forensics" in root AGENTS.md).

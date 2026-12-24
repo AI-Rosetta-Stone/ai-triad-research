@@ -44,6 +44,13 @@ function Use-TopicPack {
         throw $Record
     }
 
+    # Both repositories are checked before anything is opened; a refused one throws, naming its folder.
+    $null = RosettaStone\Invoke-RSTopicGit -Path $Pack.Path -Arguments @('rev-parse', '--git-dir')
+    $Sources = Join-Path $Pack.Path 'sources'
+    if (Test-Path -LiteralPath (Join-Path $Sources '.git')) { $null = RosettaStone\Invoke-RSTopicGit -Path $Sources -Arguments @('rev-parse', '--git-dir') }
+    else { Write-Warning "Use-TopicPack: '$Sources' is not a git repository, so no git runs in it and its documents are not versioned." }
+    $script:OpenTopicPacks = @(@(Get-Variable -Scope Script -Name OpenTopicPacks -ValueOnly -ErrorAction SilentlyContinue) + $Pack.Path | Where-Object { $_ } | Select-Object -Unique)
+
     [Environment]::SetEnvironmentVariable('AI_TRIAD_DATA_ROOT', $Pack.Path)
     [Environment]::SetEnvironmentVariable('AI_TRIAD_SOURCES_ROOT', (Join-Path $Pack.Path 'sources'))
     Initialize-DataConfig

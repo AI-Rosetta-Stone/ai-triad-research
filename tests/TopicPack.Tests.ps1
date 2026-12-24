@@ -218,3 +218,86 @@ Describe 'a topic still in setup is never written as the AI topic' {
         }
     }
 }
+
+Describe 'the two repositories of a pack (t/3174)' {
+    BeforeAll {
+        # core.fsmonitor names a program git runs on status; it writes a mark if it ever runs.
+        function script:Add-Planted([string]$Repository, [string]$Mark) {
+            $Program = "$Repository/.git/planted.sh"
+            [System.IO.File]::WriteAllText($Program, "#!/bin/sh`necho ran > '$($Mark.Replace('\', '/'))'`n")
+            if (-not $IsWindows) { & chmod +x $Program }
+            Add-Content -LiteralPath (Join-Path $Repository '.git' 'config') -Value "[core]`n`tfsmonitor = $($Program.Replace('\', '/'))"
+        }
+    }
+
+    It 'keeps documents out of the pack''s history and in the sources repository' {
+        $Pack = script:New-Pack 'two-repos'
+        $Pack.SourcesCommit | Should -Match '^[0-9a-f]{40}$'
+        $Sources = Join-Path $Pack.Path 'sources'
+        Set-Content (Join-Path $Sources 'doc.md') 'someone else''s words'
+        $null = Invoke-RSTopicGit -Path $Pack.Path -Arguments @('add', '-A')
+        (Invoke-RSTopicGit -Path $Pack.Path -Arguments @('ls-files', 'sources')).Output.Trim() | Should -BeNullOrEmpty
+        $null = Invoke-RSTopicGit -Path $Sources -Arguments @('add', '--', 'doc.md')
+        (Invoke-RSTopicGit -Path $Sources -Arguments @('commit', '--no-verify', '-m', 'doc', '--', 'doc.md')).ExitCode | Should -Be 0
+    }
+
+    It 'never runs the program <Where> names in core.fsmonitor, on open or on a write' -ForEach @(@{ Where = 'the pack'; Sub = '' }, @{ Where = 'sources/'; Sub = 'sources' }) {
+        $Pack = script:New-Pack "planted-$($Sub.Length)"
+        $Repository = if ($Sub) { Join-Path $Pack.Path $Sub } else { $Pack.Path }
+        $Mark = Join-Path $TestDrive "ran-$($Sub.Length)"
+        script:Add-Planted $Repository $Mark
+        Set-Content (Join-Path $Repository 'README.md') 'changed'
+        # The control: plain git does run it, so the absent mark below means something.
+        $null = & git -C $Repository status 2>$null
+        $Mark | Should -Exist
+        Remove-Item $Mark
+        $null = Use-TopicPack $Pack.Path 6>$null
+        InModuleScope AITriad -Parameters @{ File = (Join-Path $Repository 'README.md') } {
+            param($File)
+            Assert-CleanDataTree -Path $File -Force -WarningAction SilentlyContinue
+        }
+        $Mark | Should -Not -Exist
+    }
+
+    It 'does not open a pack when <Where> has a refused setting, and names the folder' -ForEach @(@{ Where = 'the pack'; Sub = '' }, @{ Where = 'sources/'; Sub = 'sources' }) {
+        $Pack = script:New-Pack "refused-$($Sub.Length)"
+        $Repository = if ($Sub) { Join-Path $Pack.Path $Sub } else { $Pack.Path }
+        Add-Content -LiteralPath (Join-Path $Repository '.git' 'config') -Value "[alias]`n`tup = status"
+        $Before = $env:AI_TRIAD_DATA_ROOT
+        $Message = try { Use-TopicPack $Pack.Path 6>$null; '' } catch { $_.Exception.Message }
+        $Message | Should -Match 'alias\.up'
+        $Message.Replace('\', '/') | Should -Match ([regex]::Escape($Repository.Replace('\', '/')))
+        $env:AI_TRIAD_DATA_ROOT | Should -Be $Before
+    }
+
+    It 'opens a pack with no sources repository, with a warning' {
+        $Pack = script:New-Pack 'no-sources'
+        Remove-Item -Recurse -Force (Join-Path $Pack.Path 'sources')
+        $null = Use-TopicPack $Pack.Path -WarningVariable Warned -WarningAction SilentlyContinue 6>$null
+        "$Warned" | Should -Match 'not a git repository'
+    }
+
+    It 'refuses a linked sources folder and writes nothing at its target' {
+        $Pack = script:New-Pack 'linked'
+        $Sources = Join-Path $Pack.Path 'sources'
+        $Target = Join-Path $TestDrive 'elsewhere'
+        $null = New-Item -ItemType Directory $Target
+        $null = Use-TopicPack $Pack.Path 6>$null
+        Remove-Item -Recurse -Force $Sources
+        $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $Sources -Target $Target
+        (RosettaStone\Get-RSTopicPack -Path $Pack.Path).State | Should -Be 'Broken'
+        { Use-TopicPack $Pack.Path 6>$null } | Should -Throw -ExpectedMessage '*link*'
+        { InModuleScope AITriad { Get-SourcesDir } } | Should -Throw -ExpectedMessage '*link*'
+        { Invoke-RSTopicGit -Path $Sources -Arguments @('status') } | Should -Throw
+        @(Get-ChildItem $Target) | Should -HaveCount 0
+    }
+
+    It 'prints no command and no control characters for a key that holds shell syntax' {
+        $Pack = script:New-Pack 'odd-key'
+        Add-Content (Join-Path $Pack.Path '.git' 'config') "[alias `"x;calc$([char]27)[2J`"]`n`tup = status"
+        $Message = try { Invoke-RSTopicGit -Path $Pack.Path -Arguments @('status') } catch { $_.Exception.Message }
+        $Message | Should -Match 'x;calc'
+        $Message | Should -Not -Match '--unset'
+        $Message | Should -Not -Match ([char]27)
+    }
+}

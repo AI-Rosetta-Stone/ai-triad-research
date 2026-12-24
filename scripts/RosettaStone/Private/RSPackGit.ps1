@@ -278,6 +278,38 @@ function Test-RSPackGit {
     [ordered]@{ Verdict = 'allow'; Reason = ''; Key = ''; Path = ''; Overrides = $Overrides.ToArray() }
 }
 
+function Test-RSTopicFolder {
+    # $true when the folder, or one above it, is a topic pack made here (it has setup/flow.json). The AI topic's data has none.
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Path)
+    $Folder = [System.IO.Path]::GetFullPath($Path)
+    while ($Folder) {
+        if ([System.IO.File]::Exists([System.IO.Path]::Combine($Folder, 'setup', 'flow.json'))) { return $true }
+        $Folder = [System.IO.Path]::GetDirectoryName($Folder)
+    }
+    $false
+}
+
+function Get-RSPackLinkedFolder {
+    # The first template folder of a pack that is a link, or '' (t/3174: a write through it would land outside the topic).
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Pack)
+    foreach ($Folder in $script:RSPackFolders) {
+        if (Test-RSLink -Path ([System.IO.Path]::Combine($Pack, $Folder))) { return $Folder }
+    }
+    ''
+}
+
+function Format-RSRefusalText {
+    # A key or path from the pack is the pack author's text: no control or format characters reach the terminal.
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowEmptyString()][string]$Text = '')
+    $Text -replace '[\p{Cc}\p{Cf}\u2028\u2029]', ''
+}
+
 function Invoke-RSPackGit {
     <#
     .SYNOPSIS
@@ -288,16 +320,23 @@ function Invoke-RSPackGit {
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string[]]$Arguments)
     $Pack = [System.IO.Path]::GetFullPath($Path)
     # Checked again before every operation: a pack can change between two calls.
-    $Check = Test-RSPackGit -Path $Pack
+    # A pack's sources/ is its own repository; neither it nor another template folder may be a link.
+    $Linked = Get-RSPackLinkedFolder -Pack $Pack
+    if (-not $Linked -and [System.IO.Path]::GetFileName($Pack) -eq 'sources' -and (Test-RSLink -Path $Pack)) { $Linked = 'sources' }
+    $Check = if ($Linked) { New-RSPackRefusal -Reason 'link' -Path $Linked } else { Test-RSPackGit -Path $Pack }
     if ($Check.Verdict -ne 'allow') {
+        $Key = Format-RSRefusalText -Text $Check.Key
+        $Relative = Format-RSRefusalText -Text $Check.Path
+        # A command to copy is printed only for a key that cannot hold shell syntax.
+        $Plain = $Check.Key -cmatch '^[A-Za-z0-9._/-]+$'
         $What, $Fix = switch ($Check.Reason) {
-            'key' { "its git settings hold '$($Check.Key)', which this platform does not allow.", "Remove it: git config --file `"$Pack/.git/config`" --unset $($Check.Key)" }
-            'value' { "its git setting '$($Check.Key)' has a value that is not allowed.", "Change or remove '$($Check.Key)' in $Pack/.git/config" }
-            'branch_include' { "your git settings hold a branch-conditional include ('$($Check.Key)').", "Remove that includeIf from your global or system git config: git config --global --unset $($Check.Key)" }
-            'driver_name' { "your git settings name a driver that cannot be switched off ('$($Check.Key)').", "Rename or remove '$($Check.Key)' in your global or system git config" }
-            'attribute' { "the file '$($Check.Path)' selects a git filter, diff or merge program.", "Remove the filter=, diff= or merge= entry from '$($Check.Path)'" }
+            'key' { "its git settings hold '$Key', which this platform does not allow.", $(if ($Plain) { "Remove it: git config --file `"$Pack/.git/config`" --unset $Key" } else { "Edit $Pack/.git/config and remove that setting" }) }
+            'value' { "its git setting '$Key' has a value that is not allowed.", "Edit $Pack/.git/config and change or remove that setting" }
+            'branch_include' { "your git settings hold a branch-conditional include ('$Key').", $(if ($Plain) { "Remove that includeIf from your global or system git config: git config --global --unset $Key" } else { 'Edit your global git config and remove that includeIf' }) }
+            'driver_name' { "your git settings name a driver that cannot be switched off ('$Key').", 'Rename or remove that driver in your global or system git config' }
+            'attribute' { "the file '$Relative' selects a git filter, diff or merge program.", "Remove the filter=, diff= or merge= entry from '$Relative'" }
             'git_missing' { 'it has no .git folder.', 'Open a topic that was created as a topic pack' }
-            default { "'$($Check.Path)' is not allowed in a topic pack ($($Check.Reason)).", "Remove '$($Check.Path)'" }
+            default { "'$Relative' is not allowed in a topic pack ($($Check.Reason)).", "Remove '$Relative'" }
         }
         Stop-RSTopic -Code 'GitRefused' -Goal "Use git in the topic folder '$Pack'" -Problem "The folder was refused: $What" -Location 'Invoke-RSPackGit' -NextSteps @($Fix)
     }

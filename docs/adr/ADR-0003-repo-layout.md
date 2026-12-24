@@ -62,6 +62,9 @@ that repository declares what the code hard-codes today:
 The exact shape of the manifest is specified in the HLD. Its camp section follows the
 camp-structure ADR (`ADR-0005-camp-structure.md`).
 
+For a new topic, the sources repository sits at `sources/` inside the data repository's folder. The data repository ignores that
+folder and never tracks a file in it.
+
 ### 3. The AI topic's pack is today's `ai-triad-data` and `ai-triad-sources`
 
 Nothing inside them is renamed or moved. The manifest is added to describe what is already there,

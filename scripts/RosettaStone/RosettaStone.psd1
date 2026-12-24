@@ -18,7 +18,7 @@
         'Get-RSCampDocumentPath'
         'Get-RSTopicFlow'
         'Get-RSTopicPack'
-        'Invoke-RSProposalApply'
+        'Invoke-RSProposalApply', 'Invoke-RSTopicGit'
         'Lock-RSTopicStage'
         'New-RSTopicContext'
         'New-RSTopicError'

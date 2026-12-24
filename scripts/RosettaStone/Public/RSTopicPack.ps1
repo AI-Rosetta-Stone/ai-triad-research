@@ -56,21 +56,50 @@ function New-RSTopicPack {
     foreach ($Folder in $script:RSPackFolders) {
         $Full = [System.IO.Path]::Combine($Pack, $Folder)
         $null = [System.IO.Directory]::CreateDirectory($Full)
-        if ($Folder -ne 'setup') { [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Full, '.gitkeep'), '', $Utf8) }
+        if ($Folder -notin 'setup', 'sources') { [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Full, '.gitkeep'), '', $Utf8) }
     }
-    [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, '.gitignore'), "setup/flow.lock`nsetup/stage-*.lock`n*.tmp`n", $Utf8)
+    [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, '.gitignore'), "/sources/`nsetup/flow.lock`nsetup/stage-*.lock`n*.tmp`n", $Utf8)
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, '.gitattributes'), "* text=auto eol=lf`n", $Utf8)
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, 'README.md'), $Readme, $Utf8)
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, 'wording', 'wording.json'), "{`n  `"wordingFormat`": 1,`n  `"slots`": {}`n}`n", $Utf8)
     $null = Update-RSSetupFlow -Path $Pack -Create -Change { param($Flow) $Flow['pending'] = [ordered]@{ name = $Name } }
 
+    # sources/ holds other people's documents, so it is its own repository and the pack never tracks a file in it (ADR-0003 section 2).
+    $Sources = [System.IO.Path]::Combine($Pack, 'sources')
+    [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Sources, '.gitignore'), "*.tmp`n", $Utf8)
+    [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Sources, '.gitattributes'), "* text=auto eol=lf`n", $Utf8)
+    [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Sources, 'README.md'), "# $Name sources`n`nThis repository holds other people's documents. Keep it private.`n", $Utf8)
+
     # --template= keeps the user's init.templateDir (hooks, config) out of the pack. From here on every git call checks the pack first.
-    $Init = Invoke-RSGitProcess -Arguments @('init', "--template=$(Get-RSPackGitEmptyDir)", '--initial-branch=main', '--', $Pack)
-    if ($Init.ExitCode -ne 0) {
-        Stop-RSTopic -Code 'Internal' -Goal "Create the topic '$Name'" -Problem "git init failed: $($Init.Error.Trim())" -Location 'New-RSTopicPack' -NextSteps @("Delete '$Pack' and try again")
+    foreach ($Repository in $Pack, $Sources) {
+        $Init = Invoke-RSGitProcess -Arguments @('init', "--template=$(Get-RSPackGitEmptyDir)", '--initial-branch=main', '--', $Repository)
+        if ($Init.ExitCode -ne 0) {
+            Stop-RSTopic -Code 'Internal' -Goal "Create the topic '$Name'" -Problem "git init failed: $($Init.Error.Trim())" -Location 'New-RSTopicPack' -NextSteps @("Delete '$Pack' and try again")
+        }
     }
-    $Commit = Save-RSPackCommit -Path $Pack -Files @('.') -Message 'Create the topic pack'
-    [pscustomobject]@{ PSTypeName = 'RosettaStone.TopicPack'; Path = $Pack; Name = $Name; Commit = $Commit.Commit; Note = $Commit.Note }
+    # Paths are named, never '.', so the pack's commit cannot take in the sources repository.
+    $PackFiles = @('.gitattributes', '.gitignore', 'README.md', 'setup/flow.json', 'wording/wording.json') +
+        @($script:RSPackFolders | Where-Object { $_ -notin 'setup', 'sources' } | ForEach-Object { "$_/.gitkeep" })
+    $Commit = Save-RSPackCommit -Path $Pack -Files $PackFiles -Message 'Create the topic pack'
+    $SourcesCommit = Save-RSPackCommit -Path $Sources -Files @('.gitattributes', '.gitignore', 'README.md') -Message 'Create the sources repository'
+    [pscustomobject]@{ PSTypeName = 'RosettaStone.TopicPack'; Path = $Pack; Name = $Name; Commit = $Commit.Commit; SourcesCommit = $SourcesCommit.Commit; Note = $Commit.Note }
+}
+
+function Invoke-RSTopicGit {
+    <#
+    .SYNOPSIS
+        Runs one git command in a topic repository (the pack, or its sources/ folder), after checking it against the git policy.
+    .DESCRIPTION
+        A refused folder throws (GitRefused) and no git runs in it. Returns ExitCode, Output and Error.
+    .PARAMETER Path
+        The repository's root folder.
+    .PARAMETER Arguments
+        The git arguments.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string[]]$Arguments)
+    Set-StrictMode -Version Latest
+    Invoke-RSPackGit -Path $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path) -Arguments $Arguments
 }
 
 function Save-RSPackCommit {
@@ -113,6 +142,9 @@ function Get-RSTopicPack {
     $FlowProblem = ''
     try { $Flow = Read-RSSetupFlow -Path $Pack }
     catch { $FlowProblem = ($_.Exception.Message -split "`n" | Where-Object { $_ -match 'Error:' } | Select-Object -First 1) -replace '^\s*Error:\s*', '' }
+
+    $Linked = Get-RSPackLinkedFolder -Pack $Pack
+    if ($Linked) { return (& $State 'Broken' '' '' 'taxonomy' "Its '$Linked' folder is a link, so writes to it would land outside the topic.") }
 
     $ManifestFile = [System.IO.Path]::Combine($Pack, 'topic.json')
     if (-not [System.IO.File]::Exists($ManifestFile)) {

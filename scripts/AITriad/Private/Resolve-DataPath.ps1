@@ -234,7 +234,9 @@ function Get-SourcesDir {
     # Priority 1: env var override
     $EnvRoot = [Environment]::GetEnvironmentVariable('AI_TRIAD_SOURCES_ROOT')
     if (-not [string]::IsNullOrWhiteSpace($EnvRoot)) {
-        return [System.IO.Path]::GetFullPath($EnvRoot)
+        $Full = [System.IO.Path]::GetFullPath($EnvRoot)
+        Assert-AITSourcesNotLinked -Path $Full
+        return $Full
     }
 
     # Priority 2: sources_root in config (separate repo)
@@ -245,6 +247,16 @@ function Get-SourcesDir {
     $Dir = $script:DataConfig.sources_dir
     if ([System.IO.Path]::IsPathRooted($Dir)) { return $Dir }
     return Join-Path (Get-DataRoot) $Dir
+}
+
+function Assert-AITSourcesNotLinked {
+    # t/3174: a topic pack's sources/ that is a link would take document writes outside the topic.
+    param([Parameter(Mandatory)][string]$Path)
+    $Item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if (-not $Item -or -not $Item.LinkType) { return }
+    if (-not (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $Path) 'setup' 'flow.json'))) { return }
+    throw (New-ActionableError -AsErrorRecord -Goal 'Use the topic''s sources folder' -Problem "'$Path' is a link, so documents written to it would land outside the topic." `
+        -Location 'Get-SourcesDir' -NextSteps @('Replace the link with a real folder'))
 }
 
 function Get-SummariesDir {

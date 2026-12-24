@@ -89,14 +89,16 @@ function Get-EdgesFromHead {
         $full = [System.IO.Path]::GetFullPath($Path)
         $dir  = Split-Path -Parent $full
         if (-not (Test-Path -LiteralPath $dir)) { Write-Verbose "edge-rationale baseline: directory '$dir' does not exist — fail-open."; return $null }
-        $top = & git -C $dir rev-parse --show-toplevel 2>$null
-        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($top)) { Write-Verbose "edge-rationale baseline: '$dir' is not inside a git work tree — fail-open."; return $null }
+        $run = Invoke-AITDataGit -Directory $dir -Arguments @('rev-parse', '--show-toplevel')
+        $top = $run.Output
+        if ($run.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($top)) { Write-Verbose "edge-rationale baseline: '$dir' is not inside a git work tree — fail-open."; return $null }
         $top = ([string]$top).Trim()
         $rel = ([System.IO.Path]::GetRelativePath($top, $full)) -replace '\\', '/'
 
         # Per-run cache keyed by path @ HEAD sha (TL e/120#27a).
-        $headSha = & git -C $top rev-parse HEAD 2>$null
-        $headSha = if ($LASTEXITCODE -eq 0) { ([string]$headSha).Trim() } else { '' }
+        $run = Invoke-AITDataGit -Directory $top -Arguments @('rev-parse', 'HEAD')
+        $headSha = $run.Output
+        $headSha = if ($run.ExitCode -eq 0) { ([string]$headSha).Trim() } else { '' }
         $cacheKey = "$top|$rel@$headSha"
         # t/2951: publish the resolved key (only when we have a HEAD sha to key on, matching the
         # array cache's own $headSha gate) so the caller can memoize the derived map under it.
@@ -111,8 +113,9 @@ function Get-EdgesFromHead {
         }
 
         $result = $null
-        $json = & git -C $top show "HEAD:$rel" 2>$null
-        if ($LASTEXITCODE -ne 0 -or -not $json) {
+        $run = Invoke-AITDataGit -Directory $top -Arguments @('show', "HEAD:$rel")
+        $json = $run.Output
+        if ($run.ExitCode -ne 0 -or -not $json) {
             Write-Verbose "edge-rationale baseline: 'HEAD:$rel' not found in the repo (new file / not committed) — fail-open."
         }
         else {

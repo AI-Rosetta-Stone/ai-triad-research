@@ -64,6 +64,10 @@ function Install-AITriadData {
     Write-Info "Repo URL:  $RepoUrl"
 
     # ── Check if data repo already exists ──
+    if ((Test-Path -LiteralPath $DataPath) -and (Get-AITTopicRepository -Directory $DataPath)) {
+        Write-Warn "$DataPath is a topic pack, so this command leaves it alone"
+        return
+    }
     $GitDir = Join-Path $DataPath '.git'
     if (Test-Path $GitDir) {
         Write-OK 'Data repository found'
