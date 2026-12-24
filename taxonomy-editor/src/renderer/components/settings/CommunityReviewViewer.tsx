@@ -240,8 +240,8 @@ function DiagnosticsSection({ detail }: { detail: CommunityDetail }) {
   const openRef = useRef<HTMLButtonElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   // Design (#8451): focus goes into the preview when it opens, and back to the button when it closes.
-  useEffect(() => { if (open) previewRef.current?.focus(); }, [open]);
-  const close = () => { setOpen(false); openRef.current?.focus(); };
+  useEffect(() => { if (open) previewRef.current?.focus({ preventScroll: true }); }, [open]);
+  const close = () => { setOpen(false); openRef.current?.focus({ preventScroll: true }); };
   if (detail.type !== 'debate' || detail.publishDiagnosticsAck === false) return null;
   if (detail.publishDiagnosticsAck === undefined) {
     return <div className="crv-diagnostics crv-diagnostics-unknown" role="alert">Can&#39;t tell whether this submission carries AI diagnostics. Promoting may publish them.</div>;
