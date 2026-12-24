@@ -206,7 +206,7 @@ function Set-ClaimEntityRef {
     $textFields = @{}
 
     if ($Summary.PSObject.Properties['pov_summaries'] -and $Summary.pov_summaries) {
-        foreach ($povName in @('accelerationist', 'safetyist', 'skeptic')) {
+        foreach ($povName in @((Get-TopicNodePrefixMap).CampKeys)) {   # the topic's camps (t/3137)
             if (-not $Summary.pov_summaries.PSObject.Properties[$povName]) { continue }
             $povData = $Summary.pov_summaries.$povName
             if (-not $povData -or -not $povData.PSObject.Properties['key_points'] -or -not $povData.key_points) { continue }

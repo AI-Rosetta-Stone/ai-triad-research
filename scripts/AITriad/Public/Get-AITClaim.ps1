@@ -236,7 +236,7 @@ function Get-AITClaim {
 
         # ── Key Points ──────────────────────────────────────────────
         if ($IncludeKeyPoint -and $Summary.PSObject.Properties['pov_summaries']) {
-            $PovNames = @('accelerationist', 'safetyist', 'skeptic')
+            $PovNames = @((Get-TopicNodePrefixMap).CampKeys)   # the topic's camps (t/3137)
             foreach ($PovName in $PovNames) {
                 if ($Pov -and $PovName -ne $Pov) { continue }
 
