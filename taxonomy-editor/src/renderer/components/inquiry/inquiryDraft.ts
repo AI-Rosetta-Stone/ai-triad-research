@@ -5,6 +5,7 @@
 // round trip, so the question is parked in localStorage (it must survive the provider redirect) and handed back,
 // once, to the signed-in page. A stale draft (older than an hour) is dropped.
 
+import { topicKey } from '../../topic/rememberedState';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 const KEY = 'aitriad.inquiry.pendingQuestion';
@@ -15,7 +16,7 @@ interface Stored { question: string; savedAt: number }
 export function saveInquiryDraft(question: string, now: number = Date.now()): void {
   try {
     const value: Stored = { question, savedAt: now };
-    localStorage.setItem(KEY, JSON.stringify(value));
+    localStorage.setItem(topicKey(KEY), JSON.stringify(value));
   } catch (err) {
     // Storage unavailable (private mode): the question is simply not kept; sign-in still works.
     getGlobalRecorder()?.record({ type: 'system.error', component: 'inquiry-draft', level: 'warn', message: 'Could not park the question before sign-in', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
@@ -25,9 +26,9 @@ export function saveInquiryDraft(question: string, now: number = Date.now()): vo
 /** Returns the parked question and clears it; null when there is none, it is blank, or it is stale. */
 export function takeInquiryDraft(now: number = Date.now()): string | null {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(topicKey(KEY));
     if (raw === null) return null;
-    localStorage.removeItem(KEY);
+    localStorage.removeItem(topicKey(KEY));
     const parsed = JSON.parse(raw) as Partial<Stored>;
     if (typeof parsed.question !== 'string' || typeof parsed.savedAt !== 'number') return null;
     if (now - parsed.savedAt > MAX_AGE_MS) return null;

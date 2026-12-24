@@ -7,7 +7,7 @@ Return a JSON object with the following structure:
   "edges": [
     {
       "type": "TENSION_WITH",
-      "target": "saf-desires-001",
+      "target": "{{CAMP_AT:2:prefix}}-desires-001",
       "bidirectional": true,
       "confidence": 0.85,
       "weight": 0.9,
@@ -25,7 +25,7 @@ Return a JSON object with the following structure:
     },
     {
       "type": "SUPPORTS",
-      "target": "acc-beliefs-003",
+      "target": "{{CAMP_AT:1:prefix}}-beliefs-003",
       "bidirectional": false,
       "confidence": 0.65,
       "weight": 0.4,

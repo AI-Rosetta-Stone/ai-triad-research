@@ -140,11 +140,13 @@ if (-not $Mod) { throw 'AITriad module failed to load; cannot resolve data-root 
 . (Join-Path $PSScriptRoot 'fol-eval-contradict.ps1')
 . (Join-Path $PSScriptRoot 'fol-eval-correlate.ps1')
 
-# Get-Prompt is a module-PRIVATE helper (Import-Module does not expose it), so the classifier/coref
-# Get-Prompt calls would fail with 'not recognized'. Dot-source it + set $script:ModuleRoot so its
-# default Prompts/ dir resolves the fol-clause-*.prompt files (same handling as the CC classifier, t/3302).
-$script:ModuleRoot = Join-Path $PSScriptRoot 'AITriad'
-. (Join-Path $PSScriptRoot 'AITriad' 'Private' 'Get-Prompt.ps1')
+# Get-Prompt is a module-PRIVATE helper (Import-Module does not expose it), so the classifier/coref/FOL calls go
+# through the module's session state. Dot-sourcing Get-Prompt.ps1 alone is not enough: a prompt with topic tokens
+# (fol-clause-classify) also needs the module's topic context and renderer (t/2755).
+function Get-Prompt {
+    param([Parameter(Mandatory)][string]$Name, [hashtable]$Replacements)
+    & $Mod { param($p) Get-Prompt @p } $PSBoundParameters
+}
 
 # ── Module-session-state wrappers for Private helpers (see .DESCRIPTION note) ──────
 function Resolve-DebatesDir { & $Mod { Get-DebatesDir } }

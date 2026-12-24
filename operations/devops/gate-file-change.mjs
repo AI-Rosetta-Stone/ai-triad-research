@@ -39,6 +39,7 @@ export const GATE_SCRIPTS = [
   'operations/devops/ci-pull-image.mjs', // t/2381 P2: the action pulls the buildkit image through it; which source it picks and whether it fails the job is a check input
   'operations/devops/ci-image-probe.mjs', // t/2381 P2: the action's advisory probe (cannot fail a job, but it is the fallback signal the daily count reads)
   'operations/devops/ci-image-pins.mjs', // t/2381 P2: ci-pull-image.mjs loads it to validate the data file
+  'operations/devops/small-train.mjs', // t/3162: the small-change wait enqueue-pr applies
   'operations/devops/train-window.mjs', // t/1139, t/1149: the pre-close window both enqueue sweeps apply to area trains
   'operations/devops/check-pr-vehicle.mjs', // t/1126: the PR-open vehicle check (ci.yml landing-vehicle-check) runs it
   'operations/devops/my-prs.mjs',
@@ -349,6 +350,7 @@ export const CODE_UNDER_TEST = [
   'operations/devops/docker/docker-digest-only.test.mjs', // test of the Docker digest pinning rule
   'operations/devops/ejected-batch.test.mjs', // test of ejected-batch.mjs
   'operations/devops/enqueue-pr.test.mjs', // test of enqueue-pr.mjs
+  'operations/devops/pack-git-policy.test.mjs', // test of the topic-pack git policy data (lib/topic/pack-git-policy.json), a product contract two readers apply (t/3159)
   'operations/devops/flake-heal-tripwire.test.mjs', // test of flake-heal-tripwire.mjs
   'operations/devops/gate-verdict.test.mjs', // test of gate-verdict.mjs
   'operations/devops/gh-budget.test.mjs', // test of gh-budget

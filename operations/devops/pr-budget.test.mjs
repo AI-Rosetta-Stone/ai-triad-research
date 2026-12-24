@@ -380,3 +380,14 @@ test('an accidental open does not take a budget slot; a PR closed after the wind
   assert.equal(budgetVerdict({ prs: t, pr: t[20], nowIso: NOW }).rank, 19);
 });
 
+
+test('t/3163 fetchPrsCreated by merged: searches by merge date, and asks for bodies and files only when told', () => {
+  const seen = [];
+  const ghFn = (args) => { seen.push(args.join(' ')); return JSON.stringify({ data: { search: { issueCount: 0, pageInfo: { hasNextPage: false }, nodes: [] } } }); };
+  fetchPrsCreated('o/r', 0, 1000, ghFn, { files: true, by: 'merged' });
+  fetchPrsCreated('o/r', 0, 1000, ghFn);
+  assert.match(seen[0], /q=repo:o\/r is:pr is:merged merged:1970-01-01T00:00:00Z\.\./);
+  assert.match(seen[0], / body changedFiles files\(first:100\)/);
+  assert.match(seen[1], /q=repo:o\/r is:pr created:/);
+  assert.doesNotMatch(seen[1], /changedFiles/);
+});

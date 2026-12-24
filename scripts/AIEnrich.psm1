@@ -2237,13 +2237,14 @@ function Get-PovClassificationSampleLocal {
 .PARAMETER ApiKey
     Optional explicit API key.  If empty, resolved via Resolve-AIApiKey.
 .PARAMETER PromptText
-    The extraction prompt already rendered for the topic. Default: the prompt file as it is.
+    The extraction prompt rendered for the topic (AITriad: Get-Prompt -Name 'metadata-extraction'). Required while the prompt
+    file holds topic tokens, as it now does: without it the call throws rather than send a token to a model.
 .EXAMPLE
-    $Meta = Get-AIMetadata -MarkdownText $Snapshot -SourceUrl 'https://example.com/paper'
+    $Meta = Get-AIMetadata -MarkdownText $Snapshot -SourceUrl 'https://example.com/paper' -PromptText $RenderedPrompt
     Write-Host "Title: $($Meta.title), POVs: $($Meta.pov_tags -join ', ')"
 
 .EXAMPLE
-    $Meta = Get-AIMetadata -MarkdownText $md -FallbackTitle 'Unknown Paper' -Model 'gemini-3.5-flash-lite'
+    $Meta = Get-AIMetadata -MarkdownText $md -FallbackTitle 'Unknown Paper' -Model 'gemini-3.5-flash-lite' -PromptText $RenderedPrompt
 
     Uses a faster model with a fallback title.
 #>

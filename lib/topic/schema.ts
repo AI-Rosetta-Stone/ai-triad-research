@@ -274,6 +274,8 @@ const BaseTopicManifestSchema = z.looseObject({
     policyActions: policyActionsModule.default({ enabled: false }),
     /** Absent means ENABLED; a topic that cannot use fact-checking says { enabled: false } (Platform Architect, t/1943#6 R2). */
     empiricalFactCheck: z.looseObject({ enabled: z.boolean() }).default({ enabled: true }),
+    /** Where a node with no source carries the unsourced mark (t/3148). Absent means off: no mark. */
+    unsourcedMark: z.looseObject({ visibility: z.enum(['off', 'desktop', 'everywhere']) }).optional(),
   }).default({ policyActions: { enabled: false }, empiricalFactCheck: { enabled: true } }),
   /** Names a pack stores per camp for the records of ADR-0005 section 7 (data written before that amendment). Only the AI pack has one. */
   compat: z.looseObject({ campFields: z.record(z.string(), z.record(z.string(), z.string().regex(COMPAT_NAME))).optional() }).optional(),

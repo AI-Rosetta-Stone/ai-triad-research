@@ -13,7 +13,7 @@ import type { DebateConfig, DebateProgress } from './debateEngine.js';
 import { runHeadlessDebate } from './headlessRunner.js';
 import { createCLIAdapter } from './aiAdapter.js';
 import { resolveRepoRoot, resolveDataRoot, type TopicTaxonomy } from './taxonomyLoader.js';
-import { resolveRunDataRoot } from './runDataRoot.js';
+import { resolveRunDataRoot, assertSeatedCampsHaveNodes } from './runDataRoot.js';
 import os from 'node:os';
 import { selectTopic, resolveSeats, loadSelectedTaxonomy, type SelectedTopic } from './topicSelect.js';
 import { resolvePoverInfo } from './soulDocLoader.js';
@@ -48,7 +48,11 @@ const _taxonomies = new Map<string, TopicTaxonomy>();
 function getTaxonomy(topic: SelectedTopic): TopicTaxonomy {
   const key = topic.ctx.packRoot;
   let t = _taxonomies.get(key);
-  if (!t) { t = loadSelectedTaxonomy(topic, repoRoot); _taxonomies.set(key, t); }
+  if (!t) {
+    t = loadSelectedTaxonomy(topic, repoRoot);
+    // An empty one is not kept: the next start reads the folder again once it is fixed (t/3165).
+    if (Object.values(t.camps).every(c => c.nodes.length > 0)) _taxonomies.set(key, t);
+  }
   return t;
 }
 
@@ -238,6 +242,7 @@ server.tool(
         getGlobalRecorder()?.record({ type: 'system.error', component: 'mcp-server', level, message });   // the server's own logger, not console
       });
       seats = resolveSeats(params.activePovers, topicSel);
+      assertSeatedCampsHaveNodes(getTaxonomy(topicSel), seats, topicSel.ctx, () => repoRoot);   // t/3165: before any AI call
     } catch (err) {
       return { content: [{ type: 'text' as const, text: `Debate not started: ${err instanceof Error ? err.message : String(err)}` }], isError: true };
     }

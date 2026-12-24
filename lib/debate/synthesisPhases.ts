@@ -144,7 +144,7 @@ function mergePhaseData(
 function finishSynthesisData(data: Record<string, unknown>, camps: CampSlice, debateId: string | undefined, warn?: SynthesisWarnFn): ReturnType<typeof prepareSynthesisLists> {
   markMapDerivedPreferences(data, warn);
   sanitizeSynthesisReaderText(data, camps, warn);
-  return prepareSynthesisLists(data, debateId);
+  return prepareSynthesisLists(data, camps.campKeys.length, debateId);
 }
 
 /** Preferences with no disagreement to resolve (Phase 1 gave none) are the argument map's own: marked, with a WARN. */

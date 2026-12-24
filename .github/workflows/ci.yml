@@ -2692,6 +2692,10 @@ jobs:
       - name: staging data account what-if guard suite
         run: node --test operations/devops/staging-data-account-whatif-guard.test.mjs
 
+      # t/3159: the pack git policy and its shared cases, with real-git proof of the program-running ones.
+      - name: topic-pack git policy suite
+        run: node --test operations/devops/pack-git-policy.test.mjs
+
       # t/9 (PI rule p/4#32): the post-merge worktree sweep removes a worktree only when its PR merged
       # and its tree is clean; WARN and skip otherwise; never --force.
       - name: post-merge worktree sweep suite

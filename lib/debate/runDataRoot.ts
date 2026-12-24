@@ -12,6 +12,7 @@ import { loadGreatestHitsFile } from './corpusCoverage.js';
 import { loadRegistry } from './cruxRegistry.js';
 import { appendCalibrationLog } from './calibrationLogger.js';
 import { isBuiltinTopic } from './seatInfo.js';
+import { campEntries } from './campAccessors.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import type { TopicContext } from '../topic/browser.js';
 
@@ -139,4 +140,24 @@ export function runSituationStatements(topic: RunTopic, packOnStorage?: boolean,
   const statements = root === undefined ? null : loadSituationStatements(root);
   if (!statements && !isBuiltinTopic(topic)) warnNotInPack(topic, 'situation statements', root ?? 'no data folder', debateId);
   return statements;
+}
+
+/**
+ * A debate with a seated camp that has no taxonomy nodes argues with no evidence, and the loader only warns (t/3165: sixteen paid debates did).
+ * The command line and the MCP server call this before the first AI call. The loader's empty default stays for other callers.
+ */
+export function assertSeatedCampsHaveNodes(
+  taxonomy: Parameters<typeof campEntries>[0], seats: readonly string[], topic: RunTopic, repoRoot: () => string,
+): void {
+  const counts = new Map(campEntries(taxonomy).map(c => [c.key, c.nodes.length]));
+  const empty = [...new Set(seats)].filter(seat => seat !== 'user' && !counts.get(seat));
+  if (empty.length === 0) return;
+  throw new ActionableError({
+    goal: `Start a debate on topic "${topic.id}"`,
+    problem: `no taxonomy nodes for the seated camp(s) ${empty.join(', ')}; the data folder used was ${resolveRunDataRoot(topic, repoRoot)}`,
+    location: 'lib/debate/runDataRoot.ts assertSeatedCampsHaveNodes',
+    nextSteps: isBuiltinTopic(topic)
+      ? ['Set AI_TRIAD_DATA_ROOT to the ai-triad-data checkout (a run from a worktree does not find it by itself).', 'Or fix data_root in .aitriad.json.']
+      : ['Add the camp\'s nodes to its taxonomy file in the topic pack, or leave that camp out of activePovers.'],
+  });
 }

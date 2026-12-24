@@ -11,6 +11,8 @@
 #>
 
 BeforeAll {
+    # These tests are about the reply, not the prompt; the file holds topic tokens, so a caller has to pass rendered text (t/2755).
+    $PSDefaultParameterValues['Get-AIMetadata:PromptText'] = 'PROMPT'
     # t/4582 (GH #3978): the tests mock Invoke-AIByUsage, which AITriad exports, so load it here
     # rather than depending on an earlier file in the shard having done it (order-dependent heal).
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
@@ -397,5 +399,11 @@ Describe 'Get-AIMetadata takes the rendered prompt from its caller (t/2744)' -Ta
         Mock Invoke-AIApi { $script:Sent = $Prompt; $null } -ModuleName AIEnrich
         $null = Get-AIMetadata -MarkdownText 'test doc' -PromptText 'RENDERED FOR THIS TOPIC' 3>$null 6>$null
         $script:Sent | Should -Match '^RENDERED FOR THIS TOPIC'
+    }
+    It 'throws without -PromptText, so that no topic token reaches a model (t/2755)' {
+        $PSDefaultParameterValues.Remove('Get-AIMetadata:PromptText')
+        Mock Invoke-AIByUsage { $null } -ModuleName AIEnrich
+        { Get-AIMetadata -MarkdownText 'test doc' 6>$null } | Should -Throw '*holds topic tokens*'
+        Should -Invoke Invoke-AIByUsage -ModuleName AIEnrich -Times 0
     }
 }

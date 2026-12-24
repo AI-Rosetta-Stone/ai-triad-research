@@ -141,6 +141,8 @@ export const PovNodeSchema = z.object({
   conflict_ids: z.array(z.string()).optional(),
   graph_attributes: GraphAttributesSchema.optional(),
   debate_refs: z.array(z.string()).optional(),
+  /** How the node was first drafted (seed, document, debate, person; lib/topic NODE_ORIGINS). Written once; an unknown value is kept (t/3148). */
+  origin: z.string().optional(),
   confidence: z.number().min(0).max(1).optional(),
   confidence_history: z.array(WeightHistoryEntrySchema).optional(),
   doctrinally_anchored: z.boolean().optional(),
@@ -189,6 +191,8 @@ export const SituationNodeSchema = z.object({
   // Situations never carry POV tags (t/3955; spec §2.2). Declared as never so a present value is
   // REJECTED rather than silently stripped by z.object's unknown-key handling.
   pov_tags: z.never({ error: 'pov_tags is only allowed on POV nodes; situations ignore tags (t/3955)' }).optional(),
+  /** How the node was first drafted (seed, document, debate, person; lib/topic NODE_ORIGINS). Written once; an unknown value is kept (t/3148). */
+  origin: z.string().optional(),
   // Selection skips superseded situations; resolveNode still returns them (t/4872, mirrors
   // PovNodeSchema's superseded_by exactly). See taxonomyLoader.ts › loadTaxonomy.
   superseded_by: z.string().optional(),

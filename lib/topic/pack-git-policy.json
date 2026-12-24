@@ -1,0 +1,179 @@
+{
+  "_comment": "What a topic pack may hold before the platform runs any git in it (t/3159, Security ruling t/3156#4). Readers: the PowerShell pack commands (C1) and the desktop switcher (S2a). Cases: __fixtures__/pack-git-policy-cases.json. How to read it: operations/devops/pack-git-policy.md. This file is data; it enforces nothing by itself.",
+  "version": 1,
+  "matching": {
+    "keys": "List with `git config --file <file> --no-includes --list -z`. git prints section and variable names in lower case and keeps the case of a subsection (remote.Origin.url). Compare section and variable without case, the subsection exactly. In `allowed`, `overridden` and `values`, `*` stands for any subsection, dots included. An entry is an exact name, never a prefix.",
+    "values": "Refuse a value that contains a control character (U+0000-U+001F, U+007F) before matching any pattern, so `$` cannot accept a trailing newline. Then the whole value must match one pattern. Patterns use only syntax that .NET and JavaScript read the same way. A key listed with no value is refused for a key that has a value rule.",
+    "paths": "Paths are relative to the pack folder, with /. Compare them without case."
+  },
+  "config": {
+    "files": [
+      ".git/config",
+      ".git/config.worktree"
+    ],
+    "filesNote": ".git/config.worktree is checked whenever it exists, with or without extensions.worktreeConfig. A file git cannot list is refused.",
+    "allowed": [
+      "core.repositoryformatversion",
+      "core.filemode",
+      "core.bare",
+      "core.logallrefupdates",
+      "core.symlinks",
+      "core.ignorecase",
+      "core.autocrlf",
+      "core.eol",
+      "core.compression",
+      "core.longpaths",
+      "core.precomposeunicode",
+      "extensions.worktreeconfig",
+      "remote.*.url",
+      "remote.*.pushurl",
+      "remote.*.fetch",
+      "branch.*.remote",
+      "branch.*.merge",
+      "branch.*.pushremote",
+      "branch.*.vscode-merge-base",
+      "user.name",
+      "user.email",
+      "http.postbuffer",
+      "http.lowspeedlimit",
+      "http.lowspeedtime",
+      "pack.windowmemory",
+      "sendpack.sideband",
+      "advice.addignoredfile",
+      "lfs.repositoryformatversion"
+    ],
+    "overridden": [
+      "core.hookspath",
+      "core.fsmonitor"
+    ],
+    "remoteNameRule": "Refuse (reason key) any remote.<name>.* key whose <name> starts with -.",
+    "overriddenNote": "Allowed with any value because every platform git call sets its own (see git.args). Every other key is refused, unknown keys included.",
+    "values": {
+      "remote.*.url": {
+        "kind": "url"
+      },
+      "remote.*.pushurl": {
+        "kind": "url"
+      },
+      "branch.*.remote": {
+        "kind": "listedRemoteOrDot"
+      },
+      "branch.*.pushremote": {
+        "kind": "listedRemoteOrDot"
+      }
+    },
+    "valueKinds": {
+      "url": {
+        "note": "https or ssh only; the host never starts with -. The third pattern is the scp form git clone writes (git@host:owner/repo.git); a one-letter host is a Windows drive and is refused, and so is `::` (a transport helper such as ext::).",
+        "patterns": [
+          "^https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?/[^ ]+$",
+          "^ssh://([A-Za-z0-9_][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?/[^ ]+$",
+          "^([A-Za-z0-9_][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9.-]+:(?!:)(?!//)[^ \\\\]+$"
+        ]
+      },
+      "listedRemoteOrDot": {
+        "note": "`.` or the subsection of a remote.<name>.url listed in either config file. Never a URL or a path."
+      }
+    }
+  },
+  "layout": {
+    "gitDirectory": ".git",
+    "note": ".git must exist and be a real directory. If it is missing, no git is run in the pack.",
+    "mustNotBeLink": [
+      ".git",
+      ".git/config",
+      ".git/config.worktree",
+      ".git/info",
+      ".git/info/attributes"
+    ],
+    "mustNotBeLinkAnywhere": [
+      ".gitattributes"
+    ],
+    "forbidden": [
+      ".git/commondir",
+      ".git/objects/info/alternates"
+    ],
+    "mustBeEmptyIfPresent": [
+      ".git/remotes",
+      ".git/branches"
+    ],
+    "mustBeEmptyNote": "git still reads remote addresses from files in these legacy folders, which the config check never sees. Refuse (forbidden_file) if either holds anything, or is not a plain folder. An empty folder is allowed: some git versions create one.",
+    "forbiddenAnywhere": [
+      ".lfsconfig",
+      ".gitmodules"
+    ],
+    "walk": "The `Anywhere` rules cover the whole pack except `.git` at its root. Never follow a link; judge the link entry itself. A folder that has its own `.git` is NOT skipped for that reason: the outer git still reads attribute files under it for paths it tracks. The pack root is never skipped. Any other folder may be skipped only when both hold: `git worktree list --porcelain` lists it, and `git ls-files -z -- ':(icase,literal)<folder>'` (folder relative to the pack root) prints nothing. Run both with git.args, and only after the config check has passed.",
+    "attributeFilesAnywhere": [
+      ".gitattributes"
+    ],
+    "attributeFiles": [
+      ".git/info/attributes"
+    ],
+    "forbiddenAttributes": [
+      "filter",
+      "diff",
+      "merge"
+    ],
+    "attributeRule": "In an attribute file, skip blank lines and lines whose first non-blank character is #. Refuse the file if any whitespace-separated token of any other line starts with `filter=`, `diff=` or `merge=` (without case). Macro lines ([attr]name ...) are read the same way."
+  },
+  "reasons": [
+    "git_missing",
+    "git_not_directory",
+    "link",
+    "forbidden_file",
+    "attribute",
+    "config_unreadable",
+    "key",
+    "value",
+    "driver_name",
+    "branch_include"
+  ],
+  "git": {
+    "note": "Every platform git call in a pack, not only the commit, takes `args` AND the overrides from `drivers`. {pack} is the pack folder, {emptyDir} an empty folder the platform owns.",
+    "drivers": {
+      "note": "The user's global or system config can define a program that an attribute selects, and the attribute can come from the index or a pulled commit, which no folder check sees. After the layout and config checks, and before any other git call (the walk rule's calls included), list the effective config with `args` + `listArgs`. For every name <n> of a `filter.<n>.*`, `diff.<n>.command`, `diff.<n>.textconv` or `merge.<n>.driver` key (<n> may contain dots), add `-c <override>` for each entry under its section, to every later git call, pull and checkout included. List again before each new operation. Refuse (branch_include) if the listing holds any key starting `includeif.onbranch:` (compare without case), whether or not its condition is true: such an include can change which drivers exist when an operation changes branch, and the listing shows the key either way. `gitdir` and `hasconfig` conditions stay allowed. Refuse (driver_name) if <n> contains `=`, which -c cannot express; refuse (config_unreadable) if the listing fails.",
+      "listArgs": [
+        "config",
+        "--list",
+        "--name-only",
+        "-z",
+        "--includes"
+      ],
+      "filter": [
+        "filter.<n>.clean=",
+        "filter.<n>.smudge=",
+        "filter.<n>.process=",
+        "filter.<n>.required=false"
+      ],
+      "diff": [
+        "diff.<n>.command=",
+        "diff.<n>.textconv="
+      ],
+      "merge": [
+        "merge.<n>.driver="
+      ]
+    },
+    "args": [
+      "--git-dir={pack}/.git",
+      "--work-tree={pack}",
+      "-c",
+      "core.hooksPath={emptyDir}",
+      "-c",
+      "core.fsmonitor=false",
+      "-c",
+      "protocol.ext.allow=never",
+      "-c",
+      "submodule.recurse=false"
+    ],
+    "clearEnvironment": "Remove every inherited variable whose name starts with GIT_. Remove API keys and other secrets the platform holds (t/3144#17).",
+    "readConfigArgs": [
+      "config",
+      "--file",
+      "{file}",
+      "--no-includes",
+      "--list",
+      "-z"
+    ],
+    "readConfigNote": "Run this with the same cleared environment and a working directory outside the pack."
+  }
+}
