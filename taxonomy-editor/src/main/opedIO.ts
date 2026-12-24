@@ -1,24 +1,17 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import fs from 'fs';
 import path from 'path';
 
 import { resolveDataPath } from './fileIO.js';
 import { assertSafeId } from '../../../lib/electron-shared/safeId.js';
-import { atomicWriteSync, renameSyncWithRetry } from '../../../lib/debate/persistence.js';
-import { recordLockHolder } from '../../../lib/debate/lockHolder.js';
+import { createDebateFiles, writeHeldFile } from './debateFiles.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import type { OpEdSet, OpEdSetSummary } from '../../../lib/oped/types.js';
 
 const OPED_DIR = resolveDataPath('oped-sets');
-
-function ensureOpEdDir(): void {
-  if (!fs.existsSync(OPED_DIR)) {
-    fs.mkdirSync(OPED_DIR, { recursive: true });
-  }
-}
+const files = createDebateFiles(OPED_DIR); // t/3217
 
 function finalPath(setId: string): string {
   assertSafeId(setId, 'oped set id');
@@ -31,19 +24,14 @@ function wipPath(setId: string): string {
 }
 
 export function saveOpEdSetTemp(set: OpEdSet): void {
-  ensureOpEdDir();
-  const wip = wipPath(set.set_id);
-  const tmp = wip + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(set, null, 2) + '\n', 'utf-8');
-  renameSyncWithRetry(tmp, wip);
+  writeHeldFile(files, wipPath(set.set_id), JSON.stringify(set, null, 2) + '\n');
 }
 
 export function finalizeOpEdSet(set: OpEdSet): void {
-  ensureOpEdDir();
   const filePath = finalPath(set.set_id);
   const wip = wipPath(set.set_id);
   try {
-    atomicWriteSync(filePath, JSON.stringify(set, null, 2) + '\n', recordLockHolder);
+    writeHeldFile(files, filePath, JSON.stringify(set, null, 2) + '\n');
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'opedIO', level: 'error',
@@ -61,8 +49,8 @@ export function finalizeOpEdSet(set: OpEdSet): void {
       innerError: err,
     });
   }
-  if (fs.existsSync(wip)) {
-    try { fs.unlinkSync(wip); } catch { /* telemetry — silent by design; wip cleanup is best-effort */ }
+  if (files.exists(wip)) {
+    try { files.remove(wip); } catch { /* telemetry — silent by design; wip cleanup is best-effort */ }
   }
   getGlobalRecorder()?.record({
     type: 'state.save', component: 'opedIO', level: 'info',
@@ -73,7 +61,7 @@ export function finalizeOpEdSet(set: OpEdSet): void {
 
 export function loadOpEdSet(setId: string): OpEdSet {
   const filePath = finalPath(setId);
-  if (!fs.existsSync(filePath)) {
+  if (!files.exists(filePath)) {
     throw new ActionableError({
       goal: `Load op-ed set ${setId}`,
       problem: `Op-ed set file not found at ${filePath}`,
@@ -81,13 +69,13 @@ export function loadOpEdSet(setId: string): OpEdSet {
       nextSteps: ['Verify the set was created successfully before loading'],
     });
   }
-  const raw = fs.readFileSync(filePath, 'utf-8');
+  const raw = files.read(filePath).toString('utf-8');
   return JSON.parse(raw) as OpEdSet;
 }
 
 export function deleteOpEdSet(setId: string): void {
   const filePath = finalPath(setId);
-  if (!fs.existsSync(filePath)) {
+  if (!files.exists(filePath)) {
     throw new ActionableError({
       goal: `Delete op-ed set ${setId}`,
       problem: `Op-ed set file not found at ${filePath}`,
@@ -95,7 +83,7 @@ export function deleteOpEdSet(setId: string): void {
       nextSteps: ['Verify the set exists before attempting deletion'],
     });
   }
-  fs.unlinkSync(filePath);
+  files.remove(filePath);
 }
 
 /**
@@ -115,12 +103,11 @@ function titleFieldsOf(set: OpEdSet): Record<string, string> {
 }
 
 export function listOpEdSets(): OpEdSetSummary[] {
-  ensureOpEdDir();
   const summaries: OpEdSetSummary[] = [];
-  for (const entry of fs.readdirSync(OPED_DIR)) {
+  for (const entry of files.list(OPED_DIR) ?? []) {
     if (!entry.startsWith('oped-') || !entry.endsWith('.json') || entry.endsWith('-wip.json')) continue;
     try {
-      const set = JSON.parse(fs.readFileSync(path.join(OPED_DIR, entry), 'utf-8')) as OpEdSet;
+      const set = JSON.parse(files.read(path.join(OPED_DIR, entry)).toString('utf-8')) as OpEdSet;
       summaries.push({
         set_id: set.set_id,
         topic: set.topic,
