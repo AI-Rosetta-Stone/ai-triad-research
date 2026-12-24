@@ -4,7 +4,9 @@
 // t/3514 — steelman badge, transcript callout, and the debate-wide panel.
 
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext } from '@lib/topic/browser';
 import { SteelmanBadge, StatementSteelmans, SteelmansPanel, steelmanCount } from './Steelman';
 import type { DebateSession } from '../../types/debate';
 
@@ -78,11 +80,30 @@ describe('SteelmansPanel (diagnostics tab)', () => {
     expect(screen.getByText('1 faithful')).toBeInTheDocument();
     expect(screen.getByText('1 misrepresent the target')).toBeInTheDocument();
     expect(screen.getByText("Safetyist's steelman of the Skeptic")).toBeInTheDocument();
-    expect(steelmanCount(d)).toBe(3);
+    expect(steelmanCount(d, BUILTIN_AI_CONTEXT)).toBe(3);
   });
 
   it('shows an empty state', () => {
     render(<SteelmansPanel debate={debateWith([])} />);
     expect(screen.getByText(/No steelmans were recorded/)).toBeInTheDocument();
+  });
+});
+
+describe('steelman of a camp of another topic (t/3104)', () => {
+  const base = BUILTIN_AI_MANIFEST.camps[0];
+  const topic = createTopicContext({
+    ...structuredClone(BUILTIN_AI_MANIFEST),
+    camps: [
+      { ...base, key: 'alpha', prefix: 'alp', label: 'Alpha' },
+      { ...base, key: 'beta', prefix: 'bet', label: 'Beta' },
+    ],
+  }, { packRoot: '<fixture>' });
+
+  it("names the target by the topic's label, and counts it", () => {
+    const n = node({ speaker: 'beta' as never, steelman_of: 'alpha' });
+    render(<SteelmanBadge node={n} />, topic);
+    expect(screen.getByText(/Steelman of Alpha/)).toBeInTheDocument();
+    expect(steelmanCount(debateWith([n]), topic)).toBe(1);
+    expect(steelmanCount(debateWith([n]), BUILTIN_AI_CONTEXT)).toBe(0);
   });
 });

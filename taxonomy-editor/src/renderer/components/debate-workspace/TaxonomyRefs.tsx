@@ -555,9 +555,10 @@ function PlanBody({ planStage, entry }: {
   const motion = useDebateStore(s => motionForEntry(s.activeDebate, entry?.id));
   // t/388: the debate's argument-network nodes, so a tagged attack can resolve its steelman.
   const networkNodes = useDebateStore(s => s.activeDebate?.argument_network?.nodes);
+  const topic = useTopic();
   const steelmanCtx = useMemo<SteelmanContext>(
-    () => ({ nodes: networkNodes ?? [], entryId: entry?.id, speaker: entry?.speaker ?? '' }),
-    [networkNodes, entry?.id, entry?.speaker],
+    () => ({ topic, nodes: networkNodes ?? [], entryId: entry?.id, speaker: entry?.speaker ?? '' }),
+    [topic, networkNodes, entry?.id, entry?.speaker],
   );
   const wp = planStage.work_product as Record<string, unknown>;
   if (!wp || Object.keys(wp).length === 0) {

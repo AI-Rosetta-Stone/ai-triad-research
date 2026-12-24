@@ -25,6 +25,8 @@ import type { DebateSession } from '../../../types/debate';
 import { useRef, type RefObject } from 'react';
 import { LoadingProgress } from '../../shared/LoadingProgress';
 import { visibleDiagnosticsSections, DIAGNOSTICS_GROUP_HEADERS } from '../diagnosticsRegistry';
+import { useTopic } from '../../../topic/TopicProvider';
+import type { TopicContext } from '@lib/topic/browser';
 import './DiagnosticsWindow.css';
 
 // ---------------------------------------------------------------------------
@@ -246,8 +248,8 @@ type SidebarTab = { id: OverviewTab; label: string; badge?: string };
 type SidebarSection = { header: string; tabs: SidebarTab[] };
 
 /** t/1810: the sidebar is built from the shared registry, so it cannot drift from the workspace's "How (details)". */
-function buildSidebarSections(debate: DebateSession): SidebarSection[] {
-  const visible = visibleDiagnosticsSections(debate, { hosted: false });
+function buildSidebarSections(debate: DebateSession, topic: TopicContext): SidebarSection[] {
+  const visible = visibleDiagnosticsSections(debate, { hosted: false, topic });
   return (['debate', 'evidence', 'engine'] as const).map(group => ({
     header: DIAGNOSTICS_GROUP_HEADERS[group],
     tabs: visible.filter(v => v.def.group === group).map(v => ({ id: v.def.id, label: v.label, badge: v.badge })),
@@ -315,6 +317,7 @@ function DiagnosticsHeader({
 export function DiagnosticsWindow({ initialData }: { initialData?: Record<string, unknown> } = {}) {
   const loadStartRef = useRef(Date.now());
   const state = useDiagnosticsState(initialData);
+  const topic = useTopic();
   const {
     debate,
     selectedEntry, setSelectedEntry,
@@ -374,7 +377,7 @@ export function DiagnosticsWindow({ initialData }: { initialData?: Record<string
 
           {/* Vertical tab sidebar — always visible */}
           {(() => {
-            const sections = buildSidebarSections(debate);
+            const sections = buildSidebarSections(debate, topic);
             return (
               <div className="diag-tab-sidebar">
                 {sections.map(section => {

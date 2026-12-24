@@ -17,7 +17,8 @@
 
 import React from 'react';
 import type { DebateSession } from '../../types/debate';
-import { normalizeSteelmanTarget } from '@lib/debate/steelman';
+import { normalizeSteelmanTargetIn } from '@lib/debate/steelman';
+import type { TopicContext } from '@lib/topic/browser';
 import type { OverviewTab } from './window/types';
 import { hasGapData } from './window/publicProjection';
 import type { SectionSpec } from './diagnosticsSectionBody'; // type only: erased, no runtime import
@@ -50,10 +51,10 @@ export interface DiagnosticsSectionDef {
   group: DiagnosticsGroup;
   label: string;
   /** Rendered as ' (count)' after the label. */
-  count?: (d: DebateSession) => string | number | undefined;
+  count?: (d: DebateSession, topic: TopicContext) => string | number | undefined;
   /** Short marker after the label (Extraction '⚠' on plateau). */
   badge?: (d: DebateSession) => string | undefined;
-  visible: (d: DebateSession) => boolean;
+  visible: (d: DebateSession, topic: TopicContext) => boolean;
   /** 'desktop-only' needs Electron IPC; a host without it shows a one-line note, never an empty body. */
   availability: 'all' | 'desktop-only';
   Component: React.ComponentType<DiagnosticsSectionHostProps>;
@@ -69,8 +70,8 @@ const hasGaps = hasGapData;
 const stmtCount = (d: DebateSession): number => d.transcript.filter(e => e.type === 'statement' || e.type === 'opening').length;
 const groundedTurns = (d: DebateSession): number => d.transcript.reduce((n, e) => n + (e.taxonomy_refs?.length ? 1 : 0), 0);
 /** Same rule as shared/Steelman.tsx steelmanCount, without importing that module (it carries SteelmansPanel); a test pins them equal. */
-export const steelmanTotal = (d: DebateSession): number =>
-  (d.argument_network?.nodes ?? []).filter(n => normalizeSteelmanTarget(n.steelman_of, '').target).length;
+export const steelmanTotal = (d: DebateSession, topic: TopicContext): number =>
+  (d.argument_network?.nodes ?? []).filter(n => normalizeSteelmanTargetIn(topic, n.steelman_of, '').target).length;
 const lineageLen = (d: DebateSession): number => d.topic.critique?.lineage_frame?.length ?? 0;
 
 // ---------------------------------------------------------------------------
@@ -111,7 +112,7 @@ const SPECS: readonly Spec[] = [
   { id: 'argument-network', group: 'debate', label: 'Arg Net', visible: hasAn },
   { id: 'arg-strength', group: 'debate', label: 'Arg Strength', visible: hasAn },
   { id: 'commitments', group: 'debate', label: 'Commitments', visible: hasCommitments },
-  { id: 'steelmans', group: 'debate', label: 'Steelmans', count: steelmanTotal, visible: d => steelmanTotal(d) > 0 },
+  { id: 'steelmans', group: 'debate', label: 'Steelmans', count: steelmanTotal, visible: (d, topic) => steelmanTotal(d, topic) > 0 },
   { id: 'transcript', group: 'debate', label: 'Transcript', count: d => `${stmtCount(d)} stmts / ${d.transcript.length} total`, visible: () => true },
   { id: 'convergence', group: 'debate', label: 'Convergence', count: d => d.convergence_signals?.length ?? 0, visible: d => !!(d.convergence_signals && d.convergence_signals.length > 0) },
   { id: 'gaps', group: 'debate', label: 'Gaps', visible: hasGaps },
@@ -139,8 +140,8 @@ export function getDiagnosticsSection(id: DiagnosticsSectionId): DiagnosticsSect
   return SECTION_BY_ID[id];
 }
 
-export function isDiagnosticsSectionVisible(id: DiagnosticsSectionId, debate: DebateSession): boolean {
-  return SECTION_BY_ID[id].visible(debate);
+export function isDiagnosticsSectionVisible(id: DiagnosticsSectionId, debate: DebateSession, topic: TopicContext): boolean {
+  return SECTION_BY_ID[id].visible(debate, topic);
 }
 
 export interface VisibleDiagnosticsSection {
@@ -154,12 +155,12 @@ export interface VisibleDiagnosticsSection {
  * The sections a host lists for this debate, in registry order. On hosted, sections of a group the
  * PI has not exposed (HOSTED_DIAGNOSTICS_EXPOSURE) are dropped.
  */
-export function visibleDiagnosticsSections(debate: DebateSession, opts: { hosted: boolean }): VisibleDiagnosticsSection[] {
+export function visibleDiagnosticsSections(debate: DebateSession, opts: { hosted: boolean; topic: TopicContext }): VisibleDiagnosticsSection[] {
   const out: VisibleDiagnosticsSection[] = [];
   for (const def of DIAGNOSTICS_SECTIONS) {
     if (opts.hosted && !HOSTED_DIAGNOSTICS_EXPOSURE[def.group]) continue;
-    if (!def.visible(debate)) continue;
-    const c = def.count?.(debate);
+    if (!def.visible(debate, opts.topic)) continue;
+    const c = def.count?.(debate, opts.topic);
     out.push({ def, label: c === undefined ? def.label : `${def.label} (${c})`, badge: def.badge?.(debate) });
   }
   return out;

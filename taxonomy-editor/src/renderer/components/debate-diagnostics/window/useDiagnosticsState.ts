@@ -18,6 +18,8 @@ import { isDiagnosticsSectionVisible, visibleDiagnosticsSections } from '../diag
 import { parseHashParams } from '../../../lib/parseHash';
 import { usePopoutTheme } from '../../../hooks/usePopoutTheme';
 import { useCommunityDiagnostics } from '../community/useCommunityDiagnostics';
+import { useTopic } from '../../../topic/TopicProvider';
+import type { TopicContext } from '@lib/topic/browser';
 
 function countMatchesInValue(value: unknown, term: string): number {
   if (typeof value === 'string') return countMatches(value, term);
@@ -162,6 +164,7 @@ function computeMatchCount(
 
 // --- Keyboard navigation (extracted from the keydown effect for complexity) ---
 interface KeydownCtx {
+  topic: TopicContext;
   searchInputRef: RefObject<HTMLInputElement | null>;
   entry: TranscriptEntry | null;
   entryTab: EntryTab;
@@ -187,7 +190,7 @@ export function handleTabNav(dir: number, ctx: KeydownCtx): void {
     const next = idx + dir;
     if (next >= 0 && next < ENTRY_TABS.length) setEntryTab(ENTRY_TABS[next]);
   } else if (debate) {
-    const visible = visibleDiagnosticsSections(debate, { hosted: false }).map(v => v.def.id);
+    const visible = visibleDiagnosticsSections(debate, { hosted: false, topic: ctx.topic }).map(v => v.def.id);
     const idx = visible.indexOf(overviewTab);
     const next = idx + dir;
     if (next >= 0 && next < visible.length) setOverviewTab(visible[next]);
@@ -269,6 +272,7 @@ function handleDiagnosticsKeydown(e: KeyboardEvent, ctx: KeydownCtx): void {
 }
 
 export function useDiagnosticsState(initialData?: Record<string, unknown>) {
+  const topic = useTopic();
   const [itemDebate, setDebate] = useState<DebateSession | null>(() => {
     if (initialData) {
       const d = initialData as { debate?: DebateSession; selectedEntry?: string };
@@ -474,8 +478,8 @@ export function useDiagnosticsState(initialData?: Record<string, unknown>) {
   const effectiveOverviewTab: OverviewTab = useMemo(() => {
     if (!debate) return overviewTab;
     // t/1810: one visibility rule per section, shared with the sidebar and the workspace.
-    return isDiagnosticsSectionVisible(overviewTab, debate) ? overviewTab : 'transcript';
-  }, [overviewTab, debate, an, commitments]);
+    return isDiagnosticsSectionVisible(overviewTab, debate, topic) ? overviewTab : 'transcript';
+  }, [overviewTab, debate, an, commitments, topic]);
 
   const perTurnUtilities: UtilitySnapshot[] = useMemo(() => computePerTurnUtilities(debate, an), [an, debate]);
 
@@ -486,13 +490,14 @@ export function useDiagnosticsState(initialData?: Record<string, unknown>) {
   // Keyboard navigation
   useEffect(() => {
     const handler = (e: KeyboardEvent) => handleDiagnosticsKeydown(e, {
+      topic,
       searchInputRef, entry, entryTab, overviewTab, effectiveOverviewTab,
       debate, an, commitments, focusedNodeId,
       setEntryTab, setOverviewTab, setSelectedEntry, setLocalOverride, setFocusedNodeId,
     });
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [debate, entry, entryTab, overviewTab, effectiveOverviewTab, an, commitments, focusedNodeId]);
+  }, [topic, debate, entry, entryTab, overviewTab, effectiveOverviewTab, an, commitments, focusedNodeId]);
 
   return {
     debate, setDebate, communityState, retryCommunity,
