@@ -2,30 +2,49 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/3167: the debate's evidence items, read once for the workspace and shared by the outline entry, the Evidence page and each statement's link, so their counts agree.
-// A published community copy carries its diagnostics in a separate file: until it loads there are no items (so no entry and no link, no `Evidence (0)`, t/3168#3).
+// t/3169#6 (TL ruling): a published community copy keeps its diagnostics in a separate file of up to 25 MB. Opening the debate fetches nothing; the fetch starts when
+// the reader opens Evidence (the page calls `request`), and until then there are no counts and no statement links.
 
-import { createContext, useContext, useMemo } from 'react';
-import { useCommunityDiagnostics } from '../debate-diagnostics/community/useCommunityDiagnostics';
+import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { useCommunityDiagnostics, type CommunityDiagnosticsState } from '../debate-diagnostics/community/useCommunityDiagnostics';
+import { isPublishedCommunityCopy } from '../../hooks/useDebateStore/shared/compressionTrigger';
 import type { DebateSession } from '../../types/debate';
 import { evidenceOfDebate, type EvidenceOfDebate } from './evidenceOfDebate';
 
 export interface EvidenceState {
   evidence: EvidenceOfDebate;
-  /** A community copy's diagnostics are still loading: a saved Evidence page is kept, not dropped. */
-  loading: boolean;
+  /** A published community copy whose diagnostics are fetched only on request: the Evidence view exists, without a count. */
+  published: boolean;
+  /** The fetch has been asked for (the reader opened Evidence). */
+  requested: boolean;
+  fetch: CommunityDiagnosticsState;
+  request: () => void;
+  retry: () => void;
 }
 
-const NONE: EvidenceState = { evidence: evidenceOfDebate(null), loading: false };
+const NONE: EvidenceState = { evidence: evidenceOfDebate(null), published: false, requested: false, fetch: 'idle', request: () => {}, retry: () => {} };
 
 export const EvidenceContext = createContext<EvidenceState>(NONE);
 
-/** The evidence items of one statement (empty for an opening, an intervention or a debate with no evidence stage). */
+/** The evidence items of one statement (none for an opening, an intervention or a debate with no evidence stage). */
 export function useStatementEvidence(entryId: string) {
   return useContext(EvidenceContext).evidence.byEntry.get(entryId);
 }
 
+function isPublishedPending(debate: DebateSession | null): boolean {
+  if (!debate || !isPublishedCommunityCopy(debate)) return false;
+  if ((debate as { diagnostics_status?: unknown }).diagnostics_status !== 'published') return false;
+  return Object.keys(debate.diagnostics?.entries ?? {}).length === 0;
+}
+
 export function useEvidenceState(debate: DebateSession | null | undefined): EvidenceState {
-  const { debate: full, state } = useCommunityDiagnostics((debate ?? null) as DebateSession | null);
-  const evidence = useMemo(() => evidenceOfDebate(full), [full]);
-  return useMemo(() => ({ evidence, loading: state === 'loading' }), [evidence, state]);
+  const source = debate ?? null;
+  const published = isPublishedPending(source);
+  const [requestedFor, setRequestedFor] = useState<string | null>(null);
+  const requested = !published || requestedFor === source?.id;
+  // Until asked, the hook gets no debate, so it makes no call.
+  const { debate: full, state, retry } = useCommunityDiagnostics(requested ? source : null);
+  const evidence = useMemo(() => evidenceOfDebate(requested ? (full ?? source) : source), [requested, full, source]);
+  const request = useCallback(() => { if (source) setRequestedFor(source.id); }, [source]);
+  return useMemo(() => ({ evidence, published, requested: published && requested, fetch: state, request, retry }), [evidence, published, requested, state, request, retry]);
 }

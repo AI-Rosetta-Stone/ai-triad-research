@@ -343,8 +343,10 @@ function useOutlineViews(view: DebateView): { views: readonly DebateView[]; labe
   const termsState = useTermsRows();
   const termsCount = termsState?.rows.length ?? 0;
   const termsShown = termsCount > 0 || !!termsState?.looking || view === 'terms';
-  const evidenceCount = useContext(EvidenceContext).evidence.total;
-  const evidenceShown = evidenceCount > 0 || view === 'evidence';
+  const { evidence, published } = useContext(EvidenceContext);
+  const evidenceCount = evidence.total;
+  // A published community copy shows Evidence without a count until the reader opens it (t/3169#6).
+  const evidenceShown = evidenceCount > 0 || view === 'evidence' || published;
   const views = useMemo(() => DEBATE_VIEWS.filter(v => (v !== 'terms' || termsShown) && (v !== 'evidence' || evidenceShown)), [termsShown, evidenceShown]);
   const labelOf = (v: DebateView): string => countedLabel(v, termsCount, evidenceCount);
   return { views, labelOf };
