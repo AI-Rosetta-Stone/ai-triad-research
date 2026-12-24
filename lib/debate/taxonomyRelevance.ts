@@ -179,7 +179,8 @@ export function scoreNodeRelevanceMeanTopN(
 }
 
 /** The camps the per-camp floor is applied to. */
-function floorPrefixes(given: Readonly<Record<string, string>> | undefined): Readonly<Record<string, string>> {
+function floorPrefixes(minPerCamp: number, given: Readonly<Record<string, string>> | undefined): Readonly<Record<string, string>> {
+  if (minPerCamp <= 0) return {};
   if (given) return given;
   getGlobalRecorder()?.record({
     type: 'system.error', component: 'taxonomy-relevance', level: 'warn',
@@ -354,7 +355,7 @@ export function selectRelevantNodes(
 
   // POV diversity floor: ensure minimum representation from each active POV
   const minPov = opts.minPerPov ?? 2;
-  const campPrefixes = minPov > 0 ? floorPrefixes(opts.campPrefixes) : {};
+  const campPrefixes = floorPrefixes(minPov, opts.campPrefixes);
   let _povDiversityResult: PovDiversityResult | undefined;
   if (minPov > 0) {
     const selectedIds = new Set(result.map(s => s.node.id));
