@@ -244,6 +244,7 @@ export const WORDING_SLOTS: readonly WordingSlotMeta[] = [
   { id: 'reframingMetaphors', kind: 'records', fields: ['source', 'prompt', 'reveals', 'challenges'], promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate crossRespondSelectionPrompt'] },
   { id: 'domainVocabulary', kind: 'records', fields: ['term', 'definition', 'avoid?'], promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate extractClaimsPrompt', 'lib/debate classifyClaimsPrompt'] },
   { id: 'cruxExamples', kind: 'records', fields: ['topic', 'analysis'], promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate topicScopeExtractionPrompt'] },
+  // 'omit' is what a renderer does; the debate reader supplies its own neutral built-in text when the pack has none (t/3107, #8477).
   { id: 'audienceDeltas', kind: 'byKey', keys: AUDIENCE_IDS, partial: true, promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate moderator news report'] },
   { id: 'topicStructureExamples', kind: 'text', promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate extractTopicStructurePrompt'] },
   { id: 'claimAttributionExamples', kind: 'records', fields: ['campKey', 'bdiCategory', 'text'], promptInput: true, ifAbsent: 'derived', usedBy: ['lib/debate extractClaimsPrompt', 'lib/debate classifyClaimsPrompt'] },
