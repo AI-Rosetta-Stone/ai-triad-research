@@ -89,13 +89,17 @@ function Save-RSProposalFile {
         The full path the document was read from.
     .PARAMETER Document
         The whole proposal document.
+    .PARAMETER CheckOnly
+        Refuse what the rewrite would refuse (a path that is no existing file, or has a link on it) and write nothing. A caller runs it
+        before its first decision, so an apply is never followed by a save that cannot happen (t/2075).
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
         [Parameter()][psobject]$TopicContext,
         [Parameter(Mandatory)][string]$Path,
-        [Parameter(Mandatory)][object]$Document
+        [Parameter(Mandatory)][object]$Document,
+        [switch]$CheckOnly
     )
     Set-StrictMode -Version Latest
     $Context = Resolve-RSTopicContext -TopicContext $TopicContext
@@ -111,9 +115,11 @@ function Save-RSProposalFile {
     if ($PackRoot) {
         $Relative = [System.IO.Path]::GetRelativePath([System.IO.Path]::GetFullPath($PackRoot), $Full).Replace('\', '/')
         if (-not [System.IO.Path]::IsPathRooted($Relative) -and $Relative -ne '..' -and -not $Relative.StartsWith('../')) {
+            if ($CheckOnly) { return Resolve-RSPackPath -PackRoot $PackRoot -RelativePath $Relative -Intent Write -Label 'proposal file' -Location 'Save-RSProposalFile' }
             return Write-RSPackTextFile -PackRoot $PackRoot -RelativePath $Relative -Text $Text -Label 'proposal file' -Location 'Save-RSProposalFile'
         }
     }
+    if ($CheckOnly) { return $Full }
     $Temp = Join-Path ([System.IO.Path]::GetDirectoryName($Full)) ('.' + [System.IO.Path]::GetFileName($Full) + '.' + [guid]::NewGuid().ToString('N') + '.tmp')
     try {
         [System.IO.File]::WriteAllText($Temp, $Text, [System.Text.UTF8Encoding]::new($false))  # sink-guard-allow: the operator's own proposal file (PA t/2075#38); the AITriad wrapper asserts Assert-DataWriteAllowed first

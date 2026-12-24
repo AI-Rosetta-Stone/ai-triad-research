@@ -75,6 +75,12 @@ function Approve-TaxonomyProposal {
         return
     }
 
+    # Before the first decision: a file the save would refuse is refused before anything is applied (t/2075).
+    if (-not $DryRun -and -not $WhatIfPreference) {   # a preview writes nothing, so it is not refused
+        Assert-DataWriteAllowed -Path $FullPath   # t/2902
+        $null = RosettaStone\Save-RSProposalFile -TopicContext $TopicContext -Path $FullPath -Document $ProposalData -CheckOnly
+    }
+
     $ActionColors = @{
         'NEW'     = 'Green'
         'SPLIT'   = 'Cyan'
@@ -193,7 +199,8 @@ function Approve-TaxonomyProposal {
         }
 
         Write-Host ''
-        Write-Host "Batch approve complete: $ApprovedCount approved, $FailedCount failed" -ForegroundColor Cyan
+        $Summary = if ($DryRun) { "Dry run: $ApprovedCount would be approved. Nothing was applied or recorded." } else { "Batch approve complete: $ApprovedCount approved, $FailedCount failed" }
+        Write-Host $Summary -ForegroundColor Cyan
 
     } elseif ($Interactive) {
         # Collect pending proposals
@@ -240,7 +247,9 @@ function Approve-TaxonomyProposal {
         }
 
         Write-Host ''
-        Write-Host "Review complete: $ApprovedCount approved, $RejectedCount rejected, $SkippedCount skipped" -ForegroundColor Cyan
+        $Summary = if ($DryRun) { "Dry run: $ApprovedCount would be approved, $RejectedCount would be rejected, $SkippedCount skipped. Nothing was applied or recorded." }
+        else { "Review complete: $ApprovedCount approved, $RejectedCount rejected, $SkippedCount skipped" }
+        Write-Host $Summary -ForegroundColor Cyan
 
     } elseif ($Index -ge 0) {
         if ($Index -ge $ProposalData.proposals.Count) {
