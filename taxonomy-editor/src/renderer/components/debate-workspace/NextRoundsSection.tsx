@@ -9,8 +9,7 @@
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { useShallow } from 'zustand/react/shallow';
-import { POVER_INFO } from '../../types/debate';
-import { AI_POVERS } from '@lib/debate/types';
+import { useTopicSeats } from '../../topic/seats';
 import './NextRoundsSection.css';
 
 export function NextRoundsSection() {
@@ -18,17 +17,18 @@ export function NextRoundsSection() {
     useShallow(s => ({ activeDebate: s.activeDebate, togglePover: s.togglePover, debateGenerating: s.debateGenerating, communityReadOnly: s.communityReadOnly })),
   );
   const advanced = usePreferencesStore(st => st.viewMode) === 'advanced';
+  const seats = useTopicSeats();
   if (!activeDebate || communityReadOnly) return null;
-  const active = AI_POVERS.filter(p => activeDebate.active_povers.includes(p));
+  const active = seats.map(s => s.key).filter(p => activeDebate.active_povers.includes(p));
   const busy = !!debateGenerating;
   if (!advanced) {
     return (
       <section className="dsd-section">
         <div className="dsd-section-label">Taking part in next rounds</div>
         <ul className="nrs-list nrs-readout">
-          {AI_POVERS.map(p => (
+          {seats.map(({ key: p, label }) => (
             <li key={p} className="nrs-option">
-              <span className="nrs-name">{POVER_INFO[p].label}</span>
+              <span className="nrs-name">{label}</span>
               {!active.includes(p) && <span className="nrs-out">sitting out</span>}
             </li>
           ))}
@@ -41,8 +41,7 @@ export function NextRoundsSection() {
       <fieldset className="nrs-fieldset" disabled={busy}>
         <legend className="dsd-section-label">Next rounds: who takes part</legend>
         <div className="nrs-list">
-          {AI_POVERS.map(p => {
-            const info = POVER_INFO[p];
+          {seats.map(({ key: p, label }) => {
             const checked = active.includes(p);
             const locked = checked && active.length === 1;
             const turns = activeDebate.transcript.filter(e => e.speaker === p && (e.type === 'statement' || e.type === 'opening')).length;
@@ -56,7 +55,7 @@ export function NextRoundsSection() {
                   aria-disabled={locked || undefined}
                   onChange={() => { if (!locked) void togglePover(p); }}
                 />
-                <span className="nrs-name">{info.label}</span>
+                <span className="nrs-name">{label}</span>
                 {turns > 0 && <span className="nrs-turns">({turns})</span>}
                 {!checked && <span className="nrs-out">sitting out</span>}
                 {locked && <span className="nrs-required">required: at least one camp must take part</span>}

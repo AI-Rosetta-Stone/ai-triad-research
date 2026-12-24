@@ -4,7 +4,8 @@
 // t/1386 (Design spec t/1386#1, p/409#40): the perspective chip and its 'About this perspective' card.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 const shared = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('../perspectiveProfile/openPerspectiveProfile', () => ({ openPerspectiveProfile: shared.open }));

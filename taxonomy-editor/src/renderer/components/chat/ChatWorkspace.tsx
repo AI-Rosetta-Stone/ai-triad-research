@@ -6,7 +6,7 @@ import type { HTMLAttributes } from 'react';
 import { useChatStore } from '../../hooks/useChatStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { api, isElectronMode } from '@bridge';
-import { POVER_INFO } from '../../types/debate';
+import { useTopicSeats, type Seat } from '../../topic/seats';
 import type { SpeakerId, TaxonomyRef } from '../../types/debate';
 import type { ChatEntry, ChatMode } from '../../types/chat';
 import { ModeChangeMarker, isModeChangeMarker } from './ModeChangeMarker';
@@ -38,11 +38,10 @@ import './ChatWorkspace.css';
 
 // ── Helpers ──────────────────────────────────────────────
 
-function speakerLabel(speaker: string): string {
+function speakerLabel(speaker: string, seats: readonly Seat[]): string {
   if (speaker === 'user') return 'You';
   if (speaker === 'system') return 'System';
-  const info = POVER_INFO[speaker as keyof typeof POVER_INFO];
-  return info?.label || speaker;
+  return seats.find(s => s.key === speaker)?.label || speaker;
 }
 
 // t/4824: links to the Chat tool's methods docs (t/4825 — placeholder content, PR #4461, merged).
@@ -124,11 +123,13 @@ function ChatMessageAvatar({ isUser, chatRedesign, speaker, camp }: {
 function ChatMessageHeader({ isUser, chatRedesign, speaker, camp }: {
   isUser: boolean; chatRedesign: boolean; speaker: string; camp: string | undefined;
 }) {
+  // t/3129: the open topic's seats, not the deprecated AI-three table.
+  const seats = useTopicSeats();
   if (isUser) return <div className="chat-message-header"><span className="chat-message-speaker">You</span></div>;
   if (chatRedesign) return null;
   return (
     <div className="chat-message-header">
-      <span className={`chat-message-speaker${camp ? ` camp-speaker-${camp}` : ''}`}>{speakerLabel(speaker)}</span>
+      <span className={`chat-message-speaker${camp ? ` camp-speaker-${camp}` : ''}`}>{speakerLabel(speaker, seats)}</span>
     </div>
   );
 }
@@ -390,7 +391,6 @@ function ChatHeader({ activeChat, shareState, onShare, detailsOpen, onToggleDeta
   detailsOpen: boolean;
   onToggleDetails: () => void;
 }) {
-  const poverInfo = POVER_INFO[activeChat.pover as keyof typeof POVER_INFO];
   return (
     <div className="chat-header">
       {/* t/4690: the in-page back chevron is removed — the location bar (t/4640/t/4689) is now
@@ -444,7 +444,10 @@ function QuestionCard({ topic }: { topic: string }) {
 }
 
 function ChatSessionPanel({ activeChat, open }: { activeChat: ActiveChat; open: boolean }) {
-  const poverInfo = POVER_INFO[activeChat.pover as keyof typeof POVER_INFO];
+  // t/3129: the open topic's seats, not the deprecated AI-three table — "Unknown POVer" only when
+  // the topic has no seat for the speaker, never because the speaker is a non-AI camp.
+  const seats = useTopicSeats();
+  const seatKnown = seats.some(s => s.key === activeChat.pover);
   const [copied, setCopied] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   // t/2490: on a narrow screen the open panel sits first in the reading row, whose transcript is scrolled to its end, so scroll that row (only) back to the top.
@@ -491,7 +494,7 @@ function ChatSessionPanel({ activeChat, open }: { activeChat: ActiveChat; open: 
         </div>
       </div>
 
-      {poverInfo == null && <span className="lib-empty-value">Unknown POVer</span>}
+      {!seatKnown && <span className="lib-empty-value">Unknown POVer</span>}
     </div>
   );
 }
@@ -646,6 +649,8 @@ export function ChatWorkspace() {
   const { modalProps: geminiModalProps, checkAndShow: checkGeminiOnboarding } = useGeminiOnboarding();
   const { tier: tierInfo } = useTierInfo();
   const freeTier = isFreeTier(tierInfo);
+  // t/3129: the open topic's seats, not the deprecated AI-three table.
+  const seats = useTopicSeats();
 
   const handleShare = useCallback(async () => {
     if (!activeChat) return;
@@ -734,7 +739,7 @@ export function ChatWorkspace() {
     );
   }
 
-  const activePoverLabel = POVER_INFO[activeChat.pover as keyof typeof POVER_INFO]?.label ?? activeChat.pover;
+  const activePoverLabel = seats.find(s => s.key === activeChat.pover)?.label ?? activeChat.pover;
 
   return (
     <div className={`chat-workspace${selectedRef ? ' has-detail-pane' : ''}`}>

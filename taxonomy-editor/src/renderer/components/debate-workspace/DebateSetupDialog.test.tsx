@@ -5,7 +5,8 @@
 // Status, Debate date, Audience, AI model, Access, Shared by / on, Coverage, and the debate id with a Copy button.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 const { mockClipboard, store } = vi.hoisted(() => ({ mockClipboard: vi.fn(), store: { communityReadOnly: false } }));
 vi.mock('@bridge', () => ({ api: { clipboardWriteText: mockClipboard, openExternal: vi.fn() } }));

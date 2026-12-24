@@ -14,6 +14,12 @@ vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js'));
 vi.mock('electron', () => ({ app: { isPackaged: false, getPath: () => os.tmpdir(), getAppPath: () => process.cwd() }, ipcMain: { handle: vi.fn() } }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => null }));
 
+const readerRoots = vi.hoisted(() => [] as string[]);
+vi.mock('../localEvidenceReader.js', async (original) => {
+  const real = await original<typeof import('../localEvidenceReader.js')>();
+  return { ...real, createLocalEvidenceReader: (r: string) => { readerRoots.push(r); return real.createLocalEvidenceReader(r); } };
+});
+
 const PACK_A = path.join(__dirname, '../../../../lib/topic/__fixtures__/two-pack/pack-a');
 let root: string;
 
@@ -86,7 +92,11 @@ describe("a pack's document lookups, with sources_root pointing at another folde
     expect(titles).not.toContain('OTHER TOPIC TITLE');
     expect(titles).toContain('harbour-survey-2026');
     expect(titles).toContain('tide-array-costs-2026');
-    expect(JSON.stringify(await readDocumentEvidence('tide-array-costs-2026'))).not.toContain('OTHER TOPIC');
+    readerRoots.length = 0;
+    await readDocumentEvidence('tide-array-costs-2026');
+    const given = readerRoots.map((r) => fs.realpathSync(r));
+    expect(given).toContain(fs.realpathSync(path.join(root, 'sources'))); // the folder document text is read from
+    expect(given).not.toContain(fs.realpathSync(other));
   });
 
   it("falls back to the pack's sources when AI_TRIAD_SOURCES_ROOT names a missing folder", async () => {

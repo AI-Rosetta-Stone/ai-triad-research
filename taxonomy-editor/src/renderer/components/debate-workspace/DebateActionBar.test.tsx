@@ -3,7 +3,8 @@
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { useRef } from 'react';
-import { render, screen, act, fireEvent } from '@testing-library/react';
+import { screen, act, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { ProgressIndicator, PhaseProgressBar, TokenBudgetIndicator, DebateActions, readableDebateError } from './DebateActionBar';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { readFileSync } from 'node:fs';

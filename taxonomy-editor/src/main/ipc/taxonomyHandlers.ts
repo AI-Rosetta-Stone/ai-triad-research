@@ -53,7 +53,7 @@ import { renameSyncWithRetry } from '../../../../lib/debate/persistence.js';
 import { recordLockHolder } from '../../../../lib/debate/lockHolder.js';
 import { stampNodeAuthorship } from '../../server/storage/editMeta.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
-import { VALID_POV, NodeDeleteLogEntrySchema } from '../ipcSchemas.js';
+import { createValidPov, NodeDeleteLogEntrySchema } from '../ipcSchemas.js';
 import {
   assembleNodeEmbeddings,
   selectRelevantTaxonomy,
@@ -71,12 +71,10 @@ import { computeClaimTaxonomyAttribution } from '../../../../lib/debate/argument
 import type { ArgumentNetworkNode, ClaimTaxonomyAttribution } from '../../../../lib/debate/types.js';
 import { writeNodeDeleteLogEntry } from '../nodeDeleteLog.js';
 import {
-  recountPolicyMembers,
+  recountTopicPolicyMembers, policyPovFiles,
   serializePolicyRegistry,
   type PolicyRegistry,
-  type PolicyPovFile,
   type PolicyPovFileData,
-  type PolicyPovFiles,
   type RecountPolicyMembersResult,
 } from '../../../../lib/policy/registryRecount.js';
 import { trustedHandle } from './trustedHandle.js';
@@ -298,7 +296,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
   });
 
   trustedHandle('save-taxonomy-file', (event, pov: string, data: unknown) => {
-    const parsed = VALID_POV.safeParse(pov);
+    const parsed = createValidPov(ctx).safeParse(pov);
     if (!parsed.success) throw new ActionableError({ goal: 'Save taxonomy file', problem: `Invalid POV: ${pov}`, location: 'ipcHandlers:save-taxonomy-file', nextSteps: ['Use a valid POV name'] });
     // Stamp _edit_meta / _edit_history before writing so desktop edits record
     // authorship just like the web server's PUT /api/taxonomy/:pov handler.
@@ -403,15 +401,9 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
           nextSteps: ['Create policy_actions.json before adding policy actions to a node'],
         });
       }
-      // All four files, read in order; the PolicyPovFiles type makes a missing key a compile error (t/4034, #3050).
-      const read = (pov: PolicyPovFile): PolicyPovFileData => readTaxonomyFileFor(ctx, pov) as PolicyPovFileData;
-      const povFiles: PolicyPovFiles = {
-        accelerationist: read('accelerationist'),
-        safetyist: read('safetyist'),
-        skeptic: read('skeptic'),
-        situations: read('situations'),
-      };
-      const { registry, updated, changed } = recountPolicyMembers(rawRegistry as PolicyRegistry, povFiles, ids);
+      // The topic's camp files and situations, read in order; the recount refuses a missing one (t/4034, t/3121).
+      const povFiles = Object.fromEntries(policyPovFiles(ctx).map((pov) => [pov, readTaxonomyFileFor(ctx, pov) as PolicyPovFileData]));
+      const { registry, updated, changed } = recountTopicPolicyMembers(ctx, rawRegistry as PolicyRegistry, povFiles, ids);
       if (!changed) {
         return { status: 'unchanged', updated: [] };
       }

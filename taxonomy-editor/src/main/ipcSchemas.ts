@@ -2,11 +2,15 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { z } from 'zod';
+import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
 
 // IPC input schemas for high-risk handlers. Extracted from ipcHandlers.ts so they
 // can be unit-tested directly (ipcHandlers imports Electron and can't load in vitest).
 
-export const VALID_POV = z.enum(['accelerationist', 'safetyist', 'skeptic', 'situations', 'cross_cutting']);
+/** The taxonomy file keys of a topic: its camp keys and situations; the AI topic also has the legacy cross_cutting (t/3121). */
+export function createValidPov(topic: { id: string; campKeys: readonly string[] }) {
+  return z.enum([...topic.campKeys, 'situations', ...(topic.id === BUILTIN_AI_MANIFEST.topic.id ? ['cross_cutting'] : [])] as [string, ...string[]]);
+}
 
 export const SafePath = z.string().min(1).max(500);
 
@@ -18,7 +22,7 @@ export const SafePath = z.string().min(1).max(500);
  *
  * `cc-` is no longer accepted — removed in t/1316 Phase 2 after the cc→sit migration applied.
  */
-export const NodeId = z.string().regex(/^[a-z]{2,3}-[a-z]+-\d{3}$|^sit-\d{3}$|^pol-\d{3}$/);
+export const NodeId = z.string().regex(/^[a-z]{2,6}-[a-z]+-\d{3}$|^sit-\d{3}$|^pol-\d{3}$/);
 
 /**
  * Node-delete audit log entry (t/3859). Deliberately STRUCTURAL ONLY — non-empty strings and

@@ -7,7 +7,8 @@
 // labels carry the "(backend)" suffix; no title attribute.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 const h = vi.hoisted(() => ({
   models: {} as Record<string, Array<{ value: string; label: string; title?: string }>>,

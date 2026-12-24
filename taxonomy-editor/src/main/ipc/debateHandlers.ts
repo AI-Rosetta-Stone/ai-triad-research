@@ -42,7 +42,7 @@ import { DEFAULT_MODEL } from '../../../../lib/ai-client/index.js';
 // → 'Cannot find module' in the packaged Electron build. Mirrors cf4b735e (server-side fix).
 import type * as NewsReportModule from '../../../../lib/debate/newsReport.js';
 import type * as PromptsModule from '../../../../lib/debate/prompts.js';
-import { VALID_POV, NodeId } from '../ipcSchemas.js';
+import { createValidPov, NodeId } from '../ipcSchemas.js';
 import { assertSafeId } from '../../../../lib/electron-shared/safeId.js';
 import { trustedHandle } from './trustedHandle.js';
 import type { TopicContext } from '../../../../lib/topic/index.js';
@@ -316,7 +316,7 @@ export function registerDebateHandlers(ctx: TopicContext): void {
     z.string().min(1).parse(debateId);
     const taxonomyDir = getServedTaxonomyDir();
     // Find which file contains this node
-    for (const fname of ['accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json']) {
+    for (const fname of [...ctx.camps.map(c => c.taxonomyFile), ctx.manifest.situations.file]) {
       const filePath = path.join(taxonomyDir, fname);
       if (!fs.existsSync(filePath)) continue;
       const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
@@ -337,10 +337,10 @@ export function registerDebateHandlers(ctx: TopicContext): void {
 
   trustedHandle('harvest-update-steelman', async (_event, nodeId: string, attackerPov: string, newText: string) => {
     NodeId.parse(nodeId);
-    VALID_POV.parse(attackerPov);
+    createValidPov(ctx).parse(attackerPov);
     z.string().min(1).parse(newText);
     const taxonomyDir = getServedTaxonomyDir();
-    for (const fname of ['accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json']) {
+    for (const fname of [...ctx.camps.map(c => c.taxonomyFile), ctx.manifest.situations.file]) {
       const filePath = path.join(taxonomyDir, fname);
       if (!fs.existsSync(filePath)) continue;
       const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));

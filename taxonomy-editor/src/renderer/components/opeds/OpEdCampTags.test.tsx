@@ -4,7 +4,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 
 const shared = vi.hoisted(() => ({ open: vi.fn() }));

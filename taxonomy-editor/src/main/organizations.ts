@@ -14,13 +14,12 @@ import { assertTopicServed, servedTopic } from './servedTopic.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import type { Pov, PovAlignmentTier, Organization, OrganizationEdge } from '../../../lib/organizations/types.js';
 
-const POV_CAMPS: readonly Pov[] = ['accelerationist', 'safetyist', 'skeptic'];
 
 const TIER_RANK: Record<PovAlignmentTier, number> = {
   opposes: -2, leans_against: -1, mixed_or_silent: 0, leans_toward: 1, champions: 2,
 };
 export function isPov(v: string): v is Pov {
-  return (POV_CAMPS as readonly string[]).includes(v);
+  return servedTopic().ctx.campKeys.includes(v); // t/3121: the served topic's camps
 }
 
 interface OrgIndexes {

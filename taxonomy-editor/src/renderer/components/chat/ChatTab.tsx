@@ -29,7 +29,7 @@ import { LineageDetailView } from '../shared/LineageDetailView';
 import { LibraryListPage } from '../shared/LibraryListPage';
 import type { LibraryEditModeAction } from '../shared/LibraryListPage.types';
 import { useDialog } from '../shared/useDialog'; // t/4901
-import { POVER_INFO } from '../../types/debate';
+import { useTopicSeats, type Seat } from '../../topic/seats';
 import type { ChatSessionSummary, ChatMode, ChatSession, ChatEntry } from '../../types/chat';
 import { api } from '@bridge';
 import Markdown from 'react-markdown';
@@ -1021,21 +1021,23 @@ function NewChatDialogHost({ prefill, onClose }: {
 
 // ── Community Chat Detail ──
 
-function speakerLabel(speaker: string): string {
+function speakerLabel(speaker: string, seats: readonly Seat[]): string {
   if (speaker === 'user') return 'You';
   if (speaker === 'system') return 'System';
-  const info = POVER_INFO[speaker as keyof typeof POVER_INFO];
-  return info?.label || speaker;
+  return seats.find(s => s.key === speaker)?.label || speaker;
 }
 
-function speakerColor(speaker: string): string | undefined {
+function speakerColor(speaker: string, seats: readonly Seat[]): string | undefined {
   if (speaker === 'user' || speaker === 'system') return undefined;
-  return POVER_INFO[speaker as keyof typeof POVER_INFO]?.color;
+  return seats.find(s => s.key === speaker)?.color;
 }
 
 function CommunityChatPoverRow({ full }: { full: ChatSession | null }) {
-  const poverInfo = full?.pover ? POVER_INFO[full.pover as keyof typeof POVER_INFO] : null;
-  if (!full || !poverInfo) return null;
+  // t/3129: the open topic's seats, not the deprecated AI-three table — a non-AI topic shows
+  // its own camps and never the AI values.
+  const seats = useTopicSeats();
+  const seat = full?.pover ? seats.find(s => s.key === full.pover) : undefined;
+  if (!full || !seat) return null;
   return (
     <div className="debate-detail-debaters-row">
       <h3>Talking to</h3>
@@ -1043,9 +1045,9 @@ function CommunityChatPoverRow({ full }: { full: ChatSession | null }) {
         <span
           className="debate-detail-pover"
           // eslint-disable-next-line local/no-inline-style -- dynamic POVer camp color
-          style={{ borderColor: poverInfo.color }}
+          style={{ borderColor: seat.color }}
         >
-          {poverInfo.label}
+          {seat.label}
         </span>
       </div>
     </div>
@@ -1150,6 +1152,8 @@ function CommunityAnswerProvenance({ entry }: { entry: ChatEntry }) {
 function CommunityChatTranscript({ full }: { full: ChatSession | null }) {
   // The topic in force supplies its own camp colours (t/2757 S2c), not the deprecated AI-three bare plugin.
   const colorize = useColorizePovPlugin();
+  // t/3129: the open topic's seats, not the deprecated AI-three table.
+  const seats = useTopicSeats();
   const remarkPlugins = useMemo(() => [remarkGfm, colorize], [colorize]);
   if (!full?.transcript || full.transcript.length === 0) return null;
   return (
@@ -1158,7 +1162,7 @@ function CommunityChatTranscript({ full }: { full: ChatSession | null }) {
       <div className="chat-transcript community-chat-transcript-scroll">
         {full.transcript.map((entry) => {
           if (isModeChangeMarker(entry)) return <ModeChangeMarker key={entry.id} entry={entry} />;
-          const color = speakerColor(entry.speaker);
+          const color = speakerColor(entry.speaker, seats);
           const isUser = entry.speaker === 'user';
           const provenance = hasAnswerProvenance(entry) ? <CommunityAnswerProvenance entry={entry} /> : null;
           const content = (
@@ -1174,7 +1178,7 @@ function CommunityChatTranscript({ full }: { full: ChatSession | null }) {
                   // eslint-disable-next-line local/no-inline-style -- dynamic speaker color
                   style={color ? { color } : undefined}
                 >
-                  {speakerLabel(entry.speaker)}
+                  {speakerLabel(entry.speaker, seats)}
                 </span>
               </div>
               {/* .chat-message is a flex row, so Why and How stack under the answer inside one body column. */}

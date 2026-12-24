@@ -4,13 +4,14 @@
 import { useState } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useShallow } from 'zustand/react/shallow';
-import { POVER_INFO } from '../../types/debate';
+import { useTopicSeats } from '../../topic/seats';
 
 export function OpeningActions() {
   const { activeDebate, debateGenerating, debateError, submitUserOpening, runOpeningStatements, setError } = useDebateStore(
     useShallow(s => ({ activeDebate: s.activeDebate, debateGenerating: s.debateGenerating, debateError: s.debateError, submitUserOpening: s.submitUserOpening, runOpeningStatements: s.runOpeningStatements, setError: s.setError }))
   );
   const [statement, setStatement] = useState('');
+  const seats = useTopicSeats();
   const [submitting, setSubmitting] = useState(false);
 
   if (!activeDebate) return null;
@@ -95,7 +96,7 @@ export function OpeningActions() {
         )}
         <div className="debate-action-hint">
           {missingPovers.length === 1
-            ? `${POVER_INFO[missingPovers[0] as keyof typeof POVER_INFO]?.label ?? missingPovers[0]} still needs to deliver an opening statement.`
+            ? `${seats.find(s => s.key === missingPovers[0])?.label ?? missingPovers[0]} still needs to deliver an opening statement.`
             : `${missingPovers.length} debaters still need to deliver opening statements.`}
         </div>
         <div className="debate-action-bar-inner">
