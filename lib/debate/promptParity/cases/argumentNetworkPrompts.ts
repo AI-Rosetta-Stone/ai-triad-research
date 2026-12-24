@@ -44,4 +44,13 @@ for (const camp of CAMPS) {
   );
 }
 
+// t/3101 (t/3057#34): the extraction prompts a non-opening turn renders, with and without prior claims. Recorded before the camp values moved to the topic.
+for (const camp of CAMPS) {
+  const claims = [{ claim: 'Licensing should depend on demonstrated capability.', targets: ['AN-1'], steelman_of: camp === 'safetyist' ? 'accelerationist' : undefined }];
+  cases[`argumentNetworkPrompts.extractClaimsPrompt@${camp}-turn`] = () => extractClaimsPrompt(STATEMENT, camp, PRIOR, 'policymakers', TOPIC, false);
+  cases[`argumentNetworkPrompts.extractClaimsPrompt@${camp}-turn-no-prior`] = () => extractClaimsPrompt(STATEMENT, camp, [], 'policymakers', TOPIC, false);
+  cases[`argumentNetworkPrompts.classifyClaimsPrompt@${camp}-turn`] = () => classifyClaimsPrompt(STATEMENT, camp, claims, PRIOR, 'policymakers', false);
+  cases[`argumentNetworkPrompts.classifyClaimsPrompt@${camp}-turn-no-prior`] = () => classifyClaimsPrompt(STATEMENT, camp, claims, [], 'policymakers', false);
+}
+
 export const excluded: Record<string, string> = {};
