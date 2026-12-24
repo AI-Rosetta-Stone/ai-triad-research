@@ -116,7 +116,7 @@ export function HarvestGroupHeading<T extends Tickable>({ title, items, setItems
   );
 }
 
-export const NOT_SAVED_NOTE = 'For information: Harvest does not save this.';
+export const NOT_SAVED_NOTE = 'For information only: Harvest does not save these.';
 
 /** A group Apply never writes: no checkboxes, and it says so. */
 export function ReadOnlyHeading({ title, count }: { title: string; count: number }) {

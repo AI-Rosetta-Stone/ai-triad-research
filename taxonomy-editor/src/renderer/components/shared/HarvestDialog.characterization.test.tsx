@@ -472,7 +472,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
       mountDebate({}, { transcript: [{ type: 'concluding', metadata: { synthesis } }] });
       expect(headings()).toEqual([`${heading} (1)`]);
       expect(document.body.textContent).toContain(text);
-      expect(screen.getByText('For information: Harvest does not save this.')).toBeInTheDocument();
+      expect(screen.getByText('For information only: Harvest does not save these.')).toBeInTheDocument();
       expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
       expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
