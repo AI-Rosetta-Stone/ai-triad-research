@@ -1,0 +1,60 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`SupportCaseForm > renders the form with an attachment, and the success panel > form 1`] = `
+"div ; dialog-overlay
+div ; dialog support-form-dialog ; role=dialog ; aria-modal=true ; aria-labelledby=support-form-title
+h3 ; support-form-title ; id=support-form-title ; Report a Problem
+div ; support-form-body
+div
+label ; support-form-label ; Subject 
+span ; support-form-label-hint ; (0/200)
+input ; support-form-input ; type=text ; value= ; maxlength=200
+div
+label ; support-form-label ; Description 
+span ; support-form-label-hint ; (0/5000)
+textarea ; support-form-textarea ; maxlength=5000 ; rows=5
+div
+label ; support-form-label ; Priority
+div ; support-form-priority-row
+label ; support-form-priority-label ; Low
+input ; type=radio ; name=priority ; value=low ; checked=
+label ; support-form-priority-label ; Medium
+input ; type=radio ; name=priority ; value=medium
+label ; support-form-priority-label ; High
+input ; type=radio ; name=priority ; value=high
+div
+label ; support-form-label ; Attachments 
+span ; support-form-label-hint ; (1/5, 1.5 KB)
+div ; support-form-attachment-list
+div ; support-form-attachment-item
+span ; support-form-attachment-name ; a.txt
+span ; support-form-attachment-size ; 1.5 KB
+button ; support-form-attachment-remove-btn ; aria-label=Remove a.txt ; title=Remove ; ×
+div ; support-form-attach-actions
+button ; btn btn-sm btn-ghost ; Add File
+button ; btn btn-sm btn-ghost ; title=Attach flight recorder dump ; Include Diagnostics
+input ; support-form-file-input-hidden ; type=file ; accept=image/*,video/webm,application/json,text/plain ; multiple=
+p ; support-form-hint-text ; Paste screenshots with Ctrl+V. Max 10 MB per file, 50 MB total. Include Diagnostics attaches the redacted flight recorder dump. Files you add yourself are sent as they are.
+div
+label ; support-form-label ; System Info 
+span ; support-form-label-hint ; (auto-captured)
+div ; support-form-sysinfo-box
+div ; Version: VERSION
+div ; Mode: electron
+div ; support-form-ellipsis ; title=UA ; Browser: UA
+div ; OS: OS
+div ; dialog-actions support-form-actions
+button ; btn btn-ghost ; Cancel
+button ; btn btn-primary ; disabled= ; Submit Case"
+`;
+
+exports[`SupportCaseForm > renders the form with an attachment, and the success panel > success 1`] = `
+"div ; dialog-overlay
+div ; dialog support-form-dialog ; role=dialog ; aria-modal=true ; aria-labelledby=support-form-title
+h3 ; support-form-title ; id=support-form-title ; Report a Problem
+div ; support-form-success-wrap
+p ; support-form-success-text ; Case submitted successfully
+p ; support-form-success-subtext ; You can track your case from the Help menu.
+div ; dialog-actions support-form-actions
+button ; btn btn-primary ; Close"
+`;
