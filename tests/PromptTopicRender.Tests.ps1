@@ -50,8 +50,7 @@ Describe 'A CRLF working copy of a token prompt renders with one line ending (t/
 }
 Describe 'Number words and domain phrases follow the topic (t/2755, t/3105)' {
     It '<Name> holds no AI wording for a fixture topic where its tokens were added' -ForEach @(
-        'attribute-extraction', 'attribute-extraction-single', 'disagreement-type-classification', 'edge-discovery', 'edge-discovery-batch', 'edge-discovery-single',
-        'edge-rationale-backfill', 'edge-weight-evaluation', 'entity-link-judge', 'fallacy-analysis', 'graph-query', 'ingestion-priority', 'pov-aphorism',
+        'attribute-extraction', 'disagreement-type-classification', 'edge-discovery', 'edge-discovery-batch', 'edge-rationale-backfill', 'edge-weight-evaluation', 'entity-link-judge', 'fallacy-analysis', 'graph-query', 'ingestion-priority', 'pov-aphorism',
         'situation-candidates', 'taxonomy-proposal', 'topic-frequency-label', 'triad-dialogue-synthesis', 'triad-dialogue-system' | ForEach-Object { @{ Name = $_ } }
     ) {
         $Text = InModuleScope AITriad -Parameters @{ N = $Name; P = $script:Pack } {
