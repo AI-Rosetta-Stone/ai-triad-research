@@ -469,6 +469,8 @@ const LOOP = new Set(['executeTurnWithRetry', 'injectPerturbation', 'pruneArgume
 const steps = () => h.log.filter((c) => LOOP.has(c[0] as string)).map((c) => c.filter((a) => typeof a !== 'object').join(' '));
 const loopProgress = () => calls('progress').filter(([, speaker]) => speaker === undefined).map((c) => c.filter((a) => a !== undefined).join(' | '));
 const many = (n: number) => Array.from({ length: n }, (_, i) => claim(`AN-${i}`, 'skeptic', 0.1));
+/** Aborts once the named step has run (or from the start), so a test can see which of the loop's own checks stopped it. */
+const abortAfter = (e: any, step?: string) => { e.checkAborted = () => { if (!step || calls(step).length > 0) throw new Error('aborted'); }; return e; };
 const GC_AT = loadProvisionalWeights().network.gc_trigger;
 
 describe('the fixed loop', () => {
@@ -501,6 +503,11 @@ describe('the fixed loop', () => {
   it('stops when the debate is aborted between rounds', async () => {
     const e = makeLoopEngine({ config: { rounds: 3 } }); let n = 0; e.emitSnapshot = () => { n++; }; e.checkAborted = () => { if (n === 1) throw new Error('aborted'); };
     await expect(runFixedCrossRespond(e)).rejects.toThrow('aborted'); expect(calls('executeTurnWithRetry')).toHaveLength(1); expect(e.session.fixed_rounds_diagnostics).toBeUndefined();
+  });
+  it('checks for an abort before it announces a round, and again before the gap check', async () => {
+    await expect(runFixedCrossRespond(abortAfter(makeLoopEngine({ config: { rounds: 2 } })))).rejects.toThrow('aborted'); expect(h.log).toEqual([]);
+    await expect(runFixedCrossRespond(abortAfter(makeLoopEngine({ config: { rounds: 2, gapInjectionRound: 2, perturbation: { inject_at_turn: 1 } } }), 'injectPerturbation'))).rejects.toThrow('aborted');
+    expect(steps()).toEqual(['executeTurnWithRetry 1 confrontation', 'injectPerturbation 1']);
   });
 });
 
@@ -564,5 +571,13 @@ describe('the adaptive loop', () => {
       e.checkAborted = () => { if (n++ > allowed) throw new Error('aborted'); };
       await expect(runAdaptiveCrossRespond(e)).rejects.toThrow('aborted'); expect(calls('executeTurnWithRetry')).toHaveLength(turns); expect(e.session.adaptive_staging_diagnostics).toBeUndefined();
     }
+  });
+  it('checks for an abort before it announces a round, and again before the gap check', async () => {
+    const start = (config: object, step?: string) => { h.log.length = 0; h.verdicts = [verdict('stay')]; return runAdaptiveCrossRespond(abortAfter(makeLoopEngine({ config, _adaptiveConfig: { maxTotalRounds: 12, pacing: 'moderate' }, _signalRegistry: [], _adaptiveDiagnostics: diagnostics(), _phaseState: phaseState(), _signalHistory: new Map() }), step)); };
+    await expect(start({})).rejects.toThrow('aborted'); expect(h.log).toEqual([]);
+    await expect(start({ gapInjectionRound: 2 }, 'evaluatePhaseTransition')).rejects.toThrow('aborted'); expect(steps()).toEqual(['executeTurnWithRetry 1 confrontation', 'evaluatePhaseTransition confrontation 1']);
+  });
+  it('lists every round of the last phase when it stops', async () => {
+    const e = await go([verdict('transition', { new_phase: 'argumentation' }), verdict('stay'), verdict('stay'), verdict('terminate')]); expect(e._adaptiveDiagnostics.phases.map((p: any) => p.rounds)).toEqual([[1], [2, 3, 4]]);
   });
 });
