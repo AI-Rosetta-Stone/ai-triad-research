@@ -167,7 +167,19 @@ const contrastAnswer = z.looseObject({
   contrast: z.array(z.looseObject({ subtopic: z.string(), views: z.array(z.looseObject({ campKey: z.string(), paragraph: t(1500) })) })).length(2),
 });
 
-export function checkContrast(raw: unknown, camps: CampRef[], subtopicIds: string[], namesToAvoid?: string[]): Checked<unknown> {
+/** A number written in digits, not one inside a word or a name such as CO2, 3D or COVID-19. */
+const BARE_NUMBER = /(?<![A-Za-z\d-])\d+(?![A-Za-z\d])/;
+/** A number the person may already have typed into a sub-topic. One followed by a unit is a claim, never that. */
+const TYPED_NUMBER = /(?<![A-Za-z\d.,-])\d+(?:[.,]\d+)*(?![A-Za-z\d])(?!\s*(?:%|percent|billion|million|trillion))/g;
+
+function statesAFigure(paragraph: string, typed: ReadonlySet<string>): boolean {
+  const rest = paragraph.replace(TYPED_NUMBER, n => (typed.has(n) ? '' : n));
+  return UNSUPPORTED.test(rest) || BARE_NUMBER.test(rest);
+}
+
+/** `asked` is the wording of the compared sub-topics: its numbers are part of the question, so a paragraph may repeat them (t/3292). */
+export function checkContrast(raw: unknown, camps: CampRef[], subtopicIds: string[], namesToAvoid?: string[], asked = ''): Checked<unknown> {
+  const own = new Set(asked.match(TYPED_NUMBER) ?? []);
   const c = shape(contrastAnswer, raw);
   if (!c.result) return c;
   // t/3257: a paragraph carries no source, so no figure, year, web address or listed name.
@@ -175,7 +187,7 @@ export function checkContrast(raw: unknown, camps: CampRef[], subtopicIds: strin
   for (const row of c.result.contrast) {
     for (const view of row.views) {
       const where = `sub-topic "${row.subtopic}", camp "${view.campKey}"`;
-      if (UNSUPPORTED.test(view.paragraph)) c.failures.push(`${where}: the paragraph gives a figure, a year or a web address`);
+      if (statesAFigure(view.paragraph, own)) c.failures.push(`${where}: the paragraph gives a figure, a year or a web address`);
       for (const name of usable(namesToAvoid ?? [])) if (mentions(view.paragraph, name)) c.failures.push(`${where}: the paragraph names "${name}", a listed name`);
     }
   }

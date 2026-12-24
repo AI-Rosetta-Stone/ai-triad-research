@@ -163,6 +163,7 @@ describe('step 3, camps', () => {
   it.each([
     ['a listed organisation', 'Acme Institute says so.', 'names "Acme Institute"'],
     ['a year', 'Things changed in 2019.', 'a figure, a year or a web address'],
+    ['a plain number', 'It would power 3,000 homes.', 'a figure, a year or a web address'],
   ])('refuses a comparison paragraph with %s', async (_what, paragraph, problem) => {
     const views = camps.map(c => ({ campKey: c.key, paragraph }));
     const reply = await runStep('camps', { ...input, accepted: camps, contrastSubtopics: ['fish', 'bills'], namesToAvoid: ['Acme Institute'] }, stub({ contrast: [{ subtopic: 'fish', views }, { subtopic: 'bills', views }] }).call, 'contrast');
@@ -175,6 +176,18 @@ describe('step 3, camps', () => {
     const reply = await runStep('camps', { ...input, accepted: camps, contrastSubtopics: ['fish', 'bills'] }, stub({ contrast: [{ subtopic: 'fish', views }, { subtopic: 'bills', views }] }).call, 'contrast');
     expect(reply.ok).toBe(true);
     expect(reply.warnings.join(' ')).toContain('not checked for names');
+  });
+
+  it('lets a paragraph repeat a number from its sub-topic, and names that merely contain digits', async () => {
+    const asked = subtopics.map(s => (s.id === 'bills' ? { ...s, label: 'Bills before 2030' } : s));
+    const reply = async (paragraph: string) => {
+      const views = camps.map(c => ({ campKey: c.key, paragraph }));
+      return runStep('camps', { ...input, subtopics: asked, accepted: camps, contrastSubtopics: ['fish', 'bills'], namesToAvoid: [] },
+        stub({ contrast: [{ subtopic: 'fish', views }, { subtopic: 'bills', views }] }).call, 'contrast');
+    };
+    expect((await reply('Bills should fall before 2030, and CO2 with them.')).ok).toBe(true);
+    expect((await reply('Bills should fall by 2040.')).ok).toBe(false);
+    expect((await reply('Bills would fall 2030 percent.')).ok).toBe(false);
   });
 
   it('compares the two sub-topics the input names', async () => {
