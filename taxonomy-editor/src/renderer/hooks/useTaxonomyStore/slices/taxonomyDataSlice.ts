@@ -194,8 +194,8 @@ const emptyBdi = (): Interpretation => ({ belief: '', desire: '', intention: '',
 // complexity-budget baseline; the rule itself lives in lib (findSituationBdiViolations).
 const NO_BDI_REFUSAL: SituationBdiRefusal = { errors: {}, message: '' };
 
-function situationBdiOutcome(nodes: SituationNode[], baseline: Record<string, string>): SituationBdiRefusal {
-  return checkSituationBdi(nodes, baseline) ?? NO_BDI_REFUSAL;
+function situationBdiOutcome(nodes: SituationNode[], baseline: Record<string, string>, campKeys: readonly string[]): SituationBdiRefusal {
+  return checkSituationBdi(nodes, baseline, campKeys) ?? NO_BDI_REFUSAL;
 }
 
 /** What a cross-POV move did to the node's POV tags (t/3972), shown on the moved node. */
@@ -433,7 +433,7 @@ function validateSituationsKey(state: SaveState, errors: ValidationErrors): Situ
   if (!file) return NO_BDI_REFUSAL;
   const result = situationsFileSchema.safeParse(file);
   if (!result.success) Object.assign(errors, extractPovErrors(result.error, file.nodes));
-  const bdi = situationBdiOutcome(file.nodes, state.situationsBaseline);
+  const bdi = situationBdiOutcome(file.nodes, state.situationsBaseline, campKeysOf(state));
   Object.assign(errors, bdi.errors);
   return bdi;
 }

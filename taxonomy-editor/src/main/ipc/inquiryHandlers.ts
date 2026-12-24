@@ -41,6 +41,7 @@ import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
 import type { DebateSession } from '../../../../lib/debate/types/session.js';
 import { stageProgress, type DebateProgressUpdate } from '../../../../lib/debate/debateProgressMapping.js';
 import { assertTopicServed } from '../servedTopic.js';
+import { topicUserDir } from '../topicUserDir.js';
 import { loadModelRegistry } from '../../../../lib/ai-client/registry.js';
 import { saveDebateSession, deleteDebateSession } from '../debateIO.js';
 import {
@@ -97,7 +98,7 @@ interface InquiryResultSummary {
 }
 
 const INQUIRY_INDEX_FILE = '_index.json';
-function inquiryResultsDir(): string { return path.join(app.getPath('userData'), 'inquiry-results'); }
+function inquiryResultsDir(): string { return topicUserDir(app.getPath('userData'), 'inquiry-results'); }
 
 // jobId reaches `inquiryResultFile` from the renderer-supplied `get-inquiry` IPC param (untrusted —
 // TS types are erased at runtime, per the Electron IPC boundary rule) as well as from our own
