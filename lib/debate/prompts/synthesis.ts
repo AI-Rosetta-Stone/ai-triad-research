@@ -782,7 +782,7 @@ The user wants to debate this topic:
 
 ${ccContext}${lineageBlock}
 
-The three POV interpretations above show where the perspectives already diverge. Generate 1 to 3 clarifying questions that help the user decide what to focus on. Your questions should:
+The ${campCountWord(camps)} POV interpretations above show where the perspectives already diverge. Generate 1 to 3 clarifying questions that help the user decide what to focus on. Your questions should:
 - Identify which specific dimension of this concern the user most wants to explore (e.g., the timeline question vs. the policy response vs. the epistemic disagreement)
 - Surface which assumptions or fallacies the user finds most interesting to probe
 - Distinguish whether the core tension is empirical, normative, or definitional
