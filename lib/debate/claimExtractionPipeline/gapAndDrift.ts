@@ -37,7 +37,7 @@ import { localAdaptationPath, localAdaptationHistory, LOCAL_ADAPTATION_FILE } fr
 import { optimizeRelevanceThreshold, applyRelevanceThresholdAdaptation, readConfiguredRelevanceThreshold } from '../calibrationOptimizer.js';
 import { resolveRepoRoot, resolveSourcesDir } from '../taxonomyLoader.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
-import { normalizeSteelmanTarget, steelmanVerdict } from '../steelman.js';
+import { normalizeSteelmanTargetIn, steelmanVerdict } from '../steelman.js';
 import { detectSycophancy, runEvidenceQbaf } from './helpers.js';
 import type { ClaimExtractionContext } from './context.js';
 
@@ -523,7 +523,7 @@ export async function validateSteelmans(
     try {
       // Normalize (t/3514): legacy/label values ("Safetyist") used to miss the id-keyed
       // commitments lookup, so every steelman was skipped silently.
-      const targetPover = normalizeSteelmanTarget(node.steelman_of, speaker).target;
+      const targetPover = normalizeSteelmanTargetIn(ctx.camps, node.steelman_of, speaker).target;
       if (!targetPover) {
         node.steelman_check = { verdict: 'unchecked', reason: `"${node.steelman_of}" is not a steelman target` };
         continue;

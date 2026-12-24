@@ -7,6 +7,8 @@
  * identifies cross-POV tension points, and produces a claims summary.
  */
 
+import type { CampSlice } from './campSlice.js';
+import { isBuiltinTopic } from './seatInfo.js';
 import type { DocumentAnalysis, ContextRotStage } from './types.js';
 import { campEntries, type CampSource } from './campAccessors.js';
 import { DOC_TRUNCATION_LIMIT } from './constants.js';
@@ -137,12 +139,29 @@ export interface DocumentAnalysisPromptResult {
   truncationMetrics: ContextRotStage;
 }
 
+/** The values the prompt's JSON example takes from the topic (t/3101): the AI topic keeps its own. */
+function documentExample(camps: CampSlice | undefined): { attribution: string; nodeId: string; povA: string; povB: string } {
+  if (!camps || isBuiltinTopic(camps)) {
+    return { attribution: "A Belief within accelerationist discourse that recursive self-improvement in frontier models produces capability overhang exceeding current scalable oversight methods. Encompasses: recursive self-improvement dynamics, capability overhang measurement, oversight scaling limitations.", nodeId: 'acc-goals-002', povA: 'accelerationist', povB: 'safetyist' };
+  }
+  const povA = camps.campKeys[0];
+  return {
+    attribution: `A Belief within ${povA} discourse that early results from small trials understate the cost of building at full scale. Encompasses: trial design, cost estimation, scaling limits.`,
+    nodeId: `${camps.camps[0].prefix}-desires-002`,
+    povA,
+    povB: camps.campKeys[1 % camps.campKeys.length],
+  };
+}
+
 export function documentAnalysisPrompt(
   sourceContent: string,
   refinedTopic: string,
   activePovers: string[],
   taxonomySample: string,
+  /** The debate topic's camps (t/3101); absent keeps the AI examples. */
+  camps?: CampSlice,
 ): DocumentAnalysisPromptResult {
+  const example = documentExample(camps);
   const { text: stripped, strippedChars: _sc, uriCount: _uc } = stripDataUris(sourceContent);
   const { text: content, metrics: truncationMetrics } = truncateDocument(stripped);
 
@@ -199,10 +218,10 @@ Return ONLY JSON (no markdown, no code fences):
     {
       "id": "D-1",
       "text": "near-verbatim claim from the document",
-      "attribution_text": "A Belief within accelerationist discourse that recursive self-improvement in frontier models produces capability overhang exceeding current scalable oversight methods. Encompasses: recursive self-improvement dynamics, capability overhang measurement, oversight scaling limitations.",
+      "attribution_text": "${example.attribution}",
       "type": "empirical",
       "extraction_confidence": 0.92,
-      "taxonomy_refs": ["acc-goals-002"],
+      "taxonomy_refs": ["${example.nodeId}"],
       "policy_refs": []
     }
   ],
@@ -211,8 +230,8 @@ Return ONLY JSON (no markdown, no code fences):
       "description": "Brief description of the cross-POV friction",
       "i_node_ids": ["D-1", "D-3"],
       "pov_tensions": [
-        { "pov": "accelerationist", "stance": "brief stance on this tension" },
-        { "pov": "safetyist", "stance": "brief stance on this tension" }
+        { "pov": "${example.povA}", "stance": "brief stance on this tension" },
+        { "pov": "${example.povB}", "stance": "brief stance on this tension" }
       ]
     }
   ]

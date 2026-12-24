@@ -24,7 +24,7 @@ import {
 } from '../../../prompts/argumentNetwork';
 import { trace, newCallId, TraceEventName } from '../../../lib/trace';
 import { factCheckToBaseStrength } from '@lib/debate/argumentNetwork';
-import { normalizeSteelmanTarget, steelmanVerdict } from '@lib/debate/steelman';
+import { normalizeSteelmanTargetIn, steelmanVerdict } from '@lib/debate/steelman';
 import { validateFactCheckResult } from '@lib/debate/factCheckValidator';
 import { storeTopic } from './storeTopic'; // t/2778: the fact-check finding's camp prefixes, read at call time
 import { selectPriorClaims } from '@lib/debate/claimExtractionPipeline/priorClaimsSelector';
@@ -417,8 +417,8 @@ async function processOneRegenAttempt(
   const promptCtx = extractionPromptContext(debate);
   const isClassifyPath = !!(regenResult.debaterClaims && regenResult.debaterClaims.length > 0);
   const regenPrompt = regenResult.debaterClaims && isClassifyPath
-    ? classifyClaimsPrompt(regenResult.statement, speakerLabel, regenResult.debaterClaims, priorClaims, promptCtx.audience, promptCtx.isOpening)
-    : extractClaimsPrompt(regenResult.statement, speakerLabel, priorClaims, promptCtx.audience, promptCtx.topic, promptCtx.isOpening);
+    ? classifyClaimsPrompt(regenResult.statement, speakerLabel, regenResult.debaterClaims, priorClaims, promptCtx.audience, promptCtx.isOpening, storeTopic())
+    : extractClaimsPrompt(regenResult.statement, speakerLabel, priorClaims, promptCtx.audience, promptCtx.topic, promptCtx.isOpening, storeTopic());
   try {
     const { text: regenText } = await debateGenerateText('claim extraction (regenerate)', regenPrompt, model);
     const regenParsed = parseAIJson<{ claims?: typeof parsed.claims }>(regenText);
@@ -436,6 +436,7 @@ async function processOneRegenAttempt(
         existingEdgeCount: an.edges.length,
         startNodeId: an.nodes.length + 1,
         taxonomyEdges: taxEdgesRetry,
+        camps: storeTopic(),
       },
       { groundingOverlapThreshold: 0.3, isClassifyPath },
     );
@@ -677,7 +678,7 @@ function handleSteelmanDivergence(
 }
 
 function getSteelmanAssertions(sNode: NewAnNode, get: () => any, speaker: SpeakerId) {
-  const targetPover = normalizeSteelmanTarget(sNode.steelman_of, speaker).target;
+  const targetPover = normalizeSteelmanTargetIn(storeTopic(), sNode.steelman_of, speaker).target;
   const asserted = targetPover
     ? ((get().activeDebate?.commitments?.[targetPover] as CommitmentStore | undefined)?.asserted ?? []).slice(-10)
     : [];
@@ -1239,8 +1240,8 @@ function buildExtractionPrompt(statement: string, run: ExtractionRun, debaterCla
   // Otherwise fall back to full extractClaimsPrompt (backward compat with older models).
   const ctx = extractionPromptContext(run.debate);
   const prompt = hasDebaterClaims(debaterClaims)
-    ? classifyClaimsPrompt(statement, run.speakerLabel, debaterClaims, run.priorClaims, ctx.audience, ctx.isOpening)
-    : extractClaimsPrompt(statement, run.speakerLabel, run.priorClaims, ctx.audience, ctx.topic, ctx.isOpening);
+    ? classifyClaimsPrompt(statement, run.speakerLabel, debaterClaims, run.priorClaims, ctx.audience, ctx.isOpening, storeTopic())
+    : extractClaimsPrompt(statement, run.speakerLabel, run.priorClaims, ctx.audience, ctx.topic, ctx.isOpening, storeTopic());
   run.extractionTrace.prompt_chars = prompt.length;
   run.extractionTrace.prompt_token_estimate = Math.round(prompt.length / 4);
   run.extractionTrace.prompt_hash = hashString(prompt);
@@ -1269,6 +1270,7 @@ async function processCandidateClaims(
       existingEdgeCount: an.edges.length,
       startNodeId: an.nodes.length + 1,
       taxonomyEdges: taxEdges,
+      camps: storeTopic(),
     },
     {
       groundingOverlapThreshold: 0.3,

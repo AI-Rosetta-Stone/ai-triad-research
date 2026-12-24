@@ -13,11 +13,13 @@ import { fuzzyCorrectNodeId } from '../nodeIdUtils.js';
 import { disambiguateTerms } from '../vocabularyDisambiguation.js';
 import type { CampOrigin } from '../../dictionary/types.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
-import { normalizeSteelmanTarget } from '../steelman.js';
+import { normalizeSteelmanTargetIn } from '../steelman.js';
+import type { CampSlice } from '../campSlice.js';
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 
 /** Normalize an extracted steelman_of to a camp id (t/3514); log what gets dropped and why. */
-function normalizeClaimSteelmanTarget(raw: string | null | undefined, speaker: string, nodeId: string): string | undefined {
-  const { target, rejected } = normalizeSteelmanTarget(raw, speaker);
+function normalizeClaimSteelmanTarget(camps: CampSlice | undefined, raw: string | null | undefined, speaker: string, nodeId: string): string | undefined {
+  const { target, rejected } = normalizeSteelmanTargetIn(camps ?? BUILTIN_AI_CONTEXT, raw, speaker);
   if (rejected) {
     getGlobalRecorder()?.record({
       type: 'an.extract', component: 'argument-network', level: 'warn',
@@ -122,6 +124,8 @@ export interface ProcessClaimsInput {
   activatedSituations?: { id: string; text: string }[];
   /** Debate audience — when 'policymakers', political_salience is extracted and QBAF boost applied. */
   audience?: string;
+  /** The debate topic's camps (t/3101): a claim's steelman_of is checked against them. Absent: the built-in AI camps. */
+  camps?: CampSlice;
 }
 
 export interface ProcessClaimsResult {
@@ -256,7 +260,7 @@ export async function processExtractedClaims(
       bdi_confidence: bdiConfidenceMap[claim.bdi_category ?? ''] ?? 0.5,
       bdi_category: claim.bdi_category as ArgumentNetworkNode['bdi_category'],
       specificity: claim.specificity as ArgumentNetworkNode['specificity'],
-      steelman_of: normalizeClaimSteelmanTarget(claim.steelman_of, String(speaker), nodeId),
+      steelman_of: normalizeClaimSteelmanTarget(input.camps, claim.steelman_of, String(speaker), nodeId),
       extraction_confidence: overlapToExtractionConfidence(overlap),
     };
 
