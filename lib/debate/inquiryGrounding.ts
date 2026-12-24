@@ -13,6 +13,9 @@ import { TAG_BOOST_INCREMENT, TAG_SCOPE_MINIMUM_NODES } from './debateConfig.js'
 import { cosineSimilarity } from '../embeddings/similarity.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { ActionableError } from './errors.js';
+import { inquiryCampSet, AI_SHARED_CAMP } from '../inquiry/topicSchemas.js';
+import { isBuiltinTopic } from './seatInfo.js';
+import type { CampSlice } from './campSlice.js';
 
 function warn(message: string): void {
   getGlobalRecorder()?.record({ type: 'system.error', component: 'inquiryGrounding', level: 'warn', message });
@@ -25,6 +28,8 @@ export interface GroundingTaxonomy {
 }
 
 export interface GroundingOptions {
+  /** The camps of the topic the taxonomy belongs to (t/3110). Required, so a caller cannot ground another topic on the AI camps by leaving it out. */
+  camps: CampSlice;
   /** Pin a specific situation as the anchor instead of deriving one by embedding. */
   situationId?: string;
   /** Maximum POV nodes to include per camp. Default: 3. */
@@ -41,23 +46,28 @@ const MAX_SITUATION_NODES = 3;
 /** Raw cosine score below which a camp is flagged as low-coverage (t/4374, stipulated; see provenance register). */
 const LOW_COVERAGE_THRESHOLD = 0.45;
 
-// Maps both file-name stamps (what embedding producers write, e.g. "skeptic") and
-// camp codes (pass-through, e.g. "skp") to the canonical Camp type (t/4255).
-const POV_NAME_TO_CAMP: Readonly<Record<string, Camp>> = {
-  acc: 'acc', saf: 'saf', skp: 'skp', cc: 'cc',
-  accelerationist: 'acc', safetyist: 'saf', skeptic: 'skp', 'cross-cutting': 'cc',
-};
+/**
+ * What an embedding's `pov` (or a tag's) may say, to the camp code an answer uses (t/4255, t/3110): each camp's key (the name embedding producers
+ * write, e.g. "skeptic") and its id prefix ("skp"); for another topic its taxonomy file's stem too. `cc` / "cross-cutting" are the AI topic's alone.
+ */
+function povNameToCamp(camps: CampSlice): Readonly<Record<string, Camp>> {
+  const builtin = isBuiltinTopic(camps);
+  const names: [string, string][] = camps.camps.flatMap(c => [[c.key, c.prefix], [c.prefix, c.prefix], ...(builtin ? [] : [[c.fileStem, c.prefix] as [string, string]])] as [string, string][]);
+  if (builtin) names.push([AI_SHARED_CAMP, AI_SHARED_CAMP], ['cross-cutting', AI_SHARED_CAMP]);
+  return Object.fromEntries(names) as Record<string, Camp>;   // another topic's codes are its prefixes; `Camp` still names the AI ones (lib/inquiry)
+}
 
 function scoreEmbeddingsByCamp(
   nodeEmbeddings: NodeEmbeddingMap,
   nodeById: Map<string, PovNode>,
   questionVec: number[],
   warnFn: (msg: string) => void,
+  campByName: Readonly<Record<string, Camp>>,
 ): Map<Camp, { score: number; node: PovNode }[]> {
   const byCamp = new Map<Camp, { score: number; node: PovNode }[]>();
   const warnedPovs = new Set<string>();
   for (const [nodeId, embedding] of Object.entries(nodeEmbeddings)) {
-    const camp = POV_NAME_TO_CAMP[embedding.pov];
+    const camp = campByName[embedding.pov];
     if (!camp) {
       if (!warnedPovs.has(embedding.pov)) {
         warnedPovs.add(embedding.pov);
@@ -109,7 +119,7 @@ export async function buildGroundingEnvelope(
   question: string,
   taxonomy: GroundingTaxonomy,
   embed: (texts: string[]) => Promise<number[][]>,
-  opts: GroundingOptions = {},
+  opts: GroundingOptions,
 ): Promise<{ envelope: GroundingEnvelope; appliedTag?: AppliedTag }> {
   const topN = opts.topNodesPerCamp ?? DEFAULT_TOP_PER_CAMP;
 
@@ -182,13 +192,14 @@ export async function buildGroundingEnvelope(
 
   // ── Score POV nodes by camp ────────────────────────────────────────────────
   const nodeById = new Map(taxonomy.povNodes.map(n => [n.id, n]));
-  const byCamp = scoreEmbeddingsByCamp(taxonomy.nodeEmbeddings, nodeById, questionVec, warn);
+  const campByName = povNameToCamp(opts.camps);
+  const byCamp = scoreEmbeddingsByCamp(taxonomy.nodeEmbeddings, nodeById, questionVec, warn, campByName);
 
   const nodesByCamp: Partial<Record<Camp, NodeRef[]>> = {};
   const campCoverage: Partial<Record<Camp, { bestRawScore: number; lowCoverage: boolean }>> = {};
 
   // Tag scoping uses the same normalization table (t/3965 / t/4255).
-  const tagCamp = opts.tagSelection ? POV_NAME_TO_CAMP[opts.tagSelection.pov] : undefined;
+  const tagCamp = opts.tagSelection ? campByName[opts.tagSelection.pov] : undefined;
   let appliedTag: AppliedTag | undefined;
 
   // Pre-flight: refuse before the embedding loop so a tagged camp with no embeddings still refuses
@@ -280,7 +291,7 @@ export async function buildGroundingEnvelope(
   }
 
   // ADR-001: warn when a camp returns zero nodes (embedding corpus gap)
-  for (const camp of ['acc', 'saf', 'skp', 'cc'] as Camp[]) {
+  for (const camp of [...inquiryCampSet(opts.camps)] as Camp[]) {
     const refs = nodesByCamp[camp];
     if (!refs || refs.length === 0) {
       warn(`buildGroundingEnvelope: zero nodes selected for camp '${camp}' — embedding corpus may be incomplete`);
