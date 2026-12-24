@@ -48,7 +48,7 @@ Describe 'Invoke-BatchSummary budget accounting (t/3175)' -Tag 'ingestion','cost
         $plan = [pscustomobject]@{ CostUsdHigh = 0.195; Calls = 5 }
         $result = [pscustomobject]@{ total_api_calls = 5 }
         $cost = & (Get-Module AITriad) { param($P, $R)
-            Get-TopicCallCost -Model 'test-model' -Result $R -Plan $P -PriceTable @{}
+            Get-TopicCallCost -Model 'gemini-3.6-flash' -Result $R -Plan $P -PriceTable @{}
         } $plan $result
         $cost | Should -Be 0.195
     }
