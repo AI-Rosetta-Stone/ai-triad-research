@@ -5,7 +5,7 @@
 // commit, whose merge-approval verdict is posted once, so a later failing verdict on the PR head does not eject the entry (#8647).
 // This dequeues and disarms such a PR with disarm-pr.mjs, and says so on the PR. It never runs PR code.
 //
-//   node operations/devops/dequeue-on-changes-request.mjs <owner>/<repo> --head=<sha>   (the review event: PRs at this head)
+//   node operations/devops/dequeue-on-changes-request.mjs <owner>/<repo> --head=<sha>   (the review event: PRs holding this commit, and every armed or queued one)
 //   node operations/devops/dequeue-on-changes-request.mjs <owner>/<repo> --all          (the scheduled backstop: every armed or queued PR)
 //
 // Exit 0: nothing to do, or every PR with an outstanding request is out. Exit 1: one could not be read or removed, or had already
@@ -16,8 +16,20 @@ import { fileURLToPath } from 'node:url';
 import { disarmPR } from './disarm-pr.mjs';
 import { outstandingRequests } from './merge-approval-verdict.mjs';
 import { REVIEWER_APP_REST_LOGIN } from './gate-file-change.mjs';
+import { canonicalRole, REQUIRES_ROLES, REQUIRES_LEFT_TO_OTHER_GATES } from './role-review-verdicts.mjs';
 
 const SHA_RE = /^[0-9a-f]{40}$/;
+
+// Security t/3285#10: a role is printed only from this closed list. A role name comes out of a review body, so it is never copied.
+const PRINTABLE_ROLES = [...REQUIRES_ROLES, ...REQUIRES_LEFT_TO_OTHER_GATES, 'DevOps Lead'];
+export function printableRoles(roles) {
+  const key = (r) => String(r ?? '').toLowerCase().replace(/[^a-z]/g, '');
+  const named = roles.map((r) => PRINTABLE_ROLES.find((k) => key(k) === key(canonicalRole(r))) ?? 'a reviewer');
+  return [...new Set(named)].join(', ');
+}
+
+/** One line of an error. A JSON parse error quotes the reply, which can be review text, so it is replaced. */
+const errText = (err) => (err instanceof SyntaxError ? 'the reply was not JSON' : String(err?.message ?? err).split('\n')[0]);
 
 function gh(args) {
   return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 32 * 1024 * 1024 });
@@ -60,43 +72,68 @@ export function handlePR(repo, number, { gh: ghFn = gh, log = (m) => console.log
   try {
     pr = readRequests(repo, number, ghFn);
   } catch (err) {
-    return { number, outcome: 'failed', detail: `could not read the PR, its reviews or comments (${String(err?.message ?? err).split('\n')[0]})` };
+    return { number, outcome: 'failed', detail: `could not read the PR, its reviews or comments (${errText(err)})` };
   }
   if (pr.base !== 'main' || pr.roles.length === 0) return { number, outcome: 'clear', detail: 'no outstanding change request into main' };
-  const who = pr.roles.join(', ');
+  const who = printableRoles(pr.roles);
   const say = (body) => {
-    try { ghFn(['api', `repos/${repo}/issues/${number}/comments`, '-f', `body=${body}`]); } catch (err) { log(`WARN: #${number}: the PR comment could not be posted (${String(err?.message ?? err).split('\n')[0]})`); }
+    try { ghFn(['api', `repos/${repo}/issues/${number}/comments`, '-f', `body=${body}`]); } catch (err) { log(`WARN: #${number}: the PR comment could not be posted (${errText(err)})`); }
   };
-  if (pr.merged) {
-    say(`**t/3285 ALERT (owner and Tech Lead):** this PR merged as \`${pr.mergeSha}\` with a change request outstanding from ${who}.`);
-    return { number, outcome: 'too-late', detail: `merged as ${pr.mergeSha} with a change request outstanding from ${who}` };
-  }
+  const tooLate = (mergeSha) => {
+    say(`**t/3285 ALERT (owner and Tech Lead):** this PR merged as \`${mergeSha}\` with a change request outstanding from ${who}.`);
+    return { number, outcome: 'too-late', detail: `merged as ${mergeSha} with a change request outstanding from ${who}` };
+  };
+  if (pr.merged) return tooLate(pr.mergeSha);
   if (pr.state !== 'open') return { number, outcome: 'not-queued', detail: 'closed' };
   let done;
+  let failure;
   try {
     done = disarm(repo, number, { gh: ghFn, log });
   } catch (err) {
-    say(`**t/3285 ALERT (owner and Tech Lead):** a change request from ${who} is outstanding and this PR could NOT be taken out of the merge queue. Run \`node operations/devops/disarm-pr.mjs ${repo} ${number}\` now.`);
-    return { number, outcome: 'failed', detail: String(err?.message ?? err).split('\n')[0] };
+    failure = errText(err);
+  }
+  // It can merge between the first read and here, or during the removal: an empty or clean read-back does not show that.
+  let after;
+  try {
+    after = JSON.parse(ghFn(['api', `repos/${repo}/pulls/${number}`]));
+  } catch (err) {
+    failure ??= `could not confirm it had not merged (${errText(err)})`;
+  }
+  if (after?.merged_at) return tooLate(after.merge_commit_sha);
+  if (failure) {
+    say(`**t/3285 ALERT (owner and Tech Lead):** a change request from ${who} is outstanding and this PR could NOT be confirmed out of the merge queue. Run \`node operations/devops/disarm-pr.mjs ${repo} ${number}\` now.`);
+    return { number, outcome: 'failed', detail: failure };
   }
   if (done.did.length === 0) return { number, outcome: 'not-queued', detail: `outstanding from ${who}; it was neither armed nor queued` };
   say(`t/3285: taken out of the merge queue (${done.did.join(', ')}) because a change request from ${who} is outstanding. It goes back in only by \`enqueue-pr.mjs\`, after the same role approves.`);
   return { number, outcome: 'removed', detail: `outstanding from ${who}: ${done.did.join(', ')}` };
 }
 
-/** The PRs to look at. --head includes a PR already merged, so a lost race is reported. */
-export function targets(repo, { head, all }, ghFn = gh) {
-  if (all) return armedOrQueued(repo, ghFn);
+/**
+ * The PRs to look at. The event path never trusts the SHA lookup alone: the head can move, and the lookup can miss, between the
+ * review and this run, so every armed or queued PR is read too. The SHA adds a PR that has already merged, so a lost race is reported.
+ */
+export function targets(repo, { head, all }, ghFn = gh, log = (m) => console.log(m)) {
+  if (all) return { numbers: armedOrQueued(repo, ghFn), problems: [] };
   if (!SHA_RE.test(head ?? '')) throw new Error(`--head must be a 40-hex commit SHA, got ${JSON.stringify(head)}`);
-  return list(ghFn, `repos/${repo}/commits/${head}/pulls?per_page=100`).filter((p) => p.head?.sha === head).map((p) => p.number);
+  const problems = [];
+  let named = [];
+  try {
+    named = list(ghFn, `repos/${repo}/commits/${head}/pulls?per_page=100`).map((p) => p.number);
+    if (!named.length) log(`WARN: dequeue-on-changes-request: no PR found for ${head}; reading every armed or queued PR instead`);
+  } catch (err) {
+    problems.push(`the PRs for ${head} could not be read (${errText(err)})`);
+  }
+  return { numbers: [...new Set([...named, ...armedOrQueued(repo, ghFn)])], problems };
 }
 
 export function run(repo, opts, { gh: ghFn = gh, log = (m) => console.log(m), disarm = disarmPR } = {}) {
-  const numbers = targets(repo, opts, ghFn);
-  log(`dequeue-on-changes-request: ${opts.all ? 'armed or queued PRs' : `PRs at head ${opts.head}`}: ${numbers.length ? numbers.map((n) => `#${n}`).join(', ') : 'none'}`);
+  const { numbers, problems } = targets(repo, opts, ghFn, log);
+  log(`dequeue-on-changes-request: ${opts.all ? 'armed or queued PRs' : `PRs for head ${opts.head}, plus armed or queued`}: ${numbers.length ? numbers.map((n) => `#${n}`).join(', ') : 'none'}`);
+  for (const p of problems) log(`::error::dequeue-on-changes-request: ${p}`);
   const results = numbers.map((n) => handlePR(repo, n, { gh: ghFn, log, disarm }));
   for (const r of results) log(`${r.outcome === 'failed' || r.outcome === 'too-late' ? '::error::' : ''}dequeue-on-changes-request: #${r.number}: ${r.outcome}: ${r.detail}`);
-  return { ok: !results.some((r) => r.outcome === 'failed' || r.outcome === 'too-late'), results };
+  return { ok: !problems.length && !results.some((r) => r.outcome === 'failed' || r.outcome === 'too-late'), results };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -110,7 +147,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
     process.exit(run(repo, { head, all }).ok ? 0 : 1);
   } catch (err) {
-    console.error(`::error::dequeue-on-changes-request: ${err.message ?? err}. Nothing was judged; run disarm-pr.mjs by hand for any PR with a change request.`);
+    console.error(`::error::dequeue-on-changes-request: ${errText(err)}. Nothing was judged; run disarm-pr.mjs by hand for any PR with a change request.`);
     process.exit(1);
   }
 }

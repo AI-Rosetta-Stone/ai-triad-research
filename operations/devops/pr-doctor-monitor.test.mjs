@@ -257,7 +257,7 @@ function spy() {
   return s;
 }
 const rdeps = (s, now, monitorRun) => ({
-  writer: s.writer, appRun: s.appRun, out: s.out, now: () => now, budget: async () => {}, ghApp: Object.assign(() => '', { usesApp: true }), ghUser: () => '',
+  writer: s.writer, appRun: s.appRun, out: s.out, lateRequests: () => ({ found: [], failed: [] }), now: () => now, budget: async () => {}, ghApp: Object.assign(() => '', { usesApp: true }), ghUser: () => '',
   ownerOf: async () => ({ to: 'x', why: 't' }), infraOf: () => false, facts: async () => ({ results: [], calls: { total: 1, list: 1, perPr: {} } }), monitorRun,
 });
 const RED_OBS = () => OBS([J('staging-role-drift', 'failure', 'Test the drift predicate')], { since: { 'staging-role-drift': SINCE(480, '2026-12-04T06:19:00Z') } });

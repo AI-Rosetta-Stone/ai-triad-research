@@ -151,7 +151,7 @@ function spy() {
 }
 const stripOk = (it) => { const { owner, infra, failedJobs, ...rest } = it; return rest; };
 const rdeps = (s, items, extra = {}) => ({
-  writer: s.writer, appRun: s.appRun, out: s.out, now: () => NOW, budget: async () => {}, ghApp: Object.assign(() => '', { usesApp: true }), ghUser: () => '',
+  writer: s.writer, appRun: s.appRun, out: s.out, lateRequests: () => ({ found: [], failed: [] }), now: () => NOW, budget: async () => {}, ghApp: Object.assign(() => '', { usesApp: true }), ghUser: () => '',
   ownerOf: async (it) => ({ to: `owner-${it.number}`, why: 't' }), infraOf: () => false,
   facts: async () => ({ results: items.map(stripOk), calls: { total: 3, list: 1, perPr: {} } }), ...extra,
 });

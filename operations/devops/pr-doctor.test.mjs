@@ -583,7 +583,7 @@ function spy() {
   s.out = (l) => s.lines.push(l);
   return s;
 }
-const deps = (s, extra = {}) => ({ writer: s.writer, appRun: s.appRun, out: s.out, now: () => T6196, budget: async () => {}, ghApp: Object.assign(() => '', { usesApp: true }), ghUser: () => '', ownerOf: async () => ({ to: 'owner-id', why: 't' }), infraOf: () => false, ...extra });
+const deps = (s, extra = {}) => ({ lateRequests: () => ({ found: [], failed: [] }), writer: s.writer, appRun: s.appRun, out: s.out, now: () => T6196, budget: async () => {}, ghApp: Object.assign(() => '', { usesApp: true }), ghUser: () => '', ownerOf: async () => ({ to: 'owner-id', why: 't' }), infraOf: () => false, ...extra });
 
 test('runner: the default is a DRY RUN: nothing is written, sent or commented; the log says what it would do and which token it would use', async () => {
   const t = tmpEnv(); const s = spy();

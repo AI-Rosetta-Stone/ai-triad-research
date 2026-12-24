@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run, targets } from './dequeue-on-changes-request.mjs';
+import { run, targets, printableRoles } from './dequeue-on-changes-request.mjs';
 import { REVIEWER_APP_REST_LOGIN } from './gate-file-change.mjs';
 
 const HEAD = 'a'.repeat(40);
@@ -14,13 +14,19 @@ const APPROVE = review('APPROVED', 'Quality', '2026-12-24T20:50:00Z', 1);
 const REFUSE = review('CHANGES_REQUESTED', 'Quality', '2026-12-24T21:36:00Z', 2);
 
 /** One PR. `queued`/`armed` change as the real mutations run, so disarm-pr's read-back is real too. */
-function github({ reviews = [APPROVE, REFUSE], queued = true, armed = true, mergedAt = null, stuck = false, readFails = false } = {}) {
+function github({ reviews = [APPROVE, REFUSE], queued = true, armed = true, mergedAt = null, stuck = false, readFails = false,
+  mergeAt = null, headNow = HEAD, lookup = 'ok' } = {}) {
   const s = { queued, armed, calls: [], comments: [] };
-  const rest = { number: 7, state: mergedAt ? 'closed' : 'open', merged_at: mergedAt, merge_commit_sha: 'b'.repeat(40), head: { sha: HEAD }, base: { ref: 'main' } };
+  const rest = { number: 7, state: mergedAt ? 'closed' : 'open', merged_at: mergedAt, merge_commit_sha: 'b'.repeat(40), head: { sha: headNow }, base: { ref: 'main' } };
+  // mergeAt: the queue merges it under our feet, at the disarm's first state read or during the dequeue itself.
+  const merge = () => { Object.assign(rest, { state: 'closed', merged_at: '2026-12-24T21:42:00Z' }); s.queued = false; s.armed = false; };
   const gh = (args) => {
     const line = args.join(' ');
     s.calls.push(line);
-    if (line.includes(`commits/${HEAD}/pulls`)) return JSON.stringify([[rest]]);
+    if (line.includes(`commits/${HEAD}/pulls`)) {
+      if (lookup === 'fails') throw new Error('HTTP 502');
+      return JSON.stringify([lookup === 'empty' ? [] : [rest]]);
+    }
     if (line.includes('pulls/7/reviews')) { if (readFails) throw new Error('HTTP 502'); return JSON.stringify([reviews]); }
     if (line.includes('issues/7/comments')) {
       if (args.includes('-f')) { s.comments.push(args.at(-1)); return '{}'; }
@@ -28,12 +34,14 @@ function github({ reviews = [APPROVE, REFUSE], queued = true, armed = true, merg
     }
     if (line.endsWith('pulls/7')) return JSON.stringify(rest);
     if (line.includes('pullRequests(states:OPEN')) return JSON.stringify([{ data: { repository: { pullRequests: { nodes: [{ number: 7, isInMergeQueue: s.queued, autoMergeRequest: s.armed ? {} : null }] } } } }]);
-    if (line.includes('dequeuePullRequest(')) { if (stuck) throw new Error('not permitted'); s.queued = false; return '{}'; }
+    if (line.includes('dequeuePullRequest(')) { if (stuck) throw new Error('not permitted'); if (mergeAt === 'dequeue') { merge(); throw new Error('already merged'); } s.queued = false; return '{}'; }
     if (line.includes('disablePullRequestAutoMerge(')) { if (stuck) throw new Error('not permitted'); s.armed = false; return '{}'; }
-    if (line.includes('isInMergeQueue mergeQueueEntry')) return JSON.stringify({ data: { repository: { pullRequest: { id: 'PR_1', state: 'OPEN', isInMergeQueue: s.queued, mergeQueueEntry: s.queued ? { position: 1 } : null, autoMergeRequest: s.armed ? {} : null } } } });
+    if (line.includes('isInMergeQueue mergeQueueEntry') && mergeAt === 'state-read') merge();
+    if (line.includes('isInMergeQueue mergeQueueEntry')) return JSON.stringify({ data: { repository: { pullRequest: { id: 'PR_1', state: rest.merged_at ? 'MERGED' : 'OPEN', isInMergeQueue: s.queued, mergeQueueEntry: s.queued ? { position: 1 } : null, autoMergeRequest: s.armed ? {} : null } } } });
     throw new Error(`unexpected gh call: ${line}`);
   };
-  return { s, gh, go: (opts = { head: HEAD }) => run(REPO, opts, { gh, log: () => {} }) };
+  const lines = [];
+  return { s, gh, lines, go: (opts = { head: HEAD }) => run(REPO, opts, { gh, log: (l) => lines.push(l) }) };
 }
 
 test('queued with an outstanding request: dequeued, disarmed, and the PR is told', () => {
@@ -65,7 +73,7 @@ test('the removal fails: the job fails and the PR carries the manual command', (
   const r = g.go();
   assert.equal(r.results[0].outcome, 'failed');
   assert.equal(r.ok, false);
-  assert.match(g.s.comments[0], /could NOT be taken out.*disarm-pr\.mjs o\/r 7/);
+  assert.match(g.s.comments[0], /could NOT be confirmed out.*disarm-pr\.mjs o\/r 7/);
 });
 
 test('a read that fails is a failure, never "no request"', () => {
@@ -101,6 +109,56 @@ test('a head that is not a full SHA is refused', () => {
   assert.throws(() => targets(REPO, { head: 'main' }, () => ''), /40-hex/);
 });
 
+for (const mergeAt of ['state-read', 'dequeue']) {
+  test(`it merges during the removal (at the ${mergeAt}): reported as too late with the merge commit, never as removed`, () => {
+    const g = github({ mergeAt });
+    const r = g.go();
+    assert.equal(r.results[0].outcome, 'too-late');
+    assert.equal(r.ok, false);
+    assert.equal(g.s.comments.length, 1);
+    assert.match(g.s.comments[0], new RegExp(`merged as .${'b'.repeat(40)}`));
+  });
+}
+
+test('the head moved after the review: the queued PR is still judged', () => {
+  const g = github({ headNow: 'c'.repeat(40) });
+  assert.equal(g.go().results[0].outcome, 'removed');
+});
+
+test('the SHA lookup misses the PR: every armed or queued PR is read anyway, with a WARN', () => {
+  const g = github({ lookup: 'empty' });
+  assert.equal(g.go().results[0].outcome, 'removed');
+  assert.ok(g.lines.some((l) => l.startsWith('WARN:') && l.includes(HEAD)));
+});
+
+test('the SHA lookup fails: the queued PR still comes out, and the job fails', () => {
+  const g = github({ lookup: 'fails' });
+  const r = g.go();
+  assert.equal(r.results[0].outcome, 'removed');
+  assert.equal(r.ok, false);
+});
+
+// Security t/3285#10: which roles block is unchanged; only a role on the closed list is ever printed.
+const HOSTILE = [
+  ['a hostile role', 'Changes requested (@evil ::error::\n::add-mask:: x): y'],
+  ['an unknown role', 'Changes requested (Mallory @org/team): y'],
+  ['no role', 'Changes requested'],
+];
+for (const [name, body] of HOSTILE) {
+  test(`${name}: still blocks, and nothing from the body is printed`, () => {
+    const g = github({ reviews: [{ ...REFUSE, body, user: { login: 'mallory' }, author_association: 'MEMBER' }] });
+    assert.equal(g.go().results[0].outcome, 'removed');
+    const printed = [...g.s.comments, ...g.lines.filter((l) => l.includes('#7: '))].join('\n');
+    assert.match(printed, /from a reviewer/);
+    assert.doesNotMatch(printed, /evil|Mallory|mallory|add-mask|::error::(?!dequeue)|@/);
+  });
+}
+
+test('printableRoles: known roles and aliases by their listed name, everything else fixed text', () => {
+  assert.equal(printableRoles(['quality-techlead', 'SECURITY', 'Tech Lead']), 'Quality, Security, Tech Lead');
+  assert.equal(printableRoles(['@u', '(unparseable)', undefined]), 'a reviewer');
+});
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const yml = (name) => fs.readFileSync(path.join(HERE, '..', '..', '.github', 'workflows', name), 'utf8').replace(/\r\n/g, '\n');
 
@@ -128,8 +186,29 @@ test('the sparse checkout holds every module the script imports', () => {
   }
 });
 
-test('the scheduled sweep runs the backstop before it enqueues anything', () => {
-  const code = yml('enqueue-sweep.yml');
-  const at = code.indexOf('dequeue-on-changes-request.mjs "${{ github.repository }}" --all');
-  assert.ok(at > 0 && at < code.indexOf('node operations/devops/dependabot-enqueue-sweep.mjs'));
+// The steps' own `if:` expressions, evaluated: a failed backstop must stop every enqueue step, whatever `always()` says.
+function stepRuns(expr, { dequeue, dryRun }) {
+  const js = expr.replace('always()', 'true').replaceAll('inputs.dry_run', String(dryRun)).replaceAll('steps.cfg.outputs.configured', "'true'")
+    .replaceAll('steps.app.outcome', "'success'").replaceAll('steps.dequeue.outcome', JSON.stringify(dequeue));
+  assert.doesNotMatch(js, /steps\.|inputs\./, `unknown term in ${expr}`);
+  return Function(`return (${js});`)();
+}
+
+test('a failed backstop stops every enqueue step; a good one or a dry run does not', () => {
+  const job = yml('enqueue-sweep.yml').split(/^ {6}- name: /m);
+  const from = job.findIndex((s) => s.startsWith('Dequeue PRs with an outstanding change request'));
+  assert.ok(from > 0);
+  assert.match(job[from], /^ {8}id: dequeue$/m);
+  assert.doesNotMatch(job[from], /continue-on-error/);
+  const end = job.findIndex((s, i) => i > from && s.startsWith('Rate-limit snapshot'));
+  const enqueuers = job.slice(from + 1, end);
+  assert.equal(enqueuers.length, 4, 'Dependabot, T1, T0 and the re-arm; a new step here needs the same condition');
+  for (const step of enqueuers) {
+    const expr = step.match(/^ {8}if: (.*)$/m)[1];
+    assert.equal(stepRuns(expr, { dequeue: 'failure', dryRun: false }), false, step.split('\n')[0]);
+    assert.equal(stepRuns(expr, { dequeue: 'success', dryRun: false }), true, step.split('\n')[0]);
+    assert.equal(stepRuns(expr, { dequeue: 'skipped', dryRun: true }), true, step.split('\n')[0]);
+  }
+  const before = job.slice(0, from).join('');
+  assert.doesNotMatch(before, /-sweep\.mjs "\$\{\{/, 'nothing enqueues before the backstop');
 });

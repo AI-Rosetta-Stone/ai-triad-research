@@ -85,6 +85,7 @@ const whyLine = (a) => (a.ownerWhy ? ` Why this owner: ${a.ownerWhy}.` : '');
 const blockerLines = (a) => (a.blockers ?? []).map((b) => `\n${b}`).join('');
 
 export const TEMPLATES = Object.freeze({
+  'ping-late-request': (a) => `PR doctor (automated, t/3285): #${a.pr} at head \`${a.sha7}\`: ${a.need}`,
   'comment-rerun': (a) => `**PR doctor** (automated, t/1495): a required check at head \`${a.sha7}\` (class \`${a.class}\`) was re-run once (failed jobs only).\n${DOCTOR_MARKER}${a.key} -->`,
   'ping-approved': (a) => `PR doctor (automated, t/1611): #${a.pr} is approved, green, not queued at head \`${a.sha7}\`.${a.need ? ` ${a.need}` : ''} Enqueue it (pinned to that head) when it is ready; the doctor never enqueues.${whyLine(a)}${blockerLines(a)}`,
   'ping-conductor': (a) => `PR doctor (automated, t/2566): #${a.pr} is still approved, green and not queued at head \`${a.sha7}\` after the one-hour follow-up threshold. Please check why it is not queued and enqueue it if ready; the doctor never enqueues.${whyLine(a)}${blockerLines(a)}`,

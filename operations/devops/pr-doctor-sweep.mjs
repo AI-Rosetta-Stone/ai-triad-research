@@ -41,6 +41,7 @@ import { createWriter } from './pr-doctor-gh-write.mjs';
 import { STALL_CALL_MS, dailySlots, runStalledList, sendOwed, tellFailed } from './pr-doctor-stalled-run.mjs';
 import { digestDue } from './pr-doctor-stalled.mjs';
 import { MONITORED_WORKFLOWS, monitorRunOf, planMonitor, applyMonitorPings } from './pr-doctor-monitor.mjs';
+import { findLateRequests, planLateRequestPings } from './pr-doctor-late-requests.mjs';
 import { ghLimitOptions, runDeadlineMs, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
 
 /** PURE. The UTC day(s) a send between two instants could have landed in: the daily cap is counted there, not at the run's start (t/2999). */
@@ -359,6 +360,18 @@ export async function run(o, deps = {}) {
     for (const a of plan.actions) actions.push(a);
     const red = Object.keys(plan.state);
     append(`monitor ${file}: newest run ${obs.run.id}, ${red.length ? `RED jobs: ${red.join(', ')}` : 'no red job'}${plan.actions.length ? `, ${plan.actions.length} ping(s) due` : ''}`);
+  }
+  // ---- t/3285: a change request that lost the race with the merge queue: pings the PR's owner and the Tech Lead, once per PR head ----
+  const late = (deps.lateRequests ?? findLateRequests)({ repo: o.repo, ghRead, nowMs });
+  if (late.failed.length) { errors += 1; append(`WARN: the late change-request check (t/3285) was NOT done in full, so it is not clean: ${late.failed.join('; ').slice(0, 300)}`); }
+  if (late.found.length) {
+    const owners = new Map();
+    for (const f of late.found) {
+      const item = items.find((i) => i.number === f.number);
+      const owner = item?.owner ?? await ownerOf({ number: f.number, meta: { title: f.title, headRef: f.headRef, authorLogin: f.authorLogin }, facts: { body: f.body, labels: f.labels } });
+      owners.set(f.number, owner?.to ?? COLLABORATORS['DevOps Lead']);
+    }
+    actions.push(...planLateRequestPings(late.found, { ledger, ownerOfPr: (n) => owners.get(n), techLead: COLLABORATORS['Tech Lead'], keyOf }));
   }
   for (const s of skipped) append(`skip #${s.pr}: ${s.reason}`);
   for (const n of notes) append(`WARN: #${n.pr} ${n.note}`);
