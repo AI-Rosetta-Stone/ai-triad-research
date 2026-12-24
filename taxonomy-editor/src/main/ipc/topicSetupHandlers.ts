@@ -7,21 +7,25 @@ import { app } from 'electron';
 import { trustedHandle } from './trustedHandle.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { TopicCommandRequest, TopicProgressEvent } from '../../shared/topicSetupContract.js';
-import { internalFailure, notBuiltRunner, type TopicSetupRunner } from '../topicSetup/runner.js';
+import { internalFailure, type TopicSetupRunner } from '../topicSetup/runner.js';
+
+const realRunner = async (): Promise<TopicSetupRunner> => (await import('../topicSetup/electronRunner.js')).createElectronRunner();
 
 /** The stand-in in a dev app that asked for it, else the real runner. A packed app never loads the stand-in. */
-export async function chooseTopicSetupRunner(isPackaged: boolean, fakeCase: string | undefined): Promise<TopicSetupRunner> {
-  if (isPackaged || !fakeCase) return notBuiltRunner;
+export async function chooseTopicSetupRunner(isPackaged: boolean, fakeCase: string | undefined, real = realRunner): Promise<TopicSetupRunner> {
+  if (isPackaged || !fakeCase) return real();
   console.warn(`[topicSetup] WARN: AITRIAD_FAKE_TOPIC_SETUP is set: the setup commands are a stand-in (${fakeCase})`);
   const { createFakeRunner } = await import('../topicSetup/fake/fakeRunner.js');
   return createFakeRunner(fakeCase);
 }
 
 export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>): void {
-  const chosen = runner ?? chooseTopicSetupRunner(app.isPackaged, process.env.AITRIAD_FAKE_TOPIC_SETUP);
+  // Chosen on first use: building the real runner reads the app's folders.
+  let choice = runner;
+  const chosen = () => (choice ??= chooseTopicSetupRunner(app.isPackaged, process.env.AITRIAD_FAKE_TOPIC_SETUP));
   const running = new Map<string, AbortController>();
 
-  trustedHandle('topic-setup-plan', async (_event, request: TopicCommandRequest) => (await chosen).plan(request));
+  trustedHandle('topic-setup-plan', async (_event, request: TopicCommandRequest) => (await chosen()).plan(request));
 
   trustedHandle('topic-setup-run', async (event, request: TopicCommandRequest) => {
     if (running.has(request.runId)) return internalFailure(request, 'A run with this id is already going.');
@@ -31,7 +35,7 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>): 
       if (!event.sender.isDestroyed()) event.sender.send('topic-setup-progress', { runId: request.runId, progress });
     };
     try {
-      return await (await chosen).run(request, onProgress, cancel.signal);
+      return await (await chosen()).run(request, onProgress, cancel.signal);
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'topicSetup', level: 'error', message: `${request.command} did not finish`,
@@ -45,5 +49,5 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>): 
 
   trustedHandle('topic-setup-cancel', (_event, runId: string) => { running.get(runId)?.abort(); });
 
-  trustedHandle('topic-setup-read-flow', async () => (await chosen).readFlow());
+  trustedHandle('topic-setup-read-flow', async () => (await chosen()).readFlow());
 }
