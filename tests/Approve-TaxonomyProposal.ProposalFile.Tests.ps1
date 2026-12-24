@@ -54,6 +54,32 @@ Describe 'Approve-TaxonomyProposal: the proposal file it writes (t/2075#38)' -Ta
         [Convert]::ToHexString([System.IO.File]::ReadAllBytes($script:File)) | Should -BeExactly ([Convert]::ToHexString($expected))
     }
 
+    It 'refuses a file reached through a link BEFORE applying anything (t/2075#47)' {
+        Mock Invoke-ProposalApply -ModuleName AITriad { throw 'nothing may be applied' }
+        $Real = (New-Item -ItemType Directory (Join-Path $script:IsoRoot "real-$([guid]::NewGuid().ToString('N'))")).FullName
+        $Link = Join-Path $script:IsoRoot "link-$([guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $Link -Target $Real | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $Real 'p.json'), $script:InputText, [System.Text.UTF8Encoding]::new($false))
+        { Approve-TaxonomyProposal -Path (Join-Path $Link 'p.json') -ApproveAll -Confirm:$false 6>$null } | Should -Throw '*passes through a link*'
+        Should -Invoke Invoke-ProposalApply -ModuleName AITriad -Times 0 -Exactly
+        [System.IO.File]::ReadAllText((Join-Path $Real 'p.json')) | Should -BeExactly $script:InputText
+    }
+
+    It 'refuses another topic''s file, applies nothing and leaves it unchanged (t/2075#47)' {
+        Mock Invoke-ProposalApply -ModuleName AITriad { throw 'nothing may be applied' }
+        $Other = $script:InputText.Replace('{"generated_at"', '{"topic_id":"other-topic","generated_at"')
+        [System.IO.File]::WriteAllText($script:File, $Other, [System.Text.UTF8Encoding]::new($false))
+        { Approve-TaxonomyProposal -Path $script:File -Index 0 -Approve -Confirm:$false 6>$null } | Should -Throw "*topic 'other-topic'*"
+        Should -Invoke Invoke-ProposalApply -ModuleName AITriad -Times 0 -Exactly
+        [System.IO.File]::ReadAllText($script:File) | Should -BeExactly $Other
+    }
+
+    It 'a dry run''s summary says what would be approved, not that it was (t/2075#47)' {
+        $Out = (Approve-TaxonomyProposal -Path $script:File -ApproveAll -DryRun -Confirm:$false 6>&1 | Out-String)
+        $Out | Should -Match 'Dry run: 1 would be approved\. Nothing was applied or recorded\.'
+        $Out | Should -Not -Match 'Batch approve complete|1 approved'
+    }
+
     It 'a dry run of <Name> leaves the file byte for byte as it was (t/2075#38 condition 4)' -ForEach @(
         @{ Name = 'approve'; Decide = @{ Approve = $true } }
         @{ Name = 'reject'; Decide = @{ Reject = $true } }
