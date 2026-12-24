@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { topicKey } from '../../topic/rememberedState';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
@@ -31,13 +32,13 @@ const COLLAPSE_VERSION = 2; // bump to reset all users to collapsed-by-default
 
 function loadCollapsedClusters(): Set<string> {
   try {
-    const version = Number(localStorage.getItem(COLLAPSE_VERSION_KEY) || '0');
+    const version = Number(localStorage.getItem(topicKey(COLLAPSE_VERSION_KEY)) || '0');
     if (version >= COLLAPSE_VERSION) {
-      const raw = localStorage.getItem(COLLAPSE_STORAGE_KEY);
+      const raw = localStorage.getItem(topicKey(COLLAPSE_STORAGE_KEY));
       if (raw) return new Set(JSON.parse(raw));
     }
-    localStorage.setItem(COLLAPSE_VERSION_KEY, String(COLLAPSE_VERSION));
-    localStorage.removeItem(COLLAPSE_STORAGE_KEY);
+    localStorage.setItem(topicKey(COLLAPSE_VERSION_KEY), String(COLLAPSE_VERSION));
+    localStorage.removeItem(topicKey(COLLAPSE_STORAGE_KEY));
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',
@@ -51,7 +52,7 @@ function loadCollapsedClusters(): Set<string> {
 }
 
 function saveCollapsedClusters(collapsed: Set<string>) {
-  localStorage.setItem(COLLAPSE_STORAGE_KEY, JSON.stringify([...collapsed]));
+  localStorage.setItem(topicKey(COLLAPSE_STORAGE_KEY), JSON.stringify([...collapsed]));
 }
 
 export function ConflictsTab() {

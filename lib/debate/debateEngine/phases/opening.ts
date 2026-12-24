@@ -4,7 +4,7 @@
 import { seatInfoFor } from '../../seatInfo.js';
 import type { DebateEngineInternals } from '../internals.js';
 import path from 'path';
-import { formatVocabularyContext } from '../../vocabularyContext.js';
+import { formatVocabularyContextIn } from '../../vocabularyContext.js';
 import { getGlobalRecorder } from '../../../flight-recorder/index.js';
 import { embedTexts } from '../embedTexts.js';
 import { runOpeningPipelineWithRepair, assembleOpeningPipelineResult, type OpeningPipelineInput } from '../../turnPipeline.js';
@@ -110,7 +110,7 @@ export async function runOpeningStatements(engine: DebateEngineInternals): Promi
     }
 
     const vocabContext = engine.config.vocabulary
-      ? '\n' + formatVocabularyContext({ pov: info.pov, ...engine.config.vocabulary })
+      ? '\n' + formatVocabularyContextIn(engine.topic, { pov: info.pov, ...engine.config.vocabulary })
       : '';
     const fullContext = taxonomyContext + vocabContext + commitmentContext + establishedPoints + edgeContext;
 

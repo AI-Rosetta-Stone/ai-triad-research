@@ -34,7 +34,7 @@ describe('the wording registry', () => {
   });
   it('pins the slot ids', () => {
     expect([...WORDING_SLOT_IDS].sort()).toEqual([
-      'audienceDeltas', 'campBlock', 'campClassificationGuidance', 'campVoice', 'campWorldview', 'claimAttributionExamples', 'cruxExamples', 'domainShortName', 'domainVocabulary',
+      'audienceDeltas', 'campBlock', 'campClassificationGuidance', 'campVoice', 'campWorldview', 'claimAttributionExamples', 'cruxExamples', 'domainScope', 'domainShortName', 'domainVocabulary',
       'explainerExamples', 'perspectiveProfiles', 'reflectionDescriptionExample', 'reframingMetaphors', 'steelmanVocabulary', 'topicStructureExamples', 'workedExamples',
     ]);
   });
@@ -253,10 +253,10 @@ describe('t/2781: tolerant reads strip unknown keys, flags, steelmanVocabulary, 
   });
   it('two marks (t/2869): a new slot forces a choice about page copy and about never being authored', () => {
     expect(WORDING_SLOTS.filter((s) => s.pageCopy).map((s) => s.id).sort()).toEqual(['explainerExamples', 'perspectiveProfiles']);
-    expect(WORDING_SLOTS.filter((s) => s.neverAuthored).map((s) => s.id)).toEqual(['campBlock']);
+    expect(WORDING_SLOTS.filter((s) => s.neverAuthored).map((s) => s.id)).toEqual(['domainScope', 'campBlock']);
     const emitted = (wordingSlotsJson() as { slots: { id: string; pageCopy?: boolean; neverAuthored?: boolean }[] }).slots;
     expect(emitted.filter((s) => s.pageCopy).map((s) => s.id).sort()).toEqual(['explainerExamples', 'perspectiveProfiles']);
-    expect(emitted.filter((s) => s.neverAuthored).map((s) => s.id)).toEqual(['campBlock']);
+    expect(emitted.filter((s) => s.neverAuthored).map((s) => s.id)).toEqual(['domainScope', 'campBlock']);
     for (const s of (wordingSlotsJson() as { slots: Record<string, unknown>[] }).slots) expect(s).toHaveProperty('promptInput');
   });
   it('steelmanVocabulary is a partial camp-keyed list: a subset of camps passes, an unknown camp or an over-limit entry does not', () => {

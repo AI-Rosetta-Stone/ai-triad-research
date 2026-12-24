@@ -16,6 +16,8 @@ import { CHAT_MODE_INFO } from '../../types/chat';
 import { CHAT_MODE_TEMPERATURE } from '../../prompts/chat';
 import { useTopicSeats } from '../../topic/seats';
 import { seatInfoFor } from '@lib/debate/seatInfo';
+import { topicPersona } from '../../topic/personas';
+import type { TopicContext } from '@lib/topic/browser';
 import { getPerspectiveProfile } from '@lib/electron-shared/perspectiveProfiles';
 import type { SeatTag } from '@lib/debate/types/session';
 import { checkTagScope } from '@lib/debate/relevanceSelection';
@@ -47,6 +49,21 @@ const MODE_ICONS: Record<ChatMode, string> = {
   inform: '\u{1F4D6}',  // open book
   decide: '\u2696\uFE0F',  // scales
 };
+
+/** t/3158: the seat's one-line description for the "Talk to" list. `seatInfoFor` carries `personality` for the
+ *  built-in AI topic's seats only; a pack topic's seats fall back to their pack persona (t/3130#3's pattern). A
+ *  topic whose personas failed to bind throws on every read (topic/personas.ts by design): record it and show no
+ *  description — the dialog keeps its rows instead of crashing or borrowing another topic's text. */
+function seatPersonality(topic: TopicContext, id: Exclude<SpeakerId, 'user'>): string | undefined {
+  const fromSeatInfo = seatInfoFor(topic)[id]?.personality;
+  if (fromSeatInfo) return fromSeatInfo;
+  try {
+    return topicPersona(id).soul.personality;
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'new-chat-dialog', level: 'warn', message: `Seat "${id}" of topic "${topic.id}" has no readable persona; its New Chat description is empty`, error: { name: (err as Error).name ?? 'Error', message: String(err) } });
+    return undefined;
+  }
+}
 
 export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic, initialCamp }: NewChatDialogProps) {
   const { dialogRef, titleId } = useDialog({ onCancel: onClose });
@@ -151,11 +168,11 @@ export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic, i
         <div className="new-chat-povers">
           {seats.map((seat, i) => {
             // t/3129: the open topic's seats, not the deprecated AI-three table — a non-AI topic lists
-            // its own camps and never the AI values. Personality comes from the seat's soul doc via
-            // seatInfoFor (empty for a pack camp with no persona doc); the About chip only renders where
-            // a perspective profile exists to back it (t/2757 makes PerspectiveCard topic-aware).
+            // its own camps and never the AI values. The description comes from seatPersonality (t/3158):
+            // the topic's seat info where it has one, else the pack persona's personality. The About chip only
+            // renders where a perspective profile exists to back it (t/2757 makes PerspectiveCard topic-aware).
             const id = seat.key;
-            const personality = seatInfoFor(topicContext)[id]?.personality;
+            const personality = seatPersonality(topicContext, id);
             const camp = speakerCamp(id);
             return (
               <div key={id} className="new-chat-pover-row">

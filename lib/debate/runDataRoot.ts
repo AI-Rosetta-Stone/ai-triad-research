@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ActionableError } from './errors.js';
-import { resolveDataRoot, resolveRepoRoot, loadConflicts } from './taxonomyLoader.js';
+import { resolveDataRoot, resolveRepoRoot, resolveSourcesDir, loadConflicts, loadConflictsFile, loadVocabulary, loadVocabularyDir, loadSituationStatements } from './taxonomyLoader.js';
+import { loadGreatestHitsFile } from './corpusCoverage.js';
 import { loadRegistry } from './cruxRegistry.js';
 import { appendCalibrationLog } from './calibrationLogger.js';
 import { isBuiltinTopic } from './seatInfo.js';
@@ -60,9 +61,41 @@ export function runCruxRegistry(root: string | undefined): ReturnType<typeof loa
   return root === undefined ? { version: 1, entries: [], last_updated: new Date().toISOString() } : loadRegistry(root);
 }
 
-/** The AI topic's conflicts never go into another topic's calibration row. */
-export function runConflicts(topic: Pick<TopicContext, 'id'>): ReturnType<typeof loadConflicts> {
-  return isBuiltinTopic(topic) ? loadConflicts(engineRepoRoot()) : [];
+// ── Reads (t/3138): another topic reads its own pack. A file the pack does not have turns that feature off; it never falls back to the AI file. ──
+
+type RunTopic = Pick<TopicContext, 'id' | 'packRoot'>;
+
+/** One WARN per thing another topic's pack does not have. */
+export function warnNotInPack(topic: Pick<TopicContext, 'id'>, what: string, where: string, debateId?: string): void {
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'run-data-root', level: 'warn', debate_id: debateId, message: `Topic "${topic.id}" has no ${what} (${where}): the debate runs without it` });
+}
+
+/** A path under another topic's pack, or undefined (with a WARN) when the pack does not have it. */
+export function packFile(topic: RunTopic, packOnStorage: boolean | undefined, what: string, ...parts: string[]): string | undefined {
+  const root = engineRunDataRoot(topic, packOnStorage);
+  if (root === undefined) return undefined;
+  const file = path.join(root, ...parts);
+  if (fs.existsSync(file)) return file;
+  warnNotInPack(topic, what, file);
+  return undefined;
+}
+
+export function runConflicts(topic: RunTopic, packOnStorage: boolean | undefined, repoRoot: () => string = engineRepoRoot): ReturnType<typeof loadConflicts> {
+  if (isBuiltinTopic(topic)) return loadConflicts(repoRoot());
+  const file = packFile(topic, packOnStorage, 'conflicts', 'conflicts', 'conflicts.json');
+  return file === undefined ? [] : loadConflictsFile(file);
+}
+
+export function runVocabulary(topic: RunTopic, repoRoot: () => string, packOnStorage?: boolean): ReturnType<typeof loadVocabulary> {
+  if (isBuiltinTopic(topic)) return loadVocabulary(repoRoot());
+  const dir = packFile(topic, packOnStorage, 'dictionary', 'dictionary');
+  return dir === undefined ? { standardized: [], colloquial: [] } : loadVocabularyDir(dir);
+}
+
+/** `packRoot` is optional here for a caller typed as a camp slice; the engine's slice is its TopicContext. */
+export function runSourcesDir(topic: Pick<TopicContext, 'id'> & { packRoot?: string }, repoRoot: () => string = engineRepoRoot, packOnStorage?: boolean): string | null {
+  if (isBuiltinTopic(topic)) return resolveSourcesDir(repoRoot());
+  return packFile(topic as RunTopic, packOnStorage, 'sources folder', 'sources') ?? null;
 }
 
 /** Append the run's calibration row under the host's root, else the run's own. False when there is nowhere to write. */
@@ -78,4 +111,32 @@ export function appendRunCalibration(
 /** The tuning write-back lands in this repo's own config, so only the AI topic's log may tune it. */
 export function tuneFromRun(topic: Pick<TopicContext, 'id'>, root: string | undefined, tune: (root: string) => void): void {
   if (root !== undefined && isBuiltinTopic(topic)) tune(root);
+}
+
+/** The greatest-hits list to exclude. The AI topic asked for it and has none: an error, as before. Another pack without one: nothing to exclude. */
+export function runGreatestHits(topic: RunTopic, packOnStorage: boolean | undefined, knownNodeIds: Set<string>, debateId?: string): Set<string> | undefined {
+  const root = engineRunDataRoot(topic, packOnStorage);
+  const set = root === undefined ? null : loadGreatestHitsFile(root, knownNodeIds);
+  if (set) return set;
+  if (!isBuiltinTopic(topic)) {
+    warnNotInPack(topic, 'greatest-hits list', 'calibration/greatest-hits.json', debateId);
+    return undefined;
+  }
+  throw new ActionableError({
+    goal: 'Apply greatest-hits node exclusion for debate setup',
+    problem: 'excludeGreatestHits is enabled but calibration/greatest-hits.json is missing',
+    location: 'getRelevantTaxonomyContext',
+    nextSteps: [
+      'Generate the file: call generateGreatestHitsFile(dataRoot) from corpusCoverage.ts',
+      `Expected at: ${path.join(root!, 'calibration', 'greatest-hits.json')}`,
+      'Or set excludeGreatestHits: false in the debate config to disable',
+    ],
+  });
+}
+
+export function runSituationStatements(topic: RunTopic, packOnStorage?: boolean, debateId?: string): ReturnType<typeof loadSituationStatements> {
+  const root = engineRunDataRoot(topic, packOnStorage);
+  const statements = root === undefined ? null : loadSituationStatements(root);
+  if (!statements && !isBuiltinTopic(topic)) warnNotInPack(topic, 'situation statements', root ?? 'no data folder', debateId);
+  return statements;
 }

@@ -6,7 +6,6 @@ import { POV_KEYS } from '@lib/debate/types';
 import { api } from '@bridge';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
-import { useFeatureFlagStore } from '../../hooks/useFeatureFlags';
 import { QbafClaimBadge } from '../taxonomy/QbafOverlay';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { triggerPovNodeRegeneration } from '../../utils/regeneratePlainDescription';
@@ -30,7 +29,7 @@ import {
   fileCandidates, needsGenerationFor, nodeLabelFor, nothingToHarvest,
 } from './harvestCandidates';
 import { useHarvestGeneration } from './useHarvestGeneration';
-import { HarvestActions, HarvestFrame, HarvestResult } from './HarvestDialogParts';
+import { HarvestActions, HarvestFrame, HarvestGroupHeading, HarvestResult, useRangeToggle } from './HarvestDialogParts';
 import { CampOptions } from './campOptions';
 import { useTopic } from '../../topic/TopicProvider';
 import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
@@ -252,47 +251,44 @@ interface ConflictSectionProps {
   setConflicts: React.Dispatch<React.SetStateAction<HarvestConflictItem[]>>;
 }
 function ConflictSection({ conflicts, setConflicts }: ConflictSectionProps) {
+  const toggle = useRangeToggle(setConflicts);
   if (conflicts.length === 0) return null;
-  const toggleConflict = (id: string) =>
-    setConflicts(prev => prev.map(c => c.id === id ? { ...c, checked: !c.checked } : c));
   return (
     <div className="harvest-section">
-      <h3>Conflicts ({conflicts.filter(c => c.checked).length}/{conflicts.length})</h3>
-      {conflicts.map(item => (
+      <HarvestGroupHeading title="Conflicts" items={conflicts} setItems={setConflicts} />
+      {conflicts.map((item, i) => (
         <div key={item.id} className={`harvest-item ${item.checked ? 'harvest-item-checked' : ''}`}>
           <label className="harvest-item-header">
-            <input type="checkbox" checked={item.checked} onChange={() => toggleConflict(item.id)} />
+            <input type="checkbox" checked={item.checked} onChange={e => toggle(i, e)} />
             <span className="harvest-item-title">{item.point}</span>
             {item.bdiLayer && <span className="harvest-badge">{item.bdiLayer}</span>}
             {item.resolvability && <span className="harvest-badge harvest-badge-muted">{item.resolvability.replace(/_/g, ' ')}</span>}
           </label>
-          {item.checked && (
-            <div className="harvest-item-body">
-              {item.positions.map((p, i) => (
-                <div key={i} className="harvest-position">
-                  <strong>{p.pover}:</strong> {p.stance}
-                </div>
-              ))}
-              {item.generatedLabel && (
-                <div className="harvest-generated">
-                  <label>Label: <input
-                    value={item.generatedLabel}
-                    onChange={e => setConflicts(prev => prev.map(c => c.id === item.id ? { ...c, generatedLabel: e.target.value } : c))}
-                  /></label>
-                  <label>Description: <textarea
-                    value={item.generatedDescription || ''}
-                    onChange={e => setConflicts(prev => prev.map(c => c.id === item.id ? { ...c, generatedDescription: e.target.value } : c))}
-                    rows={5}
-                  /></label>
-                </div>
-              )}
-              {item.warnings.length > 0 && (
-                <div className="harvest-warnings">
-                  {item.warnings.map((w, i) => <div key={i} className="harvest-warning">{w}</div>)}
-                </div>
-              )}
-            </div>
-          )}
+          <div className="harvest-item-body">
+            {item.positions.map((p, i) => (
+              <div key={i} className="harvest-position">
+                <strong>{p.pover}:</strong> {p.stance}
+              </div>
+            ))}
+            {item.generatedLabel && (
+              <div className="harvest-generated">
+                <label>Label: <input
+                  value={item.generatedLabel}
+                  onChange={e => setConflicts(prev => prev.map(c => c.id === item.id ? { ...c, generatedLabel: e.target.value } : c))}
+                /></label>
+                <label>Description: <textarea
+                  value={item.generatedDescription || ''}
+                  onChange={e => setConflicts(prev => prev.map(c => c.id === item.id ? { ...c, generatedDescription: e.target.value } : c))}
+                  rows={5}
+                /></label>
+              </div>
+            )}
+            {item.warnings.length > 0 && (
+              <div className="harvest-warnings">
+                {item.warnings.map((w, i) => <div key={i} className="harvest-warning">{w}</div>)}
+              </div>
+            )}
+          </div>
         </div>
       ))}
     </div>
@@ -304,47 +300,44 @@ interface SteelmanSectionProps {
   setSteelmans: React.Dispatch<React.SetStateAction<HarvestSteelmanItem[]>>;
 }
 function SteelmanSection({ steelmans, setSteelmans }: SteelmanSectionProps) {
+  const toggle = useRangeToggle(setSteelmans);
   if (steelmans.length === 0) return null;
-  const toggleSteelman = (id: string) =>
-    setSteelmans(prev => prev.map(s => s.id === id ? { ...s, checked: !s.checked } : s));
   return (
     <div className="harvest-section">
-      <h3>Steelman Refinements ({steelmans.filter(s => s.checked).length}/{steelmans.length})</h3>
-      {steelmans.map(item => (
+      <HarvestGroupHeading title="Steelman Refinements" items={steelmans} setItems={setSteelmans} />
+      {steelmans.map((item, i) => (
         <div key={item.id} className={`harvest-item ${item.checked ? 'harvest-item-checked' : ''}`}>
           <label className="harvest-item-header">
-            <input type="checkbox" checked={item.checked} onChange={() => toggleSteelman(item.id)} />
+            <input type="checkbox" checked={item.checked} onChange={e => toggle(i, e)} />
             <span className="harvest-item-title">{item.targetNodeLabel}</span>
             <span className="harvest-badge">from {item.attackerPov}</span>
           </label>
-          {item.checked && (
-            <div className="harvest-item-body">
-              {item.currentSteelman && (
-                <div className="harvest-steelman-current">
-                  <strong>Current:</strong> {item.currentSteelman}
-                </div>
-              )}
-              {item.proposedSteelman ? (
-                <div className="harvest-steelman-proposed">
-                  <strong>Proposed:</strong>
-                  <textarea
-                    value={item.proposedSteelman}
-                    onChange={e => setSteelmans(prev => prev.map(s => s.id === item.id ? { ...s, proposedSteelman: e.target.value } : s))}
-                    rows={2}
-                  />
-                </div>
-              ) : (
-                <div className="harvest-steelman-source">
-                  <strong>Source:</strong> {item.sourceExcerpt}
-                </div>
-              )}
-              {item.warnings.length > 0 && (
-                <div className="harvest-warnings">
-                  {item.warnings.map((w, i) => <div key={i} className="harvest-warning">{w}</div>)}
-                </div>
-              )}
-            </div>
-          )}
+          <div className="harvest-item-body">
+            {item.currentSteelman && (
+              <div className="harvest-steelman-current">
+                <strong>Current:</strong> {item.currentSteelman}
+              </div>
+            )}
+            {item.proposedSteelman ? (
+              <div className="harvest-steelman-proposed">
+                <strong>Proposed:</strong>
+                <textarea
+                  value={item.proposedSteelman}
+                  onChange={e => setSteelmans(prev => prev.map(s => s.id === item.id ? { ...s, proposedSteelman: e.target.value } : s))}
+                  rows={2}
+                />
+              </div>
+            ) : (
+              <div className="harvest-steelman-source">
+                <strong>Source:</strong> {item.sourceExcerpt}
+              </div>
+            )}
+            {item.warnings.length > 0 && (
+              <div className="harvest-warnings">
+                {item.warnings.map((w, i) => <div key={i} className="harvest-warning">{w}</div>)}
+              </div>
+            )}
+          </div>
         </div>
       ))}
     </div>
@@ -357,33 +350,30 @@ interface VerdictSectionProps {
   activeDebate: { transcript: { type: string; metadata?: Record<string, unknown> }[] } | null;
 }
 function VerdictSection({ verdicts, setVerdicts, activeDebate }: VerdictSectionProps) {
+  const toggle = useRangeToggle(setVerdicts);
   if (verdicts.length === 0) return null;
-  const toggleVerdict = (id: string) =>
-    setVerdicts(prev => prev.map(v => v.id === id ? { ...v, checked: !v.checked } : v));
   return (
     <div className="harvest-section">
-      <h3>Preference Verdicts ({verdicts.filter(v => v.checked).length}/{verdicts.length})</h3>
-      {verdicts.map(item => (
+      <HarvestGroupHeading title="Preference Verdicts" items={verdicts} setItems={setVerdicts} />
+      {verdicts.map((item, i) => (
         <div key={item.id} className={`harvest-item ${item.checked ? 'harvest-item-checked' : ''}`}>
           <label className="harvest-item-header">
-            <input type="checkbox" checked={item.checked} onChange={() => toggleVerdict(item.id)} />
+            <input type="checkbox" checked={item.checked} onChange={e => toggle(i, e)} />
             <span className="harvest-item-title">{item.conflict}</span>
             <span className="harvest-badge">{item.criterion?.replace(/_/g, ' ')}</span>
           </label>
-          {item.checked && (
-            <div className="harvest-item-body">
-              <div><strong>Prevails:</strong> {resolveVerdictPrevails(item.prevails, activeDebate)}</div>
-              <div><strong>Rationale:</strong> {item.rationale}</div>
-              {item.whatWouldChange && (
-                <div><strong>Would change if:</strong> {item.whatWouldChange}</div>
-              )}
-              {item.warnings.length > 0 && (
-                <div className="harvest-warnings">
-                  {item.warnings.map((w, i) => <div key={i} className="harvest-warning">{w}</div>)}
-                </div>
-              )}
-            </div>
-          )}
+          <div className="harvest-item-body">
+            <div><strong>Prevails:</strong> {resolveVerdictPrevails(item.prevails, activeDebate)}</div>
+            <div><strong>Rationale:</strong> {item.rationale}</div>
+            {item.whatWouldChange && (
+              <div><strong>Would change if:</strong> {item.whatWouldChange}</div>
+            )}
+            {item.warnings.length > 0 && (
+              <div className="harvest-warnings">
+                {item.warnings.map((w, i) => <div key={i} className="harvest-warning">{w}</div>)}
+              </div>
+            )}
+          </div>
         </div>
       ))}
     </div>
@@ -395,55 +385,52 @@ interface ConceptSectionProps {
   setConcepts: React.Dispatch<React.SetStateAction<HarvestConceptItem[]>>;
 }
 function ConceptSection({ concepts, setConcepts }: ConceptSectionProps) {
+  const toggle = useRangeToggle(setConcepts);
   if (concepts.length === 0) return null;
-  const toggleConcept = (id: string) =>
-    setConcepts(prev => prev.map(c => c.id === id ? { ...c, checked: !c.checked } : c));
   return (
     <div className="harvest-section">
-      <h3>New Concepts ({concepts.filter(c => c.checked).length}/{concepts.length})</h3>
-      {concepts.map(item => (
+      <HarvestGroupHeading title="New Concepts" items={concepts} setItems={setConcepts} />
+      {concepts.map((item, i) => (
         <div key={item.id} className={`harvest-item ${item.checked ? 'harvest-item-checked' : ''}`}>
           <label className="harvest-item-header">
-            <input type="checkbox" checked={item.checked} onChange={() => toggleConcept(item.id)} />
+            <input type="checkbox" checked={item.checked} onChange={e => toggle(i, e)} />
             <span className="harvest-item-title">{item.text.slice(0, 100)}{item.text.length > 100 ? '...' : ''}</span>
             <span className="harvest-badge">{item.speaker}</span>
           </label>
-          {item.checked && (
-            <div className="harvest-item-body">
-              {item.suggestedLabel ? (
-                <div className="harvest-generated">
-                  <label>Label: <input
-                    value={item.suggestedLabel}
-                    onChange={e => setConcepts(prev => prev.map(c => c.id === item.id ? { ...c, suggestedLabel: e.target.value } : c))}
-                  /></label>
-                  <label>Perspective:
-                    <select value={item.suggestedPov} onChange={e => setConcepts(prev => prev.map(c => c.id === item.id ? { ...c, suggestedPov: e.target.value } : c))}>
-                      <CampOptions withSituations />
-                    </select>
-                  </label>
-                  <label>Category:
-                    <select value={item.suggestedCategory} onChange={e => setConcepts(prev => prev.map(c => c.id === item.id ? { ...c, suggestedCategory: e.target.value } : c))}>
-                      <option value="Desires">Desires</option>
-                      <option value="Beliefs">Beliefs</option>
-                      <option value="Intentions">Intentions</option>
-                    </select>
-                  </label>
-                  <label>Description: <textarea
-                    value={item.suggestedDescription}
-                    onChange={e => setConcepts(prev => prev.map(c => c.id === item.id ? { ...c, suggestedDescription: e.target.value } : c))}
-                    rows={3}
-                  /></label>
-                </div>
-              ) : (
-                <div className="harvest-steelman-source"><strong>Source claim:</strong> {item.text}</div>
-              )}
-              {item.warnings.length > 0 && (
-                <div className="harvest-warnings">
-                  {item.warnings.map((w, i) => <div key={i} className="harvest-warning">{w}</div>)}
-                </div>
-              )}
-            </div>
-          )}
+          <div className="harvest-item-body">
+            {item.suggestedLabel ? (
+              <div className="harvest-generated">
+                <label>Label: <input
+                  value={item.suggestedLabel}
+                  onChange={e => setConcepts(prev => prev.map(c => c.id === item.id ? { ...c, suggestedLabel: e.target.value } : c))}
+                /></label>
+                <label>Perspective:
+                  <select value={item.suggestedPov} onChange={e => setConcepts(prev => prev.map(c => c.id === item.id ? { ...c, suggestedPov: e.target.value } : c))}>
+                    <CampOptions withSituations />
+                  </select>
+                </label>
+                <label>Category:
+                  <select value={item.suggestedCategory} onChange={e => setConcepts(prev => prev.map(c => c.id === item.id ? { ...c, suggestedCategory: e.target.value } : c))}>
+                    <option value="Desires">Desires</option>
+                    <option value="Beliefs">Beliefs</option>
+                    <option value="Intentions">Intentions</option>
+                  </select>
+                </label>
+                <label>Description: <textarea
+                  value={item.suggestedDescription}
+                  onChange={e => setConcepts(prev => prev.map(c => c.id === item.id ? { ...c, suggestedDescription: e.target.value } : c))}
+                  rows={3}
+                /></label>
+              </div>
+            ) : (
+              <div className="harvest-steelman-source"><strong>Source claim:</strong> {item.text}</div>
+            )}
+            {item.warnings.length > 0 && (
+              <div className="harvest-warnings">
+                {item.warnings.map((w, i) => <div key={i} className="harvest-warning">{w}</div>)}
+              </div>
+            )}
+          </div>
         </div>
       ))}
     </div>
@@ -455,39 +442,38 @@ interface ProposalSectionProps {
   setProposals: React.Dispatch<React.SetStateAction<TaxonomyProposal[]>>;
 }
 function ProposalSection({ proposals, setProposals }: ProposalSectionProps) {
+  const toggle = useRangeToggle(setProposals);
   if (proposals.length === 0) return null;
   return (
     <div className="harvest-section">
-      <h3>New Node Proposals ({proposals.filter(p => p.checked).length}/{proposals.length})</h3>
+      <HarvestGroupHeading title="New Node Proposals" items={proposals} setItems={setProposals} selectAll={false} />
       {proposals.map((item, i) => (
         <div key={item.id} className={`harvest-item ${item.checked ? 'harvest-item-checked' : ''}`}>
           <label className="harvest-item-header">
-            <input type="checkbox" checked={item.checked} onChange={() => setProposals(prev => prev.map((p, j) => j === i ? { ...p, checked: !p.checked } : p))} />
+            <input type="checkbox" checked={item.checked} onChange={e => toggle(i, e)} />
             <span className="harvest-item-title">{item.label || '(untitled)'}</span>
             <span className="harvest-badge">{item.pov}</span>
             <span className="harvest-badge">{item.category}</span>
           </label>
-          {item.checked && (
-            <div className="harvest-item-body">
-              <div className="harvest-proposal-desc">{item.description}</div>
-              <div className="harvest-proposal-rationale"><strong>Rationale:</strong> {item.rationale}</div>
-              {item.sourceClaims.length > 0 && (
-                <div className="harvest-proposal-claims">Source claims: {item.sourceClaims.join(', ')}</div>
-              )}
-              <div className="harvest-proposal-edit">
-                <label>Label: <input value={item.label} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, label: e.target.value } : p))} /></label>
-                <label>Description: <textarea value={item.description} rows={3} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, description: e.target.value } : p))} /></label>
-                <label>Perspective: <select value={item.pov} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, pov: e.target.value } : p))}>
-                  <CampOptions withSituations />
-                </select></label>
-                <label>Category: <select value={item.category} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, category: e.target.value } : p))}>
-                  <option value="Beliefs">Beliefs</option>
-                  <option value="Desires">Desires</option>
-                  <option value="Intentions">Intentions</option>
-                </select></label>
-              </div>
+          <div className="harvest-item-body">
+            <div className="harvest-proposal-desc">{item.description}</div>
+            <div className="harvest-proposal-rationale"><strong>Rationale:</strong> {item.rationale}</div>
+            {item.sourceClaims.length > 0 && (
+              <div className="harvest-proposal-claims">Source claims: {item.sourceClaims.join(', ')}</div>
+            )}
+            <div className="harvest-proposal-edit">
+              <label>Label: <input value={item.label} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, label: e.target.value } : p))} /></label>
+              <label>Description: <textarea value={item.description} rows={3} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, description: e.target.value } : p))} /></label>
+              <label>Perspective: <select value={item.pov} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, pov: e.target.value } : p))}>
+                <CampOptions withSituations />
+              </select></label>
+              <label>Category: <select value={item.category} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, category: e.target.value } : p))}>
+                <option value="Beliefs">Beliefs</option>
+                <option value="Desires">Desires</option>
+                <option value="Intentions">Intentions</option>
+              </select></label>
             </div>
-          )}
+          </div>
         </div>
       ))}
     </div>
@@ -499,27 +485,26 @@ interface ModificationSectionProps {
   setModifications: React.Dispatch<React.SetStateAction<TaxonomyModification[]>>;
 }
 function ModificationSection({ modifications, setModifications }: ModificationSectionProps) {
+  const toggle = useRangeToggle(setModifications);
   if (modifications.length === 0) return null;
   return (
     <div className="harvest-section">
-      <h3>Node Modifications ({modifications.filter(m => m.checked).length}/{modifications.length})</h3>
+      <HarvestGroupHeading title="Node Modifications" items={modifications} setItems={setModifications} />
       {modifications.map((item, i) => (
         <div key={item.id} className={`harvest-item ${item.checked ? 'harvest-item-checked' : ''}`}>
           <label className="harvest-item-header">
-            <input type="checkbox" checked={item.checked} onChange={() => setModifications(prev => prev.map((m, j) => j === i ? { ...m, checked: !m.checked } : m))} />
+            <input type="checkbox" checked={item.checked} onChange={e => toggle(i, e)} />
             <span className="harvest-item-title">{item.nodeLabel}</span>
             <span className="harvest-badge">{item.modificationType.replace(/_/g, ' ')}</span>
           </label>
-          {item.checked && (
-            <div className="harvest-item-body">
-              <div><strong>Node:</strong> <code>{item.nodeId}</code></div>
-              <div><strong>Suggested change:</strong> {item.suggestedChange}</div>
-              <div><strong>Rationale:</strong> {item.rationale}</div>
-              {item.sourceClaims.length > 0 && (
-                <div className="harvest-proposal-claims">Source claims: {item.sourceClaims.join(', ')}</div>
-              )}
-            </div>
-          )}
+          <div className="harvest-item-body">
+            <div><strong>Node:</strong> <code>{item.nodeId}</code></div>
+            <div><strong>Suggested change:</strong> {item.suggestedChange}</div>
+            <div><strong>Rationale:</strong> {item.rationale}</div>
+            {item.sourceClaims.length > 0 && (
+              <div className="harvest-proposal-claims">Source claims: {item.sourceClaims.join(', ')}</div>
+            )}
+          </div>
         </div>
       ))}
     </div>
@@ -531,43 +516,42 @@ interface ConcessionSectionProps {
   setConcessionUpdates: React.Dispatch<React.SetStateAction<ConcessionUpdate[]>>;
 }
 function ConcessionSection({ concessionUpdates, setConcessionUpdates }: ConcessionSectionProps) {
+  const toggle = useRangeToggle(setConcessionUpdates);
   if (concessionUpdates.length === 0) return null;
   return (
     <div className="harvest-section">
-      <h3>Concession-Driven Updates ({concessionUpdates.filter(c => c.checked).length}/{concessionUpdates.length})</h3>
+      <HarvestGroupHeading title="Concession-Driven Updates" items={concessionUpdates} setItems={setConcessionUpdates} selectAll={false} />
       {concessionUpdates.map((item, i) => (
         <div key={item.id} className={`harvest-item ${item.checked ? 'harvest-item-checked' : ''}`}>
           <label className="harvest-item-header">
-            <input type="checkbox" checked={item.checked} onChange={() => setConcessionUpdates(prev => prev.map((c, j) => j === i ? { ...c, checked: !c.checked } : c))} />
+            <input type="checkbox" checked={item.checked} onChange={e => toggle(i, e)} />
             <span className="harvest-item-title">{item.nodeLabel}</span>
             <span className={`harvest-badge harvest-badge-${item.updateType}`}>{item.updateType}</span>
             <span className="harvest-badge">{item.bdiLayer}</span>
           </label>
-          {item.checked && (
-            <div className="harvest-item-body">
-              <div className="harvest-concession-node">
-                <code>{item.nodeId}</code>: {item.nodeDescription.slice(0, 150)}{item.nodeDescription.length > 150 ? '...' : ''}
-              </div>
-              <div className="harvest-concession-score">
-                Weighted score: {item.weightedScore.toFixed(1)} / {CONCESSION_THRESHOLD} across {item.distinctDebates} debate{item.distinctDebates !== 1 ? 's' : ''}
-              </div>
-              <div className="harvest-concession-evidence">
-                <strong>Concession evidence:</strong>
-                {item.concessions.map((c, ci) => (
-                  <div key={ci} className="harvest-concession-entry">
-                    <span className={`harvest-concession-type harvest-concession-type-${c.type}`}>{c.type}</span>
-                    <span className="harvest-concession-speaker">{c.speaker} → {c.concededTo}</span>
-                    <span className="harvest-concession-text">"{c.text.slice(0, 120)}{c.text.length > 120 ? '...' : ''}"</span>
-                  </div>
-                ))}
-              </div>
-              {item.updateType === 'retire' && (
-                <div className="harvest-concession-warning">
-                  Retiring this node will archive it. References from summaries, conflicts, and edges will be preserved but marked as referencing a retired node.
-                </div>
-              )}
+          <div className="harvest-item-body">
+            <div className="harvest-concession-node">
+              <code>{item.nodeId}</code>: {item.nodeDescription.slice(0, 150)}{item.nodeDescription.length > 150 ? '...' : ''}
             </div>
-          )}
+            <div className="harvest-concession-score">
+              Weighted score: {item.weightedScore.toFixed(1)} / {CONCESSION_THRESHOLD} across {item.distinctDebates} debate{item.distinctDebates !== 1 ? 's' : ''}
+            </div>
+            <div className="harvest-concession-evidence">
+              <strong>Concession evidence:</strong>
+              {item.concessions.map((c, ci) => (
+                <div key={ci} className="harvest-concession-entry">
+                  <span className={`harvest-concession-type harvest-concession-type-${c.type}`}>{c.type}</span>
+                  <span className="harvest-concession-speaker">{c.speaker} → {c.concededTo}</span>
+                  <span className="harvest-concession-text">"{c.text.slice(0, 120)}{c.text.length > 120 ? '...' : ''}"</span>
+                </div>
+              ))}
+            </div>
+            {item.updateType === 'retire' && (
+              <div className="harvest-concession-warning">
+                Retiring this node will archive it. References from summaries, conflicts, and edges will be preserved but marked as referencing a retired node.
+              </div>
+            )}
+          </div>
         </div>
       ))}
     </div>
@@ -622,9 +606,7 @@ export function HarvestDialog({ onClose, fileData }: HarvestDialogProps) {
     }
     if (!activeDebate) return;
 
-    // Q-15: Pre-uncheck low-strength items when QBAF is enabled
-    const qbafEnabled = useFeatureFlagStore.getState().flags['release-qbaf-analysis'] ?? false;
-    const c = debateCandidates(activeDebate, taxState, getNodeLabel, allNodeIds, qbafEnabled, topic);
+    const c = debateCandidates(activeDebate, taxState, getNodeLabel, allNodeIds, topic);
     setConflicts(c.conflicts);
     setSteelmans(c.steelmans);
     setVerdicts(c.verdicts);
@@ -688,6 +670,7 @@ export function HarvestDialog({ onClose, fileData }: HarvestDialogProps) {
   };
 
   const checkedCount = checkedItemCount({ conflicts, steelmans, verdicts, concepts, modifications });
+  const totalCount = [conflicts, steelmans, verdicts, concepts, modifications].reduce((n, list) => n + list.length, 0);
   const needsGeneration = needsGenerationFor(conflicts, steelmans, concepts);
 
   if (!activeDebate && !fileData) return null;
@@ -714,7 +697,7 @@ export function HarvestDialog({ onClose, fileData }: HarvestDialogProps) {
 
           <HarvestActions
             needsGeneration={needsGeneration} generating={generating} applying={applying}
-            checkedCount={checkedCount} onClose={onClose} onGenerate={generateAll} onApply={handleApply}
+            checkedCount={checkedCount} totalCount={totalCount} onClose={onClose} onGenerate={generateAll} onApply={handleApply}
           />
         </>
       )}

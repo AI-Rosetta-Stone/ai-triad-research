@@ -22,23 +22,24 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 
 type Json = Record<string, unknown>;
 
-/** The code's copy of each pack file. `slots` undefined: PowerShell could not be run, so `campBlock` is not compared. */
+/** The code's copy of each pack file. `partial`: PowerShell could not be run, so only the slots this repository holds in TypeScript are compared. */
 interface CodeCopy {
   personas: Record<string, Json>;
   wording: Json;
   intro: Json;
+  partial: boolean;
 }
 
 const readJson = (file: string): Json => JSON.parse(fs.readFileSync(file, 'utf8')) as Json;
 
-/** `campBlock` lives in the PowerShell fallback only. */
-function campBlockFallback(): Json | undefined {
+/** Every slot of the PowerShell AI fallback: some live only there (`campBlock`, and t/3142's). */
+function powerShellFallback(): Json | undefined {
   const script = path.join(REPO, 'scripts', 'AITriad', 'Private', 'AIWordingFallback.ps1').replaceAll("'", "''");
-  const command = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; . '${script}'; (Get-AIWordingFallback -EndOfLine "\`n").campBlock | ConvertTo-Json -Compress`;
+  const command = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; . '${script}'; Get-AIWordingFallback -EndOfLine "\`n" | ConvertTo-Json -Compress -Depth 10`;
   try {
     return JSON.parse(execFileSync('pwsh', ['-NoProfile', '-Command', command], { encoding: 'utf8', windowsHide: true })) as Json;
   } catch (err) {
-    console.warn(`WARN two copies: campBlock is not compared; pwsh could not read AIWordingFallback.ps1 (${String(err).slice(0, 200)})`);
+    console.warn(`WARN two copies: slots that only the PowerShell fallback holds are not compared; pwsh could not read AIWordingFallback.ps1 (${String(err).slice(0, 200)})`);
     return undefined;
   }
 }
@@ -52,13 +53,14 @@ function codeCopy(): CodeCopy {
       personas[file] = rest;
     }
   }
-  const campBlock = campBlockFallback();
+  const fallback = powerShellFallback();
   // The chat page's ask line is a literal in its component.
   const chat = fs.readFileSync(path.join(REPO, 'taxonomy-editor', 'src', 'renderer', 'components', 'chat', 'ChatGettingStarted.tsx'), 'utf8');
   const askLine = /heading="(Ask anything about AI[^"]*)"/.exec(chat)?.[1];
   return {
     personas,
-    wording: { wordingFormat: 1, slots: { ...(campBlock ? { campBlock } : {}), campWorldview: BUILTIN_AI_CAMP_WORLDVIEW, domainShortName: BUILTIN_AI_DOMAIN_SHORT_NAME } },
+    partial: fallback === undefined,
+    wording: { wordingFormat: 1, slots: { ...fallback, campWorldview: BUILTIN_AI_CAMP_WORLDVIEW, domainShortName: BUILTIN_AI_DOMAIN_SHORT_NAME } },
     intro: { introFormat: 1, ...builtinAiIntroFields(), ...(askLine === undefined ? {} : { askLine }) },
   };
 }
@@ -81,11 +83,11 @@ function compareCopies(root: string, code: CodeCopy): string[] {
   const topic = fs.existsSync(manifestFile) ? (readJson(manifestFile).topic as Json | undefined) : undefined;
   const wordingPath = (topic?.framing as Json | undefined)?.examples;
   const introPath = topic?.intro;
-  // `campBlock` missing from the code side means it could not be read, so the pack's is not reported as extra.
+  // Without the PowerShell side, a pack slot with no TypeScript copy is not reported as extra: it could not be compared.
   const comparable = (pack: Json): Json => {
-    if (!isObject(pack.slots) || 'campBlock' in (code.wording.slots as Json)) return pack;
-    const { campBlock: _campBlock, ...slots } = pack.slots;
-    return { ...pack, slots };
+    if (!code.partial || !isObject(pack.slots)) return pack;
+    const known = code.wording.slots as Json;
+    return { ...pack, slots: Object.fromEntries(Object.entries(pack.slots).filter(([id]) => id in known)) };
   };
   const files: [string, string | undefined, Json, (pack: Json) => Json][] = [
     ...Object.entries(code.personas).map(([file, copy]): [string, string, Json, (p: Json) => Json] => [file, file, copy, (p) => p]),

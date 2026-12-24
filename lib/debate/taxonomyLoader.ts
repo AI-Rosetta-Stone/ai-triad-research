@@ -592,7 +592,10 @@ export function loadTopicTaxonomy(repoRoot: string): { taxonomy: TopicTaxonomy; 
 export function loadConflicts(repoRoot: string): ConflictFile[] {
   const dataRoot = resolveDataRoot(repoRoot);
   const config = loadConfig(repoRoot);
-  const conflictsPath = path.join(dataRoot, config.conflicts_dir, 'conflicts.json');
+  return loadConflictsFile(path.join(dataRoot, config.conflicts_dir, 'conflicts.json'));
+}
+
+export function loadConflictsFile(conflictsPath: string): ConflictFile[] {
   const raw = loadJsonSafe<{ conflicts?: ConflictFile[] } | null>(conflictsPath, null);
   if (!raw || !Array.isArray(raw.conflicts)) return [];
   return raw.conflicts;
@@ -602,7 +605,10 @@ export function loadConflicts(repoRoot: string): ConflictFile[] {
 
 export function loadVocabulary(repoRoot: string): { standardized: unknown[]; colloquial: unknown[] } {
   const dataRoot = resolveDataRoot(repoRoot);
-  const dictDir = path.join(dataRoot, 'dictionary');
+  return loadVocabularyDir(path.join(dataRoot, 'dictionary'));
+}
+
+export function loadVocabularyDir(dictDir: string): { standardized: unknown[]; colloquial: unknown[] } {
   const stdDir = path.join(dictDir, 'standardized');
   const colDir = path.join(dictDir, 'colloquial');
 

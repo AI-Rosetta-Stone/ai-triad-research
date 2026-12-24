@@ -25,6 +25,8 @@ import { getGlobalRecorder } from '../flight-recorder/index.js';
 import type { ModelRegistry } from '../ai-client/registry.js';
 import type { AIAdapter } from './aiAdapter.js';
 import type { CampSlice } from './campSlice.js';
+import { inquiryCampSet } from '../inquiry/topicSchemas.js';
+import { isBuiltinTopic } from './seatInfo.js';
 import type { DebateSession } from './types/session.js';
 import { debaterTurns, scoreTurns, relevanceResult, fieldCentroid, residualScores } from './inquiryRelevance.js';
 import type { DebateConfig } from './debateEngine/internals.js';
@@ -220,19 +222,23 @@ function assertGroundingNonEmpty(
   grounding: GroundingEnvelope,
   embeddingCount: number,
   appliedTag: AppliedTag | undefined,
+  camps: CampSlice,
 ): void {
+  const codes = [...inquiryCampSet(camps)];
+  const names = isBuiltinTopic(camps) ? ['accelerationist', 'safetyist', 'skeptic', 'cross-cutting'] : camps.camps.map(c => c.key);
+  const povHint = `Check that embedding.pov values use a known camp code (${codes.join('/')}) or file name (${names.join('/')}).`;
   if (request.tagSelection && !appliedTag) {
     throw new ActionableError({
       goal: `Ground Inquiry on ${request.tagSelection.pov}/${request.tagSelection.tag}`,
       problem: `tagSelection was requested but grounding returned no appliedTag — the camp was empty or the pov is not a recognized value`,
       location: 'inquiryPipeline.ts › runInquiryPipeline',
       nextSteps: [
-        'Check that embedding.pov values use a known camp code (acc/saf/skp/cc) or file name (accelerationist/safetyist/skeptic/cross-cutting).',
+        povHint,
         'Run Update-TaxEmbeddings to refresh the embedding corpus.',
       ],
     });
   }
-  const allCampsEmpty = (['acc', 'saf', 'skp', 'cc'] as const).every(
+  const allCampsEmpty = (codes as (keyof typeof grounding.nodesByCamp)[]).every(
     c => !grounding.nodesByCamp[c] || grounding.nodesByCamp[c]!.length === 0,
   );
   if (embeddingCount > 0 && allCampsEmpty) {
@@ -241,7 +247,7 @@ function assertGroundingNonEmpty(
       problem: `buildGroundingEnvelope returned zero nodes across all camps despite ${embeddingCount} entries in the embedding map — every embedding.pov was unrecognized or vectors were degenerate`,
       location: 'inquiryPipeline.ts › runInquiryPipeline',
       nextSteps: [
-        'Check that embedding.pov values use a known camp code (acc/saf/skp/cc) or file name (accelerationist/safetyist/skeptic/cross-cutting).',
+        povHint,
         'Run Update-TaxEmbeddings to regenerate the embedding corpus.',
       ],
     });
@@ -281,6 +287,8 @@ export async function runInquiryPipeline(
   deps.onStage?.('deriving');
   const { config, derivation } = deriveDebateConfig(request, deps.registry);
   assertLiteralQuestionPreflight(request, config);
+  // The derived config seats the AI topic's three debaters; another topic is debated by its own camps (t/3110).
+  if (!isBuiltinTopic(deps.camps)) config.activePovers = [...deps.camps.campKeys] as typeof config.activePovers;
 
   // ── Stage 2: build grounding envelope ─────────────────────────────────────
   // ADR-001: empty envelope on zero-hit / empty-corpus inputs — WARN logged in
@@ -291,10 +299,10 @@ export async function runInquiryPipeline(
     request.question,
     deps.taxonomy,
     deps.embed,
-    { situationId: request.situationId, tagSelection: request.tagSelection },
+    { camps: deps.camps, situationId: request.situationId, tagSelection: request.tagSelection },
   );
   if (appliedTag) derivation.tag = appliedTag;
-  assertGroundingNonEmpty(request, grounding, Object.keys(deps.taxonomy.nodeEmbeddings).length, appliedTag);
+  assertGroundingNonEmpty(request, grounding, Object.keys(deps.taxonomy.nodeEmbeddings).length, appliedTag, deps.camps);
 
   // ── Stage 3: run debate ────────────────────────────────────────────────────
   deps.onStage?.('debating');

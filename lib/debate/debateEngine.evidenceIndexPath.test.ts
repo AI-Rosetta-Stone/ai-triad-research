@@ -7,6 +7,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { DebateEngine } from './debateEngine.js';
 import { setGlobalRecorder, clearGlobalRecorder } from '../flight-recorder/index.js';
 
@@ -41,6 +42,7 @@ function fakeFs(indexExistsAt: (p: string) => boolean): void {
 function engineStub(): { sourceEvidenceIndex: unknown } {
   const engine = Object.create(DebateEngine.prototype);
   engine.session = { id: 'sess-t296' };
+  Object.assign(engine, { topic: BUILTIN_AI_CONTEXT, config: {} });   // a real engine always has both (t/3138)
   return engine;
 }
 

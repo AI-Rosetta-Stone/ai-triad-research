@@ -13,6 +13,18 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 vi.mock('./calibrationLogger.js', async (importOriginal) =>
   (await import('./__tests__/hermeticCalibration.js')).hermeticCalibrationLogger(importOriginal));
 
+/** Reads of the built-in persona table and calls of the loaders that build a legacy (three AI camps) taxonomy (t/3133 item 5). */
+const builtinUse = vi.hoisted(() => [] as string[]);
+vi.mock('./poverInfo.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./poverInfo.js')>();
+  return { ...real, POVER_INFO: new Proxy(real.POVER_INFO, { get: (table, key) => { builtinUse.push(`POVER_INFO.${String(key)}`); return Reflect.get(table, key); } }) };
+});
+vi.mock('./taxonomyLoader.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./taxonomyLoader.js')>();
+  const recorded = <A extends unknown[], R>(name: string, load: (...args: A) => R) => (...args: A): R => { builtinUse.push(name); return load(...args); };
+  return { ...real, loadTaxonomy: recorded('loadTaxonomy', real.loadTaxonomy), loadTaxonomyAt: recorded('loadTaxonomyAt', real.loadTaxonomyAt), legacyTaxonomy: recorded('legacyTaxonomy', real.legacyTaxonomy) };
+});
+
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { DebateEngine, type DebateConfig } from './debateEngine.js';
 import { loadTaxonomyFor } from './taxonomyLoader.js';
@@ -51,6 +63,7 @@ describe('a whole debate on another topic pack (t/2779)', () => {
   let fromDocument: Run;
   beforeAll(async () => {
     topic = await selectTopic(PACK, PACK);
+    builtinUse.length = 0;
     fromTopic = await run(topic, {});
     fromDocument = await run(topic, { sourceType: 'document', sourceContent: DOCUMENT });
   }, 60_000);
@@ -61,6 +74,14 @@ describe('a whole debate on another topic pack (t/2779)', () => {
       expect(new Set(session.transcript.map(e => e.speaker))).toEqual(new Set([...topic.defaultSeats, 'system', 'moderator']));
       expect(session.transcript.at(-1)?.type).toBe('concluding');
     }
+  });
+
+  it('reads nothing from the built-in persona table and loads no legacy taxonomy', async () => {
+    expect(builtinUse).toEqual([]);
+    // The recorders do see a use when there is one.
+    const { POVER_INFO } = await import('./types.js');
+    expect(POVER_INFO.accelerationist).toBeDefined();
+    expect(builtinUse).toEqual(['POVER_INFO.accelerationist']);
   });
 
   it('puts no word of the AI topic in any prompt, the glossary\'s included', () => {

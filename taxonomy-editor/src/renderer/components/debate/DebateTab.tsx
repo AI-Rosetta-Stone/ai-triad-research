@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { topicKey } from '../../topic/rememberedState';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { askDebateSubmit, hasDebateDiagnostics, diagnosticsNotice } from '../shared/debateSubmit';
 import { useHomeNewDebateRequest } from './useHomeNewDebateRequest';
@@ -146,7 +147,7 @@ export function DebateTab() {
   // Custom sort order (persisted to localStorage)
   const [customOrder, setCustomOrder] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem('debate-custom-order');
+      const saved = localStorage.getItem(topicKey('debate-custom-order'));
       return saved ? JSON.parse(saved) : [];
     } catch (err) {
       getGlobalRecorder()?.record({
@@ -162,7 +163,7 @@ export function DebateTab() {
 
   const saveCustomOrder = useCallback((order: string[]) => {
     setCustomOrder(order);
-    localStorage.setItem('debate-custom-order', JSON.stringify(order));
+    localStorage.setItem(topicKey('debate-custom-order'), JSON.stringify(order));
   }, []);
 
   // Apply custom ordering: sessions not yet in the custom order (e.g. newly

@@ -310,15 +310,18 @@ export function validateBdiFields(interp: unknown): string | null {
  * Validate a set of situation nodes for BDI compliance, matching PS Test-SituationBdiCompliance exactly.
  * Nodes whose description starts with [DEPRECATED] (after trimming leading whitespace) are exempted.
  * Returns an array of violations — empty means all nodes are compliant.
+ * `campKeys` are the open topic's camps (t/3139); without them the AI topic's three are checked, as the PowerShell check does.
  */
 export function findSituationBdiViolations(
   nodes: SituationNode[],
+  campKeys: readonly string[] = ['accelerationist', 'safetyist', 'skeptic'],
 ): Array<{ id: string; pov: string; reason: string }> {
   const out: Array<{ id: string; pov: string; reason: string }> = [];
   for (const node of nodes) {
     if (node.description.trimStart().startsWith('[DEPRECATED]')) continue;
-    for (const pov of ['accelerationist', 'safetyist', 'skeptic'] as const) {
-      const reason = validateBdiFields(node.interpretations[pov]);
+    for (const pov of campKeys) {
+      // The type names the AI camps; another topic's situations are keyed by its own (t/3139).
+      const reason = validateBdiFields((node.interpretations as Record<string, unknown>)[pov]);
       if (reason) out.push({ id: node.id, pov, reason });
     }
   }

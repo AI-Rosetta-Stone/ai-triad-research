@@ -30,7 +30,7 @@ function testFiles(dir: string): string[] {
 const REDIRECTS_DATA_ROOT = 'twoPackDataRoot.test.ts';
 
 function isHermetic(src: string, file: string): boolean {
-  if (path.basename(file) === REDIRECTS_DATA_ROOT) return /vi\.stubEnv\('AI_TRIAD_DATA_ROOT'/.test(src);
+  if (path.basename(file) === REDIRECTS_DATA_ROOT) return /vi\.stubEnv\('AI_TRIAD_DATA_ROOT', aiRoot\)/.test(src);
   if (src.includes('hermeticCalibrationLogger(')) return true;
   const mocksLogger = /vi\.mock\(\s*['"](\.\.?\/)+calibrationLogger\.js['"]/.test(src);
   return mocksLogger

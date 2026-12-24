@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 
 const TEST_BACKENDS = ['gemini', 'moonshot', 'azure'] as const;
 
@@ -47,7 +48,9 @@ const { mockApi, mockCreateChat, mockRegistry } = vi.hoisted(() => ({
   mockRegistry: { povs: {} as Record<string, { id: string; label: string }[]> },
 }));
 vi.mock('@bridge', () => ({ api: mockApi }));
-vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
+// t/3158: the recorder is a shared hoisted mock so a test can assert what the dialog records.
+const { mockRecord } = vi.hoisted(() => ({ mockRecord: vi.fn() }));
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: mockRecord }) }));
 vi.mock('@lib/schema/povTags', () => ({ loadPovTagRegistry: () => mockRegistry }));
 
 vi.mock('../../hooks/useChatStore', () => ({
@@ -101,7 +104,8 @@ vi.mock('../../hooks/useTierInfo', () => ({
 // t/3098: useSpeakerCamp reads topic.campByKey — the mock carries the AI topic's three camps (with prefixes),
 // so the chip wiring behaves as on the real AI topic.
 // t/3129: the camps are switchable (mockTopicCamps.value) so a test can render the dialog under a non-AI topic.
-const { mockTopicCamps } = vi.hoisted(() => ({
+// t/3158: the topic id is switchable too (mockTopicId.value) — seatInfoFor treats only the built-in AI id as built-in.
+const { mockTopicCamps, mockTopicId } = vi.hoisted(() => ({
   mockTopicCamps: {
     value: [
       { key: 'accelerationist', label: 'Accelerationist', prefix: 'acc' },
@@ -109,13 +113,21 @@ const { mockTopicCamps } = vi.hoisted(() => ({
       { key: 'skeptic', label: 'Skeptic', prefix: 'skp' },
     ] as Array<{ key: string; label: string; prefix: string }>,
   },
+  mockTopicId: { value: 'test-topic' },
 }));
 vi.mock('../../topic/TopicProvider', () => ({
   useTopic: () => ({
+    id: mockTopicId.value,
     camps: mockTopicCamps.value,
     campByKey: (key: string) => mockTopicCamps.value.find((c) => c.key === key),
   }),
 }));
+
+// t/3158: persona reads are switchable (mockTopicPersona.mockImplementation) so a test can simulate a
+// bound pack, the built-in topic's soul table, or the failed-binding throw — without binding real personas.
+const { mockTopicPersona } = vi.hoisted(() => ({ mockTopicPersona: vi.fn() }));
+vi.mock('../../topic/personas', () => ({ topicPersona: (id: string) => mockTopicPersona(id) }));
+mockTopicPersona.mockImplementation(() => { throw new Error('personas unbound in test'); });
 
 import { NewChatDialog } from './NewChatDialog';
 
@@ -445,5 +457,62 @@ describe('NewChatDialog seat list under a non-AI topic (t/3129)', () => {
     expect(screen.queryByText('Skeptic')).toBeNull();
     // The About chip opens a perspective profile, which only the AI camps have (t/2757 makes it topic-aware).
     expect(screen.queryAllByText('About')).toHaveLength(0);
+  });
+});
+
+// t/3158: the "Talk to" description. seatInfoFor carries `personality` for the built-in AI topic's seats only;
+// a pack topic's seats fall back to their pack persona (t/3130#3's pattern); a failed persona binding degrades
+// to empty descriptions, never a crashed dialog.
+describe('NewChatDialog seat descriptions (t/3158)', () => {
+  const aiCamps = [
+    { key: 'accelerationist', label: 'Accelerationist', prefix: 'acc' },
+    { key: 'safetyist', label: 'Safetyist', prefix: 'saf' },
+    { key: 'skeptic', label: 'Skeptic', prefix: 'skp' },
+  ];
+  const packCamps = [
+    { key: 'alpha', label: 'Alpha', prefix: 'alp' },
+    { key: 'beta', label: 'Beta', prefix: 'bet' },
+  ];
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRegistry.povs = {};
+    mockStoreCampKeys.value = packCamps.map(c => c.key);
+    mockTopicCamps.value = packCamps;
+    mockTopicId.value = 'test-topic';
+    mockTopicPersona.mockImplementation(() => { throw new Error('personas failed to bind'); });
+  });
+  afterEach(() => {
+    mockStoreCampKeys.value = ['accelerationist', 'safetyist', 'skeptic'];
+    mockTopicCamps.value = aiCamps;
+    mockTopicId.value = 'test-topic';
+    mockTopicPersona.mockImplementation(() => { throw new Error('personas unbound in test'); });
+  });
+
+  it('shows the pack persona\'s personality for a pack topic\'s seats', () => {
+    mockTopicPersona.mockImplementation((id: string) => ({ soul: { personality: `Personality of ${id}` } }));
+    render(<NewChatDialog onClose={vi.fn()} />);
+    expect(screen.getByText('Personality of alpha')).toBeTruthy();
+    expect(screen.getByText('Personality of beta')).toBeTruthy();
+    // Nothing recorded: the reads succeeded, so there is nothing to report.
+    expect(mockRecord).not.toHaveBeenCalled();
+  });
+
+  it('keeps the built-in topic\'s soul-doc descriptions, without reading pack personas', () => {
+    mockStoreCampKeys.value = ['accelerationist', 'safetyist', 'skeptic'];
+    mockTopicCamps.value = aiCamps;
+    mockTopicId.value = BUILTIN_AI_CONTEXT.id;
+    render(<NewChatDialog onClose={vi.fn()} />);
+    // POVER_INFO's accelerationist personality comes from the soul doc JSON.
+    expect(screen.getByText(/Confident, forward-looking/)).toBeTruthy();
+    expect(mockTopicPersona).not.toHaveBeenCalled();
+  });
+
+  it('degrades to empty descriptions when a topic\'s personas failed to bind, and records it', () => {
+    render(<NewChatDialog onClose={vi.fn()} />);
+    // The rows still render — a degraded persona read never takes the dialog down.
+    expect(screen.getByText('Alpha')).toBeTruthy();
+    expect(screen.getByText('Beta')).toBeTruthy();
+    expect(screen.queryAllByText('Personality of')).toHaveLength(0);
+    expect(mockRecord).toHaveBeenCalled();
   });
 });

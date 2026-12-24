@@ -9,6 +9,7 @@
 //
 // Create is PR#2 — the "+ New Op-Ed" button is present but DISABLED here (t/2570#3).
 
+import { topicKey } from '../../topic/rememberedState';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -372,7 +373,7 @@ export function OpEdTab() {
   // ── Custom sort order (persisted to localStorage) — mirrors DebateTab (t/2796). ──
   const [customOrder, setCustomOrder] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem('oped-custom-order');
+      const saved = localStorage.getItem(topicKey('oped-custom-order'));
       return saved ? JSON.parse(saved) : [];
     } catch (err) {
       getGlobalRecorder()?.record({
@@ -386,7 +387,7 @@ export function OpEdTab() {
 
   const saveCustomOrder = useCallback((order: string[]) => {
     setCustomOrder(order);
-    localStorage.setItem('oped-custom-order', JSON.stringify(order));
+    localStorage.setItem(topicKey('oped-custom-order'), JSON.stringify(order));
   }, []);
 
   // Apply custom ordering: sets not yet in the custom order (e.g. newly created)

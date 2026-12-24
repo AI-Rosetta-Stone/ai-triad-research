@@ -5,7 +5,9 @@
 # vectors that pin it are lib/topic/__fixtures__/prompt-render-cases.json, run by both this function and its TypeScript twin (t/2787).
 #
 # A token is {{NAME}}, {{NAME:ARG}} or {{NAME:ARG:ARG}}; NAME is [A-Za-z][A-Za-z0-9_-]* (case-sensitive), ARG is [A-Za-z0-9_.-]+. Reserved names:
-# TOPIC_NAME TOPIC_DOMAIN CAMP_COUNT CAMP_KEYS CAMP_PREFIXES CAMP_LABELS CAMP_LIST SLOT EACH_CAMP (and CAMP:<field> inside an EACH_CAMP block).
+# TOPIC_NAME TOPIC_DOMAIN CAMP_COUNT CAMP_KEYS CAMP_PREFIXES CAMP_LABELS CAMP_LIST SLOT EACH_CAMP (and CAMP:<field> inside an EACH_CAMP block),
+# CAMP_AT:<n>:<field> (field: key, label, prefix) and the whole-line block SLOT_ELSE:begin:<slot>[:<key>] ... SLOT_ELSE:end, kept only when the slot
+# has no value (t/3142).
 # Any other {{...}} is left as text for the caller's replacements and fragments.
 
 $script:RSPromptSeps = @{
@@ -16,6 +18,29 @@ $script:RSPromptListStyles = @{
     'bullet-label-prefix' = { param($C) "- **$($C.label)** ($($C.prefix)-): $($C.description)" }
     'bullet-key-prefix'   = { param($C) "- **$($C.key)** (prefix ``$($C.prefix)-``): $($C.description)" }
     'bullet-label-key'    = { param($C) "- **$($C.label)** ($($C.key)): $($C.description)" }
+}
+
+# The derived styles that use a camp's own slot text (t/3142): the slot, and how the camps' texts are put together.
+$script:RSPromptCampSlotStyles = @{
+    'lines-key-voice'    = @{ Slot = 'campVoice'; Inline = $false }
+    'lines-key-guidance' = @{ Slot = 'campClassificationGuidance'; Inline = $false }
+    'inline-key-voice'   = @{ Slot = 'campVoice'; Inline = $true }
+}
+
+function Get-RSPromptCampSlotBlock {
+    # Each camp's text (its slot value, else its manifest description); $null when a camp has neither. Inline: one line, no full stop at an entry's end.
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([object[]]$Camps, $Wording, [System.Collections.IDictionary]$Style)
+    $Values = if ($Wording -and $Wording.Contains($Style['Slot'])) { $Wording[$Style['Slot']] } else { $null }
+    $Lines = foreach ($Camp in $Camps) {
+        $Key = [string]$Camp['key']
+        $Text = if ($Values -is [System.Collections.IDictionary] -and $Values.Contains($Key) -and $Values[$Key] -is [string]) { $Values[$Key].Trim() } else { '' }
+        if (-not $Text) { $Text = ([string]$Camp['description']).Trim() }
+        if (-not $Text) { return $null }
+        if ($Style['Inline']) { "${Key}: $(($Text -creplace '\s*[\r\n]+\s*', ' ') -creplace '\.+$', '')" } else { "  $Key — $Text" }
+    }
+    @($Lines) -join $(if ($Style['Inline']) { '; ' } else { "`n" })
 }
 
 $script:RSPromptCountWords = 'zero', 'one', 'two', 'three', 'four', 'five', 'six'
@@ -105,7 +130,7 @@ function Get-RSPromptDerivedValue {
     # The text of a 'derived' slot the pack does not supply, built from the manifest. Never nothing: a slot with no way to build it is refused (t/2744#11).
     [CmdletBinding()]
     [OutputType([string])]
-    param([object[]]$Camps, [System.Collections.IDictionary]$Definition, [string]$Id, [string]$Key, [string]$PromptName, [string]$DomainPhrase)
+    param([object[]]$Camps, [System.Collections.IDictionary]$Definition, [string]$Id, [string]$Key, [string]$PromptName, [string]$DomainPhrase, $Wording)
     $Styles = if ($Definition.Contains('neutralStyle')) { $Definition['neutralStyle'] } else { $null }
     $Style = if ($Styles -is [string]) { $Styles } elseif ($Key -and $Styles -is [System.Collections.IDictionary] -and $Styles.Contains($Key)) { [string]$Styles[$Key] } else { $null }
     if ($Style -ceq 'camp-description') {
@@ -115,10 +140,55 @@ function Get-RSPromptDerivedValue {
     elseif ($Style -ceq 'domain-phrase') {
         if (-not [string]::IsNullOrWhiteSpace($DomainPhrase)) { return $DomainPhrase }
     }
+    elseif ($Style -and $script:RSPromptCampSlotStyles.ContainsKey($Style)) {
+        $Block = Get-RSPromptCampSlotBlock -Camps $Camps -Wording $Wording -Style $script:RSPromptCampSlotStyles[$Style]
+        if ($Block) { return $Block }
+    }
     elseif ($Style -and $script:RSPromptListStyles.ContainsKey($Style)) {
         return ((@($Camps | ForEach-Object { & $script:RSPromptListStyles[$Style] $_ })) -join "`n")
     }
     Stop-RSPromptTemplate -Code 'template_required_slot_missing' -Problem "The topic's wording has no value for slot '$Id', and none can be derived from the manifest." -PromptName $PromptName
+}
+
+function Get-RSPromptSuppliedValue {
+    # The slot's value as the pack supplied it; $null when it did not (or the shape is wrong).
+    [CmdletBinding()]
+    [OutputType([string])]
+    param($Wording, [string]$Id, [string]$Kind, [string]$Key)
+    if (-not ($Wording -and $Wording.Contains($Id))) { return $null }
+    $V = $Wording[$Id]
+    switch ($Kind) {
+        'text' { if ($V -is [string]) { return $V } }
+        'list' { if ($V -is [System.Collections.IEnumerable] -and $V -isnot [string]) { return (@($V) -join "`n") } }
+        'byKey' { if ($Key -and $V -is [System.Collections.IDictionary] -and $V.Contains($Key) -and $V[$Key] -is [string]) { return $V[$Key] } }
+    }
+    return $null
+}
+
+function Expand-RSPromptEarlyTokens {
+    # SLOT_ELSE, then CAMP_AT: both run before EACH_CAMP (t/3142). SLOT_ELSE is whole lines only: the body stays when the slot has no value and goes
+    # otherwise; the marker lines always go. A marker that is left over (no end, no begin, inline, nested) is refused.
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([string]$Text, [object[]]$Camps, $Wording, [System.Collections.IDictionary]$Registry, [string]$PromptName, [string]$Esc)
+    $Out = Invoke-RSRegexReplace -Text $Text -Options 'Multiline' -Pattern '^[ \t]*\{\{SLOT_ELSE:begin:([A-Za-z0-9_.-]+)(?::([A-Za-z0-9_.-]+))?\}\}[ \t]*\r?\n([\s\S]*?)^[ \t]*\{\{SLOT_ELSE:end\}\}[ \t]*(?:\r?\n|\z)' -Evaluator {
+        param($M)
+        $Id = $M.Groups[1].Value; $Token = @($M.Value.Trim() -split '\r?\n')[0]
+        if (-not $Registry.Contains($Id) -or $Registry[$Id]['kind'] -eq 'records') { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown slot in $Token." -PromptName $PromptName }
+        Assert-RSPromptSlot -Definition $Registry[$Id] -PromptName $PromptName -Token $Token
+        if ($null -ne (Get-RSPromptSuppliedValue -Wording $Wording -Id $Id -Kind $Registry[$Id]['kind'] -Key $M.Groups[2].Value)) { return '' }
+        return $M.Groups[3].Value
+    }
+    $Stray = [regex]::Match($Out, '\{\{SLOT_ELSE[^}]*\}\}')
+    if ($Stray.Success) { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "$($Stray.Value) is not part of a whole-line SLOT_ELSE block." -PromptName $PromptName }
+    return Invoke-RSRegexReplace -Text $Out -Pattern '\{\{CAMP_AT((?::[A-Za-z0-9_.-]+)*)\}\}' -Evaluator {
+        param($M)
+        $A = @($M.Groups[1].Value.Split(':') | Where-Object { $_ })
+        if ($A.Count -ne 2 -or $A[0] -cnotmatch '^[1-9]$' -or [int]$A[0] -gt $Camps.Count -or @('key', 'label', 'prefix') -cnotcontains $A[1]) {
+            Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown camp number or field in $($M.Value)." -PromptName $PromptName
+        }
+        return ([string]$Camps[[int]$A[0] - 1][$A[1]]).Replace('{{', $Esc)
+    }
 }
 
 function Get-RSPromptCampField {
@@ -135,7 +205,7 @@ function Get-RSPromptCampField {
             Assert-RSPromptSlot -Definition $Registry[$Rest] -PromptName $PromptName -Token $Token
             $V = if ($Wording -and $Wording.ContainsKey($Rest) -and $Wording[$Rest] -is [System.Collections.IDictionary] -and $Wording[$Rest].Contains($Camp['key']) -and $Wording[$Rest][$Camp['key']] -is [string]) { $Wording[$Rest][$Camp['key']] } else { $null }
             if ($null -ne $V) { return $V }
-            if ($Registry[$Rest]['ifAbsent'] -eq 'derived') { return (Get-RSPromptDerivedValue -Camps $Camps -Definition $Registry[$Rest] -Id $Rest -Key ([string]$Camp['key']) -PromptName $PromptName -DomainPhrase $DomainPhrase) }
+            if ($Registry[$Rest]['ifAbsent'] -eq 'derived') { return (Get-RSPromptDerivedValue -Camps $Camps -Definition $Registry[$Rest] -Id $Rest -Key ([string]$Camp['key']) -PromptName $PromptName -DomainPhrase $DomainPhrase -Wording $Wording) }
             return ''
         }
         default { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown camp field '$Field' in $Token." -PromptName $PromptName }
@@ -148,12 +218,12 @@ function Expand-RSPromptTemplate {
         Renders a prompt template's platform tokens for one topic (grammar v1, t/2744#4).
     .DESCRIPTION
         Passes, one each and never recursive: (a) escapes (a backslash before a double brace renders the double brace); (b) the caller's -Replacements, exact
-        {{KEY}}, literal text; (c) EACH_CAMP blocks; (d) the other platform tokens. Fragments and the unresolved-placeholder WARN stay in Get-Prompt.
+        {{KEY}}, literal text; (b2) SLOT_ELSE, then CAMP_AT; (c) EACH_CAMP blocks; (d) the other platform tokens. Fragments and the unresolved-placeholder WARN stay in Get-Prompt.
         A value that is inserted is never rescanned for tokens. A reserved token with an unknown slot, style or separator throws an ActionableError whose
         Exception.Data['TemplateCode'] is 'template_unknown_token'; a required slot the pack does not supply throws 'template_required_slot_missing'.
         CAMP_COUNT takes words, all or words-with-situations, and TOPIC_DOMAIN takes hyphenated (t/3105); any other argument is 'template_unknown_token'.
         An absent slot follows the registry's ifAbsent: 'omit' (a token alone on its line removes the line; an inline token is empty, with one WARN) or
-        'derived' (built from the manifest in the registry's neutralStyle, a camp list style, 'camp-description' or 'domain-phrase', one for the slot or one per key;
+        'derived' (built from the manifest in the registry's neutralStyle, a camp list style, a camp-slot style, 'camp-description' or 'domain-phrase', one for the slot or one per key;
         with no usable style, or a camp with no description, the template is refused with 'template_required_slot_missing'; never empty, t/2744#11).
     .PARAMETER Context
         @{ name; domainPhrase; camps = @(@{ key; label; prefix; description }); wording = @{ slotId = value } }. The camps are in manifest order; a prefix has no hyphen.
@@ -198,6 +268,9 @@ function Expand-RSPromptTemplate {
     $Out = $Text.Replace('\{{', $Esc)
     # (b) caller replacements, literal
     foreach ($K in $Replacements.Keys) { $Out = $Out.Replace("{{$K}}", ([string]$Replacements[$K]).Replace('{{', $Esc)) }
+
+    # (b2) SLOT_ELSE blocks and CAMP_AT
+    $Out = Expand-RSPromptEarlyTokens -Text $Out -Camps $Camps -Wording $Wording -Registry $Registry -PromptName $PromptName -Esc $Esc
 
     $CampField = { param($Body, $Camp, $Index)
         Invoke-RSRegexReplace -Text $Body -Pattern '\{\{CAMP:([A-Za-z0-9_.-]+)(?::([A-Za-z0-9_.-]+))?\}\}' -Evaluator {
@@ -258,18 +331,10 @@ function Expand-RSPromptTemplate {
                 $Def = $Registry[$Id]
                 Assert-RSPromptSlot -Definition $Def -PromptName $PromptName -Token $Token
                 if ($Def['kind'] -eq 'records') { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "$Token reads a records slot, which a template cannot render." -PromptName $PromptName }
-                $Have = $null
-                if ($Wording -and $Wording.Contains($Id)) {
-                    $V = $Wording[$Id]
-                    switch ($Def['kind']) {
-                        'text' { if ($V -is [string]) { $Have = $V } }
-                        'list' { if ($V -is [System.Collections.IEnumerable] -and $V -isnot [string]) { $Have = (@($V) -join "`n") } }
-                        'byKey' { if ($Key -and $V -is [System.Collections.IDictionary] -and $V.Contains($Key) -and $V[$Key] -is [string]) { $Have = $V[$Key] } }
-                    }
-                }
+                $Have = Get-RSPromptSuppliedValue -Wording $Wording -Id $Id -Kind $Def['kind'] -Key $Key
                 if ($null -ne $Have) { return $Have }
                 if ($Def.ContainsKey('required') -and $Def['required']) { Stop-RSPromptTemplate -Code 'template_required_slot_missing' -Problem "The topic's wording has no value for required slot '$Id'." -PromptName $PromptName }
-                if ($Def['ifAbsent'] -eq 'derived') { return (Get-RSPromptDerivedValue -Camps $Camps -Definition $Def -Id $Id -Key $Key -PromptName $PromptName -DomainPhrase ([string]$Context['domainPhrase'])) }
+                if ($Def['ifAbsent'] -eq 'derived') { return (Get-RSPromptDerivedValue -Camps $Camps -Definition $Def -Id $Id -Key $Key -PromptName $PromptName -DomainPhrase ([string]$Context['domainPhrase']) -Wording $Wording) }
                 return $null   # omit
             }
         }

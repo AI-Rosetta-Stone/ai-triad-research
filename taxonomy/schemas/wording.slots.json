@@ -79,6 +79,20 @@
       "neutralStyle": "domain-phrase"
     },
     {
+      "id": "domainScope",
+      "kind": "byKey",
+      "keys": [
+        "graph-query",
+        "ingestion-priority",
+        "edge-rationale-backfill"
+      ],
+      "partial": true,
+      "promptInput": true,
+      "neverAuthored": true,
+      "ifAbsent": "derived",
+      "neutralStyle": "domain-phrase"
+    },
+    {
       "id": "campVoice",
       "kind": "byKey",
       "keys": "camps",
@@ -135,7 +149,10 @@
         "graph-query",
         "ingestion-priority",
         "taxonomy-proposal",
-        "triad-dialogue-synthesis"
+        "triad-dialogue-synthesis",
+        "metadata-extraction",
+        "pov-aphorism",
+        "situation-candidates"
       ],
       "partial": true,
       "promptInput": true,
@@ -145,7 +162,10 @@
         "graph-query": "bullet-label-prefix",
         "ingestion-priority": "bullet-label-prefix",
         "taxonomy-proposal": "bullet-key-prefix",
-        "triad-dialogue-synthesis": "bullet-label-key"
+        "triad-dialogue-synthesis": "bullet-label-key",
+        "metadata-extraction": "lines-key-guidance",
+        "pov-aphorism": "lines-key-voice",
+        "situation-candidates": "inline-key-voice"
       }
     },
     {
@@ -157,7 +177,24 @@
         "fallacy-analysis",
         "policy-actions",
         "pov-aphorism",
-        "triad-dialogue-synthesis"
+        "triad-dialogue-synthesis",
+        "metadata-extraction-concerns",
+        "metadata-extraction-tagging",
+        "metadata-extraction-topic-tags",
+        "metadata-extraction-output",
+        "situation-candidates-contradiction",
+        "situation-candidates-debate-label",
+        "situation-candidates-confidence-high",
+        "situation-candidates-confidence-mid",
+        "situation-candidates-definitional",
+        "situation-candidates-interpretive",
+        "situation-candidates-structural",
+        "fol-clause-classify",
+        "hierarchy-proposal-schema",
+        "topic-frequency-label-schema",
+        "policy-actions-target",
+        "policy-actions-examples",
+        "policy-actions-reuse"
       ],
       "partial": true,
       "promptInput": true,

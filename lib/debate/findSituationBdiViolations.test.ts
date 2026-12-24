@@ -343,3 +343,20 @@ describe('TS↔PS live parity (t/3889)', { timeout: 30_000 }, () => {
     expect(psResult.Fail).toBe(7);
   }, 60_000);
 });
+
+describe('findSituationBdiViolations on another topic\'s camps (t/3139)', () => {
+  const full = { belief: 'b', desire: 'd', intention: 'i', summary: 's' };
+  const camps = ['builder', 'steward', 'witness'];
+  const node = (interpretations: Record<string, unknown>) => ({ id: 'sit-001', label: 'l', description: 'd', interpretations } as never);
+
+  it('accepts a situation complete for the topic\'s camps, and names the camp that is not', () => {
+    expect(findSituationBdiViolations([node({ builder: full, steward: full, witness: full })], camps)).toEqual([]);
+    expect(findSituationBdiViolations([node({ builder: full, steward: { ...full, belief: '' }, witness: full })], camps))
+      .toEqual([{ id: 'sit-001', pov: 'steward', reason: 'belief: blank or sentinel' }]);
+  });
+
+  it('checks the AI camps when none are given', () => {
+    expect(findSituationBdiViolations([node({ builder: full, steward: full, witness: full })]).map(v => v.pov))
+      .toEqual(['accelerationist', 'safetyist', 'skeptic']);
+  });
+});

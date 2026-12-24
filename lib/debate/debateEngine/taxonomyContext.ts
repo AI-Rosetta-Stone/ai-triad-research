@@ -2,18 +2,15 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { DebateEngineInternals } from './internals.js';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { type ExtendedAIAdapter } from '../aiAdapter.js';
 import { type TaxonomyRef, type TurnValidation, type SpeakerId } from '../types.js';
 import { policyQueryText } from '../policySelect.js';
 import { buildPolicyRanker, type PolicyVectors } from '../policyRanker.js';
 import { type TaxonomyContext, formatTaxonomyContext, computeInjectionManifest } from '../taxonomyContext.js';
-import { resolveRepoRoot, resolveDataRoot, loadSituationStatements } from '../taxonomyLoader.js';
+import { runGreatestHits, runSituationStatements } from '../runDataRoot.js';
 import { scoreNodeRelevance, scoreNodesLexical, scoreNodesViaAN, selectRelevantNodes, selectRelevantSituationNodes, buildRelevanceQuery, computePolicymakerRelevanceBoost, excludeWellTestedModeOptions, summarizeTestingSelection, type RelevanceOptions, type ANClaimEmbedding, type ScoredPovNode, filterByTopicConstraints } from '../taxonomyRelevance.js';
 import { applyTagSelection } from '../relevanceSelection.js';
 import { formatRecentTranscript } from '../helpers.js';
-import { loadGreatestHitsFile } from '../corpusCoverage.js';
 import { ActionableError } from '../errors.js';
 import { filterByExclusionAbsolute, SCOPE_BOUNDARY_THRESHOLD } from '../exclusionGuard.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
@@ -310,24 +307,7 @@ export async function getRelevantTaxonomyContext(
   // Flag-On + missing file = ActionableError (CL binding condition #1 self-cert).
   if (engine.config.excludeGreatestHits) {
     Object.assign(relevanceOpts, excludeWellTestedModeOptions());
-    const __dir = path.dirname(fileURLToPath(import.meta.url));
-    const repoRoot = resolveRepoRoot(__dir);
-    const dataRoot = resolveDataRoot(repoRoot);
-    const knownNodeIds = new Set(ctx.povNodes.map(n => n.id));
-    const exclusionSet = loadGreatestHitsFile(dataRoot, knownNodeIds);
-    if (!exclusionSet) {
-      throw new ActionableError({
-        goal: 'Apply greatest-hits node exclusion for debate setup',
-        problem: 'excludeGreatestHits is enabled but calibration/greatest-hits.json is missing',
-        location: 'getRelevantTaxonomyContext',
-        nextSteps: [
-          'Generate the file: call generateGreatestHitsFile(dataRoot) from corpusCoverage.ts',
-          `Expected at: ${path.join(dataRoot, 'calibration', 'greatest-hits.json')}`,
-          'Or set excludeGreatestHits: false in the debate config to disable',
-        ],
-      });
-    }
-    relevanceOpts.greatestHitsExclude = exclusionSet;
+    relevanceOpts.greatestHitsExclude = runGreatestHits(engine.topic, engine.config.packOnStorage, new Set(ctx.povNodes.map(n => n.id)), engine.session?.id);
   }
 
   const scoredPovRaw = selectRelevantNodes(tagCtx.povNodes, scores, relevanceOpts);
@@ -560,10 +540,7 @@ export async function getRelevantTaxonomyContext(
   let situationStatements: import('../taxonomyContext.js').SituationStatements | null = null;
   if (engine.config.enableSituationStatements) {
     try {
-      const __dir = path.dirname(fileURLToPath(import.meta.url));
-      const repoRoot = resolveRepoRoot(__dir);
-      const dataRoot = resolveDataRoot(repoRoot);
-      situationStatements = loadSituationStatements(dataRoot);
+      situationStatements = runSituationStatements(engine.topic, engine.config.packOnStorage, engine.session?.id);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: engine.session?.id, message: 'Situation statements sidecar load failed — proceeding without', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
     }
