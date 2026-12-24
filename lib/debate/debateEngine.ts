@@ -665,7 +665,7 @@ export class DebateEngine {
       }
 
       const weights = loadProvisionalWeights();
-      const dataRoot = engineRunDataRoot(this.topic, this.config.packOnStorage), conflicts = runConflicts(this.topic);
+      const dataRoot = engineRunDataRoot(this.topic, this.config.packOnStorage), conflicts = runConflicts(this.topic, this.config.packOnStorage);
       const dataPoint = extractCalibrationData(this.session, 'local', {
         argumentationExitThreshold: weights.thresholds.argumentation_exit,
         relevanceThreshold: liveRelevanceThreshold(weights),

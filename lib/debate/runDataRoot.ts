@@ -80,7 +80,7 @@ export function packFile(topic: RunTopic, packOnStorage: boolean | undefined, wh
   return undefined;
 }
 
-export function runConflicts(topic: RunTopic, packOnStorage?: boolean, repoRoot: () => string = engineRepoRoot): ReturnType<typeof loadConflicts> {
+export function runConflicts(topic: RunTopic, packOnStorage: boolean | undefined, repoRoot: () => string = engineRepoRoot): ReturnType<typeof loadConflicts> {
   if (isBuiltinTopic(topic)) return loadConflicts(repoRoot());
   const file = packFile(topic, packOnStorage, 'conflicts', 'conflicts', 'conflicts.json');
   return file === undefined ? [] : loadConflictsFile(file);

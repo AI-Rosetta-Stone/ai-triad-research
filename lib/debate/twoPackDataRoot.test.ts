@@ -150,6 +150,25 @@ describe('resolveRunDataRoot (t/3136)', () => {
     expect(() => resolveRunDataRoot(other(path.join(FIXTURE, 'nowhere')), () => '.')).toThrow('is not a folder');
   });
 
+  it('writes the calibration row of a storage-backed pack run to the host\'s root (Quality, #8504)', async () => {
+    vi.stubEnv('AI_TRIAD_DATA_ROOT', os.tmpdir());
+    const hostRoot = fs.mkdtempSync(path.join(os.tmpdir(), 't3138-host-'));
+    try {
+      const topic = await selectTopic(FIXTURE, FIXTURE);
+      const stored = createTopicContext(topic.ctx.manifest, { packRoot: path.join(FIXTURE, 'virtual') });   // no such folder: read through storage
+      const adapter = { generateText: async (prompt: string) => prompt.startsWith('You are an independent, neutral evaluator') ? evaluation : '{"response":"stub"}', registry: { backends: [], models: [] } };
+      const config: DebateConfig = {
+        topic: 't', sourceType: 'topic', activePovers: topic.defaultSeats, model: 'm', rounds: 1, responseLength: 'medium', personas: topic.personas,
+        packOnStorage: true, calibrationDataRoot: hostRoot,
+      };
+      await new DebateEngine(config, adapter as never, loadTaxonomyFor(topic.ctx), stored).run();
+      expect(Object.keys(snapshot(hostRoot)).filter(f => f.endsWith('calibration-log.jsonl')).length).toBeGreaterThan(0);
+    } finally {
+      vi.unstubAllEnvs();
+      fs.rmSync(hostRoot, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it('stops a run before the first AI call when the pack folder is not there', async () => {
     vi.stubEnv('AI_TRIAD_DATA_ROOT', os.tmpdir()); // nothing real is reachable even if the refusal regressed
     const topic = await selectTopic(FIXTURE, FIXTURE);
