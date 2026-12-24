@@ -237,7 +237,7 @@ function Show-TriadDialogue {
             $PolicyReg = Get-Content -Raw -Path $PolicyRegistryPath | ConvertFrom-Json
             if ($PolicyReg.policies) {
                 $PovPolicies = @($PolicyReg.policies |
-                    Where-Object { $_.source_povs -contains $PovKey } |
+                    Where-Object { $_.source_povs -contains $PovKey -and -not (Test-PolicyMerged $_) } |
                     Sort-Object { $_.member_count } -Descending |
                     Select-Object -First 20)
 
