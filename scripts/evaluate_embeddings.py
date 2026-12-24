@@ -358,7 +358,7 @@ def cmd_rerank(args):
 
     Reads a single JSON object from stdin:
         {"query": "...",
-         "candidates": [{"id": "acc-beliefs-001", "text": "Label. Description"}, ...],
+         "candidates": [{"id": "nth-beliefs-001", "text": "Label. Description"}, ...],
          "reranker_model": "cross-encoder/ms-marco-MiniLM-L6-v2"}   # optional
 
     Writes a JSON array to stdout, sorted by score descending:

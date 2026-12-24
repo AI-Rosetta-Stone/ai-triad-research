@@ -24,6 +24,8 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
+from camp_args import add_camp_options, read_camp_options  # t/2766
+
 _SCRIPT_DIR = Path(__file__).resolve().parent
 
 
@@ -102,9 +104,8 @@ def compute_per_term_metrics(validation: list[dict]) -> dict:
 
 # ── Dimension 2: Per-camp confusion matrix ──────────────────
 
-def compute_camp_confusion(validation: list[dict], term_to_camp: dict[str, str]) -> dict:
-    """Compute 3x3 camp confusion matrix."""
-    camps = ["accelerationist", "safetyist", "skeptic"]
+def compute_camp_confusion(validation: list[dict], term_to_camp: dict[str, str], camps: list[str]) -> dict:
+    """Compute the camp confusion matrix over `camps` (the topic's camp keys)."""
     matrix = {r: {c: 0 for c in camps} for r in camps}
     unmapped = 0
 
@@ -328,7 +329,9 @@ def main():
     parser.add_argument("--data-root", help="Override data root directory")
     parser.add_argument("--validation-set", help="Path to validation set JSON")
     parser.add_argument("--output", help="Output path for calibration results")
+    add_camp_options(parser, "camp_file")  # only the camp keys are used
     args = parser.parse_args()
+    camps = list(read_camp_options(parser, args, "camp_file")[0])
 
     data_root = _resolve_data_root(args.data_root)
     dict_dir = data_root / "dictionary"
@@ -355,7 +358,7 @@ def main():
     dim1 = compute_per_term_metrics(validation)
 
     print("Dimension 2: Per-camp confusion matrix...", file=sys.stderr)
-    dim2 = compute_camp_confusion(validation, term_to_camp)
+    dim2 = compute_camp_confusion(validation, term_to_camp, camps)
 
     print("Dimension 3: Ambiguity rate...", file=sys.stderr)
     dim3 = compute_ambiguity_rate(validation)

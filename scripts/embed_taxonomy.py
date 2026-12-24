@@ -1131,8 +1131,8 @@ def cmd_encode(args):
 def cmd_batch_encode(args):
     """Encode multiple texts from stdin JSON and output {id: vector} map.
 
-    Expects stdin JSON: [{"id": "acc-goal-001", "text": "description..."}]
-    Outputs JSON: {"acc-goal-001": [0.1, 0.2, ...], ...}
+    Expects stdin JSON: [{"id": "nth-goal-001", "text": "description..."}]
+    Outputs JSON: {"nth-goal-001": [0.1, 0.2, ...], ...}
     """
     raw = sys.stdin.read(_MAX_STDIN_BYTES)
     items = json.loads(raw)
@@ -1478,7 +1478,7 @@ def main():
     q.add_argument(
         "--pov",
         default=None,
-        help="Filter to a specific POV (e.g. safetyist)",
+        help="Filter to a specific POV (a camp key of your topic.json, or situations)",
     )
     q.add_argument(
         "--type",

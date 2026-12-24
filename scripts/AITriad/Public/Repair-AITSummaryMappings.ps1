@@ -91,6 +91,9 @@ function Repair-AITSummaryMappings {
     $PyArgs += "--threshold"
     $PyArgs += $Threshold.ToString()
 
+    # t/2766: the script names no camp; it takes them from the topic manifest.
+    $PyArgs += Get-CampPrefixArgument -Manifest (Get-AITriadTopicContext).Manifest
+
     if ($DryRun) { $PyArgs += "--dry-run" }
 
     if ($ReEvaluate) {
