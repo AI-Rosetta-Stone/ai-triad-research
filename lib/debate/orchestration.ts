@@ -291,6 +291,21 @@ function checkMetaphorReframe(
  *  describing the resolution, its clauses, current ArCo phase mean, and which
  *  clauses are covered vs. uncovered — so the moderator can prefer REDIRECT
  *  to an unaddressed clause when the debate has drifted. */
+function buildDriftLine(drift: ModeratorSelectionInput['topicDriftState']): string {
+  if (!drift) return '';
+  const phaseMean = drift.phaseMeanSimilarity != null ? drift.phaseMeanSimilarity.toFixed(2) : 'n/a';
+  const warn = drift.driftWarning ? ' [DRIFT WARNING]' : '';
+  const covered = drift.coveredClauses.length > 0 ? drift.coveredClauses.join(', ') : 'none';
+  const uncovered = drift.uncoveredClauses.length > 0 ? drift.uncoveredClauses.join(', ') : 'none';
+  return `\nDrift state: phase_mean_similarity=${phaseMean}${warn}; clauses covered=[${covered}]; clauses uncovered=[${uncovered}]; consecutive_off_clause_turns=${drift.consecutiveOffClause}`;
+}
+
+function buildDriftDirective(drift: ModeratorSelectionInput['topicDriftState']): string {
+  return drift && (drift.driftWarning || drift.consecutiveOffClause >= 2) && drift.uncoveredClauses.length > 0
+    ? `\n\nDIRECTIVE: The debate has drifted from the resolution. Strongly prefer a REDIRECT intervention targeting an uncovered clause (specifically: clause ${drift.uncoveredClauses[0]}). Do NOT simply summarize the current off-clause discussion as the new topic.`
+    : '';
+}
+
 function buildTopicAnchoringBlock(
   resolution: string | undefined,
   clauses: string[] | undefined,
@@ -300,68 +315,65 @@ function buildTopicAnchoringBlock(
   const clauseLines = (clauses && clauses.length > 0)
     ? `\nClauses:\n${clauses.map((c, i) => `  ${i + 1}. ${c}`).join('\n')}`
     : '';
-  let driftLine = '';
-  if (drift) {
-    const phaseMean = drift.phaseMeanSimilarity != null ? drift.phaseMeanSimilarity.toFixed(2) : 'n/a';
-    const warn = drift.driftWarning ? ' [DRIFT WARNING]' : '';
-    const covered = drift.coveredClauses.length > 0 ? drift.coveredClauses.join(', ') : 'none';
-    const uncovered = drift.uncoveredClauses.length > 0 ? drift.uncoveredClauses.join(', ') : 'none';
-    driftLine = `\nDrift state: phase_mean_similarity=${phaseMean}${warn}; clauses covered=[${covered}]; clauses uncovered=[${uncovered}]; consecutive_off_clause_turns=${drift.consecutiveOffClause}`;
-  }
-  const directive = drift && (drift.driftWarning || drift.consecutiveOffClause >= 2) && drift.uncoveredClauses.length > 0
-    ? `\n\nDIRECTIVE: The debate has drifted from the resolution. Strongly prefer a REDIRECT intervention targeting an uncovered clause (specifically: clause ${drift.uncoveredClauses[0]}). Do NOT simply summarize the current off-clause discussion as the new topic.`
-    : '';
+  const driftLine = buildDriftLine(drift);
+  const directive = buildDriftDirective(drift);
   return `\n=== TOPIC ANCHORING STATE ===\nResolution: "${resolution}"${clauseLines}${driftLine}${directive}\n`;
 }
 
 // ── Main Orchestration Function ─────────────────────────
 
-export async function runModeratorSelection(
-  input: ModeratorSelectionInput,
-  callbacks: ModeratorSelectionCallbacks,
-): Promise<ModeratorSelectionResult> {
-  const {
-    round, phase, activePovers, totalRounds, model,
-    audience, moderatorMode, sourceDocSummary, resolution, resolutionClauses,
-    topicDriftState, transcript, contextSummaries,
-    argumentNetwork: an, convergenceSignals, unansweredLedger,
-    gapInjections, commitments, existingModState, poverInfo,
-  } = input;
+interface ModeratorContext {
+  [key: string]: any;
+  input: ModeratorSelectionInput;
+  callbacks: ModeratorSelectionCallbacks;
+  modState: ModeratorState;
+  turnCounts: Record<string, number>;
+  healthScore: DebateHealthScore;
+  edgeContext: string;
+  anContext: string;
+  qbafContext: string;
+  ledgerHint: string;
+  specifyHint: string;
+  gapHint: string;
+  recentScheme: string | null;
+  metaphorReframe: ReturnType<typeof selectReframingMetaphor>;
+  triggerBlock: string;
+  concludingTarget: string | null;
+  responder: Exclude<SpeakerId, 'user'> | null;
+  focusPoint: string;
+  addressing: string;
+  agreementDetected: boolean;
+  selectionResultObj: Partial<SelectionResult>;
+  activeIntervention?: ModeratorIntervention;
+  engineValidation?: EngineValidationResult;
+  interventionBriefInjection: string;
+  selectionPrompt: string;
+  selectionText: string;
+  selectionElapsed: number;
+  selectionParseError?: unknown;
+}
 
-  const activeLabels = activePovers.map(p => poverInfo[p].label);
-  const recentTranscript = formatRecentTranscript(
-    transcript as TranscriptEntry[], 8, contextSummaries,
-    { includeTaxonomyRefs: false },
-  );
+function countSpeakerEntry(input: ModeratorSelectionInput, turnCounts: Record<string, number>, entry: TranscriptEntry): void {
+  if ((entry.type !== 'statement' && entry.type !== 'opening') || entry.speaker === 'system' || entry.speaker === 'moderator') return;
+  const key = turnCounts[entry.speaker] != null ? entry.speaker : input.poverInfo[entry.speaker]?.label;
+  if (key != null && turnCounts[key] != null) turnCounts[key]++;
+  else if (entry.speaker in turnCounts) turnCounts[entry.speaker]++;
+}
 
-  // Initialize or restore moderator state
-  const modState: ModeratorState = existingModState
-    ? { ...existingModState }
-    : initModeratorState(totalRounds, activePovers);
-  modState.round = round;
-  modState.phase = phase;
+function computeTurnCounts(ctx: ModeratorContext): Record<string, number> {
+  const { input } = ctx;
+  const counts: Record<string, number> = {};
+  for (const p of input.activePovers) counts[p] = 0;
+  for (const e of input.transcript) countSpeakerEntry(input, counts, e);
+  return counts;
+}
 
-  // Compute turn counts
-  const turnCounts: Record<string, number> = {};
-  for (const p of activePovers) turnCounts[p] = 0;
-  for (const e of transcript) {
-    if ((e.type === 'statement' || e.type === 'opening') && e.speaker !== 'system' && e.speaker !== 'moderator') {
-      const key = turnCounts[e.speaker] != null ? e.speaker : poverInfo[e.speaker]?.label;
-      if (key != null && turnCounts[key] != null) {
-        turnCounts[key]++;
-      } else if (e.speaker in turnCounts) {
-        turnCounts[e.speaker]++;
-      }
-    }
-  }
-
-  // Compute debate health score
-  const recentSignals = (convergenceSignals ?? []).slice(-3);
-  const citedNodeIds = new Set(
-    (transcript as TranscriptEntry[]).flatMap(e => (e.taxonomy_refs ?? []).map(r => r.node_id)),
-  );
-  const relevantNodeCount = Math.max(an?.nodes?.length ?? 1, 1);
-  const healthScore = computeDebateHealthScore(recentSignals, turnCounts, citedNodeIds.size, relevantNodeCount);
+function computeHealth(ctx: ModeratorContext): DebateHealthScore {
+  const { input, modState } = ctx;
+  const recentSignals = (input.convergenceSignals ?? []).slice(-3);
+  const citedNodeIds = new Set((input.transcript as TranscriptEntry[]).flatMap(e => (e.taxonomy_refs ?? []).map(r => r.node_id)));
+  const relevantNodeCount = Math.max(input.argumentNetwork?.nodes?.length ?? 1, 1);
+  const healthScore = computeDebateHealthScore(recentSignals, ctx.turnCounts, citedNodeIds.size, relevantNodeCount);
   if (modState.health_history.length > 0) {
     const prev = modState.health_history[modState.health_history.length - 1];
     healthScore.trend = healthScore.value - prev.value;
@@ -369,611 +381,561 @@ export async function runModeratorSelection(
   healthScore.consecutive_decline = modState.consecutive_decline;
   modState.health_history.push(healthScore);
   updateSliBreaches(healthScore, modState);
+  return healthScore;
+}
 
-  // Build context blocks
-  const { text: edgeContext, edges_used: edgesUsed } = callbacks.formatEdgeContext(activeLabels);
-  const anContext = (an && an.nodes.length > 0)
-    ? formatArgumentNetworkContext(
-      an.nodes.map(n => ({ id: n.id, text: n.text, speaker: poverInfo[n.speaker]?.label || n.speaker })),
-      an.edges,
-    )
+function buildContextBlocks(ctx: ModeratorContext): void {
+  const { input, callbacks } = ctx;
+  const activeLabels = input.activePovers.map(p => input.poverInfo[p].label);
+  const { text: edgeContext, edges_used } = callbacks.formatEdgeContext(activeLabels);
+  ctx.edgeContext = edgeContext;
+  ctx.edgesUsed = edges_used;
+  const an = input.argumentNetwork;
+  ctx.anContext = (an && an.nodes.length > 0)
+    ? formatArgumentNetworkContext(an.nodes.map(n => ({ id: n.id, text: n.text, speaker: input.poverInfo[n.speaker]?.label || n.speaker })), an.edges)
     : '';
-  const qbafContext = an ? buildQbafContext(an, poverInfo) : '';
-  const ledgerHint = formatUnansweredClaimsHint(unansweredLedger ?? [], round);
-  const specifyHint = an ? formatSpecifyHint(an.nodes, an.edges) : '';
-  const gapHint = buildGapHint(gapInjections);
-  const recentScheme = findRecentScheme(an);
-  const metaphorReframe = checkMetaphorReframe(round, transcript, an);
+  ctx.qbafContext = an ? buildQbafContext(an, input.poverInfo) : '';
+  ctx.ledgerHint = formatUnansweredClaimsHint(input.unansweredLedger ?? [], input.round);
+  ctx.specifyHint = an ? formatSpecifyHint(an.nodes, an.edges) : '';
+  ctx.gapHint = buildGapHint(input.gapInjections);
+  ctx.recentScheme = findRecentScheme(an);
+  ctx.metaphorReframe = checkMetaphorReframe(input.round, input.transcript, an);
+  const triggerCtx = computeTriggerEvaluationContext(ctx.modState, ctx.turnCounts);
+  ctx.triggerBlock = formatTriggerContext(triggerCtx);
+}
 
-  const triggerCtx = computeTriggerEvaluationContext(modState, turnCounts);
-  const triggerBlock = formatTriggerContext(triggerCtx);
-
-  // ── Synthesis COMMIT automation ──
-  // Suppressed for socratic: aporia phase has no consensus telos, so forced COMMIT moves are wrong.
-  const concludingTarget = phase === 'concluding' && input.dialecticalStyle !== 'socratic'
-    ? getConcludingResponder(modState, activePovers, transcript as TranscriptEntry[])
-    : null;
-
-  if (phase === 'concluding' && input.dialecticalStyle !== 'socratic') {
-    const commitReceivedBy = [...new Set(modState.intervention_history.filter(h => h.move === 'COMMIT').map(h => h.target))];
+function prepareModerator(ctx: ModeratorContext): void {
+  const { input } = ctx;
+  ctx.modState.round = input.round;
+  ctx.modState.phase = input.phase;
+  ctx.turnCounts = computeTurnCounts(ctx);
+  ctx.healthScore = computeHealth(ctx);
+  buildContextBlocks(ctx);
+  ctx.concludingTarget = input.phase === 'concluding' && input.dialecticalStyle !== 'socratic'
+    ? getConcludingResponder(ctx.modState, input.activePovers, input.transcript as TranscriptEntry[]) : null;
+  if (input.phase === 'concluding' && input.dialecticalStyle !== 'socratic') {
+    const commitReceivedBy = [...new Set(ctx.modState.intervention_history.filter(h => h.move === 'COMMIT').map(h => h.target))];
     getGlobalRecorder()?.record({
       type: 'debate.closure_eligible', component: 'orchestration', level: 'info',
-      message: `closure_eligible: ${commitReceivedBy.length}/${activePovers.length} povers committed`,
-      data: {
-        commit_received_by: commitReceivedBy,
-        total_povers: activePovers.length,
-        eligible: concludingTarget === null,
-      },
+      message: `closure_eligible: ${commitReceivedBy.length}/${input.activePovers.length} povers committed`,
+      data: { commit_received_by: commitReceivedBy, total_povers: input.activePovers.length, eligible: ctx.concludingTarget === null },
     });
   }
+}
 
-  let responder: Exclude<SpeakerId, 'user'> | null = null;
-  let focusPoint = 'Continue the discussion';
-  let addressing = 'general';
-  let agreementDetected = false;
-  let selectionResultObj: Partial<SelectionResult> = {};
-  let activeIntervention: ModeratorIntervention | undefined;
-  let engineValidation: EngineValidationResult | undefined;
-  let interventionBriefInjection = '';
-  let selectionPrompt = '';
-  let selectionText = '';
-  let selectionElapsed = 0;
-  let selectionParseError: unknown;
-
-  if (concludingTarget) {
-    // Deterministic synthesis — skip Stage 1 LLM, fire COMMIT directly
-    responder = concludingTarget as Exclude<SpeakerId, 'user'>;
-    const topicRef = resolution ? ` on the question: "${resolution}"` : '';
-    focusPoint = `Deliver your final verdict${topicRef}. State your answer to the original question, then your concessions, conditions for change, and sharpest remaining disagreements`;
-    addressing = 'all';
-    selectionResultObj = {
-      responder: concludingTarget,
-      addressing: 'general',
-      focus_point: focusPoint,
-      agreement_detected: false,
-      intervene: true,
-      suggested_move: 'COMMIT' as InterventionMove,
-      target_debater: concludingTarget,
-      trigger_reasoning: 'Automatic COMMIT in synthesis phase',
-    };
-
-    engineValidation = validateRecommendation(selectionResultObj as SelectionResult, modState);
-    if (engineValidation.proceed) {
-      try {
-        const stage2Prompt = moderatorInterventionPrompt(
-          engineValidation.validated_move,
-          engineValidation.validated_family,
-          poverInfo[engineValidation.validated_target]?.label ?? engineValidation.validated_target,
-          'Automatic synthesis-phase COMMIT',
-          undefined,
-          formatRecentTranscript(transcript as TranscriptEntry[], 4, contextSummaries, { includeTaxonomyRefs: false }),
-          audience,
-          sourceDocSummary,
-          resolution,
-          resolutionClauses,
-          priorCommitTexts(transcript as TranscriptEntry[]),
-          latestTurnOf(transcript as TranscriptEntry[], concludingTarget),
-        );
-        const stage2Text = await callbacks.generate(
-          stage2Prompt, model, { temperature: DEFAULT_TEMPERATURE, timeoutMs: moderatorTimeoutMs(model) },
-          `Round ${round}: Moderator COMMIT → ${poverInfo[concludingTarget]?.label}`,
-        );
-
-        const stage2Parsed = parseJsonRobust(stage2Text) as Record<string, unknown>;
-        const interventionText = typeof stage2Parsed.text === 'string' ? stage2Parsed.text : String(stage2Parsed.text ?? '');
-        warnOnCommitRepeat(interventionText, transcript as TranscriptEntry[], round);
-
-        if (interventionText && interventionText.trim().length > 0) {
-          activeIntervention = buildIntervention(
-            engineValidation, interventionText,
-            'Automatic synthesis-phase COMMIT',
-            { signal: 'concluding_phase', round },
-          );
-
-          callbacks.addEntry({
-            type: 'intervention',
-            speaker: 'moderator',
-            content: interventionText,
-            taxonomy_refs: [],
-            addressing: engineValidation.validated_target,
-            intervention_metadata: {
-              family: activeIntervention.family,
-              move: activeIntervention.move,
-              force: activeIntervention.force,
-              burden: activeIntervention.burden,
-              target_debater: activeIntervention.target_debater,
-              trigger_reason: activeIntervention.trigger_reason,
-              source_evidence: activeIntervention.source_evidence,
-            },
-          });
-
-          callbacks.progress('debate', undefined, `Moderator: COMMIT → ${poverInfo[concludingTarget]?.label}`);
-        }
-      } catch (err) {
-        getGlobalRecorder()?.record({ type: 'ai.error', component: 'orchestration', level: 'warn', message: 'Moderator synthesis COMMIT generation failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-        callbacks.warn('Moderator synthesis COMMIT generation', err, 'Proceeding without COMMIT intervention');
-      }
-    }
-  } else if (await (async () => {
-    // ── Policymaker POLICY_CHALLENGE automation ──
-    // Count argumentation rounds
-    const argRoundCount = (transcript as TranscriptEntry[])
-      .filter(e => (e.type === 'statement') && e.metadata?.debate_phase === 'argumentation')
-      .length;
-    const intentionNodes = (an?.nodes ?? []).filter(n => n.bdi_category === 'intention');
-    const policyChallengeTarget = shouldFirePolicyChallenge(
-      {
-        audience,
-        phase,
-        argumentationRoundCount: Math.floor(argRoundCount / activePovers.length),
-        convergenceSignals: (convergenceSignals ?? []).slice(-3) as { move_polarity: { ratio: number } }[],
-        intentionNodes,
-      },
-      modState,
-      activePovers,
-    );
-    if (policyChallengeTarget) {
-      responder = policyChallengeTarget as Exclude<SpeakerId, 'user'>;
-      focusPoint = 'Address the implementation specifics: Who writes the regulation? Which agency enforces it? What is the budget? What happens when the first company challenges it in court?';
-      addressing = policyChallengeTarget;
-      selectionResultObj = {
-        responder: policyChallengeTarget,
-        addressing: policyChallengeTarget as SpeakerId,
-        focus_point: focusPoint,
-        agreement_detected: false,
-        intervene: true,
-        suggested_move: 'POLICY_CHALLENGE' as InterventionMove,
-        target_debater: policyChallengeTarget,
-        trigger_reasoning: 'Automatic POLICY_CHALLENGE: policymaker audience, high convergence but abstract intention claims',
-      };
-      engineValidation = validateRecommendation(selectionResultObj as SelectionResult, modState);
-      if (engineValidation.proceed) {
-        try {
-          const stage2Prompt = moderatorInterventionPrompt(
-            engineValidation.validated_move,
-            engineValidation.validated_family,
-            poverInfo[engineValidation.validated_target]?.label ?? engineValidation.validated_target,
-            'Automatic policymaker POLICY_CHALLENGE — debaters converging on principles without addressing implementation',
-            undefined,
-            formatRecentTranscript(transcript as TranscriptEntry[], 4, contextSummaries, { includeTaxonomyRefs: false }),
-            audience,
-            sourceDocSummary,
-            resolution,
-            resolutionClauses,
-          );
-          const stage2Text = await callbacks.generate(
-            stage2Prompt, model, { temperature: DEFAULT_TEMPERATURE, timeoutMs: moderatorTimeoutMs(model) },
-            `Round ${round}: Moderator POLICY_CHALLENGE → ${poverInfo[policyChallengeTarget]?.label}`,
-          );
-          const stage2Parsed = parseJsonRobust(stage2Text) as Record<string, unknown>;
-          const interventionText = typeof stage2Parsed.text === 'string' ? stage2Parsed.text : String(stage2Parsed.text ?? '');
-          if (interventionText && interventionText.trim().length > 0) {
-            activeIntervention = buildIntervention(
-              engineValidation, interventionText,
-              'Automatic policymaker POLICY_CHALLENGE',
-              { signal: 'policy_challenge_trigger', round },
-            );
-            interventionBriefInjection = buildInterventionBriefInjection(
-              activeIntervention, poverInfo[responder!]?.label ?? responder!,
-            );
-            callbacks.addEntry({
-              type: 'intervention',
-              speaker: 'moderator',
-              content: interventionText,
-              taxonomy_refs: [],
-              addressing: engineValidation.validated_target,
-              intervention_metadata: {
-                family: activeIntervention.family,
-                move: activeIntervention.move,
-                force: activeIntervention.force,
-                burden: activeIntervention.burden,
-                target_debater: activeIntervention.target_debater,
-                trigger_reason: activeIntervention.trigger_reason,
-                source_evidence: activeIntervention.source_evidence,
-              },
-            });
-            callbacks.progress('debate', undefined, `Moderator: POLICY_CHALLENGE → ${poverInfo[policyChallengeTarget]?.label}`);
-          }
-        } catch (err) {
-          getGlobalRecorder()?.record({ type: 'ai.error', component: 'orchestration', level: 'warn', message: 'Moderator POLICY_CHALLENGE generation failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-          callbacks.warn('Moderator POLICY_CHALLENGE generation', err, 'Proceeding without POLICY_CHALLENGE intervention');
-        }
-      }
-      return true;
-    }
-    return false;
-  })()) {
-    // POLICY_CHALLENGE handled above via IIFE
-  } else if (await (async () => {
-    // ── CRUX_FOCUS automation ──
-    const cruxCandidate = input.cruxTracker
-      ? detectCruxFocusTrigger(input.cruxTracker, round, modState, activePovers, input.claimTexts)
-      : null;
-    if (cruxCandidate) {
-      try {
-        const targetPov = cruxCandidate.speakersInvolved[0] as Exclude<SpeakerId, 'user'>;
-        responder = targetPov;
-        focusPoint = `Address this unresolved crux directly: ${cruxCandidate.description}`;
-        addressing = targetPov;
-        selectionResultObj = {
-          responder: targetPov,
-          addressing: targetPov as SpeakerId,
-          focus_point: focusPoint,
-          agreement_detected: false,
-          intervene: true,
-          suggested_move: 'CRUX_FOCUS' as InterventionMove,
-          target_debater: targetPov,
-          trigger_reasoning: `CRUX_FOCUS: ${cruxCandidate.disagreementType} crux "${cruxCandidate.description}" engaged for ${cruxCandidate.roundsEngaged} rounds without resolution`,
-        };
-        engineValidation = validateRecommendation(selectionResultObj as SelectionResult, modState);
-        if (engineValidation.proceed) {
-          const interventionText = buildCruxFocusInterventionText(
-            cruxCandidate, poverInfo[targetPov]?.label ?? targetPov,
-          );
-          activeIntervention = buildIntervention(
-            engineValidation, interventionText,
-            `CRUX_FOCUS: ${cruxCandidate.disagreementType} crux engaged ${cruxCandidate.roundsEngaged} rounds`,
-            { signal: 'crux_focus_trigger', node_id: cruxCandidate.cruxId, round },
-          );
-          interventionBriefInjection = buildInterventionBriefInjection(
-            activeIntervention, poverInfo[responder]?.label ?? responder,
-          );
-          callbacks.addEntry({
-            type: 'intervention',
-            speaker: 'moderator',
-            content: interventionText,
-            taxonomy_refs: [],
-            addressing: engineValidation.validated_target,
-            intervention_metadata: {
-              family: activeIntervention.family,
-              move: activeIntervention.move,
-              force: activeIntervention.force,
-              burden: activeIntervention.burden,
-              target_debater: activeIntervention.target_debater,
-              trigger_reason: activeIntervention.trigger_reason,
-              source_evidence: activeIntervention.source_evidence,
-            },
-          });
-          // Track this crux as focused — fires at most once per crux.
-          // getFocusedIds normalizes any {} from pre-fix saved sessions before we push.
-          const existingFocused = getFocusedIds(modState);
-          if (!existingFocused.includes(cruxCandidate.cruxId)) existingFocused.push(cruxCandidate.cruxId);
-          modState.crux_focused_ids = existingFocused;
-          callbacks.progress('debate', undefined, `Moderator: CRUX_FOCUS (${cruxCandidate.disagreementType}) → ${poverInfo[targetPov]?.label}`);
-        }
-        return true;
-      } catch (err) {
-        getGlobalRecorder()?.record({ type: 'ai.error', component: 'orchestration', level: 'warn', message: 'Moderator CRUX_FOCUS generation failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-        callbacks.warn('Moderator CRUX_FOCUS generation', err, 'Proceeding without CRUX_FOCUS intervention');
-        return false;
-      }
-    }
-    return false;
-  })()) {
-    // CRUX_FOCUS handled above via IIFE
-  } else {
-    // ── Stage 1: Enhanced moderator selection ──
-    const topicAnchoringBlock = buildTopicAnchoringBlock(resolution, resolutionClauses, topicDriftState);
-    selectionPrompt = moderatorSelectionPrompt(
-      recentTranscript, activeLabels,
-      edgeContext + anContext + qbafContext + ledgerHint + specifyHint + gapHint,
-      triggerBlock,
-      recentScheme ?? undefined, metaphorReframe, phase, audience,
-      sourceDocSummary,
-      topicAnchoringBlock,
-      moderatorMode,
-    );
-
-    const selectionStart = Date.now();
-    selectionText = await callbacks.generate(
-      selectionPrompt, model, { temperature: DEFAULT_TEMPERATURE, timeoutMs: moderatorTimeoutMs(model) },
-      `Round ${round}: Moderator selection`,
-    );
-    selectionElapsed = Date.now() - selectionStart;
-
-    if (callbacks.isAborted?.()) {
-      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'orchestration', level: 'info', message: `Round ${round}: Moderator selection aborted after generate` });
-      return buildEarlyReturn(modState, healthScore, activePovers[0], poverInfo);
-    }
-
-    try {
-      const parsed = parseJsonRobust(selectionText) as Record<string, unknown>;
-      const labelMap: Record<string, Exclude<SpeakerId, 'user'>> = {};
-      for (const p of activePovers) {
-        labelMap[p] = p;
-        labelMap[poverInfo[p].label.toLowerCase()] = p;
-        labelMap[poverInfo[p].label] = p;
-      }
-      responder = labelMap[String(parsed.responder ?? '').toLowerCase()] ?? null;
-      focusPoint = (parsed.focus_point as string) ?? focusPoint;
-      addressing = (parsed.addressing as string) ?? 'general';
-      agreementDetected = !!parsed.agreement_detected;
-
-      // Deterministic agreement gate: override LLM when structural conditions aren't met.
-      // Concession on a sub-point != full position convergence.
-      if (agreementDetected) {
-        const MIN_ROUNDS_FOR_AGREEMENT = 4;
-        const statementsCount = (transcript as TranscriptEntry[])
-          .filter(e => e.type === 'statement').length;
-        const roundsCompleted = Math.floor(statementsCount / Math.max(1, activePovers.length));
-
-        // Gate 1: too early — positions aren't developed enough for genuine convergence
-        if (roundsCompleted < MIN_ROUNDS_FOR_AGREEMENT) {
-          agreementDetected = false;
-          getGlobalRecorder()?.record({ type: 'debate.moderate', component: 'agreement-gate', level: 'info', message: `Agreement overridden: too early (round ${roundsCompleted} < ${MIN_ROUNDS_FOR_AGREEMENT})` });
-        }
-
-        // Gate 2: phase guard — agreement only valid during concluding phase
-        if (agreementDetected && phase !== 'concluding') {
-          agreementDetected = false;
-          getGlobalRecorder()?.record({ type: 'debate.moderate', component: 'agreement-gate', level: 'info', message: `Agreement overridden: phase is '${phase}', not 'concluding'` });
-        }
-
-        // Gate 3: commitment-store check — require concessions from 2+ debaters
-        if (agreementDetected && commitments) {
-          const poversWithConcessions = activePovers.filter(p => {
-            const c = commitments[p];
-            return c && Array.isArray(c.conceded) && c.conceded.length > 0;
-          });
-          if (poversWithConcessions.length < 2) {
-            agreementDetected = false;
-            getGlobalRecorder()?.record({ type: 'debate.moderate', component: 'agreement-gate', level: 'info', message: `Agreement overridden: only ${poversWithConcessions.length} debater(s) have conceded (need 2+)` });
-          }
-        }
-
-        // Gate 4: unanswered claims — can't agree while questions are outstanding
-        if (agreementDetected && unansweredLedger && unansweredLedger.length > 0) {
-          const outstanding = unansweredLedger.filter(u => u.addressed_round == null);
-          if (outstanding.length > 0) {
-            agreementDetected = false;
-            getGlobalRecorder()?.record({ type: 'debate.moderate', component: 'agreement-gate', level: 'info', message: `Agreement overridden: ${outstanding.length} unanswered claim(s) outstanding` });
-          }
-        }
-      }
-
-      selectionResultObj = {
-        responder: responder ?? activePovers[0],
-        addressing: (addressing as SpeakerId | 'general') ?? 'general',
-        focus_point: focusPoint,
-        agreement_detected: agreementDetected,
-        drift_detected: !!parsed.drift_detected,
-        intervene: !!parsed.intervene,
-        suggested_move: parsed.suggested_move as InterventionMove | undefined,
-        target_debater: labelMap[String(parsed.target_debater ?? '').toLowerCase()] ?? undefined,
-        trigger_reasoning: parsed.trigger_reasoning as string | undefined,
-        trigger_evidence: parsed.trigger_evidence as SelectionResult['trigger_evidence'] | undefined,
-        dialectical_diagnostic: (moderatorMode === 'talmudic' || moderatorMode === 'socratic')
-          ? parseDialecticalDiagnostic(parsed.dialectical_diagnostic, focusPoint)
-          : undefined,
-      };
-
-      if (agreementDetected) {
-        callbacks.addEntry({
-          type: 'system',
-          speaker: 'system',
-          content: `[Round ${round}] Moderator detected broad agreement. ${focusPoint ? `Focus: ${focusPoint}` : ''}`,
-          taxonomy_refs: [],
-        });
-
-        updateModeratorState(modState, undefined, {
-          proceed: false,
-          validated_move: selectionResultObj.suggested_move ?? ('PIN' as InterventionMove),
-          validated_family: 'elicitation',
-          validated_target: responder ?? activePovers[0],
-        }, round, phase);
-
-        return {
-          responder: responder ?? activePovers[0],
-          focusPoint,
-          addressing,
-          agreementDetected: true,
-          selectionResult: selectionResultObj,
-          interventionBriefInjection: '',
-          modState,
-          healthScore,
-          diagnostics: {
-            selectionPrompt, selectionResponse: selectionText, selectionElapsed,
-            edgeContextLength: edgeContext.length, anContextLength: anContext.length,
-            qbafContextLength: qbafContext.length, edgesUsed,
-            recentScheme, metaphorReframeOffered: metaphorReframe?.source ?? null,
-          },
-          earlyReturn: true,
-        };
-      }
-
-      // ── Engine floor + dormancy check (t/3513) — see moderatorEngineTriggers.ts ──
-      selectionResultObj = applyEngineFloor(selectionResultObj, {
-        round, phase, moderatorMode, dialecticalStyle: input.dialecticalStyle,
-        responder: selectionResultObj.responder ?? activePovers[0],
-        convergenceSignals: convergenceSignals ?? [], unansweredLedger: unansweredLedger ?? [],
-        modState, labelOf: id => poverInfo[id]?.label ?? id,
-      });
-      checkModeratorDormancy(modState, phase);
-
-      // ── Engine validation (deterministic) ──
-      if (selectionResultObj.intervene) {
-        engineValidation = validateRecommendation(selectionResultObj as SelectionResult, modState);
-        if (engineValidation.proceed) recordEnginePin(selectionResultObj, modState);
-
-        if (engineValidation.proceed) {
-          try {
-            const stage2Prompt = moderatorInterventionPrompt(
-              engineValidation.validated_move,
-              engineValidation.validated_family,
-              poverInfo[engineValidation.validated_target]?.label ?? engineValidation.validated_target,
-              selectionResultObj.trigger_reasoning ?? '',
-              selectionResultObj.trigger_evidence?.source_claim,
-              formatRecentTranscript(transcript as TranscriptEntry[], 4, contextSummaries, { includeTaxonomyRefs: false }),
-              audience,
-              sourceDocSummary,
-              resolution,
-              resolutionClauses,
-            );
-
-            const stage2Text = await callbacks.generate(
-              stage2Prompt, model, { temperature: DEFAULT_TEMPERATURE, timeoutMs: moderatorTimeoutMs(model) },
-              `Round ${round}: Moderator intervention (${engineValidation.validated_move})`,
-            );
-
-            if (callbacks.isAborted?.()) {
-              getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'orchestration', level: 'info', message: `Round ${round}: Moderator intervention aborted after generate` });
-              return buildEarlyReturn(modState, healthScore, activePovers[0], poverInfo);
-            }
-
-            const stage2Parsed = parseJsonRobust(stage2Text) as Record<string, unknown>;
-            let interventionText = typeof stage2Parsed.text === 'string' ? stage2Parsed.text : String(stage2Parsed.text ?? stage2Text);
-            let effectiveValidation = engineValidation;
-
-            // REVOICE propositional gate: validate that revoiced text preserves
-            // propositional content before allowing the intervention through.
-            if (engineValidation.validated_move === 'REVOICE' && interventionText?.trim()) {
-              const originalClaimText = typeof stage2Parsed.original_claim_text === 'string' ? stage2Parsed.original_claim_text : '';
-              if (originalClaimText && callbacks.computeEmbedding && input.nodeEmbeddings) {
-                try {
-                  const [origVec, revoicedVec] = await Promise.all([
-                    callbacks.computeEmbedding(originalClaimText.slice(0, 300)),
-                    callbacks.computeEmbedding(interventionText.slice(0, 300)),
-                  ]);
-                  const gateResult = runPropositionalGate({
-                    originalText: originalClaimText,
-                    revoicedText: interventionText,
-                    originalEmbedding: origVec,
-                    revoicedEmbedding: revoicedVec,
-                    taxonomyEmbeddings: input.nodeEmbeddings,
-                    anNodes: an?.nodes ?? [],
-                    currentRound: round,
-                  });
-                  getGlobalRecorder()?.record({
-                    type: 'debate.moderate', component: 'revoice-gate', level: 'info',
-                    message: `REVOICE gate ${gateResult.passed ? 'passed' : 'failed'}: anchor=${gateResult.anchor_source}, overlap=${gateResult.taxonomy_overlap.overlap_count}/3`,
-                    data: gateResult,
-                  });
-                  if (!gateResult.passed) {
-                    // Downgrade to CHECK: "I want to make sure I understand your point..."
-                    effectiveValidation = {
-                      ...engineValidation,
-                      validated_move: 'CHECK' as InterventionMove,
-                      validated_family: 'repair' as import('./types.js').InterventionFamily,
-                    };
-                    interventionText = `I want to make sure I understand your point — ${originalClaimText}`;
-                    callbacks.progress('debate', undefined,
-                      `Moderator: REVOICE gate failed (${gateResult.entity_preservation.missing_entities.concat(gateResult.entity_preservation.missing_thresholds).join(', ') || 'anchor mismatch'}), downgrading to CHECK`);
-                  }
-                } catch (gateErr) {
-                  getGlobalRecorder()?.record({ type: 'ai.error', component: 'revoice-gate', level: 'warn', message: 'REVOICE gate failed — proceeding without gate', error: { name: (gateErr as Error).name ?? 'Error', message: String(gateErr), stack: (gateErr as Error).stack } });
-                }
-              }
-            }
-
-            if (interventionText && interventionText.trim().length > 0) {
-              activeIntervention = buildIntervention(
-                effectiveValidation, interventionText,
-                selectionResultObj.trigger_reasoning ?? 'Engine-validated intervention',
-                {
-                  signal: selectionResultObj.trigger_evidence?.signal_name,
-                  claim: selectionResultObj.trigger_evidence?.source_claim,
-                  round: selectionResultObj.trigger_evidence?.source_round ?? undefined,
-                },
-                stage2Parsed.original_claim_text as string | undefined,
-              );
-
-              responder = engineValidation.validated_target as Exclude<SpeakerId, 'user'>;
-
-              interventionBriefInjection = buildInterventionBriefInjection(
-                activeIntervention, poverInfo[responder]?.label ?? responder,
-              );
-
-              const interventionMeta: InterventionMetadata = {
-                family: activeIntervention.family,
-                move: activeIntervention.move,
-                force: activeIntervention.force,
-                burden: activeIntervention.burden,
-                target_debater: activeIntervention.target_debater,
-                trigger_reason: activeIntervention.trigger_reason,
-                source_evidence: activeIntervention.source_evidence,
-                prerequisite_applied: activeIntervention.prerequisite_applied,
-                original_claim_text: activeIntervention.original_claim_text,
-              };
-
-              callbacks.addEntry({
-                type: 'intervention',
-                speaker: 'moderator',
-                content: interventionText,
-                taxonomy_refs: [],
-                addressing: activeIntervention.target_debater as SpeakerId,
-                intervention_metadata: interventionMeta,
-              });
-
-              callbacks.progress('debate', undefined,
-                `Moderator: ${activeIntervention.move} → ${poverInfo[responder]?.label}`);
-            }
-          } catch (stage2Err) {
-            getGlobalRecorder()?.record({ type: 'ai.error', component: 'orchestration', level: 'warn', message: 'Moderator Stage 2 intervention generation failed', error: { name: (stage2Err as Error).name ?? 'Error', message: String(stage2Err), stack: (stage2Err as Error).stack } });
-            callbacks.warn('Moderator Stage 2 generation', stage2Err, 'Proceeding without intervention');
-          }
-        }
-      }
-    } catch (err) {
-      selectionParseError = err;
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'orchestration', level: 'warn', message: 'Moderator selection parse failed — falling back to least-recently-spoken', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      callbacks.warn('Parsing moderator selection', err, 'Falling back to least-recently-spoken debater');
-    }
+async function generateAutomatedText(ctx: ModeratorContext, prompt: string, label: string, failureMessage: string, recovery: string): Promise<string | null> {
+  const { input, callbacks } = ctx;
+  try {
+    return await callbacks.generate(prompt, input.model, { temperature: DEFAULT_TEMPERATURE, timeoutMs: moderatorTimeoutMs(input.model) }, label);
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'ai.error', component: 'orchestration', level: 'warn', message: failureMessage, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    callbacks.warn(failureMessage, err, recovery);
+    return null;
   }
+}
 
-  // Enforce turn alternation: never select the last speaker
-  const lastSpeakerEntry = [...transcript].reverse().find(
+function addAutomatedIntervention(ctx: ModeratorContext, text: string, triggerReason: string, evidence: any, originalClaimText?: string, validation = ctx.engineValidation!): void {
+  const { callbacks } = ctx;
+  const activeIntervention = buildIntervention(validation, text, triggerReason, evidence, originalClaimText);
+  ctx.activeIntervention = activeIntervention;
+  callbacks.addEntry({
+    type: 'intervention', speaker: 'moderator', content: text, taxonomy_refs: [],
+    addressing: validation.validated_target,
+    intervention_metadata: {
+      family: activeIntervention.family, move: activeIntervention.move, force: activeIntervention.force,
+      burden: activeIntervention.burden, target_debater: activeIntervention.target_debater,
+      trigger_reason: activeIntervention.trigger_reason, source_evidence: activeIntervention.source_evidence,
+      prerequisite_applied: activeIntervention.prerequisite_applied,
+      original_claim_text: activeIntervention.original_claim_text,
+    },
+  });
+}
+
+function buildCommitSelection(ctx: ModeratorContext): void {
+  const { input } = ctx;
+  const target = ctx.concludingTarget as Exclude<SpeakerId, 'user'>;
+  ctx.responder = target;
+  const topicRef = input.resolution ? ` on the question: "${input.resolution}"` : '';
+  ctx.focusPoint = `Deliver your final verdict${topicRef}. State your answer to the original question, then your concessions, conditions for change, and sharpest remaining disagreements`;
+  ctx.addressing = 'all';
+  ctx.selectionResultObj = {
+    responder: target, addressing: 'general', focus_point: ctx.focusPoint, agreement_detected: false,
+    intervene: true, suggested_move: 'COMMIT' as InterventionMove, target_debater: target,
+    trigger_reasoning: 'Automatic COMMIT in synthesis phase',
+  };
+  ctx.engineValidation = validateRecommendation(ctx.selectionResultObj as SelectionResult, ctx.modState);
+}
+
+async function generateCommitText(ctx: ModeratorContext): Promise<void> {
+  const { input } = ctx;
+  const target = ctx.concludingTarget as Exclude<SpeakerId, 'user'>;
+  const prompt = moderatorInterventionPrompt(
+    ctx.engineValidation!.validated_move, ctx.engineValidation!.validated_family,
+    input.poverInfo[ctx.engineValidation!.validated_target]?.label ?? ctx.engineValidation!.validated_target,
+    'Automatic synthesis-phase COMMIT', undefined,
+    formatRecentTranscript(input.transcript as TranscriptEntry[], 4, input.contextSummaries, { includeTaxonomyRefs: false }),
+    input.audience, input.sourceDocSummary, input.resolution, input.resolutionClauses,
+    priorCommitTexts(input.transcript as TranscriptEntry[]), latestTurnOf(input.transcript as TranscriptEntry[], target),
+  );
+  const text = await generateAutomatedText(ctx, prompt, `Round ${input.round}: Moderator COMMIT → ${input.poverInfo[target]?.label}`,
+    'Moderator synthesis COMMIT generation failed', 'Proceeding without COMMIT intervention');
+  if (!text || text.trim().length === 0) return;
+  const parsed = parseJsonRobust(text) as Record<string, unknown>;
+  const interventionText = typeof parsed.text === 'string' ? parsed.text : String(parsed.text ?? '');
+  warnOnCommitRepeat(interventionText, input.transcript as TranscriptEntry[], input.round);
+  addAutomatedIntervention(ctx, interventionText, 'Automatic synthesis-phase COMMIT', { signal: 'concluding_phase', round: input.round });
+  ctx.callbacks.progress('debate', undefined, `Moderator: COMMIT → ${input.poverInfo[target]?.label}`);
+}
+
+async function tryConcludingCommit(ctx: ModeratorContext): Promise<boolean> {
+  const { input } = ctx;
+  if (!ctx.concludingTarget) return false;
+  buildCommitSelection(ctx);
+  if (!ctx.engineValidation!.proceed) return true;
+  await generateCommitText(ctx);
+  return true;
+}
+
+function evaluatePolicyChallenge(ctx: ModeratorContext): SpeakerId | null {
+  const { input, modState } = ctx;
+  const argRoundCount = (input.transcript as TranscriptEntry[])
+    .filter(e => (e.type === 'statement') && e.metadata?.debate_phase === 'argumentation').length;
+  const intentionNodes = (input.argumentNetwork?.nodes ?? []).filter(n => n.bdi_category === 'intention');
+  return shouldFirePolicyChallenge(
+    {
+      audience: input.audience, phase: input.phase,
+      argumentationRoundCount: Math.floor(argRoundCount / input.activePovers.length),
+      convergenceSignals: (input.convergenceSignals ?? []).slice(-3) as { move_polarity: { ratio: number } }[], intentionNodes,
+    },
+    modState, input.activePovers,
+  );
+}
+
+function buildPolicySelection(ctx: ModeratorContext, target: SpeakerId): void {
+  const { input } = ctx;
+  ctx.responder = target as Exclude<SpeakerId, 'user'>;
+  ctx.focusPoint = 'Address the implementation specifics: Who writes the regulation? Which agency enforces it? What is the budget? What happens when the first company challenges it in court?';
+  ctx.addressing = target;
+  ctx.selectionResultObj = {
+    responder: target, addressing: target as SpeakerId, focus_point: ctx.focusPoint, agreement_detected: false,
+    intervene: true, suggested_move: 'POLICY_CHALLENGE' as InterventionMove, target_debater: target,
+    trigger_reasoning: 'Automatic POLICY_CHALLENGE: policymaker audience, high convergence but abstract intention claims',
+  };
+  ctx.engineValidation = validateRecommendation(ctx.selectionResultObj as SelectionResult, ctx.modState);
+}
+
+function buildPolicyPrompt(ctx: ModeratorContext): string {
+  const { input } = ctx;
+  return moderatorInterventionPrompt(
+    ctx.engineValidation!.validated_move, ctx.engineValidation!.validated_family,
+    input.poverInfo[ctx.engineValidation!.validated_target]?.label ?? ctx.engineValidation!.validated_target,
+    'Automatic policymaker POLICY_CHALLENGE — debaters converging on principles without addressing implementation',
+    undefined, formatRecentTranscript(input.transcript as TranscriptEntry[], 4, input.contextSummaries, { includeTaxonomyRefs: false }),
+    input.audience, input.sourceDocSummary, input.resolution, input.resolutionClauses,
+  );
+}
+
+async function generatePolicyText(ctx: ModeratorContext, target: string): Promise<void> {
+  const { input } = ctx;
+  const prompt = buildPolicyPrompt(ctx);
+  const text = await generateAutomatedText(ctx, prompt, `Round ${input.round}: Moderator POLICY_CHALLENGE → ${input.poverInfo[target]?.label}`,
+    'Moderator POLICY_CHALLENGE generation failed', 'Proceeding without POLICY_CHALLENGE intervention');
+  if (!text || text.trim().length === 0) return;
+  const parsed = parseJsonRobust(text) as Record<string, unknown>;
+  const interventionText = typeof parsed.text === 'string' ? parsed.text : String(parsed.text ?? '');
+  addAutomatedIntervention(ctx, interventionText, 'Automatic policymaker POLICY_CHALLENGE', { signal: 'policy_challenge_trigger', round: input.round });
+  ctx.interventionBriefInjection = buildInterventionBriefInjection(ctx.activeIntervention!, input.poverInfo[ctx.responder!]?.label ?? ctx.responder!);
+  ctx.callbacks.progress('debate', undefined, `Moderator: POLICY_CHALLENGE → ${input.poverInfo[target]?.label}`);
+}
+
+async function tryPolicyChallenge(ctx: ModeratorContext): Promise<boolean> {
+  const { input } = ctx;
+  const target = evaluatePolicyChallenge(ctx);
+  if (!target) return false;
+  buildPolicySelection(ctx, target);
+  if (!ctx.engineValidation!.proceed) return true;
+  await generatePolicyText(ctx, target);
+  return true;
+}
+
+function applyCruxCandidate(ctx: ModeratorContext, cruxCandidate: any): void {
+  const { input, callbacks } = ctx;
+  const targetPov = cruxCandidate.speakersInvolved[0] as Exclude<SpeakerId, 'user'>;
+  ctx.responder = targetPov;
+  ctx.focusPoint = `Address this unresolved crux directly: ${cruxCandidate.description}`;
+  ctx.addressing = targetPov;
+  ctx.selectionResultObj = {
+    responder: targetPov, addressing: targetPov as SpeakerId, focus_point: ctx.focusPoint, agreement_detected: false,
+    intervene: true, suggested_move: 'CRUX_FOCUS' as InterventionMove, target_debater: targetPov,
+    trigger_reasoning: `CRUX_FOCUS: ${cruxCandidate.disagreementType} crux "${cruxCandidate.description}" engaged for ${cruxCandidate.roundsEngaged} rounds without resolution`,
+  };
+  ctx.engineValidation = validateRecommendation(ctx.selectionResultObj as SelectionResult, ctx.modState);
+  if (!ctx.engineValidation.proceed) return;
+  const text = buildCruxFocusInterventionText(cruxCandidate, input.poverInfo[targetPov]?.label ?? targetPov);
+  addAutomatedIntervention(ctx, text, `CRUX_FOCUS: ${cruxCandidate.disagreementType} crux engaged ${cruxCandidate.roundsEngaged} rounds`,
+    { signal: 'crux_focus_trigger', node_id: cruxCandidate.cruxId, round: input.round });
+  ctx.interventionBriefInjection = buildInterventionBriefInjection(ctx.activeIntervention!, input.poverInfo[ctx.responder]?.label ?? ctx.responder);
+  const existingFocused = getFocusedIds(ctx.modState);
+  if (!existingFocused.includes(cruxCandidate.cruxId)) existingFocused.push(cruxCandidate.cruxId);
+  ctx.modState.crux_focused_ids = existingFocused;
+  callbacks.progress('debate', undefined, `Moderator: CRUX_FOCUS (${cruxCandidate.disagreementType}) → ${input.poverInfo[targetPov]?.label}`);
+}
+
+function tryCruxFocus(ctx: ModeratorContext): boolean {
+  const { input, callbacks } = ctx;
+  const cruxCandidate = input.cruxTracker
+    ? detectCruxFocusTrigger(input.cruxTracker, input.round, ctx.modState, input.activePovers, input.claimTexts) : null;
+  if (!cruxCandidate) return false;
+  try {
+  applyCruxCandidate(ctx, cruxCandidate);
+  return true;
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'ai.error', component: 'orchestration', level: 'warn', message: 'Moderator CRUX_FOCUS generation failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    callbacks.warn('Moderator CRUX_FOCUS generation', err, 'Proceeding without CRUX_FOCUS intervention');
+    return false;
+  }
+}
+
+function gateEarlyAgreement(ctx: ModeratorContext): void {
+  const { input } = ctx;
+  const MIN_ROUNDS_FOR_AGREEMENT = 4;
+  const statementsCount = (input.transcript as TranscriptEntry[]).filter(e => e.type === 'statement').length;
+  const roundsCompleted = Math.floor(statementsCount / Math.max(1, input.activePovers.length));
+  if (roundsCompleted >= MIN_ROUNDS_FOR_AGREEMENT) return;
+  ctx.agreementDetected = false;
+  getGlobalRecorder()?.record({ type: 'debate.moderate', component: 'agreement-gate', level: 'info', message: `Agreement overridden: too early (round ${roundsCompleted} < ${MIN_ROUNDS_FOR_AGREEMENT})` });
+}
+
+function gatePhaseAgreement(ctx: ModeratorContext): void {
+  if (!ctx.agreementDetected || ctx.input.phase === 'concluding') return;
+  ctx.agreementDetected = false;
+  getGlobalRecorder()?.record({ type: 'debate.moderate', component: 'agreement-gate', level: 'info', message: `Agreement overridden: phase is '${ctx.input.phase}', not 'concluding'` });
+}
+
+function gateCommitmentAgreement(ctx: ModeratorContext): void {
+  const { input } = ctx;
+  if (!ctx.agreementDetected || !input.commitments) return;
+  const poversWithConcessions = input.activePovers.filter(p => {
+    const c = input.commitments![p];
+    return c && Array.isArray(c.conceded) && c.conceded.length > 0;
+  });
+  if (poversWithConcessions.length >= 2) return;
+  ctx.agreementDetected = false;
+  getGlobalRecorder()?.record({ type: 'debate.moderate', component: 'agreement-gate', level: 'info', message: `Agreement overridden: only ${poversWithConcessions.length} debater(s) have conceded (need 2+)` });
+}
+
+function gateOutstandingAgreement(ctx: ModeratorContext): void {
+  const { input } = ctx;
+  if (!ctx.agreementDetected || !input.unansweredLedger || input.unansweredLedger.length === 0) return;
+  const outstanding = input.unansweredLedger.filter(u => u.addressed_round == null);
+  if (outstanding.length === 0) return;
+  ctx.agreementDetected = false;
+  getGlobalRecorder()?.record({ type: 'debate.moderate', component: 'agreement-gate', level: 'info', message: `Agreement overridden: ${outstanding.length} unanswered claim(s) outstanding` });
+}
+
+function applyAgreementGate(ctx: ModeratorContext): void {
+  const { input } = ctx;
+  if (!ctx.agreementDetected) return;
+  gateEarlyAgreement(ctx);
+  gatePhaseAgreement(ctx);
+  gateCommitmentAgreement(ctx);
+  gateOutstandingAgreement(ctx);
+}
+
+function buildLabelMap(input: ModeratorSelectionInput): Record<string, Exclude<SpeakerId, 'user'>> {
+  const labelMap: Record<string, Exclude<SpeakerId, 'user'>> = {};
+  for (const p of input.activePovers) {
+    labelMap[p] = p;
+    labelMap[input.poverInfo[p].label.toLowerCase()] = p;
+    labelMap[input.poverInfo[p].label] = p;
+  }
+  return labelMap;
+}
+
+function assignSelectionResult(ctx: ModeratorContext, parsed: Record<string, unknown>, labelMap: Record<string, Exclude<SpeakerId, 'user'>>): void {
+  const { input } = ctx;
+  ctx.selectionResultObj = {
+    responder: ctx.responder ?? input.activePovers[0], addressing: (ctx.addressing as SpeakerId | 'general') ?? 'general',
+    focus_point: ctx.focusPoint, agreement_detected: ctx.agreementDetected,
+    drift_detected: !!parsed.drift_detected, intervene: !!parsed.intervene,
+    suggested_move: parsed.suggested_move as InterventionMove | undefined,
+    target_debater: labelMap[String(parsed.target_debater ?? '').toLowerCase()] ?? undefined,
+    trigger_reasoning: parsed.trigger_reasoning as string | undefined,
+    trigger_evidence: parsed.trigger_evidence as SelectionResult['trigger_evidence'] | undefined,
+    dialectical_diagnostic: (input.moderatorMode === 'talmudic' || input.moderatorMode === 'socratic')
+      ? parseDialecticalDiagnostic(parsed.dialectical_diagnostic, ctx.focusPoint) : undefined,
+  };
+}
+
+function buildSelectionResult(ctx: ModeratorContext, parsed: Record<string, unknown>): void {
+  const { input } = ctx;
+  const labelMap = buildLabelMap(input);
+  ctx.responder = labelMap[String(parsed.responder ?? '').toLowerCase()] ?? null;
+  ctx.focusPoint = (parsed.focus_point as string) ?? ctx.focusPoint;
+  ctx.addressing = (parsed.addressing as string) ?? 'general';
+  ctx.agreementDetected = !!parsed.agreement_detected;
+  applyAgreementGate(ctx);
+  assignSelectionResult(ctx, parsed, labelMap);
+}
+
+async function generateSelection(ctx: ModeratorContext): Promise<boolean> {
+  const { input, callbacks } = ctx;
+  const topicAnchoringBlock = buildTopicAnchoringBlock(input.resolution, input.resolutionClauses, input.topicDriftState);
+  ctx.selectionPrompt = moderatorSelectionPrompt(
+    formatRecentTranscript(input.transcript as TranscriptEntry[], 8, input.contextSummaries, { includeTaxonomyRefs: false }),
+    input.activePovers.map(p => input.poverInfo[p].label),
+    ctx.edgeContext + ctx.anContext + ctx.qbafContext + ctx.ledgerHint + ctx.specifyHint + ctx.gapHint,
+    ctx.triggerBlock, ctx.recentScheme ?? undefined, ctx.metaphorReframe, input.phase, input.audience,
+    input.sourceDocSummary, topicAnchoringBlock, input.moderatorMode,
+  );
+  const selectionStart = Date.now();
+  ctx.selectionText = await callbacks.generate(
+    ctx.selectionPrompt, input.model, { temperature: DEFAULT_TEMPERATURE, timeoutMs: moderatorTimeoutMs(input.model) },
+    `Round ${input.round}: Moderator selection`,
+  );
+  ctx.selectionElapsed = Date.now() - selectionStart;
+  if (callbacks.isAborted?.()) {
+    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'orchestration', level: 'info', message: `Round ${input.round}: Moderator selection aborted after generate` });
+    ctx.earlyReturnResult = buildEarlyReturn(ctx.modState, ctx.healthScore, input.activePovers[0], input.poverInfo);
+    return false;
+  }
+  return true;
+}
+
+async function evaluateRevoiceEmbedding(ctx: ModeratorContext, text: string, originalClaimText: string) {
+  const { input, callbacks } = ctx;
+  const [origVec, revoicedVec] = await Promise.all([
+    callbacks.computeEmbedding!(originalClaimText.slice(0, 300)), callbacks.computeEmbedding!(text.slice(0, 300)),
+  ]);
+  const gateResult = runPropositionalGate({
+    originalText: originalClaimText, revoicedText: text, originalEmbedding: origVec,
+    revoicedEmbedding: revoicedVec, taxonomyEmbeddings: input.nodeEmbeddings!,
+    anNodes: input.argumentNetwork?.nodes ?? [], currentRound: input.round,
+  });
+  getGlobalRecorder()?.record({
+    type: 'debate.moderate', component: 'revoice-gate', level: 'info',
+    message: `REVOICE gate ${gateResult.passed ? 'passed' : 'failed'}: anchor=${gateResult.anchor_source}, overlap=${gateResult.taxonomy_overlap.overlap_count}/3`,
+    data: gateResult,
+  });
+  return gateResult;
+}
+
+function downgradeRevoice(ctx: ModeratorContext, gateResult: any, originalClaimText: string): { text: string; validation: EngineValidationResult } {
+  const { callbacks } = ctx;
+  callbacks.progress('debate', undefined,
+    `Moderator: REVOICE gate failed (${gateResult.entity_preservation.missing_entities.concat(gateResult.entity_preservation.missing_thresholds).join(', ') || 'anchor mismatch'}), downgrading to CHECK`);
+  return {
+    text: `I want to make sure I understand your point — ${originalClaimText}`,
+    validation: { ...ctx.engineValidation!, validated_move: 'CHECK' as InterventionMove, validated_family: 'repair' as import('./types.js').InterventionFamily },
+  };
+}
+
+async function applyRevoiceGate(ctx: ModeratorContext, text: string, originalClaimText: string): Promise<{ text: string; validation: EngineValidationResult }> {
+  const { input, callbacks } = ctx;
+  if (!originalClaimText || !callbacks.computeEmbedding || !input.nodeEmbeddings) return { text, validation: ctx.engineValidation! };
+  try {
+    const gateResult = await evaluateRevoiceEmbedding(ctx, text, originalClaimText);
+    if (gateResult.passed) return { text, validation: ctx.engineValidation! };
+    return downgradeRevoice(ctx, gateResult, originalClaimText);
+  } catch (gateErr) {
+    getGlobalRecorder()?.record({ type: 'ai.error', component: 'revoice-gate', level: 'warn', message: 'REVOICE gate failed — proceeding without gate', error: { name: (gateErr as Error).name ?? 'Error', message: String(gateErr), stack: (gateErr as Error).stack } });
+    return { text, validation: ctx.engineValidation! };
+  }
+}
+
+function buildStage2Prompt(ctx: ModeratorContext): string {
+  const { input } = ctx;
+  return moderatorInterventionPrompt(
+    ctx.engineValidation!.validated_move, ctx.engineValidation!.validated_family,
+    input.poverInfo[ctx.engineValidation!.validated_target]?.label ?? ctx.engineValidation!.validated_target,
+    ctx.selectionResultObj.trigger_reasoning ?? '', ctx.selectionResultObj.trigger_evidence?.source_claim,
+    formatRecentTranscript(input.transcript as TranscriptEntry[], 4, input.contextSummaries, { includeTaxonomyRefs: false }),
+    input.audience, input.sourceDocSummary, input.resolution, input.resolutionClauses,
+  );
+}
+
+async function generateStage2Text(ctx: ModeratorContext): Promise<string | null> {
+  const { input, callbacks } = ctx;
+  try {
+    return await callbacks.generate(
+      buildStage2Prompt(ctx), input.model, { temperature: DEFAULT_TEMPERATURE, timeoutMs: moderatorTimeoutMs(input.model) },
+      `Round ${input.round}: Moderator intervention (${ctx.engineValidation!.validated_move})`,
+    );
+  } catch (stage2Err) {
+    getGlobalRecorder()?.record({ type: 'ai.error', component: 'orchestration', level: 'warn', message: 'Moderator Stage 2 intervention generation failed', error: { name: (stage2Err as Error).name ?? 'Error', message: String(stage2Err), stack: (stage2Err as Error).stack } });
+    callbacks.warn('Moderator Stage 2 generation', stage2Err, 'Proceeding without intervention');
+    return null;
+  }
+}
+
+async function applyStage2Revoice(ctx: ModeratorContext, interventionText: string, originalClaimText: string) {
+  const gated = await applyRevoiceGate(ctx, interventionText, originalClaimText);
+  return { text: gated.text, validation: gated.validation };
+}
+
+function recordStage2Progress(ctx: ModeratorContext): void {
+  const { input, callbacks } = ctx;
+  ctx.responder = ctx.engineValidation!.validated_target as Exclude<SpeakerId, 'user'>;
+  ctx.interventionBriefInjection = buildInterventionBriefInjection(ctx.activeIntervention!, input.poverInfo[ctx.responder]?.label ?? ctx.responder);
+  callbacks.progress('debate', undefined, `Moderator: ${ctx.activeIntervention!.move} → ${input.poverInfo[ctx.responder]?.label}`);
+}
+
+function finalizeStage2(ctx: ModeratorContext, stage2Parsed: Record<string, unknown>, interventionText: string, effectiveValidation: EngineValidationResult): void {
+  const { input } = ctx;
+  if (!interventionText || interventionText.trim().length === 0) return;
+  addAutomatedIntervention(ctx, interventionText, ctx.selectionResultObj.trigger_reasoning ?? 'Engine-validated intervention', {
+    signal: ctx.selectionResultObj.trigger_evidence?.signal_name,
+    claim: ctx.selectionResultObj.trigger_evidence?.source_claim,
+    round: ctx.selectionResultObj.trigger_evidence?.source_round ?? undefined,
+  }, stage2Parsed.original_claim_text as string | undefined, effectiveValidation);
+  recordStage2Progress(ctx);
+}
+
+async function completeStage2Intervention(ctx: ModeratorContext, stage2Text: string): Promise<void> {
+  const { input, callbacks } = ctx;
+  const stage2Parsed = parseJsonRobust(stage2Text) as Record<string, unknown>;
+  let interventionText = typeof stage2Parsed.text === 'string' ? stage2Parsed.text : String(stage2Parsed.text ?? stage2Text);
+  let effectiveValidation = ctx.engineValidation!;
+  if (ctx.engineValidation!.validated_move === 'REVOICE' && interventionText?.trim()) {
+    const originalClaimText = typeof stage2Parsed.original_claim_text === 'string' ? stage2Parsed.original_claim_text : '';
+    const gated = await applyStage2Revoice(ctx, interventionText, originalClaimText);
+    interventionText = gated.text;
+    effectiveValidation = gated.validation;
+  }
+  finalizeStage2(ctx, stage2Parsed, interventionText, effectiveValidation);
+}
+
+async function generateValidatedIntervention(ctx: ModeratorContext): Promise<void> {
+  const { input, callbacks } = ctx;
+  if (!ctx.selectionResultObj.intervene) return;
+  ctx.engineValidation = validateRecommendation(ctx.selectionResultObj as SelectionResult, ctx.modState);
+  if (ctx.engineValidation.proceed) recordEnginePin(ctx.selectionResultObj, ctx.modState);
+  if (!ctx.engineValidation.proceed) return;
+  const stage2Text = await generateStage2Text(ctx);
+  if (!stage2Text) return;
+  if (callbacks.isAborted?.()) {
+    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'orchestration', level: 'info', message: `Round ${input.round}: Moderator intervention aborted after generate` });
+    ctx.earlyReturnResult = buildEarlyReturn(ctx.modState, ctx.healthScore, input.activePovers[0], input.poverInfo);
+    return;
+  }
+  await completeStage2Intervention(ctx, stage2Text);
+}
+
+function selectFinalResponder(ctx: ModeratorContext): void {
+  const { input } = ctx;
+  const lastSpeakerEntry = [...input.transcript].reverse().find(
     (e) => (e.type === 'statement' || e.type === 'opening') && e.speaker !== 'user' && e.speaker !== 'system' && e.speaker !== 'moderator',
   );
   const lastSpeaker = lastSpeakerEntry?.speaker as Exclude<SpeakerId, 'user'> | undefined;
-
-  // Participation floor: force-select any speaker below 50% of mean turn count after round 3
-  if (round >= 3 && !activeIntervention) {
-    const counts = activePovers.map(p => turnCounts[p] ?? 0);
+  if (input.round >= 3 && !ctx.activeIntervention) {
+    const counts = input.activePovers.map(p => ctx.turnCounts[p] ?? 0);
     const mean = counts.reduce((a, b) => a + b, 0) / counts.length;
     const threshold = Math.max(1, Math.floor(mean * 0.5));
-    const underrepresented = activePovers
-      .filter(p => (turnCounts[p] ?? 0) < threshold && p !== lastSpeaker);
-    if (underrepresented.length > 0) {
-      responder = underrepresented[0] as Exclude<SpeakerId, 'user'>;
-    }
+    const underrepresented = input.activePovers.filter(p => (ctx.turnCounts[p] ?? 0) < threshold && p !== lastSpeaker);
+    if (underrepresented.length > 0) ctx.responder = underrepresented[0] as Exclude<SpeakerId, 'user'>;
   }
-
-  if (!responder || !activePovers.includes(responder) || (responder === lastSpeaker && !activeIntervention)) {
-    const alternatives = activePovers.filter(p => p !== lastSpeaker);
+  if (!ctx.responder || !input.activePovers.includes(ctx.responder) || (ctx.responder === lastSpeaker && !ctx.activeIntervention)) {
+    const alternatives = input.activePovers.filter(p => p !== lastSpeaker);
     if (alternatives.length > 0) {
-      // Pick least-recently-spoken
       const lastSpoke = new Map<string, number>();
-      transcript.forEach((e, i) => {
+      input.transcript.forEach((e, i) => {
         if (e.speaker !== 'user' && e.speaker !== 'system' && e.speaker !== 'moderator') lastSpoke.set(e.speaker, i);
       });
-      responder = alternatives.reduce((best, p) =>
+      ctx.responder = alternatives.reduce((best, p) =>
         (lastSpoke.get(p) ?? -1) < (lastSpoke.get(best) ?? -1) ? p : best,
       );
     } else {
-      responder = activePovers[0];
+      ctx.responder = input.activePovers[0];
     }
   }
+}
 
+function buildSelectionDiagnostics(ctx: ModeratorContext): ModeratorSelectionResult['diagnostics'] {
   return {
-    responder,
-    focusPoint,
-    addressing,
-    agreementDetected,
-    selectionResult: selectionResultObj,
-    intervention: activeIntervention,
-    engineValidation,
-    interventionBriefInjection,
-    modState,
-    healthScore,
-    diagnostics: {
-      selectionPrompt, selectionResponse: selectionText, selectionElapsed,
-      edgeContextLength: edgeContext.length, anContextLength: anContext.length,
-      qbafContextLength: qbafContext.length, edgesUsed,
-      recentScheme, metaphorReframeOffered: metaphorReframe?.source ?? null,
-    },
-    selectionParseError,
-    earlyReturn: false,
+    selectionPrompt: ctx.selectionPrompt, selectionResponse: ctx.selectionText, selectionElapsed: ctx.selectionElapsed,
+    edgeContextLength: ctx.edgeContext.length, anContextLength: ctx.anContext.length,
+    qbafContextLength: ctx.qbafContext.length, edgesUsed: ctx.edgesUsed,
+    recentScheme: ctx.recentScheme, metaphorReframeOffered: ctx.metaphorReframe?.source ?? null,
   };
+}
+
+function finalizeSelection(ctx: ModeratorContext): ModeratorSelectionResult {
+  selectFinalResponder(ctx);
+  return {
+    responder: ctx.responder!, focusPoint: ctx.focusPoint, addressing: ctx.addressing,
+    agreementDetected: ctx.agreementDetected, selectionResult: ctx.selectionResultObj,
+    intervention: ctx.activeIntervention, engineValidation: ctx.engineValidation,
+    interventionBriefInjection: ctx.interventionBriefInjection, modState: ctx.modState,
+    healthScore: ctx.healthScore, diagnostics: buildSelectionDiagnostics(ctx),
+    selectionParseError: ctx.selectionParseError, earlyReturn: false,
+  };
+}
+
+function handleAgreement(ctx: ModeratorContext): ModeratorSelectionResult {
+  const { input } = ctx;
+  ctx.callbacks.addEntry({
+    type: 'system', speaker: 'system',
+    content: `[Round ${input.round}] Moderator detected broad agreement. ${ctx.focusPoint ? `Focus: ${ctx.focusPoint}` : ''}`,
+    taxonomy_refs: [],
+  });
+  updateModeratorState(ctx.modState, undefined, {
+    proceed: false, validated_move: ctx.selectionResultObj.suggested_move ?? ('PIN' as InterventionMove),
+    validated_family: 'elicitation', validated_target: ctx.responder ?? input.activePovers[0],
+  }, input.round, input.phase);
+  return {
+    responder: ctx.responder ?? input.activePovers[0], focusPoint: ctx.focusPoint,
+    addressing: ctx.addressing, agreementDetected: true, selectionResult: ctx.selectionResultObj,
+    interventionBriefInjection: '', modState: ctx.modState, healthScore: ctx.healthScore,
+    diagnostics: buildSelectionDiagnostics(ctx), earlyReturn: true,
+  };
+}
+
+function applyFloorAndDormancy(ctx: ModeratorContext): void {
+  const { input } = ctx;
+  ctx.selectionResultObj = applyEngineFloor(ctx.selectionResultObj, {
+    round: input.round, phase: input.phase, moderatorMode: input.moderatorMode,
+    dialecticalStyle: input.dialecticalStyle, responder: ctx.selectionResultObj.responder ?? input.activePovers[0],
+    convergenceSignals: input.convergenceSignals ?? [], unansweredLedger: input.unansweredLedger ?? [],
+    modState: ctx.modState, labelOf: id => input.poverInfo[id]?.label ?? id,
+  });
+  checkModeratorDormancy(ctx.modState, input.phase);
+}
+
+async function runLlmSelection(ctx: ModeratorContext): Promise<ModeratorSelectionResult | null> {
+  if (!await generateSelection(ctx)) return ctx.earlyReturnResult;
+  try {
+    const parsed = parseJsonRobust(ctx.selectionText) as Record<string, unknown>;
+    buildSelectionResult(ctx, parsed);
+    if (ctx.agreementDetected) return handleAgreement(ctx);
+    applyFloorAndDormancy(ctx);
+    await generateValidatedIntervention(ctx);
+    if (ctx.earlyReturnResult) return ctx.earlyReturnResult;
+  } catch (err) {
+    ctx.selectionParseError = err;
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'orchestration', level: 'warn', message: 'Moderator selection parse failed — falling back to least-recently-spoken', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    ctx.callbacks.warn('Parsing moderator selection', err, 'Falling back to least-recently-spoken debater');
+  }
+  return null;
+}
+
+export async function runModeratorSelection(
+  input: ModeratorSelectionInput,
+  callbacks: ModeratorSelectionCallbacks,
+): Promise<ModeratorSelectionResult> {
+  const ctx: ModeratorContext = {
+    input, callbacks, modState: input.existingModState ? { ...input.existingModState } : initModeratorState(input.totalRounds, input.activePovers),
+    turnCounts: {}, healthScore: undefined as unknown as DebateHealthScore,
+    edgeContext: '', anContext: '', qbafContext: '', ledgerHint: '', specifyHint: '', gapHint: '',
+    recentScheme: null, metaphorReframe: null, triggerBlock: '', concludingTarget: null,
+    responder: null, focusPoint: 'Continue the discussion', addressing: 'general', agreementDetected: false,
+    selectionResultObj: {}, interventionBriefInjection: '', selectionPrompt: '', selectionText: '', selectionElapsed: 0,
+  };
+  prepareModerator(ctx);
+  if (await tryConcludingCommit(ctx)) return finalizeSelection(ctx);
+  if (await tryPolicyChallenge(ctx)) return finalizeSelection(ctx);
+  if (tryCruxFocus(ctx)) return finalizeSelection(ctx);
+  const early = await runLlmSelection(ctx);
+  return early ?? finalizeSelection(ctx);
 }
 
 function buildEarlyReturn(
@@ -1036,249 +998,239 @@ export interface TurnRetryResult {
   aborted: boolean;
 }
 
+interface TurnRetryContext {
+  [key: string]: any;
+  input: TurnRetryInput;
+  callbacks: TurnRetryCallbacks;
+  vConfig: ReturnType<typeof resolveTurnValidationConfig>;
+  attempts: TurnAttempt[];
+  bestScore: number;
+  bestStatement: string;
+  bestTaxonomyRefs: TaxonomyRef[];
+  bestMeta: PoverResponseMeta;
+  bestValidation: TurnValidation | null;
+  bestPipelineResult: TurnPipelineResult | null;
+  pipelineResult: TurnPipelineResult;
+  statement: string;
+  taxonomyRefs: TaxonomyRef[];
+  meta: PoverResponseMeta;
+  validation: TurnValidation;
+  attemptIdx: number;
+  currentInputHints?: string[];
+}
+
+async function runInitialPipeline(ctx: TurnRetryContext): Promise<TurnPipelineResult> {
+  const { input, callbacks, vConfig } = ctx;
+  let pipelineError: Error | null = null;
+  for (let pipelineAttempt = 0; pipelineAttempt <= vConfig.maxRetries; pipelineAttempt++) {
+    try {
+      return await callbacks.runPipeline(input.pipelineInput);
+    } catch (err) {
+      pipelineError = err instanceof Error ? err : new Error(String(err));
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'orchestration', level: 'warn', message: `Pipeline attempt ${pipelineAttempt + 1} failed`, error: { name: pipelineError.name, message: pipelineError.message, stack: pipelineError.stack } });
+      if ((err as { limitType?: string })?.limitType === 'tokens_per_day') break;
+      if (pipelineAttempt < vConfig.maxRetries) console.warn(`[orchestration] Pipeline attempt ${pipelineAttempt + 1} failed: ${pipelineError.message.slice(0, 100)}. Retrying...`);
+    }
+  }
+  throw pipelineError ?? new Error('Pipeline failed after retries');
+}
+
+function formatEvidenceLines(facts: Array<{ claim?: string; doc_id?: string }>, kps: Array<{ point?: string; doc_id?: string }>): string[] {
+  const lines: string[] = [];
+  for (const f of facts) lines.push(`- Fact: "${f.claim?.slice(0, 100)}" (${f.doc_id})`);
+  for (const kp of kps) lines.push(`- Key point: "${kp.point?.slice(0, 100)}" (${kp.doc_id})`);
+  return lines;
+}
+
+function buildJudgeEvidenceContext(pipelineResult: TurnPipelineResult): string | undefined {
+  const evidenceWp = pipelineResult.stage_diagnostics.find(s => s.stage === 'evidence')?.work_product as Record<string, unknown> | undefined;
+  if (!evidenceWp) return undefined;
+  const facts = (evidenceWp.facts as Array<{ claim?: string; doc_id?: string }>) ?? [];
+  const kps = (evidenceWp.keyPoints as Array<{ point?: string; doc_id?: string }>) ?? [];
+  if (facts.length === 0 && kps.length === 0) return undefined;
+  return formatEvidenceLines(facts, kps).join('\n');
+}
+
+function isCitationBankValidated(pipelineResult: TurnPipelineResult): boolean {
+  const draftDiag = pipelineResult.stage_diagnostics.find(s => s.stage === 'draft');
+  const citationRes = (draftDiag as Record<string, unknown> | undefined)?.citation_resolution as { bank_size?: number; warnings?: string[] } | undefined;
+  return citationRes != null && citationRes.bank_size != null && citationRes.bank_size > 0 && (citationRes.warnings?.length ?? 0) === 0;
+}
+
+async function validateCurrentAttempt(ctx: TurnRetryContext): Promise<void> {
+  const { input, callbacks, vConfig, pipelineResult } = ctx;
+  ctx.validation = await validateTurn({
+    statement: ctx.statement, taxonomyRefs: ctx.taxonomyRefs, meta: ctx.meta,
+    phase: input.pipelineInput.phase, speaker: input.speaker, round: input.round,
+    priorTurns: input.priorTurns, recentTurns: input.recentTurns, knownNodeIds: input.knownNodeIds,
+    policyIds: input.policyIds, audience: input.audience, config: vConfig,
+    callJudge: callbacks.callJudge, callJudgeFallback: callbacks.callJudgeFallback,
+    pendingIntervention: input.pendingIntervention,
+    citationBankValidated: isCitationBankValidated(pipelineResult),
+    evidenceContext: buildJudgeEvidenceContext(pipelineResult),
+  });
+}
+
+function analyzeAttemptHints(ctx: TurnRetryContext): HintEffectiveness[] | undefined {
+  const { attempts, attemptIdx, validation, pipelineResult } = ctx;
+  if (attemptIdx === 0 || attempts.length === 0) return undefined;
+  const prevAttempt = attempts[attempts.length - 1];
+  const prevHints = prevAttempt.validation.repairHints ?? [];
+  if (prevHints.length === 0) return undefined;
+  const draftDiag = pipelineResult.stage_diagnostics.find(s => s.stage === 'draft');
+  const result = analyzeHintEffectiveness(
+    prevHints, prevAttempt.raw_response ?? '', draftDiag?.raw_response ?? '',
+    prevAttempt.validation.process_reward ?? 0, validation.process_reward ?? 0, prevAttempt.validation,
+  );
+  const fixed = result.filter(h => h.resolution === 'fixed').length;
+  const ignored = result.filter(h => h.resolution === 'ignored').length;
+  const worse = result.filter(h => h.resolution === 'made_worse').length;
+  console.log(`[orchestration] Hint effectiveness: ${fixed} fixed, ${ignored} ignored, ${worse} worse out of ${result.length} hints`);
+  return result;
+}
+
+function updateBestAttempt(ctx: TurnRetryContext): void {
+  const currentScore = ctx.validation.process_reward ?? 0;
+  if (currentScore <= ctx.bestScore) return;
+  ctx.bestScore = currentScore;
+  ctx.bestStatement = ctx.statement;
+  ctx.bestTaxonomyRefs = ctx.taxonomyRefs;
+  ctx.bestMeta = ctx.meta;
+  ctx.bestValidation = ctx.validation;
+  ctx.bestPipelineResult = ctx.pipelineResult;
+}
+
+function recordAttempt(ctx: TurnRetryContext): void {
+  const { attemptIdx, input, pipelineResult, validation } = ctx;
+  const hintEffectiveness = analyzeAttemptHints(ctx);
+  const draftDiag = pipelineResult.stage_diagnostics.find(s => s.stage === 'draft');
+  ctx.attempts.push({
+    attempt: attemptIdx, model: input.model, prompt_delta: '', raw_response: draftDiag?.raw_response ?? '',
+    response_time_ms: pipelineResult.total_time_ms, validation,
+    stage_diagnostics: pipelineResult.stage_diagnostics, hint_effectiveness: hintEffectiveness,
+    input_repair_hints: ctx.currentInputHints,
+  });
+  updateBestAttempt(ctx);
+}
+
+function shouldRetryAttempt(ctx: TurnRetryContext): boolean {
+  const { input, validation, attemptIdx, vConfig } = ctx;
+  const actionableHints = filterActionableHints(validation.repairHints ?? []);
+  const hasActionableFeedback = actionableHints.length > 0;
+  const shouldRetry = validation.outcome === 'retry' && hasActionableFeedback;
+  const currentScore = validation.process_reward ?? 0;
+  getGlobalRecorder()?.record({
+    type: 'turn.orchestration.retry_decision', component: 'orchestration', level: 'info',
+    message: `Retry decision: ${shouldRetry ? 'RETRY' : 'ACCEPT'} (attempt=${attemptIdx}, score=${currentScore.toFixed(3)}, judge=${validation.judge_quality_score?.toFixed(2) ?? 'n/a'}, trigger=${validation.retry_trigger})`,
+    data: {
+      attempt: attemptIdx, process_reward: currentScore, best_score: ctx.bestScore,
+      stageA_score: validation.stageA_score, judge_quality_score: validation.judge_quality_score,
+      judge_recommend: validation.judge_recommend, score_threshold: validation.score_threshold,
+      retry_trigger: validation.retry_trigger, outcome: validation.outcome, should_retry: shouldRetry,
+      max_retries: vConfig.maxRetries, total_hints: validation.repairHints?.length ?? 0,
+      actionable_hints: actionableHints.length, hint_texts: actionableHints.slice(0, 3),
+    },
+  });
+  ctx.currentInputHints = [...actionableHints];
+  return shouldRetry;
+}
+
+function buildFrozenRetryInput(ctx: TurnRetryContext): TurnPipelineInput {
+  const { input, pipelineResult } = ctx;
+  const actionableHints = ctx.currentInputHints!;
+  const citeHints = actionableHints.filter(h => classifyHintTarget(h) === 'cite');
+  const draftHints = actionableHints.filter(h => classifyHintTarget(h) !== 'cite');
+  const isCiteOnly = draftHints.length === 0;
+  const hadSuccessfulMicroFix = pipelineResult.stage_diagnostics.some(
+    d => d.stage === 'micro-fix' && (d.work_product as Record<string, unknown>)?.success === true,
+  );
+  const hasRealDraftHints = actionableHints.some(h => classifyHintTarget(h) === 'draft');
+  const preserveMicroFix = hadSuccessfulMicroFix && !hasRealDraftHints;
+  const freezeDraft = isCiteOnly || preserveMicroFix;
+  if (preserveMicroFix) {
+    getGlobalRecorder()?.record({
+      type: 'turn.micro-fix-preserved', component: 'orchestration', level: 'info',
+      message: 'Preserving micro-fixed draft across outer retry — retry trigger is not draft-structural',
+      data: { attempt: ctx.attemptIdx, hint_targets: actionableHints.map(h => classifyHintTarget(h)) },
+    });
+  }
+  const frozenStageIds = new Set<string>(['brief', 'plan', 'evidence', 'micro-fix']);
+  if (freezeDraft) frozenStageIds.add('draft');
+  ctx.carriedDiags = pipelineResult.stage_diagnostics.filter(s => frozenStageIds.has(s.stage));
+  return {
+    ...input.pipelineInput,
+    repairHints: freezeDraft ? citeHints : actionableHints,
+    frozenBrief: pipelineResult.brief, frozenPlan: pipelineResult.plan,
+    frozenDraft: freezeDraft ? pipelineResult.draft : undefined,
+    frozenEvidenceBlock: pipelineResult.evidenceBlock,
+  };
+}
+
+async function runFrozenRetry(ctx: TurnRetryContext): Promise<boolean> {
+  const { callbacks } = ctx;
+  ctx.attemptIdx += 1;
+  try {
+    const retryInput = buildFrozenRetryInput(ctx);
+    ctx.pipelineResult = await callbacks.runPipeline(retryInput);
+    ctx.pipelineResult.stage_diagnostics = [...ctx.carriedDiags, ...ctx.pipelineResult.stage_diagnostics];
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'orchestration', level: 'warn', message: `Pipeline retry ${ctx.attemptIdx} failed`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    console.warn(`[orchestration] Pipeline retry ${ctx.attemptIdx} failed: ${err instanceof Error ? err.message.slice(0, 100) : err}`);
+    return false;
+  }
+  if (callbacks.isAborted?.()) {
+    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'orchestration', level: 'info', message: `Turn retry loop aborted after attempt ${ctx.attemptIdx}` });
+    ctx.abortedResult = { statement: ctx.statement, taxonomyRefs: ctx.taxonomyRefs, meta: ctx.meta, validation: ctx.validation, attempts: ctx.attempts, pipelineResult: ctx.pipelineResult, aborted: true };
+    return false;
+  }
+  const assembled = callbacks.assembleResult(ctx.pipelineResult);
+  ctx.statement = assembled.statement;
+  ctx.taxonomyRefs = assembled.taxonomyRefs;
+  ctx.meta = assembled.meta;
+  return true;
+}
+
+function finalizeTurnResult(ctx: TurnRetryContext): TurnRetryResult {
+  const { bestValidation, bestScore, validation } = ctx;
+  if (bestValidation && bestScore > (validation.process_reward ?? 0)) {
+    console.log(`[orchestration] Using best attempt (score ${bestScore.toFixed(2)}) instead of last attempt (score ${(validation.process_reward ?? 0).toFixed(2)})`);
+    return {
+      statement: ctx.bestStatement, taxonomyRefs: ctx.bestTaxonomyRefs, meta: ctx.bestMeta,
+      validation: bestValidation, attempts: ctx.attempts, pipelineResult: ctx.bestPipelineResult ?? ctx.pipelineResult, aborted: false,
+    };
+  }
+  return {
+    statement: ctx.statement, taxonomyRefs: ctx.taxonomyRefs, meta: ctx.meta,
+    validation, attempts: ctx.attempts, pipelineResult: ctx.pipelineResult, aborted: false,
+  };
+}
+
 export async function executeTurnWithRetry(
   input: TurnRetryInput,
   callbacks: TurnRetryCallbacks,
 ): Promise<TurnRetryResult> {
   console.log(`[orchestration] *** executeTurnWithRetry ENTERED for ${input.speaker} round ${input.round} ***`);
-  const vConfig = resolveTurnValidationConfig(input.validationConfig);
-  const attempts: TurnAttempt[] = [];
-  let attemptIdx = 0;
-  // Track best attempt by score to avoid regression on retry
-  let bestScore = -1;
-  let bestStatement = '';
-  let bestTaxonomyRefs: typeof taxonomyRefs = [];
-  let bestMeta: typeof meta = {} as typeof meta;
-  let bestValidation: TurnValidation | null = null;
-  let bestPipelineResult: typeof pipelineResult | null = null;
-
-  // Pipeline can throw on JSON parse failures (e.g., Brief stage malformed JSON).
-  // Retry up to maxRetries times before propagating the error.
-  let pipelineResult: Awaited<ReturnType<typeof callbacks.runPipeline>>;
-  let pipelineError: Error | null = null;
-  for (let pipelineAttempt = 0; pipelineAttempt <= vConfig.maxRetries; pipelineAttempt++) {
-    try {
-      pipelineResult = await callbacks.runPipeline(input.pipelineInput);
-      pipelineError = null;
-      break;
-    } catch (err) {
-      pipelineError = err instanceof Error ? err : new Error(String(err));
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'orchestration', level: 'warn', message: `Pipeline attempt ${pipelineAttempt + 1} failed`, error: { name: pipelineError.name, message: pipelineError.message, stack: pipelineError.stack } });
-      if ((err as { limitType?: string })?.limitType === 'tokens_per_day') break;
-      if (pipelineAttempt < vConfig.maxRetries) {
-        console.warn(`[orchestration] Pipeline attempt ${pipelineAttempt + 1} failed: ${pipelineError.message.slice(0, 100)}. Retrying...`);
-      }
-    }
-  }
-  if (pipelineError || !pipelineResult!) {
-    throw pipelineError ?? new Error('Pipeline failed after retries');
-  }
-
+  const pipelineResult = await runInitialPipeline({ input, callbacks, vConfig: resolveTurnValidationConfig(input.validationConfig) } as TurnRetryContext);
   if (callbacks.isAborted?.()) {
     const a = callbacks.assembleResult(pipelineResult);
     return { ...a, validation: SKIPPED_VALIDATION, attempts: [], pipelineResult, aborted: true };
   }
-
-  let assembled = callbacks.assembleResult(pipelineResult);
-  let { statement, taxonomyRefs, meta } = assembled;
-  let validation: TurnValidation;
-
-  let currentInputHints: string[] | undefined; // hints that triggered the current attempt
-
-  for (; ;) {
-    // Check if citation bank validation passed (no warnings after scrub)
-    const draftDiagForCitation = pipelineResult.stage_diagnostics.find(s => s.stage === 'draft');
-    const citationRes = (draftDiagForCitation as Record<string, unknown> | undefined)?.citation_resolution as
-      { bank_size?: number; warnings?: string[] } | undefined;
-    const citationBankValidated = citationRes != null
-      && citationRes.bank_size != null && citationRes.bank_size > 0
-      && (citationRes.warnings?.length ?? 0) === 0;
-
-    // Extract evidence context so the judge knows what evidence was available
-    const evidenceDiagForJudge = pipelineResult.stage_diagnostics.find(s => s.stage === 'evidence');
-    const evidenceWpForJudge = evidenceDiagForJudge?.work_product as Record<string, unknown> | undefined;
-    let evidenceContext: string | undefined;
-    if (evidenceWpForJudge) {
-      const facts = (evidenceWpForJudge.facts as Array<{ claim?: string; doc_id?: string }>) ?? [];
-      const kps = (evidenceWpForJudge.keyPoints as Array<{ point?: string; doc_id?: string }>) ?? [];
-      if (facts.length > 0 || kps.length > 0) {
-        const lines: string[] = [];
-        for (const f of facts) lines.push(`- Fact: "${f.claim?.slice(0, 100)}" (${f.doc_id})`);
-        for (const kp of kps) lines.push(`- Key point: "${kp.point?.slice(0, 100)}" (${kp.doc_id})`);
-        evidenceContext = lines.join('\n');
-      }
-    }
-
-    validation = await validateTurn({
-      statement, taxonomyRefs, meta,
-      phase: input.pipelineInput.phase,
-      speaker: input.speaker,
-      round: input.round,
-      priorTurns: input.priorTurns,
-      recentTurns: input.recentTurns,
-      knownNodeIds: input.knownNodeIds,
-      policyIds: input.policyIds,
-      audience: input.audience,
-      config: vConfig,
-      callJudge: callbacks.callJudge,
-      callJudgeFallback: callbacks.callJudgeFallback,
-      pendingIntervention: input.pendingIntervention,
-      citationBankValidated,
-      evidenceContext,
-    });
-
-    const draftDiag = pipelineResult.stage_diagnostics.find(s => s.stage === 'draft');
-
-    // Analyze hint effectiveness for retry attempts (compare against previous attempt)
-    let hintEffectiveness: HintEffectiveness[] | undefined;
-    if (attemptIdx > 0 && attempts.length > 0) {
-      const prevAttempt = attempts[attempts.length - 1];
-      const prevHints = prevAttempt.validation.repairHints ?? [];
-      const prevStatement = prevAttempt.raw_response ?? '';
-      const prevScore = prevAttempt.validation.process_reward ?? 0;
-      const currentScore2 = validation.process_reward ?? 0;
-      if (prevHints.length > 0) {
-        hintEffectiveness = analyzeHintEffectiveness(
-          prevHints, prevStatement, draftDiag?.raw_response ?? '',
-          prevScore, currentScore2, prevAttempt.validation,
-        );
-        const fixed = hintEffectiveness.filter(h => h.resolution === 'fixed').length;
-        const ignored = hintEffectiveness.filter(h => h.resolution === 'ignored').length;
-        const worse = hintEffectiveness.filter(h => h.resolution === 'made_worse').length;
-        console.log(`[orchestration] Hint effectiveness: ${fixed} fixed, ${ignored} ignored, ${worse} worse out of ${hintEffectiveness.length} hints`);
-      }
-    }
-
-    attempts.push({
-      attempt: attemptIdx,
-      model: input.model,
-      prompt_delta: '',
-      raw_response: draftDiag?.raw_response ?? '',
-      response_time_ms: pipelineResult.total_time_ms,
-      validation,
-      stage_diagnostics: pipelineResult.stage_diagnostics,
-      hint_effectiveness: hintEffectiveness,
-      input_repair_hints: currentInputHints,
-    });
-
-    // Track best attempt — retries can regress if the LLM introduces new problems.
-    // The score field on TurnValidation is `process_reward`; the previous
-    // `orchestrationScore` lookup silently returned undefined and left bestScore
-    // permanently at -1, defeating best-of-N selection.
-    const currentScore = validation.process_reward ?? 0;
-    if (currentScore > bestScore) {
-      bestScore = currentScore;
-      bestStatement = statement;
-      bestTaxonomyRefs = taxonomyRefs;
-      bestMeta = meta;
-      bestValidation = validation;
-      bestPipelineResult = pipelineResult;
-    }
-
-    // Filter hints to those a debater can plausibly act on. Hints that demand
-    // empirical evidence the corpus is unlikely to contain (cost-benefit data,
-    // retrospective program-evaluation, feasibility studies) cause whack-a-mole
-    // retries — the LLM swaps one unsourced claim for another with the same
-    // gap. Filter those out of the retry gate; they remain on the displayed
-    // validation.repairHints for transparency.
-    const actionableHints = filterActionableHints(validation.repairHints ?? []);
-    const hasActionableFeedback = actionableHints.length > 0;
-    // Retry only when the score-based outcome says so — not on any feedback.
-    // Data from 12-turn analysis showed retries improve only 8% of turns;
-    // 92% of the time attempt 0 was the best. The "any feedback → retry" rule
-    // caused 35 wasted pipeline runs in a single debate.
-    const shouldRetry = validation.outcome === 'retry' && hasActionableFeedback;
-
-    getGlobalRecorder()?.record({
-      type: 'turn.orchestration.retry_decision', component: 'orchestration', level: 'info',
-      message: `Retry decision: ${shouldRetry ? 'RETRY' : 'ACCEPT'} (attempt=${attemptIdx}, score=${currentScore.toFixed(3)}, judge=${validation.judge_quality_score?.toFixed(2) ?? 'n/a'}, trigger=${validation.retry_trigger})`,
-      data: {
-        attempt: attemptIdx,
-        process_reward: currentScore,
-        best_score: bestScore,
-        stageA_score: validation.stageA_score,
-        judge_quality_score: validation.judge_quality_score,
-        judge_recommend: validation.judge_recommend,
-        score_threshold: validation.score_threshold,
-        retry_trigger: validation.retry_trigger,
-        outcome: validation.outcome,
-        should_retry: shouldRetry,
-        max_retries: vConfig.maxRetries,
-        total_hints: validation.repairHints?.length ?? 0,
-        actionable_hints: actionableHints.length,
-        hint_texts: actionableHints.slice(0, 3),
-      },
-    });
-
-    if (!shouldRetry || attemptIdx >= vConfig.maxRetries) break;
-
-    attemptIdx += 1;
-    currentInputHints = [...actionableHints];
-    try {
-      // Determine which stages can be frozen based on hint targets.
-      // If all actionable hints target cite, freeze Brief + Plan + Draft.
-      // Otherwise, freeze Brief + Plan, re-run Draft + Cite.
-      // Only pass hints for stages that will actually re-run — prevents
-      // stale draft corrections from leaking into cite-only retries.
-      const citeHints = actionableHints.filter(h => classifyHintTarget(h) === 'cite');
-      const draftHints = actionableHints.filter(h => classifyHintTarget(h) !== 'cite');
-      const isCiteOnly = draftHints.length === 0;
-
-      // Preserve micro-fixed drafts across retries (t/316): when a micro-fix
-      // succeeded and the retry is NOT triggered by draft-structural hints,
-      // freeze the draft so the retry only re-runs cite.
-      const hadSuccessfulMicroFix = pipelineResult.stage_diagnostics.some(
-        d => d.stage === 'micro-fix' && (d.work_product as Record<string, unknown>)?.success === true,
-      );
-      const hasRealDraftHints = actionableHints.some(h => classifyHintTarget(h) === 'draft');
-      const preserveMicroFix = hadSuccessfulMicroFix && !hasRealDraftHints;
-      const freezeDraft = isCiteOnly || preserveMicroFix;
-
-      if (preserveMicroFix) {
-        getGlobalRecorder()?.record({
-          type: 'turn.micro-fix-preserved', component: 'orchestration', level: 'info',
-          message: 'Preserving micro-fixed draft across outer retry — retry trigger is not draft-structural',
-          data: { attempt: attemptIdx, hint_targets: actionableHints.map(h => classifyHintTarget(h)) },
-        });
-      }
-
-      // Save diagnostics for frozen stages — the retry pipeline skips them,
-      // so their entries would otherwise be lost from stage_diagnostics.
-      const frozenStageIds = new Set<string>(['brief', 'plan', 'evidence', 'micro-fix']);
-      if (freezeDraft) frozenStageIds.add('draft');
-      const carriedDiags = pipelineResult.stage_diagnostics.filter(
-        s => frozenStageIds.has(s.stage),
-      );
-      pipelineResult = await callbacks.runPipeline({
-        ...input.pipelineInput,
-        repairHints: freezeDraft ? citeHints : actionableHints,
-        frozenBrief: pipelineResult.brief,
-        frozenPlan: pipelineResult.plan,
-        frozenDraft: freezeDraft ? pipelineResult.draft : undefined,
-        frozenEvidenceBlock: pipelineResult.evidenceBlock,
-      });
-      // Carry forward frozen stage diagnostics so the full pipeline trace is preserved
-      pipelineResult.stage_diagnostics = [...carriedDiags, ...pipelineResult.stage_diagnostics];
-    } catch (err) {
-      // Pipeline parse failure on retry — treat as failed attempt, break with current validation
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'orchestration', level: 'warn', message: `Pipeline retry ${attemptIdx} failed`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      console.warn(`[orchestration] Pipeline retry ${attemptIdx} failed: ${err instanceof Error ? err.message.slice(0, 100) : err}`);
-      break;
-    }
-    if (callbacks.isAborted?.()) {
-      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'orchestration', level: 'info', message: `Turn retry loop aborted after attempt ${attemptIdx}` });
-      return { statement, taxonomyRefs, meta, validation, attempts, pipelineResult, aborted: true };
-    }
-    assembled = callbacks.assembleResult(pipelineResult);
-    ({ statement, taxonomyRefs, meta } = assembled);
+  const assembled = callbacks.assembleResult(pipelineResult);
+  const ctx: TurnRetryContext = {
+    input, callbacks, vConfig: resolveTurnValidationConfig(input.validationConfig), attempts: [],
+    bestScore: -1, bestStatement: '', bestTaxonomyRefs: [], bestMeta: {} as PoverResponseMeta,
+    bestValidation: null, bestPipelineResult: null, pipelineResult,
+    statement: assembled.statement, taxonomyRefs: assembled.taxonomyRefs, meta: assembled.meta,
+    validation: undefined as unknown as TurnValidation, attemptIdx: 0,
+  };
+  for (;;) {
+    await validateCurrentAttempt(ctx);
+    recordAttempt(ctx);
+    if (!shouldRetryAttempt(ctx) || ctx.attemptIdx >= ctx.vConfig.maxRetries) break;
+    if (!await runFrozenRetry(ctx)) break;
   }
-
-  // Use the best-scoring attempt, not the last one — retries can regress
-  if (bestValidation && bestScore > (validation.process_reward ?? 0)) {
-    console.log(`[orchestration] Using best attempt (score ${bestScore.toFixed(2)}) instead of last attempt (score ${(validation.process_reward ?? 0).toFixed(2)})`);
-    return { statement: bestStatement, taxonomyRefs: bestTaxonomyRefs, meta: bestMeta, validation: bestValidation, attempts, pipelineResult: bestPipelineResult ?? pipelineResult, aborted: false };
-  }
-  return { statement, taxonomyRefs, meta, validation, attempts, pipelineResult, aborted: false };
+  if (ctx.abortedResult) return ctx.abortedResult;
+  return finalizeTurnResult(ctx);
 }
 
 /** Patterns identifying hints the debater cannot plausibly act on with the
@@ -1379,6 +1331,15 @@ function extractCategory(hint: string): string {
  * Analyze the effectiveness of repair hints by comparing pre-retry and post-retry statements.
  * Called after each retry to assess whether the hints were addressed.
  */
+function resolveHintResolution(citedFragment: string | undefined, fragmentPersists: boolean | undefined, scoreDelta: number): HintEffectiveness['resolution'] {
+  if (citedFragment && fragmentPersists === false) return scoreDelta >= 0 ? 'fixed' : 'partially_fixed';
+  if (citedFragment && fragmentPersists === true) return scoreDelta < -0.05 ? 'made_worse' : 'ignored';
+  if (scoreDelta > 0.05) return 'fixed';
+  if (scoreDelta > -0.02) return 'partially_fixed';
+  if (scoreDelta < -0.05) return 'made_worse';
+  return 'ignored';
+}
+
 function analyzeHintEffectiveness(
   hints: string[],
   preStatement: string,
@@ -1405,23 +1366,8 @@ function analyzeHintEffectiveness(
       fragmentPersists = postStatement.toLowerCase().includes(fragLower);
     }
 
-    // Determine resolution
-    let resolution: HintEffectiveness['resolution'] = 'pending';
     const scoreDelta = postScore - preScore;
-
-    if (citedFragment && fragmentPersists === false) {
-      // The specific problem text was removed — likely fixed
-      resolution = scoreDelta >= 0 ? 'fixed' : 'partially_fixed';
-    } else if (citedFragment && fragmentPersists === true) {
-      // Same text still there
-      resolution = scoreDelta < -0.05 ? 'made_worse' : 'ignored';
-    } else {
-      // No fragment to check — use score heuristic
-      if (scoreDelta > 0.05) resolution = 'fixed';
-      else if (scoreDelta > -0.02) resolution = 'partially_fixed';
-      else if (scoreDelta < -0.05) resolution = 'made_worse';
-      else resolution = 'ignored';
-    }
+    const resolution = resolveHintResolution(citedFragment, fragmentPersists, scoreDelta);
 
     return {
       hint_text: hint,
