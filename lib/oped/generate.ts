@@ -15,6 +15,8 @@ import type { PovKey } from '../debate/types.js';
 import type { ScoredPovNode, ScoredSituationNode } from '../debate/taxonomyRelevance.js';
 import { scoreNodeRelevance, selectRelevantNodes, selectRelevantSituationNodes } from '../debate/taxonomyRelevance.js';
 import { loadTaxonomy } from '../debate/taxonomyLoader.js';
+import { loadOpEdGrounding, refuseOtherTopicForNow } from './opedTopic.js';
+import type { TopicContext } from '../topic/context.js';
 import { computeEmbedding } from '../embeddings/onnxEmbedding.js';
 import type { OpEdMember, OpEdParams, OpEdSet, OpEdStage } from './types.js';
 import { resolveOutletBand } from './outletBands.js';
@@ -70,6 +72,8 @@ export interface OpEdGeneratorDeps {
    * offload on) passes its own query embed so the op-ed run does not load a second session.
    */
   embedQuery?: (text: string) => Promise<number[]>;
+  /** t/3272: the open topic. Absent means the built-in AI topic. */
+  topic?: TopicContext;
 }
 
 // ── Progress event union ──────────────────────────────────────────────────────
@@ -243,7 +247,7 @@ function withAppliedTag(member: OpEdMember, applied: AppliedTag | undefined): Op
  *  exactly as untagged (t/3960). Returns the applied-tag record for the tagged camp. */
 function selectCampGrounding(
   pov: PovKey, campNodes: PovNode[], scores: Map<string, number>, plan: OpEdTagPlan | undefined, deps: OpEdGeneratorDeps,
-  maxNodes: number,
+  maxNodes: number, campPrefixes: Record<string, string>,
 ): { grounding: ScoredPovNode[]; applied?: AppliedTag } {
   const tagged = plan && pov === plan.selection.pov ? applyOpEdTag(plan, scores) : undefined;
   if (tagged) {
@@ -253,7 +257,7 @@ function selectCampGrounding(
   const grounding = selectRelevantNodes(
     tagged?.nodes ?? campNodes,
     tagged?.scores ?? scores,
-    undefined, // use default threshold
+    { campPrefixes }, // default threshold; the topic's camps (t/3272)
     2,         // minPerCategory
     maxNodes,  // maxTotal — params.maxGroundingNodes (t/203), default 12 like PS MaxGroundingNodes
   ).slice(0, maxNodes); // the per-camp diversity floor keeps 2 even when the cap is lower; the user's cap wins
@@ -507,20 +511,20 @@ async function runVoiceGeneration(
 async function selectSetGrounding(
   request: GenerateOpEdRequest, tuning: OpEdTuning, tagPlan: OpEdTagPlan | undefined, deps: OpEdGeneratorDeps,
 ): Promise<{ groundingByPov: Map<PovKey, ScoredPovNode[]>; appliedByPov: Map<PovKey, AppliedTag | undefined>; sitNodes: ScoredSituationNode[]; nodeCount: number }> {
-  const taxonomy = loadTaxonomy(deps.repoRoot);
+  const source = loadOpEdGrounding(deps.topic, deps.repoRoot);
   const queryParts = [request.topic, request.params.newsHook, request.params.thesis].filter(Boolean);
   const embed = deps.embedQuery ?? computeEmbedding; // t/541: the host's embed when provided
   const vec = await embed(queryParts.join('. '));
-  const scores = scoreNodeRelevance(vec, taxonomy.embeddings);
+  const scores = scoreNodeRelevance(vec, source.embeddings);
   const groundingByPov = new Map<PovKey, ScoredPovNode[]>();
   const appliedByPov = new Map<PovKey, AppliedTag | undefined>();
   for (const pov of request.povs) {
-    const { grounding, applied } = selectCampGrounding(pov, taxonomy[pov]?.nodes ?? [], scores, tagPlan, deps, tuning.maxGroundingNodes);
+    const { grounding, applied } = selectCampGrounding(pov, source.campNodes(pov), scores, tagPlan, deps, tuning.maxGroundingNodes, source.campPrefixes);
     groundingByPov.set(pov, grounding);
     appliedByPov.set(pov, applied);
   }
   const max = tuning.maxSituations;
-  const sitNodes = selectRelevantSituationNodes(taxonomy.situations?.nodes ?? [], scores, undefined, Math.min(1, max), max).slice(0, max);
+  const sitNodes = selectRelevantSituationNodes(source.situations, scores, undefined, Math.min(1, max), max).slice(0, max);
   // Count distinct grounding elements across the whole set (per-POV BDI node ids
   // are disjoint by camp; situations counted once) — a truthful set-level total.
   const distinctBdi = new Set<string>();
@@ -545,6 +549,7 @@ export async function* generateOpEdSet(
 ): AsyncGenerator<OpEdProgressEvent> {
   // ── Tag pre-flight (t/3960): refuse BEFORE any generation, so a bad or thin tag never yields a partial
   // set. Throws ActionableError; an untagged request gets undefined and runs exactly as before.
+  refuseOtherTopicForNow(deps.topic);
   const tagPlan = preflightOpEdTag(request, deps);
   const tuning = resolveOpEdTuning(request.params, deps);
   // What the tag did, per camp (only the tagged camp gets an entry). Absent if grounding failed before the
