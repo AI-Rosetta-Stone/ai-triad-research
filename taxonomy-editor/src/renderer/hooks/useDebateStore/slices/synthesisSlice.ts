@@ -12,6 +12,9 @@ import type {
 } from '../../../types/debate';
 import { POV_KEYS } from '../../../types/debate';
 import { api } from '@bridge';
+import { synthesisPolicyLines } from '@lib/debate/policyRanker';
+import type { PolicyRanker } from '@lib/debate/policySelect';
+import { desktopPolicyOptions } from '../../../utils/desktopPolicyRank';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { trackDebateComplete } from '../../../lib/analyticsEmitter';
 import { generateId, nowISO, stripCodeFences, parseAIJson, extractArraysFromPartialJson, formatRecentTranscript } from '@lib/debate/helpers';
@@ -1057,13 +1060,11 @@ async function beginSynthesis(get: () => DebateStore, set: (partial: any) => voi
 }
 
 /** The synthesis input: transcript, crux tracker finalised at debate end (t/3226), and policy lines. Exported for its pin test (t/2084). */
-export function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracker: DebateSession['crux_tracker'], policyRegistry: PolicyRegistry, model: string): SynthesisInput {
+export function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracker: DebateSession['crux_tracker'], policyRegistry: PolicyRegistry, model: string, ranker: PolicyRanker<{ id: string; action: string }>): SynthesisInput {
   const fullTranscript = formatRecentTranscript(activeDebate.transcript, storeTopic(), 50);
   const hasSourceDoc = activeDebate.source_type === 'document' || activeDebate.source_type === 'url';
 
-  const policyLines = policyRegistry.length > 0
-    ? policyRegistry.slice(0, 10).map(p => `${p.id}: ${p.action}`)
-    : undefined;
+  const policyLines = synthesisPolicyLines(policyRegistry, ranker); // t/3170: the ten that match the topic, ranked as turns rank them
 
   return {
     camps: storeTopic(), // t/2879: reader text names camps by this topic's labels
@@ -1159,9 +1160,10 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
     if (!activeDebate) return;
 
     const { isStillValid, finalCruxTracker, model, policyRegistry } = await beginSynthesis(get, set, activeDebate);
-    const synthInput = buildSynthesisInput(activeDebate, finalCruxTracker, policyRegistry, model);
-
     try {
+      const { policyRanker } = await desktopPolicyOptions(activeDebate, { policyRegistry: policyRegistry.map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs })) });
+      if (!isStillValid()) return;
+      const synthInput = buildSynthesisInput(activeDebate, finalCruxTracker, policyRegistry, model, policyRanker as PolicyRanker<{ id: string; action: string }>);
       await synthesizeAndClose(get, set, activeDebate, model, synthInput, isStillValid);
     } catch (err) {
       // User cancel / model switch (t/2508) — bail quietly, no error toast (helper logged info).
