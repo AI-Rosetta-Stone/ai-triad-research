@@ -81,6 +81,24 @@ describe("the served pack's camps (t/3121)", () => {
     expect([isPov('builder'), isPov('accelerationist')]).toEqual([true, false]);
   });
 
+  it("accepts a node id with a pack's camp prefix of up to 6 letters", async () => {
+    const { NodeId } = await import('../ipcSchemas.js');
+    expect(['ab-beliefs-001', 'stward-beliefs-001'].map((id) => NodeId.safeParse(id).success)).toEqual([true, true]);
+    expect(NodeId.safeParse('toolong-beliefs-001').success).toBe(false);
+  });
+
+  it("labels a chat export with the pack's camp and links nothing", async () => {
+    const { chatPrintOptions, chatTopicOptions } = await import('../ipc/chatHandlers.js');
+    const { chatToMarkdown, chatToPrintHtml } = await import('../../../../lib/chat/chatExportFormatters.js');
+    const node = readPack('builder.json').nodes[0];
+    const options = { baseUrl: 'https://x.example', pov: 'builder', title: 't' } as never;
+    const entries = [{ speaker: 'builder', content: 'Hello', taxonomy_refs: [{ node_id: node.id }] }] as never;
+    expect(chatToMarkdown(entries, chatTopicOptions(options))).toContain('Builder');
+    const html = chatToPrintHtml(entries, chatPrintOptions(options));
+    expect(html).toContain('Builder');
+    expect(html).not.toContain('x.example');
+  });
+
   it("takes the pack's camps as speakers, and no legacy AI speaker names", async () => {
     const { campOfEntry } = await import('../glossaryRegistryAdd.js');
     const turn = (speaker: string) => [{ type: 'statement', speaker }] as never;
