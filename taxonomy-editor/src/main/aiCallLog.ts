@@ -24,6 +24,7 @@ import * as path from 'node:path';
 import { getDataRootPath } from './fileIO.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { BACKEND_KEY_ENV_VARS } from '../../../lib/ai-client/apiKeyFallback.js';
+import { assertNotLink } from './packDataFiles.js';
 
 /** Conservative PIPE_BUF floor (Linux = 4096; POSIX minimum = 512). A single write() of a buffer
  *  below this to an O_APPEND fd is atomic, so concurrent PS+TS appends can't interleave a line. */
@@ -85,6 +86,7 @@ export function getAICallLogPath(): string {
 function nextAdvisoryId(logPath: string): number {
   let fd: number | null = null;
   try {
+    assertNotLink(logPath);
     fd = fs.openSync(logPath, 'r');
     const size = fs.fstatSync(fd).size;
     if (size === 0) return 1;
@@ -161,6 +163,7 @@ export function writeAICallLogEntry(entry: AICallLogEntry, pathOverride?: string
         data: { bytes: line.length, pipeBuf: PIPE_BUF, scenario: entry.scenario },
       });
     }
+    assertNotLink(logPath);
     fd = fs.openSync(logPath, 'a');
     fs.writeSync(fd, line); // codeql[js/http-to-file-access] -- PromptStart is truncated to 160 chars, JSON.stringify escapes newlines (no JSONL injection), path is fixed constant
   } catch (err) {

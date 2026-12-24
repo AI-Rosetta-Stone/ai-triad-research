@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker as NodeWorker } from 'node:worker_threads';
 import { loadApiKey, hasApiKey } from './apiKeyStore.js';
 import { app, net } from 'electron';
-import { PROJECT_ROOT, resolveDataPath } from './fileIO.js';
+import { PROJECT_ROOT, resolveDataPath, dataFiles, writeStringAtomic } from './fileIO.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { sameEntry, serializeEmbeddingsFile } from './embeddingsFormat.js';
 import { createEmbeddingIO, type EmbeddingsFile } from '../../../lib/electron-shared/embeddingIO.js';
@@ -397,9 +397,9 @@ export async function updateNodeEmbeddings(nodes: NodeEmbeddingInput[]): Promise
 
   // Read existing embeddings.json (fresh, not from cache)
   let data: EmbeddingsFile;
+  const stored = dataFiles.exists(filePath) ? dataFiles.read(filePath).toString('utf-8') : null; // a refused link throws here
   try {
-    const raw = fs.readFileSync(filePath, 'utf-8');
-    data = JSON.parse(raw) as EmbeddingsFile;
+    data = JSON.parse(stored ?? '') as EmbeddingsFile;
   } catch {
     /* telemetry — silent by design */
     // Create new file structure
@@ -421,7 +421,7 @@ export async function updateNodeEmbeddings(nodes: NodeEmbeddingInput[]): Promise
   if (changed > 0) {
     data.node_count = Object.keys(data.nodes).length;
     // The canonical writer's bytes (json.dumps indent=2 + newline, floats as Python prints them), t/1686.
-    fs.writeFileSync(filePath, serializeEmbeddingsFile(data), 'utf-8');
+    writeStringAtomic(filePath, serializeEmbeddingsFile(data), 'updateNodeEmbeddings');
     console.log(`[embeddings] Updated embeddings.json (${changed} entries changed, ${data.node_count} total nodes)`);
     io.invalidateCache();
   }

@@ -16,7 +16,16 @@ import path from 'path';
 const h = vi.hoisted(() => ({ dir: '', embed: (_items: { id: string; text: string }[]) => ({}) as Record<string, number[]> }));
 
 vi.mock('electron', () => ({ net: { fetch: vi.fn() }, app: { getPath: vi.fn(() => h.dir), getAppPath: () => process.cwd(), isPackaged: false } }));
-vi.mock('../fileIO.js', () => ({ PROJECT_ROOT: '/fake/root', resolveDataPath: (sub: string) => path.join(h.dir, sub) }));
+vi.mock('../fileIO.js', async () => {
+  const fs = await import('fs'); // the safe path itself is tested in packDataFiles.test.ts
+  const { guardedFs } = await import('../../../../lib/electron-shared/__tests__/tempRootGuard.js');
+  return {
+    PROJECT_ROOT: '/fake/root',
+    resolveDataPath: (sub: string) => path.join(h.dir, sub),
+    dataFiles: { exists: (file: string) => fs.existsSync(file), read: (file: string) => fs.readFileSync(file) },
+    writeStringAtomic: (file: string, text: string) => guardedFs(h.dir).writeFileSync(file, text, 'utf-8'),
+  };
+});
 vi.mock('../apiKeyStore.js', () => ({ loadApiKey: vi.fn(() => 'unused'), hasApiKey: vi.fn(() => false) }));
 vi.mock('../../../../lib/embeddings/onnxEmbedding.js', () => ({ tryWarmup: vi.fn(), computeEmbedding: vi.fn(), computeEmbeddings: vi.fn(), getExecutionProvider: vi.fn(), dispose: vi.fn() }));
 vi.mock('../../../../lib/embeddings/embeddingResolver.js', () => ({ resolveEmbeddings: vi.fn() }));
