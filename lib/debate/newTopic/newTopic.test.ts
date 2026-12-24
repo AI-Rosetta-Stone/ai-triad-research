@@ -19,7 +19,7 @@ const subtopics = [
   { id: 'fish', label: 'Fish passage', description: 'How migrating fish get past turbines.' },
   { id: 'bills', label: 'Household bills', description: 'What the power costs households.' },
 ];
-const camp = (key: string, prefix: string, label: string, role: string, description: string) => ({ key, prefix, label, role, description, proponents: ['engineers'], namedProponents: ['Harbour Trust'], keyTexts: [] });
+const camp = (key: string, prefix: string, label: string, role: string, description: string) => ({ key, prefix, label, role, description, proponents: ['engineers'] });
 const camps = [
   camp('builders', 'bld', 'Builders', 'for', 'Holds that the estuary tides are a dependable local supply worth building now.'),
   camp('guardians', 'grd', 'Guardians', 'against', 'Holds that the estuary is a living system whose damage cannot be undone.'),
@@ -119,11 +119,21 @@ describe('step 3, camps', () => {
   const input = { issue, scope, subtopics, roles: ['for', 'against', 'skeptic'] };
   const answer = (list: object[]) => ({ camps: list, subjectLike: [], modules: { policyActions: true, empiricalFactCheck: true } });
 
-  it('accepts camps that make a valid manifest, and drops a key text\'s url', async () => {
-    const withUrl = camps.map(c => ({ ...c, keyTexts: [{ title: 'Tides', url: 'https://example.org/made-up' }] }));
-    const reply = await runStep('camps', input, stub(answer(withUrl)).call, 'camps');
+  it('returns camps with no key texts or names beside them, and one sorted list of names', async () => {
+    const extra = camps.map(c => ({ ...c, keyTexts: [{ title: 'Made-up report' }], namedProponents: ['Harbour Trust'] }));
+    const { call, prompts } = stub({ ...answer(extra), namesToAvoid: ['Mara Quill', 'Harbour Trust', 'mara quill', ''] });
+    const reply = await runStep('camps', input, call, 'camps');
     expect(reply.ok).toBe(true);
-    expect(JSON.stringify(reply.result)).not.toContain('example.org');
+    const result = reply.result as { camps: object[]; namesToAvoid: string[] };
+    expect(result.namesToAvoid.map(n => n.toLowerCase())).toEqual(['harbour trust', 'mara quill']);
+    expect(JSON.stringify(result.camps)).not.toMatch(/keyTexts|namedProponents|Made-up|Harbour/);
+    expect(prompts[0]).not.toContain('keyTexts');
+  });
+
+  it('refuses a name on the list used as a kind of proponent', async () => {
+    const named = [{ ...camps[0], proponents: ['members of the Harbour Trust'] }, camps[1], camps[2]];
+    const reply = await runStep('camps', input, stub({ ...answer(named), namesToAvoid: ['Harbour Trust'] }).call, 'camps');
+    expect(reply.error!.problem).toContain('names someone');
   });
 
   it('refuses a camp key the manifest would refuse ("con" is a Windows device name)', async () => {
@@ -146,10 +156,10 @@ describe('step 3, camps', () => {
   });
 
   it('accepts an answer that copied the empty template entries', async () => {
-    const copied = camps.map(c => ({ ...c, namedProponents: [''], keyTexts: [{ title: 'Tides', author: '' }, { title: '', author: '' }] }));
-    const reply = await runStep('camps', input, stub({ ...answer(copied), subjectLike: [{ campKey: '', reason: '' }] }).call, 'camps');
+    const copied = camps.map(c => ({ ...c, proponents: [''] }));
+    const reply = await runStep('camps', input, stub({ ...answer(copied), subjectLike: [{ campKey: '', reason: '' }], namesToAvoid: [''] }).call, 'camps');
     expect(reply.ok).toBe(true);
-    expect(reply.result).toMatchObject({ subjectLike: [], camps: [{ namedProponents: [], keyTexts: [{ title: 'Tides' }] }, {}, {}] });
+    expect(reply.result).toMatchObject({ subjectLike: [], namesToAvoid: [], camps: [{ proponents: [] }, {}, {}] });
   });
 
   it('asks for a part', async () => {
@@ -221,7 +231,7 @@ describe('step 4, starting points', () => {
 });
 
 describe('step 5, personas', () => {
-  const input = { issue, domainPhrase: 'tidal energy', camps, nodes: [] };
+  const input = { issue, domainPhrase: 'tidal energy', camps, nodes: [], namesToAvoid: ['Harbour Trust'] };
   const persona = {
     personality: 'Plain and patient.',
     voice: { disposition: 'a', style: 'b', reasoning: 'c', evidence: 'd', signature: 'e', prose_style: 'f', voice_hygiene: 'g', prose_style_short: 'h', voice_hygiene_short: 'i' },
@@ -234,16 +244,16 @@ describe('step 5, personas', () => {
   });
 
   it('refuses the author of a key text', async () => {
-    const withAuthor = [{ ...camps[0], keyTexts: [{ title: 'Tides', author: 'Mara Quill' }] }, camps[1], camps[2]];
-    const reply = await runStep('personas', { ...input, camps: withAuthor }, stub({ ...persona, personality: 'Argues as Mara Quill would.' }).call, 'builders');
+    const reply = await runStep('personas', { ...input, keyTextAuthors: ['Mara Quill'] }, stub({ ...persona, personality: 'Argues as Mara Quill would.' }).call, 'builders');
     expect(reply.error!.problem).toContain('Mara Quill');
   });
 
-  it('warns when a camp lists no names at all, and not when the list is empty', async () => {
-    const { namedProponents: _none, ...bare } = camps[0];
-    const reply = await runStep('personas', { ...input, camps: [bare, { ...camps[1], namedProponents: [] }, camps[2]] }, stub(persona).call, 'builders');
+  it('warns when the list of names is missing, and not when it is empty', async () => {
+    const { namesToAvoid: _none, ...bare } = input;
+    const reply = await runStep('personas', bare, stub(persona).call, 'builders');
     expect(reply.ok).toBe(true);
-    expect(reply.warnings).toEqual(['names were not checked for camp "Builders": it has no namedProponents list']);
+    expect(reply.warnings).toEqual(['the names the AI listed were not checked: the input has no namesToAvoid list']);
+    expect((await runStep('personas', { ...input, namesToAvoid: [] }, stub(persona).call, 'builders')).warnings).toEqual([]);
   });
 
   it('may use the word for a kind of proponent', async () => {
@@ -251,7 +261,7 @@ describe('step 5, personas', () => {
     expect(reply.ok).toBe(true);
   });
 
-  it('refuses a persona that names a listed proponent', async () => {
+  it('refuses a persona that uses a name on the list', async () => {
     const reply = await runStep('personas', input, stub({ ...persona, personality: 'Speaks for the Harbour Trust.' }).call, 'builders');
     expect(reply.error!.problem).toContain('Harbour Trust');
   });

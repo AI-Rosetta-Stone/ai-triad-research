@@ -7,7 +7,7 @@
 import { CAMP_ROLES } from '../../topic/schema.js';
 import type { CampRef, StepInput } from './types.js';
 
-export const PROMPT_VERSION = '2026-12-24.4';
+export const PROMPT_VERSION = '2026-12-24.5';
 /** The pack format's role name (CAMP_ROLES), not a camp of any topic. */
 const SKEPTIC = CAMP_ROLES[2];
 
@@ -51,12 +51,13 @@ ${data('Issue', { issue: input.issue, inScope: input.scope.in, outOfScope: input
 
 One camp for each of these roles, in this order: ${input.roles.join(', ')}. "for" supports the issue's proposal and "against" opposes it; "${SKEPTIC}" sees what is right in both and reframes the question; "other" holds a distinct view that is none of those three. A ${SKEPTIC} is not a halfway point between the other two.
 A camp is a worldview that has a view on every sub-topic, never a subject itself.
-For each camp give: a key (lowercase letters, digits or underscore), an id prefix (2 to 6 lowercase letters), a label of at most 40 characters, the role, a description of at most 80 words that says what the camp holds, typical proponents (kinds of people or institutions, never names), named proponents (only real people or organisations that have publicly stated this position; otherwise []), and key texts (only works whose author and year you are sure of; otherwise []). Give no web address. Use [] for any list with nothing in it.
+For each camp give: a key (lowercase letters, digits or underscore), an id prefix (2 to 6 lowercase letters), a label of at most 40 characters, the role, a description of at most 80 words that says what the camp holds, and typical proponents (kinds of people or institutions, never names). Name no book, report or study and give no web address. Use [] for any list with nothing in it.
 Also say which of your camps reads more like a subject than a worldview, if any, and suggest whether the topic should recommend policy actions and whether its claims can be checked against evidence.
 Describe every camp in words its own members would accept.
 ${JSON_ONLY}
-{"camps":[{"key":"","prefix":"","label":"","role":"for","description":"","proponents":[""],"namedProponents":[],"keyTexts":[]}],"subjectLike":[],"modules":{"policyActions":true|false,"empiricalFactCheck":true|false}}
-Each entry of "subjectLike", when there is one, is {"campKey":"","reason":""}. Each entry of "keyTexts" is {"title":"","author":"","year":<number>}.`;
+{"camps":[{"key":"","prefix":"","label":"","role":"for","description":"","proponents":[""]}],"subjectLike":[],"modules":{"policyActions":true|false,"empiricalFactCheck":true|false},"namesToAvoid":[]}
+"namesToAvoid" is one list for the whole topic, in any order and with no camp beside a name: real people and organisations publicly associated with this issue, whom a debating voice must not name. It is never shown as holding a view.
+Each entry of "subjectLike", when there is one, is {"campKey":"","reason":""}.`;
 }
 
 export function contrastPrompt(input: StepInput<'camps'>, subtopics: { id: string; label: string; description: string }[]): string {

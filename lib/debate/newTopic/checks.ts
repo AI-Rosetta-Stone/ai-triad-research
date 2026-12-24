@@ -93,16 +93,20 @@ export function checkSubtopics(raw: unknown): Checked<unknown> {
 
 // ── 3. Camps ──
 
-const keyText = z.looseObject({ title: t(300), author: t(200).optional(), year: z.number().int().optional() });
 const campsAnswer = z.looseObject({
   camps: z.array(z.looseObject({
     key: z.string().regex(CAMP_KEY), prefix: z.string().regex(CAMP_PREFIX), label: t(TOPIC_LIMITS.campLabel), role: z.enum(CAMP_ROLES),
     description: t(TOPIC_LIMITS.campDescription), proponents: z.array(t(200)).max(20),
-    namedProponents: z.array(t(200)).max(20).default([]), keyTexts: z.array(keyText).max(30).default([]),
   })),
   subjectLike: z.array(z.looseObject({ campKey: z.string(), reason: t(400) })).default([]),
   modules: z.looseObject({ policyActions: z.boolean(), empiricalFactCheck: z.boolean() }),
+  /** One list for the whole topic, with no camp beside any name: nothing records that a real person holds a view. */
+  namesToAvoid: z.array(t(200)).max(100).default([]),
 });
+
+/** `name` as whole words inside `text`, ignoring case. */
+const mentions = (text: string, name: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escape(name)}(?![\\p{L}\\p{N}])`, 'iu').test(text);
+const usable = (names: string[]) => [...new Set(names.map(n => n.trim()).filter(n => n.length > 2))];
 
 /** The manifest these camps would give, checked by the pack's own parser: reserved keys and prefixes, device names, duplicates. */
 function manifestProblems(camps: { key: string; prefix: string; label: string; role: string; description: string }[], issue: string): string[] {
@@ -125,17 +129,15 @@ function manifestProblems(camps: { key: string; prefix: string; label: string; r
 function tidyCamps(raw: unknown): unknown {
   const answer = raw as Entry | null;
   if (!answer || !Array.isArray(answer.camps)) return raw;
-  const camps = (answer.camps as Entry[]).map(camp => ({
-    ...camp,
-    proponents: tidy(camp?.proponents) ?? [],
-    namedProponents: tidy(camp?.namedProponents) ?? [],
-    keyTexts: Array.isArray(camp?.keyTexts) ? (tidy(camp.keyTexts) as Entry[]).filter(k => !blank(k.title)) : camp?.keyTexts,
-  }));
-  return { ...answer, camps, subjectLike: Array.isArray(answer.subjectLike) ? (tidy(answer.subjectLike) as Entry[]).filter(x => !blank(x.campKey)) : answer.subjectLike };
+  // The model suggests no key texts (it invents them), and names no one beside a camp: drop either if it sends them anyway.
+  const camps = (answer.camps as Entry[]).map(camp => {
+    const { keyTexts: _keyTexts, namedProponents: _named, ...rest } = camp ?? {};
+    return { ...rest, proponents: tidy(rest.proponents) ?? [] };
+  });
+  return { ...answer, camps, namesToAvoid: tidy(answer.namesToAvoid) ?? [], subjectLike: Array.isArray(answer.subjectLike) ? (tidy(answer.subjectLike) as Entry[]).filter(x => !blank(x.campKey)) : answer.subjectLike };
 }
 
 export function checkCamps(raw: unknown, input: StepInput<'camps'>): Checked<unknown> {
-  // `keyTexts` carry no url from the model: a made-up link looks checked.
   const c = shape(campsAnswer, tidyCamps(raw));
   if (!c.result) return c;
   const camps = c.result.camps;
@@ -145,7 +147,14 @@ export function checkCamps(raw: unknown, input: StepInput<'camps'>): Checked<unk
   camps.forEach((a, i) => camps.slice(i + 1).forEach(b => {
     if (similarity(a.description, b.description) >= NEAR_DUPLICATE) c.warnings.push(`camps "${a.label}" and "${b.label}" read much alike`);
   }));
-  for (const camp of camps) for (const k of camp.keyTexts) delete (k as { url?: unknown }).url;
+  // Sorted, so the order says nothing about which camp a name came with.
+  const names = [...new Map(c.result.namesToAvoid.map(n => [n.toLowerCase(), n])).values()].sort((a, b) => a.localeCompare(b));
+  c.result.namesToAvoid = names;
+  for (const camp of camps) {
+    for (const entry of camp.proponents) {
+      if (usable(names).some(n => mentions(entry, n))) c.failures.push(`camp "${camp.label}": the proponent "${entry}" names someone; give kinds of people, not names`);
+    }
+  }
   return c;
 }
 
@@ -250,12 +259,11 @@ export function checkPersona(raw: unknown, input: StepInput<'personas'>, camp: C
   // Code, not the model, sets the camp and its label.
   const c = shape(SoulDocumentSchema, { ...(raw as object), pov: camp.key, label: camp.label, tag: undefined });
   if (!c.result) return c;
-  // Only named proponents: the kinds of people in `proponents` are ordinary words a persona may use.
+  // Only names on the two lists: the kinds of people in `proponents` are ordinary words a persona may use.
   const body = JSON.stringify(c.result);
-  const listed = input.camps.flatMap(x => [...(x.namedProponents ?? []), ...(x.keyTexts ?? []).map(k => k.author ?? '')]);
-  for (const x of input.camps) if (!x.namedProponents) c.warnings.push(`names were not checked for camp "${x.label}": it has no namedProponents list`);
-  for (const name of new Set(listed.map(n => n.trim()).filter(n => n.length > 2))) {
-    if (new RegExp(`(?<![\\p{L}\\p{N}])${escape(name)}(?![\\p{L}\\p{N}])`, 'iu').test(body)) c.failures.push(`it names "${name}", a listed proponent or key-text author; a persona names no one`);
+  if (!input.namesToAvoid) c.warnings.push('the names the AI listed were not checked: the input has no namesToAvoid list');
+  for (const name of usable([...(input.namesToAvoid ?? []), ...input.keyTextAuthors])) {
+    if (mentions(body, name)) c.failures.push(`it names "${name}", a listed name; a persona names no one`);
   }
   return c;
 }

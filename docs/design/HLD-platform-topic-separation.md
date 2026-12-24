@@ -277,7 +277,7 @@ writes its result into the pack, so the work can stop and resume.
 |---|---|---|---|
 | 1. Frame the topic | States the overall issue in one sentence, and what is in and out of scope | Critiques the statement and suggests sharper wording | Partly: the debate topic critique and Topic Scope (`lib/debate/topicPipeline.ts`) |
 | 2. Pick key sub-topics | Picks five to eight from a suggested list | Proposes sub-topics and the main tensions within the issue | New |
-| 3. Set the camps | Edits and accepts the proposed camps | Proposes camps on the for, against and skeptic template, each with a description, typical proponents and key texts | New |
+| 3. Set the camps | Edits and accepts the proposed camps | Proposes camps on the for, against and skeptic template, each with a description, and typical proponents | New |
 | 4. Seed the BDI | Reviews a first set of beliefs, desires and intentions per camp, and a first set of situations | Drafts them. Every seed node is marked as unsourced until a document supports it. | Partly: `Invoke-TaxonomyProposal`, `Find-SituationCandidates` |
 | 5. Draft the personas | Reads each camp's persona and adjusts it | Drafts a soul document per camp, then runs one short debate so the person can hear the voices | New drafting; the debate exists |
 | 6. Find and pick documents | Chooses documents to ingest, guided by a coverage grid of camps against sub-topics | Suggests search queries and sources for the thin cells, ingests, summarises, and proposes taxonomy changes to accept or reject | Mostly: `Get-IngestionPriority`, `Find-AITSource`, `Import-AITriadDocument`, `Invoke-POVSummary`, `Approve-TaxonomyProposal` |

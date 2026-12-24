@@ -40,10 +40,6 @@ const campRef = z.looseObject({
   description: text(TOPIC_LIMITS.campDescription),
   proponents: list(200, 20).default([]),
   /** Real people and organisations, kept apart from `proponents` (kinds of them) so a persona can be checked for names. */
-  /** Absent is not the same as empty: absent means nobody listed names, and the persona step says so. */
-  namedProponents: list(200, 20).optional(),
-  /** Their authors are real people too. */
-  keyTexts: z.array(z.looseObject({ title: z.string(), author: text(200).optional() })).max(30).optional(),
 });
 export type CampRef = z.infer<typeof campRef>;
 
@@ -71,6 +67,10 @@ export const INPUTS = {
     domainPhrase: text(TOPIC_LIMITS.domainPhrase),
     camps: z.array(campRef).min(2).max(5),
     nodes: z.array(z.looseObject({ label: z.string(), category: z.string(), description: z.string() })).default([]),
+    /** Real names no persona may contain, one list for the whole topic (t/3176#11). Absent is not the same as empty. */
+    namesToAvoid: list(200, 100).optional(),
+    /** Authors of the key texts a person typed into the camp profiles. */
+    keyTextAuthors: list(200, 100).default([]),
   }),
 } as const;
 
