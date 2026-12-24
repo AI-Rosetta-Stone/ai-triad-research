@@ -530,10 +530,11 @@ export async function readLineageCategories(): Promise<unknown | null> {
 
 // ── Lineage enrichments ──
 
-let lineageInfoCache: Record<string, unknown> | null = null;
+// t/3096: the parse is remembered for one exact file TEXT, never the file: every call reads, so each caller gets their own branch's answer and a promote shows on
+// the next read. The read below is the only cache of the content (the backend's, which knows the branch).
+let lineageParsed: { raw: string; result: Record<string, unknown> } | null = null;
 
 export async function readLineageEnrichments(): Promise<Record<string, unknown>> {
-  if (lineageInfoCache) return lineageInfoCache;
   const filePath = path.join(getDataRoot(), 'calibration', 'core', 'lineage-enrichments.json');
   // t/4391: NOT pinned to main, despite looking pipeline-generated —
   // calibrationStore.ts's promoteLineageEnrichments() writes this exact file
@@ -543,6 +544,7 @@ export async function readLineageEnrichments(): Promise<Record<string, unknown>>
   // "pin only where no path writes that file through the session backend").
   const raw = await backend.readFile(filePath, { optional: true });
   if (raw === null) return {};
+  if (lineageParsed?.raw === raw) return lineageParsed.result;
   try {
     const data = JSON.parse(raw) as Record<string, { category?: string; description?: string; url?: string | null }>;
     const result: Record<string, unknown> = {};
@@ -555,7 +557,7 @@ export async function readLineageEnrichments(): Promise<Record<string, unknown>>
         links: entry.url ? [{ label: 'Reference', url: entry.url }] : [],
       };
     }
-    lineageInfoCache = result;
+    lineageParsed = { raw, result };
     return result;
   } catch { /* telemetry — silent by design */ return {}; }
 }
