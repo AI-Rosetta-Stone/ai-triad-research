@@ -91,6 +91,10 @@ function Get-AIWorkedExample {
     param([string]$EndOfLine = "`n")
 
     $Table = @{
+        'pov-summary-schema-claim-label-example' = ', e.g. ''AGI Timeline Estimates'''
+        'pov-summary-schema-concept-label-example' = ', e.g. ''Companies End Up Controlling Their Regulators'''
+        'pov-summary-schema-situation-label-example' = ', e.g. ''The Writing-Thinking Gap'''
+        'pov-summary-schema-vocabulary-terms' = ', e.g. ''governance_adaptive'', ''capabilities_scaling'''
         'attribute-extraction' = @'
 WORKED EXAMPLE:
 
