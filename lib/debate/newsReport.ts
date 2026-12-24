@@ -205,8 +205,9 @@ export function extractPolicyContext(
     for (const pid of policyIds) {
       const entry = policyRegistry?.find(p => p.id === pid);
       const action = entry?.action ?? pid;
-      const povs = entry?.source_povs?.join(', ') ?? 'unknown';
-      lines.push(`- ${action} (${pid}, mentioned in the taxonomy of: ${povs})`);
+      // source_povs is whose taxonomy mentions the policy, not who backs it; 'situations' is not a camp (t/3170).
+      const povs = (entry?.source_povs ?? []).filter(p => p !== 'situations').join(', ');
+      lines.push(`- ${action} (${pid}${povs ? `, mentioned in the taxonomy of: ${povs}` : ''})`);
       if (imp.implication) {
         lines.push(`  Impact: ${imp.implication}`);
       }
