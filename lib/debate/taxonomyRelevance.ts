@@ -7,6 +7,7 @@
  * for each debater's prompt.
  */
 
+import { getGlobalRecorder } from '../flight-recorder/index.js';
 import type { PovNode, SituationNode, Category } from './taxonomyTypes.js';
 import { cosineSimilarity } from '../embeddings/similarity.js';
 import type { TrackedCrux, ArgumentNetworkNode } from './types.js';
@@ -45,8 +46,10 @@ export interface RelevanceOptions {
   nodeEmbeddings?: Record<string, { pov: string; vector: number[]; exclusion_vector?: number[] }>;
   /** Query embedding vector — required for exclusion filtering. */
   queryVector?: number[];
-  /** Minimum nodes per POV (accelerationist/safetyist/skeptic) to include. Default 2. */
+  /** Minimum nodes per camp to include. Default 2. */
   minPerPov?: number;
+  /** t/3264: node id prefix to camp key, for the debate's topic. Absent: the AI topic's camps, with a WARN. */
+  campPrefixes?: Readonly<Record<string, string>>;
   /** Branch-aware situation selection — boosts nodes in topic-relevant root categories. */
   situationBranchBoost?: SituationBranchBoostConfig;
   /** Greatest-hits exclusion set — pre-filters retread nodes before scoring (t/1438). */
@@ -173,6 +176,16 @@ export function scoreNodeRelevanceMeanTopN(
     }
   }
   return scores;
+}
+
+/** The camps the per-camp floor is applied to. */
+function floorPrefixes(given: Readonly<Record<string, string>> | undefined): Readonly<Record<string, string>> {
+  if (given) return given;
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'taxonomy-relevance', level: 'warn',
+    message: 'no topic camps were passed to node selection: the per-camp minimum is applied to the AI topic\'s camps only (t/3264)',
+  });
+  return POV_PREFIXES;
 }
 
 /**
@@ -341,15 +354,16 @@ export function selectRelevantNodes(
 
   // POV diversity floor: ensure minimum representation from each active POV
   const minPov = opts.minPerPov ?? 2;
+  const campPrefixes = minPov > 0 ? floorPrefixes(opts.campPrefixes) : {};
   let _povDiversityResult: PovDiversityResult | undefined;
   if (minPov > 0) {
     const selectedIds = new Set(result.map(s => s.node.id));
     const povCounts: Record<string, number> = {};
-    for (const [prefix, pov] of Object.entries(POV_PREFIXES)) {
+    for (const [prefix, pov] of Object.entries(campPrefixes)) {
       povCounts[pov] = result.filter(s => s.node.id.startsWith(prefix)).length;
     }
     const addedNodeIds: string[] = [];
-    for (const [prefix, pov] of Object.entries(POV_PREFIXES)) {
+    for (const [prefix, pov] of Object.entries(campPrefixes)) {
       const count = povCounts[pov];
       if (count >= minPov) continue;
       const deficit = minPov - count;
@@ -372,7 +386,7 @@ export function selectRelevantNodes(
   let sliced: ScoredPovNode[];
   if (maxTotal != null && result.length > maxTotal && minPov > 0) {
     const protectedIds = new Set<string>();
-    for (const prefix of Object.keys(POV_PREFIXES)) {
+    for (const prefix of Object.keys(campPrefixes)) {
       const povInResult = result
         .filter(s => s.node.id.startsWith(prefix))
         .sort((a, b) => b.score - a.score);
