@@ -15,6 +15,9 @@ Describe 'the summary prompts'' one loader' {
             InModuleScope AITriad -Parameters @{ Name = $_ } {
                 (Get-AITriadTopicContext).TopicId | Should -Not -Be 'ai-policy'
                 { Get-AITSummaryPrompt -Name $Name 3>$null } | Should -Not -Throw
+                if ($Name -ne 'pov-summary-system') {
+                    Get-AITSummaryPrompt -Name $Name 3>$null | Should -Not -Match 'accelerationis|safetyis|skeptic|\bacc-|\bsaf-|\bskp-'
+                }
             }
         }
         finally { $env:AI_TRIAD_DATA_ROOT = $Old }
