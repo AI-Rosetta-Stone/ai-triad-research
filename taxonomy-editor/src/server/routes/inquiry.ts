@@ -25,7 +25,7 @@ import { getCurrentUser, getStorageUserId } from '../security/userContext.js';
 import * as rateLimiter from '../security/rateLimiter.js';
 import { resolveGenerationContext, enforceBackendAllowed } from './generationContext.js';
 import { isRegisteredModel } from '../ai/aiBackends.js';
-import { InquiryRequestSchema, type InquiryRequest, type InquiryResult } from '../../../../lib/inquiry/index.js';
+import { createInquirySchemas, type InquiryRequest, type InquiryResult } from '../../../../lib/inquiry/index.js';
 import {
   startInquiryJob, getInquiryJob, hasInquiryJob, countRunningInquiryJobs, dropInquiryJob,
   findIdempotentInquiryJob, deriveTruncation, markJobFailedIfStale, buildPollView, isTerminalStatus,
@@ -103,9 +103,10 @@ export function registerInquiryRoutes(r: Router, ctx: ServerCtx): void {
     try {
       // Strict validation (rejects unknown keys) — a mistyped field fails loudly rather than running
       // a subtly different inquiry (TL t/3574#2). Idempotency rides a header, not the body.
-      const parsed = InquiryRequestSchema.safeParse(body);
+      const topic = await ctx.topic.current();
+      const parsed = createInquirySchemas(topic).Request.safeParse(body); // t/3115: the topic's camps
       if (!parsed.success) { error(res, 'Invalid inquiry request: ' + parsed.error.message, 400); return; }
-      const request: InquiryRequest = parsed.data;
+      const request = parsed.data as InquiryRequest; // the lib type names the AI camps; the check above is the topic's
 
       // Model override validated against ai-models.json at the boundary (t/3563; not a baked enum).
       if (rejectUnregisteredModel(res, request)) return;
@@ -114,7 +115,6 @@ export function registerInquiryRoutes(r: Router, ctx: ServerCtx): void {
 
       const userId = getStorageUserId();
       const idempotencyKey = idempotencyKeyOf(req);
-      const topic = await ctx.topic.current();
 
       // Check-and-create is serialized per user (concurrent POSTs queue, each counting the records its
       // predecessors wrote). Idempotency + cap read the shared records (cross-replica); the Map is the fast path.

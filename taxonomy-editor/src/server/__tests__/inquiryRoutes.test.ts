@@ -109,6 +109,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 
 import { createRouter, type Handler } from '../httpKit.js';
 import { registerInquiryRoutes } from '../routes/inquiry.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 function res() {
   const r = { statusCode: 0, body: '', writableEnded: false, headersSent: false,
@@ -122,7 +123,7 @@ function req(url: string, headers: Record<string, string> = {}): IncomingMessage
 }
 function handler(method: string, path: string): Handler {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerInquiryRoutes(createRouter(routes as never), { topic: { current: async () => ({}) } } as never);
+  registerInquiryRoutes(createRouter(routes as never), { topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
   return routes.find(r => r.method === method && r.path === path)!.handler;
 }
 const AUTHED = { principalName: 'alice@example.com', idp: 'aad', isAnonymous: false };

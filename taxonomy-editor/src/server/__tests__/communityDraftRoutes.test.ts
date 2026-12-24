@@ -152,6 +152,24 @@ const savedCommunity = { ...getConfig().community };
 beforeEach(() => { h.files.clear(); h.logs.length = 0; h.taxonomyEmpty = false; h.taxonomyThrows = []; h.reads.length = 0; _resetDraftNodeMapForTest(); });
 afterEach(() => { Object.assign(getConfig().community, savedCommunity); vi.useRealTimers(); });
 
+// t/3115: the draft body is checked against the request topic's camps.
+describe('t/3115: the create checks the body against the request topic', () => {
+  const energyRoutes: Array<{ method: string; path: string; handler: Handler }> = [];
+  registerCommunityDraftRoutes(createRouter(energyRoutes), { topic: { current: async () => nonAiTopicContext() } } as never);
+  const createEnergy = async (body: string) => {
+    const { res, out } = mkRes();
+    await energyRoutes.find(r => r.method === 'POST' && r.path === '/api/community/submit/draft')!.handler(
+      mkReq({ method: 'POST', url: '/api/community/submit/draft', body, headers: { 'content-type': 'application/json' } }), res, null);
+    return out.status;
+  };
+
+  it("accepts the topic's camps and refuses an AI camp with a 400", async () => {
+    const own = payloadJson().replaceAll('skp-beliefs-029', 'utl-beliefs-001').replaceAll('"skp"', '"utl"').replaceAll('"saf"', '"reg"');
+    expect(await createEnergy(own)).toBe(200);
+    expect(await createEnergy(payloadJson())).toBe(400);
+  });
+});
+
 describe('t/184: POST /api/community/submit/draft (anonymous create)', () => {
   it('creates a draft and returns only { draftId, link } with the relative review link', async () => {
     const r = await create(payloadJson());

@@ -72,6 +72,7 @@ vi.mock('../briefExportJobs.js', async (orig) => {
 
 import { createRouter, type Handler } from '../httpKit.js';
 import { registerInquiryRoutes } from '../routes/inquiry.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import { registerBriefExportsRoutes } from '../routes/briefExports.js';
 import { runWithUser } from '../security/userContext.js';
 import { FilesystemBackend } from '../storage/filesystemBackend.js';
@@ -99,7 +100,7 @@ beforeAll(() => {
   setBackend(backend); setUserContentBackend(backend); setBriefExportBackend(backend);
   const routes: Array<{ method: string; path: string; handler: Handler }> = [];
   const router = createRouter(routes);
-  registerInquiryRoutes(router, { topic: { current: async () => ({}) } } as never);
+  registerInquiryRoutes(router, { topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
   registerBriefExportsRoutes(router, {} as never);
   for (const r of routes) handlers.set(`${r.method} ${r.path}`, r.handler);
 });

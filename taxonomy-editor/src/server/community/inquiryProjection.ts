@@ -26,7 +26,7 @@ export function projectInquiryFields(value: unknown, surface: Surface, path: str
 }
 
 /** `inCamp` is true for the value directly under a camp key: its path stays the record field's path. `camps` are the keys a camp-keyed record may carry:
- *  the request topic's camp prefixes plus the reserved `cc` (t/1969 S5, from the caller; see topicCamps.engagementCampSet). */
+ *  the request topic's camp prefixes, plus `cc` for the AI topic only (t/3113, from the caller: lib/inquiry inquiryCampSet). */
 function project(value: unknown, surface: Surface, path: string, inCamp: boolean, camps: ReadonlySet<string>): unknown {
   if (path in CLASSIFICATION) {
     return dispositionFor(path, surface).include ? value : undefined;

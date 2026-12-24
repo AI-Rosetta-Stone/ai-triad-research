@@ -3,7 +3,7 @@
 
 import { randomBytes } from 'crypto';
 import type { InquiryPayload } from '../../../../lib/inquiry/index.js';
-import { inquiryPayloadSchema } from '../../../../lib/inquiry/index.js';
+import { createInquirySchemas, inquiryCampSet } from '../../../../lib/inquiry/index.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { getUserContentBackend, writeFileIfAbsentStrict } from '../storage/fileIO.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
@@ -15,7 +15,6 @@ import { stripSensitiveKeys as stripSensitiveKeysCore } from '../../../../lib/sa
 import { sanitizeUserText, withSanitizeBudget } from '../security/contentSanitizer.js';
 import { projectInquiryFields, UNKNOWN_CAMP_KEY } from './inquiryProjection.js';
 import { communityStoreScope, defaultCommunityTopicId } from './communityTopicStore.js';
-import { engagementCampSet } from '../topicCamps.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 
 export const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
@@ -256,7 +255,7 @@ class DraftStoreImpl implements DraftStore {
   ): Promise<{ ok: true; sanitizedNote: string; droppedRefs: string[]; droppedAuthFields: string[]; projected: Record<string, unknown> } | { ok: false; reason: 'invalid'; detail: Extract<CreateDraftResult, { reason: 'invalid' }>['detail'] }> {
     // Validate schema
     try {
-      inquiryPayloadSchema.parse(payload);
+      createInquirySchemas(ctx.topic).Payload.parse(payload); // t/3113: the request topic's camps, not the AI ones
     } catch {
       /* telemetry — silent by design (schema validation is user input validation) */
       return { ok: false, reason: 'invalid', detail: 'schema' };
@@ -376,7 +375,7 @@ class DraftStoreImpl implements DraftStore {
     }
 
     // Project onto community surface. questionDrift.warning is excluded by the community column (t/285).
-    const p = projectInquiryFields(result, 'community', '', engagementCampSet(ctx.topic)) as Record<string, unknown>;
+    const p = projectInquiryFields(result, 'community', '', inquiryCampSet(ctx.topic)) as Record<string, unknown>;
 
     // Track dropped auth fields (from the matrix diff).
     const authPaths = ['grounding.campCoverage', 'singleRunCaveat', 'debateId'];
