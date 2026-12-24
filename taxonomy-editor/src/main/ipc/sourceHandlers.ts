@@ -19,6 +19,7 @@ import {
   getDataRootPath,
   loadDataConfig,
   PROJECT_ROOT,
+  getServedTaxonomyDir,
 } from '../fileIO.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { usableTitle } from '../../../../lib/debate/docTitlesFromSourcesIndex.js';
@@ -105,8 +106,7 @@ export function registerSourceHandlers(): void {
   function loadEvidenceIndex(): SourceEvidenceIndex | null {
     if (_evidenceIndex) return _evidenceIndex;
     try {
-      const config = loadDataConfig();
-      const taxDir = path.join(getDataRootPath(), config.taxonomy_dir);
+      const taxDir = getServedTaxonomyDir();
       const indexPath = path.join(taxDir, 'source_evidence_index.json');
       if (!fs.existsSync(indexPath)) return null;
       _evidenceIndex = JSON.parse(fs.readFileSync(indexPath, 'utf-8'));

@@ -19,7 +19,7 @@ import {
   saveDebateComments,
 } from '../debateIO.js';
 import { debateToText, debateToMarkdown, debateToPdf, debateToPackage } from '../debateExport.js';
-import { getDataRootPath, loadDataConfig, getSourcesDir, PROJECT_ROOT, readEntities } from '../fileIO.js';
+import { getDataRootPath, getSourcesDir, PROJECT_ROOT, readEntities, getServedTaxonomyDir } from '../fileIO.js';
 import { readEntityEmbeddings } from '../entityEmbeddingsIO.js';
 import { generateText, computeQueryEmbedding } from '../embeddings.js';
 import crypto from 'crypto';
@@ -314,8 +314,7 @@ export function registerDebateHandlers(ctx: TopicContext): void {
   trustedHandle('harvest-add-debate-ref', async (_event, nodeId: string, debateId: string) => {
     NodeId.parse(nodeId);
     z.string().min(1).parse(debateId);
-    const config = loadDataConfig();
-    const taxonomyDir = path.join(getDataRootPath(), config.taxonomy_dir);
+    const taxonomyDir = getServedTaxonomyDir();
     // Find which file contains this node
     for (const fname of ['accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json']) {
       const filePath = path.join(taxonomyDir, fname);
@@ -340,8 +339,7 @@ export function registerDebateHandlers(ctx: TopicContext): void {
     NodeId.parse(nodeId);
     VALID_POV.parse(attackerPov);
     z.string().min(1).parse(newText);
-    const config = loadDataConfig();
-    const taxonomyDir = path.join(getDataRootPath(), config.taxonomy_dir);
+    const taxonomyDir = getServedTaxonomyDir();
     for (const fname of ['accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json']) {
       const filePath = path.join(taxonomyDir, fname);
       if (!fs.existsSync(filePath)) continue;
