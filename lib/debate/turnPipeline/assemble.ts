@@ -127,11 +127,11 @@ function extractFallbackClaims(
 
 export function assemblePipelineResult(
   result: TurnPipelineResult,
-  validNodeIds?: Set<string>,
+  validNodeIds: Set<string> | undefined,
   /** t/2342: the argument-network node ids a move's target may name; without them no relation that points at a prior point is kept. */
-  validRefIds?: ReadonlySet<string>,
+  validRefIds: ReadonlySet<string> | undefined,
   /** t/3236: the loaded policy ids; a cited id outside them is dropped. Absent keeps every id and logs that. */
-  policyIds?: Iterable<string>,
+  policyIds: Iterable<string> | undefined,
 ): { statement: string; taxonomyRefs: TaxonomyRef[]; meta: PoverResponseMeta } {
   // Moves come from the plan (source of truth), not from draft/cite LLM output.
   // The plan's planned_moves are already validated against the canonical move list.

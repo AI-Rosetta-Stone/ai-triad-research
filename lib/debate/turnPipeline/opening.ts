@@ -507,9 +507,9 @@ function planAnticipated(v: unknown): string[] | undefined {
 
 export function assembleOpeningPipelineResult(
   result: OpeningPipelineResult,
-  validNodeIds?: Set<string>,
+  validNodeIds: Set<string> | undefined,
   /** t/3236: the loaded policy ids; a cited id outside them is dropped. Absent keeps every id and logs that. */
-  policyIds?: Iterable<string>,
+  policyIds: Iterable<string> | undefined,
 ): { statement: string; taxonomyRefs: TaxonomyRef[]; meta: PoverResponseMeta } {
   const rawRefs = (result.cite.taxonomy_refs ?? []).map(r => ({
     node_id: r.node_id,
