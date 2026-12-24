@@ -137,6 +137,8 @@ export const CampProfileSchema = z.looseObject({
   schemaVersion: z.literal(1),
   key: z.string().regex(CAMP_KEY),
   proponents: textList(200, 20),
+  /** Real people and organisations, apart from the kinds of people in `proponents` (t/3225): no debater voice may use one. Missing means never asked; [] means none. */
+  namedProponents: textList(200, 20).optional(),
   keyTexts: z.array(z.looseObject({
     title: plainText(300),
     author: plainText(200).optional(),

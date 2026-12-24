@@ -68,6 +68,13 @@ describe('setup file schemas (t/3148)', () => {
     expect(() => campProfilePath('../x')).toThrow();
   });
 
+  it('takes named proponents when they are given, empty or missing, and refuses one too long or too many', () => {
+    const profile = { schemaVersion: 1, key: 'builder', proponents: [], keyTexts: [] };
+    const ok = (namedProponents?: string[]) => CampProfileSchema.safeParse({ ...profile, namedProponents }).success;
+    expect([ok(['A Person', 'An Institute']), ok([]), ok(undefined)]).toEqual([true, true, true]);
+    expect([ok(['n'.repeat(201)]), ok(Array.from({ length: 21 }, (_, i) => `p${i}`)), ok(['<b>'])]).toEqual([false, false, false]);
+  });
+
   it('adds an optional unsourced-mark switch to the manifest; the built-in AI manifest has none', () => {
     const withMark = (visibility: string) => parseTopicManifestResult({ ...BUILTIN_AI_MANIFEST, modules: { ...BUILTIN_AI_MANIFEST.modules, unsourcedMark: { visibility } } });
     expect(withMark('everywhere').ok).toBe(true);
