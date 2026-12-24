@@ -761,18 +761,26 @@ export function fetchAllReviews(repo, prNumber, ghFn = gh) {
  */
 export function pickGateReview({ reviews, headSha, reviewerLogin = REVIEWER_APP_REST_LOGIN }) {
   const atHead = (reviews ?? []).filter((r) => r && r.user?.login === reviewerLogin && headSha && r.commit_id === headSha);
-  const roleIn = (r, verb) => new RegExp(`^${verb} \\(([^)]+)\\):`).exec(String(r.body ?? '').trimStart())?.[1] ?? null;
+  const approvedRole = (r) => /^Approved \(([^)]+)\):/.exec(String(r.body ?? '').trimStart())?.[1] ?? null;
   const time = (r) => Date.parse(r.submitted_at ?? '');
-  // lint:review-state-ok: exact-head, reviewer-App only; a later block by the same role withdraws the approval
-  const blocks = atHead.filter((r) => r.state === 'CHANGES_REQUESTED' || r.state === 'DISMISSED' || /^\s*Changes requested\b/i.test(String(r.body ?? '')))
-    .map((r) => ({ role: roleIn(r, 'Changes requested') ?? roleIn(r, 'Approved'), at: time(r) }));
+  const firstLine = (r) => String(r.body ?? '').trimStart().split('\n')[0].replace(/^[\s*_#>]+/, '');
+  const asksChanges = /(changes[\s*_]+requested|request(ing|s)?[\s*_]+changes)/i;
+  // A block: the state says so, or the first line asks for changes (bold or not), in any review that is not itself an approval, or starts with it in any state.
+  // lint:review-state-ok: exact-head, reviewer-App only; a block only ever withdraws an approval
+  const isBlock = (r) => r.state === 'CHANGES_REQUESTED' || r.state === 'DISMISSED' || (asksChanges.test(firstLine(r)) && (r.state !== 'APPROVED' || firstLine(r).search(asksChanges) === 0));
+  // The role a block speaks for. Anything not recognised as exactly one role is null, which withdraws every approval (fail closed).
+  const blockRole = (r) => {
+    const name = /\(([^)]*)\)/.exec(firstLine(r))?.[1]?.trim().toLowerCase().replace(/[\s-]+/g, ' ') ?? '';
+    return { 'tech lead': 'Tech Lead', tl: 'Tech Lead', security: 'Security', quality: 'Quality', design: 'Design', 'second opinion': 'Second Opinion' }[name] ?? null;
+  };
+  const blocks = atHead.filter(isBlock).map((r) => ({ role: blockRole(r), at: time(r) }));
   const usable = atHead.filter((r) => {
-    const role = roleIn(r, 'Approved');
+    const role = approvedRole(r);
     // lint:review-state-ok: see above
     if (r.state !== 'APPROVED' || !GATE_CHANGE_APPROVER_ROLES.includes(role) || !Number.isFinite(time(r))) return false;
     return !blocks.some((b) => (b.role === null || b.role === role) && !(b.at < time(r)));
   });
-  const rank = (r) => GATE_CHANGE_APPROVER_ROLES.indexOf(roleIn(r, 'Approved'));
+  const rank = (r) => GATE_CHANGE_APPROVER_ROLES.indexOf(approvedRole(r));
   return usable.sort((a, b) => rank(a) - rank(b) || time(b) - time(a))[0] ?? null;
 }
 

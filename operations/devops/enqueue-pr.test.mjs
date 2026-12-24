@@ -1383,3 +1383,30 @@ test('t/2864: a reviews answer that is not a list of pages is unreadable, not em
   assert.match(String(r.error?.message), /could not be listed/);
   assert.equal(merges(fakeGh), 0);
 });
+
+// Forms a later block has taken (audit of t/2864): each must withdraw the Tech Lead approval before it.
+for (const [name, block] of [
+  ['bold "Changes requested"', { state: 'COMMENTED', body: '**Changes requested (Tech Lead):** no' }],
+  ['"Request changes"', { state: 'COMMENTED', body: 'Request changes (Tech Lead): no' }],
+  ['the request after a name on the first line', { state: 'COMMENTED', body: 'Tech Lead: changes requested on this head' }],
+  ['a role in another case', { state: 'CHANGES_REQUESTED', body: 'Changes requested (tech lead): no' }],
+  ['two roles in one', { state: 'CHANGES_REQUESTED', body: 'Changes requested (Tech Lead, Security): no' }],
+  ['an unknown role', { state: 'COMMENTED', body: 'Changes requested (Wizard): no' }],
+  ['an approved-state review that starts with the request', { state: 'APPROVED', body: 'Changes requested (Tech Lead): no' }],
+]) {
+  test(`t/2864: ${name} withdraws the earlier approval`, async () => {
+    const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) }), tlReview({ id: 78, submitted_at: at(2), ...block })]);
+    const r = await run2864(fakeGh);
+    assert.match(String(r.error?.message), /No usable[\s\S]*withdrawn/);
+    assert.equal(merges(fakeGh), 0);
+  });
+}
+
+// Tested on the picker: an outstanding Quality request is a separate refusal later in enqueue-pr.
+test('t/2864: another role asking for changes, or an approval that mentions fixed changes, leaves the approval usable', async () => {
+  const { pickGateReview } = await import('./gate-file-change.mjs');
+  for (const later of [{ state: 'CHANGES_REQUESTED', body: 'Changes requested (Quality): x' }, { state: 'APPROVED', body: 'Approved (Quality): the changes requested earlier are fixed' }, { state: 'APPROVED', id: 79, body: 'Approved (Security): the changes requested earlier are fixed' }, { state: 'APPROVED', body: 'Approved (Tech Lead): the changes requested earlier are fixed' }]) {
+    const got = pickGateReview({ reviews: [tlReview({ submitted_at: at(1) }), tlReview({ id: 78, submitted_at: at(2), ...later })], headSha: 'cafebabe' });
+    assert.equal(got?.id, later.body.startsWith('Approved (Tech Lead)') ? 78 : 77);
+  }
+});

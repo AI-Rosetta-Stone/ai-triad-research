@@ -437,7 +437,7 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
     found = listed.error ? null : pickGateReview({ reviews: listed.reviews, headSha });
     gateVerdict = found
       ? gateFileChangeVerdict({ files: changed, headSha, override: { review: found, error: null }, scriptsPaths: scripts.paths })
-      : { ...gateVerdict, detail: listed.error ? 'The reviews could not be listed to find a gate review.' : `No usable "Approved (Tech Lead):" or "Approved (Security):" review was found at ${String(headSha).slice(0, 9)}.` };
+      : { ...gateVerdict, detail: listed.error ? 'The reviews could not be listed to find a gate review.' : `No usable "Approved (Tech Lead):" or "Approved (Security):" review was found at ${String(headSha).slice(0, 9)} (one withdrawn by a later change request is not usable; do not pass its id either).` };
   }
   if (gateVerdict.allow && gateVerdict.reason === 'gate_files_overridden' && !(typeof by === 'string' && by.trim())) {
     throw new Error(
