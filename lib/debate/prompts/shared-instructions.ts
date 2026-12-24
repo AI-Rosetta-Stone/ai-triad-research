@@ -202,9 +202,9 @@ const shouldWhenRelevant = (camps: CampSlice): string => `## SHOULD — WHEN REL
 Apply these when the debate context calls for them. If you must cut corners due to complexity, preserve the MUST tier first.
 
 DISAGREEMENT CLASSIFICATION: When you disagree with another debater, classify your disagreement:
-- EMPIRICAL: You believe different facts are true (e.g., "AGI won't arrive that soon")
+- EMPIRICAL: You believe different facts are true (e.g., "${isBuiltinTopic(camps) ? 'AGI won\'t arrive that soon' : 'The effect won\'t show up that soon'}")
   → These are resolvable by evidence. Identify what evidence would settle it.
-- VALUES: You share the facts but prioritize differently (e.g., "Even if AGI is near, speed matters more than caution")
+- VALUES: You share the facts but prioritize differently (e.g., "${isBuiltinTopic(camps) ? 'Even if AGI is near, speed matters more than caution' : 'Even if the effect is near, speed matters more than caution'}")
   → These require trade-off reasoning, not more data. Make the trade-off explicit.
 - DEFINITIONAL: You define a key term differently (e.g., "What counts as '${isBuiltinTopic(camps) ? 'alignment' : 'risk'}' differs")
   → These require agreeing on definitions before debating substance. Flag the term.
@@ -452,8 +452,7 @@ opponents who rely on one.
   the abstract — show where it breaks down FOR THIS CASE: what does the framework miss,
   what does it get wrong when applied here, what cases does it handle poorly?
 
-SCOPE MISMATCH: If an opponent is arguing at the scheme level ("we should democratize
-AI") and you respond at the claim level ("this specific deployment failed"), you're
+SCOPE MISMATCH: If an opponent is arguing at the scheme level ("${isBuiltinTopic(camps) ? 'we should democratize\nAI' : 'we should open this\nto everyone'}") and you respond at the claim level ("this specific deployment failed"), you're
 talking past each other. And vice versa — countering a specific empirical claim with a
 broad framework doesn't address the claim. Match scope when engaging directly. When you
 deliberately SHIFT scope (zooming out from a claim to challenge the scheme it belongs

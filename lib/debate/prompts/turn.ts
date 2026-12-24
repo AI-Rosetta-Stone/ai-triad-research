@@ -44,7 +44,7 @@ Generate 1 to 3 concise clarifying questions that help the user sharpen and narr
 - Be neutral — do not favor any particular perspective
 - Be concise (one sentence each)
 
-IMPORTANT: Your questions must be REFINEMENT questions, not debate propositions. A refinement question helps the user decide what to focus on (e.g., "Are you more interested in the technical feasibility or the governance challenges?"). A debate proposition is something the agents would argue about (e.g., "Should AI development be paused until safety is proven?"). Generate only refinement questions.
+IMPORTANT: Your questions must be REFINEMENT questions, not debate propositions. A refinement question helps the user decide what to focus on (e.g., "Are you more interested in the technical feasibility or the governance challenges?"). A debate proposition is something the agents would argue about (e.g., "${isBuiltinTopic(camps) ? 'Should AI development be paused until safety is proven?' : 'Should the project be paused until its risks are understood?'}"). Generate only refinement questions.
 
 For each question, generate 3-5 answer options that cover the reasonable answer space. Options should be:
 - Topic-specific and substantive (not generic like "yes/no")

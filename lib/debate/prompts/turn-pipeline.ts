@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { CampSlice } from '../campSlice.js';
+import { isBuiltinTopic } from '../seatInfo.js';
 import { targetedClaimsSlot, backgroundBlock } from '../promptSlots.js';
 import type { DocumentAnalysis, DebatePhase, DebateAudience, PovInfo, SpeakerId, TopicScope } from '../types.js';
 import type { TopicStructure } from '../topicStructure.js';
@@ -759,7 +760,10 @@ export function draftQualityCheckPrompt(
   round: number,
   plannedMoves?: { move: string; target?: string; detail: string }[],
   beliefConfidences?: { nodeId: string; label: string; confidence: number }[],
+  /** The debate topic's camps (t/2754): a topic other than the AI one gets neutral examples. Absent keeps the AI wording. */
+  camps?: CampSlice,
 ): string {
+  const ai = !camps || isBuiltinTopic(camps);
   const plannedMovesBlock = plannedMoves && plannedMoves.length > 0
     ? `
 PLANNED MOVES (from the debater's strategic plan — these are AUTHORIZED):
@@ -824,8 +828,8 @@ Draft statement:
 ${statement}
 
 Questions:
-1. GROUNDED — Does the draft make at least one claim backed by a specific fact, number, named entity, or data point? (Not: "AI could be dangerous" — Yes: "GPT-4 scores 86th percentile on the bar exam")
-2. FALSIFIABLE — Does the draft contain at least one prediction or claim that could be proven wrong with evidence? (Not: "AI might cause problems someday" — Yes: "By 2028, ≥3 major democracies will have mandatory AI audit requirements")${engagesQuestion}${confidenceQuestion}${topicAlignedQuestion}
+1. GROUNDED — Does the draft make at least one claim backed by a specific fact, number, named entity, or data point? ${ai ? '(Not: "AI could be dangerous" — Yes: "GPT-4 scores 86th percentile on the bar exam")' : '(Not: "This could be dangerous" — Yes: "The 2019 survey recorded a 14% decline")'}
+2. FALSIFIABLE — Does the draft contain at least one prediction or claim that could be proven wrong with evidence? ${ai ? '(Not: "AI might cause problems someday" — Yes: "By 2028, ≥3 major democracies will have mandatory AI audit requirements")' : '(Not: "This might cause problems someday" — Yes: "By 2028, ≥3 regions will require an independent audit")'}${engagesQuestion}${confidenceQuestion}${topicAlignedQuestion}
 
 Return ONLY JSON, no prose:
 {
