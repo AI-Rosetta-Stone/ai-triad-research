@@ -3,6 +3,7 @@
 
 // t/2446: moved verbatim from community.ts (split by concern; community.ts re-exports the public names).
 
+import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
 import { isCommunitySidecarId } from './debateItemFile.js';
 import { communityStoreScope, defaultCommunityTopicId } from './communityTopicStore.js';
@@ -288,6 +289,16 @@ export async function mintAndProjectCommunityOpEd(id: string, submittedBy: strin
   const it = lookup.item as { topic?: unknown; opeds?: unknown };
   if (!it.topic || !Array.isArray(it.opeds) || it.opeds.length === 0) {
     return { outcome: 'skipped', reason: 'malformed' };
+  }
+
+  // t/2176, t/3087 (Security, #8454): public/opeds and its index name no topic and ignore the topic's reading rules, so only
+  // the default topic is shared. Refused before the registry mint: an entry with no public copy would be a dead link.
+  if (topicId !== defaultCommunityTopicId()) {
+    throw Object.assign(new ActionableError({
+      goal: `Share a community op-ed of topic '${topicId}' publicly`, problem: 'public share links are not yet available for this topic',
+      location: 'server/community/communityRead.ts mintAndProjectCommunityOpEd', nextSteps: ['Share it once public links carry the topic (t/2176 PR 3)'],
+      code: 'community_share_topic_unsupported',
+    }), { statusCode: 409 });
   }
 
   const owner = communityItemOwnerKey(lookup.item, id) ?? submittedBy; // t/693: the stored owner key wins over a caller's display
