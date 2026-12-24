@@ -66,6 +66,7 @@ function Export-SyntheticEmbeddings {
     Write-Host "  Corpus: $CorpusPath" -ForegroundColor DarkGray
 
     $PyArgs = @('export-embeddings', '--taxonomy-dir', $TaxDir, '--format', $Format)
+    $PyArgs += Get-SyntheticCorpusArgument -Command 'export-embeddings' -Manifest (Get-AITriadTopicContext).Manifest
     if ($OutputPath) { $PyArgs += @('--output-dir', $OutputPath) }
 
     $PrevEAP = $ErrorActionPreference

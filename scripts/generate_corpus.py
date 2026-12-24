@@ -15,6 +15,9 @@ Subcommands
 
 Used by New-SyntheticCorpus, Update-SyntheticCorpus, Sync-SyntheticCorpus,
 and Export-SyntheticEmbeddings PowerShell cmdlets.
+
+The script names no camp: the caller passes the topic's camps (--camp-file, --camp-prefix, --camp-label, each once
+per camp, e.g. --camp-file north=north.json) and, for the prompts, the folder of its POV profiles (--profile-dir).
 """
 
 import argparse
@@ -28,9 +31,10 @@ import numpy as np
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _SCRIPT_DIR.parent
-_RESEARCH_DIR = _REPO_ROOT / "research" / "comp-linguist"
 
 sys.path.insert(0, str(_SCRIPT_DIR))  # _archetype_templates.py lives next to this file (t/1416; it was archived by mistake 2026-07-02)
+
+from camp_args import add_camp_options, read_camp_options, require_same_camps  # noqa: E402
 
 
 def _resolve_taxonomy_dir(override=None):
@@ -49,22 +53,26 @@ def _resolve_taxonomy_dir(override=None):
     return (_REPO_ROOT / "taxonomy" / "Origin").resolve()
 
 
-def _get_assembler(taxonomy_dir):
+def _get_assembler(taxonomy_dir, camp_files, camp_labels=None, profile_dir=None):
     from _archetype_templates import PromptAssembler
-    return PromptAssembler(data_root=str(taxonomy_dir), research_dir=str(_RESEARCH_DIR))
+    return PromptAssembler(str(taxonomy_dir), camp_files.values(), camp_labels, profile_dir)
 
 
 def cmd_get_prompts(args):
     """Get all generation prompts for specified nodes."""
+    files, prefixes, labels = read_camp_options(args.parser, args, "camp_file", "camp_prefix", "camp_label")
+    require_same_camps(args.parser, camp_file=files, camp_prefix=prefixes, camp_label=labels)
+    if args.pov and args.pov != "all" and args.pov not in prefixes.values():
+        args.parser.error(f"--pov takes all or one of {', '.join(prefixes.values())}, got '{args.pov}'")
     taxonomy_dir = _resolve_taxonomy_dir(args.taxonomy_dir)
-    assembler = _get_assembler(taxonomy_dir)
+    assembler = _get_assembler(taxonomy_dir, files, {prefixes[k]: labels[k] for k in prefixes}, args.profile_dir)
 
     node_ids = []
     if args.node_ids:
         node_ids = [n.strip() for n in args.node_ids.split(",")]
     elif args.pov:
         assembler._load()
-        povs = ["acc", "saf", "skp"] if args.pov == "all" else [args.pov]
+        povs = list(prefixes.values()) if args.pov == "all" else [args.pov]
         node_ids = sorted(
             nid for nid in assembler._nodes if any(nid.startswith(p + "-") for p in povs)
         )
@@ -113,8 +121,9 @@ def cmd_get_prompts(args):
 
 def cmd_get_hashes(args):
     """Compute description hashes for all nodes."""
+    (files,) = read_camp_options(args.parser, args, "camp_file")
     taxonomy_dir = _resolve_taxonomy_dir(args.taxonomy_dir)
-    assembler = _get_assembler(taxonomy_dir)
+    assembler = _get_assembler(taxonomy_dir, files)
     assembler._load()
 
     hashes = {}
@@ -129,8 +138,11 @@ def cmd_filter_statements(args):
     """Filter statements by rationale quality. Reads JSON array from stdin."""
     from _archetype_templates import filter_by_rationale
 
+    (files,) = read_camp_options(args.parser, args, "camp_file")
     taxonomy_dir = _resolve_taxonomy_dir(args.taxonomy_dir)
-    assembler = _get_assembler(taxonomy_dir)
+    if not args.profile_dir:
+        print("WARN: no --profile-dir: no confusable neighbors, so no statement is filtered for a neighbor.", file=sys.stderr)
+    assembler = _get_assembler(taxonomy_dir, files, profile_dir=args.profile_dir)
     assembler._load()
 
     raw = sys.stdin.read()
@@ -156,6 +168,7 @@ def cmd_export_embeddings(args):
     """Embed corpus statements and export in dual format."""
     import embed_model_pins
 
+    (prefixes,) = read_camp_options(args.parser, args, "camp_prefix")
     taxonomy_dir = _resolve_taxonomy_dir(args.taxonomy_dir)
     synthetic_dir = taxonomy_dir / "synthetic"
 
@@ -183,7 +196,7 @@ def cmd_export_embeddings(args):
     json_output = {"metadata": {"model": model_name, "model_revision": revision,
                                 "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, "nodes": {}}
 
-    for pov in ["acc", "saf", "skp"]:
+    for pov in prefixes.values():
         corpus_path = synthetic_dir / f"corpus_{pov}.json"
         if not corpus_path.exists():
             print(f"Skipping {pov}: {corpus_path.name} not found", file=sys.stderr)
@@ -259,20 +272,28 @@ def main():
     gp = sub.add_parser("get-prompts", help="Get generation prompts for nodes")
     gp.add_argument("--taxonomy-dir", default=None)
     gp.add_argument("--node-ids", help="Comma-separated node IDs")
-    gp.add_argument("--pov", choices=["acc", "saf", "skp", "all"], help="Generate for all nodes in POV")
+    gp.add_argument("--pov", help="Generate for all nodes of one camp prefix, or all")
+    gp.add_argument("--profile-dir", help="Folder of this topic's POV profiles and confusable neighbors")
+    add_camp_options(gp, "camp_file", "camp_prefix", "camp_label")
 
     gh = sub.add_parser("get-hashes", help="Compute description hashes for all nodes")
     gh.add_argument("--taxonomy-dir", default=None)
+    add_camp_options(gh, "camp_file")
 
-    sub.add_parser("filter-statements", help="Filter statements by rationale (stdin JSON)")
+    fs = sub.add_parser("filter-statements", help="Filter statements by rationale (stdin JSON)")
+    fs.add_argument("--taxonomy-dir", default=None)
+    fs.add_argument("--profile-dir", help="Folder of this topic's confusable neighbors")
+    add_camp_options(fs, "camp_file")
 
     ee = sub.add_parser("export-embeddings", help="Embed corpus and export")
     ee.add_argument("--taxonomy-dir", default=None)
     ee.add_argument("--output-dir", help="Output directory (default: synthetic dir)")
     ee.add_argument("--model", help="Embedding model (default: all-MiniLM-L6-v2)")
     ee.add_argument("--format", choices=["numpy", "json", "all"], default="all")
+    add_camp_options(ee, "camp_prefix")
 
     args = parser.parse_args()
+    args.parser = sub.choices[args.command]
     if args.command == "get-prompts":
         cmd_get_prompts(args)
     elif args.command == "get-hashes":

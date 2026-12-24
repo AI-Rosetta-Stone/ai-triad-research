@@ -14,7 +14,8 @@ Five dimensions:
   5. Downstream impact comparison (manual, reported here for completeness)
 
 Usage:
-    python scripts/calibrate_translation.py [--data-root PATH] [--validation-set PATH] [--output PATH]
+    # CAMPS = --camp-file north=north.json, once per camp of topic.json
+    python scripts/calibrate_translation.py CAMPS [--data-root PATH] [--validation-set PATH] [--output PATH]
 """
 
 import argparse

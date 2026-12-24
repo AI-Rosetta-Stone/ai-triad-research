@@ -102,6 +102,7 @@ def test_without_the_options_the_script_stops_and_says_which(script, flags):
 @pytest.mark.parametrize(
     "script",
     [
+        "_archetype_templates.py", "generate_corpus.py",
         "camp_args.py", "backfill_taxonomy_mappings.py", "calibrate_translation.py", "consolidate_conflicts.py",
         "embed_taxonomy.py", "enrich_conflicts_qbaf.py", "evaluate_embeddings.py",
     ],

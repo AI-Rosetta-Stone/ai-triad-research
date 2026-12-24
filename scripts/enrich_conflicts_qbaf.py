@@ -13,9 +13,11 @@ the QBAF analysis back into the conflict JSON file.
 Conflicts with only 1 instance are skipped (no argument graph to compute).
 
 Usage:
-  python scripts/enrich_conflicts_qbaf.py                  # dry-run
-  python scripts/enrich_conflicts_qbaf.py --write           # enrich in-place
-  python scripts/enrich_conflicts_qbaf.py --write --id conflict-some-id  # single conflict
+  # CAMPS = --situations-file situations.json --situations-prefix sit and, once per camp of topic.json:
+  #         --camp-file north=north.json --camp-prefix north=nth
+  python scripts/enrich_conflicts_qbaf.py CAMPS                  # dry-run
+  python scripts/enrich_conflicts_qbaf.py CAMPS --write           # enrich in-place
+  python scripts/enrich_conflicts_qbaf.py CAMPS --write --id conflict-some-id  # single conflict
 """
 
 import argparse
