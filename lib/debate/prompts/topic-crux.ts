@@ -5,43 +5,10 @@ import { isBuiltinTopic } from '../seatInfo.js';
 import type { CampSlice } from '../campSlice.js';
 import { campKey, campLabel, domainPhraseOf, joinList, campCountWord } from './shared-helpers.js';
 import type { TopicScope } from '../types.js';
+import { topicSlot, type WordedTopic } from '../topicWording.js';
 
-export function topicScopeExtractionPrompt(
-  /** The debate topic's camps (t/2754): the examples name them. */
-  camps: CampSlice,
-topic: string, scopeAdditions?: { dimension: string; detail: string }[]): string {
-  const additionsBlock = scopeAdditions && scopeAdditions.length > 0
-    ? `\n\n=== ADDITIONAL DIMENSIONAL CONTEXT ===\nThe topic critique identified these dimensional details that should inform your scope extraction (they were too detailed to fit in the topic sentence itself):\n${scopeAdditions.map(s => `- ${s.dimension}: ${s.detail}`).join('\n')}\nIncorporate these into the appropriate scope fields (key_tensions, relevant_disciplines, on_scope_evidence, etc.).\n`
-    : '';
-
-  return `You are a debate scope analyst. Extract the structured scope of the following debate topic.
-
-=== DEBATE TOPIC ===
-"${topic}"
-${additionsBlock}
-=== TASK ===
-Parse this topic into a TopicScope object. Populate ALL fields — no field should be empty or generic.
-
-For the 7 universal fields:
-- core_proposition: The specific claim or question being debated. One sentence.
-- relevant_disciplines: Academic/professional disciplines from which evidence should be drawn. Be specific — "semiconductor physics, thermodynamics" not "technology."
-- on_scope_evidence: Types of facts, data, metrics, or examples that are relevant to this specific topic.
-- key_tensions: The 2-4 central disagreements this topic will generate between ${joinList(camps.campKeys, ', ', ', and ')} perspectives.
-- off_scope_topics: Adjacent subjects debaters will predictably drift toward. Be specific.
-- drift_signatures: Specific argument patterns that signal a debater has left the topic's scope. These must be actionable — "shifting from physics to ethics without infrastructure connection" not "going off topic."
-- example_ceiling: The maximum severity or type of examples that are proportionate to this topic's scope.
-
-For user-constraint fields:
-- Does the topic state or imply excluded scenarios? List them in excluded_scenarios.
-- What risk level does the topic specify or imply? (low/medium/high/catastrophic/unspecified)
-- What domain and product_type (if any) does the topic specify?
-- What time_horizon (if any) does the topic specify or imply?
-- What verbatim qualifiers did the user include? Preserve exact text in explicit_qualifiers.
-- Are these constraints explicit (user stated them) or inferred (you deduced them)? Set constraint_confidence accordingly.
-
-=== EXAMPLES ===
-
-Topic: "Should AI development be regulated by international treaty, similar to nuclear weapons?"
+/** The code's worked examples: the built-in AI topic's own, never another topic's (t/3102). */
+const AI_SCOPE_EXAMPLES = `Topic: "Should AI development be regulated by international treaty, similar to nuclear weapons?"
 {
   "core_proposition": "Whether AI development warrants international treaty-level regulation analogous to nuclear non-proliferation frameworks",
   "relevant_disciplines": ["international law", "arms control policy", "AI governance", "game theory", "geopolitical strategy"],
@@ -93,14 +60,78 @@ Topic: "Are physical limits on computation — energy, heat, materials — the r
   "excluded_scenarios": [],
   "explicit_qualifiers": ["physical limits", "energy, heat, materials"],
   "constraint_confidence": "inferred"
+}`;
+
+const AI_STRUCTURE_EXAMPLES = `EXAMPLE 1 (has premises):
+Topic: "For an established consumer software team shipping a non-AI MVP within 90 days, under what conditions does AI-generated code help versus hurt the company?"
+→ structural_premises: ["The team is an established consumer software company", "The product being shipped is non-AI", "The timeline is 90 days"]
+These are GIVEN conditions that frame the question — no debater would argue the team isn't established or the timeline isn't 90 days.
+
+EXAMPLE 2 (no premises):
+Topic: "Congress should mandate that AI developers utilize siloed datasets to prevent cross-referencing of external user data, prioritizing privacy over agent utility."
+→ structural_premises: []
+The entire topic is one policy claim. "Prioritizing privacy over agent utility" is a framing preference, not a given fact.
+
+EXAMPLE 3 (looks like it has premises, but doesn't):
+Topic: "AI platforms should block non-mainstream information until users complete government-mandated training. This policy prioritizes public safety over open internet access, much like requiring a license to operate heavy machinery."
+→ structural_premises: []
+"Prioritizes public safety over open access" is a framing claim, not a given condition. The machinery analogy is an argumentative device. A reasonable debater could dispute both.`;
+
+/** The field names, for a topic with no worked example to show them. */
+const SCOPE_SHAPE = `=== JSON SHAPE ===
+{"core_proposition": "", "relevant_disciplines": [], "on_scope_evidence": [], "key_tensions": [], "off_scope_topics": [], "drift_signatures": [], "example_ceiling": "", "risk_level": "unspecified", "domain": "", "product_type": null, "time_horizon": null, "excluded_scenarios": [], "explicit_qualifiers": [], "constraint_confidence": "inferred"}`;
+
+function scopeExamplesBlock(camps: WordedTopic): string {
+  const own = topicSlot(camps, 'cruxExamples', AI_SCOPE_EXAMPLES);
+  if (own === undefined) return `${SCOPE_SHAPE}\n\n`;
+  const text = typeof own === 'string' ? own : own.map(e => `Topic: "${e.topic}"\n${e.analysis}`).join('\n\n');
+  return `=== EXAMPLES ===\n\n${text}\n\n`;
 }
 
-=== OUTPUT FORMAT ===
+function structureExamplesBlock(camps: WordedTopic | undefined): string {
+  const own = topicSlot(camps, 'topicStructureExamples', AI_STRUCTURE_EXAMPLES);
+  return own === undefined ? '' : `${own}\n\n`;
+}
+
+export function topicScopeExtractionPrompt(
+  /** The debate topic's camps (t/2754): the examples name them. */
+  camps: WordedTopic,
+topic: string, scopeAdditions?: { dimension: string; detail: string }[]): string {
+  const additionsBlock = scopeAdditions && scopeAdditions.length > 0
+    ? `\n\n=== ADDITIONAL DIMENSIONAL CONTEXT ===\nThe topic critique identified these dimensional details that should inform your scope extraction (they were too detailed to fit in the topic sentence itself):\n${scopeAdditions.map(s => `- ${s.dimension}: ${s.detail}`).join('\n')}\nIncorporate these into the appropriate scope fields (key_tensions, relevant_disciplines, on_scope_evidence, etc.).\n`
+    : '';
+
+  return `You are a debate scope analyst. Extract the structured scope of the following debate topic.
+
+=== DEBATE TOPIC ===
+"${topic}"
+${additionsBlock}
+=== TASK ===
+Parse this topic into a TopicScope object. Populate ALL fields — no field should be empty or generic.
+
+For the 7 universal fields:
+- core_proposition: The specific claim or question being debated. One sentence.
+- relevant_disciplines: Academic/professional disciplines from which evidence should be drawn. Be specific — "semiconductor physics, thermodynamics" not "technology."
+- on_scope_evidence: Types of facts, data, metrics, or examples that are relevant to this specific topic.
+- key_tensions: The 2-4 central disagreements this topic will generate between ${joinList(camps.campKeys, ', ', ', and ')} perspectives.
+- off_scope_topics: Adjacent subjects debaters will predictably drift toward. Be specific.
+- drift_signatures: Specific argument patterns that signal a debater has left the topic's scope. These must be actionable — "shifting from physics to ethics without infrastructure connection" not "going off topic."
+- example_ceiling: The maximum severity or type of examples that are proportionate to this topic's scope.
+
+For user-constraint fields:
+- Does the topic state or imply excluded scenarios? List them in excluded_scenarios.
+- What risk level does the topic specify or imply? (low/medium/high/catastrophic/unspecified)
+- What domain and product_type (if any) does the topic specify?
+- What time_horizon (if any) does the topic specify or imply?
+- What verbatim qualifiers did the user include? Preserve exact text in explicit_qualifiers.
+- Are these constraints explicit (user stated them) or inferred (you deduced them)? Set constraint_confidence accordingly.
+
+${scopeExamplesBlock(camps)}=== OUTPUT FORMAT ===
 Return a single JSON object matching the TopicScope schema above. No markdown fences. No commentary.`;
 }
 
 // ── Topic Structure Extraction (t/1050) ──────────────────────────
-export function extractTopicStructurePrompt(topic: string): string {
+export function extractTopicStructurePrompt(topic: string, camps?: WordedTopic): string {
   return `You are a topic analyst. Extract the structure of this debate topic into three fields.
 
 DEFINITIONS:
@@ -114,22 +145,7 @@ Test: "Could a reasonable debater disagree with this statement?" If yes → it i
 
 When in doubt, leave structural_premises EMPTY. An overly generous list is worse than an empty one — it tells debaters to treat debatable content as settled fact.
 
-EXAMPLE 1 (has premises):
-Topic: "For an established consumer software team shipping a non-AI MVP within 90 days, under what conditions does AI-generated code help versus hurt the company?"
-→ structural_premises: ["The team is an established consumer software company", "The product being shipped is non-AI", "The timeline is 90 days"]
-These are GIVEN conditions that frame the question — no debater would argue the team isn't established or the timeline isn't 90 days.
-
-EXAMPLE 2 (no premises):
-Topic: "Congress should mandate that AI developers utilize siloed datasets to prevent cross-referencing of external user data, prioritizing privacy over agent utility."
-→ structural_premises: []
-The entire topic is one policy claim. "Prioritizing privacy over agent utility" is a framing preference, not a given fact.
-
-EXAMPLE 3 (looks like it has premises, but doesn't):
-Topic: "AI platforms should block non-mainstream information until users complete government-mandated training. This policy prioritizes public safety over open internet access, much like requiring a license to operate heavy machinery."
-→ structural_premises: []
-"Prioritizes public safety over open access" is a framing claim, not a given condition. The machinery analogy is an argumentative device. A reasonable debater could dispute both.
-
-TOPIC:
+${structureExamplesBlock(camps)}TOPIC:
 "${topic}"
 
 Respond ONLY with JSON (no markdown, no code fences):

@@ -484,7 +484,7 @@ export class DebateEngine {
           const structureModel = resolveStageModel(this._internal, 'scope');
           this.session.topic_structure = await extractTopicStructure(
             this.session.topic.final,
-            (prompt, label) => this.generateWithModel(prompt, label, structureModel),
+            (prompt, label) => this.generateWithModel(prompt, label, structureModel), this.topic,
           );
           const premises = this.session.topic_structure.structural_premises.length;
           const constraints = this.session.topic_structure.scope_constraints?.length ?? 0;
