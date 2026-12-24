@@ -14,7 +14,7 @@ import { fileURLToPath } from 'url';
 import { createCLIAdapter } from './aiAdapter.js';
 import { selectTopic, resolveSeats, loadSelectedTaxonomy } from './topicSelect.js';
 import { assertExportTopic } from './sessionTopic.js';
-import { resolveRunDataRoot, runVocabulary, runConflicts } from './runDataRoot.js';
+import { resolveRunDataRoot, runVocabulary, runConflicts, assertSeatedCampsHaveNodes } from './runDataRoot.js';
 import { resolveRepoRoot, loadSourceContent, fetchUrlContent } from './taxonomyLoader.js';
 import { DebateEngine } from './debateEngine.js';
 import type { DebateConfig } from './debateEngine.js';
@@ -390,6 +390,7 @@ async function main(): Promise<void> {
 
   // Validate debaters: the config's seats, else the topic's camps in declared order (t/2813)
   const activePovers = resolveSeats(config.activePovers, topicSel) as Exclude<SpeakerId, 'user'>[];
+  assertSeatedCampsHaveNodes(taxonomy, activePovers, topicSel.ctx, () => repoRoot);   // t/3165: before any AI call
 
   // Initialize flight recorder + named pipe listener
   if (!getGlobalRecorder()) {
@@ -735,6 +736,14 @@ async function main(): Promise<void> {
   console.log(JSON.stringify(result, null, 2));
 }
 
+/** Every seat any golden fixture asks for. A fixture that cannot be read or names a bad seat fails later, on its own. */
+function goldenSeats(fixtures: string[], topic: Parameters<typeof resolveSeats>[1]): string[] {
+  return fixtures.flatMap(file => {
+    try { return resolveSeats((JSON.parse(fs.readFileSync(file, 'utf-8')) as GoldenFixtureConfig).activePovers, topic); }
+    catch { return []; }
+  });
+}
+
 async function runCiGolden(): Promise<void> {
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
   const repoRoot = resolveRepoRoot(__dirname);
@@ -755,6 +764,11 @@ async function runCiGolden(): Promise<void> {
   }
 
   log(`CI Golden: ${files.length} fixtures in ${goldenDir}`);
+  log('Loading taxonomy...');
+  const goldenTopic = await selectTopic(process.env.AI_TRIAD_TOPIC_PACK, process.cwd(), (level, m) => log(`${level.toUpperCase()}: ${m}`));
+  const taxonomy = loadSelectedTaxonomy(goldenTopic, repoRoot);
+  // t/3165: refuse before the provider probe below, which is the run's first paid call.
+  assertSeatedCampsHaveNodes(taxonomy, goldenSeats(files.map(f => path.join(goldenDir, f)), goldenTopic), goldenTopic.ctx, () => repoRoot);
   // t/1104: createCLIAdapter warms ONNX in the background; the first fixture's embeddings ran before it
   // finished, fell to the python fallback (no numpy on the runner), then to a Gemini embedding of the wrong
   // dimension. Await the shared warm-up so every golden embedding is the taxonomy's all-MiniLM-L6-v2.
@@ -774,9 +788,6 @@ async function runCiGolden(): Promise<void> {
     }
   }
 
-  log('Loading taxonomy...');
-  const goldenTopic = await selectTopic(process.env.AI_TRIAD_TOPIC_PACK, process.cwd(), (level, m) => log(`${level.toUpperCase()}: ${m}`));
-  const taxonomy = loadSelectedTaxonomy(goldenTopic, repoRoot);
   const vocab = runVocabulary(goldenTopic.ctx, () => repoRoot);
 
   if (!getGlobalRecorder()) {
