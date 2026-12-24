@@ -279,6 +279,18 @@ function warnOnLabelDedup(injectionManifest: Record<string, unknown> | undefined
   });
 }
 
+/** The `.json` entries of one dictionary folder. A malformed file is skipped; a refused link throws, it is not malformed. */
+function readDictionaryEntries(dir: string, names: string[]): unknown[] {
+  const entries: unknown[] = [];
+  for (const name of names.filter(n => n.endsWith('.json'))) {
+    const text = dataFiles.read(path.join(dir, name)).toString('utf-8');
+    try {
+      entries.push(JSON.parse(text));
+    } catch { /* telemetry — silent by design;  skip malformed */ }
+  }
+  return entries;
+}
+
 export function registerTaxonomyHandlers(ctx: TopicContext): void {
   trustedHandle('get-taxonomy-dirs', () => {
     return getTaxonomyDirs();
@@ -462,12 +474,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
             data: { dir: stdDir, cause: 'empty-listing' },
           });
         }
-        for (const f of stdJson) {
-          const text = dataFiles.read(path.join(stdDir, f)).toString('utf-8'); // a refused link is not a malformed file
-          try {
-            standardized.push(JSON.parse(text));
-          } catch { /* telemetry — silent by design;  skip malformed */ }
-        }
+        standardized.push(...readDictionaryEntries(stdDir, stdJson));
       }
 
       const colloquial: unknown[] = [];
@@ -478,12 +485,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
           data: { dir: colDir, cause: 'dir-missing', dataRoot: getDataRootPath() },
         });
       } else {
-        for (const f of (dataFiles.list(colDir) ?? []).filter(f => f.endsWith('.json'))) {
-          const text = dataFiles.read(path.join(colDir, f)).toString('utf-8'); // a refused link is not a malformed file
-          try {
-            colloquial.push(JSON.parse(text));
-          } catch { /* telemetry — silent by design;  skip malformed */ }
-        }
+        colloquial.push(...readDictionaryEntries(colDir, dataFiles.list(colDir) ?? []));
       }
 
       return { standardized, colloquial, lintViolations: [] };
