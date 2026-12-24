@@ -32,8 +32,17 @@ function Invoke-BatchDocumentSet {
         foreach ($Item in $Doc) {
             $DocSharedParams = $SharedParams.Clone()
             $DocSharedParams['SystemPromptTemplate'] = $SystemPrompt
+            $callPlan = New-TopicBatchSummaryPlan -Doc @($Item) -Model $DocSharedParams['Model']
             # t/1774 — shared capture: never throws, returns a failure record on error.
-            $Result = Invoke-DocSummaryWithCapture -Doc $Item -Params $DocSharedParams
+            $Result = if ($callPlan.Parts.Count -eq 0) {
+                & (Get-Module AITriad) { param($D, $P) Invoke-DocSummaryWithCapture -Doc $D -Params $P } $Item $DocSharedParams
+            } else {
+                & (Get-Module AITriad) { param($Plan, $D, $P)
+                    Invoke-TopicBudgetedCall -Plan $Plan -Part $Plan.Parts[0] -Command 'Invoke-BatchSummary' -Caller {
+                        Invoke-DocSummaryWithCapture -Doc $D -Params $P
+                    }
+                } $callPlan $Item $DocSharedParams
+            }
             if ($Result.PSObject.Properties['Success'] -and -not $Result.Success) {
                 Write-Warn "  ✗ $($Item.DocId) — $($Result.Error)"
             }

@@ -155,9 +155,15 @@ function Get-TopicCallCost {
     param(
         [Parameter(Mandatory)][string]$Model,
         $Result,
+        [long]$InputTokens = -1,
+        [long]$OutputTokens = -1,
         [hashtable]$PriceTable
     )
     Set-StrictMode -Version Latest
+    if ($InputTokens -ge 0 -and $OutputTokens -ge 0) {
+        $price = Get-ClaimModelPrice -Model $Model -PriceTable $PriceTable
+        return ($InputTokens * $price.InputPer1M + $OutputTokens * $price.OutputPer1M) / 1000000.0
+    }
     if ($null -eq $Result -or -not $Result.PSObject.Properties['Usage'] -or $null -eq $Result.Usage) { return 0.001 }
     $usage = $Result.Usage
     $price = Get-ClaimModelPrice -Model $Model -PriceTable $PriceTable
@@ -166,6 +172,19 @@ function Get-TopicCallCost {
     $output = [long]$usage.OutputTokens + $thoughts
     $cached = if ($usage.PSObject.Properties['CachedTokens']) { [math]::Min([long]$usage.CachedTokens, $input) } else { 0L }
     return (($input - $cached) * $price.InputPer1M + $cached * $price.CachedInputPer1M + $output * $price.OutputPer1M) / 1000000.0
+}
+
+function Get-TopicCallCount {
+    [CmdletBinding()]
+    [OutputType([int])]
+    param($Result)
+    Set-StrictMode -Version Latest
+    if ($null -ne $Result -and $Result.PSObject.Properties['FireStats'] -and $null -ne $Result.FireStats) {
+        $stats = $Result.FireStats
+        if ($stats.PSObject.Properties['total_api_calls'] -and [int]$stats.total_api_calls -gt 0) { return [int]$stats.total_api_calls }
+    }
+    if ($null -ne $Result -and $Result.PSObject.Properties['ChunkCount'] -and [int]$Result.ChunkCount -gt 0) { return [int]$Result.ChunkCount }
+    return 1
 }
 
 function Invoke-TopicBudgetedCall {
@@ -179,9 +198,10 @@ function Invoke-TopicBudgetedCall {
     #>
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][System.Collections.IDictionary]$Part,
+        [Parameter(Mandatory)][object]$Part,
         [Parameter(Mandatory)][string]$Command,
         [Parameter(Mandatory)][scriptblock]$Caller,
+        [pscustomobject]$Plan,
         [ValidateRange(1, 9)][int]$Stage = 6,
         [string]$DataRoot = (Get-DataRoot),
         [string]$CancelFile = '',
@@ -195,8 +215,8 @@ function Invoke-TopicBudgetedCall {
     if ($null -eq $flow) { return & $Caller }
 
     $state = Get-TopicBudgetState -DataRoot $DataRoot
-    $plan = New-TopicCallPlan -Part $Part -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd -PriceTable $PriceTable
-    if (-not $plan.WithinBudget) {
+    if ($null -eq $Plan) { $Plan = New-TopicCallPlan -Part $Part -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd -PriceTable $PriceTable }
+    if (-not $Plan.WithinBudget) {
         Assert-TopicBudget -NextCallHighUsd $plan.CostUsdHigh -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd -Command $Command
     }
     if (Test-RSTopicCancel -CancelFile $CancelFile) {
@@ -208,14 +228,15 @@ function Invoke-TopicBudgetedCall {
 
     if ($ProgressJson) {
         Write-RSTopicProgress -Event 'start' -Data @{ command = $Command; stage = $Stage; totalCalls = $TotalCalls }
-        Write-RSTopicProgress -Event 'call' -Data @{ n = $CallNumber; of = $TotalCalls; part = [string]$Part['Part'] }
+        Write-RSTopicProgress -Event 'call' -Data @{ n = $CallNumber; of = $TotalCalls; part = [string]$Part.Part }
     }
     Lock-RSTopicStage -Path $DataRoot -Stage $Stage
     $status = 'Completed'
     try {
         $result = & $Caller
-        $cost = Get-TopicCallCost -Model ([string]$Part['Model']) -Result $result -PriceTable $PriceTable
-        Add-RSTopicStageCost -Path $DataRoot -Stage $Stage -Calls 1 -CostUsd $cost
+        $inputTokens = if ($Plan -and $Plan.Parts.Count -gt 0) { [long](($Plan.Parts | Measure-Object -Property InputTokens -Sum).Sum) } else { [long]$Part.InputTokens }
+        $cost = Get-TopicCallCost -Model ([string]$Part.Model) -Result $result -InputTokens $inputTokens -PriceTable $PriceTable
+        Add-RSTopicStageCost -Path $DataRoot -Stage $Stage -Calls (Get-TopicCallCount -Result $result) -CostUsd $cost
         if ($ProgressJson) { Write-RSTopicProgress -Event 'callDone' -Data @{ n = $CallNumber; costUsd = $cost } }
         return $result
     }

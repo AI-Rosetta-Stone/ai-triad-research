@@ -36,8 +36,18 @@ function Invoke-BatchParallelSummarySet {
         # via the module scope. It never throws — it records a failure PSCustomObject
         # with the inner $_.ScriptStackTrace on error — so one doc's failure cannot
         # terminate the whole parallel block (which would kill every in-flight doc).
-        # See Invoke-DocSummaryWithCapture.
-        $Result = & $Mod { param($D, $P) Invoke-DocSummaryWithCapture -Doc $D -Params $P } $Item $Params
+        # See Invoke-DocSummaryWithCapture. The budget wrapper counts each worker
+        # before it starts and records its actual API-call count afterward (t/3175).
+        $callPlan = New-TopicBatchSummaryPlan -Doc @($Item) -Model $Params['Model']
+        $Result = if ($callPlan.Parts.Count -eq 0) {
+            & $Mod { param($D, $P) Invoke-DocSummaryWithCapture -Doc $D -Params $P } $Item $Params
+        } else {
+            & $Mod { param($Plan, $D, $P)
+                Invoke-TopicBudgetedCall -Plan $Plan -Part $Plan.Parts[0] -Command 'Invoke-BatchSummary' -Caller {
+                    Invoke-DocSummaryWithCapture -Doc $D -Params $P
+                }
+            } $callPlan $Item $Params
+        }
         [void]$bag.Add($Result)
     } -ThrottleLimit $MaxConcurrent
 }
