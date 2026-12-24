@@ -60,11 +60,15 @@ export function createTopicFolders({ configuredDir, assertSafeId }: TopicFolderD
 }
 
 /** A pack never takes sources_root from .aitriad.json: that lists the AI topic's documents. */
-export function packSourcesDir(ctx: TopicContext): string | null {
+export function packSourcesDir(ctx: TopicContext, projectRoot: string): string | null {
   const env = process.env.AI_TRIAD_SOURCES_ROOT;
   if (env) {
-    console.warn(`WARN topicFolders: topic '${ctx.id}' reads sources from AI_TRIAD_SOURCES_ROOT (${env}), not from its pack`);
-    return env;
+    const resolved = path.resolve(projectRoot, env);
+    if (fs.existsSync(resolved)) {
+      console.warn(`WARN topicFolders: topic '${ctx.id}' reads sources from AI_TRIAD_SOURCES_ROOT (${resolved}), not from its pack`);
+      return resolved;
+    }
+    console.warn(`WARN topicFolders: AI_TRIAD_SOURCES_ROOT (${resolved}) does not exist; topic '${ctx.id}' reads its pack's sources`);
   }
   const own = ctx.resolve('sources');
   return fs.existsSync(own) ? own : null;
