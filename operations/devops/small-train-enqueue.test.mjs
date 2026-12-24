@@ -1,5 +1,6 @@
-// t/3162: the small-change wait through enqueue-pr itself and the sweeps. Run: node --test operations/devops/small-train-enqueue.test.mjs
-import { test } from 'node:test';
+// t/3162: the small-change wait through the real enqueuePR and the sweep path. Only GitHub, the clock, the currency check and the landing
+// vehicle are faked. Run: node --test operations/devops/small-train-enqueue.test.mjs
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { enqueuePR } from './enqueue-pr.mjs';
 import { enqueueOne } from './t0-enqueue-sweep.mjs';
@@ -9,44 +10,82 @@ const NOW = Date.parse('2026-12-28T15:00:00Z');
 const HEAD = 'a'.repeat(40);
 const table = (...t) => ['| Ticket | Owner |', '|---|---|', ...t.map((x) => `| ${x} | A |`)].join('\n');
 const pr = (over = {}) => ({ headRefName: 'train/devops-20261228', headRefOid: HEAD, title: 'x', body: table('t/1'), author: 'jpsnover', createdAt: new Date(NOW - 30 * 60_000).toISOString(), ...over });
+const ARM = `pr merge 7 -R o/r --auto --squash --match-head-commit ${HEAD}`;
 
-const fakeGh = (calls) => (args) => {
-  calls.push(args.join(' '));
-  if (args[0] === 'pr' && args[1] === 'view' && args.includes('mergeable')) return JSON.stringify({ mergeable: 'MERGEABLE' });
-  if (args[0] === 'pr' && args[1] === 'view') return JSON.stringify({ headRefOid: HEAD, body: 'Tier: T0', isDraft: false, labels: [], baseRefName: 'main' });
-  if (args[1] === '--paginate' && args.join(' ').includes('.additions')) return '["a.mjs",5,0]\n';
-  if (args.some((a) => a.includes('ADDED_TO_MERGE_QUEUE_EVENT'))) return JSON.stringify({ data: { repository: { pullRequest: { timelineItems: { totalCount: 0 } } } } });
-  throw new Error(`unexpected gh call: ${args.join(' ')}`);
-};
-const opts = (calls, over) => ({
-  sleepMs: 0, now: () => NOW, currency: () => ({ ok: true, mainSha: HEAD, paths: [] }), gh: fakeGh(calls),
-  vehicle: async () => ({ allow: true, reason: 'train', vehicle: { kind: 'train' }, pr: pr(over) }),
-});
-/** Anything beyond reading: an arm, a mutation, a comment or a label write. */
-const writes = (calls) => calls.filter((c) => /^pr (merge|comment|edit)|^api graphql .*mutation|-X (POST|PATCH|DELETE|PUT)/.test(c));
-
-test('enqueuePR refuses a waiting train with small_single_ticket_train and writes nothing', async () => {
+/** A whole GitHub for one clean T0 enqueue: not queued before the arm, queued after it. Any call it does not know throws. */
+function world({ lines = 5, changedFiles = 1, wasQueued = 0, prOver = {} } = {}) {
   const calls = [];
-  await assert.rejects(() => enqueuePR('o/r', 7, opts(calls)), (e) => {
+  let armed = false;
+  const gh = (args) => {
+    const joined = args.join(' ');
+    calls.push(joined);
+    if (args[0] === 'pr' && args[1] === 'view' && args.includes('mergeable')) return JSON.stringify({ mergeable: 'MERGEABLE' });
+    if (args[0] === 'pr' && args[1] === 'view') return JSON.stringify({ headRefOid: HEAD, body: 'Tier: T0', isDraft: false, labels: [], baseRefName: 'main' });
+    if (joined.includes('{changed_files}')) return JSON.stringify({ changed_files: 1 });
+    if (joined.includes('.changed_files')) return `${changedFiles}\n`;
+    if (joined.includes('/files?per_page=100')) return joined.includes('.additions') ? `["a.mjs",${lines},0]\n` : '["a.mjs",""]';
+    if (joined.includes('check-runs') && joined.includes('tier-check')) return JSON.stringify({ check_runs: [] });
+    if (joined.includes('ADDED_TO_MERGE_QUEUE_EVENT')) return JSON.stringify({ data: { repository: { pullRequest: { timelineItems: { totalCount: wasQueued } } } } });
+    if (joined.startsWith('api graphql') && joined.includes('mergeQueueEntry')) {
+      return JSON.stringify({ data: { repository: { pullRequest: {
+        state: 'OPEN', mergedAt: null, mergeCommit: null, isInMergeQueue: armed, mergeQueueEntry: armed ? { position: 1, state: 'QUEUED' } : null,
+        headRefOid: HEAD, mergeStateStatus: 'CLEAN', autoMergeRequest: null,
+      } } } });
+    }
+    if (joined === ARM) { armed = true; return 'ok'; }
+    throw new Error(`unexpected gh call: ${joined}`);
+  };
+  const opts = {
+    sleepMs: 0, now: () => NOW, currency: () => ({ ok: true, mainSha: HEAD, paths: [] }), gh,
+    vehicle: async () => ({ allow: true, reason: 'train', vehicle: { kind: 'train' }, pr: pr(prOver) }),
+  };
+  /** Every arm, mutation, comment, label or REST write. */
+  const writes = () => calls.filter((c) => /^pr (merge|comment|edit)|^api graphql .*mutation|-X (POST|PATCH|DELETE|PUT)/.test(c));
+  return { calls, opts, writes };
+}
+/** Runs the real enqueuePR to the end and returns what it warned. */
+async function enqueue(w) {
+  const warn = mock.method(console, 'warn', () => {});
+  try {
+    const result = await enqueuePR('o/r', 7, w.opts);
+    return { result, warned: warn.mock.calls.map((c) => String(c.arguments[0])).join('\n') };
+  } finally { warn.mock.restore(); }
+}
+
+test('a waiting train is refused with small_single_ticket_train and nothing is written', async () => {
+  const w = world();
+  await assert.rejects(() => enqueue(w), (e) => {
     assert.equal(classifyEnqueueFailure(e).reason, 'small_single_ticket_train');
     assert.match(e.message, /may enqueue at 12\/28, 11:30 EST/);
     assert.match(e.message, /Urgency: <why>/);
     return true;
   });
-  assert.deepEqual(writes(calls), []);
-  assert.ok(calls.some((c) => c.includes('.additions')), 'the size was read');
+  assert.deepEqual(w.writes(), []);
 });
 
-test('enqueuePR goes on to its later checks for a train that does not wait, without the extra reads', async () => {
-  const calls = [];
-  await assert.rejects(() => enqueuePR('o/r', 7, opts(calls, { body: table('t/1', 't/2') })), (e) => !/small_single_ticket_train/.test(e.message));
-  assert.deepEqual(calls.filter((c) => c.includes('.additions') || c.includes('ADDED_TO_MERGE_QUEUE_EVENT')), []);
-});
+for (const [name, over, warns] of [
+  ['two tickets', { prOver: { body: table('t/1', 't/2') } }],
+  ['2 hours old', { prOver: { createdAt: new Date(NOW - 2 * 3600_000).toISOString() } }],
+  ['an Urgency line', { prOver: { body: `${table('t/1')}\nUrgency: a release waits on it` } }],
+  ['400 lines', { lines: 400 }],
+  ['ejected from the queue before', { wasQueued: 1 }],
+  ['a file list shorter than the PR says (size unknown)', { changedFiles: 5 }, /not applied: its size could not be read/],
+]) {
+  test(`an eligible train is armed once, pinned, and lands in the queue: ${name}`, async () => {
+    const w = world(over);
+    const { result, warned } = await enqueue(w);
+    assert.equal(result.state, 'queued');
+    assert.deepEqual(w.writes(), [ARM]);
+    if (warns) assert.match(warned, warns);
+    else assert.doesNotMatch(warned, /small-change wait/);
+  });
+}
 
-test('the sweeps log the wait as a skip, not a failure', async () => {
-  const refusal = new Error('enqueue-pr: refusing to arm/enqueue #7 on o/r (small_single_ticket_train).\n  ...');
+test('the sweep path reports the real refusal as a skip, not a failure', async () => {
+  const w = world();
   const outcome = await enqueueOne('o/r', { number: 7, headRefName: 'train/devops-20261228', headRefOid: HEAD, armed: false }, {
-    deps: { enqueue: async () => { throw refusal; }, readLive: () => ({ state: 'OPEN', isInMergeQueue: false, isDraft: false, headRefOid: HEAD }), ghFn: () => '' },
+    deps: { enqueue: (repo, n, o) => enqueuePR(repo, n, { ...w.opts, ...o }), readLive: () => ({ state: 'OPEN', isInMergeQueue: false, isDraft: false, headRefOid: HEAD }), ghFn: w.opts.gh },
   });
   assert.equal(outcome, 'skipped');
+  assert.deepEqual(w.writes(), []);
 });

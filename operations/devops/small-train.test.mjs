@@ -1,6 +1,7 @@
 // t/3162: the small-change wait, both ways. Run: node --test operations/devops/small-train.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { isGateFile } from './gate-file-change.mjs';
 import { SMALL_LINES, SMALL_WAIT_MS, readFileCounts, readWasQueued, smallTrainWait, urgencyReason } from './small-train.mjs';
 
 const NOW = Date.parse('2026-12-28T15:00:00Z');
@@ -65,10 +66,16 @@ test('the files and queue reads are not made when the PR is already allowed', ()
 });
 
 test('the readers: REST file counts and the queue history; an unusable answer throws', () => {
-  assert.deepEqual(readFileCounts('o/r', 1, () => '["a.mjs",3,1]\n["b",0,2]\n'), { files: [{ path: 'a.mjs', additions: 3, deletions: 1 }, { path: 'b', additions: 0, deletions: 2 }], changedFiles: 2 });
-  assert.throws(() => readFileCounts('o/r', 1, () => ''), /empty/);
+  const rest = (list, count) => (args) => (args.includes('.changed_files') ? count : list);
+  assert.deepEqual(readFileCounts('o/r', 1, rest('["a.mjs",3,1]\n["b",0,2]\n', '7\n')), { files: [{ path: 'a.mjs', additions: 3, deletions: 1 }, { path: 'b', additions: 0, deletions: 2 }], changedFiles: 7 });
+  assert.throws(() => readFileCounts('o/r', 1, rest('', '1')), /empty/);
+  assert.throws(() => readFileCounts('o/r', 1, rest('["a",1,0]\n', '')), /count was not returned/);
   const answer = (totalCount) => () => JSON.stringify({ data: { repository: { pullRequest: { timelineItems: { totalCount } } } } });
   assert.equal(readWasQueued('o/r', 1, answer(1)), true);
   assert.equal(readWasQueued('o/r', 1, answer(0)), false);
   assert.throws(() => readWasQueued('o/r', 1, () => '{}'), /not returned/);
+});
+
+test('the rule file is a gate file, so a change to it needs a gate review', () => {
+  assert.equal(isGateFile('operations/devops/small-train.mjs'), true);
 });

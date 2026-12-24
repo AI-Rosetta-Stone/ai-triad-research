@@ -10,7 +10,6 @@ import { isGeneratedPath, ticketTableFacts, trainArea } from './landing-vehicle.
 
 export const SMALL_LINES = 400;                  // under this many changed lines is small; exactly 400 is not
 export const SMALL_WAIT_MS = 2 * 3600_000;       // from the PR being opened; never refused for longer
-const FILE_PAGE = 100;                           // the report's search reads this many files per PR
 
 /** PURE. A PR's tickets: its body's ticket table, else the t/<N> refs in its title and head branch. */
 export function ticketsOf(pr) {
@@ -46,12 +45,18 @@ export function urgencyReason(body) {
 
 const eastern = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short' }).format(new Date(ms));
 
-/** Every changed file of the PR with its counts, over REST. Throws when the list cannot be read whole. */
+/**
+ * The PR's changed files with their counts, over REST, and the PR's own `changed_files` count. The files endpoint can return fewer files
+ * than the PR changed (it is capped), so the count comes from the PR, not the list: changedLines then treats a short list as cut.
+ * Throws when either cannot be read.
+ */
 export function readFileCounts(repo, prNumber, ghFn) {
   const out = ghFn(['api', '--paginate', `repos/${repo}/pulls/${prNumber}/files?per_page=100`, '--jq', '.[] | [.filename, .additions, .deletions] | @json']);
   const files = String(out).split('\n').filter((l) => l.trim()).map((l) => { const [path, additions, deletions] = JSON.parse(l); return { path, additions, deletions }; });
   if (!files.length) throw new Error('the file list is empty');
-  return { files, changedFiles: files.length };
+  const changedFiles = Number(String(ghFn(['api', `repos/${repo}/pulls/${prNumber}`, '--jq', '.changed_files'])).trim() || NaN);
+  if (!Number.isInteger(changedFiles)) throw new Error('the changed-file count was not returned');
+  return { files, changedFiles };
 }
 
 /** Whether the PR was ever in the merge queue: a queued PR that got ejected is never held again. Throws when it cannot be read. */
