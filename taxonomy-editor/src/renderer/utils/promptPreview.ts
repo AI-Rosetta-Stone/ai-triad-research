@@ -102,7 +102,7 @@ export function generatePromptPreview(promptId: string, camps: TopicContext): Pr
   try {
     switch (promptId) {
       case 'debate-clarification': {
-        text = clarificationPrompt(topic);
+        text = clarificationPrompt(camps, topic);
         sections.push(section('Prompt', text));
         break;
       }
@@ -111,7 +111,7 @@ export function generatePromptPreview(promptId: string, camps: TopicContext): Pr
         const sitContext = sitNode
           ? `[${sitNode.id}] ${sitNode.label}: ${sitNode.description}\nInterpretations:\n  Acc: ${interpretationText(sitNode.interpretations.accelerationist)}\n  Saf: ${interpretationText(sitNode.interpretations.safetyist)}\n  Skp: ${interpretationText(sitNode.interpretations.skeptic)}`
           : '(no situation node available)';
-        text = situationClarificationPrompt(topic, sitContext);
+        text = situationClarificationPrompt(camps, topic, sitContext);
         sections.push(section('Prompt', text));
         break;
       }
@@ -193,7 +193,7 @@ export function generatePromptPreview(promptId: string, camps: TopicContext): Pr
         break;
       }
       case 'debate-fact-check': {
-        text = factCheckPrompt('(selected text)', '(context)', taxonomyBlock, '');
+        text = factCheckPrompt(camps, '(selected text)', '(context)', taxonomyBlock, '');
         sections.push(section('Taxonomy Context', taxonomyBlock));
         break;
       }

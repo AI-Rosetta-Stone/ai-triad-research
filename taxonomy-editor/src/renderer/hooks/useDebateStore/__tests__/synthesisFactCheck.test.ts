@@ -120,9 +120,9 @@ describe('fact-check card fields (t/766)', () => {
     });
     await useDebateStore.getState().factCheckSelection(claim, 'entry-1');
     const args = vi.mocked(factCheckPrompt).mock.calls.at(-1) as unknown[];
-    expect(args[3]).not.toContain('=== WEB SEARCH RESULTS ===');
-    expect(args[3]).not.toContain('Web search unavailable');
-    expect(args[5]).toBe(false);
+    expect(args[4]).not.toContain('=== WEB SEARCH RESULTS ===');
+    expect(args[4]).not.toContain('Web search unavailable');
+    expect(args[6]).toBe(false);
   });
 
   it('manual path: a successful web search is passed through as ran, with its results block', async () => {
@@ -134,8 +134,8 @@ describe('fact-check card fields (t/766)', () => {
     });
     await useDebateStore.getState().factCheckSelection(claim, 'entry-1');
     const args = vi.mocked(factCheckPrompt).mock.calls.at(-1) as unknown[];
-    expect(args[3]).toContain('=== WEB SEARCH RESULTS ===\nTen states enacted it.');
-    expect(args[5]).toBe(true);
+    expect(args[4]).toContain('=== WEB SEARCH RESULTS ===\nTen states enacted it.');
+    expect(args[6]).toBe(true);
   });
 
   function runInline(extra: Record<string, unknown>) {
@@ -240,8 +240,8 @@ describe('fact-check card fields (t/766)', () => {
     expect(mockApi.generateTextWithSearch).toHaveBeenCalledTimes(2);
     expect(mockApi.generateTextWithSearch.mock.calls[0]?.[0]).toContain('Find recent, authoritative sources that support or contradict it.');
     const args = vi.mocked(factCheckPrompt).mock.calls.at(-1) as unknown[];
-    expect(args[3]).toContain('=== WEB SEARCH RESULTS ===\nRecent official evidence.');
-    expect(args[5]).toBe(true);
+    expect(args[4]).toContain('=== WEB SEARCH RESULTS ===\nRecent official evidence.');
+    expect(args[6]).toBe(true);
     expect(factCheckMeta()).toMatchObject({ web_search_used: true, web_search_evidence: 'Recent official evidence.', web_search_grounding: 'google' });
     expect(recorderMock.record).toHaveBeenCalledWith(expect.objectContaining({
       type: 'ai.retry',
@@ -270,8 +270,8 @@ describe('fact-check card fields (t/766)', () => {
     const node = { id: 'p1', text: 'Ten states passed the measure.', bdi_category: 'belief', specificity: 'precise' } as never;
     await runInlineFactCheck([node], () => useDebateStore.getState() as never, (partial: never) => useDebateStore.setState(partial), 'entry-1', useDebateStore.getState().activeDebate as never);
     const args = vi.mocked(factCheckPrompt).mock.calls.at(-1) as unknown[];
-    expect(args[3]).toBe('');
-    expect(args[5]).toBe(false);
+    expect(args[4]).toBe('');
+    expect(args[6]).toBe(false);
     expect(useDebateStore.getState().debateWarnings).toContain('Web verification unavailable for some claims');
     expect(warning).toHaveBeenCalledWith('[Verify] Web search failed for p1, proceeding without:', failure);
     expect(recorderMock.record).toHaveBeenCalledWith(expect.objectContaining({

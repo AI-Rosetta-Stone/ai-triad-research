@@ -61,7 +61,7 @@ export const DEBATE_ANALYSIS_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     title: 'Debate: Fact Check',
     description: 'Evaluates a claim from a debate for factual accuracy against taxonomy data and known conflicts.',
     source: 'prompts/debate.ts',
-    template: factCheckPrompt('{selected_text}', '{statement_context}', '{taxonomy_nodes}', '{conflict_data}'),
+    template: factCheckPrompt(CATALOG_CAMPS, '{selected_text}', '{statement_context}', '{taxonomy_nodes}', '{conflict_data}'),
     group: 'debate-analysis',
     purpose: 'Fires when a user selects text for fact-checking. Uses Gemini google_search for web evidence, cross-references against taxonomy claims and known conflicts. Produces a verdict with supporting evidence.',
     applicableDataSources: ['taxonomyNodes', 'situationNodes'],
