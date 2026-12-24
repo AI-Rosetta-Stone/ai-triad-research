@@ -271,7 +271,8 @@
   background: var(--bg-secondary, transparent);
 }
 
-.oped-start-error-problem { font-weight: 600; }
+/* pre-line: a problem of several lines stays several lines (t/3228). */
+.oped-start-error-problem { font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
 
 .oped-start-error-steps {
   margin: 0.35rem 0 0;

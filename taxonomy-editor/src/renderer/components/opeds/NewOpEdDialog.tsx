@@ -39,6 +39,7 @@ import {
   type SourceMode, type DocumentState, type DocumentChoice,
 } from './NewOpEdSource';
 import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { toActionable, type ActionableShape } from './opedErrorText';
 
 // ── Outlets (t/3864) ───────────────────────────────────────────────────────────
 // The option SET and the default come from the SSOT (lib/oped/outlets.json, t/3861) — never
@@ -115,16 +116,6 @@ function computeModelHasKey(hasApiKey: Record<string, boolean>, backend: string,
   return backend === 'ollama' || hasApiKey[backend] !== false || (freeTier && !!tierInfo && tierInfo.allowedBackends.includes(backend));
 }
 
-/** Normalize a thrown error to the ActionableError shape (Goal/Problem/Location/Next Steps). */
-interface ActionableShape { goal?: string; problem: string; location?: string; nextSteps: string[]; }
-function toActionable(err: unknown): ActionableShape {
-  const e = err as { goal?: string; problem?: string; location?: string; nextSteps?: unknown; message?: string };
-  if (e && Array.isArray(e.nextSteps)) {
-    return { goal: e.goal, problem: e.problem ?? e.message ?? 'The op-ed could not be created.', location: e.location, nextSteps: e.nextSteps as string[] };
-  }
-  return { problem: err instanceof Error ? err.message : String(err), nextSteps: [] };
-}
-
 const STAGE_LABELS: Record<string, string> = {
   queued: 'Queued',
   fetching: 'Fetching the web page',
@@ -138,7 +129,7 @@ const STAGE_LABELS: Record<string, string> = {
 
 function stageLabel(pov: PovKey, stage: string, error?: string): string {
   if (stage === 'generating') return `Writing the ${POV_META[pov]?.label ?? pov} op-ed`;
-  if (stage === 'failed') return error ? `Failed — ${error}` : 'Failed';
+  if (stage === 'failed') return error ? `Failed — ${toActionable(new Error(error)).problem}` : 'Failed';
   return STAGE_LABELS[stage] ?? stage;
 }
 
