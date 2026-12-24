@@ -162,7 +162,12 @@ function Invoke-TaxonomyProposal {
     }
 
     # ── 7–8. Call the AI, then parse and validate the response ────────────────
-    $AiResult       = Invoke-TaxonomyProposalAI -FullPrompt $FullPrompt -Model $Model -ApiKey $ApiKey -Temperature $Temperature
+    $AiResult = Invoke-TopicBudgetedCall -Command 'Invoke-TaxonomyProposal' -Stage 6 -Part @{
+        Part = 'taxonomy-proposal'; Model = $Model; InputTokens = $EstTokens
+        ExpectedOutputTokens = 2000; MaxOutputTokens = 8000
+    } -Caller {
+        Invoke-TaxonomyProposalAI -FullPrompt $FullPrompt -Model $Model -ApiKey $ApiKey -Temperature $Temperature
+    }
     $ProposalObject = ConvertFrom-TaxonomyProposalResponse -AiResult $AiResult -RepoRoot $RepoRoot
 
     $ValidatedProposals = Select-ValidTaxonomyProposal -Proposals @($ProposalObject.proposals)

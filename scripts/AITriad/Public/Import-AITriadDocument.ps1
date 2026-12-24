@@ -346,12 +346,18 @@ function Import-AITriadDocument {
             try {
                 # The model sees the text with inline base64 images stripped; the snapshot written
                 # below stays as converted, because content_sha256 covers it (t/4385).
-                $AiMeta = Get-AIMetadata `
-                    -MarkdownText  (Remove-MarkdownDataUri -Text ([string]$MarkdownText)).Text `
-                    -SourceUrl     $SourceUrl `
-                    -FallbackTitle $Title `
-                    -Model         $Model `
-                    -PromptText    (Get-Prompt -Name 'metadata-extraction')
+                $AiMeta = Invoke-TopicBudgetedCall -Command 'Import-AITriadDocument' -Stage 6 -Part @{
+                    Part = 'metadata-extraction'; Model = $Model
+                    InputTokens = (Get-TopicTokenEstimate -Text ([string]$MarkdownText))
+                    ExpectedOutputTokens = 500; MaxOutputTokens = 2000
+                } -Caller {
+                    Get-AIMetadata `
+                        -MarkdownText  (Remove-MarkdownDataUri -Text ([string]$MarkdownText)).Text `
+                        -SourceUrl     $SourceUrl `
+                        -FallbackTitle $Title `
+                        -Model         $Model `
+                        -PromptText    (Get-Prompt -Name 'metadata-extraction')
+                }
             } catch {
                 Write-Warn "AI enrichment threw an exception — continuing with heuristics: $_"
                 $AiMeta = $null

@@ -149,6 +149,110 @@ function New-TopicBatchSummaryPlan {
     return New-TopicCallPlan -Part $parts.ToArray() -BudgetUsd $BudgetUsd -SpentUsd $SpentUsd -PriceTable $PriceTable
 }
 
+function Get-TopicCallCost {
+    [CmdletBinding()]
+    [OutputType([double])]
+    param(
+        [Parameter(Mandatory)][string]$Model,
+        $Result,
+        [long]$InputTokens = -1,
+        [long]$OutputTokens = -1,
+        [hashtable]$PriceTable
+    )
+    Set-StrictMode -Version Latest
+    if ($InputTokens -ge 0 -and $OutputTokens -ge 0) {
+        $price = Get-ClaimModelPrice -Model $Model -PriceTable $PriceTable
+        return ($InputTokens * $price.InputPer1M + $OutputTokens * $price.OutputPer1M) / 1000000.0
+    }
+    if ($null -eq $Result -or -not $Result.PSObject.Properties['Usage'] -or $null -eq $Result.Usage) { return 0.001 }
+    $usage = $Result.Usage
+    $price = Get-ClaimModelPrice -Model $Model -PriceTable $PriceTable
+    $thoughts = if ($usage.PSObject.Properties['ThoughtsTokens']) { [long]$usage.ThoughtsTokens } else { 0L }
+    $input = [long]$usage.InputTokens
+    $output = [long]$usage.OutputTokens + $thoughts
+    $cached = if ($usage.PSObject.Properties['CachedTokens']) { [math]::Min([long]$usage.CachedTokens, $input) } else { 0L }
+    return (($input - $cached) * $price.InputPer1M + $cached * $price.CachedInputPer1M + $output * $price.OutputPer1M) / 1000000.0
+}
+
+function Get-TopicCallCount {
+    [CmdletBinding()]
+    [OutputType([int])]
+    param($Result)
+    Set-StrictMode -Version Latest
+    if ($null -ne $Result -and $Result.PSObject.Properties['FireStats'] -and $null -ne $Result.FireStats) {
+        $stats = $Result.FireStats
+        if ($stats.PSObject.Properties['total_api_calls'] -and [int]$stats.total_api_calls -gt 0) { return [int]$stats.total_api_calls }
+    }
+    if ($null -ne $Result -and $Result.PSObject.Properties['ChunkCount'] -and [int]$Result.ChunkCount -gt 0) { return [int]$Result.ChunkCount }
+    return 1
+}
+
+function Invoke-TopicBudgetedCall {
+    <#
+    .SYNOPSIS
+        Runs one model call with the New Topic budget, cancel and spend contract (t/3175).
+    .DESCRIPTION
+        With no setup/flow.json the caller runs unchanged. With one, the high estimate is checked before
+        the call, the stage is locked for the call, cancellation is honoured, and Add-RSTopicStageCost
+        records actual usage after every call, failed ones too. The stage lock is always released.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Part,
+        [Parameter(Mandatory)][string]$Command,
+        [Parameter(Mandatory)][scriptblock]$Caller,
+        [pscustomobject]$Plan,
+        [ValidateRange(1, 9)][int]$Stage = 6,
+        [string]$DataRoot = (Get-DataRoot),
+        [string]$CancelFile = '',
+        [switch]$ProgressJson,
+        [switch]$StageAlreadyLocked,
+        [ValidateRange(1, [int]::MaxValue)][int]$CallNumber = 1,
+        [ValidateRange(1, [int]::MaxValue)][int]$TotalCalls = 1,
+        [hashtable]$PriceTable
+    )
+    Set-StrictMode -Version Latest
+    $flow = Get-RSTopicFlow -Path $DataRoot
+    if ($null -eq $flow) { return & $Caller }
+
+    $state = Get-TopicBudgetState -DataRoot $DataRoot
+    if ($null -eq $Plan) { $Plan = New-TopicCallPlan -Part $Part -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd -PriceTable $PriceTable }
+    if (-not $Plan.WithinBudget) {
+        Assert-TopicBudget -NextCallHighUsd $plan.CostUsdHigh -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd -Command $Command
+    }
+    if (Test-RSTopicCancel -CancelFile $CancelFile) {
+        $rec = New-ActionableError -AsErrorRecord -Goal "Run $Command" -Problem 'The run was cancelled before the next model call.' -Location $Command `
+            -NextSteps @('Keep the completed work and start the step again when ready')
+        $rec.Exception.Data['TopicStatus'] = 'Cancelled'
+        throw $rec
+    }
+
+    if ($ProgressJson) {
+        Write-RSTopicProgress -Event 'start' -Data @{ command = $Command; stage = $Stage; totalCalls = $TotalCalls }
+        Write-RSTopicProgress -Event 'call' -Data @{ n = $CallNumber; of = $TotalCalls; part = [string]$Part.Part }
+    }
+    if (-not $StageAlreadyLocked) { Lock-RSTopicStage -Path $DataRoot -Stage $Stage }
+    $status = 'Completed'
+    try {
+        $result = & $Caller
+        $inputTokens = if ($Plan -and $Plan.Parts.Count -gt 0) { [long](($Plan.Parts | Measure-Object -Property InputTokens -Sum).Sum) } else { [long]$Part.InputTokens }
+        $cost = Get-TopicCallCost -Model ([string]$Part.Model) -Result $result -InputTokens $inputTokens -PriceTable $PriceTable
+        Add-RSTopicStageCost -Path $DataRoot -Stage $Stage -Calls (Get-TopicCallCount -Result $result) -CostUsd $cost
+        if ($ProgressJson) { Write-RSTopicProgress -Event 'callDone' -Data @{ n = $CallNumber; costUsd = $cost } }
+        return $result
+    }
+    catch {
+        $status = 'Failed'
+        Add-RSTopicStageCost -Path $DataRoot -Stage $Stage -Calls 1 -CostUsd 0.001
+        if ($ProgressJson) { Write-RSTopicProgress -Event 'callDone' -Data @{ n = $CallNumber; costUsd = 0.001 } }
+        throw
+    }
+    finally {
+        if (-not $StageAlreadyLocked) { Unlock-RSTopicStage -Path $DataRoot -Stage $Stage }
+        if ($ProgressJson) { Write-RSTopicProgress -Event 'end' -Data @{ status = $status } }
+    }
+}
+
 function Get-TopicBudgetState {
     <#
     .SYNOPSIS

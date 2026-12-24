@@ -36,6 +36,11 @@ Get-Help <CmdletName> -Full                     # full docs for any cmdlet
 | `Update-NodeTestingRecord -RecomputeOnly` | Recompute tier + sort_key across all nodes after a constant change; historical record[] never touched; idempotent (t/1579) |
 | `Invoke-IssueTypeClassification` | Classify taxonomy nodes by issue type (loss_of_control/misuse/power_concentration/economic/political/social, 0-3 tags) with an optional cross-check model; writes PROPOSALS ONLY to `issue-type-proposals.json`, never node files; resumable per `-RunId` (t/4828-C) |
 
+### RosettaStone (topic packs)
+| Cmdlet | Use when |
+|--------|----------|
+| `Test-RSTopicSecret` | Check a topic pack for hard-coded credentials before pushing; reports file and line without printing the matched value (t/3205) |
+
 ### Organizations (t/1224)
 | Cmdlet | Use when |
 |--------|----------|
