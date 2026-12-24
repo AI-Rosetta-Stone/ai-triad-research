@@ -262,7 +262,9 @@ test('gate: the camp check fails when a deep link lands on Home (the t/2714 shap
 
 test('gate: the camp check fails when the wrong camp is selected or the tabs are another topic\'s', async ({ page }) => {
   await page.goto(`${BASE}/t/${TOPIC}/taxonomy/saf`, { waitUntil: 'domcontentloaded' });
-  await assertCampShown(page, TOPIC, { ...AI_CAMP, prefix: 'saf', key: 'safetyist' }); // the clean arm passes first: the page has settled, and the failures below are the faults
+  // Wait for a non-zero category count, which shows only once the taxonomy has loaded: the tabs also show BEFORE the load, then the loading screen replaces them (t/3216).
+  await page.getByText(/^\([1-9]\d*\)$/).first().waitFor({ timeout: 30_000 });
+  await assertCampShown(page, TOPIC, { ...AI_CAMP, prefix: 'saf', key: 'safetyist' }); // the clean arm passes first, so the failures below are the faults
   await expectCheckFails('the Safetyist camp is open where the Accelerationist was asked for', () => assertCampShown(page, TOPIC, { ...AI_CAMP, timeout: SHORT }), /exactly the wanted camp tab is selected/);
   await expectCheckFails('the AI topic is checked against the orchard camps', () => assertCampShown(page, TOPIC, { ...ORCHARD_CAMP, key: 'safetyist', timeout: SHORT }), /the camp tabs are the topic/);
 });
