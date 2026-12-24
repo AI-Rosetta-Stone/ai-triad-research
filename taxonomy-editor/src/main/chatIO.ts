@@ -1,13 +1,14 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import fs from 'fs';
 import path from 'path';
 
 import { resolveDataPath } from './fileIO.js';
 import { assertSafeId } from '../../../lib/electron-shared/safeId.js';
+import { createDebateFiles, writeHeldFile } from './debateFiles.js';
 
 const CHATS_DIR = resolveDataPath('chats');
+const files = createDebateFiles(CHATS_DIR); // t/3217
 
 const TITLE_PROVENANCES: ReadonlySet<unknown> = new Set(['ai-drafted', 'human-edited', 'fallback']);
 
@@ -25,24 +26,17 @@ export interface ChatSessionSummary {
   title_model?: string;
 }
 
-function ensureChatsDir(): void {
-  if (!fs.existsSync(CHATS_DIR)) {
-    fs.mkdirSync(CHATS_DIR, { recursive: true });
-  }
-}
-
 function chatFilePath(id: string): string {
   assertSafeId(id, 'chat session id');
   return path.join(CHATS_DIR, `chat-${id}.json`);
 }
 
 export function listChatSessions(): ChatSessionSummary[] {
-  if (!fs.existsSync(CHATS_DIR)) return [];
-  const files = fs.readdirSync(CHATS_DIR).filter(f => f.startsWith('chat-') && f.endsWith('.json'));
+  const names = (files.list(CHATS_DIR) ?? []).filter(f => f.startsWith('chat-') && f.endsWith('.json'));
   const summaries: ChatSessionSummary[] = [];
-  for (const f of files) {
+  for (const f of names) {
     try {
-      const raw = fs.readFileSync(path.join(CHATS_DIR, f), 'utf-8');
+      const raw = files.read(path.join(CHATS_DIR, f)).toString('utf-8');
       const data = JSON.parse(raw);
       summaries.push({
         id: data.id,
@@ -67,24 +61,23 @@ export function listChatSessions(): ChatSessionSummary[] {
 
 export function loadChatSession(id: string): unknown {
   const filePath = chatFilePath(id);
-  if (!fs.existsSync(filePath)) {
+  if (!files.exists(filePath)) {
     throw new Error(`Chat session not found: ${id}`);
   }
-  const raw = fs.readFileSync(filePath, 'utf-8');
+  const raw = files.read(filePath).toString('utf-8');
   return JSON.parse(raw);
 }
 
 export function saveChatSession(session: unknown): void {
-  ensureChatsDir();
   const data = session as { id: string };
   const filePath = chatFilePath(data.id);
-  fs.writeFileSync(filePath, JSON.stringify(session, null, 2) + '\n', 'utf-8');
+  writeHeldFile(files, filePath, JSON.stringify(session, null, 2) + '\n');
 }
 
 export function deleteChatSession(id: string): void {
   const filePath = chatFilePath(id);
-  if (!fs.existsSync(filePath)) {
+  if (!files.exists(filePath)) {
     throw new Error(`Chat session not found: ${id}`);
   }
-  fs.unlinkSync(filePath);
+  files.remove(filePath);
 }

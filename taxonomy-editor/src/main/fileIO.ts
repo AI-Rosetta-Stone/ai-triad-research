@@ -504,6 +504,7 @@ function policyRegistryLockPath(): string {
  *  that to `{ status: 'refused', reason: 'locked' }` — never throws for a plain timeout). */
 export async function acquirePolicyRegistryLock(): Promise<fs.promises.FileHandle | null> {
   const lockPath = policyRegistryLockPath();
+  dataFiles.realPath(taxonomyDir()); // t/3217: throws rather than make or break a lock through a folder that links out
   const start = Date.now();
   let warnedStale = false;
   for (;;) {

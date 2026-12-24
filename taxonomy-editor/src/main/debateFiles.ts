@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3217: the files of the debates folder, read and written through the safe path. The folder is `<data root>/debates`, so its
-// parent is the root a link may not leave. No Electron import: unit-testable.
+// t/3217: the files of a saved-work folder (debates, chats, op-eds), read and written through the safe path. Each folder is
+// `<data root>/<name>`, so its parent is the root a link may not leave. No Electron import: unit-testable.
 
 import fs from 'fs';
 import path from 'path';
@@ -73,7 +73,7 @@ function throwHeld(files: DataFiles, file: string, text: string, holder: string,
       'Save again once the lock clears.',
       /^electron/i.test(holder)
         ? `The holder is this app itself (${holder}): look for overlapping writes or an unclosed read.`
-        : 'If saves keep failing, exclude the debates folder from antivirus and search-indexer scanning.',
+        : 'If saves keep failing, exclude that folder from antivirus and search-indexer scanning.',
     ],
     innerError: inner,
   });
