@@ -16,7 +16,7 @@ import { chatToMarkdown, chatToText, chatToPrintHtml, chatToJson, chatExportFile
 import { chatPrintToPdfOptions } from '../chatPdfFooter.js';
 import { createNodeTitleLookup } from '../chatNodeTitles.js';
 import { readTaxonomyFileFor } from '../fileIO.js';
-import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import { servedTopic } from '../servedTopic.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { trustedHandle } from './trustedHandle.js';
 
@@ -34,8 +34,9 @@ export function chatPrintOptions(options: ChatExportOptions): ChatExportOptions 
     getGlobalRecorder()?.record({ type: 'system.error', component: 'chat-export', level: 'warn', message: 'Chat PDF: no communityServerUrl was given, so taxonomy references are plain text, not links' });
   }
   const { baseUrl: _ignored, nodeTitle: _fn, ...rest } = options;
-  const campKeys = BUILTIN_AI_CONTEXT.camps.map(c => c.key);
-  return { ...rest, ...(baseUrl ? { baseUrl } : {}), nodeTitle: createNodeTitleLookup(campKeys, (key) => readTaxonomyFileFor(BUILTIN_AI_CONTEXT, key)) };
+  const { ctx } = servedTopic(); // t/3121: the served topic's camp files; a refused topic refuses at the read
+  const campKeys = ctx.camps.map(c => c.key);
+  return { ...rest, ...(baseUrl ? { baseUrl } : {}), nodeTitle: createNodeTitleLookup(campKeys, (key) => readTaxonomyFileFor(ctx, key)) };
 }
 
 export function registerChatHandlers(): void {
