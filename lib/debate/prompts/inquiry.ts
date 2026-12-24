@@ -78,7 +78,7 @@ DIRECT ANSWER (produce this first, before any other field):
 
 FIGURES RULE (applies to every field): Do not introduce any number, percentage, date, or magnitude phrase (e.g. "hundreds of thousands", "millions", "dozens") that does not appear in the QUESTION or the DEBATE HIGHLIGHTS above. If a debater stated a figure, attribute it to that camp ("the ${campLabel(camps, 0)} cited …") rather than stating it as fact. If no figure was given, describe the claim qualitatively ("far more deaths").
 
-1. campVerdicts — one entry per POV camp that appeared in the debate (acc, saf, skp, cc).
+1. campVerdicts — one entry per POV camp that appeared in the debate (${camps.camps.map(c => c.prefix).join(', ')}, cc).
    - "camp": the camp code
    - "verdict": 2-4 sentences summarising this camp's position on the question
    - "nodeIds": 1-3 grounding node IDs (from the list above) most relevant to this camp's answer

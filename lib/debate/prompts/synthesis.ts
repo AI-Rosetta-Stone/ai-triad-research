@@ -6,16 +6,11 @@ import { interpretationText, isBdiInterpretation } from '../taxonomyTypes.js';
 import type { RawInterpretation } from '../taxonomyTypes.js';
 import { stripExcludes } from '../helpers.js';
 import { DOC_TRUNCATION_LIMIT } from '../constants.js';
-import { getSynthesisReadingLevel, campKey, campLabel, exampleNodeId } from './shared-helpers.js';
+import { getSynthesisReadingLevel, campKey, campLabel, exampleNodeId, joinList, campCountWord, allCampsPhrase } from './shared-helpers.js';
 import { truncationNotice } from './shared-instructions.js';
 import { isBuiltinTopic } from '../seatInfo.js';
 import type { CampSlice } from '../campSlice.js';
 
-/**
- * t/1895: every text field of the evaluation is shown to readers, in the tiles, the rows, the Brief export and community debates. A model that was
- * handed an empty disagreement list once wrote "C9 attacks C3. The disagreement list was empty, so this entry comes from the argument map." into
- * every dispute. The code cleans such text again (synthesisReaderText.ts), so this rule keeps the prose good and the WARN rare.
- */
 /** Two of the topic's camp keys for a JSON example; a one-camp topic repeats its camp. */
 function exampleCamps(camps: CampSlice): [string, string] {
   return [camps.campKeys[0], camps.campKeys[1] ?? camps.campKeys[0]];
@@ -26,6 +21,11 @@ function rhetoricExamples(camps: CampSlice): string {
   return isBuiltinTopic(camps) ? ' (accelerationist urgency framing, safetyist catastrophism, skeptic dismissiveness)' : '';
 }
 
+/**
+ * t/1895: every text field of the evaluation is shown to readers, in the tiles, the rows, the Brief export and community debates. A model that was
+ * handed an empty disagreement list once wrote "C9 attacks C3. The disagreement list was empty, so this entry comes from the argument map." into
+ * every dispute. The code cleans such text again (synthesisReaderText.ts), so this rule keeps the prose good and the WARN rare.
+ */
 export const READER_TEXT_RULES = `=== READER TEXT (every text field below is shown to readers) ===
 - Write plain language about the substance. Never mention lists, phases, the argument map, or how or where an entry was built ("the list was empty", "this entry comes from the argument map").
 - Never write a claim id (C12) or a disagreement id (d3) in any text field. Ids belong only in "claim_ids" and "disagreement_id". Say what the claim says, in words.
@@ -190,7 +190,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
   ],
   "taxonomy_coverage": [{"node_id": "<a real node_id from transcript context>", "how_used": "brief description"}],
   "taxonomy_proposals": [
-    {"label": "Mitigating Workforce Displacement Risk", "description": "A Desire within ${second} discourse that [differentia].\nEncompasses: [concrete sub-themes].\nExcludes: [neighboring concepts].", "pov": "accelerationist or safetyist or skeptic or situations", "category": "Beliefs or Desires or Intentions", "rationale": "why this debate surfaced a gap", "source_claims": ["C1", "C3"]}
+    {"label": "Mitigating Workforce Displacement Risk", "description": "A Desire within ${second} discourse that [differentia].\nEncompasses: [concrete sub-themes].\nExcludes: [neighboring concepts].", "pov": "${joinList(camps.campKeys, ' or ')} or situations", "category": "Beliefs or Desires or Intentions", "rationale": "why this debate surfaced a gap", "source_claims": ["C1", "C3"]}
   ],
   "taxonomy_modifications": [
     {"node_id": "${exampleNodeId(camps, 0, 'desires-001')}", "modification_type": "refine_description or add_nuance or recategorize or split", "suggested_change": "what to change", "rationale": "what the debate revealed", "source_claims": ["C2"]}
@@ -253,7 +253,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "topic_resolution": {
     "restated_question": "<the debate's original question, one crisp sentence>",
-    "where_it_landed": "<2-4 sentences: directly answer the question across the three perspectives — what each concluded, where they converged, where they remain split. NOT a rehash of the agreement/disagreement lists.>",
+    "where_it_landed": "<2-4 sentences: directly answer the question across the ${campCountWord(camps)} perspectives — what each concluded, where they converged, where they remain split. NOT a rehash of the agreement/disagreement lists.>",
     "what_would_resolve_it": "<the single most decisive crux whose resolution would most change positions>"
   },
   "preferences": [
@@ -542,7 +542,7 @@ export function contextCompressionPrompt(
   return `Summarize the following debate segment concisely.
 ${getSynthesisReadingLevel(audience)}
 Preserve:
-- Key arguments and who made them (${campLabel(camps, 0)}, ${campLabel(camps, 1)}, ${campLabel(camps, 2)}, Moderator)
+- Key arguments and who made them (${camps.camps.map(c => c.label).join(', ')}, Moderator)
 - Points of agreement and disagreement, including whether disagreements are empirical, values-based, or definitional
 - Any concessions, steelmans, or dialectical moves made
 - Any factual claims or evidence cited
@@ -613,11 +613,11 @@ export function situationTopicSynthesisPrompt(
   }[cc.disagreementType ?? 'interpretive'];
 
   const sides = camps.camps.map(c => `${/^[aeiou]/i.test(c.label) ? 'an' : 'a'} ${c.label}`);
-  const sideList = `${sides.slice(0, -1).join(', ')}, and ${sides[sides.length - 1]}`;
+  const sideList = joinList(sides, ', ', ', and ');
   const readings = camps.camps.map(c => `${c.label}:\n  ${bdi(cc.interpretations[c.key])}`).join('\n');
   const stances = camps.campKeys.map(k => `"${k}": "..."`).join(', ');
 
-  return `You are a neutral debate architect. Turn the situation below into ONE sharply contestable resolution for a three-way debate between ${sideList}.
+  return `You are a neutral debate architect. Turn the situation below into ONE sharply contestable resolution for a ${campCountWord(camps)}-way debate between ${sideList}.
 ${getSynthesisReadingLevel(audience)}
 
 === SITUATION ===
@@ -631,7 +631,7 @@ ${typeHint}
 
 Produce a RESOLUTION, not a topic heading. Requirements:
 - A single declarative sentence that can be affirmed or denied (not a question, not a noun phrase).
-- Framed so at least one camp affirms and at least one denies — NONE trivially right. If all three would agree, you have picked the wrong axis; find the one where the belief/desire/intention layers above actually diverge.
+- Framed so at least one camp affirms and at least one denies — NONE trivially right. If ${allCampsPhrase(camps)} would agree, you have picked the wrong axis; find the one where the belief/desire/intention layers above actually diverge.
 - Specific to THIS situation and tractable — no "${isBuiltinTopic(camps) ? 'Is AI good?' : 'Is this good?'}" abstractions.
 - Steelman-fair: a proposition each camp takes seriously, not a strawman of any side.
 
@@ -740,7 +740,7 @@ ${content}
 === END SOURCE DOCUMENT ===${lineageBlock}
 
 Before the debate begins, you need to help the user focus. Generate 1 to 3 clarifying questions that:
-- Identify the document's 2-3 most debatable claims — the ones where the three ${isBuiltinTopic(camps) ? 'AI policy perspectives' : 'perspectives'} (${campKey(camps, 0)}, ${campKey(camps, 1)}, ${campKey(camps, 2)}) would disagree most sharply
+- Identify the document's 2-3 most debatable claims — the ones where the ${campCountWord(camps)} ${isBuiltinTopic(camps) ? 'AI policy perspectives' : 'perspectives'} (${joinList(camps.campKeys, ', ')}) would disagree most sharply
 - Ask which of these claims or tensions the user most wants to explore
 - Surface whether the user is more interested in the document's empirical claims (are the facts right?), its normative framing (are the values right?), or its methodology (is the reasoning sound?)
 - Note any key terms the document defines in a way that different perspectives would contest
@@ -846,7 +846,7 @@ A "missing argument" is one that a well-prepared debater would have raised but n
 TOPIC:
 ${topic}
 
-AVAILABLE POSITIONS (each position belongs to one of three perspectives — ${campKey(camps, 0)}, ${campKey(camps, 1)}, or ${campKey(camps, 2)} — and one BDI category — Belief, Desire, or Intention):
+AVAILABLE POSITIONS (each position belongs to one of ${campCountWord(camps)} perspectives — ${joinList(camps.campKeys, ', ', ', or ')} — and one BDI category — Belief, Desire, or Intention):
 ${taxonomyNodesSummary}
 
 CONCLUDING SUMMARY OF WHAT WAS DISCUSSED:
@@ -854,7 +854,7 @@ ${concludingText}
 
 For each missing argument:
 - "argument": State the argument in 1-2 sentences, as a debater would actually make it
-- "side": Which perspective this strengthens ("${campKey(camps, 0)}", "${campKey(camps, 1)}", or "${campKey(camps, 2)}")
+- "side": Which perspective this strengthens (${joinList(camps.campKeys.map(k => `"${k}"`), ', ', ', or ')})
 - "why_strong": Why this argument is compelling and hard to dismiss (1 sentence)
 - "bdi_layer": "belief" (empirical claim), "desire" (normative claim), or "intention" (strategic claim)
 
@@ -865,7 +865,7 @@ Return ONLY JSON (no markdown, no code fences):
   "missing_arguments": [
     {
       "argument": "...",
-      "side": "${campKey(camps, 0)} or ${campKey(camps, 1)} or ${campKey(camps, 2)}",
+      "side": "${joinList(camps.campKeys, ' or ')}",
       "why_strong": "...",
       "bdi_layer": "belief or desire or intention"
     }

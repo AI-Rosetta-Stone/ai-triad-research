@@ -5,7 +5,7 @@ import { isBuiltinTopic } from '../seatInfo.js';
 import type { CampSlice } from '../campSlice.js';
 import type { DebateAudience, PovInfo } from '../types.js';
 import { stripExcludes } from '../helpers.js';
-import { getCharacterBlock, getReadingLevel, formatDoctrinalBoundaries, domainPhraseOf, campKey, campLabel, exampleNodeId } from './shared-helpers.js';
+import { getCharacterBlock, getReadingLevel, formatDoctrinalBoundaries, domainPhraseOf, campKey, campLabel, exampleNodeId, joinList, allCampsPhrase } from './shared-helpers.js';
 
 // ── Mid-Debate Gap Injection ─────────────────────────────
 
@@ -48,7 +48,7 @@ ${focusBlock}
 YOUR TASK: Identify 1-2 strong arguments that NONE of the debaters have made and that their assigned perspectives would be unlikely to make. Focus on:
 - Cross-cutting positions that synthesize elements from multiple perspectives
 - Compromise proposals that no single perspective would champion
-- Blind spots where all three perspectives share an unstated assumption
+- Blind spots where ${allCampsPhrase(camps)} perspectives share an unstated assumption
 - Strong arguments that are "homeless" — too nuanced for any single camp
 
 For each argument:
@@ -65,7 +65,7 @@ Respond with JSON:
       "argument": "...",
       "why_missing": "...",
       "gap_type": "cross_cutting | compromise | blind_spot | unstated_assumption",
-      "relevant_povs": ["${campKey(camps, 0)}", "${campKey(camps, 1)}", "${campKey(camps, 2)}"],
+      "relevant_povs": [${joinList(camps.campKeys.map(k => `"${k}"`), ', ')}],
       "bdi_layer": "belief | desire | intention"
     }
   ]
@@ -99,7 +99,7 @@ export function crossCuttingNodePrompt(
 
 DEBATE TOPIC: ${topic}
 
-AREAS OF AGREEMENT (all three perspectives concur):
+AREAS OF AGREEMENT (${allCampsPhrase(camps)} perspectives concur):
 ${agreementList}
 
 EXISTING SITUATION NODES (do not duplicate):
@@ -125,9 +125,7 @@ Respond with JSON:
       "proposed_label": "Short Label",
       "proposed_description": "A situation within ${domainPhraseOf(domainPhrase)} discourse that ...",
       "interpretations": {
-        "${campKey(camps, 0)}": { "belief": "...", "desire": "...", "intention": "...", "summary": "..." },
-        "${campKey(camps, 1)}": { "belief": "...", "desire": "...", "intention": "...", "summary": "..." },
-        "${campKey(camps, 2)}": { "belief": "...", "desire": "...", "intention": "...", "summary": "..." }
+${camps.campKeys.map(k => `        "${k}": { "belief": "...", "desire": "...", "intention": "...", "summary": "..." }`).join(',\n')}
       },
       "linked_nodes": ["${exampleNodeId(camps, 0, 'beliefs-001')}", "${exampleNodeId(camps, 1, 'desires-003')}"],
       "rationale": "...",
@@ -323,7 +321,7 @@ Edit types (apply when disposition = "edit_existing" — all MODIFY an existing 
 - DEPRECATE: mark a node as weak/unsupported if the debate effectively refuted it
 
 PROPOSE-NEW rules (apply when disposition = "propose_new"):
-- Provide: pov (${campKey(camps, 0)} | ${campKey(camps, 1)} | ${campKey(camps, 2)} — normally your own), category (Beliefs | Desires | Intentions), label, description (genus-differentia format below), optional interpretations, and a rationale grounded in specific debate moments.
+- Provide: pov (${joinList(camps.campKeys, ' | ')} — normally your own), category (Beliefs | Desires | Intentions), label, description (genus-differentia format below), optional interpretations, and a rationale grounded in specific debate moments.
 - proposed_edges: 1 or MORE edges connecting the new item to the EXISTING taxonomy. A propose_new with zero valid edges will be DISCARDED — an unconnected node is useless.
   - target_node_id: MUST be an EXISTING node id drawn from the taxonomy/context provided above (a pov-* id like "${exampleNodeId(camps, 1, 'beliefs-003')}", or a situation id like "sit-014"/"cc-042"). NEVER invent an id, NEVER use a transcript claim id (e.g. "AN-7"), and NEVER use a crux id.
   - edge_type: MUST be exactly one of the 8 canonical types: SUPPORTS, CONTRADICTS, ASSUMES, WEAKENS, RESPONDS_TO, TENSION_WITH, INTERPRETS, CONVERGES_WITH.
@@ -511,8 +509,8 @@ Violations found:
 ${violationLines}
 
 FIX the proposed_description to resolve ALL violations above. The required format is exactly:
-  Line 1: "A [Belief|Desire|Intention] within [${campKey(camps, 0)}|${campKey(camps, 1)}|${campKey(camps, 2)}] discourse that [ONE distinguishing concept]."
-  IMPORTANT: The POV discourse term MUST be exactly one of: ${campKey(camps, 0)}, ${campKey(camps, 1)}, or ${campKey(camps, 2)}. No other term is valid.
+  Line 1: "A [Belief|Desire|Intention] within [${joinList(camps.campKeys, '|')}] discourse that [ONE distinguishing concept]."
+  IMPORTANT: The POV discourse term MUST be exactly one of: ${joinList(camps.campKeys, ', ', ', or ')}. No other term is valid.
   Line 2: "Encompasses: [2-5 sub-themes as comma-separated list]."
   Line 3: "Excludes: [1-3 neighboring concepts named neutrally]."
 

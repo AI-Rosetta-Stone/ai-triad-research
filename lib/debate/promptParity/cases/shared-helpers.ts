@@ -61,6 +61,9 @@ export const cases: CaseMap = {
 };
 
 export const excluded: Record<string, string> = {
+  joinList: 'Joins a list inside other prompts; not a prompt itself.',
+  campCountWord: 'Spells the camp count inside other prompts; not a prompt itself.',
+  allCampsPhrase: 'Writes both or all N inside other prompts; not a prompt itself.',
   campLabel: 'Picks one camp label for an example inside other prompts; not a prompt itself.',
   campKey: 'Picks one camp key for an example inside other prompts; not a prompt itself.',
   exampleNodeId: 'Builds one example node id inside other prompts; not a prompt itself.',

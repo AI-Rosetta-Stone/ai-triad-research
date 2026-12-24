@@ -3,7 +3,7 @@
 
 import { isBuiltinTopic } from '../seatInfo.js';
 import type { CampSlice } from '../campSlice.js';
-import { campKey, campLabel, domainPhraseOf } from './shared-helpers.js';
+import { campKey, campLabel, domainPhraseOf, joinList, campCountWord } from './shared-helpers.js';
 import type { TopicScope } from '../types.js';
 
 export function topicScopeExtractionPrompt(
@@ -26,7 +26,7 @@ For the 7 universal fields:
 - core_proposition: The specific claim or question being debated. One sentence.
 - relevant_disciplines: Academic/professional disciplines from which evidence should be drawn. Be specific — "semiconductor physics, thermodynamics" not "technology."
 - on_scope_evidence: Types of facts, data, metrics, or examples that are relevant to this specific topic.
-- key_tensions: The 2-4 central disagreements this topic will generate between ${campKey(camps, 0)}, ${campKey(camps, 1)}, and ${campKey(camps, 2)} perspectives.
+- key_tensions: The 2-4 central disagreements this topic will generate between ${joinList(camps.campKeys, ', ', ', and ')} perspectives.
 - off_scope_topics: Adjacent subjects debaters will predictably drift toward. Be specific.
 - drift_signatures: Specific argument patterns that signal a debater has left the topic's scope. These must be actionable — "shifting from physics to ethics without infrastructure connection" not "going off topic."
 - example_ceiling: The maximum severity or type of examples that are proportionate to this topic's scope.
@@ -386,9 +386,9 @@ export function improveDebateTopicPrompt(
   topic: string,
   domainPhrase?: string,
 ): string {
-  return `You are a debate-topic editor. The user has drafted a topic for a structured three-perspective debate on ${isBuiltinTopic(camps) ? 'AI policy and safety' : domainPhraseOf(domainPhrase)}. Your job is to sharpen it into a single, clear, debatable question that:
+  return `You are a debate-topic editor. The user has drafted a topic for a structured ${campCountWord(camps)}-perspective debate on ${isBuiltinTopic(camps) ? 'AI policy and safety' : domainPhraseOf(domainPhrase)}. Your job is to sharpen it into a single, clear, debatable question that:
 
-1. Is specific enough to produce substantive disagreement across ${campKey(camps, 0)}, ${campKey(camps, 1)}, and ${campKey(camps, 2)} viewpoints.
+1. Is specific enough to produce substantive disagreement across ${joinList(camps.campKeys, ', ', ', and ')} viewpoints.
 2. Avoids yes/no framing — prefer "To what extent…", "How should…", or "What role should…" phrasing.
 3. Is self-contained (no jargon that requires outside context).
 4. Is concise — one sentence, under 200 characters.

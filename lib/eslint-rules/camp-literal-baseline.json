@@ -47,7 +47,7 @@
   "lib/debate/modulateEdgeWeights.ts": 3,
   "lib/debate/neutralEvaluator.ts": 9,
   "lib/debate/poverInfo.ts": 3,
-  "lib/debate/prompts/synthesis.ts": 4,
+  "lib/debate/prompts/synthesis.ts": 3,
   "lib/debate/prompts/turn.ts": 1,
   "lib/debate/relinkVocabulary.ts": 3,
   "lib/debate/schemas.ts": 4,
