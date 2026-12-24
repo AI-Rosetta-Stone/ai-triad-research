@@ -70,9 +70,11 @@ test('the readers: REST file counts and the queue history; an unusable answer th
   assert.deepEqual(readFileCounts('o/r', 1, rest('["a.mjs",3,1]\n["b",0,2]\n', '7\n')), { files: [{ path: 'a.mjs', additions: 3, deletions: 1 }, { path: 'b', additions: 0, deletions: 2 }], changedFiles: 7 });
   assert.throws(() => readFileCounts('o/r', 1, rest('', '1')), /empty/);
   assert.throws(() => readFileCounts('o/r', 1, rest('["a",1,0]\n', '')), /count was not returned/);
-  const answer = (totalCount) => () => JSON.stringify({ data: { repository: { pullRequest: { timelineItems: { totalCount } } } } });
-  assert.equal(readWasQueued('o/r', 1, answer(1)), true);
-  assert.equal(readWasQueued('o/r', 1, answer(0)), false);
+  // The live shape of a never-queued PR: a positive totalCount (every timeline item) and no matching node.
+  const answer = (nodes) => () => JSON.stringify({ data: { repository: { pullRequest: { timelineItems: { totalCount: 24, nodes } } } } });
+  assert.equal(readWasQueued('o/r', 1, answer([{ __typename: 'AddedToMergeQueueEvent' }])), true);
+  assert.equal(readWasQueued('o/r', 1, answer([])), false);
+  assert.throws(() => readWasQueued('o/r', 1, answer([{ __typename: 'IssueComment' }])), /not returned/);
   assert.throws(() => readWasQueued('o/r', 1, () => '{}'), /not returned/);
 });
 

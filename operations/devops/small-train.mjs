@@ -59,13 +59,16 @@ export function readFileCounts(repo, prNumber, ghFn) {
   return { files, changedFiles };
 }
 
-/** Whether the PR was ever in the merge queue: a queued PR that got ejected is never held again. Throws when it cannot be read. */
+/**
+ * Whether the PR was ever in the merge queue: a queued PR that got ejected is never held again. Throws when it cannot be read.
+ * Decided from the returned NODES: on this connection `totalCount` counts every timeline item and ignores `itemTypes`.
+ */
 export function readWasQueued(repo, prNumber, ghFn) {
   const [owner, name] = repo.split('/');
-  const query = 'query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){timelineItems(itemTypes:[ADDED_TO_MERGE_QUEUE_EVENT],first:1){totalCount}}}}';
-  const n = JSON.parse(ghFn(['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${prNumber}`]))?.data?.repository?.pullRequest?.timelineItems?.totalCount;
-  if (!Number.isInteger(n)) throw new Error('the merge-queue history was not returned');
-  return n > 0;
+  const query = 'query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){timelineItems(itemTypes:[ADDED_TO_MERGE_QUEUE_EVENT],first:1){nodes{__typename}}}}}';
+  const nodes = JSON.parse(ghFn(['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${prNumber}`]))?.data?.repository?.pullRequest?.timelineItems?.nodes;
+  if (!Array.isArray(nodes) || nodes.some((x) => x?.__typename !== 'AddedToMergeQueueEvent')) throw new Error('the merge-queue history was not returned');
+  return nodes.length > 0;
 }
 
 /**

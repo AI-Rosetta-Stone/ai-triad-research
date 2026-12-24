@@ -25,7 +25,7 @@ function world({ lines = 5, changedFiles = 1, wasQueued = 0, prOver = {} } = {})
     if (joined.includes('.changed_files')) return `${changedFiles}\n`;
     if (joined.includes('/files?per_page=100')) return joined.includes('.additions') ? `["a.mjs",${lines},0]\n` : '["a.mjs",""]';
     if (joined.includes('check-runs') && joined.includes('tier-check')) return JSON.stringify({ check_runs: [] });
-    if (joined.includes('ADDED_TO_MERGE_QUEUE_EVENT')) return JSON.stringify({ data: { repository: { pullRequest: { timelineItems: { totalCount: wasQueued } } } } });
+    if (joined.includes('ADDED_TO_MERGE_QUEUE_EVENT')) return JSON.stringify({ data: { repository: { pullRequest: { timelineItems: { totalCount: 24 + wasQueued, nodes: wasQueued ? [{ __typename: 'AddedToMergeQueueEvent' }] : [] } } } } });
     if (joined.startsWith('api graphql') && joined.includes('mergeQueueEntry')) {
       return JSON.stringify({ data: { repository: { pullRequest: {
         state: 'OPEN', mergedAt: null, mergeCommit: null, isInMergeQueue: armed, mergeQueueEntry: armed ? { position: 1, state: 'QUEUED' } : null,
@@ -52,6 +52,7 @@ async function enqueue(w) {
   } finally { warn.mock.restore(); }
 }
 
+// The world's queue history always reports a positive totalCount, as GitHub does for a PR that was never queued: only the nodes may decide.
 test('a waiting train is refused with small_single_ticket_train and nothing is written', async () => {
   const w = world();
   await assert.rejects(() => enqueue(w), (e) => {
