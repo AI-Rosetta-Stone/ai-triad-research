@@ -156,5 +156,9 @@
 .harvest-chosen {
   margin-right: auto;
   font-size: var(--text-sm);
-  color: var(--text-muted);
+  color: var(--text-secondary);
+}
+
+.harvest-dialog .dialog-actions {
+  flex-wrap: wrap;
 }

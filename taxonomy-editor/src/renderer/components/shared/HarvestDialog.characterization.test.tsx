@@ -93,7 +93,9 @@ function extract(o: { conflicts?: unknown[]; steelmans?: unknown[]; verdicts?: u
   h.ext.concepts.mockReturnValue(o.concepts ?? []);
 }
 const mount = (props: Record<string, unknown> = {}) => renderWithTopic(<HarvestDialog onClose={onClose} {...props} />);
-const selectAll = () => screen.queryAllByRole('button', { name: /^Select all in / }).forEach(b => fireEvent.click(b));
+const selectAll = () => screen.queryAllByRole('button', { name: /^Select all in this group/ }).forEach(b => fireEvent.click(b));
+/** Ticks every row: the two groups Apply never saves have no Select all. */
+const tickRows = () => (screen.queryAllByRole('checkbox') as HTMLInputElement[]).forEach(b => { if (!b.checked) fireEvent.click(b); });
 /** Everything opens unticked (t/3152). This chooses it all, except the items a test marks `checked: false`. */
 const mountDebate = (o: Parameters<typeof extract>[0] = {}, debate: Record<string, unknown> = {}) => {
   setDebate(debate); extract(o);
@@ -105,7 +107,7 @@ const mountDebate = (o: Parameters<typeof extract>[0] = {}, debate: Record<strin
   return view;
 };
 const headings = () => screen.getAllByRole('heading', { level: 3 }).map(e => e.textContent);
-const applyBtn = () => screen.getByRole('button', { name: /^(Apply \d+ items|Applying\.\.\.)$/ });
+const applyBtn = () => screen.getByRole('button', { name: /^(Apply \d+ items?|Applying\.\.\.)$/ });
 
 describe('HarvestDialog characterization (t/1587)', () => {
   beforeEach(() => {
@@ -257,10 +259,19 @@ describe('HarvestDialog characterization (t/1587)', () => {
 
       it('Select all chooses one group only, and the count follows', () => {
         open({ conflicts: [conflict('c1'), conflict('c2')], verdicts: [verdict('v1')] });
-        fireEvent.click(screen.getByRole('button', { name: 'Select all in Conflicts' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Select all in this group: Conflicts' }));
         expect(boxes().map(b => b.checked)).toEqual([true, true, false]);
         expect(screen.getByRole('status')).toHaveTextContent('2 of 3 chosen');
-        expect(screen.getByRole('button', { name: 'Select all in Conflicts' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Select all in this group: Conflicts' })).toBeDisabled();
+      });
+
+      it('offers no Select all on the two groups Apply never saves, and says "1 item"', () => {
+        setDebate({ transcript: [{ type: 'concluding', metadata: { synthesis: { taxonomy_proposals: [{ label: 'P' }] } } }] });
+        extract({ verdicts: [verdict('v1')] });
+        mount();
+        expect(screen.queryByRole('button', { name: 'Select all in this group: New Node Proposals' })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Select all in this group: Preference Verdicts' }));
+        expect(applyBtn()).toHaveTextContent(/^Apply 1 item$/);
       });
 
       it('shift-click gives the rows back to the last one clicked the same state', () => {
@@ -288,6 +299,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
         withHistory('skp-empty', []);
         withHistory('skp-nonarray', 'oops');
         mountDebate();
+        tickRows();
         expect(headings()).toEqual(['Concession-Driven Updates (3/3)']);
         const html = document.body.textContent!;
         expect(html).toContain('Label skp-q');
@@ -311,6 +323,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
         const long = 'x'.repeat(200);
         (h.tax.accelerationist as { nodes: unknown[] }).nodes.push(node('acc-c', 'Acc concession', { description: long, concession_history: [hist('full', 'd1', 'belief', { text: long }), hist('full', 'd2'), hist('full', 'd2')] }));
         mountDebate();
+        tickRows();
         expect(screen.getByText(/across 2 debates/)).toBeInTheDocument();
         const nodeDesc = document.querySelector('.harvest-concession-node')!.textContent!;
         expect(nodeDesc).toContain('x'.repeat(150) + '...');
@@ -340,6 +353,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
             { node_id: 'sit-1' }, { node_id: 'ghost-node' },
           ],
         })] });
+        tickRows();
         expect(headings()).toEqual(['New Node Proposals (2/2)', 'Node Modifications (3/3)']);
         expect(screen.getByText('Prop A')).toBeInTheDocument();
         expect(screen.getByText('(untitled)')).toBeInTheDocument();
@@ -777,6 +791,7 @@ describe('HarvestDialog characterization (t/1587)', () => {
       const hist = (type: string, debate: string) => ({ concession_type: type, debate_id: debate, bdi_impact: 'belief', text: `t-${type}`, speaker: 'sp', conceded_to: 'ct' });
       (h.tax.skeptic as { nodes: unknown[] }).nodes.push(node('skp-q', 'Label skp-q', { concession_history: [hist('full', 'd1'), hist('full', 'd2'), hist('full', 'd3')] }));
       mountDebate();
+        tickRows();
       const row = () => document.querySelector('.harvest-section .harvest-item') as HTMLElement;
       expect(row().className).toBe('harvest-item harvest-item-checked');
       fireEvent.click(screen.getAllByRole('checkbox')[0]);

@@ -446,7 +446,7 @@ function ProposalSection({ proposals, setProposals }: ProposalSectionProps) {
   if (proposals.length === 0) return null;
   return (
     <div className="harvest-section">
-      <HarvestGroupHeading title="New Node Proposals" items={proposals} setItems={setProposals} />
+      <HarvestGroupHeading title="New Node Proposals" items={proposals} setItems={setProposals} selectAll={false} />
       {proposals.map((item, i) => (
         <div key={item.id} className={`harvest-item ${item.checked ? 'harvest-item-checked' : ''}`}>
           <label className="harvest-item-header">
@@ -520,7 +520,7 @@ function ConcessionSection({ concessionUpdates, setConcessionUpdates }: Concessi
   if (concessionUpdates.length === 0) return null;
   return (
     <div className="harvest-section">
-      <HarvestGroupHeading title="Concession-Driven Updates" items={concessionUpdates} setItems={setConcessionUpdates} />
+      <HarvestGroupHeading title="Concession-Driven Updates" items={concessionUpdates} setItems={setConcessionUpdates} selectAll={false} />
       {concessionUpdates.map((item, i) => (
         <div key={item.id} className={`harvest-item ${item.checked ? 'harvest-item-checked' : ''}`}>
           <label className="harvest-item-header">

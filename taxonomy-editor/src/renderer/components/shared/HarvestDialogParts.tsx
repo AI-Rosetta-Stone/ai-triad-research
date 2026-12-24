@@ -75,7 +75,7 @@ export function HarvestActions({ needsGeneration, generating, applying, checkedC
         onClick={onApply}
         disabled={checkedCount === 0 || applying || needsGeneration}
       >
-        {applying ? 'Applying...' : `Apply ${checkedCount} items`}
+        {applying ? 'Applying...' : `Apply ${checkedCount} ${checkedCount === 1 ? 'item' : 'items'}`}
       </button>
     </div>
   );
@@ -96,20 +96,24 @@ export function useRangeToggle<T extends Tickable>(setItems: SetItems<T>) {
   };
 }
 
-export function HarvestGroupHeading<T extends Tickable>({ title, items, setItems }: { title: string; items: T[]; setItems: SetItems<T> }) {
+export function HarvestGroupHeading<T extends Tickable>({ title, items, setItems, selectAll = true }: {
+  title: string; items: T[]; setItems: SetItems<T>; selectAll?: boolean;   // false where Apply saves nothing for the group
+}) {
   const chosen = items.filter(i => i.checked).length;
   return (
     <div className="harvest-group-heading">
       <h3>{title} ({chosen}/{items.length})</h3>
-      <button
-        type="button"
-        className="btn btn-sm"
-        aria-label={`Select all in ${title}`}
-        disabled={chosen === items.length}
-        onClick={() => setItems(prev => prev.map(item => ({ ...item, checked: true })))}
-      >
-        Select all in this group
-      </button>
+      {selectAll && (
+        <button
+          type="button"
+          className="btn btn-sm"
+          aria-label={`Select all in this group: ${title}`}
+          disabled={chosen === items.length}
+          onClick={() => setItems(prev => prev.map(item => ({ ...item, checked: true })))}
+        >
+          Select all in this group
+        </button>
+      )}
     </div>
   );
 }
