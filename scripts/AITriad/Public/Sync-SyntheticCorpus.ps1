@@ -44,7 +44,8 @@ function Sync-SyntheticCorpus {
     $TaxDir = Get-TaxonomyDir
     if (-not $CorpusPath) { $CorpusPath = Join-Path $TaxDir 'synthetic' }
 
-    $CampArgs = @(Get-SyntheticCorpusArgument -Command 'get-hashes' -Manifest (Get-AITriadTopicContext).Manifest)
+    $Manifest = (Get-AITriadTopicContext).Manifest
+    $CampArgs = @(Get-SyntheticCorpusArgument -Command 'get-hashes' -Manifest $Manifest)
     if (Get-Command python -ErrorAction SilentlyContinue) { $PythonCmd = 'python' } else { $PythonCmd = 'python3' }
 
     Write-Host "`nSynthetic Corpus Health Check" -ForegroundColor Cyan
@@ -80,7 +81,8 @@ function Sync-SyntheticCorpus {
 
     $CorpusNodeIds = [System.Collections.Generic.HashSet[string]]::new()
 
-    foreach ($P in @('acc', 'saf', 'skp')) {
+    # The same manifest the hashes came from: a camp the loop skipped would be reported in sync (t/2766).
+    foreach ($P in @($Manifest['camps'] | ForEach-Object { $_['prefix'] })) {
         $FilePath = Join-Path $CorpusPath "corpus_$P.json"
         if (-not (Test-Path $FilePath)) {
             foreach ($Key in $CurrentHashes.Keys) {

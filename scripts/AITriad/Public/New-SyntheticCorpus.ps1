@@ -151,7 +151,7 @@ function New-SyntheticCorpus {
             -Goal    'Generate synthetic corpus' `
             -Problem "generate_corpus.py get-prompts failed (exit $LASTEXITCODE)" `
             -Location 'New-SyntheticCorpus' `
-            -NextSteps "Check that scripts/_archetype_templates.py exists and that the taxonomy dir holds the three POV files`n$StdErr")
+            -NextSteps "Check that scripts/_archetype_templates.py exists and that the taxonomy dir holds the topic's camp files`n$StdErr")
     }
 
     $PromptData = $StdOut | ConvertFrom-Json

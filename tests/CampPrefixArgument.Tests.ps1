@@ -48,6 +48,24 @@ Describe 'Get-SyntheticCorpusArgument (t/2766)' {
     }
 }
 
+Describe 'Sync-SyntheticCorpus camps (t/2766)' {
+    BeforeAll {
+        $script:OldDataRoot = $env:AI_TRIAD_DATA_ROOT
+        $env:AI_TRIAD_DATA_ROOT = $script:Pack
+    }
+    AfterAll { $env:AI_TRIAD_DATA_ROOT = $script:OldDataRoot }
+
+    It 'reports a fixture topic''s nodes as missing when it has no corpus files' {
+        # python is mocked: the hashes are generate_corpus.py's (tested in scripts/test_generate_corpus.py); this is what the command does with them.
+        Mock -ModuleName AITriad python { $global:LASTEXITCODE = 0; '{"bld-beliefs-001":"a","stw-beliefs-001":"b","wit-beliefs-001":"c"}' }
+        $Empty = (New-Item -ItemType Directory (Join-Path $TestDrive 'no-corpus')).FullName
+        $Report = Sync-SyntheticCorpus -CorpusPath $Empty 6>$null
+        $Report.Missing | Should -Be 3
+        $Report.Healthy | Should -Be 0
+        Should -Invoke -ModuleName AITriad python -Times 1 -ParameterFilter { "$args" -match '--camp-file builder=' }
+    }
+}
+
 Describe 'Get-CampPrefixArgument (t/2766)' {
     It 'passes the topic''s camps and situations prefix, in manifest order' {
         $Out = InModuleScope AITriad -Parameters @{ P = $script:Pack } {
