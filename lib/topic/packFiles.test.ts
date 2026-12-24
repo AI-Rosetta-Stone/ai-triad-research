@@ -123,3 +123,30 @@ describe('the pack folder itself', () => {
     expect(files.listPackDirSync(alias, 'taxonomy')).toEqual(['a.json']);
   });
 });
+
+describe.each(WRITERS)('a host\'s rename (%s)', (name) => {
+  const writeWith = (p: string, rename: (from: string, to: string) => void) =>
+    name === 'sync' ? files.writePackFileSync(pack, p, 'by host', rename) : files.writePackFile(pack, p, 'by host', rename);
+
+  it('moves the temporary file onto the target', async () => {
+    const seen: string[][] = [];
+    await writeWith(`host-${name}.json`, (from, to) => { seen.push([from, to]); fs.renameSync(from, to); });
+    expect(seen).toHaveLength(1);
+    expect(path.basename(seen[0][1])).toBe(`host-${name}.json`);
+    expect(fs.readFileSync(path.join(pack, `host-${name}.json`), 'utf8')).toBe('by host');
+  });
+  it('leaves no temporary file when it throws', async () => {
+    await expect(async () => writeWith(`held-${name}.json`, () => { throw new Error('held'); })).rejects.toThrow('held');
+    expect(fs.readdirSync(pack).filter((f) => f.startsWith(`held-${name}`))).toEqual([]);
+  });
+  it('is not called for a refused path', async () => {
+    let called = false;
+    expect(await codeOf(() => writeWith('escape/x.json', () => { called = true; }))).toBe(files.PACK_PATH_ESCAPES);
+    expect(called).toBe(false);
+  });
+});
+
+it('refuses an asynchronous rename in the synchronous writer', () => {
+  expect(() => files.writePackFileSync(pack, 'async-rename.json', 'x', async () => {})).toThrow(/asynchronous rename/);
+  expect(fs.readdirSync(pack).filter((f) => f.startsWith('async-rename'))).toEqual([]);
+});
