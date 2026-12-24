@@ -25,7 +25,7 @@
 // per branch (`git push origin <sha>:refs/heads/<name>`), and stops (deleting nothing more) if the fresh PR read fails. A failed delete
 // is a WARN line; the rest continue.
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 
 export const PROTECTED_PREFIXES = Object.freeze(['backup/', 'tags/', 'incident/', 'gh-readonly-queue/']);
 export const PROTECTED_EXACT = Object.freeze(['main']);
@@ -87,34 +87,78 @@ export function mergeStateOf({ isAncestor, cherryLines }) {
  * PURE. The report from already-read facts. `branches`: [{ name, sha, date, state?, unmerged? }] for the unprotected ones is
  * not needed here: pass every branch with its mergeState filled in by the caller for those it computed.
  */
-export function buildReport({ branches, open, merge, onLine = () => {}, stop = () => false }) {
+export function buildReport({ branches, open, merge }) {
   const lines = [];
   const counts = { withoutPr: 0, ancestor: 0, patchEquivalent: 0, unmerged: 0, protected: 0 };
-  let judgedLast = null;
-  let partial = false;
   for (const b of branches) {
     if (protectedReason(b.name, open)) { counts.protected++; continue; }
-    if (stop()) { partial = true; break; }
     const m = merge(b);
-    judgedLast = b.name;
-    counts.withoutPr++;
-    if (m.state === 'ancestor') counts.ancestor++;
-    else if (m.state === 'patch-equivalent') counts.patchEquivalent++;
-    else counts.unmerged++;
-    const detail = m.state === 'unmerged' ? `unmerged: ${m.unmerged} commit${m.unmerged === 1 ? '' : 's'}` : m.state;
-    const line = `remote-branch: ${detail} ${b.name} tip=${b.sha.slice(0, 9)} pushed=${b.date.slice(0, 10)} ticket=${ticketOf(b.name) ?? 'none'}`;
-    lines.push(line);
-    onLine(line);
+    countState(counts, m);
+    lines.push(branchLine(b, m));
   }
-  const summary = `remote branches: ${counts.withoutPr} without a PR; ${counts.ancestor} ancestor, ${counts.patchEquivalent} patch-equivalent, ${counts.unmerged} unmerged; ${counts.protected} protected (report only, nothing deleted)`;
-  return { lines, summary, counts, partial, judgedLast };
+  return { lines, summary: summaryOf(counts), counts };
 }
 
-function git(args) {
-  return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+function countState(counts, m) {
+  counts.withoutPr++;
+  if (m.state === 'ancestor') counts.ancestor++;
+  else if (m.state === 'patch-equivalent') counts.patchEquivalent++;
+  else counts.unmerged++;
 }
-function gh(args) {
-  return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+function branchLine(b, m) {
+  const detail = m.state === 'unmerged' ? `unmerged: ${m.unmerged} commit${m.unmerged === 1 ? '' : 's'}` : m.state;
+  return `remote-branch: ${detail} ${b.name} tip=${b.sha.slice(0, 9)} pushed=${b.date.slice(0, 10)} ticket=${ticketOf(b.name) ?? 'none'}`;
+}
+function summaryOf(counts) {
+  return `remote branches: ${counts.withoutPr} without a PR; ${counts.ancestor} ancestor, ${counts.patchEquivalent} patch-equivalent, ${counts.unmerged} unmerged; ${counts.protected} protected (report only, nothing deleted)`;
+}
+
+/** Ends a command and everything it started: a git or gh that outlives its limit must not outlive the run. */
+function killTree(child) {
+  try {
+    if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', timeout: 5000, windowsHide: true });
+    else process.kill(-child.pid, 'SIGKILL');
+  } catch (err) {
+    console.warn(`WARN remote-branch-report: could not kill the process tree of pid ${child.pid} (${String(err?.message ?? err).split('\n')[0]}); killing the process itself.`);
+  }
+  child.kill('SIGKILL');
+}
+
+/**
+ * t/2986: runs a command without blocking, with a time limit. Resolves its stdout; rejects with `status` on a non-zero exit, or with
+ * `timedOut` after killing the whole process tree. It does not wait for the pipes of a timed-out command: a surviving child could hold them.
+ */
+export function runCommand(file, args, { timeoutMs = null } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(file, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
+    let out = '';
+    let errText = '';
+    let timer = null;
+    let settled = false;
+    const settle = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(value);
+    };
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { errText += d; });
+    child.on('error', (err) => settle(reject, err));
+    child.on('close', (status) => {
+      if (status === 0) settle(resolve, out);
+      else settle(reject, Object.assign(new Error(`${file} ${args[0]} exited ${status}: ${errText.trim().split('\n')[0]}`), { status }));
+    });
+    if (timeoutMs !== null) {
+      timer = setTimeout(() => {
+        killTree(child);
+        child.stdout.destroy();
+        child.stderr.destroy();
+        settle(reject, Object.assign(new Error(`${file} ${args[0]} timed out after ${Math.round(timeoutMs / 1000)} s and was killed`), { timedOut: true }));
+      }, timeoutMs);
+    }
+  });
 }
 
 /** `owner/repo` from origin's URL. */
@@ -123,32 +167,51 @@ export function repoSlugOf(url) {
   return m ? m[1] : null;
 }
 
+/** How long one branch's git call may take in a bounded run, so one bad branch cannot use the whole budget on every run. */
+export const BRANCH_CALL_MS = 60_000;
+
 /**
- * Reads origin's branches and the open PRs and returns { evaluated, lines, summary, counts, reason }. Never throws. Report only.
+ * Reads origin's branches and the open PRs and returns { evaluated, lines, summary, counts, reason }. Never throws. Report only unless `deleteMerged`.
  * `fetch`: false skips the fetch (tests that built the remote-tracking refs themselves).
- * t/2986: the pass costs one `git cherry` per branch and outgrew the scheduled stage. `deadline` (ms since the epoch, or null) stops it between branches;
- * each line goes to `onLine` as it is judged; a partial report returns `cursor`, and `resumeAfter` starts the next one after it (by name, wrapping).
+ * t/2986: the pass costs one `git cherry` per branch and outgrew the scheduled stage. With a `deadline` (ms since the epoch) every git and gh
+ * call is limited to the time left and nothing starts after it. Each line goes to `onLine` as it is judged; a partial report returns `cursor`,
+ * and `resumeAfter` starts the next one after it (by name, wrapping).
  */
-export function remoteBranchPass({ gitFn = git, ghFn = gh, repoSlug, fetch = true, deleteMerged = false, now = new Date(), deadline = null, resumeAfter = null, onLine = () => {}, clock = Date.now } = {}) {
+export async function remoteBranchPass({ gitFn = (args, o) => runCommand('git', args, o), ghFn = (args, o) => runCommand('gh', args, o), repoSlug, fetch = true, deleteMerged = false, now = new Date(), deadline = null, resumeAfter = null, onLine = () => {}, clock = Date.now, branchCallMs = BRANCH_CALL_MS } = {}) {
   const fail = (reason) => ({ evaluated: false, lines: [], summary: `remote branches: could not evaluate (${reason}); nothing listed as merged`, counts: null, reason });
+  const expired = () => deadline !== null && clock() >= deadline;
+  if (expired()) return { ...fail('no time left'), partial: true, cursor: resumeAfter, summary: 'remote branches: partial: no time left to start the report' };
+  // Every external call goes through here: limited to the time left (and to `cap`), refused once the deadline has passed.
+  const bounded = async (fn, args, cap = null) => {
+    if (deadline === null) return fn(args, {});
+    const left = deadline - clock();
+    if (left <= 0) throw Object.assign(new Error('no time left'), { timedOut: true, byDeadline: true });
+    const timeoutMs = cap === null ? left : Math.min(cap, left);
+    try { return await fn(args, { timeoutMs }); } catch (err) {
+      if (err?.timedOut) err.byDeadline = timeoutMs >= left;
+      throw err;
+    }
+  };
+  const run = (args, cap) => bounded(gitFn, args, cap);
+  const firstLine = (err) => String(err?.message ?? err).split('\n')[0].slice(0, 120);
   let slug = repoSlug;
   try {
-    if (!slug) slug = repoSlugOf(gitFn(['remote', 'get-url', 'origin']));
+    if (!slug) slug = repoSlugOf(await run(['remote', 'get-url', 'origin']));
     if (!slug) return fail('origin is not a GitHub repository');
-    if (fetch) gitFn(['fetch', '--prune', '--quiet', 'origin']);
-    gitFn(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main']);
+    if (fetch) await run(['fetch', '--prune', '--quiet', 'origin']);
+    await run(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main']);
   } catch (err) {
-    return fail(`git: ${String(err?.message ?? err).split('\n')[0].slice(0, 120)}`);
+    return fail(`git: ${firstLine(err)}`);
   }
   let branches;
   try {
-    branches = parseRemoteBranches(gitFn(['for-each-ref', '--format=%(refname)%09%(objectname)%09%(committerdate:iso-strict)', 'refs/remotes/origin']));
+    branches = parseRemoteBranches(await run(['for-each-ref', '--format=%(refname)%09%(objectname)%09%(committerdate:iso-strict)', 'refs/remotes/origin']));
   } catch (err) {
-    return fail(`branch list: ${String(err?.message ?? err).slice(0, 120)}`);
+    return fail(`branch list: ${firstLine(err)}`);
   }
-  const readOpen = () => {
+  const readOpen = async () => {
     const set = new Set();
-    const out = ghFn(['api', '--paginate', `repos/${slug}/pulls?state=open&per_page=100`, '--jq', '.[] | [.head.ref, (.head.repo.full_name // "")] | @json']);
+    const out = await bounded(ghFn, ['api', '--paginate', `repos/${slug}/pulls?state=open&per_page=100`, '--jq', '.[] | [.head.ref, (.head.repo.full_name // "")] | @json']);
     for (const l of out.split(/\r?\n/).filter((x) => x.trim())) {
       const [ref, full] = JSON.parse(l);
       if (typeof ref !== 'string' || !ref) throw new Error('a PR without a head ref');
@@ -157,14 +220,14 @@ export function remoteBranchPass({ gitFn = git, ghFn = gh, repoSlug, fetch = tru
     return set;
   };
   let open;
-  try { open = readOpen(); } catch (err) {
-    return fail(`open PR list: ${String(err?.message ?? err).split('\n')[0].slice(0, 120)}`);
+  try { open = await readOpen(); } catch (err) {
+    return fail(`open PR list: ${firstLine(err)}`);
   }
   const judged = [];
-  const merge = (b) => {
+  const judge = async (b) => {
     let isAncestor = false;
-    try { gitFn(['merge-base', '--is-ancestor', b.sha, 'refs/remotes/origin/main']); isAncestor = true; } catch (e) { if (e?.status !== 1) throw e; }
-    const cherryLines = isAncestor ? [] : gitFn(['cherry', 'refs/remotes/origin/main', b.sha]).split(/\r?\n/).filter(Boolean);
+    try { await run(['merge-base', '--is-ancestor', b.sha, 'refs/remotes/origin/main'], branchCallMs); isAncestor = true; } catch (e) { if (e?.status !== 1) throw e; }
+    const cherryLines = isAncestor ? [] : (await run(['cherry', 'refs/remotes/origin/main', b.sha], branchCallMs)).split(/\r?\n/).filter(Boolean);
     const m = mergeStateOf({ isAncestor, cherryLines });
     judged.push({ name: b.name, sha: b.sha, date: b.date, state: m.state });
     return m;
@@ -172,39 +235,54 @@ export function remoteBranchPass({ gitFn = git, ghFn = gh, repoSlug, fetch = tru
   // for-each-ref lists by name, so "after the cursor, then the rest" covers every branch over successive partial runs.
   const ordered = resumeAfter ? [...branches.filter((b) => b.name > resumeAfter), ...branches.filter((b) => b.name <= resumeAfter)] : branches;
   const total = branches.filter((b) => !protectedReason(b.name, open)).length;
-  let report;
-  try {
-    report = buildReport({ branches: ordered, open, merge, onLine, stop: () => deadline !== null && clock() >= deadline });
-  } catch (err) {
-    return fail(`merge state: ${String(err?.message ?? err).split('\n')[0].slice(0, 120)}`);
+  const counts = { withoutPr: 0, ancestor: 0, patchEquivalent: 0, unmerged: 0, protected: 0 };
+  const lines = [];
+  const emit = (line) => { lines.push(line); onLine(line); };
+  let partial = false;
+  let judgedLast = null;
+  for (const b of ordered) {
+    if (protectedReason(b.name, open)) { counts.protected++; continue; }
+    if (expired()) { partial = true; break; }
+    let m;
+    try { m = await judge(b); } catch (err) {
+      if (err?.timedOut && err.byDeadline) { partial = true; break; }
+      if (!err?.timedOut) return fail(`merge state: ${firstLine(err)}`);
+      // One branch over its own limit: said, not listed as anything, and passed so the next run does not stall on it.
+      judgedLast = b.name;
+      emit(`WARN remote-branch: not judged, git timed out: ${b.name} tip=${b.sha.slice(0, 9)}`);
+      continue;
+    }
+    countState(counts, m);
+    judgedLast = b.name;
+    emit(branchLine(b, m));
   }
   const candidates = deletionCandidates(judged, { now });
-  const lines = [...report.lines];
+  for (const c of candidates) lines.push(`remote-branch-delete-candidate: ${c.name} sha=${c.sha} pushed=${c.date.slice(0, 10)} state=${c.state}`);
   let deleted = 0;
   let deleteNote = deleteMerged ? '' : ' (report only, nothing deleted)';
-  for (const c of candidates) lines.push(`remote-branch-delete-candidate: ${c.name} sha=${c.sha} pushed=${c.date.slice(0, 10)} state=${c.state}`);
-  if (report.partial && deleteMerged) deleteNote = ' (partial report, nothing deleted)';
-  if (deleteMerged && !report.partial && candidates.length) {
+  if (partial && deleteMerged) deleteNote = ' (partial report, nothing deleted)';
+  if (deleteMerged && !partial && candidates.length) {
     let fresh = null;
-    try { fresh = readOpen(); } catch (err) {
-      lines.push(`WARN remote-branch: not deleting anything, the fresh open-PR read failed (${String(err?.message ?? err).split('\n')[0].slice(0, 100)})`);
+    try { fresh = await readOpen(); } catch (err) {
+      lines.push(`WARN remote-branch: not deleting anything, the fresh open-PR read failed (${firstLine(err).slice(0, 100)})`);
     }
     if (fresh) {
       for (const c of candidates) {
         if (fresh.has(c.name)) { lines.push(`remote-branch: kept ${c.name}: a PR was opened since the first read`); continue; }
         try {
-          gitFn(['push', '--quiet', `--force-with-lease=refs/heads/${c.name}:${c.sha}`, 'origin', `:refs/heads/${c.name}`]);
+          await run(['push', '--quiet', `--force-with-lease=refs/heads/${c.name}:${c.sha}`, 'origin', `:refs/heads/${c.name}`]);
           deleted++;
           lines.push(`remote-branch: DELETED ${c.name} sha=${c.sha} (restore: git push origin ${c.sha}:refs/heads/${c.name})`);
         } catch (err) {
-          lines.push(`WARN remote-branch: could not delete ${c.name} sha=${c.sha}: ${String(err?.message ?? err).split('\n')[0].slice(0, 120)}`);
+          lines.push(`WARN remote-branch: could not delete ${c.name} sha=${c.sha}: ${firstLine(err)}`);
         }
       }
     }
     deleteNote = `; ${deleted} deleted`;
   }
-  const cursor = report.partial ? (report.judgedLast ?? resumeAfter) : null;
-  const summary = report.summary.replace(' (report only, nothing deleted)', '') + `; ${candidates.length} delete candidate${candidates.length === 1 ? '' : 's'}${deleteNote}`;
-  const partialNote = report.partial ? `partial: ${report.counts.withoutPr} of ${total} judged this run, the next run starts after ${cursor ?? 'the beginning'}; ` : '';
-  return { evaluated: true, ...report, cursor, lines, summary: summary.replace('remote branches: ', `remote branches: ${partialNote}`), counts: { ...report.counts, candidates: candidates.length, deleted } };
+  const cursor = partial ? (judgedLast ?? resumeAfter) : null;
+  const note = partial ? `partial: ${counts.withoutPr} of ${total} judged this run, the next run starts after ${cursor ?? 'the beginning'}; ` : '';
+  const summary = summaryOf(counts).replace(' (report only, nothing deleted)', '').replace('remote branches: ', `remote branches: ${note}`)
+    + `; ${candidates.length} delete candidate${candidates.length === 1 ? '' : 's'}${deleteNote}`;
+  return { evaluated: true, lines, summary, counts: { ...counts, candidates: candidates.length, deleted }, partial, cursor };
 }

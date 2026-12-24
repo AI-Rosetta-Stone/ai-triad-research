@@ -275,14 +275,17 @@ export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git
   if (remotePass) {
     const cursorPath = logPath ? path.join(path.dirname(logPath), REMOTE_CURSOR_FILE) : null;
     const written = new Set();
+    // A line the log did not take is printed instead (the wrapper captures stdout), and the cursor then stays where it was.
+    const keep = (l) => { written.add(l); record(l); if (!logPath) console.log(l); };
     try {
-      remote = remotePass({ deadline, resumeAfter: readCursor(cursorPath), onLine: (l) => { written.add(l); record(l); } });
+      remote = await remotePass({ deadline, resumeAfter: readCursor(cursorPath), onLine: keep });
     } catch (err) {
       remote = { evaluated: false, lines: [], summary: `remote branches: could not evaluate (${String(err?.message ?? err).split('\n')[0].slice(0, 120)}); nothing listed as merged`, counts: null };
     }
-    for (const l of remote.lines) if (!written.has(l)) record(l);
+    for (const l of remote.lines) if (!written.has(l)) keep(l);
     record(remote.summary);
-    if (remote.evaluated) writeCursor(cursorPath, remote.cursor ?? null);
+    if (remote.evaluated && logPath) writeCursor(cursorPath, remote.cursor ?? null);
+    else if (remote.evaluated) console.warn('WARN run-worktree-sweep: the log did not take every line, so the remote-branch cursor was not advanced; the next run repeats this stretch.');
     console.log(`run-worktree-sweep: ${remote.summary}`);
   }
 

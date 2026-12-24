@@ -51,7 +51,7 @@ function fixture() {
 
 const ghOk = (prs) => () => prs.map((p) => JSON.stringify(p)).join('\n');
 
-test('t/718 pure: protected names and prefixes are never considered; an open PR protects its branch', () => {
+test('t/718 pure: protected names and prefixes are never considered; an open PR protects its branch', async () => {
   const open = new Set(['feat/t1-x']);
   assert.equal(protectedReason('main', open), 'main');
   for (const n of ['backup/old', 'tags/incident/t579', 'incident/t5-x', 'gh-readonly-queue/main/pr-5-abc']) assert.ok(protectedReason(n, open), n);
@@ -60,7 +60,7 @@ test('t/718 pure: protected names and prefixes are never considered; an open PR 
   assert.equal(protectedReason('backups/x', open), null, 'a lookalike prefix is not protected');
 });
 
-test('t/718 pure: branch-line parsing, ticket ids, repo slug and merge states', () => {
+test('t/718 pure: branch-line parsing, ticket ids, repo slug and merge states', async () => {
   const sha = 'a'.repeat(40);
   assert.deepEqual(parseRemoteBranches(`refs/remotes/origin/HEAD\t${sha}\t2026-11-26T00:00:00+00:00\nrefs/remotes/origin/feat/t731-x\t${sha}\t2026-11-26T00:00:00+00:00\n`), [{ name: 'feat/t731-x', sha, date: '2026-11-26T00:00:00+00:00' }]);
   assert.throws(() => parseRemoteBranches('garbage line'), /unreadable branch line/);
@@ -78,7 +78,7 @@ test('t/718 pure: branch-line parsing, ticket ids, repo slug and merge states', 
   assert.deepEqual(mergeStateOf({ isAncestor: false, cherryLines: ['- abc', '+ def', '+ ghi'] }), { state: 'unmerged', unmerged: 2 });
 });
 
-test('t/718 pure: the report counts and the summary line; protected branches are counted, never listed', () => {
+test('t/718 pure: the report counts and the summary line; protected branches are counted, never listed', async () => {
   const b = (name) => ({ name, sha: 'b'.repeat(40), date: '2026-11-26T01:02:03+00:00' });
   const r = buildReport({
     branches: [b('main'), b('backup/x'), b('feat/t1-a'), b('feat/t2-b'), b('feat/t3-c'), b('feat/t4-open')],
@@ -93,7 +93,7 @@ test('t/718 pure: the report counts and the summary line; protected branches are
   assert.ok(!r.lines.concat(r.summary).some((l) => /^WARN/.test(l)), 'no WARN line: the wrapper must not ping daily');
 });
 
-test('t/718 real git: one branch of each kind, the protected prefixes, and a branch with an open PR', () => {
+test('t/718 real git: one branch of each kind, the protected prefixes, and a branch with an open PR', async () => {
   const fx = fixture();
   try {
     // ancestor: merged by fast-forward
@@ -108,7 +108,7 @@ test('t/718 real git: one branch of each kind, the protected prefixes, and a bra
     // protected prefixes and an open-PR branch, all unmerged
     for (const n of ['backup/t13', 'tags/incident/t14', 'incident/t15-x', 'gh-readonly-queue/main/pr-9-abc', 'feat/t16-open']) fx.commitOn(n, `${n.replace(/\//g, '_')}.txt`, `${n}\n`);
     fx.g(['checkout', '-q', 'main']);
-    const r = remoteBranchPass({ gitFn: fx.g, ghFn: ghOk([{ ref: 'x' }].map(() => ['feat/t16-open', SLUG])), repoSlug: SLUG });
+    const r = await remoteBranchPass({ gitFn: fx.g, ghFn: ghOk([{ ref: 'x' }].map(() => ['feat/t16-open', SLUG])), repoSlug: SLUG });
     assert.equal(r.evaluated, true, r.summary);
     assert.equal(r.summary, 'remote branches: 3 without a PR; 1 ancestor, 1 patch-equivalent, 1 unmerged; 6 protected; 0 delete candidates (report only, nothing deleted)');
     const text = r.lines.join('\n');
@@ -122,55 +122,55 @@ test('t/718 real git: one branch of each kind, the protected prefixes, and a bra
   } finally { fx.cleanup(); }
 });
 
-test('t/718 real git: a fork PR of the same branch name does not hide this repository\'s branch', () => {
+test('t/718 real git: a fork PR of the same branch name does not hide this repository\'s branch', async () => {
   const fx = fixture();
   try {
     fx.commitOn('feat/t20-x', 'f20.txt', 'x\n');
     fx.g(['checkout', '-q', 'main']);
-    const r = remoteBranchPass({ gitFn: fx.g, ghFn: ghOk([['feat/t20-x', 'someone/r']]), repoSlug: SLUG });
+    const r = await remoteBranchPass({ gitFn: fx.g, ghFn: ghOk([['feat/t20-x', 'someone/r']]), repoSlug: SLUG });
     assert.equal(r.evaluated, true);
     assert.match(r.lines.join('\n'), /unmerged: 1 commit feat\/t20-x /);
   } finally { fx.cleanup(); }
 });
 
-test('t/718 fail closed: an unreadable PR list lists NOTHING as merged and says could not evaluate', () => {
+test('t/718 fail closed: an unreadable PR list lists NOTHING as merged and says could not evaluate', async () => {
   const fx = fixture();
   try {
     fx.commitOn('feat/t30-x', 'f30.txt', 'x\n');
     fx.g(['checkout', '-q', 'main']); fx.g(['merge', '-q', '--ff-only', 'feat/t30-x']); fx.g(['push', '-q', 'origin', 'main']);
-    const r = remoteBranchPass({ gitFn: fx.g, ghFn: () => { throw new Error('HTTP 403: API rate limit exceeded'); }, repoSlug: SLUG });
+    const r = await remoteBranchPass({ gitFn: fx.g, ghFn: () => { throw new Error('HTTP 403: API rate limit exceeded'); }, repoSlug: SLUG });
     assert.equal(r.evaluated, false);
     assert.deepEqual(r.lines, []);
     assert.match(r.summary, /could not evaluate \(open PR list: .*rate limit/);
     assert.doesNotMatch(r.summary, /ancestor|patch-equivalent/);
     // a PR line that does not parse is also unreadable
-    const bad = remoteBranchPass({ gitFn: fx.g, ghFn: () => 'not json', repoSlug: SLUG });
+    const bad = await remoteBranchPass({ gitFn: fx.g, ghFn: () => 'not json', repoSlug: SLUG });
     assert.equal(bad.evaluated, false);
-    const noRef = remoteBranchPass({ gitFn: fx.g, ghFn: () => JSON.stringify(['', SLUG]), repoSlug: SLUG });
+    const noRef = await remoteBranchPass({ gitFn: fx.g, ghFn: () => JSON.stringify(['', SLUG]), repoSlug: SLUG });
     assert.equal(noRef.evaluated, false);
   } finally { fx.cleanup(); }
 });
 
-test('t/718 fail closed: a failed fetch, no origin/main, an unknown repository, or a failed merge-state read each report could not evaluate', () => {
+test('t/718 fail closed: a failed fetch, no origin/main, an unknown repository, or a failed merge-state read each report could not evaluate', async () => {
   const fx = fixture();
   try {
     fx.commitOn('feat/t40-x', 'f40.txt', 'x\n');
     const failing = (match) => (args) => { if (match(args)) throw new Error(`git ${args[0]} failed`); return fx.g(args); };
-    const f1 = remoteBranchPass({ gitFn: failing((a) => a[0] === 'fetch'), ghFn: ghOk([]), repoSlug: SLUG });
+    const f1 = await remoteBranchPass({ gitFn: failing((a) => a[0] === 'fetch'), ghFn: ghOk([]), repoSlug: SLUG });
     assert.equal(f1.evaluated, false); assert.match(f1.summary, /could not evaluate \(git: git fetch failed\)/);
-    const f2 = remoteBranchPass({ gitFn: failing((a) => a[0] === 'rev-parse'), ghFn: ghOk([]), repoSlug: SLUG, fetch: false });
+    const f2 = await remoteBranchPass({ gitFn: failing((a) => a[0] === 'rev-parse'), ghFn: ghOk([]), repoSlug: SLUG, fetch: false });
     assert.equal(f2.evaluated, false);
-    const f3 = remoteBranchPass({ gitFn: (a) => (a[0] === 'remote' ? 'https://example.com/x/y' : fx.g(a)), ghFn: ghOk([]) });
+    const f3 = await remoteBranchPass({ gitFn: (a) => (a[0] === 'remote' ? 'https://example.com/x/y' : fx.g(a)), ghFn: ghOk([]) });
     assert.equal(f3.evaluated, false); assert.match(f3.summary, /not a GitHub repository/);
-    const f4 = remoteBranchPass({ gitFn: failing((a) => a[0] === 'cherry'), ghFn: ghOk([]), repoSlug: SLUG, fetch: false });
+    const f4 = await remoteBranchPass({ gitFn: failing((a) => a[0] === 'cherry'), ghFn: ghOk([]), repoSlug: SLUG, fetch: false });
     assert.equal(f4.evaluated, false); assert.match(f4.summary, /merge state/);
     assert.deepEqual(f4.lines, []);
-    const f5 = remoteBranchPass({ gitFn: failing((a) => a[0] === 'for-each-ref'), ghFn: ghOk([]), repoSlug: SLUG, fetch: false });
+    const f5 = await remoteBranchPass({ gitFn: failing((a) => a[0] === 'for-each-ref'), ghFn: ghOk([]), repoSlug: SLUG, fetch: false });
     assert.equal(f5.evaluated, false);
   } finally { fx.cleanup(); }
 });
 
-test('t/718: the pass never issues a destructive git or gh call (report only)', () => {
+test('t/718: the pass never issues a destructive git or gh call (report only)', async () => {
   const fx = fixture();
   try {
     fx.commitOn('feat/t50-x', 'f50.txt', 'x\n');
@@ -178,7 +178,7 @@ test('t/718: the pass never issues a destructive git or gh call (report only)', 
     const seen = [];
     const spyGit = (a) => { seen.push(['git', ...a].join(' ')); return fx.g(a); };
     const spyGh = (a) => { seen.push(['gh', ...a].join(' ')); return ''; };
-    remoteBranchPass({ gitFn: spyGit, ghFn: spyGh, repoSlug: SLUG });
+    await remoteBranchPass({ gitFn: spyGit, ghFn: spyGh, repoSlug: SLUG });
     assert.ok(seen.length > 3);
     for (const call of seen) {
       assert.doesNotMatch(call, /\b(push|branch -[dD]|--delete|update-ref -d|reset|checkout|clean|rm|DELETE|-X|--method)\b/, call);
@@ -192,7 +192,7 @@ test('t/718: the pass never issues a destructive git or gh call (report only)', 
 const FUTURE = new Date(Date.now() + 30 * 24 * 3600 * 1000);   // 30 days on: every fixture branch is older than 7 days
 const sha = (c) => c.repeat(40);
 
-test('t/718 pure: a candidate is merged, older than 7 days, and not train/incident/release/gh-readonly-queue/dependabot', () => {
+test('t/718 pure: a candidate is merged, older than 7 days, and not train/incident/release/gh-readonly-queue/dependabot', async () => {
   const now = new Date('2026-12-10T00:00:00Z');
   const b = (name, state, date, s = sha('a')) => ({ name, sha: s, date, state });
   const old = '2026-12-01T00:00:00Z';
@@ -228,11 +228,11 @@ function twoBranchFixture() {
 }
 const heads = (fx) => fx.g(['ls-remote', '--heads', 'origin']).split('\n').filter(Boolean).map((l) => l.split('\t')[1].replace('refs/heads/', '')).sort();
 
-test('t/718 real git: without the flag the old branches are listed as candidates and NOTHING is deleted', () => {
+test('t/718 real git: without the flag the old branches are listed as candidates and NOTHING is deleted', async () => {
   const fx = twoBranchFixture();
   try {
     const before = heads(fx);
-    const r = remoteBranchPass({ gitFn: fx.g, ghFn: ghOk([['feat/t25-open', SLUG]]), repoSlug: SLUG, now: FUTURE });
+    const r = await remoteBranchPass({ gitFn: fx.g, ghFn: ghOk([['feat/t25-open', SLUG]]), repoSlug: SLUG, now: FUTURE });
     assert.equal(r.evaluated, true, r.summary);
     const cand = r.lines.filter((l) => l.startsWith('remote-branch-delete-candidate: ')).map((l) => l.split(' ')[1]);
     assert.deepEqual(cand, ['feat/t20-landed', 'feat/t21-equiv']);
@@ -242,11 +242,11 @@ test('t/718 real git: without the flag the old branches are listed as candidates
   } finally { fx.cleanup(); }
 });
 
-test('t/718 real git: with deleteMerged only the candidates go, each logs name + full sha + the restore command, and the branch is restorable', () => {
+test('t/718 real git: with deleteMerged only the candidates go, each logs name + full sha + the restore command, and the branch is restorable', async () => {
   const fx = twoBranchFixture();
   try {
     const tip = fx.g(['rev-parse', 'refs/remotes/origin/feat/t20-landed']).trim();
-    const r = remoteBranchPass({ gitFn: fx.g, ghFn: ghOk([['feat/t25-open', SLUG]]), repoSlug: SLUG, now: FUTURE, deleteMerged: true });
+    const r = await remoteBranchPass({ gitFn: fx.g, ghFn: ghOk([['feat/t25-open', SLUG]]), repoSlug: SLUG, now: FUTURE, deleteMerged: true });
     assert.equal(r.evaluated, true, r.summary);
     assert.deepEqual(heads(fx), ['feat/t22-unmerged', 'feat/t25-open', 'main', 'train/devops-20261201', 'train/merged-train']);
     assert.ok(r.lines.includes(`remote-branch: DELETED feat/t20-landed sha=${tip} (restore: git push origin ${tip}:refs/heads/feat/t20-landed)`), r.lines.join('\n'));
@@ -258,7 +258,7 @@ test('t/718 real git: with deleteMerged only the candidates go, each logs name +
   } finally { fx.cleanup(); }
 });
 
-test('t/718 real git: the push is pinned to the judged SHA (a moved remote tip is not deleted) and the delete call has exactly the lease shape', () => {
+test('t/718 real git: the push is pinned to the judged SHA (a moved remote tip is not deleted) and the delete call has exactly the lease shape', async () => {
   const fx = twoBranchFixture();
   try {
     const seen = [];
@@ -272,7 +272,7 @@ test('t/718 real git: the push is pinned to the judged SHA (a moved remote tip i
       }
       return fx.g(a);
     };
-    const r = remoteBranchPass({ gitFn: spy, ghFn: ghOk([['feat/t25-open', SLUG]]), repoSlug: SLUG, now: FUTURE, deleteMerged: true });
+    const r = await remoteBranchPass({ gitFn: spy, ghFn: ghOk([['feat/t25-open', SLUG]]), repoSlug: SLUG, now: FUTURE, deleteMerged: true });
     const pushes = seen.filter((c) => c.startsWith('push '));
     assert.equal(pushes.length, 2);
     for (const p of pushes) assert.match(p, /^push --quiet --force-with-lease=refs\/heads\/[^:]+:[0-9a-f]{40} origin :refs\/heads\/\S+$/, p);
@@ -283,32 +283,32 @@ test('t/718 real git: the push is pinned to the judged SHA (a moved remote tip i
   } finally { fx.cleanup(); }
 });
 
-test('t/718 fail closed: a failed fresh open-PR read deletes nothing; a PR opened since the first read keeps its branch', () => {
+test('t/718 fail closed: a failed fresh open-PR read deletes nothing; a PR opened since the first read keeps its branch', async () => {
   const fx = twoBranchFixture();
   try {
     const before = heads(fx);
     let calls = 0;
     const gh1 = () => { calls++; if (calls === 1) return JSON.stringify(['feat/t25-open', SLUG]); throw new Error('rate limit'); };
-    const r = remoteBranchPass({ gitFn: fx.g, ghFn: gh1, repoSlug: SLUG, now: FUTURE, deleteMerged: true });
+    const r = await remoteBranchPass({ gitFn: fx.g, ghFn: gh1, repoSlug: SLUG, now: FUTURE, deleteMerged: true });
     assert.deepEqual(heads(fx), before, 'nothing deleted');
     assert.ok(r.lines.some((l) => l.startsWith('WARN remote-branch: not deleting anything')));
     let n = 0;
     const gh2 = () => { n++; return n === 1 ? JSON.stringify(['feat/t25-open', SLUG]) : [JSON.stringify(['feat/t25-open', SLUG]), JSON.stringify(['feat/t21-equiv', SLUG])].join('\n'); };
-    const r2 = remoteBranchPass({ gitFn: fx.g, ghFn: gh2, repoSlug: SLUG, now: FUTURE, deleteMerged: true });
+    const r2 = await remoteBranchPass({ gitFn: fx.g, ghFn: gh2, repoSlug: SLUG, now: FUTURE, deleteMerged: true });
     assert.ok(r2.lines.includes('remote-branch: kept feat/t21-equiv: a PR was opened since the first read'));
     assert.ok(heads(fx).includes('feat/t21-equiv') && !heads(fx).includes('feat/t20-landed'));
   } finally { fx.cleanup(); }
 });
 
-test('t/718: nothing is deleted unless deleteMerged is passed, and an unevaluated pass deletes nothing', () => {
+test('t/718: nothing is deleted unless deleteMerged is passed, and an unevaluated pass deletes nothing', async () => {
   const fx = twoBranchFixture();
   try {
     const seen = [];
     const spy = (a) => { seen.push(a.join(' ')); return fx.g(a); };
-    remoteBranchPass({ gitFn: spy, ghFn: ghOk([]), repoSlug: SLUG, now: FUTURE });
+    await remoteBranchPass({ gitFn: spy, ghFn: ghOk([]), repoSlug: SLUG, now: FUTURE });
     assert.ok(!seen.some((c) => /^push\b/.test(c)), 'no push without the flag');
     const seen2 = [];
-    const r = remoteBranchPass({ gitFn: (a) => { seen2.push(a.join(' ')); return fx.g(a); }, ghFn: () => { throw new Error('boom'); }, repoSlug: SLUG, now: FUTURE, deleteMerged: true });
+    const r = await remoteBranchPass({ gitFn: (a) => { seen2.push(a.join(' ')); return fx.g(a); }, ghFn: () => { throw new Error('boom'); }, repoSlug: SLUG, now: FUTURE, deleteMerged: true });
     assert.equal(r.evaluated, false);
     assert.ok(!seen2.some((c) => /^push\b/.test(c)), 'an unreadable PR list deletes nothing even with the flag');
   } finally { fx.cleanup(); }
@@ -330,17 +330,17 @@ function stubGit(names, { seen = [], tick = () => {}, failOn = null } = {}) {
     return '';
   };
 }
-const slowPass = (names, { deadline = 25, resumeAfter = null, ...over } = {}) => {
+const slowPass = async (names, { deadline = 25, resumeAfter = null, ...over } = {}) => {
   let now = 0;
   const seen = [];
   const lines = [];
-  const r = remoteBranchPass({ gitFn: stubGit(names, { seen, tick: () => { now += 10; }, ...over }), ghFn: () => '', repoSlug: SLUG, fetch: false, clock: () => now, deadline, resumeAfter, onLine: (l) => lines.push(l) });
+  const r = await remoteBranchPass({ gitFn: stubGit(names, { seen, tick: () => { now += 10; }, ...over }), ghFn: () => '', repoSlug: SLUG, fetch: false, clock: () => now, deadline, resumeAfter, onLine: (l) => lines.push(l) });
   return { r, seen, lines };
 };
 const FOUR = ['feat/x-a', 'feat/x-b', 'feat/x-c', 'feat/x-d'];
 
-test('t/2986: past the deadline the report stops between branches, writes each line as it goes and says partial: N of M', () => {
-  const { r, seen, lines } = slowPass(FOUR);
+test('t/2986: past the deadline the report stops between branches, writes each line as it goes and says partial: N of M', async () => {
+  const { r, seen, lines } = await slowPass(FOUR);
   assert.deepEqual(seen, ['feat/x-a', 'feat/x-b', 'feat/x-c']);
   assert.equal(r.evaluated, true);
   assert.equal(r.partial, true);
@@ -349,39 +349,40 @@ test('t/2986: past the deadline the report stops between branches, writes each l
   assert.equal(lines.length, 3);
 });
 
-test('t/2986: the next report starts after the cursor and wraps, and a whole report has no cursor', () => {
-  const next = slowPass(FOUR, { resumeAfter: 'feat/x-c' });
+test('t/2986: the next report starts after the cursor and wraps, and a whole report has no cursor', async () => {
+  const next = await slowPass(FOUR, { resumeAfter: 'feat/x-c' });
   assert.deepEqual(next.seen, ['feat/x-d', 'feat/x-a', 'feat/x-b']);
   assert.equal(next.r.cursor, 'feat/x-b');
-  const whole = slowPass(FOUR, { deadline: null, resumeAfter: 'feat/x-b' });
+  const whole = await slowPass(FOUR, { deadline: null, resumeAfter: 'feat/x-b' });
   assert.equal(whole.seen.length, 4);
   assert.equal(whole.r.cursor, null);
   assert.ok(!whole.r.summary.includes('partial'));
 });
 
-test('t/2986: a changed branch list still resumes in place (cursor branch deleted, new branches on both sides)', () => {
+test('t/2986: a changed branch list still resumes in place (cursor branch deleted, new branches on both sides)', async () => {
   const changed = ['feat/x-a', 'feat/x-b', 'feat/x-d'];   // x-c, the cursor, is gone
-  assert.deepEqual(slowPass(changed, { resumeAfter: 'feat/x-c', deadline: null }).seen, ['feat/x-d', 'feat/x-a', 'feat/x-b']);
-  assert.deepEqual(slowPass(['feat/a-e', ...FOUR], { resumeAfter: 'feat/x-b', deadline: null }).seen, ['feat/x-c', 'feat/x-d', 'feat/a-e', 'feat/x-a', 'feat/x-b']);
-  assert.deepEqual(slowPass(FOUR, { resumeAfter: 'zzz', deadline: null }).seen, FOUR);
+  assert.deepEqual((await slowPass(changed, { resumeAfter: 'feat/x-c', deadline: null })).seen, ['feat/x-d', 'feat/x-a', 'feat/x-b']);
+  assert.deepEqual((await slowPass(['feat/a-e', ...FOUR], { resumeAfter: 'feat/x-b', deadline: null })).seen, ['feat/x-c', 'feat/x-d', 'feat/a-e', 'feat/x-a', 'feat/x-b']);
+  assert.deepEqual((await slowPass(FOUR, { resumeAfter: 'zzz', deadline: null })).seen, FOUR);
 });
 
-test('t/2986: with no time left nothing is judged and the cursor stays where it was', () => {
-  const { r, seen } = slowPass(FOUR, { deadline: 0, resumeAfter: 'feat/x-b' });
+test('t/2986: with no time left nothing is judged and the cursor stays where it was', async () => {
+  const { r, seen } = await slowPass(FOUR, { deadline: 0, resumeAfter: 'feat/x-b' });
   assert.deepEqual(seen, []);
   assert.equal(r.cursor, 'feat/x-b');
-  assert.match(r.summary, /partial: 0 of 4/);
+  assert.match(r.summary, /partial: no time left to start the report/);
+  assert.equal(r.evaluated, false);   // so the runner leaves the cursor alone
 });
 
-test('t/2986: an unreadable branch still reports could not evaluate, with no line for it', () => {
-  const { r, lines } = slowPass(FOUR, { deadline: null, failOn: 'feat/x-b' });
+test('t/2986: an unreadable branch still reports could not evaluate, with no line for it', async () => {
+  const { r, lines } = await slowPass(FOUR, { deadline: null, failOn: 'feat/x-b' });
   assert.equal(r.evaluated, false);
   assert.match(r.summary, /could not evaluate \(merge state: bad object\)/);
   assert.equal(lines.length, 1);
 });
 
-test('t/2986: a partial report deletes nothing, even when asked to; a whole one deletes its candidates', () => {
-  const pushes = (deadline) => {
+test('t/2986: a partial report deletes nothing, even when asked to; a whole one deletes its candidates', async () => {
+  const pushes = async (deadline) => {
     const calls = [];
     let now = 0;
     const base = stubGit(FOUR, { tick: () => { now += 10; } });
@@ -390,11 +391,11 @@ test('t/2986: a partial report deletes nothing, even when asked to; a whole one 
       if (args[0] === 'cherry') { base(args); return ''; }   // patch-equivalent, so old enough to be a candidate
       return base(args);
     };
-    const r = remoteBranchPass({ gitFn, ghFn: () => '', repoSlug: SLUG, fetch: false, clock: () => now, deadline, deleteMerged: true, now: new Date('2027-01-01T00:00:00Z') });
+    const r = await remoteBranchPass({ gitFn, ghFn: () => '', repoSlug: SLUG, fetch: false, clock: () => now, deadline, deleteMerged: true, now: new Date('2027-01-01T00:00:00Z') });
     return { r, n: calls.filter((a) => a[0] === 'push').length };
   };
-  const partial = pushes(25);
+  const partial = (await pushes(25));
   assert.equal(partial.n, 0);
   assert.match(partial.r.summary, /partial report, nothing deleted/);
-  assert.equal(pushes(null).n, 4);
+  assert.equal((await pushes(null)).n, 4);
 });
