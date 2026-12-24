@@ -522,7 +522,7 @@ try {
         Assert-NotTimedOut $wa 'git worktree add'
     }
     # t/2932: while a record exists, part of the pre-node budget is held back from the fetch so the fallback checks still fit.
-    # t/2871: 75 s, not 45: on 12-24 07:10 EST a loaded PC spent 25.6 s on the fallback rev-parse and left git status 3 s. At most 36% of the budget, so it is 75 s of the real 210 s and a test budget stays usable. Only the fetch is shortened (135 s, above its 120 s limit).
+    # t/2871: 75 s, not 45: on 12-24 07:10 EST a loaded PC spent 25.6 s on the fallback rev-parse and left git status 3 s. At most 36% of the budget, so it is 75 s of the real 210 s and a test budget stays usable. This lowers the pre-node deadline while the fetch runs (135 s of 210); it is not the fetch timeout: each git stage is still capped at 120 s, less what earlier stages used.
     $budget = $script:PreNodeBudgetSeconds
     if (Test-Path -LiteralPath $LastGoodPath) { $script:PreNodeBudgetSeconds = [Math]::Max(1, $budget - [Math]::Min(75, [Math]::Floor($budget * 0.36))) }
     if ($script:PreNodeBudgetSeconds -ne $budget) { Log ('fetch budget: {0} s of the {1} s pre-node budget; the rest is held back for the fallback checks' -f $script:PreNodeBudgetSeconds, $budget) }
