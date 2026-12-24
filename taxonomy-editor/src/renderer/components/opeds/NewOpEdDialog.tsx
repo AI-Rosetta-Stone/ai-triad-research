@@ -40,6 +40,7 @@ import {
 } from './NewOpEdSource';
 import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { toActionable, type ActionableShape } from './opedErrorText';
+import { WebLinkNote } from './WebLinkNote';
 
 // ── Outlets (t/3864) ───────────────────────────────────────────────────────────
 // The option SET and the default come from the SSOT (lib/oped/outlets.json, t/3861) — never
@@ -545,6 +546,7 @@ function OpEdCreateForm(p: CreateFormProps) {
               placeholder="https://…"
               autoFocus
             />
+            <WebLinkNote />
           </div>
         )}
 
