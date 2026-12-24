@@ -957,6 +957,12 @@ const rawApi: AppAPI = {
   createOpEdSet: (payload) => runOpEdCreate(fetchWithSessionRecovery, payload),
   cancelOpEdSet: () => cancelActiveOpEdRun(), // aborts the in-flight POST → server cancels voices
   onOpEdProgress: (cb) => opedProgressBus.onProgress(cb),
+  // t/3191: setting up a topic runs PowerShell on the person's machine, so the web build has none of it.
+  planTopicCommand: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
+  runTopicCommand: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
+  cancelTopicCommand: () => {},
+  readTopicSetupFlow: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
+  onTopicCommandProgress: () => () => {},
   shareOpEdSet: (id) => post<{ shareId: string; url: string }>(`/api/oped-sets/${encodeURIComponent(id)}/share`, {}), // t/2728: publish/revoke a public share link (routes/oped.ts)
   unshareOpEdSet: (id) => del<{ ok: boolean }>(`/api/oped-sets/${encodeURIComponent(id)}/share`),
   shareCommunityOpEd: (id) => post<{ shareId: string; url: string }>(`/api/community/opeds/${encodeURIComponent(id)}/share`, {}), // t/3315: public link for a community op-ed

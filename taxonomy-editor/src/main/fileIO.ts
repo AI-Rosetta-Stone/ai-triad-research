@@ -27,6 +27,7 @@ import { verbatimSpans } from '../../../lib/sourceIndex/verbatim.js';
 import type { TopicContext } from '../../../lib/topic/index.js';
 import { servedTopic } from './servedTopic.js';
 import { createTopicFolders, packSourcesDir } from './topicFolders.js';
+import { createDataFiles } from './packDataFiles.js';
 import { taxonomyFileMapOf, unknownPovError } from './taxonomyFileMap.js';
 import { followDuplicateOf } from './duplicateOfHop.js';
 import {
@@ -126,6 +127,8 @@ function resolveDataPath(subPath: string): string {
 // t/3121: the served topic decides the taxonomy folders (topicFolders.ts).
 const folders = createTopicFolders({ configuredDir: () => resolveDataPath(loadDataConfig().taxonomy_dir), assertSafeId });
 const taxonomyDir = folders.taxonomyDir;
+// t/3217: a topic's files are read through the one safe path.
+const dataFiles = createDataFiles({ root: () => resolveDataPath('.'), isPack: () => servedTopic().kind === 'pack' });
 export const getServedTaxonomyDir = folders.servedDir;
 
 /** Check if data directory exists and has taxonomy files */
@@ -252,7 +255,7 @@ export function getSummariesDir(): string { return SUMMARIES_DIR; }
 export function resolveSituationsFilePathFor(ctx: TopicContext): string {
   const { file, fallbackFile } = ctx.manifest.situations;
   const sitPath = path.join(taxonomyDir(), file);
-  if (fs.existsSync(sitPath)) return sitPath;
+  if (dataFiles.exists(sitPath)) return sitPath;
   return path.join(taxonomyDir(), fallbackFile ?? file);
 }
 
@@ -264,7 +267,7 @@ export function setActiveTaxonomyDir(dirName: string): void { folders.setActive(
 /** Parse JSON with diagnostic error messages that identify the problem and suggest a fix. */
 function parseJsonFile(filePath: string): unknown {
   // Strip UTF-8 BOM if present — PowerShell's Set-Content writes BOM by default
-  const raw = fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, '');
+  const raw = dataFiles.read(filePath).toString('utf-8').replace(/^\uFEFF/, '');
   try {
     return JSON.parse(raw);
   } catch (err) {
@@ -366,7 +369,7 @@ export function readTaxonomyFileFor(ctx: TopicContext, pov: string): unknown {
 export function loadSyntheticCorpus(ctx: TopicContext, prefix: string): unknown | null {
   if (!ctx.campByPrefix(prefix)) return null;
   const filePath = path.join(taxonomyDir(), 'synthetic', `corpus_${prefix}.json`);
-  if (!fs.existsSync(filePath)) return null;
+  if (!dataFiles.exists(filePath)) return null;
   return parseJsonFile(filePath);
 }
 
@@ -387,11 +390,11 @@ export function loadSyntheticEmbeddings(ctx: TopicContext): Record<string, { pov
   for (const pov of prefixes) {
     const npyPath = path.join(synDir, `embeddings_${pov}.npy`);
     const idxPath = path.join(synDir, `index_${pov}.json`);
-    if (!fs.existsSync(npyPath) || !fs.existsSync(idxPath)) continue;
+    if (!dataFiles.exists(npyPath) || !dataFiles.exists(idxPath)) continue;
 
-    const npyBuf = fs.readFileSync(npyPath);
+    const npyBuf = dataFiles.read(npyPath);
     const parsed = parseNpy(npyBuf);
-    const index = JSON.parse(fs.readFileSync(idxPath, 'utf-8')) as Record<string, { start: number; count: number }>;
+    const index = JSON.parse(dataFiles.read(idxPath).toString('utf-8')) as Record<string, { start: number; count: number }>;
     Object.assign(result, extractNodeVectors(parsed, index, pov));
     found = true;
   }
@@ -429,7 +432,7 @@ export function updateSyntheticEmbeddings(nodeId: string, pov: string, vectors: 
 
 export function readLineageCategories(): unknown {
   const filePath = path.join(taxonomyDir(), 'lineage_categories.json');
-  if (!fs.existsSync(filePath)) return null;
+  if (!dataFiles.exists(filePath)) return null;
   return parseJsonFile(filePath);
 }
 
@@ -438,7 +441,7 @@ let lineageInfoCache: Record<string, unknown> | null = null;
 export function readLineageEnrichments(): Record<string, unknown> {
   if (lineageInfoCache) return lineageInfoCache;
   const filePath = path.join(getDataRootPath(), 'calibration', 'core', 'lineage-enrichments.json');
-  if (!fs.existsSync(filePath)) return {};
+  if (!dataFiles.exists(filePath)) return {};
   try {
     const raw = parseJsonFile(filePath) as Record<string, { category?: string; description?: string; url?: string | null }>;
     const result: Record<string, unknown> = {};
@@ -473,7 +476,7 @@ export function writeTaxonomyFileFor(ctx: TopicContext, pov: string, data: unkno
 
 export function readPolicyRegistry(): unknown {
   const filePath = path.join(taxonomyDir(), 'policy_actions.json');
-  if (!fs.existsSync(filePath)) return null;
+  if (!dataFiles.exists(filePath)) return null;
   return parseJsonFile(filePath);
 }
 
@@ -538,7 +541,7 @@ export function writePolicyRegistryRaw(content: string): void {
 // state (null), not an error; a present-but-malformed file is the caller's problem to surface.
 export function readPovTagProposals(): unknown {
   const filePath = path.join(taxonomyDir(), 'pov-tag-proposals.json');
-  if (!fs.existsSync(filePath)) return null;
+  if (!dataFiles.exists(filePath)) return null;
   return parseJsonFile(filePath);
 }
 
@@ -895,7 +898,7 @@ export function taxonomyChangeSignature(ctx: TopicContext): string {
 
 export function readEdgesFile(): unknown | null {
   const edgesPath = path.join(taxonomyDir(), 'edges.json');
-  if (!fs.existsSync(edgesPath)) return null;
+  if (!dataFiles.exists(edgesPath)) return null;
   return parseJsonFile(edgesPath);
 }
 
@@ -909,7 +912,7 @@ export function readEdgesFile(): unknown | null {
  */
 export function readEntities(): Entity[] {
   const entitiesPath = path.join(taxonomyDir(), 'entities.json');
-  if (!fs.existsSync(entitiesPath)) return [];
+  if (!dataFiles.exists(entitiesPath)) return [];
   try {
     const data = parseJsonFile(entitiesPath) as { entities?: Entity[] } | null;
     return data?.entities ?? [];
@@ -938,7 +941,7 @@ export function readEntities(): Entity[] {
  */
 export function readContainerMentions(containerId: string): ContainerMentions | null {
   const mentionsPath = path.join(taxonomyDir(), 'entity_mentions.json');
-  if (!fs.existsSync(mentionsPath)) return null;
+  if (!dataFiles.exists(mentionsPath)) return null;
   try {
     const file = parseJsonFile(mentionsPath) as EntityMentionsFile | null;
     return file?.containers?.[containerId] ?? null;

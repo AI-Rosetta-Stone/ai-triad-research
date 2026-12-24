@@ -20,7 +20,10 @@
  */
 
 import { debateRoleLabel } from '@lib/debate/debateRoleLabel';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
 import { POVER_INFO } from '../../types/debate';
+import { useTopic } from '../../topic/TopicProvider';
+import { topicSeats, type Seat } from '../../topic/seats';
 import type { SpeakerId } from '../../types/debate';
 import { CampGlyph, useSpeakerCamp } from './CampGlyph';
 import './SpeakerIdentity.css';
@@ -69,9 +72,10 @@ const MODERATOR_COLOR = 'var(--color-moderator, #7c3aed)';
  * with no color rather than the old `#888` fallback, so an unrecognized speaker
  * reads as "unstyled", never as a real camp.
  */
-export function resolveSpeaker(nameOrId: string): ResolvedSpeaker {
+export function resolveSpeaker(nameOrId: string, ownSeats?: readonly Seat[]): ResolvedSpeaker {
   const key = nameOrId.trim().toLowerCase();
-  const id = (SPEAKER_ALIASES[key] ?? key) as AnySpeaker;
+  // `ownSeats` is given for a topic with camps of its own: the aliases and the AI table are not consulted for it (t/2749).
+  const id = ((!ownSeats && SPEAKER_ALIASES[key]) || key) as AnySpeaker;
 
   if (id === 'system' || id === 'document' || id === 'moderator' || id === 'user') {
     return {
@@ -81,7 +85,9 @@ export function resolveSpeaker(nameOrId: string): ResolvedSpeaker {
     };
   }
 
-  const info = POVER_INFO[id as Exclude<SpeakerId, 'user'>];
+  const seat = ownSeats?.find((s) => s.key === key || s.label.toLowerCase() === key);
+  if (seat) return { id: seat.key, label: seat.label, color: seat.color };
+  const info = ownSeats ? undefined : POVER_INFO[id as Exclude<SpeakerId, 'user'>];
   if (info) {
     return { id, label: info.label, color: info.color };
   }
@@ -126,7 +132,8 @@ export function SpeakerIdentity({
   title?: string;
 }) {
   const speakerCamp = useSpeakerCamp();
-  const known = resolveSpeaker(speaker);
+  const topic = useTopic();
+  const known = resolveSpeaker(speaker, isBuiltinTopic(topic) ? undefined : topicSeats(topic));
   const resolved = { ...known, camp: speakerCamp(known.id) };
   const props = { resolved, size, showLabel, title, rootClass: rootClassFor(resolved.camp, variant, className) };
   return variant === 'badge' ? <SpeakerBadge {...props} /> : <SpeakerGlyphAndLabel {...props} />;

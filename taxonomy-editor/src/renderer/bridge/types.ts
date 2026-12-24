@@ -745,6 +745,12 @@ export interface AppAPI {
   saveOpEdSet: (set: OpEdSet) => Promise<void>;
   deleteOpEdSet: (id: string) => Promise<void>;
   // PR#2 create flow — Electron-only (New-OpEd is PowerShell); web rejects with a desktop-only error.
+  // t/3191: the new-topic setup commands. Electron only; the web build rejects.
+  planTopicCommand: (request: import('../../shared/topicSetupContract.js').TopicCommandRequest) => Promise<import('../../shared/topicSetupContract.js').TopicPlanOutcome>;
+  runTopicCommand: (request: import('../../shared/topicSetupContract.js').TopicCommandRequest) => Promise<import('../../shared/topicSetupContract.js').TopicStepResult>;
+  cancelTopicCommand: (runId: string) => void;
+  readTopicSetupFlow: () => Promise<import('../../shared/topicSetupContract.js').TopicFlowRead>;
+  onTopicCommandProgress: (callback: (message: import('../../shared/topicSetupContract.js').TopicProgressMessage) => void) => () => void;
   createOpEdSet: (payload: CreateOpEdPayload) => Promise<{ set_id: string }>;
   cancelOpEdSet: (setId: string) => void;
   onOpEdProgress: (callback: (event: OpEdProgressEvent) => void) => () => void;

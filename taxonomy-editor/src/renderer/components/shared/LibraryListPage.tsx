@@ -985,7 +985,7 @@ function PhoneListRow<TMy extends { id: string }, TCommunity extends { id: strin
       {metaParts.length > 0 && (
         <div className="lib-phone-meta-row">
           {metaParts.map((part, i) => (
-            <span key={i} className={`lib-phone-meta-part${i < metaParts.length - 1 ? ' lib-phone-meta-sep' : ''}`}>
+            <span key={i} className="lib-phone-meta-part">
               {part}
             </span>
           ))}
