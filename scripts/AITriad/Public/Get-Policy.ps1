@@ -9,7 +9,7 @@ function Get-Policy {
         Searches the policy_actions.json registry by ID, keyword, or POV.
         Returns policy entries with their cross-node usage and edge summary.
     .PARAMETER Id
-        One or more policy IDs (e.g. pol-001). Supports wildcards.
+        One or more policy IDs (e.g. pol-001). Supports wildcards. A merged policy is returned only by ID.
     .PARAMETER Keyword
         Search action text for this keyword (case-insensitive).
     .PARAMETER POV
@@ -73,6 +73,11 @@ function Get-Policy {
             }
             return $false
         })
+    }
+
+    else {
+        # A merged policy is returned only when asked for by ID (t/3246).
+        $Policies = @($Policies | Where-Object { -not (Test-PolicyMerged $_) })
     }
 
     if ($Keyword) {

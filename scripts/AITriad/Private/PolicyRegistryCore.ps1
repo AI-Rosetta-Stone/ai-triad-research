@@ -26,6 +26,32 @@ function Get-GraphAttributePolicyIds {
         ForEach-Object { [string]$_.policy_id })
 }
 
+function Test-PolicyMerged {
+    # t/3246: a merged entry stays in the registry (old references resolve through merged_into) but is
+    # never offered or listed again.
+    param($Policy)
+    return [bool]($Policy.PSObject.Properties['status'] -and $Policy.status -eq 'merged')
+}
+
+function Resolve-MergedPolicyId {
+    # The id a reference to $Id now means: follows merged_into, stopping at an unknown id or a loop.
+    param([object[]]$Policies, [string]$Id)
+    $ById = @{}
+    foreach ($Pol in @($Policies)) { $ById[[string]$Pol.id] = $Pol }
+    $Seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $Current = $Id
+    while ($Seen.Add($Current) -and $ById.ContainsKey($Current)) {
+        $Pol = $ById[$Current]
+        if (-not (Test-PolicyMerged $Pol)) { break }
+        if (-not ($Pol.PSObject.Properties['merged_into'] -and $Pol.merged_into) -or -not $ById.ContainsKey([string]$Pol.merged_into)) {
+            Write-Warning "Policy $Current is marked merged but its merged_into names no policy; keeping $Current."
+            break
+        }
+        $Current = [string]$Pol.merged_into
+    }
+    return $Current
+}
+
 function Enter-PolicyRegistryLock {
     <#
     .SYNOPSIS
