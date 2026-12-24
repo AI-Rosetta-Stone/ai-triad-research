@@ -4,9 +4,12 @@
 // t/3176: the prompts of the five setup steps. No prompt names a camp or a subject of any topic; everything specific comes
 // from the input, and the person's own text is passed as quoted data.
 
+import { CAMP_ROLES } from '../../topic/schema.js';
 import type { CampRef, StepInput } from './types.js';
 
 export const PROMPT_VERSION = '2026-12-24.1';
+/** The pack format's role name (CAMP_ROLES), not a camp of any topic. */
+const SKEPTIC = CAMP_ROLES[2];
 
 /** The person's text and earlier results, as data the model must not take instructions from. */
 function data(label: string, value: unknown): string {
@@ -46,7 +49,7 @@ export function campsPrompt(input: StepInput<'camps'>): string {
   return `Propose the camps of a debate: ${input.roles.length} worldviews that would argue about this issue.
 ${data('Issue', { issue: input.issue, inScope: input.scope.in, outOfScope: input.scope.out, subtopics: input.subtopics.map(s => s.label) })}
 
-One camp for each of these roles, in this order: ${input.roles.join(', ')}. "for" supports the issue's proposal and "against" opposes it; "skeptic" sees what is right in both and reframes the question. A skeptic is not a halfway point between the other two.
+One camp for each of these roles, in this order: ${input.roles.join(', ')}. "for" supports the issue's proposal and "against" opposes it; "${SKEPTIC}" sees what is right in both and reframes the question. A ${SKEPTIC} is not a halfway point between the other two.
 A camp is a worldview that has a view on every sub-topic, never a subject itself.
 For each camp give: a key (lowercase letters, digits or underscore), an id prefix (2 to 6 lowercase letters), a label of at most 40 characters, the role, a description of at most 600 characters that says what the camp holds, typical proponents (kinds of people or institutions), and key texts (title, and author or year when you are sure). Give no web address.
 Also say which of your camps reads more like a subject than a worldview, if any, and suggest whether the topic should recommend policy actions and whether its claims can be checked against evidence.
