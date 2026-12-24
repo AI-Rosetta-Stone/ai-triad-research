@@ -1,0 +1,15 @@
+{
+  "id": "t3256-KeyPointsPane",
+  "file": "summary-viewer/src/renderer/components/KeyPointsPane.tsx",
+  "function": "range",
+  "qname": "range",
+  "startLine": 631,
+  "endLine": 779,
+  "cc": 8,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/3256",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd summary-viewer && node node_modules/vitest/vitest.mjs run KeyPointsPane.characterization"
+}
