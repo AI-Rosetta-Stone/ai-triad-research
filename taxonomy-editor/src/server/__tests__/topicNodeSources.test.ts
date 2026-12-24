@@ -50,7 +50,7 @@ describe('readNodeSourcesFor (t/2172 PR4b-3c)', () => {
     const s: TopicReadScope = { backend: backendOf(pack(A, 'taxonomy/Origin', { n1: [entry('d1')] }, [doc('d1')])), ctx: a };
     for (const id of ['n2', 'constructor', '__proto__', 'toString']) expect((await readNodeSourcesFor(s, id)).sources, id).toEqual([]);
     const none: TopicReadScope = { backend: backendOf({}), ctx: ctxOf('empty', '/data/empty', 'taxonomy/x') };
-    expect(await readNodeSourcesFor(none, 'n1')).toEqual({ sources: [], cards: {}, indexVersion: 0 });
+    expect(await readNodeSourcesFor(none, 'n1')).toEqual({ sources: [], cited: [], cards: {}, indexVersion: 0 });
   });
 
   it('a copy resolves one hop to the canonical document and the card is the canonical one; an unknown target keeps the copy', async () => {
@@ -103,5 +103,30 @@ describe('readNodeSourcesFor (t/2172 PR4b-3c)', () => {
     t += NODE_SOURCES_CACHE_TTL_MS + 1;
     expect((await readNodeSourcesFor(s, 'n1', { now })).sources[0]?.verbatim).toBe('new');
     expect(recorded.filter((r) => String(r.message).includes('key point'))).toHaveLength(2);
+  });
+});
+
+describe('link kinds (t/3172)', () => {
+  const link = (id: string, link_source: unknown) => ({ source_id: id, link_source, quote: null, doc_position: null, evidence_level: null, extraction_confidence: null });
+
+  it('only evidence links are sources; a citation is listed as cited with its card; any other kind is in neither, warned once per load', async () => {
+    const nodes = { n3172: [entry('d1'), link('d2', 'citation'), link('d3', 'summary_of'), link('d4', undefined), { ...entry('d5'), link_source: 'factual_claim' }] };
+    const s: TopicReadScope = { backend: backendOf(pack('/data/kinds', 'taxonomy/x', nodes, [doc('d1'), doc('d2'), doc('d3')])), ctx: ctxOf('kinds', '/data/kinds', 'taxonomy/x') };
+    const r = await readNodeSourcesFor(s, 'n3172');
+    await readNodeSourcesFor(s, 'n3172');
+    expect(r.sources.map((x) => [x.docId, x.linkSource])).toEqual([['d1', 'key_point'], ['d5', 'factual_claim']]);
+    expect(r.cited).toEqual([{ docId: 'd2', canonicalDocId: 'd2', title: 'Title d2', url: 'https://x.example/d2', datePublished: '2025-01-02' }]);
+    expect(Object.keys(r.cards).sort()).toEqual(['d1', 'd2', 'd5']);
+    const warns = recorded.filter((x) => String(x.message).includes('unknown kind'));
+    expect(warns).toHaveLength(1);
+    expect(warns[0]!.message).toContain('2 link(s)');
+  });
+
+  it('a citation of a copy resolves to the canonical document', async () => {
+    const s: TopicReadScope = { backend: backendOf(pack('/data/copy', 'taxonomy/x', { n1: [link('copy', 'citation')] }, [doc('copy', { duplicate_of: 'canon' }), doc('canon', { title: 'Canonical' })])), ctx: ctxOf('copies', '/data/copy', 'taxonomy/x') };
+    const r = await readNodeSourcesFor(s, 'n1');
+    expect(r.sources).toEqual([]);
+    expect(r.cited[0]).toMatchObject({ docId: 'copy', canonicalDocId: 'canon', title: 'Canonical' });
+    expect(Object.keys(r.cards)).toEqual(['canon']);
   });
 });
