@@ -10,7 +10,7 @@ import { log } from '../logger.js';
 import { communityPseudonym, publicCommunityMetadata } from './submitterPseudonym.js';
 import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, projectRoundTitles, narrowTranscriptMetadata, CHAT_TITLE_KEYS, projectChatTitleValue } from './argumentNetworkProjection.js';
 import { projectDebatePublicAdditions, projectDegradedMarker, applyDegradedMarker, PUBLIC_ADDITION_KEYS, type PublishedIds, type PublishedOrStored } from './debatePublicAdditions.js';
-import { projectDiagnosticsStatus } from './communityDiagnostics.js';
+import { projectDiagnosticsStatus, projectEvidenceCounts } from './communityDiagnostics.js';
 import { deriveTruncation, type InquiryResult } from '../../../../lib/inquiry/index.js';
 import { projectLeadImageForRead } from './communityLeadImage.js'; // t/2248
 import { projectInquiryFields } from './inquiryProjection.js';
@@ -143,6 +143,7 @@ const COMMUNITY_PROJECTION_ALLOWLIST: Record<Submission['type'], ReadonlySet<str
     'id', 'title', 'created_at', 'updated_at', 'topic', 'phase', 'audience', 'active_povers',
     'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging', 'context_summaries', 'lead_image', 'round_titles', // t/2291 (projectRoundTitles); t/2248: read-side only; set by approval, never from input
     'diagnostics_status', // t/3052: server-set by approval, never from input
+    'evidence_counts', // t/3219: per-statement evidence counts; server-set by approval, never from input
     'glossary', // t/1534: the generated glossary (session.glossary), projected by projectSessionGlossary
     'public_additions_degraded', // t/1837: server-set marker of a publish made while the taxonomy lookup was down (t/1838 re-derives those)
     ...PUBLIC_ADDITION_KEYS, // t/1832: built by projectDebatePublicAdditions, never copied from the input (the loop below skips them)
@@ -161,6 +162,7 @@ function projectDebateValue(key: string, value: unknown, published?: PublishedOr
   if (key === 'argument_network') return projectArgumentNetwork(value);
   if (key === 'public_additions_degraded') return projectDegradedMarker(value);
   if (key === 'diagnostics_status') return projectDiagnosticsStatus(value); // t/3052
+  if (key === 'evidence_counts') return projectEvidenceCounts(value); // t/3219
   if (key === 'lead_image') return projectLeadImageForRead(value, published); if (key === 'round_titles') return projectRoundTitles(value); // t/2291
   if (key === 'context_summaries' || key === 'glossary') return projectDebateExtraKey(key, value);
   return key === 'topic' ? projectTopic(value) : value;
@@ -248,7 +250,7 @@ export function sanitizeForCommunity(data: unknown, submittedBy: string, type: S
 
   // t/196: allowlist-project per submission type (top-level keys only)
   const projected = projectToCommunityAllowlist(d, type, published); // a submit never stores projection_degraded: it is a read-time flag
-  d = projected.out; delete d.diagnostics_status; delete d.lead_image; // t/2248: a submitted lead_image is never published as is; approval sets it
+  d = projected.out; delete d.diagnostics_status; delete d.evidence_counts; delete d.lead_image; // t/2248: a submitted lead_image is never published as is; approval sets it
   applyDegradedMarker(d, projected.omitted); // lookup down + something omitted: record it for t/1838's backfill (a submitted marker is discarded)
 
   // t/171: an op-ed's per-stage prompts carry the user's source material; never publish them.

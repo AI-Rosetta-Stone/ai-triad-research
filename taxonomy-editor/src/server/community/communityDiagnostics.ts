@@ -10,6 +10,7 @@
  * reader must treat it as untrusted text.
  */
 
+import { evidenceRowsOf } from '../../../../lib/debate/evidenceRows.js';
 import { SENSITIVE_KEYS, SECRET_PREFIX_RE } from '../../../../lib/sanitize/stripSensitiveKeys.js';
 
 export const DIAGNOSTIC_ENTRY_FIELDS: ReadonlySet<string> = new Set([
@@ -90,6 +91,24 @@ export interface PublishedDiagnostics {
   document: Obj;
   /** How many secret / email / user-name matches were replaced. Never log the values. */
   redactions: number;
+}
+
+/** t/3219: how many evidence rows each published statement has, by the app's own rule (lib/debate/evidenceRows.ts, t/3263), so a reader
+ *  sees the counts without downloading the diagnostics. Statements with none are left out, as on the Evidence page. */
+export function evidenceCountsOf(document: unknown): Record<string, number> {
+  const entries = asObj(asObj(asObj(document)?.diagnostics)?.entries) ?? {};
+  return Object.fromEntries(Object.entries(entries).flatMap(([id, entry]): [string, number][] => {
+    const stage = asList(asObj(entry)?.stage_diagnostics).find(s => s.stage === 'evidence');
+    const n = evidenceRowsOf(stage?.work_product).length;
+    return n > 0 ? [[id, n]] : [];
+  }));
+}
+
+/** The public item's server-set `evidence_counts`: positive whole numbers only; anything else is dropped. */
+export function projectEvidenceCounts(value: unknown): Record<string, number> | undefined {
+  const counts = asObj(value);
+  if (!counts) return undefined;
+  return Object.fromEntries(Object.entries(counts).filter((e): e is [string, number] => Number.isInteger(e[1]) && (e[1] as number) > 0));
 }
 
 /**

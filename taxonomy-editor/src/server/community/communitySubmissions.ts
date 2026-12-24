@@ -280,7 +280,7 @@ export async function copyFromCommunity(type: CommunityType, communityId: string
 
   const copy = JSON.parse(JSON.stringify(item)) as Record<string, unknown>;
   copy.id = crypto.randomUUID();
-  copy.copied_from_community = communityId; delete copy.lead_image; delete copy.diagnostics_status; delete copy.lead_image_attempt; // t/2296: the image file stays with the community item
+  copy.copied_from_community = communityId; delete copy.lead_image; delete copy.diagnostics_status; delete copy.evidence_counts; delete copy.lead_image_attempt; // t/2296: the image file stays with the community item
   copy.created_at = new Date().toISOString();
   copy.updated_at = new Date().toISOString();
 
