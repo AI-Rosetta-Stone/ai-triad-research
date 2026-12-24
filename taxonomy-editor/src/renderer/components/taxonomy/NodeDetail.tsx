@@ -522,7 +522,7 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
         editHistoryLength={getEditHistoryLength(node)}
         tabGroup={nodeDetailTabGroup}
         mode={nodeDetailMode}
-        alignedCount={aligned.crossCount}
+        alignedCount={aligned.status === 'ready' ? aligned.rows.length : null} // t/3208: every row the tab lists
       />
 
       {/* Tab content */}
