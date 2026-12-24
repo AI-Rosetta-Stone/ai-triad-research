@@ -396,6 +396,23 @@ test('t/2986: a partial report deletes nothing, even when asked to; a whole one 
   };
   const partial = (await pushes(25));
   assert.equal(partial.n, 0);
-  assert.match(partial.r.summary, /partial report, nothing deleted/);
+  assert.match(partial.r.summary, /incomplete report, nothing deleted/);
   assert.equal((await pushes(null)).n, 4);
+});
+
+test('t/2986: one branch timing out stops every deletion, though all others were judged and are candidates', async () => {
+  const calls = [];
+  const gitFn = (args) => {
+    calls.push(args);
+    if (args[0] === 'for-each-ref') return ['feat/x-a', 'feat/x-b'].map((n) => `refs/remotes/origin/${n}\t${n.at(-1).repeat(40)}\t2026-12-01T00:00:00Z`).join('\n');
+    if (args[0] === 'cherry' && args[2] === 'a'.repeat(40)) throw Object.assign(new Error('timed out after 60 s and was killed: git cherry'), { timedOut: true });
+    if (args[0] === 'merge-base' && args[2] === 'a'.repeat(40)) throw Object.assign(new Error('no'), { status: 1 });
+    return '';   // x-b is an ancestor of main: a deletion candidate
+  };
+  const r = await remoteBranchPass({ gitFn, ghFn: () => '', repoSlug: SLUG, fetch: false, deleteMerged: true, now: new Date('2027-01-01T00:00:00Z') });
+  assert.deepEqual(calls.filter((a) => a[0] === 'push'), []);
+  assert.equal(r.counts.notJudged, 1);
+  assert.equal(r.counts.candidates, 1);
+  assert.equal(r.counts.deleted, 0);
+  assert.match(r.summary, /incomplete: 1 not judged.*incomplete report, nothing deleted/);
 });

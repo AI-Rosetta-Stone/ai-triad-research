@@ -291,8 +291,10 @@ export async function remoteBranchPass({ gitFn = (args, o) => runCommand('git', 
   for (const c of candidates) lines.push(`remote-branch-delete-candidate: ${c.name} sha=${c.sha} pushed=${c.date.slice(0, 10)} state=${c.state}`);
   let deleted = 0;
   let deleteNote = deleteMerged ? '' : ' (report only, nothing deleted)';
-  if (partial && deleteMerged) deleteNote = ' (partial report, nothing deleted)';
-  if (deleteMerged && !partial && candidates.length) {
+  // Deleting needs a report of EVERY branch: a branch cut off by the deadline or by its own limit stops all deletion (review 6495085762).
+  const whole = !partial && notJudged === 0;
+  if (!whole && deleteMerged) deleteNote = ' (incomplete report, nothing deleted)';
+  if (deleteMerged && whole && candidates.length) {
     let fresh = null;
     try { fresh = await readOpen(); } catch (err) {
       lines.push(`WARN remote-branch: not deleting anything, the fresh open-PR read failed (${firstLine(err).slice(0, 100)})`);

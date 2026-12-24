@@ -12,8 +12,11 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { run, summarize, scriptCurrency, resolveSh, SELF, DONE_LINE, cliOptions, streamCommand, reportDeadline, WALK_HEADROOM_SECONDS } from './run-worktree-sweep.mjs';
-import { remoteBranchPass, runCommand } from './remote-branch-report.mjs';
+import * as runner from './run-worktree-sweep.mjs';
+import * as report from './remote-branch-report.mjs';
+// Namespace imports, so a source that lacks a newer export still loads and each test fails on its own behaviour.
+const { run, summarize, scriptCurrency, resolveSh, SELF, DONE_LINE, cliOptions, streamCommand, reportDeadline, WALK_HEADROOM_SECONDS } = runner;
+const { remoteBranchPass, runCommand } = report;
 
 const CURRENT = () => ({ ok: true, reason: 'current', mainSha: 'abc123', paths: [SELF] });
 const quiet = (fn) => async () => {
