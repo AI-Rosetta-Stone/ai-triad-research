@@ -99,25 +99,48 @@ export function filterRows(rows: readonly EvidenceRow[], f: EvidenceFilters, qua
     && (!needle || text(item.text).includes(needle) || text(sourceTitleOf(item)).includes(needle)));
 }
 
-export interface FilterOptions { types: string[]; speakers: string[]; qualities: string[]; sources: Array<{ id: string; title: string }> }
+export interface FilterOptions {
+  types: string[]; speakers: string[];
+  /** Quality values in strength order, split by the scale they belong to (Design t/3168#4: one flat list mixes two scales). */
+  qualityGroups: { facts: string[]; keyPoints: string[] };
+  /** Titles A to Z with how many items each has; an id stands in where there is no title. */
+  sources: Array<{ id: string; title: string; count: number }>;
+}
 
-/** Only values present in this debate, in first-seen order (qualities by strength). */
+/** Only values present in this debate: types and speakers in first-seen order, qualities by strength, sources A to Z. */
 export function filterOptions(rows: readonly EvidenceRow[], qualityOf: QualityOf): FilterOptions {
   const types = new Set<string>();
   const speakers = new Set<string>();
-  const qualities = new Map<string, number>();
-  const sources = new Map<string, string>();
+  const qualities = new Map<string, { rank: number; fact: boolean }>();
+  const sources = new Map<string, { title: string; count: number }>();
   for (const { item } of rows) {
     types.add(item.kind);
     speakers.add(item.speaker);
     const q = qualityOf(item);
-    if (!qualities.has(q)) qualities.set(q, qualityRank(item));
-    if (item.doc) sources.set(item.doc.docId, item.doc.title);
+    if (!qualities.has(q)) qualities.set(q, { rank: qualityRank(item), fact: item.kind === 'fact' });
+    if (item.doc) sources.set(item.doc.docId, { title: item.doc.title || item.doc.docId, count: (sources.get(item.doc.docId)?.count ?? 0) + 1 });
   }
+  const byStrength = [...qualities.entries()].sort((a, b) => a[1].rank - b[1].rank);
   return {
     types: [...types],
     speakers: [...speakers],
-    qualities: [...qualities.entries()].sort((a, b) => a[1] - b[1]).map(([q]) => q),
-    sources: [...sources.entries()].map(([id, title]) => ({ id, title })),
+    qualityGroups: { facts: byStrength.filter(([, v]) => v.fact).map(([q]) => q), keyPoints: byStrength.filter(([, v]) => !v.fact).map(([q]) => q) },
+    sources: [...sources.entries()].map(([id, v]) => ({ id, ...v })).sort((a, b) => a.title.localeCompare(b.title)),
   };
 }
+
+/** The phone's Sort by options (Design t/3168#4). A sort the table can reach but this list omits (Statement, earliest first) reads as Debate order. */
+export const SORT_OPTIONS: ReadonlyArray<{ value: string; label: string; sort: SortState | null }> = [
+  { value: '', label: 'Debate order', sort: null },
+  { value: 'statement:desc', label: 'Statement: latest first', sort: { key: 'statement', dir: 'desc' } },
+  { value: 'type:asc', label: 'Type: A to Z', sort: { key: 'type', dir: 'asc' } },
+  { value: 'type:desc', label: 'Type: Z to A', sort: { key: 'type', dir: 'desc' } },
+  { value: 'quality:asc', label: 'Quality: strongest first', sort: { key: 'quality', dir: 'asc' } },
+  { value: 'quality:desc', label: 'Quality: weakest first', sort: { key: 'quality', dir: 'desc' } },
+  { value: 'evidence:asc', label: 'Evidence: A to Z', sort: { key: 'evidence', dir: 'asc' } },
+  { value: 'evidence:desc', label: 'Evidence: Z to A', sort: { key: 'evidence', dir: 'desc' } },
+  { value: 'source:asc', label: 'Source: A to Z', sort: { key: 'source', dir: 'asc' } },
+  { value: 'source:desc', label: 'Source: Z to A', sort: { key: 'source', dir: 'desc' } },
+];
+
+export const sortOptionValue = (s: SortState | null): string => (s && !(s.key === 'statement' && s.dir === 'asc') ? `${s.key}:${s.dir}` : '');

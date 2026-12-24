@@ -8,29 +8,35 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useTopicSeats } from '../../topic/seats';
 import { EvidenceContext } from './EvidenceContext';
-import type { EvidenceItem } from './evidenceOfDebate';
 import {
-  NO_FILTERS, TYPE_WORDS, filterOptions, filterRows, hasFilters, nextSort, sortRows,
+  NO_FILTERS, filterRows, hasFilters, nextSort, sortRows,
   type EvidenceFilters, type EvidenceRow, type SortKey, type SortState,
 } from './evidenceTableModel';
+import { FilterBar } from './EvidenceFilterBar';
 import { QualityCell, SourceButton, typeWord, useQualityOf, useWide } from './EvidenceParts';
 import { revealInTranscript } from './revealInTranscript';
 import { turnLabel } from './glossary/editorLogic';
 import './EvidenceParts.css';
 
-interface Kept { sort: SortState | null; filters: EvidenceFilters }
+interface Kept { sort: SortState | null; filters: EvidenceFilters; filtersOpen: boolean }
 const kept = new Map<string, Kept>();
 
 const COLUMNS: ReadonlyArray<{ key: SortKey; label: string }> = [
   { key: 'statement', label: 'Statement' }, { key: 'type', label: 'Type' }, { key: 'quality', label: 'Quality' }, { key: 'evidence', label: 'Evidence' }, { key: 'source', label: 'Source' },
 ];
 
-function useKeptState(debateId: string): { sort: SortState | null; setSort: (s: SortState | null) => void; filters: EvidenceFilters; setFilters: (f: EvidenceFilters) => void } {
+interface KeptState {
+  sort: SortState | null; setSort: (s: SortState | null) => void; filters: EvidenceFilters; setFilters: (f: EvidenceFilters) => void;
+  filtersOpen: boolean; setFiltersOpen: (open: boolean) => void;
+}
+
+function useKeptState(debateId: string): KeptState {
   const start = kept.get(debateId);
   const [sort, setSort] = useState<SortState | null>(start?.sort ?? null);
   const [filters, setFilters] = useState<EvidenceFilters>(start?.filters ?? NO_FILTERS);
-  useEffect(() => { kept.set(debateId, { sort, filters }); }, [debateId, sort, filters]);
-  return { sort, setSort, filters, setFilters };
+  const [filtersOpen, setFiltersOpen] = useState(start?.filtersOpen ?? false);
+  useEffect(() => { kept.set(debateId, { sort, filters, filtersOpen }); }, [debateId, sort, filters, filtersOpen]);
+  return { sort, setSort, filters, setFilters, filtersOpen, setFiltersOpen };
 }
 
 /** The statement's speaker as the topic names it. */
@@ -48,58 +54,7 @@ function StatementLink({ row, debateId, speakerLabel }: { row: EvidenceRow; deba
   );
 }
 
-interface FilterBarProps {
-  rows: readonly EvidenceRow[]; filters: EvidenceFilters; onChange: (f: EvidenceFilters) => void;
-  sort: SortState | null; onSortBy: (s: SortState | null) => void; showSortBy: boolean; speakerLabel: (s: string) => string;
-}
-
-function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: ReadonlyArray<{ value: string; text: string }> }) {
-  return (
-    <label>
-      {label}
-      <select value={value} onChange={e => onChange(e.target.value)}>
-        <option value="">All</option>
-        {options.map(o => <option key={o.value} value={o.value}>{o.text}</option>)}
-      </select>
-    </label>
-  );
-}
-
-function FilterBar({ rows, filters, onChange, sort, onSortBy, showSortBy, speakerLabel }: FilterBarProps) {
-  const qualityOf = useQualityOf();
-  const o = useMemo(() => filterOptions(rows, qualityOf), [rows, qualityOf]);
-  const set = (patch: Partial<EvidenceFilters>): void => onChange({ ...filters, ...patch });
-  return (
-    <div className="evidence-filters" role="group" aria-label="Filter evidence">
-      <Select label="Type" value={filters.type} onChange={v => set({ type: v })} options={o.types.map(t => ({ value: t, text: TYPE_WORDS[t as EvidenceItem['kind']] }))} />
-      <Select label="Speaker" value={filters.speaker} onChange={v => set({ speaker: v })} options={o.speakers.map(s => ({ value: s, text: speakerLabel(s) }))} />
-      <Select label="Quality" value={filters.quality} onChange={v => set({ quality: v })} options={o.qualities.map(q => ({ value: q, text: q }))} />
-      <Select label="Source" value={filters.source} onChange={v => set({ source: v })} options={o.sources.map(s => ({ value: s.id, text: s.title }))} />
-      <label>
-        Search
-        <input type="search" value={filters.search} placeholder="Evidence or source" onChange={e => set({ search: e.target.value })} />
-      </label>
-      {showSortBy && (
-        <label>
-          Sort by
-          <select value={sort ? `${sort.key}:${sort.dir}` : ''} onChange={e => onSortBy(parseSortValue(e.target.value))}>
-            <option value="">Debate order</option>
-            {COLUMNS.flatMap(c => [
-              <option key={`${c.key}:asc`} value={`${c.key}:asc`}>{`${c.label} (ascending)`}</option>,
-              <option key={`${c.key}:desc`} value={`${c.key}:desc`}>{`${c.label} (descending)`}</option>,
-            ])}
-          </select>
-        </label>
-      )}
-    </div>
-  );
-}
-
-/** The phone's Sort by select carries key:dir; empty is debate order. */
-function parseSortValue(v: string): SortState | null {
-  const [key, dir] = v.split(':');
-  return key ? { key: key as SortKey, dir: dir === 'desc' ? 'desc' : 'asc' } : null;
-}
+const sortArrow = (sort: SortState | null, k: SortKey): string => (sort?.key !== k ? '\u2195' : sort.dir === 'asc' ? '\u2191' : '\u2193');
 
 const ariaSort = (sort: SortState | null, k: SortKey): 'ascending' | 'descending' | 'none' => (sort?.key !== k ? 'none' : sort.dir === 'asc' ? 'ascending' : 'descending');
 
@@ -113,7 +68,10 @@ function EvidenceTable({ rows, sort, onSort, debateId, speakerLabel, open, setOp
           <tr>
             {COLUMNS.map(c => (
               <th key={c.key} scope="col" aria-sort={ariaSort(sort, c.key)}>
-                <button type="button" className="evidence-sort-btn" onClick={() => onSort(c.key)}>{c.label}{sort?.key === c.key ? (sort.dir === 'asc' ? ' \u25B2' : ' \u25BC') : ''}</button>
+                <button type="button" className="evidence-sort-btn" onClick={() => onSort(c.key)}>
+                  {c.label}
+                  <span aria-hidden="true" className={sort?.key === c.key ? 'evidence-arrow evidence-arrow-on' : 'evidence-arrow'}>{sortArrow(sort, c.key)}</span>
+                </button>
               </th>
             ))}
           </tr>
@@ -180,7 +138,7 @@ function EvidenceTablePage({ debateId, transcript }: { debateId: string; transcr
   const wide = useWide();
   const qualityOf = useQualityOf();
   const speakerLabel = useSpeakerLabel();
-  const { sort, setSort, filters, setFilters } = useKeptState(debateId);
+  const { sort, setSort, filters, setFilters, filtersOpen, setFiltersOpen } = useKeptState(debateId);
   const [open, setOpen] = useState<number | null>(null);
   const positions = useMemo(() => new Map(transcript.map((e, i) => [e.id, i + 1])), [transcript]);
   const all = useMemo<EvidenceRow[]>(() => evidence.items.map((item, index) => ({ item, index, position: positions.get(item.entryId) ?? index + 1 })), [evidence.items, positions]);
@@ -189,8 +147,11 @@ function EvidenceTablePage({ debateId, transcript }: { debateId: string; transcr
     <section className="evidence-page" aria-labelledby="evidence-page-title">
       <h2 id="evidence-page-title">Evidence collected for this debate</h2>
       <p className="evidence-intro">{`${evidence.total} items collected from our sources. Being listed does not mean a statement used it.`}</p>
-      <p className="evidence-legend">Precise: names a specific figure or event. Qualified: true under stated conditions. Aligned or opposed: how a key point sits with a camp&apos;s view.</p>
-      <FilterBar rows={all} filters={filters} onChange={setFilters} sort={sort} onSortBy={setSort} showSortBy={!wide} speakerLabel={speakerLabel} />
+      <p className="evidence-legend">Precise: specific enough to check. Qualified: stated with conditions or limits. Aligned or opposed: where the source document stands on that camp&apos;s view, not on the statement.</p>
+      <FilterBar
+        rows={all} filters={filters} onChange={setFilters} clear={() => setFilters(NO_FILTERS)} speakerLabel={speakerLabel}
+        sort={sort} onSortBy={setSort} wide={wide} filtersOpen={filtersOpen} setFiltersOpen={setFiltersOpen}
+      />
       <p className="evidence-count" role="status">{`Showing ${shown.length} of ${all.length}`}</p>
       {shown.length === 0 ? (
         <p className="evidence-empty">
