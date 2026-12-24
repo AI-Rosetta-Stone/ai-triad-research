@@ -76,7 +76,7 @@ function Approve-TaxonomyProposal {
     }
 
     # Before the first decision: a file the save would refuse is refused before anything is applied (t/2075).
-    if (-not $DryRun) {
+    if (-not $DryRun -and -not $WhatIfPreference) {   # a preview writes nothing, so it is not refused
         Assert-DataWriteAllowed -Path $FullPath   # t/2902
         $null = RosettaStone\Save-RSProposalFile -TopicContext $TopicContext -Path $FullPath -Document $ProposalData -CheckOnly
     }

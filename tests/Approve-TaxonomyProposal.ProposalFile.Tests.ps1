@@ -65,6 +65,16 @@ Describe 'Approve-TaxonomyProposal: the proposal file it writes (t/2075#38)' -Ta
         [System.IO.File]::ReadAllText((Join-Path $Real 'p.json')) | Should -BeExactly $script:InputText
     }
 
+    It 'a -WhatIf preview of a linked file is not refused and applies nothing (Quality p/43#989)' {
+        Mock Invoke-ProposalApply -ModuleName AITriad { throw 'nothing may be applied' }
+        $Real = (New-Item -ItemType Directory (Join-Path $script:IsoRoot "real-$([guid]::NewGuid().ToString('N'))")).FullName
+        $Link = Join-Path $script:IsoRoot "link-$([guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $Link -Target $Real | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $Real 'p.json'), $script:InputText, [System.Text.UTF8Encoding]::new($false))
+        { Approve-TaxonomyProposal -Path (Join-Path $Link 'p.json') -ApproveAll -WhatIf 6>$null } | Should -Not -Throw
+        [System.IO.File]::ReadAllText((Join-Path $Real 'p.json')) | Should -BeExactly $script:InputText
+    }
+
     It 'refuses another topic''s file, applies nothing and leaves it unchanged (t/2075#47)' {
         Mock Invoke-ProposalApply -ModuleName AITriad { throw 'nothing may be applied' }
         $Other = $script:InputText.Replace('{"generated_at"', '{"topic_id":"other-topic","generated_at"')
