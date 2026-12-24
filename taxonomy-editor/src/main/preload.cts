@@ -885,6 +885,7 @@ function buildElectronApi() {
   // Op-Ed Studio (t/2575, t/2591)
   createOpEdSet: (payload: { topic?: string; url?: string; documentSource?: { text: string; name: string }; params: unknown; voices: string[] }): Promise<{ set_id: string }> =>
     ipcRenderer.invoke('create-oped-set', payload),
+  canReadWebLinks: (): Promise<boolean> => ipcRenderer.invoke('can-read-web-links'),
   cancelOpEdSet: (setId: string): void =>
     void ipcRenderer.invoke('cancel-oped-set', setId),
   exportOpEdSet: (setId: string): Promise<{ cancelled: boolean; filePath?: string }> =>

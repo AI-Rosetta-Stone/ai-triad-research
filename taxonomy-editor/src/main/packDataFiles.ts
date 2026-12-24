@@ -22,6 +22,8 @@ export interface DataFiles {
   exists(file: string): boolean;
   /** The file's bytes. A missing file throws with code ENOENT, as fs.readFileSync does. */
   read(file: string): Buffer;
+  /** The names in a folder, or null when there is none. Read each one through `read`. */
+  list(dir: string): string[] | null;
 }
 
 export function createDataFiles(data: DataRoot): DataFiles {
@@ -42,6 +44,10 @@ export function createDataFiles(data: DataRoot): DataFiles {
   };
   return {
     exists: (file) => realPath(file) !== null,
+    list(dir) {
+      const real = realPath(dir);
+      return real === null ? null : fs.readdirSync(real);
+    },
     read(file) {
       const real = realPath(file);
       if (real === null) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${file}'`), { code: 'ENOENT', path: file });

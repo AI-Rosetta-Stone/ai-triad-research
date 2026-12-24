@@ -955,6 +955,7 @@ const rawApi: AppAPI = {
   // lib/oped core server-side (t/2610). Topic-only on web (the URL toggle is hidden). The
   // SSE parse/dispatch + run-status recovery live in opedStream.ts (leaf, like chatStream).
   createOpEdSet: (payload) => runOpEdCreate(fetchWithSessionRecovery, payload),
+  canReadWebLinks: () => Promise.resolve(true), // t/3228: the server converts the page
   cancelOpEdSet: () => cancelActiveOpEdRun(), // aborts the in-flight POST → server cancels voices
   onOpEdProgress: (cb) => opedProgressBus.onProgress(cb),
   // t/3191: setting up a topic runs PowerShell on the person's machine, so the web build has none of it.

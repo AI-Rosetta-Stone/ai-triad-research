@@ -34,6 +34,12 @@ describe('createDataFiles', () => {
     expect(() => files(true).read(missing)).toThrow(expect.objectContaining({ code: 'ENOENT' }));
   });
 
+  it('lists a folder, says null for none, and will not list through a link', () => {
+    expect(files(true).list(path.join(root, 'taxonomy'))).toEqual(['a.json']);
+    expect(files(true).list(path.join(root, 'none'))).toBeNull();
+    expect(() => files(true).list(path.join(root, 'linked'))).toThrow(/outside the topic folder/);
+  });
+
   it('refuses a link that leaves the topic folder, for every topic', () => {
     for (const isPack of [true, false]) {
       expect(() => files(isPack).read(path.join(root, 'linked', 'secret.json'))).toThrow(/outside the topic folder/);

@@ -31,6 +31,7 @@ import {
   getNodeSources,
   getSourcesDir,
   readPolicyRegistry,
+  dataFiles,
   acquirePolicyRegistryLock,
   releasePolicyRegistryLock,
   writePolicyRegistryRaw,
@@ -278,6 +279,18 @@ function warnOnLabelDedup(injectionManifest: Record<string, unknown> | undefined
   });
 }
 
+/** The `.json` entries of one dictionary folder. A malformed file is skipped; a refused link throws, it is not malformed. */
+function readDictionaryEntries(dir: string, names: string[]): unknown[] {
+  const entries: unknown[] = [];
+  for (const name of names.filter(n => n.endsWith('.json'))) {
+    const text = dataFiles.read(path.join(dir, name)).toString('utf-8');
+    try {
+      entries.push(JSON.parse(text));
+    } catch { /* telemetry — silent by design;  skip malformed */ }
+  }
+  return entries;
+}
+
 export function registerTaxonomyHandlers(ctx: TopicContext): void {
   trustedHandle('get-taxonomy-dirs', () => {
     return getTaxonomyDirs();
@@ -446,14 +459,14 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
       // (dir-missing vs empty-listing) + the RESOLVED data root, so "which root did getDataRootPath()
       // resolve to?" is answerable (the suspected Electron root cause — env not inherited at GUI launch).
       const standardized: unknown[] = [];
-      if (!fs.existsSync(stdDir)) {
+      if (!dataFiles.exists(stdDir)) {
         getGlobalRecorder()?.record({
           type: 'system.error', component: 'ipc-handlers', level: 'warn',
           message: 'load-dictionary: standardized dir missing — returning empty (t/3290)',
           data: { dir: stdDir, cause: 'dir-missing', dataRoot: getDataRootPath() },
         });
       } else {
-        const stdJson = fs.readdirSync(stdDir).filter(f => f.endsWith('.json'));
+        const stdJson = (dataFiles.list(stdDir) ?? []).filter(f => f.endsWith('.json'));
         if (stdJson.length === 0) {
           getGlobalRecorder()?.record({
             type: 'system.error', component: 'ipc-handlers', level: 'warn',
@@ -461,26 +474,18 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
             data: { dir: stdDir, cause: 'empty-listing' },
           });
         }
-        for (const f of stdJson) {
-          try {
-            standardized.push(JSON.parse(fs.readFileSync(path.join(stdDir, f), 'utf-8')));
-          } catch { /* telemetry — silent by design;  skip malformed */ }
-        }
+        standardized.push(...readDictionaryEntries(stdDir, stdJson));
       }
 
       const colloquial: unknown[] = [];
-      if (!fs.existsSync(colDir)) {
+      if (!dataFiles.exists(colDir)) {
         getGlobalRecorder()?.record({
           type: 'system.error', component: 'ipc-handlers', level: 'warn',
           message: 'load-dictionary: colloquial dir missing — returning empty (t/3290)',
           data: { dir: colDir, cause: 'dir-missing', dataRoot: getDataRootPath() },
         });
       } else {
-        for (const f of fs.readdirSync(colDir).filter(f => f.endsWith('.json'))) {
-          try {
-            colloquial.push(JSON.parse(fs.readFileSync(path.join(colDir, f), 'utf-8')));
-          } catch { /* telemetry — silent by design;  skip malformed */ }
-        }
+        colloquial.push(...readDictionaryEntries(colDir, dataFiles.list(colDir) ?? []));
       }
 
       return { standardized, colloquial, lintViolations: [] };

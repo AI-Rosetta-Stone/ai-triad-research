@@ -327,6 +327,17 @@ describe('create-oped-set handler flow (t/1034)', () => {
 });
 
 describe('create-oped-set from a web link in a packed build without the shim (t/3153)', () => {
+  it('can-read-web-links answers the dialog the same way: no when packed without the shim, yes in a dev build (t/3228)', async () => {
+    const electronApp = app as unknown as { isPackaged?: boolean };
+    expect(await handler('can-read-web-links')({ sender: makeSender().sender })).toBe(true);
+    electronApp.isPackaged = true;
+    try {
+      expect(await handler('can-read-web-links')({ sender: makeSender().sender })).toBe(false);
+    } finally {
+      delete electronApp.isPackaged;
+    }
+  });
+
   it('says why before fetching anything or starting PowerShell', async () => {
     const electronApp = app as unknown as { isPackaged?: boolean };
     electronApp.isPackaged = true;

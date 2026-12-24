@@ -752,6 +752,8 @@ export interface AppAPI {
   readTopicSetupFlow: () => Promise<import('../../shared/topicSetupContract.js').TopicFlowRead>;
   onTopicCommandProgress: (callback: (message: import('../../shared/topicSetupContract.js').TopicProgressMessage) => void) => () => void;
   createOpEdSet: (payload: CreateOpEdPayload) => Promise<{ set_id: string }>;
+  /** t/3228: can this copy turn a web link into an op-ed source? An installed desktop copy may not; web always can. */
+  canReadWebLinks: () => Promise<boolean>;
   cancelOpEdSet: (setId: string) => void;
   onOpEdProgress: (callback: (event: OpEdProgressEvent) => void) => () => void;
   /** t/2728: publish a durable public share link for an op-ed set. Web-only (the public
