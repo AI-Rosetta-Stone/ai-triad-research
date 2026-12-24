@@ -147,4 +147,18 @@ describe('a statement evidence link', () => {
     fireEvent.keyDown(screen.getByRole('region'), { key: 'Escape' });
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('below 640 px, Escape closes an open source card and leaves the list open', () => {
+    window.matchMedia = mql(false) as never;
+    const onClose = vi.fn();
+    withEvidence(<StatementEvidenceList entryId="b" onClose={onClose} />);
+    const btn = screen.getByRole('button', { name: 'Frontier AI Auditing' });
+    fireEvent.click(btn);
+    expect(btn).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(btn, { key: 'Escape' });
+    expect(btn).toHaveAttribute('aria-expanded', 'false');
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('region'), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalled();
+  });
 });

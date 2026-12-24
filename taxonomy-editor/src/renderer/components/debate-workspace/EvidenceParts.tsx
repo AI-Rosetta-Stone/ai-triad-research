@@ -4,7 +4,7 @@
 // t/3169 (Design t/3168#2): the pieces the Evidence page and a statement's evidence list share: the quality chip, the type word and the source button
 // that opens a document card (a pop-over from 640 px, inline below it).
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useTopicSeats } from '../../topic/seats';
 import type { EvidenceItem } from './evidenceOfDebate';
 import { TYPE_WORDS, positionWording, qualityWording } from './evidenceTableModel';
@@ -82,8 +82,14 @@ export function SourceButton({ item, open, onToggle }: { item: EvidenceItem; ope
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
   }, [open, wide, onToggle]);
   if (!doc) return <span className="evidence-no-source">No source named</span>;
+  const closeNarrow = (e: ReactKeyboardEvent): void => {
+    if (e.key !== 'Escape' || !open || wide) return;
+    e.stopPropagation();
+    onToggle(false);
+    btn.current?.focus({ preventScroll: true });
+  };
   return (
-    <span className="evidence-source">
+    <span className="evidence-source" onKeyDown={closeNarrow}>
       <button ref={btn} type="button" className="evidence-source-btn" aria-expanded={open} aria-controls={open ? cardId : undefined} onClick={() => onToggle(!open)}>{doc.title}</button>
       {doc.idLike && <span className="evidence-source-note">{NOT_RECORDED}</span>}
       {open && wide && (
