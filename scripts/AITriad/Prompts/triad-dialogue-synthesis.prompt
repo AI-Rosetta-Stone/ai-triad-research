@@ -48,11 +48,11 @@ Respond in JSON format:
     {
       "claim_id": "C1",
       "claim": "near-verbatim from transcript",
-      "claimant": "Accelerationist",
+      "claimant": "{{CAMP_AT:1:label}}",
       "type": "empirical or normative or definitional",
       "supported_by": ["C3"],
       "attacked_by": [
-        {"claim_id": "C2", "claim": "...", "claimant": "Safetyist", "attack_type": "rebut", "scheme": "COUNTEREXAMPLE"}
+        {"claim_id": "C2", "claim": "...", "claimant": "{{CAMP_AT:2:label}}", "attack_type": "rebut", "scheme": "COUNTEREXAMPLE"}
       ]
     }
   ]

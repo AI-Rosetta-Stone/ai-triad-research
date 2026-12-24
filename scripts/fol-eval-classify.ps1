@@ -19,8 +19,7 @@
     primary_type 'unclassified' (method 'missing'), which downstream stages exclude from the FOL subset.
 
     NOTE: Get-Prompt is a module-PRIVATE helper (Import-Module does not expose it), so the runner
-    dot-sources it + sets $script:ModuleRoot before calling Invoke-FolClauseClassifier (same handling
-    as invoke-contradiction-classifier.ps1, t/3302). Invoke-AIByUsage IS exported.
+    defines a Get-Prompt that calls into the module before calling Invoke-FolClauseClassifier. Invoke-AIByUsage IS exported.
 .LINK
     fol-eval-segment.ps1
 .LINK
@@ -183,8 +182,8 @@ function Invoke-FolClauseClassifier {
         Classify one batch of clauses via the AI backend (design §3). IMPURE — renders the prompt +
         calls Invoke-AIByUsage. Returns a validated map id -> classification, or $null on failure.
     .DESCRIPTION
-        Requires the module (Invoke-AIByUsage) loaded and Get-Prompt dot-sourced with $script:ModuleRoot
-        set (the runner does this). Only entries whose primary_type + all three attributes are in the
+        Requires the module (Invoke-AIByUsage) loaded and a Get-Prompt that reaches the module's own
+        (the runner does this). Only entries whose primary_type + all three attributes are in the
         closed §3 sets survive into the map — an invalid label is a miss (the caller emits 'missing'),
         never a silently-trusted junk label.
     #>

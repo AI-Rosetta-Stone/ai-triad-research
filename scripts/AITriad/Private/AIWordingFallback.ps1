@@ -17,10 +17,15 @@ function Get-AIWordingFallback {
         '- **Skeptic** (skp-): Questions AI hype, emphasizes limitations and societal harms.'
     ) -join $EndOfLine
 
-    @{
+    $Table = @{
         # The bare name of the field, as the prompt files write it ('the global AI debate'); the topic's domain phrase is 'AI policy' (t/3105).
         domainShortName = 'AI'
         workedExamples = Get-AIWorkedExample -EndOfLine $EndOfLine
+        domainScope = @{
+            'graph-query' = 'AI policy and safety'
+            'ingestion-priority' = 'AI policy and safety'
+            'edge-rationale-backfill' = 'AI policy/safety'
+        }
         campBlock = @{
             'graph-query'              = $Priority
             'ingestion-priority'       = $Priority
@@ -36,6 +41,47 @@ function Get-AIWordingFallback {
             ) -join $EndOfLine
         }
     }
+    $Passage = Get-AICampPassage -EndOfLine $EndOfLine
+    foreach ($Key in $Passage.Keys) { $Table['campBlock'][$Key] = $Passage[$Key] }
+    $Table
+}
+
+function Get-AICampPassage {
+    # The AI topic's camp wording for the prompts t/2755 moved after t/3142, verbatim from the prompt files.
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([string]$EndOfLine = "`n")
+
+        $Block = @{
+        'metadata-extraction' = @'
+  accelerationist  — the document's OWN THESIS argues FOR AI speed, abundance, economic gains,
+                      deregulation, or first-mover advantage — whether delivered as enthusiast
+                      rhetoric OR as formal analysis/policy recommendations that advocate these
+                      positions (e.g., a report recommending "the US should invest now to gain
+                      advantage," or an argument that regulation should be removed because it
+                      blocks growth, both count as promotion). Do NOT tag a document that argues
+                      AGAINST acceleration or deregulation, even if it discusses or critiques
+                      accelerationist narratives at length — critique of the narrative is not
+                      advocacy for it. Test: does the document's conclusion favor more speed/less
+                      regulation/more investment, or does it argue against that?
+  NOTE: an argument that a specific regulation or barrier causes economic/innovation harm, used
+  as grounds for advocating its removal, IS accelerationist advocacy (deregulation-for-growth),
+  not skeptic harm-focus. Skeptic's "harms" are harms CAUSED BY AI itself (bias, surveillance,
+  labor displacement) — not harms caused by regulation that a document argues should be lifted.
+  safetyist        — document focuses on existential risk, alignment, oversight, pausing deployment
+  skeptic          — document focuses on present harms: bias, labor displacement, surveillance, civil liberties
+'@
+        'situation-candidates' = @'
+assertive for accelerationists, cautionary for safetyists, accountability-focused for skeptics
+'@
+        'pov-aphorism' = @'
+  accelerationist — confident, momentum-minded, frames caution as cost
+  safetyist — precautionary, accountability-minded, frames speed as risk
+  skeptic — deflationary, structural, follows power and money
+'@
+        }
+    foreach ($Key in @($Block.Keys)) { $Block[$Key] = $Block[$Key] -replace '\r?\n', $EndOfLine }
+    $Block
 }
 
 function Get-AIWorkedExample {
@@ -135,6 +181,133 @@ Examples of the target register:
    "removing barriers to AI development" implies different policy actions than a
    safetyist node about "preventing catastrophic AI risks" — even if both might
    touch on the same policy domain.
+'@
+        'metadata-extraction-concerns' = @'
+ or, for safetyist/skeptic, focuses on their
+  concerns even critically
+'@
+        'metadata-extraction-tagging' = @'
+ — a dry policy report that concludes by recommending rapid AI
+  investment for competitive advantage is still accelerationist advocacy, and a document that
+  extensively critiques accelerationist claims without endorsing them is not
+'@
+        'metadata-extraction-topic-tags' = @'
+ (e.g. "alignment", "labor-displacement", "agi-timelines")
+'@
+        'metadata-extraction-output' = @'
+EXAMPLE OUTPUT (for a hypothetical document about EU AI regulation):
+{
+  "title": "The EU AI Act: Balancing Innovation and Safety in Practice",
+  "authors": ["Maria Chen", "Thomas Berg"],
+  "date_published": "2026-01-15",
+  "pov_tags": ["safetyist", "skeptic", "situations"],
+  "topic_tags": ["eu-policy", "regulation", "risk-classification", "compliance", "innovation"],
+  "one_liner": "Analyzes how the EU AI Act's risk-based framework affects both safety oversight and startup competitiveness."
+}
+'@
+        'situation-candidates-contradiction' = @'
+ (e.g., "regulation is essential" vs. "regulation is harmful")
+'@
+        'situation-candidates-debate-label' = @'
+ (e.g., "AI Regulation Debate")
+'@
+        'situation-candidates-confidence-high' = @'
+ Example: "safety" means different things to each camp.
+'@
+        'situation-candidates-confidence-mid' = @'
+
+       Example: accelerationists and safetyists both discuss compute scaling but
+       draw opposite conclusions about its implications.
+'@
+        'situation-candidates-definitional' = @'
+ (e.g., "safety" means
+       different things to accelerationists vs. safetyists)
+'@
+        'situation-candidates-interpretive' = @'
+
+       (e.g., all agree AI is powerful, but disagree on whether that's cause for optimism or
+       alarm)
+'@
+        'situation-candidates-structural' = @'
+ (e.g., accelerationists frame AI risk as a coordination problem,
+       skeptics frame it as a power imbalance)
+'@
+        'policy-actions-target' = @'
+ (frontier models, all AI systems, specific sectors, companies above a threshold, etc.)
+'@
+        'policy-actions-examples' = @'
+ These are:
+   - "Require annual third-party safety audits for AI systems used in hiring"
+   - "Fund public compute infrastructure for academic AI research"
+   - "Mandate disclosure of training data sources for models above 10B parameters"
+'@
+        'policy-actions-reuse' = @'
+ Examples of matches:
+   - "Fund retraining programs for workers vulnerable to AI" = "Fund reskilling programs for workers affected by AI"
+   - "Require algorithmic audits for hiring AI" = "Mandate third-party audits for AI in hiring"
+   - "Establish international AI safety body" = "Create global AI safety oversight organization"
+'@
+        'fol-clause-classify' = @'
+ ("Accelerationist proposes that P")
+'@
+        'hierarchy-proposal-schema' = @'
+{
+  "pov": "accelerationist",
+  "category": "Intentions",
+  "parents": [
+    {
+      "promoted_from": null,
+      "label": "Open-Source AI as a Safety Strategy",
+      "description": "An Intention position within accelerationist discourse that advocates open-source development as both a safety mechanism and a democratization strategy.\nEncompasses: arguments that transparency improves safety, legal protections for open models, community-driven AI development.\nExcludes: closed-source safety testing, market competition arguments.",
+      "children": [
+        {
+          "node_id": "acc-intentions-002",
+          "relationship": "is_a",
+          "rationale": "Argues open-source is specifically safer — a kind of open-source advocacy focused on the safety angle."
+        },
+        {
+          "node_id": "acc-intentions-021",
+          "relationship": "specializes",
+          "rationale": "Proposes letting many AI variants flourish — a specific implementation of the open-source philosophy."
+        }
+      ]
+    },
+    {
+      "promoted_from": "acc-intentions-012",
+      "label": null,
+      "description": null,
+      "children": [
+        {
+          "node_id": "acc-intentions-031",
+          "relationship": "is_a",
+          "rationale": "New tech lowering prices is a specific instance of market-driven progress."
+        }
+      ]
+    }
+  ],
+  "outliers": [
+    {
+      "node_id": "acc-intentions-028",
+      "reason": "Unique abstract concept (Ladder of Generality) with no thematic neighbors in this category."
+    }
+  ]
+}
+'@
+        'topic-frequency-label-schema' = @'
+{
+  "accelerationist_0": {
+    "topic_label": "Labor Market Transformation",
+    "topic_summary": "Covers job displacement statistics, automation benefits, and workforce evolution across multiple sectors."
+  },
+  "accelerationist_1": {
+    "topic_label": "Open Source Innovation",
+    "topic_summary": "Discusses the role of open-source AI in democratizing access and accelerating research progress."
+  },
+  "safetyist_0": {
+    "topic_label": "Alignment and Control",
+    "topic_summary": "Addresses technical challenges of ensuring AI systems remain aligned with human values and under human control."
+  }
+}
 '@
     }
     foreach ($Key in @($Table.Keys)) { $Table[$Key] = $Table[$Key] -replace '\r?\n', $EndOfLine }
