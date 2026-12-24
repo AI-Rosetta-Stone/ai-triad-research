@@ -14,7 +14,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { OpenTopicAnswer } from '../bridge/openTopicTypes';
 
 export type EntryTopicError = 'unknown' | 'unavailable' | 'load';
-export type EntryTopic = { kind: 'ready'; context: TopicContext; personas?: DocumentPersonas } | { kind: 'error'; error: EntryTopicError; detail?: string };
+export type EntryTopic = { kind: 'ready'; context: TopicContext; personas?: DocumentPersonas } | { kind: 'error'; error: EntryTopicError; detail?: string; restart?: boolean };
 type Loader = (id: string) => Promise<TopicManifestAnswer>;
 type OpenLoader = () => Promise<OpenTopicAnswer>;
 type CopyLoader = (id: string) => Promise<Record<string, unknown>>;
@@ -50,7 +50,8 @@ async function openPackTopic(open: OpenLoader, loadTopicPersonas: PersonaLoader)
       const { code, message, file } = answer.error;
       getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-entry', level: 'warn', message: `The open pack's topic could not be read (${code})`, error: { name: code, message: `${message} (${file})` } });
       // The main process's message usually names the file already (Design, #8484): name it once.
-      return { kind: 'error', error: 'load', detail: message.includes(file) ? message : `${message} (${file})` };
+      // t/3130: only the manifest, read at start, needs a restart; any other failure can be retried by reloading.
+      return { kind: 'error', error: 'load', restart: true, detail: message.includes(file) ? message : `${message} (${file})` };
     }
     if (answer.id === BUILTIN_AI_CONTEXT.id) return { kind: 'ready', context: BUILTIN_AI_CONTEXT };
     return await readyTopic(answer.id, answer.manifest, answer.slots as PageWording, loadTopicPersonas);
