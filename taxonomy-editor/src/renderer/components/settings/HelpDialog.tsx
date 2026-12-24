@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { SourceMarkHelpLink } from '../sourceMark/SourceMark';
 import { Fragment, useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { api } from '@bridge';
 import ReactMarkdown from 'react-markdown';
@@ -621,6 +622,7 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
               Built with Electron 45, React 19, TypeScript, Vite, and Zustand.
               AI backends: Google Gemini, Anthropic Claude, Groq, OpenAI, DeepSeek, Azure OpenAI, Z.AI (GLM), Moonshot (Kimi), xAI (Grok), Ollama (local).
             </p>
+            <SourceMarkHelpLink />
           </div>
         )}
 

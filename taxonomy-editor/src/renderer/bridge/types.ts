@@ -13,6 +13,7 @@
 
 import type { PublishedDiagnostics } from './publishedDiagnostics';
 import type { SubmitOptions, SubmitResult } from './submitTypes';
+import type { SourceMarksAnswer } from './sourceMarksTypes';
 import type { TopicPersonasBody as TopicPersonas } from './topicPersonasTypes';
 import type { StopReason, ProviderCallDiagnostics } from '@lib/ai-client/types';
 import type { DynamicModelEntry } from '@lib/ai-client/registry';
@@ -616,6 +617,8 @@ export interface AppAPI {
   getTopicPersonas: (topicId: string) => Promise<TopicPersonas>;
   /** t/3048, desktop only: the topic of the pack at the data root (t/3047). The web reads its topic from the page address. */
   getOpenTopic?: () => Promise<OpenTopicAnswer>;
+  /** t/3155: web only. Absent on the desktop, which draws no hosted mark. */
+  getSourceMarks?: () => Promise<SourceMarksAnswer>;
   // t/3258 (T3): server/main-side taxonomy relevance selection — the debate client stops fetching
   // the corpus to score locally. Both transports run the SAME shared lib (selectRelevantTaxonomy),
   // so the result is parity-identical by construction. Web → REST POST /api/taxonomy/relevant-nodes;
