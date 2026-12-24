@@ -8,7 +8,6 @@ import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { QbafClaimBadge } from '../taxonomy/QbafOverlay';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { triggerPovNodeRegeneration } from '../../utils/regeneratePlainDescription';
 import { useDialog } from './useDialog'; // t/4909
 import { resolveNodeId } from '../../hooks/useTaxonomyStore/superseded';
 import type { Pov } from '../../types/taxonomy';
@@ -29,7 +28,7 @@ import {
   fileCandidates, needsGenerationFor, nodeLabelFor, nothingToHarvest,
 } from './harvestCandidates';
 import { useHarvestGeneration } from './useHarvestGeneration';
-import { HarvestActions, HarvestFrame, HarvestGroupHeading, HarvestResult, useRangeToggle } from './HarvestDialogParts';
+import { HarvestActions, HarvestFrame, HarvestGroupHeading, HarvestResult, ReadOnlyHeading, useRangeToggle } from './HarvestDialogParts';
 import { CampOptions } from './campOptions';
 import { useTopic } from '../../topic/TopicProvider';
 import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
@@ -184,42 +183,12 @@ async function applyConceptItem(
 }
 
 
-/** Writes the suggested description onto the first POV node with that id, then asks for a fresh plain description. */
-function applyDescriptionChange(item: TaxonomyModification, debateId: string): void {
-  const store = useTaxonomyStore.getState();
-  const pov = campKeysOf(store).find(p => campFile(store, p)?.nodes?.find(n => n.id === item.nodeId)) as Pov | undefined;
-  if (!pov) return;
-  store.updatePovNode(pov, item.nodeId, { description: item.suggestedChange }, { source: 'debate_reflection', debateId, reason: item.rationale });
-  triggerPovNodeRegeneration(pov, item.nodeId, item.suggestedChange, store.updatePovNode);
-}
-
-async function applyModificationItem(
-  item: TaxonomyModification,
-  debateId: string,
-): Promise<ApplyResult> {
-  const rejected: ApplyResult = { manifest: { type: 'modification', action: 'updated', id: item.nodeId, status: 'rejected' }, success: false };
-  if (!item.checked || !item.suggestedChange) return rejected;
-  if (item.modificationType !== 'refine_description') return rejected;
-  try {
-    applyDescriptionChange(item, debateId);
-    return { manifest: { type: 'modification', action: 'updated', id: item.nodeId, status: 'applied' }, success: true };
-  } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error', component: 'harvest-dialog', level: 'error',
-      message: `Failed to apply modification to ${item.nodeId}`,
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-    return rejected;
-  }
-}
-
 interface ApplySets {
   conflicts: HarvestConflictItem[];
   steelmans: HarvestSteelmanItem[];
   debateRefs: HarvestDebateRefItem[];
   verdicts: HarvestVerdictItem[];
   concepts: HarvestConceptItem[];
-  modifications: TaxonomyModification[];
 }
 
 /** Applies the chosen items, one at a time, in a fixed order. An item nobody ticked was not judged: it is neither recorded nor counted (t/3166). */
@@ -229,7 +198,7 @@ async function applyAllItems(sets: ApplySets, debateId: string): Promise<{ manif
   const applyEach = async <T extends { checked: boolean }>(items: T[], apply: (item: T, debateId: string) => Promise<ApplyResult>) => {
     for (const item of items.filter(i => i.checked)) {
       const r = await apply(item, debateId);
-      manifest.push(r.manifest);
+      if (r.success) manifest.push(r.manifest); // a failed save is counted and logged, not recorded as turned down
       successes.push(r.success);
     }
   };
@@ -238,7 +207,6 @@ async function applyAllItems(sets: ApplySets, debateId: string): Promise<{ manif
   await applyEach(sets.debateRefs, applyDebateRefItem);
   await applyEach(sets.verdicts, applyVerdictItem);
   await applyEach(sets.concepts, applyConceptItem);
-  await applyEach(sets.modifications, applyModificationItem);
   return { manifest, successes };
 }
 
@@ -438,40 +406,25 @@ function ConceptSection({ concepts, setConcepts }: ConceptSectionProps) {
 
 interface ProposalSectionProps {
   proposals: TaxonomyProposal[];
-  setProposals: React.Dispatch<React.SetStateAction<TaxonomyProposal[]>>;
 }
-function ProposalSection({ proposals, setProposals }: ProposalSectionProps) {
-  const toggle = useRangeToggle(setProposals);
+function ProposalSection({ proposals }: ProposalSectionProps) {
   if (proposals.length === 0) return null;
   return (
     <div className="harvest-section">
-      <HarvestGroupHeading title="New Node Proposals" items={proposals} setItems={setProposals} selectAll={false} />
-      {proposals.map((item, i) => (
-        <div key={item.id} className={`harvest-item ${item.checked ? 'harvest-item-checked' : ''}`}>
-          <label className="harvest-item-header">
-            <input type="checkbox" checked={item.checked} onChange={e => toggle(i, e)} />
+      <ReadOnlyHeading title="New Node Proposals" count={proposals.length} />
+      {proposals.map(item => (
+        <div key={item.id} className="harvest-item">
+          <div className="harvest-item-header">
             <span className="harvest-item-title">{item.label || '(untitled)'}</span>
             <span className="harvest-badge">{item.pov}</span>
             <span className="harvest-badge">{item.category}</span>
-          </label>
+          </div>
           <div className="harvest-item-body">
             <div className="harvest-proposal-desc">{item.description}</div>
             <div className="harvest-proposal-rationale"><strong>Rationale:</strong> {item.rationale}</div>
             {item.sourceClaims.length > 0 && (
               <div className="harvest-proposal-claims">Source claims: {item.sourceClaims.join(', ')}</div>
             )}
-            <div className="harvest-proposal-edit">
-              <label>Label: <input value={item.label} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, label: e.target.value } : p))} /></label>
-              <label>Description: <textarea value={item.description} rows={3} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, description: e.target.value } : p))} /></label>
-              <label>Perspective: <select value={item.pov} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, pov: e.target.value } : p))}>
-                <CampOptions withSituations />
-              </select></label>
-              <label>Category: <select value={item.category} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, category: e.target.value } : p))}>
-                <option value="Beliefs">Beliefs</option>
-                <option value="Desires">Desires</option>
-                <option value="Intentions">Intentions</option>
-              </select></label>
-            </div>
           </div>
         </div>
       ))}
@@ -481,21 +434,18 @@ function ProposalSection({ proposals, setProposals }: ProposalSectionProps) {
 
 interface ModificationSectionProps {
   modifications: TaxonomyModification[];
-  setModifications: React.Dispatch<React.SetStateAction<TaxonomyModification[]>>;
 }
-function ModificationSection({ modifications, setModifications }: ModificationSectionProps) {
-  const toggle = useRangeToggle(setModifications);
+function ModificationSection({ modifications }: ModificationSectionProps) {
   if (modifications.length === 0) return null;
   return (
     <div className="harvest-section">
-      <HarvestGroupHeading title="Node Modifications" items={modifications} setItems={setModifications} />
-      {modifications.map((item, i) => (
-        <div key={item.id} className={`harvest-item ${item.checked ? 'harvest-item-checked' : ''}`}>
-          <label className="harvest-item-header">
-            <input type="checkbox" checked={item.checked} onChange={e => toggle(i, e)} />
+      <ReadOnlyHeading title="Node Modifications" count={modifications.length} />
+      {modifications.map(item => (
+        <div key={item.id} className="harvest-item">
+          <div className="harvest-item-header">
             <span className="harvest-item-title">{item.nodeLabel}</span>
             <span className="harvest-badge">{item.modificationType.replace(/_/g, ' ')}</span>
-          </label>
+          </div>
           <div className="harvest-item-body">
             <div><strong>Node:</strong> <code>{item.nodeId}</code></div>
             <div><strong>Suggested change:</strong> {item.suggestedChange}</div>
@@ -512,22 +462,19 @@ function ModificationSection({ modifications, setModifications }: ModificationSe
 
 interface ConcessionSectionProps {
   concessionUpdates: ConcessionUpdate[];
-  setConcessionUpdates: React.Dispatch<React.SetStateAction<ConcessionUpdate[]>>;
 }
-function ConcessionSection({ concessionUpdates, setConcessionUpdates }: ConcessionSectionProps) {
-  const toggle = useRangeToggle(setConcessionUpdates);
+function ConcessionSection({ concessionUpdates }: ConcessionSectionProps) {
   if (concessionUpdates.length === 0) return null;
   return (
     <div className="harvest-section">
-      <HarvestGroupHeading title="Concession-Driven Updates" items={concessionUpdates} setItems={setConcessionUpdates} selectAll={false} />
-      {concessionUpdates.map((item, i) => (
-        <div key={item.id} className={`harvest-item ${item.checked ? 'harvest-item-checked' : ''}`}>
-          <label className="harvest-item-header">
-            <input type="checkbox" checked={item.checked} onChange={e => toggle(i, e)} />
+      <ReadOnlyHeading title="Concession-Driven Updates" count={concessionUpdates.length} />
+      {concessionUpdates.map(item => (
+        <div key={item.id} className="harvest-item">
+          <div className="harvest-item-header">
             <span className="harvest-item-title">{item.nodeLabel}</span>
             <span className={`harvest-badge harvest-badge-${item.updateType}`}>{item.updateType}</span>
             <span className="harvest-badge">{item.bdiLayer}</span>
-          </label>
+          </div>
           <div className="harvest-item-body">
             <div className="harvest-concession-node">
               <code>{item.nodeId}</code>: {item.nodeDescription.slice(0, 150)}{item.nodeDescription.length > 150 ? '...' : ''}
@@ -648,7 +595,7 @@ export function HarvestDialog({ onClose, fileData }: HarvestDialogProps) {
       data: { debate_id: activeDebate.id, conflicts: conflicts.filter(c => c.checked).length, steelmans: steelmans.filter(s => s.checked).length, debate_refs: debateRefs.filter(r => r.checked).length, verdicts: verdicts.filter(v => v.checked).length, concepts: concepts.filter(c => c.checked).length },
     });
 
-    const { manifest, successes } = await applyAllItems({ conflicts, steelmans, debateRefs, verdicts, concepts, modifications }, activeDebate.id);
+    const { manifest, successes } = await applyAllItems({ conflicts, steelmans, debateRefs, verdicts, concepts }, activeDebate.id);
 
     const applied = successes.filter(Boolean).length;
     const failed = successes.length - applied;
@@ -668,8 +615,8 @@ export function HarvestDialog({ onClose, fileData }: HarvestDialogProps) {
     setApplying(false);
   };
 
-  const checkedCount = checkedItemCount({ conflicts, steelmans, verdicts, concepts, modifications });
-  const totalCount = [conflicts, steelmans, verdicts, concepts, modifications].reduce((n, list) => n + list.length, 0);
+  const checkedCount = checkedItemCount({ conflicts, steelmans, verdicts, concepts });
+  const totalCount = [conflicts, steelmans, verdicts, concepts].reduce((n, list) => n + list.length, 0);
   const needsGeneration = needsGenerationFor(conflicts, steelmans, concepts);
 
   if (!activeDebate && !fileData) return null;
@@ -686,9 +633,9 @@ export function HarvestDialog({ onClose, fileData }: HarvestDialogProps) {
           <SteelmanSection steelmans={steelmans} setSteelmans={setSteelmans} />
           <VerdictSection verdicts={verdicts} setVerdicts={setVerdicts} activeDebate={activeDebate} />
           <ConceptSection concepts={concepts} setConcepts={setConcepts} />
-          <ProposalSection proposals={proposals} setProposals={setProposals} />
-          <ModificationSection modifications={modifications} setModifications={setModifications} />
-          <ConcessionSection concessionUpdates={concessionUpdates} setConcessionUpdates={setConcessionUpdates} />
+          <ProposalSection proposals={proposals} />
+          <ModificationSection modifications={modifications} />
+          <ConcessionSection concessionUpdates={concessionUpdates} />
 
           {isEmpty && (
             <div className="harvest-empty">No harvestable findings in this debate. Run a synthesis first.</div>
