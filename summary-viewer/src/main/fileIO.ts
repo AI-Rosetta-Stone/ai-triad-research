@@ -6,12 +6,12 @@ import path from 'path';
 
 import { app } from 'electron';
 import { ActionableError } from '../../../lib/debate/errors';
-import { renameSyncWithRetry } from '../../../lib/debate/persistence';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { createDataRootResolver } from '../../../lib/electron-shared/dataRootResolver.js';
 import { resolveRepoRootForApp } from '../../../lib/electron-shared/resolveRepoRootForApp.js';
 import { assertSafeId } from '../../../lib/electron-shared/safeId.js';
 import { BDI_CATEGORIES, type TopicContext } from '../../../lib/topic/index.js';
+import { listPackDirSync, packReadPathSync, readPackFileSync, writePackFileSync } from '../../../lib/topic/packFiles.js';
 
 // Repo root via the shared electron resolver (walks to .aitriad.json/scripts/AITriad,
 // falls back to the packaged app path). Was a local findProjectRoot with a weak ../../.. fallback (t/1721).
@@ -85,18 +85,20 @@ export function resolveDataPath(subPath: string): string {
   return path.isAbsolute(subPath) ? subPath : path.resolve(dataRoot, subPath);
 }
 
-/** Parse JSON with diagnostic error messages that identify the problem and suggest a fix. */
-function parseJsonFile(filePath: string): unknown {
-  const raw = fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, '');
+/** Parse a pack file's JSON with diagnostic error messages that identify the problem and suggest a fix. */
+function parseJsonFile(root: string, packPath: string): unknown {
+  const buf = readPackFileSync(root, packPath);
+  const raw = (buf ?? Buffer.from('')).toString('utf-8').replace(/^\uFEFF/, '');
   try {
     return JSON.parse(raw);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    const basename = path.basename(filePath);
+    const basename = path.basename(packPath);
+    const absPath = path.join(root, ...packPath.split('/'));
     let diagnosis: string;
     if (raw.length === 0) {
       diagnosis = `${basename} is empty (0 bytes). It may have been truncated during a failed write.`;
-    } else if (fs.existsSync(filePath + '.tmp')) {
+    } else if (packReadPathSync(root, `${packPath}.tmp`) !== null) {
       diagnosis = `${basename} appears corrupted and a .tmp file exists, indicating a write was interrupted. ` +
         `Try: rename ${basename}.tmp to ${basename} to recover the last successful write.`;
     } else if (!raw.trimStart().startsWith('{') && !raw.trimStart().startsWith('[')) {
@@ -108,15 +110,15 @@ function parseJsonFile(filePath: string): unknown {
       type: 'system.error',
       component: 'fileIO',
       level: 'error',
-      message: `JSON parse error in ${path.basename(filePath)}: ${msg}`,
+      message: `JSON parse error in ${basename}: ${msg}`,
       error: { name: (err as Error).name ?? 'Error', message: String(err) },
     });
     throw new ActionableError({
-      goal: `Parse JSON file ${path.basename(filePath)}`,
+      goal: `Parse JSON file ${basename}`,
       problem: diagnosis,
       location: 'fileIO.ts:parseJsonFile',
       nextSteps: [
-        `Verify the file exists and is valid JSON: ${filePath}`,
+        `Verify the file exists and is valid JSON: ${absPath}`,
         'If a .tmp file exists alongside it, rename .tmp to the original to recover the last good write',
         'Open the file in an editor to inspect and fix malformed JSON',
       ],
@@ -124,34 +126,56 @@ function parseJsonFile(filePath: string): unknown {
   }
 }
 
-/** Write JSON atomically: write to .tmp then rename. */
-function writeJsonFileAtomic(filePath: string, data: unknown): void {
+/**
+ * Write a pack file's JSON atomically (t/3218: through lib/topic/packFiles.ts, which refuses any link on the
+ * path). Transient Windows locks are retried — packFiles' write does a plain synchronous rename, so the retry
+ * wraps the whole write. Retry policy per Security's condition on #8631: retry only on EPERM/EACCES/EBUSY,
+ * about 1 s in total (7 retries at a fixed 100 ms), synchronous.
+ */
+function writeJsonFileAtomic(root: string, packPath: string, data: unknown): void {
   const content = JSON.stringify(data, null, 2) + '\n';
-  const tmpPath = filePath + '.tmp';
-  try {
-    fs.writeFileSync(tmpPath, content, 'utf-8');
-    renameSyncWithRetry(tmpPath, filePath);
-  } catch (err) {
-    try { fs.unlinkSync(tmpPath); } catch { /* telemetry — silent by design */ /* ignore */ }
-    const msg = err instanceof Error ? err.message : String(err);
-    getGlobalRecorder()?.record({
-      type: 'system.error',
-      component: 'fileIO',
-      level: 'error',
-      message: `Failed to write JSON file ${path.basename(filePath)}: ${msg}`,
-      error: { name: (err as Error).name ?? 'Error', message: String(err) },
-    });
-    throw new ActionableError({
-      goal: `Write JSON file ${path.basename(filePath)}`,
-      problem: `Failed to write: ${msg}`,
-      location: 'fileIO.ts:writeJsonFileAtomic',
-      nextSteps: [
-        `Verify the directory is writable: ${path.dirname(filePath)}`,
-        'Check available disk space',
-        `Ensure the file is not locked by another process: ${filePath}`,
-      ],
-    });
+  const absPath = path.join(root, ...packPath.split('/'));
+  let lastErr: unknown;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      writePackFileSync(root, packPath, content);
+      return;
+    } catch (err: unknown) {
+      lastErr = err;
+      const code = (err as NodeJS.ErrnoException).code;
+      const isTransient = code === 'EPERM' || code === 'EACCES' || code === 'EBUSY';
+      if (isTransient && attempt < 7) {
+        // Security's condition on #8631: about 1 s in total — 7 retries at a fixed 100 ms.
+        const delayMs = 100;
+        getGlobalRecorder()?.record({
+          type: 'io.retry', component: 'fileIO', level: 'warn',
+          message: `writeJsonFileAtomic failed (${code}), retry ${attempt + 1} after ${delayMs}ms`,
+          data: { packPath, attempt: attempt + 1, code, delayMs },
+        });
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
+        continue;
+      }
+      break;
+    }
   }
+  const msg = lastErr instanceof Error ? lastErr.message : String(lastErr);
+  getGlobalRecorder()?.record({
+    type: 'system.error',
+    component: 'fileIO',
+    level: 'error',
+    message: `Failed to write JSON file ${path.basename(packPath)}: ${msg}`,
+    error: { name: (lastErr as Error).name ?? 'Error', message: String(lastErr) },
+  });
+  throw new ActionableError({
+    goal: `Write JSON file ${path.basename(packPath)}`,
+    problem: `Failed to write: ${msg}`,
+    location: 'fileIO.ts:writeJsonFileAtomic',
+    nextSteps: [
+      `Verify the directory is writable: ${path.dirname(absPath)}`,
+      'Check available disk space',
+      `Ensure the file is not locked by another process: ${absPath}`,
+    ],
+  });
 }
 
 const _config = loadDataConfig();
@@ -175,7 +199,32 @@ console.log(`[fileIO] SOURCES_DIR resolved to: ${SOURCES_DIR} (exists: ${fs.exis
 console.log(`[fileIO] sources_root config: ${_config.sources_root ?? 'undefined'}, sources_dir config: ${_config.sources_dir}`);
 const SUMMARIES_DIR = resolveDataPath(_config.summaries_dir);
 const TAXONOMY_BASE = path.dirname(resolveDataPath(_config.taxonomy_dir));
-let activeTaxonomyDir = resolveDataPath(_config.taxonomy_dir);
+let activeTaxonomyDirName = path.basename(resolveDataPath(_config.taxonomy_dir));
+
+// t/3218: the pack seam (lib/topic/packFiles.ts). Every file of the topic folder — taxonomy, summaries, sources,
+// conflicts, debates — is read and written through it, addressed by (root, packPath) with packPath a '/'-separated
+// relative path inside its root. The data root is the topic pack. The sources root is the data root's sources dir in
+// the usual configuration (a prefix of it); a sources_root pointing elsewhere is its own pack root. The seam refuses
+// any packPath that is not a clean relative path, so a configuration that puts a folder outside the data root fails
+// loudly there rather than being addressed around.
+const DATA_ROOT = dataRootResolver().dataRoot;
+const relInDataRoot = (p: string): string | null => {
+  const rel = path.relative(DATA_ROOT, p);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : null;
+};
+const SUMMARIES_REL = relInDataRoot(SUMMARIES_DIR) ?? '';
+const TAXONOMY_BASE_REL = relInDataRoot(TAXONOMY_BASE) ?? '';
+const SOURCES_PACK = (() => {
+  const rel = relInDataRoot(SOURCES_DIR);
+  return rel === null ? { root: SOURCES_DIR, prefix: '' } : { root: DATA_ROOT, prefix: rel === '' ? '' : `${rel}/` };
+})();
+
+/** The pack path of a source's summary, e.g. 'summaries/doc-1.json'. */
+const summaryPackPath = (docId: string): string => `${SUMMARIES_REL}/${docId}.json`;
+/** The pack path of a taxonomy file in the active directory, e.g. 'taxonomy/Origin/acc-beliefs.json'. */
+const taxonomyPackPath = (fileName: string): string => `${TAXONOMY_BASE_REL}/${activeTaxonomyDirName}/${fileName}`;
+/** The pack path of a file under the sources root, e.g. 'doc-1/metadata.json' or 'sources/doc-1/snapshot.md'. */
+const sourcesPackPath = (rel: string): string => SOURCES_PACK.prefix + rel;
 
 export interface DiscoveredSource {
   id: string;
@@ -259,24 +308,26 @@ function toDiscoveredSource(meta: any, dirName: string, hasSummary: boolean): Di
 export function discoverSources(): DiscoveredSource[] {
   const results: DiscoveredSource[] = [];
 
-  if (!fs.existsSync(SOURCES_DIR)) return results;
+  // t/3218: the source set is enumerated through the summaries dir — the pack's safe listing — not the
+  // sources root: both enumerations select the same set (the old loop skipped any source without a
+  // summary), and the summaries dir may be a folder the sources root cannot address. A summary that is a
+  // link escaping the pack is refused here rather than followed.
+  const names = listPackDirSync(DATA_ROOT, SUMMARIES_REL) ?? [];
 
-  const dirs = fs.readdirSync(SOURCES_DIR, { withFileTypes: true })
-    .filter(d => d.isDirectory());
-
-  for (const dir of dirs) {
-    const metaPath = path.join(SOURCES_DIR, dir.name, 'metadata.json');
-    if (!fs.existsSync(metaPath)) continue;
+  for (const name of names) {
+    if (!name.endsWith('.json')) continue;
+    const docId = name.slice(0, -'.json'.length);
 
     try {
-      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8').replace(/^\uFEFF/, ''));
+      // Existence through the seam: a summary that is a link escaping the pack is refused (the old
+      // existsSync followed it); a missing summary skips the source exactly as before.
+      if (packReadPathSync(DATA_ROOT, summaryPackPath(docId)) === null) continue;
 
-      // Check if summary exists — only include sources with summaries
-      const summaryPath = path.join(SUMMARIES_DIR, `${dir.name}.json`);
-      const hasSummary = fs.existsSync(summaryPath);
-      if (!hasSummary) continue;
+      const metaBuf = readPackFileSync(SOURCES_PACK.root, sourcesPackPath(`${docId}/metadata.json`));
+      if (metaBuf === null) continue;
+      const meta = JSON.parse(metaBuf.toString('utf-8').replace(/^\uFEFF/, ''));
 
-      results.push(toDiscoveredSource(meta, dir.name, hasSummary));
+      results.push(toDiscoveredSource(meta, docId, true));
     } catch {
       /* telemetry — silent by design */
       // Skip sources with invalid metadata
@@ -288,9 +339,9 @@ export function discoverSources(): DiscoveredSource[] {
 
 export function loadSummary(docId: string): PipelineSummary | null {
   assertSafeId(docId, 'docId');
-  const summaryPath = path.join(SUMMARIES_DIR, `${docId}.json`);
-  if (!fs.existsSync(summaryPath)) return null;
-  return parseJsonFile(summaryPath) as PipelineSummary;
+  const packPath = summaryPackPath(docId);
+  if (packReadPathSync(DATA_ROOT, packPath) === null) return null;
+  return parseJsonFile(DATA_ROOT, packPath) as PipelineSummary;
 }
 
 export interface GraphAttributes {
@@ -313,20 +364,32 @@ export interface TaxonomyNode {
 }
 
 export function getTaxonomyDirs(): string[] {
-  if (!fs.existsSync(TAXONOMY_BASE)) return [];
-  return fs.readdirSync(TAXONOMY_BASE, { withFileTypes: true })
-    .filter(d => d.isDirectory() && d.name !== 'schemas')
-    .map(d => d.name);
+  const names = listPackDirSync(DATA_ROOT, TAXONOMY_BASE_REL) ?? [];
+  // Keep directory entries, as the old Dirent filter did: a name is a directory when the seam can list it.
+  return names.filter((name) => name !== 'schemas' && isPackDir(name));
+}
+
+/** Whether a name in the taxonomy base is a directory of the pack (the old filter used Dirent.isDirectory). */
+function isPackDir(name: string): boolean {
+  try {
+    return listPackDirSync(DATA_ROOT, `${TAXONOMY_BASE_REL}/${name}`) !== null;
+  } catch {
+    /* telemetry — silent by design */
+    // The seam refuses links that escape the pack or reach .git; such names are not directories to list.
+    return false;
+  }
 }
 
 export function getActiveTaxonomyDirName(): string {
-  return path.basename(activeTaxonomyDir);
+  return activeTaxonomyDirName;
 }
 
 export function setActiveTaxonomyDir(dirName: string): void {
   assertSafeId(dirName, 'dirName');
-  const newDir = path.join(TAXONOMY_BASE, dirName);
-  if (!fs.existsSync(newDir)) {
+  // The old check was a plain fs.existsSync on path.join(TAXONOMY_BASE, dirName); the probe asks the seam whether the
+  // directory is inside the pack — a link that escapes the pack is refused here, not followed.
+  if (listPackDirSync(DATA_ROOT, `${TAXONOMY_BASE_REL}/${dirName}`) === null) {
+    const newDir = path.join(TAXONOMY_BASE, dirName);
     throw new ActionableError({
       goal: `Switch to taxonomy directory "${dirName}"`,
       problem: `Taxonomy directory not found: ${dirName}`,
@@ -338,20 +401,22 @@ export function setActiveTaxonomyDir(dirName: string): void {
       ],
     });
   }
-  activeTaxonomyDir = newDir;
+  activeTaxonomyDirName = dirName;
 }
 
 export function loadTaxonomy(): Record<string, TaxonomyNode> {
   const result: Record<string, TaxonomyNode> = {};
 
-  if (!fs.existsSync(activeTaxonomyDir)) return result;
+  const names = listPackDirSync(DATA_ROOT, `${TAXONOMY_BASE_REL}/${activeTaxonomyDirName}`) ?? [];
 
-  const files = fs.readdirSync(activeTaxonomyDir)
-    .filter(f => f.endsWith('.json') && !['embeddings.json', 'edges.json', 'policy_actions.json', 'Temp.json'].includes(f));
+  const files = names
+    .filter((f) => f.endsWith('.json') && !['embeddings.json', 'edges.json', 'policy_actions.json', 'Temp.json'].includes(f));
 
   for (const file of files) {
     try {
-      const raw = JSON.parse(fs.readFileSync(path.join(activeTaxonomyDir, file), 'utf-8').replace(/^\uFEFF/, ''));
+      const buf = readPackFileSync(DATA_ROOT, `${TAXONOMY_BASE_REL}/${activeTaxonomyDirName}/${file}`);
+      if (buf === null) continue;
+      const raw = JSON.parse(buf.toString('utf-8').replace(/^\uFEFF/, ''));
       if (!Array.isArray(raw.nodes)) continue;
       for (const node of raw.nodes) {
         if (node.id) {
@@ -374,12 +439,13 @@ export function loadTaxonomy(): Record<string, TaxonomyNode> {
 }
 
 export function readPolicyRegistry(): unknown {
-  const filePath = path.join(activeTaxonomyDir, 'policy_actions.json');
-  if (!fs.existsSync(filePath)) return null;
+  const packPath = taxonomyPackPath('policy_actions.json');
+  if (packReadPathSync(DATA_ROOT, packPath) === null) return null;
   try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, ''));
+    const buf = readPackFileSync(DATA_ROOT, packPath);
+    return JSON.parse((buf ?? Buffer.from('')).toString('utf-8').replace(/^\uFEFF/, ''));
   } catch {
-    /* telemetry \u2014 silent by design */
+    /* telemetry — silent by design */
     return null;
   }
 }
@@ -443,7 +509,7 @@ export interface AddTaxonomyNodeResult {
 }
 
 interface AddNodeTarget {
-  filePath: string;
+  packPath: string;
   isCrossCutting: boolean;
   povPrefix: string | undefined;
 }
@@ -455,8 +521,8 @@ function addNodeTarget(topic: TopicContext, req: AddTaxonomyNodeRequest): AddTax
     return { success: false, nodeId: '', error: `Unknown POV: ${req.pov}` };
   }
 
-  const filePath = path.join(activeTaxonomyDir, fileName);
-  if (!fs.existsSync(filePath)) {
+  const packPath = taxonomyPackPath(fileName);
+  if (packReadPathSync(DATA_ROOT, packPath) === null) {
     return { success: false, nodeId: '', error: `Taxonomy file not found: ${fileName}` };
   }
 
@@ -469,7 +535,7 @@ function addNodeTarget(topic: TopicContext, req: AddTaxonomyNodeRequest): AddTax
       return { success: false, nodeId: '', error: `Unknown category: ${req.category}` };
     }
   }
-  return { filePath, isCrossCutting, povPrefix };
+  return { packPath, isCrossCutting, povPrefix };
 }
 
 /** The next situation id: one past the highest `<prefix>-NNN` in the file, padded to 3 digits (t/2200). */
@@ -535,13 +601,13 @@ function newTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest, newId
 function markConceptResolved(req: AddTaxonomyNodeRequest, newId: string): void {
   if (req.docId != null && req.conceptIndex != null) {
     try {
-      const summaryPath = path.join(SUMMARIES_DIR, `${req.docId}.json`);
-      if (fs.existsSync(summaryPath)) {
-        const summary = parseJsonFile(summaryPath) as Record<string, unknown>;
+      const packPath = summaryPackPath(req.docId);
+      if (packReadPathSync(DATA_ROOT, packPath) !== null) {
+        const summary = parseJsonFile(DATA_ROOT, packPath) as Record<string, unknown>;
         const concepts = summary.unmapped_concepts as Array<Record<string, unknown>> | undefined;
         if (Array.isArray(concepts) && concepts[req.conceptIndex]) {
           concepts[req.conceptIndex].resolved_node_id = newId;
-          writeJsonFileAtomic(summaryPath, summary);
+          writeJsonFileAtomic(DATA_ROOT, packPath, summary);
         }
       }
     } catch {
@@ -554,11 +620,12 @@ function markConceptResolved(req: AddTaxonomyNodeRequest, newId: string): void {
 export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest): AddTaxonomyNodeResult {
   if (req.docId != null) assertSafeId(req.docId, 'docId');
   const target = addNodeTarget(topic, req);
-  if (!(target as AddNodeTarget).filePath) return target as AddTaxonomyNodeResult;
-  const { filePath, isCrossCutting, povPrefix } = target as AddNodeTarget;
+  if (!(target as AddNodeTarget).packPath) return target as AddTaxonomyNodeResult;
+  const { packPath, isCrossCutting, povPrefix } = target as AddNodeTarget;
 
   try {
-    const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, ''));
+    const buf = readPackFileSync(DATA_ROOT, packPath);
+    const raw = JSON.parse((buf ?? Buffer.from('')).toString('utf-8').replace(/^\uFEFF/, ''));
     if (!Array.isArray(raw.nodes)) {
       return { success: false, nodeId: '', error: 'Taxonomy file has no nodes array' };
     }
@@ -597,7 +664,7 @@ export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest
     raw.nodes.push(newNode);
     raw.last_modified = new Date().toISOString().split('T')[0];
 
-    writeJsonFileAtomic(filePath, raw);
+    writeJsonFileAtomic(DATA_ROOT, packPath, raw);
 
     // Mark the unmapped concept as resolved in the summary JSON
     markConceptResolved(req, newId);
@@ -660,14 +727,14 @@ function linkChildToParent(topic: TopicContext, nodes: Record<string, unknown>[]
     }
   } else if (parentFileName) {
     // Different file (cross-POV parent) — update separately
-    const parentPath = path.join(activeTaxonomyDir, parentFileName);
-    if (fs.existsSync(parentPath)) {
-      const parentRaw = parseJsonFile(parentPath) as { nodes: Record<string, unknown>[]; last_modified?: string };
+    const parentPackPath = taxonomyPackPath(parentFileName);
+    if (packReadPathSync(DATA_ROOT, parentPackPath) !== null) {
+      const parentRaw = parseJsonFile(DATA_ROOT, parentPackPath) as { nodes: Record<string, unknown>[]; last_modified?: string };
       const parent = parentRaw.nodes?.find((n) => n.id === parentId);
       if (parent) {
         addChildOnce(parent, nodeId);
         parentRaw.last_modified = new Date().toISOString().split('T')[0];
-        writeJsonFileAtomic(parentPath, parentRaw);
+        writeJsonFileAtomic(DATA_ROOT, parentPackPath, parentRaw);
       }
     }
   }
@@ -691,11 +758,11 @@ export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Re
   const fileName = taxonomyFileForNodeId(topic, nodeId);
   if (!fileName) return { success: false, error: `Cannot determine POV file for ${nodeId}` };
 
-  const filePath = path.join(activeTaxonomyDir, fileName);
-  if (!fs.existsSync(filePath)) return { success: false, error: `File not found: ${fileName}` };
+  const packPath = taxonomyPackPath(fileName);
+  if (packReadPathSync(DATA_ROOT, packPath) === null) return { success: false, error: `File not found: ${fileName}` };
 
   try {
-    const raw = parseJsonFile(filePath) as { nodes: Record<string, unknown>[]; last_modified?: string };
+    const raw = parseJsonFile(DATA_ROOT, packPath) as { nodes: Record<string, unknown>[]; last_modified?: string };
     if (!Array.isArray(raw.nodes)) return { success: false, error: 'No nodes array in taxonomy file' };
 
     const node = raw.nodes.find((n) => n.id === nodeId);
@@ -708,7 +775,7 @@ export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Re
     linkChildToParent(topic, raw.nodes, fileName, nodeId, fields);
 
     raw.last_modified = new Date().toISOString().split('T')[0];
-    writeJsonFileAtomic(filePath, raw);
+    writeJsonFileAtomic(DATA_ROOT, packPath, raw);
     return { success: true };
   } catch (err) {
     getGlobalRecorder()?.record({
@@ -732,12 +799,12 @@ export function persistEdges(
     model: string; strength?: string;
   }>,
 ): { success: boolean; count: number; error?: string } {
-  const edgesPath = path.join(activeTaxonomyDir, 'edges.json');
+  const packPath = taxonomyPackPath('edges.json');
 
   try {
     let edgesFile: { edges: unknown[]; last_modified?: string; discovery_log?: unknown[]; edge_types?: unknown[] };
-    if (fs.existsSync(edgesPath)) {
-      edgesFile = parseJsonFile(edgesPath) as typeof edgesFile;
+    if (packReadPathSync(DATA_ROOT, packPath) !== null) {
+      edgesFile = parseJsonFile(DATA_ROOT, packPath) as typeof edgesFile;
     } else {
       edgesFile = { edges: [], last_modified: '', discovery_log: [], edge_types: [] };
     }
@@ -779,7 +846,7 @@ export function persistEdges(
     }
 
     edgesFile.last_modified = now;
-    writeJsonFileAtomic(edgesPath, edgesFile);
+    writeJsonFileAtomic(DATA_ROOT, packPath, edgesFile);
     return { success: true, count: added };
   } catch (err) {
     getGlobalRecorder()?.record({
@@ -801,11 +868,11 @@ export function getNodesByPovCategory(topic: TopicContext, pov: string, category
   const fileName = taxonomyFileForPov(topic, pov);
   if (!fileName) return [];
 
-  const filePath = path.join(activeTaxonomyDir, fileName);
-  if (!fs.existsSync(filePath)) return [];
+  const packPath = taxonomyPackPath(fileName);
+  if (packReadPathSync(DATA_ROOT, packPath) === null) return [];
 
   try {
-    const raw = parseJsonFile(filePath) as { nodes: Record<string, unknown>[] };
+    const raw = parseJsonFile(DATA_ROOT, packPath) as { nodes: Record<string, unknown>[] };
     if (!Array.isArray(raw.nodes)) return [];
 
     let nodes = raw.nodes;
@@ -821,11 +888,8 @@ export function getNodesByPovCategory(topic: TopicContext, pov: string, category
 
 export function readSnapshot(sourceId: string): string {
   assertSafeId(sourceId, 'sourceId');
-  const filePath = path.join(SOURCES_DIR, sourceId, 'snapshot.md');
-  if (!fs.existsSync(filePath)) {
-    return '';
-  }
-  return fs.readFileSync(filePath, 'utf-8');
+  const buf = readPackFileSync(SOURCES_PACK.root, sourcesPackPath(`${sourceId}/snapshot.md`));
+  return buf === null ? '' : buf.toString('utf-8');
 }
 
 // === Raw PDF resolution ===
@@ -834,16 +898,16 @@ export function readSnapshot(sourceId: string): string {
 
 export function findRawPdfPath(sourceId: string): string | null {
   assertSafeId(sourceId, 'sourceId');
-  const rawDir = path.join(SOURCES_DIR, sourceId, 'raw');
-  if (!fs.existsSync(rawDir)) return null;
-  const files = fs.readdirSync(rawDir);
-  const pdf = files.find(f => f.toLowerCase().endsWith('.pdf'));
+  const names = listPackDirSync(SOURCES_PACK.root, sourcesPackPath(`${sourceId}/raw`)) ?? [];
+  const pdf = names.find(f => f.toLowerCase().endsWith('.pdf'));
   if (!pdf) return null;
-  return path.join(rawDir, pdf);
+  return path.join(SOURCES_PACK.root, sourceId, 'raw', pdf);
 }
 
 export function readRawPdfBytes(sourceId: string): Buffer | null {
-  const pdfPath = findRawPdfPath(sourceId);
-  if (!pdfPath) return null;
-  return fs.readFileSync(pdfPath);
+  assertSafeId(sourceId, 'sourceId');
+  const names = listPackDirSync(SOURCES_PACK.root, sourcesPackPath(`${sourceId}/raw`)) ?? [];
+  const pdf = names.find(f => f.toLowerCase().endsWith('.pdf'));
+  if (!pdf) return null;
+  return readPackFileSync(SOURCES_PACK.root, sourcesPackPath(`${sourceId}/raw/${pdf}`));
 }
