@@ -98,7 +98,9 @@ describe("Ask a Question handlers on a second topic's camps (t/3117)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("refuses a question tagged with an AI camp key", () => {
+  it("accepts a question and refuses one tagged with an AI camp key", () => {
+    runInquiryPipeline.mockImplementation(() => new Promise(() => {}));
+    expect(h['start-inquiry'](null, { question: 'Q?', fidelity: 'quick' })).toHaveProperty('jobId');
     const ai = { question: 'Q?', fidelity: 'quick', tagSelection: { pov: 'accelerationist', tag: 'x', mode: 'scope' } };
     expect(() => h['start-inquiry'](null, ai)).toThrow(/Invalid inquiry request/);
   });
