@@ -87,6 +87,11 @@ describe.each(WRITERS)('writes and deletes (%s)', (name, write, remove) => {
     await remove(p);
     expect(fs.existsSync(path.join(pack, p))).toBe(false);
   });
+  it('writes several files at once into folders none of them finds', async () => {
+    const names = ['1', '2', '3', '4', '5', '6'];
+    await Promise.all(names.map(async (n) => write(`parallel-${name}/x/y/${n}.json`, n)));
+    expect(fs.readdirSync(path.join(pack, `parallel-${name}`, 'x', 'y')).sort()).toEqual(names.map((n) => `${n}.json`));
+  });
   it.each(['escape/secret.json', 'repo/config', 'inner/a.json', 'escape/new/file.json'])('refuses to write or delete through the link in %s', async (p) => {
     expect(await codeOf(() => write(p, 'changed'))).toBe(files.PACK_PATH_ESCAPES);
     expect(await codeOf(() => remove(p.replace('/new/file.json', '/secret.json')))).toBe(files.PACK_PATH_ESCAPES);
@@ -100,6 +105,12 @@ describe.each(WRITERS)('writes and deletes (%s)', (name, write, remove) => {
     expect(await codeOf(() => write('linked.json', 'changed'))).toBe(files.PACK_PATH_ESCAPES);
     expect(fs.readFileSync(path.join(outside, 'secret.json'), 'utf8')).toBe('outside');
   });
+});
+
+it('escapes a refused path in the message', () => {
+  let message = '';
+  try { files.assertSafeRelativePath('a\nforged line'); } catch (e) { message = (e as ActionableError).problem; }
+  expect(message).toContain('"a\\nforged line"');
 });
 
 describe('the pack folder itself', () => {

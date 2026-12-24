@@ -11,6 +11,7 @@
  *
  * The lexical rule here (`assertSafeRelativePath`) is wider than the manifest's PACK_PATH: a data folder holds files whose names
  * are longer or dotted (claims runs, summaries). A path that comes FROM a manifest is still held to PACK_PATH by its caller.
+ * A name from `listPackDir` may start with '-': never pass one alone as a child-process argument.
  * A local process that changes the folder between a check and the file operation is out of scope: it already has write access.
  */
 
@@ -26,7 +27,8 @@ export const PACK_PATH_FORBIDDEN = 'pack_path_forbidden';
 function refuse(code: string, packPath: string, problem: string): never {
   throw new ActionableError({
     goal: 'Read or write a file of a topic',
-    problem: `"${packPath.slice(0, 200)}" ${problem}`,
+    // Quoted and escaped: a refused path may hold newlines or other control characters.
+    problem: `${JSON.stringify(packPath.slice(0, 200))} ${problem}`,
     location: 'lib/topic/packFiles.ts',
     nextSteps: ['Remove the link from the topic folder, or copy the file into it.', 'Check where the path comes from: it must stay inside the topic folder.'],
     code,
@@ -126,6 +128,11 @@ function assertNotLink(stat: Found<fs.Stats>, packPath: string): void {
 const lstatSync = (file: string): Found<fs.Stats> => findSync(() => fs.lstatSync(file));
 const lstat = (file: string): Promise<Found<fs.Stats>> => find(() => fs.promises.lstat(file));
 
+/** Another write may make the folder between the check and the mkdir. What is there is then checked like any other. */
+function rethrowUnlessThere(err: unknown): void {
+  if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+}
+
 /** The target of a write under the resolved root, its missing directories made, with no link anywhere on the way. */
 function writeTargetSync(root: string, segments: readonly string[], packPath: string): string {
   let current = fs.realpathSync.native(root);
@@ -133,7 +140,7 @@ function writeTargetSync(root: string, segments: readonly string[], packPath: st
     current = path.join(current, segment);
     let stat = lstatSync(current);
     if (!stat.exists && i < segments.length - 1) {
-      fs.mkdirSync(current);
+      try { fs.mkdirSync(current); } catch (err) { rethrowUnlessThere(err); }
       stat = lstatSync(current);
     }
     assertNotLink(stat, packPath);
@@ -147,7 +154,7 @@ async function writeTarget(root: string, segments: readonly string[], packPath: 
     current = path.join(current, segment);
     let stat = await lstat(current);
     if (!stat.exists && i < segments.length - 1) {
-      await fs.promises.mkdir(current);
+      await fs.promises.mkdir(current).catch(rethrowUnlessThere);
       stat = await lstat(current);
     }
     assertNotLink(stat, packPath);
