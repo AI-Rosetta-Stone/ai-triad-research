@@ -18,7 +18,7 @@ import type { DebateSession, TranscriptEntry, SpeakerId, MissingArgument } from 
 import type { DebateTaxonomy } from './taxonomyLoader.js';
 import type { EntryDiagnostics } from './types.js';
 import type { SpeakerMapping, NeutralEvaluation } from './neutralEvaluator.js';
-import { seatLabelFor } from './seatInfo.js';
+import { isBuiltinTopic, seatLabelFor } from './seatInfo.js';
 import type { CampSlice } from './campSlice.js';
 import { campEntries } from './campAccessors.js';
 import { formatRecentTranscript, parseJsonRobust } from './helpers.js';
@@ -259,6 +259,7 @@ export class SynthesisPipeline {
     const glossary = await runGlossaryPass({
       debateId: this.ctx.session.id,
       topic: this.ctx.session.topic.final,
+      otherTopic: !isBuiltinTopic(this.ctx.camps),
       transcript: this.ctx.session.transcript,
       model: usageDeps ? 'synthesis.glossary' : this.ctx.config.model,
       generate: usageDeps

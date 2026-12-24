@@ -33,6 +33,8 @@ function unwrapGenerated(r: GlossaryGenerateResult): { text: string; model?: str
 export interface GlossaryPassInput {
   debateId: string;
   topic: string;
+  /** True for a topic other than the built-in AI one: the prompt's examples then name no subject (t/3132). */
+  otherTopic?: boolean;
   transcript: readonly TranscriptEntry[];
   model: string;
   /** One model call: prompt in, raw text (or text plus the serving model) out. */
@@ -173,7 +175,7 @@ function reportCount(input: GlossaryPassInput, proposed: number, kept: number, r
  * propagates to the caller, as before.
  */
 async function askForTerms(input: GlossaryPassInput): Promise<{ terms: RawTerm[]; model?: string; retried: boolean }> {
-  const prompt = glossaryPrompt(input.topic, numberTranscript(input.transcript), input.transcript.length - 1);
+  const prompt = glossaryPrompt(input.topic, numberTranscript(input.transcript), input.transcript.length - 1, input.otherTopic);
   const first = unwrapGenerated(await input.generate(prompt));
   const terms = parseTerms(first.text);
   if (terms.length > 0) return { terms, model: first.model, retried: false };

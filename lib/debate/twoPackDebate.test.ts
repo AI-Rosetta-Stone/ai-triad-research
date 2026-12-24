@@ -1,0 +1,77 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: runs a fixture pack; BUILTIN_AI_CONTEXT is used for its names, to assert none of them reaches a prompt
+
+// @vitest-environment node
+// t/2779 (3 A exit proof, first part): a pack with other camp keys runs a whole debate, from a topic and from a document, with the AI calls
+// stubbed, loaded the way the command line loads it (selectTopic). No prompt holds a word of the AI topic, and the pack's wording reaches them.
+
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./calibrationLogger.js', async (importOriginal) =>
+  (await import('./__tests__/hermeticCalibration.js')).hermeticCalibrationLogger(importOriginal));
+
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
+import { DebateEngine, type DebateConfig } from './debateEngine.js';
+import { loadTaxonomyFor } from './taxonomyLoader.js';
+import { selectTopic, type SelectedTopic } from './topicSelect.js';
+import type { DebateSession } from './types.js';
+
+const PACK = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'topic', '__fixtures__', 'two-pack', 'pack-a');
+const DOCUMENT = 'Tidal arrays in the northern strait produced 40 GWh in 2025.';
+
+interface Run { session: DebateSession; prompts: string[] }
+
+async function run(topic: SelectedTopic, extra: Partial<DebateConfig>): Promise<Run> {
+  const prompts: string[] = [];
+  const adapter = { generateText: async (prompt: string) => { prompts.push(prompt); return '{"response":"stub"}'; }, registry: { backends: [], models: [] } };
+  const config: DebateConfig = {
+    topic: topic.ctx.issue, sourceType: 'topic', activePovers: topic.defaultSeats, model: 'gemini-2.0-flash', rounds: 2, responseLength: 'medium',
+    domainPhrase: topic.domainPhrase, personas: topic.personas, ...extra,
+  };
+  const session = await new DebateEngine(config, adapter as never, loadTaxonomyFor(topic.ctx), topic.ctx).run();
+  return { session, prompts };
+}
+
+/** The AI topic's camp keys, labels, id prefixes and domain phrase, and the bare word AI ("an AI debater" is true of the debater on any topic). */
+const aiWords = new RegExp([
+  ...BUILTIN_AI_CONTEXT.camps.flatMap(c => [c.key, c.label, `\\b${c.prefix}-`]), BUILTIN_AI_CONTEXT.domainPhrase, '\\bAI\\b(?! debater)',
+].join('|'));
+const leaks = (prompts: string[]): string[] => prompts.flatMap(p => { const m = aiWords.exec(p); return m ? [p.slice(Math.max(0, m.index - 80), m.index + 80)] : []; });
+
+describe('a whole debate on another topic pack (t/2779)', () => {
+  let topic: SelectedTopic;
+  let fromTopic: Run;
+  let fromDocument: Run;
+  beforeAll(async () => {
+    topic = await selectTopic(PACK, PACK);
+    fromTopic = await run(topic, {});
+    fromDocument = await run(topic, { sourceType: 'document', sourceContent: DOCUMENT });
+  }, 60_000);
+
+  it('seats the pack\'s camps, and each of them speaks', () => {
+    expect(topic.defaultSeats).toEqual(['builder', 'steward', 'witness']);
+    for (const { session } of [fromTopic, fromDocument]) {
+      expect(new Set(session.transcript.map(e => e.speaker))).toEqual(new Set([...topic.defaultSeats, 'system', 'moderator']));
+      expect(session.transcript.at(-1)?.type).toBe('concluding');
+    }
+  });
+
+  it('puts no word of the AI topic in any prompt, the glossary\'s included', () => {
+    for (const { prompts } of [fromTopic, fromDocument]) {
+      expect(prompts.some(p => p.startsWith('You are building a glossary'))).toBe(true);
+      expect(leaks(prompts)).toEqual([]);
+    }
+  });
+
+  it('analyses the document', () => {
+    expect(fromDocument.prompts.some(p => p.startsWith('You are a neutral analyst preparing a structured breakdown') && p.includes(DOCUMENT))).toBe(true);
+  });
+
+  it.each(['domainVocabulary', 'claimAttributionExamples'] as const)('renders the pack\'s %s', (slot) => {
+    const text = slot === 'domainVocabulary' ? 'capacity factor' : 'The builder view is that the evidence supports acting now.';
+    expect(fromTopic.prompts.some(p => p.includes(text))).toBe(true);
+  });
+});
