@@ -54,9 +54,8 @@ async function publishDebate(debateId: string): Promise<string | null> {
     const { submissionId, diagnostics_status } = await community.submitItem('debate', stripRestorePoint(debate), note, options); // t/2473: the restore point carries deleted text
     getGlobalRecorder()?.record({ type: 'lifecycle', component: 'location-bar', level: 'info', message: 'community.submit.ok', data: { debateId, submissionId } });
     const notice = diagnosticsNotice(diagnostics_status, choice, isAdmin);
-    if (!isAdmin) return notice ?? 'Submitted for review';
-    await community.approveSubmission(submissionId);
-    return notice ?? 'Published to the community';
+    // t/3076: the server approves an admin's submission inside the submit call; a second approval answers 409.
+    return notice ?? (isAdmin ? 'Published to the community' : 'Submitted for review');
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'location-bar', level: 'error', message: 'Failed to submit debate to community',

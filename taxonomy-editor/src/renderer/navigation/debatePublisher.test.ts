@@ -60,10 +60,11 @@ describe('the debate publisher', () => {
     expect(sent.id).toBe('d1');
   });
 
-  it('admin: the submission is approved at once and the toast says published', async () => {
+  it('admin: one submit call, no approve call (the server approves it, t/3076), and the toast says published', async () => {
     flags = { 'permission-admin-features': true };
     await expect(publisher().publish()).resolves.toBe('Published to the community');
-    expect(approveSubmission).toHaveBeenCalledWith('sub-1');
+    expect(submitItem).toHaveBeenCalledTimes(1);
+    expect(approveSubmission).not.toHaveBeenCalled();
   });
 
   it('a guest cannot publish: the reason is sign in; so is a debate that is not the open one', () => {
