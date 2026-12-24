@@ -1348,7 +1348,7 @@ export class DebateEngine {
 
   /** Load source evidence index from configured taxonomy directory. Returns undefined if not found. */
   private loadSourceEvidenceIndex(): import('./evidenceFromSummaries.js').SourceEvidenceIndex | undefined {
-    return loadSourceEvidenceIndex(this.session?.id);
+    return loadSourceEvidenceIndex(this.session?.id, { topic: this.topic, packOnStorage: this.config.packOnStorage });
   }
 
   private get sourceEvidenceIndex(): import('./evidenceFromSummaries.js').SourceEvidenceIndex | undefined {
@@ -1359,7 +1359,7 @@ export class DebateEngine {
 
   /** Load document metadata map from configured sources directory. Returns undefined if not found. */
   private loadDocTitles(): import('./evidenceFromSummaries.js').DocMetaMap | undefined {
-    return loadDocTitles(this.session?.id);
+    return loadDocTitles(this.session?.id, { topic: this.topic, packOnStorage: this.config.packOnStorage });
   }
 
   /** Map of doc_id → source metadata with title, URL, provenance (lazy). */

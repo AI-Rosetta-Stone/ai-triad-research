@@ -68,11 +68,20 @@ const activeDebates = new Map<string, ActiveDebate>();
 
 // ── Debate file helpers ─────────────────────────────────
 
-function loadDebateSession(id: string): DebateSession {
+/** The debates folder to read: a pack run is saved in its own pack (t/3138). */
+async function debatesDirFor(topicPack: string | undefined): Promise<string> {
+  if (!topicPack) return debatesDir;
+  const { ctx } = await selectTopic(topicPack, process.cwd());
+  return path.join(resolveRunDataRoot(ctx, () => repoRoot)!, 'debates');
+}
+
+const topicPackArg = z.string().optional().describe('Topic pack directory whose debates to read; omit for the built-in AI topic');
+
+function loadDebateSession(id: string, dir: string = debatesDir): DebateSession {
   // H2 fix (t/2528): validate id before using it in a filesystem path.
   assertSafeId(id, 'debate id');
-  const filePath = debateFilePath(debatesDir, id);
-  assertContainedIn(path.resolve(filePath), path.resolve(debatesDir));
+  const filePath = debateFilePath(dir, id);
+  assertContainedIn(path.resolve(filePath), path.resolve(dir));
   if (!fs.existsSync(filePath)) {
     throw new Error(`Debate session not found: ${id}`);
   }
@@ -108,9 +117,9 @@ const server = new McpServer(
 server.tool(
   'list_debates',
   'List all debate sessions from the data directory',
-  {},
-  async () => ({
-    content: [{ type: 'text', text: JSON.stringify({ debates: listDebateSessionsIndexed(debatesDir) }, null, 2) }],
+  { topicPack: topicPackArg },
+  async ({ topicPack }) => ({
+    content: [{ type: 'text', text: JSON.stringify({ debates: listDebateSessionsIndexed(await debatesDirFor(topicPack)) }, null, 2) }],
   }),
 );
 
@@ -119,10 +128,10 @@ server.tool(
 server.tool(
   'load_debate',
   'Load a specific debate session by ID',
-  { id: z.string().describe('Debate session ID') },
-  async ({ id }) => {
+  { id: z.string().describe('Debate session ID'), topicPack: topicPackArg },
+  async ({ id, topicPack }) => {
     try {
-      const session = loadDebateSession(id);
+      const session = loadDebateSession(id, await debatesDirFor(topicPack));
       return { content: [{ type: 'text', text: JSON.stringify(session, null, 2) }] };
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'mcp-server', level: 'error', message: 'Failed to load debate session', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });

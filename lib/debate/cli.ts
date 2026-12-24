@@ -14,8 +14,8 @@ import { fileURLToPath } from 'url';
 import { createCLIAdapter } from './aiAdapter.js';
 import { selectTopic, resolveSeats, loadSelectedTaxonomy } from './topicSelect.js';
 import { assertExportTopic } from './sessionTopic.js';
-import { resolveRunDataRoot } from './runDataRoot.js';
-import { resolveRepoRoot, loadSourceContent, fetchUrlContent, loadConflicts, loadVocabulary } from './taxonomyLoader.js';
+import { resolveRunDataRoot, runVocabulary, runConflicts } from './runDataRoot.js';
+import { resolveRepoRoot, loadSourceContent, fetchUrlContent } from './taxonomyLoader.js';
 import { DebateEngine } from './debateEngine.js';
 import type { DebateConfig } from './debateEngine.js';
 import { evidenceConfigFields } from './debateEngine/phases/crossRespond.js';
@@ -317,7 +317,7 @@ async function main(): Promise<void> {
   log(loadedSummary(taxonomy));
 
   // Load vocabulary for standardized term enforcement
-  const vocab = loadVocabulary(repoRoot);
+  const vocab = runVocabulary(topicSel.ctx, () => repoRoot);   // t/3138: the topic's own dictionary
   log(`Vocabulary: ${vocab.standardized.length} standardized, ${vocab.colloquial.length} colloquial terms`);
 
   // Resolve topic source
@@ -354,7 +354,7 @@ async function main(): Promise<void> {
     });
 
     // Build situation context
-    const conflicts = loadConflicts(repoRoot);
+    const conflicts = runConflicts(topicSel.ctx, false, () => repoRoot);
     const conflictSummaries = conflicts
       .filter(c => c.linked_taxonomy_nodes?.includes(config.situationId!))
       .map(c => `${c.claim_label}: ${c.description}`)
@@ -777,7 +777,7 @@ async function runCiGolden(): Promise<void> {
   log('Loading taxonomy...');
   const goldenTopic = await selectTopic(process.env.AI_TRIAD_TOPIC_PACK, process.cwd(), (level, m) => log(`${level.toUpperCase()}: ${m}`));
   const taxonomy = loadSelectedTaxonomy(goldenTopic, repoRoot);
-  const vocab = loadVocabulary(repoRoot);
+  const vocab = runVocabulary(goldenTopic.ctx, () => repoRoot);
 
   if (!getGlobalRecorder()) {
     const recorder = new FlightRecorder({ capacity: 2000, dumpOnError: false });

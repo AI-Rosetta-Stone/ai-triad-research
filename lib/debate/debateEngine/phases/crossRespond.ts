@@ -19,7 +19,7 @@ import { evaluateLookahead, type LookaheadDiagnostics } from '../../lookaheadGat
 import { scorePlannedClaims } from '../../planLookahead.js';
 import { runOvergenPipeline, type OvergenDiagnostics } from '../../overgenPipeline.js';
 import { formatCruxResolutionContext } from '../../cruxResolution.js';
-import { formatVocabularyContext } from '../../vocabularyContext.js';
+import { formatVocabularyContextIn } from '../../vocabularyContext.js';
 import { parseJsonRobust, formatRecentTranscript, getMoveName } from '../../helpers.js';
 import { checkDraftScopeBoundary, SCOPE_BOUNDARY_THRESHOLD } from '../../exclusionGuard.js';
 import { computeCampInsularityRateIn, isInsularityCritical, selectCrossCampNode } from '../../schemeStagnation.js';
@@ -646,7 +646,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
 
   // ── 4-stage pipeline: BRIEF → PLAN → DRAFT → CITE ──
   const turnVocabContext = engine.config.vocabulary
-    ? '\n' + formatVocabularyContext({ pov: info.pov, ...engine.config.vocabulary })
+    ? '\n' + formatVocabularyContextIn(engine.topic, { pov: info.pov, ...engine.config.vocabulary })
     : '';
   // Inject moderator intervention context into the debater's BRIEF stage
   const interventionInjection = activeIntervention

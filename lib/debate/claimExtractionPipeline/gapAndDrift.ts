@@ -35,7 +35,8 @@ import type { SituationDebateRef } from '../situationRefs.js';
 import { readCalibrationLog } from '../calibrationLogger.js';
 import { localAdaptationPath, localAdaptationHistory, LOCAL_ADAPTATION_FILE } from '../calibrationAdaptationFile.js';
 import { optimizeRelevanceThreshold, applyRelevanceThresholdAdaptation, readConfiguredRelevanceThreshold } from '../calibrationOptimizer.js';
-import { resolveRepoRoot, resolveSourcesDir } from '../taxonomyLoader.js';
+import { resolveRepoRoot } from '../taxonomyLoader.js';
+import { runSourcesDir } from '../runDataRoot.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { normalizeSteelmanTargetIn, steelmanVerdict } from '../steelman.js';
 import { detectSycophancy, runEvidenceQbaf } from './helpers.js';
@@ -601,7 +602,7 @@ export async function verifyPreciseClaims(
   try {
     const __engineDir = path.dirname(fileURLToPath(import.meta.url));
     const repoRoot = resolveRepoRoot(__engineDir);
-    sourcesDir = resolveSourcesDir(repoRoot);
+    sourcesDir = runSourcesDir(ctx.camps, () => repoRoot, ctx.config.packOnStorage);
   } catch { /* telemetry — silent by design: sources dir resolution is best-effort fallback */ }
 
   for (const node of preciseBeliefs.slice(0, 2)) {

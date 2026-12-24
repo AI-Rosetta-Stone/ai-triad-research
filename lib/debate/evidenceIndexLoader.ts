@@ -8,10 +8,20 @@ import { resolveRepoRoot, resolveDataRoot } from './taxonomyLoader.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { usableTitle } from './docTitlesFromSourcesIndex.js';
 import type { SourceEvidenceIndex, DocMetaMap } from './evidenceFromSummaries.js';
+import { isBuiltinTopic } from './seatInfo.js';
+import { packFile } from './runDataRoot.js';
+import type { TopicContext } from '../topic/browser.js';
+
+/** Whose data to read (t/3138). Absent means the built-in AI topic. */
+export interface RunSource { topic: Pick<TopicContext, 'id' | 'packRoot' | 'taxonomyDir'>; packOnStorage?: boolean }
 
 /** Load source evidence index from configured taxonomy directory. Returns undefined if not found. */
-export function loadSourceEvidenceIndex(sessionId?: string): SourceEvidenceIndex | undefined {
+export function loadSourceEvidenceIndex(sessionId?: string, run?: RunSource): SourceEvidenceIndex | undefined {
   try {
+    if (run && !isBuiltinTopic(run.topic)) {
+      const file = packFile(run.topic, run.packOnStorage, 'source evidence index', run.topic.taxonomyDir, 'source_evidence_index.json');
+      return file === undefined ? undefined : JSON.parse(fs.readFileSync(file, 'utf-8'));
+    }
     const __dir = path.dirname(fileURLToPath(import.meta.url));
     const root = resolveRepoRoot(__dir);
     const dataRoot = resolveDataRoot(root);
@@ -54,8 +64,12 @@ export function loadSourceEvidenceIndex(sessionId?: string): SourceEvidenceIndex
 }
 
 /** Load document metadata map from configured sources directory. Returns undefined if not found. */
-export function loadDocTitles(sessionId?: string): DocMetaMap | undefined {
+export function loadDocTitles(sessionId?: string, run?: RunSource): DocMetaMap | undefined {
   try {
+    if (run && !isBuiltinTopic(run.topic)) {
+      const dir = packFile(run.topic, run.packOnStorage, 'sources folder', 'sources');
+      return dir === undefined ? undefined : loadDocMetadataMap(dir);
+    }
     const __dir = path.dirname(fileURLToPath(import.meta.url));
     const root = resolveRepoRoot(__dir);
     const sourcesRoot = resolveSourcesRoot(root);

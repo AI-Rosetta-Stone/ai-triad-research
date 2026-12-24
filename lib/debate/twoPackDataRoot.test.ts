@@ -4,7 +4,8 @@
 
 // @vitest-environment node
 // t/3136: a debate on another topic writes into its own pack, never into the AI topic's data folder. The calibration logger is not mocked and
-// AI_TRIAD_DATA_ROOT points at a stand-in AI folder holding a marked crux.
+// AI_TRIAD_DATA_ROOT points at a stand-in AI folder holding a marked dictionary term, evidence entry, document title, conflict and crux.
+// t/3138: the reads come from the pack too.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,12 +14,29 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BUILTIN_AI_CONTEXT, createTopicContext } from '../topic/browser.js';
 import { DebateEngine, type DebateConfig } from './debateEngine.js';
-import { loadTaxonomyFor } from './taxonomyLoader.js';
-import { resolveRunDataRoot } from './runDataRoot.js';
+import { loadTaxonomyFor, resolveSourcesDir } from './taxonomyLoader.js';
+import { resolveRunDataRoot, runConflicts, runSourcesDir, runVocabulary } from './runDataRoot.js';
 import { selectTopic } from './topicSelect.js';
+import type { DebateSession } from './types.js';
 
 const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'topic', '__fixtures__', 'two-pack', 'pack-a');
-const MARK = 'MARKED-AI-CRUX';
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const MARK = 'MARKED-AI';
+const NODES = ['bld', 'stw', 'wit'].flatMap(p => [`${p}-desires-001`, `${p}-beliefs-002`, `${p}-intentions-003`]);
+
+function put(file: string, content: unknown): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(content));
+}
+
+/** The same kinds of file in either folder, each carrying `word`, so a prompt shows whose was read. */
+function seed(root: string, taxonomyDir: string, word: string): void {
+  put(path.join(root, 'dictionary', 'standardized', 't.json'), { canonical_form: `${word}-term`, display_form: `${word} term`, definition: `${word} definition`, primary_camp_origin: 'builder' });
+  const facts = [{ claim: `${word} evidence: the arrays produced 40 GWh.`, label: 'output', doc_id: `doc-${word}`, specificity: 'precise', doc_position: 'supports' }];
+  put(path.join(root, taxonomyDir, 'source_evidence_index.json'), Object.fromEntries(NODES.map(id => [id, { facts, keyPoints: [] }])));
+  put(path.join(root, 'sources', `doc-${word}`, 'metadata.json'), { title: `${word} report on the northern strait` });
+  put(path.join(root, 'conflicts', 'conflicts.json'), { conflicts: [{ claim_label: `${word} conflict`, description: 'd', linked_taxonomy_nodes: ['sit-001'] }] });
+}
 
 /** Every file under a folder with its bytes. */
 function snapshot(dir: string): Record<string, string> {
@@ -33,6 +51,9 @@ describe('a debate on another topic and the data folders (t/3136)', () => {
   let pack: string;
   let aiRoot: string;
   let before: Record<string, string>;
+  let session: DebateSession;
+  let conflicts: string[];
+  let sourcesDir: string | null;
   const prompts: string[] = [];
 
   beforeAll(async () => {
@@ -41,24 +62,47 @@ describe('a debate on another topic and the data folders (t/3136)', () => {
     aiRoot = path.join(tmp, 'ai-data');
     fs.cpSync(FIXTURE, pack, { recursive: true });
     fs.mkdirSync(path.join(aiRoot, 'calibration', 'core'), { recursive: true });
-    fs.writeFileSync(path.join(aiRoot, 'calibration', 'core', 'crux-registry.json'), JSON.stringify({ entries: [{ description: MARK }] }));
+    fs.writeFileSync(path.join(aiRoot, 'calibration', 'core', 'crux-registry.json'), JSON.stringify({ entries: [{ description: `${MARK} crux` }] }));
+    // The AI data folder's own layout: the taxonomy folder is the one .aitriad.json names.
+    seed(aiRoot, JSON.parse(fs.readFileSync(path.join(REPO, '.aitriad.json'), 'utf-8').replace(/^\uFEFF/, '')).taxonomy_dir, MARK);
+    seed(pack, path.join('taxonomy', 'data'), 'PACKS-OWN');
     before = snapshot(aiRoot);
     vi.stubEnv('AI_TRIAD_DATA_ROOT', aiRoot);
     const topic = await selectTopic(pack, tmp);
-    const adapter = {
-      generateText: async (prompt: string) => { prompts.push(prompt); return prompt.startsWith('You are an independent, neutral evaluator') ? evaluation : '{"response":"stub"}'; },
-      registry: { backends: [], models: [] },
+    const plan = JSON.stringify({
+      strategic_goal: 'Press the measured output of the arrays against the plan.', planned_moves: [{ move: 'CHALLENGE', detail: 'Test the output claim against what was measured.' }],
+      argument_sketch: 'The arrays have to be judged on measured output, cost and who is accountable for both.', target_nodes: NODES,
+    });
+    const reply = (prompt: string): string => {
+      if (prompt.startsWith('You are an independent, neutral evaluator')) return evaluation;
+      return prompt.includes('"strategic_goal"') ? plan : '{"response":"stub"}';
     };
+    const adapter = { generateText: async (prompt: string) => { prompts.push(prompt); return reply(prompt); }, registry: { backends: [], models: [] } };
+    // The command line's own reads, which it hands to the engine or puts in the situation text.
+    const vocab = runVocabulary(topic.ctx, () => REPO);
+    conflicts = runConflicts(topic.ctx).map(c => c.claim_label);
+    sourcesDir = runSourcesDir(topic.ctx);
     const config: DebateConfig = {
       topic: topic.ctx.issue, sourceType: 'topic', activePovers: topic.defaultSeats, model: 'gemini-2.0-flash', rounds: 2, responseLength: 'medium',
       domainPhrase: topic.domainPhrase, personas: topic.personas, embedFn: async () => [1, 0, 0],
+      vocabulary: { standardizedTerms: vocab.standardized as never, colloquialTerms: vocab.colloquial as never },
     };
-    await new DebateEngine(config, adapter as never, loadTaxonomyFor(topic.ctx), topic.ctx).run();
+    session = await new DebateEngine(config, adapter as never, loadTaxonomyFor(topic.ctx), topic.ctx).run();
   }, 60_000);
 
   afterAll(() => { vi.unstubAllEnvs(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
-  it('leaves the AI data folder as it was, and puts none of its crux in a prompt', () => {
+  it('reads the pack\'s own dictionary, evidence, titles, conflicts and sources (t/3138)', () => {
+    expect(prompts.some(p => p.includes('PACKS-OWN-term'))).toBe(true);
+    expect(prompts.some(p => p.includes('PACKS-OWN evidence'))).toBe(true);
+    // The fixture pack already has sources of its own; the planted AI one must not be among the titles.
+    expect(Object.keys(session.doc_meta ?? {})).toContain('doc-PACKS-OWN');
+    expect(Object.keys(session.doc_meta ?? {})).not.toContain(`doc-${MARK}`);
+    expect(conflicts).toEqual(['PACKS-OWN conflict']);
+    expect(sourcesDir).toBe(path.join(pack, 'sources'));
+  });
+
+  it('leaves the AI data folder as it was, and puts nothing marked from it in a prompt', () => {
     expect(snapshot(aiRoot)).toEqual(before);
     expect(prompts.filter(p => p.includes(MARK))).toEqual([]);
   });
@@ -76,6 +120,28 @@ describe('resolveRunDataRoot (t/3136)', () => {
     vi.stubEnv('AI_TRIAD_DATA_ROOT', os.tmpdir());
     expect(resolveRunDataRoot(BUILTIN_AI_CONTEXT, () => '.')).toBe(path.resolve(os.tmpdir()));
     vi.unstubAllEnvs();
+  });
+
+  it('gives the AI topic the same sources folder as before: with AI_TRIAD_DATA_ROOT, with only .aitriad.json, and with neither (t/3057 ruling, t/3136#2)', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 't3138-'));
+    const bare = path.join(root, 'bare');
+    const configured = path.join(root, 'configured');
+    const env = path.join(root, 'env');
+    for (const dir of [path.join(bare, 'sources'), path.join(configured, 'data', 'sources'), path.join(env, 'sources')]) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(configured, '.aitriad.json'), JSON.stringify({ data_root: 'data' }));
+    const both = (repo: string) => [runSourcesDir(BUILTIN_AI_CONTEXT, () => repo), resolveSourcesDir(repo)];
+    try {
+      vi.stubEnv('AI_TRIAD_DATA_ROOT', env);
+      expect(both(configured)).toEqual([path.join(env, 'sources'), path.join(env, 'sources')]);
+      vi.stubEnv('AI_TRIAD_DATA_ROOT', '');
+      expect(both(configured)).toEqual([path.join(configured, 'data', 'sources'), path.join(configured, 'data', 'sources')]);
+      // With neither, the old resolver throws for want of .aitriad.json, and so does the run's.
+      expect(() => runSourcesDir(BUILTIN_AI_CONTEXT, () => bare)).toThrow('Configuration file not found');
+      expect(() => resolveSourcesDir(bare)).toThrow('Configuration file not found');
+    } finally {
+      vi.unstubAllEnvs();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('gives another topic its pack, nothing when the host says storage, and refuses a folder that is not there', () => {
