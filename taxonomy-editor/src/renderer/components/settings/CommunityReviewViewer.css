@@ -253,3 +253,4 @@
 }
 
 .crv-diagnostics { display: flex; align-items: center; gap: 8px; margin: 12px 0; font-size: var(--text-sm); }
+.crv-diagnostics-unknown { padding: 8px 12px; background: var(--warning-bg); color: var(--warning-text); border-radius: var(--radius-md); }

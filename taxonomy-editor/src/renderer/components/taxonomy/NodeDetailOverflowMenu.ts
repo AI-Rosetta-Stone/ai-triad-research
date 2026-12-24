@@ -30,7 +30,7 @@ function buildNodePublicLink(nodeId: string): string {
 function relocatedMenuEntries({ onSimilarSearch, onOpenSoulDoc, nodeId }: RelocatedMenuItems): OverflowMenuEntry[] {
   return [
     { type: 'item', key: 'search', label: 'Search taxonomy', onClick: onSimilarSearch ?? (() => {}) },
-    { type: 'item', key: 'bdi', label: 'BDI grounding', onClick: onOpenSoulDoc ?? (() => {}) },
+    ...(onOpenSoulDoc ? [{ type: 'item' as const, key: 'bdi', label: 'BDI grounding', onClick: onOpenSoulDoc }] : []), // t/2749: no persona source, no item
     { type: 'item', key: 'copy', label: 'Copy link', onClick: () => void navigator.clipboard.writeText(buildNodePublicLink(nodeId)) },
     { type: 'item', key: 'similar', label: 'Find similar', onClick: onSimilarSearch ?? (() => {}) },
   ];
