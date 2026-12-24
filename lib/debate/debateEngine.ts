@@ -375,76 +375,71 @@ export class DebateEngine {
     }
   }
 
-  constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxonomy: LoadedTaxonomy) {
-    const merged: DebateConfig['stageModels'] = { ...config.stageModels };
-
-    if (config.evaluatorModel && !merged.evaluator) {
-      merged.evaluator = config.evaluatorModel;
-      console.warn('[debate-engine] evaluatorModel is deprecated — use stageModels.evaluator instead');
-    }
-    if (config.utilityModels) {
-      const uMap: Record<string, keyof NonNullable<DebateConfig['stageModels']>> = {
-        summary: 'summary', scope: 'scope', moderator: 'moderator', crux: 'crux',
-      };
-      for (const [uKey, sKey] of Object.entries(uMap)) {
-        const val = config.utilityModels[uKey as keyof typeof config.utilityModels];
-        if (val && !merged[sKey]) {
-          merged[sKey] = val;
-          console.warn(`[debate-engine] utilityModels.${uKey} is deprecated — use stageModels.${sKey} instead`);
-        }
+  private mergeStageModels(config: DebateConfig): DebateConfig['stageModels'] {
+  const merged: DebateConfig['stageModels'] = { ...config.stageModels };
+  if (config.evaluatorModel && !merged.evaluator) {
+    merged.evaluator = config.evaluatorModel;
+    console.warn('[debate-engine] evaluatorModel is deprecated — use stageModels.evaluator instead');
+  }
+  if (config.utilityModels) {
+    const uMap: Record<string, keyof NonNullable<DebateConfig['stageModels']>> = {
+      summary: 'summary', scope: 'scope', moderator: 'moderator', crux: 'crux',
+    };
+    for (const [uKey, sKey] of Object.entries(uMap)) {
+      const val = config.utilityModels[uKey as keyof typeof config.utilityModels];
+      if (val && !merged[sKey]) {
+        merged[sKey] = val;
+        console.warn(`[debate-engine] utilityModels.${uKey} is deprecated — use stageModels.${sKey} instead`);
       }
     }
+  }
+  return merged;
+}
 
-    const derivedModeratorMode = config.moderatorMode ?? (config.protocolId === 'socratic' ? 'socratic' : undefined);
-    const derivedDialecticalStyle = config.dialecticalStyle ?? (config.protocolId === 'socratic' ? 'socratic' : undefined);
-    this.config = { ...config, stageModels: merged, moderatorMode: derivedModeratorMode, dialecticalStyle: derivedDialecticalStyle };
+  private deriveDebateModes(config: DebateConfig) {
+  return {
+    moderatorMode: config.moderatorMode ?? (config.protocolId === 'socratic' ? 'socratic' : undefined),
+    dialecticalStyle: config.dialecticalStyle ?? (config.protocolId === 'socratic' ? 'socratic' : undefined),
+  };
+}
+
+constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxonomy: LoadedTaxonomy) {
+    const merged = this.mergeStageModels(config);
+    const { moderatorMode, dialecticalStyle } = this.deriveDebateModes(config);
+    this.config = { ...config, stageModels: merged, moderatorMode, dialecticalStyle };
     this._talmudicCorpus = initTalmudicCorpusFromConfig(this.config);
     this.adapter = adapter;
     this.taxonomy = taxonomy;
     applyExplorationConfigDefaults(this._internal);
   }
 
-  async run(onProgress?: (p: DebateProgress) => void): Promise<DebateSession> {
-    this.onProgress = onProgress;
-    if (this.adapter.onRetryProgress === undefined) {
-      this.adapter.onRetryProgress = (info) => {
-        this.onProgress?.({
-          phase: 'retry',
-          message: `Retry attempt ${info.attempt}/${info.maxRetries}, waiting ${info.backoffSeconds}s...`,
-          retry: { attempt: info.attempt, maxRetries: info.maxRetries, backoffSeconds: info.backoffSeconds },
-        });
-      };
-    }
+  private configureRetryProgress(): void {
+    if (this.adapter.onRetryProgress !== undefined) return;
+    this.adapter.onRetryProgress = (info) => {
+      this.onProgress?.({
+        phase: 'retry',
+        message: `Retry attempt ${info.attempt}/${info.maxRetries}, waiting ${info.backoffSeconds}s...`,
+        retry: { attempt: info.attempt, maxRetries: info.maxRetries, backoffSeconds: info.backoffSeconds },
+      });
+    };
+  }
+
+  private validateRunConfiguration(): void {
     // Socratic protocol is a dyad: exactly one interlocutor under examination.
     // Checked here (run entry) so load/view of saved debates is unaffected (t/2514).
-    if (this.config.protocolId === 'socratic' && this.config.activePovers.length !== 1) {
-      throw new ActionableError({
-        goal: 'Run a Socratic debate',
-        problem: `Socratic protocol requires exactly one active POV (the interlocutor under examination), but ${this.config.activePovers.length} were provided: ${this.config.activePovers.join(', ')}.`,
-        location: 'DebateEngine.run()',
-        nextSteps: [
-          'Select a single debater as the interlocutor when using protocolId "socratic" (e.g. activePovers: ["safetyist"]).',
-          'The moderator acts as the questioner — no second debater is needed.',
-        ],
-      });
-    }
+    if (this.config.protocolId !== 'socratic' || this.config.activePovers.length === 1) return;
+    throw new ActionableError({
+      goal: 'Run a Socratic debate',
+      problem: `Socratic protocol requires exactly one active POV (the interlocutor under examination), but ${this.config.activePovers.length} were provided: ${this.config.activePovers.join(', ')}.`,
+      location: 'DebateEngine.run()',
+      nextSteps: [
+        'Select a single debater as the interlocutor when using protocolId "socratic" (e.g. activePovers: ["safetyist"]).',
+        'The moderator acts as the questioner — no second debater is needed.',
+      ],
+    });
+  }
 
-    this.config.background = await resolveBackground(this.config.background);
-
-    // Soul resolution: resolve once per seat before initSession() (t/4007). See debateEngine/soulResolution.ts.
-    const { resolvedSouls, soulProv } = resolveSouls(this.config, this.taxonomy);
-    this._resolvedSouls = resolvedSouls;
-    this._soulProvenance = soulProv;
-
-    this.initSession();
-
-    // Route prompt directives based on model capability (t/331)
-    setPromptCompact(isCompactModel(this.config.model));
-
-    // Embed doctrinal boundaries + compute anchoring (t/114)
-    await setupDoctrinalAnchoring(this._internal);
-
-    // Construct TopicPipeline collaborator (Cluster 1 — t/1300)
+  private createTopicPipeline(): void {
     this._topicPipeline = new TopicPipeline({
       session: this.session,
       config: this.config,
@@ -460,143 +455,130 @@ export class DebateEngine {
       progress: (phase, speaker, message) => this.progress(phase, speaker, message),
       warn: (operation, error, recovery) => this.warn(operation, error, recovery),
     });
+  }
+
+  private async prepareRun(): Promise<void> {
+    this.config.background = await resolveBackground(this.config.background);
+    const { resolvedSouls, soulProv } = resolveSouls(this.config, this.taxonomy);
+    this._resolvedSouls = resolvedSouls;
+    this._soulProvenance = soulProv;
+    this.initSession();
+    setPromptCompact(isCompactModel(this.config.model));
+    await setupDoctrinalAnchoring(this._internal);
+    this.createTopicPipeline();
+  }
+
+  private async extractStructuredTopic(): Promise<void> {
+    if (this.session.topic_structure || classifyTopicComplexity(this.session.topic.final) !== 'structured') return;
+    this.progress('setup', undefined, 'Extracting topic structure');
+    try {
+      const structureModel = resolveStageModel(this._internal, 'scope');
+      this.session.topic_structure = await extractTopicStructure(
+        this.session.topic.final,
+        (prompt, label) => this.generateWithModel(prompt, label, structureModel),
+      );
+      const premises = this.session.topic_structure.structural_premises.length;
+      const constraints = this.session.topic_structure.scope_constraints?.length ?? 0;
+      this.progress('setup', undefined, `Topic structure extracted (${premises} premises, ${constraints} constraints)`);
+      getGlobalRecorder()?.record({
+        type: 'topic_structure_extracted', component: 'debate-engine', level: 'info',
+        message: `Topic structure extracted (${premises} premises, ${constraints} constraints)`,
+        data: { complexity: 'structured', premises, constraints },
+      });
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Topic structure extraction failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      this.warn('Topic structure extraction', err, 'Structure extraction skipped — debate continues without decomposition');
+    }
+  }
+
+  private async seedPriorCruxContext(): Promise<void> {
+    if (!this.config.embedFn) return;
+    try {
+      const repoRoot = resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
+      const registry = loadRegistry(resolveDataRoot(repoRoot));
+      if (registry.entries.length > 0) {
+        const topicEmbedding = await this.config.embedFn(this.session.topic.final);
+        this._priorCruxContext = formatPriorCruxContext(findRelevantPriorCruxes(topicEmbedding, registry));
+      }
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Crux registry seeding failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    }
+  }
+
+  private shouldRunTopicCritique(): boolean {
+    return this.config.enableWisdomEvaluation !== false &&
+      this.config.sourceType !== 'document' && this.config.sourceType !== 'url' && this.config.sourceType !== 'situations';
+  }
+
+  private async runSetupPhases(): Promise<void> {
+    if (this.shouldRunTopicCritique()) {
+      await this._topicPipeline.runTopicCritique();
+    }
+    await this._topicPipeline.extractTopicScope();
+    setTopicScope(this.session.topic.scope ?? null);
+    await this.extractStructuredTopic();
+    await this.seedPriorCruxContext();
+    if (this.config.explorationSummary) seedExplorationSummary(this._internal, this.config.explorationSummary);
+    if (this.config.enableClarification) {
+      await this._topicPipeline.runClarification();
+    } else if (this.config.anchorToResolution) {
+      await this._topicPipeline.runResolutionAnchoring();
+    }
+    if (this.config.sourceType === 'document' || this.config.sourceType === 'url') {
+      await runDocumentAnalysis(this._internal);
+    }
+  }
+
+  private async runDebatePhases(): Promise<void> {
+    await runOpeningStatements(this._internal);
+    await this._claimPipeline.cacheOpeningEmbeddings();
+    await this._claimPipeline.cacheOpeningClaims();
+    await this._synthesisPipeline.runNeutralCheckpoint('baseline');
+    if (this.session.phase === 'opening') this.session.phase = 'debate';
+    if (this.config.useAdaptiveStaging && this._adaptiveConfig && this._phaseState) {
+      await runAdaptiveCrossRespond(this._internal);
+    } else {
+      await runFixedCrossRespond(this._internal);
+    }
+    const argumentNetwork = this.session.argument_network;
+    this.session.crux_tracker = finalizeUndecidedCruxes(
+      this.session.crux_tracker,
+      this.session.transcript.length,
+      argumentNetwork?.nodes ?? [],
+      argumentNetwork?.edges ?? [],
+      this.session.transcript,
+    );
+  }
+
+  private async runSynthesisPhases(): Promise<void> {
+    if (this.config.dialecticalStyle === 'socratic') {
+      await this._synthesisPipeline.runNeutralCheckpoint('final');
+    } else {
+      await Promise.all([
+        this._synthesisPipeline.runSynthesis(),
+        this._synthesisPipeline.runNeutralCheckpoint('final'),
+      ]);
+      await this._synthesisPipeline.runMissingArgumentsPass();
+      await this._synthesisPipeline.runGlossaryPass();
+      await this._synthesisPipeline.runTaxonomyRefinementPass();
+      this._synthesisPipeline.runDialecticTracePass();
+      await this._claimPipeline.runCrossCuttingProposalPass();
+    }
+    this._claimPipeline.runTaxonomyGapAnalysisPass();
+    this._claimPipeline.runSituationRefExtraction();
+    computePerturbationResult(this._internal);
+  }
+
+  async run(onProgress?: (p: DebateProgress) => void): Promise<DebateSession> {
+    this.onProgress = onProgress;
+    this.configureRetryProgress();
+    this.validateRunConfiguration();
+    await this.prepareRun();
 
     try {
-      // Phase 0.5: Topic critique (free-form topics only, before clarification)
-      if (this.config.enableWisdomEvaluation !== false &&
-        this.config.sourceType !== 'document' && this.config.sourceType !== 'url' && this.config.sourceType !== 'situations') {
-        await this._topicPipeline.runTopicCritique();
-      }
-
-      // Phase 0.75: Topic scope extraction (t/336 — foundation for topic-alignment enforcement)
-      await this._topicPipeline.extractTopicScope();
-      setTopicScope(this.session.topic.scope ?? null);
-
-      // Phase 0.76: Topic structure extraction for structured topics (t/1050)
-      if (!this.session.topic_structure && classifyTopicComplexity(this.session.topic.final) === 'structured') {
-        this.progress('setup', undefined, 'Extracting topic structure');
-        try {
-          const structureModel = resolveStageModel(this._internal, 'scope');
-          this.session.topic_structure = await extractTopicStructure(
-            this.session.topic.final,
-            (prompt, label) => this.generateWithModel(prompt, label, structureModel),
-          );
-          const premises = this.session.topic_structure.structural_premises.length;
-          const constraints = this.session.topic_structure.scope_constraints?.length ?? 0;
-          this.progress('setup', undefined, `Topic structure extracted (${premises} premises, ${constraints} constraints)`);
-          getGlobalRecorder()?.record({
-            type: 'topic_structure_extracted', component: 'debate-engine', level: 'info',
-            message: `Topic structure extracted (${premises} premises, ${constraints} constraints)`,
-            data: { complexity: 'structured', premises, constraints },
-          });
-        } catch (err) {
-          getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Topic structure extraction failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-          this.warn('Topic structure extraction', err, 'Structure extraction skipped — debate continues without decomposition');
-        }
-      }
-
-      // Phase 0.8: Seed prior crux context from registry (t/367)
-      if (this.config.embedFn) {
-        try {
-          const __engineDir = path.dirname(fileURLToPath(import.meta.url));
-          const repoRoot = resolveRepoRoot(__engineDir);
-          const dataRoot = resolveDataRoot(repoRoot);
-          const registry = loadRegistry(dataRoot);
-          if (registry.entries.length > 0) {
-            const topicEmbedding = await this.config.embedFn(this.session.topic.final);
-            const relevant = findRelevantPriorCruxes(topicEmbedding, registry);
-            this._priorCruxContext = formatPriorCruxContext(relevant);
-          }
-        } catch (err) {
-          getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Crux registry seeding failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-        }
-      }
-
-      // Phase 0.9: Exploration summary seeding (t/986)
-      if (this.config.explorationSummary) {
-        seedExplorationSummary(this._internal, this.config.explorationSummary);
-      }
-
-      // Phase 1: Clarification (optional)
-      if (this.config.enableClarification) {
-        await this._topicPipeline.runClarification();
-      } else if (this.config.anchorToResolution) {
-        // t/284 item 2: ArCo anchoring runs after scope extraction without clarification.
-        await this._topicPipeline.runResolutionAnchoring();
-      }
-
-      // Phase 1.5: Document pre-analysis
-      if (this.config.sourceType === 'document' || this.config.sourceType === 'url') {
-        await runDocumentAnalysis(this._internal);
-      }
-
-      // Phase 2: Opening statements
-      await runOpeningStatements(this._internal);
-
-      // Cache opening embeddings for position drift detection
-      await this._claimPipeline.cacheOpeningEmbeddings();
-      await this._claimPipeline.cacheOpeningClaims();
-
-      // Neutral evaluator: baseline checkpoint (after openings, before cross-respond)
-      await this._synthesisPipeline.runNeutralCheckpoint('baseline');
-
-      // Ensure phase transitions to 'debate' even if openings were partial
-      if (this.session.phase === 'opening') {
-        this.session.phase = 'debate';
-      }
-
-      // Phase 3: Cross-respond rounds
-      if (this.config.useAdaptiveStaging && this._adaptiveConfig && this._phaseState) {
-        await runAdaptiveCrossRespond(this._internal);
-      } else {
-        await runFixedCrossRespond(this._internal);
-      }
-
-      // Phase 3b: Finalize undecided cruxes (t/1676; engagement gate t/1818) — mark any crux
-      // still `identified` and not cross-engaged as terminal `undecided` BEFORE synthesis so
-      // all downstream observers see one consistent state. Idempotent — safe on resume().
-      const finalizeAN = this.session.argument_network;
-      this.session.crux_tracker = finalizeUndecidedCruxes(
-        this.session.crux_tracker,
-        this.session.transcript.length,
-        finalizeAN?.nodes ?? [],
-        finalizeAN?.edges ?? [],
-        this.session.transcript,
-      );
-
-      // Phase 4: Synthesis + final neutral evaluation in parallel
-      // Socratic debates aim at aporia (productive irresolution), not consensus — skip synthesis.
-      if (this.config.dialecticalStyle !== 'socratic') {
-        await Promise.all([
-          this._synthesisPipeline.runSynthesis(),
-          this._synthesisPipeline.runNeutralCheckpoint('final'),
-        ]);
-
-        // Phase 4b: Missing arguments pass (needs synthesis output, so runs after)
-        await this._synthesisPipeline.runMissingArgumentsPass();
-        await this._synthesisPipeline.runGlossaryPass();
-
-        // Phase 4c: Taxonomy refinement suggestions (needs synthesis + argument network)
-        await this._synthesisPipeline.runTaxonomyRefinementPass();
-
-        // Phase 4d: Dialectic trace generation (needs synthesis preferences + argument network)
-        this._synthesisPipeline.runDialecticTracePass();
-
-        // Phase 4e: Cross-cutting node promotion (needs synthesis areas_of_agreement)
-        await this._claimPipeline.runCrossCuttingProposalPass();
-      } else {
-        // Socratic: run neutral checkpoint only (no consensus framing)
-        await this._synthesisPipeline.runNeutralCheckpoint('final');
-      }
-
-      // Phase 4f: Taxonomy gap analysis (deterministic — needs transcript, AN, taxonomy, manifests)
-      this._claimPipeline.runTaxonomyGapAnalysisPass();
-
-      // Phase 4g: Situation debate_refs extraction (t/193 — deterministic, needs transcript + situations)
-      this._claimPipeline.runSituationRefExtraction();
-
-      // Phase 4h: Perturbation result computation (evaluation/benchmark only)
-      computePerturbationResult(this._internal);
+      await this.runSetupPhases();
+      await this.runDebatePhases();
+      await this.runSynthesisPhases();
     } catch (err) {
       // If the debate was cancelled via AbortSignal, set phase to cancelled and return partial session
       if (this.config.signal?.aborted) {
@@ -612,7 +594,11 @@ export class DebateEngine {
       throw err;
     }
 
-    // Finalize
+    await this.finalizeRun();
+    return this.session;
+  }
+
+  private async finalizeRun(): Promise<void> {
     this.session.updated_at = nowISO();
     Object.assign(this.session.diagnostics!.overview, { total_ai_calls: this.apiCallCount, total_response_time_ms: this.totalResponseTimeMs });
 
@@ -634,30 +620,31 @@ export class DebateEngine {
       this.session.doc_meta = this.docTitles;
     }
 
+    await this.runPostDebateSteps();
+  }
+
+  private async settleClaimVerifications(): Promise<void> {
+    // Await fire-and-forget verification before calibration reads the argument network (t/1781).
+    if (this._pendingClaimVerifications.length === 0) return;
+    const settled = await Promise.race([
+      Promise.allSettled(this._pendingClaimVerifications).then(() => true),
+      new Promise<false>(res => setTimeout(() => res(false), CLAIM_VERIFY_SETTLE_TIMEOUT_MS)),
+    ]);
+    if (!settled) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'debate-engine', level: 'warn',
+        debate_id: this.session?.id,
+        message: 'Claim verifications did not settle before calibration extract; extracting with evidence-so-far (t/1781)',
+      });
+    }
+    this._pendingClaimVerifications = [];
+  }
+
+  private async runPostDebateSteps(): Promise<void> {
     // Log calibration data point (non-blocking, never fails the debate)
     let calibrationWritten = false;
     try {
-      // ── ASYNC-ORDERING GUARANTEE (settle-gate) ─────────────────────────────
-      // Awaits pending claim-verifications (t/1781 fire-and-forget) before
-      // extractCalibrationData reads the argument network. Bounded by
-      // CLAIM_VERIFY_SETTLE_TIMEOUT_MS; ADR-001 partial recovery extracts
-      // with evidence-so-far on timeout. Phase modules enqueue onto this
-      // engine's _pendingClaimVerifications via _internal — new post-completion
-      // async work must do the same; do not scatter the ordering contract.
-      if (this._pendingClaimVerifications.length > 0) {
-        const settled = await Promise.race([
-          Promise.allSettled(this._pendingClaimVerifications).then(() => true),
-          new Promise<false>(res => setTimeout(() => res(false), CLAIM_VERIFY_SETTLE_TIMEOUT_MS)),
-        ]);
-        if (!settled) {
-          getGlobalRecorder()?.record({
-            type: 'system.error', component: 'debate-engine', level: 'warn',
-            debate_id: this.session?.id,
-            message: 'Claim verifications did not settle before calibration extract; extracting with evidence-so-far (t/1781)',
-          });
-        }
-        this._pendingClaimVerifications = [];
-      }
+      await this.settleClaimVerifications();
 
       const weights = loadProvisionalWeights();
       const repoRoot = resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
@@ -682,141 +669,243 @@ export class DebateEngine {
       // Post-debate adaptive threshold write-back
       this._claimPipeline.runPostDebateCalibration(dataRoot);
 
-      // Persist unresolved cruxes to cross-debate registry (t/367)
-      if (this.config.embedFn && this.session.crux_tracker?.length) {
-        try {
-          const generateFn = (prompt: string) => this.generateWithEvaluator(prompt, 'Crux decontextualization');
-          const cruxResult = await persistDebateCruxes(this.session, dataRoot, this.config.embedFn, generateFn);
-
-          if ((cruxResult.merged > 0 || cruxResult.created > 0) && this.config.usageDeps) {
-            try {
-              const registry = loadRegistry(dataRoot);
-              const enrichFn = async (values: Record<string, string>) => {
-                const result = await callByUsage('enrichment.situation-bdi-decomposition', values, this.config.usageDeps!);
-                return result.text;
-              };
-              const candidates = await findAndEnrichPromotionCandidates(registry, enrichFn);
-              if (candidates.length > 0) {
-                this.session.promotion_candidates = candidates.map(c => ({
-                  crux_id: c.entry.id,
-                  draft: c.draft_situation,
-                  irreducible_count: c.irreducible_count,
-                }));
-              }
-            } catch (enrichErr) {
-              getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Crux promotion enrichment failed', error: { name: (enrichErr as Error).name ?? 'Error', message: String(enrichErr), stack: (enrichErr as Error).stack } });
-            }
-          }
-        } catch (err) {
-          getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Crux registry persistence failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-        }
-      }
-
-      // Post-debate reflection proposals (human-gated taxonomy evolution)
-      try {
-        const an = this.session.argument_network;
-        if (an && an.nodes.length > 0) {
-          const proposals: ReflectionProposal[] = [];
-          const allPovNodes = [
-            ...this.taxonomy.accelerationist.nodes,
-            ...this.taxonomy.safetyist.nodes,
-            ...this.taxonomy.skeptic.nodes,
-          ];
-          const beliefs = new Map<string, PovNode>();
-          const desires = new Map<string, PovNode>();
-          const intentions = new Map<string, PovNode>();
-          for (const n of allPovNodes) {
-            if (n.category === 'Beliefs') beliefs.set(n.id, n);
-            else if (n.category === 'Desires') desires.set(n.id, n);
-            else if (n.category === 'Intentions') intentions.set(n.id, n);
-          }
-
-          const initialConfidences = new Map<string, number>();
-          for (const [id, b] of beliefs) initialConfidences.set(id, b.confidence ?? 0.5);
-          const initialOperationalities = new Map<string, number>();
-          for (const [id, i] of intentions) initialOperationalities.set(id, i.operationality ?? 3);
-
-          const debateId = this.session.id;
-
-          // 1. Confidence evolution
-          const confResult = computeConfidenceUpdates({
-            debate_id: debateId, nodes: an.nodes, edges: an.edges,
-            beliefs, initial_confidences: initialConfidences,
-          });
-          proposals.push(...confidenceUpdatesToProposals(confResult.updates));
-
-          // 2. Priority evolution (from concessions + crux desires)
-          const concessions: { desire_id: string }[] = [];
-          const cruxDesireIds = new Set<string>();
-          for (const [, store] of Object.entries(this.session.commitments ?? {})) {
-            for (const text of store.conceded ?? []) {
-              for (const [id, d] of desires) {
-                if (d.label && text.toLowerCase().includes(d.label.toLowerCase())) {
-                  concessions.push({ desire_id: id });
-                }
-              }
-            }
-          }
-          const priorityUpdates = computePriorityUpdates(concessions, cruxDesireIds, desires, debateId);
-          proposals.push(...priorityUpdatesToProposals(priorityUpdates));
-
-          // 3. Operationality evolution
-          const opUpdates = computeOperationalityUpdates({
-            debate_id: debateId, nodes: an.nodes, edges: an.edges,
-            intentions, initial_operationalities: initialOperationalities,
-          });
-          proposals.push(...operationalityUpdatesToProposals(opUpdates));
-
-          // 4. Crux weight adjustments (if registry available)
-          if (this.config.embedFn && this.session.crux_tracker?.length) {
-            try {
-              const __engineDir = path.dirname(fileURLToPath(import.meta.url));
-              const cruxDataRoot = resolveDataRoot(resolveRepoRoot(__engineDir));
-              const registry = loadRegistry(cruxDataRoot);
-              const adjustments = computeWeightAdjustments(registry);
-              if (adjustments.length > 0) {
-                const currentValues = new Map<string, number>();
-                for (const a of adjustments) {
-                  const belief = beliefs.get(a.node_id);
-                  const desire = desires.get(a.node_id);
-                  if (belief && belief.confidence != null) currentValues.set(a.node_id, belief.confidence);
-                  if (desire && desire.priority != null) currentValues.set(a.node_id, desire.priority);
-                }
-                proposals.push(...weightAdjustmentsToProposals(adjustments, debateId, currentValues));
-              }
-            } catch (cruxErr) {
-              getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Crux weight adjustment proposals failed', error: { name: (cruxErr as Error).name ?? 'Error', message: String(cruxErr), stack: (cruxErr as Error).stack } });
-            }
-          }
-
-          // 5. Situation interpretation revision proposals
-          const sitNodes = (this.taxonomy as unknown as Record<string, { nodes?: SituationNode[] }>).situations?.nodes ?? [];
-          if (sitNodes.length > 0) {
-            try {
-              const interpProposals = computeInterpretationRevisionProposals({
-                nodes: an.nodes, edges: an.edges, situations: sitNodes, debateId,
-              });
-              proposals.push(...interpProposals);
-            } catch (sitErr) {
-              getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Situation interpretation proposals failed', error: { name: (sitErr as Error).name ?? 'Error', message: String(sitErr), stack: (sitErr as Error).stack } });
-            }
-          }
-
-          if (proposals.length > 0) {
-            this.session.reflection_proposals = proposals;
-          }
-        }
-      } catch (reflErr) {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Reflection proposal generation failed', error: { name: (reflErr as Error).name ?? 'Error', message: String(reflErr), stack: (reflErr as Error).stack } });
-      }
+      await this.persistCruxRegistry(dataRoot);
+      this.generateReflectionProposals();
     } catch (calErr) {
-      this.warn('Calibration logging', calErr, calibrationWritten ? 'Calibration row was written; the post-debate steps after it were skipped. Debate results unaffected' : 'Skipped: this debate was NOT written to the calibration log and post-debate calibration did not run. Debate results unaffected'); // warn() also records the FR event (t/58)
+      this.warn('Calibration logging', calErr, calibrationWritten ? 'Calibration row was written; the post-debate steps after it were skipped. Debate results unaffected' : 'Skipped: this debate was NOT written to the calibration log and post-debate calibration did not run. Debate results unaffected');
     }
+  }
 
-    return this.session;
+  private shouldPersistCruxes(): boolean {
+    return Boolean(this.config.embedFn && this.session.crux_tracker?.length);
+  }
+
+  private async persistCruxRegistry(dataRoot: string): Promise<void> {
+    if (!this.shouldPersistCruxes()) return;
+    try {
+      const generateFn = (prompt: string) => this.generateWithEvaluator(prompt, 'Crux decontextualization');
+      const cruxResult = await persistDebateCruxes(this.session, dataRoot, this.config.embedFn!, generateFn);
+      if ((cruxResult.merged > 0 || cruxResult.created > 0) && this.config.usageDeps) {
+        await this.enrichCruxPromotionCandidates(dataRoot);
+      }
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Crux registry persistence failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    }
+  }
+
+  private async enrichCruxPromotionCandidates(dataRoot: string): Promise<void> {
+    try {
+      const registry = loadRegistry(dataRoot);
+      const enrichFn = async (values: Record<string, string>) => {
+        const result = await callByUsage('enrichment.situation-bdi-decomposition', values, this.config.usageDeps!);
+        return result.text;
+      };
+      const candidates = await findAndEnrichPromotionCandidates(registry, enrichFn);
+      if (candidates.length > 0) {
+        this.session.promotion_candidates = candidates.map(c => ({
+          crux_id: c.entry.id,
+          draft: c.draft_situation,
+          irreducible_count: c.irreducible_count,
+        }));
+      }
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Crux promotion enrichment failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    }
+  }
+
+  private buildPovCategoryMaps(): {
+    beliefs: Map<string, PovNode>;
+    desires: Map<string, PovNode>;
+    intentions: Map<string, PovNode>;
+  } {
+    const beliefs = new Map<string, PovNode>();
+    const desires = new Map<string, PovNode>();
+    const intentions = new Map<string, PovNode>();
+    const allPovNodes = [
+      ...this.taxonomy.accelerationist.nodes,
+      ...this.taxonomy.safetyist.nodes,
+      ...this.taxonomy.skeptic.nodes,
+    ];
+    for (const node of allPovNodes) {
+      if (node.category === 'Beliefs') beliefs.set(node.id, node);
+      else if (node.category === 'Desires') desires.set(node.id, node);
+      else if (node.category === 'Intentions') intentions.set(node.id, node);
+    }
+    return { beliefs, desires, intentions };
+  }
+
+  private collectConcededDesires(desires: Map<string, PovNode>): { desire_id: string }[] {
+    const concessions: { desire_id: string }[] = [];
+    for (const [, store] of Object.entries(this.session.commitments ?? {})) {
+      for (const text of store.conceded ?? []) {
+        for (const [id, desire] of desires) {
+          if (desire.label && text.toLowerCase().includes(desire.label.toLowerCase())) {
+            concessions.push({ desire_id: id });
+          }
+        }
+      }
+    }
+    return concessions;
+  }
+
+  private buildCoreReflectionProposals(
+    an: NonNullable<DebateSession['argument_network']>,
+    maps: ReturnType<DebateEngine['buildPovCategoryMaps']>,
+  ): ReflectionProposal[] {
+    const { beliefs, desires, intentions } = maps;
+    const initialConfidences = new Map<string, number>();
+    for (const [id, belief] of beliefs) initialConfidences.set(id, belief.confidence ?? 0.5);
+    const initialOperationalities = new Map<string, number>();
+    for (const [id, intention] of intentions) initialOperationalities.set(id, intention.operationality ?? 3);
+    const debateId = this.session.id;
+    const confResult = computeConfidenceUpdates({
+      debate_id: debateId, nodes: an.nodes, edges: an.edges, beliefs, initial_confidences: initialConfidences,
+    });
+    const priorityUpdates = computePriorityUpdates(
+      this.collectConcededDesires(desires), new Set<string>(), desires, debateId,
+    );
+    const opUpdates = computeOperationalityUpdates({
+      debate_id: debateId, nodes: an.nodes, edges: an.edges, intentions,
+      initial_operationalities: initialOperationalities,
+    });
+    return [
+      ...confidenceUpdatesToProposals(confResult.updates),
+      ...priorityUpdatesToProposals(priorityUpdates),
+      ...operationalityUpdatesToProposals(opUpdates),
+    ];
+  }
+
+  private currentCruxWeightValues(
+    adjustments: ReturnType<typeof computeWeightAdjustments>,
+    maps: ReturnType<DebateEngine['buildPovCategoryMaps']>,
+  ): Map<string, number> {
+    const currentValues = new Map<string, number>();
+    for (const adjustment of adjustments) {
+      const belief = maps.beliefs.get(adjustment.node_id);
+      const desire = maps.desires.get(adjustment.node_id);
+      if (belief && belief.confidence != null) currentValues.set(adjustment.node_id, belief.confidence);
+      if (desire && desire.priority != null) currentValues.set(adjustment.node_id, desire.priority);
+    }
+    return currentValues;
+  }
+
+  private buildCruxWeightProposals(maps: ReturnType<DebateEngine['buildPovCategoryMaps']>): ReflectionProposal[] {
+    if (!this.shouldPersistCruxes()) return [];
+    try {
+      const cruxDataRoot = resolveDataRoot(resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url))));
+      const adjustments = computeWeightAdjustments(loadRegistry(cruxDataRoot));
+      if (adjustments.length === 0) return [];
+      return weightAdjustmentsToProposals(adjustments, this.session.id, this.currentCruxWeightValues(adjustments, maps));
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Crux weight adjustment proposals failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      return [];
+    }
+  }
+
+  private buildSituationRevisionProposals(an: NonNullable<DebateSession['argument_network']>): ReflectionProposal[] {
+    const situations = (this.taxonomy as unknown as Record<string, { nodes?: SituationNode[] }>).situations?.nodes ?? [];
+    if (situations.length === 0) return [];
+    try {
+      return computeInterpretationRevisionProposals({
+        nodes: an.nodes, edges: an.edges, situations, debateId: this.session.id,
+      });
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Situation interpretation proposals failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      return [];
+    }
+  }
+
+  private generateReflectionProposals(): void {
+    try {
+      const an = this.session.argument_network;
+      if (!an || an.nodes.length === 0) return;
+      const maps = this.buildPovCategoryMaps();
+      const proposals = [
+        ...this.buildCoreReflectionProposals(an, maps),
+        ...this.buildCruxWeightProposals(maps),
+        ...this.buildSituationRevisionProposals(an),
+      ];
+      if (proposals.length > 0) this.session.reflection_proposals = proposals;
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Reflection proposal generation failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    }
   }
 
   // ── Resume from checkpoint ──────────────────────────────
+
+  private static prepareResume(
+    checkpoint: DebateSession,
+    config: DebateConfig,
+    adapter: AIAdapter | ExtendedAIAdapter,
+    taxonomy: LoadedTaxonomy,
+    onProgress?: (p: DebateProgress) => void,
+  ): DebateEngine {
+    const engine = new DebateEngine(config, adapter, taxonomy);
+    engine.session = checkpoint;
+    engine.onProgress = onProgress;
+    engine.configureRetryProgress();
+    engine.apiCallCount = checkpoint.diagnostics?.overview.total_ai_calls ?? 0;
+    engine.totalResponseTimeMs = checkpoint.diagnostics?.overview.total_response_time_ms ?? 0;
+    engine.session.run_id = generateId();
+    engine.createClaimExtractionPipeline();
+    engine.createSynthesisPipeline();
+    return engine;
+  }
+
+  private static async runResumeSynthesis(
+    engine: DebateEngine,
+    isSynthesisStop: boolean,
+    maxPhase: 1 | 2 | undefined,
+  ): Promise<void> {
+    if (isSynthesisStop) {
+      await engine._synthesisPipeline.runSynthesis(maxPhase);
+      return;
+    }
+    await Promise.all([
+      engine._synthesisPipeline.runSynthesis(),
+      engine._synthesisPipeline.runNeutralCheckpoint('final'),
+    ]);
+  }
+
+  private static async runResumeStages(
+    engine: DebateEngine,
+    hasSynthesis: boolean,
+    resumeStart: number,
+  ): Promise<DebateSession | null> {
+    const stop = engine.config.stopAfterStage;
+    const isSynthesisStop = stop === 'synthesis-p1' || stop === 'synthesis-p2' || stop === 'synthesis-p3';
+    const maxPhase = stop === 'synthesis-p1' ? 1 : stop === 'synthesis-p2' ? 2 : undefined;
+    if (!hasSynthesis) await DebateEngine.runResumeSynthesis(engine, isSynthesisStop, maxPhase);
+    if (isSynthesisStop) return engine.earlyReturn(resumeStart);
+
+    await engine._synthesisPipeline.runMissingArgumentsPass();
+    await engine._synthesisPipeline.runGlossaryPass();
+    if (stop === 'missing-arguments') return engine.earlyReturn(resumeStart);
+    await engine._synthesisPipeline.runTaxonomyRefinementPass();
+    if (stop === 'taxonomy-refinement') return engine.earlyReturn(resumeStart);
+
+    engine._synthesisPipeline.runDialecticTracePass();
+    await engine._claimPipeline.runCrossCuttingProposalPass();
+    engine._claimPipeline.runTaxonomyGapAnalysisPass();
+    engine._claimPipeline.runSituationRefExtraction();
+    computePerturbationResult(engine._internal);
+    await engine._synthesisPipeline.runExtractionCoverage();
+    if (stop === 'extraction-coverage') return engine.earlyReturn(resumeStart);
+    return null;
+  }
+
+  private static handleResumeError(engine: DebateEngine, err: unknown): DebateSession {
+    if (engine.config.signal?.aborted) {
+      engine.session.phase = 'cancelled';
+      engine.session.updated_at = nowISO();
+      engine.session.diagnostics!.overview.total_ai_calls = engine.apiCallCount;
+      engine.session.diagnostics!.overview.total_response_time_ms = engine.totalResponseTimeMs;
+      getGlobalRecorder()?.record({ type: 'lifecycle', component: 'debate-engine', level: 'info', debate_id: engine.session.id, message: 'Resume cancelled via AbortSignal' });
+      return engine.session;
+    }
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'error', debate_id: engine.session?.id, message: 'Debate resume failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    throw err;
+  }
 
   /** Resume from checkpoint — runs only the missing tail: synthesis + post-synthesis passes. */
   static async resume(
@@ -826,62 +915,7 @@ export class DebateEngine {
     taxonomy: LoadedTaxonomy,
     onProgress?: (p: DebateProgress) => void,
   ): Promise<DebateSession> {
-    const engine = new DebateEngine(config, adapter, taxonomy);
-    engine.session = checkpoint;
-    engine.onProgress = onProgress;
-    if (adapter.onRetryProgress === undefined) {
-      adapter.onRetryProgress = (info) => {
-        engine.onProgress?.({
-          phase: 'retry',
-          message: `Retry attempt ${info.attempt}/${info.maxRetries}, waiting ${info.backoffSeconds}s...`,
-          retry: { attempt: info.attempt, maxRetries: info.maxRetries, backoffSeconds: info.backoffSeconds },
-        });
-      };
-    }
-
-    // Restore API call counts from the checkpoint diagnostics
-    engine.apiCallCount = checkpoint.diagnostics?.overview.total_ai_calls ?? 0;
-    engine.totalResponseTimeMs = checkpoint.diagnostics?.overview.total_response_time_ms ?? 0;
-
-    // Stamp a new run_id so resumed sessions are distinguishable
-    engine.session.run_id = generateId();
-
-    // Construct ClaimExtractionPipeline for post-debate analysis methods
-    engine._claimPipeline = new ClaimExtractionPipeline({
-      session: engine.session,
-      config: engine.config,
-      adapter: engine.adapter as ExtendedAIAdapter,
-      taxonomy: engine.taxonomy,
-      contextManifests: engine._contextManifests,
-      generate: (prompt, label) => engine.generate(prompt, label),
-      generateViaUsage: (usageId, prompt, label) => engine.generateViaUsage(usageId, prompt, label),
-      generateWithModel: (prompt, label, model) => engine.generateWithModel(prompt, label, model),
-      generateWithEvaluator: (prompt, label, timeoutMs?) => engine.generateWithEvaluator(prompt, label, timeoutMs),
-      resolveStageModel: (key) => resolveStageModel(engine._internal, key as keyof NonNullable<DebateConfig['stageModels']>),
-      addEntry: (entry) => engine.addEntry(entry as Omit<TranscriptEntry, 'id' | 'timestamp'>),
-      recordDiagnostic: (entryId, data) => engine.recordDiagnostic(entryId, data),
-      progress: (phase, speaker, message) => engine.progress(phase, speaker, message),
-      warn: (operation, error, recovery) => engine.warn(operation, error, recovery),
-      incrementApiCallCount: () => { engine.apiCallCount++; },
-      getKnownNodeIds: () => engine.getKnownNodeIds(),
-      resolveRef: engine.getResolveRef(),
-      getActivatedSituations: () => engine._activatedSituations,
-    });
-
-    engine._synthesisPipeline = new SynthesisPipeline({
-      session: engine.session,
-      config: engine.config,
-      taxonomy: engine.taxonomy,
-      adapter: engine.adapter,
-      generate: (prompt, label, timeoutMs?) => engine.generate(prompt, label, timeoutMs),
-      generateWithEvaluator: (prompt, label) => engine.generateWithEvaluator(prompt, label),
-      addEntry: (entry) => engine.addEntry(entry),
-      recordDiagnostic: (entryId, data) => engine.recordDiagnostic(entryId, data),
-      progress: (phase, speaker, message) => engine.progress(phase, speaker, message),
-      warn: (operation, error, recovery) => engine.warn(operation, error, recovery),
-      checkAborted: () => engine.checkAborted(),
-    });
-
+    const engine = DebateEngine.prepareResume(checkpoint, config, adapter, taxonomy, onProgress);
     setPromptCompact(isCompactModel(config.model));
 
     const hasSynthesis = checkpoint.transcript.some(
@@ -889,10 +923,6 @@ export class DebateEngine {
     );
 
     const stop = config.stopAfterStage;
-    const isSynthesisStop = stop === 'synthesis-p1' || stop === 'synthesis-p2' || stop === 'synthesis-p3';
-    const maxPhase = stop === 'synthesis-p1' ? 1
-      : stop === 'synthesis-p2' ? 2 : undefined;
-
     getGlobalRecorder()?.record({
       type: 'lifecycle', component: 'debate-engine', level: 'info',
       debate_id: checkpoint.id,
@@ -902,46 +932,10 @@ export class DebateEngine {
     const resumeStart = Date.now();
 
     try {
-      if (!hasSynthesis) {
-        if (isSynthesisStop) {
-          await engine._synthesisPipeline.runSynthesis(maxPhase);
-        } else {
-          await Promise.all([
-            engine._synthesisPipeline.runSynthesis(),
-            engine._synthesisPipeline.runNeutralCheckpoint('final'),
-          ]);
-        }
-        if (isSynthesisStop) return engine.earlyReturn(resumeStart);
-      } else if (isSynthesisStop) {
-        return engine.earlyReturn(resumeStart);
-      }
-
-      await engine._synthesisPipeline.runMissingArgumentsPass();
-      await engine._synthesisPipeline.runGlossaryPass();
-      if (stop === 'missing-arguments') return engine.earlyReturn(resumeStart);
-
-      await engine._synthesisPipeline.runTaxonomyRefinementPass();
-      if (stop === 'taxonomy-refinement') return engine.earlyReturn(resumeStart);
-
-      engine._synthesisPipeline.runDialecticTracePass();
-      await engine._claimPipeline.runCrossCuttingProposalPass();
-      engine._claimPipeline.runTaxonomyGapAnalysisPass();
-      engine._claimPipeline.runSituationRefExtraction();
-      computePerturbationResult(engine._internal);
-
-      await engine._synthesisPipeline.runExtractionCoverage();
-      if (stop === 'extraction-coverage') return engine.earlyReturn(resumeStart);
+      const earlyResult = await DebateEngine.runResumeStages(engine, hasSynthesis, resumeStart);
+      if (earlyResult) return earlyResult;
     } catch (err) {
-      if (config.signal?.aborted) {
-        engine.session.phase = 'cancelled';
-        engine.session.updated_at = nowISO();
-        engine.session.diagnostics!.overview.total_ai_calls = engine.apiCallCount;
-        engine.session.diagnostics!.overview.total_response_time_ms = engine.totalResponseTimeMs;
-        getGlobalRecorder()?.record({ type: 'lifecycle', component: 'debate-engine', level: 'info', debate_id: engine.session.id, message: 'Resume cancelled via AbortSignal' });
-        return engine.session;
-      }
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'error', debate_id: engine.session?.id, message: 'Debate resume failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      throw err;
+      return DebateEngine.handleResumeError(engine, err);
     }
 
     // Finalize
@@ -963,21 +957,104 @@ export class DebateEngine {
     );
   }
 
-  private initSession(): void {
-    const id = generateId();
-    const now = nowISO();
-    const title = this.config.name ??
-      (this.config.topic.length > 60 ? this.config.topic.slice(0, 57) + '...' : this.config.topic);
+  private resolveAdaptivePacing() {
+    const weights = loadProvisionalWeights();
+    const pacing = this.config.pacing ?? 'moderate';
+    return { pacing, preset: weights.pacing_presets[pacing] ?? weights.pacing_presets.moderate };
+  }
 
-    this.session = {
+  private initializeAdaptiveStaging(): void {
+    if (!this.config.useAdaptiveStaging) return;
+    const { pacing, preset } = this.resolveAdaptivePacing();
+    this._adaptiveConfig = {
+      useAdaptiveStaging: true,
+      maxTotalRounds: this.config.maxTotalRounds ?? preset.maxTotalRounds,
+      pacing,
+      dialecticalStyle: this.config.dialecticalStyle ?? 'adversarial',
+      argumentationExitThreshold: this.config.argumentationExitThreshold ?? (this.config.dialecticalStyle === 'socratic' ? 0.80 : preset.argumentationExit),
+      concludingExitThreshold: this.config.concludingExitThreshold ?? preset.concludingExit,
+      allowEarlyTermination: this.config.allowEarlyTermination ?? true,
+      phaseBoundsOverride: this.config.dialecticalStyle === 'socratic'
+        ? { maxConcludingRounds: 1, ...this.config.phaseBoundsOverride }
+        : this.config.phaseBoundsOverride,
+    };
+    this._phaseState = hydratePhaseState(this.session, this._adaptiveConfig);
+    this._signalRegistry = buildSignalRegistry(this.config.dialecticalStyle);
+    this._adaptiveDiagnostics = initAdaptiveDiagnostics();
+  }
+
+  private createClaimExtractionPipeline(): void {
+    this._claimPipeline = new ClaimExtractionPipeline({
+      session: this.session,
+      config: this.config,
+      adapter: this.adapter as ExtendedAIAdapter,
+      taxonomy: this.taxonomy,
+      contextManifests: this._contextManifests,
+      generate: (prompt, label) => this.generate(prompt, label),
+      generateViaUsage: (usageId, prompt, label) => this.generateViaUsage(usageId, prompt, label),
+      generateWithModel: (prompt, label, model) => this.generateWithModel(prompt, label, model),
+      generateWithEvaluator: (prompt, label, timeoutMs?) => this.generateWithEvaluator(prompt, label, timeoutMs),
+      resolveStageModel: (key) => resolveStageModel(this._internal, key as keyof NonNullable<DebateConfig['stageModels']>),
+      addEntry: (entry) => this.addEntry(entry as Omit<TranscriptEntry, 'id' | 'timestamp'>),
+      recordDiagnostic: (entryId, data) => this.recordDiagnostic(entryId, data),
+      progress: (phase, speaker, message) => this.progress(phase, speaker, message),
+      warn: (operation, error, recovery) => this.warn(operation, error, recovery),
+      incrementApiCallCount: () => { this.apiCallCount++; },
+      getKnownNodeIds: () => this.getKnownNodeIds(),
+      resolveRef: this.getResolveRef(),
+      getActivatedSituations: () => this._activatedSituations,
+    });
+  }
+
+  private createSynthesisPipeline(): void {
+    this._synthesisPipeline = new SynthesisPipeline({
+      session: this.session,
+      config: this.config,
+      taxonomy: this.taxonomy,
+      adapter: this.adapter,
+      generate: (prompt, label, timeoutMs?) => this.generate(prompt, label, timeoutMs),
+      generateWithEvaluator: (prompt, label) => this.generateWithEvaluator(prompt, label),
+      addEntry: (entry) => this.addEntry(entry),
+      recordDiagnostic: (entryId, data) => this.recordDiagnostic(entryId, data),
+      progress: (phase, speaker, message) => this.progress(phase, speaker, message),
+      warn: (operation, error, recovery) => this.warn(operation, error, recovery),
+      checkAborted: () => this.checkAborted(),
+    });
+  }
+
+  private resolveSessionTitle(): string {
+    return this.config.name ??
+      (this.config.topic.length > 60 ? this.config.topic.slice(0, 57) + '...' : this.config.topic);
+  }
+
+  private resolveTalmudicSessionMetadata(): DebateSession['talmudic_references'] {
+    if (!this._talmudicCorpus) return { enabled: false };
+    return {
+      enabled: true,
+      corpus_name: this._talmudicCorpus.name,
+      corpus_path: path.resolve(this.config.talmudicReferences!.corpusPath),
+      corpus_version: String(this._talmudicCorpus.version),
+    };
+  }
+
+  private applyOptionalSessionMetadata(session: DebateSession): void {
+    session.speaker_models = this.config.speakerModels ? { ...this.config.speakerModels } : undefined;
+    session.initial_speaker_models = this.config.speakerModels ? { ...this.config.speakerModels } : undefined;
+    if (this.config.excludeGreatestHits) session.exclude_greatest_hits = true;
+    if (this.config.seat_tags) session.seat_tags = this.config.seat_tags;
+    if (Object.keys(this._soulProvenance).length > 0) session.soul_provenance = { ...this._soulProvenance };
+  }
+
+  private createSession(id: string, now: string): DebateSession {
+    const session: DebateSession = {
       id,
-      title,
+      title: this.resolveSessionTitle(),
       created_at: now,
       updated_at: now,
       app_version: this.config.appVersion,
       audience: this.config.audience,
       moderator_mode: this.config.moderatorMode ?? 'standard',
-      talmudic_references: this._talmudicCorpus ? { enabled: true, corpus_name: this._talmudicCorpus.name, corpus_path: path.resolve(this.config.talmudicReferences!.corpusPath), corpus_version: String(this._talmudicCorpus.version) } : { enabled: false },
+      talmudic_references: this.resolveTalmudicSessionMetadata(),
       phase: 'setup',
       topic: {
         original: this.config.topic,
@@ -995,8 +1072,6 @@ export class DebateEngine {
       generated_with_prompt_version: 'cli-l2',
       debate_model: this.config.model,
       evaluator_model: this.config.evaluatorModel,
-      speaker_models: this.config.speakerModels ? { ...this.config.speakerModels } : undefined,
-      initial_speaker_models: this.config.speakerModels ? { ...this.config.speakerModels } : undefined,
       ...this._computeModelFingerprint(),
       failover_tracking: 'tracked' as const,
       stage_models: {
@@ -1012,7 +1087,6 @@ export class DebateEngine {
       },
       model_tier: this.config.modelTier,
       protocol_id: this.config.protocolId ?? 'structured',
-      ...(this.config.excludeGreatestHits ? { exclude_greatest_hits: true } : {}),
       diagnostics: {
         enabled: true,
         entries: {},
@@ -1027,9 +1101,15 @@ export class DebateEngine {
       },
       argument_network: { nodes: [], edges: [] },
       commitments: {},
-      ...(this.config.seat_tags ? { seat_tags: this.config.seat_tags } : {}),
-      ...(Object.keys(this._soulProvenance).length > 0 ? { soul_provenance: { ...this._soulProvenance } } : {}),
     };
+    this.applyOptionalSessionMetadata(session);
+    return session;
+  }
+
+  private initSession(): void {
+    const id = generateId();
+    const now = nowISO();
+    this.session = this.createSession(id, now);
 
     // Initialize commitment stores
     for (const pover of this.config.activePovers) {
@@ -1053,65 +1133,9 @@ export class DebateEngine {
       });
     }
 
-    // Initialize adaptive staging (if enabled)
-    if (this.config.useAdaptiveStaging) {
-      const w = loadProvisionalWeights();
-      const pacing = this.config.pacing ?? 'moderate';
-      const preset = w.pacing_presets[pacing] ?? w.pacing_presets.moderate;
-
-      this._adaptiveConfig = {
-        useAdaptiveStaging: true,
-        maxTotalRounds: this.config.maxTotalRounds ?? preset.maxTotalRounds,
-        pacing,
-        dialecticalStyle: this.config.dialecticalStyle ?? 'adversarial',
-        argumentationExitThreshold: this.config.argumentationExitThreshold ?? (this.config.dialecticalStyle === 'socratic' ? 0.80 : preset.argumentationExit),
-        concludingExitThreshold: this.config.concludingExitThreshold ?? preset.concludingExit,
-        allowEarlyTermination: this.config.allowEarlyTermination ?? true,
-        phaseBoundsOverride: this.config.dialecticalStyle === 'socratic'
-          ? { maxConcludingRounds: 1, ...this.config.phaseBoundsOverride }
-          : this.config.phaseBoundsOverride,
-      };
-      this._phaseState = hydratePhaseState(this.session, this._adaptiveConfig);
-      this._signalRegistry = buildSignalRegistry(this.config.dialecticalStyle);
-      this._adaptiveDiagnostics = initAdaptiveDiagnostics();
-    }
-
-    // Construct ClaimExtractionPipeline collaborator (Cluster 2 — t/1300)
-    this._claimPipeline = new ClaimExtractionPipeline({
-      session: this.session,
-      config: this.config,
-      adapter: this.adapter as ExtendedAIAdapter,
-      taxonomy: this.taxonomy,
-      contextManifests: this._contextManifests,
-      generate: (prompt, label) => this.generate(prompt, label),
-      generateViaUsage: (usageId, prompt, label) => this.generateViaUsage(usageId, prompt, label),
-      generateWithModel: (prompt, label, model) => this.generateWithModel(prompt, label, model),
-      generateWithEvaluator: (prompt, label, timeoutMs?) => this.generateWithEvaluator(prompt, label, timeoutMs),
-      resolveStageModel: (key) => resolveStageModel(this._internal, key as keyof NonNullable<DebateConfig['stageModels']>),
-      addEntry: (entry) => this.addEntry(entry as Omit<TranscriptEntry, 'id' | 'timestamp'>),
-      recordDiagnostic: (entryId, data) => this.recordDiagnostic(entryId, data),
-      progress: (phase, speaker, message) => this.progress(phase, speaker, message),
-      warn: (operation, error, recovery) => this.warn(operation, error, recovery),
-      incrementApiCallCount: () => { this.apiCallCount++; },
-      getKnownNodeIds: () => this.getKnownNodeIds(),
-      resolveRef: this.getResolveRef(),
-      getActivatedSituations: () => this._activatedSituations,
-    });
-
-    // Construct SynthesisPipeline collaborator (Cluster 3 — t/1300)
-    this._synthesisPipeline = new SynthesisPipeline({
-      session: this.session,
-      config: this.config,
-      taxonomy: this.taxonomy,
-      adapter: this.adapter,
-      generate: (prompt, label, timeoutMs?) => this.generate(prompt, label, timeoutMs),
-      generateWithEvaluator: (prompt, label) => this.generateWithEvaluator(prompt, label),
-      addEntry: (entry) => this.addEntry(entry),
-      recordDiagnostic: (entryId, data) => this.recordDiagnostic(entryId, data),
-      progress: (phase, speaker, message) => this.progress(phase, speaker, message),
-      warn: (operation, error, recovery) => this.warn(operation, error, recovery),
-      checkAborted: () => this.checkAborted(),
-    });
+    this.initializeAdaptiveStaging();
+    this.createClaimExtractionPipeline();
+    this.createSynthesisPipeline();
   }
 
   // ── AI call wrapper ────────────────────────────────────────
@@ -1196,6 +1220,55 @@ export class DebateEngine {
     }
   }
 
+  private recordModelFailover(
+    speaker: string,
+    primaryModel: string,
+    chain: string[],
+    index: number,
+    failureReason: string,
+  ): void {
+    const model = chain[index];
+    this.config.speakerModels ??= {};
+    this.config.speakerModels[speaker] = model;
+    if (this.session) {
+      this.session.speaker_models ??= {};
+      this.session.speaker_models[speaker] = model;
+      this.session.speaker_model_failovers ??= {};
+      this.session.speaker_model_failovers[speaker] = model;
+    }
+    getGlobalRecorder()?.record({
+      type: 'ai.fallback', component: 'debateEngine', level: 'warn', debate_id: this.session?.id,
+      message: `Speaker ${speaker} failover: ${primaryModel} → ${model}`,
+      data: { characterId: speaker, originalModel: primaryModel, failureReason, newModel: model, attemptedChain: chain.slice(0, index + 1) },
+    });
+  }
+
+  private isHardModelFailure(err: unknown): boolean {
+    const lower = (err instanceof Error ? err.message : String(err)).toLowerCase();
+    return lower.includes('403') || lower.includes('401') || lower.includes('500') ||
+      lower.includes('empty') || lower.includes('failed after') || lower.includes('permission') ||
+      lower.includes('unauthorized') || lower.includes('forbidden');
+  }
+
+  private handleModelFailure(speaker: string, chain: string[], index: number, err: unknown): string {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (this.isHardModelFailure(err) && index < chain.length - 1) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'debateEngine', level: 'warn', debate_id: this.session?.id,
+        message: `Speaker ${speaker} model ${chain[index]} hard failure, trying ${chain[index + 1]}`,
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      this.warn(`Speaker ${speaker} model ${chain[index]}`, err, `Trying fallback ${chain[index + 1]}`);
+      return msg.slice(0, 300);
+    }
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'debateEngine', level: 'error', debate_id: this.session?.id,
+      message: `Speaker ${speaker} model ${chain[index]} failed (no more fallbacks)`,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    throw err;
+  }
+
   private async executeWithModelFailover<T>(
     speaker: string,
     execute: (model: string) => Promise<T>,
@@ -1208,56 +1281,10 @@ export class DebateEngine {
     for (let i = 0; i < chain.length; i++) {
       try {
         const result = await execute(chain[i]);
-        if (i > 0) {
-          if (!this.config.speakerModels) this.config.speakerModels = {};
-          this.config.speakerModels[speaker] = chain[i];
-          if (this.session) {
-            if (!this.session.speaker_models) this.session.speaker_models = {};
-            this.session.speaker_models[speaker] = chain[i];
-            if (!this.session.speaker_model_failovers) this.session.speaker_model_failovers = {};
-            this.session.speaker_model_failovers[speaker] = chain[i];
-          }
-          getGlobalRecorder()?.record({
-            type: 'ai.fallback',
-            component: 'debateEngine',
-            level: 'warn',
-            debate_id: this.session?.id,
-            message: `Speaker ${speaker} failover: ${primaryModel} → ${chain[i]}`,
-            data: { characterId: speaker, originalModel: primaryModel, failureReason: lastFailureReason, newModel: chain[i], attemptedChain: chain.slice(0, i + 1) },
-          });
-        }
+        if (i > 0) this.recordModelFailover(speaker, primaryModel, chain, i, lastFailureReason);
         return result;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        const lower = msg.toLowerCase();
-        const isHardFailure =
-          lower.includes('403') || lower.includes('401') ||
-          lower.includes('500') || lower.includes('empty') ||
-          lower.includes('failed after') || lower.includes('permission') ||
-          lower.includes('unauthorized') || lower.includes('forbidden');
-
-        if (isHardFailure && i < chain.length - 1) {
-          lastFailureReason = msg.slice(0, 300);
-          getGlobalRecorder()?.record({
-            type: 'system.error',
-            component: 'debateEngine',
-            level: 'warn',
-            debate_id: this.session?.id,
-            message: `Speaker ${speaker} model ${chain[i]} hard failure, trying ${chain[i + 1]}`,
-            error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-          });
-          this.warn(`Speaker ${speaker} model ${chain[i]}`, err, `Trying fallback ${chain[i + 1]}`);
-          continue;
-        }
-        getGlobalRecorder()?.record({
-          type: 'system.error',
-          component: 'debateEngine',
-          level: 'error',
-          debate_id: this.session?.id,
-          message: `Speaker ${speaker} model ${chain[i]} failed (no more fallbacks)`,
-          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        });
-        throw err;
+        lastFailureReason = this.handleModelFailure(speaker, chain, i, err);
       }
     }
     throw new Error(`All models failed for speaker ${speaker}`);
@@ -1372,6 +1399,33 @@ export class DebateEngine {
     return this._docTitles;
   }
 
+  private async generateEntrySummary(entry: TranscriptEntry): Promise<string> {
+    const speaker = (POVER_INFO as Record<string, { label: string }>)[entry.speaker]?.label ?? entry.speaker;
+    return this.adapter.generateText(entrySummarizationPrompt(entry.content, speaker), resolveStageModel(this._internal, 'summary'), {
+      temperature: SUMMARIZATION_TEMPERATURE,
+      maxTokens: SUMMARIZATION_MAX_TOKENS,
+      timeoutMs: SUMMARIZATION_TIMEOUT_MS,
+    });
+  }
+
+  private applyEntrySummary(entry: TranscriptEntry, raw: string): void {
+    const { summaries, structuredDropped, structuredWarning } = parseEntrySummaries(raw);
+    if (!summaries) {
+      getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: `Entry summary dropped for entry ${entry.id}: response lacked brief or medium; the entry shows full text only`, data: { entry_id: entry.id, raw_head: raw.slice(0, 200) } });
+      console.warn(`[debate] WARN summarizeEntry: no brief/medium for ${entry.id}; full text only (t/730)`);
+      return;
+    }
+    entry.summaries = summaries;
+    if (structuredDropped) {
+      getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: `Structured Brief dropped for entry ${entry.id} (${structuredDropped}); the brief paragraph is kept`, data: { entry_id: entry.id, reason: structuredDropped } });
+      console.warn(`[debate] WARN summarizeEntry: structured Brief dropped for ${entry.id} (${structuredDropped}); brief paragraph kept (t/700)`);
+    }
+    if (structuredWarning) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: `Structured Brief kept with a warning for entry ${entry.id}: ${structuredWarning}`, data: { entry_id: entry.id, reason: structuredWarning } });
+      console.warn(`[debate] WARN summarizeEntry: ${entry.id} ${structuredWarning} (t/700)`);
+    }
+  }
+
   /** Post-turn summarization (DT-2): generate brief + medium summaries. Non-blocking — failure is logged, not thrown. */
   private async summarizeEntry(entry: TranscriptEntry): Promise<void> {
     // Only summarize substantive entries (openings, statements, fact-checks)
@@ -1380,78 +1434,56 @@ export class DebateEngine {
     if (entry.summaries) return;
 
     try {
-      const speaker = (POVER_INFO as Record<string, { label: string }>)[entry.speaker]?.label ?? entry.speaker;
-      const prompt = entrySummarizationPrompt(entry.content, speaker);
-      const raw = await this.adapter.generateText(prompt, resolveStageModel(this._internal, 'summary'), {
-        temperature: SUMMARIZATION_TEMPERATURE,
-        maxTokens: SUMMARIZATION_MAX_TOKENS,
-        timeoutMs: SUMMARIZATION_TIMEOUT_MS,
-      });
+      const raw = await this.generateEntrySummary(entry);
       this.apiCallCount++;
-
-      // t/700: brief + medium required; brief_claim/brief_points kept only when well formed.
-      const { summaries, structuredDropped, structuredWarning } = parseEntrySummaries(raw);
-      if (summaries) entry.summaries = summaries;
-      else {
-        // t/730: the entry shows full text only; say so, so a missing Brief can be explained.
-        getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: `Entry summary dropped for entry ${entry.id}: response lacked brief or medium; the entry shows full text only`, data: { entry_id: entry.id, raw_head: raw.slice(0, 200) } });
-        console.warn(`[debate] WARN summarizeEntry: no brief/medium for ${entry.id}; full text only (t/730)`);
-      }
-      if (summaries && structuredDropped) {
-        getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: `Structured Brief dropped for entry ${entry.id} (${structuredDropped}); the brief paragraph is kept`, data: { entry_id: entry.id, reason: structuredDropped } });
-        console.warn(`[debate] WARN summarizeEntry: structured Brief dropped for ${entry.id} (${structuredDropped}); brief paragraph kept (t/700)`);
-      }
-      if (summaries && structuredWarning) {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: `Structured Brief kept with a warning for entry ${entry.id}: ${structuredWarning}`, data: { entry_id: entry.id, reason: structuredWarning } });
-        console.warn(`[debate] WARN summarizeEntry: ${entry.id} ${structuredWarning} (t/700)`);
-      }
+      this.applyEntrySummary(entry, raw);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'ai.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id, message: 'Entry summarization failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       this.warn('summarizeEntry', err, 'Entry will display at full detail only');
     }
   }
 
-  private addEntry(entry: Omit<TranscriptEntry, 'id' | 'timestamp'>): TranscriptEntry {
-    // Guard: reject duplicate opening statements per speaker (defense-in-depth for t/919)
-    if (entry.type === 'opening' && entry.speaker !== 'system') {
-      const existing = this.session.transcript.find(
-        e => e.type === 'opening' && e.speaker === entry.speaker,
-      );
-      if (existing) {
-        getGlobalRecorder()?.record({
-          type: 'system.error', component: 'debate-engine', level: 'warn',
-          debate_id: this.session?.id,
-          message: `Duplicate opening blocked for ${entry.speaker} — already has opening ${existing.id}`,
-        });
-        return existing;
-      }
+  private findDuplicateOpening(entry: Omit<TranscriptEntry, 'id' | 'timestamp'>): TranscriptEntry | undefined {
+    if (entry.type !== 'opening' || entry.speaker === 'system') return undefined;
+    const existing = this.session.transcript.find(
+      candidate => candidate.type === 'opening' && candidate.speaker === entry.speaker,
+    );
+    if (existing) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.session?.id,
+        message: `Duplicate opening blocked for ${entry.speaker} — already has opening ${existing.id}`,
+      });
     }
+    return existing;
+  }
 
+  private shouldDisambiguateEntry(entry: TranscriptEntry): boolean {
+    return (entry.type === 'opening' || entry.type === 'statement') &&
+      entry.speaker !== 'system' && entry.speaker !== 'moderator' && entry.speaker !== 'user';
+  }
+
+  private applyVocabularyResolutions(entry: TranscriptEntry): void {
+    const terms = this.config.vocabulary?.colloquialTerms;
+    if (!terms || !this.shouldDisambiguateEntry(entry)) return;
+    const result = disambiguateTerms(entry.content, entry.speaker as CampOrigin, terms);
+    if (result.terms.length === 0) return;
+    entry.metadata ??= {};
+    entry.metadata.vocabulary_resolutions = result.terms
+      .filter(term => !term.ambiguous)
+      .map(term => ({ colloquial: term.bare, canonical: term.canonical, confidence: term.confidence, offset: term.offset }));
+    if (result.ambiguousCount > 0) {
+      entry.metadata.vocabulary_ambiguities = result.terms
+        .filter(term => term.ambiguous)
+        .map(term => ({ colloquial: term.bare, offset: term.offset }));
+    }
+  }
+
+  private addEntry(entry: Omit<TranscriptEntry, 'id' | 'timestamp'>): TranscriptEntry {
+    const existing = this.findDuplicateOpening(entry);
+    if (existing) return existing;
     const full: TranscriptEntry = { id: generateId(), timestamp: nowISO(), ...entry };
     this.session.transcript.push(full);
-
-    // Post-hoc vocabulary disambiguation for debater statements
-    if (this.config.vocabulary?.colloquialTerms &&
-      (full.type === 'opening' || full.type === 'statement') &&
-      full.speaker !== 'system' && full.speaker !== 'moderator' && full.speaker !== 'user') {
-      const result = disambiguateTerms(
-        full.content,
-        full.speaker as CampOrigin,
-        this.config.vocabulary.colloquialTerms,
-      );
-      if (result.terms.length > 0) {
-        full.metadata = full.metadata ?? {};
-        full.metadata.vocabulary_resolutions = result.terms
-          .filter(t => !t.ambiguous)
-          .map(t => ({ colloquial: t.bare, canonical: t.canonical, confidence: t.confidence, offset: t.offset }));
-        if (result.ambiguousCount > 0) {
-          full.metadata.vocabulary_ambiguities = result.terms
-            .filter(t => t.ambiguous)
-            .map(t => ({ colloquial: t.bare, offset: t.offset }));
-        }
-      }
-    }
-
+    this.applyVocabularyResolutions(full);
     return full;
   }
 

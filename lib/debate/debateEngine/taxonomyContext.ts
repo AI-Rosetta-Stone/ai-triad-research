@@ -42,20 +42,22 @@ export function getNodeLabelMap(engine: DebateEngineInternals): Map<string, stri
   return m;
 }
 
+function buildScoreMap(engine: DebateEngineInternals): Map<string, number> {
+  const manifest = engine._lastInjectionManifest!;
+  const scoreMap = engine._lastRelevanceScores ?? new Map<string, number>();
+  if (scoreMap.size === 0 && manifest.nodeScores && manifest.povNodeIds) {
+    for (let i = 0; i < manifest.povNodeIds.length; i++) {
+      if (i < manifest.nodeScores.length) scoreMap.set(manifest.povNodeIds[i], manifest.nodeScores[i]);
+    }
+  }
+  return scoreMap;
+}
+
 export function enrichTaxonomyRefs(engine: DebateEngineInternals, refs: TaxonomyRef[]): void {
   const manifest = engine._lastInjectionManifest;
   if (!manifest) return;
 
-  // Use the full relevance scores map (covers POV + situation nodes).
-  // Falls back to manifest's POV-only array for backwards compatibility.
-  const scoreMap = engine._lastRelevanceScores ?? new Map<string, number>();
-  if (scoreMap.size === 0 && manifest.nodeScores && manifest.povNodeIds) {
-    for (let i = 0; i < manifest.povNodeIds.length; i++) {
-      if (i < manifest.nodeScores.length) {
-        scoreMap.set(manifest.povNodeIds[i], manifest.nodeScores[i]);
-      }
-    }
-  }
+  const scoreMap = buildScoreMap(engine);
   const primarySet = new Set(manifest.povPrimaryIds);
   const labelMap = getNodeLabelMap(engine);
 
@@ -81,6 +83,43 @@ export function findNodeMeta(engine: DebateEngineInternals, nodeId: string): { l
 
 /** Convert TurnValidation.clarifies_taxonomy hints into TaxonomySuggestion entries,
  *  append to session, dedupe by (node_id, suggestion_type, source). */
+function appendNewNodeSuggestion(engine: DebateEngineInternals, hint: TurnValidation['clarifies_taxonomy'][number], entryId: string): void {
+  const existing = engine.session.taxonomy_suggestions!;
+  const duplicate = existing.some(
+    s => s.source === 'turn-validator' && s.suggestion_type === 'new_node' && (s.node_label ?? '') === (hint.label ?? ''),
+  );
+  if (duplicate || !hint.label) return;
+  existing.push({
+    node_id: `pending:${hint.label}`, node_label: hint.label, node_pov: 'unknown', suggestion_type: 'new_node',
+    rationale: hint.rationale || 'Proposed mid-debate by the turn validator.',
+    evidence_claim_ids: hint.evidence_claim_id ? [hint.evidence_claim_id] : undefined,
+    source: 'turn-validator', origin_entry_id: entryId,
+  });
+}
+
+function hasNodeSuggestionDuplicate(engine: DebateEngineInternals, hint: TurnValidation['clarifies_taxonomy'][number], type: string): boolean {
+  return engine.session.taxonomy_suggestions!.some(s => s.source === 'turn-validator' && s.node_id === hint.node_id && s.suggestion_type === type);
+}
+
+function makeNodeSuggestion(engine: DebateEngineInternals, hint: TurnValidation['clarifies_taxonomy'][number], type: string, entryId: string) {
+  const meta = findNodeMeta(engine, hint.node_id!);
+  return {
+    node_id: hint.node_id!, node_label: meta?.label ?? hint.node_id!, node_pov: meta?.pov ?? 'unknown',
+    suggestion_type: type, current_description: meta?.description,
+    rationale: hint.rationale || 'Surfaced mid-debate by the turn validator.',
+    evidence_claim_ids: hint.evidence_claim_id ? [hint.evidence_claim_id] : undefined,
+    source: 'turn-validator' as const, origin_entry_id: entryId,
+    merge_with_node_ids: type === 'merge' ? hint.node_ids : undefined,
+  };
+}
+
+function appendNodeSuggestion(engine: DebateEngineInternals, hint: TurnValidation['clarifies_taxonomy'][number], type: string, entryId: string): void {
+  if (!hint.node_id) return;
+  const existing = engine.session.taxonomy_suggestions!;
+  if (hasNodeSuggestionDuplicate(engine, hint, type)) return;
+  existing.push(makeNodeSuggestion(engine, hint, type, entryId));
+}
+
 export function routeTurnValidatorHints(engine: DebateEngineInternals, validation: TurnValidation, entryId: string): void {
   const HINT_TO_SUGGESTION = {
     narrow: 'narrow',
@@ -93,53 +132,16 @@ export function routeTurnValidatorHints(engine: DebateEngineInternals, validatio
   } as const;
 
   engine.session.taxonomy_suggestions ||= [];
-  const existing = engine.session.taxonomy_suggestions;
 
   for (const hint of validation.clarifies_taxonomy) {
     const type = HINT_TO_SUGGESTION[hint.action];
     if (!type) continue;
 
-    // New-node hints reference a label, not a node_id.
     if (type === 'new_node') {
-      const duplicate = existing.some(
-        s => s.source === 'turn-validator' && s.suggestion_type === 'new_node' &&
-          (s.node_label ?? '') === (hint.label ?? ''),
-      );
-      if (duplicate || !hint.label) continue;
-      existing.push({
-        node_id: `pending:${hint.label}`,
-        node_label: hint.label,
-        node_pov: 'unknown',
-        suggestion_type: 'new_node',
-        rationale: hint.rationale || 'Proposed mid-debate by the turn validator.',
-        evidence_claim_ids: hint.evidence_claim_id ? [hint.evidence_claim_id] : undefined,
-        source: 'turn-validator',
-        origin_entry_id: entryId,
-      });
-      continue;
+      appendNewNodeSuggestion(engine, hint, entryId);
+    } else {
+      appendNodeSuggestion(engine, hint, type, entryId);
     }
-
-    if (!hint.node_id) continue;
-    const duplicate = existing.some(
-      s => s.source === 'turn-validator' &&
-        s.node_id === hint.node_id &&
-        s.suggestion_type === type,
-    );
-    if (duplicate) continue;
-
-    const meta = findNodeMeta(engine, hint.node_id);
-    existing.push({
-      node_id: hint.node_id,
-      node_label: meta?.label ?? hint.node_id,
-      node_pov: meta?.pov ?? 'unknown',
-      suggestion_type: type,
-      current_description: meta?.description,
-      rationale: hint.rationale || 'Surfaced mid-debate by the turn validator.',
-      evidence_claim_ids: hint.evidence_claim_id ? [hint.evidence_claim_id] : undefined,
-      source: 'turn-validator',
-      origin_entry_id: entryId,
-      merge_with_node_ids: type === 'merge' ? hint.node_ids : undefined,
-    });
   }
 }
 
@@ -164,111 +166,134 @@ function incrementScoringModeCounters(engine: DebateEngineInternals, scoringMode
   }
 }
 
-export async function getRelevantTaxonomyContext(engine: DebateEngineInternals, pov: string, priorRefs: string[] = []): Promise<string> {
-  const ctx = getTaxonomyContext(engine, pov);
+async function computeTopicFloor(engine: DebateEngineInternals, query: string): Promise<{ topicScores: Map<string, number> | null; roundFocusVector: number[] | null }> {
+  const adapter = engine.adapter as ExtendedAIAdapter;
+  if (!adapter.computeQueryEmbedding) return { topicScores: null, roundFocusVector: null };
+  try {
+    const { vector } = await adapter.computeQueryEmbedding(query);
+    if (vector && vector.length > 0) {
+      return { topicScores: scoreNodeRelevance(vector, engine.taxonomy.embeddings), roundFocusVector: vector };
+    }
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: engine.session?.id, message: 'Topic embedding for relevance floor failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    engine.warn('Topic embedding for relevance floor', err, 'Using AN-only scoring');
+  }
+  return { topicScores: null, roundFocusVector: null };
+}
 
-  // Apply seat_tags selection: Scope narrows the candidate pool; Prioritize collects boost ids.
-  // soulResolution.ts already ran checkTagScope, so scope coverage is guaranteed.
-  const seatTag = engine.config.seat_tags?.[pov as SpeakerId];
-  const tagSelection = seatTag ? { tag: seatTag.pov_tag, mode: seatTag.tag_mode } : undefined;
-  const { filteredNodes: tagFilteredNodes, boostIds: tagBoostIds } = tagSelection
-    ? applyTagSelection(ctx.povNodes, tagSelection)
-    : { filteredNodes: ctx.povNodes, boostIds: [] as string[] };
-  const tagCtx = tagSelection ? { ...ctx, povNodes: tagFilteredNodes } : ctx;
+async function computeHybridScores(engine: DebateEngineInternals, query: string, claimEmbeddings: ANClaimEmbedding[]): Promise<{ scores: Map<string, number>; roundFocusVector: number[] | null }> {
+  const { topicScores, roundFocusVector } = await computeTopicFloor(engine, query);
+  const anScores = scoreNodesViaAN(claimEmbeddings, engine.taxonomy.embeddings, undefined, true);
+  const scores = new Map<string, number>();
+  const allIds = new Set([...anScores.keys(), ...(topicScores?.keys() ?? [])]);
+  for (const id of allIds) {
+    const anScore = anScores.get(id) ?? 0;
+    const topicFloor = (topicScores?.get(id) ?? 0) * TOPIC_SCORE_FLOOR_MULTIPLIER;
+    scores.set(id, Math.max(anScore, topicFloor));
+  }
+  return { scores, roundFocusVector };
+}
 
-  // Build the per-turn query from topic + recent transcript
-  const recentTranscript = formatRecentTranscript(engine.session.transcript, 8, engine.session.context_summaries);
-  const query = buildRelevanceQuery(engine.session.topic.final, recentTranscript);
+async function computeTopicOnlyScores(engine: DebateEngineInternals, query: string): Promise<{ scores: Map<string, number>; roundFocusVector: number[] | null }> {
+  const adapter = engine.adapter as ExtendedAIAdapter;
+  if (!adapter.computeQueryEmbedding) return { scores: new Map(), roundFocusVector: null };
+  try {
+    const { vector } = await adapter.computeQueryEmbedding(query);
+    if (vector && vector.length > 0) {
+      return { scores: scoreNodeRelevance(vector, engine.taxonomy.embeddings), roundFocusVector: vector };
+    }
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: engine.session?.id, message: 'Query embedding for relevance filter failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    engine.warn('Query embedding for relevance filter', err, 'Falling back to lexical scoring');
+  }
+  return { scores: new Map(), roundFocusVector: null };
+}
 
-  let scores: Map<string, number> | null = null;
-  let scoringMode: 'embedding' | 'lexical' = 'embedding';
-  let roundFocusVector: number[] | null = null;
-
+async function computeRelevanceScores(engine: DebateEngineInternals, query: string, taxonomyCtx: TaxonomyContext): Promise<{ scores: Map<string, number>; scoringMode: 'embedding' | 'lexical'; roundFocusVector: number[] | null }> {
   const adapter = engine.adapter as ExtendedAIAdapter;
   const hasEmbeddings = Object.keys(engine.taxonomy.embeddings).length > 0;
-
-  // ── Hybrid AN + topic scoring ──
-  // AN-based: score taxonomy nodes by max similarity to any active AN claim
-  // Topic-based: score by similarity to topic query (floor at 0.5×)
-  // Final: max(AN_score, topic_score × 0.5)
   const an = engine.session.argument_network;
   const claimEmbeddings: ANClaimEmbedding[] = (an?.nodes ?? [])
     .filter(n => n.embedding && n.embedding.length > 0)
     .map(n => ({ id: n.id, vector: n.embedding!, strength: n.computed_strength }));
-
   if (hasEmbeddings && claimEmbeddings.length > 0) {
-    // Topic score as floor
-    let topicScores: Map<string, number> | null = null;
-    if (adapter.computeQueryEmbedding) {
-      try {
-        const { vector } = await adapter.computeQueryEmbedding(query);
-        if (vector && vector.length > 0) {
-          topicScores = scoreNodeRelevance(vector, engine.taxonomy.embeddings);
-          roundFocusVector = vector;
-        }
-      } catch (err) {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: engine.session?.id, message: 'Topic embedding for relevance floor failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-        engine.warn('Topic embedding for relevance floor', err, 'Using AN-only scoring');
-      }
-    }
-
-    // AN score via cached claim embeddings
-    const anScores = scoreNodesViaAN(claimEmbeddings, engine.taxonomy.embeddings, undefined, true);
-
-    // Hybrid: max(AN_score, topic_score × 0.5)
-    scores = new Map<string, number>();
-    const allIds = new Set([...anScores.keys(), ...(topicScores?.keys() ?? [])]);
-    for (const id of allIds) {
-      const anScore = anScores.get(id) ?? 0;
-      const topicFloor = (topicScores?.get(id) ?? 0) * TOPIC_SCORE_FLOOR_MULTIPLIER;
-      scores.set(id, Math.max(anScore, topicFloor));
-    }
-  } else if (hasEmbeddings && adapter.computeQueryEmbedding) {
-    // First-mover fallback: no AN claims yet — topic-only scoring
-    try {
-      const { vector } = await adapter.computeQueryEmbedding(query);
-      if (vector && vector.length > 0) {
-        scores = scoreNodeRelevance(vector, engine.taxonomy.embeddings);
-        roundFocusVector = vector;
-      }
-    } catch (err) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: engine.session?.id, message: 'Query embedding for relevance filter failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      engine.warn('Query embedding for relevance filter', err, 'Falling back to lexical scoring');
-    }
+    const { scores, roundFocusVector } = await computeHybridScores(engine, query, claimEmbeddings);
+    return { scores, scoringMode: 'embedding', roundFocusVector };
   }
-
-  // Fallback: lexical overlap (no adapter embedding available)
-  if (!scores) {
-    scores = scoreNodesLexical(query, tagCtx.povNodes, ctx.situationNodes);
-    scoringMode = 'lexical';
-    console.warn('[relevance] Embedding adapter unavailable — using lexical fallback (reduced precision)');
+  if (hasEmbeddings && adapter.computeQueryEmbedding) {
+    const { scores, roundFocusVector } = await computeTopicOnlyScores(engine, query);
+    if (scores.size > 0) return { scores, scoringMode: 'embedding', roundFocusVector };
   }
+  const scores = scoreNodesLexical(query, taxonomyCtx.povNodes, taxonomyCtx.situationNodes);
+  console.warn('[relevance] Embedding adapter unavailable — using lexical fallback (reduced precision)');
+  return { scores, scoringMode: 'lexical', roundFocusVector: null };
+}
 
-  // Diversification: down-weight nodes the speaker recently cited so fresh-but-relevant
-  // nodes rise into the shortlist. Multiplicative penalty keeps strong-relevance recent
-  // nodes in the mix when they still dominate other candidates.
+function applyScoreAdjustments(engine: DebateEngineInternals, scores: Map<string, number>, priorRefs: string[], tagBoostIds: string[]): void {
   if (priorRefs.length > 0) {
     const recent = new Set(priorRefs);
-    for (const [id, score] of scores) {
-      if (recent.has(id)) scores.set(id, score * RECENT_CITATION_PENALTY_MULTIPLIER);
-    }
+    for (const [id, score] of scores) if (recent.has(id)) scores.set(id, score * RECENT_CITATION_PENALTY_MULTIPLIER);
   }
-
-  // Apply adaptive situation score adjustments from crux re-scoring (t/23)
   if (engine._situationScoreAdjustments) {
     for (const [id, adj] of engine._situationScoreAdjustments) {
       const base = scores.get(id) ?? 0;
       scores.set(id, Math.max(0, base + adj));
     }
   }
-
-  // Apply seat tag boost for Prioritize mode (Scope mode already narrowed tagCtx.povNodes above)
   for (const id of tagBoostIds) {
     const existing = scores.get(id);
     if (existing !== undefined) scores.set(id, existing + TAG_BOOST_INCREMENT);
   }
+}
 
-  const relevanceOpts: RelevanceOptions = {
+function buildLineageByNode(engine: DebateEngineInternals): Record<string, string[]> {
+  const lineageByNode: Record<string, string[]> = {};
+  for (const povKey of ['accelerationist', 'safetyist', 'skeptic'] as const) {
+    for (const node of engine.taxonomy[povKey]?.nodes ?? []) {
+      const ga = (node as { graph_attributes?: { intellectual_lineage?: (string | { name: string })[] } }).graph_attributes;
+      const lineage = ga?.intellectual_lineage;
+      if (lineage && lineage.length > 0) lineageByNode[node.id] = lineage.map(v => typeof v === 'string' ? v : v.name);
+    }
+  }
+  return lineageByNode;
+}
+
+function buildLineageBoost(engine: DebateEngineInternals): RelevanceOptions['lineageBoost'] | undefined {
+  const lineageFrame = engine.session.topic.critique?.lineage_frame;
+  const lc = engine.taxonomy.lineageCategories;
+  if (!lineageFrame || lineageFrame.length === 0 || !lc) return undefined;
+  const lineageByNode = buildLineageByNode(engine);
+  const nameToCluster: Record<string, string> = {};
+  for (const [name, val] of Object.entries(lc.mapping)) nameToCluster[name] = val.l2;
+  return { traditions: lineageFrame.map(f => f.cluster_id), boost: LINEAGE_BOOST_INCREMENT, lineageByNode, nameToCluster };
+}
+
+function applyGreatestHitsExclusion(engine: DebateEngineInternals, opts: RelevanceOptions): void {
+  if (!engine.config.excludeGreatestHits) return;
+  Object.assign(opts, excludeWellTestedModeOptions());
+  const __dir = path.dirname(fileURLToPath(import.meta.url));
+  const repoRoot = resolveRepoRoot(__dir);
+  const dataRoot = resolveDataRoot(repoRoot);
+  const ctx = getTaxonomyContext(engine, 'accelerationist');
+  const knownNodeIds = new Set(ctx.povNodes.map(n => n.id));
+  const exclusionSet = loadGreatestHitsFile(dataRoot, knownNodeIds);
+  if (!exclusionSet) {
+    throw new ActionableError({
+      goal: 'Apply greatest-hits node exclusion for debate setup',
+      problem: 'excludeGreatestHits is enabled but calibration/greatest-hits.json is missing',
+      location: 'getRelevantTaxonomyContext',
+      nextSteps: [
+        'Generate the file: call generateGreatestHitsFile(dataRoot) from corpusCoverage.ts',
+        `Expected at: ${path.join(dataRoot, 'calibration', 'greatest-hits.json')}`,
+        'Or set excludeGreatestHits: false in the debate config to disable',
+      ],
+    });
+  }
+  opts.greatestHitsExclude = exclusionSet;
+}
+
+function buildRelevanceOpts(engine: DebateEngineInternals, scoringMode: 'embedding' | 'lexical', roundFocusVector: number[] | null): RelevanceOptions {
+  const opts: RelevanceOptions = {
     scoringMode,
     embeddingThreshold: loadProvisionalWeights().relevance!.embedding_threshold,
     lexicalThreshold: loadProvisionalWeights().relevance!.lexical_threshold,
@@ -276,227 +301,144 @@ export async function getRelevantTaxonomyContext(engine: DebateEngineInternals, 
     maxTotal: parseInt(process.env.TAXONOMY_MAX_NODES || '') || TAXONOMY_MAX_POV_NODES_DEFAULT,
     nodeEmbeddings: roundFocusVector ? engine.taxonomy.embeddings as Record<string, { pov: string; vector: number[]; exclusion_vector?: number[] }> : undefined,
     queryVector: roundFocusVector ?? undefined,
+    lineageBoost: buildLineageBoost(engine),
   };
+  applyGreatestHitsExclusion(engine, opts);
+  return opts;
+}
 
-  // Apply lineage boost when lineage_frame is available
-  const lineageFrame = engine.session.topic.critique?.lineage_frame;
-  const lc = engine.taxonomy.lineageCategories;
-  if (lineageFrame && lineageFrame.length > 0 && lc) {
-    const lineageByNode: Record<string, string[]> = {};
-    for (const povKey of ['accelerationist', 'safetyist', 'skeptic'] as const) {
-      for (const node of engine.taxonomy[povKey]?.nodes ?? []) {
-        const ga = (node as { graph_attributes?: { intellectual_lineage?: (string | { name: string })[] } }).graph_attributes;
-        const lineage = ga?.intellectual_lineage;
-        if (lineage && lineage.length > 0) {
-          lineageByNode[node.id] = lineage.map(v => typeof v === 'string' ? v : v.name);
-        }
-      }
-    }
-    const nameToCluster: Record<string, string> = {};
-    for (const [name, val] of Object.entries(lc.mapping)) {
-      nameToCluster[name] = val.l2;
-    }
-    relevanceOpts.lineageBoost = {
-      traditions: lineageFrame.map(f => f.cluster_id),
-      boost: LINEAGE_BOOST_INCREMENT,
-      lineageByNode,
-      nameToCluster,
-    };
-  }
-
-  // "Exclude well-tested" mode (flag keeps its t/1438 name): hard-exclude well_tested nodes, boost
-  // under-tested ones, and also exclude the curated greatest-hits list.
-  // Flag-On + missing file = ActionableError (CL binding condition #1 self-cert).
-  if (engine.config.excludeGreatestHits) {
-    Object.assign(relevanceOpts, excludeWellTestedModeOptions());
-    const __dir = path.dirname(fileURLToPath(import.meta.url));
-    const repoRoot = resolveRepoRoot(__dir);
-    const dataRoot = resolveDataRoot(repoRoot);
-    const knownNodeIds = new Set(ctx.povNodes.map(n => n.id));
-    const exclusionSet = loadGreatestHitsFile(dataRoot, knownNodeIds);
-    if (!exclusionSet) {
-      throw new ActionableError({
-        goal: 'Apply greatest-hits node exclusion for debate setup',
-        problem: 'excludeGreatestHits is enabled but calibration/greatest-hits.json is missing',
-        location: 'getRelevantTaxonomyContext',
-        nextSteps: [
-          'Generate the file: call generateGreatestHitsFile(dataRoot) from corpusCoverage.ts',
-          `Expected at: ${path.join(dataRoot, 'calibration', 'greatest-hits.json')}`,
-          'Or set excludeGreatestHits: false in the debate config to disable',
-        ],
-      });
-    }
-    relevanceOpts.greatestHitsExclude = exclusionSet;
-  }
-
-  const scoredPovRaw = selectRelevantNodes(tagCtx.povNodes, scores, relevanceOpts);
-
-  // Pre-compute off_scope_topic embedding vectors for semantic demotion (t/3608).
-  // Falls back to keyword stems inside filterByTopicConstraints when unavailable.
-  let offScopeVectors: number[][] | undefined;
+async function computeOffScopeVectors(engine: DebateEngineInternals): Promise<number[][] | undefined> {
+  const adapter = engine.adapter as ExtendedAIAdapter;
   const offScopeTopics = engine.session.topic.scope?.off_scope_topics;
-  if (offScopeTopics?.length && adapter.computeQueryEmbedding) {
-    const results = await Promise.all(
-      offScopeTopics.map(t =>
-        adapter.computeQueryEmbedding!(t).then(r => r.vector).catch(() => null),
-      ),
-    );
-    offScopeVectors = results.filter((v): v is number[] => v !== null);
-    if (offScopeVectors.length < offScopeTopics.length) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'debate-engine', level: 'warn',
-        debate_id: engine.session?.id,
-        message: `Off-scope embedding: ${offScopeTopics.length - offScopeVectors.length}/${offScopeTopics.length} topics failed — will use keyword stems for missing ones`,
-      });
-    }
+  if (!offScopeTopics?.length || !adapter.computeQueryEmbedding) return undefined;
+  const results = await Promise.all(offScopeTopics.map(t => adapter.computeQueryEmbedding!(t).then(r => r.vector).catch(() => null)));
+  const offScopeVectors = results.filter((v): v is number[] => v !== null);
+  if (offScopeVectors.length < offScopeTopics.length) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: engine.session?.id,
+      message: `Off-scope embedding: ${offScopeTopics.length - offScopeVectors.length}/${offScopeTopics.length} topics failed — will use keyword stems for missing ones`,
+    });
   }
+  return offScopeVectors;
+}
 
-  const constraintFilter = filterByTopicConstraints(
-    scoredPovRaw, engine.session.topic.scope, undefined,
-    offScopeVectors, offScopeVectors?.length ? engine.taxonomy.embeddings : undefined,
+function warnEmptyScope(engine: DebateEngineInternals, tagSelection: { tag: string; mode: string } | undefined, tagCtx: TaxonomyContext, scoredCount: number): void {
+  if (tagSelection?.mode !== 'scope' || scoredCount > 0) return;
+  engine.warn(
+    `Scope seat tag "${tagSelection.tag}" selected 0 POV nodes`,
+    null,
+    `All ${tagCtx.povNodes.length} nodes are untagged or scored below threshold; turn will have empty POV context`,
   );
-  const scoredPov = constraintFilter.nodes;
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: engine.session?.id,
+    message: `Scope seat tag "${tagSelection.tag}" selected 0 POV nodes — turn has empty POV context`,
+    data: { tag: tagSelection.tag, total_nodes: tagCtx.povNodes.length, tagged_in_pool: tagCtx.povNodes.length },
+  });
+}
 
-  // Warn when a Scope seat tag results in zero injected POV nodes — the turn will have empty context.
-  if (tagSelection?.mode === 'scope' && scoredPov.length === 0) {
-    engine.warn(
-      `Scope seat tag "${tagSelection.tag}" selected 0 POV nodes`,
-      null,
-      `All ${ctx.povNodes.length} nodes are untagged or scored below threshold; turn will have empty POV context`,
-    );
-    getGlobalRecorder()?.record({
-      type: 'system.error', component: 'debate-engine', level: 'warn',
-      debate_id: engine.session?.id,
-      message: `Scope seat tag "${tagSelection.tag}" selected 0 POV nodes — turn has empty POV context`,
-      data: { tag: tagSelection.tag, total_nodes: ctx.povNodes.length, tagged_in_pool: tagCtx.povNodes.length },
-    });
-  }
-
-  // Log what the exclude-well-tested mode did (t/1438 greatest-hits + well-tested + under-tested boost)
+function recordTestingSelection(scoredPovRaw: ScoredPovNode[], scoredPov: ScoredPovNode[]): ReturnType<typeof summarizeTestingSelection> {
   const testingSelection = summarizeTestingSelection(scoredPovRaw, scoredPov);
-  if (testingSelection) {
-    const wellTestedSelected = testingSelection.selected_tiers.well_tested ?? 0;
-    getGlobalRecorder()?.record({
-      type: 'turn.taxonomy_inject', component: 'debate-engine',
-      // WARN: the mode was on but well-tested nodes still dominate (re-eligible ones leaking in).
-      level: wellTestedSelected * 2 > scoredPov.length ? 'warn' : 'info',
-      message: `Exclude-well-tested: ${testingSelection.well_tested_excluded} well-tested + ${testingSelection.greatest_hits_excluded} greatest-hits pre-filtered, ${testingSelection.under_tested_promoted} under-tested promoted; ${wellTestedSelected}/${scoredPov.length} selected are well-tested`,
-      data: { ...testingSelection },
-    });
-  }
+  if (!testingSelection) return testingSelection;
+  const wellTestedSelected = testingSelection.selected_tiers.well_tested ?? 0;
+  getGlobalRecorder()?.record({
+    type: 'turn.taxonomy_inject', component: 'debate-engine',
+    level: wellTestedSelected * 2 > scoredPov.length ? 'warn' : 'info',
+    message: `Exclude-well-tested: ${testingSelection.well_tested_excluded} well-tested + ${testingSelection.greatest_hits_excluded} greatest-hits pre-filtered, ${testingSelection.under_tested_promoted} under-tested promoted; ${wellTestedSelected}/${scoredPov.length} selected are well-tested`,
+    data: { ...testingSelection },
+  });
+  return testingSelection;
+}
 
-  if (constraintFilter.demoted.length > 0 || constraintFilter.boosted.length > 0) {
-    getGlobalRecorder()?.record({
-      type: 'turn.taxonomy_inject', component: 'debate-engine', level: 'info',
-      message: `Topic constraint filter: ${constraintFilter.demoted.length} demoted, ${constraintFilter.boosted.length} boosted, ${constraintFilter.restorations.length} restored`,
-      data: {
-        demoted: constraintFilter.demoted,
-        boosted: constraintFilter.boosted,
-        restorations: constraintFilter.restorations,
-      },
-    });
-  }
+function recordConstraintFilter(constraintFilter: ReturnType<typeof filterByTopicConstraints>): void {
+  if (constraintFilter.demoted.length === 0 && constraintFilter.boosted.length === 0) return;
+  getGlobalRecorder()?.record({
+    type: 'turn.taxonomy_inject', component: 'debate-engine', level: 'info',
+    message: `Topic constraint filter: ${constraintFilter.demoted.length} demoted, ${constraintFilter.boosted.length} boosted, ${constraintFilter.restorations.length} restored`,
+    data: { demoted: constraintFilter.demoted, boosted: constraintFilter.boosted, restorations: constraintFilter.restorations },
+  });
+}
 
-  // Apply policymaker situation relevance boost before selection
-  const sitScores = new Map(scores);
-  const policyBoostedSitIds: string[] = [];
-  if (engine.session.audience === 'policymakers') {
-    for (const sit of ctx.situationNodes) {
-      const boost = computePolicymakerRelevanceBoost(sit, engine.session.audience);
-      if (boost > 0) {
-        sitScores.set(sit.id, (sitScores.get(sit.id) ?? 0) + boost);
-        policyBoostedSitIds.push(sit.id);
-      }
+function applyPolicymakerBoosts(engine: DebateEngineInternals, sitScores: Map<string, number>): string[] {
+  const boosted: string[] = [];
+  if (engine.session.audience !== 'policymakers') return boosted;
+  const ctx = getTaxonomyContext(engine, 'accelerationist');
+  for (const sit of ctx.situationNodes) {
+    const boost = computePolicymakerRelevanceBoost(sit, engine.session.audience);
+    if (boost > 0) {
+      sitScores.set(sit.id, (sitScores.get(sit.id) ?? 0) + boost);
+      boosted.push(sit.id);
     }
   }
+  return boosted;
+}
 
-  // Apply exploration summary situation boosts/penalties (Phase 0.9 Step 2)
-  if (engine._explorationBoosts.size > 0) {
-    for (const [sitId, adjustment] of engine._explorationBoosts) {
-      if (sitScores.has(sitId)) {
-        sitScores.set(sitId, (sitScores.get(sitId) ?? 0) + adjustment);
-      }
-    }
+function applyExplorationBoosts(engine: DebateEngineInternals, sitScores: Map<string, number>): void {
+  if (engine._explorationBoosts.size === 0) return;
+  for (const [sitId, adjustment] of engine._explorationBoosts) {
+    if (sitScores.has(sitId)) sitScores.set(sitId, (sitScores.get(sitId) ?? 0) + adjustment);
   }
+}
 
-  if (engine.config.breadthAwareSituationSelection) {
-    const nodeCategoryLookup = new Map<string, Category>();
-    for (const pov of ['accelerationist', 'safetyist', 'skeptic'] as const) {
-      for (const node of engine.taxonomy[pov].nodes) {
-        nodeCategoryLookup.set(node.id, node.category);
-      }
-    }
-    const maxDebateCount = Math.max(0, ...ctx.situationNodes.map(s => s.debate_refs?.length ?? 0));
-    for (const sit of ctx.situationNodes) {
-      const components = {
-        relevance: sitScores.get(sit.id) ?? 0,
-        diversity: 0,
-        freshness: computePreDebateFreshness(sit, maxDebateCount),
-        bdi_entropy: computeBdiEntropy(sit.linked_nodes ?? [], nodeCategoryLookup),
-        conflict_openness: 0,
-      };
-      sitScores.set(sit.id, weightedSituationScore(components, PRE_DEBATE_WEIGHTS));
-    }
+function applyBreadthAwareScores(engine: DebateEngineInternals, sitScores: Map<string, number>): void {
+  if (!engine.config.breadthAwareSituationSelection) return;
+  const ctx = getTaxonomyContext(engine, 'accelerationist');
+  const nodeCategoryLookup = new Map<string, Category>();
+  for (const pov of ['accelerationist', 'safetyist', 'skeptic'] as const) {
+    for (const node of engine.taxonomy[pov].nodes) nodeCategoryLookup.set(node.id, node.category);
   }
+  const maxDebateCount = Math.max(0, ...ctx.situationNodes.map(s => s.debate_refs?.length ?? 0));
+  for (const sit of ctx.situationNodes) {
+    const components = {
+      relevance: sitScores.get(sit.id) ?? 0,
+      diversity: 0,
+      freshness: computePreDebateFreshness(sit, maxDebateCount),
+      bdi_entropy: computeBdiEntropy(sit.linked_nodes ?? [], nodeCategoryLookup),
+      conflict_openness: 0,
+    };
+    sitScores.set(sit.id, weightedSituationScore(components, PRE_DEBATE_WEIGHTS));
+  }
+}
 
+function selectSituations(engine: DebateEngineInternals, sitScores: Map<string, number>, relevanceOpts: RelevanceOptions, roundFocusVector: number[] | null) {
+  const ctx = getTaxonomyContext(engine, 'accelerationist');
   let filteredSit = selectRelevantSituationNodes(ctx.situationNodes, sitScores, { ...relevanceOpts, maxTotal: undefined }, 3, 8);
-  // Fallback-Path Logging (t/3412): when min-floor backfill is skipped (out-of-coverage topic),
-  // log the top score so out-of-coverage debates are diagnosable.
   if (filteredSit.length === 0 && ctx.situationNodes.length > 0) {
     const topSitScore = sitScores.size > 0 ? Math.max(...sitScores.values()) : 0;
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: engine.session?.id, message: `situation injection: top score ${topSitScore.toFixed(3)} far below threshold — skipping min-floor backfill, 0 situations injected (out-of-coverage topic)` });
   }
-
-  // Situation exclusion filter (t/490): skip situations whose exclusion zone matches the round focus
-  let situationExclusionSkipped: { node_id: string; similarity_exclusion: number }[] = [];
+  const situationExclusionSkipped: { node_id: string; similarity_exclusion: number }[] = [];
   if (roundFocusVector) {
     const sitIds = filteredSit.map(s => s.node.id);
     const sitExclResult = filterByExclusionAbsolute(sitIds, roundFocusVector, engine.taxonomy.embeddings as Record<string, { pov: string; vector: number[]; exclusion_vector?: number[] }>);
     if (sitExclResult.skipped.length > 0) {
       const passedSet = new Set(sitExclResult.passed);
       filteredSit = filteredSit.filter(s => passedSet.has(s.node.id));
-      situationExclusionSkipped = sitExclResult.skipped;
+      situationExclusionSkipped.push(...sitExclResult.skipped);
     }
   }
+  return { filteredSit, situationExclusionSkipped };
+}
 
-  // Synthetic-statement arm (t/412): each selected node's text is its best-matching synthetic
-  // statement against the debate query; skipped nodes are backfilled. Takes precedence over
-  // useDebateGrounding. Off by default.
-  const synthetic = resolveSyntheticPromptNodes(engine, scoredPov, tagCtx.povNodes, scores, roundFocusVector);
-
-  const filteredCtx = {
-    povNodes: synthetic?.arm === 'synthetic' ? synthetic.nodes : scoredPov.map(s => s.node),
-    situationNodes: filteredSit.map(s => s.node),
-    policyRegistry: ctx.policyRegistry,
-    nodeScores: scores,
-  };
-  // Cache activated situations for AN claim grounding (t/243)
-  engine._activatedSituations = filteredSit.map(s => ({
-    id: s.node.id,
-    text: `${s.node.label} ${s.node.description}`,
-  }));
+function buildInjectionManifest(engine: DebateEngineInternals, filteredCtx: TaxonomyContext, pov: string, tagCtx: TaxonomyContext, scoringMode: 'embedding' | 'lexical', synthetic: SyntheticArm | undefined, testingSelection: ReturnType<typeof summarizeTestingSelection>, tagSelection: { tag: string; mode: string } | undefined, scoredPov: ScoredPovNode[]): void {
   engine._lastInjectionManifest = computeInjectionManifest(filteredCtx, pov);
   engine._lastInjectionManifest.scoring_mode = scoringMode;
   if (synthetic) (engine._lastInjectionManifest as Record<string, unknown>).synthetic_arm = synthetic.arm;
   const skipRecord = syntheticSkipRecord(synthetic);
   if (skipRecord) {
     (engine._lastInjectionManifest as Record<string, unknown>).synthetic_skips = skipRecord;
-    console.warn(`[debate] WARN useSyntheticStatementGrounding: ${pov} skipped ${skipRecord.count} node(s) with no usable synthetic statement (${skipRecord.skipped.join(', ')}); backfilled ${skipRecord.backfilled.length} (t/580)`);
+    console.warn(`[debate] WARN useSyntheticStatementGrounding: accelerationist skipped ${skipRecord.count} node(s) with no usable synthetic statement (${skipRecord.skipped.join(', ')}); backfilled ${skipRecord.backfilled.length} (t/580)`);
   }
   if (testingSelection) engine._lastInjectionManifest.testing_selection = testingSelection;
   if (tagSelection) {
     (engine._lastInjectionManifest as Record<string, unknown>).tag_selection = {
-      tag: tagSelection.tag,
-      mode: tagSelection.mode,
-      excluded_untagged: ctx.povNodes.length - tagCtx.povNodes.length,
+      tag: tagSelection.tag, mode: tagSelection.mode,
+      excluded_untagged: getTaxonomyContext(engine, pov).povNodes.length - tagCtx.povNodes.length,
       tagged_selected: scoredPov.filter(s => (s.node.pov_tags ?? []).includes(tagSelection.tag)).length,
     };
   }
-  engine._lastRelevanceScores = scores;
+}
 
-  incrementScoringModeCounters(engine, scoringMode);
-
-  // Flight recorder: taxonomy injection details
+function recordTaxonomyInjectLog(scoredPov: ScoredPovNode[], scoringMode: 'embedding' | 'lexical', filteredOut: number): void {
   getGlobalRecorder()?.record({
     type: 'turn.taxonomy_inject', component: 'debate-engine', level: 'info',
     message: `Taxonomy inject: ${scoredPov.length} POV nodes selected`,
@@ -504,76 +446,113 @@ export async function getRelevantTaxonomyContext(engine: DebateEngineInternals, 
       pov_nodes: scoredPov.length,
       avg_relevance: scoredPov.length > 0 ? +(scoredPov.reduce((s, n) => s + n.score, 0) / scoredPov.length).toFixed(3) : 0,
       min_relevance: scoredPov.length > 0 ? +Math.min(...scoredPov.map(n => n.score)).toFixed(3) : 0,
-      filtered_out: tagCtx.povNodes.length - scoredPov.length,
+      filtered_out: filteredOut,
       scoring_mode: scoringMode,
     },
   });
+}
+
+function recordSituationInjectLog(filteredSit: any[], situationExclusionSkipped: any[], policyBoostedSitIds: string[]): void {
   getGlobalRecorder()?.record({
     type: 'turn.situation_inject', component: 'debate-engine', level: 'info',
     message: `Situation inject: ${filteredSit.length} nodes selected${situationExclusionSkipped.length > 0 ? `, ${situationExclusionSkipped.length} excluded` : ''}`,
     data: {
-      injected_ids: filteredSit.map(s => s.node.id),
-      count: filteredSit.length,
+      injected_ids: filteredSit.map(s => s.node.id), count: filteredSit.length,
       primary_count: filteredSit.filter(s => s.score > 0.5).length,
       divergence_adjusted: policyBoostedSitIds.length,
       exclusion_skipped: situationExclusionSkipped.length > 0 ? situationExclusionSkipped : undefined,
     },
   });
+}
 
-  // Log lineage boost diagnostics
+function recordManifestDiagnostics(engine: DebateEngineInternals, constraintFilter: ReturnType<typeof filterByTopicConstraints>, policyBoostedSitIds: string[], situationExclusionSkipped: any[], scoredPov: ScoredPovNode[]): void {
   const lbResult = (scoredPov as ScoredPovNode[] & { _lineageBoost?: import('../taxonomyRelevance.js').LineageBoostResult })._lineageBoost;
   if (lbResult && lbResult.boostedNodeIds.length > 0) {
     (engine._lastInjectionManifest as Record<string, unknown>).lineage_boost = {
-      boosted: lbResult.boostedNodeIds.length,
-      promoted: lbResult.promotedCount,
-      boostedNodeIds: lbResult.boostedNodeIds.slice(0, 20),
-      promotedNodeIds: lbResult.promotedNodeIds.slice(0, 20),
+      boosted: lbResult.boostedNodeIds.length, promoted: lbResult.promotedCount,
+      boostedNodeIds: lbResult.boostedNodeIds.slice(0, 20), promotedNodeIds: lbResult.promotedNodeIds.slice(0, 20),
     };
   }
-
-  // Log scope filter trace for diagnostics UI (10.5)
   if (constraintFilter.demoted.length > 0 || constraintFilter.boosted.length > 0 || constraintFilter.restorations.length > 0) {
     (engine._lastInjectionManifest as Record<string, unknown>).scope_filter_trace = {
-      demoted: constraintFilter.demoted,
-      boosted: constraintFilter.boosted,
-      restorations: constraintFilter.restorations,
+      demoted: constraintFilter.demoted, boosted: constraintFilter.boosted, restorations: constraintFilter.restorations,
     };
   }
-
-  // Log policymaker situation boost diagnostics
   if (policyBoostedSitIds.length > 0) {
     (engine._lastInjectionManifest as Record<string, unknown>).policymaker_situation_boost = {
-      boosted: policyBoostedSitIds.length,
-      situations: policyBoostedSitIds.slice(0, 20),
+      boosted: policyBoostedSitIds.length, situations: policyBoostedSitIds.slice(0, 20),
     };
   }
-
-  // Log situation exclusion filter diagnostics (t/490)
   if (situationExclusionSkipped.length > 0) {
     (engine._lastInjectionManifest as Record<string, unknown>).situation_exclusion_filter = {
-      skipped: situationExclusionSkipped,
-      threshold: SCOPE_BOUNDARY_THRESHOLD,
+      skipped: situationExclusionSkipped, threshold: SCOPE_BOUNDARY_THRESHOLD,
     };
   }
+}
 
-  engine._lastRelevanceScores = scores;
-
-  // Inject comp-linguist per-POV situation register-statements when enabled (t/1450).
-  // Graceful-missing: a missing/malformed sidecar yields null and the feature stays off (AC1).
-  let situationStatements: import('../taxonomyContext.js').SituationStatements | null = null;
-  if (engine.config.enableSituationStatements) {
-    try {
-      const __dir = path.dirname(fileURLToPath(import.meta.url));
-      const repoRoot = resolveRepoRoot(__dir);
-      const dataRoot = resolveDataRoot(repoRoot);
-      situationStatements = loadSituationStatements(dataRoot);
-    } catch (err) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: engine.session?.id, message: 'Situation statements sidecar load failed — proceeding without', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-    }
+function loadSituationStatementsIfEnabled(engine: DebateEngineInternals): import('../taxonomyContext.js').SituationStatements | null {
+  if (!engine.config.enableSituationStatements) return null;
+  try {
+    const __dir = path.dirname(fileURLToPath(import.meta.url));
+    const repoRoot = resolveRepoRoot(__dir);
+    const dataRoot = resolveDataRoot(repoRoot);
+    return loadSituationStatements(dataRoot);
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: engine.session?.id, message: 'Situation statements sidecar load failed — proceeding without', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    return null;
   }
+}
 
+function prepareTagContext(engine: DebateEngineInternals, pov: string) {
+  const ctx = getTaxonomyContext(engine, pov);
+  const seatTag = engine.config.seat_tags?.[pov as SpeakerId];
+  const tagSelection = seatTag ? { tag: seatTag.pov_tag, mode: seatTag.tag_mode } : undefined;
+  const { filteredNodes: tagFilteredNodes, boostIds: tagBoostIds } = tagSelection
+    ? applyTagSelection(ctx.povNodes, tagSelection)
+    : { filteredNodes: ctx.povNodes, boostIds: [] as string[] };
+  const tagCtx = tagSelection ? { ...ctx, povNodes: tagFilteredNodes } : ctx;
+  return { tagSelection, tagCtx, tagBoostIds };
+}
+
+export async function getRelevantTaxonomyContext(engine: DebateEngineInternals, pov: string, priorRefs: string[] = []): Promise<string> {
+  const { tagSelection, tagCtx, tagBoostIds } = prepareTagContext(engine, pov);
+  const recentTranscript = formatRecentTranscript(engine.session.transcript, 8, engine.session.context_summaries);
+  const query = buildRelevanceQuery(engine.session.topic.final, recentTranscript);
+  const { scores, scoringMode, roundFocusVector } = await computeRelevanceScores(engine, query, tagCtx);
+  applyScoreAdjustments(engine, scores, priorRefs, tagBoostIds);
+  const relevanceOpts = buildRelevanceOpts(engine, scoringMode, roundFocusVector);
+  const scoredPovRaw = selectRelevantNodes(tagCtx.povNodes, scores, relevanceOpts);
+  const offScopeVectors = await computeOffScopeVectors(engine);
+  const constraintFilter = filterByTopicConstraints(
+    scoredPovRaw, engine.session.topic.scope, undefined,
+    offScopeVectors, offScopeVectors?.length ? engine.taxonomy.embeddings : undefined,
+  );
+  const scoredPov = constraintFilter.nodes;
+  warnEmptyScope(engine, tagSelection, tagCtx, scoredPov.length);
+  const testingSelection = recordTestingSelection(scoredPovRaw, scoredPov);
+  recordConstraintFilter(constraintFilter);
+  const sitScores = new Map(scores);
+  const policyBoostedSitIds = applyPolicymakerBoosts(engine, sitScores);
+  applyExplorationBoosts(engine, sitScores);
+  applyBreadthAwareScores(engine, sitScores);
+  const { filteredSit, situationExclusionSkipped } = selectSituations(engine, sitScores, relevanceOpts, roundFocusVector);
+  const synthetic = resolveSyntheticPromptNodes(engine, scoredPov, tagCtx.povNodes, scores, roundFocusVector);
+  const filteredCtx = {
+    povNodes: synthetic?.arm === 'synthetic' ? synthetic.nodes : scoredPov.map(s => s.node),
+    situationNodes: filteredSit.map(s => s.node),
+    policyRegistry: tagCtx.policyRegistry,
+    nodeScores: scores,
+  };
+  engine._activatedSituations = filteredSit.map(s => ({ id: s.node.id, text: `${s.node.label} ${s.node.description}` }));
+  buildInjectionManifest(engine, filteredCtx, pov, tagCtx, scoringMode, synthetic, testingSelection, tagSelection, scoredPov);
+  engine._lastRelevanceScores = scores;
+  incrementScoringModeCounters(engine, scoringMode);
+  recordTaxonomyInjectLog(scoredPov, scoringMode, tagCtx.povNodes.length - scoredPov.length);
+  recordSituationInjectLog(filteredSit, situationExclusionSkipped, policyBoostedSitIds);
+  recordManifestDiagnostics(engine, constraintFilter, policyBoostedSitIds, situationExclusionSkipped, scoredPov);
+  engine._lastRelevanceScores = scores;
+  const situationStatements = loadSituationStatementsIfEnabled(engine);
   const debateGroundingOverrides = resolveGroundingOverrides(engine, synthetic, filteredCtx.povNodes);
-
   return formatTaxonomyContext(filteredCtx, pov, undefined, {
     ...(situationStatements ? { situationStatements } : undefined),
     ...(debateGroundingOverrides ? { debateGroundingOverrides } : undefined),

@@ -583,6 +583,342 @@ async function callStage(
   }
 }
 
+interface VoiceGenerationContext {
+  pov: PovKey;
+  request: GenerateOpEdRequest;
+  deps: OpEdGeneratorDeps;
+  voiced: VoiceSoul;
+  sourceBrief?: SourceBrief;
+  stages: OpEdStage[];
+  maxTokens: number;
+  targetWords: number;
+  band: ReturnType<typeof resolveOutletBand>;
+  readTargets: NonNullable<ReturnType<typeof resolveOutletBand>['readability']>;
+}
+
+type CoherenceFlags = ReturnType<typeof validFlags>;
+
+function coherenceFlagsMeta(flags: CoherenceFlags, body: string, request: GenerateOpEdRequest) {
+  return {
+    any_flagged: true,
+    checks_fired: flags.map(flag => flag.check_id),
+    flags: flags.map(flag => ({ check_id: flag.check_id, span_a: flag.span_a, span_b: flag.span_b, why: flag.why })),
+    judge_model: request.params.model,
+    body_length_before: body.length,
+  };
+}
+
+async function runCoherenceRewrite(
+  context: VoiceGenerationContext,
+  body: string,
+  thesisText: string,
+  valueHierarchyText: string,
+  flags: CoherenceFlags,
+  checks: ReturnType<typeof normalizeJudgeResult>,
+): Promise<{ body: string; meta: CoherenceMeta }> {
+  const { pov, request, deps, stages, maxTokens } = context;
+  const violationsText = buildCoherenceViolationsText(checks);
+  const rewriteRaw = await callStage('coherence-rewrite', assembleCoherenceRewritePrompt(deps.promptsDir, body, violationsText), { maxTokens, temperature: 0.3, signal: request.signal }, stages, request, deps);
+  const candidate = stripCodeFences(rewriteRaw).trim();
+  if (!candidate) {
+    deps.recorder?.record({ type: 'system.error', component: 'opedGenerate', level: 'warn', message: `Op-ed coherence rewrite returned empty for pov=${pov} set=${request.set_id} — using original body` });
+    return { body, meta: { ...coherenceFlagsMeta(flags, body, request), rewritten: false, reverted_reason: 'rewrite-returned-empty' } };
+  }
+  const reJudgeRaw = await callStage('coherence-rejudge', assembleCoherenceJudgePrompt(deps.promptsDir, candidate, thesisText, valueHierarchyText), { maxTokens: 1200, temperature: 0.1, responseSchema: COHERENCE_JUDGE_SCHEMA as Record<string, unknown>, signal: request.signal }, stages, request, deps);
+  const reChecks = normalizeJudgeResult(JSON.parse(stripCodeFences(reJudgeRaw)) as CoherenceJudgeResult);
+  const originalFlagIds = new Set(flags.map(flag => flag.check_id));
+  const stillFlagged = validFlags(reChecks).filter(check => originalFlagIds.has(check.check_id));
+  if (stillFlagged.length > 0) {
+    deps.recorder?.record({ type: 'system.error', component: 'opedGenerate', level: 'warn', message: `Op-ed coherence rewrite did not resolve [${stillFlagged.map(check => check.check_id).join(', ')}] for pov=${pov} set=${request.set_id} — reverting to original body` });
+    return { body, meta: { ...coherenceFlagsMeta(flags, body, request), body_length_after: candidate.length, rewritten: false, checks_still_flagged_after: stillFlagged.map(check => check.check_id), reverted_reason: `rewrite-did-not-resolve: ${stillFlagged.map(check => check.check_id).join(', ')}` } };
+  }
+  return { body: candidate, meta: { ...coherenceFlagsMeta(flags, body, request), body_length_after: candidate.length, rewritten: true, checks_still_flagged_after: [] } };
+}
+
+async function runCoherencePass(context: VoiceGenerationContext, body: string): Promise<{ body: string; meta?: CoherenceMeta }> {
+  if (!body.trim()) return { body };
+  const { pov, request, deps, voiced, stages } = context;
+  try {
+    const valueHierarchyText = voiced.soul.value_hierarchy.map((value, index) => `${index + 1}. ${value}`).join('\n');
+    const thesisText = request.params.thesis?.trim() ?? '';
+    const judgeRaw = await callStage('coherence-judge', assembleCoherenceJudgePrompt(deps.promptsDir, body, thesisText, valueHierarchyText), { maxTokens: 1200, temperature: 0.1, responseSchema: COHERENCE_JUDGE_SCHEMA as Record<string, unknown>, signal: request.signal }, stages, request, deps);
+    const checks = normalizeJudgeResult(JSON.parse(stripCodeFences(judgeRaw)) as CoherenceJudgeResult);
+    const flags = validFlags(checks);
+    if (flags.length === 0) {
+      return { body, meta: { any_flagged: false, checks_fired: [], flags: [], judge_model: request.params.model, body_length_before: body.length, rewritten: false } };
+    }
+    return await runCoherenceRewrite(context, body, thesisText, valueHierarchyText, flags, checks);
+  } catch (err) {
+    deps.recorder?.record({ type: 'system.error', component: 'opedGenerate', level: 'warn', message: `Op-ed coherence pass failed for pov=${pov} set=${request.set_id}: ${String(err)} — using original body` });
+    return { body };
+  }
+}
+
+async function attemptReadabilityEdit(
+  context: VoiceGenerationContext,
+  body: string,
+  beforeChecks: ReturnType<typeof measureReadability>,
+  originalWordCount: number,
+  temperature: number,
+): Promise<string | null> {
+  const { request, deps, stages, maxTokens, readTargets, band } = context;
+  const violations = buildViolationsText(beforeChecks, readTargets);
+  const prompt = assembleReadabilityEditPrompt(deps.promptsDir, body, violations, readTargets, band.style);
+  const raw = await callStage('readability-edit', prompt, { maxTokens, temperature, responseSchema: EDIT_SCHEMA as Record<string, unknown>, signal: request.signal }, stages, request, deps);
+  const parsed = JSON.parse(stripCodeFences(raw)) as EditResponse;
+  const candidate = parsed.body_markdown ?? '';
+  const candidateWords = (candidate.match(/\b\S+\b/g) ?? []).length;
+  return !candidate.trim() || candidateWords < originalWordCount * 0.6 ? null : candidate;
+}
+
+async function chooseReadabilityCandidate(
+  context: VoiceGenerationContext,
+  originalBody: string,
+  firstCandidate: string,
+  beforeChecks: ReturnType<typeof measureReadability>,
+  originalWordCount: number,
+): Promise<string> {
+  const firstChecks = measureReadability(firstCandidate);
+  if (firstChecks.fkGrade <= beforeChecks.fkGrade) return firstCandidate;
+  try {
+    const retryCandidate = await attemptReadabilityEdit(context, originalBody, beforeChecks, originalWordCount, 0.2);
+    if (retryCandidate !== null) {
+      const retryTells = findIntroducedTells(originalBody, retryCandidate);
+      const retryChecks = measureReadability(retryCandidate);
+      if (retryTells.length === 0 && retryChecks.fkGrade <= firstChecks.fkGrade) return retryCandidate;
+    }
+  } catch {
+    // Retry failure keeps the first candidate, as before.
+  }
+  return firstCandidate;
+}
+
+function failedReadabilityChecks(checks: ReturnType<typeof measureReadability>, targets: VoiceGenerationContext['readTargets']): string[] {
+  const failed: string[] = [];
+  if (checks.fkGrade > targets.fkMax) failed.push(`fk_grade=${checks.fkGrade.toFixed(1)}`);
+  if (checks.maxParaWords > targets.maxParaWords) failed.push(`max_para_words=${checks.maxParaWords}`);
+  if (checks.maxSentWords > targets.maxSentWords) failed.push(`max_sent_words=${checks.maxSentWords}`);
+  return failed;
+}
+
+function applyParagraphBackstop(body: string, targets: VoiceGenerationContext['readTargets']) {
+  let afterChecks = measureReadability(body);
+  if (afterChecks.maxParaWords > targets.maxParaWords) {
+    body = splitLongParagraphs(body, targets.maxParaWords);
+    afterChecks = measureReadability(body);
+  }
+  return { body, afterChecks, failedChecks: failedReadabilityChecks(afterChecks, targets) };
+}
+
+function recordVoiceWarning(context: VoiceGenerationContext, message: string): void {
+  context.deps.recorder?.record({ type: 'system.error', component: 'opedGenerate', level: 'warn', message });
+}
+
+async function runReadabilityPass(context: VoiceGenerationContext, originalBody: string, body: string): Promise<{ body: string; meta?: EditingMeta }> {
+  if (!originalBody.trim()) return { body };
+  const { readTargets, pov, request } = context;
+  const beforeChecks = measureReadability(body);
+  if (!needsEdit(beforeChecks, readTargets)) return { body };
+  const originalWordCount = (body.match(/\b\S+\b/g) ?? []).length;
+  try {
+    const firstCandidate = await attemptReadabilityEdit(context, body, beforeChecks, originalWordCount, 0.3);
+    if (firstCandidate === null) {
+      recordVoiceWarning(context, `Op-ed edit pass discarded (word-count collapse) for pov=${pov} set=${request.set_id} — using original body`);
+      return { body, meta: { edited: false, fk_before: beforeChecks.fkGrade, fk_after: beforeChecks.fkGrade, checks_failed_after: [], reverted_reason: 'word-count-collapse' } };
+    }
+    const introducedTells = findIntroducedTells(body, firstCandidate);
+    if (introducedTells.length > 0) {
+      recordVoiceWarning(context, `Op-ed edit pass introduced banned tells [${introducedTells.join(', ')}] — reverting to original (pov=${pov} set=${request.set_id})`);
+      return { body, meta: { edited: false, fk_before: beforeChecks.fkGrade, fk_after: beforeChecks.fkGrade, checks_failed_after: [], reverted_reason: `introduced-banned-tells: ${introducedTells.join(', ')}` } };
+    }
+    const chosenBody = await chooseReadabilityCandidate(context, body, firstCandidate, beforeChecks, originalWordCount);
+    const result = applyParagraphBackstop(chosenBody, readTargets);
+    if (result.failedChecks.length > 0) {
+      recordVoiceWarning(context, `Op-ed edit pass still misses target for pov=${pov} set=${request.set_id}: ${result.failedChecks.join(', ')} (FK before=${beforeChecks.fkGrade.toFixed(1)} after=${result.afterChecks.fkGrade.toFixed(1)})`);
+    }
+    return { body: result.body, meta: { edited: true, fk_before: parseFloat(beforeChecks.fkGrade.toFixed(2)), fk_after: parseFloat(result.afterChecks.fkGrade.toFixed(2)), checks_failed_after: result.failedChecks } };
+  } catch (err) {
+    recordVoiceWarning(context, `Op-ed edit pass failed for pov=${pov} set=${request.set_id}: ${String(err)} — using original body`);
+    return { body, meta: { edited: false, fk_before: beforeChecks.fkGrade, fk_after: beforeChecks.fkGrade, checks_failed_after: [], reverted_reason: `error: ${String(err).slice(0, 120)}` } };
+  }
+}
+
+function buildInitialGroundingRefs(pov: PovKey, groundingNodes: ScoredPovNode[], sitNodes: ScoredSituationNode[]): OpEdGroundingRef[] {
+  return [
+    ...groundingNodes.map(({ node, score }) => ({ node_id: node.id, label: node.label, category: String(node.category), pov, relevance: score.toFixed(4), how_reflected: '(not reported)' })),
+    ...sitNodes.map(({ node, score }) => ({ node_id: node.id, label: node.label, category: 'Situation', pov, relevance: score.toFixed(4), how_reflected: '(not reported)' })),
+  ];
+}
+
+function resolveDocumentClaims(refs: number[] | undefined, legacy: string[] | undefined, keyClaims: string[]): string[] {
+  if (!refs?.length) return legacy?.length ? legacy : [];
+  const seen = new Set<string>();
+  const resolved: string[] = [];
+  for (const ref of refs) {
+    if (!Number.isInteger(ref) || ref < 1 || ref > keyClaims.length) continue;
+    const text = keyClaims[ref - 1];
+    if (!seen.has(text)) {
+      seen.add(text);
+      resolved.push(text);
+    }
+  }
+  return resolved;
+}
+
+function applyReflectionResponse(parsed: ReflectionResponse, refs: OpEdGroundingRef[], keyClaims: string[]): void {
+  const usageMap = new Map(parsed.grounding_usage.map(usage => [usage.id, usage]));
+  for (const ref of refs) {
+    const usage = usageMap.get(ref.node_id);
+    if (!usage) continue;
+    ref.how_reflected = usage.reflection;
+    const resolved = resolveDocumentClaims(usage.document_claim_refs, usage.document_claims, keyClaims);
+    if (resolved.length) ref.document_claims = resolved;
+  }
+}
+
+async function runReflectionAttempt(
+  context: VoiceGenerationContext,
+  prompt: string,
+  maxTokens: number,
+  refs: OpEdGroundingRef[],
+  keyClaims: string[],
+  temperature: number,
+): Promise<{ claims?: { text: string; paragraph: number }[]; gotClaims: boolean }> {
+  const { pov, request, deps, stages } = context;
+  try {
+    const raw = await callStage('grounding-reflection', prompt, { maxTokens, temperature, responseSchema: REFLECTION_SCHEMA as Record<string, unknown>, signal: request.signal }, stages, request, deps);
+    const parsed = JSON.parse(stripCodeFences(raw)) as ReflectionResponse;
+    applyReflectionResponse(parsed, refs, keyClaims);
+    return { claims: parsed.claims?.length ? parsed.claims : undefined, gotClaims: Boolean(parsed.claims?.length) };
+  } catch (err) {
+    deps.recorder?.record({ type: 'system.error', component: 'opedGenerate', level: 'warn', message: `Op-ed reflection pass failed for pov=${pov} set=${request.set_id}: ${String(err)} — grounding how_reflected + claims will be absent` });
+    return { gotClaims: false };
+  }
+}
+
+async function retryEmptyReflection(
+  context: VoiceGenerationContext,
+  prompt: string,
+  maxTokens: number,
+  refs: OpEdGroundingRef[],
+  keyClaims: string[],
+): Promise<{ text: string; paragraph: number }[] | undefined> {
+  const { pov, request, deps } = context;
+  deps.recorder?.record({
+    type: 'system.info', component: 'opedGenerate', level: 'info',
+    message: `Op-ed reflection returned no claims despite ${keyClaims.length} source key_claims (pov=${pov} set=${request.set_id}) — retrying once (t/2919)`,
+    data: { reason: 'reflection-retry', pov, set_id: request.set_id, key_claims: keyClaims.length },
+  });
+  const retried = await runReflectionAttempt(context, prompt, maxTokens, refs, keyClaims, 0);
+  deps.recorder?.record({
+    type: 'system.info', component: 'opedGenerate', level: 'info',
+    message: `Op-ed reflection retry ${retried.gotClaims ? 'succeeded' : 'still empty'} (pov=${pov} set=${request.set_id}) (t/2919)`,
+    data: { reason: 'reflection-retry-outcome', pov, set_id: request.set_id, succeeded: retried.gotClaims },
+  });
+  return retried.claims;
+}
+
+async function runGroundingReflection(
+  context: VoiceGenerationContext,
+  body: string,
+  groundingNodes: ScoredPovNode[],
+  sitNodes: ScoredSituationNode[],
+  refs: OpEdGroundingRef[],
+): Promise<{ text: string; paragraph: number }[] | undefined> {
+  if (refs.length === 0 || !body) return undefined;
+  const { deps, sourceBrief } = context;
+  const keyClaims = sourceBrief?.key_claims ?? [];
+  const sourceClaims = keyClaims.length > 0 ? keyClaims.map((claim, index) => `  ${index + 1}. ${claim}`).join('\n') : '(none)';
+  const prompt = assembleReflectionPrompt(deps.promptsDir, body, buildGroundingList(groundingNodes, sitNodes), sourceClaims);
+  const maxTokens = Math.max(4000, refs.length * 150 + 3000);
+  const first = await runReflectionAttempt(context, prompt, maxTokens, refs, keyClaims, 0.2);
+  if (first.gotClaims || keyClaims.length === 0) return first.claims;
+  return retryEmptyReflection(context, prompt, maxTokens, refs, keyClaims);
+}
+
+async function generateEssayDraft(
+  context: VoiceGenerationContext,
+  groundingNodes: ScoredPovNode[],
+  sitNodes: ScoredSituationNode[],
+  temperature: number,
+): Promise<{ parsed: EssayResponse; body: string }> {
+  const { pov, request, deps, voiced, sourceBrief, stages, maxTokens, targetWords, band } = context;
+  const { system, user } = loadAndAssemblePrompt(deps.promptsDir, {
+    topic: request.topic,
+    params: request.params,
+    pov,
+    povLabel: voiceName(voiced),
+    voiceBlock: buildVoiceBlock(voiced.soul),
+    groundingNodes: formatGroundingNodes(groundingNodes),
+    situations: formatSituationNodes(sitNodes),
+    sourceMaterial: request.sourceMaterial ?? '(no external source supplied — argue from the topic and general knowledge)',
+    sourceBrief,
+    outletGuidance: band.guidance,
+    targetWords,
+    style: band.style,
+  });
+  const rawText = await callStage('generation', `${system}\n\n---\n\n${user}`, {
+    maxTokens, temperature, responseSchema: ESSAY_SCHEMA as Record<string, unknown>, signal: request.signal,
+  }, stages, request, deps);
+  if (!rawText.trim()) throw new Error(`Voice generation returned empty response (pov=${pov})`);
+  try {
+    const parsed = JSON.parse(stripCodeFences(rawText)) as EssayResponse;
+    return { parsed, body: parsed.body_markdown ?? '' };
+  } catch (err) {
+    throw new Error(`Voice generation returned invalid JSON (pov=${pov}): ${String(err)}`);
+  }
+}
+
+function recordClaimsExtraction(context: VoiceGenerationContext, claims: { text: string; paragraph: number }[] | undefined, refs: OpEdGroundingRef[]): void {
+  const { pov, request, deps } = context;
+  const documentClaimsRefs = refs.filter(ref => ref.document_claims?.length).length;
+  deps.recorder?.record({
+    type: 'system.info', component: 'opedGenerate', level: 'info',
+    message: `Op-ed claims extracted for pov=${pov} set=${request.set_id}: claims=${claims?.length ?? 0} document_claims_refs=${documentClaimsRefs}`,
+    data: { pov, set_id: request.set_id, claims_extracted: claims?.length ?? 0, document_claims_refs: documentClaimsRefs },
+  });
+}
+
+function checkFabricatedLede(context: VoiceGenerationContext, body: string): boolean {
+  const { pov, request, deps } = context;
+  const fabricated = !request.params.newsHook?.trim() && FABRICATED_LEDE_GUARD.test(body.slice(0, 500));
+  if (fabricated) {
+    deps.recorder?.record({ type: 'system.error', component: 'opedGenerate', level: 'warn', message: `FABRICATED_LEDE_GUARD matched for pov=${pov} set=${request.set_id} — empty-hook lede may contain invented dated event` });
+  }
+  return fabricated;
+}
+
+function buildVoiceMember(
+  context: VoiceGenerationContext,
+  parsed: EssayResponse,
+  body: string,
+  grounding: OpEdGroundingRef[],
+  claims: { text: string; paragraph: number }[] | undefined,
+  editingMeta: EditingMeta | undefined,
+  coherenceMeta: CoherenceMeta | undefined,
+  fabricatedLede: boolean,
+): OpEdMember {
+  const { pov, voiced, stages } = context;
+  return {
+    pov,
+    status: 'complete',
+    headline: parsed.headline ?? '',
+    subtitle: parsed.subtitle ?? '',
+    body,
+    byline: bylineFor(voiced),
+    disclosure: disclosureFor(voiced),
+    rhetorical_meta: parsed.rhetorical_meta ?? '',
+    wordCount: body.trim() ? body.trim().split(/\s+/).length : 0,
+    grounding,
+    ...(claims && { claims }),
+    ...(fabricatedLede && { fabricated_lede: true as const }),
+    ...(editingMeta && { editing_meta: editingMeta }),
+    ...(coherenceMeta && { coherence_meta: coherenceMeta }),
+    soul: voiced.provenance,
+    stages,
+  };
+}
+
 async function runVoiceGeneration(
   pov: PovKey,
   groundingNodes: ScoredPovNode[],
@@ -597,445 +933,26 @@ async function runVoiceGeneration(
   /** params.temperature resolved (t/203); the generation call only. */
   temperature: number,
 ): Promise<OpEdMember> {
-  const soul = voiced.soul;
   const band = resolveOutletBand(request.params.outlet);
   const readTargets = band.readability ?? DEFAULT_READABILITY_TARGETS;
   const targetWords = request.params.wordCount > 0 ? request.params.wordCount : band.words;
   const maxTokens = Math.ceil(targetWords * 3) + 5000;
+  const context: VoiceGenerationContext = { pov, request, deps, voiced, sourceBrief, stages, maxTokens, targetWords, band, readTargets };
+  const { parsed, body } = await generateEssayDraft(context, groundingNodes, sitNodes, temperature);
 
-  const { system, user } = loadAndAssemblePrompt(deps.promptsDir, {
-    topic: request.topic,
-    params: request.params,
-    pov,
-    povLabel: voiceName(voiced),
-    voiceBlock: buildVoiceBlock(soul),
-    groundingNodes: formatGroundingNodes(groundingNodes),
-    situations: formatSituationNodes(sitNodes),
-    sourceMaterial: request.sourceMaterial ?? '(no external source supplied — argue from the topic and general knowledge)',
-    sourceBrief,
-    outletGuidance: band.guidance,
-    targetWords,
-    style: band.style,
-  });
+  const coherence = await runCoherencePass(context, body);
+  let finalBody = coherence.body;
+  const coherenceMeta = coherence.meta;
 
-  // Prepend system to prompt — generateText has no separate system channel;
-  // adapters that support adapter.generate() can be wired later for native system messages.
-  const fullPrompt = `${system}\n\n---\n\n${user}`;
-  const rawText = await callStage('generation', fullPrompt, {
-    maxTokens,
-    temperature,
-    responseSchema: ESSAY_SCHEMA as Record<string, unknown>,
-    signal: request.signal,
-  }, stages, request, deps);
+  const readability = await runReadabilityPass(context, body, finalBody);
+  finalBody = readability.body;
+  const editingMeta = readability.meta;
 
-  // t/3013: an empty AI response comes back as '' WITHOUT throwing — e.g. Gemini returns a
-  // candidate with empty/absent text parts on a safety block or certain truncations, and
-  // generateViaGemini joins those to ''. Left unguarded, JSON.parse('') below fails into the
-  // raw-text fallback, so the voice returns status:'complete' with an empty body — the blank
-  // op-ed tab with no error state. Throw here so runVoice's catch marks the voice failed and
-  // emits voice_failed (which the OpEdArticle failed-state notice then renders).
-  if (!rawText.trim()) {
-    throw new Error(`Voice generation returned empty response (pov=${pov})`);
-  }
-
-  let parsed: EssayResponse;
-  try {
-    parsed = JSON.parse(stripCodeFences(rawText)) as EssayResponse;
-  } catch (err) {
-    // t/3013 sibling: a NON-empty but non-JSON essay response (the empty case is guarded above).
-    // Most often a truncated response (token-budget exhaustion) leaving unterminated JSON, or the
-    // model emitting prose / ```json fences that survive stripCodeFences. The old silent fallback
-    // stored that raw text as body_markdown, which <Markdown> renders as a monospace code block
-    // with an always-empty headline — a garbage-looking tab, not a clean failure. Throw instead so
-    // runVoice's catch marks the voice status:'failed' + emits voice_failed → the existing
-    // OpEdArticle failed-state notice renders cleanly.
-    throw new Error(`Voice generation returned invalid JSON (pov=${pov}): ${String(err)}`);
-  }
-
-  const body = parsed.body_markdown ?? '';
-
-  // ── Logical-coherence pass (t/3826) ──────────────────────────────────────
-  // Judge checks for internal contradiction (thesis⇄solution, mechanism⇄scope,
-  // co-asserted tension). Runs BEFORE readability so the final body is coherent
-  // before prose cleanup. Non-fatal: any throw → original body + recorder.warn.
-  //
-  // SURVIVING VECTOR: coherence is verified pre-readability only — a readability
-  // rewrite can reintroduce a removed contradiction. Accepted gap per t/3826.
-  let finalBody = body;
-  let coherenceMeta: CoherenceMeta | undefined;
-
-  if (body.trim()) {
-    try {
-      const valueHierarchyText = soul.value_hierarchy.map((v, i) => `${i + 1}. ${v}`).join('\n');
-      const thesisText = request.params.thesis?.trim() ?? '';
-      const judgePrompt = assembleCoherenceJudgePrompt(deps.promptsDir, body, thesisText, valueHierarchyText);
-      const judgeRaw = await callStage('coherence-judge', judgePrompt, {
-        maxTokens: 1200,
-        temperature: 0.1,
-        responseSchema: COHERENCE_JUDGE_SCHEMA as Record<string, unknown>,
-        signal: request.signal,
-      }, stages, request, deps);
-      const judgeResult = JSON.parse(stripCodeFences(judgeRaw)) as CoherenceJudgeResult;
-      const checks = normalizeJudgeResult(judgeResult);
-      const flags = validFlags(checks);
-      const anyFlagged = flags.length > 0;
-
-      if (!anyFlagged) {
-        coherenceMeta = {
-          any_flagged: false,
-          checks_fired: [],
-          flags: [],
-          judge_model: request.params.model,
-          body_length_before: body.length,
-          rewritten: false,
-        };
-      } else {
-        const violationsText = buildCoherenceViolationsText(checks);
-        const rewritePrompt = assembleCoherenceRewritePrompt(deps.promptsDir, body, violationsText);
-        const rewriteRaw = await callStage('coherence-rewrite', rewritePrompt, {
-          maxTokens,
-          temperature: 0.3,
-          signal: request.signal,
-        }, stages, request, deps);
-        const candidate = stripCodeFences(rewriteRaw).trim();
-
-        if (!candidate) {
-          coherenceMeta = {
-            any_flagged: true,
-            checks_fired: flags.map(f => f.check_id),
-            flags: flags.map(f => ({ check_id: f.check_id, span_a: f.span_a, span_b: f.span_b, why: f.why })),
-            judge_model: request.params.model,
-            body_length_before: body.length,
-            rewritten: false,
-            reverted_reason: 'rewrite-returned-empty',
-          };
-          deps.recorder?.record({
-            type: 'system.error', component: 'opedGenerate', level: 'warn',
-            message: `Op-ed coherence rewrite returned empty for pov=${pov} set=${request.set_id} — using original body`,
-          });
-        } else {
-          // Re-judge to verify the originally-flagged checks resolved.
-          const reJudgePrompt = assembleCoherenceJudgePrompt(deps.promptsDir, candidate, thesisText, valueHierarchyText);
-          const reJudgeRaw = await callStage('coherence-rejudge', reJudgePrompt, {
-            maxTokens: 1200,
-            temperature: 0.1,
-            responseSchema: COHERENCE_JUDGE_SCHEMA as Record<string, unknown>,
-            signal: request.signal,
-          }, stages, request, deps);
-          const reJudgeResult = JSON.parse(stripCodeFences(reJudgeRaw)) as CoherenceJudgeResult;
-          const reChecks = normalizeJudgeResult(reJudgeResult);
-          const origFlagIds = new Set(flags.map(f => f.check_id));
-          const stillFlagged = validFlags(reChecks).filter(c => origFlagIds.has(c.check_id));
-
-          if (stillFlagged.length > 0) {
-            coherenceMeta = {
-              any_flagged: true,
-              checks_fired: flags.map(f => f.check_id),
-              flags: flags.map(f => ({ check_id: f.check_id, span_a: f.span_a, span_b: f.span_b, why: f.why })),
-              judge_model: request.params.model,
-              body_length_before: body.length,
-              body_length_after: candidate.length,
-              rewritten: false,
-              checks_still_flagged_after: stillFlagged.map(c => c.check_id),
-              reverted_reason: `rewrite-did-not-resolve: ${stillFlagged.map(c => c.check_id).join(', ')}`,
-            };
-            deps.recorder?.record({
-              type: 'system.error', component: 'opedGenerate', level: 'warn',
-              message: `Op-ed coherence rewrite did not resolve [${stillFlagged.map(c => c.check_id).join(', ')}] for pov=${pov} set=${request.set_id} — reverting to original body`,
-            });
-          } else {
-            finalBody = candidate;
-            coherenceMeta = {
-              any_flagged: true,
-              checks_fired: flags.map(f => f.check_id),
-              flags: flags.map(f => ({ check_id: f.check_id, span_a: f.span_a, span_b: f.span_b, why: f.why })),
-              judge_model: request.params.model,
-              body_length_before: body.length,
-              body_length_after: candidate.length,
-              rewritten: true,
-              checks_still_flagged_after: [],
-            };
-          }
-        }
-      }
-    } catch (err) {
-      deps.recorder?.record({
-        type: 'system.error', component: 'opedGenerate', level: 'warn',
-        message: `Op-ed coherence pass failed for pov=${pov} set=${request.set_id}: ${String(err)} — using original body`,
-      });
-    }
-  }
-
-  // ── Readability edit pass (t/3707) ────────────────────────────────────────
-  // Measure -> conditional targeted edit -> re-verify. Runs ONLY when the draft
-  // misses target (FK>11 || any paragraph>90w || any sentence>30w). Non-fatal:
-  // any error degrades to the original body + WARN, never blocking generation.
-  // Wired BEFORE the reflection pass so reflection maps grounding on the final body.
-  let editingMeta: EditingMeta | undefined;
-
-  if (body.trim()) {
-    const beforeChecks = measureReadability(finalBody);
-    if (needsEdit(beforeChecks, readTargets)) {
-      const origWordCount = (finalBody.match(/\b\S+\b/g) ?? []).length;
-
-      const attemptEdit = async (temperature: number): Promise<string | null> => {
-        const violations = buildViolationsText(beforeChecks, readTargets);
-        const editPrompt = assembleReadabilityEditPrompt(deps.promptsDir, finalBody, violations, readTargets, band.style);
-        const editRaw = await callStage('readability-edit', editPrompt, {
-          maxTokens,
-          temperature,
-          responseSchema: EDIT_SCHEMA as Record<string, unknown>,
-          signal: request.signal,
-        }, stages, request, deps);
-        const editParsed = JSON.parse(stripCodeFences(editRaw)) as EditResponse;
-        const candidate = editParsed.body_markdown ?? '';
-        // Word-count collapse guard: discard if >40% shorter than original
-        const candidateWords = (candidate.match(/\b\S+\b/g) ?? []).length;
-        if (!candidate.trim() || candidateWords < origWordCount * 0.6) return null;
-        return candidate;
-      };
-
-      try {
-        const firstCandidate = await attemptEdit(0.3);
-        if (firstCandidate === null) {
-          // Collapsed — fallback to original
-          deps.recorder?.record({
-            type: 'system.error', component: 'opedGenerate', level: 'warn',
-            message: `Op-ed edit pass discarded (word-count collapse) for pov=${pov} set=${request.set_id} — using original body`,
-          });
-          editingMeta = { edited: false, fk_before: beforeChecks.fkGrade, fk_after: beforeChecks.fkGrade, checks_failed_after: [], reverted_reason: 'word-count-collapse' };
-        } else {
-          // Voice preservation: revert if the edit introduced banned tells absent from original
-          const introducedTells = findIntroducedTells(finalBody, firstCandidate);
-          if (introducedTells.length > 0) {
-            deps.recorder?.record({
-              type: 'system.error', component: 'opedGenerate', level: 'warn',
-              message: `Op-ed edit pass introduced banned tells [${introducedTells.join(', ')}] — reverting to original (pov=${pov} set=${request.set_id})`,
-            });
-            editingMeta = { edited: false, fk_before: beforeChecks.fkGrade, fk_after: beforeChecks.fkGrade, checks_failed_after: [], reverted_reason: `introduced-banned-tells: ${introducedTells.join(', ')}` };
-          } else {
-            // Retry if first attempt made FK strictly worse — keep the better of the two
-            let chosenBody = firstCandidate;
-            const firstChecks = measureReadability(firstCandidate);
-            if (firstChecks.fkGrade > beforeChecks.fkGrade) {
-              try {
-                const retryCandidate = await attemptEdit(0.2);
-                if (retryCandidate !== null) {
-                  const retryTells = findIntroducedTells(finalBody, retryCandidate);
-                  const retryChecks = measureReadability(retryCandidate);
-                  if (retryTells.length === 0 && retryChecks.fkGrade <= firstChecks.fkGrade) {
-                    chosenBody = retryCandidate;
-                  }
-                }
-              } catch {
-                // retry failed — keep first attempt
-              }
-            }
-
-            finalBody = chosenBody;
-            let afterChecks = measureReadability(chosenBody);
-            const failedChecks: string[] = [];
-            if (afterChecks.fkGrade > readTargets.fkMax) failedChecks.push(`fk_grade=${afterChecks.fkGrade.toFixed(1)}`);
-            if (afterChecks.maxParaWords > readTargets.maxParaWords) failedChecks.push(`max_para_words=${afterChecks.maxParaWords}`);
-            if (afterChecks.maxSentWords > readTargets.maxSentWords) failedChecks.push(`max_sent_words=${afterChecks.maxSentWords}`);
-
-            // Deterministic post-split backstop (t/3710): if the LLM edit pass still leaves an
-            // over-long paragraph, split it at sentence boundaries and re-measure.
-            if (afterChecks.maxParaWords > readTargets.maxParaWords) {
-              finalBody = splitLongParagraphs(finalBody, readTargets.maxParaWords);
-              afterChecks = measureReadability(finalBody);
-              failedChecks.length = 0;
-              if (afterChecks.fkGrade > readTargets.fkMax) failedChecks.push(`fk_grade=${afterChecks.fkGrade.toFixed(1)}`);
-              if (afterChecks.maxParaWords > readTargets.maxParaWords) failedChecks.push(`max_para_words=${afterChecks.maxParaWords}`);
-              if (afterChecks.maxSentWords > readTargets.maxSentWords) failedChecks.push(`max_sent_words=${afterChecks.maxSentWords}`);
-            }
-
-            if (failedChecks.length > 0) {
-              deps.recorder?.record({
-                type: 'system.error', component: 'opedGenerate', level: 'warn',
-                message: `Op-ed edit pass still misses target for pov=${pov} set=${request.set_id}: ${failedChecks.join(', ')} (FK before=${beforeChecks.fkGrade.toFixed(1)} after=${afterChecks.fkGrade.toFixed(1)})`,
-              });
-            }
-
-            editingMeta = {
-              edited: true,
-              fk_before: parseFloat(beforeChecks.fkGrade.toFixed(2)),
-              fk_after: parseFloat(afterChecks.fkGrade.toFixed(2)),
-              checks_failed_after: failedChecks,
-            };
-          }
-        }
-      } catch (err) {
-        // Non-fatal fallback — degrade to original body (mirrors runReflection)
-        deps.recorder?.record({
-          type: 'system.error', component: 'opedGenerate', level: 'warn',
-          message: `Op-ed edit pass failed for pov=${pov} set=${request.set_id}: ${String(err)} — using original body`,
-        });
-        editingMeta = { edited: false, fk_before: beforeChecks.fkGrade, fk_after: beforeChecks.fkGrade, checks_failed_after: [], reverted_reason: `error: ${String(err).slice(0, 120)}` };
-      }
-    }
-  }
-
-  const actualWordCount = finalBody.trim() ? finalBody.trim().split(/\s+/).length : 0;
-
-  // Build initial grounding refs (reflection populated below if grounding was used)
-  const allGroundingRefs: OpEdGroundingRef[] = [
-    ...groundingNodes.map(({ node, score }) => ({
-      node_id: node.id,
-      label: node.label,
-      category: String(node.category),
-      pov,
-      relevance: score.toFixed(4),
-      how_reflected: '(not reported)',
-    })),
-    ...sitNodes.map(({ node, score }) => ({
-      node_id: node.id,
-      label: node.label,
-      category: 'Situation',
-      pov,
-      relevance: score.toFixed(4),
-      how_reflected: '(not reported)',
-    })),
-  ];
-
-  // Reflection pass — best-effort, maps grounding elements to where they appear.
-  // Uses finalBody (post-edit) so grounding maps to the text the user will see.
-  let reflClaims: { text: string; paragraph: number }[] | undefined;
-  if (allGroundingRefs.length > 0 && finalBody) {
-    const groundingList = buildGroundingList(groundingNodes, sitNodes);
-    const keyClaims = sourceBrief?.key_claims ?? [];
-    const keyClaimsCount = keyClaims.length;
-    // t/2938: resolve model-emitted claim NUMBERS (1-indexed into the numbered
-    // SOURCE_CLAIMS list) to authoritative verbatim claim text. Out-of-range/0/dup
-    // refs are dropped — the model never re-copies claim text, so persisted
-    // document_claims can't drift from the source brief. Legacy verbatim arrays
-    // (older prompts) pass through unchanged via resolveDocumentClaims's fallback.
-    const resolveDocumentClaims = (
-      refs: number[] | undefined,
-      legacy: string[] | undefined,
-    ): string[] => {
-      if (refs?.length) {
-        const seen = new Set<string>();
-        const out: string[] = [];
-        for (const n of refs) {
-          if (!Number.isInteger(n) || n < 1 || n > keyClaims.length) continue;
-          const text = keyClaims[n - 1];
-          if (!seen.has(text)) { seen.add(text); out.push(text); }
-        }
-        return out;
-      }
-      return legacy?.length ? legacy : [];
-    };
-    const sourceClaims = keyClaimsCount > 0
-      ? keyClaims.map((c, i) => `  ${i + 1}. ${c}`).join('\n')
-      : '(none)';
-    const reflPrompt = assembleReflectionPrompt(deps.promptsDir, finalBody, groundingList, sourceClaims);
-    const reflMaxTokens = Math.max(4000, allGroundingRefs.length * 150 + 3000);
-
-    // One reflection attempt. Applies how_reflected + document_claims onto allGroundingRefs
-    // and sets reflClaims; returns true iff it produced any top-level claims. Fail-safe: a
-    // throw is recorded (t/2897 diagnosability) and treated as "no claims" — never rethrown,
-    // so a reflection failure can never block generation.
-    const runReflection = async (temperature: number): Promise<boolean> => {
-      try {
-        const reflRaw = await callStage('grounding-reflection', reflPrompt, {
-          maxTokens: reflMaxTokens,
-          temperature,
-          responseSchema: REFLECTION_SCHEMA as Record<string, unknown>,
-          signal: request.signal,
-        }, stages, request, deps);
-        const reflParsed = JSON.parse(stripCodeFences(reflRaw)) as ReflectionResponse;
-        const usageMap = new Map(reflParsed.grounding_usage.map(u => [u.id, u]));
-        for (const ref of allGroundingRefs) {
-          const usage = usageMap.get(ref.node_id);
-          if (usage) {
-            ref.how_reflected = usage.reflection;
-            const resolved = resolveDocumentClaims(usage.document_claim_refs, usage.document_claims);
-            if (resolved.length) ref.document_claims = resolved;
-          }
-        }
-        if (reflParsed.claims?.length) reflClaims = reflParsed.claims;
-        return !!reflParsed.claims?.length;
-      } catch (err) {
-        // Non-fatal — how_reflected stays '(not reported)', claims absent. Recorded so
-        // it's visible (the bare swallow made four failures undiagnosable, t/2897).
-        // 'system.error'+level:'warn' — the file's valid-EventType warn convention.
-        deps.recorder?.record({
-          type: 'system.error', component: 'opedGenerate', level: 'warn',
-          message: `Op-ed reflection pass failed for pov=${pov} set=${request.set_id}: ${String(err)} — grounding how_reflected + claims will be absent`,
-        });
-        return false;
-      }
-    };
-
-    const gotClaims = await runReflection(0.2);
-
-    // Retry-on-empty insurance (t/2919): the reflection came back with no claims even
-    // though a source brief WITH key_claims existed — a "should-have-but-didn't". The
-    // ~50% systematic defect was FALSIFIED (22/22 on measurement, t/2919#1); this guards
-    // only the one residual a clean measurement can't exclude — a rare transient LLM
-    // empty/malformed response — the last un-excludable cause of the t/2897 "no Claims
-    // section" after topic-mode (t/2899), stale-build, and the validation regression
-    // (t/2908) were fixed. NOT reached for a legitimately-empty topic-mode reflection
-    // (keyClaimsCount === 0). Single retry at temp 0, fail-safe, logged so any real prod
-    // transient-empty rate becomes visible. Mirrors the narrate empty-entries gate (t/2872).
-    if (!gotClaims && keyClaimsCount > 0) {
-      deps.recorder?.record({
-        type: 'system.info', component: 'opedGenerate', level: 'info',
-        message: `Op-ed reflection returned no claims despite ${keyClaimsCount} source key_claims (pov=${pov} set=${request.set_id}) — retrying once (t/2919)`,
-        data: { reason: 'reflection-retry', pov, set_id: request.set_id, key_claims: keyClaimsCount },
-      });
-      const retried = await runReflection(0);
-      deps.recorder?.record({
-        type: 'system.info', component: 'opedGenerate', level: 'info',
-        message: `Op-ed reflection retry ${retried ? 'succeeded' : 'still empty'} (pov=${pov} set=${request.set_id}) (t/2919)`,
-        data: { reason: 'reflection-retry-outcome', pov, set_id: request.set_id, succeeded: retried },
-      });
-    }
-  }
-
-  // Claims-extraction observability (t/2898): record a per-member count — including
-  // the 0 case — so "zero claims extracted" is a visible recorded fact, not an
-  // inference from an absent field. document_claims_refs = grounding refs the
-  // reflection pass tied back to a source claim.
-  const documentClaimsRefs = allGroundingRefs.filter(r => r.document_claims?.length).length;
-  deps.recorder?.record({
-    type: 'system.info', component: 'opedGenerate', level: 'info',
-    message: `Op-ed claims extracted for pov=${pov} set=${request.set_id}: claims=${reflClaims?.length ?? 0} document_claims_refs=${documentClaimsRefs}`,
-    data: { pov, set_id: request.set_id, claims_extracted: reflClaims?.length ?? 0, document_claims_refs: documentClaimsRefs },
-  });
-
-  // Guard scan: when newsHook was empty, check the lede (first 500 chars) for
-  // fabricated dated-event markers. Flag without mutating the body (t/2730).
-  const emptyHook = !request.params.newsHook?.trim();
-  const fabricatedLede = emptyHook && FABRICATED_LEDE_GUARD.test(finalBody.slice(0, 500));
-  if (fabricatedLede) {
-    deps.recorder?.record({
-      // 'system.error'+level:'warn' — 'system.warning' is not in the EventType union
-      // (fixed in-scope, t/2898; TL-confirmed p/342#133).
-      type: 'system.error', component: 'opedGenerate', level: 'warn',
-      message: `FABRICATED_LEDE_GUARD matched for pov=${pov} set=${request.set_id} — empty-hook lede may contain invented dated event`,
-    });
-  }
-
-  return {
-    pov,
-    status: 'complete',
-    headline: parsed.headline ?? '',
-    subtitle: parsed.subtitle ?? '',
-    body: finalBody,
-    byline: bylineFor(voiced),
-    disclosure: disclosureFor(voiced),
-    rhetorical_meta: parsed.rhetorical_meta ?? '',
-    wordCount: actualWordCount,
-    grounding: allGroundingRefs,
-    ...(reflClaims && { claims: reflClaims }),
-    ...(fabricatedLede && { fabricated_lede: true as const }),
-    ...(editingMeta && { editing_meta: editingMeta }),
-    ...(coherenceMeta && { coherence_meta: coherenceMeta }),
-    soul: voiced.provenance,
-    stages, // never empty here: the generation call above always records itself
-  };
+  const allGroundingRefs = buildInitialGroundingRefs(pov, groundingNodes, sitNodes);
+  const reflClaims = await runGroundingReflection(context, finalBody, groundingNodes, sitNodes, allGroundingRefs);
+  recordClaimsExtraction(context, reflClaims, allGroundingRefs);
+  const fabricatedLede = checkFabricatedLede(context, finalBody);
+  return buildVoiceMember(context, parsed, finalBody, allGroundingRefs, reflClaims, editingMeta, coherenceMeta, fabricatedLede);
 }
 
 /** Step 1 of a set: per-camp BDI grounding plus shared situations, under the request's tuning (t/203). */
@@ -1065,6 +982,129 @@ async function selectSetGrounding(
   return { groundingByPov, appliedByPov, sitNodes, nodeCount: distinctBdi.size + sitNodes.length };
 }
 
+async function generateSourceBrief(request: GenerateOpEdRequest, deps: OpEdGeneratorDeps, stages: OpEdStage[]): Promise<{ sourceBrief?: SourceBrief; event?: OpEdProgressEvent }> {
+  if (!request.sourceMaterial) return {};
+  try {
+    const prompt = assembleSourceBriefPrompt(deps.promptsDir, request.sourceMaterial);
+    const raw = await callStage('source-brief', prompt, { maxTokens: 2000, temperature: 0.1, responseSchema: SOURCE_BRIEF_SCHEMA as Record<string, unknown>, signal: request.signal }, stages, request, deps);
+    const parsed = JSON.parse(stripCodeFences(raw)) as SourceBrief;
+    if (parsed.readable === false) {
+      deps.recorder?.record({ type: 'system.error', component: 'oped-generate', level: 'warn', message: 'Op-ed source brief marked unreadable — generating from topic only despite a supplied source' });
+      return { event: { type: 'source_brief_done', keyClaimsCount: 0 } };
+    }
+    return { sourceBrief: parsed, event: { type: 'source_brief_done', keyClaimsCount: parsed.key_claims?.length ?? 0 } };
+  } catch (err) {
+    return { event: { type: 'source_brief_failed', error: String(err) } };
+  }
+}
+
+interface VoiceQueueContext {
+  request: GenerateOpEdRequest;
+  deps: OpEdGeneratorDeps;
+  tagPlan?: OpEdTagPlan;
+  tuning: OpEdTuning;
+  sourceBrief?: SourceBrief;
+  groundingByPov: Map<PovKey, ScoredPovNode[]>;
+  appliedByPov: Map<PovKey, AppliedTag | undefined>;
+  sitNodes: ScoredSituationNode[];
+  setStages: OpEdStage[];
+}
+
+function emptyVoiceMember(pov: PovKey, status: 'cancelled' | 'failed', stages?: OpEdStage[]): OpEdMember {
+  return { pov, status, headline: '', subtitle: '', body: '', byline: '', disclosure: '', rhetorical_meta: '', wordCount: 0, grounding: [], ...(stages && stages.length > 0 && { stages }) };
+}
+
+async function runQueuedVoice(pov: PovKey, context: VoiceQueueContext, members: { pov: PovKey; member: OpEdMember }[], enqueue: (event: OpEdProgressEvent) => void): Promise<void> {
+  const { request, deps, tagPlan, tuning, sourceBrief, groundingByPov, appliedByPov, sitNodes, setStages } = context;
+  if (request.signal?.aborted) {
+    members.push({ pov, member: emptyVoiceMember(pov, 'cancelled') });
+    enqueue({ type: 'voice_cancelled', pov });
+    return;
+  }
+  enqueue({ type: 'voice_start', pov });
+  const stages = setStages.map(stage => ({ ...stage }));
+  try {
+    const member = withAppliedTag(
+      await runVoiceGeneration(pov, groundingByPov.get(pov) ?? [], sitNodes, request, deps, sourceBrief, voiceFor(pov, tagPlan, deps), stages, tuning.temperature),
+      appliedByPov.get(pov),
+    );
+    members.push({ pov, member });
+    enqueue({ type: 'voice_complete', pov, member });
+  } catch (err) {
+    const cancelled = request.signal?.aborted;
+    members.push({ pov, member: emptyVoiceMember(pov, cancelled ? 'cancelled' : 'failed', stages) });
+    if (cancelled) enqueue({ type: 'voice_cancelled', pov });
+    else {
+      const code = (err as { code?: unknown } | null)?.code;
+      enqueue({ type: 'voice_failed', pov, error: String(err), ...(typeof code === 'string' && { code }) });
+    }
+  }
+}
+
+async function* runVoiceQueue(context: VoiceQueueContext): AsyncGenerator<OpEdProgressEvent, OpEdMember[]> {
+  const { request } = context;
+  const queue: OpEdProgressEvent[] = [];
+  let wakeResolve: (() => void) | null = null;
+  let remaining = request.povs.length;
+  const members: { pov: PovKey; member: OpEdMember }[] = [];
+  const enqueue = (event: OpEdProgressEvent): void => {
+    queue.push(event);
+    const resolve = wakeResolve;
+    wakeResolve = null;
+    resolve?.();
+  };
+  void (async () => {
+    for (const pov of request.povs) {
+      await runQueuedVoice(pov, context, members, enqueue);
+      remaining--;
+      const resolve: (() => void) | null = wakeResolve;
+      wakeResolve = null;
+      resolve?.();
+    }
+  })();
+  while (remaining > 0 || queue.length > 0) {
+    while (queue.length > 0) yield queue.shift()!;
+    if (remaining > 0 && queue.length === 0) await new Promise<void>(resolve => { wakeResolve = resolve; });
+  }
+  const memberMap = new Map(members.map(({ pov, member }) => [pov, member]));
+  return request.povs.map(pov => memberMap.get(pov)!).filter(Boolean);
+}
+
+function resolveSourceMode(request: GenerateOpEdRequest): 'document' | 'url' | 'topic' {
+  if (request.sourceMaterial && request.sourceName) return 'document';
+  if (request.sourceMaterial) return 'url';
+  return 'topic';
+}
+
+function sourceMetadata(request: GenerateOpEdRequest, sourceBrief: SourceBrief | undefined, isUrlMode: boolean, isDocumentMode: boolean) {
+  return {
+    ...(isUrlMode && request.sourceUrl ? { source_url: request.sourceUrl } : {}),
+    ...(isDocumentMode && request.sourceName ? { source_name: request.sourceName } : {}),
+    ...(isUrlMode ? { source_key_claims_count: sourceBrief?.key_claims?.length ?? 0 } : {}),
+  };
+}
+
+function sourceProvenance(request: GenerateOpEdRequest, sourceBrief: SourceBrief | undefined) {
+  const isUrlMode = Boolean(request.sourceMaterial && !request.sourceName);
+  const isDocumentMode = Boolean(request.sourceMaterial && request.sourceName);
+  return {
+    source_mode: resolveSourceMode(request),
+    ...sourceMetadata(request, sourceBrief, isUrlMode, isDocumentMode),
+  };
+}
+
+function assembleOpEdSet(request: GenerateOpEdRequest, tuning: OpEdTuning, sourceBrief: SourceBrief | undefined, members: OpEdMember[]): OpEdSet {
+  return {
+    schema_version: 1,
+    set_id: request.set_id,
+    topic: request.topic,
+    params: { ...request.params, ...tuning },
+    created_at: new Date().toISOString(),
+    opeds: members,
+    ...sourceProvenance(request, sourceBrief),
+  };
+}
+
 // ── Main exported generator ───────────────────────────────────────────────────
 
 /**
@@ -1091,37 +1131,10 @@ export async function* generateOpEdSet(
   // markdown so {{SOURCE_AUTHOR/THESIS/STANCE/RECOMMENDATIONS/KEY_CLAIMS}} are
   // populated in the generation prompt. Non-fatal — falls through with undefined
   // so voices still generate from raw {{SOURCE_MATERIAL}} text on failure.
-  let sourceBrief: SourceBrief | undefined;
-  // The set-level call (the source brief), copied into each member's stages as entry 0 (t/171).
   const setStages: OpEdStage[] = [];
-  if (request.sourceMaterial) {
-    try {
-      const briefPrompt = assembleSourceBriefPrompt(deps.promptsDir, request.sourceMaterial);
-      const briefRaw = await callStage('source-brief', briefPrompt, {
-        maxTokens: 2000,
-        temperature: 0.1,
-        responseSchema: SOURCE_BRIEF_SCHEMA as Record<string, unknown>,
-        signal: request.signal,
-      }, setStages, request, deps);
-      const parsed = JSON.parse(stripCodeFences(briefRaw)) as SourceBrief;
-      if (parsed.readable !== false) {
-        sourceBrief = parsed;
-      } else {
-        // t/2807: Step-0 judged the supplied source unreadable — voices then generate
-        // from topic only, silently ignoring the source the caller provided. Record it
-        // so "source supplied but not represented" is diagnosable (via the host recorder).
-        deps.recorder?.record({
-          type: 'system.error', component: 'oped-generate', level: 'warn',
-          message: 'Op-ed source brief marked unreadable — generating from topic only despite a supplied source',
-        });
-      }
-      // keyClaimsCount surfaces the comprehension result in-stream (t/2898) — 0 when
-      // the brief was unreadable/absent so the handler sees "source present, 0 claims".
-      yield { type: 'source_brief_done', keyClaimsCount: sourceBrief?.key_claims?.length ?? 0 };
-    } catch (err) {
-      yield { type: 'source_brief_failed', error: String(err) };
-    }
-  }
+  const briefResult = await generateSourceBrief(request, deps, setStages);
+  const sourceBrief = briefResult.sourceBrief;
+  if (briefResult.event) yield briefResult.event;
 
   // ── Step 1: grounding ─────────────────────────────────────────────────────
   // BDI grounding is selected PER POV — the taxonomy is camp-partitioned
@@ -1145,90 +1158,9 @@ export async function* generateOpEdSet(
     }
   }
 
-  // ── Step 2: sequential voice generation (memory-bounded, t/2719) ──────────
-  const queue: OpEdProgressEvent[] = [];
-  let wakeResolve: (() => void) | null = null;
-  let remaining = request.povs.length;
-  const members: { pov: PovKey; member: OpEdMember }[] = [];
+  const orderedMembers = yield* runVoiceQueue({ request, deps, tagPlan, tuning, sourceBrief, groundingByPov, appliedByPov, sitNodes, setStages });
 
-  function enqueue(ev: OpEdProgressEvent): void {
-    queue.push(ev);
-    const r = wakeResolve;
-    wakeResolve = null;
-    r?.();
-  }
-
-  async function runVoice(pov: PovKey): Promise<void> {
-    if (request.signal?.aborted) {
-      members.push({ pov, member: { pov, status: 'cancelled', headline: '', subtitle: '', body: '', byline: '', disclosure: '', rhetorical_meta: '', wordCount: 0, grounding: [] } });
-      enqueue({ type: 'voice_cancelled', pov });
-    } else {
-      enqueue({ type: 'voice_start', pov });
-      const stages: OpEdStage[] = setStages.map(s => ({ ...s }));
-      try {
-        const member = withAppliedTag(
-          await runVoiceGeneration(pov, groundingByPov.get(pov) ?? [], sitNodes, request, deps, sourceBrief, voiceFor(pov, tagPlan, deps), stages, tuning.temperature),
-          appliedByPov.get(pov),
-        );
-        members.push({ pov, member });
-        enqueue({ type: 'voice_complete', pov, member });
-      } catch (err) {
-        const cancelled = request.signal?.aborted;
-        members.push({ pov, member: { pov, status: cancelled ? 'cancelled' : 'failed', headline: '', subtitle: '', body: '', byline: '', disclosure: '', rhetorical_meta: '', wordCount: 0, grounding: [], ...(stages.length > 0 && { stages }) } });
-        if (cancelled) {
-          enqueue({ type: 'voice_cancelled', pov });
-        } else {
-          // t/668: the error's stable code (e.g. FREE_POOL_EXHAUSTED) so the client maps on a code, not text.
-          const code = (err as { code?: unknown } | null)?.code;
-          enqueue({ type: 'voice_failed', pov, error: String(err), ...(typeof code === 'string' && { code }) });
-        }
-      }
-    }
-    remaining--;
-    const r = wakeResolve;
-    wakeResolve = null;
-    r?.();
-  }
-
-  // t/2719: run voices SEQUENTIALLY (concurrency 1), not Promise.all. Parallel fan-out
-  // kept every voice's AI response + JSON.parse resident at once which, on top of the
-  // in-process ONNX model + embeddings + taxonomy, OOM-crashed the Node process mid-stream
-  // (a single create took the whole server down). Sequential caps peak at one voice; the
-  // queue/drain loop below still streams per-voice progress in order.
-  void (async () => { for (const pov of request.povs) await runVoice(pov); })();
-
-  while (remaining > 0 || queue.length > 0) {
-    while (queue.length > 0) {
-      yield queue.shift()!;
-    }
-    if (remaining > 0 && queue.length === 0) {
-      await new Promise<void>(r => { wakeResolve = r; });
-    }
-  }
-
-  // ── Step 3: assemble set (preserve request.povs order) ───────────────────
-  const memberMap = new Map(members.map(({ pov, member }) => [pov, member]));
-  const orderedMembers = request.povs.map(pov => memberMap.get(pov)!).filter(Boolean);
-
-  // Source provenance (t/2897/t/2898): source_mode is ALWAYS set on new sets so a
-  // topic run (a URL pasted into the topic box → no source fetched → no claims) is
-  // distinguishable from the file alone. url mode also carries the fetched URL and the
-  // comprehension-pass claim count (0 = brief failed/unreadable/empty). document mode
-  // carries the file name (without path) from extractDocumentText.
-  const isUrlMode = !!request.sourceMaterial && !request.sourceName;
-  const isDocumentMode = !!request.sourceMaterial && !!request.sourceName;
-  const set: OpEdSet = {
-    schema_version: 1,
-    set_id: request.set_id,
-    topic: request.topic,
-    params: { ...request.params, ...tuning }, // the tuning actually used, defaults included (t/203)
-    created_at: new Date().toISOString(),
-    opeds: orderedMembers,
-    source_mode: isDocumentMode ? 'document' : (isUrlMode ? 'url' : 'topic'),
-    ...(isUrlMode && request.sourceUrl ? { source_url: request.sourceUrl } : {}),
-    ...(isDocumentMode && request.sourceName ? { source_name: request.sourceName } : {}),
-    ...(isUrlMode ? { source_key_claims_count: sourceBrief?.key_claims?.length ?? 0 } : {}),
-  };
+  const set = assembleOpEdSet(request, tuning, sourceBrief, orderedMembers);
 
   yield { type: 'complete', set };
 }

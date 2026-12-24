@@ -180,6 +180,184 @@ export function scoreNodeRelevanceMeanTopN(
  * Includes all nodes above the threshold, sorted by relevance.
  * A minimum of 3 per category is guaranteed even if below threshold.
  */
+function matchesTradition(names: string[], lb: NonNullable<RelevanceOptions['lineageBoost']>, tradSet: Set<string>): boolean {
+  return names.some(name => {
+    const cluster = lb.nameToCluster[name];
+    return cluster != null && tradSet.has(cluster);
+  });
+}
+
+function capLineagePromotions(promotedIds: string[], boostedIds: string[], effectiveScores: Map<string, number>, boost: number): void {
+  const LINEAGE_PROMOTION_CAP = 5;
+  if (promotedIds.length <= LINEAGE_PROMOTION_CAP) return;
+  promotedIds.sort((a, b) => (effectiveScores.get(b) ?? 0) - (effectiveScores.get(a) ?? 0));
+  const excess = promotedIds.splice(LINEAGE_PROMOTION_CAP);
+  for (const id of excess) {
+    effectiveScores.set(id, (effectiveScores.get(id) ?? 0) - boost);
+    const bIdx = boostedIds.indexOf(id);
+    if (bIdx >= 0) boostedIds.splice(bIdx, 1);
+  }
+}
+
+function applyLineageBoost(povNodes: PovNode[], effectiveScores: Map<string, number>, threshold: number, lb: NonNullable<RelevanceOptions['lineageBoost']>): LineageBoostResult {
+  const tradSet = new Set(lb.traditions);
+  const boostedIds: string[] = [];
+  const promotedIds: string[] = [];
+  for (const node of povNodes) {
+    const names = lb.lineageByNode[node.id];
+    if (!names) continue;
+    const matches = matchesTradition(names, lb, tradSet);
+    if (!matches) continue;
+    const base = effectiveScores.get(node.id) ?? 0;
+    if (base < threshold - 0.06) continue;
+    const boosted = base + lb.boost;
+    effectiveScores.set(node.id, boosted);
+    boostedIds.push(node.id);
+    if (base < threshold && boosted >= threshold) promotedIds.push(node.id);
+  }
+  capLineagePromotions(promotedIds, boostedIds, effectiveScores, lb.boost);
+  return { boostedNodeIds: boostedIds, promotedNodeIds: promotedIds, promotedCount: promotedIds.length };
+}
+
+function isNodeReeligible(node: PovNode, wt: NonNullable<RelevanceOptions['wellTested']>): boolean {
+  const dt = node.graph_attributes?.debate_tested;
+  if (!dt) return false;
+  const citations = (wt.organicCitationsSinceLastTest ?? {})[node.id] ?? 0;
+  const consecutive = (wt.consecutiveExclusions ?? {})[node.id] ?? 0;
+  return isReeligible(dt, citations, consecutive, wt.now ?? new Date());
+}
+
+function classifyWellTestedNode(node: PovNode, effectiveScores: Map<string, number>, wt: NonNullable<RelevanceOptions['wellTested']>, preExcludeSet: Set<string>, downweightedIds: string[], excludedIds: string[], reeligibleIds: string[]): void {
+  const dt = node.graph_attributes?.debate_tested;
+  if (!dt || dt.tier !== 'well_tested') return;
+  if (isNodeReeligible(node, wt)) {
+    reeligibleIds.push(node.id);
+    return;
+  }
+  const current = effectiveScores.get(node.id) ?? 0;
+  const mult = wt.wellTestedMultiplier ?? WELL_TESTED_EXCLUSION.WELL_TESTED_INJECTION_MULTIPLIER;
+  if (wt.excludeWellTested ?? false) {
+    preExcludeSet.add(node.id);
+    excludedIds.push(node.id);
+  } else {
+    effectiveScores.set(node.id, current * mult);
+    downweightedIds.push(node.id);
+  }
+}
+
+function applyWellTestedExclusions(povNodes: PovNode[], effectiveScores: Map<string, number>, opts: RelevanceOptions, preExcludeSet: Set<string>): WellTestedExclusionResult | undefined {
+  const wt = opts.wellTested;
+  if (!wt) return undefined;
+  const downweightedIds: string[] = [];
+  const excludedIds: string[] = [];
+  const reeligibleIds: string[] = [];
+  for (const node of povNodes) classifyWellTestedNode(node, effectiveScores, wt, preExcludeSet, downweightedIds, excludedIds, reeligibleIds);
+  if (downweightedIds.length === 0 && excludedIds.length === 0 && reeligibleIds.length === 0) return undefined;
+  return {
+    downweightedNodeIds: downweightedIds, excludedNodeIds: excludedIds, reeligibleNodeIds: reeligibleIds,
+    downweightedCount: downweightedIds.length, excludedCount: excludedIds.length,
+  };
+}
+
+function applyGreatestHitsExclusion(povNodes: PovNode[], opts: RelevanceOptions, preExcludeSet: Set<string>): GreatestHitsExcludeResult | undefined {
+  if (!opts.greatestHitsExclude || opts.greatestHitsExclude.size === 0) return undefined;
+  const excludedNodeIds = povNodes.filter(n => opts.greatestHitsExclude!.has(n.id)).map(n => n.id);
+  for (const id of excludedNodeIds) preExcludeSet.add(id);
+  return excludedNodeIds.length > 0 ? { excludedNodeIds, excludedCount: excludedNodeIds.length } : undefined;
+}
+
+function groupByScoreCategory(activePovNodes: PovNode[], effectiveScores: Map<string, number>): Record<string, ScoredPovNode[]> {
+  const groups: Record<string, ScoredPovNode[]> = { Beliefs: [], Desires: [], Intentions: [] };
+  for (const node of activePovNodes) {
+    const cat = node.category || 'Intentions';
+    const score = effectiveScores.get(node.id) || 0;
+    (groups[cat] ?? groups.Intentions).push({ node, score });
+  }
+  return groups;
+}
+
+function selectByCategoryAndDiversity(activePovNodes: PovNode[], effectiveScores: Map<string, number>, threshold: number, minPerCategory: number, minPov: number) {
+  const groups = groupByScoreCategory(activePovNodes, effectiveScores);
+  const result: ScoredPovNode[] = [];
+  for (const cat of ['Beliefs', 'Desires', 'Intentions']) {
+    const sorted = groups[cat].sort((a, b) => b.score - a.score || a.node.id.localeCompare(b.node.id));
+    const aboveThreshold = sorted.filter(s => s.score >= threshold);
+    const selected = aboveThreshold.length >= minPerCategory
+      ? aboveThreshold : sorted.slice(0, Math.max(minPerCategory, aboveThreshold.length));
+    result.push(...selected);
+  }
+  let _povDiversityResult: PovDiversityResult | undefined;
+  if (minPov > 0) {
+    const selectedIds = new Set(result.map(s => s.node.id));
+    const povCounts: Record<string, number> = {};
+    for (const [prefix, pov] of Object.entries(POV_PREFIXES)) povCounts[pov] = result.filter(s => s.node.id.startsWith(prefix)).length;
+    const addedNodeIds: string[] = [];
+    for (const [prefix, pov] of Object.entries(POV_PREFIXES)) {
+      const count = povCounts[pov];
+      if (count >= minPov) continue;
+      const deficit = minPov - count;
+      const candidates = activePovNodes.filter(n => n.id.startsWith(prefix) && !selectedIds.has(n.id))
+        .map(n => ({ node: n, score: effectiveScores.get(n.id) || 0 })).sort((a, b) => b.score - a.score);
+      for (let i = 0; i < Math.min(deficit, candidates.length); i++) {
+        result.push(candidates[i]);
+        selectedIds.add(candidates[i].node.id);
+        addedNodeIds.push(candidates[i].node.id);
+      }
+    }
+    if (addedNodeIds.length > 0) _povDiversityResult = { povCounts, addedNodeIds, addedCount: addedNodeIds.length };
+  }
+  return { result, _povDiversityResult };
+}
+
+function applyMaxTotal(result: ScoredPovNode[], maxTotal: number | undefined, minPov: number): ScoredPovNode[] {
+  if (maxTotal == null || result.length <= maxTotal || minPov <= 0) return maxTotal != null ? result.slice(0, maxTotal) : result;
+  const protectedIds = new Set<string>();
+  for (const prefix of Object.keys(POV_PREFIXES)) {
+    const povInResult = result.filter(s => s.node.id.startsWith(prefix)).sort((a, b) => b.score - a.score);
+    for (let i = 0; i < Math.min(minPov, povInResult.length); i++) protectedIds.add(povInResult[i].node.id);
+  }
+  const protectedSlice = result.filter(s => protectedIds.has(s.node.id));
+  const rest = result.filter(s => !protectedIds.has(s.node.id)).sort((a, b) => b.score - a.score);
+  return [...protectedSlice, ...rest.slice(0, Math.max(0, maxTotal - protectedSlice.length))];
+}
+
+function applyExclusionRatioFilter(sliced: ScoredPovNode[], opts: RelevanceOptions): ScoredPovNode[] {
+  if (!opts.nodeEmbeddings || !opts.queryVector) return sliced;
+  const nodeIds = sliced.map(s => s.node.id);
+  const exclusionResult = filterByExclusionRatio(nodeIds, opts.queryVector, opts.nodeEmbeddings);
+  if (exclusionResult.demoted.length > 0) {
+    const passedSet = new Set(exclusionResult.passed);
+    sliced = sliced.filter(s => passedSet.has(s.node.id));
+  }
+  (sliced as ScoredPovNode[] & { _exclusionFilter?: ExclusionFilterResult })._exclusionFilter = exclusionResult;
+  return sliced;
+}
+
+function stashSelectionDiagnostics(sliced: ScoredPovNode[], lineageBoost?: LineageBoostResult, povDiversity?: PovDiversityResult, greatestHits?: GreatestHitsExcludeResult, wellTested?: WellTestedExclusionResult, underTested?: UnderTestedBoostResult): ScoredPovNode[] {
+  if (lineageBoost) (sliced as ScoredPovNode[] & { _lineageBoost?: LineageBoostResult })._lineageBoost = lineageBoost;
+  if (povDiversity) (sliced as ScoredPovNode[] & { _povDiversity?: PovDiversityResult })._povDiversity = povDiversity;
+  if (greatestHits) (sliced as ScoredPovNode[] & { _greatestHits?: GreatestHitsExcludeResult })._greatestHits = greatestHits;
+  if (wellTested) (sliced as ScoredPovNode[] & { _wellTested?: WellTestedExclusionResult })._wellTested = wellTested;
+  if (underTested) (sliced as ScoredPovNode[] & { _underTestedBoost?: UnderTestedBoostResult })._underTestedBoost = underTested;
+  return sliced;
+}
+
+function resolveSelectionThreshold(opts: RelevanceOptions): number {
+  return opts.threshold ?? (
+    opts.scoringMode === 'lexical'
+      ? (opts.lexicalThreshold ?? loadProvisionalWeights().relevance!.lexical_threshold)
+      : (opts.embeddingThreshold ?? loadProvisionalWeights().relevance!.embedding_threshold)
+  );
+}
+
+function applySelectionBoosts(povNodes: PovNode[], effectiveScores: Map<string, number>, threshold: number, opts: RelevanceOptions) {
+  const lineageBoostResult = opts.lineageBoost && opts.lineageBoost.traditions.length > 0
+    ? applyLineageBoost(povNodes, effectiveScores, threshold, opts.lineageBoost) : undefined;
+  const underTestedBoostResult = opts.underTestedBoost
+    ? applyUnderTestedBoost(povNodes, effectiveScores, threshold, opts.underTestedBoost) : undefined;
+  return { lineageBoostResult, underTestedBoostResult };
+}
+
 export function selectRelevantNodes(
   povNodes: PovNode[],
   scores: Map<string, number>,
@@ -188,237 +366,19 @@ export function selectRelevantNodes(
   maxTotal?: number,
 ): ScoredPovNode[] {
   const opts = typeof thresholdOrOpts === 'number' ? { threshold: thresholdOrOpts } : thresholdOrOpts;
-  const threshold = opts.threshold ?? (
-    opts.scoringMode === 'lexical'
-      ? (opts.lexicalThreshold ?? loadProvisionalWeights().relevance!.lexical_threshold)
-      : (opts.embeddingThreshold ?? loadProvisionalWeights().relevance!.embedding_threshold)
-  );
+  const threshold = resolveSelectionThreshold(opts);
   minPerCategory = opts.minPerCategory ?? minPerCategory;
   maxTotal = opts.maxTotal ?? maxTotal;
-
-  // Apply lineage boost if configured
   const effectiveScores = new Map(scores);
-  let _lineageBoostResult: LineageBoostResult | undefined;
-  if (opts.lineageBoost && opts.lineageBoost.traditions.length > 0) {
-    const lb = opts.lineageBoost;
-    const tradSet = new Set(lb.traditions);
-    const boostedIds: string[] = [];
-    const promotedIds: string[] = [];
-
-    for (const node of povNodes) {
-      const names = lb.lineageByNode[node.id];
-      if (!names) continue;
-      const matches = names.some(name => {
-        const cluster = lb.nameToCluster[name];
-        return cluster != null && tradSet.has(cluster);
-      });
-      if (matches) {
-        const base = effectiveScores.get(node.id) ?? 0;
-        // Only boost near-miss nodes (within 0.06 of threshold) — skip semantically weak ones
-        if (base >= threshold - 0.06) {
-          const boosted = base + lb.boost;
-          effectiveScores.set(node.id, boosted);
-          boostedIds.push(node.id);
-          if (base < threshold && boosted >= threshold) promotedIds.push(node.id);
-        }
-      }
-    }
-
-    // Cap promotions: only the top 5 below→above-threshold nodes keep the boost
-    const LINEAGE_PROMOTION_CAP = 5;
-    if (promotedIds.length > LINEAGE_PROMOTION_CAP) {
-      // Sort by boosted score descending — keep the best near-miss matches
-      promotedIds.sort((a, b) => (effectiveScores.get(b) ?? 0) - (effectiveScores.get(a) ?? 0));
-      const excess = promotedIds.splice(LINEAGE_PROMOTION_CAP);
-      for (const id of excess) {
-        // Revert to base score
-        effectiveScores.set(id, (effectiveScores.get(id) ?? 0) - lb.boost);
-        const bIdx = boostedIds.indexOf(id);
-        if (bIdx >= 0) boostedIds.splice(bIdx, 1);
-      }
-    }
-
-    _lineageBoostResult = { boostedNodeIds: boostedIds, promotedNodeIds: promotedIds, promotedCount: promotedIds.length };
-  }
-
-  // Under-tested boost (exclude-well-tested mode) — see wellTestedSelection.ts.
-  const _underTestedBoostResult: UnderTestedBoostResult | undefined = opts.underTestedBoost
-    ? applyUnderTestedBoost(povNodes, effectiveScores, threshold, opts.underTestedBoost)
-    : undefined;
-
-  // Pre-filter set: well-tested hard-excludes (t/1981 leak fix) + greatest-hits (t/1438).
-  // Building as a pre-filter ensures excluded nodes can't re-enter via minPerCategory refill
-  // or POV-diversity floor (the former score=0 approach had both leak paths).
+  const { lineageBoostResult, underTestedBoostResult } = applySelectionBoosts(povNodes, effectiveScores, threshold, opts);
   const preExcludeSet = new Set<string>();
-
-  // Apply well-tested exclusion lever (Phase 3, t/1587)
-  let _wellTestedResult: WellTestedExclusionResult | undefined;
-  if (opts.wellTested) {
-    const wt = opts.wellTested;
-    const mult = wt.wellTestedMultiplier ?? WELL_TESTED_EXCLUSION.WELL_TESTED_INJECTION_MULTIPLIER;
-    const hardExclude = wt.excludeWellTested ?? false;
-    const citationCounts = wt.organicCitationsSinceLastTest ?? {};
-    const exclusionCounts = wt.consecutiveExclusions ?? {};
-    const now = wt.now ?? new Date();
-
-    const downweightedIds: string[] = [];
-    const excludedIds: string[] = [];
-    const reeligibleIds: string[] = [];
-
-    for (const node of povNodes) {
-      const dt = node.graph_attributes?.debate_tested;
-      if (!dt || dt.tier !== 'well_tested') continue;
-
-      const citations = citationCounts[node.id] ?? 0;
-      const consecutive = exclusionCounts[node.id] ?? 0;
-      if (isReeligible(dt, citations, consecutive, now)) {
-        reeligibleIds.push(node.id);
-        continue;
-      }
-
-      const current = effectiveScores.get(node.id) ?? 0;
-      if (hardExclude) {
-        preExcludeSet.add(node.id);
-        excludedIds.push(node.id);
-      } else {
-        effectiveScores.set(node.id, current * mult);
-        downweightedIds.push(node.id);
-      }
-    }
-
-    if (downweightedIds.length > 0 || excludedIds.length > 0 || reeligibleIds.length > 0) {
-      _wellTestedResult = {
-        downweightedNodeIds: downweightedIds,
-        excludedNodeIds: excludedIds,
-        reeligibleNodeIds: reeligibleIds,
-        downweightedCount: downweightedIds.length,
-        excludedCount: excludedIds.length,
-      };
-    }
-  }
-
-  // Apply greatest-hits exclusion (t/1438) — adds to preExcludeSet before grouping.
-  let _greatestHitsResult: GreatestHitsExcludeResult | undefined;
-  if (opts.greatestHitsExclude && opts.greatestHitsExclude.size > 0) {
-    const excludedNodeIds = povNodes
-      .filter(n => opts.greatestHitsExclude!.has(n.id))
-      .map(n => n.id);
-    for (const id of excludedNodeIds) preExcludeSet.add(id);
-    if (excludedNodeIds.length > 0) {
-      _greatestHitsResult = { excludedNodeIds, excludedCount: excludedNodeIds.length };
-    }
-  }
-
-  // Filter before grouping — excluded nodes cannot re-enter via minPerCategory or POV floor.
-  const activePovNodes = preExcludeSet.size > 0
-    ? povNodes.filter(n => !preExcludeSet.has(n.id))
-    : povNodes;
-
-  // Group by category
-  const groups: Record<string, ScoredPovNode[]> = {
-    'Beliefs': [],
-    'Desires': [],
-    'Intentions': [],
-  };
-
-  for (const node of activePovNodes) {
-    const cat = node.category || 'Intentions';
-    const score = effectiveScores.get(node.id) || 0;
-    (groups[cat] ?? groups['Intentions']).push({ node, score });
-  }
-
-  // For each category: include all above threshold, guarantee minimum
-  const result: ScoredPovNode[] = [];
-  for (const cat of ['Beliefs', 'Desires', 'Intentions']) {
-    const sorted = groups[cat].sort((a, b) => b.score - a.score || a.node.id.localeCompare(b.node.id));
-    const aboveThreshold = sorted.filter(s => s.score >= threshold);
-    // Take at least minPerCategory, even if below threshold
-    const selected = aboveThreshold.length >= minPerCategory
-      ? aboveThreshold
-      : sorted.slice(0, Math.max(minPerCategory, aboveThreshold.length));
-    result.push(...selected);
-  }
-
-  // POV diversity floor: ensure minimum representation from each active POV
-  const minPov = opts.minPerPov ?? 2;
-  let _povDiversityResult: PovDiversityResult | undefined;
-  if (minPov > 0) {
-    const selectedIds = new Set(result.map(s => s.node.id));
-    const povCounts: Record<string, number> = {};
-    for (const [prefix, pov] of Object.entries(POV_PREFIXES)) {
-      povCounts[pov] = result.filter(s => s.node.id.startsWith(prefix)).length;
-    }
-    const addedNodeIds: string[] = [];
-    for (const [prefix, pov] of Object.entries(POV_PREFIXES)) {
-      const count = povCounts[pov];
-      if (count >= minPov) continue;
-      const deficit = minPov - count;
-      const candidates = activePovNodes
-        .filter(n => n.id.startsWith(prefix) && !selectedIds.has(n.id))
-        .map(n => ({ node: n, score: effectiveScores.get(n.id) || 0 }))
-        .sort((a, b) => b.score - a.score);
-      for (let i = 0; i < Math.min(deficit, candidates.length); i++) {
-        result.push(candidates[i]);
-        selectedIds.add(candidates[i].node.id);
-        addedNodeIds.push(candidates[i].node.id);
-      }
-    }
-    if (addedNodeIds.length > 0) {
-      _povDiversityResult = { povCounts, addedNodeIds, addedCount: addedNodeIds.length };
-    }
-  }
-
-  // Apply maxTotal — when POV diversity is active, protect floor nodes from trimming
-  let sliced: ScoredPovNode[];
-  if (maxTotal != null && result.length > maxTotal && minPov > 0) {
-    const protectedIds = new Set<string>();
-    for (const prefix of Object.keys(POV_PREFIXES)) {
-      const povInResult = result
-        .filter(s => s.node.id.startsWith(prefix))
-        .sort((a, b) => b.score - a.score);
-      for (let i = 0; i < Math.min(minPov, povInResult.length); i++) {
-        protectedIds.add(povInResult[i].node.id);
-      }
-    }
-    const protectedSlice = result.filter(s => protectedIds.has(s.node.id));
-    const rest = result
-      .filter(s => !protectedIds.has(s.node.id))
-      .sort((a, b) => b.score - a.score);
-    sliced = [...protectedSlice, ...rest.slice(0, Math.max(0, maxTotal - protectedSlice.length))];
-  } else {
-    sliced = maxTotal != null ? result.slice(0, maxTotal) : result;
-  }
-
-  // Apply exclusion ratio filter when embeddings and query vector are provided
-  if (opts.nodeEmbeddings && opts.queryVector) {
-    const nodeIds = sliced.map(s => s.node.id);
-    const exclusionResult = filterByExclusionRatio(nodeIds, opts.queryVector, opts.nodeEmbeddings);
-    if (exclusionResult.demoted.length > 0) {
-      const passedSet = new Set(exclusionResult.passed);
-      sliced = sliced.filter(s => passedSet.has(s.node.id));
-    }
-    (sliced as ScoredPovNode[] & { _exclusionFilter?: ExclusionFilterResult })._exclusionFilter = exclusionResult;
-  }
-
-  // Stash diagnostics on the result array for callers that want it. Done AFTER the exclusion-ratio
-  // filter: its .filter() returns a new array, which previously dropped every stash made before it.
-  if (_lineageBoostResult) {
-    (sliced as ScoredPovNode[] & { _lineageBoost?: LineageBoostResult })._lineageBoost = _lineageBoostResult;
-  }
-  if (_povDiversityResult) {
-    (sliced as ScoredPovNode[] & { _povDiversity?: PovDiversityResult })._povDiversity = _povDiversityResult;
-  }
-  if (_greatestHitsResult) {
-    (sliced as ScoredPovNode[] & { _greatestHits?: GreatestHitsExcludeResult })._greatestHits = _greatestHitsResult;
-  }
-  if (_wellTestedResult) {
-    (sliced as ScoredPovNode[] & { _wellTested?: WellTestedExclusionResult })._wellTested = _wellTestedResult;
-  }
-  if (_underTestedBoostResult) {
-    (sliced as ScoredPovNode[] & { _underTestedBoost?: UnderTestedBoostResult })._underTestedBoost = _underTestedBoostResult;
-  }
-
-  return sliced;
+  const wellTestedResult = applyWellTestedExclusions(povNodes, effectiveScores, opts, preExcludeSet);
+  const greatestHitsResult = applyGreatestHitsExclusion(povNodes, opts, preExcludeSet);
+  const activePovNodes = preExcludeSet.size > 0 ? povNodes.filter(n => !preExcludeSet.has(n.id)) : povNodes;
+  const { result, _povDiversityResult } = selectByCategoryAndDiversity(activePovNodes, effectiveScores, threshold, minPerCategory, opts.minPerPov ?? 2);
+  let sliced = applyMaxTotal(result, maxTotal, opts.minPerPov ?? 2);
+  sliced = applyExclusionRatioFilter(sliced, opts);
+  return stashSelectionDiagnostics(sliced, lineageBoostResult, _povDiversityResult, greatestHitsResult, wellTestedResult, underTestedBoostResult);
 }
 
 /**
@@ -461,6 +421,98 @@ export const NO_SIT_COVERAGE_MARGIN = 0.15;
  * at branch level first and boosts descendants of topic-relevant categories.
  * Falls back to flat selection when no branches score above threshold.
  */
+function collectBranchMembers(situationNodes: SituationNode[], rootLookup: Map<string, string>): Map<string, string[]> {
+  const branchMembers = new Map<string, string[]>();
+  for (const n of situationNodes) {
+    const root = rootLookup.get(n.id) ?? n.id;
+    if (root === n.id && !n.parent_id) {
+      if (!branchMembers.has(root)) branchMembers.set(root, []);
+      continue;
+    }
+    const members = branchMembers.get(root) ?? [];
+    members.push(n.id);
+    branchMembers.set(root, members);
+  }
+  return branchMembers;
+}
+
+function scoreBranch(rootId: string, memberIds: string[], scores: Map<string, number>, rootNode: SituationNode | undefined): { rootId: string; label: string; branchScore: number } | null {
+  if (!rootNode || rootNode.parent_id) return null;
+  const rootScore = scores.get(rootId) ?? 0;
+  const memberScores = memberIds.map(id => scores.get(id) ?? 0).sort((a, b) => b - a);
+  const top3Mean = memberScores.length > 0
+    ? memberScores.slice(0, 3).reduce((s, v) => s + v, 0) / Math.min(3, memberScores.length) : 0;
+  return { rootId, label: rootNode.label, branchScore: Math.max(rootScore, top3Mean) };
+}
+
+function computeBranchScores(situationNodes: SituationNode[], scores: Map<string, number>, rootLookup: Map<string, string>, nodeMap: Map<string, SituationNode>, branchThreshold: number, maxBranches: number) {
+  const branchMembers = collectBranchMembers(situationNodes, rootLookup);
+  const branchScores: { rootId: string; label: string; branchScore: number }[] = [];
+  for (const [rootId, memberIds] of branchMembers) {
+    const scored = scoreBranch(rootId, memberIds, scores, nodeMap.get(rootId));
+    if (scored) branchScores.push(scored);
+  }
+  return branchScores.sort((a, b) => b.branchScore - a.branchScore)
+    .filter(b => b.branchScore >= branchThreshold).slice(0, maxBranches);
+}
+
+function promoteBranchNodes(situationNodes: SituationNode[], selectedRootIds: Set<string>, rootLookup: Map<string, string>, effectiveScores: Map<string, number>, threshold: number, boostAmount: number): { boostedIds: string[]; promotedIds: string[] } {
+  const boostedIds: string[] = [];
+  const promotedIds: string[] = [];
+  for (const n of situationNodes) {
+    if (!n.parent_id) continue;
+    const root = rootLookup.get(n.id) ?? n.id;
+    if (!selectedRootIds.has(root)) continue;
+    const base = effectiveScores.get(n.id) ?? 0;
+    const boosted = base + boostAmount;
+    effectiveScores.set(n.id, boosted);
+    boostedIds.push(n.id);
+    if (base < threshold && boosted >= threshold) promotedIds.push(n.id);
+  }
+  return { boostedIds, promotedIds };
+}
+
+function applyBranchBoost(situationNodes: SituationNode[], effectiveScores: Map<string, number>, threshold: number, branchCfg: NonNullable<RelevanceOptions['situationBranchBoost']>): BranchBoostResult | undefined {
+  const hasHierarchy = situationNodes.some(n => n.parent_id != null);
+  if (!hasHierarchy) return undefined;
+  const boostAmount = branchCfg.boost ?? 0.06;
+  const branchThreshold = branchCfg.branchThreshold ?? threshold;
+  const maxBranches = branchCfg.maxBranches ?? 4;
+  const rootLookup = buildSituationRootLookup(situationNodes);
+  const nodeMap = new Map(situationNodes.map(n => [n.id, n]));
+  const selectedBranches = computeBranchScores(situationNodes, effectiveScores, rootLookup, nodeMap, branchThreshold, maxBranches);
+  if (selectedBranches.length === 0) return undefined;
+  const selectedRootIds = new Set(selectedBranches.map(b => b.rootId));
+  const { boostedIds, promotedIds } = promoteBranchNodes(situationNodes, selectedRootIds, rootLookup, effectiveScores, threshold, boostAmount);
+  return { selectedBranches, boostedNodeIds: boostedIds, promotedNodeIds: promotedIds, promotedCount: promotedIds.length };
+}
+
+function scoreAndSelectSituations(situationNodes: SituationNode[], effectiveScores: Map<string, number>, threshold: number, min: number, max: number): ScoredSituationNode[] {
+  const scored = situationNodes.map(n => {
+    let score = effectiveScores.get(n.id) || 0;
+    if (n.interpretation_divergence != null && n.interpretation_divergence < 0.20) score -= 0.05;
+    return { node: n, score };
+  }).sort((a, b) => b.score - a.score || a.node.id.localeCompare(b.node.id));
+  const aboveThreshold = scored.filter(s => s.score >= threshold);
+  const topScore = scored[0]?.score ?? 0;
+  const outOfCoverage = topScore < threshold - NO_SIT_COVERAGE_MARGIN;
+  const selected = outOfCoverage || aboveThreshold.length >= min
+    ? aboveThreshold : scored.slice(0, Math.max(min, aboveThreshold.length));
+  return selected.slice(0, max);
+}
+
+function applySituationExclusionRatio(result: ScoredSituationNode[], opts: RelevanceOptions): ScoredSituationNode[] {
+  if (!opts.nodeEmbeddings || !opts.queryVector) return result;
+  const nodeIds = result.map(s => s.node.id);
+  const exclusionResult = filterByExclusionRatio(nodeIds, opts.queryVector, opts.nodeEmbeddings);
+  if (exclusionResult.demoted.length > 0) {
+    const passedSet = new Set(exclusionResult.passed);
+    result = result.filter(s => passedSet.has(s.node.id));
+  }
+  (result as ScoredSituationNode[] & { _exclusionFilter?: ExclusionFilterResult })._exclusionFilter = exclusionResult;
+  return result;
+}
+
 export function selectRelevantSituationNodes(
   situationNodes: SituationNode[],
   scores: Map<string, number>,
@@ -469,124 +521,13 @@ export function selectRelevantSituationNodes(
   max: number = 15,
 ): ScoredSituationNode[] {
   const opts = typeof thresholdOrOpts === 'number' ? { threshold: thresholdOrOpts } : thresholdOrOpts;
-  const threshold = opts.threshold ?? (
-    opts.scoringMode === 'lexical'
-      ? (opts.lexicalThreshold ?? loadProvisionalWeights().relevance!.lexical_threshold)
-      : (opts.embeddingThreshold ?? loadProvisionalWeights().relevance!.embedding_threshold)
-  );
-
-  // Branch boosting: identify top root categories and boost their descendants
+  const threshold = resolveSelectionThreshold(opts);
   const effectiveScores = new Map(scores);
-  let _branchBoostResult: BranchBoostResult | undefined;
   const branchCfg = opts.situationBranchBoost;
-  const hasHierarchy = situationNodes.some(n => n.parent_id != null);
-
-  if (branchCfg && hasHierarchy) {
-    const boostAmount = branchCfg.boost ?? 0.06;
-    const branchThreshold = branchCfg.branchThreshold ?? threshold;
-    const maxBranches = branchCfg.maxBranches ?? 4;
-
-    const rootLookup = buildSituationRootLookup(situationNodes);
-    const nodeMap = new Map(situationNodes.map(n => [n.id, n]));
-
-    // Group nodes by root
-    const branchMembers = new Map<string, string[]>();
-    for (const n of situationNodes) {
-      const root = rootLookup.get(n.id) ?? n.id;
-      if (root === n.id && !n.parent_id) {
-        // This is a root node — don't add it to its own branch members
-        // (branch score is computed from descendants only)
-        if (!branchMembers.has(root)) branchMembers.set(root, []);
-        continue;
-      }
-      const members = branchMembers.get(root) ?? [];
-      members.push(n.id);
-      branchMembers.set(root, members);
-    }
-
-    // Compute branch scores: max(root embedding score, mean of top-3 descendant scores)
-    const branchScores: { rootId: string; label: string; branchScore: number }[] = [];
-    for (const [rootId, memberIds] of branchMembers) {
-      const rootNode = nodeMap.get(rootId);
-      if (!rootNode || rootNode.parent_id) continue; // only true roots
-
-      const rootScore = scores.get(rootId) ?? 0;
-      const memberScores = memberIds
-        .map(id => scores.get(id) ?? 0)
-        .sort((a, b) => b - a);
-      const top3Mean = memberScores.length > 0
-        ? memberScores.slice(0, 3).reduce((s, v) => s + v, 0) / Math.min(3, memberScores.length)
-        : 0;
-      const branchScore = Math.max(rootScore, top3Mean);
-
-      branchScores.push({ rootId, label: rootNode.label, branchScore });
-    }
-
-    // Select top branches above threshold
-    branchScores.sort((a, b) => b.branchScore - a.branchScore);
-    const selectedBranches = branchScores
-      .filter(b => b.branchScore >= branchThreshold)
-      .slice(0, maxBranches);
-
-    if (selectedBranches.length > 0) {
-      const selectedRootIds = new Set(selectedBranches.map(b => b.rootId));
-      const boostedIds: string[] = [];
-      const promotedIds: string[] = [];
-
-      for (const n of situationNodes) {
-        if (!n.parent_id) continue;
-        const root = rootLookup.get(n.id) ?? n.id;
-        if (selectedRootIds.has(root)) {
-          const base = effectiveScores.get(n.id) ?? 0;
-          const boosted = base + boostAmount;
-          effectiveScores.set(n.id, boosted);
-          boostedIds.push(n.id);
-          if (base < threshold && boosted >= threshold) promotedIds.push(n.id);
-        }
-      }
-
-      _branchBoostResult = { selectedBranches, boostedNodeIds: boostedIds, promotedNodeIds: promotedIds, promotedCount: promotedIds.length };
-    }
-  }
-
-  const scored = situationNodes
-    .map(n => {
-      let score = effectiveScores.get(n.id) || 0;
-      // Deprioritize near-consensus situations (low interpretation divergence)
-      if (n.interpretation_divergence != null && n.interpretation_divergence < 0.20) {
-        score -= 0.05;
-      }
-      return { node: n, score };
-    })
-    .sort((a, b) => b.score - a.score || a.node.id.localeCompare(b.node.id));
-
-  const aboveThreshold = scored.filter(s => s.score >= threshold);
-  const topScore = scored[0]?.score ?? 0;
-  // t/3412: when top score is far below threshold the topic has no taxonomy coverage —
-  // skip min-floor backfill to avoid injecting misleading situations.
-  const outOfCoverage = topScore < threshold - NO_SIT_COVERAGE_MARGIN;
-  const selected = outOfCoverage || aboveThreshold.length >= min
-    ? aboveThreshold
-    : scored.slice(0, Math.max(min, aboveThreshold.length));
-
-  let result = selected.slice(0, max);
-
-  if (_branchBoostResult) {
-    (result as ScoredSituationNode[] & { _branchBoost?: BranchBoostResult })._branchBoost = _branchBoostResult;
-  }
-
-  // Apply exclusion ratio filter when embeddings and query vector are provided
-  if (opts.nodeEmbeddings && opts.queryVector) {
-    const nodeIds = result.map(s => s.node.id);
-    const exclusionResult = filterByExclusionRatio(nodeIds, opts.queryVector, opts.nodeEmbeddings);
-    if (exclusionResult.demoted.length > 0) {
-      const passedSet = new Set(exclusionResult.passed);
-      result = result.filter(s => passedSet.has(s.node.id));
-    }
-    (result as ScoredSituationNode[] & { _exclusionFilter?: ExclusionFilterResult })._exclusionFilter = exclusionResult;
-  }
-
-  return result;
+  const _branchBoostResult = branchCfg ? applyBranchBoost(situationNodes, effectiveScores, threshold, branchCfg) : undefined;
+  let result = scoreAndSelectSituations(situationNodes, effectiveScores, threshold, min, max);
+  if (_branchBoostResult) (result as ScoredSituationNode[] & { _branchBoost?: BranchBoostResult })._branchBoost = _branchBoostResult;
+  return applySituationExclusionRatio(result, opts);
 }
 
 /**
@@ -701,6 +642,24 @@ export interface ANClaimEmbedding {
  *
  * Falls back to topicVector scoring when no AN claims are available.
  */
+function collectNodeVectors(entry: { vector: number[]; vectors?: number[][] }): number[][] {
+  return entry.vectors?.length ? [entry.vector, ...entry.vectors] : [entry.vector];
+}
+
+function maxClaimSimilarity(nodeVectors: number[][], claimEmbeddings: ANClaimEmbedding[], strengthWeighted: boolean): number {
+  let maxScore = 0;
+  for (const claim of claimEmbeddings) {
+    let sim = 0;
+    for (const nv of nodeVectors) {
+      const s = cosineSimilarity(nv, claim.vector);
+      if (s > sim) sim = s;
+    }
+    if (strengthWeighted && claim.strength != null) sim = sim * (0.7 + 0.3 * claim.strength);
+    if (sim > maxScore) maxScore = sim;
+  }
+  return maxScore;
+}
+
 export function scoreNodesViaAN(
   claimEmbeddings: ANClaimEmbedding[],
   nodeEmbeddings: Record<string, { pov: string; vector: number[]; vectors?: number[][] }>,
@@ -720,25 +679,8 @@ export function scoreNodesViaAN(
   for (const [nodeId, entry] of Object.entries(nodeEmbeddings)) {
     if (!entry.vector || !Array.isArray(entry.vector)) continue;
 
-    // Collect all node vectors: description embedding + synthetic vectors
-    const nodeVectors = entry.vectors?.length
-      ? [entry.vector, ...entry.vectors]
-      : [entry.vector];
-
-    let maxScore = 0;
-    for (const claim of claimEmbeddings) {
-      // Score against best-matching node vector
-      let sim = 0;
-      for (const nv of nodeVectors) {
-        const s = cosineSimilarity(nv, claim.vector);
-        if (s > sim) sim = s;
-      }
-      if (strengthWeighted && claim.strength != null) {
-        sim = sim * (0.7 + 0.3 * claim.strength);
-      }
-      if (sim > maxScore) maxScore = sim;
-    }
-    scores.set(nodeId, maxScore);
+    const nodeVectors = collectNodeVectors(entry);
+    scores.set(nodeId, maxClaimSimilarity(nodeVectors, claimEmbeddings, strengthWeighted));
   }
 
   return scores;
@@ -801,25 +743,36 @@ export function reScoreSituationsForCruxes(input: SituationReScoreInput): Map<st
  * Detailed variant that also returns per-situation shared scoring components.
  * Callers that want diagnostics or component-level analysis should use this.
  */
+function buildCruxEmbeddings(input: SituationReScoreInput): { vector: number[]; strength: number }[] {
+  const cruxClaimIds = new Set<string>();
+  for (const crux of input.cruxes) for (const claimId of crux.attacking_claim_ids) cruxClaimIds.add(claimId);
+  const cruxEmbeddings: { vector: number[]; strength: number }[] = [];
+  for (const node of input.anNodes) {
+    if (cruxClaimIds.has(node.id) && node.embedding && node.embedding.length > 0) {
+      cruxEmbeddings.push({ vector: node.embedding, strength: node.computed_strength ?? node.base_strength ?? 0.5 });
+    }
+  }
+  return cruxEmbeddings;
+}
+
+function computeSituationAdjustment(input: SituationReScoreInput, sit: SituationNode, cruxEmbeddings: { vector: number[]; strength: number }[], typePresence: Set<string>): number {
+  const sitEmbedding = input.nodeEmbeddings[sit.id]?.vector;
+  const relevance = computeCruxRelevance(sitEmbedding, cruxEmbeddings);
+  const diversity = computeDiversityComponent(sit, typePresence);
+  const freshness = computeMidDebateFreshness(sit.id, input.injectedSitIds, input.referencedSitIds);
+  const divergenceScale = 0.7 + 0.3 * (sit.interpretation_divergence ?? 0.3);
+  let adjustment = (relevance * divergenceScale) * 0.25;
+  if (diversity > 0) adjustment += DIVERSITY_BONUS;
+  if (freshness === 0) adjustment += STALE_PENALTY;
+  if (input.edges) adjustment += computeInterpretsBoost(sit.id, input.edges);
+  return adjustment;
+}
+
 export function reScoreSituationsForCruxesDetailed(input: SituationReScoreInput): SituationReScoreResult {
   const adjustments = new Map<string, number>();
   const components = new Map<string, SituationScoreComponents>();
 
-  // Build crux-related claim embeddings from AN nodes
-  const cruxClaimIds = new Set<string>();
-  for (const crux of input.cruxes) {
-    for (const claimId of crux.attacking_claim_ids) cruxClaimIds.add(claimId);
-  }
-
-  const cruxEmbeddings: { vector: number[]; strength: number }[] = [];
-  for (const node of input.anNodes) {
-    if (cruxClaimIds.has(node.id) && node.embedding && node.embedding.length > 0) {
-      cruxEmbeddings.push({
-        vector: node.embedding,
-        strength: node.computed_strength ?? node.base_strength ?? 0.5,
-      });
-    }
-  }
+  const cruxEmbeddings = buildCruxEmbeddings(input);
 
   // Count disagreement types already injected (not full candidate pool) for diversity bonus.
   // A candidate whose type is not yet injected scores 1; using the full pool made has() always
@@ -845,19 +798,8 @@ export function reScoreSituationsForCruxesDetailed(input: SituationReScoreInput)
     };
     components.set(sit.id, comp);
 
-    // Convert to adjustment (preserving original numeric behavior)
-    let adjustment = 0;
-    // Scale crux relevance by interpretation divergence — high-divergence situations
-    // matching a crux are more valuable than crux-adjacent situations where POVs agree
-    const divergenceScale = 0.7 + 0.3 * (sit.interpretation_divergence ?? 0.3);
-    adjustment += (relevance * divergenceScale) * 0.25; // crux alignment scaled to [0, 0.25]
-    if (diversity > 0) adjustment += DIVERSITY_BONUS;
-    if (freshness === 0) adjustment += STALE_PENALTY;
-    if (input.edges) adjustment += computeInterpretsBoost(sit.id, input.edges);
-
-    if (adjustment !== 0) {
-      adjustments.set(sit.id, adjustment);
-    }
+    const adjustment = computeSituationAdjustment(input, sit, cruxEmbeddings, typePresence);
+    if (adjustment !== 0) adjustments.set(sit.id, adjustment);
   }
 
   return { adjustments, components };
@@ -890,6 +832,114 @@ export interface TopicConstraintFilterResult {
   restorations: string[];
 }
 
+function classifyRiskAndExclusions(desc: string, scope: TopicScope, excludedTerms: string[]): string | null {
+  const isLowRisk = scope.risk_level === 'low' || scope.risk_level === 'medium';
+  if (isLowRisk) {
+    let catSignals = 0;
+    for (const signal of CATASTROPHIC_SIGNALS) if (desc.includes(signal)) catSignals++;
+    if (catSignals >= 2) return 'risk-level: catastrophic framing in low/medium-risk debate';
+  }
+  if (excludedTerms.length > 0) {
+    let matches = 0;
+    for (const term of excludedTerms) if (desc.includes(term)) matches++;
+    if (matches >= 2) return `excluded-scenario: matches ${matches} exclusion terms`;
+  }
+  return null;
+}
+
+function maxOffScopeSimilarity(nodeVec: number[], offScopeVectors: number[][]): number {
+  let maxSim = 0;
+  for (const vec of offScopeVectors) {
+    const sim = cosineSimilarity(nodeVec, vec);
+    if (sim > maxSim) maxSim = sim;
+  }
+  return maxSim;
+}
+
+function classifyOffScope(desc: string, entry: ScoredPovNode, offScopeTerms: string[], useEmbedding: boolean, nodeEmbeddings: Record<string, { pov: string; vector: number[] }> | undefined, offScopeVectors: number[][] | undefined, embeddingThreshold: number): string | null {
+  if (useEmbedding) {
+    const nodeVec = nodeEmbeddings![entry.node.id]?.vector;
+    if (nodeVec) {
+      const maxSim = maxOffScopeSimilarity(nodeVec, offScopeVectors!);
+      if (maxSim >= embeddingThreshold) return `off-scope: embedding similarity ${maxSim.toFixed(3)} exceeds threshold ${embeddingThreshold}`;
+    }
+  } else if (offScopeTerms.length > 0) {
+    let matches = 0;
+    for (const term of offScopeTerms) if (desc.includes(term)) matches++;
+    if (matches >= 3) return `off-scope: matches ${matches} off-scope topic terms`;
+  }
+  return null;
+}
+
+function classifyConstraintReason(entry: ScoredPovNode, scope: TopicScope, excludedTerms: string[], offScopeTerms: string[], useEmbedding: boolean, nodeEmbeddings: Record<string, { pov: string; vector: number[] }> | undefined, offScopeVectors: number[][] | undefined, embeddingThreshold: number): string | null {
+  const desc = `${entry.node.label} ${stripExcludes(entry.node.description)}`.toLowerCase();
+  const riskReason = classifyRiskAndExclusions(desc, scope, excludedTerms);
+  if (riskReason) return riskReason;
+  return classifyOffScope(desc, entry, offScopeTerms, useEmbedding, nodeEmbeddings, offScopeVectors, embeddingThreshold);
+}
+
+function restoreDemotedNodes(result: (ScoredPovNode & { _demoted?: boolean })[], demoted: TopicConstraintFilterResult['demoted'], minPerCat: number): string[] {
+  const restorations: string[] = [];
+  const categories = ['Beliefs', 'Desires', 'Intentions'] as const;
+  for (const cat of categories) {
+    const catNodes = result.filter(n => (n.node.category || 'Intentions') === cat);
+    const nonDemoted = catNodes.filter(n => !n._demoted);
+    if (nonDemoted.length >= minPerCat) continue;
+    const deficit = minPerCat - nonDemoted.length;
+    const demotedInCat = catNodes.filter(n => n._demoted).sort((a, b) => b.score - a.score);
+    for (let i = 0; i < Math.min(deficit, demotedInCat.length); i++) {
+      const restored = demotedInCat[i];
+      const orig = demoted.find(d => d.nodeId === restored.node.id);
+      if (orig) {
+        restored.score = orig.originalScore;
+        delete restored._demoted;
+        restorations.push(restored.node.id);
+      }
+    }
+  }
+  return restorations;
+}
+
+function processConstraintEntry(entry: ScoredPovNode, scope: TopicScope, excludedTerms: string[], offScopeTerms: string[], disciplineTerms: string[], penalty: number, boostIncrement: number, boostCap: number, useEmbedding: boolean, nodeEmbeddings: Record<string, { pov: string; vector: number[] }> | undefined, offScopeVectors: number[][] | undefined, embeddingThreshold: number, demoted: TopicConstraintFilterResult['demoted'], boosted: TopicConstraintFilterResult['boosted']): ScoredPovNode & { _demoted?: boolean } {
+  const reason = classifyConstraintReason(entry, scope, excludedTerms, offScopeTerms, useEmbedding, nodeEmbeddings, offScopeVectors, embeddingThreshold);
+  if (reason) {
+    const newScore = entry.score * penalty;
+    demoted.push({ nodeId: entry.node.id, reason, originalScore: entry.score, newScore });
+    return { node: entry.node, score: newScore, _demoted: true };
+  }
+  if (disciplineTerms.length > 0) {
+    const matchedTerms: string[] = [];
+    for (const term of disciplineTerms) if (entry.node.label.toLowerCase().includes(term) || stripExcludes(entry.node.description).toLowerCase().includes(term)) matchedTerms.push(term);
+    if (matchedTerms.length >= 2) {
+      const factor = Math.min(1.0 + boostIncrement * matchedTerms.length, boostCap);
+      const newScore = entry.score * factor;
+      boosted.push({ nodeId: entry.node.id, matchedTerms, matchCount: matchedTerms.length, boostFactor: factor, originalScore: entry.score, newScore });
+      return { node: entry.node, score: newScore };
+    }
+  }
+  return { ...entry };
+}
+
+function constraintPenaltyOptions(config?: Partial<TopicConstraintFilterConfig>) {
+  return {
+    penalty: config?.penaltyFactor ?? 0.7,
+    boostIncrement: config?.boostIncrement ?? 0.1,
+    boostCap: config?.boostCap ?? 1.5,
+    minPerCat: config?.minPerCategory ?? 3,
+  };
+}
+
+function constraintEmbeddingOptions(config?: Partial<TopicConstraintFilterConfig>, offScopeVectors?: number[][], nodeEmbeddings?: Record<string, { pov: string; vector: number[] }>) {
+  return {
+    embeddingThreshold: config?.offScopeEmbeddingThreshold ?? 0.35,
+    useEmbedding: (offScopeVectors?.length ?? 0) > 0 && nodeEmbeddings != null,
+  };
+}
+
+function resolveConstraintOptions(config?: Partial<TopicConstraintFilterConfig>, offScopeVectors?: number[][], nodeEmbeddings?: Record<string, { pov: string; vector: number[] }>) {
+  return { ...constraintPenaltyOptions(config), ...constraintEmbeddingOptions(config, offScopeVectors, nodeEmbeddings) };
+}
+
 export function filterByTopicConstraints(
   nodes: ScoredPovNode[],
   scope: TopicScope | null | undefined,
@@ -902,14 +952,8 @@ export function filterByTopicConstraints(
 ): TopicConstraintFilterResult {
   if (!scope) return { nodes, demoted: [], boosted: [], restorations: [] };
 
-  const penalty = config?.penaltyFactor ?? 0.7;
-  const boostIncrement = config?.boostIncrement ?? 0.1;
-  const boostCap = config?.boostCap ?? 1.5;
-  const minPerCat = config?.minPerCategory ?? 3;
-  const embeddingThreshold = config?.offScopeEmbeddingThreshold ?? 0.35;
-  const useEmbedding = (offScopeVectors?.length ?? 0) > 0 && nodeEmbeddings != null;
+  const { penalty, boostIncrement, boostCap, minPerCat, embeddingThreshold, useEmbedding } = resolveConstraintOptions(config, offScopeVectors, nodeEmbeddings);
 
-  const isLowRisk = scope.risk_level === 'low' || scope.risk_level === 'medium';
   const excludedTerms = scope.excluded_scenarios
     .flatMap(s => s.toLowerCase().split(/\s+/).filter(w => w.length >= 4));
   const offScopeTerms = scope.off_scope_topics
@@ -921,98 +965,8 @@ export function filterByTopicConstraints(
   const boosted: TopicConstraintFilterResult['boosted'] = [];
   const result: (ScoredPovNode & { _demoted?: boolean })[] = [];
 
-  for (const entry of nodes) {
-    const desc = `${entry.node.label} ${stripExcludes(entry.node.description)}`.toLowerCase();
-    let reason: string | null = null;
-
-    if (isLowRisk) {
-      let catSignals = 0;
-      for (const signal of CATASTROPHIC_SIGNALS) {
-        if (desc.includes(signal)) catSignals++;
-      }
-      if (catSignals >= 2) {
-        reason = 'risk-level: catastrophic framing in low/medium-risk debate';
-      }
-    }
-
-    if (!reason && excludedTerms.length > 0) {
-      let matches = 0;
-      for (const term of excludedTerms) {
-        if (desc.includes(term)) matches++;
-      }
-      if (matches >= 2) {
-        reason = `excluded-scenario: matches ${matches} exclusion terms`;
-      }
-    }
-
-    if (!reason) {
-      if (useEmbedding) {
-        const nodeVec = nodeEmbeddings![entry.node.id]?.vector;
-        if (nodeVec) {
-          let maxSim = 0;
-          for (const vec of offScopeVectors!) {
-            const sim = cosineSimilarity(nodeVec, vec);
-            if (sim > maxSim) maxSim = sim;
-          }
-          if (maxSim >= embeddingThreshold) {
-            reason = `off-scope: embedding similarity ${maxSim.toFixed(3)} exceeds threshold ${embeddingThreshold}`;
-          }
-        }
-        // No node embedding available → skip demotion for this node (conservative: don't demote on missing data)
-      } else if (offScopeTerms.length > 0) {
-        let matches = 0;
-        for (const term of offScopeTerms) {
-          if (desc.includes(term)) matches++;
-        }
-        if (matches >= 3) {
-          reason = `off-scope: matches ${matches} off-scope topic terms`;
-        }
-      }
-    }
-
-    if (reason) {
-      const newScore = entry.score * penalty;
-      demoted.push({ nodeId: entry.node.id, reason, originalScore: entry.score, newScore });
-      result.push({ node: entry.node, score: newScore, _demoted: true });
-    } else if (disciplineTerms.length > 0) {
-      const matchedTerms: string[] = [];
-      for (const term of disciplineTerms) {
-        if (desc.includes(term)) matchedTerms.push(term);
-      }
-      if (matchedTerms.length >= 2) {
-        const factor = Math.min(1.0 + boostIncrement * matchedTerms.length, boostCap);
-        const newScore = entry.score * factor;
-        boosted.push({ nodeId: entry.node.id, matchedTerms, matchCount: matchedTerms.length, boostFactor: factor, originalScore: entry.score, newScore });
-        result.push({ node: entry.node, score: newScore });
-      } else {
-        result.push({ ...entry });
-      }
-    } else {
-      result.push({ ...entry });
-    }
-  }
-
-  const restorations: string[] = [];
-  const categories = ['Beliefs', 'Desires', 'Intentions'] as const;
-  for (const cat of categories) {
-    const catNodes = result.filter(n => (n.node.category || 'Intentions') === cat);
-    const nonDemoted = catNodes.filter(n => !n._demoted);
-    if (nonDemoted.length < minPerCat) {
-      const deficit = minPerCat - nonDemoted.length;
-      const demotedInCat = catNodes
-        .filter(n => n._demoted)
-        .sort((a, b) => b.score - a.score);
-      for (let i = 0; i < Math.min(deficit, demotedInCat.length); i++) {
-        const restored = demotedInCat[i];
-        const orig = demoted.find(d => d.nodeId === restored.node.id);
-        if (orig) {
-          restored.score = orig.originalScore;
-          delete restored._demoted;
-          restorations.push(restored.node.id);
-        }
-      }
-    }
-  }
+  for (const entry of nodes) result.push(processConstraintEntry(entry, scope, excludedTerms, offScopeTerms, disciplineTerms, penalty, boostIncrement, boostCap, useEmbedding, nodeEmbeddings, offScopeVectors, embeddingThreshold, demoted, boosted));
+  const restorations = restoreDemotedNodes(result, demoted, minPerCat);
 
   const cleaned = result.map(({ _demoted, ...rest }) => rest) as ScoredPovNode[];
   cleaned.sort((a, b) => b.score - a.score);

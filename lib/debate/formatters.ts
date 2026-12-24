@@ -60,143 +60,118 @@ function speakerLabel(speaker: string): string {
   return info ? `${info.label} (${info.pov})` : speaker;
 }
 
-export function formatDebateMarkdown(session: DebateSession): string {
-  const lines: string[] = [];
+function formatMarkdownHeader(session: DebateSession): string[] {
+  return [
+    `# Debate: ${session.title}`,
+    '',
+    `**Date:** ${session.created_at.slice(0, 10)} | **Model:** ${session.debate_model ?? 'default'} | **Protocol:** ${session.protocol_id ?? 'structured'}`,
+    `**Debaters:** ${session.active_povers.filter(p => p !== 'user').map(p => speakerLabel(p)).join(', ')}`,
+    '',
+    '## Topic',
+    '',
+    session.topic.final,
+  ];
+}
 
-  // Header
-  lines.push(`# Debate: ${session.title}`);
-  lines.push('');
-  lines.push(`**Date:** ${session.created_at.slice(0, 10)} | **Model:** ${session.debate_model ?? 'default'} | **Protocol:** ${session.protocol_id ?? 'structured'}`);
-  lines.push(`**Debaters:** ${session.active_povers.filter(p => p !== 'user').map(p => speakerLabel(p)).join(', ')}`);
-  lines.push('');
+function formatRefinedTopic(session: DebateSession): string[] {
+  if (!session.topic.refined || session.topic.refined === session.topic.original) return [''];
+  return ['', `*Original:* ${session.topic.original}`, `*Refined:* ${session.topic.refined}`, ''];
+}
 
-  // Topic
-  lines.push('## Topic');
-  lines.push('');
-  lines.push(session.topic.final);
-  if (session.topic.refined && session.topic.refined !== session.topic.original) {
-    lines.push('');
-    lines.push(`*Original:* ${session.topic.original}`);
-    lines.push(`*Refined:* ${session.topic.refined}`);
+function formatOpeningEntries(entries: TranscriptEntry[]): string[] {
+  if (entries.length === 0) return [];
+  const lines = ['## Opening Statements', ''];
+  for (const entry of entries) {
+    lines.push(`### ${speakerLabel(entry.speaker)}`, '', entry.content, '');
+    if (entry.taxonomy_refs.length > 0) {
+      lines.push(`*Taxonomy refs:* ${entry.taxonomy_refs.map(r => `\`${r.node_id}\``).join(', ')}`, '');
+    }
+  }
+  return lines;
+}
+
+function debateEntryHeading(entry: TranscriptEntry): string {
+  if (entry.type === 'question') return '### Moderator';
+  if (entry.type === 'probing') return '### Probing Questions';
+  const target = entry.addressing ? ` → ${speakerLabel(entry.addressing as string)}` : '';
+  return `### ${speakerLabel(entry.speaker)}${target}`;
+}
+
+function formatDebateEntry(entry: TranscriptEntry): string[] {
+  const lines = [debateEntryHeading(entry)];
+  const meta = entry.metadata as Record<string, unknown> | undefined;
+  const focusPoint = meta?.focus_point as string | undefined;
+  if (focusPoint) {
+    lines.push(`\\textcolor{NavyBlue}{\\textit{Focus: ${focusPoint.replace(/[\\{}]/g, '\\$&')}}}`, '');
   }
   lines.push('');
+  if (entry.type === 'probing') {
+    for (const question of entry.content.split(/\n(?=\*?\d+\.\s)/)) {
+      lines.push(question.trim().replace(/\\/g, '\\\\').replace(/@/g, '\\@'), '');
+    }
+  } else {
+    lines.push(entry.content.replace(/\\/g, '\\\\').replace(/@/g, '\\@'), '');
+  }
+  if (entry.taxonomy_refs.length > 0) {
+    lines.push(`*Refs:* ${entry.taxonomy_refs.map(r => `\`${r.node_id}\``).join(', ')}`, '');
+  }
+  if (entry.policy_refs && entry.policy_refs.length > 0) {
+    lines.push(`*Policy refs:* ${entry.policy_refs.map(r => `\`${typeof r === 'string' ? r : r.policy_id}\``).join(', ')}`, '');
+  }
+  return lines;
+}
 
-  // Group transcript by phases
+function formatDebateEntries(entries: TranscriptEntry[]): string[] {
+  if (entries.length === 0) return [];
+  return ['## Debate', '', ...entries.flatMap(formatDebateEntry)];
+}
+
+function formatSynthesisEntry(session: DebateSession, entry?: TranscriptEntry): string[] {
+  if (!entry) return [];
+  const lines = ['## Synthesis', ''];
+  const rawSynth = (entry.metadata as Record<string, unknown>)?.synthesis as Record<string, unknown> | undefined;
+  const synthData = orderSynthesisLists(rawSynth);
+  if (synthData && hasStructuredSynthesis(synthData)) {
+    lines.push(...synthesisBrief(synthData, { debaters: session.active_povers, topic: session.topic?.final, argumentNetwork: session.argument_network, transcriptIds: session.transcript?.map(e => e.id) }, { level: 3 }), '');
+  } else {
+    lines.push(entry.content, '');
+  }
+  return lines;
+}
+
+function formatFactCheckEntries(entries: TranscriptEntry[]): string[] {
+  if (entries.length === 0) return [];
+  const counts: Record<string, number> = {};
+  for (const entry of entries) {
+    const label = factCheckExportView(entry).label;
+    counts[label] = (counts[label] ?? 0) + 1;
+  }
+  const summary = Object.entries(counts).map(([label, count]) => `${count} ${label}`).join(', ');
+  const lines = ['## Fact Checks', '', `*${entries.length} check${entries.length === 1 ? '' : 's'}: ${summary}*`, ''];
+  for (const entry of entries) {
+    const meta = entry.metadata as Record<string, unknown> | undefined;
+    const { label, text } = factCheckSummaryText(entry);
+    const source = (meta?.source as string | undefined) === 'auto' ? 'auto' : 'user';
+    const confidence = meta?.confidence ? ` (confidence: ${meta.confidence})` : '';
+    lines.push(`- **${label}** _[${source}]_${confidence}: ${text}`);
+  }
+  lines.push('');
+  return lines;
+}
+
+export function formatDebateMarkdown(session: DebateSession): string {
   const openings = session.transcript.filter(e => e.type === 'opening');
-  const debates = session.transcript.filter(e =>
-    e.type === 'statement' || e.type === 'question' || e.type === 'probing',
-  );
+  const debates = session.transcript.filter(e => e.type === 'statement' || e.type === 'question' || e.type === 'probing');
   const synthesis = session.transcript.find(e => e.type === 'concluding');
   const factChecks = session.transcript.filter(e => e.type === 'fact-check');
-
-  // Opening Statements
-  if (openings.length > 0) {
-    lines.push('## Opening Statements');
-    lines.push('');
-    for (const entry of openings) {
-      lines.push(`### ${speakerLabel(entry.speaker)}`);
-      lines.push('');
-      lines.push(entry.content);
-      lines.push('');
-      if (entry.taxonomy_refs.length > 0) {
-        lines.push(`*Taxonomy refs:* ${entry.taxonomy_refs.map(r => `\`${r.node_id}\``).join(', ')}`);
-        lines.push('');
-      }
-    }
-  }
-
-  // Debate Rounds
-  if (debates.length > 0) {
-    lines.push('## Debate');
-    lines.push('');
-    for (const entry of debates) {
-      const meta = entry.metadata as Record<string, unknown> | undefined;
-      const focusPoint = meta?.focus_point as string | undefined;
-      const addressing = entry.addressing;
-
-      if (entry.type === 'question') {
-        lines.push(`### Moderator`);
-      } else if (entry.type === 'probing') {
-        lines.push('### Probing Questions');
-      } else {
-        const target = addressing ? ` → ${speakerLabel(addressing as string)}` : '';
-        lines.push(`### ${speakerLabel(entry.speaker)}${target}`);
-      }
-
-      if (focusPoint) {
-        lines.push(`\\textcolor{NavyBlue}{\\textit{Focus: ${focusPoint.replace(/[\\{}]/g, '\\$&')}}}`);
-        lines.push('');
-      }
-      lines.push('');
-      if (entry.type === 'probing') {
-        // Ensure each numbered question is separated by a blank line for pandoc
-        const questions = entry.content.split(/\n(?=\*?\d+\.\s)/);
-        for (const q of questions) {
-          lines.push(q.trim().replace(/\\/g, '\\\\').replace(/@/g, '\\@'));
-          lines.push('');
-        }
-      } else {
-        // Escape @ mentions so pandoc doesn't treat them as citations
-        lines.push(entry.content.replace(/\\/g, '\\\\').replace(/@/g, '\\@'));
-        lines.push('');
-      }
-
-      if (entry.taxonomy_refs.length > 0) {
-        lines.push(`*Refs:* ${entry.taxonomy_refs.map(r => `\`${r.node_id}\``).join(', ')}`);
-        lines.push('');
-      }
-      if (entry.policy_refs && entry.policy_refs.length > 0) {
-        lines.push(`*Policy refs:* ${entry.policy_refs.map(r => `\`${typeof r === 'string' ? r : r.policy_id}\``).join(', ')}`);
-        lines.push('');
-      }
-    }
-  }
-
-  // Synthesis
-  if (synthesis) {
-    lines.push('## Synthesis');
-    lines.push('');
-
-    // Use the structured synthesis data if available for proper markdown formatting
-    const rawSynth = (synthesis.metadata as Record<string, unknown>)?.synthesis as Record<string, unknown> | undefined;
-    // t/769: the same relevance order the synthesis card shows.
-    const synthData = orderSynthesisLists(rawSynth);
-    if (synthData && hasStructuredSynthesis(synthData)) {
-      // t/810: the brief follows the synthesis panel's sections and order (spec docs/ux/debate-synthesis-v2.md §3).
-      lines.push(...synthesisBrief(synthData, { debaters: session.active_povers, topic: session.topic?.final, argumentNetwork: session.argument_network, transcriptIds: session.transcript?.map(e => e.id) }, { level: 3 }));
-      lines.push('');
-    } else {
-      // Fallback to raw content
-      lines.push(synthesis.content);
-      lines.push('');
-    }
-  }
-
-  // Fact Checks
-  if (factChecks.length > 0) {
-    const counts: Record<string, number> = {};
-    for (const fc of factChecks) {
-      const v = factCheckExportView(fc).label;
-      counts[v] = (counts[v] ?? 0) + 1;
-    }
-    const summary = Object.entries(counts).map(([v, n]) => `${n} ${v}`).join(', ');
-
-    lines.push('## Fact Checks');
-    lines.push('');
-    lines.push(`*${factChecks.length} check${factChecks.length === 1 ? '' : 's'}: ${summary}*`);
-    lines.push('');
-    for (const fc of factChecks) {
-      const meta = fc.metadata as Record<string, unknown> | undefined;
-      // t/771: verdict from metadata (either shape), printed once; body without a repeated verdict.
-      const { label, text } = factCheckSummaryText(fc);
-      const source = (meta?.source as string | undefined) === 'auto' ? 'auto' : 'user';
-      const confidence = meta?.confidence ? ` (confidence: ${meta.confidence})` : '';
-      lines.push(`- **${label}** _[${source}]_${confidence}: ${text}`);
-    }
-    lines.push('');
-  }
-
-  return lines.join('\n');
+  return [
+    ...formatMarkdownHeader(session),
+    ...formatRefinedTopic(session),
+    ...formatOpeningEntries(openings),
+    ...formatDebateEntries(debates),
+    ...formatSynthesisEntry(session, synthesis),
+    ...formatFactCheckEntries(factChecks),
+  ].join('\n');
 }
 
 // ── Diagnostics output ───────────────────────────────────
@@ -221,6 +196,44 @@ export function buildDiagnosticsOutput(session: DebateSession): object {
  * Aggregate fact-check activity across the transcript and argument network.
  * Covers both auto-verification (inline, Gemini-grounded) and user-invoked checks.
  */
+function incrementCount(counts: Record<string, number>, key: string): void {
+  counts[key] = (counts[key] ?? 0) + 1;
+}
+
+function collectFactCheckDiagnostics(factChecks: TranscriptEntry[]) {
+  const verdictCounts: Record<string, number> = {};
+  const autoVerdictCounts: Record<string, number> = {};
+  const userVerdictCounts: Record<string, number> = {};
+  const confidenceCounts: Record<string, number> = {};
+  let autoChecks = 0;
+  let userChecks = 0;
+  for (const entry of factChecks) {
+    const meta = (entry.metadata ?? {}) as Record<string, unknown>;
+    const verdict = (meta.verdict as string | undefined) ?? 'unknown';
+    const source = (meta.source as string | undefined) === 'auto' ? 'auto' : 'user';
+    const confidence = meta.confidence as string | undefined;
+    incrementCount(verdictCounts, verdict);
+    if (source === 'auto') {
+      autoChecks++;
+      incrementCount(autoVerdictCounts, verdict);
+    } else {
+      userChecks++;
+      incrementCount(userVerdictCounts, verdict);
+    }
+    if (confidence) incrementCount(confidenceCounts, confidence);
+  }
+  return { verdictCounts, autoVerdictCounts, userVerdictCounts, confidenceCounts, autoChecks, userChecks };
+}
+
+function collectClaimStatusCounts(nodes: { verification_status?: string }[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const node of nodes) {
+    const status = node.verification_status ? normalizeVerdict(node.verification_status) : 'unchecked';
+    counts[status] = (counts[status] ?? 0) + 1;
+  }
+  return counts;
+}
+
 function computeVerificationDiagnostics(session: DebateSession): {
   total_checks: number;
   auto_checks: number;
@@ -235,29 +248,9 @@ function computeVerificationDiagnostics(session: DebateSession): {
   claim_verification_status_counts: Record<string, number>;
 } {
   const factChecks = session.transcript.filter(e => e.type === 'fact-check');
-  const verdictCounts: Record<string, number> = {};
-  const autoVerdictCounts: Record<string, number> = {};
-  const userVerdictCounts: Record<string, number> = {};
-  const confidenceCounts: Record<string, number> = {};
-  let autoChecks = 0;
-  let userChecks = 0;
-
-  for (const fc of factChecks) {
-    const meta = (fc.metadata ?? {}) as Record<string, unknown>;
-    const verdict = (meta.verdict as string | undefined) ?? 'unknown';
-    const source = (meta.source as string | undefined) === 'auto' ? 'auto' : 'user';
-    const confidence = meta.confidence as string | undefined;
-
-    verdictCounts[verdict] = (verdictCounts[verdict] ?? 0) + 1;
-    if (source === 'auto') {
-      autoChecks++;
-      autoVerdictCounts[verdict] = (autoVerdictCounts[verdict] ?? 0) + 1;
-    } else {
-      userChecks++;
-      userVerdictCounts[verdict] = (userVerdictCounts[verdict] ?? 0) + 1;
-    }
-    if (confidence) confidenceCounts[confidence] = (confidenceCounts[confidence] ?? 0) + 1;
-  }
+  const {
+    verdictCounts, autoVerdictCounts, userVerdictCounts, confidenceCounts, autoChecks, userChecks,
+  } = collectFactCheckDiagnostics(factChecks);
 
   // Coverage: how many precise Belief claims in the argument network got verified
   const anNodes = session.argument_network?.nodes ?? [];
@@ -269,12 +262,7 @@ function computeVerificationDiagnostics(session: DebateSession): {
     (n: { verification_status?: string }) =>
       n.verification_status && n.verification_status !== 'pending',
   );
-  const claimStatusCounts: Record<string, number> = {};
-  for (const n of anNodes as { verification_status?: string }[]) {
-    // Read-time alias shim: bucket legacy 'verified' under 'supported' in the counts.
-    const s = n.verification_status ? normalizeVerdict(n.verification_status) : 'unchecked';
-    claimStatusCounts[s] = (claimStatusCounts[s] ?? 0) + 1;
-  }
+  const claimStatusCounts = collectClaimStatusCounts(anNodes as { verification_status?: string }[]);
 
   return {
     total_checks: factChecks.length,

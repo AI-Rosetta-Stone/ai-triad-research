@@ -65,201 +65,154 @@ interface StageAResult {
   dimensions: TurnValidationDimensions;
 }
 
-function runStageA(p: ValidateTurnParams): StageAResult {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-  const schemaIssues: string[] = [];
-  const groundingIssues: string[] = [];
-  const advancementSignals: string[] = [];
+type StageASink = {
+  errors: string[];
+  warnings: string[];
+  schemaIssues: string[];
+  groundingIssues: string[];
+  advancementSignals: string[];
+};
 
-  const { statement, taxonomyRefs, meta, round, phase, priorTurns, knownNodeIds, policyIds } = p;
+function addStageAIssue(sink: StageASink, message: string, kind: 'error' | 'warning', dimensions: ('schema' | 'grounding')[] = []): void {
+  if (kind === 'error') sink.errors.push(message);
+  else sink.warnings.push(message);
+  if (dimensions.includes('schema')) sink.schemaIssues.push(message);
+  if (dimensions.includes('grounding')) sink.groundingIssues.push(message);
+}
 
-  // Rule 1: move_types present and valid — normalize to canonical 10, error on unmappable
-  if (meta.move_types && meta.move_types.length > 0) {
-    const resolved: typeof meta.move_types = [];
-    const unmappable: string[] = [];
-    for (const m of meta.move_types) {
-      const rawName = getMoveName(m);
-      const resolvedName = resolveMoveName(rawName);
-      if (MOVE_CATALOG.has(resolvedName)) {
-        // Normalize the move to its canonical name
-        if (typeof m === 'string') {
-          resolved.push(resolvedName);
-        } else {
-          resolved.push({ ...m, move: resolvedName });
-        }
-      } else {
-        unmappable.push(rawName);
-      }
-    }
-    if (unmappable.length > 0) {
-      const msg = `Unknown move_types: ${unmappable.join(', ')}. Use ONLY the 10 canonical moves: ${MOVE_CATALOG_RAW.join(', ')}.`;
-      errors.push(msg);
-      schemaIssues.push(msg);
-    }
-    // Replace with normalized moves (drop unmappable)
-    meta.move_types = resolved.length > 0 ? resolved : meta.move_types;
-  } else {
-    const msg = 'move_types is missing or empty — declare at least one dialectical move.';
-    errors.push(msg);
-    schemaIssues.push(msg);
+function normalizeStageAMoves(p: ValidateTurnParams, sink: StageASink): void {
+  if (!p.meta.move_types || p.meta.move_types.length === 0) {
+    addStageAIssue(sink, 'move_types is missing or empty — declare at least one dialectical move.', 'error', ['schema']);
+    return;
   }
-
-  // Rule 2: disagreement_type enum (error, only if present)
-  if (meta.disagreement_type && !DISAGREEMENT_TYPES.has(meta.disagreement_type)) {
-    const msg = `disagreement_type '${meta.disagreement_type}' is not one of EMPIRICAL | VALUES | DEFINITIONAL.`;
-    errors.push(msg);
-    schemaIssues.push(msg);
+  const resolved: typeof p.meta.move_types = [];
+  const unmappable: string[] = [];
+  for (const move of p.meta.move_types) {
+    const rawName = getMoveName(move);
+    const resolvedName = resolveMoveName(rawName);
+    if (MOVE_CATALOG.has(resolvedName)) resolved.push(typeof move === 'string' ? resolvedName : { ...move, move: resolvedName });
+    else unmappable.push(rawName);
   }
+  if (unmappable.length > 0) addStageAIssue(sink, `Unknown move_types: ${unmappable.join(', ')}. Use ONLY the 10 canonical moves: ${MOVE_CATALOG_RAW.join(', ')}.`, 'error', ['schema']);
+  p.meta.move_types = resolved.length > 0 ? resolved : p.meta.move_types;
+}
 
-  // Rule 3: every taxonomy_refs[i].node_id exists (error) — skip when no known set
-  if (knownNodeIds.size > 0) {
-    const unknownRefs = taxonomyRefs.filter(r => !knownNodeIds.has(r.node_id));
-    if (unknownRefs.length > 0) {
-      const msg = `Unknown taxonomy node_id(s): ${unknownRefs.map(r => r.node_id).join(', ')}. Cite only nodes that exist in the loaded taxonomy.`;
-      errors.push(msg);
-      schemaIssues.push(msg);
-      groundingIssues.push(msg);
-    }
+function validateStageADisagreement(p: ValidateTurnParams, sink: StageASink): void {
+  if (p.meta.disagreement_type && !DISAGREEMENT_TYPES.has(p.meta.disagreement_type)) {
+    addStageAIssue(sink, `disagreement_type '${p.meta.disagreement_type}' is not one of EMPIRICAL | VALUES | DEFINITIONAL.`, 'error', ['schema']);
   }
+}
 
-  // Rule 4: policy_refs exist (warning only)
-  // Post-CQ cite stage emits {policy_id, relevance} objects; pre-CQ emits bare strings.
-  if (meta.policy_refs && policyIds.size > 0) {
-    const policyIdList = (meta.policy_refs as (string | { policy_id: string })[])
-      .map(p => typeof p === 'string' ? p : p?.policy_id)
-      .filter((id): id is string => typeof id === 'string' && id.length > 0);
-    const unknownPolicies = policyIdList.filter(pid => !policyIds.has(pid));
-    if (unknownPolicies.length > 0) {
-      const msg = `Unknown policy_refs: ${unknownPolicies.join(', ')}.`;
-      warnings.push(msg);
-      groundingIssues.push(msg);
-    }
-  }
+function validateStageAKnownRefs(p: ValidateTurnParams, sink: StageASink): void {
+  if (p.knownNodeIds.size === 0) return;
+  const unknownRefs = p.taxonomyRefs.filter(ref => !p.knownNodeIds.has(ref.node_id));
+  if (unknownRefs.length > 0) addStageAIssue(sink, `Unknown taxonomy node_id(s): ${unknownRefs.map(ref => ref.node_id).join(', ')}. Cite only nodes that exist in the loaded taxonomy.`, 'error', ['schema', 'grounding']);
+}
 
-  // Rule 5: every relevance must be substantive (warning — cite stage produces this text,
-  // so retrying the draft can't fix it; downgraded from error to prevent unresolvable retries)
-  const weakRelevance = taxonomyRefs.filter(
-    r => (r.relevance ?? '').trim().length < 40 || isFillerRelevance((r.relevance ?? '').trim()),
-  );
-  if (weakRelevance.length > 0) {
-    const msg = `taxonomy_refs with filler or too-short 'relevance' (≥40 chars, no stock openers): ${weakRelevance.map(r => r.node_id).join(', ')}. Explain the mechanism by which the node supports or complicates your claim.`;
-    warnings.push(msg);
-    groundingIssues.push(msg);
-  }
+function validateStageAPolicies(p: ValidateTurnParams, sink: StageASink): void {
+  if (!p.meta.policy_refs || p.policyIds.size === 0) return;
+  const policies = (p.meta.policy_refs as (string | { policy_id: string })[])
+    .map(ref => typeof ref === 'string' ? ref : ref?.policy_id)
+    .filter((id): id is string => typeof id === 'string' && id.length > 0);
+  const unknownPolicies = policies.filter(id => !p.policyIds.has(id));
+  if (unknownPolicies.length > 0) addStageAIssue(sink, `Unknown policy_refs: ${unknownPolicies.join(', ')}.`, 'warning', ['grounding']);
+}
 
-  // Rule 6: paragraph count 3–5
-  // Single-paragraph is handled by postDraft deterministic auto-split (t/311) — no retry needed.
-  // Only warn on 2 or >5 paragraphs (non-triggering observation).
-  const paragraphs = statement.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
-  if (paragraphs.length === 2 || paragraphs.length > 5) {
-    const msg = `Statement has ${paragraphs.length} paragraphs — target 3–5 double-newline-separated blocks.`;
-    warnings.push(msg);
-  }
+function validateStageARelevance(p: ValidateTurnParams, sink: StageASink): void {
+  const weakRefs = p.taxonomyRefs.filter(ref => (ref.relevance ?? '').trim().length < 40 || isFillerRelevance((ref.relevance ?? '').trim()));
+  if (weakRefs.length > 0) addStageAIssue(sink, `taxonomy_refs with filler or too-short 'relevance' (≥40 chars, no stock openers): ${weakRefs.map(ref => ref.node_id).join(', ')}. Explain the mechanism by which the node supports or complicates your claim.`, 'warning', ['grounding']);
+}
 
-  // Rule 7: novelty (warning everywhere; harder expectation outside confrontation)
+function validateStageAParagraphs(p: ValidateTurnParams, sink: StageASink): void {
+  const paragraphs = p.statement.split(/\n\s*\n/).map(part => part.trim()).filter(Boolean);
+  if (paragraphs.length === 2 || paragraphs.length > 5) sink.warnings.push(`Statement has ${paragraphs.length} paragraphs — target 3–5 double-newline-separated blocks.`);
+}
+
+function validateStageANovelty(p: ValidateTurnParams, sink: StageASink): void {
   const priorNodeIds = new Set<string>();
-  for (const t of priorTurns) {
-    for (const r of t.taxonomy_refs ?? []) priorNodeIds.add(r.node_id);
+  for (const turn of p.priorTurns) {
+    for (const ref of turn.taxonomy_refs ?? []) priorNodeIds.add(ref.node_id);
   }
-  const newRefs = taxonomyRefs.filter(r => !priorNodeIds.has(r.node_id));
+  const newRefs = p.taxonomyRefs.filter(ref => !priorNodeIds.has(ref.node_id));
   if (newRefs.length === 0 && priorNodeIds.size > 0) {
-    const msg = 'No new taxonomy_refs beyond your last two turns — introduce at least one node you have not cited recently.';
-    warnings.push(msg);
-    if (phase !== 'confrontation') {
-      // Treat as a stronger advancement failure in later phases but still warning-level.
-      advancementSignals.push('no_new_refs');
-    }
-  } else if (newRefs.length > 0) {
-    advancementSignals.push(`new_refs:${newRefs.length}`);
-  }
+    sink.warnings.push('No new taxonomy_refs beyond your last two turns — introduce at least one node you have not cited recently.');
+    if (p.phase !== 'confrontation') sink.advancementSignals.push('no_new_refs');
+  } else if (newRefs.length > 0) sink.advancementSignals.push(`new_refs:${newRefs.length}`);
+}
 
-  // Rule 8: move repetition vs most recent same-agent turn (warning)
-  const lastMoves = priorTurns.length > 0
-    ? (((priorTurns[priorTurns.length - 1].metadata as Record<string, unknown> | undefined)?.move_types) as (string | import('../helpers.js').MoveAnnotation)[] | undefined)
-        ?.map(m => resolveMoveName(getMoveName(m)))
+function validateStageAMoveRepetition(p: ValidateTurnParams, sink: StageASink): void {
+  const lastMoves = p.priorTurns.length > 0
+    ? ((p.priorTurns[p.priorTurns.length - 1].metadata as Record<string, unknown> | undefined)?.move_types as (string | import('../helpers.js').MoveAnnotation)[] | undefined)?.map(move => resolveMoveName(getMoveName(move)))
     : undefined;
-  if (
-    lastMoves && lastMoves.length > 0 &&
-    meta.move_types && meta.move_types.length > 0 &&
-    lastMoves.length === meta.move_types.length &&
-    lastMoves.every((m, i) => m === resolveMoveName(getMoveName(meta.move_types![i])))
-  ) {
-    const msg = `move_types repeat your previous turn exactly (${lastMoves.join(', ')}). Vary your dialectical move.`;
-    warnings.push(msg);
-  }
+  if (!lastMoves || lastMoves.length === 0 || !p.meta.move_types || p.meta.move_types.length === 0) return;
+  const repeated = lastMoves.length === p.meta.move_types.length && lastMoves.every((move, index) => move === resolveMoveName(getMoveName(p.meta.move_types![index])));
+  if (repeated) sink.warnings.push(`move_types repeat your previous turn exactly (${lastMoves.join(', ')}). Vary your dialectical move.`);
+}
 
-  // Rule 9: claim specificity — warning after round 3, error after round 4
-  if (round >= 3) {
-    const claims = meta.my_claims ?? [];
-    const specific = claims.some(c =>
-      /\d|[A-Z][a-z]+\s[A-Z][a-z]+|[A-Z]{2,}|within|by\s\d{4}|percent|%|per year|Act\b|Treaty\b|Directive\b|Section\s/.test(c.claim),
-    );
-    const target = round >= 4 ? errors : warnings;
-    if (claims.length === 0) {
-      const msg = 'my_claims is empty — add at least one claim with a concrete number, percentage, named institution or person, or timeline (e.g. "94% of cases", "European Commission", "by 2028"). Use the source evidence facts if provided.';
-      target.push(msg);
-    } else if (!specific) {
-      const msg = 'my_claims are all abstract — each claim needs at least one of: a number/percentage, a named entity (institution, person, regulation), or a timeline/date. Use the source evidence provided in the prompt — cite the specific statistics and findings rather than paraphrasing vaguely.';
-      target.push(msg);
-    } else {
-      advancementSignals.push('specific_claim');
-    }
-  }
+function validateStageAClaims(p: ValidateTurnParams, sink: StageASink): void {
+  if (p.round < 3) return;
+  const claims = p.meta.my_claims ?? [];
+  const specific = claims.some(claim => /\d|[A-Z][a-z]+\s[A-Z][a-z]+|[A-Z]{2,}|within|by\s\d{4}|percent|%|per year|Act\b|Treaty\b|Directive\b|Section\s/.test(claim.claim));
+  const target = p.round >= 4 ? sink.errors : sink.warnings;
+  if (claims.length === 0) target.push('my_claims is empty — add at least one claim with a concrete number, percentage, named institution or person, or timeline (e.g. "94% of cases", "European Commission", "by 2028"). Use the source evidence facts if provided.');
+  else if (!specific) target.push('my_claims are all abstract — each claim needs at least one of: a number/percentage, a named entity (institution, person, regulation), or a timeline/date. Use the source evidence provided in the prompt — cite the specific statistics and findings rather than paraphrasing vaguely.');
+  else sink.advancementSignals.push('specific_claim');
+}
 
-  // Rule 10: hedge density — audience-aware, phase-aware warning
-  const hedgeDensity = computeHedgeDensity(statement);
-  const hedgeThreshold = getHedgeThreshold(phase, p.audience);
-  if (hedgeDensity > hedgeThreshold) {
-    const pct = (hedgeDensity * 100).toFixed(0);
-    const thresh = (hedgeThreshold * 100).toFixed(0);
-    const msg = `Hedge density ${pct}% exceeds ${thresh}% threshold — replace qualifiers (may, might, could, perhaps, potentially) with definitive assertions. Use specific actors, timelines, and numbers.`;
-    warnings.push(msg);
-    advancementSignals.push(`high_hedge_density:${pct}%`);
-  }
+function validateStageAHedges(p: ValidateTurnParams, sink: StageASink): void {
+  const density = computeHedgeDensity(p.statement);
+  const threshold = getHedgeThreshold(p.phase, p.audience);
+  if (density <= threshold) return;
+  const percent = (density * 100).toFixed(0);
+  sink.warnings.push(`Hedge density ${percent}% exceeds ${(threshold * 100).toFixed(0)}% threshold — replace qualifiers (may, might, could, perhaps, potentially) with definitive assertions. Use specific actors, timelines, and numbers.`);
+  sink.advancementSignals.push(`high_hedge_density:${percent}%`);
+}
 
-  // Rule 11: constructive move requirement — at least one support move after round 4
-  if (phase !== 'confrontation' && round >= 4 && meta.move_types && meta.move_types.length > 0) {
-    const resolved = meta.move_types.map(m => resolveMoveName(getMoveName(m)));
-    const hasConstructive = resolved.some(m => SUPPORT_MOVES.has(m));
-    if (!hasConstructive) {
-      const constructiveList = 'CONCEDE-AND-PIVOT, INTEGRATE, EXTEND, SPECIFY';
-      const msg = `No constructive move found — include at least one of: ${constructiveList}. Convergence requires engaging with opponents' strongest points, not just attacking.`;
-      if (phase === 'concluding' || round >= 6) {
-        errors.push(msg);
-      } else {
-        warnings.push(msg);
-      }
-      advancementSignals.push('no_constructive_move');
-    }
-  }
+function validateStageAConstructive(p: ValidateTurnParams, sink: StageASink): void {
+  if (p.phase === 'confrontation' || p.round < 4 || !p.meta.move_types || p.meta.move_types.length === 0) return;
+  const hasConstructive = p.meta.move_types.map(move => resolveMoveName(getMoveName(move))).some(move => SUPPORT_MOVES.has(move));
+  if (hasConstructive) return;
+  const message = `No constructive move found — include at least one of: CONCEDE-AND-PIVOT, INTEGRATE, EXTEND, SPECIFY. Convergence requires engaging with opponents' strongest points, not just attacking.`;
+  if (p.phase === 'concluding' || p.round >= 6) sink.errors.push(message);
+  else sink.warnings.push(message);
+  sink.advancementSignals.push('no_constructive_move');
+}
 
-  // Rule 12: statement duplication — detect verbatim repetition of large text blocks
-  if (statement.length >= 400) {
-    const half = Math.floor(statement.length / 2);
-    const first300 = statement.slice(0, 300).trim();
-    // Check if the same 300-char block appears again in the second half
-    const secondHalfIdx = statement.indexOf(first300, half - 150);
-    if (secondHalfIdx > 0 && secondHalfIdx >= half - 150) {
-      const msg = 'Statement contains verbatim repeated text — your response appears to duplicate itself. Write each paragraph once.';
-      errors.push(msg);
-      schemaIssues.push(msg);
-    }
-  }
+function validateStageADuplication(p: ValidateTurnParams, sink: StageASink): void {
+  if (p.statement.length < 400) return;
+  const half = Math.floor(p.statement.length / 2);
+  const first300 = p.statement.slice(0, 300).trim();
+  const secondHalfIdx = p.statement.indexOf(first300, half - 150);
+  if (secondHalfIdx > 0 && secondHalfIdx >= half - 150) addStageAIssue(sink, 'Statement contains verbatim repeated text — your response appears to duplicate itself. Write each paragraph once.', 'error', ['schema']);
+}
 
-  const schemaPass = schemaIssues.length === 0;
-  const groundingPass = groundingIssues.length === 0;
-  // advancement pass decided later composite with judge signal
-  const advancementPass = !advancementSignals.includes('no_new_refs');
+function runStageA(p: ValidateTurnParams): StageAResult {
+  const sink: StageASink = { errors: [], warnings: [], schemaIssues: [], groundingIssues: [], advancementSignals: [] };
 
+  normalizeStageAMoves(p, sink);
+  validateStageADisagreement(p, sink);
+
+  validateStageAKnownRefs(p, sink);
+  validateStageAPolicies(p, sink);
+  validateStageARelevance(p, sink);
+
+  validateStageAParagraphs(p, sink);
+  validateStageANovelty(p, sink);
+  validateStageAMoveRepetition(p, sink);
+
+  validateStageAClaims(p, sink);
+  validateStageAHedges(p, sink);
+  validateStageAConstructive(p, sink);
+
+  validateStageADuplication(p, sink);
   return {
-    errorIssues: errors,
-    warningIssues: warnings,
+    errorIssues: sink.errors,
+    warningIssues: sink.warnings,
     dimensions: {
-      schema:      { pass: schemaPass, issues: schemaIssues },
-      grounding:   { pass: groundingPass, issues: groundingIssues },
-      advancement: { pass: advancementPass, signals: advancementSignals },
-      clarifies:   { pass: false, signals: [] },
+      schema: { pass: sink.schemaIssues.length === 0, issues: sink.schemaIssues },
+      grounding: { pass: sink.groundingIssues.length === 0, issues: sink.groundingIssues },
+      advancement: { pass: !sink.advancementSignals.includes('no_new_refs'), signals: sink.advancementSignals },
+      clarifies: { pass: false, signals: [] },
     },
   };
 }
@@ -348,6 +301,51 @@ interface JudgeVerdict {
   recommend: 'pass' | 'retry' | 'accept_with_flag';
 }
 
+function parseTaxonomyHints(parsed: Record<string, unknown>): TaxonomyClarificationHint[] {
+  const hintsRaw = Array.isArray(parsed.clarifies_taxonomy) ? parsed.clarifies_taxonomy : [];
+  return hintsRaw
+    .map(hint => hint as Record<string, unknown>)
+    .filter(hint => typeof hint.action === 'string')
+    .map(hint => ({
+      action: hint.action as TaxonomyClarificationHint['action'],
+      node_id: typeof hint.node_id === 'string' ? hint.node_id : undefined,
+      node_ids: Array.isArray(hint.node_ids) ? hint.node_ids as string[] : undefined,
+      label: typeof hint.label === 'string' ? hint.label : undefined,
+      evidence_claim_id: typeof hint.evidence_claim_id === 'string' ? hint.evidence_claim_id : undefined,
+      rationale: typeof hint.rationale === 'string' ? hint.rationale : '',
+    }));
+}
+
+function parseJudgeResult(parsed: Record<string, unknown>): JudgeVerdict {
+  const rawRecommend = typeof parsed.recommend === 'string' ? parsed.recommend : 'pass';
+  const recommend = rawRecommend === 'retry' || rawRecommend === 'accept_with_flag' ? rawRecommend : 'pass';
+  return {
+    advances: parsed.advances !== false,
+    advancement_reason: typeof parsed.advancement_reason === 'string' ? parsed.advancement_reason : '',
+    clarifies_taxonomy: parseTaxonomyHints(parsed),
+    weaknesses: Array.isArray(parsed.weaknesses) ? (parsed.weaknesses as unknown[]).filter(weakness => typeof weakness === 'string').map(weakness => weakness as string) : [],
+    quality_score: typeof parsed.quality_score === 'number' ? Math.max(0, Math.min(1, parsed.quality_score)) : 0.5,
+    recommend,
+  };
+}
+
+function reconcileJudgeRecommendation(result: JudgeVerdict): void {
+  if (result.quality_score < 0.5 && result.recommend === 'pass') result.recommend = 'retry';
+  else if (result.quality_score < 0.7 && result.recommend === 'pass') result.recommend = 'accept_with_flag';
+}
+
+function calibrateJudgeVerdict(result: JudgeVerdict): JudgeVerdict {
+  const weaknessCount = result.weaknesses.length;
+  const caps = [0.90, 0.80, 0.65, 0.55];
+  const cap = weaknessCount >= caps.length ? 0.45 : caps[weaknessCount];
+  if (result.quality_score > cap) result.quality_score = cap;
+  const hasEvidenceGap = result.weaknesses.some(weakness => /lacks? evidence|no data|unsubstantiated|missing citation/i.test(weakness));
+  if (hasEvidenceGap) result.quality_score = Math.max(0.1, result.quality_score - 0.10);
+  if (result.advances && result.advancement_reason.length >= 120 && result.quality_score < 0.60) result.quality_score = 0.60;
+  reconcileJudgeRecommendation(result);
+  return result;
+}
+
 function parseJudgeVerdict(raw: string): JudgeVerdict {
   const fallback: JudgeVerdict = {
     advances: false,
@@ -358,76 +356,7 @@ function parseJudgeVerdict(raw: string): JudgeVerdict {
     recommend: 'accept_with_flag',
   };
   try {
-    const parsed = parseJsonRobust(raw) as Record<string, unknown>;
-    const rec = typeof parsed.recommend === 'string' ? parsed.recommend : 'pass';
-    const recommend: JudgeVerdict['recommend'] =
-      rec === 'retry' || rec === 'accept_with_flag' ? rec : 'pass';
-    const hintsRaw = Array.isArray(parsed.clarifies_taxonomy) ? parsed.clarifies_taxonomy : [];
-    const hints: TaxonomyClarificationHint[] = hintsRaw
-      .map(h => h as Record<string, unknown>)
-      .filter(h => typeof h.action === 'string')
-      .map(h => ({
-        action: h.action as TaxonomyClarificationHint['action'],
-        node_id: typeof h.node_id === 'string' ? h.node_id : undefined,
-        node_ids: Array.isArray(h.node_ids) ? (h.node_ids as string[]) : undefined,
-        label: typeof h.label === 'string' ? h.label : undefined,
-        evidence_claim_id: typeof h.evidence_claim_id === 'string' ? h.evidence_claim_id : undefined,
-        rationale: typeof h.rationale === 'string' ? h.rationale : '',
-      }));
-    const result: JudgeVerdict = {
-      advances: parsed.advances !== false,
-      advancement_reason: typeof parsed.advancement_reason === 'string' ? parsed.advancement_reason : '',
-      clarifies_taxonomy: hints,
-      weaknesses: Array.isArray(parsed.weaknesses)
-        ? (parsed.weaknesses as unknown[]).filter(w => typeof w === 'string').map(w => w as string)
-        : [],
-      quality_score: typeof parsed.quality_score === 'number'
-        ? Math.max(0, Math.min(1, parsed.quality_score))
-        : 0.5,
-      recommend,
-    };
-
-    // Enforce calibration rules deterministically — LLMs (especially flash-lite)
-    // systematically inflate quality_score regardless of the rubric in the prompt.
-    // The rubric says: 3 weaknesses → 0.40-0.55, but the model often returns 0.80+.
-    const wc = result.weaknesses.length;
-    const caps: [number, number][] = [[0, 0.90], [1, 0.80], [2, 0.65], [3, 0.55]];
-    const cap = wc >= caps.length ? 0.45 : caps[wc][1];
-    if (result.quality_score > cap) result.quality_score = cap;
-
-    // Evidence-gap penalty: if any weakness mentions missing evidence, subtract 0.10
-    const hasEvidenceGap = result.weaknesses.some(w =>
-      /lacks? evidence|no data|unsubstantiated|missing citation/i.test(w),
-    );
-    if (hasEvidenceGap) {
-      result.quality_score = Math.max(0.1, result.quality_score - 0.10);
-    }
-
-    // Advancement floor: when the judge writes that the turn meaningfully
-    // advances the debate (advances=true) AND backs it with a substantive
-    // qualitative reason (>120 chars suggests real description, not boilerplate),
-    // the quality_score should reflect that. A turn that does genuine
-    // dialectical work shouldn't be punished into the 0.40-0.55 "weak" band
-    // by weakness-count caps alone. Floors at 0.60 — comfortably in the
-    // "adequate" rubric tier, still penalizable below the "strong" tier.
-    const ADVANCEMENT_FLOOR = 0.60;
-    const SUBSTANTIVE_REASON_THRESHOLD = 120;
-    if (
-      result.advances &&
-      result.advancement_reason.length >= SUBSTANTIVE_REASON_THRESHOLD &&
-      result.quality_score < ADVANCEMENT_FLOOR
-    ) {
-      result.quality_score = ADVANCEMENT_FLOOR;
-    }
-
-    // Reconcile recommend with enforced quality_score
-    if (result.quality_score < 0.5 && result.recommend === 'pass') {
-      result.recommend = 'retry';
-    } else if (result.quality_score < 0.7 && result.recommend === 'pass') {
-      result.recommend = 'accept_with_flag';
-    }
-
-    return result;
+    return calibrateJudgeVerdict(parseJudgeResult(parseJsonRobust(raw) as Record<string, unknown>));
   } catch {
     return fallback;
   }
@@ -445,71 +374,54 @@ function classifyJudgeFailureReason(err: unknown): string {
 
 // ── Orchestrator ─────────────────────────────────────────
 
-export async function validateTurn(p: ValidateTurnParams): Promise<TurnValidation> {
-  if (!p.config.enabled) {
-    return zeroValidation('skipped', 1);
+function applyInterventionCompliance(p: ValidateTurnParams, stageA: StageAResult): void {
+  if (!p.pendingIntervention) return;
+  const compliance = checkInterventionCompliance(p.pendingIntervention.move, (p.meta as Record<string, unknown>) ?? {});
+  if (!compliance.compliant && compliance.repair_hint) {
+    stageA.errorIssues.push(compliance.repair_hint);
+    stageA.dimensions.schema.issues.push(compliance.repair_hint);
+    stageA.dimensions.schema.pass = false;
   }
+}
 
-  const stageA = runStageA(p);
-
-  // Intervention compliance check — if a moderator intervention preceded this turn,
-  // verify the debater included the required response field.
-  // Hard-compliance failures are schema errors (fail the schema dimension → process_reward ≤ 0.60).
-  if (p.pendingIntervention) {
-    const rawMeta = (p.meta as Record<string, unknown>) ?? {};
-    const compliance = checkInterventionCompliance(p.pendingIntervention.move, rawMeta);
-    if (!compliance.compliant && compliance.repair_hint) {
-      stageA.errorIssues.push(compliance.repair_hint);
-      // Route to schema dimension so the turn fails hard
-      stageA.dimensions.schema.issues.push(compliance.repair_hint);
-      stageA.dimensions.schema.pass = false;
-    }
-  }
-
-  const hasStageAError = stageA.errorIssues.length > 0;
-
-  // Sample rate check — treat out-of-sample as deterministic-only.
+function shouldRunJudge(p: ValidateTurnParams, hasStageAError: boolean): boolean {
   const phaseRate = (p.config.sampleRate as Record<string, number | undefined>)[p.phase] ?? 1;
-  const sampled = phaseRate >= 1 ? true : Math.random() < phaseRate;
+  const sampled = phaseRate >= 1 || Math.random() < phaseRate;
+  return !p.config.deterministicOnly && !hasStageAError && sampled;
+}
 
-  const shouldRunJudge =
-    !p.config.deterministicOnly &&
-    !hasStageAError &&
-    sampled;
+interface JudgeRunResult {
+  judge: JudgeVerdict | null;
+  judgeUsed: boolean;
+  judgeAttempted: boolean;
+  judgeModel?: string;
+}
 
-  let judge: JudgeVerdict | null = null;
-  let judgeUsed = false;
-  let judgeAttempted = false;
-  let judgeModel: string | undefined;
-  if (shouldRunJudge) {
-    judgeAttempted = true;
-    const judgePrompt = buildJudgePrompt(p);
-    const judgeLabel = `turn-validator judge (${p.speaker} r${p.round})`;
+async function runJudge(p: ValidateTurnParams, shouldRun: boolean): Promise<JudgeRunResult> {
+  if (!shouldRun) return { judge: null, judgeUsed: false, judgeAttempted: false };
+  const prompt = buildJudgePrompt(p);
+  const label = `turn-validator judge (${p.speaker} r${p.round})`;
+  try {
+    const judge = parseJudgeVerdict(await p.callJudge(prompt, label));
+    return { judge, judgeUsed: true, judgeAttempted: true, judgeModel: p.config.judgeModel };
+  } catch (primaryErr) {
+    if (!p.callJudgeFallback) {
+      getGlobalRecorder()?.record({ type: 'judge.skipped', component: 'turn-validator', level: 'warn', message: 'Judge abandoned — primary failed, no fallback', data: { reason: classifyJudgeFailureReason(primaryErr), model: p.config.judgeModel, speaker: p.speaker, round: p.round, phase: p.phase } });
+      return { judge: null, judgeUsed: false, judgeAttempted: true };
+    }
     try {
-      const raw = await p.callJudge(judgePrompt, judgeLabel);
-      judge = parseJudgeVerdict(raw);
-      judgeUsed = true;
-      judgeModel = p.config.judgeModel;
-    } catch (primaryErr) {
-      // Primary judge failed (e.g. missing Anthropic key) — try fallback model.
-      if (p.callJudgeFallback) {
-        try {
-          const raw = await p.callJudgeFallback(judgePrompt, `${judgeLabel} [fallback]`);
-          judge = parseJudgeVerdict(raw);
-          judgeUsed = true;
-          judgeModel = 'fallback';
-        } catch (fallbackErr) {
-          getGlobalRecorder()?.record({ type: 'judge.skipped', component: 'turn-validator', level: 'warn', message: 'Judge abandoned — primary and fallback both failed', data: { reason: classifyJudgeFailureReason(fallbackErr), model: p.config.judgeModel, speaker: p.speaker, round: p.round, phase: p.phase } });
-          judge = null;
-        }
-      } else {
-        getGlobalRecorder()?.record({ type: 'judge.skipped', component: 'turn-validator', level: 'warn', message: 'Judge abandoned — primary failed, no fallback', data: { reason: classifyJudgeFailureReason(primaryErr), model: p.config.judgeModel, speaker: p.speaker, round: p.round, phase: p.phase } });
-      }
+      const judge = parseJudgeVerdict(await p.callJudgeFallback(prompt, `${label} [fallback]`));
+      return { judge, judgeUsed: true, judgeAttempted: true, judgeModel: 'fallback' };
+    } catch (fallbackErr) {
+      getGlobalRecorder()?.record({ type: 'judge.skipped', component: 'turn-validator', level: 'warn', message: 'Judge abandoned — primary and fallback both failed', data: { reason: classifyJudgeFailureReason(fallbackErr), model: p.config.judgeModel, speaker: p.speaker, round: p.round, phase: p.phase } });
+      return { judge: null, judgeUsed: false, judgeAttempted: true };
     }
   }
+}
 
-  // Compose dimensions — if judge was attempted but fully failed, don't default to advances=true
-  const dims: TurnValidationDimensions = {
+function composeValidationDimensions(stageA: StageAResult, judgeRun: JudgeRunResult): TurnValidationDimensions {
+  const { judge, judgeAttempted } = judgeRun;
+  return {
     schema: stageA.dimensions.schema,
     grounding: stageA.dimensions.grounding,
     advancement: {
@@ -521,12 +433,113 @@ export async function validateTurn(p: ValidateTurnParams): Promise<TurnValidatio
       ],
     },
     clarifies: {
-      pass: true,  // Informational — signals show when taxonomy suggestions were made
-      signals: (judge?.clarifies_taxonomy ?? []).map(h =>
-        `${h.action}${h.node_id ? `:${h.node_id}` : ''}`,
-      ),
+      pass: true,
+      signals: (judge?.clarifies_taxonomy ?? []).map(hint => `${hint.action}${hint.node_id ? `:${hint.node_id}` : ''}`),
     },
   };
+}
+
+function computeStageAScore(dims: TurnValidationDimensions): number {
+  return 0.4 * (dims.schema.pass ? 1 : 0) + 0.3 * (dims.grounding.pass ? 1 : 0) +
+    0.2 * (dims.advancement.pass ? 1 : 0) + 0.1 * (dims.clarifies.pass ? 1 : 0);
+}
+
+function validationRetryTrigger(
+  hasStageAError: boolean,
+  judgeRetry: boolean,
+  judgeQualityLow: boolean,
+  scoreBelowThreshold: boolean,
+): TurnValidation['retry_trigger'] {
+  if (hasStageAError) return 'stageA_error';
+  if (judgeRetry) return 'judge_retry';
+  if (judgeQualityLow) return 'judge_quality_low';
+  return scoreBelowThreshold ? 'score_below_threshold' : 'none';
+}
+
+function needsValidationRetry(hasStageAError: boolean, judgeRetry: boolean, judgeQualityLow: boolean, scoreBelowThreshold: boolean): boolean {
+  return hasStageAError || judgeRetry || judgeQualityLow || scoreBelowThreshold;
+}
+
+function determineValidationOutcome(
+  p: ValidateTurnParams,
+  hasStageAError: boolean,
+  judge: JudgeVerdict | null,
+  processReward: number,
+) {
+  const judgeQualityLow = judge != null && judge.quality_score < 0.55;
+  const scoreBelowThreshold = processReward < p.config.scoreThreshold;
+  const judgeRetry = judge?.recommend === 'retry';
+  const needsRetry = needsValidationRetry(hasStageAError, judgeRetry, judgeQualityLow, scoreBelowThreshold);
+  let outcome: TurnValidation['outcome'] = 'pass';
+  if (needsRetry && p.config.maxRetries > 0) outcome = 'retry';
+  else if (needsRetry || judge?.recommend === 'accept_with_flag') outcome = 'accept_with_flag';
+  const retryTrigger = validationRetryTrigger(hasStageAError, judgeRetry, judgeQualityLow, scoreBelowThreshold);
+  return { outcome, retryTrigger };
+}
+
+interface ValidationResultContext {
+  p: ValidateTurnParams;
+  dims: TurnValidationDimensions;
+  judgeRun: JudgeRunResult;
+  repairHints: string[];
+  stageAScore: number;
+  processReward: number;
+  outcome: TurnValidation['outcome'];
+  retryTrigger: TurnValidation['retry_trigger'];
+}
+
+function recordValidationOutcome(context: ValidationResultContext): void {
+  const { p, judgeRun, processReward, stageAScore, outcome, retryTrigger } = context;
+  const { judge } = judgeRun;
+  getGlobalRecorder()?.record({
+    type: 'turn.validate.outcome', component: 'turn-pipeline', level: 'info',
+    message: `Validation outcome: ${outcome} (trigger=${retryTrigger}, score=${processReward.toFixed(3)}, threshold=${p.config.scoreThreshold})`,
+    data: {
+      outcome, retry_trigger: retryTrigger, process_reward: processReward,
+      stageA_score: stageAScore,
+      judge_quality_score: judge?.quality_score,
+      judge_recommend: judge?.recommend,
+      score_threshold: p.config.scoreThreshold,
+      max_retries: p.config.maxRetries,
+      hint_count: context.repairHints.length,
+    },
+  });
+}
+
+function buildValidationResult(context: ValidationResultContext): TurnValidation {
+  const { p, dims, judgeRun, repairHints, stageAScore, processReward, outcome, retryTrigger } = context;
+  const { judge, judgeUsed, judgeModel } = judgeRun;
+  return {
+    outcome,
+    process_reward: processReward,
+    dimensions: dims,
+    repairHints,
+    clarifies_taxonomy: judge?.clarifies_taxonomy ?? [],
+    judge_used: judgeUsed,
+    judge_model: judgeUsed ? judgeModel : undefined,
+    retry_trigger: retryTrigger,
+    stageA_score: stageAScore,
+    judge_quality_score: judge?.quality_score,
+    judge_recommend: judge?.recommend,
+    score_threshold: p.config.scoreThreshold,
+  };
+}
+
+export async function validateTurn(p: ValidateTurnParams): Promise<TurnValidation> {
+  if (!p.config.enabled) {
+    return zeroValidation('skipped', 1);
+  }
+
+  const stageA = runStageA(p);
+
+  applyInterventionCompliance(p, stageA);
+
+  const hasStageAError = stageA.errorIssues.length > 0;
+
+  const judgeRun = await runJudge(p, shouldRunJudge(p, hasStageAError));
+  const { judge } = judgeRun;
+
+  const dims = composeValidationDimensions(stageA, judgeRun);
 
   // Repair hints — errors first, then warnings, then judge weaknesses.
   const repairHints = [
@@ -540,11 +553,7 @@ export async function validateTurn(p: ValidateTurnParams): Promise<TurnValidatio
   // so deterministic-pass turns get 0.78, not a perfect 1.0.
   // The 40/60 split lets the calibration-enforced judge score actually differentiate
   // turns rather than being dominated by binary Stage A pass/fail.
-  const stageAScore =
-    0.4 * (dims.schema.pass ? 1 : 0) +
-    0.3 * (dims.grounding.pass ? 1 : 0) +
-    0.2 * (dims.advancement.pass ? 1 : 0) +
-    0.1 * (dims.clarifies.pass ? 1 : 0);
+  const stageAScore = computeStageAScore(dims);
   const judgeQuality = judge?.quality_score ?? 0.7;
   const process_reward = 0.4 * stageAScore + 0.6 * judgeQuality;
 
@@ -553,68 +562,13 @@ export async function validateTurn(p: ValidateTurnParams): Promise<TurnValidatio
   // 2. Judge explicitly recommends retry
   // 3. Judge quality_score below threshold (substantive weaknesses warrant retry)
   // 4. Orchestration score below scoreThreshold (composite quality gate)
-  const retryBudget = p.config.maxRetries;
-  const JUDGE_RETRY_THRESHOLD = 0.55; // quality_score below this triggers retry
-  const judgeQualityLow = judge != null && judge.quality_score < JUDGE_RETRY_THRESHOLD;
-  const scoreBelowThreshold = process_reward < p.config.scoreThreshold;
-  let outcome: TurnValidation['outcome'];
-  if (hasStageAError && retryBudget > 0) {
-    outcome = 'retry';
-  } else if (judge && judge.recommend === 'retry' && retryBudget > 0) {
-    outcome = 'retry';
-  } else if (judgeQualityLow && retryBudget > 0) {
-    outcome = 'retry';
-  } else if (scoreBelowThreshold && retryBudget > 0) {
-    outcome = 'retry';
-  } else if (judge && judge.recommend === 'retry' && retryBudget === 0) {
-    outcome = 'accept_with_flag';
-  } else if (judgeQualityLow && retryBudget === 0) {
-    outcome = 'accept_with_flag';
-  } else if (scoreBelowThreshold && retryBudget === 0) {
-    outcome = 'accept_with_flag';
-  } else if (judge && judge.recommend === 'accept_with_flag') {
-    outcome = 'accept_with_flag';
-  } else if (hasStageAError && retryBudget === 0) {
-    outcome = 'accept_with_flag';
-  } else {
-    outcome = 'pass';
-  }
+  const { outcome, retryTrigger: retry_trigger } = determineValidationOutcome(p, hasStageAError, judge, process_reward);
 
-  const retry_trigger: TurnValidation['retry_trigger'] =
-    hasStageAError ? 'stageA_error'
-    : (judge && judge.recommend === 'retry') ? 'judge_retry'
-    : judgeQualityLow ? 'judge_quality_low'
-    : scoreBelowThreshold ? 'score_below_threshold'
-    : 'none';
-
-  getGlobalRecorder()?.record({
-    type: 'turn.validate.outcome', component: 'turn-pipeline', level: 'info',
-    message: `Validation outcome: ${outcome} (trigger=${retry_trigger}, score=${process_reward.toFixed(3)}, threshold=${p.config.scoreThreshold})`,
-    data: {
-      outcome, retry_trigger, process_reward,
-      stageA_score: stageAScore,
-      judge_quality_score: judge?.quality_score,
-      judge_recommend: judge?.recommend,
-      score_threshold: p.config.scoreThreshold,
-      max_retries: p.config.maxRetries,
-      hint_count: repairHints.length,
-    },
-  });
-
-  return {
-    outcome,
-    process_reward,
-    dimensions: dims,
-    repairHints,
-    clarifies_taxonomy: judge?.clarifies_taxonomy ?? [],
-    judge_used: judgeUsed,
-    judge_model: judgeUsed ? judgeModel : undefined,
-    retry_trigger,
-    stageA_score: stageAScore,
-    judge_quality_score: judge?.quality_score,
-    judge_recommend: judge?.recommend,
-    score_threshold: p.config.scoreThreshold,
+  const context: ValidationResultContext = {
+    p, dims, judgeRun, repairHints, stageAScore, processReward: process_reward, outcome, retryTrigger: retry_trigger,
   };
+  recordValidationOutcome(context);
+  return buildValidationResult(context);
 }
 
 function zeroValidation(outcome: TurnValidation['outcome'], process_reward: number): TurnValidation {

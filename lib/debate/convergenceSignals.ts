@@ -26,6 +26,192 @@ export const ARCO_DRIFT_THRESHOLD = 0.5;
  *  no clause of the resolution — i.e., a candidate for redirect. */
 export const CLAUSE_ENGAGEMENT_FLOOR = 0.45;
 
+function computeMovePolarity(moveNames: string[]) {
+  let confrontational = 0;
+  let collaborative = 0;
+  for (const move of moveNames) {
+    const normalized = move.toUpperCase().replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim();
+    const hyphenated = normalized.replace(/ /g, '-');
+    if (ATTACK_MOVES.has(normalized) || ATTACK_MOVES.has(hyphenated)) confrontational++;
+    if (SUPPORT_MOVES.has(normalized) || SUPPORT_MOVES.has(hyphenated)) collaborative++;
+  }
+  const total = confrontational + collaborative;
+  return { confrontational, collaborative, ratio: total > 0 ? collaborative / total : 0 };
+}
+
+function computeEngagement(entryId: string, nodes: ArgumentNetworkNode[], edges: ArgumentNetworkEdge[]) {
+  const turnNodes = nodes.filter(node => node.source_entry_id === entryId);
+  const turnNodeIds = new Set(turnNodes.map(node => node.id));
+  let targeted = 0;
+  let standalone = 0;
+  for (const node of turnNodes) {
+    const hasEdge = edges.some(edge =>
+      (edge.source === node.id && !turnNodeIds.has(edge.target)) ||
+      (edge.target === node.id && !turnNodeIds.has(edge.source)),
+    );
+    if (hasEdge) targeted++;
+    else standalone++;
+  }
+  return { turnNodes, turnNodeIds, targeted, standalone, ratio: targeted + standalone > 0 ? targeted / (targeted + standalone) : 0 };
+}
+
+function computeSelfOverlap(entry: TranscriptEntry | undefined, priorEntries: TranscriptEntry[]) {
+  let avgSelfOverlap = 0;
+  let maxSelfOverlap = 0;
+  if (entry && priorEntries.length > 0) {
+    for (const previous of priorEntries) {
+      const overlap = wordOverlap(entry.content, previous.content);
+      avgSelfOverlap += overlap;
+      if (overlap > maxSelfOverlap) maxSelfOverlap = overlap;
+    }
+    avgSelfOverlap /= priorEntries.length;
+  }
+  return { avgSelfOverlap, maxSelfOverlap };
+}
+
+function computeSemanticRecycling(entryId: string, priorEntries: TranscriptEntry[], turnEmbeddings?: Map<string, number[]>) {
+  if (!turnEmbeddings) return { semanticMaxSimilarity: undefined, semanticallyRecycled: undefined };
+  const currentEmbed = turnEmbeddings.get(entryId);
+  if (!currentEmbed) return { semanticMaxSimilarity: undefined, semanticallyRecycled: undefined };
+  let maxSimilarity = 0;
+  for (const previous of priorEntries) {
+    const previousEmbed = turnEmbeddings.get(previous.id);
+    if (previousEmbed) maxSimilarity = Math.max(maxSimilarity, cosineSimilarity(currentEmbed, previousEmbed));
+  }
+  return {
+    semanticMaxSimilarity: maxSimilarity > 0 ? maxSimilarity : undefined,
+    semanticallyRecycled: maxSimilarity > 0 ? maxSimilarity >= SEMANTIC_RECYCLING_THRESHOLD : undefined,
+  };
+}
+
+function resolveArgumentStrengths(nodes: ArgumentNetworkNode[], edges: ArgumentNetworkEdge[], precomputed?: Map<string, number>): Map<string, number> {
+  if (precomputed) return precomputed;
+  const qbafNodes: QbafNode[] = nodes.map(node => ({ id: node.id, base_strength: node.base_strength ?? 0.5 }));
+  const qbafEdges: QbafEdge[] = edges
+    .filter(edge => edge.type === 'supports' || edge.type === 'attacks')
+    .map(edge => ({ source: edge.source, target: edge.target, type: edge.type as 'attacks' | 'supports', weight: edge.weight ?? 0.5, attack_type: edge.attack_type }));
+  return computeQbafStrengths(qbafNodes, qbafEdges).strengths;
+}
+
+function findStrongestOpposition(
+  speaker: SpeakerId,
+  nodes: ArgumentNetworkNode[],
+  edges: ArgumentNetworkEdge[],
+  strengths: Map<string, number>,
+) {
+  const speakerNodeIds = new Set(nodes.filter(node => node.speaker === speaker).map(node => node.id));
+  const attacksOnSpeaker = edges.filter(edge => edge.type === 'attacks' && speakerNodeIds.has(edge.target));
+  let strongestOpposing: ConvergenceSignals['dominant_counterargument'] = null;
+  for (const attack of attacksOnSpeaker) {
+    const strength = strengths.get(attack.source) ?? 0.5;
+    const attackerNode = nodes.find(node => node.id === attack.source);
+    if (!strongestOpposing || strength > strongestOpposing.strength) {
+      strongestOpposing = {
+        node_id: attack.source,
+        strength,
+        attacker: (attackerNode?.speaker as string) ?? 'unknown',
+        bdi_category: attackerNode?.bdi_category,
+      };
+    }
+  }
+  return { strongestOpposing, attacksOnSpeaker };
+}
+
+function computeConcessionOpportunity(moveNames: string[], attacks: ArgumentNetworkEdge[], strengths: Map<string, number>) {
+  const strongAttacksFaced = attacks.filter(edge => (strengths.get(edge.source) ?? 0.5) >= 0.6).length;
+  const concessionUsed = moveNames.some(move => {
+    const normalized = move.toUpperCase().replace(/[_]/g, '-').trim();
+    return SUPPORT_MOVES.has(normalized) || SUPPORT_MOVES.has(normalized.replace(/-/g, ' '));
+  });
+  const outcome: ConvergenceSignals['concession_opportunity']['outcome'] = strongAttacksFaced === 0 ? 'none' : concessionUsed ? 'taken' : 'missed';
+  return { strong_attacks_faced: strongAttacksFaced, concession_used: concessionUsed, outcome };
+}
+
+function computePositionDrift(entry: TranscriptEntry | undefined, speaker: SpeakerId, transcript: TranscriptEntry[], existingSignals: ConvergenceSignals[]) {
+  const openingEntry = transcript.find(candidate => candidate.speaker === speaker && candidate.type === 'opening');
+  const overlapWithOpening = openingEntry && entry ? wordOverlap(entry.content, openingEntry.content) : 0;
+  const priorDelta = existingSignals.filter(signal => signal.speaker === speaker).slice(-1)[0]?.position_drift;
+  return { overlap_with_opening: overlapWithOpening, drift: priorDelta ? Math.abs(overlapWithOpening - priorDelta.overlap_with_opening) : 0 };
+}
+
+function computeCruxSignals(
+  cruxTracker: TrackedCrux[] | undefined,
+  turnNodes: ArgumentNetworkNode[],
+  turnNodeIds: Set<string>,
+  edges: ArgumentNetworkEdge[],
+  round: number,
+  existingSignals: ConvergenceSignals[],
+  speaker: SpeakerId,
+  collaborative: number,
+) {
+  let usedThisTurn = false;
+  if (cruxTracker && cruxTracker.length > 0) {
+    const currentTurn = turnNodes.length > 0 ? turnNodes[0].turn_number : round;
+    const cruxIds = new Set(cruxTracker.map(crux => crux.id));
+    usedThisTurn = cruxTracker.some(crux =>
+      crux.attacking_claim_ids.some(id => turnNodeIds.has(id)) || crux.history.some(history => history.turn === currentTurn),
+    ) || edges.some(edge =>
+      (turnNodeIds.has(edge.source) && cruxIds.has(edge.target)) || (turnNodeIds.has(edge.target) && cruxIds.has(edge.source)),
+    );
+  }
+  const priorSignals = existingSignals.filter(signal => signal.speaker === speaker);
+  const cumulativeCount = priorSignals.reduce((count, signal) => count + (signal.crux_engagement_rate.used_this_turn ? 1 : 0), 0) + (usedThisTurn ? 1 : 0);
+  const priorFollowThrough = priorSignals.length > 0 ? priorSignals[priorSignals.length - 1].crux_engagement_rate.cumulative_follow_through : 0;
+  return {
+    used_this_turn: usedThisTurn,
+    cumulative_count: cumulativeCount,
+    cumulative_follow_through: priorFollowThrough + (usedThisTurn && collaborative > 0 ? 1 : 0),
+  };
+}
+
+function samePhaseArcoValues(currentPhase: string | undefined, existingSignals: ConvergenceSignals[], transcript: TranscriptEntry[]): number[] {
+  const values: number[] = [];
+  for (const signal of existingSignals) {
+    if (!signal.arco) continue;
+    const signalEntry = transcript.find(entry => entry.id === signal.entry_id);
+    const signalMeta = signalEntry?.metadata as Record<string, unknown> | undefined;
+    const signalPhase = (signalMeta?.debate_phase as string) ?? (signalMeta?.phase as string);
+    if (signalPhase === currentPhase || (!currentPhase && !signalPhase)) values.push(signal.arco.turn_similarity);
+  }
+  return values;
+}
+
+function computeArco(
+  entryId: string,
+  meta: Record<string, unknown> | undefined,
+  existingSignals: ConvergenceSignals[],
+  transcript: TranscriptEntry[],
+  topicEmbedding?: number[],
+  turnEmbeddings?: Map<string, number[]>,
+): ConvergenceSignals['arco'] {
+  if (!topicEmbedding || !turnEmbeddings) return undefined;
+  const currentEmbed = turnEmbeddings.get(entryId);
+  if (!currentEmbed) return undefined;
+  const turnSimilarity = cosineSimilarity(currentEmbed, topicEmbedding);
+  const currentPhase = (meta?.debate_phase as string) ?? (meta?.phase as string);
+  const samePhaseArcos = samePhaseArcoValues(currentPhase, existingSignals, transcript);
+  samePhaseArcos.push(turnSimilarity);
+  const phaseMean = samePhaseArcos.reduce((sum, value) => sum + value, 0) / samePhaseArcos.length;
+  return { turn_similarity: turnSimilarity, phase_mean: phaseMean, drift_warning: phaseMean < ARCO_DRIFT_THRESHOLD };
+}
+
+function computeClauseCoverage(entryId: string, clauseEmbeddings?: number[][], turnEmbeddings?: Map<string, number[]>): ConvergenceSignals['clause_coverage'] {
+  if (!clauseEmbeddings || clauseEmbeddings.length === 0 || !turnEmbeddings) return undefined;
+  const currentEmbed = turnEmbeddings.get(entryId);
+  if (!currentEmbed) return undefined;
+  let bestId: number | null = null;
+  let bestSimilarity = -Infinity;
+  for (let index = 0; index < clauseEmbeddings.length; index++) {
+    const similarity = cosineSimilarity(currentEmbed, clauseEmbeddings[index]);
+    if (similarity > bestSimilarity) {
+      bestSimilarity = similarity;
+      bestId = index;
+    }
+  }
+  const noClauseEngaged = bestSimilarity < CLAUSE_ENGAGEMENT_FLOOR;
+  return { best_clause_id: noClauseEngaged ? null : bestId, best_similarity: bestSimilarity, no_clause_engaged: noClauseEngaged };
+}
+
 export function computeConvergenceSignals(
   entryId: string,
   speaker: SpeakerId,
@@ -47,117 +233,21 @@ export function computeConvergenceSignals(
 
   const round = entryIdx + 1;
 
-  // 1. Move disposition — uses canonical ATTACK_MOVES / SUPPORT_MOVES from helpers.ts
-  let confrontational = 0;
-  let collaborative = 0;
-  for (const m of moveNames) {
-    const normalized = m.toUpperCase().replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim();
-    const hyphenated = normalized.replace(/ /g, '-');
-    if (ATTACK_MOVES.has(normalized) || ATTACK_MOVES.has(hyphenated)) confrontational++;
-    if (SUPPORT_MOVES.has(normalized) || SUPPORT_MOVES.has(hyphenated)) collaborative++;
-  }
-  const total = confrontational + collaborative;
-  const moveRatio = total > 0 ? collaborative / total : 0;
-
-  // 2. Engagement depth — targeted (edges from this turn's nodes to others) vs standalone
-  const turnNodes = nodes.filter(n => n.source_entry_id === entryId);
-  const turnNodeIds = new Set(turnNodes.map(n => n.id));
-  let targeted = 0;
-  let standalone = 0;
-  for (const n of turnNodes) {
-    const hasEdge = edges.some(e =>
-      (e.source === n.id && !turnNodeIds.has(e.target)) ||
-      (e.target === n.id && !turnNodeIds.has(e.source)),
-    );
-    if (hasEdge) targeted++;
-    else standalone++;
-  }
-  const engagementRatio = (targeted + standalone) > 0 ? targeted / (targeted + standalone) : 0;
+  const { confrontational, collaborative, ratio: moveRatio } = computeMovePolarity(moveNames);
+  const { turnNodes, turnNodeIds, targeted, standalone, ratio: engagementRatio } = computeEngagement(entryId, nodes, edges);
 
   // 3. Recycling rate — word overlap of this turn's content vs previous turns by same speaker
   const RECYCLING_LOOKBACK = 10;
   const allPriorSpeaker = transcript.slice(0, entryIdx).filter(e => e.speaker === speaker);
   const priorSpeakerEntries = allPriorSpeaker.slice(-RECYCLING_LOOKBACK);
-  let avgSelfOverlap = 0;
-  let maxSelfOverlap = 0;
-  if (priorSpeakerEntries.length > 0 && entry) {
-    let sumOverlap = 0;
-    for (const prev of priorSpeakerEntries) {
-      const o = wordOverlap(entry.content, prev.content);
-      sumOverlap += o;
-      if (o > maxSelfOverlap) maxSelfOverlap = o;
-    }
-    avgSelfOverlap = sumOverlap / priorSpeakerEntries.length;
-  }
+  const { avgSelfOverlap, maxSelfOverlap } = computeSelfOverlap(entry, priorSpeakerEntries);
+  const { semanticMaxSimilarity, semanticallyRecycled } = computeSemanticRecycling(entryId, priorSpeakerEntries, entry ? turnEmbeddings : undefined);
 
-  // 3b. Semantic recycling — embedding-based similarity between same-speaker turns
-  let semanticMaxSimilarity: number | undefined;
-  let semanticallyRecycled: boolean | undefined;
-  if (turnEmbeddings && entry) {
-    const currentEmbed = turnEmbeddings.get(entryId);
-    if (currentEmbed) {
-      let maxSim = 0;
-      for (const prev of priorSpeakerEntries) {
-        const prevEmbed = turnEmbeddings.get(prev.id);
-        if (prevEmbed) {
-          const sim = cosineSimilarity(currentEmbed, prevEmbed);
-          if (sim > maxSim) maxSim = sim;
-        }
-      }
-      if (maxSim > 0) {
-        semanticMaxSimilarity = maxSim;
-        semanticallyRecycled = maxSim >= SEMANTIC_RECYCLING_THRESHOLD;
-      }
-    }
-  }
+  const strengths = resolveArgumentStrengths(nodes, edges, precomputedStrengths);
+  const { strongestOpposing, attacksOnSpeaker } = findStrongestOpposition(speaker, nodes, edges, strengths);
+  const concessionOpportunity = computeConcessionOpportunity(moveNames, attacksOnSpeaker, strengths);
 
-  // 4. Strongest opposing argument — find the strongest attack against this speaker's nodes
-  const speakerNodeIds = new Set(nodes.filter(n => n.speaker === speaker).map(n => n.id));
-  let strengths: Map<string, number>;
-  if (precomputedStrengths) {
-    strengths = precomputedStrengths;
-  } else {
-    const qbafNodes: QbafNode[] = nodes.map(n => ({ id: n.id, base_strength: n.base_strength ?? 0.5 }));
-    const qbafEdges: QbafEdge[] = edges
-      .filter(e => e.type === 'supports' || e.type === 'attacks')
-      .map(e => ({
-        source: e.source, target: e.target,
-        type: e.type as 'attacks' | 'supports',
-        weight: e.weight ?? 0.5,
-        attack_type: e.attack_type,
-      }));
-    strengths = computeQbafStrengths(qbafNodes, qbafEdges).strengths;
-  }
-
-  let strongestOpposing: ConvergenceSignals['dominant_counterargument'] = null;
-  const attacksOnSpeaker = edges.filter(e => e.type === 'attacks' && speakerNodeIds.has(e.target));
-  for (const atk of attacksOnSpeaker) {
-    const s = strengths.get(atk.source) ?? 0.5;
-    const attackerNode = nodes.find(n => n.id === atk.source);
-    if (!strongestOpposing || s > strongestOpposing.strength) {
-      strongestOpposing = {
-        node_id: atk.source,
-        strength: s,
-        attacker: (attackerNode?.speaker as string) ?? 'unknown',
-        bdi_category: attackerNode?.bdi_category,
-      };
-    }
-  }
-
-  // 5. Concession opportunity — did speaker face strong attacks and use a concession move?
-  const strongAttacksFaced = attacksOnSpeaker.filter(e => (strengths.get(e.source) ?? 0.5) >= 0.6).length;
-  const concessionUsed = moveNames.some(m => {
-    const normalized = m.toUpperCase().replace(/[_]/g, '-').trim();
-    return SUPPORT_MOVES.has(normalized) || SUPPORT_MOVES.has(normalized.replace(/-/g, ' '));
-  });
-  const concessionOutcome: ConvergenceSignals['concession_opportunity']['outcome'] =
-    strongAttacksFaced === 0 ? 'none' : concessionUsed ? 'taken' : 'missed';
-
-  // 6. Position delta — word overlap between this turn and speaker's opening statement
-  const openingEntry = transcript.find(e => e.speaker === speaker && e.type === 'opening');
-  const overlapWithOpening = (openingEntry && entry) ? wordOverlap(entry.content, openingEntry.content) : 0;
-  const priorDelta = existingSignals.filter(s => s.speaker === speaker).slice(-1)[0]?.position_drift;
-  const drift = priorDelta ? Math.abs(overlapWithOpening - priorDelta.overlap_with_opening) : 0;
+  const positionDrift = computePositionDrift(entry, speaker, transcript, existingSignals);
 
   // 7. Crux rate — structural detection: did this turn's AN nodes engage any tracked crux?
   // A crux is "engaged this turn" if:
@@ -166,80 +256,10 @@ export function computeConvergenceSignals(
   //   (c) any edge connects a turn node to a crux node (covers new attackers
   //       added after crux identification — attacking_claim_ids is frozen at
   //       identification time and misses later engagement).
-  let cruxUsedThisTurn = false;
-  if (cruxTracker && cruxTracker.length > 0) {
-    const currentTurn = turnNodes.length > 0 ? turnNodes[0].turn_number : round;
-    const cruxIds = new Set(cruxTracker.map(c => c.id));
-    cruxUsedThisTurn = cruxTracker.some(crux =>
-      crux.attacking_claim_ids.some(cid => turnNodeIds.has(cid)) ||
-      crux.history.some(h => h.turn === currentTurn),
-    ) || edges.some(e =>
-      (turnNodeIds.has(e.source) && cruxIds.has(e.target)) ||
-      (turnNodeIds.has(e.target) && cruxIds.has(e.source)),
-    );
-  }
-  const priorCruxSignals = existingSignals.filter(s => s.speaker === speaker);
-  const cumulativeCruxCount = priorCruxSignals.reduce((c, s) => c + (s.crux_engagement_rate.used_this_turn ? 1 : 0), 0) + (cruxUsedThisTurn ? 1 : 0);
-  const priorFollowThrough = priorCruxSignals.length > 0
-    ? priorCruxSignals[priorCruxSignals.length - 1].crux_engagement_rate.cumulative_follow_through
-    : 0;
-  const followedThroughThisTurn = cruxUsedThisTurn && collaborative > 0 ? 1 : 0;
-  const cumulativeFollowThrough = priorFollowThrough + followedThroughThisTurn;
+  const cruxEngagement = computeCruxSignals(cruxTracker, turnNodes, turnNodeIds, edges, round, existingSignals, speaker, collaborative);
 
-  // 8. ArCo (Argument Coherence) — semantic relevance to debate topic
-  let arco: ConvergenceSignals['arco'];
-  if (topicEmbedding && turnEmbeddings) {
-    const currentEmbed = turnEmbeddings.get(entryId);
-    if (currentEmbed) {
-      const turnSimilarity = cosineSimilarity(currentEmbed, topicEmbedding);
-
-      // Phase mean: find the current phase from the most recent transcript metadata
-      const currentPhase = (meta?.debate_phase as string) ?? (meta?.phase as string);
-      // Collect ArCo values from same-phase signals (all speakers)
-      const samePhaseArcos: number[] = [];
-      for (const sig of existingSignals) {
-        if (sig.arco) {
-          const sigEntry = transcript.find(e => e.id === sig.entry_id);
-          const sigMeta = sigEntry?.metadata as Record<string, unknown> | undefined;
-          const sigPhase = (sigMeta?.debate_phase as string) ?? (sigMeta?.phase as string);
-          if (sigPhase === currentPhase || (!currentPhase && !sigPhase)) {
-            samePhaseArcos.push(sig.arco.turn_similarity);
-          }
-        }
-      }
-      samePhaseArcos.push(turnSimilarity);
-      const phaseMean = samePhaseArcos.reduce((a, b) => a + b, 0) / samePhaseArcos.length;
-
-      arco = {
-        turn_similarity: turnSimilarity,
-        phase_mean: phaseMean,
-        drift_warning: phaseMean < ARCO_DRIFT_THRESHOLD,
-      };
-    }
-  }
-
-  // 9. Clause coverage — which decomposed clause this turn most closely engages.
-  let clauseCoverage: ConvergenceSignals['clause_coverage'];
-  if (clauseEmbeddings && clauseEmbeddings.length > 0 && turnEmbeddings) {
-    const currentEmbed = turnEmbeddings.get(entryId);
-    if (currentEmbed) {
-      let bestId: number | null = null;
-      let bestSim = -Infinity;
-      for (let i = 0; i < clauseEmbeddings.length; i++) {
-        const sim = cosineSimilarity(currentEmbed, clauseEmbeddings[i]);
-        if (sim > bestSim) {
-          bestSim = sim;
-          bestId = i;
-        }
-      }
-      const noClauseEngaged = bestSim < CLAUSE_ENGAGEMENT_FLOOR;
-      clauseCoverage = {
-        best_clause_id: noClauseEngaged ? null : bestId,
-        best_similarity: bestSim,
-        no_clause_engaged: noClauseEngaged,
-      };
-    }
-  }
+  const arco = computeArco(entryId, meta, existingSignals, transcript, topicEmbedding, turnEmbeddings);
+  const clauseCoverage = computeClauseCoverage(entryId, clauseEmbeddings, turnEmbeddings);
 
   return {
     entry_id: entryId,
@@ -249,9 +269,9 @@ export function computeConvergenceSignals(
     dialectical_engagement: { targeted, standalone, ratio: engagementRatio },
     argument_redundancy: { avg_self_overlap: avgSelfOverlap, max_self_overlap: maxSelfOverlap, semantic_max_similarity: semanticMaxSimilarity, semantically_recycled: semanticallyRecycled },
     dominant_counterargument: strongestOpposing,
-    concession_opportunity: { strong_attacks_faced: strongAttacksFaced, concession_used: concessionUsed, outcome: concessionOutcome },
-    position_drift: { overlap_with_opening: overlapWithOpening, drift },
-    crux_engagement_rate: { used_this_turn: cruxUsedThisTurn, cumulative_count: cumulativeCruxCount, cumulative_follow_through: cumulativeFollowThrough },
+    concession_opportunity: concessionOpportunity,
+    position_drift: positionDrift,
+    crux_engagement_rate: cruxEngagement,
     arco,
     clause_coverage: clauseCoverage,
   };
@@ -270,6 +290,13 @@ export const CONCESSION_CONVERGENCE_BOOST = 0.15;
  * Returns IDs of issues that were boosted.
  */
 export const CRUX_CONCESSION_BOOST_MULTIPLIER = 1.5;
+
+function updateIssueConvergence(issue: ConvergenceTracker['issues'][number], boost: number, turnNumber: number): void {
+  issue.convergence = Math.min(1, (issue.convergence ?? 0) + boost);
+  const lastHistory = issue.history[issue.history.length - 1];
+  if (lastHistory && lastHistory.turn === turnNumber) lastHistory.value = issue.convergence;
+  else issue.history.push({ turn: turnNumber, value: issue.convergence });
+}
 
 export function boostConvergenceOnConcession(
   tracker: ConvergenceTracker,
@@ -306,13 +333,7 @@ export function boostConvergenceOnConcession(
     const boost = isCruxLinked
       ? CONCESSION_CONVERGENCE_BOOST * CRUX_CONCESSION_BOOST_MULTIPLIER
       : CONCESSION_CONVERGENCE_BOOST;
-    issue.convergence = Math.min(1, (issue.convergence ?? 0) + boost);
-    const lastHistory = issue.history[issue.history.length - 1];
-    if (lastHistory && lastHistory.turn === turnNumber) {
-      lastHistory.value = issue.convergence;
-    } else {
-      issue.history.push({ turn: turnNumber, value: issue.convergence });
-    }
+    updateIssueConvergence(issue, boost, turnNumber);
     boostedIssueIds.push(issue.id);
   }
 
@@ -331,17 +352,11 @@ export const CONVERGES_WITH_BOOST = 0.10;
  *
  * Returns IDs of issues that were boosted.
  */
-export function boostConvergenceFromTaxonomyEdges(
-  tracker: ConvergenceTracker,
+function buildConvergentPairs(
   taxonomyEdges: readonly { source: string; target: string; type: string; status?: string }[],
   argumentNodes: readonly ArgumentNetworkNode[],
-  turnNumber: number,
-): string[] {
-  const convergesEdges = taxonomyEdges.filter(
-    e => e.type === 'CONVERGES_WITH' && e.status !== 'rejected',
-  );
-  if (convergesEdges.length === 0) return [];
-
+) {
+  const convergesEdges = taxonomyEdges.filter(edge => edge.type === 'CONVERGES_WITH' && edge.status !== 'rejected');
   const taxToAN = new Map<string, Set<string>>();
   for (const node of argumentNodes) {
     if (!node.taxonomy_refs) continue;
@@ -350,15 +365,22 @@ export function boostConvergenceFromTaxonomyEdges(
       taxToAN.get(ref)!.add(node.id);
     }
   }
-
-  const convergentPairs: { sourceANIds: Set<string>; targetANIds: Set<string> }[] = [];
+  const pairs: { sourceANIds: Set<string>; targetANIds: Set<string> }[] = [];
   for (const edge of convergesEdges) {
     const sourceANIds = taxToAN.get(edge.source);
     const targetANIds = taxToAN.get(edge.target);
-    if (sourceANIds && targetANIds) {
-      convergentPairs.push({ sourceANIds, targetANIds });
-    }
+    if (sourceANIds && targetANIds) pairs.push({ sourceANIds, targetANIds });
   }
+  return pairs;
+}
+
+export function boostConvergenceFromTaxonomyEdges(
+  tracker: ConvergenceTracker,
+  taxonomyEdges: readonly { source: string; target: string; type: string; status?: string }[],
+  argumentNodes: readonly ArgumentNetworkNode[],
+  turnNumber: number,
+): string[] {
+  const convergentPairs = buildConvergentPairs(taxonomyEdges, argumentNodes);
   if (convergentPairs.length === 0) return [];
 
   const boostedIssueIds: string[] = [];
@@ -370,13 +392,7 @@ export function boostConvergenceFromTaxonomyEdges(
     );
     if (!engaged) continue;
 
-    issue.convergence = Math.min(1, (issue.convergence ?? 0) + CONVERGES_WITH_BOOST);
-    const lastHistory = issue.history[issue.history.length - 1];
-    if (lastHistory && lastHistory.turn === turnNumber) {
-      lastHistory.value = issue.convergence;
-    } else {
-      issue.history.push({ turn: turnNumber, value: issue.convergence });
-    }
+    updateIssueConvergence(issue, CONVERGES_WITH_BOOST, turnNumber);
     boostedIssueIds.push(issue.id);
   }
 
@@ -422,6 +438,35 @@ export interface ProcessRewardInput {
  *  - grounding:     taxonomy ref density, boosted by validation grounding pass
  *  - move_quality:  move diversity + phase-appropriate disposition
  */
+function computeConsistency(sig: ConvergenceSignals): number {
+  const outcome = sig.concession_opportunity?.outcome ?? 'none';
+  return outcome === 'taken' ? 1.0 : outcome === 'missed' ? 0.3 : 0.7;
+}
+
+function computeGrounding(input: ProcessRewardInput): number {
+  const refDensity = Math.min(1, input.taxonomyRefCount / 5);
+  const boost = input.turnValidation.dimensions.grounding.pass ? 0.2 : 0;
+  return Math.min(1, refDensity + boost);
+}
+
+function computeMoveQuality(input: ProcessRewardInput): number {
+  const moveRatio = input.convergenceSignals.move_polarity?.ratio ?? 0.5;
+  const phaseAppropriate = input.phase === 'concluding'
+    ? moveRatio
+    : input.phase === 'confrontation'
+      ? 1 - moveRatio
+      : 0.5 + 0.5 * (moveRatio - 0.5);
+  const diversityBonus = input.priorMoveCount != null && input.moveCount !== input.priorMoveCount ? 0.1 : 0;
+  return Math.min(1, phaseAppropriate + diversityBonus);
+}
+
+function computeCruxRelevance(sig: ConvergenceSignals): number {
+  const crux = sig.crux_engagement_rate;
+  if (!crux.used_this_turn) return 0.5;
+  const followThrough = crux.cumulative_count > 0 ? crux.cumulative_follow_through / crux.cumulative_count : 0;
+  return Math.min(1, 0.7 + followThrough * 0.3);
+}
+
 export function computeProcessReward(input: ProcessRewardInput): { score: number; components: ProcessRewardEntry['components'] } {
   const w = PROCESS_REWARD_WEIGHTS;
   const sig = input.convergenceSignals;
@@ -435,35 +480,10 @@ export function computeProcessReward(input: ProcessRewardInput): { score: number
     ?? 0;
   const novelty = Math.max(0, 1 - recycling);
 
-  // 3. Consistency — concession coherence
-  //    taken = 1.0 (conceded under pressure), missed = 0.3 (ignored strong attack),
-  //    none = 0.7 (no pressure, neutral)
-  const concessionOutcome = sig.concession_opportunity?.outcome ?? 'none';
-  const consistency = concessionOutcome === 'taken' ? 1.0
-    : concessionOutcome === 'missed' ? 0.3
-    : 0.7;
-
-  // 4. Grounding — taxonomy ref density clamped to [0,1], boosted if validation
-  //    grounding dimension passed
-  const refDensity = Math.min(1, input.taxonomyRefCount / 5);
-  const groundingBoost = input.turnValidation.dimensions.grounding.pass ? 0.2 : 0;
-  const grounding = Math.min(1, refDensity + groundingBoost);
-
-  // 5. Move quality — phase-appropriate disposition + diversity bonus
-  const moveRatio = sig.move_polarity?.ratio ?? 0.5;
-  const phaseAppropriate = input.phase === 'concluding'
-    ? moveRatio  // collaboration valued in concluding
-    : input.phase === 'confrontation'
-    ? 1 - moveRatio  // confrontation expected in confrontation
-    : 0.5 + 0.5 * (moveRatio - 0.5);  // neutral in argumentation
-
-  // Diversity bonus: having a different number of moves from prior turn
-  const diversityBonus = input.priorMoveCount != null && input.moveCount !== input.priorMoveCount ? 0.1 : 0;
-  const move_quality = Math.min(1, phaseAppropriate + diversityBonus);
-
-  // 6. Crux relevance — reward engaging active cruxes
-  const ce = sig.crux_engagement_rate;
-  const crux_relevance = ce.used_this_turn ? Math.min(1, 0.7 + (ce.cumulative_count > 0 ? ce.cumulative_follow_through / ce.cumulative_count : 0) * 0.3) : 0.5;
+  const consistency = computeConsistency(sig);
+  const grounding = computeGrounding(input);
+  const move_quality = computeMoveQuality(input);
+  const crux_relevance = computeCruxRelevance(sig);
 
   const score =
     w.engagement * engagement +
@@ -517,6 +537,73 @@ export interface UncertaintyMetric {
  *
  * Uses only data already available in the convergence signal pipeline.
  */
+type UncertaintyNode = { id: string; speaker: string; computed_strength?: number; base_strength?: number };
+type UncertaintyEdge = { source: string; target: string; type: 'supports' | 'attacks' };
+
+function buildSpeakerNodeSets(nodes: readonly UncertaintyNode[]): Map<string, Set<string>> {
+  const speakerNodeSets = new Map<string, Set<string>>();
+  for (const node of nodes) {
+    if (node.speaker === 'system' || node.speaker === 'document' || node.speaker === 'user') continue;
+    if (!speakerNodeSets.has(node.speaker)) speakerNodeSets.set(node.speaker, new Set());
+    speakerNodeSets.get(node.speaker)!.add(node.id);
+  }
+  return speakerNodeSets;
+}
+
+function computeIntraAgentUncertainty(edges: readonly UncertaintyEdge[], speakerNodeSets: Map<string, Set<string>>, drift: number): number {
+  let selfAttackCount = 0;
+  for (const edge of edges) {
+    for (const [, nodeSet] of speakerNodeSets) {
+      if (nodeSet.has(edge.source) && nodeSet.has(edge.target) && edge.type === 'attacks') {
+        selfAttackCount++;
+        break;
+      }
+    }
+  }
+  const selfAttackRate = edges.length > 0 ? selfAttackCount / edges.length : 0;
+  return Math.min(1, selfAttackRate * 3 + Math.min(1, drift * 2) * 0.3);
+}
+
+function computeInterAgentUncertainty(
+  edges: readonly UncertaintyEdge[],
+  convergenceSignals: { argument_redundancy: { avg_self_overlap: number; semantic_max_similarity?: number }; dialectical_engagement: { ratio: number } },
+  phase: string,
+) {
+  const supportEdges = edges.filter(edge => edge.type === 'supports').length;
+  const attackEdges = edges.filter(edge => edge.type === 'attacks').length;
+  const supportRatio = supportEdges + attackEdges > 0 ? supportEdges / (supportEdges + attackEdges) : 0;
+  const lowEngagement = 1 - convergenceSignals.dialectical_engagement.ratio;
+  const highRecycling = convergenceSignals.argument_redundancy.semantic_max_similarity ?? convergenceSignals.argument_redundancy.avg_self_overlap;
+  const phaseMultiplier = phase === 'argumentation' ? 1.2 : phase === 'confrontation' ? 1.5 : 0.6;
+  const interAgent = Math.min(1, (supportRatio * 0.4 + lowEngagement * 0.3 + highRecycling * 0.3) * phaseMultiplier);
+  return { supportRatio, interAgent };
+}
+
+function computeSystemUncertainty(nodes: readonly UncertaintyNode[]): number {
+  const debaterNodes = nodes.filter(node => node.speaker !== 'system' && node.speaker !== 'document' && node.speaker !== 'user');
+  if (debaterNodes.length === 0) return Math.min(1, (1 - 0.5) * 0.6);
+  const totalStrength = debaterNodes.reduce((sum, node) => sum + (node.computed_strength ?? node.base_strength ?? 0.5), 0);
+  const meanStrength = totalStrength / debaterNodes.length;
+  const weakFraction = debaterNodes.filter(node => (node.computed_strength ?? node.base_strength ?? 0.5) < 0.3).length / debaterNodes.length;
+  return Math.min(1, (1 - meanStrength) * 0.6 + weakFraction * 0.4);
+}
+
+function computeConcessionRates(edges: readonly UncertaintyEdge[], speakerNodeSets: Map<string, Set<string>>) {
+  const rates: Record<string, number> = {};
+  for (const [speaker, nodeSet] of speakerNodeSets) {
+    let supports = 0;
+    let total = 0;
+    for (const edge of edges) {
+      if (nodeSet.has(edge.source) && !nodeSet.has(edge.target)) {
+        total++;
+        if (edge.type === 'supports') supports++;
+      }
+    }
+    rates[speaker] = total > 0 ? supports / total : 0;
+  }
+  return rates;
+}
+
 export function computeUncertaintyMetric(
   nodes: readonly { id: string; speaker: string; computed_strength?: number; base_strength?: number }[],
   edges: readonly { source: string; target: string; type: 'supports' | 'attacks' }[],
@@ -528,70 +615,12 @@ export function computeUncertaintyMetric(
   },
   phase: string,
 ): UncertaintyMetric {
-  // Build speaker-to-nodes index
-  const nodesBySpeaker = new Map<string, string[]>();
-  for (const n of nodes) {
-    if (n.speaker === 'system' || n.speaker === 'document' || n.speaker === 'user') continue;
-    if (!nodesBySpeaker.has(n.speaker)) nodesBySpeaker.set(n.speaker, []);
-    nodesBySpeaker.get(n.speaker)!.push(n.id);
-  }
-  const speakerNodeSets = new Map<string, Set<string>>();
-  for (const [sp, ids] of nodesBySpeaker) speakerNodeSets.set(sp, new Set(ids));
+  const speakerNodeSets = buildSpeakerNodeSets(nodes);
+  const intra_agent = computeIntraAgentUncertainty(edges, speakerNodeSets, convergenceSignals.position_drift.drift);
 
-  // ── Tier 1: Intra-agent (self-contradiction) ──
-  // Count edges where source and target belong to the same speaker
-  let selfAttackCount = 0;
-  let totalEdges = 0;
-  for (const edge of edges) {
-    totalEdges++;
-    for (const [, nodeSet] of speakerNodeSets) {
-      if (nodeSet.has(edge.source) && nodeSet.has(edge.target) && edge.type === 'attacks') {
-        selfAttackCount++;
-        break;
-      }
-    }
-  }
-  // Also factor in position drift: high drift = speaker diverging from own opening
-  const driftContribution = Math.min(1, convergenceSignals.position_drift.drift * 2);
-  const selfAttackRate = totalEdges > 0 ? selfAttackCount / totalEdges : 0;
-  const intra_agent = Math.min(1, selfAttackRate * 3 + driftContribution * 0.3);
+  const { supportRatio, interAgent: inter_agent } = computeInterAgentUncertainty(edges, convergenceSignals, phase);
 
-  // ── Tier 2: Inter-agent (premature agreement) ──
-  // High support-to-attack ratio + low engagement depth = suspicious
-  let supportEdges = 0;
-  let attackEdges = 0;
-  for (const edge of edges) {
-    if (edge.type === 'supports') supportEdges++;
-    else if (edge.type === 'attacks') attackEdges++;
-  }
-  const supportRatio = (supportEdges + attackEdges) > 0
-    ? supportEdges / (supportEdges + attackEdges)
-    : 0;
-  const lowEngagement = 1 - convergenceSignals.dialectical_engagement.ratio;
-  const highRecycling = convergenceSignals.argument_redundancy.semantic_max_similarity
-    ?? convergenceSignals.argument_redundancy.avg_self_overlap;
-  // Premature agreement = high support + low engagement + high recycling
-  // In argumentation phase, this is more concerning than in concluding
-  const phaseMultiplier = phase === 'argumentation' ? 1.2 : phase === 'confrontation' ? 1.5 : 0.6;
-  const inter_agent = Math.min(1, (supportRatio * 0.4 + lowEngagement * 0.3 + highRecycling * 0.3) * phaseMultiplier);
-
-  // ── Tier 3: System-level (weak QBAF) ──
-  // Low mean computed_strength = arguments are superficial
-  const debaterNodes = nodes.filter(n =>
-    n.speaker !== 'system' && n.speaker !== 'document' && n.speaker !== 'user',
-  );
-  let meanStrength = 0.5;
-  if (debaterNodes.length > 0) {
-    const totalStrength = debaterNodes.reduce(
-      (sum, n) => sum + (n.computed_strength ?? n.base_strength ?? 0.5), 0,
-    );
-    meanStrength = totalStrength / debaterNodes.length;
-  }
-  // Low strength = high system uncertainty. Also count fraction below 0.3
-  const weakFraction = debaterNodes.length > 0
-    ? debaterNodes.filter(n => (n.computed_strength ?? n.base_strength ?? 0.5) < 0.3).length / debaterNodes.length
-    : 0;
-  const system_level = Math.min(1, (1 - meanStrength) * 0.6 + weakFraction * 0.4);
+  const system_level = computeSystemUncertainty(nodes);
 
   const composite =
     UNCERTAINTY_WEIGHTS.intra_agent * intra_agent +
@@ -601,20 +630,7 @@ export function computeUncertaintyMetric(
   // Collapse warning: high uncertainty AND superficial agreement (high support ratio, low attacks)
   const collapse_warning = composite > COLLAPSE_THRESHOLD && supportRatio > 0.6;
 
-  // ── Per-speaker concession asymmetry ──
-  // Concession rate = fraction of a speaker's outgoing edges that are supports (to opponent nodes)
-  const concessionRates: Record<string, number> = {};
-  for (const [speaker, nodeSet] of speakerNodeSets) {
-    let speakerSupports = 0;
-    let speakerTotal = 0;
-    for (const edge of edges) {
-      if (nodeSet.has(edge.source) && !nodeSet.has(edge.target)) {
-        speakerTotal++;
-        if (edge.type === 'supports') speakerSupports++;
-      }
-    }
-    concessionRates[speaker] = speakerTotal > 0 ? speakerSupports / speakerTotal : 0;
-  }
+  const concessionRates = computeConcessionRates(edges, speakerNodeSets);
   const rates = Object.values(concessionRates);
   const maxRate = rates.length > 0 ? Math.max(...rates) : 0;
   const minRate = rates.length > 0 ? Math.min(...rates) : 0;
