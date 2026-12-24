@@ -79,6 +79,9 @@ extraResources:
   # t/3153: op-ed generation reads its prompts from PROJECT_ROOT/lib/oped/prompts; without them every op-ed fails.
   - from: "../lib/oped/prompts/"
     to: "lib/oped/prompts/"
+  # t/3153: the calibration screen and get-embedding-info read it from PROJECT_ROOT/lib/debate/.
+  - from: "../lib/debate/calibration-config.json"
+    to: "lib/debate/calibration-config.json"
   - from: "../taxonomy/schemas/"
     to: "taxonomy/schemas/"
   - from: "THIRD-PARTY-NOTICES.txt"

@@ -2,9 +2,10 @@
 // the main process reads under PROJECT_ROOT is either shipped by electron-builder.yml or listed here as not shipped.
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { describe, expect, it } from 'vitest';
 import { rendererIndexPath } from '../rendererIndex.js';
+import { isTrustedSenderFrame } from '../trustedSender.js';
 
 const mainDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const teDir = path.resolve(mainDir, '..', '..');
@@ -17,7 +18,6 @@ const NOT_SHIPPED: Record<string, string> = {
   'taxonomy-editor': 'the op-ed shim (refused with a message, t/3153) and the dev-only page path',
   'research': 'research prompts, a checkout only',
   'tools': 'flight recorder viewer, a checkout only',
-  'lib/debate': 'calibration settings, read by the calibration screen only',
 };
 
 function sources(dir: string): string[] {
@@ -48,8 +48,23 @@ describe('packed app paths (t/3153)', () => {
       .toBe(path.join('repo', 'taxonomy-editor', 'dist', 'renderer', 'index.html'));
   });
 
-  it('ships the op-ed prompts', () => {
-    expect(shipped).toContain('lib/oped/prompts');
+  // main.ts builds the trusted page from the same function, so only the exact packed page may call the main process.
+  it('lets only the exact packed page call the main process', () => {
+    const app = { isPackaged: true, getAppPath: () => path.resolve('install', 'resources', 'app.asar') };
+    const index = rendererIndexPath(app, 'repo');
+    const pages = { indexFileUrl: pathToFileURL(index).href, devOrigin: null };
+    const trusted = (url: string) => isTrustedSenderFrame({ url, parent: null }, pages);
+    expect(trusted(`${pathToFileURL(index).href}#debate-window`)).toBe(true);
+    for (const other of [
+      path.join(path.dirname(index), 'other.html'),
+      path.join(app.getAppPath(), 'index.html'),
+      path.join(path.dirname(app.getAppPath()), 'taxonomy-editor', 'dist', 'renderer', 'index.html'), // the old, wrong place
+      path.resolve('elsewhere', 'app.asar', 'dist', 'renderer', 'index.html'),
+    ]) expect(trusted(pathToFileURL(other).href), other).toBe(false);
+  });
+
+  it('ships the op-ed prompts and the calibration settings', () => {
+    expect(shipped).toEqual(expect.arrayContaining(['lib/oped/prompts', 'lib/debate/calibration-config.json']));
   });
 
   it('every folder read under PROJECT_ROOT is shipped, or listed as not shipped', () => {
