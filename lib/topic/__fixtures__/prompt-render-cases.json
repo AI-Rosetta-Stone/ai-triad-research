@@ -768,6 +768,105 @@
       "name": "t/3142 SLOT_ELSE on a slot that is not a prompt input is refused",
       "template": "{{SLOT_ELSE:begin:page:solar}}\nb\n{{SLOT_ELSE:end}}\n",
       "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "EACH_CAMP after-first, inline, three camps: index keeps the manifest place",
+      "template": "{{EACH_CAMP:begin:comma:after-first}}{{CAMP:index}}={{CAMP:key}}{{EACH_CAMP:end}}",
+      "expected": "1=wind, 2=tidal"
+    },
+    {
+      "name": "EACH_CAMP after-first, inline, two camps",
+      "context": {
+        "camps": [
+          {
+            "key": "solar",
+            "label": "Solar",
+            "prefix": "sol",
+            "description": "Backs solar first."
+          },
+          {
+            "key": "wind",
+            "label": "Wind",
+            "prefix": "win",
+            "description": "Backs wind first."
+          }
+        ]
+      },
+      "template": "[{{EACH_CAMP:begin:comma:after-first}}{{CAMP:key}}{{EACH_CAMP:end}}]",
+      "expected": "[wind]"
+    },
+    {
+      "name": "EACH_CAMP after-first, whole-line, three camps",
+      "template": "{\n{{EACH_CAMP:begin:comma-newline:after-first}}\n  \"{{CAMP:key}}\"\n{{EACH_CAMP:end}}\n}\n",
+      "expected": "{\n  \"wind\",\n  \"tidal\"\n}\n"
+    },
+    {
+      "name": "EACH_CAMP after-first, whole-line, two camps (CRLF)",
+      "context": {
+        "camps": [
+          {
+            "key": "solar",
+            "label": "Solar",
+            "prefix": "sol",
+            "description": "Backs solar first."
+          },
+          {
+            "key": "wind",
+            "label": "Wind",
+            "prefix": "win",
+            "description": "Backs wind first."
+          }
+        ]
+      },
+      "template": "{\r\n{{EACH_CAMP:begin:comma-newline:after-first}}\r\n  \"{{CAMP:key}}\"\r\n{{EACH_CAMP:end}}\r\n}\r\n",
+      "expected": "{\r\n  \"wind\"\r\n}\r\n"
+    },
+    {
+      "name": "EACH_CAMP with an unknown second argument, inline",
+      "template": "{{EACH_CAMP:begin:comma:first-only}}x{{EACH_CAMP:end}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "EACH_CAMP with an unknown second argument, whole-line",
+      "template": "{{EACH_CAMP:begin:newline:first-only}}\nx\n{{EACH_CAMP:end}}\n",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "EACH_CAMP with a third argument",
+      "template": "{{EACH_CAMP:begin:comma:after-first:x}}x{{EACH_CAMP:end}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "the spaced-pipe separator",
+      "template": "{{CAMP_KEYS:spaced-pipe}} / {{EACH_CAMP:begin:spaced-pipe}}{{CAMP:label}}{{EACH_CAMP:end}}",
+      "expected": "solar | wind | tidal / Solar | Wind | Tidal"
+    },
+    {
+      "name": "EACH_CAMP whole-line with no separator is refused",
+      "template": "{{EACH_CAMP:begin}}\nx\n{{EACH_CAMP:end}}\n",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "EACH_CAMP after-first never reads the dropped camp: its missing by-key slot is not derived",
+      "context": {
+        "camps": [
+          {
+            "key": "solar",
+            "label": "Solar",
+            "prefix": "sol",
+            "description": ""
+          },
+          {
+            "key": "wind",
+            "label": "Wind",
+            "prefix": "win",
+            "description": "Backs wind first."
+          }
+        ],
+        "wording": {}
+      },
+      "template": "{{EACH_CAMP:begin:comma:after-first}}{{CAMP:slot:guide}}{{EACH_CAMP:end}}",
+      "expected": "Backs wind first."
     }
   ]
 }

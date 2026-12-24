@@ -8,10 +8,11 @@
 # TOPIC_NAME TOPIC_DOMAIN CAMP_COUNT CAMP_KEYS CAMP_PREFIXES CAMP_LABELS CAMP_LIST SLOT EACH_CAMP (and CAMP:<field> inside an EACH_CAMP block),
 # CAMP_AT:<n>:<field> (field: key, label, prefix) and the whole-line block SLOT_ELSE:begin:<slot>[:<key>] ... SLOT_ELSE:end, kept only when the slot
 # has no value (t/3142).
+# EACH_CAMP:begin:<sep>:after-first repeats the block for every camp but the first (t/3215).
 # Any other {{...}} is left as text for the caller's replacements and fragments.
 
 $script:RSPromptSeps = @{
-    'comma' = ', '; 'or' = ' or '; 'and' = ' and '; 'slash' = ' / '; 'pipe' = '|'; 'newline' = "`n"; 'comma-newline' = ",`n"
+    'comma' = ', '; 'or' = ' or '; 'and' = ' and '; 'slash' = ' / '; 'pipe' = '|'; 'spaced-pipe' = ' | '; 'newline' = "`n"; 'comma-newline' = ",`n"
     'oxford-and' = $null; 'oxford-or' = $null
 }
 $script:RSPromptListStyles = @{
@@ -278,8 +279,13 @@ function Expand-RSPromptTemplate {
         }
     }
     $Blocks = {
-        param($Body, $SepName, $Term)
-        $Items = for ($i = 0; $i -lt $Camps.Count; $i++) { (& $CampField $Body $Camps[$i] $i).Replace('{{', $Esc) }
+        param($Body, $RawArgs, $Term)
+        $SepName, $Which, $Extra = @($RawArgs.Split(':', [System.StringSplitOptions]::RemoveEmptyEntries))
+        $SepName = [string]$SepName   # absent is '', not $null: ContainsKey($null) throws
+        if ($Extra -or ($Which -and $Which -cne 'after-first')) { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown argument in {{EACH_CAMP:begin$RawArgs}}." -PromptName $PromptName }
+        # 'after-first' drops the first camp; CAMP:index still counts from the manifest
+        $First = if ($Which) { 1 } else { 0 }
+        $Items = for ($i = $First; $i -lt $Camps.Count; $i++) { (& $CampField $Body $Camps[$i] $i).Replace('{{', $Esc) }
         $Items = @($Items)
         if ($Term -ne $null) {
             # whole-line block: the body carries its own terminator; join on the separator, then restore one terminator
@@ -291,10 +297,10 @@ function Expand-RSPromptTemplate {
         return (Join-RSPromptItems -Items $Items -Sep $JoinSep -PromptName $PromptName -Token 'EACH_CAMP')
     }
     # (c) EACH_CAMP blocks: whole-line form first, then inline
-    $Out = Invoke-RSRegexReplace -Text $Out -Pattern '(?m)^[ \t]*\{\{EACH_CAMP:begin(?::([A-Za-z0-9_.-]+))?\}\}[ \t]*(\r?\n)(.*?)^[ \t]*\{\{EACH_CAMP:end\}\}[ \t]*(?:\r?\n|\z)' -Options 'Singleline, Multiline' -Evaluator {
+    $Out = Invoke-RSRegexReplace -Text $Out -Pattern '(?m)^[ \t]*\{\{EACH_CAMP:begin((?::[A-Za-z0-9_.-]+)*)\}\}[ \t]*(\r?\n)(.*?)^[ \t]*\{\{EACH_CAMP:end\}\}[ \t]*(?:\r?\n|\z)' -Options 'Singleline, Multiline' -Evaluator {
         param($M) & $Blocks $M.Groups[3].Value $M.Groups[1].Value $M.Groups[2].Value
     }
-    $Out = Invoke-RSRegexReplace -Text $Out -Pattern '\{\{EACH_CAMP:begin(?::([A-Za-z0-9_.-]+))?\}\}(.*?)\{\{EACH_CAMP:end\}\}' -Options 'Singleline' -Evaluator {
+    $Out = Invoke-RSRegexReplace -Text $Out -Pattern '\{\{EACH_CAMP:begin((?::[A-Za-z0-9_.-]+)*)\}\}(.*?)\{\{EACH_CAMP:end\}\}' -Options 'Singleline' -Evaluator {
         param($M) & $Blocks $M.Groups[2].Value $M.Groups[1].Value $null
     }
 

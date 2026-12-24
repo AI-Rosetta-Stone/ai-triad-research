@@ -11,7 +11,7 @@
  * `{{...}}` is left as text for the caller's replacements and fragments.
  *
  * Passes, one each, never recursive: (a) escapes (a backslash before a double brace renders the double brace); (b) the caller's replacements, literal; (b2) SLOT_ELSE, then CAMP_AT; (c) EACH_CAMP
- * blocks; (d) the other platform tokens. A value that is inserted is never rescanned for tokens. A reserved token with an unknown slot, style, separator or argument (CAMP_COUNT: words, all, words-with-situations;
+ * blocks (`EACH_CAMP:begin:<sep>:after-first` skips the first camp, t/3215); (d) the other platform tokens. A value that is inserted is never rescanned for tokens. A reserved token with an unknown slot, style, separator or argument (CAMP_COUNT: words, all, words-with-situations;
  * TOPIC_DOMAIN: hyphenated; t/3105), or one that reads a slot not marked `promptInput: true`, is
  * a platform bug: ActionableError code `template_unknown_token`; a required slot the pack lacks: `template_required_slot_missing`. An absent slot follows the
  * registry's `ifAbsent`: 'omit' (a token alone on its line removes the line and its terminator; an inline token is empty, one warning per distinct token) or
@@ -61,7 +61,7 @@ export interface RenderOptions {
 }
 export interface RenderResult { text: string; warnings: string[] }
 
-const SEPS: Readonly<Record<string, string>> = { comma: ', ', or: ' or ', and: ' and ', slash: ' / ', pipe: '|', newline: '\n', 'comma-newline': ',\n' };
+const SEPS: Readonly<Record<string, string>> = { comma: ', ', or: ' or ', and: ' and ', slash: ' / ', pipe: '|', 'spaced-pipe': ' | ', newline: '\n', 'comma-newline': ',\n' };
 const OXFORD: Readonly<Record<string, string>> = { 'oxford-and': 'and', 'oxford-or': 'or' };
 const LIST_STYLES: Readonly<Record<string, (c: RenderCamp) => string>> = {
   'bullet-label-prefix': (c) => `- **${c.label}** (${c.prefix}-): ${c.description}`,
@@ -69,6 +69,8 @@ const LIST_STYLES: Readonly<Record<string, (c: RenderCamp) => string>> = {
   'bullet-label-key': (c) => `- **${c.label}** (${c.key}): ${c.description}`,
 };
 const RESERVED = new Set(['TOPIC_NAME', 'TOPIC_DOMAIN', 'CAMP_COUNT', 'CAMP_KEYS', 'CAMP_PREFIXES', 'CAMP_LABELS', 'CAMP_LIST', 'SLOT']);
+/** The second argument of EACH_CAMP:begin (t/3215): the block for every camp but the first. */
+const AFTER_FIRST = 'after-first';
 /** Stands for a literal '{{' while the passes run, so an inserted value is never rescanned. A private-use character the templates do not contain. */
 const ESC = '';
 const TOKEN = '\\{\\{([A-Za-z][A-Za-z0-9_-]*)((?::[A-Za-z0-9_.-]+)*)\\}\\}';
@@ -298,8 +300,13 @@ export function renderPromptTemplate(template: string, opts: RenderOptions): Ren
   };
   const expandCampFields = (body: string, c: RenderCamp, index: number): string =>
     body.replace(/\{\{CAMP:([A-Za-z0-9_.-]+)(?::([A-Za-z0-9_.-]+))?\}\}/g, (m, field: string, rest: string | undefined) => campField(c, index, field, rest, m));
-  const eachCamp = (body: string, sepName: string | undefined, term: string | null): string => {
-    const items = camps.map((c, i) => expandCampFields(body, c, i).replaceAll('{{', ESC));
+  const eachCamp = (body: string, rawArgs: string, term: string | null): string => {
+    const [sepName, which, ...extra] = rawArgs.split(':').filter(Boolean);
+    if (extra.length > 0 || (which !== undefined && which !== AFTER_FIRST)) return fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown argument in {{EACH_CAMP:begin${rawArgs}}}.`, promptName);
+    // 'after-first' drops the first camp; CAMP:index still counts from the manifest
+    const first = which === AFTER_FIRST ? 1 : 0;
+    // slice before expanding, as PowerShell does: a dropped camp's fields are never read
+    const items = camps.slice(first).map((c, i) => expandCampFields(body, c, i + first).replaceAll('{{', ESC));
     if (term !== null) {
       // whole-line block: the body carries its own terminator; join on the separator, then restore one terminator
       const trimmed = items.map((s) => s.replace(/[\r\n]+$/, ''));
@@ -318,10 +325,10 @@ export function renderPromptTemplate(template: string, opts: RenderOptions): Ren
 
   // (c) EACH_CAMP blocks: whole-line form first, then inline
   out = out.replace(
-    /^[ \t]*\{\{EACH_CAMP:begin(?::([A-Za-z0-9_.-]+))?\}\}[ \t]*(\r?\n)([\s\S]*?)^[ \t]*\{\{EACH_CAMP:end\}\}[ \t]*(?:\r?\n|(?![\s\S]))/gm,
-    (_m, sep: string | undefined, term: string, body: string) => eachCamp(body, sep, term),
+    /^[ \t]*\{\{EACH_CAMP:begin((?::[A-Za-z0-9_.-]+)*)\}\}[ \t]*(\r?\n)([\s\S]*?)^[ \t]*\{\{EACH_CAMP:end\}\}[ \t]*(?:\r?\n|(?![\s\S]))/gm,
+    (_m, args: string, term: string, body: string) => eachCamp(body, args, term),
   );
-  out = out.replace(/\{\{EACH_CAMP:begin(?::([A-Za-z0-9_.-]+))?\}\}([\s\S]*?)\{\{EACH_CAMP:end\}\}/g, (_m, sep: string | undefined, body: string) => eachCamp(body, sep, null));
+  out = out.replace(/\{\{EACH_CAMP:begin((?::[A-Za-z0-9_.-]+)*)\}\}([\s\S]*?)\{\{EACH_CAMP:end\}\}/g, (_m, args: string, body: string) => eachCamp(body, args, null));
 
   // (d) the other platform tokens
   const resolve = (name: string, args: string[], token: string): string | null => resolveToken(env, name, args, token);
