@@ -257,10 +257,10 @@ export type CommunityOpEdLookup =
  * ADR-001 non-empty guard: reason 'empty' means the item has no voices, which indicates
  * a GitHub API silent-empty response rather than a legitimate zero-voice item.
  */
-export async function getCommunityOpEd(id: string): Promise<CommunityOpEdLookup> {
+export async function getCommunityOpEd(id: string, topicId: string): Promise<CommunityOpEdLookup> {
   assertSafeId(id, 'community oped id');
-  const backend = getUserContentBackend();
-  const raw = await backend.readFile(path.join(communityOpedsDir(), `oped-${id}.json`));
+  const scope = communityStoreScope(topicId, 'opeds');
+  const raw = await scope.backend.readFile(scope.file(`oped-${id}.json`));
   if (raw === null) return { found: false, reason: 'absent' };
   const parsed = JSON.parse(raw) as Record<string, unknown>;
   // ADR-001: GitHub API can return empty content on network hiccups; a real oped always has voices.
@@ -277,12 +277,12 @@ export async function getCommunityOpEd(id: string): Promise<CommunityOpEdLookup>
  * absent/empty/malformed — callers get a discriminated `skipped` outcome instead, since
  * both call sites (approve, backfill) need to keep going / not fail on a bad item.
  */
-export async function mintAndProjectCommunityOpEd(id: string, submittedBy: string): Promise<
+export async function mintAndProjectCommunityOpEd(id: string, submittedBy: string, topicId: string): Promise<
   | { outcome: 'minted'; shareId: string }
   | { outcome: 'already-shared'; shareId: string }
   | { outcome: 'skipped'; reason: 'absent' | 'empty' | 'malformed' }
 > {
-  const lookup = await getCommunityOpEd(id);
+  const lookup = await getCommunityOpEd(id, topicId);
   if (!lookup.found) return { outcome: 'skipped', reason: lookup.reason };
 
   const it = lookup.item as { topic?: unknown; opeds?: unknown };
@@ -291,8 +291,8 @@ export async function mintAndProjectCommunityOpEd(id: string, submittedBy: strin
   }
 
   const owner = communityItemOwnerKey(lookup.item, id) ?? submittedBy; // t/693: the stored owner key wins over a caller's display
-  const alreadyShared = !!(await getCommunityOpedShareEntry(id));
-  const shareId = await mintCommunityOpedShare(id, owner);
+  const alreadyShared = !!(await getCommunityOpedShareEntry(id, topicId));
+  const shareId = await mintCommunityOpedShare(id, owner, topicId);
   await writePublicCommunityOpEd(lookup.item as unknown as CommunityOpEdItem, shareId);
   return { outcome: alreadyShared ? 'already-shared' : 'minted', shareId };
 }
@@ -307,13 +307,14 @@ export async function mintAndProjectCommunityOpEd(id: string, submittedBy: strin
 export async function backfillCommunityOpedShares(): Promise<{
   minted: number; alreadyShared: number; skipped: number; skippedIds: string[];
 }> {
-  const items = await listCommunityOpEds(defaultCommunityTopicId()) as { id: string }[]; // t/2176 PR 3 moves op-ed shares to the topic
+  const topicId = defaultCommunityTopicId();
+  const items = await listCommunityOpEds(topicId) as { id: string }[]; // t/2176 PR 3 moves op-ed shares to the topic
   let minted = 0;
   let alreadyShared = 0;
   const skippedIds: string[] = [];
 
   for (const it of items) {
-    const result = await mintAndProjectCommunityOpEd(it.id, ''); // t/693: the mint reads the owner key from the stored item
+    const result = await mintAndProjectCommunityOpEd(it.id, '', topicId); // t/693: the mint reads the owner key from the stored item
     if (result.outcome === 'minted') minted++;
     else if (result.outcome === 'already-shared') alreadyShared++;
     else {

@@ -4,17 +4,16 @@
 // t/2446: moved verbatim from community.ts (split by concern; community.ts re-exports the public names).
 
 import crypto from 'crypto';
-import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
+import { assertSafeId } from '../storage/fileIO.js';
+import { communityStoreScope } from './communityTopicStore.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
-import path from 'path';
 import { getCommunityOpedShareEntry } from './communityOpedShares.js';
 import { applyRenameField } from './argumentNetworkProjection.js';
 import { writePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import type { CommunityType } from './communityTypes.js';
-import { editsDir } from './communityPaths.js';
 import { readCommunityFileWithVersion, getCommunityOpEd, communityDirAndPrefix, renameFieldFor } from './communityRead.js';
 import { invalidateListingIndex } from './communityRemoval.js';
 
@@ -24,6 +23,8 @@ export interface RenameCommunityItemOptions {
    *  Required: t/4894 TL condition — no audit record without an actor. */
   by: string;
   reason?: string;
+  /** t/2176: the topic whose item is renamed. */
+  topicId: string;
 }
 
 /** Bounded CAS retry count for a rename's published-file write (t/4894 TL condition 3) — same
@@ -76,10 +77,11 @@ type RenameAuditRecord = {
 /** Writes one audit record to community/_edits/. Throws ActionableError on failure — split out
  *  so both the initial (load-bearing) write and the failure follow-up share the same error shape. */
 async function writeRenameAuditRecord(
-  backend: StorageBackend, record: RenameAuditRecord & { outcome?: 'failed'; relatedEdit?: string }, editId: string,
+  topicId: string, record: RenameAuditRecord & { outcome?: 'failed'; relatedEdit?: string }, editId: string,
 ): Promise<void> {
   try {
-    await backend.writeFile(path.join(editsDir(), `edit-${editId}.json`), JSON.stringify(record, null, 2));
+    const edits = communityStoreScope(topicId, '_edits');
+    await edits.backend.writeFile(edits.file(`edit-${editId}.json`), JSON.stringify(record, null, 2));
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'community', level: 'error',
@@ -145,11 +147,11 @@ async function casRenameWrite(
  * mint-on-absence branch). Best-effort: a refresh failure is WARN-logged and does not
  * fail the rename — the admin's rename to the published item already succeeded.
  */
-async function refreshCommunityOpedShareIfShared(id: string): Promise<void> {
+async function refreshCommunityOpedShareIfShared(id: string, topicId: string): Promise<void> {
   try {
-    const existing = await getCommunityOpedShareEntry(id);
+    const existing = await getCommunityOpedShareEntry(id, topicId);
     if (!existing) return; // never shared — never create one here
-    const lookup = await getCommunityOpEd(id);
+    const lookup = await getCommunityOpEd(id, topicId);
     if (!lookup.found) {
       // Defensive: the rename that triggers this just wrote the item, so this "shouldn't"
       // happen — but if it does, the public copy silently goes stale with no trace, which is
@@ -182,9 +184,9 @@ export async function renameCommunityItem(
   assertSafeId(id, 'community id'); // block path traversal
   const { by, newTitle } = validateRenameInputs(title, opts);
 
-  const backend = getUserContentBackend();
-  const { dir, prefix } = communityDirAndPrefix(type);
-  const filePath = path.join(dir, `${prefix}${id}.json`);
+  const scope = communityStoreScope(opts.topicId, type); // t/2176
+  const { backend } = scope;
+  const filePath = scope.file(`${communityDirAndPrefix(type).prefix}${id}.json`);
   const field = renameFieldFor(type);
 
   const initial = await readCommunityFileWithVersion(backend, filePath);
@@ -198,13 +200,13 @@ export async function renameCommunityItem(
   };
 
   // Audit FIRST — before any mutation of the published file (TL condition 2).
-  await writeRenameAuditRecord(backend, auditRecord, editId);
+  await writeRenameAuditRecord(opts.topicId, auditRecord, editId);
 
   const result = await casRenameWrite(backend, filePath, field, newTitle, initial);
   if (result.ok) {
-    await invalidateListingIndex(backend, dir);
+    await invalidateListingIndex(scope);
     log.server.info({ id, type, by }, 'Community item renamed');
-    if (type === 'opeds') await refreshCommunityOpedShareIfShared(id); // t/4894 follow-up
+    if (type === 'opeds') await refreshCommunityOpedShareIfShared(id, opts.topicId); // t/4894 follow-up
     return;
   }
 
@@ -214,7 +216,7 @@ export async function renameCommunityItem(
   // this picks the second-record option). Best-effort: a failure here is already WARN-recorded
   // inside writeRenameAuditRecord's own catch and must not mask the real error below.
   await writeRenameAuditRecord(
-    backend, { ...auditRecord, outcome: 'failed', relatedEdit: editId }, crypto.randomUUID(),
+    opts.topicId, { ...auditRecord, outcome: 'failed', relatedEdit: editId }, crypto.randomUUID(),
   ).catch(() => { /* best-effort follow-up record; the ActionableError below is the one that matters */ });
 
   throw new ActionableError({

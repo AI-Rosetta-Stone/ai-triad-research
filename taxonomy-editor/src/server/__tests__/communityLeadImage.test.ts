@@ -204,11 +204,11 @@ describe('a fork of a community debate (t/2296)', () => {
 describe('removal', () => {
   it('deleting a community debate deletes its image files; a failed delete does not fail the removal', async () => {
     files.set('/data/community/debates/debate-c2.json', JSON.stringify({ id: 'c2', title: 'T', community_metadata: {} }));
-    await removeCommunityItem('debates', 'c2', 'test');
+    await removeCommunityItem('debates', 'c2', 'test', 'ai-policy');
     expect(ctl.del).toHaveBeenCalledWith(expect.anything(), '/data/community/debates', 'c2');
     ctl.del.mockRejectedValueOnce(new Error('storage down'));
     files.set('/data/community/debates/debate-c3.json', JSON.stringify({ id: 'c3', title: 'T', community_metadata: {} }));
-    await expect(removeCommunityItem('debates', 'c3', 'test')).resolves.toBeUndefined();
+    await expect(removeCommunityItem('debates', 'c3', 'test', 'ai-policy')).resolves.toBeUndefined();
     expect(files.has('/data/community/debates/debate-c3.json')).toBe(false);
   });
 });

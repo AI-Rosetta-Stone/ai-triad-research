@@ -24,6 +24,7 @@ import { assertNeverCommunityType, mintAndProjectCommunityOpEd, loadCommunityIte
 import { isAdmin } from './communityAdmin.js';
 import { sanitizeForCommunity } from './communityProjection.js';
 import { invalidateListingIndex } from './communityRemoval.js';
+import { defaultCommunityTopicId } from './communityTopicStore.js';
 
 
 /** t/3650: exhaustive-switch counterpart to communityDirAndPrefix for the singular Submission.type
@@ -185,7 +186,7 @@ export async function listSubmissions(statusFilter?: string): Promise<unknown[]>
  */
 async function autoShareApprovedOped(communityId: string, submittedBy: string): Promise<void> {
   try {
-    const result = await mintAndProjectCommunityOpEd(communityId, submittedBy);
+    const result = await mintAndProjectCommunityOpEd(communityId, submittedBy, defaultCommunityTopicId()); // approve writes the default store until its own t/2176 slice
     if (result.outcome === 'skipped') {
       log.server.warn(
         { communityId, reason: result.reason },
@@ -240,7 +241,7 @@ export async function approveSubmission(
   // Invalidate the listing index so the published item appears immediately on the next list call (t/4611).
   // The index caches directory contents + version; without this, listViaIndex serves the stale cached copy
   // that was built before the item was written, so the newly approved item doesn't appear until the cache TTL expires.
-  await invalidateListingIndex(backend, dir);
+  await invalidateListingIndex({ backend, file: (name) => path.join(dir, name) });
 
   // Update submission status
   submission.status = 'approved';

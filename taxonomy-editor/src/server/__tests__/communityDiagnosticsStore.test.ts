@@ -103,7 +103,7 @@ describe('publishing diagnostics (t/3052)', () => {
 
   it('removes the sibling with the debate, and never serves an orphan', async () => {
     const { communityId } = await publish(true);
-    await removeCommunityItem('debates', communityId);
+    await removeCommunityItem('debates', communityId, undefined, 'ai-policy');
     expect(fs.existsSync(sibling(communityId))).toBe(false);
 
     fs.mkdirSync(communityDebatesDir(), { recursive: true });

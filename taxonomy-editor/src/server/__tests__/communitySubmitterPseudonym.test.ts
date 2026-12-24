@@ -164,19 +164,19 @@ describe('the op-ed share owner (t/693)', () => {
   it('approve registers the share under the storage id, not the pseudonym', async () => {
     seedSubmission('s-oped', 'oped');
     const { communityId } = await approveSubmission('s-oped', undefined, aiTopic);
-    expect((await getCommunityOpedShareEntry(communityId))!.submittedBy).toBe(EMAIL_ID);
+    expect((await getCommunityOpedShareEntry(communityId, 'ai-policy'))!.submittedBy).toBe(EMAIL_ID);
   });
 
   it('a re-share resolves the same owner even when the caller passes the public pseudonym', async () => {
     seedSubmission('s-oped', 'oped');
     const { communityId } = await approveSubmission('s-oped', undefined, aiTopic);
     for (const key of [...files.keys()]) if (key.endsWith('/oped-shares.json') || key.includes('/public/')) files.delete(key);
-    expect(await getCommunityOpedShareEntry(communityId)).toBeNull();
+    expect(await getCommunityOpedShareEntry(communityId, 'ai-policy')).toBeNull();
 
     const display = storedItem('oped', communityId).community_metadata.submitted_by_display as string;
-    const result = await mintAndProjectCommunityOpEd(communityId, display);
+    const result = await mintAndProjectCommunityOpEd(communityId, display, 'ai-policy');
     expect(result.outcome).toBe('minted');
-    expect((await getCommunityOpedShareEntry(communityId))!.submittedBy).toBe(EMAIL_ID);
+    expect((await getCommunityOpedShareEntry(communityId, 'ai-policy'))!.submittedBy).toBe(EMAIL_ID);
   });
 
   it('the backfill registers the storage id for new items and for items published before t/693', async () => {
@@ -191,8 +191,8 @@ describe('the op-ed share owner (t/693)', () => {
 
     const result = await backfillCommunityOpedShares();
     expect(result.minted).toBe(2);
-    expect((await getCommunityOpedShareEntry(communityId))!.submittedBy).toBe(EMAIL_ID);
-    expect((await getCommunityOpedShareEntry('legacy-1'))!.submittedBy).toBe('legacy-owner');
+    expect((await getCommunityOpedShareEntry(communityId, 'ai-policy'))!.submittedBy).toBe(EMAIL_ID);
+    expect((await getCommunityOpedShareEntry('legacy-1', 'ai-policy'))!.submittedBy).toBe('legacy-owner');
   });
 });
 
@@ -248,9 +248,9 @@ describe('items published before t/693 are masked at read (no data write)', () =
 
   it('the owner key of a legacy item is still its stored display (the mask is read-side only)', async () => {
     seedLegacy('oped');
-    const result = await mintAndProjectCommunityOpEd('old', '');
+    const result = await mintAndProjectCommunityOpEd('old', '', 'ai-policy');
     expect(result.outcome).toBe('minted');
-    expect((await getCommunityOpedShareEntry('old'))!.submittedBy).toBe(EMAIL_ID);
+    expect((await getCommunityOpedShareEntry('old', 'ai-policy'))!.submittedBy).toBe(EMAIL_ID);
   });
 
   it('an item written since t/693 keeps its stored display as it is', async () => {

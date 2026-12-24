@@ -77,7 +77,7 @@ describe('POST/DELETE /api/community/opeds/:id/share (t/3315)', () => {
     mintAndProjectCommunityOpEd.mockResolvedValue({ outcome: 'minted', shareId: 'share-xyz' });
     getStorageUserId.mockReturnValue('user-1');
     const { router, handlers } = makeRouter();
-    registerCommunityRoutes(router as never, { getGithubBackend: () => null } as unknown as ServerCtx);
+    registerCommunityRoutes(router as never, { getGithubBackend: () => null, topic: { forRequest: async () => ({ id: 'energy-policy' }) } } as unknown as ServerCtx);
     post = handlers['POST /api/community/opeds/:id/share'];
     del = handlers['DELETE /api/community/opeds/:id/share'];
   });
@@ -90,7 +90,7 @@ describe('POST/DELETE /api/community/opeds/:id/share (t/3315)', () => {
     expect(res._status).toBe(200);
     expect(res._body).toEqual({ shareId: 'share-xyz', url: '/share/oped/share-xyz' });
     // t/712: single mint+project path (t/3483#2); the route no longer pre-reads the item for a submitter (one Blob read less).
-    expect(mintAndProjectCommunityOpEd).toHaveBeenCalledWith('oped-1', '');
+    expect(mintAndProjectCommunityOpEd).toHaveBeenCalledWith('oped-1', '', 'energy-policy');
     expect(getCommunityOpEd).not.toHaveBeenCalled();
     expect(JSON.stringify(res._body)).not.toContain('author-9'); // no identity leaked
     expect(logServerWarn).not.toHaveBeenCalled();

@@ -59,7 +59,7 @@ describe('approveSubmission auto-share hook (t/3483 Part B)', () => {
   it('approving a valid oped submission mints + projects a public share', async () => {
     seedSubmission('sub-1', { topic: 'AI Safety', opeds: [{ pov: 'acc', headline: 'h', status: 'complete', body: 'text' }] });
     const { communityId } = await approveSubmission('sub-1', undefined, aiTopic);
-    const entry = await getCommunityOpedShareEntry(communityId);
+    const entry = await getCommunityOpedShareEntry(communityId, 'ai-policy');
     expect(entry).not.toBeNull();
     expect(files.has(normalize(`/data/public/opeds/${entry!.shareId}.json`))).toBe(true);
   });
@@ -88,7 +88,7 @@ describe('approveSubmission auto-share hook (t/3483 Part B)', () => {
     seedSubmission('sub-4', { topic: 'AI Safety', opeds: [] });
     const { communityId } = await approveSubmission('sub-4', undefined, aiTopic);
 
-    const entry = await getCommunityOpedShareEntry(communityId);
+    const entry = await getCommunityOpedShareEntry(communityId, 'ai-policy');
     expect(entry).toBeNull(); // never minted — skipped, not shared
 
     expect(warnSpy).toHaveBeenCalledWith(
@@ -104,7 +104,7 @@ describe('approveSubmission auto-share hook (t/3483 Part B)', () => {
     const { communityId } = await approveSubmission('3', undefined, aiTopic);
     // No oped file was ever written for this id, so a share lookup must find nothing —
     // proves the hook didn't fire for a non-oped submission.
-    const entry = await getCommunityOpedShareEntry(communityId);
+    const entry = await getCommunityOpedShareEntry(communityId, 'ai-policy');
     expect(entry).toBeNull();
   });
 });

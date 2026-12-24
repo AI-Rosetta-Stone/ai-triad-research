@@ -65,7 +65,7 @@ const itemPath = (kind: Kind, id: string) => mem.norm(path.join(resolveDataPath(
 const put = (kind: Kind, id: string, body: string | Record<string, unknown>) =>
   mem.files.set(itemPath(kind, id), typeof body === 'string' ? body : JSON.stringify(body));
 const remove = (kind: Kind, id: string, reason?: string) =>
-  userContext.runWithUser(adminCtx, () => community.removeCommunityItem(kind, id, reason));
+  userContext.runWithUser(adminCtx, () => community.removeCommunityItem(kind, id, reason, 'ai-policy'));
 const audit = () => {
   const recs = mem.removalRecords();
   expect(recs).toHaveLength(1);

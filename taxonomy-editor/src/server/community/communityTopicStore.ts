@@ -18,6 +18,7 @@ import { log } from '../logger.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getUserContentBackend } from '../storage/fileIO.js';
 import { resolveTopicPath } from '../storage/topicPaths.js';
+import { resolveDataPath } from '../config.js';
 import type { TopicBlobKind } from '../storage/topicBlobKinds.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import {
@@ -85,6 +86,12 @@ export function communityGlossaryScope(topicId: string): { readonly isDefault: b
     return { isDefault: true, backend, dir };
   }
   return { isDefault: false, backend: config.blobs.get(topicId, 'community-glossary'), dir: resolveTopicPath('community-glossary', topicId, 'debates') };
+}
+
+/** Where one topic keeps the community op-ed share registry. It holds share owners, so for a non-default topic it is in the private `community-moderation` kind. */
+export function communityShareRegistryScope(topicId: string): { readonly backend: StorageBackend; readonly name: string } {
+  if (topicId === config.defaultTopicId) return { backend: getUserContentBackend(), name: resolveDataPath('community/oped-shares.json') };
+  return { backend: config.blobs.get(topicId, 'community-moderation'), name: resolveTopicPath('community-moderation', topicId, 'oped-shares.json') };
 }
 
 /** The scope of `collection` for `topicId`. A non-default topic never resolves against the default topic's directories or backend. */

@@ -60,36 +60,36 @@ describe('mintAndProjectCommunityOpEd (t/3483)', () => {
   beforeEach(() => { files.clear(); });
 
   it("skips with reason 'absent' when the item doesn't exist", async () => {
-    const result = await mintAndProjectCommunityOpEd('nope', 'alice');
+    const result = await mintAndProjectCommunityOpEd('nope', 'alice', 'ai-policy');
     expect(result).toEqual({ outcome: 'skipped', reason: 'absent' });
   });
 
   it("skips with reason 'empty' when opeds is empty (ADR-001)", async () => {
     seedOped('empty-1', { opeds: [] });
-    const result = await mintAndProjectCommunityOpEd('empty-1', 'alice');
+    const result = await mintAndProjectCommunityOpEd('empty-1', 'alice', 'ai-policy');
     expect(result).toEqual({ outcome: 'skipped', reason: 'empty' });
   });
 
   it("skips with reason 'malformed' when topic is missing", async () => {
     seedOped('no-topic', { topic: '' });
-    const result = await mintAndProjectCommunityOpEd('no-topic', 'alice');
+    const result = await mintAndProjectCommunityOpEd('no-topic', 'alice', 'ai-policy');
     expect(result).toEqual({ outcome: 'skipped', reason: 'malformed' });
   });
 
   it('mints a new share and writes the public projection', async () => {
     seedOped('good-1', { submittedBy: 'alice' });
-    const result = await mintAndProjectCommunityOpEd('good-1', 'alice');
+    const result = await mintAndProjectCommunityOpEd('good-1', 'alice', 'ai-policy');
     expect(result.outcome).toBe('minted');
     if (result.outcome !== 'minted' && result.outcome !== 'already-shared') throw new Error('unreachable');
     expect(files.has(normalize(`/data/public/opeds/${result.shareId}.json`))).toBe(true);
-    const entry = await getCommunityOpedShareEntry('good-1');
+    const entry = await getCommunityOpedShareEntry('good-1', 'ai-policy');
     expect(entry?.shareId).toBe(result.shareId);
   });
 
   it('is idempotent — a second call returns already-shared with the same shareId', async () => {
     seedOped('good-2', { submittedBy: 'alice' });
-    const first = await mintAndProjectCommunityOpEd('good-2', 'alice');
-    const second = await mintAndProjectCommunityOpEd('good-2', 'alice');
+    const first = await mintAndProjectCommunityOpEd('good-2', 'alice', 'ai-policy');
+    const second = await mintAndProjectCommunityOpEd('good-2', 'alice', 'ai-policy');
     expect(first.outcome).toBe('minted');
     expect(second.outcome).toBe('already-shared');
     if (first.outcome === 'skipped' || second.outcome === 'skipped') throw new Error('unreachable');
@@ -106,7 +106,7 @@ describe('backfillCommunityOpedShares (t/3483 Part C)', () => {
     seedOped('malformed-a', { opeds: [] });
 
     // Pre-share good-b so the backfill sees it as already-shared.
-    await mintAndProjectCommunityOpEd('good-b', 'bob');
+    await mintAndProjectCommunityOpEd('good-b', 'bob', 'ai-policy');
 
     const result = await backfillCommunityOpedShares();
 

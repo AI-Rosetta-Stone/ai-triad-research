@@ -20,7 +20,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 import type { DiagnosticsStatus } from './communityDiagnostics.js';
 import { runDiagnosticsJob, type DiagnosticsJob, type DiagnosticsResult } from './communityDiagnosticsWorker.js';
-import { communityStoreScope } from './communityTopicStore.js';
+import { communityStoreScope, type CommunityStoreScope } from './communityTopicStore.js';
 import { isCommunitySidecarId } from './debateItemFile.js';
 import { sanitizeForCommunity } from './communityProjection.js';
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
@@ -121,9 +121,9 @@ export async function publishDiagnostics(
 }
 
 /** With the debate's removal. Best effort: a failure is recorded, and the orphan is unreadable (see the file header). */
-export async function removePublishedDiagnostics(backend: StorageBackend, dir: string, communityId: string): Promise<void> {
+export async function removePublishedDiagnostics(scope: Pick<CommunityStoreScope, 'backend' | 'file'>, communityId: string): Promise<void> {
   try {
-    await backend.deleteFile(path.join(dir, diagnosticsFileName(communityId)), { intent: 'user-delete', source: 'removePublishedDiagnostics' });
+    await scope.backend.deleteFile(scope.file(diagnosticsFileName(communityId)), { intent: 'user-delete', source: 'removePublishedDiagnostics' });
   } catch (err) {
     log.server.warn({ err, communityId }, 'Community debate removed but its diagnostics could not be deleted (t/3052)');
     getGlobalRecorder()?.record({
