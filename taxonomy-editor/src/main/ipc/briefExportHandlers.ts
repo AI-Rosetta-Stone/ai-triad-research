@@ -34,6 +34,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { makeElectronAIAdapter } from '../electronAIAdapter.js';
 import { stripRestorePoint } from '../../../../lib/debate/restorePoint.js';
 import { loadDebateSession } from '../debateIO.js';
+import { topicUserDir } from '../topicUserDir.js';
 import { trustedHandle } from './trustedHandle.js';
 
 // Mirrors the server's constant — recorded in the audit manifest.
@@ -108,9 +109,9 @@ function codeForThrow(err: unknown, stage: ExportJobState): ExportErrorCode {
   return 'RenderFailure';
 }
 
-// ── Filesystem store (single-user; userData/brief-exports) ──
+// ── Filesystem store (single-user; the served topic's brief-exports, see topicUserDir) ──
 
-function exportsDir(): string { return path.join(app.getPath('userData'), 'brief-exports'); }
+function exportsDir(): string { return topicUserDir(app.getPath('userData'), 'brief-exports'); }
 function exportDir(exportId: string): string { return path.join(exportsDir(), `export-${exportId}`); }
 const INDEX_FILE = '_index.json';
 
