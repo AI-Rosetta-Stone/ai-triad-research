@@ -773,12 +773,17 @@ jobs:
       - name: Open or update the skew issue, escalate if it persists
         if: steps.parity.outputs.state == 'mismatch'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
+        env:
+          PARITY_MESSAGE: ${{ steps.parity.outputs.message }}
+          PARITY_DIRECTION: ${{ steps.parity.outputs.direction }}
+          PARITY_DIRECTION_MESSAGE: ${{ steps.parity.outputs.directionMessage }}
         with:
           script: |
             const LABEL = 'staging-prod-parity-skew';
             const ESCALATE_AFTER_HOURS = 24;  // skew is sometimes intentional (t/4417) -- give it a full day before escalating
-            const message = `${{ steps.parity.outputs.message }}`;
-            const directionMessage = `${{ steps.parity.outputs.directionMessage }}`;
+            const message = process.env.PARITY_MESSAGE ?? '';
+            const direction = process.env.PARITY_DIRECTION ?? 'undeterminable';
+            const directionMessage = process.env.PARITY_DIRECTION_MESSAGE ?? '';
             const existing = await github.rest.issues.listForRepo({
               owner: context.repo.owner, repo: context.repo.repo,
               state: 'open', labels: LABEL, per_page: 1,
@@ -794,7 +799,7 @@ jobs:
                   '',
                   'This can be intentional (staging mid-promotion, or deliberately holding back a risky change) -- no action needed if so. If not, this is the t/4194 class: staging silently stale.',
                   '',
-                  `Direction (t/2958): ${{ steps.parity.outputs.direction }} — ${directionMessage}`,
+                  `Direction (t/2958): ${direction} — ${directionMessage}`,
                   '',
                   'This alert fires when staging is behind prod, the histories diverged, or the direction is undeterminable (fail closed: a missing DEPLOY_SHA or an unresolvable merge-base counts as skew, never a silent pass); staging-ahead is silent by design.',
                   '',

@@ -34,7 +34,7 @@ export function globToRegExp(glob) {
       if (glob[i + 1] === '*') { i += 1; if (glob[i + 1] === '/') { i += 1; re += '(?:.*/)?'; } else re += '.*'; }
       else re += '[^/]*';
     } else if (c === '?') re += '[^/]';
-    else re += c.replace(/[\\^$.+()|[\\]{}]/g, '\\$&');
+    else re += c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
   return new RegExp(`^${re}$`);
 }

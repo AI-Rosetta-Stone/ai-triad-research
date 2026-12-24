@@ -39,10 +39,19 @@ test('a Tech Lead approval\'s Requires: line counts at T1, but not at T0 or for 
   assert.deepEqual(notes({ reviews, author: 'dependabot[bot]' }), []);
 });
 
-test('an unknown role is reported, with no code marks or line breaks from the body', () => {
-  const [line] = notes({ body: 'Tier: T1\nRequires: `Wizard`' });
-  assert.match(line, /does not know/);
-  assert.ok(!line.includes('\n'));
+test('unknown Requires role text never reaches notes, pings, or skip reasons', () => {
+  const marker = 'PRDOCTOR-INJECTION-MARKER';
+  const pr = item({ body: `Tier: T1\nRequires: ${marker}` });
+  const note = blockerNotes(pr, NOW).join('\n');
+  const decision = decideActions([pr], { keys: {}, episodes: {} }, NOW, {});
+  const [action] = decision.actions;
+  const ping = TEMPLATES[action.template](action);
+  const skipped = [{ pr: 7, reason: 'idle' }];
+  annotateBlockers([pr], [], skipped, NOW);
+  assert.ok(!note.includes(marker));
+  assert.ok(!decision.notes.some(({ note: text }) => text.includes(marker)));
+  assert.ok(!ping.includes(marker));
+  assert.ok(!skipped[0].reason.includes(marker));
 });
 
 test('facts that were not read say "could not be evaluated", never met or unmet', () => {

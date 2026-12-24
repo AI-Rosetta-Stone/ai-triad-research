@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { FIXES, selectExtraChecks, main } from './precheck.mjs';
+import { FIXES, globToRegExp, selectExtraChecks, main } from './precheck.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -155,4 +155,11 @@ test('changed globs select actual checks', () => {
   assert.deepEqual(selectExtraChecks(['.github/ci/tier-paths.json']).map((x) => x.id), ['tier-paths']);
   assert.ok(selectExtraChecks(['taxonomy-editor/src/renderer/hooks/x.ts']).map((x) => x.id).includes('document-topic'));
   assert.deepEqual(selectExtraChecks(['.github/workflows/new.yml']).map((x) => x.id), ['scheduled-workflow-list']);
+});
+
+test('globToRegExp escapes literal dots while preserving wildcard matching', () => {
+  const pattern = globToRegExp('operations/devops/*.json');
+  assert.equal(pattern.test('operations/devops/scheduled-workflows.json'), true);
+  assert.equal(pattern.test('operations/devops/scheduled-workflowsXjson'), false);
+  assert.equal(pattern.test('operations/devops/scheduled-workflows.jsonx'), false);
 });

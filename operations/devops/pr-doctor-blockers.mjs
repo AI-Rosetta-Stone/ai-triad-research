@@ -9,7 +9,7 @@
 
 import { classifyBranch, vehicleVerdict } from './landing-vehicle.mjs';
 import { isDependabotAuthor } from './pr-budget.mjs';
-import { requiresRefusalText, requiresVerdict } from './role-review-verdicts.mjs';
+import { requiresVerdict } from './role-review-verdicts.mjs';
 import { parseTier } from './t1-approval-guard-predicate.mjs';
 
 /** Text from a PR body can reach a ping: one line, no code marks, capped. */
@@ -33,7 +33,16 @@ function requiresNote({ facts, meta }) {
   // As merge-approval does: at T0 and for Dependabot only the description's own line holds the PR.
   const isT0 = parseTier(facts.body) === 'T0';
   const v = requiresVerdict({ reviews: rr.reviews, headSha: meta.headSha, reviewerAppLogin: rr.reviewerAppLogin, description: facts.body, includeApprovals: !isT0 && !isDependabotAuthor(meta.authorLogin) });
-  return v.ok ? null : `Unmet \`Requires:\`: ${clean(requiresRefusalText(v, meta.headSha))}.`;
+  if (v.ok) return null;
+  const parts = [];
+  if (v.missing.length) {
+    const who = v.fromDescription && v.fromApprovals
+      ? 'the PR description or its Tech Lead approval'
+      : v.fromDescription ? 'the PR description' : 'its Tech Lead approval';
+    parts.push(`${who} requires ${v.required.join(', ')}; no reviewer-App approval at ${String(meta.headSha ?? '').slice(0, 9)} from: ${v.missing.join(', ')}`);
+  }
+  if (v.unknown.length) parts.push(`${v.unknown.length} unknown role name(s)`);
+  return `Unmet \`Requires:\`: ${parts.join('; ')}.`;
 }
 
 /** The proven (or unevaluable) blockers of one classified item, one line each. Never throws: a check that did is named in the line and passed to `warn` (t/3085). */

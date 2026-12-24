@@ -66,4 +66,20 @@ Describe 'Get-ParityDirectionVerdict (t/2958)' {
         $v.ProdDeploySha | Should -Be 'aaa111'
         $v.StagingDeploySha | Should -Be 'bbb222'
     }
+
+    It 'includes the live az read failure reason when DEPLOY_SHA is missing' {
+        $v = Get-ParityDirectionVerdict -ProdDeploySha '' -StagingDeploySha 'bbb222' `
+            -ProdReason 'az containerapp revision list failed for prod (exit 1): forbidden'
+        $v.Message | Should -Match 'DEPLOY_SHA missing for prod.*az containerapp revision list failed.*forbidden'
+    }
+}
+
+Describe 'Test-DeployShaFormat' {
+    It 'accepts only 7-40 lowercase hexadecimal characters' {
+        Test-DeployShaFormat -Sha 'abcdef0' | Should -BeTrue
+        Test-DeployShaFormat -Sha 'ffffffffffffffffffffffffffffffffffffffff' | Should -BeTrue
+        Test-DeployShaFormat -Sha 'abcdef' | Should -BeFalse
+        Test-DeployShaFormat -Sha 'ABCDEF0' | Should -BeFalse
+        Test-DeployShaFormat -Sha 'abcdefg' | Should -BeFalse
+    }
 }

@@ -138,6 +138,11 @@ function Get-DigestParityVerdict {
     }
 }
 
+function Test-DeployShaFormat {
+    param([string]$Sha)
+    return [bool]($Sha -cmatch '^[0-9a-f]{7,40}$')
+}
+
 <#
 .SYNOPSIS
     Pure predicate (t/2958): direction of a serving skew. A digest mismatch alone is not an alert:
@@ -155,6 +160,8 @@ function Get-ParityDirectionVerdict {
     param(
         [string]$ProdDeploySha = '',
         [string]$StagingDeploySha = '',
+        [string]$ProdReason = '',
+        [string]$StagingReason = '',
         [scriptblock]$GitMergeBaseFn
     )
     $result = [PSCustomObject]@{
@@ -165,9 +172,17 @@ function Get-ParityDirectionVerdict {
     }
     if ([string]::IsNullOrWhiteSpace($ProdDeploySha) -or [string]::IsNullOrWhiteSpace($StagingDeploySha)) {
         $missing = @()
-        if ([string]::IsNullOrWhiteSpace($ProdDeploySha)) { $missing += 'prod' }
-        if ([string]::IsNullOrWhiteSpace($StagingDeploySha)) { $missing += 'staging' }
-        $result.Message = "direction UNDETERMINABLE: DEPLOY_SHA missing for $($missing -join ' and ') -- failing closed, never a silent pass."
+        $details = @()
+        if ([string]::IsNullOrWhiteSpace($ProdDeploySha)) {
+            $missing += 'prod'
+            if ($ProdReason) { $details += "prod: $ProdReason" }
+        }
+        if ([string]::IsNullOrWhiteSpace($StagingDeploySha)) {
+            $missing += 'staging'
+            if ($StagingReason) { $details += "staging: $StagingReason" }
+        }
+        $detailSuffix = if ($details.Count) { " ($($details -join '; '))" } else { '' }
+        $result.Message = "direction UNDETERMINABLE: DEPLOY_SHA missing for $($missing -join ' and ')$detailSuffix -- failing closed, never a silent pass."
         return $result
     }
     if (-not $GitMergeBaseFn) {
@@ -302,7 +317,11 @@ function Test-ProdStagingDigestParity {
             if ($shaVar.Count -eq 0) {
                 return [PSCustomObject]@{ Sha = ''; Reason = "serving revision '$best' of '$App' has no DEPLOY_SHA env var" }
             }
-            return [PSCustomObject]@{ Sha = [string]$shaVar[0].value; Reason = $null }
+            $sha = [string]$shaVar[0].value
+            if (-not (Test-DeployShaFormat -Sha $sha)) {
+                return [PSCustomObject]@{ Sha = ''; Reason = 'DEPLOY_SHA does not match the expected lowercase Git SHA format' }
+            }
+            return [PSCustomObject]@{ Sha = $sha; Reason = $null }
         } catch {
             return [PSCustomObject]@{ Sha = ''; Reason = "live DEPLOY_SHA query for '$App' threw: $(Get-GateReadFailureReason -ErrorText $_.Exception.Message)" }
         }
@@ -320,7 +339,8 @@ function Test-ProdStagingDigestParity {
     # (t/4252 pattern: a native command's exit code must not leak into the step's reported result).
     $prodSha = Get-LiveDeploySha $ProdApp
     $stagingSha = Get-LiveDeploySha $StagingApp
-    $direction = Get-ParityDirectionVerdict -ProdDeploySha $prodSha.Sha -StagingDeploySha $stagingSha.Sha -GitMergeBaseFn {
+    $direction = Get-ParityDirectionVerdict -ProdDeploySha $prodSha.Sha -StagingDeploySha $stagingSha.Sha `
+        -ProdReason ([string]$prodSha.Reason) -StagingReason ([string]$stagingSha.Reason) -GitMergeBaseFn {
         param($Ancestor, $Descendant)
         git merge-base --is-ancestor $Ancestor $Descendant 2>$null
         $code = $LASTEXITCODE
