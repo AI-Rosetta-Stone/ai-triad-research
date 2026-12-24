@@ -29,6 +29,7 @@ export const EXACT_ROUTE_ROWS: Readonly<Record<string, ClassRow>> = Object.freez
   'GET /api/config/client': topic('answers with the request topic id (t/2303)'),
   'GET /api/topic/personas': topic('the request topic personas and wording slots, the persona files read through its own backend (t/2750)'),
   'GET /api/topic/page-copy': topic('the request topic page-copy wording slots, read through ctx.topic.forRequest() (t/2868)'),
+  'GET /api/topic/source-marks': topic('the request topic camp nodes with no source, its source index and camp files read through its own backend, cached per topic (t/3154)'),
   'GET /api/topic': topic('answers the request topic manifest, read through ctx.topic.forRequest() (t/2603)'),
   'GET /api/data/available': topic('whether the request topic has taxonomy data, read through its own backend (t/2170 B2 group 1)'),
   'GET /api/taxonomy/synthetic/:pov': topic('the request topic synthetic corpus for one of its camp prefixes, read through its own backend (t/2170 B2 group 1)'),

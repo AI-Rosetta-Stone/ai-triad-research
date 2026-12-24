@@ -14,7 +14,7 @@
 // The CALLER AXIS (Security) is also executed here: for every `topic` route URL under a GATED topic, an anonymous caller and a signed-in non-reader get the unknown-topic response byte for
 // byte, and a listed reader is let through.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -29,13 +29,23 @@ import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 import { nonAiTopicContext } from './nonAiTopicContext.js';
 
+// t/3154: the default topic reads through fileIO's process-wide backend, so that backend is faked here: an index that knows of citations, and one camp node with no link.
+vi.mock('../storage/fileIO.js', async (orig) => ({
+  ...(await orig<typeof import('../storage/fileIO.js')>()),
+  getBackend: () => ({
+    readFile: async (p: string) => (p.endsWith('source_index.json') ? JSON.stringify({ totals: { byLinkSource: { citation: 0 } }, index: { 'accelerationist-node': [] } })
+      : JSON.stringify({ nodes: p.endsWith('accelerationist.json') ? [{ id: 'accelerationist-node' }] : [] })),
+  }),
+}));
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 /** The day the table becomes required: a `covered` row then fails (TL ruling t/2898#1, Security's condition). */
 export const ENFORCE_FROM = '2027-01-12T00:00:00-05:00';
 export const enforcing = (now: number = Date.now()): boolean => now >= Date.parse(ENFORCE_FROM);
 
 type Row =
-  | { kind: 'executed'; url: string }
+  /** `markers` replaces the camp names for a route whose answer holds no camp name. */
+  | { kind: 'executed'; url: string; markers?: { ai: string; other: string } }
   | { kind: 'covered'; url: string; file: string };
 
 /** One row per `topic` route; `url` is a concrete request path under the topic (an id where the pattern has one). */
@@ -43,6 +53,7 @@ const TABLE: Readonly<Record<string, Row>> = {
   'GET /api/topic': { kind: 'executed', url: '/api/topic' },
   'GET /api/topic/page-copy': { kind: 'covered', url: '/api/topic/page-copy', file: 'topicPageCopy.test.ts' }, // t/2868: covered by its own test (two fixtures not yet; the pack's wording needs a fixture slot)
   'GET /api/topic/personas': { kind: 'executed', url: '/api/topic/personas' },
+  'GET /api/topic/source-marks': { kind: 'executed', url: '/api/topic/source-marks', markers: { ai: 'accelerationist-node', other: 'utl-beliefs-001' } },
   'GET /api/config/client': { kind: 'covered', url: '/api/config/client', file: 'clientConfigTopic.test.ts' },
   'GET /api/data/available': { kind: 'covered', url: '/api/data/available', file: 'topicRoutesGroup1.test.ts' },
   'GET /api/taxonomy/synthetic/:pov': { kind: 'covered', url: '/api/taxonomy/synthetic/acc', file: 'topicRoutesGroup1.test.ts' },
@@ -125,14 +136,26 @@ function fakeRes(out: Out): ServerResponse {
 const SOUL = fs.readFileSync(path.resolve(here, '../../../../lib/debate/soul-docs/skeptic.soul.json'), 'utf8');
 function backendFor(topic: TopicContext): { readFile: (p: string) => Promise<string | null> } {
   const camps = new Map(topic.id === BUILTIN_AI_CONTEXT.id ? [] : topic.personaFiles().map((file) => [file.path, file.campKey]));
-  return { readFile: async (p) => { const camp = camps.get(p); return camp ? JSON.stringify({ ...JSON.parse(SOUL), pov: camp }) : null; } };
+  return {
+    readFile: async (p) => {
+      if (p.endsWith('source_index.json')) return JSON.stringify({ totals: { byLinkSource: { citation: 0 } }, index: { 'utl-beliefs-001': [] } });
+      if (topic.id !== BUILTIN_AI_CONTEXT.id && p.endsWith('utilities.json')) return JSON.stringify({ nodes: [{ id: 'utl-beliefs-001' }] });
+      if (topic.id !== BUILTIN_AI_CONTEXT.id && p.endsWith('regulators.json')) return JSON.stringify({ nodes: [] });
+      const camp = camps.get(p); return camp ? JSON.stringify({ ...JSON.parse(SOUL), pov: camp }) : null;
+    },
+  };
+}
+
+/** The fixture packs do not set the unsourced mark; turn it on so the route answers marks. */
+function markOn(topic: TopicContext): TopicContext {
+  return { ...topic, manifest: { ...topic.manifest, modules: { ...topic.manifest.modules, unsourcedMark: { visibility: 'everywhere' } } } } as TopicContext;
 }
 
 async function runTopicRoute(pattern: string, topic: TopicContext, open: boolean): Promise<Out> {
   const routes: Array<{ method: string; path: string; handler: Handler }> = [];
   const ctx = {
     defaultTopicId: BUILTIN_AI_CONTEXT.id,
-    topic: { forRequest: async () => topic, current: async () => { throw new Error('a topic route must read forRequest(), never current()'); }, registry: { has: () => true, forTopic: () => ({ anonymousReading: open }) } },
+    topic: { forRequest: async () => markOn(topic), current: async () => { throw new Error('a topic route must read forRequest(), never current()'); }, registry: { has: () => true, forTopic: () => ({ anonymousReading: open }) } },
     topicTools: () => 'all',
     topicBackends: { get: async (id: string) => { expect(id).toBe(topic.id); return { backend: backendFor(topic) }; } },
   } as unknown as ServerCtx;
@@ -150,11 +173,13 @@ describe('executed rows: two fixture topics, each answer holds its own marker an
 
   it.each(executed)('%s', async (key) => {
     const pattern = key.slice(key.indexOf(' ') + 1);
+    const row = TABLE[key] as Extract<Row, { kind: 'executed' }>;
+    const aiMarker = row.markers?.ai ?? AI_MARKER; const otherMarker = row.markers?.other ?? OTHER_MARKER;
     const ai = await runTopicRoute(pattern, BUILTIN_AI_CONTEXT, true);
     const other = await runTopicRoute(pattern, nonAiTopicContext(), true);
     expect(ai.status).toBe(200); expect(other.status).toBe(200);
-    expect(ai.body).toContain(AI_MARKER); expect(ai.body).not.toContain(OTHER_MARKER);
-    expect(other.body).toContain(OTHER_MARKER); expect(other.body).not.toContain(AI_MARKER);
+    expect(ai.body).toContain(aiMarker); expect(ai.body).not.toContain(otherMarker);
+    expect(other.body).toContain(otherMarker); expect(other.body).not.toContain(aiMarker);
   });
 
   it.each(executed)('%s: Cache-Control lets a shared cache hold an open topic per address and never a closed one', async (key) => {

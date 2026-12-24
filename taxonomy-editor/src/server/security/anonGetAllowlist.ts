@@ -36,6 +36,7 @@ export interface AnonGetEntry {
 export const ANON_GET_ROUTES: Readonly<Record<string, AnonGetEntry>> = {
   // ── shared: taxonomy and corpus ──
   '/api/topic/personas': { class: 'shared', why: 'the request topic personas and wording slots, for the Debate and Chat pages; a closed topic is refused by the topic gate before the handler, cache rule as /api/topic (t/2750)' },
+  '/api/topic/source-marks': { class: 'shared', why: 'node ids with no source, for the public mark (D-148); node ids and a status only; a closed topic is refused by the topic gate before the handler, cache rule as /api/topic (t/3154)' },
   '/api/topic/page-copy': { class: 'shared', why: 'the request topic page-copy wording slots (registry mark pageCopy exactly true; no readers, root or other manifest field); a closed topic is refused by the topic readers gate before the handler, cache rule as /api/topic (t/2868)' },
   '/api/documents/:docId/evidence': { class: 'shared', why: 'document evidence for anonymous readers: capped and rate-limited in routes/documentEvidence.ts (t/1440, phase 3)' },
   '/api/taxonomy/:pov': { class: 'shared', why: 'core taxonomy (t/574#3 §1)' },
