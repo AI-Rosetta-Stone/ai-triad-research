@@ -19,13 +19,6 @@ const CAMP_TO_POV: Record<string, PovMetaKey> = {
   sit: 'situations',
 };
 
-// Op-ed voices are the AI camps only, so their glyph/tag keys are too. `situations` has no camp.
-const AI_CAMP_KEY: Partial<Record<PovMetaKey, CampKey>> = {
-  accelerationist: 'acc',
-  safetyist: 'saf',
-  skeptic: 'skp',
-};
-
 // Neutral chip for an unrecognized code — never throws, keeps the row/reader rendering.
 const FALLBACK_META: PovMeta = {
   label: 'Unknown',
@@ -50,5 +43,7 @@ export function resolvePovMeta(pov: string): PovMeta {
 /** Short camp key (for the glyph) from a persisted pov value, or undefined if unknown. */
 export function resolveCampKey(pov: string): CampKey | undefined {
   const key = resolvePovMetaKey(pov);
-  return key ? AI_CAMP_KEY[key] : undefined;
+  // `situations` is not a camp, so it gets no glyph or tag.
+  if (!key || key === 'situations') return undefined;
+  return Object.keys(CAMP_TO_POV).find(code => CAMP_TO_POV[code] === key) as CampKey | undefined;
 }
