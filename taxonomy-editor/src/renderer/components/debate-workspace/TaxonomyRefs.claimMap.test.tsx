@@ -7,7 +7,8 @@
 // substring and second-attack cases that the first mapping got wrong.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 // TaxNodeDetail calls scrollIntoView on open; jsdom doesn't implement it.
 Element.prototype.scrollIntoView = vi.fn();

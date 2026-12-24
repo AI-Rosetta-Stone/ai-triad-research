@@ -14,6 +14,7 @@ import type { HowRequest } from './useDebateView';
 import { entryLabel } from '../debate-diagnostics/entryDetail';
 import { warnFallback } from './fallbackWarn';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { useTopic } from '../../topic/TopicProvider';
 
 type Registry = typeof import('../debate-diagnostics/diagnosticsRegistry');
 
@@ -47,8 +48,9 @@ export function useHowModel(
 ): { model: HowOutlineModel | null; item: string; at: string | null; open: (item: string, at?: string) => void; ready: boolean; registryFailed: boolean; retryRegistry: () => void;
   entryId: string | null; tab: string | null; hosted: boolean } {
   const hosted = !isElectronMode();
+  const topic = useTopic();
   const { registry, failed: registryFailed, retry: retryRegistry } = useRegistry(view === 'how');
-  const entries = useMemo(() => (debate && registry ? howEntries(registry.visibleDiagnosticsSections(debate, { hosted })) : howEntries([])), [debate, registry, hosted]);
+  const entries = useMemo(() => (debate && registry ? howEntries(registry.visibleDiagnosticsSections(debate, { hosted, topic })) : howEntries([])), [debate, registry, hosted, topic]);
   const item = resolveHow(how.item, entries);
   // Until the list is loaded a deep link to a Diagnostics item must neither be shown nor rewritten.
   // A failed import is not 'loading forever': the theory page is shown, with an error line and Retry.

@@ -4,7 +4,8 @@
 // t/1812 (TL review of #6603): a registry import that fails must not leave a ?how= deep link on 'Loading...' forever: the theory page is shown, with a failed
 // flag and a Retry.
 import { describe, it, expect, vi } from 'vitest';
-import { renderHook, waitFor, act } from '@testing-library/react';
+import { renderHook as baseRenderHook, waitFor, act, type RenderHookOptions } from '@testing-library/react';
+import { topicWrapper } from '../../topic/testing';
 import type { DebateSession } from '@lib/debate/types';
 
 vi.mock('@bridge', () => ({ isElectronMode: () => true }));
@@ -14,6 +15,9 @@ vi.mock('../debate-diagnostics/diagnosticsRegistry', () => { throw new Error('ch
 import { useHowModel } from './useHowModel';
 
 const debate = { id: 'd', transcript: [] } as unknown as DebateSession;
+
+// t/3104: useHowModel reads the topic on screen.
+const renderHook = <R, P>(hook: (props: P) => R, options?: RenderHookOptions<P>) => baseRenderHook(hook, { ...options, wrapper: topicWrapper() });
 
 describe('useHowModel: a failed registry import', () => {
   it('is failed, then ready (a deep link to an item does not wait forever) and shows the theory page; the entry is not rewritten', async () => {

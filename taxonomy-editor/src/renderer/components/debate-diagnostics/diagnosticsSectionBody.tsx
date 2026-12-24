@@ -13,6 +13,7 @@ import { OverviewTabRouter } from './window/OverviewTabRouter';
 import { loadTaxNodesData } from './window/loadTaxNodes';
 import { computePerTurnUtilities } from './window/perTurnUtilities';
 import type { DiagnosticsSectionDef, DiagnosticsSectionHostProps } from './diagnosticsRegistry';
+import { useTopic } from '../../topic/TopicProvider';
 
 /** The metadata the body needs from its registry entry. */
 export type SectionSpec = Pick<DiagnosticsSectionDef, 'id' | 'label' | 'visible' | 'availability'>;
@@ -29,6 +30,7 @@ function NoDataNote({ label }: { label: string }) {
 
 export function DiagnosticsSectionBody({ spec: def, debate: debateProp, host, onSelectEntry }: DiagnosticsSectionHostProps & { spec: SectionSpec }) {
   const id = def.id;
+  const topic = useTopic();
   const [debate, setDebate] = useState(debateProp);
   useEffect(() => { setDebate(debateProp); }, [debateProp]);
   const [nodeLabels, setNodeLabels] = useState<Map<string, string>>(new Map());
@@ -66,7 +68,7 @@ export function DiagnosticsSectionBody({ spec: def, debate: debateProp, host, on
   const perTurnUtilities = useMemo(() => computePerTurnUtilities(debate, an), [debate, an]);
 
   if (def.availability === 'desktop-only' && !isElectronMode()) return <DesktopOnlyNote label={def.label} />;
-  if (!def.visible(debate)) return <NoDataNote label={def.label} />;
+  if (!def.visible(debate, topic)) return <NoDataNote label={def.label} />;
 
   return (
     <div className="diag-section-host" data-diagnostics-section={id} data-host={host}>

@@ -4,7 +4,8 @@
 // t/1812 (Quality on #6603): useHowModel: the registry loads only when the How view is open, a failed load can be retried (and then the deep link
 // resolves), the hosted build leaves out the Engine group, and an unknown ?how= is rewritten only while the How view is showing.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor, act } from '@testing-library/react';
+import { renderHook as baseRenderHook, waitFor, act, type RenderHookOptions } from '@testing-library/react';
+import { topicWrapper } from '../../topic/testing';
 import type { DebateSession } from '@lib/debate/types';
 
 const state = vi.hoisted(() => ({ electron: true, factoryRuns: 0, failFirst: false, resolves: 0 }));
@@ -31,6 +32,9 @@ const debate = { id: 'd', transcript: [] } as unknown as DebateSession;
 const ids = (r: { current: { model: { entries: readonly { kind: string; id?: string }[] } | null } }) => (r.current.model?.entries ?? []).filter(e => e.kind === 'item').map(e => e.id);
 
 beforeEach(() => { state.electron = true; state.factoryRuns = 0; state.failFirst = false; state.resolves = 0; vi.resetModules(); mockRegistry(); });
+
+// t/3104: useHowModel reads the topic on screen.
+const renderHook = <R, P>(hook: (props: P) => R, options?: RenderHookOptions<P>) => baseRenderHook(hook, { ...options, wrapper: topicWrapper() });
 
 describe('useHowModel', () => {
   it('does not import the registry until the How view is showing, then imports it once', async () => {

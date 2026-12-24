@@ -21,6 +21,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }))
 
 import { DIAGNOSTICS_SECTIONS, visibleDiagnosticsSections } from './diagnosticsRegistry';
 import { isCountsOnlyGaps } from './window/publicProjection';
+import { BUILTIN_AI_CONTEXT as TOPIC } from '@lib/topic/browser';
 // TaxonomyServer's pinned public shape (t/1832#10; their communityDebatePublicShape.test.ts pins its key set). A byte copy of
 // src/server/__tests__/fixtures/communityDebatePublicExample.json: the renderer must not import server files (depcruise
 // renderer-not-to-server), so the copy stays; diagnosticsFixtureParity.test.ts fails if the two drift (t/1863).
@@ -79,9 +80,9 @@ describe('Debate and Evidence sections on the public projection (t/1835)', () =>
   afterEach(() => { errors.mockRestore(); });
 
   it('lists every Debate and Evidence section on hosted (D-111) and no Engine section', () => {
-    const ids = visibleDiagnosticsSections(publicDebate(), { hosted: true }).map(v => v.def.id);
+    const ids = visibleDiagnosticsSections(publicDebate(), { hosted: true, topic: TOPIC }).map(v => v.def.id);
     expect(ids).toEqual(expect.arrayContaining(['topic-scope', 'argument-network', 'commitments', 'convergence', 'gaps', 'extraction', 'grounding', 'lineage', 'steelmans', 'reflections', 'transcript']));
-    expect(visibleDiagnosticsSections(publicDebate(), { hosted: true }).some(v => v.def.group === 'engine')).toBe(false);
+    expect(visibleDiagnosticsSections(publicDebate(), { hosted: true, topic: TOPIC }).some(v => v.def.group === 'engine')).toBe(false);
   });
 
   it.each(SECTIONS.map(s => [s.id, s] as const))('%s: renders real content, no empty/no-data line, no diagnostics note, no React error', async (_id, def) => {
@@ -108,7 +109,7 @@ describe('Debate and Evidence sections on the public projection (t/1835)', () =>
   it('gaps: the item is listed from the counts alone (no analysis object)', () => {
     const d = publicDebate() as unknown as Record<string, unknown>;
     delete d.taxonomy_gap_analysis;
-    expect(visibleDiagnosticsSections(d as unknown as DebateSession, { hosted: true }).map(v => v.def.id)).toContain('gaps');
+    expect(visibleDiagnosticsSections(d as unknown as DebateSession, { hosted: true, topic: TOPIC }).map(v => v.def.id)).toContain('gaps');
   });
 
   it('extraction: reads extraction_trace_public (rows, truncation flag, delta, top reject) and the summary', async () => {

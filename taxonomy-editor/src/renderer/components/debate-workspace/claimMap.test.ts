@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { parseWorkProduct, parseLenses, normalizeAnticipatedItem, stripLeadingVerb, type SteelmanContext } from './claimMap';
 
 const claims = [
@@ -193,7 +194,7 @@ describe('tagged steelman links (t/388)', () => {
     steelman_check: { verdict: 'faithful' }, source_entry_id: 'entry-1', ...over,
   });
   const ctx = (nodes: unknown[], entryId = 'entry-2', speaker = 'skeptic'): SteelmanContext =>
-    ({ nodes, entryId, speaker }) as SteelmanContext;
+    ({ topic: BUILTIN_AI_CONTEXT, nodes, entryId, speaker }) as SteelmanContext;
   const wp = (offered: unknown, challenge: string) => ({
     argument_structure: claims,
     steelman_refs_offered: offered,

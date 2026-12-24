@@ -1,5 +1,6 @@
 // t/331: pure data mapping for the How → Plan claim-map layout (no React).
-import { normalizeSteelmanTarget } from '@lib/debate/steelman';
+import { normalizeSteelmanTargetIn } from '@lib/debate/steelman';
+import type { TopicContext } from '@lib/topic/browser';
 
 /** A steelman linked to an attack: the plan tagged it as ATTACK [id] and the node resolved (t/388). */
 export interface AttackSteelman {
@@ -18,6 +19,7 @@ export interface ParsedAttack {
 
 /** The argument-network nodes and entry the steelman tags resolve against (t/388). */
 export interface SteelmanContext {
+  topic: TopicContext; // whose camps a steelman_of may name
   nodes: { id: string; text?: string; steelman_of?: string | null; steelman_check?: { verdict: AttackSteelman['verdict'] }; source_entry_id?: string }[];
   entryId?: string;
   speaker: string;
@@ -32,7 +34,7 @@ export function resolveSteelman(ctx: SteelmanContext, id: string): AttackSteelma
   if (!ctx.entryId) return undefined;
   const node = ctx.nodes.find(n => n.id === id);
   if (!node || !node.steelman_of || !node.source_entry_id || node.source_entry_id === ctx.entryId) return undefined;
-  const { target } = normalizeSteelmanTarget(node.steelman_of, ctx.speaker);
+  const { target } = normalizeSteelmanTargetIn(ctx.topic, node.steelman_of, ctx.speaker);
   if (!target) return undefined;
   return { text: node.text ?? '', camp: target, verdict: node.steelman_check?.verdict ?? 'unchecked' };
 }

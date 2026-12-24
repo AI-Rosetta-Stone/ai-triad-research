@@ -6,6 +6,7 @@ import { waitFor } from '@testing-library/react';
 import { renderWithTopic as render } from '../../topic/testing';
 import type { DebateSession } from '../../types/debate';
 import { steelmanCount } from '../shared/Steelman';
+import { BUILTIN_AI_CONTEXT as TOPIC } from '@lib/topic/browser';
 
 const mockIsElectron = vi.fn(() => true);
 vi.mock('@bridge', () => ({
@@ -91,17 +92,17 @@ describe('diagnostics registry (t/1810)', () => {
   });
 
   it('gives the window the same items, order, labels and counts as before (rich fixture)', () => {
-    const got = visibleDiagnosticsSections(richDebate(), { hosted: false }).map(v => [HEADER[v.def.group], v.def.id, v.label]);
+    const got = visibleDiagnosticsSections(richDebate(), { hosted: false, topic: TOPIC }).map(v => [HEADER[v.def.group], v.def.id, v.label]);
     expect(got).toEqual(LEGACY_RICH);
   });
 
   it('gives the window the same items for the bare fixture', () => {
-    const got = visibleDiagnosticsSections(bareDebate(), { hosted: false }).map(v => [HEADER[v.def.group], v.def.id, v.label]);
+    const got = visibleDiagnosticsSections(bareDebate(), { hosted: false, topic: TOPIC }).map(v => [HEADER[v.def.group], v.def.id, v.label]);
     expect(got).toEqual(LEGACY_BARE);
   });
 
   it('badges Extraction with a warning sign only when the plateau was detected', () => {
-    const ext = (d: DebateSession) => visibleDiagnosticsSections(d, { hosted: false }).find(v => v.def.id === 'extraction')?.badge;
+    const ext = (d: DebateSession) => visibleDiagnosticsSections(d, { hosted: false, topic: TOPIC }).find(v => v.def.id === 'extraction')?.badge;
     expect(ext(richDebate())).toBe('⚠');
     expect(ext(bareDebate())).toBeUndefined();
   });
@@ -112,18 +113,18 @@ describe('diagnostics registry (t/1810)', () => {
 
   it('exposes Debate and Evidence on hosted and no Engine section (D-111)', () => {
     expect(HOSTED_DIAGNOSTICS_EXPOSURE).toEqual({ debate: true, evidence: true, engine: false });
-    const hosted = visibleDiagnosticsSections(richDebate(), { hosted: true });
+    const hosted = visibleDiagnosticsSections(richDebate(), { hosted: true, topic: TOPIC });
     expect(hosted.map(v => v.def.group)).not.toContain('engine');
     expect(hosted.map(v => v.def.id)).toEqual(
-      visibleDiagnosticsSections(richDebate(), { hosted: false }).filter(v => v.def.group !== 'engine').map(v => v.def.id),
+      visibleDiagnosticsSections(richDebate(), { hosted: false, topic: TOPIC }).filter(v => v.def.group !== 'engine').map(v => v.def.id),
     );
     expect(hosted.map(v => v.def.id)).toEqual(expect.arrayContaining(['transcript', 'extraction', 'grounding', 'lineage']));
   });
 
   it('counts steelmans the same as the shared steelmanCount (the registry does not import that module)', () => {
     const d = richDebate();
-    expect(steelmanTotal(d)).toBe(steelmanCount(d));
-    expect(steelmanTotal(bareDebate())).toBe(steelmanCount(bareDebate()));
+    expect(steelmanTotal(d, TOPIC)).toBe(steelmanCount(d, TOPIC));
+    expect(steelmanTotal(bareDebate(), TOPIC)).toBe(steelmanCount(bareDebate(), TOPIC));
   });
 });
 
@@ -144,7 +145,7 @@ describe('each section renders in a plain div host', () => {
     const bare = bareDebate();
     const { container, unmount } = render(<def.Component debate={bare} host="workspace" />, { container: host });
     await waitFor(() => expect(loadedText(container)).toBeGreaterThan(0), { timeout: 10000 });
-    if (!def.visible(bare)) {
+    if (!def.visible(bare, TOPIC)) {
       expect(container.textContent).toBe(`No ${def.label} data recorded for this debate.`);
     }
     unmount();
@@ -175,13 +176,13 @@ describe('each section renders in a plain div host', () => {
 describe('Ctrl-arrow navigation walks the sidebar list (t/1810)', () => {
   const nav = (debate: DebateSession, from: DiagnosticsSectionId, dir: number): DiagnosticsSectionId | null => {
     const setOverviewTab = vi.fn();
-    handleTabNav(dir, { entry: null, debate, overviewTab: from, setOverviewTab, setEntryTab: vi.fn() } as never);
+    handleTabNav(dir, { topic: TOPIC, entry: null, debate, overviewTab: from, setOverviewTab, setEntryTab: vi.fn() } as never);
     return setOverviewTab.mock.calls.length ? setOverviewTab.mock.calls[0][0] : null;
   };
 
   it('steps through every listed section in order on the rich fixture, including lineage, adaptive and arg-strength', () => {
     const d = richDebate();
-    const ids = visibleDiagnosticsSections(d, { hosted: false }).map(v => v.def.id);
+    const ids = visibleDiagnosticsSections(d, { hosted: false, topic: TOPIC }).map(v => v.def.id);
     for (let i = 0; i < ids.length - 1; i++) expect(nav(d, ids[i], 1)).toBe(ids[i + 1]);
     for (let i = 1; i < ids.length; i++) expect(nav(d, ids[i], -1)).toBe(ids[i - 1]);
     expect(nav(d, ids[ids.length - 1], 1)).toBeNull();

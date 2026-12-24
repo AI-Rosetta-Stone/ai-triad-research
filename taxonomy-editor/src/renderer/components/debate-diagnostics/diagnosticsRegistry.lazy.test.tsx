@@ -3,7 +3,9 @@
 
 // t/1829: importing the registry pulls in no section code; a section's code loads when it first mounts.
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT as TOPIC } from '@lib/topic/browser';
 import type { DebateSession } from '../../types/debate';
 
 const loaded = vi.hoisted(() => ({ router: false, body: false }));
@@ -29,7 +31,7 @@ describe('registry loads section code on demand', () => {
   it('imports no section module until a Component mounts, then loads the chunk once', async () => {
     const reg = await import('./diagnosticsRegistry');
     expect(reg.DIAGNOSTICS_SECTIONS.length).toBe(19);
-    expect(reg.visibleDiagnosticsSections(debate, { hosted: true }).length).toBeGreaterThan(0);
+    expect(reg.visibleDiagnosticsSections(debate, { hosted: true, topic: TOPIC }).length).toBeGreaterThan(0);
     expect(loaded.router).toBe(false);
     expect(loaded.body).toBe(false);
 
