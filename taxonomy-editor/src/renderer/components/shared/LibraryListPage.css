@@ -618,26 +618,22 @@
     word-break: break-word;
   }
 
-  /* Phone meta row: badges/short facts separated by · */
+  /* Phone meta row: badges/short facts, spaced apart. No separator glyphs: a wrapped one lands on its own line (t/3238). */
   .lib-phone-meta-row {
     display: flex;
     align-items: center;
-    gap: 0;
+    gap: var(--sp-1) var(--sp-2);
     flex-wrap: wrap;
     font-size: var(--text-2xs);
     color: var(--lib-text-secondary);
   }
   .lib-phone-meta-part {
-    display: inline;
     background: var(--lib-inactive-badge-bg);
     padding: 2px 6px;
     border-radius: var(--radius-sm);
   }
-  .lib-phone-meta-sep::after {
-    content: ' ·';
-    margin: 0 var(--sp-1);
-  }
-  .lib-phone-meta-sep:last-child::after { content: ''; margin: 0; }
+  /* A column with nothing to show for this row draws no empty box. */
+  .lib-phone-meta-part:empty { display: none; }
 
   /* Phone actions: trailing menu button */
   .lib-phone-actions {
