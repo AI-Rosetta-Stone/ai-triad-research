@@ -22,7 +22,7 @@ export const SafePath = z.string().min(1).max(500);
  *
  * `cc-` is no longer accepted — removed in t/1316 Phase 2 after the cc→sit migration applied.
  */
-export const NodeId = z.string().regex(/^[a-z]{2,3}-[a-z]+-\d{3}$|^sit-\d{3}$|^pol-\d{3}$/);
+export const NodeId = z.string().regex(/^[a-z]{2,6}-[a-z]+-\d{3}$|^sit-\d{3}$|^pol-\d{3}$/);
 
 /**
  * Node-delete audit log entry (t/3859). Deliberately STRUCTURAL ONLY — non-empty strings and

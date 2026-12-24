@@ -16,11 +16,18 @@ import { chatToMarkdown, chatToText, chatToPrintHtml, chatToJson, chatExportFile
 import { chatPrintToPdfOptions } from '../chatPdfFooter.js';
 import { createNodeTitleLookup } from '../chatNodeTitles.js';
 import { readTaxonomyFileFor } from '../fileIO.js';
-import { servedTopic } from '../servedTopic.js';
+import { assertTopicServed, servedTopic } from '../servedTopic.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { trustedHandle } from './trustedHandle.js';
 
 let warnedNoBaseUrl = false;
+
+/** The served topic for every export format (t/3121). A pack gets no `baseUrl`: the community server is the AI topic's site. */
+export function chatTopicOptions(options: ChatExportOptions): ChatExportOptions {
+  assertTopicServed();
+  const { kind, ctx } = servedTopic();
+  return { ...options, topic: ctx, ...(kind === 'pack' ? { baseUrl: undefined } : {}) };
+}
 
 /**
  * The options chatToPrintHtml gets in the desktop PDF (t/2488, TL p/112#286): the renderer's `communityServerUrl` arrives as `options.baseUrl` and is passed on as
@@ -28,12 +35,13 @@ let warnedNoBaseUrl = false;
  * run of the app. `nodeTitle` is built here from the active taxonomy, since a function cannot cross IPC.
  */
 export function chatPrintOptions(options: ChatExportOptions): ChatExportOptions {
-  const baseUrl = typeof options?.baseUrl === 'string' && options.baseUrl.trim() !== '' ? options.baseUrl.trim() : undefined;
-  if (!baseUrl && !warnedNoBaseUrl) {
+  const scoped = chatTopicOptions(options);
+  const baseUrl = typeof scoped.baseUrl === 'string' && scoped.baseUrl.trim() !== '' ? scoped.baseUrl.trim() : undefined;
+  if (!baseUrl && servedTopic().kind === 'ai' && !warnedNoBaseUrl) {
     warnedNoBaseUrl = true;
     getGlobalRecorder()?.record({ type: 'system.error', component: 'chat-export', level: 'warn', message: 'Chat PDF: no communityServerUrl was given, so taxonomy references are plain text, not links' });
   }
-  const { baseUrl: _ignored, nodeTitle: _fn, ...rest } = options;
+  const { baseUrl: _ignored, nodeTitle: _fn, ...rest } = scoped;
   const { ctx } = servedTopic(); // t/3121: the served topic's camp files; a refused topic refuses at the read
   const campKeys = ctx.camps.map(c => c.key);
   return { ...rest, ...(baseUrl ? { baseUrl } : {}), nodeTitle: createNodeTitleLookup(campKeys, (key) => readTaxonomyFileFor(ctx, key)) };
@@ -92,7 +100,7 @@ export function registerChatHandlers(): void {
 
     switch (ext) {
       case 'txt': {
-        fs.writeFileSync(filePath, chatToText(entries, options), 'utf-8');
+        fs.writeFileSync(filePath, chatToText(entries, chatTopicOptions(options)), 'utf-8');
         break;
       }
       case 'pdf': {
@@ -109,12 +117,12 @@ export function registerChatHandlers(): void {
         break;
       }
       case 'json': {
-        fs.writeFileSync(filePath, chatToJson(entries, options), 'utf-8');
+        fs.writeFileSync(filePath, chatToJson(entries, chatTopicOptions(options)), 'utf-8');
         break;
       }
       case 'md':
       default: {
-        fs.writeFileSync(filePath, chatToMarkdown(entries, options), 'utf-8');
+        fs.writeFileSync(filePath, chatToMarkdown(entries, chatTopicOptions(options)), 'utf-8');
         break;
       }
     }
