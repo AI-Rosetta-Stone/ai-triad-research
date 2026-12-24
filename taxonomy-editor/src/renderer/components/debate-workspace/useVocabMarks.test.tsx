@@ -7,6 +7,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { ReactElement } from 'react';
+import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '@lib/topic/browser';
+import { topicWrapper } from '../../topic/testing';
 
 vi.mock('./VocabMark', () => ({ VocabMark: () => null }));
 
@@ -16,13 +18,13 @@ const info = { key: 'k1', text: 'safety', colloquial: 'safety', canonical: 'safe
 
 describe('useVocabMarks', () => {
   it('starts with no focus request', () => {
-    const { result } = renderHook(() => useVocabMarks('safetyist', vi.fn()));
+    const { result } = renderHook(() => useVocabMarks('safetyist', vi.fn()), { wrapper: topicWrapper() });
     expect(result.current.vocabFocus).toBeNull();
   });
 
   it('See other perspectives shows the Vocabulary view and focuses the term; each request bumps the nonce', () => {
     const showVocabulary = vi.fn();
-    const { result } = renderHook(() => useVocabMarks('safetyist', showVocabulary));
+    const { result } = renderHook(() => useVocabMarks('safetyist', showVocabulary), { wrapper: topicWrapper() });
     const el = result.current.renderVocabMark(info) as ReactElement<{ onSeeOthers: (t: string) => void }>;
     act(() => { el.props.onSeeOthers('safety'); });
     expect(showVocabulary).toHaveBeenCalledTimes(1);
@@ -34,7 +36,7 @@ describe('useVocabMarks', () => {
   });
 
   it('renders the mark keyed by the mark key, with the speaker POV when the speaker is a camp', () => {
-    const { result } = renderHook(() => useVocabMarks('safetyist', vi.fn()));
+    const { result } = renderHook(() => useVocabMarks('safetyist', vi.fn()), { wrapper: topicWrapper() });
     const el = result.current.renderVocabMark(info) as ReactElement<{ info: unknown; speakerPov?: string }>;
     expect(el.key).toBe('k1');
     expect(el.props.info).toBe(info);
@@ -42,7 +44,17 @@ describe('useVocabMarks', () => {
   });
 
   it('passes no speaker POV for a speaker that is not a camp', () => {
-    const { result } = renderHook(() => useVocabMarks('moderator', vi.fn()));
+    const { result } = renderHook(() => useVocabMarks('moderator', vi.fn()), { wrapper: topicWrapper() });
+    const el = result.current.renderVocabMark(info) as ReactElement<{ speakerPov?: string }>;
+    expect(el.props.speakerPov).toBeUndefined();
+  });
+
+  it('passes no speaker POV for a camp the topic on screen does not have (t/3097)', () => {
+    const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
+    manifest.topic = { ...manifest.topic, id: 'one-camp' };
+    manifest.camps = [manifest.camps.find(c => c.key === 'skeptic')!];
+    const topic = createTopicContext(manifest, { packRoot: '<test>' });
+    const { result } = renderHook(() => useVocabMarks('safetyist', vi.fn()), { wrapper: topicWrapper(topic) });
     const el = result.current.renderVocabMark(info) as ReactElement<{ speakerPov?: string }>;
     expect(el.props.speakerPov).toBeUndefined();
   });
