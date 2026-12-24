@@ -117,6 +117,7 @@ function New-SyntheticCorpus {
 
     # ── Get prompts from PromptAssembler ────────────────────────────────
     $PromptArgs = @('get-prompts', '--taxonomy-dir', $TaxDir)
+    $PromptArgs += Get-SyntheticCorpusArgument -Command 'get-prompts' -Manifest (Get-AITriadTopicContext).Manifest
     if ($PilotNodes) {
         $PromptArgs += @('--node-ids', ($PilotNodes -join ','))
         Write-Host "`nSynthetic Corpus — PILOT mode ($($PilotNodes.Count) nodes)" -ForegroundColor Cyan

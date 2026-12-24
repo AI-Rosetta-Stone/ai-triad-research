@@ -12,6 +12,24 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parent / "generate_corpus.py"
+sys.path.insert(0, str(SCRIPT.parent))
+
+from _archetype_templates import PromptAssembler  # noqa: E402
+
+AI = {"accelerationist": ("acc", "Accelerationist"), "safetyist": ("saf", "Safetyist"), "skeptic": ("skp", "Skeptic")}
+# Another topic whose first camp has the AI prefix: it must get no AI name and no AI exemplar (t/2766#3).
+OTHER = {"builder": ("acc", "Builder"), "steward": ("stw", "Steward")}
+# sha256 of every prompt the assembler built from the fixture below BEFORE the camps became options (bf531987d).
+AI_PROMPTS_PIN = "c05a50a36f61951befa9405469e8974854304e5c1aaaf29fa923b4c6a150e7ee"
+
+
+def _options(camps, *names):
+    values = {"file": lambda k, v: f"{k}.json", "prefix": lambda k, v: v[0], "label": lambda k, v: v[1]}
+    return [x for n in names for k, v in camps.items() for x in (f"--camp-{n}", f"{k}={values[n](k, v)}")]
+
+
+AI_FILES = _options(AI, "file")
+AI_PROMPT_OPTIONS = _options(AI, "file", "prefix", "label")
 
 
 def _node(nid, label, desc):
@@ -38,7 +56,7 @@ def _run(*args):
 
 
 def test_get_hashes_runs_and_hashes_each_description(taxonomy):
-    r = _run("get-hashes", "--taxonomy-dir", str(taxonomy))
+    r = _run("get-hashes", "--taxonomy-dir", str(taxonomy), *AI_FILES)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
     assert sorted(out) == ["acc-beliefs-001", "acc-beliefs-002"]
@@ -47,13 +65,76 @@ def test_get_hashes_runs_and_hashes_each_description(taxonomy):
 
 
 def test_get_prompts_runs_and_returns_prompts_for_the_requested_nodes(taxonomy):
-    r = _run("get-prompts", "--taxonomy-dir", str(taxonomy), "--node-ids", "acc-beliefs-001,acc-beliefs-002")
+    r = _run("get-prompts", "--taxonomy-dir", str(taxonomy), "--node-ids", "acc-beliefs-001,acc-beliefs-002",
+             *AI_PROMPT_OPTIONS)
     assert r.returncode == 0, r.stderr
     assert "ModuleNotFoundError" not in r.stderr
     out = json.loads(r.stdout)
     items = out["prompts"] if isinstance(out, dict) and "prompts" in out else out
     assert {p["node_id"] for p in items} == {"acc-beliefs-001", "acc-beliefs-002"}
     assert all(p["system"] and p["user"] and p["prompt_hash"] for p in items)
+
+
+def _pin_fixture(tmp_path, camps):
+    tax, prof = tmp_path / "tax", tmp_path / "prof"
+    tax.mkdir()
+    prof.mkdir()
+    for key, (prefix, _) in camps.items():
+        nid = f"{prefix}-beliefs-001"
+        node = {"id": nid, "label": f"Label {nid}", "category": "Beliefs",
+                "description": f"Description of {nid}. Excludes: other things.",
+                "graph_attributes": {"epistemic_type": "empirical", "assumes": ["one assumption"]}}
+        (tax / f"{key}.json").write_text(json.dumps({"nodes": [node]}), encoding="utf-8")
+        (prof / f"_pov_profile_{prefix}.json").write_text(
+            json.dumps({"profile": {"exemplar_claims": [{"claim": f"Exemplar claim of {prefix}."}]}}), encoding="utf-8")
+    return tax, prof
+
+
+def test_the_ai_topic_gets_byte_identical_prompts(tmp_path):
+    tax, prof = _pin_fixture(tmp_path, AI)
+    assembler = PromptAssembler(str(tax), [f"{k}.json" for k in AI], dict(AI.values()), str(prof))
+    out = []
+    for prefix, _ in AI.values():
+        for p in assembler.generate_all_prompts(f"{prefix}-beliefs-001")[0]:
+            out.append((p["node_id"], p["archetype"], p["audience"], p["count"], p["system"], p["user"]))
+    assert len(out) == 57
+    assert hashlib.sha256(json.dumps(out).encode()).hexdigest() == AI_PROMPTS_PIN
+
+    r = _run("get-prompts", "--taxonomy-dir", str(tax), "--pov", "all", "--profile-dir", str(prof), *AI_PROMPT_OPTIONS)
+    assert r.returncode == 0, r.stderr
+    cli = json.loads(r.stdout)["prompts"]
+    assert sorted((p["system"], p["user"]) for p in cli) == sorted((o[4], o[5]) for o in out)
+
+
+def test_another_topic_gets_its_own_names_and_no_ai_exemplar(tmp_path):
+    tax, _ = _pin_fixture(tmp_path, OTHER)
+    r = _run("get-prompts", "--taxonomy-dir", str(tax), "--pov", "all", *_options(OTHER, "file", "prefix", "label"))
+    assert r.returncode == 0, r.stderr
+    text = " ".join(p["system"] + p["user"] for p in json.loads(r.stdout)["prompts"])
+    assert "Builder" in text
+    for absent in ("Accelerationist", "Safetyist", "Skeptic", "Exemplar claim"):
+        assert absent not in text
+    assert "(No exemplar claims available for this POV.)" in text
+    assert "WARN: no --profile-dir" in r.stderr
+
+
+@pytest.mark.parametrize("command, flags", [
+    ("get-prompts", "--camp-file, --camp-prefix, --camp-label"),
+    ("get-hashes", "--camp-file"),
+    ("filter-statements", "--camp-file"),
+    ("export-embeddings", "--camp-prefix"),
+])
+def test_without_the_camp_options_the_subcommand_stops_and_says_which(command, flags, taxonomy):
+    r = _run(command, "--taxonomy-dir", str(taxonomy))
+    assert r.returncode == 2, r.stderr
+    assert f"missing {flags}" in r.stderr
+    assert "north" in r.stderr
+
+
+def test_a_pov_that_is_no_camp_of_the_topic_is_refused(taxonomy):
+    r = _run("get-prompts", "--taxonomy-dir", str(taxonomy), "--pov", "zzz", *AI_PROMPT_OPTIONS)
+    assert r.returncode == 2
+    assert "--pov takes all or one of acc, saf, skp" in r.stderr
 
 
 def test_the_assembler_module_sits_next_to_the_cli():

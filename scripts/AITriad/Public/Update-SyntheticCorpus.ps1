@@ -46,6 +46,7 @@ function Update-SyntheticCorpus {
     $TaxDir = Get-TaxonomyDir
     $SyntheticDir = Join-Path $TaxDir 'synthetic'
 
+    $CampArgs = @(Get-SyntheticCorpusArgument -Command 'get-hashes' -Manifest (Get-AITriadTopicContext).Manifest)
     if (Get-Command python -ErrorAction SilentlyContinue) { $PythonCmd = 'python' } else { $PythonCmd = 'python3' }
 
     # ── Get current description hashes ──────────────────────────────────
@@ -53,7 +54,7 @@ function Update-SyntheticCorpus {
 
     $PrevEAP = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    try { $HashOutput = & $PythonCmd $CorpusScript get-hashes --taxonomy-dir $TaxDir 2>$null }
+    try { $HashOutput = & $PythonCmd $CorpusScript get-hashes --taxonomy-dir $TaxDir @CampArgs 2>$null }
     finally { $ErrorActionPreference = $PrevEAP }
 
     if ($LASTEXITCODE -ne 0) {

@@ -20,9 +20,10 @@ Phase 2 (Enrichment):
   - Writes schema-compliant conflict JSON files to a staging directory
 
 Usage:
-  python scripts/consolidate_conflicts.py                     # dry-run
-  python scripts/consolidate_conflicts.py --write             # write to staging
-  python scripts/consolidate_conflicts.py --write --replace   # replace originals
+  # CAMPS = --situations-file situations.json and --camp-file north=north.json, once per camp of topic.json
+  python scripts/consolidate_conflicts.py CAMPS                     # dry-run
+  python scripts/consolidate_conflicts.py CAMPS --write             # write to staging
+  python scripts/consolidate_conflicts.py CAMPS --write --replace   # replace originals
 """
 
 import argparse

@@ -14,13 +14,14 @@ SITUATIONS_KEY = "situations"  # the platform's reserved word, not a camp
 _OPTIONS = {
     "camp_file": ("--camp-file", "KEY=FILE", "--camp-file north=north.json"),
     "camp_prefix": ("--camp-prefix", "KEY=PREFIX", "--camp-prefix north=nth"),
+    "camp_label": ("--camp-label", "KEY=LABEL", "--camp-label north=North"),
     "situations_file": ("--situations-file", "FILE", "--situations-file situations.json"),
     "situations_prefix": ("--situations-prefix", "PREFIX", "--situations-prefix sit"),
 }
 
 
 def add_camp_options(parser, *names):
-    """Add the named options ('camp_file', 'camp_prefix', 'situations_file', 'situations_prefix') to an argparse parser."""
+    """Add the named options ('camp_file', 'camp_prefix', 'camp_label', 'situations_file', 'situations_prefix') to a parser."""
     for name in names:
         flag, metavar, example = _OPTIONS[name]
         repeat = {"action": "append"} if name.startswith("camp_") else {}
@@ -48,6 +49,14 @@ def read_camp_options(parser, args, *names):
             f"{' '.join(example for _, _, example in missing)} (repeat the --camp-* options once per camp)"
         )
     return [_pairs(parser, _OPTIONS[n][0], getattr(args, n)) if n.startswith("camp_") else getattr(args, n) for n in names]
+
+
+def require_same_camps(parser, **maps):
+    """The --camp-* maps must name the same camps."""
+    keys = [set(m) for m in maps.values()]
+    if any(k != keys[0] for k in keys):
+        given = "; ".join(f"--{name.replace('_', '-')}: {', '.join(m)}" for name, m in maps.items())
+        parser.error(f"the --camp-* options name different camps ({given})")
 
 
 def require_configured(value, script):

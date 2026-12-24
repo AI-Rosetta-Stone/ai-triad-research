@@ -8,7 +8,8 @@ backfill_taxonomy_mappings.py — Re-map null and stale taxonomy_node_id
 values in summary key points using embedding cosine similarity.
 
 Usage:
-  python scripts/backfill_taxonomy_mappings.py [--dry-run] [--threshold 0.35] [--re-evaluate]
+  # CAMPS = --situations-prefix sit and --camp-prefix north=nth, once per camp of topic.json
+  python scripts/backfill_taxonomy_mappings.py CAMPS [--dry-run] [--threshold 0.35] [--re-evaluate]
 
 Modes:
   Default: fix null + stale mappings only

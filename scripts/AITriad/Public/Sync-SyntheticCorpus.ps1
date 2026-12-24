@@ -44,6 +44,7 @@ function Sync-SyntheticCorpus {
     $TaxDir = Get-TaxonomyDir
     if (-not $CorpusPath) { $CorpusPath = Join-Path $TaxDir 'synthetic' }
 
+    $CampArgs = @(Get-SyntheticCorpusArgument -Command 'get-hashes' -Manifest (Get-AITriadTopicContext).Manifest)
     if (Get-Command python -ErrorAction SilentlyContinue) { $PythonCmd = 'python' } else { $PythonCmd = 'python3' }
 
     Write-Host "`nSynthetic Corpus Health Check" -ForegroundColor Cyan
@@ -57,7 +58,7 @@ function Sync-SyntheticCorpus {
     # ── Get current description hashes ──────────────────────────────────
     $PrevEAP = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    try { $HashOutput = & $PythonCmd $CorpusScript get-hashes --taxonomy-dir $TaxDir 2>$null }
+    try { $HashOutput = & $PythonCmd $CorpusScript get-hashes --taxonomy-dir $TaxDir @CampArgs 2>$null }
     finally { $ErrorActionPreference = $PrevEAP }
 
     if ($LASTEXITCODE -ne 0) {

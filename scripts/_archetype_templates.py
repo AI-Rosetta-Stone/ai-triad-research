@@ -7,14 +7,17 @@ confusable neighbor negatives, and archetype-specific field data.
 Ticket: t/556
 
 Usage:
+    # OPTS = --data-root DIR [--profile-dir DIR] and, once per camp of the topic's topic.json:
+    #        --camp-file north=north.json --camp-prefix north=nth --camp-label north=North
+
     # Show assembled prompts for a sample node
-    python _archetype_templates.py --node-id acc-beliefs-003
+    python _archetype_templates.py OPTS --node-id nth-beliefs-003
 
     # Show all prompts for a node (all archetypes + audience variants)
-    python _archetype_templates.py --node-id acc-beliefs-003 --all
+    python _archetype_templates.py OPTS --node-id nth-beliefs-003 --all
 
-    # Test across POVs (3 sample nodes)
-    python _archetype_templates.py --test
+    # Sample prompts for the named nodes
+    python _archetype_templates.py OPTS --test --test-node-ids nth-beliefs-001
 """
 import sys
 import json
@@ -24,21 +27,10 @@ import argparse
 from collections import defaultdict
 from datetime import datetime, timezone
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from camp_args import add_camp_options, read_camp_options, require_same_camps  # noqa: E402
+
 sys.stdout.reconfigure(encoding='utf-8')
-
-DATA_ROOT = 'C:/Users/jsnov/repos/ai-triad-data/taxonomy/Origin'
-RESEARCH_DIR = os.path.dirname(os.path.abspath(__file__))
-
-POV_FILES = {
-    'acc': 'accelerationist.json',
-    'saf': 'safetyist.json',
-    'skp': 'skeptic.json',
-}
-POV_NAMES = {
-    'acc': 'Accelerationist',
-    'saf': 'Safetyist',
-    'skp': 'Skeptic',
-}
 
 # ── Archetype Definitions ──
 
@@ -385,9 +377,13 @@ stays the same — adjust vocabulary, formality, and framing for this audience."
 class PromptAssembler:
     """Assembles complete generation prompts from templates + node data."""
 
-    def __init__(self, data_root=DATA_ROOT, research_dir=RESEARCH_DIR):
+    def __init__(self, data_root, camp_files, camp_labels=None, profile_dir=None):
+        """camp_files: the camps' taxonomy file names. camp_labels: node-id prefix -> label, in manifest order.
+        profile_dir: the folder of this topic's _pov_profile_<prefix>.json and _confusable_neighbors.json, or None."""
         self.data_root = data_root
-        self.research_dir = research_dir
+        self.camp_files = list(camp_files)
+        self.camp_labels = dict(camp_labels or {})
+        self.profile_dir = profile_dir
         self._nodes = {}
         self._neighbors = {}
         self._profiles = {}
@@ -397,26 +393,32 @@ class PromptAssembler:
         if self._loaded:
             return
 
-        for pov, filename in POV_FILES.items():
+        for filename in self.camp_files:
             path = os.path.join(self.data_root, filename)
             with open(path, encoding='utf-8') as f:
                 data = json.load(f)
             for n in data.get('nodes', []):
                 self._nodes[n['id']] = n
 
-        nb_path = os.path.join(self.research_dir, '_confusable_neighbors.json')
-        if os.path.exists(nb_path):
-            with open(nb_path, encoding='utf-8') as f:
-                nb_data = json.load(f)
+        if self.profile_dir is None:
+            if self.camp_labels:  # prompts are being built; a hashes-only load needs no profile
+                print('WARN: no --profile-dir: the prompts carry no exemplar claims, no vocabulary profile and no '
+                      'confusable neighbors.', file=sys.stderr)
+        else:
+            nb_data = self._read_profile_file('_confusable_neighbors.json')
             self._neighbors = nb_data.get('nodes', {})
-
-        for pov in ['acc', 'saf', 'skp']:
-            prof_path = os.path.join(self.research_dir, f'_pov_profile_{pov}.json')
-            if os.path.exists(prof_path):
-                with open(prof_path, encoding='utf-8') as f:
-                    self._profiles[pov] = json.load(f).get('profile', {})
+            for pov in self.camp_labels:
+                self._profiles[pov] = self._read_profile_file(f'_pov_profile_{pov}.json').get('profile', {})
 
         self._loaded = True
+
+    def _read_profile_file(self, name):
+        path = os.path.join(self.profile_dir, name)
+        if not os.path.exists(path):
+            print(f'WARN: {path} not found; the prompts carry nothing from it.', file=sys.stderr)
+            return {}
+        with open(path, encoding='utf-8') as f:
+            return json.load(f)
 
     def get_node(self, node_id):
         self._load()
@@ -496,17 +498,17 @@ NODE: {node_id}
 Label: {label}
 Category: {category}
 Epistemic type: {epistemic_type}
-POV camp: {POV_NAMES.get(pov, pov)}
+POV camp: {self.camp_labels.get(pov, pov)}
 
 Description:
   {description[:500]}""")
 
         # Section 2: POV exemplars
         sections.append(f"""\
-POV REGISTER EXAMPLES — Real {POV_NAMES.get(pov, pov)} debate claims sound like this:
+POV REGISTER EXAMPLES — Real {self.camp_labels.get(pov, pov)} debate claims sound like this:
 {_format_exemplars(exemplars)}
 
-Match this register and vocabulary naturally. Key patterns for {POV_NAMES.get(pov, pov)} discourse:
+Match this register and vocabulary naturally. Key patterns for {self.camp_labels.get(pov, pov)} discourse:
   {vocab_summary}""")
 
         # Section 3: Archetype-specific instructions
@@ -717,11 +719,22 @@ def main():
     parser.add_argument('--audience', type=str, choices=list(AUDIENCE_OVERLAYS.keys()),
                         help='Audience overlay')
     parser.add_argument('--all', action='store_true', help='Show full allocation')
-    parser.add_argument('--test', action='store_true', help='Test across 3 POV sample nodes')
+    parser.add_argument('--test', action='store_true', help='Show sample prompts for --test-node-ids')
+    parser.add_argument('--test-node-ids', type=str, help='Comma-separated node IDs for --test')
+    parser.add_argument('--data-root', type=str, help='Taxonomy folder holding the camp files')
+    parser.add_argument('--profile-dir', type=str, help='Folder of the _pov_profile_<prefix>.json files')
+    add_camp_options(parser, 'camp_file', 'camp_prefix', 'camp_label')
     parser.add_argument('--stats', action='store_true', help='Show allocation stats for all nodes')
     args = parser.parse_args()
 
-    assembler = PromptAssembler()
+    files, prefixes, labels = read_camp_options(parser, args, 'camp_file', 'camp_prefix', 'camp_label')
+    require_same_camps(parser, camp_file=files, camp_prefix=prefixes, camp_label=labels)
+    if not args.data_root:
+        parser.error('missing --data-root: the taxonomy folder holding the camp files')
+    if args.test and not args.test_node_ids:
+        parser.error('--test needs --test-node-ids, e.g. --test-node-ids nth-beliefs-001')
+    assembler = PromptAssembler(args.data_root, files.values(), {prefixes[k]: labels[k] for k in prefixes},
+                                args.profile_dir)
 
     if args.stats:
         print("Computing allocation stats across all nodes...\n")
@@ -746,7 +759,7 @@ def main():
         return
 
     if args.test:
-        test_nodes = ['acc-beliefs-003', 'saf-beliefs-023', 'skp-beliefs-036']
+        test_nodes = [n.strip() for n in args.test_node_ids.split(',')]
         for nid in test_nodes:
             print(f"\n{'=' * 70}")
             print(f"  TEST NODE: {nid}")
