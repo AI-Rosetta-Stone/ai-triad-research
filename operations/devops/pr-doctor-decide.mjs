@@ -20,6 +20,7 @@
 //      An incident/* PR gets pings only; an acting class not named in config.actClasses is reported as 'would act'.
 // Valve: at most 5 actions per run and 40 per UTC day (applyValve; t/1723, Security p/131#291), a cap that is validated, never free; hitting it pings the DevOps Lead AND Security, once per UTC day per cause.
 
+import { digestProblem } from './pr-doctor-stalled.mjs';
 import { createHash } from 'node:crypto';
 import { isGateFile } from './gate-file-change.mjs';
 import { escalationLevel, REQUIRED_CONTEXTS, REQUIRED_CONTEXT_PATHS } from './stuck-pr-classifier.mjs';
@@ -100,6 +101,9 @@ export const TEMPLATES = Object.freeze({
   'ping-main-red': (a) => `PR doctor (automated, t/1927): main is red: ${a.need}`,
   'ping-monitor-red': (a) => `PR doctor (automated, t/2136): ${a.need}`,
   'ping-valve': (a) => `PR doctor (automated, t/1495): the valve was hit (${a.need}). The remaining actions were NOT taken this run.`,
+  'ping-changes-tl': (a) => `PR doctor (automated, t/2999): #${a.pr} at head \`${a.sha7}\` has had changes requested for ${a.need} with no push; it may need reassigning.`,
+  'ping-stalled': (a) => a.body,   // t/2999: built by pr-doctor-stalled.mjs from numbers and fixed words only
+  'ping-stalled-failed': (a) => `PR doctor daily stalled list (t/2999): the list could NOT be made today (${a.need}). Stalled PRs may exist and are not listed.`,
   'ping-ledger': (a) => `PR doctor (automated, t/1495): the ledger could not be trusted (${a.need}). The sweep acted on nothing this run.`,
 });
 
@@ -605,6 +609,8 @@ export function ledgerProblem(ledger) {
       if (!/^\d+$/.test(k) || !v || typeof v.sig !== 'string' || !Array.isArray(v.overlap) || typeof v.line !== 'string') return 'a trainStates entry has an unexpected shape';
     }
   }
+  const dp = digestProblem(ledger.digest);   // t/2999: today's stalled-list progress
+  if (dp) return dp;
   if (ledger.valve !== undefined) {   // t/1723: when the valve ping was last sent, per UTC day and cause
     if (!ledger.valve || typeof ledger.valve !== 'object' || Array.isArray(ledger.valve)) return 'valve is not an object';
     for (const [k, v] of Object.entries(ledger.valve)) {
@@ -616,7 +622,7 @@ export function ledgerProblem(ledger) {
 }
 
 /** PURE. The ledger after recording `done` actions (those that actually succeeded) at nowMs, plus first-seen episodes. Returns a NEW object. */
-export function recordResults(ledger, { done = [], attempted = [], seen = [], valve = [], monitors = null, trainStates = null }, nowMs) {
+export function recordResults(ledger, { done = [], attempted = [], seen = [], valve = [], monitors = null, trainStates = null, digest = null }, nowMs) {
   const next = { version: 1, keys: { ...(ledger?.keys ?? {}) }, episodes: { ...(ledger?.episodes ?? {}) }, days: { ...(ledger?.days ?? {}) } };
   // t/2136: the monitored workflows' per-job state (`monitors`: { [file]: state }) replaces the old one for the files given; files not given keep theirs.
   const keptMonitors = { ...(ledger?.monitors ?? {}), ...(monitors ?? {}) };
@@ -624,6 +630,8 @@ export function recordResults(ledger, { done = [], attempted = [], seen = [], va
   // t/2815: the parallel-train states of the PRs observed this run replace the old map (a PR no longer observed is dropped); null leaves it as it was.
   const keptStates = trainStates ?? ledger?.trainStates;
   if (keptStates && Object.keys(keptStates).length) next.trainStates = keptStates;
+  const keptDigest = digest ?? ledger?.digest;   // t/2999
+  if (keptDigest) next.digest = keptDigest;
   const at = new Date(nowMs).toISOString();
   const day = at.slice(0, 10);
   // t/1723: the valve pings sent this run ('daily-cap' / 'per-run-cap'), kept for 8 UTC days so the file stays small.
@@ -632,10 +640,10 @@ export function recordResults(ledger, { done = [], attempted = [], seen = [], va
   for (const cause of valve) marks[`${day}:${cause}`] = at;
   if (Object.keys(marks).length) next.valve = marks;
   for (const a of done) {
-    if (a.monitor) { next.days[day] = (next.days[day] ?? 0) + 1; continue; }   // t/2136: counted in the daily valve, its state is in `monitors`, not in `keys`
+    if (a.monitor || a.digest) { for (const d of a.days ?? [a.day ?? day]) next.days[d] = (next.days[d] ?? 0) + 1; continue; }   // t/2136, t/2999: counted in the daily valve; state is in `monitors` / `digest`, not in `keys`
     const prior = next.keys[a.key];
     next.keys[a.key] = { at, count: (prior?.count ?? 0) + 1, done: a.action === 'rerun' ? true : prior?.done };
-    next.days[day] = (next.days[day] ?? 0) + 1;
+    if (!a.reserved) for (const d of a.days ?? [day]) next.days[d] = (next.days[d] ?? 0) + 1;   // t/2999: the day(s) the send could land in; a reserved one was counted before it went
   }
   // A re-run GitHub REFUSED is an attempt, not a success: it counts toward MAX_RERUN_ATTEMPTS (then the DevOps Lead is pinged) but is not `done` and not in the day count.
   for (const a of attempted) next.keys[a.key] = { at, count: (next.keys[a.key]?.count ?? 0) + 1, done: next.keys[a.key]?.done };

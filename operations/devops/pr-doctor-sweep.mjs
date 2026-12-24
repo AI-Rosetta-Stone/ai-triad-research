@@ -5,7 +5,11 @@
 // and carries out only what the mode allows. The 30-minute Windows task that runs it is t/1499 and is NOT registered by this change.
 //
 //   node operations/devops/pr-doctor-sweep.mjs [--dry-run] [--send-pings] [--act-classes=rerun] [--repo owner/repo]
-//        [--ledger <path>] [--log <path>] [--init-ledger] [--app-token-env NAME] [--daemon http://127.0.0.1:7420]
+//        [--ledger <path>] [--log <path>] [--init-ledger] [--app-token-env NAME] [--daemon http://127.0.0.1:7420] [--chase-stalled]
+//
+// --chase-stalled (t/2999, D-251; OFF by default, turning it on needs the Tech Lead's go): after everything else, chases late reviews on held
+// T2 PRs and unanswered change requests (pr-doctor-chase.mjs), and once a day from 08:00 US Eastern pings the Tech Lead with every open PR,
+// drafts included, that had no push and no review for 24 h (pr-doctor-stalled-run.mjs).
 //
 // MODES. Default (no flag) is a dry run: nothing is sent, commented or changed; every would-be action is logged. `--send-pings` sends the ping
 // classes (d, e, f) through the local Interweave chat. The one ACTING class left (`rerun`) runs ONLY when named in `--act-classes` (the TL's go);
@@ -31,24 +35,29 @@ import { isGateFile, gateFileChangeVerdict } from './gate-file-change.mjs';
 import { PLATFORM_RE } from './infra-rearm-sweep.mjs';
 import { resolveOwner, citedTickets, makeAppRun, SENDER, DEVOPS_LEAD, trainArea, TRAIN_OWNERS } from './stuck-pr-ping.mjs';
 import {
-  decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, ledgerProblem, recordResults, nextTrainStates, episodesToSee, valveNeedText, MONITOR_OVER_CAP, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
+  decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, MAX_ACTIONS_PER_RUN, ledgerProblem, recordResults, nextTrainStates, episodesToSee, valveNeedText, MONITOR_OVER_CAP, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
 } from './pr-doctor-decide.mjs';
 import { createWriter } from './pr-doctor-gh-write.mjs';
+import { STALL_CALL_MS, dailySlots, runStalledList, sendOwed, tellFailed } from './pr-doctor-stalled-run.mjs';
+import { digestDue } from './pr-doctor-stalled.mjs';
 import { MONITORED_WORKFLOWS, monitorRunOf, planMonitor, applyMonitorPings } from './pr-doctor-monitor.mjs';
-import { ghLimitOptions, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
+import { ghLimitOptions, runDeadlineMs, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
 
+/** PURE. The UTC day(s) a send between two instants could have landed in: the daily cap is counted there, not at the run's start (t/2999). */
+const utcDays = (...at) => [...new Set(at.map((t) => new Date(t).toISOString().slice(0, 10)))];
 const appData = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'aitriad');
 export const DEFAULT_LEDGER = () => path.join(appData(), 'pr-doctor.json');
 export const DEFAULT_LOG = () => path.join(appData(), 'pr-doctor.log');
 
 export function parseArgs(argv) {
-  const o = { maxPerDay: MAX_ACTIONS_PER_DAY, dryRun: false, sendPings: false, actClasses: new Set(), ignoredActClasses: [], repo: DEFAULT_REPO, ledger: DEFAULT_LEDGER(), log: DEFAULT_LOG(), initLedger: false, appTokenEnv: null, daemon: 'http://127.0.0.1:7420' };
+  const o = { maxPerDay: MAX_ACTIONS_PER_DAY, dryRun: false, sendPings: false, actClasses: new Set(), ignoredActClasses: [], chaseStalled: false, repo: DEFAULT_REPO, ledger: DEFAULT_LEDGER(), log: DEFAULT_LOG(), initLedger: false, appTokenEnv: null, daemon: 'http://127.0.0.1:7420' };
   const bad = [];
   for (const a of argv) {
     let m;
     if (a === '--dry-run') o.dryRun = true;
     else if (a === '--send-pings') o.sendPings = true;
     else if (a === '--init-ledger') o.initLedger = true;
+    else if (a === '--chase-stalled') o.chaseStalled = true;   // t/2999: off by default; turning it on needs the Tech Lead's go
     else if ((m = /^--act-classes=(.*)$/.exec(a))) {
       for (const c of m[1].split(',').map((s) => s.trim()).filter(Boolean)) { if (ACTING_CLASSES.includes(c)) o.actClasses.add(c); else if (c === 'enqueue') o.ignoredActClasses.push(c); else bad.push(`--act-classes: unknown class ${JSON.stringify(c)} (acting classes: ${ACTING_CLASSES.join(', ')})`); }
     } else if ((m = /^--max-actions-per-day=(.*)$/.exec(a))) {
@@ -70,7 +79,7 @@ export function makeGh(tokenEnv, env = process.env, exec = execFileSync) {
   // other child process (which inherit process.env) never see it; only the App-token gh calls below carry it, as GH_TOKEN.
   if (tokenEnv && token !== undefined) delete env[tokenEnv];
   return Object.assign(
-    (args) => exec('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env: token ? { ...env, GH_TOKEN: token } : env, ...ghLimitOptions() }),   // t/1740: 60 s per call
+    (args, { timeoutMs } = {}) => exec('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env: token ? { ...env, GH_TOKEN: token } : env, ...ghLimitOptions(), ...(timeoutMs ? { timeout: timeoutMs } : {}) }),   // t/1740: 60 s per call
     { usesApp: !!token },
   );
 }
@@ -200,7 +209,9 @@ export async function run(o, deps = {}) {
   };
 
   // ---- the ledger is untrusted input ----
-  const { ledger, problem, created } = loadLedger(o.ledger, { init: o.initLedger, fsx });
+  const loaded = loadLedger(o.ledger, { init: o.initLedger, fsx });
+  const { problem, created } = loaded;
+  let { ledger } = loaded;
   if (problem) {
     append(summaryLine({ cap: o.maxPerDay ?? MAX_ACTIONS_PER_DAY, nowMs, mode, scanned: 0, classes: {}, wanted: 0, taken: 0, errors: 1, calls: 0, tokens, ledgerNote: `UNTRUSTED(${problem})` }));
     await ping(COLLABORATORS['DevOps Lead'], 'ping-ledger', { need: problem });
@@ -211,15 +222,56 @@ export async function run(o, deps = {}) {
 
   // ---- facts (budget-checked, fail closed per PR) ----
   const budget = deps.budget ?? (async (need) => { const r = checkBudget({ need, rateLimitJson: await readRateLimit() }); if (!r.ok) throw refusalError(r); });
+  // t/2999: the stalled list's own chat calls: time-bounded, and sent only when chat confirms delivery (it writes a ping even when it cannot).
+  const clock = deps.now ?? Date.now;
+  const listRun = deps.appRun ?? makeAppRun(o.daemon, { timeoutMs: STALL_CALL_MS });
+  const listSend = async (body, need) => {
+    const template = body == null ? 'ping-stalled-failed' : 'ping-stalled';
+    if (o.dryRun || !o.sendPings) { append(`WOULD ping ${COLLABORATORS['Tech Lead']} (${template})`); return false; }
+    try {
+      const reply = await listRun('chat', 'send', { sender: SENDER, to: COLLABORATORS['Tech Lead'], body: TEMPLATES[template]({ body, need }) });
+      if (/^p\/\d+#\d+$/.test(reply?.ping ?? '') && reply.delivery?.accepted === true) { append(`pinged ${COLLABORATORS['Tech Lead']} (${template})`); return true; }
+      append(`WARN: ping (${template}) was not confirmed delivered; it stays pending.`);
+    } catch (e) { append(`WARN: ping (${template}) failed (${String(e.message).split('\n')[0].slice(0, 160)}); it stays pending.`); }
+    return false;
+  };
+  const sendTo = async (to, template, a) => {
+    if (to === SENDER) { append(`skip ping to the sender itself (${template}); chat refuses a send to yourself`); return false; }
+    try {
+      const reply = await listRun('chat', 'send', { sender: SENDER, to, body: TEMPLATES[template](a) });
+      if (/^p\/\d+#\d+$/.test(reply?.ping ?? '') && reply.delivery?.accepted === true) { append(`pinged ${to} (${template}): #${a.pr} ${a.class}`); return true; }
+      append(`WARN: ping to ${to} (${template}) was not confirmed delivered; the next run retries.`);
+    } catch (e) { append(`WARN: ping to ${to} (${template}) failed (${String(e.message).split('\n')[0].slice(0, 160)}); the next run retries.`); }
+    return false;
+  };
+  const perDay = o.maxPerDay ?? MAX_ACTIONS_PER_DAY;
+  // t/2999: the daily list must never fail silently: when the sweep itself cannot read the PRs on a day it is due, say so once, or owe it.
+  const notice = () => ({
+    commit: (digest, done = []) => {
+      try { const next = recordResults(ledger, { done, digest }, clock()); saveLedger(o.ledger, next, fsx); ledger = next; return true; }
+      catch (e) { append(`WARN: could not write the ledger (${String(e.message).split('\n')[0]})`); return false; }
+    },
+    send: listSend, room: MAX_ACTIONS_PER_RUN, slots: dailySlots({ ledger: () => ledger, perDay, clock }), nowMs, clock, end: runDeadlineMs(nowMs, deps.runBudgetMin ?? RUN_BUDGET_MIN), append,
+  });
+  const noticeOn = !!o.chaseStalled && !o.dryRun && o.sendPings;
+  // Only on the two paths below, where the sweep acts on nothing else: one notice reports this failure and anything owed. On a normal run an
+  // owed notice waits for the list stage, after every other action.
+  const listFailed = async (code) => {
+    if (!noticeOn) return;
+    if (digestDue(ledger.digest && { ...ledger.digest, tries: 0 }, nowMs)) await tellFailed({ state: ledger.digest, code, ...notice() });   // used-up tries still record it
+    else await sendOwed({ state: ledger.digest, ...notice() });
+  };
   let sweep;
   try { sweep = deps.facts ? await deps.facts(o.repo) : await sweepFacts(o.repo, { gh: ghRead, budget, now: deps.now ?? Date.now, runBudgetMin: deps.runBudgetMin ?? RUN_BUDGET_MIN }); }
   catch (e) {
+    await listFailed('list');
     append(summaryLine({ cap: o.maxPerDay ?? MAX_ACTIONS_PER_DAY, nowMs, mode, scanned: 0, classes: {}, wanted: 0, taken: 0, errors: 1, calls: 0, tokens, ledgerNote: 'ok' }) + ` REFUSED: ${String(e.message).split('\n')[0].slice(0, 500)}`);
     flushLog();
     return 3;
   }
   if (sweep.unread?.length) {
     // t/1740: the run budget was spent before every PR was read. Partial facts are never acted on: no ping, no comment, no rerun, no ledger write.
+    await listFailed('time');
     append(`WARN: the ${deps.runBudgetMin ?? RUN_BUDGET_MIN} min run budget was spent: ${sweep.results.length} PR(s) read, ${sweep.unread.length} NOT read (${sweep.unread.map((n) => `#${n}`).join(' ')}); nothing was acted on this run, the next run starts again.`);
     append(summaryLine({ cap: o.maxPerDay ?? MAX_ACTIONS_PER_DAY, nowMs, mode, scanned: sweep.results.length, classes: {}, wanted: 0, taken: 0, errors: sweep.unread.length, calls: sweep.calls?.total ?? 0, tokens, ledgerNote: 'untouched' }) + ' BUDGET-SPENT');
     flushLog();
@@ -232,7 +284,8 @@ export async function run(o, deps = {}) {
   // ---- enrich what only the impure side can know ----
   const infraOf = deps.infraOf ?? ((id) => infraSignatureOf(id, ghRead));
   const knownRef = { set: null };
-  const ownerOf = deps.ownerOf ?? (async (it) => {
+  const doctorRun = appRun;
+  const ownerOf = deps.ownerOf ?? (async (it, appRun = doctorRun) => {   // t/2999: the stalled list passes its own, time-bounded one
     try {
       knownRef.set ??= await liveCollaborators(appRun);
       const cache = new Map();
@@ -317,16 +370,18 @@ export async function run(o, deps = {}) {
   for (const a of toRun) {
     const tag = `${a.pr == null ? "main" : `#${a.pr}`} ${a.class} ${a.action}`;
     if (a.action === 'ping') {
+      const from = clock();
       const r = await ping(a.to, a.template, a);
-      if (!r.ok) errors += 1; else if (r.sent) { done.push(a); append(`pinged ${a.to} (${a.template}): ${tag}`); }
+      if (!r.ok) errors += 1; else if (r.sent) { done.push({ ...a, days: utcDays(from, clock()) }); append(`pinged ${a.to} (${a.template}): ${tag}`); }
       continue;
     }
     if (a.mode !== 'act') { append(`WOULD ${a.action} ${tag} (${a.reason}) [would act: ${o.dryRun ? 'dry-run' : `${a.action} is not in --act-classes`}] token=${tokens[a.action]}`); continue; }
     const call = { kind: 'rerun', runId: a.runIds[0], path: (items.find((i) => i.number === a.pr).facts.runs.find((r) => r.id === a.runIds[0]) ?? {}).path };
     let r;
+    const startedAt = clock();
     try { r = writer.write(call); } catch (e) { r = { ok: false, reason: `NOT ALLOWED: ${e.message}` }; }
     if (!r.ok) { errors += 1; if (a.action === 'rerun') attempted.push(a); append(`WARN: ${tag} failed (${String(r.reason).slice(0, 200)})`); continue; }
-    done.push(a);
+    done.push({ ...a, days: utcDays(startedAt, clock()) });
     append(`ACTED ${a.action} ${tag} token=${tokens[a.action]}`);
     const body = TEMPLATES[`comment-${a.action}`](a);
     try { writer.write({ kind: 'comment', pr: a.pr, body }); } catch (e) { append(`WARN: the comment for ${tag} failed (${String(e.message).split('\n')[0].slice(0, 160)}); the action itself was taken.`); }
@@ -350,8 +405,20 @@ export async function run(o, deps = {}) {
   // ---- record only what happened; first-seen episodes always ----
   if (!o.dryRun) {
     const monitors = Object.fromEntries(monitorPlans.map((p) => [p.file, applyMonitorPings(p.state, done.filter((d) => d.monitor && d.file === p.file).flatMap((d) => d.jobs), nowMs)]));
-    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items), valve: valveMarks, monitors, trainStates: nextTrainStates(trainStateUpdates, ledger.trainStates, new Set(done.filter((d) => d.mode !== 'would-act').map((d) => d.key))) }, nowMs), fsx); }
+    let saved = null;
+    try { const next = recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items), valve: valveMarks, monitors, trainStates: nextTrainStates(trainStateUpdates, ledger.trainStates, new Set(done.filter((d) => d.mode !== 'would-act').map((d) => d.key))) }, nowMs); saveLedger(o.ledger, next, fsx); saved = next; }
     catch (e) { errors += 1; append(`WARN: could not write the ledger (${String(e.message).split('\n')[0]}); nothing is recorded, the next run retries.`); }
+    // ---- t/2999 (C): the daily stalled list, after everything above is done and saved ----
+    if (o.chaseStalled && saved) {
+      const r = await runStalledList({
+        repo: o.repo, gh: ghRead, ledger: saved, save: (l) => saveLedger(o.ledger, l, fsx), send: listSend, sendTo, ownerOf, listRun, planned: new Set(actions.map((a) => a.key)),
+        names: Object.fromEntries(Object.entries(COLLABORATORS).map(([n, id]) => [id, n])), main: items, room: MAX_ACTIONS_PER_RUN - toRun.length, perDay,
+        nowMs, clock, runBudgetMin: deps.runBudgetMin ?? RUN_BUDGET_MIN, dryRun: !o.sendPings, append,
+      });
+      errors += r.errors;
+    }
+  } else if (o.chaseStalled) {
+    await runStalledList({ repo: o.repo, gh: ghRead, ledger, send: listSend, sendTo, planned: new Set(actions.map((a) => a.key)), ownerOf, listRun, names: {}, main: items, room: 0, perDay, nowMs, clock, dryRun: true, append });
   }
   const classes = {};
   for (const i of items) if (i.ok && i.blocker) classes[i.blocker.class] = (classes[i.blocker.class] ?? 0) + 1;
