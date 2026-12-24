@@ -32,6 +32,7 @@
         'Set-RSProposalDecision'
         'Test-RSTaxonomyDir'
         'Test-RSTopicCancel'
+        'Test-RSTopicSecret'
         'Test-RSTopicManifest'
         'Unlock-RSTopicStage'
         'Update-RSTaxEmbeddings'
