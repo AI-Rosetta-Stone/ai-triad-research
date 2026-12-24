@@ -184,10 +184,10 @@ function sanitizeTaxonomyRefs(input: ProcessClaimsInput): string[] {
   }).filter((id): id is string => id !== null);
 }
 
-function rejectClaim(state: ClaimLoopState, text: string, reason: string, pct = 0, duplicateOf?: { id?: string; text?: string }): void {
+function rejectClaim(state: ClaimLoopState, text: string, reason: string, pct = 0, duplicateOf?: { id?: string; text?: string }, trackOverlap = false): void {
   state.rejected.push({ text, reason, overlap_pct: pct, duplicate_of: duplicateOf?.id, duplicate_of_text: duplicateOf?.text });
   state.rejectionReasons[reason] = (state.rejectionReasons[reason] ?? 0) + 1;
-  if (pct > 0) state.rejectedOverlapPcts.push(pct);
+  if (trackOverlap) state.rejectedOverlapPcts.push(pct);
 }
 
 function buildBaseClaimNode(claim: ReturnType<typeof normalizeExtractedClaim>, state: ClaimLoopState, input: ProcessClaimsInput, taxonomyRefIds: string[], overlap: number): ArgumentNetworkNode {
@@ -432,12 +432,12 @@ function evaluateCandidate(state: ClaimLoopState, input: ProcessClaimsInput, opt
   const { overlap: overlapVsAN, node: dupNode } = bestOverlapMatch(claim.text, debaterNodes);
   if (overlapVsAN > state.maxOverlap) state.maxOverlap = overlapVsAN;
   if (overlapVsAN >= (options.duplicateOverlapThreshold ?? 0.30)) {
-    rejectClaim(state, claim.text, 'duplicate_claim', Math.round(overlapVsAN * 100), { id: dupNode?.id, text: dupNode?.text });
+    rejectClaim(state, claim.text, 'duplicate_claim', Math.round(overlapVsAN * 100), { id: dupNode?.id, text: dupNode?.text }, true);
     return null;
   }
   const overlap = wordOverlap(claim.text, statement);
   if (overlap < options.groundingOverlapThreshold) {
-    rejectClaim(state, claim.text, 'low_overlap', Math.round(overlap * 100));
+    rejectClaim(state, claim.text, 'low_overlap', Math.round(overlap * 100), undefined, true);
     return null;
   }
   return overlap;
