@@ -745,14 +745,26 @@ export function fetchReview(repo, prNumber, reviewId, ghFn = gh) {
 
 // ── t/2864: find the gate-change review at the head when none is named ──────────────────────────────────────────────
 /** Every page of the PR's reviews and comments. An unreadable or odd answer is an error, never an empty list. */
+// An entry missing a field a verdict depends on could hide a block, so one such entry makes the whole list unreadable (DevOps Lead on #8482).
+// A PENDING review is an unsent draft: GitHub gives it no date, and it carries no verdict.
+const REVIEW_STATES = ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING'];
+const text = (v) => typeof v === 'string' && v !== '';
+const dated = (v) => text(v) && !Number.isNaN(Date.parse(v));
+const reviewReadable = (r) => text(r.user?.login) && REVIEW_STATES.includes(r.state) && (r.body == null || typeof r.body === 'string')
+  && (r.state === 'PENDING' || (text(r.author_association) && text(r.commit_id) && dated(r.submitted_at)));
+const commentReadable = (c) => text(c.user?.login) && typeof c.body === 'string' && dated(c.created_at) && (c.updated_at == null || dated(c.updated_at));
+
 export function fetchGateReviewInputs(repo, prNumber, ghFn = gh) {
-  const all = (path) => {
+  const all = (path, readable) => {
     const pages = JSON.parse(ghFn(['api', '--paginate', '--slurp', path]));
     if (!Array.isArray(pages) || !pages.every((p) => Array.isArray(p) && p.every((x) => x && typeof x === 'object'))) throw new Error(`${path} did not return a list of pages`);
-    return pages.flat();
+    const entries = pages.flat();
+    const bad = entries.findIndex((x) => !readable(x));
+    if (bad >= 0) throw new Error(`${path} entry ${bad + 1} (id ${entries[bad].id ?? 'none'}) is missing a field the verdict needs`);
+    return entries;
   };
   try {
-    return { reviews: all(`repos/${repo}/pulls/${prNumber}/reviews?per_page=100`), comments: all(`repos/${repo}/issues/${prNumber}/comments?per_page=100`), error: null };
+    return { reviews: all(`repos/${repo}/pulls/${prNumber}/reviews?per_page=100`, reviewReadable), comments: all(`repos/${repo}/issues/${prNumber}/comments?per_page=100`, commentReadable), error: null };
   } catch (err) {
     return { reviews: null, comments: null, error: err };
   }

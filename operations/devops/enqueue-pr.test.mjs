@@ -873,7 +873,7 @@ const merges = (fakeGh) => fakeGh.calls.filter((a) => a[0] === 'pr' && a[1] === 
 const guardReads = (fakeGh) => fakeGh.calls.filter((a) => a.join(' ').includes('check-runs')).length;
 const tlReview = (over = {}) => ({
   id: 77, user: { login: 'ai-triad-reviewer-jpsnover[bot]' }, state: 'APPROVED', commit_id: 'cafebabe',
-  body: 'Approved (Tech Lead): workflow diff read.', ...over,
+  body: 'Approved (Tech Lead): workflow diff read.', author_association: 'NONE', ...over,
 });
 function gateFake(prView, files, review = null) {
   const fakeGh = fakeGhTracking();
@@ -1506,4 +1506,31 @@ test('t/2864: a review page holding a null entry is unreadable', async () => {
   const fakeGh = discoveryFake([null]);
   const r = await run2864(fakeGh);
   assert.match(String(r.error?.message), /could not be listed/);
+});
+
+// DevOps Lead on #8482: a blocker the list returns incomplete must not disappear beside a good approval.
+const goodComment = (over = {}) => ({ id: 500, user: { login: 'ai-triad-reviewer-jpsnover[bot]' }, body: 'Changes requested (Quality): no', created_at: at(2), updated_at: at(2), ...over });
+const BAD_REVIEWS = { 'no user': { user: null }, 'no date': { submitted_at: null }, 'an unreadable date': { submitted_at: 'soon' }, 'no head': { commit_id: null }, 'no association': { author_association: undefined }, 'no state': { state: undefined }, 'an unknown state': { state: 'changes_requested' }, 'a body that is not text': { body: 7 } };
+const BAD_COMMENTS = { 'no user': { user: null }, 'no body': { body: null }, 'no date': { created_at: null }, 'an unreadable edit date': { updated_at: 'soon' } };
+for (const [tier, view] of [['T0', T0_VIEW], ['T1', T1_PR_VIEW]]) {
+  for (const [kind, name, reviews, comments] of [
+    ...Object.entries(BAD_REVIEWS).map(([n, bad]) => ['review', n, [tlReview({ submitted_at: at(1) }), qualityBlock(bad)], []]),
+    ...Object.entries(BAD_COMMENTS).map(([n, bad]) => ['comment', n, [tlReview({ submitted_at: at(1) })], [goodComment(bad)]]),
+  ]) {
+    test(`t/2864: ${tier}, a blocking ${kind} with ${name} makes the list unreadable`, async () => {
+      const fakeGh = discoveryFake(reviews, comments, view);
+      const r = await run2864(fakeGh);
+      assert.match(String(r.error?.message), /gate_files_no_override[\s\S]*could not be listed/);
+      assert.match(r.warned, /missing a field the verdict needs/);
+      assert.equal(merges(fakeGh), 0);
+    });
+  }
+}
+
+test('t/2864: a pending draft review and a comment never edited do not make the list unreadable', async () => {
+  const draft = { id: 90, user: { login: 'someone' }, state: 'PENDING', body: '' };
+  const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) }), draft], [goodComment({ body: 'note', updated_at: undefined })]);
+  const r = await run2864(fakeGh);
+  assert.equal(r.error, null);
+  assert.match(r.line, /review=77 /);
 });
