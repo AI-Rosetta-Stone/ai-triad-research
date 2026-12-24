@@ -74,7 +74,16 @@ try {
   verdict = drawn && url.toLowerCase() === page.toLowerCase();
   console.log(`packed-window-check: ${verdict ? 'PASS' : 'FAIL'}: window shows ${url}; expected ${page}; drawn=${drawn}`);
 } catch (err) {
-  console.error(`packed-window-check: NO VERDICT: ${err.stack ?? err}`);
+  // Playwright's launch never returns when the first page fails to load, so that failure arrives here. The
+  // app's own log line is in the error's call log: it is the fault this check is for, not a missing verdict.
+  const failed = /\[main\] Failed to load: -\d+ ERR_\w+/.exec(String(err.message));
+  if (failed) {
+    verdict = false;
+    console.error(`packed-window-check: FAIL: ${failed[0]}; expected the page inside app.asar`);
+    console.error(String(err.message));
+  } else {
+    console.error(`packed-window-check: NO VERDICT: ${err.stack ?? err}`);
+  }
 } finally {
   await app?.close().catch((err) => console.error(`packed-window-check: WARN the app did not close: ${err.message}`));
   try {
