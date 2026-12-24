@@ -91,8 +91,8 @@ describe("the served pack's camps (t/3121)", () => {
     const { chatPrintOptions, chatTopicOptions } = await import('../ipc/chatHandlers.js');
     const { chatToMarkdown, chatToPrintHtml } = await import('../../../../lib/chat/chatExportFormatters.js');
     const node = readPack('builder.json').nodes[0];
-    const options = { baseUrl: 'https://x.example', pov: 'builder', title: 't' } as never;
-    const entries = [{ speaker: 'builder', content: 'Hello', taxonomy_refs: [{ node_id: node.id }] }] as never;
+    const options = { baseUrl: 'https://x.example', pov: 'builder', title: 't', mode: 'brainstorm' } as never;
+    const entries = [{ speaker: 'builder', content: 'Hello', timestamp: '2026-01-01T00:00:00Z', taxonomy_refs: [{ node_id: node.id }] }] as never;
     expect(chatToMarkdown(entries, chatTopicOptions(options))).toContain('Builder');
     const html = chatToPrintHtml(entries, chatPrintOptions(options));
     expect(html).toContain('Builder');
