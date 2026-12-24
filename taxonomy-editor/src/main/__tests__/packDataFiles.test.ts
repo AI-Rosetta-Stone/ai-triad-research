@@ -47,6 +47,23 @@ describe('createDataFiles', () => {
     }
   });
 
+  const rename = (from: string, to: string) => tfs.renameSync(from, to);
+
+  it('writes a file, making its folder, through the given rename', () => {
+    const target = path.join(root, 'taxonomy', 'new', 'b.json');
+    const moves: string[] = [];
+    files(true).write(target, '{"b":2}', (from, to) => { moves.push(to); rename(from, to); });
+    expect(fs.readFileSync(target, 'utf-8')).toBe('{"b":2}');
+    expect(moves).toHaveLength(1);
+    expect(fs.readdirSync(path.dirname(target))).toEqual(['b.json']);
+  });
+
+  it('writes nothing through a link, and nothing outside the data root for a pack', () => {
+    expect(() => files(false).write(path.join(root, 'linked', 'secret.json'), 'x', rename)).toThrow(/link/);
+    expect(() => files(true).write(path.join(outside, 'secret.json'), 'x', rename)).toThrow(/outside the topic folder/);
+    expect(fs.readFileSync(path.join(outside, 'secret.json'), 'utf-8')).toBe('{}');
+  });
+
   it('refuses a path outside the data root for a pack, and reads it for the built-in topic', () => {
     const other = path.join(outside, 'secret.json');
     expect(() => files(true).read(other)).toThrow(/outside the topic folder/);
