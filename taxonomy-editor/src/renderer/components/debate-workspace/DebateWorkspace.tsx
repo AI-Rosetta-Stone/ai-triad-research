@@ -75,6 +75,8 @@ import { GlossaryScope, useGlossaryActions } from './glossary/GlossaryHost';
 import { TermsAvailabilityReporter } from './glossary/TermsRowsContext';
 import { useHowModel } from './useHowModel';
 import { DebateTermsSection } from './glossary/DebateTermsSection';
+import { EvidenceContext, useEvidenceState } from './EvidenceContext';
+import { EvidencePage } from './EvidencePage';
 import './DebateWorkspace.css';
 import './viewTransition.css';
 import { scrollWithin } from '../../utils/scrollWithin';
@@ -1094,8 +1096,11 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   const roundHeadings = useRoundHeadings(activeDebate, roundTitles); // t/2336
   // t/1809: the Terms rows live inside the glossary scope below; a reporter there tells this level whether the Terms view exists.
   const [termsAvail, setTermsAvail] = useState<TermsAvailability | null>(null);
+  // t/3167: the evidence items, shared by the outline entry, the Evidence page and each statement's link. A saved ?view=evidence is kept while a community copy's diagnostics load.
+  const evidenceState = useEvidenceState(activeDebate);
+  const evidenceAvail = useMemo(() => ({ available: evidenceState.evidence.total > 0 || evidenceState.loading, count: evidenceState.evidence.total }), [evidenceState]);
   // t/1768: Report / Brief / Transcript; the view sets the statement length.
-  const { view, why, tier, sections, reportState, announcement, selectView, how, setHow, normaliseHow, openEntry, setEntryTab, normaliseEntry } = useDebateViewModel(activeDebate, synthTop, defaultTier, termsAvail);
+  const { view, why, tier, sections, reportState, announcement, selectView, how, setHow, normaliseHow, openEntry, setEntryTab, normaliseEntry } = useDebateViewModel(activeDebate, synthTop, defaultTier, termsAvail, evidenceAvail);
   const entryApi = useMemo(() => ({ normaliseEntry }), [normaliseEntry]);
   const howRaw = useHowModel(activeDebate, view, how, setHow, normaliseHow, entryApi);
   const howView = useMemo(() => ({ ...howRaw, openEntry, setEntryTab }), [howRaw, openEntry, setEntryTab]);
@@ -1147,6 +1152,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   );
   return (
     <GlossaryScope debate={activeDebate} community={communityReadOnly}>
+    <EvidenceContext.Provider value={evidenceState}>
     <TermsAvailabilityReporter onChange={setTermsAvail} />
     <div className="debate-workspace-row" data-phase={isClarificationPhase ? 'setup' : undefined}>
     {chatRedesign && <TranscriptOutline transcript={activeDebate.transcript} view={view} onSelectView={selectView} reportSections={sections} reportState={reportState} announcement={announcement} how={howView.model} roundTitles={roundTitles} />}
@@ -1197,6 +1203,12 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
           <>
             <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} slim actions={toolbar(false)} />
             <DebateTermsSection />
+          </>
+        ) : view === 'evidence' ? (
+          // t/3167: Evidence is its own view: the header and the table of everything collected, no statements.
+          <>
+            <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} slim actions={toolbar(false)} />
+            <EvidencePage debateId={activeDebate.id} transcript={activeDebate.transcript} />
           </>
         ) : (
           <ViewTierContext.Provider value={tierOfView(view)}>
@@ -1272,6 +1284,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
       setSelectedRef={setSelectedRef}
     />
     </div>
+    </EvidenceContext.Provider>
     </GlossaryScope>
   );
 }
