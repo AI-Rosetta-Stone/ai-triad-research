@@ -14,6 +14,7 @@ import { POV_PREFIXES } from '@lib/debate/nodeIdUtils';
 import { getTaxonomyContext } from '../shared/taxonomyContext';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
 import { campFile, campKeysOf, type CampFileState } from '../../useTaxonomyStore/campFiles';
+import { storeSeatKeys } from '../shared/storeSeats';
 
 type PoverId = Exclude<SpeakerId, 'user'>;
 
@@ -96,7 +97,7 @@ export function unreferencedNodeLines(transcript: TranscriptEntry[]): string[] {
     const ctx = getTaxonomyContext(pov);
     for (const n of ctx.povNodes) allNodeIds.push(`[${n.id}] ${n.label}`);
   }
-  const ccCtx = getTaxonomyContext('accelerationist'); // situations are the same from any POV
+  const ccCtx = getTaxonomyContext(storeSeatKeys()[0]); // situations are the same from any POV
   for (const n of ccCtx.situationNodes) allNodeIds.push(`[${n.id}] ${n.label}`);
 
   return allNodeIds.filter((desc) => {

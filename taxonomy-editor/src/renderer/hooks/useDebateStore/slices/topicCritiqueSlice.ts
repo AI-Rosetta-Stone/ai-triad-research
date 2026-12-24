@@ -14,6 +14,7 @@ import { getConfiguredModel, getCritiqueModel } from '../shared/modelConfig';
 import { generateTextWithProgress } from '../shared/generation';
 import { getGreatestHits } from '../shared/getGreatestHits';
 import { getLineageMapping, getL2Categories, isLineageDataLoaded } from '../../../data/lineageCategories';
+import { storeSeatKeys } from '../shared/storeSeats';
 import { campFile } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
 
 // t/3392: the same corpus-narrowing the per-turn taxonomy relevance path applies (t/1998,
@@ -62,8 +63,6 @@ function applyFramingExclusion<P extends { id: string }, S extends { id: string 
 // ── node-data helpers ─────────────────────────────────────────────────────────
 
 type TaxState = ReturnType<typeof useTaxonomyStore.getState>;
-type PovKey = 'accelerationist' | 'safetyist' | 'skeptic';
-const POV_FILES: PovKey[] = ['accelerationist', 'safetyist', 'skeptic'];
 
 interface NodeData {
   allPovNodes: { id: string; pov: string; category: Category }[];
@@ -84,7 +83,7 @@ function gatherNodeData(taxState: TaxState): NodeData {
   const allNodeTexts: string[] = [];
   const allNodeIds: string[] = [];
 
-  for (const pov of POV_FILES) {
+  for (const pov of storeSeatKeys()) {
     const file = campFile(taxState, pov);
     if (!file?.nodes) continue;
     for (const n of file.nodes) {
@@ -140,7 +139,7 @@ async function computeTopicEmbeddings(
 /** Map each activated pov node to its intellectual lineage names. */
 function buildLineageByNode(taxState: TaxState): Record<string, string[]> {
   const lineageByNode: Record<string, string[]> = {};
-  for (const pov of POV_FILES) {
+  for (const pov of storeSeatKeys()) {
     const file = campFile(taxState, pov);
     if (!file?.nodes) continue;
     for (const node of file.nodes) {

@@ -29,7 +29,13 @@ import type { TaxonomyContext } from '../../../utils/taxonomyContext';
 import { getGreatestHits } from './getGreatestHits';
 import { getLineageMapping, getL2Categories, isLineageDataLoaded } from '../../../data/lineageCategories';
 import { api } from '@bridge';
+import { storeSeats } from './storeSeats';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
+import { storeTopic } from './storeTopic';
 import { campFile, campKeysOf, hasCampField } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
+
+/** Camp key to its node-id prefix ('acc-'), for the topic's seats. */
+const seatPrefixes = (): Record<string, string> => Object.fromEntries(storeSeats().map((seat) => [seat.key, `${seat.prefix}-`]));
 
 export type { TaxonomyContext };
 
@@ -539,9 +545,7 @@ export function formatDebaterEdgeContext(debaterPov: string): string {
   const edgesFile = selectableEdgesFile();
   if (!edgesFile) return '';
 
-  const povPrefixes: Record<string, string> = {
-    accelerationist: 'acc-', safetyist: 'saf-', skeptic: 'skp-',
-  };
+  const povPrefixes = seatPrefixes();
 
   const myPrefix = povPrefixes[debaterPov];
   if (!myPrefix) return '';
@@ -602,14 +606,10 @@ export function formatEdgeContext(activePovers: string[]): string {
   const edgesFile = selectableEdgesFile();
   if (!edgesFile) return '';
 
-  // Map pover labels to POV prefixes
-  const povPrefixes: Record<string, string> = {
-    accelerationist: 'acc-', safetyist: 'saf-', skeptic: 'skp-',
-  };
-  const labelToPov: Record<string, string> = {
-    Accelerationist: 'accelerationist', Safetyist: 'safetyist', Skeptic: 'skeptic',
-    Prometheus: 'accelerationist', Sentinel: 'safetyist', Cassandra: 'skeptic',
-  };
+  // Map pover labels to POV prefixes: the topic's seats, plus the AI topic's old persona names (saved debates).
+  const povPrefixes = seatPrefixes();
+  const labelToPov: Record<string, string> = Object.fromEntries(storeSeats().map((seat) => [seat.label, seat.key]));
+  if (isBuiltinTopic(storeTopic())) Object.assign(labelToPov, { Prometheus: 'accelerationist', Sentinel: 'safetyist', Cassandra: 'skeptic' });
 
   // Find cross-POV edges of high-signal types
   const signalTypes = new Set(['CONTRADICTS', 'TENSION_WITH', 'WEAKENS', 'RESPONDS_TO']);
@@ -679,7 +679,6 @@ export function buildLineageContext(): string | undefined {
   return computeFallbackLineageContext();
 }
 
-const POV_ID_PREFIX_TO_POV = { 'acc-': 'accelerationist', 'saf-': 'safetyist', 'skp-': 'skeptic' } as const;
 
 /** Label of the node with `id` in `nodes`, or the id itself when absent or unlabelled. */
 function labelOrId(nodes: { id: string; label?: string }[] | undefined, id: string): string {
@@ -690,6 +689,6 @@ function labelOrId(nodes: { id: string; label?: string }[] | undefined, id: stri
 export function getNodeLabelForFactCheck(nodeId: string): string {
   const state = useTaxonomyStore.getState();
   if (nodeTypeFromId(nodeId) === 'situation') return labelOrId(state.situations?.nodes, nodeId);
-  const entry = Object.entries(POV_ID_PREFIX_TO_POV).find(([prefix]) => nodeId.startsWith(prefix));
-  return entry ? labelOrId(campFile(state, entry[1])?.nodes, nodeId) : nodeId;
+  const entry = Object.entries(seatPrefixes()).find(([, prefix]) => nodeId.startsWith(prefix));
+  return entry ? labelOrId(campFile(state, entry[0])?.nodes, nodeId) : nodeId;
 }

@@ -18,7 +18,7 @@ import type {
   GapInjection,
   CrossCuttingProposal,
 } from '../../../types/debate';
-import { POVER_INFO, AI_POVERS, POV_KEYS } from '../../../types/debate';
+import { POV_KEYS } from '../../../types/debate';
 import type { PovNode, CrossCuttingNode as SituationNode, GraphAttributes, Category, Pov } from '../../../types/taxonomy';
 import type { ModeratorState, SelectionResult, ModeratorIntervention, InterventionMetadata, DebatePhase } from '@lib/debate/types';
 import type { PoverResponseMeta, MoveAnnotation } from '@lib/debate/helpers';
@@ -102,6 +102,8 @@ import { updateNarrativeSimilarity } from '../shared/narrativeVoicing';
 import { enrichPolicyRefs, serializeNodeSourceMap, formatEdgeContext, formatDebaterEdgeContext, getRelevantTaxonomyContext, getAllKnownNodeIds, getSelectableNodeIds, getAllPolicyIds, findNodeMetaInStore, getTaxonomyContext } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN, commitAnNodes, detectZeroClaims } from '../shared/argumentNetwork';
 import { fixOpeningPhaseTransition, ensureEdgesLoaded, persistModeratorStateUpdate, enrichTaxonomyRefScores, buildCaveatsFromValidation, buildCrossRespondEntryMetadata, persistValidationTrail, recordLastEntryDiagnosticsAndDrift, checkNeutralMidpointCheckpoint, handleTurnPipelineError, buildInterventionTrace } from './debatePhaseSlice.helpers';
+import { storeSeatKeys, type SeatKey } from '../shared/storeSeats';
+import type { PovInfo } from '@lib/debate/types';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 import { campFile, campKeysOf } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
 
@@ -145,7 +147,7 @@ export const createDebatePhaseSlice: StateCreator<DebateStore, [], [], DebatePha
 
     const model = getConfiguredModel();
     const topic = activeDebate.topic.final;
-    const aiPovers = AI_POVERS.filter((p) => activeDebate.active_povers.includes(p));
+    const aiPovers = storeSeatKeys().filter((p) => activeDebate.active_povers.includes(p));
 
     if (aiPovers.length < 2) {
       releaseDebateDriver();
@@ -217,10 +219,10 @@ export const createDebatePhaseSlice: StateCreator<DebateStore, [], [], DebatePha
 // ── crossRespond decomposition helpers (t/1848): behavior-preserving extraction ──
 export type _Set = Parameters<StateCreator<DebateStore, [], [], DebatePhaseSlice>>[0];
 export type _Get = Parameters<StateCreator<DebateStore, [], [], DebatePhaseSlice>>[1];
-export type _AiPover = typeof AI_POVERS[number];
+export type _AiPover = SeatKey;
 export type _AddEntry = DebateStore['addTranscriptEntry'];
 export type _SaveDebate = DebateStore['saveDebate'];
-export type _PoverInfo = typeof POVER_INFO[_AiPover];
+export type _PoverInfo = PovInfo;
 type _ModResult = Awaited<ReturnType<typeof runModeratorSelection>>;
 
 // ── _crossRespondLeased decomposition helpers (t/1574): behavior-preserving extraction ──
@@ -973,7 +975,7 @@ function buildPtConcessionHint(activeDebate: DebateSession, responderPover: _AiP
 async function buildPostTerminationContextBlocks(
   activeDebate: DebateSession,
   responderPover: _AiPover,
-  info: typeof POVER_INFO[_AiPover],
+  info: _PoverInfo,
   ctx: Awaited<ReturnType<typeof getRelevantTaxonomyContext>>,
   get: _Get,
 ): Promise<{ commitBlock: string; establishedBlock: string; edgeBlock: string; concessionHint: string; taxonomyBlock: string }> {
@@ -1000,7 +1002,7 @@ async function buildPostTerminationContextBlocks(
 export async function buildPostTerminationPipelineInput(
   activeDebate: DebateSession,
   responderPover: _AiPover,
-  info: typeof POVER_INFO[_AiPover],
+  info: _PoverInfo,
   topic: string,
   model: string,
   currentTranscript: string,
