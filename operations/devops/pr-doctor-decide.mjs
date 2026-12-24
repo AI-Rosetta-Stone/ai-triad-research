@@ -418,7 +418,7 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     skipped.push({ pr, reason: `class ${cls} has no doctor action` });
   }
 
-  annotateBlockers(items, actions, skipped, nowMs);
+  annotateBlockers(items, actions, skipped, nowMs, notes);
 
   // t/2566: report only explicit parallel-train exceptions while another non-draft train for that area is open.
   // t/2815 (replaces the t/2816 per-day throttle; TL ruling t/2815#5). The notice follows each exception PR's STATE across runs, not its head: the ledger keeps the

@@ -36,23 +36,27 @@ function requiresNote({ facts, meta }) {
   return v.ok ? null : `Unmet \`Requires:\`: ${clean(requiresRefusalText(v, meta.headSha))}.`;
 }
 
-/** The proven (or unevaluable) blockers of one classified item, one line each. Never throws. */
-export function blockerNotes(item, nowMs) {
+/** The proven (or unevaluable) blockers of one classified item, one line each. Never throws: a check that did is named in the line and passed to `warn` (t/3085). */
+export function blockerNotes(item, nowMs, warn = () => {}) {
   const out = [];
   for (const [what, note] of [['The landing-vehicle rule', vehicleNote], ['The `Requires:` roles', requiresNote]]) {
     try {
       const line = note(item, new Date(nowMs).toISOString());
       if (line) out.push(line);
-    } catch (e) { out.push(unread(what, clean(e?.message ?? e))); }
+    } catch (e) {
+      const why = clean(e?.message ?? e);
+      warn(`${what} threw: ${why}; reported as "could not be evaluated" (t/2863)`);
+      out.push(unread(what, why));
+    }
   }
   return out;
 }
 
 /** Appends each non-draft PR's blocker lines to its planned actions (`blockers`, rendered by the ping templates) and to its skip reasons. */
-export function annotateBlockers(items, actions, skipped, nowMs) {
+export function annotateBlockers(items, actions, skipped, nowMs, warnings = []) {
   for (const item of items) {
     if (!item.ok || !item.meta || !item.facts || item.facts.isDraft) continue;
-    const notes = blockerNotes(item, nowMs);
+    const notes = blockerNotes(item, nowMs, (note) => warnings.push({ pr: item.number, note }));   // the sweep logs each as a WARN
     if (!notes.length) continue;
     for (const a of actions) if (a.pr === item.number) a.blockers = notes;
     for (const s of skipped) if (s.pr === item.number) s.reason = `${s.reason} | ${notes.join(' | ')}`;
