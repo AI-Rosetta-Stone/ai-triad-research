@@ -7,10 +7,12 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { spawn } from 'child_process';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 import { createPsRunner, type PsRunnerDeps } from '../topicSetup/psRunner.js';
 import { findPwsh } from '../topicSetup/psEnv.js';
+import { killLeftBehind } from '../topicSetup/psProcess.js';
 import { checkRequest } from '../topicSetup/commandTable.js';
 import type { TopicCommandRequest, TopicProgressEvent } from '../../shared/topicSetupContract.js';
 
@@ -183,6 +185,19 @@ describe('the real setup runner', { timeout: 60_000 }, () => {
     expect(result.status).toBe(status);
     const holder = Number(fs.readFileSync(path.join(pack, 'holder.pid'), 'utf8'));
     await vi.waitFor(() => expect(() => process.kill(holder, 0)).toThrow(), { timeout: 10_000 });
+  });
+
+  it.skipIf(process.platform !== 'win32')('ends by parent id only a child created while that PowerShell ran', async () => {
+    const before = Date.now();
+    const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { stdio: 'ignore' });
+    await new Promise((done) => setTimeout(done, 1_500));
+    const after = Date.now();
+    const alive = () => { try { return process.kill(other.pid as number, 0); } catch { return false; } };
+    // It is older than the run that is said to have had this parent's id, so it is not ours.
+    await killLeftBehind(findPwsh() as string, process.pid, { from: after, to: after }, root);
+    expect(alive()).toBe(true);
+    await killLeftBehind(findPwsh() as string, process.pid, { from: before - 1_000, to: after }, root);
+    await vi.waitFor(() => expect(alive()).toBe(false), { timeout: 10_000 });
   });
 
   it('sweeps only old run folders, so a second copy of the app leaves a live run alone', () => {

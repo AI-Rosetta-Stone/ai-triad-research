@@ -49,10 +49,11 @@ const GRACE_MS = 3_000;
 
 /**
  * Ends what a PowerShell that has already exited left behind. taskkill cannot walk down from a process that is gone, so
- * Windows is asked for the children by their parent's id. The only variable part of the command is that number, and the
- * process is given no key.
+ * Windows is asked for the children by their parent's id. Windows reuses ids and never updates that field, so a child
+ * counts only when it was created while our PowerShell ran: an older program with the same number is someone else's.
+ * The only variable parts of the command are numbers, and the process is given no key.
  */
-function killLeftBehind(pwsh: string, pid: number): Promise<void> {
+export function killLeftBehind(pwsh: string, pid: number, ran: { from: number; to: number }, cwd: string): Promise<void> {
   if (process.platform !== 'win32') {
     try {
       process.kill(-pid, 'SIGKILL');
@@ -61,9 +62,14 @@ function killLeftBehind(pwsh: string, pid: number): Promise<void> {
     }
     return Promise.resolve();
   }
-  const command = `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${Math.trunc(pid)}' | ForEach-Object { & "$env:SystemRoot\\System32\\taskkill.exe" /T /F /PID $_.ProcessId }`;
+  const born = '([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds()';
+  const command = [
+    `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${Math.trunc(pid)}'`,
+    `Where-Object { ${born} -ge ${Math.trunc(ran.from)} -and ${born} -le ${Math.ceil(ran.to)} }`,
+    'ForEach-Object { & "$env:SystemRoot\\System32\\taskkill.exe" /T /F /PID $_.ProcessId }',
+  ].join(' | ');
   return new Promise((resolve) => {
-    spawn(pwsh, ['-NoProfile', '-NonInteractive', '-Command', command], { env: baseEnv(), shell: false, windowsHide: true, stdio: 'ignore', timeout: 30_000 })
+    spawn(pwsh, ['-NoProfile', '-NonInteractive', '-Command', command], { cwd, env: baseEnv(), shell: false, windowsHide: true, stdio: 'ignore', timeout: 30_000 })
       .on('error', () => resolve())
       .on('close', () => resolve());
   });
@@ -115,6 +121,7 @@ export function runScript(run: ScriptRun): Promise<ScriptOutcome> {
     let received = 0;
     let notes = '';
     let stopped: string | undefined;
+    const from = Date.now();
     const child = spawn(run.pwsh, run.args, {
       cwd: run.cwd, env: run.env, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32',
     });
@@ -163,8 +170,9 @@ export function runScript(run: ScriptRun): Promise<ScriptOutcome> {
     let grace: NodeJS.Timeout | undefined;
     child.on('exit', () => {
       clearTimeout(timer);
+      const ran = { from, to: Date.now() };
       grace = setTimeout(() => {
-        void killLeftBehind(run.pwsh, child.pid as number).then(() => { child.stdout.destroy(); child.stderr.destroy(); });
+        void killLeftBehind(run.pwsh, child.pid as number, ran, run.cwd).then(() => { child.stdout.destroy(); child.stderr.destroy(); });
       }, GRACE_MS);
     });
     child.on('close', (code) => { clearTimeout(grace); finish(code); });
