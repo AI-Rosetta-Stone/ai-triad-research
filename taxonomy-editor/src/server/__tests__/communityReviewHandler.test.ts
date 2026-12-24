@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import { runWithUser } from '../security/userContext';
 import { communityReviewHandler as handler } from '../community/admin/communityReviewHandler';
+import { aiTopic } from './communityTopics.js';
 
 // Community storage resolves under AI_TRIAD_DATA_ROOT (filesystem backend in tests).
 let dataRoot: string;
@@ -176,7 +177,7 @@ describe('community ReviewDomainHandler (t/650)', () => {
     writeSubmission(pendingChat('a'));
     await asUser(() => handler.executeAction({
       domain: 'community', groupId: 'community:a', action: 'promote', itemIds: ['a'],
-    }));
+    }, aiTopic));
     expect(readSubmission('a').status).toBe('approved');
     const published = fs.readdirSync(chatsDir());
     expect(published.some(f => f.startsWith('chat-'))).toBe(true);
@@ -186,7 +187,7 @@ describe('community ReviewDomainHandler (t/650)', () => {
     writeSubmission(pendingChat('a'));
     await asUser(() => handler.executeAction({
       domain: 'community', groupId: 'community:a', action: 'reject', itemIds: ['a'], reason: 'low quality',
-    }));
+    }, aiTopic));
     expect(readSubmission('a').status).toBe('rejected');
     expect(fs.existsSync(chatsDir())).toBe(false);
   });
@@ -196,7 +197,7 @@ describe('community ReviewDomainHandler (t/650)', () => {
     await asUser(() => handler.executeAction({
       domain: 'community', groupId: 'community:a', action: 'promote', itemIds: ['a'],
       edits: { a: { title: 'Curated Title' } },
-    }));
+    }, aiTopic));
     // Published copy carries the edited title.
     const publishedFile = fs.readdirSync(chatsDir()).find(f => f.startsWith('chat-'))!;
     const published = JSON.parse(fs.readFileSync(path.join(chatsDir(), publishedFile), 'utf-8'));
@@ -209,7 +210,7 @@ describe('community ReviewDomainHandler (t/650)', () => {
     writeSubmission(pendingChat('a'));
     await asUser(() => handler.executeAction({
       domain: 'community', groupId: 'community:a', action: 'reject', itemIds: ['a'], reason: 'off-topic',
-    }));
+    }, aiTopic));
     const sub = readSubmission('a');
     expect(sub.status).toBe('rejected');
     expect(sub.rejectionReason).toBe('off-topic');
@@ -219,7 +220,7 @@ describe('community ReviewDomainHandler (t/650)', () => {
     writeSubmission(pendingChat('a'));
     await asUser(() => handler.executeAction({
       domain: 'community', groupId: 'community:a', action: 'reject', itemIds: ['community:a'], reason: 'x',
-    }));
+    }, aiTopic));
     expect(readSubmission('a').status).toBe('rejected');
   });
 });

@@ -35,37 +35,37 @@ describe('getCommunityOpEd (t/3430)', () => {
 
   it("returns { found: false, reason: 'absent' } when the blob doesn't exist", async () => {
     mockReadFile.mockResolvedValue(null);
-    const result = await getCommunityOpEd('missing-id');
+    const result = await getCommunityOpEd('missing-id', 'ai-policy');
     expect(result).toEqual({ found: false, reason: 'absent' });
   });
 
   it("returns { found: false, reason: 'empty' } when opeds is an empty array (ADR-001 silent-empty)", async () => {
     mockReadFile.mockResolvedValue(JSON.stringify({ topic: 'x', opeds: [] }));
-    const result = await getCommunityOpEd('empty-id');
+    const result = await getCommunityOpEd('empty-id', 'ai-policy');
     expect(result).toEqual({ found: false, reason: 'empty' });
   });
 
   it("returns { found: false, reason: 'empty' } when opeds is missing entirely", async () => {
     mockReadFile.mockResolvedValue(JSON.stringify({ topic: 'x' }));
-    const result = await getCommunityOpEd('no-opeds-id');
+    const result = await getCommunityOpEd('no-opeds-id', 'ai-policy');
     expect(result).toEqual({ found: false, reason: 'empty' });
   });
 
   it("returns { found: false, reason: 'empty' } when opeds is not an array", async () => {
     mockReadFile.mockResolvedValue(JSON.stringify({ topic: 'x', opeds: 'not-an-array' }));
-    const result = await getCommunityOpEd('malformed-id');
+    const result = await getCommunityOpEd('malformed-id', 'ai-policy');
     expect(result).toEqual({ found: false, reason: 'empty' });
   });
 
   it('returns { found: true, item } with the full parsed item when voices are present', async () => {
     const item = { topic: 'AI Safety', opeds: [{ pov: 'acc', headline: 'h' }], community_metadata: { submitted_by_display: 'Jane' } };
     mockReadFile.mockResolvedValue(JSON.stringify(item));
-    const result = await getCommunityOpEd('good-id');
+    const result = await getCommunityOpEd('good-id', 'ai-policy');
     expect(result).toEqual({ found: true, item });
   });
 
   it('rejects a path-traversal id via assertSafeId', async () => {
-    await expect(getCommunityOpEd('../evil')).rejects.toThrow();
+    await expect(getCommunityOpEd('../evil', 'ai-policy')).rejects.toThrow();
     expect(mockReadFile).not.toHaveBeenCalled();
   });
 });

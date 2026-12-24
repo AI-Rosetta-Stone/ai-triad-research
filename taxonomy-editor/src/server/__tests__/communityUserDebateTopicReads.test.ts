@@ -48,9 +48,9 @@ afterEach(() => {
 
 describe('Community reads of the submitter\'s debate are topic-scoped (t/2961)', () => {
   it('the re-share check ignores the default-topic debate under another topic, and reads it under the default topic', async () => {
-    await expect(assertNotCommunityReshare('debate', { id: 'd1' }, 'u2')).resolves.toBeUndefined();
+    await expect(assertNotCommunityReshare('debate', { id: 'd1' }, 'u2', topic.id)).resolves.toBeUndefined();
     topic.id = 'ai-policy';
-    await expect(assertNotCommunityReshare('debate', { id: 'd1' }, 'u2')).rejects.toMatchObject({ code: 'already_published' });
+    await expect(assertNotCommunityReshare('debate', { id: 'd1' }, 'u2', topic.id)).rejects.toMatchObject({ code: 'already_published' });
   });
 
   it('under another topic the published image is written into that topic community debates, not the default topic ones', async () => {

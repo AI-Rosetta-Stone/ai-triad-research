@@ -282,7 +282,7 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
     try {
       const url = new URL(req.url!, 'http://localhost');
       const status = url.searchParams.get('status') || undefined;
-      json(res, await community.listSubmissions(status));
+      json(res, await community.listSubmissions(status, (await ctx.topic.current()).id));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -335,7 +335,7 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
   post('/api/admin/submissions/:id/reject', async (req, res) => {
     if (!community.isAdmin()) { json(res, { error: 'Forbidden' }, 403); return; }
     try {
-      json(res, await community.rejectSubmission(param(req, 'id', '/api/admin/submissions/:id/reject')));
+      json(res, await community.rejectSubmission(param(req, 'id', '/api/admin/submissions/:id/reject'), undefined, (await ctx.topic.current()).id));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',

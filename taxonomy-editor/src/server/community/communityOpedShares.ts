@@ -14,18 +14,13 @@
 // writing a public projection — so no orphan public files can survive a revoke.
 
 import { randomUUID } from 'crypto';
-import { resolveDataPath } from '../config.js';
-import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
+import { assertSafeId } from '../storage/fileIO.js';
+import { communityShareRegistryScope } from './communityTopicStore.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 
-const COMMUNITY_SHARE_REGISTRY = 'community/oped-shares.json';
 const MAX_MINT_ATTEMPTS = 5;
-
-function registryPath(): string {
-  return resolveDataPath(COMMUNITY_SHARE_REGISTRY);
-}
 
 export interface CommunityShareEntry {
   shareId: string;
@@ -34,8 +29,9 @@ export interface CommunityShareEntry {
 
 type Registry = Record<string, CommunityShareEntry>;
 
-async function readRegistry(): Promise<Registry> {
-  const raw = await getUserContentBackend().readFile(registryPath());
+async function readRegistry(topicId: string): Promise<Registry> {
+  const scope = communityShareRegistryScope(topicId); // t/2176: each topic has its own registry
+  const raw = await scope.backend.readFile(scope.name);
   if (raw === null) return {};
   try {
     return JSON.parse(raw) as Registry;
@@ -50,14 +46,15 @@ async function readRegistry(): Promise<Registry> {
   }
 }
 
-async function writeRegistry(reg: Registry): Promise<void> {
-  await getUserContentBackend().writeFile(registryPath(), JSON.stringify(reg, null, 2));
+async function writeRegistry(topicId: string, reg: Registry): Promise<void> {
+  const scope = communityShareRegistryScope(topicId);
+  await scope.backend.writeFile(scope.name, JSON.stringify(reg, null, 2));
 }
 
 /** Look up the share entry for a community oped by its community item id. Returns null if not shared. */
-export async function getCommunityOpedShareEntry(id: string): Promise<CommunityShareEntry | null> {
+export async function getCommunityOpedShareEntry(id: string, topicId: string): Promise<CommunityShareEntry | null> {
   assertSafeId(id, 'community oped id');
-  const reg = await readRegistry();
+  const reg = await readRegistry(topicId);
   return reg[id] ?? null;
 }
 
@@ -70,21 +67,21 @@ export async function getCommunityOpedShareEntry(id: string): Promise<CommunityS
  * it without triggering a public projection write — so no orphan public files are created
  * that could survive a subsequent admin revoke.
  */
-export async function mintCommunityOpedShare(id: string, submittedBy: string): Promise<string> {
+export async function mintCommunityOpedShare(id: string, submittedBy: string, topicId: string): Promise<string> {
   assertSafeId(id, 'community oped id');
 
   for (let attempt = 0; attempt < MAX_MINT_ATTEMPTS; attempt++) {
-    const reg = await readRegistry();
+    const reg = await readRegistry(topicId);
 
     // Idempotent: already minted — return the stable shareId.
     if (reg[id]) return reg[id].shareId;
 
     const shareId = randomUUID();
-    await writeRegistry({ ...reg, [id]: { shareId, submittedBy } });
+    await writeRegistry(topicId, { ...reg, [id]: { shareId, submittedBy } });
 
     // Verify we won. On the filesystem backend, writeFile is tmp+rename (atomic); last rename
     // wins. The loser reads the winner's shareId here and returns it — no projection written.
-    const verified = await readRegistry();
+    const verified = await readRegistry(topicId);
     if (verified[id]?.shareId === shareId) return shareId;
     if (verified[id]?.shareId) return verified[id].shareId;
 
@@ -106,13 +103,13 @@ export async function mintCommunityOpedShare(id: string, submittedBy: string): P
  * projection (public/opeds/{shareId}.json) via Server Storage, or null if no share exists.
  * Does NOT delete the public projection itself — that is the route handler's responsibility.
  */
-export async function revokeCommunityOpedShare(id: string): Promise<CommunityShareEntry | null> {
+export async function revokeCommunityOpedShare(id: string, topicId: string): Promise<CommunityShareEntry | null> {
   assertSafeId(id, 'community oped id');
-  const reg = await readRegistry();
+  const reg = await readRegistry(topicId);
   const entry = reg[id];
   if (!entry) return null;
   const newReg: Registry = { ...reg };
   delete newReg[id];
-  await writeRegistry(newReg);
+  await writeRegistry(topicId, newReg);
   return entry;
 }

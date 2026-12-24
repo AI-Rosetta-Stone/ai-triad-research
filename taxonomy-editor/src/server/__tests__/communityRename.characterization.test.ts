@@ -90,7 +90,7 @@ const put = (kind: Kind, id: string, body: Record<string, unknown>) => {
   mem.versions.set(k, 'v0');
 };
 const rename = (kind: Kind, id: string, title: string, opts: { by: string; reason?: string } = { by: 'github:12345' }) =>
-  userContext.runWithUser(adminCtx, () => community.renameCommunityItem(kind, id, title, opts));
+  userContext.runWithUser(adminCtx, () => community.renameCommunityItem(kind, id, title, { topicId: 'ai-policy', ...opts }));
 const caught = async (p: Promise<unknown>): Promise<ActionableError> => {
   try { await p; } catch (e) { return e as ActionableError; }
   throw new Error('expected a rejection');

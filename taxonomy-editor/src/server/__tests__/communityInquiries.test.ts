@@ -333,7 +333,7 @@ describe('community inquiry submission (t/3621)', () => {
     const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-6' }, undefined, aiTopic));
     const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
-    await userContext.runWithUser(admin, () => community.removeCommunityItem('inquiries', communityId, 'test removal'));
+    await userContext.runWithUser(admin, () => community.removeCommunityItem('inquiries', communityId, 'test removal', 'ai-policy'));
     const afterRemoval = await community.loadCommunityItem('inquiries', communityId, aiTopic);
     expect(afterRemoval).toBeNull();
   });

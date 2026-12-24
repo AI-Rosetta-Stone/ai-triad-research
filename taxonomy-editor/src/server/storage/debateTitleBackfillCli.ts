@@ -43,6 +43,7 @@ import { userContentContainer } from './userContentContainer.js';
 import { communityContainer } from './communityContainer.js';
 import { BackupDir, rollback } from './dataMutationCore.js';
 import { PRIVATE_DIR_MODE, resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, parseExcludeKeys, parseOnlyKeys, assertExcludeHash } from './debateTitleBackfillGuards.js';
+import { isCommunitySidecarId } from '../community/debateItemFile.js';
 
 const TICKET = 't/2150';
 const MODEL = 'gemini-2.5-flash-lite';
@@ -64,7 +65,7 @@ interface FileRec { key: string; raw: string }
 interface Store { list(): AsyncIterable<FileRec>; write(key: string, expectedRaw: string, next: string): Promise<boolean> }
 
 const DEBATE_FILE = /debate-[^/\\]+\.json$/;
-const isDebateFile = (name: string): boolean => DEBATE_FILE.test(name) && !name.endsWith('-glossary.json');
+export const isDebateFile = (name: string): boolean => DEBATE_FILE.test(name) && !isCommunitySidecarId(name.replace(/\.json$/, ''));
 
 function blobStore(container: ContainerClient, prefix: string, nameRe: RegExp): Store {
   const etags = new Map<string, string>();

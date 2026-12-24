@@ -78,13 +78,13 @@ describe('communityOpedShares (t/3325)', () => {
 
   describe('getCommunityOpedShareEntry', () => {
     it('returns null for an id with no share', async () => {
-      const entry = await getCommunityOpedShareEntry('no-such-item');
+      const entry = await getCommunityOpedShareEntry('no-such-item', 'ai-policy');
       expect(entry).toBeNull();
     });
 
     it('returns the entry after a mint', async () => {
-      const shareId = await mintCommunityOpedShare('item-a', 'user-1');
-      const entry = await getCommunityOpedShareEntry('item-a');
+      const shareId = await mintCommunityOpedShare('item-a', 'user-1', 'ai-policy');
+      const entry = await getCommunityOpedShareEntry('item-a', 'ai-policy');
       expect(entry).toEqual({ shareId, submittedBy: 'user-1' });
     });
   });
@@ -92,8 +92,8 @@ describe('communityOpedShares (t/3325)', () => {
   // ── (2) Idempotent re-mint ─────────────────────────────────────────────────
 
   it('(2) idempotent: second mint of same id returns same shareId', async () => {
-    const first = await mintCommunityOpedShare('item-idem', 'user-x');
-    const second = await mintCommunityOpedShare('item-idem', 'user-y');
+    const first = await mintCommunityOpedShare('item-idem', 'user-x', 'ai-policy');
+    const second = await mintCommunityOpedShare('item-idem', 'user-y', 'ai-policy');
     expect(second).toBe(first);
 
     const reg = registrySnapshot();
@@ -105,8 +105,8 @@ describe('communityOpedShares (t/3325)', () => {
 
   it('(3) two concurrent mints of same id converge on exactly ONE shareId (no TOCTOU double-win)', async () => {
     const [shareId1, shareId2] = await Promise.all([
-      mintCommunityOpedShare('item-concurrent', 'user-a'),
-      mintCommunityOpedShare('item-concurrent', 'user-b'),
+      mintCommunityOpedShare('item-concurrent', 'user-a', 'ai-policy'),
+      mintCommunityOpedShare('item-concurrent', 'user-b', 'ai-policy'),
     ]);
 
     // Both callers must agree on a single shareId.
@@ -124,7 +124,7 @@ describe('communityOpedShares (t/3325)', () => {
 
   it('(4) five concurrent mints of same id all return the same shareId', async () => {
     const results = await Promise.all(
-      Array.from({ length: 5 }, (_, i) => mintCommunityOpedShare('item-n5', `user-${i}`)),
+      Array.from({ length: 5 }, (_, i) => mintCommunityOpedShare('item-n5', `user-${i}`, 'ai-policy')),
     );
 
     const unique = new Set(results);
@@ -139,8 +139,8 @@ describe('communityOpedShares (t/3325)', () => {
 
   describe('revokeCommunityOpedShare', () => {
     it('removes the registry entry and returns the removed entry', async () => {
-      const shareId = await mintCommunityOpedShare('item-revoke', 'user-rev');
-      const removed = await revokeCommunityOpedShare('item-revoke');
+      const shareId = await mintCommunityOpedShare('item-revoke', 'user-rev', 'ai-policy');
+      const removed = await revokeCommunityOpedShare('item-revoke', 'ai-policy');
       expect(removed).toEqual({ shareId, submittedBy: 'user-rev' });
 
       const reg = registrySnapshot();
@@ -148,7 +148,7 @@ describe('communityOpedShares (t/3325)', () => {
     });
 
     it('returns null when the item was never shared', async () => {
-      const removed = await revokeCommunityOpedShare('item-not-shared');
+      const removed = await revokeCommunityOpedShare('item-not-shared', 'ai-policy');
       expect(removed).toBeNull();
     });
   });
@@ -156,14 +156,14 @@ describe('communityOpedShares (t/3325)', () => {
   // ── (6) assertSafeId ──────────────────────────────────────────────────────
 
   it('(6) rejects path-traversal id in mint', async () => {
-    await expect(mintCommunityOpedShare('../evil', 'user-bad')).rejects.toThrow();
+    await expect(mintCommunityOpedShare('../evil', 'user-bad', 'ai-policy')).rejects.toThrow();
   });
 
   it('(6) rejects path-traversal id in getCommunityOpedShareEntry', async () => {
-    await expect(getCommunityOpedShareEntry('../evil')).rejects.toThrow();
+    await expect(getCommunityOpedShareEntry('../evil', 'ai-policy')).rejects.toThrow();
   });
 
   it('(6) rejects path-traversal id in revoke', async () => {
-    await expect(revokeCommunityOpedShare('../evil')).rejects.toThrow();
+    await expect(revokeCommunityOpedShare('../evil', 'ai-policy')).rejects.toThrow();
   });
 });

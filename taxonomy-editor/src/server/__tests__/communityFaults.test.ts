@@ -141,7 +141,7 @@ describe('Community library fault injection — GitHub API failures (t/1149 Gap 
       [subPathFor('bad')]: '{ corrupt json !!!',
     });
 
-    const subs = await listSubmissions('pending') as Array<{ id: string }>;
+    const subs = await listSubmissions('pending', 'ai-policy') as Array<{ id: string }>;
 
     expect(subs.map(s => s.id)).toContain('good');
     expect(subs.map(s => s.id)).not.toContain('bad');

@@ -43,7 +43,7 @@ function patchHandler(): Handler {
   const handlers: Record<string, Handler> = {};
   const reg = (m: string) => (p: string, h: Handler) => { handlers[`${m} ${p}`] = h; };
   const router = { get: reg('GET'), put: reg('PUT'), post: reg('POST'), patch: reg('PATCH'), del: reg('DELETE') };
-  registerCommunityRoutes(router as never, { getGithubBackend: () => null } as unknown as ServerCtx);
+  registerCommunityRoutes(router as never, { getGithubBackend: () => null, topic: { forRequest: async () => ({ id: 'energy-policy' }) } } as unknown as ServerCtx);
   return handlers['PATCH /api/community/:type/:id'];
 }
 function fakeRes() {
@@ -73,9 +73,9 @@ beforeEach(() => {
 
 describe('PATCH /api/community/:type/:id — admin gate', () => {
   it('admin arm: renames with by = the server-side stableId, and returns 200', async () => {
-    const res = await rename({ title: 'Clearer title', reason: 'typo' });
+    const res = await rename({ title: 'Clearer title', reason: 'typo', topicId: 'energy-policy' });
     expect(res._status).toBe(200);
-    expect(renameCommunityItem).toHaveBeenCalledWith('debates', 'deb-1', 'Clearer title', { by: 'github:admin-1', reason: 'typo' });
+    expect(renameCommunityItem).toHaveBeenCalledWith('debates', 'deb-1', 'Clearer title', { by: 'github:admin-1', reason: 'typo', topicId: 'energy-policy' });
   });
 
   it('non-admin arm: 403, and nothing is renamed', async () => {
@@ -97,7 +97,7 @@ describe('PATCH /api/community/:type/:id — admin gate', () => {
 
   it('ignores a client-supplied `by`: the audit actor is always the authenticated admin', async () => {
     await rename({ title: 'Clearer title', by: 'github:someone-else' });
-    expect(renameCommunityItem).toHaveBeenCalledWith('debates', 'deb-1', 'Clearer title', { by: 'github:admin-1', reason: undefined });
+    expect(renameCommunityItem).toHaveBeenCalledWith('debates', 'deb-1', 'Clearer title', { by: 'github:admin-1', reason: undefined, topicId: 'energy-policy' });
   });
 
   it('403 if the admin has no stableId (cannot audit the actor)', async () => {

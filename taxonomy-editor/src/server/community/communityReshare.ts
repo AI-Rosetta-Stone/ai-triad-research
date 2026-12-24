@@ -11,12 +11,11 @@
  * An unreadable stored copy or an unsafe origin never blocks (fail open, WARN), as the id check does.
  */
 
-import path from 'path';
 import { ActionableError } from '../../../../lib/debate/errors.js';
-import { resolveDataPath } from '../config.js';
 import { log } from '../logger.js';
 import { debatesScopeOfUser } from '../storage/debateStore.js';
-import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
+import { assertSafeId } from '../storage/fileIO.js';
+import { communityStoreScope } from './communityTopicStore.js';
 
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const originOf = (d: unknown): string | undefined => (isRec(d) && typeof d.copied_from_community === 'string' && d.copied_from_community !== '' ? d.copied_from_community : undefined);
@@ -37,14 +36,15 @@ async function communityOriginOf(data: Record<string, unknown>, submittedBy: str
 }
 
 /** Throws 409 `already_published` when a debate submission's community origin is still a published community debate. No-op for any other type. */
-export async function assertNotCommunityReshare(type: string, data: unknown, submittedBy: string): Promise<void> {
+export async function assertNotCommunityReshare(type: string, data: unknown, submittedBy: string, topicId: string): Promise<void> {
   if (type !== 'debate' || !isRec(data)) return;
   const origin = await communityOriginOf(data, submittedBy);
   if (origin === undefined) return;
   let exists: boolean;
   try {
     assertSafeId(origin, 'community id');
-    exists = await getUserContentBackend().readFile(path.join(resolveDataPath('community/debates'), `debate-${origin}.json`)) !== null;
+    const published = communityStoreScope(topicId, 'debates'); // t/2176: the origin is looked up in this topic only
+    exists = await published.backend.readFile(published.file(`debate-${origin}.json`)) !== null;
   } catch (err) {
     log.server.warn({ err: (err as Error)?.name }, 'Community re-share check could not read the origin item; continuing (t/2469)');
     return;

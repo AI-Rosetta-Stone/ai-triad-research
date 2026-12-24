@@ -491,6 +491,7 @@ describe('isItem (direct children of community/debates only)', () => {
   it('accepts debate-<id>.json and refuses glossary, image, index and nested keys', () => {
     expect(isItem('community/debates/debate-a1.json')).toBe(true);
     expect(isItem('community/debates/debate-a1-glossary.json')).toBe(false);
+    expect(isItem('community/debates/debate-a1-diagnostics.json')).toBe(false);
     expect(isItem('community/debates/debate-a1.lead.png')).toBe(false);
     expect(isItem('community/debates/_index.json')).toBe(false);
     expect(isItem('community/debates/old/debate-a1.json')).toBe(false);

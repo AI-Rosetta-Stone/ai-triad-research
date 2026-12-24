@@ -77,7 +77,7 @@ const opedsDir = () => resolveDataPath('community/opeds');
 const inquiriesDir = () => resolveDataPath('community/inquiries');
 
 const rename = (type: community.CommunityType, id: string, title: string, by = 'github:12345', reason?: string) =>
-  userContext.runWithUser(adminCtx, () => community.renameCommunityItem(type, id, title, { by, reason }));
+  userContext.runWithUser(adminCtx, () => community.renameCommunityItem(type, id, title, { by, reason, topicId: 'ai-policy' }));
 
 describe('community item rename (t/4894)', () => {
   beforeAll(() => {

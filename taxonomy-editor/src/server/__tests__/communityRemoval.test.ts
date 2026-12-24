@@ -42,7 +42,7 @@ let mem: MemBackend;
 
 const chatsDir = () => resolveDataPath('community/chats');
 const remove = (type: 'chats' | 'debates', id: string, reason?: string) =>
-  userContext.runWithUser(adminCtx, () => community.removeCommunityItem(type, id, reason));
+  userContext.runWithUser(adminCtx, () => community.removeCommunityItem(type, id, reason, 'ai-policy'));
 
 describe('community item removal (t/748)', () => {
   beforeAll(() => {

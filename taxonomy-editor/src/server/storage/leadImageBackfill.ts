@@ -21,6 +21,7 @@ import {
   type CorePlanEntry, type SpendReading, type BackupDir, type CoreApplyResult,
 } from './dataMutationCore.js';
 import { estimateInputTokens, type SpendMeter } from './debateTitleBackfill.js';
+import { isCommunitySidecarId } from '../community/debateItemFile.js';
 
 function fail(problem: string): never {
   throw new ActionableError({ goal: 'Backfill community lead images', problem, location: 'server/storage/leadImageBackfill.ts', nextSteps: ['Nothing was written. Fix the input and run again.'] });
@@ -48,7 +49,7 @@ export type Classification = { kind: 'target'; target: ImageTarget } | { kind: '
 /** The community id a store key names (`.../debate-<id>.json`), or null. */
 export function communityIdOfKey(key: string): string | null {
   const m = /(?:^|[\\/])debate-([A-Za-z0-9_-]+)\.json$/.exec(key);
-  return m && !m[1].endsWith('-glossary') ? m[1] : null;
+  return m && !isCommunitySidecarId(m[1]) ? m[1] : null;
 }
 
 /** The title the live trigger uses (leadImagePickInput): topic.title, else title, else topic.final, at most 300 characters. */
