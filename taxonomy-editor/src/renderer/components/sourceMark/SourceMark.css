@@ -39,3 +39,5 @@
   padding: 24px 16px;
   color: var(--text-primary);
 }
+.source-page h1 { margin: 0 0 16px; }
+.source-page p { margin: 0 0 12px; line-height: 1.5; }
