@@ -12,6 +12,7 @@
 import { BrowserWindow, screen, app } from 'electron';
 import path from 'path';
 import { PROJECT_ROOT } from '../fileIO.js';
+import { rendererIndexPath } from '../rendererIndex.js';
 import { trustedHandle } from './trustedHandle.js';
 
 export const MAX_CHAT_WINDOWS = 5;
@@ -76,7 +77,7 @@ export function registerChatWindowHandlers(
     if (isDev) {
       void win.loadURL(`http://localhost:5173#${hashParams}`);
     } else {
-      void win.loadFile(path.join(PROJECT_ROOT, 'taxonomy-editor/dist/renderer/index.html'), { hash: hashParams });
+      void win.loadFile(rendererIndexPath(app, PROJECT_ROOT), { hash: hashParams });
     }
 
     chatWindows.set(chatId, win);
