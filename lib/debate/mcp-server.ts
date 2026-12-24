@@ -13,6 +13,8 @@ import type { DebateConfig, DebateProgress } from './debateEngine.js';
 import { runHeadlessDebate } from './headlessRunner.js';
 import { createCLIAdapter } from './aiAdapter.js';
 import { resolveRepoRoot, resolveDataRoot, type TopicTaxonomy } from './taxonomyLoader.js';
+import { resolveRunDataRoot } from './runDataRoot.js';
+import os from 'node:os';
 import { selectTopic, resolveSeats, loadSelectedTaxonomy, type SelectedTopic } from './topicSelect.js';
 import { resolvePoverInfo } from './soulDocLoader.js';
 import type { DebateSession } from './types.js';
@@ -147,7 +149,8 @@ server.tool(
     if (params.moderatorMode) configObj.moderatorMode = params.moderatorMode;
     if (params.pacing) configObj.pacing = params.pacing;
 
-    const tmpConfig = path.join(dataRoot, `tmp-mcp-config-${randomUUID().slice(0, 8)}.json`);
+    // A pack run leaves nothing in the AI data folder, not even this file (t/3136).
+    const tmpConfig = path.join(params.topicPack ? os.tmpdir() : dataRoot, `tmp-mcp-config-${randomUUID().slice(0, 8)}.json`);
     fs.writeFileSync(tmpConfig, JSON.stringify(configObj, null, 2), 'utf-8');
 
     try {
@@ -257,10 +260,12 @@ server.tool(
       state.status = controller.signal.aborted ? 'cancelled' : 'completed';
 
       // Persist to disk
-      if (!fs.existsSync(debatesDir)) fs.mkdirSync(debatesDir, { recursive: true });
-      const outPath = path.join(debatesDir, `debate-${session.id}.json`);
+      // t/3136: another topic's debate is saved in its own pack.
+      const runDebatesDir = path.join(resolveRunDataRoot(topicSel.ctx, () => repoRoot)!, 'debates');
+      if (!fs.existsSync(runDebatesDir)) fs.mkdirSync(runDebatesDir, { recursive: true });
+      const outPath = path.join(runDebatesDir, `debate-${session.id}.json`);
       fs.writeFileSync(outPath, JSON.stringify(session, null, 2) + '\n', 'utf-8');
-      updateDebateIndexEntry(debatesDir, session as unknown as Record<string, unknown>);
+      updateDebateIndexEntry(runDebatesDir, session as unknown as Record<string, unknown>);
     }).catch((err) => {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'mcp-server', level: 'error', message: 'Debate engine promise rejected', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       state.error = err instanceof Error ? err.message : String(err);

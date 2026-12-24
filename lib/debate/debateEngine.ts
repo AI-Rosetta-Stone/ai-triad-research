@@ -91,7 +91,7 @@ import { computeSituationCitations } from './debateEngine/diagnostics.js';
 import { evaluateLookahead, type LookaheadDiagnostics } from './lookaheadGate.js';
 import { runOvergenPipeline, type OvergenDiagnostics } from './overgenPipeline.js';
 import { classifyTopicComplexity, extractTopicStructure } from './topicStructure.js';
-import { resolveRepoRoot, resolveDataRoot, resolveSourcesDir, loadSituationStatements, loadConflicts } from './taxonomyLoader.js';
+import { resolveRepoRoot, resolveSourcesDir, loadSituationStatements, loadConflicts } from './taxonomyLoader.js';
 import { updateCruxTracker, formatCruxResolutionContext, detectConcessionCascade, transitionCrux, finalizeUndecidedCruxes } from './cruxResolution.js';
 import { persistDebateCruxes, loadRegistry, findRelevantPriorCruxes, formatPriorCruxContext } from './cruxRegistry.js';
 import { findAndEnrichPromotionCandidates, computeWeightAdjustments, weightAdjustmentsToProposals } from './cruxTaxonomyFeedback.js';
@@ -134,7 +134,8 @@ import { loadCoverageMap } from './corpusCoverage.js';
 import { computeTaxonomyGapAnalysis } from './taxonomyGapAnalysis.js';
 import { checkClaimExclusionBoundary, checkDraftScopeBoundary, filterByExclusionAbsolute, EXCLUSION_RATIO_THRESHOLD, SCOPE_BOUNDARY_THRESHOLD } from './exclusionGuard.js';
 import { ActionableError } from './errors.js';
-import { seatLabelFor, builtinSoulFor } from './seatInfo.js';
+import { seatLabelFor, builtinSoulFor, isBuiltinTopic } from './seatInfo.js';
+import { resolveRunDataRoot } from './runDataRoot.js';
 import { assertTopicMatchesTaxonomy, type TopicContext } from './debateEngine/engineTopic.js';   // t/2778: the engine's topic, a constructor dependency
 import { isInsularityCritical, selectCrossCampNode, type InsularityInjection } from './schemeStagnation.js';
 import { nodePovFromId } from './nodeIdUtils.js';
@@ -186,6 +187,9 @@ import { initTalmudicCorpusFromConfig } from './talmudicReferences.js';
 import { allCampNodes } from './campAccessors.js';
 
 // ── Engine ────────────────────────────────────────────────
+
+/** The repo this engine runs from (where `.aitriad.json` is). */
+const engineRepoRoot = (): string => resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
 
 export class DebateEngine {
   /** @internal Narrow accessor exposing the members the extracted phase/helper
@@ -379,6 +383,10 @@ export class DebateEngine {
   }
 
   /** @param topic The topic the taxonomy was loaded for (t/2778, PA t/2778#9): beside `taxonomy`, never in the config (saved into the session); no AI fallback. */
+  private runDataRoot(): string | undefined {
+    return resolveRunDataRoot(this.topic, engineRepoRoot, this.config.packOnStorage);
+  }
+
   constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxonomy: DebateTaxonomy, topic: TopicContext) {
     const merged: DebateConfig['stageModels'] = { ...config.stageModels };
 
@@ -440,6 +448,9 @@ export class DebateEngine {
     const { resolvedSouls, soulProv } = resolveSouls(this.config, this.taxonomy, this.topic);
     this._resolvedSouls = resolvedSouls;
     this._soulProvenance = soulProv;
+
+    // t/3136: another topic with no data folder stops here, before the first AI call.
+    if (!isBuiltinTopic(this.topic)) this.runDataRoot();
 
     this.initSession();
 
@@ -503,11 +514,9 @@ export class DebateEngine {
       // Phase 0.8: Seed prior crux context from registry (t/367)
       if (this.config.embedFn) {
         try {
-          const __engineDir = path.dirname(fileURLToPath(import.meta.url));
-          const repoRoot = resolveRepoRoot(__engineDir);
-          const dataRoot = resolveDataRoot(repoRoot);
-          const registry = loadRegistry(dataRoot);
-          if (registry.entries.length > 0) {
+          const dataRoot = this.runDataRoot();
+          const registry = dataRoot === undefined ? undefined : loadRegistry(dataRoot);
+          if (registry && registry.entries.length > 0) {
             const topicEmbedding = await this.config.embedFn(this.session.topic.final);
             const relevant = findRelevantPriorCruxes(topicEmbedding, registry);
             this._priorCruxContext = formatPriorCruxContext(relevant);
@@ -665,8 +674,9 @@ export class DebateEngine {
       }
 
       const weights = loadProvisionalWeights();
-      const repoRoot = resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
-      const dataRoot = resolveDataRoot(repoRoot), conflicts = loadConflicts(repoRoot);
+      const dataRoot = this.runDataRoot();
+      // t/3136: the AI topic's conflicts never go into another topic's calibration row.
+      const conflicts = isBuiltinTopic(this.topic) ? loadConflicts(engineRepoRoot()) : [];
       const dataPoint = extractCalibrationData(this.session, 'local', {
         argumentationExitThreshold: weights.thresholds.argumentation_exit,
         relevanceThreshold: liveRelevanceThreshold(weights),
@@ -681,14 +691,18 @@ export class DebateEngine {
       if (this._overgenCoherenceGateMiss) {
         dataPoint.coherence_gate_miss = true;
       }
-      appendCalibrationLog(dataPoint, this.config.calibrationDataRoot ?? dataRoot, topicRevisionFor(this.topic, this.session, this.config.personas));
-      calibrationWritten = true;
+      const calibrationRoot = this.config.calibrationDataRoot ?? dataRoot;
+      if (calibrationRoot !== undefined) {
+        appendCalibrationLog(dataPoint, calibrationRoot, topicRevisionFor(this.topic, this.session, this.config.personas));
+        calibrationWritten = true;
+      }
 
       // Post-debate adaptive threshold write-back
-      this._claimPipeline.runPostDebateCalibration(dataRoot);
+      // Its write-back lands in this repo's own config, so only the AI topic's log may tune it (t/3136).
+      if (dataRoot !== undefined && isBuiltinTopic(this.topic)) this._claimPipeline.runPostDebateCalibration(dataRoot);
 
       // Persist unresolved cruxes to cross-debate registry (t/367)
-      if (this.config.embedFn && this.session.crux_tracker?.length) {
+      if (dataRoot !== undefined && this.config.embedFn && this.session.crux_tracker?.length) {
         try {
           const generateFn = (prompt: string) => this.generateWithEvaluator(prompt, 'Crux decontextualization');
           const cruxResult = await persistDebateCruxes(this.session, dataRoot, this.config.embedFn, generateFn);
@@ -771,10 +785,8 @@ export class DebateEngine {
           // 4. Crux weight adjustments (if registry available)
           if (this.config.embedFn && this.session.crux_tracker?.length) {
             try {
-              const __engineDir = path.dirname(fileURLToPath(import.meta.url));
-              const cruxDataRoot = resolveDataRoot(resolveRepoRoot(__engineDir));
-              const registry = loadRegistry(cruxDataRoot);
-              const adjustments = computeWeightAdjustments(registry);
+              const cruxDataRoot = this.runDataRoot();
+              const adjustments = cruxDataRoot === undefined ? [] : computeWeightAdjustments(loadRegistry(cruxDataRoot));
               if (adjustments.length > 0) {
                 const currentValues = new Map<string, number>();
                 for (const a of adjustments) {

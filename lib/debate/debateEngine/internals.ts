@@ -94,6 +94,8 @@ export interface DebateConfig {
   /** When set, calibration log writes go here instead of the resolved system data root.
    *  Prevents isolated experiment runs from contaminating the main calibration log (t/2219). */
   calibrationDataRoot?: string;
+  /** Set by a host that reads another topic's pack through a storage backend: the run then writes no topic data (t/3136). */
+  packOnStorage?: boolean;
   /** Perturbation testing config — inject adversarial prompt at a specific turn for resilience evaluation. Evaluation/benchmark only. */
   perturbation?: import('../types.js').PerturbationConfig;
   /** Run topic wisdom scoring at setup. Default: true. */
