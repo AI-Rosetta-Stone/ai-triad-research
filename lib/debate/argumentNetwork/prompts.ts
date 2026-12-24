@@ -108,9 +108,10 @@ function extractionWording(camps: ExtractionTopic | undefined) {
   const base = builtin ? AI_EXTRACTION_WORDING : neutralExtractionWording(camps);
   const terms = camps?.wording?.('domainVocabulary');
   const examples = camps?.wording?.('claimAttributionExamples');
-  if (builtin && camps) {
-    if (!terms) warnSlotFallback(camps, 'domainVocabulary');
-    if (!examples) warnSlotFallback(camps, 'claimAttributionExamples');
+  if (camps) {
+    const fallback = builtin ? "the code's text" : 'the neutral text';
+    if (!terms) warnSlotFallback(camps, 'domainVocabulary', fallback);
+    if (!examples) warnSlotFallback(camps, 'claimAttributionExamples', fallback);
   }
   const vocabulary = terms ? vocabularyBlock(terms) : base.vocabulary;
   // The pack's example for the category (its own camp's first), else the base text.
