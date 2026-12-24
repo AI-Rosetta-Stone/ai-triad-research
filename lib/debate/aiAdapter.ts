@@ -55,6 +55,8 @@ import type {
 // ── Interface ────────────────────────────────────────────
 
 export interface GenerateOptions extends SharedGenerateOptions {
+  /** Called with the provider's token counts of a successful `generateText` call (t/3176: a setup step records what it spent). */
+  onUsage?: (usage: { inputTokens: number; outputTokens: number; model: string }) => void;
   // Re-declare commonly used fields for resilience against resolution failures
   temperature?: number;
   maxTokens?: number;
@@ -167,6 +169,11 @@ function resolveApiKey(backend: string, explicitKey?: string): string {
 }
 
 // ── Usage telemetry ─────────────────────────────────────
+
+/** Hand a caller that asked for them the provider's token counts (t/3176). */
+function reportUsage(options: GenerateOptions | undefined, usage: ProviderResult['usage'], model: string): void {
+  options?.onUsage?.({ inputTokens: usage?.promptTokens ?? 0, outputTokens: usage?.completionTokens ?? 0, model });
+}
 
 function emitUsageTelemetry(
   backend: string,
@@ -366,6 +373,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
       try {
         const result = await attemptCall();
         emitUsageTelemetry(backend, apiModelId, performance.now() - t0, result.usage, model);
+        reportUsage(options, result.usage, apiModelId);
         getGlobalRecorder()?.record({
           type: 'ai.response', component: 'ai-adapter', level: 'info',
           duration_ms: Math.round(performance.now() - t0),
