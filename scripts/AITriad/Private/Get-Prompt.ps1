@@ -59,11 +59,15 @@ function Get-Prompt {
 
     $Template = $script:PromptCache[$CacheKey]
 
+    # t/2744: an escaped double brace is literal text. It is held as U+E001 through rendering, fragments and the leftover check, then restored.
+    $Literal = [string][char]0xE001
+    $Template = $Template.Replace('\{{', $Literal)
+
     # t/2744: a template with platform tokens renders for the topic (the renderer also inserts the caller's values, literally). Any other
     # template goes the way it always did, so its bytes do not change.
     if (Test-PromptPlatformToken -Text $Template) {
         if (-not $TopicContext) { $TopicContext = Get-AITriadTopicContext }
-        $Text = RosettaStone\Expand-RSTopicPrompt -Text $Template -TopicContext $TopicContext -Replacements $Replacements -PromptName $Name
+        $Text = Expand-AITriadPrompt -Text $Template -TopicContext $TopicContext -Replacements $Replacements -PromptName $Name
     }
     else {
         $Text = $Template
@@ -99,6 +103,12 @@ function Get-Prompt {
         }
         $FragContent = $script:PromptFragmentCache[$FragCacheKey]
         if ($null -ne $FragContent) {
+            # t/2744: fragments go in after the topic rendering, so a token in one would reach the model as it stands.
+            if (Test-PromptPlatformToken -Text $FragContent.Replace('\{{', '')) {
+                throw (New-ActionableError -AsErrorRecord -Goal "Render the prompt '$Name'" `
+                    -Problem "The fragment '$FragName.fragment.prompt' holds a topic token; fragments are not rendered for the topic." -Location 'Get-Prompt' `
+                    -NextSteps @('Move the token into the prompt file that includes the fragment'))
+            }
             $FragmentReplacements[$FragName] = $FragContent
         }
     }
@@ -126,7 +136,7 @@ function Get-Prompt {
         Write-Warning "Unresolved placeholders in prompt '$Name': $($Remaining -join ', '). These will appear as literal text in the AI prompt."
     }
 
-    return $Text
+    return $Text.Replace($Literal, '{{')
 }
 
 function Test-PromptPlatformToken {
