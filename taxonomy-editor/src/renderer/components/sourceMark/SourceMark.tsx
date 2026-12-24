@@ -10,7 +10,8 @@ import './SourceMark.css';
 
 export const NO_SOURCE_LABEL = 'No source';
 export const NO_SOURCE_SENTENCE = 'This node cites no document, and no summary links it to one.';
-export const UNCHECKED_SENTENCE = 'Sources for this node could not be checked.';
+export const UNCHECKED_TITLE = 'Sources not checked';
+export const UNCHECKED_SENTENCE = 'We could not check whether this node has a source.';
 
 export function NoSourceGlyph() {
   return <span className="source-glyph" role="img" aria-label={NO_SOURCE_LABEL} title={NO_SOURCE_LABEL} />;
@@ -25,7 +26,9 @@ export function SourceRowMark({ nodeId }: { nodeId: string }) {
 
 export function SourceNotice({ nodeId }: { nodeId: string }) {
   const marks = useSourceMarks();
-  if (marks.kind === 'unchecked') return <p className="source-unchecked">{UNCHECKED_SENTENCE}</p>;
+  if (marks.kind === 'unchecked') {
+    return <div className="source-unchecked"><strong>{UNCHECKED_TITLE}</strong><p>{UNCHECKED_SENTENCE} <a href={pageAddress('/share/source-mark')}>What this mark means</a></p></div>;
+  }
   if (marks.kind !== 'marks' || !marks.noSource.has(nodeId)) return null;
   return (
     <div className="source-notice">

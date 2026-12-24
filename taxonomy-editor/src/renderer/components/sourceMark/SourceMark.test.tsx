@@ -38,7 +38,7 @@ describe('the No source mark (t/3155)', () => {
     'says sources could not be checked, with one WARN, when %s', async (_name, read) => {
       h.read = read;
       show();
-      await waitFor(() => expect(screen.getByText(UNCHECKED_SENTENCE)).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByText(UNCHECKED_SENTENCE, { exact: false })).toBeInTheDocument());
       expect(screen.queryByRole('img', { name: 'No source' })).not.toBeInTheDocument();
       expect(h.record).toHaveBeenCalledTimes(1);
       expect(h.record.mock.calls[0][0].level).toBe('warn');
