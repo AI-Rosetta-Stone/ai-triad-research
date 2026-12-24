@@ -1208,7 +1208,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
           // t/3167: Evidence is its own view: the header and the table of everything collected, no statements.
           <>
             <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} slim actions={toolbar(false)} />
-            <EvidencePage debateId={activeDebate.id} transcript={activeDebate.transcript} />
+            <EvidencePage key={activeDebate.id} debateId={activeDebate.id} transcript={activeDebate.transcript} />
           </>
         ) : (
           <ViewTierContext.Provider value={tierOfView(view)}>
