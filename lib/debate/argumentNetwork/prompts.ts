@@ -10,6 +10,10 @@ import { ALREADY_MADE_HEADER, REPETITION_AND_CONSISTENCY_RULES, ESTABLISHED_POIN
 import { MOVE_EDGE_MAP } from '../helpers.js';
 import { seatLabelFor } from '../seatInfo.js';
 import type { CampSlice } from '../campSlice.js';
+import type { TopicContext } from '../../topic/browser.js';
+import { isBuiltinTopic } from '../seatInfo.js';
+import { joinList } from '../prompts/shared-helpers.js';
+import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { effectiveCamp } from './utils.js';
 import { normalizeVerdict } from '../types/factVerdict.js';
 
@@ -63,6 +67,84 @@ PREFERRED DOMAIN TERMINOLOGY — use these standardized terms when the claim exp
 These are advisory — use the debater's exact phrasing when it's already precise.
 `;
 
+/** The topic an extraction prompt is rendered for: its camps, and the pack's wording slots when the context carries them (t/3101). */
+export type ExtractionTopic = CampSlice & { wording?: TopicContext['wording']; wordingSlots?: TopicContext['wordingSlots'] };
+
+/** The built-in AI topic's text, as the code has always written it. */
+const AI_EXTRACTION_WORDING = {
+  vocabulary: DOMAIN_VOCABULARY,
+  metaphors: "(e.g., \"AI development is a race\", \"regulation is red tape\", \"alignment is taming a genie\")",
+  nameRule: "(\"Accelerationists believe...\", \"Safetyists counter that...\", \"Skeptics argue...\")",
+  openingSteelmanIds: "exactly one of \"accelerationist\", \"safetyist\", \"skeptic\"",
+  classifySteelmanIds: "(\"accelerationist\", \"safetyist\", or \"skeptic\")",
+  belief: "A Belief within accelerationist discourse that recursive self-improvement in frontier models produces capability overhang exceeding current scalable oversight methods. Encompasses: recursive self-improvement dynamics, capability overhang measurement, oversight scaling limitations.",
+  desire: "A Desire within safetyist discourse that regulatory sandboxes ought to mandate pre-deployment verification for all frontier models before commercial release. Encompasses: regulatory sandbox frameworks, pre-deployment verification requirements, frontier model governance.",
+  intention: "An Intention within skeptic discourse that regulatory sandboxes should implement formal verification of frontier model behavior before permitting broader deployment. Encompasses: regulatory sandbox design, formal verification methodology, staged deployment protocols.",
+};
+
+/** Another topic's text, in its own camp keys. It has no terminology of its own: that comes from the pack or not at all. */
+function neutralExtractionWording(camps: CampSlice): typeof AI_EXTRACTION_WORDING {
+  const ids = camps.campKeys.map(key => `"${key}"`);
+  const key = (index: number): string => camps.campKeys[index % camps.campKeys.length];
+  const verbs = ['argues...', 'counters that...', 'doubts...'];
+  return {
+    vocabulary: '',
+    metaphors: '(e.g., "the project is a race", "rules are red tape", "the grid is a backbone")',
+    nameRule: `(${camps.camps.map((c, i) => `"${c.label} ${verbs[i % verbs.length]}"`).join(', ')})`,
+    openingSteelmanIds: `exactly one of ${ids.join(', ')}`,
+    classifySteelmanIds: `(${joinList(ids, ', ', ', or ')})`,
+    belief: `A Belief within ${key(0)} discourse that early results from small trials understate the cost of building at full scale. Encompasses: trial design, cost estimation, scaling limits.`,
+    desire: `A Desire within ${key(1)} discourse that approval ought to depend on independent measurement of the effects before any expansion. Encompasses: independent measurement, approval conditions, staged expansion.`,
+    intention: `An Intention within ${key(2)} discourse that regulators should require a monitored pilot with published results before permitting wider rollout. Encompasses: pilot design, published monitoring, staged permits.`,
+  };
+}
+
+/** A wording file that holds some slots and lacks this one: the AI topic keeps the code's text, and says so (t/3102#3). */
+function warnSlotFallback(camps: ExtractionTopic, slot: string): void {
+  if (!camps.wordingSlots || Object.keys(camps.wordingSlots).length === 0) return;
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'argument-network', level: 'warn', message: `Topic "${camps.id}" wording file has no "${slot}" slot; using the code's text`, data: { slot } });
+}
+
+/**
+ * What the two extraction prompts take from the topic (t/3101). The pack's slots are used when it has them. Without one, the built-in AI topic
+ * (and a caller that names none) keeps the code's text byte for byte; another topic never gets it (t/2740 rule 3).
+ */
+function extractionWording(camps: ExtractionTopic | undefined) {
+  const builtin = !camps || isBuiltinTopic(camps);
+  const base = builtin ? AI_EXTRACTION_WORDING : neutralExtractionWording(camps);
+  const terms = camps?.wording?.('domainVocabulary');
+  const examples = camps?.wording?.('claimAttributionExamples');
+  if (builtin && camps) {
+    if (!terms) warnSlotFallback(camps, 'domainVocabulary');
+    if (!examples) warnSlotFallback(camps, 'claimAttributionExamples');
+  }
+  const vocabulary = terms ? vocabularyBlock(terms) : base.vocabulary;
+  // The pack's example for the category (its own camp's first), else the base text.
+  const example = (bdiCategory: 'beliefs' | 'desires' | 'intentions', index: number, fallback: string): string => {
+    const ofCategory = examples?.filter(e => e.bdiCategory === bdiCategory) ?? [];
+    const own = ofCategory.find(e => e.campKey === camps?.campKeys[index % camps.campKeys.length]) ?? ofCategory[0];
+    return own ? JSON.stringify(own.text).slice(1, -1) : fallback;
+  };
+  return {
+    ...base,
+    vocabulary,
+    vocabularyRef: vocabulary === '' ? '' : ' (see PREFERRED DOMAIN TERMINOLOGY below)',
+    controlledTerms: vocabulary === '' ? '' : 'Use controlled vocabulary terms where applicable. ',
+    belief: example('beliefs', 0, base.belief),
+    desire: example('desires', 1, base.desire),
+    intention: example('intentions', 2, base.intention),
+  };
+}
+
+/** The terminology block from a pack's terms, in the layout the code's own block has. */
+function vocabularyBlock(terms: readonly { term: string; definition: string; avoid?: string }[]): string {
+  return `
+PREFERRED DOMAIN TERMINOLOGY — use these standardized terms when the claim expresses the same concept:
+${terms.map(t => `- "${t.term}" — ${t.definition}${t.avoid ? ` (not "${t.avoid}")` : ''}`).join('\n')}
+These are advisory — use the debater's exact phrasing when it's already precise.
+`;
+}
+
 export interface PriorClaim {
   id: string;
   text: string;
@@ -77,7 +159,10 @@ export function extractClaimsPrompt(
   topic?: string,
   // isOpeningPhase defaults to false — steelman framing is only meaningful in opening statements (t/3765).
   isOpeningPhase = false,
+  /** The debate topic (t/3101); absent keeps the AI wording. */
+  camps?: ExtractionTopic,
 ): string {
+  const w = extractionWording(camps);
   const priorBlock = priorClaims.length > 0
     ? priorClaims.map(c => `  ${c.id} (${c.speaker}): ${c.text}`).join('\n')
     : '  (none yet — this is the first statement)';
@@ -119,7 +204,7 @@ For each distinct claim in the statement:
      ARGUMENT_FROM_IGNORANCE — derives conclusion from absence of evidence
      SLIPPERY_SLOPE — claims a small action leads to extreme outcomes through a chain
      ARGUMENT_FROM_RISK — advocates caution based on magnitude of potential harm
-     ARGUMENT_FROM_METAPHOR — uses a metaphor or figurative frame to structure reasoning about the target domain (e.g., "AI development is a race", "regulation is red tape", "alignment is taming a genie")
+     ARGUMENT_FROM_METAPHOR — uses a metaphor or figurative frame to structure reasoning about the target domain ${w.metaphors}
      OTHER — if none fit (include brief description)
 3. If it's a new standalone claim, responds_to should be an empty array
 
@@ -141,15 +226,15 @@ For each claim, also classify:
   Desires: deontic ("X ought to be the case")
   Intentions: instrumental ("Achieve X by means of Y")
   SELF-CONTAINED: a reader who never saw the debate must understand the sentence on its own.
-    1. Nothing may point outside the sentence: no "it", "they", "this policy", "the speaker", "the proposal", or a POV camp's own name used as the claim's subject ("Accelerationists believe...", "Safetyists counter that...", "Skeptics argue..."). State the position itself, not which camp holds it — the camp is already recorded elsewhere on the claim.
+    1. Nothing may point outside the sentence: no "it", "they", "this policy", "the speaker", "the proposal", or a POV camp's own name used as the claim's subject ${w.nameRule}. State the position itself, not which camp holds it — the camp is already recorded elsewhere on the claim.
     2. Replace a name a debater coined mid-debate with what it is, using only what the debate itself says it is; never add detail the debate does not give: "the attestation" -> "a mandatory data-processing attestation" (when the debate has said so), "the two-year verification test" -> "a two-year test comparing sampled data-practice attestations against actual practice".
     3. Every date carries a year: "by 15 December 2025", never "by Dec. 15".
-  Use controlled vocabulary terms where applicable. This field is used for taxonomy matching — precision matters.
+  ${w.controlledTerms}This field is used for taxonomy matching — precision matters.
 - "attribution_text": Rewrite this claim mirroring taxonomy node description format:
   "A [Belief|Desire|Intention] within [POV] discourse that [differentia]. Encompasses: [2-3 specific concepts from the claim]."
   Rules:
   1. Use BDI modal form (beliefs=indicative, desires=deontic, intentions=instrumental)
-  2. Replace colloquial phrasing with domain vocabulary (see PREFERRED DOMAIN TERMINOLOGY below)
+  2. Replace colloquial phrasing with domain vocabulary${w.vocabularyRef}
   3. Be specific — name concrete mechanisms, not broad categories
   4. Resolve pronouns, decode metaphors, name the policy domain
   5. 40-80 words. Do not add claims not in the original.
@@ -171,7 +256,7 @@ For each claim, also classify:
    "ambiguity_resolved": "none" (the source makes a clear, unambiguous claim) | "acknowledged" (the source hedges or presents multiple readings, and this extraction preserves that uncertainty) | "collapsed" (the source hedges or presents multiple readings, but this extraction picks one and states it as settled)}
 - "specificity": "precise" (contains specific numbers, dates, named entities, or directly verifiable facts), "general" (broad empirical claim without specific verifiable details), or "abstract" (theoretical/normative, not empirically testable)
 ${isOpeningPhase
-  ? `- "steelman_of": null normally. Set to the opponent's camp id — exactly one of "accelerationist", "safetyist", "skeptic" — ONLY when this claim deliberately presents the STRONGEST version of that opponent's position, in terms its advocates would accept, before critiquing it. A steelman restates someone else's argument charitably. A claim that rebuts, dismisses, or concedes to the opponent is NOT a steelman, even when it names their position (e.g. "X's objection is baseless" is a rebuttal, not a steelman of X). Never use a claim id, document id, or the speaker's own camp.`
+  ? `- "steelman_of": null normally. Set to the opponent's camp id — ${w.openingSteelmanIds} — ONLY when this claim deliberately presents the STRONGEST version of that opponent's position, in terms its advocates would accept, before critiquing it. A steelman restates someone else's argument charitably. A claim that rebuts, dismisses, or concedes to the opponent is NOT a steelman, even when it names their position (e.g. "X's objection is baseless" is a rebuttal, not a steelman of X). Never use a claim id, document id, or the speaker's own camp.`
   : `- "steelman_of": ALWAYS null. Steelman framing is only valid in opening statements, not in cross-respond turns.`}
 ${topic ? `- "topic_relevance": "on_topic" (directly engages the stated scope), "adjacent" (related but requires inference to connect), or "off_topic" (examples or framing contradict explicit topic constraints)
 ` : ''}${audience === 'policymakers' ? `
@@ -180,17 +265,17 @@ ${topic ? `- "topic_relevance": "on_topic" (directly engages the stated scope), 
   "medium" = Relevant to governance but requires translation to connect to a pending decision. Discusses institutional structures, regulatory frameworks, or enforcement in general terms.
   "low" = Technically important but requires multiple inferential steps to connect to any pending political decision.
 ` : ''}
-${DOMAIN_VOCABULARY}
+${w.vocabulary}
 Return ONLY a JSON object with a single key "claims" containing an array of claim objects. No markdown fences, no explanation. The EXACT structure must be:
 {"claims": [<claim1>, <claim2>, ...]}
 
 Example claim shapes (each goes inside the "claims" array):
 
 Example 1 — Belief claim (includes base_strength, belief_verification; no bdi_sub_scores):
-{"text": "...", "canonical_proposition": "X causes Y under condition Z", "attribution_text": "A Belief within accelerationist discourse that recursive self-improvement in frontier models produces capability overhang exceeding current scalable oversight methods. Encompasses: recursive self-improvement dynamics, capability overhang measurement, oversight scaling limitations.", "extraction_confidence": 0.92, "bdi_category": "belief", "base_strength": "grounded", "belief_verification": {"evidence_cited": "...", "source_located": "found", "evidence_supports": "strongly", "counter_evidence": "none", "ambiguity_resolved": "none"}, "specificity": "precise", "steelman_of": null, "responds_to": [...]${topic ? ', "topic_relevance": "on_topic"' : ''}${audience === 'policymakers' ? ', "political_salience": "high"' : ''}}
+{"text": "...", "canonical_proposition": "X causes Y under condition Z", "attribution_text": "${w.belief}", "extraction_confidence": 0.92, "bdi_category": "belief", "base_strength": "grounded", "belief_verification": {"evidence_cited": "...", "source_located": "found", "evidence_supports": "strongly", "counter_evidence": "none", "ambiguity_resolved": "none"}, "specificity": "precise", "steelman_of": null, "responds_to": [...]${topic ? ', "topic_relevance": "on_topic"' : ''}${audience === 'policymakers' ? ', "political_salience": "high"' : ''}}
 
 Example 2 — Desire claim (includes bdi_sub_scores; NO base_strength):
-{"text": "...", "canonical_proposition": "Regulators ought to require X for Y", "attribution_text": "A Desire within safetyist discourse that regulatory sandboxes ought to mandate pre-deployment verification for all frontier models before commercial release. Encompasses: regulatory sandbox frameworks, pre-deployment verification requirements, frontier model governance.", "extraction_confidence": 0.85, "bdi_category": "desire", "bdi_sub_scores": {"values_grounding": "yes", "tradeoff_acknowledgment": "partial", "precedent_citation": "no"}, "specificity": "abstract", "steelman_of": null, "responds_to": [...]${topic ? ', "topic_relevance": "adjacent"' : ''}${audience === 'policymakers' ? ', "political_salience": "medium"' : ''}}
+{"text": "...", "canonical_proposition": "Regulators ought to require X for Y", "attribution_text": "${w.desire}", "extraction_confidence": 0.85, "bdi_category": "desire", "bdi_sub_scores": {"values_grounding": "yes", "tradeoff_acknowledgment": "partial", "precedent_citation": "no"}, "specificity": "abstract", "steelman_of": null, "responds_to": [...]${topic ? ', "topic_relevance": "adjacent"' : ''}${audience === 'policymakers' ? ', "political_salience": "medium"' : ''}}
 
 Full example response:
 {"claims": [{"text": "near-verbatim claim from the statement", "responds_to": [{"prior_claim_id": "AN-1", "relationship": "supports or attacks", "attack_type": "rebut or undercut or undermine (only if attacks)", "strength": "decisive or substantial or tangential", "scheme": "one of: DISTINGUISH, COUNTEREXAMPLE, CONCEDE-AND-PIVOT, REFRAME, EMPIRICAL CHALLENGE, EXTEND, UNDERCUT, SPECIFY, INTEGRATE, BURDEN-SHIFT", "argumentation_scheme": "ARGUMENT_FROM_EVIDENCE", "warrant": "1 sentence: WHY this claim relates to the prior claim"}]}]}`;
@@ -212,7 +297,10 @@ export function classifyClaimsPrompt(
   // allowSteelman defaults to true for backward compatibility.
   // Pass false on non-opening turns — steelman framing is only meaningful in opening statements (t/3759).
   allowSteelman = true,
+  /** The debate topic (t/3101); absent keeps the AI wording. */
+  camps?: ExtractionTopic,
 ): string {
+  const w = extractionWording(camps);
   const priorBlock = priorClaims.length > 0
     ? priorClaims.map(c => `  ${c.id} (${c.speaker}): ${c.text}`).join('\n')
     : '  (none yet)';
@@ -278,7 +366,7 @@ Also classify each claim:
   "A [Belief|Desire|Intention] within [POV] discourse that [differentia]. Encompasses: [2-3 specific concepts from the claim]."
   Rules:
   1. Use BDI modal form (beliefs=indicative, desires=deontic, intentions=instrumental)
-  2. Replace colloquial phrasing with domain vocabulary (see PREFERRED DOMAIN TERMINOLOGY below)
+  2. Replace colloquial phrasing with domain vocabulary${w.vocabularyRef}
   3. Be specific — name concrete mechanisms, not broad categories
   4. Resolve pronouns, decode metaphors, name the policy domain
   5. 40-80 words. Do not add claims not in the original.
@@ -289,7 +377,7 @@ Also classify each claim:
   Below 0.5: do not include — you are editorializing beyond the statement
 - "specificity": "precise" (specific numbers, dates, named entities), "general" (broad empirical), or "abstract" (theoretical/normative)
 ${allowSteelman
-  ? `- "steelman_of": null normally. Set to the opponent's camp id ("accelerationist", "safetyist", or "skeptic") ONLY when this claim deliberately presents the strongest version of that opponent's position in terms its advocates would accept. A rebuttal, dismissal, or concession is NOT a steelman. IMPORTANT: a claim may have BOTH "responds_to" populated AND "steelman_of" set — when the debater charitably restates a prior speaker's position (in terms that speaker would accept) before diverging from it, set "steelman_of" to that speaker's camp even if "responds_to" is also populated with an edge to that speaker's node.`
+  ? `- "steelman_of": null normally. Set to the opponent's camp id ${w.classifySteelmanIds} ONLY when this claim deliberately presents the strongest version of that opponent's position in terms its advocates would accept. A rebuttal, dismissal, or concession is NOT a steelman. IMPORTANT: a claim may have BOTH "responds_to" populated AND "steelman_of" set — when the debater charitably restates a prior speaker's position (in terms that speaker would accept) before diverging from it, set "steelman_of" to that speaker's camp even if "responds_to" is also populated with an edge to that speaker's node.`
   : `- "steelman_of": ALWAYS null. Steelman framing is only valid in opening statements, not in cross-respond turns.`}
 ${audience === 'policymakers' ? `
 - "political_salience": classify each claim's relevance to political decision-making:
@@ -297,17 +385,17 @@ ${audience === 'policymakers' ? `
   "medium" = Relevant to governance but requires translation to connect to a pending decision. Discusses institutional structures, regulatory frameworks, or enforcement in general terms.
   "low" = Technically important but requires multiple inferential steps to connect to any pending political decision.
 ` : ''}
-${DOMAIN_VOCABULARY}
+${w.vocabulary}
 Return ONLY a JSON object with a single key "claims" containing an array of claim objects. No markdown fences, no explanation. The EXACT structure must be:
 {"claims": [<claim1>, <claim2>, ...]}
 
 Example claim shapes (each goes inside the "claims" array):
 
 Example 1 — Belief claim (includes base_strength, belief_verification; no bdi_sub_scores):
-{"text": "...", "attribution_text": "A Belief within accelerationist discourse that recursive self-improvement in frontier models produces capability overhang exceeding current scalable oversight methods. Encompasses: recursive self-improvement dynamics, capability overhang measurement, oversight scaling limitations.", "extraction_confidence": 0.92, "bdi_category": "belief", "base_strength": "grounded", "belief_verification": {"evidence_cited": "...", "source_located": "found", "evidence_supports": "strongly", "counter_evidence": "none", "ambiguity_resolved": "none"}, "specificity": "precise", "steelman_of": null, "responds_to": [...]${audience === 'policymakers' ? ', "political_salience": "high"' : ''}}
+{"text": "...", "attribution_text": "${w.belief}", "extraction_confidence": 0.92, "bdi_category": "belief", "base_strength": "grounded", "belief_verification": {"evidence_cited": "...", "source_located": "found", "evidence_supports": "strongly", "counter_evidence": "none", "ambiguity_resolved": "none"}, "specificity": "precise", "steelman_of": null, "responds_to": [...]${audience === 'policymakers' ? ', "political_salience": "high"' : ''}}
 
 Example 2 — Intention claim (includes bdi_sub_scores; NO base_strength):
-{"text": "...", "attribution_text": "An Intention within skeptic discourse that regulatory sandboxes should implement formal verification of frontier model behavior before permitting broader deployment. Encompasses: regulatory sandbox design, formal verification methodology, staged deployment protocols.", "extraction_confidence": 0.85, "bdi_category": "intention", "bdi_sub_scores": {"mechanism_specificity": "yes", "scope_bounding": "partial", "failure_mode_addressing": "no"}, "specificity": "general", "steelman_of": null, "responds_to": [...]${audience === 'policymakers' ? ', "political_salience": "low"' : ''}}
+{"text": "...", "attribution_text": "${w.intention}", "extraction_confidence": 0.85, "bdi_category": "intention", "bdi_sub_scores": {"mechanism_specificity": "yes", "scope_bounding": "partial", "failure_mode_addressing": "no"}, "specificity": "general", "steelman_of": null, "responds_to": [...]${audience === 'policymakers' ? ', "political_salience": "low"' : ''}}
 
 Full example response:
 {"claims": [{"text": "the debater's claim text (unchanged)", "responds_to": [{"prior_claim_id": "AN-1", "relationship": "supports or attacks", "attack_type": "rebut or undercut or undermine (only if attacks)", "strength": "decisive or substantial or tangential", "scheme": "one of: DISTINGUISH, COUNTEREXAMPLE, CONCEDE-AND-PIVOT, REFRAME, EMPIRICAL CHALLENGE, EXTEND, UNDERCUT, SPECIFY, INTEGRATE, BURDEN-SHIFT", "argumentation_scheme": "ARGUMENT_FROM_EVIDENCE", "warrant": "1 sentence: WHY this claim relates to the prior claim"}]}]}`;

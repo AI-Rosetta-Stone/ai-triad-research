@@ -61,9 +61,9 @@ export async function extractClaims(
 
   let prompt: string;
   if (debaterClaims && debaterClaims.length > 0) {
-    prompt = classifyClaimsPrompt(statement, seatLabelFor(ctx.camps, speaker), debaterClaims, priorClaims, ctx.session.audience, ctx.session.phase === 'opening');
+    prompt = classifyClaimsPrompt(statement, seatLabelFor(ctx.camps, speaker), debaterClaims, priorClaims, ctx.session.audience, ctx.session.phase === 'opening', ctx.camps);
   } else {
-    prompt = extractClaimsPrompt(statement, seatLabelFor(ctx.camps, speaker), priorClaims, ctx.session.audience, ctx.session.topic.final, ctx.session.phase === 'opening');
+    prompt = extractClaimsPrompt(statement, seatLabelFor(ctx.camps, speaker), priorClaims, ctx.session.audience, ctx.session.topic.final, ctx.session.phase === 'opening', ctx.camps);
   }
 
   const anNodeCountBefore = an.nodes.length;
@@ -163,6 +163,7 @@ export async function extractClaims(
       resolveRef: ctx.resolveRef,
       activatedSituations: ctx.getActivatedSituations().length > 0 ? ctx.getActivatedSituations() : undefined,
       audience: ctx.session.audience,
+      camps: ctx.camps,
     },
     {
       groundingOverlapThreshold: overlapThreshold,

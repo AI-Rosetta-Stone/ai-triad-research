@@ -14,6 +14,7 @@
 // This module owns the target normalization (at ingestion, for both the app and engine paths) and
 // the verdict shape persisted on the claim node so the UI can show it. Pure; no IO.
 
+import type { CampSlice } from './campSlice.js';
 import type { SpeakerId } from './types/phase.js';
 import type { ArgumentNetworkNode } from './types/argumentNetwork.js';
 import { LEGACY_SPEAKER_MAP } from './types/phase.js';
@@ -37,13 +38,13 @@ export interface SteelmanTargetResult {
  * ("Safetyist", "the Skeptic"), and persona names; rejects claim/document ids and a debater
  * steelmanning themselves.
  */
-export function normalizeSteelmanTargetIn(ctx: TopicContext, raw: unknown, speaker: string): SteelmanTargetResult {
+export function normalizeSteelmanTargetIn(ctx: CampSlice, raw: unknown, speaker: string): SteelmanTargetResult {
   if (raw == null) return { target: null };
   const s = String(raw).trim().toLowerCase().replace(/^the\s+/, '').replace(/['’]s$/, '');
   if (!s || s === 'null' || s === 'none') return { target: null };
   // a camp key of the topic, or a persona name (the legacy character names the debaters use in prose) that migrates to one of the topic's camps
   const persona = Object.hasOwn(LEGACY_SPEAKER_MAP, s) ? LEGACY_SPEAKER_MAP[s] : undefined; // s is model-supplied text: own keys only
-  const camp = (ctx.campByKey(s) ? s : (persona && ctx.campByKey(persona) ? persona : undefined)) as CampId | undefined;
+  const camp = (ctx.campKeys.includes(s) ? s : (persona && ctx.campKeys.includes(persona) ? persona : undefined)) as CampId | undefined;
   if (!camp) return { target: null, rejected: 'not_a_camp' };
   if (camp === speaker) return { target: null, rejected: 'self_steelman' };
   return { target: camp };
