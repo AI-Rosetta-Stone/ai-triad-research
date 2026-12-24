@@ -105,7 +105,7 @@ function Get-ClaimEnrichPrompt {
     # One without tokens keeps the file's hash, so existing checkpoints stay valid.
     if (Test-PromptPlatformToken -Text $text) {
         if (-not $TopicContext) { $TopicContext = Get-AITriadTopicContext }
-        $text = RosettaStone\Expand-RSTopicPrompt -Text $text -TopicContext $TopicContext -PromptName $Name
+        $text = Expand-AITriadPrompt -Text $text -TopicContext $TopicContext -PromptName $Name
         $sha = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
     }
     else { $sha = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }

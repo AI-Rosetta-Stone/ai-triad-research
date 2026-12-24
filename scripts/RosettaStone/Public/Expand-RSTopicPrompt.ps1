@@ -18,6 +18,9 @@ function Expand-RSTopicPrompt {
         The caller's {{KEY}} values, inserted as literal text; a key with a reserved token name wins over the token.
     .PARAMETER PromptName
         Names the prompt in errors and warnings.
+    .PARAMETER FallbackWording
+        { slotId = text or { key = text } } that stands in for what the pack's wording file does not hold, slot by slot and key by key (the
+        caller decides for which topic). The pack's own text always wins. One WARN per process when a template reads a fallback text.
     .OUTPUTS
         String.
     #>
@@ -27,7 +30,8 @@ function Expand-RSTopicPrompt {
         [AllowEmptyString()][Parameter(Mandatory)][string]$Text,
         [psobject]$TopicContext,
         [System.Collections.IDictionary]$Replacements = @{},
-        [string]$PromptName = ''
+        [string]$PromptName = '',
+        [System.Collections.IDictionary]$FallbackWording = @{}
     )
     Set-StrictMode -Version Latest
     $Ctx = Resolve-RSTopicContext -TopicContext $TopicContext
@@ -38,7 +42,7 @@ function Expand-RSTopicPrompt {
         name         = [string]$Topic['name']
         domainPhrase = if ($Framing -and $Framing.Contains('domainPhrase')) { [string]$Framing['domainPhrase'] } else { '' }
         camps        = @($Manifest['camps'])
-        wording      = Read-RSTopicWording -TopicContext $Ctx
+        wording      = Add-RSFallbackWording -Wording (Read-RSTopicWording -TopicContext $Ctx) -Fallback $FallbackWording -Text $Text -TopicId $Ctx.TopicId -PromptName $PromptName
     }
     Expand-RSPromptTemplate -Text $Text -Context $Render -Registry (Get-RSPromptRegistry) -Replacements $Replacements -PromptName $PromptName
 }
