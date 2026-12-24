@@ -57,10 +57,11 @@ const publicView = kind ? PUBLIC_VIEWS[kind] : null;
 
 // t/1970 S2a (TL p/471#284): this document serves ONE topic for its whole life, so it is bound here, once, before the first render and so before any store
 // action runs. Store actions and other non-React code read it with documentTopic(); components keep useTopic(). The provider below gets the SAME object.
-const resolvedTopic = await resolveEntryTopic(pageTopic());
+// t/3048: the desktop's address names no topic, so the bridge (desktop only: `getOpenTopic`) says which topic the open pack is.
+const resolvedTopic = await resolveEntryTopic(pageTopic(), undefined, undefined, api.getTopicPersonas, api.getOpenTopic);
 if (resolvedTopic.kind === 'error') {
   // t/2604: a failed load shows no tool and never falls back to the built-in AI topic.
-  createRoot(document.getElementById('root')!).render(<TopicLoadError error={resolvedTopic.error} />);
+  createRoot(document.getElementById('root')!).render(<TopicLoadError error={resolvedTopic.error} detail={resolvedTopic.detail} />);
 } else {
   bindDocumentTopic(resolvedTopic.context);
   if (resolvedTopic.personas) bindDocumentPersonas(resolvedTopic.personas);

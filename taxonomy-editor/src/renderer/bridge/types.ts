@@ -420,6 +420,7 @@ export interface GenerateTextIpcPayload {
 // so Electron and web can never silently diverge on the same preferences file.
 // Same names, same shape — zero renderer call-site churn.
 import type { ViewMode as _ViewMode, UserPreferences as _UserPreferences } from '@lib/userPreferencesSchema';
+import type { OpenTopicAnswer } from './openTopicTypes';
 export type ViewMode = _ViewMode;
 export type UserPreferences = _UserPreferences;
 
@@ -613,6 +614,8 @@ export interface AppAPI {
   computeQueryEmbedding: (text: string) => Promise<{ vector: number[] }>;
   /** t/2749: the open topic's personas, resolved and validated by the host. A resolver failure rejects with its `code`. */
   getTopicPersonas: (topicId: string) => Promise<TopicPersonas>;
+  /** t/3048, desktop only: the topic of the pack at the data root (t/3047). The web reads its topic from the page address. */
+  getOpenTopic?: () => Promise<OpenTopicAnswer>;
   // t/3258 (T3): server/main-side taxonomy relevance selection — the debate client stops fetching
   // the corpus to score locally. Both transports run the SAME shared lib (selectRelevantTaxonomy),
   // so the result is parity-identical by construction. Web → REST POST /api/taxonomy/relevant-nodes;
