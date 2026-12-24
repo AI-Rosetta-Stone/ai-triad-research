@@ -49,13 +49,15 @@ async function openPackTopic(open: OpenLoader, loadTopicPersonas: PersonaLoader)
     if ('error' in answer) {
       const { code, message, file } = answer.error;
       getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-entry', level: 'warn', message: `The open pack's topic could not be read (${code})`, error: { name: code, message: `${message} (${file})` } });
-      return { kind: 'error', error: 'load', detail: `${message} (${file})` };
+      // The main process's message usually names the file already (Design, #8484): name it once.
+      return { kind: 'error', error: 'load', detail: message.includes(file) ? message : `${message} (${file})` };
     }
     if (answer.id === BUILTIN_AI_CONTEXT.id) return { kind: 'ready', context: BUILTIN_AI_CONTEXT };
     return await readyTopic(answer.id, answer.manifest, answer.slots as PageWording, loadTopicPersonas);
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-entry', level: 'warn', message: 'The open pack\'s topic context could not be built', error: entryFailure(err) });
-    return loadFailed(err);
+    // On the desktop the reason replaces the web's advice about the connection (Quality, #8484).
+    return { kind: 'error', error: 'load', detail: (err as Error)?.message ?? String(err) };
   }
 }
 

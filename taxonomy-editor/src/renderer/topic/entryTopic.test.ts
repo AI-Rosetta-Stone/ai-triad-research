@@ -105,6 +105,6 @@ describe('resolveEntryTopic on the desktop (t/3048)', () => {
   });
 
   it('a bridge failure is a load error', async () => {
-    expect(await resolve(async () => { throw new Error('ipc'); })).toEqual({ kind: 'error', error: 'load' });
+    expect(await resolve(async () => { throw new Error('ipc'); })).toEqual({ kind: 'error', error: 'load', detail: 'ipc' });
   });
 });
