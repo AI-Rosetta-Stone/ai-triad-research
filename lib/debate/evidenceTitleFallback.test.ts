@@ -7,6 +7,8 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { retrieveSourceEvidence, type SourceEvidenceIndex } from './evidenceFromSummaries.js';
 import { loadDocTitles } from './evidenceIndexLoader.js';
 import { setGlobalRecorder, clearGlobalRecorder } from '../flight-recorder/index.js';
@@ -82,26 +84,25 @@ describe('loadDocTitles — an identifier-only title counts as no title (t/492, 
 
   it('leaves out a document whose metadata title is an arXiv id, and keeps one with a real title', async () => {
     const actual = await vi.importActual<typeof import('fs')>('fs');
-    const dirent = (name: string) => ({ name, isDirectory: () => true });
-    const readdir = vi.spyOn(fs, 'readdirSync').mockImplementation(((p: unknown, ...rest: unknown[]) =>
-      (norm(p).endsWith('/fake-sources/sources') || norm(p).endsWith('/fake-sources')
-        ? [dirent('170306856v3-2026'), dirent('real-doc-2026')]
-        : (actual.readdirSync as (...a: unknown[]) => unknown)(p, ...rest))) as never);
-    vi.mocked(fs.existsSync).mockImplementation((p) => (norm(p).includes('/fake-sources') ? true : actual.existsSync(p as never)));
+    // The documents are real files (the safe path resolves real paths, t/3283); only the config that names them is faked.
+    const sources = actual.mkdtempSync(path.join(os.tmpdir(), 't492-'));
+    for (const [id, meta] of [
+      ['170306856v3-2026', { title: '1703.06856v3', url: 'https://arxiv.org/abs/1703.06856v3' }],
+      ['real-doc-2026', { title: 'Counterfactual Fairness', url: 'https://example.org/cf' }],
+    ] as const) {
+      actual.mkdirSync(path.join(sources, id));
+      actual.writeFileSync(path.join(sources, id, 'metadata.json'), JSON.stringify(meta));
+    }
     vi.mocked(fs.readFileSync).mockImplementation(((p: unknown, ...rest: unknown[]) => {
-      const s = norm(p);
-      if (s.endsWith('.aitriad.json')) return JSON.stringify({ data_root: '.', taxonomy_dir: 'taxonomy/Origin', sources_root: '../fake-sources', sources_dir: 'sources' });
-      if (s.includes('/170306856v3-2026/')) return JSON.stringify({ title: '1703.06856v3', url: 'https://arxiv.org/abs/1703.06856v3' });
-      if (s.includes('/real-doc-2026/')) return JSON.stringify({ title: 'Counterfactual Fairness', url: 'https://example.org/cf' });
+      if (norm(p).endsWith('.aitriad.json')) return JSON.stringify({ data_root: '.', taxonomy_dir: 'taxonomy/Origin', sources_root: sources, sources_dir: 'sources' });
       return (actual.readFileSync as (...a: unknown[]) => unknown)(p, ...rest);
     }) as typeof fs.readFileSync);
     let titles: ReturnType<typeof loadDocTitles>;
     try {
       titles = loadDocTitles('sess-t492');
     } finally {
-      readdir.mockRestore();
-      vi.mocked(fs.existsSync).mockImplementation(actual.existsSync);
       vi.mocked(fs.readFileSync).mockImplementation(actual.readFileSync);
+      actual.rmSync(sources, { recursive: true, force: true });
     }
     expect(titles?.['real-doc-2026']?.title).toBe('Counterfactual Fairness');
     expect(titles?.['170306856v3-2026']).toBeUndefined();
