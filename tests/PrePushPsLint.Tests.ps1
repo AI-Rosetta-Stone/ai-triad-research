@@ -42,6 +42,22 @@ BeforeAll {
     }
 }
 
+Describe 'Invoke-PrePushPsLint: an installed Pester file that is not validly signed is named (t/3223)' -Tag 'devops' {
+    It 'names an unsigned module file in any version folder, and only signable files' -Skip:(-not $IsWindows) {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "prepush-sig-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        try {
+            foreach ($v in '1.0.0', '2.0.0') {
+                New-Item -ItemType Directory -Path (Join-Path $d $v 'sub') -Force | Out-Null
+                Set-Content -LiteralPath (Join-Path $d $v 'sub' 'Bad.ps1') -Value 'Write-Output 1'
+                Set-Content -LiteralPath (Join-Path $d $v 'notes.txt') -Value 'x'
+            }
+            $bad = @(Get-InvalidPesterFiles -ModuleBase (Join-Path $d '1.0.0'), (Join-Path $d '2.0.0'))
+            $bad.Count | Should -Be 2
+            $bad | ForEach-Object { $_ | Should -Match '^NotSigned .*Bad\.ps1$' }
+        } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 Describe 'Invoke-PrePushPsLint: the pins (t/607, Lead p/233#163)' -Tag 'devops' {
     It 'reads CI''s Pester pin from ci.yml (no second literal)' {
         $script:CiPester | Should -Match '^\d+\.\d+\.\d+$'

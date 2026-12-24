@@ -727,7 +727,7 @@ Describe 'pr-doctor.ps1 fallback helpers (t/2932)' {
             function Get-WorktreeGitDir { $tmp.FullName }
             function Get-WorktreeLocks { }
             function Invoke-GitBounded { param($Dir, $GitArgs, $Stage) if ($GitArgs[0] -eq $slow) { [pscustomobject]@{ Code = 124; Out = @(); TimedOut = $true } } else { [pscustomobject]@{ Code = 0; Out = @(if ($GitArgs[0] -eq 'rev-parse') { $head }) } } }
-            { Get-LastGoodCheckout -Dir $tmp -Path $rec } | Should -Throw '*failed (exit 124)*'
+            { Get-LastGoodCheckout -Dir $tmp -Path $rec } | Should -Throw '*could not be checked*(exit 124)*'
         } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
     }
     It 'the heal reports a lock left by its own killed git (t/2971)' {
