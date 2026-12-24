@@ -56,11 +56,13 @@ describe('setup files and camp profiles are never served (t/3171)', () => {
       topicAllowsAnonymousReading: () => true,
     } as unknown as ServerCtx);
     const handler = routes.find((r) => r.method === 'GET' && r.path === route)!.handler;
-    for (const name of HOSTILE) {
+    // A valid id first proves the rig reaches the backend; without it the assertion below would hold even if nothing were read.
+    for (const name of ['textdoc', ...HOSTILE]) {
       const res = { writableEnded: false, headersSent: false, setHeader() {}, getHeader() { return undefined; }, writeHead() {}, write() { return true; }, on() { return this; }, end() {} };
       const url = route.replace(':docId', encodeURIComponent(name));
       await handler({ url, method: 'GET', headers: {}, socket: {} } as unknown as IncomingMessage, res as unknown as ServerResponse, undefined);
     }
+    expect(reads.some((p) => p.includes('textdoc'))).toBe(true);
     expect(reads.filter((p) => PRIVATE.test(p))).toEqual([]);
   });
 });
