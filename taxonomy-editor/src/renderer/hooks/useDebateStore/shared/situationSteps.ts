@@ -11,6 +11,8 @@ import { resolveNode } from '../../useTaxonomyStore/superseded'; // t/4355
 import type { DebateAudience } from '@lib/debate/types';
 import type { DebateStore } from '../types';
 import type { useTaxonomyStore } from '../../useTaxonomyStore';
+import type { RawInterpretation } from '@lib/debate/taxonomyTypes';
+import { storeSeatKeys } from './storeSeats';
 import { debateGenerateText } from './rateLimitRetry'; // t/916: short-429 retry
 
 // t/1590 step 5: what createSituationDebate (sessionSlice.ts) does before it creates the debate, split out so the function is
@@ -63,11 +65,8 @@ export function situationSourceContent(ccNode: SituationNode, linkedNodeDescript
     id: ccNode.id,
     label: ccNode.label,
     description: ccNode.description,
-    interpretations: {
-      accelerationist: interpretationText(ccNode.interpretations.accelerationist),
-      safetyist: interpretationText(ccNode.interpretations.safetyist),
-      skeptic: interpretationText(ccNode.interpretations.skeptic),
-    },
+    // one interpretation per seat of the topic, in debate order (the formatter reads them by the topic's camp keys)
+    interpretations: Object.fromEntries(storeSeatKeys().map((key) => [key, interpretationText((ccNode.interpretations as Record<string, RawInterpretation | undefined>)[key])])) as SituationContextInput['interpretations'],
     assumes: attrs?.assumes as string[] | undefined,
     steelmanVulnerability: attrs?.steelman_vulnerability as string | undefined,
     possibleFallacies: attrs?.possible_fallacies as { fallacy: string; confidence: string; explanation: string }[] | undefined,

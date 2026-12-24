@@ -10,7 +10,7 @@ import type {
   SpeakerId,
   TranscriptEntry,
 } from '../../../types/debate';
-import { AI_POVERS, POV_KEYS } from '../../../types/debate';
+import { POV_KEYS } from '../../../types/debate';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { trackDebateComplete } from '../../../lib/analyticsEmitter';
@@ -40,7 +40,6 @@ import { computeProcessReward } from '@lib/debate/processReward';
 import type { ProcessRewardEntry, TaxonomyRef, CrossCuttingProposal, MissingArgument, TaxonomySuggestion } from '@lib/debate/types';
 import { computeTaxonomyGapAnalysis } from '@lib/debate/taxonomyGapAnalysis';
 import { computeNodeEngagement, type EngagementTranscriptEntry } from '@lib/debate/reflectionScope';
-import { POV_PREFIXES } from '@lib/debate/nodeIdUtils';
 import { computeBeliefConfidence } from '@lib/debate/beliefConfidence';
 import { computeTreePriority } from '@lib/debate/desirePriority';
 import { computeOperationality } from '@lib/debate/intentionOperationality';

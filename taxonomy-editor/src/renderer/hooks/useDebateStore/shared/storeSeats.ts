@@ -13,3 +13,7 @@ export const storeSeats = (): readonly Seat[] => topicSeats(storeTopic());
 
 /** Their keys. For the built-in AI topic these are AI_POVERS. */
 export const storeSeatKeys = (): readonly SeatKey[] => seatKeys(storeTopic());
+
+/** The node-id prefix of a seat ('acc-'). */
+export const storeNodePrefixes = (): readonly string[] => storeSeats().map((seat) => `${seat.prefix}-`);
+export const storeNodePrefix = (key: string): string => `${storeSeats().find((seat) => seat.key === key)?.prefix ?? key}-`;

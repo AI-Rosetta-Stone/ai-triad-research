@@ -22,7 +22,7 @@ import type {
   GapInjection,
   CrossCuttingProposal,
 } from '../../../types/debate';
-import { AI_POVERS, POV_KEYS } from '../../../types/debate';
+import { POV_KEYS } from '../../../types/debate';
 import type { PovNode, CrossCuttingNode as SituationNode, GraphAttributes, Category, Pov, Edge } from '../../../types/taxonomy';
 import type { ModeratorState, SelectionResult, ModeratorIntervention, InterventionMetadata, DebatePhase } from '@lib/debate/types';
 import type { PoverResponseMeta, MoveAnnotation } from '@lib/debate/helpers';
@@ -110,6 +110,7 @@ import { extractClaimsAndUpdateAN, commitAnNodes, detectZeroClaims } from '../sh
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 import { campFile, campKeysOf } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
 import { storeTopic } from '../shared/storeTopic';
+import { storeNodePrefix } from '../shared/storeSeats';
 
 export interface DebateReflectionSlice {
   /** `fullTaxonomySweep` (t/3512) additionally offers the camp's never-engaged nodes — opt-in,
@@ -131,7 +132,7 @@ export interface DebateReflectionSlice {
    *  recorded as a coverage gap. */
   applyReflectionProposal: (pover: string, proposalIndex: number, options?: { povTags?: string[] }) => Promise<{ ok: boolean; error?: string; createdNodeId?: string }>;
   dismissReflectionProposal: (pover: string, proposalIndex: number) => void;
-  retryEnrichment: (nodeId: string, pov: 'accelerationist' | 'safetyist' | 'skeptic') => Promise<void>;
+  retryEnrichment: (nodeId: string, pov: Pov) => Promise<void>;
 }
 
 /** Key for `newItemProposalStatus` — a propose_new item's disposition (t/1773). */
@@ -668,17 +669,10 @@ function describeConvergenceSignal(s: NonNullable<DebateSession['convergence_sig
  * current_label/current_description against the live taxonomy to prevent hallucinated labels
  * (t/1564). propose_new entries are excluded upstream; `add` node_ids are cleared (t/1564).
  */
-/** Camp → node-id prefix (the inverse of POV_PREFIXES, which is keyed by prefix). */
-const POV_PREFIX_BY_KEY: Record<Pov, string> = {
-  accelerationist: 'acc-',
-  safetyist: 'saf-',
-  skeptic: 'skp-',
-};
-
 /** Problems with the reviewer's tags for a new node of this POV (t/4214 R-6b), checked before the node is created. */
 function reviewerTagProblems(povKey: Pov, reviewerTags: string[] | undefined): string[] | null {
   if (!reviewerTags || reviewerTags.length === 0) return null;
-  const problems = validatePovTags(`${POV_PREFIX_BY_KEY[povKey]}new`, reviewerTags);
+  const problems = validatePovTags(`${storeNodePrefix(povKey)}new`, reviewerTags);
   return problems.length > 0 ? problems : null;
 }
 
@@ -1017,7 +1011,7 @@ function buildCampReflectionPrompt(
   const { nodes, unengaged, engagementById } = buildReflectionNodes(
     activeDebate,
     campFile(useTaxonomyStore.getState(), povKey)?.nodes ?? [],
-    POV_PREFIX_BY_KEY[povKey],
+    storeNodePrefix(povKey),
     run.fullTaxonomySweep,
   );
   const { anBlock, commitBlock, convBlock } = buildReflectionContextBlocks(activeDebate, pover);
@@ -1398,7 +1392,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     persistReflectionDecisionInBackground(pover, { kind: 'proposal', index: proposalIndex }, dismissedDecision(), set, get);
   },
 
-  retryEnrichment: async (nodeId: string, pov: 'accelerationist' | 'safetyist' | 'skeptic') => {
+  retryEnrichment: async (nodeId: string, pov: Pov) => {
     const taxStore = useTaxonomyStore.getState();
     const node = campFile(taxStore, pov)?.nodes.find(n => n.id === nodeId);
     if (!node) return;

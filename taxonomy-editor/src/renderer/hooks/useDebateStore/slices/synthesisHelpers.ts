@@ -10,11 +10,10 @@ import type { DebateSession, SpeakerId, TranscriptEntry } from '../../../types/d
 import { POV_KEYS } from '../../../types/debate';
 import type { ArgumentNetworkNode } from '@lib/debate/types';
 import { computeNodeEngagement, type EngagementTranscriptEntry } from '@lib/debate/reflectionScope';
-import { POV_PREFIXES } from '@lib/debate/nodeIdUtils';
 import { getTaxonomyContext } from '../shared/taxonomyContext';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
 import { campFile, campKeysOf, type CampFileState } from '../../useTaxonomyStore/campFiles';
-import { storeSeatKeys } from '../shared/storeSeats';
+import { storeNodePrefixes, storeSeatKeys } from '../shared/storeSeats';
 
 type PoverId = Exclude<SpeakerId, 'user'>;
 
@@ -163,7 +162,7 @@ export function resolveReferencedNodes(refIds: Set<string>): ReferencedNode[] {
  */
 export function rankByEngagement(referencedNodes: ReferencedNode[], debate: DebateSession): void {
   const refEngagement = new Map<string, number>();
-  for (const povPrefix of Object.keys(POV_PREFIXES)) {
+  for (const povPrefix of storeNodePrefixes()) {
     for (const e of computeNodeEngagement({
       transcript: debate.transcript as unknown as EngagementTranscriptEntry[],
       anNodes: debate.argument_network?.nodes ?? [],
