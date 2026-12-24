@@ -97,6 +97,24 @@ describe('community ReviewDomainHandler (t/650)', () => {
     expect(detail.sanitization.willAdd.join(' ')).toContain('community_metadata');
   });
 
+  it.each([
+    ['a debate whose submitter agreed', 'debate', true, true],
+    ['a debate without consent', 'debate', undefined, false],
+    ['a chat, whatever its flag says', 'chat', true, false],
+  ])('t/3081: getDetailForViewer says whether diagnostics go out — %s', async (_name, type, ack, carries) => {
+    writeSubmission({
+      id: 'c1', type, originalId: 'o1', submittedBy: 'alice', submittedAt: '2026-06-10T00:00:00.000Z', status: 'pending', publishDiagnosticsAck: ack,
+      data: { id: 'o1', title: 'T', transcript: [{ id: 'e1', content: 'x' }], diagnostics: { entries: {} } },
+    });
+    const detail = await asUser(() => handler.getDetailForViewer('community:c1')) as {
+      publishDiagnosticsAck: boolean; debate?: Record<string, unknown>; sanitization: { willAdd: string[] };
+    };
+    expect(detail.publishDiagnosticsAck).toBe(carries);
+    expect(detail.sanitization.willAdd.some(w => w.startsWith('AI diagnostics'))).toBe(carries);
+    if (carries) expect(Object.keys(detail.debate!)).toEqual(['id', 'title', 'transcript']);
+    else expect(detail).not.toHaveProperty('debate');
+  });
+
   it('getDetailForViewer surfaces debate transcript preview + phase/audience/activePovers', async () => {
     writeSubmission({
       id: 'd1', type: 'debate', originalId: 'orig-d1', submittedBy: 'alice',

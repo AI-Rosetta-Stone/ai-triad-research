@@ -26,6 +26,8 @@ interface Submission {
   submittedAt: string;
   status: string;
   note?: string;
+  /** t/3052: set only when the publisher acknowledged the diagnostics become public. */
+  publishDiagnosticsAck?: true;
   data: unknown;
 }
 
@@ -121,6 +123,15 @@ async function findPendingSubmission(id: string): Promise<Submission | null> {
   return all.find(s => s.id === id) ?? null;
 }
 
+/** t/3081: whether approving this submission also publishes its AI diagnostics (the same test approval applies), and, when it does, the pending debate the
+ *  reviewer's preview draws them on. The raw `diagnostics` block is left out: the preview loads exactly what would be published. */
+function diagnosticsDetail(sub: Submission): { publishDiagnosticsAck: boolean; debate?: Record<string, unknown> } {
+  if (sub.type !== 'debate' || sub.publishDiagnosticsAck !== true) return { publishDiagnosticsAck: false };
+  const debate = { ...asRecord(sub.data) };
+  delete debate.diagnostics;
+  return { publishDiagnosticsAck: true, debate };
+}
+
 export const communityReviewHandler: ReviewDomainHandler = {
   domain: DOMAIN,
 
@@ -148,7 +159,9 @@ export const communityReviewHandler: ReviewDomainHandler = {
 
     const d = asRecord(sub.data);
     const { preview, turnCount } = buildPreview(sub.data);
+    const diagnostics = diagnosticsDetail(sub);
     return {
+      ...diagnostics,
       domain: DOMAIN,
       submissionId: sub.id,
       itemId: sub.id,
@@ -171,7 +184,7 @@ export const communityReviewHandler: ReviewDomainHandler = {
       sanitization: {
         // What community.ts → sanitizeForCommunity will do on promote.
         willStrip: [...scanSensitive(sub.data)],
-        willAdd: ['community_metadata (attribution)', 'regenerated id'],
+        willAdd: ['community_metadata (attribution)', 'regenerated id', ...(diagnostics.publishDiagnosticsAck ? ['AI diagnostics, including prompts and replies (the submitter agreed)'] : [])],
       },
     };
   },
