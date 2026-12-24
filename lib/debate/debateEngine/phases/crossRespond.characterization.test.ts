@@ -5,11 +5,11 @@
 // everything the round builds from them, hands on, saves and logs is recorded. A snapshot that changes during that refactor is a behaviour change.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const h = vi.hoisted(() => ({ log: [] as unknown[][], mod: {} as any, turn: {} as any, turnArgs: null as any, modArgs: null as any, overgen: null as any, lookahead: null as any, frames: null as any, card: null as any, hints: null as any, cold: [] as unknown[] }));
+const h = vi.hoisted(() => ({ log: [] as unknown[][], mod: {} as any, turn: {} as any, turnArgs: null as any, modArgs: null as any, overgen: null as any, lookahead: null as any, frames: null as any, card: null as any, hints: null as any, cold: [] as unknown[], verdicts: [] as any[], diverse: false }));
 
 vi.mock('../../orchestration.js', () => ({
   runModeratorSelection: vi.fn(async (input: unknown, callbacks: unknown) => { h.modArgs = { input, callbacks }; h.log.push(['runModeratorSelection']); return h.mod; }),
-  executeTurnWithRetry: vi.fn(async (input: unknown, callbacks: unknown) => { h.turnArgs = { input, callbacks }; h.log.push(['executeTurnWithRetry']); return h.turn; }),
+  executeTurnWithRetry: vi.fn(async (input: unknown, callbacks: unknown) => { h.turnArgs = { input, callbacks }; h.log.push(['executeTurnWithRetry', (input as any).round, (input as any).pipelineInput.phase]); return h.turn; }),
 }));
 vi.mock('../../turnPipeline.js', () => ({
   runTurnPipeline: vi.fn(async (...args: unknown[]) => { h.log.push(['runTurnPipeline', ...args]); return 'pipeline result'; }),
@@ -28,19 +28,28 @@ vi.mock('../../talmudicReferences.js', async (orig) => ({ ...(await orig<object>
   validateTalmudicReferenceResponse: vi.fn((raw: unknown) => ({ validated: raw })),
 }));
 vi.mock('../../strategicHints.js', async (orig) => { const real = await orig<any>(); return { ...real, computeStrategicHints: vi.fn((...args: unknown[]) => h.hints ?? real.computeStrategicHints(...args)) }; });
-vi.mock('../adaptiveStaging.js', async (orig) => ({ ...(await orig<object>()), buildSignalContext: vi.fn((_e: unknown, round: number) => ({ round })) }));
+vi.mock('../adaptiveStaging.js', async (orig) => ({ ...(await orig<object>()), buildSignalContext: vi.fn((e: any, round: number) => ({ round, network: { nodeCount: e.session.argument_network.nodes.length } })), _rescoreSituations: vi.fn(() => { h.log.push(['_rescoreSituations']); }) }));
 vi.mock('../../phaseTransitions.js', async (orig) => ({ ...(await orig<object>()),
   computeSaturationScore: vi.fn((_r: unknown, ctx: unknown, cold: boolean) => { h.cold.push(['saturation', ctx, cold]); return 0.3; }), computeConvergenceScore: vi.fn((ctx: unknown, cold: boolean) => { h.cold.push(['convergence', ctx, cold]); return 0.4; }),
+  buildSignalTelemetry: vi.fn((state: any, ctx: unknown, signals: any[], result: any, progress: unknown, ms: unknown) => ({ phase: state.current_phase, rounds: state.rounds_in_phase, ctx, signals: signals.map((x) => x.id), action: result.action, progress, ms })),
+  evaluatePhaseTransition: vi.fn((state: any, ctx: any, _s: unknown, _c: unknown, health: unknown) => { h.log.push(['evaluatePhaseTransition', state.current_phase, ctx.round, health]); return h.verdicts.shift(); }),
 }));
 vi.mock('../../lookaheadGate.js', async (orig) => ({ ...(await orig<object>()), evaluateLookahead: vi.fn((input: unknown) => { h.log.push(['evaluateLookahead', input]); return h.lookahead(); }) }));
 vi.mock('../embedTexts.js', () => ({ embedTexts: vi.fn(async (_a: unknown, texts: string[]) => { h.log.push(['embedTexts', texts]); return h.frames(texts); }) }));
 vi.mock('./narrativeVoicing.js', () => ({ updateNarrativeSimilarity: vi.fn(async (_e: unknown, entry: any) => { h.log.push(['updateNarrativeSimilarity', entry.id]); }) }));
+vi.mock('../../moderator.js', async (orig) => ({ ...(await orig<object>()), computeDebateHealthScore: vi.fn((...args: unknown[]) => { h.log.push(['computeDebateHealthScore', ...args]); return { value: 0.5 }; }) }));
+vi.mock('../../networkGc.js', () => ({ needsGc: (n: number, at: number) => n >= at, pruneArgumentNetwork: vi.fn((nodes: unknown[], edges: unknown[], target: number) => { h.log.push(['pruneArgumentNetwork', nodes.length, target]); return { nodes: nodes.slice(0, 2), edges: edges.slice(0, 1), before: nodes.length, after: 2 }; }) }));
+vi.mock('../perturbation.js', () => ({ injectPerturbation: vi.fn((_e: unknown, round: number) => { h.log.push(['injectPerturbation', round]); }) }));
+vi.mock('./probingQuestions.js', () => ({ runProbingQuestions: vi.fn(async (_e: unknown, round: number) => { h.log.push(['runProbingQuestions', round]); }) }));
+vi.mock('./diversityInjection.js', () => ({ shouldTriggerDiversityRound: vi.fn((_e: unknown, round: number, phase: string) => { h.log.push(['shouldTriggerDiversityRound', round, phase]); return h.diverse; }),
+  runDiversityRound: vi.fn(async (_e: unknown, round: number) => { h.log.push(['runDiversityRound', round]); }), maybeRunDifferenceCheck: vi.fn(async (_e: unknown, round: number, phase: string) => { h.log.push(['maybeRunDifferenceCheck', round, phase]); }) }));
 vi.mock('../../../flight-recorder/index.js', async (orig) => ({ ...(await orig<object>()), getGlobalRecorder: () => ({
   record: (r: any) => { h.log.push(['record', r.error?.stack ? { ...r, error: { ...r.error, stack: '<stack>' } } : r]); },
   setEventContext: (c: unknown) => { h.log.push(['setEventContext', c]); },
 }) }));
 
-import { runCrossRespondRound } from './crossRespond.js';
+import { runCrossRespondRound, runFixedCrossRespond, runAdaptiveCrossRespond } from './crossRespond.js';
+import { loadProvisionalWeights } from '../../phaseTransitions.js';
 import { createMinimalTaxonomy, createDefaultConfig } from '../../debateEngine.testHelpers.js';
 import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import { seatInfoFor } from '../../seatInfo.js';
@@ -117,7 +126,7 @@ const records = () => calls('record').map(([r]) => r as any).filter((r) => r.com
 const diagnosticOf = (id: string) => Object.assign({}, ...calls('recordDiagnostic').filter(([i]) => i === id).map(([, d]) => d as object));
 
 beforeEach(() => {
-  h.log.length = 0; h.cold.length = 0; h.mod = moderator(); h.turn = turn(); h.turnArgs = h.modArgs = h.hints = null;
+  h.log.length = 0; h.cold.length = 0; h.mod = moderator(); h.turn = turn(); h.turnArgs = h.modArgs = h.hints = null; h.verdicts = []; h.diverse = false;
   h.overgen = () => { throw new Error('not scripted'); }; h.lookahead = () => ({ pass: true, score: 1 }); h.frames = (t: string[]) => t.map(() => [1, 0]);
   vi.spyOn(Date, 'now').mockReturnValue(1_000); vi.spyOn(Math, 'random').mockReturnValue(0.4); vi.spyOn(console, 'log').mockImplementation(() => {});
 });
@@ -445,5 +454,115 @@ describe('the smaller rules', () => {
   it('saves the Talmudic card as a system entry', async () => {
     h.card = { selected_card: { id: 'tm-1' } }; h.mod = moderator({ selectionResult: { dialectical_diagnostic: {} } }); const e = await run(makeEngine({ _talmudicCorpus: 'corpus' }));
     expect(e.session.transcript.find((t: any) => t.content === '<card directive>')).toEqual({ id: 'new-2', type: 'system', speaker: 'system', content: '<card directive>', taxonomy_refs: [] });
+  });
+});
+
+/** An engine for the loops: the round's own steps, plus the mid-debate ones. */
+function makeLoopEngine({ config = {}, session = {}, ...over }: any = {}): any {
+  const e = makeEngine({ config: { gapInjectionRound: 0, ...config }, session, emitSnapshot: vi.fn((w: string) => { h.log.push(['emitSnapshot', w]); }), _midpointEvalDone: false, ...over });
+  Object.assign(e._claimPipeline, { gapInjectionCount: over.gapInjectionCount ?? 0, runGapInjection: vi.fn(async (...a: unknown[]) => { h.log.push(['runGapInjection', ...a]); }), runResponsiveGapCheck: vi.fn(async (...a: unknown[]) => { h.log.push(['runResponsiveGapCheck', ...a]); }) });
+  e._synthesisPipeline = { runNeutralCheckpoint: vi.fn(async (w: string) => { h.log.push(['runNeutralCheckpoint', w]); }), compressContext: vi.fn(async () => { h.log.push(['compressContext', e.session.transcript.length]); }) };
+  return e;
+}
+/** The loop's own steps, in order; the round itself shows as its turn. */
+const LOOP = new Set(['executeTurnWithRetry', 'injectPerturbation', 'pruneArgumentNetwork', 'runGapInjection', 'runResponsiveGapCheck', 'runNeutralCheckpoint', 'runProbingQuestions', 'compressContext', 'emitSnapshot', 'shouldTriggerDiversityRound', 'runDiversityRound', 'maybeRunDifferenceCheck', 'evaluatePhaseTransition', '_rescoreSituations']);
+const steps = () => h.log.filter((c) => LOOP.has(c[0] as string)).map((c) => c.filter((a) => typeof a !== 'object').join(' '));
+const loopProgress = () => calls('progress').filter(([, speaker]) => speaker === undefined).map((c) => c.filter((a) => a !== undefined).join(' | '));
+const many = (n: number) => Array.from({ length: n }, (_, i) => claim(`AN-${i}`, 'skeptic', 0.1));
+const GC_AT = loadProvisionalWeights().network.gc_trigger;
+
+describe('the fixed loop', () => {
+  const go = async (over: any = {}) => { h.log.length = 0; const e = makeLoopEngine(over); await runFixedCrossRespond(e); return e; };
+  it('runs every round, with the mid-debate steps where they fall', async () => {
+    h.diverse = true; const e = await go({ config: { rounds: 4, gapInjectionRound: 3, enableProbing: true, probingInterval: 2, perturbation: { inject_at_turn: 2 } } });
+    expect({ steps: steps(), progress: loopProgress(), done: e.session.fixed_rounds_diagnostics, midpoint: e._midpointEvalDone }).toMatchSnapshot();
+  });
+  it('checks for gaps from the default round, or never when that is switched off', async () => {
+    await go({ config: { rounds: 5, gapInjectionRound: undefined } }); expect(steps().filter((s) => /Gap/.test(s))).toMatchSnapshot();
+    await go({ config: { rounds: 5, gapInjectionRound: undefined }, gapInjectionCount: 1 }); expect(steps().filter((s) => /runGapInjection/.test(s))).toEqual([]);
+    await go({ config: { rounds: 5, gapInjectionRound: 0 } }); expect(steps().filter((s) => /Gap/.test(s))).toEqual([]);
+  });
+  it('evaluates the midpoint once: half way, but no later than the cap, and not when it was done already', async () => {
+    const at = async (rounds: number, over: object = {}) => { await go({ config: { rounds }, ...over }); const all = steps(); return all.slice(0, all.indexOf('runNeutralCheckpoint midpoint') + 1).filter((s) => s.startsWith('executeTurn')).length; };
+    expect([await at(2), await at(4), await at(5), await at(10), await at(4, { _midpointEvalDone: true })]).toEqual([1, 2, 3, 3, 0]);
+  });
+  it('probes only when that is on with an interval, and not after the last round', async () => {
+    const probes = async (config: object) => { await go({ config: { rounds: 4, ...config } }); return steps().filter((s) => s.startsWith('runProbing')); };
+    expect([await probes({ enableProbing: true, probingInterval: 1 }), await probes({ enableProbing: true }), await probes({ probingInterval: 1 })]).toEqual([['runProbingQuestions 1', 'runProbingQuestions 2', 'runProbingQuestions 3'], [], []]);
+  });
+  it('prunes a large network once, and compresses a long transcript', async () => {
+    const e = await go({ config: { rounds: 2 }, newClaims: many(3), session: { argument_network: { nodes: many(GC_AT), edges: [{ id: 'a' }, { id: 'b' }] } } });
+    expect([calls('pruneArgumentNetwork'), e.session.argument_network.nodes.length, e.session.argument_network.edges.length, loopProgress().filter((m) => m.includes('GC'))]).toMatchSnapshot();
+    await go({ config: { rounds: 1 }, session: { argument_network: { nodes: many(GC_AT - 1), edges: [] } } }); expect(calls('pruneArgumentNetwork')).toEqual([]);
+    const lines = (n: number) => ({ transcript: Array.from({ length: n }, (_, i) => say(`s${i}`, 'skeptic', 'x')) });
+    await go({ config: { rounds: 1 }, session: lines(9) }); expect(calls('compressContext')).toEqual([]);
+    await go({ config: { rounds: 1 }, session: lines(10) }); expect(calls('compressContext')).toEqual([[12]]);
+  });
+  it('stops when the debate is aborted between rounds', async () => {
+    const e = makeLoopEngine({ config: { rounds: 3 } }); let n = 0; e.emitSnapshot = () => { n++; }; e.checkAborted = () => { if (n === 1) throw new Error('aborted'); };
+    await expect(runFixedCrossRespond(e)).rejects.toThrow('aborted'); expect(calls('executeTurnWithRetry')).toHaveLength(1); expect(e.session.fixed_rounds_diagnostics).toBeUndefined();
+  });
+});
+
+describe('the adaptive loop', () => {
+  const verdict = (action: string, over: object = {}) => ({ action, reason: `because ${action}`, veto_active: false, force_active: false, confidence_deferred: false, components: {}, ...over });
+  const phaseState = (over: object = {}) => ({ current_phase: 'confrontation', rounds_in_phase: 0, total_rounds_elapsed: 0, argumentation_exit_threshold: 0.65, concluding_exit_threshold: 0.7, regression_count: 0, veto_history: [], prior_crux_clusters: [], gc_ran_this_phase: false, api_calls_used: 0, ...over });
+  const diagnostics = () => ({ total_predicate_evaluations: 0, confidence_deferrals: 0, vetoes_fired: 0, forces_fired: 0, network_size_peak: 0, signal_telemetry: [], phases: [], regressions: [], gc_events: [] });
+  const go = async (verdicts: any[], { state = {}, adaptive = {}, ...over }: any = {}) => {
+    h.log.length = 0; h.cold.length = 0; h.verdicts = [...verdicts];
+    const e = makeLoopEngine({ _adaptiveConfig: { useAdaptiveStaging: true, maxTotalRounds: 12, pacing: 'moderate', ...adaptive }, _signalRegistry: over.signals ?? [], _adaptiveDiagnostics: diagnostics(), _phaseState: phaseState(state), _signalHistory: new Map(), apiCallCount: 7, ...over });
+    await runAdaptiveCrossRespond(e); return e;
+  };
+  const added = (e: any) => e.session.transcript.filter((t: any) => t.metadata && Object.keys(t.metadata).some((k) => k.startsWith('adaptive_')));
+
+  it('moves through the phases until it is told to stop', async () => {
+    h.diverse = true;
+    const e = await go([verdict('stay', { confidence_deferred: true }), verdict('transition', { new_phase: 'argumentation', veto_active: true }), verdict('stay', { confidence_deferred: true }), verdict('force_transition', { new_phase: 'concluding', force_active: true }), verdict('regress', { components: { other: 1, crux_7: 1, novel_cruxes: 1 } }), verdict('terminate', { force_active: true })],
+      { session: { adaptive_staging: {} }, config: { gapInjectionRound: 4, enableProbing: true, probingInterval: 2, perturbation: { inject_at_turn: 3 } } });
+    expect({ steps: steps(), progress: loopProgress(), entries: added(e), diagnostics: { ...e.session.adaptive_staging_diagnostics, signal_telemetry: undefined }, state: e._phaseState, midpoint: e._midpointEvalDone }).toMatchSnapshot();
+    expect(e.session.adaptive_staging.phase_state).toEqual(e._phaseState); expect(e.session.adaptive_staging_diagnostics.signal_telemetry).toHaveLength(6);
+  });
+  it('names an unknown crux when a regression gives none, and needs no saved staging', async () => {
+    const e = await go([verdict('regress'), verdict('terminate')]); expect(e._adaptiveDiagnostics.regressions).toMatchSnapshot(); expect(e.session.adaptive_staging).toBeUndefined();
+  });
+  it('records peaks, scores and signals for each round', async () => {
+    const signals = [{ id: 'high', enabled: true, compute: () => 9 }, { id: 'low', enabled: true, compute: () => -9 }, { id: 'mid', enabled: true, compute: (c: any) => c.round / 10 }, { id: 'off', enabled: false, compute: () => 1 }, { id: 'bad', enabled: true, compute: () => { throw new Error('x'); } }];
+    const round1 = (round: number, n?: number) => say(`p${round}${n}`, 'skeptic', 'x', { metadata: { round, ...(n === undefined ? {} : { extracted_claims_accepted: n }) } });
+    const e = await go([verdict('stay'), verdict('terminate')], { signals, session: { convergence_signals: [{ dialectical_engagement: { ratio: 0.9 }, crux_engagement_rate: {} }, { dialectical_engagement: { ratio: 0.6 }, crux_engagement_rate: {} }], transcript: [round1(1, 4), round1(1, 1), round1(1), round1(2, 2), say('m', 'skeptic', 'x', { type: 'system', metadata: { round: 1, extracted_claims_accepted: 50 } })] } });
+    expect(Object.fromEntries(e._signalHistory)).toMatchSnapshot();
+    expect(e.session.adaptive_staging_diagnostics.signal_telemetry).toMatchSnapshot('telemetry');
+  });
+  it('scores health from the last signals, turn counts and recent citations', async () => {
+    const refs = (id: string, speaker: string, ...nodes: string[]) => say(id, speaker, 'x', { taxonomy_refs: nodes.map(ref) });
+    await go([verdict('terminate')], { session: { transcript: [refs('a', 'skeptic', 'old-1'), refs('b', 'skeptic', 'n1'), refs('c', 'accelerationist', 'n1', 'n2'), refs('d', 'system', 'n3'), refs('e', 'moderator'), refs('f', 'guest')] } });
+    expect(calls('computeDebateHealthScore')).toEqual([[[], { accelerationist: 1, safetyist: 1, skeptic: 2, guest: 1 }, 4, expect.any(Number)]]); expect(calls('evaluatePhaseTransition')[0][2]).toEqual({ value: 0.5 });
+    const signals = Array.from({ length: 5 }, (_, n) => ({ n, dialectical_engagement: { ratio: 0 }, crux_engagement_rate: {} })); await go([verdict('terminate')], { session: { convergence_signals: signals } }); expect((calls('computeDebateHealthScore')[0][0] as any[]).map((x) => x.n)).toEqual([2, 3, 4]);
+  });
+  it('is cold until each phase has run its minimum', async () => {
+    const seen: unknown[] = [];
+    for (const current_phase of ['confrontation', 'argumentation', 'concluding']) for (const rounds_in_phase of [0, 1, 2, 3]) { await go([verdict('terminate')], { state: { current_phase, rounds_in_phase } }); seen.push([current_phase, rounds_in_phase, h.cold.slice(-2).map((c: any) => c[2])]); }
+    expect(seen).toMatchSnapshot();
+  });
+  it('prunes a large network once per phase', async () => {
+    const big = () => ({ argument_network: { nodes: many(GC_AT), edges: [{ id: 'a' }] } }); const grow = many(GC_AT);
+    const e = await go([verdict('stay'), verdict('stay'), verdict('transition', { new_phase: 'argumentation' }), verdict('terminate')], { session: big(), newClaims: grow });
+    expect([e._adaptiveDiagnostics.gc_events, e._adaptiveDiagnostics.network_size_peak, loopProgress().filter((m) => m.includes('GC'))]).toMatchSnapshot();
+    expect((await go([verdict('terminate')], { session: big(), state: { gc_ran_this_phase: true } }))._adaptiveDiagnostics.gc_events).toEqual([]);
+  });
+  it('checks for gaps, the midpoint, probes and length by the adaptive length of the debate', async () => {
+    const stays = (n: number) => [...Array.from({ length: n - 1 }, () => verdict('stay')), verdict('terminate')]; const only = (re: RegExp) => steps().filter((s) => re.test(s));
+    await go(stays(5), { config: { gapInjectionRound: undefined }, adaptive: { maxTotalRounds: 4 } }); expect(only(/Gap|Neutral|executeTurn|compress/)).toMatchSnapshot();
+    await go(stays(3), { config: { gapInjectionRound: 2 }, gapInjectionCount: 1, _midpointEvalDone: true }); expect(only(/runGapInjection|Neutral/)).toEqual([]);
+    await go(stays(2)); expect(only(/Gap/)).toEqual([]);
+    await go(stays(3), { config: { enableProbing: true, probingInterval: 1 } }); expect(only(/Probing/)).toEqual(['runProbingQuestions 1', 'runProbingQuestions 2']);
+    for (const config of [{ enableProbing: true }, { probingInterval: 1 }]) { await go(stays(2), { config }); expect(only(/Probing/)).toEqual([]); }
+  });
+  it('stops when the debate is aborted, before a round or after one', async () => {
+    for (const [allowed, turns] of [[0, 0], [3, 1]]) {
+      let n = 0; h.log.length = 0; h.verdicts = [verdict('stay')];
+      const e = makeLoopEngine({ _adaptiveConfig: { maxTotalRounds: 12, pacing: 'moderate' }, _signalRegistry: [], _adaptiveDiagnostics: diagnostics(), _phaseState: phaseState(), _signalHistory: new Map() });
+      e.checkAborted = () => { if (n++ > allowed) throw new Error('aborted'); };
+      await expect(runAdaptiveCrossRespond(e)).rejects.toThrow('aborted'); expect(calls('executeTurnWithRetry')).toHaveLength(turns); expect(e.session.adaptive_staging_diagnostics).toBeUndefined();
+    }
   });
 });
