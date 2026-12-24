@@ -13,6 +13,7 @@ import { clarificationPrompt } from './prompts/turn.js';
 import { inquirySynthesisPrompt } from './prompts/inquiry.js';
 import { moderatorSelectionPrompt } from './prompts/moderator.js';
 import { allInstructions } from './prompts/shared-instructions.js';
+import { draftQualityCheckPrompt } from './prompts/turn-pipeline.js';
 import { buildResearchBrief } from './researchBrief.js';
 import { POVER_INFO } from './poverInfo.js';
 
@@ -71,8 +72,9 @@ describe('a non-AI topic gets no AI wording (t/2754)', () => {
     ['inquiry', inquirySynthesisPrompt(two, 'q', 't', 'an', 'g')],
     ['moderator', moderator],
     ['shared instructions', allInstructions(two)],
+    ['quality check', draftQualityCheckPrompt('s', undefined, 'Dredger', 'dredger', 'argumentation', 2, undefined, undefined, two)],
   ])('%s', (_name, text) => {
-    expect(text).not.toMatch(/AI[ -]policy|safe AI|'alignment'|three-way|All three|all three (camps|perspectives|debaters)/);
+    expect(text).not.toMatch(/\bAGI\b|\bAI\b|GPT-4|AI[ -]policy|safe AI|'alignment'|three-way|All three|all three (camps|perspectives|debaters)/);
   });
 
   it('gives the moderator examples that hold for two camps', () => {

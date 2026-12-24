@@ -56,6 +56,8 @@ function announceQualityCheck(run: CheckRun, draft: DraftWorkProduct, plan: Plan
     input.phase,
     input.round ?? UNKNOWN_ROUND_DEFAULT,
     plan?.planned_moves,
+    undefined,
+    input.camps,
   );
   return preCheckPromptText;
 }
@@ -304,6 +306,8 @@ async function postRepairRecheck(run: CheckRun, d: PreCheckInputs, draft: DraftW
     input.phase,
     input.round ?? UNKNOWN_ROUND_DEFAULT,
     plan?.planned_moves,
+    undefined,
+    input.camps,
   );
   const postCheckT0 = Date.now();
   try {

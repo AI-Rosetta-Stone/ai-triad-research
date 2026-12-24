@@ -790,7 +790,7 @@ The three POV interpretations above show where the perspectives already diverge.
 - Be neutral — do not favor any perspective
 - Be concise (one sentence each)
 
-IMPORTANT: Your questions must be REFINEMENT questions that help the user narrow focus — not debate propositions the agents would argue about. Good: "Which dimension interests you most — the timeline disagreement or the policy response?" Bad: "Is the accelerationist timeline for AGI realistic?"
+IMPORTANT: Your questions must be REFINEMENT questions that help the user narrow focus — not debate propositions the agents would argue about. Good: "Which dimension interests you most — the timeline disagreement or the policy response?" Bad: "${isBuiltinTopic(camps) ? 'Is the accelerationist timeline for AGI realistic?' : `Is the ${campLabel(camps, 0)} timeline realistic?`}"
 
 For each question, generate 3-5 answer options that cover the reasonable answer space. Options should be:
 - Topic-specific and substantive (not generic like "yes/no")
