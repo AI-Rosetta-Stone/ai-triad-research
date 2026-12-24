@@ -126,7 +126,10 @@ function Add-TaxonomyLabelMatch {
     # The active topic's files, read strictly because the run writes entities (t/3271). Supersession is keyed by file name, so the file is passed, not the camp key.
     foreach ($File in (Get-TopicPovFileMap).Values) {
         $FilePath = Join-Path $TaxDir $File
-        if (-not (Test-Path $FilePath)) { continue }
+        if (-not (Test-Path $FilePath)) {
+            Write-MissingTopicFileWarning -Command 'Invoke-EntityExtraction' -Path $FilePath -Effect 'proposals that match its node labels may be created as new entities'
+            continue
+        }
         try {
             $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
             # New entity links go to selectable nodes only, never to a retired one (t/4356).
