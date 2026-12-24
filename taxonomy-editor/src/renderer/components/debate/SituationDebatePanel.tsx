@@ -8,15 +8,16 @@ import type { SituationNode } from '../../types/taxonomy';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore, MODELS_BY_BACKEND } from '../../hooks/useTaxonomyStore';
 import { flatModelOptions, ModelPickerFlat } from '../shared/ModelPickerFlat';
-import { POVER_INFO, DEBATE_AUDIENCES } from '../../types/debate';
+import { DEBATE_AUDIENCES } from '../../types/debate';
 import type { SpeakerId, DebateAudience } from '../../types/debate';
-import { AI_POVERS, DEFAULT_AUDIENCE } from '@lib/debate/types';
+import { DEFAULT_AUDIENCE } from '@lib/debate/types';
 import { DEBATE_PROTOCOLS } from '../../data/debateProtocols';
 import { api } from '@bridge';
 import { subscribeToSituationDebateStart } from './waitForSituationDebateStart';
 import { PRESET_DEFAULTS } from './NewDebateDialog';
 import { useAnonDebatesOff } from '../../hooks/useAnonDebatesOff'; // t/968
 import { AnonStartRefusal } from './NewDebateAnon';
+import { useTopicSeats } from '../../topic/seats';
 
 type DebatePacing = 'tight' | 'moderate' | 'thorough';
 
@@ -61,7 +62,8 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
   const availableModels = useMemo(() => flatModelOptions(MODELS_BY_BACKEND), []);
 
   // Configuration state
-  const [selected, setSelected] = useState<Set<SpeakerId>>(new Set(AI_POVERS));
+  const seats = useTopicSeats();
+  const [selected, setSelected] = useState<Set<SpeakerId>>(() => new Set<SpeakerId>(seats.map((seat) => seat.key)));
   const [userIsPover, setUserIsPover] = useState(false);
   const [useCustomModel, setUseCustomModel] = useState(false);
   const [customModel, setCustomModel] = useState(geminiModel);
@@ -173,8 +175,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
         {/* Debaters */}
         <label className="sit-debate-label">Debaters</label>
         <div className="sit-debate-debaters">
-          {AI_POVERS.map(id => {
-            const info = POVER_INFO[id];
+          {seats.map(({ key: id, label }) => {
             return (
               <label key={id} className={`sit-debate-debater${selected.has(id) ? ' active' : ''}`}>
                 <input
@@ -182,8 +183,8 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
                   checked={selected.has(id)}
                   onChange={() => toggle(id)}
                 />
-                <span className="sit-debate-debater-name">{info.label}</span>
-                <span className="sit-debate-debater-pov">{info.pov}</span>
+                <span className="sit-debate-debater-name">{label}</span>
+                <span className="sit-debate-debater-pov">{id}</span>
               </label>
             );
           })}

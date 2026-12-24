@@ -6,8 +6,8 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { cancelAndResetAbort } from '../../hooks/useDebateStore/shared/guards';
-import { POVER_INFO } from '@lib/debate/types';
 import type { SpeakerId } from '@lib/debate/types';
+import { useTopicSeats, type Seat } from '../../topic/seats';
 
 // Event shapes shared with the bridge layer (Rosetta Stone e/62 adds these to AppAPI).
 // Defined locally here until types.ts is updated; the guard below keeps this safe at runtime.
@@ -43,9 +43,8 @@ export interface UseBriefTimeoutEventsResult {
   promoteToDiag: () => void; // promote mid-retry toast to exhausted dialog
 }
 
-function speakerLabel(speakerId: string): string {
-  const info = POVER_INFO[speakerId as Exclude<SpeakerId, 'user'>];
-  return info?.label ?? speakerId;
+function speakerLabel(seats: readonly Seat[], speakerId: string): string {
+  return seats.find((seat) => seat.key === speakerId)?.label ?? speakerId;
 }
 
 type BriefTimeoutBridge = {
@@ -66,6 +65,7 @@ function briefTimeoutBridge(): BriefTimeoutBridge | null {
 }
 
 export function useBriefTimeoutEvents(activeDebateId: string | null): UseBriefTimeoutEventsResult {
+  const seats = useTopicSeats();
   const [toastData, setToastData] = useState<BriefTimeoutToastData | null>(null);
   const [dialogData, setDialogData] = useState<BriefTimeoutDialogData | null>(null);
 
@@ -75,20 +75,20 @@ export function useBriefTimeoutEvents(activeDebateId: string | null): UseBriefTi
 
     const unsubTimeout = bridge.onBriefTimeout((e) => {
       if (activeDebateId && e.debateId !== activeDebateId) return;
-      setToastData({ ...e, speakerLabel: speakerLabel(e.speaker) });
+      setToastData({ ...e, speakerLabel: speakerLabel(seats, e.speaker) });
     });
 
     const unsubExhausted = bridge.onBriefRetriesExhausted((e) => {
       if (activeDebateId && e.debateId !== activeDebateId) return;
       setToastData(null);
-      setDialogData({ ...e, speakerLabel: speakerLabel(e.speaker) });
+      setDialogData({ ...e, speakerLabel: speakerLabel(seats, e.speaker) });
     });
 
     return () => {
       unsubTimeout();
       unsubExhausted();
     };
-  }, [activeDebateId]);
+  }, [activeDebateId, seats]);
 
   const dismissToast = useCallback(() => setToastData(null), []);
   const dismissDialog = useCallback(() => setDialogData(null), []);
