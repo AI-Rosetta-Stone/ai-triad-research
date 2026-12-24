@@ -1616,9 +1616,8 @@ for (const role of ['Tech Lead', 'Security']) {
       for (const over of [{ gateChangeReviewId: '77' }, {}]) {
         const fakeGh = discoveryFake(reviews, [], view, approval);
         const r = await run2864(fakeGh, over);
-        if (tier === 'T1') assert.doesNotMatch(String(r.error?.message ?? ''), /override_|gate_files/);
-        else assert.equal(r.error, null);
-        assert.equal(merges(fakeGh), r.error ? 0 : 1);
+        assert.equal(r.error, null, String(r.error?.message));
+        assert.equal(merges(fakeGh), 1);
       }
     });
   }
