@@ -238,7 +238,7 @@ export { PROJECT_ROOT, resolveDataPath, writeJsonFileAtomic };
 export function getSourcesDir(): string | null {
   const topic = servedTopic();
   if (topic.kind === 'refused') return null;
-  if (topic.kind === 'pack') return packSourcesDir(topic.ctx);
+  if (topic.kind === 'pack') return packSourcesDir(topic.ctx, PROJECT_ROOT);
   return resolveSourcesRoot({
     env: process.env.AI_TRIAD_SOURCES_ROOT,
     configRoot: loadDataConfig().sources_root,

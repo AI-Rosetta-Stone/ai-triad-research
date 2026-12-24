@@ -4,12 +4,14 @@
 // t/3121: the main process serves the pack at the data root. Each case loads fileIO afresh against its own temp data root.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ipcMain } from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
-vi.mock('electron', () => ({ app: { isPackaged: false, getPath: () => os.tmpdir(), getAppPath: () => process.cwd() } }));
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js'));
+vi.mock('electron', () => ({ app: { isPackaged: false, getPath: () => os.tmpdir(), getAppPath: () => process.cwd() }, ipcMain: { handle: vi.fn() } }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => null }));
 
 const PACK_A = path.join(__dirname, '../../../../lib/topic/__fixtures__/two-pack/pack-a');
@@ -60,6 +62,37 @@ describe('a second pack at the data root', () => {
     expect(() => fileIO.setActiveTaxonomyDir('schemas')).toThrow(/one taxonomy folder/);
     expect(fs.realpathSync(fileIO.getSourcesDir()!)).toBe(fs.realpathSync(path.join(root, 'sources')));
     expect(() => fileIO.validateDataRoot()).not.toThrow();
+  });
+});
+
+describe("a pack's document lookups, with sources_root pointing at another folder's documents", () => {
+  let other: string;
+  beforeEach(() => {
+    copyTree(PACK_A, root);
+    other = path.join(root, 'other-sources');
+    const doc = path.join(other, 'tide-array-costs-2026');
+    guardedFs(root).mkdirSync(doc, { recursive: true });
+    guardedFs(root).writeFileSync(path.join(doc, 'metadata.json'), JSON.stringify({ id: 'tide-array-costs-2026', title: 'OTHER TOPIC TITLE' }));
+    guardedFs(root).writeFileSync(path.join(doc, 'canonical.txt'), 'OTHER TOPIC TEXT');
+  });
+
+  it("reads titles and document text from the pack only", async () => {
+    const { fileIO } = await start();
+    fileIO.loadDataConfig().sources_root = other;
+    const { registerSourceHandlers, readDocumentEvidence } = await import('../ipc/sourceHandlers.js');
+    registerSourceHandlers();
+    const handlers = Object.fromEntries((ipcMain.handle as unknown as { mock: { calls: [string, (...a: unknown[]) => unknown][] } }).mock.calls);
+    const titles = JSON.stringify(await handlers['load-doc-titles'](null));
+    expect(titles).not.toContain('OTHER TOPIC TITLE');
+    expect(titles).toContain('harbour-survey-2026');
+    expect(titles).toContain('tide-array-costs-2026');
+    expect(JSON.stringify(await readDocumentEvidence('tide-array-costs-2026'))).not.toContain('OTHER TOPIC');
+  });
+
+  it("falls back to the pack's sources when AI_TRIAD_SOURCES_ROOT names a missing folder", async () => {
+    vi.stubEnv('AI_TRIAD_SOURCES_ROOT', path.join(root, 'no-such-folder'));
+    const { fileIO } = await start();
+    expect(fs.realpathSync(fileIO.getSourcesDir()!)).toBe(fs.realpathSync(path.join(root, 'sources')));
   });
 });
 

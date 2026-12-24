@@ -11,6 +11,7 @@
 import fs from 'fs';
 import path from 'path';
 import {
+  getSourcesDir,
   discoverSources,
   loadSummary,
   loadSnapshot,
@@ -21,6 +22,7 @@ import {
   PROJECT_ROOT,
   getServedTaxonomyDir,
 } from '../fileIO.js';
+import { servedTopic } from '../servedTopic.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { usableTitle } from '../../../../lib/debate/docTitlesFromSourcesIndex.js';
 import { trustedHandle } from './trustedHandle.js';
@@ -50,6 +52,13 @@ function buildDocMeta(docId: string, meta: { title?: string; resolved_url?: stri
  *  checks again, defence in depth). */
 const EVIDENCE_DOC_ID = /^[A-Za-z0-9._-]+$/;
 
+/** Where a document's own files are read from. A pack or refused topic takes the topic's folder (t/3121); the AI topic keeps the configured root,
+ *  with no legacy folder, as before. */
+function documentSourcesRoot(): string | null {
+  if (servedTopic().kind !== 'ai') return getSourcesDir();
+  return resolveSourcesRoot({ env: process.env.AI_TRIAD_SOURCES_ROOT, configRoot: loadDataConfig().sources_root, projectRoot: PROJECT_ROOT });
+}
+
 /** Keep the existing console WARN and put the same fallback in the desktop flight-recorder log. */
 function warnDocumentEvidence(line: string): void {
   console.warn(line);
@@ -71,8 +80,7 @@ export async function readDocumentEvidence(docId: unknown, opts?: { includeRejec
   }
   // t/2677 / D-223: canonical.txt lives in the private sources tree first. With no sources root, retain the old
   // data-only behaviour, but make the downgrade visible in both desktop logs.
-  const config = loadDataConfig();
-  const sourcesRoot = resolveSourcesRoot({ env: process.env.AI_TRIAD_SOURCES_ROOT, configRoot: config.sources_root, projectRoot: PROJECT_ROOT });
+  const sourcesRoot = documentSourcesRoot();
   if (!sourcesRoot) {
     warnDocumentEvidence(`WARN documentEvidence: ${docId}: no sources root configured; using the legacy data path for canonical.txt (fallback, D-223)`);
   }
@@ -127,8 +135,7 @@ export function registerSourceHandlers(): void {
   function loadDocTitles(): DocTitleMap | undefined {
     if (_docTitles) return _docTitles;
     try {
-      const config = loadDataConfig();
-      const sourcesRoot = resolveSourcesRoot({ env: process.env.AI_TRIAD_SOURCES_ROOT, configRoot: config.sources_root, projectRoot: PROJECT_ROOT });
+      const sourcesRoot = documentSourcesRoot();
       if (!sourcesRoot) return undefined;
       const metaMap: Record<string, { title: string; resolved_url?: string; provenance_label?: string }> = {};
       const dirs = fs.readdirSync(sourcesRoot, { withFileTypes: true });
