@@ -476,6 +476,7 @@ export const api: AppAPI = {
   saveOpEdSet: (set) => window.electronAPI.saveOpEdSet(set),
   deleteOpEdSet: (id) => window.electronAPI.deleteOpEdSet(id),
   createOpEdSet: (payload) => window.electronAPI.createOpEdSet(payload),
+  canReadWebLinks: () => window.electronAPI.canReadWebLinks(),
   cancelOpEdSet: (setId) => { window.electronAPI.cancelOpEdSet(setId); },
   onOpEdProgress: (cb) => window.electronAPI.onOpEdProgress(cb),
   planTopicCommand: (request) => window.electronAPI.planTopicCommand(request),

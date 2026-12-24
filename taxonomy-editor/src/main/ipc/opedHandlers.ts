@@ -334,6 +334,9 @@ export function registerOpEdHandlers(): void {
     return { set_id: setId };
   });
 
+  // t/3228: the dialog asks before the person fills it in; the same test the run itself applies.
+  trustedHandle('can-read-web-links', () => canReadWebLinks());
+
   trustedHandle('cancel-oped-set', (_event, setId: string) => {
     activeOpEdRuns.get(setId)?.abort();
   });
@@ -427,9 +430,13 @@ function describeFetchFailure(url: string, result: Extract<Awaited<ReturnType<ty
  * can't be read there. Say so before fetching, instead of failing inside pwsh. Lifted once the installer
  * carries the modules (t/3144, S11).
  */
-function assertUrlSourceSupported(): void {
+function canReadWebLinks(): boolean {
   const modulePath = path.join(PROJECT_ROOT, 'scripts', 'AITriad', 'AITriad.psd1');
-  if (!app.isPackaged || (fs.existsSync(PREP_SHIM_PATH) && fs.existsSync(modulePath))) return;
+  return !app.isPackaged || (fs.existsSync(PREP_SHIM_PATH) && fs.existsSync(modulePath));
+}
+
+function assertUrlSourceSupported(): void {
+  if (canReadWebLinks()) return;
   throw new ActionableError({
     goal: 'Write an opinion piece from a web link',
     problem: "This installed copy of the app can't read web links: the part that converts the page isn't included in it",
