@@ -428,6 +428,19 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fail
         $r = Invoke-Tick $script:F $script:S 0 $Extra
         $r.Log | Should -Match "fetch budget: $Fetch s of the $Budget s pre-node budget"
     }
+    It 'a stalled fetch is killed at the budget less the holdback, and the fallback runs in the time held back (t/2871)' {
+        $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $l.Start()
+        try {
+            Set-Remote $script:F ('http://127.0.0.1:{0}/x.git' -f $l.LocalEndpoint.Port)
+            # 30 s of budget, 10 held back: the fetch is cut near 20 s, under git's own 20 s stall abort. With the old 45 s holdback the fetch got 1 s and was never run.
+            $r = Invoke-Tick $script:F $script:S 0 @('-PreNodeArg', '30')
+        } finally { $l.Stop() }
+        $r.Log | Should -Match 'stage git fetch: TIMED OUT after \d+ s'
+        [int][regex]::Match($r.Log, 'stage git fetch: TIMED OUT after (\d+) s').Groups[1].Value | Should -BeIn (10..20)
+        $r.Log | Should -Match 'stage fallback status: exit 0'
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Match 'sweep: ARGS'; $r.Log | Should -Match 'completed on OLD CODE'
+    }
     It 'a fetch that TIMES OUT (a server that never answers) with a fresh copy runs the sweep' {
         $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $l.Start()
         try {
