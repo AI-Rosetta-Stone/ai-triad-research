@@ -240,7 +240,7 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
     res.end(internalTesterPage(on === '1'));
   });
 
-  post('/api/analytics/event', (req, res, body) => {
+  post('/api/analytics/event', async (req, res, body) => {
     const raw = (body as { events?: unknown[] }).events;
     if (!Array.isArray(raw)) { json(res, { error: 'events array required' }, 400); return; }
     // t/4962: only the server-set tester cookie marks traffic internal; a client-supplied
@@ -265,7 +265,7 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
         ...(internal ? { internal: true } : {}),
       });
     }
-    analytics.appendEvents(events).catch((e) => {
+    analytics.appendEvents(events, (await ctx.topic.forRequest()).id).catch((e) => {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'analytics', level: 'error',
         message: 'Analytics append failed',

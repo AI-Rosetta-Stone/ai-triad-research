@@ -20,7 +20,7 @@ function handler(method: string, path: string): Handler {
   const handlers: Record<string, Handler> = {};
   const reg = (m: string) => (p: string, h: Handler) => { handlers[`${m} ${p}`] = h; };
   const router = { get: reg('GET'), post: reg('POST'), put: reg('PUT'), patch: reg('PATCH'), del: reg('DELETE') };
-  registerSessionRoutes(router as never, { broadcastEvent: () => {} } as never);
+  registerSessionRoutes(router as never, { broadcastEvent: () => {}, topic: { forRequest: async () => ({ id: 'energy' }) } } as never);
   return handlers[`${method} ${path}`];
 }
 
@@ -62,6 +62,14 @@ beforeEach(() => {
   delete process.env.ALLOWED_ORIGINS;
 });
 afterEach(() => { process.env = { ...savedEnv }; });
+
+describe('POST /api/analytics/event: the topic (t/3094)', () => {
+  it('passes the request topic to the store, not one the client names', async () => {
+    await post([{ ...EVENT, topic: 'ai-policy' }]);
+    expect((appendEvents.mock.calls[0] as unknown[])[1]).toBe('energy');
+    expect(stored()[0]).not.toHaveProperty('topic');
+  });
+});
 
 describe('GET /api/analytics/internal', () => {
   it('on=1 sets an HttpOnly, SameSite=Lax, 1-year aitriad_internal=1 cookie and a confirmation page', async () => {

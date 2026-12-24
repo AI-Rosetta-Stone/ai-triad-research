@@ -17,5 +17,7 @@ export function parseExclusionParams(params: URLSearchParams): AnalyticsExclusio
     if (raw === 'true' || raw === '1') { opts[name] = true; continue; }
     return { invalid: `${name} must be true, false, 1 or 0` };
   }
+  const topic = params.get('topic'); // t/3094: which topic a usage query answers for; absent = the default topic
+  if (topic) opts.topic = topic;
   return opts;
 }

@@ -55,6 +55,7 @@ const TABLE: Readonly<Record<string, Row>> = {
   'GET /api/source-documents/:docId': { kind: 'covered', url: '/api/source-documents/doc-1', file: 'topicRoutesGroup3c.test.ts' },
   'GET /api/source-documents/:docId/file': { kind: 'covered', url: '/api/source-documents/doc-1/file', file: 'topicRoutesGroup3c.test.ts' },
   'GET /api/entity/:ref': { kind: 'covered', url: '/api/entity/ref-1', file: 'entity.test.ts' },
+  'POST /api/analytics/event': { kind: 'covered', url: '/api/analytics/event', file: 'internalTesterRoute.test.ts' }, // t/3094: the store is asked with the request topic
   'POST /api/embeddings/compute': { kind: 'covered', url: '/api/embeddings/compute', file: 'embeddingsComputeRoute.test.ts' },
   'GET /api/edges': { kind: 'covered', url: '/api/edges', file: 'topicRoutesGroup4.test.ts' },
   'GET /api/edges/:index': { kind: 'covered', url: '/api/edges/0', file: 'topicRoutesGroup4.test.ts' },
