@@ -176,9 +176,16 @@ jobs:
           client-id: ${{ vars.DEPENDABOT_MERGE_APP_CLIENT_ID }}
           private-key: ${{ secrets.DEPENDABOT_MERGE_APP_PRIVATE_KEY }}
 
+      # t/3285: the backstop for dequeue-on-changes-request.yml, in case its event is lost. First, so nothing below runs ahead of it.
+      - name: Dequeue PRs with an outstanding change request
+        if: steps.cfg.outputs.configured == 'true' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: node operations/devops/dequeue-on-changes-request.mjs "${{ github.repository }}" --all
+
       - name: Enqueue green, armed Dependabot PRs
         id: dependabot
-        if: steps.cfg.outputs.configured == 'true'
+        if: always() && steps.cfg.outputs.configured == 'true' && steps.app.outcome == 'success'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}

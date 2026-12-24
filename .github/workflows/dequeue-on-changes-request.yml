@@ -1,0 +1,64 @@
+name: dequeue-on-changes-request
+
+# t/3285 (TL t/3285#3): a change request on an armed or queued PR takes it out of the merge queue. The queue judges the merge
+# group's commit, whose merge-approval verdict is posted once, so the failing verdict on the PR head does not eject the entry
+# (#8647 merged five minutes after one). Woken by merge-approval-review-relay; runs main's code only and takes nothing from the
+# event but the head SHA: the PR, its reviews and comments are read live. enqueue-sweep.yml runs the same script as a backstop.
+#
+# Token (Security, t/3285#5): the Dependabot-merge App narrowed to pull-requests + contents write, this repository only, in the
+# env of the one step that dequeues and comments. The verdict job's token is separate and unchanged.
+
+on:
+  workflow_run:
+    workflows: [merge-approval-review-relay]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  dequeue:
+    name: dequeue on changes request
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: ops-apps
+      deployment: false
+    permissions:
+      contents: read  # the checkout only
+    if: >-
+      ${{ github.event.workflow_run.event == 'pull_request_review'
+          && github.event.workflow_run.head_repository.full_name == github.repository }}
+    steps:
+      - name: Check out the default branch only (never PR code)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            operations/devops/dequeue-on-changes-request.mjs
+            operations/devops/disarm-pr.mjs
+            operations/devops/merge-approval-verdict.mjs
+            operations/devops/gate-file-change.mjs
+            operations/devops/approval-carry-over.mjs
+            operations/devops/role-review-verdicts.mjs
+            operations/devops/t1-approval-guard-predicate.mjs
+            operations/devops/tier-check-predicate.mjs
+            operations/devops/design-gate.mjs
+            operations/devops/design-review-scope.mjs
+
+      - name: Mint the dequeue token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ vars.DEPENDABOT_MERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPENDABOT_MERGE_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+          permission-contents: write
+
+      - name: Dequeue a PR with an outstanding change request
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: node operations/devops/dequeue-on-changes-request.mjs "$GITHUB_REPOSITORY" "--head=$HEAD_SHA"
