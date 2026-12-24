@@ -47,6 +47,8 @@ vi.mock('../storage/editMeta.js', () => ({
 }));
 
 import { registerTaxonomyRoutes } from '../routes/taxonomy.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -108,8 +110,25 @@ describe('PUT /api/taxonomy/situations BDI gate (t/3890)', () => {
     const r = makeRouter();
     registerTaxonomyRoutes(r.router as never, {
       ensureSessionBranch: vi.fn(),
+      topic: { current: async () => BUILTIN_AI_CONTEXT },
     } as never);
     handlers = r.handlers;
+  });
+
+  it("t/3139: checks the interpretations of the topic's own camps", async () => {
+    const r = makeRouter();
+    registerTaxonomyRoutes(r.router as never, { ensureSessionBranch: vi.fn(), topic: { current: async () => nonAiTopicContext() } } as never);
+    mockReadTaxonomy.mockResolvedValue(makeOldFileWith([]));
+    const bdi = { belief: 'A belief.', desire: 'A desire.', intention: 'An intention.', summary: 'Summary.' };
+    const node = { ...makeBdiNode('sit-100'), interpretations: Object.fromEntries(nonAiTopicContext().campKeys.map(k => [k, bdi])) };
+
+    const ok = fakeRes();
+    await r.handlers['PUT /api/taxonomy/:pov'](fakeReq(), ok, { nodes: [node] });
+    expect(ok._status).toBe(200);
+
+    const refused = fakeRes();
+    await r.handlers['PUT /api/taxonomy/:pov'](fakeReq(), refused, { nodes: [makeBdiNode('sit-101')] });
+    expect(refused._status).toBe(400);
   });
 
   it('changed situation with flat string interpretation → 400, nothing written', async () => {
