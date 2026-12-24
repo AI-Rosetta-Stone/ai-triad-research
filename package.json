@@ -11,7 +11,8 @@
     "gen:behaviour-revision": "tsx lib/debate/calibrationLogger/genBehaviourRevision.ts",
     "models:drift": "tsx lib/electron-shared/modelsDrift.ts",
     "verify:config": "pwsh -File scripts/Verify-Config.ps1",
-    "lessons:index": "node scripts/build-lessons-index.mjs"
+    "lessons:index": "node scripts/build-lessons-index.mjs",
+    "precheck": "node operations/devops/precheck.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

@@ -22,12 +22,17 @@ test('valid vehicles pass: area trains with and without ONE letter suffix, weekl
   }
 });
 
-test('feat/ and incident/ branches pass here even though enqueue may still ask for a ticket table or an open INCIDENT', () => {
+test('t/2865 (TL t/2865#11): feat/ branches carry the ticket-table rule at PR open -- ready + too-small table fails with enqueue-pr\'s text, draft warns; incident keeps its enqueue-time pass', () => {
   assert.equal(classifyBranch('feat/t5-x').kind, 'feature');
-  const r = run('feat/t5-x');
-  assert.equal(r.code, 0);
-  assert.match(r.lines[0], /checked when it is enqueued/);
+  const draft = run('feat/t5-x');   // run() is PR_IS_DRAFT: 'true', empty body
+  assert.equal(draft.code, 0);
+  assert.match(draft.lines[0], /^::warning title=/);
+  assert.match(draft.lines.join('\n'), /feature_too_small/);
+  const ready = activeRun('feat/t5-x');   // ready for review: the check fails, as it does for a bad branch name
+  assert.equal(ready.code, 1);
+  assert.match(ready.lines.join('\n'), /refusing to arm\/enqueue #7000 on o\/r \(feature_too_small\)/);
   assert.equal(run('incident/t5-x').code, 0);
+  assert.equal(activeRun('incident/t5-x').code, 0);
 });
 
 test('the -pm case (#5865, #5874): a two-letter suffix fails with enqueue-pr\'s message and names the pattern', () => {
@@ -93,6 +98,29 @@ test('parallel-train requires a non-empty line and passes only with the TL-repor
   assert.match(r.lines[0], /PR Doctor will report it to the Tech Lead/);
 });
 
+test('t/2865#14 reports a refused train branch and unknown Requires role together on drafts and ready PRs', () => {
+  const branch = 'train/devops-20261204-pm';
+  const body = 'Requires: Quality (review at the head)';
+  const draft = run(branch, { PR_BODY: body });
+  assert.equal(draft.code, 1);
+  assert.match(draft.lines.join('\n'), /::warning/);
+  assert.match(draft.lines.join('\n'), /does not know \(Quality \(review at the head\)\)/);
+  assert.match(draft.lines.join('\n'), /refusing to arm\/enqueue #5874 on o\/r \(not_a_vehicle\)/);
+  const ready = activeRun(branch, { PR_BODY: body });
+  assert.equal(ready.code, 1);
+  assert.match(ready.lines.join('\n'), /does not know \(Quality \(review at the head\)\)/);
+  assert.match(ready.lines.join('\n'), /refusing to arm\/enqueue #7000 on o\/r \(not_a_vehicle\)/);
+});
+
+test('an open-train conflict is reported alongside an unknown Requires role', () => {
+  const r = activeRun('train/devops-20261204b', { PR_BODY: 'Requires: Quality (review at the head)' }, [
+    { number: 5874, isDraft: false, headRefName: 'train/devops-20261204' },
+  ]);
+  assert.equal(r.code, 1);
+  assert.match(r.lines.join('\n'), /second open devops train/);
+  assert.match(r.lines.join('\n'), /does not know \(Quality \(review at the head\)\)/);
+});
+
 test('an unreadable open-PR list is exit 2 and never a pass', () => {
   const r = runCheck({ PR_HEAD_REF: 'train/devops-20261204', PR_NUMBER: '7', PR_IS_DRAFT: 'false', GITHUB_REPOSITORY: 'o/r' }, NOW, { readPullRequests: () => ({ ok: false, error: 'API unavailable' }) });
   assert.equal(r.code, 2);
@@ -118,7 +146,9 @@ test('drafts and non-train branches do not query the open-PR API', () => {
   let reads = 0;
   const reader = () => { reads++; return { ok: true, pullRequests: [] }; };
   assert.equal(runCheck({ PR_HEAD_REF: 'train/devops-20261204', PR_IS_DRAFT: 'true', PR_NUMBER: '7' }, NOW, { readPullRequests: reader }).code, 0);
-  assert.equal(runCheck({ PR_HEAD_REF: 'feat/t5-change', PR_IS_DRAFT: 'false', PR_NUMBER: '7' }, NOW, { readPullRequests: reader }).code, 0);
+  // t/2865: a ready feat/ PR passes only with a complete ticket table; the table check never queries the open-PR API.
+  const tableBody = 'Tier: T1\n\n| Ticket | Owner |\n| --- | --- |\n| t/1 | a |\n| t/2 | b |\n| t/3 | a |\n';
+  assert.equal(runCheck({ PR_HEAD_REF: 'feat/t5-change', PR_IS_DRAFT: 'false', PR_NUMBER: '7', PR_BODY: tableBody }, NOW, { readPullRequests: reader }).code, 0);
   assert.equal(reads, 0);
 });
 test('checkPrVehicle without a PR number still names the vehicles', () => {

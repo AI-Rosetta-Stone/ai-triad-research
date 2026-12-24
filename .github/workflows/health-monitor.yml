@@ -607,15 +607,19 @@ jobs:
 
   staging-load-test-size-drift:
     # t/4203 SO C2 (p/682#44): stagingLoadTestSize's "auto-revert" claim doesn't hold — ordinary
-    # deploy-staging runs never apply Bicep, so staging stays prod-sized (2 vCPU/4Gi x up to 3
-    # replicas, mounting the RO shared volume) until the next PROD Bicep apply, which can be days
-    # away while a deploy hold is active. This detects that drift directly against live Azure and
-    # escalates if it persists, since nothing actually reverts it automatically.
+    # deploy-staging runs never apply Bicep, so staging stays prod-sized (prodCpu/prodMemory per
+    # deploy/azure/main.bicep x up to 3 replicas, mounting the RO shared volume) until the next PROD
+    # Bicep apply, which can be days away while a deploy hold is active. This detects that drift
+    # directly against live Azure and escalates if it persists, since nothing actually reverts it
+    # automatically. t/2964: the drift threshold is the declared baseline (var stagingCpu), read
+    # from the Bicep at run time — not a hard-coded literal that can drift away from the template.
     runs-on: ubuntu-latest
     # t/4340 step 2: same Reader-only monitoring identity as health-check -- this job only ever
     # reads containerapp properties, never a reason to hold the Contributor+UAA deploy identity.
     environment: monitoring
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+
       - name: Log in to Azure
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
         with:
@@ -627,19 +631,21 @@ jobs:
         id: sizecheck
         shell: pwsh
         run: |
-          $Info = az containerapp show --name taxonomy-editor-staging -g '${{ env.RESOURCE_GROUP }}' `
-            --query '{cpu:properties.template.containers[0].resources.cpu,maxReplicas:properties.template.scale.maxReplicas}' `
-            -o json 2>$null | ConvertFrom-Json
-          # t/4203 SO C2b (p/682#46): a $null $Info (query failed) must NOT read as "not drifted" —
-          # that would make the auto-close step below CLOSE a genuinely open drift issue on a
-          # transient Azure error. Tri-state output instead: both the open/escalate step and the
-          # auto-close step are gated on an exact 'true'/'false' match, so 'unknown' naturally
-          # skips both.
-          $Drifted = if ($null -eq $Info) { 'unknown' } elseif ([double]$Info.cpu -gt 0.25) { 'true' } else { 'false' }
-          Write-Host "staging cpu=$($Info.cpu) maxReplicas=$($Info.maxReplicas) drifted=$Drifted"
+          # t/2964: the threshold is no longer a hard-coded literal in this workflow — it is the
+          # declared baseline read from deploy/azure/main.bicep (var stagingCpu) by the script.
+          . ./operations/devops/Test-StagingLoadTestSizeDrift.ps1
+          $Verdict = Test-StagingLoadTestSizeDrift -StagingApp taxonomy-editor-staging -ResourceGroup '${{ env.RESOURCE_GROUP }}' -BicepPath deploy/azure/main.bicep
+          # t/4203 SO C2b (p/682#46): an undeterminable verdict (az query failed, or the Bicep
+          # baseline could not be read) must NOT read as "not drifted" — that would make the
+          # auto-close step below CLOSE a genuinely open drift issue on a transient Azure error.
+          # Tri-state output instead: both the open/escalate step and the auto-close step are gated
+          # on an exact 'true'/'false' match, so 'unknown' naturally skips both.
+          $Drifted = (Get-StagingLoadTestSizeDriftWorkflowActions -Verdict $Verdict).Drifted
+          Write-Host "staging cpu=$($Verdict.LiveCpu) maxReplicas=$($Verdict.MaxReplicas) baseline=$($Verdict.BaselineCpu) drifted=$Drifted"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "drifted=$Drifted"
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "cpu=$($Info.cpu)"
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "maxReplicas=$($Info.maxReplicas)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "cpu=$($Verdict.LiveCpu)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "maxReplicas=$($Verdict.MaxReplicas)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "baselineCpu=$($Verdict.BaselineCpu)"
 
       - name: Open or update the drift issue, escalate if it persists
         if: steps.sizecheck.outputs.drifted == 'true'
@@ -650,6 +656,7 @@ jobs:
             const ESCALATE_AFTER_HOURS = 6;
             const cpu = `${{ steps.sizecheck.outputs.cpu }}`;
             const maxReplicas = `${{ steps.sizecheck.outputs.maxReplicas }}`;
+            const baselineCpu = `${{ steps.sizecheck.outputs.baselineCpu }}`;
             const existing = await github.rest.issues.listForRepo({
               owner: context.repo.owner, repo: context.repo.repo,
               state: 'open', labels: LABEL, per_page: 1,
@@ -661,7 +668,7 @@ jobs:
                 body: [
                   '## Staging load-test-size drift (t/4203)',
                   '',
-                  `Detected at ${new Date().toISOString()}: cpu=${cpu}, maxReplicas=${maxReplicas} (small footprint is cpu=0.25, maxReplicas=1).`,
+                  `Detected at ${new Date().toISOString()}: cpu=${cpu}, maxReplicas=${maxReplicas} (ordinary staging footprint per deploy/azure/main.bicep: cpu=${baselineCpu}; load-test mode raises staging to prod size).`,
                   '',
                   'Ordinary `deploy-staging` runs never apply Bicep, so this does NOT revert on its own — it reverts only on the next `deploy-azure.yml` run (prod Bicep apply).',
                   '',
@@ -726,7 +733,12 @@ jobs:
     # t/4340 step 2: same Reader-only monitoring identity as health-check -- read-only query.
     environment: monitoring
     steps:
+      # t/2958: full history -- the parity direction predicate runs `git merge-base --is-ancestor`
+      # between prod's and staging's deployed DEPLOY_SHA values; a shallow clone cannot resolve the
+      # older of the two and would report every skew as direction-undeterminable.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          fetch-depth: 0
 
       - name: Log in to Azure
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
@@ -744,18 +756,34 @@ jobs:
           # Tri-state, same pattern as staging-load-test-size-drift: Determinable=false (az query
           # failed, traffic split, etc.) must NOT read as "in parity" -- that would auto-close a
           # genuinely open skew issue on a transient Azure error.
-          $State = if (-not $Verdict.Determinable) { 'unknown' } elseif ($Verdict.Match) { 'match' } else { 'mismatch' }
+          # t/2958: a digest mismatch is only an ALERT when staging is BEHIND prod or the histories
+          # diverged. Staging AHEAD of prod is the normal between-releases state (staging deploys
+          # first, prod promotes later) and must stay silent -- it maps to 'match', so any stale skew
+          # issue auto-closes. Direction undeterminable with differing digests fails closed as
+          # 'mismatch' (never a silent pass of a real skew).
+          $State = if (-not $Verdict.Determinable) { 'unknown' }
+                   elseif ($Verdict.Match) { 'match' }
+                   elseif ($Verdict.Direction -eq 'ahead') { 'match' }
+                   else { 'mismatch' }
           Add-Content -Path $env:GITHUB_OUTPUT -Value "state=$State"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "message=$($Verdict.Message)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "direction=$($Verdict.Direction)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "directionMessage=$($Verdict.DirectionMessage)"
 
       - name: Open or update the skew issue, escalate if it persists
         if: steps.parity.outputs.state == 'mismatch'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
+        env:
+          PARITY_MESSAGE: ${{ steps.parity.outputs.message }}
+          PARITY_DIRECTION: ${{ steps.parity.outputs.direction }}
+          PARITY_DIRECTION_MESSAGE: ${{ steps.parity.outputs.directionMessage }}
         with:
           script: |
             const LABEL = 'staging-prod-parity-skew';
             const ESCALATE_AFTER_HOURS = 24;  // skew is sometimes intentional (t/4417) -- give it a full day before escalating
-            const message = `${{ steps.parity.outputs.message }}`;
+            const message = process.env.PARITY_MESSAGE ?? '';
+            const direction = process.env.PARITY_DIRECTION ?? 'undeterminable';
+            const directionMessage = process.env.PARITY_DIRECTION_MESSAGE ?? '';
             const existing = await github.rest.issues.listForRepo({
               owner: context.repo.owner, repo: context.repo.repo,
               state: 'open', labels: LABEL, per_page: 1,
@@ -770,6 +798,10 @@ jobs:
                   `Detected at ${new Date().toISOString()}: ${message}`,
                   '',
                   'This can be intentional (staging mid-promotion, or deliberately holding back a risky change) -- no action needed if so. If not, this is the t/4194 class: staging silently stale.',
+                  '',
+                  `Direction (t/2958): ${direction} — ${directionMessage}`,
+                  '',
+                  'This alert fires when staging is behind prod, the histories diverged, both apps have the same DEPLOY_SHA but different images, or the direction is undeterminable (fail closed: a missing DEPLOY_SHA or an unresolvable merge-base counts as skew, never a silent pass); staging-ahead is silent by design.',
                   '',
                   `This issue stays open and is escalated (\`alert-escalated\`) if it persists past ${ESCALATE_AFTER_HOURS}h.`,
                 ].join('\n'),
@@ -810,7 +842,7 @@ jobs:
               await github.rest.issues.createComment({
                 owner: context.repo.owner, repo: context.repo.repo,
                 issue_number: issue.number,
-                body: `Resolved at ${new Date().toISOString()} — prod and staging are serving the same image again.`,
+                body: `Resolved at ${new Date().toISOString()} — prod/staging skew cleared: same image, or staging legitimately ahead between releases (t/2958).`,
               });
               await github.rest.issues.update({
                 owner: context.repo.owner, repo: context.repo.repo,

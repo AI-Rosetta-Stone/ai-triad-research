@@ -20,10 +20,12 @@
 //      An incident/* PR gets pings only; an acting class not named in config.actClasses is reported as 'would act'.
 // Valve: at most 5 actions per run and 40 per UTC day (applyValve; t/1723, Security p/131#291), a cap that is validated, never free; hitting it pings the DevOps Lead AND Security, once per UTC day per cause.
 
+import { digestProblem } from './pr-doctor-stalled.mjs';
 import { createHash } from 'node:crypto';
 import { isGateFile } from './gate-file-change.mjs';
 import { escalationLevel, REQUIRED_CONTEXTS, REQUIRED_CONTEXT_PATHS } from './stuck-pr-classifier.mjs';
 import { monitorsProblem } from './pr-doctor-monitor.mjs';
+import { annotateBlockers } from './pr-doctor-blockers.mjs';
 import { hasChildStillToPush, parallelTrainReason, trainArea } from './landing-vehicle.mjs';
 
 export const STUCK_RERUN_MINUTES = 90;      // a required run queued/in-flight this long is re-run once (t/1495#2 c)
@@ -79,10 +81,13 @@ export function ownerWhyOf(owner) {
 const whyLine = (a) => (a.ownerWhy ? ` Why this owner: ${a.ownerWhy}.` : '');
 
 /** Fixed message templates. Built ONLY from the PR number, the 7-char head, the class and a fixed sentence: never a PR title, body or review text. */
+/** t/2863: the proven blockers of the PR (pr-doctor-blockers.mjs), each on its own line. */
+const blockerLines = (a) => (a.blockers ?? []).map((b) => `\n${b}`).join('');
+
 export const TEMPLATES = Object.freeze({
   'comment-rerun': (a) => `**PR doctor** (automated, t/1495): a required check at head \`${a.sha7}\` (class \`${a.class}\`) was re-run once (failed jobs only).\n${DOCTOR_MARKER}${a.key} -->`,
-  'ping-approved': (a) => `PR doctor (automated, t/1611): #${a.pr} is approved, green, not queued at head \`${a.sha7}\`.${a.need ? ` ${a.need}` : ''} Enqueue it (pinned to that head) when it is ready; the doctor never enqueues.${whyLine(a)}`,
-  'ping-conductor': (a) => `PR doctor (automated, t/2566): #${a.pr} is still approved, green and not queued at head \`${a.sha7}\` after the one-hour follow-up threshold. Please check why it is not queued and enqueue it if ready; the doctor never enqueues.${whyLine(a)}`,
+  'ping-approved': (a) => `PR doctor (automated, t/1611): #${a.pr} is approved, green, not queued at head \`${a.sha7}\`.${a.need ? ` ${a.need}` : ''} Enqueue it (pinned to that head) when it is ready; the doctor never enqueues.${whyLine(a)}${blockerLines(a)}`,
+  'ping-conductor': (a) => `PR doctor (automated, t/2566): #${a.pr} is still approved, green and not queued at head \`${a.sha7}\` after the one-hour follow-up threshold. Please check why it is not queued and enqueue it if ready; the doctor never enqueues.${whyLine(a)}${blockerLines(a)}`,
   'ping-parallel-train': (a) => {
     const tick = (f) => '`' + f + '`';
     const files = (a.overlap ?? []).slice(0, 10).map(tick).join(', ') + ((a.overlap?.length ?? 0) > 10 ? ', ...' : '');
@@ -92,14 +97,17 @@ export const TEMPLATES = Object.freeze({
     const whyText = a.why === 'line' ? 'The `parallel-train:` line changed. ' : a.why === 'overlap' ? 'The shared files changed. ' : '';
     return `PR doctor (automated, t/2566): #${a.pr} at head ${tick(a.sha7)} uses a ${tick('parallel-train:')} exception (${a.line ?? 'reason not shown'}) while another non-draft train in that area is, or may be, open. ${overlapText}${uncertainText}${noneText}${whyText}Tech Lead: review the stated reason before treating this exception as intentional; the ${tick('parallel-train-reviewed')} label is advisory only (sent per change of the line or the shared files or an unreadable list, never per push).`;
   },
-  'ping-invalid-no-auto-enqueue': (a) => `PR doctor (automated, t/2566): #${a.pr} at head \`${a.sha7}\` has \`no-auto-enqueue\` on a non-draft PR without an allowed pending-child record. Remove the label, make the PR a draft, or add \`Children still to push: t/<N>\` to an area train's body.${whyLine(a)}`,
-  'ping-owner': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`. It needs its owner: ${a.need}${whyLine(a)}`,
-  'ping-reviewer': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is waiting for your review (${a.need}).`,
-  'ping-lead': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`: ${a.need}${whyLine(a)}`,
-  'ping-tl': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` has been \`${a.class}\` past the 6 h TL SLA: ${a.need}${whyLine(a)}`,
+  'ping-invalid-no-auto-enqueue': (a) => `PR doctor (automated, t/2566): #${a.pr} at head \`${a.sha7}\` has \`no-auto-enqueue\` on a non-draft PR without an allowed pending-child record. Remove the label, make the PR a draft, or add \`Children still to push: t/<N>\` to an area train's body.${whyLine(a)}${blockerLines(a)}`,
+  'ping-owner': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`. It needs its owner: ${a.need}${whyLine(a)}${blockerLines(a)}`,
+  'ping-reviewer': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is waiting for your review (${a.need}).${blockerLines(a)}`,
+  'ping-lead': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`: ${a.need}${whyLine(a)}${blockerLines(a)}`,
+  'ping-tl': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` has been \`${a.class}\` past the 6 h TL SLA: ${a.need}${whyLine(a)}${blockerLines(a)}`,
   'ping-main-red': (a) => `PR doctor (automated, t/1927): main is red: ${a.need}`,
   'ping-monitor-red': (a) => `PR doctor (automated, t/2136): ${a.need}`,
   'ping-valve': (a) => `PR doctor (automated, t/1495): the valve was hit (${a.need}). The remaining actions were NOT taken this run.`,
+  'ping-changes-tl': (a) => `PR doctor (automated, t/2999): #${a.pr} at head \`${a.sha7}\` has had changes requested for ${a.need} with no push; it may need reassigning.`,
+  'ping-stalled': (a) => a.body,   // t/2999: built by pr-doctor-stalled.mjs from numbers and fixed words only
+  'ping-stalled-failed': (a) => `PR doctor daily stalled list (t/2999): the list could NOT be made today (${a.need}). Stalled PRs may exist and are not listed.`,
   'ping-ledger': (a) => `PR doctor (automated, t/1495): the ledger could not be trusted (${a.need}). The sweep acted on nothing this run.`,
 });
 
@@ -414,6 +422,8 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     skipped.push({ pr, reason: `class ${cls} has no doctor action` });
   }
 
+  annotateBlockers(items, actions, skipped, nowMs, notes);
+
   // t/2566: report only explicit parallel-train exceptions while another non-draft train for that area is open.
   // t/2815 (replaces the t/2816 per-day throttle; TL ruling t/2815#5). The notice follows each exception PR's STATE across runs, not its head: the ledger keeps the
   // last observed state per PR (`trainStates[pr] = { line, overlap, unreadable, sig }`). A readable exception that shares no file with another open non-draft train
@@ -605,6 +615,8 @@ export function ledgerProblem(ledger) {
       if (!/^\d+$/.test(k) || !v || typeof v.sig !== 'string' || !Array.isArray(v.overlap) || typeof v.line !== 'string') return 'a trainStates entry has an unexpected shape';
     }
   }
+  const dp = digestProblem(ledger.digest);   // t/2999: today's stalled-list progress
+  if (dp) return dp;
   if (ledger.valve !== undefined) {   // t/1723: when the valve ping was last sent, per UTC day and cause
     if (!ledger.valve || typeof ledger.valve !== 'object' || Array.isArray(ledger.valve)) return 'valve is not an object';
     for (const [k, v] of Object.entries(ledger.valve)) {
@@ -616,7 +628,7 @@ export function ledgerProblem(ledger) {
 }
 
 /** PURE. The ledger after recording `done` actions (those that actually succeeded) at nowMs, plus first-seen episodes. Returns a NEW object. */
-export function recordResults(ledger, { done = [], attempted = [], seen = [], valve = [], monitors = null, trainStates = null }, nowMs) {
+export function recordResults(ledger, { done = [], attempted = [], seen = [], valve = [], monitors = null, trainStates = null, digest = null }, nowMs) {
   const next = { version: 1, keys: { ...(ledger?.keys ?? {}) }, episodes: { ...(ledger?.episodes ?? {}) }, days: { ...(ledger?.days ?? {}) } };
   // t/2136: the monitored workflows' per-job state (`monitors`: { [file]: state }) replaces the old one for the files given; files not given keep theirs.
   const keptMonitors = { ...(ledger?.monitors ?? {}), ...(monitors ?? {}) };
@@ -624,6 +636,8 @@ export function recordResults(ledger, { done = [], attempted = [], seen = [], va
   // t/2815: the parallel-train states of the PRs observed this run replace the old map (a PR no longer observed is dropped); null leaves it as it was.
   const keptStates = trainStates ?? ledger?.trainStates;
   if (keptStates && Object.keys(keptStates).length) next.trainStates = keptStates;
+  const keptDigest = digest ?? ledger?.digest;   // t/2999
+  if (keptDigest) next.digest = keptDigest;
   const at = new Date(nowMs).toISOString();
   const day = at.slice(0, 10);
   // t/1723: the valve pings sent this run ('daily-cap' / 'per-run-cap'), kept for 8 UTC days so the file stays small.
@@ -632,10 +646,10 @@ export function recordResults(ledger, { done = [], attempted = [], seen = [], va
   for (const cause of valve) marks[`${day}:${cause}`] = at;
   if (Object.keys(marks).length) next.valve = marks;
   for (const a of done) {
-    if (a.monitor) { next.days[day] = (next.days[day] ?? 0) + 1; continue; }   // t/2136: counted in the daily valve, its state is in `monitors`, not in `keys`
+    if (a.monitor || a.digest) { for (const d of a.days ?? [a.day ?? day]) next.days[d] = (next.days[d] ?? 0) + 1; continue; }   // t/2136, t/2999: counted in the daily valve; state is in `monitors` / `digest`, not in `keys`
     const prior = next.keys[a.key];
     next.keys[a.key] = { at, count: (prior?.count ?? 0) + 1, done: a.action === 'rerun' ? true : prior?.done };
-    next.days[day] = (next.days[day] ?? 0) + 1;
+    if (!a.reserved) for (const d of a.days ?? [day]) next.days[d] = (next.days[d] ?? 0) + 1;   // t/2999: the day(s) the send could land in; a reserved one was counted before it went
   }
   // A re-run GitHub REFUSED is an attempt, not a success: it counts toward MAX_RERUN_ATTEMPTS (then the DevOps Lead is pinged) but is not `done` and not in the day count.
   for (const a of attempted) next.keys[a.key] = { at, count: (next.keys[a.key]?.count ?? 0) + 1, done: next.keys[a.key]?.done };

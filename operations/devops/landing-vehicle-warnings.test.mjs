@@ -12,7 +12,8 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { PR_COMMITS_API_LIMIT, readWarningFacts, runCheck, warningLines } from './check-pr-vehicle.mjs';
+import { PR_COMMITS_API_LIMIT, checkPrVehicle, readWarningFacts, runCheck, warningLines } from './check-pr-vehicle.mjs';
+import { REQUIRES_ROLES, requiredRolesOfDescription } from './role-review-verdicts.mjs';
 import {
   PR_FILES_API_LIMIT, SLICE_LINE_CAP, changedLinesOverCap, isGeneratedPath, isTestPath, landingWarnings, newTicketsAfterFirstReview, ticketIdsIn, ticketTableFacts, vehicleVerdict, warningAnnotation,
 } from './landing-vehicle.mjs';
@@ -440,4 +441,68 @@ test('the CLI as GitHub runs it (a real node process, no gh on PATH): exit 0, th
   assert.match(w[0], /warning checks not fully evaluated::#7837: could not read the commits/);
   assert.match(w[0], /could not read the reviews/);
   assert.match(w[0], /could not read the changed files/);
+});
+
+// ---- t/2865 (TL t/2865#11): the two PR-open checks -- the feature ticket table and unknown roles in Requires: lines ----
+
+const T2865_NOW = '2026-12-24T12:00:00Z';   // after the cutover (2026-11-25) and the grandfather window, so no grandfather applies
+const prF = (over = {}) => ({ headRefName: 'feat/t2865-check', author: 'jsnov', createdAt: '2026-12-24T00:00:00Z', number: 4242, isDraft: false, body: '', ...over });
+
+test('t/2865: a feat/ PR with too small a ticket table FAILS when ready, with the vehicleRefusalMessage text enqueue-pr prints', () => {
+  const r = checkPrVehicle({ pr: prF({ body: 'Tier: T1\n\nA one-ticket change with no ticket table.\n' }), repo: 'o/r', nowIso: T2865_NOW });
+  assert.equal(r.ok, false);
+  assert.match(r.lines[0], /^enqueue-pr: refusing to arm\/enqueue #4242 on o\/r \(feature_too_small\)\./);
+  assert.match(r.lines[0], /a feature PR needs 3\+ tickets or 2\+ owners/);
+});
+
+test('t/2865: the same PR as a DRAFT passes with a ::warning:: annotation (the body may be unfinished)', () => {
+  const r = checkPrVehicle({ pr: prF({ isDraft: true, body: 'Tier: T1\n\nA one-ticket change with no ticket table.\n' }), repo: 'o/r', nowIso: T2865_NOW });
+  assert.equal(r.ok, true);
+  assert.equal(r.lines.length, 1);
+  assert.match(r.lines[0], /^::warning title=/);
+  assert.match(r.lines[0], /feature_too_small/);
+});
+
+test('t/2865: a feat/ PR whose ticket table names 3+ tickets passes (the rule is really checked at PR open now)', () => {
+  const body = 'Tier: T1\n\n| Ticket | Owner |\n| --- | --- |\n| t/1 | a |\n| t/2 | b |\n| t/3 | a |\n';
+  const r = checkPrVehicle({ pr: prF({ body }), repo: 'o/r', nowIso: T2865_NOW });
+  assert.equal(r.ok, true);
+  assert.match(r.lines[0], /feature branch; its ticket table was checked at PR open and is complete/);
+});
+
+test('t/2865: an incident branch keeps its pass (the INCIDENT-ticket rule stays an enqueue-time check)', () => {
+  const r = checkPrVehicle({ pr: prF({ headRefName: 'incident/t9-x', body: '' }), repo: 'o/r', nowIso: T2865_NOW });
+  assert.equal(r.ok, true);
+  assert.match(r.lines[0], /INCIDENT-ticket rule is checked when it is enqueued/);
+});
+
+test('t/2865: an unknown role in a Requires: line fails a ready PR and warns a draft, naming what was written, the known roles and the form to write', () => {
+  // The two REAL fixtures from the edit history (GraphQL userContentEdits): #7853's original line and #7849's original body line.
+  const fixtures = [
+    ['#7853', 'Requires: Quality (review at the head)'],
+    ['#7849', 'Requires: Quality. Tests run: moveRelations, restatement, debateTitle, resynthesizeSaved (207 passed); pre-push delta run 9,440 passed.'],
+  ];
+  for (const [name, line] of fixtures) {
+    const parsed = requiredRolesOfDescription(`Tier: T1\n\n${line}\n`);
+    assert.ok(parsed.unknown.length >= 1, `${name}: the parser must put something in unknown`);
+    const ready = checkPrVehicle({ pr: prF({ headRefName: 'train/devops-20261224c', body: `Tier: T1\n\n${line}\n` }), repo: 'o/r', nowIso: T2865_NOW });
+    assert.equal(ready.ok, false, name);
+    assert.match(ready.lines[0], /naming a role this check does not know/);
+    assert.match(ready.lines[0], new RegExp(`known roles: ${REQUIRES_ROLES.join(', ')}`));
+    assert.match(ready.lines[0], /write the line as: Requires: Quality, Security/);
+    const draft = checkPrVehicle({ pr: prF({ headRefName: 'train/devops-20261224c', isDraft: true, body: `Tier: T1\n\n${line}\n` }), repo: 'o/r', nowIso: T2865_NOW });
+    assert.equal(draft.ok, true, name);
+    assert.match(draft.lines[0], /^::warning title=/);
+  }
+});
+
+test('t/2865: a clean Requires: line adds no finding, and Second Opinion is ignored (left to another gate), not unknown', () => {
+  // A feat/ PR with a complete ticket table AND a clean Requires line: no finding, the check passes.
+  const body = 'Tier: T1\n\n| Ticket | Owner |\n| --- | --- |\n| t/1 | a |\n| t/2 | b |\n| t/3 | a |\n\nRequires: Quality, Security\n';
+  const r = checkPrVehicle({ pr: prF({ body }), repo: 'o/r', nowIso: T2865_NOW });
+  assert.equal(r.ok, true);
+  assert.match(r.lines[0], /ticket table was checked at PR open and is complete/);
+  const so = requiredRolesOfDescription('Requires: Second Opinion');
+  assert.deepEqual(so.unknown, []);
+  assert.deepEqual(so.ignored, ['Second Opinion']);
 });

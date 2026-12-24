@@ -124,14 +124,14 @@ function makeClient(gh, repo) {
   };
 }
 
-/** Open, non-draft PR numbers with their heads (one paginated call). */
-export function listOpenPrs(repo, { gh = defaultGh } = {}) {
+/** Open, non-draft PR numbers with their heads (one paginated call). `includeDrafts` (t/2999, the stalled list only) keeps drafts, marked `draft`. */
+export function listOpenPrs(repo, { gh = defaultGh, includeDrafts = false } = {}) {
   const c = makeClient(gh, repo);
   let all;
   // t/1831 (Lead p/233#955): the list call is the FIRST gh call of a run; its failure names the stage and the cause (stderr line, status or rate-limit text, exit, redacted, capped by whyOf),
   // not just 'Command failed: gh api ...' (12-10 13:40Z: REFUSED in 0.6 s with calls=0 and no reason).
   try { all = c.paginate('pulls?state=open&per_page=100'); } catch (e) { throw Object.assign(new Error(`list open PRs: ${whyOf(e)}`), { cause: e }); }
-  return { prs: all.filter((p) => !p.draft).map((p) => ({ number: p.number, headSha: p.head?.sha, headRef: p.head?.ref })), calls: c.state.calls };
+  return { prs: all.filter((p) => includeDrafts || !p.draft).map((p) => ({ number: p.number, headSha: p.head?.sha, headRef: p.head?.ref, ...(includeDrafts ? { draft: !!p.draft, headRepo: p.head?.repo?.full_name ?? null, labels: (p.labels ?? []).map((l) => (typeof l === 'string' ? l : l.name)) } : {}) })), calls: c.state.calls };
 }
 
 /**
@@ -276,6 +276,52 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
   } catch (e) {
     return { ok: false, number, status: 'facts-failed', reason: `${step}: ${whyOf(e)}`, calls: c.state.calls };
   }
+}
+
+/**
+ * t/2999: what only the stalled list needs, on top of one PR's facts. Returns { pushedAt, holdSince, stallHistory, historyIncomplete, stallWarnings }.
+ * holdSince is when the CURRENT `consult-hold` was applied (the last `labeled` event not followed by an `unlabeled`), read only for a PR
+ * that carries the label; facts.consultHoldAppliedAt is the first ever and is not it. No such event, or a failed read, leaves it null.
+ * pushedAt is GitHub's own record of the branch moving to this head (repository activity, newest first), never a commit date or a workflow
+ * run. A fork, a failed read or a newest entry that is not this head leaves it null, which the list reports as unknown. When the one page
+ * of reviews or comments that every rule reads is full, all pages are read into stallHistory. This module has no logger: the caller
+ * writes stallWarnings as WARN lines.
+ */
+export async function stalledExtras(repo, { number, headRef, headRepo, labels }, facts, { gh = defaultGh } = {}) {
+  const c = makeClient(gh, repo);
+  const sha = facts.roleReview?.headSha;
+  const out = { pushedAt: null, holdSince: null, stallHistory: null, historyIncomplete: false, stallWarnings: [] };
+  if ((labels ?? []).includes('consult-hold')) {
+    try {
+      const moves = c.paginate(`issues/${number}/events?per_page=100`)
+        .filter((e) => (e.event === 'labeled' || e.event === 'unlabeled') && e.label?.name === 'consult-hold')
+        .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+      const last = moves.at(-1);
+      if (last?.event === 'labeled') out.holdSince = last.created_at ?? null;
+      else out.stallWarnings.push('consult-hold start unknown: no event for the current hold');
+    } catch (e) { out.stallWarnings.push(`consult-hold start unknown, events not read: ${whyOf(e, 120)}`); }
+  }
+  if (headRepo === repo && headRef) {
+    try {
+      const moves = c.get(`activity?ref=${encodeURIComponent(`refs/heads/${headRef}`)}&per_page=1`);
+      if (moves?.[0]?.after === sha) out.pushedAt = moves[0].timestamp ?? null;
+      if (!out.pushedAt) out.stallWarnings.push('push time unknown: the newest branch activity is not this head');
+    } catch (e) { out.stallWarnings.push(`push time unknown, branch activity not read: ${whyOf(e, 120)}`); }
+  } else out.stallWarnings.push('push time unknown: the head branch is not in this repository');
+  if ((facts.roleReview?.comments?.length ?? 0) >= 100 || (facts.roleReview?.reviews?.length ?? 0) >= 100) {
+    try {
+      const carried = await carryApprovalsAsync({
+        reviews: c.paginate(`pulls/${number}/reviews?per_page=100`), headSha: sha, reviewerLogin: REVIEWER_APP_LOGIN,
+        readCommits: async () => commitListOf(c.paginate(`pulls/${number}/commits?per_page=100`)),
+        readCompare: async (base, head) => compareShape(c.get(`compare/${base}...${head}?per_page=${COMPARE_PAGE_SIZE}`)),
+      });
+      out.stallHistory = {
+        reviews: carried.reviews.map((r) => ({ body: r.body, login: r.user?.login, commitId: r.commit_id, submittedAt: r.submitted_at, state: r.state, authorAssociation: r.author_association })),
+        comments: c.paginate(`issues/${number}/comments?per_page=100`).map((cm) => ({ body: cm.body, login: cm.user?.login, createdAt: cm.created_at, updatedAt: cm.updated_at, authorAssociation: cm.author_association })),
+      };
+    } catch (e) { out.historyIncomplete = true; out.stallWarnings.push(`review history incomplete: ${whyOf(e, 120)}`); }
+  }
+  return out;
 }
 
 /**

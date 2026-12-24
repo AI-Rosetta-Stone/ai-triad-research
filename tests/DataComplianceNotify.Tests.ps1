@@ -23,6 +23,13 @@ $path = $args[-1]
 $name = if ($path -match '/labels/') { 'label' } elseif ($path -match '/issues/(\d+)/events') { "events-$($Matches[1])" } else { 'gh' }
 $file = Join-Path $env:T2951_DIR "$name.json"
 if (Test-Path -LiteralPath $file) { Get-Content -Raw -LiteralPath $file } elseif ($name -like 'events-*') { '[[]]' }
+$fails = Join-Path $env:T2951_DIR "$name.fails"   # fail this many calls first, as gh does with no network
+if (Test-Path -LiteralPath $fails) {
+    $left = [int](Get-Content -Raw -LiteralPath $fails)
+    if ($left -gt 0) { Set-Content -LiteralPath $fails -Value ($left - 1); Write-Error 'error connecting to api.github.com' -ErrorAction Continue; exit 1 }
+}
+$stderr = Join-Path $env:T2951_DIR "$name.stderr"
+if (Test-Path -LiteralPath $stderr) { Write-Error (Get-Content -Raw -LiteralPath $stderr).Trim() -ErrorAction Continue }
 $code = Join-Path $env:T2951_DIR "$name.exit"
 exit $(if (Test-Path -LiteralPath $code) { [int](Get-Content -Raw -LiteralPath $code) } else { 0 })
 '@
@@ -70,7 +77,7 @@ exit $(if (Test-Path -LiteralPath $code) { [int](Get-Content -Raw -LiteralPath $
     }
     function Invoke-Notify([string]$Uri = $script:ChatUri) {
         $env:T2951_DIR = $script:Dir
-        $null = & $script:Pwsh -NoProfile -File $script:Notify -Dir $script:Dir -ChatUri $Uri -GhPath $script:FakeGh 2>&1
+        $null = & $script:Pwsh -NoProfile -File $script:Notify -Dir $script:Dir -ChatUri $Uri -GhPath $script:FakeGh -LookupRetrySeconds 0 2>&1
         $LASTEXITCODE
     }
     function Invoke-Watchdog([string]$Uri = $script:ChatUri) {
@@ -102,6 +109,35 @@ Describe 'data-compliance notifier' {
         $null = New-Item -ItemType Directory $script:Dir
         $script:Sent.Clear(); $script:Redelivered.Clear(); $script:Mode.Clear()
         Set-Content (Join-Path $script:Dir 'label.json') '{"name":"data-compliance"}'
+    }
+
+    It 'a label lookup that fails twice and then answers is retried, and the run completes (t/3040)' {
+        Set-Content (Join-Path $script:Dir 'label.fails') '2'
+        Set-Gh @( , @((New-Issue 200)) )
+        Invoke-Notify | Should -Be 0
+        @(Get-Sent).Count | Should -Be 1
+        $log = Get-Content -Raw (Join-Path $script:Dir 'data-compliance-notify.log')
+        $log | Should -Match 'WARN: the data-compliance label lookup .* failed \(gh exit 1\): .*error connecting.*attempt 2 of 3'
+    }
+    It 'a label lookup that keeps failing stops after 3 attempts and reports gh, not a missing label (t/3040)' {
+        Set-Content (Join-Path $script:Dir 'label.fails') '9'
+        Set-Gh @( , @((New-Issue 200)) )
+        Invoke-Notify | Should -Be 1
+        $log = Get-Content -Raw (Join-Path $script:Dir 'data-compliance-notify.log')
+        $log | Should -Match 'ERROR: .*lookup .* failed \(gh exit 1\): .*error connecting.*3 attempts'
+        $log | Should -Not -Match 'label was not found'
+        $log | Should -Match 'ERROR: .*Goal: .*Problem: .*Location: .*Next Steps: .*gh auth status'
+        @(Get-Content (Join-Path $script:Dir 'gh.args') | Where-Object { $_ -match '/labels/' }).Count | Should -Be 3
+        @(Get-Sent).Count | Should -Be 0
+        Test-Path (Get-Stamp) | Should -BeFalse
+    }
+    It 'a 404 for the label says it was not found, without a retry (t/3040)' {
+        Set-Content (Join-Path $script:Dir 'label.stderr') 'gh: Not Found (HTTP 404)'
+        Set-Content (Join-Path $script:Dir 'label.exit') '1'
+        Set-Gh @( , @((New-Issue 200)) )
+        Invoke-Notify | Should -Be 1
+        (Get-Content -Raw (Join-Path $script:Dir 'data-compliance-notify.log')) | Should -Match 'Goal: .*Problem: the data-compliance label was not found.*Location: .*Next Steps: .*create the label'
+        @(Get-Content (Join-Path $script:Dir 'gh.args') | Where-Object { $_ -match '/labels/' }).Count | Should -Be 1
     }
 
     It 'sends each open issue once, reads every page, and stamps success' {

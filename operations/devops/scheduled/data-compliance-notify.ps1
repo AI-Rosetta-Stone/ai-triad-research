@@ -15,7 +15,8 @@ param(
     [string]$Dir = '',
     [string]$ChatUri = 'http://127.0.0.1:7420/api/mcp',
     [string]$GhPath = 'gh',
-    [int]$ResendHours = 24
+    [int]$ResendHours = 24,
+    [int]$LookupRetrySeconds = 20
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Dir) {
@@ -55,9 +56,31 @@ function Get-GhList([string]$Path) {
     }
 }
 
+# t/3040: the first call of a run. A lookup that FAILED (no network yet after standby) is not a label that is ABSENT: say which, with gh's own
+# exit code and first error line, and try a failed lookup up to 3 times. A 404, or an answer without the label, is absent and is not retried.
+# The script is installed on its own, so the module's New-ActionableError is not loaded: the same four fields, on one log line (t/3085).
+function Get-LabelError([string]$problem, [string]$next) {
+    "Goal: check that the data-compliance label exists in $Repo before scanning. Problem: $problem. Location: data-compliance-notify.ps1, Assert-DataComplianceLabel. Next Steps: $next"
+}
+function Assert-DataComplianceLabel {
+    for ($attempt = 1; ; $attempt++) {
+        $out = @(& $GhPath api "repos/$Repo/labels/data-compliance" 2>&1)
+        $code = $LASTEXITCODE
+        $err = @($out | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { [string]$_ })
+        $text = @($out | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join ''
+        if ($code -eq 0 -and $text -match '"name"\s*:\s*"data-compliance"') { return }
+        if ($code -eq 0 -or ($err -join ' ') -match 'HTTP 404') { throw (Get-LabelError "the data-compliance label was not found in $Repo; a scan there would read as all clear" "check the repository name, then create the label there if it is missing") }
+        $first = [string](@(($err -join "`n") -split "`n" | Where-Object { $_.Trim() }) | Select-Object -First 1)
+        if (-not $first) { $first = 'gh printed no error text' }
+        $why = "the data-compliance label lookup in $Repo failed (gh exit $code): $($first.Substring(0, [Math]::Min(200, $first.Length)))"
+        if ($attempt -ge 3) { throw (Get-LabelError "$why; $attempt attempts, so the run stops without scanning" "check network access and 'gh auth status' for the task's user; the next scheduled run tries again") }
+        Log "WARN: $why; attempt $attempt of 3, retrying in $LookupRetrySeconds s"
+        Start-Sleep -Seconds $LookupRetrySeconds
+    }
+}
+
 function Get-OpenIssue {
-    $label = & $GhPath api "repos/$Repo/labels/data-compliance"
-    if ($LASTEXITCODE -ne 0 -or (@($label) -join '') -notmatch '"name"\s*:\s*"data-compliance"') { throw "the data-compliance label was not found in $Repo; a scan there would read as all clear" }
+    Assert-DataComplianceLabel
     foreach ($i in @(Get-GhList ('repos/{0}/issues?labels=data-compliance&state=open&per_page=100' -f $Repo))) {
         if ($i.PSObject.Properties['pull_request']) { continue }
         if (-not $i.number -or $i.state -ne 'open') { throw 'gh api: an item has no number or is not open' }
