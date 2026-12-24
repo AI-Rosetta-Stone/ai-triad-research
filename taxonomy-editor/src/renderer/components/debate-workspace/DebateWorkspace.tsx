@@ -75,7 +75,7 @@ import { GlossaryScope, useGlossaryActions } from './glossary/GlossaryHost';
 import { TermsAvailabilityReporter } from './glossary/TermsRowsContext';
 import { useHowModel } from './useHowModel';
 import { DebateTermsSection } from './glossary/DebateTermsSection';
-import { EvidenceContext, useEvidenceState } from './EvidenceContext';
+import { EvidenceContext, evidenceAvailability, useEvidenceState } from './EvidenceContext';
 import { EvidencePage } from './EvidencePage';
 import './DebateWorkspace.css';
 import './viewTransition.css';
@@ -1098,7 +1098,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   const [termsAvail, setTermsAvail] = useState<TermsAvailability | null>(null);
   // t/3167: the evidence items, shared by the outline entry, the Evidence page and each statement's link. A saved ?view=evidence is kept while a community copy's diagnostics load.
   const evidenceState = useEvidenceState(activeDebate);
-  const evidenceAvail = useMemo(() => ({ available: evidenceState.evidence.total > 0 || evidenceState.published, count: evidenceState.evidence.total }), [evidenceState]);
+  const evidenceAvail = useMemo(() => evidenceAvailability(activeDebate, evidenceState), [activeDebate, evidenceState]);
   // t/1768: Report / Brief / Transcript; the view sets the statement length.
   const { view, why, tier, sections, reportState, announcement, selectView, how, setHow, normaliseHow, openEntry, setEntryTab, normaliseEntry } = useDebateViewModel(activeDebate, synthTop, defaultTier, termsAvail, evidenceAvail);
   const entryApi = useMemo(() => ({ normaliseEntry }), [normaliseEntry]);
