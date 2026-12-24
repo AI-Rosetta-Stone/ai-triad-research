@@ -8,11 +8,15 @@
 import { test, mock } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { run, summarize, scriptCurrency, resolveSh, SELF, DONE_LINE, cliOptions, streamCommand } from './run-worktree-sweep.mjs';
+import * as runner from './run-worktree-sweep.mjs';
+import * as report from './remote-branch-report.mjs';
+// Namespace imports, so a source that lacks a newer export still loads and each test fails on its own behaviour.
+const { run, summarize, scriptCurrency, resolveSh, SELF, DONE_LINE, cliOptions, streamCommand, reportDeadline, WALK_HEADROOM_SECONDS } = runner;
+const { remoteBranchPass, runCommand } = report;
 
 const CURRENT = () => ({ ok: true, reason: 'current', mainSha: 'abc123', paths: [SELF] });
 const quiet = (fn) => async () => {
@@ -202,7 +206,7 @@ test('t/718: without a remotePass (a test run) nothing remote is read; the CLI w
   assert.equal(none.json.remoteBranches, null);
   const src = readFileSync(new URL('./run-worktree-sweep.mjs', import.meta.url), 'utf8');
   assert.match(src, /const opts = cliOptions\(args\);/);
-  assert.match(src, /run\(\{ reportOnly: opts\.reportOnly, remotePass: \(\) => remoteBranchPass\(\{ deleteMerged: opts\.deleteMerged \}\) \}\)/);
+  assert.match(src, /run\(\{ reportOnly: opts\.reportOnly, remotePass: \(o\) => remoteBranchPass\(\{ \.\.\.o, deleteMerged: opts\.deleteMerged \}\) \}\)/);
   assert.match(src, /usage: node operations\/devops\/run-worktree-sweep\.mjs \[--report-only\] \[--delete-remote-merged\]/);
 });
 
@@ -264,4 +268,257 @@ test('with --wait-for-go and no "go", the CLI exits 1 before it does anything (t
   assert.equal(r.status, 1);
   assert.match(r.stderr, /not released/);
   assert.equal(r.stdout, '');
+});
+
+// ── t/2986: the walk's result comes first, the report is bounded by the stage and leaves a cursor ──
+test('t/2986: the deadline is the stage limit (walk budget + 300 s) less the margin; no budget, no deadline', () => {
+  assert.equal(reportDeadline({ SWEEP_BUDGET_SECONDS: '1200' }, 1000), 1000 + 1410 * 1000);
+  assert.equal(reportDeadline({}, 1000), null);
+  assert.equal(reportDeadline({ SWEEP_BUDGET_SECONDS: 'x' }, 1000), null);
+});
+
+test('t/2986: the wrapper still sets the walk budget to the stage limit less the headroom the runner adds back', () => {
+  const ps = readFileSync(new URL('./scheduled/worktree-sweep.ps1', import.meta.url), 'utf8');
+  assert.ok(ps.includes(`$env:SWEEP_BUDGET_SECONDS = [string][Math]::Min(1200, $TimeoutSeconds - ${WALK_HEADROOM_SECONDS})`));
+  assert.ok(ps.includes('$script:NodeBudgetSeconds = 1500'));   // Min(1200, ...) does not cut the budget below limit - headroom
+});
+
+async function runBounded({ remotePass, dir }) {
+  const logs = [];
+  const restore = [mock.method(console, 'log', (l) => logs.push(String(l))), mock.method(console, 'error', () => {}), mock.method(console, 'warn', () => {})];
+  let code;
+  try {
+    code = await run({
+      reportOnly: false, currency: CURRENT, gitFn: (args) => (args[0] === 'show' ? 'same\n' : dir), readLocal: () => 'same\n',
+      env: { SWEEP_BUDGET_SECONDS: '1200' }, clock: () => 5000,
+      sweep: () => ({ status: 0, stdout: `sweep-landed-worktrees: removed /a (a, PR MERGED at its head)\n${DONE_LINE}\n`, stderr: '' }), remotePass,
+    });
+  } finally { restore.forEach((m) => m.mock.restore()); }
+  return { code, logs };
+}
+
+test('t/2986: the removal summary and result are printed before the report, and the report gets the deadline, the cursor and a line writer', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'rws-cursor-'));
+  const given = [];
+  let printedBefore = null;
+  const logsSoFar = [];
+  const pass = (cursor) => (o) => {
+    given.push({ deadline: o.deadline, resumeAfter: o.resumeAfter });
+    printedBefore = logsSoFar.length;
+    o.onLine('remote-branch: ancestor feat/t1-a');
+    return { evaluated: true, partial: cursor !== null, cursor, lines: ['remote-branch: ancestor feat/t1-a'], summary: 'remote branches: partial: 1 of 2', counts: {} };
+  };
+  const first = await runBounded({ remotePass: pass('feat/t1-a'), dir });
+  assert.equal(first.code, 0);
+  const walk = first.logs.findIndex((l) => l.startsWith('{') && JSON.parse(l).phase === 'walk');
+  const report = first.logs.findIndex((l) => l.startsWith('run-worktree-sweep: remote branches: partial'));
+  assert.ok(walk >= 0 && walk < report);
+  assert.match(first.logs.slice(0, report).join('\n'), /run-worktree-sweep: live: 1 removed/);
+  assert.equal(JSON.parse(first.logs.at(-1)).remoteBranches.partial, true);
+  await runBounded({ remotePass: pass(null), dir });
+  await runBounded({ remotePass: pass(null), dir });
+  assert.deepEqual(given.map((g) => g.resumeAfter), [null, 'feat/t1-a', null]);
+  assert.equal(given[0].deadline, 5000 + 1410 * 1000);
+  const logFile = path.join(dir, 'worktree-sweep', readdirSync(path.join(dir, 'worktree-sweep')).find((f) => f.endsWith('.log')));
+  assert.equal(readFileSync(logFile, 'utf8').split('\n').filter((l) => l === 'remote-branch: ancestor feat/t1-a').length, 3);   // once per run, not twice
+});
+
+// ── t/2986: the runner and the real report together, over external git and gh processes that are slow or hang (DevOps Lead on #8496) ──
+// The stub is a real program: it answers the pass's git and gh calls, sleeps where told, and on `hang` starts a child that holds its pipes.
+const STUB = `
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+const [cfgFile, ...args] = process.argv.slice(2);
+const cfg = JSON.parse(readFileSync(cfgFile, 'utf8'));
+appendFileSync(cfgFile + '.calls', args[0] + '\\n');
+const sha = (n) => n.at(-1).repeat(40);
+const name = args[0] === 'cherry' ? cfg.names.find((n) => sha(n) === args[2]) : null;
+const key = name ?? args[0];
+if (cfg.hang === key) {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: ['ignore', 'inherit', 'inherit'] });
+  writeFileSync(cfgFile + '.pids', JSON.stringify([process.pid, child.pid]));
+  setInterval(() => {}, 1000);
+} else {
+  await new Promise((r) => setTimeout(r, cfg.delayMs && name ? cfg.delayMs : 0));
+  if (args[0] === 'for-each-ref') console.log(cfg.names.map((n) => 'refs/remotes/origin/' + n + '\\t' + sha(n) + '\\t2026-12-01T00:00:00Z').join('\\n'));
+  if (args[0] === 'cherry') console.log('+ 1');
+  process.exit(args[0] === 'merge-base' ? 1 : 0);
+}
+`;
+const BRANCHES = ['a', 'b', 'c', 'd', 'e', 'f'].map((x) => `feat/x-${x}`);
+function stubWorld(cfg) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'rws-stub-'));
+  const stub = path.join(dir, 'stub.mjs');
+  const cfgFile = path.join(dir, 'cfg.json');
+  writeFileSync(stub, STUB);
+  const set = (c) => writeFileSync(cfgFile, JSON.stringify({ names: BRANCHES, ...c }));
+  set(cfg);
+  const external = (args, o) => runCommand(process.execPath, [stub, cfgFile, ...args], o);
+  const calls = () => (existsSync(`${cfgFile}.calls`) ? readFileSync(`${cfgFile}.calls`, 'utf8').split('\n').filter(Boolean) : []);
+  const pids = () => JSON.parse(readFileSync(`${cfgFile}.pids`, 'utf8'));
+  return { dir, set, external, calls, pids };
+}
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const logOf = (dir) => path.join(dir, 'worktree-sweep', `${NOW.toISOString().slice(0, 10)}.log`);
+const NOW = new Date('2026-12-24T09:30:00Z');
+
+/** The real runner and the real report, with `leftMs` to go before the report's deadline. */
+async function boundedRun(world, { leftMs, branchCallMs, kill, hook = () => {} }) {
+  const logs = [];
+  const restore = [mock.method(console, 'log', (l) => logs.push(String(l))), mock.method(console, 'error', () => {}), mock.method(console, 'warn', () => {})];
+  const started = Date.now();
+  let code;
+  try {
+    code = await run({
+      reportOnly: false, currency: CURRENT, gitFn: (args) => (args[0] === 'show' ? 'same\n' : world.dir), readLocal: () => 'same\n', now: NOW,
+      sweep: () => ({ status: 0, stdout: `${DONE_LINE}\n`, stderr: '' }),
+      // the runner's own formula, run backwards: a budget of 10 s is a stage of 310 s, whose report deadline is 220 s after its start
+      env: { SWEEP_BUDGET_SECONDS: '10' }, clock: () => Date.now() - 220_000 + leftMs,
+      remotePass: (o) => remoteBranchPass({ ...o, gitFn: (args, opts) => { hook(args); return world.external(args, kill ? { ...opts, kill, closeWaitMs: 1000 } : opts); }, ghFn: (args, opts) => world.external(['gh', ...args], opts), repoSlug: 'o/r', fetch: true, branchCallMs }),
+    });
+  } finally { restore.forEach((m) => m.mock.restore()); }
+  const cursorFile = path.join(world.dir, 'worktree-sweep', 'remote-cursor.json');
+  return { code, logs, ms: Date.now() - started, result: JSON.parse(logs.at(-1)), cursor: existsSync(cursorFile) ? JSON.parse(readFileSync(cursorFile, 'utf8')).after : undefined };
+}
+const judgedIn = (logs) => logs.filter((l) => l.startsWith('remote-branch: ')).map((l) => /(feat\/x-\w)/.exec(l)[1]);
+const recorded = (dir) => readFileSync(logOf(dir), 'utf8').split('\n').filter((l) => l.startsWith('remote-branch: ')).map((l) => /(feat\/x-\w)/.exec(l)[1]);
+
+test('t/2986 real processes: slow git stops at the deadline as partial, then the next run resumes over a changed branch list', async () => {
+  const world = stubWorld({ delayMs: 900 });
+  const first = await boundedRun(world, { leftMs: 5000 });
+  assert.equal(first.code, 0);
+  assert.equal(first.result.remoteBranches.partial, true);
+  assert.ok(first.ms < 8000, `${first.ms} ms`);
+  const done = recorded(world.dir);
+  assert.ok(done.length >= 1 && done.length < BRANCHES.length, done.join());
+  assert.equal(first.cursor, done.at(-1));
+  world.set({ names: BRANCHES.filter((n) => n !== first.cursor) });
+  const second = await boundedRun(world, { leftMs: 60_000 });
+  assert.equal(second.cursor, null);
+  const next = recorded(world.dir).slice(done.length);
+  assert.equal(next[0], BRANCHES[BRANCHES.indexOf(first.cursor) + 1]);
+  assert.equal(next.length, BRANCHES.length - 1);
+});
+
+test('t/2986 real processes: a hung git is killed with its child at the deadline, and the run still ends with its record', async () => {
+  const world = stubWorld({ hang: 'feat/x-b' });
+  const r = await boundedRun(world, { leftMs: 4000 });
+  assert.equal(r.code, 0);
+  assert.ok(r.ms < 9000, `${r.ms} ms`);
+  assert.deepEqual(recorded(world.dir), ['feat/x-a']);
+  assert.equal(r.cursor, 'feat/x-a');
+  await new Promise((done) => setTimeout(done, 500));
+  assert.deepEqual(world.pids().map(alive), [false, false]);
+});
+
+test('t/2986 real processes: one branch over its own limit is said and passed, not stalled on', async () => {
+  const world = stubWorld({ hang: 'feat/x-b' });
+  const r = await boundedRun(world, { leftMs: 60_000, branchCallMs: 1500 });
+  assert.match(readFileSync(logOf(world.dir), 'utf8'), /WARN remote-branch: not judged: feat\/x-b .*timed out/);
+  assert.equal(recorded(world.dir).length, BRANCHES.length - 1);
+  assert.equal(r.cursor, null);
+  // the run is not reported as whole, and the wrapper sees the warning in what it captures (its own test for a WARN line)
+  assert.match(r.logs.join('\n'), /remote branches: incomplete: 1 not judged \(git timed out\); 5 without a PR/);
+  assert.equal(r.logs.filter((l) => /^(\S+: WARN\b|WARN\b)/.test(l) && l.includes('feat/x-b')).length, 1);
+  assert.equal(r.result.remoteBranches.notJudged, 1);
+  assert.equal(r.result.warnings.length, 1);
+});
+
+// A kill is claimed only when it happened (review 6494871405). `orphan`: the command exits and leaves a child holding its pipes.
+for (const [name, orphan, kill] of [
+  ['the tree kill fails and a child survives', false, (child) => { child.kill('SIGKILL'); return false; }],
+  ['the command already exited and left a child holding its pipes', true, undefined],
+]) {
+  test(`t/2986 real processes: ${name}`, async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'rws-orphan-'));
+    const pidFile = path.join(dir, 'pid');
+    const script = path.join(dir, 'parent.mjs');
+    writeFileSync(script, `
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: ['ignore', 'inherit', 'inherit'], detached: true });
+writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));
+child.unref();
+${orphan ? 'process.exit(0);' : 'setInterval(() => {}, 1000);'}
+`);
+    const warn = mock.method(console, 'warn', () => {});
+    let error;
+    try { await runCommand(process.execPath, [script], { timeoutMs: 2000, closeWaitMs: 1000, ...(kill ? { kill } : {}) }); } catch (err) { error = err; } finally { warn.mock.restore(); }
+    const pid = Number(readFileSync(pidFile, 'utf8'));
+    await new Promise((done) => setTimeout(done, 300));
+    const survived = alive(pid);
+    try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+    assert.equal(error.timedOut, true);
+    // Whatever the platform managed, the claim matches what happened.
+    if (survived) assert.equal(error.unconfirmed, true);
+    if (!error.unconfirmed) assert.equal(survived, false);
+    if (process.platform === 'win32' || kill) assert.match(error.message, /NOT verified/);
+  });
+}
+
+test('t/2986 real processes: an unverified kill stops the report, warns the wrapper and starts nothing more', async () => {
+  const world = stubWorld({ hang: 'feat/x-b' });
+  const survivor = (child) => { child.kill('SIGKILL'); return false; };
+  const r = await boundedRun(world, { leftMs: 60_000, branchCallMs: 1500, kill: survivor });
+  const callsAtEnd = world.calls().length;
+  for (const pid of world.pids()) { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
+  assert.equal(r.code, 0);
+  assert.ok(r.logs.some((l) => /^WARN remote-branch: not judged: feat\/x-b .*NOT verified/.test(l)));
+  assert.equal(r.result.remoteBranches.partial, true);
+  assert.equal(r.cursor, 'feat/x-b');   // over its own limit, so passed
+  assert.equal(world.calls().filter((c) => c === 'cherry').length, 2);
+  assert.equal(world.calls().length, callsAtEnd);
+});
+
+test('t/2986 real processes: a hung fetch, and a hung PR list, end by the deadline as could not evaluate', async () => {
+  for (const hang of ['fetch', 'gh']) {
+    const world = stubWorld({ hang });
+    const r = await boundedRun(world, { leftMs: 3000 });
+    assert.equal(r.code, 0);
+    assert.ok(r.ms < 8000, `${hang}: ${r.ms} ms`);
+    assert.equal(r.result.remoteBranches.evaluated, false);
+    assert.match(r.logs.join('\n'), /could not evaluate \(.*timed out/);
+    assert.equal(r.cursor, undefined);
+  }
+});
+
+test('t/2986 real processes: with the budget already spent, no git or gh is started', async () => {
+  const world = stubWorld({});
+  const r = await boundedRun(world, { leftMs: -1 });
+  assert.deepEqual(world.calls(), []);
+  assert.match(r.logs.join('\n'), /partial: no time left/);
+  assert.equal(r.cursor, undefined);
+});
+
+test('t/2986: a log that stops taking writes mid-report prints the remaining lines, keeps the cursor, and the next run repeats them', async () => {
+  const world = stubWorld({ delayMs: 900 });
+  await boundedRun(world, { leftMs: 4000 });
+  const before = JSON.parse(readFileSync(path.join(world.dir, 'worktree-sweep', 'remote-cursor.json'), 'utf8')).after;
+  let cherries = 0;
+  world.set({});
+  const broken = await boundedRun(world, { leftMs: 60_000, hook: (args) => { if (args[0] === 'cherry' && ++cherries === 3) { rmSync(logOf(world.dir)); mkdirSync(logOf(world.dir)); } } });
+  assert.equal(broken.code, 0);
+  assert.equal(broken.cursor, before);
+  assert.equal(judgedIn(broken.logs).length, BRANCHES.length - 2);   // the two written before the failure are in the log, the rest are printed
+  rmSync(logOf(world.dir), { recursive: true });
+  await boundedRun(world, { leftMs: 60_000 });
+  assert.equal(recorded(world.dir)[0], BRANCHES[BRANCHES.indexOf(before) + 1]);
+});
+
+test('t/2986: an unverified kill AT the deadline warns and does not move past that branch', async () => {
+  const lines = [];
+  const unverified = () => { throw Object.assign(new Error('timed out after 5 s, the end of its processes was NOT verified: git cherry'), { timedOut: true, unconfirmed: true }); };
+  const r = await remoteBranchPass({
+    gitFn: (args) => {
+      if (args[0] === 'for-each-ref') return BRANCHES.map((n) => `refs/remotes/origin/${n}\t${n.at(-1).repeat(40)}\t2026-12-01T00:00:00Z`).join('\n');
+      if (args[0] === 'cherry' && args[2] === 'b'.repeat(40)) return unverified();
+      if (args[0] === 'merge-base') throw Object.assign(new Error('no'), { status: 1 });
+      return args[0] === 'cherry' ? '+ 1' : '';
+    },
+    ghFn: () => '', repoSlug: 'o/r', fetch: false, deadline: 5000, clock: () => 0, branchCallMs: 60_000, onLine: (l) => lines.push(l),
+  });
+  assert.equal(r.partial, true);
+  assert.equal(r.cursor, 'feat/x-a');
+  assert.match(lines.at(-1), /^WARN remote-branch: not judged: feat\/x-b .*NOT verified/);
+  assert.equal(r.counts.notJudged, 1);
 });
