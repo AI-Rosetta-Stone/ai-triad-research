@@ -89,3 +89,62 @@ Describe 'Worked examples and camp schemas follow the topic (t/2755)' {
         $Camps.Asked | Should -Be $Camps.Want
     }
 }
+
+Describe 'Camp descriptions, JSON shapes and "and safety" follow the topic (t/2755, t/3142)' {
+    BeforeAll {
+        function script:Get-PackPrompt {
+            param([string]$Name)
+            InModuleScope AITriad -Parameters @{ N = $Name; P = $script:Pack } {
+                param($N, $P)
+                $script:PromptCache = @{}; $script:PromptFragmentCache = @{}
+                Get-Prompt -Name $N -TopicContext (Get-AITriadTopicContext -DataRoot $P) -AllowUnresolved -WarningAction SilentlyContinue
+            }
+        }
+        function script:Get-KeyPath {
+            # The distinct property paths of a parsed JSON value; a leading camp key in a name counts as the same name.
+            param($Value, [string]$At = '')
+            if ($Value -is [array]) { return @($Value | ForEach-Object { Get-KeyPath $_ "$At[]" }) }
+            if ($Value -isnot [pscustomobject]) { return @($At) }
+            @($Value.PSObject.Properties | ForEach-Object { Get-KeyPath $_.Value "$At/$($_.Name -replace '^[a-z]+_(?=\d+$)', 'camp_')" })
+        }
+    }
+    It '<Name> names no AI camp for a fixture topic' -ForEach @(
+        'metadata-extraction', 'pov-aphorism', 'situation-candidates', 'policy-actions', 'fol-clause-classify', 'hierarchy-proposal-schema', 'topic-frequency-label-schema',
+        'triad-dialogue-synthesis', 'triad-dialogue-schema', 'edge-discovery-schema', 'edge-discovery-batch-schema', 'edge-rationale-backfill' | ForEach-Object { @{ Name = $_ } }
+    ) {
+        $Text = Get-PackPrompt $Name
+        $Text | Should -Not -Match '(?i)accelerationist|safetyist|skeptic\b(?!")|\b(acc|saf|skp)-|and safety|/safety|AI Triad|SLOT_ELSE|\{\{CAMP'
+    }
+    It '<Name> carries the authored camp wording of a fixture topic' -ForEach @(
+        @{ Name = 'pov-aphorism'; From = 'voice' }
+        @{ Name = 'situation-candidates'; From = 'voice' }
+        @{ Name = 'metadata-extraction'; From = 'description' }
+    ) {
+        # pack-a authors campVoice and no campClassificationGuidance, so classification falls back to the manifest description.
+        $Values = if ($From -eq 'voice') { @((Get-Content -Raw (Join-Path $script:Pack 'wording' 'wording.json') | ConvertFrom-Json).slots.campVoice.PSObject.Properties.Value) }
+        else { @((Get-Content -Raw (Join-Path $script:Pack 'topic.json') | ConvertFrom-Json).camps.description) }
+        $Text = Get-PackPrompt $Name
+        $Values.Count | Should -Be 3
+        foreach ($V in $Values) { $Text | Should -Match ([regex]::Escape($V.TrimEnd('.'))) }
+    }
+    It '<Name> has the same JSON structure for the AI topic and a fixture topic' -ForEach @(
+        @{ Name = 'hierarchy-proposal-schema' }
+        @{ Name = 'topic-frequency-label-schema' }
+    ) {
+        $Ai = InModuleScope AITriad -Parameters @{ N = $Name } {
+            param($N)
+            $script:PromptCache = @{}
+            Get-Prompt -Name $N -WarningAction SilentlyContinue
+        }
+        $Parsed = @($Ai, (Get-PackPrompt $Name) | ForEach-Object { [regex]::Match($_, '(?sm)^\{.*^\}').Value | ConvertFrom-Json })
+        $Want = @(Get-KeyPath $Parsed[0] | ForEach-Object { $_ } | Sort-Object -Unique)
+        $Got = @(Get-KeyPath $Parsed[1] | ForEach-Object { $_ } | Sort-Object -Unique)
+        $Got | Should -Be $Want
+    }
+    It 'no prompt names a camp position other than 1 or 2, which every topic has' {
+        $Files = Get-ChildItem (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Prompts') -Filter '*.prompt'
+        $Positions = @($Files | ForEach-Object { [regex]::Matches((Get-Content -Raw $_), '\{\{CAMP_AT:(\d+):') } | ForEach-Object { $_.Groups[1].Value })
+        $Positions.Count | Should -BeGreaterThan 0
+        @($Positions | Where-Object { $_ -notin '1', '2' }) | Should -BeNullOrEmpty
+    }
+}

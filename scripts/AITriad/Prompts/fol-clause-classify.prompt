@@ -21,7 +21,7 @@ DISTINGUISH assertoric-causal FROM normative-deontic (the most common error):
   approach is necessary to mitigate this risk." "By addressing these challenges we can create a robust process."
 
 ATTRIBUTES (orthogonal — record all three on every clause):
-- "attribution" ∈ "own" | "attributed-opponent" | "attributed-third-party". An attributed restatement ("Accelerationist proposes that P") is typed by the EMBEDDED proposition P's kind, with attribution "attributed-opponent". The attributed + assertoric combination is the highest-value, highest-anaphora-risk cell.
+- "attribution" ∈ "own" | "attributed-opponent" | "attributed-third-party". An attributed restatement{{SLOT:workedExamples:fol-clause-classify}} is typed by the EMBEDDED proposition P's kind, with attribution "attributed-opponent". The attributed + assertoric combination is the highest-value, highest-anaphora-risk cell.
 - "anaphora_dependency" ∈ "self-contained" | "demonstrative" | "topic-ellipsis" | "attributed-restatement". Whether resolving the clause needs a cross-turn referent (a demonstrative like "that approach", a bare elided topic like "the ban", or an attributed restatement).
 - "polarity" ∈ "asserted" | "negated". "negated" only when the clause's core proposition is itself negated (P vs ¬P) — load-bearing for contradiction detection.
 

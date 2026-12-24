@@ -1,46 +1,49 @@
 OUTPUT FORMAT — return a single JSON object matching this schema exactly:
 
+{{SLOT:workedExamples:hierarchy-proposal-schema}}
+{{SLOT_ELSE:begin:workedExamples:hierarchy-proposal-schema}}
 {
-  "pov": "accelerationist",
+  "pov": "{{CAMP_AT:1:key}}",
   "category": "Intentions",
   "parents": [
     {
       "promoted_from": null,
-      "label": "Open-Source AI as a Safety Strategy",
-      "description": "An Intention position within accelerationist discourse that advocates open-source development as both a safety mechanism and a democratization strategy.\nEncompasses: arguments that transparency improves safety, legal protections for open models, community-driven AI development.\nExcludes: closed-source safety testing, market competition arguments.",
+      "label": "<label of the new parent>",
+      "description": "An Intention position within {{CAMP_AT:1:key}} discourse that <what it advocates>.\nEncompasses: <what it covers>.\nExcludes: <what it does not cover>.",
       "children": [
         {
-          "node_id": "acc-intentions-002",
+          "node_id": "{{CAMP_AT:1:prefix}}-intentions-001",
           "relationship": "is_a",
-          "rationale": "Argues open-source is specifically safer — a kind of open-source advocacy focused on the safety angle."
+          "rationale": "<why this node belongs under this parent>"
         },
         {
-          "node_id": "acc-intentions-021",
+          "node_id": "{{CAMP_AT:1:prefix}}-intentions-002",
           "relationship": "specializes",
-          "rationale": "Proposes letting many AI variants flourish — a specific implementation of the open-source philosophy."
+          "rationale": "<why this node belongs under this parent>"
         }
       ]
     },
     {
-      "promoted_from": "acc-intentions-012",
+      "promoted_from": "{{CAMP_AT:1:prefix}}-intentions-003",
       "label": null,
       "description": null,
       "children": [
         {
-          "node_id": "acc-intentions-031",
+          "node_id": "{{CAMP_AT:1:prefix}}-intentions-004",
           "relationship": "is_a",
-          "rationale": "New tech lowering prices is a specific instance of market-driven progress."
+          "rationale": "<why this node belongs under this parent>"
         }
       ]
     }
   ],
   "outliers": [
     {
-      "node_id": "acc-intentions-028",
-      "reason": "Unique abstract concept (Ladder of Generality) with no thematic neighbors in this category."
+      "node_id": "{{CAMP_AT:1:prefix}}-intentions-005",
+      "reason": "<why no parent fits>"
     }
   ]
 }
+{{SLOT_ELSE:end}}
 
 FIELD RULES:
   - "promoted_from": set to a node ID if an existing node is being promoted to

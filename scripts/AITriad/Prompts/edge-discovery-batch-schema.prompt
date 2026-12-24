@@ -5,8 +5,8 @@ Return a JSON object with the following structure:
 {
   "edges": [
     {
-      "source": "acc-beliefs-012",
-      "target": "saf-desires-003",
+      "source": "{{CAMP_AT:1:prefix}}-beliefs-012",
+      "target": "{{CAMP_AT:2:prefix}}-desires-003",
       "type": "TENSION_WITH",
       "bidirectional": true,
       "confidence": 0.85,
@@ -15,8 +15,8 @@ Return a JSON object with the following structure:
       "strength": "strong"
     },
     {
-      "source": "acc-beliefs-012",
-      "target": "acc-intentions-005",
+      "source": "{{CAMP_AT:1:prefix}}-beliefs-012",
+      "target": "{{CAMP_AT:1:prefix}}-intentions-005",
       "type": "SUPPORTS",
       "bidirectional": false,
       "confidence": 0.85,
