@@ -53,7 +53,7 @@ Batch your work into a vehicle: every change lands in one of three. The goal is 
 - **Counting:** each `feat/` or `train/` PR counts as one PR, however many tickets it carries.
 - **Moving commits onto a train (t/608, TL p/7#225).** Moving commits from a PR onto a train (or another PR) carries that PR's CI result. A commit from a PR with a red required check is not clean until the failure is fixed or shown to be unrelated, and that is said in the move comment. The train owner runs the full suite for the train's area before the train PR opens.
 
-**A small change waits up to two hours for company (t/3038, D-259).** `enqueue-pr.mjs` refuses (`small_single_ticket_train`) when all of these hold: the branch is an area train other than `train/security`; it carries one ticket (title plus the body's ticket table); it has under 400 changed lines, additions plus deletions, not counting generated files and lockfiles; and the PR was opened less than 2 hours ago. The refusal says when the PR may enqueue.
+**A small change waits up to two hours for company (t/3038, D-259).** `enqueue-pr.mjs` refuses (`small_single_ticket_train`) when all of these hold: the branch is an area train other than `train/security`; it carries one ticket (counted from the body's ticket table, or from the title and branch name when there is no table); it has under 400 changed lines, additions plus deletions, not counting generated files and lockfiles; and the PR was opened less than 2 hours ago. The refusal says when the PR may enqueue.
 
 - **Exempt:** `incident/`, `feat/`, `docs/weekly`, Dependabot, and a train whose PR body has an `Urgency: <why>` line (the reason is logged).
 - An approval does not lift the wait. A PR that was already queued and got ejected is not held again.
