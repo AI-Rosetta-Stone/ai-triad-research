@@ -1,5 +1,6 @@
 // t/3153: a packed app has no repo around it. These pin where the page is loaded from, and that every folder
 // the main process reads under PROJECT_ROOT is either shipped by electron-builder.yml or listed here as not shipped.
+// aipack-exempt: names .aitriad.json in a list of paths that are not shipped; reads no AI data.
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
