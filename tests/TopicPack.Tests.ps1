@@ -130,7 +130,7 @@ Describe 'Save-TopicDraft and the flow writer' {
 
     It 'takes over a lock left by a process that is gone' {
         $Pack = script:New-Pack 'stale'
-        $Gone = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList '-NoProfile', '-Command', 'exit' -PassThru -WindowStyle Hidden
+        $Gone = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList '-NoProfile', '-Command', 'exit' -PassThru -RedirectStandardOutput (Join-Path $TestDrive 'gone.out')
         $Gone.WaitForExit()
         foreach ($Lock in 'flow.lock', 'stage-1.lock') { [System.IO.File]::WriteAllText((Join-Path $Pack.Path 'setup' $Lock), "$($Gone.Id) 1") }
         $Saved = Save-TopicDraft -Path $Pack.Path -Stage 1 -Draft @{ schemaVersion = 1 } 3>$null 6>$null

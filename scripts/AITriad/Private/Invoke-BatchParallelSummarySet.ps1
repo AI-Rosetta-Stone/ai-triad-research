@@ -38,7 +38,7 @@ function Invoke-BatchParallelSummarySet {
         # terminate the whole parallel block (which would kill every in-flight doc).
         # See Invoke-DocSummaryWithCapture. The budget wrapper counts each worker
         # before it starts and records its actual API-call count afterward (t/3175).
-        $callPlan = New-TopicBatchSummaryPlan -Doc @($Item) -Model $Params['Model']
+        $callPlan = & $Mod { param($D, $M) New-TopicBatchSummaryPlan -Doc @($D) -Model $M } $Item $Params['Model']
         $Result = if ($callPlan.Parts.Count -eq 0) {
             & $Mod { param($D, $P) Invoke-DocSummaryWithCapture -Doc $D -Params $P } $Item $Params
         } else {

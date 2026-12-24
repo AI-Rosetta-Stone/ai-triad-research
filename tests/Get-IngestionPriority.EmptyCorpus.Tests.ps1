@@ -3,7 +3,14 @@
 
 Describe 'Get-IngestionPriority with no documents (t/3229)' -Tag 'ingestion','topic' {
     BeforeAll {
+        . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+        $script:IsoRoot = Enter-IsolatedDataRoot
         Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+        Assert-DataRootIsolated -Root $script:IsoRoot
+    }
+
+    AfterAll {
+        Exit-IsolatedDataRoot
     }
 
     It 'accepts empty summary statistics' {

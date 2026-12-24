@@ -4,23 +4,6 @@
 # t/3174 (contract t/3149#9): the names people type for a topic pack. The pack's files, locks and git are RosettaStone's;
 # Use-TopicPack is here because only AITriad turns its environment into what its commands read (scripts/RosettaStone/WRAPPER-RULE.md).
 
-function New-TopicPack {
-    <#
-    .SYNOPSIS
-        Creates an empty topic pack and makes its first commit. It does not open it: run Use-TopicPack.
-    .EXAMPLE
-        New-TopicPack -Path ~/Documents/energy-policy-data -Name 'Energy policy' | ForEach-Object { Use-TopicPack $_.Path }
-    #>
-    [CmdletBinding(SupportsShouldProcess)]
-    [OutputType([pscustomobject])]
-    param(
-        [Parameter(Mandatory, Position = 0)][string]$Path,
-        [Parameter(Mandatory, Position = 1)][string]$Name
-    )
-    Set-StrictMode -Version Latest
-    RosettaStone\New-RSTopicPack @PSBoundParameters
-}
-
 function Use-TopicPack {
     <#
     .SYNOPSIS
@@ -72,23 +55,4 @@ function Use-TopicPack {
     else { RosettaStone\Use-RSTopic -Clear }
     Write-Host "  Topic open: $(if ($Pack.Name) { $Pack.Name } else { '(unnamed)' }) [$($Pack.State)] $($Pack.Path)" -ForegroundColor Cyan
     [pscustomobject]@{ PSTypeName = 'RosettaStone.TopicPackState'; Path = $Pack.Path; TopicId = $Pack.TopicId; State = $Pack.State; Name = $Pack.Name }
-}
-
-function Save-TopicDraft {
-    <#
-    .SYNOPSIS
-        Saves your working draft of one setup stage. Refused when someone else saved it since you opened it, or while the stage runs.
-    #>
-    [CmdletBinding(SupportsShouldProcess)]
-    [OutputType([pscustomobject])]
-    param(
-        [Parameter(Mandatory)][ValidateRange(1, 9)][int]$Stage,
-        [Parameter(Mandatory)][System.Collections.IDictionary]$Draft,
-        [AllowEmptyString()][string]$DraftUpdatedAt = '',
-        [string]$Path
-    )
-    Set-StrictMode -Version Latest
-    if (-not $PSBoundParameters.ContainsKey('Path')) { $PSBoundParameters['Path'] = Get-DataRoot }
-    Write-Host "  Saving to the topic in $($PSBoundParameters['Path'])" -ForegroundColor Cyan
-    RosettaStone\Save-RSTopicDraft @PSBoundParameters
 }
