@@ -14,6 +14,8 @@ files:
   # dist/**/*, and .orca/ lives in src/ and is never imported into dist/ — but
   # this makes the exclusion explicit and auditable. (t/2543, sec L7)
   - "!**/.orca/**"
+  # t/3191: the stand-in for the setup commands is for development only.
+  - "!dist/main/**/topicSetup/fake/**"
   - node_modules/**/*
   - package.json
 
