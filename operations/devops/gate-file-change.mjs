@@ -14,6 +14,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { isVersionSpec } from './t1-approval-guard-predicate.mjs';
+import { canonicalRole, latestRoleVerdicts } from './role-review-verdicts.mjs';
 
 /** The reviewer App's login as the REST API reports it on a review. */
 export const REVIEWER_APP_REST_LOGIN = 'ai-triad-reviewer-jpsnover[bot]';
@@ -742,12 +743,86 @@ export function fetchReview(repo, prNumber, reviewId, ghFn = gh) {
   }
 }
 
+// ── t/2864: find the gate-change review at the head when none is named ──────────────────────────────────────────────
+/** Every page of the PR's reviews and comments. An unreadable or odd answer is an error, never an empty list. */
+// An entry missing a field a verdict depends on could hide a block, so one such entry makes the whole list unreadable (DevOps Lead on #8482).
+// A PENDING review is an unsent draft: GitHub gives it no date, and it carries no verdict.
+const REVIEW_STATES = ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING'];
+// GitHub's CommentAuthorAssociation values. Any other value cannot be classed as able or unable to block, so it is unreadable.
+const AUTHOR_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR', 'CONTRIBUTOR', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR', 'MANNEQUIN', 'NONE'];
+const text = (v) => typeof v === 'string' && v !== '';
+const dated = (v) => text(v) && !Number.isNaN(Date.parse(v));
+const reviewReadable = (r) => text(r.user?.login) && REVIEW_STATES.includes(r.state) && (r.body == null || typeof r.body === 'string')
+  && (r.state === 'PENDING' || (AUTHOR_ASSOCIATIONS.includes(r.author_association) && text(r.commit_id) && dated(r.submitted_at)));
+const commentReadable = (c) => text(c.user?.login) && typeof c.body === 'string' && dated(c.created_at) && (c.updated_at == null || dated(c.updated_at));
+
+export function fetchGateReviewInputs(repo, prNumber, ghFn = gh) {
+  const all = (path, readable) => {
+    const pages = JSON.parse(ghFn(['api', '--paginate', '--slurp', path]));
+    if (!Array.isArray(pages) || !pages.every((p) => Array.isArray(p) && p.every((x) => x && typeof x === 'object'))) throw new Error(`${path} did not return a list of pages`);
+    const entries = pages.flat();
+    const bad = entries.findIndex((x) => !readable(x));
+    if (bad >= 0) throw new Error(`${path} entry ${bad + 1} (id ${entries[bad].id ?? 'none'}) is missing a field the verdict needs`);
+    return entries;
+  };
+  try {
+    return { reviews: all(`repos/${repo}/pulls/${prNumber}/reviews?per_page=100`, reviewReadable), comments: all(`repos/${repo}/issues/${prNumber}/comments?per_page=100`, commentReadable), error: null };
+  } catch (err) {
+    return { reviews: null, comments: null, error: err };
+  }
+}
+
+/**
+ * PURE. The reviewer-App gate approval to use at `headSha`: { review, outstanding }. Verdicts, role spellings and clearing are the shared gate rules
+ * (role-review-verdicts.mjs, latestRoleVerdicts mode 'gate', over the same reviews and comments merge-approval reads).
+ *   - ANY role's outstanding change request, from any head, means no review is looked up (TL ruling t/2864#17: a T0 PR has no later check); `outstanding` names them.
+ *   - A role's slot must be `approved` at this head.
+ *   - A later review or comment at this head that is not itself an approval and names that role (in parentheses, or opening its first line) withdraws the approval,
+ *     however it is worded ("NOT approved (Security):"): fail closed (Second Opinion on #8482).
+ * Nothing is carried from an earlier head. Tech Lead is preferred, then the newest. gateFileChangeVerdict still judges what is returned.
+ * `blockingAssociations` (who besides the App can request changes) and `farFuturePush` (a comment may block, never approve) are merge-approval's, passed in.
+ */
+export function pickGateReview({ reviews, comments, headSha, blockingAssociations, farFuturePush, reviewerLogin = REVIEWER_APP_REST_LOGIN }) {
+  if (!Array.isArray(blockingAssociations) || !farFuturePush) throw new Error('pickGateReview: blockingAssociations and farFuturePush are required');
+  const mine = (reviews ?? []).filter((r) => r && r.user?.login === reviewerLogin);
+  const myComments = (comments ?? []).filter((c) => c && c.user?.login === reviewerLogin);
+  const verdicts = [...latestRoleVerdicts({
+    reviews: (reviews ?? []).filter((r) => r && (r.user?.login === reviewerLogin || blockingAssociations.includes(r.author_association)))
+      .map((r) => ({ body: r.body, login: r.user?.login, commitId: r.commit_id, submittedAt: r.submitted_at, state: r.state })),
+    comments: myComments.map((c) => ({ body: c.body, createdAt: c.created_at, updatedAt: c.updated_at, login: c.user?.login })),
+    reviewerAppLogin: reviewerLogin, headSha, lastPushAt: farFuturePush, mode: 'gate',
+  }).values()];
+  const outstanding = verdicts.filter((v) => v.kind === 'changes_requested').map((v) => v.role);
+  if (outstanding.length) return { review: null, outstanding };
+  const roleOf = (r) => canonicalRole(/^Approved \(([^)]+)\):/.exec(String(r.body ?? '').trimStart())?.[1]?.trim() ?? '');
+  const namesRole = (body, role) => {
+    const first = String(body ?? '').trimStart().split('\n')[0].replace(/^[\s*_#>]+/, '');
+    const named = [...first.matchAll(/\(([^)]*)\)/g)].flatMap((m) => m[1].split(',')).concat(/^([A-Za-z -]+?)\s*:/.exec(first)?.[1] ?? []);
+    return named.some((n) => canonicalRole(n.trim()).toLowerCase() === role.toLowerCase());
+  };
+  const questioned = (approval) => {
+    const role = roleOf(approval);
+    const since = Date.parse(approval.submitted_at ?? '');
+    const later = (at) => !(Date.parse(at ?? '') < since);   // an unreadable time counts as later
+    return mine.some((r) => r.commit_id === headSha && r.state !== 'APPROVED' && later(r.submitted_at) && namesRole(r.body, role))
+      || myComments.some((c) => later(c.updated_at ?? c.created_at) && !/^[\s*_]*Approved\s*\(/.test(String(c.body ?? '')) && namesRole(c.body, role));
+  };
+  const usable = mine.filter((r) => {
+    // lint:review-state-ok: exact head, reviewer App, and the shared slot must also be approved at the head
+    if (r.state !== 'APPROVED' || r.commit_id !== headSha || !GATE_CHANGE_APPROVER_ROLES.includes(roleOf(r))) return false;
+    const slot = verdicts.find((v) => v.role === roleOf(r));
+    return slot?.kind === 'approved' && slot.atHead === true && !questioned(r);
+  });
+  const rank = (r) => GATE_CHANGE_APPROVER_ROLES.indexOf(roleOf(r));
+  return { review: usable.sort((x, y) => rank(x) - rank(y) || Date.parse(y.submitted_at ?? '') - Date.parse(x.submitted_at ?? ''))[0] ?? null, outstanding };
+}
+
 /** PURE. The refusal text for a verdict that does not allow (Goal / Problem / Location / Next steps). */
 export function gateFileRefusalMessage({ repo, prNumber, headSha, verdict }) {
   const shown = verdict.gateFiles.slice(0, 8).join(', ') + (verdict.gateFiles.length > 8 ? `, and ${verdict.gateFiles.length - 8} more` : '');
   const problem = {
     files_unreadable: `cannot tell whether this PR changes a workflow or a gate script: ${verdict.detail}.`,
-    gate_files_no_override: `this PR changes workflow or gate-script files, or a package.json scripts block (${shown}), which need a second reader before they land.`,
+    gate_files_no_override: `this PR changes workflow or gate-script files, or a package.json scripts block (${shown}), which need a second reader before they land.${verdict.detail ? ` ${verdict.detail}` : ''}`,
     override_unreadable: `this PR changes workflow or gate-script files (${shown}), and ${verdict.detail}.`,
     override_invalid: `this PR changes workflow or gate-script files (${shown}), and the named review does not release it: ${verdict.detail}.`,
   }[verdict.reason];

@@ -44,8 +44,9 @@
 //
 // t/537: a PR that changes a workflow or a gate script is refused at every tier unless a
 // reviewer-App `Approved (Tech Lead):` or `Approved (Security):` review bound to the current head is
-// named with --gate-change-review (gate-file-change.mjs). The sweeps never pass it, so they skip
-// such PRs. Each use is logged as a GATE-CHANGE-OVERRIDE line.
+// named with --gate-change-review (gate-file-change.mjs), or, t/2864, found: with --by and no
+// named review, the approval at the exact head is looked up (pickGateReview). The sweeps pass
+// neither, so they skip such PRs. Each use is logged as a GATE-CHANGE-OVERRIDE line.
 //
 // t/4939 (interim refusal, Quality-approved design + 3 should-fixes): #4648 merged with no
 // approval and CHANGES_REQUESTED still active, because `t1-approval-guard` isn't a required
@@ -74,7 +75,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { extractTier } from './tier-check-predicate.mjs';
-import { REVIEWER_APP_REST_LOGIN, fetchChangedFiles, fetchReview, fetchScriptsGatePaths, gateFileChangeVerdict, gateFileRefusalMessage } from './gate-file-change.mjs';
+import { REVIEWER_APP_REST_LOGIN, fetchChangedFiles, fetchReview, fetchScriptsGatePaths, fetchGateReviewInputs, pickGateReview, gateFileChangeVerdict, gateFileRefusalMessage } from './gate-file-change.mjs';
 import { carryApprovals, carryRecordLines, compareViaGh, readPrCommitsViaGh } from './approval-carry-over.mjs';
 import { checkRunningCopy, currencyOkLine, currencyRefusalMessage } from './running-copy-current.mjs';
 import { checkLandingVehicle, vehicleOkLine, vehicleRefusalMessage } from './landing-vehicle.mjs';
@@ -83,7 +84,7 @@ import { recordEnqueueRun } from './enqueue-audit.mjs';
 import { designGateVerdict, shownPaths } from './design-gate.mjs';
 import { fetchDesignGateInputs } from './design-gate-fetch.mjs';
 import {
-  approvalAtHeadVerdict, approvalFromApiVerdict, classifyT1GuardForEnqueue, fetchApprovalInputs, fetchGuardRun, pickAuthoritativeGuardRun,
+  approvalAtHeadVerdict, approvalFromApiVerdict, classifyT1GuardForEnqueue, fetchApprovalInputs, fetchGuardRun, pickAuthoritativeGuardRun, BLOCKING_REVIEW_ASSOCIATIONS, FAR_FUTURE_PUSH,
 } from './t1-approval-at-head.mjs';
 
 // The row helpers are re-exported for their existing callers and tests only; enqueuePR decides with
@@ -427,7 +428,21 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
   // enqueue-pr and merge-approval feed the same gateFileChangeVerdict from the same scriptsGatePaths helper.
   const scripts = changed.error ? { paths: [], error: null } : fetchScriptsGatePaths(repo, prMeta.baseRefName ?? 'main', headSha, changed.entries, ghFn);
   if (scripts.error) console.warn(`WARN: enqueue-pr could not read a package.json of #${prNumber} on ${repo} (${scripts.error.message ?? scripts.error}); treating every changed package.json as a scripts change.`);
-  const gateVerdict = gateFileChangeVerdict({ files: changed, headSha, override, scriptsPaths: scripts.paths });
+  let gateVerdict = gateFileChangeVerdict({ files: changed, headSha, override, scriptsPaths: scripts.paths });
+  // t/2864: no review named, so look for the TL or Security gate approval at this exact head. Only for a hand enqueue (--by): the sweeps pass no --by and keep skipping gate files.
+  let found = null;
+  if (gateVerdict.reason === 'gate_files_no_override' && typeof by === 'string' && by.trim()) {
+    const listed = fetchGateReviewInputs(repo, prNumber, ghFn);
+    if (listed.error) console.warn(`WARN: enqueue-pr could not list the reviews and comments of #${prNumber} on ${repo} to find a gate review (${listed.error.message ?? listed.error}); refusing.`);
+    const pick = listed.error ? null : pickGateReview({ reviews: listed.reviews, comments: listed.comments, headSha, blockingAssociations: BLOCKING_REVIEW_ASSOCIATIONS, farFuturePush: FAR_FUTURE_PUSH });
+    found = pick?.review ?? null;
+    const none = !pick ? 'The reviews or comments could not be listed to find a gate review.'
+      : pick.outstanding.length ? `No review is looked up while a change request is outstanding, from: ${pick.outstanding.join(', ')}.`
+        : `No usable "Approved (Tech Lead):" or "Approved (Security):" review was found at ${String(headSha).slice(0, 9)} (one withdrawn by a later review or comment is not usable; do not pass its id either).`;
+    gateVerdict = found
+      ? gateFileChangeVerdict({ files: changed, headSha, override: { review: found, error: null }, scriptsPaths: scripts.paths })
+      : { ...gateVerdict, detail: none };
+  }
   if (gateVerdict.allow && gateVerdict.reason === 'gate_files_overridden' && !(typeof by === 'string' && by.trim())) {
     throw new Error(
       `enqueue-pr: refusing to arm/enqueue #${prNumber} on ${repo} (override_without_by).\n` +
@@ -439,7 +454,7 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
   }
   if (!gateVerdict.allow) throw new Error(gateFileRefusalMessage({ repo, prNumber, headSha, verdict: gateVerdict }));
   if (gateVerdict.reason === 'gate_files_overridden') {
-    console.log(`GATE-CHANGE-OVERRIDE repo=${repo} pr=${prNumber} head=${headSha} review=${gateChangeReviewId} approver="${gateVerdict.role}" by=${by.trim()} ` +
+    console.log(`GATE-CHANGE-OVERRIDE repo=${repo} pr=${prNumber} head=${headSha} review=${found ? found.id : gateChangeReviewId} approver="${gateVerdict.role}" by=${by.trim()} source=${found ? 'discovered' : 'named'} ` +
       `at=${new Date().toISOString()} files=${gateVerdict.gateFiles.join(',')}`);
   }
 

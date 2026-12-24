@@ -873,7 +873,7 @@ const merges = (fakeGh) => fakeGh.calls.filter((a) => a[0] === 'pr' && a[1] === 
 const guardReads = (fakeGh) => fakeGh.calls.filter((a) => a.join(' ').includes('check-runs')).length;
 const tlReview = (over = {}) => ({
   id: 77, user: { login: 'ai-triad-reviewer-jpsnover[bot]' }, state: 'APPROVED', commit_id: 'cafebabe',
-  body: 'Approved (Tech Lead): workflow diff read.', ...over,
+  body: 'Approved (Tech Lead): workflow diff read.', author_association: 'NONE', ...over,
 });
 function gateFake(prView, files, review = null) {
   const fakeGh = fakeGhTracking();
@@ -1279,3 +1279,282 @@ test('t/2024: the gh wrapper reads a >1 MiB reply: maxBuffer is 64 MiB by defaul
   assert.equal(out.length, size);
   assert.throws(() => execFileSync(process.execPath, ['-e', 'process.stdout.write("x".repeat(' + size + '))'], { encoding: 'utf8' }), (e) => e.code === 'ENOBUFS');
 });
+
+// ── t/2864: with --by and no named review, the gate approval at the exact head is found ──
+function discoveryFake(reviews, comments = [], view = T1_PR_VIEW) {
+  const inner = gateFake(view, ['.github/workflows/ci.yml']);
+  const fn = (args) => {
+    if (args.includes('--slurp') && !args.includes('-X') && /\/issues\/\d+\/comments\?/.test(args[args.length - 1])) {
+      inner.calls.push(args);
+      if (comments === 'throw') throw new Error('gh: HTTP 502');
+      return JSON.stringify([comments]);
+    }
+    if (args.includes('--slurp') && /\/pulls\/\d+\/reviews\?/.test(args[args.length - 1])) {
+      inner.calls.push(args);
+      if (reviews === 'throw') throw new Error('gh: HTTP 502');
+      return JSON.stringify([reviews]);
+    }
+    return inner(args);
+  };
+  return Object.assign(fn, { calls: inner.calls });
+}
+const at = (min) => `2026-12-24T10:${String(min).padStart(2, '0')}:00Z`;
+const run2864 = async (fakeGh, over = {}) => {
+  const log = mock.method(console, 'log', () => {});
+  const warn = mock.method(console, 'warn', () => {});
+  try {
+    await enqueuePR('o/r', 42, { sleepMs: 0, currency: CURRENT, vehicle: VEHICLE_OK, gh: fakeGh, by: 'lead-id', ...over });
+    return { error: null, line: log.mock.calls.map((c) => String(c.arguments[0])).find((l) => l.startsWith('GATE-CHANGE-OVERRIDE')) };
+  } catch (error) {
+    return { error, warned: warn.mock.calls.map((c) => String(c.arguments[0])).join('\n') };
+  } finally { log.mock.restore(); warn.mock.restore(); }
+};
+
+test('t/2864: a Security approval at the head is found, logged as discovered, and the PR is merged', async () => {
+  const fakeGh = discoveryFake([tlReview({ id: 5, body: 'Approved (Quality): x', submitted_at: at(1) }), tlReview({ id: 91, body: 'Approved (Security): read.', submitted_at: at(2) })]);
+  const r = await run2864(fakeGh);
+  assert.equal(r.error, null);
+  assert.match(r.line, /review=91 approver="Security" by=lead-id source=discovered /);
+  assert.equal(merges(fakeGh), 1);
+});
+
+for (const [name, reviews] of [
+  ['only an approval at an older head', [tlReview({ commit_id: '0ldhead00', submitted_at: at(1) })]],
+  ['only another account\'s approval', [tlReview({ user: { login: 'jpsnover' }, submitted_at: at(1) })]],
+  ['only a role that may not release it', [tlReview({ body: 'Approved (Quality): fine.', submitted_at: at(1) })]],
+  ['a dismissed approval', [tlReview({ state: 'DISMISSED', submitted_at: at(1) })]],
+  ['the same role asking for changes afterwards', [tlReview({ submitted_at: at(1) }), tlReview({ id: 78, state: 'CHANGES_REQUESTED', body: 'Changes requested (Tech Lead): no', submitted_at: at(2) })]],
+  ['a later comment saying changes requested', [tlReview({ submitted_at: at(1) }), tlReview({ id: 78, state: 'COMMENTED', body: 'Changes requested (Tech Lead): no', submitted_at: at(2) })]],
+  ['a later change request that names no role', [tlReview({ submitted_at: at(1) }), tlReview({ id: 78, state: 'CHANGES_REQUESTED', body: 'stop', submitted_at: at(2) })]],
+  ['no reviews', []],
+]) {
+  test(`t/2864: ${name} is not used`, async () => {
+    const fakeGh = discoveryFake(reviews);
+    const r = await run2864(fakeGh);
+    assert.match(String(r.error?.message), /gate_files_no_override[\s\S]*(No usable|change request is outstanding)/);
+    assert.equal(merges(fakeGh), 0);
+  });
+}
+
+test('t/2864: an unreadable review list refuses with a WARN', async () => {
+  const fakeGh = discoveryFake('throw');
+  const r = await run2864(fakeGh);
+  assert.match(String(r.error?.message), /gate_files_no_override[\s\S]*could not be listed/);
+  assert.match(r.warned, /could not list the reviews/);
+  assert.equal(merges(fakeGh), 0);
+});
+
+test('t/2864: without --by (the sweeps) nothing is looked up and the PR is refused', async () => {
+  const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) })]);
+  const r = await run2864(fakeGh, { by: null });
+  assert.match(String(r.error?.message), /gate_files_no_override/);
+  assert.ok(!fakeGh.calls.some((a) => a.includes('--slurp')));
+});
+
+test('t/2864: a named review that does not qualify is not replaced by a discovered one', async () => {
+  const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) })]);
+  const r = await run2864(fakeGh, { gateChangeReviewId: '77' });
+  assert.match(String(r.error?.message), /override_unreadable/);
+});
+
+test('t/2864: a commented "Approved" body is not an approval', async () => {
+  const fakeGh = discoveryFake([tlReview({ state: 'COMMENTED', submitted_at: at(1) })]);
+  const r = await run2864(fakeGh);
+  assert.match(String(r.error?.message), /No usable/);
+});
+
+test('t/2864: a later dismissed review by the same role withdraws an approval', async () => {
+  const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) }), tlReview({ id: 78, state: 'DISMISSED', submitted_at: at(2) })]);
+  const r = await run2864(fakeGh);
+  assert.match(String(r.error?.message), /No usable/);
+});
+
+test('t/2864: an approval given after a change request is used', async () => {
+  const fakeGh = discoveryFake([tlReview({ id: 78, state: 'CHANGES_REQUESTED', body: 'Changes requested (Tech Lead): no', submitted_at: at(1) }), tlReview({ id: 79, submitted_at: at(2) })]);
+  const r = await run2864(fakeGh);
+  assert.equal(r.error, null);
+  assert.match(r.line, /review=79 /);
+});
+
+test('t/2864: with both roles approving, the Tech Lead review is used even when older', async () => {
+  const fakeGh = discoveryFake([tlReview({ id: 80, submitted_at: at(1) }), tlReview({ id: 81, body: 'Approved (Security): read.', submitted_at: at(2) })]);
+  const r = await run2864(fakeGh);
+  assert.match(r.line, /review=80 approver="Tech Lead"/);
+});
+
+test('t/2864: a reviews answer that is not a list of pages is unreadable, not empty', async () => {
+  const fakeGh = discoveryFake(null);   // slurps to [null]
+  const r = await run2864(fakeGh);
+  assert.match(String(r.error?.message), /could not be listed/);
+  assert.match(r.warned, /did not return a list of pages/);
+  assert.equal(merges(fakeGh), 0);
+});
+
+// Forms a later block has taken (audit of t/2864): each must withdraw the Tech Lead approval before it.
+for (const [name, block] of [
+  ['bold "Changes requested"', { state: 'COMMENTED', body: '**Changes requested (Tech Lead):** no' }],
+  ['the request after a name on the first line', { state: 'COMMENTED', body: 'Tech Lead: changes requested on this head' }],
+  ['a role in another case', { state: 'CHANGES_REQUESTED', body: 'Changes requested (tech lead): no' }],
+  ['an approved-state review that starts with the request', { state: 'APPROVED', body: 'Changes requested (Tech Lead): no' }],
+]) {
+  test(`t/2864: ${name} withdraws the earlier approval`, async () => {
+    const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) }), tlReview({ id: 78, submitted_at: at(2), ...block })]);
+    const r = await run2864(fakeGh);
+    assert.match(String(r.error?.message), /No usable[\s\S]*withdrawn|change request is outstanding/);
+    assert.equal(merges(fakeGh), 0);
+  });
+}
+
+// Tested on the picker: an outstanding Quality request is a separate refusal later in enqueue-pr.
+test('t/2864: an approval that mentions fixed changes leaves the approval usable', async () => {
+  const pickGateReview = await picker();
+  for (const later of [{ state: 'APPROVED', body: 'Approved (Quality): the changes requested earlier are fixed' }, { state: 'APPROVED', id: 79, body: 'Approved (Security): the changes requested earlier are fixed' }, { state: 'APPROVED', body: 'Approved (Tech Lead): the changes requested earlier are fixed' }]) {
+    const got = pickGateReview({ reviews: [tlReview({ submitted_at: at(1) }), tlReview({ id: 78, submitted_at: at(2), ...later })], headSha: 'cafebabe' });
+    assert.equal(got.review?.id, later.body.startsWith('Approved (Tech Lead)') ? 78 : 77);
+  }
+});
+
+// TL review of #8482: the shared gate rules decide which role a block speaks for and what clears it.
+test('t/2864: another role\'s block, once that role cleared it, leaves the Tech Lead approval usable', async () => {
+  const pickGateReview = await picker();
+  const tl = tlReview({ submitted_at: at(1) });
+  const block = (id, role, min) => tlReview({ id, state: 'CHANGES_REQUESTED', body: `Changes requested (${role}): no`, submitted_at: at(min) });
+  for (const later of [[block(78, 'DevOps Lead', 2), tlReview({ id: 79, body: 'Approved (DevOps Lead): fixed', submitted_at: at(3) })], [block(78, 'Quality-TechLead', 2), tlReview({ id: 79, body: 'Approved (Quality): fixed', submitted_at: at(3) })]]) {
+    assert.equal(pickGateReview({ reviews: [tl, ...later], headSha: 'cafebabe' }).review?.id, 77);
+  }
+});
+
+test('t/2864: a change request at an earlier head with no later approval by that role still refuses', async () => {
+  const earlier = tlReview({ id: 70, commit_id: '0ldhead00', state: 'CHANGES_REQUESTED', body: 'Changes requested (Security): no', submitted_at: at(1) });
+  const stale = tlReview({ id: 71, body: 'Approved (Security): old', commit_id: '0ldhead00', submitted_at: at(0) });
+  const fakeGh = discoveryFake([stale, earlier, tlReview({ id: 72, body: 'Approved (Tech Lead): x', commit_id: '0ldhead00', submitted_at: at(2) })]);
+  const r = await run2864(fakeGh);
+  assert.match(String(r.error?.message), /change request is outstanding, from: Security/);
+  const pickGateReview = await picker();
+  assert.equal(pickGateReview({ reviews: [tlReview({ id: 73, state: 'CHANGES_REQUESTED', commit_id: '0ldhead00', body: 'Changes requested (Tech Lead): no', submitted_at: at(1) })], headSha: 'cafebabe' }).review, null);
+});
+
+// Second Opinion on #8482: refusals the shared grammar does not read.
+for (const body of ['NOT approved (Tech Lead): no', 'Do not proceed (Tech Lead).', 'Request changes (Tech Lead): no', '**Not cleared (Tech Lead)**', 'Tech Lead: hold this', 'Not cleared (Tech Lead, Security)']) {
+  test(`t/2864: a later comment "${body}" withdraws the approval`, async () => {
+    const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) }), tlReview({ id: 78, state: 'COMMENTED', body, submitted_at: at(2) })]);
+    const r = await run2864(fakeGh);
+    assert.match(String(r.error?.message), /No usable/);
+    assert.equal(merges(fakeGh), 0);
+  });
+}
+
+test('t/2864: a comment before the approval, or naming another role, leaves it usable', async () => {
+  const pickGateReview = await picker();
+  for (const other of [{ body: 'NOT approved (Tech Lead): first pass', submitted_at: at(0) }, { body: 'NOT approved (Quality): no', submitted_at: at(2) }]) {
+    assert.equal(pickGateReview({ reviews: [tlReview({ id: 78, state: 'COMMENTED', ...other }), tlReview({ submitted_at: at(1) })], headSha: 'cafebabe' }).review?.id, 77);
+  }
+});
+
+async function picker() {
+  const { pickGateReview } = await import('./gate-file-change.mjs');
+  const { BLOCKING_REVIEW_ASSOCIATIONS, FAR_FUTURE_PUSH } = await import('./t1-approval-at-head.mjs');
+  return (o) => pickGateReview({ comments: [], blockingAssociations: BLOCKING_REVIEW_ASSOCIATIONS, farFuturePush: FAR_FUTURE_PUSH, ...o });
+}
+
+// TL ruling t/2864#17: a T0 PR has no later approval check, so the lookup itself refuses on any outstanding change request.
+const qualityBlock = (over = {}) => tlReview({ id: 78, state: 'CHANGES_REQUESTED', body: 'Changes requested (Quality): no', submitted_at: at(2), ...over });
+for (const [name, view, reviews, comments] of [
+  ['T0, a Quality request at the head', T0_VIEW, [tlReview({ submitted_at: at(1) }), qualityBlock()], []],
+  ['T0, a Quality request at an earlier head', T0_VIEW, [tlReview({ submitted_at: at(3) }), qualityBlock({ commit_id: '0ldhead00' })], []],
+  ['T1, a Community request', T1_PR_VIEW, [tlReview({ submitted_at: at(1) }), qualityBlock({ body: 'Changes requested (Community): no' })], []],
+  ['a request made in a comment', T0_VIEW, [tlReview({ submitted_at: at(1) })], [{ user: { login: 'ai-triad-reviewer-jpsnover[bot]' }, body: 'Changes requested (Quality): no', created_at: at(2) }]],
+  ['a write-level person\'s request', T0_VIEW, [tlReview({ submitted_at: at(1) }), qualityBlock({ user: { login: 'someone' }, author_association: 'MEMBER', body: 'stop' })], []],
+]) {
+  test(`t/2864: ${name} means no review is looked up`, async () => {
+    const fakeGh = discoveryFake(reviews, comments, view);
+    const r = await run2864(fakeGh);
+    assert.match(String(r.error?.message), /change request is outstanding, from: /);
+    assert.equal(merges(fakeGh), 0);
+  });
+}
+
+test('t/2864: a later "NOT approved" comment on the PR withdraws the approval', async () => {
+  const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) })], [{ user: { login: 'ai-triad-reviewer-jpsnover[bot]' }, body: 'NOT approved (Tech Lead): no', created_at: at(2) }]);
+  const r = await run2864(fakeGh);
+  assert.match(String(r.error?.message), /No usable/);
+});
+
+test('t/2864: a T0 PR with a clean Tech Lead approval is released', async () => {
+  const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) })], [], T0_VIEW);
+  const r = await run2864(fakeGh);
+  assert.equal(r.error, null);
+  assert.match(r.line, /source=discovered/);
+});
+
+test('t/2864: unreadable comments refuse with a WARN', async () => {
+  const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) })], 'throw');
+  const r = await run2864(fakeGh);
+  assert.match(String(r.error?.message), /could not be listed/);
+  assert.match(r.warned, /could not list the reviews and comments/);
+  assert.equal(merges(fakeGh), 0);
+});
+
+test('t/2864: beside a good approval, a newer one at an old head, from another account or merely commented is not picked', async () => {
+  const pick = await picker();
+  for (const other of [{ commit_id: '0ldhead00' }, { user: { login: 'someone' }, author_association: 'MEMBER' }, { state: 'PENDING' }]) {
+    const got = pick({ reviews: [tlReview({ submitted_at: at(1) }), tlReview({ id: 99, submitted_at: at(5), ...other })], headSha: 'cafebabe' });
+    assert.notEqual(got.review?.id, 99, JSON.stringify(other));
+  }
+});
+
+test('t/2864: a review page holding a null entry is unreadable', async () => {
+  const fakeGh = discoveryFake([null]);
+  const r = await run2864(fakeGh);
+  assert.match(String(r.error?.message), /could not be listed/);
+  assert.match(r.warned, /did not return a list of pages/);
+});
+
+// DevOps Lead on #8482: a blocker the list returns incomplete must not disappear beside a good approval.
+const goodComment = (over = {}) => ({ id: 500, user: { login: 'ai-triad-reviewer-jpsnover[bot]' }, body: 'Changes requested (Quality): no', created_at: at(2), updated_at: at(2), ...over });
+const BAD_REVIEWS = { 'no user': { user: null }, 'no date': { submitted_at: null }, 'an unreadable date': { submitted_at: 'soon' }, 'no head': { commit_id: null }, 'no association': { author_association: undefined }, 'an unknown association': { author_association: 'unexpected' }, 'an association in another case': { author_association: 'owner' }, 'no state': { state: undefined }, 'an unknown state': { state: 'changes_requested' }, 'a body that is not text': { body: 7 } };
+const BAD_COMMENTS = { 'no user': { user: null }, 'no body': { body: null }, 'no date': { created_at: null }, 'an unreadable edit date': { updated_at: 'soon' } };
+for (const [tier, view] of [['T0', T0_VIEW], ['T1', T1_PR_VIEW]]) {
+  for (const [kind, name, reviews, comments] of [
+    ...Object.entries(BAD_REVIEWS).map(([n, bad]) => ['review', n, [tlReview({ submitted_at: at(1) }), qualityBlock(bad)], []]),
+    ...Object.entries(BAD_COMMENTS).map(([n, bad]) => ['comment', n, [tlReview({ submitted_at: at(1) })], [goodComment(bad)]]),
+  ]) {
+    test(`t/2864: ${tier}, a blocking ${kind} with ${name} makes the list unreadable`, async () => {
+      const fakeGh = discoveryFake(reviews, comments, view);
+      const r = await run2864(fakeGh);
+      assert.match(String(r.error?.message), /gate_files_no_override[\s\S]*could not be listed/);
+      assert.match(r.warned, /missing a field the verdict needs/);
+      assert.equal(merges(fakeGh), 0);
+    });
+  }
+}
+
+test('t/2864: a pending draft review and a comment never edited do not make the list unreadable', async () => {
+  const draft = { id: 90, user: { login: 'someone' }, state: 'PENDING', body: '' };
+  const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) }), draft], [goodComment({ body: 'note', updated_at: undefined })]);
+  const r = await run2864(fakeGh);
+  assert.equal(r.error, null);
+  assert.match(r.line, /review=77 /);
+});
+
+test('t/2864: a later approval by the same role at another head leaves no usable approval', async () => {
+  const pick = await picker();
+  assert.equal(pick({ reviews: [tlReview({ submitted_at: at(1) }), tlReview({ id: 99, commit_id: '0ldhead00', submitted_at: at(5) })], headSha: 'cafebabe' }).review, null);
+});
+
+test('t/2864: a person approving at the head does not revive the reviewer App approval from an older head', async () => {
+  const pick = await picker();
+  const person = tlReview({ id: 99, user: { login: 'jpsnover' }, author_association: 'OWNER', submitted_at: at(2) });
+  assert.equal(pick({ reviews: [tlReview({ commit_id: '0ldhead00', submitted_at: at(1) }), person], headSha: 'cafebabe' }).review, null);
+});
+
+// The other side of the unknown-association refusal: GitHub's non-blocking values stay readable, and do not block.
+for (const association of ['CONTRIBUTOR', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR', 'MANNEQUIN', 'NONE']) {
+  test(`t/2864: T0, a change request from a ${association} account is read and does not block`, async () => {
+    const outsider = qualityBlock({ user: { login: 'someone' }, author_association: association, body: 'no' });
+    const fakeGh = discoveryFake([tlReview({ submitted_at: at(1) }), outsider], [], T0_VIEW);
+    const r = await run2864(fakeGh);
+    assert.equal(r.error, null);
+    assert.match(r.line, /review=77 /);
+  });
+}
