@@ -5,7 +5,7 @@ import type { DebateEngineInternals } from './internals.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { type ExtendedAIAdapter } from '../aiAdapter.js';
-import { type TaxonomyRef, POVER_INFO, POV_KEYS, type PovKey, type TurnValidation, type SpeakerId } from '../types.js';
+import { type TaxonomyRef, POVER_INFO, POV_KEYS, type PovKey, type TurnValidation, type SpeakerId, type TaxonomySuggestion } from '../types.js';
 import { type TaxonomyContext, formatTaxonomyContext, computeInjectionManifest } from '../taxonomyContext.js';
 import { resolveRepoRoot, resolveDataRoot, loadSituationStatements } from '../taxonomyLoader.js';
 import { scoreNodeRelevance, scoreNodesLexical, scoreNodesViaAN, selectRelevantNodes, selectRelevantSituationNodes, buildRelevanceQuery, computePolicymakerRelevanceBoost, excludeWellTestedModeOptions, summarizeTestingSelection, type RelevanceOptions, type ANClaimEmbedding, type ScoredPovNode, filterByTopicConstraints } from '../taxonomyRelevance.js';
@@ -101,7 +101,7 @@ function hasNodeSuggestionDuplicate(engine: DebateEngineInternals, hint: TurnVal
   return engine.session.taxonomy_suggestions!.some(s => s.source === 'turn-validator' && s.node_id === hint.node_id && s.suggestion_type === type);
 }
 
-function makeNodeSuggestion(engine: DebateEngineInternals, hint: TurnValidation['clarifies_taxonomy'][number], type: string, entryId: string) {
+function makeNodeSuggestion(engine: DebateEngineInternals, hint: TurnValidation['clarifies_taxonomy'][number], type: TaxonomySuggestion['suggestion_type'], entryId: string): TaxonomySuggestion {
   const meta = findNodeMeta(engine, hint.node_id!);
   return {
     node_id: hint.node_id!, node_label: meta?.label ?? hint.node_id!, node_pov: meta?.pov ?? 'unknown',
@@ -113,7 +113,7 @@ function makeNodeSuggestion(engine: DebateEngineInternals, hint: TurnValidation[
   };
 }
 
-function appendNodeSuggestion(engine: DebateEngineInternals, hint: TurnValidation['clarifies_taxonomy'][number], type: string, entryId: string): void {
+function appendNodeSuggestion(engine: DebateEngineInternals, hint: TurnValidation['clarifies_taxonomy'][number], type: TaxonomySuggestion['suggestion_type'], entryId: string): void {
   if (!hint.node_id) return;
   const existing = engine.session.taxonomy_suggestions!;
   if (hasNodeSuggestionDuplicate(engine, hint, type)) return;

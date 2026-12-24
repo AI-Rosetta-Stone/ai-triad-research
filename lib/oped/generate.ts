@@ -1057,7 +1057,7 @@ async function* runVoiceQueue(context: VoiceQueueContext): AsyncGenerator<OpEdPr
     for (const pov of request.povs) {
       await runQueuedVoice(pov, context, members, enqueue);
       remaining--;
-      const resolve: (() => void) | null = wakeResolve;
+      const resolve = wakeResolve as (() => void) | null;
       wakeResolve = null;
       resolve?.();
     }

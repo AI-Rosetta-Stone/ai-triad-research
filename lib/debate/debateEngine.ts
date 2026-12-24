@@ -713,11 +713,7 @@ constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxono
     }
   }
 
-  private buildPovCategoryMaps(): {
-    beliefs: Map<string, PovNode>;
-    desires: Map<string, PovNode>;
-    intentions: Map<string, PovNode>;
-  } {
+  private buildPovCategoryMaps(): { beliefs: Map<string, PovNode>; desires: Map<string, PovNode>; intentions: Map<string, PovNode> } {
     const beliefs = new Map<string, PovNode>();
     const desires = new Map<string, PovNode>();
     const intentions = new Map<string, PovNode>();
@@ -748,10 +744,7 @@ constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxono
     return concessions;
   }
 
-  private buildCoreReflectionProposals(
-    an: NonNullable<DebateSession['argument_network']>,
-    maps: ReturnType<DebateEngine['buildPovCategoryMaps']>,
-  ): ReflectionProposal[] {
+  private buildCoreReflectionProposals(an: NonNullable<DebateSession['argument_network']>, maps: ReturnType<DebateEngine['buildPovCategoryMaps']>): ReflectionProposal[] {
     const { beliefs, desires, intentions } = maps;
     const initialConfidences = new Map<string, number>();
     for (const [id, belief] of beliefs) initialConfidences.set(id, belief.confidence ?? 0.5);
@@ -775,10 +768,7 @@ constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxono
     ];
   }
 
-  private currentCruxWeightValues(
-    adjustments: ReturnType<typeof computeWeightAdjustments>,
-    maps: ReturnType<DebateEngine['buildPovCategoryMaps']>,
-  ): Map<string, number> {
+  private currentCruxWeightValues(adjustments: ReturnType<typeof computeWeightAdjustments>, maps: ReturnType<DebateEngine['buildPovCategoryMaps']>): Map<string, number> {
     const currentValues = new Map<string, number>();
     for (const adjustment of adjustments) {
       const belief = maps.beliefs.get(adjustment.node_id);
@@ -1030,10 +1020,8 @@ constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxono
   private resolveTalmudicSessionMetadata(): DebateSession['talmudic_references'] {
     if (!this._talmudicCorpus) return { enabled: false };
     return {
-      enabled: true,
-      corpus_name: this._talmudicCorpus.name,
-      corpus_path: path.resolve(this.config.talmudicReferences!.corpusPath),
-      corpus_version: String(this._talmudicCorpus.version),
+      enabled: true, corpus_name: this._talmudicCorpus.name,
+      corpus_path: path.resolve(this.config.talmudicReferences!.corpusPath), corpus_version: String(this._talmudicCorpus.version),
     };
   }
 
@@ -1075,15 +1063,9 @@ constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxono
       ...this._computeModelFingerprint(),
       failover_tracking: 'tracked' as const,
       stage_models: {
-        brief: resolveStageModel(this._internal, 'brief'),
-        plan: resolveStageModel(this._internal, 'plan'),
-        draft: resolveStageModel(this._internal, 'draft'),
-        cite: resolveStageModel(this._internal, 'cite'),
-        evaluator: resolveStageModel(this._internal, 'evaluator'),
-        scope: resolveStageModel(this._internal, 'scope'),
-        summary: resolveStageModel(this._internal, 'summary'),
-        moderator: resolveStageModel(this._internal, 'moderator'),
-        crux: resolveStageModel(this._internal, 'crux'),
+        brief: resolveStageModel(this._internal, 'brief'), plan: resolveStageModel(this._internal, 'plan'), draft: resolveStageModel(this._internal, 'draft'),
+        cite: resolveStageModel(this._internal, 'cite'), evaluator: resolveStageModel(this._internal, 'evaluator'), scope: resolveStageModel(this._internal, 'scope'),
+        summary: resolveStageModel(this._internal, 'summary'), moderator: resolveStageModel(this._internal, 'moderator'), crux: resolveStageModel(this._internal, 'crux'),
       },
       model_tier: this.config.modelTier,
       protocol_id: this.config.protocolId ?? 'structured',
@@ -1091,12 +1073,7 @@ constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxono
         enabled: true,
         entries: {},
         overview: {
-          total_ai_calls: 0,
-          total_response_time_ms: 0,
-          claims_accepted: 0,
-          claims_rejected: 0,
-          move_type_counts: {},
-          disagreement_type_counts: {},
+          total_ai_calls: 0, total_response_time_ms: 0, claims_accepted: 0, claims_rejected: 0, move_type_counts: {}, disagreement_type_counts: {},
         },
       },
       argument_network: { nodes: [], edges: [] },
@@ -1220,13 +1197,7 @@ constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxono
     }
   }
 
-  private recordModelFailover(
-    speaker: string,
-    primaryModel: string,
-    chain: string[],
-    index: number,
-    failureReason: string,
-  ): void {
+  private recordModelFailover(speaker: string, primaryModel: string, chain: string[], index: number, failureReason: string): void {
     const model = chain[index];
     this.config.speakerModels ??= {};
     this.config.speakerModels[speaker] = model;
