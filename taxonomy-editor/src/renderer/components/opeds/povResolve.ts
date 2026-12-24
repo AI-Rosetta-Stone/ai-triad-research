@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { POV_META, type PovMeta, type PovMetaKey } from '@lib/electron-shared/povMeta';
-import { type CampKey, povToCamp } from '../shared/CampGlyph';
+import { type CampKey } from '../shared/CampGlyph';
 
 // Persisted op-ed voices carry the SHORT camp code in `OpEdMember.pov` — the create
 // flow writes `'acc'`/`'saf'`/`'skp'`, not the full PovKey (`'accelerationist'`…) that
@@ -43,5 +43,7 @@ export function resolvePovMeta(pov: string): PovMeta {
 /** Short camp key (for the glyph) from a persisted pov value, or undefined if unknown. */
 export function resolveCampKey(pov: string): CampKey | undefined {
   const key = resolvePovMetaKey(pov);
-  return key ? povToCamp(key) : undefined;
+  // `situations` is not a camp, so it gets no glyph or tag.
+  if (!key || key === 'situations') return undefined;
+  return Object.keys(CAMP_TO_POV).find(code => CAMP_TO_POV[code] === key) as CampKey | undefined;
 }

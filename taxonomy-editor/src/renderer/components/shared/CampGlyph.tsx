@@ -63,17 +63,6 @@ export function CampGlyph({ camp, size = 16, className }: CampGlyphProps) {
   );
 }
 
-const POV_TO_CAMP: Record<string, CampKey> = {
-  accelerationist: 'acc',
-  safetyist: 'saf',
-  skeptic: 'skp',
-};
-
-/** @deprecated [topic-wrapper] AI camps only; components use `useSpeakerCamp` (t/2757). Goes when the chat and workspace sites have moved. */
-export function povToCamp(pov: string): CampKey | undefined {
-  return POV_TO_CAMP[pov];
-}
-
 /** A speaker's camp prefix in the topic on screen (what `data-camp` and `CampGlyph` take), or undefined when the speaker is no camp of it. */
 export function useSpeakerCamp(): (speaker: string) => string | undefined {
   const topic = useTopic();

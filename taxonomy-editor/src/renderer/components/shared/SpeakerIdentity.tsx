@@ -15,14 +15,14 @@
  * ONLY inside the `DebateExchangeRich` segmentation regex, with no canonical map
  * anywhere. Everything else composes existing foundations rather than
  * re-authoring them — labels and colors come from `POVER_INFO` (the soul docs),
- * camps from `povToCamp` + `CampGlyph`, and the POV key type from
+ * camps from the topic on screen (`useSpeakerCamp` + `CampGlyph`), and the POV key type from
  * `@lib/debate/types`.
  */
 
 import { debateRoleLabel } from '@lib/debate/debateRoleLabel';
 import { POVER_INFO } from '../../types/debate';
 import type { SpeakerId } from '../../types/debate';
-import { CampGlyph, povToCamp, useSpeakerCamp } from './CampGlyph';
+import { CampGlyph, useSpeakerCamp } from './CampGlyph';
 import './SpeakerIdentity.css';
 
 /** Every speaker the UI can render, including the non-POV participants. */
@@ -37,7 +37,7 @@ export interface ResolvedSpeaker {
   label: string;
   /** Accent color, or undefined for participants that carry no camp color. */
   color?: string;
-  /** Camp key for glyph rendering; undefined for non-POV participants. */
+  /** Camp prefix for glyph rendering, set by `SpeakerIdentity` from the topic on screen; undefined for a speaker that is no camp of it. */
   camp?: string;
 }
 
@@ -83,7 +83,7 @@ export function resolveSpeaker(nameOrId: string): ResolvedSpeaker {
 
   const info = POVER_INFO[id as Exclude<SpeakerId, 'user'>];
   if (info) {
-    return { id, label: info.label, color: info.color, camp: povToCamp(id) };
+    return { id, label: info.label, color: info.color };
   }
 
   return { id, label: nameOrId.charAt(0).toUpperCase() + nameOrId.slice(1) };

@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '@lib/topic/browser';
 import { renderWithTopic } from '../../topic/testing';
-import { CampGlyph, povToCamp, useSpeakerCamp } from './CampGlyph';
+import { CampGlyph, useSpeakerCamp } from './CampGlyph';
 import type { CampKey } from './CampGlyph';
 
 describe('CampGlyph', () => {
@@ -84,15 +84,3 @@ describe('useSpeakerCamp (t/2757)', () => {
   });
 });
 
-describe('povToCamp', () => {
-  it('maps full POV names to camp keys', () => {
-    expect(povToCamp('accelerationist')).toBe('acc');
-    expect(povToCamp('safetyist')).toBe('saf');
-    expect(povToCamp('skeptic')).toBe('skp');
-  });
-
-  it('returns undefined for unknown POV names', () => {
-    expect(povToCamp('unknown')).toBeUndefined();
-    expect(povToCamp('')).toBeUndefined();
-  });
-});
