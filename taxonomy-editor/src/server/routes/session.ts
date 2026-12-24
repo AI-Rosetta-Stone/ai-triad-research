@@ -313,7 +313,7 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
   });
 
   // t/2467: engagement tree (view.dwell roll-up — tool→camp→category→node).
-  // Aggregate + daily open to any authenticated caller.
+  // Aggregate + daily open to a signed-in caller who passes their own user=<id>.
   // t/2559 (spec §7) — three admin-only extensions over the same single pass:
   //   ?session=<id>              → aggregate/daily recomputed for one session (§7.1)
   //   sessions[] (admin)         → per-session rollup for the session picker (§7.2)
@@ -342,6 +342,8 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
     const currentUserId = getStorageUserId();
     const admin = engagementAccess(currentUserId, user, session, subject);
     if (admin === null) { forbid(res); return; }
+    // t/3094: `?topic=` is not what the request's topic gate checked, so only an admin may name one (D-211: a non-reader must not get a gated topic's figures).
+    if (exclusion.topic !== undefined && !admin) { forbid(res); return; }
     if (subject !== undefined) { await serveSubjectBreakdown(res, from, to, subject, groupBy, user, exclusion); return; }
     await serveEngagementTree(res, from, to, user, session, currentUserId, admin, exclusion, engagementCampSet(await ctx.topic.current()));
   });
