@@ -15,19 +15,19 @@ const review = (id, state, at) => ({ id, state, submitted_at: at, commit_id: HEA
 const R8647 = [review(6500974166, 'APPROVED', '2026-12-24T20:50:09Z'), review(6501283352, 'CHANGES_REQUESTED', '2026-12-24T21:36:34Z')];
 const NOW = Date.parse('2026-12-24T22:10:00Z');
 
-function github({ merged = [], open = [], reviews = R8647, mergedAt = '2026-12-24T21:42:00Z', fail = '' } = {}) {
-  const node = (n) => ({ number: n.number, isInMergeQueue: n.queued ?? false, autoMergeRequest: null, reviews: { totalCount: 1 } });
+function github({ merged = [], open = [], reviews = R8647, comments = [], mergedAt = '2026-12-24T21:42:00Z', fail = '' } = {}) {
+  const node = (n) => ({ number: n.number, isInMergeQueue: n.queued ?? false, autoMergeRequest: null, reviews: { nodes: reviews } });
   return (args) => {
     const line = args.join(' ');
     if (fail && line.includes(fail)) throw new Error('HTTP 502');
     if (args[1] === 'graphql') return JSON.stringify([{ data: { search: { nodes: (line.includes('is:merged') ? merged : open).map(node) } } }]);
     if (line.includes('/reviews')) return JSON.stringify([reviews]);
-    if (line.includes('/comments')) return JSON.stringify([[]]);
+    if (line.includes('/comments')) return JSON.stringify([comments]);
     return JSON.stringify({ number: 8647, merged_at: mergedAt, merge_commit_sha: MERGE, head: { sha: HEAD, ref: 'train/powershell-20261224n' }, user: { login: 'x' }, title: 't', body: 'b', labels: [] });
   };
 }
 const find = (opts, nowMs = NOW) => findLateRequests({ repo: 'o/r', ghRead: github(opts), nowMs });
-const plan = (found, ledger = { keys: {} }) => planLateRequestPings(found, { ledger, ownerOfPr: () => 'OWNER', techLead: 'TL', keyOf });
+const plan = (found, ledger = { keys: {} }, owner = 'OWNER') => planLateRequestPings(found, { ledger, ownerOfPr: () => owner, techLead: 'TL', sender: 'ME', keyOf });
 
 test('#8647: merged with Quality outstanding pings the owner and the Tech Lead, naming the merge commit', () => {
   const r = find({ merged: [{ number: 8647 }] });
@@ -61,16 +61,61 @@ test('a failed read is reported as not done, never as clean', () => {
   }
 });
 
+// A request made only as a reviewer comment, on the queue and after the merge.
+const COMMENT = () => ({ body: 'Changes requested (Quality): x', created_at: '2026-12-24T21:36:34Z', updated_at: '2026-12-24T21:36:34Z', user: { login: REVIEWER_APP_REST_LOGIN } });
+
+test('a request made only as a comment: found while queued, out of scope once merged', () => {
+  const opts = { reviews: [], comments: [COMMENT()] };
+  assert.equal(find({ ...opts, open: [{ number: 8647, queued: true }] }).found[0].kind, 'queued');
+  assert.equal(find({ ...opts, merged: [{ number: 8647 }] }).found.length, 0);
+});
+
+test('a request dismissed before the merge is not outstanding', () => {
+  assert.equal(find({ reviews: [R8647[0], { ...R8647[1], state: 'DISMISSED' }], merged: [{ number: 8647 }] }).found.length, 0);
+});
+
+test('the queued ping does not suppress the merged one for the same head', () => {
+  const queued = plan(find({ open: [{ number: 8647, queued: true }] }).found);
+  const ledger = { keys: Object.fromEntries(queued.map((p) => [p.key, { at: 'x' }])) };
+  assert.equal(plan(find({ merged: [{ number: 8647 }] }).found, ledger).length, 2);
+});
+
+test('an owner the doctor sends as is never recorded as told: the Tech Lead is asked to forward', () => {
+  const pings = plan(find({ merged: [{ number: 8647 }] }).found, undefined, 'ME');
+  assert.deepEqual(pings.map((p) => p.to), ['TL']);
+  assert.match(pings[0].need, /please forward/);
+});
+
+test('the doctor run: an alert held by the send cap is an error and is sent on a later day', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'late-'));
+  try {
+    const gh = github({ merged: [{ number: 8647 }] });
+    const capped = await sweep(dir, gh, undefined, ['--max-actions-per-day=1']);
+    assert.equal(capped.code, 1);
+    assert.ok(capped.logs.some((l) => l.includes('NOT sent because of the send cap')), capped.logs.join('\n'));
+    assert.ok(capped.logs.some((l) => l.includes('pending=late-requests(1 unsent)')));
+    assert.equal((await sweep(dir, gh)).sent.filter((a) => a.body.includes('MERGED')).length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // The doctor's own run, with the real check: the pings go out, a failed send is retried next run, a failed read is an error.
-async function sweep(dir, gh, send) {
-  const { o } = parseArgs(['--send-pings', `--ledger=${path.join(dir, 'ledger.json')}`, `--log=${path.join(dir, 'log.txt')}`, '--init-ledger']);
+async function sweep(dir, gh, send, extra = []) {
+  const { o } = parseArgs(['--send-pings', ...extra, `--ledger=${path.join(dir, 'ledger.json')}`, `--log=${path.join(dir, 'log.txt')}`, '--init-ledger']);
   const sent = [];
   const logs = [];
   const code = await run(o, {
     now: () => NOW, out: (l) => logs.push(l), budget: async () => {}, monitors: [], ghApp: Object.assign(() => '[]', { usesApp: true }), ghUser: () => '[]', ghRead: gh,
     writer: { write: () => assert.fail('the check must not write to GitHub') }, ownerOf: async () => ({ to: 'OWNER', why: 't' }), infraOf: () => false,
     facts: async () => ({ results: [], calls: { total: 0, list: 0, perPr: {} } }),
-    appRun: async (app, cmd, a) => { if (app !== 'chat') return {}; if (send === 'fails') throw new Error('daemon down'); sent.push(a); return { ping: 'p/1#1' }; },
+    appRun: async (app, cmd, a) => {
+      if (app !== 'chat') return {};
+      if (send === 'fails') throw new Error('daemon down');
+      sent.push(a);
+      if (send === 'no-ref') return { delivery: { accepted: true } };
+      return { ping: 'p/1#1', delivery: { accepted: send !== 'rejected' } };
+    },
   });
   return { code, sent, logs };
 }
@@ -79,7 +124,7 @@ test('the doctor run: a failed send is retried on the next run, then not repeate
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'late-'));
   try {
     const gh = github({ merged: [{ number: 8647 }] });
-    assert.equal((await sweep(dir, gh, 'fails')).code, 1);
+    for (const bad of ['fails', 'rejected', 'no-ref']) assert.equal((await sweep(dir, gh, bad)).code, 1, bad);
     const second = await sweep(dir, gh);
     assert.equal(second.sent.length, 2);
     assert.match(second.sent[0].body, /#8647 .*MERGED as abd4c3fed/);
@@ -87,6 +132,9 @@ test('the doctor run: a failed send is retried on the next run, then not repeate
     const unread = await sweep(dir, github({ fail: 'graphql' }));
     assert.equal(unread.code, 1);
     assert.ok(unread.logs.some((l) => l.includes('was NOT done in full')));
+    assert.ok(unread.logs.some((l) => l.includes('check incomplete')));
+    assert.ok(second.logs.some((l) => l === 'late requests found (t/3285): 1'));
+    assert.ok(!second.logs.some((l) => l.includes('pending=')));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

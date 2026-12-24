@@ -9,9 +9,12 @@
 //   node operations/devops/dequeue-on-changes-request.mjs <owner>/<repo> --all          (the scheduled backstop: every armed or queued PR)
 //
 // Exit 0: nothing to do, or every PR with an outstanding request is out. Exit 1: one could not be read or removed, or had already
-// merged. A race remains and is accepted (TL ruling #5): a request in the last seconds before the merge loses, and is reported.
+// merged. With --all, `swept=true` goes to GITHUB_OUTPUT when the PR list was read and the token was not refused: enqueue-sweep's
+// enqueue steps need only that (TL t/3285#15). A PR skipped here is still held by the required `merge-approval` check on its head.
+// A race remains and is accepted (TL ruling #5): a request in the last seconds before the merge loses, and is reported.
 
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { disarmPR } from './disarm-pr.mjs';
 import { outstandingRequests } from './merge-approval-verdict.mjs';
@@ -19,6 +22,7 @@ import { REVIEWER_APP_REST_LOGIN } from './gate-file-change.mjs';
 import { canonicalRole, REQUIRES_ROLES, REQUIRES_LEFT_TO_OTHER_GATES } from './role-review-verdicts.mjs';
 
 const SHA_RE = /^[0-9a-f]{40}$/;
+const REFUSED_RE = /HTTP 401|Bad credentials|Resource not accessible by integration/i;
 
 // Security t/3285#10: a role is printed only from this closed list. A role name comes out of a review body, so it is never copied.
 const PRINTABLE_ROLES = [...REQUIRES_ROLES, ...REQUIRES_LEFT_TO_OTHER_GATES, 'DevOps Lead'];
@@ -127,27 +131,40 @@ export function targets(repo, { head, all }, ghFn = gh, log = (m) => console.log
   return { numbers: [...new Set([...named, ...armedOrQueued(repo, ghFn)])], problems };
 }
 
-export function run(repo, opts, { gh: ghFn = gh, log = (m) => console.log(m), disarm = disarmPR } = {}) {
+export function run(repo, opts, { gh: rawGh = gh, log = (m) => console.log(m), disarm = disarmPR } = {}) {
+  let refused = false;
+  const ghFn = (args) => {
+    try { return rawGh(args); } catch (err) {
+      if (REFUSED_RE.test(`${err?.stderr ?? ''} ${err?.message ?? ''}`)) refused = true;
+      throw err;
+    }
+  };
   const { numbers, problems } = targets(repo, opts, ghFn, log);
   log(`dequeue-on-changes-request: ${opts.all ? 'armed or queued PRs' : `PRs for head ${opts.head}, plus armed or queued`}: ${numbers.length ? numbers.map((n) => `#${n}`).join(', ') : 'none'}`);
   for (const p of problems) log(`::error::dequeue-on-changes-request: ${p}`);
   const results = numbers.map((n) => handlePR(repo, n, { gh: ghFn, log, disarm }));
   for (const r of results) log(`${r.outcome === 'failed' || r.outcome === 'too-late' ? '::error::' : ''}dequeue-on-changes-request: #${r.number}: ${r.outcome}: ${r.detail}`);
-  return { ok: !problems.length && !results.some((r) => r.outcome === 'failed' || r.outcome === 'too-late'), results };
+  if (refused) log('::error::dequeue-on-changes-request: the token was refused, so this run enqueues nothing');
+  return { ok: !refused && !problems.length && !results.some((r) => r.outcome === 'failed' || r.outcome === 'too-late'), refused, results };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const [repo, ...flags] = process.argv.slice(2);
+/** The CLI. Returns the exit code. */
+export function main(argv, { gh: ghFn = gh, env = process.env, log = (m) => console.log(m), error = (m) => console.error(m) } = {}) {
+  const [repo, ...flags] = argv;
   const head = flags.find((f) => f.startsWith('--head='))?.slice(7);
   const all = flags.includes('--all');
   if (!/^[^/\s]+\/[^/\s]+$/.test(repo ?? '') || all === Boolean(head)) {
-    console.error('Usage: node operations/devops/dequeue-on-changes-request.mjs <owner>/<repo> (--head=<sha> | --all)');
-    process.exit(2);
+    error('Usage: node operations/devops/dequeue-on-changes-request.mjs <owner>/<repo> (--head=<sha> | --all)');
+    return 2;
   }
   try {
-    process.exit(run(repo, { head, all }).ok ? 0 : 1);
+    const r = run(repo, { head, all }, { gh: ghFn, log });
+    if (all && !r.refused && env.GITHUB_OUTPUT) fs.appendFileSync(env.GITHUB_OUTPUT, 'swept=true\n');
+    return r.ok ? 0 : 1;
   } catch (err) {
-    console.error(`::error::dequeue-on-changes-request: ${errText(err)}. Nothing was judged; run disarm-pr.mjs by hand for any PR with a change request.`);
-    process.exit(1);
+    error(`::error::dequeue-on-changes-request: ${errText(err)}. Nothing was judged; run disarm-pr.mjs by hand for any PR with a change request.`);
+    return 1;
   }
 }
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main(process.argv.slice(2)));

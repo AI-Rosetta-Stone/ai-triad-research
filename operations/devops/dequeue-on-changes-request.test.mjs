@@ -2,9 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run, targets, printableRoles } from './dequeue-on-changes-request.mjs';
+import { run, targets, printableRoles, main } from './dequeue-on-changes-request.mjs';
 import { REVIEWER_APP_REST_LOGIN } from './gate-file-change.mjs';
 
 const HEAD = 'a'.repeat(40);
@@ -159,6 +160,50 @@ test('printableRoles: known roles and aliases by their listed name, everything e
   assert.equal(printableRoles(['@u', '(unparseable)', undefined]), 'a reviewer');
 });
 
+// TL t/3285#15: what enqueue-sweep's enqueue steps read is `swept=true`.
+function sweepAll(gh) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dequeue-'));
+  const out = path.join(dir, 'output');
+  fs.writeFileSync(out, '');
+  const lines = [];
+  try {
+    const code = main([REPO, '--all'], { gh, env: { GITHUB_OUTPUT: out }, log: (l) => lines.push(l), error: (l) => lines.push(l) });
+    return { code, swept: fs.readFileSync(out, 'utf8').includes('swept=true'), lines };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('one PR that cannot be read is skipped and named: the other is still handled, the job is red, the enqueues run', () => {
+  const g = github();
+  const gh = (args) => {
+    const line = args.join(' ');
+    if (line.includes('pullRequests(states:OPEN')) return JSON.stringify([{ data: { repository: { pullRequests: { nodes: [{ number: 9, isInMergeQueue: true }, { number: 7, isInMergeQueue: true }] } } } }]);
+    if (line.includes('pulls/9')) throw new Error('HTTP 502');
+    return g.gh(args);
+  };
+  const r = sweepAll(gh);
+  assert.deepEqual([r.code, r.swept, g.s.queued], [1, true, false]);
+  assert.ok(r.lines.some((l) => l.startsWith('::error::') && l.includes('#9: failed')));
+});
+
+for (const [name, when] of [['an unreadable PR list', 'pullRequests(states:OPEN'], ['a token refused at the removal', 'dequeuePullRequest('], ['a token refused at a read', 'pulls/7/reviews']]) {
+  test(`${name} stops the enqueues`, () => {
+    const g = github();
+    const gh = (args) => {
+      if (args.join(' ').includes(when)) throw Object.assign(new Error('Command failed'), { stderr: 'gh: Resource not accessible by integration (HTTP 403)' });
+      return g.gh(args);
+    };
+    const r = sweepAll(gh);
+    assert.deepEqual([r.code, r.swept], [1, false]);
+  });
+}
+
+test('a clean sweep is swept', () => {
+  const r = sweepAll(github().gh);
+  assert.deepEqual([r.code, r.swept], [0, true]);
+});
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const yml = (name) => fs.readFileSync(path.join(HERE, '..', '..', '.github', 'workflows', name), 'utf8').replace(/\r\n/g, '\n');
 
@@ -187,14 +232,14 @@ test('the sparse checkout holds every module the script imports', () => {
 });
 
 // The steps' own `if:` expressions, evaluated: a failed backstop must stop every enqueue step, whatever `always()` says.
-function stepRuns(expr, { dequeue, dryRun }) {
+function stepRuns(expr, { swept, dryRun }) {
   const js = expr.replace('always()', 'true').replaceAll('inputs.dry_run', String(dryRun)).replaceAll('steps.cfg.outputs.configured', "'true'")
-    .replaceAll('steps.app.outcome', "'success'").replaceAll('steps.dequeue.outcome', JSON.stringify(dequeue));
+    .replaceAll('steps.app.outcome', "'success'").replaceAll('steps.dequeue.outputs.swept', JSON.stringify(swept));
   assert.doesNotMatch(js, /steps\.|inputs\./, `unknown term in ${expr}`);
   return Function(`return (${js});`)();
 }
 
-test('a failed backstop stops every enqueue step; a good one or a dry run does not', () => {
+test('every enqueue step needs the backstop to have swept (a dry run excepted)', () => {
   const job = yml('enqueue-sweep.yml').split(/^ {6}- name: /m);
   const from = job.findIndex((s) => s.startsWith('Dequeue PRs with an outstanding change request'));
   assert.ok(from > 0);
@@ -205,9 +250,9 @@ test('a failed backstop stops every enqueue step; a good one or a dry run does n
   assert.equal(enqueuers.length, 4, 'Dependabot, T1, T0 and the re-arm; a new step here needs the same condition');
   for (const step of enqueuers) {
     const expr = step.match(/^ {8}if: (.*)$/m)[1];
-    assert.equal(stepRuns(expr, { dequeue: 'failure', dryRun: false }), false, step.split('\n')[0]);
-    assert.equal(stepRuns(expr, { dequeue: 'success', dryRun: false }), true, step.split('\n')[0]);
-    assert.equal(stepRuns(expr, { dequeue: 'skipped', dryRun: true }), true, step.split('\n')[0]);
+    assert.equal(stepRuns(expr, { swept: '', dryRun: false }), false, step.split('\n')[0]);
+    assert.equal(stepRuns(expr, { swept: 'true', dryRun: false }), true, step.split('\n')[0]);
+    assert.equal(stepRuns(expr, { swept: '', dryRun: true }), true, step.split('\n')[0]);
   }
   const before = job.slice(0, from).join('');
   assert.doesNotMatch(before, /-sweep\.mjs "\$\{\{/, 'nothing enqueues before the backstop');

@@ -364,18 +364,22 @@ export async function run(o, deps = {}) {
   // ---- t/3285: a change request that lost the race with the merge queue: pings the PR's owner and the Tech Lead, once per PR head ----
   const late = (deps.lateRequests ?? findLateRequests)({ repo: o.repo, ghRead, nowMs });
   if (late.failed.length) { errors += 1; append(`WARN: the late change-request check (t/3285) was NOT done in full, so it is not clean: ${late.failed.join('; ').slice(0, 300)}`); }
+  append(`late requests found (t/3285): ${late.found.length}`);
   if (late.found.length) {
     const owners = new Map();
     for (const f of late.found) {
       const item = items.find((i) => i.number === f.number);
       const owner = item?.owner ?? await ownerOf({ number: f.number, meta: { title: f.title, headRef: f.headRef, authorLogin: f.authorLogin }, facts: { body: f.body, labels: f.labels } });
       owners.set(f.number, owner?.to ?? COLLABORATORS['DevOps Lead']);
+      if (owners.get(f.number) === SENDER) append(`#${f.number}: its owner is the sender of this doctor; the late-request alert goes to the Tech Lead only (t/3285)`);
     }
-    actions.push(...planLateRequestPings(late.found, { ledger, ownerOfPr: (n) => owners.get(n), techLead: COLLABORATORS['Tech Lead'], keyOf }));
+    // First in line for the send caps: the merge has happened or is about to.
+    actions.unshift(...planLateRequestPings(late.found, { ledger, ownerOfPr: (n) => owners.get(n), techLead: COLLABORATORS['Tech Lead'], sender: SENDER, keyOf }));
   }
   for (const s of skipped) append(`skip #${s.pr}: ${s.reason}`);
   for (const n of notes) append(`WARN: #${n.pr} ${n.note}`);
   const valveMarks = [];
+  let unsentLate = 0;   // t/3285: alerts due and not confirmed delivered
   const { run: toRun, dropped, hit, cause, hits, overCap } = applyValve(actions, ledger, nowMs, { perDay: o.maxPerDay ?? MAX_ACTIONS_PER_DAY });
   if (overCap > 0) append(`valve: ${overCap} red-monitor ping(s) stand over the daily cap of ${o.maxPerDay ?? MAX_ACTIONS_PER_DAY} (hard ceiling cap + ${MONITOR_OVER_CAP}); only red-monitor pings may pass it (t/2143)`);
   const done = [];
@@ -384,8 +388,9 @@ export async function run(o, deps = {}) {
     const tag = `${a.pr == null ? "main" : `#${a.pr}`} ${a.class} ${a.action}`;
     if (a.action === 'ping') {
       const from = clock();
-      const r = await ping(a.to, a.template, a);
-      if (!r.ok) errors += 1; else if (r.sent) { done.push({ ...a, days: utcDays(from, clock()) }); append(`pinged ${a.to} (${a.template}): ${tag}`); }
+      // A late-request alert is recorded only when chat confirms delivery; unconfirmed, the next run sends it again.
+      const r = a.late && !o.dryRun && o.sendPings ? await sendTo(a.to, a.template, a).then((ok) => ({ ok, sent: ok })) : await ping(a.to, a.template, a);
+      if (!r.ok) { errors += 1; if (a.late) unsentLate += 1; } else if (r.sent) { done.push({ ...a, days: utcDays(from, clock()) }); if (!a.late) append(`pinged ${a.to} (${a.template}): ${tag}`); }
       continue;
     }
     if (a.mode !== 'act') { append(`WOULD ${a.action} ${tag} (${a.reason}) [would act: ${o.dryRun ? 'dry-run' : `${a.action} is not in --act-classes`}] token=${tokens[a.action]}`); continue; }
@@ -400,6 +405,8 @@ export async function run(o, deps = {}) {
     try { writer.write({ kind: 'comment', pr: a.pr, body }); } catch (e) { append(`WARN: the comment for ${tag} failed (${String(e.message).split('\n')[0].slice(0, 160)}); the action itself was taken.`); }
   }
   for (const d of dropped) append(`valve: dropped ${d.action} ${d.pr == null ? "main" : `#${d.pr}`} ${d.class}`);
+  const held = dropped.filter((d) => d.late);
+  if (held.length) { errors += 1; unsentLate += held.length; append(`WARN: ${held.length} late change-request alert(s) (t/3285) NOT sent because of the send cap; they stay pending: ${held.map((d) => `#${d.pr}`).join(' ')}`); }
   if (hit) {
     append(`valve HIT: ${(hits ?? []).length > 1 ? hits.map((h) => `${h.cause}: ${h.hit}`).join('; and ') : hit}`);   // one cause: the text as before; several: each named (t/2145)
     // t/1723 (Security p/131#291): the valve ping goes out ONCE per UTC day per cause ('daily-cap', 'per-run-cap' and, t/2145, 'monitor-ceiling' are three causes), recorded in the ledger only when BOTH sends were confirmed.
@@ -435,7 +442,7 @@ export async function run(o, deps = {}) {
   }
   const classes = {};
   for (const i of items) if (i.ok && i.blocker) classes[i.blocker.class] = (classes[i.blocker.class] ?? 0) + 1;
-  append(summaryLine({ cap: o.maxPerDay ?? MAX_ACTIONS_PER_DAY, nowMs, mode, scanned: items.length, classes, wanted: actions.length, taken: done.length, errors, calls: sweep.calls?.total ?? 0, tokens, valve: hit, ledgerNote: 'ok' }));
+  append(summaryLine({ cap: o.maxPerDay ?? MAX_ACTIONS_PER_DAY, nowMs, mode, scanned: items.length, classes, wanted: actions.length, taken: done.length, errors, calls: sweep.calls?.total ?? 0, tokens, valve: hit, ledgerNote: 'ok' }) + (unsentLate || late.failed.length ? ` pending=late-requests(${unsentLate} unsent${late.failed.length ? ', check incomplete' : ''})` : ''));
   flushLog();
   return errors ? 1 : 0;
 }
