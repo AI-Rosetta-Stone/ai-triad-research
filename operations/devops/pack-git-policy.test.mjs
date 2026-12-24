@@ -71,6 +71,8 @@ function check(pack) {
   if (!git.isDirectory()) return no('git_not_directory');
   if (layout.mustNotBeLink.some((p) => statOf(join(pack, p))?.isSymbolicLink())) return no('link');
   if (layout.forbidden.some((p) => statOf(join(pack, p)))) return no('forbidden_file');
+  const holds = (p) => { const s = statOf(join(pack, p)); return s !== null && (!s.isDirectory() || readdirSync(join(pack, p)).length > 0); };
+  if (layout.mustBeEmptyIfPresent.some(holds)) return no('forbidden_file');
   const tree = walk(pack);
   if (tree.some((e) => layout.mustNotBeLinkAnywhere.includes(e.name) && e.link)) return no('link');
   if (tree.some((e) => layout.forbiddenAnywhere.includes(e.name))) return no('forbidden_file');
@@ -89,7 +91,8 @@ function check(pack) {
   }
   const remotes = new Set(entries.map((e) => ({ ...shape(e.key) })).filter((s) => s.name === 'remote.*.url').map((s) => s.sub));
   for (const { key, value } of entries) {
-    const { name } = shape(key);
+    const { name, sub } = shape(key);
+    if (name.startsWith('remote.*.') && sub.startsWith('-')) return no('key', key);
     if (config.overridden.includes(name)) continue;
     if (!config.allowed.includes(name)) return no('key', key);
     const rule = config.values[name];
@@ -172,3 +175,50 @@ for (const p of PROOFS) {
     if (p.stopped) assert.equal(attempt(true), false, 'with the fixed arguments it does not');
   });
 }
+
+// Security t/3159#4: the two routes the config check cannot see.
+const fixedArgs = (t, pack) => policy.git.args.map((a) => a.replace('{pack}', pack.replaceAll('\\', '/')).replace('{emptyDir}', temp(t, 'empty').replaceAll('\\', '/')));
+
+test('t/3159 real git: a legacy remote file gives a remote the config never lists', (t) => {
+  const pack = temp(t, 'legacy');
+  const env = cleanEnv();
+  execFileSync('git', ['init', '-q', pack], { env });
+  put(pack, '.git/remotes/upstream', 'URL: ../elsewhere\n');
+  const r = spawnSync('git', [...fixedArgs(t, pack), 'ls-remote', '--get-url', 'upstream'], { cwd: pack, env, encoding: 'utf8' });
+  assert.equal(r.stdout.trim(), '../elsewhere');
+  assert.deepEqual(check(pack), { verdict: 'refuse', reason: 'forbidden_file' });
+});
+
+test('t/3159 real git: the fixed arguments stop a machine-wide LFS filter that an attribute from the index selects', (t) => {
+  const attempt = (fixed) => {
+    const pack = temp(t, 'lfs');
+    const env = cleanEnv();
+    const marker = join(pack, 'ran.marker').replaceAll('\\', '/');
+    execFileSync('git', ['init', '-q', pack], { env });
+    const global = join(temp(t, 'global'), 'gitconfig');
+    writeFileSync(global, `[filter "lfs"]\n\tclean = "echo ran > '${marker}'; cat"\n\trequired = true\n`);
+    env.GIT_CONFIG_GLOBAL = global;
+    const git = (args) => execFileSync('git', args, { cwd: pack, env, stdio: 'pipe' });
+    put(pack, '.gitattributes', '* filter=lfs\n');
+    git([...fixedArgs(t, pack), 'add', '.gitattributes']);
+    rmSync(join(pack, '.gitattributes')); // only the index holds the attribute now: a working-folder check does not see it
+    rmSync(marker, { force: true });
+    put(pack, 'f.txt', 'one\n');
+    git([...(fixed ? fixedArgs(t, pack) : []), 'add', 'f.txt']);
+    return existsSync(marker);
+  };
+  assert.equal(attempt(false), true, 'without the protections git runs the filter');
+  assert.equal(attempt(true), false, 'with the fixed arguments it does not');
+});
+
+test('t/3159 real git: the outer repository reads attributes under a nested folder that has its own .git', (t) => {
+  const pack = temp(t, 'nested');
+  const env = cleanEnv();
+  execFileSync('git', ['init', '-q', pack], { env });
+  put(pack, 'sub/f.txt', 'one\n');
+  execFileSync('git', ['add', 'sub/f.txt'], { cwd: pack, env, stdio: 'pipe' });
+  execFileSync('git', ['init', '-q', join(pack, 'sub')], { env });
+  put(pack, 'sub/.gitattributes', '* filter=x\n');
+  const out = execFileSync('git', ['check-attr', 'filter', '--', 'sub/f.txt'], { cwd: pack, env, encoding: 'utf8' });
+  assert.equal(out.trim(), 'sub/f.txt: filter: x');
+});

@@ -608,6 +608,55 @@
       }
     },
     {
+      "id": "remote-name-dash",
+      "name": "a remote whose name starts with -",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n[remote \"-x\"]\n\turl = https://github.com/example/other.git\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "key",
+        "key": "remote.-x.url"
+      }
+    },
+    {
+      "id": "legacy-remotes",
+      "name": "a legacy remote file in .git/remotes",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        ".git/remotes/upstream": "URL: ../elsewhere\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "forbidden_file"
+      }
+    },
+    {
+      "id": "legacy-branches",
+      "name": "a legacy remote file in .git/branches",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        ".git/branches/upstream": "../elsewhere\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "forbidden_file"
+      }
+    },
+    {
+      "id": "attr-nested-repo",
+      "name": "a filter attribute under a folder that has its own .git but is not a listed worktree",
+      "files": {
+        ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example/pack.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+        "sub/.git/HEAD": "ref: refs/heads/main\n",
+        "sub/.gitattributes": "* filter=x\n"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "reason": "attribute"
+      }
+    },
+    {
       "id": "git-missing",
       "name": "a folder with no .git",
       "files": {

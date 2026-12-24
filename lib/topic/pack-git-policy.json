@@ -46,6 +46,7 @@
       "core.hookspath",
       "core.fsmonitor"
     ],
+    "remoteNameRule": "Refuse (reason key) any remote.<name>.* key whose <name> starts with -.",
     "overriddenNote": "Allowed with any value because every platform git call sets its own (see git.args). Every other key is refused, unknown keys included.",
     "values": {
       "remote.*.url": {
@@ -92,10 +93,16 @@
       ".git/commondir",
       ".git/objects/info/alternates"
     ],
+    "mustBeEmptyIfPresent": [
+      ".git/remotes",
+      ".git/branches"
+    ],
+    "mustBeEmptyNote": "git still reads remote addresses from files in these legacy folders, which the config check never sees. Refuse (forbidden_file) if either holds anything, or is not a plain folder. An empty folder is allowed: some git versions create one.",
     "forbiddenAnywhere": [
       ".lfsconfig",
       ".gitmodules"
     ],
+    "walk": "The `Anywhere` rules cover the whole pack except `.git` at its root. Never follow a link; judge the link entry itself. A folder that has its own `.git` is NOT skipped for that reason: the outer git still reads attribute files under it for paths it tracks. A folder may be skipped only when both hold: `git worktree list --porcelain` lists it, and `git ls-files -z -- <folder>` prints nothing. Run both with git.args, and only after the config check has passed.",
     "attributeFilesAnywhere": [
       ".gitattributes"
     ],
@@ -131,7 +138,15 @@
       "-c",
       "protocol.ext.allow=never",
       "-c",
-      "submodule.recurse=false"
+      "submodule.recurse=false",
+      "-c",
+      "filter.lfs.clean=",
+      "-c",
+      "filter.lfs.smudge=",
+      "-c",
+      "filter.lfs.process=",
+      "-c",
+      "filter.lfs.required=false"
     ],
     "clearEnvironment": "Remove every inherited variable whose name starts with GIT_. Remove API keys and other secrets the platform holds (t/3144#17).",
     "readConfigArgs": [
