@@ -10,12 +10,13 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTierInfo, isFreeTier } from '../../hooks/useTierInfo';
 import { firstCampTab } from '../../navigation/campTabs';
 import { useTopic } from '../../topic/TopicProvider';
-import { POVER_INFO } from '../../types/debate';
 import type { SpeakerId } from '../../types/debate';
 import type { ChatMode } from '../../types/chat';
 import { CHAT_MODE_INFO } from '../../types/chat';
 import { CHAT_MODE_TEMPERATURE } from '../../prompts/chat';
-import { AI_POVERS } from '@lib/debate/types';
+import { useTopicSeats } from '../../topic/seats';
+import { seatInfoFor } from '@lib/debate/seatInfo';
+import { getPerspectiveProfile } from '@lib/electron-shared/perspectiveProfiles';
 import type { SeatTag } from '@lib/debate/types/session';
 import { checkTagScope } from '@lib/debate/relevanceSelection';
 import { backendSelectState, type BackendAvailabilityEntry } from '../shared/backendSelectState';
@@ -51,6 +52,7 @@ export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic, i
   const { dialogRef, titleId } = useDialog({ onCancel: onClose });
   const topicContext = useTopic(); // t/2763: the active topic — the default camp comes from it, not a platform union
   const speakerCamp = useSpeakerCamp(); // t/3098: the speaker's camp in the topic on screen
+  const seats = useTopicSeats(); // t/3129: the open topic's seats, not the deprecated AI-three table
   const { createChat } = useChatStore();
   const [mode, setMode] = useState<ChatMode>(initialMode ?? 'brainstorm');
   // t/4774 AC3: the slider follows the selected mode's default until the user moves it — a dirty
@@ -147,8 +149,13 @@ export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic, i
 
         <label className="new-chat-label">Talk to</label>
         <div className="new-chat-povers">
-          {AI_POVERS.map((id, i) => {
-            const info = POVER_INFO[id];
+          {seats.map((seat, i) => {
+            // t/3129: the open topic's seats, not the deprecated AI-three table — a non-AI topic lists
+            // its own camps and never the AI values. Personality comes from the seat's soul doc via
+            // seatInfoFor (empty for a pack camp with no persona doc); the About chip only renders where
+            // a perspective profile exists to back it (t/2757 makes PerspectiveCard topic-aware).
+            const id = seat.key;
+            const personality = seatInfoFor(topicContext)[id]?.personality;
             const camp = speakerCamp(id);
             return (
               <div key={id} className="new-chat-pover-row">
@@ -165,16 +172,16 @@ export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic, i
                 <span
                   className="new-chat-pover-name"
                   // eslint-disable-next-line local/no-inline-style -- dynamic POVer color
-                  style={{ color: info.color }}
+                  style={{ color: seat.color }}
                 >
-                  {info.label}
+                  {seat.label}
                 </span>
-                <span className="new-chat-pover-desc">{info.personality}</span>
+                <span className="new-chat-pover-desc">{personality}</span>
               </label>
               {/* t/1399 (Design p/53#82): the trigger sits beside the option, never inside the radio's label, so the
                   option keeps its name and the chip is its own tab stop that does not select the radio. */}
-              {camp && (
-                <PerspectiveChip camp={id} className="perspective-chip--plain new-chat-pover-about" nameSuffix={`${info.label} perspective`}>
+              {camp && getPerspectiveProfile(id) && (
+                <PerspectiveChip camp={id} className="perspective-chip--plain new-chat-pover-about" nameSuffix={`${seat.label} perspective`}>
                   About
                 </PerspectiveChip>
               )}

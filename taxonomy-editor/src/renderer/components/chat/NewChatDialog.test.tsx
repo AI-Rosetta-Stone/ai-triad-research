@@ -8,7 +8,7 @@
 // itself is stubbed here (own coverage in ModelPicker.test.tsx, t/4770) so these tests exercise
 // only NewChatDialog's own gating closure, same convention as InquiryAskPanel.test.tsx.
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -54,6 +54,11 @@ vi.mock('../../hooks/useChatStore', () => ({
   useChatStore: () => ({ createChat: mockCreateChat, loadChat: vi.fn() }),
 }));
 
+// t/3129: the store's camp keys are switchable (mockStoreCampKeys.value) so a test can render the
+// dialog under a non-AI topic; campKeysOf prefers the store's own keys over the bound topic's.
+const { mockStoreCampKeys } = vi.hoisted(() => ({
+  mockStoreCampKeys: { value: ['accelerationist', 'safetyist', 'skeptic'] as string[] },
+}));
 const { useTaxonomyStoreMock, mockPovNodes } = vi.hoisted(() => {
   const nodes: Record<string, { id: string; pov_tags?: string[] }[]> = {
     accelerationist: [], safetyist: [], skeptic: [],
@@ -63,6 +68,7 @@ const { useTaxonomyStoreMock, mockPovNodes } = vi.hoisted(() => {
     useTaxonomyStoreMock: Object.assign(
       () => ({ aiBackend: 'gemini' as const, geminiModel: 'gemini-flash' }),
       { getState: () => ({
+        campKeys: mockStoreCampKeys.value,
         accelerationist: { nodes: nodes.accelerationist },
         safetyist: { nodes: nodes.safetyist },
         skeptic: { nodes: nodes.skeptic },
@@ -94,14 +100,22 @@ vi.mock('../../hooks/useTierInfo', () => ({
 // t/2763: NewChatDialog reads the active topic (useTopic) for its default camp; the AI topic's first camp is Accelerationist.
 // t/3098: useSpeakerCamp reads topic.campByKey — the mock carries the AI topic's three camps (with prefixes),
 // so the chip wiring behaves as on the real AI topic.
-vi.mock('../../topic/TopicProvider', () => {
-  const camps = [
-    { key: 'accelerationist', label: 'Accelerationist', prefix: 'acc' },
-    { key: 'safetyist', label: 'Safetyist', prefix: 'saf' },
-    { key: 'skeptic', label: 'Skeptic', prefix: 'skp' },
-  ];
-  return { useTopic: () => ({ camps, campByKey: (key: string) => camps.find((c) => c.key === key) }) };
-});
+// t/3129: the camps are switchable (mockTopicCamps.value) so a test can render the dialog under a non-AI topic.
+const { mockTopicCamps } = vi.hoisted(() => ({
+  mockTopicCamps: {
+    value: [
+      { key: 'accelerationist', label: 'Accelerationist', prefix: 'acc' },
+      { key: 'safetyist', label: 'Safetyist', prefix: 'saf' },
+      { key: 'skeptic', label: 'Skeptic', prefix: 'skp' },
+    ] as Array<{ key: string; label: string; prefix: string }>,
+  },
+}));
+vi.mock('../../topic/TopicProvider', () => ({
+  useTopic: () => ({
+    camps: mockTopicCamps.value,
+    campByKey: (key: string) => mockTopicCamps.value.find((c) => c.key === key),
+  }),
+}));
 
 import { NewChatDialog } from './NewChatDialog';
 
@@ -399,5 +413,37 @@ describe('NewChatDialog initialCamp (t/1490)', () => {
     await user.type(screen.getByPlaceholderText('What do you want to explore?'), 'A question');
     await user.click(screen.getByRole('button', { name: 'Start Chat' }));
     expect(mockCreateChat).toHaveBeenCalledWith('brainstorm', 'skeptic', 'A question', undefined, undefined, expect.any(Number));
+  });
+});
+
+describe('NewChatDialog seat list under a non-AI topic (t/3129)', () => {
+  const aiCamps = [
+    { key: 'accelerationist', label: 'Accelerationist', prefix: 'acc' },
+    { key: 'safetyist', label: 'Safetyist', prefix: 'saf' },
+    { key: 'skeptic', label: 'Skeptic', prefix: 'skp' },
+  ];
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRegistry.povs = {};
+    mockStoreCampKeys.value = ['alpha', 'beta'];
+    mockTopicCamps.value = [
+      { key: 'alpha', label: 'Alpha', prefix: 'alp' },
+      { key: 'beta', label: 'Beta', prefix: 'bet' },
+    ];
+  });
+  afterEach(() => {
+    mockStoreCampKeys.value = ['accelerationist', 'safetyist', 'skeptic'];
+    mockTopicCamps.value = aiCamps;
+  });
+
+  it('lists the open topic\'s own seats and never the AI values', () => {
+    render(<NewChatDialog onClose={vi.fn()} />);
+    expect(screen.getByText('Alpha')).toBeTruthy();
+    expect(screen.getByText('Beta')).toBeTruthy();
+    expect(screen.queryByText('Accelerationist')).toBeNull();
+    expect(screen.queryByText('Safetyist')).toBeNull();
+    expect(screen.queryByText('Skeptic')).toBeNull();
+    // The About chip opens a perspective profile, which only the AI camps have (t/2757 makes it topic-aware).
+    expect(screen.queryAllByText('About')).toHaveLength(0);
   });
 });
