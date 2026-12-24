@@ -13,14 +13,14 @@ function Get-SummaryLevelStats {
     [CmdletBinding()]
     [OutputType([hashtable])]
     param(
-        [Parameter(Mandatory)][System.Collections.Generic.List[PSObject]]$SummaryStats
+        [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[PSObject]]$SummaryStats
     )
 
     Set-StrictMode -Version Latest
 
-    $TotalKeyPoints = ($SummaryStats | Measure-Object -Property KeyPoints -Sum).Sum
-    $TotalClaims    = ($SummaryStats | Measure-Object -Property FactualClaims -Sum).Sum
-    $TotalUnmapped  = ($SummaryStats | Measure-Object -Property UnmappedCount -Sum).Sum
+    $TotalKeyPoints = if ($SummaryStats.Count -gt 0) { ($SummaryStats | Measure-Object -Property KeyPoints -Sum).Sum } else { 0 }
+    $TotalClaims    = if ($SummaryStats.Count -gt 0) { ($SummaryStats | Measure-Object -Property FactualClaims -Sum).Sum } else { 0 }
+    $TotalUnmapped  = if ($SummaryStats.Count -gt 0) { ($SummaryStats | Measure-Object -Property UnmappedCount -Sum).Sum } else { 0 }
     if ($SummaryStats.Count -gt 0) {
         $AvgKeyPoints = [math]::Round($TotalKeyPoints / $SummaryStats.Count, 1)
     } else {
