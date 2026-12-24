@@ -51,7 +51,7 @@ const READERS: Record<string, (c: TopicContext) => string> = {
   topicStructureExamples: structure, claimAttributionExamples: extraction, reflectionDescriptionExample: reflection,
 };
 const ALL = [scope, structure, selection, news, reflection];
-const AI_TEXT = /\bAI\b|artificial intelligence|METAPHOR REFRAMING|TARGET AUDIENCE|=== EXAMPLES ===|EXAMPLE [123] \(|EXAMPLE \(correct\)/;
+const AI_TEXT = /\bAI\b|artificial intelligence|METAPHOR REFRAMING|ML engineers|RLHF|compute economics|=== EXAMPLES ===|EXAMPLE [123] \(|EXAMPLE \(correct\)/;
 
 describe('the pack\'s wording slots (t/3102)', () => {
   const engineSlots = WORDING_SLOTS.filter(s => s.promptInput && s.usedBy.some(u => u.startsWith('lib/debate'))).map(s => s.id);
@@ -78,6 +78,28 @@ describe('the AI topic (t/3102#3)', () => {
   });
 });
 
+describe('a news report audience the pack has no text for (t/3107)', () => {
+  const AUDIENCES = ['policymakers', 'academic_community', 'technical_researchers', 'industry_leaders', 'general_public'] as const;
+  const report = (c: TopicContext, a: (typeof AUDIENCES)[number]): string => newsReportPrompt(c, 'Tides', '{}', 'a', 'h', undefined, undefined, a);
+  const warnedSlots = (): string[] => record.mock.calls.map(c => (c[0] as { data: { slot: string } }).data.slot);
+
+  it.each(AUDIENCES)('gets a neutral text for %s on another topic', (audience) => {
+    expect(report(BARE, audience)).toContain('### AUDIENCE SPECIFIC ORIENTATION\nTARGET AUDIENCE: ');
+    expect(report(BARE, audience)).not.toMatch(AI_TEXT);
+  });
+
+  it('warns for an audience the pack lacks, on another topic and on the AI topic', () => {
+    const pack = createTopicContext(manifest, { packRoot: PACK, wording: { audienceDeltas: { general_public: S('audienceDeltas') } } });
+    record.mockClear();
+    expect(report(pack, 'policymakers')).toContain('officials who brief them');
+    expect(warnedSlots()).toEqual(['audienceDeltas.policymakers']);
+    const ai: TopicContext = { ...BUILTIN_AI_CONTEXT, wording: ((id: string) => (id === 'audienceDeltas' ? { general_public: 'x' } : undefined)) as TopicContext['wording'], wordingSlots: { audienceDeltas: {} } };
+    record.mockClear();
+    expect(report(ai, 'technical_researchers')).toContain('ML engineers');
+    expect(warnedSlots()).toContain('audienceDeltas.technical_researchers');
+  });
+});
+
 describe('the steelman vocabulary (t/3102)', () => {
   const text = 'The harbour should be measured before any turbine is placed in it, however long that takes.';
   const vocabWarning = (topic: TopicContext, camp: string): boolean => validateCondensedSteelman(text, text, camp, topic).some(w => w.includes('vocabulary'));
@@ -88,5 +110,12 @@ describe('the steelman vocabulary (t/3102)', () => {
     expect(vocabWarning(pack, 'steward')).toBe(true);
     expect(vocabWarning(pack, 'witness')).toBe(false);
     expect(vocabWarning(BARE, 'steward')).toBe(false);
+  });
+
+  it('warns when the AI topic falls back to the code\'s list', () => {
+    const ai: TopicContext = { ...BUILTIN_AI_CONTEXT, wording: () => undefined, wordingSlots: { campVoice: {} } };
+    record.mockClear();
+    validateCondensedSteelman(text, text, 'safetyist', ai);
+    expect(record.mock.calls.map(c => (c[0] as { data: { slot: string } }).data.slot)).toEqual(['steelmanVocabulary']);
   });
 });

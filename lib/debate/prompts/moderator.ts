@@ -3,7 +3,7 @@
 
 import { isBuiltinTopic } from '../seatInfo.js';
 import type { CampSlice } from '../campSlice.js';
-import { topicSlot, type WordedTopic } from '../topicWording.js';
+import { topicSlot, warnSlotFallback, type WordedTopic } from '../topicWording.js';
 import type { DebatePhase, DebateAudience, InterventionMove, InterventionFamily } from '../types.js';
 import { getTopicScope, hasMeaningfulScope } from './state.js';
 import { getReadingLevel, getModeratorBias, campLabel } from './shared-helpers.js';
@@ -378,12 +378,6 @@ function getMoveSpecificInstructions(move: InterventionMove, target: string, sou
  * @param transcriptHighlights - Selected transcript excerpts (from extractTranscriptHighlights)
  * @param documentAnalysis - Optional source document summary (for URL/document-based debates)
  */
-/** The pack's audience text; the code's only for the built-in AI topic (t/3102). */
-function audienceDeltaFor(camps: WordedTopic, audience: DebateAudience): string {
-  const own = topicSlot(camps, 'audienceDeltas', NEWS_REPORT_AUDIENCE_DELTAS)?.[audience];
-  return own ?? (isBuiltinTopic(camps) ? NEWS_REPORT_AUDIENCE_DELTAS[audience] : '');
-}
-
 // ── News Report Audience Deltas ──────────────────────────────────────
 // Each delta defines persona, mandate, and section modifications for
 // the four conceptual movements in the core template.
@@ -434,6 +428,64 @@ SECTION MODIFICATIONS:
 - THE COLLISION: Use narrative storytelling pacing — build tension around the contested questions, weaving each perspective's stance into the story as it becomes relevant.
 - THE OUTCOME: Title this section "## What It Means For You". Focus on direct citizen impact — jobs, privacy, safety, fairness.`,
 };
+
+/** For another topic whose pack gives no text for the audience (t/3107): the same shape as above, naming no subject. */
+const NEUTRAL_AUDIENCE_DELTAS: Record<DebateAudience, string> = {
+  policymakers: `TARGET AUDIENCE: Lawmakers, regulators, and the officials who brief them.
+PERSONA: Senior policy journalist who briefs lawmakers. Direct, concrete, and plainspoken. Avoids insider jargon — a legislator should understand every sentence without a glossary. Dense with substance, not with vocabulary.
+MANDATE: Governance, regulatory friction, risk mitigation. Map arguments as competing policy choices with real-world trade-offs.
+SECTION MODIFICATIONS:
+- THE FRAMING: Lead with the gap or failure in law or governance that the debate exposes. Include a DECISION CONTEXT paragraph that names the specific pending legislative, regulatory, or executive action this debate informs. If none exists, name the most analogous recent action.
+- THE COLLISION: Organize around contested policy questions, then weave each perspective's position into the argument. For each question, state explicitly: who benefits, who bears the cost, and which existing institution would enforce the outcome.
+- THE OUTCOME: Title this section "## Policy Lever Assessment". Identify 2-3 concrete policy levers with implementation hurdles for each. Every recommended policy lever must name: the specific actor who would pull it, the legal authority they would invoke, and the constituency that would support or oppose it.
+- CONCLUSION: Title this section "## Strategic Horizon". End with the trigger event that would force a policy decision.`,
+
+  academic_community: `TARGET AUDIENCE: Researchers, think-tank directors, peer-review essayists.
+PERSONA: Research Fellow at a premier policy institute. Analytically rigorous, conceptually precise.
+MANDATE: Deconstruct arguments, expose epistemological foundations, challenge axioms and circular logic.
+SECTION MODIFICATIONS:
+- THE FRAMING: Open with a formal thesis statement that frames the intellectual stakes.
+- THE COLLISION: Organize around intellectual fault lines — which disputes are empirical claims and which are value judgments — then weave each perspective's theoretical commitments into the analysis. Name the scholarly traditions at play.
+- THE CRUX: Title this section "## Epistemological Divergence". Classify the core disagreement as ontological, methodological, or ethical.
+- THE OUTCOME: Title this section "## Paradigmatic Implications". Address impact on the research ecosystem, funding trajectories, and governance models.`,
+
+  technical_researchers: `TARGET AUDIENCE: Specialists and practitioners who work on the subject of the debate.
+PERSONA: Senior technical correspondent. Precise about mechanisms, skeptical of hand-waving, comfortable with complexity.
+MANDATE: Surface the technical claims underneath policy positions — what specific capabilities, failure modes, or design choices drive each argument?
+SECTION MODIFICATIONS:
+- THE FRAMING: Open with the core technical question at stake.
+- THE COLLISION: Organize around contested technical claims, then weave each perspective's evidence and assumptions into the analysis.
+- THE CRUX: Title this section "## Technical Crux". Identify the empirical question or engineering trade-off that, if resolved, would collapse the disagreement.
+- THE OUTCOME: Title this section "## Research Implications". Address measurement gaps, reproducibility concerns, and open problems that the debate exposes.`,
+
+  industry_leaders: `TARGET AUDIENCE: Executives, founders, investors, strategists.
+PERSONA: Senior market strategist. Incisive, pragmatic, economically clinical.
+MANDATE: Market velocity, capital allocation, operational risk, competitive disruption.
+SECTION MODIFICATIONS:
+- THE FRAMING: Lead with commercial stakes — capital flows, talent, costs.
+- THE COLLISION: Organize around commercial tensions, then weave each perspective's market logic into the analysis. Frame as competing business strategies, not competing camps.
+- THE CRUX: Title this section "## Market Friction Points". Identify the technical or economic dependency that creates the impasse.
+- THE OUTCOME: Title this section "## Commercial Trajectory & Risk". Address business plans, liability exposure, and investment horizons.
+- CONCLUSION: Title this section "## Executive Takeaway". End with the single market signal to track.`,
+
+  general_public: `TARGET AUDIENCE: Informed general public (quality newspaper readers).
+PERSONA: Master explanatory journalist. Engaging, lucid, propulsive, accessible.
+MANDATE: Democratize the debate, translate jargon into real-world analogies.
+SECTION MODIFICATIONS:
+- THE FRAMING: Open with a relatable vignette or historical parallel that grounds the stakes.
+- THE COLLISION: Use narrative storytelling pacing — build tension around the contested questions, weaving each perspective's stance into the story as it becomes relevant.
+- THE OUTCOME: Title this section "## What It Means For You". Focus on direct impact on citizens' lives.`,
+};
+
+/** The pack's audience text. Without one, the built-in AI topic gets the code's text and another topic the neutral one, each with a warning. */
+function audienceDeltaFor(camps: WordedTopic, audience: DebateAudience): string {
+  const pack = camps.wording?.('audienceDeltas');
+  const own = pack?.[audience];
+  if (own !== undefined) return own;
+  const builtin = isBuiltinTopic(camps);
+  warnSlotFallback(camps, pack ? `audienceDeltas.${audience}` : 'audienceDeltas', builtin ? "the code's text" : 'the neutral text');
+  return (builtin ? NEWS_REPORT_AUDIENCE_DELTAS : NEUTRAL_AUDIENCE_DELTAS)[audience];
+}
 
 // ── Micro-fix prompts ────────────────────────────────────
 // Lightweight, targeted single-pass corrections before full retry.
