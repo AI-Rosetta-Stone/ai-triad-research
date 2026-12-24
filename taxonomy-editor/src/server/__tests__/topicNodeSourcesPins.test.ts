@@ -71,17 +71,17 @@ describe('readNodeSourcesFor pins (Quality p/17#387)', () => {
     expect((await readNodeSourcesFor(scopeOf(mutableBackend(files(srcFile({ n1: { source_id: 'd1' }, n3: [entry('d1')] })), v)), 'n3')).sources).toHaveLength(1);
   });
 
-  it('group 6: explicit nulls (never undefined) for what the entry lacks; a non-string link_source is null; a span array is stringified per span', async () => {
-    const be = mutableBackend({ [SRC]: srcFile({ n1: [{ source_id: 'd1' }, entry('d1', { link_source: 5, quote: ['one', 2, null], doc_position: { p: 1 }, evidence_level: 'high' })] }), [IDX]: idxFile([doc('d1')]) }, { [SRC]: 'v1', [IDX]: 'v1' });
+  it('group 6: explicit nulls (never undefined) for what the entry lacks; a link with no known kind is left out (t/3172); a span array is stringified per span', async () => {
+    const be = mutableBackend({ [SRC]: srcFile({ n1: [{ source_id: 'd1', link_source: 'key_point' }, entry('d1', { link_source: 5 }), entry('d1', { quote: ['one', 2, null], doc_position: { p: 1 }, evidence_level: 'high' })] }), [IDX]: idxFile([doc('d1')]) }, { [SRC]: 'v1', [IDX]: 'v1' });
     const r = await readNodeSourcesFor(scopeOf(be), 'n1');
     const bare = r.sources[0] as unknown as Record<string, unknown>;
     expect(bare.docPosition).toBeNull();
     expect(bare.evidenceLevel).toBeNull();
     expect(bare.extractionConfidence).toBeNull();
-    expect(bare.linkSource).toBeNull();
+    expect(bare.linkSource).toBe('key_point');
     expect(bare.verbatim).toBe('');
     const rich = r.sources[1] as unknown as Record<string, unknown>;
-    expect(rich.linkSource).toBeNull();
+    expect(r.sources).toHaveLength(2); // the link_source 5 entry is in neither list
     expect(rich.verbatim).toEqual(['one', '2', 'null']);
     expect(rich.docPosition).toEqual({ p: 1 });
     expect(rich.evidenceLevel).toBe('high');
