@@ -24,10 +24,7 @@ IMPORTANT GUIDELINES:
 4. The "framing" field explains HOW the node's specific claim connects to or
    motivates the policy action. Ground it in the node's content, not generic reasoning.
 
-5. Consider the node's POV when generating actions. An accelerationist node about
-   "removing barriers to AI development" implies different policy actions than a
-   safetyist node about "preventing catastrophic AI risks" — even if both might
-   touch on the same policy domain.
+5. Consider the node's POV when generating actions.{{SLOT:workedExamples:policy-actions}}
 
 6. POLICY REGISTRY REUSE — THIS IS CRITICAL:
    You will be provided with an existing policy registry. Before generating ANY

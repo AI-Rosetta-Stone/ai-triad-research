@@ -1,33 +1,17 @@
 {
   "_doc": "Camp-literal baseline for scripts/AITriad outside tests (t/1953). Counting mode; produced by scripts/Measure-CampLiteral.ps1. Lines per category, not occurrences.",
   "totals": {
-    "files": 93,
+    "files": 91,
     "ValidateSetCamp": 2,
     "TaxonomyFileName": 8,
     "IdPrefixMap": 56,
-    "CampNameLiteral": 102,
-    "total": 168,
+    "CampNameLiteral": 98,
+    "total": 164,
     "filesNamingTaxonomyJson": 7
   },
   "files": [
     {
       "file": "scripts/AITriad/AITriad.psm1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Private/ClaimEnrichmentPasses.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 2,
-      "total": 2
-    },
-    {
-      "file": "scripts/AITriad/Private/ClaimEntityResolution.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
@@ -399,8 +383,8 @@
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 1,
-      "CampNameLiteral": 1,
-      "total": 2
+      "CampNameLiteral": 0,
+      "total": 1
     },
     {
       "file": "scripts/AITriad/Public/Get-AITDebate.ps1",
