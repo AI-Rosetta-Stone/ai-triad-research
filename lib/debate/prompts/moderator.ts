@@ -3,6 +3,7 @@
 
 import { isBuiltinTopic } from '../seatInfo.js';
 import type { CampSlice } from '../campSlice.js';
+import { topicSlot, type WordedTopic } from '../topicWording.js';
 import type { DebatePhase, DebateAudience, InterventionMove, InterventionFamily } from '../types.js';
 import { getTopicScope, hasMeaningfulScope } from './state.js';
 import { getReadingLevel, getModeratorBias, campLabel } from './shared-helpers.js';
@@ -47,9 +48,9 @@ export function moderatorSelectionPrompt(
   const schemeSection = cqBlock
     ? `\n\n=== ARGUMENTATION SCHEME ANALYSIS ===\n${cqBlock}\nConsider directing a debater to challenge this argument on one of these critical questions.\n`
     : '';
-  // The reframing metaphors are all about AI, so only the built-in AI topic is offered one (t/2754).
+  // A topic is offered a metaphor only from its own list; the code's list is all about AI (t/2754, t/3102).
   const examples = selectionExamples(camps);
-  const metaphorSection = metaphorReframe && isBuiltinTopic(camps)
+  const metaphorSection = metaphorReframe && topicSlot(camps, 'reframingMetaphors', true) !== undefined
     ? `\n\n=== METAPHOR REFRAMING SUGGESTION ===\nThe debate may benefit from a fresh perspective. Consider asking a debater to engage with this reframing:\n\n"${metaphorReframe.prompt}"\n\nWhat this metaphor reveals: ${metaphorReframe.reveals}\nWhat it challenges: ${metaphorReframe.challenges}\n\nYou may include this in the focus_point if you judge it would be more productive than continuing the current line of argument. Set "metaphor_reframe": true in your response if you use it.\n`
     : '';
 
@@ -377,6 +378,12 @@ function getMoveSpecificInstructions(move: InterventionMove, target: string, sou
  * @param transcriptHighlights - Selected transcript excerpts (from extractTranscriptHighlights)
  * @param documentAnalysis - Optional source document summary (for URL/document-based debates)
  */
+/** The pack's audience text; the code's only for the built-in AI topic (t/3102). */
+function audienceDeltaFor(camps: WordedTopic, audience: DebateAudience): string {
+  const own = topicSlot(camps, 'audienceDeltas', NEWS_REPORT_AUDIENCE_DELTAS)?.[audience];
+  return own ?? (isBuiltinTopic(camps) ? NEWS_REPORT_AUDIENCE_DELTAS[audience] : '');
+}
+
 // ── News Report Audience Deltas ──────────────────────────────────────
 // Each delta defines persona, mandate, and section modifications for
 // the four conceptual movements in the core template.
@@ -576,7 +583,7 @@ export function newsReportPrompt(
     ? `\n=== POLICY IMPLICATIONS ===\n${policyContext}\n`
     : '';
 
-  const audienceDelta = NEWS_REPORT_AUDIENCE_DELTAS[audience ?? 'general_public'];
+  const audienceDelta = audienceDeltaFor(camps, audience ?? 'general_public');
 
   return `You are a senior journalist who covers technology policy for a serious newspaper. You explain complex disagreements clearly and make readers care about the stakes. You never hide behind jargon. Your task is to transform a multi-perspective policy debate into a clear, compelling issue-driven article.
 

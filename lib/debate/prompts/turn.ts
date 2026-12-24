@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { CampSlice } from '../campSlice.js';
+import { topicSlot, type WordedTopic } from '../topicWording.js';
 import type { DocumentAnalysis, DebatePhase, DebateAudience, PovInfo, SpeakerId } from '../types.js';
 import { documentAnalysisContext } from '../documentAnalysis.js';
 import {
@@ -449,9 +450,12 @@ const REFRAMING_METAPHORS: {
 export function selectReframingMetaphor(
   usedMetaphorSources: string[],
   round: number,
+  camps?: WordedTopic,
 ): { source: string; prompt: string; reveals: string; challenges: string } | null {
   const usedSet = new Set(usedMetaphorSources.map(s => s.toLowerCase()));
-  const available = REFRAMING_METAPHORS.filter(m => !usedSet.has(m.source));
+  // Another topic without its own list is offered none (t/3102).
+  const metaphors = topicSlot(camps, 'reframingMetaphors', REFRAMING_METAPHORS) ?? [];
+  const available = metaphors.filter(m => !usedSet.has(m.source.toLowerCase()));
   if (available.length === 0) return null;
   // Deterministic selection based on round number for reproducibility
   return available[round % available.length];

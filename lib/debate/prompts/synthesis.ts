@@ -16,12 +16,12 @@ function exampleCamps(camps: CampSlice): [string, string] {
   return [camps.campKeys[0], camps.campKeys[1] ?? camps.campKeys[0]];
 }
 
-/** The AI topic names how each camp's rhetoric sounds; no other topic has such a list yet. */
 /** A taxonomy-label example (t/3101): the AI topic keeps its own; another topic gets a neutral one. */
 function labelExample(camps: CampSlice, ai: string, other: string): string {
   return isBuiltinTopic(camps) ? ai : other;
 }
 
+/** The AI topic names how each camp's rhetoric sounds; no other topic has such a list yet. */
 function rhetoricExamples(camps: CampSlice): string {
   return isBuiltinTopic(camps) ? ' (accelerationist urgency framing, safetyist catastrophism, skeptic dismissiveness)' : '';
 }

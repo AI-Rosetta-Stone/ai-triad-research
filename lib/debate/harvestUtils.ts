@@ -9,6 +9,7 @@
 import type { DebateSession, TranscriptEntry } from './types.js';
 import { nodePovFromIdIn } from './nodeIdUtils.js';
 import type { CampSlice } from './campSlice.js';
+import type { WordedTopic } from './topicWording.js';
 import { BUILTIN_AI_MANIFEST } from '../topic/builtinAi.js';
 import type { Verbatim } from '../sourceIndex/types.js';
 import { verbatimSpans } from '../sourceIndex/verbatim.js';
@@ -287,21 +288,22 @@ const AI_STEELMAN_VOCABULARY: Record<string, string[]> = {
   skeptic: ['bias', 'displac', 'accountab', 'harm', 'evidence', 'power', 'concentrat', 'inequal'],
 };
 
-/** Validate condensed steelman (V-H2.2). The vocabulary check is the built-in AI topic's, chosen by topic id and never by camp key (t/2778#9 Q4); another topic has no list, so it is not checked. */
+/** Validate condensed steelman (V-H2.2). The vocabulary is the pack's `steelmanVocabulary` (t/3102), else the built-in AI topic's, chosen by topic id and never by camp key (t/2778#9 Q4); a camp with no list is not checked. */
 export function validateCondensedSteelman(
   condensed: string,
   originalStatement: string,
   attackerPov: string,
-  topic: Pick<CampSlice, 'id'>,
+  topic: Pick<CampSlice, 'id'> & Partial<Pick<WordedTopic, 'wording'>>,
 ): string[] {
   const warnings: string[] = [];
 
   if (condensed.length < 50) warnings.push(`Too short (${condensed.length} chars, min 50)`);
   if (condensed.length > 200) warnings.push(`Too long (${condensed.length} chars, max 200)`);
 
-  if (topic.id === BUILTIN_AI_MANIFEST.topic.id) {
-    const vocab = AI_STEELMAN_VOCABULARY[attackerPov] || [];
-    const matches = vocab.filter(v => condensed.toLowerCase().includes(v));
+  const builtinVocab = topic.id === BUILTIN_AI_MANIFEST.topic.id ? AI_STEELMAN_VOCABULARY[attackerPov] ?? [] : undefined;
+  const vocab = topic.wording?.('steelmanVocabulary')?.[attackerPov] ?? builtinVocab;
+  if (vocab) {
+    const matches = vocab.filter(v => condensed.toLowerCase().includes(v.toLowerCase()));
     if (matches.length === 0) {
       warnings.push(`No ${attackerPov} vocabulary found — may be too generic`);
     }

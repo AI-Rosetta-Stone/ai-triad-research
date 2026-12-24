@@ -6,6 +6,7 @@ import type { CampSlice } from '../campSlice.js';
 import type { DebateAudience, PovInfo } from '../types.js';
 import { stripExcludes } from '../helpers.js';
 import { getCharacterBlock, getReadingLevel, formatDoctrinalBoundaries, domainPhraseOf, campKey, campLabel, exampleNodeId, joinList, allCampsPhrase, campCountWord } from './shared-helpers.js';
+import { topicSlot, type WordedTopic } from '../topicWording.js';
 
 const capitalize = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
@@ -163,9 +164,18 @@ export interface ReflectionTaxonomyNode {
   };
 }
 
+/** The worked description: the pack's own, else the built-in AI topic's; another topic without one gets no example (t/3102). */
+function descriptionExampleBlock(camps: WordedTopic): string {
+  const codeText = `"A Belief within ${campKey(camps, 1)} discourse that current interpretability tools cannot provide formal verification of AI safety in deep neural networks.
+    Encompasses: opacity of high-dimensional latent spaces, absence of proven causal links between internal activations and model behavior, limitations of mechanistic interpretability at scale.
+    Excludes: the claim that model insights are theoretically impossible, transparency achieved through open-source code access."`;
+  const own = topicSlot(camps, 'reflectionDescriptionExample', codeText);
+  return own === undefined ? '' : `  EXAMPLE (correct):\n    ${own}\n\n`;
+}
+
 export function reflectionPrompt(
   /** The debate topic's camps (t/2754): the examples name them. */
-  camps: CampSlice,
+  camps: WordedTopic,
 
   label: string,
   pov: string,
@@ -284,7 +294,7 @@ Some nodes in your taxonomy carry [tags: ...] indicating which wing they belong 
 `;
   })();
 
-  return `You are ${label}, an AI debater representing the ${pov} perspective on ${domainPhraseOf(domainPhrase)}.
+  return `You are ${label}, an AI debater representing the ${pov} perspective on ${domainPhraseOf(domainPhrase ?? camps.domainPhrase)}.
 ${getCharacterBlock(pov, soul!)}
 ${getReadingLevel(audience)}
 ${formatDoctrinalBoundaries(pov, soul!)}
@@ -360,12 +370,7 @@ DESCRIPTION FORMAT — all proposed descriptions MUST follow this exact 3-line s
   Do NOT add "Qualified by:", "Note:", "However:", or any other sections.
   Caveats and conditions belong in the assumes field or as separate nodes, NOT in the description.
 
-  EXAMPLE (correct):
-    "A Belief within ${campKey(camps, 1)} discourse that ${isBuiltinTopic(camps) ? 'current interpretability tools cannot provide formal verification of AI safety in deep neural networks' : 'current measurement tools cannot confirm that the claimed effect holds'}.
-    Encompasses: opacity of high-dimensional latent spaces, absence of proven causal links between internal activations and model behavior, limitations of mechanistic interpretability at scale.
-    Excludes: the claim that model insights are theoretically impossible, transparency achieved through open-source code access."
-
-REFLECTION LANGUAGE (applies to reflection_summary and rationale — proposed_description MUST stay in genus-differentia format):
+${descriptionExampleBlock(camps)}REFLECTION LANGUAGE (applies to reflection_summary and rationale — proposed_description MUST stay in genus-differentia format):
 Write reflection_summary for a general reader at a 10th-grade reading level.
 Short, direct sentences — no nested clauses or academic hedging.
 Active voice. Replace jargon with plain equivalents.

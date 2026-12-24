@@ -268,6 +268,7 @@ function checkMetaphorReframe(
   round: number,
   transcript: ReadonlyArray<TranscriptEntry>,
   an?: { edges: ArgumentNetworkEdge[] },
+  camps?: CampSlice,
 ): ReturnType<typeof selectReframingMetaphor> {
   if (round < 4) return null;
   const last3Moves = transcript
@@ -288,7 +289,7 @@ function checkMetaphorReframe(
     .filter(e => e.argumentation_scheme === 'ARGUMENT_FROM_METAPHOR')
     .map(e => e.warrant ?? '')
     .filter(Boolean);
-  return selectReframingMetaphor(usedSources, round);
+  return selectReframingMetaphor(usedSources, round, camps);
 }
 
 /** Build the moderator's topic-anchoring context block. Emits a section
@@ -394,7 +395,7 @@ export async function runModeratorSelection(
   const specifyHint = an ? formatSpecifyHint(an.nodes, an.edges) : '';
   const gapHint = buildGapHint(gapInjections);
   const recentScheme = findRecentScheme(an);
-  const metaphorReframe = checkMetaphorReframe(round, transcript, an);
+  const metaphorReframe = checkMetaphorReframe(round, transcript, an, camps);
 
   const triggerCtx = computeTriggerEvaluationContext(modState, turnCounts);
   const triggerBlock = formatTriggerContext(triggerCtx);

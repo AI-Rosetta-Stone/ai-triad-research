@@ -1,5 +1,6 @@
 import { extractTopicStructurePrompt } from './prompts.js';
 import { parseJsonRobust } from './helpers.js';
+import type { WordedTopic } from './topicWording.js';
 
 export type TopicComplexity = 'simple' | 'structured';
 
@@ -34,8 +35,9 @@ export function classifyTopicComplexity(topic: string): TopicComplexity {
 export async function extractTopicStructure(
   topic: string,
   generate: (prompt: string, label: string) => Promise<string>,
+  camps?: WordedTopic,
 ): Promise<TopicStructure> {
-  const prompt = extractTopicStructurePrompt(topic);
+  const prompt = extractTopicStructurePrompt(topic, camps);
   const text = await generate(prompt, 'Topic structure extraction');
 
   let parsed: Record<string, unknown> | null;
