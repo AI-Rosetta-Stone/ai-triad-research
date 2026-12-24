@@ -36,7 +36,7 @@ const debate = {
 let run = 0;
 const mql = (matches: boolean) => vi.fn().mockImplementation(() => ({ matches, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
 const page = (d: unknown = debate) => (
-  <EvidenceContext.Provider value={{ evidence: evidenceOfDebate(d as never), loading: false }}>
+  <EvidenceContext.Provider value={{ evidence: evidenceOfDebate(d as never) } as never}>
     <EvidencePage debateId={`dbg${run}`} transcript={transcript} />
   </EvidenceContext.Provider>
 );
@@ -124,7 +124,7 @@ describe('Evidence page', () => {
 });
 
 describe('a statement evidence link', () => {
-  const withEvidence = (ui: React.ReactElement) => renderWithTopic(<EvidenceContext.Provider value={{ evidence: evidenceOfDebate(debate as never), loading: false }}>{ui}</EvidenceContext.Provider>);
+  const withEvidence = (ui: React.ReactElement) => renderWithTopic(<EvidenceContext.Provider value={{ evidence: evidenceOfDebate(debate as never) } as never}>{ui}</EvidenceContext.Provider>);
 
   it('shows the count of that statement, and the counts add up to the page total', () => {
     withEvidence(<><EvidenceLink entryId="a" open={false} onToggle={() => {}} /><EvidenceLink entryId="b" open={false} onToggle={() => {}} /></>);

@@ -150,7 +150,31 @@ function EvidenceBlocks({ rows, debateId, speakerLabel, open, setOpen }: RowsPro
   );
 }
 
-export function EvidencePage({ debateId, transcript }: { debateId: string; transcript: ReadonlyArray<{ id: string }> }) {
+function EvidenceNotice({ children, onRetry }: { children: string; onRetry?: () => void }) {
+  return (
+    <section className="evidence-page" aria-labelledby="evidence-page-title">
+      <h2 id="evidence-page-title">Evidence collected for this debate</h2>
+      <p className="evidence-empty" role={onRetry ? 'alert' : 'status'}>
+        {children}
+        {onRetry && <button type="button" className="evidence-link" onClick={onRetry}>Retry</button>}
+      </p>
+    </section>
+  );
+}
+
+/** A published community copy fetches its diagnostics only now, when Evidence is opened (t/3169#6). */
+export function EvidencePage(props: { debateId: string; transcript: ReadonlyArray<{ id: string }> }) {
+  const { evidence, published, fetch, request, retry } = useContext(EvidenceContext);
+  useEffect(() => { if (published) request(); }, [published, request]);
+  if (published && evidence.total === 0) {
+    if (fetch === 'error') return <EvidenceNotice onRetry={retry}>Couldn&apos;t load this debate&apos;s evidence.</EvidenceNotice>;
+    if (fetch !== 'idle') return <EvidenceNotice>Loading the evidence...</EvidenceNotice>;
+    return <EvidenceNotice>No evidence was collected for this debate.</EvidenceNotice>;
+  }
+  return <EvidenceTablePage {...props} />;
+}
+
+function EvidenceTablePage({ debateId, transcript }: { debateId: string; transcript: ReadonlyArray<{ id: string }> }) {
   const { evidence } = useContext(EvidenceContext);
   const wide = useWide();
   const qualityOf = useQualityOf();
