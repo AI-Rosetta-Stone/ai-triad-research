@@ -327,6 +327,12 @@ function Test-ProdStagingDigestParity {
         $global:LASTEXITCODE = 0
         $code
     }
+    # t/2958 review (p/584#13): the fail-closed path -- differing digests with an undeterminable direction --
+    # gets a WARN naming the reason (missing DEPLOY_SHA / merge-base exit), so the run log says why the
+    # skew issue opened even though the direction could not be determined.
+    if ((-not $verdict.Match) -and ($direction.Direction -eq 'undeterminable')) {
+        Write-Warning "t/2958: staging/prod parity direction UNDETERMINABLE with differing digests: $($direction.Message) — the skew issue opens fail-closed."
+    }
     # Additive: callers that read .Determinable / .Match / .Message (health-monitor.yml) are unchanged.
     $verdict | Add-Member -NotePropertyName GateVerdict -NotePropertyValue $gateVerdict.Verdict -Force
     $verdict | Add-Member -NotePropertyName Direction -NotePropertyValue $direction.Direction -Force

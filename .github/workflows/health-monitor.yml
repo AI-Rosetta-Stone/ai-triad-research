@@ -768,6 +768,7 @@ jobs:
           Add-Content -Path $env:GITHUB_OUTPUT -Value "state=$State"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "message=$($Verdict.Message)"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "direction=$($Verdict.Direction)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "directionMessage=$($Verdict.DirectionMessage)"
 
       - name: Open or update the skew issue, escalate if it persists
         if: steps.parity.outputs.state == 'mismatch'
@@ -777,6 +778,7 @@ jobs:
             const LABEL = 'staging-prod-parity-skew';
             const ESCALATE_AFTER_HOURS = 24;  // skew is sometimes intentional (t/4417) -- give it a full day before escalating
             const message = `${{ steps.parity.outputs.message }}`;
+            const directionMessage = `${{ steps.parity.outputs.directionMessage }}`;
             const existing = await github.rest.issues.listForRepo({
               owner: context.repo.owner, repo: context.repo.repo,
               state: 'open', labels: LABEL, per_page: 1,
@@ -792,7 +794,9 @@ jobs:
                   '',
                   'This can be intentional (staging mid-promotion, or deliberately holding back a risky change) -- no action needed if so. If not, this is the t/4194 class: staging silently stale.',
                   '',
-                  `Direction (t/2958): ${{ steps.parity.outputs.direction }} — this alert fires only when staging is behind prod or the histories diverged; staging-ahead is silent by design.`,
+                  `Direction (t/2958): ${{ steps.parity.outputs.direction }} — ${directionMessage}`,
+                  '',
+                  'This alert fires when staging is behind prod, the histories diverged, or the direction is undeterminable (fail closed: a missing DEPLOY_SHA or an unresolvable merge-base counts as skew, never a silent pass); staging-ahead is silent by design.',
                   '',
                   `This issue stays open and is escalated (\`alert-escalated\`) if it persists past ${ESCALATE_AFTER_HOURS}h.`,
                 ].join('\n'),
