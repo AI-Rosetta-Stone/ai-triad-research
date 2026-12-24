@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: reads engine source files and matches the lookup names as text; it reads no AI data
 
 // @vitest-environment node
 // t/3136 point 4: a debate gets its data root from its topic (runDataRoot.ts). A new direct resolveDataRoot or resolveRepoRoot call would read or
