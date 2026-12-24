@@ -955,6 +955,7 @@ const rawApi: AppAPI = {
   // lib/oped core server-side (t/2610). Topic-only on web (the URL toggle is hidden). The
   // SSE parse/dispatch + run-status recovery live in opedStream.ts (leaf, like chatStream).
   createOpEdSet: (payload) => runOpEdCreate(fetchWithSessionRecovery, payload),
+  canReadWebLinks: () => Promise.resolve(true), // t/3228: the server converts the page
   cancelOpEdSet: () => cancelActiveOpEdRun(), // aborts the in-flight POST → server cancels voices
   onOpEdProgress: (cb) => opedProgressBus.onProgress(cb),
   shareOpEdSet: (id) => post<{ shareId: string; url: string }>(`/api/oped-sets/${encodeURIComponent(id)}/share`, {}), // t/2728: publish/revoke a public share link (routes/oped.ts)
