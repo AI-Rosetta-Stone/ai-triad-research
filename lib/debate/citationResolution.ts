@@ -11,6 +11,7 @@
  * Both paths use a shared citation bank built from the evidence index and source metadata.
  */
 
+import { isRetiredPolicy } from '../policy/mergedPolicies.js';
 import type { ToolDefinition } from '../ai-client/types.js';
 import type { SourceEvidenceIndex, DocMetaMap } from './evidenceFromSummaries.js';
 
@@ -106,7 +107,7 @@ export interface CitationResolutionDiagnostics {
 export function buildCitationBank(
   evidenceIndex: SourceEvidenceIndex,
   docMeta: DocMetaMap,
-  policyRegistry?: Array<{ id: string; action: string; source_povs?: string[] }>,
+  policyRegistry?: Array<{ id: string; action: string; source_povs?: string[]; status?: string }>,
 ): CitationBankEntry[] {
   const seen = new Set<string>();
   const entries: CitationBankEntry[] = [];
@@ -158,7 +159,7 @@ export function buildCitationBank(
   // Add policy registry entries as legislation sources
   if (policyRegistry) {
     for (const pol of policyRegistry) {
-      if (seen.has(pol.id)) continue;
+      if (isRetiredPolicy(pol) || seen.has(pol.id)) continue;
       seen.add(pol.id);
       entries.push({
         doc_id: pol.id,

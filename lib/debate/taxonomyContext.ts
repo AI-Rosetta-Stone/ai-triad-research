@@ -20,6 +20,9 @@ export interface PolicyRef {
   id: string;
   action: string;
   source_povs?: string[];
+  /** t/3251: a retired or merged policy is left out of every list (`isRetiredPolicy`); its id still resolves. */
+  status?: string;
+  merged_into?: string;
 }
 
 /** Per-POV situation "register" statements (belief/desire/intention) from the
