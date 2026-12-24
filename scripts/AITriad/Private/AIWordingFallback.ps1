@@ -26,6 +26,12 @@ function Get-AIWordingFallback {
             'ingestion-priority' = 'AI policy and safety'
             'edge-rationale-backfill' = 'AI policy/safety'
         }
+        # pov-summary-system and -chunk-system camp lines (t/2755).
+        campClassificationGuidance = @{
+            accelerationist = 'AI as revolutionary force for abundance and solving existential problems'
+            safetyist = 'AI poses catastrophic/existential risks; alignment must precede deployment'
+            skeptic = 'AI causes immediate, measurable harms (bias, labor displacement, privacy)'
+        }
         campBlock = @{
             'graph-query'              = $Priority
             'ingestion-priority'       = $Priority
@@ -91,6 +97,114 @@ function Get-AIWorkedExample {
     param([string]$EndOfLine = "`n")
 
     $Table = @{
+        'pov-summary-chunk-system-edge-cases' = @'
+
+  Edge cases:
+    - "AI will cause mass unemployment" → Beliefs (empirical prediction)
+    - "We must prevent AI-caused unemployment" → Desires (normative)
+    - "Universal basic income can mitigate AI displacement" → Intentions (policy)
+'@
+        'pov-summary-chunk-system-precedence-examples' = @'
+
+
+  Example applying precedence:
+    "Regulation should be triggered by demonstrated harm"
+    Surface cue "should" → Desires?
+    But it specifies a mechanism (harm-triggered regulation) → Intentions ✓
+
+    "AI systems should be safe"
+    "Should" + no mechanism → Desires ✓
+
+    "Open-source models will reduce monopolistic control"
+    Empirical prediction → Beliefs ✓
+'@
+        'pov-summary-chunk-system-empty-cell-example' = @'
+
+      "empty_cells": [
+        {"camp": "accelerationist", "category": "Intentions",
+         "reason": "This section contains no accelerationist policy proposals
+         or strategic arguments."}
+      ]
+'@
+        'pov-summary-chunk-system-claim-examples' = @'
+
+
+    Examples:
+      Wrong: "Participants rated roughly one-third of completed AI-assisted tasks
+              as infeasible without artificial intelligence."
+      Right: "An analysis of 769 task records from 56 participants developing
+              Atria Dawn showed that participants rated 33.2% of completed
+              AI-assisted tasks as infeasible without AI."
+      Wrong: "The settlement provides approximately $3,000 in compensation for
+              each of the estimated 500,000 books covered by the agreement."
+      Right: "Anthropic's copyright settlement with authors provides approximately
+              $3,000 in compensation for each of the estimated 500,000 books it
+              covers."
+'@
+        'pov-summary-chunk-system-label-examples' = @'
+
+      • Desires: present participle targeting an ideal state (e.g., "Mitigating Automation Displacement", "Ensuring Algorithmic Accountability", "Democratizing AI Access")
+      • Beliefs: noun phrase denoting a phenomenon, principle, or empirical claim (e.g., "Inherent Power-Seeking Behavior", "Cognitive Atrophy from AI Reliance")
+      • Intentions: present participle denoting strategic action or policy posture (e.g., "Mandating Algorithmic Audits", "Prioritizing Interpretability Research")
+'@
+        'pov-summary-chunk-system-label-style-examples' = @'
+
+        GOOD: "Mitigating Workforce Displacement Risk", "Inherent Power-Seeking Behavior"
+        BAD:  "Innovation-Diffusion Lag", "Denial-of-Governance Attacks"
+'@
+        'pov-summary-chunk-system-fidelity-examples' = @'
+
+    • Qualifying conditions — "in complex architectures", "when evidence emerges",
+      "for high-risk AI systems" must appear in the paraphrase, not be dropped.
+    • Enumerated items — if the verbatim lists three items, sentence 1 must
+      include all three. Do NOT drop items from a list.
+    • Hedging language — "could result in" stays "could result in", NOT "leads to".
+      "May be overlooked" stays "may be", NOT "is often". Preserve the original
+      degree of certainty.
+    • Scope boundaries — "high-risk AI systems" stays scoped, NOT broadened to
+      "AI systems". "Large-scale AI" does NOT become "training models".
+'@
+        'pov-summary-chunk-system-proposition-examples' = @'
+
+
+    Examples:
+      Source: "In the EU, the Digital Services Act (DSA) requires major platforms to
+               conduct and publish annual systemic risk assessments ... [and] to adopt
+               reasonable, proportionate and effective mitigation measures."
+      canonical_proposition: "Major online platforms ought to conduct annual systemic
+               risk assessments and adopt proportionate mitigation measures."
+
+      Source: "... a big study out of China ... kids using A.I. had increases on their
+               homework scores, and then when they had to test outside of that
+               context, their test scores began falling."
+      canonical_proposition: "Students who use AI for homework score worse on tests
+               taken without it."
+
+      Source: welfare and justice systems "in the Netherlands, the UK, and
+               Australia" used biased algorithmic decision-making that wrongly
+               accused thousands of people of benefit fraud.
+      canonical_proposition: "Algorithmic bias and automated decision systems cause
+               documented, severe present harms to vulnerable populations across
+               welfare and justice systems."
+
+      Earlier in the debate: "We propose a mandatory attestation of how the system
+               processes personal data."
+      Later turn: "The attestation should cover everything the system processes,
+               bystanders included."
+      canonical_proposition: "A mandatory attestation of personal-data processing
+               ought to cover all data the system processes, including bystanders'."
+'@
+        'pov-summary-chunk-system-mechanism-discriminator' = @'
+
+
+  Key discriminator: "requiring Meta to maintain private-by-default settings" → product_mandate
+  (a court-ordered product design requirement, not a new governance body or post-hoc investigation).
+  "Creating an independent NTSB-style board" → governance_body (the BODY, not a specific investigation).
+'@
+        'pov-summary-chunk-system-node-ids' = @'
+
+    Use the exact node IDs (e.g. "acc-desires-001", "saf-beliefs-002", "skp-intentions-001").
+'@
         'pov-summary-schema-claim-label-example' = ', e.g. ''AGI Timeline Estimates'''
         'pov-summary-schema-concept-label-example' = ', e.g. ''Companies End Up Controlling Their Regulators'''
         'pov-summary-schema-situation-label-example' = ', e.g. ''The Writing-Thinking Gap'''
