@@ -149,8 +149,9 @@ server.tool(
     if (params.moderatorMode) configObj.moderatorMode = params.moderatorMode;
     if (params.pacing) configObj.pacing = params.pacing;
 
-    // A pack run leaves nothing in the AI data folder, not even this file (t/3136).
-    const tmpConfig = path.join(params.topicPack ? os.tmpdir() : dataRoot, `tmp-mcp-config-${randomUUID().slice(0, 8)}.json`);
+    // A pack run leaves nothing in the AI data folder, not even this file (t/3136): it gets a private temporary folder of its own.
+    const tmpDir = params.topicPack ? fs.mkdtempSync(path.join(os.tmpdir(), 'aitriad-mcp-')) : undefined;
+    const tmpConfig = path.join(tmpDir ?? dataRoot, `tmp-mcp-config-${randomUUID().slice(0, 8)}.json`);
     fs.writeFileSync(tmpConfig, JSON.stringify(configObj, null, 2), 'utf-8');
 
     try {
@@ -189,6 +190,7 @@ server.tool(
       return { content: [{ type: 'text', text: JSON.stringify({ output: result.stdout.slice(-5000), stderr: result.stderr.slice(-2000) }) }] };
     } finally {
       try { fs.unlinkSync(tmpConfig); } catch { /* cleanup */ }
+      try { if (tmpDir) fs.rmdirSync(tmpDir); } catch { /* cleanup */ }
     }
   },
 );
