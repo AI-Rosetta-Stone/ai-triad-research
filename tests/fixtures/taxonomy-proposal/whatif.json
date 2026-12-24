@@ -18,7 +18,27 @@
   "warnings": [],
   "verbose": [],
   "error": null,
-  "output": [],
+  "output": [
+    {
+      "Calls": 1,
+      "Parts": [
+        {
+          "Part": "taxonomy-proposal",
+          "Model": "gemini-3.6-flash",
+          "InputTokens": 1054,
+          "ExpectedOutputTokens": 2000,
+          "MaxOutputTokens": 8000,
+          "CostUsdLow": 0.0082905,
+          "CostUsdHigh": 0.0307905
+        }
+      ],
+      "CostUsdLow": 0.00829,
+      "CostUsdHigh": 0.03079,
+      "BudgetUsd": 0.0,
+      "SpentUsd": 0.0,
+      "WithinBudget": true
+    }
+  ],
   "calls": [
     {
       "call": "prompt",

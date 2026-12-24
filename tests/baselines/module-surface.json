@@ -2745,9 +2745,9 @@
     },
     "Import-AITriadDocument": {
       "syntax": [
-        "Import-AITriadDocument -Url <string> [-Pov <string[]>] [-Topic <string[]>] [-SameAs <string>] [-ParentDocId <string>] [-SkipWayback] [-NoSummaryQueue] [-SkipAiMeta] [-Force] [-NoSummarize] [-Model <string>] [-Temperature <double>] [<CommonParameters>]",
-        "Import-AITriadDocument -File <string> [-Pov <string[]>] [-Topic <string[]>] [-SameAs <string>] [-ParentDocId <string>] [-SkipWayback] [-NoSummaryQueue] [-SkipAiMeta] [-Force] [-NoSummarize] [-Model <string>] [-Temperature <double>] [<CommonParameters>]",
-        "Import-AITriadDocument -Inbox [-SkipWayback] [-NoSummaryQueue] [-SkipAiMeta] [-Force] [-NoSummarize] [-Model <string>] [-Temperature <double>] [<CommonParameters>]"
+        "Import-AITriadDocument -Url <string> [-Pov <string[]>] [-Topic <string[]>] [-SameAs <string>] [-ParentDocId <string>] [-SkipWayback] [-NoSummaryQueue] [-SkipAiMeta] [-Force] [-NoSummarize] [-Model <string>] [-Temperature <double>] [-WhatIf] [-Confirm] [<CommonParameters>]",
+        "Import-AITriadDocument -File <string> [-Pov <string[]>] [-Topic <string[]>] [-SameAs <string>] [-ParentDocId <string>] [-SkipWayback] [-NoSummaryQueue] [-SkipAiMeta] [-Force] [-NoSummarize] [-Model <string>] [-Temperature <double>] [-WhatIf] [-Confirm] [<CommonParameters>]",
+        "Import-AITriadDocument -Inbox [-SkipWayback] [-NoSummaryQueue] [-SkipAiMeta] [-Force] [-NoSummarize] [-Model <string>] [-Temperature <double>] [-WhatIf] [-Confirm] [<CommonParameters>]"
       ],
       "parameters": [
         "File:System.String aliases=[] sets=[ByFile(m=True p=-2147483648 pipe=False/False rem=False)] checks=[ValidateScript]",
@@ -2766,8 +2766,8 @@
         "Url:System.String aliases=[] sets=[ByUrl(m=True p=-2147483648 pipe=False/False rem=False)] checks=[]"
       ],
       "output_types": [],
-      "supports_should_process": false,
-      "confirm_impact": "None",
+      "supports_should_process": true,
+      "confirm_impact": "Medium",
       "blocks": [
         "end(unnamed)"
       ],
@@ -2775,7 +2775,7 @@
         "FetchFailed"
       ],
       "default_parameter_set": "ByUrl",
-      "help_sha256": "3f8be3f18e4ec1ea05b81c5b8509c53f51ce3649467774aef0a0b26afd8e2664"
+      "help_sha256": "116ee61bbc04c14cbad3dc80c56eda2d739d922a50af53a48475627fa7a1a92e"
     },
     "Import-ClaimJudgeVerdicts": {
       "syntax": [

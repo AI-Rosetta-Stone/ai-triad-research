@@ -140,11 +140,22 @@ function Invoke-TaxonomyProposal {
         return
     }
 
-    # ── 6b. ShouldProcess gate BEFORE the model call (t/1993) ──────────────────
+    # ── 6b. WhatIf returns the call-and-cost contract without resolving a key or spending (t/3175) ──
+    $OutputFile = Resolve-TaxonomyProposalOutputPath -RepoRoot $RepoRoot -OutputFile $OutputFile
+    if ($WhatIfPreference) {
+        $state = Get-TopicBudgetState
+        $plan = New-TopicCallPlan -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd -Part @{
+            Part = 'taxonomy-proposal'; Model = $Model; InputTokens = $EstTokens
+            ExpectedOutputTokens = 2000; MaxOutputTokens = 8000
+        }
+        Write-Info "Not called (WhatIf/Confirm): no model call made, no proposal file written; it would write to $OutputFile"
+        return $plan
+    }
+
+    # ── 6c. ShouldProcess gate BEFORE the model call (t/1993) ──────────────────
     # The gate covers the whole spending-and-writing step: under -WhatIf nothing is called, no
     # directory is created and nothing reports a write or a call that did not happen. (It used to sit
     # after the call, so -WhatIf still spent money.) -Confirm declined behaves the same way.
-    $OutputFile = Resolve-TaxonomyProposalOutputPath -RepoRoot $RepoRoot -OutputFile $OutputFile
     if (-not $PSCmdlet.ShouldProcess($OutputFile, "Call $Model (about $EstTokens prompt tokens) and write taxonomy proposal file")) {
         Write-Info "Not called (WhatIf/Confirm): no model call made, no proposal file written; it would write to $OutputFile"
         return

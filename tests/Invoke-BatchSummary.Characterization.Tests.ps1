@@ -149,6 +149,20 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
             Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 0 -Exactly
         }
 
+        It '-WhatIf returns the TopicCallPlan contract without spending (t/3175)' {
+            New-Doc -Id 'd1' -PovTags 'safetyist'
+            $r = Invoke-BatchSummary -ForceAll -WhatIf 6>$null 3>$null
+            $r.PSObject.TypeNames | Should -Contain 'TopicCallPlan'
+            $r.Calls | Should -Be 1
+            $r.Parts[0].Part | Should -Be 'd1/chunk-1'
+            $r.Parts[0].ExpectedOutputTokens | Should -Be 2000
+            $r.Parts[0].MaxOutputTokens | Should -Be 8000
+            [double]$r.CostUsdLow | Should -BeGreaterThan 0
+            [double]$r.CostUsdHigh | Should -BeGreaterThan ([double]$r.CostUsdLow)
+            $r.WithinBudget | Should -BeTrue
+            Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 0 -Exactly
+        }
+
         It 'skips docs whose snapshot is missing or empty, and ignores _inbox' {
             New-Doc -Id 'good' -PovTags 'safetyist'
             New-Doc -Id 'nosnap' -PovTags 'safetyist' -NoSnapshot

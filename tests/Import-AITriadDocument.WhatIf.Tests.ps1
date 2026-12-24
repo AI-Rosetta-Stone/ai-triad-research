@@ -1,0 +1,51 @@
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+Describe 'Import-AITriadDocument -WhatIf (t/3175)' -Tag 'ingestion','cost' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+        $script:IsoRoot = Enter-IsolatedDataRoot
+        Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+        Assert-DataRootIsolated -Root $script:IsoRoot
+    }
+    AfterAll { Exit-IsolatedDataRoot }
+
+    BeforeEach {
+        $script:Sources = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $script:Sources '_inbox') -Force | Out-Null
+        $script:Work = Join-Path $script:Sources '_work'
+        New-Item -ItemType Directory -Path $script:Work -Force | Out-Null
+        $script:File = Join-Path $script:Work 'study.md'
+        [System.IO.File]::WriteAllText($script:File, "# A short study`n`nSome evidence.`n", [System.Text.UTF8Encoding]::new($false))
+        Mock Get-SourcesDir -ModuleName AITriad { $script:Sources }
+        Mock Update-AITSourceIndex -ModuleName AITriad { }
+        Mock Add-ToSummaryQueue -ModuleName AITriad { }
+        Mock Submit-ToWaybackMachine -ModuleName AITriad { }
+        Mock Get-AIMetadata -ModuleName AITriad { throw 'metadata must not run under -WhatIf' }
+        Mock Invoke-BatchSummary -ModuleName AITriad { throw 'summary must not run under -WhatIf' }
+    }
+
+    It 'returns metadata and summary costs without calling AI or writing a source' {
+        $r = Import-AITriadDocument -File $script:File -Model 'gemini-3.6-flash' -WhatIf 6>$null
+        $r.PSObject.TypeNames | Should -Contain 'TopicCallPlan'
+        $r.Calls | Should -Be 2
+        $r.Parts[0].Part | Should -Be 'metadata-extraction'
+        $r.Parts[1].Part | Should -Be 'summary/chunk-1'
+        [double]$r.CostUsdLow | Should -BeGreaterThan 0
+        [double]$r.CostUsdHigh | Should -BeGreaterThan ([double]$r.CostUsdLow)
+        $r.WithinBudget | Should -BeTrue
+        Should -Invoke Get-AIMetadata -ModuleName AITriad -Times 0 -Exactly
+        Should -Invoke Invoke-BatchSummary -ModuleName AITriad -Times 0 -Exactly
+        @(Get-ChildItem -LiteralPath $script:Sources -Directory -Force | Where-Object { $_.Name -notmatch '^[._]' }).Count | Should -Be 0
+    }
+
+    It 'returns a zero-call plan when enrichment and summarisation are skipped' {
+        $r = Import-AITriadDocument -File $script:File -Model 'gemini-3.6-flash' -SkipAiMeta -NoSummarize -WhatIf 6>$null
+        $r.PSObject.TypeNames | Should -Contain 'TopicCallPlan'
+        $r.Calls | Should -Be 0
+        $r.CostUsdLow | Should -Be 0
+        $r.CostUsdHigh | Should -Be 0
+        $r.WithinBudget | Should -BeTrue
+        @(Get-ChildItem -LiteralPath $script:Sources -Directory -Force | Where-Object { $_.Name -notmatch '^[._]' }).Count | Should -Be 0
+    }
+}
