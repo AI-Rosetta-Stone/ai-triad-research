@@ -7,7 +7,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { createDataFiles, folderFiles } from '../packDataFiles.js';
+import { createDataFiles, folderFiles, isInside } from '../packDataFiles.js';
 import { followDuplicateOf } from '../duplicateOfHop.js';
 import { readSourceCard } from '../sourceCard.js';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
@@ -89,5 +89,14 @@ describe('a sources folder is its own root (t/3217)', () => {
     expect(readSourceCard(sources, 'doc')).toEqual({ available: false });
     expect(followDuplicateOf(sources, 'doc')).toEqual({ id: 'doc' }); // the linked file's mark is not read
     guarded.rmSync(base, { recursive: true, force: true });
+  });
+});
+
+describe('isInside (t/3217)', () => {
+  it('counts a folder on another drive as outside, as a sources folder named by AI_TRIAD_SOURCES_ROOT can be', () => {
+    expect(isInside('C:\\data\\pack', 'D:\\sources', path.win32)).toBe(false);
+    expect(isInside('C:\\data\\pack', 'C:\\data\\sources', path.win32)).toBe(false);
+    expect(isInside('C:\\data\\pack', 'C:\\data\\pack\\sources', path.win32)).toBe(true);
+    expect(isInside('/data/pack', '/data/pack/..hidden', path.posix)).toBe(true);
   });
 });
