@@ -34,6 +34,45 @@ describe('the route table is fully classed (t/2170 B0)', () => {
     expect([...topicRoutes].sort()).toEqual(['GET /api/config/client', 'GET /api/conflicts', 'GET /api/conflicts/clusters', 'GET /api/container-mentions/:containerId', 'GET /api/cruxes', 'GET /api/data/available', 'GET /api/edges', 'GET /api/edges/:index', 'GET /api/entity/:ref', 'GET /api/lineage-categories', 'GET /api/lineage-info', 'GET /api/node-source-index/:nodeId', 'GET /api/nodes/:id/aligned', 'GET /api/organizations/:id/edges', 'GET /api/organizations/by-topic/:topicRef', 'GET /api/policy-registry', 'GET /api/source-documents/:docId', 'GET /api/source-documents/:docId/file', 'GET /api/source-evidence-index', 'GET /api/taxonomy/:pov', 'GET /api/taxonomy/synthetic/:pov', 'GET /api/topic', 'GET /api/topic/page-copy', 'GET /api/topic/personas', 'POST /api/analytics/event', 'POST /api/embeddings/compute']);
   });
 
+  // t/3092 criterion 4 (Security t/3095#3): `site` lets a second topic's request through to a handler that does not read the request topic, so a SAVING route classed `site` would
+  // write the default topic's stores. A new non-GET `site` route needs a line here, and the reviewer checks that it writes nothing that belongs to a topic.
+  it('the non-GET `site` routes are exactly this list', () => {
+    const written = routes.filter((r) => r.method !== 'GET' && classifyRoute(r.method, r.path) === 'site').map((r) => `${r.method} ${r.path}`);
+    expect([...written].sort()).toEqual([
+      'DELETE /api/admin/allowlist/:userId',
+      'DELETE /api/admin/flags/:name',
+      'DELETE /api/admin/paid-fallback-key',
+      'DELETE /api/keys/:backend/:index',
+      'POST /api/admin/allowlist',
+      'POST /api/admin/config/reload',
+      'POST /api/admin/errors',
+      'POST /api/admin/feedback',
+      'POST /api/admin/paid-fallback-key',
+      'POST /api/admin/rotate-keys',
+      'POST /api/admin/telemetry',
+      'POST /api/ai/chat-stream',
+      'POST /api/ai/generate',
+      'POST /api/ai/search',
+      'POST /api/ai/temperature',
+      'POST /api/diagnostics/sw-state',
+      'POST /api/embeddings/query',
+      'POST /api/focus-node',
+      'POST /api/keys',
+      'POST /api/keys/:backend/add',
+      'POST /api/keys/delete',
+      'POST /api/keys/delete-all',
+      'POST /api/keys/validate',
+      'POST /api/keys/verify-stored',
+      'POST /api/models/refresh',
+      'POST /debug/events',
+      'POST /focus-node',
+      'POST /internal/canary/loop-sampler/report',
+      'POST /internal/canary/loop-sampler/start',
+      'PUT /api/admin/config',
+      'PUT /api/admin/flags/:name',
+    ]);
+  });
+
   it('the aligned route is default-only until it asks for the request topic (t/2170 B)', () => {
     expect(classifyRoute('GET', '/api/nodes/:id/aligned')).toBe('topic');
   });
