@@ -617,6 +617,167 @@ interface FragmentGroup {
   }>;
 }
 
+interface DocPoint { pov: string; index: number; keyPoint: KeyPoint; stance: string }
+
+/** The node a key point shows: the reader's own choice first, then the pipeline's mapping. */
+interface DocNodeView {
+  nodeId: string | null;
+  taxNode: TaxonomyNode | null;
+  hasCandidates: boolean;
+  isWarning: boolean;
+  warningTooltip: string;
+}
+
+function docNodeView(kp: KeyPoint, chosenId: string | undefined, taxonomy: Record<string, TaxonomyNode>): DocNodeView {
+  const nodeId = chosenId ?? kp.taxonomy_node_id;
+  const hasCandidates = (kp.taxonomy_node_candidates?.length ?? 0) > 0;
+  return {
+    nodeId,
+    taxNode: nodeId ? taxonomy[nodeId] : null,
+    hasCandidates,
+    isWarning: kp.retrieval_low_confidence === true || (!nodeId && hasCandidates),
+    warningTooltip: kp.veto_reason ?? 'Low retrieval confidence \u2014 verify this mapping',
+  };
+}
+
+function isSelectedPoint(selected: { docId: string; pov: string; index: number } | null, docId: string, pt: DocPoint): boolean {
+  return selected?.docId === docId &&
+    selected?.pov === pt.pov &&
+    selected?.index === pt.index;
+}
+
+function DocBadgeRow({ point, config, taxNode }: { point: DocPoint; config: ReturnType<typeof povView>; taxNode: TaxonomyNode | null }) {
+  return (
+    <div className="kp-pov-badge-row">
+      <span
+        className="kp-pov-badge"
+        style={{ background: config?.bgVar, color: config?.colorVar }}
+      >
+        {config?.label || point.pov}
+      </span>
+      <span className={`kp-stance-value kp-stance--${point.stance}`}>
+        {STANCE_LABELS[point.stance] || point.stance}
+      </span>
+      {taxNode && (
+        <span className="kp-node-label" title={taxNode.id}>
+          {taxNode.label}
+        </span>
+      )}
+    </div>
+  );
+}
+
+interface DocNodeOpen {
+  showDesc: boolean;
+  showAttrs: boolean;
+  onToggleDesc: () => void;
+  onToggleAttrs: () => void;
+}
+
+function DocNodeName({ taxNode, showDesc, showAttrs, onToggleDesc, onToggleAttrs }: DocNodeOpen & { taxNode: TaxonomyNode }) {
+  return (
+    <>
+      <span className="kp-taxonomy-id">{taxNode.id}</span>
+      <span className="kp-taxonomy-label">{taxNode.label}</span>
+      {taxNode.description && (
+        <button
+          className="kp-desc-toggle"
+          onClick={(e) => { e.stopPropagation(); onToggleDesc(); }}
+          title={showDesc ? 'Hide description' : 'Show description'}
+        >
+          {showDesc ? '\u25B4' : '\u25BE'} desc
+        </button>
+      )}
+      {taxNode.graph_attributes && (
+        <button
+          className="kp-desc-toggle"
+          onClick={(e) => { e.stopPropagation(); onToggleAttrs(); }}
+          title={showAttrs ? 'Hide graph attributes' : 'Show graph attributes'}
+        >
+          {showAttrs ? '\u25B4' : '\u25BE'} attrs
+        </button>
+      )}
+    </>
+  );
+}
+
+function DocNodeDetails({ taxNode, showDesc, showAttrs }: { taxNode: TaxonomyNode | null; showDesc: boolean; showAttrs: boolean }) {
+  return (
+    <>
+      {taxNode && showDesc && taxNode.description && (
+        <div className="kp-taxonomy-desc">{taxNode.description}</div>
+      )}
+      {showAttrs && taxNode?.graph_attributes && (
+        <GraphAttrBlock attrs={taxNode.graph_attributes} />
+      )}
+    </>
+  );
+}
+
+interface DocPointCardProps extends DocNodeOpen {
+  point: DocPoint;
+  config: ReturnType<typeof povView>;
+  isSelected: boolean;
+  node: DocNodeView;
+  taxonomy: Record<string, TaxonomyNode>;
+  onSelect: () => void;
+  onContextMenu: (e: React.MouseEvent) => void;
+  onOverride: (nodeId: string) => void;
+}
+
+function DocNodeChip({ point, node, taxonomy, onOverride, ...open }: DocNodeOpen & { point: DocPoint; node: DocNodeView; taxonomy: Record<string, TaxonomyNode>; onOverride: (nodeId: string) => void }) {
+  const { nodeId, taxNode, hasCandidates, isWarning, warningTooltip } = node;
+  return (
+    <div className={`kp-taxonomy${isWarning ? ' kp-chip-warning' : ''}`}>
+      {!nodeId && hasCandidates && (
+        <span className="kp-unassigned-chip" title={warningTooltip}>Unassigned</span>
+      )}
+      {taxNode && <DocNodeName taxNode={taxNode} {...open} />}
+      {!taxNode && nodeId && (
+        <>
+          <span className="kp-taxonomy-id">{nodeId}</span>
+          <span className="kp-taxonomy-label kp-taxonomy-unknown">Unknown node</span>
+        </>
+      )}
+      <NodeChipMeta
+        kp={point.keyPoint}
+        isWarning={isWarning}
+        warningTooltip={warningTooltip}
+        onOverride={onOverride}
+        taxonomy={taxonomy}
+      />
+      <DocNodeDetails taxNode={taxNode} showDesc={open.showDesc} showAttrs={open.showAttrs} />
+    </div>
+  );
+}
+
+/** One key point in the document view. */
+function DocPointCard({ config, isSelected, onSelect, onContextMenu, ...chip }: DocPointCardProps) {
+  const { point, node } = chip;
+  return (
+    <div
+      className={`key-point-card${isSelected ? ' selected' : ''}`}
+      onClick={onSelect}
+      onContextMenu={onContextMenu}
+    >
+      <DocBadgeRow point={point} config={config} taxNode={node.taxNode} />
+
+      <div className="key-point-text">{point.keyPoint.point}</div>
+
+      {(node.nodeId || node.hasCandidates) && <DocNodeChip {...chip} />}
+
+      <div className="key-point-meta">
+        <span
+          className="key-point-category"
+          style={{ background: config?.bgVar, color: config?.colorVar }}
+        >
+          {point.keyPoint.category}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function KeyPointsPane() {
   const topic = useTopic();
   const selectedSourceIds = useStore(s => s.selectedSourceIds);
@@ -1051,111 +1212,25 @@ export default function KeyPointsPane() {
                         {isFragExpanded && (
                           <div className="fragment-accordion-body">
                             {fg.points.map((pt) => {
-                              const config = povView(topic, pt.pov);
-                              const isSelected = selectedKeyPoint?.docId === dg.docId &&
-                                selectedKeyPoint?.pov === pt.pov &&
-                                selectedKeyPoint?.index === pt.index;
-
                               const docOverrideKey = `${dg.docId}-${pt.pov}-${pt.index}`;
-                              const docEffectiveNodeId = overrides.get(docOverrideKey) ?? pt.keyPoint.taxonomy_node_id;
-                              const docTaxNode = docEffectiveNodeId ? taxonomy[docEffectiveNodeId] : null;
-                              const docHasCandidates = (pt.keyPoint.taxonomy_node_candidates?.length ?? 0) > 0;
-                              const docIsWarning = pt.keyPoint.retrieval_low_confidence === true ||
-                                (!docEffectiveNodeId && docHasCandidates);
-                              const docWarningTooltip = pt.keyPoint.veto_reason ?? 'Low retrieval confidence \u2014 verify this mapping';
-
+                              const descKey = `${dg.docId}-${pt.pov}-${pt.index}`;
+                              const attrKey = `doc-${dg.docId}-${pt.pov}-${pt.index}`;
                               return (
-                                <div
+                                <DocPointCard
                                   key={`${dg.docId}-${pt.pov}-${pt.index}`}
-                                  className={`key-point-card${isSelected ? ' selected' : ''}`}
-                                  onClick={() => selectKeyPoint(dg.docId, pt.pov, pt.index)}
+                                  point={pt}
+                                  config={povView(topic, pt.pov)}
+                                  isSelected={isSelectedPoint(selectedKeyPoint, dg.docId, pt)}
+                                  node={docNodeView(pt.keyPoint, overrides.get(docOverrideKey), taxonomy)}
+                                  showDesc={visibleDescs.has(descKey)}
+                                  showAttrs={visibleAttrs.has(attrKey)}
+                                  taxonomy={taxonomy}
+                                  onSelect={() => selectKeyPoint(dg.docId, pt.pov, pt.index)}
                                   onContextMenu={(e) => handleCardContextMenu(e, pt.keyPoint.taxonomy_node_id)}
-                                >
-                                  <div className="kp-pov-badge-row">
-                                    <span
-                                      className="kp-pov-badge"
-                                      style={{ background: config?.bgVar, color: config?.colorVar }}
-                                    >
-                                      {config?.label || pt.pov}
-                                    </span>
-                                    <span className={`kp-stance-value kp-stance--${pt.stance}`}>
-                                      {STANCE_LABELS[pt.stance] || pt.stance}
-                                    </span>
-                                    {docTaxNode && (
-                                      <span className="kp-node-label" title={docTaxNode.id}>
-                                        {docTaxNode.label}
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  <div className="key-point-text">{pt.keyPoint.point}</div>
-
-                                  {(docEffectiveNodeId || docHasCandidates) && (() => {
-                                    const descKey = `${dg.docId}-${pt.pov}-${pt.index}`;
-                                    const attrKey = `doc-${dg.docId}-${pt.pov}-${pt.index}`;
-                                    const showDesc = visibleDescs.has(descKey);
-                                    const showAttrs = visibleAttrs.has(attrKey);
-                                    return (
-                                      <div className={`kp-taxonomy${docIsWarning ? ' kp-chip-warning' : ''}`}>
-                                        {!docEffectiveNodeId && docHasCandidates && (
-                                          <span className="kp-unassigned-chip" title={docWarningTooltip}>Unassigned</span>
-                                        )}
-                                        {docTaxNode && (
-                                          <>
-                                            <span className="kp-taxonomy-id">{docTaxNode.id}</span>
-                                            <span className="kp-taxonomy-label">{docTaxNode.label}</span>
-                                            {docTaxNode.description && (
-                                              <button
-                                                className="kp-desc-toggle"
-                                                onClick={(e) => { e.stopPropagation(); toggleDesc(descKey); }}
-                                                title={showDesc ? 'Hide description' : 'Show description'}
-                                              >
-                                                {showDesc ? '\u25B4' : '\u25BE'} desc
-                                              </button>
-                                            )}
-                                            {docTaxNode.graph_attributes && (
-                                              <button
-                                                className="kp-desc-toggle"
-                                                onClick={(e) => { e.stopPropagation(); toggleAttrs(attrKey); }}
-                                                title={showAttrs ? 'Hide graph attributes' : 'Show graph attributes'}
-                                              >
-                                                {showAttrs ? '\u25B4' : '\u25BE'} attrs
-                                              </button>
-                                            )}
-                                          </>
-                                        )}
-                                        {!docTaxNode && docEffectiveNodeId && (
-                                          <>
-                                            <span className="kp-taxonomy-id">{docEffectiveNodeId}</span>
-                                            <span className="kp-taxonomy-label kp-taxonomy-unknown">Unknown node</span>
-                                          </>
-                                        )}
-                                        <NodeChipMeta
-                                          kp={pt.keyPoint}
-                                          isWarning={docIsWarning}
-                                          warningTooltip={docWarningTooltip}
-                                          onOverride={(nodeId) => handleOverride(docOverrideKey, nodeId)}
-                                          taxonomy={taxonomy}
-                                        />
-                                        {docTaxNode && showDesc && docTaxNode.description && (
-                                          <div className="kp-taxonomy-desc">{docTaxNode.description}</div>
-                                        )}
-                                        {showAttrs && docTaxNode?.graph_attributes && (
-                                          <GraphAttrBlock attrs={docTaxNode.graph_attributes} />
-                                        )}
-                                      </div>
-                                    );
-                                  })()}
-
-                                  <div className="key-point-meta">
-                                    <span
-                                      className="key-point-category"
-                                      style={{ background: config?.bgVar, color: config?.colorVar }}
-                                    >
-                                      {pt.keyPoint.category}
-                                    </span>
-                                  </div>
-                                </div>
+                                  onToggleDesc={() => toggleDesc(descKey)}
+                                  onToggleAttrs={() => toggleAttrs(attrKey)}
+                                  onOverride={(nodeId) => handleOverride(docOverrideKey, nodeId)}
+                                />
                               );
                             })}
                           </div>
