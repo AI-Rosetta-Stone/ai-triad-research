@@ -128,7 +128,7 @@ function resolveDataPath(subPath: string): string {
 const folders = createTopicFolders({ configuredDir: () => resolveDataPath(loadDataConfig().taxonomy_dir), assertSafeId });
 const taxonomyDir = folders.taxonomyDir;
 // t/3217: a topic's files are read through the one safe path.
-const dataFiles = createDataFiles({ root: () => resolveDataPath('.'), isPack: () => servedTopic().kind === 'pack' });
+export const dataFiles = createDataFiles({ root: () => resolveDataPath('.'), isPack: () => servedTopic().kind === 'pack' });
 export const getServedTaxonomyDir = folders.servedDir;
 
 /** Check if data directory exists and has taxonomy files */
@@ -554,7 +554,7 @@ export function writePovTagProposals(file: PovTagProposalsFile): void {
 
 export function readAggregatedCruxes(): unknown | null {
   const filePath = path.join(taxonomyDir(), 'aggregated-cruxes.json');
-  if (!fs.existsSync(filePath)) return null;
+  if (!dataFiles.exists(filePath)) return null;
   try {
     return parseJsonFile(filePath);
   } catch { /* telemetry — silent by design */ return null; }
@@ -562,7 +562,7 @@ export function readAggregatedCruxes(): unknown | null {
 
 export function readConflictClusters(): unknown | null {
   const filePath = path.join(CONFLICTS_DIR, '_conflict-clusters.json');
-  if (!fs.existsSync(filePath)) return null;
+  if (!dataFiles.exists(filePath)) return null;
   try {
     return parseJsonFile(filePath);
   } catch { /* telemetry — silent by design */ return null; }
@@ -586,7 +586,7 @@ function getClaimId(conflict: unknown): string | undefined {
 
 /** Read the consolidated conflicts.json wrapper. Returns null if absent. Throws ActionableError on corrupt JSON. */
 function readConflictsWrapper(): ConflictsWrapper | null {
-  if (!fs.existsSync(CONFLICTS_FILE)) return null;
+  if (!dataFiles.exists(CONFLICTS_FILE)) return null;
   const parsed = parseJsonFile(CONFLICTS_FILE) as ConflictsWrapper;
   if (!parsed || !Array.isArray(parsed.conflicts)) return null;
   return parsed;
