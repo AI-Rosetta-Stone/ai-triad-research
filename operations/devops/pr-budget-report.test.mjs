@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, formatText, formatTrains, isolationReason, MEDIAN_FLOOR, openTrainAreas, planMessages, run, ticketsOf, trainAreaOf, vehicleOf, withFeatureBodies } from './pr-budget-report.mjs';
+import { analyze, formatText, formatTrains, isolationReason, SMALL_LINES, changedLines, formatSummary, pairing, openTrainAreas, planMessages, run, ticketsOf, trainAreaOf, vehicleOf, withFeatureBodies } from './pr-budget-report.mjs';
 
 const TODAY = '2026-11-26';
 const NOW = `${TODAY}T18:00:00Z`;
@@ -34,52 +34,58 @@ test('vehicleOf: Dependabot, automated, incident, train, feature, other', () => 
   assert.equal(vehicleOf(mk({ headRefName: 'fix/x' })), 'other');
 });
 
-test('analyze: today and 7-day medians and single-ticket shares; Dependabot and automated excluded', () => {
-  const prs = [
-    mk({ headRefName: 'train/devops-20261126', body: table(['t/1', 't/2', 't/3', 't/4', 't/5', 't/6', 't/7', 't/8']) }),
-    mk({ headRefName: 'train/server-20261126', body: table(['t/9', 't/10', 't/11', 't/12', 't/13', 't/14']) }),
-    mk({ author: 'app/dependabot', headRefName: 'dependabot/npm/x' }),
-    mk({ headRefName: 'docker/base-repin-x', title: 'fix(docker): re-pin' }),
-    mk({ createdAt: `${TODAY}T02:00:00Z`, mergedAt: null, state: 'OPEN', headRefName: 'train/renderer-20261126' }),
-  ];
-  const r = analyze(prs, NOW);
-  assert.equal(r.day.prs, 2); assert.equal(r.day.medianTickets, 7); assert.equal(r.day.singleShare, 0);
-  assert.equal(r.openedToday, 5); assert.equal(r.mergedToday, 4);
-  assert.equal(r.alert, false);
+const files = (lines, extra = []) => ({ changedFiles: 1 + extra.length, files: [{ path: 'a.mjs', additions: lines, deletions: 0 }, ...extra] });
+const landedPr = (tickets, lines, over = {}) => mk({ headRefName: 'train/devops-20261126', body: table(tickets), ...files(lines), ...over });
+
+test('changedLines: generated files and lockfiles are left out; 400 is not small', () => {
+  const gen = [{ path: 'x/y.generated.ts', additions: 900, deletions: 0 }, { path: 'pnpm-lock.yaml', additions: 900, deletions: 9 }];
+  assert.equal(changedLines(mk(files(10, gen))), 10);
+  assert.equal(pairing([{ pr: mk(files(399)), tickets: ['t/1', 't/2'] }]).small, 2);
+  assert.equal(pairing([{ pr: mk(files(SMALL_LINES)), tickets: ['t/1', 't/2'] }]).small, 0);
 });
 
-test('alerts: every single-ticket non-incident PR merged today; an incident PR is not alerted', () => {
-  const prs = [
-    mk({ headRefName: 'train/devops-20261126', body: table(['t/1', 't/2', 't/3']) }),
-    mk({ title: 'fix(t/9): one thing', headRefName: 'fix/t9-x' }),
-    mk({ title: 'INCIDENT fix t/650', headRefName: 'incident/t650-key' }),
-  ];
-  const r = analyze(prs, NOW);
-  assert.deepEqual(r.singleAlerts.map((x) => x.pr.number), [prs[1].number]);
-  assert.equal(r.alert, true);
-  assert.match(formatText(r), /\*\*Batching alert\*\*[\s\S]*1 single-ticket non-incident PR\(s\) merged today: #/);
+test('changedLines: unknown, never guessed: no file list, a bad count, or a cut list still under the limit', () => {
+  assert.equal(changedLines(mk()), null);
+  assert.equal(changedLines(mk({ changedFiles: 1, files: [{ path: 'a', additions: null, deletions: 0 }] })), null);
+  assert.equal(changedLines(mk({ changedFiles: 101, files: [{ path: 'a', additions: 5, deletions: 0 }] })), null);
+  assert.equal(changedLines(mk({ changedFiles: 101, files: [{ path: 'a', additions: 500, deletions: 0 }] })), 500);
+  assert.deepEqual(pairing([{ pr: mk({ number: 7 }), tickets: ['t/1'] }]).unknown, [7]);
 });
 
-test('alerts: a 7-day median under the floor alerts; at the floor it does not', () => {
-  const past = (d, tickets) => mk({ createdAt: `2026-11-${d}T01:00:00Z`, mergedAt: `2026-11-${d}T10:00:00Z`, headRefName: `train/devops-202611${d}`, body: table(tickets) });
-  const low = analyze([past('21', ['t/1', 't/2']), past('22', ['t/3', 't/4']), past('23', ['t/5', 't/6', 't/7'])], NOW);
-  assert.equal(low.week.medianTickets, 2); assert.equal(low.medianAlert, true);
-  // t/1021: the floor is 6 (PI 2026-12-02). Pinned to the literal, so a silent change of the constant fails here.
-  assert.equal(MEDIAN_FLOOR, 6);
-  // The boundary: a median of 5 alerts; a median of 6 does not; the old target of 3 no longer passes.
-  const five = analyze([past('21', ['t/1', 't/2', 't/3', 't/4', 't/5']), past('22', ['t/6', 't/7', 't/8', 't/9', 't/10'])], NOW);
-  assert.equal(five.week.medianTickets, 5); assert.equal(five.medianAlert, true);
-  assert.equal(five.medianFloor, 6);
-  const three = analyze([past('21', ['t/1', 't/2', 't/3']), past('22', ['t/4', 't/5', 't/6'])], NOW);
-  assert.equal(three.week.medianTickets, 3); assert.equal(three.medianAlert, true, 'a median of 3 was the old target and now alerts');
-  const ok = analyze([past('21', ['t/1', 't/2', 't/3', 't/4', 't/5', 't/6']), past('22', ['t/7', 't/8', 't/9', 't/10', 't/11', 't/12'])], NOW);
-  assert.equal(ok.week.medianTickets, MEDIAN_FLOOR); assert.equal(ok.medianAlert, false);
-  const more = analyze([past('21', ['t/1', 't/2', 't/3', 't/4', 't/5', 't/6', 't/7']), past('22', ['t/8', 't/9', 't/10', 't/11', 't/12', 't/13', 't/14', 't/15'])], NOW);
-  assert.equal(more.medianAlert, false);
-  // The alert text names the new floor.
-  assert.match(formatText(five), /median is 5 ticket\(s\) per PR, under 6/);
-  // Outside the 7-day window: not counted.
-  assert.equal(analyze([past('18', ['t/1'])], NOW).week.prs, 0);
+test('analyze: the share of small tickets that land paired, today, 7 days and the 7 before; exempt PRs are not counted', () => {
+  const past = (d, tickets, lines) => landedPr(tickets, lines, { createdAt: `2026-11-${d}T01:00:00Z`, mergedAt: `2026-11-${d}T10:00:00Z` });
+  const prs = [
+    landedPr(['t/1', 't/2'], 100), landedPr(['t/3'], 100), landedPr(['t/4'], 900),
+    mk({ author: 'app/dependabot', headRefName: 'dependabot/npm/x', ...files(3) }),
+    mk({ headRefName: 'incident/t650-x', title: 't/650', ...files(3) }),
+    past('22', ['t/5', 't/6', 't/7'], 50),
+    past('15', ['t/8'], 50), past('16', ['t/9'], 50),
+  ];
+  const r = analyze(prs, NOW);
+  assert.deepEqual([r.day.paired, r.day.small], [2, 3]);
+  assert.deepEqual([r.week.paired, r.week.small], [5, 6]);
+  assert.deepEqual([r.prevWeek.paired, r.prevWeek.small], [0, 2]);
+  assert.match(formatSummary(r), /today 67% \(2\/3\); last 7 days 83% \(5\/6\)\./);
+  assert.match(formatSummary(r), /Trend: \+83 points against the 7 days before \(0% \(0\/2\)\)/);
+});
+
+test('the sent message is about 10 lines however many PRs merged, names the detail file, and the file holds the lists', async () => {
+  const prs = Array.from({ length: 104 }, (_, i) => landedPr([`t/${i + 1}`], 10));
+  const written = []; const sent = [];
+  await run({ repo: 'o/r', json: false, send: true, sender: 's', tl: 'tl-id', out: 'C:/x/detail.txt' }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), writeOut: (p, text) => written.push([p, text]), appRun: async (a, c, args) => { sent.push(args.body); }, ...quiet });
+  assert.ok(sent[0].split('\n').length <= 11, sent[0]);
+  assert.match(sent[0], /Per-PR and per-close lists: C:\/x\/detail\.txt/);
+  assert.doesNotMatch(sent[0], /#\d+ \[train\]/);
+  assert.equal(written[0][0], 'C:/x/detail.txt');
+  assert.equal(written[0][1].split('\n').filter((l) => /^  #\d+ \[train\]/.test(l)).length, 104);
+});
+
+test('a detail file that cannot be written is a WARN, and the message still goes out without a path', async () => {
+  const warns = []; const sent = [];
+  await run({ repo: 'o/r', json: false, send: true, sender: 's', tl: 'tl-id', out: 'C:/x/detail.txt' }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs: [], calls: 1 }), writeOut: () => { throw new Error('disk full'); }, appRun: async (a, c, args) => { sent.push(args.body); }, log: () => {}, warn: (w) => warns.push(w) });
+  assert.match(warns.join('\n'), /could not write the detail file C:\/x\/detail\.txt \(disk full\)/);
+  assert.equal(sent.length, 1);
+  assert.doesNotMatch(sent[0], /detail\.txt/);
 });
 
 test('TL p/9#638: every feature PR merged today is named with its tickets, so a padded table can be spot-checked', () => {
@@ -89,12 +95,11 @@ test('TL p/9#638: every feature PR merged today is named with its tickets, so a 
   assert.match(formatText(r), new RegExp(`Feature PRs merged today[^\\n]*\\(1\\):\\n  #${f.number}: 3 ticket\\(s\\) \\(t/1, t/2, t/3\\)`));
 });
 
-test('no PR-count threshold: 60 PRs opened today, all six-ticket trains (the t/1021 target), raise no alert', () => {
-  const prs = Array.from({ length: 60 }, (_, i) => mk({ headRefName: `train/devops-20261126${String.fromCharCode(97 + (i % 26))}`, body: table(['t/1', 't/2', 't/3', 't/4', 't/5', 't/6']) }));
+test('no PR-count threshold: 60 PRs opened today raise nothing about the count', () => {
+  const prs = Array.from({ length: 60 }, () => landedPr(['t/1', 't/2'], 10));
   const r = analyze(prs, NOW);
-  assert.equal(r.openedToday, 60); assert.equal(r.alert, false);
-  assert.doesNotMatch(formatText(r), /budget|refused|over\b/i);
-  assert.match(formatText(r), /Context only \(no threshold\): 60 PR\(s\) opened today/);
+  assert.equal(r.openedToday, 60);
+  assert.doesNotMatch(formatText(r), /budget|refused|over\b|alert/i);
 });
 
 test('messages: exactly one, to the TL; never to the sender or human; dry-run sends nothing', async () => {
@@ -102,10 +107,10 @@ test('messages: exactly one, to the TL; never to the sender or human; dry-run se
   const r = analyze(prs, NOW);
   assert.deepEqual(planMessages(r, { tl: 'tl-id' }).map((m) => m.to), ['tl-id']);
   const sent = [];
-  const out = await run({ repo: 'o/r', json: false, send: true, sender: 's', tl: 'tl-id' }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), appRun: async (app, cmd, args) => { sent.push(args.to); return {}; }, ...quiet });
+  const out = await run({ repo: 'o/r', json: false, send: true, sender: 's', tl: 'tl-id' }, { writeOut: () => {}, now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), appRun: async (app, cmd, args) => { sent.push(args.to); return {}; }, ...quiet });
   assert.deepEqual(sent, ['tl-id']); assert.equal(out.failed.length, 0);
   const self = [];
-  await run({ repo: 'o/r', json: false, send: true, sender: 'tl-id', tl: 'tl-id' }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), appRun: async (a, c, args) => { self.push(args.to); }, ...quiet });
+  await run({ repo: 'o/r', json: false, send: true, sender: 'tl-id', tl: 'tl-id' }, { writeOut: () => {}, now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), appRun: async (a, c, args) => { self.push(args.to); }, ...quiet });
   assert.deepEqual(self, []);
   const dry = [];
   await run({ repo: 'o/r', json: true, send: false, tl: 'tl-id' }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), appRun: async (...a) => { dry.push(a); }, ...quiet });
@@ -217,7 +222,7 @@ test('t/889: the TL message (--send) includes the Train alert, and the JSON outp
   const a = open('train/devops-20261201'); const b = open('train/devops-20261202');
   const prs = [a, b];
   const sent = [];
-  await run({ repo: 'o/r', json: false, send: true, sender: 's', tl: 'tl-id' }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), readBody: () => '', appRun: async (app, cmd, args) => { sent.push(args); return {}; }, ...quiet });
+  await run({ repo: 'o/r', json: false, send: true, sender: 's', tl: 'tl-id' }, { writeOut: () => {}, now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), readBody: () => '', appRun: async (app, cmd, args) => { sent.push(args); return {}; }, ...quiet });
   assert.equal(sent.length, 1);
   assert.match(sent[0].body, /\*\*Train alert\*\*/);
   const j = [];
@@ -313,7 +318,6 @@ test('t/1865 run: a feature PR whose search result has no body counts its ticket
   const feat = mk({ headRefName: 'feat/t1801-big', title: 't/1801: big', body: '' });
   const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs: [feat], calls: 1 }), readBody: (num) => { assert.equal(num, feat.number); return table(['t/1801', 't/1802', 't/1803']); }, ...quiet });
   assert.equal(res.report.featureMerges[0].tickets.length, 3);
-  assert.equal(res.report.singleAlerts.length, 0, 'no false single-ticket alert');
   assert.equal(res.report.githubCalls.bodyReads, 1);
 });
 

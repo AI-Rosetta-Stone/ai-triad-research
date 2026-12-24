@@ -286,7 +286,8 @@ export function readPrFacts(repo, prNumber, ghFn = gh) {
   return toPr(p);
 }
 
-const toPr = (p) => ({ number: p.number, title: p.title ?? '', body: p.body ?? '', createdAt: p.createdAt, headRefName: p.headRefName ?? '', headRefOid: p.headRefOid ?? null, state: p.state, mergedAt: p.mergedAt ?? null, closedAt: p.closedAt ?? null, lastCommitAt: p.commits?.nodes?.[0]?.commit?.committedDate ?? null, author: p.author?.login ?? '', queued: p.autoMergeRequest != null });
+const toPr = (p) => ({ number: p.number, title: p.title ?? '', body: p.body ?? '', createdAt: p.createdAt, headRefName: p.headRefName ?? '', headRefOid: p.headRefOid ?? null, state: p.state, mergedAt: p.mergedAt ?? null, closedAt: p.closedAt ?? null, lastCommitAt: p.commits?.nodes?.[0]?.commit?.committedDate ?? null, author: p.author?.login ?? '', queued: p.autoMergeRequest != null,
+  ...(p.files ? { changedFiles: p.changedFiles, files: p.files.nodes } : {}) });
 const isoSec = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 /**
@@ -295,9 +296,9 @@ const isoSec = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
  * incomplete page set, or a cap overflow in a range of one minute or less (fail closed).
  * Returns { prs, calls }.
  */
-export function fetchPrsCreated(repo, startMs, endMs, ghFn = gh) {
+export function fetchPrsCreated(repo, startMs, endMs, ghFn = gh, { files = false } = {}) {
   const query = 'query($q:String!,$after:String){search(query:$q,type:ISSUE,first:100,after:$after){' +
-    `issueCount pageInfo{hasNextPage endCursor} nodes{... on PullRequest{${PR_FIELDS}}}}}`;
+    `issueCount pageInfo{hasNextPage endCursor} nodes{... on PullRequest{${PR_FIELDS}${files ? ' changedFiles files(first:100){nodes{path additions deletions}}' : ''}}}}}`;
   let calls = 0;
   const page = (q, after) => {
     calls++;

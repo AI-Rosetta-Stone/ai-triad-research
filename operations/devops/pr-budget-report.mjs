@@ -3,13 +3,14 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/656 (t/655, PI 2026-11-25; replaces t/564's budget report): a BATCHING MONITOR, not a gate.
-// The PI's goal is fewer, bigger PRs, so the report measures tickets per PR, with no PR-count
-// threshold anywhere (TL p/9#630):
+// The PI's goal (D-259, t/3038; it replaced the median of 6 tickets per PR) is 2 or 3 small tickets per PR and under 400 changed lines,
+// so the report measures the share of small tickets that land paired, with no PR-count threshold anywhere (TL p/9#630).
+// A SMALL ticket is one that landed in a PR under SMALL_LINES changed lines (additions + deletions, generated files and lockfiles not
+// counted); it is PAIRED when that PR carried 2 or more tickets. Dependabot, automated and incident PRs are not counted.
+// The sent message is short (about 10 lines); the per-PR and per-close lists go to the report's own output file, whose path it gives.
 //   - each PR merged today (UTC): its landing vehicle and its tickets (the body's ticket table, else
 //     the t/<N> refs in its title and branch);
-//   - the median tickets per PR and the share of single-ticket PRs, today and over the last 7 days;
-//   - ALERTS to the Tech Lead: every single-ticket PR merged today that is not an incident, Dependabot
-//     or automated PR; and a 7-day median under MEDIAN_FLOOR (6, the PI's target of t/1021, 2026-12-02; it was 3);
+//   - the paired share today, over the last 7 days and over the 7 days before them;
 //   - PRs opened and merged today, for context only (no threshold).
 // t/889 (TL ruling p/9#951): ONE open train per area at a time (train/<area>-YYYYMMDD, tickets added until it closes). The report also groups the OPEN
 // train PRs (those NOT in the merge queue: autoMergeRequest set means closed to additions, t/1438) by area (a trailing letter suffix such as 20261130b is the same area) and names every area with 2 or more, as a **Train alert** in the same
@@ -20,28 +21,31 @@
 // to the Tech Lead; no PR owner is pinged, and nothing is ever refused. A failed send is a WARN.
 //
 // Usage: node operations/devops/pr-budget-report.mjs [--json] [--repo owner/name]
-//          [--daemon http://127.0.0.1:7420] [--send --sender <collaborator id> --tl <collaborator id>]
+//          [--daemon http://127.0.0.1:7420] [--send --sender <collaborator id> --tl <collaborator id>] [--out <file>]
+// --out writes the detail file without sending; --send always writes it (default: %LOCALAPPDATA%\aitriad\pr-budget-report-detail.txt).
 
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addDays, fetchPrsCreated, isDependabotAuthor, readPrFacts, utcDay } from './pr-budget.mjs';
 import { assertLoopback, DEFAULT_DAEMON, makeAppRun } from './pr-budget-notify.mjs';
 import { readStallSources, stallLine } from './stall-summary.mjs';
-import { classifyBranch, closeWindow, ticketTableFacts, trainArea } from './landing-vehicle.mjs';
+import { classifyBranch, closeWindow, isGeneratedPath, ticketTableFacts, trainArea } from './landing-vehicle.mjs';
 
-// t/1021 (PI decision 2026-12-02): the tickets-per-PR target is 6 or more (was 3, t/567 and t/655). Report-only, as before. This is the
-// TARGET only; the feature-PR entry rule (3+ tickets or 2+ owners) is landing-vehicle.mjs FEATURE_MIN_TICKETS and is unchanged.
-export const MEDIAN_FLOOR = 6;
+export const SMALL_LINES = 400;     // D-259 (t/3038): a PR under this many changed lines is small; exactly 400 is not
+const FILE_PAGE = 100;              // the search reads this many files per PR
+export const defaultOutPath = () => path.join(process.env.LOCALAPPDATA ?? path.join(homedir(), '.local', 'share'), 'aitriad', 'pr-budget-report-detail.txt');
 export const WINDOW_DAYS = 7;
 export const LOOKBACK_DAYS = 21; // PRs merged in the window may have been opened up to this long before
 
 export function parseArgs(argv) {
-  const o = { repo: 'AI-Rosetta-Stone/ai-triad-research', daemon: DEFAULT_DAEMON, json: false, send: false, sender: null, tl: null };
+  const o = { repo: 'AI-Rosetta-Stone/ai-triad-research', daemon: DEFAULT_DAEMON, json: false, send: false, sender: null, tl: null, out: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') o.json = true;
     else if (a === '--send') o.send = true;
-    else if (['--repo', '--daemon', '--sender', '--tl'].includes(a) && argv[i + 1]) o[a.slice(2)] = argv[++i];
+    else if (['--repo', '--daemon', '--sender', '--tl', '--out'].includes(a) && argv[i + 1]) o[a.slice(2)] = argv[++i];
     else throw new Error(`unknown argument ${a}`);
   }
   assertLoopback(o.daemon);
@@ -170,7 +174,36 @@ export function formatLandings(l) {
     ])];
 }
 
-/** PURE. The batching numbers and alerts from every PR created in the lookback. */
+/**
+ * PURE. A PR's changed lines without generated files and lockfiles, or null when they cannot be told: no file list, a count that is not
+ * an integer, or more files than were read whose read part is still under SMALL_LINES (a cut list at or over it is already not small).
+ */
+export function changedLines(pr) {
+  if (!Array.isArray(pr.files)) return null;
+  let total = 0;
+  for (const f of pr.files) {
+    if (!Number.isInteger(f?.additions) || !Number.isInteger(f?.deletions)) return null;
+    if (!isGeneratedPath(f.path)) total += f.additions + f.deletions;
+  }
+  const cut = !Number.isInteger(pr.changedFiles) || pr.changedFiles > pr.files.length || pr.files.length > FILE_PAGE;
+  return cut && total < SMALL_LINES ? null : total;
+}
+
+/** PURE. Over merged, counted PRs: the tickets in small PRs, and how many of them shared their PR. PRs of unknown size are named, not guessed. */
+export function pairing(rows) {
+  let small = 0; let paired = 0;
+  const unknown = [];
+  for (const x of rows) {
+    const lines = changedLines(x.pr);
+    if (lines === null) { unknown.push(x.pr.number); continue; }
+    if (lines >= SMALL_LINES) continue;
+    small += x.tickets.length;
+    if (x.tickets.length >= 2) paired += x.tickets.length;
+  }
+  return { small, paired, share: small ? paired / small : null, unknown };
+}
+
+/** PURE. The batching numbers from every PR created in the lookback. */
 export function analyze(prs, nowIso) {
   const today = utcDay(nowIso);
   const from = addDays(today, -(WINDOW_DAYS - 1));
@@ -178,30 +211,41 @@ export function analyze(prs, nowIso) {
   const counted = (xs) => xs.filter((x) => !EXCLUDED.has(x.vehicle));
   const mergedToday = merged.filter((x) => x.day === today);
   const mergedWeek = merged.filter((x) => x.day >= from && x.day <= today);
-  const stats = (xs) => {
-    const c = counted(xs);
-    const single = c.filter((x) => x.tickets.length <= 1);
-    return { prs: c.length, medianTickets: median(c.map((x) => x.tickets.length)), singleTicket: single.length, singleShare: c.length ? single.length / c.length : null };
-  };
+  const prevFrom = addDays(from, -WINDOW_DAYS);
+  // `prs` counts every PR but Dependabot and automated; incidents are left out of pairing only (they land alone on purpose).
+  const stats = (rows) => ({ prs: counted(rows).length, ...pairing(counted(rows).filter((x) => x.vehicle !== 'incident')) });
   const day = stats(mergedToday);
   const week = stats(mergedWeek);
-  const singleAlerts = counted(mergedToday).filter((x) => x.tickets.length <= 1 && x.vehicle !== 'incident');
-  const medianAlert = week.medianTickets != null && week.medianTickets < MEDIAN_FLOOR;
+  const prevWeek = stats(merged.filter((x) => x.day >= prevFrom && x.day < from));
   // TL p/9#638: a feature PR's ticket table is author-written and could be padded to reach 3, so every
   // feature PR merged today is named with its tickets, for the TL to spot-check.
   const featureMerges = mergedToday.filter((x) => x.vehicle === 'feature');
   return {
-    today, from, day, week, medianFloor: MEDIAN_FLOOR, featureMerges,
+    today, from, prevFrom, day, week, prevWeek, featureMerges,
     openedToday: prs.filter((p) => utcDay(p.createdAt) === today).length,
     mergedToday: mergedToday.length,
     mergedTodayList: mergedToday,
-    singleAlerts, medianAlert,
-    alert: singleAlerts.length > 0 || medianAlert,
   };
 }
 
 const pct = (x) => (x == null ? 'n/a' : `${Math.round(x * 100)}%`);
-const num = (x) => (x == null ? 'n/a' : String(x));
+const share = (s) => `${pct(s.share)} (${s.paired}/${s.small})`;
+const trend = (now, before) => (now == null || before == null ? 'n/a' : `${now - before >= 0 ? '+' : ''}${Math.round((now - before) * 100)} points`);
+
+/** PURE. The lines that are sent: PRs merged today, the paired share, the 7-day trend, stalled waits, open-train alerts and where the detail is. */
+export function formatSummary(r, { outPath = null } = {}) {
+  const unknown = r.week.unknown.length;
+  return [
+    ...formatTrains(r.openTrains),
+    `Batching ${r.today} (UTC). Goal: 2-3 small tickets per PR, under ${SMALL_LINES} lines (D-259).`,
+    `Merged today: ${r.mergedToday} PR(s) (${r.day.prs} counted); opened today: ${r.openedToday}.`,
+    `Small tickets landed paired: today ${share(r.day)}; last ${WINDOW_DAYS} days ${share(r.week)}.`,
+    `Trend: ${trend(r.week.share, r.prevWeek.share)} against the ${WINDOW_DAYS} days before (${share(r.prevWeek)}).`,
+    ...(unknown ? [`${unknown} PR(s) of unknown size are not counted in the ${WINDOW_DAYS}-day share.`] : []),
+    ...(r.stallLine ? [r.stallLine] : []),
+    ...(outPath ? [`Per-PR and per-close lists: ${outPath}`] : []),
+  ].join('\n');
+}
 
 /** PURE. The Train alert lines from openTrainAreas's result (empty when nothing is flagged). */
 export function formatTrains(t) {
@@ -213,19 +257,11 @@ export function formatTrains(t) {
 }
 
 export function formatText(r) {
-  const row = (x) => `  #${x.pr.number} [${x.vehicle}] ${x.tickets.length} ticket(s)${x.tickets.length ? ` (${x.tickets.join(', ')})` : ''}: ${x.pr.title}`;
+  const row = (x) => `  #${x.pr.number} [${x.vehicle}] ${x.tickets.length} ticket(s)${x.tickets.length ? ` (${x.tickets.join(', ')})` : ''}, ${changedLines(x.pr) ?? 'unknown'} lines: ${x.pr.title}`;
   return [
-    ...formatTrains(r.openTrains),
-    ...formatLandings(r.landings),
+    formatSummary(r),
     '',
-    ...(r.alert ? ['**Batching alert** (t/655):',
-      ...(r.singleAlerts.length ? [`- ${r.singleAlerts.length} single-ticket non-incident PR(s) merged today: ${r.singleAlerts.map((x) => `#${x.pr.number}`).join(', ')}`] : []),
-      ...(r.medianAlert ? [`- the ${WINDOW_DAYS}-day median is ${num(r.week.medianTickets)} ticket(s) per PR, under ${r.medianFloor}`] : []),
-      ''] : []),
-    `Batching ${r.today} (UTC). Today: ${r.day.prs} PR(s) merged (Dependabot and automated excluded), median ${num(r.day.medianTickets)} ticket(s) per PR, ${pct(r.day.singleShare)} single-ticket.`,
-    `Last ${WINDOW_DAYS} days (${r.from}..${r.today}): ${r.week.prs} PR(s), median ${num(r.week.medianTickets)} ticket(s) per PR (floor ${r.medianFloor}), ${pct(r.week.singleShare)} single-ticket.`,
-    ...(r.stallLine ? [r.stallLine] : []),
-    `Context only (no threshold): ${r.openedToday} PR(s) opened today, ${r.mergedToday} merged today.`,
+    ...formatLandings(r.landings),
     `Feature PRs merged today (author-written ticket tables; spot-check for padding) (${r.featureMerges.length}):`,
     ...(r.featureMerges.length ? r.featureMerges.map((x) => `  #${x.pr.number}: ${x.tickets.length} ticket(s) (${x.tickets.join(', ') || 'none'})`) : ['  none']),
     ...((r.featureBodyUnreadable ?? []).length ? [`  ! body unreadable (counted from title/branch, so possibly undercounted, t/1865): ${r.featureBodyUnreadable.map((n) => `#${n}`).join(', ')}`] : []),
@@ -235,9 +271,9 @@ export function formatText(r) {
 }
 
 /** PURE. The one message a --send run sends: to the Tech Lead. Nobody else is pinged. */
-export function planMessages(r, { tl }) {
+export function planMessages(r, { tl, outPath = null }) {
   const header = '**Batching report** (automated, t/656; `node operations/devops/pr-budget-report.mjs`).';
-  return [{ to: tl, kind: 'tl', body: `${header}\n\n${formatText(r)}` }];
+  return [{ to: tl, kind: 'tl', body: `${header}\n\n${formatSummary(r, { outPath })}` }];
 }
 
 /**
@@ -264,7 +300,7 @@ export async function run(o, deps = {}) {
   const now = deps.now ?? Date.now();
   const nowIso = new Date(now).toISOString();
   const start = Date.parse(`${addDays(utcDay(nowIso), -LOOKBACK_DAYS)}T00:00:00Z`);
-  const fetched = (deps.fetch ?? fetchPrsCreated)(o.repo, start, now, deps.gh);
+  const fetched = (deps.fetch ?? fetchPrsCreated)(o.repo, start, now, deps.gh, { files: true });
   const calls = fetched.calls;
   // t/1865: a feature PR's tickets are in its body, which the search does not return: read it for merged feature PRs only.
   const fb = withFeatureBodies(fetched.prs, (n) => (deps.readBody ?? ((x) => readPrFacts(o.repo, x, deps.gh).body))(n));
@@ -283,10 +319,20 @@ export async function run(o, deps = {}) {
   });
   r.stallLine = stallLine(stallSources, now);
   const report = { ...r, githubCalls: { search: calls, bodyReads } };
-  if (o.json) log(JSON.stringify({ ...report, mergedTodayList: r.mergedTodayList.map(slim), singleAlerts: r.singleAlerts.map(slim) }, null, 2));
+  if (o.json) log(JSON.stringify({ ...report, mergedTodayList: r.mergedTodayList.map(slim), }, null, 2));
   else log(formatText(r));
+  // The detail file, written before the ping that names it. A failed write is a WARN and the ping names no path.
+  let outPath = o.out ?? (o.send ? defaultOutPath() : null);
+  if (outPath) {
+    try {
+      (deps.writeOut ?? ((p, text) => { mkdirSync(path.dirname(p), { recursive: true }); writeFileSync(p, text); }))(outPath, `${formatText(r)}\n`);
+    } catch (e) {
+      warn(`WARN: pr-budget-report: could not write the detail file ${outPath} (${String(e.message).split('\n')[0]}); the message names no file.`);
+      outPath = null;
+    }
+  }
   // Never ping yourself: chat refuses a send to the sender.
-  const messages = o.tl ? planMessages(r, { tl: o.tl }).filter((m) => m.to && m.to !== 'human' && m.to !== o.sender) : [];
+  const messages = o.tl ? planMessages(r, { tl: o.tl, outPath }).filter((m) => m.to && m.to !== 'human' && m.to !== o.sender) : [];
   const sent = [];
   const failed = [];
   if (!o.send) {
