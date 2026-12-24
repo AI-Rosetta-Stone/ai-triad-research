@@ -20,12 +20,17 @@ export async function chooseTopicSetupRunner(isPackaged: boolean, fakeCase: stri
 }
 
 export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>): void {
-  // Chosen on first use: building the real runner reads the app's folders.
-  let choice = runner;
-  const chosen = () => (choice ??= chooseTopicSetupRunner(app.isPackaged, process.env.AITRIAD_FAKE_TOPIC_SETUP));
+  // Chosen at start: the real runner sweeps run folders a crash left behind.
+  const chosen = runner ?? chooseTopicSetupRunner(app.isPackaged, process.env.AITRIAD_FAKE_TOPIC_SETUP);
+  chosen.catch((err) => {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'topicSetup', level: 'error', message: 'the setup runner could not be built',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+  });
   const running = new Map<string, AbortController>();
 
-  trustedHandle('topic-setup-plan', async (_event, request: TopicCommandRequest) => (await chosen()).plan(request));
+  trustedHandle('topic-setup-plan', async (_event, request: TopicCommandRequest) => (await chosen).plan(request));
 
   trustedHandle('topic-setup-run', async (event, request: TopicCommandRequest) => {
     if (running.has(request.runId)) return internalFailure(request, 'A run with this id is already going.');
@@ -35,7 +40,7 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>): 
       if (!event.sender.isDestroyed()) event.sender.send('topic-setup-progress', { runId: request.runId, progress });
     };
     try {
-      return await (await chosen()).run(request, onProgress, cancel.signal);
+      return await (await chosen).run(request, onProgress, cancel.signal);
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'topicSetup', level: 'error', message: `${request.command} did not finish`,
@@ -49,5 +54,5 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>): 
 
   trustedHandle('topic-setup-cancel', (_event, runId: string) => { running.get(runId)?.abort(); });
 
-  trustedHandle('topic-setup-read-flow', async () => (await chosen()).readFlow());
+  trustedHandle('topic-setup-read-flow', async () => (await chosen).readFlow());
 }

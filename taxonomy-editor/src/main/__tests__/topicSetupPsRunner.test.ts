@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 import { createPsRunner, type PsRunnerDeps } from '../topicSetup/psRunner.js';
 import { findPwsh } from '../topicSetup/psEnv.js';
+import { checkRequest } from '../topicSetup/commandTable.js';
 import type { TopicCommandRequest, TopicProgressEvent } from '../../shared/topicSetupContract.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'topic-runner-'));
@@ -113,6 +114,12 @@ describe('the real setup runner', { timeout: 60_000 }, () => {
     expect(unknown.error?.code).toBe('InvalidInput');
     const noKey = await runner({ loadKey: () => null }).run(request('Find-TopicSubtopic'), () => {}, signal);
     expect(noKey.error?.code).toBe('NoKey');
+  });
+
+  it('builds a listed switch from a boolean, and only from a boolean', () => {
+    expect(checkRequest('Set-TopicCamp', { PolicyActions: true, FactCheck: false })).toMatchObject({ ok: true, params: { PolicyActions: true } });
+    expect(checkRequest('New-TopicSeed', { Situations: 'yes' })).toMatchObject({ ok: false });
+    expect(checkRequest('New-TopicSeed', { Force: true })).toMatchObject({ ok: false });
   });
 
   it.each([
