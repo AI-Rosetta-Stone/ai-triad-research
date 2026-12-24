@@ -27,6 +27,7 @@ export async function runDocumentAnalysis(engine: DebateEngineInternals): Promis
     engine.session.topic.final,
     activePovers,
     taxonomySample,
+    engine.topic,
   );
 
   // Record document truncation context-rot metrics

@@ -8,6 +8,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { parseAIJson } from '@lib/debate/helpers';
 import { parseEntrySummaries } from '@lib/debate/entrySummaries';
 import { entrySummarizationPrompt } from '../../../prompts/debate';
+import { storeTopic } from './storeTopic';
 import { findNodeMetaInStore } from './taxonomyContext';
 import { _abortController, isCancellationError, isBillingFailure, pauseMessageFor } from './guards';
 import { BillingFailureError, detectBillingFailure, isBillingFailureError } from '@lib/debate/billingFailure';
@@ -117,7 +118,7 @@ export async function summarizeTranscriptEntry(
   const MAX_RETRIES = 2;
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     try {
-      const prompt = entrySummarizationPrompt(content, speaker);
+      const prompt = entrySummarizationPrompt(content, speaker, storeTopic());
       const { text } = await debateGenerateText('entry summary', prompt, model);
       // t/782: the same parser the engine path uses (t/700), so the two can't diverge. brief and medium are
       // required; brief_claim/brief_points are kept only when well formed. Unparseable JSON throws into the

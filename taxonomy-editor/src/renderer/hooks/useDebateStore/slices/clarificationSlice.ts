@@ -508,7 +508,7 @@ async function runDocumentAnalysis(
   try {
     const taxonomySample = documentTaxonomySample();
     const activePovers = documentActivePovers(activeDebate);
-    const { prompt: analysisPrompt } = documentAnalysisPrompt(activeDebate.source_content, activeDebate.topic.final, activePovers, taxonomySample);
+    const { prompt: analysisPrompt } = documentAnalysisPrompt(activeDebate.source_content, activeDebate.topic.final, activePovers, taxonomySample, storeTopic());
     const { text: analysisText } = await generateTextWithProgress(analysisPrompt, model, `Analyzing document claims (${model})`, set);
     if (!isStillValid()) {
       getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'error', debate_id: activeDebate?.id, message: 'beginDebate aborted: guard failed after document analysis — debate will stall', data: { source_type: activeDebate.source_type, phase: activeDebate.phase } });

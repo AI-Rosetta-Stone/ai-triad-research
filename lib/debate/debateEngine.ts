@@ -1384,7 +1384,7 @@ export class DebateEngine {
 
     try {
       const speaker = seatLabelFor(this.topic, entry.speaker);   // t/2878: the topic's seat, not the AI table
-      const prompt = entrySummarizationPrompt(entry.content, speaker);
+      const prompt = entrySummarizationPrompt(entry.content, speaker, this.topic);
       const raw = await this.adapter.generateText(prompt, resolveStageModel(this._internal, 'summary'), {
         temperature: SUMMARIZATION_TEMPERATURE,
         maxTokens: SUMMARIZATION_MAX_TOKENS,

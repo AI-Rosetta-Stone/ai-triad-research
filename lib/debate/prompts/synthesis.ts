@@ -17,6 +17,11 @@ function exampleCamps(camps: CampSlice): [string, string] {
 }
 
 /** The AI topic names how each camp's rhetoric sounds; no other topic has such a list yet. */
+/** A taxonomy-label example (t/3101): the AI topic keeps its own; another topic gets a neutral one. */
+function labelExample(camps: CampSlice, ai: string, other: string): string {
+  return isBuiltinTopic(camps) ? ai : other;
+}
+
 function rhetoricExamples(camps: CampSlice): string {
   return isBuiltinTopic(camps) ? ' (accelerationist urgency framing, safetyist catastrophism, skeptic dismissiveness)' : '';
 }
@@ -162,9 +167,9 @@ Tasks:
    - Each claim must be traceable to the transcript${documentAnalysis}
 3. Identify concepts discussed in this debate that are NOT covered by any existing taxonomy node. For each, propose a new node with a label (3-8 words), genus-differentia description, POV, category, and rationale explaining why this debate surfaced a gap. Link to the claim IDs that motivated the proposal.
    LABEL FORMAT BY CATEGORY:
-   - Desires: present participle targeting an ideal state (e.g., "Mitigating Automation Displacement", "Ensuring Algorithmic Accountability", "Democratizing AI Access")
-   - Beliefs: noun phrase denoting a phenomenon, principle, or empirical claim (e.g., "Inherent Power-Seeking Behavior", "Cognitive Atrophy from AI Reliance")
-   - Intentions: present participle denoting strategic action or policy posture (e.g., "Mandating Algorithmic Audits", "Prioritizing Interpretability Research")
+   - Desires: present participle targeting an ideal state (e.g., ${labelExample(camps, '"Mitigating Automation Displacement", "Ensuring Algorithmic Accountability", "Democratizing AI Access"', '"Protecting Local Livelihoods", "Ensuring Public Accountability"')})
+   - Beliefs: noun phrase denoting a phenomenon, principle, or empirical claim (e.g., ${labelExample(camps, '"Inherent Power-Seeking Behavior", "Cognitive Atrophy from AI Reliance"', '"Rising Cost of Delay", "Unmeasured Side Effects of Scale"')})
+   - Intentions: present participle denoting strategic action or policy posture (e.g., ${labelExample(camps, '"Mandating Algorithmic Audits", "Prioritizing Interpretability Research"', '"Requiring Independent Monitoring", "Phasing Approval by Results"')})
    Never start labels with "The", "A", or "An". Never include parenthetical abbreviations.
    DESCRIPTION RULES: Use domain-specific terminology — no colloquialisms. Every description must include Encompasses: and Excludes: clauses.
 4. Identify existing taxonomy nodes that should be modified based on what this debate revealed — descriptions that are too narrow, categories that are wrong, or nodes that should be split. For each, specify the node ID, modification type, suggested change, and rationale.
@@ -803,7 +808,8 @@ Respond ONLY with a JSON object in this exact format (no markdown, no code fence
 
 // ── Post-turn summarization (DT-2) ────────────────────────
 
-export function entrySummarizationPrompt(statementText: string, speaker: string): string {
+export function entrySummarizationPrompt(statementText: string, speaker: string, camps?: CampSlice): string {
+  const nodeIdExample = !camps || isBuiltinTopic(camps) ? 'acc-beliefs-012' : exampleNodeId(camps, 0, 'beliefs-012');
   return `Condense this debate statement by ${speaker} at two compression levels. CRITICAL: Write as ${speaker} in first person, preserving their voice, tone, and rhetorical style. Do NOT switch to third-person narration (e.g., never write "${speaker} argues that…").
 
 STATEMENT:
@@ -816,7 +822,7 @@ BRIEF CLAIM (one sentence, 15 words or fewer, one main clause): ${speaker}'s pos
 BRIEF POINTS (2 or 3 items, each 25 words or fewer): the support for that claim, each one of: a study with its year, a concrete fact, or the inference that ties the support to the claim. One idea per item. No item repeats the claim. The claim and the points together are 70 words or fewer.
 
 RULES FOR THE CLAIM AND POINTS:
-- Never write a raw document id, file name or node id (such as 2601.11699v4 or acc-beliefs-012). Name the source by its title or publisher, or leave the attribution out.
+- Never write a raw document id, file name or node id (such as 2601.11699v4 or ${nodeIdExample}). Name the source by its title or publisher, or leave the attribution out.
 - Use neutral wording. Do not add intensifiers the speaker did not use (write "dismantle", not "violently dismantle").
 
 MEDIUM (1-2 paragraphs): The main argument with key supporting evidence, in ${speaker}'s own voice. Include the steelman if present. Omit rhetorical flourishes and minor supporting points.
@@ -926,9 +932,9 @@ For each suggestion:
   POV nodes: "A [Belief|Desire|Intention] within [POV] discourse that [differentia]. Encompasses: [what it covers]. Excludes: [boundaries]."
   New nodes should follow the same pattern.
 - LABEL FORMAT BY CATEGORY:
-  Desires: present participle targeting an ideal state (e.g., "Mitigating Automation Displacement", "Ensuring Algorithmic Accountability")
-  Beliefs: noun phrase denoting a phenomenon, principle, or empirical claim (e.g., "Inherent Power-Seeking Behavior", "Cognitive Atrophy from AI Reliance")
-  Intentions: present participle denoting strategic action or policy posture (e.g., "Mandating Algorithmic Audits", "Prioritizing Interpretability Research")
+  Desires: present participle targeting an ideal state (e.g., ${labelExample(camps, '"Mitigating Automation Displacement", "Ensuring Algorithmic Accountability"', '"Protecting Local Livelihoods", "Ensuring Public Accountability"')})
+  Beliefs: noun phrase denoting a phenomenon, principle, or empirical claim (e.g., ${labelExample(camps, '"Inherent Power-Seeking Behavior", "Cognitive Atrophy from AI Reliance"', '"Rising Cost of Delay", "Unmeasured Side Effects of Scale"')})
+  Intentions: present participle denoting strategic action or policy posture (e.g., ${labelExample(camps, '"Mandating Algorithmic Audits", "Prioritizing Interpretability Research"', '"Requiring Independent Monitoring", "Phasing Approval by Results"')})
   Never start labels with "The", "A", or "An". Never include parenthetical abbreviations.
 - DESCRIPTION RULES: Use domain-specific terminology — no colloquialisms. Every description must include Encompasses: and Excludes: clauses.
 - The rationale must cite specific debate evidence (claims, counterarguments, concessions).

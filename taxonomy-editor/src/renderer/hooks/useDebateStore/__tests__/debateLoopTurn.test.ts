@@ -176,7 +176,7 @@ describe('debateLoopTurn response effects (t/1874 mutation pins)', () => {
     }));
     setup({ active_povers: ['accelerationist'] });
     await useDebateStore.getState().askQuestion('Why?');
-    expect(vi.mocked(entrySummarizationPrompt).mock.calls.at(-1)).toEqual(['The statement.', 'Accelerationist']);
+    expect(vi.mocked(entrySummarizationPrompt).mock.calls.at(-1)).toEqual(['The statement.', 'Accelerationist', expect.objectContaining({ id: expect.any(String) })]);
     expect(stmtEntry().summaries).toMatchObject({ brief: 'BRIEF', medium: 'MED' });
     vi.mocked(entrySummarizationPrompt).mockReturnValue('mock-summarization-prompt');
   });
