@@ -34,8 +34,19 @@ vi.mock('../../../../lib/debate/calibrationLogger.js', () => ({
 
 vi.mock('../../../../lib/debate/persistence.js', () => ({
   safeSerialize: vi.fn((v: unknown) => ({ json: JSON.stringify(v), hadError: false })),
-  atomicWriteSync: vi.fn(),
-  renameSyncWithRetry: vi.fn(),
+}));
+
+// The safe path resolves real folders, so it is stood in for here; packDataFiles.test.ts and debateFiles.test.ts cover it.
+vi.mock('../debateFiles.js', () => ({
+  createDebateFiles: () => ({
+    exists: () => true,
+    realPath: (file: string) => file,
+    read: () => Buffer.from('{"id":"abc-123","transcript":[]}'),
+    list: () => [],
+    write: vi.fn(),
+    remove: vi.fn(),
+  }),
+  writeHeldFile: vi.fn(),
 }));
 
 vi.mock('../../../../lib/debate/errors.js', () => ({

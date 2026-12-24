@@ -74,7 +74,7 @@ const PENDING: Record<string, number> = {
   'flightRecorderDump.test.ts': 2,
   'flightRecorderViewer.test.ts': 6,
   'glossaryLinkIpc.test.ts': 2,
-  'glossarySave.test.ts': 5,
+  'glossarySave.test.ts': 4,
   'inquiryHandlers.soulResolver.test.ts': 2,
   'inquiryHandlers.stageProgress.test.ts': 2,
   'inquiryHandlers.stageTimings.test.ts': 2,
@@ -99,7 +99,7 @@ const PENDING: Record<string, number> = {
   'systemHandlers.test.ts': 3,
 };
 const PENDING_FILES_CEILING = 46; // the number of lines above; lower it when a line goes
-const PENDING_CALLS_CEILING = 167; // the sum of the numbers above; lower it when a number goes down
+const PENDING_CALLS_CEILING = 166; // the sum of the numbers above; lower it when a number goes down
 
 // The other areas' tests that still call fs write/delete directly (t/2250). Repo-relative keys, exact call counts, shrink-only like PENDING.
 const PENDING_OTHER: Record<string, number> = {
