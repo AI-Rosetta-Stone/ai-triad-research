@@ -20,6 +20,8 @@ import { ActionableError } from './errors.js';
 export const TITLE_MAX_CHARS = 60;
 /** A title trimmed to a word boundary that leaves fewer characters than this is not used (t/2154). */
 export const TITLE_MIN_TRIMMED_CHARS = 12;
+/** An op-ed's shortest accepted title: low enough for a whole short one such as 'The ASI Ban' (t/3039). */
+export const OPED_TITLE_MIN_CHARS = 8;
 export const DESCRIPTION_MAX_CHARS = 600;
 export const DESCRIPTION_MIN_SENTENCES = 2;
 export const DESCRIPTION_MAX_SENTENCES = 4;
@@ -188,6 +190,58 @@ export function validateDraft(raw: unknown): { ok: true; title: string; descript
   return { ok: true, title, description, full };
 }
 
+const SAYS_AI = /\bA\.?I\b|\bartificial intelligence\b/i;
+
+/**
+ * t/3039: an op-ed about 'Artificial Superintelligence' was titled as one about 'Artificial Intelligence', a much broader thing. True when the title says
+ * AI and the headline does not. It catches this one form of the error; the prompt carries the general rule.
+ */
+export function broadensToAi(title: string, headline: string): boolean {
+  return SAYS_AI.test(title) && !SAYS_AI.test(headline);
+}
+
+/**
+ * The op-ed path (t/3039): a title is stored only as the model wrote it, whole. It is never cut, because a word-boundary cut cannot tell a whole phrase
+ * from half of one ('The Dangerous Ban on Artificial'). A draft over the cap or ending on a connective gets the one rewrite call; anything unusable
+ * gives null, so nothing is stored and the list shows the headline. Never throws.
+ */
+async function draftOpedTitle(input: ShortTitleInput, text: string, maxChars: number): Promise<DraftedTitle | null> {
+  const headline = input.text.trim().split(/\r?\n/)[0];
+  const none = (problem: unknown): null => {
+    input.warn(TITLE_WARN_LABEL.oped, problem, 'Storing no short title, so the row shows the headline');
+    return null;
+  };
+  const read = async (prompt: string): Promise<{ title: string; model?: string } | { problem: string }> => {
+    const out = await input.generate(prompt);
+    const { text: reply, model } = typeof out === 'string' ? { text: out, model: undefined } : out;
+    const head = `(head: ${reply.slice(0, 120).replace(/\s+/g, ' ')})`;
+    let parsed: unknown;
+    try { parsed = parseJsonRobust(reply); } catch { /* telemetry — silent by design: the returned problem is WARNed by the caller */ return { problem: `the reply is not JSON ${head}` }; }
+    const v = validateTopicTitle(parsed, Number.MAX_SAFE_INTEGER);   // the same content checks, with no cut
+    if (!v.ok) return { problem: `${v.problem} ${head}` };
+    if (v.full.length < OPED_TITLE_MIN_CHARS) return { problem: `the title is ${v.full.length} characters, under ${OPED_TITLE_MIN_CHARS} ${head}` };
+    if (broadensToAi(v.full, headline)) return { problem: `the title says AI and the headline does not ${head}` };
+    return { title: v.full, model };
+  };
+  const unfit = (title: string): string | null =>
+    title.length > maxChars ? `${title.length} characters, over ${maxChars}` : endsOnConnective(title) ? 'ends on a connective' : null;
+  try {
+    let r = await read(topicTitlePrompt(text, 'oped', maxChars));
+    if ('problem' in r) return none(r.problem);
+    let model = r.model;
+    if (unfit(r.title)) {
+      r = await read(titleRewritePrompt(r.title, 'oped', maxChars));
+      if ('problem' in r) return none(`the rewrite is not usable: ${r.problem}`);
+      const still = unfit(r.title);
+      if (still) return none(`the rewrite is not usable: it is ${still}`);
+      model = r.model ?? model;
+    }
+    return { title: r.title, provenance: 'ai-drafted', model: model ?? input.model };
+  } catch (err) {
+    return none(err);
+  }
+}
+
 /**
  * A draft over TITLE_MAX_CHARS gets ONE more call that asks for a shorter, complete rewrite (t/2218). Only when that is not usable (not JSON, still over
  * the cap, too short, ends on a connective, markup, a web address, a thrown call) does the cut stand, with a WARN naming why. Never throws.
@@ -252,7 +306,8 @@ export interface ShortTitleInput extends TitleCall {
  * The shared short-title generator (t/2493; the debate topic path of t/2189, PI D-159, is its first user). `text`, after whitespace is collapsed, of `maxChars`
  * characters or fewer is already a good title: no call, null. A longer one is drafted from the text alone (fenced as data), cut at a clause or word boundary and,
  * when still over the cap or ending on a connective, shortened by ONE more call; on any failure the fallback is the text cut at the cap (never blank) with a WARN.
- * Drop-not-cut: a title that cannot be cut cleanly is never used as a fragment. No description. `kind` only changes the noun in the prompt and the WARN label.
+ * Drop-not-cut: a title that cannot be cut cleanly is never used as a fragment. No description. For `debate` and `chat`, `kind` only changes the noun in
+ * the prompt and the WARN label. An `oped` follows {@link draftOpedTitle}: never cut, and null when no whole title came back (t/3039).
  */
 export async function draftShortTitle(input: ShortTitleInput): Promise<DraftedTitle | null> {
   const maxChars = input.maxChars ?? TITLE_MAX_CHARS;
@@ -265,6 +320,7 @@ export async function draftShortTitle(input: ShortTitleInput): Promise<DraftedTi
   if (input.existing?.title) return null;
   const text = input.text.replace(/\s+/g, ' ').trim();
   if (text.length <= maxChars) return null;
+  if (input.kind === 'oped') return draftOpedTitle(input, text, maxChars);
   const fall = (problem: unknown): DraftedTitle => {
     const title = cutTitle(text, true, maxChars);
     input.warn(TITLE_WARN_LABEL[input.kind], problem, `Using the ${TITLE_SOURCE_WORD[input.kind]} cut to "${title}" instead of a drafted title`);
