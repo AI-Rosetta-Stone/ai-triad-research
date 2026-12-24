@@ -1,6 +1,6 @@
 # ADR-0005: Camp structure per topic, and how camps are identified
 
-**Status:** Accepted (TL review t/1940#3, 2026-12-11); section 5 amended 2026-12-11 (D-156); section 7 added 2026-12-22 (TL ruling t/1945#17, t/2743) · **Date:** 2026-12-11
+**Status:** Accepted (TL review t/1940#3, 2026-12-11); section 5 amended 2026-12-11 (D-156); section 7 added 2026-12-22 (TL ruling t/1945#17, t/2743), with its one exception named 2026-12-24 (t/3109) · **Date:** 2026-12-11
 **Deciders:** PI (D-126, t/1931#8; also D-133 and D-137)
 **Context ticket:** t/1931 · **Design:** `docs/design/HLD-platform-topic-separation.md`
 
@@ -231,6 +231,22 @@ the names it stores, in its manifest:
 playbook, with the entry removed in the same change. None is planned for the AI pack. Adding a
 camp to a pack that has the entry means adding a name for it to each record (the check refuses
 the manifest otherwise), or migrating first.
+
+**One exception: an Ask a Question answer names camps by prefix.** Its `nodesByCamp` and
+`campCoverage` maps, and every `camp` value in it, hold the prefixes of the topic's manifest, in
+every pack (t/3109). The rest of the record already uses them: the node ids beside those fields
+start with the prefix, and the prompt asks the model for it. A manifest freezes the prefix as it
+freezes the key, so nothing is less stable. Keys would add a second stored form to the answer,
+its public share, the community copy and the export, and no reader would gain from it.
+
+- An answer is read and written against the camps of its own topic, taken from the store or
+  request it comes through. A camp that topic does not declare is refused, not ignored, because
+  an answer can be shared with the public.
+- `cc` is accepted for the built-in AI topic only. It is left from the retired cross-cutting
+  camp, and the AI topic's stored answers carry it. Another topic's shared ground is in the
+  answer's situation nodes, which name no camp.
+- Splitting or merging camps (section 6) has to migrate stored answers too, or they stop
+  opening.
 
 **Debate sessions are not converted.** The engine keys its per-speaker maps by speaker id.
 Older AI sessions, and work products the model writes inside a session, key some of the same
