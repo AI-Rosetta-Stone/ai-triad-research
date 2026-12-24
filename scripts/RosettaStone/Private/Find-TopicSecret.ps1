@@ -45,7 +45,7 @@ function Test-TopicSecretText {
     if ($Text -match '(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----') {
         New-TopicSecretFinding -RelativePath $RelativePath -Line $LineNumber -Code 'private_key' -Message 'Private key block found; remove it and rotate the key if it is real.'
     }
-    if ($Text -match '(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})') {
+    if ($Text -match '(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:ant|proj)-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})') {
         New-TopicSecretFinding -RelativePath $RelativePath -Line $LineNumber -Code 'secret_token' -Message 'Credential-shaped token found; remove it and rotate the credential if it is real.'
     }
     $assignmentPattern = '(?i)[\"'']?(?:api[_-]?key|secret[_-]?(?:key|token)?|access[_-]?token|auth[_-]?token|password|passwd|pwd|client[_-]?secret)[\"'']?\s*(?:=|:)\s*(?:''([^'']+)''|"([^"]+)"|([^\s#;,}]+))'
@@ -62,7 +62,7 @@ function Find-TopicSecret {
     [OutputType([pscustomobject[]])]
     param([Parameter(Mandatory)][string]$Root)
     Set-StrictMode -Version Latest
-    $extensions = @('.json', '.md', '.txt', '.yml', '.yaml', '.ps1', '.psm1', '.psd1', '.js', '.jsx', '.ts', '.tsx', '.cs', '.py', '.xml', '.config', '.env', '.sh', '.toml', '.ini', '.csv', '.html', '.htm', '.properties', '.pem')
+    $extensions = @('.json', '.md', '.txt', '.yml', '.yaml', '.ps1', '.psm1', '.psd1', '.js', '.jsx', '.ts', '.tsx', '.cs', '.py', '.xml', '.config', '.env', '.sh', '.toml', '.ini', '.csv', '.html', '.htm', '.properties', '.pem', '.local')
     $files = @(Get-ChildItem -LiteralPath $Root -Recurse -File -Force | Where-Object {
             $_.FullName -notmatch '[\\/]\.git([\\/]|$)' -and
             ($extensions -contains $_.Extension.ToLowerInvariant() -or -not $_.Extension)

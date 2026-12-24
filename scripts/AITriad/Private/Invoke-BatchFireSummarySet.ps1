@@ -34,11 +34,20 @@ function Invoke-BatchFireSummarySet {
             if ($IterativeExtraction) { $PovParams['IterativeExtraction'] = $true }
             if ($AutoFire)            { $PovParams['AutoFire'] = $true }
 
-            Invoke-POVSummary @PovParams
+            $callPlan = New-TopicBatchSummaryPlan -Doc @($Item) -Model $SharedParams.Model
+            $Stats = if ($callPlan.Parts.Count -eq 0) {
+                Invoke-POVSummary @PovParams
+                Get-BatchSummaryFileStat -SummaryPath (Join-Path $SharedParams.SummariesDir "$($Item.DocId).json")
+            } else {
+                & (Get-Module AITriad) { param($Plan, $PovParams, $SummaryPath)
+                    Invoke-TopicBudgetedCall -Plan $Plan -Part $Plan.Parts[0] -Command 'Invoke-BatchSummary' -StageAlreadyLocked -Caller {
+                        Invoke-POVSummary @PovParams
+                        Get-BatchSummaryFileStat -SummaryPath $SummaryPath
+                    }
+                } $callPlan $PovParams (Join-Path $SharedParams.SummariesDir "$($Item.DocId).json")
+            }
 
             $Elapsed = (Get-Date) - $StartTime
-            $Stats = Get-BatchSummaryFileStat -SummaryPath (Join-Path $SharedParams.SummariesDir "$($Item.DocId).json")
-
             $Results.Add([PSCustomObject]@{
                 Success       = $true
                 DocId         = $Item.DocId

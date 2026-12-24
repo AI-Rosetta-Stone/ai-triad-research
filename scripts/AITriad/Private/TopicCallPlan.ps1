@@ -157,14 +157,25 @@ function Get-TopicCallCost {
         $Result,
         [long]$InputTokens = -1,
         [long]$OutputTokens = -1,
+        [pscustomobject]$Plan,
         [hashtable]$PriceTable
     )
     Set-StrictMode -Version Latest
+    if ($OutputTokens -lt 0 -and $null -ne $Result -and $Result.PSObject.Properties['OutputTokens'] -and $null -ne $Result.OutputTokens) {
+        $OutputTokens = [long]$Result.OutputTokens
+    }
     if ($InputTokens -ge 0 -and $OutputTokens -ge 0) {
         $price = Get-ClaimModelPrice -Model $Model -PriceTable $PriceTable
         return ($InputTokens * $price.InputPer1M + $OutputTokens * $price.OutputPer1M) / 1000000.0
     }
-    if ($null -eq $Result -or -not $Result.PSObject.Properties['Usage'] -or $null -eq $Result.Usage) { return 0.001 }
+    if ($null -eq $Result -or -not $Result.PSObject.Properties['Usage'] -or $null -eq $Result.Usage) {
+        if ($null -ne $Plan) {
+            Write-Warning "Topic budget: no provider usage was returned; charging the plan's high estimate of $($Plan.CostUsdHigh) USD instead of a flat fallback."
+            return [double]$Plan.CostUsdHigh
+        }
+        Write-Warning 'Topic budget: no provider usage was returned and no plan was supplied; charging the 0.001 USD fallback.'
+        return 0.001
+    }
     $usage = $Result.Usage
     $price = Get-ClaimModelPrice -Model $Model -PriceTable $PriceTable
     $thoughts = if ($usage.PSObject.Properties['ThoughtsTokens']) { [long]$usage.ThoughtsTokens } else { 0L }
@@ -217,9 +228,7 @@ function Invoke-TopicBudgetedCall {
 
     $state = Get-TopicBudgetState -DataRoot $DataRoot
     if ($null -eq $Plan) { $Plan = New-TopicCallPlan -Part $Part -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd -PriceTable $PriceTable }
-    if (-not $Plan.WithinBudget) {
-        Assert-TopicBudget -NextCallHighUsd $plan.CostUsdHigh -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd -Command $Command
-    }
+    Assert-TopicBudget -NextCallHighUsd $plan.CostUsdHigh -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd -Command $Command
     if (Test-RSTopicCancel -CancelFile $CancelFile) {
         $rec = New-ActionableError -AsErrorRecord -Goal "Run $Command" -Problem 'The run was cancelled before the next model call.' -Location $Command `
             -NextSteps @('Keep the completed work and start the step again when ready')
@@ -234,17 +243,18 @@ function Invoke-TopicBudgetedCall {
     if (-not $StageAlreadyLocked) { Lock-RSTopicStage -Path $DataRoot -Stage $Stage }
     $status = 'Completed'
     try {
-        $result = & $Caller
         $inputTokens = if ($Plan -and $Plan.Parts.Count -gt 0) { [long](($Plan.Parts | Measure-Object -Property InputTokens -Sum).Sum) } else { [long]$Part.InputTokens }
-        $cost = Get-TopicCallCost -Model ([string]$Part.Model) -Result $result -InputTokens $inputTokens -PriceTable $PriceTable
+        $result = & $Caller
+        $cost = Get-TopicCallCost -Model ([string]$Part.Model) -Result $result -InputTokens $inputTokens -Plan $Plan -PriceTable $PriceTable
         Add-RSTopicStageCost -Path $DataRoot -Stage $Stage -Calls (Get-TopicCallCount -Result $result) -CostUsd $cost
         if ($ProgressJson) { Write-RSTopicProgress -Event 'callDone' -Data @{ n = $CallNumber; costUsd = $cost } }
         return $result
     }
     catch {
         $status = 'Failed'
-        Add-RSTopicStageCost -Path $DataRoot -Stage $Stage -Calls 1 -CostUsd 0.001
-        if ($ProgressJson) { Write-RSTopicProgress -Event 'callDone' -Data @{ n = $CallNumber; costUsd = 0.001 } }
+        $cost = Get-TopicCallCost -Model ([string]$Part.Model) -Result $null -InputTokens $inputTokens -Plan $Plan -PriceTable $PriceTable
+        Add-RSTopicStageCost -Path $DataRoot -Stage $Stage -Calls 1 -CostUsd $cost
+        if ($ProgressJson) { Write-RSTopicProgress -Event 'callDone' -Data @{ n = $CallNumber; costUsd = $cost } }
         throw
     }
     finally {

@@ -32,10 +32,16 @@ Describe 'Test-RSTopicSecret (t/3205)' -Tag 'topic','security' {
 '@ | Set-Content -LiteralPath (Join-Path $root 'config.json')
         'anthropic_api_key: madeUpAnthropicKey1234567890' | Set-Content -LiteralPath (Join-Path $root 'settings.yml')
         'ghp_abcdefghijklmnopqrstuvwxyz1234' | Set-Content -LiteralPath (Join-Path $root 'token.txt')
+        @(
+            'sk-ant-abcdefghijklmnopqrstuvwxyz',
+            'sk-proj-1234567890abcdef',
+            'gsk_abcdefghijklmnopqrstuvwxyz'
+        ) | Add-Content -LiteralPath (Join-Path $root 'token.txt')
+        'GROQ_API_KEY=madeUpGroqKey1234567890' | Set-Content -LiteralPath (Join-Path $root '.env.local')
         '-----BEGIN PRIVATE KEY-----' | Set-Content -LiteralPath (Join-Path $root 'key.pem')
         $r = Test-RSTopicSecret -Path $root
         $r.Passed | Should -BeFalse
-        @($r.Findings).Count | Should -Be 4
+        @($r.Findings).Count | Should -Be 8
         $r.Findings.Code | Should -Contain 'secret_assignment'
         $r.Findings.Code | Should -Contain 'secret_token'
         $r.Findings.Code | Should -Contain 'private_key'
@@ -43,6 +49,7 @@ Describe 'Test-RSTopicSecret (t/3205)' -Tag 'topic','security' {
         $r.Findings.Path | Should -Contain 'settings.yml:1'
         $r.Findings.Path | Should -Contain 'token.txt:1'
         $r.Findings.Path | Should -Contain 'key.pem:1'
+        $r.Findings.Path | Should -Contain '.env.local:1'
         $json = $r | ConvertTo-Json -Depth 6
         $json | Should -Not -Match 'madeUpGeminiKey1234567890|madeUpAnthropicKey1234567890|ghp_abcdefghijklmnopqrstuvwxyz1234'
     }

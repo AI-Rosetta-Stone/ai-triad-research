@@ -12,6 +12,7 @@ Describe 'Invoke-BatchSummary budget accounting (t/3175)' -Tag 'ingestion','cost
 
     BeforeEach {
         $script:Root = Join-Path $TestDrive 'pack'
+        if (Test-Path $script:Root) { Remove-Item -LiteralPath $script:Root -Recurse -Force }
         $null = New-TopicPack -Path $script:Root -Name 'Batch budget' 6>$null
         Use-TopicPack -Path $script:Root 6>$null | Out-Null
         $script:SourcesDir = Join-Path $script:Root 'sources'
@@ -47,9 +48,33 @@ Describe 'Invoke-BatchSummary budget accounting (t/3175)' -Tag 'ingestion','cost
         Invoke-BatchSummary -ForceAll -Model 'gemini-3.6-flash' 6>$null
         $stage = (Get-RSTopicFlow -Path $script:Root)['stages']['6']
         $stage['calls'] | Should -Be 1
-        [double]$stage['costUsd'] | Should -BeGreaterThan 0
+        [double]$stage['costUsd'] | Should -Be 0.0003765
         & (Get-Module RosettaStone) { param($P) Test-RSStageRunning -Path $P -Stage 6 } $script:Root | Should -BeFalse
         $script:StageRunningDuringCall | Should -BeTrue
         Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 1 -Exactly
+    }
+
+    It 'stops before the batch call when its high estimate crosses the budget' {
+        & (Get-Module RosettaStone) { param($P)
+            Update-RSSetupFlow -Path $P -Change { param($f) $f['budgetUsd'] = 0.0000001 }
+        } $script:Root
+        { Invoke-BatchSummary -ForceAll -Model 'gemini-3.6-flash' 6>$null } | Should -Throw '*above the*budget*'
+        Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 0 -Exactly
+        $stage = (Get-RSTopicFlow -Path $script:Root)['stages']['6']
+        $stageCalls = if ($stage) { $stage['calls'] } else { 0 }
+        $stageCalls | Should -Be 0
+        & (Get-Module RosettaStone) { param($P) Test-RSStageRunning -Path $P -Stage 6 } $script:Root | Should -BeFalse
+    }
+
+    It 'records the FIRE path through the same budget wrapper' {
+        Mock Invoke-POVSummary -ModuleName AITriad { }
+        Mock Get-BatchSummaryFileStat -ModuleName AITriad {
+            [pscustomobject]@{ TotalPoints = 1; FactualCount = 0; UnmappedCount = 0 }
+        }
+        Invoke-BatchSummary -ForceAll -AutoFire -Model 'gemini-3.6-flash' 6>$null
+        $stage = (Get-RSTopicFlow -Path $script:Root)['stages']['6']
+        $stage['calls'] | Should -Be 1
+        [double]$stage['costUsd'] | Should -BeGreaterThan 0.001
+        & (Get-Module RosettaStone) { param($P) Test-RSStageRunning -Path $P -Stage 6 } $script:Root | Should -BeFalse
     }
 }
