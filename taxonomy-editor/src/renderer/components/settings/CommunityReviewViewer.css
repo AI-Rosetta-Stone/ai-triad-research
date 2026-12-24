@@ -4,6 +4,8 @@
 /* Community domain viewer for the unified admin review panel. */
 
 .crv { padding: 16px; overflow-y: auto; height: 100%; }
+/* t/3081: the column must scroll, not squeeze its sections (the diagnostics preview collapsed to 84px). */
+.crv > * { flex-shrink: 0; }
 
 .crv-loading, .crv-error, .crv-empty {
   padding: 24px;
