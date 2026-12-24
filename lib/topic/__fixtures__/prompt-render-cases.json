@@ -53,6 +53,12 @@
     }
   },
   "registry": {
+    "domainShortName": {
+      "kind": "text",
+      "ifAbsent": "derived",
+      "neutralStyle": "domain-phrase",
+      "promptInput": true
+    },
     "voice": {
       "kind": "byKey",
       "ifAbsent": "omit",
@@ -385,6 +391,150 @@
       "name": "a derived slot with no style is refused in CAMP:slot",
       "template": "{{EACH_CAMP:begin}}{{CAMP:slot:styleless}}{{EACH_CAMP:end}}",
       "errorCode": "template_required_slot_missing"
+    },
+    {
+      "name": "t/3105 {{CAMP_COUNT}}, three camps",
+      "template": "{{CAMP_COUNT}}",
+      "expected": "3"
+    },
+    {
+      "name": "t/3105 {{CAMP_COUNT}}, two camps",
+      "template": "{{CAMP_COUNT}}",
+      "context": {
+        "camps": [
+          {
+            "key": "solar",
+            "label": "Solar",
+            "prefix": "sol",
+            "description": "Backs solar first."
+          },
+          {
+            "key": "wind",
+            "label": "Wind",
+            "prefix": "win",
+            "description": "Backs wind first."
+          }
+        ]
+      },
+      "expected": "2"
+    },
+    {
+      "name": "t/3105 {{CAMP_COUNT:words}}, three camps",
+      "template": "{{CAMP_COUNT:words}}",
+      "expected": "three"
+    },
+    {
+      "name": "t/3105 {{CAMP_COUNT:words}}, two camps",
+      "template": "{{CAMP_COUNT:words}}",
+      "context": {
+        "camps": [
+          {
+            "key": "solar",
+            "label": "Solar",
+            "prefix": "sol",
+            "description": "Backs solar first."
+          },
+          {
+            "key": "wind",
+            "label": "Wind",
+            "prefix": "win",
+            "description": "Backs wind first."
+          }
+        ]
+      },
+      "expected": "two"
+    },
+    {
+      "name": "t/3105 {{CAMP_COUNT:all}}, three camps",
+      "template": "{{CAMP_COUNT:all}}",
+      "expected": "all three"
+    },
+    {
+      "name": "t/3105 {{CAMP_COUNT:all}}, two camps",
+      "template": "{{CAMP_COUNT:all}}",
+      "context": {
+        "camps": [
+          {
+            "key": "solar",
+            "label": "Solar",
+            "prefix": "sol",
+            "description": "Backs solar first."
+          },
+          {
+            "key": "wind",
+            "label": "Wind",
+            "prefix": "win",
+            "description": "Backs wind first."
+          }
+        ]
+      },
+      "expected": "both"
+    },
+    {
+      "name": "t/3105 {{CAMP_COUNT:words-with-situations}}, three camps",
+      "template": "{{CAMP_COUNT:words-with-situations}}",
+      "expected": "four"
+    },
+    {
+      "name": "t/3105 {{CAMP_COUNT:words-with-situations}}, two camps",
+      "template": "{{CAMP_COUNT:words-with-situations}}",
+      "context": {
+        "camps": [
+          {
+            "key": "solar",
+            "label": "Solar",
+            "prefix": "sol",
+            "description": "Backs solar first."
+          },
+          {
+            "key": "wind",
+            "label": "Wind",
+            "prefix": "win",
+            "description": "Backs wind first."
+          }
+        ]
+      },
+      "expected": "three"
+    },
+    {
+      "name": "t/3105 the hyphenated domain phrase",
+      "template": "{{TOPIC_DOMAIN:hyphenated}} views",
+      "expected": "clean-power views"
+    },
+    {
+      "name": "t/3105 domainShortName derived from the domain phrase",
+      "template": "the global {{SLOT:domainShortName}} debate",
+      "expected": "the global clean power debate"
+    },
+    {
+      "name": "t/3105 domainShortName supplied by the pack",
+      "template": "the global {{SLOT:domainShortName}} debate",
+      "context": {
+        "wording": {
+          "domainShortName": "CP"
+        }
+      },
+      "expected": "the global CP debate"
+    },
+    {
+      "name": "t/3105 {{CAMP_COUNT:word}} is refused",
+      "template": "{{CAMP_COUNT:word}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3105 {{CAMP_COUNT:words:all}} is refused",
+      "template": "{{CAMP_COUNT:words:all}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3105 {{TOPIC_DOMAIN:hyphen}} is refused",
+      "template": "{{TOPIC_DOMAIN:hyphen}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3105 {{TOPIC_DOMAIN:hyphenated:x}} is refused",
+      "template": "{{TOPIC_DOMAIN:hyphenated:x}}",
+      "errorCode": "template_unknown_token"
     }
   ]
 }

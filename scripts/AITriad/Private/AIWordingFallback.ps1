@@ -18,6 +18,8 @@ function Get-AIWordingFallback {
     ) -join $EndOfLine
 
     @{
+        # The bare name of the field, as the prompt files write it ('the global AI debate'); the topic's domain phrase is 'AI policy' (t/3105).
+        domainShortName = 'AI'
         campBlock = @{
             'graph-query'              = $Priority
             'ingestion-priority'       = $Priority

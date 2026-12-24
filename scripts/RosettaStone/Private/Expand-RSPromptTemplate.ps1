@@ -18,6 +18,30 @@ $script:RSPromptListStyles = @{
     'bullet-label-key'    = { param($C) "- **$($C.label)** ($($C.key)): $($C.description)" }
 }
 
+$script:RSPromptCountWords = 'zero', 'one', 'two', 'three', 'four', 'five', 'six'
+# {{CAMP_COUNT:<form>}} (t/3105). The situations file is the one extra in 'words-with-situations'.
+$script:RSPromptCountForms = @{
+    'words'                 = { param($N) Get-RSPromptCountWord $N }
+    'all'                   = { param($N) if ($N -eq 2) { 'both' } else { "all $(Get-RSPromptCountWord $N)" } }
+    'words-with-situations' = { param($N) Get-RSPromptCountWord ($N + 1) }
+}
+
+function Get-RSPromptCountWord {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([int]$Number)
+    if ($Number -ge 0 -and $Number -lt $script:RSPromptCountWords.Count) { $script:RSPromptCountWords[$Number] } else { [string]$Number }
+}
+
+function Assert-RSPromptArgument {
+    # A token that takes at most one argument from a fixed set (t/3105): anything else is refused, so a typo never renders the plain value.
+    [CmdletBinding()]
+    param([string[]]$Arguments, [string[]]$Allowed, [string]$PromptName, [string]$Token)
+    if (@($Arguments).Count -gt 1 -or (@($Arguments).Count -eq 1 -and $Allowed -cnotcontains $Arguments[0])) {
+        Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown argument in $Token." -PromptName $PromptName
+    }
+}
+
 function Invoke-RSRegexReplace {
     # [regex]::Replace with a scriptblock as the evaluator swallows errors and warnings (the delegate runs outside the caller's streams); this loop keeps them.
     [CmdletBinding()]
@@ -81,12 +105,15 @@ function Get-RSPromptDerivedValue {
     # The text of a 'derived' slot the pack does not supply, built from the manifest. Never nothing: a slot with no way to build it is refused (t/2744#11).
     [CmdletBinding()]
     [OutputType([string])]
-    param([object[]]$Camps, [System.Collections.IDictionary]$Definition, [string]$Id, [string]$Key, [string]$PromptName)
+    param([object[]]$Camps, [System.Collections.IDictionary]$Definition, [string]$Id, [string]$Key, [string]$PromptName, [string]$DomainPhrase)
     $Styles = if ($Definition.Contains('neutralStyle')) { $Definition['neutralStyle'] } else { $null }
     $Style = if ($Styles -is [string]) { $Styles } elseif ($Key -and $Styles -is [System.Collections.IDictionary] -and $Styles.Contains($Key)) { [string]$Styles[$Key] } else { $null }
     if ($Style -ceq 'camp-description') {
         $Camp = $Camps | Where-Object { [string]$_['key'] -ceq $Key } | Select-Object -First 1
         if ($Camp -and -not [string]::IsNullOrWhiteSpace([string]$Camp['description'])) { return [string]$Camp['description'] }
+    }
+    elseif ($Style -ceq 'domain-phrase') {
+        if (-not [string]::IsNullOrWhiteSpace($DomainPhrase)) { return $DomainPhrase }
     }
     elseif ($Style -and $script:RSPromptListStyles.ContainsKey($Style)) {
         return ((@($Camps | ForEach-Object { & $script:RSPromptListStyles[$Style] $_ })) -join "`n")
@@ -96,7 +123,7 @@ function Get-RSPromptDerivedValue {
 
 function Get-RSPromptCampField {
     [CmdletBinding()]
-    param($Camp, [int]$Index, [string]$Field, $Wording, $Registry, [string]$Rest, [string]$PromptName, [string]$Token, [object[]]$Camps)
+    param($Camp, [int]$Index, [string]$Field, $Wording, $Registry, [string]$Rest, [string]$PromptName, [string]$Token, [object[]]$Camps, [string]$DomainPhrase)
     switch ($Field) {
         'key' { return [string]$Camp['key'] }
         'label' { return [string]$Camp['label'] }
@@ -108,7 +135,7 @@ function Get-RSPromptCampField {
             Assert-RSPromptSlot -Definition $Registry[$Rest] -PromptName $PromptName -Token $Token
             $V = if ($Wording -and $Wording.ContainsKey($Rest) -and $Wording[$Rest] -is [System.Collections.IDictionary] -and $Wording[$Rest].Contains($Camp['key']) -and $Wording[$Rest][$Camp['key']] -is [string]) { $Wording[$Rest][$Camp['key']] } else { $null }
             if ($null -ne $V) { return $V }
-            if ($Registry[$Rest]['ifAbsent'] -eq 'derived') { return (Get-RSPromptDerivedValue -Camps $Camps -Definition $Registry[$Rest] -Id $Rest -Key ([string]$Camp['key']) -PromptName $PromptName) }
+            if ($Registry[$Rest]['ifAbsent'] -eq 'derived') { return (Get-RSPromptDerivedValue -Camps $Camps -Definition $Registry[$Rest] -Id $Rest -Key ([string]$Camp['key']) -PromptName $PromptName -DomainPhrase $DomainPhrase) }
             return ''
         }
         default { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown camp field '$Field' in $Token." -PromptName $PromptName }
@@ -124,8 +151,9 @@ function Expand-RSPromptTemplate {
         {{KEY}}, literal text; (c) EACH_CAMP blocks; (d) the other platform tokens. Fragments and the unresolved-placeholder WARN stay in Get-Prompt.
         A value that is inserted is never rescanned for tokens. A reserved token with an unknown slot, style or separator throws an ActionableError whose
         Exception.Data['TemplateCode'] is 'template_unknown_token'; a required slot the pack does not supply throws 'template_required_slot_missing'.
+        CAMP_COUNT takes words, all or words-with-situations, and TOPIC_DOMAIN takes hyphenated (t/3105); any other argument is 'template_unknown_token'.
         An absent slot follows the registry's ifAbsent: 'omit' (a token alone on its line removes the line; an inline token is empty, with one WARN) or
-        'derived' (built from the manifest in the registry's neutralStyle, a camp list style or 'camp-description', one for the slot or one per key;
+        'derived' (built from the manifest in the registry's neutralStyle, a camp list style, 'camp-description' or 'domain-phrase', one for the slot or one per key;
         with no usable style, or a camp with no description, the template is refused with 'template_required_slot_missing'; never empty, t/2744#11).
     .PARAMETER Context
         @{ name; domainPhrase; camps = @(@{ key; label; prefix; description }); wording = @{ slotId = value } }. The camps are in manifest order; a prefix has no hyphen.
@@ -173,7 +201,7 @@ function Expand-RSPromptTemplate {
 
     $CampField = { param($Body, $Camp, $Index)
         Invoke-RSRegexReplace -Text $Body -Pattern '\{\{CAMP:([A-Za-z0-9_.-]+)(?::([A-Za-z0-9_.-]+))?\}\}' -Evaluator {
-            param($M) Get-RSPromptCampField -Camp $Camp -Index $Index -Field $M.Groups[1].Value -Rest $M.Groups[2].Value -Wording $Wording -Registry $Registry -PromptName $PromptName -Token $M.Value -Camps $Camps
+            param($M) Get-RSPromptCampField -Camp $Camp -Index $Index -Field $M.Groups[1].Value -Rest $M.Groups[2].Value -Wording $Wording -Registry $Registry -PromptName $PromptName -Token $M.Value -Camps $Camps -DomainPhrase ([string]$Context['domainPhrase'])
         }
     }
     $Blocks = {
@@ -206,8 +234,16 @@ function Expand-RSPromptTemplate {
         $Wrap = { param($v) if ($Quoted) { "`"$v`"" } else { $v } }
         switch ($Name) {
             'TOPIC_NAME' { return [string]$Context['name'] }
-            'TOPIC_DOMAIN' { return [string]$Context['domainPhrase'] }
-            'CAMP_COUNT' { return [string]$Camps.Count }
+            'TOPIC_DOMAIN' {
+                Assert-RSPromptArgument -Arguments $Args2 -Allowed 'hyphenated' -PromptName $PromptName -Token $Token
+                if ($Args2.Count -eq 0) { return [string]$Context['domainPhrase'] }
+                return ([string]$Context['domainPhrase']).Replace(' ', '-')
+            }
+            'CAMP_COUNT' {
+                Assert-RSPromptArgument -Arguments $Args2 -Allowed @($script:RSPromptCountForms.Keys) -PromptName $PromptName -Token $Token
+                if ($Args2.Count -eq 0) { return [string]$Camps.Count }
+                return [string](& $script:RSPromptCountForms[$Args2[0]] $Camps.Count)
+            }
             'CAMP_KEYS' { return (Join-RSPromptItems -Items @($Camps | ForEach-Object { & $Wrap ([string]$_['key']) }) -Sep $Sep -PromptName $PromptName -Token $Token) }
             'CAMP_LABELS' { return (Join-RSPromptItems -Items @($Camps | ForEach-Object { & $Wrap ([string]$_['label']) }) -Sep $Sep -PromptName $PromptName -Token $Token) }
             'CAMP_PREFIXES' { return (Join-RSPromptItems -Items @($Camps | ForEach-Object { & $Wrap ("$($_['prefix'])-") }) -Sep $Sep -PromptName $PromptName -Token $Token) }
@@ -233,7 +269,7 @@ function Expand-RSPromptTemplate {
                 }
                 if ($null -ne $Have) { return $Have }
                 if ($Def.ContainsKey('required') -and $Def['required']) { Stop-RSPromptTemplate -Code 'template_required_slot_missing' -Problem "The topic's wording has no value for required slot '$Id'." -PromptName $PromptName }
-                if ($Def['ifAbsent'] -eq 'derived') { return (Get-RSPromptDerivedValue -Camps $Camps -Definition $Def -Id $Id -Key $Key -PromptName $PromptName) }
+                if ($Def['ifAbsent'] -eq 'derived') { return (Get-RSPromptDerivedValue -Camps $Camps -Definition $Def -Id $Id -Key $Key -PromptName $PromptName -DomainPhrase ([string]$Context['domainPhrase'])) }
                 return $null   # omit
             }
         }
