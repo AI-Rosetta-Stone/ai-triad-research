@@ -16,11 +16,11 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 import { registerSessionRoutes } from '../routes/session.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body: unknown) => Promise<void> | void;
-function handler(method: string, path: string): Handler {
+function handler(method: string, path: string, topicId = 'energy'): Handler {
   const handlers: Record<string, Handler> = {};
   const reg = (m: string) => (p: string, h: Handler) => { handlers[`${m} ${p}`] = h; };
   const router = { get: reg('GET'), post: reg('POST'), put: reg('PUT'), patch: reg('PATCH'), del: reg('DELETE') };
-  registerSessionRoutes(router as never, { broadcastEvent: () => {}, topic: { forRequest: async () => ({ id: 'energy' }) } } as never);
+  registerSessionRoutes(router as never, { broadcastEvent: () => {}, topic: { forRequest: async () => ({ id: topicId }) } } as never);
   return handlers[`${method} ${path}`];
 }
 
@@ -65,8 +65,10 @@ afterEach(() => { process.env = { ...savedEnv }; });
 
 describe('POST /api/analytics/event: the topic (t/3094)', () => {
   it('passes the request topic to the store, not one the client names', async () => {
-    await post([{ ...EVENT, topic: 'ai-policy' }]);
-    expect((appendEvents.mock.calls[0] as unknown[])[1]).toBe('energy');
+    for (const topicId of ['energy', 'water']) {
+      await handler('POST', '/api/analytics/event', topicId)(fakeReq('/api/analytics/event', 'POST'), fakeRes(), { events: [{ ...EVENT, topic: 'ai-policy' }] });
+    }
+    expect((appendEvents.mock.calls as unknown[][]).map((c) => c[1])).toEqual(['energy', 'water']);
     expect(stored()[0]).not.toHaveProperty('topic');
   });
 });
