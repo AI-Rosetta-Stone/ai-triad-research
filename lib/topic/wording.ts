@@ -46,6 +46,7 @@ export const WORDING_LIMITS = {
   cruxExamples: { items: 8, topic: 500, analysis: 6000 },
   audienceDeltas: { text: 4000 },
   topicStructureExamples: { text: 12000 },
+  domainShortName: { text: 60 },
   claimAttributionExamples: { items: 30, text: 800 },
   reflectionDescriptionExample: { text: 4000 },
   campVoice: { text: 2000 },
@@ -110,6 +111,7 @@ const SLOT_SCHEMAS = {
   cruxExamples: records(L.cruxExamples.items, { topic: prompt(L.cruxExamples.topic), analysis: prompt(L.cruxExamples.analysis) }),
   audienceDeltas: byKeys(AUDIENCE_IDS, prompt(L.audienceDeltas.text), true),
   topicStructureExamples: prompt(L.topicStructureExamples.text),
+  domainShortName: prompt(L.domainShortName.text),
   claimAttributionExamples: records(L.claimAttributionExamples.items, {
     campKey: z.string().regex(CAMP_KEY_RE), bdiCategory: z.enum(BDI), text: prompt(L.claimAttributionExamples.text),
   }),
@@ -178,6 +180,7 @@ export const WORDING_SLOTS: readonly WordingSlotMeta[] = [
   { id: 'topicStructureExamples', kind: 'text', promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate extractTopicStructurePrompt'] },
   { id: 'claimAttributionExamples', kind: 'records', fields: ['campKey', 'bdiCategory', 'text'], promptInput: true, ifAbsent: 'derived', usedBy: ['lib/debate extractClaimsPrompt', 'lib/debate classifyClaimsPrompt'] },
   { id: 'reflectionDescriptionExample', kind: 'text', promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate reflection node-revision prompt'] },
+  { id: 'domainShortName', kind: 'text', promptInput: true, ifAbsent: 'derived', neutralStyle: 'domain-phrase', usedBy: ['PowerShell prompt files (t/2755)'] },
   { id: 'campVoice', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'omit', usedBy: ['PowerShell pov-aphorism', 'PowerShell situation-candidates', 'PowerShell policy-actions'] },
   { id: 'campClassificationGuidance', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', neutralStyle: 'camp-description', usedBy: ['PowerShell metadata-extraction', 'PowerShell pov-summary-system', 'PowerShell pov-summary-chunk-system'] },
   { id: 'campWorldview', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', neutralStyle: 'camp-description', usedBy: ['lib/ai-client and PowerShell UsageRegistry: ai-usages.json enrichment.situation-bdi-decomposition ({{camps.worldviews}})'] },

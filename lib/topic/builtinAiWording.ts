@@ -6,6 +6,8 @@
  * `ai-usages.json` use them as the logged fallback for the built-in topic (phase 3 rule 3). The AI pack file carries the same text.
  */
 
+import { BUILTIN_AI_MANIFEST } from './builtinAi.js';
+
 /**
  * `campWorldview` (t/2912): the phrase after each camp's name in the bdi-decomposition system message, character for character from
  * `ai-usages.json` `enrichment.situation-bdi-decomposition` as it stood on 2026-12-22.
@@ -15,3 +17,14 @@ export const BUILTIN_AI_CAMP_WORLDVIEW: Readonly<Record<'accelerationist' | 'saf
   safetyist: 'alignment, catastrophic/existential risk, deployment caution',
   skeptic: 'immediate harms, institutional capture, labor/bias, accountability',
 });
+
+/** `domainShortName` (t/3105): without it the built-in AI topic would derive its domain phrase, and the prompts say the short form. */
+export const BUILTIN_AI_DOMAIN_SHORT_NAME = 'AI';
+
+/**
+ * The wording a TypeScript caller gives `renderPromptTemplate`: the pack's slots, plus the built-in AI topic's own values where its pack has none (by id;
+ * any other topic gets exactly its pack). The renderer takes no topic id, so the fallback is applied here, by the caller.
+ */
+export function builtinAiPromptWording(topicId: string, wording: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+  return topicId === BUILTIN_AI_MANIFEST.topic.id ? { domainShortName: BUILTIN_AI_DOMAIN_SHORT_NAME, ...wording } : wording;
+}

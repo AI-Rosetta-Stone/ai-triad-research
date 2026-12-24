@@ -19,6 +19,7 @@ export {
 export * from './wordingExports.js';
 export { BUILTIN_AI_MANIFEST } from './builtinAi.js';
 export { BUILTIN_AI_CONTEXT, BUILTIN_PACK_ROOT } from './builtinContext.js';
+export { BUILTIN_AI_DOMAIN_SHORT_NAME, builtinAiPromptWording } from './builtinAiWording.js';
 export { checkConflictDocument, checkPovTaxonomyDocument, checkSituationsDocument, type CampSource, type TopicDocProblem } from './documentCheck.js';
 export { RESERVED_TOPIC_IDS, SITE_WIDE_TOPIC, assertTopicId, isTopicId, topicKey } from './topicId.js';
 export {

@@ -13,7 +13,7 @@
 // takes the TopicContext alone.
 //
 // NOT COVERED YET (stated here so the gap is a decision, not a surprise):
-//   - personas: the resolver of lib/debate seats them (t/2819); this file covers the wording and intro files (t/2809, below).
+//   - personas: lib/debate/twoPackPersonas.test.ts covers them (t/2810); this file covers the wording and intro files (t/2809, below).
 //   - the server: phase 6's two-topic server test (t/2161).
 //
 // The mutant that must turn it red: a loader whose state is shared between instances (loader.ts `const states = new Map()` moved to module
