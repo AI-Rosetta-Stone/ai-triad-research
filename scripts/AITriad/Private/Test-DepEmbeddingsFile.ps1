@@ -13,6 +13,8 @@ function Test-DepEmbeddingsFile {
 
     $EmbFile = Get-TaxonomyDir 'embeddings.json'
     if (Test-Path $EmbFile) {
+        # Read outside the try: its catch reports a pass, which would hide a broken topic installation (t/3271).
+        $TopicEntries = if ($IsTestMode) { Get-TopicTaxonomyEntryMap } else { $null }
         try {
             $EmbData = Get-Content -Raw -Path $EmbFile | ConvertFrom-Json
             if ($EmbData.PSObject.Properties['node_count']) { $EmbCount = $EmbData.node_count } else { $EmbCount = '?' }
@@ -21,7 +23,7 @@ function Test-DepEmbeddingsFile {
             # Test mode: check if embeddings are stale (more taxonomy nodes than embeddings)
             if ($IsTestMode -and $EmbCount -ne '?') {
                 $TotalTaxNodes = 0
-                foreach ($E in (Get-TopicTaxonomyEntryMap).Values) { $TotalTaxNodes += @($E.nodes).Count }   # the active topic's files (t/3271)
+                foreach ($E in $TopicEntries.Values) { $TotalTaxNodes += @($E.nodes).Count }   # the active topic's files (t/3271)
                 if ($TotalTaxNodes -gt [int]$EmbCount) {
                     Write-DepStale -Ctx $Ctx -Message "embeddings.json has $EmbCount embeddings but taxonomy has $TotalTaxNodes nodes — run Update-TaxEmbeddings"
                 }

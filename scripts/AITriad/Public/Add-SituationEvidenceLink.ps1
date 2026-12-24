@@ -86,7 +86,9 @@ function Add-SituationEvidenceLink {
 
     $TaxDir  = if ($RepoRoot) { Join-Path $RepoRoot 'taxonomy/Origin' } else { Get-TaxonomyDir }
     # The topic of the data root being written, read strictly: an invalid topic.json refuses (t/3271).
-    $FileMap = if ($RepoRoot) { Get-TopicPovFileMap -DataRoot $RepoRoot } else { Get-TopicPovFileMap }
+    $TopicRoot = if ($RepoRoot) { $RepoRoot } else { Get-DataRoot }
+    $FileMap = Get-TopicPovFileMap -DataRoot $TopicRoot
+    Assert-TopicTaxonomyWritable -DataRoot $TopicRoot -TaxonomyDir $TaxDir -Command 'Add-SituationEvidenceLink'
     $PovKeys = @($FileMap.Keys | Where-Object { $_ -ne 'situations' })
     $SitPath = Join-Path $TaxDir $FileMap['situations']
 
@@ -95,7 +97,7 @@ function Add-SituationEvidenceLink {
             -Goal 'Commit situation evidence links' `
             -Problem "$($FileMap['situations']) not found at $SitPath" `
             -Location 'Add-SituationEvidenceLink' `
-            -NextSteps 'Verify the data root (Get-TaxonomyDir) or pass -RepoRoot to the repo containing taxonomy/Origin/situations.json.' `
+            -NextSteps "Verify the data root (Get-TaxonomyDir) or pass -RepoRoot to the repo containing taxonomy/Origin/$($FileMap['situations'])." `
             -Throw
     }
 

@@ -76,6 +76,7 @@ function Test-TaxonomyIntegrity {
 
     # ── Load all data ──
     # The active topic's buckets and files (t/3271). -Repair writes, so it reads topic.json strictly and refuses an invalid one.
+    if ($Repair) { Assert-TopicTaxonomyWritable -DataRoot (Get-DataRoot) -TaxonomyDir $TaxDir -Command 'Test-TaxonomyIntegrity -Repair' -RequireFiles }
     $PovFiles = if ($Repair) { Get-TopicPovFileMap } else { Get-TopicPovFileMapForRead }
     $AllNodeIds = [System.Collections.Generic.HashSet[string]]::new()
     $PovNodeIds = [System.Collections.Generic.HashSet[string]]::new()

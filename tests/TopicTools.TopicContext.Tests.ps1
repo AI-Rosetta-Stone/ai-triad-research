@@ -118,8 +118,8 @@ Describe 'Topic tools use the active topic''s camps: <World>' -Tag 'unit' -ForEa
             $before = script:Get-TaxText
             Test-TaxonomyIntegrity -Repair 6>$null 3>$null
             $after = script:Get-TaxText
-            @((script:Read-Nodes $script:F[1])[0].children) | Should -BeNullOrEmpty
             @((script:Read-Nodes 'situations.json')[0].linked_nodes) | Should -Be $script:N
+            @((script:Read-Nodes $script:F[1])[0].children) | Should -BeNullOrEmpty
             foreach ($f in 'situations.json', 'edges.json', $script:F[0], $script:F[2]) { $after[$f] | Should -BeExactly $before[$f] -Because "$f had nothing to repair" }
         }
     }
@@ -249,6 +249,40 @@ Describe 'An invalid topic.json: writers refuse, and write nothing' -Tag 'unit' 
     }
 }
 
+Describe 'A topic and its folder that do not agree: nothing is written (t/3271)' -Tag 'unit' {
+    It '-Repair refuses when a camp file topic.json names is missing' {
+        script:Enter-World -World 'pack-a' -Edit { param($n) $n.children = @('gone-1') }
+        Remove-Item -LiteralPath (Join-Path $script:Tax 'witness.json')
+        $before = script:Get-TaxText
+        { Test-TaxonomyIntegrity -Repair 6>$null 3>$null } | Should -Throw '*witness.json*'
+        $after = script:Get-TaxText
+        foreach ($f in $before.Keys) { $after[$f] | Should -BeExactly $before[$f] }
+    }
+    It '<Name> refuses when topic.json names another taxonomy folder' -ForEach @(
+        @{ Name = 'Test-TaxonomyIntegrity -Repair'; Run = { Test-TaxonomyIntegrity -Repair 6>$null 3>$null } }
+        @{ Name = 'Repair-SituationReciprocity'; Run = { Repair-SituationReciprocity -Confirm:$false 6>$null } }
+        @{ Name = 'Repair-SituationReciprocity -RepoRoot'; Run = { Repair-SituationReciprocity -RepoRoot $script:Root -Confirm:$false 6>$null } }
+        @{ Name = 'Add-SituationEvidenceLink'; Run = { Add-SituationEvidenceLink -Purge -Confirm:$false 6>$null } }
+    ) {
+        script:Enter-World -World 'pack-a' -Edit { param($n, $s) $n.situation_refs = @(); $n.children = @('gone-1'); $s.linked_nodes = @($n.id) }
+        $file = Join-Path $script:Root 'topic.json'
+        $topic = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
+        $topic['topic'].Remove('taxonomyDir')   # the schema's default: 'taxonomy'
+        script:Write-FixtureJson $file $topic
+        script:Reset-ModuleState
+        $before = script:Get-TaxText
+        $Run | Should -Throw '*is not the one topic.json names*'
+        $after = script:Get-TaxText
+        foreach ($f in $before.Keys) { $after[$f] | Should -BeExactly $before[$f] }
+    }
+    It 'the embeddings check does not report a pass when the topic cannot be read' {
+        script:Enter-World -World 'pack-a'
+        script:Write-FixtureJson (Join-Path $script:Tax 'embeddings.json') ([ordered]@{ node_count = 4; nodes = @{} })
+        Mock Get-TopicTaxonomyEntryMap -ModuleName AITriad { throw 'the topic schema is missing' }
+        { InModuleScope AITriad { Test-DepEmbeddingsFile -Ctx @{ Passed = 0; Results = [System.Collections.Generic.List[object]]::new() } -IsTestMode $true 6>$null } } | Should -Throw '*topic schema is missing*'
+    }
+}
+
 Describe 'The canonical writer accepts a topic''s own files only (t/3271)' -Tag 'unit' {
     It 'writes <File>: <Ok>' -ForEach @(
         @{ File = 'steward-camp.json'; Ok = $true }      # named by topic.json, not in the registry
@@ -264,5 +298,18 @@ Describe 'The canonical writer accepts a topic''s own files only (t/3271)' -Tag 
         $write = { InModuleScope AITriad -Parameters @{ Path = $path } { param($Path) Write-PovTaxonomyFile -Path $Path -Data ([pscustomobject]@{ changed = 1 }) } }
         if ($Ok) { & $write; [System.IO.File]::ReadAllText($path) | Should -BeExactly "{`n  `"changed`": 1`n}`n" }
         else { $write | Should -Throw '*json-canonical*'; [System.IO.File]::ReadAllText($path) | Should -BeExactly $before }
+    }
+    It 'refuses a platform file even when topic.json names it (<File>)' -ForEach @(@{ File = 'entities.json' }, @{ File = 'Edges.json' }) {
+        script:Enter-World -World 'pack-a'
+        $manifest = Join-Path $script:Root 'topic.json'
+        $topic = Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json -AsHashtable
+        $topic['camps'][0]['taxonomyFile'] = $File
+        script:Write-FixtureJson $manifest $topic
+        script:Reset-ModuleState
+        $path = Join-Path $script:Tax $File
+        script:Write-FixtureJson $path ([ordered]@{ keep = 1 })
+        $before = [System.IO.File]::ReadAllText($path)
+        { InModuleScope AITriad -Parameters @{ Path = $path } { param($Path) Write-PovTaxonomyFile -Path $Path -Data ([pscustomobject]@{ changed = 1 }) } } | Should -Throw
+        [System.IO.File]::ReadAllText($path) | Should -BeExactly $before
     }
 }

@@ -204,7 +204,7 @@ function Test-OrganizationIntegrity {
                 } elseif ($validSitIds -and -not $validSitIds.Contains($tref)) {
                     $iss = [OrganizationIntegrityIssue]::new()
                     $iss.OrgId = $id; $iss.Severity = 'error'; $iss.Field = 'topic_engagement.topic_ref'
-                    $iss.Message = "topic_ref '$tref' does not resolve to any record in situations.json"
+                    $iss.Message = "topic_ref '$tref' does not resolve to any record in $(Split-Path -Leaf $sitPath)"
                     $issues.Add($iss)
                 }
                 if ($t.PSObject.Properties['stance'] -and $validTopicStances -notcontains [string]$t.stance) {
