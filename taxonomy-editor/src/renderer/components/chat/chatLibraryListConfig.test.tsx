@@ -4,19 +4,21 @@
 // t/4718: camp chip beside each chat's title, My and Community. Tests `rowCampChip` directly
 // (mirrors debateLibraryConfig.test.ts's pattern for renderDebateStatus) rather than through a
 // full LibraryListPage render, since the chip is the only new logic here — getTitle/filter are
-// untouched by this ticket. t/3098: the chip's guard reads the topic on screen (useSpeakerCamp),
-// so every render here goes through a TopicProvider (topicWrapper from topic/testing).
+// untouched by this ticket. Quality (#8465 on t/3098): the chip's guard is AI-only (its renderers,
+// OpEdCampTags and PerspectiveCard, know only the AI camps), and the two-camp fixture test below
+// pins the non-AI-topic scenario; renders still go through a TopicProvider (topic/testing).
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { BUILTIN_AI_MANIFEST, createTopicContext } from '@lib/topic/browser';
 import { rowCampChip, buildChatLibraryListConfig, type ChatLibraryListDeps } from './chatLibraryListConfig';
 import { visibleLibraryColumns } from '../shared/libraryColumnVisibility';
 import type { ChatSessionSummary } from '../../types/chat';
 import type { CommunityChat } from '../../hooks/useCommunityStore';
-import { topicWrapper } from '../../topic/testing'; // t/3098: rowCampChip's guard reads the topic on screen
+import { topicWrapper } from '../../topic/testing';
 
-const WithTopic = topicWrapper(); // t/3098: the built-in AI topic, as the app edge provides
+const WithTopic = topicWrapper(); // the built-in AI topic, as the app edge provides
 
 function myRow(overrides: Partial<ChatSessionSummary> = {}): ChatSessionSummary {
   return {
@@ -64,6 +66,31 @@ describe('rowCampChip (t/1307: ACC/SAF/SKP tag, as in the Op-Ed Studies table)',
     const col = buildChatLibraryListConfig({} as unknown as ChatLibraryListDeps).columns.find((c) => c.key === 'camp')!;
     expect(col.header).toBe('Camp');
     expect(col.width).toBe('90px');
+  });
+});
+
+// Quality (#8465 on t/3098): under a non-AI topic a row's `pover` can be a camp key of the topic on
+// screen (NewChatDialog defaults `pover` to firstCampTab). The chip's renderers know only the AI camps,
+// so such a row must draw no chip — an empty chip would throw when pressed. The guard stays AI-only
+// until OpEdCampTags and PerspectiveCard are topic-aware (t/2757).
+describe('rowCampChip under a non-AI topic (Quality, #8465)', () => {
+  const baseCamp = BUILTIN_AI_MANIFEST.camps[0];
+  const TwoCampTopic = createTopicContext({
+    ...structuredClone(BUILTIN_AI_MANIFEST),
+    camps: [
+      { ...baseCamp, key: 'alpha', prefix: 'alp', label: 'Alpha' },
+      { ...baseCamp, key: 'beta', prefix: 'bet', label: 'Beta' },
+    ],
+  }, { packRoot: '<fixture>' });
+  const WithTwoCamps = topicWrapper(TwoCampTopic);
+
+  it('renders no chip when the row pover is a camp of the topic on screen', () => {
+    expect(renderToStaticMarkup(<WithTwoCamps>{rowCampChip(myRow({ pover: 'alpha' as ChatSessionSummary['pover'] }), 'my')}</WithTwoCamps>)).toBe('');
+  });
+
+  it('still renders the chip for an AI pover — the guard is AI-only until the renderers are topic-aware', () => {
+    const html = renderToStaticMarkup(<WithTwoCamps>{rowCampChip(myRow({ pover: 'accelerationist' }), 'my')}</WithTwoCamps>);
+    expect(html).toContain('oped-camptag-acc');
   });
 });
 
