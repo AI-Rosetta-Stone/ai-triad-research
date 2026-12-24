@@ -31,6 +31,7 @@ import {
   getNodeSources,
   getSourcesDir,
   readPolicyRegistry,
+  dataFiles,
   acquirePolicyRegistryLock,
   releasePolicyRegistryLock,
   writePolicyRegistryRaw,
@@ -446,14 +447,14 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
       // (dir-missing vs empty-listing) + the RESOLVED data root, so "which root did getDataRootPath()
       // resolve to?" is answerable (the suspected Electron root cause — env not inherited at GUI launch).
       const standardized: unknown[] = [];
-      if (!fs.existsSync(stdDir)) {
+      if (!dataFiles.exists(stdDir)) {
         getGlobalRecorder()?.record({
           type: 'system.error', component: 'ipc-handlers', level: 'warn',
           message: 'load-dictionary: standardized dir missing — returning empty (t/3290)',
           data: { dir: stdDir, cause: 'dir-missing', dataRoot: getDataRootPath() },
         });
       } else {
-        const stdJson = fs.readdirSync(stdDir).filter(f => f.endsWith('.json'));
+        const stdJson = (dataFiles.list(stdDir) ?? []).filter(f => f.endsWith('.json'));
         if (stdJson.length === 0) {
           getGlobalRecorder()?.record({
             type: 'system.error', component: 'ipc-handlers', level: 'warn',
@@ -462,23 +463,25 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
           });
         }
         for (const f of stdJson) {
+          const text = dataFiles.read(path.join(stdDir, f)).toString('utf-8'); // a refused link is not a malformed file
           try {
-            standardized.push(JSON.parse(fs.readFileSync(path.join(stdDir, f), 'utf-8')));
+            standardized.push(JSON.parse(text));
           } catch { /* telemetry — silent by design;  skip malformed */ }
         }
       }
 
       const colloquial: unknown[] = [];
-      if (!fs.existsSync(colDir)) {
+      if (!dataFiles.exists(colDir)) {
         getGlobalRecorder()?.record({
           type: 'system.error', component: 'ipc-handlers', level: 'warn',
           message: 'load-dictionary: colloquial dir missing — returning empty (t/3290)',
           data: { dir: colDir, cause: 'dir-missing', dataRoot: getDataRootPath() },
         });
       } else {
-        for (const f of fs.readdirSync(colDir).filter(f => f.endsWith('.json'))) {
+        for (const f of (dataFiles.list(colDir) ?? []).filter(f => f.endsWith('.json'))) {
+          const text = dataFiles.read(path.join(colDir, f)).toString('utf-8'); // a refused link is not a malformed file
           try {
-            colloquial.push(JSON.parse(fs.readFileSync(path.join(colDir, f), 'utf-8')));
+            colloquial.push(JSON.parse(text));
           } catch { /* telemetry — silent by design;  skip malformed */ }
         }
       }

@@ -14,7 +14,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { TopicContext } from '../../../../lib/topic/index.js';
-import { readTaxonomyFileFor, readPolicyRegistry, getDataRootPath, readEntities, loadDuplicateOfLookup } from '../fileIO.js';
+import { readTaxonomyFileFor, readPolicyRegistry, getDataRootPath, readEntities, loadDuplicateOfLookup, dataFiles } from '../fileIO.js';
 import { getOrganizationById } from '../organizations.js';
 import { parseEntityRef } from '../../../../lib/entities/types.js';
 import { resolveMergedInto, normalizeEntity } from '../../../../lib/entities/entityResolve.js';
@@ -68,11 +68,11 @@ function slugifyTerm(raw: string): string {
  *  IPC handler performs). Best-effort: malformed files are skipped. */
 function loadColloquialTerms(): ColloquialTerm[] {
   const colDir = path.join(getDataRootPath(), 'dictionary', 'colloquial');
-  if (!fs.existsSync(colDir)) return [];
   const terms: ColloquialTerm[] = [];
-  for (const f of fs.readdirSync(colDir).filter(n => n.endsWith('.json'))) {
+  for (const f of (dataFiles.list(colDir) ?? []).filter(n => n.endsWith('.json'))) {
+    const text = dataFiles.read(path.join(colDir, f)).toString('utf-8'); // a refused link is not a malformed file
     try {
-      terms.push(JSON.parse(fs.readFileSync(path.join(colDir, f), 'utf-8')) as ColloquialTerm);
+      terms.push(JSON.parse(text) as ColloquialTerm);
     } catch { /* telemetry — silent by design; skip malformed */ }
   }
   return terms;
