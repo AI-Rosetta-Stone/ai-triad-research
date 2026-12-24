@@ -14,7 +14,7 @@ vi.mock('../../utils/harvestUtils', async (orig) => ({
 }));
 
 import {
-  CONCESSION_THRESHOLD, applyQbafPreuncheck, buildConcessionCandidates, checkedItemCount, collectAllNodeIds,
+  CONCESSION_THRESHOLD, buildConcessionCandidates, checkedItemCount, collectAllNodeIds,
   collectExistingLabels, debateCandidates, fileCandidates, needsGenerationFor, nodeLabelFor, nothingToHarvest,
   parseSynthesisMetadata,
 } from './harvestCandidates';
@@ -87,7 +87,7 @@ describe('harvestCandidates (t/1587)', () => {
       expect(out.map(c => c.nodeId)).toEqual(['a1', 's2']);
       expect(out[0]).toEqual({
         id: 'hc-0', nodeId: 'a1', nodeLabel: 'A1', nodeDescription: 'D-a1', updateType: 'qualify', bdiLayer: 'intention',
-        weightedScore: 3, distinctDebates: 3, checked: true,
+        weightedScore: 3, distinctDebates: 3, checked: false,
         concessions: hist.map(r => ({ text: r.text, speaker: 'sp', concededTo: 'ct', debateId: r.debate_id, type: 'full' })),
       });
     });
@@ -109,13 +109,13 @@ describe('harvestCandidates (t/1587)', () => {
         taxonomy_modifications: [{ node_id: 'known', modification_type: 'm', suggested_change: 's', rationale: 'r', source_claims: ['C2'] }, { node_id: 'unk' }, {}],
       }, label);
       expect(out.proposals).toEqual([
-        { id: 'hp-0', label: 'L', description: 'D', pov: 'skeptic', category: 'Desires', rationale: 'R', sourceClaims: ['C1'], checked: true },
-        { id: 'hp-1', label: '', description: '', pov: 'situations', category: 'Intentions', rationale: '', sourceClaims: [], checked: true },
+        { id: 'hp-0', label: 'L', description: 'D', pov: 'skeptic', category: 'Desires', rationale: 'R', sourceClaims: ['C1'], checked: false },
+        { id: 'hp-1', label: '', description: '', pov: 'situations', category: 'Intentions', rationale: '', sourceClaims: [], checked: false },
       ]);
       expect(out.modifications).toEqual([
-        { id: 'hm-0', nodeId: 'known', nodeLabel: 'Known label', modificationType: 'm', suggestedChange: 's', rationale: 'r', sourceClaims: ['C2'], checked: true },
-        { id: 'hm-1', nodeId: 'unk', nodeLabel: 'unk', modificationType: 'refine_description', suggestedChange: '', rationale: '', sourceClaims: [], checked: true },
-        { id: 'hm-2', nodeId: '', nodeLabel: undefined, modificationType: 'refine_description', suggestedChange: '', rationale: '', sourceClaims: [], checked: true },
+        { id: 'hm-0', nodeId: 'known', nodeLabel: 'Known label', modificationType: 'm', suggestedChange: 's', rationale: 'r', sourceClaims: ['C2'], checked: false },
+        { id: 'hm-1', nodeId: 'unk', nodeLabel: 'unk', modificationType: 'refine_description', suggestedChange: '', rationale: '', sourceClaims: [], checked: false },
+        { id: 'hm-2', nodeId: '', nodeLabel: undefined, modificationType: 'refine_description', suggestedChange: '', rationale: '', sourceClaims: [], checked: false },
       ]);
     });
     it('non-array lists and missing keys give empty lists', () => {
@@ -124,41 +124,14 @@ describe('harvestCandidates (t/1587)', () => {
     });
   });
 
-  describe('applyQbafPreuncheck', () => {
-    const an = (refs: string[], s?: number | null) => ({ taxonomy_refs: refs, computed_strength: s }) as Any;
-    const c = (linked: string[]) => ({ linkedNodes: linked, checked: true }) as Any;
-    it('unchecks below 0.7 only; 0.7 exactly stays; unrelated items default to 0.5 and are unchecked', () => {
-      const items = [c(['a']), c(['b']), c(['c']), c(['zz'])];
-      applyQbafPreuncheck(items, [an(['a'], 0.69), an(['b'], 0.7), an(['c'], 0.9), an(['c'], 0.5)]);
-      expect(items.map(i => i.checked)).toEqual([false, true, true, false]);
-    });
-    it('a related node with no strength counts as 0.5; the average is over related nodes only', () => {
-      const items = [c(['a']), c(['b'])];
-      applyQbafPreuncheck(items, [an(['a'], null), an(['a'], undefined), an(['b'], 1), an(['b'], 0.4), an(['x'], 0)]);
-      expect(items.map(i => i.checked)).toEqual([false, true]); // a: 0.5; b: 0.7
-    });
-    it('the 0.5 default for a missing strength is exact: (0.5 + 0.85) / 2 < 0.7, (0.5 + 0.9) / 2 is not', () => {
-      const items = [c(['a']), c(['b'])];
-      applyQbafPreuncheck(items, [an(['a'], null), an(['a'], 0.85), an(['b'], null), an(['b'], 0.9)]);
-      expect(items.map(i => i.checked)).toEqual([false, true]);
-    });
-    it('matches any of the linked nodes', () => {
-      const items = [c(['p', 'q'])];
-      applyQbafPreuncheck(items, [an(['q'], 0.95)]);
-      expect(items[0].checked).toBe(true);
-    });
-    it('leaves already-unchecked items unchecked and never checks anything', () => {
-      const items = [{ linkedNodes: ['a'], checked: false }] as Any[];
-      applyQbafPreuncheck(items, [an(['a'], 1)]);
-      expect(items[0].checked).toBe(false);
-    });
-  });
-
   describe('fileCandidates', () => {
     it('returns the four lists, defaulting each to empty', () => {
       expect(fileCandidates({})).toEqual({ conflicts: [], steelmans: [], verdicts: [], concepts: [] });
-      const c = [1], s = [2], v = [3], k = [4];
-      expect(fileCandidates({ conflicts: c, steelmans: s, verdicts: v, concepts: k, other: 5 })).toEqual({ conflicts: c, steelmans: s, verdicts: v, concepts: k });
+      const c = [{ id: 'c', checked: true }], s = [{ id: 's', checked: true }], v = [{ id: 'v', checked: true }], k = [{ id: 'k', checked: true }];
+      expect(fileCandidates({ conflicts: c, steelmans: s, verdicts: v, concepts: k, other: 5 })).toEqual({
+        conflicts: [{ id: 'c', checked: false }], steelmans: [{ id: 's', checked: false }],
+        verdicts: [{ id: 'v', checked: false }], concepts: [{ id: 'k', checked: false }],
+      });
     });
   });
 
@@ -167,45 +140,34 @@ describe('harvestCandidates (t/1587)', () => {
     const label = () => null;
     it('calls the extractors with the debate (and label lookup / node ids) and returns their lists', () => {
       const ids = new Set(['x']);
-      ext.conflicts.mockReturnValue(['C']); ext.steelmans.mockReturnValue([]); ext.verdicts.mockReturnValue(['V']); ext.concepts.mockReturnValue(['K']);
+      const one = (id: string) => [{ id, checked: true }];
+      ext.conflicts.mockReturnValue(one('C')); ext.steelmans.mockReturnValue([]); ext.verdicts.mockReturnValue(one('V')); ext.concepts.mockReturnValue(one('K'));
       const d = debate();
-      const out = debateCandidates(d, tax(), label, ids, false, BUILTIN_AI_CONTEXT);
+      const out = debateCandidates(d, tax(), label, ids, BUILTIN_AI_CONTEXT);
       expect(ext.conflicts).toHaveBeenCalledWith(d);
       expect(ext.steelmans).toHaveBeenCalledWith(d, label, BUILTIN_AI_CONTEXT);
       expect(ext.verdicts).toHaveBeenCalledWith(d);
       expect(ext.concepts).toHaveBeenCalledWith(d, ids, BUILTIN_AI_CONTEXT);
-      expect(out).toEqual({ conflicts: ['C'], steelmans: [], verdicts: ['V'], concepts: ['K'], concessionUpdates: [], synthesis: null });
-    });
-    it('pre-unchecks only when QBAF is on and some node has a strength', () => {
-      const an = { nodes: [{ taxonomy_refs: ['a'], computed_strength: 0.1 }] };
-      const mk = () => [{ linkedNodes: ['a'], checked: true }];
-      ext.conflicts.mockReturnValue(mk());
-      expect(debateCandidates(debate({ argument_network: an }), tax(), label, new Set(), true, BUILTIN_AI_CONTEXT).conflicts[0].checked).toBe(false);
-      ext.conflicts.mockReturnValue(mk());
-      expect(debateCandidates(debate({ argument_network: an }), tax(), label, new Set(), false, BUILTIN_AI_CONTEXT).conflicts[0].checked).toBe(true);
-      ext.conflicts.mockReturnValue(mk());
-      const noStrength = { nodes: [{ taxonomy_refs: ['a'], computed_strength: null }] };
-      expect(debateCandidates(debate({ argument_network: noStrength }), tax(), label, new Set(), true, BUILTIN_AI_CONTEXT).conflicts[0].checked).toBe(true);
-      ext.conflicts.mockReturnValue(mk());
-      expect(debateCandidates(debate(), tax(), label, new Set(), true, BUILTIN_AI_CONTEXT).conflicts[0].checked).toBe(true);
+      const none = (id: string) => [{ id, checked: false }];
+      expect(out).toEqual({ conflicts: none('C'), steelmans: [], verdicts: none('V'), concepts: none('K'), concessionUpdates: [], synthesis: null });
     });
     it('rewrites a superseded steelman target to its survivor and relabels it; live targets are kept', () => {
       ext.steelmans.mockReturnValue([{ targetNodeId: 'saf-old', targetNodeLabel: 'Old' }, { targetNodeId: 'acc-1', targetNodeLabel: 'Live' }]);
-      const out = debateCandidates(debate(), tax(), (id) => (id === 'saf-1' ? 'Survivor' : null), new Set(), false, BUILTIN_AI_CONTEXT);
-      expect(out.steelmans).toEqual([{ targetNodeId: 'saf-1', targetNodeLabel: 'Survivor' }, { targetNodeId: 'acc-1', targetNodeLabel: 'Live' }]);
-      const out2 = debateCandidates(debate(), tax(), () => null, new Set(), false, BUILTIN_AI_CONTEXT);
-      expect(out2.steelmans[0]).toEqual({ targetNodeId: 'saf-1', targetNodeLabel: 'saf-1' });
+      const out = debateCandidates(debate(), tax(), (id) => (id === 'saf-1' ? 'Survivor' : null), new Set(), BUILTIN_AI_CONTEXT);
+      expect(out.steelmans).toEqual([{ targetNodeId: 'saf-1', targetNodeLabel: 'Survivor', checked: false }, { targetNodeId: 'acc-1', targetNodeLabel: 'Live', checked: false }]);
+      const out2 = debateCandidates(debate(), tax(), () => null, new Set(), BUILTIN_AI_CONTEXT);
+      expect(out2.steelmans[0]).toEqual({ targetNodeId: 'saf-1', targetNodeLabel: 'saf-1', checked: false });
     });
     it('parses the synthesis of the concluding entry; no entry or no synthesis gives null', () => {
       const t = [{ type: 'opening', metadata: { synthesis: { taxonomy_proposals: [{ label: 'WRONG' }] } } }, { type: 'concluding', metadata: { synthesis: { taxonomy_proposals: [{ label: 'P' }] } } }];
-      expect(debateCandidates(debate({ transcript: t }), tax(), label, new Set(), false, BUILTIN_AI_CONTEXT).synthesis?.proposals[0].label).toBe('P');
-      expect(debateCandidates(debate({ transcript: [{ type: 'concluding', metadata: {} }] }), tax(), label, new Set(), false, BUILTIN_AI_CONTEXT).synthesis).toBeNull();
-      expect(debateCandidates(debate({ transcript: [{ type: 'concluding' }] }), tax(), label, new Set(), false, BUILTIN_AI_CONTEXT).synthesis).toBeNull();
+      expect(debateCandidates(debate({ transcript: t }), tax(), label, new Set(), BUILTIN_AI_CONTEXT).synthesis?.proposals[0].label).toBe('P');
+      expect(debateCandidates(debate({ transcript: [{ type: 'concluding', metadata: {} }] }), tax(), label, new Set(), BUILTIN_AI_CONTEXT).synthesis).toBeNull();
+      expect(debateCandidates(debate({ transcript: [{ type: 'concluding' }] }), tax(), label, new Set(), BUILTIN_AI_CONTEXT).synthesis).toBeNull();
     });
     it('includes the concession candidates of the taxonomy', () => {
       const hist = [rec('full', 'd1'), rec('full', 'd2'), rec('full', 'd3')];
       const s = tax({ skeptic: { nodes: [node('s1', 'S1', { concession_history: hist })] } });
-      expect(debateCandidates(debate(), s, label, new Set(), false, BUILTIN_AI_CONTEXT).concessionUpdates.map(c => c.nodeId)).toEqual(['s1']);
+      expect(debateCandidates(debate(), s, label, new Set(), BUILTIN_AI_CONTEXT).concessionUpdates.map(c => c.nodeId)).toEqual(['s1']);
     });
   });
 

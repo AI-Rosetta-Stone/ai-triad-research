@@ -2,8 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // What HarvestDialog loads for a harvest, as plain functions (t/1587, t/1576). Moved out of
-// HarvestDialog.tsx; no React. The dialog keeps the effects, the state setters and the QBAF
-// flag read, and calls these with what it read.
+// HarvestDialog.tsx; no React. The dialog keeps the effects and the state setters, and
+// calls these with what it read.
 
 import { POV_KEYS } from '@lib/debate/types';
 import { allNodesById, allPovNodeIds, resolveNodeId } from '../../hooks/useTaxonomyStore/superseded';
@@ -22,14 +22,13 @@ import type {
   HarvestConceptItem,
 } from '../../utils/harvestUtils';
 import type {
-  AnNodes, ConcessionUpdate, HarvestCandidates, NodeLabelFn, TaxState, TaxonomyModification, TaxonomyProposal,
+  ConcessionUpdate, HarvestCandidates, NodeLabelFn, TaxState, TaxonomyModification, TaxonomyProposal,
 } from './harvestDialogTypes';
 import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 export const CONCESSION_THRESHOLD = 3.0;
 const CONCESSION_MIN_DEBATES = 2;
 const CONCESSION_WEIGHTS: Record<string, number> = { full: 1.0, conditional: 0.5, tactical: 0.0 };
-const HARVEST_STRENGTH_THRESHOLD = 0.7;
 
 type DebateArg = Parameters<typeof extractConflictCandidates>[0];
 type History = NonNullable<PovNode['concession_history']>;
@@ -107,7 +106,7 @@ function concessionUpdateFor(node: PovNode, history: History, id: string): Conce
       debateId: r.debate_id,
       type: r.concession_type,
     })),
-    checked: true,
+    checked: false,
   };
 }
 
@@ -139,7 +138,7 @@ export function parseSynthesisMetadata(
         category: p.category ?? 'Intentions',
         rationale: p.rationale ?? '',
         sourceClaims: p.source_claims ?? [],
-        checked: true,
+        checked: false,
       }))
     : [];
 
@@ -153,7 +152,7 @@ export function parseSynthesisMetadata(
         suggestedChange: m.suggested_change ?? '',
         rationale: m.rationale ?? '',
         sourceClaims: m.source_claims ?? [],
-        checked: true,
+        checked: false,
       }))
     : [];
 
@@ -164,30 +163,6 @@ export function parseSynthesisMetadata(
 function synthesisMetaOf(activeDebate: DebateArg): Record<string, unknown> | undefined {
   const synthEntry = activeDebate.transcript.find(e => e.type === 'concluding');
   return (synthEntry?.metadata as Record<string, unknown>)?.synthesis as Record<string, unknown> | undefined;
-}
-
-// --- QBAF ---
-
-/** Q-15: unchecks conflicts whose related argument-network nodes average below the strength threshold. */
-export function applyQbafPreuncheck(conflicts: HarvestConflictItem[], anNodes: AnNodes): void {
-  for (const item of conflicts) {
-    const relatedNodes = anNodes.filter(n =>
-      item.linkedNodes.some(ln => n.taxonomy_refs.includes(ln)),
-    );
-    const avgStrength = relatedNodes.length > 0
-      ? relatedNodes.reduce((sum, n) => sum + (n.computed_strength ?? 0.5), 0) / relatedNodes.length
-      : 0.5;
-    if (avgStrength < HARVEST_STRENGTH_THRESHOLD) {
-      item.checked = false;
-    }
-  }
-}
-
-function preuncheckLowStrength(conflicts: HarvestConflictItem[], activeDebate: DebateArg, qbafEnabled: boolean): void {
-  const anNodes: AnNodes = activeDebate.argument_network?.nodes ?? [];
-  if (qbafEnabled && anNodes.some(n => n.computed_strength != null)) {
-    applyQbafPreuncheck(conflicts, anNodes);
-  }
 }
 
 /** A steelman is written onto its node; a superseded target is read-only history, so write to the survivor (t/4355). */
@@ -203,28 +178,32 @@ function resolveSteelmanSurvivors(
 // --- Loading ---
 
 /** File mode: use the pre-computed harvest data directly. */
+/** Nothing arrives chosen, whatever the file says (t/3152). */
+function unticked<T extends { checked: boolean }>(items: T[] | undefined): T[] {
+  return (items ?? []).map(item => ({ ...item, checked: false }));
+}
+
 export function fileCandidates(fileData: Record<string, unknown>) {
   return {
-    conflicts: (fileData.conflicts as HarvestConflictItem[]) || [],
-    steelmans: (fileData.steelmans as HarvestSteelmanItem[]) || [],
-    verdicts: (fileData.verdicts as HarvestVerdictItem[]) || [],
-    concepts: (fileData.concepts as HarvestConceptItem[]) || [],
+    conflicts: unticked(fileData.conflicts as HarvestConflictItem[] | undefined),
+    steelmans: unticked(fileData.steelmans as HarvestSteelmanItem[] | undefined),
+    verdicts: unticked(fileData.verdicts as HarvestVerdictItem[] | undefined),
+    concepts: unticked(fileData.concepts as HarvestConceptItem[] | undefined),
   };
 }
 
 /** Debate mode: extract every candidate list from the active debate and the taxonomy. */
 export function debateCandidates(
-  activeDebate: DebateArg, taxState: TaxState, getNodeLabel: NodeLabelFn, allNodeIds: Set<string>, qbafEnabled: boolean,
+  activeDebate: DebateArg, taxState: TaxState, getNodeLabel: NodeLabelFn, allNodeIds: Set<string>,
   camps: CampSlice,   // t/2778: the steelman and concept candidates read the topic's camps
 ): HarvestCandidates {
-  const conflicts = extractConflictCandidates(activeDebate);
-  preuncheckLowStrength(conflicts, activeDebate, qbafEnabled);
+  const conflicts = unticked(extractConflictCandidates(activeDebate));
   const synthMeta = synthesisMetaOf(activeDebate);
   return {
     conflicts,
-    steelmans: resolveSteelmanSurvivors(extractSteelmanCandidates(activeDebate, getNodeLabel, camps), taxState, getNodeLabel),
-    verdicts: extractVerdictCandidates(activeDebate),
-    concepts: extractConceptCandidates(activeDebate, allNodeIds, camps),
+    steelmans: unticked(resolveSteelmanSurvivors(extractSteelmanCandidates(activeDebate, getNodeLabel, camps), taxState, getNodeLabel)),
+    verdicts: unticked(extractVerdictCandidates(activeDebate)),
+    concepts: unticked(extractConceptCandidates(activeDebate, allNodeIds, camps)),
     concessionUpdates: buildConcessionCandidates(taxState),
     synthesis: synthMeta ? parseSynthesisMetadata(synthMeta, getNodeLabel) : null,
   };

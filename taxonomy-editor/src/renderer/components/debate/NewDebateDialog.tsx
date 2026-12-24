@@ -13,7 +13,8 @@ import type { SpeakerId, DebateSourceType, DebateAudience, SeatTag } from '../..
 import { DEBATE_PROTOCOLS } from '../../data/debateProtocols';
 import { DEFAULT_AUDIENCE } from '@lib/debate/types';
 import { CampGlyph, useSpeakerCamp } from '../shared/CampGlyph';
-import { ProfileLink, howTheyArgueLine } from '../perspectiveProfile/ProfileLink';
+import { ProfileLink } from '../perspectiveProfile/ProfileLink';
+import { debaterLine } from './debaterLine';
 import { ModelPicker } from '../shared/ModelPicker';
 import './NewDebateDialog.css';
 import { api } from '@bridge';
@@ -503,7 +504,7 @@ function VoicesAudienceSection({ isSocratic, localSelected, setLocalSelected, to
                   <span className="ndd-debater-chip-icon" aria-hidden="true"><CampGlyph camp={camp!} size={12} /></span>
                   {label}{tagLabel && ` · ${tagLabel}`}
                 </span>
-                <span className="ndd-step-help" style={{ margin: 0 }}>{howTheyArgueLine(id)}</span>
+                <span className="ndd-step-help" style={{ margin: 0 }}>{debaterLine(id)}</span>
               </label>
               {/* t/1393: outside the <label>, so opening the profile never toggles the choice. */}
               <ProfileLink pov={id} seatTag={localSeatTags[id]?.pov_tag} />
