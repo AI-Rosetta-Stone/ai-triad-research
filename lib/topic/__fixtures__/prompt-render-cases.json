@@ -124,6 +124,33 @@
       "kind": "byKey",
       "ifAbsent": "derived",
       "promptInput": true
+    },
+    "vblock": {
+      "kind": "byKey",
+      "ifAbsent": "derived",
+      "neutralStyle": {
+        "aph": "lines-key-voice",
+        "meta": "lines-key-guidance",
+        "sit": "inline-key-voice"
+      },
+      "promptInput": true
+    },
+    "campVoice": {
+      "kind": "byKey",
+      "ifAbsent": "omit",
+      "promptInput": true
+    },
+    "campClassificationGuidance": {
+      "kind": "byKey",
+      "ifAbsent": "derived",
+      "neutralStyle": "camp-description",
+      "promptInput": true
+    },
+    "scope": {
+      "kind": "byKey",
+      "ifAbsent": "derived",
+      "neutralStyle": "domain-phrase",
+      "promptInput": true
     }
   },
   "cases": [
@@ -336,19 +363,39 @@
     },
     {
       "name": "U+E000 in a topic name is refused",
-      "context": { "name": "n\uE000" },
+      "context": {
+        "name": "n\uE000"
+      },
       "template": "plain",
       "errorCode": "template_reserved_character"
     },
     {
       "name": "U+E000 in a camp description is refused",
-      "context": { "camps": [{ "key": "solar", "label": "Solar", "prefix": "sol", "description": "d\uE000" }] },
+      "context": {
+        "camps": [
+          {
+            "key": "solar",
+            "label": "Solar",
+            "prefix": "sol",
+            "description": "d\uE000"
+          }
+        ]
+      },
       "template": "plain",
       "errorCode": "template_reserved_character"
     },
     {
       "name": "U+E000 in a nested wording value is refused",
-      "context": { "wording": { "voice": { "solar": ["a", "b\uE000"] } } },
+      "context": {
+        "wording": {
+          "voice": {
+            "solar": [
+              "a",
+              "b\uE000"
+            ]
+          }
+        }
+      },
       "template": "plain",
       "errorCode": "template_reserved_character"
     },
@@ -534,6 +581,192 @@
     {
       "name": "t/3105 {{TOPIC_DOMAIN:hyphenated:x}} is refused",
       "template": "{{TOPIC_DOMAIN:hyphenated:x}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3142 aph: lines from campVoice, a value of several lines, the description where a camp has none",
+      "template": "{{SLOT:vblock:aph}}",
+      "context": {
+        "wording": {
+          "campVoice": {
+            "solar": "Bright.\nAlways on.",
+            "wind": "Steady."
+          }
+        }
+      },
+      "expected": "  solar — Bright.\nAlways on.\n  wind — Steady.\n  tidal — Backs tidal first."
+    },
+    {
+      "name": "t/3142 aph: all descriptions without campVoice",
+      "template": "{{SLOT:vblock:aph}}",
+      "context": {
+        "wording": {}
+      },
+      "expected": "  solar — Backs solar first.\n  wind — Backs wind first.\n  tidal — Backs tidal first."
+    },
+    {
+      "name": "t/3142 meta: lines from campClassificationGuidance, a value of several lines, the description where a camp has none",
+      "template": "{{SLOT:vblock:meta}}",
+      "context": {
+        "wording": {
+          "campClassificationGuidance": {
+            "solar": "Bright.\nAlways on.",
+            "wind": "Steady."
+          }
+        }
+      },
+      "expected": "  solar — Bright.\nAlways on.\n  wind — Steady.\n  tidal — Backs tidal first."
+    },
+    {
+      "name": "t/3142 meta: all descriptions without campClassificationGuidance",
+      "template": "{{SLOT:vblock:meta}}",
+      "context": {
+        "wording": {}
+      },
+      "expected": "  solar — Backs solar first.\n  wind — Backs wind first.\n  tidal — Backs tidal first."
+    },
+    {
+      "name": "t/3142 sit: inline voice, line breaks and final full stops gone",
+      "template": "{{SLOT:vblock:sit}}",
+      "context": {
+        "wording": {
+          "campVoice": {
+            "solar": "Bright.\nAlways on.",
+            "wind": "Steady."
+          }
+        }
+      },
+      "expected": "solar: Bright. Always on; wind: Steady; tidal: Backs tidal first"
+    },
+    {
+      "name": "t/3142 sit: inline descriptions without campVoice",
+      "template": "{{SLOT:vblock:sit}}",
+      "context": {
+        "wording": {}
+      },
+      "expected": "solar: Backs solar first; wind: Backs wind first; tidal: Backs tidal first"
+    },
+    {
+      "name": "t/3142 a domain-phrase byKey slot, absent",
+      "template": "{{SLOT:scope:one}} work",
+      "context": {
+        "wording": {}
+      },
+      "expected": "clean power work"
+    },
+    {
+      "name": "t/3142 a domain-phrase byKey slot, supplied",
+      "template": "{{SLOT:scope:one}} work",
+      "context": {
+        "wording": {
+          "scope": {
+            "one": "power and safety"
+          }
+        }
+      },
+      "expected": "power and safety work"
+    },
+    {
+      "name": "t/3142 CAMP_AT counts from 1 in manifest order",
+      "template": "{{CAMP_AT:1:label}} v {{CAMP_AT:2:key}}: {{CAMP_AT:2:prefix}}-beliefs-001",
+      "expected": "Solar v wind: win-beliefs-001"
+    },
+    {
+      "name": "t/3142 CAMP_AT inside EACH_CAMP",
+      "template": "{{EACH_CAMP:begin:comma}}{{CAMP:key}}>{{CAMP_AT:1:key}}{{EACH_CAMP:end}}",
+      "expected": "solar>solar, wind>solar, tidal>solar"
+    },
+    {
+      "name": "t/3142 {{CAMP_AT:4:key}} is refused",
+      "template": "{{CAMP_AT:4:key}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3142 {{CAMP_AT:0:key}} is refused",
+      "template": "{{CAMP_AT:0:key}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3142 {{CAMP_AT:1:description}} is refused",
+      "template": "{{CAMP_AT:1:description}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3142 {{CAMP_AT:1:Key}} is refused",
+      "template": "{{CAMP_AT:1:Key}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3142 {{CAMP_AT:1}} is refused",
+      "template": "{{CAMP_AT:1}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3142 {{CAMP_AT:1:key:x}} is refused",
+      "template": "{{CAMP_AT:1:key:x}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3142 {{CAMP_AT}} is refused",
+      "template": "{{CAMP_AT}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3142 SLOT_ELSE keeps the body without a value, tokens rendered",
+      "template": "A\n{{SLOT:listed:k}}\n{{SLOT_ELSE:begin:listed:k}}\n  shape for {{CAMP_AT:1:key}} and {{CAMP_KEYS:or}}\n{{SLOT_ELSE:end}}\nB\n",
+      "context": {
+        "wording": {}
+      },
+      "expected": "A\n  shape for solar and solar or wind or tidal\nB\n"
+    },
+    {
+      "name": "t/3142 SLOT_ELSE drops the body with a value",
+      "template": "A\n{{SLOT:listed:k}}\n{{SLOT_ELSE:begin:listed:k}}\n  shape\n{{SLOT_ELSE:end}}\nB\n",
+      "context": {
+        "wording": {
+          "listed": {
+            "k": "the example"
+          }
+        }
+      },
+      "expected": "A\nthe example\nB\n"
+    },
+    {
+      "name": "t/3142 SLOT_ELSE with CRLF and no final terminator",
+      "template": "{{SLOT_ELSE:begin:absent}}\r\nbody\r\n{{SLOT_ELSE:end}}",
+      "context": {
+        "wording": {}
+      },
+      "expected": "body\r\n"
+    },
+    {
+      "name": "t/3142 SLOT_ELSE without an end is refused",
+      "template": "{{SLOT_ELSE:begin:absent}}\nbody\n",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3142 SLOT_ELSE end without a begin is refused",
+      "template": "body\n{{SLOT_ELSE:end}}\n",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3142 SLOT_ELSE inline is refused",
+      "template": "x {{SLOT_ELSE:begin:absent}}body{{SLOT_ELSE:end}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3142 nested SLOT_ELSE is refused",
+      "template": "{{SLOT_ELSE:begin:absent}}\n{{SLOT_ELSE:begin:absent}}\nb\n{{SLOT_ELSE:end}}\n{{SLOT_ELSE:end}}\n",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3142 SLOT_ELSE on an unknown slot is refused",
+      "template": "{{SLOT_ELSE:begin:nope}}\nb\n{{SLOT_ELSE:end}}\n",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "t/3142 SLOT_ELSE on a slot that is not a prompt input is refused",
+      "template": "{{SLOT_ELSE:begin:page:solar}}\nb\n{{SLOT_ELSE:end}}\n",
       "errorCode": "template_unknown_token"
     }
   ]

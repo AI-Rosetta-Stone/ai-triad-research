@@ -6,10 +6,11 @@
  * that pin it are `__fixtures__/prompt-render-cases.json`, run by this function and by the PowerShell renderer, which must agree on every case.
  *
  * A token is `{{NAME}}`, `{{NAME:ARG}}` or `{{NAME:ARG:ARG}}`; NAME is [A-Za-z][A-Za-z0-9_-]* (case-sensitive), ARG is [A-Za-z0-9_.-]+. Reserved names:
- * TOPIC_NAME TOPIC_DOMAIN CAMP_COUNT CAMP_KEYS CAMP_PREFIXES CAMP_LABELS CAMP_LIST SLOT EACH_CAMP (and CAMP:<field> inside an EACH_CAMP block). Any other
+ * TOPIC_NAME TOPIC_DOMAIN CAMP_COUNT CAMP_KEYS CAMP_PREFIXES CAMP_LABELS CAMP_LIST SLOT EACH_CAMP (and CAMP:<field> inside an EACH_CAMP block), CAMP_AT:<n>:<field>
+ * (field: key, label, prefix) and the whole-line block SLOT_ELSE:begin:<slot>[:<key>] ... SLOT_ELSE:end, kept only when the slot has no value (t/3142). Any other
  * `{{...}}` is left as text for the caller's replacements and fragments.
  *
- * Passes, one each, never recursive: (a) escapes (a backslash before a double brace renders the double brace); (b) the caller's replacements, literal; (c) EACH_CAMP
+ * Passes, one each, never recursive: (a) escapes (a backslash before a double brace renders the double brace); (b) the caller's replacements, literal; (b2) SLOT_ELSE, then CAMP_AT; (c) EACH_CAMP
  * blocks; (d) the other platform tokens. A value that is inserted is never rescanned for tokens. A reserved token with an unknown slot, style, separator or argument (CAMP_COUNT: words, all, words-with-situations;
  * TOPIC_DOMAIN: hyphenated; t/3105), or one that reads a slot not marked `promptInput: true`, is
  * a platform bug: ActionableError code `template_unknown_token`; a required slot the pack lacks: `template_required_slot_missing`. An absent slot follows the
@@ -38,7 +39,7 @@ export interface RenderRegistryEntry {
   kind: 'text' | 'list' | 'byKey' | 'records';
   ifAbsent: 'omit' | 'derived';
   /**
-   * For 'derived': how the text is built from the manifest (t/2744#11): a CAMP_LIST style, 'camp-description' (the keyed camp's description) or 'domain-phrase' (the
+   * For 'derived': how the text is built from the manifest (t/2744#11): a CAMP_LIST style, a camp-slot style (CAMP_SLOT_STYLES), 'camp-description' (the keyed camp's description) or 'domain-phrase' (the
    * topic's domain phrase, t/3105), one for the slot or one per key.
    */
   neutralStyle?: string | Readonly<Record<string, string>>;
@@ -122,6 +123,21 @@ const COUNT_FORMS: Readonly<Record<string, (n: number) => string>> = {
   'words-with-situations': (n) => countWord(n + 1),
 };
 
+/** The derived styles that use a camp's own slot text (t/3142): the slot, and how the camps' texts are put together. */
+const CAMP_SLOT_STYLES: Readonly<Record<string, { slot: string; inline: boolean }>> = {
+  'lines-key-voice': { slot: 'campVoice', inline: false },
+  'lines-key-guidance': { slot: 'campClassificationGuidance', inline: false },
+  'inline-key-voice': { slot: 'campVoice', inline: true },
+};
+
+/** Each camp's text (its slot value, else its manifest description), or undefined when a camp has neither. Inline: one line, no full stop at an entry's end. */
+function campSlotBlock(context: RenderContext, { slot, inline }: { slot: string; inline: boolean }): string | undefined {
+  const texts = context.camps.map((c) => [c.key, campKeyText(context.wording?.[slot], c.key)?.trim() || c.description.trim()]);
+  if (texts.some(([, text]) => !text)) return undefined;
+  if (!inline) return texts.map(([key, text]) => `  ${key} — ${text}`).join('\n');
+  return texts.map(([key, text]) => `${key}: ${text.replace(/\s*[\r\n]+\s*/g, ' ').replace(/\.+$/, '')}`).join('; ');
+}
+
 /** A token that takes at most one argument from a fixed set: the plain value without one, else that form; anything else is refused. */
 function oneForm(env: Env, args: string[], plain: string, forms: Readonly<Record<string, () => string>>, token: string): string {
   if (args.length === 0) return plain;
@@ -145,18 +161,21 @@ function campKeyText(v: unknown, key: string | undefined): string | null {
   return typeof text === 'string' ? text : null;
 }
 
+/** The text one derived style builds, or undefined when the style is unknown or the manifest cannot fill it. */
+function builtText(context: RenderContext, style: string, key: string | undefined): string | undefined {
+  const nonBlank = (text: string | undefined): string | undefined => (text?.trim() ? text : undefined);
+  if (style === CAMP_DESCRIPTION) return nonBlank(context.camps.find((c) => c.key === key)?.description);
+  if (style === DOMAIN_PHRASE) return nonBlank(context.domainPhrase);
+  if (Object.hasOwn(CAMP_SLOT_STYLES, style)) return campSlotBlock(context, CAMP_SLOT_STYLES[style]);
+  return Object.hasOwn(LIST_STYLES, style) ? context.camps.map(LIST_STYLES[style]).join('\n') : undefined;
+}
+
 /** The text of a 'derived' slot the pack does not supply, built from the manifest. Never nothing: a slot with no way to build it is refused (t/2744#11). */
 function derivedSlotValue(context: RenderContext, def: RenderRegistryEntry, id: string, key: string | undefined, promptName: string): string {
-  const camps = context.camps;
   const styles = def.neutralStyle;
   const style = typeof styles === 'string' ? styles : key && styles && Object.hasOwn(styles, key) ? styles[key] : undefined;
-  if (style === CAMP_DESCRIPTION) {
-    const description = camps.find((c) => c.key === key)?.description;
-    if (description?.trim()) return description;
-  } else if (style === DOMAIN_PHRASE) {
-    if (context.domainPhrase.trim()) return context.domainPhrase;
-  } else if (style && Object.hasOwn(LIST_STYLES, style)) return camps.map(LIST_STYLES[style]).join('\n');
-  return fail(TEMPLATE_REQUIRED_SLOT_MISSING, `The topic's wording has no value for slot '${id}', and none can be derived from the manifest.`, promptName);
+  const text = style ? builtText(context, style, key) : undefined;
+  return text ?? fail(TEMPLATE_REQUIRED_SLOT_MISSING, `The topic's wording has no value for slot '${id}', and none can be derived from the manifest.`, promptName);
 }
 
 /** A template reads only a slot marked promptInput: page copy and validation data never reach a model (t/2744#9). Fail closed. */
@@ -201,6 +220,38 @@ function resolveToken(env: Env, name: string, args: string[], token: string): st
     case 'SLOT': return resolveSlot(env, args, token);
     default: return '';
   }
+}
+
+/** The {{CAMP_AT:<n>:<field>}} fields (t/3142): one named camp, counted from 1 in manifest order. */
+const CAMP_AT_FIELDS: Readonly<Record<string, (c: RenderCamp) => string>> = { key: (c) => c.key, label: (c) => c.label, prefix: (c) => c.prefix };
+
+function campAt(env: Env, args: string[], token: string): string {
+  const [n, field] = args;
+  const camp = args.length === 2 && /^[1-9]$/.test(n) ? env.camps[Number(n) - 1] : undefined;
+  if (!camp || !Object.hasOwn(CAMP_AT_FIELDS, field)) return fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown camp number or field in ${token}.`, env.promptName);
+  return CAMP_AT_FIELDS[field](camp);
+}
+
+/** True when the pack supplies the slot a SLOT_ELSE block stands in for; the slot is checked as a SLOT token's is. */
+function slotSupplied(env: Env, id: string, key: string | undefined, token: string): boolean {
+  const def = Object.hasOwn(env.registry, id) ? env.registry[id] : undefined;
+  if (!def || def.kind === 'records') return fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown slot in ${token}.`, env.promptName);
+  assertPromptSlot(def, token, env.promptName);
+  return suppliedSlotValue(env, id, def.kind, key) !== null;
+}
+
+/**
+ * The two tokens that run before EACH_CAMP (t/3142). `SLOT_ELSE`, whole lines only: the body stays when the slot has no value and goes otherwise, the marker lines
+ * always go. Then `CAMP_AT`, so it works inside an EACH_CAMP block too. A marker that is left over (no end, no begin, inline, nested) is refused.
+ */
+function expandEarlyTokens(text: string, env: Env): string {
+  const chosen = text.replace(
+    /^[ \t]*\{\{SLOT_ELSE:begin:([A-Za-z0-9_.-]+)(?::([A-Za-z0-9_.-]+))?\}\}[ \t]*\r?\n([\s\S]*?)^[ \t]*\{\{SLOT_ELSE:end\}\}[ \t]*(?:\r?\n|(?![\s\S]))/gm,
+    (m, id: string, key: string | undefined, body: string) => (slotSupplied(env, id, key, m.trim().split(/\r?\n/)[0]) ? '' : body),
+  );
+  const stray = /\{\{SLOT_ELSE[^}]*\}\}/.exec(chosen);
+  if (stray) fail(TEMPLATE_UNKNOWN_TOKEN, `${stray[0]} is not part of a whole-line SLOT_ELSE block.`, env.promptName);
+  return chosen.replace(/\{\{CAMP_AT((?::[A-Za-z0-9_.-]+)*)\}\}/g, (m, raw: string) => campAt(env, raw.split(':').filter(Boolean), m).replaceAll('{{', ESC));
 }
 
 /** Turns the marker `deferEscapes` leaves behind back into the literal double brace. Call it once, after every later pass. */
@@ -261,6 +312,10 @@ export function renderPromptTemplate(template: string, opts: RenderOptions): Ren
     return joinItems(items, sepName || 'newline', promptName, 'EACH_CAMP');
   };
 
+  // (b2) SLOT_ELSE blocks and CAMP_AT
+  const env: Env = { context, registry, promptName, wording, camps };
+  out = expandEarlyTokens(out, env);
+
   // (c) EACH_CAMP blocks: whole-line form first, then inline
   out = out.replace(
     /^[ \t]*\{\{EACH_CAMP:begin(?::([A-Za-z0-9_.-]+))?\}\}[ \t]*(\r?\n)([\s\S]*?)^[ \t]*\{\{EACH_CAMP:end\}\}[ \t]*(?:\r?\n|(?![\s\S]))/gm,
@@ -269,7 +324,6 @@ export function renderPromptTemplate(template: string, opts: RenderOptions): Ren
   out = out.replace(/\{\{EACH_CAMP:begin(?::([A-Za-z0-9_.-]+))?\}\}([\s\S]*?)\{\{EACH_CAMP:end\}\}/g, (_m, sep: string | undefined, body: string) => eachCamp(body, sep, null));
 
   // (d) the other platform tokens
-  const env: Env = { context, registry, promptName, wording, camps };
   const resolve = (name: string, args: string[], token: string): string | null => resolveToken(env, name, args, token);
   const argsOf = (raw: string): string[] => raw.split(':').filter(Boolean);
   const warned = new Set<string>();
