@@ -167,9 +167,13 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
         }
 
         It 'keeps unpriced models working when the AI topic has no setup flow' {
+            # Picked from the registry, so no model id is named here and the test survives that model gaining a price.
+            $Registry = Get-Content -Raw (Join-Path $PSScriptRoot '..' 'ai-models.json') | ConvertFrom-Json -AsHashtable
+            $Unpriced = @($Registry.models.id | Where-Object { -not $Registry.pricing.ContainsKey($_) })[0]
+            $Unpriced | Should -Not -BeNullOrEmpty
             New-Doc -Id 'd1' -PovTags 'safetyist'
-            { Invoke-BatchSummary -ForceAll -Model 'openai-o4-mini' -DryRun 6>$null 3>$null } | Should -Not -Throw
-            Invoke-BatchSummary -ForceAll -Model 'openai-o4-mini' 6>$null 3>$null
+            { Invoke-BatchSummary -ForceAll -Model $Unpriced -DryRun 6>$null 3>$null } | Should -Not -Throw
+            Invoke-BatchSummary -ForceAll -Model $Unpriced 6>$null 3>$null
             Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 1 -Exactly
         }
 
