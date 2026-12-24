@@ -349,6 +349,7 @@ export const CODE_UNDER_TEST = [
   'operations/devops/docker/docker-digest-only.test.mjs', // test of the Docker digest pinning rule
   'operations/devops/ejected-batch.test.mjs', // test of ejected-batch.mjs
   'operations/devops/enqueue-pr.test.mjs', // test of enqueue-pr.mjs
+  'operations/devops/pack-git-policy.test.mjs', // test of the topic-pack git policy data (lib/topic/pack-git-policy.json), a product contract two readers apply (t/3159)
   'operations/devops/flake-heal-tripwire.test.mjs', // test of flake-heal-tripwire.mjs
   'operations/devops/gate-verdict.test.mjs', // test of gate-verdict.mjs
   'operations/devops/gh-budget.test.mjs', // test of gh-budget
