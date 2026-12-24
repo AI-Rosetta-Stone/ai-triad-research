@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
@@ -34,7 +35,7 @@ describe('DebateGettingStarted (t/4563, random 4-of-15 per t/4636)', () => {
   });
 
   it('renders exactly 4 chips, each from the 15-item pool, with the hint', () => {
-    render(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(1)} />);
+    renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(1)} />);
     expect(screen.getByRole('region')).toBeInTheDocument();
     expect(screen.getByText(/Argue it out across three perspectives/)).toBeInTheDocument();
     const labels = renderedStarterLabels();
@@ -47,7 +48,7 @@ describe('DebateGettingStarted (t/4563, random 4-of-15 per t/4636)', () => {
   it('always includes at least one two-sided starter (mustInclude — keeps the hint true)', () => {
     // Several seeds, since mustInclude is the behavior under test, not luck.
     for (const seed of [1, 2, 3, 4, 5, 42, 99, 123456]) {
-      const { unmount } = render(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(seed)} />);
+      const { unmount } = renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(seed)} />);
       const labels = renderedStarterLabels();
       const hasTwoSided = labels.some(label => DEBATE_STARTERS.find(s => s.label === label)?.povers);
       expect(hasTwoSided).toBe(true);
@@ -56,17 +57,17 @@ describe('DebateGettingStarted (t/4563, random 4-of-15 per t/4636)', () => {
   });
 
   it('a given seed produces the same 4 chips every render (stable per mount, reproducible across mounts)', () => {
-    const { unmount } = render(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(7)} />);
+    const { unmount } = renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(7)} />);
     const first = renderedStarterLabels();
     unmount();
-    render(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(7)} />);
+    renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(7)} />);
     expect(renderedStarterLabels()).toEqual(first);
   });
 
   it('a motion chip (no povers) calls onPickStarter with its topic and no povers', async () => {
     const onPickStarter = vi.fn();
     const user = userEvent.setup();
-    render(<DebateGettingStarted hasNoDebates={false} onPickStarter={onPickStarter} rng={seededRng(1)} />);
+    renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={onPickStarter} rng={seededRng(1)} />);
     const labels = renderedStarterLabels();
     const motionLabel = labels.find(label => !DEBATE_STARTERS.find(s => s.label === label)?.povers);
     expect(motionLabel).toBeDefined();
@@ -78,7 +79,7 @@ describe('DebateGettingStarted (t/4563, random 4-of-15 per t/4636)', () => {
   it('a camp-pairing chip calls onPickStarter with its topic and exactly its two povers', async () => {
     const onPickStarter = vi.fn();
     const user = userEvent.setup();
-    render(<DebateGettingStarted hasNoDebates={false} onPickStarter={onPickStarter} rng={seededRng(1)} />);
+    renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={onPickStarter} rng={seededRng(1)} />);
     const labels = renderedStarterLabels();
     const pairingLabel = labels.find(label => DEBATE_STARTERS.find(s => s.label === label)?.povers);
     expect(pairingLabel).toBeDefined();
@@ -90,7 +91,7 @@ describe('DebateGettingStarted (t/4563, random 4-of-15 per t/4636)', () => {
   // t/4639: the card is an accordion — a single toggle collapses/expands the body in place.
   it('the toggle collapses the body and remembers the dismissal, across a remount', async () => {
     const user = userEvent.setup();
-    const { unmount } = render(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(1)} />);
+    const { unmount } = renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(1)} />);
     const toggle = screen.getByRole('button', { name: /Hide examples/ });
 
     await user.click(toggle);
@@ -100,20 +101,20 @@ describe('DebateGettingStarted (t/4563, random 4-of-15 per t/4636)', () => {
     expect(localStorage.getItem(DISMISSED_KEY)).toBe('1');
 
     unmount();
-    render(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(1)} />);
+    renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(1)} />);
     expect(screen.getByRole('button', { name: /Show examples/ })).toHaveAttribute('aria-expanded', 'false');
   });
 
   // t/4639 regression: hasNoDebates no longer overrides an explicit collapse.
   it('hasNoDebates=true: an explicit toggle still collapses the card', async () => {
     const user = userEvent.setup();
-    render(<DebateGettingStarted hasNoDebates={true} onPickStarter={vi.fn()} rng={seededRng(1)} />);
+    renderWithTopic(<DebateGettingStarted hasNoDebates={true} onPickStarter={vi.fn()} rng={seededRng(1)} />);
     await user.click(screen.getByRole('button', { name: /Hide examples/ }));
     expect(renderedStarterLabels()).toHaveLength(0);
   });
 
   it('shows the card expanded by default when the user has no debates yet and never dismissed', () => {
-    render(<DebateGettingStarted hasNoDebates={true} onPickStarter={vi.fn()} rng={seededRng(1)} />);
+    renderWithTopic(<DebateGettingStarted hasNoDebates={true} onPickStarter={vi.fn()} rng={seededRng(1)} />);
     expect(screen.getByRole('region')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Hide examples/ })).toHaveAttribute('aria-expanded', 'true');
   });

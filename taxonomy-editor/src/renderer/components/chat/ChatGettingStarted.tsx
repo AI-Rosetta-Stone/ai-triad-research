@@ -7,6 +7,8 @@ import {
   LibraryGettingStarted, useLibraryIntroDismissed,
 } from '../shared/LibraryGettingStarted';
 import { pickExamples } from '../shared/pickExamples';
+import { useTopic } from '../../topic/TopicProvider';
+import { useIntroCopy } from '../../topic/useIntroCopy';
 
 /**
  * Starter pool (t/4536 round 3, t/4536#4; grown to 15 and spread across the three modes and
@@ -64,12 +66,18 @@ export function ChatGettingStarted({ hasNoChats, onPickStarter }: ChatGettingSta
   // already-picked result via the legacy `chips` prop. useState (not useMemo) keeps the pick
   // stable across re-renders of this mount, same guarantee LibraryGettingStarted's own internal
   // examplePool path provides.
-  const [pickedStarters] = useState(() => pickExamples(CHAT_STARTERS, 4, Math.random, s => s.mode !== 'inform'));
+  const [aiStarters] = useState(() => pickExamples(CHAT_STARTERS, 4, Math.random, s => s.mode !== 'inform'));
+  // t/3130: another topic shows its own starters and camp names, never the AI pool
+  const topic = useTopic();
+  const { fields, isAiTopic } = useIntroCopy();
+  const labels = topic.camps.map((camp) => camp.label);
+  const pickedStarters = isAiTopic ? aiStarters : (fields.starters ?? []).slice(0, 3).map((text) => ({ text, mode: 'inform' as ChatMode }));
+  const perspectives = isAiTopic ? 'Accelerationist, Safetyist or Skeptic' : `${labels.slice(0, -1).join(', ')} or ${labels[labels.length - 1]}`;
   return (
     <LibraryGettingStarted
       storageKey={DISMISSED_KEY}
-      heading="Ask anything about AI policy & safety"
-      why="Pick a perspective (Accelerationist, Safetyist or Skeptic) and talk it through. Answers draw on this project’s research, its claims, debates and sources, not the open web."
+      heading={isAiTopic ? 'Ask anything about AI policy & safety' : `Ask anything about ${topic.name}`}
+      why={`Pick a perspective (${perspectives}) and talk it through. Answers draw on this project’s research, its claims, debates and sources, not the open web.`}
       chips={pickedStarters.map((starter) => ({ label: starter.text, value: starter }))}
       onSelectChip={(starter) => onPickStarter(starter.mode, starter.text)}
       hint={

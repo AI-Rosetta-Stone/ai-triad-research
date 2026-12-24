@@ -5,7 +5,7 @@
 // `<sourcesDir>/<canonical id>/metadata.json` after following a `duplicate_of` mark ONE hop (duplicateOfHop.ts). Same fields, same defaults as the
 // card helper in fileIO.ts (loadSourceMetaAndIdentity), and `{ available: false }` for an unknown, unsafe or unreadable id: never a throw, no path, no text.
 
-import fs from 'fs';
+import { folderFiles } from './packDataFiles.js';
 import path from 'path';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { followDuplicateOf } from './duplicateOfHop.js';
@@ -27,9 +27,10 @@ export function readSourceCard(sourcesDir: string | null, docId: unknown): Sourc
   const { id } = followDuplicateOf(sourcesDir, docId);
   if (!isSafeDocId(id)) return UNAVAILABLE;
   const metaPath = path.join(sourcesDir, id, 'metadata.json');
-  if (!fs.existsSync(metaPath)) return UNAVAILABLE;
   try {
-    const raw = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as Record<string, unknown>;
+    const files = folderFiles(sourcesDir);
+    if (!files.exists(metaPath)) return UNAVAILABLE;
+    const raw = JSON.parse(files.read(metaPath).toString('utf-8')) as Record<string, unknown>;
     const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
     return {
       available: true,

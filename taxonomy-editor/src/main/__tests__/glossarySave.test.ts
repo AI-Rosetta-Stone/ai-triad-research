@@ -138,9 +138,14 @@ describe('registry-create failure paths (t/1646)', () => {
   });
 
   it('a glossary write that fails after a create WARNs and logs an orphan line naming the id and contentHash, then rethrows', async () => {
-    // A directory where the glossary's temp file goes makes the final write fail after the registry add succeeded.
-    fs.mkdirSync(path.join(debatesDir, `${glossaryFileName(DEBATE)}.tmp`));
-    await expect(saveGlossary(DEBATE, transcript, glossary(entry()), '', addEntity, deps())).rejects.toThrow();
+    // The glossary's final rename fails, after the registry add succeeded.
+    const rename = fs.renameSync;
+    const failing = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (String(to).endsWith(glossaryFileName(DEBATE))) throw Object.assign(new Error('EXDEV: cross-device link'), { code: 'EXDEV' });
+      rename(from, to);
+    });
+    await expect(saveGlossary(DEBATE, transcript, glossary(entry()), '', addEntity, deps())).rejects.toThrow('EXDEV');
+    failing.mockRestore();
     const lines = writes();
     const create = lines.find((l) => l.op === 'create');
     const orphan = lines.find((l) => l.event === 'orphan');

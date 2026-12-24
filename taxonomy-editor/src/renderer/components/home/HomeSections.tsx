@@ -3,14 +3,15 @@
 import { useEffect, useState } from 'react';
 import { api, isElectronMode } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { POV_META } from '@lib/electron-shared/povMeta';
 import {
-  INTRO_QUESTION, INTRO_VOICES, INTRO_CODA, HOME_CODA_BDI, HOME_MORE_WAYS, HOME_PERSONAS,
+  INTRO_CODA, HOME_CODA_BDI, HOME_MORE_WAYS,
 } from '@lib/electron-shared/introCopy';
 import { goToPath } from '../../navigation/restore';
 import { pageAddress } from '../../lib/siteAddress'; // t/2177: a copied or ctrl-clicked link keeps the page's topic prefix
 import { DocLink } from '../shared/TheoryLink'; // t/2479: the footer's docs-folder link (url form: DocLink's docPath builds a /blob/ address)
 import { useTopic } from '../../topic/TopicProvider';
+import { useIntroCopy } from '../../topic/useIntroCopy';
+import { campColorRef, campTintRef } from '../../topic/campColors';
 import { defaultCampPrefix } from '../../navigation/campTabs';
 import { useChatStore } from '../../hooks/useChatStore';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
@@ -22,14 +23,13 @@ import { refreshClientConfig } from '../../lib/clientConfig';
 import { FeaturedEditor } from './FeaturedEditor';
 import { HOME_PERSPECTIVES_ID } from './homeSlots';
 
-const CAMP_SHORT = { accelerationist: 'acc', safetyist: 'saf', skeptic: 'skp' } as const;
-/** Explicit token names (not built from a prefix), so the theme-token scan sees real references. */
+/** The AI topic's explicit token names, so the theme-token scan sees real references; another topic's camps use campColorRef. */
 const CAMP_VARS = {
   acc: { color: 'var(--color-acc)', tint: 'var(--tint-acc)' },
   saf: { color: 'var(--color-saf)', tint: 'var(--tint-saf)' },
   skp: { color: 'var(--color-skp)', tint: 'var(--tint-skp)' },
 } as const;
-type CampKey = keyof typeof CAMP_SHORT;
+type CampKey = 'accelerationist' | 'safetyist' | 'skeptic';
 
 /** A real link that navigates in the app on a plain click and still opens in a new tab on ctrl/cmd-click. */
 function AppLink({ path, className = 'home-link', children, onGo }: { path: string; className?: string; children: React.ReactNode; onGo?: () => void }) {
@@ -45,29 +45,35 @@ function AppLink({ path, className = 'home-link', children, onGo }: { path: stri
 }
 
 export function HomePerspectives() {
+  const topic = useTopic();
+  const { fields, isAiTopic } = useIntroCopy();
+  const voices = fields.voices;
+  if (!voices) return null; // t/3130: a topic with no voices of its own shows no block; none is invented
   return (
     <section className="home-section" id={HOME_PERSPECTIVES_ID} aria-labelledby="home-perspectives-label">
       <h2 className="home-section-label" id="home-perspectives-label">Meet the perspectives</h2>
-      <p className="home-question">&ldquo;{INTRO_QUESTION}&rdquo;</p>
+      {fields.sampleQuestion && <p className="home-question">&ldquo;{fields.sampleQuestion}&rdquo;</p>}
       <ul className="home-voices">
-        {INTRO_VOICES.map(({ pov, line }) => {
-          const meta = POV_META[pov];
-          const short = CAMP_SHORT[pov as CampKey];
+        {topic.camps.map((camp) => {
+          const own = isAiTopic ? CAMP_VARS[camp.prefix as keyof typeof CAMP_VARS] : undefined;
+          const style = { borderLeftColor: own?.color ?? campColorRef(camp.prefix), background: own?.tint ?? campTintRef(camp.prefix) };
           return (
-            <li key={pov} className="home-voice" style={{ borderLeftColor: CAMP_VARS[short].color, background: CAMP_VARS[short].tint }}>
-              <span className="home-voice-name" data-camp={short}>{meta.label}</span>
-              <span className="home-voice-line">{line}</span>
+            <li key={camp.key} className="home-voice" style={style}>
+              <span className="home-voice-name" data-camp={camp.prefix}>{camp.label}</span>
+              <span className="home-voice-line">{voices[camp.key]}</span>
               <span className="home-voice-links">
-                <AppLink path="/chat" onGo={() => useChatStore.getState().requestNewChat({ camp: pov as CampKey })}>Chat with this camp</AppLink>
-                <AppLink path={`/taxonomy/${short}`}>What it believes</AppLink>
+                <AppLink path="/chat" onGo={() => useChatStore.getState().requestNewChat({ camp: camp.key as CampKey })}>Chat with this camp</AppLink>
+                <AppLink path={`/taxonomy/${camp.prefix}`}>What it believes</AppLink>
               </span>
             </li>
           );
         })}
       </ul>
-      <p className="home-coda">
-        {INTRO_CODA.map((seg, i) => (seg.strong ? <strong key={i}>{seg.text}</strong> : seg.text))}{' '}{HOME_CODA_BDI}
-      </p>
+      {isAiTopic && (
+        <p className="home-coda">
+          {INTRO_CODA.map((seg, i) => (seg.strong ? <strong key={i}>{seg.text}</strong> : seg.text))}{' '}{HOME_CODA_BDI}
+        </p>
+      )}
     </section>
   );
 }
@@ -116,6 +122,7 @@ export function HomeSynthesis() {
 }
 
 export function HomeMoreWays() {
+  const { isAiTopic } = useIntroCopy();
   const openSettings = useSettingsDialog(s => s.open);
   const topic = useTopic();
   const paths = ['/chat', '/opeds', `/taxonomy/${defaultCampPrefix(topic)}`]; // t/2713: the topic's first camp
@@ -132,8 +139,12 @@ export function HomeMoreWays() {
       </div>
       <p className="home-underhood">
         Under the hood:{' '}
-        <a className="home-link" href="https://github.com/AI-Rosetta-Stone/ai-triad-data" onClick={(e) => { e.preventDefault(); void api.openExternal('https://github.com/AI-Rosetta-Stone/ai-triad-data'); }}>Download the dataset on GitHub</a>
-        {' · '}
+        {isAiTopic && (
+          <>
+            <a className="home-link" href="https://github.com/AI-Rosetta-Stone/ai-triad-data" onClick={(e) => { e.preventDefault(); void api.openExternal('https://github.com/AI-Rosetta-Stone/ai-triad-data'); }}>Download the dataset on GitHub</a>
+            {' · '}
+          </>
+        )}
         <button type="button" className="home-link home-link-button" onClick={() => openSettings('apiKeys')}>Bring your own AI key</button>
       </p>
     </section>
@@ -142,12 +153,14 @@ export function HomeMoreWays() {
 
 export function HomePersonas({ onDebate }: { onDebate: () => void }) {
   const [selected, setSelected] = useState(0);
-  const persona = HOME_PERSONAS[selected];
+  const audiences = useIntroCopy().fields.audiences;
+  if (!audiences) return null;
+  const persona = audiences[selected] ?? audiences[0];
   return (
     <section className="home-section" aria-labelledby="home-personas-label">
       <h2 className="home-section-label" id="home-personas-label">What would I use it for?</h2>
       <div className="home-personas" role="group" aria-labelledby="home-personas-label">
-        {HOME_PERSONAS.map((p, i) => (
+        {audiences.map((p, i) => (
           <button key={p.label} type="button" className="home-chip home-persona" aria-pressed={i === selected} onClick={() => setSelected(i)}>{p.label}</button>
         ))}
       </div>

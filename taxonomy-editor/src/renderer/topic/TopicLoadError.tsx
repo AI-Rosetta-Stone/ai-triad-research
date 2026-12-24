@@ -11,8 +11,8 @@ const COPY: Record<EntryTopicError, { title: string; body: string }> = {
   load: { title: 'The topic could not be loaded', body: 'Check your connection and try again. Nothing else is shown in its place.' },
 };
 
-/** `detail` is the desktop's reason and file (t/3048); it replaces the web's advice about the connection. */
-export function TopicLoadError({ error, detail }: { error: EntryTopicError; detail?: string }) {
+/** `detail` is the desktop's reason and file (t/3048); it replaces the web's advice about the connection. `restart`: a reload cannot fix it. */
+export function TopicLoadError({ error, detail, restart }: { error: EntryTopicError; detail?: string; restart?: boolean }) {
   const copy = COPY[error];
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => { headingRef.current?.focus({ preventScroll: true }); }, [error]);
@@ -25,8 +25,8 @@ export function TopicLoadError({ error, detail }: { error: EntryTopicError; deta
       <div className="topic-load-error-actions">
         {error === 'unknown'
           ? <a className="btn btn-primary" href="/">Back to the default topic</a>
-          // The desktop's reason comes from the manifest read at start, so a reload cannot change it (Design, #8494).
-          : detail
+          // The manifest is read at start, so a reload cannot change it (Design, #8494).
+          : restart
             ? <p>Restart the app after fixing it.</p>
             : <button className="btn btn-primary" type="button" onClick={() => window.location.reload()}>Try again</button>}
       </div>

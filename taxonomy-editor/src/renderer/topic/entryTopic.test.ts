@@ -101,7 +101,7 @@ describe('resolveEntryTopic on the desktop (t/3048)', () => {
 
   it('a manifest that cannot be read is the error page with its reason and file, never the AI topic', async () => {
     const result = await resolve(async () => ({ error: { code: 'topic_invalid', message: 'topic.json is not valid JSON', file: 'C:/pack/topic.json' } }));
-    expect(result).toEqual({ kind: 'error', error: 'load', detail: 'topic.json is not valid JSON (C:/pack/topic.json)' });
+    expect(result).toEqual({ kind: 'error', error: 'load', restart: true, detail: 'topic.json is not valid JSON (C:/pack/topic.json)' });
   });
 
   it('a bridge failure is a load error', async () => {

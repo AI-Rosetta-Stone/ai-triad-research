@@ -19,7 +19,7 @@ import {
   saveDebateComments,
 } from '../debateIO.js';
 import { debateToText, debateToMarkdown, debateToPdf, debateToPackage } from '../debateExport.js';
-import { getDataRootPath, getSourcesDir, PROJECT_ROOT, readEntities, getServedTaxonomyDir } from '../fileIO.js';
+import { getDataRootPath, getSourcesDir, PROJECT_ROOT, readEntities, getServedTaxonomyDir, dataFiles, writeStringAtomic } from '../fileIO.js';
 import { readEntityEmbeddings } from '../entityEmbeddingsIO.js';
 import { generateText, computeQueryEmbedding } from '../embeddings.js';
 import crypto from 'crypto';
@@ -32,8 +32,6 @@ import { glossaryLinkCapabilities, loadGlossaryWithCards, saveGlossaryWithRegist
 import { getMainRegistry } from '../modelConfigCache.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { stripRestorePoint } from '../../../../lib/debate/restorePoint.js';
-import { renameSyncWithRetry } from '../../../../lib/debate/persistence.js';
-import { recordLockHolder } from '../../../../lib/debate/lockHolder.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { DEFAULT_MODEL } from '../../../../lib/ai-client/index.js';
 // t/2628: static import type forces tsc to emit newsReport.js + prompts.js into
@@ -302,11 +300,8 @@ export function registerDebateHandlers(ctx: TopicContext): void {
   trustedHandle('harvest-create-conflict', async (_event, conflict: Record<string, unknown>) => {
     const conflictId = assertSafeId(conflict.claim_id as string, 'conflict id');
     const conflictsDir = path.join(getDataRootPath(), 'conflicts');
-    if (!fs.existsSync(conflictsDir)) fs.mkdirSync(conflictsDir, { recursive: true });
     const filePath = path.join(conflictsDir, `${conflictId}.json`);
-    const tmpPath = filePath + '.tmp';
-    fs.writeFileSync(tmpPath, JSON.stringify(conflict, null, 2) + '\n', 'utf-8');
-    renameSyncWithRetry(tmpPath, filePath, 7, undefined, recordLockHolder);
+    writeJson(filePath, conflict, 'harvest-create-conflict');
     console.log(`[harvest] Created conflict: ${conflictId}`);
     return { created: true, path: filePath };
   });
@@ -318,16 +313,14 @@ export function registerDebateHandlers(ctx: TopicContext): void {
     // Find which file contains this node
     for (const fname of [...ctx.camps.map(c => c.taxonomyFile), ctx.manifest.situations.file]) {
       const filePath = path.join(taxonomyDir, fname);
-      if (!fs.existsSync(filePath)) continue;
-      const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+      if (!dataFiles.exists(filePath)) continue;
+      const data = JSON.parse(dataFiles.read(filePath).toString('utf-8'));
       const node = data.nodes?.find((n: { id: string }) => n.id === nodeId);
       if (!node) continue;
       if (!node.debate_refs) node.debate_refs = [];
       if (!node.debate_refs.includes(debateId)) {
         node.debate_refs.push(debateId);
-        const tmpPath = filePath + '.tmp';
-        fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2) + '\n', 'utf-8');
-        renameSyncWithRetry(tmpPath, filePath, 7, undefined, recordLockHolder);
+        writeJson(filePath, data, 'harvest-add-debate-ref');
         console.log(`[harvest] Added debate_ref ${debateId} to ${nodeId}`);
       }
       return { updated: true };
@@ -342,8 +335,8 @@ export function registerDebateHandlers(ctx: TopicContext): void {
     const taxonomyDir = getServedTaxonomyDir();
     for (const fname of [...ctx.camps.map(c => c.taxonomyFile), ctx.manifest.situations.file]) {
       const filePath = path.join(taxonomyDir, fname);
-      if (!fs.existsSync(filePath)) continue;
-      const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+      if (!dataFiles.exists(filePath)) continue;
+      const data = JSON.parse(dataFiles.read(filePath).toString('utf-8'));
       const node = data.nodes?.find((n: { id: string }) => n.id === nodeId);
       if (!node) continue;
       if (!node.graph_attributes) node.graph_attributes = {};
@@ -356,9 +349,7 @@ export function registerDebateHandlers(ctx: TopicContext): void {
       } else {
         node.graph_attributes.steelman_vulnerability = { [`from_${attackerPov}`]: newText };
       }
-      const tmpPath = filePath + '.tmp';
-      fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2) + '\n', 'utf-8');
-      renameSyncWithRetry(tmpPath, filePath, 7, undefined, recordLockHolder);
+      writeJson(filePath, data, 'harvest-update-steelman');
       console.log(`[harvest] Updated steelman on ${nodeId} from_${attackerPov}`);
       return { updated: true };
     }
@@ -369,12 +360,10 @@ export function registerDebateHandlers(ctx: TopicContext): void {
     assertSafeId(conflictId, 'conflict id');
     const conflictsDir = path.join(getDataRootPath(), 'conflicts');
     const filePath = path.join(conflictsDir, `${conflictId}.json`);
-    if (!fs.existsSync(filePath)) return { updated: false, error: `Conflict ${conflictId} not found` };
-    const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    if (!dataFiles.exists(filePath)) return { updated: false, error: `Conflict ${conflictId} not found` };
+    const data = JSON.parse(dataFiles.read(filePath).toString('utf-8'));
     data.verdict = verdict;
-    const tmpPath = filePath + '.tmp';
-    fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2) + '\n', 'utf-8');
-    renameSyncWithRetry(tmpPath, filePath, 7, undefined, recordLockHolder);
+    writeJson(filePath, data, 'harvest-add-verdict');
     console.log(`[harvest] Added verdict to conflict: ${conflictId}`);
     return { updated: true };
   });
@@ -382,25 +371,28 @@ export function registerDebateHandlers(ctx: TopicContext): void {
   trustedHandle('harvest-queue-concept', async (_event, concept: Record<string, unknown>) => {
     const queuePath = path.join(getDataRootPath(), 'harvest-queue.json');
     let queue: { queued_at: string; items: Record<string, unknown>[] } = { queued_at: new Date().toISOString(), items: [] };
-    if (fs.existsSync(queuePath)) {
-      try { queue = JSON.parse(fs.readFileSync(queuePath, 'utf-8')); } catch { /* telemetry — silent by design;  start fresh */ }
+    if (dataFiles.exists(queuePath)) {
+      const raw = dataFiles.read(queuePath).toString('utf-8'); // a refused link is not a corrupt queue
+      try { queue = JSON.parse(raw); } catch { /* telemetry — silent by design;  start fresh */ }
     }
     queue.items.push({ ...concept, status: 'queued', queued_at: new Date().toISOString() });
     queue.queued_at = new Date().toISOString();
-    const tmpPath = queuePath + '.tmp';
-    fs.writeFileSync(tmpPath, JSON.stringify(queue, null, 2) + '\n', 'utf-8');
-    renameSyncWithRetry(tmpPath, queuePath, 7, undefined, recordLockHolder);
+    writeJson(queuePath, queue, 'harvest-queue-concept');
     console.log(`[harvest] Queued concept: ${concept.label}`);
     return { queued: true };
   });
 
   trustedHandle('harvest-save-manifest', async (_event, manifest: Record<string, unknown>) => {
     const harvestsDir = path.join(getDataRootPath(), 'harvests');
-    if (!fs.existsSync(harvestsDir)) fs.mkdirSync(harvestsDir, { recursive: true });
     const debateId = assertSafeId(manifest.debate_id as string, 'debate id');
     const filePath = path.join(harvestsDir, `${debateId}.json`);
-    fs.writeFileSync(filePath, JSON.stringify(manifest, null, 2) + '\n', 'utf-8');
+    writeJson(filePath, manifest, 'harvest-save-manifest');
     console.log(`[harvest] Saved manifest: ${debateId}`);
     return { saved: true };
   });
+}
+
+/** t/3217: a topic's file, written whole through the safe path. */
+function writeJson(filePath: string, value: unknown, caller: string): void {
+  writeStringAtomic(filePath, JSON.stringify(value, null, 2) + '\n', caller);
 }
