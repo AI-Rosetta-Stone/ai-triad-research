@@ -14,7 +14,7 @@ import { projectDiagnosticsStatus } from './communityDiagnostics.js';
 import { deriveTruncation, type InquiryResult } from '../../../../lib/inquiry/index.js';
 import { projectLeadImageForRead } from './communityLeadImage.js'; // t/2248
 import { projectInquiryFields } from './inquiryProjection.js';
-import { engagementCampSet } from '../topicCamps.js';
+import { inquiryCampSet } from '../../../../lib/inquiry/index.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 import { stripOpEdStagesForCommunity } from '../../../../lib/oped/communityStrip.js';
 import type { Submission, CommunityType } from './communityTypes.js';
@@ -261,7 +261,7 @@ export function sanitizeForCommunity(data: unknown, submittedBy: string, type: S
     // contract fields (t/3651#7's "not part of this matrix" note), so they're preserved explicitly
     // rather than dropped as unclassified. `id` is re-minted below regardless.
     const { id, created_at, ...contractFields } = d;
-    const projected = projectInquiryFields(contractFields, 'community', '', engagementCampSet(topic)) as Record<string, unknown>;
+    const projected = projectInquiryFields(contractFields, 'community', '', inquiryCampSet(topic)) as Record<string, unknown>;
     // t/3742 (TL p/613#61): a degraded run (censored/api_ceiling) must not surface a synthesized
     // headline to ANY reader, community included — this sanitizer, not generation, is the actual
     // security boundary (generation decides whether to PRODUCE a headline; this decides whether to

@@ -1,6 +1,7 @@
 // @vitest-environment node
 // t/1969 S5 (g) and (h): the published-taxonomy id lookup and the inquiry camp projection take their camps from the TOPIC the caller passes, not from a literal.
-// A non-AI topic (camps utl and reg) shows it: its own camps are read and accepted, the AI camps are not, `cc` stays reserved, and one topic's cache is never served for another.
+// A non-AI topic (camps utl and reg) shows it: its own camps are read and accepted, the AI camps are not, and one topic's cache is never served for another.
+// t/3113: an inquiry answer may carry `cc` for the AI topic only.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -8,7 +9,8 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), 
 
 import { loadPublishedTaxonomyIds, resetPublishedTaxonomyIdsForTest } from '../community/publishedTaxonomyIds.js';
 import { projectInquiryFields } from '../community/inquiryProjection.js';
-import { engagementCampSet } from '../topicCamps.js';
+import { sanitizeForCommunity } from '../community/communityProjection.js';
+import { inquiryCampSet } from '../../../../lib/inquiry/index.js';
 import { makeValidResult } from '../../../../lib/inquiry/__fixtures__/validResult.js';
 import { aiTopic, nonAiTopicContext } from './communityTopics.js';
 
@@ -60,25 +62,30 @@ describe('projectInquiryFields takes the camp keys from the topic (t/1969 S5 h)'
   const node = (camp: string) => [{ nodeId: `${camp}-beliefs-001`, label: 'L', camp }];
 
   it('the AI topic accepts acc, saf, skp and the reserved cc', () => {
-    const camps = engagementCampSet(aiTopic);
+    const camps = inquiryCampSet(aiTopic);
     const out = projectInquiryFields(resultWith({ acc: node('acc'), saf: node('saf'), skp: node('skp'), cc: [] }), 'community', '', camps) as { grounding: { nodesByCamp: Record<string, unknown> } };
     expect(Object.keys(out.grounding.nodesByCamp).sort()).toEqual(['acc', 'cc', 'saf', 'skp']);
   });
 
-  it('a non-AI topic accepts its own camps and cc, and refuses an AI camp key', () => {
-    const camps = engagementCampSet(nonAiTopicContext());
-    const ok = projectInquiryFields(resultWith({ utl: node('utl'), reg: node('reg'), cc: [] }), 'community', '', camps) as { grounding: { nodesByCamp: Record<string, unknown> } };
-    expect(Object.keys(ok.grounding.nodesByCamp).sort()).toEqual(['cc', 'reg', 'utl']);
-    expect(() => projectInquiryFields(resultWith({ acc: node('acc') }), 'community', '', camps)).toThrow(/unknown camp key/);
+  it.each(['acc', 'cc'])('a non-AI topic accepts its own camps and refuses %s (t/3113)', (foreign) => {
+    const camps = inquiryCampSet(nonAiTopicContext());
+    const ok = projectInquiryFields(resultWith({ utl: node('utl'), reg: node('reg') }), 'community', '', camps) as { grounding: { nodesByCamp: Record<string, unknown> } };
+    expect(Object.keys(ok.grounding.nodesByCamp).sort()).toEqual(['reg', 'utl']);
+    expect(() => projectInquiryFields(resultWith({ [foreign]: node(foreign) }), 'community', '', camps)).toThrow(expect.objectContaining({ code: 'unknown_camp_key' }));
+  });
+
+  it('a camp name of the topic never lets an unlisted field through', () => {
+    const out = projectInquiryFields(resultWith({ utl: [{ ...node('utl')[0], secret: 'z' }] }), 'community', '', inquiryCampSet(nonAiTopicContext())) as { grounding: { nodesByCamp: Record<string, unknown> } };
+    expect(out.grounding.nodesByCamp.utl).toEqual(node('utl'));
   });
 
   it('under the AI topic a non-AI camp key is refused the same way', () => {
-    expect(() => projectInquiryFields(resultWith({ utl: node('utl') }), 'community', '', engagementCampSet(aiTopic))).toThrow(/unknown camp key/);
+    expect(() => projectInquiryFields(resultWith({ utl: node('utl') }), 'community', '', inquiryCampSet(aiTopic))).toThrow(/unknown camp key/);
   });
 });
 
 describe('a draft naming a camp the topic does not declare is a client error, not a fault (t/1969 S5)', () => {
-  it('createDraft refuses it as the node-citation 400 under another topic, and a real fault still throws', async () => {
+  it('createDraft refuses it as a 400 under another topic', async () => {
     const { createDraftStore } = await import('../community/draftStore.js');
     const mem = new Map<string, string>();
     const norm = (p: string): string => p.split('\\').join('/');
@@ -92,6 +99,46 @@ describe('a draft naming a camp the topic does not declare is a client error, no
     const result = makeValidResult();
     (result.grounding as Record<string, unknown>).nodesByCamp = { acc: [{ nodeId: 'acc-beliefs-001', label: 'L', camp: 'acc' }] };
     const out = await store.createDraft({ result, note: '' } as never, { nodesById: new Map(), clientId: 'c1', topic: nonAiTopicContext() });
-    expect(out).toEqual({ ok: false, reason: 'invalid', detail: 'all_refs_unknown' });
+    expect(out).toEqual({ ok: false, reason: 'invalid', detail: 'schema' });
+  });
+});
+
+/** The AI fixture answer rewritten into the non-AI topic's camps (utl, reg). */
+function energyResult(): Record<string, unknown> {
+  const r = JSON.parse(JSON.stringify(makeValidResult()).replace(/\b(skp|saf)\b/g, 'utl').replace(/\bacc\b/g, 'reg')) as Record<string, unknown> & { grounding: Record<string, unknown> };
+  delete r.grounding.campCoverage;
+  r.grounding.nodesByCamp = { utl: [{ nodeId: 'utl-beliefs-001', label: 'L', camp: 'utl' }] };
+  return r;
+}
+const withCamp = (camp: string): Record<string, unknown> => {
+  const r = energyResult() as Record<string, unknown> & { grounding: Record<string, unknown> };
+  r.grounding.nodesByCamp = { [camp]: [] };
+  return r;
+};
+
+describe('the two inquiry projection callers take the topic\'s answer camps (t/3113)', () => {
+  const publish = (result: Record<string, unknown>, topic = nonAiTopicContext()) => sanitizeForCommunity({ ...result, id: 'job-1', created_at: '2026-01-01T00:00:00Z' }, 'someone', 'inquiry', topic) as { grounding: { nodesByCamp: Record<string, unknown> } };
+  const draft = async (result: Record<string, unknown>) => {
+    const { createDraftStore } = await import('../community/draftStore.js');
+    const mem = new Map<string, string>();
+    const backend = {
+      readFile: async (p: string) => mem.get(p) ?? null,
+      writeFile: async (p: string, c: string) => { mem.set(p, c); },
+      writeFileIfAbsent: async (p: string, c: string) => { mem.set(p, c); return 'created' as const; },
+      deleteFile: async (p: string) => { mem.delete(p); },
+      listDirectory: async () => [] as string[],
+    } as never;
+    const nodesById = new Map([['utl-beliefs-001', { label: 'L', camp: 'utl' }]]);
+    return createDraftStore({ backend }).createDraft({ result, note: '' } as never, { nodesById, clientId: 'c1', topic: nonAiTopicContext() });
+  };
+
+  it('publishing keeps the topic\'s own camp and refuses cc and an AI camp', () => {
+    expect(Object.keys(publish(energyResult()).grounding.nodesByCamp)).toEqual(['utl']);
+    for (const camp of ['cc', 'acc']) expect(() => publish(withCamp(camp))).toThrow(expect.objectContaining({ code: 'unknown_camp_key' }));
+  });
+
+  it('a draft of the topic\'s own camps is accepted; cc and an AI camp are refused by the schema', async () => {
+    expect((await draft(energyResult())).ok).toBe(true);
+    for (const camp of ['cc', 'acc']) expect(await draft(withCamp(camp))).toEqual({ ok: false, reason: 'invalid', detail: 'schema' });
   });
 });
