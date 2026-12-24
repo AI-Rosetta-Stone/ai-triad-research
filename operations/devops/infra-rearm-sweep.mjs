@@ -43,6 +43,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { skippedByDequeue } from './live-pr-state.mjs';
 
 export const MAX_PER_HEAD = 2;
 export const WINDOW_MS = 24 * 3600 * 1000;
@@ -259,28 +260,28 @@ export function evaluateEjection({ ciRuns, headRuns, io, warn = () => {} }) {
 }
 
 // ── I/O ───────────────────────────────────────────────────────────────────────────────────────
-const gh = (args, input) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 1 << 28, input, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
-const ghJson = (p) => JSON.parse(gh(['api', p]));
+const runGh = (args, input) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 1 << 28, input, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+const runEnqueue = (repo, n) => execFileSync('node', [path.join(path.dirname(fileURLToPath(import.meta.url)), 'enqueue-pr.mjs'), repo, String(n)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
-function openPrs(repo, replay = false) {
+function openPrs(gh, repo, replay = false) {
   const [owner, name] = repo.split('/');
   const q = `query($o:String!,$n:String!){repository(owner:$o,name:$n){pullRequests(states:${replay ? "[OPEN,MERGED,CLOSED]" : "OPEN"},first:100,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number isDraft headRefOid isInMergeQueue autoMergeRequest{enabledAt} timelineItems(last:10,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT,ADDED_TO_MERGE_QUEUE_EVENT]){nodes{__typename ... on RemovedFromMergeQueueEvent{createdAt reason} ... on AddedToMergeQueueEvent{createdAt}}} comments(last:100){nodes{body}}}}}}`;
   return JSON.parse(gh(['api', 'graphql', '-f', `query=${q}`, '-f', `o=${owner}`, '-f', `n=${name}`])).data.repository.pullRequests.nodes;
 }
 
 // The core quota's reset time, for the 'retry after' text. GET /rate_limit does not count against the limit; if even that fails, say so.
-function resetOf() {
+function resetOf(ghJson) {
   try { return new Date(ghJson('rate_limit').resources.core.reset * 1000).toISOString().replace(/\.\d+Z$/, 'Z'); } catch { return 'the next sweep (reset time unknown)'; }
 }
 
-async function main() {
-  const argv = process.argv.slice(2);
+export async function main(argv = process.argv.slice(2), { gh = runGh, enqueue = runEnqueue } = {}) {
+  const ghJson = (p) => JSON.parse(gh(['api', p]));
   const repo = argv[0];
   const since = argv.includes('--replay-since') ? argv[argv.indexOf('--replay-since') + 1] : null;
   const dryRun = argv.includes('--dry-run') || !!since;
   if (!repo || !repo.includes('/')) throw new Error('usage: infra-rearm-sweep.mjs <owner/repo> [--dry-run] [--replay-since <ISO>]');
   const now = Date.now();
-  const prs = openPrs(repo, !!since);
+  const prs = openPrs(gh, repo, !!since);
   const candidates = since
     ? prs.flatMap((pr) => ejectionsSince(pr, since).map((ej) => ({ pr, ej })))
     : prs.map((pr) => ({ pr, ej: lastEjection(pr, now) })).filter(({ pr, ej }) => ej && !pr.isDraft && !pr.isInMergeQueue && !pr.autoMergeRequest);
@@ -298,13 +299,15 @@ async function main() {
     }
   } catch (e) {
     if (!isRateLimitError(e)) throw e;
-    console.log(`::warning::infra-rearm: could not read the merge_group runs: rate-limited (retry after ${resetOf()}); nothing was changed, the next sweep retries.`);
+    console.log(`::warning::infra-rearm: could not read the merge_group runs: rate-limited (retry after ${resetOf(ghJson)}); nothing was changed, the next sweep retries.`);
     return;
   }
   const ciRuns = runs.filter((r) => /(^|\/)ci\.yml(@|$)/.test(String(r.path ?? 'ci.yml')));
 
   for (const { pr, ej } of candidates) {
     const n = pr.number, head = pr.headRefOid;
+    // t/3285: before any read or comment about it; enqueue-pr.mjs would refuse it too.
+    if (skippedByDequeue(n)) { console.log(`SETTLED #${n}: the dequeue step could not check it this run (t/3285)`); continue; }
     const settled = settledBy(pr.comments?.nodes, head, ej.at);
     if (settled.skip) { console.log(`SETTLED #${n} @ ${head.slice(0, 9)}: ${settled.reason}`); continue; }
     const run = ejectingRun(ciRuns, n, ej.at);
@@ -329,7 +332,7 @@ async function main() {
       const prior = rearmCount(pr.comments?.nodes, head);
       if (dryRun) { console.log(`WOULD RE-ARM ${nlabel}: infra:no-checks-reported`); continue; }
       try {
-        const out = execFileSync('node', [path.join(path.dirname(fileURLToPath(import.meta.url)), 'enqueue-pr.mjs'), repo, String(n)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+        const out = enqueue(repo, n);
         console.log(`RE-ARMED ${nlabel}: infra:no-checks-reported: ${out.trim().split('\n').at(-1)}`);
         gh(['pr', 'comment', String(n), '--repo', repo, '--body-file', '-'],
           `<!-- infra-rearm head=${head} n=${prior + 1} -->\n<!-- infra-rearm-nochecks head=${head} -->\n**Re-armed after an infra ejection (t/905), infra:no-checks-reported:** no merge-group run started for this queue entry before it was removed (${ej.reason}). Re-armed once for this at this head; a second such ejection is not re-armed.`);
@@ -349,7 +352,7 @@ async function main() {
     const verdict = ev.verdict;
     const shown = run ?? ev.failedRuns[0] ?? headRuns[0] ?? null;
     if (ev.kind === 'deferred') {
-      const reset = resetOf();
+      const reset = resetOf(ghJson);
       console.log(`DEFERRED #${n} @ ${head.slice(0, 9)} (removed ${new Date(ej.at).toISOString()}, ${ej.reason}): could not read: rate-limited, retry after ${reset}`);
       const seen = (pr.comments?.nodes ?? []).some((c) => { const m = String(c.body ?? '').match(RATELIMIT_NOTICE_RE); return m && m[1] === head && Number(m[2]) === ej.at; });
       if (!dryRun && !seen) {
@@ -373,7 +376,7 @@ async function main() {
     }
     if (dryRun) { console.log(`WOULD RE-ARM ${label} (attempt ${done + 1}/${MAX_PER_HEAD}): ${why}`); continue; }
     try {
-      const out = execFileSync('node', [path.join(path.dirname(fileURLToPath(import.meta.url)), 'enqueue-pr.mjs'), repo, String(n)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      const out = enqueue(repo, n);
       console.log(`RE-ARMED ${label}: ${out.trim().split('\n').at(-1)}`);
       gh(['pr', 'comment', String(n), '--repo', repo, '--body-file', '-'],
         `<!-- infra-rearm head=${head} n=${done + 1} -->\n**Re-armed after an infra ejection (t/387), attempt ${done + 1}/${MAX_PER_HEAD} at this head:** ${why}. Run: ${shown?.html_url ?? '(not found)'}`);

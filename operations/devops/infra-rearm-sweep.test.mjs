@@ -340,7 +340,7 @@ test('t/905 wiring: the timeline query reads the add events; the run list record
   const src = fs.readFileSync(new URL('./infra-rearm-sweep.mjs', import.meta.url), 'utf8');
   assert.match(src, /\.\.\. on AddedToMergeQueueEvent\{createdAt\}/);
   assert.match(src, /if \(b\.workflow_runs\.length < 100\) \{ runsComplete = true; break; \}/);
-  const main = src.slice(src.indexOf('async function main()'));
+  const main = src.slice(src.indexOf('async function main('));
   const rl = main.indexOf('could not read the merge_group runs: rate-limited');
   const nc = main.indexOf('noChecksReported({ runs, n, addedAt: addedBefore(pr, ej.at)');
   const ev = main.indexOf('const ev = evaluateEjection(');

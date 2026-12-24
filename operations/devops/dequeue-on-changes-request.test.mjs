@@ -10,6 +10,7 @@ import { run, targets, printableRoles, main, tokenRefused } from './dequeue-on-c
 import { sweep as dependabotSweep } from './dependabot-enqueue-sweep.mjs';
 import { enqueueOne } from './t0-enqueue-sweep.mjs';
 import { enqueuePR } from './enqueue-pr.mjs';
+import { main as rearmSweep } from './infra-rearm-sweep.mjs';
 import { REVIEWER_APP_REST_LOGIN } from './gate-file-change.mjs';
 
 const HEAD = 'a'.repeat(40);
@@ -251,6 +252,26 @@ test('enqueue-pr refuses a skipped PR before any read, which covers the re-arm s
   assert.match(`${cli.stdout}${cli.stderr}`, /dequeue_skipped/);
   assert.match(fs.readFileSync(path.join(HERE, 'infra-rearm-sweep.mjs'), 'utf8'), /'enqueue-pr\.mjs'\), repo, String\(n\)\]/);
 }));
+
+// Lead t/3285#23: the re-arm sweep's own loop. #9 is skipped, #7 is a healthy peer in the same state.
+for (const [name, extra] of [['re-armed', []], ['told it hit the re-arm cap', [1, 2].map((i) => ({ body: `<!-- infra-rearm head=${HEAD} n=${i} -->` }))]]) {
+  test(`re-arm path: the healthy PR is ${name}, the skipped one is not touched at all`, () => skipping(9, async () => {
+    const ago = (h) => new Date(Date.now() - h * 3600_000).toISOString();
+    const node = (number) => ({ number, isDraft: false, headRefOid: HEAD, isInMergeQueue: false, autoMergeRequest: null, comments: { nodes: extra },
+      timelineItems: { nodes: [{ __typename: 'AddedToMergeQueueEvent', createdAt: ago(2) }, { __typename: 'RemovedFromMergeQueueEvent', createdAt: ago(1), reason: 'CHECKS_TIMED_OUT' }] } });
+    const commented = [];
+    const armed = [];
+    const gh = (args) => {
+      if (args[1] === 'graphql') return JSON.stringify({ data: { repository: { pullRequests: { nodes: [node(9), node(7)] } } } });
+      if (args[0] === 'pr') { commented.push(Number(args[2])); return ''; }
+      if (args[1].includes('actions/runs?event=merge_group')) return JSON.stringify({ workflow_runs: [] });
+      return assert.fail(`unexpected gh call: ${args.join(' ')}`);
+    };
+    await rearmSweep([REPO], { gh, enqueue: (repo, n) => { armed.push(n); return 'ok'; } });
+    assert.deepEqual(commented, [7]);
+    assert.deepEqual(armed, extra.length ? [] : [7]);
+  }));
+}
 
 test('every enqueue step is given the skipped PRs', () => {
   const steps = yml('enqueue-sweep.yml').split(/^ {6}- name: /m).filter((s) => s.includes('steps.dequeue.outputs.swept'));
