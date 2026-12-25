@@ -21,7 +21,7 @@ export type TopicGateState =
   | { open: false; reason: 'in_setup' }
   | { open: false; reason: 'broken'; detail: string };
 
-const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err)).slice(0, 300);
+export const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err)).slice(0, 300);
 
 /**
  * Classifies the topic folder at `dataRoot`. Never throws: a root that cannot be read is reported as `broken` with the reason, so the
