@@ -7,7 +7,8 @@ import './VerdictChip.css';
 // found a specific, sourced discrepancy in a detail (fact-check `partially_accurate`).
 // Kept visually distinct from `pass` so a substantially-accurate-with-imprecision
 // verdict never reads as a clean pass.
-export type Verdict = 'pass' | 'caveat' | 'flag' | 'fail';
+// `neutral` carries a verdict word without its colour (an unchecked result, t/3411).
+export type Verdict = 'pass' | 'caveat' | 'flag' | 'fail' | 'neutral';
 
 interface VerdictChipProps {
   verdict: Verdict;
@@ -20,6 +21,7 @@ const VERDICT_LABELS: Record<Verdict, string> = {
   caveat: 'CAVEAT',
   flag: 'FLAG',
   fail: 'FAIL',
+  neutral: 'UNCHECKED',
 };
 
 export function VerdictChip({ verdict, label, tooltip }: VerdictChipProps) {

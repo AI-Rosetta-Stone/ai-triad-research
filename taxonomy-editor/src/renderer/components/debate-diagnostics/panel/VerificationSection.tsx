@@ -61,6 +61,8 @@ function parseDiscrepancy(raw: unknown): FactDiscrepancy | undefined {
 // Same sentence as debate-workspace's GroundingNotice (t/3411).
 export const UNSEARCHED_AUTO_TEXT = "No web search was recorded for this automatic check. The result is the model's own answer.";
 
+export const NO_RECORDED_SOURCES_TEXT = 'No web sources were recorded for this check.';
+
 interface ParsedFactCheck {
   verdict: string;
   explanation: string;
@@ -69,6 +71,8 @@ interface ParsedFactCheck {
   webSearchUsed: boolean;
   /** An automatic check with a verdict but no recorded web search. */
   unsearchedAuto: boolean;
+  /** A check a person asked for with no saved web source, whatever `web_search_used` says. */
+  noSources: boolean;
   webSearchQueries: string[];
   webSearchCitations: Array<{ url?: string; title?: string }>;
   targetAnId?: string;
@@ -80,6 +84,7 @@ function parseFactCheckMeta(meta: Record<string, unknown>): ParsedFactCheck {
   // Automatic checks save flat fields: source, evidence, claim_text, claim_id.
   const autoSource = fc.source === 'auto';
   const verdict = (fc.verdict as string) ?? 'unknown';
+  const citations = Array.isArray(fc.web_search_citations) ? fc.web_search_citations as Array<{ url?: string; title?: string }> : [];
   return {
     verdict,
     explanation: ((fc.explanation ?? (autoSource ? fc.evidence : undefined)) as string) ?? '',
@@ -88,7 +93,8 @@ function parseFactCheckMeta(meta: Record<string, unknown>): ParsedFactCheck {
     webSearchUsed: !!(fc.web_search_used),
     unsearchedAuto: autoSource && !fc.web_search_used && verdict !== 'pending',
     webSearchQueries: Array.isArray(fc.web_search_queries) ? fc.web_search_queries as string[] : [],
-    webSearchCitations: Array.isArray(fc.web_search_citations) ? fc.web_search_citations as Array<{ url?: string; title?: string }> : [],
+    webSearchCitations: citations,
+    noSources: !!meta.fact_check && !autoSource && citations.length === 0,
     targetAnId: (fc.target_an_id ?? (autoSource ? fc.claim_id : undefined)) as string | undefined,
     discrepancy: parseDiscrepancy(fc.discrepancy),
   };
@@ -249,14 +255,16 @@ export function VerificationSection({ transcript, anNodes }: VerificationSection
             <div key={i} className="factcheck-detail-row" onClick={() => setExpandedIdx(expandedIdx === i ? null : i)} role="button" tabIndex={0}
               onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedIdx(expandedIdx === i ? null : i); } }}>
               <div className="factcheck-detail-header">
-                <VerdictChip verdict={mapFactCheckVerdict(fc.verdict)} label={fc.verdict} />
+                {/* No verdict colour when nothing outside the model is recorded (t/3411). */}
+                <VerdictChip verdict={fc.unsearchedAuto || fc.noSources ? 'neutral' : mapFactCheckVerdict(fc.verdict)} label={fc.verdict} />
                 {fc.discrepancy && <SeverityTag severity={fc.discrepancy.severity} />}
                 <span className="factcheck-detail-claim">{fc.checkedText}</span>
-                <span className="diag-muted" style={{ fontSize: 'var(--text-2xs)' }}>{fc.isAuto ? 'auto' : 'user'}{fc.webSearchUsed ? ' · web' : ''}{fc.unsearchedAuto ? ' · no web search' : ''}</span>
+                <span className="diag-muted" style={{ fontSize: 'var(--text-2xs)' }}>{fc.isAuto ? 'auto' : 'user'}{fc.webSearchUsed && !fc.noSources ? ' · web' : ''}{fc.unsearchedAuto ? ' · no web search' : ''}{fc.noSources ? ' · no web sources' : ''}</span>
               </div>
               {expandedIdx === i && (
                 <div className="factcheck-detail-expanded">
                   {fc.unsearchedAuto && <div className="diag-muted" style={{ fontSize: 'var(--text-2xs)', marginBottom: 4 }}>{UNSEARCHED_AUTO_TEXT}</div>}
+                  {fc.noSources && <div className="diag-muted" style={{ fontSize: 'var(--text-2xs)', marginBottom: 4 }}>{NO_RECORDED_SOURCES_TEXT}</div>}
                   <div className="factcheck-detail-explanation">{fc.explanation}</div>
                   {fc.discrepancy && <DiscrepancyDetail discrepancy={fc.discrepancy} />}
                   {fc.targetAnId && <div className="diag-muted" style={{ fontSize: 'var(--text-2xs)' }}>AN node: {fc.targetAnId}</div>}
