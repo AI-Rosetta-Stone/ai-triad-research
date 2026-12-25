@@ -6,6 +6,8 @@
 // source-index builders, edges, and synthetic corpus/embeddings. Behavior is
 // unchanged — handler bodies are moved verbatim behind the same channel names.
 
+import { servedTopic } from '../servedTopic.js';
+import { withConflictLock } from '../conflictStore.js';
 import { BrowserWindow } from 'electron';
 import { readSourceCard } from '../sourceCard.js';
 import os from 'os';
@@ -19,6 +21,7 @@ import {
   writeConflictFile,
   createConflictFile,
   deleteConflictFile,
+  getConflictsDir,
   readEdgesFile,
   taxonomyChangeSignature,
   writeEdgesFile,
@@ -290,6 +293,11 @@ function readDictionaryEntries(dir: string, names: string[]): unknown[] {
   return entries;
 }
 
+/** t/3329: a new topic's conflicts.json is also written by PowerShell, so the editor takes its lock. The AI topic writes as before. */
+function writeConflicts(write: () => void): void | Promise<void> {
+  return servedTopic().kind === 'pack' ? withConflictLock(getConflictsDir(), write) : write();
+}
+
 export function registerTaxonomyHandlers(ctx: TopicContext): void {
   trustedHandle('get-taxonomy-dirs', () => {
     return getTaxonomyDirs();
@@ -500,17 +508,11 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
     }
   });
 
-  trustedHandle('save-conflict-file', (_event, claimId: string, data: unknown) => {
-    writeConflictFile(claimId, data);
-  });
+  trustedHandle('save-conflict-file', (_event, claimId: string, data: unknown) => writeConflicts(() => writeConflictFile(claimId, data)));
 
-  trustedHandle('create-conflict-file', (_event, claimId: string, data: unknown) => {
-    createConflictFile(claimId, data);
-  });
+  trustedHandle('create-conflict-file', (_event, claimId: string, data: unknown) => writeConflicts(() => createConflictFile(claimId, data)));
 
-  trustedHandle('delete-conflict-file', (_event, claimId: string) => {
-    deleteConflictFile(claimId);
-  });
+  trustedHandle('delete-conflict-file', (_event, claimId: string) => writeConflicts(() => deleteConflictFile(claimId)));
 
   // Taxonomy proposal files (for batch approve UI)
   trustedHandle('list-proposals', () => {

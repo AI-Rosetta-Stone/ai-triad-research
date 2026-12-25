@@ -18,7 +18,7 @@ vi.mock('../fileIO.js', async () => {
   };
 });
 
-import { updateConflictStore, type Conflict } from '../conflictStore.js';
+import { updateConflictStore, withConflictLock, type Conflict } from '../conflictStore.js';
 
 H.root = fs.mkdtempSync(path.join(os.tmpdir(), 'conflict-store-'));
 const tfs = guardedFs(H.root);
@@ -74,5 +74,13 @@ describe('updateConflictStore (t/3328)', () => {
     tfs.writeFileSync(lock, '999999999 1', 'utf-8');
     await add('taken');
     expect(read().conflicts).toEqual([{ claim_id: 'taken' }]);
+  });
+});
+
+describe('withConflictLock (t/3329)', () => {
+  it('holds the lock while the write runs, and releases it when the write throws', async () => {
+    expect(await withConflictLock(dir, () => fs.existsSync(lock))).toBe(true);
+    await expect(withConflictLock(dir, () => { throw new Error('no such conflict'); })).rejects.toThrow('no such conflict');
+    expect(fs.existsSync(lock)).toBe(false);
   });
 });
