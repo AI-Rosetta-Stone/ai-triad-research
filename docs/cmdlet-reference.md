@@ -30,6 +30,9 @@ Get-Help <CmdletName> -Full                     # full docs for any cmdlet
 | `New-TopicPack` | Start a new topic: creates an empty topic pack folder with its setup file and first commit (t/3174) |
 | `Use-TopicPack` | Open a topic pack for this session, so every command reads and writes that topic (t/3174) |
 | `Save-TopicDraft` | Save your working draft of a setup stage without overwriting someone else's (t/3174) |
+| `Set-TopicIssue` | Approve a new topic's issue, id, domain phrase, scope and budget; `-BudgetUsd` alone changes the budget (t/3177) |
+| `Set-TopicSubtopic` | Approve a new topic's list of sub-topics (t/3177) |
+| `Resolve-TopicFlag` | Clear a "drafted from an earlier version" flag once you have decided about the item (t/3177) |
 | `Test-OntologyCompliance` | Check nodes against ontology rules |
 | `Test-SituationBdiCompliance` | Data-boundary gate validator: assert situations carry full per-POV BDI decomposition (belief+desire+intention across acc/saf/skp). `-ChangedOnly -BaseRef <ref>` scopes to new/modified situations vs a git baseline; `-FailOnViolation` throws (non-zero exit) for CI/hook gate use (t/3011) |
 | `Get-NodeTestingRecord` | Debate-Tested Phase 2 research surface — filter/sort POV nodes by tier, stale-hash, or importance×deficit (t/1579) |
