@@ -61,3 +61,12 @@
   .topic-stepper { border-right: 0; border-bottom: 1px solid var(--border-color); }
 }
 .topic-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.topic-field { display: block; margin: 12px 0; }
+.topic-field textarea, .topic-field input:not([type='number']) { display: block; width: 100%; box-sizing: border-box; }
+.topic-card { border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 8px 12px; margin: 8px 0; }
+.topic-checks, .topic-subtopics { list-style: none; margin: 0; padding: 0; }
+.topic-checks li { margin-bottom: 6px; }
+.topic-rewrite { border-top: 1px solid var(--border-color); padding-top: 6px; }
+.topic-subtopic { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--border-color); }
+.topic-subtopic > div { flex: 1; }
+.topic-subtopic input[aria-label='Sub-topic name'], .topic-subtopic textarea { width: 100%; box-sizing: border-box; }
