@@ -307,6 +307,69 @@ describe('step 4, starting points', () => {
   });
 });
 
+describe('small slips the code fixes itself (t/3382)', () => {
+  const input = { issue, scope, subtopics: [...subtopics, { id: 'grid', label: 'Grid', description: 'Lines.' }, { id: 'gridlin', label: 'Grid lines', description: 'Pylons.' }], camps, existing: [] };
+  const idea = { category: 'Beliefs', label: 'Predictable tides', description: 'A Belief within Builders discourse that tides can be forecast. Encompasses: timing. Excludes: cost.', rationale: 'r', subtopics: ['bills'] };
+  const run = async (...proposals: object[]) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const reply = await runStep('seeds', input, stub({ proposals }).call, 'builders');
+    const warned = warn.mock.calls.length;
+    warn.mockRestore();
+    return { reply, warned, kept: (reply.result as { proposals: { description: string; subtopics: string[] }[] } | undefined)?.proposals ?? [] };
+  };
+
+  it('completes a sub-topic id that one offered id starts, and counts it', async () => {
+    const { reply, warned, kept } = await run({ ...idea, subtopics: ['billss', 'bills'] });
+    expect(kept[0].subtopics).toEqual(['bills']);
+    expect(reply.repairs).toBe(1);
+    expect(warned).toBe(1);
+    expect(reply.dropped).toBeUndefined();
+  });
+
+  it('refuses an id that is not an extension of an offered one, or that two offered ids start', async () => {
+    const { reply } = await run(idea, { ...idea, label: 'Other', subtopics: ['billing'] }, { ...idea, label: 'Hyphen', subtopics: ['bills-now'] }, { ...idea, label: 'Two', subtopics: ['gridline'] });
+    expect(reply.dropped?.map(d => d.item)).toEqual(['Other', 'Hyphen', 'Two']);
+    expect(reply.repairs).toBeUndefined();
+  });
+
+  it('turns an Intention\'s "discourse to" into "discourse that aims to", and leaves other categories alone', async () => {
+    const intention = { ...idea, category: 'Intentions', label: 'Stage', description: 'An Intention within Builders discourse to licence in stages. Encompasses: discourse to permits. Excludes: tariffs.' };
+    const { reply, kept } = await run(intention, { ...idea, label: 'Belief with to', description: 'A Belief within Builders discourse to see. Encompasses: a. Excludes: b.' });
+    expect(kept.map(p => p.description)).toEqual(['An Intention within Builders discourse that aims to licence in stages. Encompasses: discourse to permits. Excludes: tariffs.']);
+    expect(reply.dropped?.map(d => d.item)).toEqual(['Belief with to']);
+    expect(reply.repairs).toBeGreaterThan(0);
+  });
+
+  it('adds a missing colon where a section word starts a sentence, and leaves the word inside one', async () => {
+    const bare = { ...idea, description: 'A Belief within Builders discourse that this encompasses tides. Encompasses timing. Excludes cost. Excludes nothing else.' };
+    const inside = { ...idea, label: 'Inside', description: 'A Belief within Builders discourse that it Encompasses and Excludes things.' };
+    const { reply, kept } = await run(bare, inside);
+    expect(kept.map(p => p.description)).toEqual(['A Belief within Builders discourse that this encompasses tides. Encompasses: timing. Excludes: cost. Excludes nothing else.']);
+    expect(reply.dropped?.map(d => d.item)).toEqual(['Inside']);
+  });
+
+  it('reads a situation that opens with "where" as "that arises where", and still refuses a figure', async () => {
+    const situation = { label: 'Permit', description: 'A situation concept where a permit is sought. Encompasses hearings. Excludes repairs.', rationale: 'r', subtopics: ['fish'],
+      interpretations: { builders: 'A chance to secure supply for the harbour town.', guardians: 'A threat to the salmon that cannot be reversed later.', accountants: 'A question of who carries the cost if output falls.' } };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const reply = await runStep('seeds', input, stub({ proposals: [situation, { ...situation, label: 'Figure', rationale: 'It is 100% certain.' }] }).call, 'situations');
+    warn.mockRestore();
+    expect((reply.result as { proposals: { description: string }[] }).proposals.map(p => p.description)).toEqual(['A situation concept that arises where a permit is sought. Encompasses: hearings. Excludes: repairs.']);
+    expect(reply.dropped?.map(d => d.item)).toEqual(['Figure']);
+  });
+
+  it('completes a sub-topic id in the comparison too', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const views = camps.map(c => ({ campKey: c.key, paragraph: `How ${c.label} see it.` }));
+    const { call } = stub({ contrast: [{ subtopic: 'fishes', views }, { subtopic: 'bills', views }] });
+    const reply = await runStep('camps', { issue, scope, roles: ['for', 'against', 'skeptic'], subtopics, accepted: camps, contrastSubtopics: ['fish', 'bills'], namesToAvoid: [] }, call, 'contrast');
+    warn.mockRestore();
+    expect(reply.error).toBeUndefined();
+    expect(reply.calls).toHaveLength(1);
+    expect(reply.repairs).toBe(1);
+  });
+});
+
 describe('step 5, personas', () => {
   const input = { issue, domainPhrase: 'tidal energy', camps, nodes: [], namesToAvoid: ['Harbour Trust'] };
   const persona = {

@@ -153,6 +153,7 @@ async function attempts(reply: StepReply & { rawAnswer?: string }, plan: PartPla
     reply.calls.push({ part: reply.part!, model: answer.model, inputTokens: answer.inputTokens, outputTokens: answer.outputTokens });
     reply.rawAnswer = answer.text;
     checked = judge(plan, answer.text);
+    if (checked.repairs) reply.repairs = (reply.repairs ?? 0) + checked.repairs;
     if (plan.partial && goodCount(checked) >= goodCount(kept)) kept = checked;
     // Step 4: a clean retry that returns fewer items than the first answer kept does not replace it.
     if (checked.failures.length === 0 && goodCount(kept) <= goodCount(checked)) return checked;
