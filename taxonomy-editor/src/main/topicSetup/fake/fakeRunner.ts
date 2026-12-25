@@ -173,7 +173,7 @@ export function createFakeRunner(source: string, options: { stepMs?: number } = 
       });
       return {
         state: 'ok', policyActions: true, empiricalFactCheck: true,
-        camps: [camp('builders', 'bld', 'Builders', 'progress', 'a'), camp('stewards', 'stw', 'Stewards', 'caution', 'b')],
+        camps: [camp('builders', 'bld', 'Builders', 'for', 'orange'), camp('stewards', 'stw', 'Stewards', 'against', 'blue')],
       };
     },
 
