@@ -10,22 +10,36 @@ import type { ModelEntry } from '../ai-client/registry.js';
  *  floor the flagships use: a too-long wait costs less than a slow model failing as if the service were down. */
 export const NEW_MODEL_MIN_TIMEOUT_MS = 300_000;
 
-interface PickerConfig { models: ModelEntry[]; backends?: readonly { id: string }[] }
+interface PickerConfig { models: ModelEntry[]; backends?: readonly { id: string }[]; defaults?: Readonly<Record<string, string>> }
 
 /**
- * Give each just-added model a `picker` entry in place: the provider's name as its label, placed above (a lower
- * `order` than) every model already in that provider's menu, and a timeout floor if it declares none. Returns the ids the menu still can't show, because
+ * Orders for `count` new entries of one provider: above (lower than) every entry it has, except that they never take
+ * first place from the provider's default, which switching family picks (t/3374#2, t/3375). Then they go right below it.
+ */
+function ordersFor(menu: readonly ModelEntry[], defaultId: string | undefined, count: number): number[] {
+  const slots = [...Array(count).keys()];
+  if (menu.length === 0) return slots.map((i) => i + 1);
+  const first = Math.min(...menu.map((m) => m.picker!.order));
+  if (!menu.some((m) => m.id === defaultId && m.picker!.order === first)) return slots.map((i) => first - count + i);
+  const below = menu.map((m) => m.picker!.order).filter((order) => order > first);
+  const next = below.length > 0 ? Math.min(...below) : first + count + 1;
+  return slots.map((i) => first + ((next - first) * (i + 1)) / (count + 1));
+}
+
+/**
+ * Give each just-added model a `picker` entry in place (the provider's name as its label, ordered by
+ * {@link ordersFor}) and a timeout floor if it declares none. Returns the ids the menu still can't show, because
  * their provider is not listed in `backends`, and WARNs about them.
  */
 export function placeInPicker(config: PickerConfig, addedIds: readonly string[]): string[] {
   const added = new Set(addedIds);
   const fresh = config.models.filter((m) => added.has(m.id) && !m.picker);
   for (const backend of new Set(fresh.map((m) => m.backend))) {
-    const orders = config.models.flatMap((m) => (m.backend === backend && m.picker ? [m.picker.order] : []));
+    const menu = config.models.filter((m) => m.backend === backend && m.picker);
     const group = fresh.filter((m) => m.backend === backend);
-    const first = (orders.length > 0 ? Math.min(...orders) : group.length + 1) - group.length;
+    const orders = ordersFor(menu, config.defaults?.[backend], group.length);
     group.forEach((m, i) => {
-      m.picker = { label: m.label, order: first + i };
+      m.picker = { label: m.label, order: orders[i] };
       m.minTimeoutMs ??= NEW_MODEL_MIN_TIMEOUT_MS;
     });
   }
