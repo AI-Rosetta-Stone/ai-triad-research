@@ -144,7 +144,7 @@ function Set-RSTopicSubtopic {
             if (-not $Ids.Add($Id)) {
                 Stop-RSTopic -Code 'InvalidInput' -Goal 'Save the sub-topics' -Problem "Two sub-topics have the id '$Id'." -Location 'Set-TopicSubtopic' -NextSteps @('Remove the repeated one')
             }
-            [ordered]@{ id = $Id; label = $Label; description = [string](& $Field $One 'description'); tensions = @(& $Field $One 'tensions') }
+            [ordered]@{ id = $Id; label = $Label; description = [string](& $Field $One 'description'); tensions = @(@(& $Field $One 'tensions') | Where-Object { $_ }) }
         }
         $Json = ConvertTo-RSStageJson -Data ([ordered]@{ schemaVersion = 1; subtopics = @($List) }) -Schema 'setup-subtopics.schema.json' -Goal 'Save the sub-topics'
         if (-not $PSCmdlet.ShouldProcess($Pack, "approve $($All.Count) sub-topics")) { return Get-RSFlagPreview -Pack $Pack -Stage 2 }

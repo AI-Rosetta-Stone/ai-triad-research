@@ -57,12 +57,29 @@ function Stop-TopicStep {
     throw $Record
 }
 
+function ConvertTo-TopicSortedValue {
+    # The same value with every object's keys in one order. A hashtable's own order differs from one PowerShell process to the next.
+    [CmdletBinding()]
+    param([AllowNull()]$Value)
+    if ($Value -is [System.Collections.IDictionary]) {
+        $Sorted = [ordered]@{}
+        $Keys = [string[]]@($Value.Keys)
+        [array]::Sort($Keys, [System.StringComparer]::Ordinal)
+        foreach ($Key in $Keys) { $Sorted[$Key] = ConvertTo-TopicSortedValue -Value $Value[$Key] }
+        return $Sorted
+    }
+    if ($Value -is [System.Collections.IEnumerable] -and $Value -isnot [string]) {
+        return , @(foreach ($Item in $Value) { ConvertTo-TopicSortedValue -Value $Item })
+    }
+    $Value
+}
+
 function Get-TopicStepInputHash {
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$InputData)
-    $Bytes = [System.Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $InputData -Depth 30 -Compress))
-    [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($Bytes)).ToLowerInvariant()
+    $Json = ConvertTo-Json -InputObject (ConvertTo-TopicSortedValue -Value $InputData) -Depth 30 -Compress
+    [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Json))).ToLowerInvariant()
 }
 
 function Read-TopicStepPack {
@@ -165,9 +182,17 @@ function Invoke-TopicStepRun {
                 break
             }
             $Results[$PartName] = $Reply.result
-            $Done.Add($PartName)
             & $Save $PartName $Reply.result
+            # Done only once it is stored, so a failed save is run again.
+            $Done.Add($PartName)
         }
+    }
+    catch {
+        # Any other failure: the run did not complete, and the caller still gets a result that says so.
+        $Status = if ($Done.Count) { 'Partial' } else { 'Failed' }
+        $Failure = RosettaStone\New-RSTopicError -ErrorRecord $_
+        Write-Warning "$Command did not complete: $($_.Exception.Message)"
+        $Cost = (Get-TopicBudgetState -DataRoot $Pack).SpentUsd - $State.SpentUsd
     }
     finally {
         $Remaining = @($Calls | ForEach-Object { $_.Part } | Where-Object { -not $Done.Contains($_) })

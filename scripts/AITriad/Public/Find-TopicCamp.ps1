@@ -36,7 +36,8 @@ function Find-TopicCamp {
         subtopics = @($Pack.Subtopics | ForEach-Object { @{ id = $_['id']; label = $_['label']; description = $_['description'] } })
     }
     if ($ContrastSubtopic) { $Base['contrastSubtopics'] = @($ContrastSubtopic) }
-    $Hash = Get-TopicStepInputHash -InputData @{ issue = $Base.issue; roles = $Base.roles; subtopics = @($Pack.Subtopics | ForEach-Object { $_['id'] }) }
+    # Everything the camps were drafted from, so a changed scope or a renamed sub-topic asks again.
+    $Hash = Get-TopicStepInputHash -InputData @{ issue = $Base.issue; roles = $Base.roles; scope = $Base.scope; subtopics = $Base.subtopics }
     $Stored = $Pack.Flow['stages']['3']
     $Stored = if ($Stored -and $Stored.Contains('draft')) { $Stored['draft']['suggested'] }
     $Proposed = if ($Stored -and $Stored['inputHash'] -eq $Hash) { $Stored['camps'] }

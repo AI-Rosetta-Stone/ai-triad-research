@@ -18,8 +18,14 @@ BeforeAll {
 
     $global:TopicStepLog = [System.Collections.Generic.List[object]]::new()
     $global:TopicStepFail = ''
+    $global:TopicStepThrow = $false
     Mock -ModuleName AITriad Invoke-TopicStepCli {
         if ($PlanOnly) { return @([pscustomobject]@{ part = $Part; model = $Model; inputTokens = 1000; expectedOutputTokens = 500; maxOutputTokens = 2000 }) }
+        if ($global:TopicStepThrow) {
+            $Record = [System.Management.Automation.ErrorRecord]::new([System.Exception]::new('boom'), 'boom', 'NotSpecified', $null)
+            $Record.Exception.Data['TopicCode'] = 'Internal'
+            throw $Record
+        }
         $global:TopicStepLog.Add([pscustomobject]@{ Step = $Step; Part = $Part; Input = $InputData })
         $Used = @([pscustomobject]@{ part = $Part; model = $Model; inputTokens = 1000; outputTokens = 500 })
         if ($global:TopicStepFail -eq $Part) {
@@ -48,7 +54,7 @@ BeforeAll {
 
 AfterAll {
     foreach ($Name in $script:Saved.Keys) { [Environment]::SetEnvironmentVariable($Name, $script:Saved[$Name]) }
-    Remove-Variable -Name TopicStepLog, TopicStepFail -Scope Global -ErrorAction SilentlyContinue
+    Remove-Variable -Name TopicStepLog, TopicStepFail, TopicStepThrow -Scope Global -ErrorAction SilentlyContinue
     Exit-IsolatedDataRoot
 }
 
@@ -66,6 +72,23 @@ Describe 'Find-TopicSubtopic' {
         $Stage['calls'] | Should -Be 1
         (Find-TopicSubtopic -Path $Pack).calls | Should -Be 0
         $global:TopicStepLog | Should -HaveCount 1
+    }
+
+    It 'hashes one input the same way in any process' {
+        $Hash = InModuleScope AITriad { Get-TopicStepInputHash -InputData @{ out = @(); issue = 'x'; in = @('b', 'a'); more = @{ z = 1; a = 2 } } }
+        $Sha = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes('{"in":["b","a"],"issue":"x","more":{"a":2,"z":1},"out":[]}'))
+        $Hash | Should -BeExactly ([System.Convert]::ToHexString($Sha).ToLowerInvariant())
+    }
+
+    It 'reports Failed, not Completed, when the step program throws' {
+        $Pack = script:New-Pack 'find-throws'
+        $global:TopicStepThrow = $true
+        try { $Out = Find-TopicSubtopic -Path $Pack 3>$null } finally { $global:TopicStepThrow = $false }
+        $Out.status | Should -Be 'Failed'
+        $Out.error.code | Should -Be 'Internal'
+        $Out.remaining | Should -Be @('subtopics')
+        (Get-RSTopicFlow -Path $Pack)['stages']['2']['lastRun']['outcome'] | Should -Be 'failed'
+        Test-Path (Join-Path $Pack 'setup' 'stage-2.lock') | Should -BeFalse
     }
 
     It '-WhatIf returns the plan and calls no model' {

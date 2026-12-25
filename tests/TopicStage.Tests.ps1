@@ -106,6 +106,12 @@ Describe 'Set-TopicSubtopic' {
         (Get-Content -Raw $File | ConvertFrom-Json).subtopics[0].id | Should -Be 'cost'
     }
 
+    It 'takes hashtables with no tensions' {
+        $Pack = script:New-Pack 'sub-d'
+        $null = script:Set-Issue $Pack
+        (script:Set-Subtopics $Pack @(@{ label = 'Cost'; description = 'Who pays.' })).State | Should -Be 'approved'
+    }
+
     It 'refuses two sub-topics with one label' {
         $Pack = script:New-Pack 'sub-c'
         $null = script:Set-Issue $Pack
