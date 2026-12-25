@@ -57,7 +57,7 @@
   "lib/debate/taxonomyLoader.ts": 3,
   "lib/debate/taxonomyTypes.ts": 6,
   "lib/debate/types/phase.ts": 6,
-  "lib/debate/types/session.ts": 6,
+  "lib/debate/types/session.ts": 3,
   "lib/debate/types/synthesis.ts": 6,
   "lib/debate/validators.ts": 3,
   "lib/dictionary/types.ts": 3,
