@@ -4,6 +4,7 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type { ExtendedAIAdapter } from '../aiAdapter.js';
+import type { GroundingCitation } from '../../ai-client/providers/gemini-search.js';
 import type {
   SpeakerId,
   ArgumentNetworkNode,
@@ -571,6 +572,46 @@ export async function validateSteelmans(
 
 // ── Inline empirical verification ─────────────────────────
 
+/** t/3397: what a claim and its transcript line say when the check's model answered without searching. */
+export const NOT_SEARCHED = 'No web search ran, so this claim is not checked.';
+
+/**
+ * A check with no query and no source rests on the model's memory, so it cannot support or dispute
+ * a claim: the claim is `unverifiable` and its strength and scoring method stay as they were. The
+ * model's answer is kept under its own name, never as evidence. Returns false, doing nothing, when a
+ * search did run.
+ */
+function recordedAsUnsearched(
+  ctx: ClaimExtractionContext,
+  node: ArgumentNetworkNode,
+  result: { searchQueries?: string[]; citations?: GroundingCitation[] },
+  answer: { verdict?: string; evidence?: string; confidence?: number },
+): boolean {
+  if (result.citations?.length || result.searchQueries?.length) return false;
+  node.verification_status = 'unverifiable';
+  node.verification_evidence = NOT_SEARCHED;
+  getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'debate-engine', level: 'warn', debate_id: ctx.session?.id, message: `Fact check ran no web search; recorded unverifiable. claim=${node.id} model=${ctx.config.model}` });
+  ctx.session.transcript.push({
+    id: generateId(),
+    timestamp: nowISO(),
+    type: 'fact-check',
+    speaker: 'system',
+    content: `Claim ${node.id} — unverifiable: ${NOT_SEARCHED}`,
+    taxonomy_refs: [],
+    metadata: {
+      source: 'auto',
+      claim_id: node.id,
+      claim_text: node.text,
+      verdict: 'unverifiable',
+      model_answer: answer.evidence,
+      model_verdict: answer.verdict,
+      confidence: answer.confidence,
+      web_search_used: false,
+    },
+  });
+  return true;
+}
+
 /**
  * After claim extraction, auto-fact-check precise Belief claims via web search.
  * Cap at 2 per turn. Updates node verification_status and inserts system warning if disputed.
@@ -630,7 +671,7 @@ Return ONLY JSON (no markdown, no code fences):
       const result = await adapter.generateTextWithSearch(prompt, ctx.config.model);
       const parsed = parseJsonRobust(result.text) as { verdict?: string; evidence?: string; confidence?: number };
 
-      if (parsed.verdict) {
+      if (parsed.verdict && !recordedAsUnsearched(ctx, node, result, parsed)) {
         // Read-time alias shim: the prompt asks for legacy 'verified'; normalize to 'supported'.
         const verdict = normalizeVerdict(parsed.verdict);
         node.verification_status = verdict;
@@ -652,7 +693,7 @@ Return ONLY JSON (no markdown, no code fences):
             verdict,
             evidence: parsed.evidence,
             confidence: parsed.confidence,
-            web_search_used: !!(result.citations?.length || result.searchQueries?.length),
+            web_search_used: true,
             web_search_queries: result.searchQueries,
             web_search_evidence: parsed.evidence,
             web_search_citations: result.citations,
