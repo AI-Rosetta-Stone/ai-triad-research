@@ -1,5 +1,7 @@
 # Debate System Overview
 
+**Last updated:** 2026-12-25  **Author:** Documentation
+
 **Status:** Current as of 2026-04-30.
 
 **Source of truth:** `lib/debate/` (129 non-test TypeScript files). Taxonomy Editor re-exports via `@lib/debate/*`. Entry points: `DebateEngine.run()` (programmatic), `lib/debate/cli.ts` (CLI via `npx tsx`), `Invoke-AITDebate` (PowerShell cmdlet).
@@ -1042,11 +1044,19 @@ Five interventions address LLM-specific debate failure modes. All are non-blocki
 
 **Problem:** LLMs hallucinate evidence. Empirical claims go unchallenged when opponents lack relevant knowledge.
 
-**Solution:** After claim extraction, Belief claims with `specificity: 'precise'` are auto-fact-checked via web search. Gemini backends use the native `google_search` tool; non-Gemini backends use Tavily search (`TAVILY_API_KEY`) via `lib/search/tavily.ts`. Cap: 2 claims per turn. Results stored on `ArgumentNetworkNode` as `verification_status` ('verified'|'disputed'|'unverifiable'|'pending') and `verification_evidence`. Disputed claims inject a `[Fact-check]` system entry before the next turn.
+**Solution:** After claim extraction, Belief claims with `specificity: 'precise'` are sent for an automatic check, at most 2 per turn. The command-line engine and the app check them differently.
+
+| | Command-line engine (`verifyPreciseClaims`) | Desktop and web app (`runInlineFactCheck`) |
+|---|---|---|
+| How | Tries passages from the source corpus first; otherwise one request with a web search tool offered | A search call, then a verdict call |
+| Result | Sets the claim's `base_strength`, `verification_status` and `verification_evidence` | A supported or disputed verdict adds a separate supporting or attacking claim |
+| Transcript | A `[Fact-check]` entry for every web verdict it can read | An entry for supported and disputed verdicts |
+
+The search tool is Gemini's `google_search`, or Tavily (`lib/search/tavily.ts`) for other backends when `TAVILY_API_KEY` is set; without the key those backends do not search. Offering the tool is not the same as searching: in saved command-line debates, 1,230 of the 1,306 web checks that record it (94%) ran no search, so those verdicts rest on the model's training knowledge (counted 2026-12-25, t/3416).
+
+**Known fault (t/3420):** in saved app debates the checked claim does not carry the verdict; its `base_strength` is unchanged, although the added claim moves its computed strength.
 
 **New AN node fields:** `specificity`, `verification_status`, `verification_evidence`.
-
-**Graceful degradation:** CLI adapter lacks search — verification silently skips. UI path uses `api.generateTextWithSearch`. Tavily availability is checked at debate start via the `ExtendedAIAdapter` interface.
 
 ### 3. Steelman Validation
 
@@ -1060,7 +1070,9 @@ Five interventions address LLM-specific debate failure modes. All are non-blocki
 
 **Display:** each steelman appears as a callout in its statement card in the debate transcript (verdict, the steelman text, and "closest thing the target actually said"), as a verdict badge in the diagnostics Claims views, and in a debate-wide **Steelmans** diagnostics tab with a faithful / misrepresents / unchecked summary.
 
-**Graceful degradation:** an adapter without NLI (the CLI) records `unchecked` with the reason rather than skipping silently. UI path uses `api.nliClassify`.
+**Where it can run:** the comparison needs an NLI service. The command-line engine has none, so it records `unchecked` with the reason and never compares a steelman. The desktop app, and the web app for signed-in users, compare them through `api.nliClassify`.
+
+**Known fault (t/3420):** the app does not currently keep the per-claim `steelman_check` result in the saved debate.
 
 ### 4. Position Drift Detection (Sycophancy Guard)
 

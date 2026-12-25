@@ -1,5 +1,7 @@
 # Per-Turn Debater Response Validation
 
+**Last updated:** 2026-12-25  **Author:** Documentation
+
 **Status:** design
 **Audience:** maintainers of `lib/debate/`
 **Companion to:** `debate-system-overview.md`, `debate-diagnostics-proposal.md`, `debate-observability-proposal.md`
@@ -23,7 +25,7 @@ prompt**, and retry. Cap retries to keep the debate moving.
 This layer sits **between** `parsePoverResponse()` (helpers.ts:276) and
 claim extraction / argument-network update in
 `runCrossRespondRound()` (debateEngine.ts:687). Existing post-hoc checks
-(steelman NLI, sycophancy guard, fact-check via `google_search`,
+(steelman NLI, sycophancy guard, automatic fact check,
 `neutralEvaluator`) stay where they are — they run too late to steer the
 turn, and they're expensive. This gate is cheap, synchronous, and
 corrective.

@@ -1,5 +1,7 @@
 # Artifact Guide: How and When Debate Artifacts Are Created and Used
 
+**Last updated:** 2026-12-25  **Author:** Documentation
+
 This document explains six artifacts produced by the AI Triad debate system: what they are, when they are created, where they are stored, how they flow through the system, and where they surface in the UI.
 
 ---
@@ -71,7 +73,7 @@ This means a claim's effective strength is not just what the debater asserted â€
 | **Neutral evaluator** | Independently assesses claim quality (well_supported, contested, refuted) |
 | **Coverage tracker** | Maps document D-nodes to debate AN-nodes to measure source engagement |
 | **Taxonomy refinement** | Post-debate, claims inform suggestions to revise taxonomy nodes |
-| **Fact-checking** | Belief claims with `specificity: 'precise'` are auto-verified via web search |
+| **Fact-checking** | Belief claims with `specificity: 'precise'` get an automatic check; a web search is not guaranteed ([how it differs by runtime](fact-check-process.md)) |
 | **Synthesis** | The argument map in synthesis is built from the claim network |
 
 ---

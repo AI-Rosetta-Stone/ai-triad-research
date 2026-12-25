@@ -1,8 +1,13 @@
 # Fact-Checking in the Debate Engine
 
+**Last updated:** 2026-12-25  **Author:** Documentation
+
 This document explains what the **Fact Check** card in a debate is telling you: when a
 fact-check is triggered, the verdict vocabulary, how the verdict is reached, how it feeds
 back into the argument network (QBAF) scores, and how it steers the rest of the debate.
+
+The command-line engine and the desktop and web app check claims differently. Where they
+differ, this page says which one it means.
 
 If you arrived here from the bookmark on a Fact Check card, start with
 [What the card shows you](#what-the-card-shows-you).
@@ -17,7 +22,9 @@ top-to-bottom:
   The card is tinted by verdict (`supported` green, `disputed`/`false` red, etc.).
 - **`Sources: [1] [2] …`** — inline links to the external web sources the grounded search
   consulted. Click a number to open that source; the same list is expanded, with grounded
-  spans, under **Show Web Evidence**.
+  spans, under **Show Web Evidence**. A card may have no sources: a command-line check offers
+  the model a search tool, and the model often answers without using it. That verdict rests on
+  the model's training knowledge.
 - **Show Web Evidence** — toggles the raw web-search evidence and the numbered source list
   with per-source grounded-span counts and max confidence.
 - **Discrepancy row** (only on `partially_accurate`) — names the specific detail that is
@@ -27,8 +34,8 @@ top-to-bottom:
 - **Checked text** — the exact claim text that was verified (the full claim, even when the
   debater's statement embedded a truncated quote).
 
-The verdict is not just a label — it rewrites the claim's strength in the argument network,
-which propagates to every claim that supports or attacks it. See
+The verdict is not just a label: it changes strengths in the argument network, in a different
+way in each runtime. See
 [How Results Update QBAF Scores](#how-results-update-qbaf-scores).
 
 ## Verdict Vocabulary
@@ -61,53 +68,66 @@ row.
 
 ## When Fact-Checks Trigger
 
-Inline fact-checking runs **after claim extraction** on each debate turn
-(`verifyPreciseClaims`). A claim is checked only when ALL of these hold:
+Automatic fact-checking runs **after claim extraction** on each debate turn. A claim is checked
+only when all of these hold:
 
-1. **BDI category is Belief** — only empirical claims are fact-checkable. Desires (normative)
+1. **BDI category is Belief.** Only empirical claims are fact-checkable. Desires (normative)
    and Intentions (strategic) are not subject to factual verification.
-2. **Specificity is `precise`** — the claim contains specific numbers, dates, named entities,
+2. **Specificity is `precise`.** The claim contains specific numbers, dates, named entities,
    or directly verifiable facts. `general` and `abstract` claims are skipped.
-3. **A search-capable adapter exists** — `generateTextWithSearch` must be present. This is
-   available in the Taxonomy Editor, **not** in the CLI adapter — so CLI-batch-generated
-   debates (the calibration corpus) carry no inline fact-checks or evidence by design.
-4. **Cap of 2 claims per turn** — at most the first two precise beliefs of a turn are checked,
+3. **The adapter has a search call** (`generateTextWithSearch`). Both the command-line adapter
+   and the app have one.
+4. **Cap of 2 claims per turn.** At most the first two precise beliefs of a turn are checked,
    to bound API cost and latency.
 
-Everything else — Desire/Intention claims, `general`/`abstract` beliefs, and every claim on
-the CLI path — is skipped.
+A person can also request a check on a claim in the app.
 
 ## How the Verdict Is Reached
 
-Two verification paths are tried in priority order per claim:
+### Command-line engine (`verifyPreciseClaims`)
 
-### Path 1 — Evidence QBAF (preferred, when a source corpus is available)
+Two paths, tried in order per claim.
 
-Uses the project's own source documents as the evidence base (`evidenceQbaf.ts`,
-`evidenceRetriever.ts`):
+**Path 1: Evidence QBAF (when the source corpus resolves).** Uses the project's own source
+documents as the evidence base (`evidenceQbaf.ts`, `evidenceRetriever.ts`):
 
-1. **Retrieve** — search the source corpus (`ai-triad-data/sources/`) with hybrid keyword +
+1. **Retrieve:** search the source corpus (`ai-triad-data/sources/`) with hybrid keyword and
    embedding similarity; return top evidence passages with similarity scores.
-2. **Classify** — an LLM labels each passage `support` / `contradict` / `irrelevant`, and
+2. **Classify:** an LLM labels each passage `support` / `contradict` / `irrelevant`, and
    assigns `source_reliability` and `relevance`.
-3. **Compute** — build a micro-QBAF (claim node + one node per passage, edges weighted by
+3. **Compute:** build a micro-QBAF (claim node plus one node per passage, edges weighted by
    relevance), run DF-QuAD gradual semantics, and emit a continuous `computed_strength`
    (0–1). That value is used directly as the claim's `base_strength`.
 
 The full evidence graph is persisted on the node (`node.evidence_graph`) for post-debate
 analysis and the Evidence tab.
 
-### Path 2 — Web-search verdict (fallback, when no corpus resolves)
+**Path 2: single-request verdict (fallback).** One request asks for a verdict, a 1–2 sentence
+evidence summary and a confidence (`high`/`medium`/`low`), with a web search tool offered
+(Gemini's `google_search`, or Tavily for other backends when a key is configured). The model
+seldom used the tool: of the 1,306 such checks in saved debates that record whether a search
+ran, 1,230 (94%) ran none (counted 2026-12-25, t/3416). When a search did run, its citations
+become the card's `Sources`. A failed call adds a `pending` entry and leaves the strength; an
+unreadable reply adds nothing.
 
-When the source corpus can't be resolved, the system falls back to a single grounded
-web-search call: the model searches the web, returns a verdict + a 1–2 sentence evidence
-summary + confidence (`high`/`medium`/`low`), and the grounding citations become the card's
-`Sources`.
+### Desktop and web app (`runInlineFactCheck`)
+
+One call searches the web, and a second call asks for the verdict on what it found. The app
+does not try the source corpus as part of this check. In saved debates nearly all app entries
+on `gemini-3.5-flash-lite` record sources (378 of 379), and most on other models do (499 of
+586). These entries include a few checks a person requested.
 
 ## How Results Update QBAF Scores
 
-The verdict (or the evidence `computed_strength`) sets the claim's `base_strength`, which then
-propagates through the whole argument network via QBAF. Mapping
+**Command-line engine.** The verdict (or the evidence `computed_strength`) sets the claim's
+`base_strength`, which then propagates through the whole argument network via QBAF.
+
+**App.** A supported or disputed verdict adds a separate supporting or attacking claim, which
+moves the checked claim's computed strength, whether or not a search ran. In saved app debates
+the checked claim does not carry the verdict and its `base_strength` is unchanged (known fault,
+t/3420).
+
+Command-line mapping
 (`factCheckToBaseStrength` in `argumentNetwork/strength.ts`):
 
 | Path / verdict | Confidence | base_strength |
@@ -117,7 +137,7 @@ propagates through the whole argument network via QBAF. Mapping
 | `disputed` or `false` | high / medium / low | 0.15 / 0.30 / 0.40 |
 | `unverifiable` | any | 0.50 |
 
-The claim's `scoring_method` is set to `fact_check`, which **overwrites** any extraction-time
+On the command line a web verdict also sets the claim's `scoring_method` to `fact_check`, which **overwrites** any extraction-time
 score (e.g. a claim the ThinkPRM chain scored 0.70 at extraction can be revised to 0.15 if the
 inline check finds it `false` with high confidence).
 
@@ -142,7 +162,8 @@ supporters lose credibility with it. Verifying one claim can shift many.
 
 ## Where Fact-Check Fits Among Scoring Paths
 
-Fact-checking is one of several ways a Belief claim can be scored. Priority (highest wins):
+Fact-checking is one of several ways a Belief claim can be scored. Priority on the command line
+(highest wins):
 
 ```
 1. Inline fact-check (verifyPreciseClaims)      — post-extraction, overwrites everything
@@ -155,4 +176,4 @@ Fact-checking is one of several ways a Belief claim can be scored. Priority (hig
 ---
 
 *Owner: Computational Linguist · AI Triad Research · Verdict vocabulary per t/1701 ·
-Last updated: 2026-08-10*
+Verdict vocabulary reviewed 2026-08-10*
