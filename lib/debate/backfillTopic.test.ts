@@ -94,7 +94,7 @@ describe('runBackfill on a topic other than AI (t/3326)', () => {
     const before = fs.readFileSync(campFile(), 'utf-8');
     runBackfill(root, false, topic);
     expect(fs.readFileSync(campFile(), 'utf-8')).toBe(before);
-    execFileSync('git', ['init', '-q'], { cwd: root });   // the camp files are now untracked, so uncommitted
+    execFileSync('git', ['init', '-q'], { cwd: root, windowsHide: true });   // the camp files are now untracked, so uncommitted
     expect(() => runBackfill(root, true, topic)).toThrow(ActionableError);
     expect(fs.readFileSync(campFile(), 'utf-8')).toBe(before);
   });

@@ -320,6 +320,11 @@ export function formatLagLine(
   return `  Cited nodes (BDI): ${lag.total}  |  Harvested: ${lag.harvested}  |  Lag: ${lag.lag}`;
 }
 
+/** A saved debate of this topic, or one too old to say its topic (t/2937). */
+function coversTopic(session: HarvestableSession, topicId: string): boolean {
+  return !!session.id && (!session.topic_id || session.topic_id === topicId);
+}
+
 /**
  * Audit nodes that appear in debate sessions but lack a debate_tested record.
  *
@@ -347,7 +352,7 @@ export function auditDebateTestedLag(
       } catch {
         continue;
       }
-      if (!session.id || (session.topic_id && session.topic_id !== topicId) || !counts(session)) continue;
+      if (!coversTopic(session, topicId) || !counts(session)) continue;
       for (const nodeId of collectSessionTaxonomyRefs(session, camps)) {
         citedNodeIds.add(nodeId);
       }
