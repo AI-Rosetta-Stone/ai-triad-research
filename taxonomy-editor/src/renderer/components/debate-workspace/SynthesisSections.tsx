@@ -11,6 +11,7 @@
 import { useState, useCallback, useMemo, useRef, useId } from 'react';
 import Markdown from 'react-markdown';
 import { useDebateRemarkPlugins } from './debateRemark';
+import { useTopic } from '../../topic/TopicProvider';
 import { fixMarkdownLinks } from './utils';
 import { scrollWithin } from '../../utils/scrollWithin';
 import type { PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
@@ -66,43 +67,43 @@ export function parseBullets(body: string): { top: string; subs: string[] }[] {
   return groups;
 }
 
-const CAMP_NAMES = ['Accelerationist', 'Safetyist', 'Skeptic'] as const;
-type CampName = typeof CAMP_NAMES[number];
+type NamedCamp = { key: string; label: string };
 
 /**
  * Spec §5: a bullet whose text ends with a parenthetical made up ONLY of camp names
  * (any order/subset) has that parenthetical stripped, to be re-rendered as chips.
  * Any other trailing parenthetical (including an unrecognized name) is left as text.
  */
-export function extractCampChips(text: string): { text: string; camps: CampName[] } {
-  const match = text.match(/\s*\(\s*([A-Za-z]+(?:\s*,\s*[A-Za-z]+)*)\s*\)\s*$/);
+export function extractCampChips(text: string, topicCamps: readonly NamedCamp[]): { text: string; camps: NamedCamp[] } {
+  const match = text.match(/\s*\(([^()]*)\)\s*$/);
   if (!match) return { text, camps: [] };
   const named = match[1].split(',').map(s => s.trim());
-  if (named.length === 0 || !named.every(n => (CAMP_NAMES as readonly string[]).includes(n))) {
+  if (named.length === 0 || !named.every(n => topicCamps.some(c => c.label === n))) {
     return { text, camps: [] };
   }
-  const camps = CAMP_NAMES.filter(c => named.includes(c));
+  const camps = topicCamps.filter(c => named.includes(c.label));
   return { text: text.slice(0, text.length - match[0].length), camps };
 }
 
-function CampChipGroup({ camps }: { camps: CampName[] }) {
+function CampChipGroup({ camps, campCount }: { camps: NamedCamp[]; campCount: number }) {
   if (camps.length === 0) return null;
-  if (camps.length === 3) {
+  if (campCount > 1 && camps.length === campCount) {
+    const all = campCount === 3 ? 'all three' : campCount === 2 ? 'both' : `all ${campCount}`;
     return (
-      <span className="concluding-camp-chips" role="group" aria-label="Held by all three perspectives">
-        <span className="concluding-camp-chip concluding-camp-chip-all">All three</span>
+      <span className="concluding-camp-chips" role="group" aria-label={`Held by ${all} perspectives`}>
+        <span className="concluding-camp-chip concluding-camp-chip-all">{all.charAt(0).toUpperCase() + all.slice(1)}</span>
       </span>
     );
   }
   const label = camps.length === 1
-    ? `Held by ${camps[0]}`
-    : `Held by ${camps.slice(0, -1).join(', ')} and ${camps[camps.length - 1]}`;
+    ? `Held by ${camps[0].label}`
+    : `Held by ${camps.slice(0, -1).map(c => c.label).join(', ')} and ${camps[camps.length - 1].label}`;
   return (
     <span className="concluding-camp-chips" role="group" aria-label={label}>
       {/* t/1449 (D-36 A): each camp chip opens the 'About this perspective' card. 'All three' above stays plain text. */}
       {camps.map(c => (
-        <PerspectiveChip key={c} camp={c.toLowerCase() as PerspectiveCamp} className={`concluding-camp-chip concluding-camp-chip-${c.toLowerCase()}`}>
-          {c}
+        <PerspectiveChip key={c.key} camp={c.key as PerspectiveCamp} className={`concluding-camp-chip concluding-camp-chip-${c.key}`}>
+          {c.label}
         </PerspectiveChip>
       ))}
     </span>
@@ -116,14 +117,15 @@ function SynthesisBulletItem({ top, subs, mdComponents }: { top: string; subs: s
   const [expanded, setExpanded] = useState(false);
   const subsId = useId();
   const remarkPlugins = useDebateRemarkPlugins();
-  const { text, camps } = useMemo(() => extractCampChips(top.replace(/^-\s*/, '')), [top]);
+  const topicCamps = useTopic().camps;
+  const { text, camps } = useMemo(() => extractCampChips(top.replace(/^-\s*/, ''), topicCamps), [top, topicCamps]);
   const hasSubs = subs.length > 0;
   return (
     <li className="concluding-bullet-item">
       <span className="concluding-bullet-text">
         <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{fixMarkdownLinks(text)}</Markdown>
       </span>
-      <CampChipGroup camps={camps} />
+      <CampChipGroup camps={camps} campCount={topicCamps.length} />
       {hasSubs && (
         <button
           type="button"

@@ -9,11 +9,14 @@ import path from 'path';
 import { PROJECT_ROOT } from './fileIO.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { trustedHandle } from './ipc/trustedHandle.js';
+import { registerJob } from './runningWork.js';
 
 type IPty = import('node-pty').IPty;
 
 let ptyProcess: IPty | null = null;
 let lockdownApplied = false;
+/** t/3365: the person has entered a line in this session. Whether it is still running cannot be told (a cmdlet runs inside the shell). */
+let commandEntered = false;
 
 const SCRIPTS_DIR = path.resolve(PROJECT_ROOT, 'scripts');
 
@@ -38,6 +41,8 @@ function sendTerminalFailure(getWindow: () => BrowserWindow | null, dataMessage:
 }
 
 export function registerTerminalHandlers(getWindow: () => BrowserWindow | null): void {
+  registerJob('The terminal will be closed, and any command still running in it will stop.', () => ptyProcess !== null && commandEntered);
+
   trustedHandle('terminal:spawn', async () => {
     if (ptyProcess) return;
 
@@ -94,6 +99,7 @@ export function registerTerminalHandlers(getWindow: () => BrowserWindow | null):
     }
 
     lockdownApplied = false;
+    commandEntered = false;
     const LOCKDOWN_SENTINEL = '__AITRIAD_LOCKDOWN_DONE__';
 
     ptyProcess.onData((data: string) => {
@@ -125,6 +131,7 @@ export function registerTerminalHandlers(getWindow: () => BrowserWindow | null):
   trustedHandle('terminal:write', (_event, data: string) => {
     if (ptyProcess && lockdownApplied) {
       ptyProcess.write(data);
+      if (/[\r\n]/.test(data)) commandEntered = true;
     }
   });
 

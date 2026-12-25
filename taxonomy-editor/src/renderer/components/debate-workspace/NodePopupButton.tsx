@@ -11,12 +11,14 @@ import { useCallback, useRef, useState } from 'react';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { WhyNodePopover } from './WhyNodePopover';
 import { whyNodeCardModel } from './whyNodeCard';
+import { useTopic } from '../../topic/TopicProvider';
 
 export function NodePopupButton({ nodeId, className }: { nodeId: string; className: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const lookupPinnedData = useTaxonomyStore(s => s.lookupPinnedData);
-  const model = whyNodeCardModel(nodeId, lookupPinnedData(nodeId));
+  const camps = useTopic().camps;
+  const model = whyNodeCardModel(nodeId, lookupPinnedData(nodeId), camps);
   const close = useCallback(() => setOpen(false), []);
   const unknown = model.missing || !model.title.trim();
   const text = unknown ? `${nodeId} (unknown node)` : model.title;

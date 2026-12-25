@@ -20,6 +20,8 @@ import {
   debatePayloadCarriesCamps,
   DEBATE_COLUMNS,
 } from './debateLibraryConfig';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
+import { TopicProvider } from '../../topic/TopicProvider';
 import type { SessionRowData } from './debateSessionTypes';
 import type { CommunityDebate } from '../../hooks/useCommunityStore';
 
@@ -146,7 +148,8 @@ describe('the Debate list titleBadge (t/1306)', () => {
 
 describe('the Debate list CAMP column (t/1306 slice 2e)', () => {
   const row = (camps?: ('acc' | 'saf' | 'skp')[]) => ({ id: '1', title: 't', created_at: '', updated_at: '', phase: 'closed', camps }) as SessionRowData;
-  const html = (r: SessionRowData) => { const n = renderDebateCamps(r); return n ? renderToStaticMarkup(n as ReactElement) : ''; };
+  // t/3350: the camp chips read the topic.
+  const html = (r: SessionRowData) => { const n = renderDebateCamps(r); return n ? renderToStaticMarkup(createElement(TopicProvider, { topic: BUILTIN_AI_CONTEXT }, n as ReactElement)) : ''; };
 
   it('draws one tag per camp that spoke, in the fixed order acc, saf, skp, with the full name as text', () => {
     const markup = html(row(['acc', 'saf', 'skp']));

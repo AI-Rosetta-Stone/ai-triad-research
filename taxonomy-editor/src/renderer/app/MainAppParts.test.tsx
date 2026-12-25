@@ -3,6 +3,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { renderWithTopic } from '../topic/testing';
 
 vi.mock('../components/settings/FirstRunDialog', () => ({ FirstRunDialog: ({ dataRoot }: { dataRoot: string }) => <div>first-run-dialog:{dataRoot}</div> }));
 vi.mock('../components/shared/DeploymentErrorScreen', () => ({ DeploymentErrorScreen: ({ dataRoot }: { dataRoot: string }) => <div>deployment-error:{dataRoot}</div> }));
@@ -21,26 +22,26 @@ const firstRun = (over: Partial<FirstRun> = {}): FirstRun => ({
 describe('FirstRunGate', () => {
   it('desktop (not web): the first-run dialog, even with a data root', () => {
     vi.stubEnv('VITE_TARGET', 'electron');
-    render(<FirstRunGate firstRun={firstRun({ dataRoot: '/data' })} />);
+    renderWithTopic(<FirstRunGate firstRun={firstRun({ dataRoot: '/data' })} />);
     expect(screen.getByText('first-run-dialog:/data')).toBeTruthy();
   });
   it('web without a data root: the first-run dialog', () => {
     vi.stubEnv('VITE_TARGET', 'web');
-    render(<FirstRunGate firstRun={firstRun()} />);
+    renderWithTopic(<FirstRunGate firstRun={firstRun()} />);
     expect(screen.getByText('first-run-dialog:')).toBeTruthy();
   });
   it('web with a data root and no copy status: the deployment error', () => {
     vi.stubEnv('VITE_TARGET', 'web');
-    render(<FirstRunGate firstRun={firstRun({ dataRoot: '/data' })} />);
+    renderWithTopic(<FirstRunGate firstRun={firstRun({ dataRoot: '/data' })} />);
     expect(screen.getByText('deployment-error:/data')).toBeTruthy();
   });
   it('web with a copy running: the progress screen; complete or unknown: the deployment error', () => {
     vi.stubEnv('VITE_TARGET', 'web');
-    const { unmount } = render(<FirstRunGate firstRun={firstRun({ dataRoot: '/d', copyStatus: { state: 'copying' } })} />);
+    const { unmount } = renderWithTopic(<FirstRunGate firstRun={firstRun({ dataRoot: '/d', copyStatus: { state: 'copying' } })} />);
     expect(screen.getByText('startup-progress:copying')).toBeTruthy();
     unmount();
     for (const state of ['complete', 'unknown']) {
-      const r = render(<FirstRunGate firstRun={firstRun({ dataRoot: '/d', copyStatus: { state } })} />);
+      const r = renderWithTopic(<FirstRunGate firstRun={firstRun({ dataRoot: '/d', copyStatus: { state } })} />);
       expect(screen.getByText('deployment-error:/d')).toBeTruthy();
       r.unmount();
     }
@@ -49,7 +50,7 @@ describe('FirstRunGate', () => {
 
 describe('LoadingScreen / BackgroundLoadingBanner', () => {
   it('shows the bar and Loading... until the first perspective has loaded, then Initializing...', () => {
-    const { container, rerender } = render(<LoadingScreen progress={{ completed: [], total: 3 }} />);
+    const { container, rerender } = renderWithTopic(<LoadingScreen progress={{ completed: [], total: 3 }} />);
     expect(screen.getByText('Loading Accelerationist Perspective...')).toBeTruthy();
     expect(screen.getByText('Loading...')).toBeTruthy();
     expect((container.querySelector('.loading-bar-fill') as HTMLElement).style.width).toBe('0%');
@@ -58,7 +59,7 @@ describe('LoadingScreen / BackgroundLoadingBanner', () => {
     expect((container.querySelector('.loading-bar-fill') as HTMLElement).style.width).toBe('33%');
   });
   it('no bar when nothing is expected', () => {
-    const { container } = render(<LoadingScreen progress={{ completed: [], total: 0 }} />);
+    const { container } = renderWithTopic(<LoadingScreen progress={{ completed: [], total: 0 }} />);
     expect(container.querySelector('.loading-bar-track')).toBeNull();
   });
   it('the background banner counts completed of total', () => {

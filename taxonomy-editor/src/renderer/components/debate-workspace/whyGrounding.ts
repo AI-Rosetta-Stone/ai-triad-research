@@ -38,7 +38,6 @@ export type WhyState =
   | { status: 'loading' }
   | { status: 'ready'; camps: CampWhy[]; total: number; taxonomyLoaded: boolean };
 
-const TAXONOMY_FILES = ['accelerationist', 'safetyist', 'skeptic', 'situations'] as const;
 const CAMP_IDS = WHY_CAMPS.map(c => c.id);
 
 interface TaxonomyNode { id: string; label?: string; graph_attributes?: { debate_tested?: { tier?: GroundingTier } } }
@@ -51,15 +50,15 @@ function recordWarn(message: string, err: unknown): void {
 /** Labels and testing tiers are read from the four taxonomy files at render time (not stored on the debate). Null when none of them loaded. */
 let cachedLookup: Promise<GroundingLookup | null> | null = null;
 /** The taxonomy does not change while the app runs: read it once. A read where no file loaded is not kept, so the next debate tries again. */
-function lookupOnce(): Promise<GroundingLookup | null> {
-  if (!cachedLookup) cachedLookup = loadLookup().then(l => { if (!l) cachedLookup = null; return l; });
+function lookupOnce(campKeys: readonly string[]): Promise<GroundingLookup | null> {
+  if (!cachedLookup) cachedLookup = loadLookup([...campKeys, 'situations']).then(l => { if (!l) cachedLookup = null; return l; });
   return cachedLookup;
 }
 /** For tests. */
 export function resetWhyLookup(): void { cachedLookup = null; }
 
-async function loadLookup(): Promise<GroundingLookup | null> {
-  const files = await Promise.all(TAXONOMY_FILES.map(name => Promise.resolve().then(() => api.loadTaxonomyFile(name)).catch((err: unknown) => { recordWarn(`Failed to load taxonomy file: ${name} (the Why tab shows ids without labels for its nodes)`, err); return null; })));
+async function loadLookup(names: readonly string[]): Promise<GroundingLookup | null> {
+  const files = await Promise.all(names.map(name => Promise.resolve().then(() => api.loadTaxonomyFile(name)).catch((err: unknown) => { recordWarn(`Failed to load taxonomy file: ${name} (the Why tab shows ids without labels for its nodes)`, err); return null; })));
   const labels = new Map<string, string>();
   const tiers = new Map<string, GroundingTier>();
   let loaded = 0;
@@ -102,9 +101,9 @@ export function useWhyCamps(transcript: readonly TranscriptEntry[] | undefined):
     let cancelled = false;
     setLookup(null);
     // loadLookup never rejects (each file's failure is logged and degrades to ids without labels), so there is no failed state: docs/ux/debate-why-tab.md §6.
-    void lookupOnce().then(l => { if (!cancelled) setLookup({ lookup: l }); });
+    void lookupOnce(topicCamps.ids).then(l => { if (!cancelled) setLookup({ lookup: l }); });
     return () => { cancelled = true; };
-  }, [has]);
+  }, [has, topicCamps.ids]);
   return useWhyState(has, transcript, lookup, topicCamps);
 }
 

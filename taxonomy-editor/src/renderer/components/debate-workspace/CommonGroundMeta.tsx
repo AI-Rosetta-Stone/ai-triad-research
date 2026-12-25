@@ -8,7 +8,8 @@
 import { useId, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { AgreementPointView } from '@lib/debate/synthesisView';
-import { campName, campsShown, concededLabel } from './commonGroundPoints';
+import { allCampsChip, campName, campsShown, concededLabel } from './commonGroundPoints';
+import { useTopic } from '../../topic/TopicProvider';
 import { CommonGroundSaid } from './CommonGroundSaid';
 
 const TIP_CONVERGED = 'The camps started apart and came to this point during the debate.';
@@ -28,17 +29,18 @@ function Flag({ text, tip }: { text: string; tip: string }) {
 export function CommonGroundMeta({ point, campClass }: { point: AgreementPointView; campClass: (id: string) => string }) {
   const [open, setOpen] = useState(false);
   const quoteId = useId();
-  const shown = campsShown(point);
-  const conceded = concededLabel(point.concededBy);
+  const camps = useTopic().camps;
+  const shown = campsShown(point, camps.length);
+  const conceded = concededLabel(point.concededBy, camps);
   const began = point.originalDisagreement?.trim();
   const hasMeta = shown.kind !== 'none' || point.converged || !!conceded || !!began;
   return (
     <>
       {hasMeta && (
         <span className="syn-cg-meta">
-          {shown.kind === 'all' && <span className="syn-cg-chip-all">All three camps</span>}
+          {shown.kind === 'all' && <span className="syn-cg-chip-all">{allCampsChip(camps.length)}</span>}
           {shown.kind === 'camps' && shown.camps.map(c => (
-            <span key={c} className={`syn-camp-chip syn-cg-chip ${campClass(c)}`} data-camp={c}><span className="syn-camp-dot" aria-hidden="true" />{campName(c)}</span>
+            <span key={c} className={`syn-camp-chip syn-cg-chip ${campClass(c)}`} data-camp={c}><span className="syn-camp-dot" aria-hidden="true" />{campName(c, camps)}</span>
           ))}
           {point.converged && <Flag text="Converged" tip={TIP_CONVERGED} />}
           {conceded && <Flag text={conceded} tip={TIP_CONCEDED} />}

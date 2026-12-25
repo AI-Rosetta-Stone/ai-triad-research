@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { nodePovFromId } from '@lib/debate/nodeIdUtils';
+import { nodePovFromIdIn } from '@lib/debate/nodeIdUtils';
+import { useTopic } from '../../topic/TopicProvider';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { resyncTracked, type SyncStatus } from '../../utils/syncApi';
@@ -96,6 +97,7 @@ export function SaveBar() {
   }, [dirty.size, syncStatus.enabled, refreshSync]);
 
   const hasErrors = Object.keys(validationErrors).length > 0;
+  const topic = useTopic();
 
   const dirtyList = useMemo(() => [...dirty].map(formatFileKey).join(', '), [dirty]);
 
@@ -109,7 +111,7 @@ export function SaveBar() {
       if (parts[0] === 'nodes' && parts.length >= 3) {
         // POV / situations: nodes.NODE_ID.field
         const nodeId = parts[1];
-        fileKey = nodePovFromId(nodeId) ?? 'unknown';
+        fileKey = nodePovFromIdIn(topic, nodeId) ?? 'unknown';
         fieldPath = `${nodeId} → ${parts.slice(2).join('.')}`;
       } else if (parts[0].startsWith('conflict-')) {
         fileKey = parts[0];
@@ -123,7 +125,7 @@ export function SaveBar() {
       groups[displayKey].push({ path: fieldPath, message });
     }
     return groups;
-  }, [validationErrors]);
+  }, [validationErrors, topic]);
 
   if (!adminFlag) return null;
   // t/1305 (the human, Design spec): in Simple view the bar says nothing while everything is saved. It shows for unsaved changes,

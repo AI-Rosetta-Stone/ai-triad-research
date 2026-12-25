@@ -7,8 +7,9 @@
 // result/error/actions) is covered in ExplainPanel.test.tsx — this file is wiring-only, so
 // ExplainPanel is stubbed to capture the props TaxonomyRefsSection passed it.
 
+import { renderWithTopic as render } from '../../topic/testing';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { screen, fireEvent, cleanup, act } from '@testing-library/react';
 import type { TranscriptEntry } from '../../types/debate';
 import { TaxonomyRefsSection } from './TaxonomyRefs';
 import { requestExplainForSelection } from './explainRequestBus';

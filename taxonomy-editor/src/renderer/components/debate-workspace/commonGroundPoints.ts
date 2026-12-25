@@ -10,31 +10,39 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 export const INTRO_ALL_THREE = 'Points all three camps accept.';
 export const INTRO_MIXED = 'Points two or more camps accept. Each shows which camps.';
 
-/** The camp's display name: its stored id with a capital (the ids are the camp names, lower-case). */
-export function campName(id: string): string {
+type Camps = readonly { key: string; label: string }[];
+
+/** The camp's display name: the topic's label for the stored id, else the id with a capital. */
+export function campName(id: string, camps: Camps): string {
   const t = id.trim();
+  const camp = camps.find(c => c.key === t.toLowerCase());
+  if (camp) return camp.label;
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
 /** How a point's camps are shown: `all` is the one neutral chip, `camps` is one chip per camp (one or two), `none` shows no chip. */
 export type CampsShown = { kind: 'all' } | { kind: 'camps'; camps: string[] } | { kind: 'none' };
 
-export function campsShown(point: Pick<AgreementPointView, 'povers'>): CampsShown {
+export function campsShown(point: Pick<AgreementPointView, 'povers'>, campCount: number): CampsShown {
   const camps = [...new Set(point.povers)];
-  if (camps.length >= 3) return { kind: 'all' };
+  if (campCount > 1 && camps.length >= campCount) return { kind: 'all' };
   return camps.length === 0 ? { kind: 'none' } : { kind: 'camps', camps };
 }
 
-/** The intro line for the section: the all-three wording only when every point has all three camps. No points, no intro. */
-export function commonGroundIntro(points: readonly AgreementPointView[]): string | null {
+/** The chip for a point every camp shares. */
+export const allCampsChip = (campCount: number): string => (campCount === 3 ? 'All three camps' : campCount === 2 ? 'Both camps' : `All ${campCount} camps`);
+
+/** The intro line for the section: the every-camp wording only when every point has all the topic's camps. No points, no intro. */
+export function commonGroundIntro(points: readonly AgreementPointView[], campCount: number): string | null {
   if (points.length === 0) return null;
-  return points.every(p => campsShown(p).kind === 'all') ? INTRO_ALL_THREE : INTRO_MIXED;
+  if (!points.every(p => campsShown(p, campCount).kind === 'all')) return INTRO_MIXED;
+  return campCount === 3 ? INTRO_ALL_THREE : campCount === 2 ? 'Points both camps accept.' : `Points all ${campCount} camps accept.`;
 }
 
 /** `Conceded by Skeptic`, `Conceded by Safetyist and Skeptic`; null when nobody conceded. The engine ships one string (t/2528), so
  *  a list inside it ('a, b', 'a and b') is split into camps. */
-export function concededLabel(concededBy: string | null): string | null {
-  const names = (concededBy ?? '').split(/\s*(?:,|&|\band\b)\s*/i).map(s => s.trim()).filter(Boolean).map(campName);
+export function concededLabel(concededBy: string | null, camps: Camps): string | null {
+  const names = (concededBy ?? '').split(/\s*(?:,|&|\band\b)\s*/i).map(s => s.trim()).filter(Boolean).map(n => campName(n, camps));
   if (names.length === 0) return null;
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
   return `Conceded by ${list}`;

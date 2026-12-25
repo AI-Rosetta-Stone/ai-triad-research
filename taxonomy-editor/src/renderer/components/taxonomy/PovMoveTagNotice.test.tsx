@@ -3,6 +3,7 @@
 
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import { PovMoveTagNotice } from './PovMoveTagNotice';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 
@@ -17,7 +18,7 @@ describe('PovMoveTagNotice', () => {
 
   it('names the removed tags and both POVs on the moved node', () => {
     useTaxonomyStore.setState({ lastPovMoveReport: report });
-    render(<PovMoveTagNotice nodeId="saf-beliefs-009" />);
+    renderWithTopic(<PovMoveTagNotice nodeId="saf-beliefs-009" />);
     const text = screen.getByRole('status').textContent ?? '';
     expect(text).toContain('Accelerationist');
     expect(text).toContain('Safetyist');
@@ -26,7 +27,7 @@ describe('PovMoveTagNotice', () => {
 
   it('renders nothing on any other node, or when nothing was stripped', () => {
     useTaxonomyStore.setState({ lastPovMoveReport: report });
-    const { container, rerender } = render(<PovMoveTagNotice nodeId="saf-beliefs-001" />);
+    const { container, rerender } = renderWithTopic(<PovMoveTagNotice nodeId="saf-beliefs-001" />);
     expect(container.firstChild).toBeNull();
     useTaxonomyStore.setState({ lastPovMoveReport: { ...report, strippedTags: [] } });
     rerender(<PovMoveTagNotice nodeId="saf-beliefs-009" />);
@@ -35,7 +36,7 @@ describe('PovMoveTagNotice', () => {
 
   it('dismiss clears the report', () => {
     useTaxonomyStore.setState({ lastPovMoveReport: report });
-    render(<PovMoveTagNotice nodeId="saf-beliefs-009" />);
+    renderWithTopic(<PovMoveTagNotice nodeId="saf-beliefs-009" />);
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(useTaxonomyStore.getState().lastPovMoveReport).toBeNull();
   });

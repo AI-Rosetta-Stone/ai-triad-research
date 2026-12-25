@@ -6,8 +6,7 @@
 
 import type { TaxonomyStore } from '../types';
 import type { PovNode, Pov, PovTaxonomyFile } from '../../../types/taxonomy';
-import { POV_META } from '@lib/electron-shared/povMeta';
-import { campFile } from '../campFiles'; // t/2674 PR1
+import { campFile, storeCamps } from '../campFiles'; // t/2674 PR1
 import { listedPolicies, policyIdResolver } from '../../../utils/policyRegistry';
 
 type Edge = NonNullable<TaxonomyStore['edgesFile']>['edges'][number];
@@ -82,9 +81,6 @@ function policyRegistryJsonOf(registry: TaxonomyStore['policyRegistry'], node: P
 }
 
 export function buildNodeCritiqueInputs(state: TaxonomyStore, pov: Pov, node: PovNode): NodeCritiqueInputs {
-  const povLabels: Record<string, string> = Object.fromEntries(
-    Object.entries(POV_META).map(([k, v]) => [k, v.label]),
-  );
   const neighborIds = neighborIdsOf(node);
   const relevantEdges = state.edgesFile?.edges.filter(
     e => neighborIds.has(e.source) || neighborIds.has(e.target)
@@ -95,7 +91,7 @@ export function buildNodeCritiqueInputs(state: TaxonomyStore, pov: Pov, node: Po
     povJson: povJsonOf(campFile(state, pov), node, neighborIds),
     policyRegistryJson: policyRegistryJsonOf(state.policyRegistry, node, relevantEdges),
     nodeJson: JSON.stringify(node, null, 2),
-    povName: povLabels[pov] || pov,
+    povName: storeCamps().find(c => c.key === pov)?.label ?? pov,
   };
 }
 

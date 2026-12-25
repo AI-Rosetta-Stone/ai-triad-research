@@ -283,21 +283,21 @@ describe('Plan and Claims tabs split the How layout (human request)', () => {
 describe('claim labels and attacker speaker (t/469 amendment, t/988)', () => {
   const atk = { id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' } as const;
   it('labels a card "ATTACKED BY <camp-prefixed id>": no claim id, no camp name (t/988)', () => {
-    expect(pairLabel(atk)).toBe('ATTACKED BY SAF-AN-42');
-    expect(pairLabel({ id: 'AN-39', text: '', kind: 'supports', speaker: 'skeptic' })).toBe('SUPPORTED BY SKP-AN-39');
-    expect(pairLabel({ id: 'AN-42', text: '', kind: 'attacks' })).toBe('ATTACKED BY AN-42');
+    expect(pairLabel(atk, BUILTIN_AI_CONTEXT.camps)).toBe('ATTACKED BY SAF-AN-42');
+    expect(pairLabel({ id: 'AN-39', text: '', kind: 'supports', speaker: 'skeptic' }, BUILTIN_AI_CONTEXT.camps)).toBe('SUPPORTED BY SKP-AN-39');
+    expect(pairLabel({ id: 'AN-42', text: '', kind: 'attacks' }, BUILTIN_AI_CONTEXT.camps)).toBe('ATTACKED BY AN-42');
   });
 
   it('keeps the camp name in the accessible name', () => {
-    expect(pairAriaLabel(atk)).toBe('Attacked by Safetyist, SAF-AN-42');
-    expect(pairAriaLabel({ id: 'AN-1', text: '', kind: 'supports', speaker: 'accelerationist' })).toBe('Supported by Accelerationist, ACC-AN-1');
-    expect(pairAriaLabel({ id: 'AN-42', text: '', kind: 'supports' })).toBe('Supported by AN-42');
+    expect(pairAriaLabel(atk, BUILTIN_AI_CONTEXT.camps)).toBe('Attacked by Safetyist, SAF-AN-42');
+    expect(pairAriaLabel({ id: 'AN-1', text: '', kind: 'supports', speaker: 'accelerationist' }, BUILTIN_AI_CONTEXT.camps)).toBe('Supported by Accelerationist, ACC-AN-1');
+    expect(pairAriaLabel({ id: 'AN-42', text: '', kind: 'supports' }, BUILTIN_AI_CONTEXT.camps)).toBe('Supported by AN-42');
   });
 
   it('colours the attacker id by camp; the visible text is aria-hidden and the full form is read instead (t/845, t/988)', () => {
     const { container } = renderWithTopic(<div><PairLabel item={atk} /></div>);
     const visible = container.querySelector('[aria-hidden="true"]') as HTMLElement;
-    expect(visible.textContent).toBe(pairLabel(atk));
+    expect(visible.textContent).toBe(pairLabel(atk, BUILTIN_AI_CONTEXT.camps));
     const coloured = container.querySelectorAll('.pov-name');
     expect(coloured).toHaveLength(1);
     expect(coloured[0].className).toBe('pov-name sh-pair-id'); // sh-pair-id is white-space: nowrap, so the id never breaks at its hyphen

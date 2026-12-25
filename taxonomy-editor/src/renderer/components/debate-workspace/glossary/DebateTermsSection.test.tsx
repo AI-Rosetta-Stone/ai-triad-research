@@ -3,8 +3,9 @@
 
 // t/1602: the reader's Terms section (docs/ux/debate-terms-section.md).
 
+import { renderWithTopic as render } from '../../../topic/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { GlossaryProvider } from './GlossaryContext';
 import { TermsRowsProvider, TermsAvailabilityReporter, resetTermsCaches } from './TermsRowsContext';
 import { DebateTermsSection, capitalizeFirst } from './DebateTermsSection';

@@ -13,6 +13,8 @@ import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { TaxonomyRef } from '@lib/debate/types';
 import { SourcesPanel, type NodeSources } from '../policy/SourcesPanel';
+import { useCampKeyOfNodeId } from '../shared/campOptions';
+import { useTopic } from '../../topic/TopicProvider';
 import type { PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveProfileButton } from './PerspectiveCard';
 import type { StatementRefs } from './synthesisSourceRefs';
@@ -25,9 +27,6 @@ type NodeState = { status: 'loading' } | { status: 'ok'; docs: number; refs: num
 
 const campClassOf = (id: string): string =>
   id === 'accelerationist' ? 'syn-camp-acc' : id === 'safetyist' ? 'syn-camp-saf' : id === 'skeptic' ? 'syn-camp-skp' : 'syn-camp-other';
-/** The camp a node id belongs to by its prefix (acc-, saf-, skp-); none for situations and cross-cutting nodes. */
-export const campOfNode = (id: string): string | null => ({ acc: 'accelerationist', saf: 'safetyist', skp: 'skeptic' } as Record<string, string>)[id.split('-')[0]] ?? null;
-const campName = (id: string): string => (id ? id.charAt(0).toUpperCase() + id.slice(1) : 'Unknown');
 
 /** Distinct documents the node has: the index lists one reference per key point, grouped by canonical document. */
 function documentCount(sources: { canonicalDocId: string }[]): number {
@@ -92,7 +91,8 @@ function NodeRow({ r, state, onRetry, onCloseForProfile }: {
   // The label the taxonomy knows (Design t/1201: a bare id is no use to a reader); the id alone only when nothing resolves.
   const label = r.label || getLabelForId(r.node_id) || '';
   const showId = !!label && label !== r.node_id;
-  const camp = campOfNode(r.node_id);
+  const camp = useCampKeyOfNodeId()(r.node_id);
+  const campName = useCampName();
   return (
     <li className="syn-drew-row" data-node-id={r.node_id}>
       <div className="syn-drew-node">
@@ -134,7 +134,14 @@ function NodeRow({ r, state, onRetry, onCloseForProfile }: {
   );
 }
 
+/** The topic's label for a camp key, else the key with a capital. */
+function useCampName(): (id: string) => string {
+  const topic = useTopic();
+  return id => topic.campByKey(id)?.label ?? (id ? id.charAt(0).toUpperCase() + id.slice(1) : 'Unknown');
+}
+
 function Statement({ text, speaker }: { text: string; speaker: string }) {
+  const campName = useCampName();
   const [full, setFull] = useState(false);
   const long = text.length > 220;
   return (

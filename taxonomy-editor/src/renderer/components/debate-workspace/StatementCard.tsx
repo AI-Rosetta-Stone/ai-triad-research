@@ -24,7 +24,8 @@ import { entrySpeakerLabel, entrySpeakerColor } from './speakerHelpers';
 import { ViewTierContext } from './viewTier';
 import { cardDefaultTier } from './debateViews';
 import type { AnchorHTMLAttributes, ComponentType, HTMLAttributes } from 'react';
-import { parseEntityRef } from '@lib/entities/types';
+import { parseEntityRefIn } from '@lib/entities/types';
+import { useTopic } from '../../topic/TopicProvider';
 import type { FactVerdict, FactDiscrepancy } from '@lib/debate/types';
 import { REF_LINK_CLASS } from '../shared/refLinkifyPlugin';
 import { GLOSSARY_MATCH_CLASS } from './glossary/remarkGlossary';
@@ -87,16 +88,17 @@ const DISCREPANCY_DIMENSION_LABEL: Record<FactDiscrepancy['dimension'], string> 
  * `span` md-component: renders a `scanRefs`-detected ID token (marked `ref-link` by
  * the remark plugin) as a selectable button that opens the shared DetailPane; every
  * other span (e.g. pov-name colorization) passes through unchanged. For node/sit/pol
- * the displayed token IS the id, so parseEntityRef(children) recovers the ref without
+ * the displayed token IS the id, so parseEntityRefIn(topic, children) recovers the ref without
  * a data round-trip; a non-parsing token falls through to a plain span. (t/1776)
  */
 function RefLinkSpan({ node: _node, className, children, ...props }: HTMLAttributes<HTMLSpanElement> & { node?: unknown }) {
+  const topic = useTopic();
   const glossaryId = (props as { 'data-glossary-id'?: string })['data-glossary-id'];
   if (glossaryId && (className ?? '').split(/\s+/).includes(GLOSSARY_MATCH_CLASS)) {
     return <GlossaryTermView entryId={glossaryId}>{children}</GlossaryTermView>;
   }
   if ((className ?? '').split(/\s+/).includes(REF_LINK_CLASS) && typeof children === 'string') {
-    const ref = parseEntityRef(children);
+    const ref = parseEntityRefIn(topic, children);
     if (ref) {
       return (
         <button
@@ -389,6 +391,7 @@ function StatementCardHeader({
   turnSymbols: { symbol: string; tooltip: string }[] | undefined;
   whySourceCount: number;
 }) {
+  const camps = useTopic().camps;
   // t/4914 spec §2: the concluding (Synthesis) card's header drops the speaker/id/type
   // row for a plain "SYNTHESIS" eyebrow. The statement id anchor is preserved (still
   // used by cross-references and diagnostics) by moving it onto the eyebrow itself.
@@ -412,7 +415,7 @@ function StatementCardHeader({
             id={statementId ? `stmt-${statementId}` : undefined}
             data-statement-id={statementId}
             data-an-id={anNodeId ?? undefined}
-            title={[statementTitle(statementId, kindLabel(entry.type)), anNodeId && `argument node ${anLabel(anNodeId, entry.speaker)}`].filter(Boolean).join(' · ') || undefined}
+            title={[statementTitle(statementId, kindLabel(entry.type)), anNodeId && `argument node ${anLabel(anNodeId, entry.speaker, camps)}`].filter(Boolean).join(' · ') || undefined}
           >
             <span className="debate-statement-kind-dot" aria-hidden="true">· </span>{kindLabel(entry.type)}
           </span>

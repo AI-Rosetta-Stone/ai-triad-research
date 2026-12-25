@@ -46,6 +46,7 @@ import {
 
 import { loadPromptWithFragments } from '../../../lib/electron-shared/promptLoader';
 import { topicPromptRenderOptions } from './topicPromptOptions';
+import type { TopicGateState } from './topicGate';
 
 /**
  * The add-taxonomy-node schema with the `interpretations` object keyed by the topic's camps (t/1972). For the built-in AI context it
@@ -71,7 +72,30 @@ export function createAddNodeSchema(topic: TopicContext): z.ZodType<[AddTaxonomy
 // src/main) puts __dirname 5 levels deep, so the old `path.resolve(__dirname,
 // '../../..')` resolved to dist/main/ and broke all prompt + ai-models.json loads (t/1719).
 
-export function registerIpcHandlers(topic: TopicContext): void {
+export function registerIpcHandlers(topic: TopicContext, gate: TopicGateState): void {
+  // t/3366: while the open topic folder cannot be opened, the pack-writing and AI-spending channels refuse (t/3364). Reads stay
+  // enabled (t/3364#3); the renderer's blocking screen is t/3367. The refusal is an ActionableError, so the renderer sees the same
+  // shape as any other handler failure.
+  const refuseIfBlocked = (channel: string): void => {
+    if (gate.open) return;
+    const why =
+      gate.reason === 'other_topic' ? `the open topic is "${gate.topicName}" (id ${gate.topicId})`
+      : gate.reason === 'in_setup' ? 'the open topic is still being set up'
+      : `the open topic's folder is broken (${gate.detail})`;
+    const nextSteps =
+      gate.reason === 'other_topic' ? ['Open this topic in the Taxonomy Editor. Summary Viewer will only open the AI topic for now.']
+      : gate.reason === 'in_setup' ? ['Finish the topic setup, then open the topic again.']
+      : ['Repair the topic folder (a valid topic.json), then open it again.'];
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-gate', level: 'warn', message: `${channel} refused: ${why}` });
+    throw new ActionableError({
+      goal: 'Use Summary Viewer with the open topic',
+      problem: `${channel} is refused: the open topic cannot be opened yet (${why}). Writes and AI calls are off while it is not open.`,
+      location: `ipcHandlers.ts:${channel}`,
+      nextSteps,
+      code: 'topic_not_openable',
+    });
+  };
+
   // === No-arg handlers (no validation needed) ===
 
   ipcMain.handle('get-taxonomy-dirs', () => getTaxonomyDirs());
@@ -79,8 +103,13 @@ export function registerIpcHandlers(topic: TopicContext): void {
   ipcMain.handle('discover-sources', () => discoverSources());
   ipcMain.handle('load-taxonomy', () => loadTaxonomy());
   ipcMain.handle('load-policy-registry', () => readPolicyRegistry());
-  ipcMain.handle('refresh-ai-models', async () => refreshAIModels());
+  ipcMain.handle('refresh-ai-models', async () => {
+    refuseIfBlocked('refresh-ai-models');
+    return refreshAIModels();
+  });
   ipcMain.handle('load-embeddings', () => loadEmbeddings());
+  // t/3366: the renderer asks what the main process decided about the open topic folder; t/3367 shows it.
+  ipcMain.handle('get-topic-gate', () => gate);
 
   // t/1517: the Ollama server URL and its live model list.
   const settingsFile = () => path.join(app.getPath('userData'), SETTINGS_FILE_NAME);
@@ -102,9 +131,13 @@ export function registerIpcHandlers(topic: TopicContext): void {
   validatedHandle('set-ollama-base-url', oneString, (_event, url) => writeOllamaBaseUrl(settingsFile(), url));
 
   // The argument is a URL typed in Settings and not saved yet (Test); without one, the saved URL.
-  validatedHandle('list-ollama-models', optionalString, (_event, url) => listOllamaForUi(url && url.trim() !== '' ? url : readOllamaBaseUrl(settingsFile())));
+  validatedHandle('list-ollama-models', optionalString, (_event, url) => {
+    refuseIfBlocked('list-ollama-models');
+    return listOllamaForUi(url && url.trim() !== '' ? url : readOllamaBaseUrl(settingsFile()));
+  });
 
   validatedHandle('set-taxonomy-dir', oneString, (_event, dirName) => {
+    refuseIfBlocked('set-taxonomy-dir');
     setActiveTaxonomyDir(dirName);
   });
 
@@ -117,6 +150,7 @@ export function registerIpcHandlers(topic: TopicContext): void {
   });
 
   validatedHandle('compute-query-embedding', oneString, async (_event, text) => {
+    refuseIfBlocked('compute-query-embedding');
     try {
       return await computeQueryEmbedding(text);
     } catch (err) {
@@ -175,6 +209,7 @@ export function registerIpcHandlers(topic: TopicContext): void {
   // === String array ===
 
   validatedHandle('compute-embeddings', stringArray, async (_event, texts) => {
+    refuseIfBlocked('compute-embeddings');
     try {
       return await computeEmbeddings(texts);
     } catch (err) {
@@ -205,6 +240,7 @@ export function registerIpcHandlers(topic: TopicContext): void {
   // === Two strings + optional ===
 
   validatedHandle('generate-content', twoStringsAndOptional, async (_event, systemPrompt, userPrompt, model?) => {
+    refuseIfBlocked('generate-content');
     try {
       return await generateContent(systemPrompt, userPrompt, model);
     } catch (err) {
@@ -233,16 +269,19 @@ export function registerIpcHandlers(topic: TopicContext): void {
   // === String + record ===
 
   validatedHandle('update-node-fields', stringAndRecord, (_event, nodeId, fields) => {
+    refuseIfBlocked('update-node-fields');
     return updateNodeFields(topic, nodeId, fields);
   });
 
   // === Object / unknown args ===
 
   validatedHandle('add-taxonomy-node', createAddNodeSchema(topic), (_event, req) => {
+    refuseIfBlocked('add-taxonomy-node');
     return addTaxonomyNode(topic, req);
   });
 
   validatedHandle('persist-edges', unknownArray, (_event, edges) => {
+    refuseIfBlocked('persist-edges');
     return persistEdges(edges as Parameters<typeof persistEdges>[0]);
   });
 

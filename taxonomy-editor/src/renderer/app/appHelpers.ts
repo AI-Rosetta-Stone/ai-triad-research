@@ -3,7 +3,7 @@
 
 // t/1581: pure decisions pulled out of MainApp (App.tsx) so each is a small, testable function.
 
-import { nodePovFromId } from '@lib/debate/nodeIdUtils';
+import { nodePovFromIdIn } from '@lib/debate/nodeIdUtils';
 import type { TopicContext } from '@lib/topic/browser';
 import { isCampTab } from '../navigation/campTabs';
 
@@ -43,8 +43,8 @@ export function showPovHeaderFor(activeTab: string, toolbarPanel: string | null)
 }
 
 /** The tab an external focus-node request opens, from the node id's prefix; null when the prefix is unknown. */
-export function tabForFocusedNode(nodeId: string): string | null {
-  const pov = nodePovFromId(nodeId);
+export function tabForFocusedNode(nodeId: string, topic: TopicContext): string | null {
+  const pov = nodePovFromIdIn(topic, nodeId);
   if (pov) return pov;
   if (nodeId.startsWith('conflict-')) return 'conflicts';
   if (nodeId.startsWith('pol-')) return 'situations';

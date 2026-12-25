@@ -3,6 +3,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import type { TaxonomyUpdatedEvent } from './TaxonomyUpdateToast';
 
 // Flight recorder is a no-op in tests.
@@ -45,25 +46,25 @@ describe('TaxonomyUpdateToast', () => {
   });
 
   it('renders nothing until an event arrives', () => {
-    const { container } = render(<TaxonomyUpdateToast />);
+    const { container } = renderWithTopic(<TaxonomyUpdateToast />);
     expect(container.firstChild).toBeNull();
   });
 
   it('shows a toast describing who changed what', () => {
-    render(<TaxonomyUpdateToast />);
+    renderWithTopic(<TaxonomyUpdateToast />);
     emit({ user: 'Alice', nodeCount: 3, povs: ['accelerationist', 'safetyist'] });
     expect(screen.getByText('Alice')).toBeInTheDocument();
     expect(screen.getByText(/updated 3 nodes in Accelerationist, Safetyist/)).toBeInTheDocument();
   });
 
   it('singularizes a one-node change', () => {
-    render(<TaxonomyUpdateToast />);
+    renderWithTopic(<TaxonomyUpdateToast />);
     emit({ user: 'Bob', nodeCount: 1, povs: ['skeptic'] });
     expect(screen.getByText(/updated 1 node in Skeptic/)).toBeInTheDocument();
   });
 
   it('auto-dismisses after the TTL', () => {
-    render(<TaxonomyUpdateToast />);
+    renderWithTopic(<TaxonomyUpdateToast />);
     emit({ user: 'Alice', nodeCount: 2, povs: ['accelerationist'] });
     expect(screen.getByText('Alice')).toBeInTheDocument();
     act(() => { vi.advanceTimersByTime(8000); });
@@ -72,13 +73,13 @@ describe('TaxonomyUpdateToast', () => {
 
   it('renders nothing (and never subscribes) when the bridge lacks the method — Electron/older bridge', () => {
     hasMethod = false;
-    const { container } = render(<TaxonomyUpdateToast />);
+    const { container } = renderWithTopic(<TaxonomyUpdateToast />);
     expect(container.firstChild).toBeNull();
     expect(subscriber).toBeNull();
   });
 
   it('unsubscribes on unmount', () => {
-    const { unmount } = render(<TaxonomyUpdateToast />);
+    const { unmount } = renderWithTopic(<TaxonomyUpdateToast />);
     emit({ user: 'Alice', nodeCount: 1, povs: [] });
     unmount();
     expect(unsub).toHaveBeenCalled();

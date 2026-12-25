@@ -7,7 +7,8 @@
 
 import type { PinnedData } from '../../hooks/useTaxonomyStore/slices/taxonomyDataSlice';
 
-export type WhyCamp = 'acc' | 'saf' | 'skp';
+/** A camp's node-id prefix ('acc'). */
+export type WhyCamp = string;
 
 export interface WhyNodeCardModel {
   id: string;
@@ -25,7 +26,6 @@ export interface WhyNodeCardModel {
 }
 
 const CATEGORY_LABEL: Record<string, string> = { Beliefs: 'Belief', Desires: 'Desire', Intentions: 'Intention' };
-const CAMP_OF_POV: Record<string, WhyCamp> = { accelerationist: 'acc', safetyist: 'saf', skeptic: 'skp' };
 
 /** The popup is for readers, so it shows the plain-language description; the formal one only where no plain text exists. */
 function readerDescription(node: { description?: string | null; plain_description?: string | null }): string {
@@ -38,9 +38,9 @@ function aphorismOf(node: { graph_attributes?: { aphorism?: unknown } | null }):
   return typeof a === 'string' ? a.trim() : '';
 }
 
-export function whyNodeCardModel(nodeId: string, data: PinnedData | null | undefined): WhyNodeCardModel {
+export function whyNodeCardModel(nodeId: string, data: PinnedData | null | undefined, camps: readonly { key: string; prefix: string }[]): WhyNodeCardModel {
   if (data?.type === 'pov') {
-    const camp = CAMP_OF_POV[data.pov] ?? null;
+    const camp = camps.find(c => c.key === data.pov)?.prefix ?? null;
     return {
       id: nodeId, title: data.node.label, camp, category: CATEGORY_LABEL[data.node.category] ?? null,
       description: readerDescription(data.node), aphorism: aphorismOf(data.node), taxonomyPath: camp ? `/taxonomy/${camp}?node=${encodeURIComponent(nodeId)}` : null, missing: false,

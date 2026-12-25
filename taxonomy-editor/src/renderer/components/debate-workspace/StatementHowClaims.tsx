@@ -38,29 +38,26 @@ export const ATTACK_TYPE_EXPLANATION: Record<NonNullable<StatementHowItem['attac
  *  p/415#2): the two edges record no order or intent, so the note does not say 'concedes, then attacks'. */
 export const CONCEDE_THEN_ATTACK_NOTE = 'This claim both supports and attacks the same claim.';
 
-const POV_LABEL: Record<NonNullable<StatementHowItem['speaker']>, string> = {
-  accelerationist: 'Accelerationist',
-  safetyist: 'Safetyist',
-  skeptic: 'Skeptic',
-};
+type Camps = readonly { key: string; prefix: string; label: string }[];
+const campLabel = (camps: Camps, key: string): string => camps.find(c => c.key === key)?.label ?? key;
 
 /** The visible card label: "ATTACKED BY SAF-AN-42", or "ATTACKED BY AN-42" when the attacker is not a POV speaker.
  *  The attacked claim's id and the camp name are dropped: the claim card sits beside it and the id prefix names the camp (t/988). */
-export function pairLabel(item: StatementHowItem): string {
+export function pairLabel(item: StatementHowItem, camps: Camps): string {
   const verb = item.kind === 'attacks' ? 'ATTACKED' : 'SUPPORTED';
-  const by = item.speaker ? anLabel(item.id, item.speaker) : item.id;
+  const by = anLabel(item.id, item.speaker, camps);
   return `${verb} BY ${by}`;
 }
 
 /** The accessible name keeps the camp: "Attacked by Safetyist, SAF-AN-42". */
-export function pairAriaLabel(item: StatementHowItem): string {
+export function pairAriaLabel(item: StatementHowItem, camps: Camps): string {
   const verb = item.kind === 'attacks' ? 'Attacked' : 'Supported';
-  return item.speaker ? `${verb} by ${POV_LABEL[item.speaker]}, ${anLabel(item.id, item.speaker)}` : `${verb} by ${item.id}`;
+  return item.speaker ? `${verb} by ${campLabel(camps, item.speaker)}, ${anLabel(item.id, item.speaker, camps)}` : `${verb} by ${item.id}`;
 }
 
 /** t/1315: the link's accessible name: "Go to Accelerationist claim ACC-AN-11", or "Go to claim AN-42" for a non-POV speaker. */
-export function goToClaimLabel(item: StatementHowItem): string {
-  return item.speaker ? `Go to ${POV_LABEL[item.speaker]} claim ${anLabel(item.id, item.speaker)}` : `Go to claim ${item.id}`;
+export function goToClaimLabel(item: StatementHowItem, camps: Camps): string {
+  return item.speaker ? `Go to ${campLabel(camps, item.speaker)} claim ${anLabel(item.id, item.speaker, camps)}` : `Go to claim ${item.id}`;
 }
 
 /** Jumps to a claim card: the node id and the statement (transcript entry) that holds it. */
@@ -70,8 +67,8 @@ export type GoToClaim = (nodeId: string, entryId: string) => void;
  *  t/1315: when the claim's statement is loaded and a jump handler is given, the id is a link to that claim card. */
 export function PairLabel({ item, onGoToClaim }: { item: StatementHowItem; onGoToClaim?: GoToClaim }) {
   const verb = item.kind === 'attacks' ? 'ATTACKED' : 'SUPPORTED';
-  const idText = item.speaker ? anLabel(item.id, item.speaker) : item.id;
   const camps = useTopic().camps;
+  const idText = anLabel(item.id, item.speaker, camps);
   const prefix = item.speaker ? camps.find(c => c.key === item.speaker)?.prefix : undefined;
   const idClass = prefix ? 'pov-name sh-pair-id' : 'sh-pair-id';
   const idStyle = prefix ? campNameStyle(prefix) : undefined;
@@ -81,7 +78,7 @@ export function PairLabel({ item, onGoToClaim }: { item: StatementHowItem; onGoT
       <>
         <span aria-hidden="true">{`${verb} BY `}</span>
         <span className="sh-sr-only">{item.kind === 'attacks' ? 'Attacked by' : 'Supported by'}</span>
-        <button type="button" className={`${idClass} sh-pair-link`} style={idStyle} aria-label={goToClaimLabel(item)}
+        <button type="button" className={`${idClass} sh-pair-link`} style={idStyle} aria-label={goToClaimLabel(item, camps)}
           onClick={(e) => { e.stopPropagation(); onGoToClaim(item.id, entryId); }}>
           {idText}
         </button>
@@ -94,7 +91,7 @@ export function PairLabel({ item, onGoToClaim }: { item: StatementHowItem; onGoT
         {`${verb} BY `}
         <span className={idClass} style={idStyle}>{idText}</span>
       </span>
-      <span className="sh-sr-only">{pairAriaLabel(item)}</span>
+      <span className="sh-sr-only">{pairAriaLabel(item, camps)}</span>
     </>
   );
 }
@@ -126,11 +123,12 @@ export function retoldViewText(node: StatementHowClaim['node'], ctx: TopicContex
 
 export function ClaimRow({ claim, onGoToClaim }: { claim: StatementHowClaim; onGoToClaim?: GoToClaim }) {
   const [expanded, setExpanded] = useState(false);
-  const retold = retoldViewText(claim.node, useTopic());
+  const topic = useTopic();
+  const retold = retoldViewText(claim.node, topic);
   const items: StatementHowItem[] = orderItems(claim.attacks, claim.supports);
   const { shown, hidden } = collapseItems(items, COLLAPSE_AT);
   const visible = expanded ? items : shown;
-  const claimId = anLabel(claim.node.id, claim.node.speaker);
+  const claimId = anLabel(claim.node.id, claim.node.speaker, topic.camps);
   // t/989: the anchor is this claim's own attribution. taxonomy_refs[0] is the statement's ref, shared by every claim
   // in the turn, so it is never a fallback: an unattributed claim says so, with the reason.
   const attr = claim.node.claim_taxonomy_attribution;

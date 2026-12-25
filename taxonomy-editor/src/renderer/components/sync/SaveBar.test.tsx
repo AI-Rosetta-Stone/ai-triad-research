@@ -3,6 +3,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
@@ -79,13 +80,13 @@ const { SaveBar } = await import('./SaveBar');
 describe('SaveBar admin gate', () => {
   it('renders nothing for non-admin users', () => {
     mockUseFlag.mockReturnValue(false);
-    const { container } = render(<SaveBar />);
+    const { container } = renderWithTopic(<SaveBar />);
     expect(container.firstChild).toBeNull();
   });
 
   it('renders the bar for admin users', () => {
     mockUseFlag.mockReturnValue(true);
-    const { container } = render(<SaveBar />);
+    const { container } = renderWithTopic(<SaveBar />);
     expect(container.querySelector('.save-bar')).not.toBeNull();
   });
 });
@@ -99,7 +100,7 @@ describe('SaveBar in Simple view (t/1305)', () => {
   afterEach(() => { mockViewMode = 'advanced'; mockOnline = true; mockValidationErrors = {}; mockIntegrityIssues = []; });
 
   it('shows only the slim admin bar while everything is saved (no save status, no Save button)', () => {
-    const { container } = render(<SaveBar />);
+    const { container } = renderWithTopic(<SaveBar />);
     expect(container.querySelector('.save-bar-slim')).not.toBeNull();
     expect(screen.queryByText('All changes saved')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
@@ -107,7 +108,7 @@ describe('SaveBar in Simple view (t/1305)', () => {
 
   // t/1466 (PI): admins keep the dashboards in Simple view.
   it('the slim bar holds Usage and Engagement Analytics, and they open the dashboards', () => {
-    render(<SaveBar />);
+    renderWithTopic(<SaveBar />);
     expect(screen.getByRole('button', { name: 'Usage Analytics (admin)' })).toBeInTheDocument(); // aria-label, not only a title
     expect(screen.getByRole('button', { name: 'Engagement Analytics (admin)' })).toBeInTheDocument();
     fireEvent.click(screen.getByTitle('Usage Analytics (admin)'));
@@ -118,14 +119,14 @@ describe('SaveBar in Simple view (t/1305)', () => {
 
   it('on desktop (no web analytics route) the slim bar has Engagement only', () => {
     mockUseFlag.mockImplementation((f: string) => f !== 'env-web-analytics-dashboard');
-    render(<SaveBar />);
+    renderWithTopic(<SaveBar />);
     expect(screen.queryByTitle('Usage Analytics (admin)')).toBeNull();
     expect(screen.getByTitle('Engagement Analytics (admin)')).toBeInTheDocument();
   });
 
   it('a non-admin sees nothing in Simple view', () => {
     mockUseFlag.mockReturnValue(false);
-    const { container } = render(<SaveBar />);
+    const { container } = renderWithTopic(<SaveBar />);
     expect(container.firstChild).toBeNull();
   });
 
@@ -140,7 +141,7 @@ describe('SaveBar in Simple view (t/1305)', () => {
     ['a stale branch with no save error', () => { mockStaleBranchHint = { sessionBranch: 'f/x', behindBy: 2, untouchedNodeIds: [] }; }, /Save/],
   ])('still shows for %s', (_name, arrange, text) => {
     arrange();
-    const { container } = render(<SaveBar />);
+    const { container } = renderWithTopic(<SaveBar />);
     expect(container.querySelector('.save-bar')).not.toBeNull();
     expect(container.textContent).toMatch(text);
   });
@@ -150,7 +151,7 @@ describe('SaveBar in Simple view (t/1305)', () => {
     mockReloadKeepingEdits.mockResolvedValue({ ok: true, message: 'Resync note text', counts: { refreshed: 0, kept: 0, added: 0, dropped: 0, keptDeleted: 0 }, conflicts: [] });
     mockSaveError = 'behind main';
     mockStaleBranchHint = { sessionBranch: 'f/x', behindBy: 2, untouchedNodeIds: [] };
-    const { container, rerender } = render(<SaveBar />);
+    const { container, rerender } = renderWithTopic(<SaveBar />);
     fireEvent.click(screen.getByRole('button', { name: 'Resync' }));
     await waitFor(() => expect(mockReloadKeepingEdits).toHaveBeenCalled());
     await screen.findByText('Resync note text');
@@ -161,7 +162,7 @@ describe('SaveBar in Simple view (t/1305)', () => {
 
   it('Advanced view keeps the permanent All changes saved line', () => {
     mockViewMode = 'advanced';
-    render(<SaveBar />);
+    renderWithTopic(<SaveBar />);
     expect(screen.getByText('All changes saved')).toBeInTheDocument();
   });
 });
@@ -178,14 +179,14 @@ describe('SaveBar resync button (t/4346)', () => {
 
   it('does not render a Resync button without a stale-branch hint', () => {
     mockSaveError = 'Some other validation failure';
-    render(<SaveBar />);
+    renderWithTopic(<SaveBar />);
     expect(screen.queryByRole('button', { name: /^Resync/ })).toBeNull();
   });
 
   it('renders Resync when staleBranchHint is set alongside the save error', () => {
     mockSaveError = 'Your session branch (feature/x) is 3 commits behind main — resync to pick up the latest.';
     mockStaleBranchHint = { sessionBranch: 'feature/x', behindBy: 3, untouchedNodeIds: ['acc-goal-001'] };
-    render(<SaveBar />);
+    renderWithTopic(<SaveBar />);
     expect(screen.getByRole('button', { name: 'Resync' })).not.toBeNull();
   });
 
@@ -193,7 +194,7 @@ describe('SaveBar resync button (t/4346)', () => {
     mockSaveError = 'behind main';
     mockStaleBranchHint = { sessionBranch: 'feature/x', behindBy: 3, untouchedNodeIds: ['acc-goal-001'] };
     mockResyncTracked.mockResolvedValue({ ok: true, mode: 'rebase', session_ahead: 0, main_sha: 'abc', conflicts: false, message: 'Resynced' });
-    render(<SaveBar />);
+    renderWithTopic(<SaveBar />);
     fireEvent.click(screen.getByRole('button', { name: 'Resync' }));
     await waitFor(() => expect(mockResyncTracked).toHaveBeenCalledWith('rebase'));
     expect(mockDismissSaveError).toHaveBeenCalledTimes(1);
@@ -204,7 +205,7 @@ describe('SaveBar resync button (t/4346)', () => {
     mockSaveError = 'behind main';
     mockStaleBranchHint = { sessionBranch: 'feature/x', behindBy: 3, untouchedNodeIds: ['acc-goal-001'] };
     mockResyncTracked.mockResolvedValue({ ok: true, mode: 'rebase', session_ahead: 0, main_sha: 'abc', conflicts: false, message: 'Resynced' });
-    render(<SaveBar />);
+    renderWithTopic(<SaveBar />);
     fireEvent.click(screen.getByRole('button', { name: 'Resync' }));
     await waitFor(() => expect(mockReloadKeepingEdits).toHaveBeenCalledTimes(1));
     expect(mockRefreshSync).toHaveBeenCalledTimes(1);
@@ -215,7 +216,7 @@ describe('SaveBar resync button (t/4346)', () => {
     mockStaleBranchHint = { sessionBranch: 'feature/x', behindBy: 3, untouchedNodeIds: ['acc-goal-001'] };
     mockResyncTracked.mockResolvedValue({ ok: true, mode: 'rebase', session_ahead: 0, main_sha: 'abc', conflicts: false, message: 'Resynced' });
     mockReloadKeepingEdits.mockResolvedValue({ ok: true, message: '1 node changed on both sides', counts: { refreshed: 1, kept: 1, added: 0, dropped: 0, keptDeleted: 0 }, conflicts: [{ id: 'acc-goal-003', kind: 'edited-also-changed-upstream' }] });
-    render(<SaveBar />);
+    renderWithTopic(<SaveBar />);
     fireEvent.click(screen.getByRole('button', { name: 'Resync' }));
     const note = await screen.findByText('1 node changed on both sides');
     expect(note.className).toBe('save-bar-resync-note');
@@ -225,7 +226,7 @@ describe('SaveBar resync button (t/4346)', () => {
     mockSaveError = 'behind main';
     mockStaleBranchHint = { sessionBranch: 'feature/x', behindBy: 3, untouchedNodeIds: ['acc-goal-001'] };
     mockResyncTracked.mockRejectedValue(new Error('network down'));
-    render(<SaveBar />);
+    renderWithTopic(<SaveBar />);
     fireEvent.click(screen.getByRole('button', { name: 'Resync' }));
     const note = await screen.findByText('network down');
     expect(note.className).toBe('save-bar-resync-error');
@@ -236,7 +237,7 @@ describe('SaveBar resync button (t/4346)', () => {
     mockStaleBranchHint = { sessionBranch: 'feature/x', behindBy: 3, untouchedNodeIds: ['acc-goal-001'] };
     mockDirty = new Set(['acc-goal-002']); // the node the user actually edited — distinct from the untouched one
     mockResyncTracked.mockResolvedValue({ ok: true, mode: 'rebase', session_ahead: 0, main_sha: 'abc', conflicts: false, message: 'Resynced' });
-    render(<SaveBar />);
+    renderWithTopic(<SaveBar />);
     fireEvent.click(screen.getByRole('button', { name: 'Resync' }));
     await waitFor(() => expect(mockResyncTracked).toHaveBeenCalledWith('rebase'));
     expect(mockDismissSaveError).toHaveBeenCalledTimes(1);
@@ -249,7 +250,7 @@ describe('SaveBar resync button (t/4346)', () => {
     mockSaveError = 'behind main';
     mockStaleBranchHint = { sessionBranch: 'feature/x', behindBy: 3, untouchedNodeIds: ['acc-goal-001'] };
     mockResyncTracked.mockResolvedValue({ ok: true, mode: 'rebase', session_ahead: 0, main_sha: 'abc', conflicts: true, message: 'Conflicts' });
-    render(<SaveBar />);
+    renderWithTopic(<SaveBar />);
     fireEvent.click(screen.getByRole('button', { name: 'Resync' }));
     await waitFor(() => expect(mockResyncTracked).toHaveBeenCalledTimes(1));
     expect(mockDismissSaveError).not.toHaveBeenCalled();
@@ -261,7 +262,7 @@ describe('SaveBar resync button (t/4346)', () => {
     mockSaveError = 'behind main';
     mockStaleBranchHint = { sessionBranch: 'feature/x', behindBy: 3, untouchedNodeIds: ['acc-goal-001'] };
     mockResyncTracked.mockRejectedValue(new Error('network down'));
-    render(<SaveBar />);
+    renderWithTopic(<SaveBar />);
     fireEvent.click(screen.getByRole('button', { name: 'Resync' }));
     await waitFor(() => expect(mockResyncTracked).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('network down')).not.toBeNull();
@@ -275,7 +276,7 @@ describe('SaveBar resync button (t/4346)', () => {
     mockStaleBranchHint = { sessionBranch: 'feature/x', behindBy: 3, untouchedNodeIds: ['acc-goal-001'] };
     let resolveCall: (v: unknown) => void = () => {};
     mockResyncTracked.mockImplementation(() => new Promise(res => { resolveCall = res; }));
-    render(<SaveBar />);
+    renderWithTopic(<SaveBar />);
     fireEvent.click(screen.getByRole('button', { name: 'Resync' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Resyncing…' })).toBeDisabled());
     resolveCall({ ok: true, mode: 'rebase', session_ahead: 0, main_sha: 'abc', conflicts: false, message: 'Resynced' });

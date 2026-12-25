@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
-import { POV_META } from '@lib/electron-shared/povMeta';
+import { usePovMeta } from '../edge-browser/usePovMeta';
 import './PovMoveTagNotice.css';
 
 /**
@@ -13,12 +13,13 @@ import './PovMoveTagNotice.css';
 export function PovMoveTagNotice({ nodeId }: { nodeId: string }) {
   const report = useTaxonomyStore(s => s.lastPovMoveReport);
   const clear = useTaxonomyStore(s => s.clearPovMoveReport);
+  const povMeta = usePovMeta();
   if (!report || report.toId !== nodeId || report.strippedTags.length === 0) return null;
   const tags = report.strippedTags.join(', ');
   return (
     <div className="pov-move-tag-notice" role="status">
       <span>
-        Moved from {POV_META[report.sourcePov].label} to {POV_META[report.targetPov].label}.
+        Moved from {povMeta.get(report.sourcePov)?.label ?? report.sourcePov} to {povMeta.get(report.targetPov)?.label ?? report.targetPov}.
         {' '}Removed tag{report.strippedTags.length === 1 ? '' : 's'} <strong>{tags}</strong>: tags belong to one perspective and don&apos;t carry across.
       </span>
       <button type="button" className="pov-move-tag-notice-dismiss" onClick={clear} aria-label="Dismiss">×</button>

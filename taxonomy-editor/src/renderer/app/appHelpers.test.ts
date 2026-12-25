@@ -36,13 +36,13 @@ describe('appHelpers (t/1581)', () => {
   });
 
   it('tabForFocusedNode: a camp id opens its camp, conflict- and pol- open their tabs, an unknown prefix is null', () => {
-    expect(tabForFocusedNode('acc-beliefs-001')).toBe('accelerationist');
-    expect(tabForFocusedNode('saf-goals-002')).toBe('safetyist');
-    expect(tabForFocusedNode('skp-values-003')).toBe('skeptic');
-    expect(tabForFocusedNode('conflict-12')).toBe('conflicts');
-    expect(tabForFocusedNode('pol-007')).toBe('situations');
-    expect(tabForFocusedNode('zzz-1')).toBeNull();
-    expect(tabForFocusedNode('')).toBeNull();
+    expect(tabForFocusedNode('acc-beliefs-001', BUILTIN_AI_CONTEXT)).toBe('accelerationist');
+    expect(tabForFocusedNode('saf-goals-002', BUILTIN_AI_CONTEXT)).toBe('safetyist');
+    expect(tabForFocusedNode('skp-values-003', BUILTIN_AI_CONTEXT)).toBe('skeptic');
+    expect(tabForFocusedNode('conflict-12', BUILTIN_AI_CONTEXT)).toBe('conflicts');
+    expect(tabForFocusedNode('pol-007', BUILTIN_AI_CONTEXT)).toBe('situations');
+    expect(tabForFocusedNode('zzz-1', BUILTIN_AI_CONTEXT)).toBeNull();
+    expect(tabForFocusedNode('', BUILTIN_AI_CONTEXT)).toBeNull();
   });
 
   it('resolveColorScheme: system asks the OS (lazily), anything else is itself', () => {

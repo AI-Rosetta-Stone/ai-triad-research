@@ -3,8 +3,8 @@
 
 // t/39: VocabTermsView retries the vocabulary dictionary load when it opens with none loaded.
 
+import { renderWithTopic as render } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
 import { VocabTermsView } from './VocabularyPanel';
 
 const mockEnsureVocabulary = vi.fn<[], Promise<void>>();

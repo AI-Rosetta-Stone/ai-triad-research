@@ -8,7 +8,8 @@
 import { ActionableError } from '@lib/debate/errors';
 import type { TopicContext } from '@lib/topic/browser';
 import { documentTopic } from '../../topic/documentTopic';
-import type { PovTaxonomyFile } from '../../types/taxonomy';
+import { interpretationText, type PovTaxonomyFile } from '../../types/taxonomy';
+import type { RawInterpretation } from '@lib/debate/taxonomyTypes';
 
 /** The smallest state shape the accessors need: the store's own camp keys. The camp files are its other top-level entries. */
 export type CampFileState = { readonly campKeys: readonly string[] };
@@ -34,6 +35,16 @@ function missingField(state: CampFileState, key: string): ActionableError {
     ],
     code: 'taxonomy_store_no_camp_field',
   });
+}
+
+/** The bound topic's camps (key and label), for store code that writes a camp's name (t/3346). */
+export function storeCamps(): TopicContext['camps'] {
+  return documentTopic().camps;
+}
+
+/** The camp readings of a situation, one `<camp label> interpretation: …` line per camp, in declared order. */
+export function situationCampLines(interpretations: object): string {
+  return storeCamps().map(c => `${c.label} interpretation: ${interpretationText((interpretations as Record<string, RawInterpretation | undefined>)[c.key])}`).join('\n');
 }
 
 /** One camp's file, or null when the camp has not loaded yet. Throws for a key outside the store's topic. */

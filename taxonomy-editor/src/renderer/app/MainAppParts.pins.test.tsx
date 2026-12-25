@@ -6,6 +6,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
+import { renderWithTopic } from '../topic/testing';
 
 vi.mock('../components/settings/FirstRunDialog', () => ({ FirstRunDialog: () => null }));
 vi.mock('../components/shared/DeploymentErrorScreen', () => ({ DeploymentErrorScreen: () => null }));
@@ -24,7 +25,7 @@ const updates = (over: Partial<DataUpdates> = {}): DataUpdates => ({
 
 describe('MainAppParts markup (t/1581)', () => {
   it('the loading screen detail line carries the loading-detail class', () => {
-    const { container } = render(<LoadingScreen progress={{ completed: [], total: 3 }} />);
+    const { container } = renderWithTopic(<LoadingScreen progress={{ completed: [], total: 3 }} />);
     expect(screen.getByText('Loading...').className).toBe('loading-detail');
     expect(container.querySelector('.loading-bar-track .loading-bar-fill')).not.toBeNull();
   });

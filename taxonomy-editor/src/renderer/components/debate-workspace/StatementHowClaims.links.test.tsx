@@ -1,6 +1,7 @@
 // t/1315: claim ids in Attacked by / Supported by link to the claim's card; the jump opens, switches,
 // scrolls, focuses and flashes; ids whose statement is not loaded stay plain text.
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithTopic as render } from '../../topic/testing';
@@ -83,7 +84,7 @@ describe('claim links in the How cards (t/1315)', () => {
   });
 
   it('goToClaimLabel falls back to the bare id for a non-POV speaker', () => {
-    expect(goToClaimLabel({ id: 'AN-7', text: '', kind: 'attacks' })).toBe('Go to claim AN-7');
+    expect(goToClaimLabel({ id: 'AN-7', text: '', kind: 'attacks' }, BUILTIN_AI_CONTEXT.camps)).toBe('Go to claim AN-7');
   });
 });
 

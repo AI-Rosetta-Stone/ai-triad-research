@@ -7,6 +7,7 @@ import remarkGfm from 'remark-gfm';
 import type { TaxonomyRef, TranscriptEntry } from '../../types/debate';
 import type { CoverageMap, StrengthWeightedCoverage } from '@lib/debate/coverageTracker';
 import { humanizeSpeakerIds } from '../../utils/humanizeSpeakers';
+import { useTopicSeats } from '../../topic/seats';
 import {
   nodeIdToTab, getNodeLabel,
   buildExplainPrompt, buildSelectionExplainPrompt, fixMarkdownLinks, resolvePolRef, getPolicyAction,
@@ -762,7 +763,7 @@ const polRowKey = (id: string, i: number): string => `p:${id}:${i}`;
 
 function CompactBdiRef({ taxRef, open, openNode, closeNode, collapsible, openRows, toggleRow }: CompactListProps & { taxRef: TaxonomyRef; closeNode: () => void; collapsible: boolean }) {
   const { text, missing } = useCompactLabel(taxRef);
-  const { colorVar } = nodeIdToTab(taxRef.node_id);
+  const { colorVar } = nodeIdToTab(taxRef.node_id, useTopic());
   return (
     <CompactRow
       id={taxRef.node_id} label={text} missing={missing} relevance={taxRef.relevance} color={colorVar} primary={!!taxRef.primary}
@@ -906,6 +907,8 @@ function ReasoningList({ briefStage, planStage, entry }: {
  * component's complexity under the file's budget.
  */
 function useExplainPanel(entry: TranscriptEntry | undefined) {
+  const seats = useTopicSeats();
+  const campLabels = seats.map(s => s.label);
   // `explainKey` bumps on every (re)open so the panel remounts and fetches fresh — including when
   // a selection-scoped request arrives while the whole-exchange explanation is already open, or
   // vice versa.
@@ -921,7 +924,7 @@ function useExplainPanel(entry: TranscriptEntry | undefined) {
   const handleExplainClick = () => {
     if (!entry) return;
     if (explainScope) { closeExplain(); return; } // toggle: already open → collapse
-    openExplain({ prompt: buildExplainPrompt(entry), label: 'this exchange' });
+    openExplain({ prompt: buildExplainPrompt(entry, campLabels), label: 'this exchange' });
   };
 
   // The right-click "Explain…" on a selection within this entry opens the SAME inline panel,
@@ -929,9 +932,9 @@ function useExplainPanel(entry: TranscriptEntry | undefined) {
   useEffect(() => {
     if (!entry) return;
     return registerExplainTarget(entry.id, ({ text }) => {
-      openExplain({ prompt: buildSelectionExplainPrompt(text), label: 'this selection' });
+      openExplain({ prompt: buildSelectionExplainPrompt(text, campLabels), label: 'this selection' });
     });
-  }, [entry]);
+  }, [entry, seats]);
 
   return { explainScope, explainKey, handleExplainClick, closeExplain };
 }

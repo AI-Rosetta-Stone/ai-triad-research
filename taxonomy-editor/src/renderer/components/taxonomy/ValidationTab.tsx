@@ -14,8 +14,11 @@ import { useDescriptionMode, resolveDescription } from '../shared/DescriptionTog
 import './ValidationTab.css';
 import { useCampColor } from '../shared/campOptions';
 import { CampBadge } from '../shared/CampBadge';
+import { nodePovFromIdIn } from '@lib/debate/nodeIdUtils';
+import { useTopic } from '../../topic/TopicProvider';
 
-type SearchPovFilter = 'same' | 'all' | 'accelerationist' | 'safetyist' | 'skeptic';
+/** 'same', 'all', or a camp key of the open topic. */
+type SearchPovFilter = string;
 
 const POV_ABBREV: Record<string, string> = {
   acc: 'Acc', saf: 'Saf', skp: 'Skp', cc: 'Situations',
@@ -46,14 +49,7 @@ function truncate(text: string, max: number): string {
   return text.slice(0, max - 1) + '…';
 }
 
-const POV_KEYS = ['accelerationist', 'safetyist', 'skeptic'] as const;
 type PovKey = string;
-
-const PREFIX_TO_POV: Record<string, PovKey> = {
-  acc: 'accelerationist',
-  saf: 'safetyist',
-  skp: 'skeptic',
-};
 
 function nodePovBadge(nodeId: string): string {
   const prefix = nodeId.split('-')[0];
@@ -71,6 +67,7 @@ function ClaimListSidebar({ width, onResizeMouseDown }: {
   width: number;
   onResizeMouseDown: (e: MouseEvent) => void;
 }) {
+  const topic = useTopic();
   const campColor = useCampColor();
   const {
     claims: allClaims, results, currentClaimIndex, goToIndex,
@@ -118,9 +115,7 @@ function ClaimListSidebar({ width, onResizeMouseDown }: {
             className="validation-filter-select"
           >
             <option value="all">All speakers</option>
-            <option value="accelerationist">Accelerationist</option>
-            <option value="safetyist">Safetyist</option>
-            <option value="skeptic">Skeptic</option>
+            {topic.camps.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
           </select>
 
           <select
@@ -312,7 +307,8 @@ function AttributionPanel({
   const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
   const [expandedAltId, setExpandedAltId] = useState<string | null>(null);
 
-  const claimPov = claim ? PREFIX_TO_POV[claim.attributed_node.split('-')[0]] : undefined;
+  const topic = useTopic();
+  const claimPov = claim ? nodePovFromIdIn(topic, claim.attributed_node) ?? undefined : undefined;
 
   const searchPool = useMemo(() => {
     const collectNodes = (pov: PovKey): PovNode[] => {
@@ -477,9 +473,7 @@ function AttributionPanel({
           >
             <option value="same">Same perspective</option>
             <option value="all">All perspectives</option>
-            <option value="accelerationist">Accelerationist</option>
-            <option value="safetyist">Safetyist</option>
-            <option value="skeptic">Skeptic</option>
+            {topic.camps.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
           </select>
         </div>
         <label className="validation-beliefs-toggle">

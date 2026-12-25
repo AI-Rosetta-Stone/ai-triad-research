@@ -2,8 +2,9 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1625 (t/1616 G): the reader card of a term linked to an organization / vocabulary / lineage item, the unresolved fallback, and the Terms rows.
+import { renderWithTopic as render } from '../../../topic/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { GlossaryProvider } from './GlossaryContext';
 import { GlossaryTermView } from './GlossaryTermView';

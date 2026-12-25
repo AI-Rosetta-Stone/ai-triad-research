@@ -9,13 +9,12 @@ import { goToPath } from '../../navigation/restore';
 import { useTopic } from '../../topic/TopicProvider';
 import { whyNodeCardModel, type WhyCamp } from './whyNodeCard';
 import { PopoverCard } from './PopoverCard';
+import type { PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveProfileButton, PROFILE_BUTTON_SUFFIX } from './PerspectiveCard';
 import '../opeds/OpEdCampTags.css';
 
 export { anchoredPosition } from './PopoverCard';
 
-const FULL_POV = { acc: 'accelerationist', saf: 'safetyist', skp: 'skeptic' } as const;
-const CAMP_NAME = { acc: 'Accelerationist', saf: 'Safetyist', skp: 'Skeptic' } as const;
 /** Read after the visible camp name (Design p/409#46): '<Camp> perspective, read the profile'. */
 export const CAMP_PROFILE_SUFFIX = PROFILE_BUTTON_SUFFIX;
 
@@ -23,9 +22,10 @@ export const CAMP_PROFILE_SUFFIX = PROFILE_BUTTON_SUFFIX;
  *  inside this card: PopoverCard closes on any outside press, so a nested card would close its parent and lose the click.
  *  Focus goes to the row that opened this popup first, so the dialog (useDialog) returns focus there when it closes. */
 function CampProfileButton({ camp, anchor, onClose }: { camp: WhyCamp; anchor: HTMLElement; onClose: () => void }) {
+  const info = useTopic().campByPrefix(camp);
   return (
     <PerspectiveProfileButton
-      camp={FULL_POV[camp]}
+      camp={(info?.key ?? camp) as PerspectiveCamp}
       className={`oped-camptag oped-camptag-${camp} why-node-card-camp`}
       beforeOpen={() => {
         // PopoverCard's unmount also returns focus to the anchor; doing it first keeps the order independent of effect timing.
@@ -34,7 +34,7 @@ function CampProfileButton({ camp, anchor, onClose }: { camp: WhyCamp; anchor: H
       }}
     >
       <span className="oped-camptag-dot" aria-hidden="true" />
-      {CAMP_NAME[camp]}
+      {info?.label ?? camp}
     </PerspectiveProfileButton>
   );
 }
@@ -42,7 +42,7 @@ function CampProfileButton({ camp, anchor, onClose }: { camp: WhyCamp; anchor: H
 export function WhyNodePopover({ nodeId, anchor, onClose }: { nodeId: string; anchor: HTMLElement; onClose: () => void }) {
   const topic = useTopic();
   const lookupPinnedData = useTaxonomyStore(s => s.lookupPinnedData);
-  const model = whyNodeCardModel(nodeId, lookupPinnedData(nodeId));
+  const model = whyNodeCardModel(nodeId, lookupPinnedData(nodeId), topic.camps);
   const openInTaxonomy = () => { if (model.taxonomyPath) { onClose(); goToPath(topic, model.taxonomyPath); } };
   return (
     <PopoverCard anchor={anchor} onClose={onClose} code={model.id} title={model.title}>
