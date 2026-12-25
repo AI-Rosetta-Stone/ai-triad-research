@@ -151,10 +151,11 @@ function Approve-TaxonomyProposal {
         $Problem = Test-ProposalLabel -ProposalData $ProposalData -Index $Index -Label $Label
         if ($Problem) { return $Problem }
         $Proposal = $ProposalData.proposals[$Index]
+        $OriginalLabel = if ($Proposal.PSObject.Properties['label']) { [string]$Proposal.label } else { '' }
         if (-not $Proposal.PSObject.Properties['original_label']) {
-            $Proposal | Add-Member -NotePropertyName original_label -NotePropertyValue ([string]$Proposal.label)
+            $Proposal | Add-Member -NotePropertyName original_label -NotePropertyValue $OriginalLabel
         }
-        $Proposal.label = $Label.Trim()
+        $Proposal | Add-Member -NotePropertyName label -NotePropertyValue ($Label.Trim()) -Force
         return $null
     }
 
@@ -186,7 +187,8 @@ function Approve-TaxonomyProposal {
         Write-Host "  $($P.suggested_id)" -ForegroundColor White
 
         Write-Host "    POV:      $($P.pov)  |  Category: $(if ($P.PSObject.Properties['category']) { $P.category } else { '-' })" -ForegroundColor DarkGray
-        Write-Host "    Label:    $($P.label)" -ForegroundColor White
+        $LabelText = if ($P.PSObject.Properties['label']) { $P.label } else { '' }
+        Write-Host "    Label:    $LabelText" -ForegroundColor White
 
         # Truncate description for display
         $DescRaw = if ($P.PSObject.Properties['description'] -and $P.description) { $P.description } else { '' }
@@ -289,7 +291,8 @@ function Approve-TaxonomyProposal {
             $Choice = Read-Host '  (a)pprove / (r)eject / (s)kip / re(n)ame / (q)uit'
             if ($Choice.ToLower() -eq 'n') {
                 while ($true) {
-                    $NewLabel = Read-Host '  New title'
+                    $NewLabel = Read-Host '  New title (or (q)uit)'
+                    if ($NewLabel -ceq 'q') { break }
                     $Problem = Set-ProposalLabel -ProposalData $ProposalData -Index $Item.Index -Label $NewLabel
                     if (-not $Problem) { break }
                     Write-Fail $Problem

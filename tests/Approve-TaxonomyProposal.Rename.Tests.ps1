@@ -61,6 +61,30 @@ Describe 'Approve-TaxonomyProposal rename (t/3384)' -Tag 'taxonomy','topic' {
         $doc.proposals[0].description | Should -Be $script:Description
     }
 
+    It 'renames a MERGE proposal with no drafted label' {
+        @{ proposals = @(
+            [ordered]@{ action = 'MERGE'; suggested_id = 'acc-beliefs-999'; target_node_id = 'acc-beliefs-001'; pov = 'accelerationist'; description = 'merge without a label'; rationale = 'rename test' }
+        ) } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $script:File
+        { Approve-TaxonomyProposal -Path $script:File -Index 0 -Approve -Label 'Merged title' -Confirm:$false 6>$null } | Should -Not -Throw
+        $doc = $script:SavedDocs[-1]
+        $doc.proposals[0].label | Should -Be 'Merged title'
+        $doc.proposals[0].original_label | Should -Be ''
+    }
+
+    It 'lets the person quit the new-title prompt without changing the idea' {
+        $proposalData = Get-Content -Raw -LiteralPath $script:File | ConvertFrom-Json
+        $proposalData.proposals[1] | Add-Member -NotePropertyName status -NotePropertyValue 'rejected' -Force
+        $proposalData | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $script:File
+        $script:Answers = [System.Collections.Generic.Queue[string]]::new()
+        foreach ($answer in 'n', 'q', 's') { $script:Answers.Enqueue($answer) }
+        Mock -ModuleName AITriad Read-Host { $script:Answers.Dequeue() }
+        Approve-TaxonomyProposal -Path $script:File -Interactive -Confirm:$false 6>$null
+        $script:ApplyCalls.Count | Should -Be 0
+        $doc = $script:SavedDocs[-1]
+        $doc.proposals[0].label | Should -Be 'One-sided title'
+        $doc.proposals[0].PSObject.Properties['original_label'] | Should -BeNullOrEmpty
+    }
+
     It 'refuses an empty title, a title over 200 characters and an existing taxonomy label without applying' {
         foreach ($label in ' ', ('x' * 201), 'Existing title') {
             $output = Approve-TaxonomyProposal -Path $script:File -Index 0 -Approve -Label $label -Confirm:$false 6>&1 | Out-String
