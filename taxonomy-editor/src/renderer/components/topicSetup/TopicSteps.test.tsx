@@ -12,6 +12,7 @@ vi.mock('@bridge', () => ({ api: { runTopicCommand: h.run, cancelTopicCommand: v
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
 import { FrameStep } from './FrameStep';
+import { __resetTopicRunsForTests } from './useTopicStep';
 import { SubtopicStep, subtopicCountNote } from './SubtopicStep';
 
 const done = (result: unknown) => ({ command: 'x', status: 'Completed', calls: 1, costUsd: 0.02, done: [], remaining: [], result });
@@ -21,6 +22,7 @@ const press = (name: string) => act(async () => { fireEvent.click(screen.getByRo
 const type = (label: RegExp, value: string) => fireEvent.change(screen.getByRole('textbox', { name: label }), { target: { value } });
 
 beforeEach(() => {
+  __resetTopicRunsForTests();
   h.run.mockReset();
   h.scope.mockResolvedValue({ state: 'absent' });
   h.subtopics.mockResolvedValue({ state: 'absent' });
@@ -100,5 +102,47 @@ describe('step 2, sub-topics', () => {
 
   it('blocks below 3 and above 15 only', () => {
     expect([2, 3, 5, 9, 16].map(n => subtopicCountNote(n)?.blocks ?? false)).toEqual([true, false, false, false, true]);
+  });
+});
+
+describe('leaving a step (t/3334)', () => {
+  it('keeps what was typed through Save-TopicDraft, with the stored suggestion, and shows it again', async () => {
+    const p = props();
+    h.run.mockResolvedValue(done({}));
+    const stored = { schemaVersion: 1, suggested: { result: { topicId: 'tidal-power' } } };
+    await act(async () => { render(<FrameStep flow={flow({ '1': { state: 'in_progress', calls: 1, costUsd: 0, draft: stored, draftUpdatedAt: 'then' } })} {...p} />); });
+    type(/The issue/, 'Half a thought');
+    await press('Leave and continue later');
+    const sent = h.run.mock.calls[0]![0];
+    expect(sent).toMatchObject({ command: 'Save-TopicDraft', params: { Stage: 1, DraftUpdatedAt: 'then', Draft: { schemaVersion: 1, suggested: stored.suggested, typed: { issue: 'Half a thought' } } } });
+    expect(p.onLeave).toHaveBeenCalled();
+    cleanup();
+    await act(async () => { render(<FrameStep flow={flow({ '1': { state: 'in_progress', calls: 1, costUsd: 0, draft: sent.params.Draft } })} {...props()} />); });
+    expect(screen.getByRole('textbox', { name: /The issue/ })).toHaveValue('Half a thought');
+  });
+
+  it('stays and says so when the save fails', async () => {
+    const p = props();
+    h.run.mockResolvedValue({ ...done({}), status: 'Failed', error: { code: 'Busy', goal: 'g', problem: 'Stage 2 is running.', location: 'l', nextSteps: [] } });
+    await act(async () => { render(<SubtopicStep flow={flow()} {...p} />); });
+    type(/Add your own/, 'Fishing');
+    await press('Add');
+    await press('Leave and continue later');
+    expect(screen.getByRole('alert')).toHaveTextContent('Stage 2 is running.');
+    expect(p.onLeave).not.toHaveBeenCalled();
+    await press('Leave without saving');
+    expect(p.onLeave).toHaveBeenCalled();
+  });
+
+  it('a step left while its command runs still shows it, and takes the result', async () => {
+    let finish: (value: unknown) => void = () => {};
+    h.run.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    await act(async () => { render(<SubtopicStep flow={flow()} {...props()} />); });
+    await press('Suggest sub-topics');
+    cleanup();
+    await act(async () => { render(<SubtopicStep flow={flow()} {...props()} />); });
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    await act(async () => { finish(done({ subtopics: [{ label: 'Cost', description: 'c', tensions: [] }] })); });
+    expect(screen.getByRole('checkbox', { name: 'Choose Cost' })).not.toBeChecked();
   });
 });
