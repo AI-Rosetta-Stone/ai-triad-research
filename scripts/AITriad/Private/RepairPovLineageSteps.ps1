@@ -890,12 +890,14 @@ function Invoke-LineageEnrichBatch {
     param([object[]]$Batch, [string]$Model, [string]$ApiKey, [System.Collections.IDictionary]$Cache,
           [hashtable]$DedupMap, [switch]$SkipUrlValidation)
     $BatchList = ($Batch | ForEach-Object { "- $_" }) -join "`n"
+    $Domain = Get-TopicDomainPhrase
+    $Discourse = if ($Domain -ceq 'AI policy') { 'AI governance' } else { $Domain }   # the AI topic's own words (t/3361)
     $Prompt = @"
 Enrich each intellectual lineage entry with a description, URL, and category.
 
 For each entry, provide:
 - name: the original name (verbatim)
-- description: 1-3 paragraphs about the topic, accessible to a policy audience. Cover what it is, its historical origins and key proponents, and why it matters for AI governance discourse. Go beyond a dictionary definition — provide enough context that a reader unfamiliar with the topic can understand its significance and how it connects to AI policy debates.
+- description: 1-3 paragraphs about the topic, accessible to a policy audience. Cover what it is, its historical origins and key proponents, and why it matters for $Discourse discourse. Go beyond a dictionary definition — provide enough context that a reader unfamiliar with the topic can understand its significance and how it connects to $Domain debates.
 - url: Wikipedia or authoritative URL (prefer Wikipedia when available)
 - category: one of: philosophical_movement, economic_theory, political_philosophy, social_theory, scientific_paradigm, legal_framework, technology_movement, ethical_framework, academic_discipline, cultural_movement, other
 

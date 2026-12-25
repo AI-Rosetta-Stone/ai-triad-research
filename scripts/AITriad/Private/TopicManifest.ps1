@@ -211,6 +211,17 @@ function Get-TopicManifestFileStamp {
 
 $script:TopicNodePrefixCache = @{}
 
+function Get-TopicDomainPhrase {
+    <#
+    .SYNOPSIS
+        The active topic's domain phrase ('AI policy' on the AI topic), for the instructions a command writes itself (t/3361).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    [string](Get-AITriadTopicManifestForRead -DataRoot ([string](Get-DataRoot)))['topic']['framing']['domainPhrase']
+}
+
 function Get-TopicNodePrefixMap {
     <#
     .SYNOPSIS

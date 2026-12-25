@@ -47,7 +47,7 @@ function Get-DocumentPovClassification {
     }
 
     $Prompt = @"
-Classify which AI policy perspectives this document excerpt is relevant to.
+Classify which $(Get-TopicDomainPhrase) perspectives this document excerpt is relevant to.
 Return a JSON object with a "perspectives" array containing applicable values from: $(($CampKeys | ForEach-Object { """$_""" }) -join ', ').
 
 Rules:
