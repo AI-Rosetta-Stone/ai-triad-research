@@ -78,6 +78,18 @@ Describe 'Get-IngestionPriority thin cells (t/3229)' -Tag 'ingestion','topic' {
         Should -Invoke Get-AIModelKeyStatus -ModuleName AITriad -Times 0 -Exactly
     }
 
+    It 'leaves out the unassigned bucket, keeps to -POV and uses the topic''s own thin-cell threshold' {
+        $all = @((Get-IngestionPriority -NoAI -TopN 50).gaps | Where-Object type -EQ 'thin_cell')
+        $all.node_id | Should -Not -Contain 'unassigned'
+        @($all | Where-Object pov -NE 'safetyist').Count | Should -BeGreaterThan 0
+        $one = @((Get-IngestionPriority -NoAI -TopN 50 -POV safetyist).gaps | Where-Object type -EQ 'thin_cell')
+        $one.Count | Should -BeGreaterThan 0
+        $one.pov | Sort-Object -Unique | Should -Be 'safetyist'
+        @{ schemaVersion = 1; thinCellDocuments = 0 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $script:Root 'setup' 'thresholds.json')
+        $stricter = @((Get-IngestionPriority -NoAI -TopN 50).gaps | Where-Object type -EQ 'thin_cell')
+        $stricter.Count | Should -BeLessThan $all.Count
+    }
+
     It 'treats an empty key-text list as normal and leaves AI topics without subtopics alone' {
         Remove-Item -LiteralPath (Join-Path $script:Root 'camps' 'accelerationist.profile.json') -Force
         $r = Get-IngestionPriority -NoAI

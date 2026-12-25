@@ -239,7 +239,10 @@ function Get-IngestionPriority {
     }
     $campLabels = @{}
     foreach ($camp in @($topicManifest['camps'])) { $campLabels[[string]$camp['key']] = [string]$camp['label'] }
-    foreach ($cell in $coverageCells | Where-Object { $_.Documents -le 1 }) {
+    # The same cells Get-TopicStatus calls thin: the topic's own threshold, without the 'unassigned' bucket. -POV narrows them too.
+    $thinLimit = & (Get-Module RosettaStone) { param($Root) (Get-TopicThresholds -Context ([pscustomobject]@{ PackRoot = $Root })).thinCellDocuments } (Get-DataRoot)
+    $thinCells = $coverageCells | Where-Object { $_.Documents -le $thinLimit -and $_.Subtopic -ne 'unassigned' -and ($POV -eq 'all' -or $_.Camp -eq $POV) }
+    foreach ($cell in $thinCells) {
         $subtopicId = [string]$cell.Subtopic
         $subtopicLabel = if ($subtopicLabels.ContainsKey($subtopicId)) { $subtopicLabels[$subtopicId] } else { $subtopicId }
         $campKey = [string]$cell.Camp

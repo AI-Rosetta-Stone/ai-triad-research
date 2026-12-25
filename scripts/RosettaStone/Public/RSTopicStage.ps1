@@ -323,6 +323,8 @@ function Set-RSTopicCamp {
         $Manifest['camps'] = $Camps.ToArray()
         $Manifest['modules']['policyActions'] = if ($Actions) { [ordered]@{ enabled = $true; prefix = 'pol'; file = 'policy_actions.json' } } else { [ordered]@{ enabled = $false } }
         $Manifest['modules']['empiricalFactCheck'] = [ordered]@{ enabled = $Check }
+        # Read back as one shape: a stored manifest and a camp added to it are different dictionary types, and the rules need one.
+        $Manifest = ConvertFrom-RSTopicJson -Json (ConvertTo-Json -InputObject $Manifest -Depth 30)
         $Valid = Test-RSTopicManifest -Manifest $Manifest
         if (-not $Valid.Ok) {
             Stop-RSTopic -Code 'InvalidInput' -Goal 'Save the camps' -Problem "These camps cannot be saved: $(@($Valid.Issues | Select-Object -First 3 | ForEach-Object { $_.Message }) -join '; ')" `

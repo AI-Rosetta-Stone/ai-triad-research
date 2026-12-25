@@ -75,6 +75,16 @@ Describe 'Test-RSTopicChange and checked commits (t/3301)' -Tag 'topic','securit
         $situations | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $situationPath
         $r = Test-RSTopicChange -Path $script:Pack
         @($r.Findings | Where-Object Code -EQ 'situation_bdi_incomplete').Count | Should -BeGreaterThan 0
+        @($r.Findings | Where-Object Code -EQ 'situation_bdi_incomplete').Severity | Sort-Object -Unique | Should -Be 'warning'
+    }
+
+    It 'commits over an incomplete situation with a warning, and refuses a broken file it is asked to save (t/3301)' {
+        $commit = { param($P, $File) Save-RSPackCommit -Path $P -Files @($File) -Message 'change' -WarningAction SilentlyContinue }
+        'a note' | Set-Content -LiteralPath (Join-Path $script:Pack 'first.md')
+        (& (Get-Module RosettaStone) $commit $script:Pack 'first.md').Commit | Should -Match '^[0-9a-f]{40}$'
+        (& (Get-Module RosettaStone) $commit $script:Pack 'taxonomy/data/situations.json').Commit | Should -Match '^[0-9a-f]{40}$'
+        Set-Content -LiteralPath (Join-Path $script:Pack 'taxonomy' 'data' 'situations.json') -Value '{ broken'
+        { & (Get-Module RosettaStone) $commit $script:Pack 'taxonomy/data/situations.json' } | Should -Throw '*situations.json*'
     }
 
     It 'refuses a commit before staging secrets and lists only safe findings' {

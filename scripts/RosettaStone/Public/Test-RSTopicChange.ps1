@@ -9,7 +9,8 @@ function Test-RSTopicChange {
         Scans text for hard-coded secrets, validates topic.json and the taxonomy loader shape, and checks
         every non-deprecated situation for BDI interpretations under the camp keys in topic.json. Pack
         hooks and scripts are read as text only: they are never imported, dot-sourced or executed. Findings
-        use pack-relative paths and never include a matched secret value.
+        use pack-relative paths and never include a matched secret value. Passed is false only for an 'error'
+        finding; an incomplete situation is a 'warning'.
     .PARAMETER Path
         Topic-pack folder. A pack still being set up, without topic.json, receives the secret scan only.
     .PARAMETER Files
@@ -35,7 +36,7 @@ function Test-RSTopicChange {
     }
     $findings = @(Get-RSTopicChangeFinding -PackRoot $fullPath -Files $Files)
     [pscustomobject]@{
-        Passed   = ($findings.Count -eq 0)
+        Passed   = (@($findings | Where-Object Severity -EQ 'error').Count -eq 0)
         Path     = $fullPath
         Findings = $findings
     }

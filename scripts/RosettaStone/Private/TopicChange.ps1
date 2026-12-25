@@ -87,7 +87,8 @@ function Get-RSTopicChangeFinding {
                 }
                 if (-not $complete) {
                     $nodeId = if ($node.PSObject.Properties['id']) { [string]$node.id } else { '(missing id)' }
-                    $findings.Add([pscustomobject]@{ Severity = 'error'; Code = 'situation_bdi_incomplete'; Path = $situationRelative; Message = "Situation '$nodeId' needs a non-empty belief, desire and intention for every camp." })
+                    # A warning: the first ideas draft a situation's readings as plain text, and a camp added later has none yet.
+                    $findings.Add([pscustomobject]@{ Severity = 'warning'; Code = 'situation_bdi_incomplete'; Path = $situationRelative; Message = "Situation '$nodeId' needs a non-empty belief, desire and intention for every camp." })
                 }
             }
         }
