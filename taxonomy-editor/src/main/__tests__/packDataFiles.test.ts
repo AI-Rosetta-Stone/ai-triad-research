@@ -7,7 +7,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { createDataFiles, folderFiles, isInside } from '../packDataFiles.js';
+import { assertNotLink, createDataFiles, folderFiles, isInside } from '../packDataFiles.js';
 import { followDuplicateOf } from '../duplicateOfHop.js';
 import { readSourceCard } from '../sourceCard.js';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
@@ -98,5 +98,21 @@ describe('isInside (t/3217)', () => {
     expect(isInside('C:\\data\\pack', 'C:\\data\\sources', path.win32)).toBe(false);
     expect(isInside('C:\\data\\pack', 'C:\\data\\pack\\sources', path.win32)).toBe(true);
     expect(isInside('/data/pack', '/data/pack/..hidden', path.posix)).toBe(true);
+  });
+});
+
+describe('assertNotLink (t/3217)', () => {
+  it('refuses a log that is a link, and allows a plain or missing file', () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'log-link-'));
+    const guarded = guardedFs(base);
+    const plain = path.join(base, 'plain.jsonl');
+    const linked = path.join(base, 'linked.jsonl');
+    guarded.writeFileSync(plain, '');
+    guarded.mkdirSync(path.join(base, 'elsewhere'));
+    fs.symlinkSync(path.join(base, 'elsewhere'), linked, 'junction');
+    expect(() => assertNotLink(plain)).not.toThrow();
+    expect(() => assertNotLink(path.join(base, 'missing.jsonl'))).not.toThrow();
+    expect(() => assertNotLink(linked)).toThrow(/is a link/);
+    guarded.rmSync(base, { recursive: true, force: true });
   });
 });

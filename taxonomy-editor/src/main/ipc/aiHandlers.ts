@@ -9,7 +9,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { PROJECT_ROOT, getDataRootPath } from '../fileIO.js';
+import { PROJECT_ROOT, getDataRootPath, dataFiles } from '../fileIO.js';
 import { computeEmbeddings, computeQueryEmbedding, generateText, generateTextWithSearch, generateChatStream, updateNodeEmbeddings, classifyNli, setDebateTemperature, getEmbeddingInfo, resolveAiCallLogContext, resolveRegistry } from '../embeddings.js';
 import type { ChatMessage, NodeEmbeddingInput, NliPair } from '../embeddings.js';
 import { refreshAIModels } from '../modelDiscovery.js';
@@ -474,8 +474,8 @@ export function registerAiHandlers(): void {
       // Read parameter history
       const histPath = path.join(dataRoot, 'calibration', 'parameter-history.json');
       let history: unknown[] = [];
-      if (fs.existsSync(histPath)) {
-        try { history = JSON.parse(fs.readFileSync(histPath, 'utf-8')); } catch { /* telemetry — silent by design;  corrupt */ }
+      if (dataFiles.exists(histPath)) {
+        try { history = JSON.parse(dataFiles.read(histPath).toString('utf-8')); } catch { /* telemetry — silent by design;  corrupt */ }
       }
 
       // t/1262: the same snapshot the web route returns (lib captureSnapshot), read from calibration-config.json.
@@ -500,10 +500,10 @@ export function registerAiHandlers(): void {
     try {
       const dataRoot = getDataRootPath();
       const logPath = path.join(dataRoot, 'calibration', 'core', 'calibration-log.jsonl');
-      if (!fs.existsSync(logPath)) return { entries: [], validationReport: null };
+      if (!dataFiles.exists(logPath)) return { entries: [], validationReport: null };
 
       // JSONL: one JSON object per line. Parse each non-empty line independently.
-      const entries = fs.readFileSync(logPath, 'utf-8')
+      const entries = dataFiles.read(logPath).toString('utf-8')
         .split('\n')
         .filter((line) => line.trim().length > 0)
         .map((line) => JSON.parse(line));
@@ -511,8 +511,8 @@ export function registerAiHandlers(): void {
       // Also load validation report if available
       const reportPath = path.join(dataRoot, 'calibration', 'validation-report.json');
       let validationReport = null;
-      if (fs.existsSync(reportPath)) {
-        try { validationReport = JSON.parse(fs.readFileSync(reportPath, 'utf-8')); } catch { /* telemetry — silent by design;  ok */ }
+      if (dataFiles.exists(reportPath)) {
+        try { validationReport = JSON.parse(dataFiles.read(reportPath).toString('utf-8')); } catch { /* telemetry — silent by design;  ok */ }
       }
 
       return { entries, validationReport };

@@ -9,8 +9,8 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 export type SourceMarks =
-  | { kind: 'none' }                                            // the setting is off, the desktop, or still loading
-  | { kind: 'marks'; noSource: ReadonlySet<string> }
+  | { kind: 'none' }                                            // the setting is off, or still loading
+  | { kind: 'marks'; noSource: ReadonlySet<string>; cited: ReadonlyMap<string, number> }  // cited: node -> documents it cites (desktop only)
   | { kind: 'unchecked' };
 
 const NONE: SourceMarks = { kind: 'none' };
@@ -27,10 +27,10 @@ function unchecked(problem: string, err?: Error): SourceMarks {
 export function loadSourceMarks(): Promise<SourceMarks> {
   const read = api.getSourceMarks;
   if (!read) return Promise.resolve(NONE);
-  loading ??= read().then(
+  loading ??= Promise.resolve().then(read).then( // a bridge that throws outright is a failed read, not a crashed list
     (a): SourceMarks => {
       if (a.status === 'off') return NONE;
-      if (a.status === 'marks') return { kind: 'marks', noSource: new Set(a.noSourceNodeIds) };
+      if (a.status === 'marks') return { kind: 'marks', noSource: new Set(a.noSourceNodeIds), cited: new Map(Object.entries(a.citedDocumentCounts ?? {})) };
       return unchecked(`the server answered '${a.status}'`);
     },
     (err: unknown) => unchecked('the request failed', err as Error),

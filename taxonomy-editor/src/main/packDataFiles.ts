@@ -108,3 +108,18 @@ export function createDataFiles(data: DataRoot): DataFiles {
 export function folderFiles(dir: string): DataFiles {
   return createDataFiles({ root: () => dir, isPack: () => true });
 }
+
+/**
+ * For a log at the top of the data root that is read or appended in place: throws when the file is a link, which could point
+ * anywhere. A missing file is fine.
+ */
+export function assertNotLink(file: string): void {
+  if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) return;
+  throw new ActionableError({
+    goal: 'Read or write a file of a topic',
+    problem: `${path.basename(file)} is a link, and nothing is read or written through a link there`,
+    location: 'main/packDataFiles.ts',
+    nextSteps: ['Replace the link with a regular file.'],
+    code: PACK_PATH_ESCAPES,
+  });
+}
