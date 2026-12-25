@@ -146,6 +146,10 @@ export interface ElectronAPI {
   getDataRoot: () => Promise<string>;
   cloneDataRepo: (targetPath: string) => Promise<{ success: boolean; message: string }>;
   setDataRoot: (newRoot: string) => Promise<void>;
+  topicList: () => Promise<unknown>;
+  topicPickFolder: () => Promise<unknown>;
+  topicSwitch: (folder: string) => Promise<unknown>;
+  topicForget: (folder: string) => Promise<void>;
   pickDirectory: (defaultPath?: string) => Promise<{ cancelled: boolean; path?: string }>;
   checkDataUpdates: () => Promise<unknown>;
   pullDataUpdates: () => Promise<unknown>;

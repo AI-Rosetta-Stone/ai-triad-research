@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 console.log('[main] === STARTUP BEGIN ===');
+import './chosenTopic.js'; // t/3344: first, so the chosen topic is set before any module works out its data paths
 import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron';
 import fs from 'fs';
 import http from 'http';

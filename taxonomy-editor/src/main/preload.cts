@@ -249,6 +249,18 @@ function buildElectronApi() {
   setDataRoot: (newRoot: string): Promise<void> =>
     ipcRenderer.invoke('set-data-root', newRoot),
 
+  topicList: (): Promise<unknown> =>
+    ipcRenderer.invoke('topic-list'),
+
+  topicPickFolder: (): Promise<unknown> =>
+    ipcRenderer.invoke('topic-pick-folder'),
+
+  topicSwitch: (folder: string): Promise<unknown> =>
+    ipcRenderer.invoke('topic-switch', folder),
+
+  topicForget: (folder: string): Promise<void> =>
+    ipcRenderer.invoke('topic-forget', folder),
+
   pickDirectory: (defaultPath?: string): Promise<{ cancelled: boolean; path?: string }> =>
     ipcRenderer.invoke('pick-directory', defaultPath),
 
