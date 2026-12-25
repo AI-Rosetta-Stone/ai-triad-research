@@ -194,7 +194,12 @@ function GraphAttrBlock({ attrs }: { attrs: GraphAttributes }) {
         <div className="ga-sv-row ga-sv-row-full">
           <span className="ga-sv-label">{GA_LABELS.intellectual_lineage}</span>
           <ul className="ga-sv-list">
-            {attrs.intellectual_lineage.map((l, i) => <li key={i}>{l}</li>)}
+            {attrs.intellectual_lineage.map((l, i) => {
+              // t/3387: entries are stored as plain strings or {name, description} objects; an object
+              // contributes its name (as TaxonomyRefDetail's LineageSection does), a nameless one drops out.
+              const text = typeof l === 'string' ? l : l?.name;
+              return text ? <li key={i}>{text}</li> : null;
+            })}
           </ul>
         </div>
       )}
