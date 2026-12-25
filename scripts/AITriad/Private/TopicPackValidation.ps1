@@ -160,7 +160,8 @@ function Get-TopicPackCompletionFinding {
         else {
             $sourceIndex = Get-Content -Raw -LiteralPath $sourceIndexPath | ConvertFrom-Json
             $hasCitation = $sourceIndex.PSObject.Properties['totals'] -and $sourceIndex.totals.PSObject.Properties['byLinkSource'] -and $sourceIndex.totals.byLinkSource.PSObject.Properties['citation']
-            if (-not $hasCitation) {
+            # The built-in AI topic's index carries no citation total on purpose (Build-NodeSourceIndex).
+            if (-not $hasCitation -and [string]$manifest['topic']['id'] -ne 'ai-policy') {
                 Add-TopicPackFinding $findings 'source_index_citation_total' $sourceIndexRelative 'source_index.json predates citation links; run Build-NodeSourceIndex so cited and evidenced nodes can be told apart.'
             }
         }

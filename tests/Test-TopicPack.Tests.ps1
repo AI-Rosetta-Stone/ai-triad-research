@@ -97,6 +97,20 @@ Describe 'Test-TopicPack (t/3182)' -Tag 'topic','config' {
         @($r.Findings.Message | Where-Object { $_ -match 'Export-SourcesIndex' }).Count | Should -BeGreaterThan 0
     }
 
+    It 'asks for a citation total in every index but the built-in AI topic''s' {
+        $indexPath = Join-Path $script:Pack 'taxonomy' 'data' 'source_index.json'
+        $index = Get-Content -Raw -LiteralPath $indexPath | ConvertFrom-Json
+        $index.totals.byLinkSource.PSObject.Properties.Remove('citation')
+        $index | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $indexPath
+        @((Test-TopicPack -Path $script:Pack).Findings | Where-Object Code -EQ 'source_index_citation_total').Count | Should -Be 1
+
+        $manifestPath = Join-Path $script:Pack 'topic.json'
+        $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
+        $manifest.topic.id = 'ai-policy'
+        $manifest | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $manifestPath
+        @((Test-TopicPack -Path $script:Pack).Findings | Where-Object Code -EQ 'source_index_citation_total').Count | Should -Be 0
+    }
+
     It 'requires both indexes when sources exist' {
         $tax = Join-Path $script:Pack 'taxonomy' 'data'
         Remove-Item -LiteralPath (Join-Path $tax 'source_index.json') -Force
