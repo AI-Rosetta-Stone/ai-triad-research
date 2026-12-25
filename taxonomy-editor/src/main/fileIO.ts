@@ -258,6 +258,7 @@ export function getSourcesDir(): string | null {
   });
 }
 export function getSummariesDir(): string { return SUMMARIES_DIR; }
+export function getConflictsDir(): string { return CONFLICTS_DIR; }
 
 /** Resolve the situations file for a topic: its situations file first, then the manifest's fallback file (AI topic: cross-cutting.json). */
 export function resolveSituationsFilePathFor(ctx: TopicContext): string {
