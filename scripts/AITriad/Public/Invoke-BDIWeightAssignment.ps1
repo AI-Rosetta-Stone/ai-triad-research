@@ -24,7 +24,7 @@ function Invoke-BDIWeightAssignment {
         for edge balance. Writes results back to taxonomy JSON files with
         history entries.
     .PARAMETER POV
-        One or more POVs to process. Default: all three.
+        One or more POVs to process. Default: every camp of the open topic.
     .PARAMETER DryRun
         Show computed values without writing to files.
     .PARAMETER Field
