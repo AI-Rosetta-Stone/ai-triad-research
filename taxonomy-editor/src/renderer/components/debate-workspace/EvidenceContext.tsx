@@ -20,13 +20,35 @@ export interface EvidenceState {
   fetch: CommunityDiagnosticsState;
   /** The copy was listed as published but its diagnostics file is gone. */
   gone: boolean;
+  /** t/3306: the server's per-statement counts on a published copy, known before any fetch; null when the copy carries none. */
+  counts: EvidenceCounts | null;
   request: () => void;
   retry: () => void;
 }
 
-const NONE: EvidenceState = { evidence: evidenceOfDebate(null), published: false, requested: false, fetch: 'idle', gone: false, request: () => {}, retry: () => {} };
+export interface EvidenceCounts { total: number; byEntry: ReadonlyMap<string, number> }
+
+const NONE: EvidenceState = { evidence: evidenceOfDebate(null), published: false, requested: false, fetch: 'idle', gone: false, counts: null, request: () => {}, retry: () => {} };
 
 export const EvidenceContext = createContext<EvidenceState>(NONE);
+
+/** The public item's `evidence_counts` ({} = published with no evidence; absent = published before the field, or without diagnostics). Positive whole numbers only. */
+export function evidenceCountsOf(debate: DebateSession | null): EvidenceCounts | null {
+  const raw = (debate as { evidence_counts?: unknown } | null)?.evidence_counts;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const byEntry = new Map<string, number>();
+  let total = 0;
+  for (const [id, n] of Object.entries(raw)) {
+    if (typeof n === 'number' && Number.isInteger(n) && n > 0) { byEntry.set(id, n); total += n; }
+  }
+  return { total, byEntry };
+}
+
+/** How many items to show for a statement: the loaded items, else the server's count. */
+export function useStatementEvidenceCount(entryId: string): number {
+  const { evidence, counts } = useContext(EvidenceContext);
+  return evidence.byEntry.get(entryId)?.length ?? counts?.byEntry.get(entryId) ?? 0;
+}
 
 /** The evidence items of one statement (none for an opening, an intervention or a debate with no evidence stage). */
 export function useStatementEvidence(entryId: string) {
@@ -54,5 +76,6 @@ export function useEvidenceState(debate: DebateSession | null | undefined): Evid
   const evidence = useMemo(() => evidenceOfDebate(requested ? (full ?? source) : source), [requested, full, source]);
   const request = useCallback(() => { if (source) setRequestedFor(source.id); }, [source]);
   const gone = published && requested && (full as { diagnostics_status?: unknown } | null)?.diagnostics_status === 'not_published';
-  return useMemo(() => ({ evidence, published, requested: published && requested, fetch: state, gone, request, retry }), [evidence, published, requested, state, gone, request, retry]);
+  const counts = useMemo(() => (published ? evidenceCountsOf(source) : null), [published, source]);
+  return useMemo(() => ({ evidence, published, requested: published && requested, fetch: state, gone, counts, request, retry }), [evidence, published, requested, state, gone, counts, request, retry]);
 }

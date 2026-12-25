@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { ipcMain } from 'electron';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 const hoisted = vi.hoisted(() => {
   const base = process.env.TEMP || process.env.TMPDIR || '/tmp';
@@ -32,6 +33,8 @@ vi.mock('../embeddings.js', () => ({
   getEmbeddingInfo: vi.fn(), resolveAiCallLogContext: vi.fn(() => ({ model: 'm', backend: 'gemini', keySource: 'store' })),
 }));
 vi.mock('../modelDiscovery.js', () => ({ refreshAIModels: vi.fn() }));
+const record = vi.hoisted(() => vi.fn());
+vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record }) }));
 
 import { registerAiHandlers } from '../ipc/aiHandlers.js';
 
@@ -66,5 +69,16 @@ describe('get-calibration-history (t/1262)', () => {
     fs.mkdirSync(path.join(hoisted.root, 'calibration'), { recursive: true });
     fs.writeFileSync(path.join(hoisted.root, 'calibration', 'parameter-history.json'), JSON.stringify([{ timestamp: 't' }]));
     expect((await handler()()).history).toEqual([{ timestamp: 't' }]);
+  });
+
+  it('records a WARN for a history it cannot read, and still answers the current values (t/3217)', async () => {
+    const tfs = guardedFs(hoisted.root);
+    tfs.mkdirSync(path.join(hoisted.root, 'calibration'), { recursive: true });
+    tfs.writeFileSync(path.join(hoisted.root, 'calibration', 'parameter-history.json'), 'not json');
+    record.mockClear();
+    const { current, history } = await handler()();
+    expect(history).toEqual([]);
+    expect(current).not.toBeNull();
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', message: expect.stringContaining('parameter-history.json') }));
   });
 });
