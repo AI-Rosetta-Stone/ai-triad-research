@@ -751,6 +751,8 @@ export const api: AppAPI = {
   getFlags: () => Promise.resolve({
     DEBATE_CHAT_REDESIGN: import.meta.env.VITE_DEBATE_CHAT_REDESIGN !== 'false',
     'env-electron-opeds': import.meta.env.VITE_ELECTRON_OPEDS !== 'false',
+    // t/3317: the Summaries view. Every env-electron-* flag the server seeds on must be listed here.
+    'env-electron-summaries': true,
   }),
 
   // UsageID registry — stub (desktop has no server-side usage registry)

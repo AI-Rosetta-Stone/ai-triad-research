@@ -15,6 +15,8 @@ import { SearchWithHistory } from '../shared/SearchWithHistory';
 import { SourceSignInPrompt } from '../shared/SourceSignInPrompt'; // t/678
 import './SummariesTab.css';
 import { useCampColor, useCampShort } from '../shared/campOptions';
+import { useTopic } from '../../topic/TopicProvider';
+import { useIntroCopy } from '../../topic/useIntroCopy';
 
 // ── Types ──
 
@@ -93,12 +95,6 @@ function stanceClass(stance: string): string {
 type ViewMode = 'key-points' | 'claims' | 'unmapped' | 'document';
 type SortField = 'title' | 'dateIngested' | 'datePublished';
 
-const POV_MAP: Record<string, Pov> = {
-  accelerationist: 'accelerationist',
-  safetyist: 'safetyist',
-  skeptic: 'skeptic',
-};
-
 const CATEGORY_MAP: Record<string, Category> = {
   Desires: 'Desires',
   Beliefs: 'Beliefs',
@@ -115,6 +111,22 @@ interface SourceListBodyProps {
   selectedSourceId: string | null;
   sortField: SortField;
   onSelectSource: (id: string) => void;
+}
+
+/** A source's camp tag, in the colour and short name of the open topic's camp (t/3317); any other tag is neutral. */
+function SourceTag({ tag }: { tag: string }) {
+  const color = useCampColor()(tag);
+  const short = useCampShort()(tag);
+  return (
+    <span
+      className="sumt-tag"
+      /* eslint-disable-next-line local/no-inline-style -- dynamic: tag color keyed on the tag's camp */
+      style={{
+        backgroundColor: color ? `color-mix(in srgb, ${color} 15%, transparent)` : 'rgba(148,163,184,0.15)',
+        color: color ?? 'var(--text-muted)',
+      }}
+    >{short}</span>
+  );
 }
 
 function SourceListBody({ sourcesLoading, filteredSources, selectedSourceId, sortField, onSelectSource }: SourceListBodyProps) {
@@ -134,22 +146,7 @@ function SourceListBody({ sourcesLoading, filteredSources, selectedSourceId, sor
             >
               <div className="sumt-node-title">{s.title}</div>
               <div className="sumt-date-meta">
-                {s.tags.map(t => (
-                  <span
-                    key={t}
-                    className="sumt-tag"
-                    /* eslint-disable-next-line local/no-inline-style -- dynamic: tag color keyed on tag value */
-                    style={{
-                    backgroundColor: t === 'accelerationist' ? 'rgba(34,197,94,0.15)' :
-                      t === 'safetyist' ? 'rgba(239,68,68,0.15)' :
-                      t === 'skeptic' ? 'rgba(245,158,11,0.15)' :
-                      'rgba(148,163,184,0.15)',
-                    color: t === 'accelerationist' ? 'var(--color-acc, #22c55e)' :
-                      t === 'safetyist' ? 'var(--color-saf, #ef4444)' :
-                      t === 'skeptic' ? 'var(--color-skp, #f59e0b)' :
-                      'var(--text-muted)',
-                  }}>{t.slice(0, 3)}</span>
-                ))}
+                {s.tags.map(t => <SourceTag key={t} tag={t} />)}
                 {sortField === 'dateIngested' && s.dateIngested
                   ? <span className="sumt-ml4">{s.dateIngested.slice(0, 10)}</span>
                   : s.datePublished && <span className="sumt-ml4">{s.datePublished.slice(0, 10)}</span>}
@@ -249,6 +246,9 @@ interface SummaryContentViewProps {
 }
 
 export function SummaryContentView({ viewMode, keyPoints, summary, summariesFlag, snapshot, snapshotLoading, snapshotSignIn, getLabelForId, handleNodeClick, addUnmappedToTaxonomy }: SummaryContentViewProps) {
+  const topic = useTopic();
+  // New node ids can only be made for the AI camps (utils/idGenerator), so the button is off on another topic.
+  const { isAiTopic } = useIntroCopy();
   const campColor = useCampColor();
   const campShort = useCampShort();
   return (
@@ -353,7 +353,7 @@ export function SummaryContentView({ viewMode, keyPoints, summary, summariesFlag
                     Go to {getLabelForId(uc.resolved_node_id) || uc.resolved_node_id}
                   </button>
                 )}
-                {!uc.resolved_node_id && uc.suggested_pov && POV_MAP[uc.suggested_pov] && uc.suggested_category && CATEGORY_MAP[uc.suggested_category] && (
+                {!uc.resolved_node_id && isAiTopic && uc.suggested_pov && topic.campByKey(uc.suggested_pov) && uc.suggested_category && CATEGORY_MAP[uc.suggested_category] && (
                   <button
                     className="sumt-add-btn"
                     onClick={() => addUnmappedToTaxonomy(uc)}
@@ -397,6 +397,7 @@ export function SummaryContentView({ viewMode, keyPoints, summary, summariesFlag
 export function SummariesTab() {
   const { getLabelForId, navigateToNode, setActiveTab, createPovNode, updatePovNode } = useTaxonomyStore();
   const summariesFlag = useFlag('env-electron-summaries');
+  const topic = useTopic();
   const { width: listWidth, onMouseDown } = useResizablePanel();
   const breakpoint = useBreakpoint();
   const isPhone = breakpoint === 'phone' || breakpoint === 'phone-lg';
@@ -524,7 +525,7 @@ export function SummariesTab() {
   const selectedSource = sources.find(s => s.id === selectedSourceId);
 
   const addUnmappedToTaxonomy = useCallback((uc: UnmappedConcept) => {
-    const pov = POV_MAP[uc.suggested_pov || ''];
+    const pov = topic.campByKey(uc.suggested_pov || '')?.key as Pov | undefined;
     const category = CATEGORY_MAP[uc.suggested_category || ''];
     if (!pov || !category) return;
     const newId = createPovNode(pov, category);
@@ -535,16 +536,14 @@ export function SummariesTab() {
     });
     setActiveTab(pov);
     navigateToNode(pov, newId);
-  }, [createPovNode, updatePovNode, setActiveTab, navigateToNode]);
+  }, [topic, createPovNode, updatePovNode, setActiveTab, navigateToNode]);
 
   const handleNodeClick = useCallback((nodeId: string) => {
     // Navigate to the node in the appropriate tab
-    if (nodeId.startsWith('acc-')) { setActiveTab('accelerationist'); navigateToNode('accelerationist', nodeId); }
-    else if (nodeId.startsWith('saf-')) { setActiveTab('safetyist'); navigateToNode('safetyist', nodeId); }
-    else if (nodeId.startsWith('skp-')) { setActiveTab('skeptic'); navigateToNode('skeptic', nodeId); }
-    else if (nodeId.startsWith('sit-')) { setActiveTab('situations'); navigateToNode('situations', nodeId); }
-    else if (nodeId.startsWith('conflict-')) { setActiveTab('conflicts'); navigateToNode('conflicts', nodeId); }
-  }, [setActiveTab, navigateToNode]);
+    const camp = topic.campOfNodeId(nodeId);
+    const tab = camp === 'situations' ? 'situations' : camp ? camp.key as Pov : nodeId.startsWith('conflict-') ? 'conflicts' : undefined;
+    if (tab) { setActiveTab(tab); navigateToNode(tab, nodeId); }
+  }, [topic, setActiveTab, navigateToNode]);
 
   return (
     <div className={`two-column${isPhone ? ' phone-mode' : ''}${isPhone && selectedSourceId ? ' has-selection' : ''}`}>
