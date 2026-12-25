@@ -126,6 +126,7 @@ test('ticketTableFacts: a fence closes only when its marker is at most 3 past it
 // Examples that GitHub does not render as tables, and lines after which it does (t/3321#13). `T` is where the table goes, `by` its indent.
 const EXAMPLES = {
   'fence in a nested list': ['- a', '  - b', '', '      ```', 'T6', '      ```'],
+  'fence in a nested list, no blank line': ['- a', '  - b', '      ```', 'T6', '      ```'],
   'fence on a nested marker': ['- a', '  - ```', 'T4', '    ```'],
   'fence on two markers': ['- - ```', 'T4', '    ```'],
   'fence three levels down': ['1. a', '   - b', '     - c', '', '       ~~~', 'T7', '       ~~~'],
@@ -139,6 +140,7 @@ const EXAMPLES = {
 const AFTER_BLOCKS = {
   'details, then a blank line': ['<details><summary>x</summary>', '', 'T0', '', '</details>'],
   'a nested item\'s own table': ['- a', '  - b', '', 'T4'],
+  'a nested item\'s own table, deeper than the top item + 4': ['- a', '  - b', '', 'T6'],
   'after a nested list ends': ['- a', '  - b', '', 'text', '', 'T0'],
 };
 const place = (lines, t) => lines.map((l) => (/^T\d$/.test(l) ? t.replace(/^/gm, ' '.repeat(Number(l[1]))) : l)).join('\n');
