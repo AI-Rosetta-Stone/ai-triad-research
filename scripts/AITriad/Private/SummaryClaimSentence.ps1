@@ -78,13 +78,16 @@ function Get-SummaryFigure {
             elseif ($Before -match "(\b(Section|Title|Article|Chapter|Round|Rule|Proposition|Phase|Level|Tier|Step|Route|No\.)\s|\b($($script:FigureMonth))\s|[\[#§]\s?)$") { $IsFigure = $false }
             elseif ($After -cmatch "^\s($($script:FigureMonth))\b") { $IsFigure = $false }
         }
-        [pscustomobject]@{ Text = $M.Value.Trim(); Number = $Number; Value = $Number * $Multiplier; Multiplier = $Multiplier; Index = $M.Index; End = $End; IsFigure = $IsFigure }
+        [pscustomobject]@{ Text = $M.Value.Trim(); Number = $Number; Value = $Number * $Multiplier; Multiplier = $Multiplier; Money = [bool]$Money; Percent = $M.Groups['unit'].Value -match '%|percent|per\s+cent|percentage'; Index = $M.Index; End = $End; IsFigure = $IsFigure }
     }
     $Found = @($Found)
     for ($I = $Found.Count - 2; $I -ge 0; $I--) {
         $A = $Found[$I]; $B = $Found[$I + 1]
-        # Only where the first end is the smaller number as written: "500,000 to 2 million" keeps its own.
-        if ($A.Multiplier -eq 1 -and $B.Multiplier -ge 1e3 -and $A.Number -le $B.Number -and $Text.Substring($A.End, $B.Index - $A.End) -match '^\s*(-|–|—|to|and)\s*$') {
+        # Only where the first end is the smaller number as written: "500,000 to 2 million" keeps its own. A percentage is never the other
+        # end of an amount ("25 per cent to 1,200 million"), nor is a sum "and" a plain count ("$25 and 3 million users").
+        $Between = $Text.Substring($A.End, $B.Index - $A.End)
+        $Range = $Between -match '^\s*(-|–|—|to|and)\s*$' -and -not $A.Percent -and -not ($Between.Trim() -eq 'and' -and $A.Money -and -not $B.Money)
+        if ($Range -and $A.Multiplier -eq 1 -and $B.Multiplier -ge 1e3 -and $A.Number -le $B.Number) {
             $A.Multiplier = $B.Multiplier; $A.Value = $A.Number * $B.Multiplier; $A.IsFigure = $B.IsFigure
         }
     }

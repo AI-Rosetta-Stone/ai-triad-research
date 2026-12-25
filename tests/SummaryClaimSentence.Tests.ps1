@@ -36,6 +36,9 @@ Describe 'What counts as a figure in a claim' {
         @{ Text = 'It costs 5 to 7 million.'; Figures = @(5e6, 7e6) }
         @{ Text = 'From 500,000 to 2 million.'; Figures = @(500000, 2e6) }
         @{ Text = 'Thirty to forty thousand drivers.'; Figures = @(30000, 40000) }
+        @{ Text = 'Ridership rose 25 per cent to 1,200 million.'; Figures = @(25, 1.2e9) }
+        @{ Text = 'A fare of $25 and 30 million riders.'; Figures = @(25, 3e7) }
+        @{ Text = 'Between $5 and $7 million.'; Figures = @(5e6, 7e6) }
         @{ Text = 'Data centres want 24/7 carbon-free power.'; Figures = @() }
         @{ Text = 'Grids of the twenty-first century must adapt.'; Figures = @() }
     ) {
