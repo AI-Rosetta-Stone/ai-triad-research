@@ -203,11 +203,11 @@ interface MyChatsListProps {
   handleSelect: (session: ChatSessionSummary) => void;
 }
 
-// t/3353: the empty chat list names the topic's own camps — "Utilities and Regulators", "A, B, and C".
+// t/3353: the empty chat list names the topic's own camps — "Utilities or Regulators", "A, B, or C".
 function campNameList(labels: readonly string[]): string {
   if (labels.length <= 1) return labels[0] ?? '';
-  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
-  return `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]}`;
+  if (labels.length === 2) return `${labels[0]} or ${labels[1]}`;
+  return `${labels.slice(0, -1).join(', ')}, or ${labels[labels.length - 1]}`;
 }
 
 function MyChatsList({
@@ -234,7 +234,7 @@ function MyChatsList({
             )
             : (
               <>
-                Talk through with {campNameList(seats.map(s => s.label))}.
+                Talk it through with {campNameList(seats.map(s => s.label))}.
                 <br />
                 Click <strong>+ New</strong> to start one.
               </>
