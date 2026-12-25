@@ -1,7 +1,8 @@
 // t/2448 + t/2449: the Plan tab's anchors show the node's title and open the node's information inline, one row at a time.
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../../topic/testing';
 
 const record = vi.hoisted(() => vi.fn());
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));

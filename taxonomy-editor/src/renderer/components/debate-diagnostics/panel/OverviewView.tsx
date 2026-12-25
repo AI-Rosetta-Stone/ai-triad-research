@@ -12,7 +12,7 @@ import { QbafClaimBadge, QbafEdgeIndicator } from '../../taxonomy/QbafOverlay';
 import { computeCoverageMap, computeStrengthWeightedCoverage } from '@lib/debate/coverageTracker';
 import type { CoverageMap, StrengthWeightedCoverage } from '@lib/debate/coverageTracker';
 import type { TopicScope, TopicScopeRiskLevel } from '@lib/debate/types';
-import { CollapsibleSection, speakerLabel } from './helpers';
+import { CollapsibleSection } from './helpers';
 import { WhatIfSection } from './WhatIfSection';
 import { DocumentCoverageSection } from './DocumentCoverageSection';
 import { VerificationSection } from './VerificationSection';
@@ -22,6 +22,7 @@ import { allNodesById } from '../../../hooks/useTaxonomyStore/superseded';
 import { generatePlainPreview } from '../../../utils/regeneratePlainDescription';
 import { useTopic } from '../../../topic/TopicProvider';
 import { useCampColor } from '../../shared/campOptions';
+import { useCampFacts } from '../camps';
 
 type DebateState = ReturnType<typeof useDebateStore.getState>;
 type ActiveDebate = NonNullable<DebateState['activeDebate']>;
@@ -47,6 +48,7 @@ export function StrengthTimeline({ timeline, nodes, onSelectClaim }: {
   nodes: ArgumentNetworkNode[];
   onSelectClaim?: (nodeId: string) => void;
 }) {
+  const camps = useCampFacts();
   const topic = useTopic();
   const campColor = useCampColor();
   const [hoveredClaim, setHoveredClaim] = useState<string | null>(null);
@@ -142,7 +144,7 @@ export function StrengthTimeline({ timeline, nodes, onSelectClaim }: {
         const delta = endVal - startVal;
         return (
           <div className="diag-timeline-tooltip">
-            <strong>{hoveredClaim}</strong> ({speakerLabel(node.speaker as SpeakerId)}):
+            <strong>{hoveredClaim}</strong> ({camps.panelSpeakerLabel(node.speaker as SpeakerId)}):
             {' '}{startVal.toFixed(2)} → {endVal.toFixed(2)}
             {Math.abs(delta) > 0.01 && (
               <span className={delta > 0 ? 'qbaf-delta-up' : 'qbaf-delta-down'}>
@@ -160,7 +162,7 @@ export function StrengthTimeline({ timeline, nodes, onSelectClaim }: {
           <span key={speaker} className="diag-timeline-legend-item">
             {/* eslint-disable-next-line local/no-inline-style -- data-driven background color */}
             <span className="ovw-legend-swatch" style={{ background: campColor(speaker) }} />
-            {speakerLabel(speaker as SpeakerId)}
+            {camps.panelSpeakerLabel(speaker as SpeakerId)}
           </span>
         ))}
       </div>
@@ -280,6 +282,7 @@ function TopicScopePanel({ scope }: { scope: TopicScope }) {
 }
 
 function PanelArgumentNetwork({ an }: { an: { nodes: ArgumentNetworkNode[]; edges: ArgumentNetworkEdge[] } }) {
+  const camps = useCampFacts();
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const caCount = an.edges.filter(e => e.type === 'attacks').length;
   const raCount = an.edges.filter(e => e.type === 'supports').length;
@@ -322,7 +325,7 @@ function PanelArgumentNetwork({ an }: { an: { nodes: ArgumentNetworkNode[]; edge
               <span className="ovw-caret">{expanded ? '▼' : '▶'}</span>
               <span className="diag-badge diag-badge-move ovw-2xs-default" title={AIF_TOOLTIPS['I-node']}>I-node</span>
               <span className="diag-an-id">{n.id}</span>
-              <span className="diag-an-speaker">({speakerLabel(n.speaker)})</span>
+              <span className="diag-an-speaker">({camps.panelSpeakerLabel(n.speaker)})</span>
               {!responded && !isSource && <span className="ovw-warning-2xs">[unaddressed]</span>}
               <QbafClaimBadge node={{ ...n, base_strength: n.base_strength ?? 0.5 }} />
               {(() => {
@@ -410,12 +413,13 @@ function WhatIfWrapper({ an }: { an: ActiveDebate['argument_network'] }) {
 }
 
 function CommitmentStoresSection({ commitments }: { commitments: ActiveDebate['commitments'] }) {
+  const camps = useCampFacts();
   if (!commitments || Object.keys(commitments).length === 0) return null;
   return (
     <CollapsibleSection title="Commitment Stores" defaultOpen>
       {Object.entries(commitments).map(([poverId, store]) => (
         <div key={poverId} className="diag-commit-store">
-          <strong>{speakerLabel(poverId as SpeakerId)}</strong>
+          <strong>{camps.panelSpeakerLabel(poverId as SpeakerId)}</strong>
           <div className="diag-commit-counts">
             Asserted: {store.asserted.length} | Conceded: {store.conceded.length} | Challenged: {store.challenged.length}
           </div>
@@ -480,6 +484,7 @@ function ModeratorHealth({ ms }: { ms: ModeratorState }) {
 }
 
 function ModeratorBurden({ ms }: { ms: ModeratorState }) {
+  const camps = useCampFacts();
   if (Object.keys(ms.burden_per_debater).length === 0) return null;
   const maxBurden = Math.max(...Object.values(ms.burden_per_debater), 0.01);
   return (
@@ -487,7 +492,7 @@ function ModeratorBurden({ ms }: { ms: ModeratorState }) {
       <span className="diag-k ovw-2xs">Burden (avg {(ms.avg_burden ?? 0).toFixed(2)}):</span>
       {Object.entries(ms.burden_per_debater).map(([debater, burden]) => (
         <div key={debater} className="ovw-burden-row">
-          <span className="ovw-burden-label">{speakerLabel(debater as SpeakerId)}</span>
+          <span className="ovw-burden-label">{camps.panelSpeakerLabel(debater as SpeakerId)}</span>
           <div className="ovw-burden-track">
             {/* eslint-disable-next-line local/no-inline-style -- data-driven width/background */}
             <div className="ovw-gauge-fill" style={{ width: `${(burden / maxBurden * 100)}%`, background: burden > ms.avg_burden * 1.5 ? 'var(--danger)' : 'var(--color-saf)' }} />
@@ -510,6 +515,7 @@ function ModeratorCooldown({ ms }: { ms: ModeratorState }) {
 }
 
 function ModeratorInterventions({ ms }: { ms: ModeratorState }) {
+  const camps = useCampFacts();
   if (ms.intervention_history.length === 0) return null;
   const familyColors: Record<string, string> = {
     procedural: 'var(--color-saf)', elicitation: 'var(--warning)', repair: 'var(--danger)',
@@ -523,7 +529,7 @@ function ModeratorInterventions({ ms }: { ms: ModeratorState }) {
           <span className="diag-muted ovw-w24">R{h.round}</span>
           {/* eslint-disable-next-line local/no-inline-style -- data-driven family color */}
           <span className="diag-badge ovw-2xs" style={{ background: `${familyColors[h.family] ?? 'var(--text-muted)'}30`, color: familyColors[h.family] ?? 'var(--text-muted)' }}>{h.move}</span>
-          <span className="ovw-2xs">{'→'} {speakerLabel(h.target as SpeakerId)}</span>
+          <span className="ovw-2xs">{'→'} {camps.panelSpeakerLabel(h.target as SpeakerId)}</span>
           <span className="diag-muted ovw-2xs">({(h.burden ?? 0).toFixed(1)})</span>
         </div>
       ))}
@@ -546,6 +552,7 @@ function ActiveModeratorSection({ moderatorState }: { moderatorState: ActiveDeba
 }
 
 function ModeratorDeliberationsSection({ transcript }: { transcript: ActiveDebate['transcript'] }) {
+  const camps = useCampFacts();
   const modEntries = transcript
     .filter(e => (e.metadata as Record<string, unknown>)?.moderator_trace)
     .map(e => ({
@@ -578,7 +585,7 @@ function ModeratorDeliberationsSection({ transcript }: { transcript: ActiveDebat
         <span className="diag-k">Speaker selection:</span>
         <div className="diag-badges">
           {Object.entries(selectionCounts).sort((a, b) => b[1] - a[1]).map(([s, c]) => (
-            <span key={s} className="diag-badge diag-badge-move">{speakerLabel(s as SpeakerId)} ({c})</span>
+            <span key={s} className="diag-badge diag-badge-move">{camps.panelSpeakerLabel(s as SpeakerId)} ({c})</span>
           ))}
         </div>
       </div>
@@ -606,7 +613,7 @@ function ModeratorDeliberationsSection({ transcript }: { transcript: ActiveDebat
       <div className="ovw-mt6-2xs">
         {modEntries.slice(-5).reverse().map(({ id, trace }) => (
           <div key={id} className="diag-mod-round ovw-mod-round-row">
-            <span className="diag-badge diag-badge-move ovw-2xs-minw50">{speakerLabel(trace.selected as SpeakerId)}</span>
+            <span className="diag-badge diag-badge-move ovw-2xs-minw50">{camps.panelSpeakerLabel(trace.selected as SpeakerId)}</span>
             <span className="diag-muted ovw-flex1">{trace.focus_point}</span>
             {/* eslint-disable-next-line local/no-inline-style -- data-driven validated color */}
             {trace.intervention_move && <span className="diag-badge ovw-2xs" style={{ background: trace.intervention_validated ? 'color-mix(in srgb, var(--text-secondary) 20%, transparent)' : 'color-mix(in srgb, var(--danger) 15%, transparent)', color: trace.intervention_validated ? 'var(--text-secondary)' : 'var(--danger)' }}>{trace.intervention_move}{trace.intervention_validated ? '' : ' (suppressed)'}</span>}
@@ -621,6 +628,7 @@ function ModeratorDeliberationsSection({ transcript }: { transcript: ActiveDebat
 }
 
 function DriftDetectionSection({ transcript }: { transcript: ActiveDebate['transcript'] }) {
+  const camps = useCampFacts();
   const driftEntries = transcript
     .filter(e => {
       const trace = (e.metadata as Record<string, unknown>)?.moderator_trace as Record<string, unknown> | undefined;
@@ -646,7 +654,7 @@ function DriftDetectionSection({ transcript }: { transcript: ActiveDebate['trans
         <div key={d.id} className="ovw-mb6-2xs">
           <div className="ovw-flex-baseline">
             {d.round != null && <span className="diag-muted">R{d.round}</span>}
-            {d.selected && <span>{speakerLabel(d.selected as SpeakerId)}</span>}
+            {d.selected && <span>{camps.panelSpeakerLabel(d.selected as SpeakerId)}</span>}
             {/* eslint-disable-next-line local/no-inline-style -- data-driven validated color */}
             <span className="diag-badge ovw-2xs" style={{
               background: d.intervention_validated ? 'color-mix(in srgb, var(--danger) 15%, transparent)' : 'color-mix(in srgb, var(--warning) 15%, transparent)',
@@ -665,6 +673,7 @@ function DriftDetectionSection({ transcript }: { transcript: ActiveDebate['trans
 }
 
 function UnansweredClaimsSection({ ledger }: { ledger: ActiveDebate['unanswered_claims_ledger'] }) {
+  const camps = useCampFacts();
   if (!ledger || ledger.length === 0) return null;
   return (
     <CollapsibleSection title={`Unanswered Claims — ${ledger.filter(c => !c.addressed_round).length} open`}>
@@ -672,7 +681,7 @@ function UnansweredClaimsSection({ ledger }: { ledger: ActiveDebate['unanswered_
         <div key={claim.claim_id} className={`diag-ledger-entry ${claim.addressed_round ? 'diag-ledger-addressed' : ''}`}>
           <div className="ovw-flex-baseline">
             <span className="diag-an-id">{claim.claim_id}</span>
-            <span className="diag-an-speaker">({speakerLabel(claim.speaker as SpeakerId)})</span>
+            <span className="diag-an-speaker">({camps.panelSpeakerLabel(claim.speaker as SpeakerId)})</span>
             {/* eslint-disable-next-line local/no-inline-style -- data-driven addressed color */}
             <span className="diag-badge ovw-2xs" style={{ background: claim.addressed_round ? 'color-mix(in srgb, var(--success) 15%, transparent)' : 'color-mix(in srgb, var(--danger) 15%, transparent)', color: claim.addressed_round ? 'var(--success)' : 'var(--danger)' }}>
               {claim.addressed_round ? `addressed R${claim.addressed_round}` : `since R${claim.first_unanswered_round}`}
@@ -704,6 +713,7 @@ function MissingArgumentsSection({ missing }: { missing: ActiveDebate['missing_a
 }
 
 function PositionDriftSection({ positionDrift }: { positionDrift: ActiveDebate['position_drift'] }) {
+  const camps = useCampFacts();
   if (!positionDrift || positionDrift.length === 0) return null;
   const drift = positionDrift;
   const speakers = [...new Set(drift.map(d => d.speaker))];
@@ -717,7 +727,7 @@ function PositionDriftSection({ positionDrift }: { positionDrift: ActiveDebate['
         return (
           <div key={speaker} className="diag-drift-speaker">
             <div className="ovw-flex-baseline">
-              <strong>{speakerLabel(speaker as SpeakerId)}</strong>
+              <strong>{camps.panelSpeakerLabel(speaker as SpeakerId)}</strong>
               <span className="diag-muted">self-sim: {(latest.self_similarity ?? 0).toFixed(3)}</span>
               <span className={`diag-badge ${selfDelta < -0.05 ? 'diag-drift-warning' : ''} ovw-2xs`}>
                 {selfDelta > 0 ? '+' : ''}{selfDelta.toFixed(3)}
@@ -725,7 +735,7 @@ function PositionDriftSection({ positionDrift }: { positionDrift: ActiveDebate['
             </div>
             <div className="ovw-opp-sims">
               {Object.entries(latest.opponent_similarities).map(([opp, sim]) => (
-                <span key={opp}>→ {speakerLabel(opp as SpeakerId)}: {(sim ?? 0).toFixed(3)}</span>
+                <span key={opp}>→ {camps.panelSpeakerLabel(opp as SpeakerId)}: {(sim ?? 0).toFixed(3)}</span>
               ))}
             </div>
           </div>

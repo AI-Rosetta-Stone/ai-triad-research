@@ -3,7 +3,8 @@
 
 // t/3054: fetch on open, only the file's own keys reach the debate, and a pending preview never shows the raw submission.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, renderHook, waitFor } from '@testing-library/react';
+import { screen, fireEvent, renderHook, waitFor } from '@testing-library/react';
+import { renderWithTopic as render, topicWrapper } from '../../../topic/testing';
 import { api } from '@bridge';
 import type { DebateSession } from '../../../types/debate';
 import { mergePublishedDiagnostics, stripRawDiagnostics } from './publishedDiagnostics';

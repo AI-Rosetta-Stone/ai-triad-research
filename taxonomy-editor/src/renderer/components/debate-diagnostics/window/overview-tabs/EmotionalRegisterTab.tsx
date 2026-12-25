@@ -3,7 +3,6 @@
 
 import React, { useMemo } from 'react';
 import type { DebateSession } from '../../../../types/debate';
-import { speakerLabel } from '../helpers';
 import {
   computeAffectProfile,
   computeAffectIntensity,
@@ -15,7 +14,7 @@ import {
 } from '@lib/debate/affectSignals';
 import { getDebatePhase } from '@lib/debate/types';
 import { TheoryLink } from '../../../shared/TheoryLink';
-import { POV_META } from '@lib/electron-shared/povMeta';
+import { useCampFacts } from '../../camps';
 
 interface EmotionalRegisterTabProps {
   debate: DebateSession;
@@ -23,9 +22,6 @@ interface EmotionalRegisterTabProps {
   setLocalOverride: (v: boolean) => void;
 }
 
-const SPEAKER_COLORS: Record<string, string> = Object.fromEntries(
-  Object.entries(POV_META).filter(([k]) => k !== 'situations').map(([k, v]) => [k, `var(${v.cssVar})`])
-);
 
 const CATEGORY_COLORS: Record<AffectCategory, string> = {
   urgency: 'var(--warning)',
@@ -46,6 +42,7 @@ interface TurnAffect {
 }
 
 export function EmotionalRegisterTab({ debate, setSelectedEntry, setLocalOverride }: EmotionalRegisterTabProps) {
+  const camps = useCampFacts();
   const totalRounds = (debate.config as Record<string, unknown>)?.rounds as number ?? 5;
 
   const turnData = useMemo(() => {
@@ -137,7 +134,7 @@ export function EmotionalRegisterTab({ debate, setSelectedEntry, setLocalOverrid
               style={{ fontSize: '0.7rem', marginBottom: 2, cursor: 'pointer' }}
               onClick={() => { setSelectedEntry(w.entryId); setLocalOverride(true); }}
             >
-              <strong style={{ color: SPEAKER_COLORS[w.speaker] ?? 'var(--text-muted)' }}>{speakerLabel(w.speaker)}</strong>
+              <strong style={{ color: camps.colors[w.speaker] ?? 'var(--text-muted)' }}>{camps.speakerLabel(w.speaker)}</strong>
               {' '}turn {w.turn}: appropriateness {w.appropriateness!.toFixed(2)}, outrage {w.profile.outrage.toFixed(2)}
             </div>
           ))}
@@ -170,7 +167,7 @@ export function EmotionalRegisterTab({ debate, setSelectedEntry, setLocalOverrid
       {speakers.map(speaker => {
         const turns = perSpeaker.get(speaker) ?? [];
         if (turns.length === 0) return null;
-        const color = SPEAKER_COLORS[speaker] ?? 'var(--text-muted)';
+        const color = camps.colors[speaker] ?? 'var(--text-muted)';
         const meanProfile = {} as AffectProfile;
         for (const cat of AFFECT_CATEGORIES) {
           meanProfile[cat] = turns.reduce((sum, t) => sum + t.profile[cat], 0) / turns.length;
@@ -180,7 +177,7 @@ export function EmotionalRegisterTab({ debate, setSelectedEntry, setLocalOverrid
         return (
           <div key={speaker} style={{ marginBottom: 16, padding: '10px 12px', borderRadius: 6, background: 'var(--bg-primary)', borderLeft: `3px solid ${color}` }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-              <strong style={{ fontSize: '0.8rem', color }}>{speakerLabel(speaker)}</strong>
+              <strong style={{ fontSize: '0.8rem', color }}>{camps.speakerLabel(speaker)}</strong>
               <span style={{ fontSize: 'var(--text-2xs)', color: 'var(--text-muted)' }}>{turns.length} statements</span>
               <span style={{ fontSize: '0.72rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
                 intensity: {meanIntensity.toFixed(3)}

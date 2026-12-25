@@ -1,7 +1,8 @@
 // t/2449: the Brief tab's grounding anchors and the old-schema node table show the node title and open the node inline, one row at a time.
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../../topic/testing';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 vi.mock('../../../taxonomy/TaxonomyRefDetail', () => ({

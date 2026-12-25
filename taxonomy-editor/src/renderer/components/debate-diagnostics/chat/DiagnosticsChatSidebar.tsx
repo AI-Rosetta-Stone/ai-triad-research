@@ -4,9 +4,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { MessageBubble, ThinkingIndicator, StreamingBubble } from '../../shared/ChatBubble';
 import type { DebateSession } from '../../../types/debate';
-import { POVER_INFO } from '../../../types/debate';
-import { POV_META, type PovMetaKey } from '@lib/electron-shared/povMeta';
-import { POV_KEYS } from '@lib/debate/types';
+import { useCampFacts, type CampFacts } from '../camps';
 import { api, isElectronMode } from '@bridge';
 import { backendForModel, getStoredModel } from '../../../hooks/useTaxonomyStore';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -69,20 +67,20 @@ function buildTaxonomySection(label: string, nodes: TaxNode[]): string {
 
 type ConvergenceSignal = NonNullable<DebateSession['convergence_signals']>[number];
 
-function snapshotHeaderLines(debate: DebateSession): string[] {
+function snapshotHeaderLines(debate: DebateSession, camps: CampFacts): string[] {
   const lines: string[] = [];
   lines.push(`# Debate: ${debate.topic}`);
   const povers = debate.active_povers ?? [];
-  lines.push(`Debaters: ${povers.map(p => POVER_INFO[p as keyof typeof POVER_INFO]?.label ?? p).join(', ')}`);
+  lines.push(`Debaters: ${povers.map(p => camps.name(p)).join(', ')}`);
   lines.push(`Transcript entries: ${debate.transcript.length}`);
   lines.push(`Argument network: ${debate.argument_network?.nodes.length ?? 0} nodes, ${debate.argument_network?.edges.length ?? 0} edges`);
   return lines;
 }
 
-function transcriptSummaryLines(debate: DebateSession): string[] {
+function transcriptSummaryLines(debate: DebateSession, camps: CampFacts): string[] {
   const lines: string[] = ['\n## Transcript Summary'];
   for (const e of debate.transcript) {
-    const speaker = POVER_INFO[e.speaker as keyof typeof POVER_INFO]?.label ?? e.speaker;
+    const speaker = camps.name(e.speaker);
     const meta = e.metadata as Record<string, unknown> | undefined;
     const moves = meta?.move_types ? ` [moves: ${(meta.move_types as unknown[]).map(m => typeof m === 'string' ? m : (m as { move?: string }).move ?? '').join(', ')}]` : '';
     const preview = e.content.length > 200 ? e.content.slice(0, 200) + '...' : e.content;
@@ -92,12 +90,12 @@ function transcriptSummaryLines(debate: DebateSession): string[] {
   return lines;
 }
 
-function argNetworkLines(debate: DebateSession): string[] {
+function argNetworkLines(debate: DebateSession, camps: CampFacts): string[] {
   const lines: string[] = [];
   if (debate.argument_network && debate.argument_network.nodes.length > 0) {
     lines.push('\n## Argument Network Nodes');
     for (const n of debate.argument_network.nodes) {
-      const speaker = POVER_INFO[n.speaker as keyof typeof POVER_INFO]?.label ?? n.speaker;
+      const speaker = camps.name(n.speaker);
       const strength = typeof n.computed_strength === 'number' ? ` str=${n.computed_strength.toFixed(2)}` : '';
       lines.push(`- ${n.id} (${speaker}${strength}): ${n.text.slice(0, 120)}`);
     }
@@ -112,12 +110,12 @@ function argNetworkLines(debate: DebateSession): string[] {
   return lines;
 }
 
-function commitmentLines(debate: DebateSession): string[] {
+function commitmentLines(debate: DebateSession, camps: CampFacts): string[] {
   const lines: string[] = [];
   if (debate.commitments && Object.keys(debate.commitments).length > 0) {
     lines.push('\n## Commitments');
     for (const [speaker, store] of Object.entries(debate.commitments)) {
-      const label = POVER_INFO[speaker as keyof typeof POVER_INFO]?.label ?? speaker;
+      const label = camps.name(speaker);
       lines.push(`### ${label}`);
       if (store.asserted.length) lines.push(`Asserted (${store.asserted.length}): ${store.asserted.slice(0, 5).join('; ')}${store.asserted.length > 5 ? '...' : ''}`);
       if (store.conceded.length) lines.push(`Conceded (${store.conceded.length}): ${store.conceded.join('; ')}`);
@@ -131,42 +129,41 @@ function formatConvergenceSnapshotLine(label: string, sig: ConvergenceSignal): s
   return `${label}: collab=${((sig.move_polarity?.ratio ?? 0) * 100).toFixed(0)}%, dialectical engagement=${((sig.dialectical_engagement?.ratio ?? 0) * 100).toFixed(0)}%, argument redundancy=${((sig.argument_redundancy?.max_self_overlap ?? 0) * 100).toFixed(0)}%, concession=${sig.concession_opportunity?.outcome ?? 'none'}, drift=${((sig.position_drift?.drift ?? 0) * 100).toFixed(0)}%`;
 }
 
-function convergenceSnapshotLines(debate: DebateSession): string[] {
+function convergenceSnapshotLines(debate: DebateSession, camps: CampFacts): string[] {
   const lines: string[] = [];
   if (debate.convergence_signals && debate.convergence_signals.length > 0) {
     lines.push('\n## Convergence Signals (latest per speaker)');
     const bySpeaker = new Map<string, ConvergenceSignal>();
     for (const s of debate.convergence_signals) bySpeaker.set(s.speaker, s);
     for (const [speaker, sig] of bySpeaker) {
-      const label = POVER_INFO[speaker as keyof typeof POVER_INFO]?.label ?? speaker;
+      const label = camps.name(speaker);
       lines.push(formatConvergenceSnapshotLine(label, sig));
     }
   }
   return lines;
 }
 
-function taxonomyLines(taxonomies?: Map<string, TaxNode[]>): string[] {
+function taxonomyLines(camps: CampFacts, taxonomies?: Map<string, TaxNode[]>): string[] {
   if (!taxonomies) return [];
   const lines: string[] = [];
-  const povLabels: Record<string, string> = Object.fromEntries(Object.entries(POV_META).map(([k, v]) => [k, v.label]));
   for (const [pov, nodes] of taxonomies) {
-    lines.push(buildTaxonomySection(povLabels[pov] ?? pov, nodes));
+    lines.push(buildTaxonomySection(camps.name(pov), nodes));
   }
   return lines;
 }
 
-function buildDebateSnapshot(debate: DebateSession, taxonomies?: Map<string, TaxNode[]>): string {
+function buildDebateSnapshot(debate: DebateSession, camps: CampFacts, taxonomies?: Map<string, TaxNode[]>): string {
   return [
-    ...snapshotHeaderLines(debate),
-    ...transcriptSummaryLines(debate),
-    ...argNetworkLines(debate),
-    ...commitmentLines(debate),
-    ...convergenceSnapshotLines(debate),
-    ...taxonomyLines(taxonomies),
+    ...snapshotHeaderLines(debate, camps),
+    ...transcriptSummaryLines(debate, camps),
+    ...argNetworkLines(debate, camps),
+    ...commitmentLines(debate, camps),
+    ...convergenceSnapshotLines(debate, camps),
+    ...taxonomyLines(camps, taxonomies),
   ].join('\n');
 }
 
-function buildSystemPrompt(debate: DebateSession, taxonomies?: Map<string, TaxNode[]>): string {
+function buildSystemPrompt(debate: DebateSession, camps: CampFacts, taxonomies?: Map<string, TaxNode[]>): string {
   const entryIds = debate.transcript.map(e => e.id);
   const tabs = ['details', 'brief', 'plan', 'draft', 'cite', 'claims', 'tax-refs', 'tax-context', 'prompt', 'response'];
   const overviewTabs = ['argument-network', 'commitments', 'transcript', 'extraction', 'convergence'];
@@ -205,25 +202,25 @@ After EVERY response, suggest 2-3 follow-up questions the user might ask. Format
 
 ## Debate State
 
-${buildDebateSnapshot(debate, taxonomies)}`;
+${buildDebateSnapshot(debate, camps, taxonomies)}`;
 }
 
-function buildEntryContext(debate: DebateSession, entryId: string): string {
+function buildEntryContext(debate: DebateSession, camps: CampFacts, entryId: string): string {
   const entry = debate.transcript.find(e => e.id === entryId);
   if (!entry) return '';
-  const speaker = POVER_INFO[entry.speaker as keyof typeof POVER_INFO]?.label ?? entry.speaker;
+  const speaker = camps.name(entry.speaker);
   const meta = entry.metadata as Record<string, unknown> | undefined;
   const moves = meta?.move_types ? `\nMoves: ${JSON.stringify(meta.move_types)}` : '';
   const taxRefs = meta?.taxonomy_refs ? `\nTaxonomy refs: ${JSON.stringify(meta.taxonomy_refs)}` : '';
   return `\n[Currently viewing entry ${entryId} by ${speaker} (${entry.type})${moves}${taxRefs}]\nFull content:\n${entry.content}`;
 }
 
-function buildIncrementalUpdate(debate: DebateSession, lastSeenEntryCount: number): string | null {
+function buildIncrementalUpdate(debate: DebateSession, camps: CampFacts, lastSeenEntryCount: number): string | null {
   if (debate.transcript.length <= lastSeenEntryCount) return null;
   const newEntries = debate.transcript.slice(lastSeenEntryCount);
   const lines: string[] = ['[Debate update — new entries since last sync]'];
   for (const e of newEntries) {
-    const speaker = POVER_INFO[e.speaker as keyof typeof POVER_INFO]?.label ?? e.speaker;
+    const speaker = camps.name(e.speaker);
     const preview = e.content.length > 200 ? e.content.slice(0, 200) + '...' : e.content;
     lines.push(`${e.id} — ${speaker} (${e.type}): ${preview}`);
   }
@@ -371,12 +368,12 @@ function buildHelpText(): string {
   ].join('\n');
 }
 
-function buildSuggestText(debate: DebateSession, selectedEntry: string | null): string {
+function buildSuggestText(debate: DebateSession, camps: CampFacts, selectedEntry: string | null): string {
   const suggestions: string[] = ['**Suggested questions you can ask:**', ''];
   if (selectedEntry) {
     const entry = debate.transcript.find(e => e.id === selectedEntry);
     if (entry) {
-      const speaker = POVER_INFO[entry.speaker as keyof typeof POVER_INFO]?.label ?? entry.speaker;
+      const speaker = camps.name(entry.speaker);
       suggestions.push(`- "What claims does ${speaker} make in ${selectedEntry}?"`)
       suggestions.push(`- "Show the brief for ${selectedEntry}"`);
       suggestions.push(`- "What attacks involve ${selectedEntry}?"`);
@@ -414,19 +411,19 @@ function formatConvergenceStatusBlock(label: string, sig: ConvergenceSignal): st
   ];
 }
 
-const SLASH_COMMANDS: Record<string, { description: string; handler: (debate: DebateSession, selectedEntry?: string | null) => string }> = {
+const SLASH_COMMANDS: Record<string, { description: string; handler: (debate: DebateSession, camps: CampFacts, selectedEntry?: string | null) => string }> = {
   '/help': {
     description: 'Show available commands',
     handler: () => buildHelpText(),
   },
   '/suggest': {
     description: 'Suggest questions to ask',
-    handler: (debate, selectedEntry) => buildSuggestText(debate, selectedEntry ?? null),
+    handler: (debate, camps, selectedEntry) => buildSuggestText(debate, camps, selectedEntry ?? null),
   },
   '/summary': {
     description: 'Debate summary',
-    handler: (debate) => {
-      const povers = (debate.active_povers ?? []).map(p => POVER_INFO[p as keyof typeof POVER_INFO]?.label ?? p);
+    handler: (debate, camps) => {
+      const povers = (debate.active_povers ?? []).map(p => camps.name(p));
       const net = debate.argument_network;
       const attacks = net?.edges.filter(e => e.type === 'attacks').length ?? 0;
       const supports = net?.edges.filter(e => e.type === 'supports').length ?? 0;
@@ -436,13 +433,13 @@ const SLASH_COMMANDS: Record<string, { description: string; handler: (debate: De
         `- Debaters: ${povers.join(', ')}`,
         `- Transcript: ${debate.transcript.length} entries`,
         `- Argument network: ${net?.nodes.length ?? 0} nodes (${attacks} attacks, ${supports} supports)`,
-        debate.commitments ? `- Commitments: ${Object.entries(debate.commitments).map(([s, c]) => `${POVER_INFO[s as keyof typeof POVER_INFO]?.label ?? s}: ${c.asserted.length} asserted, ${c.conceded.length} conceded`).join('; ')}` : '',
+        debate.commitments ? `- Commitments: ${Object.entries(debate.commitments).map(([s, c]) => `${camps.name(s)}: ${c.asserted.length} asserted, ${c.conceded.length} conceded`).join('; ')}` : '',
       ].filter(Boolean).join('\n');
     },
   },
   '/strengths': {
     description: 'Top arguments by strength',
-    handler: (debate) => {
+    handler: (debate, camps) => {
       const nodes = debate.argument_network?.nodes ?? [];
       if (nodes.length === 0) return 'No argument nodes yet.';
       const sorted = [...nodes]
@@ -450,7 +447,7 @@ const SLASH_COMMANDS: Record<string, { description: string; handler: (debate: De
         .sort((a, b) => (b.computed_strength ?? 0) - (a.computed_strength ?? 0));
       const top = sorted.slice(0, 8);
       return ['**Top arguments by QBAF strength:**', ...top.map((n, i) => {
-        const speaker = POVER_INFO[n.speaker as keyof typeof POVER_INFO]?.label ?? n.speaker;
+        const speaker = camps.name(n.speaker);
         const bdi = n.bdi_category ? ` ${n.bdi_category[0].toUpperCase()}` : '';
         const conf = n.bdi_confidence != null && n.bdi_confidence < 0.5 ? ' *' : '';
         return `${i + 1}. **${n.id}** (${speaker},${bdi}, str=${n.computed_strength?.toFixed(2)}${conf}): ${n.text.slice(0, 100)}`;
@@ -459,14 +456,14 @@ const SLASH_COMMANDS: Record<string, { description: string; handler: (debate: De
   },
   '/convergence': {
     description: 'Convergence status',
-    handler: (debate) => {
+    handler: (debate, camps) => {
       const signals = debate.convergence_signals;
       if (!signals || signals.length === 0) return 'No convergence signals recorded yet.';
       const bySpeaker = new Map<string, ConvergenceSignal>();
       for (const s of signals) bySpeaker.set(s.speaker, s);
       const lines = ['**Convergence Status:**'];
       for (const [speaker, sig] of bySpeaker) {
-        const label = POVER_INFO[speaker as keyof typeof POVER_INFO]?.label ?? speaker;
+        const label = camps.name(speaker);
         lines.push(...formatConvergenceStatusBlock(label, sig));
       }
       return lines.join('\n');
@@ -478,15 +475,15 @@ function countSourceEdges(net: DebateSession['argument_network'], id: string, ty
   return net?.edges.filter(e => e.source === id && e.type === type) ?? [];
 }
 
-function handleCompareCommand(debate: DebateSession, args: string): string | null {
+function handleCompareCommand(debate: DebateSession, camps: CampFacts, args: string): string | null {
   const match = args.match(/\/compare\s+(\S+)\s+(\S+)/i);
   if (!match) return null;
   const [, id1, id2] = match;
   const e1 = debate.transcript.find(e => e.id.toLowerCase() === id1.toLowerCase());
   const e2 = debate.transcript.find(e => e.id.toLowerCase() === id2.toLowerCase());
   if (!e1 || !e2) return `Entry not found. Available: ${debate.transcript.map(e => e.id).join(', ')}`;
-  const s1 = POVER_INFO[e1.speaker as keyof typeof POVER_INFO]?.label ?? e1.speaker;
-  const s2 = POVER_INFO[e2.speaker as keyof typeof POVER_INFO]?.label ?? e2.speaker;
+  const s1 = camps.name(e1.speaker);
+  const s2 = camps.name(e2.speaker);
   const net = debate.argument_network;
   const e1Attacks = countSourceEdges(net, e1.id, 'attacks');
   const e2Attacks = countSourceEdges(net, e2.id, 'attacks');
@@ -796,6 +793,7 @@ export function DiagnosticsChatSidebar(props: Props) {
 }
 
 function DiagnosticsChat({ debate, selectedEntry, currentTab, onNavigate, embedded, onClose }: Props) {
+  const camps = useCampFacts();
   const isWeb = !isElectronMode();
   const [open, setOpen] = useState(!!embedded);
   const [messages, setMessages] = useState<ChatMessage[]>(loadSessionMessages);
@@ -812,15 +810,15 @@ function DiagnosticsChat({ debate, selectedEntry, currentTab, onNavigate, embedd
 
   const contextTokens = useMemo(() => {
     if (!debate) return 0;
-    const systemPrompt = buildSystemPrompt(debate, taxonomies.size > 0 ? taxonomies : undefined);
+    const systemPrompt = buildSystemPrompt(debate, camps, taxonomies.size > 0 ? taxonomies : undefined);
     const msgTokens = messages.reduce((sum, m) => sum + estimateTokens(m.content), 0);
     return estimateTokens(systemPrompt) + msgTokens;
-  }, [debate, taxonomies, messages]);
+  }, [debate, camps, taxonomies, messages]);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const povs = POV_KEYS;
+      const povs = camps.keys;
       const result = new Map<string, TaxNode[]>();
       for (const pov of povs) {
         try {
@@ -851,7 +849,7 @@ function DiagnosticsChat({ debate, selectedEntry, currentTab, onNavigate, embedd
 
   useEffect(() => {
     if (!debate || messages.length === 0) return;
-    const update = buildIncrementalUpdate(debate, lastSeenEntryCount.current);
+    const update = buildIncrementalUpdate(debate, camps, lastSeenEntryCount.current);
     if (update) {
       lastSeenEntryCount.current = debate.transcript.length;
       setMessages(prev => [...prev, {
@@ -904,7 +902,7 @@ function DiagnosticsChat({ debate, selectedEntry, currentTab, onNavigate, embedd
       return true;
     }
     if (cmd.startsWith('/compare') && debate) {
-      const result = handleCompareCommand(debate, text.trim());
+      const result = handleCompareCommand(debate, camps, text.trim());
       if (result) {
         setMessages(prev => [...prev,
           { id: crypto.randomUUID(), role: 'user', content: text.trim(), timestamp: new Date().toISOString() },
@@ -924,7 +922,7 @@ function DiagnosticsChat({ debate, selectedEntry, currentTab, onNavigate, embedd
     }
     const handler = SLASH_COMMANDS[cmd];
     if (handler && debate) {
-      const result = handler.handler(debate, selectedEntry);
+      const result = handler.handler(debate, camps, selectedEntry);
       setMessages(prev => [...prev,
         { id: crypto.randomUUID(), role: 'user', content: text.trim(), timestamp: new Date().toISOString() },
         { id: crypto.randomUUID(), role: 'assistant', content: result, timestamp: new Date().toISOString() },
@@ -932,7 +930,7 @@ function DiagnosticsChat({ debate, selectedEntry, currentTab, onNavigate, embedd
       return true;
     }
     return false;
-  }, [debate, selectedEntry]);
+  }, [debate, camps, selectedEntry]);
 
   const sendMessage = useCallback(async () => {
     if (!input.trim() || generating) return;
@@ -969,9 +967,9 @@ function DiagnosticsChat({ debate, selectedEntry, currentTab, onNavigate, embedd
 
       setActivity(`Calling ${model}...`);
 
-      const systemPrompt = buildSystemPrompt(debate, taxonomies.size > 0 ? taxonomies : undefined);
+      const systemPrompt = buildSystemPrompt(debate, camps, taxonomies.size > 0 ? taxonomies : undefined);
 
-      const entryContext = selectedEntry ? buildEntryContext(debate, selectedEntry) : '';
+      const entryContext = selectedEntry ? buildEntryContext(debate, camps, selectedEntry) : '';
       const contextNote = selectedEntry
         ? `${entryContext}\n[Current tab: ${currentTab}]`
         : '[User is viewing the overview]';
@@ -1068,7 +1066,7 @@ function DiagnosticsChat({ debate, selectedEntry, currentTab, onNavigate, embedd
     if (selectedEntry) {
       const entry = debate.transcript.find(e => e.id === selectedEntry);
       if (entry) {
-        const speaker = POVER_INFO[entry.speaker as keyof typeof POVER_INFO]?.label ?? entry.speaker;
+        const speaker = camps.name(entry.speaker);
         suggestions.push(`Show brief for ${selectedEntry}`);
         suggestions.push(`What claims does ${speaker} make in ${selectedEntry}?`);
         const idx = debate.transcript.indexOf(entry);

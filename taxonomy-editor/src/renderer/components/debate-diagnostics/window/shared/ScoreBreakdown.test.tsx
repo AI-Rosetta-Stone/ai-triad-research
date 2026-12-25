@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../../topic/testing';
 import { ScoreBreakdown, OutcomeBadge } from './ScoreBreakdown';
 import type { TurnValidationDimensions } from '../../../../types/debate';
 

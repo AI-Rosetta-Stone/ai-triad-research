@@ -8,7 +8,7 @@ import React from 'react';
 import '../../../analysis/ExtractionTimelinePanel.css';
 import type { DebateSession } from '../../../../types/debate';
 import { publicExtractionTraces, type PublicExtractionTrace } from '../publicProjection';
-import { speakerLabel } from '../helpers';
+import { useCampFacts } from '../../camps';
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -24,6 +24,7 @@ function delta(t: PublicExtractionTrace): string {
 }
 
 export function ExtractionPublicPanel({ debate }: { debate: DebateSession }) {
+  const camps = useCampFacts();
   const traces = publicExtractionTraces(debate);
   const summary = debate.extraction_summary;
   const index = new Map(debate.transcript.map((e, i) => [e.id, i + 1] as const));
@@ -52,7 +53,7 @@ export function ExtractionPublicPanel({ debate }: { debate: DebateSession }) {
           {traces.map(t => (
             <tr key={t.entry_id}>
               <td className="etl-td-num">{index.has(t.entry_id) ? `S${index.get(t.entry_id)}` : t.entry_id}</td>
-              <td className="etl-td">{speakerLabel(t.speaker)}</td>
+              <td className="etl-td">{camps.speakerLabel(t.speaker)}</td>
               <td className="etl-td">{t.status}</td>
               <td className="etl-td-num">{t.response_chars}</td>
               <td className="etl-td">{t.response_truncated ? '✓' : ''}</td>

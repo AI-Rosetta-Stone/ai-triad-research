@@ -2,7 +2,10 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
+import { campFacts } from '../camps';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('@lib/debate/types', async (importOriginal) => {
@@ -24,7 +27,6 @@ vi.mock('@bridge', () => ({
 }));
 
 import {
-  speakerLabel,
   countMatches,
   Highlight,
   TrafficLight,
@@ -36,6 +38,7 @@ import {
 // speakerLabel
 // ---------------------------------------------------------------------------
 describe('speakerLabel', () => {
+  const { speakerLabel } = campFacts(BUILTIN_AI_CONTEXT);
   it("returns 'Accelerationist' for 'accelerationist'", () => {
     expect(speakerLabel('accelerationist')).toBe('Accelerationist');
   });

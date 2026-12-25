@@ -6,16 +6,16 @@ import './EntryView.css';
 import { useDebateStore } from '../../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
 import { useFlag } from '../../../hooks/useFeatureFlags';
-import { POVER_INFO } from '../../../types/debate';
 import type { SpeakerId, EntryDiagnostics, ArgumentNetworkNode, ArgumentNetworkEdge } from '../../../types/debate';
 import { QbafClaimBadge, QbafScoreSlider, QbafEdgeIndicator } from '../../taxonomy/QbafOverlay';
 import { getMoveName } from '@lib/debate/helpers';
 import type { MoveAnnotation } from '@lib/debate/helpers';
 import { api } from '@bridge';
-import { CollapsibleSection, speakerLabel } from './helpers';
+import { CollapsibleSection } from './helpers';
 import { ScoreBadge, VerdictChip } from '../window/shared';
 import type { Verdict } from '../window/shared/VerdictChip';
 import { SteelmanBadge } from '../../shared/Steelman';
+import { useCampFacts } from '../camps';
 
 // ── Shared derived types ─────────────────────────────────────────────────────
 type ActiveDebate = NonNullable<ReturnType<typeof useDebateStore.getState>['activeDebate']>;
@@ -256,9 +256,10 @@ function EntailmentRepairsChip({ diag }: { diag: EntryDiagnostics | undefined })
 }
 
 function EntryHeader({ entry, diag, meta, entryId }: { entry: Entry; diag: EntryDiagnostics | undefined; meta: Record<string, unknown> | undefined; entryId: string }) {
+  const camps = useCampFacts();
   return (
     <div className="diag-entry-header">
-      <span className="diag-entry-speaker">{speakerLabel(entry.speaker, entry.type)}</span>
+      <span className="diag-entry-speaker">{camps.panelSpeakerLabel(entry.speaker, entry.type)}</span>
       <span className="diag-entry-type">{entry.type}</span>
       <button
         onClick={() => { void api.clipboardWriteText(entryId); }}
@@ -300,6 +301,7 @@ function ModelTimingSection({ diag }: { diag: EntryDiagnostics | undefined }) {
 
 // ── Moderator Intervention Metadata ───────────────────────────────────────────
 function InterventionSection({ entry }: { entry: Entry }) {
+  const camps = useCampFacts();
   if (!(entry.type === 'intervention' && entry.intervention_metadata)) return null;
   const im = entry.intervention_metadata;
   const familyColors: Record<string, string> = {
@@ -316,7 +318,7 @@ function InterventionSection({ entry }: { entry: Entry }) {
         <span className="diag-badge diag-badge-type">{im.force}</span>
       </div>
       <div className="diag-kv">
-        <span className="diag-k">Target:</span> <span className="diag-v">{speakerLabel(im.target_debater as SpeakerId)}</span>
+        <span className="diag-k">Target:</span> <span className="diag-v">{camps.panelSpeakerLabel(im.target_debater as SpeakerId)}</span>
       </div>
       <div className="diag-kv">
         <span className="diag-k">Burden:</span> <span className="diag-v">{(im.burden ?? 0).toFixed(2)}</span>

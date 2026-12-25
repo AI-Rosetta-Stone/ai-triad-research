@@ -14,6 +14,7 @@ import { loadTaxNodesData } from './window/loadTaxNodes';
 import { computePerTurnUtilities } from './window/perTurnUtilities';
 import type { DiagnosticsSectionDef, DiagnosticsSectionHostProps } from './diagnosticsRegistry';
 import { useTopic } from '../../topic/TopicProvider';
+import { useCampFacts } from './camps';
 
 /** The metadata the body needs from its registry entry. */
 export type SectionSpec = Pick<DiagnosticsSectionDef, 'id' | 'label' | 'visible' | 'availability'>;
@@ -29,6 +30,7 @@ function NoDataNote({ label }: { label: string }) {
 }
 
 export function DiagnosticsSectionBody({ spec: def, debate: debateProp, host, onSelectEntry }: DiagnosticsSectionHostProps & { spec: SectionSpec }) {
+  const campKeys = useCampFacts().keys;
   const id = def.id;
   const topic = useTopic();
   const [debate, setDebate] = useState(debateProp);
@@ -42,9 +44,9 @@ export function DiagnosticsSectionBody({ spec: def, debate: debateProp, host, on
 
   useEffect(() => {
     const signal = { cancelled: false };
-    void loadTaxNodesData(signal).then(r => { if (r && !signal.cancelled) setNodeLabels(r.labels); });
+    void loadTaxNodesData(signal, campKeys).then(r => { if (r && !signal.cancelled) setNodeLabels(r.labels); });
     return () => { signal.cancelled = true; };
-  }, []);
+  }, [campKeys]);
 
   const handleUpdateSubScore = useCallback((nodeId: string, key: string, value: number) => {
     setDebate(prev => {

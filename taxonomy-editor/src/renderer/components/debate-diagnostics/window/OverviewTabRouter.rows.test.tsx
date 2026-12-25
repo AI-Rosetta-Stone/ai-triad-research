@@ -4,7 +4,8 @@
 // t/1850 (#6622): the Transcript rows are keyboard controls: Tab reaches a row, Enter or Space selects it.
 import { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../topic/testing';
 import userEvent from '@testing-library/user-event';
 import type { DebateSession } from '../../../types/debate';
 import { OverviewTabRouter } from './OverviewTabRouter';

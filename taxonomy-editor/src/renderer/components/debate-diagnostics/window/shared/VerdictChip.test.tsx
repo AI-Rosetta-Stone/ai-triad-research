@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
-import { render } from '@testing-library/react';
+import {  } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../../topic/testing';
 import { VerdictChip, mapOutcomeToVerdict } from './VerdictChip';
 
 describe('VerdictChip', () => {

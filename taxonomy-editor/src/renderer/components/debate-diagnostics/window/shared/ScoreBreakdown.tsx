@@ -3,8 +3,8 @@
 
 import { DIMENSION_WEIGHTS } from './constants';
 import type { TurnValidation, TurnValidationDimensions } from '../../../../types/debate';
-import { humanizeSpeakerIds } from '../../../../utils/humanizeSpeakers';
 import { VerdictChip, mapOutcomeToVerdict } from './VerdictChip';
+import { useCampFacts } from '../../camps';
 
 // NOTE: TrafficLight stays in DiagnosticsWindow.tsx (parent). It is not used by these
 // components directly — ScoreBreakdown uses its own inline pass/fail indicators.
@@ -12,6 +12,7 @@ import { VerdictChip, mapOutcomeToVerdict } from './VerdictChip';
 function DimensionScoreRow({ name, pass, weight, details }: {
   name: string; pass: boolean; weight: number; details: string[];
 }) {
+  const camps = useCampFacts();
   const score = pass ? 1 : 0;
   const weighted = weight * score;
   const desc = DIMENSION_WEIGHTS[name]?.description ?? name;
@@ -35,7 +36,7 @@ function DimensionScoreRow({ name, pass, weight, details }: {
       </span>
       <span style={{ color: 'var(--text-muted)', fontSize: 'var(--text-2xs)', flex: 1 }} title={desc}>
         {details.length > 0
-          ? humanizeSpeakerIds(details.join('; '))
+          ? camps.humanize(details.join('; '))
           : (pass ? desc : 'FAIL')}
       </span>
     </div>

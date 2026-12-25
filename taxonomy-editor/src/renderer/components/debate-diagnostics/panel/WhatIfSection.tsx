@@ -7,8 +7,9 @@ import { useFlag } from '../../../hooks/useFeatureFlags';
 import { computeQbafStrengths } from '@lib/debate/qbaf';
 import type { QbafNode, QbafEdge } from '@lib/debate/qbaf';
 import type { ArgumentNetworkNode, ArgumentNetworkEdge } from '../../../types/debate';
-import { CollapsibleSection, speakerLabel } from './helpers';
+import { CollapsibleSection } from './helpers';
 import { TheoryLink } from '../../shared/TheoryLink';
+import { useCampFacts } from '../camps';
 import './WhatIfSection.css';
 
 /** What-If Mode (D-Q6): counterfactual strength propagation via DF-QuAD. */
@@ -124,6 +125,7 @@ function WhatIfNodeRow({
   handleSliderChange: (nodeId: string, value: number) => void;
   setOverrides: Dispatch<SetStateAction<Record<string, number>>>;
 }) {
+  const camps = useCampFacts();
   const origBase = n.base_strength ?? 0.5;
   const currentBase = overrides[n.id] ?? origBase;
   const isOverridden = overrides[n.id] != null;
@@ -135,7 +137,7 @@ function WhatIfNodeRow({
     <div key={n.id} className={`whatif-node ${isOverridden ? 'whatif-node-modified' : ''}`}>
       <div className="whatif-node-header">
         <span className="diag-an-id">{n.id}</span>
-        <span className="diag-an-speaker">({speakerLabel(n.speaker)})</span>
+        <span className="diag-an-speaker">({camps.panelSpeakerLabel(n.speaker)})</span>
         {isOverridden && (
           <button
             className="whatif-node-reset-btn"
