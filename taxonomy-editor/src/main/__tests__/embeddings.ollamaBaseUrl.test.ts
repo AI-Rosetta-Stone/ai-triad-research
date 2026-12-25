@@ -94,11 +94,11 @@ describe('a JSON request reaches an Ollama model (t/3434)', () => {
 
   it('jsonMode asks Ollama for JSON', async () => {
     await generateText('hello', 'ollama-test', undefined, { jsonMode: true });
-    expect(sentBody().format).toBe('json');
+    expect(sentBody().response_format).toEqual({ type: 'json_object' });
   });
 
   it('without jsonMode the request asks for no format', async () => {
     await generateText('hello', 'ollama-test');
-    expect(sentBody()).not.toHaveProperty('format');
+    expect(sentBody()).not.toHaveProperty('response_format');
   });
 });
