@@ -162,6 +162,14 @@ function Save-RSPackCommit {
         Write-Warning "RosettaStone: git has no user name or email set, so '$Message' was saved but not committed."
         return @{ Commit = $null; Note = 'Saved, but not committed: git has no user name or email set on this machine.' }
     }
+    $changeCheck = Test-RSTopicChange -Path $Path -Files $Files
+    if (-not $changeCheck.Passed) {
+        $safeFindings = @($changeCheck.Findings | ForEach-Object { "$($_.Path): $($_.Message)" }) -join '; '
+        throw (New-RSActionableError -Goal "Commit the topic change '$Message'" `
+            -Problem "The topic change check found $(@($changeCheck.Findings).Count) problem(s): $safeFindings" `
+            -Location 'Save-RSPackCommit' `
+            -NextSteps @('Fix the listed pack-relative findings', 'Run Test-RSTopicChange -Path <pack> and commit again'))
+    }
     $Add = Invoke-RSPackGit -Path $Path -Arguments (@('add', '--') + $Files)
     $Run = if ($Add.ExitCode -eq 0) { Invoke-RSPackGit -Path $Path -Arguments (@('-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', $Message, '--') + $Files) } else { $Add }
     if ($Run.ExitCode -ne 0) {
