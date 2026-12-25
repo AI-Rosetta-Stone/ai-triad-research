@@ -243,6 +243,24 @@ Describe 'CI alert summary (t/3313)' {
         Test-Path (Join-Path $script:Dir 'ci-alert-notify-state.json') | Should -BeFalse
     }
 
+    It 'runs from the installed layout, finding the verdict helper beside it' {
+        $installed = Join-Path $script:Dir 'installed'
+        $null = New-Item -ItemType Directory $installed
+        $null = & $script:Pwsh -NoProfile -File (Join-Path $script:Scheduled 'Install-ScheduledTaskScripts.ps1') -Destination $installed
+        $repoCopy = $script:Notify
+        try {
+            $script:Notify = Join-Path $installed 'ci-alert-notify.ps1'
+            Invoke-Notify | Should -Be 0 -Because $script:Output
+            $script:Output | Should -Not -Match 'repo layout'
+        } finally { $script:Notify = $repoCopy }
+        (Get-Call).body | Should -Match '#10 alert 10'
+    }
+
+    It 'warns when it falls back to the repo copy of the verdict helper' {
+        Invoke-Notify | Should -Be 0 -Because $script:Output
+        $script:Output | Should -Match 'WARN: ci-alert-notify: CiAlertEscalationVerdict.ps1 is not beside this script'
+    }
+
     It 'never changes anything on GitHub' {
         Invoke-Notify | Should -Be 0
         Get-Content (Join-Path $script:Dir 'gh.args') | ForEach-Object { $_ | Should -Match '^api (--paginate --slurp )?repos/' }

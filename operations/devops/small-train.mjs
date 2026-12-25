@@ -22,6 +22,23 @@ const LEADING_REFS_RE = new RegExp(`^${MARK}(${REF}(?:\`?(?: *[+,&] *| +and +)\`
 const LIST_ITEM_RE = /^( *)([-*+]|\d{1,9}[.)])(?: +|$)/;
 const FENCE_RE = /^( *)(?:(?:[-*+]|\d{1,9}[.)]) +)?(`{3,}(?=[^`]*$)|~{3,})/;
 
+/**
+ * One line without its HTML comments, and whether one is left open. Read left to right: whichever starts first, an inline code span or a
+ * `<!--`, wins. A `<!--` inside a span opens nothing; inside a comment a backtick is just text, so the next `-->` closes it.
+ */
+function stripComments(line) {
+  let kept = '';
+  let rest = line;
+  for (let m = /<!--|(`+)[^`]*\1/.exec(rest); m; m = /<!--|(`+)[^`]*\1/.exec(rest)) {
+    const comment = m[0] === '<!--';
+    kept += rest.slice(0, comment ? m.index : m.index + m[0].length);
+    const end = comment ? rest.indexOf('-->', m.index + 4) : -1;
+    if (comment && end < 0) return { line: kept, open: true };
+    rest = rest.slice(comment ? end + 3 : m.index + m[0].length);
+  }
+  return { line: kept + rest, open: false };
+}
+
 /** The body without its fenced and indented code and its comments (each such line left empty), and the refs that lead a top-level bullet. */
 function readBody(body) {
   const visible = [];
@@ -46,15 +63,7 @@ function readBody(body) {
     }
     const open = FENCE_RE.exec(line);
     if (open && open[1].length <= (column ?? 0) + 3) { fence = open[2]; visible.push(''); continue; }
-    // Comments are removed after fences. A `<!--` quoted in an inline code span opens none, so the marks are found in a copy with the
-    // spans blanked and cut from both.
-    let mask = line.replace(/(`+)[^`]*\1/g, (m) => ' '.repeat(m.length));
-    for (let at = mask.indexOf('<!--'); at >= 0; at = mask.indexOf('<!--')) {
-      const end = mask.indexOf('-->', at + 4);
-      comment = end < 0;
-      line = line.slice(0, at) + (comment ? '' : line.slice(end + 3));
-      mask = mask.slice(0, at) + (comment ? '' : mask.slice(end + 3));
-    }
+    ({ line, open: comment } = stripComments(line)); // after fences: a `<!--` inside a fence opens nothing
     if (!line.trim()) { blank = true; visible.push(''); continue; }
     code = (blank || code) && line.length - line.trimStart().length >= (column ?? 0) + 4;
     if (code) { visible.push(''); continue; }

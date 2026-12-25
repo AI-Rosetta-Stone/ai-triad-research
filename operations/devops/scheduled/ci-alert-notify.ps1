@@ -39,7 +39,10 @@ $azureLabels = @('prod-ac2-sev1', 'prod-ac2-alert', 'prod-soak-alert')
 . (Join-Path $PSScriptRoot 'AlertSummary.ps1')
 # Installed, the helper sits beside this script (Install-ScheduledTaskScripts.ps1); in the repo it is one folder up.
 $verdictHelper = Join-Path $PSScriptRoot 'CiAlertEscalationVerdict.ps1'
-if (-not (Test-Path -LiteralPath $verdictHelper)) { $verdictHelper = Join-Path $PSScriptRoot '..' 'CiAlertEscalationVerdict.ps1' }
+if (-not (Test-Path -LiteralPath $verdictHelper)) {
+    Write-Warning "WARN: ci-alert-notify: CiAlertEscalationVerdict.ps1 is not beside this script (repo layout); using the copy one folder up."
+    $verdictHelper = Join-Path $PSScriptRoot '..' 'CiAlertEscalationVerdict.ps1'
+}
 . $verdictHelper
 
 $header = 'CI alerts (automated, t/3313)'

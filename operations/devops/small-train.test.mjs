@@ -54,6 +54,22 @@ test('t/3319: code marks around a ref, and tables that are only examples', () =>
   assert.deepEqual(count('```', sample, '```', '', table('t/5'), '- t/1: real'), ['t/5']);
 });
 
+test('t/3319: comments and code spans on one line: whichever starts first wins', () => {
+  const count = (...lines) => ticketsOf({ title: 'x', headRefName: 'b', body: lines.join('\n') });
+  assert.deepEqual(count('<!-- ` --> `', '- t/1: real'), ['t/1'], 'a backtick inside a comment does not hide its end');
+  assert.deepEqual(count('`<!--` and <!-- `x` --> done', '- t/1: real'), ['t/1']);
+  assert.deepEqual(count('`a` <!-- ` -->` <!--', '- t/9: hidden', '-->', '- t/1: real'), ['t/1']);
+  assert.deepEqual(count('<!-- ` --> ` <!--` -->', '- t/1: real'), ['t/1']);
+  assert.deepEqual(count('- t/1: a <!-- ` -->', '- t/2: b'), ['t/1', 't/2']);
+});
+
+test('t/3319: indentation that is not a fence or a code block hides nothing', () => {
+  const count = (...lines) => ticketsOf({ title: 'x', headRefName: 'b', body: lines.join('\n') });
+  assert.deepEqual(count('text', '', '    ```', '', '- t/1: real'), ['t/1'], 'an indented ``` is literal code, not an opening fence');
+  const wrapped = table('t/5').split('\n').map((l) => `      ${l}`);
+  assert.deepEqual(count('- see below', ...wrapped), ['t/5'], 'no blank line before it, so it continues the item');
+});
+
 test('t/3319: a ticket table wins over bullets', () => {
   assert.deepEqual(ticketsOf({ title: 't/3', headRefName: 'b', body: `${table('t/1')}\n\n- **t/2:** a follow-up` }), ['t/1']);
 });

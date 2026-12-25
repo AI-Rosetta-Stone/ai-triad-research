@@ -98,6 +98,7 @@ for (const [name, body] of [
   ['one bullet, as #8692', 'Tier: T1\n\n- **t/3314:** point ids'],
   ['one ticket bulleted, others only mentioned', '- **t/3314:** point ids, after t/3285\n- Evidence: t/3038\n\nRelated: t/567.'],
   ['an indented bullet', ' - **t/3314:** fix'],
+  ['a comment holding a lone backtick before the bullet', '<!-- ` --> `\n- **t/3314:** fix'],
   ['a code-marked ref', '- `t/3314`: fix'],
   ['a sample ticket table in a fence', `- **t/3314:** a\n\n\`\`\`\n${table('t/998', 't/999')}\n\`\`\``],
   ['a sample ticket table in a comment', `- **t/3314:** a\n<!--\n${table('t/998', 't/999')}\n-->`],
