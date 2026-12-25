@@ -226,7 +226,7 @@ function Compare-DebateRuns {
         process_reward_mean  = 'Process reward'
         concession_cascades  = 'Concession cascades'
         sit_crux_alignment   = 'Sit-crux alignment %'
-        synthesis_fields     = 'Synthesis fields (/8)'
+        synthesis_fields     = 'Synthesis fields (/7)'
         agent_composite_avg  = 'Avg agent composite'
     }
 
