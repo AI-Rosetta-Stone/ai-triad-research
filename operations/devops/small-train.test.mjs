@@ -43,6 +43,17 @@ test('t/3319: Markdown edges: indented bullets, fence length and marker, non-ref
   assert.deepEqual(count('Use `<!--` to hide text.', '- t/1: a', '```', '<!--', '```', '- t/2: b', '<!-- x --> <!--', '- t/3', '-->', '- t/4: d'), ['t/1', 't/2', 't/4']);
 });
 
+test('t/3319: code marks around a ref, and tables that are only examples', () => {
+  const count = (...lines) => ticketsOf({ title: 'x', headRefName: 'b', body: lines.join('\n') });
+  assert.deepEqual(count('- `t/1`: real'), ['t/1']);
+  assert.deepEqual(count('- **`t/1` + `t/2`:** both'), ['t/1', 't/2']);
+  const sample = table('t/998', 't/999');
+  for (const [name, wrapped] of [['fence', ['```', sample, '```']], ['comment', ['<!--', sample, '-->']], ['indented code (6 past the list text)', ['', ...sample.split('\n').map((l) => `        ${l}`)]]]) {
+    assert.deepEqual(count('- t/1: real', '', ...wrapped), ['t/1'], name);
+  }
+  assert.deepEqual(count('```', sample, '```', '', table('t/5'), '- t/1: real'), ['t/5']);
+});
+
 test('t/3319: a ticket table wins over bullets', () => {
   assert.deepEqual(ticketsOf({ title: 't/3', headRefName: 'b', body: `${table('t/1')}\n\n- **t/2:** a follow-up` }), ['t/1']);
 });
