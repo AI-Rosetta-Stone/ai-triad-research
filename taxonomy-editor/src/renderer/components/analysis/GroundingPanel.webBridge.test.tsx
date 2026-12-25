@@ -6,7 +6,8 @@
 // including ids from three different files, and that a load that never answers leaves raw ids (no throw).
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { DebateSession } from '../../types/debate';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: () => {}, intern: (x: unknown) => x }) }));

@@ -8,9 +8,9 @@ import type { Pov } from '../../types/taxonomy';
 import { NodeDetail } from '../taxonomy/NodeDetail';
 import { SituationDetail } from '../debate/SituationDetail';
 import { nodeTypeFromId } from '@lib/debate/nodeIdUtils';
-import { POV_KEYS } from '@lib/debate/types';
+import { useTopic } from '../../topic/TopicProvider';
 import './AttributeFilterPanel.css';
-import { useCampShort } from '../shared/campOptions';
+import { useCampShort, campColorVar } from '../shared/campOptions';
 import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 const LABEL_MAP: Record<string, string> = {
@@ -54,6 +54,7 @@ interface AttributeFilterPanelProps {
 }
 
 export function AttributeFilterPanel({ width }: AttributeFilterPanelProps) {
+  const topic = useTopic();
   const campShort = useCampShort();
   const { attributeFilter, clearAttributeFilter, runAttributeFilter, navigateToNode } = useTaxonomyStore();
   const [collapsed, setCollapsed] = useState(false);
@@ -139,15 +140,8 @@ export function AttributeFilterPanel({ width }: AttributeFilterPanelProps) {
     navigateToNode(tab, id);
   };
 
-  const povColor = (pov: string) => {
-    switch (pov) {
-      case 'accelerationist': return 'var(--color-acc)';
-      case 'safetyist': return 'var(--color-saf)';
-      case 'skeptic': return 'var(--color-skp)';
-      case 'situations': return 'var(--color-sit)';
-      default: return 'var(--text-muted)';
-    }
-  };
+  // t/3352: the topic's camp color for a camp key; an unknown pov stays muted as before.
+  const povColor = (pov: string) => campColorVar(topic, pov) ?? 'var(--text-muted)';
 
   return (
     <div

@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { YourActivityPanel } from './YourActivityPanel';
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────

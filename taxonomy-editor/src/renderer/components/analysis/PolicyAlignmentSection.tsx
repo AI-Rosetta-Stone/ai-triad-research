@@ -5,7 +5,8 @@
 // Dashboard (buildSharedPolicies) and passed down, so the section and the Dashboard read the same policy-action data.
 
 import { useState, useMemo, type Ref } from 'react';
-import { POV_META, type PovMetaKey } from '@lib/electron-shared/povMeta';
+import { useTopic } from '../../topic/TopicProvider';
+import { campColorVar } from '../shared/campOptions';
 import './PolicyAlignmentSection.css';
 import { listedPolicies, policyIdResolver } from '../../utils/policyRegistry';
 
@@ -70,10 +71,15 @@ export function buildSharedPolicies(
   return result.sort((a, b) => b.povs.length - a.povs.length || b.usages.length - a.usages.length);
 }
 
-const povColor = (pov: string): string => {
-  const cssVar = POV_META[pov as PovMetaKey]?.cssVar;
-  return cssVar ? `var(${cssVar})` : 'var(--text-muted)';
-};
+/** The camp color and display label for a pov key under the current topic (t/3352): the topic's
+ *  camp color var and label; an unknown key stays muted / reads as the raw key, as before. */
+function usePovText(): { color: (pov: string) => string; label: (pov: string) => string } {
+  const topic = useTopic();
+  return {
+    color: pov => campColorVar(topic, pov) ?? 'var(--text-muted)',
+    label: pov => topic.campByKey(pov)?.label || pov,
+  };
+}
 
 interface PolicyAlignmentSectionProps {
   policies: SharedPolicy[];
@@ -84,6 +90,7 @@ interface PolicyAlignmentSectionProps {
 type AlignmentFilter = 'cross-pov' | 'all-shared';
 
 export function PolicyAlignmentSection({ policies, headingRef }: PolicyAlignmentSectionProps) {
+  const { color: povColor, label: povLabel } = usePovText();
   const [filter, setFilter] = useState<AlignmentFilter>('cross-pov');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -159,7 +166,7 @@ export function PolicyAlignmentSection({ policies, headingRef }: PolicyAlignment
                           className="policy-alignment-pov-dot"
                           /* eslint-disable-next-line local/no-inline-style -- dynamic: data-driven POV color */
                           style={{ background: povColor(p) }}
-                          title={POV_META[p as PovMetaKey]?.label || p}
+                          title={povLabel(p)}
                         />
                       ))}
                     </span>
@@ -178,7 +185,7 @@ export function PolicyAlignmentSection({ policies, headingRef }: PolicyAlignment
                                 /* eslint-disable-next-line local/no-inline-style -- dynamic: data-driven POV color */
                                 style={{ color: povColor(u.pov) }}
                               >
-                                {POV_META[u.pov as PovMetaKey]?.label || u.pov}
+                                {povLabel(u.pov)}
                               </span>
                               <span className="policy-alignment-framing-node">{u.nodeId}</span>
                             </div>

@@ -5,7 +5,20 @@
  * KIND registry — sole tool-vocabulary site for UsageHierarchy (spec §4, t/2561).
  * Adding a new tool = adding one row here + emitting view.dwell with subject_id.
  * No component changes required.
+ *
+ * t/3352: the camp vocabulary (which node-id prefixes are camp nodes, and what to call them)
+ * is topic-owned. inferKind/labelForId take an optional CampVocabulary and default to the
+ * built-in AI topic's table, so an AI-topic tree classifies exactly as before; a caller with
+ * a topic bound passes campVocabularyOf(topic).
  */
+
+import type { TopicContext } from '@lib/topic/browser';
+
+/** A topic's camp vocabulary: the node-id prefixes that are camp nodes, and each prefix's display label. */
+export interface CampVocabulary {
+  prefixes: ReadonlySet<string>;
+  labels: Record<string, string>;
+}
 
 export interface KindDef {
   /** Short tag shown on the row. */
@@ -40,23 +53,51 @@ const SECTION_IDS = new Set(['taxonomy', 'chat', 'lineage', 'situations', 'debat
 const CAMP_IDS    = new Set(['acc', 'saf', 'skp', 'cc']);
 const CAT_SUFFIXES = new Set(['bel', 'des', 'int']);
 
+const CAMP_LABELS: Record<string, string> = {
+  acc: 'Accelerationist',
+  saf: 'Safetyist',
+  skp: 'Skeptic',
+  cc:  'Cross-Cutting',
+};
+
+/** The built-in AI topic's camp vocabulary — the default for callers with no topic bound (t/3352). */
+export const BUILTIN_CAMP_VOCAB: CampVocabulary = { prefixes: CAMP_IDS, labels: CAMP_LABELS };
+
 /**
  * Infer the KIND of a tree node from its ID, per the instrumentation spec (§2.1 of
  * usage-analytics-instrumentation.md). Used by UsageHierarchy to label rows without
- * requiring each node to carry an explicit type field.
+ * requiring each node to carry an explicit type field. `camps` defaults to the built-in
+ * AI topic's vocabulary; pass campVocabularyOf(topic) for another topic's tree (t/3352).
  */
-export function inferKind(id: string): string {
+export function inferKind(id: string, camps: CampVocabulary = BUILTIN_CAMP_VOCAB): string {
   if (id === 'root') return 'root';
   if (SECTION_IDS.has(id)) return 'section';
-  if (CAMP_IDS.has(id)) return 'camp';
+  if (camps.prefixes.has(id)) return 'camp';
   if (id.startsWith('src-')) return 'source';
   if (id.startsWith('sit-')) return 'situation';
   if (id.startsWith('conv-') || id.startsWith('chat-')) return 'conversation';
   if (id.startsWith('chain-') || id.startsWith('lin-')) return 'chain';
-  const parts = id.split('-');
-  if (parts.length === 2 && CAMP_IDS.has(parts[0]) && CAT_SUFFIXES.has(parts[1])) return 'category';
-  if (parts.length >= 3 && CAMP_IDS.has(parts[0])) return 'node';
-  return 'root';
+  return kindOfIdParts(id.split('-'), camps) ?? 'root';
+}
+
+/** Category/node classification for hyphen-split IDs, extracted from inferKind to keep its complexity budget (t/3352). */
+function kindOfIdParts(parts: string[], camps: CampVocabulary): string | null {
+  if (parts.length === 2 && camps.prefixes.has(parts[0]) && CAT_SUFFIXES.has(parts[1])) return 'category';
+  if (parts.length >= 3 && camps.prefixes.has(parts[0])) return 'node';
+  return null;
+}
+
+/**
+ * The camp vocabulary of a topic (t/3352): its camps' node-id prefixes and display labels.
+ * Note the built-in AI topic declares three camps (acc/saf/skp) — the 'cc' cross-cutting
+ * marker is not a camp of any topic, so BUILTIN_CAMP_VOCAB (the inferKind/labelForId
+ * default) keeps it; a topic-derived vocabulary classifies only the topic's own camps.
+ */
+export function campVocabularyOf(topic: TopicContext): CampVocabulary {
+  return {
+    prefixes: new Set(topic.camps.map(c => c.prefix)),
+    labels: Object.fromEntries(topic.camps.map(c => [c.prefix, c.label])),
+  };
 }
 
 const SECTION_LABELS: Record<string, string> = {
@@ -68,23 +109,16 @@ const SECTION_LABELS: Record<string, string> = {
   summaries:     'Summaries',
 };
 
-const CAMP_LABELS: Record<string, string> = {
-  acc: 'Accelerationist',
-  saf: 'Safetyist',
-  skp: 'Skeptic',
-  cc:  'Cross-Cutting',
-};
-
 const CAT_LABELS: Record<string, string> = {
   bel: 'Beliefs',
   des: 'Desires',
   int: 'Intentions',
 };
 
-/** Human-readable display label for a node ID. */
-export function labelForId(id: string): string {
+/** Human-readable display label for a node ID. `camps` defaults to the built-in AI topic's vocabulary (t/3352). */
+export function labelForId(id: string, camps: CampVocabulary = BUILTIN_CAMP_VOCAB): string {
   if (SECTION_LABELS[id]) return SECTION_LABELS[id];
-  if (CAMP_LABELS[id]) return CAMP_LABELS[id];
+  if (camps.labels[id]) return camps.labels[id];
   const parts = id.split('-');
   if (parts.length === 2 && CAT_LABELS[parts[1]]) return CAT_LABELS[parts[1]];
   return id;

@@ -14,11 +14,12 @@ import { useState, useEffect, useMemo } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { bridgeGet } from '../../bridge/web-bridge';
 import { useUserProfile } from '../../hooks/useAuthStatus';
+import { useTopic } from '../../topic/TopicProvider';
 import {
   type TreeNode,
   type WireEngagementTree,
   engagementTreeToTreeNode,
-  campColorOfPrefix, CAMP_LABELS,
+  campColorOfPrefix, campLabelFor,
   fmtDuration, fmtNumber, fmtCappedRate, categoryLabel,
   sumByCamp, sumByCategoryForCamp, collectLeafNodes,
   ENGAGEMENT_NON_COMPARABILITY_BOUNDARIES, formatNonComparabilityFootnote,
@@ -57,6 +58,7 @@ function NonComparabilityFootnote() {
 function CampBars({
   root, selectedCamp, onSelectCamp,
 }: { root: TreeNode; selectedCamp: string | null; onSelectCamp: (k: string | null) => void }) {
+  const topic = useTopic();
   const camps = useMemo(() => sumByCamp(root), [root]);
   const maxMs = camps[0]?.engagedMs ?? 1;
 
@@ -73,7 +75,7 @@ function CampBars({
       <div className="yap-camp-hint">Click a perspective to see category breakdown</div>
       {camps.map(c => {
         const color = campColorOfPrefix(c.key);
-        const label = CAMP_LABELS[c.key] ?? c.key;
+        const label = campLabelFor(topic, c.key);
         const isActive = selectedCamp === c.key;
         return (
           <div
@@ -110,10 +112,11 @@ function CampBars({
 }
 
 function CategoryBreakdown({ root, camp }: { root: TreeNode; camp: string }) {
+  const topic = useTopic();
   const categories = useMemo(() => sumByCategoryForCamp(root, camp), [root, camp]);
   const maxMs = categories[0]?.engagedMs ?? 1;
   const color = campColorOfPrefix(camp);
-  const campLabel = CAMP_LABELS[camp] ?? camp;
+  const campLabel = campLabelFor(topic, camp);
 
   return (
     <div className="yap-panel">

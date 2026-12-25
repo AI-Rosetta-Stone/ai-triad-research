@@ -3,7 +3,8 @@
 
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import type { DebateSession, ConvergenceSignals } from '../../types/debate';
-import { POVER_INFO } from '../../types/debate';
+import { useTopic } from '../../topic/TopicProvider';
+import { seatLabelFor } from '@lib/debate/seatInfo';
 import type { SpeakerId } from '../../types/debate';
 import { SUPPORT_MOVES } from '@lib/debate/helpers';
 import './ConvergenceSignalsPanel.css';
@@ -27,9 +28,13 @@ const TOOLTIPS = {
   cruxCol: 'Whether IDENTIFY-CRUX was used this turn (1 or 0), with cumulative count across all turns.\nCruxes are disagreement points that, if resolved, would change a debater\'s position.',
 };
 
-function speakerLabel(speaker: SpeakerId): string {
-  if (speaker === 'user') return 'You';
-  return POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
+/** A speaker's label: the topic's seat label (t/3352); the user's own seat reads 'You' as before. */
+function useSpeakerLabel(): (speaker: SpeakerId) => string {
+  const topic = useTopic();
+  return speaker => {
+    if (speaker === 'user') return 'You';
+    return seatLabelFor(topic, speaker);
+  };
 }
 
 /** A speaker's colour: the camp's from the topic, the user's own, else muted. */
@@ -74,6 +79,7 @@ function MiniBar({ value, max, color }: { value: number; max: number; color: str
 }
 
 function DispositionChart({ signals }: { signals: ConvergenceSignals[] }) {
+  const speakerLabel = useSpeakerLabel();
   const speakerColor = useSpeakerColor();
   const W = 420, H = 90, PAD = 20;
   if (signals.length < 2) return null;
@@ -132,6 +138,7 @@ function DispositionChart({ signals }: { signals: ConvergenceSignals[] }) {
 }
 
 function SummaryStats({ signals }: { signals: ConvergenceSignals[] }) {
+  const speakerLabel = useSpeakerLabel();
   const speakerColor = useSpeakerColor();
   const speakers = [...new Set(signals.map(s => s.speaker))];
   const stats = speakers.map(spkr => {
@@ -234,6 +241,7 @@ function RedundancyCell({ rr }: { rr: ConvergenceSignals['argument_redundancy'] 
 }
 
 function CounterargCell({ so }: { so: ConvergenceSignals['dominant_counterargument'] }) {
+  const speakerLabel = useSpeakerLabel();
   return (
     <div className="conv-detail-cell">
       <div className="conv-detail-lbl">Dominant Counterargument</div>
@@ -314,6 +322,7 @@ function ConcessionVerbatims({ items }: { items: ConcessionVerbatim[] }) {
 }
 
 function ConvergenceDetailPanel({ selected, concessionVerbatims }: { selected: ConvergenceSignals; concessionVerbatims: ConcessionVerbatim[] }) {
+  const speakerLabel = useSpeakerLabel();
   const speakerColor = useSpeakerColor();
   return (
     <div
@@ -368,6 +377,7 @@ function CruxMiniCell({ cr }: { cr: ConvergenceSignals['crux_engagement_rate'] }
 }
 
 function ConvergenceRow({ sig, selected, onClick }: { sig: ConvergenceSignals; selected: boolean; onClick: () => void }) {
+  const speakerLabel = useSpeakerLabel();
   const speakerColor = useSpeakerColor();
   return (
     <tr
@@ -409,6 +419,7 @@ function ConvergenceRow({ sig, selected, onClick }: { sig: ConvergenceSignals; s
 }
 
 export function ConvergenceSignalsPanel({ debate }: Props) {
+  const speakerLabel = useSpeakerLabel();
   const speakerColor = useSpeakerColor();
   const signals = debate.convergence_signals ?? [];
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
