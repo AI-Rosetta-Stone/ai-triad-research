@@ -210,7 +210,9 @@ let activeTaxonomyDirName = path.basename(resolveDataPath(_config.taxonomy_dir))
 const DATA_ROOT = dataRootResolver().dataRoot;
 const relInDataRoot = (p: string): string | null => {
   const rel = path.relative(DATA_ROOT, p);
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : null;
+  // The seam addresses a pack path with '/' separators and refuses a backslash (BAD_CHARACTERS); on Windows
+  // path.relative answers with '\', so normalise before it reaches a pack path (Quality, #8666).
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel.split(path.sep).join('/') : null;
 };
 const SUMMARIES_REL = relInDataRoot(SUMMARIES_DIR) ?? '';
 const TAXONOMY_BASE_REL = relInDataRoot(TAXONOMY_BASE) ?? '';
@@ -901,7 +903,10 @@ export function findRawPdfPath(sourceId: string): string | null {
   const names = listPackDirSync(SOURCES_PACK.root, sourcesPackPath(`${sourceId}/raw`)) ?? [];
   const pdf = names.find(f => f.toLowerCase().endsWith('.pdf'));
   if (!pdf) return null;
-  return path.join(SOURCES_PACK.root, sourceId, 'raw', pdf);
+  // The real path on disk: SOURCES_DIR is the folder the source folders live in, whatever the pack mapping
+  // (Quality, #8666: joining SOURCES_PACK.root drops the 'sources/' segment when the sources root is a
+  // folder of the data root). This is the path the pre-seam version returned.
+  return path.join(SOURCES_DIR, sourceId, 'raw', pdf);
 }
 
 export function readRawPdfBytes(sourceId: string): Buffer | null {
