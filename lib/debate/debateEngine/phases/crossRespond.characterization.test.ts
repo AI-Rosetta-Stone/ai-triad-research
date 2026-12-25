@@ -340,6 +340,11 @@ describe('caveats and the scope check', () => {
     const clean = await go([1, 0]); expect([statement(clean).caveats, diagnosticOf(statement(clean).id).scope_drift_check]).toMatchSnapshot();
     for (const v of [[], new Error('down')]) { const e = await go(v, [1, 0]); expect([statement(e).caveats, diagnosticOf(statement(e).id).scope_drift_check, records()]).toEqual([undefined, undefined, []]); }
   });
+  it('logs no warning for a clean check, and does not check an empty statement', async () => {
+    const clean = await go([1, 0]); expect([diagnosticOf(statement(clean).id).scope_drift_warnings, records()]).toEqual([undefined, []]);
+    h.turn = turn({ statement: '' }); const empty = await go([1, 0], [1, 0]);
+    expect([empty.adapter.computeQueryEmbedding.mock.calls, diagnosticOf(statement(empty).id).scope_drift_check]).toEqual([[], undefined]);
+  });
 });
 
 describe('what is saved with the turn', () => {
