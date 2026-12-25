@@ -135,6 +135,7 @@ export type AIModel =
   | 'ollama-qwen2.5-coder-1.5b'
   | 'ollama-llama3.1-8b'
   | 'ollama-qwen2.5-coder-1.5b-base'
+  | 'gemini-helium'
   | 'gemini-4-hydrogen'
   | 'gemini-4-neon'
   | 'gemini-4-carbon'
