@@ -2769,6 +2769,10 @@ jobs:
       - name: gh-budget suite
         run: node --test operations/devops/gh-budget.test.mjs
 
+      # t/3301: the check script in the topic repositories' workflow template, run against made-up topics (needs pwsh).
+      - name: topic workflow check
+        run: node --test operations/devops/topic-pack/topic-check.test.mjs
+
       # t/385: PR-volume metric pure parts (median size, peak parallel jobs per hour).
       - name: pr-volume metric suite
         run: node --test operations/devops/pr-volume-metric.test.mjs
