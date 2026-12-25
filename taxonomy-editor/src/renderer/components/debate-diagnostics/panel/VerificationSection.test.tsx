@@ -5,7 +5,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderWithTopic as render } from '../../../topic/testing';
 import userEvent from '@testing-library/user-event';
-import { VerificationSection, UNSEARCHED_AUTO_TEXT, NO_RECORDED_SOURCES_TEXT } from './VerificationSection';
+import { VerificationSection } from './VerificationSection';
+import { UNSEARCHED_AUTO_TEXT, NO_RECORDED_SOURCES_TEXT } from '../../debate-workspace/GroundingNotice';
 import type { VerificationSectionProps } from './VerificationSection';
 import type { ArgumentNetworkNode } from '../../../types/debate';
 
@@ -532,5 +533,7 @@ describe('VerificationSection — check scored from project documents (t/3425)',
     render(<VerificationSection transcript={[scored(strength)]} anNodes={NO_AN_NODES} />);
     expect(screen.getByText(label)).toHaveClass(cls);
     expect(screen.queryByText(/unknown/)).not.toBeInTheDocument();
+    // Scored by the engine, not asked for by a person.
+    expect(screen.getByText(/1 auto, 0 user/)).toBeInTheDocument();
   });
 });
