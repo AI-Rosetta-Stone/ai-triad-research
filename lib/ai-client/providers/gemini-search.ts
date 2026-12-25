@@ -29,6 +29,11 @@ export interface GroundedSearchResult {
   citations?: GroundingCitation[];
 }
 
+/** The queries Gemini says it ran. Source titles are not queries (t/3415); they stay on the citations. */
+function queriesRun(meta: { webSearchQueries?: unknown[] } | undefined): string[] {
+  return (meta?.webSearchQueries ?? []).filter((q): q is string => typeof q === 'string' && q !== '');
+}
+
 export async function geminiGroundedSearch(
   fetchFn: FetchFn,
   prompt: string,
@@ -63,6 +68,7 @@ export async function geminiGroundedSearch(
     candidates?: {
       content: { parts: { text: string }[] };
       groundingMetadata?: {
+        webSearchQueries?: string[];
         groundingChunks?: { web?: { uri?: string; title?: string } }[];
         groundingSupports?: {
           segment?: { startIndex?: number; endIndex?: number; text?: string };
@@ -118,7 +124,7 @@ export async function geminiGroundedSearch(
     if (segTexts.length > 0) text = segTexts.join(' ');
   }
 
-  const searchQueries = citations.map(c => c.title).filter(Boolean);
+  const searchQueries = queriesRun(meta);
 
   return {
     text,
