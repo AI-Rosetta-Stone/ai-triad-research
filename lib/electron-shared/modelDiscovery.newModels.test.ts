@@ -29,8 +29,9 @@ const NOT_TEXT = [
 const config = () => ({
   backends: [{ id: 'gemini', label: 'Gemini' }],
   models: [gm('gemini-3.8-flash', 30), gm('gemini-3.5-flash-lite', 10)],
-  defaults: { gemini: 'gemini-3.8-flash' },
-  fallbackChains: { 'gemini-3.8-flash': ['gemini-3.5-flash-lite'] },
+  defaults: { gemini: 'gemini-3.5-flash-lite' },
+  debateTiers: { advanced: { gemini: 'gemini-3.8-flash' } },
+  fallbackChains: { 'gemini-3.5-flash-lite': ['gemini-3.8-flash'] },
 });
 
 beforeEach(() => {
@@ -55,16 +56,18 @@ describe('a new Gemini model with no number in its name (t/3374)', () => {
     const dry = await refreshAIModels(deps, { dryRun: true });
     expect(dry.proposal?.addedIds).toEqual(['gemini-helium']);
     expect(dry.proposal?.changes).toEqual([]);
+    expect(JSON.parse(fileContent)).toEqual(config()); // a refresh alone writes nothing, defaults and tiers included
   });
 
-  it('on accept is in the menu under the provider name, above the older models, and fills no default', async () => {
+  it('on accept is in the menu under the provider name, below the default and above the other older ones, changing no default or tier', async () => {
     const dry = await refreshAIModels(deps, { dryRun: true });
     const r = await refreshAIModels(deps, { accept: { principal: 'host:test', proposal: dry.proposal!, approvedBy: 'PI', reason: 'r' } });
     expect(r.written).toBe(true);
     const saved = JSON.parse(fileContent) as { models: ModelEntry[]; defaults: Record<string, string> };
-    expect(saved.models.find((m) => m.id === 'gemini-helium')?.picker).toEqual({ label: 'Gemini Helium', order: 9 });
+    expect(saved.models.find((m) => m.id === 'gemini-helium')?.picker).toEqual({ label: 'Gemini Helium', order: 20 });
     expect(assertReachableModelsHaveTimeoutFloor({ ...saved, models: saved.models.filter((m) => m.id === 'gemini-helium') } as unknown as ModelRegistry)).toBeUndefined();
-    expect(saved.defaults.gemini).toBe('gemini-3.8-flash');
+    expect(saved.defaults).toEqual(config().defaults);
+    expect((saved as unknown as { debateTiers: unknown }).debateTiers).toEqual(config().debateTiers);
   });
 });
 
@@ -73,6 +76,12 @@ describe('placeInPicker', () => {
     const c = { backends: [{ id: 'gemini' }], models: [gm('old', 1), gm('a'), gm('b')] };
     expect(placeInPicker(c, ['a', 'b'])).toEqual([]);
     expect(c.models.map((m) => m.picker?.order)).toEqual([1, -1, 0]);
+  });
+
+  it('never puts a new model ahead of a default that is first in the menu (t/3374#2)', () => {
+    const c = { backends: [{ id: 'gemini' }], defaults: { gemini: 'lite' }, models: [gm('lite', 10), gm('neon', 13), gm('a'), gm('b')] };
+    placeInPicker(c, ['a', 'b']);
+    expect(c.models.map((m) => m.picker?.order)).toEqual([10, 13, 11, 12]);
   });
 
   it('starts a provider with no menu entry at 1, and leaves models that were not added alone', () => {
