@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createTopicContext, parseTopicManifest } from '../topic/browser.js';
+import { BUILTIN_AI_OPED_WORDING } from '../topic/builtinAiWording.js';
 import { assembleSourceBriefPrompt, loadAndAssemblePrompt, type PromptContext } from './promptLoader.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -42,5 +43,13 @@ describe('op-ed prompts and the open topic', () => {
 
   it('a value the caller inserts is never read as a token', () => {
     expect(assembleSourceBriefPrompt(prompts, '{{TOPIC_NAME}}', pack)).toContain('{{TOPIC_NAME}}');
+  });
+});
+
+// PowerShell renders the same two prompts from its own copy of the AI text (t/3272#12), so the two copies must match.
+describe('the AI text of the op-ed prompts', () => {
+  const fallback = fs.readFileSync(path.join(here, '../../scripts/AITriad/Private/AIWordingFallback.ps1'), 'utf8');
+  it.each(Object.values(BUILTIN_AI_OPED_WORDING).flatMap((slot) => Object.entries(slot)))('%s is the same in PowerShell', (key, text) => {
+    expect(fallback).toContain(`'${key}' = '${text.replaceAll("'", "''")}'`);
   });
 });
