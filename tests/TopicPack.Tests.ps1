@@ -45,6 +45,13 @@ Describe 'New-TopicPack' {
         Get-Content -Raw (Join-Path $Pack.Path 'README.md') | Should -Not -Match 'domainScope' -Because 'that slot is never authored'
     }
 
+    It 'has a committed, empty conflicts file, which the embeddings build requires (t/3380)' {
+        $Pack = New-TopicPack -Path (Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))) -Name 'Tidal power' 6>$null
+        $Store = Get-Content -Raw -LiteralPath (Join-Path $Pack.Path 'conflicts' 'conflicts.json') | ConvertFrom-Json
+        @($Store.conflicts).Count | Should -Be 0
+        git -C $Pack.Path ls-files conflicts/conflicts.json | Should -Be 'conflicts/conflicts.json'
+    }
+
     It 'has a committed TAXONOMY_VERSION, which the summarizers require (t/3184)' {
         $Pack = script:New-Pack 'versioned'
         (Get-Content -Raw -LiteralPath (Join-Path $Pack.Path 'TAXONOMY_VERSION')).Trim() | Should -Be '1.0.0'

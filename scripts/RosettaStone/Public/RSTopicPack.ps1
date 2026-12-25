@@ -63,6 +63,7 @@ function New-RSTopicPack {
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, 'README.md'), $Readme, $Utf8)
     # The summarizers record it with every summary and refuse to run without it (t/3184).
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, 'TAXONOMY_VERSION'), "1.0.0`n", $Utf8)
+    $ConflictsFile = New-RSEmptyConflictsFile -Pack $Pack
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, 'wording', 'wording.json'), "{`n  `"wordingFormat`": 1,`n  `"slots`": {}`n}`n", $Utf8)
     $null = Update-RSSetupFlow -Path $Pack -Create -Change { param($Flow) $Flow['pending'] = [ordered]@{ name = $Name } }
 
@@ -80,7 +81,7 @@ function New-RSTopicPack {
         }
     }
     # Paths are named, never '.', so the pack's commit cannot take in the sources repository.
-    $PackFiles = @('.gitattributes', '.gitignore', 'README.md', 'TAXONOMY_VERSION', 'setup/flow.json', 'wording/wording.json') +
+    $PackFiles = @('.gitattributes', '.gitignore', 'README.md', 'TAXONOMY_VERSION', 'setup/flow.json', 'wording/wording.json', $ConflictsFile) +
         @($script:RSPackFolders | Where-Object { $_ -notin 'setup', 'sources' } | ForEach-Object { "$_/.gitkeep" })
     $Commit = Save-RSPackCommit -Path $Pack -Files $PackFiles -Message 'Create the topic pack'
     $SourcesCommit = Save-RSPackCommit -Path $Sources -Files @('.gitattributes', '.gitignore', 'README.md') -Message 'Create the sources repository'
