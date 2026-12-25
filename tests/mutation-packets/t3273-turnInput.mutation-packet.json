@@ -1,0 +1,32 @@
+{
+  "id": "t3273-turnInput",
+  "file": "lib/debate/debateEngine/phases/crossRespond.ts",
+  "function": "buildTurnInput",
+  "qname": "buildTurnInput",
+  "startLine": 793,
+  "endLine": 895,
+  "cc": 6,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/3273",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "runFixedCrossRespond",
+      "startLine": 68,
+      "cc": 20
+    },
+    {
+      "function": "runAdaptiveCrossRespond",
+      "startLine": 131,
+      "cc": 48
+    },
+    {
+      "function": "runCrossRespondRound",
+      "startLine": 897,
+      "cc": 135
+    }
+  ],
+  "testCommand": "node taxonomy-editor/node_modules/vitest/vitest.mjs run --root lib/debate debateEngine/phases/crossRespond.characterization",
+  "mutation": "all"
+}
