@@ -126,7 +126,7 @@ function SourceFactsSection({ evidenceWP }: { evidenceWP: EvidenceWP | undefined
               {/* eslint-disable-next-line local/no-inline-style -- dynamic specColor swatch */}
               <span style={{
                 fontSize: 'var(--text-2xs)', fontWeight: 700, padding: '0 5px', borderRadius: 3,
-                color: specColor, background: `${specColor}18`,
+                color: specColor, background: `color-mix(in srgb, ${specColor} 9%, transparent)`,
               }}>{fact.specificity?.toUpperCase() ?? 'FACT'}</span>
               <a
                 href={`https://scholar.google.com/scholar?q=${encodeURIComponent(fact.doc_id.replace(/-/g, ' ').replace(/\d{4}$/, ''))}`}
@@ -175,7 +175,7 @@ function KeyPointsSection({ evidenceWP }: { evidenceWP: EvidenceWP | undefined }
               {/* eslint-disable-next-line local/no-inline-style -- dynamic stanceColor swatch */}
               <span style={{
                 fontSize: 'var(--text-2xs)', fontWeight: 700, padding: '0 5px', borderRadius: 3,
-                color: stanceColor, background: `${stanceColor}18`,
+                color: stanceColor, background: `color-mix(in srgb, ${stanceColor} 9%, transparent)`,
               }}>{kp.stance?.toUpperCase() ?? 'POINT'}</span>
               <span className="evid-muted-2xs">{kp.pov}</span>
               <a

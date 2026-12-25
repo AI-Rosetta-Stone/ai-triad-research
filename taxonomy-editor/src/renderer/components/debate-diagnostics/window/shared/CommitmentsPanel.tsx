@@ -160,7 +160,7 @@ export function CommitmentsPanel({ commitments, nodes, edges, onGoToNode }: {
                 // eslint-disable-next-line local/no-inline-style -- score-driven color from bandColor
                 <span
                   title={`Concession asymmetry: ${a.toFixed(3)}\nAttack target strength minus conceded claim strength.\nHigh asymmetry = conceding weak claims while pressing strong ones.`}
-                  style={{ fontSize: 'var(--text-2xs)', padding: '1px 6px', borderRadius: 10, background: `${color}15`, color, fontWeight: 600 }}
+                  style={{ fontSize: 'var(--text-2xs)', padding: '1px 6px', borderRadius: 10, background: `color-mix(in srgb, ${color} 8%, transparent)`, color, fontWeight: 600 }}
                 >
                   asym: {a.toFixed(2)} ({label})
                 </span>
@@ -179,7 +179,7 @@ export function CommitmentsPanel({ commitments, nodes, edges, onGoToNode }: {
                   className="commit-panel-cat-btn"
                   style={{
                     cursor: items.length > 0 ? 'pointer' : 'default',
-                    background: isOpen ? cat.color : `${cat.color}18`,
+                    background: isOpen ? cat.color : `color-mix(in srgb, ${cat.color} 9%, transparent)`,
                     color: isOpen ? '#fff' : cat.color,
                     opacity: items.length === 0 ? 0.4 : 1,
                   }}
@@ -197,7 +197,7 @@ export function CommitmentsPanel({ commitments, nodes, edges, onGoToNode }: {
               // eslint-disable-next-line local/no-inline-style -- category color drives borderLeft and background
               <div className="commit-panel-expanded-list" style={{
                 borderLeft: `3px solid ${cat.color}`,
-                background: `${cat.color}08`,
+                background: `color-mix(in srgb, ${cat.color} 3%, transparent)`,
               }}>
                 {items.map((item, i) => (
                   <CommitmentItemRow

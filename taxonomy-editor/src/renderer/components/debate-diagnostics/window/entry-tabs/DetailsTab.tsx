@@ -329,8 +329,8 @@ function InterventionComplianceBox({
     <div style={{
       display: 'flex', alignItems: 'flex-start', gap: 8,
       padding: '6px 10px', borderRadius: 4,
-      background: `${complianceColor}12`,
-      border: `1px solid ${complianceColor}30`,
+      background: `color-mix(in srgb, ${complianceColor} 7%, transparent)`,
+      border: `1px solid color-mix(in srgb, ${complianceColor} 19%, transparent)`,
     }}>
       {/* eslint-disable-next-line local/no-inline-style -- dynamic complianceColor background */}
       <span style={{
@@ -508,7 +508,7 @@ function MoveTargets({ ann, an, inferredTargets }: {
             // eslint-disable-next-line local/no-inline-style -- dynamic attack/support color
             <span key={t.id} data-tooltip={t.text} style={{
               padding: '1px 5px', borderRadius: 3, fontSize: 'var(--text-2xs)', fontWeight: 600, cursor: 'default',
-              background: `${t.type === 'attacks' ? 'var(--danger)' : 'var(--success)'}15`,
+              background: `color-mix(in srgb, ${t.type === 'attacks' ? 'var(--danger)' : 'var(--success)'} 8%, transparent)`,
               color: t.type === 'attacks' ? 'var(--danger)' : 'var(--success)',
             }}>{t.id}</span>
           ))}
@@ -537,10 +537,10 @@ function MoveItem({ m, index, an, acceptedIds, allClaimTargetIds }: {
   const inferredTargets = computeInferredTargets(ann, an, matchEdgeType, acceptedIds, allClaimTargetIds);
   return (
     // eslint-disable-next-line local/no-inline-style -- dynamic catColor border-left
-    <div key={index} style={{ margin: '4px 0', paddingLeft: 8, borderLeft: `2px solid ${catColor}44` }}>
+    <div key={index} style={{ margin: '4px 0', paddingLeft: 8, borderLeft: `2px solid color-mix(in srgb, ${catColor} 27%, transparent)` }}>
       <span className="det-blue-badge">{name}</span>
       {/* eslint-disable-next-line local/no-inline-style -- dynamic catColor background/color */}
-      <span style={{ marginLeft: 6, padding: '1px 5px', borderRadius: 3, background: `${catColor}18`, color: catColor, fontSize: 'var(--text-2xs)', fontWeight: 600, textTransform: 'capitalize' }}>{cat}</span>
+      <span style={{ marginLeft: 6, padding: '1px 5px', borderRadius: 3, background: `color-mix(in srgb, ${catColor} 9%, transparent)`, color: catColor, fontSize: 'var(--text-2xs)', fontWeight: 600, textTransform: 'capitalize' }}>{cat}</span>
       <MoveTargets ann={ann} an={an} inferredTargets={inferredTargets} />
       {ann?.detail && <div className="det-primary-7-mt2">{ann.detail}</div>}
     </div>
