@@ -3,8 +3,9 @@
 <#
 .SYNOPSIS
     Counts hard-coded camp literals in scripts/AITriad (outside tests) and writes a baseline file.
+    tests/Measure-CampLiteral.Tests.ps1 fails when a fresh count differs from that file (t/3266).
 .DESCRIPTION
-    Platform separation phase 0 (t/1953, t/1931). COUNTING MODE ONLY: reports and never fails.
+    Platform separation phase 0 (t/1953, t/1931). This script only counts; the test enforces.
     Per file, counts lines (not occurrences) in four categories:
       ValidateSetCamp   [ValidateSet(...)] attributes naming a camp (full name or short id)
       TaxonomyFileName  accelerationist.json / safetyist.json / skeptic.json
@@ -54,7 +55,7 @@ $Totals = [ordered]@{ files = $Rows.Count }
 foreach ($K in @($Patterns.Keys) + 'total') { $Totals[$K] = [int](($Rows | Measure-Object -Property $K -Sum).Sum) }
 $Totals['filesNamingTaxonomyJson'] = @($Rows | Where-Object { $_.TaxonomyFileName -gt 0 }).Count
 $Out = [ordered]@{
-    _doc = 'Camp-literal baseline for scripts/AITriad outside tests (t/1953). Counting mode; produced by scripts/Measure-CampLiteral.ps1. Lines per category, not occurrences.'
+    _doc = 'Camp-literal baseline for scripts/AITriad outside tests (t/1953). Must equal a fresh count (t/3266); rewrite with scripts/Measure-CampLiteral.ps1. Lines per category, not occurrences.'
     totals = $Totals
     files = $Rows
 }
