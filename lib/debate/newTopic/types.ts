@@ -22,6 +22,8 @@ export interface StepReply {
   ok: boolean;
   result?: unknown;
   dropped?: { item: string; reasons: string[] }[];
+  /** Small slips in the answers that code fixed, over every call of the step (t/3382). Absent when none. */
+  repairs?: number;
   warnings: string[];
   promptVersion: string;
   calls: CallRecord[];

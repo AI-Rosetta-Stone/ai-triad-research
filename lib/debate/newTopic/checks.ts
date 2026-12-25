@@ -5,6 +5,7 @@
 // functions, never copies of their rules. `failures` fail the answer; `warnings` are shown to the person.
 
 import { z } from 'zod';
+import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { BUILTIN_AI_MANIFEST } from '../../topic/builtinAi.js';
 import { parseTopicManifestResult } from '../../topic/parse.js';
 import { isTopicId } from '../../topic/topicId.js';
@@ -12,7 +13,7 @@ import { CAMP_KEY, CAMP_PREFIX, CAMP_ROLES, CAMP_SLOTS, TOPIC_LIMITS, plainText 
 import { SoulDocumentSchema } from '../soulDocSchema.js';
 import type { CampRef, StepInput } from './types.js';
 
-export interface Checked<T> { result?: T; failures: string[]; warnings: string[]; dropped?: { item: string; reasons: string[] }[] }
+export interface Checked<T> { result?: T; failures: string[]; warnings: string[]; dropped?: { item: string; reasons: string[] }[]; repairs?: number }
 
 const t = (max: number) => plainText(max);
 
@@ -45,6 +46,23 @@ export function similarity(a: string, b: string): number {
 }
 /** Stipulated thresholds, not validated. */
 const NEAR_DUPLICATE = 0.8;
+
+// ── Small slips the code fixes itself (t/3382, cause in t/3381#2) ──
+
+function warnRepair(message: string): void {
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'new-topic', level: 'warn', message });
+  console.warn(`[new-topic] WARN ${message}`);
+}
+
+/**
+ * The offered id a model meant: an unknown id that is exactly one offered id plus more letters or digits (offered ids are cut
+ * mid-word, and the model completes the word). Anything else, or two possible matches, is returned as it came and refused as before.
+ */
+function offeredId(id: string, offered: readonly string[]): string {
+  if (offered.includes(id)) return id;
+  const meant = offered.filter(k => id.startsWith(k) && /^[a-z0-9]+$/i.test(id.slice(k.length)));
+  return meant.length === 1 ? meant[0] : id;
+}
 
 // ── 1. Issue check ──
 
@@ -180,6 +198,19 @@ function statesAFigure(paragraph: string, typed: ReadonlySet<string>): boolean {
   return UNSUPPORTED.test(rest) || BARE_NUMBER.test(rest);
 }
 
+/** Completes a cut sub-topic id in the comparison's rows, in place; returns how many. */
+function repairRowIds(rows: { subtopic: string }[], offered: readonly string[]): number {
+  let repairs = 0;
+  for (const row of rows) {
+    const id = offeredId(row.subtopic, offered);
+    if (id === row.subtopic) continue;
+    warnRepair(`comparison: sub-topic id "${row.subtopic}" read as "${id}"`);
+    row.subtopic = id;
+    repairs++;
+  }
+  return repairs;
+}
+
 /** `asked` is the wording of the compared sub-topics: its numbers are part of the question, so a paragraph may repeat them (t/3292). */
 export function checkContrast(raw: unknown, camps: CampRef[], subtopicIds: string[], namesToAvoid?: string[], asked = ''): Checked<unknown> {
   const own = new Set(asked.match(TYPED_NUMBER) ?? []);
@@ -187,6 +218,7 @@ export function checkContrast(raw: unknown, camps: CampRef[], subtopicIds: strin
   if (!c.result) return c;
   // t/3257: a paragraph carries no source, so no figure, year, web address or listed name.
   if (!namesToAvoid) c.warnings.push('the comparison was not checked for names: the input has no namesToAvoid list');
+  c.repairs = repairRowIds(c.result.contrast, subtopicIds);
   for (const row of c.result.contrast) {
     for (const view of row.views) {
       const where = `sub-topic "${row.subtopic}", camp "${view.campKey}"`;
@@ -219,22 +251,59 @@ const seed = z.looseObject({ label: t(200), description: t(2000), rationale: t(1
 const campSeed = seed.extend({ category: z.enum(CATEGORIES) });
 const situationSeed = seed.extend({ interpretations: z.record(z.string(), t(1000)) });
 
-interface ItemRules<T> { schema: z.ZodType<T>; describe: (item: T) => string[] }
+/** The section words of a description. The check wants each followed by a colon. */
+const SECTIONS = ['Encompasses', 'Excludes'] as const;
+
+/** Adds the colon to the first of each section word that starts a sentence or a line without one; a word inside a sentence is left. */
+function addColons(item: { description: string }): string[] {
+  const changes: string[] = [];
+  for (const word of SECTIONS) {
+    const start = new RegExp(String.raw`(^|[.!?]\s+|\n\s*)${word}(?=[:\s])`).exec(item.description);
+    if (!start) continue;
+    const after = start.index + start[0].length;
+    if (item.description[after] === ':') continue;
+    item.description = `${item.description.slice(0, after)}:${item.description.slice(after)}`;
+    changes.push(`colon added after "${word}"`);
+  }
+  return changes;
+}
+
+interface ItemRules<T> {
+  schema: z.ZodType<T>;
+  describe: (item: T) => string[];
+  /** Fixes a small slip in the item itself before it is judged; says what it changed. */
+  repair?: (item: T) => string[];
+}
+
+/** Repairs an item in place; returns one line per change. */
+function repairItem<T extends { description: string; subtopics: string[] }>(item: T, offered: readonly string[], rules: ItemRules<T>): string[] {
+  const changes: string[] = [];
+  const ids = item.subtopics.map(id => {
+    const meant = offeredId(id, offered);
+    if (meant !== id) changes.push(`sub-topic id "${id}" read as "${meant}"`);
+    return meant;
+  });
+  item.subtopics = [...new Set(ids)];
+  return [...changes, ...addColons(item), ...(rules.repair?.(item) ?? [])];
+}
 
 /** Each item is checked on its own: one bad item does not cost the person the good ones. */
 function items<T extends { label: string; description: string; subtopics: string[] }>(raw: unknown, input: StepInput<'seeds'>, rules: ItemRules<T>): Checked<T[]> {
   // A model sometimes returns the list itself; refusing that only buys a retry.
   const list = Array.isArray(raw) ? raw : (raw as { proposals?: unknown })?.proposals;
   if (!Array.isArray(list) || list.length === 0) return { failures: ['"proposals" is missing or empty'], warnings: [] };
-  const known = new Set(input.subtopics.map(s => s.id));
+  const offered = input.subtopics.map(s => s.id);
+  const known = new Set(offered);
   const taken = new Set(input.existing.map(e => e.label.toLowerCase()));
   const good: T[] = [];
   const dropped: { item: string; reasons: string[] }[] = [];
+  let repairs = 0;
   for (const entry of list) {
     const parsed = shape(rules.schema, entry);
     const reasons = [...parsed.failures];
     const item = parsed.result;
     if (item) {
+      for (const change of repairItem(item, offered, rules)) { warnRepair(`"${item.label.slice(0, 120)}": ${change}`); repairs++; }
       reasons.push(...rules.describe(item));
       if (taken.has(item.label.toLowerCase())) reasons.push('the label is already used');
       if (item.subtopics.some(id => !known.has(id))) reasons.push('it names a sub-topic id that does not exist');
@@ -245,12 +314,19 @@ function items<T extends { label: string; description: string; subtopics: string
     if (item && reasons.length === 0) { good.push(item); taken.add(item.label.toLowerCase()); }
     else dropped.push({ item: String((entry as { label?: unknown })?.label ?? 'unnamed').slice(0, 120), reasons });
   }
-  return { result: good, dropped, warnings: [], failures: dropped.map(d => `"${d.item}": ${d.reasons.join('; ')}`) };
+  return { result: good, dropped, repairs, warnings: [], failures: dropped.map(d => `"${d.item}": ${d.reasons.join('; ')}`) };
 }
 
 export function checkCampSeeds(raw: unknown, input: StepInput<'seeds'>, camp: CampRef): Checked<unknown[]> {
   const checked = items(raw, input, {
     schema: campSeed,
+    // Intentions only: "… discourse to X" becomes "… discourse that aims to X"; nothing else in the text changes.
+    repair: item => {
+      const slip = new RegExp(`^(An Intention within ${escape(camp.label)} discourse) to `);
+      if (item.category !== 'Intentions' || !slip.test(item.description)) return [];
+      item.description = item.description.replace(slip, '$1 that aims to ');
+      return ['"discourse to" read as "discourse that aims to"'];
+    },
     describe: item => new RegExp(`^${opening(item.category)} within ${escape(camp.label)} discourse that ${PARTS}`).test(item.description)
       ? [] : [`the description is not in the form "${opening(item.category)} within ${camp.label} discourse that … Encompasses: … Excludes: …"`],
   });
@@ -269,6 +345,12 @@ export function checkCampSeeds(raw: unknown, input: StepInput<'seeds'>, camp: Ca
 export function checkSituations(raw: unknown, input: StepInput<'seeds'>): Checked<unknown[]> {
   const checked = items(raw, input, {
     schema: situationSeed,
+    repair: item => {
+      const slip = /^A situation concept where /;
+      if (!slip.test(item.description)) return [];
+      item.description = item.description.replace(slip, 'A situation concept that arises where ');
+      return ['"where" read as "that arises where"'];
+    },
     describe: item => {
       const out: string[] = [];
       if (!new RegExp(`^A situation concept that ${PARTS}`).test(item.description)) out.push('the description is not in the form "A situation concept that … Encompasses: … Excludes: …"');

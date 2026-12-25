@@ -259,11 +259,8 @@ export interface CrossCuttingProposal {
   agreement_text: string;
   proposed_label: string;
   proposed_description: string;
-  interpretations: {
-    accelerationist: { belief: string; desire: string; intention: string; summary: string };
-    safetyist: { belief: string; desire: string; intention: string; summary: string };
-    skeptic: { belief: string; desire: string; intention: string; summary: string };
-  };
+  /** One reading per camp of the debate's topic, keyed by camp key. */
+  interpretations: Record<string, { belief: string; desire: string; intention: string; summary: string }>;
   linked_nodes: string[];
   rationale: string;
   maps_to_existing?: string;
