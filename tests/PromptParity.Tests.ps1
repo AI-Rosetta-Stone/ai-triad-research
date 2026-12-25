@@ -45,6 +45,7 @@ BeforeAll {
             $script:PromptCache = @{}; $script:PromptFragmentCache = @{}
             # The interpretation blocks are filled by the real loader's builder, so the snapshot holds the AI topic's text (t/2755).
             $Built = Get-AITSummaryInterpretationPrompt -Manifest (Get-AITriadTopicManifestForRead -DataRoot $Empty) -DataRoot $Empty
+            $Built += Get-AITSummaryPointPrompt -TopicId 'ai-policy'   # t/3395: the key-point and claim-sentence text the loader fills
             foreach ($K in $Built.Keys) { if ($R.ContainsKey($K)) { $R[$K] = $Built[$K] } }
             Get-Prompt -Name $N -Replacements $R -AllowUnresolved
         }

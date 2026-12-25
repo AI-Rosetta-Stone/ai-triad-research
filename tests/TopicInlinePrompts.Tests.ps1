@@ -23,7 +23,7 @@ BeforeAll {
             Mock Get-AIModelKeyStatus { [pscustomobject]@{ HasKey = $true; Backend = 'gemini'; EnvHint = 'e' } }
             Mock Invoke-AIApi { $script:Sent.Add($Prompt); [pscustomobject]@{ Text = '{}' } }
             if ($Which -eq 'classification') { $null = Get-DocumentPovClassification -QueryText 'text' 3>$null 6>$null }
-            else { $null = Invoke-LineageEnrichBatch -Batch 'Utilitarianism' -Model 'm' -ApiKey '' -Cache @{} -DedupMap @{} -SkipUrlValidation 3>$null 6>$null }
+            else { $null = Invoke-LineageEnrichBatch -Batch 'Utilitarianism' -Model 'gemini-3.5-flash-lite' -ApiKey '' -Cache @{} -DedupMap @{} -SkipUrlValidation 3>$null 6>$null }
             $script:Sent -join "`n"
         }
     }
