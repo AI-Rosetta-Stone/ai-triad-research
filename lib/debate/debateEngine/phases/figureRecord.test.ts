@@ -38,6 +38,12 @@ describe('recordFigureCheck (t/3394)', () => {
     expect(flagged('e1', 'A $9 toll raises $500 million, though ridership fell 30 percent and 77 lines closed.')).toEqual(['77']);
   });
 
+  it('takes no figure from the instructions or style examples in the request sent to the model', () => {
+    const example = 'Make it visceral: a worker labeling content for $2 an hour.';
+    const { flagged } = makeEngine({ entries: { e1: { prompt: example, stage_diagnostics: [{ stage: 'brief', prompt: example }, { stage: 'draft', prompt: example, raw_response: example }] } } });
+    expect(flagged('e1', 'Someone is labeling content for $2 an hour.')).toEqual(['$2']);
+  });
+
   it('records how many figures the turn states', () => {
     const { flagged, entries } = makeEngine();
     flagged('e1', 'Nothing to count here.');

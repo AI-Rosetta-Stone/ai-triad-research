@@ -15,7 +15,8 @@ function stringsIn(value: unknown): string[] {
 
 /**
  * What a figure may rest on: the topic and its background, the document, this turn's ideas block, the evidence retrieved for any turn so
- * far, and what the person wrote. Not the debaters' own words, so an invented figure stays listed each time it is repeated.
+ * far, and what the person wrote. Not the debaters' own words, so an invented figure stays listed each time it is repeated. Not the
+ * request sent to the model either: its instructions and style examples carry figures of their own ("$2 an hour"), which support nothing.
  */
 function givenTexts(engine: DebateEngineInternals, entryId: string): string[] {
   const { topic, document_analysis, transcript, diagnostics } = engine.session;

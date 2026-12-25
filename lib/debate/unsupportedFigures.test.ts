@@ -25,6 +25,7 @@ describe('findFigures (t/3394)', () => {
     ['a currency shared by a range', 'It costs $2 to 3 billion.', [['money', 2000000000], ['money', 3000000000]]],
     ['a range whose ends keep their own scale', 'From 500,000 to 2 million riders.', [['count', 500000], ['count', 2000000]]],
     ['a spaced unit', 'It adds 5 GW.', [['count', 5]]],
+    ['counts in words that look like years', 'Twenty five firms and two thousand drivers.', [['count', 25], ['count', 2000]]],
     ['a scale shared by a range in words', 'Between thirty and forty thousand cars.', [['count', 30000], ['count', 40000]]],
     ['the same with "to"', 'Some thirty to forty thousand cars.', [['count', 30000], ['count', 40000]]],
     ['a scaled count beside a percentage', 'It reached 1.5 million and 20 percent more.', [['count', 1500000], ['percent', 20]]],
@@ -43,6 +44,9 @@ describe('findFigures (t/3394)', () => {
     ['section and list numbers', 'Section 230 and Title 42.\n12. A list item.'],
     ['times', 'Open 24/7 from 18:30.'],
     ['named articles and standards', 'Articles 14 and 15, SB 1047, ISO 42001, part 25, 14 CFR, the 737 MAX.'],
+    ['years in words', 'In nineteen eighty-four, and again in two thousand ten.'],
+    ['the fifty states', 'Adopted in all fifty states.'],
+    ['laws and aircraft in a sentence', 'Directive 3000.09, Texas House Bill 149, the Boeing 737 MAX and the Fortune 500.'],
     ['powers', 'Runs over $10^{26}$ operations, or 10 to the 26th power.'],
     ['vague amounts', 'Thousands of new daily riders.'],
   ])('ignores %s', (_what, text) => {

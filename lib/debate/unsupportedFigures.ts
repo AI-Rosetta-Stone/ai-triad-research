@@ -137,12 +137,16 @@ function readMatch(text: string, m: RegExpExecArray): Match | null {
 const isYearOrIsoDatePart = (m: Match, before: string): boolean =>
   (/^\d{4}$/.test(m.text) && m.value >= 1800 && m.value <= 2199) || (/^\d{2}$/.test(m.text) && /\d{4}-(\d{2}-)?$/.test(before));   // 2025-01-15
 
+/** A year in words ("nineteen eighty-four", "two thousand ten"): two thousand on its own, or "twenty five", is a count. */
+const SPOKEN_YEAR = /^(?:(?:eighteen|nineteen|twenty)[\s-](?:ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b|two thousand(?:\s+and)?[\s-](?!hundred|and\b))/i;
+
 /** A year, a date, a list or section number, or a time of day: a number that states no quantity. */
 function namesRatherThanCounts(text: string, m: Match): boolean {
   if (text[m.end] === '^' || /\^\{?$/.test(text.slice(0, m.index))) return true;   // "10^26", "10^{26}"
   if (m.kind !== 'count' || m.measured) return false;
   const before = text.slice(0, m.index), after = text.slice(m.end);
   if (isYearOrIsoDatePart(m, before)) return true;
+  if (SPOKEN_YEAR.test(m.text) || (m.value === 50 && /^\s+(?:US\s+)?states\b/i.test(after))) return true;   // "all fifty states" counts nothing new
   if (AFTER_LABEL.test(before) || BEFORE_LABEL.test(after) || new RegExp(String.raw`^\s(?:${MONTH})\b`).test(after)) return true;
   if (/(^|\n)\s*$/.test(before) && /^[.)]\s/.test(after)) return true;
   return /^[/:]\d/.test(after) || /\d[/:]$/.test(before);
