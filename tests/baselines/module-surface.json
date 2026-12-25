@@ -717,7 +717,7 @@
     },
     "Approve-TaxonomyProposal": {
       "syntax": [
-        "Approve-TaxonomyProposal [-Path] <string> [-Interactive] [-Index <int>] [-Approve] [-Reject] [-ApproveAll] [-DryRun] [-WhatIf] [-Confirm] [<CommonParameters>]"
+        "Approve-TaxonomyProposal [-Path] <string> [-Interactive] [-Index <int>] [-Approve] [-Reject] [-ApproveAll] [-Label <string>] [-DryRun] [-WhatIf] [-Confirm] [<CommonParameters>]"
       ],
       "parameters": [
         "Approve:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
@@ -725,6 +725,7 @@
         "DryRun:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "Index:System.Int32 aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[] default=<-1>",
         "Interactive:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
+        "Label:System.String aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "Path:System.String aliases=[] sets=[__AllParameterSets(m=True p=0 pipe=False/False rem=False)] checks=[]",
         "Reject:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]"
       ],
@@ -736,7 +737,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "2a86da21fe98213a5d0cae95688d0f51ce68dc4f12e48984825f44b069c20cd7"
+      "help_sha256": "d09e992e6b61781f7361a3f5619dab78187fc4b30f5cacda7e11a65d9edca78b"
     },
     "Assert-CleanDataTree": {
       "syntax": [

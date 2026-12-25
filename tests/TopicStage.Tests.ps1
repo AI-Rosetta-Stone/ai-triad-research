@@ -131,6 +131,32 @@ Describe 'Set-TopicSubtopic' {
         (Get-Content -Raw $File | ConvertFrom-Json).subtopics[0].id | Should -Be 'cost'
     }
 
+    It 'cuts a generated sub-topic id at a hyphen instead of mid-word (t/3383)' {
+        $Pack = script:New-Pack 'sub-e'
+        $null = script:Set-Issue $Pack
+        $Label = 'alpha beta gamma delta epsilon zeta theta eta'
+        $null = script:Set-Subtopics $Pack @([pscustomobject]@{ label = $Label; description = 'Long label' })
+        $Stored = (Get-Content -Raw (Join-Path $Pack 'setup' 'subtopics.json') | ConvertFrom-Json).subtopics[0]
+        $Stored.id | Should -Be 'alpha-beta-gamma-delta-epsilon-zeta'
+        $Stored.id.Length | Should -BeLessThan 41
+        $Stored.id | Should -Not -Match 'theta$|thet$'
+    }
+
+    It 'keeps a long single word at 40 and disambiguates labels sharing a hyphenated prefix' {
+        $Pack = script:New-Pack 'sub-f'
+        $null = script:Set-Issue $Pack
+        $LongWord = ('a' * 80)
+        $null = script:Set-Subtopics $Pack @([pscustomobject]@{ label = $LongWord; description = 'One word' })
+        $One = (Get-Content -Raw (Join-Path $Pack 'setup' 'subtopics.json') | ConvertFrom-Json).subtopics[0]
+        $One.id | Should -Be ('a' * 40)
+        $null = script:Set-Subtopics $Pack @(
+            [pscustomobject]@{ label = 'alpha beta gamma delta epsilon zeta theta one'; description = 'First' },
+            [pscustomobject]@{ label = 'alpha beta gamma delta epsilon zeta theta two'; description = 'Second' })
+        $Both = @(Get-Content -Raw (Join-Path $Pack 'setup' 'subtopics.json') | ConvertFrom-Json).subtopics
+        $Both[0].id | Should -Be 'alpha-beta-gamma-delta-epsilon-zeta'
+        $Both[1].id | Should -Be 'alpha-beta-gamma-delta-epsilon-zeta-2'
+    }
+
     It 'takes hashtables with no tensions' {
         $Pack = script:New-Pack 'sub-d'
         $null = script:Set-Issue $Pack

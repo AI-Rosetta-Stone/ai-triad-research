@@ -55,6 +55,8 @@ function Approve-TaxonomyProposal {
 
         [switch]$ApproveAll,
 
+        [string]$Label,
+
         [switch]$DryRun
     )
 
@@ -115,6 +117,45 @@ function Approve-TaxonomyProposal {
             }
         }
         return $Pending
+    }
+
+    function Test-ProposalLabel {
+        param([PSObject]$ProposalData, [int]$Index, [string]$Label)
+        $Candidate = $Label.Trim()
+        if (-not $Candidate) { return 'The title is empty. Enter a non-empty title.' }
+        if ($Candidate.Length -gt 200) { return 'The title is over the 200-character limit. Shorten it and try again.' }
+        $Proposal = $ProposalData.proposals[$Index]
+        $AllowedIds = @([string]$Proposal.suggested_id, $(if ($Proposal.PSObject.Properties['target_node_id']) { [string]$Proposal.target_node_id } else { '' }))
+        foreach ($Camp in @($TopicContext.Manifest['camps']) | Where-Object { $_['taxonomyFile'] }) {
+            $CampFile = Join-Path $TopicContext.TaxonomyDir ([string]$Camp['taxonomyFile'])
+            if (-not (Test-Path -LiteralPath $CampFile -PathType Leaf)) { continue }
+            $Taxonomy = Get-Content -Raw -LiteralPath $CampFile | ConvertFrom-Json
+            foreach ($Node in @($Taxonomy.nodes)) {
+                if ($Node.PSObject.Properties['label'] -and [string]$Node.label -eq $Candidate -and [string]$Node.id -notin $AllowedIds) {
+                    return "The title '$Candidate' is already used by node '$($Node.id)'. Choose a different title."
+                }
+            }
+        }
+        for ($i = 0; $i -lt $ProposalData.proposals.Count; $i++) {
+            if ($i -eq $Index) { continue }
+            $Other = $ProposalData.proposals[$i]
+            if ($Other.PSObject.Properties['label'] -and [string]$Other.label -eq $Candidate) {
+                return "The title '$Candidate' is already used by proposal $i. Choose a different title."
+            }
+        }
+        return $null
+    }
+
+    function Set-ProposalLabel {
+        param([PSObject]$ProposalData, [int]$Index, [string]$Label)
+        $Problem = Test-ProposalLabel -ProposalData $ProposalData -Index $Index -Label $Label
+        if ($Problem) { return $Problem }
+        $Proposal = $ProposalData.proposals[$Index]
+        if (-not $Proposal.PSObject.Properties['original_label']) {
+            $Proposal | Add-Member -NotePropertyName original_label -NotePropertyValue ([string]$Proposal.label)
+        }
+        $Proposal.label = $Label.Trim()
+        return $null
     }
 
     # The decision is the platform's (t/2075 step 5); what it prints is this command's.
@@ -186,6 +227,11 @@ function Approve-TaxonomyProposal {
         Write-Host ''
     }
 
+    if ($PSBoundParameters.ContainsKey('Label') -and (-not $Approve -or $Index -lt 0 -or $Interactive -or $ApproveAll)) {
+        Write-Fail '-Label requires -Index N -Approve.'
+        return
+    }
+
     if ($ApproveAll) {
         $Pending = @(_GetPendingProposals -ProposalData $ProposalData)
 
@@ -240,7 +286,17 @@ function Approve-TaxonomyProposal {
         foreach ($Item in $Pending) {
             Show-Proposal -Idx $Item.Index -P $Item.Proposal
 
-            $Choice = Read-Host '  (a)pprove / (r)eject / (s)kip / (q)uit'
+            $Choice = Read-Host '  (a)pprove / (r)eject / (s)kip / re(n)ame / (q)uit'
+            if ($Choice.ToLower() -eq 'n') {
+                while ($true) {
+                    $NewLabel = Read-Host '  New title'
+                    $Problem = Set-ProposalLabel -ProposalData $ProposalData -Index $Item.Index -Label $NewLabel
+                    if (-not $Problem) { break }
+                    Write-Fail $Problem
+                }
+                Show-Proposal -Idx $Item.Index -P $Item.Proposal
+                $Choice = Read-Host '  (a)pprove / (r)eject / (s)kip / (q)uit'
+            }
             switch ($Choice.ToLower()) {
                 'a' {
                     _ApplyProposalAndUpdateStatus -ProposalData $ProposalData -Index $Item.Index -Proposal $Item.Proposal -DryRun:$DryRun | Out-Null
@@ -286,6 +342,12 @@ function Approve-TaxonomyProposal {
 
         $P = $ProposalData.proposals[$Index]
         Show-Proposal -Idx $Index -P $P
+
+        if ($PSBoundParameters.ContainsKey('Label')) {
+            $Problem = Set-ProposalLabel -ProposalData $ProposalData -Index $Index -Label $Label
+            if ($Problem) { Write-Fail $Problem; return }
+            Show-Proposal -Idx $Index -P $P
+        }
 
         if ($Approve) {
             if ($PSCmdlet.ShouldProcess("Proposal $Index ($($P.action) $($P.suggested_id))", 'Apply')) {
