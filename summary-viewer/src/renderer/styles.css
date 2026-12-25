@@ -2794,3 +2794,40 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* t/3367: the blocking screen for a topic that cannot be opened (Design-approved layout, t/3367#3):
+   a centred column about 480px wide, theme tokens only, no buttons. The h1 takes focus on mount. */
+.topic-blocked {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-app);
+  padding: var(--pane-padding);
+}
+
+.topic-blocked-column {
+  max-width: 480px;
+  width: 100%;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+}
+
+.topic-blocked-column h1 {
+  color: var(--text-bright);
+  font-size: var(--font-size-xl);
+  margin: 0 0 12px;
+}
+
+.topic-blocked-column p {
+  font-size: var(--font-size-md);
+  line-height: 1.5;
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.topic-blocked-detail {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  font-family: var(--font-mono);
+}

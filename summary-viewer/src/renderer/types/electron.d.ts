@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { OllamaListResult } from './ollama';
+import type { TopicGateState } from '../../main/topicGate';
 
 export interface AddTaxonomyNodeRequest {
   pov: string;
@@ -30,6 +31,8 @@ export interface ElectronAPI {
   getPdfBytes: (sourceId: string) => Promise<ArrayBuffer | null>;
   loadTaxonomy: () => Promise<unknown>;
   loadPolicyRegistry: () => Promise<unknown>;
+  /** t/3366/t/3367: what the main process decided about the open topic folder; read once at start. */
+  getTopicGate: () => Promise<TopicGateState>;
   addTaxonomyNode: (req: AddTaxonomyNodeRequest) => Promise<AddTaxonomyNodeResult>;
   setApiKey: (key: string, backend?: string) => Promise<void>;
   hasApiKey: (backend?: string) => Promise<boolean>;
