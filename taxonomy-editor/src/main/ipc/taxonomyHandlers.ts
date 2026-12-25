@@ -834,6 +834,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
 
     const result = await selectRelevantTaxonomy({
       povNodes, situationNodes, policyRegistry, nodeEmbeddings, lineageMapping, doctrinalBoundaries,
+      camps: ctx,   // t/3339: the per-camp minimum follows the open topic
       session,
       params: { pov, topic, recentTranscript, threshold: b.threshold, tagSelection: b.tagSelection, minPerCategory: b.minPerCategory, maxTotal: b.maxTotal },
       embed: queryEmbed,
