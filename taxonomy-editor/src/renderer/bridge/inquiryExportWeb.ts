@@ -7,16 +7,19 @@
 // web-bridge private state) — mirrors ChatExportDropdown's web leg (exportChatToFile) exactly.
 
 import type { InquiryResult } from './types';
+import type { InquiryExportOptions } from '@lib/inquiry/inquiryExport';
 
 export async function exportInquiryToFileWeb(
   result: InquiryResult,
   title: string,
   format: 'json' | 'markdown' | 'pdf',
+  camps?: InquiryExportOptions['camps'],
 ): Promise<{ cancelled: boolean; filePath?: string }> {
   const { inquiryToJson, inquiryToMarkdown, inquiryToPrintHtml, inquiryExportFilename } = await import('@lib/inquiry/inquiryExport');
+  const opts = camps ? { camps } : undefined;
   switch (format) {
     case 'pdf': {
-      const html = inquiryToPrintHtml(result);
+      const html = inquiryToPrintHtml(result, opts);
       const printWindow = window.open('', '_blank');
       if (printWindow) {
         printWindow.document.write(html);
@@ -26,7 +29,7 @@ export async function exportInquiryToFileWeb(
       return { cancelled: false, filePath: inquiryExportFilename(title, 'pdf') };
     }
     case 'markdown': {
-      const content = inquiryToMarkdown(result);
+      const content = inquiryToMarkdown(result, opts);
       const filename = inquiryExportFilename(title, 'md');
       const blob = new Blob([content], { type: 'text/markdown' });
       const a = document.createElement('a');
@@ -37,7 +40,7 @@ export async function exportInquiryToFileWeb(
       return { cancelled: false, filePath: filename };
     }
     case 'json': {
-      const content = inquiryToJson(result);
+      const content = inquiryToJson(result, opts);
       const filename = inquiryExportFilename(title, 'json');
       const blob = new Blob([content], { type: 'application/json' });
       const a = document.createElement('a');

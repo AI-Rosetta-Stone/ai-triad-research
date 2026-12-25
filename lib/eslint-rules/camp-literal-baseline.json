@@ -137,7 +137,7 @@
   "taxonomy-editor/src/renderer/components/home/HomeSections.tsx": 12,
   "taxonomy-editor/src/renderer/components/homeReplay.ts": 3,
   "taxonomy-editor/src/renderer/components/inquiry/inquiryDisplay.ts": 6,
-  "taxonomy-editor/src/renderer/components/inquiry/InquiryGettingStarted.tsx": 2,
+  "taxonomy-editor/src/renderer/components/inquiry/InquiryGettingStarted.tsx": 1,
   "taxonomy-editor/src/renderer/components/inquiry/InquiryTagPicker.tsx": 7,
   "taxonomy-editor/src/renderer/components/opeds/NewOpEdDialog.tsx": 3,
   "taxonomy-editor/src/renderer/components/opeds/OpEdCampTags.tsx": 24,

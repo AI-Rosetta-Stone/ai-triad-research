@@ -6,6 +6,7 @@ import {
 } from '../shared/LibraryGettingStarted';
 import { SignInNotice } from '../shared/SignInNotice';
 import { INQUIRY_ANON_NOTICE } from './inquirySignInCopy';
+import { useInquiryCamps } from './useInquiryCamps';
 
 /**
  * Starter pool (t/4562; grown to 15 at t/4637 — PI request via parent t/4633, "15 examples per
@@ -53,11 +54,13 @@ interface InquiryGettingStartedProps {
 /** Compact getting-started card for the Ask a Question library page (t/4562). Rendered via
  *  LibraryListPage's `intro` slot, between the header row and the My/Community tabs. */
 export function InquiryGettingStarted({ hasNoQuestions, onPickStarter, isAnonymous = false }: InquiryGettingStartedProps) {
+  const { isAiTopic, topic } = useInquiryCamps();
+  const camps = topic.camps.map((c) => c.label).join(', ');
   return (
     <LibraryGettingStarted
       storageKey={DISMISSED_KEY}
       heading="Get a reasoned answer, not a search result"
-      why="Ask a question and the three perspectives (Accelerationist, Safetyist, Skeptic) debate it, grounded in this project's taxonomy, with their points of agreement and disagreement called out."
+      why={`Ask a question and the ${isAiTopic ? 'three ' : ''}perspectives (${camps}) debate it, grounded in this project's taxonomy, with their points of agreement and disagreement called out.`}
       examplePool={QUESTION_STARTERS.map((question) => ({ label: question, value: question }))}
       exampleCount={3}
       onSelectChip={onPickStarter}

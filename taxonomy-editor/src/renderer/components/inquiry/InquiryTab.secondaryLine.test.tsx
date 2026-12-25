@@ -3,7 +3,8 @@
 
 // t/2520 (PI; Quality #7837 test-gap): an Ask a Question Community row has no 'by <contributor>' second line; it keeps 'N verdicts'.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/react';
+import { cleanup } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { LibraryListPageConfig } from '../shared/LibraryListPage.types';
 
 let captured: LibraryListPageConfig<{ id: string }, { id: string }> | null = null;

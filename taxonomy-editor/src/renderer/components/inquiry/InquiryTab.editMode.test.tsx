@@ -6,7 +6,8 @@
 // own rendering (covered by its own suite) — mirrors ChatTab.editMode.test.tsx (t/4896).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { screen, fireEvent, cleanup } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { LibraryListPageConfig } from '../shared/LibraryListPage.types';
 
 const deleteHistoryItemMock = vi.fn();

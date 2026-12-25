@@ -4,7 +4,8 @@
 // t/4246: the Ask panel's POV tag picker, against the real tag registry (Skeptic: critical, institutional).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { TagSelection } from '@lib/schema/povTags';
 
 const taxState = vi.hoisted(() => ({ value: {} as Record<string, { nodes: { id: string; pov_tags?: string[] }[] } | undefined> }));
