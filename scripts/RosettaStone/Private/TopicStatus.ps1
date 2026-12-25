@@ -405,7 +405,8 @@ function New-TopicStatusContext {
     Set-StrictMode -Version Latest
     $packRoot = Resolve-TopicPackRoot -Path $Path -TopicContext $TopicContext
     $flow = $null
-    if (Test-Path -LiteralPath (Join-Path $packRoot 'setup' 'flow.json') -PathType Leaf) {
+    $flowFileExists = Test-Path -LiteralPath (Join-Path $packRoot 'setup' 'flow.json') -PathType Leaf
+    if ($flowFileExists) {
         try { $flow = Get-RSTopicFlow -Path $packRoot }
         catch { Write-Warning "Topic setup progress could not be read; the ordinary topic remains available: $($_.Exception.Message)" }
     }
@@ -416,8 +417,8 @@ function New-TopicStatusContext {
             $manifest = Read-TopicJsonFile -Path $manifestPath -AsHashtable
             $ctx = New-RSTopicContext -Manifest $manifest -DataRoot $packRoot -SourcesRoot (Join-Path $packRoot 'sources') -PackRoot $packRoot
         }
-        elseif ($null -ne $flow) {
-            $pending = if ($flow.Contains('pending') -and $null -ne $flow['pending']) { $flow['pending'] } else { @{} }
+        elseif ($flowFileExists) {
+            $pending = if ($null -ne $flow -and $flow.Contains('pending') -and $null -ne $flow['pending']) { $flow['pending'] } else { @{} }
             $manifest = [ordered]@{
                 packFormat = 1
                 topic = [ordered]@{
@@ -442,6 +443,7 @@ function New-TopicStatusContext {
         }
     }
     if ($ctx.PSObject.Properties['Flow']) { $ctx.Flow = $flow } else { Add-Member -InputObject $ctx -NotePropertyName Flow -NotePropertyValue $flow }
+    $ctx | Add-Member -NotePropertyName SetupFlowFilePresent -NotePropertyValue $flowFileExists
     $summary = Get-TopicEvidenceSummary -Context $ctx -CheckIndex:$CheckIndex
     $thresholds = Get-TopicThresholds -Context $ctx
     $corpus = Get-TopicCorpusInfo -Context $ctx
