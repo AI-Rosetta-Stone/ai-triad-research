@@ -13,7 +13,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createCLIAdapter } from './aiAdapter.js';
 import { planDebate } from './debatePlan.js';
-import { topicFromPolicy } from './policyTopic.js';
+import { assertPolicyIsOnlySource, topicFromPolicy } from './policyTopic.js';
 import { selectTopic, resolveSeats, loadSelectedTaxonomy } from './topicSelect.js';
 import { assertExportTopic } from './sessionTopic.js';
 import { resolveRunDataRoot, runVocabulary, runConflicts, assertSeatedCampsHaveNodes } from './runDataRoot.js';
@@ -337,6 +337,7 @@ async function main(): Promise<void> {
   let sourceRef = '';
   let sourceContent = '';
   // t/3245: a debate about one policy asks whether to adopt it, with the ideas that mention it as background.
+  assertPolicyIsOnlySource(config);
   const fromPolicy = config.policyId ? topicFromPolicy(topicSel.ctx, taxonomy, config.policyId) : undefined;
   if (fromPolicy) { topic ||= fromPolicy.topic; sourceRef = fromPolicy.policyId; log(`Loaded policy: ${fromPolicy.policyId}`); }
 
