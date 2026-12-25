@@ -4,7 +4,7 @@
 // t/3317: the Summaries view on a topic other than AI tags its sources with that topic's camps and opens that topic's nodes.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { screen, fireEvent, cleanup } from '@testing-library/react';
+import { screen, cleanup } from '@testing-library/react';
 import { BUILTIN_AI_CONTEXT, createPageTopicContext, toPublicTopic } from '@lib/topic/browser';
 import { renderWithTopic } from '../../topic/testing';
 import { SummariesTab, SummaryContentView } from './SummariesTab';
@@ -42,17 +42,22 @@ describe('SummariesTab on another topic (t/3317)', () => {
     expect(screen.getByText('por').getAttribute('style')).toContain('--text-muted');
   });
 
-  it("offers to add an unmapped concept to the topic's camp", () => {
-    const add = vi.fn();
-    renderWithTopic(
-      <SummaryContentView
-        viewMode="unmapped" keyPoints={[]} summary={{ unmapped_concepts: [{ concept: 'Fish passage', suggested_pov: 'steward', suggested_category: 'Beliefs' }] } as never}
-        summariesFlag snapshot={null} snapshotLoading={false} snapshotSignIn={false}
-        getLabelForId={() => ''} handleNodeClick={() => {}} addUnmappedToTaxonomy={add}
-      />,
-      tidalTopic(),
-    );
-    fireEvent.click(screen.getByTitle('Add as steward Beliefs node'));
-    expect(add).toHaveBeenCalled();
+  const unmapped = (pov: string) => (
+    <SummaryContentView
+      viewMode="unmapped" keyPoints={[]} summary={{ unmapped_concepts: [{ concept: 'Fish passage', suggested_pov: pov, suggested_category: 'Beliefs' }] } as never}
+      summariesFlag snapshot={null} snapshotLoading={false} snapshotSignIn={false}
+      getLabelForId={() => ''} handleNodeClick={() => {}} addUnmappedToTaxonomy={() => {}}
+    />
+  );
+
+  it('keeps "add as node" off on another topic, where no node id can be made yet', () => {
+    renderWithTopic(unmapped('steward'), tidalTopic());
+    expect(screen.getByText('Fish passage')).toBeTruthy();
+    expect(screen.queryByTitle(/^Add as /)).toBeNull();
+  });
+
+  it('still offers it on the AI topic', () => {
+    renderWithTopic(unmapped('safetyist'));
+    expect(screen.getByTitle('Add as safetyist Beliefs node')).toBeTruthy();
   });
 });

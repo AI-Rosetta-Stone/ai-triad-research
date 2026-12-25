@@ -16,6 +16,7 @@ import { SourceSignInPrompt } from '../shared/SourceSignInPrompt'; // t/678
 import './SummariesTab.css';
 import { useCampColor, useCampShort } from '../shared/campOptions';
 import { useTopic } from '../../topic/TopicProvider';
+import { useIntroCopy } from '../../topic/useIntroCopy';
 
 // ── Types ──
 
@@ -246,6 +247,8 @@ interface SummaryContentViewProps {
 
 export function SummaryContentView({ viewMode, keyPoints, summary, summariesFlag, snapshot, snapshotLoading, snapshotSignIn, getLabelForId, handleNodeClick, addUnmappedToTaxonomy }: SummaryContentViewProps) {
   const topic = useTopic();
+  // New node ids can only be made for the AI camps (utils/idGenerator), so the button is off on another topic.
+  const { isAiTopic } = useIntroCopy();
   const campColor = useCampColor();
   const campShort = useCampShort();
   return (
@@ -350,7 +353,7 @@ export function SummaryContentView({ viewMode, keyPoints, summary, summariesFlag
                     Go to {getLabelForId(uc.resolved_node_id) || uc.resolved_node_id}
                   </button>
                 )}
-                {!uc.resolved_node_id && uc.suggested_pov && topic.campByKey(uc.suggested_pov) && uc.suggested_category && CATEGORY_MAP[uc.suggested_category] && (
+                {!uc.resolved_node_id && isAiTopic && uc.suggested_pov && topic.campByKey(uc.suggested_pov) && uc.suggested_category && CATEGORY_MAP[uc.suggested_category] && (
                   <button
                     className="sumt-add-btn"
                     onClick={() => addUnmappedToTaxonomy(uc)}
