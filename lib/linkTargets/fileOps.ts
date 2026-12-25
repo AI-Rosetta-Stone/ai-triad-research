@@ -33,28 +33,36 @@ export async function withLock<T>(lockFile: string, fn: () => Promise<T> | T, op
   // The nonce identifies THIS holder: only the holder's own lock is released, and a takeover can tell whose lock it removed.
   const mine = `${process.pid} ${randomBytes(8).toString('hex')} ${new Date().toISOString()}\n`;
   fs.mkdirSync(path.dirname(lockFile), { recursive: true });
-  for (;;) {
-    try {
-      fs.writeFileSync(lockFile, mine, { flag: 'wx' });
-      break;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      if (takeOverIfStale(lockFile, staleMs)) continue;
-      if (Date.now() >= deadline) {
-        throw new ActionableError({
-          goal: 'Add a glossary entry to a registry',
-          problem: `Another write holds the registry lock (${lockFile}) and did not release it within ${waitMs} ms`,
-          location: 'lib/linkTargets/fileOps.ts withLock',
-          nextSteps: ['Try the save again in a moment', 'If no other save is running, delete the stale lock file'],
-        });
-      }
-      await sleep(25);
+  while (!tryCreateLock(lockFile, mine)) {
+    const retryNow = takeOverIfStale(lockFile, staleMs);
+    // Checked on every pass, so no state of the lock path can keep the loop going past the wait (t/3331).
+    if (Date.now() >= deadline) {
+      throw new ActionableError({
+        goal: 'Add a glossary entry to a registry',
+        problem: `Another write holds the registry lock (${lockFile}) and did not release it within ${waitMs} ms`,
+        location: 'lib/linkTargets/fileOps.ts withLock',
+        nextSteps: ['Try the save again in a moment', 'If no other save is running, delete the stale lock file'],
+      });
     }
+    if (!retryNow) await sleep(25);
   }
   try {
     return await fn();
   } finally {
     releaseIfMine(lockFile, mine);
+  }
+}
+
+/** True when this call made the lock. Never written through a link: Windows would create the file a link to nothing points at (t/3331). */
+function tryCreateLock(lockFile: string, mine: string): boolean {
+  if (fs.lstatSync(lockFile, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
+  try {
+    fs.writeFileSync(lockFile, mine, { flag: 'wx' });
+    return true;
+  } catch (e) {
+    // EISDIR: a folder, or on Windows a junction, in the lock's place.
+    if (!['EEXIST', 'EISDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e;
+    return false;
   }
 }
 
@@ -64,7 +72,17 @@ function readLock(lockFile: string): LockRead {
   try {
     return { released: false, text: fs.readFileSync(lockFile, 'utf-8'), ageMs: Date.now() - fs.statSync(lockFile).mtimeMs };
   } catch {
-    return { released: true }; // the holder released it between our attempt and this read
+    // Released only when nothing is there: a folder, or a link to nothing, named like the lock counts as held (t/3331).
+    return lockPathIsEmpty(lockFile) ? { released: true } : { released: false, text: '', ageMs: 0 };
+  }
+}
+
+/** True when nothing is at the path. A link to nothing is something. */
+function lockPathIsEmpty(lockFile: string): boolean {
+  try {
+    return fs.lstatSync(lockFile, { throwIfNoEntry: false }) === undefined;
+  } catch {
+    return false; // cannot tell, so wait out the deadline
   }
 }
 
