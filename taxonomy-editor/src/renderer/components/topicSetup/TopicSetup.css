@@ -58,6 +58,7 @@
 .topic-status button { margin-right: 8px; }
 .topic-status--warning, .topic-status--error { border-color: var(--warning-border); }
 .topic-status-budget { display: block; margin-bottom: 8px; }
+.topic-stepper-head, .topic-label-short { display: none; }
 @media (max-width: 900px) {
   .topic-setup { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
   .topic-stepper { border-right: 0; border-bottom: 1px solid var(--border-color); max-height: 60vh; }
@@ -68,7 +69,6 @@
   .topic-setup-next span { display: none; } /* narrow: the two buttons only (spec 3.1) */
   .topic-setup-footer button { min-height: 44px; }
 }
-.topic-stepper-head, .topic-label-short { display: none; }
 @media (max-width: 480px) {
   .topic-label-long { display: none; }
   .topic-label-short { display: inline; }
@@ -90,6 +90,8 @@
 .topic-field > input[type='number'] { margin-left: 6px; width: 8em; }
 .topic-setup-main h3, .topic-setup-main h4 { margin: 20px 0 8px; }
 .topic-contrast { margin-bottom: 16px; }
+.topic-setup fieldset { padding: 8px 12px 10px; }
+.topic-setup legend { padding: 0 4px; }
 .topic-field textarea, .topic-field input:not([type='number']) { display: block; width: 100%; box-sizing: border-box; }
 .topic-card { border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 8px 12px; margin: 8px 0; }
 .topic-checks, .topic-subtopics { list-style: none; margin: 0; padding: 0; }
