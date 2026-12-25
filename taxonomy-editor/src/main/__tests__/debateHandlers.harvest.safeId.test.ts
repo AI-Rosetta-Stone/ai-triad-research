@@ -6,7 +6,7 @@
 // harvest-save-manifest all construct paths from user-supplied IDs.
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ipcMain } from 'electron';
 
 const mockWriteFileSync = vi.hoisted(() => vi.fn());
@@ -33,6 +33,13 @@ vi.mock('fs', async (importOriginal) => {
     default: { ...actual, existsSync: mockExistsSync, writeFileSync: mockWriteFileSync, mkdirSync: mockMkdirSync, readFileSync: mockReadFileSync },
   };
 });
+
+const topic = vi.hoisted(() => ({ kind: 'ai' }));
+const stored = vi.hoisted(() => ({ conflicts: [] as Record<string, unknown>[] }));
+vi.mock('../servedTopic.js', () => ({ servedTopic: () => topic }));
+vi.mock('../conflictStore.js', () => ({
+  updateConflictStore: async (_dir: string, change: (all: Record<string, unknown>[]) => boolean) => change(stored.conflicts),
+}));
 
 vi.mock('../debateIO.js', () => ({
   listDebateSessions: vi.fn(),
@@ -130,5 +137,34 @@ describe('harvest-save-manifest — assertSafeId on debate_id', () => {
   it('accepts valid debate_id', async () => {
     const handler = getHandler('harvest-save-manifest');
     await expect(handler({}, { debate_id: 'debate-xyz' })).resolves.toBeDefined();
+  });
+});
+
+describe('harvest conflicts on a new topic go into the one conflicts.json (t/3328)', () => {
+  beforeEach(() => {
+    topic.kind = 'pack';
+    stored.conflicts = [{ claim_id: 'kept' }];
+    mockWriteFileSync.mockClear();
+    (ipcMain.handle as ReturnType<typeof vi.fn>).mockClear();
+    registerDebateHandlers({ camps: [] } as never);
+  });
+  afterEach(() => { topic.kind = 'ai'; });
+
+  const call = (channel: string, ...args: unknown[]): Promise<Record<string, unknown>> => {
+    const entry = (ipcMain.handle as ReturnType<typeof vi.fn>).mock.calls.find((c: unknown[]) => c[0] === channel);
+    return entry![1]({}, ...args);
+  };
+
+  it('adds a conflict, then replaces it rather than adding it twice', async () => {
+    await call('harvest-create-conflict', { claim_id: 'new-one', claim_label: 'first' });
+    await call('harvest-create-conflict', { claim_id: 'new-one', claim_label: 'second' });
+    expect(stored.conflicts).toEqual([{ claim_id: 'kept' }, { claim_id: 'new-one', claim_label: 'second' }]);
+    expect(mockWriteFileSync).not.toHaveBeenCalled();
+  });
+
+  it('adds a verdict to the entry, and says when there is none', async () => {
+    expect(await call('harvest-add-verdict', 'kept', { prevails: 'a' })).toEqual({ updated: true });
+    expect(stored.conflicts).toEqual([{ claim_id: 'kept', verdict: { prevails: 'a' } }]);
+    expect(await call('harvest-add-verdict', 'absent', {})).toMatchObject({ updated: false });
   });
 });

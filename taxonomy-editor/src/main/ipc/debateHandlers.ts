@@ -19,6 +19,8 @@ import {
   saveDebateComments,
 } from '../debateIO.js';
 import { debateToText, debateToMarkdown, debateToPdf, debateToPackage } from '../debateExport.js';
+import { servedTopic } from '../servedTopic.js';
+import { updateConflictStore } from '../conflictStore.js';
 import { getDataRootPath, getSourcesDir, PROJECT_ROOT, readEntities, getServedTaxonomyDir, dataFiles, writeStringAtomic } from '../fileIO.js';
 import { readEntityEmbeddings } from '../entityEmbeddingsIO.js';
 import { generateText, computeQueryEmbedding } from '../embeddings.js';
@@ -300,6 +302,15 @@ export function registerDebateHandlers(ctx: TopicContext): void {
   trustedHandle('harvest-create-conflict', async (_event, conflict: Record<string, unknown>) => {
     const conflictId = assertSafeId(conflict.claim_id as string, 'conflict id');
     const conflictsDir = path.join(getDataRootPath(), 'conflicts');
+    if (servedTopic().kind === 'pack') { // t/3328: a new topic reads only the one conflicts.json
+      await updateConflictStore(conflictsDir, (all) => {
+        const at = all.findIndex((c) => c.claim_id === conflictId);
+        all.splice(at < 0 ? all.length : at, 1, conflict);
+        return true;
+      });
+      console.log(`[harvest] Created conflict: ${conflictId}`);
+      return { created: true, path: path.join(conflictsDir, 'conflicts.json') };
+    }
     const filePath = path.join(conflictsDir, `${conflictId}.json`);
     writeJson(filePath, conflict, 'harvest-create-conflict');
     console.log(`[harvest] Created conflict: ${conflictId}`);
@@ -359,6 +370,16 @@ export function registerDebateHandlers(ctx: TopicContext): void {
   trustedHandle('harvest-add-verdict', async (_event, conflictId: string, verdict: Record<string, unknown>) => {
     assertSafeId(conflictId, 'conflict id');
     const conflictsDir = path.join(getDataRootPath(), 'conflicts');
+    if (servedTopic().kind === 'pack') { // t/3328
+      const found = await updateConflictStore(conflictsDir, (all) => {
+        const entry = all.find((c) => c.claim_id === conflictId);
+        if (entry) entry.verdict = verdict;
+        return entry !== undefined;
+      });
+      if (!found) return { updated: false, error: `Conflict ${conflictId} not found` };
+      console.log(`[harvest] Added verdict to conflict: ${conflictId}`);
+      return { updated: true };
+    }
     const filePath = path.join(conflictsDir, `${conflictId}.json`);
     if (!dataFiles.exists(filePath)) return { updated: false, error: `Conflict ${conflictId} not found` };
     const data = JSON.parse(dataFiles.read(filePath).toString('utf-8'));
