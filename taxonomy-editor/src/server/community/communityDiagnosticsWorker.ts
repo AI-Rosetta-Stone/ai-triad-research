@@ -8,14 +8,14 @@
  */
 
 import { parentPort, workerData } from 'node:worker_threads';
-import { buildPublishedDiagnostics } from './communityDiagnostics.js';
+import { buildPublishedDiagnostics, evidenceCountsOf } from './communityDiagnostics.js';
 
 export interface DiagnosticsJob { submitted: unknown; publishedEntryIds: string[] }
-export interface DiagnosticsResult { text: string; redactions: number }
+export interface DiagnosticsResult { text: string; redactions: number; evidenceCounts: Record<string, number> }
 
 export function runDiagnosticsJob(job: DiagnosticsJob): DiagnosticsResult | null {
   const built = buildPublishedDiagnostics(job.submitted, new Set(job.publishedEntryIds));
-  return built ? { text: JSON.stringify(built.document), redactions: built.redactions } : null;
+  return built ? { text: JSON.stringify(built.document), redactions: built.redactions, evidenceCounts: evidenceCountsOf(built.document) } : null;
 }
 
 // Only when started as this module's own worker; a test runner's worker threads import it too.

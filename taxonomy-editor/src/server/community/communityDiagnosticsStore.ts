@@ -50,10 +50,13 @@ export async function expectedDiagnosticsStatus(submission: Submission, topic: T
 }
 
 /** At approval, BEFORE the item is written, so the status it carries is what really happened. Debates only. */
-export async function attachDiagnostics(scope: Pick<CommunityStoreScope, 'backend' | 'file'>, item: { id: string; diagnostics_status?: DiagnosticsStatus }, submission: Submission): Promise<DiagnosticsStatus | undefined> {
+export async function attachDiagnostics(scope: Pick<CommunityStoreScope, 'backend' | 'file'>, item: { id: string; diagnostics_status?: DiagnosticsStatus; evidence_counts?: Record<string, number> }, submission: Submission): Promise<DiagnosticsStatus | undefined> {
+  delete item.evidence_counts; // t/3219: set here only, never from input
   if (submission.type !== 'debate') return undefined;
-  item.diagnostics_status = await publishDiagnostics(scope, item.id, submission, item);
-  return item.diagnostics_status;
+  const { status, evidenceCounts } = await publishDiagnostics(scope, item.id, submission, item);
+  item.diagnostics_status = status;
+  if (evidenceCounts) item.evidence_counts = evidenceCounts;
+  return status;
 }
 
 function transcriptIds(item: unknown): Set<string> {
@@ -84,7 +87,7 @@ function runOffThread(job: DiagnosticsJob): Promise<DiagnosticsResult | null> {
 }
 
 /** The bytes that would be published for this debate, or why there are none. */
-export async function prepareDiagnostics(submitted: unknown, publishedItem: unknown): Promise<{ status: DiagnosticsStatus; text?: string }> {
+export async function prepareDiagnostics(submitted: unknown, publishedItem: unknown): Promise<{ status: DiagnosticsStatus; text?: string; evidenceCounts?: Record<string, number> }> {
   const built = await runOffThread({ submitted, publishedEntryIds: [...transcriptIds(publishedItem)] });
   if (!built) return { status: 'not_published' };
   const { text } = built;
@@ -95,25 +98,25 @@ export async function prepareDiagnostics(submitted: unknown, publishedItem: unkn
   }
   // The count only: never the matched values.
   if (built.redactions > 0) log.server.warn({ redactions: built.redactions }, 'Community debate diagnostics: secrets or personal data redacted (t/3052)');
-  return { status: 'published', text };
+  return { status: 'published', text, evidenceCounts: built.evidenceCounts };
 }
 
 /** At approval: write the sibling file if the publisher acknowledged, and say what happened. A failed write never blocks the publish. */
 export async function publishDiagnostics(
   scope: Pick<CommunityStoreScope, 'backend' | 'file'>, communityId: string, submission: Submission, publishedItem: unknown,
-): Promise<DiagnosticsStatus> {
-  if (submission.publishDiagnosticsAck !== true) return 'not_published';
+): Promise<{ status: DiagnosticsStatus; evidenceCounts?: Record<string, number> }> {
+  if (submission.publishDiagnosticsAck !== true) return { status: 'not_published' };
   try {
-    const { status, text } = await prepareDiagnostics(submission.data, publishedItem);
+    const { status, text, evidenceCounts } = await prepareDiagnostics(submission.data, publishedItem);
     if (text !== undefined) await scope.backend.writeFile(scope.file(diagnosticsFileName(communityId)), text);
-    return status;
+    return { status, evidenceCounts };
   } catch (err) {
     log.server.warn({ err, communityId }, 'Community debate published without its diagnostics: preparing or writing them failed (t/3052)');
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'community', level: 'warn', message: 'Community debate diagnostics publish failed',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
-    return 'not_published';
+    return { status: 'not_published' };
   }
 }
 
