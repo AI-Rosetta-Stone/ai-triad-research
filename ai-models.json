@@ -752,6 +752,7 @@
       "apiModelId": "gemini-3.1-pro-preview",
       "label": "Gemini 3.1 Pro Preview",
       "backend": "gemini",
+      "thinks_by_default": true,
       "minTimeoutMs": 300000,
       "picker": {
         "label": "3.1 Pro Preview",
@@ -786,6 +787,7 @@
       "apiModelId": "gemini-3.6-flash",
       "label": "Gemini 3.6 Flash",
       "backend": "gemini",
+      "thinks_by_default": true,
       "picker": {
         "label": "3.6 Flash",
         "order": 40
@@ -797,6 +799,7 @@
       "apiModelId": "gemini-3.8-flash",
       "label": "Gemini 3.8 Flash",
       "backend": "gemini",
+      "thinks_by_default": true,
       "picker": {
         "label": "3.8 Flash",
         "order": 30
@@ -1081,6 +1084,7 @@
       "apiModelId": "gemini-4-neon",
       "label": "Gemini 4 Neon",
       "backend": "gemini",
+      "thinks_by_default": true,
       "minTimeoutMs": 300000,
       "picker": {
         "label": "4 Neon",
@@ -1092,6 +1096,7 @@
       "apiModelId": "gemini-4-carbon",
       "label": "Gemini 4 Carbon",
       "backend": "gemini",
+      "thinks_by_default": true,
       "minTimeoutMs": 300000,
       "picker": {
         "label": "4 Carbon",
