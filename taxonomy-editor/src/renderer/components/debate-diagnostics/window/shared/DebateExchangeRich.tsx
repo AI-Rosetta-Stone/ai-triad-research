@@ -6,11 +6,17 @@ import { useFlag } from '../../../../hooks/useFeatureFlags';
 import { SpeakerIdentity } from '../../../shared/SpeakerIdentity';
 import { useCampFacts } from '../../camps';
 
+/** The built-in topic's internal persona ids, which its model text may use as speaker names. */
+const AI_PERSONA_NAMES = ['Prometheus', 'Sentinel', 'Cassandra'];
+
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export function DebateExchangeRich({ content }: { content: string }) {
   const camps = useCampFacts();
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
   const segments = useMemo(() => {
-    const speakerRe = /^(Accelerationist|Safetyist|Skeptic|Prometheus|Sentinel|Cassandra)\s*(\[[^\]]*\])?:\s*/gm;
+    const names = [...camps.seats.map(s => s.label), ...(camps.ownSeats ? [] : AI_PERSONA_NAMES)];
+    const speakerRe = new RegExp(`^(${names.map(escapeRe).join('|')})\\s*(\\[[^\\]]*\\])?:\\s*`, 'gm');
     const matches: { index: number; end: number; speaker: string; tag?: string }[] = [];
     let m;
     while ((m = speakerRe.exec(content)) !== null) {
@@ -27,7 +33,7 @@ export function DebateExchangeRich({ content }: { content: string }) {
       parts.push({ speaker: matches[i].speaker, tag: matches[i].tag, text: content.slice(matches[i].end, textEnd).trim() });
     }
     return parts;
-  }, [content]);
+  }, [content, camps]);
 
   if (segments.length <= 1 && !segments[0]?.speaker) {
     return <pre style={{ fontSize: 'var(--text-2xs)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 300, overflow: 'auto', margin: '4px 0 8px', padding: '6px 8px', background: 'var(--bg-primary)', borderRadius: 4, border: '1px solid var(--border-color)' }}>{content}</pre>;
@@ -43,7 +49,7 @@ export function DebateExchangeRich({ content }: { content: string }) {
                 ? <SpeakerIdentity speaker={seg.speaker} variant="badge" />
                 : <span style={{
                     display: 'inline-block', padding: '2px 8px', borderRadius: 4, fontWeight: 700, fontSize: '0.72rem',
-                    color: '#fff', background: camps.color(seg.speaker.toLowerCase(), '#888'),
+                    color: '#fff', background: camps.seats.find(s => s.label === seg.speaker)?.color ?? '#888',
                   }}>{seg.speaker}</span>
               }
               {seg.tag && (

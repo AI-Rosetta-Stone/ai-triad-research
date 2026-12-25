@@ -175,12 +175,13 @@ function SpeakerCell({ node }: { node: ArgumentNetworkNode }) {
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
   const effectiveSpeaker = node.steelman_of ?? node.speaker;
   const label = chatRedesign ? resolveSpeaker(effectiveSpeaker, camps.ownSeats).label : camps.panelSpeakerLabel(effectiveSpeaker);
-  const desc: Record<string, string> = {
+  // The camp descriptions are the built-in topic's; another topic's camps show their name alone.
+  const campDesc: Record<string, string> = camps.ownSeats ? {} : {
     Accelerationist: 'Accelerationist — advocates rapid AI development',
     Safetyist: 'Safetyist — prioritizes AI safety and alignment',
     Skeptic: 'Skeptic — questions assumptions from all sides',
-    Moderator: 'Moderator — neutral facilitator',
   };
+  const desc: Record<string, string> = { ...campDesc, Moderator: 'Moderator — neutral facilitator' };
   return <span title={desc[label] ?? label}>{label}</span>;
 }
 
