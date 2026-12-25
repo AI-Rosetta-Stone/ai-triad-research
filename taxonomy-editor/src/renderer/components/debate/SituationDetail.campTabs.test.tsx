@@ -60,6 +60,18 @@ describe('SituationDetail camp tabs (t/3345)', () => {
   } as unknown as SituationNode;
   const tabs = () => [...document.querySelectorAll('.sit-detail-tab')].map(e => e.textContent);
 
+  it('a camp keyed like a fixed tab gets its own tab (camp:<key> ids)', () => {
+    const { compat: _aiCompat, ...form } = toPublicTopic(BUILTIN_AI_CONTEXT) as ReturnType<typeof toPublicTopic> & { compat?: unknown };
+    const camps = form.camps.slice(0, 2).map((c, i) => ({ ...c, key: i === 0 ? 'sources' : 'regulators', nodePrefix: i === 0 ? 'src-' : 'reg-', prefix: i === 0 ? 'src' : 'reg', label: i === 0 ? 'Water Sources' : 'Regulators' }));
+    const odd = { ...base, interpretations: { sources: 'River reading' } } as unknown as SituationNode;
+    render(<SituationDetail node={odd} readOnly />, createPageTopicContext('water', { ...form, camps }));
+    fireEvent.click(screen.getByText('Water Sources'));
+    expect(screen.getByText('River reading')).toBeInTheDocument();
+    expect(document.querySelectorAll('.sit-detail-tab-active')).toHaveLength(1);
+    fireEvent.click(screen.getByText('Sources'));
+    expect(screen.queryByText('River reading')).toBeNull();
+  });
+
   it('the AI topic keeps its three camp tabs and heading', () => {
     render(<SituationDetail node={withSv(undefined)} readOnly />);
     expect(tabs()).toEqual(['Overview', 'Attributes', 'Accelerationist', 'Safetyist', 'Skeptic', 'Debate', 'Sources', 'Research']);
