@@ -1,0 +1,231 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3432: the /api/chat call. What is sent, which context window is asked for, how the streamed reply and its
+// failures are read, and when a silent server is given up on (t/3439).
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { ActionableError } from '../../debate/errors.js';
+import { clearDynamicModels, registerDynamicModels } from '../registry.js';
+import type { FetchFn, GenerateOptions } from '../types.js';
+import { generateViaOllama, resetOllamaThinkingMemo } from './ollama.js';
+import { OLLAMA_SILENCE_MS } from './ollamaChat.js';
+
+const BASE = 'http://box:11434';
+
+interface Reply { status?: number; lines?: unknown[]; text?: string }
+const done = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({ model: 'm', done: true, done_reason: 'stop', prompt_eval_count: 5, eval_count: 2, ...extra });
+const answer: Reply = { lines: [{ message: { content: 'o' } }, { message: { content: 'k' } }, done()] };
+const refusal = (status: number, error: string): Reply => ({ status, text: JSON.stringify({ error }) });
+
+interface Body { model: string; stream: boolean; truncate: boolean; shift: boolean; think?: unknown; format?: unknown; options: { num_ctx: number; num_predict: number; temperature: number } }
+let sent: Body[] = [];
+let urls: string[] = [];
+
+function server(replies: Reply[], loaded: { name: string; context_length: number }[] = []): FetchFn {
+  return (async (url: string, init?: { body?: string }) => {
+    if (url.endsWith('/api/ps')) return new Response(JSON.stringify({ models: loaded }));
+    urls.push(url);
+    sent.push(JSON.parse(init!.body!) as Body);
+    const r = replies[Math.min(sent.length, replies.length) - 1];
+    return new Response(r.text ?? r.lines!.map((l) => JSON.stringify(l)).join('\n') + '\n', { status: r.status ?? 200 });
+  }) as unknown as FetchFn;
+}
+
+const call = (fetchFn: FetchFn, opts: GenerateOptions = {}, prompt = 'q', model = 'm') =>
+  generateViaOllama(fetchFn, prompt, model, '', { baseUrl: BASE, timeoutMs: 1000, ...opts });
+const failure = (p: Promise<unknown>): Promise<ActionableError> => p.then(() => { throw new Error('expected a failure'); }, (e: ActionableError) => e);
+/** A prompt of `tokens` estimated tokens (3.5 characters each). */
+const promptOf = (tokens: number): string => 'x'.repeat(Math.floor(tokens * 3.5));
+const reasoner = (num_ctx?: number): void => { registerDynamicModels('ollama', [{ name: 'm', thinking: true, ...(num_ctx ? { num_ctx } : {}) }], { baseUrl: BASE }); };
+
+beforeEach(() => { sent = []; urls = []; resetOllamaThinkingMemo(); clearDynamicModels(); });
+
+describe('what is sent', () => {
+  it('asks /api/chat to stream, and never to cut the prompt or the context silently', async () => {
+    const result = await call(server([answer]), { temperature: 0.2 });
+    expect(urls).toEqual([`${BASE}/api/chat`]);
+    expect(sent[0]).toMatchObject({ model: 'm', stream: true, truncate: false, shift: false, think: 'low', options: { num_ctx: 32_768, num_predict: 8192, temperature: 0.2 } });
+    expect(sent[0]).not.toHaveProperty('format');
+    expect(result).toMatchObject({ text: 'ok', stopReason: 'stop', usage: { promptTokens: 5, completionTokens: 2, totalTokens: 7 }, providerReportedModel: 'm' });
+    expect(result.diagnostics).toMatchObject({ httpStatus: 200 });
+  });
+
+  it('sends a schema or JSON mode as `format`, with thinking off', async () => {
+    const schema = { type: 'object', properties: { a: { type: 'string' } } };
+    await call(server([answer]), { responseSchema: schema, jsonMode: true });
+    await call(server([answer]), { jsonMode: true });
+    expect(sent.map((b) => [b.format, b.think])).toEqual([[schema, false], ['json', false]]);
+  });
+
+  it('drops the thinking setting for a model that refuses it, and remembers', async () => {
+    const fetchFn = server([refusal(400, '"m" does not support thinking'), answer]);
+    expect((await call(fetchFn)).text).toBe('ok');
+    await call(fetchFn);
+    expect(sent.map((b) => b.think)).toEqual(['low', undefined, undefined]);
+  });
+});
+
+describe('the context window', () => {
+  const windowFor = async (tokens: number, loaded?: { name: string; context_length: number }[]): Promise<number> => {
+    sent = [];
+    await call(server([answer], loaded), {}, promptOf(tokens));
+    return sent[0].options.num_ctx;
+  };
+
+  it('is 32768 while the prompt and the answer room fit, then 65536, and does not shrink again', async () => {
+    expect(await windowFor(24_000)).toBe(32_768);
+    expect(await windowFor(25_000)).toBe(65_536);
+    expect(await windowFor(10)).toBe(65_536);
+  });
+
+  it('keeps more room for a model that reasons', async () => {
+    reasoner();
+    expect(await windowFor(17_000)).toBe(65_536);
+  });
+
+  it("stops at the model's maximum, and refuses a prompt that can't fit before sending", async () => {
+    reasoner(8192);
+    expect(await windowFor(100)).toBe(8192);
+    sent = [];
+    const error = await failure(call(server([answer]), {}, promptOf(8000)));
+    expect(error.problem).toContain('too long for the context window');
+    expect(sent).toHaveLength(0);
+  });
+
+  it('refuses a prompt over 65536 tokens', async () => {
+    await expect(call(server([answer]), {}, promptOf(66_000))).rejects.toThrow(/too long for the context window/);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('uses the window the model is already loaded with when that is larger', async () => {
+    expect(await windowFor(10, [{ name: 'other', context_length: 200_000 }])).toBe(32_768);
+    expect(await windowFor(10, [{ name: 'm', context_length: 131_072 }])).toBe(131_072);
+  });
+
+  const noMemory = refusal(500, 'model requires more system memory (20.1 GiB) than is available (8.0 GiB)');
+
+  it('tries the smaller window once when the server lacks memory and the prompt fits it', async () => {
+    const result = await call(server([noMemory, answer]), {}, promptOf(26_000));
+    expect(result.text).toBe('ok');
+    expect(sent.map((b) => b.options.num_ctx)).toEqual([65_536, 32_768]);
+  });
+
+  it('names the window it tried when there is no smaller one to use', async () => {
+    const error = await failure(call(server([noMemory]), {}, promptOf(40_000)));
+    expect(error.problem).toContain('does not have the memory');
+    expect(error.problem).toContain('65536');
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe('the reply', () => {
+  it('reads lines split across network chunks', async () => {
+    const bytes = new TextEncoder().encode(answer.lines!.map((l) => JSON.stringify(l)).join('\n'));
+    const fetchFn = (async (url: string) => url.endsWith('/api/ps') ? new Response('{}') : new Response(new ReadableStream({
+      start(c) { for (let i = 0; i < bytes.length; i += 7) c.enqueue(bytes.slice(i, i + 7)); c.close(); },
+    }))) as unknown as FetchFn;
+    expect((await call(fetchFn)).text).toBe('ok');
+  });
+
+  it('is an error when it ends before `done`, never a partial answer', async () => {
+    await expect(call(server([{ lines: [{ message: { content: 'half' } }] }]))).rejects.toThrow(/ended before the model finished/);
+  });
+
+  it('is an error when the server reports one mid-stream', async () => {
+    await expect(call(server([{ lines: [{ message: { content: 'half' } }, { error: 'llama runner process has terminated' }] }]))).rejects.toThrow(/runner process has terminated/);
+  });
+
+  it('returns a cut-off answer that has text; one that is all reasoning is an error', async () => {
+    const cut = done({ done_reason: 'length' });
+    expect(await call(server([{ lines: [{ message: { content: 'half' } }, cut] }]))).toMatchObject({ text: 'half', stopReason: 'max_tokens' });
+    await expect(call(server([{ lines: [{ message: { thinking: 'hmm' } }, cut] }]))).rejects.toThrow(/exhausted its token budget on reasoning/);
+  });
+
+  it('says a too-long prompt is too long, with no talk of whether Ollama is running', async () => {
+    const error = await failure(call(server([refusal(400, 'request (5635 tokens) exceeds the available context size (2048 tokens), try increasing it')])));
+    expect(error.problem).toContain('too long for the context window');
+    expect(error.nextSteps.join(' ')).not.toContain('running');
+  });
+});
+
+describe('a server without /api/chat', () => {
+  const v1: Reply = { text: JSON.stringify({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }) };
+
+  it('gets the /v1 call, then and afterwards', async () => {
+    const fetchFn = server([{ status: 404, text: '404 page not found' }, v1]);
+    expect((await call(fetchFn)).text).toBe('ok');
+    await call(fetchFn);
+    expect(urls.map((u) => u.slice(BASE.length))).toEqual(['/api/chat', '/v1/chat/completions', '/v1/chat/completions']);
+  });
+
+  it('is not what a missing model means', async () => {
+    await expect(call(server([refusal(404, "model 'm' not found")]))).rejects.toThrow(/not found/);
+    expect(urls).toHaveLength(1);
+  });
+});
+
+describe('time limits (t/3439)', () => {
+  let push: (line: unknown) => void;
+  let finish: () => void;
+  let cancelled = false;
+  /** Sends only what the test pushes, and ignores the abort signal, so the provider must stop on its own. */
+  const slow = (async (url: string) => url.endsWith('/api/ps') ? new Response('{}') : new Response(new ReadableStream({
+    start(c) {
+      push = (line) => c.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
+      finish = () => c.close();
+    },
+    cancel() { cancelled = true; },
+  }))) as unknown as FetchFn;
+
+  const settled = (p: Promise<unknown>): { value?: unknown; error?: Error } => {
+    const out: { value?: unknown; error?: Error } = {};
+    p.then((v) => { out.value = v; }, (e: Error) => { out.error = e; });
+    return out;
+  };
+
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); cancelled = false; });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('lets a model that keeps writing run far past any fixed total', async () => {
+    const out = settled(call(slow, { timeoutMs: 900_000 }));
+    await vi.advanceTimersByTimeAsync(800_000);
+    for (let i = 0; i < 20; i++) {
+      push({ message: { thinking: 'still' } });
+      await vi.advanceTimersByTimeAsync(OLLAMA_SILENCE_MS - 1000);
+    }
+    push(done({ message: { content: 'ok' } }));
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(out.error).toBeUndefined();
+    expect(out.value).toMatchObject({ text: 'ok' });
+  });
+
+  it('gives up after silence once the answer has started', async () => {
+    const out = settled(call(slow, { timeoutMs: 900_000 }));
+    await vi.advanceTimersByTimeAsync(0);
+    push({ message: { content: 'o' } });
+    await vi.advanceTimersByTimeAsync(OLLAMA_SILENCE_MS + 1);
+    expect(out.error).toMatchObject({ name: 'TimeoutError', message: 'Ollama sent nothing for 180 s' });
+    expect(cancelled).toBe(true);
+  });
+
+  it('waits the whole timeout for the first chunk', async () => {
+    const out = settled(call(slow, { timeoutMs: 900_000 }));
+    await vi.advanceTimersByTimeAsync(899_000);
+    expect(out.error).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(out.error).toMatchObject({ name: 'TimeoutError' });
+  });
+
+  it("stops at once on the caller's Stop", async () => {
+    const stop = new AbortController();
+    const out = settled(call(slow, { signal: stop.signal }));
+    await vi.advanceTimersByTimeAsync(0);
+    push({ message: { content: 'o' } });
+    stop.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(out.error).toMatchObject({ name: 'AbortError' });
+    expect(cancelled).toBe(true);
+  });
+});
