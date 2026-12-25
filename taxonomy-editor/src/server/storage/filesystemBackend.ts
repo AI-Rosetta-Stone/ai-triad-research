@@ -296,7 +296,7 @@ export class FilesystemBackend implements StorageBackend {
     try {
       await fs.mkdir(path.dirname(filePath), { recursive: true });
       step = 'temp-file write';
-      await fs.writeFile(tmpPath, content, 'utf-8');
+      await fs.writeFile(tmpPath, content, { encoding: 'utf-8', flag: 'wx' });
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'filesystem-backend', level: 'error',
@@ -319,10 +319,10 @@ export class FilesystemBackend implements StorageBackend {
   private async removePartial(target: string, what: string): Promise<void> {
     await fs.unlink(target).catch((err) => {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
-      log.storage.warn({ target, err: String(err) }, `writeFileIfAbsent: could not remove a partial ${what}; a later create may report 'exists' for it (t/268)`);
+      log.storage.warn({ target, err: String(err) }, `could not remove a partial ${what}; a leftover file at the target makes a later create report 'exists' (t/268)`);
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'filesystem-backend', level: 'warn',
-        message: `writeFileIfAbsent: could not remove a partial ${what}: ${target}`,
+        message: `could not remove a partial ${what}: ${target}`,
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
     });
@@ -361,11 +361,27 @@ export class FilesystemBackend implements StorageBackend {
     }
   }
 
+  /** t/3318: write beside the target, then rename over it. `confine` never sees the temporary name, so it is random and
+   *  opened exclusively: a link a topic folder planted under a predictable name would otherwise be written through. */
+  private async replaceViaTemp(filePath: string, content: string | Buffer): Promise<void> {
+    const tmpPath = `${filePath}.${randomUUID()}.tmp`;
+    try {
+      await fs.writeFile(tmpPath, content, { flag: 'wx' });
+      await this.renameWithRetry(tmpPath, filePath);
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'filesystem-backend', level: 'error', message: `save failed: ${filePath}`,
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      // A random name is never reused, so a failed save must not leave it behind.
+      await this.removePartial(tmpPath, 'temp file');
+      throw err;
+    }
+  }
+
   private async writeUnchecked(filePath: string, content: string): Promise<{ version: string }> {
     await fs.mkdir(path.dirname(filePath), { recursive: true });
-    const tmpPath = filePath + '.tmp';
-    await fs.writeFile(tmpPath, content, 'utf-8');
-    await this.renameWithRetry(tmpPath, filePath);
+    await this.replaceViaTemp(filePath, content);
     return { version: gitBlobSha(content) };
   }
 
@@ -426,9 +442,7 @@ export class FilesystemBackend implements StorageBackend {
   async writeBinaryFile(filePath: string, content: Buffer): Promise<void> {
     filePath = await this.confine(filePath);
     await fs.mkdir(path.dirname(filePath), { recursive: true });
-    const tmpPath = filePath + '.tmp';
-    await fs.writeFile(tmpPath, content);
-    await this.renameWithRetry(tmpPath, filePath);
+    await this.replaceViaTemp(filePath, content);
   }
 
   /** t/4201 (p/775#31): version is the content's git blob SHA (gitBlobSha), the

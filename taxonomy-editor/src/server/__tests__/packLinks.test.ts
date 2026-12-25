@@ -72,6 +72,39 @@ describe('FilesystemBackend: .git is refused (t/3188)', () => {
   });
 });
 
+describe('FilesystemBackend saves: a link planted under a temporary name is not written through (t/3318)', () => {
+  const victim = (): string => path.join(outside, 'private.json');
+  const saves: Array<[string, () => Promise<unknown>]> = [
+    ['writeFile', () => backend.writeFile('data/ok.json', 'new')],
+    ['writeBinaryFile', () => backend.writeBinaryFile('data/ok.json', Buffer.from('new'))],
+  ];
+  const expectSaved = async (): Promise<void> => {
+    expect(await fs.readFile(victim(), 'utf-8')).toBe('private');
+    expect(await fs.readFile(path.join(root, 'data', 'ok.json'), 'utf-8')).toBe('new');
+  };
+
+  // A hard link needs no privilege on any platform.
+  it.each(saves)('%s leaves the target of a hard link at <file>.tmp unchanged', async (_name, save) => {
+    await fs.link(victim(), path.join(root, 'data', 'ok.json.tmp'));
+    await save();
+    await expectSaved();
+  });
+
+  // File symlinks need developer mode on Windows; CI (Linux) runs this.
+  it.skipIf(process.platform === 'win32').each(saves)('%s leaves the target of a symbolic link at <file>.tmp unchanged', async (_name, save) => {
+    await fs.symlink(victim(), path.join(root, 'data', 'ok.json.tmp'));
+    await save();
+    await expectSaved();
+  });
+
+  it('leaves no temporary file behind, after a save or a failed one', async () => {
+    await backend.writeFile('data/ok.json', 'new');
+    await fs.mkdir(path.join(root, 'data', 'dir.json'));
+    await expect(backend.writeFile('data/dir.json', 'x')).rejects.toThrow();
+    expect((await fs.readdir(path.join(root, 'data'))).sort()).toEqual(['dir.json', 'ok.json']);
+  }, 15_000);
+});
+
 describe('readDataFile large files: the real path is checked (t/3188)', () => {
   it.each([['escape/private.json', 'pack_path_escapes'], ['hidden/config', 'pack_path_forbidden'], ['.git/config', 'pack_path_forbidden']])('refuses %s', async (p, code) => {
     expect(await codeOf(readDataFile(p, { largeFile: true }))).toBe(code);
