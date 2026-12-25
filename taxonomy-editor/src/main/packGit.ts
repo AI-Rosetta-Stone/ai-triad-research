@@ -48,7 +48,7 @@ function findGit(env: NodeJS.ProcessEnv): string {
     .filter((dir) => path.isAbsolute(dir))
     .map((dir) => path.join(dir, name))
     .find((file) => fs.existsSync(file));
-  if (found) return found;
+  if (found) return path.resolve(found); // a PATH entry with no drive letter would otherwise resolve against the topic's drive
   throw new ActionableError({ goal: 'Run git', problem: 'git was not found on this machine.', location: 'main/packGit.ts', nextSteps: ['Install git, then restart the app.'] });
 }
 
@@ -243,6 +243,12 @@ export function linkedPackFolder(folder: string): string | null {
   return TEMPLATE_FOLDERS.find((name) => isLink(path.join(pack, name))) ?? null;
 }
 
+/** The whole check for opening a folder: no linked template folder AND the git policy. `checkPackGit` alone does not refuse a linked folder. */
+export async function checkTopicFolder(folder: string, env: NodeJS.ProcessEnv = process.env): Promise<PackGitCheck> {
+  const linked = linkedPackFolder(folder);
+  return linked ? refuse('link', { path: linked }) : checkPackGit(folder, env);
+}
+
 /** A key or path from the topic is its author's text: no control or format characters reach the screen. */
 const shown = (text = ''): string => text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '');
 
@@ -261,8 +267,7 @@ function refusedError(pack: string, check: Refusal): ActionableError {
 /** Checks the folder, then runs one git command in it. Checked again on every call: a folder can change between two. */
 export async function runPackGit(folder: string, args: string[], env: NodeJS.ProcessEnv = process.env): Promise<GitRun> {
   const pack = path.resolve(folder);
-  const linked = linkedPackFolder(pack);
-  const check: PackGitCheck = linked ? refuse('link', { path: linked }) : await checkPackGit(pack, env);
+  const check = await checkTopicFolder(pack, env);
   if (check.verdict === 'refuse') throw refusedError(pack, check);
   return git([...packArguments(pack, check.overrides), ...args], pack, env);
 }
