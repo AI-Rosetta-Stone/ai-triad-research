@@ -429,6 +429,7 @@ One line per entry in `docs/LessonsLearned.md`. Do not open that file whole (abo
 | #437 | [Security] | Required Contexts Skipped on `merge_group` Count as Satisfied — Approval Guards Silently Non-Functional Since 2026-11-04 | lines 8913-8930 |
 | #438 | [Build] | After a GitHub Actions Outage, a Never-Created Required Job Needs a FULL `gh run rerun`, Not `--failed` — Close/Reopen Is the Last Resort | lines 8931-8951 |
 | #439 | [Data] | A Read Path That "Tidies" Unrecognised Files Deletes User Data — Scans and Index Rebuilds Must Never Write or Delete (t/2970) | lines 8952-8970 |
-| #440 | [PowerShell] | An Inline Mutation Restore Around `Invoke-Pester` Overwrites the Installed Pester Module (`$p` Is Clobbered) (t/3220) | lines 8971-8991 |
+| #440 | [PowerShell] | An Inline Mutation Restore Around `Invoke-Pester` Overwrites the Installed Pester Module (`$p` Is Clobbered) (t/3220) | lines 8971-8992 |
+| #441 | [Build] | A Named Import From a Node Module Reachable by the Renderer Fails Only Under the Vite Dev Server (t/3370) | lines 8993-9010 |
 
-424 entries indexed.
+425 entries indexed.

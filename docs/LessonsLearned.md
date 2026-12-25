@@ -8989,3 +8989,22 @@ Secondary failure: `git rev-parse --show-toplevel` inside a worktree returns the
 **Status:** Active — 3 instances. Module restored from a signed copy; all 19 installed files made read-only and a write-open verified refused (t/3220#10). Hook covering inline commands still open (t/3224).
 
 **Applies To:** All agents running Pester, especially mutation or fault-injection checks.
+
+## #441 [Build] A Named Import From a Node Module Reachable by the Renderer Fails Only Under the Vite Dev Server (t/3370)
+
+**Pattern:** Code in a shared library gains a named import from a Node module (`import { randomBytes } from 'node:crypto'`) and then becomes reachable from renderer screens. The Vite dev server replaces Node modules with a stub that throws when a named import is read, so the page fails while loading. The production build does not.
+
+**Instances:**
+- 2026-12-24 — #8659 (`cb4e825ec`, t/3283) made `lib/topic/packFiles.ts` reachable from the screens. On 2026-12-25 the desktop app run from the code showed "Taxonomy Editor failed to start" (t/3370). Fixed in #8735 (`e1317d716`): import the module, not the name.
+
+**Root Cause:** The dev server and the built app treat the same import differently, and every check ran on the built side: the build gate allows `crypto` as a name, the render smoke test passed, and no CI job starts the dev server. Review missed it. The import was old; a new import path to it made it break.
+
+**Prevention:**
+1. In any file the renderer can reach, import a Node module as a whole, never a name from it.
+2. Keep `nodeNamedImports.test.ts`, which walks the screens' import graph and fails on a named Node import.
+3. When a change makes a shared-library file newly reachable from the screens, treat its imports as new renderer code.
+4. A passing build or packed-app check says nothing about `npm run dev`. For renderer import changes, load the page on the dev server.
+
+**Status:** Fixed and covered by test. Residual: no CI job starts the dev server, so other dev-only faults can still get through (t/3370#3; no ticket unless it recurs).
+
+**Applies To:** All agents editing shared libraries or renderer imports, and reviewers of those changes.
