@@ -246,7 +246,7 @@ async function sweep({ prs = [], args = ['--send-pings', '--chase-stalled'], led
   const logs = [];
   const calls = [];
   const code = await run(o, {
-    now: clock ?? (() => now), runBudgetMin: budgetMin, fsx, out: (l) => logs.push(l), budget, monitors, monitorRun,
+    now: clock ?? (() => now), runBudgetMin: budgetMin, fsx, out: (l) => logs.push(l), budget, monitors, monitorRun, lateRequests: () => ({ found: [], failed: [] }),
     ghApp: Object.assign(() => '[]', { usesApp: true }), ghUser: () => '[]', ghRead: gh ?? fakeGh(prs, calls),
     writer: { write: () => assert.fail('the stalled list must not write to GitHub') },
     appRun: async (app, cmd, a) => {

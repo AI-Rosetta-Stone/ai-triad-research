@@ -114,7 +114,8 @@ export function predicateComments(comments, allowlist = COMMENT_AUTHOR_ALLOWLIST
     .map((c) => ({ body: c.body, createdAt: c.created_at, updatedAt: c.updated_at, login: c.user?.login }));
 }
 
-function outstandingRequests(pr, reviewerLogin) {
+/** PURE. Each role's outstanding change request. Also read by dequeue-on-changes-request.mjs (t/3285), so the two cannot disagree. */
+export function outstandingRequests(pr, reviewerLogin) {
   const slots = latestRoleVerdicts({
     reviews: predicateReviews(pr.reviews, reviewerLogin),
     comments: predicateComments(pr.comments),

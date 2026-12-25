@@ -69,3 +69,24 @@ test('red arm: without role-review-verdicts.mjs the merge-approval list is repor
   const missing = [...closure(['operations/devops/merge-approval-run.mjs'])].filter((f) => !listed.has(f));
   assert.deepEqual(missing, ['operations/devops/role-review-verdicts.mjs']);
 });
+
+// t/3285 (#8689): the rerun job of enqueue-sweep.yml listed two modules; one gained an import it did not list. This holds EVERY list to it,
+// so a new import cannot break a job no other test names.
+test('every workflow sparse-checkout list holds the import closure of the modules it names', () => {
+  const dir = path.join(ROOT, '.github', 'workflows');
+  const broken = [];
+  let blocks = 0;
+  for (const name of fs.readdirSync(dir).filter((f) => /\.ya?ml$/.test(f))) {
+    for (const m of wf(name).replaceAll('\r', '').matchAll(/sparse-checkout: \|\n((?:[ \t]+\S[^\n]*\n)+)/g)) {
+      const listed = m[1].split('\n').map((l) => l.trim()).filter(Boolean);
+      const modules = listed.filter((f) => f.endsWith('.mjs') && FILES.has(f));
+      if (!modules.length) continue;
+      blocks += 1;
+      const covered = (f) => listed.some((e) => e === f || f.startsWith(`${e.replace(/\/$/, '')}/`));
+      const missing = [...closure(modules)].filter((f) => !covered(f));
+      if (missing.length) broken.push(`${name}: ${missing.join(', ')}`);
+    }
+  }
+  assert.ok(blocks >= 3, `only ${blocks} sparse-checkout lists with modules were found`);
+  assert.deepEqual(broken, []);
+});

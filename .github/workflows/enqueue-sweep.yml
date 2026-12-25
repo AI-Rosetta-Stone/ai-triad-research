@@ -176,10 +176,21 @@ jobs:
           client-id: ${{ vars.DEPENDABOT_MERGE_APP_CLIENT_ID }}
           private-key: ${{ secrets.DEPENDABOT_MERGE_APP_PRIVATE_KEY }}
 
+      # t/3285: the backstop for dequeue-on-changes-request.yml, in case its event is lost. First, so nothing below runs ahead of it.
+      # Every step below that can enqueue needs this one to have read the PR list with a token that was accepted (a dry run
+      # skips it and writes nothing). One PR it cannot handle turns the job red without stopping the others (TL t/3285#15).
+      - name: Dequeue PRs with an outstanding change request
+        id: dequeue
+        if: steps.cfg.outputs.configured == 'true' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: node operations/devops/dequeue-on-changes-request.mjs "${{ github.repository }}" --all
+
       - name: Enqueue green, armed Dependabot PRs
         id: dependabot
-        if: steps.cfg.outputs.configured == 'true'
+        if: always() && steps.cfg.outputs.configured == 'true' && steps.app.outcome == 'success' && (inputs.dry_run || steps.dequeue.outputs.swept == 'true')
         env:
+          DEQUEUE_SKIP_PRS: ${{ steps.dequeue.outputs.skip }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: node operations/devops/dependabot-enqueue-sweep.mjs "${{ github.repository }}" $DRY_RUN
@@ -206,8 +217,9 @@ jobs:
       # The flip is its own T2 commit, and must change t1-enqueue-sweep.test.mjs's
       # "SHIPS REPORT-ONLY" test in the same commit.
       - name: T1 sweep (enqueues only when T1_ENQUEUE is 'on')
-        if: always() && steps.cfg.outputs.configured == 'true' && steps.app.outcome == 'success'
+        if: always() && steps.cfg.outputs.configured == 'true' && steps.app.outcome == 'success' && (inputs.dry_run || steps.dequeue.outputs.swept == 'true')
         env:
+          DEQUEUE_SKIP_PRS: ${{ steps.dequeue.outputs.skip }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
           T1_ENQUEUE: 'on'
@@ -218,8 +230,9 @@ jobs:
 
       # Runs even if an earlier step failed: one stuck PR must not hold back T0 PRs.
       - name: Enqueue green, idle T0 PRs
-        if: always() && steps.cfg.outputs.configured == 'true' && steps.app.outcome == 'success'
+        if: always() && steps.cfg.outputs.configured == 'true' && steps.app.outcome == 'success' && (inputs.dry_run || steps.dequeue.outputs.swept == 'true')
         env:
+          DEQUEUE_SKIP_PRS: ${{ steps.dequeue.outputs.skip }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
           # Dry runs report once; real runs wait up to 16 min for PRs blocked only by the idle window.
           MODE: ${{ inputs.dry_run && '--dry-run' || '--wait-max-minutes=16' }}
@@ -231,8 +244,9 @@ jobs:
       # comment instead. On the App token: a GITHUB_TOKEN enqueue would not trigger merge_group CI.
       # Runs even if the earlier sweeps failed.
       - name: Re-arm PRs ejected by an infra failure (t/387)
-        if: always() && steps.cfg.outputs.configured == 'true' && steps.app.outcome == 'success'
+        if: always() && steps.cfg.outputs.configured == 'true' && steps.app.outcome == 'success' && (inputs.dry_run || steps.dequeue.outputs.swept == 'true')
         env:
+          DEQUEUE_SKIP_PRS: ${{ steps.dequeue.outputs.skip }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: node operations/devops/infra-rearm-sweep.mjs "${{ github.repository }}" $DRY_RUN
@@ -457,6 +471,7 @@ jobs:
           sparse-checkout: |
             operations/devops/rate-limited-rerun-sweep.mjs
             operations/devops/infra-rearm-sweep.mjs
+            operations/devops/live-pr-state.mjs
 
       - name: Re-run guards that crashed RATE-LIMITED (t/882)
         if: steps.gate.outputs.due == 'true'

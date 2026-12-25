@@ -118,6 +118,8 @@ export const WORKFLOW_RUN_SCRIPTS = [
   'operations/devops/gate-verdict.mjs',
   'operations/devops/get-merge-group-prs.sh',
   'operations/devops/guard-pr-read.sh',
+  'operations/devops/dequeue-on-changes-request.mjs', // t/3285: takes a PR out of the merge queue on a change request
+  'operations/devops/disarm-pr.mjs', // t/3285: its removal and read-back
   'operations/devops/merge-approval-run.mjs',
   'operations/devops/merge-approval-verdict.mjs',
   'operations/devops/packed-extract-gate.mjs', // t/660: run by ci.yml's packed-extract-check job (never-gating)
