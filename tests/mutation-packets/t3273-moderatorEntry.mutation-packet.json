@@ -1,0 +1,32 @@
+{
+  "id": "t3273-moderatorEntry",
+  "file": "lib/debate/debateEngine/phases/crossRespond.ts",
+  "function": "recordModeratorEntry",
+  "qname": "recordModeratorEntry",
+  "startLine": 500,
+  "endLine": 520,
+  "cc": 2,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/3273",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "runFixedCrossRespond",
+      "startLine": 68,
+      "cc": 20
+    },
+    {
+      "function": "runAdaptiveCrossRespond",
+      "startLine": 131,
+      "cc": 48
+    },
+    {
+      "function": "runCrossRespondRound",
+      "startLine": 551,
+      "cc": 202
+    }
+  ],
+  "testCommand": "cd lib/debate && node ../../taxonomy-editor/node_modules/vitest/vitest.mjs run debateEngine/phases/crossRespond.characterization",
+  "mutation": "all"
+}
