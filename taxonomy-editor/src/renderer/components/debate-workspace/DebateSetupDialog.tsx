@@ -9,6 +9,7 @@ import { useDebateStore } from '../../hooks/useDebateStore';
 import { notClosedChip } from './DebateHeader';
 import { NextRoundsSection } from './NextRoundsSection';
 import { humanizeUrl } from './DebateHeader';
+import { usePolicySourceName } from '../policy/usePolicySourceName';
 import { useDialog } from '../shared/useDialog'; // t/4909
 import './DebateSetupDialog.css';
 
@@ -189,6 +190,7 @@ function TopicSection({ topic }: { topic: ActiveDebateSession['topic'] }) {
 }
 
 function SourceRefRow({ sourceRef, srcIsUrl }: { sourceRef: string; srcIsUrl: boolean }) {
+  const sourceName = usePolicySourceName(sourceRef);
   return (
     <>
       {srcIsUrl ? (
@@ -200,7 +202,7 @@ function SourceRefRow({ sourceRef, srcIsUrl }: { sourceRef: string; srcIsUrl: bo
           {humanizeUrl(sourceRef)}
         </button>
       ) : (
-        <code style={{ fontSize: '0.85rem', wordBreak: 'break-all' }}>{sourceRef}</code>
+        <code style={{ fontSize: '0.85rem', wordBreak: 'break-all' }}>{sourceName}</code>
       )}
       {srcIsUrl && (
         <button
