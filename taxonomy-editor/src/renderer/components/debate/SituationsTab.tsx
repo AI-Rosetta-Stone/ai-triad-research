@@ -34,6 +34,7 @@ import { SituationListItem } from './SituationListItem';
 import { subscribeToSituationDebateStart } from './waitForSituationDebateStart';
 import { Term } from '../shared/Term';
 import { useEdgeWording } from '../shared/edgeWording';
+import { useTopic } from '../../topic/TopicProvider';
 import './SituationsTab.css';
 import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { CampBadge } from '../shared/CampBadge';
@@ -373,6 +374,7 @@ export function resolveSupersededFallback(
 }
 
 export function SituationsTab() {
+  const topic = useTopic();
   const taxonomyState = useTaxonomyStore();
   const {
     situations, selectedNodeId, setSelectedNodeId, createSituationNode,
@@ -559,20 +561,13 @@ export function SituationsTab() {
   // Hooks must precede the `if (!situations)` early return (rules-of-hooks, t/2299).
   // selectedNode was already `... || null`, so hoisting it does not change its type.
   const handleFallacyNodeSelect = useCallback((nodeId: string, pov: string) => {
-    // Map pov to tab and navigate
-    const tabMap: Record<string, string> = {
-      accelerationist: 'accelerationist',
-      safetyist: 'safetyist',
-      skeptic: 'skeptic',
-      situations: 'situations',
-    };
-    const tab = tabMap[pov];
-    if (tab) {
-      setActiveTab(tab as any);
+    // A camp of the open topic, or situations, has a tab of the same name
+    if (pov === 'situations' || topic.campKeys.includes(pov)) {
+      setActiveTab(pov as any);
       // Delay to let the tab render before selecting
       setTimeout(() => setSelectedNodeId(nodeId), 50);
     }
-  }, [setActiveTab, setSelectedNodeId]);
+  }, [setActiveTab, setSelectedNodeId, topic]);
 
   const createSituationDebate = useDebateStore(s => s.createSituationDebate);
   const handleDebate = useCallback(() => {

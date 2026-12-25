@@ -120,3 +120,24 @@ describe('selectRelevantTaxonomy — label deduplication', () => {
     expect(ids).toContain('saf-beliefs-001');
   });
 });
+
+describe('selectRelevantTaxonomy — per-camp minimum on another topic (t/3339)', () => {
+  // Only the first node scores above the threshold; the rest get in by a minimum or not at all.
+  const nodes = ['gro-beliefs-001', 'gro-beliefs-002', 'gro-beliefs-003', 'rel-beliefs-001', 'rel-beliefs-002', 'rel-beliefs-003']
+    .map((id, i) => makeNode(id, `Idea ${i}`));
+  const select = async (camps?: SelectRelevantTaxonomyInput['camps']) => (await selectRelevantTaxonomy(makeInput(nodes, {
+    camps,
+    params: { pov: 'growth', topic: 'test', recentTranscript: '', threshold: 0.9, minPerCategory: 1, maxTotal: 50 },
+  }))).povNodes.map(n => n.nodeId);
+
+  it('gives each of the topic\'s camps at least two ideas', async () => {
+    const camps = { camps: [{ key: 'growth', nodePrefix: 'gro-' }, { key: 'reliability', nodePrefix: 'rel-' }] } as unknown as SelectRelevantTaxonomyInput['camps'];
+    const ids = await select(camps);
+    expect(ids.filter(id => id.startsWith('gro-')).length).toBeGreaterThanOrEqual(2);
+    expect(ids.filter(id => id.startsWith('rel-')).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('adds nothing for them when no camps are passed', async () => {
+    expect(await select()).toEqual(['gro-beliefs-001']);
+  });
+});

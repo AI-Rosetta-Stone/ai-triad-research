@@ -10,7 +10,8 @@
 import { useState, useMemo } from 'react';
 import { EmptyState } from '../shared/EmptyState';
 import type { ArgumentNetworkNode, ArgumentNetworkEdge } from '../../types/debate';
-import { nodePovFromId } from '@lib/debate/nodeIdUtils';
+import { nodePovFromIdIn } from '@lib/debate/nodeIdUtils';
+import type { TopicContext } from '@lib/topic/browser';
 import { explainNodeStrength } from '../../utils/qbafExplain';
 import './ArgumentGraph.css';
 import { useCampColor } from '../shared/campOptions';
@@ -76,9 +77,9 @@ function inferBdi(node: ArgumentNetworkNode): string {
   return 'Intentions'; // default
 }
 
-function inferPov(node: ArgumentNetworkNode): string {
+function inferPov(node: ArgumentNetworkNode, topic: TopicContext): string {
   for (const ref of node.taxonomy_refs) {
-    const pov = nodePovFromId(ref);
+    const pov = nodePovFromIdIn(topic, ref);
     if (pov && pov !== 'situations') return pov;
   }
   return 'situations';
@@ -167,7 +168,7 @@ export function ArgumentGraph({ nodes, edges, selectedNodeId, onSelectNode, turn
         {filteredNodes.map(node => {
           const pos = positions.get(node.id);
           if (!pos) return null;
-          const pov = inferPov(node);
+          const pov = inferPov(node, topic);
           const bdi = inferBdi(node);
           const color = campColor(pov) ?? '#64748b';
           const strength = node.computed_strength ?? node.base_strength ?? 0.5;
@@ -238,7 +239,8 @@ interface NodeDetailPanelProps {
 
 export function GraphNodeDetailPanel({ node, edges, allNodes, onClose }: NodeDetailPanelProps) {
   const campColor = useCampColor();
-  const pov = inferPov(node);
+  const topic = useTopic();
+  const pov = inferPov(node, topic);
   const bdi = inferBdi(node);
   const color = campColor(pov) ?? '#64748b';
 

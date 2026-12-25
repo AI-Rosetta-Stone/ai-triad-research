@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { POV_META, type PovMetaKey } from '@lib/electron-shared/povMeta';
+import { usePovMeta } from '../edge-browser/usePovMeta';
 import { useState, useEffect } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
@@ -9,10 +9,6 @@ import type { GraphAttributes, ConflictFile, PovNode, SituationNode } from '../.
 import type { PolicyRegistryEntry, PolicyReferencingNode } from '../../hooks/useTaxonomyStore/slices/taxonomyDataSlice';
 import { resolveDescription, DescriptionToggle } from './DescriptionToggle';
 import './LinkedNodePreview.css';
-
-const POV_LABELS: Record<string, string> = Object.fromEntries(
-  Object.entries(POV_META).map(([k, v]) => [k, v.label]),
-);
 
 const CONFLICT_STATUS_LABELS: Record<string, string> = {
   open: 'Open',
@@ -121,6 +117,7 @@ function renderNodePreview(
 export function LinkedNodePreview({ nodeId }: { nodeId: string }) {
   const lookupPinnedData = useTaxonomyStore(s => s.lookupPinnedData);
   const [descMode, setDescMode] = useState<'plain' | 'formal'>('plain');
+  const povMeta = usePovMeta();
 
   useEffect(() => {
     const data = lookupPinnedData(nodeId);
@@ -147,7 +144,7 @@ export function LinkedNodePreview({ nodeId }: { nodeId: string }) {
   }
 
   const node = data.node;
-  const povLabel = data.type === 'pov' ? POV_LABELS[data.pov] ?? data.pov : 'Situation';
+  const povLabel = data.type === 'pov' ? povMeta.get(data.pov)?.label ?? data.pov : 'Situation';
   const category = data.type === 'pov' ? data.node.category : null;
 
   return renderNodePreview(node, nodeId, povLabel, category, descMode, setDescMode);

@@ -78,9 +78,9 @@ describe('the brief injection takes the target label from the topic (TL review o
 });
 
 describe('the cross-respond phase passes its topic to the brief injection (source pin, Quality and TL review of #8298)', () => {
-  it('crossRespond.ts calls buildInterventionBriefInjection with engine.topic', async () => {
+  it('crossRespondInput.ts calls buildInterventionBriefInjection with engine.topic', async () => {
     const fs = await import('node:fs');
-    const src = fs.readFileSync(path.resolve(here, 'debateEngine/phases/crossRespond.ts'), 'utf8');
+    const src = fs.readFileSync(path.resolve(here, 'debateEngine/phases/crossRespondInput.ts'), 'utf8');
     expect(src).toMatch(/buildInterventionBriefInjection\(activeIntervention, undefined, seatLabelFor\(engine\.topic, activeIntervention\.target_debater\)\)/);
   });
 });

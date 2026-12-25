@@ -5,7 +5,9 @@
 // not a per-POV `.nodes.find`, which only sees selectable nodes post-t/4355-PR1.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '@lib/topic/browser';
+import { renderWithTopic } from '../../topic/testing';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 vi.mock('../taxonomy/NodeDetail', () => ({
@@ -42,7 +44,7 @@ describe('SearchPreview — by-id lookup resolves superseded nodes (t/4364)', ()
       },
     }));
 
-    render(<SearchPreview searchPreviewId="acc-beliefs-002" />);
+    renderWithTopic(<SearchPreview searchPreviewId="acc-beliefs-002" />, BUILTIN_AI_CONTEXT);
 
     expect(screen.getByTestId('node-detail')).toHaveTextContent('Old belief');
     expect(screen.queryByText('Node not found')).not.toBeInTheDocument();
@@ -51,8 +53,24 @@ describe('SearchPreview — by-id lookup resolves superseded nodes (t/4364)', ()
   it('shows the empty state for an id that truly does not exist', () => {
     mockStore.mockReturnValue(makeStore({ accelerationist: { nodes: [] } }));
 
-    render(<SearchPreview searchPreviewId="acc-beliefs-999" />);
+    renderWithTopic(<SearchPreview searchPreviewId="acc-beliefs-999" />, BUILTIN_AI_CONTEXT);
 
     expect(screen.getByText('Node not found')).toBeInTheDocument();
+  });
+});
+
+describe('SearchPreview under a topic with other camps (t/3354)', () => {
+  it("shows a node of the topic's own camp", () => {
+    const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
+    manifest.topic = { ...manifest.topic, id: 'orchard-trade' };
+    manifest.camps = manifest.camps.map((c, i) => ({ ...c, key: ['grower', 'broker', 'critic'][i], prefix: ['grw', 'brk', 'crt'][i] })) as TopicManifest['camps'];
+    mockStore.mockReturnValue(makeStore({
+      campKeys: ['grower', 'broker', 'critic'],
+      broker: { nodes: [{ id: 'brk-beliefs-001', label: 'Broker belief', description: 'd', category: 'Beliefs' }] },
+    }));
+
+    renderWithTopic(<SearchPreview searchPreviewId="brk-beliefs-001" />, createTopicContext(manifest, { packRoot: '<test>' }));
+
+    expect(screen.getByTestId('node-detail')).toHaveTextContent('Broker belief');
   });
 });
