@@ -5,7 +5,7 @@
 // everything the round builds from them, hands on, saves and logs is recorded. A snapshot that changes during that refactor is a behaviour change.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const h = vi.hoisted(() => ({ log: [] as unknown[][], mod: {} as any, turn: {} as any, turnArgs: null as any, modArgs: null as any, overgen: null as any, lookahead: null as any, frames: null as any, card: null as any, hints: null as any, cold: [] as unknown[], verdicts: [] as any[], diverse: false }));
+const h = vi.hoisted(() => ({ log: [] as unknown[][], mod: {} as any, turn: {} as any, turnArgs: null as any, modArgs: null as any, overgen: null as any, lookahead: null as any, frames: null as any, card: null as any, hints: null as any, cite: null as any, cold: [] as unknown[], verdicts: [] as any[], diverse: false }));
 
 vi.mock('../../orchestration.js', () => ({
   runModeratorSelection: vi.fn(async (input: unknown, callbacks: unknown) => { h.modArgs = { input, callbacks }; h.log.push(['runModeratorSelection']); return h.mod; }),
@@ -17,7 +17,7 @@ vi.mock('../../turnPipeline.js', () => ({
 }));
 vi.mock('../taxonomyContext.js', () => ({
   enrichTaxonomyRefs: vi.fn((_e: unknown, refs: unknown) => { h.log.push(['enrichTaxonomyRefs', refs]); }),
-  getRelevantTaxonomyContext: vi.fn(async (_e: unknown, pov: string, prior: string[]) => { h.log.push(['getRelevantTaxonomyContext', pov, prior]); return '<taxonomy>'; }),
+  getRelevantTaxonomyContext: vi.fn(async (_e: unknown, pov: string, prior: string[], capture: object) => { Object.assign(capture, h.cite); h.log.push(['getRelevantTaxonomyContext', pov, prior]); return '<taxonomy>'; }),
   formatDebaterEdgeContext: vi.fn(() => ({ text: '<debater edges>', edges_used: [{ source: 'a', target: 'b', type: 'supports', confidence: 1 }] })),
   formatModeratorEdgeContext: vi.fn(() => ({ text: '<moderator edges>', edges_used: ['m'], other: 'dropped' })),
   routeTurnValidatorHints: vi.fn((_e: unknown, _v: unknown, id: string) => { h.log.push(['routeTurnValidatorHints', id]); }),
@@ -126,7 +126,7 @@ const records = () => calls('record').map(([r]) => r as any).filter((r) => r.com
 const diagnosticOf = (id: string) => Object.assign({}, ...calls('recordDiagnostic').filter(([i]) => i === id).map(([, d]) => d as object));
 
 beforeEach(() => {
-  h.log.length = 0; h.cold.length = 0; h.mod = moderator(); h.turn = turn(); h.turnArgs = h.modArgs = h.hints = null; h.verdicts = []; h.diverse = false;
+  h.log.length = 0; h.cold.length = 0; h.mod = moderator(); h.turn = turn(); h.turnArgs = h.modArgs = h.hints = h.cite = null; h.verdicts = []; h.diverse = false;
   h.overgen = () => { throw new Error('not scripted'); }; h.lookahead = () => ({ pass: true, score: 1 }); h.frames = (t: string[]) => t.map(() => [1, 0]);
   vi.spyOn(Date, 'now').mockReturnValue(1_000); vi.spyOn(Math, 'random').mockReturnValue(0.4); vi.spyOn(console, 'log').mockImplementation(() => {});
 });
@@ -135,6 +135,14 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe('a plain round', () => {
   it('does its steps in this order', async () => { await run(makeEngine({ newClaims: [claim('AN-3', 'safetyist', 0.5)] })); expect(names()).toMatchSnapshot(); });
   it('hands the moderator this input', async () => { await run(makeEngine()); const { poverInfo, ...input } = h.modArgs.input; expect(poverInfo).toEqual(seatInfoFor(BUILTIN_AI_CONTEXT)); expect(input).toMatchSnapshot(); });
+  it('tells the moderator, and its entry, when there is no argument network', async () => {
+    const e = makeEngine({ session: { argument_network: undefined } }); await run(e).catch(() => {}); expect(h.modArgs.input).toMatchObject({ argumentNetwork: undefined, claimTexts: undefined }); expect(trace(e).argument_network_snapshot).toBeNull();
+  });
+  it('lists as unaddressed only scored claims that nothing points at', async () => {
+    const nodes = [claim('AN-1', 'skeptic', 0.9), claim('AN-2', 'skeptic', 0.2), claim('AN-3', 'skeptic', 0.8, { computed_strength: undefined })];
+    const e = await run(makeEngine({ session: { argument_network: { nodes, edges: [{ id: 'e', source: 'AN-2', target: 'AN-1', type: 'attacks' }] } } }));
+    expect(trace(e).argument_network_snapshot).toMatchObject({ total_claims: 3, unaddressed_claims: 2, strongest_unaddressed: [{ id: 'AN-2' }] }); expect(trace(e).argument_network_snapshot.strongest_unaddressed).toHaveLength(1);
+  });
   it('hands the turn this input', async () => { await run(makeEngine()); expect(h.turnArgs.input).toMatchSnapshot(); });
   it('saves these entries and diagnostics', async () => {
     const e = await run(makeEngine());
@@ -177,7 +185,7 @@ describe('the turn input, part by part', () => {
   });
   it('offers other camps\' nodes from the round that asks for them, leaving out what was just cited', async () => {
     const session = () => ({ transcript: [say('t1', 'safetyist', 'one', { taxonomy_refs: [ref('skp-B-001')] })] });
-    const seen = []; for (const round of [1, 2, 3, 4, 5, 6]) seen.push([round, (await inputFor(makeEngine({ session: session() }), round)).crossPovNodeIds]);
+    const seen = []; for (const round of [1, 2, 3, 4, 5, 6]) seen.push([round, (await inputFor(makeEngine({ session: session() }), round)).crossPovNodeIds?.toSorted()]);   // in any order: the shuffle isn't pinned
     expect(seen).toMatchSnapshot();
   });
   it('names the strong claims the speaker has neither attacked nor conceded', async () => {
@@ -250,6 +258,16 @@ describe('the insularity intervention', () => {
     expect((await go(past(3))).on).toBe(true);
     expect((await go(past(1, 2))).on).toBe(false);
     expect((await go({ engine: { _insularityInterventions: [{ speaker: 'skeptic', round: 4 }, { speaker: 'skeptic', round: 3 }] } })).on).toBe(true);
+  });
+  it('counts only citations of a camp\'s own nodes, and none from an opening', async () => {
+    const on = async (type: string, ...ids: string[]) => (await go({ engine: { session: { transcript: [say('t1', 'safetyist', 'one', { type, taxonomy_refs: ids.map(ref) })] } } })).on;
+    const own = (n: number) => Array.from({ length: n }, () => 'saf-B-001');
+    expect([await on('statement', ...own(4)), await on('opening', ...own(4)), await on('statement', ...own(3), 'sit-001'), await on('statement', ...own(3), 'conflict-001'), await on('statement', ...own(3), 'unknown-001')]).toEqual([true, false, false, false, false]);
+  });
+  it('is in the text used to check citations, after the moderator\'s intervention', async () => {
+    h.cite = { render: () => '', candidates: [] };
+    h.mod = moderator({ intervention: { family: 'elicitation', move: 'PIN', force: 'directive', burden: 1, target_debater: 'safetyist', text: 'words', trigger_reason: 'why', source_evidence: {} } }); await go();
+    const { citeTaxonomy, taxonomyContext } = pipelineInput(); expect(citeTaxonomy.original).toBe(taxonomyContext); expect(citeTaxonomy.variableSuffix).toMatchSnapshot();
   });
 });
 

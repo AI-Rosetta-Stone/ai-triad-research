@@ -1774,6 +1774,32 @@ exports[`the fixed loop > runs every round, with the mid-debate steps where they
 }
 `;
 
+exports[`the insularity intervention > is in the text used to check citations, after the moderator's intervention 1`] = `
+"
+MODERATOR INTERVENTION (this round):
+The moderator has issued a PIN [elicitation] intervention.
+
+Moderator's text:
+"words"
+
+MANDATORY RESPONSE FORMAT:
+Your first paragraph MUST begin with "I agree that [restate the specific claim]" OR "I disagree that [restate the specific claim]" OR "I conditionally agree: [specific aspect you accept], but [specific aspect you reject]." Follow with ONE sentence of reasoning. Then a paragraph break before your substantive argument.
+
+BREVITY RULE: The response paragraph must be SHORT — 2-3 sentences maximum. Do not hedge, qualify, or dilute your answer across multiple paragraphs. State your position, give one reason, then move on. The reader must know your answer from the first paragraph alone.
+
+You MUST also include a \`pin_response\` field in your response JSON.
+Schema: { "position": "agree" | "disagree" | "conditional", "condition": "...", "brief_reason": "..." }
+
+⚠ REMINDER: Your response MUST include a "pin_response" field. Omitting it will trigger a retry.
+
+After the response paragraph, continue with your substantive argument in separate paragraphs.
+
+
+=== CROSS-CAMP PERSPECTIVE ===
+The following perspective from the accelerationist camp may offer a productive contrast to your current line of reasoning. Consider engaging with it:
+- [acc-B-001] AI progress is net positive"
+`;
+
 exports[`the insularity intervention > offers a node of another camp to a speaker who cites only their own 1`] = `
 {
   "context": "<taxonomy>
@@ -2190,22 +2216,22 @@ exports[`the turn input, part by part > offers other camps' nodes from the round
   [
     4,
     [
-      "acc-D-001",
       "acc-B-001",
+      "acc-D-001",
     ],
   ],
   [
     5,
     [
-      "acc-D-001",
       "acc-B-001",
+      "acc-D-001",
     ],
   ],
   [
     6,
     [
-      "acc-D-001",
       "acc-B-001",
+      "acc-D-001",
     ],
   ],
 ]
