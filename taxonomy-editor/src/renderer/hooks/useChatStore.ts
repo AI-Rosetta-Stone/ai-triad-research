@@ -21,6 +21,7 @@ import { ActionableError } from '@lib/debate/errors';
 import { api } from '@bridge';
 import type { UrlContextMetadata } from '@lib/ai-client/index';
 import type { TaxonomyContext } from '../utils/taxonomyContext';
+import { documentTopic } from '../topic/documentTopic';
 import { buildChatTaxonomyTurn, type ChatTurnQuery, type ChatTurnResult } from '../utils/chatTaxonomyTurn';
 import { applyTagSelection, checkTagScope } from '@lib/debate/relevanceSelection';
 import type { SeatTag, TagSelection } from '@lib/debate/types/session';
@@ -219,7 +220,7 @@ async function chatTaxonomyTurnFor(
   // A failed check counts as available: the route is tried, and a failure there falls back to labels with a WARN (CL p/166#45).
   const statementsAvailable = !(await api.checkAnonymousSession().catch(() => false));
   return buildChatTaxonomyTurn(
-    { pov: pov as 'accelerationist' | 'safetyist' | 'skeptic', ctx, tagSelection, query, statementsAvailable },
+    { pov: pov as 'accelerationist' | 'safetyist' | 'skeptic', ctx, camps: documentTopic(), tagSelection, query, statementsAvailable },
     {
       computeQueryVector: (text) => api.computeQueryEmbedding(text),
       fetchRelevantNodes: (payload) => api.fetchRelevantNodes(payload),

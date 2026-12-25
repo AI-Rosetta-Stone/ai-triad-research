@@ -100,7 +100,7 @@ async function buildTaxonomyBlock(input: QuestionTurnInput, info: PovInfo): Prom
   }));
   const establishedBlock = formatEstablishedPoints(allANNodes, info.label, storeTopic(), 10);
   const edgeBlock = formatDebaterEdgeContext(info.pov);
-  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, await desktopPolicyOptions(get().activeDebate, ctx)) + commitBlock + establishedBlock + edgeBlock;
+  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, { ...await desktopPolicyOptions(get().activeDebate, ctx), camps: storeTopic() }) + commitBlock + establishedBlock + edgeBlock;
   return { ctx, commitBlock, taxonomyBlock };
 }
 

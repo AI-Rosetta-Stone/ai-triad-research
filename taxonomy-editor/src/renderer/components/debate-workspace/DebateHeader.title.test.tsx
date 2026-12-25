@@ -8,7 +8,8 @@ import { renderWithTopic as render } from '../../topic/testing';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 vi.mock('../../hooks/useDebateStore', () => ({ useDebateStore: Object.assign(() => ({}), { getState: () => ({}) }) }));
-vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: Object.assign(() => ({}), { getState: () => ({}) }) }));
+const tax = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
+vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: Object.assign((sel?: (s: unknown) => unknown) => (sel ? sel(tax.state) : tax.state), { getState: () => tax.state }) }));
 vi.mock('../../hooks/useInquiryStore', () => ({ useInquiryStore: Object.assign(() => ({}), { getState: () => ({}) }) }));
 vi.mock('../shared/TheoryLink', () => ({ TheoryLink: () => null }));
 vi.mock('./PerspectiveCard', () => ({ PerspectiveChip: ({ children }: { children: unknown }) => <span>{children as string}</span> }));
@@ -115,5 +116,19 @@ describe('DebateHeader: announcing a title that arrives (t/2156)', () => {
     rerenderWith(r, { title: 'First', description: 'D', title_provenance: 'ai-drafted' });
     rerenderWith(r, { title: 'First edited', description: 'D', title_provenance: 'human-edited' });
     expect(statusText()).toBe('Debate titled: First');
+  });
+});
+
+describe('DebateHeader: a policy debate names its source (t/3325)', () => {
+  const policyDebate = (ref: string) => render(<DebateHeader activeDebate={debate({ final: 'Should we require audits?' }, { source_ref: ref })} actions={null} slim={false} />);
+  it('shows the policy action with its id, not the bare id', () => {
+    tax.state = { policyRegistry: [{ id: 'pol-012', action: 'Require audits of frontier models' }] };
+    policyDebate('pol-012');
+    expect(document.querySelector('.debate-hdr-source')?.textContent).toBe('Require audits of frontier models (pol-012)');
+  });
+  it('keeps the bare id when no listed policy has it', () => {
+    tax.state = { policyRegistry: [] };
+    policyDebate('pol-099');
+    expect(document.querySelector('.debate-hdr-source')?.textContent).toBe('pol-099');
   });
 });

@@ -24,7 +24,9 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: (r: Record<string, unknown>) => { h.records.push(r); } }) }));
-vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => ({ setActiveTab: h.setActiveTab }) } }));
+vi.mock('../../hooks/useTaxonomyStore', () => ({
+  useTaxonomyStore: Object.assign((select: (s: { policyRegistry: null }) => unknown) => select({ policyRegistry: null }), { getState: () => ({ setActiveTab: h.setActiveTab }) }),
+}));
 vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous: h.anonymous }) }));
 vi.mock('../../hooks/useFeatureFlags', () => ({ useFlag: () => h.adminFlag }));
 vi.mock('../../store/preferencesStore', () => ({ usePreferencesStore: (sel: (s: { viewMode: string }) => unknown) => sel({ viewMode: h.viewMode }) }));
