@@ -79,19 +79,24 @@ function Wait-TopicStepProcess {
 }
 
 function Complete-TopicSeedDecision {
-    # t/3178: after a decision on a new topic's first ideas. The last one rebuilds the embeddings and approves stage 4.
+    # t/3178: after a decision on a new topic's first ideas. Each one is committed; the last one waiting rebuilds the embeddings
+    # and, the first time, approves stage 4. A later batch is committed and indexed the same way.
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
     Set-StrictMode -Version Latest
     $State = RosettaStone\Get-RSTopicSeedState -Path $Path
-    if ($null -eq $State -or -not $State.Files.Count -or $State.StageState -eq 'approved') { return }
+    if ($null -eq $State -or -not $State.Files.Count) { return }
+    $Approved = $State.StageState -eq 'approved'
     $Ready = $false
     if ($State.Pending -eq 0 -and $State.Approved -gt 0) {
         try { Update-TaxEmbeddings; $Ready = $true }
-        catch { Write-Warning "Your decisions are saved, but the embeddings could not be built, so the first ideas are not marked done: $($_.Exception.Message) Install Python with sentence-transformers, then run Approve-TaxonomyProposal again." }
+        catch {
+            $Then = if ($Approved) { 'then run Update-TaxEmbeddings.' } else { 'so the first ideas are not marked done. Then run Approve-TaxonomyProposal again.' }
+            Write-Warning "Your decisions are saved, but the embeddings could not be built: $($_.Exception.Message) Install Python with sentence-transformers, $Then"
+        }
     }
     RosettaStone\Lock-RSTopicStage -Path $Path -Stage 4
-    try { $null = RosettaStone\Complete-RSTopicSeedReview -Path $Path -EmbeddingsReady:$Ready }
+    try { $null = RosettaStone\Complete-RSTopicSeedReview -Path $Path -EmbeddingsReady:($Ready -and -not $Approved) }
     finally { RosettaStone\Unlock-RSTopicStage -Path $Path -Stage 4 }
 }
 

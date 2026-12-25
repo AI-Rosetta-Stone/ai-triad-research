@@ -111,6 +111,7 @@ function Complete-RSTopicSeedReview {
     if ($State.Pending -eq 0 -and $State.Approved -gt 0 -and $EmbeddingsReady) {
         return Complete-RSStageApproval -Pack $Path -Stage 4 -Files $Files -Message 'Approve the first ideas' -StageChange { param($Flow) }
     }
-    $Commit = Save-RSPackCommit -Path $Path -Files $Files -Message 'Record decisions on the first ideas'
+    # setup/flow.json too: drafting a batch records its run there.
+    $Commit = Save-RSPackCommit -Path $Path -Files (@('setup/flow.json') + $Files) -Message 'Record decisions on the first ideas'
     [pscustomobject]@{ Path = $Path; Stage = 4; State = $State.StageState; Pending = $State.Pending; Commit = $Commit.Commit; Note = $Commit.Note }
 }

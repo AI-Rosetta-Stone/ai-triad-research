@@ -96,7 +96,6 @@ Describe 'New-TopicSeed and its approval (t/3178)' {
     It 'approves stage 4 once the embeddings are built, and commits' {
         $global:SeedNoPython = $false
         Approve-TaxonomyProposal -Path $script:Seed.result.proposalFile -ApproveAll 6>$null
-        Write-Host "DBG $((Get-RSTopicSeedState -Path $script:Pack | ConvertTo-Json -Compress))"
         (Get-RSTopicFlow -Path $script:Pack)['stages']['4']['state'] | Should -Be 'approved'
         git -C $script:Pack status --porcelain -- taxonomy | Should -BeNullOrEmpty
     }
@@ -105,5 +104,18 @@ Describe 'New-TopicSeed and its approval (t/3178)' {
         $Again = New-TopicSeed -Path $script:Pack -Camp builder
         $Again.result.ids | Should -Contain 'bld-beliefs-006'
         @(script:Get-Nodes $script:Pack 'builder.json').Count | Should -Be 14
+        $script:Again = $Again
+    }
+
+    It 'commits each decision on a second batch, and rebuilds the embeddings once, at the end' {
+        $File = $script:Again.result.proposalFile
+        $Count = @((Get-Content -Raw $File | ConvertFrom-Json).proposals).Count
+        Mock Update-TaxEmbeddings -ModuleName AITriad { }
+        foreach ($Index in 0..($Count - 1)) {
+            Approve-TaxonomyProposal -Path $File -Index $Index -Approve 6>$null 3>&1 | Should -BeNullOrEmpty
+            git -C $script:Pack status --porcelain -- taxonomy setup | Should -BeNullOrEmpty
+        }
+        @(script:Get-Nodes $script:Pack 'builder.json').Count | Should -BeGreaterThan 14
+        Should -Invoke Update-TaxEmbeddings -ModuleName AITriad -Times 1 -Exactly
     }
 }

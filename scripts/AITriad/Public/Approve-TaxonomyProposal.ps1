@@ -79,7 +79,9 @@ function Approve-TaxonomyProposal {
     }
 
     $script:ProposalWritten = $null
-    if ($Setup) { $script:ProposalWritten = [System.Collections.Generic.HashSet[string]]::new() }   # assigned inside: an `if` value would unroll the empty set
+    # Only a seed proposal file is committed decision by decision; other proposals behave as they do on the AI topic.
+    $SeedRun = $Setup -and (Split-Path -Leaf $FullPath) -cmatch '^seed-[0-9-]+\.json\z'
+    if ($SeedRun) { $script:ProposalWritten = [System.Collections.Generic.HashSet[string]]::new() }   # assigned inside: an `if` value would unroll the empty set
 
     $TopicContext = Get-AITriadTopicContext
     $ProposalData = ConvertFrom-JsonPreserveShape -Json (Get-Content -Raw -LiteralPath $FullPath)   # whole-file rewrite (t/4425)
@@ -189,7 +191,7 @@ function Approve-TaxonomyProposal {
 
         if ($Pending.Count -eq 0) {
             Write-OK 'No pending proposals to approve.'
-            if ($Setup -and -not $DryRun -and -not $WhatIfPreference) { Complete-TopicSeedDecision -Path $PackRoot }
+            if ($SeedRun -and -not $DryRun -and -not $WhatIfPreference) { Complete-TopicSeedDecision -Path $PackRoot }
             return
         }
 
@@ -223,7 +225,7 @@ function Approve-TaxonomyProposal {
 
         if ($Pending.Count -eq 0) {
             Write-OK 'No pending proposals to review.'
-            if ($Setup -and -not $DryRun -and -not $WhatIfPreference) { Complete-TopicSeedDecision -Path $PackRoot }
+            if ($SeedRun -and -not $DryRun -and -not $WhatIfPreference) { Complete-TopicSeedDecision -Path $PackRoot }
             return
         }
 
@@ -311,7 +313,7 @@ function Approve-TaxonomyProposal {
     }
 
     $script:ProposalWritten = $null
-    if ($Setup -and -not $DryRun -and -not $WhatIfPreference) { Complete-TopicSeedDecision -Path $PackRoot; return }
+    if ($SeedRun -and -not $DryRun -and -not $WhatIfPreference) { Complete-TopicSeedDecision -Path $PackRoot; return }
 
     # Post-apply reminders
     Write-Host ''

@@ -100,8 +100,9 @@ function Invoke-ProposalApply {
     }
 
     try {
-        # t/3178: in a topic being set up, a file this run already wrote is dirty with its own decisions, which are committed together.
-        if ($null -eq $script:ProposalWritten -or -not $script:ProposalWritten.Contains($FilePath)) { Assert-DataWriteAllowed -Path $FilePath }   # t/2902
+        # t/3178: approving seed ideas, a file this run already wrote is dirty with its own decisions, which are committed together.
+        $Again = $null -ne $script:ProposalWritten -and $script:ProposalWritten.Contains($FilePath)
+        Assert-DataWriteAllowed -Path $FilePath -AllowDirty:$Again   # t/2902
         $null = Save-RSCampDocument -TopicContext $TopicContext -Bucket $Proposal.pov -Document $Raw   # canonical TS format (t/4356)
         if ($null -ne $script:ProposalWritten) { $null = $script:ProposalWritten.Add($FilePath) }
         $script:TaxonomyCacheLastCheck = $null   # t/3006: the next command re-checks the files
