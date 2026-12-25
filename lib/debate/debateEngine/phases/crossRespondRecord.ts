@@ -10,6 +10,7 @@ import type { DriftTelemetryEntry } from '../../calibrationLogger/schema.js';
 import { getGlobalRecorder } from '../../../flight-recorder/index.js';
 import { embedTexts } from '../embedTexts.js';
 import { resolveModelForSpeaker } from '../modelResolution.js';
+import { recordFigureCheck } from './figureRecord.js';
 import type { TurnResult } from './crossRespondTurn.js';
 import type { saveTurnEntry } from './crossRespondSave.js';
 
@@ -66,10 +67,11 @@ interface TurnContext {
   scopeDriftWarnings: EntryDiagnostics['scope_drift_warnings'];
   scopeDriftCheck: EntryDiagnostics['scope_drift_check'];
   overgenDiagnostics: EntryDiagnostics['overgen'];
+  statement: string;
 }
 
 export function recordTurnDiagnostic(engine: DebateEngineInternals, responder: SpeakerId, entryId: string, { pipelineResult }: TurnResult, context: TurnContext): void {
-  const { taxonomyContext, commitmentContext, responderEdgesUsed, scopeDriftWarnings, scopeDriftCheck, overgenDiagnostics } = context;
+  const { taxonomyContext, commitmentContext, responderEdgesUsed, scopeDriftWarnings, scopeDriftCheck, overgenDiagnostics, statement } = context;
   const draftDiag = pipelineResult.stage_diagnostics.find(s => s.stage === 'draft');
   engine.recordDiagnostic(entryId, {
     prompt: draftDiag?.prompt ?? '',
@@ -93,6 +95,7 @@ export function recordTurnDiagnostic(engine: DebateEngineInternals, responder: S
     scope_drift_check: scopeDriftCheck,
     overgen: overgenDiagnostics,
   });
+  recordFigureCheck(engine, entryId, statement);   // t/3394
 }
 
 function qualityAction(qr: PipelineResult['qualityGateResult']): DriftTelemetryEntry['quality_action'] {

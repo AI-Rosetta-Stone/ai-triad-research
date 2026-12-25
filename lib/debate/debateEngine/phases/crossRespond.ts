@@ -383,7 +383,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     routeTurnValidatorHints(engine, validation, entry.id);
   }
 
-  recordTurnDiagnostic(engine, responder, entry.id, turnResult, { taxonomyContext, commitmentContext, responderEdgesUsed, scopeDriftWarnings, scopeDriftCheck, overgenDiagnostics });
+  recordTurnDiagnostic(engine, responder, entry.id, turnResult, { taxonomyContext, commitmentContext, responderEdgesUsed, scopeDriftWarnings, scopeDriftCheck, overgenDiagnostics, statement });
 
   recordDriftTelemetry(engine, round, responder, turnResult);
 

@@ -178,6 +178,7 @@ exports[`a plain round > does its steps in this order 1`] = `
   "addEntry",
   "updateNarrativeSimilarity",
   "recordDiagnostic",
+  "recordDiagnostic",
   "updateSituationCitations",
   "checkAborted",
   "extractClaims",
@@ -543,6 +544,13 @@ exports[`a plain round > saves these entries and diagnostics > diagnostics 1`] =
       ],
       "taxonomy_context": "<taxonomy>",
       "topic_alignment": undefined,
+    },
+  ],
+  [
+    "new-2",
+    {
+      "figures_found": 0,
+      "unsupported_figures": [],
     },
   ],
 ]
