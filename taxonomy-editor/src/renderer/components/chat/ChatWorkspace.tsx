@@ -14,6 +14,7 @@ import { ModeChangeMarker, isModeChangeMarker } from './ModeChangeMarker';
 import { CHAT_MODE_INFO } from '../../types/chat';
 import { DetailPane } from '../shared/DetailPane';
 import { remarkLinkifyRefs, REF_LINK_CLASS } from '../shared/refLinkifyPlugin';
+import type { Pluggable } from 'unified';
 import { parseEntityRefIn } from '@lib/entities/types';
 import type { EntityRef } from '@lib/entities/types';
 import Markdown from 'react-markdown';
@@ -144,10 +145,11 @@ function useChatMarkdownComponents(onSelectRef: (ref: EntityRef | null) => void)
   }), [onSelectRef]);
 }
 
-/** The canonical remark plugin set of a chat answer: GFM, the topic's camp names in their colours (t/2757 S2c), ref-linkify. */
-function useChatAnswerRemarkPlugins() {
+/** The canonical remark plugin set of a chat answer: GFM, the topic's camp names in their colours (t/2757 S2c), ref-linkify (topic-aware: t/3353). */
+function useChatAnswerRemarkPlugins(): Pluggable[] {
   const colorize = useColorizePovPlugin();
-  return useMemo(() => [remarkGfm, colorize, remarkLinkifyRefs], [colorize]);
+  const topic = useTopic();
+  return useMemo<Pluggable[]>(() => [remarkGfm, colorize, [remarkLinkifyRefs, { topic }]], [colorize, topic]);
 }
 
 /** t/2517 (Design, t/2484): the reply in flight renders in the same frame as the final one (avatar, Why eyebrow, bubble, same markdown), so only the extras (grounding, How) appear at the end.

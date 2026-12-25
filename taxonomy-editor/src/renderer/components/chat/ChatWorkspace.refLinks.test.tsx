@@ -135,13 +135,15 @@ describe('ChatWorkspace — inline ID-ref links (t/1777)', () => {
     expect(screen.getByText('Label for sit-5')).toBeInTheDocument();
   });
 
-  // t/3353: RefLinkSpan parses against the topic on screen. Topic-independent kinds
-  // (sit-/pol-/term:) parse under any topic; node-kind tokens ({camp}-{cat}-NNN) also
-  // need the topic-aware scanRefs inside remarkLinkifyRefs (shared/, RS) — t/3131.
+  // t/3353: RefLinkSpan parses against the topic on screen, and useChatAnswerRemarkPlugins
+  // passes { topic } to remarkLinkifyRefs, so node-kind tokens validate against the topic's
+  // camps (parseEntityRefIn -> campByPrefix): a pack-prefix token linkifies, an AI-camp one does not.
   it('parses ref tokens under a non-AI topic (t/3353)', () => {
-    mockChatStoreState = { activeChat: makeChat({ transcript: [messageWith('See sit-042 for context.')] }) };
+    mockChatStoreState = { activeChat: makeChat({ transcript: [messageWith('See sit-042 and utl-beliefs-001, not acc-beliefs-001.')] }) };
     renderWithTopic(<ChatWorkspace />, twoCampTopic());
     fireEvent.click(screen.getByRole('button', { name: 'sit-042' }));
     expect(screen.getByTestId('chat-detail-pane')).toHaveTextContent('situation:sit-042');
+    expect(screen.getByRole('button', { name: 'utl-beliefs-001' })).toHaveClass('ref-link');
+    expect(screen.queryByRole('button', { name: 'acc-beliefs-001' })).toBeNull();
   });
 });
