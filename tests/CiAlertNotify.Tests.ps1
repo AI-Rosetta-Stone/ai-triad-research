@@ -50,8 +50,8 @@ exit $(if (Test-Path -LiteralPath $code) { [int](Get-Content -Raw -LiteralPath $
         }
     }
 
-    function New-Issue([int]$Number, [string[]]$Label = @('alert-escalated'), [string[]]$Assignee = @()) {
-        @{ number = $Number; state = 'open'; title = "alert $Number"; labels = @($Label | ForEach-Object { @{ name = $_ } }); assignees = @($Assignee | ForEach-Object { @{ login = $_ } }) }
+    function New-Issue([int]$Number, [string[]]$Label = @('alert-escalated'), [string[]]$Assignee = @(), [string]$Author = 'github-actions[bot]') {
+        @{ number = $Number; state = 'open'; title = "alert $Number"; user = @{ login = $Author }; labels = @($Label | ForEach-Object { @{ name = $_ } }); assignees = @($Assignee | ForEach-Object { @{ login = $_ } }) }
     }
     # Pages exactly as `gh api --paginate --slurp` prints them: an array of arrays.
     function Set-Gh([string]$Name, [object[]]$Issues) { Set-Content -LiteralPath (Join-Path $script:Dir "$Name.json") -Value ('[' + (ConvertTo-Json -InputObject @($Issues) -Depth 5 -Compress) + ']') }
@@ -117,6 +117,22 @@ Describe 'CI alert summary (t/3313)' {
         $route = ($calls | Where-Object to -eq $script:Route).body
         $route | Should -Match '#11 alert 11'
         $route | Should -Match '#12 alert 12'
+    }
+
+    It 'also sends a monitor alert assigned to the human to the route owner, and no other human-assigned issue' {
+        Set-Gh 'escalated' @(
+            (New-Issue 10 @('alert-escalated', 'scheduled-workflow-alert') -Assignee 'jpsnover'),
+            (New-Issue 11 @('alert-escalated', 'scheduled-workflow-alert') -Assignee 'jpsnover' -Author 'someone'),
+            (New-Issue 12 -Assignee 'jpsnover'))
+        Invoke-Notify | Should -Be 0 -Because $script:Output
+        Invoke-Notify | Should -Be 0 -Because $script:Output
+        $calls = Get-Call
+        $calls.Count | Should -Be 2
+        ($calls | Where-Object to -eq 'human').body | Should -Match '3 open'
+        $route = ($calls | Where-Object to -eq $script:Route).body
+        $route | Should -Match '1 open'
+        $route | Should -Match '#10 alert 10'
+        $route | Should -Match 'owner-acked'
     }
 
     It 'redelivers the same ping for a read failure that was not delivered, then stays quiet for the day' {

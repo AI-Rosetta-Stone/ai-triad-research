@@ -30,6 +30,9 @@ $sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9'   # DevOps Worker
 $routeOwner = '2122a993-a582-4233-bd3b-b0ad4eae5384'   # DevOps & Release (t/102): unassigned alerts, the heartbeat, an unreadable source
 # GitHub login -> who is told. jpsnover is the human; main-ci-monitor assigns that login to its own alerts.
 $assigneeOwners = @{ jpsnover = 'human' }
+# The alerts main-ci-monitor.yml raises. It assigns them to the human itself, so the route owner gets them too (decision t/3313#6).
+$monitorLabels = @('main-ci-red', 'main-ci-notice', 'main-ci-infra', 'main-ci-monitor-stale', 'main-ci-monitor-schedule-stale', 'main-push-liveness',
+    'flake-tripwire', 'scheduled-workflow-alert', 'invalid-workflow-file')
 $azure = '1423f0fa-651e-4aab-b2bd-63f45591f67c'    # Azure: deploy-azure.yml (docs/ownership-exceptions.md)
 $azureLabels = @('prod-ac2-sev1', 'prod-ac2-alert', 'prod-soak-alert')
 . (Join-Path $PSScriptRoot 'DataComplianceChat.ps1')
@@ -53,9 +56,14 @@ function Get-GhList([string]$Path) {
     }
 }
 
-# A mapped assignee first, then the producing workflow's labels, then the route owner.
+# Everyone to tell: a mapped assignee first, then the producing workflow's labels, then the route owner.
 function Get-CiAlertOwner($Issue) {
-    foreach ($login in $Issue.assignees) { if ($assigneeOwners.ContainsKey($login)) { return $assigneeOwners[$login] } }
+    foreach ($login in $Issue.assignees) {
+        if (-not $assigneeOwners.ContainsKey($login)) { continue }
+        $assigneeOwners[$login]
+        if ($Issue.author -eq 'github-actions[bot]' -and @($Issue.labels | Where-Object { $_ -in $monitorLabels }).Count) { $routeOwner }
+        return
+    }
     if ($Issue.assignees.Count) { Write-Warning "ci-alert-notify: #$($Issue.number) is assigned to $($Issue.assignees -join ', '), who has no chat mapping; routed as unassigned" }
     if (@($Issue.labels | Where-Object { $_ -in $azureLabels }).Count) { return $azure }
     $routeOwner
@@ -74,7 +82,7 @@ function Get-CiAlertItem {
         Where-Object { -not $_.PSObject.Properties['pull_request'] } |
         ForEach-Object {
             if (-not $_.number -or $_.state -ne 'open') { throw 'gh api: an item has no number or is not open' }
-            [pscustomobject]@{ number = $_.number; title = $_.title; labels = @($_.labels | ForEach-Object { $_.name }); assignees = @($_.assignees | ForEach-Object { $_.login }) }
+            [pscustomobject]@{ number = $_.number; title = $_.title; labels = @($_.labels | ForEach-Object { $_.name }); assignees = @($_.assignees | ForEach-Object { $_.login }); author = [string]$_.user.login }
         })
     $beat = @($beats | Where-Object { $_.state -eq 'open' } | Select-Object -First 1)
     $verdict = Get-CiAlertEscalationVerdict -EscalatedIssues $escalated -HeartbeatBody $(if ($beat) { [string]$beat[0].body }) `
@@ -83,7 +91,9 @@ function Get-CiAlertItem {
     foreach ($issue in @($verdict.UnackedEscalations | Sort-Object number)) {
         $title = ([string]$issue.title -replace '\s+', ' ').Trim()
         if ($title.Length -gt 120) { $title = $title.Substring(0, 120) }
-        @{ Owner = (Get-CiAlertOwner $issue); Key = [string]$issue.number; Line = "#$($issue.number) $title - https://github.com/$Repo/issues/$($issue.number)" }
+        foreach ($owner in Get-CiAlertOwner $issue) {
+            @{ Owner = $owner; Key = [string]$issue.number; Line = "#$($issue.number) $title - https://github.com/$Repo/issues/$($issue.number)" }
+        }
     }
     if ($verdict.HeartbeatStale) {
         @{ Owner = $routeOwner; Key = 'heartbeat'; Line = "main-ci-monitor may be dead: $($verdict.HeartbeatReason)." }
