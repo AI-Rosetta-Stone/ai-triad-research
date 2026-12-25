@@ -34,7 +34,15 @@ function Add-TopicUsage {
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$Total, $Usage)
     Set-StrictMode -Version Latest
-    $Total.Calls++ | Out-Null
+    # A block that is itself a total (FIRE re-wraps its own) carries how many calls it stands for and how many of those went unreported.
+    $calls = Get-TopicUsageField -InputObject $Usage -Name 'Calls'
+    $unreported = Get-TopicUsageField -InputObject $Usage -Name 'IncompleteCalls'
+    if ($null -ne $calls) {
+        $Total.Calls += [long]$calls
+        $Total.IncompleteCalls += [long]$unreported
+        if ([long]$unreported -ge [long]$calls) { return }
+    }
+    else { $Total.Calls++ | Out-Null }
     if ($null -eq $Usage) {
         $Total.IncompleteCalls++
         return
@@ -60,8 +68,10 @@ function ConvertTo-TopicUsageObject {
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$Total)
     Set-StrictMode -Version Latest
-    if (-not $Total.Reported) { return $null }
+    # With one unreported call, $null says it all. With more, the object keeps the count: a $null would read back as one call.
+    if (-not $Total.Reported -and $Total.Calls -le 1) { return $null }
     return [pscustomobject]@{
+        Calls = $Total.Calls
         InputTokens = $Total.InputTokens
         OutputTokens = $Total.OutputTokens
         ThoughtsTokens = $Total.ThoughtsTokens

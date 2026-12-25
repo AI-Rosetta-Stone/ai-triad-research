@@ -149,6 +149,29 @@ Describe 'Topic summary usage accounting (t/3278)' -Tag 'ingestion','cost' {
         $script:AiMaxTokens | Should -Be @(32768, 2048)
     }
 
+    It 'charges an unreported FIRE refinement at the plan estimate, on top of the reported call' {
+        $unreported = New-AiResponse -Text '{"confidence":0.95}'
+        $unreported.Usage = $null
+        $script:AiResponses = @((New-AiResponse -Text (New-SummaryText -FireClaim) -InputTokens 1000 -OutputTokens 100 -Thoughts 10 -Cached 100), $unreported)
+        Invoke-BatchSummary -ForceAll -IterativeExtraction -Model 'gemini-3.6-flash' 6>$null 3>$null
+        $stage = Get-StageSix
+        $stage['calls'] | Should -Be 2
+        [double]$stage['costUsd'] | Should -BeGreaterThan (Get-ExpectedCost @($script:AiResponses[0]))
+    }
+
+    It 'keeps the call and unreported counts when a total is added to a total' {
+        $total = & (Get-Module AITriad) {
+            $inner = New-TopicUsageTotal
+            Add-TopicUsage -Total $inner -Usage $null
+            Add-TopicUsage -Total $inner -Usage $null
+            $outer = New-TopicUsageTotal
+            Add-TopicResultUsage -Total $outer -Result @{ Usage = (ConvertTo-TopicUsageObject -Total $inner) }
+            $outer
+        }
+        $total.Calls | Should -Be 2
+        $total.IncompleteCalls | Should -Be 2
+    }
+
     It 'charges every FIRE parse-retry when both replies fail' {
         $script:AiResponses = @(
             (New-AiResponse -Text 'not json' -InputTokens 1000 -OutputTokens 100 -Thoughts 10 -Cached 100),

@@ -231,12 +231,12 @@ function Get-TopicSubtopicVector {
     Set-StrictMode -Version Latest
     if ($null -eq $Embeddings) { return $null }
     $text = "$($Subtopic.label) $($Subtopic.description)"
-    $matches = @($Nodes | Where-Object {
+    $matched = @($Nodes | Where-Object {
         $_.PSObject.Properties['Id'] -and $Embeddings.PSObject.Properties[$_.Id] -and
         (Get-TopicLexicalScore -A $_.Text -B $text) -gt 0
     })
-    if ($matches.Count -eq 0) { return $null }
-    $vectors = @($matches | ForEach-Object { $Embeddings[$_.Id].vector })
+    if ($matched.Count -eq 0) { return $null }
+    $vectors = @($matched | ForEach-Object { , @($Embeddings.PSObject.Properties[$_.Id].Value.vector) })
     $length = @($vectors[0]).Count
     if ($length -eq 0) { return $null }
     $mean = [double[]]::new($length)
@@ -244,7 +244,7 @@ function Get-TopicSubtopicVector {
         if (@($vector).Count -ne $length) { continue }
         for ($i = 0; $i -lt $length; $i++) { $mean[$i] += [double]$vector[$i] }
     }
-    for ($i = 0; $i -lt $length; $i++) { $mean[$i] /= $matches.Count }
+    for ($i = 0; $i -lt $length; $i++) { $mean[$i] /= $matched.Count }
     return $mean
 }
 
@@ -274,7 +274,7 @@ function Get-TopicCoverageCells {
             foreach ($subtopic in $subtopics) {
                 $id = [string]$subtopic.id
                 $score = 0.0
-                $nodeVector = if ($embeddings -and $embeddings.PSObject.Properties[$node.Id]) { $embeddings[$node.Id].vector } else { $null }
+                $nodeVector = if ($embeddings -and $embeddings.PSObject.Properties[$node.Id]) { $embeddings.PSObject.Properties[$node.Id].Value.vector } else { $null }
                 if ($nodeVector -and $subtopicVectors[$id]) {
                     $score = Get-TopicCosineSimilarity -A $nodeVector -B $subtopicVectors[$id]
                 }

@@ -144,6 +144,19 @@ Describe 'Get-TopicStatus and Get-TopicCoverage (t/3181)' -Tag 'topic' {
         $acc[2].Documents | Should -Be 0
     }
 
+    It 'places ideas by their embeddings once the topic has them' {
+        $root = New-TestPack
+        # The vectors disagree with the words: the solar idea's vector sits with wind, and the reverse.
+        @{ nodes = @{
+                'acc-beliefs-001' = @{ vector = @(1.0, 0.0) }; 'acc-beliefs-002' = @{ vector = @(0.0, 1.0) }
+                'acc-beliefs-003' = @{ vector = @(0.0, 1.0) } } } |
+            ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $root 'taxonomy' 'Origin' 'embeddings.json')
+        $acc = @(@(Get-TopicCoverage -Path $root) | Where-Object { $_.Camp -eq 'accelerationist' })
+        # Carbon capture shares no word with either sub-topic, so only its vector can place it.
+        ($acc | Where-Object Subtopic -EQ 'wind').Nodes | Should -Be 2
+        { Get-TopicStatus -Path $root } | Should -Not -Throw
+    }
+
     It 'returns no grid when a topic has no sub-topics' {
         $root = Join-Path $TestDrive 'no-subtopics'
         $null = New-TopicPack -Path $root -Name 'No subtopics'
