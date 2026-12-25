@@ -1,0 +1,16 @@
+{
+  "id": "t3273-recordDriftTelemetry",
+  "file": "lib/debate/debateEngine/phases/crossRespondRecord.ts",
+  "function": "recordDriftTelemetry",
+  "qname": "recordDriftTelemetry",
+  "startLine": 127,
+  "endLine": 146,
+  "cc": 9,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/3273",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "node taxonomy-editor/node_modules/vitest/vitest.mjs run --root lib/debate debateEngine/phases/crossRespond.characterization",
+  "mutation": "all"
+}
