@@ -12,7 +12,7 @@ import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGua
 const h = vi.hoisted(() => ({ root: '', ctx: undefined as unknown }));
 
 vi.mock('../fileIO.js', () => ({ resolveDataPath: (sub: string) => `${h.root}/${sub}` }));
-vi.mock('../servedTopic.js', () => ({ servedTopic: () => ({ kind: 'pack', ctx: h.ctx }) }));
+vi.mock('../servedTopic.js', () => ({ servedTopic: () => ({ kind: 'pack', ctx: h.ctx }), assertTopicServed: () => {} }));
 vi.mock('../../../../lib/debate/calibrationLogger.js', () => ({ extractCalibrationData: () => null, appendCalibrationLog: () => undefined }));
 
 h.root = fs.mkdtempSync(path.join(os.tmpdir(), 'debate-camps-'));

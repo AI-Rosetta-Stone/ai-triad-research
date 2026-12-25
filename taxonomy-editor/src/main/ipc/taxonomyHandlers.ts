@@ -6,7 +6,7 @@
 // source-index builders, edges, and synthetic corpus/embeddings. Behavior is
 // unchanged — handler bodies are moved verbatim behind the same channel names.
 
-import { servedTopic } from '../servedTopic.js';
+import { assertTopicServed, servedTopic } from '../servedTopic.js';
 import { withConflictLock } from '../conflictStore.js';
 import { BrowserWindow } from 'electron';
 import { readSourceCard } from '../sourceCard.js';
@@ -295,7 +295,8 @@ function readDictionaryEntries(dir: string, names: string[]): unknown[] {
 
 /** t/3329: a new topic's conflicts.json is also written by PowerShell, so the editor takes its lock. The AI topic writes as before. */
 function writeConflicts(write: () => void): void | Promise<void> {
-  return servedTopic().kind === 'pack' ? withConflictLock(getConflictsDir(), write) : write();
+  assertTopicServed(); // t/3407: before the lock file or anything else is made in the folder
+  return servedTopic().kind !== 'ai' ? withConflictLock(getConflictsDir(), write) : write();
 }
 
 export function registerTaxonomyHandlers(ctx: TopicContext): void {

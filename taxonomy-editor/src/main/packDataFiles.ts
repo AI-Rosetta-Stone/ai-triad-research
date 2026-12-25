@@ -21,6 +21,8 @@ export function isPackPathRefusal(err: unknown): boolean {
 export interface DataRoot {
   root: () => string;
   isPack: () => boolean;
+  /** t/3407: throws when the open topic takes no writes (still in setup, or refused). */
+  assertWritable?: () => void;
 }
 
 export interface DataFiles {
@@ -69,11 +71,13 @@ export function createDataFiles(data: DataRoot): DataFiles {
     exists: (file) => realPath(file) !== null,
     realPath,
     remove(file) {
+      data.assertWritable?.();
       const relative = inRoot(file);
       if (relative === null) fs.rmSync(file, { force: true });
       else if (fs.existsSync(data.root())) removePackFileSync(data.root(), relative);
     },
     write(file, text, rename) {
+      data.assertWritable?.();
       const relative = inRoot(file);
       if (relative !== null) {
         fs.mkdirSync(data.root(), { recursive: true }); // the safe path resolves the root, so it must exist
