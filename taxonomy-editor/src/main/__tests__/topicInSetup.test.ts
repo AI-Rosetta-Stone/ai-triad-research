@@ -33,7 +33,7 @@ tfs.writeFileSync(path.join(H.root, 'setup', 'flow.json'), JSON.stringify({ sche
 describe('a topic still in setup (t/3407)', () => {
   it('starts, counts as data, and is not the AI topic', async () => {
     resetServedTopic();
-    expect((await chooseServedTopic(H.root)).kind).toBe('setup');
+    expect(await chooseServedTopic(H.root)).toMatchObject({ kind: 'setup', pending: {} });
     expect(() => validateDataRoot()).not.toThrow();
     expect(isDataAvailable()).toBe(true);
     expect(getSourcesDir()).toBeNull();

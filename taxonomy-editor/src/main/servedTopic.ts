@@ -17,31 +17,32 @@ export type ServedTopic =
   | { kind: 'ai'; ctx: TopicContext }
   | { kind: 'pack'; ctx: TopicContext }
   /** t/3407: a new topic with setup progress and no topic.json yet. Only the setup commands work in it; `ctx` as for 'refused'. */
-  | { kind: 'setup'; ctx: TopicContext }
+  | { kind: 'setup'; ctx: TopicContext; pending: { topicId?: string; name?: string } }
   /** `ctx` is for handler registration only; nothing may be read or written under it (see assertTopicServed). */
   | { kind: 'refused'; ctx: TopicContext; error: { code: string; message: string } };
 
 let served: ServedTopic = { kind: 'ai', ctx: BUILTIN_AI_CONTEXT };
 let loadedAtStart: LoadedTopic | undefined;
 
-/** An unreadable folder is not "in setup": it is served as before. */
-async function isInSetup(root: string): Promise<boolean> {
+/** What a topic in setup has been named so far, or null. An unreadable folder is not "in setup": it is served as before. */
+async function pendingSetup(root: string): Promise<{ topicId?: string; name?: string } | null> {
   try {
     const state = await packFolderState(createFsTopicReader(root), (message) => console.warn(`WARN servedTopic: ${message}`));
-    return state.kind === 'in_setup';
+    return state.kind === 'in_setup' ? { topicId: state.flow.pending?.topicId, name: state.flow.pending?.name } : null;
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'servedTopic', level: 'warn', message: `The folder ${root} could not be read for setup progress`,
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
-    return false;
+    return null;
   }
 }
 
 export async function chooseServedTopic(root: string): Promise<ServedTopic> {
   const loaded = await loadTopicAt(root);
   loadedAtStart = loaded;
-  if ('noManifest' in loaded && await isInSetup(root)) served = { kind: 'setup', ctx: BUILTIN_AI_CONTEXT };
+  const pending = 'noManifest' in loaded ? await pendingSetup(root) : null;
+  if (pending) served = { kind: 'setup', ctx: BUILTIN_AI_CONTEXT, pending };
   else if ('error' in loaded) served = { kind: 'refused', ctx: BUILTIN_AI_CONTEXT, error: loaded.error };
   else if (!('topic' in loaded) || loaded.topic.id === BUILTIN_AI_CONTEXT.id) served = { kind: 'ai', ctx: BUILTIN_AI_CONTEXT };
   else served = { kind: 'pack', ctx: loaded.topic };
