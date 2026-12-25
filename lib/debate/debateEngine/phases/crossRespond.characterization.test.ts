@@ -254,7 +254,7 @@ describe('the insularity intervention', () => {
   it('counts only citations of a camp\'s own nodes, and none from an opening', async () => {
     const on = async (type: string, ...ids: string[]) => (await go({ engine: { session: { transcript: [say('t1', 'safetyist', 'one', { type, taxonomy_refs: ids.map(ref) })] } } })).on;
     const own = (n: number) => Array.from({ length: n }, () => 'saf-B-001');
-    expect([await on('statement', ...own(4)), await on('opening', ...own(4)), await on('statement', ...own(3), 'cc-001'), await on('statement', ...own(3), 'conflict-001'), await on('statement', ...own(3), 'unknown-001')]).toEqual([true, false, false, false, false]);
+    expect([await on('statement', ...own(4)), await on('opening', ...own(4)), await on('statement', ...own(3), 'sit-001'), await on('statement', ...own(3), 'conflict-001'), await on('statement', ...own(3), 'unknown-001')]).toEqual([true, false, false, false, false]);
   });
   it('is in the text used to check citations, after the moderator\'s intervention', async () => {
     h.cite = { render: () => '', candidates: [] };
