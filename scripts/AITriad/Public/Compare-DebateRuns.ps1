@@ -88,8 +88,14 @@ function Compare-DebateRuns {
         if ($S.PSObject.Properties['taxonomy_gap_analysis'] -and $S.taxonomy_gap_analysis -and
             $S.taxonomy_gap_analysis.PSObject.Properties['pov_coverage'] -and $S.taxonomy_gap_analysis.pov_coverage) {
             $Rates = @()
-            foreach ($Pov in $TopicCamps) {
-                $PovData = $S.taxonomy_gap_analysis.pov_coverage.$Pov
+            $Coverage = $S.taxonomy_gap_analysis.pov_coverage
+            $Known = @($TopicCamps | Where-Object { $Coverage.PSObject.Properties[$_] })
+            if ($Known.Count -eq 0) {   # a debate of another topic than the open one: its own camps count (t/3359)
+                $Known = @($Coverage.PSObject.Properties.Name)
+                Write-Warning "Compare-DebateRuns: $Path has none of the open topic's camps ($($TopicCamps -join ', ')); its taxonomy use is averaged over its own: $($Known -join ', ')."
+            }
+            foreach ($Pov in $Known) {
+                $PovData = $Coverage.$Pov
                 if ($PovData -and $PovData.PSObject.Properties['utilization_rate']) {
                     $Rates += $PovData.utilization_rate
                 }

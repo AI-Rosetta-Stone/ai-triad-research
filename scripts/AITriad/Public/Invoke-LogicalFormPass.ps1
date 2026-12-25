@@ -98,6 +98,8 @@ function Invoke-LogicalFormPass {
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
 
+    Assert-AITopicOnly -Command 'Invoke-LogicalFormPass' -Goal 'Write logical forms of claims' -Reason 'The saved format has a place for that topic''s three camps only.'
+
     # ── Entity register → dolce_category map (the sort join the entity_ref lacks) ─────────
     $entPath = if ($EntitiesPath) { $EntitiesPath } else { Get-EntitiesFilePath }
     $store    = Get-EntitiesStore -Path $entPath -InitIfMissing

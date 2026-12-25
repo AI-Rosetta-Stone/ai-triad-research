@@ -104,6 +104,8 @@ function Show-TriadDialogue {
         return Invoke-AITDebate @CliParams
     }
 
+    Assert-AITopicOnly -Command 'Show-TriadDialogue' -Goal 'Run a debate' -Reason 'Its three debaters are written for that topic.'
+
     # ── Step 1: Validate environment ──────────────────────────────────────────
     Write-Step 'Validating environment'
 

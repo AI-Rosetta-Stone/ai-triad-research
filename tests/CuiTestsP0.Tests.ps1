@@ -134,6 +134,7 @@ Describe 'Test-CuiTax010' -Tag 'health' {
     It 'Skips mutation checks when not authenticated' {
         Mock Invoke-RemoteCheck -ModuleName AITriad -MockWith {
             param($BaseUrl, $Path)
+            if ($Path -eq '/api/topic') { return [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Error = $null; Body = [PSCustomObject]@{ id = 'ai-policy' } } }
             if ($Path -eq '/api/auth/me') {
                 return [PSCustomObject]@{
                     Success = $true; StatusCode = 200; ResponseMs = 20; Error = $null
@@ -157,6 +158,7 @@ Describe 'Test-CuiAuth002' -Tag 'health' {
     It 'Returns pass when anonymous reads work and writes are blocked' {
         Mock Invoke-RemoteCheck -ModuleName AITriad -MockWith {
             param($BaseUrl, $Path)
+            if ($Path -eq '/api/topic') { return [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Error = $null; Body = [PSCustomObject]@{ id = 'ai-policy' } } }
             if ($Path -eq '/api/auth/me') {
                 return [PSCustomObject]@{
                     Success = $true; StatusCode = 200; ResponseMs = 15; Error = $null

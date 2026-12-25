@@ -2511,7 +2511,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "a84b339ef5af4644b8dc7f0387251d82c583fa18de1b203b6f539beb998f0f07"
+      "help_sha256": "b7b22d20566165714bbd7dbc573129b8e9da17c0955174b63b4190b1d2237911"
     },
     "Get-Tax": {
       "syntax": [
@@ -3593,7 +3593,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "02c9f854940710ddca0e6cb0023bbbd9bf2483874dfb6dde19a02b91f975fb8b"
+      "help_sha256": "5d70cd9d33960e36b6e6407cfaf53c2b54e5993115871837433e03f8905e75f7"
     },
     "Invoke-LogicalFormPass": {
       "syntax": [
@@ -5644,7 +5644,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "a77de022b0dd4f958baa2a5f5645c16d17f704d08d6e875c4202244a7ca63e3e"
+      "help_sha256": "29e609214e40fb23adde34244dd446c842a9138486c2f0e2b1c7df068ae21add"
     },
     "Test-ClaimSnapshotTrace": {
       "syntax": [

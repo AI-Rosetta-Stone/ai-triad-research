@@ -230,13 +230,14 @@ function Invoke-OrgClaimMatching {
         throw "Embeddings file has no 'nodes' property: $EmbeddingsPath"
     }
 
-    # Filter to pov nodes (acc/saf/skp-BDI-NNN). Skip policies (pol-*),
+    # Filter to pov nodes ({camp prefix}-BDI-NNN). Skip policies (pol-*),
     # conflicts (conflict-*), and cross-cutting sit/cc rows.
+    $campPattern = Get-TopicCampPrefixPattern   # the active topic's camps (t/3359)
     $nodeIds = [System.Collections.Generic.List[string]]::new()
     $nodeVecs = [System.Collections.Generic.List[double[]]]::new()
     foreach ($p in $embStore.nodes.PSObject.Properties) {
         $id = [string]$p.Name
-        if ($id -notmatch '^(acc|saf|skp)-(beliefs|desires|intentions)-\d+$') { continue }
+        if ($id -notmatch "^($campPattern)-(beliefs|desires|intentions)-\d+`$") { continue }
         $node = $p.Value
         # Node values are structured records with .vector (weighted composite).
         if (-not $node.PSObject.Properties['vector']) { continue }
@@ -492,7 +493,8 @@ function Invoke-OrgClaimMatching {
     # Node proposition text (label + Core description) from loaded taxonomy — shared
     # by the directional gate and the endorsement gate (t/4523: "reuse the shared
     # node_prop construction"). Built whenever either gate needs it.
-    $povByPrefix = @{ acc = 'accelerationist'; saf = 'safetyist'; skp = 'skeptic' }
+    $povByPrefix = @{}
+    foreach ($camp in @((Get-TopicNodePrefixMap).Camps)) { $povByPrefix[$camp.Prefix] = $camp.Key }
     $nodeTextById = @{}
     if (($proposals.Count -gt 0) -and (-not $SkipDirectionalGate -or -not $SkipEndorsementGate)) {
         foreach ($pov in $script:TaxonomyData.Values) {
@@ -517,7 +519,7 @@ function Invoke-OrgClaimMatching {
             $prop = $proposals[$pi]
             $nid = [string]$prop.NodeId
             $nodeText = if ($nodeTextById.ContainsKey($nid)) { $nodeTextById[$nid] } else { '' }
-            $prefix = if ($nid -match '^(acc|saf|skp)-') { $Matches[1] } else { '' }
+            $prefix = if ($nid -match "^($campPattern)-") { $Matches[1] } else { '' }
             $nodePov = if ($prefix -and $povByPrefix.ContainsKey($prefix)) { $povByPrefix[$prefix] } else { '' }
             $reps = @($prop.RepReps)
             for ($ri = 0; $ri -lt $reps.Count; $ri++) {
@@ -587,7 +589,7 @@ function Invoke-OrgClaimMatching {
             $prop = $proposals[$pi]
             $nid = [string]$prop.NodeId
             $nodeText = if ($nodeTextById.ContainsKey($nid)) { $nodeTextById[$nid] } else { '' }
-            $prefix = if ($nid -match '^(acc|saf|skp)-') { $Matches[1] } else { '' }
+            $prefix = if ($nid -match "^($campPattern)-") { $Matches[1] } else { '' }
             $nodePov = if ($prefix -and $povByPrefix.ContainsKey($prefix)) { $povByPrefix[$prefix] } else { '' }
             $reps = @($prop.RepReps)
             for ($ri = 0; $ri -lt $reps.Count; $ri++) {

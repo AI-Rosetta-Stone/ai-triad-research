@@ -407,3 +407,19 @@ Describe 'Get-AIMetadata takes the rendered prompt from its caller (t/2744)' -Ta
         Should -Invoke Invoke-AIByUsage -ModuleName AIEnrich -Times 0
     }
 }
+
+Describe 'Get-AIMetadata keeps the tags of the caller''s camps (t/3359)' -Tag 'ingestion' {
+    It '<Name>' -ForEach @(
+        @{ Name = 'without -CampKey: the AI topic''s camps'; Camps = $null; Keep = @('accelerationist', 'safetyist', 'skeptic', 'cross-cutting', 'situations'); Drop = 'builder' }
+        @{ Name = 'with -CampKey: those camps only'; Camps = @('builder', 'steward'); Keep = @('builder', 'cross-cutting', 'situations'); Drop = 'accelerationist, safetyist, skeptic' }
+    ) {
+        $text = '{"title":"T","authors":[],"date_published":"2024","pov_tags":["accelerationist","safetyist","skeptic","builder","cross-cutting","situations"],"topic_tags":[],"one_liner":"O"}'
+        $mockResponse = [PSCustomObject]@{ Text = $text; Backend = 'gemini'; Model = 'gemini-2.5-flash-lite'; Truncated = $false; Usage = $null; RawResponse = @{} }
+        Mock Invoke-AIApi { $mockResponse } -ModuleName AIEnrich
+        Mock Invoke-AIByUsage { $mockResponse } -ModuleName AIEnrich
+        $with = if ($Camps) { @{ CampKey = $Camps } } else { @{} }
+        $out = @(Get-AIMetadata -MarkdownText 'test doc' -PromptText 'PROMPT' @with 3>&1 6>$null)
+        ($out | Where-Object { $_ -is [hashtable] }).pov_tags | Should -Be $Keep
+        @($out | ForEach-Object { "$_" }) | Should -Contain "AI returned unrecognised POV tags (ignored): $Drop"
+    }
+}

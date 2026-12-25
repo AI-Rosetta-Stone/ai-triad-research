@@ -60,7 +60,7 @@ function Test-OrganizationEdgeIntegrity {
     # lowercase slug that is NOT already claimed by another id family (org-/sit-/pol-/BDI shortcut
     # via the family switch below), and forbid the reserved prefixes to prevent misrouting.
     $srcIdRegex    = '^(?!org-|sit-|pol-)[a-z0-9][a-z0-9._-]{2,}$'
-    $bdiIdRegex    = '^(acc|saf|skp)-(beliefs|desires|intentions)-\d+$'
+    $bdiIdRegex    = "^($(Get-TopicCampPrefixPattern))-(beliefs|desires|intentions)-\d+`$"   # the active topic's camps (t/3359)
     $dateRegex     = '^\d{4}-\d{2}-\d{2}$'
 
     $orgTypes    = @('ALLIED_WITH','COMPETES_WITH','FUNDS')
@@ -90,7 +90,7 @@ function Test-OrganizationEdgeIntegrity {
                 if (Test-Path $ref.Path) { continue }
                 $iss = [OrganizationEdgeIntegrityIssue]::new()
                 $iss.EdgeIndex = -1; $iss.Severity = 'warning'; $iss.Field = 'ResolveRefs'
-                $iss.Message = "$($ref.Path) is missing, so no $($ref.Name) was checked against it. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
+                $iss.Message = "$($ref.Path) is missing, so no $($ref.Name) was checked against it. If this topic doesn't have one yet, there is nothing to fix. Otherwise restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
                 $issues.Add($iss)
             }
             if (Test-Path $orgPath) {

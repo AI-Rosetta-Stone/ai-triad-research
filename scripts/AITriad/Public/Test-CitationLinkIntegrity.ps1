@@ -69,7 +69,7 @@ function Test-CitationLinkIntegrity {
           (a) Link resolution — every taxonomy id referenced by summaries/*.json
               (pov_summaries.{pov}.key_points[].taxonomy_node_id non-null +
                factual_claims[].linked_taxonomy_nodes[]) resolves to a LIVE node OF ITS CLASS:
-                 ^(acc|saf|skp)-  → the POV live-node set (accelerationist/safetyist/skeptic.json)
+                 ^{camp prefix}-  → the POV live-node set (the active topic's camp files)
                  ^sit-            → the live situation registry (situations.json .nodes[].id)
               sit- is resolved, NOT blanket-excluded (t/3598#2), else situation dangles pass.
           (b) Source resolution — every distinct source_id in source_index.json resolves to
@@ -174,7 +174,7 @@ function Test-CitationLinkIntegrity {
     $beliefLive = $beliefIds.All
     $beliefIndexKeys = $beliefIds.Live
     $sitLive = [System.Collections.Generic.HashSet[string]]::new()
-    $sitPath = Join-Path $TaxonomyDir 'situations.json'
+    $sitPath = Join-Path $TaxonomyDir (Get-TopicPovFileMapForRead)['situations']
     if (Test-Path -LiteralPath $sitPath) {
         $sitDoc = Get-Content -Raw -LiteralPath $sitPath | ConvertFrom-Json
         if ($sitDoc.PSObject.Properties['nodes']) {
@@ -186,9 +186,10 @@ function Test-CitationLinkIntegrity {
 
     # ── Leg (a): summary→node link resolution, by declared class ────────────────
     $aOff = [System.Collections.Generic.List[object]]::new()
+    $campRef = "^($(Get-TopicCampPrefixPattern))-"   # the active topic's camps (t/3359)
     function script:Resolve-Ref([string]$ref, [string]$docId, $bl, $sl, $out) {
         if ([string]::IsNullOrWhiteSpace($ref)) { return }
-        if ($ref -match '^(acc|saf|skp)-') {
+        if ($ref -match $campRef) {
             if (-not $bl.Contains($ref)) { $out.Add([pscustomobject]@{ docId = $docId; ref = $ref; class = 'belief' }) }
         }
         elseif ($ref -match '^sit-') {

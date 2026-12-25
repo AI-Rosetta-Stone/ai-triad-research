@@ -14,6 +14,11 @@ function Test-CuiTax010 {
     $Checks = [System.Collections.Generic.List[PSObject]]::new()
     $BaseUrl = $BaseUrl.TrimEnd('/')
 
+    $SkipReason = Get-CuiAITopicSkipReason -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec   # it writes, so on the AI topic's site only (t/3359)
+    if ($SkipReason) {
+        return (New-CuiTestResult -CuiId 'CUI-TAX-010' -Domain 'Taxonomy' -Priority 'P0' -DurationMs $Sw.ElapsedMilliseconds -ErrorMessage $SkipReason -Skipped)
+    }
+
     # Check 1: Verify authenticated (not anonymous)
     $AuthCheck = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/auth/me' -TimeoutSec $TimeoutSec
     $IsAuth = $false

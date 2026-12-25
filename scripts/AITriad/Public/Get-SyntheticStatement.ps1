@@ -7,7 +7,7 @@ function Get-SyntheticStatement {
         Get the synthetic statements generated for a BDI taxonomy element (node).
     .DESCRIPTION
         Reads the synthetic corpus (written by New-SyntheticCorpus) and returns the statement
-        entries for a given BDI element — a taxonomy node id shaped {acc|saf|skp}-{category}-NNN.
+        entries for a given BDI element — a taxonomy node id shaped {camp prefix}-{category}-NNN.
 
         The corpus is stored per-POV at <taxonomy>/synthetic/corpus_<pov>.json; the POV is derived
         from the node id prefix, so only the one relevant corpus file is read. Each returned entry
@@ -100,7 +100,7 @@ function Get-SyntheticStatement {
         $id = $NodeId.Trim()
         $pov = $id.Split('-')[0]
         if ([string]::IsNullOrWhiteSpace($pov) -or $pov -eq $id) {
-            Write-Warning "Node id '$id' has no POV prefix ({acc|saf|skp}-…) — cannot locate its synthetic corpus."
+            Write-Warning "Node id '$id' has no POV prefix ({$(Get-TopicCampPrefixPattern)}-…) — cannot locate its synthetic corpus."
             return
         }
 

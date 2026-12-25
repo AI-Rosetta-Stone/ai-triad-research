@@ -11,6 +11,7 @@ function Test-CuiData001 {
     Set-StrictMode -Version Latest
     $Sw = [System.Diagnostics.Stopwatch]::StartNew()
     $Checks = [System.Collections.Generic.List[PSObject]]::new()
+    $Camps = @(Get-CuiTopicCampKey -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec)   # the site's own topic (t/3359)
 
     # Check 1: GET /api/data/available → { available: true }
     $r = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/data/available' -TimeoutSec $TimeoutSec -ExpectedField 'available'
@@ -33,10 +34,10 @@ function Test-CuiData001 {
     $Checks.Add((New-CuiCheckResult -Check 'GitHub rate limit remaining > 0' -Pass $RateLimitOk `
         -Detail $(if ($RateLimitOk) { "remaining=$($rl.remaining)" } elseif ($hr.Success) { 'Rate limit info not found in /health' } else { "Failed: $($hr.Error)" }) -Ms $hr.ResponseMs))
 
-    # Check 3: All four POV GETs return non-empty (validated via TAX-001 overlap)
+    # Check 3: Every camp's GET and the situations' return non-empty (validated via TAX-001 overlap)
     $AllPovOk = $true
     $PovDetail = ''
-    foreach ($Pov in @('accelerationist', 'safetyist', 'skeptic', 'situations')) {
+    foreach ($Pov in @($Camps) + 'situations') {
         $pr = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path "/api/taxonomy/$Pov" -TimeoutSec $TimeoutSec -ExpectedField 'nodes'
         $NodeCount = 0
         if ($pr.Success -and $pr.Body.PSObject.Properties['nodes']) {
@@ -48,7 +49,7 @@ function Test-CuiData001 {
             break
         }
     }
-    if ($AllPovOk) { $PovDetail = 'All 4 POVs loaded' }
+    if ($AllPovOk) { $PovDetail = "All $($Camps.Count + 1) POVs loaded" }
     $Checks.Add((New-CuiCheckResult -Check 'All POV files populated' -Pass $AllPovOk `
         -Detail $PovDetail))
 
