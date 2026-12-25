@@ -70,8 +70,13 @@ describe('FactSourceCard (t/1746)', () => {
       fireEvent.click(screen.getByRole('button', { name: /Source:/ }));
       expect(await screen.findByRole('button', { name: /Search for it/ })).toBeTruthy();
       expect(screen.queryByText(/Open document/)).toBeNull();
+      // The WARN is recorded by useFallbackWarnings' useEffect; its flush can land after
+      // findByRole resolves under CPU load (t/3280), so wait for it instead of assuming order.
+      await waitFor(() => {
+        const warns = record.mock.calls.map(c => c[0]).filter(e => e.level === 'warn');
+        expect(warns).toHaveLength(1);
+      });
       const warns = record.mock.calls.map(c => c[0]).filter(e => e.level === 'warn');
-      expect(warns).toHaveLength(1);
       expect(warns[0].data).toEqual({ docId: 'doc-a', reason: 'url-rejected' });
       expect(JSON.stringify(warns)).not.toContain(bad);
       unmount();
@@ -83,7 +88,10 @@ describe('FactSourceCard (t/1746)', () => {
     render(<FactSourceCard nodeId="n1" docId="no-such-doc" period={null} />);
     fireEvent.click(screen.getByRole('button', { name: /Source:/ }));
     await screen.findByRole('button', { name: /Search for it/ });
-    expect(record.mock.calls.map(c => c[0]).some(e => e.level === 'warn' && e.data?.reason === 'slug-title')).toBe(true);
+    // Same effect-flush race as above (t/3280): wait for the WARN instead of assuming order.
+    await waitFor(() => {
+      expect(record.mock.calls.map(c => c[0]).some(e => e.level === 'warn' && e.data?.reason === 'slug-title')).toBe(true);
+    });
   });
 
   it('a second card for the same node (cached, already-settled fetch) shows its details, not a stuck skeleton', async () => {
