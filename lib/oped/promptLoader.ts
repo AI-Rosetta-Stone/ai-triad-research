@@ -54,7 +54,7 @@ export function loadPromptTemplate(promptsDir: string, name: string): string {
 }
 
 /** A template's topic tokens (t/2744) rendered first, then this file's own values; an inserted value is never read as a token. */
-function fill(promptsDir: string, name: string, topic: TopicContext, vars: Record<string, string>): string {
+function fill(promptsDir: string, name: string, topic: TopicContext = BUILTIN_AI_CONTEXT, vars: Record<string, string> = {}): string {
   const { text, warnings } = renderPromptTemplate(loadPromptTemplate(promptsDir, name), {
     context: {
       name: topic.name,
@@ -94,7 +94,7 @@ export function loadAndAssemblePrompt(promptsDir: string, ctx: PromptContext): A
   const styleJargon = s?.jargonGuidance ?? sd.jargonGuidance;
   const styleBodyFormat = s?.bodyFormat ?? sd.bodyFormat;
 
-  const system = fill(promptsDir, 'op-ed-generation-system', ctx.topicContext ?? BUILTIN_AI_CONTEXT, {
+  const system = fill(promptsDir, 'op-ed-generation-system', ctx.topicContext, {
     POV_LABEL: ctx.povLabel,
     VOICE_BLOCK: ctx.voiceBlock,
     WORD_COUNT: String(ctx.targetWords),
@@ -130,7 +130,7 @@ export function loadAndAssemblePrompt(promptsDir: string, ctx: PromptContext): A
   return { system, user };
 }
 
-export function assembleSourceBriefPrompt(promptsDir: string, sourceMaterial: string, topic: TopicContext = BUILTIN_AI_CONTEXT): string {
+export function assembleSourceBriefPrompt(promptsDir: string, sourceMaterial: string, topic?: TopicContext): string {
   return fill(promptsDir, 'op-ed-source-brief', topic, {
     SOURCE_MATERIAL: sourceMaterial,
   });

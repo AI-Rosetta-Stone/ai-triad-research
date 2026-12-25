@@ -15,7 +15,8 @@ import type { PovKey } from '../debate/types.js';
 import type { ScoredPovNode, ScoredSituationNode } from '../debate/taxonomyRelevance.js';
 import { scoreNodeRelevance, selectRelevantNodes, selectRelevantSituationNodes } from '../debate/taxonomyRelevance.js';
 import { loadTaxonomy } from '../debate/taxonomyLoader.js';
-import { loadOpEdGrounding, refuseOtherTopicForNow } from './opedTopic.js';
+import { loadOpEdGrounding, otherTopic } from './opedTopic.js';
+import { loadPackVoices } from './packVoices.js';
 import type { TopicContext } from '../topic/context.js';
 import { computeEmbedding } from '../embeddings/onnxEmbedding.js';
 import type { OpEdMember, OpEdParams, OpEdSet, OpEdStage } from './types.js';
@@ -152,6 +153,8 @@ export function preflightOpEdTag(request: GenerateOpEdRequest, deps: OpEdGenerat
   const selection = request.params.tagSelection;
   if (!selection) return undefined;
   const { pov, tag, mode } = selection;
+  // Tags are registered for the AI camps only (t/3272).
+  if (otherTopic(deps.topic)) throw tagRefusal(`Topic "${deps.topic!.id}" has no tagged wings`, ['Omit tagSelection.']);
 
   const problems = validatePovTagSelection(pov, tag);
   if (!request.povs.includes(pov)) problems.push(`tagSelection.pov "${pov}" is not one of the requested povs (${request.povs.join(', ')})`);
@@ -234,7 +237,13 @@ function refuseThinTag(campNodes: PovNode[], embedded: ReadonlySet<string>, sele
 }
 
 /** The soul for one member: the tag soul for the tagged member, its base soul for every other. */
-function voiceFor(pov: PovKey, plan: OpEdTagPlan | undefined, deps: OpEdGeneratorDeps): VoiceSoul {
+function voiceFor(pov: PovKey, plan: OpEdTagPlan | undefined, packVoices: ReadonlyMap<string, VoiceSoul> | undefined): VoiceSoul {
+  // Another topic speaks only from its own personas (t/3272); a camp it does not have was refused with the request.
+  if (packVoices) {
+    const voice = packVoices.get(pov);
+    if (!voice) throw new ActionableError({ goal: 'Generate an op-ed set', problem: `"${pov}" is not a camp of the open topic`, location: 'lib/oped/generate.ts voiceFor', nextSteps: ['Choose a camp of the open topic.'] });
+    return voice;
+  }
   return plan && pov === plan.selection.pov ? plan.voice : loadSoulDoc(pov);
 }
 
@@ -550,8 +559,10 @@ export async function* generateOpEdSet(
 ): AsyncGenerator<OpEdProgressEvent> {
   // ── Tag pre-flight (t/3960): refuse BEFORE any generation, so a bad or thin tag never yields a partial
   // set. Throws ActionableError; an untagged request gets undefined and runs exactly as before.
-  refuseOtherTopicForNow(deps.topic);
   const tagPlan = preflightOpEdTag(request, deps);
+  // Another topic's voices are read before anything is generated (t/3272): a missing persona refuses the whole set.
+  const pack = otherTopic(deps.topic);
+  const packVoices = pack ? loadPackVoices(pack) : undefined;
   const tuning = resolveOpEdTuning(request.params, deps);
   // What the tag did, per camp (only the tagged camp gets an entry). Absent if grounding failed before the
   // filter ran: that member then carries the tag soul (member.soul) but no applied filter, by omission.
@@ -601,7 +612,7 @@ export async function* generateOpEdSet(
   // ── Step 2: sequential voice generation (memory-bounded, t/2719) ──────────
   const members: { pov: PovKey; member: OpEdMember }[] = [];
   for await (const ev of runSequentialVoices({
-    request, deps, setStages, tuning, tagPlan, appliedByPov, groundingByPov, sitNodes, sourceBrief,
+    request, deps, setStages, tuning, tagPlan, packVoices, appliedByPov, groundingByPov, sitNodes, sourceBrief,
   }, members)) {
     yield ev;
   }
@@ -617,6 +628,7 @@ interface VoiceRunContext {
   setStages: OpEdStage[];
   tuning: OpEdTuning;
   tagPlan: OpEdTagPlan | undefined;
+  packVoices: ReadonlyMap<string, VoiceSoul> | undefined;
   appliedByPov: Map<PovKey, AppliedTag | undefined>;
   groundingByPov: Map<PovKey, ScoredPovNode[]>;
   sitNodes: ScoredSituationNode[];
@@ -654,7 +666,7 @@ async function* runSequentialVoices(
       const stages: OpEdStage[] = ctx.setStages.map(s => ({ ...s }));
       try {
         const member = withAppliedTag(
-          await runVoiceGeneration(pov, ctx.groundingByPov.get(pov) ?? [], ctx.sitNodes, ctx.request, ctx.deps, ctx.sourceBrief, voiceFor(pov, ctx.tagPlan, ctx.deps), stages, ctx.tuning.temperature),
+          await runVoiceGeneration(pov, ctx.groundingByPov.get(pov) ?? [], ctx.sitNodes, ctx.request, ctx.deps, ctx.sourceBrief, voiceFor(pov, ctx.tagPlan, ctx.packVoices), stages, ctx.tuning.temperature),
           ctx.appliedByPov.get(pov),
         );
         members.push({ pov, member });
