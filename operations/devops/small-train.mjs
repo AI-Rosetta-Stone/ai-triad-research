@@ -46,10 +46,15 @@ function readBody(body) {
     }
     const open = FENCE_RE.exec(line);
     if (open && open[1].length <= (column ?? 0) + 3) { fence = open[2]; visible.push(''); continue; }
-    // Comments are removed after fences, and a `<!--` quoted in an inline code span opens none.
-    line = line.replace(/(`+)[^`]*\1|<!--.*?-->/g, (m) => (m.startsWith('<') ? '' : m));
-    const opening = line.replace(/(`+)[^`]*\1/g, (m) => ' '.repeat(m.length)).indexOf('<!--');
-    if (opening >= 0) { comment = true; line = line.slice(0, opening); }
+    // Comments are removed after fences. A `<!--` quoted in an inline code span opens none, so the marks are found in a copy with the
+    // spans blanked and cut from both.
+    let mask = line.replace(/(`+)[^`]*\1/g, (m) => ' '.repeat(m.length));
+    for (let at = mask.indexOf('<!--'); at >= 0; at = mask.indexOf('<!--')) {
+      const end = mask.indexOf('-->', at + 4);
+      comment = end < 0;
+      line = line.slice(0, at) + (comment ? '' : line.slice(end + 3));
+      mask = mask.slice(0, at) + (comment ? '' : mask.slice(end + 3));
+    }
     if (!line.trim()) { blank = true; visible.push(''); continue; }
     code = (blank || code) && line.length - line.trimStart().length >= (column ?? 0) + 4;
     if (code) { visible.push(''); continue; }
