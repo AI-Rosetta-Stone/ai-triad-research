@@ -4,8 +4,8 @@
 // t/3169 (Design t/3168#2): a statement's `Evidence (n)` link, before Explain, and the list it opens under the footer, like Caveats.
 // No link when the statement has no evidence (an opening, an intervention, a debate with no evidence stage, a shared copy).
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useStatementEvidence } from './EvidenceContext';
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { EvidenceContext, useStatementEvidence, useStatementEvidenceCount } from './EvidenceContext';
 import { QualityCell, SourceButton, typeWord } from './EvidenceParts';
 import './EvidenceParts.css';
 
@@ -26,11 +26,11 @@ export function useEvidenceDisclosure(entry: { id: string } | undefined): Disclo
 }
 
 export function EvidenceLink({ entryId, open, onToggle }: { entryId: string; open: boolean; onToggle: () => void }) {
-  const items = useStatementEvidence(entryId);
-  if (!items || items.length === 0) return null;
+  const count = useStatementEvidenceCount(entryId);
+  if (count === 0) return null;
   return (
     <button type="button" className="debate-reasoning-toggle" data-evidence-link={entryId} aria-expanded={open} aria-controls={open ? evidenceListId(entryId) : undefined} onClick={onToggle} title="The evidence collected for this statement">
-      {`Evidence (${items.length})`}
+      {`Evidence (${count})`}
     </button>
   );
 }
@@ -43,10 +43,24 @@ export function EvidenceSlot({ entry, disclosure }: { entry: { id: string } | un
 
 export function StatementEvidenceList({ entryId, onClose }: { entryId: string; onClose: () => void }) {
   const items = useStatementEvidence(entryId);
+  const { published, requested, fetch, request, retry } = useContext(EvidenceContext);
   const [openCard, setOpenCard] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const waiting = !items && published && !(requested && fetch === 'idle'); // t/3306: the count came with the debate; the items are fetched now, on opening
+  useEffect(() => { if (waiting) request(); }, [waiting, request]);
   useEffect(() => { root.current?.focus({ preventScroll: true }); }, []);
+  if (waiting) {
+    const failed = requested && fetch === 'error';
+    return (
+      <div ref={root} className="statement-evidence" id={evidenceListId(entryId)} role="region" aria-labelledby={titleId} tabIndex={-1} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+        <h4 id={titleId}>Collected for this statement</h4>
+        <p role={failed ? 'alert' : 'status'}>{failed ? 'Couldn\u2019t load this debate\u2019s evidence.' : 'Loading evidence. This can take a moment for a long debate.'}</p>
+        {failed && <button type="button" className="evidence-link" onClick={retry}>Retry</button>}
+        <button type="button" className="statement-evidence-close" onClick={onClose}>Close</button>
+      </div>
+    );
+  }
   if (!items || items.length === 0) return null;
   return (
     <div
