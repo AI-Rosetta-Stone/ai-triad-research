@@ -8,7 +8,7 @@ import { execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 import { checkPackGit, gitEnvironment, linkedPackFolder, runPackGit } from '../packGit.js';
 
@@ -62,6 +62,47 @@ describe('the pack git policy, shared cases (t/3335)', () => {
     const result = await checkPackGit(pack, env);
     expect(result).toMatchObject(c.expect);
   });
+});
+
+/** Linux's lstat answers ENOTDIR for a path under a file, where Windows says 'not there'. Make this machine answer as Linux does. */
+function lstatAsLinux(): () => void {
+  const real = fs.lstatSync.bind(fs);
+  const spy = vi.spyOn(fs, 'lstatSync').mockImplementation(((file: fs.PathLike, options?: fs.StatSyncOptions) => {
+    for (let at = path.dirname(String(file)); at !== path.dirname(at); at = path.dirname(at)) {
+      if (fs.statSync(at, { throwIfNoEntry: false })?.isFile()) throw Object.assign(new Error('ENOTDIR: not a directory'), { code: 'ENOTDIR' });
+    }
+    return real(file, options);
+  }) as typeof fs.lstatSync);
+  return () => spy.mockRestore();
+}
+
+describe('a file where a folder should be, as Linux reports it (t/3335)', () => {
+  it.for(cases.filter((c) => ['git_not_directory', 'git_missing'].includes(c.expect.reason ?? '')))('$id: $name', async (c, { skip }) => {
+    const pack = path.join(root, `linux-${c.id}`);
+    const env = user(`linux-${c.id}`, c.global);
+    skip(!build(pack, c, env), 'this machine cannot create a file link');
+    const restore = lstatAsLinux();
+    try {
+      expect(await checkPackGit(pack, env)).toMatchObject(c.expect);
+    } finally {
+      restore();
+    }
+  });
+
+  it('allows a folder whose .git/info is a file, rather than failing', async () => {
+    const env = user('info-file');
+    const pack = path.join(root, 'linux-info-file');
+    tfs.mkdirSync(pack, { recursive: true });
+    execFileSync('git', ['init', '-q'], { cwd: pack, env: gitEnvironment(env), stdio: 'pipe', windowsHide: true });
+    tfs.rmSync(path.join(pack, '.git', 'info'), { recursive: true, force: true });
+    put(pack, '.git/info', 'a file');
+    const restore = lstatAsLinux();
+    try {
+      expect(await checkPackGit(pack, env)).toMatchObject({ verdict: 'allow' });
+    } finally {
+      restore();
+    }
+  }, 30_000);
 });
 
 describe('runPackGit (t/3335)', () => {

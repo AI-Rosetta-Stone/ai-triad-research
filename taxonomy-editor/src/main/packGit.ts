@@ -35,7 +35,14 @@ const refuse = (reason: PackGitReason, at: { key?: string; path?: string } = {})
 
 /** What is at `file`, the link itself when it is one; null when nothing is. */
 function entryAt(file: string): fs.Stats | null {
-  return fs.lstatSync(file, { throwIfNoEntry: false }) ?? null; // anything but 'not there' is thrown
+  try {
+    return fs.lstatSync(file, { throwIfNoEntry: false }) ?? null;
+  } catch (err) {
+    // A file where a folder should be: Linux answers ENOTDIR, Windows 'not there'. Nothing is at `file` either way.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOTDIR') throw err;
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'packGit', level: 'warn', message: `A file stands where a folder is expected on the way to '${file}'` });
+    return null;
+  }
 }
 const isLink = (file: string): boolean => entryAt(file)?.isSymbolicLink() ?? false;
 
