@@ -29,6 +29,7 @@ import { assertCreateOpEdPayload } from './opedValidation.js';
 import { sourceProvenance } from './opedProvenance.js';
 import { parseShimLine, decodeB64Fields, buildConvertStdin, parseShimError } from './opedShimTransport.js';
 import { trustedHandle } from './trustedHandle.js';
+import { assertTopicServed, servedTopic } from '../servedTopic.js';
 
 // Shared prompts dir: op-ed-*.prompt artifacts (relocated to lib/oped/prompts by t/2609).
 const PROMPTS_DIR = path.join(PROJECT_ROOT, 'lib', 'oped', 'prompts');
@@ -230,6 +231,20 @@ function renderOpEdSetMarkdown(set: OpEdSet): string {
   return lines.join('\n');
 }
 
+/** t/3293: an op-ed is written with the AI topic's camps and voices, so another topic is refused until t/3272. */
+function assertOpEdTopic(): void {
+  assertTopicServed(); // a refused topic keeps the manifest's own error
+  const { kind, ctx } = servedTopic();
+  if (kind === 'ai') return;
+  throw new ActionableError({
+    goal: 'Write an op-ed',
+    problem: 'Op-eds can only be written on the AI topic for now.',
+    location: `ipc/opedHandlers create-oped-set (topic '${ctx.id}')`,
+    nextSteps: ['Open the AI topic to write an op-ed.'],
+    code: 'OPED_TOPIC_NOT_SERVED',
+  });
+}
+
 // ── Handler registration ──────────────────────────────────────────────────────
 
 export function registerOpEdHandlers(): void {
@@ -240,6 +255,7 @@ export function registerOpEdHandlers(): void {
     params: OpEdParams;
     voices: PovKey[];
   }) => {
+    assertOpEdTopic(); // before any source is fetched or any AI call
     const { topic, url, documentSource, params, voices } = payload;
 
     // A create needs a source (topic OR url OR documentSource — FromUrl sends an empty topic) plus a voice.
