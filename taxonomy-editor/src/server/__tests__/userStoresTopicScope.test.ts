@@ -25,6 +25,7 @@ import { FilesystemBackend } from '../storage/filesystemBackend.js';
 import { TopicContainedBackend } from '../storage/topicContainedBackend.js';
 import { BRIEF_ARTIFACTS } from '../../../../lib/brief/types.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 /** A default backend that fails the test on any use. */
 const forbidden = new Proxy({}, { get: (_t, k) => (k === 'then' ? undefined : () => { throw new Error(`the default backend was used under a non-default topic: ${String(k)}`); }) }) as StorageBackend;
@@ -41,7 +42,7 @@ describe('the brief-export and template stores under a non-default topic (t/2172
     inner = new FilesystemBackend({ root });
     setBriefExportBackend(forbidden);
     setUserContentBackend(forbidden);
-    configureUserStoreScopes({ defaultTopicId: 'ai-policy', topicIds: () => ['ai-policy', 'energy-policy', 'water-policy'], blobs: { get: (id, kind) => new TopicContainedBackend(inner, kind, id) } });
+    configureUserStoreScopes({ requestContext: async () => nonAiTopicContext(), defaultTopicId: 'ai-policy', topicIds: () => ['ai-policy', 'energy-policy', 'water-policy'], blobs: { get: (id, kind) => new TopicContainedBackend(inner, kind, id) } });
     topic.id = 'energy-policy';
   });
   afterEach(() => {

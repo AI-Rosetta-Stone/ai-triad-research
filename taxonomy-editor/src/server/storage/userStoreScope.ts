@@ -14,6 +14,8 @@
 
 import path from 'path';
 import { ActionableError } from '../../../../lib/debate/errors.js';
+import { campsFromTranscript, campsFromTranscriptIn, type DebateCamp } from '../../../../lib/debate/debateCamps.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 import { resolveDataPath } from '../config.js';
 import { isRequestTopicOtherThan, requestTopicTarget, resolveTopicDataTarget, type TopicTarget } from './topicResolve.js';
 import { topicBlobName } from './topicPaths.js';
@@ -25,6 +27,8 @@ export interface UserStoreConfig {
   blobs: { get(topicId: string, kind: TopicBlobKind): StorageBackend };
   /** Every topic id of the site, the default included: a per-user LIMIT is counted over all of them (t/2172#40). */
   topicIds: () => readonly string[];
+  /** The loaded context of the REQUEST topic (the resolver's `forRequest`), for what a store derives from a topic's camps (t/3363). */
+  requestContext: () => Promise<TopicContext>;
 }
 
 let config: UserStoreConfig | null = null;
@@ -35,6 +39,15 @@ export function configureUserStoreScopes(next: UserStoreConfig | null): void { c
 /** True when the stores are wired and this request is for a non-default topic: a path built for the default topic must not be used. Throws if wired and the request has no topic. */
 export function isOtherTopicRequest(): boolean {
   return config !== null && isRequestTopicOtherThan(config.defaultTopicId);
+}
+
+/** How a user's list names the camps that spoke, for the request topic (t/3363). Ask once per listing. The default topic and an unwired server read the built-in camps,
+ *  as before; another topic reads its own, so its lists are not empty. `DebateCamp` names only the AI topic's ids. */
+export async function requestTopicCamps(): Promise<(transcript: unknown) => DebateCamp[]> {
+  const cfg = config;
+  if (cfg === null || !isRequestTopicOtherThan(cfg.defaultTopicId)) return campsFromTranscript;
+  const context = await cfg.requestContext();
+  return (transcript) => campsFromTranscriptIn(context, transcript) as DebateCamp[];
 }
 
 /** For a store whose files are in the DEFAULT topic's pack repository (harvests, calibration), until it goes through the topic's own backend (t/2172 slice 2c):

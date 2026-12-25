@@ -21,6 +21,7 @@ import { log } from '../logger.js';
 import { saveDebateSession, debatesScopeOfUser } from '../storage/debateStore.js';
 import { storeOwnDebateLeadImage } from '../storage/debateLeadImage.js';
 import { communityStoreScope, configureCommunityTopicStores } from '../community/communityTopicStore.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 let root: string;
 let data: FilesystemBackend;
@@ -32,7 +33,7 @@ beforeEach(async () => {
   data = new FilesystemBackend({ root: path.join(root, 'data') });
   blobs = new FilesystemBackend({ root: path.join(root, 'blobs') });
   setUserContentBackend(data);
-  configureUserStoreScopes({ defaultTopicId: 'ai-policy', topicIds: () => ['ai-policy', 'energy-policy'], blobs: { get: (id, kind) => new TopicContainedBackend(blobs, kind, id) } });
+  configureUserStoreScopes({ requestContext: async () => nonAiTopicContext(), defaultTopicId: 'ai-policy', topicIds: () => ['ai-policy', 'energy-policy'], blobs: { get: (id, kind) => new TopicContainedBackend(blobs, kind, id) } });
   topic.id = 'energy-policy';
   // The DEFAULT topic holds a copied debate with a lead image, and the community item it was copied from is published.
   await data.writeFile(path.join(root, 'data', 'users', 'u2', 'debates', 'debate-d1.json'), JSON.stringify({ id: 'd1', copied_from_community: 'orig1', lead_image: { source: 'x' } }));

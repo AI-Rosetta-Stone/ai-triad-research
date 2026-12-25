@@ -24,6 +24,7 @@ import { FilesystemBackend } from '../storage/filesystemBackend.js';
 import { TopicContainedBackend } from '../storage/topicContainedBackend.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import type { InquiryResult } from '../../../../lib/inquiry/index.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 describe('op-ed sets and inquiry results under a non-default topic (t/2172 2a)', () => {
   let root: string;
@@ -36,7 +37,7 @@ describe('op-ed sets and inquiry results under a non-default topic (t/2172 2a)',
     inner = new FilesystemBackend({ root: path.join(root, 'blobs') });
     data = new FilesystemBackend({ root: path.join(root, 'data') });
     setUserContentBackend(data);
-    configureUserStoreScopes({ defaultTopicId: 'ai-policy', topicIds: () => ['ai-policy', 'energy-policy'], blobs: { get: (id, kind) => new TopicContainedBackend(inner, kind, id) } });
+    configureUserStoreScopes({ requestContext: async () => nonAiTopicContext(), defaultTopicId: 'ai-policy', topicIds: () => ['ai-policy', 'energy-policy'], blobs: { get: (id, kind) => new TopicContainedBackend(inner, kind, id) } });
     Object.assign(state, { topic: 'energy-policy', anon: false, user: 'u1' });
   });
   afterEach(() => {
