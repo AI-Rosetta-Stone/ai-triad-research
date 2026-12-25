@@ -10,7 +10,9 @@ param([string]$Destination = (Join-Path $env:LOCALAPPDATA 'aitriad'), [switch]$S
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'TaskTriggerOffsets.ps1')
 . (Join-Path $PSScriptRoot 'ToolsClone.ps1')
-$names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor', 'pr-doctor-watchdog', 'disk-alarm', 'scratch-expiry', 'data-compliance-notify', 'data-compliance-notify-watchdog', 'DataComplianceChat', 'Clear-StaleGitLocks', 'ToolsClone'
+$names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor', 'pr-doctor-watchdog', 'disk-alarm', 'scratch-expiry', 'data-compliance-notify', 'data-compliance-notify-watchdog', 'DataComplianceChat', 'AlertSummary', 'ci-alert-notify', 'Clear-StaleGitLocks', 'ToolsClone'
+# t/3313: helpers kept one folder up that a task script dot-sources; installed beside the scripts.
+$parentHelpers = @('CiAlertEscalationVerdict')
 if (-not (Test-Path -LiteralPath $Destination)) { throw "Destination $Destination does not exist" }
 # No LOCALAPPDATA (a non-Windows runner, where the tests run in CI) means there is no real destination and no Windows task: the clone and trigger steps are skipped, they do not throw.
 $realDestination = if ($env:LOCALAPPDATA) { [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'aitriad')).TrimEnd('\') } else { $null }
@@ -25,8 +27,8 @@ else {
     $tcState = Initialize-ToolsClone -Paths $tcPaths -Url $tcUrl -Git $tcGit -LogSink { param($m) Write-Host $m } -WhatIf:$WhatIfPreference
     if ($tcState -eq 'ok') { Write-Host ('tools clone: unchanged ({0}; {1} ref(s); origin/main {2})' -f $tcPaths.Clone, @(& git -C $tcPaths.Clone for-each-ref).Count, (& git -C $tcPaths.Clone rev-parse --short refs/remotes/origin/main)) }
 }
-foreach ($n in $names) {
-    $src = Join-Path $PSScriptRoot "$n.ps1"
+foreach ($n in @($names) + $parentHelpers) {
+    $src = Join-Path $(if ($n -in $parentHelpers) { Split-Path -Parent $PSScriptRoot } else { $PSScriptRoot }) "$n.ps1"
     $dst = Join-Path $Destination "$n.ps1"
     if (-not (Test-Path -LiteralPath $src)) { throw "Missing repo copy $src" }
     $same = (Test-Path -LiteralPath $dst) -and ((Get-FileHash $src).Hash -eq (Get-FileHash $dst).Hash)
