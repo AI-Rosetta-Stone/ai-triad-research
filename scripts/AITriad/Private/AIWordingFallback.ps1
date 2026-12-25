@@ -758,6 +758,22 @@ EXAMPLE OUTPUT (for a hypothetical document about EU AI regulation):
 }
 '@
         # t/3395: the AI topic keeps these passages as they were; other topics get the text in the prompt file.
+        'pov-summary-system-camp-bridging' = @'
+      BANNED CONSTRUCTION — camp bridging: do not write the point as a claim
+      ABOUT the camp's relationship to the document's content. This includes,
+      but is not limited to:
+        "From an <camp> perspective, this …"
+        "This aligns with / supports the <camp> goal of …"
+        "<Camp>s would support/endorse/reject this because …"
+        "This is relevant to <camp> because …"
+      These are all the same move — translating a topic into a camp's language
+      instead of quoting what the document itself asserts. A point for an
+      untagged camp must be phrased exactly as you would phrase it for a tagged
+      camp: as something the document says, not as something a camp would say
+      about the document. If you cannot state the point without naming the camp
+      inside the point's own text, the document does not actually make that
+      point for that camp — leave the cell empty instead.
+'@
         'pov-summary-system-depth-length' = @'
   Each key_point "point" field must be 3-6 sentences that do ALL of the following:
 '@

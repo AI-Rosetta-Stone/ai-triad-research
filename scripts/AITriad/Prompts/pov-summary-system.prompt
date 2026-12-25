@@ -64,20 +64,19 @@ REQUIRED EXTRACTION EFFORT (hard constraints):
     • Untagged camps: extract a point only when the document itself argues for or
       against a position that camp holds. A document's topic overlapping a camp's
       interests is not enough.
-      BANNED CONSTRUCTION — camp bridging: do not write the point as a claim
-      ABOUT the camp's relationship to the document's content. This includes,
-      but is not limited to:
-        "From an <camp> perspective, this …"
-        "This aligns with / supports the <camp> goal of …"
-        "<Camp>s would support/endorse/reject this because …"
-        "This is relevant to <camp> because …"
-      These are all the same move — translating a topic into a camp's language
-      instead of quoting what the document itself asserts. A point for an
-      untagged camp must be phrased exactly as you would phrase it for a tagged
-      camp: as something the document says, not as something a camp would say
-      about the document. If you cannot state the point without naming the camp
-      inside the point's own text, the document does not actually make that
-      point for that camp — leave the cell empty instead.{{SLOT:workedExamples:pov-summary-system-bridging-examples}}
+{{SLOT:workedExamples:pov-summary-system-camp-bridging}}{{SLOT:workedExamples:pov-summary-system-bridging-examples}}
+{{SLOT_ELSE:begin:workedExamples:pov-summary-system-camp-bridging}}
+      BANNED CONSTRUCTION — camp bridging in Part 1: Part 1 of a point is only what
+      the document asserts. Do not write it as a claim about the camp's relationship
+      to the document, for example "From an <camp> perspective, this …",
+      "This supports the <camp> goal of …", "<Camp>s would endorse this because …"
+      or "This is relevant to <camp> because …". A camp is named only in Part 2,
+      which opens "For the <camp> camp, ". For an untagged camp, Part 2 never creates
+      a point: Part 1 must already be a position the document itself argues for or
+      against, worded as you would word it for a tagged camp. If you cannot state
+      Part 1 without naming the camp, the document does not make that point for that
+      camp: leave the cell empty instead.
+{{SLOT_ELSE:end}}
     • If no POV tags are given, treat every camp as tagged.
     • An empty camp is a correct answer when the document does not engage it.
       Declare each empty cell in "empty_cells" with a one-line reason.

@@ -68,7 +68,7 @@ function Get-AITSummaryPointPrompt {
     }
     $Lead = '2-5 sentences. First what the document says (1-3 sentences, no camp names), then \"For the '
     # t/3395: a claim with a figure also gives the document's sentence; Repair-SummaryClaimSentence checks it.
-    $Sentence = 'REQUIRED when the claim states a figure (a number, percentage or amount, in digits or words); omit otherwise. The sentence or sentences of the document that state the figure, copied exactly: one string, or an array of 2 to 4 strings when the figures are in separate places. A claim is discarded when its quoted sentences do not hold its figures.'
+    $Sentence = 'REQUIRED when the claim states a figure (a number, percentage or amount, in digits or words; a year or the day in a date does not count); omit otherwise. Copy, word for word, the sentence or sentences of the document that state it: one string, or an array of 2 to 4 strings when the figures are in separate places. The copied sentences must say what your claim says: the same subject, measure, period and direction, and who said or estimated it. Do not calculate or convert a figure. A claim whose quoted sentences do not hold its figures is discarded.'
     @{
         POINT_LEAD_FIRST     = $Lead
         POINT_LEAD           = $Lead
