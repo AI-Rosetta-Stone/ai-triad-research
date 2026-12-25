@@ -4,12 +4,16 @@
 // t/3193 step 2 (docs/ux/new-topic-flow.md 3.4): the tool proposes sub-topics, the person chooses. Nothing is ticked for them.
 
 import { useState } from 'react';
+import { api } from '@bridge';
+import { useSavedRead } from './useSavedRead';
 import type { SetupFlow, StageId } from '@lib/topic/setupSchema';
 import { SetupFrame } from './SetupFrame';
 import { StepStatusPanel } from './StepStatusPanel';
 import { useTopicStep } from './useTopicStep';
 
 export interface SubtopicRow {
+  /** Set once saved; sent back so a rename keeps it. */
+  id?: string;
   label: string;
   description: string;
   tensions: string[];
@@ -25,6 +29,12 @@ const toRows = (result: unknown): SubtopicRow[] =>
 
 const stored = (flow: SetupFlow | null): SubtopicRow[] =>
   toRows((flow?.stages['2']?.draft as { suggested?: { result?: unknown } } | undefined)?.suggested?.result);
+
+/** Names are how a saved row and a suggestion are matched. */
+const addNew = (kept: SubtopicRow[], more: SubtopicRow[]): SubtopicRow[] => {
+  const names = new Set(kept.map(r => r.label.toLowerCase()));
+  return [...kept, ...more.filter(r => !names.has(r.label.toLowerCase()))];
+};
 
 /** The sentence beside the button: why it is blocked, or advice when the number is outside what works well. */
 export function subtopicCountNote(chosen: number): { text: string; blocks: boolean } | null {
@@ -64,22 +74,21 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
   const save = useTopicStep();
   const chosen = rows.filter(r => r.chosen);
   const note = subtopicCountNote(chosen.length);
-  const busy = find.running || save.running;
+  const saved = useSavedRead(() => api.readTopicSetupSubtopics(), ({ subtopics }) => {
+    setRows(current => addNew(subtopics.subtopics.map(s => ({ id: s.id, label: s.label, description: s.description, tensions: s.tensions, chosen: true })), current));
+  });
+  const busy = find.running || save.running || saved.loading;
 
   const suggest = async () => {
     const outcome = await find.run('Find-TopicSubtopic', {});
     if (outcome?.status !== 'Completed') return;
     // What the person chose or added stays; a new suggestion only adds names they do not have.
-    setRows(current => {
-      const kept = current.filter(r => r.chosen);
-      const names = new Set(kept.map(r => r.label.toLowerCase()));
-      return [...kept, ...toRows(outcome.result).filter(r => !names.has(r.label.toLowerCase()))];
-    });
+    setRows(current => addNew(current.filter(r => r.chosen), toRows(outcome.result)));
     onSaved(false);
   };
 
   const approve = async () => {
-    const outcome = await save.run('Set-TopicSubtopic', { Subtopic: chosen.map(({ label, description, tensions }) => ({ label: label.trim(), description, tensions })) });
+    const outcome = await save.run('Set-TopicSubtopic', { Subtopic: chosen.map(({ id, label, description, tensions }) => ({ ...(id ? { id } : {}), label: label.trim(), description, tensions })) });
     if (outcome?.status === 'Completed') onSaved(true);
   };
 
@@ -95,7 +104,8 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
   return (
     <SetupFrame flow={flow} stage="2" purpose="Choose the parts of the issue that documents and debates are sorted into."
       onOpenStep={onOpenStep} onLeave={onLeave}
-      primary={{ label: 'Approve and continue', disabled: busy || !!note?.blocks || chosen.some(r => !r.label.trim()), onPress: () => void approve() }}>
+      primary={{ label: 'Approve and continue', disabled: busy || saved.problem !== null || !!note?.blocks || chosen.some(r => !r.label.trim()), onPress: () => void approve() }}>
+      {saved.problem && <p className="topic-status topic-status--error" role="alert">⚠ {saved.problem}</p>}
       <button type="button" className="btn" disabled={busy} onClick={() => void suggest()}>{rows.length === 0 ? 'Suggest sub-topics' : 'Suggest again'}</button>
       <StepStatusPanel running={find.running} progress={find.progress} result={find.result} actions={actions} />
       <StepStatusPanel running={false} progress={{}} result={save.result} actions={{ ...actions, onRetry: () => void approve() }} />

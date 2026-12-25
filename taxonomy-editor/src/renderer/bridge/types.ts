@@ -753,6 +753,8 @@ export interface AppAPI {
   runTopicCommand: (request: import('../../shared/topicSetupContract.js').TopicCommandRequest) => Promise<import('../../shared/topicSetupContract.js').TopicStepResult>;
   cancelTopicCommand: (runId: string) => void;
   readTopicSetupFlow: () => Promise<import('../../shared/topicSetupContract.js').TopicFlowRead>;
+  readTopicSetupScope: () => Promise<import('../../shared/topicSetupContract.js').TopicScopeRead>;
+  readTopicSetupSubtopics: () => Promise<import('../../shared/topicSetupContract.js').TopicSubtopicsRead>;
   onTopicCommandProgress: (callback: (message: import('../../shared/topicSetupContract.js').TopicProgressMessage) => void) => () => void;
   createOpEdSet: (payload: CreateOpEdPayload) => Promise<{ set_id: string }>;
   /** t/3228: can this copy turn a web link into an op-ed source? An installed desktop copy may not; web always can. */

@@ -7,8 +7,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import type { SetupFlow } from '@lib/topic/setupSchema';
 
-const h = vi.hoisted(() => ({ run: vi.fn() }));
-vi.mock('@bridge', () => ({ api: { runTopicCommand: h.run, cancelTopicCommand: vi.fn(), onTopicCommandProgress: () => () => {} } }));
+const h = vi.hoisted(() => ({ run: vi.fn(), scope: vi.fn(), subtopics: vi.fn() }));
+vi.mock('@bridge', () => ({ api: { runTopicCommand: h.run, cancelTopicCommand: vi.fn(), onTopicCommandProgress: () => () => {}, readTopicSetupScope: h.scope, readTopicSetupSubtopics: h.subtopics } }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
 import { FrameStep } from './FrameStep';
@@ -20,7 +20,11 @@ const props = () => ({ onOpenStep: vi.fn(), onLeave: vi.fn(), onSaved: vi.fn(), 
 const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
 const type = (label: RegExp, value: string) => fireEvent.change(screen.getByRole('textbox', { name: label }), { target: { value } });
 
-beforeEach(() => { h.run.mockReset(); });
+beforeEach(() => {
+  h.run.mockReset();
+  h.scope.mockResolvedValue({ state: 'absent' });
+  h.subtopics.mockResolvedValue({ state: 'absent' });
+});
 afterEach(cleanup);
 
 describe('step 1, the issue', () => {
@@ -31,7 +35,7 @@ describe('step 1, the issue', () => {
       rewrites: [{ sentence: 'Should the region build tidal power?', why: 'Neutral.' }],
       topicId: 'tidal-power', domainPhrase: 'tidal power', coreProposition: 'It should.', tensions: ['Cost'],
     })).mockResolvedValueOnce(done({}));
-    render(<FrameStep flow={flow()} {...p} />);
+    await act(async () => { render(<FrameStep flow={flow()} {...p} />); });
     type(/The issue/, 'Tidal power is good?');
     expect(screen.getByRole('button', { name: 'Approve and continue' })).toBeDisabled();
     await press('Check wording');
@@ -55,7 +59,7 @@ describe('step 2, sub-topics', () => {
   it('shows a stored suggestion with nothing ticked, and saves what the person chose', async () => {
     const p = props();
     h.run.mockResolvedValue(done({}));
-    render(<SubtopicStep flow={flow({ '2': { state: 'in_progress', calls: 1, costUsd: 0.02, draft: { schemaVersion: 1, suggested: { result: suggested } } } })} {...p} />);
+    await act(async () => { render(<SubtopicStep flow={flow({ '2': { state: 'in_progress', calls: 1, costUsd: 0.02, draft: { schemaVersion: 1, suggested: { result: suggested } } } })} {...p} />); });
     expect(screen.getAllByRole('checkbox').every(box => !(box as HTMLInputElement).checked)).toBe(true);
     expect(screen.getByRole('button', { name: 'Approve and continue' })).toBeDisabled();
     for (const name of ['Cost', 'Wildlife', 'Grid']) fireEvent.click(screen.getByRole('checkbox', { name: `Choose ${name}` }));
@@ -65,9 +69,28 @@ describe('step 2, sub-topics', () => {
     expect(p.onSaved).toHaveBeenCalledWith(true);
   });
 
+  it('shows what was saved, ticked, and keeps each id through a rename', async () => {
+    h.subtopics.mockResolvedValue({ state: 'ok', subtopics: { schemaVersion: 1, subtopics: ['cost', 'fish', 'grid'].map(id => ({ id, label: id, description: id, tensions: [] })) } });
+    h.run.mockResolvedValue(done({}));
+    await act(async () => { render(<SubtopicStep flow={flow()} {...props()} />); });
+    fireEvent.change(screen.getAllByRole('textbox', { name: 'Sub-topic name' })[0]!, { target: { value: 'Price' } });
+    await press('Approve and continue');
+    expect(h.run.mock.calls[0]![0].params.Subtopic.map((s: { id: string; label: string }) => [s.id, s.label])).toEqual([['cost', 'Price'], ['fish', 'fish'], ['grid', 'grid']]);
+  });
+
+  it('fills the scope that was saved and says when a saved file cannot be read', async () => {
+    h.scope.mockResolvedValue({ state: 'ok', scope: { schemaVersion: 1, in: ['The estuary', 'The grid'], out: [], tensions: [] } });
+    await act(async () => { render(<FrameStep flow={flow()} {...props()} />); });
+    expect(screen.getByRole('textbox', { name: /In scope/ })).toHaveValue('The estuary\nThe grid');
+    cleanup();
+    h.subtopics.mockResolvedValue({ state: 'invalid', problem: 'subtopics.json is damaged.' });
+    await act(async () => { render(<SubtopicStep flow={flow()} {...props()} />); });
+    expect(screen.getByRole('alert')).toHaveTextContent('subtopics.json is damaged.');
+  });
+
   it('keeps the chosen and added rows when asked to suggest again', async () => {
     h.run.mockResolvedValue(done(suggested));
-    render(<SubtopicStep flow={flow()} {...props()} />);
+    await act(async () => { render(<SubtopicStep flow={flow()} {...props()} />); });
     type(/Add your own/, 'Fishing');
     await press('Add');
     await press('Suggest again');
