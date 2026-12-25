@@ -2760,6 +2760,10 @@ jobs:
       - name: my-prs ownership suite
         run: node --test operations/devops/my-prs.test.mjs
 
+      # t/3336: the dequeue alert's issue text names the approved enqueue script, never a raw merge command.
+      - name: merge-queue dequeue alert text
+        run: node --test operations/devops/merge-queue-dequeue-alert.test.mjs
+
       # t/396: the pre-bulk-loop budget check passes above the floor and fails closed below it or
       # on an unreadable rate_limit.
       - name: gh-budget suite
