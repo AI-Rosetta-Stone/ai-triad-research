@@ -39,6 +39,7 @@ import {
 import { callGeminiBatchEmbed } from '../ai-client/providers/gemini-embeddings.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { DebateRateLimiter } from './debateRateLimiter.js';
+import { createUsageLedger, type ModelUsage } from './usageLedger.js';
 import {
   computeEmbedding as onnxComputeEmbedding,
   computeEmbeddings as onnxComputeEmbeddings,
@@ -103,6 +104,8 @@ export interface ExtendedAIAdapter extends AIAdapter {
   generateTextWithSearch?(prompt: string, model?: string): Promise<{ text: string; searchQueries?: string[]; citations?: GroundingCitation[] }>;
   nliClassify?(pairs: { text_a: string; text_b: string }[]): Promise<{ results: { nli_label: string; nli_entailment: number }[] }>;
   computeQueryEmbedding?(text: string): Promise<{ vector: number[] }>;
+  /** t/3340: what every request this adapter sent used, per model. */
+  usageTotals?(): ModelUsage[];
 }
 
 // ── Model registry (filesystem loading) ─────────────────
@@ -206,9 +209,10 @@ function callEnvelopeProvider(
   req: GenerateRequest,
   apiKey: string,
   registry: ModelRegistry,
+  send: typeof globalThis.fetch,
 ): Promise<ProviderResult> {
   const sysText = envelopeSystemText(req.envelope);
-  return callProvider(fetch, backend, req.envelope.layer4_variable, req.model, apiKey, {
+  return callProvider(send, backend, req.envelope.layer4_variable, req.model, apiKey, {
     ...req.options,
     timeoutMs: resolveTimeout(req.options?.timeoutMs, req.model, registry), // t/3644: floor-enforced
     systemMessage: sysText || undefined,
@@ -271,6 +275,7 @@ function computeEmbeddingViaPython(repoRoot: string, text: string): number[] | n
 
 export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): ExtendedAIAdapter {
   const registry = loadRegistry(repoRoot);
+  const ledger = createUsageLedger();   // t/3340: every request sent, for the caller to price
   const rateLimiter = new DebateRateLimiter(!!explicitApiKey);
   let _lastProviderModel: string | undefined;
 
@@ -361,7 +366,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
 
     const attemptCall = () => callWithTimeout(
       (signal) => withRetry(
-        () => callProvider(signalFetch(fetch, signal), backend, prompt, apiModelId, apiKey, opts),
+        () => ledger.track({ model, apiModelId, backend }, signalFetch(fetch, signal), send => callProvider(send, backend, prompt, apiModelId, apiKey, opts)),
         CLI_RETRY_CONFIG, `${backend}/${apiModelId}`, retryLog,
       ),
       timeoutMs,
@@ -450,7 +455,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
         const fbOpts = { ...opts, timeoutMs: fbTimeoutMs, fixedTemperature: fb.fixedTemperature };
         const fbResult = await callWithTimeout(
           (signal) => withRetry(
-            () => callProvider(signalFetch(fetch, signal), fb.backend, prompt, fb.apiModelId, fbKey, fbOpts),
+            () => ledger.track({ model: fbModel, apiModelId: fb.apiModelId, backend: fb.backend }, signalFetch(fetch, signal), send => callProvider(send, fb.backend, prompt, fb.apiModelId, fbKey, fbOpts)),
             { ...CLI_RETRY_CONFIG, maxRetries: 2 }, `cascade:${fb.backend}/${fb.apiModelId}`, retryLog,
           ),
           fbTimeoutMs,
@@ -491,7 +496,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     });
     try {
       const result = await withRetry(
-        () => callEnvelopeProvider(backend, resolvedReq, apiKey, registry),
+        () => ledger.track({ model: request.model, apiModelId, backend }, fetch, send => callEnvelopeProvider(backend, resolvedReq, apiKey, registry, send)),
         CLI_RETRY_CONFIG, `${backend}/${apiModelId}`, retryLog,
       );
 
@@ -546,6 +551,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
   const adapter: ExtendedAIAdapter = {
     generateText: doGenerateText,
     registry,
+    usageTotals: () => ledger.totals(),
     generate: process.env.DEBATE_ENVELOPE !== '0' ? doGenerate : undefined,
     get lastProviderModel() { return _lastProviderModel; },
 
@@ -555,7 +561,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
 
       if (backend === 'gemini') {
         const apiKey = resolveApiKey(backend, explicitApiKey);
-        const result = await geminiGroundedSearch(fetch, prompt, apiModelId, apiKey);
+        const result = await ledger.track({ model: resolved, apiModelId, backend }, fetch, send => geminiGroundedSearch(send, prompt, apiModelId, apiKey));
         return { text: result.text, searchQueries: result.searchQueries, citations: result.citations };
       }
 

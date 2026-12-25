@@ -12,6 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createCLIAdapter } from './aiAdapter.js';
+import type { ModelUsage } from './usageLedger.js';
 import { planDebate } from './debatePlan.js';
 import { assertPolicyIsOnlySource, topicFromPolicy } from './policyTopic.js';
 import { selectTopic, resolveSeats, loadSelectedTaxonomy } from './topicSelect.js';
@@ -245,6 +246,9 @@ function resolveSessionSouls(config: CLIConfig, repoRoot: string) {
   return { resolvedSeatTags, effectiveSoulResolver };
 }
 
+/** t/3340: what this run's requests have used so far; reported when the debate finishes and when it fails. */
+let usageSoFar: () => ModelUsage[] = () => [];
+
 async function main(): Promise<void> {
   const { configPath, disableTurnValidation, maxTurnRetries, perturbationPrompt, perturbationTurn, exploreFirst: cliExploreFirst, exploreModel: cliExploreModel, resumePath } = parseArgs();
   let configText: string;
@@ -439,6 +443,7 @@ async function main(): Promise<void> {
     : undefined;
 
   const adapter = createCLIAdapter(repoRoot, config.apiKey);
+  usageSoFar = () => adapter.usageTotals?.() ?? [];
   const model = config.model ?? process.env.AI_MODEL ?? 'gemini-3.5-flash-lite';
   log(`Model: ${model}`);
 
@@ -744,6 +749,7 @@ async function main(): Promise<void> {
       rounds: engineConfig.rounds,
       entries: session.transcript.length,
       apiCalls: session.diagnostics?.overview.total_ai_calls ?? 0,
+      usage: usageSoFar(),
       totalTimeMs: elapsed,
       claimsAccepted: session.diagnostics?.overview.claims_accepted ?? 0,
       claimsRejected: session.diagnostics?.overview.claims_rejected ?? 0,
@@ -926,7 +932,7 @@ if (process.argv.includes('--ci-golden')) {
       const msg = err instanceof Error ? err.message : String(err);
       log(`FATAL: ${msg}`);
       getGlobalRecorder()?.record({ type: 'system.error', component: 'cli', level: 'error', message: 'Fatal unhandled error', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      console.log(JSON.stringify({ success: false, error: msg }));
+      console.log(JSON.stringify({ success: false, error: msg, stats: { usage: usageSoFar() } }));
       process.exit(1);
     });
 }
