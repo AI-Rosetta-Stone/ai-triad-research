@@ -13,7 +13,7 @@ param(
     [string]$Dir = '',
     [string]$ChatUri = 'http://127.0.0.1:7420/api/mcp',
     [string]$AzPath = 'az',
-    [int]$ResendHours = 168,
+    [int]$ResendHours = 156,   # under a week, so a weekly run that starts a little early (or after a clock change) still repeats
     [switch]$Live,
     [string]$RehearseTo = ''
 )
@@ -100,7 +100,7 @@ try {
             if ($r.Delivered) { $record['readError'] = $now.ToString('o'); $record.Remove('readErrorPing') }
             else {
                 if ($r.Ping) { $record['readErrorPing'] = $r.Ping }
-                Log "ERROR: the failure was not delivered to ${azure}: $($r.Detail)"
+                Log "ERROR: the failure was not delivered to ${azure}: $($r.Detail). Next steps: check the chat daemon at $ChatUri; the next run tries again."
             }
             & $write
         }
@@ -110,9 +110,11 @@ try {
     $record.Remove('readErrorPing')
 
     $owners = $record['owners']
-    $plans = @(Get-AlertSummaryPlan -Items $items -State $owners -Now $now -ResendHours $ResendHours)
+    $plans = @(Get-AlertSummaryPlan -Items $items -State $owners -Now $now -ResendHours $ResendHours 3>&1 | ForEach-Object {
+            if ($_ -is [System.Management.Automation.WarningRecord]) { Log "WARN: $($_.Message)" } else { $_ }
+        })
     $result = Send-AlertSummary -Plans $plans -State $owners -Header $header -Footer $footer -Now $now -Save $write
-    foreach ($e in $result.Errors) { Log "ERROR: $e" }
+    foreach ($e in $result.Errors) { Log "ERROR: $e. Next steps: check the chat daemon at $ChatUri; the next run tries again." }
     if ($result.Failed) { exit 1 }
     Save-Json $stampPath @{ at = (Get-UtcStamp); drifted = $items.Count; sent = $result.Sent }
     Log ('done: {0} drifted, {1} messages sent' -f $items.Count, $result.Sent)

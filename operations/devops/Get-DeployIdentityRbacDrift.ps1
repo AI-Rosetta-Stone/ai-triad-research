@@ -46,7 +46,7 @@ if (-not $liveJson -or -not $liveJson.StartsWith('[')) {
     return [pscustomobject]@{
         Violations = @()
         ShouldAct  = $false
-        QueryError = "az role assignment list gave no list for '$($manifest.principalAppId)': $problem -- refusing to report a clean zero."
+        QueryError = "az role assignment list gave no list for '$($manifest.principalAppId)': $problem -- refusing to report a clean zero. Location: Get-DeployIdentityRbacDrift.ps1. Next Steps: check ``az account show`` for this user, then run it again."
     }
 }
 

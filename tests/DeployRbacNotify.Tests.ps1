@@ -106,12 +106,23 @@ Describe 'deploy-rbac-notify.ps1' {
     It 'repeats an unchanged drift after a week, not before' {
         Set-Az -Drop 'Contributor'
         Invoke-Notify | Should -Be 0 -Because $script:Output
-        Set-SendTime 160
+        Set-SendTime 155
         Invoke-Notify | Should -Be 0 -Because $script:Output
         @(Get-Call).Count | Should -Be 1
-        Set-SendTime 169
+        Set-SendTime 167.9
         Invoke-Notify | Should -Be 0 -Because $script:Output
         @(Get-Call).Count | Should -Be 2
+    }
+
+    It 'writes the planner''s warning about an unreadable send time to the log' {
+        Set-Az -Drop 'Contributor'
+        Invoke-Notify | Should -Be 0 -Because $script:Output
+        $path = Join-Path $script:Dir 'deploy-rbac-notify-state.json'
+        $s = Get-Content -Raw $path | ConvertFrom-Json -AsHashtable -DateKind String
+        $s.owners[$script:Azure].sentAt = 'garbage'
+        Set-Content $path ($s | ConvertTo-Json -Depth 6 -Compress)
+        Invoke-Notify | Should -Be 0 -Because $script:Output
+        Get-Content -Raw (Join-Path $script:Dir 'deploy-rbac-notify.log') | Should -BeLike '*WARN: alert summary: unreadable send time*'
     }
 
     It 'reports new drift at once' {
