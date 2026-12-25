@@ -975,6 +975,7 @@ type GroundedCandidate = {
   content: { parts: { text: string }[] };
   groundingMetadata?: {
     searchEntryPoint?: { renderedContent?: string };
+    webSearchQueries?: string[];
     groundingChunks?: { web?: { uri?: string; title?: string } }[];
     groundingSupports?: {
       segment?: { startIndex?: number; endIndex?: number; text?: string };
@@ -1036,7 +1037,7 @@ function buildGroundingResult(candidate: GroundedCandidate): { text: string; sea
     if (segTexts.length > 0) text = segTexts.join(' ');
   }
 
-  const searchQueries = citations.map(c => c.title).filter(Boolean);
+  const searchQueries = (meta?.webSearchQueries ?? []).filter(Boolean); // t/3417: what was searched, not the titles of what came back
 
   return {
     text,
