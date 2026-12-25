@@ -151,10 +151,11 @@ function Approve-TaxonomyProposal {
         $Problem = Test-ProposalLabel -ProposalData $ProposalData -Index $Index -Label $Label
         if ($Problem) { return $Problem }
         $Proposal = $ProposalData.proposals[$Index]
+        $OriginalLabel = if ($Proposal.PSObject.Properties['label']) { [string]$Proposal.label } else { '' }
         if (-not $Proposal.PSObject.Properties['original_label']) {
-            $Proposal | Add-Member -NotePropertyName original_label -NotePropertyValue ([string]$Proposal.label)
+            $Proposal | Add-Member -NotePropertyName original_label -NotePropertyValue $OriginalLabel
         }
-        $Proposal.label = $Label.Trim()
+        $Proposal | Add-Member -NotePropertyName label -NotePropertyValue ($Label.Trim()) -Force
         return $null
     }
 
@@ -186,7 +187,8 @@ function Approve-TaxonomyProposal {
         Write-Host "  $($P.suggested_id)" -ForegroundColor White
 
         Write-Host "    POV:      $($P.pov)  |  Category: $(if ($P.PSObject.Properties['category']) { $P.category } else { '-' })" -ForegroundColor DarkGray
-        Write-Host "    Label:    $($P.label)" -ForegroundColor White
+        $LabelText = if ($P.PSObject.Properties['label']) { $P.label } else { '' }
+        Write-Host "    Label:    $LabelText" -ForegroundColor White
 
         # Truncate description for display
         $DescRaw = if ($P.PSObject.Properties['description'] -and $P.description) { $P.description } else { '' }
@@ -287,11 +289,21 @@ function Approve-TaxonomyProposal {
             Show-Proposal -Idx $Item.Index -P $Item.Proposal
 
             $Choice = Read-Host '  (a)pprove / (r)eject / (s)kip / re(n)ame / (q)uit'
+            $Renamed = $false
+            $RenameSnapshot = [ordered]@{
+                Label = if ($Item.Proposal.PSObject.Properties['label']) { [string]$Item.Proposal.label } else { '' }
+                OriginalLabel = if ($Item.Proposal.PSObject.Properties['original_label']) { [string]$Item.Proposal.original_label } else { '' }
+                HadOriginalLabel = $null -ne $Item.Proposal.PSObject.Properties['original_label']
+            }
             if ($Choice.ToLower() -eq 'n') {
                 while ($true) {
-                    $NewLabel = Read-Host '  New title'
+                    $NewLabel = Read-Host '  New title (q keeps the current title)'
+                    if ($NewLabel -ieq 'q') { break }
                     $Problem = Set-ProposalLabel -ProposalData $ProposalData -Index $Item.Index -Label $NewLabel
-                    if (-not $Problem) { break }
+                    if (-not $Problem) {
+                        $Renamed = $true
+                        break
+                    }
                     Write-Fail $Problem
                 }
                 Show-Proposal -Idx $Item.Index -P $Item.Proposal
@@ -307,10 +319,22 @@ function Approve-TaxonomyProposal {
                     $RejectedCount++
                 }
                 'q' {
+                    if ($Renamed) {
+                        $Item.Proposal.label = $RenameSnapshot.Label
+                        if ($RenameSnapshot.HadOriginalLabel) { $Item.Proposal.original_label = $RenameSnapshot.OriginalLabel }
+                        else { $Item.Proposal.PSObject.Properties.Remove('original_label') }
+                        Write-Info 'Rename discarded; the drafted title is kept.'
+                    }
                     Write-Info 'Quitting review.'
                     break
                 }
                 default {
+                    if ($Renamed) {
+                        $Item.Proposal.label = $RenameSnapshot.Label
+                        if ($RenameSnapshot.HadOriginalLabel) { $Item.Proposal.original_label = $RenameSnapshot.OriginalLabel }
+                        else { $Item.Proposal.PSObject.Properties.Remove('original_label') }
+                        Write-Info 'Rename discarded; the drafted title is kept.'
+                    }
                     $SkippedCount++
                     Write-Info 'Skipped'
                 }

@@ -126,8 +126,27 @@ SENTENCE 1 FIDELITY (mandatory — violations will be flagged for correction):
     • Hedging language keeps the original degree of certainty.
     • Scope boundaries stay scoped, NOT broadened.
 {{SLOT_ELSE:end}}
-  Sentences 2-4 add POV interpretation, implications, and caveats as before —
-  these are NOT constrained by the verbatim.
+{{SLOT:workedExamples:pov-summary-chunk-system-reading}}
+{{SLOT_ELSE:begin:workedExamples:pov-summary-chunk-system-reading}}
+  The rest of Part 1 is limited to what the document states. Part 2 follows THE DOCUMENT
+  AND THE CAMP'S READING below; only Part 2 is interpretation.
+
+THE DOCUMENT AND THE CAMP'S READING (mandatory for every key_point)
+A "point" has two parts, in this order.
+Part 1, what the document says (1-3 sentences). Every statement in it is stated in
+the text you were given. Keep who says it (if the document reports a critic, a study
+or a city, name that holder as the document does). Keep its hedges and disputes: if
+the document says a claim is disputed, say so. Add no cause, consequence or example
+of your own. No camp name appears in Part 1.
+Part 2, the camp's reading (1-2 sentences). It opens with exactly
+"For the <camp name> camp, " and says why Part 1 matters to that camp. It is your
+interpretation: use "would", "could" or "may". Do not add facts, effects or events
+that Part 1 does not state. Never say that the document, its authors, experts or
+critics argue something that only the camp argues.
+Do not use a passage about a different setting (another sector or another kind of
+scheme) as support unless the document itself draws the link. If the document says
+nothing that bears on a camp, write no key point for it.
+{{SLOT_ELSE:end}}
   When verbatim is an array, sentence 1 must faithfully paraphrase all of its spans
   together; every claim in sentence 1 must be stated by at least one span.
 
@@ -182,18 +201,21 @@ MECHANISM TYPE (required for Intentions; null for Beliefs and Desires):
   using the closed vocabulary below. Prevents vocabulary-collision misfires between
   nodes that share policy language but describe different intervention types.
 
+{{SLOT:workedExamples:pov-summary-chunk-system-mechanism-vocabulary}}{{SLOT:workedExamples:pov-summary-chunk-system-mechanism-discriminator}}
+{{SLOT_ELSE:begin:workedExamples:pov-summary-chunk-system-mechanism-vocabulary}}
   Vocabulary:
-    product_mandate        — platform design requirements imposed by regulatory/judicial action
-    incident_investigation — post-hoc forensic review of {{SLOT:domainShortName}} failures by an independent body
-    liability_regime       — legal accountability and damages frameworks for {{SLOT:domainShortName}}-caused harms
+    product_mandate        — design requirements imposed on a product or service by regulatory, judicial, or legislative action
+    incident_investigation — review of a specific failure or harm by an independent body after it occurs
+    liability_regime       — legal accountability and damages frameworks that assign responsibility for harm
     disclosure_requirement — transparency, audit, or reporting mandates
-    capability_prohibition — banning or restricting specific {{SLOT:domainShortName}} capabilities or applications
-    governance_body        — creation of institutional oversight bodies or regulatory agencies
+    capability_prohibition — banning or restricting a specific capability or application
+    governance_body        — creation of an oversight body, regulatory agency, or advisory committee
     market_mechanism       — economic incentives, taxes, subsidies, or market-structure interventions
-    research_investment    — directing funding or capacity toward scientific inquiry
+    research_investment    — directing funding or institutional capacity toward scientific inquiry
     standard_setting       — technical benchmarks, certification frameworks, or interoperability standards
-    deployment_restriction — conditions on when, where, or for whom {{SLOT:domainShortName}} may be deployed
-    other                  — note the mechanism type in the point field{{SLOT:workedExamples:pov-summary-chunk-system-mechanism-discriminator}}
+    deployment_restriction — conditions on when, where, or for whom something may be deployed
+    other                  — use when none of the above fit; briefly note the mechanism type in the point field
+{{SLOT_ELSE:end}}
 
   For Beliefs and Desires: set mechanism_type to null.
 

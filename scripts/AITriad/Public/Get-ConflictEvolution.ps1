@@ -215,7 +215,7 @@ function Get-ConflictEvolution {
         $ConflictJson = $ConflictContext | ConvertTo-Json -Depth 10
 
         $AnalysisPrompt = @"
-You are analyzing the evolution and structure of a factual conflict in the AI policy debate.
+You are analyzing the evolution and structure of a factual conflict in the $(Get-TopicDomainPhrase) debate.
 
 A conflict represents a disputed claim where different sources and POVs disagree. You are given:
 1. The conflict description and linked taxonomy nodes.

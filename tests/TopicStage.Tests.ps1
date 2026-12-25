@@ -142,6 +142,16 @@ Describe 'Set-TopicSubtopic' {
         $Stored.id | Should -Not -Match 'theta$|thet$'
     }
 
+    It 'keeps a word that ends exactly at character 40 (Quality follow-up)' {
+        $Pack = script:New-Pack 'sub-boundary'
+        $null = script:Set-Issue $Pack
+        $Label = 'alpha beta gamma delta epsilon zet theta eta'
+        $null = script:Set-Subtopics $Pack @([pscustomobject]@{ label = $Label; description = 'Boundary' })
+        $Stored = (Get-Content -Raw (Join-Path $Pack 'setup' 'subtopics.json') | ConvertFrom-Json).subtopics[0]
+        $Stored.id | Should -Be 'alpha-beta-gamma-delta-epsilon-zet-theta'
+        $Stored.id.Length | Should -Be 40
+    }
+
     It 'keeps a long single word at 40 and disambiguates labels sharing a hyphenated prefix' {
         $Pack = script:New-Pack 'sub-f'
         $null = script:Set-Issue $Pack

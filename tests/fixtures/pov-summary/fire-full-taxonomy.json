@@ -63,18 +63,26 @@
       "call": "prompt",
       "name": "pov-summary-system",
       "replacements": {
+        "CLAIM_VERBATIM_FIELD": "",
         "INTERPRETATION_BULLETS": "      • \"Accelerationist Interpretation\": 1-3 sentences\n      • \"Safetyist Interpretation\": 1-3 sentences\n      • \"Skeptic Interpretation\": 1-3 sentences",
         "INTERPRETATION_FIELDS": "      \"Accelerationist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>\",\n      \"Safetyist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>\",\n      \"Skeptic Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>\"",
-        "INTERPRETATION_LEAD": "three interpretation fields"
+        "INTERPRETATION_LEAD": "three interpretation fields",
+        "POINT_LEAD": "3-6 sentences: position, evidence/reasoning, POV implications, caveats — ",
+        "POINT_LEAD_FIRST": "3-6 sentences: (1) state what the document claims, (2) explain the evidence/reasoning/mechanism it uses, (3) connect to this POV's goals or concerns, (4) note caveats — ",
+        "POINT_TAIL": " lens"
       }
     },
     {
       "call": "prompt",
       "name": "pov-summary-schema",
       "replacements": {
+        "CLAIM_VERBATIM_FIELD": "",
         "INTERPRETATION_BULLETS": "      • \"Accelerationist Interpretation\": 1-3 sentences\n      • \"Safetyist Interpretation\": 1-3 sentences\n      • \"Skeptic Interpretation\": 1-3 sentences",
         "INTERPRETATION_FIELDS": "      \"Accelerationist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>\",\n      \"Safetyist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>\",\n      \"Skeptic Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>\"",
-        "INTERPRETATION_LEAD": "three interpretation fields"
+        "INTERPRETATION_LEAD": "three interpretation fields",
+        "POINT_LEAD": "3-6 sentences: position, evidence/reasoning, POV implications, caveats — ",
+        "POINT_LEAD_FIRST": "3-6 sentences: (1) state what the document claims, (2) explain the evidence/reasoning/mechanism it uses, (3) connect to this POV's goals or concerns, (4) note caveats — ",
+        "POINT_TAIL": " lens"
       }
     },
     {
@@ -84,8 +92,8 @@
       "apiKey": "",
       "temperature": 0.3,
       "taxonomyVersion": "2.4.0",
-      "systemPromptTemplate": "<<pov-summary-system>>\n{INTERPRETATION_BULLETS}=      • \"Accelerationist Interpretation\": 1-3 sentences\n      • \"Safetyist Interpretation\": 1-3 sentences\n      • \"Skeptic Interpretation\": 1-3 sentences\n{INTERPRETATION_FIELDS}=      \"Accelerationist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>\",\n      \"Safetyist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>\",\n      \"Skeptic Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>\"\n{INTERPRETATION_LEAD}=three interpretation fields",
-      "outputSchema": "<<pov-summary-schema>>\n{INTERPRETATION_BULLETS}=      • \"Accelerationist Interpretation\": 1-3 sentences\n      • \"Safetyist Interpretation\": 1-3 sentences\n      • \"Skeptic Interpretation\": 1-3 sentences\n{INTERPRETATION_FIELDS}=      \"Accelerationist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>\",\n      \"Safetyist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>\",\n      \"Skeptic Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>\"\n{INTERPRETATION_LEAD}=three interpretation fields",
+      "systemPromptTemplate": "<<pov-summary-system>>\n{CLAIM_VERBATIM_FIELD}=\n{INTERPRETATION_BULLETS}=      • \"Accelerationist Interpretation\": 1-3 sentences\n      • \"Safetyist Interpretation\": 1-3 sentences\n      • \"Skeptic Interpretation\": 1-3 sentences\n{INTERPRETATION_FIELDS}=      \"Accelerationist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>\",\n      \"Safetyist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>\",\n      \"Skeptic Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>\"\n{INTERPRETATION_LEAD}=three interpretation fields\n{POINT_LEAD}=3-6 sentences: position, evidence/reasoning, POV implications, caveats — \n{POINT_LEAD_FIRST}=3-6 sentences: (1) state what the document claims, (2) explain the evidence/reasoning/mechanism it uses, (3) connect to this POV's goals or concerns, (4) note caveats — \n{POINT_TAIL}= lens",
+      "outputSchema": "<<pov-summary-schema>>\n{CLAIM_VERBATIM_FIELD}=\n{INTERPRETATION_BULLETS}=      • \"Accelerationist Interpretation\": 1-3 sentences\n      • \"Safetyist Interpretation\": 1-3 sentences\n      • \"Skeptic Interpretation\": 1-3 sentences\n{INTERPRETATION_FIELDS}=      \"Accelerationist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>\",\n      \"Safetyist Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>\",\n      \"Skeptic Interpretation\": \"<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>\"\n{INTERPRETATION_LEAD}=three interpretation fields\n{POINT_LEAD}=3-6 sentences: position, evidence/reasoning, POV implications, caveats — \n{POINT_LEAD_FIRST}=3-6 sentences: (1) state what the document claims, (2) explain the evidence/reasoning/mechanism it uses, (3) connect to this POV's goals or concerns, (4) note caveats — \n{POINT_TAIL}= lens",
       "fullTaxonomy": true,
       "iterativeExtraction": true,
       "autoFire": true,

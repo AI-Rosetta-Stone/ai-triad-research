@@ -25,11 +25,11 @@ BeforeAll {
     # indentation (the whole-document copy is nested, the chunk copy is not) is ignored.
     function script:Get-FidelitySection([string]$Name) {
         $text = (Get-Content (Join-Path $script:PromptDir $Name) -Raw) -replace "`r`n", "`n"
+        # The SLOT_ELSE text is for other topics only; it goes first, because it holds headings of its own (t/3395).
+        $text = [regex]::Replace($text, '(?s)\{\{SLOT_ELSE:begin:[^}]*\}\}.*?\{\{SLOT_ELSE:end(:[^}]*)?\}\}\n?', '')
         $m = [regex]::Match($text, '(?m)^[ ]*SENTENCE 1 FIDELITY \(mandatory.*?(?=\n\n[A-Z])', 'Singleline')
         if (-not $m.Success) { return $null }
-        # The SLOT_ELSE text is for other topics only.
-        $value = [regex]::Replace($m.Value, '(?s)\{\{SLOT_ELSE:begin:[^}]*\}\}.*?\{\{SLOT_ELSE:end(:[^}]*)?\}\}', '')
-        $value = [regex]::Replace($value, '\{\{SLOT:workedExamples:([a-z0-9-]+)\}\}', {
+        $value = [regex]::Replace($m.Value, '\{\{SLOT:workedExamples:([a-z0-9-]+)\}\}', {
                 param($slot)
                 if (-not $script:AIExample.ContainsKey($slot.Groups[1].Value)) { return $slot.Value }
                 $script:AIExample[$slot.Groups[1].Value] -replace "`r`n", "`n"

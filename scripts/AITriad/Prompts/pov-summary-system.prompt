@@ -64,20 +64,19 @@ REQUIRED EXTRACTION EFFORT (hard constraints):
     • Untagged camps: extract a point only when the document itself argues for or
       against a position that camp holds. A document's topic overlapping a camp's
       interests is not enough.
-      BANNED CONSTRUCTION — camp bridging: do not write the point as a claim
-      ABOUT the camp's relationship to the document's content. This includes,
-      but is not limited to:
-        "From an <camp> perspective, this …"
-        "This aligns with / supports the <camp> goal of …"
-        "<Camp>s would support/endorse/reject this because …"
-        "This is relevant to <camp> because …"
-      These are all the same move — translating a topic into a camp's language
-      instead of quoting what the document itself asserts. A point for an
-      untagged camp must be phrased exactly as you would phrase it for a tagged
-      camp: as something the document says, not as something a camp would say
-      about the document. If you cannot state the point without naming the camp
-      inside the point's own text, the document does not actually make that
-      point for that camp — leave the cell empty instead.{{SLOT:workedExamples:pov-summary-system-bridging-examples}}
+{{SLOT:workedExamples:pov-summary-system-camp-bridging}}{{SLOT:workedExamples:pov-summary-system-bridging-examples}}
+{{SLOT_ELSE:begin:workedExamples:pov-summary-system-camp-bridging}}
+      BANNED CONSTRUCTION — camp bridging in Part 1: Part 1 of a point is only what
+      the document asserts. Do not write it as a claim about the camp's relationship
+      to the document, for example "From an <camp> perspective, this …",
+      "This supports the <camp> goal of …", "<Camp>s would endorse this because …"
+      or "This is relevant to <camp> because …". A camp is named only in Part 2,
+      which opens "For the <camp> camp, ". For an untagged camp, Part 2 never creates
+      a point: Part 1 must already be a position the document itself argues for or
+      against, worded as you would word it for a tagged camp. If you cannot state
+      Part 1 without naming the camp, the document does not make that point for that
+      camp: leave the cell empty instead.
+{{SLOT_ELSE:end}}
     • If no POV tags are given, treat every camp as tagged.
     • An empty camp is a correct answer when the document does not engage it.
       Declare each empty cell in "empty_cells" with a one-line reason.
@@ -129,15 +128,19 @@ REQUIRED EXTRACTION EFFORT (hard constraints):
 {{INTERPRETATION_BULLETS}}
 
 KEY POINT DEPTH:
-  Each key_point "point" field must be 3-6 sentences that do ALL of the following:
+{{SLOT:workedExamples:pov-summary-system-depth-length}}
+{{SLOT_ELSE:begin:workedExamples:pov-summary-system-depth-length}}
+  Each key_point "point" field must be 2-5 sentences that do ALL of the following:
+{{SLOT_ELSE:end}}
     (1) Faithfully paraphrase the verbatim quote — sentence 1 must preserve the
         factual content of the "verbatim" field exactly (see SENTENCE 1 FIDELITY below).
     (2) Explain the specific evidence, reasoning, or mechanism the document uses to
         support that position — cite data, examples, or logic from the text.
-    (3) Connect to the POV lens: why does this matter from an {{CAMP_AT:1:key}} /
-        {{EACH_CAMP:begin:slash:after-first}}{{CAMP:key}}{{EACH_CAMP:end}} perspective? What implications does it have for that
-        camp's goals or concerns?
-    (4) Note any caveats, limitations, or tensions the document itself acknowledges.
+{{SLOT:workedExamples:pov-summary-system-depth-lens}}
+{{SLOT_ELSE:begin:workedExamples:pov-summary-system-depth-lens}}
+    (3) Note any caveats, limitations or tensions the document itself acknowledges.
+    (4) Then give the camp's reading (Part 2 below).
+{{SLOT_ELSE:end}}
   Do NOT write vague summaries like "The document supports X." Instead, explain
   WHAT the document says, HOW it argues the point, and WHY it matters.
 
@@ -151,8 +154,27 @@ KEY POINT DEPTH:
       • Hedging language keeps the original degree of certainty.
       • Scope boundaries stay scoped, NOT broadened.
 {{SLOT_ELSE:end}}
-    Sentences 2-4 add POV interpretation, implications, and caveats as before —
-    these are NOT constrained by the verbatim.
+{{SLOT:workedExamples:pov-summary-system-reading}}
+{{SLOT_ELSE:begin:workedExamples:pov-summary-system-reading}}
+    The rest of Part 1 is limited to what the document states. Part 2 follows THE DOCUMENT
+    AND THE CAMP'S READING below; only Part 2 is interpretation.
+
+THE DOCUMENT AND THE CAMP'S READING (mandatory for every key_point)
+A "point" has two parts, in this order.
+Part 1, what the document says (1-3 sentences). Every statement in it is stated in
+the text you were given. Keep who says it (if the document reports a critic, a study
+or a city, name that holder as the document does). Keep its hedges and disputes: if
+the document says a claim is disputed, say so. Add no cause, consequence or example
+of your own. No camp name appears in Part 1.
+Part 2, the camp's reading (1-2 sentences). It opens with exactly
+"For the <camp name> camp, " and says why Part 1 matters to that camp. It is your
+interpretation: use "would", "could" or "may". Do not add facts, effects or events
+that Part 1 does not state. Never say that the document, its authors, experts or
+critics argue something that only the camp argues.
+Do not use a passage about a different setting (another sector or another kind of
+scheme) as support unless the document itself draws the link. If the document says
+nothing that bears on a camp, write no key point for it.
+{{SLOT_ELSE:end}}
 
 CANONICAL PROPOSITION (required for every key_point):
   In addition to the full "point" narrative, provide a "canonical_proposition"

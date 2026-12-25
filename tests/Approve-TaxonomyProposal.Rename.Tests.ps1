@@ -61,6 +61,79 @@ Describe 'Approve-TaxonomyProposal rename (t/3384)' -Tag 'taxonomy','topic' {
         $doc.proposals[0].description | Should -Be $script:Description
     }
 
+    It 'renames a MERGE proposal with no drafted label' {
+        @{ proposals = @(
+            [ordered]@{ action = 'MERGE'; suggested_id = 'acc-beliefs-999'; target_node_id = 'acc-beliefs-001'; pov = 'accelerationist'; description = 'merge without a label'; rationale = 'rename test' }
+        ) } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $script:File
+        { Approve-TaxonomyProposal -Path $script:File -Index 0 -Approve -Label 'Merged title' -Confirm:$false 6>$null } | Should -Not -Throw
+        $doc = $script:SavedDocs[-1]
+        $doc.proposals[0].label | Should -Be 'Merged title'
+        $doc.proposals[0].original_label | Should -Be ''
+    }
+
+    It 'lets the person quit the new-title prompt without changing the idea' {
+        $proposalData = Get-Content -Raw -LiteralPath $script:File | ConvertFrom-Json
+        $proposalData.proposals[1] | Add-Member -NotePropertyName status -NotePropertyValue 'rejected' -Force
+        $proposalData | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $script:File
+        $script:Answers = [System.Collections.Generic.Queue[string]]::new()
+        foreach ($answer in 'n', 'Q', 's') { $script:Answers.Enqueue($answer) }
+        $script:Prompts = [System.Collections.Generic.List[string]]::new()
+        Mock -ModuleName AITriad Read-Host {
+            param($Prompt)
+            $script:Prompts.Add($Prompt)
+            $script:Answers.Dequeue()
+        }
+        $output = Approve-TaxonomyProposal -Path $script:File -Interactive -Confirm:$false 6>&1 | Out-String
+        $script:Prompts | Should -Contain '  New title (q keeps the current title)'
+        $script:ApplyCalls.Count | Should -Be 0
+        $doc = $script:SavedDocs[-1]
+        $doc.proposals[0].label | Should -Be 'One-sided title'
+        $doc.proposals[0].PSObject.Properties['original_label'] | Should -BeNullOrEmpty
+    }
+
+    It 'discards a title changed and then skipped instead of waiting for another decision to save it' {
+        $proposalData = Get-Content -Raw -LiteralPath $script:File | ConvertFrom-Json
+        $proposalData.proposals[1] | Add-Member -NotePropertyName status -NotePropertyValue 'rejected' -Force
+        $proposalData | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $script:File
+        $script:Answers = [System.Collections.Generic.Queue[string]]::new()
+        foreach ($answer in 'n', 'Fairer title', 's') { $script:Answers.Enqueue($answer) }
+        Mock -ModuleName AITriad Read-Host { $script:Answers.Dequeue() }
+        $output = Approve-TaxonomyProposal -Path $script:File -Interactive -Confirm:$false 6>&1 | Out-String
+        $output | Should -Match 'Rename discarded'
+        $script:ApplyCalls.Count | Should -Be 0
+        $doc = $script:SavedDocs[-1]
+        $doc.proposals[0].label | Should -Be 'One-sided title'
+        $doc.proposals[0].PSObject.Properties['original_label'] | Should -BeNullOrEmpty
+    }
+
+    It 'undoes a rename when the person quits after approving an earlier idea' {
+        $script:Answers = [System.Collections.Generic.Queue[string]]::new()
+        foreach ($answer in 'a', 'n', 'Fairer title', 'q') { $script:Answers.Enqueue($answer) }
+        Mock -ModuleName AITriad Read-Host { $script:Answers.Dequeue() }
+        Approve-TaxonomyProposal -Path $script:File -Interactive -Confirm:$false 6>$null
+        $script:ApplyCalls.Count | Should -Be 1
+        $doc = $script:SavedDocs[-1]
+        $doc.proposals[0].label | Should -Be 'One-sided title'
+        $doc.proposals[1].label | Should -Be 'Other title'
+        $doc.proposals[1].PSObject.Properties['original_label'] | Should -BeNullOrEmpty
+    }
+
+    It 'keeps an earlier saved rename when a later rename is skipped' {
+        $proposalData = Get-Content -Raw -LiteralPath $script:File | ConvertFrom-Json
+        $proposalData.proposals[0].label = 'Saved rename'
+        $proposalData.proposals[0] | Add-Member -NotePropertyName original_label -NotePropertyValue 'First draft' -Force
+        $proposalData.proposals[1] | Add-Member -NotePropertyName status -NotePropertyValue 'rejected' -Force
+        $proposalData | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $script:File
+        $script:Answers = [System.Collections.Generic.Queue[string]]::new()
+        foreach ($answer in 'n', 'Another title', 's') { $script:Answers.Enqueue($answer) }
+        Mock -ModuleName AITriad Read-Host { $script:Answers.Dequeue() }
+        Approve-TaxonomyProposal -Path $script:File -Interactive -Confirm:$false 6>$null
+        $script:ApplyCalls.Count | Should -Be 0
+        $doc = $script:SavedDocs[-1]
+        $doc.proposals[0].label | Should -Be 'Saved rename'
+        $doc.proposals[0].original_label | Should -Be 'First draft'
+    }
+
     It 'refuses an empty title, a title over 200 characters and an existing taxonomy label without applying' {
         foreach ($label in ' ', ('x' * 201), 'Existing title') {
             $output = Approve-TaxonomyProposal -Path $script:File -Index 0 -Approve -Label $label -Confirm:$false 6>&1 | Out-String

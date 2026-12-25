@@ -136,9 +136,15 @@ function Set-RSTopicSubtopic {
             if (-not $Id) {
                 $Stem = ([regex]::Replace($Label.ToLowerInvariant(), '[^a-z0-9]+', '-')).Trim('-')
                 if ($Stem.Length -gt 40) {
+                    $NormalizedLabel = $Stem
                     $Stem = $Stem.Substring(0, 40)
-                    $LastHyphen = $Stem.LastIndexOf('-')
-                    if ($LastHyphen -gt 0) { $Stem = $Stem.Substring(0, $LastHyphen) }
+                    # Cut only when character 40 splits a word. A word that ends at
+                    # character 40 (or a hyphen there) is already a clean boundary.
+                    $SplitWord = ($Stem[$Stem.Length - 1] -ne '-') -and ($NormalizedLabel[$Stem.Length] -ne '-')
+                    if ($SplitWord) {
+                        $LastHyphen = $Stem.LastIndexOf('-')
+                        if ($LastHyphen -gt 0) { $Stem = $Stem.Substring(0, $LastHyphen) }
+                    }
                     $Stem = $Stem.TrimEnd('-')
                 }
                 if (-not $Stem) { $Stem = 'subtopic' }

@@ -21,6 +21,22 @@ Describe 'the summary prompts'' one loader' {
         finally { $env:AI_TRIAD_DATA_ROOT = $Old }
     }
 
+    It 'keeps what the document says apart from the camp''s reading for another topic only (t/3395): <Name>' -ForEach @(
+        @{ Name = 'pov-summary-system'; New = @('THE DOCUMENT AND THE CAMP''S READING', '2-5 sentences that do ALL', 'Then give the camp''s reading'); Old = @('Sentences 2-4 add POV interpretation', '3-6 sentences that do ALL', 'Connect to the POV lens') }
+        @{ Name = 'pov-summary-chunk-system'; New = @('THE DOCUMENT AND THE CAMP''S READING', 'conditions on when, where, or for whom something may be deployed'); Old = @('Sentences 2-4 add POV interpretation', 'platform design requirements imposed by regulatory/judicial action') }
+        @{ Name = 'pov-summary-schema'; New = @('"point": "<2-5 sentences. First what the document says (1-3 sentences, no camp names), then \"For the '); Old = @('"point": "<3-6 sentences') }
+    ) {
+        $Root = Join-Path $TestDrive 'pack-a'
+        if (-not (Test-Path $Root)) { Copy-Item (Join-Path $script:Repo 'lib' 'topic' '__fixtures__' 'two-pack' 'pack-a') $Root -Recurse }
+        $Load = { InModuleScope AITriad -Parameters @{ N = $Name } { param($N) Get-AITSummaryPrompt -Name $N 3>$null } }
+        $Ai = & $Load
+        $Old0 = $env:AI_TRIAD_DATA_ROOT
+        try { $env:AI_TRIAD_DATA_ROOT = $Root; $Other = & $Load }
+        finally { $env:AI_TRIAD_DATA_ROOT = $Old0 }
+        foreach ($Text in $New) { $Other.Contains($Text) | Should -BeTrue -Because "another topic's prompt says: $Text"; $Ai.Contains($Text) | Should -BeFalse -Because "the AI topic's does not say: $Text" }
+        foreach ($Text in $Old) { $Ai.Contains($Text) | Should -BeTrue -Because "the AI topic's prompt keeps: $Text"; $Other.Contains($Text) | Should -BeFalse -Because "another topic's does not say: $Text" }
+    }
+
     It 'is the only code that loads these prompts' {
         $Direct = @(Get-ChildItem (Join-Path $script:Repo 'scripts' 'AITriad') -Recurse -Filter *.ps1 |
                 Where-Object Name -NE 'SummaryPrompt.ps1' |

@@ -413,6 +413,7 @@ summary.factual_claims[0].extraction_confidence = 0.9
 summary.factual_claims[0].linked_taxonomy_nodes[0] = skp-beliefs-001
 summary.factual_claims[0].linked_taxonomy_nodes[1] = sit-001
 summary.factual_claims[0].linked_taxonomy_nodes[2] = acc-beliefs-001
+summary.factual_claims[0].verbatim = Twelve teams reported the same pattern in the survey.
 summary.factual_claims[1].claim = Open models spread quickly.
 summary.factual_claims[1].claim_label = fast spread
 summary.factual_claims[1].doc_position = supports

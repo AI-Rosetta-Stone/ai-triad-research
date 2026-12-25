@@ -789,6 +789,19 @@ function Invoke-FinalizeVerbatimGrounding {
     return [PSCustomObject]@{ Snapped = $VerbatimSnapped; Dropped = $VerbatimDropped; Interleaved = $VerbatimInterleaved; Quotes = $VerbatimQuotes }
 }
 
+function Invoke-FinalizeClaimSentenceCheck {
+    # t/3395: on a topic other than AI, whose request asks a claim with a figure for the document's sentence, the claim is checked against it.
+    param($SummaryObject, [string]$SnapshotText, [string]$ThisDocId)
+    $TopicId = [string](Get-AITriadTopicManifestForRead -DataRoot ([string](Get-DataRoot)))['topic']['id']
+    if ($TopicId -ceq 'ai-policy') { return }
+    if ([string]::IsNullOrWhiteSpace($SnapshotText)) {
+        Write-Warning "Finalize-Summary: $ThisDocId : no snapshot text available; claims with figures were not checked against the document (t/3395)"
+        return
+    }
+    $Check = Repair-SummaryClaimSentence -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
+    if ($Check.Checked) { Write-Host "  │  claim-sentence: $($Check.Checked) claim(s) with a figure checked, $($Check.Dropped) dropped" -ForegroundColor DarkYellow }
+}
+
 function Invoke-SummaryGroundingGuards {
     <#
     .SYNOPSIS
@@ -818,6 +831,7 @@ function Invoke-SummaryGroundingGuardSet {
     if ($Dropped -gt 0) { Write-Host "  │  camp-bridge: $Dropped key_point(s) dropped" -ForegroundColor DarkYellow }
     $Numeric = Invoke-FinalizeNumericGrounding -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
     $Verbatim = Invoke-FinalizeVerbatimGrounding -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
+    Invoke-FinalizeClaimSentenceCheck -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
     @{
         CampBridgeDropped        = $Dropped
         CampBridgeTrimmed        = $(if ($null -eq $Dropped) { $null } else { [int]$Stats['Trimmed'] })   # both $null: the filter was not applied
