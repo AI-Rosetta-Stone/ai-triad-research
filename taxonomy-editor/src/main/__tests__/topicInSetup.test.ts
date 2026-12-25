@@ -22,6 +22,7 @@ vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged:
 import { createConflictFile, getSourcesDir, isDataAvailable, validateDataRoot } from '../fileIO.js';
 import { saveChatSession } from '../chatIO.js';
 import { saveDebateSession } from '../debateIO.js';
+import { updateConflictStore } from '../conflictStore.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';
 import { assertTopicServed, chooseServedTopic, resetServedTopic } from '../servedTopic.js';
 
@@ -47,6 +48,7 @@ describe('a topic still in setup (t/3407)', () => {
     await expect(saveDebateSession({ id: 'd1', title: 'x', transcript: [] }, 'test', BUILTIN_AI_CONTEXT)).rejects.toThrow('still being set up');
     expect(() => saveChatSession({ id: 'c1', title: 'x', messages: [] })).toThrow('still being set up');
     expect(() => createConflictFile('claim-2', { claim_id: 'claim-2' })).toThrow('still being set up');
+    await expect(updateConflictStore(path.join(H.root, 'conflicts'), () => true)).rejects.toThrow('still being set up');
     expect(fs.readdirSync(H.root, { recursive: true }).sort()).toEqual(before);
   });
 
