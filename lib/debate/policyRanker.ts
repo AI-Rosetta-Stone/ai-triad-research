@@ -7,7 +7,6 @@
 import { loadProvisionalWeights } from './phaseTransitions.js';
 import { policyQueryText, rankPolicyActionsByEmbedding, selectPolicyActions, type PolicyRanker, type PolicyRankingRecord, type PolicySelection } from './policySelect.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
-import { isRetiredPolicy } from '../policy/mergedPolicies.js';
 
 export type PolicyVectors = Readonly<Record<string, { vector: number[] } | undefined>>;
 
