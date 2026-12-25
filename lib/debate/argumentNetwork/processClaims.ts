@@ -9,7 +9,7 @@ import { retrieveEvidence } from '../evidenceRetriever.js';
 import { buildEvidenceQbaf } from '../evidenceQbaf.js';
 import type { AIAdapter } from '../aiAdapter.js';
 import { detectAmbiguityCollapse, findSourcePassage } from '../ambiguityDetector.js';
-import { fuzzyCorrectNodeId } from '../nodeIdUtils.js';
+import { fuzzyCorrectNodeIdIn } from '../nodeIdUtils.js';
 import { disambiguateTerms } from '../vocabularyDisambiguation.js';
 import type { CampOrigin } from '../../dictionary/types.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
@@ -162,7 +162,7 @@ export async function processExtractedClaims(
       if (knownNodeIds.has(id)) {
         accepted = id;
       } else {
-        const corrected = fuzzyCorrectNodeId(id, knownNodeIds);
+        const corrected = fuzzyCorrectNodeIdIn(input.camps ?? BUILTIN_AI_CONTEXT, id, knownNodeIds);
         if (corrected) {
           console.log(`[AN] Taxonomy ref ID correction: ${id} → ${corrected}`);
           accepted = corrected;

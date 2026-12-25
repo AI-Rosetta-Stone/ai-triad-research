@@ -1153,6 +1153,8 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
 
     const { isStillValid, finalCruxTracker, model } = await beginSynthesis(get, set, activeDebate);
     try {
+      // t/3300: the save above takes a while; a debate switched away from must not start a paid call.
+      if (!isStillValid()) return;
       const synthInput = buildSynthesisInput(activeDebate, finalCruxTracker, model);
       await synthesizeAndClose(get, set, activeDebate, model, synthInput, isStillValid);
     } catch (err) {

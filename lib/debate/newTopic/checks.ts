@@ -172,7 +172,7 @@ const contrastAnswer = z.looseObject({
  * nor 3D, 5G or an ordinal such as 19th (t/3294).
  */
 const BARE_NUMBER = /(?<![A-Za-z\d-])(?<!\d[.,])\d+(?!\d)(?!(?:D|G|st|nd|rd|th)(?![A-Za-z]))/;
-/** A number the person may already have typed into a sub-topic. One followed by a unit is a claim, never that. */
+/** A number, with any unit joined to it, that the person may already have typed into a sub-topic. One followed by a separate unit word is a claim, never that. */
 const TYPED_NUMBER = /(?<![A-Za-z\d.,-])\d+(?:[.,]\d+)*[A-Za-z]*(?![A-Za-z\d])(?!\s*(?:%|percent|billion|million|trillion))/g;
 
 function statesAFigure(paragraph: string, typed: ReadonlySet<string>): boolean {

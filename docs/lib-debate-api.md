@@ -157,7 +157,6 @@ Generated in the closing phase by the moderator.
 | `taxonomy_coverage` | `array` | Which taxonomy nodes were invoked |
 | `argument_map?` | `ArgumentClaim[]` | AIF argument map with `attack_type` and `scheme` |
 | `preferences?` | `PreferenceEntry[]` | Resolution analysis per disagreement |
-| `policy_implications?` | `PolicyImplication[]` | Policy-relevant conclusions |
 | `claim_coverage?` | `ClaimCoverageEntry[]` | Document claim coverage stats |
 
 ### Preference Resolution

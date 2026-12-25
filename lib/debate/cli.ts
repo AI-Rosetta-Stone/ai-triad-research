@@ -13,6 +13,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createCLIAdapter } from './aiAdapter.js';
 import { planDebate } from './debatePlan.js';
+import { topicFromPolicy } from './policyTopic.js';
 import { selectTopic, resolveSeats, loadSelectedTaxonomy } from './topicSelect.js';
 import { assertExportTopic } from './sessionTopic.js';
 import { resolveRunDataRoot, runVocabulary, runConflicts, assertSeatedCampsHaveNodes } from './runDataRoot.js';
@@ -46,6 +47,8 @@ interface CLIConfig {
   docPath?: string;
   url?: string;
   situationId?: string;
+  /** t/3245: debate one policy (pol-NNN). `topic`, when given, replaces the question built from it. */
+  policyId?: string;
   activePovers?: string[];
   /** Directory holding a topic pack's topic.json (t/2813). Omitted: the built-in AI topic. */
   topicPack?: string;
@@ -333,6 +336,9 @@ async function main(): Promise<void> {
   let sourceType: DebateSourceType = 'topic';
   let sourceRef = '';
   let sourceContent = '';
+  // t/3245: a debate about one policy asks whether to adopt it, with the ideas that mention it as background.
+  const fromPolicy = config.policyId ? topicFromPolicy(topicSel.ctx, taxonomy, config.policyId) : undefined;
+  if (fromPolicy) { topic ||= fromPolicy.topic; sourceRef = fromPolicy.policyId; log(`Loaded policy: ${fromPolicy.policyId}`); }
 
   if (config.docPath) {
     sourceType = 'document';
@@ -481,6 +487,7 @@ async function main(): Promise<void> {
     sourceType,
     sourceRef,
     sourceContent,
+    ...(fromPolicy?.background ? { background: fromPolicy.background } : {}),
     activePovers,
     ...(topicSel.domainPhrase !== undefined ? { domainPhrase: topicSel.domainPhrase } : {}),
     ...(topicSel.personas ? { personas: topicSel.personas } : {}),   // t/2880
@@ -614,6 +621,7 @@ async function main(): Promise<void> {
       ...(config.topic ? { topic: config.topic } : {}),
       ...(config.docPath ? { docPath: config.docPath } : {}),
       ...(config.url ? { url: config.url } : {}),
+      ...(config.policyId ? { policyId: config.policyId } : {}),
       ...(config.name ? { name: config.name } : {}),
       model: config.model ?? model,
       protocol: config.protocolId ?? 'structured',

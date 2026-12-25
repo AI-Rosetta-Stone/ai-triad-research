@@ -74,9 +74,14 @@ const activeDebates = new Map<string, ActiveDebate>();
 
 /** The debates folder to read: a pack run is saved in its own pack (t/3138). */
 async function debatesDirFor(topicPack: string | undefined): Promise<string> {
-  if (!topicPack) return debatesDir;
+  return (await debatesFor(topicPack)).dir;
+}
+
+/** The debates folder and, for a named pack, its topic: the list names camps by that topic (t/3265). */
+async function debatesFor(topicPack: string | undefined): Promise<{ dir: string; topic?: SelectedTopic['ctx'] }> {
+  if (!topicPack) return { dir: debatesDir };
   const { ctx } = await selectTopic(topicPack, process.cwd());
-  return path.join(resolveRunDataRoot(ctx, () => repoRoot)!, 'debates');
+  return { dir: path.join(resolveRunDataRoot(ctx, () => repoRoot)!, 'debates'), topic: ctx };
 }
 
 const topicPackArg = z.string().optional().describe('Topic pack directory whose debates to read; omit for the built-in AI topic');
@@ -122,9 +127,10 @@ server.tool(
   'list_debates',
   'List all debate sessions from the data directory',
   { topicPack: topicPackArg },
-  async ({ topicPack }) => ({
-    content: [{ type: 'text', text: JSON.stringify({ debates: listDebateSessionsIndexed(await debatesDirFor(topicPack)) }, null, 2) }],
-  }),
+  async ({ topicPack }) => {
+    const { dir, topic } = await debatesFor(topicPack);
+    return { content: [{ type: 'text', text: JSON.stringify({ debates: listDebateSessionsIndexed(dir, topic) }, null, 2) }] };
+  },
 );
 
 // ── load_debate ─────────────────────────────────────────
@@ -289,7 +295,7 @@ server.tool(
       if (!fs.existsSync(runDebatesDir)) fs.mkdirSync(runDebatesDir, { recursive: true });
       const outPath = path.join(runDebatesDir, `debate-${session.id}.json`);
       fs.writeFileSync(outPath, JSON.stringify(session, null, 2) + '\n', 'utf-8');
-      updateDebateIndexEntry(runDebatesDir, session as unknown as Record<string, unknown>);
+      updateDebateIndexEntry(runDebatesDir, session as unknown as Record<string, unknown>, topicSel.ctx);
     }).catch((err) => {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'mcp-server', level: 'error', message: 'Debate engine promise rejected', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       state.error = err instanceof Error ? err.message : String(err);

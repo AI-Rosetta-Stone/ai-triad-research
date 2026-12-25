@@ -64,8 +64,8 @@ function countPromptComponentChars(input: TurnPipelineInput): PromptComponentCha
 }
 
 /** Stage 1.5: the BRIEF's node IDs corrected in place; its JSON is re-serialized only when one changed. */
-function sanitizeBriefJson(brief: BriefWorkProduct, briefJson: string, knownNodeIds: Set<string>): string {
-  if (sanitizeBriefNodeIds(brief, knownNodeIds)) {
+function sanitizeBriefJson(brief: BriefWorkProduct, briefJson: string, knownNodeIds: Set<string>, camps: TurnPipelineInput['camps']): string {
+  if (sanitizeBriefNodeIds(brief, knownNodeIds, camps)) {
     // Re-serialize so downstream stages (PLAN/DRAFT) see the corrected IDs
     briefJson = toPromptJson(brief, true); // compact: the hand-off is not for reading (t/2853)
   }
@@ -85,7 +85,7 @@ function planOrEmpty(planOut: { plan: PlanWorkProduct | undefined; planJson: str
 
 /** Stage 2.1: the PLAN's target_nodes checked against the known node IDs; its JSON is re-serialized only when one changed. */
 function sanitizePlanJson(plan: PlanWorkProduct, planJson: string, knownNodeIds: Set<string>, input: TurnPipelineInput): string {
-  if (sanitizePlanTargetNodes(plan, knownNodeIds, input.label, (input as { debate_id?: string }).debate_id)) planJson = planJsonForLaterStages(plan);
+  if (sanitizePlanTargetNodes(plan, knownNodeIds, input.label, (input as { debate_id?: string }).debate_id, input.camps)) planJson = planJsonForLaterStages(plan);
   return planJson;
 }
 
@@ -128,7 +128,7 @@ export async function runTurnPipeline(
   // LLMs sometimes hallucinate node ID prefixes (e.g., sit-cc-040 instead of cc-040).
   // Validate and correct all node IDs in the BRIEF output BEFORE they cascade into PLAN/DRAFT/CITE.
   const knownNodeIds = new Set(input.availablePovNodeIds ?? []);
-  briefJson = sanitizeBriefJson(brief, briefJson, knownNodeIds);
+  briefJson = sanitizeBriefJson(brief, briefJson, knownNodeIds, input.camps);
 
   // ── Stage 2: PLAN (with per-stage validation + retry) ──
   const planOut = await planStage(run, briefJson, planModel, temps);
@@ -187,6 +187,7 @@ export async function runTurnPipeline(
   const cite = await citeStage(run, { briefJson, planJson, draftJson, plan, citeModel, temps });
 
   return {
+    camps: input.camps,
     brief,
     plan,
     draft: draft!,

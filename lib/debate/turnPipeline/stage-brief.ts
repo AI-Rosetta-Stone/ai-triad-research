@@ -10,7 +10,9 @@ import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { briefStagePrompt, briefStagePromptV2 } from '../prompts.js';
 import { flattenEnvelope } from '../cacheTypes.js';
 import { briefStageEnvelope } from '../envelopes.js';
-import { sanitizeNodeIds } from '../nodeIdUtils.js';
+import { sanitizeNodeIdsIn } from '../nodeIdUtils.js';
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
+import type { CampSlice } from '../campSlice.js';
 import { parseStageResponse, tagProvenance, toPromptJson } from './runTurn-stages.js';
 import { retryTrigger, type StageRun, type StageTemperatures } from './stage-context.js';
 
@@ -134,13 +136,13 @@ export async function briefStage(run: StageRun, briefModel: string, temps: Stage
  * Stage 1.5: correct or remove the brief's grounding node ids that are not known. Mutates the brief's claims; returns true when any
  * id was corrected or removed, so the caller re-serializes the brief.
  */
-export function sanitizeBriefNodeIds(brief: BriefWorkProduct, knownNodeIds: Set<string>): boolean {
+export function sanitizeBriefNodeIds(brief: BriefWorkProduct, knownNodeIds: Set<string>, camps: CampSlice = BUILTIN_AI_CONTEXT): boolean {
   if (knownNodeIds.size > 0 && brief.key_claims_to_address) {
     let briefCorrected = false;
     for (const claim of brief.key_claims_to_address) {
       if (!claim.grounding?.length) continue;
       const groundingIds = claim.grounding.map(g => g.node_id);
-      const result = sanitizeNodeIds(groundingIds, knownNodeIds);
+      const result = sanitizeNodeIdsIn(camps, groundingIds, knownNodeIds);
       if (result.corrections.length > 0 || result.removed.length > 0) {
         briefCorrected = true;
         for (const c of result.corrections) {

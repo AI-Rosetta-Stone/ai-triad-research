@@ -107,7 +107,7 @@ export function isNodeOfPov(id: string, pov: string): boolean {
  *
  * Returns the corrected ID if a match is found, or null if no correction is possible.
  */
-export function fuzzyCorrectNodeIdIn(ctx: TopicContext, badId: string, knownIds: Set<string>): string | null {
+export function fuzzyCorrectNodeIdIn(ctx: Pick<TopicContext, 'camps'>, badId: string, knownIds: Set<string>): string | null {
   // Direct match — not actually bad
   if (knownIds.has(badId)) return badId;
 
@@ -145,7 +145,7 @@ export function fuzzyCorrectNodeId(badId: string, knownIds: Set<string>): string
  * Also returns arrays of corrections and removals for diagnostics.
  */
 export function sanitizeNodeIdsIn(
-  ctx: TopicContext,
+  ctx: Pick<TopicContext, 'camps'>,
   ids: string[],
   knownIds: Set<string>,
 ): { sanitized: string[]; corrections: { from: string; to: string }[]; removed: string[] } {

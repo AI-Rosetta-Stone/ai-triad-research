@@ -160,6 +160,19 @@ describe('the fact-check entry id', () => {
   });
 });
 
+describe('switching debates while the summary starts (t/3300)', () => {
+  it('makes no model call, and shows no error on the debate switched to', async () => {
+    seedDebate();
+    const prompts = route();
+    const save = state().saveDebate;
+    useDebateStore.setState({ saveDebate: (async () => { useDebateStore.setState({ activeDebateId: 'another', activeDebate: makeSession({ id: 'another' }) as never }); }) as never });
+    try { await state().requestSynthesis(); } finally { useDebateStore.setState({ saveDebate: save }); }
+    expect(prompts).toEqual([]);
+    expect(mockApi.generateText).not.toHaveBeenCalled();
+    expect(state().debateError).toBeNull();
+  });
+});
+
 describe('hasSourceDoc', () => {
   const run = async (source_type: string) => {
     seedDebate({ source_type });

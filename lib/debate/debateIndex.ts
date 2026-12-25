@@ -7,7 +7,8 @@ import { isDebateSidecarFile } from './debateSidecarFiles.js';
 import { isSafeId } from '../electron-shared/safeId.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { normalizeDebateOrigin } from './types/session.js';
-import { campsFromTranscript } from './debateCamps.js';
+import { campsFromTranscriptIn } from './debateCamps.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 import type { DebateCamp } from './debateCamps.js';
 
 export interface DebateSessionSummary {
@@ -120,7 +121,7 @@ export function extractSummary(data: Record<string, unknown>): DebateSessionSumm
     topic_text: topic?.final ?? topic?.original ?? '',
     model: data.debate_model as string | undefined,
     turn_count: turnEntries.length,
-    camps: campsFromTranscript(data.transcript),
+    camps: campsFromTranscriptIn(BUILTIN_AI_CONTEXT, data.transcript) as DebateCamp[],
     app_version: typeof data.app_version === 'string' ? data.app_version : undefined,
     crux_addressed_ratio: cruxAddressedRatio,
     process_reward_mean: processRewardMean,
@@ -129,6 +130,11 @@ export function extractSummary(data: Record<string, unknown>): DebateSessionSumm
     repetition_rate: totalTurns > 0 ? repetitionWarnings / totalTurns : null,
     ...extractInquiryFields(data),
   };
+}
+
+/** The row for one debate, its camps named by the debate's own topic (t/3265). */
+export function summaryFor(data: Record<string, unknown>, topicCtx: TopicContext): DebateSessionSummary {
+  return { ...extractSummary(data), camps: campsFromTranscriptIn(topicCtx, data.transcript) as DebateCamp[] };
 }
 
 function readIndex(debatesDir: string): DebateIndex | null {
@@ -207,7 +213,7 @@ export function debateFilePath(debatesDir: string, id: string): string {
  * and updates the index. Subsequent calls with no file changes read only
  * the small index file.
  */
-export function listDebateSessionsIndexed(debatesDir: string): DebateSessionSummary[] {
+export function listDebateSessionsIndexed(debatesDir: string, topicCtx: TopicContext = BUILTIN_AI_CONTEXT): DebateSessionSummary[] {
   if (!fs.existsSync(debatesDir)) return [];
 
   const scanDirs = [debatesDir];
@@ -271,7 +277,7 @@ export function listDebateSessionsIndexed(debatesDir: string): DebateSessionSumm
       }
       if (settled === null) continue;
 
-      const summary = extractSummary(data);
+      const summary = summaryFor(data, topicCtx);
       const finalMtime = settled !== filePath ? fs.statSync(settled).mtimeMs : mtime;
       const inPlace = path.basename(settled) !== `debate-${summary.id}.json`;
       newEntries[summary.id] = { ...summary, file_mtime: finalMtime, ...(inPlace ? { source_file: path.basename(settled) } : {}) };
@@ -301,7 +307,7 @@ export function listDebateSessionsIndexed(debatesDir: string): DebateSessionSumm
  * Update the index for a single session after save.
  * Avoids a full rescan when we already have the session data.
  */
-export function updateDebateIndexEntry(debatesDir: string, session: Record<string, unknown>): void {
+export function updateDebateIndexEntry(debatesDir: string, session: Record<string, unknown>, topicCtx: TopicContext = BUILTIN_AI_CONTEXT): void {
   const id = session.id as string;
   if (!id) return;
 
@@ -314,7 +320,7 @@ export function updateDebateIndexEntry(debatesDir: string, session: Record<strin
   }
 
   const index = readIndex(debatesDir) ?? { version: INDEX_VERSION, entries: {} };
-  const summary = extractSummary(session);
+  const summary = summaryFor(session, topicCtx);
   index.entries[id] = { ...summary, file_mtime: mtime };
   writeIndex(debatesDir, index);
 }
