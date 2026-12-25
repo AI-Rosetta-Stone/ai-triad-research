@@ -141,6 +141,8 @@ export interface EditingMeta {
 }
 
 export interface TurnPipelineResult {
+  /** t/3265: the debate topic's camps, so the assembler repairs a mistyped point id with this topic's prefixes. Absent: the AI topic's. */
+  camps?: import('../campSlice.js').CampSlice;
   brief: BriefWorkProduct;
   plan: PlanWorkProduct;
   draft: DraftWorkProduct;
@@ -196,6 +198,8 @@ export interface OpeningCiteWorkProduct {
 }
 
 export interface OpeningPipelineResult {
+  /** t/3265: the debate topic's camps, so the assembler repairs a mistyped point id with this topic's prefixes. Absent: the AI topic's. */
+  camps?: import('../campSlice.js').CampSlice;
   brief: OpeningBriefWorkProduct;
   plan: OpeningPlanWorkProduct;
   draft: DraftWorkProduct;

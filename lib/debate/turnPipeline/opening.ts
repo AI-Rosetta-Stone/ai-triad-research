@@ -11,7 +11,8 @@ import type { PoverResponseMeta } from '../helpers.js';
 import { briefOpeningStagePrompt, planOpeningStagePrompt, draftOpeningStagePrompt, citeOpeningStagePrompt } from '../prompts.js';
 import { applyPlanSteelmanRefs, offeredIdsOf, planForLaterStages, stripSteelmanIdsFromDraft } from './steelmanRefs.js';
 import type { OpeningStagePromptInput } from '../prompts.js';
-import { sanitizeNodeIds } from '../nodeIdUtils.js';
+import { sanitizeNodeIdsIn } from '../nodeIdUtils.js';
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { parseStageResponse, tagProvenance, toPromptJson } from './runTurn-stages.js';
 import { buildRepairBlock } from './microFix.js';
 import { stripLeadingHeadings, deduplicateStatement, warnUnparagraphed } from './assemble.js';
@@ -427,6 +428,7 @@ export async function runOpeningPipeline(
   }
 
   return {
+    camps: input.camps,
     brief: brief!,
     plan: plan!,
     draft,
@@ -518,7 +520,7 @@ export function assembleOpeningPipelineResult(
   // Fuzzy-correct hallucinated node IDs before filtering (same as assemblePipelineResult)
   let taxonomyRefs: TaxonomyRef[];
   if (validNodeIds) {
-    const { sanitized, corrections, removed } = sanitizeNodeIds(rawRefs.map(r => r.node_id), validNodeIds);
+    const { sanitized, corrections, removed } = sanitizeNodeIdsIn(result.camps ?? BUILTIN_AI_CONTEXT, rawRefs.map(r => r.node_id), validNodeIds);
     if (corrections.length > 0) console.log(`[pipeline] Opening: corrected ${corrections.length} hallucinated node ID(s): ${corrections.map(c => `${c.from}→${c.to}`).join(', ')}`);
     if (removed.length > 0) console.log(`[pipeline] Opening: removed ${removed.length} invalid node ID(s): ${removed.join(', ')}`);
     if (corrections.length > 0 || removed.length > 0) {

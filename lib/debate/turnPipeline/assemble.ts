@@ -6,7 +6,8 @@ import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { validateDraftStage } from '../turnValidator.js';
 import { wordOverlap, sanitizeTurnSymbols } from '../helpers.js';
 import type { PoverResponseMeta, MoveAnnotation } from '../helpers.js';
-import { sanitizeNodeIds } from '../nodeIdUtils.js';
+import { sanitizeNodeIdsIn } from '../nodeIdUtils.js';
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 import { relationsWithOneWarn } from '../moveRelations.js';
 import { normalizeDisagreementType } from './types.js';
 import { savedPolicyRefs } from '../policySelect.js';
@@ -148,7 +149,7 @@ export function assemblePipelineResult(
   // Fuzzy-correct hallucinated node IDs (e.g., sit-cc-040 → cc-040) before filtering
   let taxonomyRefs: TaxonomyRef[];
   if (validNodeIds) {
-    const { sanitized, corrections, removed } = sanitizeNodeIds(rawRefs.map(r => r.node_id), validNodeIds);
+    const { sanitized, corrections, removed } = sanitizeNodeIdsIn(result.camps ?? BUILTIN_AI_CONTEXT, rawRefs.map(r => r.node_id), validNodeIds);
     if (corrections.length > 0) console.log(`[pipeline] Corrected ${corrections.length} hallucinated node ID(s): ${corrections.map(c => `${c.from}→${c.to}`).join(', ')}`);
     if (removed.length > 0) console.log(`[pipeline] Removed ${removed.length} invalid node ID(s): ${removed.join(', ')}`);
     if (corrections.length > 0 || removed.length > 0) {
