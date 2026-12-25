@@ -33,6 +33,7 @@
         'Save-RSProposalFile'
         'Save-RSTopicDraft'
         'Set-RSProposalDecision'
+        'Set-RSTopicCamp'
         'Set-RSTopicIssue'
         'Set-RSTopicSubtopic'
         'Test-RSTaxonomyDir'

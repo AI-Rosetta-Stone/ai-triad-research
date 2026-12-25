@@ -32,6 +32,7 @@ Get-Help <CmdletName> -Full                     # full docs for any cmdlet
 | `Save-TopicDraft` | Save your working draft of a setup stage without overwriting someone else's (t/3174) |
 | `Set-TopicIssue` | Approve a new topic's issue, id, domain phrase, scope and budget; `-BudgetUsd` alone changes the budget (t/3177) |
 | `Set-TopicSubtopic` | Approve a new topic's list of sub-topics (t/3177) |
+| `Set-TopicCamp` | Approve a new topic's camps and write its `topic.json` (t/3177) |
 | `Resolve-TopicFlag` | Clear a "drafted from an earlier version" flag once you have decided about the item (t/3177) |
 | `Test-OntologyCompliance` | Check nodes against ontology rules |
 | `Test-SituationBdiCompliance` | Data-boundary gate validator: assert situations carry full per-POV BDI decomposition (belief+desire+intention across acc/saf/skp). `-ChangedOnly -BaseRef <ref>` scopes to new/modified situations vs a git baseline; `-FailOnViolation` throws (non-zero exit) for CI/hook gate use (t/3011) |

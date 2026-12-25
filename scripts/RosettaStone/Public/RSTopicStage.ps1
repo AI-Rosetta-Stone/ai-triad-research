@@ -189,3 +189,158 @@ function Resolve-RSTopicFlag {
         [pscustomobject]@{ PSTypeName = 'RosettaStone.TopicFlags'; Path = $Pack; Flagged = @($Saved['flagged']); Revision = [long]$Saved['revision'] }
     }
 }
+
+# Palette slots in their fixed order, with the light-theme colour (exports use it) and the symbol each starts with
+# (docs/ux/new-topic-flow.md section 10; campPalette.css).
+$script:RSCampPalette = @(
+    @{ slot = 'orange'; color = '#b84e13'; glyph = 'diamond' }
+    @{ slot = 'blue'; color = '#2b5fad'; glyph = 'triangle' }
+    @{ slot = 'purple'; color = '#7b4fa6'; glyph = 'circle' }
+    @{ slot = 'rose'; color = '#b3245c'; glyph = 'square' }
+    @{ slot = 'olive'; color = '#5f7312'; glyph = 'star' }
+)
+
+function Set-RSTopicCamp {
+    <#
+    .SYNOPSIS
+        Approves stage 3: the topic's camps. Writes topic.json and each camp's profile.
+    .DESCRIPTION
+        Takes two to five camps with key, prefix, label, role, description and proponents (shortLabel, slot and keyTexts when the person
+        gives them), from the pipeline or -Camp. Colour and symbol come from the palette, never from the camp object. The list replaces
+        the stored one. A camp's key and prefix cannot change once a node uses them. Changing a camp's description, profile or role
+        flags what was drafted from the older text; -WhatIf lists it and saves nothing.
+    .PARAMETER Path
+        The topic pack.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Path,
+        [Parameter(Mandatory, ValueFromPipeline)][object[]]$Camp,
+        [switch]$PolicyActions,
+        [switch]$FactCheck,
+        [AllowEmptyString()][string]$DraftUpdatedAt
+    )
+    begin {
+        Set-StrictMode -Version Latest
+        $All = [System.Collections.Generic.List[object]]::new()
+    }
+    process { foreach ($One in $Camp) { $All.Add($One) } }
+    end {
+        $Pack = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+        Assert-RSStageEditable -Pack $Pack -Stage 3 -Command 'Set-TopicCamp' -DraftUpdatedAt $(if ($PSBoundParameters.ContainsKey('DraftUpdatedAt')) { $DraftUpdatedAt } else { $null })
+        $Flow = Read-RSSetupFlow -Path $Pack
+        foreach ($Before in 1, 2) {
+            if ((Get-RSSetupStage -Flow $Flow -Stage $Before)['state'] -cne 'approved') {
+                Stop-RSTopic -Code 'InvalidInput' -Goal 'Save the camps' -Problem "Stage $Before is not approved yet." -Location 'Set-TopicCamp' -NextSteps @('Approve the issue and the sub-topics first')
+            }
+        }
+        $Old = Read-RSStageFile -Pack $Pack -Relative 'topic.json'
+        $Pending = if ($Flow.Contains('pending')) { $Flow['pending'] } else { @{} }
+        $OldCamps = @(if ($Old) { $Old['camps'] })
+        $Field = { param($Object, $Name)
+            if ($Object -is [System.Collections.IDictionary]) { $Object[$Name] } elseif ($Object.PSObject.Properties[$Name]) { $Object.$Name } }
+
+        # A key or prefix that a node already uses stays, with its camp (ADR-0005 section 1).
+        if ($Old) {
+            $Taxonomy = [System.IO.Path]::Combine($Pack, (Get-RSTaxonomyRelativeDir -Manifest $Old))
+            foreach ($Entry in $OldCamps) {
+                $Doc = Read-RSStageFile -Pack $Taxonomy -Relative ([string]$Entry['taxonomyFile'])
+                if (-not ($Doc -and @($Doc['nodes']).Count)) { continue }
+                if (-not @($All | Where-Object { [string](& $Field $_ 'key') -ceq $Entry['key'] -and [string](& $Field $_ 'prefix') -ceq $Entry['prefix'] }).Count) {
+                    Stop-RSTopic -Code 'InvalidInput' -Goal 'Save the camps' -Problem "The camp '$($Entry['key'])' has nodes, so it cannot be removed and its key and prefix '$($Entry['prefix'])' cannot change." `
+                        -Location 'Set-TopicCamp' -NextSteps @('Keep its key and prefix; its label, role and description can change')
+                }
+            }
+        }
+
+        $Used = [System.Collections.Generic.HashSet[string]]::new()
+        foreach ($Entry in $OldCamps) {
+            if ($Entry['slot'] -and @($All | Where-Object { [string](& $Field $_ 'key') -ceq $Entry['key'] }).Count) { $null = $Used.Add([string]$Entry['slot']) }
+        }
+        foreach ($One in $All) { $Asked = [string](& $Field $One 'slot'); if ($Asked) { $null = $Used.Add($Asked) } }
+
+        $Camps = [System.Collections.Generic.List[object]]::new()
+        $Profiles = [ordered]@{}
+        $Flag = [System.Collections.Generic.List[object]]::new()
+        foreach ($One in $All) {
+            $Key = [string](& $Field $One 'key')
+            if ($Key -cnotmatch '^[a-z][a-z0-9_]{1,29}\z') {
+                Stop-RSTopic -Code 'InvalidInput' -Goal 'Save the camps' -Problem "'$Key' cannot be a camp key." -Location 'Set-TopicCamp' -NextSteps @('Use 2 to 30 lowercase letters, digits and underscores, starting with a letter')
+            }
+            $Was = $OldCamps | Where-Object { $_['key'] -ceq $Key } | Select-Object -First 1
+            $Entry = if ($Was) { $Was } else { [ordered]@{ key = $Key } }
+            $OldDescription = if ($Was) { [string]$Was['description'] } else { '' }
+            $OldRole = if ($Was) { [string]$Was['role'] } else { '' }
+            foreach ($Name in 'prefix', 'label', 'role', 'description') { $Entry[$Name] = [string](& $Field $One $Name) }
+            $Short = [string](& $Field $One 'shortLabel')
+            if ($Short) { $Entry['shortLabel'] = $Short }
+            $Asked = [string](& $Field $One 'slot')
+            if (-not $Asked) { $Asked = [string]$Entry['slot'] }
+            if (-not $Asked) { $Asked = [string](@($script:RSCampPalette | Where-Object { -not $Used.Contains($_.slot) } | Select-Object -First 1).slot); $null = $Used.Add($Asked) }
+            $Swatch = $script:RSCampPalette | Where-Object { $_.slot -ceq $Asked } | Select-Object -First 1
+            if ($Swatch -and [string]$Entry['slot'] -cne $Asked) {
+                $Entry['slot'] = $Asked
+                $Entry['color'] = $Swatch.color
+                $Entry['glyph'] = $Swatch.glyph
+            }
+            if (-not $Entry['taxonomyFile']) { $Entry['taxonomyFile'] = "$Key.json" }
+            if (-not $Entry['persona']) { $Entry['persona'] = "personas/$Key.soul.json" }
+            $Camps.Add($Entry)
+
+            $Stored = Read-RSStageFile -Pack $Pack -Relative "camps/$Key.profile.json"
+            $Proponents = @(& $Field $One 'proponents')
+            $Texts = & $Field $One 'keyTexts'
+            if ($null -eq $Texts -and $Stored) { $Texts = $Stored['keyTexts'] }
+            $CampProfile = [ordered]@{ schemaVersion = 1; key = $Key; proponents = @($Proponents | Where-Object { $_ }); keyTexts = @($Texts | Where-Object { $null -ne $_ }) }
+            $Profiles[$Key] = ConvertTo-RSStageJson -Data $CampProfile -Schema 'camp-profile.schema.json' -Goal 'Save the camps'
+
+            if (-not $Was) { continue }
+            $ProfileChanged = $Stored -and (@($Stored['proponents']) -join "`n") -cne (@($CampProfile['proponents']) -join "`n")
+            if ($OldDescription -cne $Entry['description'] -or $ProfileChanged) { foreach ($Item in @(Get-RSCampFlagItem -Pack $Pack -Camp $Key)) { $Flag.Add($Item) } }
+            elseif ($OldRole -cne $Entry['role']) { foreach ($Item in @(Get-RSCampFlagItem -Pack $Pack -Camp $Key -PersonaOnly)) { $Flag.Add($Item) } }
+        }
+
+        $Actions = if ($PSBoundParameters.ContainsKey('PolicyActions')) { [bool]$PolicyActions } elseif ($Old) { [bool]$Old['modules']['policyActions']['enabled'] } else { [bool]$Pending['policyActions'] }
+        $Check = if ($PSBoundParameters.ContainsKey('FactCheck')) { [bool]$FactCheck } elseif ($Old) { [bool]$Old['modules']['empiricalFactCheck']['enabled'] } else { [bool]$Pending['empiricalFactCheck'] }
+        $Labels = @((Read-RSStageFile -Pack $Pack -Relative 'setup/subtopics.json')['subtopics'] | ForEach-Object { $_['label'] })
+
+        $Manifest = if ($Old) { $Old } else {
+            [ordered]@{
+                packFormat = 1
+                topic = [ordered]@{ id = [string]$Pending['topicId']; name = [string]$Pending['name']; issue = [string]$Pending['issue']
+                    framing = [ordered]@{ domainPhrase = [string]$Pending['domainPhrase'] }; subtopics = @(); taxonomyDir = 'taxonomy' }
+                campsVersion = 1
+                camps = @()
+                situations = [ordered]@{ prefix = 'sit'; file = 'situations.json' }
+                modules = [ordered]@{}
+                license = 'unlicensed'
+            }
+        }
+        # campsVersion moves when the set of camps does.
+        if ($Old -and (@($OldCamps | ForEach-Object { $_['key'] } | Sort-Object) -join ',') -cne (@($Camps | ForEach-Object { $_['key'] } | Sort-Object) -join ',')) { $Manifest['campsVersion'] = [long]$Manifest['campsVersion'] + 1 }
+        $Manifest['topic']['subtopics'] = $Labels
+        $Manifest['camps'] = $Camps.ToArray()
+        $Manifest['modules']['policyActions'] = if ($Actions) { [ordered]@{ enabled = $true; prefix = 'pol'; file = 'policy_actions.json' } } else { [ordered]@{ enabled = $false } }
+        $Manifest['modules']['empiricalFactCheck'] = [ordered]@{ enabled = $Check }
+        $Valid = Test-RSTopicManifest -Manifest $Manifest
+        if (-not $Valid.Ok) {
+            Stop-RSTopic -Code 'InvalidInput' -Goal 'Save the camps' -Problem "These camps cannot be saved: $(@($Valid.Issues | Select-Object -First 3 | ForEach-Object { $_.Message }) -join '; ')" `
+                -Location 'Set-TopicCamp' -NextSteps @('Correct the camps and save again')
+        }
+        if (-not $PSCmdlet.ShouldProcess($Pack, "approve $($Camps.Count) camps")) { return Get-RSFlagPreview -Pack $Pack -Stage 3 -Item $Flag.ToArray() }
+
+        # topic.json first, then the approval: a stop between the two leaves a readable topic, and running this again finishes it.
+        Save-RSTopicManifestFile -Pack $Pack -Manifest $Manifest
+        $Files = @('topic.json')
+        foreach ($Key in $Profiles.Keys) {
+            Write-RSStageFile -Pack $Pack -Relative "camps/$Key.profile.json" -Json $Profiles[$Key]
+            $Files += "camps/$Key.profile.json"
+        }
+        foreach ($Entry in $OldCamps) {
+            $Gone = [System.IO.Path]::Combine($Pack, 'camps', "$($Entry['key']).profile.json")
+            if (-not $Profiles.Contains($Entry['key']) -and [System.IO.File]::Exists($Gone)) { [System.IO.File]::Delete($Gone); $Files += "camps/$($Entry['key']).profile.json" }
+        }
+        Complete-RSStageApproval -Pack $Pack -Stage 3 -Flag $Flag.ToArray() -Files $Files -Message 'Approve the camps' -StageChange { param($Flow) $Flow.Remove('pending') }
+    }
+}

@@ -123,3 +123,59 @@ Describe 'Resolve-TopicFlag' {
         { Resolve-TopicFlag -Path $Pack -Kind subtopics -Id subtopics 6>$null } | Should -Throw '*Nothing is flagged*'
     }
 }
+
+Describe 'Set-TopicCamp' {
+    BeforeAll {
+        function script:Camp($Key, $Prefix, $Label, $Role, $Text) {
+            [pscustomobject]@{ key = $Key; prefix = $Prefix; label = $Label; role = $Role; description = $Text; proponents = @('coastal councils') }
+        }
+        $script:Three = @(
+            (script:Camp 'builder' 'bld' 'Builder' 'for' 'Wants turbines in the water soon')
+            (script:Camp 'steward' 'stw' 'Steward' 'against' 'Wants fisheries protected first')
+            (script:Camp 'witness' 'wit' 'Witness' 'skeptic' 'Wants measured output before committing'))
+        function script:New-ToStage2([string]$Leaf) {
+            $Pack = script:New-Pack $Leaf
+            $null = script:Set-Issue $Pack
+            $null = script:Set-Subtopics $Pack $script:Two
+            $Pack
+        }
+    }
+
+    It 'writes a topic.json that both languages accept, profiles with palette colours, and drops pending' {
+        $Pack = script:New-ToStage2 'camp-a'
+        (($script:Three | Set-TopicCamp -Path $Pack 6>$null)).State | Should -Be 'approved'
+        $Manifest = Get-Content -Raw (Join-Path $Pack 'topic.json') | ConvertFrom-Json -AsHashtable
+        (Test-RSTopicManifest -Manifest $Manifest).Ok | Should -BeTrue
+        $Manifest['topic']['id'] | Should -Be 'tidal-power'
+        $Manifest['topic']['subtopics'] | Should -Be @('Cost', 'Wildlife')
+        @($Manifest['camps'] | ForEach-Object { $_['slot'] }) | Should -Be @('orange', 'blue', 'purple')
+        $Manifest['camps'][0]['color'] | Should -Be '#b84e13'
+        (Get-Content -Raw (Join-Path $Pack 'camps' 'builder.profile.json') | ConvertFrom-Json).proponents | Should -Be 'coastal councils'
+        (Get-RSTopicFlow -Path $Pack).Contains('pending') | Should -BeFalse
+        (Get-RSTopicPack -Path $Pack).State | Should -Be 'Ready'
+        $Schema = Join-Path $script:Repo 'taxonomy' 'schemas' 'topic.schema.json'
+        Test-Json -Json (Get-Content -Raw (Join-Path $Pack 'topic.json')) -SchemaFile $Schema | Should -BeTrue
+    }
+
+    It 'keeps a key and prefix that a node uses, and flags that camp when its description changes' {
+        $Pack = script:New-ToStage2 'camp-b'
+        $null = $script:Three | Set-TopicCamp -Path $Pack 6>$null
+        $Dir = Join-Path $Pack 'taxonomy'
+        Set-Content (Join-Path $Dir 'builder.json') '{"nodes":[{"id":"bld-desires-001","origin":"seed"},{"id":"bld-desires-002","origin":"person"}]}'
+        Set-Content (Join-Path $Pack 'personas' 'builder.soul.json') '{}'
+        $Renamed = @((script:Camp 'maker' 'mkr' 'Maker' 'for' 'x'), $script:Three[1], $script:Three[2])
+        { $Renamed | Set-TopicCamp -Path $Pack 6>$null } | Should -Throw '*has nodes*'
+        $Edited = @((script:Camp 'builder' 'bld' 'Builder' 'for' 'Wants turbines now'), $script:Three[1], $script:Three[2])
+        $Preview = $Edited | Set-TopicCamp -Path $Pack -WhatIf 6>$null
+        @($Preview.WouldFlag.Kind) | Should -Be @('persona', 'node')
+        (Get-Content -Raw (Join-Path $Pack 'topic.json')) | Should -Not -Match 'turbines now'
+        $null = $Edited | Set-TopicCamp -Path $Pack 6>$null
+        @((Get-RSTopicFlow -Path $Pack)['flagged'] | ForEach-Object { $_['id'] }) | Should -Be @('builder', 'bld-desires-001')
+    }
+
+    It 'refuses a set of camps the manifest rules refuse' {
+        $Pack = script:New-ToStage2 'camp-c'
+        { @($script:Three[0]) | Set-TopicCamp -Path $Pack 6>$null } | Should -Throw '*cannot be saved*'
+        Test-Path (Join-Path $Pack 'topic.json') | Should -BeFalse
+    }
+}

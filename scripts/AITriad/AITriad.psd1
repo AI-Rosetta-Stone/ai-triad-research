@@ -30,6 +30,7 @@
         'New-TopicPack'
         'Use-TopicPack'
         'Save-TopicDraft'
+        'Set-TopicCamp'
         'Set-TopicIssue'
         'Set-TopicSubtopic'
         'Resolve-TopicFlag'
