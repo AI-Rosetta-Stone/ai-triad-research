@@ -2819,6 +2819,11 @@ body {
   margin: 0 0 12px;
 }
 
+/* Design (t/3367, p/426#25): no focus outline on the heading; the focus move stays. */
+.topic-blocked-column h1:focus {
+  outline: none;
+}
+
 .topic-blocked-column p {
   font-size: var(--font-size-md);
   line-height: 1.5;
@@ -2827,7 +2832,7 @@ body {
 }
 
 .topic-blocked-detail {
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: var(--font-size-sm);
   font-family: var(--font-mono);
 }
