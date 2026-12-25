@@ -1,0 +1,2378 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a moderator intervention > REVOICE or CHECK links the revoiced claim, only when the speaker confirms it and the claim is known 1`] = `
+{
+  "edges": [
+    {
+      "id": "revoice-2-revoice-AN-1",
+      "source": "revoice-2",
+      "target": "AN-1",
+      "type": "revoice_of",
+      "weight": 1,
+    },
+  ],
+  "nodes": [
+    {
+      "id": "revoice-2",
+      "source_entry_id": "new-2",
+      "speaker": "system",
+      "taxonomy_refs": [],
+      "text": "revoiced words",
+      "turn_number": 2,
+    },
+  ],
+  "said": [
+    {
+      "component": "revoice-linkage",
+      "level": "info",
+      "message": "REVOICE confirmed: linked revoice-2 → AN-1",
+      "type": "debate.moderate",
+    },
+  ],
+}
+`;
+
+exports[`a moderator intervention > reaches the turn, the moderator entry and the moderator state 1`] = `
+{
+  "content": "[Round 2] Moderator: Safetyist → accelerationist on: the focus [PIN]",
+  "context": "<taxonomy>
+MODERATOR INTERVENTION (this round):
+The moderator has issued a PIN [elicitation] intervention.
+
+Moderator's text:
+"revoiced words"
+
+MANDATORY RESPONSE FORMAT:
+Your first paragraph MUST begin with "I agree that [restate the specific claim]" OR "I disagree that [restate the specific claim]" OR "I conditionally agree: [specific aspect you accept], but [specific aspect you reject]." Follow with ONE sentence of reasoning. Then a paragraph break before your substantive argument.
+
+BREVITY RULE: The response paragraph must be SHORT — 2-3 sentences maximum. Do not hedge, qualify, or dilute your answer across multiple paragraphs. State your position, give one reason, then move on. The reader must know your answer from the first paragraph alone.
+
+You MUST also include a \`pin_response\` field in your response JSON.
+Schema: { "position": "agree" | "disagree" | "conditional", "condition": "...", "brief_reason": "..." }
+
+⚠ REMINDER: Your response MUST include a "pin_response" field. Omitting it will trigger a retry.
+
+After the response paragraph, continue with your substantive argument in separate paragraphs.
+",
+  "pending": {
+    "directResponsePattern": "Your first paragraph MUST begin with "I agree that [restate the specific claim]" OR "I disagree that [restate the specific claim]" OR "I conditionally agree: [specific aspect you accept], but [specific aspect you reject]." Follow with ONE sentence of reasoning. Then a paragraph break before your substantive argument.",
+    "family": "elicitation",
+    "isTargeted": true,
+    "move": "PIN",
+    "responseField": "pin_response",
+    "responseSchema": "{ "position": "agree" | "disagree" | "conditional", "condition": "...", "brief_reason": "..." }",
+    "targetDebater": "safetyist",
+  },
+  "retry": true,
+  "state": {
+    "argumentation_rounds": 0,
+    "avg_burden": 1,
+    "budget_remaining": 2.66,
+    "budget_total": 4,
+    "burden_per_debater": {
+      "safetyist": 1,
+    },
+    "consecutive_decline": 0,
+    "consecutive_rise": 0,
+    "health_history": [],
+    "intervention_history": [
+      {
+        "burden": 1,
+        "family": "elicitation",
+        "move": "PIN",
+        "round": 2,
+        "target": "safetyist",
+      },
+    ],
+    "interventions_fired": 1,
+    "last_family": "elicitation",
+    "last_target": "safetyist",
+    "persona_trigger_counts": {},
+    "phase": "argumentation",
+    "required_gap": 1,
+    "round": 2,
+    "rounds_since_last_intervention": 0,
+    "sli_consecutive_breaches": {},
+    "total_rounds": 5,
+    "trajectory_freeze_until": 3,
+  },
+  "trace": {
+    "addressing": "accelerationist",
+    "agreement_detected": false,
+    "an_context_length": 2,
+    "argument_network_snapshot": {
+      "strongest_unaddressed": [
+        {
+          "id": "AN-1",
+          "speaker": "accelerationist",
+          "strength": 0.9,
+          "text": "claim AN-1",
+        },
+        {
+          "id": "AN-2",
+          "speaker": "safetyist",
+          "strength": 0.6,
+          "text": "claim AN-2",
+        },
+      ],
+      "total_claims": 2,
+      "total_edges": 0,
+      "unaddressed_claims": 2,
+    },
+    "budget_remaining": 3,
+    "critical_questions": null,
+    "debate_phase": "argumentation",
+    "drift_detected": true,
+    "drift_reasoning": "drifted",
+    "edge_context_length": 1,
+    "focus_point": "the focus",
+    "health_score": 0.7,
+    "intervention_move": "PIN",
+    "intervention_recommended": true,
+    "intervention_source": "moderator",
+    "intervention_validated": true,
+    "metaphor_reframe_offered": null,
+    "metaphor_reframe_used": false,
+    "qbaf_context_length": 3,
+    "recent_scheme": null,
+    "selected": "safetyist",
+    "suppressed_reason": null,
+    "suppression_explanation": null,
+  },
+}
+`;
+
+exports[`a moderator intervention > that was recommended but neither made nor suppressed is logged as an error 1`] = `
+[
+  {
+    "component": "debate-engine",
+    "data": {
+      "round": 2,
+      "selectionResult": {
+        "intervene": true,
+        "trigger_source": "engine",
+      },
+    },
+    "debate_id": "debate-1",
+    "level": "error",
+    "message": "Intervention recommended but neither executed nor suppressed — missing suppression reason",
+    "type": "system.error",
+  },
+]
+`;
+
+exports[`a plain round > does its steps in this order 1`] = `
+[
+  "checkAborted",
+  "runModeratorSelection",
+  "addEntry",
+  "recordDiagnostic",
+  "progress",
+  "getRelevantTaxonomyContext",
+  "checkAborted",
+  "setEventContext",
+  "executeWithModelFailover",
+  "executeTurnWithRetry",
+  "enrichTaxonomyRefs",
+  "updateHintStreaks",
+  "addEntry",
+  "updateNarrativeSimilarity",
+  "recordDiagnostic",
+  "updateSituationCitations",
+  "checkAborted",
+  "extractClaims",
+  "evaluateLookahead",
+  "recordDiagnostic",
+  "validateSteelmans",
+  "verifyPreciseClaims",
+  "trackPositionDrift",
+  "trackPerClaimDrift",
+  "summarizeEntry",
+  "record",
+]
+`;
+
+exports[`a plain round > hands the moderator this input 1`] = `
+{
+  "activePovers": [
+    "accelerationist",
+    "safetyist",
+    "skeptic",
+  ],
+  "argumentNetwork": {
+    "edges": [],
+    "nodes": [
+      {
+        "base_strength": 0.9,
+        "computed_strength": 0.9,
+        "id": "AN-1",
+        "source_entry_id": "e1",
+        "speaker": "accelerationist",
+        "taxonomy_refs": [],
+        "text": "claim AN-1",
+        "turn_number": 1,
+      },
+      {
+        "base_strength": 0.6,
+        "computed_strength": 0.6,
+        "id": "AN-2",
+        "source_entry_id": "e1",
+        "speaker": "safetyist",
+        "taxonomy_refs": [],
+        "text": "claim AN-2",
+        "turn_number": 1,
+      },
+    ],
+  },
+  "audience": undefined,
+  "camps": <the debate's topic>,
+  "claimTexts": {
+    "AN-1": "claim AN-1",
+    "AN-2": "claim AN-2",
+  },
+  "commitments": {},
+  "contextSummaries": undefined,
+  "convergenceSignals": [],
+  "cruxTracker": undefined,
+  "dialecticalStyle": undefined,
+  "existingModState": null,
+  "gapInjections": undefined,
+  "model": "gemini-2.0-flash",
+  "moderatorMode": undefined,
+  "nodeEmbeddings": {},
+  "phase": "argumentation",
+  "resolution": "The resolution",
+  "resolutionClauses": undefined,
+  "round": 2,
+  "sourceDocSummary": undefined,
+  "topicDriftState": "drift state",
+  "totalRounds": 5,
+  "transcript": [
+    {
+      "content": "Opening A",
+      "id": "o1",
+      "metadata": {},
+      "speaker": "accelerationist",
+      "taxonomy_refs": [],
+      "type": "opening",
+    },
+    {
+      "content": "Opening S",
+      "id": "o2",
+      "metadata": {},
+      "speaker": "safetyist",
+      "taxonomy_refs": [],
+      "type": "opening",
+    },
+    {
+      "content": "[Round 2] Moderator: Safetyist → accelerationist on: the focus",
+      "id": "new-1",
+      "metadata": {
+        "moderator_trace": {
+          "addressing": "accelerationist",
+          "agreement_detected": false,
+          "an_context_length": 2,
+          "argument_network_snapshot": {
+            "strongest_unaddressed": [
+              {
+                "id": "AN-1",
+                "speaker": "accelerationist",
+                "strength": 0.9,
+                "text": "claim AN-1",
+              },
+              {
+                "id": "AN-2",
+                "speaker": "safetyist",
+                "strength": 0.6,
+                "text": "claim AN-2",
+              },
+            ],
+            "total_claims": 2,
+            "total_edges": 0,
+            "unaddressed_claims": 2,
+          },
+          "budget_remaining": 3,
+          "critical_questions": null,
+          "debate_phase": "argumentation",
+          "drift_detected": false,
+          "drift_reasoning": null,
+          "edge_context_length": 1,
+          "focus_point": "the focus",
+          "health_score": 0.7,
+          "intervention_move": null,
+          "intervention_recommended": false,
+          "intervention_source": null,
+          "intervention_validated": false,
+          "metaphor_reframe_offered": null,
+          "metaphor_reframe_used": false,
+          "qbaf_context_length": 3,
+          "recent_scheme": null,
+          "selected": "safetyist",
+          "suppressed_reason": null,
+          "suppression_explanation": null,
+        },
+      },
+      "speaker": "system",
+      "taxonomy_refs": [],
+      "type": "system",
+    },
+    {
+      "addressing": "accelerationist",
+      "caveats": undefined,
+      "content": "First paragraph.
+
+Second paragraph.",
+      "degraded": undefined,
+      "id": "new-2",
+      "metadata": {
+        "addressing_label": "accelerationist",
+        "anticipated_responses": undefined,
+        "concession_candidates_offered": [
+          "AN-1",
+        ],
+        "concession_considered": undefined,
+        "cross_respond": true,
+        "debate_phase": "argumentation",
+        "disagreement_type": "empirical",
+        "focus_point": "the focus",
+        "ignored_evidence_doc_ids": undefined,
+        "injection_manifest": undefined,
+        "key_assumptions": undefined,
+        "move_types": [
+          "DISTINGUISH",
+        ],
+        "my_claims": [
+          {
+            "claim": "c",
+          },
+        ],
+        "position_update": undefined,
+        "relations": undefined,
+        "round": 2,
+        "turn_symbols": undefined,
+        "turn_validation_attempts": 1,
+        "turn_validation_flagged": undefined,
+        "turn_validation_outcome": "accept",
+        "turn_validation_score": 0.8,
+      },
+      "model": undefined,
+      "policy_refs": [
+        "pol-001",
+      ],
+      "provider_model": "provider-x",
+      "speaker": "safetyist",
+      "taxonomy_refs": [
+        {
+          "node_id": "saf-B-001",
+          "relevance": "r",
+        },
+      ],
+      "type": "statement",
+    },
+  ],
+  "unansweredLedger": undefined,
+}
+`;
+
+exports[`a plain round > hands the turn this input 1`] = `
+{
+  "audience": undefined,
+  "knownNodeIds": Set {
+    "saf-B-001",
+  },
+  "model": "failover-model",
+  "pendingIntervention": undefined,
+  "pipelineInput": {
+    "addressing": "accelerationist",
+    "anClaimLookup": [Function],
+    "audience": undefined,
+    "availablePolicyIds": [
+      "pol-001",
+    ],
+    "availablePovNodeIds": [
+      "saf-B-001",
+      "saf-D-001",
+    ],
+    "background": undefined,
+    "briefModel": undefined,
+    "camps": <the debate's topic>,
+    "citeModel": undefined,
+    "citeTaxonomy": undefined,
+    "commitmentContext": "",
+    "concessionHint": "
+=== POTENTIAL CONCESSIONS ===
+These opponent claims are well-supported. You SHOULD concede at least one unless you have specific, concrete counter-evidence.
+Refusing to concede strong opposing points makes your overall argument weaker, not stronger.
+If you grant a point, name it explicitly and pivot to what you still contest.
+If you decline ALL candidates, you must explain specifically why each one is wrong — "I disagree" is not sufficient.
+1. [AN-1] accelerationist (strength 0.90): "claim AN-1"
+If you decline to concede, set "concession_considered": "declined" in your JSON response.
+",
+    "crossPovNodeIds": undefined,
+    "currentCruxContext": undefined,
+    "docTitles": undefined,
+    "documentAnalysis": undefined,
+    "domainPhrase": undefined,
+    "draftModel": undefined,
+    "edgeContext": "<debater edges>",
+    "establishedPoints": "
+=== POINTS ALREADY ESTABLISHED BY OTHER DEBATERS ===
+These points have already been made. Do NOT restate them in your own words.
+If you agree, say so briefly ("as [name] noted") and move to what you can ADD.
+If you disagree, attack the specific claim rather than restating it.
+- AN-1 (Accelerationist): claim AN-1
+",
+    "explorationPriming": undefined,
+    "focusPoint": "the focus",
+    "ignoredEvidenceDocIds": undefined,
+    "label": "Label safetyist",
+    "lastOpponentStatement": undefined,
+    "model": "failover-model",
+    "opponentSouls": {
+      "accelerationist": {
+        "label": "Label accelerationist",
+        "personality": "Personality accelerationist",
+        "pov": "accelerationist",
+      },
+      "skeptic": {
+        "label": "Label skeptic",
+        "personality": "Personality skeptic",
+        "pov": "skeptic",
+      },
+    },
+    "personality": "Personality safetyist",
+    "phase": "argumentation",
+    "planModel": undefined,
+    "pov": "safetyist",
+    "preCheckModel": "gemini-3.1-flash-lite",
+    "priorCruxContext": undefined,
+    "priorFlaggedHints": undefined,
+    "priorMoves": [],
+    "priorRefs": [],
+    "recentTranscript": "Accelerationist [opening]: Opening A
+
+Safetyist [opening]: Opening S",
+    "round": 2,
+    "salienceBeacon": false,
+    "skipPreCheck": false,
+    "soul": {
+      "label": "Label safetyist",
+      "personality": "Personality safetyist",
+      "pov": "safetyist",
+    },
+    "sourceContent": undefined,
+    "sourceEvidenceIndex": null,
+    "strategicHints": undefined,
+    "suppressedHints": [
+      "suppressed",
+    ],
+    "taxonomyContext": "<taxonomy>",
+    "topic": "The resolution",
+    "topicScope": undefined,
+    "topicStructure": undefined,
+    "turnsSinceLastConcession": 1,
+    "useBackgroundPrompt": undefined,
+    "vocabularyExclusion": "",
+  },
+  "policyIds": Set {
+    "pol-001",
+  },
+  "priorTurns": [],
+  "recentTurns": [
+    {
+      "content": "Opening A",
+      "id": "o1",
+      "metadata": {},
+      "speaker": "accelerationist",
+      "taxonomy_refs": [],
+      "type": "opening",
+    },
+    {
+      "content": "Opening S",
+      "id": "o2",
+      "metadata": {},
+      "speaker": "safetyist",
+      "taxonomy_refs": [],
+      "type": "opening",
+    },
+  ],
+  "round": 2,
+  "speaker": "safetyist",
+  "validationConfig": undefined,
+}
+`;
+
+exports[`a plain round > saves these entries and diagnostics > diagnostics 1`] = `
+[
+  [
+    "new-1",
+    {
+      "edges_used": [],
+      "model": "gemini-2.0-flash",
+      "prompt": "mod prompt",
+      "raw_response": "mod response",
+      "response_time_ms": 12,
+    },
+  ],
+  [
+    "new-2",
+    {
+      "commitment_context": "",
+      "edges_used": [
+        {
+          "confidence": 1,
+          "source": "a",
+          "target": "b",
+          "type": "supports",
+        },
+      ],
+      "model": "gemini-2.0-flash",
+      "overgen": undefined,
+      "prompt": "draft prompt",
+      "quality_gate": undefined,
+      "raw_response": "draft raw",
+      "response_time_ms": 99,
+      "scope_drift_check": undefined,
+      "scope_drift_warnings": undefined,
+      "stage_diagnostics": [
+        {
+          "prompt": "draft prompt",
+          "raw_response": "draft raw",
+          "stage": "draft",
+        },
+      ],
+      "taxonomy_context": "<taxonomy>",
+      "topic_alignment": undefined,
+    },
+  ],
+]
+`;
+
+exports[`a plain round > saves these entries and diagnostics > entries 1`] = `
+[
+  {
+    "content": "[Round 2] Moderator: Safetyist → accelerationist on: the focus",
+    "id": "new-1",
+    "metadata": {
+      "moderator_trace": {
+        "addressing": "accelerationist",
+        "agreement_detected": false,
+        "an_context_length": 2,
+        "argument_network_snapshot": {
+          "strongest_unaddressed": [
+            {
+              "id": "AN-1",
+              "speaker": "accelerationist",
+              "strength": 0.9,
+              "text": "claim AN-1",
+            },
+            {
+              "id": "AN-2",
+              "speaker": "safetyist",
+              "strength": 0.6,
+              "text": "claim AN-2",
+            },
+          ],
+          "total_claims": 2,
+          "total_edges": 0,
+          "unaddressed_claims": 2,
+        },
+        "budget_remaining": 3,
+        "critical_questions": null,
+        "debate_phase": "argumentation",
+        "drift_detected": false,
+        "drift_reasoning": null,
+        "edge_context_length": 1,
+        "focus_point": "the focus",
+        "health_score": 0.7,
+        "intervention_move": null,
+        "intervention_recommended": false,
+        "intervention_source": null,
+        "intervention_validated": false,
+        "metaphor_reframe_offered": null,
+        "metaphor_reframe_used": false,
+        "qbaf_context_length": 3,
+        "recent_scheme": null,
+        "selected": "safetyist",
+        "suppressed_reason": null,
+        "suppression_explanation": null,
+      },
+    },
+    "speaker": "system",
+    "taxonomy_refs": [],
+    "type": "system",
+  },
+  {
+    "addressing": "accelerationist",
+    "caveats": undefined,
+    "content": "First paragraph.
+
+Second paragraph.",
+    "degraded": undefined,
+    "id": "new-2",
+    "metadata": {
+      "addressing_label": "accelerationist",
+      "anticipated_responses": undefined,
+      "concession_candidates_offered": [
+        "AN-1",
+      ],
+      "concession_considered": undefined,
+      "cross_respond": true,
+      "debate_phase": "argumentation",
+      "disagreement_type": "empirical",
+      "focus_point": "the focus",
+      "ignored_evidence_doc_ids": undefined,
+      "injection_manifest": undefined,
+      "key_assumptions": undefined,
+      "move_types": [
+        "DISTINGUISH",
+      ],
+      "my_claims": [
+        {
+          "claim": "c",
+        },
+      ],
+      "position_update": undefined,
+      "relations": undefined,
+      "round": 2,
+      "turn_symbols": undefined,
+      "turn_validation_attempts": 1,
+      "turn_validation_flagged": undefined,
+      "turn_validation_outcome": "accept",
+      "turn_validation_score": 0.8,
+    },
+    "model": undefined,
+    "policy_refs": [
+      "pol-001",
+    ],
+    "provider_model": "provider-x",
+    "speaker": "safetyist",
+    "taxonomy_refs": [
+      {
+        "node_id": "saf-B-001",
+        "relevance": "r",
+      },
+    ],
+    "type": "statement",
+  },
+]
+`;
+
+exports[`a plain round > saves these entries and diagnostics > session 1`] = `
+{
+  "drift": [
+    {
+      "alignment_repair_triggered": false,
+      "crux_engaged": null,
+      "latency_ms_total": 99,
+      "quality_action": "no_gate",
+      "round": 2,
+      "speaker": "safetyist",
+      "tokens_total": null,
+      "topic_aligned": null,
+      "topical_drift_score": null,
+      "topical_state": null,
+    },
+  ],
+  "moderator": {
+    "argumentation_rounds": 0,
+    "avg_burden": 0,
+    "budget_remaining": 3,
+    "budget_total": 4,
+    "burden_per_debater": {},
+    "consecutive_decline": 0,
+    "consecutive_rise": 0,
+    "health_history": [],
+    "intervention_history": [],
+    "interventions_fired": 0,
+    "last_family": null,
+    "last_target": null,
+    "persona_trigger_counts": {},
+    "phase": "argumentation",
+    "required_gap": 1,
+    "round": 2,
+    "rounds_since_last_intervention": 2,
+    "sli_consecutive_breaches": {},
+    "total_rounds": 5,
+    "trajectory_freeze_until": 0,
+  },
+  "overview": {
+    "disagreement_type_counts": {
+      "empirical": 1,
+    },
+    "move_type_counts": {
+      "DISTINGUISH": 1,
+    },
+  },
+  "validations": {
+    "new-2": {
+      "attempts": [
+        {
+          "n": 1,
+        },
+      ],
+      "final": {
+        "clarifies_taxonomy": [],
+        "outcome": "accept",
+        "process_reward": 0.8,
+        "repairHints": [],
+      },
+    },
+  },
+}
+`;
+
+exports[`after the claims are extracted > judges the new claims against the network as it was 1`] = `
+[
+  [
+    [
+      {
+        "cruxes": undefined,
+        "existingEdges": [
+          {
+            "id": "old",
+            "source": "AN-2",
+            "target": "AN-1",
+            "type": "attacks",
+          },
+        ],
+        "existingNodes": [
+          {
+            "base_strength": 0.9,
+            "computed_strength": 0.9,
+            "id": "AN-1",
+            "source_entry_id": "e1",
+            "speaker": "accelerationist",
+            "taxonomy_refs": [],
+            "text": "claim AN-1",
+            "turn_number": 1,
+          },
+          {
+            "base_strength": 0.6,
+            "computed_strength": 0.6,
+            "id": "AN-2",
+            "source_entry_id": "e1",
+            "speaker": "safetyist",
+            "taxonomy_refs": [],
+            "text": "claim AN-2",
+            "turn_number": 1,
+          },
+        ],
+        "speaker": "safetyist",
+        "tentativeClaims": [
+          {
+            "base_strength": 0.5,
+            "text": "claim AN-3",
+          },
+          {
+            "base_strength": 0.5,
+            "text": "claim AN-4",
+          },
+        ],
+        "tentativeEdges": [
+          {
+            "id": "n",
+            "source": "AN-3",
+            "target": "AN-1",
+            "type": "attacks",
+          },
+          {
+            "id": "m",
+            "source": "AN-2",
+            "target": "AN-4",
+            "type": "supports",
+          },
+        ],
+        "topicId": "ai-policy",
+      },
+    ],
+  ],
+  {
+    "elapsed_ms": 0,
+    "final_pass": true,
+    "first_attempt": {
+      "pass": true,
+      "score": 1,
+    },
+    "plan": {
+      "reason": "no_planned_claims",
+      "status": "no_early_score",
+    },
+    "regen_triggered": false,
+    "stage": "lookahead",
+  },
+]
+`;
+
+exports[`after the claims are extracted > updates which cruxes were engaged 1`] = `
+{
+  "argumentation_rounds": 0,
+  "avg_burden": 0,
+  "budget_remaining": 3,
+  "budget_total": 4,
+  "burden_per_debater": {},
+  "consecutive_decline": 0,
+  "consecutive_rise": 0,
+  "crux_engagement_per_debater": {
+    "accelerationist": 1,
+    "safetyist": 1,
+    "skeptic": 0,
+  },
+  "health_history": [],
+  "intervention_history": [],
+  "interventions_fired": 0,
+  "last_family": null,
+  "last_target": null,
+  "persona_trigger_counts": {},
+  "phase": "argumentation",
+  "required_gap": 1,
+  "round": 2,
+  "rounds_since_last_intervention": 2,
+  "sli_consecutive_breaches": {},
+  "total_rounds": 5,
+  "trajectory_freeze_until": 0,
+}
+`;
+
+exports[`after the claims are extracted > warns and goes on when any of the later steps fails 1`] = `
+[
+  [
+    [
+      "Lookahead gate",
+      [RangeError: bad gate],
+      "Lookahead evaluation skipped — does not affect debate flow",
+    ],
+    [
+      "Steelman validation",
+      "Error: steel",
+      "Steelman check skipped",
+    ],
+    [
+      "Precise claims",
+      "Error: precise",
+      "Precision check skipped",
+    ],
+    [
+      "Position drift",
+      "Error: position",
+      "Drift tracking skipped",
+    ],
+    [
+      "Per-claim drift",
+      "Error: per-claim",
+      "Per-claim drift tracking skipped",
+    ],
+    [
+      "Summarization",
+      "Error: summary",
+      "Entry summarization skipped",
+    ],
+  ],
+  [
+    {
+      "component": "debate-engine",
+      "debate_id": "debate-1",
+      "error": {
+        "message": "RangeError: bad gate",
+        "name": "RangeError",
+        "stack": "<stack>",
+      },
+      "level": "warn",
+      "message": "Lookahead gate failed",
+      "type": "system.error",
+    },
+  ],
+]
+`;
+
+exports[`caveats and the scope check > records a clean check, and nothing when there is no vector or it fails 1`] = `
+[
+  undefined,
+  {
+    "checked": true,
+    "refs_checked": 1,
+    "refs_with_exclusion_vector": 0,
+    "threshold": 0.65,
+    "warnings": [],
+  },
+]
+`;
+
+exports[`caveats and the scope check > warns about a draft that strays into excluded scope 1`] = `
+{
+  "caveats": [
+    "[Scope drift] Draft may overlap excluded scope of saf-B-001 (similarity=1.00)",
+  ],
+  "check": {
+    "checked": true,
+    "refs_checked": 1,
+    "refs_with_exclusion_vector": 1,
+    "threshold": 0.65,
+    "warnings": [
+      {
+        "debater": "safetyist",
+        "draft_excerpt": "First paragraph.
+
+Second paragraph.",
+        "node_id": "saf-B-001",
+        "similarity": 1,
+      },
+    ],
+  },
+  "said": [
+    {
+      "component": "debate-engine",
+      "data": {
+        "warnings": [
+          {
+            "debater": "safetyist",
+            "draft_excerpt": "First paragraph.
+
+Second paragraph.",
+            "node_id": "saf-B-001",
+            "similarity": 1,
+          },
+        ],
+      },
+      "debate_id": "debate-1",
+      "level": "warn",
+      "message": "1 scope drift warning(s)",
+      "speaker": "safetyist",
+      "type": "turn.scope_drift",
+    },
+  ],
+  "warnings": [
+    {
+      "debater": "safetyist",
+      "draft_excerpt": "First paragraph.
+
+Second paragraph.",
+      "node_id": "saf-B-001",
+      "similarity": 1,
+    },
+  ],
+}
+`;
+
+exports[`over-generation > keeps the first draft, and warns, when it fails 1`] = `
+[
+  {
+    "component": "overgen-pipeline",
+    "debate_id": "debate-1",
+    "error": {
+      "message": "TypeError: no luck",
+      "name": "TypeError",
+      "stack": "<stack>",
+    },
+    "level": "warn",
+    "message": "Over-gen pipeline failed — using original draft",
+    "speaker": "safetyist",
+    "type": "system.error",
+  },
+]
+`;
+
+exports[`over-generation > replaces the statement and is recorded 1`] = `
+{
+  "diag": {
+    "claims_after_dedup": 6,
+    "claims_pooled": 9,
+    "claims_selected": 3,
+  },
+  "drafted": {
+    "claim_sketches": [],
+    "disagreement_type": "",
+    "key_assumptions": [],
+    "statement": "over draft",
+    "turn_symbols": [],
+  },
+  "input": [
+    [
+      {
+        "audience": undefined,
+        "camps": <the debate's topic>,
+        "cruxes": undefined,
+        "currentCruxContext": undefined,
+        "domainPhrase": undefined,
+        "existingEdges": [],
+        "existingNodes": [
+          {
+            "base_strength": 0.9,
+            "computed_strength": 0.9,
+            "id": "AN-1",
+            "source_entry_id": "e1",
+            "speaker": "accelerationist",
+            "taxonomy_refs": [],
+            "text": "claim AN-1",
+            "turn_number": 1,
+          },
+          {
+            "base_strength": 0.6,
+            "computed_strength": 0.6,
+            "id": "AN-2",
+            "source_entry_id": "e1",
+            "speaker": "safetyist",
+            "taxonomy_refs": [],
+            "text": "claim AN-2",
+            "turn_number": 1,
+          },
+        ],
+        "label": "Label safetyist",
+        "pov": "safetyist",
+        "recentTranscript": "Accelerationist [opening]: Opening A
+
+Safetyist [opening]: Opening S",
+        "speaker": "safetyist",
+        "topic": "The resolution",
+        "topicId": "ai-policy",
+        "topicScope": undefined,
+      },
+    ],
+  ],
+  "made": [
+    [
+      "draft prompt",
+      "draft-model",
+      {
+        "temperature": 0.2,
+      },
+      "safetyist overgen-draft",
+    ],
+    [
+      "rewrite this",
+      "draft-model",
+      {
+        "temperature": 0.2,
+      },
+      "safetyist overgen-rewrite",
+    ],
+  ],
+  "miss": true,
+  "rewritten": "{"statement":"over draft"}",
+  "said": [
+    {
+      "component": "overgen-pipeline",
+      "data": {
+        "claims_after_dedup": 6,
+        "claims_pooled": 9,
+        "claims_selected": 3,
+      },
+      "debate_id": "debate-1",
+      "level": "info",
+      "message": "Over-gen pipeline complete: 9 pooled → 6 deduped → 3 selected",
+      "speaker": "safetyist",
+      "type": "system.info",
+    },
+  ],
+  "saved": "rewritten",
+}
+`;
+
+exports[`the Talmudic source card > is offered, answered and recorded 1`] = `
+{
+  "answer": {
+    "validated": "raw answer",
+  },
+  "asked": [
+    [
+      {
+        "corpus": "corpus",
+        "diagnostic": {
+          "disagreement_type": "causal",
+          "distinction_or_analogy_tested": "d",
+          "focused_crux": "crux",
+          "premise_under_examination": "premise",
+          "unresolved_outcome": "u",
+        },
+        "minScore": 0.4,
+        "recentScheme": null,
+        "resolution": "The resolution",
+        "usedCardIds": Set {
+          "used",
+        },
+      },
+    ],
+  ],
+  "directive": "<card directive>",
+  "id": "tm-1",
+  "order": [
+    "addEntry",
+    "retrieveTalmudicReference",
+    "addEntry",
+    "addEntry",
+  ],
+  "record": {
+    "disagreement_type": "causal",
+    "distinction_or_analogy_tested": "d",
+    "focused_crux": "crux",
+    "moderator_entry_id": "new-1",
+    "moderator_mode": "socratic",
+    "premise_under_examination": "premise",
+    "reference_selection": {
+      "moderator_entry_id": "new-2",
+      "responding_entry_id": "new-3",
+      "response": {
+        "validated": "raw answer",
+      },
+      "selected_card": {
+        "id": "tm-1",
+      },
+    },
+    "round": 2,
+    "unresolved_outcome": "u",
+  },
+  "traced": {
+    "disagreement_type": "causal",
+    "distinction_or_analogy_tested": "d",
+    "focused_crux": "crux",
+    "premise_under_examination": "premise",
+    "unresolved_outcome": "u",
+  },
+}
+`;
+
+exports[`the adaptive loop > checks for gaps, the midpoint, probes and length by the adaptive length of the debate 1`] = `
+[
+  "executeTurnWithRetry 1 confrontation",
+  "runResponsiveGapCheck 1 3",
+  "executeTurnWithRetry 2 confrontation",
+  "runResponsiveGapCheck 2 3",
+  "runNeutralCheckpoint midpoint",
+  "executeTurnWithRetry 3 confrontation",
+  "runGapInjection 3 scheduled",
+  "executeTurnWithRetry 4 confrontation",
+  "runResponsiveGapCheck 4 3",
+  "executeTurnWithRetry 5 confrontation",
+  "runResponsiveGapCheck 5 3",
+  "compressContext 13",
+]
+`;
+
+exports[`the adaptive loop > is cold until each phase has run its minimum 1`] = `
+[
+  [
+    "confrontation",
+    0,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "confrontation",
+    1,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "confrontation",
+    2,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "confrontation",
+    3,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "argumentation",
+    0,
+    [
+      true,
+      true,
+    ],
+  ],
+  [
+    "argumentation",
+    1,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "argumentation",
+    2,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "argumentation",
+    3,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "concluding",
+    0,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "concluding",
+    1,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "concluding",
+    2,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "concluding",
+    3,
+    [
+      false,
+      false,
+    ],
+  ],
+]
+`;
+
+exports[`the adaptive loop > moves through the phases until it is told to stop 1`] = `
+{
+  "diagnostics": {
+    "confidence_deferrals": 2,
+    "forces_fired": 2,
+    "gc_events": [],
+    "network_size_peak": 2,
+    "phases": [
+      {
+        "exit_reason": "because transition",
+        "force_active": false,
+        "phase": "confrontation",
+        "rounds": [
+          1,
+          2,
+        ],
+      },
+      {
+        "exit_reason": "because force_transition",
+        "force_active": true,
+        "phase": "argumentation",
+        "rounds": [
+          3,
+          4,
+        ],
+      },
+      {
+        "exit_reason": "because terminate",
+        "force_active": true,
+        "phase": "argumentation",
+        "rounds": [
+          6,
+        ],
+      },
+    ],
+    "regressions": [
+      {
+        "crux_id": "crux_7",
+        "from_round": 5,
+        "threshold_after": 0.75,
+      },
+    ],
+    "signal_telemetry": undefined,
+    "total_predicate_evaluations": 6,
+    "vetoes_fired": 1,
+  },
+  "entries": [
+    {
+      "content": "[Phase transition] confrontation → argumentation: because transition",
+      "id": "new-5",
+      "metadata": {
+        "adaptive_transition": true,
+        "from_phase": "confrontation",
+        "reason": "because transition",
+        "to_phase": "argumentation",
+      },
+      "speaker": "system",
+      "taxonomy_refs": [],
+      "type": "system",
+    },
+    {
+      "content": "[Phase transition] argumentation → concluding: because force_transition",
+      "id": "new-10",
+      "metadata": {
+        "adaptive_transition": true,
+        "from_phase": "argumentation",
+        "reason": "because force_transition",
+        "to_phase": "concluding",
+      },
+      "speaker": "system",
+      "taxonomy_refs": [],
+      "type": "system",
+    },
+    {
+      "content": "[Phase regression] synthesis → exploration: because regress. Threshold ratcheted to 75%.",
+      "id": "new-13",
+      "metadata": {
+        "adaptive_regression": true,
+        "new_threshold": 0.75,
+        "reason": "because regress",
+      },
+      "speaker": "system",
+      "taxonomy_refs": [],
+      "type": "system",
+    },
+    {
+      "content": "[Debate terminated] because terminate",
+      "id": "new-16",
+      "metadata": {
+        "adaptive_termination": true,
+        "reason": "because terminate",
+      },
+      "speaker": "system",
+      "taxonomy_refs": [],
+      "type": "system",
+    },
+  ],
+  "midpoint": true,
+  "progress": [
+    "debate | Round 1 [confrontation] (adaptive) | 1",
+    "debate | Round 2 [confrontation] (adaptive) | 2",
+    "debate | Phase transition: confrontation → argumentation (because transition)",
+    "debate | Round 3 [argumentation] (adaptive) | 3",
+    "debate | Round 4 [argumentation] (adaptive) | 4",
+    "debate | Phase transition: argumentation → concluding (because force_transition)",
+    "debate | Round 5 [concluding] (adaptive) | 5",
+    "debate | Regression: synthesis → exploration (because regress)",
+    "debate | Round 6 [argumentation] (adaptive) | 6",
+  ],
+  "state": {
+    "api_calls_used": 7,
+    "argumentation_exit_threshold": 0.75,
+    "concluding_exit_threshold": 0.7,
+    "confidence_state": {
+      "consecutiveDeferrals": 0,
+      "effectiveFloor": 0.4,
+    },
+    "current_phase": "argumentation",
+    "gc_ran_this_phase": false,
+    "prior_crux_clusters": [
+      [
+        "crux_7",
+      ],
+    ],
+    "regression_count": 1,
+    "rounds_in_phase": 2,
+    "total_rounds_elapsed": 6,
+    "veto_history": [
+      {
+        "round": 2,
+        "veto_type": "because transition",
+      },
+    ],
+  },
+  "steps": [
+    "executeTurnWithRetry 1 confrontation",
+    "evaluatePhaseTransition confrontation 1",
+    "runResponsiveGapCheck 1 4",
+    "emitSnapshot round_complete",
+    "shouldTriggerDiversityRound 1 confrontation",
+    "runDiversityRound 2",
+    "maybeRunDifferenceCheck 1 confrontation",
+    "executeTurnWithRetry 2 confrontation",
+    "evaluatePhaseTransition confrontation 2",
+    "_rescoreSituations",
+    "runResponsiveGapCheck 2 4",
+    "runProbingQuestions 2",
+    "emitSnapshot round_complete",
+    "shouldTriggerDiversityRound 2 argumentation",
+    "runDiversityRound 3",
+    "maybeRunDifferenceCheck 2 argumentation",
+    "executeTurnWithRetry 3 argumentation",
+    "injectPerturbation 3",
+    "evaluatePhaseTransition argumentation 3",
+    "runResponsiveGapCheck 3 4",
+    "runNeutralCheckpoint midpoint",
+    "emitSnapshot round_complete",
+    "shouldTriggerDiversityRound 3 argumentation",
+    "runDiversityRound 4",
+    "maybeRunDifferenceCheck 3 argumentation",
+    "executeTurnWithRetry 4 argumentation",
+    "evaluatePhaseTransition argumentation 4",
+    "_rescoreSituations",
+    "runGapInjection 4 scheduled",
+    "runProbingQuestions 4",
+    "compressContext 12",
+    "emitSnapshot round_complete",
+    "shouldTriggerDiversityRound 4 concluding",
+    "runDiversityRound 5",
+    "maybeRunDifferenceCheck 4 concluding",
+    "executeTurnWithRetry 5 concluding",
+    "evaluatePhaseTransition concluding 5",
+    "runResponsiveGapCheck 5 4",
+    "compressContext 15",
+    "emitSnapshot round_complete",
+    "shouldTriggerDiversityRound 5 argumentation",
+    "runDiversityRound 6",
+    "maybeRunDifferenceCheck 5 argumentation",
+    "executeTurnWithRetry 6 argumentation",
+    "evaluatePhaseTransition argumentation 6",
+    "runResponsiveGapCheck 6 4",
+    "compressContext 18",
+    "emitSnapshot round_complete",
+  ],
+}
+`;
+
+exports[`the adaptive loop > names an unknown crux when a regression gives none, and needs no saved staging 1`] = `
+[
+  {
+    "crux_id": "unknown",
+    "from_round": 1,
+    "threshold_after": 0.75,
+  },
+]
+`;
+
+exports[`the adaptive loop > prunes a large network once per phase 1`] = `
+[
+  [
+    {
+      "after": 2,
+      "before": 350,
+      "pruned": 348,
+      "round": 1,
+    },
+    {
+      "after": 2,
+      "before": 352,
+      "pruned": 350,
+      "round": 3,
+    },
+  ],
+  352,
+  [
+    "debate | Network GC: 350 → 2 nodes",
+    "debate | Network GC: 352 → 2 nodes",
+  ],
+]
+`;
+
+exports[`the adaptive loop > records peaks, scores and signals for each round > telemetry 1`] = `
+[
+  {
+    "action": "stay",
+    "ctx": {
+      "network": {
+        "nodeCount": 2,
+      },
+      "round": 1,
+    },
+    "ms": 0,
+    "phase": "confrontation",
+    "progress": 0,
+    "rounds": 1,
+    "signals": [
+      "high",
+      "low",
+      "mid",
+      "off",
+      "bad",
+    ],
+  },
+  {
+    "action": "terminate",
+    "ctx": {
+      "network": {
+        "nodeCount": 2,
+      },
+      "round": 2,
+    },
+    "ms": 0,
+    "phase": "confrontation",
+    "progress": 1,
+    "rounds": 2,
+    "signals": [
+      "high",
+      "low",
+      "mid",
+      "off",
+      "bad",
+    ],
+  },
+]
+`;
+
+exports[`the adaptive loop > records peaks, scores and signals for each round 1`] = `
+{
+  "_argumentative_saturation_score": [
+    {
+      "round": 1,
+      "value": 0.3,
+    },
+    {
+      "round": 2,
+      "value": 0.3,
+    },
+  ],
+  "_convergence_score": [
+    {
+      "round": 1,
+      "value": 0.4,
+    },
+    {
+      "round": 2,
+      "value": 0.4,
+    },
+  ],
+  "_peak_claims_per_round": [
+    {
+      "round": 1,
+      "value": 5,
+    },
+    {
+      "round": 2,
+      "value": 5,
+    },
+  ],
+  "_peak_engagement_ratio": [
+    {
+      "round": 1,
+      "value": 0.6,
+    },
+    {
+      "round": 2,
+      "value": 0.6,
+    },
+  ],
+  "high": [
+    {
+      "round": 1,
+      "value": 1,
+    },
+    {
+      "round": 2,
+      "value": 1,
+    },
+  ],
+  "low": [
+    {
+      "round": 1,
+      "value": 0,
+    },
+    {
+      "round": 2,
+      "value": 0,
+    },
+  ],
+  "mid": [
+    {
+      "round": 1,
+      "value": 0.1,
+    },
+    {
+      "round": 2,
+      "value": 0.2,
+    },
+  ],
+}
+`;
+
+exports[`the callbacks the round hands on > the moderator's 1`] = `
+[
+  [
+    "generateWithModel",
+    "p",
+    "label",
+    "mod-model",
+    5,
+    0.7,
+  ],
+  [
+    "generateWithModel",
+    "p",
+    "label",
+    "mod-model",
+    undefined,
+    0.7,
+  ],
+  [
+    "addEntry",
+    "new-3",
+    "system",
+  ],
+  [
+    "progress",
+    "ph",
+    "s",
+    "m",
+  ],
+  [
+    "warn",
+    "c",
+    "err",
+    "r",
+  ],
+]
+`;
+
+exports[`the callbacks the round hands on > the turn's: a direct request counts calls and time, and backs off only on a rate limit > after a plain failure 1`] = `
+[
+  1,
+  1250,
+  7500,
+]
+`;
+
+exports[`the callbacks the round hands on > the turn's: a direct request counts calls and time, and backs off only on a rate limit 1`] = `
+[
+  "answer",
+  1,
+  250,
+  1250,
+  7500,
+  [
+    [
+      "throttle",
+    ],
+    [
+      "progress",
+      "generating",
+      undefined,
+      "label",
+    ],
+  ],
+]
+`;
+
+exports[`the callbacks the round hands on > the turn's: pipeline, assembly and judges 1`] = `
+[
+  [
+    "progress",
+    "generating",
+    "safetyist",
+    "drafting",
+  ],
+  [
+    "stageGenerate",
+    "p",
+    "m",
+    {},
+    "l",
+  ],
+  [
+    "assemblePipelineResult",
+    "r",
+    Set {
+      "saf-B-001",
+    },
+    Set {
+      "AN-1",
+      "AN-2",
+    },
+    Set {
+      "pol-001",
+    },
+  ],
+  [
+    "generateWithModel",
+    "jp",
+    "jl",
+    "judge",
+    20000,
+  ],
+  [
+    "generateWithModel",
+    "jp",
+    "jl",
+    "gemini-2.0-flash",
+    20000,
+  ],
+]
+`;
+
+exports[`the fixed loop > checks for gaps from the default round, or never when that is switched off 1`] = `
+[
+  "runResponsiveGapCheck 1 4",
+  "runResponsiveGapCheck 2 4",
+  "runResponsiveGapCheck 3 4",
+  "runGapInjection 4 scheduled",
+  "runResponsiveGapCheck 5 4",
+]
+`;
+
+exports[`the fixed loop > prunes a large network once, and compresses a long transcript 1`] = `
+[
+  [
+    [
+      178,
+      150,
+    ],
+  ],
+  5,
+  1,
+  [
+    "debate | Network GC: 178 → 2 nodes",
+  ],
+]
+`;
+
+exports[`the fixed loop > runs every round, with the mid-debate steps where they fall 1`] = `
+{
+  "done": {
+    "rounds_completed": 4,
+    "rounds_configured": 4,
+  },
+  "midpoint": true,
+  "progress": [
+    "debate | Cross-respond round 1/4 [confrontation] | 1",
+    "debate | Cross-respond round 2/4 [confrontation] | 2",
+    "debate | Cross-respond round 3/4 [argumentation] | 3",
+    "debate | Cross-respond round 4/4 [argumentation] | 4",
+  ],
+  "steps": [
+    "executeTurnWithRetry 1 confrontation",
+    "runResponsiveGapCheck 1 3",
+    "emitSnapshot round_complete",
+    "shouldTriggerDiversityRound 1 confrontation",
+    "runDiversityRound 2",
+    "maybeRunDifferenceCheck 1 confrontation",
+    "executeTurnWithRetry 2 confrontation",
+    "injectPerturbation 2",
+    "runResponsiveGapCheck 2 3",
+    "runNeutralCheckpoint midpoint",
+    "runProbingQuestions 2",
+    "emitSnapshot round_complete",
+    "shouldTriggerDiversityRound 2 confrontation",
+    "runDiversityRound 3",
+    "maybeRunDifferenceCheck 2 confrontation",
+    "executeTurnWithRetry 3 argumentation",
+    "runGapInjection 3 scheduled",
+    "emitSnapshot round_complete",
+    "shouldTriggerDiversityRound 3 argumentation",
+    "runDiversityRound 4",
+    "maybeRunDifferenceCheck 3 argumentation",
+    "executeTurnWithRetry 4 argumentation",
+    "runResponsiveGapCheck 4 3",
+    "emitSnapshot round_complete",
+    "shouldTriggerDiversityRound 4 argumentation",
+    "runDiversityRound 5",
+    "maybeRunDifferenceCheck 4 argumentation",
+  ],
+}
+`;
+
+exports[`the insularity intervention > offers a node of another camp to a speaker who cites only their own 1`] = `
+{
+  "context": "<taxonomy>
+
+=== CROSS-CAMP PERSPECTIVE ===
+The following perspective from the accelerationist camp may offer a productive contrast to your current line of reasoning. Consider engaging with it:
+- [acc-B-001] AI progress is net positive",
+  "logged": [
+    {
+      "component": "debate-engine",
+      "data": {
+        "camp_engagement": {
+          "accelerationist": 0,
+          "safetyist": 12,
+          "skeptic": 0,
+        },
+        "insularity_rate": 1,
+        "node_id": "acc-B-001",
+        "node_label": "AI progress is net positive",
+        "round": 5,
+        "speaker": "safetyist",
+        "target_camp": "accelerationist",
+      },
+      "debate_id": "debate-1",
+      "level": "info",
+      "message": "Insularity intervention: injected acc-B-001 (accelerationist) for safetyist",
+      "type": "turn.insularity_intervention",
+    },
+  ],
+  "made": [
+    {
+      "injected_node_id": "acc-B-001",
+      "round": 5,
+      "speaker": "safetyist",
+      "target_camp": "accelerationist",
+    },
+  ],
+  "nodes": [
+    "saf-B-001",
+    "saf-D-001",
+    "acc-B-001",
+  ],
+}
+`;
+
+exports[`the smaller rules > records the last scheme and its critical questions > ARGUMENT_FROM_ANALOGY 1`] = `
+[
+  "ARGUMENT_FROM_ANALOGY",
+  "The most recent argument uses ARGUMENT_FROM_ANALOGY. Critical questions to consider:
+1. Are the compared cases genuinely similar in relevant respects?
+2. Are there important differences that prevent the transfer?
+3. Is the analogy illuminating or substituting for direct evidence?
+4. Does the analogy break down at the point where the conclusion is drawn?",
+]
+`;
+
+exports[`the smaller rules > records the last scheme and its critical questions > not a scheme 1`] = `
+[
+  "not a scheme",
+  null,
+]
+`;
+
+exports[`the smaller rules > scores the phase from the signals, cold until the phase has run long enough > cold start by phase and round 1`] = `
+[
+  [
+    "confrontation",
+    0,
+    [
+      true,
+      true,
+    ],
+  ],
+  [
+    "confrontation",
+    1,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "confrontation",
+    2,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "confrontation",
+    3,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "confrontation",
+    4,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "argumentation",
+    0,
+    [
+      true,
+      true,
+    ],
+  ],
+  [
+    "argumentation",
+    1,
+    [
+      true,
+      true,
+    ],
+  ],
+  [
+    "argumentation",
+    2,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "argumentation",
+    3,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "argumentation",
+    4,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "concluding",
+    0,
+    [
+      true,
+      true,
+    ],
+  ],
+  [
+    "concluding",
+    1,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "concluding",
+    2,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "concluding",
+    3,
+    [
+      false,
+      false,
+    ],
+  ],
+  [
+    "concluding",
+    4,
+    [
+      false,
+      false,
+    ],
+  ],
+]
+`;
+
+exports[`the smaller rules > scores the phase from the signals, cold until the phase has run long enough > context and calls 1`] = `
+[
+  {
+    "approaching_transition": true,
+    "phase_progress": 1,
+    "rationale": "Exploration phase, turn 3. Saturation at 30% of 65% threshold.",
+  },
+  [
+    "saturation",
+    {
+      "network": {
+        "nodeCount": 2,
+      },
+      "round": 2,
+    },
+    false,
+  ],
+  [
+    "convergence",
+    {
+      "network": {
+        "nodeCount": 2,
+      },
+      "round": 2,
+    },
+    false,
+  ],
+]
+`;
+
+exports[`the smaller rules > trims the session and the moderator state at the end 1`] = `
+[
+  30,
+  20,
+]
+`;
+
+exports[`the turn input, part by part > carries the optional settings only when they are set 1`] = `
+{
+  "addressing": "accelerationist",
+  "anClaimLookup": [Function],
+  "audience": undefined,
+  "availablePolicyIds": [
+    "pol-001",
+  ],
+  "availablePovNodeIds": [
+    "saf-B-001",
+    "saf-D-001",
+  ],
+  "background": "bg",
+  "briefModel": "b",
+  "citeModel": "c",
+  "citeTaxonomy": undefined,
+  "commitmentContext": "",
+  "concessionHint": "
+=== POTENTIAL CONCESSIONS ===
+These opponent claims are well-supported. You SHOULD concede at least one unless you have specific, concrete counter-evidence.
+Refusing to concede strong opposing points makes your overall argument weaker, not stronger.
+If you grant a point, name it explicitly and pivot to what you still contest.
+If you decline ALL candidates, you must explain specifically why each one is wrong — "I disagree" is not sufficient.
+1. [AN-1] accelerationist (strength 0.90): "claim AN-1"
+If you decline to concede, set "concession_considered": "declined" in your JSON response.
+",
+  "crossPovNodeIds": undefined,
+  "currentCruxContext": "ACTIVE CRUXES (still contested):
+- "a crux" (crux-1) — identified, polarity 0.50",
+  "docTitles": undefined,
+  "documentAnalysis": undefined,
+  "domainPhrase": undefined,
+  "draftModel": "d",
+  "edgeContext": "<debater edges>",
+  "establishedPoints": "
+=== POINTS ALREADY ESTABLISHED BY OTHER DEBATERS ===
+These points have already been made. Do NOT restate them in your own words.
+If you agree, say so briefly ("as [name] noted") and move to what you can ADD.
+If you disagree, attack the specific claim rather than restating it.
+- AN-1 (Accelerationist): claim AN-1
+",
+  "explorationPriming": "priming",
+  "focusPoint": "the focus",
+  "ignoredEvidenceDocIds": undefined,
+  "label": "Label safetyist",
+  "lastOpponentStatement": undefined,
+  "leadInNodes": {
+    "AN-1": {
+      "camp": "Accelerationist",
+      "order": 0,
+      "speaker": "accelerationist",
+      "text": "claim AN-1",
+    },
+    "AN-2": {
+      "camp": "Safetyist",
+      "order": 1,
+      "speaker": "safetyist",
+      "text": "claim AN-2",
+    },
+  },
+  "model": "failover-model",
+  "personality": "Personality safetyist",
+  "phase": "argumentation",
+  "planModel": "p",
+  "pov": "safetyist",
+  "preCheckModel": "pre",
+  "priorCruxContext": "prior crux",
+  "priorFlaggedHints": undefined,
+  "priorMoves": [],
+  "priorRefs": [],
+  "recentTranscript": "Accelerationist [opening]: Opening A
+
+Safetyist [opening]: Opening S",
+  "round": 2,
+  "salienceBeacon": true,
+  "skipPreCheck": true,
+  "sourceContent": undefined,
+  "sourceEvidenceIndex": null,
+  "stageTemperatures": {
+    "brief_temperature": 0.3,
+    "cite_temperature": 0.3,
+    "draft_temperature": 0.3,
+    "plan_temperature": 0.3,
+  },
+  "strategicHints": undefined,
+  "suppressedHints": [
+    "suppressed",
+  ],
+  "taxonomyContext": "<taxonomy>
+",
+  "topic": "R",
+  "topicScope": {
+    "s": 1,
+  },
+  "topicStructure": undefined,
+  "turnsSinceLastConcession": 1,
+  "useBackgroundPrompt": true,
+  "vocabularyExclusion": "",
+}
+`;
+
+exports[`the turn input, part by part > carries the phase context in an adaptive debate > argumentation 1`] = `
+{
+  "approaching_transition": false,
+  "phase_progress": 0,
+  "rationale": "Exploration phase, turn 1. Saturation at 0% of 65% threshold.",
+}
+`;
+
+exports[`the turn input, part by part > carries the phase context in an adaptive debate > concluding 1`] = `
+{
+  "approaching_transition": false,
+  "phase_progress": 0,
+  "rationale": "Synthesis phase, turn 1. Convergence at 0% of 70% threshold.",
+}
+`;
+
+exports[`the turn input, part by part > carries the phase context in an adaptive debate > confrontation 1`] = `
+{
+  "approaching_transition": false,
+  "phase_progress": 0,
+  "rationale": "Thesis-antithesis phase, turn 1. Debaters are establishing positions.",
+}
+`;
+
+exports[`the turn input, part by part > carries the source document: its analysis when there is one, else the raw text cut to size 1`] = `
+[
+  2000,
+  "raw",
+]
+`;
+
+exports[`the turn input, part by part > names the strong claims the speaker has neither attacked nor conceded > what the moderator entry says about the network 1`] = `
+{
+  "strongest_unaddressed": [
+    {
+      "id": "AN-6",
+      "speaker": "safetyist",
+      "strength": 0.99,
+      "text": "claim AN-6",
+    },
+    {
+      "id": "AN-2",
+      "speaker": "skeptic",
+      "strength": 0.95,
+      "text": "claim AN-2",
+    },
+    {
+      "id": "AN-7",
+      "speaker": "skeptic",
+      "strength": 0.92,
+      "text": "claim AN-7",
+    },
+  ],
+  "total_claims": 8,
+  "total_edges": 1,
+  "unaddressed_claims": 7,
+}
+`;
+
+exports[`the turn input, part by part > names the strong claims the speaker has neither attacked nor conceded 1`] = `
+"
+=== POTENTIAL CONCESSIONS ===
+These opponent claims are well-supported. You SHOULD concede at least one unless you have specific, concrete counter-evidence.
+Refusing to concede strong opposing points makes your overall argument weaker, not stronger.
+If you grant a point, name it explicitly and pivot to what you still contest.
+If you decline ALL candidates, you must explain specifically why each one is wrong — "I disagree" is not sufficient.
+1. [AN-4] accelerationist (strength 0.85): "claim AN-4"
+2. [AN-8] skeptic (strength 0.80): "claim AN-8"
+3. [AN-1] accelerationist (strength 0.70): "claim AN-1"
+If you decline to concede, set "concession_considered": "declined" in your JSON response.
+"
+`;
+
+exports[`the turn input, part by part > offers other camps' nodes from the round that asks for them, leaving out what was just cited 1`] = `
+[
+  [
+    1,
+    undefined,
+  ],
+  [
+    2,
+    undefined,
+  ],
+  [
+    3,
+    undefined,
+  ],
+  [
+    4,
+    [
+      "acc-D-001",
+      "acc-B-001",
+    ],
+  ],
+  [
+    5,
+    [
+      "acc-D-001",
+      "acc-B-001",
+    ],
+  ],
+  [
+    6,
+    [
+      "acc-D-001",
+      "acc-B-001",
+    ],
+  ],
+]
+`;
+
+exports[`what is saved with the turn > keeps the optional facts of the turn 1`] = `
+{
+  "aligned": {
+    "draft_attempt": 2,
+    "repaired": true,
+    "scope_used": {
+      "s": 1,
+    },
+    "topic_aligned": false,
+  },
+  "drift": [
+    {
+      "alignment_repair_triggered": true,
+      "crux_engaged": null,
+      "latency_ms_total": 99,
+      "quality_action": "no_gate",
+      "round": 2,
+      "speaker": "safetyist",
+      "tokens_total": null,
+      "topic_aligned": false,
+      "topical_drift_score": null,
+      "topical_state": null,
+    },
+  ],
+  "entry": {
+    "addressing": "accelerationist",
+    "caveats": undefined,
+    "content": "First paragraph.
+
+Second paragraph.",
+    "degraded": true,
+    "id": "new-2",
+    "metadata": {
+      "addressing_label": "accelerationist",
+      "anticipated_responses": [
+        "a",
+      ],
+      "concession_candidates_offered": [
+        "AN-1",
+      ],
+      "concession_considered": "yes",
+      "cross_respond": true,
+      "debate_phase": "argumentation",
+      "disagreement_type": "empirical",
+      "focus_point": "the focus",
+      "ignored_evidence_doc_ids": [
+        "doc-1",
+      ],
+      "injection_manifest": {
+        "povNodeIds": [
+          "p",
+        ],
+        "povPrimaryIds": [
+          "q",
+        ],
+        "situationNodeIds": [
+          "s",
+        ],
+      },
+      "key_assumptions": [
+        "k",
+      ],
+      "move_types": [
+        "DISTINGUISH",
+      ],
+      "my_claims": [
+        {
+          "claim": "c",
+        },
+      ],
+      "position_update": "moved",
+      "relations": [
+        "rel",
+      ],
+      "round": 2,
+      "turn_symbols": [
+        "s",
+      ],
+      "turn_validation_attempts": 1,
+      "turn_validation_flagged": undefined,
+      "turn_validation_outcome": "accept",
+      "turn_validation_score": 0.8,
+    },
+    "model": "seat-model",
+    "policy_refs": [
+      "pol-001",
+    ],
+    "provider_model": "provider-x",
+    "speaker": "safetyist",
+    "taxonomy_refs": [
+      {
+        "node_id": "saf-B-001",
+        "relevance": "r",
+      },
+    ],
+    "type": "statement",
+  },
+  "manifests": [
+    {
+      "injected_node_ids": [
+        "p",
+        "s",
+      ],
+      "pov": "safetyist",
+      "primary_node_ids": [
+        "q",
+      ],
+      "referenced_node_ids": [
+        "saf-B-001",
+      ],
+      "round": 2,
+      "speaker": "safetyist",
+    },
+  ],
+}
+`;
+
+exports[`what is saved with the turn > scores each opening frame against the turn's paragraphs > when it fails 1`] = `
+[
+  {
+    "component": "debate-engine",
+    "debate_id": "debate-1",
+    "error": {
+      "message": "Error: no model",
+      "name": "Error",
+    },
+    "level": "warn",
+    "message": "Frame similarity series update failed",
+    "type": "system.error",
+  },
+]
+`;
+
+exports[`what is saved with the turn > scores each opening frame against the turn's paragraphs 1`] = `
+[
+  [
+    [
+      [
+        "First paragraph.",
+        "Second paragraph.",
+      ],
+    ],
+  ],
+  {
+    "skeptic": [
+      {
+        "frame": "f0",
+        "sims": {
+          "new-2": 0.8,
+        },
+      },
+      {
+        "frame": "f1",
+        "sims": {
+          "new-2": 1,
+        },
+      },
+      {
+        "frame": "f2",
+        "sims": {},
+      },
+    ],
+  },
+]
+`;
