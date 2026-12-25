@@ -340,6 +340,8 @@ function Update-PolicyMemberCounts {
     $Targets = if ($PSBoundParameters.ContainsKey('Ids')) { @($Ids | Where-Object { $Policies.ContainsKey($_) }) } else { @($Policies.Keys) }
     foreach ($PolicyId in $Targets) {
         $Pol = $Policies[$PolicyId]
+        # t/3289: a merged entry is a pointer to its replacement and is never rewritten.
+        if (Test-PolicyMerged $Pol) { continue }
         if ($Referenced.ContainsKey($PolicyId)) {
             $Refs = @($Referenced[$PolicyId])
             $Pol.member_count = $Refs.Count

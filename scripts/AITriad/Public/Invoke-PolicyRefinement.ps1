@@ -100,7 +100,7 @@ function Invoke-PolicyRefinement {
     # -- Find multi-member policies --------------------------------------------
     Write-Step 'Finding policies with multiple framings'
 
-    $MultiPolicies = @($Registry.policies | Where-Object { $_.member_count -gt 1 })
+    $MultiPolicies = @($Registry.policies | Where-Object { $_.member_count -gt 1 -and -not (Test-PolicyMerged $_) })
 
     if ($StaleOnly) {
         $Before = $MultiPolicies.Count

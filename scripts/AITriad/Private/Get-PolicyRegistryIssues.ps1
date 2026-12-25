@@ -65,7 +65,10 @@ function Get-PolicyRegistryIssues {
 
         # Orphaned
         $ChecksRun++
-        $Orphaned = @($RegistryIds | Where-Object { -not $PolicyRefs.ContainsKey($_) })
+        # t/3289: merged entries have no refs and keep their old counts; neither is a fault.
+        $MergedIds = [System.Collections.Generic.HashSet[string]]::new()
+        foreach ($Pol in $Registry.policies) { if (Test-PolicyMerged $Pol) { [void]$MergedIds.Add($Pol.id) } }
+        $Orphaned = @($RegistryIds | Where-Object { -not $PolicyRefs.ContainsKey($_) -and -not $MergedIds.Contains($_) })
         if ($Orphaned.Count -gt 0) {
             $Issues.Add([PSCustomObject]@{ Check = 'Orphaned'; Severity = 'Warning'; Count = $Orphaned.Count; Detail = "registry entries with no node refs: $($Orphaned[0..([Math]::Min(4, $Orphaned.Count-1))] -join ', ')$(if ($Orphaned.Count -gt 5) { ' ...' })" })
         } else { $Passed++ }
@@ -74,12 +77,23 @@ function Get-PolicyRegistryIssues {
         $ChecksRun++
         $CountMismatches = 0
         foreach ($Pol in $Registry.policies) {
+            if ($MergedIds.Contains($Pol.id)) { continue }
             if ($ActualCounts.ContainsKey($Pol.id)) { $Actual = $ActualCounts[$Pol.id] } else { $Actual = 0 }
             if ($Pol.member_count -ne $Actual) { $CountMismatches++ }
         }
         if ($CountMismatches -gt 0) {
             $Issues.Add([PSCustomObject]@{ Check = 'MemberCount'; Severity = 'Warning'; Count = $CountMismatches; Detail = "$CountMismatches policies have inaccurate member_count" })
         } else { $Passed++ }
+
+        # Refs still pointing at a merged id
+        if ($MergedIds.Count -gt 0) {
+            $ChecksRun++
+            $Stale = @($PolicyRefs.Keys | Where-Object { $MergedIds.Contains($_) } | Sort-Object)
+            if ($Stale.Count -gt 0) {
+                $Named = @($Stale | ForEach-Object { "$_ -> $(Resolve-MergedPolicyId -Policies @($Registry.policies) -Id $_) ($(@($PolicyRefs[$_]) -join ', '))" })
+                $Issues.Add([PSCustomObject]@{ Check = 'MergedRef'; Severity = 'Warning'; Count = $Stale.Count; Detail = "nodes still point at merged policies: $($Named -join '; ')" })
+            } else { $Passed++ }
+        }
     }
     else {
         $Issues.Add([PSCustomObject]@{ Check = 'Registry'; Severity = 'Error'; Count = 1; Detail = 'policy_actions.json not found' })

@@ -325,6 +325,7 @@ function Import-AITriadDocument {
         # -- WhatIf: return the full call plan before enrichment or any source write (t/3175) ----------
         if ($ImportWhatIf) {
             $state = Get-TopicBudgetState
+            if (-not $state.Exists -and -not (Test-TopicModelPriced -Model $Model)) { return }
             $parts = [System.Collections.Generic.List[object]]::new()
             if (-not $SkipAiMeta) {
                 $parts.Add(@{
@@ -334,7 +335,8 @@ function Import-AITriadDocument {
                 })
             }
             if (-not $NoSummarize) {
-                foreach ($part in @(New-TopicDocumentCallPart -DocId 'summary' -Model $Model -Text ([string]$MarkdownText))) { $parts.Add($part) }
+                $contextText = "$(Get-AITSummaryPrompt -Name 'pov-summary-system')`n$(Get-AITSummaryPrompt -Name 'pov-summary-schema')`n$(Get-PipelineFullTaxonomyJson)"
+                foreach ($part in @(New-TopicDocumentCallPart -DocId 'summary' -Model $Model -Text ([string]$MarkdownText) -ContextText $contextText)) { $parts.Add($part) }
             }
             return New-TopicCallPlan -Part $parts.ToArray() -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd
         }

@@ -222,7 +222,8 @@ function Invoke-POVSummary {
 
         $nodeCount = Get-POVSummaryTaxonomyNodeCount -TaxonomyJson $pipelineResult.TaxonomyJson
         $modelInfo = Get-POVSummaryModelInfo -Model $Model -Temperature $Temperature -UsedFire $usedFire -FireStats $fireStats `
-            -FullTaxonomy:$FullTaxonomy -TaxonomyNodeCount $nodeCount -MaxTokens (Get-SummaryField $pipelineResult 'MaxTokens') -Guards $guards
+            -FullTaxonomy:$FullTaxonomy -TaxonomyNodeCount $nodeCount -MaxTokens (Get-SummaryField $pipelineResult 'MaxTokens') -Guards $guards `
+            -Usage (Get-SummaryField $pipelineResult 'Usage') -TotalApiCalls (Get-SummaryField $pipelineResult 'total_api_calls')
         Write-POVSummaryFile -Path $paths.SummaryFile -DocId $DocId -TaxonomyVersion $taxonomyVersion -ModelInfo $modelInfo `
             -SummaryObject $summaryObject -ContextRotObj $contextRot.Obj -AllowEmptySummary:$AllowEmptySummary
 

@@ -1,6 +1,8 @@
 # Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
+. (Join-Path $PSScriptRoot 'TopicUsage.ps1')
+
 <#
 .SYNOPSIS
     Generates a multi-POV AI summary for a single document.
@@ -154,7 +156,7 @@ function Invoke-DocumentSummary {
         -TaxonomyJson $PipelineResult.TaxonomyJson -MaxTokens $PipelineResult['MaxTokens'] `
         -FireStats $PipelineResult.FireStats -EnablePolarityGate $EnablePolarityGate -SnapshotText $SnapshotText `
         -JsonRepaired $PipelineResult['JsonRepaired'] -Truncated $PipelineResult['Truncated'] `
-        -OutputTokens $PipelineResult['OutputTokens']
+        -OutputTokens $PipelineResult['OutputTokens'] -Usage $PipelineResult['Usage'] -TotalApiCalls $PipelineResult['total_api_calls']
 }
 
 # ============================================================================
@@ -292,6 +294,7 @@ function Invoke-ChunkExtraction {
             -RetryDelays @(5, 15, 45)
         $__ApiSw.Stop()
         Add-StageTiming -Name 'api.extraction (chunk)' -Milliseconds $__ApiSw.Elapsed.TotalMilliseconds
+        Add-TopicResultUsage -Total $State.Usage -Result $AIResult
 
         if ($null -eq $AIResult) {
             Write-Host " ✗ null response" -ForegroundColor Red
@@ -432,7 +435,7 @@ function Invoke-ChunkedSummary {
     # -- Process each chunk sequentially (API rate limits) --------------------
     $StartTime = Get-Date
     $ChunkResults = [System.Collections.Generic.List[object]]::new()
-    $ChunkState = @{ Failed = 0; AnyTruncated = $false; JsonRepaired = 0; OutputTokens = 0 }
+    $ChunkState = @{ Failed = 0; AnyTruncated = $false; JsonRepaired = 0; OutputTokens = 0; Usage = (New-TopicUsageTotal) }
     $ChunkRAGMetrics = [System.Collections.Generic.List[object]]::new()
     $ChunkExtractionStats = @{ TotalPoints = 0; NullNodes = 0; FactualClaims = 0; UnmappedConcepts = 0; PromptChars = 0 }
     $ChunkMaxTokens = 65536   # every chunk's extraction call; recorded as model_info.max_tokens (t/4079)
@@ -475,7 +478,7 @@ $ChunkText
 
     if ($ChunkResults.Count -eq 0) {
         Write-Host "  └─ ✗ All $ChunkCount chunks failed" -ForegroundColor Red
-        return @{ Success = $false; DocId = $ThisDocId; Error = "All $ChunkCount chunks failed" }
+        return @{ Success = $false; DocId = $ThisDocId; Error = "All $ChunkCount chunks failed"; Usage = (ConvertTo-TopicUsageObject -Total $ChunkState.Usage); total_api_calls = $ChunkState.Usage.Calls }
     }
 
     if ($ChunkState.Failed -gt 0) {
@@ -518,7 +521,8 @@ $ChunkText
         -TaxonomyVersion $TaxonomyVersion -Model $Model -Temperature $Temperature `
         -Now $Now -SummariesDir $SummariesDir -Doc $Doc -Elapsed $Elapsed -ChunkCount $ChunkCount `
         -TaxonomyJson $TaxonomyJson -MaxTokens $ChunkMaxTokens -EnablePolarityGate $EnablePolarityGate -SnapshotText $SnapshotText `
-        -JsonRepaired $ChunkState.JsonRepaired -Truncated $ChunkState.AnyTruncated -OutputTokens $ChunkState.OutputTokens
+        -JsonRepaired $ChunkState.JsonRepaired -Truncated $ChunkState.AnyTruncated -OutputTokens $ChunkState.OutputTokens `
+        -Usage (ConvertTo-TopicUsageObject -Total $ChunkState.Usage) -TotalApiCalls $ChunkState.Usage.Calls
 }
 
 # ============================================================================
@@ -876,6 +880,8 @@ function Finalize-Summary {
         [object]$JsonRepaired = $false,
         [object]$Truncated = $null,
         [object]$OutputTokens = $null,
+        [object]$Usage = $null,
+        [int]$TotalApiCalls = 0,
         # t/375: the text the model summarized, for the numeric-grounding guard. Both callers pass it.
         [string]$SnapshotText = ''
     )
@@ -885,7 +891,10 @@ function Finalize-Summary {
     # also accept an IDictionary.
     $SchemaErrors = Repair-SummarySchema -SummaryObject $SummaryObject -Model $Model
     if ($SchemaErrors.Count -gt 0 -and -not (Test-SummaryField $SummaryObject 'pov_summaries')) {
-        return @{ Success = $false; DocId = $ThisDocId; Error = "Schema validation failed: $($SchemaErrors -join '; ')" }
+        $failure = @{ Success = $false; DocId = $ThisDocId; Error = "Schema validation failed: $($SchemaErrors -join '; ')" }
+        if ($null -ne $Usage) { $failure['Usage'] = $Usage }
+        if ($TotalApiCalls -gt 0) { $failure['total_api_calls'] = $TotalApiCalls }
+        return $failure
     }
 
     # -- Validate stance values and gather counts --------------------------------
@@ -964,7 +973,11 @@ function Finalize-Summary {
         -FactualClaims $FactualClaims -UnmappedConcepts $UnmappedConcs -EmptyCells $EmptyCellsVal `
         -SchemaErrors $SchemaErrors -InvalidNodeIds $InvalidNodeIds -CrossCampWarnings $CrossCampWarnings
     $WriteFailure = Write-SummaryDocument -SummariesDir $SummariesDir -DocId $ThisDocId -Document $FinalSummary
-    if ($WriteFailure) { return $WriteFailure }
+    if ($WriteFailure) {
+        if ($null -ne $Usage) { $WriteFailure['Usage'] = $Usage }
+        if ($TotalApiCalls -gt 0) { $WriteFailure['total_api_calls'] = $TotalApiCalls }
+        return $WriteFailure
+    }
 
     # -- Update metadata.json -------------------------------------------------
     Update-SummaryMetadata -Doc $Doc -TaxonomyVersion $TaxonomyVersion -Now $Now -FactualClaims $FactualClaims `
@@ -990,5 +1003,7 @@ function Finalize-Summary {
         ChunkCount    = $ChunkCount
     }
     if ($ZeroKpNote) { $Outcome['Warning'] = $ZeroKpNote }
+    if ($null -ne $Usage) { $Outcome['Usage'] = $Usage }
+    if ($TotalApiCalls -gt 0) { $Outcome['total_api_calls'] = $TotalApiCalls }
     return $Outcome
 }

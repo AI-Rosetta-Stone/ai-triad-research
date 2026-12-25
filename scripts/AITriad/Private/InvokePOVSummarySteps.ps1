@@ -303,7 +303,7 @@ function Get-POVSummaryModelInfo {
     # as in New-SummaryModelInfo (t/4079). Both used to be hard-coded here (32768 and 0.7, t/4172).
     # Either is recorded as null when the caller does not know it, rather than as a made-up number.
     param([string]$Model, [double]$Temperature, $UsedFire, $FireStats, [switch]$FullTaxonomy, $TaxonomyNodeCount,
-          [object]$MaxTokens = $null, [hashtable]$Guards = $null)
+          [object]$MaxTokens = $null, [hashtable]$Guards = $null, [object]$Usage = $null, [int]$TotalApiCalls = 0)
     $ModelInfo = [ordered]@{
         model             = $Model
         temperature       = $Temperature
@@ -322,6 +322,8 @@ function Get-POVSummaryModelInfo {
         $ModelInfo['verbatim_interleaved']       = $Guards.VerbatimInterleaved
         $ModelInfo['verbatim_interleaved_rate']  = Get-SummaryInterleavedRate -Interleaved $Guards.VerbatimInterleaved -Quotes $Guards.VerbatimQuotes
     }
+    if ($null -ne $Usage) { $ModelInfo['usage'] = $Usage }
+    if ($TotalApiCalls -gt 0) { $ModelInfo['total_api_calls'] = $TotalApiCalls }
     if ($UsedFire -and $FireStats) {
         $ModelInfo['fire_confidence_threshold'] = Get-SummaryField $FireStats 'confidence_threshold'
         $ModelInfo['fire_stats'] = [ordered]@{

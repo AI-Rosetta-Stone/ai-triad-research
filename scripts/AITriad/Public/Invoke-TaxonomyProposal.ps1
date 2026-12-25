@@ -144,10 +144,12 @@ function Invoke-TaxonomyProposal {
     $OutputFile = Resolve-TaxonomyProposalOutputPath -RepoRoot $RepoRoot -OutputFile $OutputFile
     if ($WhatIfPreference) {
         $state = Get-TopicBudgetState
-        $plan = New-TopicCallPlan -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd -Part @{
-            Part = 'taxonomy-proposal'; Model = $Model; InputTokens = $EstTokens
-            ExpectedOutputTokens = 2000; MaxOutputTokens = 8000
-        }
+        $plan = if ($state.Exists -or (Test-TopicModelPriced -Model $Model)) {
+            New-TopicCallPlan -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd -Part @{
+                Part = 'taxonomy-proposal'; Model = $Model; InputTokens = $EstTokens
+                ExpectedOutputTokens = 2000; MaxOutputTokens = 8000
+            }
+        } else { $null }
         Write-Info "Not called (WhatIf/Confirm): no model call made, no proposal file written; it would write to $OutputFile"
         return $plan
     }

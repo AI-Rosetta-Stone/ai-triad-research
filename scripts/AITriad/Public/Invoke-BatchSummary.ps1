@@ -209,7 +209,13 @@ function Invoke-BatchSummary {
     # -- DRY RUN — print plan and return --------------------------------------
     if ($DryRun) {
         $state = Get-TopicBudgetState
-        $callPlan = if ($state.Exists) { New-TopicBatchSummaryPlan -Doc $DocsToProcess -Model $Model -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd } else { $null }
+        $callPlan = if ($state.Exists) {
+            $fireMode = if ($IterativeExtraction) { 'Fire' } elseif ($AutoFire) { 'AutoFire' } else { 'None' }
+            New-TopicBatchSummaryPlan -Doc $DocsToProcess -Model $Model -FireMode $fireMode `
+                -SystemPrompt (Get-AITSummaryPrompt -Name 'pov-summary-system') `
+                -OutputSchema (Get-AITSummaryPrompt -Name 'pov-summary-schema') `
+                -TaxonomyJson $TaxonomyJson -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd
+        } else { $null }
         Write-BatchDryRunPlan -DocsToProcess $DocsToProcess -DocsToSkip $DocsToSkip
         if ($WhatIfPreference -and $state.Exists) { return $callPlan }
         return

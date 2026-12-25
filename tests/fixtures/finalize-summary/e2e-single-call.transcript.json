@@ -25,6 +25,7 @@
       "FactualCount": 3,
       "NullNodes": 2,
       "Success": true,
+      "total_api_calls": 1,
       "TotalPoints": 6,
       "UnmappedCount": 3
     }

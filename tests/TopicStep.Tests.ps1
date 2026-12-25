@@ -19,6 +19,7 @@ BeforeAll {
     $global:TopicStepLog = [System.Collections.Generic.List[object]]::new()
     $global:TopicStepFail = ''
     $global:TopicStepThrow = $false
+    $global:TopicStepStop = $false
     Mock -ModuleName AITriad Invoke-TopicStepCli {
         if ($PlanOnly) { return @([pscustomobject]@{ part = $Part; model = $Model; inputTokens = 1000; expectedOutputTokens = 500; maxOutputTokens = 2000 }) }
         if ($global:TopicStepThrow) {
@@ -28,6 +29,11 @@ BeforeAll {
         }
         $global:TopicStepLog.Add([pscustomobject]@{ Step = $Step; Part = $Part; Input = $InputData })
         $Used = @([pscustomobject]@{ part = $Part; model = $Model; inputTokens = 1000; outputTokens = 500 })
+        if ($global:TopicStepStop) {
+            $Record = [System.Management.Automation.ErrorRecord]::new([System.Exception]::new('stopped'), 'stopped', 'NotSpecified', $null)
+            $Record.Exception.Data['TopicStatus'] = 'Cancelled'; $Record.Exception.Data['TopicCalled'] = $true
+            throw $Record
+        }
         if ($global:TopicStepFail -eq $Part) {
             return [pscustomobject]@{ ok = $false; calls = $Used; error = [pscustomobject]@{ code = 'bad_answer'; goal = 'g'; problem = 'camp builder names Jane Example'; nextSteps = @('Run the step again') } }
         }
@@ -89,6 +95,17 @@ Describe 'Find-TopicSubtopic' {
         $Out.remaining | Should -Be @('subtopics')
         (Get-RSTopicFlow -Path $Pack)['stages']['2']['lastRun']['outcome'] | Should -Be 'failed'
         Test-Path (Join-Path $Pack 'setup' 'stage-2.lock') | Should -BeFalse
+    }
+
+    It 'reports Cancelled and records the spend when a call is stopped part way' {
+        $Pack = script:New-Pack 'mid-cancel' 1
+        $global:TopicStepStop = $true
+        try { $Out = Find-TopicSubtopic -Path $Pack } finally { $global:TopicStepStop = $false }
+        $Out.status | Should -Be 'Cancelled'
+        $Out.remaining | Should -Be @('subtopics')
+        $Out.calls | Should -Be 1
+        $Out.costUsd | Should -BeGreaterThan 0
+        $Out.costUsd | Should -Be (Get-RSTopicFlow -Path $Pack)['stages']['2']['costUsd']
     }
 
     It '-WhatIf returns the plan and calls no model' {
@@ -159,5 +176,32 @@ Describe 'Test-TopicIssue' {
         (Test-TopicIssue -Path $Pack -Issue 'Should we?').result.topicId | Should -Be 'tidal-power'
         (Get-RSTopicFlow -Path $Pack)['stages']['1']['state'] | Should -Be 'in_progress'
         $global:TopicStepLog[0].Input['issue'] | Should -Be 'Should we?'
+    }
+}
+
+Describe 'Wait-TopicStepProcess' {
+    BeforeAll {
+        function script:Start-Sleeper([int]$Seconds) {
+            $Info = [System.Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
+            foreach ($A in '-NoProfile', '-NonInteractive', '-Command', "Start-Sleep -Seconds $Seconds") { $Info.ArgumentList.Add($A) }
+            $Info.UseShellExecute = $false; $Info.CreateNoWindow = $true
+            [System.Diagnostics.Process]::Start($Info)
+        }
+    }
+    It 'reports a program that ends by itself' {
+        $P = script:Start-Sleeper 0
+        InModuleScope AITriad -Parameters @{ P = $P } { Wait-TopicStepProcess -Process $P -TimeoutSec 120 } | Should -Be 'Exited'
+    }
+    It 'stops a program at the time limit' {
+        $P = script:Start-Sleeper 120
+        InModuleScope AITriad -Parameters @{ P = $P } { Wait-TopicStepProcess -Process $P -TimeoutSec 1 } | Should -Be 'TimedOut'
+        $P.HasExited | Should -BeTrue
+    }
+    It 'stops a program when the cancel file appears' {
+        $File = Join-Path $TestDrive 'cancel-now'
+        $null = New-Item -ItemType File -Path $File
+        $P = script:Start-Sleeper 120
+        InModuleScope AITriad -Parameters @{ P = $P; F = $File } { Wait-TopicStepProcess -Process $P -TimeoutSec 120 -CancelFile $F } | Should -Be 'Cancelled'
+        $P.HasExited | Should -BeTrue
     }
 }

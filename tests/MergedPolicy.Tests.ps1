@@ -58,3 +58,39 @@ Describe 'merged policies (t/3246)' {
         }
     }
 }
+
+Describe 'the registry clean-up keeps merged policies (t/3289)' {
+    It 'leaves a merged entry unchanged after -Fix over the whole corpus, and reports a node that still points at it' {
+        InModuleScope AITriad -Parameters @{ Fillers = (Join-Path $PSScriptRoot 'PolicyPovFixture.ps1') } {
+            $Dir = Join-Path $TestDrive 'merged-fix'
+            $null = New-Item -ItemType Directory -Path $Dir
+            # pol-002 and pol-004 were merged into pol-001. sit-a's link moved; sit-b still points at pol-004.
+            @{ _schema_version = '1.0.0'; last_modified = '2026-12-24'; nodes = @(
+                    @{ id = 'sit-a'; graph_attributes = @{ policy_actions = @(@{ action = 'p1'; framing = 'f'; policy_id = 'pol-001' }) } }
+                    @{ id = 'sit-b'; graph_attributes = @{ policy_actions = @(@{ action = 'p4'; framing = 'f'; policy_id = 'pol-004' }) } }
+                ) } | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $Dir 'situations.json')
+            @{ policies = @(
+                    @{ id = 'pol-001'; action = 'p1'; source_povs = @(); member_count = 0; status = 'active' }
+                    @{ id = 'pol-002'; action = 'p2'; source_povs = @('safetyist'); member_count = 3; status = 'merged'; merged_into = 'pol-001' }
+                    @{ id = 'pol-003'; action = 'unused'; source_povs = @(); member_count = 0; status = 'active' }
+                    @{ id = 'pol-004'; action = 'p4'; source_povs = @('skeptic'); member_count = 2; status = 'merged'; merged_into = 'pol-001' }
+                ) } | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $Dir 'policy_actions.json')
+            . $Fillers; Add-PolicyPovFillers -Dir $Dir
+            Mock Get-TaxonomyDir { $Dir }
+            Mock Write-Utf8NoBom { Set-Content -Path $Path -Value $Value -Encoding utf8 }
+
+            $Out = Update-PolicyRegistry -Fix -PassThru 3>&1 6>$null
+            @($Out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }) -join "`n" | Should -Match 'pol-004 was merged into pol-001.*sit-b'
+
+            $After = @((Get-Content -Raw (Join-Path $Dir 'policy_actions.json') | ConvertFrom-Json).policies)
+            $After.id | Should -Be @('pol-001', 'pol-002', 'pol-004')
+            $Merged = $After | Where-Object id -EQ 'pol-002'
+            $Merged.status, $Merged.merged_into, $Merged.member_count | Should -Be @('merged', 'pol-001', 3)
+            ($After | Where-Object id -EQ 'pol-004').member_count | Should -Be 2
+
+            $Check = Get-PolicyRegistryIssues -RegistryPath (Join-Path $Dir 'policy_actions.json') `
+                -PolicyRefs @{ 'pol-001' = @('sit-a'); 'pol-004' = @('sit-b') } -ActualCounts @{ 'pol-001' = 1; 'pol-004' = 1 }
+            @($Check.Issues.Check) | Should -Be @('MergedRef')
+        }
+    }
+}

@@ -9,7 +9,7 @@ function Invoke-TopicStepCli {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Step, [string]$Part, [Parameter(Mandatory)][System.Collections.IDictionary]$InputData,
-        [Parameter(Mandatory)][string]$Model, [switch]$PlanOnly
+        [Parameter(Mandatory)][string]$Model, [switch]$PlanOnly, [string]$CancelFile = '', [ValidateRange(1, 3600)][int]$TimeoutSec = 600
     )
     Set-StrictMode -Version Latest
     $Lib = Join-Path $script:RepoRoot 'lib'
@@ -37,7 +37,16 @@ function Invoke-TopicStepCli {
         $Process = [System.Diagnostics.Process]::Start($Info)
         $Out = $Process.StandardOutput.ReadToEndAsync()
         $ErrText = $Process.StandardError.ReadToEndAsync()
-        $Process.WaitForExit()
+        $Ended = Wait-TopicStepProcess -Process $Process -TimeoutSec $TimeoutSec -CancelFile $CancelFile
+        if ($Ended -ne 'Exited') {
+            $Stopped = if ($Ended -eq 'Cancelled') { @{ Code = 'Internal'; Problem = 'The run was cancelled while the AI was answering.'; Next = 'Start the step again when ready' } }
+            else { @{ Code = 'Offline'; Problem = "The AI did not answer within $TimeoutSec seconds, so the call was stopped."; Next = 'Check your connection and run the step again' } }
+            try { Stop-TopicStep -Code $Stopped.Code -Problem $Stopped.Problem -NextSteps @($Stopped.Next) }
+            catch {
+                if ($Ended -eq 'Cancelled') { $_.Exception.Data['TopicStatus'] = 'Cancelled'; $_.Exception.Data['TopicCalled'] = $true }
+                throw
+            }
+        }
         if ($PlanOnly -and $Process.ExitCode -eq 0) { return @(($Out.Result.Trim() | ConvertFrom-Json).calls) }
         if (-not $PlanOnly -and (Test-Path -LiteralPath $OutFile)) { return Get-Content -Raw -LiteralPath $OutFile | ConvertFrom-Json -Depth 30 }
         Write-Verbose "cli.ts stderr: $($ErrText.Result)"
@@ -47,6 +56,26 @@ function Invoke-TopicStepCli {
         try { [System.IO.Directory]::Delete($Work, $true) }
         catch { Write-Warning "TopicSetupStep: the temporary folder '$Work' could not be removed: $($_.Exception.Message)" }
     }
+}
+
+function Wait-TopicStepProcess {
+    # Waits for the step program. On the time limit or the cancel file it stops the program and everything it started.
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][System.Diagnostics.Process]$Process, [Parameter(Mandatory)][int]$TimeoutSec, [string]$CancelFile = ''
+    )
+    $Clock = [System.Diagnostics.Stopwatch]::StartNew()
+    while (-not $Process.WaitForExit(250)) {
+        $Why = if (RosettaStone\Test-RSTopicCancel -CancelFile $CancelFile) { 'Cancelled' } elseif ($Clock.Elapsed.TotalSeconds -ge $TimeoutSec) { 'TimedOut' }
+        if ($Why) {
+            $Process.Kill($true)
+            $Process.WaitForExit()
+            return $Why
+        }
+    }
+    $Process.WaitForExit()
+    'Exited'
 }
 
 function Stop-TopicStep {
@@ -148,10 +177,10 @@ function Invoke-TopicStepRun {
             $Before = (Get-TopicBudgetState -DataRoot $Pack).SpentUsd
             $PartName = $Call.Part
             try {
-                $Reply = Invoke-TopicBudgetedCall -Command $Command -Stage $Stage -DataRoot $Pack -StageAlreadyLocked -Part @{
+                $Reply = Invoke-TopicBudgetedCall -Command $Command -Stage $Stage -DataRoot $Pack -StageAlreadyLocked -CancelFile $CancelFile -Part @{
                     Part = $PartName; Model = $Model; InputTokens = $Planned.inputTokens; ExpectedOutputTokens = $Planned.expectedOutputTokens; MaxOutputTokens = $Planned.maxOutputTokens
                 } -Caller {
-                    $R = Invoke-TopicStepCli -Step $Step -Part $PartName -InputData $InputData -Model $Model
+                    $R = Invoke-TopicStepCli -Step $Step -Part $PartName -InputData $InputData -Model $Model -CancelFile $CancelFile
                     $Used = @($R.calls)
                     # The provider's own counts, so the recorded spend is what was used.
                     $R | Add-Member -NotePropertyName total_api_calls -NotePropertyValue $Used.Count -Force
@@ -163,7 +192,14 @@ function Invoke-TopicStepRun {
                 }
             }
             catch {
-                if ([string]$_.Exception.Data['TopicStatus'] -ne 'BudgetStop') { throw }
+                $Why = [string]$_.Exception.Data['TopicStatus']
+                if ($Why -eq 'Cancelled') {
+                    $Status = 'Cancelled'
+                    # A call stopped part way may still be billed; its high estimate is already recorded.
+                    if ($_.Exception.Data['TopicCalled']) { $Count++; $Cost += (Get-TopicBudgetState -DataRoot $Pack).SpentUsd - $Before }
+                    break
+                }
+                if ($Why -ne 'BudgetStop') { throw }
                 $Status = 'BudgetStop'
                 $Money = @{ BudgetUsd = $_.Exception.Data['BudgetUsd']; SpentUsd = $_.Exception.Data['SpentUsd']; ProjectedUsd = $_.Exception.Data['ProjectedUsd'] }
                 break

@@ -159,7 +159,7 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
             $r.Calls | Should -Be 1
             $r.Parts[0].Part | Should -Be 'd1/chunk-1'
             $r.Parts[0].ExpectedOutputTokens | Should -Be 2000
-            $r.Parts[0].MaxOutputTokens | Should -Be 8000
+            $r.Parts[0].MaxOutputTokens | Should -Be 32768
             [double]$r.CostUsdLow | Should -BeGreaterThan 0
             [double]$r.CostUsdHigh | Should -BeGreaterThan ([double]$r.CostUsdLow)
             $r.WithinBudget | Should -BeTrue

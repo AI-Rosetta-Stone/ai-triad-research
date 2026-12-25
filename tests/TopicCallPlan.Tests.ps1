@@ -74,10 +74,22 @@ Describe 'New-TopicCallPlan and Assert-TopicBudget (t/3175)' -Tag 'topic','cost'
         @($small).Count | Should -Be 1
         $small[0].Part | Should -Be 'd1/chunk-1'
         $small[0].InputTokens | Should -Be 25
-        $large = @(& (Get-Module AITriad) { New-TopicDocumentCallPart -DocId 'd2' -Model 'gemini-3.6-flash' -Text ('x' * 48001) })
-        @($large).Count | Should -Be 2
-        $large[0].InputTokens | Should -Be 12000
-        $large[1].InputTokens | Should -Be 1
+        $large = @(& (Get-Module AITriad) { New-TopicDocumentCallPart -DocId 'd2' -Model 'gemini-3.6-flash' -Text ('x' * 48004) })
+        @($large).Count | Should -Be 3
+        $large[0].InputTokens | Should -Be 6000
+        $large[2].InputTokens | Should -Be 1
+    }
+
+    It 'bounds FIRE and AutoFire calls with their real output limits' {
+        $fire = @(& (Get-Module AITriad) { New-TopicDocumentCallPart -DocId 'd1' -Model 'gemini-3.6-flash' -Text ('x' * 100) -FireMode Fire })
+        $fire.Count | Should -Be 25
+        $fire[0].MaxOutputTokens | Should -Be 32768
+        $fire[1].MaxOutputTokens | Should -Be 2048
+        $auto = @(& (Get-Module AITriad) { New-TopicDocumentCallPart -DocId 'd1' -Model 'gemini-3.6-flash' -Text ('x' * 100) -FireMode AutoFire })
+        $auto.Count | Should -Be 26
+        $auto[0].Part | Should -Be 'd1/chunk-1'
+        $auto[1].Part | Should -Be 'd1/fire-initial'
+        $auto[2].MaxOutputTokens | Should -Be 2048
     }
 
     It 'returns an empty call plan when no document would be processed' {
