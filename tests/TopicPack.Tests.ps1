@@ -45,6 +45,12 @@ Describe 'New-TopicPack' {
         Get-Content -Raw (Join-Path $Pack.Path 'README.md') | Should -Not -Match 'domainScope' -Because 'that slot is never authored'
     }
 
+    It 'has a committed TAXONOMY_VERSION, which the summarizers require (t/3184)' {
+        $Pack = script:New-Pack 'versioned'
+        (Get-Content -Raw -LiteralPath (Join-Path $Pack.Path 'TAXONOMY_VERSION')).Trim() | Should -Be '1.0.0'
+        git -C $Pack.Path ls-files TAXONOMY_VERSION | Should -Be 'TAXONOMY_VERSION'
+    }
+
     It 'refuses a folder that already holds something' {
         $Folder = Join-Path $TestDrive 'occupied'
         $null = New-Item -ItemType Directory $Folder
