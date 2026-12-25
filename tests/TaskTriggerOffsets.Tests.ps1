@@ -74,7 +74,7 @@ Describe 'Install-ScheduledTaskScripts.ps1 trigger step' {
             $noLocal = & pwsh -NoProfile -Command "Remove-Item Env:LOCALAPPDATA -ErrorAction SilentlyContinue; & '$inst' -Destination '$d2'; exit `$LASTEXITCODE" 2>&1 | Out-String
             $noLocal | Should -Match 'task triggers: skipped'
             $noLocal | Should -Not -Match 'Cannot bind|null|Exception'
-            @(Get-ChildItem $d2 -Filter *.ps1).Count | Should -Be @(Get-ChildItem $script:Dir -Filter *.ps1 | Where-Object { $_.Name -notin 'Install-ScheduledTaskScripts.ps1', 'TaskTriggerOffsets.ps1' }).Count
+            @(Get-ChildItem $d2 -Filter *.ps1).Count | Should -Be (@(Get-ChildItem $script:Dir -Filter *.ps1 | Where-Object { $_.Name -notin 'Install-ScheduledTaskScripts.ps1', 'TaskTriggerOffsets.ps1' }).Count + 1)   # + CiAlertEscalationVerdict.ps1 (t/3313)
         } finally { Remove-Item -LiteralPath $d2 -Recurse -Force -ErrorAction SilentlyContinue }
         $src = Get-Content -Raw -LiteralPath (Join-Path $script:Dir 'Install-ScheduledTaskScripts.ps1')
         $src | Should -Match "TaskTriggerOffsets\.ps1"
