@@ -5,10 +5,10 @@ import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
-import { FlightRecorder, setGlobalRecorder } from '../../../lib/flight-recorder/index.js';
+import { FlightRecorder, getGlobalRecorder, setGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/index.js';
 import { registerIpcHandlers } from './ipcHandlers';
-import { readTopicGate } from './topicGate';
+import { readTopicGate, errText, type TopicGateState } from './topicGate';
 import { resolveDataPath } from './fileIO';
 
 /** Apply security hardening to every BrowserWindow (will-navigate + setWindowOpenHandler). */
@@ -208,7 +208,17 @@ app.whenReady().then(async () => {
   // The topic context is created once, here at the app's edge, and passed down (ADR-0004). The gate reads the open topic folder
   // once (t/3364, t/3366): only the AI topic opens; another topic's pack, a topic still in setup, or a broken folder is blocked,
   // and the pack-writing and AI-spending channels refuse while blocked.
-  const gate = await readTopicGate(resolveDataPath('.'));
+  // t/3366 follow-up (Quality, #8750): resolveDataPath('.') can throw before readTopicGate's own guard runs, and an unhandled
+  // throw here would leave no window. The window opens either way: an unresolvable data root becomes the broken gate state and
+  // the blocking screen (t/3367) explains it.
+  let gate: TopicGateState;
+  try {
+    gate = await readTopicGate(resolveDataPath('.'));
+  } catch (err) {
+    console.warn(`[SummaryViewer] WARN topic gate: the data root could not be resolved: ${errText(err)}`);
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-gate', level: 'error', message: 'topic gate data root resolution failed', error: { name: 'TopicGateDataRootError', message: errText(err) } });
+    gate = { open: false, reason: 'broken', detail: errText(err) };
+  }
   if (!gate.open) console.warn(`[SummaryViewer] Topic gate: blocked (${gate.reason}) - pack writes and AI calls are refused.`);
   registerIpcHandlers(BUILTIN_AI_CONTEXT, gate);
   registerOpenInTaxonomyEditor();

@@ -6,6 +6,7 @@
 
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import { OpEdReader, sortByRelevance } from './OpEdReader';
 import { stageLabel, orderStages, OPED_HOW_METHODS_LINKS } from './OpEdHowPanel';
 import type { OpEdSet, OpEdMember, OpEdGroundingRef, OpEdStage } from '../../../../../lib/oped/types';
@@ -38,12 +39,12 @@ describe('Why: top 4 by relevance + Other (N) (t/173)', () => {
   ];
 
   it('shows the 4 most relevant used elements, highest first', () => {
-    render(<OpEdReader set={setWith({ grounding })} />);
+    renderWithTopic(<OpEdReader set={setWith({ grounding })} />);
     expect(rowIds()).toEqual(['b', 'f', 'd', 'c']);
   });
 
   it('hides the rest behind a collapsed "Other (N)" that reveals them', () => {
-    render(<OpEdReader set={setWith({ grounding })} />);
+    renderWithTopic(<OpEdReader set={setWith({ grounding })} />);
     const other = screen.getByRole('button', { name: 'Other (2)' });
     expect(other.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(other);
@@ -59,14 +60,14 @@ describe('Why: top 4 by relevance + Other (N) (t/173)', () => {
   });
 
   it('keeps the unused toggle after Other, and the Why count covers every element', () => {
-    render(<OpEdReader set={setWith({ grounding })} />);
+    renderWithTopic(<OpEdReader set={setWith({ grounding })} />);
     expect(screen.getByText('Why (7 elements)')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show 1 unused element' }));
     expect(rowIds()).toContain('u1');
   });
 
   it('styles the Other and unused toggles as ghost buttons (Design ruling)', () => {
-    render(<OpEdReader set={setWith({ grounding })} />);
+    renderWithTopic(<OpEdReader set={setWith({ grounding })} />);
     for (const name of ['Other (2)', 'Show 1 unused element']) {
       const cls = screen.getByRole('button', { name }).className.split(/\s+/);
       expect(cls).toEqual(expect.arrayContaining(['btn', 'btn-ghost', 'btn-sm']));
@@ -74,7 +75,7 @@ describe('Why: top 4 by relevance + Other (N) (t/173)', () => {
   });
 
   it('has no Other expander with 4 or fewer used elements', () => {
-    render(<OpEdReader set={setWith({ grounding: grounding.slice(0, 4) })} />);
+    renderWithTopic(<OpEdReader set={setWith({ grounding: grounding.slice(0, 4) })} />);
     expect(screen.queryByRole('button', { name: /^Other/ })).toBeNull();
   });
 
@@ -89,7 +90,7 @@ describe('How: per-stage raw prompt and output (t/173)', () => {
   it('lists generation first, then the other stages in pipeline order, with model and attempt', () => {
     const stages = [stage('source-brief'), stage('generation'), stage('readability-edit'), stage('readability-edit', { attempt: 2 })];
     expect(orderStages(stages).map(stageLabel)).toEqual(['Generation', 'Source brief', 'Readability edit', 'Readability edit (attempt 2)']);
-    render(<OpEdReader set={setWith({ stages })} />);
+    renderWithTopic(<OpEdReader set={setWith({ stages })} />);
     openHow();
     // Raw Prompt is open; its first stage (generation) is expanded, the rest collapsed.
     expect(screen.getByLabelText('Raw prompt: Generation').textContent).toBe('generation prompt');
@@ -100,7 +101,7 @@ describe('How: per-stage raw prompt and output (t/173)', () => {
   });
 
   it('shows a failed call\'s error in Raw Output instead of an empty box', () => {
-    render(<OpEdReader set={setWith({ stages: [stage('generation', { output: '', error: 'quota exceeded' })] })} />);
+    renderWithTopic(<OpEdReader set={setWith({ stages: [stage('generation', { output: '', error: 'quota exceeded' })] })} />);
     openHow();
     fireEvent.click(screen.getByRole('button', { name: 'Raw Output' }));
     expect(screen.getByText('This call failed: quota exceeded')).toBeTruthy();
@@ -111,7 +112,7 @@ describe('How: per-stage raw prompt and output (t/173)', () => {
   });
 
   it('says plainly why there is nothing to show for op-eds without stages', () => {
-    render(<OpEdReader set={setWith({})} />);
+    renderWithTopic(<OpEdReader set={setWith({})} />);
     openHow();
     expect(screen.getByText('No raw prompts or outputs to show. They\'re recorded only for newer op-eds, and only their author can see them.')).toBeTruthy();
     expect(screen.queryByText(/visible only to the op-ed's author/)).toBeNull();
@@ -120,7 +121,7 @@ describe('How: per-stage raw prompt and output (t/173)', () => {
   });
 
   it('links the three Op-Ed theory docs under Methods', () => {
-    render(<OpEdReader set={setWith({})} />);
+    renderWithTopic(<OpEdReader set={setWith({})} />);
     openHow();
     fireEvent.click(screen.getByRole('button', { name: 'Methods' }));
     const list = screen.getByRole('list');

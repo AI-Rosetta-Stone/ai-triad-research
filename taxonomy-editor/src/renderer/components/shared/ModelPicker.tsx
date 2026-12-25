@@ -11,7 +11,7 @@
 import { useState } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { AI_BACKENDS, MODELS_BY_BACKEND, initAIModels, type AIBackend } from '../../hooks/useTaxonomyStore/slices/settingsSlice';
+import { AI_BACKENDS, DEFAULT_MODELS, MODELS_BY_BACKEND, initAIModels, type AIBackend } from '../../hooks/useTaxonomyStore/slices/settingsSlice';
 import { useAvailableModels } from '../../hooks/useAvailableModels';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { OllamaOptions, OllamaStateLine, StructuredNote, isOptionOnly, useFirstLiveModel } from './ModelPickerOllama';
@@ -50,6 +50,18 @@ export interface ModelPickerProps {
   /** t/1514 (Design t/1518 §3): when an Ollama model is selected, show the one-line "local models can fail the structured steps"
    *  note. 'debate' for the debate pickers, 'draft' for the op-ed dialog. Omit where Ollama is already allowed (Chat, Ask). */
   structuredNote?: 'debate' | 'draft';
+}
+
+/** t/3375: the model to pick when the family changes: the registry's default for it, else (with a WARN) the menu's first entry. */
+function familyModel(family: AIBackend): string | undefined {
+  const menu = MODELS_BY_BACKEND[family] ?? [];
+  const preferred = DEFAULT_MODELS[family];
+  if (menu.some((m) => m.value === preferred)) return preferred;
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'ModelPicker', level: 'warn',
+    message: `Model family '${family}' has no default in the menu (default: ${preferred ?? 'none'}); using the first entry`,
+  });
+  return menu[0]?.value;
 }
 
 export function ModelPicker({
@@ -99,7 +111,7 @@ export function ModelPicker({
             onChange={(e) => {
               const fam = e.target.value as AIBackend;
               onFamilyChange(fam);
-              onModelChange(MODELS_BY_BACKEND[fam]?.[0]?.value ?? model);
+              onModelChange(familyModel(fam) ?? model);
             }}
           >
             {AI_BACKENDS.map((b) => {

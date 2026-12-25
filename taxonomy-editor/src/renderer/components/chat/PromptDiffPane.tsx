@@ -5,11 +5,9 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import type { DiffLine } from '@lib/diff/lineDiff.js';
 import type { PromptNode, DiffViewMode, StageValidation, QualityCheck, OrchestrationValidation, RetryTrigger } from './PromptDiffTree';
 import type { CitationResolutionDiagnostics } from '@lib/debate/citationResolution.js';
-import { POVER_INFO } from '../../types/debate';
-import type { SpeakerId } from '../../types/debate';
 import { humanizeSpeakerIds } from '../../utils/humanizeSpeakers';
-import { resolveSpeaker } from '../shared/SpeakerIdentity';
-import { useFlag } from '../../hooks/useFeatureFlags';
+import { useTopic } from '../../topic/TopicProvider';
+import { topicSpeakerLabel } from './topicSpeakerLabel';
 import { useLongPressContextMenu, type ContextMenuLikeEvent } from '../../hooks/useLongPressContextMenu';
 import './PromptDiffPane.css';
 
@@ -30,10 +28,6 @@ const LINE_BORDER: Record<DiffLine['type'], string> = {
   removed: '2px solid var(--danger)',
   ghost: 'none',
 };
-
-function speakerLabel(speaker: string): string {
-  return POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label ?? speaker;
-}
 
 export interface PaneDiffLine extends DiffLine {
   /** Text of the counterpart line (removed↔added) for word-level diffing. */
@@ -924,7 +918,7 @@ function PaneHeader({ node, viewMode, pane, stats, isReference, paneIndex, preSc
   onClose: () => void;
   stageColor: string;
 }) {
-  const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
+  const topic = useTopic();
   return (
     <div className="pdp-header">
       {node.kind === 'tool-call' ? (
@@ -937,7 +931,7 @@ function PaneHeader({ node, viewMode, pane, stats, isReference, paneIndex, preSc
         <StageBadges node={node} viewMode={viewMode} stageColor={stageColor} />
       )}
       <span className="pdp-muted">
-        S{node.entryIndex + 1} {chatRedesign ? resolveSpeaker(node.speaker).label : speakerLabel(node.speaker)}
+        S{node.entryIndex + 1} {topicSpeakerLabel(topic, node.speaker)}
       </span>
       <span className="pdp-2xs-muted">
         ({pane.lines.filter(l => l.type !== 'ghost').length} lines)

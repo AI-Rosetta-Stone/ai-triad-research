@@ -11,8 +11,9 @@ import { PromptDiffTree, nodeKey } from './PromptDiffTree';
 import type { PromptNode, DiffViewMode } from './PromptDiffTree';
 import { PromptDiffPane } from './PromptDiffPane';
 import type { PaneData, PaneDiffLine } from './PromptDiffPane';
-import { POVER_INFO } from '../../types/debate';
-import type { SpeakerId, DebateSession } from '../../types/debate';
+import type { DebateSession } from '../../types/debate';
+import { useTopic } from '../../topic/TopicProvider';
+import { topicSpeakerLabel } from './topicSpeakerLabel';
 import './PromptDiffWindow.css';
 
 const MAX_PANES = 4;
@@ -26,10 +27,6 @@ function parseHashParams(): { debateId: string; entryId: string } {
     debateId: params.get('debateId') ?? '',
     entryId: params.get('entryId') ?? '',
   };
-}
-
-function speakerLabel(speaker: string): string {
-  return POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label ?? speaker;
 }
 
 /** Get the text content from a node based on the current view mode and pre-scrub state. */
@@ -377,6 +374,7 @@ function PromptDiffStatusBar({ panes, viewMode, syncScroll, setSyncScroll, searc
 
 /** Embeddable prompt diff content — used both in standalone window and DiagnosticsWindow tab. */
 export function PromptDiffContent({ debate, focusedEntryId: externalFocusedEntryId, embedded }: { debate: DebateSession | null; focusedEntryId?: string; embedded?: boolean }) {
+  const topic = useTopic();
   const [focusedEntryId, setFocusedEntryId] = useState(externalFocusedEntryId ?? '');
 
   // Sync when parent changes the focused entry
@@ -517,10 +515,10 @@ export function PromptDiffContent({ debate, focusedEntryId: externalFocusedEntry
       if (entry) {
         const idx = debate.transcript.indexOf(entry);
         const modeLabel = viewMode === 'responses' ? 'Response Diff' : 'Prompt Diff';
-        document.title = `${modeLabel} — S${idx + 1} ${speakerLabel(entry.speaker)} (${entry.type})`;
+        document.title = `${modeLabel} — S${idx + 1} ${topicSpeakerLabel(topic, entry.speaker)} (${entry.type})`;
       }
     }
-  }, [debate, focusedEntryId, viewMode, embedded]);
+  }, [debate, focusedEntryId, viewMode, embedded, topic]);
 
   if (!debate) {
     return (

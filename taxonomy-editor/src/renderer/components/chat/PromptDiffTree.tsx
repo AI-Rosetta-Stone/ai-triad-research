@@ -4,11 +4,10 @@
 import { useState, useCallback } from 'react';
 import './PromptDiffTree.css';
 import { DEFAULT_MODEL } from '@lib/ai-client/defaults';
-import { POVER_INFO } from '../../types/debate';
-import type { SpeakerId, DebateSession, TurnAttempt } from '../../types/debate';
+import type { DebateSession, TurnAttempt } from '../../types/debate';
 import type { CitationResolutionDiagnostics } from '@lib/debate/citationResolution.js';
-import { resolveSpeaker } from '../shared/SpeakerIdentity';
-import { useFlag } from '../../hooks/useFeatureFlags';
+import { useTopic } from '../../topic/TopicProvider';
+import { topicSpeakerLabel } from './topicSpeakerLabel';
 
 export type DiffViewMode = 'prompts' | 'responses';
 
@@ -96,11 +95,6 @@ const STAGE_ORDER = ['brief', 'plan', 'evidence', 'draft', 'cite'];
 const STAGE_COLORS: Record<string, string> = {
   brief: '#3b82f6', plan: '#a855f7', evidence: '#f59e0b', draft: '#22c55e', cite: '#f97316',
 };
-
-function speakerLabel(speaker: string): string {
-  const info = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>];
-  return info?.label ?? speaker;
-}
 
 function abbreviateModel(model: string): string {
   return model
@@ -291,7 +285,7 @@ export function PromptDiffTree({ debate, focusedEntryId, onSelectNode, selectedN
     new Set(focusedEntryId ? [focusedEntryId] : [])
   );
   const [expandedStages, setExpandedStages] = useState<Set<string>>(new Set());
-  const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
+  const topic = useTopic();
 
   const toggleEntry = useCallback((id: string) => {
     setExpandedEntries(prev => {
@@ -432,7 +426,7 @@ export function PromptDiffTree({ debate, focusedEntryId, onSelectNode, selectedN
                 {hasPrompts ? (isExpanded ? '▼' : '▶') : '·'}
               </span>
               <span className="pdt-fw-600">S{idx + 1}</span>
-              <span>{chatRedesign ? resolveSpeaker(entry.speaker).label : speakerLabel(entry.speaker)}</span>
+              <span>{topicSpeakerLabel(topic, entry.speaker)}</span>
               <span className="pdt-muted-2xs">({entry.type})</span>
               {totalRuns > 1 && (
                 <span className="pdt-muted-2xs">

@@ -15,6 +15,7 @@ import { resolvePovMeta } from './povResolve';
 import { opedTagScopeText, tagLabelFor } from './opedTagScopeText';
 import { registryOrNull } from '../debate/SeatTagPicker';
 import { nodeIdToTab } from '../debate-workspace/utils';
+import { useTopic } from '../../topic/TopicProvider';
 import { WhyNodePopover } from '../debate-workspace/WhyNodePopover';
 import { OpEdHowPanel } from './OpEdHowPanel';
 import './OpEdReader.css';
@@ -32,7 +33,8 @@ function prefersReducedMotion(): boolean {
 /** The row's one popup trigger: the id (in its camp colour) and the label. Opens WhyNodePopover, which reads the node from the taxonomy store
  *  (lookupPinnedData finds superseded ids, t/4355), so an op-ed citing a superseded node still shows it. */
 function GroundingTrigger({ g, open, onToggle }: { g: OpEdGroundingRef; open: boolean; onToggle: (el: HTMLButtonElement) => void }) {
-  const color = nodeIdToTab(g.node_id).colorVar;
+  const topic = useTopic();
+  const color = nodeIdToTab(g.node_id, topic).colorVar;
   return (
     <button
       type="button"

@@ -31,6 +31,7 @@ vi.mock('../../hooks/useTaxonomyStore/slices/settingsSlice', () => ({
       { value: 'gemini-3.5-pro', label: 'Gemini 3.5 Pro' },
     ],
   },
+  DEFAULT_MODELS: { claude: 'claude-haiku-4-5', gemini: 'gemini-not-in-menu' },
   initAIModels: initAIModelsMock,
 }));
 
@@ -164,4 +165,21 @@ describe('ModelPicker purpose hover (t/1221, t/1189 item 6)', () => {
     expect(screen.getByRole('option', { name: /Claude Sonnet 5/ }).hasAttribute('title')).toBe(false);
   });
 });
+});
+
+describe('ModelPicker — the model picked on a family change (t/3375)', () => {
+  beforeEach(() => { recordMock.mockClear(); });
+
+  it("picks the family's default even when it is not first in the menu", () => {
+    const { onModelChange } = renderPicker({ family: 'gemini', model: 'gemini-3.5-pro' });
+    fireEvent.change(screen.getByLabelText('Model family'), { target: { value: 'claude' } });
+    expect(onModelChange).toHaveBeenCalledWith('claude-haiku-4-5');
+  });
+
+  it('picks the first entry, with a WARN, when the family has no default in the menu', () => {
+    const { onModelChange } = renderPicker();
+    fireEvent.change(screen.getByLabelText('Model family'), { target: { value: 'gemini' } });
+    expect(onModelChange).toHaveBeenCalledWith('gemini-3.5-pro');
+    expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({ component: 'ModelPicker', level: 'warn' }));
+  });
 });

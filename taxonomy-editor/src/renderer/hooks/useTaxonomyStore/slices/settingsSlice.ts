@@ -91,7 +91,7 @@ export function isRegisteredModelId(id: string): boolean {
 // t/3517: SOURCED from ai-models.json's `defaults` map instead of hand-listed per backend —
 // same drift class as AI_BACKENDS/MODELS_BY_BACKEND, just without a prior parity test.
 // initAIModels() still overwrites per-key from the LIVE config at runtime (unchanged).
-const DEFAULT_MODELS: Record<AIBackend, AIModel> =
+export const DEFAULT_MODELS: Record<AIBackend, AIModel> =
   preloadConfig.defaults as Record<AIBackend, AIModel>;
 
 export let DEBATE_TIERS: Record<string, Record<string, string>> = {};

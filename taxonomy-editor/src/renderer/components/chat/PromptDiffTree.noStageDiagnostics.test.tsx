@@ -7,6 +7,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
+import { topicWrapper } from '../../topic/testing';
 
 vi.mock('../../hooks/useFeatureFlags', () => ({ useFlag: () => false }));
 
@@ -40,18 +41,18 @@ describe('PromptDiffTree on a reloaded anonymous debate (t/725)', () => {
   it('renders when the attempts have no stage_diagnostics and the debate has no diagnostics', () => {
     const debate = reloaded();
     expect('diagnostics' in debate).toBe(false);
-    expect(() => render(<PromptDiffTree debate={debate} focusedEntryId="e2" onSelectNode={() => {}} />)).not.toThrow();
+    expect(() => render(<PromptDiffTree debate={debate} focusedEntryId="e2" onSelectNode={() => {}} />, { wrapper: topicWrapper() })).not.toThrow();
   });
 
   it('renders when an entry has a trail with no attempts at all', () => {
     const debate = reloaded();
     (debate.turn_validations as Record<string, unknown>).e2 = { final: { passed: true, process_reward: 0.7, clarifies_taxonomy: [] }, attempts: [] };
-    expect(() => render(<PromptDiffTree debate={debate} focusedEntryId="e2" onSelectNode={() => {}} />)).not.toThrow();
+    expect(() => render(<PromptDiffTree debate={debate} focusedEntryId="e2" onSelectNode={() => {}} />, { wrapper: topicWrapper() })).not.toThrow();
   });
 
   it('renders when the debate has no turn_validations at all', () => {
     const debate = reloaded();
     delete (debate as { turn_validations?: unknown }).turn_validations;
-    expect(() => render(<PromptDiffTree debate={debate} focusedEntryId={null} onSelectNode={() => {}} />)).not.toThrow();
+    expect(() => render(<PromptDiffTree debate={debate} focusedEntryId={null} onSelectNode={() => {}} />, { wrapper: topicWrapper() })).not.toThrow();
   });
 });
