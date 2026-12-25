@@ -17,7 +17,10 @@
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $RgScope
+    [Parameter(Mandatory)] [string] $RgScope,
+
+    # The az to call; a test passes a stand-in.
+    [string] $Az = 'az'
 )
 
 Set-StrictMode -Version Latest
@@ -27,14 +30,23 @@ Set-StrictMode -Version Latest
 $manifestPath = Join-Path $PSScriptRoot 'deploy-identity-rbac-manifest.json'
 $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
 
+# The subscription comes from the scope, so another `az account set` on this machine can't make every grant read as missing (t/3312).
+$subscription = if ($RgScope -match '^/subscriptions/([^/]+)/') { $Matches[1] } else { throw "Get-DeployIdentityRbacDrift: Goal: compare role assignments. Problem: -RgScope '$RgScope' names no subscription. Location: Get-DeployIdentityRbacDrift.ps1. Next Steps: pass /subscriptions/<id>/resourceGroups/<name>." }
 $liveJson = $null
-try { $liveJson = az role assignment list --assignee $manifest.principalAppId --all -o json 2>$null } catch { $liveJson = $null }
+$problem = ''
+try {
+    $out = @(& $Az role assignment list --assignee $manifest.principalAppId --subscription $subscription --all -o json 2>&1)
+    $problem = (@($out | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] }) -join ' ').Trim()
+    if ($LASTEXITCODE -eq 0) { $liveJson = (@($out | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join "`n").Trim() }
+    elseif (-not $problem) { $problem = "exit $LASTEXITCODE" }
+} catch { $problem = $_.Exception.Message }
 
-if (-not $liveJson) {
+if (-not $liveJson -or -not $liveJson.StartsWith('[')) {
+    Write-Warning "WARN: deploy identity role assignments could not be read: $problem"
     return [pscustomobject]@{
         Violations = @()
         ShouldAct  = $false
-        QueryError = "az role assignment list returned nothing for '$($manifest.principalAppId)' -- az CLI auth or network failure; refusing to report a clean zero."
+        QueryError = "az role assignment list gave no list for '$($manifest.principalAppId)': $problem -- refusing to report a clean zero."
     }
 }
 
