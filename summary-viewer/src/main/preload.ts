@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { contextBridge, ipcRenderer } from 'electron';
+import type { TopicGateState } from './topicGate';
 
 contextBridge.exposeInMainWorld('electronAPI', {
   getTaxonomyDirs: (): Promise<string[]> =>
@@ -30,6 +31,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   loadPolicyRegistry: (): Promise<unknown> =>
     ipcRenderer.invoke('load-policy-registry'),
+
+  // t/3366: what the main process decided about the open topic folder; t/3367 shows it in the renderer.
+  getTopicGate: (): Promise<TopicGateState> =>
+    ipcRenderer.invoke('get-topic-gate'),
 
   addTaxonomyNode: (req: { pov: string; category: string; label: string; description: string; interpretations?: Record<string, string>; docId?: string; conceptIndex?: number }): Promise<unknown> =>
     ipcRenderer.invoke('add-taxonomy-node', req),

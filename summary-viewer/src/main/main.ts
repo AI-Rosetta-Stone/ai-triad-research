@@ -8,6 +8,8 @@ import path from 'path';
 import { FlightRecorder, setGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/index.js';
 import { registerIpcHandlers } from './ipcHandlers';
+import { readTopicGate } from './topicGate';
+import { resolveDataPath } from './fileIO';
 
 /** Apply security hardening to every BrowserWindow (will-navigate + setWindowOpenHandler). */
 function hardenWindow(win: BrowserWindow): void {
@@ -199,12 +201,16 @@ function registerOpenInTaxonomyEditor(): void {
   });
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   const mainRecorder = new FlightRecorder({ capacity: 2000, dumpOnError: true });
   setGlobalRecorder(mainRecorder);
 
-  // The topic context is created once, here at the app's edge, and passed down (ADR-0004). Built-in AI topic: no live read yet (t/1972).
-  registerIpcHandlers(BUILTIN_AI_CONTEXT);
+  // The topic context is created once, here at the app's edge, and passed down (ADR-0004). The gate reads the open topic folder
+  // once (t/3364, t/3366): only the AI topic opens; another topic's pack, a topic still in setup, or a broken folder is blocked,
+  // and the pack-writing and AI-spending channels refuse while blocked.
+  const gate = await readTopicGate(resolveDataPath('.'));
+  if (!gate.open) console.warn(`[SummaryViewer] Topic gate: blocked (${gate.reason}) - pack writes and AI calls are refused.`);
+  registerIpcHandlers(BUILTIN_AI_CONTEXT, gate);
   registerOpenInTaxonomyEditor();
   createWindow();
 });
