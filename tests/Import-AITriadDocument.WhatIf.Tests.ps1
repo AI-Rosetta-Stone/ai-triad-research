@@ -60,7 +60,7 @@ Describe 'Import-AITriadDocument -WhatIf (t/3175)' -Tag 'ingestion','cost' {
     It 'does not price an unpriced model when the topic has no setup flow' {
         Remove-Item -LiteralPath (Join-Path $script:IsoRoot 'setup' 'flow.json') -Force
         $warnings = @()
-        { Import-AITriadDocument -File $script:File -Model 'openai-o4-mini' -WhatIf -WarningVariable warnings 6>$null 3>$null } | Should -Not -Throw
+        Import-AITriadDocument -File $script:File -Model 'openai-o4-mini' -WhatIf -WarningVariable warnings 6>$null 3>$null   # not inside { }: -WarningVariable would fill a variable of that block's scope
         $warnings.Count | Should -BeGreaterThan 0
         ($warnings -join "`n") | Should -Match 'openai-o4-mini'
         Should -Invoke Get-AIMetadata -ModuleName AITriad -Times 0 -Exactly

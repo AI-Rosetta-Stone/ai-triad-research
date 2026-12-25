@@ -23,7 +23,7 @@ Describe 'Invoke-TaxonomyProposal WhatIf without a setup flow (t/3278)' -Tag 'ta
         Mock Invoke-AIApi -ModuleName AITriad { throw 'WhatIf must not call AI' }
         Mock Assert-DataWriteAllowed -ModuleName AITriad { }
         $warnings = @()
-        { Invoke-TaxonomyProposal -Model 'openai-o4-mini' -WhatIf -WarningVariable warnings 6>$null 3>$null } | Should -Not -Throw
+        Invoke-TaxonomyProposal -Model 'openai-o4-mini' -WhatIf -WarningVariable warnings 6>$null 3>$null   # not inside { }: -WarningVariable would fill a variable of that block's scope
         $warnings.Count | Should -BeGreaterThan 0
         ($warnings -join "`n") | Should -Match 'openai-o4-mini'
         Should -Invoke Invoke-AIApi -ModuleName AITriad -Times 0 -Exactly
