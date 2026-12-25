@@ -10,7 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { linkedPackFolder } from './packGit.js';
-import { readTopicList, topicListFile } from './topicList.js';
+import { markChosenFolder, readTopicList, topicListFile } from './topicList.js';
 
 /** AI_TRIAD_DATA_ROOT as the app was started with it. */
 export const externalDataRoot: string | undefined = process.env.AI_TRIAD_DATA_ROOT || undefined;
@@ -34,6 +34,7 @@ export function applyChosenTopic(userData: string): void {
   }
   process.env.AI_TRIAD_DATA_ROOT = open;
   applied = true;
+  markChosenFolder(open);
 }
 
 /** Takes our own value out again, so a restarted app does not mistake it for the person's. */
@@ -41,6 +42,7 @@ export function releaseChosenTopic(): void {
   if (!applied) return;
   delete process.env.AI_TRIAD_DATA_ROOT;
   applied = false;
+  markChosenFolder(null);
 }
 
 applyChosenTopic(app.getPath('userData'));

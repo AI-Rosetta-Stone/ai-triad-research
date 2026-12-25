@@ -26,8 +26,9 @@ const tfs = guardedFs(base);
 const before = process.env.AI_TRIAD_DATA_ROOT;
 delete process.env.AI_TRIAD_DATA_ROOT;
 
-import { readTopicList, remember, topicListFile, writeTopicList } from '../topicList.js';
+import { isChosenFolder, readTopicList, remember, topicListFile, writeTopicList } from '../topicList.js';
 import { inspectTopicFolder } from '../topicCheck.js';
+import { runPackGit } from '../packGit.js';
 import { applyChosenTopic, releaseChosenTopic } from '../chosenTopic.js';
 import { registerTopicSwitchHandlers } from '../ipc/topicSwitchHandlers.js';
 
@@ -84,8 +85,17 @@ describe('the choice applied at start', () => {
     choose(chosen);
     applyChosenTopic(H.userData);
     expect(process.env.AI_TRIAD_DATA_ROOT).toBe(chosen);
+    expect(isChosenFolder(chosen)).toBe(true);
     releaseChosenTopic();
     expect(process.env.AI_TRIAD_DATA_ROOT).toBeUndefined();
+  });
+
+  it('runs no git in a chosen folder that fails the check', async () => {
+    const chosen = folder({ 'taxonomy/Origin/a.json': '{}', 'dictionary/d.json': '{}', '.git/HEAD': 'ref: refs/heads/main\n', '.git/config': '[filter "x"]\n\tclean = evil\n' });
+    choose(chosen);
+    applyChosenTopic(H.userData);
+    H.root = chosen;
+    await expect(runPackGit(chosen, ['status'])).rejects.toMatchObject({ code: 'GitRefused' });
   });
 
   it('ignores a folder that has gone', () => {

@@ -8,6 +8,8 @@
 
 import { execFile } from 'child_process';
 import { resolveDataPath } from './fileIO.js';
+import { runPackGit } from './packGit.js';
+import { isChosenFolder } from './topicList.js';
 import fs from 'fs';
 import path from 'path';
 import { net } from 'electron';
@@ -23,17 +25,19 @@ export interface DataUpdateStatus {
   error?: string;
 }
 
-function runGit(args: string[], cwd: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile('git', args, { cwd, timeout: 15000, windowsHide: true }, (err, stdout, stderr) => {
-      if (err) reject(new Error(stderr || err.message));
-      else resolve(stdout.trim());
-    });
-  });
+async function runGit(args: string[], cwd: string): Promise<string> {
+  return (await runGitWithStderr(args, cwd)).stdout;
 }
 
 /** Like runGit but also returns stderr (git reports some non-fatal failures there while exiting 0). */
 function runGitWithStderr(args: string[], cwd: string): Promise<{ stdout: string; stderr: string }> {
+  // t/3344: a folder opened through the topic switcher is checked before every call, and git is found by its full path.
+  if (isChosenFolder(cwd)) {
+    return runPackGit(cwd, args).then(({ code, stdout, stderr }) => {
+      if (code !== 0) throw new Error(stderr || `git exited with ${code}`);
+      return { stdout: stdout.trim(), stderr: stderr.trim() };
+    });
+  }
   return new Promise((resolve, reject) => {
     execFile('git', args, { cwd, timeout: 15000, windowsHide: true }, (err, stdout, stderr) => {
       if (err) reject(new Error(stderr || err.message));
