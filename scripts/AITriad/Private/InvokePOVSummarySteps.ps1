@@ -321,6 +321,7 @@ function Get-POVSummaryModelInfo {
         $ModelInfo['verbatim_dropped']           = $Guards.VerbatimDropped
         $ModelInfo['verbatim_interleaved']       = $Guards.VerbatimInterleaved
         $ModelInfo['verbatim_interleaved_rate']  = Get-SummaryInterleavedRate -Interleaved $Guards.VerbatimInterleaved -Quotes $Guards.VerbatimQuotes
+        if ($null -ne $Guards['ReadingsUnhedged']) { $ModelInfo['camp_readings_unhedged'] = $Guards.ReadingsUnhedged }
     }
     if ($null -ne $Usage) { $ModelInfo['usage'] = $Usage }
     if ($TotalApiCalls -gt 0) { $ModelInfo['total_api_calls'] = $TotalApiCalls }

@@ -225,8 +225,8 @@ Describe 'the summary commands follow the active topic (t/2798 slice 2)' -Tag 's
 
     It 'pack-a gives the same answer for its own camps: <Name>' -ForEach $script:Commands {
         # Intended differences: a new topic keeps one conflicts.json and logs conflicts from a batch too (t/3185, TopicConflicts.Tests.ps1),
-        # and it checks a claim's figure against the document's sentence and says so (t/3395, SummaryClaimSentence.Tests.ps1).
-        $Conflict = 'Created new conflict|Appended to .*conflict|is missing potential_conflict_id|claim-sentence: '
+        # and it checks a claim's figure against the document's sentence and counts unhedged camp readings (t/3395, SummaryClaimSentence.Tests.ps1).
+        $Conflict = 'Created new conflict|Appended to .*conflict|is missing potential_conflict_id|claim-sentence: |camp_readings_unhedged'
         $got = @(script:Get-Transcript $Name $script:PackCamps -Pack | Where-Object { $_ -notmatch $Conflict })
         $got | Should -Be @([System.IO.File]::ReadAllLines((Join-Path $script:GoldenDir "$Name.txt")) | Where-Object { $_ -notmatch $Conflict })
     }
