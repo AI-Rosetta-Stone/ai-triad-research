@@ -16,6 +16,18 @@ const IDEAS_PER_CAMP = 4;
 
 export interface PolicyTopicText { policyId: string; topic: string; background: string }
 
+/** t/3314: another source would replace the policy as the debate's source and keep its background. */
+export function assertPolicyIsOnlySource(config: { policyId?: string; docPath?: string; url?: string; situationId?: string }): void {
+  const others = (['docPath', 'url', 'situationId'] as const).filter(k => config[k]);
+  if (!config.policyId || others.length === 0) return;
+  throw new ActionableError({
+    goal: 'Start a debate from a policy',
+    problem: `"policyId" is given together with ${others.map(k => `"${k}"`).join(' and ')}`,
+    location: 'lib/debate/policyTopic.ts assertPolicyIsOnlySource',
+    nextSteps: ['Keep one source in the config: "policyId", or "docPath", "url" or "situationId".'],
+  });
+}
+
 /** A merged id is read as the policy it was merged into. An unknown or retired one is refused. */
 export function topicFromPolicy(camps: CampSlice, taxonomy: CampSource<PovNode> & { policyRegistry: readonly PolicyRef[] }, policyId: string): PolicyTopicText {
   const registry: readonly PolicyRef[] = taxonomy.policyRegistry;
