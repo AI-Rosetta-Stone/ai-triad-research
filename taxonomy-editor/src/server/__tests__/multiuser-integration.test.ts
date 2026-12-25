@@ -3,6 +3,7 @@
 
 // @vitest-environment node
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AnonymousSessionStore } from '../storage/anonymousSessionStore.js';
 import fs from 'fs';
@@ -470,7 +471,7 @@ describe('Community Library workflow (integration)', () => {
     expect(communityId).toBeTruthy();
 
     // Community library now has the chat
-    const communityChats = await userContext.runWithUser(author, () => community.listCommunityChats('ai-policy'));
+    const communityChats = await userContext.runWithUser(author, () => community.listCommunityChats(BUILTIN_AI_CONTEXT));
     expect(communityChats).toHaveLength(1);
 
     const listed = communityChats[0] as any;
@@ -513,7 +514,7 @@ describe('Community Library workflow (integration)', () => {
     const rejected = await userContext.runWithUser(admin, () => community.listSubmissions('rejected', 'ai-policy'));
     expect(rejected).toHaveLength(1);
 
-    const debates = await userContext.runWithUser(author, () => community.listCommunityDebates('ai-policy'));
+    const debates = await userContext.runWithUser(author, () => community.listCommunityDebates(BUILTIN_AI_CONTEXT));
     expect(debates).toHaveLength(0);
   });
 

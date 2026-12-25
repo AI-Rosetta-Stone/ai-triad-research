@@ -11,7 +11,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 const h = vi.hoisted(() => ({ calls: [] as Array<[string, unknown]> }));
 vi.mock('../community/community.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../community/community.js')>();
-  const spy = (name: string) => vi.fn(async (topicId: unknown) => { h.calls.push([name, topicId]); return []; });
+  const spy = (name: string) => vi.fn(async (topicId: unknown) => { h.calls.push([name, typeof topicId === 'string' ? topicId : (topicId as { id: string }).id]); return []; });
   return { ...actual, listCommunityChats: spy('chats'), listCommunityDebates: spy('debates'), listCommunityOpEds: spy('opeds'), listCommunityInquiries: spy('inquiries') };
 });
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));

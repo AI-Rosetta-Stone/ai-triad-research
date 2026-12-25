@@ -29,8 +29,8 @@ import { keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudony
 export const COMMUNITY_INDEX_FILE = '_index.json';
 
 // Bump when toEntry shape changes so stale caches are replaced on next list.
-export const CHAT_INDEX_VERSION = 'chat-v5'; // v5: short_title, title_provenance, title_model (t/2539); v2: added model (t/2779); v3: added pover (t/4721); v4: pseudonym display (t/693)
-export const DEBATE_INDEX_VERSION = 'debate-v4'; // v2: added model + turn_count (t/2362/t/2384); v3: pseudonym display (t/693); v4: camps (t/1313)
+export const CHAT_INDEX_VERSION = 'chat-v6'; // v6: pover by the topic's camps (t/3362); v5: short_title, title_provenance, title_model (t/2539); v2: added model (t/2779); v3: added pover (t/4721); v4: pseudonym display (t/693)
+export const DEBATE_INDEX_VERSION = 'debate-v5'; // v5: camps by the topic's camps (t/3362); v2: added model + turn_count (t/2362/t/2384); v3: pseudonym display (t/693); v4: camps (t/1313)
 export const OPED_INDEX_VERSION = 'oped-v5'; // v5: short_title, title_provenance, title_model, headline (t/2546); v2: added outlet (t/2993); v3: added tag (t/3991); v4: pseudonym display (t/693)
 export const INQUIRY_INDEX_VERSION = 'inquiry-v2'; // t/3621; v2: pseudonym display (t/693)
 

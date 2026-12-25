@@ -28,6 +28,7 @@ import { readPublishedDiagnostics, previewSubmissionDiagnostics, diagnosticsFile
 import { getUserContentBackend } from '../storage/fileIO.js';
 import { communityDebatesDir, submissionsDir } from '../community/communityPaths.js';
 import { runWithUser } from '../security/userContext.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';
 import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 
@@ -75,7 +76,7 @@ describe('publishing diagnostics (t/3052)', () => {
 
   it('keeps the sibling out of listings and item reads', async () => {
     const { communityId } = await publish(true);
-    expect((await listCommunityDebates(topic.id)).map(d => (d as { id: string }).id)).toEqual([communityId]);
+    expect((await listCommunityDebates(BUILTIN_AI_CONTEXT)).map(d => (d as { id: string }).id)).toEqual([communityId]);
     expect(await loadCommunityItem('debates', `${communityId}-diagnostics`, topic)).toBeNull();
     expect(await readPublishedDiagnostics(`${communityId}-diagnostics`, topic)).toBeNull();
   });

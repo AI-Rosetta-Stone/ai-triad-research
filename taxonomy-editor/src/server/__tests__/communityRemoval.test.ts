@@ -6,6 +6,7 @@
  * and 404s on a missing item / 400s on an unsafe id.
  */
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';
@@ -100,11 +101,11 @@ describe('community item removal (t/748)', () => {
     mem.files.set(mem.normAbs(path.join(chatsDir(), 'chat-a.json')), JSON.stringify({ id: 'a', title: 'A', updated_at: '2026-01-01' }));
     mem.files.set(mem.normAbs(path.join(chatsDir(), 'chat-b.json')), JSON.stringify({ id: 'b', title: 'B', updated_at: '2026-02-01' }));
     // Build the index.
-    expect((await userContext.runWithUser(adminCtx, () => community.listCommunityChats('ai-policy'))).length).toBe(2);
+    expect((await userContext.runWithUser(adminCtx, () => community.listCommunityChats(BUILTIN_AI_CONTEXT))).length).toBe(2);
 
     await remove('chats', 'a', 'dupe');
 
-    const after = await userContext.runWithUser(adminCtx, () => community.listCommunityChats('ai-policy'));
+    const after = await userContext.runWithUser(adminCtx, () => community.listCommunityChats(BUILTIN_AI_CONTEXT));
     expect(after.map(c => (c as { id: string }).id)).toEqual(['b']);
   });
 });
