@@ -35,7 +35,7 @@ public static class TopicSecretTextScanner {
         while ((lineText = reader.ReadLine()) != null) {
             line++;
             if (PrivateKey.IsMatch(lineText)) yield return new TopicSecretMatch("private_key", line, "Private key block found; remove it and rotate the key if it is real.");
-            if (Token.IsMatch(lineText)) yield return new TopicSecretMatch("secret_token", line, "Credential-shaped token found; remove it and rotate the credential if it is real.");
+            foreach (Match token in Token.Matches(lineText)) yield return new TopicSecretMatch("secret_token", line, "Credential-shaped token found; remove it and rotate the credential if it is real.");
             foreach (Match assignment in Assignment.Matches(lineText)) {
                 var candidate = assignment.Groups[1].Success ? assignment.Groups[1].Value : assignment.Groups[2].Success ? assignment.Groups[2].Value : assignment.Groups[3].Value;
                 if (candidate.Length >= 16 && !IsPlaceholder(candidate)) {

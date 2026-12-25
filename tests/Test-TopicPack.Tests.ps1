@@ -5,8 +5,18 @@ Describe 'Test-TopicPack (t/3182)' -Tag 'topic','config' {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
         $script:FixturePack = Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'two-pack' 'pack-a'
+        # A git identity of the test's own: a CI runner has none, and without one the packs are saved but not committed.
+        $script:Saved = @{}
+        foreach ($name in 'HOME', 'USERPROFILE', 'XDG_CONFIG_HOME') { $script:Saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+        $gitHome = Join-Path $TestDrive 'home'
+        $null = New-Item -ItemType Directory -Path $gitHome -Force
+        [System.IO.File]::WriteAllText((Join-Path $gitHome '.gitconfig'), "[user]`n`tname = Test Person`n`temail = test@example.invalid`n")
+        $env:HOME = $gitHome; $env:USERPROFILE = $gitHome; $env:XDG_CONFIG_HOME = $gitHome
     }
-    AfterAll { $env:AI_TRIAD_DATA_ROOT = $null }
+    AfterAll {
+        $env:AI_TRIAD_DATA_ROOT = $null
+        foreach ($name in $script:Saved.Keys) { [Environment]::SetEnvironmentVariable($name, $script:Saved[$name]) }
+    }
 
     BeforeEach {
         $script:Pack = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))

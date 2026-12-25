@@ -63,6 +63,11 @@ Describe 'Test-RSTopicSecret (t/3205)' -Tag 'topic','security' {
         @($r.Findings.Path | Select-Object -Unique) | Should -Be @('tokens.txt:1')
     }
 
+    It 'reports every token on a line with the built-in scanner too' {
+        $found = @(& (Get-Module RosettaStone) { Test-TopicSecretText -RelativePath 'tokens.txt' -LineNumber 1 -Text 'ghp_abcdefghijklmnopqrstuvwxyz1234 gsk_abcdefghijklmnopqrstuvwxyz' })
+        @($found | Where-Object Code -EQ 'secret_token').Count | Should -Be 2
+    }
+
     It 'keeps the built-in fallback scanner equivalent when rg is unavailable' {
         $text = "api_key = 'sk-abcdefghijklmnopqrstuvwxyz'`n`nnot-a-secret = 'placeholder'"
         $findings = @(& (Get-Module RosettaStone) { param($T) Test-TopicSecretText -RelativePath 'fallback.json' -LineNumber 1 -Text $T } $text)
