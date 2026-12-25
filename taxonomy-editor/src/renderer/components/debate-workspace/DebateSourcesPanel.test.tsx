@@ -127,7 +127,7 @@ describe('t/2384: sources recovered from markdown links, and the verdict per row
     const b = s.cited.find(c => c.doc.title === 'Other Paper')!; // only e1 cites it: cards on e1 are supported + pending
     expect([b.verdict, b.verdictCards]).toEqual(['supported', 2]);
   });
-  it('only a pending card: CHECKING; a card on an unrelated claim, or none: no verdict', () => {
+  it('only a pending card: pending; a card on an unrelated claim, or none: no verdict', () => {
     expect(sourcesOfDebate(withCards([fc('f1', 'AN-2', undefined)])).cited.find(c => c.doc.title === 'Other Paper')!.verdict).toBeNull();
     expect(sourcesOfDebate(withCards([fc('f1', 'AN-1', undefined)])).cited.find(c => c.doc.title === 'Other Paper')!.verdict).toBe('pending');
     expect(sourcesOfDebate(withCards([fc('f1', 'AN-9', 'false')])).cited[0].verdict).toBeNull();
@@ -148,7 +148,7 @@ describe('t/2384: sources recovered from markdown links, and the verdict per row
 });
 
 describe('VerdictNote wording (Design p/14#640)', () => {
-  it('one card is singular with no count; several say worst of N; pending reads CHECKING', async () => {
+  it('one card is singular with no count; several say worst of N; pending reads NOT COMPLETED', async () => {
     const { VerdictNote } = await import('./DebateSourcesPanel');
     const one = renderWithTopic(<VerdictNote verdict="disputed" cards={1} />);
     expect(one.container.textContent).toBe('Fact-check on the statement citing it: DISPUTED');
@@ -157,6 +157,6 @@ describe('VerdictNote wording (Design p/14#640)', () => {
     expect(three.container.textContent).toBe('Fact-checks on statements citing it: DISPUTED (worst of 3)');
     three.unmount();
     const pending = renderWithTopic(<VerdictNote verdict="pending" cards={2} />);
-    expect(pending.container.textContent).toContain('CHECKING');
+    expect(pending.container.textContent).toContain('NOT COMPLETED');
   });
 });

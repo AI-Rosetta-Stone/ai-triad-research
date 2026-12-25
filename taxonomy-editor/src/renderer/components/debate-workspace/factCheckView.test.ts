@@ -13,7 +13,8 @@ describe('factCheckView (t/764)', () => {
     expect(pillTextOf('disputed')).toBe('DISPUTED');
     expect(pillTextOf('false')).toBe('FALSE');
     expect(pillTextOf('unverifiable')).toBe("CAN'T VERIFY");
-    expect(pillTextOf(undefined)).toBe('CHECKING…');
+    expect(pillTextOf(undefined)).toBe('UNKNOWN');
+    expect(pillTextOf('pending')).toBe('NOT COMPLETED'); // t/3411: a saved pending check failed
   });
 
   it('the stored finding wins over the fallback', () => {

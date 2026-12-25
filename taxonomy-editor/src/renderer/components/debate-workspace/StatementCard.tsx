@@ -59,7 +59,7 @@ import { SourceTitleButton, isSourceHref, withSourceCards } from './SourceTitleB
 import { linkTitlesInText } from './sourcesOfferedCited';
 import { StructuredBrief, ReadMoreLink, HeaderTurnSymbols, structuredBriefOf, structuredBriefText, collapsedClaimOf } from './StatementBrief';
 import { useTurnCollapsed } from './turnCollapse';
-import { findingOf, pointsOf, limitOf, collapsedFindingOf, storedCheckOf, isUnsearchedAutoCheck } from './factCheckView';
+import { findingOf, pointsOf, limitOf, collapsedFindingOf, storedCheckOf, isUnsearchedAutoCheck, hasWebSearchSection } from './factCheckView';
 import {
   FactCheckPill, FactCheckTargetLink, FactCheckChecked, FactCheckFinding, FactCheckPoints,
   FactCheckDiscrepancyPair, FactCheckSourcesRow, FactCheckDetailsToggle, type FactCheckTarget,
@@ -1175,7 +1175,7 @@ function FactCheckDetails({ id, entry, factCheck, citations, find, activeDebate 
   return (
     <div className="debate-fact-check-details" id={id}>
       <FactCheckReasoning reasoning={factCheck?.explanation || ''} findQuery={find.query} matchOffset={find.matchOffset} findCurrentIndex={find.currentIndex} />
-      <FactCheckWebSearch factCheck={factCheck} citations={citations} unsearchedAuto={isUnsearchedAutoCheck(entry.metadata)} />
+      {hasWebSearchSection(entry.metadata) && <FactCheckWebSearch factCheck={factCheck} citations={citations} unsearchedAuto={isUnsearchedAutoCheck(entry.metadata)} />}
       <TaxonomyRefsSection
         refs={entry.taxonomy_refs}
         policyRefs={entry.policy_refs}
