@@ -153,9 +153,10 @@ function Invoke-GraphQuery {
     if ($IncludeConflicts) {
         $ConflictDir = Get-ConflictsDir
         if (Test-Path $ConflictDir) {
-            foreach ($File in Get-ChildItem -Path $ConflictDir -Filter '*.json' -File) {
+            foreach ($Record in Get-AITriadConflictRecord -ConflictsDir $ConflictDir) {
+                if ($null -eq $Record.Data) { continue }
                 try {
-                    $Conflict = Get-Content -Raw -Path $File.FullName | ConvertFrom-Json
+                    $Conflict = $Record.Data
                     $ConflictData += [ordered]@{
                         claim_id             = $Conflict.claim_id
                         claim_label          = $Conflict.claim_label
@@ -165,7 +166,7 @@ function Invoke-GraphQuery {
                         instance_count       = @($Conflict.instances).Count
                     }
                 } catch {
-                    Write-Warn "Failed to load conflict $($File.Name): $_"
+                    Write-Warn "Failed to load conflict $($Record.Name): $_"
                 }
             }
             Write-OK "Loaded $($ConflictData.Count) conflicts"

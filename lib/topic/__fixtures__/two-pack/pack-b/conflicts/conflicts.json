@@ -1,0 +1,47 @@
+{
+  "_schema_version": "2.0",
+  "_doc": "All conflict entries. Per-entry schema unchanged from conflict.schema.json.",
+  "last_modified": "2026-01-01T00:00:00Z",
+  "conflict_count": 1,
+  "conflicts": [
+    {
+      "claim_id": "conflict-orchard-trade-001",
+      "claim_label": "Orchard Trade claim",
+      "description": "An invented disputed claim of orchard-trade.",
+      "status": "open",
+      "linked_taxonomy_nodes": [],
+      "instances": [],
+      "human_notes": [],
+      "qbaf": {
+        "computed_at": "2026-01-01T00:00:00Z",
+        "algorithm": "df-quad",
+        "graph": {
+          "nodes": [
+            {
+              "id": "n0",
+              "text": "A grower argument.",
+              "source_pov": "grower",
+              "base_strength": 0.5,
+              "computed_strength": 0.5
+            },
+            {
+              "id": "n1",
+              "text": "A broker argument.",
+              "source_pov": "broker",
+              "base_strength": 0.5,
+              "computed_strength": 0.5
+            },
+            {
+              "id": "n2",
+              "text": "A critic argument.",
+              "source_pov": "critic",
+              "base_strength": 0.5,
+              "computed_strength": 0.5
+            }
+          ],
+          "edges": []
+        }
+      }
+    }
+  ]
+}

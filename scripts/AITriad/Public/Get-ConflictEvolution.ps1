@@ -99,17 +99,13 @@ function Get-ConflictEvolution {
         return
     }
 
-    $ConflictFiles = Get-ChildItem -Path $ConflictDir -Filter '*.json' -File
     $Conflicts = [System.Collections.Generic.List[PSObject]]::new()
 
-    foreach ($File in $ConflictFiles) {
-        try {
-            $Conflict = Get-Content -Raw -Path $File.FullName | ConvertFrom-Json
-            if ($Id -and $Conflict.claim_id -ne $Id) { continue }
-            $Conflicts.Add($Conflict)
-        } catch {
-            Write-Warn "Failed to load $($File.Name): $_"
-        }
+    foreach ($Record in Get-AITriadConflictRecord -ConflictsDir $ConflictDir) {
+        $Conflict = $Record.Data
+        if ($null -eq $Conflict) { continue }
+        if ($Id -and $Conflict.claim_id -ne $Id) { continue }
+        $Conflicts.Add($Conflict)
     }
 
     if ($Conflicts.Count -eq 0) {

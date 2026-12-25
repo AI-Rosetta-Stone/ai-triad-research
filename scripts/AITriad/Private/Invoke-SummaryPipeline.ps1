@@ -269,8 +269,10 @@ $SnapshotText
     $SummaryObject = $AutoFire2.Summary
     $AiBackend = $AutoFire2.Backend
     $FireStats = $AutoFire2.FireStats
-    Add-TopicResultUsage -Total $UsageTotal -Result $AutoFire2
-    if ($AutoFire2 -is [System.Collections.IDictionary] -and $AutoFire2.Contains('total_api_calls')) { $TotalApiCalls += [int]$AutoFire2['total_api_calls'] }
+    if ($AutoFire2 -is [System.Collections.IDictionary] -and $AutoFire2['total_api_calls'] -gt 0) {
+        Add-TopicResultUsage -Total $UsageTotal -Result $AutoFire2
+        $TotalApiCalls += [int]$AutoFire2['total_api_calls']
+    }
 
     # ── Stage 5b: Confidence backfill for single-shot claims ───────────────
     # FIRE produces fire_confidence on factual_claims; single-shot gets

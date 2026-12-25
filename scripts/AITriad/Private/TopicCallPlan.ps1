@@ -125,7 +125,7 @@ function New-TopicDocumentCallPart {
     if ([string]::IsNullOrWhiteSpace($Text)) { return }
     $estimated = Get-TopicTokenEstimate -Text $Text
     $contextTokens = Get-TopicTokenEstimate -Text $ContextText
-    $chunks = if ($estimated -gt 12000) { [int][math]::Ceiling($estimated / 6000.0) } else { 1 }
+    $chunks = if ($FireMode -eq 'None' -and $estimated -gt 12000) { [int][math]::Ceiling($estimated / 6000.0) } else { 1 }
     if ($chunks -gt 1) {
         for ($i = 1; $i -le $chunks; $i++) {
             $documentTokens = if ($i -lt $chunks) { 6000 } else { $estimated - (6000 * ($chunks - 1)) }
@@ -153,8 +153,12 @@ function New-TopicDocumentCallPart {
         Part = "$DocId/fire-initial"; Model = $Model; InputTokens = $estimated + $contextTokens
         ExpectedOutputTokens = 2000; MaxOutputTokens = 32768
     }
-    # FIRE's guardrail is 25 calls in all: the initial extraction plus at most 24
-    # refinements. Each refinement really sends MaxTokens 2048 (Invoke-IterativeExtraction).
+    # FIRE's guardrail is 26 calls in all: the initial extraction, one parse retry,
+    # and at most 24 refinements. The retry repeats the initial call's 32,768-token limit.
+    @{
+        Part = "$DocId/fire-parse-retry"; Model = $Model; InputTokens = $estimated + $contextTokens
+        ExpectedOutputTokens = 2000; MaxOutputTokens = 32768
+    }
     for ($i = 1; $i -le 24; $i++) {
         @{
             Part = "$DocId/fire-refinement-$i"; Model = $Model; InputTokens = $estimated + $contextTokens
@@ -170,7 +174,7 @@ function New-TopicBatchSummaryPlan {
     .DESCRIPTION
         Uses the same snapshot reader and Length/4 estimate as Invoke-DocumentSummary. The high
         estimate is an upper bound: prompt/schema/taxonomy context is included, single and chunk
-        calls use their real output limits, and FIRE includes its 25-call guardrail. AutoFire's
+        calls use their real output limits, and FIRE includes its 26-call guardrail (initial parse retry included). AutoFire's
         possible initial single-shot is included too. Missing snapshots contribute no calls.
     #>
     [CmdletBinding()]
@@ -202,7 +206,7 @@ function New-TopicBatchSummaryPlan {
 function Get-TopicPlanHighForCallCount {
     [CmdletBinding()]
     [OutputType([double])]
-    param([Parameter(Mandatory)][pscustomobject]$Plan, [Parameter(Mandatory)][int]$CallCount)
+    param([Parameter(Mandatory)][pscustomobject]$Plan, [Parameter(Mandatory)][int]$CallCount, [ValidateRange(1, [int]::MaxValue)][int]$StartCall = 1)
     Set-StrictMode -Version Latest
     if ($CallCount -le 0) { return 0.0 }
     if (-not $Plan.PSObject.Properties['Parts']) {
@@ -212,7 +216,7 @@ function Get-TopicPlanHighForCallCount {
     $parts = @($Plan.Parts)
     if ($parts.Count -eq 0) { return 0.001 * $CallCount }
     $high = 0.0
-    for ($i = 0; $i -lt $CallCount; $i++) {
+    for ($i = $StartCall - 1; $i -lt ($StartCall + $CallCount - 1); $i++) {
         $part = $parts[[math]::Min($i, $parts.Count - 1)]
         $high += [double]$part.CostUsdHigh
     }
@@ -258,7 +262,16 @@ function Get-TopicCallCost {
     $output = [long]$usage.OutputTokens + $thoughts
     $cached = if ($usage.PSObject.Properties['CachedTokens']) { [long]$usage.CachedTokens } else { 0L }
     $cached = [math]::Min($cached + $cacheRead, $input)
-    return (($input - $cached) * $price.InputPer1M + $cached * $price.CachedInputPer1M + $output * $price.OutputPer1M) / 1000000.0
+    $cost = (($input - $cached) * $price.InputPer1M + $cached * $price.CachedInputPer1M + $output * $price.OutputPer1M) / 1000000.0
+    $incomplete = Get-TopicUsageField -InputObject $usage -Name 'IncompleteCalls'
+    if ($null -ne $incomplete -and [int]$incomplete -gt 0) {
+        $totalCalls = Get-TopicUsageField -InputObject $usage -Name 'Calls'
+        if ($null -eq $totalCalls) { $totalCalls = [int]$incomplete }
+        $fallback = if ($null -ne $Plan) { Get-TopicPlanHighForCallCount -Plan $Plan -CallCount ([int]$incomplete) -StartCall ($totalCalls - [int]$incomplete + 1) } else { 0.001 * [int]$incomplete }
+        Write-Warning "Topic budget: $incomplete model call(s) had missing or incomplete provider usage; charging $fallback USD of plan high estimate in addition to the reported usage."
+        $cost += $fallback
+    }
+    return $cost
 }
 
 function Get-TopicCallCount {
@@ -332,8 +345,11 @@ function Invoke-TopicBudgetedCall {
     }
     catch {
         $status = 'Failed'
-        $cost = Get-TopicCallCost -Model ([string]$Part.Model) -Result $null -InputTokens $inputTokens -Plan $Plan -PriceTable $PriceTable
-        Add-RSTopicStageCost -Path $DataRoot -Stage $Stage -Calls 1 -CostUsd $cost
+        $exceptionUsage = $_.Exception.Data['Usage']
+        $callCount = if ($_.Exception.Data['total_api_calls']) { [int]$_.Exception.Data['total_api_calls'] } else { 1 }
+        $result = if ($null -ne $exceptionUsage) { [pscustomobject]@{ Usage = $exceptionUsage } } else { $null }
+        $cost = Get-TopicCallCost -Model ([string]$Part.Model) -Result $result -InputTokens $inputTokens -Plan $Plan -PriceTable $PriceTable
+        Add-RSTopicStageCost -Path $DataRoot -Stage $Stage -Calls $callCount -CostUsd $cost
         if ($ProgressJson) { Write-RSTopicProgress -Event 'callDone' -Data @{ n = $CallNumber; costUsd = $cost } }
         throw
     }

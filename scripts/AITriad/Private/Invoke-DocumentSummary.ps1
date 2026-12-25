@@ -144,7 +144,10 @@ function Invoke-DocumentSummary {
 
     if (-not $PipelineResult.Success) {
         Write-Host "  └─ ✗ FAILED: $ThisDocId — $($PipelineResult.Error)" -ForegroundColor Red
-        return @{ Success = $false; DocId = $ThisDocId; Error = $PipelineResult.Error }
+        return @{
+            Success = $false; DocId = $ThisDocId; Error = $PipelineResult.Error
+            Usage = $PipelineResult['Usage']; total_api_calls = $PipelineResult['total_api_calls']
+        }
     }
 
     $Elapsed = [TimeSpan]::FromSeconds($PipelineResult.ElapsedSeconds)

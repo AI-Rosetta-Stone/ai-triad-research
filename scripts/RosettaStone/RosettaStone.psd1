@@ -18,10 +18,12 @@
         'Complete-RSTopicSeedReview'
         'Expand-RSTopicPrompt'
         'Get-RSCampDocumentPath'
+        'Get-RSTopicCoverage'
         'Get-RSTopicFlow'
         'Get-RSTopicFolder'
         'Get-RSTopicPack'
         'Get-RSTopicSeedState'
+        'Get-RSTopicStatus'
         'Invoke-RSProposalApply'
         'Invoke-RSTopicGit'
         'Lock-RSTopicStage'
@@ -54,5 +56,5 @@
     )
     CmdletsToExport   = @()
     VariablesToExport = @()
-    AliasesToExport   = @()
+    AliasesToExport   = @('Get-TopicCoverage', 'Get-TopicStatus')
 }

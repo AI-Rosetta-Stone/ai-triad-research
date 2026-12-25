@@ -22,10 +22,8 @@ function Get-TaxonomyBaselineConflicts {
     Set-StrictMode -Version Latest
 
     $Conflicts = [System.Collections.Generic.List[object]]::new()
-    if (Test-Path $ConflictsDir) {
-        foreach ($F in (Get-ChildItem $ConflictsDir -Filter '*.json' -ErrorAction SilentlyContinue)) {
-            try { $Conflicts.Add((Get-Content -Raw $F.FullName | ConvertFrom-Json)) } catch { }
-        }
+    foreach ($Record in Get-AITriadConflictRecord -ConflictsDir $ConflictsDir) {
+        if ($null -ne $Record.Data) { $Conflicts.Add($Record.Data) }
     }
     return @($Conflicts)
 }

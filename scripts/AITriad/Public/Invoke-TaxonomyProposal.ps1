@@ -149,7 +149,10 @@ function Invoke-TaxonomyProposal {
                 Part = 'taxonomy-proposal'; Model = $Model; InputTokens = $EstTokens
                 ExpectedOutputTokens = 2000; MaxOutputTokens = 8000
             }
-        } else { $null }
+        } else {
+            Write-Warning "Topic budget: model '$Model' has no price and no setup flow; skipping the USD estimate because no budget cap applies."
+            $null
+        }
         Write-Info "Not called (WhatIf/Confirm): no model call made, no proposal file written; it would write to $OutputFile"
         return $plan
     }

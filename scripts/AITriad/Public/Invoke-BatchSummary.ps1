@@ -249,6 +249,11 @@ function Invoke-BatchSummary {
     Invoke-BatchDocumentSet -Doc $DocsToProcess -SharedParams $SharedParams -DebateContext $DebateContext -Results $Results `
         -MaxConcurrent $MaxConcurrent -IterativeExtraction:$IterativeExtraction -AutoFire:$AutoFire
 
+    # -- STEP 6b — A topic with one conflicts.json logs each summary's claims here (t/3185); the AI topic does not from a batch.
+    if (-not $SkipConflictDetection -and (Test-AITriadOneConflictFile)) {
+        Invoke-BatchConflictDetection -Result $Results -SummariesDir $SummariesDir -ConflictsDir $ConflictsDir
+    }
+
     # -- STEP 7 — (removed, D-206 / t/2535) The per-document QBAF conflict analysis wrote qbaf-conflicts/ files with no document id and no cross-document edges, read by nothing
     #    but an optional line of Get-TaxonomyHealth. Invoke-QbafConflictAnalysis stays as a manual, corpus-wide command; -SkipConflictDetection is kept so callers do not break.
 

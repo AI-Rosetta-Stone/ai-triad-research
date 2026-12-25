@@ -109,11 +109,9 @@ function Get-IngestionPriority {
     # --- One-sided conflicts (score 8) ---
     $ConflictDir = Get-ConflictsDir
     if (Test-Path $ConflictDir) {
-        foreach ($File in Get-ChildItem -Path $ConflictDir -Filter '*.json' -File) {
-            try {
-                $Conflict = Get-Content -Raw -Path $File.FullName | ConvertFrom-Json
-            }
-            catch { continue }
+        foreach ($Record in Get-AITriadConflictRecord -ConflictsDir $ConflictDir) {
+            $Conflict = $Record.Data
+            if ($null -eq $Conflict) { continue }
 
             if (-not $Conflict.PSObject.Properties['instances']) { continue }
             $Instances = @($Conflict.instances)

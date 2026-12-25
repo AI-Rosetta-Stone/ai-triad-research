@@ -259,9 +259,10 @@ SET $SetParts
     $ConflictFailCount = 0
 
     if (Test-Path $ConflictDir) {
-        foreach ($File in Get-ChildItem -Path $ConflictDir -Filter '*.json' -File) {
+        foreach ($Record in Get-AITriadConflictRecord -ConflictsDir $ConflictDir) {
+            if ($null -eq $Record.Data) { $ConflictFailCount++; continue }
             try {
-                $Conflict = Get-Content -Raw -Path $File.FullName | ConvertFrom-Json
+                $Conflict = $Record.Data
 
                 $ConflictProps = @{
                     claim_id       = $Conflict.claim_id
@@ -293,7 +294,7 @@ MERGE (c)-[:LINKED_TO]->(n)
                 $ConflictCount++
             } catch {
                 $ConflictFailCount++
-                Write-Warn "Conflict $($File.Name): $_"
+                Write-Warn "Conflict $($Record.Name): $_"
             }
         }
     }

@@ -17,7 +17,7 @@
   ],
   "warnings": [],
   "verbose": [],
-  "error": "Pipeline failed for doc-1: CHESS pre-classification timed out",
+  "error": "\n  Goal:     Summarize document 'doc-1'\n  Error:    Pipeline failed for doc-1: CHESS pre-classification timed out\n  Location: Invoke-POVSummary\n  Resolve:\n   1. Check the model response and any saved debug-raw file\n   2. Rerun with -Force after fixing the cause",
   "output": [],
   "calls": [
     {

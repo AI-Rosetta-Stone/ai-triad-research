@@ -6,7 +6,7 @@ function New-TopicUsageTotal {
     [OutputType([hashtable])]
     param()
     Set-StrictMode -Version Latest
-    return @{ InputTokens = 0L; OutputTokens = 0L; ThoughtsTokens = 0L; CachedTokens = 0L; Calls = 0L; Reported = $false }
+    return @{ InputTokens = 0L; OutputTokens = 0L; ThoughtsTokens = 0L; CachedTokens = 0L; Calls = 0L; IncompleteCalls = 0L; Reported = $false }
 }
 
 function Get-TopicUsageField {
@@ -34,15 +34,29 @@ function Add-TopicUsage {
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$Total, $Usage)
     Set-StrictMode -Version Latest
-    $Total.Calls++ | Out-Null
-    if ($null -eq $Usage) { return }
+    # A block that is itself a total (FIRE re-wraps its own) carries how many calls it stands for and how many of those went unreported.
+    $calls = Get-TopicUsageField -InputObject $Usage -Name 'Calls'
+    $unreported = Get-TopicUsageField -InputObject $Usage -Name 'IncompleteCalls'
+    if ($null -ne $calls) {
+        $Total.Calls += [long]$calls
+        $Total.IncompleteCalls += [long]$unreported
+        if ([long]$unreported -ge [long]$calls) { return }
+    }
+    else { $Total.Calls++ | Out-Null }
+    if ($null -eq $Usage) {
+        $Total.IncompleteCalls++
+        return
+    }
     $cacheRead = Get-TopicUsageField -InputObject $Usage -Name 'CacheReadTokens'
     $cacheWrite = Get-TopicUsageField -InputObject $Usage -Name 'CacheCreationTokens'
     $cached = Get-TopicUsageField -InputObject $Usage -Name 'CachedTokens'
     $thoughts = Get-TopicUsageField -InputObject $Usage -Name 'ThoughtsTokens'
     $input = Get-TopicUsageField -InputObject $Usage -Name 'InputTokens'
     $output = Get-TopicUsageField -InputObject $Usage -Name 'OutputTokens'
-    if ($null -eq $input -or $null -eq $output) { return }
+    if ($null -eq $input -or $null -eq $output) {
+        $Total.IncompleteCalls++
+        return
+    }
     $Total.Reported = $true
     $Total.InputTokens += [long]$input + [long]$cacheRead + [long]$cacheWrite
     $Total.OutputTokens += [long]$output
@@ -54,12 +68,15 @@ function ConvertTo-TopicUsageObject {
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$Total)
     Set-StrictMode -Version Latest
-    if (-not $Total.Reported) { return $null }
+    # With one unreported call, $null says it all. With more, the object keeps the count: a $null would read back as one call.
+    if (-not $Total.Reported -and $Total.Calls -le 1) { return $null }
     return [pscustomobject]@{
+        Calls = $Total.Calls
         InputTokens = $Total.InputTokens
         OutputTokens = $Total.OutputTokens
         ThoughtsTokens = $Total.ThoughtsTokens
         CachedTokens = $Total.CachedTokens
+        IncompleteCalls = $Total.IncompleteCalls
     }
 }
 

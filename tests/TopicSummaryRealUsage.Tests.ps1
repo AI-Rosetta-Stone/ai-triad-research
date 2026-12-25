@@ -149,6 +149,71 @@ Describe 'Topic summary usage accounting (t/3278)' -Tag 'ingestion','cost' {
         $script:AiMaxTokens | Should -Be @(32768, 2048)
     }
 
+    It 'charges an unreported FIRE refinement at the plan estimate, on top of the reported call' {
+        $unreported = New-AiResponse -Text '{"confidence":0.95}'
+        $unreported.Usage = $null
+        $script:AiResponses = @((New-AiResponse -Text (New-SummaryText -FireClaim) -InputTokens 1000 -OutputTokens 100 -Thoughts 10 -Cached 100), $unreported)
+        Invoke-BatchSummary -ForceAll -IterativeExtraction -Model 'gemini-3.6-flash' 6>$null 3>$null
+        $stage = Get-StageSix
+        $stage['calls'] | Should -Be 2
+        [double]$stage['costUsd'] | Should -BeGreaterThan (Get-ExpectedCost @($script:AiResponses[0]))
+    }
+
+    It 'keeps the call and unreported counts when a total is added to a total' {
+        $total = & (Get-Module AITriad) {
+            $inner = New-TopicUsageTotal
+            Add-TopicUsage -Total $inner -Usage $null
+            Add-TopicUsage -Total $inner -Usage $null
+            $outer = New-TopicUsageTotal
+            Add-TopicResultUsage -Total $outer -Result @{ Usage = (ConvertTo-TopicUsageObject -Total $inner) }
+            $outer
+        }
+        $total.Calls | Should -Be 2
+        $total.IncompleteCalls | Should -Be 2
+    }
+
+    It 'charges every FIRE parse-retry when both replies fail' {
+        $script:AiResponses = @(
+            (New-AiResponse -Text 'not json' -InputTokens 1000 -OutputTokens 100 -Thoughts 10 -Cached 100),
+            (New-AiResponse -Text 'still not json' -InputTokens 2000 -OutputTokens 200 -Thoughts 20 -Cached 200)
+        )
+        { Invoke-BatchSummary -ForceAll -IterativeExtraction -Model 'gemini-3.6-flash' 6>$null } |
+            Should -Throw '1 document(s) failed during batch summarization.'
+        $stage = Get-StageSix
+        $stage['calls'] | Should -Be 2
+        [double]$stage['costUsd'] | Should -Be (Get-ExpectedCost $script:AiResponses)
+        $script:AiCallIndex | Should -Be 2
+    }
+
+    It 'adds the plan high estimate for calls with incomplete usage' {
+        $parts = @(
+            @{ Part = 'one'; Model = 'gemini-3.6-flash'; InputTokens = 100; ExpectedOutputTokens = 10; MaxOutputTokens = 100 },
+            @{ Part = 'two'; Model = 'gemini-3.6-flash'; InputTokens = 200; ExpectedOutputTokens = 20; MaxOutputTokens = 200 }
+        )
+        $plan = & (Get-Module AITriad) { param($P) New-TopicCallPlan -Part $P } $parts
+        $usage = [pscustomobject]@{ InputTokens = 1000; OutputTokens = 100; ThoughtsTokens = 10; CachedTokens = 100; IncompleteCalls = 1; Calls = 2 }
+        $result = [pscustomobject]@{ Usage = $usage }
+        $expected = (Get-ExpectedCost @([pscustomobject]@{ Usage = $usage })) + [double]$plan.Parts[1].CostUsdHigh
+        $cost = & (Get-Module AITriad) { param($R, $P) Get-TopicCallCost -Model 'gemini-3.6-flash' -Result $R -Plan $P } $result $plan
+        $cost | Should -Be $expected
+    }
+
+    It 'charges real usage for a small document whose response is invalid JSON' {
+        $script:AiResponses = @((New-AiResponse -Text 'not json' -InputTokens 1000 -OutputTokens 100 -Thoughts 10 -Cached 100))
+        { Invoke-BatchSummary -ForceAll -Model 'gemini-3.6-flash' 6>$null } |
+            Should -Throw '1 document(s) failed during batch summarization.'
+        $stage = Get-StageSix
+        $stage['calls'] | Should -Be 1
+        [double]$stage['costUsd'] | Should -Be (Get-ExpectedCost $script:AiResponses)
+    }
+
+    It 'reads statistics when model_info is null' {
+        $path = Join-Path $script:Root 'summaries' 'null-info.json'
+        @{ doc_id = 'null-info'; model_info = $null; pov_summaries = @{}; factual_claims = @(); unmapped_concepts = @() } |
+            ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $path
+        { & (Get-Module AITriad) { param($P) Get-BatchSummaryFileStat -SummaryPath $P } $path } | Should -Not -Throw
+    }
+
     It 'stops the second document after charging the first document real usage' {
         Add-TestDocument -Id 'd2'
         $script:AiResponses = @((New-AiResponse -Text (New-SummaryText) -InputTokens 1000 -OutputTokens 100 -Thoughts 10 -Cached 100))

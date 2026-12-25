@@ -325,7 +325,10 @@ function Import-AITriadDocument {
         # -- WhatIf: return the full call plan before enrichment or any source write (t/3175) ----------
         if ($ImportWhatIf) {
             $state = Get-TopicBudgetState
-            if (-not $state.Exists -and -not (Test-TopicModelPriced -Model $Model)) { return }
+            if (-not $state.Exists -and -not (Test-TopicModelPriced -Model $Model)) {
+                Write-Warning "Topic budget: model '$Model' has no price and no setup flow; skipping the USD estimate because no budget cap applies."
+                return
+            }
             $parts = [System.Collections.Generic.List[object]]::new()
             if (-not $SkipAiMeta) {
                 $parts.Add(@{

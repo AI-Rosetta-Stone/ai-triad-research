@@ -219,8 +219,10 @@ Describe 'the summary commands follow the active topic (t/2798 slice 2)' -Tag 's
     }
 
     It 'pack-a gives the same answer for its own camps: <Name>' -ForEach $script:Commands {
-        $got = script:Get-Transcript $Name $script:PackCamps -Pack
-        $got | Should -Be @([System.IO.File]::ReadAllLines((Join-Path $script:GoldenDir "$Name.txt")))
+        # One intended difference (t/3185): a new topic keeps one conflicts.json, and logs conflicts from a batch too. TopicConflicts.Tests.ps1 covers that.
+        $Conflict = 'Created new conflict|Appended to .*conflict|is missing potential_conflict_id'
+        $got = @(script:Get-Transcript $Name $script:PackCamps -Pack | Where-Object { $_ -notmatch $Conflict })
+        $got | Should -Be @([System.IO.File]::ReadAllLines((Join-Path $script:GoldenDir "$Name.txt")) | Where-Object { $_ -notmatch $Conflict })
     }
 
     Context 'helpers the commands reach only on some documents: <Topic>' -ForEach @(@{ Topic = 'the AI topic'; Pack = $false }, @{ Topic = 'pack-a'; Pack = $true }) {
