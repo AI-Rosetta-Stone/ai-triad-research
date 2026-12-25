@@ -168,7 +168,7 @@ test('enqueuePR: a feature PR whose extra tickets or owners are only examples is
       return read(args);
     };
     const err = await enqueuePR('o/r', 42, { sleepMs: 0, gh, currency: CURRENT, now: () => NOW }).then(() => null, (e) => e);
-    assert.deepEqual(calls.filter((c) => /^pr (merge|comment|edit)|mutation|-X (POST|PATCH|DELETE|PUT)/.test(c)), [], 'nothing written');
+    assert.deepEqual(calls.filter((c) => /(?:^pr (?:merge|comment|edit))|(?:mutation)|(?:-X (?:POST|PATCH|DELETE|PUT))/.test(c)), [], 'nothing written');
     return String(err?.reason ?? err?.message);
   };
   for (const hidden of [twoOwners, threeTickets]) {
