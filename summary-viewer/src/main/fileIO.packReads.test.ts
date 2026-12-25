@@ -82,7 +82,9 @@ describe('t/3218: the seam read paths', () => {
   it('findRawPdfPath finds the pdf and ignores the other files', () => {
     const found = io.findRawPdfPath('doc-1');
     expect(found).not.toBeNull();
-    expect(found).toMatch(/doc-1[/\\]raw[/\\]DOC\.PDF$/);
+    // The sources root sits outside the data root here, so the real path is SOURCES_DIR/<id>/raw/<pdf> —
+    // pinned exactly, not just by suffix (Quality, #8666).
+    expect(found).toBe(path.join(sourcesRoot, 'doc-1', 'raw', 'DOC.PDF'));
   });
 
   it('findRawPdfPath returns null when the source has no pdf', () => {
