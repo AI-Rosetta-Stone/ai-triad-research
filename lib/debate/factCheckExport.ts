@@ -56,10 +56,16 @@ export interface FactCheckExportView {
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
 const optional = (v: unknown): string | undefined => str(v) || undefined;
 
-/** Citation titles, deduplicated, from either entry shape. Never ids or URLs. */
-function citationTitles(fc: Meta, meta: Meta): string[] {
+/** The saved web citations, from either entry shape. */
+function savedCitations(meta: Meta): Meta[] {
+  const fc = (meta.fact_check ?? {}) as Meta;
   const list = Array.isArray(fc.web_search_citations) ? fc.web_search_citations : meta.web_search_citations;
-  return Array.isArray(list) ? [...new Set((list as Meta[]).map(c => str(c?.title)).filter(Boolean))] : [];
+  return Array.isArray(list) ? (list as Meta[]) : [];
+}
+
+/** Citation titles, deduplicated. Never ids or URLs. */
+function citationTitles(meta: Meta): string[] {
+  return [...new Set(savedCitations(meta).map(c => str(c?.title)).filter(Boolean))];
 }
 
 function verdictOf(fc: Meta, meta: Meta, content: string): { verdict: string; label: string } {
@@ -84,29 +90,42 @@ export function factCheckExportView(entry: FactCheckEntryLike): FactCheckExportV
     points: strings(fc.finding_points),
     limit: optional(fc.limit),
     explanation: optional(fc.explanation),
-    sources: citationTitles(fc, meta),
+    sources: citationTitles(meta),
   };
 }
 
 /** t/3414: the words Design approved for an automatic check with no recorded search (t/3411#2). */
 export const NO_SEARCH_NOTE = "No web search was recorded for this automatic check. The result is the model's own answer.";
 
-/** An automatic check that reached a verdict with no web search recorded (t/3397). `evidence_qbaf` checks have their own source. */
-export function ranWithoutSearch(entry: FactCheckEntryLike): boolean {
+/** t/3414: the words for any other check with no saved web source (t/3411#9, #10). */
+export const NO_SOURCES_NOTE = 'No web sources were recorded for this check.';
+
+/**
+ * What an export says about a check with no web search behind it, and the short tag for a summary line; else null. An automatic check
+ * records whether it searched. Any other is judged by its saved sources, never by `web_search_used`, which the app sets whenever the
+ * search call returned any text (t/3397). `evidence_qbaf` checks have their own source.
+ */
+export function searchNote(entry: FactCheckEntryLike): { note: string; tag: string } | null {
   const meta = (entry.metadata ?? {}) as Meta;
-  return meta.source === 'auto' && meta.web_search_used !== true && str(meta.verdict) !== 'pending';
+  if (meta.source === 'auto') {
+    return meta.web_search_used === true || str(meta.verdict) === 'pending' ? null : { note: NO_SEARCH_NOTE, tag: 'no web search' };
+  }
+  if (meta.source === 'evidence_qbaf' || savedCitations(meta).length) return null;
+  return { note: NO_SOURCES_NOTE, tag: 'no web sources' };
 }
 
 /**
  * The export lines for a fact-check entry (Design, t/771):
  * `Fact check: <label>`, `Checked: "<claim>"`, then the finding with its points and `Limit:`,
  * or the explanation when there is no finding, then `Sources:`. Entries whose content already
- * states the verdict are returned as stored, so the verdict is never printed twice. An automatic
- * check with no recorded search says so after its content (t/3414).
+ * states the verdict are returned as stored, so the verdict is never printed twice. A check with no
+ * recorded web search or source says so at the end (t/3414).
  */
 export function factCheckExportLines(entry: FactCheckEntryLike, style: 'markdown' | 'text'): string[] {
   const v = factCheckExportView(entry);
-  if (v.contentCarriesVerdict) return ranWithoutSearch(entry) ? [entry.content, '', NO_SEARCH_NOTE] : [entry.content];
+  const unsearched = searchNote(entry);
+  const tail = unsearched ? ['', unsearched.note] : [];
+  if (v.contentCarriesVerdict) return [entry.content, ...tail];
   const md = style === 'markdown';
   const lines = [md ? `**Fact check: ${v.label}**` : `Fact check: ${v.label}`];
   if (v.checked) lines.push(`Checked: "${v.checked}"`);
@@ -123,7 +142,7 @@ export function factCheckExportLines(entry: FactCheckEntryLike, style: 'markdown
     lines.push('');
     lines.push(`Sources: ${v.sources.join('; ')}`);
   }
-  return lines;
+  return [...lines, ...tail];
 }
 
 /** One line for a summary list: the label once, then the finding, the explanation or the content without a title line. */
