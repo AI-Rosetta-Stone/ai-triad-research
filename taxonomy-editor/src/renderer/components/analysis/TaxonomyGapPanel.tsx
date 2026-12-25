@@ -464,9 +464,7 @@ function CrossCuttingProposalsSection({ proposals }: { proposals: CrossCuttingPr
           {expandedIndex === i && (
             <div className="tgap-interp-list">
               {topic.campKeys.map(pov => {
-                // lib/debate types interpretations with the built-in AI camp keys; index by the
-                // topic's own camp keys (t/3352). Cast at the access, not the shared type.
-                const interp = (proposal.interpretations as Record<string, { belief: string; desire: string; intention: string; summary: string }>)[pov];
+                const interp = proposal.interpretations[pov];
                 if (!interp) return null;
                 const camp = topic.campByKey(pov);
                 const color = camp ? campColorVar(topic, camp.key) : '#888';
