@@ -64,6 +64,7 @@
   .topic-stepper { border-right: 0; border-bottom: 1px solid var(--border-color); max-height: 60vh; }
   .topic-stepper-head { display: flex; align-items: center; gap: 12px; }
   .topic-stepper-head progress { flex: 1; }
+  .topic-stepper .topic-stepper-head button { width: auto; flex-shrink: 0; }
   .topic-stepper ol, .topic-stepper > .topic-spent, .topic-stepper > progress { display: none; }
   .topic-stepper--all ol, .topic-stepper--all > .topic-spent, .topic-stepper--all > progress { display: block; }
   .topic-setup-next span { display: none; } /* narrow: the two buttons only (spec 3.1) */
