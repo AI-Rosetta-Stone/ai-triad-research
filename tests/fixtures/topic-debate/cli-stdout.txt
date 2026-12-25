@@ -1,0 +1,45 @@
+[onnxEmbedding] Using dml EP (available: cpu, dml, webgpu)
+[orchestration] *** executeTurnWithRetry ENTERED for skeptic round 1 ***
+[pipeline] Plan validation errors (attempt 0), retrying: strategic_goal is missing or too short (≥30 chars). Provide a clear one-liner that guides the entire turn.; planned_moves is empty — plan at least one dialectical move.; argument_sketch is missing or too short (≥50 chars). Outline your core argumentative strategy.
+[pipeline] Plan validation errors (attempt 1), retrying: strategic_goal is missing or too short (≥30 chars). Provide a clear one-liner that guides the entire turn.; planned_moves is empty — plan at least one dialectical move.; argument_sketch is missing or too short (≥50 chars). Outline your core argumentative strategy.
+[pipeline] Plan validation errors (attempt 2), retrying: strategic_goal is missing or too short (≥30 chars). Provide a clear one-liner that guides the entire turn.; planned_moves is empty — plan at least one dialectical move.; argument_sketch is missing or too short (≥50 chars). Outline your core argumentative strategy.
+[pipeline] Draft validation feedback (attempt 0), retrying: my_claims is empty — add at least one claim with a concrete number, percentage, named institution or person, or timeline. Use the source evidence facts if provided.
+[onnxEmbedding] Model loaded in 49883ms (384d, fp32, EP=dml)
+[ai-adapter] ONNX embedding ready — subprocess cold-starts eliminated
+[pipeline] Draft validation feedback (attempt 1), retrying: my_claims is empty — add at least one claim with a concrete number, percentage, named institution or person, or timeline. Use the source evidence facts if provided.
+[pipeline] Draft validation feedback (attempt 2), retrying: my_claims is empty — add at least one claim with a concrete number, percentage, named institution or person, or timeline. Use the source evidence facts if provided.
+{
+  "success": true,
+  "debateId": "37007500-3599-4acd-84f5-b43401384a7e",
+  "name": "Voice check",
+  "slug": "persona-test-20261225-172547",
+  "topic": "Should the coast build tidal power?",
+  "files": {
+    "debate": "C:\\topic\\debates\\persona-test-20261225-172547-debate.json",
+    "transcript": "C:\\topic\\debates\\persona-test-20261225-172547-debate.json",
+    "diagnostics": "C:\\topic\\debates\\persona-test-20261225-172547-diagnostics.json",
+    "harvest": "C:\\topic\\debates\\persona-test-20261225-172547-harvest.json",
+    "markdown": "C:\\topic\\debates\\persona-test-20261225-172547-debate.md"
+  },
+  "stats": {
+    "rounds": 1,
+    "entries": 11,
+    "apiCalls": 39,
+    "usage": [
+      {
+        "model": "gemini-3.5-flash-lite",
+        "apiModelId": "gemini-3.5-flash-lite",
+        "backend": "gemini",
+        "calls": 42,
+        "callsWithoutUsage": 0,
+        "failedCalls": 0,
+        "inputTokens": 42000,
+        "outputTokens": 21000,
+        "cachedTokens": 0
+      }
+    ],
+    "totalTimeMs": 125604,
+    "claimsAccepted": 0,
+    "claimsRejected": 0
+  }
+}

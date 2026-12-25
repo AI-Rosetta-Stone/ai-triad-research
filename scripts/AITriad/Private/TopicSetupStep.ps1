@@ -153,7 +153,7 @@ function Invoke-TopicDebateCli {
         $Reply = $null
         if (-not $PlanOnly -and -not [string]::IsNullOrWhiteSpace($Out.Result)) {
             $Reply = ConvertFrom-TopicCliOutput -Text $Out.Result
-            if ($null -eq $Reply) { Write-Warning 'TopicSetupStep: the debate printed no readable result, so its real usage is unknown.' }
+            if ($null -eq $Reply) { Write-Warning 'TopicSetupStep: the debate printed no readable result, so its real usage is unknown and the plan ceiling is charged.' }
         }
         if ($Process.ExitCode -eq 0 -and $PlanOnly) { return @(($Out.Result.Trim() | ConvertFrom-Json).calls) }
         if ($Process.ExitCode -eq 0 -and (Test-Path -LiteralPath $Debate -PathType Leaf)) {

@@ -41,6 +41,15 @@ Describe 'the test debate result is read from the program output (t/3392)' {
         $Reply.stats.usage[0].calls | Should -Be 3
     }
 
+    It 'reads the usage from a capture of the real command-line output' {
+        # Captured from lib/debate/cli.ts in a rehearsal run (model replies recorded); local paths replaced.
+        $Real = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures' 'topic-debate' 'cli-stdout.txt')
+        $Real[0] | Should -Match '^\[onnxEmbedding\]'   # the line that broke the old whole-output parse
+        $Reply = script:Invoke-WithOutput -Lines $Real
+        $Reply.stats.usage[0].calls | Should -Be 42
+        $Reply.stats.usage[0].inputTokens | Should -Be 42000
+    }
+
     It 'reads a one-line result' {
         $Reply = script:Invoke-WithOutput -Lines @('progress', '{"success":true,"stats":{"usage":[{"calls":2}]}}')
         $Reply.stats.usage[0].calls | Should -Be 2
