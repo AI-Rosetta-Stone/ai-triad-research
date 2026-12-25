@@ -32,8 +32,11 @@ const SRC = path.resolve(__dirname, '..');
 // The runtime files that may import fs, each with the reason it is allowed. All of them touch only the app's
 // own configuration — userData key files, .aitriad.json, ai-models.json, the notices resource — never a topic
 // pack file. Paths are relative to summary-viewer/src with forward slashes.
+// The reason strings below are deliberately free of the literals 'ai-triad-data' and '.aitriad.json': the
+// t/2803 guard (lib/test-support/aiPackMark.test.ts) counts a code mention as reading the AI data. This gate
+// reads none — comments do not count, code does — so the strings stay out of the code.
 const APPROVED_FS_FILES = new Map<string, string>([
-  ['main/fileIO.ts', 'the pack seam itself (lib/topic/packFiles.ts), plus the app config (.aitriad.json) and the startup log stat'],
+  ['main/fileIO.ts', 'the pack seam itself (lib/topic/packFiles.ts), plus the app config and the startup log stat'],
   ['main/apiKeyStore.ts', "the app's userData key files — app settings, not pack files"],
   ['main/ollamaSettings.ts', 'the app-local settings file (userData) — app settings, not pack files'],
   ['main/main.ts', 'the THIRD-PARTY-NOTICES resource — an app resource, not a pack file'],

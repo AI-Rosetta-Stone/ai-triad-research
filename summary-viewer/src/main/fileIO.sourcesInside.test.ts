@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { guardedFs } from '../../../lib/electron-shared/__tests__/tempRootGuard';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({
@@ -20,28 +21,28 @@ vi.mock('electron', () => ({
 }));
 
 const PDF = Buffer.from([0x25, 0x50, 0x44, 0x46]);
-const roots: string[] = [];
 let savedDataRoot: string | undefined;
 let savedSourcesRoot: string | undefined;
 
 // A fixture whose sources root sits <depth> levels inside the data root, with one source that has a pdf.
-const makeFixture = (depth: number): { dataRoot: string; sourcesRoot: string } => {
+// Writes go through guardedFs(root) (the t/2240 guard), so a resolver bug cannot send a fixture write to real data.
+const makeFixture = (depth: number): { dataRoot: string; sourcesRoot: string; root: string; tfs: ReturnType<typeof guardedFs> } => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-sources-inside-'));
-  roots.push(root);
+  const tfs = guardedFs(root);
   const dataRoot = path.join(root, 'data');
   const sourcesRoot = path.join(dataRoot, ...Array.from({ length: depth }, (_, i) => (i === 0 ? 'sources' : `level${i}`)));
-  fs.mkdirSync(path.join(sourcesRoot, 'doc-1', 'raw'), { recursive: true });
-  fs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'snapshot.md'), '# Snapshot of doc-1');
-  fs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'raw', 'DOC.PDF'), PDF);
-  fs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'raw', 'notes.txt'), 'not a pdf');
+  tfs.mkdirSync(path.join(sourcesRoot, 'doc-1', 'raw'), { recursive: true });
+  tfs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'snapshot.md'), '# Snapshot of doc-1');
+  tfs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'raw', 'DOC.PDF'), PDF);
+  tfs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'raw', 'notes.txt'), 'not a pdf');
   process.env.AI_TRIAD_DATA_ROOT = dataRoot;
   process.env.AI_TRIAD_SOURCES_ROOT = sourcesRoot;
-  return { dataRoot, sourcesRoot };
+  return { dataRoot, sourcesRoot, root, tfs };
 };
 
 describe('t/3218: the sources root one level inside the data root (Quality, #8666)', () => {
   let io: typeof import('./fileIO.js');
-  let fixture: { dataRoot: string; sourcesRoot: string };
+  let fixture: { dataRoot: string; sourcesRoot: string; root: string; tfs: ReturnType<typeof guardedFs> };
 
   beforeAll(async () => {
     savedDataRoot = process.env.AI_TRIAD_DATA_ROOT;
@@ -52,6 +53,7 @@ describe('t/3218: the sources root one level inside the data root (Quality, #866
   });
 
   afterAll(() => {
+    fixture.tfs.rmSync(fixture.root, { recursive: true, force: true });
     const restore = (name: string, value: string | undefined): void => {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
@@ -80,7 +82,7 @@ describe('t/3218: the sources root one level inside the data root (Quality, #866
 
 describe('t/3218: the sources root two levels below the data root (Quality, #8666)', () => {
   let io: typeof import('./fileIO.js');
-  let fixture: { dataRoot: string; sourcesRoot: string };
+  let fixture: { dataRoot: string; sourcesRoot: string; root: string; tfs: ReturnType<typeof guardedFs> };
 
   beforeAll(async () => {
     // A fresh module instance resolves the deeper sources root; the seam must accept the addressing.
@@ -91,6 +93,7 @@ describe('t/3218: the sources root two levels below the data root (Quality, #866
   });
 
   afterAll(() => {
+    fixture.tfs.rmSync(fixture.root, { recursive: true, force: true });
     vi.resetModules();
   });
 
@@ -110,6 +113,5 @@ describe('t/3218: the sources root two levels below the data root (Quality, #866
 });
 
 afterAll(() => {
-  for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
   vi.restoreAllMocks();
 });

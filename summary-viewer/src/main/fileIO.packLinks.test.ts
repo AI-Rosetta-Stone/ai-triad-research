@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { guardedFs } from '../../../lib/electron-shared/__tests__/tempRootGuard';
 import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,6 +22,7 @@ vi.mock('electron', () => ({
 const topic = BUILTIN_AI_CONTEXT;
 
 let root: string;
+let tfs: ReturnType<typeof guardedFs>;
 let dataRoot: string;
 let sourcesRoot: string;
 let io: typeof import('./fileIO.js');
@@ -38,10 +40,11 @@ const savedEnv = { data: process.env.AI_TRIAD_DATA_ROOT, sources: process.env.AI
 
 beforeEach(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-packlinks-'));
+  tfs = guardedFs(root);
   dataRoot = path.join(root, 'data');
   sourcesRoot = path.join(root, 'sources');
-  fs.mkdirSync(path.join(dataRoot, 'taxonomy', 'Origin'), { recursive: true });
-  fs.mkdirSync(sourcesRoot, { recursive: true });
+  tfs.mkdirSync(path.join(dataRoot, 'taxonomy', 'Origin'), { recursive: true });
+  tfs.mkdirSync(sourcesRoot, { recursive: true });
   process.env.AI_TRIAD_DATA_ROOT = dataRoot;
   process.env.AI_TRIAD_SOURCES_ROOT = sourcesRoot;
   vi.resetModules();
@@ -50,7 +53,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  tfs.rmSync(root, { recursive: true, force: true });
   vi.restoreAllMocks();
   const restore = (name: string, value: string | undefined): void => {
     if (value === undefined) delete process.env[name];
@@ -63,10 +66,10 @@ afterEach(() => {
 describe('t/3218: links inside the pack', () => {
   it('refuses a junction that escapes the data root on read, rather than following it', () => {
     const outside = path.join(root, 'outside');
-    fs.mkdirSync(outside, { recursive: true });
-    fs.writeFileSync(path.join(outside, 'doc-1.json'), '{"doc_id":"doc-1"}');
-    fs.mkdirSync(path.join(sourcesRoot, 'doc-1'), { recursive: true });
-    fs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'metadata.json'), '{"id":"doc-1","title":"T"}');
+    tfs.mkdirSync(outside, { recursive: true });
+    tfs.writeFileSync(path.join(outside, 'doc-1.json'), '{"doc_id":"doc-1"}');
+    tfs.mkdirSync(path.join(sourcesRoot, 'doc-1'), { recursive: true });
+    tfs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'metadata.json'), '{"id":"doc-1","title":"T"}');
     linkJunction(outside, path.join(dataRoot, 'summaries'));
 
     expect(() => io.discoverSources()).toThrow(/resolves outside the topic folder/);
@@ -74,9 +77,9 @@ describe('t/3218: links inside the pack', () => {
 
   it('refuses a junction escaping the sources root on read', () => {
     const outside = path.join(root, 'outside-src');
-    fs.mkdirSync(path.join(outside, 'raw'), { recursive: true });
-    fs.writeFileSync(path.join(outside, 'snapshot.md'), 'secret');
-    fs.writeFileSync(path.join(outside, 'raw', 'doc.pdf'), 'PDF');
+    tfs.mkdirSync(path.join(outside, 'raw'), { recursive: true });
+    tfs.writeFileSync(path.join(outside, 'snapshot.md'), 'secret');
+    tfs.writeFileSync(path.join(outside, 'raw', 'doc.pdf'), 'PDF');
     linkJunction(outside, path.join(sourcesRoot, 'escape'));
 
     expect(() => io.readSnapshot('escape')).toThrow(/resolves outside the topic folder/);
@@ -86,7 +89,7 @@ describe('t/3218: links inside the pack', () => {
 
   it('refuses a junction escaping the taxonomy base when switching directories', () => {
     const outside = path.join(root, 'outside-tax');
-    fs.mkdirSync(outside, { recursive: true });
+    tfs.mkdirSync(outside, { recursive: true });
     linkJunction(outside, path.join(dataRoot, 'taxonomy', 'escape'));
 
     expect(() => io.setActiveTaxonomyDir('escape')).toThrow(/resolves outside the topic folder/);
@@ -101,10 +104,10 @@ describe('t/3218: links inside the pack', () => {
     // inside the pack, but writes refuse any link on the path — a rename replaces a link instead of following it.
     const origin = path.join(dataRoot, 'taxonomy', 'Origin');
     const originReal = path.join(dataRoot, 'taxonomy', 'OriginReal');
-    fs.rmSync(origin, { recursive: true, force: true });
-    fs.mkdirSync(originReal, { recursive: true });
+    tfs.rmSync(origin, { recursive: true, force: true });
+    tfs.mkdirSync(originReal, { recursive: true });
     const fileName = io.taxonomyFileForPov(topic, 'safetyist')!;
-    fs.writeFileSync(path.join(originReal, fileName), '{"nodes":[]}');
+    tfs.writeFileSync(path.join(originReal, fileName), '{"nodes":[]}');
     linkJunction(originReal, origin);
 
     const res = io.addTaxonomyNode(topic, { pov: 'safetyist', category: 'Beliefs', label: 'L', description: 'D' });
@@ -117,10 +120,10 @@ describe('t/3218: links inside the pack', () => {
   it('reads through a junction that stays inside the pack', () => {
     // Internal links are readable: the seam resolves real paths and only refuses those that leave the pack.
     const summariesReal = path.join(dataRoot, 'summaries-real');
-    fs.mkdirSync(summariesReal, { recursive: true });
-    fs.writeFileSync(path.join(summariesReal, 'doc-1.json'), '{"doc_id":"doc-1"}');
-    fs.mkdirSync(path.join(sourcesRoot, 'doc-1'), { recursive: true });
-    fs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'metadata.json'), '{"id":"doc-1","title":"T"}');
+    tfs.mkdirSync(summariesReal, { recursive: true });
+    tfs.writeFileSync(path.join(summariesReal, 'doc-1.json'), '{"doc_id":"doc-1"}');
+    tfs.mkdirSync(path.join(sourcesRoot, 'doc-1'), { recursive: true });
+    tfs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'metadata.json'), '{"id":"doc-1","title":"T"}');
     linkJunction(summariesReal, path.join(dataRoot, 'summaries'));
 
     const sources = io.discoverSources();
@@ -131,9 +134,9 @@ describe('t/3218: links inside the pack', () => {
 
   it('refuses a file symlink escaping the pack on read', (ctx) => {
     const outside = path.join(root, 'outside-file');
-    fs.mkdirSync(outside, { recursive: true });
-    fs.writeFileSync(path.join(outside, 'secret.json'), '{"doc_id":"secret"}');
-    fs.mkdirSync(path.join(dataRoot, 'summaries'), { recursive: true });
+    tfs.mkdirSync(outside, { recursive: true });
+    tfs.writeFileSync(path.join(outside, 'secret.json'), '{"doc_id":"secret"}');
+    tfs.mkdirSync(path.join(dataRoot, 'summaries'), { recursive: true });
     tryLinkFile(path.join(outside, 'secret.json'), path.join(dataRoot, 'summaries', 'secret.json'));
     if (!canLinkFiles) ctx.skip();
 
@@ -142,7 +145,7 @@ describe('t/3218: links inside the pack', () => {
 
   it('writes a normal taxonomy file without refusing it', () => {
     const fileName = io.taxonomyFileForPov(topic, 'safetyist')!;
-    fs.writeFileSync(path.join(dataRoot, 'taxonomy', 'Origin', fileName), '{"nodes":[]}');
+    tfs.writeFileSync(path.join(dataRoot, 'taxonomy', 'Origin', fileName), '{"nodes":[]}');
     const res = io.addTaxonomyNode(topic, { pov: 'safetyist', category: 'Beliefs', label: 'L', description: 'D' });
     expect(res.success).toBe(true);
     expect(res.nodeId).toMatch(/-001$/);
