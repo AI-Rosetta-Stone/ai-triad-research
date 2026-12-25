@@ -135,7 +135,12 @@ function Set-RSTopicSubtopic {
             if (-not $Id) { $Id = [string](@($Old | Where-Object { $_['label'] -eq $Label } | Select-Object -First 1 | ForEach-Object { $_['id'] })) }
             if (-not $Id) {
                 $Stem = ([regex]::Replace($Label.ToLowerInvariant(), '[^a-z0-9]+', '-')).Trim('-')
-                if ($Stem.Length -gt 40) { $Stem = $Stem.Substring(0, 40).TrimEnd('-') }
+                if ($Stem.Length -gt 40) {
+                    $Stem = $Stem.Substring(0, 40)
+                    $LastHyphen = $Stem.LastIndexOf('-')
+                    if ($LastHyphen -gt 0) { $Stem = $Stem.Substring(0, $LastHyphen) }
+                    $Stem = $Stem.TrimEnd('-')
+                }
                 if (-not $Stem) { $Stem = 'subtopic' }
                 $Id = $Stem
                 $N = 2
