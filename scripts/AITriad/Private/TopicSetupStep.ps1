@@ -78,6 +78,23 @@ function Wait-TopicStepProcess {
     'Exited'
 }
 
+function Complete-TopicSeedDecision {
+    # t/3178: after a decision on a new topic's first ideas. The last one rebuilds the embeddings and approves stage 4.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    Set-StrictMode -Version Latest
+    $State = RosettaStone\Get-RSTopicSeedState -Path $Path
+    if ($null -eq $State -or -not $State.Files.Count -or $State.StageState -eq 'approved') { return }
+    $Ready = $false
+    if ($State.Pending -eq 0 -and $State.Approved -gt 0) {
+        try { Update-TaxEmbeddings; $Ready = $true }
+        catch { Write-Warning "Your decisions are saved, but the embeddings could not be built, so the first ideas are not marked done: $($_.Exception.Message) Install Python with sentence-transformers, then run Approve-TaxonomyProposal again." }
+    }
+    RosettaStone\Lock-RSTopicStage -Path $Path -Stage 4
+    try { $null = RosettaStone\Complete-RSTopicSeedReview -Path $Path -EmbeddingsReady:$Ready }
+    finally { RosettaStone\Unlock-RSTopicStage -Path $Path -Stage 4 }
+}
+
 function Stop-TopicStep {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Code, [Parameter(Mandatory)][string]$Problem, [Parameter(Mandatory)][string[]]$NextSteps)

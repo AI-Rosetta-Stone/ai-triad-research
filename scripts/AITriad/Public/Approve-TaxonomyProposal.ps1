@@ -67,6 +67,17 @@ function Approve-TaxonomyProposal {
     }
 
     $FullPath = (Resolve-Path -LiteralPath $Path).ProviderPath   # the file read here is the file rewritten below
+    # t/3178: in a topic being set up (setup/flow.json), a proposal file must be the topic's own, and decisions are committed there.
+    $PackRoot = Get-DataRoot
+    $Setup = Test-Path -LiteralPath (Join-Path $PackRoot 'setup' 'flow.json') -PathType Leaf
+    if ($Setup) {
+        $Inside = [System.IO.Path]::GetRelativePath([System.IO.Path]::GetFullPath($PackRoot), $FullPath)
+        if ([System.IO.Path]::IsPathRooted($Inside) -or $Inside -match '^\.\.([\\/]|\z)') {
+            New-ActionableError -Goal 'Apply taxonomy proposals' -Problem "'$FullPath' is not inside the open topic '$PackRoot'." `
+                -Location 'Approve-TaxonomyProposal' -NextSteps @('Open the topic the file belongs to with Use-TopicPack') -Throw
+        }
+    }
+
     $TopicContext = Get-AITriadTopicContext
     $ProposalData = ConvertFrom-JsonPreserveShape -Json (Get-Content -Raw -LiteralPath $FullPath)   # whole-file rewrite (t/4425)
 
@@ -175,6 +186,7 @@ function Approve-TaxonomyProposal {
 
         if ($Pending.Count -eq 0) {
             Write-OK 'No pending proposals to approve.'
+            if ($Setup -and -not $DryRun -and -not $WhatIfPreference) { Complete-TopicSeedDecision -Path $PackRoot }
             return
         }
 
@@ -208,6 +220,7 @@ function Approve-TaxonomyProposal {
 
         if ($Pending.Count -eq 0) {
             Write-OK 'No pending proposals to review.'
+            if ($Setup -and -not $DryRun -and -not $WhatIfPreference) { Complete-TopicSeedDecision -Path $PackRoot }
             return
         }
 
@@ -293,6 +306,8 @@ function Approve-TaxonomyProposal {
             Write-Info "Proposal statuses were NOT saved. Check file permissions and try again."
         }
     }
+
+    if ($Setup -and -not $DryRun -and -not $WhatIfPreference) { Complete-TopicSeedDecision -Path $PackRoot; return }
 
     # Post-apply reminders
     Write-Host ''

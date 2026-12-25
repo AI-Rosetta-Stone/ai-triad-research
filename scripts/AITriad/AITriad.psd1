@@ -33,6 +33,7 @@
         'Test-TopicIssue'
         'Find-TopicSubtopic'
         'Find-TopicCamp'
+        'New-TopicSeed'
         'Set-TopicCamp'
         'Set-TopicIssue'
         'Set-TopicSubtopic'
