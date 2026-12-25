@@ -416,11 +416,12 @@ function Get-HallucinatedNodeFallbackLabel([object]$KeyPoint) {
 function Move-HallucinatedNodeIdsToUnmapped {
     # Validates taxonomy_node_id existence (Gap 3.1). A key_point whose node ID is not in the taxonomy
     # has it nulled and is appended to unmapped_concepts. Returns the "<camp>/<id>" list; the caller
-    # counts each as one more unmapped point. Skipped when the node-ID set is unavailable.
+    # counts each as one more unmapped point. Skipped when the node-ID set is unavailable. Claim links are checked too (t/3389).
     param([object]$SummaryObject)
     $InvalidNodeIds = [System.Collections.Generic.List[string]]::new()
     $NodeIdSet = Get-TaxonomyNodeIdSet
     if ($null -eq $NodeIdSet -or @($NodeIdSet).Count -le 0) { return , $InvalidNodeIds }
+    Repair-SummaryClaimNodeLinks -SummaryObject $SummaryObject -NodeIdSet $NodeIdSet
     foreach ($Item in (Get-SummaryCampKeyPoints -SummaryObject $SummaryObject -WithPov)) {
         $kp = $Item.KeyPoint
         # New output only: a superseded id is attributed to its survivor, with a WARN (t/4356, t/4430).
@@ -448,6 +449,33 @@ function Move-HallucinatedNodeIdsToUnmapped {
         Write-Host "  │  ⚠ Hallucinated node IDs moved to unmapped: $($InvalidNodeIds -join ', ')" -ForegroundColor Yellow
     }
     return , $InvalidNodeIds
+}
+
+function Repair-SummaryClaimNodeLinks {
+    # t/3389: factual_claims[].linked_taxonomy_nodes gets the same two rules as a key point's node: a superseded id becomes its survivor's,
+    # and an id the taxonomy does not have is dropped. The claim itself is kept.
+    param([object]$SummaryObject, [Parameter(Mandatory)]$NodeIdSet)
+    if (-not (Test-SummaryField $SummaryObject 'factual_claims')) { return }
+    $Unknown = [System.Collections.Generic.List[string]]::new()
+    $Moved = 0
+    $Claims = @(Get-SummaryField $SummaryObject 'factual_claims' | ForEach-Object { $_ })
+    for ($i = 0; $i -lt $Claims.Count; $i++) {
+        $Claim = $Claims[$i]
+        if ($null -eq $Claim -or -not (Test-SummaryField $Claim 'linked_taxonomy_nodes')) { continue }
+        $Links = [System.Collections.Generic.List[string]]::new()
+        foreach ($Id in @(Get-SummaryField $Claim 'linked_taxonomy_nodes' | ForEach-Object { $_ })) {
+            if (-not $Id) { continue }
+            $Live = ConvertTo-SurvivorNodeId -Id ([string]$Id) -Context "Summary factual_claims[$i]"
+            if ($Live -cne [string]$Id) { $Moved++ }
+            if (-not $NodeIdSet.Contains($Live)) { $Unknown.Add("factual_claims[$i]/$Live"); continue }
+            if (-not $Links.Contains($Live)) { $Links.Add($Live) }
+        }
+        if ($Claim -is [System.Collections.IDictionary]) { $Claim['linked_taxonomy_nodes'] = $Links.ToArray() }
+        else { $Claim.linked_taxonomy_nodes = $Links.ToArray() }
+    }
+    if ($Unknown.Count -or $Moved) {
+        Write-Warning "Finalize-Summary: claim links checked: $Moved superseded id(s) moved to their survivor, $($Unknown.Count) unknown id(s) dropped$(if ($Unknown.Count) { ": $($Unknown -join ', ')" }) (t/3389)."
+    }
 }
 
 function Get-CrossCampAgreementWarnings {
