@@ -8,6 +8,7 @@ import { useState, useCallback } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
+import { usePolicySourceName } from '../policy/usePolicySourceName';
 import type { CommunityDebate } from '../../hooks/useCommunityStore';
 import { useResizablePanel } from '../../hooks/useResizablePanel';
 import { useMobileNav } from '../../hooks/useMobileNav';
@@ -332,6 +333,7 @@ function DebateStatsSection({ debate }: { debate: DebateSession }) {
 }
 
 function DebateSourceSection({ debate }: { debate: DebateSession }) {
+  const policyName = usePolicySourceName(debate.source_ref ?? ''); // t/3325
   return (
     <div className="debate-detail-section">
       <h3>Source</h3>
@@ -345,7 +347,7 @@ function DebateSourceSection({ debate }: { debate: DebateSession }) {
           <span className="debate-detail-source-ref" title={debate.source_ref}>
             {debate.source_type === 'document'
               ? debate.source_ref.split('/').pop()
-              : debate.source_ref}
+              : policyName}
           </span>
         </div>
       )}
