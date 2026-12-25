@@ -10,6 +10,7 @@ import { normalizeDebateOrigin } from '@lib/debate/types';
 import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { useTopicSeats } from '../../topic/seats';
 import { TheoryLink } from '../shared/TheoryLink';
+import { usePolicySourceName } from '../policy/usePolicySourceName';
 import { isDebatePopoutWindow } from '../../hooks/useDebateStore/shared/guards';
 import { PerspectiveChip } from './PerspectiveCard';
 import { generatedHeading, sourceLink, type TopicTitleFields } from './debateHeading';
@@ -192,7 +193,10 @@ export function DebateHeader({
   // t/1378 (Design): a camp that is out of the rounds but already spoke stays in the band, marked 'sitting out', so a reader can tell
   // why it stops speaking (the control that took a camp out is gone from the UI; a saved debate can still have one out).
   const bandSeats = seats.filter(s => presentPovers.includes(s.key) || poverTurnCount(activeDebate, s.key) > 0);
-  const { displayTitle, sourceDisplay } = deriveHeaderTitle(activeDebate.topic.final, activeDebate.source_ref);
+  const derived = deriveHeaderTitle(activeDebate.topic.final, activeDebate.source_ref);
+  const policyName = usePolicySourceName(activeDebate.source_ref ?? ''); // t/3325: a policy debate's source is the policy's id
+  const { displayTitle } = derived;
+  const sourceDisplay = activeDebate.source_ref && policyName !== activeDebate.source_ref && policyName !== displayTitle ? policyName : derived.sourceDisplay;
   const runningChip = notClosedChip(activeDebate.phase);
   // t/1857: a generated title replaces the raw address as the heading, with the description and a Source link under it; no title, or 'fallback', is today's heading.
   const generated = generatedHeading(activeDebate.topic as TopicTitleFields);

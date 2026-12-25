@@ -14,6 +14,7 @@ vi.mock('../../hooks/useDebateStore', () => ({ useDebateStore: (selector: (s: ty
 vi.mock('../debate/DebateSourceViewer', () => ({ DebateSourceViewer: () => null }));
 
 import { DebateSetupDialog } from './DebateSetupDialog';
+import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 
 const base = {
   id: 'dbt-1234', phase: 'closed', created_at: '2026-12-01T19:36:00.000Z', audience: 'general_public',
@@ -86,5 +87,16 @@ describe('DebateSetupDialog overview (t/1316)', () => {
     expect(labels).not.toContain('Created');
     expect(labels).not.toContain('Model');
     expect(labels).not.toContain('Audience');
+  });
+});
+
+describe('DebateSetupDialog: a policy debate names its source (t/3325)', () => {
+  it('shows the policy action with its id, and still copies the bare id', () => {
+    useTaxonomyStore.setState({ policyRegistry: [{ id: 'pol-012', action: 'Require audits', member_count: 1, source_povs: [] }] } as never);
+    render_({ source_type: 'policy', source_ref: 'pol-012' });
+    expect(screen.getByText('Require audits (pol-012)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy source reference' }));
+    expect(mockClipboard).toHaveBeenCalledWith('pol-012');
+    useTaxonomyStore.setState({ policyRegistry: null } as never);
   });
 });
