@@ -6,7 +6,8 @@
 // DetailPane, a turn link scrolls the transcript to that entry. An entry that no longer resolves shows the term with no popup (SO condition 4).
 
 import { useCallback, type ReactNode } from 'react';
-import { parseEntityRef } from '@lib/entities/types';
+import { parseEntityRefIn } from '@lib/entities/types';
+import { useTopic } from '../../../topic/TopicProvider';
 import { Term } from '../../shared/Term';
 import { useDebateStore } from '../../../hooks/useDebateStore';
 import { useGlossaryActions } from './GlossaryHost';
@@ -31,10 +32,11 @@ export function scrollToTurn(turn: number): void {
 
 /** A registry entity the debate mentions (no glossary entry): the same entity card, with Open entity and the turn links (t/1602). */
 export function EntityMentionTerm({ entry, children }: { entry: DebateGlossaryEntry; children: ReactNode }) {
+  const topic = useTopic();
   const onOpenEntity = useCallback((ref: string) => {
-    const parsed = parseEntityRef(ref);
+    const parsed = parseEntityRefIn(topic, ref);
     if (parsed) useDebateStore.getState().setSelectedRef(parsed);
-  }, []);
+  }, [topic]);
   return <Term entry={entry} onOpenEntity={onOpenEntity} onTurnClick={scrollToTurn} turnLabel={turnLabel}>{children}</Term>;
 }
 
@@ -78,10 +80,11 @@ export function GlossaryTermView({ entryId, children }: { entryId: string; child
   const cards = glossary?.cards;
   const actions = useGlossaryActions();
   const onEdit = useCallback((e: DebateGlossaryEntry) => actions?.openEditor(e), [actions]);
+  const topic = useTopic();
   const onOpenEntity = useCallback((ref: string) => {
-    const parsed = parseEntityRef(ref);
+    const parsed = parseEntityRefIn(topic, ref);
     if (parsed) useDebateStore.getState().setSelectedRef(parsed);
-  }, []);
+  }, [topic]);
   if (!entry || (entry.kind === 'text' && !entry.definition)) return <>{children}</>;
   // The trigger is an inline-block button, which drops the spaces at the edges of its text. A find match can clip a term mid-phrase
   // (' merged '), so the edge spaces are kept outside the button (t/1609).

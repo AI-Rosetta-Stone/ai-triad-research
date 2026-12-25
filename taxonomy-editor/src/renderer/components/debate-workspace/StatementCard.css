@@ -254,6 +254,8 @@
 .concluding-camp-chip-accelerationist.perspective-chip { color: var(--color-acc); }
 .concluding-camp-chip-safetyist.perspective-chip { color: var(--color-saf); }
 .concluding-camp-chip-skeptic.perspective-chip { color: var(--color-skp); }
+/* t/3350: another topic's chip is a plain tag (no AI profile) and takes its camp's colour. */
+span.concluding-camp-chip[data-camp] { color: var(--camp-color, var(--text-secondary)); }
 .concluding-camp-chip-all {
   color: var(--text-secondary);
 }

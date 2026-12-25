@@ -9,13 +9,15 @@ import type { Pluggable } from 'unified';
 import remarkGfm from 'remark-gfm';
 import { useColorizePovPlugin } from '../../utils/colorizePovPlugin';
 import { remarkLinkifyRefs } from '../shared/refLinkifyPlugin';
+import { useTopic } from '../../topic/TopicProvider';
 import { useGlossary } from './glossary/GlossaryContext';
 import { remarkGlossary } from './glossary/remarkGlossary';
 
 /** GFM + the topic's camp colouring + ID-token ref links (t/1776, t/2838). */
 export function useDebateBaseRemarkPlugins(): Pluggable[] {
   const colorize = useColorizePovPlugin();
-  return useMemo(() => [remarkGfm, colorize, remarkLinkifyRefs], [colorize]);
+  const topic = useTopic();
+  return useMemo(() => [remarkGfm, colorize, [remarkLinkifyRefs, { topic }] as Pluggable], [colorize, topic]);
 }
 
 /** The debate pipeline plus the glossary marks when the debate has terms. Pair it with a `span` component that turns a glossary match

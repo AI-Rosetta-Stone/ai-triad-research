@@ -10,11 +10,10 @@ import { DebateTerm } from '../shared/DebateTerm';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import type { VocabMark as VocabMarkInfo } from '../../utils/vocabularyAnnotations';
 import { useCampColor } from '../shared/campOptions';
+import { useTopic } from '../../topic/TopicProvider';
 import './VocabularyPanel.css';
 import { buildDefLookup, buildDictLookup, splitSenses } from './vocabLookups';
 import type { DebateGlossaryEntry } from '@lib/debate/debateGlossary';
-
-const campName = (camp: string): string => camp.charAt(0).toUpperCase() + camp.slice(1);
 
 /** The stand-in entry DebateTerm needs for the trigger text and the dialog's name; its card body is replaced. */
 function standIn(text: string, colloquial: string): DebateGlossaryEntry {
@@ -29,6 +28,8 @@ export function VocabMark({ info, speakerPov, onSeeOthers }: {
   onSeeOthers: (colloquial: string) => void;
 }) {
   const campColor = useCampColor();
+  const topic = useTopic();
+  const campName = (key: string): string => topic.campByKey(key)?.label ?? key.charAt(0).toUpperCase() + key.slice(1);
   const colloquialTerms = useDebateStore(s => s.vocabularyTerms?.colloquial);
   const standardizedTerms = useDebateStore(s => s.vocabularyTerms?.standardized);
   const { ownSense, otherCount, definition, camp } = useMemo(() => {

@@ -9,6 +9,7 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { nodePovFromId } from '@lib/debate/nodeIdUtils';
 import type { TabId } from '../../types/taxonomy';
+import type { TopicContext } from '@lib/topic/browser';
 import { campColorRef } from '../../topic/campColors';
 import { keptPolicy } from '../../utils/policyRegistry';
 
@@ -59,7 +60,9 @@ export function pctFmt(v: number): string { return `${(v * 100).toFixed(0)}%`; }
 // ── Taxonomy cross-navigation helpers ────────────────────
 
 /** Map node_id prefix to the taxonomy tab and CSS color */
-export function nodeIdToTab(nodeId: string): { tab: TabId; colorVar: string } {
+export function nodeIdToTab(nodeId: string, topic?: TopicContext): { tab: TabId; colorVar: string } {
+  const camp = topic?.campOfNodeId(nodeId);
+  if (camp && camp !== 'situations') return { tab: camp.key as TabId, colorVar: campColorRef(camp.prefix) };
   const pov = nodePovFromId(nodeId);
   // Only a camp or situations has a colour token; any other kind of id (conflict-) stays muted.
   if (pov) return { tab: pov as TabId, colorVar: pov === 'conflicts' ? 'var(--text-muted)' : campColorRef(nodeId.split('-')[0]) };
@@ -69,25 +72,14 @@ export function nodeIdToTab(nodeId: string): { tab: TabId; colorVar: string } {
 /** Resolve a node_id to its label from the taxonomy store */
 export function getNodeLabel(nodeId: string): string {
   const state = useTaxonomyStore.getState();
-  const { tab } = nodeIdToTab(nodeId);
-
-  if (tab === 'situations') {
-    const node = state.situations?.nodes?.find((n: { id: string }) => n.id === nodeId);
-    if (node) return node.label;
-  } else {
-    // t/4362: a transcript may cite a node now held out of state.<pov>.nodes as superseded.
-    // allNodesById looks up the exact stored node across the full set (superseded included),
-    // so a cited id still resolves to its as-cited label.
-    const node = allNodesById(state).get(nodeId);
-    if (node) return node.label;
-  }
-  return nodeId;
+  // t/4362: a transcript may cite a node now held out of state.<pov>.nodes as superseded. allNodesById looks up the exact stored
+  // node across the full set of the topic's camps (superseded included), so a cited id still resolves to its as-cited label.
+  const node = allNodesById(state).get(nodeId) ?? state.situations?.nodes?.find((n: { id: string }) => n.id === nodeId);
+  return node ? node.label : nodeId;
 }
 
 export function getNodeWeight(nodeId: string): { category?: string; confidence?: number; priority?: number; operationality?: number } | null {
   const state = useTaxonomyStore.getState();
-  const { tab } = nodeIdToTab(nodeId);
-  if (tab === 'situations') return null;
   const node = allNodesById(state).get(nodeId); // t/4362: exact stored node, superseded included
   if (!node) return null;
   return { category: node.category, confidence: node.confidence, priority: node.priority, operationality: node.operationality };
@@ -110,10 +102,16 @@ export function resolvePolRef(ref: PolicyRefEntry): { id: string; relevance: str
 
 // ── Explain prompt helpers ────────────────────────────────
 
-export function buildExplainPrompt(entry: TranscriptEntry): string {
+/** 'the A, the B, and the C'. */
+function debaterList(labels: readonly string[]): string {
+  const names = labels.map(l => `the ${l}`);
+  return names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
+}
+
+export function buildExplainPrompt(entry: TranscriptEntry, campLabels: readonly string[]): string {
   const speaker = speakerLabel(entry.speaker);
   const refs = entry.taxonomy_refs || [];
-  let prompt = `Explain this section of a debate between the Accelerationist, the Safetyist, and the Skeptic:\n\n`;
+  let prompt = `Explain this section of a debate between ${debaterList(campLabels)}:\n\n`;
   prompt += `[${speaker} — ${entry.type}]\n${entry.content}\n`;
   if (refs.length > 0) {
     prompt += `\nTaxonomy references cited:\n`;
@@ -127,8 +125,8 @@ export function buildExplainPrompt(entry: TranscriptEntry): string {
 
 /** t/4514: the right-click "Explain…" prompt for a selection, scoped to that excerpt only
  *  (not the whole entry) — kept separate from buildExplainPrompt's whole-entry scoping. */
-export function buildSelectionExplainPrompt(selectedText: string): string {
-  return `Explain this excerpt from a debate between the Accelerationist, the Safetyist, and the Skeptic:\n\n${selectedText}\n`;
+export function buildSelectionExplainPrompt(selectedText: string, campLabels: readonly string[]): string {
+  return `Explain this excerpt from a debate between ${debaterList(campLabels)}:\n\n${selectedText}\n`;
 }
 
 /**

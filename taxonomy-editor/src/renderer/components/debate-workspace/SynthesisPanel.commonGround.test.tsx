@@ -118,21 +118,21 @@ describe('commonGroundPoints (t/2526)', () => {
   const p = (povers: string[]) => ({ text: 't', povers, converged: false, concededBy: null });
 
   it('campsShown: three or more distinct camps is "all", one or two are chips, none is none', () => {
-    expect(campsShown(p(THREE))).toEqual({ kind: 'all' });
-    expect(campsShown(p(['skeptic', 'skeptic', 'safetyist']))).toEqual({ kind: 'camps', camps: ['skeptic', 'safetyist'] });
-    expect(campsShown(p([]))).toEqual({ kind: 'none' });
+    expect(campsShown(p(THREE), 3)).toEqual({ kind: 'all' });
+    expect(campsShown(p(['skeptic', 'skeptic', 'safetyist']), 3)).toEqual({ kind: 'camps', camps: ['skeptic', 'safetyist'] });
+    expect(campsShown(p([]), 3)).toEqual({ kind: 'none' });
   });
 
   it('commonGroundIntro is null without points', () => {
-    expect(commonGroundIntro([])).toBeNull();
+    expect(commonGroundIntro([], 3)).toBeNull();
   });
 
   it('concededLabel joins one, two and three camps and is null for nobody', () => {
-    expect(concededLabel(null)).toBeNull();
-    expect(concededLabel('')).toBeNull();
-    expect(concededLabel('skeptic')).toBe('Conceded by Skeptic');
-    expect(concededLabel('safetyist and skeptic')).toBe('Conceded by Safetyist and Skeptic');
-    expect(concededLabel('accelerationist, safetyist, skeptic')).toBe('Conceded by Accelerationist, Safetyist and Skeptic');
+    expect(concededLabel(null, BUILTIN_AI_CONTEXT.camps)).toBeNull();
+    expect(concededLabel('', BUILTIN_AI_CONTEXT.camps)).toBeNull();
+    expect(concededLabel('skeptic', BUILTIN_AI_CONTEXT.camps)).toBe('Conceded by Skeptic');
+    expect(concededLabel('safetyist and skeptic', BUILTIN_AI_CONTEXT.camps)).toBe('Conceded by Safetyist and Skeptic');
+    expect(concededLabel('accelerationist, safetyist, skeptic', BUILTIN_AI_CONTEXT.camps)).toBe('Conceded by Accelerationist, Safetyist and Skeptic');
   });
 
   it('warnFewCampsOnce logs once per points list and not at all when every point has two camps or more', () => {

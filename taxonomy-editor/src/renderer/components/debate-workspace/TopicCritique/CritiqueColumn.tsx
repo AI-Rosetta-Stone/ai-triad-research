@@ -2,7 +2,9 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type React from 'react';
-import { DIMENSION_LABELS, DIMENSION_TOOLTIPS, RATING_COLORS } from './constants';
+import { DIMENSION_LABELS, dimensionTooltips, RATING_COLORS } from './constants';
+import { useTopic } from '../../../topic/TopicProvider';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
 import { RadarChart } from './RadarChart';
 import type { TopicCritique } from '@lib/debate/topicCritique';
 import './CritiqueColumn.css';
@@ -15,6 +17,8 @@ export function CritiqueColumn({ critique, label, topicText, accentColor, action
   accentColor: string;
   action?: React.ReactNode;
 }) {
+  const topic = useTopic();
+  const tooltips = dimensionTooltips(topic.camps.map(c => c.label), isBuiltinTopic(topic));
   const highIssues = critique.issues.filter(i => i.severity === 'high');
   const mediumIssues = critique.issues.filter(i => i.severity === 'medium');
 
@@ -57,7 +61,7 @@ export function CritiqueColumn({ critique, label, topicText, accentColor, action
       {(['crux_density', 'evidence_coverage', 'bdi_heterogeneity', 'abstraction_level', 'situation_activation'] as const).map(key => {
         const val = critique.structural_score[key] as number;
         return (
-          <div key={key} className="critique-col-dim-row" title={DIMENSION_TOOLTIPS[key]}>
+          <div key={key} className="critique-col-dim-row" title={tooltips[key]}>
             <span className="critique-col-dim-label">{DIMENSION_LABELS[key]}</span>
             {/* eslint-disable-next-line local/no-inline-style -- dynamic score color from value */}
             <span className="critique-col-dim-val" style={{ color: val === 0 ? '#dc2626' : val === 1 ? '#d97706' : '#16a34a' }}>{val}</span>
@@ -74,7 +78,7 @@ export function CritiqueColumn({ critique, label, topicText, accentColor, action
           {(['conditionality', 'mechanism', 'stakeholder', 'tension', 'scope'] as const).map(key => {
             const val = critique.frame_score![key] as number;
             return (
-              <div key={key} className="critique-col-dim-row" title={DIMENSION_TOOLTIPS[key]}>
+              <div key={key} className="critique-col-dim-row" title={tooltips[key]}>
                 <span className="critique-col-dim-label">{DIMENSION_LABELS[key]}</span>
                 {/* eslint-disable-next-line local/no-inline-style -- dynamic score color from value */}
                 <span className="critique-col-dim-val" style={{ color: val === 0 ? '#dc2626' : val === 1 ? '#d97706' : '#16a34a' }}>{val}</span>
@@ -95,7 +99,7 @@ export function CritiqueColumn({ critique, label, topicText, accentColor, action
             const val = critique.frame_score![key] as number | undefined;
             if (val == null) return null;
             return (
-              <div key={key} className="critique-col-dim-row" title={DIMENSION_TOOLTIPS[key]}>
+              <div key={key} className="critique-col-dim-row" title={tooltips[key]}>
                 <span className="critique-col-dim-label">{DIMENSION_LABELS[key]}</span>
                 {/* eslint-disable-next-line local/no-inline-style -- dynamic score color from value */}
                 <span className="critique-col-dim-val" style={{ color: val === 0 ? '#dc2626' : val === 1 ? '#d97706' : '#16a34a' }}>{val}</span>

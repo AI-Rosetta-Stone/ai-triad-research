@@ -9,6 +9,7 @@ import { getLineageInfo, getAllLineages } from '../../data/lineageLookup';
 import { api } from '@bridge';
 import type { VocabResolution } from '../../utils/vocabularyAnnotations';
 import { useCampColor } from '../shared/campOptions';
+import { useTopic } from '../../topic/TopicProvider';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { buildDefLookup, buildDictLookup, splitSenses, type VocabDefLookup, type VocabSense } from './vocabLookups';
 import { DocLink } from '../shared/TheoryLink';
@@ -43,13 +44,14 @@ function depluralize(s: string): string {
 }
 
 
-const POV_ORDER = ['accelerationist', 'safetyist', 'skeptic'];
-
-function povLabel(pov: string): string {
-  return pov.charAt(0).toUpperCase() + pov.slice(1);
+/** The topic's label for a camp key, else the key with a capital. */
+function usePovLabel(): (pov: string) => string {
+  const topic = useTopic();
+  return pov => topic.campByKey(pov)?.label ?? pov.charAt(0).toUpperCase() + pov.slice(1);
 }
 
 function VocabPovLabel({ pov }: { pov: string }) {
+  const povLabel = usePovLabel();
   const campColor = useCampColor();
   return (
     <span
@@ -97,8 +99,8 @@ function VocabDefRow({ rt, active, camp, defLookup, navigateToLineage }: {
   );
 }
 
-/** Groups senses by POV in POV_ORDER, then any other camps, then senses with no camp. */
-function groupSensesByPov(senses: VocabSense[]): { pov?: string; senses: VocabSense[] }[] {
+/** Groups senses by POV in the topic's camp order (`order`), then any other camps, then senses with no camp. */
+function groupSensesByPov(senses: VocabSense[], order: readonly string[]): { pov?: string; senses: VocabSense[] }[] {
   const byPov = new Map<string, VocabSense[]>();
   const unlabelled: VocabSense[] = [];
   for (const rt of senses) {
@@ -108,8 +110,8 @@ function groupSensesByPov(senses: VocabSense[]): { pov?: string; senses: VocabSe
     byPov.set(rt.default_for_camp, list);
   }
   const povs = [...byPov.keys()].sort((a, b) => {
-    const ia = POV_ORDER.indexOf(a), ib = POV_ORDER.indexOf(b);
-    return (ia === -1 ? POV_ORDER.length : ia) - (ib === -1 ? POV_ORDER.length : ib) || a.localeCompare(b);
+    const ia = order.indexOf(a), ib = order.indexOf(b);
+    return (ia === -1 ? order.length : ia) - (ib === -1 ? order.length : ib) || a.localeCompare(b);
   });
   const groups: { pov?: string; senses: VocabSense[] }[] = povs.map(pov => ({ pov, senses: byPov.get(pov)! }));
   if (unlabelled.length > 0) groups.push({ senses: unlabelled });
@@ -122,6 +124,7 @@ function VocabOwnSense({ sense, pov, defLookup, navigateToLineage }: {
   defLookup?: VocabDefLookup;
   navigateToLineage: (value: string) => void;
 }) {
+  const povLabel = usePovLabel();
   return (
     <div className="vocab-section vocab-section-own" role="group" aria-label={pov ? `${povLabel(pov)} view` : 'Speaker’s view'}>
       {!pov && <div className="vocab-section-label">Speaker’s view</div>}
@@ -136,10 +139,11 @@ function VocabOtherSenses({ label, senses, defLookup, navigateToLineage }: {
   defLookup?: VocabDefLookup;
   navigateToLineage: (value: string) => void;
 }) {
+  const order = useTopic().camps.map(c => c.key);
   return (
     <div className="vocab-section vocab-section-other" role="group" aria-label={label}>
       <div className="vocab-section-label">{label}</div>
-      {groupSensesByPov(senses).map((g, gi) => (
+      {groupSensesByPov(senses, order).map((g, gi) => (
         <div key={g.pov ?? `other-${gi}`} className="vocab-pov-group">
           {g.senses.map((rt, j) => (
             <VocabDefRow key={j} rt={rt} camp={g.pov ? <VocabPovLabel pov={g.pov} /> : <span className="vocab-def-camp vocab-def-camp-none">Other sense</span>} defLookup={defLookup} navigateToLineage={navigateToLineage} />

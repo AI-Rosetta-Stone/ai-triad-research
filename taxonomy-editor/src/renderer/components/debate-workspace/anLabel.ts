@@ -8,16 +8,10 @@
 // an id that already carries a prefix) is returned unchanged, so the function is safe to apply anywhere
 // an id is shown.
 
-/** Camp speaker id -> the 3-letter designator used in the label. `skp` matches the repo's own camp code. */
-export const AN_CAMP_PREFIX: Readonly<Record<string, string>> = {
-  accelerationist: 'ACC',
-  safetyist: 'SAF',
-  skeptic: 'SKP',
-};
-
 const PLAIN_AN_ID = /^AN-\d+$/;
 
-export function anLabel(id: string, speaker?: string | null): string {
-  const prefix = speaker ? AN_CAMP_PREFIX[speaker] : undefined;
+/** `camps` is the topic's camps; the designator is the camp's node-id prefix in capitals (`skp` gives `SKP`). */
+export function anLabel(id: string, speaker: string | null | undefined, camps: readonly { key: string; prefix: string }[]): string {
+  const prefix = camps.find(c => c.key === speaker)?.prefix.toUpperCase();
   return prefix && PLAIN_AN_ID.test(id) ? `${prefix}-${id}` : id;
 }

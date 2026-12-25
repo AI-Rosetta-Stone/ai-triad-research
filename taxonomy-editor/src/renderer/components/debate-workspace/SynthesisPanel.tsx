@@ -447,9 +447,10 @@ function NextMoves({ moves, id }: { moves: SynthesisView['nextMoves']; id: strin
 function CommonGround({ agreements, id }: { agreements: SynthesisView['agreements']; id: string }) {
   const points = agreements.points;
   useEffect(() => { warnFewCampsOnce(points); }, [points]);
+  const campCount = useTopic().camps.length;
   return (
     <section aria-labelledby={id}>
-      <SectionHead id={id} sectionKey="common-ground" text="Common ground" intro={commonGroundIntro(points)} />
+      <SectionHead id={id} sectionKey="common-ground" text="Common ground" intro={commonGroundIntro(points, campCount)} />
       {agreements.items.length > 0 ? (
         <ul className="syn-agree">
           {agreements.items.map((t, i) => (

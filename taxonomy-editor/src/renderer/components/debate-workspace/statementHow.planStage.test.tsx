@@ -3,8 +3,9 @@
 
 // t/3082: a community copy has no plan metadata; the Plan tab reads the published plan stage, and says loading while it is fetched.
 
+import { renderWithTopic as render } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import type { TranscriptEntry } from '../../types/debate';
 import { buildStatementHow, withPlanStage } from './statementHow';
 import { StatementHowLayout } from './StatementHowLayout';

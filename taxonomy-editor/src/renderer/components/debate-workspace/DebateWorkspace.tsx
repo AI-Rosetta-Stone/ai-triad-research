@@ -77,6 +77,7 @@ import { useHowModel } from './useHowModel';
 import { DebateTermsSection } from './glossary/DebateTermsSection';
 import { EvidenceContext, evidenceAvailability, useEvidenceState } from './EvidenceContext';
 import { EvidencePage } from './EvidencePage';
+import { useTopic } from '../../topic/TopicProvider';
 import './DebateWorkspace.css';
 import './viewTransition.css';
 import { scrollWithin } from '../../utils/scrollWithin';
@@ -96,6 +97,7 @@ interface ContextMenuState {
 // ── Similar POVs panel ───────────────────────────────────
 
 function DebateSimilarPovPanel({ query, onClose }: { query: string; onClose: () => void }) {
+  const topic = useTopic();
   const { semanticResults, getLabelForId } = useTaxonomyStore();
   const [searching, setSearching] = useState(true);
   const isFirstRender = useRef(true);
@@ -125,7 +127,7 @@ function DebateSimilarPovPanel({ query, onClose }: { query: string; onClose: () 
         <div className="debate-similar-pov-rows">
           {rows.map(r => {
             const label = getLabelForId(r.id);
-            const { colorVar } = nodeIdToTab(r.id);
+            const { colorVar } = nodeIdToTab(r.id, topic);
             return (
               <button
                 key={r.id}

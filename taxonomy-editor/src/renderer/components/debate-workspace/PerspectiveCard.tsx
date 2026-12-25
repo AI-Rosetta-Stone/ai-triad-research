@@ -18,6 +18,8 @@ import { useState, type ReactNode } from 'react';
 import { getPerspectiveProfile, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { openPerspectiveProfile } from '../perspectiveProfile/openPerspectiveProfile';
 import { useTopicSeats } from '../../topic/seats';
+import { useTopic } from '../../topic/TopicProvider';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
 import { PopoverCard } from './PopoverCard';
 import './PerspectiveCard.css';
 
@@ -67,6 +69,8 @@ export function PerspectiveProfileButton({ camp, className, beforeOpen, openProf
   /** The visible text: the camp name. */
   children: ReactNode;
 }) {
+  // t/3350: the profiles describe the AI topic's camps only; another topic's camp is a plain tag.
+  if (!isBuiltinTopic(useTopic())) return <span data-camp={camp} className={className}>{children}</span>;
   return (
     <button
       type="button"
@@ -93,6 +97,8 @@ export function PerspectiveChip({ camp, openProfile = openPerspectiveProfile, cl
   children: ReactNode;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const builtin = isBuiltinTopic(useTopic());
+  if (!builtin) return <span data-camp={camp} className={className}>{children}</span>; // t/3350: no profile for another topic's camp
   return (
     <>
       <button

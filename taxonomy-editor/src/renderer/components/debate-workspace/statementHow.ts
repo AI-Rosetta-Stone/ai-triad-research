@@ -8,7 +8,7 @@ export interface StatementHowItem {
   id: string; // the attacking or supporting node id
   text: string;
   kind: 'attacks' | 'supports';
-  speaker?: 'accelerationist' | 'safetyist' | 'skeptic'; // the attacker's POV speaker; absent for other speakers
+  speaker?: string; // the attacker's camp speaker; absent for other speakers
   /** t/1315: the transcript entry (statement) that holds this node, only when it is in the loaded transcript
    *  (the rule the synthesis transcript links use); absent means the id renders as plain text. */
   entryId?: string;
@@ -37,13 +37,14 @@ export function isConcedeThenAttack(items: StatementHowItem[], i: number): boole
   return items[i]?.kind === 'attacks' && prev?.kind === 'supports' && prev.id === items[i].id;
 }
 
-const POV_SPEAKERS = new Set(['accelerationist', 'safetyist', 'skeptic']);
+// A debate's speakers are the topic's camps plus these.
+const NOT_CAMP_SPEAKERS = new Set(['system', 'document', 'moderator', 'user']);
 
 /** The POV speaker of the entry that owns a node, or undefined for anything else (incl. 'system'). */
 function povSpeakerOf(nodeId: string, nodes: ArgumentNetworkNode[], transcript: TranscriptEntry[]): StatementHowItem['speaker'] {
   const node = nodes.find(n => n.id === nodeId);
   const speaker = transcript.find(e => e.id === node?.source_entry_id)?.speaker as string | undefined;
-  return speaker && POV_SPEAKERS.has(speaker) ? (speaker as StatementHowItem['speaker']) : undefined;
+  return speaker && !NOT_CAMP_SPEAKERS.has(speaker) ? speaker : undefined;
 }
 
 export interface StatementHowClaim {

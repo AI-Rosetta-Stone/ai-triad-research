@@ -6,10 +6,11 @@
 // section, camp-only parentheticals becoming chips (or "All three"), and one unified
 // bullet style with a trailing "details" disclosure for sub-points.
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithTopic as render } from '../../topic/testing';
-import { ConcludingSections, splitByHeadings, extractCampChips } from './SynthesisSections';
+import { ConcludingSections, splitByHeadings, extractCampChips as extractTopicChips } from './SynthesisSections';
 vi.mock('../../utils/scrollWithin', async (orig) => {
   const actual = await orig<typeof import('../../utils/scrollWithin')>();
   return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
@@ -21,6 +22,12 @@ vi.mock('react-markdown', () => ({ default: ({ children }: { children: string })
 function bullets(n: number, suffix = ''): string {
   return Array.from({ length: n }, (_, i) => `- Item ${i + 1}${suffix}`).join('\n');
 }
+
+/** The AI topic's chips, by name. */
+const extractCampChips = (text: string) => {
+  const r = extractTopicChips(text, BUILTIN_AI_CONTEXT.camps);
+  return { text: r.text, camps: r.camps.map(c => c.label) };
+};
 
 describe('splitByHeadings', () => {
   it('labels the leading heading-less block "Areas of Agreement" (spec §4)', () => {

@@ -202,7 +202,8 @@ function SourceRefRow({ sourceRef, srcIsUrl }: { sourceRef: string; srcIsUrl: bo
           {humanizeUrl(sourceRef)}
         </button>
       ) : (
-        <code style={{ fontSize: '0.85rem', wordBreak: 'break-all' }}>{sourceName}</code>
+        // t/3325: a resolved policy name is text; only an unresolved reference reads as code.
+        sourceName !== sourceRef ? <span>{sourceName}</span> : <code style={{ fontSize: '0.85rem', wordBreak: 'break-all' }}>{sourceName}</code>
       )}
       {srcIsUrl && (
         <button

@@ -7,8 +7,9 @@
 // in BdiGroundingView (covered by TaxonomyRefs.whyView.test.tsx). This file now just pins the
 // removal: TaxonomyRefsSection, forceExpanded, with refs, renders no BDI content at all.
 
+import { renderWithTopic as render } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 
 // t/4651: TaxNodeDetail (rendered unmocked by TaxonomyRefsSection, below) now calls
 // scrollIntoView on open — jsdom doesn't implement it.

@@ -33,6 +33,14 @@ export const DIMENSION_TOOLTIPS: Record<string, string> = {
   constituency_impact: 'Constituency impact (policymaker) — does the topic identify specific affected groups?\n\n0 = no groups named, 1 = general population, 2 = specific constituencies',
 };
 
+/** The tooltips for a topic. The AI topic's are above; another topic names its own camps and drops the AI examples. */
+export function dimensionTooltips(campLabels: readonly string[], builtin: boolean): Record<string, string> {
+  if (builtin) return DIMENSION_TOOLTIPS;
+  const out = Object.fromEntries(Object.entries(DIMENSION_TOOLTIPS).map(([key, text]) => [key, text.split('\n\nGood:')[0]]));
+  out.crux_density = `POV balance — do all the perspectives (${campLabels.join(', ')}) have nodes activated by this topic?`;
+  return out;
+}
+
 export const RATING_COLORS: Record<string, string> = {
   strong: '#16a34a',
   fair: '#d97706',
