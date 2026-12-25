@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ExportMenuButton } from './ExportMenuButton';
 import { ANON_SAVE_FAILED_LINE } from '../../bridge/anonLimit';
+import { BUILTIN_AI_CONTEXT, createPageTopicContext, toPublicTopic } from '@lib/topic/browser';
 
 // ── Mocks ────────────────────────────────────────────────────
 
@@ -569,5 +570,51 @@ describe('DebateActions — read-only for an anonymous visitor (t/725)', () => {
     prime({});
     render(<DebateActions {...actionsProps} />);
     expect(screen.getByText(NOTICE)).toBeTruthy();
+  });
+});
+
+// ── t/3298: the composer's placeholder names the open topic's first active seat ─────────
+
+describe('DebateActions — composer placeholder (t/3298)', () => {
+  const noop = () => {};
+  const actionsProps = { showParamHistory: false, setShowParamHistory: noop, showEvaluation: false, setShowEvaluation: noop };
+  const prime = (povers: string[]) => {
+    mockStore.activeDebate = { phase: 'active', active_povers: povers, transcript: [], neutral_evaluations: [], protocol_id: 'structured' };
+    mockStore.debateGenerating = null;
+    mockStore.debateError = null;
+    mockStore.debateRetryAction = null;
+    mockStore.dailyLimitPaused = false;
+    mockStore.toggleStepMode = vi.fn();
+    mockStore.setDebatePhase = vi.fn();
+    mockStore.setError = vi.fn();
+  };
+  const otherTopic = () => {
+    const manifest = structuredClone(toPublicTopic(BUILTIN_AI_CONTEXT)) as unknown as { id: string; camps: Array<{ key: string; label: string; prefix: string; taxonomyFile: string }> };
+    manifest.id = 'tidal-power';
+    manifest.camps = manifest.camps.map((c, i) => {
+      const key = ['builder', 'steward', 'witness'][i];
+      return { ...c, key, label: key[0].toUpperCase() + key.slice(1), prefix: ['bld', 'stw', 'wit'][i], taxonomyFile: `${key}.json` };
+    });
+    return createPageTopicContext('tidal-power', manifest, { warn: () => {} });
+  };
+
+  it('another topic: names its own seat, never an AI camp', () => {
+    prime(['builder', 'steward']);
+    render(<DebateActions {...actionsProps} />, otherTopic());
+    const placeholder = screen.getByPlaceholderText(/Ask the debater/).getAttribute('placeholder')!;
+    expect(placeholder).toBe('Ask the debater… (@Builder to target)');
+    expect(placeholder).not.toMatch(/safetyist|accelerationist|skeptic/i);
+  });
+
+  it('skips a seat that is not active in this debate', () => {
+    prime(['witness']);
+    render(<DebateActions {...actionsProps} />, otherTopic());
+    expect(screen.getByPlaceholderText(/Ask the debater/).getAttribute('placeholder')).toBe('Ask the debater… (@Witness to target)');
+  });
+
+  it('the AI topic names its first active seat', () => {
+    prime(['safetyist', 'skeptic']);
+    render(<DebateActions {...actionsProps} />);
+    expect(screen.getByPlaceholderText(/Ask the debater/).getAttribute('placeholder')).toBe('Ask the debater… (@Safetyist to target)');
   });
 });

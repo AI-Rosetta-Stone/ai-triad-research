@@ -35,8 +35,6 @@ export interface SynthesisInput {
   transcript: string;
   audience?: DebateAudience;
   cruxTracker?: TrackedCrux[];
-  /** Policy lines like "pol-001: Ban autonomous weapons". Max 10. */
-  policyLines?: string[];
   /** Whether the debate was sourced from a document/URL. */
   hasSourceDoc?: boolean;
   /** For flight-recorder correlation of the list-normalisation WARNs (t/775). */
@@ -87,7 +85,7 @@ export type SynthesisPhaseName = 'extract' | 'map' | 'evaluate';
 const PHASE_KEYS = {
   extract: ['areas_of_agreement', 'areas_of_disagreement', 'cruxes', 'unresolved_questions'],
   map: ['taxonomy_coverage', 'argument_map', 'taxonomy_proposals', 'taxonomy_modifications'],
-  evaluate: ['preferences', 'policy_implications', 'topic_resolution'],
+  evaluate: ['preferences', 'topic_resolution'],
 } as const;
 
 /**
@@ -273,10 +271,6 @@ export async function runSynthesisPhases(
     return outcome.text;
   };
 
-  const policyContext = input.policyLines?.length
-    ? `\n\n=== POLICY REGISTRY (reference pol-NNN IDs for policy implications) ===\n${input.policyLines.slice(0, 10).join('\n')}`
-    : '';
-
   const cruxContext = (input.cruxTracker?.length ?? 0) > 0
     ? formatCruxResolutionContext(input.cruxTracker!)
     : undefined;
@@ -362,7 +356,7 @@ export async function runSynthesisPhases(
   const argMapSummary = JSON.stringify(mapData.argument_map ?? []);
   const evalRaw = await synthGenerate(
     'synthesis.evaluate',
-    synthEvaluatePrompt(input.camps, input.topic, disagreementsSummary, argMapSummary, policyContext, input.audience),
+    synthEvaluatePrompt(input.camps, input.topic, disagreementsSummary, argMapSummary, input.audience),
     'Synthesis Phase 3: Evaluate',
   );
   let evalData = parsePhaseResponse(evalRaw, 'Phase 3', PHASE_KEYS.evaluate, warn);
@@ -375,7 +369,7 @@ export async function runSynthesisPhases(
     checkAborted?.();
     const retryRaw = await synthGenerate(
       'synthesis.evaluate',
-      synthEvaluatePrompt(input.camps, input.topic, disagreementsSummary, argMapSummary, policyContext, input.audience),
+      synthEvaluatePrompt(input.camps, input.topic, disagreementsSummary, argMapSummary, input.audience),
       'Synthesis Phase 3: Evaluate (retry)',
     );
     const retryData = parsePhaseResponse(retryRaw, 'Phase 3 retry', PHASE_KEYS.evaluate, warn);

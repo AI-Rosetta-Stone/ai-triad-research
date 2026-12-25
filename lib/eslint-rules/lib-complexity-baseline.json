@@ -181,7 +181,7 @@
     "countOver": 1
   },
   "debate/debateEngine/phases/crossRespond.ts": {
-    "max": 239,
+    "max": 202,
     "countOver": 3
   },
   "debate/debateEngine/phases/diversityInjection.ts": {
@@ -319,10 +319,6 @@
   "debate/phaseTransitions.ts": {
     "max": 33,
     "countOver": 4
-  },
-  "debate/policyDebateHistory.ts": {
-    "max": 21,
-    "countOver": 1
   },
   "debate/policyScoring.ts": {
     "max": 18,

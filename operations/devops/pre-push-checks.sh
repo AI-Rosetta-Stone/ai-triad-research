@@ -504,6 +504,20 @@ discover_pwsh_for_vitest() {
   fi
   echo "pre-push: WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found (checked: ${_2656_checked}). The TS/PS parity tests will fail until PowerShell 7 is installed (winget install Microsoft.PowerShell) or its directory is added to PATH. Failing closed, as before." >&2
 }
+# t/3237: the program the PowerShell PARSE check runs. `pwsh` when it is on PATH (unchanged); else, on Windows, the one trusted install the
+# t/2656 lookup above verifies, run by its absolute path (PATH is not changed). Prints nothing and returns 1 when there is none.
+# Only the parse check (about 1 s) uses this; the repo lints (23-53 s measured, t/3237) still need `pwsh` on PATH.
+parse_check_pwsh() {
+  if command -v "$PWSH" >/dev/null 2>&1; then echo pwsh; return 0; fi
+  [ "$PWSH_DISCOVERY_MODE" = off ] && return 1
+  case "$OSTYPE" in msys*|cygwin*) ;; *) return 1 ;; esac
+  command -v timeout >/dev/null 2>&1 || return 1
+  _pc_pf=$(_2656_registry_program_files) || return 1
+  _pc_cand="$(printf '%s' "$_pc_pf" | sed 's|^\([A-Za-z]\):|/\1|; s|\\|/|g')/PowerShell/7/pwsh.exe"
+  _2656_verify_pwsh "$_pc_cand" || return 1
+  printf '%s\n' "$_pc_cand"
+}
+
 # t/2656: run the vitest batches, with a discovered pwsh scoped to these child processes only.
 run_vitest_batches() {
   discover_pwsh_for_vitest
@@ -873,7 +887,7 @@ for step in $PLAN; do
       ( exit $rc ) ;;
     parse)
       label="PowerShell parse ($# file(s))"; exact=1
-      if ! command -v "$PWSH" >/dev/null 2>&1; then
+      if ! parse_pwsh=$(parse_check_pwsh); then
         echo "pre-push: WARN pwsh not found; skipping the PowerShell parse check (CI's Pester still loads these files)." >&2
         IFS='
 '
@@ -883,7 +897,7 @@ for step in $PLAN; do
       # thousands of changed .ps1 files would pass Windows' ~32 K limit and block the push with an
       # unrelated error. printf is a builtin, so it has no such limit. Still the literal `pwsh` (t/289).
       tmp=$(mktemp -d) && extract_pushed "$tmp" "$@" && parselist=$(mktemp) && printf '%s\n' "$@" > "$parselist" &&
-        ( cd "$tmp" && run_clean pwsh -NoProfile -NonInteractive -File "$ROOT/operations/devops/Test-PowerShellSyntax.ps1" -PathsFile "$parselist" ) >&2
+        ( cd "$tmp" && run_clean "$parse_pwsh" -NoProfile -NonInteractive -File "$ROOT/operations/devops/Test-PowerShellSyntax.ps1" -PathsFile "$parselist" ) >&2
       rc=$?
       rm -f "$parselist"
       ( exit $rc ) ;;

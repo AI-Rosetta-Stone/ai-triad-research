@@ -13,9 +13,10 @@ import { topicRevisionFor } from '../../../lib/debate/personaResolverNode.js';
 import { safeSerialize } from '../../../lib/debate/persistence.js';
 import { createDebateFiles, writeHeldFile } from './debateFiles.js';
 import { isPackPathRefusal } from './packDataFiles.js';
+import { servedTopic } from './servedTopic.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { SERVER_OWNED_DEBATE_FIELDS, keepStoredServerOwnedFields } from '../../../lib/debate/serverOwnedFields.js';
-import { campsFromTranscript, type DebateCamp } from '../../../lib/debate/debateCamps.js';
+import { campsFromTranscriptIn, type DebateCamp } from '../../../lib/debate/debateCamps.js';
 import { normalizeDebateOrigin } from '../../../lib/debate/types/session.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { loadGlossaryFile, saveGlossaryFile } from './debateGlossaryIO.js';
@@ -145,7 +146,7 @@ function extractSummary(data: Record<string, unknown>): DebateSessionSummary {
     topic_text: topic?.final ?? topic?.original ?? '',
     model: data.debate_model as string | undefined,
     turn_count: transcript.filter((t: { type?: string }) => t.type === 'statement' || t.type === 'opening').length,
-    camps: campsFromTranscript(transcript),
+    camps: campsFromTranscriptIn(servedTopic().ctx, transcript) as DebateCamp[], // t/3265: a topic's own prefixes; DebateCamp names only the AI topic's
     ...extractInquiryFields(data),
   };
 }

@@ -4,6 +4,7 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { filterByPovTag, povTagFilterOptions, type PovTagFilter } from '../../utils/povTagFilter';
 import { PovTagFilterSelect } from './PovTagFilterSelect';
+import { useWithoutEvidenceFilter } from '../sourceMark/withoutEvidence';
 import { PovTagProposalButton } from './PovTagProposalQueue';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
@@ -584,7 +585,7 @@ export function PovTab({ pov }: PovTabProps) {
     return () => { cancelled = true; };
   }, [isDtSort, file]);
 
-  const filteredNodes = useMemo(() => {
+  const toggledNodes = useMemo(() => {
     const tagged = filterByPovTag(file?.nodes ?? [], tagFilter);
     if (!isDtSort || !file) return tagged;
     let nodes = tagged;
@@ -596,6 +597,7 @@ export function PovTab({ pov }: PovTabProps) {
     }
     return nodes;
   }, [isDtSort, file, tagFilter, dtTierFilter, dtStaleOnly, staleNodeIds]);
+  const { shown: filteredNodes, bar: evidenceFilterBar } = useWithoutEvidenceFilter(toggledNodes, pov); // t/3196
 
   const [listCollapsed, setListCollapsed] = useState(false);
   const [detailCollapsed, setDetailCollapsed] = useState(false);
@@ -907,6 +909,7 @@ export function PovTab({ pov }: PovTabProps) {
             </label>
           </div>
         )}
+        {evidenceFilterBar}
         <PovAboutCard pov={pov} />
         <div className="list-panel-items">
           <NodeTree nodes={filteredNodes} selectedNodeId={selectedNodeId} onSelect={(id: string) => { nav.push({ view: 'detail', id }); setSelectedNodeId(id); }} pov={pov} sortMode={sortMode} similarScores={similarScoresMap} clusters={clusterGroups} clusterLoading={clusterLoading} misfits={clusterMisfits} onVisibleIdsChange={setVisibleIds} conflicts={nodeConflicts.conflicts} resolveUrl={syncStatus.pr_url} showDebateTestedChip={isDtSort} />

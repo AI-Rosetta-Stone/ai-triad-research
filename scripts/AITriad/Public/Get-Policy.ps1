@@ -98,7 +98,10 @@ function Get-Policy {
         $PovFiles = Get-TopicPovFileMapForRead   # the active topic's buckets and files (t/3271)
         foreach ($PovKey in $PovFiles.Keys) {
             $FilePath = Join-Path $TaxDir $PovFiles[$PovKey]
-            if (-not (Test-Path $FilePath)) { continue }
+            if (-not (Test-Path $FilePath)) {
+                Write-MissingTopicFileWarning -Command 'Get-Policy -IncludeUsage' -Path $FilePath -Effect 'its nodes are left out of the policies'' usage'
+                continue
+            }
             $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
             foreach ($Node in $FileData.nodes) {
                 if (-not $Node.PSObject.Properties['graph_attributes'] -or $null -eq $Node.graph_attributes) { continue }

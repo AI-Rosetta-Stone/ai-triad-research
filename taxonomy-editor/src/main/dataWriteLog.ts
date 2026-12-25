@@ -12,6 +12,7 @@ import path from 'path';
 
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import type { AuditEvent } from '../../../lib/linkTargets/index.js';
+import { assertNotLink } from './packDataFiles.js';
 
 export const DATA_WRITES_FILE = 'data-writes.jsonl';
 
@@ -41,6 +42,7 @@ const DEFAULT_CALLER = 'ElectronMain:saveDebateGlossary registryAdd';
 function appendLine(dataRoot: string, record: Record<string, unknown>): void {
   const file = path.join(dataRoot, DATA_WRITES_FILE);
   fs.mkdirSync(path.dirname(file), { recursive: true });
+  assertNotLink(file);
   fs.appendFileSync(file, JSON.stringify(record) + '\n', 'utf-8');
 }
 

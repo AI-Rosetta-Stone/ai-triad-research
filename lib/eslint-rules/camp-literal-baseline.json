@@ -117,7 +117,6 @@
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/TensionsListDetail.tsx": 4,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/types.ts": 3,
   "taxonomy-editor/src/renderer/components/debate-workspace/anLabel.ts": 3,
-  "taxonomy-editor/src/renderer/components/debate-workspace/DebateActionBar.tsx": 1,
   "taxonomy-editor/src/renderer/components/debate-workspace/statementHow.ts": 6,
   "taxonomy-editor/src/renderer/components/debate-workspace/StatementHowClaims.tsx": 6,
   "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisPanel.tsx": 3,

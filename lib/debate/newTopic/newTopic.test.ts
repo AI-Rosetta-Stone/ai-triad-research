@@ -164,6 +164,9 @@ describe('step 3, camps', () => {
     ['a listed organisation', 'Acme Institute says so.', 'names "Acme Institute"'],
     ['a year', 'Things changed in 2019.', 'a figure, a year or a web address'],
     ['a plain number', 'It would power 3,000 homes.', 'a figure, a year or a web address'],
+    ['a number joined to its unit', 'It would add 500MW.', 'a figure, a year or a web address'],
+    ['a sum of money', 'It would cost $3bn.', 'a figure, a year or a web address'],
+    ['a distance', 'Lines run 50km offshore.', 'a figure, a year or a web address'],
   ])('refuses a comparison paragraph with %s', async (_what, paragraph, problem) => {
     const views = camps.map(c => ({ campKey: c.key, paragraph }));
     const reply = await runStep('camps', { ...input, accepted: camps, contrastSubtopics: ['fish', 'bills'], namesToAvoid: ['Acme Institute'] }, stub({ contrast: [{ subtopic: 'fish', views }, { subtopic: 'bills', views }] }).call, 'contrast');
@@ -188,6 +191,19 @@ describe('step 3, camps', () => {
     expect((await reply('Bills should fall before 2030, and CO2 with them.')).ok).toBe(true);
     expect((await reply('Bills should fall by 2040.')).ok).toBe(false);
     expect((await reply('Bills would fall 2030 percent.')).ok).toBe(false);
+  });
+
+  it('passes names that merely contain digits, and a figure the sub-topic already gives', async () => {
+    const asked = subtopics.map(s => (s.id === 'bills' ? { ...s, label: 'The 500MW array' } : s));
+    const reply = async (paragraph: string) => {
+      const views = camps.map(c => ({ campKey: c.key, paragraph }));
+      return runStep('camps', { ...input, subtopics: asked, accepted: camps, contrastSubtopics: ['fish', 'bills'], namesToAvoid: [] },
+        stub({ contrast: [{ subtopic: 'fish', views }, { subtopic: 'bills', views }] }).call, 'contrast');
+    };
+    for (const fine of ['CO2 and PM2.5 fall.', 'COVID-19 and GPT-4.5 changed the 21st century.', 'A 3D model over 5G links.', 'The 500MW array matters.']) {
+      expect((await reply(fine)).ok, fine).toBe(true);
+    }
+    for (const figure of ['It needs 5GW.', 'It needs 50MW.']) expect((await reply(figure)).ok, figure).toBe(false);
   });
 
   it('compares the two sub-topics the input names', async () => {
