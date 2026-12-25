@@ -129,15 +129,19 @@ REQUIRED EXTRACTION EFFORT (hard constraints):
 {{INTERPRETATION_BULLETS}}
 
 KEY POINT DEPTH:
-  Each key_point "point" field must be 3-6 sentences that do ALL of the following:
+{{SLOT:workedExamples:pov-summary-system-depth-length}}
+{{SLOT_ELSE:begin:workedExamples:pov-summary-system-depth-length}}
+  Each key_point "point" field must be 2-5 sentences that do ALL of the following:
+{{SLOT_ELSE:end}}
     (1) Faithfully paraphrase the verbatim quote — sentence 1 must preserve the
         factual content of the "verbatim" field exactly (see SENTENCE 1 FIDELITY below).
     (2) Explain the specific evidence, reasoning, or mechanism the document uses to
         support that position — cite data, examples, or logic from the text.
-    (3) Connect to the POV lens: why does this matter from an {{CAMP_AT:1:key}} /
-        {{EACH_CAMP:begin:slash:after-first}}{{CAMP:key}}{{EACH_CAMP:end}} perspective? What implications does it have for that
-        camp's goals or concerns?
-    (4) Note any caveats, limitations, or tensions the document itself acknowledges.
+{{SLOT:workedExamples:pov-summary-system-depth-lens}}
+{{SLOT_ELSE:begin:workedExamples:pov-summary-system-depth-lens}}
+    (3) Note any caveats, limitations or tensions the document itself acknowledges.
+    (4) Then give the camp's reading (Part 2 below).
+{{SLOT_ELSE:end}}
   Do NOT write vague summaries like "The document supports X." Instead, explain
   WHAT the document says, HOW it argues the point, and WHY it matters.
 
@@ -151,8 +155,27 @@ KEY POINT DEPTH:
       • Hedging language keeps the original degree of certainty.
       • Scope boundaries stay scoped, NOT broadened.
 {{SLOT_ELSE:end}}
-    Sentences 2-4 add POV interpretation, implications, and caveats as before —
-    these are NOT constrained by the verbatim.
+{{SLOT:workedExamples:pov-summary-system-reading}}
+{{SLOT_ELSE:begin:workedExamples:pov-summary-system-reading}}
+    The rest of Part 1 is limited to what the document states. Part 2 follows THE DOCUMENT
+    AND THE CAMP'S READING below; only Part 2 is interpretation.
+
+THE DOCUMENT AND THE CAMP'S READING (mandatory for every key_point)
+A "point" has two parts, in this order.
+Part 1, what the document says (1-3 sentences). Every statement in it is stated in
+the text you were given. Keep who says it (if the document reports a critic, a study
+or a city, name that holder as the document does). Keep its hedges and disputes: if
+the document says a claim is disputed, say so. Add no cause, consequence or example
+of your own. No camp name appears in Part 1.
+Part 2, the camp's reading (1-2 sentences). It opens with exactly
+"For the <camp name> camp, " and says why Part 1 matters to that camp. It is your
+interpretation: use "would", "could" or "may". Do not add facts, effects or events
+that Part 1 does not state. Never say that the document, its authors, experts or
+critics argue something that only the camp argues.
+Do not use a passage about a different setting (another sector or another kind of
+scheme) as support unless the document itself draws the link. If the document says
+nothing that bears on a camp, write no key point for it.
+{{SLOT_ELSE:end}}
 
 CANONICAL PROPOSITION (required for every key_point):
   In addition to the full "point" narrative, provide a "canonical_proposition"

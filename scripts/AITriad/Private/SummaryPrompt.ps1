@@ -51,6 +51,32 @@ function Get-AITSummaryInterpretationPrompt {
     }
 }
 
+function Get-AITSummaryPointPrompt {
+    # t/3395: what the schema asks of a key point's "point". The AI topic's request stays as it was; other topics keep what the document
+    # says apart from the camp's reading of it (Comp-Linguist's wording).
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)][string]$TopicId)
+
+    if ($TopicId -ceq 'ai-policy') {
+        return @{
+            POINT_LEAD_FIRST = "3-6 sentences: (1) state what the document claims, (2) explain the evidence/reasoning/mechanism it uses, (3) connect to this POV's goals or concerns, (4) note caveats — "
+            POINT_LEAD       = '3-6 sentences: position, evidence/reasoning, POV implications, caveats — '
+            POINT_TAIL       = ' lens'
+            CLAIM_VERBATIM_FIELD = ''
+        }
+    }
+    $Lead = '2-5 sentences. First what the document says (1-3 sentences, no camp names), then \"For the '
+    # t/3395: a claim with a figure also gives the document's sentence; Repair-SummaryClaimSentence checks it.
+    $Sentence = 'REQUIRED when the claim states a figure (a number, percentage or amount, in digits or words); omit otherwise. The sentence or sentences of the document that state the figure, copied exactly: one string, or an array of 2 to 4 strings when the figures are in separate places. A claim is discarded when its quoted sentences do not hold its figures.'
+    @{
+        POINT_LEAD_FIRST     = $Lead
+        POINT_LEAD           = $Lead
+        POINT_TAIL           = ' camp, ...\" (1-2 sentences, interpretation only)'
+        CLAIM_VERBATIM_FIELD = "`n      `"verbatim`": `"<$Sentence>`","
+    }
+}
+
 function Get-AITSummaryPrompt {
     <#
     .SYNOPSIS
@@ -67,7 +93,9 @@ function Get-AITSummaryPrompt {
 
     # The manifest only: these fields need nothing else of the topic context.
     $DataRoot = [string](Get-DataRoot)
-    $All = Get-AITSummaryInterpretationPrompt -Manifest (Get-AITriadTopicManifestForRead -DataRoot $DataRoot) -DataRoot $DataRoot
+    $Manifest = Get-AITriadTopicManifestForRead -DataRoot $DataRoot
+    $All = Get-AITSummaryInterpretationPrompt -Manifest $Manifest -DataRoot $DataRoot
+    $All += Get-AITSummaryPointPrompt -TopicId ([string]$Manifest['topic']['id'])
     foreach ($Key in $Replacements.Keys) { $All[$Key] = $Replacements[$Key] }
     Get-Prompt -Name $Name -Replacements $All -AllowUnresolved
 }

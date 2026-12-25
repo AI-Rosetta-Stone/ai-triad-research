@@ -757,6 +757,38 @@ EXAMPLE OUTPUT (for a hypothetical document about EU AI regulation):
   }
 }
 '@
+        # t/3395: the AI topic keeps these passages as they were; other topics get the text in the prompt file.
+        'pov-summary-system-depth-length' = @'
+  Each key_point "point" field must be 3-6 sentences that do ALL of the following:
+'@
+        'pov-summary-system-depth-lens' = @'
+    (3) Connect to the POV lens: why does this matter from an accelerationist /
+        safetyist / skeptic perspective? What implications does it have for that
+        camp's goals or concerns?
+    (4) Note any caveats, limitations, or tensions the document itself acknowledges.
+'@
+        'pov-summary-system-reading' = @'
+    Sentences 2-4 add POV interpretation, implications, and caveats as before —
+    these are NOT constrained by the verbatim.
+'@
+        'pov-summary-chunk-system-reading' = @'
+  Sentences 2-4 add POV interpretation, implications, and caveats as before —
+  these are NOT constrained by the verbatim.
+'@
+        'pov-summary-chunk-system-mechanism-vocabulary' = @'
+  Vocabulary:
+    product_mandate        — platform design requirements imposed by regulatory/judicial action
+    incident_investigation — post-hoc forensic review of AI failures by an independent body
+    liability_regime       — legal accountability and damages frameworks for AI-caused harms
+    disclosure_requirement — transparency, audit, or reporting mandates
+    capability_prohibition — banning or restricting specific AI capabilities or applications
+    governance_body        — creation of institutional oversight bodies or regulatory agencies
+    market_mechanism       — economic incentives, taxes, subsidies, or market-structure interventions
+    research_investment    — directing funding or capacity toward scientific inquiry
+    standard_setting       — technical benchmarks, certification frameworks, or interoperability standards
+    deployment_restriction — conditions on when, where, or for whom AI may be deployed
+    other                  — note the mechanism type in the point field
+'@
     }
     foreach ($Key in @($Table.Keys)) { $Table[$Key] = $Table[$Key] -replace '\r?\n', $EndOfLine }
     $Table
