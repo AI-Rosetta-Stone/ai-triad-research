@@ -58,6 +58,14 @@ Describe 'New-TopicPack' {
         git -C $Pack.Path ls-files TAXONOMY_VERSION | Should -Be 'TAXONOMY_VERSION'
     }
 
+    It 'has a committed topic check that matches the reviewed template (t/3301)' {
+        $Pack = script:New-Pack 'checked'
+        git -C $Pack.Path ls-files .github | Should -Be '.github/workflows/topic-check.yml'
+        $Read = { param($File) (Get-Content -Raw -LiteralPath $File) -replace "`r`n", "`n" }
+        $Template = & $Read (Join-Path $PSScriptRoot '..' 'operations' 'devops' 'topic-pack' 'topic-check.yml')
+        (& $Read (Join-Path $Pack.Path '.github' 'workflows' 'topic-check.yml')) | Should -BeExactly $Template -Because 'the module ships a copy: update scripts/RosettaStone/templates/topic-check.yml with the template'
+    }
+
     It 'refuses a folder that already holds something' {
         $Folder = Join-Path $TestDrive 'occupied'
         $null = New-Item -ItemType Directory $Folder

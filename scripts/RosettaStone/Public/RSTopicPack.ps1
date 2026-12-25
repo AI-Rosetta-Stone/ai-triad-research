@@ -65,6 +65,10 @@ function New-RSTopicPack {
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, 'TAXONOMY_VERSION'), "1.0.0`n", $Utf8)
     $ConflictsFile = New-RSEmptyConflictsFile -Pack $Pack
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, 'wording', 'wording.json'), "{`n  `"wordingFormat`": 1,`n  `"slots`": {}`n}`n", $Utf8)
+    # t/3301: the topic's repository checks its own files on GitHub. The shipped copy of operations/devops/topic-pack/topic-check.yml.
+    $Workflow = '.github/workflows/topic-check.yml'
+    $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::Combine($Pack, '.github', 'workflows'))
+    [System.IO.File]::Copy([System.IO.Path]::Combine($PSScriptRoot, '..', 'templates', 'topic-check.yml'), [System.IO.Path]::Combine($Pack, $Workflow))
     $null = Update-RSSetupFlow -Path $Pack -Create -Change { param($Flow) $Flow['pending'] = [ordered]@{ name = $Name } }
 
     # sources/ holds other people's documents, so it is its own repository and the pack never tracks a file in it (ADR-0003 section 2).
@@ -81,7 +85,7 @@ function New-RSTopicPack {
         }
     }
     # Paths are named, never '.', so the pack's commit cannot take in the sources repository.
-    $PackFiles = @('.gitattributes', '.gitignore', 'README.md', 'TAXONOMY_VERSION', 'setup/flow.json', 'wording/wording.json', $ConflictsFile) +
+    $PackFiles = @('.gitattributes', '.gitignore', 'README.md', 'TAXONOMY_VERSION', 'setup/flow.json', 'wording/wording.json', $ConflictsFile, $Workflow) +
         @($script:RSPackFolders | Where-Object { $_ -notin 'setup', 'sources' } | ForEach-Object { "$_/.gitkeep" })
     $Commit = Save-RSPackCommit -Path $Pack -Files $PackFiles -Message 'Create the topic pack'
     $SourcesCommit = Save-RSPackCommit -Path $Sources -Files @('.gitattributes', '.gitignore', 'README.md') -Message 'Create the sources repository'
