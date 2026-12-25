@@ -37,7 +37,7 @@ function campsPart(input: StepInput<'camps'>, part: string): PartPlan {
   const wanted = input.contrastSubtopics ?? input.subtopics.slice(0, 2).map(s => s.id);
   const chosen = input.subtopics.filter(s => wanted.includes(s.id));
   if (chosen.length !== 2 || input.accepted.length < 2) throw new InputError('the contrast part needs the accepted camps and two known sub-topic ids');
-  return { prompt: contrastPrompt(input, chosen), ...size(1500), check: a => checkContrast(a, input.accepted, wanted, input.namesToAvoid), shapeResult: same };
+  return { prompt: contrastPrompt(input, chosen), ...size(1500), check: a => checkContrast(a, input.accepted, wanted, input.namesToAvoid, JSON.stringify(chosen.map(({ id: _id, ...words }) => words))), shapeResult: same };
 }
 
 function seedsPart(input: StepInput<'seeds'>, part: string): PartPlan {

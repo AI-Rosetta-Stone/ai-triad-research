@@ -21,7 +21,8 @@ function New-RSTopicError {
         # An unexpected exception's own text is not shown: it can carry a path, a reply or a key.
         problem   = if ($Has) { [string]$Target['Problem'] } else { 'The command failed unexpectedly.' }
         location  = if ($Has) { [string]$Target['Location'] } else { '' }
-        nextSteps = if ($Has) { @($Target['NextSteps']) } else { @() }
+        # An array even with one step or none: an `if` expression unrolls it to a string or $null (t/3290).
+        nextSteps = [string[]]@(if ($Has) { $Target['NextSteps'] })
     }
 }
 
