@@ -131,7 +131,7 @@ export function LookaheadTab(props: LookaheadTabProps) {
         const deltaColor = delta > 0.05 ? 'var(--success)' : delta >= 0 ? 'var(--warning)' : 'var(--danger)';
         return (
           // eslint-disable-next-line local/no-inline-style -- dynamic deltaColor border/background
-          <div style={{ padding: 8, margin: '6px 0', borderLeft: `3px solid ${deltaColor}`, background: `${deltaColor}08`, borderRadius: 4 }}>
+          <div style={{ padding: 8, margin: '6px 0', borderLeft: `3px solid ${deltaColor}`, background: `color-mix(in srgb, ${deltaColor} 3%, transparent)`, borderRadius: 4 }}>
             <div className="look-gauge-row">
               <span>Before: <strong>{before.toFixed(3)}</strong></span>
               {/* eslint-disable-next-line local/no-inline-style -- dynamic deltaColor */}
@@ -162,7 +162,7 @@ export function LookaheadTab(props: LookaheadTabProps) {
             <div className="look-section-label">STRATEGIC ASSESSMENT</div>
             {assessments.map((a, i) => (
               // eslint-disable-next-line local/no-inline-style -- dynamic borderLeft color
-              <div key={i} style={{ margin: '3px 0', paddingLeft: 8, borderLeft: `2px solid ${a.includes('Pattern:') ? (r.pass ? 'var(--success)40' : 'var(--danger)40') : 'var(--text-muted)40'}` }}>
+              <div key={i} style={{ margin: '3px 0', paddingLeft: 8, borderLeft: `2px solid ${a.includes('Pattern:') ? (r.pass ? 'color-mix(in srgb, var(--success) 25%, transparent)' : 'color-mix(in srgb, var(--danger) 25%, transparent)') : 'color-mix(in srgb, var(--text-muted) 25%, transparent)'}` }}>
                 {a}
               </div>
             ))}
@@ -226,12 +226,12 @@ export function LookaheadTab(props: LookaheadTabProps) {
               const { marginalDelta, reason, claimColor, label } = deriveClaimMeta(c, pca, firstPca);
               return (
                 // eslint-disable-next-line local/no-inline-style -- dynamic claimColor border
-                <div key={i} style={{ margin: '4px 0', paddingLeft: 8, borderLeft: `2px solid ${claimColor}40`, fontSize: '0.7rem' }}>
+                <div key={i} style={{ margin: '4px 0', paddingLeft: 8, borderLeft: `2px solid color-mix(in srgb, ${claimColor} 25%, transparent)`, fontSize: '0.7rem' }}>
                   <div className="look-claim-header">
                     {/* eslint-disable-next-line local/no-inline-style -- dynamic claimColor */}
                     <span style={{ fontFamily: 'monospace', fontSize: 'var(--text-2xs)', color: claimColor, fontWeight: 600 }}>{c.strength.toFixed(2)}</span>
                     {/* eslint-disable-next-line local/no-inline-style -- dynamic claimColor background+color */}
-                    <span style={{ fontSize: 'var(--text-2xs)', padding: '0 4px', borderRadius: 3, background: `${claimColor}15`, color: claimColor, fontWeight: 600 }}>{label}</span>
+                    <span style={{ fontSize: 'var(--text-2xs)', padding: '0 4px', borderRadius: 3, background: `color-mix(in srgb, ${claimColor} 8%, transparent)`, color: claimColor, fontWeight: 600 }}>{label}</span>
                     {marginalDelta != null && (
                       // eslint-disable-next-line local/no-inline-style -- dynamic marginalDelta color
                       <span style={{ fontFamily: 'monospace', fontSize: 'var(--text-2xs)', color: marginalDelta >= 0 ? 'var(--success)' : 'var(--danger)', fontWeight: 600 }}>
@@ -336,12 +336,12 @@ export function LookaheadTab(props: LookaheadTabProps) {
                     const pcColor = pc ? (pc.classification === 'STRONG' ? 'var(--success)' : 'var(--danger)') : 'var(--text-muted)';
                     return (
                       // eslint-disable-next-line local/no-inline-style -- dynamic pcColor border
-                      <div key={ci} style={{ margin: '3px 0', paddingLeft: 8, borderLeft: `2px solid ${pcColor}40`, fontSize: 'var(--text-2xs)' }}>
+                      <div key={ci} style={{ margin: '3px 0', paddingLeft: 8, borderLeft: `2px solid color-mix(in srgb, ${pcColor} 25%, transparent)`, fontSize: 'var(--text-2xs)' }}>
                         <div className="look-regen-claim-header">
                           {/* eslint-disable-next-line local/no-inline-style -- dynamic pcColor */}
                           <span style={{ fontFamily: 'monospace', fontSize: 'var(--text-2xs)', color: pcColor, fontWeight: 600 }}>{c.strength.toFixed(2)}</span>
                           {/* eslint-disable-next-line local/no-inline-style -- dynamic pcColor background+color */}
-                          {pc && <span style={{ fontSize: 'var(--text-2xs)', padding: '0 3px', borderRadius: 2, background: `${pcColor}15`, color: pcColor, fontWeight: 600 }}>{pc.classification}</span>}
+                          {pc && <span style={{ fontSize: 'var(--text-2xs)', padding: '0 3px', borderRadius: 2, background: `color-mix(in srgb, ${pcColor} 8%, transparent)`, color: pcColor, fontWeight: 600 }}>{pc.classification}</span>}
                           {/* eslint-disable-next-line local/no-inline-style -- dynamic pcColor */}
                           {pc && <span style={{ fontFamily: 'monospace', fontSize: 'var(--text-2xs)', color: pcColor }}>{'Δ'}u {pc.marginal_delta >= 0 ? '+' : ''}{pc.marginal_delta.toFixed(4)}</span>}
                         </div>

@@ -121,9 +121,9 @@ export function PlanTab(props: PlanTabProps) {
                 const typeColor = isTrap ? 'var(--danger)' : isGap ? 'var(--warning)' : isShift ? 'var(--text-secondary)' : 'var(--text-muted)';
                 return (
                   // eslint-disable-next-line local/no-inline-style -- dynamic borderLeft color from typeColor
-                  <div key={i} style={{ margin: '4px 0', paddingLeft: 8, borderLeft: `2px solid ${typeColor}40` }}>
+                  <div key={i} style={{ margin: '4px 0', paddingLeft: 8, borderLeft: `2px solid color-mix(in srgb, ${typeColor} 25%, transparent)` }}>
                     {/* eslint-disable-next-line local/no-inline-style -- dynamic background/color from typeColor */}
-                    <span style={{ display: 'inline-block', padding: '0 4px', borderRadius: 3, background: `${typeColor}15`, color: typeColor, fontSize: 'var(--text-2xs)', fontWeight: 600, marginRight: 6 }}>{typeLabel}</span>
+                    <span style={{ display: 'inline-block', padding: '0 4px', borderRadius: 3, background: `color-mix(in srgb, ${typeColor} 8%, transparent)`, color: typeColor, fontSize: 'var(--text-2xs)', fontWeight: 600, marginRight: 6 }}>{typeLabel}</span>
                     <Highlight text={h} />
                   </div>
                 );
