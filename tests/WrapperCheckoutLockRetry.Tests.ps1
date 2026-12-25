@@ -9,6 +9,7 @@ BeforeDiscovery {
 Describe '<_>: a checkout that fails on a lock' -ForEach $script:Wrappers {
     BeforeAll {
         . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+        . (Join-Path $PSScriptRoot '..' 'operations' 'devops' 'scheduled' 'ContainedProcess.ps1')   # t/3124: the shipped Invoke-BoundedProcess calls it
         Enter-IsolatedLocalAppData
         $script:SavedGit = @{ Global = $env:GIT_CONFIG_GLOBAL; NoSystem = $env:GIT_CONFIG_NOSYSTEM }
         $script:Root = Join-Path ([IO.Path]::GetTempPath()) ('t2971w-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
