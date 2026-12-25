@@ -35,7 +35,7 @@ import { isChosenFolder, readTopicList, remember, topicListFile, writeTopicList 
 import { inspectTopicFolder } from '../topicCheck.js';
 import { runPackGit } from '../packGit.js';
 import { applyChosenTopic, releaseChosenTopic } from '../chosenTopic.js';
-import { registerTopicSwitchHandlers } from '../ipc/topicSwitchHandlers.js';
+import { clearChosenTopic, registerTopicSwitchHandlers } from '../ipc/topicSwitchHandlers.js';
 
 let n = 0;
 function folder(files: Record<string, string>): string {
@@ -170,6 +170,20 @@ describe('switching', () => {
     const one = remember({ schemaVersion: 1, open: null, topics: [] }, { path: aiFolder(), id: 'a', name: 'A', home: true });
     const two = remember(one, { path: aiFolder(), id: 'a', name: 'A', home: true });
     expect(two.topics.map((t) => t.home === true)).toEqual([true, false]);
+  });
+
+  it('still starts, and still takes another data folder, when the list cannot be written', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const file = path.join(folder({ 'not-a-folder': 'x' }), 'not-a-folder');
+    H.userData = file; // the list would have to be written inside a file
+    expect(() => registerTopicSwitchHandlers()).not.toThrow();
+    expect(warn.mock.calls.join()).toContain('could not be written');
+    H.userData = folder({ 'topics.json': JSON.stringify({ schemaVersion: 1, open: H.root, topics: [] }) });
+    tfs.mkdirSync(path.join(H.userData, `topics.json.${process.pid}.tmp`)); // the write itself fails
+    warn.mockClear();
+    expect(() => clearChosenTopic()).not.toThrow();
+    expect(warn.mock.calls.join()).toContain('could not be written');
+    warn.mockRestore();
   });
 
   it('refuses a path that was neither listed nor picked', async () => {

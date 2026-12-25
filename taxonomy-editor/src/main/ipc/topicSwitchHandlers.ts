@@ -6,6 +6,7 @@
 
 import { app, dialog } from 'electron';
 import fs from 'fs';
+import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getDataRootPath } from '../fileIO.js';
 import { servedTopic } from '../servedTopic.js';
 import { externalDataRoot, releaseChosenTopic } from '../chosenTopic.js';
@@ -25,6 +26,20 @@ export type TopicSwitch = { ok: true } | { ok: false; reason: string };
 const DISABLED = 'AI_TRIAD_DATA_ROOT is set on this computer and decides which topic opens. Unset it, then restart the app.';
 const listFile = (): string => topicListFile(app.getPath('userData'));
 
+/** Runs before any window exists and inside the first-run dialog: a list that cannot be written must not stop either. */
+function keepingGoing(what: string, write: () => void): void {
+  try {
+    write();
+  } catch (err) {
+    const message = `The list of topics opened on this computer could not be written, so ${what}`;
+    console.warn(`WARN topicSwitch: ${message}: ${String(err)}`);
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'topicSwitch', level: 'warn', message,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+  }
+}
+
 /** The folder open now goes on the list, so there is a way back to it. */
 function rememberOpenFolder(): void {
   const topic = servedTopic();
@@ -32,7 +47,9 @@ function rememberOpenFolder(): void {
   const list = readTopicList(listFile());
   const folder = getDataRootPath();
   const home = !externalDataRoot && (list.open === null || !sameFolder(list.open, folder));
-  writeTopicList(listFile(), remember(list, { path: folder, id: topic.ctx.id, name: topic.ctx.name, ...(home ? { home } : {}) }));
+  keepingGoing('this folder is not on it', () => {
+    writeTopicList(listFile(), remember(list, { path: folder, id: topic.ctx.id, name: topic.ctx.name, ...(home ? { home } : {}) }));
+  });
 }
 
 /** Restarts the app so that every path and cache is derived again from the chosen folder. */
@@ -45,7 +62,8 @@ export function restartApp(): void {
 /** The person chose a data folder another way (the first-run dialog), so that choice stands. */
 export function clearChosenTopic(): void {
   const list = readTopicList(listFile());
-  if (list.open !== null) writeTopicList(listFile(), { ...list, open: null });
+  if (list.open === null) return;
+  keepingGoing('the topic chosen before opens again next time', () => writeTopicList(listFile(), { ...list, open: null }));
 }
 
 export function registerTopicSwitchHandlers(): void {
