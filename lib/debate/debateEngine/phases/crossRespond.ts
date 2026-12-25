@@ -699,22 +699,99 @@ function strategicHintsFor(engine: DebateEngineInternals, responder: SpeakerId, 
   return hintsResult?.hints;
 }
 
-export async function runCrossRespondRound(engine: DebateEngineInternals, round: number, phase: DebatePhase = 'argumentation'): Promise<void> {
-  engine.checkAborted();
+function stageModelFields(engine: DebateEngineInternals) {
+  return {
+    briefModel: engine.config.stageModels?.brief,
+    planModel: engine.config.stageModels?.plan,
+    draftModel: engine.config.stageModels?.draft,
+    citeModel: engine.config.stageModels?.cite,
+  };
+}
 
-  const { modResult, modEntry } = await runModeratorStep(engine, round, phase);
-  const { responder, focusPoint, addressing, intervention: activeIntervention, diagnostics } = modResult;
-  const an = engine.session.argument_network;
+function pendingInterventionFields({ intervention: activeIntervention, responder }: ModeratorResult) {
+  return activeIntervention ? {
+    pendingIntervention: {
+      move: activeIntervention.move,
+      family: activeIntervention.family,
+      targetDebater: activeIntervention.target_debater,
+      responseField: MOVE_RESPONSE_CONFIG[activeIntervention.move]?.field ?? undefined,
+      responseSchema: MOVE_RESPONSE_CONFIG[activeIntervention.move]?.schema ?? undefined,
+      directResponsePattern: DIRECT_RESPONSE_PATTERNS[activeIntervention.move] ?? undefined,
+      isTargeted: activeIntervention.target_debater === responder,
+    },
+  } : {};
+}
 
-  // ── Talmudic dialectical state ────────────────────────
-  const dialecticalDiag = modResult.selectionResult.dialectical_diagnostic;
-  let _talmudicSelection: TalmudicReferenceSelection | undefined;
-  let _talmudicCardEntryId: string | undefined;
+function temperatureFields(engine: DebateEngineInternals) {
+  return engine.config.temperature != null ? {
+    stageTemperatures: {
+      brief_temperature: engine.config.temperature,
+      plan_temperature: engine.config.temperature,
+      draft_temperature: engine.config.temperature,
+      cite_temperature: engine.config.temperature,
+    },
+  } : {};
+}
 
-  // Generate response
-  const info = engine.getSoulForSpeaker(responder);
-  engine.progress('debate', responder, `${info.label} responding (round ${round})`);
+/** How far the current phase has run, for an adaptive debate only. */
+function phaseContextOf(engine: DebateEngineInternals, round: number) {
+  const w = loadProvisionalWeights();
+  const coldStart = engine._phaseState!.rounds_in_phase < (
+    engine._phaseState!.current_phase === 'confrontation' ? w.phase_bounds.min_confrontation_rounds
+    : engine._phaseState!.current_phase === 'argumentation' ? w.phase_bounds.min_argumentation_rounds
+    : w.phase_bounds.min_concluding_rounds
+  );
+  const satScore = engine._signalRegistry
+    ? computeSaturationScore(engine._signalRegistry, buildSignalContext(engine, round), coldStart) : 0;
+  const convScore = engine._signalRegistry
+    ? computeConvergenceScore(buildSignalContext(engine, round), coldStart) : 0;
+  const pc = buildPhaseContext(engine._phaseState!, engine._adaptiveConfig!, satScore, convScore);
+  return { rationale: pc.rationale, phase_progress: pc.phase_progress, approaching_transition: pc.approaching_transition };
+}
 
+function phaseContextFields(engine: DebateEngineInternals, round: number) {
+  return engine._phaseState && engine._adaptiveConfig ? { phaseContext: phaseContextOf(engine, round) } : {};
+}
+
+function cruxFields(engine: DebateEngineInternals) {
+  return {
+    priorCruxContext: engine._priorCruxContext || undefined,
+    currentCruxContext: engine.session.crux_tracker?.length
+      ? formatCruxResolutionContext(engine.session.crux_tracker)
+      : undefined,
+    explorationPriming: engine._explorationPriming || undefined,
+  };
+}
+
+function sourceFields(engine: DebateEngineInternals) {
+  return {
+    topicScope: engine.session.topic.scope ?? undefined,
+    topicStructure: engine.session.topic_structure ?? undefined,
+    salienceBeacon: engine.config.salienceBeacon ?? false,
+    sourceContent: engine.session.document_analysis ? undefined : engine.config.sourceContent,
+    documentAnalysis: engine.session.document_analysis,
+  };
+}
+
+// Read prior turn's ignored evidence so the pipeline can penalise those docs
+function ignoredDocIdsOf(engine: DebateEngineInternals, responder: SpeakerId): string[] | undefined {
+  const priorSamePoV = engine.session.transcript
+    .filter(e => e.speaker === responder && e.type === 'statement')
+    .slice(-1)[0];
+  return (priorSamePoV?.metadata as Record<string, unknown> | undefined)
+    ?.ignored_evidence_doc_ids as string[] | undefined;
+}
+
+function citableNodeIds(engine: DebateEngineInternals, pov: string): string[] {
+  return [
+    ...speakerCampNodes(engine.taxonomy, pov).map(n => n.id),
+    ...(engine.taxonomy.situations?.nodes?.map(n => n.id) ?? []),
+  ];
+}
+
+/** Everything the speaker's turn is given, and the parts of it the round records afterwards. */
+async function buildTurnInput(engine: DebateEngineInternals, round: number, phase: DebatePhase, modResult: ModeratorResult, info: ReturnType<typeof engine.getSoulForSpeaker>) {
+  const { responder, focusPoint, addressing, intervention: activeIntervention } = modResult;
   // priorRefs is also fed to the prompt below; computing it here lets
   // retrieval diversify AGAINST recently-cited nodes as well.
   const priorRefsEarly = engine.session.transcript
@@ -735,10 +812,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
 
   // Reuse priorRefsEarly (computed before retrieval) for prompt-side rotation guidance.
   const priorRefs = priorRefsEarly;
-  const availablePovNodeIds = [
-    ...speakerCampNodes(engine.taxonomy, info.pov).map(n => n.id),
-    ...(engine.taxonomy.situations?.nodes?.map(n => n.id) ?? []),
-  ];
+  const availablePovNodeIds = citableNodeIds(engine, info.pov);
 
   const crossPovNodeIds = crossPovNodeIdsFor(engine, round, info.pov, priorRefsEarly);
 
@@ -759,12 +833,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
 
   const strategicHints = strategicHintsFor(engine, responder, round);
 
-  // Read prior turn's ignored evidence so the pipeline can penalise those docs
-  const priorSamePoV = engine.session.transcript
-    .filter(e => e.speaker === responder && e.type === 'statement')
-    .slice(-1)[0];
-  const priorIgnoredDocIds = (priorSamePoV?.metadata as Record<string, unknown> | undefined)
-    ?.ignored_evidence_doc_ids as string[] | undefined;
+  const priorIgnoredDocIds = ignoredDocIdsOf(engine, responder);
 
   const vocabTerms = extractSpeakerVocabulary(engine.session.transcript, responder);
   const vocabularyExclusion = formatVocabularyExclusion(vocabTerms);
@@ -803,34 +872,13 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     crossPovNodeIds,
     priorFlaggedHints,
     vocabularyExclusion,
-    priorCruxContext: engine._priorCruxContext || undefined,
-    currentCruxContext: engine.session.crux_tracker?.length
-      ? formatCruxResolutionContext(engine.session.crux_tracker)
-      : undefined,
-    explorationPriming: engine._explorationPriming || undefined,
+    ...cruxFields(engine),
     useBackgroundPrompt: engine.config.useBackgroundPrompt,
-    topicScope: engine.session.topic.scope ?? undefined,
-    topicStructure: engine.session.topic_structure ?? undefined,
-    salienceBeacon: engine.config.salienceBeacon ?? false,
-    sourceContent: engine.session.document_analysis ? undefined : engine.config.sourceContent,
-    documentAnalysis: engine.session.document_analysis,
+    ...sourceFields(engine),
     audience: engine.config.audience,
     model: resolveModelForSpeaker(engine, responder),
-    briefModel: engine.config.stageModels?.brief,
-    planModel: engine.config.stageModels?.plan,
-    draftModel: engine.config.stageModels?.draft,
-    citeModel: engine.config.stageModels?.cite,
-    ...(activeIntervention ? {
-      pendingIntervention: {
-        move: activeIntervention.move,
-        family: activeIntervention.family,
-        targetDebater: activeIntervention.target_debater,
-        responseField: MOVE_RESPONSE_CONFIG[activeIntervention.move]?.field ?? undefined,
-        responseSchema: MOVE_RESPONSE_CONFIG[activeIntervention.move]?.schema ?? undefined,
-        directResponsePattern: DIRECT_RESPONSE_PATTERNS[activeIntervention.move] ?? undefined,
-        isTargeted: activeIntervention.target_debater === responder,
-      },
-    } : {}),
+    ...stageModelFields(engine),
+    ...pendingInterventionFields(modResult),
     lastOpponentStatement,
     ...opponentNodeFields(lastOpponentEntry),
     ...evidenceConfigFields(engine.config),
@@ -840,31 +888,29 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     docTitles: engine.docTitles as unknown as import('../../evidenceFromSummaries.js').DocTitleMap | undefined,
     ignoredEvidenceDocIds: priorIgnoredDocIds,
     suppressedHints: engine.getSuppressedHints(),
-    ...(engine.config.temperature != null ? {
-      stageTemperatures: {
-        brief_temperature: engine.config.temperature,
-        plan_temperature: engine.config.temperature,
-        draft_temperature: engine.config.temperature,
-        cite_temperature: engine.config.temperature,
-      },
-    } : {}),
-    ...(engine._phaseState && engine._adaptiveConfig ? {
-      phaseContext: (() => {
-        const w = loadProvisionalWeights();
-        const coldStart = engine._phaseState!.rounds_in_phase < (
-          engine._phaseState!.current_phase === 'confrontation' ? w.phase_bounds.min_confrontation_rounds
-          : engine._phaseState!.current_phase === 'argumentation' ? w.phase_bounds.min_argumentation_rounds
-          : w.phase_bounds.min_concluding_rounds
-        );
-        const satScore = engine._signalRegistry
-          ? computeSaturationScore(engine._signalRegistry, buildSignalContext(engine, round), coldStart) : 0;
-        const convScore = engine._signalRegistry
-          ? computeConvergenceScore(buildSignalContext(engine, round), coldStart) : 0;
-        const pc = buildPhaseContext(engine._phaseState!, engine._adaptiveConfig!, satScore, convScore);
-        return { rationale: pc.rationale, phase_progress: pc.phase_progress, approaching_transition: pc.approaching_transition };
-      })(),
-    } : {}),
+    ...temperatureFields(engine),
+    ...phaseContextFields(engine, round),
   };
+  return { pipelineInput, taxonomyContext, commitmentContext, responderEdgesUsed, concessionCandidateIds };
+}
+
+export async function runCrossRespondRound(engine: DebateEngineInternals, round: number, phase: DebatePhase = 'argumentation'): Promise<void> {
+  engine.checkAborted();
+
+  const { modResult, modEntry } = await runModeratorStep(engine, round, phase);
+  const { responder, focusPoint, addressing, intervention: activeIntervention, diagnostics } = modResult;
+  const an = engine.session.argument_network;
+
+  // ── Talmudic dialectical state ────────────────────────
+  const dialecticalDiag = modResult.selectionResult.dialectical_diagnostic;
+  let _talmudicSelection: TalmudicReferenceSelection | undefined;
+  let _talmudicCardEntryId: string | undefined;
+
+  // Generate response
+  const info = engine.getSoulForSpeaker(responder);
+  engine.progress('debate', responder, `${info.label} responding (round ${round})`);
+
+  const { pipelineInput, taxonomyContext, commitmentContext, responderEdgesUsed, concessionCandidateIds } = await buildTurnInput(engine, round, phase, modResult, info);
 
   // ── Talmudic source card injection (requires pipelineInput + info to be defined) ──
   if (dialecticalDiag && engine._talmudicCorpus) {
