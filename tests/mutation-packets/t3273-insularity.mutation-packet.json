@@ -1,0 +1,32 @@
+{
+  "id": "t3273-insularity",
+  "file": "lib/debate/debateEngine/phases/crossRespond.ts",
+  "function": "insularityInjectionFor",
+  "qname": "insularityInjectionFor",
+  "startLine": 626,
+  "endLine": 653,
+  "cc": 7,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/3273",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "runFixedCrossRespond",
+      "startLine": 68,
+      "cc": 20
+    },
+    {
+      "function": "runAdaptiveCrossRespond",
+      "startLine": 131,
+      "cc": 48
+    },
+    {
+      "function": "runCrossRespondRound",
+      "startLine": 702,
+      "cc": 166
+    }
+  ],
+  "testCommand": "node taxonomy-editor/node_modules/vitest/vitest.mjs run --root lib/debate debateEngine/phases/crossRespond.characterization",
+  "mutation": "all"
+}
