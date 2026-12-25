@@ -25,9 +25,16 @@ Describe 'Build-NodeSourceIndex citations (t/3182, D-147)' -Tag 'config','topic'
             factual_claims = @()
         }
         & $write (Join-Path $script:Sum 'doc-cited.json') @{ doc_id = 'doc-cited'; pov_summaries = @{}; factual_claims = @() }
+        $script:PreviousDataRoot = $env:AI_TRIAD_DATA_ROOT
+        $env:AI_TRIAD_DATA_ROOT = $script:Fx
+        $manifest = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '..' 'lib' 'topic' 'builtin-ai-manifest.json') | ConvertFrom-Json
+        $manifest.topic.id = 'tidal-test'
+        & $write (Join-Path $script:Fx 'topic.json') $manifest
+        InModuleScope AITriad { Initialize-DataConfig }
         $script:Out = Join-Path $script:Fx 'source_index.json'
         $script:Index = Build-NodeSourceIndex -SummariesDir $script:Sum -TaxonomyDir $script:Tax -OutputPath $script:Out -PassThru
     }
+    AfterAll { $env:AI_TRIAD_DATA_ROOT = $script:PreviousDataRoot }
 
     It 'emits a citation only when the cited document has no linked passage' {
         $entries = @($script:Index.index.'acc-beliefs-001')
@@ -50,5 +57,21 @@ Describe 'Build-NodeSourceIndex citations (t/3182, D-147)' -Tag 'config','topic'
         $script:Index.totals.byLinkSource.factual_claim | Should -Be 0
         $sum = $script:Index.totals.byLinkSource.citation + $script:Index.totals.byLinkSource.key_point + $script:Index.totals.byLinkSource.factual_claim
         $sum | Should -Be $script:Index.totals.entries
+    }
+
+    It 'keeps citation links out of the built-in AI index until the reader is in production' {
+        $root = Join-Path $TestDrive 'ai-no-citations'
+        $tax = Join-Path $root 'taxonomy'
+        $sum = Join-Path $root 'summaries'
+        New-Item -ItemType Directory -Path $tax, $sum -Force | Out-Null
+        $write = { param($Path, $Value) $Value | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $Path -Encoding utf8NoBOM }
+        & $write (Join-Path $tax 'accelerationist.json') @{ nodes = @(@{ id = 'acc-beliefs-001'; source_refs = @('doc-cited') }) }
+        & $write (Join-Path $tax 'safetyist.json') @{ nodes = @() }
+        & $write (Join-Path $tax 'skeptic.json') @{ nodes = @() }
+        $env:AI_TRIAD_DATA_ROOT = $root
+        InModuleScope AITriad { Initialize-DataConfig }
+        $ix = Build-NodeSourceIndex -SummariesDir $sum -TaxonomyDir $tax -OutputPath (Join-Path $root 'source_index.json') -PassThru
+        $ix.totals.byLinkSource.citation | Should -Be 0
+        @($ix.index.'acc-beliefs-001').Count | Should -Be 0
     }
 }

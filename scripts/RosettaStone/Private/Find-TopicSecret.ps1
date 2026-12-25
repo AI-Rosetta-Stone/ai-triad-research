@@ -103,7 +103,7 @@ function Invoke-TopicSecretRipgrep {
             @{ Code = 'secret_assignment'; Pattern = '(?i)["'']?(?:api[_-]?key|secret[_-]?(?:key|token)?|access[_-]?token|auth[_-]?token|password|passwd|pwd|client[_-]?secret)["'']?\s*(?:=|:)\s*(?:''([^'']+)''|"([^"]+)"|([^\s#;,}]+))'; Message = 'Hard-coded credential assignment found; remove it and rotate the credential if it is real.' }
         )
         foreach ($pattern in $patterns) {
-            $lines = & $RgPath '--json' '--no-ignore' '--hidden' '--max-filesize' '10M' '-g' '!**/.git/**' '-g' '!**/.worktrees/**' '-g' '!**/node_modules/**' '-e' $pattern.Pattern $Root 2>$null
+            $lines = & $RgPath '--no-config' '--text' '--json' '--no-ignore' '--hidden' '--max-filesize' '10M' '-g' '!**/.git/**' '-g' '!**/.worktrees/**' '-g' '!**/node_modules/**' '-e' $pattern.Pattern $Root 2>$null
             if ($LASTEXITCODE -gt 1) { throw 'ripgrep failed to complete the secret scan' }
             foreach ($line in @($lines)) {
                 if (-not $line) { continue }
@@ -111,12 +111,14 @@ function Invoke-TopicSecretRipgrep {
                 if ($match.type -ne 'match') { continue }
                 $fullPath = [string]$match.data.path.text
                 $relative = $fullPath.Substring($Root.Length).TrimStart([char]92, [char]47) -replace '[\\]', '/'
-                if ($pattern.Code -eq 'secret_assignment') {
-                    $assignment = [regex]::Match([string]$match.data.submatches[0].match.text, $pattern.Pattern)
-                    $candidate = if ($assignment.Groups[1].Success) { $assignment.Groups[1].Value } elseif ($assignment.Groups[2].Success) { $assignment.Groups[2].Value } else { $assignment.Groups[3].Value }
-                    if ($candidate.Length -lt 16 -or (Test-TopicSecretPlaceholder -Value $candidate)) { continue }
+                foreach ($submatch in @($match.data.submatches)) {
+                    if ($pattern.Code -eq 'secret_assignment') {
+                        $assignment = [regex]::Match([string]$submatch.match.text, $pattern.Pattern)
+                        $candidate = if ($assignment.Groups[1].Success) { $assignment.Groups[1].Value } elseif ($assignment.Groups[2].Success) { $assignment.Groups[2].Value } else { $assignment.Groups[3].Value }
+                        if ($candidate.Length -lt 16 -or (Test-TopicSecretPlaceholder -Value $candidate)) { continue }
+                    }
+                    New-TopicSecretFinding -RelativePath $relative -Line ([int]$match.data.line_number) -Code $pattern.Code -Message $pattern.Message
                 }
-                New-TopicSecretFinding -RelativePath $relative -Line ([int]$match.data.line_number) -Code $pattern.Code -Message $pattern.Message
             }
         }
 }

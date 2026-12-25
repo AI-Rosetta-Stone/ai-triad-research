@@ -131,4 +131,24 @@ Describe 'Test-TopicPack (t/3182)' -Tag 'topic','config' {
         $r.Findings[0].Message | Should -Match 'history keeps them'
         $r.Findings[0].Message | Should -Match 'sources/private.md'
     }
+
+    It 'uses full history for private sources and fails closed when that git check fails' {
+        Mock -ModuleName AITriad Invoke-AITDataGit {
+            param($Directory, $Arguments)
+            if ($Arguments[0] -eq 'log') {
+                $script:HistoryArgs = $Arguments
+                return [pscustomobject]@{ ExitCode = 0; Output = @('sources/only-in-history.md'); Refused = $false }
+            }
+            [pscustomobject]@{ ExitCode = 0; Output = @(); Refused = $false }
+        }
+        $r = Test-TopicPack -Path $script:Pack
+        @($r.Findings | Where-Object Code -EQ 'sources_in_pack_history').Count | Should -Be 1
+        @($script:HistoryArgs) -contains '--full-history' | Should -BeTrue
+    }
+
+    It 'does not pass the sources-history check when git fails' {
+        Mock -ModuleName AITriad Invoke-AITDataGit { [pscustomobject]@{ ExitCode = 128; Output = @(); Refused = $false } }
+        $r = Test-TopicPack -Path $script:Pack
+        @($r.Findings | Where-Object Code -EQ 'sources_history_unverifiable').Count | Should -BeGreaterThan 0
+    }
 }

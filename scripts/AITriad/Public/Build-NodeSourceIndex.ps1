@@ -215,22 +215,26 @@ function Build-NodeSourceIndex {
 
     # D-147 / t/3182: a node's own source_refs are citations only when no passage from that
     # document was linked by a summary (or the duplicate-group evidence union). They never
-    # count as evidence. Resolve a superseded node to its survivor just like summary links.
-    foreach ($node in @($BeliefIds.Nodes)) {
-        if (-not $node.PSObject.Properties['source_refs']) { continue }
-        $resolved = [string](Resolve-NodeSourceIndexId ([string]$node.id) $BeliefIds.ResolveMap)
-        if (-not $resolved -or -not $Live.Contains($resolved)) { continue }
-        $evidenceSources = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-        foreach ($entry in @($byNode[$resolved])) {
-            if ($entry.link_source -in @('key_point', 'factual_claim')) { [void]$evidenceSources.Add([string]$entry.source_id) }
-        }
-        foreach ($ref in @($node.source_refs)) {
-            $sourceId = ([string]$ref).Trim()
-            if (-not $sourceId -or $evidenceSources.Contains($sourceId)) { continue }
-            $byNode[$resolved].Add([pscustomobject]@{
-                source_id = $sourceId; link_source = 'citation'; quote = $null
-                doc_position = $null; evidence_level = $null; extraction_confidence = $null
-            })
+    # count as evidence. The live AI pack stays citation-free until the #8527 reader is
+    # production; made-up and new-topic packs may use the citation link kind.
+    $emitCitations = [string](Get-AITriadTopicManifest)['topic']['id'] -ne 'ai-policy'
+    if ($emitCitations) {
+        foreach ($node in @($BeliefIds.Nodes)) {
+            if (-not $node.PSObject.Properties['source_refs']) { continue }
+            $resolved = [string](Resolve-NodeSourceIndexId ([string]$node.id) $BeliefIds.ResolveMap)
+            if (-not $resolved -or -not $Live.Contains($resolved)) { continue }
+            $evidenceSources = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+            foreach ($entry in @($byNode[$resolved])) {
+                if ($entry.link_source -in @('key_point', 'factual_claim')) { [void]$evidenceSources.Add([string]$entry.source_id) }
+            }
+            foreach ($ref in @($node.source_refs)) {
+                $sourceId = ([string]$ref).Trim()
+                if (-not $sourceId -or $evidenceSources.Contains($sourceId)) { continue }
+                $byNode[$resolved].Add([pscustomobject]@{
+                    source_id = $sourceId; link_source = 'citation'; quote = $null
+                    doc_position = $null; evidence_level = $null; extraction_confidence = $null
+                })
+            }
         }
     }
 

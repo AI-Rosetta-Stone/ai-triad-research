@@ -54,6 +54,15 @@ Describe 'Test-RSTopicSecret (t/3205)' -Tag 'topic','security' {
         $json | Should -Not -Match 'madeUpGeminiKey1234567890|madeUpAnthropicKey1234567890|ghp_abcdefghijklmnopqrstuvwxyz1234'
     }
 
+    It 'reports every credential match on a line, not only the first submatch' {
+        $root = Join-Path $TestDrive 'submatches'
+        New-Item -ItemType Directory -Path $root -Force | Out-Null
+        'ghp_abcdefghijklmnopqrstuvwxyz1234 gsk_abcdefghijklmnopqrstuvwxyz' | Set-Content -LiteralPath (Join-Path $root 'tokens.txt')
+        $r = Test-RSTopicSecret -Path $root
+        @($r.Findings | Where-Object Code -EQ 'secret_token').Count | Should -Be 2
+        @($r.Findings.Path | Select-Object -Unique) | Should -Be @('tokens.txt:1')
+    }
+
     It 'keeps the built-in fallback scanner equivalent when rg is unavailable' {
         $text = "api_key = 'sk-abcdefghijklmnopqrstuvwxyz'`n`nnot-a-secret = 'placeholder'"
         $findings = @(& (Get-Module RosettaStone) { param($T) Test-TopicSecretText -RelativePath 'fallback.json' -LineNumber 1 -Text $T } $text)
