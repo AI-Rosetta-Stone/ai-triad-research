@@ -27,7 +27,7 @@ function unchecked(problem: string, err?: Error): SourceMarks {
 export function loadSourceMarks(): Promise<SourceMarks> {
   const read = api.getSourceMarks;
   if (!read) return Promise.resolve(NONE);
-  loading ??= read().then(
+  loading ??= Promise.resolve().then(read).then( // a bridge that throws outright is a failed read, not a crashed list
     (a): SourceMarks => {
       if (a.status === 'off') return NONE;
       if (a.status === 'marks') return { kind: 'marks', noSource: new Set(a.noSourceNodeIds), cited: new Map(Object.entries(a.citedDocumentCounts ?? {})) };
