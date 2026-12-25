@@ -61,7 +61,17 @@ export function StatementEvidenceList({ entryId, onClose }: { entryId: string; o
       </div>
     );
   }
-  if (!items || items.length === 0) return null;
+  if (!items || items.length === 0) {
+    if (!published || !requested) return null;
+    // Loaded, but nothing for a statement the server counted: the file is gone or lacks it.
+    return (
+      <div ref={root} className="statement-evidence" id={evidenceListId(entryId)} role="region" aria-labelledby={titleId} tabIndex={-1} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+        <h4 id={titleId}>Collected for this statement</h4>
+        <p role="status">This debate&apos;s evidence is no longer available.</p>
+        <button type="button" className="statement-evidence-close" onClick={onClose}>Close</button>
+      </div>
+    );
+  }
   return (
     <div
       ref={root} className="statement-evidence" id={evidenceListId(entryId)} role="region" aria-labelledby={titleId} tabIndex={-1}

@@ -70,6 +70,21 @@ describe('a published copy with evidence_counts', () => {
     expect(screen.getByRole('button', { name: 'Evidence (2)' })).toBeInTheDocument();
   });
 
+  it('a gone file keeps the list open with the no-longer-available line', async () => {
+    load.mockResolvedValue({ published: false });
+    renderWithTopic(<Harness debate={published({ evidence_counts: { a: 2 } })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Evidence (2)' }));
+    expect(await screen.findByText('This debate\'s evidence is no longer available.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+  });
+
+  it('a file with no items for the counted statement says the same', async () => {
+    load.mockResolvedValue({ published: true, file: { diagnostics: { entries: {}, overview: {} } } });
+    renderWithTopic(<Harness debate={published({ evidence_counts: { a: 2 } })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Evidence (2)' }));
+    expect(await screen.findByText('This debate\'s evidence is no longer available.')).toBeInTheDocument();
+  });
+
   it('a failed fetch says so and offers Retry', async () => {
     load.mockRejectedValueOnce(new Error('boom'));
     renderWithTopic(<Harness debate={published({ evidence_counts: { a: 2 } })} />);
