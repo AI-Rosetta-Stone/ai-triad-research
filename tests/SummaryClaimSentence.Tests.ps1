@@ -32,6 +32,12 @@ Describe 'What counts as a figure in a claim' {
         @{ Text = 'Charging began on 17 February 2003, under Section 230, in the 21st century, on the M25 and GPT-4.'; Figures = @() }
         @{ Text = 'One of three cities started it in the 1990s, between 2023 and 2025.'; Figures = @() }
         @{ Text = 'The charge was £5.'; Figures = @(5) }
+        @{ Text = 'It runs 24/7, from 07:00 to 18:30, in the twenty-first century.'; Figures = @() }
+        @{ Text = 'It costs 5 to 7 million.'; Figures = @(5e6, 7e6) }
+        @{ Text = 'From 500,000 to 2 million.'; Figures = @(500000, 2e6) }
+        @{ Text = 'Thirty to forty thousand drivers.'; Figures = @(30000, 40000) }
+        @{ Text = 'Data centres want 24/7 carbon-free power.'; Figures = @() }
+        @{ Text = 'Grids of the twenty-first century must adapt.'; Figures = @() }
     ) {
         $Got = InModuleScope AITriad -Parameters @{ T = $Text } { param($T) @(Get-SummaryFigure -Text $T | Where-Object IsFigure | ForEach-Object Value) }
         @($Got) | Should -Be $Figures
@@ -71,6 +77,7 @@ Describe 'A claim with a figure is kept only with the document''s sentence' {
         @{ Name = 'a sentence the document does not have'; Claim = 'The city spent £1.2bn running the charge.'; Quote = 'The city spent 1.2 billion pounds running the charge.'; Why = 'its sentence is not in the document' }
         @{ Name = 'a figure the sentence does not hold'; Claim = 'Running the charge took £1.4bn.'; Quote = 'Of this, 1.2 billion pounds was invested in public transport, roads and walking.'; Why = "its sentence does not hold the figure '£1.4bn'" }
         @{ Name = 'a figure in words the sentence does not hold'; Claim = 'Traffic fell by thirty percent.'; Quote = 'Traffic entering the zone fell by twenty percent in the first year.'; Why = "its sentence does not hold the figure 'thirty percent'" }
+        @{ Name = 'a sum without its scale word'; Claim = 'The city collected £2.6.'; Quote = 'Over the first ten years the city collected 2.6 billion pounds.'; Why = "its sentence does not hold the figure '£2.6'" }
         @{ Name = 'the right number at the wrong scale'; Claim = 'The city invested 1.2 million pounds.'; Quote = 'Of this, 1.2 billion pounds was invested in public transport, roads and walking.'; Why = "its sentence does not hold the figure '1.2 million pounds'" }
     ) {
         $Entry = if ($null -eq $Quote) { [pscustomobject]@{ claim = $Claim } } else { [pscustomobject]@{ claim = $Claim; verbatim = $Quote } }

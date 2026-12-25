@@ -6,7 +6,7 @@
 # shows the reversal to a person. Asked of new topics only; the AI topic's request and summaries are unchanged.
 #
 # What a figure is follows lib/debate/unsupportedFigures.ts (t/3394): a percentage, money or a count, in digits or words. Not figures:
-# years, dates, ordinals, section numbers, numbers inside names and ids, and bare counts up to ten. Not seen: fractions ("two thirds"),
+# years, dates, times, ordinals, section numbers, numbers inside names and ids, and bare counts up to ten. Not seen: fractions ("two thirds"),
 # vague amounts ("thousands of riders") and multiples ("doubled").
 
 $script:FigureSmall = @{
@@ -49,42 +49,55 @@ function Get-SummaryFigure {
     <#
     .SYNOPSIS
         The numbers in a text: Text as written, Number as written, Value with its scale word applied, and IsFigure (false for a year, date,
-        label, ordinal or bare count up to ten).
+        time, label, ordinal or bare count up to ten). The two ends of a range share a scale word written once ("5 to 7 million").
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param([AllowNull()][AllowEmptyString()][string]$Text)
     if ([string]::IsNullOrWhiteSpace($Text)) { return }
-    foreach ($M in $script:FigurePattern.Matches($Text)) {
+    $Found = foreach ($M in $script:FigurePattern.Matches($Text)) {
         $Digits = $M.Groups['digits'].Value
         $End = $M.Index + $M.Length
         $Before = $Text.Substring(0, $M.Index); $After = $Text.Substring($End)
-        $Number = if ($Digits) { [double]::Parse($Digits.Replace(',', ''), [cultureinfo]::InvariantCulture) } else { ConvertFrom-FigureWord -Words $M.Groups['words'].Value }
+        $Words = $M.Groups['words'].Value
         $Scale = ($M.Groups['scale'].Value -replace '[\s-]', '').ToLowerInvariant()
+        # A last scale word is kept apart from the number, so a range can share it ("thirty to forty thousand").
+        if ($Words -match '^(?<head>.+?)[\s-]+(?<tail>thousand|million|billion|trillion)$') { $Words = $Matches.head; $Scale = $Matches.tail.ToLowerInvariant() }
+        $Number = if ($Digits) { [double]::Parse($Digits.Replace(',', ''), [cultureinfo]::InvariantCulture) } else { ConvertFrom-FigureWord -Words $Words }
         $Money = $M.Groups['before'].Success -or $M.Groups['unit'].Value -match 'dollar|euro|pound|cent(?!\w)'
         $Multiplier = if ($Scale -and ($Scale -ne 'm' -or $Money)) { $script:FigureScale[$Scale] } else { 1 }
         $Measured = $Money -or $Multiplier -gt 1 -or $M.Groups['joined'].Success -or $M.Groups['unit'].Success
         $IsFigure = $true
         if ($After -match '^[A-Za-z]' -and $M.Value -match '\d$') { $IsFigure = $false }   # 21st, 3D, 2030s
+        elseif ($M.Groups['words'].Success -and $After -match '^[\s-](first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b') { $IsFigure = $false }   # twenty-first
         elseif (-not $Measured) {
             if ($Digits -match '^\d{4}$' -and $Number -ge 1800 -and $Number -le 2199) { $IsFigure = $false }
             elseif ($Number -le 10) { $IsFigure = $false }
+            elseif ($After -match '^[/:]\d' -or $Before -match '\d[/:]$') { $IsFigure = $false }   # 24/7, 18:30
             elseif ($Digits -match '^\d{2}$' -and $Before -match '\d{4}-(\d{2}-)?$') { $IsFigure = $false }   # 2025-01-15
             elseif ($Before -match "(\b(Section|Title|Article|Chapter|Round|Rule|Proposition|Phase|Level|Tier|Step|Route|No\.)\s|\b($($script:FigureMonth))\s|[\[#§]\s?)$") { $IsFigure = $false }
             elseif ($After -cmatch "^\s($($script:FigureMonth))\b") { $IsFigure = $false }
         }
-        [pscustomobject]@{ Text = $M.Value.Trim(); Number = $Number; Value = $Number * $Multiplier; Scaled = $Multiplier -ne 1; IsFigure = $IsFigure }
+        [pscustomobject]@{ Text = $M.Value.Trim(); Number = $Number; Value = $Number * $Multiplier; Multiplier = $Multiplier; Index = $M.Index; End = $End; IsFigure = $IsFigure }
     }
+    $Found = @($Found)
+    for ($I = $Found.Count - 2; $I -ge 0; $I--) {
+        $A = $Found[$I]; $B = $Found[$I + 1]
+        # Only where the first end is the smaller number as written: "500,000 to 2 million" keeps its own.
+        if ($A.Multiplier -eq 1 -and $B.Multiplier -ge 1e3 -and $A.Number -le $B.Number -and $Text.Substring($A.End, $B.Index - $A.End) -match '^\s*(-|–|—|to|and)\s*$') {
+            $A.Multiplier = $B.Multiplier; $A.Value = $A.Number * $B.Multiplier; $A.IsFigure = $B.IsFigure
+        }
+    }
+    $Found
 }
 
 function Test-SummaryFigureHeld {
-    # True when the sentence's numbers hold this figure: the same amount, or the same number where one side writes no scale ("5 to 7 million").
+    # True when the sentence's numbers hold this amount: "$500" is not held by "$500 million".
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory)]$Figure, [object[]]$Held = @())
     foreach ($H in $Held) {
         if ([Math]::Abs($H.Value - $Figure.Value) -le 1e-9 * [Math]::Abs($Figure.Value)) { return $true }
-        if ((-not $H.Scaled -or -not $Figure.Scaled) -and $H.Number -eq $Figure.Number) { return $true }
     }
     $false
 }
