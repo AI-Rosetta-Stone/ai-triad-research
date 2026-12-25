@@ -197,15 +197,30 @@ Describe 'PS↔TS parity: prompt assembly (Arm 1)' -Tag 'parity' {
                 }
         }
 
-        # TS side — same fixture values, same {{KEY}} substitution logic as promptLoader.ts
+        # TS side — use the real loader: topic tokens and camp-derived values come from its context.
         $TsCode = @"
-import { readFileSync } from 'fs';
-import { join } from 'path';
-const dir = "$($script:PromptsDirFwd)";
-const tpl = readFileSync(join(dir, 'op-ed-generation-system.prompt'), 'utf-8').trimEnd();
-const vars = {"POV_LABEL":"The Safetyist","VOICE_BLOCK":"PARITY_FIXTURE_VOICE","WORD_COUNT":"800","OUTLET_GUIDANCE":"Generic: ~800 words","STYLE_AUDIENCE":"PARITY_FIXTURE_AUDIENCE","STYLE_READING_LEVEL":"PARITY_FIXTURE_READING_LEVEL","STYLE_SENTENCE":"PARITY_FIXTURE_SENTENCE","STYLE_PARAGRAPH":"PARITY_FIXTURE_PARAGRAPH","STYLE_JARGON":"PARITY_FIXTURE_JARGON"};
-const out = tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? '');
-process.stdout.write(out);
+import { loadAndAssemblePrompt } from '$([Uri]::new((Join-Path $script:RepoRoot 'lib\oped\promptLoader.ts')).AbsoluteUri)';
+const { system } = loadAndAssemblePrompt("$($script:PromptsDirFwd)", {
+  topic: 'Mandatory AI audits',
+  params: {},
+  pov: 'safetyist',
+  povLabel: 'The Safetyist',
+  voiceBlock: 'PARITY_FIXTURE_VOICE',
+  groundingNodes: '',
+  situations: '',
+  sourceMaterial: '',
+  outletGuidance: 'Generic: ~800 words',
+  targetWords: 800,
+  style: {
+    audience: 'PARITY_FIXTURE_AUDIENCE',
+    readingLevel: 'PARITY_FIXTURE_READING_LEVEL',
+    sentenceMechanics: 'PARITY_FIXTURE_SENTENCE',
+    paragraphMechanics: 'PARITY_FIXTURE_PARAGRAPH',
+    jargonGuidance: 'PARITY_FIXTURE_JARGON',
+    bodyFormat: 'PARITY_FIXTURE_BODY_FORMAT'
+  }
+});
+process.stdout.write(system);
 "@
         $TsSystem = & $script:TsxHelper $TsCode
 

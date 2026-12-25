@@ -25,6 +25,7 @@ function Get-AIWordingFallback {
             'graph-query' = 'AI policy and safety'
             'ingestion-priority' = 'AI policy and safety'
             'edge-rationale-backfill' = 'AI policy/safety'
+            'op-ed-generation-system' = 'the trajectory of artificial intelligence'
         }
         # pov-summary-system and -chunk-system camp lines (t/2755).
         campClassificationGuidance = @{
@@ -97,6 +98,7 @@ function Get-AIWorkedExample {
     param([string]$EndOfLine = "`n")
 
     $Table = @{
+        'op-ed-source-brief-actor-type' = '- "actor_type": what KIND of actor that author is — one of "industry AI lab", "trade association", "public-interest advocacy group", "government agency", "academic researcher", "think tank", "individual commentator", or "other/unclear". Judge only from the text.'
         'taxonomy-proposal-canonical-forms-example' = ' (e.g., `safety_alignment`, `governance_adaptive`)'
         'taxonomy-proposal-camp-term-example' = ' (e.g., `safety_alignment` for safetyist, `commercial_alignment` for accelerationist)'
         'logical-form-formalization-wrapper-examples' = ' — "A Belief within accelerationist discourse that …", "safetyist discourse holds / aims to …", "the skeptic view is that …" are meta-descriptive framing'

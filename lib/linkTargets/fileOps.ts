@@ -33,28 +33,60 @@ export async function withLock<T>(lockFile: string, fn: () => Promise<T> | T, op
   // The nonce identifies THIS holder: only the holder's own lock is released, and a takeover can tell whose lock it removed.
   const mine = `${process.pid} ${randomBytes(8).toString('hex')} ${new Date().toISOString()}\n`;
   fs.mkdirSync(path.dirname(lockFile), { recursive: true });
-  for (;;) {
-    try {
-      fs.writeFileSync(lockFile, mine, { flag: 'wx' });
-      break;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      if (takeOverIfStale(lockFile, staleMs)) continue;
-      if (Date.now() >= deadline) {
-        throw new ActionableError({
-          goal: 'Add a glossary entry to a registry',
-          problem: `Another write holds the registry lock (${lockFile}) and did not release it within ${waitMs} ms`,
-          location: 'lib/linkTargets/fileOps.ts withLock',
-          nextSteps: ['Try the save again in a moment', 'If no other save is running, delete the stale lock file'],
-        });
-      }
-      await sleep(25);
+  while (!tryCreateLock(lockFile, mine)) {
+    const retryNow = takeOverIfStale(lockFile, staleMs);
+    // Checked on every pass, so no state of the lock path can keep the loop going past the wait (t/3331).
+    if (Date.now() >= deadline) {
+      throw new ActionableError({
+        goal: 'Add a glossary entry to a registry',
+        problem: `Another write holds the registry lock (${lockFile}) and did not release it within ${waitMs} ms`,
+        location: 'lib/linkTargets/fileOps.ts withLock',
+        nextSteps: ['Try the save again in a moment', 'If no other save is running, delete the stale lock file'],
+      });
     }
+    if (!retryNow) await sleep(25);
   }
   try {
     return await fn();
   } finally {
     releaseIfMine(lockFile, mine);
+  }
+}
+
+/** A file system without hard links answers with one of these (exFAT on Windows says EISDIR). */
+const NO_HARD_LINKS = ['EPERM', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EISDIR'];
+
+const errorCode = (e: unknown): string => (e as NodeJS.ErrnoException).code ?? '';
+
+/**
+ * True when this call made the lock. A hard link is made only where nothing is there and never follows what is in the way:
+ * writing the path directly would, on Windows, create the file a dead junction points at (t/3331).
+ */
+function tryCreateLock(lockFile: string, mine: string): boolean {
+  const fresh = `${lockFile}.new.${process.pid}.${randomBytes(4).toString('hex')}`;
+  fs.writeFileSync(fresh, mine, { flag: 'wx' });
+  try {
+    fs.linkSync(fresh, lockFile);
+    return true;
+  } catch (e) {
+    if (errorCode(e) === 'EEXIST') return false;
+    if (!NO_HARD_LINKS.includes(errorCode(e))) throw e;
+    console.warn(`[linkTargets] WARN no hard link for the registry lock (${errorCode(e)}); writing it directly: ${lockFile}`);
+    return tryWriteLock(lockFile, mine);
+  } finally {
+    try { fs.unlinkSync(fresh); } catch { /* nothing to clean */ }
+  }
+}
+
+/** The fallback where there are no hard links. */
+function tryWriteLock(lockFile: string, mine: string): boolean {
+  try {
+    fs.writeFileSync(lockFile, mine, { flag: 'wx' });
+    return true;
+  } catch (e) {
+    // EISDIR: a folder in the lock's place.
+    if (errorCode(e) === 'EEXIST' || errorCode(e) === 'EISDIR') return false;
+    throw e;
   }
 }
 
@@ -64,7 +96,17 @@ function readLock(lockFile: string): LockRead {
   try {
     return { released: false, text: fs.readFileSync(lockFile, 'utf-8'), ageMs: Date.now() - fs.statSync(lockFile).mtimeMs };
   } catch {
-    return { released: true }; // the holder released it between our attempt and this read
+    // Released only when nothing is there: a folder, or a link to nothing, named like the lock counts as held (t/3331).
+    return lockPathIsEmpty(lockFile) ? { released: true } : { released: false, text: '', ageMs: 0 };
+  }
+}
+
+/** True when nothing is at the path. A link to nothing is something. */
+function lockPathIsEmpty(lockFile: string): boolean {
+  try {
+    return fs.lstatSync(lockFile, { throwIfNoEntry: false }) === undefined;
+  } catch {
+    return false; // cannot tell, so wait out the deadline
   }
 }
 

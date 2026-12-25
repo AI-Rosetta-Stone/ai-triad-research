@@ -8,7 +8,10 @@ SOURCE MATERIAL:
 Return ONLY a JSON object with these fields:
 - "thesis": one sentence — the central claim the document argues.
 - "author": who published or wrote it (organization or person), exactly as the text identifies them. If the text does not say, "not stated in source".
-- "actor_type": what KIND of actor that author is — one of "industry AI lab", "trade association", "public-interest advocacy group", "government agency", "academic researcher", "think tank", "individual commentator", or "other/unclear". Judge only from the text.
+{{SLOT:workedExamples:op-ed-source-brief-actor-type}}
+{{SLOT_ELSE:begin:workedExamples:op-ed-source-brief-actor-type}}
+- "actor_type": what KIND of actor that author is — one of "industry company", "trade association", "public-interest advocacy group", "government agency", "academic researcher", "think tank", "individual commentator", or "other/unclear". Judge only from the text.
+{{SLOT_ELSE:end}}
 - "stance": the document's own policy position in one or two sentences — what it is FOR and what it is AGAINST.
 - "primary_recommendations": array of the concrete actions or policies the document actually calls for, in its own terms (its intent — do not reframe into another camp's language).
 - "key_claims": array of up to 8 discrete factual claims a writer could cite, each a short standalone sentence.
