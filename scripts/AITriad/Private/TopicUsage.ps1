@@ -88,3 +88,4 @@ function Add-TopicResultUsage {
     $usage = Get-TopicUsageField -InputObject $Result -Name 'Usage'
     Add-TopicUsage -Total $Total -Usage $usage | Out-Null
 }
+$PlantedCampName = 'safetyist'
