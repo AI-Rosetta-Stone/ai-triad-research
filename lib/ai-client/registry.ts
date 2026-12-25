@@ -89,6 +89,9 @@ export interface DynamicModelEntry {
 export const DYNAMIC_MODEL_DEFAULT_CONTEXT_WINDOW = 4096;
 /** Timeout floor for a discovered model: the same reviewed floor as the curated ollama-gemma4 entry (t/1512). */
 export const DYNAMIC_MODEL_MIN_TIMEOUT_MS = 300_000;
+/** A discovered model that reasons first may write 32000 tokens (t/3423): at the 30–40 tokens a second measured on one
+ *  server that is 15 minutes, and its calls already reached the 5-minute floor at a quarter of that. */
+export const DYNAMIC_THINKING_MODEL_MIN_TIMEOUT_MS = 900_000;
 const DYNAMIC_ID_PREFIX = 'ollama:';
 const dynamicModels = new Map<string, DynamicModelEntry>();
 
@@ -113,7 +116,7 @@ export function registerDynamicModels(
     baseUrl,
     label: m.name,
     supportsTools: false,
-    minTimeoutMs: DYNAMIC_MODEL_MIN_TIMEOUT_MS,
+    minTimeoutMs: m.thinking ? DYNAMIC_THINKING_MODEL_MIN_TIMEOUT_MS : DYNAMIC_MODEL_MIN_TIMEOUT_MS,
     contextWindow: m.num_ctx !== undefined && m.num_ctx > 0 ? m.num_ctx : DYNAMIC_MODEL_DEFAULT_CONTEXT_WINDOW,
     ...(m.thinking ? { thinks_by_default: true } : {}),
   }));

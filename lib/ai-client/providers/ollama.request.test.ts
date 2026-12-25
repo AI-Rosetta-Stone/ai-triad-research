@@ -82,3 +82,14 @@ describe('an answer that is all reasoning (t/3431)', () => {
     expect((await call(server(reply('', 'length')))).text).toBe('');
   });
 });
+
+describe('a prompt longer than the server window (t/3432)', () => {
+  it('says so, and names the server setting, not "is Ollama running"', async () => {
+    const reply: Reply = { status: 400, body: { error: { message: 'the prompt is longer than the context length currently available to the model' } } };
+    const error = await call(server(reply)).then(() => null, (e: ActionableError) => e);
+    expect(error?.problem).toContain('too long for the context window this Ollama server is using');
+    expect(error?.nextSteps.join(' ')).toContain('OLLAMA_CONTEXT_LENGTH');
+    expect(error?.nextSteps.join(' ')).not.toContain('running');
+    expect(sent).toHaveLength(1);
+  });
+});
