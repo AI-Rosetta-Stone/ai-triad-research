@@ -112,6 +112,64 @@ Describe 'camp personas (t/3179)' {
         (Get-RSTopicFlow -Path $script:Pack)['stages']['5']['costUsd'] | Should -BeGreaterThan $Before
     }
 
+    It 'charges the debate from returned usage, including one call without usage' {
+        Mock -ModuleName AITriad Invoke-TopicDebateCli {
+            if ($PlanOnly) { return @([pscustomobject]@{ part = 'round:1'; model = $Config.model; inputTokens = 5000; expectedOutputTokens = 1000; maxOutputTokens = 2000 }) }
+            $global:DebateConfigs.Add($Config)
+            $row = [pscustomobject]@{ model = $Config.model; apiModelId = $Config.model; backend = 'stub'; calls = 4; callsWithoutUsage = 1; failedCalls = 0; inputTokens = 1000; outputTokens = 500; cachedTokens = 100 }
+            [pscustomobject]@{ debatePath = (Join-Path $Config.outputDir "$($Config.slug)-debate.json"); stats = [pscustomobject]@{ usage = @($row) } }
+        }
+        $flowBefore = Get-RSTopicFlow -Path $script:Pack
+        $before = [double]$flowBefore['stages']['5']['costUsd']
+        $callsBefore = [int]$flowBefore['stages']['5']['calls']
+        $Out = Test-CampPersona -Path $script:Pack 3>$null
+        $Out.status | Should -Be 'Completed'
+        $Out.calls | Should -Be 4
+        $model = $global:DebateConfigs[-1].model
+        $price = & (Get-Module AITriad) { param($M) Get-ClaimModelPrice -Model $M } $model
+        $expected = ((900 * $price.InputPer1M + 100 * $price.CachedInputPer1M + 500 * $price.OutputPer1M) / 1000000.0) +
+            ((5000 * $price.InputPer1M + 2000 * $price.OutputPer1M) / 1000000.0)
+        [math]::Abs($Out.costUsd - $expected) | Should -BeLessThan 0.0000001
+        $flowAfter = Get-RSTopicFlow -Path $script:Pack
+        [double]$flowAfter['stages']['5']['costUsd'] - $before | Should -Be $Out.costUsd
+        [int]$flowAfter['stages']['5']['calls'] - $callsBefore | Should -Be 4
+    }
+
+    It 'charges a failed debate from the usage carried on its exception' {
+        Mock -ModuleName AITriad Invoke-TopicDebateCli {
+            if ($PlanOnly) { return @([pscustomobject]@{ part = 'round:1'; model = $Config.model; inputTokens = 5000; expectedOutputTokens = 1000; maxOutputTokens = 2000 }) }
+            $row = [pscustomobject]@{ model = $Config.model; apiModelId = $Config.model; backend = 'stub'; calls = 2; callsWithoutUsage = 1; failedCalls = 1; inputTokens = 400; outputTokens = 200; cachedTokens = 50 }
+            $stats = [pscustomobject]@{ usage = @($row) }
+            $error = [System.Exception]::new('debate failed after two calls')
+            $error.Data['Usage'] = $stats
+            $error.Data['total_api_calls'] = 2
+            throw $error
+        }
+        $Out = Test-CampPersona -Path $script:Pack 3>$null
+        $Out.status | Should -Be 'Failed'
+        $Out.calls | Should -Be 2
+        $model = $global:DebateConfigs[-1].model
+        $price = & (Get-Module AITriad) { param($M) Get-ClaimModelPrice -Model $M } $model
+        $expected = ((350 * $price.InputPer1M + 50 * $price.CachedInputPer1M + 200 * $price.OutputPer1M) / 1000000.0) +
+            ((5000 * $price.InputPer1M + 2000 * $price.OutputPer1M) / 1000000.0)
+        [math]::Abs($Out.costUsd - $expected) | Should -BeLessThan 0.0000001
+    }
+
+    It 'keeps the real error and charges nothing when a debate fails before its first call' {
+        Mock -ModuleName AITriad Invoke-TopicDebateCli {
+            if ($PlanOnly) { return @([pscustomobject]@{ part = 'round:1'; model = $Config.model; inputTokens = 5000; expectedOutputTokens = 1000; maxOutputTokens = 2000 }) }
+            $error = [System.Exception]::new('no key for the debate model')
+            $error.Data['Usage'] = [pscustomobject]@{ usage = @() }
+            $error.Data['total_api_calls'] = 0
+            throw $error
+        }
+        $Out = Test-CampPersona -Path $script:Pack -WarningVariable Seen 3>$null
+        $Out.status | Should -Be 'Failed'
+        $Out.calls | Should -Be 0
+        $Out.costUsd | Should -Be 0
+        "$Seen" | Should -Match 'no key for the debate model'
+    }
+
     It 'stops before the debate when its whole estimate passes the budget' {
         $null = Set-TopicIssue -Path $script:Pack -BudgetUsd 0.000001 6>$null
         $Runs = $global:DebateConfigs.Count

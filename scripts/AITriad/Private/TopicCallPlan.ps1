@@ -223,6 +223,46 @@ function Get-TopicPlanHighForCallCount {
     return $high
 }
 
+function Get-TopicDebateUsageRows {
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param($Result)
+    Set-StrictMode -Version Latest
+    # The leading commas keep an empty list a list: a debate that failed before its first call reports usage: [] (t/3323).
+    $stats = Get-TopicUsageField -InputObject $Result -Name 'Stats'
+    if ($null -ne $stats -and $stats.PSObject.Properties['usage']) { return , @($stats.usage) }
+    $usage = Get-TopicUsageField -InputObject $Result -Name 'Usage'
+    if ($null -ne $usage -and $usage.PSObject.Properties['usage']) { return , @($usage.usage) }
+    return $null
+}
+
+function Get-TopicDebateUsageCost {
+    [CmdletBinding()]
+    [OutputType([double])]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$UsageRows, [pscustomobject]$Plan, [hashtable]$PriceTable)
+    Set-StrictMode -Version Latest
+    $cost = 0.0
+    $callsSeen = 0
+    foreach ($row in $UsageRows) {
+        $model = [string]$row.model
+        $price = Get-ClaimModelPrice -Model $model -PriceTable $PriceTable
+        $inputCount = [long]$row.inputTokens
+        $cached = [Math]::Min([long]$row.cachedTokens, $inputCount)
+        $output = [long]$row.outputTokens
+        # inputTokens includes cachedTokens; outputTokens includes Gemini thinking tokens.
+        # Add neither cache reads nor thinking tokens a second time (t/3323, Debate Engine).
+        $cost += (($inputCount - $cached) * $price.InputPer1M + $cached * $price.CachedInputPer1M + $output * $price.OutputPer1M) / 1000000.0
+        $missing = [int]$row.callsWithoutUsage
+        if ($missing -gt 0) {
+            $fallback = if ($null -ne $Plan) { Get-TopicPlanHighForCallCount -Plan $Plan -CallCount $missing -StartCall ($callsSeen + 1) } else { 0.001 * $missing }
+            Write-Warning "Topic budget: $missing debate call(s) for $model had no provider usage; charging $fallback USD of plan high estimate."
+            $cost += $fallback
+        }
+        $callsSeen += [int]$row.calls
+    }
+    return $cost
+}
+
 function Get-TopicCallCost {
     [CmdletBinding()]
     [OutputType([double])]
@@ -242,6 +282,8 @@ function Get-TopicCallCost {
         $price = Get-ClaimModelPrice -Model $Model -PriceTable $PriceTable
         return ($InputTokens * $price.InputPer1M + $OutputTokens * $price.OutputPer1M) / 1000000.0
     }
+    $debateRows = Get-TopicDebateUsageRows -Result $Result
+    if ($null -ne $debateRows) { return Get-TopicDebateUsageCost -UsageRows $debateRows -Plan $Plan -PriceTable $PriceTable }
     $usage = Get-TopicUsageField -InputObject $Result -Name 'Usage'
     if ($null -eq $usage) {
         if ($null -ne $Plan) {
@@ -279,6 +321,12 @@ function Get-TopicCallCount {
     [OutputType([int])]
     param($Result)
     Set-StrictMode -Version Latest
+    $debateRows = Get-TopicDebateUsageRows -Result $Result
+    if ($null -ne $debateRows) {
+        $calls = 0
+        foreach ($row in $debateRows) { $calls += [int]$row.calls }
+        return $calls   # 0 is real: nothing was called
+    }
     $calls = Get-TopicUsageField -InputObject $Result -Name 'total_api_calls'
     if ($null -ne $calls -and [int]$calls -gt 0) { return [int]$calls }
     $stats = Get-TopicUsageField -InputObject $Result -Name 'FireStats'
@@ -346,7 +394,7 @@ function Invoke-TopicBudgetedCall {
     catch {
         $status = 'Failed'
         $exceptionUsage = $_.Exception.Data['Usage']
-        $callCount = if ($_.Exception.Data['total_api_calls']) { [int]$_.Exception.Data['total_api_calls'] } else { 1 }
+        $callCount = if ($null -ne $_.Exception.Data['total_api_calls']) { [int]$_.Exception.Data['total_api_calls'] } else { 1 }
         $result = if ($null -ne $exceptionUsage) { [pscustomobject]@{ Usage = $exceptionUsage } } else { $null }
         $cost = Get-TopicCallCost -Model ([string]$Part.Model) -Result $result -InputTokens $inputTokens -Plan $Plan -PriceTable $PriceTable
         Add-RSTopicStageCost -Path $DataRoot -Stage $Stage -Calls $callCount -CostUsd $cost
