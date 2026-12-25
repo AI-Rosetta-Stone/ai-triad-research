@@ -471,6 +471,7 @@ jobs:
           sparse-checkout: |
             operations/devops/rate-limited-rerun-sweep.mjs
             operations/devops/infra-rearm-sweep.mjs
+            operations/devops/live-pr-state.mjs
 
       - name: Re-run guards that crashed RATE-LIMITED (t/882)
         if: steps.gate.outputs.due == 'true'

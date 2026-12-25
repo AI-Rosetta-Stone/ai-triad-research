@@ -10,7 +10,7 @@
 //
 // Exit 0: nothing to do, or every PR with an outstanding request is out. Exit 1: one could not be read or removed, or had already
 // merged. With --all, GITHUB_OUTPUT gets `swept=true` when the PR list was read and the token was not refused, and `skip=<numbers>`
-// for the PRs that could not be read or removed: enqueue-sweep's enqueue steps need the first and leave the second alone (TL t/3285#15).
+// for every PR with an outstanding request, and every one that could not be read: enqueue-sweep's enqueue steps need the first and leave the second alone (TL t/3285#15).
 // A race remains and is accepted (TL ruling #5): a request in the last seconds before the merge loses, and is reported.
 
 import { execFileSync } from 'node:child_process';
@@ -161,7 +161,8 @@ export function main(argv, { gh: ghFn = gh, env = process.env, log = (m) => cons
   }
   try {
     const r = run(repo, { head, all }, { gh: ghFn, log });
-    const skip = r.results.filter((x) => x.outcome === 'failed').map((x) => x.number);
+    // Every PR with an outstanding request, removed or not: no later step of this run may put it back.
+    const skip = r.results.filter((x) => x.outcome !== 'clear').map((x) => x.number);
     if (all && !r.refused && env.GITHUB_OUTPUT) fs.appendFileSync(env.GITHUB_OUTPUT, `skip=${skip.join(',')}\nswept=true\n`);
     return r.ok ? 0 : 1;
   } catch (err) {

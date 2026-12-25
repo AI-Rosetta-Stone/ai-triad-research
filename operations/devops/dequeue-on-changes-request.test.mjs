@@ -191,7 +191,7 @@ test('one PR that cannot be read is skipped and named: the other is still handle
   const r = sweepAll(gh);
   assert.deepEqual([r.code, r.swept, g.s.queued], [1, true, false]);
   assert.ok(r.lines.some((l) => l.startsWith('::error::') && l.includes('#9: failed')));
-  assert.equal(r.skip, '9');
+  assert.equal(r.skip, '9,7');   // #9 unreadable, #7 removed for its request
 });
 
 for (const [name, when] of [['an unreadable PR list', 'pullRequests(states:OPEN'], ['a token refused at the removal', 'dequeuePullRequest('], ['a token refused at a read', 'pulls/7/reviews']]) {
@@ -206,9 +206,13 @@ for (const [name, when] of [['an unreadable PR list', 'pullRequests(states:OPEN'
   });
 }
 
-test('a clean sweep is swept', () => {
-  const r = sweepAll(github().gh);
-  assert.deepEqual([r.code, r.swept], [0, true]);
+// #8689 (Second Opinion): a PR just taken out is on the list too, so no enqueue step of the same run can put it back.
+test('a removed PR is skipped by the enqueue steps; a clean sweep skips nothing', () => {
+  const removed = sweepAll(github().gh);
+  assert.deepEqual([removed.code, removed.swept, removed.skip], [0, true, '7']);
+  const g = github();
+  const clean = sweepAll((args) => (args.join(' ').includes('pulls/7/reviews') ? JSON.stringify([[]]) : g.gh(args)));
+  assert.deepEqual([clean.code, clean.swept, clean.skip], [0, true, '']);
 });
 
 // Lead t/3285#19, Security #20: any 401 or 403 that is not a rate limit is a refusal.
