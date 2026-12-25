@@ -83,7 +83,7 @@ export function registerIpcHandlers(topic: TopicContext, gate: TopicGateState): 
       : gate.reason === 'in_setup' ? 'the open topic is still being set up'
       : `the open topic's folder is broken (${gate.detail})`;
     const nextSteps =
-      gate.reason === 'other_topic' ? ['Set up this topic in the Taxonomy Editor first; Summary Viewer opens the AI topic only until then.']
+      gate.reason === 'other_topic' ? ['Open this topic in the Taxonomy Editor. Summary Viewer will only open the AI topic for now.']
       : gate.reason === 'in_setup' ? ['Finish the topic setup, then open the topic again.']
       : ['Repair the topic folder (a valid topic.json), then open it again.'];
     getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-gate', level: 'warn', message: `${channel} refused: ${why}` });
