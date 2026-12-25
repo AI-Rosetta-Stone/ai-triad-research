@@ -6,7 +6,9 @@
  *   npx tsx lib/debate/backfillDebateTested.ts                # dry-run (report only)
  *   npx tsx lib/debate/backfillDebateTested.ts --write         # write updated taxonomy files
  *
- * --topic-pack <dir> (else AI_TRIAD_TOPIC_PACK) names the topic; only the built-in AI topic is accepted (t/2778).
+ * --topic-pack <dir> (else AI_TRIAD_TOPIC_PACK) names the topic; without it the run is the built-in AI topic. Another topic's camp files and
+ * debates/ folder are read from its pack, and only its own debates that record the wording they used are counted (t/3326).
+ * --write refuses a camp file with uncommitted edits, and never commits.
  *
  * Reads all debate-*.json sessions from <data>/debates/, calls harvestDebateTested
  * for sessions with argument_network data, and creates "cited" entries for sessions
@@ -16,11 +18,12 @@
  * Tickets: t/1576, t/1578
  */
 
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { harvestDebateTested, computeTierAndSortKey, setDescriptionHasher, categoryToBdiImpact } from './debateTested.js';
 import { computeDescriptionHash } from './debateTestedHash.js';
-import { auditDebateTestedLag, collectSessionTaxonomyRefs, formatLagLine } from './harvestOnSave.js';
+import { auditDebateTestedLag, campRefFilter, collectSessionTaxonomyRefs, formatLagLine } from './harvestOnSave.js';
 import type { HarvestResult } from './debateTested.js';
 import type {
   PovNode,
@@ -29,7 +32,11 @@ import type {
 } from './taxonomyTypes.js';
 import type { ArgumentNetworkNode, ArgumentNetworkEdge } from './types.js';
 import { resolveDataRoot } from './taxonomyLoader.js';
-import { assertBuiltinAiTopic, requireBuiltinAiTopic, isBatchToolEntry, type BatchTool } from './batchToolTopic.js';
+import { isBatchToolEntry, topicPackOf, type BatchTool } from './batchToolTopic.js';
+import { selectTopic } from './topicSelect.js';
+import { resolveRunDataRoot } from './runDataRoot.js';
+import { ActionableError } from './errors.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 import type { CampSlice } from './campSlice.js';
 import { checkSessionTopic } from './sessionTopic.js';
 
@@ -42,6 +49,8 @@ setDescriptionHasher(computeDescriptionHash);
 interface DebateSession {
   /** t/2855: the topic the debate was run under; absent in older debates. */
   topic_id?: string;
+  /** t/3327: idea id to the hash of the wording this debate used. */
+  idea_wording_hashes?: Record<string, string>;
   id: string;
   created_at?: string;
   app_version?: string;
@@ -89,12 +98,12 @@ function extractDateFromSession(session: DebateSession): string {
   return '1970-01-01';
 }
 
-function extractPovTaxonomyRefs(anNodes: ArgumentNetworkNode[]): string[] {
+function extractPovTaxonomyRefs(anNodes: ArgumentNetworkNode[], isCampRef: (id: string) => boolean): string[] {
   const refs = new Set<string>();
   for (const node of anNodes) {
     for (const ref of node.taxonomy_refs ?? []) {
       const nodeId = typeof ref === 'string' ? ref : (ref as { node_id: string }).node_id;
-      if (nodeId.match(/^(acc|saf|skp)-/)) {
+      if (isCampRef(nodeId)) {
         refs.add(nodeId);
       }
     }
@@ -151,33 +160,110 @@ function mergeCitedEntry(
 
 // ── Main ──────────────────────────────────────────────────────────────────
 
-/** The backfill writes the built-in AI topic's taxonomy files only (t/2778, PA ruling t/2778#68): another topic is refused, never written to. */
 const TOOL: BatchTool = {
   goal: 'Backfill debate_tested records into the taxonomy files',
-  scope: 'this backfill reads and writes only the AI taxonomy files (taxonomy/Origin)',
+  scope: 'this backfill reads and writes the named topic\'s camp files',
   location: 'backfillDebateTested.runBackfill',
-  nextSteps: ['Run the backfill for the built-in AI topic', "Another topic's debate_tested backfill is phase 5 work (t/1947)"],
+  nextSteps: ['Give --topic-pack the directory that holds the topic\'s topic.json, or leave it out for the AI topic'],
 };
+
+/** Where one topic's camp files and saved debates are. The AI topic keeps its paths under the data root; another reads its own pack (t/3326). */
+function layoutOf(topic: CampSlice | TopicContext, repoRoot: string): { taxonomyDir: string; campFiles: string[]; debatesDir: string } {
+  if (topic.id === BUILTIN_AI_CONTEXT.id) {
+    const dataRoot = resolveDataRoot(repoRoot);
+    return { taxonomyDir: path.join(dataRoot, 'taxonomy', 'Origin'), campFiles: ['accelerationist.json', 'safetyist.json', 'skeptic.json'], debatesDir: path.join(dataRoot, 'debates') };
+  }
+  if (!('hasPackLayout' in topic) || !topic.hasPackLayout) {
+    throw new ActionableError({
+      goal: TOOL.goal,
+      problem: `topic '${topic.id}' was given without its pack, so its files can't be found`,
+      location: TOOL.location,
+      nextSteps: TOOL.nextSteps,
+    });
+  }
+  return {
+    taxonomyDir: topic.resolve(topic.taxonomyDir),
+    campFiles: topic.camps.map(c => c.taxonomyFile),
+    debatesDir: path.join(resolveRunDataRoot(topic, () => repoRoot)!, 'debates'),
+  };
+}
+
+/** Another topic than AI counts only debates that say which topic they are and which wording they used. */
+function lacksWording(session: DebateSession, topicId: string): string | null {
+  if (topicId === BUILTIN_AI_CONTEXT.id) return null;
+  if (!session.topic_id) return 'debate with no topic id';
+  return session.idea_wording_hashes ? null : 'debate does not record the wording of the ideas it used (t/3327)';
+}
+
+/** The saved debates, oldest name first. A new topic has no debates folder until its first debate; the AI topic must have one. */
+function listSessionFiles(debatesDir: string, topicId: string): string[] {
+  if (topicId !== BUILTIN_AI_CONTEXT.id && !fs.existsSync(debatesDir)) return [];
+  return fs.readdirSync(debatesDir).filter(f => f.startsWith('debate-') && f.endsWith('.json')).sort();
+}
+
+/** The newest of the debates in an idea's record that recorded its wording. */
+function newestRecordedHash(node: PovNode, sessions: ReadonlyMap<string, DebateSession>): string | undefined {
+  let newest: { at: string; hash: string } | undefined;
+  for (const entry of node.graph_attributes?.debate_tested?.record ?? []) {
+    const session = sessions.get(entry.debate_id);
+    const hash = session?.idea_wording_hashes?.[node.id];
+    const at = session?.created_at ?? '';
+    if (hash && (!newest || at >= newest.at)) newest = { at, hash };
+  }
+  return newest?.hash;
+}
+
+/** t/3326: each record takes the wording hash of the newest debate in it that recorded one, so a later rewording shows as stale. */
+function applyRecordedWording(nodes: Iterable<PovNode>, sessions: ReadonlyMap<string, DebateSession>, changed: Set<string>): void {
+  for (const node of nodes) {
+    const record = node.graph_attributes?.debate_tested;
+    if (!record) continue;
+    const hash = newestRecordedHash(node, sessions);
+    if (!hash || hash === record.description_hash) continue;
+    record.description_hash = hash;
+    changed.add(node.id);
+  }
+}
+
+/** Refuses when a file about to be written has edits git has not committed. Outside a git repository there is nothing to check. */
+function assertNoUncommittedEdits(files: readonly string[]): void {
+  for (const file of files) {
+    let status: string;
+    try {
+      status = execFileSync('git', ['status', '--porcelain', '--', path.basename(file)], { cwd: path.dirname(file), encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    } catch (err) {
+      console.warn(`WARN: could not ask git about ${file}; writing without the uncommitted-edit check (${(err as Error).message.split('\n')[0]})`);
+      continue;
+    }
+    if (status.trim() === '') continue;
+    throw new ActionableError({
+      goal: TOOL.goal,
+      problem: `${file} has uncommitted edits`,
+      location: 'backfillDebateTested.runBackfill --write',
+      nextSteps: ['Commit or undo the edits to the camp files, then run the backfill again.'],
+    });
+  }
+}
 
 /** Why a saved debate is left out, or null. t/2937: the topic belongs to each debate, and one of another topic never writes into these camp files. */
 function skipReason(session: DebateSession, topicId: string): string | null {
   if (!session.id) return 'no session id';
-  return checkSessionTopic(session, topicId, 'backfillDebateTested').ok ? null : `debate of topic ${session.topic_id}`;
+  if (!checkSessionTopic(session, topicId, 'backfillDebateTested').ok) return `debate of topic ${session.topic_id}`;
+  return lacksWording(session, topicId);
 }
 
-/** @param topic The topic to backfill (t/2778, PA ruling t/2778#68): only the built-in AI topic, whose taxonomy files this writes; another is refused. */
-export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice): BackfillStats {
-  assertBuiltinAiTopic(topic, TOOL);
-  const dataRoot = resolveDataRoot(repoRoot);
-  const taxonomyDir = path.join(dataRoot, 'taxonomy', 'Origin');
-  const debatesDir = path.join(dataRoot, 'debates');
+/** @param topic The topic to backfill: the built-in AI one, or a pack's full context (t/3326). */
+export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice | TopicContext): BackfillStats {
+  const { taxonomyDir, campFiles, debatesDir } = layoutOf(topic, repoRoot);
+  const isCampRef = campRefFilter(topic);
+  const counted = new Map<string, DebateSession>();
 
   // Load taxonomy POV files
   const povFiles: Map<string, PovFile> = new Map();
   const nodeMap: Map<string, PovNode> = new Map();
   const nodeToFile: Map<string, string> = new Map();
 
-  for (const filename of ['accelerationist.json', 'safetyist.json', 'skeptic.json']) {
+  for (const filename of campFiles) {
     const filePath = path.join(taxonomyDir, filename);
     const data: PovFile = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
     povFiles.set(filename, data);
@@ -199,9 +285,7 @@ export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSli
   }
 
   // Find debate session files
-  const sessionFiles = fs.readdirSync(debatesDir)
-    .filter(f => f.startsWith('debate-') && f.endsWith('.json'))
-    .sort();
+  const sessionFiles = listSessionFiles(debatesDir, topic.id);
 
   console.log(`Found ${sessionFiles.length} debate session files\n`);
 
@@ -233,6 +317,7 @@ export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSli
       continue;
     }
 
+    counted.set(session.id, session);
     const debateId = session.id;
     const date = extractDateFromSession(session);
     const pipelineVersion = derivePipelineVersion(session);
@@ -242,13 +327,13 @@ export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSli
 
     // All POV refs this session touches — union of AN + transcript, deduped.
     // The shared helper ensures backfill and auditDebateTestedLag agree on coverage (t/3331).
-    const allRefs = collectSessionTaxonomyRefs(session);
+    const allRefs = collectSessionTaxonomyRefs(session, topic);
 
     if (hasAN) {
       stats.sessionsWithAN++;
 
       // AN harvest: nodes in the argument network get full strength/verdict data.
-      const povNodeIds = extractPovTaxonomyRefs(anNodes);
+      const povNodeIds = extractPovTaxonomyRefs(anNodes, isCampRef);
       const results = harvestDebateTested({
         debateId,
         date,
@@ -339,6 +424,8 @@ export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSli
     stats.sessionsProcessed++;
   }
 
+  applyRecordedWording(nodeMap.values(), counted, stats.nodesUpdated);
+
   // Compute tier distribution after backfill
   const tiersAfter: Record<string, number> = { untested: 0, cited: 0, contested: 0, well_tested: 0 };
   for (const node of nodeMap.values()) {
@@ -374,7 +461,7 @@ export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSli
   // Lag audit: nodes cited in debates but lacking a debate_tested record.
   // A persistent non-zero lag with harvest-on-save enabled (t/3330) signals
   // the harvest is silently failing — treat as an alertable condition.
-  const lag = auditDebateTestedLag(nodeMap, debatesDir, topic.id);
+  const lag = auditDebateTestedLag(nodeMap, debatesDir, topic.id, topic, s => lacksWording(s as DebateSession, topic.id) === null);
   console.log(`\nDebate-tested lag check (cited in debates, no record):`);
   console.log(formatLagLine(sessionFiles.length, lag));
   if (lag.lag > 0) {
@@ -383,6 +470,7 @@ export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSli
 
   if (writeMode) {
     console.log('\nWriting updated taxonomy files...');
+    assertNoUncommittedEdits([...povFiles.keys()].map(f => path.join(taxonomyDir, f)));
     for (const [filename, data] of povFiles) {
       const filePath = path.join(taxonomyDir, filename);
       fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + '\n', 'utf-8');
@@ -399,7 +487,8 @@ export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSli
 // ── CLI entry point ───────────────────────────────────────────────────────
 
 if (isBatchToolEntry('backfillDebateTested')) {
-  const topic = await requireBuiltinAiTopic(TOOL);   // t/2778: --topic-pack or AI_TRIAD_TOPIC_PACK naming another topic stops the run here
+  // t/3326: --topic-pack or AI_TRIAD_TOPIC_PACK names the topic; a pack that does not load stops the run.
+  const { ctx: topic } = await selectTopic(topicPackOf(process.argv.slice(2), process.env, TOOL), process.cwd());
   const writeMode = process.argv.includes('--write');
   const repoRoot = path.resolve(import.meta.dirname ?? '.', '..', '..');
   console.log(`Repo root: ${repoRoot}`);

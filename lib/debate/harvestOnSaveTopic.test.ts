@@ -3,7 +3,7 @@
 
 // t/2778 (PA ruling t/2778#68, Q6 option 2): the debate_tested harvest on save writes the built-in AI topic's taxonomy files only. Another
 // topic (pack-b, orchard-trade) is skipped with 'topic-not-supported' and one WARN per process for each topic id, and nothing is read or
-// written; the backfill refuses another topic with an ActionableError.
+// written. The backfill accepts another topic from its pack (t/3326, backfillTopic.test.ts).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
@@ -64,16 +64,11 @@ describe('harvestDebateTestedForSession on another topic (t/2778)', () => {
   });
 });
 
-describe('runBackfill on another topic (t/2778)', () => {
-  it('refuses with an ActionableError naming the topic, before reading anything', () => {
+describe('runBackfill on another topic (t/3326)', () => {
+  it('refuses a pack whose folder is not there, before reading anything', () => {
     let err: unknown;
     try { runBackfill(tmp, false, orchard); } catch (e) { err = e; }
     expect(err).toBeInstanceOf(ActionableError);
-    expect(err).toMatchObject({
-      goal: 'Backfill debate_tested records into the taxonomy files',
-      problem: `topic '${orchard.id}' is not the built-in AI topic; this backfill reads and writes only the AI taxonomy files (taxonomy/Origin)`,
-      location: 'backfillDebateTested.runBackfill',
-      nextSteps: ['Run the backfill for the built-in AI topic', "Another topic's debate_tested backfill is phase 5 work (t/1947)"],
-    });
+    expect(err).toMatchObject({ location: 'lib/debate/runDataRoot.ts resolveRunDataRoot' });
   });
 });

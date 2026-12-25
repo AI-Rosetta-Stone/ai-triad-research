@@ -157,12 +157,12 @@ function mergeCitedEntry(
   };
 }
 
-function extractPovTaxonomyRefs(anNodes: ReadonlyArray<ArgumentNetworkNode>): string[] {
+function extractPovTaxonomyRefs(anNodes: ReadonlyArray<ArgumentNetworkNode>, isCampRef: (id: string) => boolean): string[] {
   const refs = new Set<string>();
   for (const node of anNodes) {
     for (const ref of node.taxonomy_refs ?? []) {
       const nodeId = typeof ref === 'string' ? ref : (ref as { node_id: string }).node_id;
-      if (/^(acc|saf|skp)-/.test(nodeId)) refs.add(nodeId);
+      if (isCampRef(nodeId)) refs.add(nodeId);
     }
   }
   return [...refs];
@@ -170,23 +170,29 @@ function extractPovTaxonomyRefs(anNodes: ReadonlyArray<ArgumentNetworkNode>): st
 
 // ── Public API ────────────────────────────────────────────────────────────
 
+/** Whether an id names an idea of one of the topic's camps, by the camps' own id prefixes (t/3326). */
+export function campRefFilter(camps: CampSlice): (id: string) => boolean {
+  return id => camps.camps.some(c => id.startsWith(c.nodePrefix));
+}
+
 /**
  * Canonical "all refs" for a session — union of argument_network node refs and
  * transcript refs, deduped. Consumed by harvest (both backfill and harvestOnSave)
  * AND auditDebateTestedLag so the assertion and the harvest can never disagree on
  * what "all refs" means (t/3331).
  */
-export function collectSessionTaxonomyRefs(session: HarvestableSession): string[] {
+export function collectSessionTaxonomyRefs(session: HarvestableSession, camps: CampSlice = BUILTIN_AI_CONTEXT): string[] {
+  const isCampRef = campRefFilter(camps);
   const refs = new Set<string>();
   for (const anNode of session.argument_network?.nodes ?? []) {
     for (const ref of anNode.taxonomy_refs ?? []) {
       const nodeId = typeof ref === 'string' ? ref : (ref as { node_id: string }).node_id;
-      if (/^(acc|saf|skp)-/.test(nodeId)) refs.add(nodeId);
+      if (isCampRef(nodeId)) refs.add(nodeId);
     }
   }
   for (const entry of session.transcript ?? []) {
     for (const ref of entry.taxonomy_refs ?? []) {
-      if (typeof ref === 'string' && /^(acc|saf|skp)-/.test(ref)) refs.add(ref);
+      if (typeof ref === 'string' && isCampRef(ref)) refs.add(ref);
     }
   }
   return [...refs];
@@ -247,7 +253,7 @@ export function harvestDebateTestedForSession(
 
     if (anNodes.length > 0) {
       // AN harvest: nodes in the argument network get full strength/verdict data.
-      const povNodeIds = extractPovTaxonomyRefs(anNodes);
+      const povNodeIds = extractPovTaxonomyRefs(anNodes, campRefFilter(topic));
       const manifest: InjectionManifest = { povNodeIds };
       const results = harvestDebateTested({
         debateId,
@@ -325,6 +331,8 @@ export function auditDebateTestedLag(
   nodeMap: Map<string, PovNode>,
   debatesDir: string,
   topicId: string,   // t/2937: debates of another topic are not this topic's coverage, so they are not lag
+  camps: CampSlice = BUILTIN_AI_CONTEXT,
+  counts: (session: HarvestableSession) => boolean = () => true,   // t/3326: a debate the backfill leaves out is not lag
 ): DebateTestedLagResult {
   const citedNodeIds = new Set<string>();
 
@@ -339,8 +347,8 @@ export function auditDebateTestedLag(
       } catch {
         continue;
       }
-      if (!session.id || (session.topic_id && session.topic_id !== topicId)) continue;
-      for (const nodeId of collectSessionTaxonomyRefs(session)) {
+      if (!session.id || (session.topic_id && session.topic_id !== topicId) || !counts(session)) continue;
+      for (const nodeId of collectSessionTaxonomyRefs(session, camps)) {
         citedNodeIds.add(nodeId);
       }
     }
