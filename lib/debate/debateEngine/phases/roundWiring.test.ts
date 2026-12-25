@@ -18,7 +18,7 @@ const inputBlock = (file: string, start: RegExp): string => {
 
 describe('the lib callers pass the round to the pipeline (t/2577)', () => {
   it('the cross-respond turn input carries `round`, next to `phase`', () => {
-    expect(inputBlock('crossRespond.ts', /const pipelineInput: TurnPipelineInput = \{/)).toMatch(/\n\s+phase,\n\s+round,/);
+    expect(inputBlock('crossRespondInput.ts', /const pipelineInput: TurnPipelineInput = \{/)).toMatch(/\n\s+phase,\n\s+round,/);
   });
   it('the extra (diversity / difference-check) round input carries `round`, next to `phase`', () => {
     expect(inputBlock('diversityInjection.ts', /const pipelineInput: TurnPipelineInput = \{/)).toMatch(/\n\s+phase,\n\s+round,/);

@@ -8,6 +8,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const MOVED = [
   'seatInfo.ts',   // the one reader of the table, for the built-in topic
   'debateEngine/phases/crossRespond.ts',
+  'debateEngine/phases/crossRespondModerator.ts',
+  'debateEngine/phases/crossRespondInput.ts',
+  'debateEngine/phases/crossRespondTurn.ts',
   'claimExtractionPipeline/extract.ts',
   'claimExtractionPipeline/gapAndDrift.ts',
   'claimExtractionPipeline/helpers.ts',
