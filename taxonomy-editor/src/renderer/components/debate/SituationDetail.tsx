@@ -4,9 +4,8 @@
 import { useState, useEffect, useRef, useMemo, useCallback, type RefObject, type ReactNode, type CSSProperties } from 'react';
 import { steelmanVulnerabilityByCamp } from '@lib/debate/steelmanVulnerability';
 import { campColorRef } from '../../topic/campColors';
-import { POV_META } from '@lib/electron-shared/povMeta';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import type { SituationNode } from '../../types/taxonomy';
+import type { Interpretation, SituationNode } from '../../types/taxonomy';
 import { interpretationText } from '../../types/taxonomy';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import type { SituationNodeUpdate } from '../../hooks/useTaxonomyStore/slices/taxonomyDataSlice';
@@ -30,7 +29,8 @@ import { researchPrompt } from '../../prompts/research';
 import { SourcesPanel } from '../policy/SourcesPanel';
 import { wordingSimilarity, WORDING_TITLE } from '../shared/wordingSimilarity';
 import { SituationDebatePanel } from './SituationDebatePanel';
-import { nodeTypeFromId } from '@lib/debate/nodeIdUtils';
+import { nodeTypeFromIdIn } from '@lib/debate/nodeIdUtils';
+import type { CampInfo, TopicContext } from '@lib/topic/browser';
 import { api } from '@bridge';
 import { triggerSituationNodeRegeneration, isRegenerateDisabled, isProtectedPlainDescription } from '../../utils/regeneratePlainDescription';
 import { RegenerateButton } from '../shared/RegenerateButton';
@@ -52,29 +52,27 @@ interface SituationDetailProps {
   chipDepth?: number;
 }
 
-type SitTab = 'overview' | 'attributes' | 'accelerationist' | 'safetyist' | 'skeptic' | 'debate' | 'sources' | 'research';
-type SitPov = 'accelerationist' | 'safetyist' | 'skeptic';
-
-function isPovTab(tab: SitTab): tab is SitPov {
-  return tab === 'accelerationist' || tab === 'safetyist' || tab === 'skeptic';
-}
+/** A fixed tab's name, or a camp key of the open topic (t/3345). */
+type SitTab = string;
 
 type ErrFn = (field: string) => string | undefined;
 // t/3888: the store's strict write-API type — interpretations can only be written as BDI objects.
 type UpdateFn = (updates: SituationNodeUpdate) => void;
 type UpdateSituationNodeFn = (id: string, updates: SituationNodeUpdate) => void;
 
-const SIT_TABS: { id: SitTab; label: string; color: string }[] = [
-  { id: 'overview', label: 'Overview', color: 'var(--text-primary)' },
-  { id: 'attributes', label: 'Attributes', color: 'var(--text-primary)' },
-  { id: 'accelerationist', label: POV_META.accelerationist.label, color: `var(${POV_META.accelerationist.cssVar})` },
-  { id: 'safetyist', label: POV_META.safetyist.label, color: `var(${POV_META.safetyist.cssVar})` },
-  { id: 'skeptic', label: POV_META.skeptic.label, color: `var(${POV_META.skeptic.cssVar})` },
-  { id: 'debate', label: 'Debate', color: `var(${POV_META.situations.cssVar})` },
-  { id: 'sources', label: 'Sources', color: 'var(--text-primary)' },
-  { id: 'research', label: 'Research', color: 'var(--text-primary)' },
-];
+/** The tab bar: one tab per camp of the topic, in its declared order, between the fixed ones. */
+function sitTabs(topic: TopicContext): { id: SitTab; label: string; color: string }[] {
+  return [
+    { id: 'overview', label: 'Overview', color: 'var(--text-primary)' },
+    { id: 'attributes', label: 'Attributes', color: 'var(--text-primary)' },
+    ...topic.camps.map(c => ({ id: c.key, label: c.label, color: campColorRef(c.prefix) })),
+    { id: 'debate', label: 'Debate', color: 'var(--color-sit)' },
+    { id: 'sources', label: 'Sources', color: 'var(--text-primary)' },
+    { id: 'research', label: 'Research', color: 'var(--text-primary)' },
+  ];
+}
 
+/** The AI topic's own headings; another camp's heading is "<label> View". */
 const POV_TITLES: Record<string, string> = {
   accelerationist: 'Accelerationist View: The Path to Progress',
   safetyist: 'Safetyist View: The Case for Caution',
@@ -459,7 +457,7 @@ function SitResearchTab({ researchText, setResearchText, researchCopied, handleR
 
 interface SitPovTabProps {
   node: SituationNode;
-  activeTab: SitPov;
+  camp: CampInfo;
   readOnly?: boolean;
   editing: boolean;
   setEditing: (v: boolean) => void;
@@ -471,24 +469,22 @@ interface SitPovTabProps {
   chipDepth: number;
 }
 
-/** POV tab (accelerationist/safetyist/skeptic): interpretation editor + supporting evidence. */
+/** Camp tab: the camp's interpretation editor + supporting evidence. */
 function SitPovTab({
-  node, activeTab, readOnly, editing, setEditing, err, update,
+  node, camp, readOnly, editing, setEditing, err, update,
   allPovIds, addLinked, removeLinked, chipDepth,
 }: SitPovTabProps) {
-  // Filter linked nodes by POV prefix for the supporting evidence sidebar
-  const linkedByPov = (pov: string) => {
-    const prefix = pov === 'accelerationist' ? 'acc-' : pov === 'safetyist' ? 'saf-' : 'skp-';
-    return node.linked_nodes.filter(id => id.startsWith(prefix));
-  };
+  const activeTab = camp.key;
+  // The camp's own linked nodes, for the supporting evidence sidebar
+  const linked = node.linked_nodes.filter(id => id.startsWith(camp.nodePrefix));
 
   return (
     <div className="sit-pov-split">
       {/* Left: Interpretation */}
       <div className="sit-pov-interpretation">
-        <h3 className="sit-pov-heading">{POV_TITLES[activeTab]}</h3>
+        <h3 className="sit-pov-heading">{POV_TITLES[activeTab] ?? `${camp.label} View`}</h3>
         {(() => {
-          const interp = node.interpretations[activeTab];
+          const interp = (node.interpretations as Record<string, Interpretation | string | undefined>)[activeTab];
           const isBdi = typeof interp === 'object' && interp !== null && 'belief' in interp;
           if (isBdi) {
             const bdi = interp as { belief: string; desire: string; intention: string; summary: string };
@@ -592,11 +588,11 @@ function SitPovTab({
         <h3
           className="sit-pov-evidence-heading"
           // eslint-disable-next-line local/no-inline-style -- dynamic: border color from active POV tab
-          style={{ borderBottomColor: SIT_TABS.find(t => t.id === activeTab)?.color }}
+          style={{ borderBottomColor: campColorRef(camp.prefix) }}
         >Supporting Evidence</h3>
         <div className="sit-pov-evidence-list">
-          {linkedByPov(activeTab).length > 0 ? (
-            linkedByPov(activeTab).map((id) => (
+          {linked.length > 0 ? (
+            linked.map((id) => (
               <LinkedChip key={id} id={id} depth={chipDepth} readOnly={readOnly} onRemove={removeLinked} />
             ))
           ) : (
@@ -608,10 +604,7 @@ function SitPovTab({
         </div>
         {!readOnly && (
           <TypeaheadSelect
-            options={allPovIds.filter(id => {
-              const prefix = activeTab === 'accelerationist' ? 'acc-' : activeTab === 'safetyist' ? 'saf-' : 'skp-';
-              return id.startsWith(prefix) && !node.linked_nodes.includes(id);
-            })}
+            options={allPovIds.filter(id => id.startsWith(camp.nodePrefix) && !node.linked_nodes.includes(id))}
             onSelect={addLinked}
             placeholder={`Add ${activeTab} node...`}
           />
@@ -663,8 +656,9 @@ export function SituationDetail({ node, readOnly: readOnlyProp, onPin, onRelated
     }
   };
 
-  const allPovIds = getAllNodeIds().filter(id => nodeTypeFromId(id) !== 'situation');
+  const allPovIds = getAllNodeIds().filter(id => nodeTypeFromIdIn(topic, id) !== 'situation');
   const allConflictIds = getAllConflictIds();
+  const activeCamp = topic.camps.find(c => c.key === activeTab);
 
   const err = (field: string) => validationErrors[`nodes.${node.id}.${field}`];
   const hasErrors = Object.keys(validationErrors).some(k => k.startsWith(`nodes.${node.id}.`));
@@ -730,7 +724,7 @@ export function SituationDetail({ node, readOnly: readOnlyProp, onPin, onRelated
 
       {/* Tab bar */}
       <div className="sit-detail-tabs">
-        {SIT_TABS.filter(t => t.id !== 'attributes' || node.graph_attributes).map((tab) => (
+        {sitTabs(topic).filter(t => t.id !== 'attributes' || node.graph_attributes).map((tab) => (
           <button
             key={tab.id}
             className={`sit-detail-tab ${activeTab === tab.id ? 'sit-detail-tab-active' : ''}`}
@@ -792,10 +786,10 @@ export function SituationDetail({ node, readOnly: readOnlyProp, onPin, onRelated
           <SituationDebatePanel node={node} />
         )}
 
-        {isPovTab(activeTab) && (
+        {activeCamp && (
           <SitPovTab
             node={node}
-            activeTab={activeTab}
+            camp={activeCamp}
             readOnly={readOnly}
             editing={editing}
             setEditing={setEditing}
