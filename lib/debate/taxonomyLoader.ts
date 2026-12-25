@@ -12,6 +12,7 @@ import type { PovNode, SituationNode, EdgesFile } from './taxonomyTypes.js';
 import type { PolicyRef, SituationStatements } from './taxonomyContext.js';
 import { ActionableError } from './errors.js';
 import { parseNpy, extractNodeVectors } from '../npy.js';
+import { topicSafePath } from './topicSafePath.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { stripDataUris } from './stripDataUris.js';
 import { fetchUrlForPrompt } from '../url-fetch/fetchUrlForPrompt.js';
@@ -217,9 +218,10 @@ export function loadSituationStatements(dataRoot: string): SituationStatements |
     'situation-statements',
     'situation_statements.json',
   );
-  if (!fs.existsSync(p)) return null;
+  const file = readablePath(p);
+  if (file === null || !fs.existsSync(file)) return null;
   try {
-    const raw = JSON.parse(fs.readFileSync(p, 'utf-8').replace(/^﻿/, ''));
+    const raw = JSON.parse(fs.readFileSync(file, 'utf-8').replace(/^﻿/, ''));
     if (raw && typeof raw === 'object') {
       // Drop the non-situation _provenance key; keep only situation entries.
       const out: SituationStatements = {};
@@ -277,8 +279,20 @@ function loadConfig(repoRoot: string): AiTriadConfig {
 
 // ── Taxonomy loading ─────────────────────────────────────
 
+/** The path to read a topic's file by, or null (with a WARN) when it leads out of the topic folder (t/3284). */
+function readablePath(filePath: string): string | null {
+  try {
+    return topicSafePath(filePath);
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-loader', level: 'warn', message: `Not reading ${filePath}: ${String(err)}` });
+    process.stderr.write(`[taxonomy-loader] Warning: not reading ${filePath}: it leads out of the topic folder\n`);
+    return null;
+  }
+}
+
 function loadJsonSafe<T>(filePath: string, fallback: T): T {
-  return parseJsonSafe(fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : null, filePath, fallback);
+  const file = readablePath(filePath);
+  return parseJsonSafe(file !== null && fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : null, filePath, fallback);
 }
 
 /** The shared parse step: null text = the file is absent (WARN, empty default); text that does not parse = a system.error WARN and the empty default. `label` names the file in the messages. */
@@ -316,8 +330,8 @@ interface TaxonomyFiles {
 function fsTaxonomyFiles(taxonomyDir: string): TaxonomyFiles {
   return {
     json: (rel, fallback) => loadJsonSafe(path.join(taxonomyDir, rel), fallback),
-    has: (rel) => fs.existsSync(path.join(taxonomyDir, rel)),
-    bytes: (rel) => fs.readFileSync(path.join(taxonomyDir, rel)),
+    has: (rel) => { const file = readablePath(path.join(taxonomyDir, rel)); return file !== null && fs.existsSync(file); },
+    bytes: (rel) => fs.readFileSync(topicSafePath(path.join(taxonomyDir, rel))),
   };
 }
 
@@ -617,14 +631,18 @@ export function loadVocabularyDir(dictDir: string): { standardized: unknown[]; c
   const standardized: unknown[] = [];
   const colloquial: unknown[] = [];
 
-  if (fs.existsSync(stdDir)) {
-    for (const f of fs.readdirSync(stdDir).filter(f => f.endsWith('.json'))) {
+  const stdReadable = readablePath(stdDir);
+  // t/3180: a new topic has no dictionary yet; say so once instead of returning two empty lists in silence.
+  if (!fs.existsSync(dictDir)) process.stderr.write(`[taxonomy-loader] Warning: No dictionary at ${dictDir} — using an empty one\n`);
+  if (stdReadable !== null && fs.existsSync(stdReadable)) {
+    for (const f of fs.readdirSync(stdReadable).filter(f => f.endsWith('.json'))) {
       const data = loadJsonSafe(path.join(stdDir, f), null);
       if (data) standardized.push(data);
     }
   }
-  if (fs.existsSync(colDir)) {
-    for (const f of fs.readdirSync(colDir).filter(f => f.endsWith('.json'))) {
+  const colReadable = readablePath(colDir);
+  if (colReadable !== null && fs.existsSync(colReadable)) {
+    for (const f of fs.readdirSync(colReadable).filter(f => f.endsWith('.json'))) {
       const data = loadJsonSafe(path.join(colDir, f), null);
       if (data) colloquial.push(data);
     }
@@ -640,7 +658,8 @@ export function loadVocabularyDir(dictDir: string): { standardized: unknown[]; c
  * Falls back to raw content if markitdown is not installed.
  */
 export async function convertToMarkdown(filePath: string): Promise<string> {
-  let resolved = path.resolve(filePath);
+  // t/3284: throws, rather than skipping, when the named document leads out of its topic folder.
+  let resolved = topicSafePath(path.resolve(filePath));
 
   // openSync is the first file operation — no statSync precedes it,
   // eliminating the check-then-use race (js/file-system-race, t/2001#8 fd-pattern).
@@ -670,14 +689,14 @@ export async function convertToMarkdown(filePath: string): Promise<string> {
 
   // If path is a directory, look for snapshot.md or the first .md file inside
   if (isDir) {
-    const snapshot = path.join(resolved, 'snapshot.md');
+    const snapshot = topicSafePath(path.join(resolved, 'snapshot.md'));
     try {
       fd = fs.openSync(snapshot, 'r');
       resolved = snapshot;
     } catch {
       const mdFiles = fs.readdirSync(resolved).filter(f => f.endsWith('.md'));
       if (mdFiles.length > 0) {
-        resolved = path.join(resolved, mdFiles[0]);
+        resolved = topicSafePath(path.join(resolved, mdFiles[0]));
         fd = fs.openSync(resolved, 'r');
       } else {
         throw new ActionableError({

@@ -187,6 +187,57 @@ Describe 'Write funnel completeness: no direct ConvertTo-Json writer of a POV fi
     }
 }
 
+# Each refusal says what went wrong and what to do next, and writes nothing (t/3271).
+Describe 'Write-PovTaxonomyFile: every refusal in full' -Tag 'write-funnel' {
+    BeforeAll {
+        # Writes $Data to $Path and gives the message of the refusal, or '' when there was none.
+        function script:Get-Refusal([string]$Path, [object]$Data) {
+            try { InModuleScope AITriad -Parameters @{ T = $Path; D = $Data } { param($T, $D) Write-PovTaxonomyFile -Path $T -Data $D }; '' } catch { "$_" }
+        }
+        function script:Assert-Refusal([string]$Said, [string[]]$Parts) {
+            foreach ($part in $Parts + "write $($script:Target) in its canonical format" + 'Write-PovTaxonomyFile') { $Said.Contains($part) | Should -BeTrue -Because "it must say: $part; it said: $Said" }
+            [System.IO.File]::ReadAllText($script:Target) | Should -BeExactly '{"x": 1.0}'
+        }
+    }
+    BeforeEach {
+        $script:Target = New-PovTarget
+        [System.IO.File]::WriteAllText($script:Target, '{"x": 1.0}', [System.Text.UTF8Encoding]::new($false))
+        Mock -ModuleName AITriad Assert-DataWriteAllowed { }
+    }
+
+    It 'node is missing' {
+        Mock -ModuleName AITriad Get-Command { $null } -ParameterFilter { $Name -eq 'node' }
+        script:Assert-Refusal (script:Get-Refusal $script:Target ([pscustomobject]@{ x = 2 })) 'node is not on PATH; the PowerShell taxonomy write funnel needs Node to serialize (no ConvertTo-Json fallback, by design)',
+            'Install Node 22 (the version CI uses) and make sure `node` is on PATH', 'Re-run the command; nothing was written'
+    }
+    It 'the serializer script is missing' {
+        $root = InModuleScope AITriad { $script:RepoRoot }
+        try {
+            InModuleScope AITriad -Parameters @{ R = "$TestDrive" } { param($R) $script:RepoRoot = $R }
+            $said = script:Get-Refusal $script:Target ([pscustomobject]@{ x = 2 })
+        }
+        finally { InModuleScope AITriad -Parameters @{ R = $root } { param($R) $script:RepoRoot = $R } }
+        script:Assert-Refusal $said "the canonical serializer $(Join-Path "$TestDrive" 'scripts' 'json-canonical.mjs') is missing",
+            'Run from a full ai-triad-research checkout (scripts/json-canonical.mjs ships with the repo)', 'Nothing was written'
+    }
+    It 'the document is too large' {
+        script:Assert-Refusal (script:Get-Refusal $script:Target ([pscustomobject]@{ x = 'a' * 11MB })) "the serialized document is 11 MB, which signals corrupted content (Write-Utf8NoBom's 10 MB block)",
+            'Check the document for runaway encoding or duplicated content', 'Nothing was written'
+    }
+    It 'the serializer refuses the file' {
+        $script:Target = New-PovTarget 'edges.json'
+        [System.IO.File]::WriteAllText($script:Target, '{"x": 1.0}', [System.Text.UTF8Encoding]::new($false))
+        script:Assert-Refusal (script:Get-Refusal $script:Target ([pscustomobject]@{ x = 2 })) 'json-canonical.mjs exited 4: ',
+            'Exit 3 or 4: the file has no pretty2-lf-nl entry in lib/data-formats/file-writers.json and is not a camp or situations file its topic.json names; use its own writer, correct topic.json, or add the entry',
+            'Exit 5: the data did not serialize to valid JSON', 'The target file was not modified'
+    }
+    It 'after a write, the next command checks the files again' {
+        InModuleScope AITriad { $script:TaxonomyCacheLastCheck = Get-Date }
+        script:Get-Refusal $script:Target ([pscustomobject]@{ x = 2 }) | Should -BeExactly ''
+        InModuleScope AITriad { $script:TaxonomyCacheLastCheck } | Should -BeNullOrEmpty
+    }
+}
+
 # The funnel carries Write-Utf8NoBom's guards (t/4356 C2), so moving a writer onto it drops none of them.
 Describe 'Write-PovTaxonomyFile: carries the t/2902 guard and the 10 MB block' -Tag 'write-funnel' {
     BeforeEach {
@@ -207,6 +258,21 @@ Describe 'Write-PovTaxonomyFile: carries the t/2902 guard and the 10 MB block' -
         { InModuleScope AITriad -Parameters @{ T = $script:GuardTarget } { param($T) Write-PovTaxonomyFile -Path $T -Data ([pscustomobject]@{ nodes = @(1) }) -RequireCleanTree } } | Should -Throw '*dirty-tree guard*'
         Should -Invoke -ModuleName AITriad Assert-DataWriteAllowed -Times 0 -Exactly
         [System.IO.File]::ReadAllText($script:GuardTarget) | Should -BeExactly $before
+    }
+
+    It '-RequireCleanTree with -AllowDirty checks nothing, and writes' {
+        Mock -ModuleName AITriad Assert-DataWriteAllowed { }
+        Mock -ModuleName AITriad Assert-CleanDataTree { throw 'dirty-tree guard: target already carries uncommitted changes' }
+        InModuleScope AITriad -Parameters @{ T = $script:GuardTarget } { param($T) Write-PovTaxonomyFile -Path $T -Data ([pscustomobject]@{ x = 1 }) -RequireCleanTree -AllowDirty }
+        Should -Invoke -ModuleName AITriad Assert-CleanDataTree -Times 0 -Exactly
+        [System.IO.File]::ReadAllText($script:GuardTarget) | Should -BeExactly "{`n  `"x`": 1`n}`n"
+    }
+
+    It 'removes its temporary file' {
+        Mock -ModuleName AITriad Assert-DataWriteAllowed { }
+        Mock -ModuleName AITriad Remove-Item { [System.IO.File]::Delete("$LiteralPath") }
+        InModuleScope AITriad -Parameters @{ T = $script:GuardTarget } { param($T) Write-PovTaxonomyFile -Path $T -Data ([pscustomobject]@{ x = 1 }) }
+        Should -Invoke -ModuleName AITriad Remove-Item -Times 1 -Exactly -ParameterFilter { "$LiteralPath".StartsWith([System.IO.Path]::GetTempPath()) }
     }
 
     It 'throws an ActionableError on content over 10 MB and writes nothing' {
