@@ -11,8 +11,8 @@ import type { PlannedCall } from './newTopic/types.js';
 
 /** Calls of one kind, high side: measured on a stubbed debate whose every reply fails to parse (t/3180), then rounded up. */
 export const PLAN_CALLS = { topic: 25, perSeat: 14, perRound: 20 } as const;
-/** Tokens of one call, high side. A debate's largest prompts are the opening drafts and the synthesis. */
-export const PLAN_TOKENS = { inputTokens: 20_000, expectedOutputTokens: 1_500, maxOutputTokens: 16_384 } as const;
+/** Tokens of one call, high side. The largest prompt in the 25 newest saved AI debates was about 31,000 (characters / 4; t/3294); a new topic's are smaller. */
+export const PLAN_TOKENS = { inputTokens: 35_000, expectedOutputTokens: 1_500, maxOutputTokens: 16_384 } as const;
 
 export interface DebatePlanInput { seats: readonly string[]; rounds: number; model: string; adaptive?: boolean; exploreFirst?: boolean }
 

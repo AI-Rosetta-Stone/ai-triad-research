@@ -52,7 +52,6 @@ function Test-SynthesisCompleteness {
         'taxonomy_coverage'
         'argument_map'
         'preferences'
-        'policy_implications'
     )
 
     $Data = Get-Content -Raw -Path $Session | ConvertFrom-Json

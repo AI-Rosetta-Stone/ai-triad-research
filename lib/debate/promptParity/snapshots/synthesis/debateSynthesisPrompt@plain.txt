@@ -65,7 +65,6 @@ Identify:
    e. "scope" — which position accounts for more of the relevant considerations?
    A position can prevail on one criterion while losing on another.
    If genuinely undecidable, say so and explain what evidence would tip the balance.
-9. Policy implications: For each significant disagreement, identify what concrete policy actions would differ depending on which position prevails. Describe implied policy directions based on the debaters' positions.
 
 ORDER: list areas_of_agreement, areas_of_disagreement and cruxes by importance to the debate question, most important first. Readers see only the first three of each list. Set "answers_question": true on an agreement only when it directly answers or decides the debate question; false otherwise. Set "decisive": true on exactly one disagreement and exactly one crux: the one whose resolution would most change the answer to the debate question; false on all others.
 
@@ -85,8 +84,5 @@ Respond ONLY with a JSON object (no markdown, no code fences):
   ],
   "preferences": [
     {"conflict": "description of the disagreement", "claim_ids": ["C1", "C2"], "prevails": "C2 or undecidable", "criterion": "empirical_evidence or logical_validity or source_authority or specificity or scope", "rationale": "2-3 sentences explaining why", "what_would_change_this": "what evidence would flip the verdict"}
-  ],
-  "policy_implications": [
-    {"disagreement": "the policy-relevant disagreement", "implication": "how this disagreement affects what policy should be adopted"}
   ]
 }
