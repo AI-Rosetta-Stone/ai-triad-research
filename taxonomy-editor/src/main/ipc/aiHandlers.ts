@@ -474,8 +474,14 @@ export function registerAiHandlers(): void {
       // Read parameter history
       const histPath = path.join(dataRoot, 'calibration', 'parameter-history.json');
       let history: unknown[] = [];
-      if (dataFiles.exists(histPath)) {
-        try { history = JSON.parse(dataFiles.read(histPath).toString('utf-8')); } catch { /* telemetry — silent by design;  corrupt */ }
+      try {
+        if (dataFiles.exists(histPath)) history = JSON.parse(dataFiles.read(histPath).toString('utf-8'));
+      } catch (err) {
+        // t/3217: a refused link or a corrupt file; the current values are still answered.
+        getGlobalRecorder()?.record({
+          type: 'system.error', component: 'ipc-handlers', level: 'warn', message: `get-calibration-history: ${histPath} could not be read, so no history is returned`,
+          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+        });
       }
 
       // t/1262: the same snapshot the web route returns (lib captureSnapshot), read from calibration-config.json.
