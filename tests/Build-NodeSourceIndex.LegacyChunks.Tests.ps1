@@ -127,7 +127,7 @@ Describe 'Build-NodeSourceIndex: legacy chunks (spec 6.2 and 7, t/355)' -Tag 'co
         script:WriteJson (Join-Path $t.Sum 'paper-2024.json') (script:Summary 'paper-2024' 'The base document says one thing about oversight.')
         script:WriteJson (Join-Path $t.Sum 'paper-2024-2.json') (script:Summary 'paper-2024-2' 'The second chunk says something else about audits.')
         $ix = script:Build $t
-        $ix.builderVersion | Should -Be '1.3.0'
+        $ix.builderVersion | Should -Be '1.4.0'
         $e = @($ix.index.'saf-beliefs-201')
         $e.Count | Should -Be 2
         @($e.source_id | Sort-Object -Unique) | Should -Be @('paper-2024')
