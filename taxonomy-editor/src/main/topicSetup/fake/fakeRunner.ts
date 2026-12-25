@@ -65,13 +65,20 @@ const STATUS: TopicStatus = {
 const RESULTS: Partial<Record<TopicCommandName, unknown>> = {
   'Get-TopicStatus': STATUS,
   'Test-TopicIssue': {
-    issue: STATUS.issue, checks: [], rewrites: [], topicId: 'energy-policy', domainPhrase: 'energy policy',
+    issue: STATUS.issue, rewrites: [],
+    checks: {
+      single_issue: { pass: true, reason: 'It asks one question.' }, two_sided: { pass: true, reason: 'Reasonable people disagree.' },
+      neutral_wording: { pass: true, reason: 'No side is favoured.' }, clear_scope: { pass: true, reason: 'It says what is in question.' },
+    },
+    topicId: 'energy-policy', domainPhrase: 'energy policy',
     coreProposition: 'The energy mix should change faster than it is changing now.', tensions: ['Cost against speed', 'Security against openness'],
   },
-  'Find-TopicSubtopic': [
-    { label: 'Grid and storage', description: 'What the network needs to carry a new mix.', tensions: ['Who pays for the lines'] },
-    { label: 'Nuclear power', description: 'Whether to build, keep or close reactors.', tensions: ['Cost against reliability'] },
-  ],
+  'Find-TopicSubtopic': {
+    subtopics: [
+      { label: 'Grid and storage', description: 'What the network needs to carry a new mix.', tensions: ['Who pays for the lines'] },
+      { label: 'Nuclear power', description: 'Whether to build, keep or close reactors.', tensions: ['Cost against reliability'] },
+    ],
+  },
 };
 
 export function createFakeRunner(source: string, options: { stepMs?: number } = {}): TopicSetupRunner {
@@ -146,6 +153,16 @@ export function createFakeRunner(source: string, options: { stepMs?: number } = 
       }
       onProgress({ event: 'end', status: 'Completed' });
       return { ...ended('Completed'), result };
+    },
+
+    async readScope() {
+      if (current() === 'failed:InvalidPack') return { state: 'invalid', problem: PROBLEMS.InvalidPack };
+      return { state: 'ok', scope: { schemaVersion: 1, in: ['Electricity and heat'], out: ['Transport fuels'], coreProposition: 'The energy mix should change faster than it is changing now.', tensions: ['Cost against speed'] } };
+    },
+
+    async readSubtopics() {
+      if (current() === 'failed:InvalidPack') return { state: 'invalid', problem: PROBLEMS.InvalidPack };
+      return { state: 'ok', subtopics: { schemaVersion: 1, subtopics: [{ id: 'grid-and-storage', label: 'Grid and storage', description: 'What the network needs to carry a new mix.', tensions: ['Who pays for the lines'] }] } };
     },
 
     async readFlow() {

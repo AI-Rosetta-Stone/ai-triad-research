@@ -55,4 +55,6 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>): 
   trustedHandle('topic-setup-cancel', (_event, runId: string) => { running.get(runId)?.abort(); });
 
   trustedHandle('topic-setup-read-flow', async () => (await chosen).readFlow());
+  trustedHandle('topic-setup-read-scope', async () => (await chosen).readScope()); // t/3332
+  trustedHandle('topic-setup-read-subtopics', async () => (await chosen).readSubtopics()); // t/3332
 }
