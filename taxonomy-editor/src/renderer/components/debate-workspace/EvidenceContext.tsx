@@ -30,6 +30,8 @@ export interface EvidenceCounts { total: number; byEntry: ReadonlyMap<string, nu
 
 const NONE: EvidenceState = { evidence: evidenceOfDebate(null), published: false, requested: false, fetch: 'idle', gone: false, counts: null, request: () => {}, retry: () => {} };
 
+export const EvidenceContext = createContext<EvidenceState>(NONE);
+
 /** The public item's `evidence_counts` ({} = published with no evidence; absent = published before the field, or without diagnostics). Positive whole numbers only. */
 export function evidenceCountsOf(debate: DebateSession | null): EvidenceCounts | null {
   const raw = (debate as { evidence_counts?: unknown } | null)?.evidence_counts;
@@ -47,8 +49,6 @@ export function useStatementEvidenceCount(entryId: string): number {
   const { evidence, counts } = useContext(EvidenceContext);
   return evidence.byEntry.get(entryId)?.length ?? counts?.byEntry.get(entryId) ?? 0;
 }
-
-export const EvidenceContext = createContext<EvidenceState>(NONE);
 
 /** The evidence items of one statement (none for an opening, an intervention or a debate with no evidence stage). */
 export function useStatementEvidence(entryId: string) {
