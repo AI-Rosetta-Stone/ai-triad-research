@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderWithTopic as render } from '../../../topic/testing';
 import userEvent from '@testing-library/user-event';
-import { VerificationSection } from './VerificationSection';
+import { VerificationSection, UNSEARCHED_AUTO_TEXT } from './VerificationSection';
 import type { VerificationSectionProps } from './VerificationSection';
 import type { ArgumentNetworkNode } from '../../../types/debate';
 
@@ -461,4 +461,35 @@ describe('parseFactCheckMeta — field extraction (via rendered output)', () => 
     // No queries section should appear — no crash
     expect(screen.queryByText(/Queries:/)).not.toBeInTheDocument();
   });
+});
+
+describe('VerificationSection — automatic check without a web search (t/3413)', () => {
+  // The flat shape automatic checks save: no metadata.fact_check.
+  const autoEntry = (over: Record<string, unknown> = {}): TranscriptEntry => ({
+    type: 'fact-check',
+    content: '',
+    metadata: {
+      source: 'auto', verdict: 'supported', evidence: 'The toll is $9.',
+      claim_text: 'toll claim', claim_id: 'AN-7', web_search_used: false, ...over,
+    },
+  });
+
+  it('labels it auto, marks it, and says the result is the model’s own answer', async () => {
+    render(<VerificationSection transcript={[autoEntry()]} anNodes={NO_AN_NODES} />);
+    expect(screen.getByText('auto · no web search')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('toll claim'));
+    expect(screen.getByText(UNSEARCHED_AUTO_TEXT)).toBeInTheDocument();
+    expect(screen.getByText('The toll is $9.')).toBeInTheDocument();
+    expect(screen.getByText(/AN-7/)).toBeInTheDocument();
+  });
+
+  it.each([{ web_search_used: true }, { verdict: 'pending' }, { source: 'evidence_qbaf' }])(
+    'says nothing for %o',
+    async (over) => {
+      render(<VerificationSection transcript={[autoEntry(over)]} anNodes={NO_AN_NODES} />);
+      await userEvent.click(screen.getByText('toll claim'));
+      expect(screen.queryByText(UNSEARCHED_AUTO_TEXT)).not.toBeInTheDocument();
+      expect(screen.queryByText(/no web search/)).not.toBeInTheDocument();
+    },
+  );
 });
