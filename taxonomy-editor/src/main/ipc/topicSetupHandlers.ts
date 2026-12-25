@@ -4,6 +4,7 @@
 // t/3191: the channels of the new-topic screens. What runs behind them is a TopicSetupRunner.
 
 import { app } from 'electron';
+import { registerJob } from '../runningWork.js';
 import { trustedHandle } from './trustedHandle.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { TopicCommandRequest, TopicProgressEvent } from '../../shared/topicSetupContract.js';
@@ -29,6 +30,7 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>): 
     });
   });
   const running = new Map<string, AbortController>();
+  registerJob('A topic setup step is still running.', () => running.size > 0);
 
   trustedHandle('topic-setup-plan', async (_event, request: TopicCommandRequest) => (await chosen).plan(request));
 

@@ -28,6 +28,7 @@ import { makeElectronAIAdapter } from '../electronAIAdapter.js';
 import { assertCreateOpEdPayload } from './opedValidation.js';
 import { sourceProvenance } from './opedProvenance.js';
 import { parseShimLine, decodeB64Fields, buildConvertStdin, parseShimError } from './opedShimTransport.js';
+import { registerJob } from '../runningWork.js';
 import { trustedHandle } from './trustedHandle.js';
 import { assertTopicServed, servedTopic } from '../servedTopic.js';
 
@@ -248,6 +249,7 @@ function assertOpEdTopic(): void {
 // ── Handler registration ──────────────────────────────────────────────────────
 
 export function registerOpEdHandlers(): void {
+  registerJob('An op-ed is still being written.', () => activeOpEdRuns.size > 0);
   trustedHandle('create-oped-set', async (event, payload: {
     topic: string;
     url?: string;   // if provided, Get-OpEdSource is hoisted once (Stage A) before generation

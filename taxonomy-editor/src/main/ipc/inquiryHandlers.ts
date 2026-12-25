@@ -53,6 +53,7 @@ import { advanceStageTimings } from '../../../../lib/inquiry/jobStatus.js';
 import { inquiryToJson, inquiryToMarkdown, inquiryToPrintHtml, inquiryExportFilename } from '../../../../lib/inquiry/inquiryExport.js';
 import { ActionableError, errorMessage } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { registerJob } from '../runningWork.js';
 import { trustedHandle } from './trustedHandle.js';
 
 const JOB_TTL_MS = 30 * 60_000; // matches server's INQUIRY_JOB_TTL_MS (t/3578#6) — deep fidelity can run ~45 min
@@ -577,6 +578,7 @@ export function registerInquiryHandlers(ctx: TopicContext): void {
   // t/3117: questions and exports take the registered topic's camps. The AI topic passes none to the export: it keeps its built-in labels.
   const { Request } = createInquirySchemas(ctx);
   const exportOpts = ctx.id === BUILTIN_AI_MANIFEST.topic.id ? undefined : { camps: ctx.camps };
+  registerJob('A question is still being answered.', () => [...jobs.values()].some((job) => !isTerminalStatus(job.status)));
   trustedHandle('start-inquiry', (_event, request: unknown): { jobId: string } => {
     // t/3121: the grounding and debate code behind this handler knows only the AI camps. Refuse before any AI call (lifted after t/3110, t/3136).
     assertTopicServed();

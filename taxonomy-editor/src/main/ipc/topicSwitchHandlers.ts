@@ -4,7 +4,7 @@
 // t/3344: the topic switcher's channels. The page never supplies a path to open: it picks from the list the app keeps, or from
 // a folder the app's own dialog returned.
 
-import { app, dialog } from 'electron';
+import { app, BrowserWindow, dialog } from 'electron';
 import fs from 'fs';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getDataRootPath } from '../fileIO.js';
@@ -13,6 +13,7 @@ import { externalDataRoot, releaseChosenTopic } from '../chosenTopic.js';
 import { inspectTopicFolder, type TopicFolderCheck } from '../topicCheck.js';
 import { forget, readTopicList, remember, sameFolder, topicListFile, writeTopicList } from '../topicList.js';
 import { SafePath } from '../ipcSchemas.js';
+import { approveLeaving, workAtRisk } from '../runningWork.js';
 import { trustedHandle } from './trustedHandle.js';
 
 export interface TopicListAnswer {
@@ -21,7 +22,7 @@ export interface TopicListAnswer {
   topics: { path: string; id: string; name: string; open: boolean; missing: boolean }[];
 }
 export type TopicPick = { cancelled: true } | ({ cancelled: false; path: string } & TopicFolderCheck);
-export type TopicSwitch = { ok: true } | { ok: false; reason: string };
+export type TopicSwitch = { ok: true } | { ok: false; reason: string; /** The person chose to stay. */ cancelled?: true };
 
 const DISABLED = 'AI_TRIAD_DATA_ROOT is set on this computer and decides which topic opens. Unset it, then restart the app.';
 const listFile = (): string => topicListFile(app.getPath('userData'));
@@ -66,6 +67,23 @@ export function clearChosenTopic(): void {
   keepingGoing('the topic chosen before opens again next time', () => writeTopicList(listFile(), { ...list, open: null }));
 }
 
+/** Asked here, in the main process, so the page cannot skip it. True when nothing is at risk or the person says to go on. */
+async function mayRestart(): Promise<boolean> {
+  const risks = workAtRisk(BrowserWindow.getAllWindows().map((w) => w.webContents.id));
+  if (risks.length === 0) return true;
+  const { response } = await dialog.showMessageBox({
+    type: 'warning', title: 'Switch topic?', buttons: ['Stay', 'Switch anyway'], defaultId: 0, cancelId: 0,
+    message: 'Switching topics restarts the app.', detail: risks.join('\n'),
+  });
+  return response === 1;
+}
+
+/** Lets every window close: a restart that one of them silently blocked would leave the app half switched. */
+function letWindowsClose(): void {
+  approveLeaving();
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.on('will-prevent-unload', (event) => event.preventDefault());
+}
+
 export function registerTopicSwitchHandlers(): void {
   rememberOpenFolder();
   /** Folders the dialog returned in this run: the only paths not on the list that may be opened. */
@@ -96,15 +114,17 @@ export function registerTopicSwitchHandlers(): void {
     const known = list.topics.find((t) => sameFolder(t.path, folder));
     const target = known?.path ?? picked.find((p) => sameFolder(p, folder));
     if (!target) return { ok: false, reason: 'Open that folder with "Open a topic folder" first.' };
-    if (known?.home) {
-      // The person's own configured folder: opened as it always is, by clearing the choice.
-      writeTopicList(listFile(), { ...list, open: null });
-    } else {
+    // The person's own configured folder is opened as it always is, by clearing the choice.
+    let open: string | null = null;
+    if (!known?.home) {
       const check = await inspectTopicFolder(target);
       if (!check.ok) return { ok: false, reason: check.reason };
       list = remember(list, { path: target, id: check.id, name: check.name });
-      writeTopicList(listFile(), { ...list, open: target });
+      open = target;
     }
+    if (!await mayRestart()) return { ok: false, reason: 'You stayed on this topic.', cancelled: true };
+    writeTopicList(listFile(), { ...list, open });
+    letWindowsClose();
     restartApp();
     return { ok: true };
   });
