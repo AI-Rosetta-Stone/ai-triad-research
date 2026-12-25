@@ -54,6 +54,7 @@ function Send-AlertSummary {
         [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.IDictionary]$State,
         [Parameter(Mandatory)][string]$Header,
         [Parameter(Mandatory)][string]$Footer,
+        [System.Collections.IDictionary]$Footers = @{},   # owner -> the footer used instead of $Footer
         [Parameter(Mandatory)][datetime]$Now,
         [Parameter(Mandatory)][scriptblock]$Save
     )
@@ -65,7 +66,8 @@ function Send-AlertSummary {
         $keys = @($plan.Items | ForEach-Object { [string]$_.Key } | Sort-Object)
         # A ping that was written but not delivered is redelivered only while it still says the same thing.
         $pending = if ($plan.Entry['pending'] -and (@($plan.Entry['pendingKeys']) -join "`n") -ceq ($keys -join "`n")) { [string]$plan.Entry['pending'] } else { '' }
-        $r = Send-DeliveredChat -To $plan.Owner -Body (Format-AlertSummary -Header $Header -Plan $plan -Footer $Footer) -PendingPing $pending
+        $end = if ($Footers.Contains($plan.Owner)) { $Footers[$plan.Owner] } else { $Footer }
+        $r = Send-DeliveredChat -To $plan.Owner -Body (Format-AlertSummary -Header $Header -Plan $plan -Footer $end) -PendingPing $pending
         if ($r.Delivered) {
             $State[$plan.Owner] = @{ sentAt = $Now.ToUniversalTime().ToString('o'); keys = $keys }
             $sent++

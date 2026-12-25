@@ -27,7 +27,9 @@ if (-not $Dir) {
 }
 
 $sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9'   # DevOps Worker
-$lead = 'cad2074a-520d-414b-a665-d505a9d24de5'     # DevOps Lead: every alert with no other owner
+$routeOwner = '2122a993-a582-4233-bd3b-b0ad4eae5384'   # DevOps & Release (t/102): unassigned alerts, the heartbeat, an unreadable source
+# GitHub login -> who is told. jpsnover is the human; main-ci-monitor assigns that login to its own alerts.
+$assigneeOwners = @{ jpsnover = 'human' }
 $azure = '1423f0fa-651e-4aab-b2bd-63f45591f67c'    # Azure: deploy-azure.yml (docs/ownership-exceptions.md)
 $azureLabels = @('prod-ac2-sev1', 'prod-ac2-alert', 'prod-soak-alert')
 . (Join-Path $PSScriptRoot 'DataComplianceChat.ps1')
@@ -36,6 +38,8 @@ $azureLabels = @('prod-ac2-sev1', 'prod-ac2-alert', 'prod-soak-alert')
 
 $header = 'CI alerts (automated, t/3313)'
 $footer = "Add ``owner-acked`` to an issue once you have handled it, or close it. This repeats daily while anything stays open."
+# Nothing is asked of the human here: an ask needs its own D-N item (t/1702).
+$footers = @{ human = 'For information: these are assigned to you on GitHub. Nothing is asked of you here. This repeats daily while anything stays open.' }
 
 # Every item of every page of one list endpoint. Anything that is not whole pages of JSON arrays throws.
 function Get-GhList([string]$Path) {
@@ -47,6 +51,14 @@ function Get-GhList([string]$Path) {
         if ($page -isnot [array]) { throw "gh api --slurp: a page of $Path is not an array (truncated or an error object)" }
         $page
     }
+}
+
+# A mapped assignee first, then the producing workflow's labels, then the route owner.
+function Get-CiAlertOwner($Issue) {
+    foreach ($login in $Issue.assignees) { if ($assigneeOwners.ContainsKey($login)) { return $assigneeOwners[$login] } }
+    if ($Issue.assignees.Count) { Write-Warning "ci-alert-notify: #$($Issue.number) is assigned to $($Issue.assignees -join ', '), who has no chat mapping; routed as unassigned" }
+    if (@($Issue.labels | Where-Object { $_ -in $azureLabels }).Count) { return $azure }
+    $routeOwner
 }
 
 function Get-CiAlertItem {
@@ -62,7 +74,7 @@ function Get-CiAlertItem {
         Where-Object { -not $_.PSObject.Properties['pull_request'] } |
         ForEach-Object {
             if (-not $_.number -or $_.state -ne 'open') { throw 'gh api: an item has no number or is not open' }
-            [pscustomobject]@{ number = $_.number; title = $_.title; labels = @($_.labels | ForEach-Object { $_.name }) }
+            [pscustomobject]@{ number = $_.number; title = $_.title; labels = @($_.labels | ForEach-Object { $_.name }); assignees = @($_.assignees | ForEach-Object { $_.login }) }
         })
     $beat = @($beats | Where-Object { $_.state -eq 'open' } | Select-Object -First 1)
     $verdict = Get-CiAlertEscalationVerdict -EscalatedIssues $escalated -HeartbeatBody $(if ($beat) { [string]$beat[0].body }) `
@@ -71,11 +83,10 @@ function Get-CiAlertItem {
     foreach ($issue in @($verdict.UnackedEscalations | Sort-Object number)) {
         $title = ([string]$issue.title -replace '\s+', ' ').Trim()
         if ($title.Length -gt 120) { $title = $title.Substring(0, 120) }
-        $owner = if (@($issue.labels | Where-Object { $_ -in $azureLabels }).Count) { $azure } else { $lead }
-        @{ Owner = $owner; Key = [string]$issue.number; Line = "#$($issue.number) $title - https://github.com/$Repo/issues/$($issue.number)" }
+        @{ Owner = (Get-CiAlertOwner $issue); Key = [string]$issue.number; Line = "#$($issue.number) $title - https://github.com/$Repo/issues/$($issue.number)" }
     }
     if ($verdict.HeartbeatStale) {
-        @{ Owner = $lead; Key = 'heartbeat'; Line = "main-ci-monitor may be dead: $($verdict.HeartbeatReason)." }
+        @{ Owner = $routeOwner; Key = 'heartbeat'; Line = "main-ci-monitor may be dead: $($verdict.HeartbeatReason)." }
     }
 }
 
@@ -87,7 +98,7 @@ if (-not $Live) {
     if (-not $plans.Count) { Write-Output 'ci-alert-notify (dry run): nothing open.' }
     $failed = 0
     foreach ($plan in $plans) {
-        $body = Format-AlertSummary -Header $header -Plan $plan -Footer $footer
+        $body = Format-AlertSummary -Header $header -Plan $plan -Footer $(if ($footers.ContainsKey($plan.Owner)) { $footers[$plan.Owner] } else { $footer })
         if (-not $RehearseTo) { Write-Output "--- to $($plan.Owner)`n$body"; continue }
         $r = Send-DeliveredChat -To $RehearseTo -Body "REHEARSAL: nothing is scheduled and nothing was saved. A live run would send this to $($plan.Owner).`n`n$body" -PendingPing ''
         if ($r.Delivered) { Write-Output "rehearsal of the summary for $($plan.Owner) delivered to $RehearseTo ($($r.Ping))" }
@@ -134,17 +145,22 @@ try {
         $last = if ($record['readError']) { try { ConvertTo-AlertUtc ([string]$record['readError']) } catch { Log 'WARN: unreadable read-error time; reporting again'; $null } }
         if (-not $last -or ($now - $last).TotalHours -ge $ResendHours) {
             $body = "${header}: the alerts could NOT be read, so nothing is known about them.`n`n- problem: $problem`n- location: ci-alert-notify.ps1, repository $Repo`n- next steps: check ``gh auth status`` for the task's user and the log $logPath"
-            $r = Send-DeliveredChat -To $lead -Body $body -PendingPing ''
-            if ($r.Delivered) { $record['readError'] = $now.ToString('o'); & $write }
-            else { Log "ERROR: the read failure was not delivered to ${lead}: $($r.Detail)" }
+            $r = Send-DeliveredChat -To $routeOwner -Body $body -PendingPing ([string]$record['readErrorPing'])
+            if ($r.Delivered) { $record['readError'] = $now.ToString('o'); $record.Remove('readErrorPing') }
+            else {
+                if ($r.Ping) { $record['readErrorPing'] = $r.Ping }
+                Log "ERROR: the read failure was not delivered to ${routeOwner}: $($r.Detail)"
+            }
+            & $write
         }
         exit 1
     }
     $record.Remove('readError')
+    $record.Remove('readErrorPing')
 
     $owners = $record['owners']
     $plans = @(Get-AlertSummaryPlan -Items $items -State $owners -Now $now -ResendHours $ResendHours)
-    $result = Send-AlertSummary -Plans $plans -State $owners -Header $header -Footer $footer -Now $now -Save $write
+    $result = Send-AlertSummary -Plans $plans -State $owners -Header $header -Footer $footer -Footers $footers -Now $now -Save $write
     foreach ($e in $result.Errors) { Log "ERROR: $e" }
     if ($result.Failed) { exit 1 }
     Save-Json $stampPath @{ at = (Get-UtcStamp); open = $items.Count; sent = $result.Sent }

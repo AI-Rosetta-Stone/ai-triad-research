@@ -9,7 +9,7 @@ BeforeAll {
     $script:Notify = Join-Path $script:Scheduled 'ci-alert-notify.ps1'
     . (Join-Path $script:Scheduled 'AlertSummary.ps1')
     $script:Pwsh = (Get-Process -Id $PID).Path
-    $script:Lead = 'cad2074a-520d-414b-a665-d505a9d24de5'
+    $script:Route = '2122a993-a582-4233-bd3b-b0ad4eae5384'
     $script:Azure = '1423f0fa-651e-4aab-b2bd-63f45591f67c'
 
     # The stand-in gh answers by path: the repository, the heartbeat issues, the escalated issues. A file <name>.exit makes that call fail.
@@ -41,7 +41,8 @@ exit $(if (Test-Path -LiteralPath $code) { [int](Get-Content -Raw -LiteralPath $
             else { $ref = "p/1#$($pings.Count + 1)"; $to = $in.to; $body = $in.body; $pings[$ref] = $to }
             $calls.Enqueue((@{ command = $call.command; to = $to; body = $body; ping = $ref } | ConvertTo-Json -Compress))
             $how = if ($mode[$to]) { $mode[$to] } else { $mode['all'] }
-            $delivery = if ($how -eq 'failed') { @{ failed = @{ code = 'DaemonUnreachable' } } } else { @{ accepted = $true } }
+            # As chat does: the human's delivery is null.
+            $delivery = if ($how -eq 'failed') { @{ failed = @{ code = 'DaemonUnreachable' } } } elseif ($to -eq 'human') { $null } else { @{ accepted = $true } }
             $answer = @{ ping = $ref; delivery = $delivery } | ConvertTo-Json -Depth 5 -Compress
             $bytes = [Text.Encoding]::UTF8.GetBytes((@{ result = @{ structuredContent = @{ result = @{ stdout = $answer } } } } | ConvertTo-Json -Depth 6 -Compress))
             $c.Response.ContentType = 'application/json'
@@ -49,8 +50,8 @@ exit $(if (Test-Path -LiteralPath $code) { [int](Get-Content -Raw -LiteralPath $
         }
     }
 
-    function New-Issue([int]$Number, [string[]]$Label = @('alert-escalated'), [string]$Title = "alert $Number") {
-        @{ number = $Number; state = 'open'; title = $Title; labels = @($Label | ForEach-Object { @{ name = $_ } }) }
+    function New-Issue([int]$Number, [string[]]$Label = @('alert-escalated'), [string[]]$Assignee = @()) {
+        @{ number = $Number; state = 'open'; title = "alert $Number"; labels = @($Label | ForEach-Object { @{ name = $_ } }); assignees = @($Assignee | ForEach-Object { @{ login = $_ } }) }
     }
     # Pages exactly as `gh api --paginate --slurp` prints them: an array of arrays.
     function Set-Gh([string]$Name, [object[]]$Issues) { Set-Content -LiteralPath (Join-Path $script:Dir "$Name.json") -Value ('[' + (ConvertTo-Json -InputObject @($Issues) -Depth 5 -Compress) + ']') }
@@ -95,11 +96,40 @@ Describe 'CI alert summary (t/3313)' {
         Invoke-Notify | Should -Be 0 -Because $script:Output
         $calls = Get-Call
         $calls.Count | Should -Be 2
-        $lead = $calls | Where-Object to -eq $script:Lead
+        $lead = $calls | Where-Object to -eq $script:Route
         $lead.body | Should -Match '2 open, 2 new'
         $lead.body | Should -Match '#10 alert 10'
         $lead.body | Should -Match '#11 alert 11'
         ($calls | Where-Object to -eq $script:Azure).body | Should -Match '#12 alert 12'
+    }
+
+    It 'sends an issue to its assignee, and one with no mapped assignee to the route owner' {
+        Set-Gh 'escalated' @((New-Issue 10 -Assignee 'jpsnover'), (New-Issue 11), (New-Issue 12 -Assignee 'stranger'))
+        Invoke-Notify | Should -Be 0 -Because $script:Output
+        Invoke-Notify | Should -Be 0 -Because $script:Output
+        $calls = Get-Call
+        $calls.Count | Should -Be 2
+        $human = ($calls | Where-Object to -eq 'human').body
+        $human | Should -Match '#10 alert 10'
+        $human | Should -Not -Match '#11'
+        $human | Should -Match 'Nothing is asked of you'
+        $human | Should -Not -Match 'owner-acked'
+        $route = ($calls | Where-Object to -eq $script:Route).body
+        $route | Should -Match '#11 alert 11'
+        $route | Should -Match '#12 alert 12'
+    }
+
+    It 'redelivers the same ping for a read failure that was not delivered, then stays quiet for the day' {
+        Set-Content (Join-Path $script:Dir 'escalated.exit') 1
+        $script:Mode['all'] = 'failed'
+        Invoke-Notify | Should -Be 1
+        Invoke-Notify | Should -Be 1
+        $script:Mode.Clear()
+        Invoke-Notify | Should -Be 1
+        Invoke-Notify | Should -Be 1
+        $calls = Get-Call
+        @($calls.command) | Should -Be @('send', 'redeliver', 'redeliver')
+        @($calls.ping | Select-Object -Unique).Count | Should -Be 1
     }
 
     It 'sends again at once for a new issue, listing the old ones as not new' {
@@ -114,10 +144,10 @@ Describe 'CI alert summary (t/3313)' {
 
     It 'reminds after 24 hours, and not before' {
         Invoke-Notify | Should -Be 0
-        Set-SendTime $script:Lead 23
+        Set-SendTime $script:Route 23
         Invoke-Notify | Should -Be 0
         (Get-Call).Count | Should -Be 1
-        Set-SendTime $script:Lead 25
+        Set-SendTime $script:Route 25
         Invoke-Notify | Should -Be 0
         (Get-Call)[1].body | Should -Match '2 open, 0 new'
     }
@@ -153,7 +183,7 @@ Describe 'CI alert summary (t/3313)' {
         $calls = Get-Call
         $calls[1].command | Should -Be 'redeliver'
         $calls[1].ping | Should -Be $calls[0].ping
-        (Get-State).owners[$script:Lead].keys | Should -Be @('10', '11')
+        (Get-State).owners[$script:Route].keys | Should -Be @('10', '11')
     }
 
     It 'sends a fresh ping instead of redelivering one whose list has changed' {
@@ -177,9 +207,9 @@ Describe 'CI alert summary (t/3313)' {
         Invoke-Notify | Should -Be 1
         $calls = Get-Call
         $calls.Count | Should -Be 2
-        $calls[1].to | Should -Be $script:Lead
+        $calls[1].to | Should -Be $script:Route
         $calls[1].body | Should -Match 'could NOT be read'
-        (Get-State).owners[$script:Lead].keys | Should -Be @('10', '11')
+        (Get-State).owners[$script:Route].keys | Should -Be @('10', '11')
     }
 
     It 'prints and writes nothing to anyone without -Live' {
