@@ -15,7 +15,7 @@
  * A local process that changes the folder between a check and the file operation is out of scope: it already has write access.
  */
 
-import { randomBytes } from 'node:crypto';
+import crypto from 'node:crypto'; // not { randomBytes }: the renderer reaches this file, and a named import stops the dev server's page (t/3370)
 import fs from 'node:fs';
 import path from 'node:path';
 import { ActionableError } from '../debate/errors.js';
@@ -204,7 +204,7 @@ async function writeTarget(root: string, segments: readonly string[], packPath: 
   return current;
 }
 
-const temporaryName = (target: string): string => `${target}.${randomBytes(6).toString('hex')}.tmp`;
+const temporaryName = (target: string): string => `${target}.${crypto.randomBytes(6).toString('hex')}.tmp`;
 
 function asyncRename(packPath: string, moved: PromiseLike<unknown>): ActionableError {
   moved.then(undefined, () => { /* the move fails once the temporary file is gone; the error below is the report */ });
