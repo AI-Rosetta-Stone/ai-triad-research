@@ -33,6 +33,7 @@ describe('Ollama output allowance (t/3423)', () => {
   it('discovery marks the model that lists `thinking`, and only that one', async () => {
     const found = await discoverOllamaModels(BASE, server);
     expect(found.filter((m) => m.thinks_by_default).map((m) => m.apiModelId)).toEqual(['reasoner:latest']);
+    expect(found.map((m) => m.minTimeoutMs)).toEqual([900_000, 300_000]); // room to write what it is allowed to
   });
 
   it('raises a reasoning model to the minimum, whether or not the caller set a budget', async () => {

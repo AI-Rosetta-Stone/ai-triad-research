@@ -130,6 +130,19 @@ interface OllamaJson {
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 }
 
+/** Ollama refuses, rather than cuts, a prompt that doesn't fit the window the server runs the model with (t/3432). */
+function refuseTooLong(bodyText: string): never {
+  throw new ActionableError({
+    goal: 'Generate text via Ollama',
+    problem: `The prompt is too long for the context window this Ollama server is using. Server reply: ${bodyText.slice(0, 300)}`,
+    location: 'ai-client.generateViaOllama',
+    nextSteps: [
+      'On the Ollama server set the environment variable OLLAMA_CONTEXT_LENGTH to 32768 or more, then restart Ollama',
+      'Or choose another model',
+    ],
+  });
+}
+
 /** The parsed reply. THROWS on an error status, a body that isn't JSON, or one with no choices. */
 function readReply(status: number, ok: boolean, bodyText: string): OllamaJson & { choices: NonNullable<OllamaJson['choices']> } {
   if (status === 503 || status === 500) {
@@ -144,6 +157,7 @@ function readReply(status: number, ok: boolean, bodyText: string): OllamaJson & 
       ],
     });
   }
+  if (status === 400 && /prompt is longer than the context length/i.test(bodyText)) refuseTooLong(bodyText);
   if (!ok) {
     throw new ActionableError({
       goal: 'Generate text via Ollama',
