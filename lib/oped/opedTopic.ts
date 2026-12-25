@@ -6,7 +6,7 @@
 
 import { ActionableError } from '../debate/errors.js';
 import { campNodes } from '../debate/campAccessors.js';
-import { loadTaxonomy, loadTaxonomyFor } from '../debate/taxonomyLoader.js';
+import { loadTaxonomyFor, type LoadedTaxonomy } from '../debate/taxonomyLoader.js';
 import type { PovNode, SituationNode } from '../debate/taxonomyTypes.js';
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import type { TopicContext } from '../topic/context.js';
@@ -14,7 +14,7 @@ import type { TopicContext } from '../topic/context.js';
 export interface OpEdGroundingSource {
   campNodes(camp: string): PovNode[];
   situations: SituationNode[];
-  embeddings: ReturnType<typeof loadTaxonomy>['embeddings'];
+  embeddings: LoadedTaxonomy['embeddings'];
   /** Node id prefix to camp key, for the per-camp minimum of node selection. */
   campPrefixes: Record<string, string>;
 }
@@ -23,9 +23,10 @@ export interface OpEdGroundingSource {
 export const otherTopic = (topic: TopicContext | undefined): TopicContext | undefined =>
   topic && topic.id !== BUILTIN_AI_CONTEXT.id ? topic : undefined;
 
-export function loadOpEdGrounding(topic: TopicContext | undefined, repoRoot: string): OpEdGroundingSource {
+/** `loadAi` is the caller's AI-topic load: that call stays where t/2764 pins it. */
+export function loadOpEdGrounding(topic: TopicContext | undefined, loadAi: () => LoadedTaxonomy): OpEdGroundingSource {
   const pack = otherTopic(topic);
-  const taxonomy = pack ? loadTaxonomyFor(pack) : loadTaxonomy(repoRoot);
+  const taxonomy = pack ? loadTaxonomyFor(pack) : loadAi();
   const has = new Set((pack ?? BUILTIN_AI_CONTEXT).campKeys as readonly string[]);
   return {
     // A camp the topic does not have grounds nothing for the AI topic, as before; a pack request was refused before this.

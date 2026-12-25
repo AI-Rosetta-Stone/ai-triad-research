@@ -15,7 +15,7 @@ const pack = createTopicContext(parseTopicManifest(JSON.parse(fs.readFileSync(pa
 
 describe('op-ed grounding for another topic', () => {
   it('loads the pack\'s nodes by its camps, and none for an AI camp', () => {
-    const source = loadOpEdGrounding(pack, 'unused-for-a-pack');
+    const source = loadOpEdGrounding(pack, () => { throw new Error('the AI load must not run for a pack'); });
     for (const camp of pack.campKeys) expect(source.campNodes(camp).length, camp).toBeGreaterThan(0);
     expect(source.campNodes('accelerationist')).toEqual([]);
     expect(Object.values(source.campPrefixes)).toEqual([...pack.campKeys]);

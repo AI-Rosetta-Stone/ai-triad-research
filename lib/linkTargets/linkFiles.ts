@@ -11,7 +11,9 @@ import { packReadPathSync, readPackFileSync, removePackFileSync, writePackFileSy
 function inRoot(file: string, root: string): [root: string, packPath: string] {
   const base = path.resolve(root);
   const target = path.resolve(file);
-  if (target.startsWith(base + path.sep)) return [base, path.relative(base, target).split(path.sep).join('/')];
+  // path.relative, not a string prefix: Windows paths that differ only in letter case are the same folder (t/3297).
+  const inside = path.relative(base, target);
+  if (inside && inside.split(path.sep)[0] !== '..' && !path.isAbsolute(inside)) return [base, inside.split(path.sep).join('/')];
   return [path.dirname(target), path.basename(target)];
 }
 

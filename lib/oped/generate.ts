@@ -511,7 +511,7 @@ async function runVoiceGeneration(
 async function selectSetGrounding(
   request: GenerateOpEdRequest, tuning: OpEdTuning, tagPlan: OpEdTagPlan | undefined, deps: OpEdGeneratorDeps,
 ): Promise<{ groundingByPov: Map<PovKey, ScoredPovNode[]>; appliedByPov: Map<PovKey, AppliedTag | undefined>; sitNodes: ScoredSituationNode[]; nodeCount: number }> {
-  const source = loadOpEdGrounding(deps.topic, deps.repoRoot);
+  const source = loadOpEdGrounding(deps.topic, () => loadTaxonomy(deps.repoRoot));
   const queryParts = [request.topic, request.params.newsHook, request.params.thesis].filter(Boolean);
   const embed = deps.embedQuery ?? computeEmbedding; // t/541: the host's embed when provided
   const vec = await embed(queryParts.join('. '));

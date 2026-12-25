@@ -8,6 +8,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeDataRoot, type TestRoot } from './__fixtures__/dataRoot.js';
 import { addOrganization, addVocabularyTerm, type AddInput } from './addEntry.js';
+import { readText } from './linkFiles.js';
 import { fileLinkSources } from './loadLinkRegistries.js';
 
 const input = (fields: AddInput['fields']): AddInput => ({
@@ -52,6 +53,11 @@ describe('lib/linkTargets and links out of the data folder', () => {
     const before = contents(moved);
     await expect(addVocabularyTerm(t.paths, input({ primary_camp_origin: 'safetyist' }))).rejects.toThrow(/outside the topic folder/);
     expect(contents(moved)).toBe(before);
+  });
+
+  it.runIf(process.platform === 'win32')('keeps the data folder as the root when the path differs only in letter case', () => {
+    linkOut(t.taxonomyDir);
+    expect(() => readText(path.join(t.taxonomyDir, 'organizations.json'), t.root.toUpperCase())).toThrow(/outside the topic folder/);
   });
 
   it('refuses to read a registry through a folder that links out', () => {
