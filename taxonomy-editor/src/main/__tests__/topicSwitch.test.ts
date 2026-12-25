@@ -9,6 +9,12 @@ import os from 'os';
 import path from 'path';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
+// Before the imports, which read it: the pre-push hook and a developer's shell may have one set.
+const before = vi.hoisted(() => {
+  const value = process.env.AI_TRIAD_DATA_ROOT;
+  delete process.env.AI_TRIAD_DATA_ROOT;
+  return value;
+});
 const H = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
   userData: '', root: '', picked: '', relaunch: 0,
@@ -23,8 +29,6 @@ vi.mock('../fileIO.js', () => ({ getDataRootPath: () => H.root }));
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'topic-switch-'));
 const tfs = guardedFs(base);
-const before = process.env.AI_TRIAD_DATA_ROOT;
-delete process.env.AI_TRIAD_DATA_ROOT;
 
 import { isChosenFolder, readTopicList, remember, topicListFile, writeTopicList } from '../topicList.js';
 import { inspectTopicFolder } from '../topicCheck.js';
