@@ -44,7 +44,7 @@ function keepingGoing(what: string, write: () => void): void {
 /** The folder open now goes on the list, so there is a way back to it. */
 function rememberOpenFolder(): void {
   const topic = servedTopic();
-  if (topic.kind === 'refused') return;
+  if (topic.kind === 'refused' || topic.kind === 'setup') return;
   const list = readTopicList(listFile());
   const folder = getDataRootPath();
   const home = !externalDataRoot && (list.open === null || !sameFolder(list.open, folder));

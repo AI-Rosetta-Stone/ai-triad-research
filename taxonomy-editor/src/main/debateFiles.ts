@@ -14,7 +14,7 @@ import { createDataFiles, type DataFiles } from './packDataFiles.js';
 import { servedTopic } from './servedTopic.js';
 
 export function createDebateFiles(debatesDir: string): DataFiles {
-  return createDataFiles({ root: () => path.dirname(debatesDir), isPack: () => servedTopic().kind === 'pack' });
+  return createDataFiles({ root: () => path.dirname(debatesDir), isPack: () => servedTopic().kind !== 'ai' });
 }
 
 // The rename runs after the safe path's last link check, so one try retries for under a second (Security, #8631). A debate must
