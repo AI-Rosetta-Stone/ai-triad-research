@@ -1,0 +1,212 @@
+# t/3313: the CI alert summary, run WHOLE as a scheduled task would run it (a child pwsh), with a stand-in `gh` and a real HTTP listener in
+# place of the chat daemon. Nothing here reaches GitHub or a collaborator.
+# Invoke-Pester ./tests/CiAlertNotify.Tests.ps1
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    Enter-IsolatedLocalAppData
+    $script:Scheduled = Join-Path $PSScriptRoot '..' 'operations' 'devops' 'scheduled'
+    $script:Notify = Join-Path $script:Scheduled 'ci-alert-notify.ps1'
+    . (Join-Path $script:Scheduled 'AlertSummary.ps1')
+    $script:Pwsh = (Get-Process -Id $PID).Path
+    $script:Lead = 'cad2074a-520d-414b-a665-d505a9d24de5'
+    $script:Azure = '1423f0fa-651e-4aab-b2bd-63f45591f67c'
+
+    # The stand-in gh answers by path: the repository, the heartbeat issues, the escalated issues. A file <name>.exit makes that call fail.
+    $script:FakeGh = Join-Path $TestDrive 'fake-gh.ps1'
+    Set-Content -LiteralPath $script:FakeGh -Value @'
+Add-Content -LiteralPath (Join-Path $env:T3313_DIR 'gh.args') -Value ($args -join ' ')
+$path = $args[-1]
+$name = if ($path -match 'labels=alert-escalated') { 'escalated' } elseif ($path -match 'labels=main-ci-monitor-heartbeat') { 'heartbeat' } else { 'repo' }
+Get-Content -Raw -LiteralPath (Join-Path $env:T3313_DIR "$name.json")
+$code = Join-Path $env:T3313_DIR "$name.exit"
+exit $(if (Test-Path -LiteralPath $code) { [int](Get-Content -Raw -LiteralPath $code) } else { 0 })
+'@
+
+    # The stand-in daemon, answering in chat's real shapes. $Mode[<recipient> | 'all'] = 'failed' makes a delivery fail.
+    $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $probe.Start(); $port = $probe.LocalEndpoint.Port; $probe.Stop()
+    $script:ChatUri = "http://127.0.0.1:$port/api/mcp/"
+    $script:Listener = [Net.HttpListener]::new()
+    $script:Listener.Prefixes.Add($script:ChatUri); $script:Listener.Start()
+    $script:Calls = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
+    $script:Mode = [System.Collections.Concurrent.ConcurrentDictionary[string, string]]::new()
+    $script:Server = Start-ThreadJob -ArgumentList $script:Listener, $script:Calls, $script:Mode -ScriptBlock {
+        param($listener, $calls, $mode)
+        $pings = @{}
+        while ($listener.IsListening) {
+            try { $c = $listener.GetContext() } catch { break }
+            $call = ([IO.StreamReader]::new($c.Request.InputStream).ReadToEnd() | ConvertFrom-Json).params.arguments
+            $in = $call.args[0] | ConvertFrom-Json
+            if ($call.command -eq 'redeliver') { $ref = $in.ping; $to = $pings[$ref]; $body = '' }
+            else { $ref = "p/1#$($pings.Count + 1)"; $to = $in.to; $body = $in.body; $pings[$ref] = $to }
+            $calls.Enqueue((@{ command = $call.command; to = $to; body = $body; ping = $ref } | ConvertTo-Json -Compress))
+            $how = if ($mode[$to]) { $mode[$to] } else { $mode['all'] }
+            $delivery = if ($how -eq 'failed') { @{ failed = @{ code = 'DaemonUnreachable' } } } else { @{ accepted = $true } }
+            $answer = @{ ping = $ref; delivery = $delivery } | ConvertTo-Json -Depth 5 -Compress
+            $bytes = [Text.Encoding]::UTF8.GetBytes((@{ result = @{ structuredContent = @{ result = @{ stdout = $answer } } } } | ConvertTo-Json -Depth 6 -Compress))
+            $c.Response.ContentType = 'application/json'
+            $c.Response.OutputStream.Write($bytes, 0, $bytes.Length); $c.Response.Close()
+        }
+    }
+
+    function New-Issue([int]$Number, [string[]]$Label = @('alert-escalated'), [string]$Title = "alert $Number") {
+        @{ number = $Number; state = 'open'; title = $Title; labels = @($Label | ForEach-Object { @{ name = $_ } }) }
+    }
+    # Pages exactly as `gh api --paginate --slurp` prints them: an array of arrays.
+    function Set-Gh([string]$Name, [object[]]$Issues) { Set-Content -LiteralPath (Join-Path $script:Dir "$Name.json") -Value ('[' + (ConvertTo-Json -InputObject @($Issues) -Depth 5 -Compress) + ']') }
+    function Set-Heartbeat([double]$HoursAgo) {
+        $stamp = (Get-Date).ToUniversalTime().AddHours(-$HoursAgo).ToString('yyyy-MM-ddTHH:mm:ssZ')
+        Set-Gh 'heartbeat' @(@{ number = 1; state = 'open'; body = "heartbeat: $stamp" })
+    }
+    function Invoke-Notify([string[]]$Extra = @('-Live')) {
+        $env:T3313_DIR = $script:Dir
+        $script:Output = @(& $script:Pwsh -NoProfile -File $script:Notify -Dir $script:Dir -ChatUri $script:ChatUri -GhPath $script:FakeGh @Extra 2>&1) -join "`n"
+        $LASTEXITCODE
+    }
+    function Get-Call { @($script:Calls.ToArray() | ForEach-Object { $_ | ConvertFrom-Json }) }
+    function Get-State { Get-Content -Raw (Join-Path $script:Dir 'ci-alert-notify-state.json') | ConvertFrom-Json -AsHashtable -DateKind String }
+    function Set-SendTime([string]$Owner, [double]$HoursAgo) {
+        $s = Get-State
+        $s.owners[$Owner].sentAt = (Get-Date).ToUniversalTime().AddHours(-$HoursAgo).ToString('o')
+        Set-Content (Join-Path $script:Dir 'ci-alert-notify-state.json') ($s | ConvertTo-Json -Depth 6 -Compress)
+    }
+}
+
+AfterAll {
+    $script:Listener.Stop()
+    $script:Server | Remove-Job -Force
+    Remove-Item Env:T3313_DIR -ErrorAction SilentlyContinue
+    Exit-IsolatedLocalAppData
+}
+
+Describe 'CI alert summary (t/3313)' {
+    BeforeEach {
+        $script:Dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
+        $null = New-Item -ItemType Directory $script:Dir
+        $script:Calls.Clear(); $script:Mode.Clear()
+        Set-Content -LiteralPath (Join-Path $script:Dir 'repo.json') -Value '{"full_name":"AI-Rosetta-Stone/ai-triad-research"}'
+        Set-Heartbeat 1
+        Set-Gh 'escalated' @((New-Issue 10), (New-Issue 11))
+    }
+
+    It 'sends one message per owner that lists all their issues, and no second one the same day' {
+        Set-Gh 'escalated' @((New-Issue 10), (New-Issue 11), (New-Issue 12 @('alert-escalated', 'prod-ac2-sev1')))
+        Invoke-Notify | Should -Be 0 -Because $script:Output
+        Invoke-Notify | Should -Be 0 -Because $script:Output
+        $calls = Get-Call
+        $calls.Count | Should -Be 2
+        $lead = $calls | Where-Object to -eq $script:Lead
+        $lead.body | Should -Match '2 open, 2 new'
+        $lead.body | Should -Match '#10 alert 10'
+        $lead.body | Should -Match '#11 alert 11'
+        ($calls | Where-Object to -eq $script:Azure).body | Should -Match '#12 alert 12'
+    }
+
+    It 'sends again at once for a new issue, listing the old ones as not new' {
+        Invoke-Notify | Should -Be 0
+        Set-Gh 'escalated' @((New-Issue 10), (New-Issue 11), (New-Issue 13))
+        Invoke-Notify | Should -Be 0
+        $body = (Get-Call)[1].body
+        $body | Should -Match '3 open, 1 new'
+        $body | Should -Match '- \*\*new\*\* #13'
+        $body | Should -Match '- #10'
+    }
+
+    It 'reminds after 24 hours, and not before' {
+        Invoke-Notify | Should -Be 0
+        Set-SendTime $script:Lead 23
+        Invoke-Notify | Should -Be 0
+        (Get-Call).Count | Should -Be 1
+        Set-SendTime $script:Lead 25
+        Invoke-Notify | Should -Be 0
+        (Get-Call)[1].body | Should -Match '2 open, 0 new'
+    }
+
+    It 'leaves out an acknowledged issue without sending, and counts it as new when the label is removed' {
+        Invoke-Notify | Should -Be 0
+        Set-Gh 'escalated' @((New-Issue 10), (New-Issue 11 @('alert-escalated', 'owner-acked')))
+        Invoke-Notify | Should -Be 0
+        (Get-Call).Count | Should -Be 1
+        Set-Gh 'escalated' @((New-Issue 10), (New-Issue 11))
+        Invoke-Notify | Should -Be 0
+        (Get-Call)[1].body | Should -Match '- \*\*new\*\* #11'
+    }
+
+    It 'includes a stale monitor heartbeat' {
+        Set-Gh 'escalated' @()
+        Set-Heartbeat 20
+        Invoke-Notify | Should -Be 0
+        (Get-Call).body | Should -Match 'main-ci-monitor may be dead'
+    }
+
+    It 'sends nothing when nothing is open' {
+        Set-Gh 'escalated' @()
+        Invoke-Notify | Should -Be 0
+        (Get-Call).Count | Should -Be 0
+    }
+
+    It 'keeps an undelivered summary due and redelivers the same ping' {
+        $script:Mode['all'] = 'failed'
+        Invoke-Notify | Should -Be 1
+        $script:Mode.Clear()
+        Invoke-Notify | Should -Be 0
+        $calls = Get-Call
+        $calls[1].command | Should -Be 'redeliver'
+        $calls[1].ping | Should -Be $calls[0].ping
+        (Get-State).owners[$script:Lead].keys | Should -Be @('10', '11')
+    }
+
+    It 'sends a fresh ping instead of redelivering one whose list has changed' {
+        $script:Mode['all'] = 'failed'
+        Invoke-Notify | Should -Be 1
+        $script:Mode.Clear()
+        Set-Gh 'escalated' @((New-Issue 10))
+        Invoke-Notify | Should -Be 0
+        (Get-Call)[1].command | Should -Be 'send'
+    }
+
+    It 'reports a source it cannot read, once a day, and keeps what was already sent: <name>' -ForEach @(
+        @{ name = 'the issue list fails'; break = { Set-Content (Join-Path $script:Dir 'escalated.exit') 1 } }
+        @{ name = 'the answer is not a list'; break = { Set-Content (Join-Path $script:Dir 'escalated.json') '{"message":"Not Found"}' } }
+        @{ name = 'the repository was renamed'; break = { Set-Content (Join-Path $script:Dir 'repo.json') '{"full_name":"other/repo"}' } }
+        @{ name = 'no heartbeat was ever filed'; break = { Set-Gh 'heartbeat' @() } }
+    ) {
+        Invoke-Notify | Should -Be 0
+        . $break
+        Invoke-Notify | Should -Be 1
+        Invoke-Notify | Should -Be 1
+        $calls = Get-Call
+        $calls.Count | Should -Be 2
+        $calls[1].to | Should -Be $script:Lead
+        $calls[1].body | Should -Match 'could NOT be read'
+        (Get-State).owners[$script:Lead].keys | Should -Be @('10', '11')
+    }
+
+    It 'prints and writes nothing to anyone without -Live' {
+        Invoke-Notify @() | Should -Be 0 -Because $script:Output
+        $script:Output | Should -Match '#10 alert 10'
+        (Get-Call).Count | Should -Be 0
+        Test-Path (Join-Path $script:Dir 'ci-alert-notify-state.json') | Should -BeFalse
+    }
+
+    It 'rehearses to the named collaborator only, and saves no state' {
+        Invoke-Notify @('-RehearseTo', 'someone') | Should -Be 0 -Because $script:Output
+        $call = Get-Call
+        $call.to | Should -Be 'someone'
+        $call.body | Should -Match '^REHEARSAL'
+        Test-Path (Join-Path $script:Dir 'ci-alert-notify-state.json') | Should -BeFalse
+    }
+
+    It 'never changes anything on GitHub' {
+        Invoke-Notify | Should -Be 0
+        Get-Content (Join-Path $script:Dir 'gh.args') | ForEach-Object { $_ | Should -Match '^api (--paginate --slurp )?repos/' }
+    }
+}
+
+Describe 'alert summary planner' {
+    It 'forgets an owner who has nothing open' {
+        $plan = Get-AlertSummaryPlan -Items @() -State @{ o = @{ keys = @('1'); sentAt = '2026-01-01T00:00:00Z' } } -Now ([datetime]::UtcNow)
+        $plan.Send | Should -BeFalse
+        $plan.Entry | Should -BeNullOrEmpty
+    }
+}
