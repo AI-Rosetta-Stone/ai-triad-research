@@ -5,7 +5,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderWithTopic as render } from '../../../topic/testing';
 import userEvent from '@testing-library/user-event';
-import { VerificationSection, UNSEARCHED_AUTO_TEXT, NO_RECORDED_SOURCES_TEXT } from './VerificationSection';
+import { VerificationSection } from './VerificationSection';
+import { UNSEARCHED_AUTO_TEXT, NO_RECORDED_SOURCES_TEXT } from '../../debate-workspace/GroundingNotice';
 import type { VerificationSectionProps } from './VerificationSection';
 import type { ArgumentNetworkNode } from '../../../types/debate';
 
@@ -513,5 +514,26 @@ describe('VerificationSection — asked check with no saved web sources (t/3411)
     expect(screen.getByText('supported')).toHaveClass('verdict-chip--pass');
     await userEvent.click(screen.getByText('asked claim'));
     expect(screen.queryByText(NO_RECORDED_SOURCES_TEXT)).not.toBeInTheDocument();
+  });
+});
+
+describe('VerificationSection — check scored from project documents (t/3425)', () => {
+  const scored = (computed_strength?: number): TranscriptEntry => ({
+    type: 'fact-check',
+    content: '',
+    metadata: { source: 'evidence_qbaf', claim_text: 'scored claim', computed_strength },
+  });
+
+  it.each([
+    [0.8, 'supported', 'verdict-chip--pass'],
+    [0.2, 'disputed', 'verdict-chip--fail'],
+    [0.5, 'unverifiable', 'verdict-chip--flag'],
+    [undefined, 'NO VERDICT', 'verdict-chip--neutral'],
+  ])('strength %s reads %s', (strength, label, cls) => {
+    render(<VerificationSection transcript={[scored(strength)]} anNodes={NO_AN_NODES} />);
+    expect(screen.getByText(label)).toHaveClass(cls);
+    expect(screen.queryByText(/unknown/)).not.toBeInTheDocument();
+    // Scored by the engine, not asked for by a person.
+    expect(screen.getByText(/1 auto, 0 user/)).toBeInTheDocument();
   });
 });

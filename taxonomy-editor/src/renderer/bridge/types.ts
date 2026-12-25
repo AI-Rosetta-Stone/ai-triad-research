@@ -398,6 +398,8 @@ export interface GenerateTextOptions {
    * otherwise hits the provider default ceiling and truncates mid-JSON, t/3524).
    * Optional — omitted calls use the backend/model default. */
   maxTokens?: number;
+  /** t/3433: ask the provider for a JSON reply. Set only for Ollama-backend models, which otherwise answer in plain text. */
+  jsonMode?: boolean;
 }
 
 /**
@@ -414,6 +416,8 @@ export interface GenerateTextIpcPayload {
   temperature?: number;
   requestId?: string;
   maxTokens?: number;
+  /** t/3433: see {@link GenerateTextOptions.jsonMode}. Absent for every non-Ollama call. */
+  jsonMode?: boolean;
 }
 
 // Re-exported from the shared schema (t/3534) — single source of truth for both

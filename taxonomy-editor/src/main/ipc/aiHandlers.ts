@@ -69,6 +69,8 @@ interface GenerateTextIpcPayload {
   temperature?: number;
   requestId?: string;
   maxTokens?: number;
+  /** t/3434: ask the provider for a JSON reply. The renderer sets it for Ollama models only (t/3433). */
+  jsonMode?: boolean;
 }
 
 // t/3524: maxTokens crosses an IPC trust boundary (renderer → main → provider) and directly
@@ -270,7 +272,7 @@ export function registerAiHandlers(): void {
   });
 
   trustedHandle('generate-text', async (event, payload: GenerateTextIpcPayload) => {
-    const { prompt, model, timeoutMs, temperature, requestId, maxTokens } = payload;
+    const { prompt, model, timeoutMs, temperature, requestId, maxTokens, jsonMode } = payload;
     const t0 = Date.now();
     const controller = requestId ? new AbortController() : undefined;
     if (requestId && controller) activeGenerations.set(requestId, controller);
@@ -283,7 +285,7 @@ export function registerAiHandlers(): void {
       const { text, stopReason, diagnostics, servedModel } = await generateText(prompt, model, (progress) => {
         retryCount = progress.attempt;
         event.sender.send('generate-text-progress', progress);
-      }, { timeoutMs, temperature, signal: controller?.signal, maxTokens: clampedMaxTokens });
+      }, { timeoutMs, temperature, signal: controller?.signal, maxTokens: clampedMaxTokens, jsonMode });
       writeAICallLogEntry({ scenario: 'Debate', promptId: '', promptStart: prompt, retryCount, status: '200', model: logModel, backend, keySource });
       return { text, stopReason, diagnostics, servedModel };
     } catch (err) {

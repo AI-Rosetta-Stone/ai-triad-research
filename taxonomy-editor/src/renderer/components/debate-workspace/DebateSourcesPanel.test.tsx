@@ -114,7 +114,7 @@ describe('t/2384: sources recovered from markdown links, and the verdict per row
     expect(screen.getByText('2 cited')).toBeTruthy();
     expect(screen.getByText('Sources named without a link are not listed here.')).toBeTruthy();
   });
-  const fc = (id: string, target: string, verdict?: string) => ({ id, speaker: 'safetyist', type: 'fact-check', timestamp: 't', content: '', metadata: { fact_check: { verdict, target_an_id: target } } }) as unknown as TranscriptEntry;
+  const fc = (id: string, target: string, verdict?: string) => ({ id, speaker: 'safetyist', type: 'fact-check', timestamp: 't', content: '', metadata: { fact_check: { verdict, target_an_id: target, web_search_citations: [{ uri: 'https://example.org/s', title: 's' }] } } }) as unknown as TranscriptEntry;
   const withCards = (cards: TranscriptEntry[]) => ({
     ...linked,
     transcript: [...linked.transcript, ...cards],
@@ -127,9 +127,35 @@ describe('t/2384: sources recovered from markdown links, and the verdict per row
     const b = s.cited.find(c => c.doc.title === 'Other Paper')!; // only e1 cites it: cards on e1 are supported + pending
     expect([b.verdict, b.verdictCards]).toEqual(['supported', 2]);
   });
+  const flat = (id: string, metadata: Record<string, unknown>) => ({ id, speaker: 'system', type: 'fact-check', timestamp: 't', content: '', metadata }) as unknown as TranscriptEntry;
+  const auto = (id: string, verdict: string, searched: boolean) => flat(id, { source: 'auto', claim_id: 'AN-1', claim_text: 'c', verdict, evidence: 'x', web_search_used: searched });
+  const otherRow = (cards: TranscriptEntry[]) => sourcesOfDebate(withCards(cards)).cited.find(c => c.doc.title === 'Other Paper')!;
+  it('t/3421: automatic and project-document checks count, saved with flat fields', () => {
+    expect(otherRow([auto('f1', 'disputed', true)])).toMatchObject({ verdict: 'disputed', verdictCards: 1, verdictTag: undefined });
+    expect(otherRow([flat('f1', { source: 'evidence_qbaf', claim_id: 'AN-1', computed_strength: 0.7 })])).toMatchObject({ verdict: 'supported', verdictTag: undefined });
+    expect(otherRow([auto('f1', 'pending', false)])).toMatchObject({ verdict: 'pending', verdictTag: undefined });
+  });
+  it('t/3421: the verdict is marked only when no card behind it searched or recorded a source', () => {
+    expect(otherRow([auto('f1', 'disputed', false)]).verdictTag).toBe('no web search');
+    expect(otherRow([flat('f1', { fact_check: { verdict: 'disputed', target_an_id: 'AN-1' } })]).verdictTag).toBe('no web sources');
+    const unsourced = flat('f3', { fact_check: { verdict: 'disputed', target_an_id: 'AN-1' } });
+    expect(otherRow([auto('f1', 'disputed', false), unsourced]).verdictTag).toBe('no web sources');
+    expect(otherRow([auto('f1', 'disputed', false), auto('f2', 'disputed', false)]).verdictTag).toBe('no web search');
+    expect(otherRow([auto('f1', 'disputed', false), fc('f2', 'AN-1', 'disputed')]).verdictTag).toBeUndefined();
+    expect(otherRow([auto('f1', 'disputed', false), fc('f2', 'AN-1', 'supported')]).verdictTag).toBe('no web search');
+  });
+  it('t/3421: the row shows the mark after the verdict', () => {
+    wide.value = true;
+    renderWithTopic(<DebateSourcesPanel sources={sourcesOfDebate(withCards([auto('f1', 'disputed', false)]))} showCamps onClose={vi.fn()} />);
+    expect(screen.getAllByText('DISPUTED')[0].parentElement!.textContent).toBe('Fact-check on the statement citing it: DISPUTED · no web search');
+  });
+  it('a card with no verdict reads as none, not as a failed check', () => {
+    expect(otherRow([fc('f1', 'AN-1', undefined)]).verdict).toBe('none');
+    expect(otherRow([fc('f1', 'AN-1', undefined), fc('f2', 'AN-1', 'pending')]).verdict).toBe('pending');
+  });
   it('only a pending card: pending; a card on an unrelated claim, or none: no verdict', () => {
-    expect(sourcesOfDebate(withCards([fc('f1', 'AN-2', undefined)])).cited.find(c => c.doc.title === 'Other Paper')!.verdict).toBeNull();
-    expect(sourcesOfDebate(withCards([fc('f1', 'AN-1', undefined)])).cited.find(c => c.doc.title === 'Other Paper')!.verdict).toBe('pending');
+    expect(sourcesOfDebate(withCards([fc('f1', 'AN-2', 'pending')])).cited.find(c => c.doc.title === 'Other Paper')!.verdict).toBeNull();
+    expect(sourcesOfDebate(withCards([fc('f1', 'AN-1', 'pending')])).cited.find(c => c.doc.title === 'Other Paper')!.verdict).toBe('pending');
     expect(sourcesOfDebate(withCards([fc('f1', 'AN-9', 'false')])).cited[0].verdict).toBeNull();
     expect(sourcesOfDebate(linked).cited[0].verdict).toBeNull();
   });
@@ -158,5 +184,8 @@ describe('VerdictNote wording (Design p/14#640)', () => {
     three.unmount();
     const pending = renderWithTopic(<VerdictNote verdict="pending" cards={2} />);
     expect(pending.container.textContent).toContain('NOT COMPLETED');
+    pending.unmount();
+    const none = renderWithTopic(<VerdictNote verdict="none" cards={1} />);
+    expect(none.container.textContent).toContain('NO VERDICT');
   });
 });
