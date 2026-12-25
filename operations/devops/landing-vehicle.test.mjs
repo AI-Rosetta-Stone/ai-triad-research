@@ -71,6 +71,127 @@ test('ticketTableFacts: distinct tickets from every table row, distinct owners f
   assert.deepEqual(ticketTableFacts(''), { tickets: [], owners: [] });
 });
 
+test('ticketTableFacts: a table that is only an example, in code or a comment, counts for nothing (t/3321)', () => {
+  const real = table(['| t/1 | DevOps | a |']);
+  const example = table(['| t/7 | Security | b |', '| t/8 | Quality | c |']);
+  for (const hidden of [['```', example, '```'], ['~~~~', example, '~~~~'], ['<!--', example, '-->'], ['', example.replace(/^/gm, '    ')]]) {
+    const body = [real, '', 'For example:', '', ...hidden].join('\n');
+    assert.deepEqual(ticketTableFacts(body), { tickets: ['t/1'], owners: ['devops'] }, hidden[0] || 'indented');
+    const v = vehicleVerdict({ pr: pr({ headRefName: 'feat/t1-x', body }), nowIso: LATER });
+    assert.equal(v.reason, 'feature_too_small', hidden[0] || 'indented');
+  }
+  // A comment on a row's own line, and a code-marked ref inside a visible row, do not hide the row.
+  assert.deepEqual(ticketTableFacts(table(['| `t/2` | DevOps | <!-- note --> |'])).tickets, ['t/2']);
+});
+
+test('ticketTableFacts: tab indentation and raw HTML blocks (t/3321#7)', () => {
+  const real = table(['| t/1 | DevOps | a |']);
+  const example = table(['| t/7 | Security | b |', '| t/8 | Quality | c |']);
+  const indent = (by) => example.replace(/^/gm, by);
+  const facts = (...lines) => ticketTableFacts([real, '', ...lines].join('\n')).tickets;
+  // Hidden: one tab is four columns; after a heading or a fence no blank line is needed; inside a list, column 2 + 4.
+  for (const [name, lines] of Object.entries({
+    tab: [indent('\t')], 'spaces then a tab': [indent('  \t')], 'after a heading': ['## Example', indent('\t')], 'after a fence': ['```', 'x', '```', indent('    ')],
+    'code inside a list item': ['- item', '', indent('\t  ')], pre: ['<pre>', '', example, '</pre>'], 'PRE with attributes': ['<PRE lang="md">', example, '</PRE>'], 'pre in a list item': ['- <pre>', '', indent('  '), '  </pre>'],
+  })) assert.deepEqual(facts(...lines), ['t/1'], name);
+  // Visible: a list item's own content, and what follows a raw block that has closed.
+  for (const [name, lines] of Object.entries({
+    'table inside a list item': ['- item', '', indent('\t ')], 'after a closed pre': ['<pre>x</pre>', '', example], 'after a multi-line pre': ['<pre>', 'x', '</pre>', '', example], 'pre named in code': ['`<pre>`', '', example],
+  })) assert.deepEqual(facts(...lines), ['t/1', 't/7', 't/8'], name);
+});
+
+test('ticketTableFacts: the start of the body, and comments around a raw block (t/3321#9)', () => {
+  const example = table(['| t/7 | Security | b |', '| t/8 | Quality | c |']);
+  for (const by of ['    ', '\t']) assert.deepEqual(ticketTableFacts(example.replace(/^/gm, by)).tickets, [], JSON.stringify(by));
+  for (const lines of [['<pre><!--', '</pre>'], ['<pre>', '<!--', '</pre>'], ['<pre><!--</pre>']]) {
+    assert.deepEqual(ticketTableFacts([...lines, '', example].join('\n')).tickets, ['t/7', 't/8'], lines.join(' / '));
+  }
+  // A comment opened after the closing tag does hide what follows.
+  for (const lines of [['<pre>x</pre><!--'], ['<pre>', '</pre> <!--']]) assert.deepEqual(ticketTableFacts([...lines, example, '-->'].join('\n')).tickets, [], lines.join(' / '));
+});
+
+// Each case: the lines before the table and after it. `hidden`: the marker in between is indented too far to close the fence.
+const FENCES = {
+  hidden: [[['```', '    ```'], ['```']], [['- item', '', '  ```', '      ```'], ['  ```']], [['- ```', '      ```'], ['  ```']]],
+  visible: [[['```', 'x', '   ```', ''], []], [['- item', '', '  ```', 'x', '     ```', ''], []], [['- ```', 'x', '     ```', ''], []]],
+};
+
+test('ticketTableFacts: a fence closes only when its marker is at most 3 past its container (t/3321#11)', () => {
+  const example = table(['| t/7 | Security | b |']);
+  for (const [want, cases] of [[[], FENCES.hidden], [['t/7'], FENCES.visible]]) {
+    for (const [before, after] of cases) assert.deepEqual(ticketTableFacts([...before, example, ...after].join('\n')).tickets, want, before.join(' / '));
+  }
+});
+
+// Examples that GitHub does not render as tables, and lines after which it does (t/3321#13). `T` is where the table goes, `by` its indent.
+const EXAMPLES = {
+  'fence in a nested list': ['- a', '  - b', '', '      ```', 'T6', '      ```'],
+  'fence in a nested list, no blank line': ['- a', '  - b', '      ```', 'T6', '      ```'],
+  'fence on a nested marker': ['- a', '  - ```', 'T4', '    ```'],
+  'fence on two markers': ['- - ```', 'T4', '    ```'],
+  'fence three levels down': ['1. a', '   - b', '     - c', '', '       ~~~', 'T7', '       ~~~'],
+  'code in a nested list': ['- a', '  - b', '', 'T8'],
+  'raw block in a nested list': ['- a', '  - b', '', '    <pre>', 'T4', '    </pre>'],
+  'div block': ['<div>', 'T0', '</div>'],
+  'a lone tag': ['', '<custom-tag>', 'T0'],
+  'code after a thematic break': ['---', 'T4'],
+  'code after an underlined heading': ['Example', '===', 'T4'],
+};
+const AFTER_BLOCKS = {
+  'details, then a blank line': ['<details><summary>x</summary>', '', 'T0', '', '</details>'],
+  'a nested item\'s own table': ['- a', '  - b', '', 'T4'],
+  'a nested item\'s own table, deeper than the top item + 4': ['- a', '  - b', '', 'T6'],
+  'after a nested list ends': ['- a', '  - b', '', 'text', '', 'T0'],
+};
+const place = (lines, t) => lines.map((l) => (/^T\d$/.test(l) ? t.replace(/^/gm, ' '.repeat(Number(l[1]))) : l)).join('\n');
+
+test('ticketTableFacts: every list level is a container, and HTML blocks are hidden (t/3321#13)', () => {
+  const example = table(['| t/7 | Security | b |']);
+  for (const [name, lines] of Object.entries(EXAMPLES)) assert.deepEqual(ticketTableFacts(place(lines, example)).tickets, [], name);
+  for (const [name, lines] of Object.entries(AFTER_BLOCKS)) assert.deepEqual(ticketTableFacts(place(lines, example)).tickets, ['t/7'], name);
+});
+
+// The real enqueue path: enqueuePR with its own vehicle check, a feature branch, and a GitHub that allows only reads.
+test('enqueuePR: a feature PR whose extra tickets or owners are only examples is refused and nothing is written; a visible table passes (t/3321)', async () => {
+  const one = table(['| t/1 | DevOps | a |']);
+  const twoOwners = table(['| t/1 | Security | b |']);
+  const threeTickets = table(['| t/1 | DevOps | a |', '| t/2 | DevOps | b |', '| t/3 | DevOps | c |']);
+  const run = async (body) => {
+    const calls = [];
+    const read = ghFor(pr({ headRefName: 'feat/t1-x', body }));
+    const gh = (args) => {
+      const j = args.join(' ');
+      calls.push(j);
+      if (j.includes('--json mergeable')) return JSON.stringify({ mergeable: 'MERGEABLE' });
+      if (j.includes('headRefOid,body,isDraft')) return JSON.stringify({ headRefOid: 'head42', body, isDraft: false, labels: [] });
+      if (j.includes('{changed_files}')) throw new Error('gh: HTTP 502'); // the first read after the vehicle check
+      return read(args);
+    };
+    const err = await enqueuePR('o/r', 42, { sleepMs: 0, gh, currency: CURRENT, now: () => NOW }).then(() => null, (e) => e);
+    assert.deepEqual(calls.filter((c) => /(?:^pr (?:merge|comment|edit))|(?:mutation)|(?:-X (?:POST|PATCH|DELETE|PUT))/.test(c)), [], 'nothing written');
+    return String(err?.reason ?? err?.message);
+  };
+  for (const hidden of [twoOwners, threeTickets]) {
+    for (const lines of [['```', hidden, '```'], ['<!--', hidden, '-->'], ['', hidden.replace(/^/gm, '\t')], ['<pre>', hidden, '</pre>']]) {
+      assert.equal(await run([one, '', ...lines].join('\n')), 'feature_too_small', lines.join(' / '));
+    }
+  }
+  assert.match(await run(threeTickets), /files_unreadable/, 'a visible table is past the vehicle check');
+  // t/3321#9: an indented example at the very start of the body; a visible table after a raw block that holds a `<!--`.
+  for (const hidden of [twoOwners, threeTickets]) {
+    for (const by of ['    ', '\t']) assert.equal(await run([hidden.replace(/^/gm, by), '', one].join('\n')), 'feature_too_small', `start of body ${JSON.stringify(by)}`);
+  }
+  assert.match(await run(['<pre><!--', '</pre>', '', threeTickets].join('\n')), /files_unreadable/, 'the table after the raw block counts');
+  // t/3321#13: nested containers and HTML blocks.
+  for (const hidden of [twoOwners, threeTickets]) {
+    for (const [name, lines] of Object.entries(EXAMPLES)) assert.equal(await run([one, '', 'For example:', '', place(lines, hidden)].join('\n')), 'feature_too_small', name);
+  }
+  // t/3321#11: a marker indented too far is fenced content, so the table after it is still an example.
+  for (const hidden of [twoOwners, threeTickets]) {
+    for (const [before, after] of FENCES.hidden) assert.equal(await run([one, '', ...before, hidden, ...after].join('\n')), 'feature_too_small', before.join(' / '));
+  }
+});
+
 // ── verdicts ─────────────────────────────────────────────────────────────────────────────────
 
 test('vehicleVerdict: Dependabot, trains and the automated re-pin are allowed with no further read', () => {

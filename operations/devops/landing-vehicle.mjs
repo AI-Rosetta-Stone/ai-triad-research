@@ -18,7 +18,7 @@
 // with a WARN naming the train it should have used, then refused like any other.
 // Anything else is refused with a message naming the area trains. Every read fails closed.
 //
-// Pure core: classifyBranch, ticketTableFacts, vehicleVerdict, vehicleOkLine, vehicleRefusalMessage.
+// Pure core: classifyBranch, readBody, ticketTableFacts, vehicleVerdict, vehicleOkLine, vehicleRefusalMessage.
 // Impure: checkLandingVehicle (gh and the ticket reader injectable).
 
 import { readFileSync } from 'node:fs';
@@ -56,6 +56,137 @@ export function classifyBranch(branch) {
   return { kind: 'none' };
 }
 
+// The VISIBLE body (t/3319, t/3321): a ticket table or bullet inside a code block or a comment is a sample and counts for nothing.
+// Markdown scope: "top-level" is indented at most 3 spaces and not inside an earlier item (at or past its text column); a code fence closes
+// only on the same character, at least as long as it opened, with nothing after it. Tabs reach the next column that is a multiple of 4
+// (t/3321#7). Containers are every list level, not just the top one (t/3321#13). HTML blocks are hidden: `<pre>`, `<script>`, `<style>` and
+// `<textarea>` up to their closing tag, other block tags up to the next blank line.
+// Limits, deliberate: a tag later in a line opens no block; a block quote's lines start with `>`, so they are never table rows; an unindented
+// line does not end a list item's open fence (that hides more: a refusal, not a false pass).
+const REF = 't\\/\\d+(?![0-9A-Za-z]|[-_.][0-9A-Za-z])'; // `t/3314suffix` and `t/3314-x` are not ticket refs; `t/3314#2` (a comment) is
+const MARK = '(?:\\*\\*|__|\\[|`)*'; // bold, link and code marks around a ref
+const LEADING_REFS_RE = new RegExp(`^${MARK}(${REF}(?:\`?(?: *[+,&] *| +and +)\`?${REF})*)`);
+const LIST_ITEM_RE = /^( *)([-*+]|\d{1,9}[.)])(?: +|$)/;
+const FENCE_RE = /^( *)(?:(?:[-*+]|\d{1,9}[.)]) +)*(`{3,}(?=[^`]*$)|~{3,})/;
+
+const RAW_HTML_RE = /^( *)(?:(?:[-*+]|\d{1,9}[.)]) +)*<(pre|script|style|textarea)(?=[ >]|$)/i;
+// The other HTML blocks end at a blank line: a known block tag, or (only after a boundary) a line that is one whole tag.
+const BLOCK_HTML_RE = /^( *)(?:(?:[-*+]|\d{1,9}[.)]) +)*<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?=[ \/>]|$)/i;
+const LONE_TAG_RE = /^( *)<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?> *$/i;
+// After a heading, a thematic break, a setext underline or a table row, indented code may start with no blank line.
+const BOUNDARY_RE = /^ {0,3}(?:#{1,6}(?: |$)|([-_*])(?: *\1){2,} *$|=+ *$|-+ *$|\|)/;
+
+const BLANK = ''.padEnd(1, ' '); // `html` while a block that ends at a blank line is open
+
+/** What follows the first `</tag>` on the line, or null when the line does not close the block. */
+function afterClose(line, tag) {
+  const at = line.toLowerCase().indexOf(`</${tag}>`);
+  return at < 0 ? null : line.slice(at + tag.length + 3);
+}
+
+function expandTabs(line) {
+  let out = '';
+  for (const c of line) out += c === '\t' ? ' '.repeat(4 - (out.length % 4)) : c;
+  return out;
+}
+
+/**
+ * One line without its HTML comments, and whether one is left open. Read left to right: whichever starts first, an inline code span or a
+ * `<!--`, wins. A `<!--` inside a span opens nothing; inside a comment a backtick is just text, so the next `-->` closes it.
+ */
+function stripComments(line) {
+  let kept = '';
+  let rest = line;
+  for (let m = /<!--|(`+)[^`]*\1/.exec(rest); m; m = /<!--|(`+)[^`]*\1/.exec(rest)) {
+    const comment = m[0] === '<!--';
+    kept += rest.slice(0, comment ? m.index : m.index + m[0].length);
+    const end = comment ? rest.indexOf('-->', m.index + 4) : -1;
+    if (comment && end < 0) return { line: kept, open: true };
+    rest = rest.slice(comment ? end + 3 : m.index + m[0].length);
+  }
+  return { line: kept + rest, open: false };
+}
+
+/** PURE. The body without its fenced and indented code and its comments (each such line left empty), and the refs that lead a top-level bullet. */
+export function readBody(body) {
+  const visible = [];
+  const refs = [];
+  let column = null; // the text column of the current top-level list item; a bullet indented to it or past it is nested
+  let items = []; // the text column of each list item that may still be open, outermost first
+  // The column of the innermost list item a line indented this far is inside, or 0.
+  const inside = (indent) => items.reduce((deepest, c) => (c <= indent && c > deepest ? c : deepest), 0);
+  let fence = null;
+  let fenceIn = 0; // the text column of the container the open fence is in
+  let comment = false;
+  let blank = true; // at the start, after a blank line or a block's end: indented code may start here
+  let code = false;
+  let html = null; // the raw HTML tag whose block is open
+  for (let line of String(body ?? '').split(/\r?\n/)) {
+    line = expandTabs(line);
+    if (html === BLANK) {
+      if (!line.trim()) { html = null; blank = true; }
+      visible.push('');
+      continue;
+    }
+    if (html) {
+      const after = afterClose(line, html);
+      // a `<!--` left open after the closing tag still hides what follows
+      if (after !== null) { html = null; blank = true; comment = stripComments(after).open; }
+      visible.push('');
+      continue;
+    }
+    if (fence) {
+      // Indented 4 or more past its container, a marker is content and closes nothing (t/3321#11).
+      const [, indent, close] = /^( *)(`{3,}|~{3,}) *$/.exec(line) ?? [];
+      if (close && indent.length <= fenceIn + 3 && close[0] === fence[0] && close.length >= fence.length) { fence = null; blank = true; }
+      visible.push('');
+      continue;
+    }
+    if (comment) {
+      const end = line.indexOf('-->');
+      if (end < 0) { visible.push(''); continue; }
+      comment = false;
+      line = line.slice(end + 3);
+    }
+    const open = FENCE_RE.exec(line);
+    if (open && open[1].length <= inside(open[1].length) + 3) {
+      fence = open[2];
+      const marker = open[0].length - fence.length; // past the indentation and any list markers
+      fenceIn = marker > open[1].length ? marker : inside(marker);
+      if (marker > open[1].length) items.push(marker);
+      visible.push('');
+      continue;
+    }
+    // Before comments: a `<!--` inside a raw block ends with the block, it does not run past the closing tag (t/3321#9).
+    const raw = RAW_HTML_RE.exec(line);
+    if (raw && raw[1].length <= inside(raw[1].length) + 3) {
+      const tag = raw[2].toLowerCase();
+      const after = afterClose(line, tag);
+      if (after === null) html = tag;
+      else comment = stripComments(after).open;
+      visible.push('');
+      continue;
+    }
+    const block = BLOCK_HTML_RE.exec(line) ?? (blank ? LONE_TAG_RE.exec(line) : null);
+    if (block && block[1].length <= inside(block[1].length) + 3) { html = BLANK; visible.push(''); continue; }
+    ({ line, open: comment } = stripComments(line)); // after fences: a `<!--` inside a fence opens nothing
+    if (!line.trim()) { blank = true; visible.push(''); continue; }
+    const indent = line.length - line.trimStart().length;
+    code = (blank || code) && indent >= inside(indent) + 4;
+    if (code) { visible.push(''); continue; }
+    visible.push(line);
+    const item = LIST_ITEM_RE.exec(line);
+    if (item) items = [...items.filter((c) => c <= item[1].length), item[0].length];
+    else if (blank) items = items.filter((c) => c <= indent); // a new paragraph ends the deeper items
+    if (item && item[1].length <= 3 && (column === null || item[1].length < column)) {
+      column = item[0].length;
+      if (!/\d/.test(item[2])) refs.push(...(LEADING_REFS_RE.exec(line.slice(column))?.[1].match(/t\/\d+/g) ?? []));
+    } else if (!item && (/^#/.test(line) || (blank && !/^ /.test(line)))) { column = null; items = []; } // a heading or a new paragraph ends the list
+    blank = BOUNDARY_RE.test(line);
+  }
+  return { text: visible.join('\n'), bulletRefs: refs };
+}
+
 const splitRow = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 const isSeparator = (cells) => cells.length > 0 && cells.every((c) => /^:?-{3,}:?$/.test(c));
 
@@ -73,7 +204,7 @@ const isTicketHeader = (h) => /^tickets?(\(s\))?$/i.test(h.replace(/[*`]/g, '').
 export function ticketTableFacts(body) {
   const tickets = new Set();
   const owners = new Set();
-  const lines = String(body ?? '').split(/\r?\n/);
+  const lines = readBody(body).text.split('\n');
   for (let i = 0; i < lines.length; i++) {
     if (!/^\s*\|/.test(lines[i])) continue;
     // A table: a header row followed by a separator row.
