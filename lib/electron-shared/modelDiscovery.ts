@@ -13,6 +13,7 @@ import {
   type CodeReferencedAbsence, type ModelChanges, type AlreadyRegistered, type ProposedModels, type PartialCatalog, type PinnedCandidate, type Proposal,
 } from './refreshPolicy.js';
 import { placeInPicker, hiddenModelsNote } from './pickerPlacement.js';
+import { ignoredMatcher, withoutIgnored, type IgnoredModel } from './ignoredModels.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -35,6 +36,8 @@ export interface AIModelsConfig {
   debateTiers?: Record<string, string | Record<string, string>>;
   fallbackChains?: Record<string, string[]>;
   lastRefreshed: string | null;
+  /** Models a person declined: a refresh never offers them (t/3378). Hand-edited. */
+  ignoredModels?: IgnoredModel[];
   /** Append-only audit of accepted refresh proposals (t/4160). Written in the same write as the change it approves. */
   signoffs?: SignoffRecord[];
 }
@@ -970,10 +973,12 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
   if (lacksPrincipal(opts)) return refuse(result, { reason: 'no-principal' });
 
   const { discovered: offered, keptMissing } = await discoverAll(config, deps, opts, result);
+  const isIgnored = ignoredMatcher(config.ignoredModels, config.models);
   const discovered = offered.map(d => {
     const { models, matches } = asRegistered(d.models, config.models);
     result.alreadyRegistered!.push(...matches);
-    return { ...d, models };
+    // Dropped before curation, so an ignored newest model doesn't take its family's place (t/3378).
+    return { ...d, models: withoutIgnored(d.backend, models, config.models, isIgnored) };
   });
   result.catalogSources = Object.fromEntries(discovered.map(d => [d.backend, d.source]));
 
@@ -1033,7 +1038,7 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
   result.removedModels = removed.map(m => m.id);
   result.delistedModels = delistedIds(config.models, authoritative);
   const registeredApiIds = new Set(config.models.map(m => m.apiModelId));
-  result.unplacedModels = authoritative.filter(d => d.backend === 'gemini').flatMap(d => unplacedGeminiIds(d.listed)).filter(id => !registeredApiIds.has(id)).sort();
+  result.unplacedModels = authoritative.filter(d => d.backend === 'gemini').flatMap(d => unplacedGeminiIds(d.listed)).filter(id => !registeredApiIds.has(id) && !isIgnored('gemini', id)).sort();
   const listedByBackend = new Map(authoritative.flatMap(d => (d.listed ? [[d.backend, d.listed] as const] : [])));
   result.modelChanges = describeModelChanges(config.models, merged, listedByBackend, keptMissing);
   config.models = merged;

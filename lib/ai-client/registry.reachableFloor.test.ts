@@ -86,7 +86,8 @@ describe('findReachableModelsMissingTimeoutFloor (t/3555)', () => {
       'backends', 'models', 'defaults', 'fallbackChains', 'contextWindows',
       'capabilityDefaults', 'modelCapabilities', 'debateTiers', 'pricing', 'lastRefreshed',
     ].sort();
-    const actual = Object.keys(realRegistry).filter((k) => !k.startsWith('_')).sort();
+    // `ignoredModels` is optional and names models to leave out, so it selects nothing (t/3378).
+    const actual = Object.keys(realRegistry).filter((k) => !k.startsWith('_') && k !== 'ignoredModels').sort();
     expect(
       actual,
       'ai-models.json top-level sections changed. If the new section references model ids as a SELECTION ' +

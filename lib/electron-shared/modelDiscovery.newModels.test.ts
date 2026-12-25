@@ -71,6 +71,48 @@ describe('a new Gemini model with no number in its name (t/3374)', () => {
   });
 });
 
+describe('ignoredModels (t/3378)', () => {
+  const withIgnored = (ignoredModels: unknown) => { fileContent = JSON.stringify({ ...config(), ignoredModels }); };
+
+  it('a declined model is not offered, listed or added', async () => {
+    withIgnored([{ backend: 'gemini', apiModelId: 'gemini-helium', reason: 'not wanted' }]);
+    const r = await refreshAIModels(deps, { dryRun: true });
+    expect(r.proposal?.addedIds).toEqual([]);
+    expect(r.unplacedModels).toEqual([]);
+  });
+
+  it('never removes a registered model that is on the list', async () => {
+    withIgnored([{ backend: 'gemini', apiModelId: 'gemini-3.8-flash' }]);
+    const r = await refreshAIModels(deps, { dryRun: true });
+    expect(r.removedModels).toEqual([]);
+    expect(r.proposal?.addedIds).toEqual(['gemini-helium']);
+  });
+
+  it('applies nothing from an unreadable entry, and another backend\'s entry does not match', async () => {
+    withIgnored(['gemini-helium', { backend: 'claude', apiModelId: 'gemini-helium' }]);
+    const r = await refreshAIModels(deps, { dryRun: true });
+    expect(r.proposal?.addedIds).toEqual(['gemini-helium']);
+  });
+
+  it('keeps the registered entry when the declined apiModelId arrives under its id', async () => {
+    const c = config();
+    c.models = c.models.map((m) => (m.id === 'gemini-3.8-flash' ? { ...m, apiModelId: 'gemini-3.8-flash-001' } : m));
+    fileContent = JSON.stringify({ ...c, ignoredModels: [{ backend: 'gemini', apiModelId: 'gemini-3.8-flash' }] });
+    const r = await refreshAIModels(deps, { dryRun: true });
+    expect(r.removedModels).toEqual([]);
+    expect(r.proposal?.apiModelIdChanges).toEqual([]);
+    expect(r.proposal?.changes).toEqual([]);
+  });
+
+  it('survives the write of an accept', async () => {
+    const ignoredModels = [{ backend: 'gemini', apiModelId: 'gemini-other' }];
+    withIgnored(ignoredModels);
+    const dry = await refreshAIModels(deps, { dryRun: true });
+    await refreshAIModels(deps, { accept: { principal: 'host:test', proposal: dry.proposal!, approvedBy: 'PI', reason: 'r' } });
+    expect((JSON.parse(fileContent) as { ignoredModels: unknown }).ignoredModels).toEqual(ignoredModels);
+  });
+});
+
 describe('placeInPicker', () => {
   it('keeps several new models in their listed order, all above the older ones', () => {
     const c = { backends: [{ id: 'gemini' }], models: [gm('old', 1), gm('a'), gm('b')] };
