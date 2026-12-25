@@ -19,6 +19,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ActionableError } from '../debate/errors.js';
+import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { hasReservedDeviceName } from './schema.js';
 
 export const PACK_PATH_ESCAPES = 'pack_path_escapes';
@@ -107,18 +108,59 @@ export async function readPackFile(root: string, packPath: string): Promise<Buff
   return file === null ? null : fs.promises.readFile(file);
 }
 
-/** The names in a directory of the pack, or null when it does not exist. Each name is still read through this module. */
+const realRootSync = (root: string): string | null => {
+  const real = findSync(() => fs.realpathSync.native(root));
+  return real.exists ? real.value : null;
+};
+async function realRoot(root: string): Promise<string | null> {
+  const real = await find(() => fs.promises.realpath(root));
+  return real.exists ? real.value : null;
+}
+
+/** The pack folder itself, which only a listing may name (t/3291). */
+const PACK_ROOT = '';
+
+/**
+ * The names in a directory of the pack, or null when it does not exist; an empty packPath lists the pack folder itself. Each name
+ * is still read through this module (which refuses '.git').
+ */
 export function listPackDirSync(root: string, packPath: string): string[] | null {
-  const dir = packReadPathSync(root, packPath);
+  const dir = packPath === PACK_ROOT ? realRootSync(root) : packReadPathSync(root, packPath);
   return dir === null ? null : fs.readdirSync(dir);
 }
 
 export async function listPackDir(root: string, packPath: string): Promise<string[] | null> {
-  const dir = await packReadPath(root, packPath);
+  const dir = packPath === PACK_ROOT ? await realRoot(root) : await packReadPath(root, packPath);
   return dir === null ? null : fs.promises.readdir(dir);
 }
 
 // ── Writes ──
+
+/** A scanner or indexer holding the target briefly (Windows). Nothing else is retried (Security, #8631). */
+const RETRYABLE_RENAME = new Set(['EPERM', 'EACCES', 'EBUSY']);
+const RENAME_ATTEMPTS = 11;
+const RENAME_WAIT_MS = 100; // about 1 s in total: the longer a retry waits, the older the link check before it
+
+/**
+ * A rename for writePackFileSync's `rename` that retries while the file is held. It blocks the thread for up to about 1 s, so a
+ * host asks for it by name; the default stays a plain rename.
+ */
+export function renameWithRetrySync(from: string, to: string): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code ?? '';
+      if (!RETRYABLE_RENAME.has(code) || attempt >= RENAME_ATTEMPTS) throw err;
+      getGlobalRecorder()?.record({
+        type: 'io.retry', component: 'packFiles', level: 'warn',
+        message: `rename failed (${code}), attempt ${attempt} of ${RENAME_ATTEMPTS}`, data: { to, code, attempt },
+      });
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RENAME_WAIT_MS);
+    }
+  }
+}
 
 /** lstat reports a symbolic link and, on Windows, a junction as a link. */
 function assertNotLink(stat: Found<fs.Stats>, packPath: string): void {
