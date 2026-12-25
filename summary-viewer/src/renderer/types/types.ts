@@ -82,7 +82,7 @@ export interface GraphAttributes {
   audience?: string;
   emotional_register?: string;
   policy_actions?: PolicyAction[];
-  intellectual_lineage?: string[];
+  intellectual_lineage?: Array<string | { name?: string; description?: string }>;
   /** Per-camp values in either stored form: the legacy from-<key> names or the camp map (t/2762). */
   steelman_vulnerability?: string | Record<string, string>;
 }
