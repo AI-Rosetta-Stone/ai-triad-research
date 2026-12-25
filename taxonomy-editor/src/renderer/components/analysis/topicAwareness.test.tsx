@@ -18,6 +18,7 @@ import type { DebateSession } from '../../types/debate';
 function energyTopic() {
   const m = structuredClone(BUILTIN_AI_MANIFEST) as unknown as TopicManifest;
   const camp = m.camps[0];
+  m.topic.id = 'energy' as TopicManifest['topic']['id'];
   m.camps = [
     { ...camp, key: 'utilities', prefix: 'utl', label: 'Utilities', shortLabel: 'Utl', role: 'for', taxonomyFile: 'utl.json', persona: 'personas/utilities.soul.json' },
     { ...camp, key: 'regulators', prefix: 'reg', label: 'Regulators', shortLabel: 'Reg', role: 'against', taxonomyFile: 'reg.json', persona: 'personas/regulators.soul.json' },

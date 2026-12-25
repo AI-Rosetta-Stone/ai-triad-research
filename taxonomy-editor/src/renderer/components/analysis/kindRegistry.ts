@@ -12,7 +12,7 @@
  * a topic bound passes campVocabularyOf(topic).
  */
 
-import type { TopicContext } from '@lib/topic/browser';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '@lib/topic/browser';
 
 /** A topic's camp vocabulary: the node-id prefixes that are camp nodes, and each prefix's display label. */
 export interface CampVocabulary {
@@ -89,11 +89,13 @@ function kindOfIdParts(parts: string[], camps: CampVocabulary): string | null {
 
 /**
  * The camp vocabulary of a topic (t/3352): its camps' node-id prefixes and display labels.
- * Note the built-in AI topic declares three camps (acc/saf/skp) — the 'cc' cross-cutting
- * marker is not a camp of any topic, so BUILTIN_CAMP_VOCAB (the inferKind/labelForId
- * default) keeps it; a topic-derived vocabulary classifies only the topic's own camps.
+ * The built-in AI topic's data carries 'cc' (cross-cutting) node ids although its manifest
+ * declares three camps (acc/saf/skp), so for that topic the vocabulary is BUILTIN_CAMP_VOCAB —
+ * the table the hardcoded code used before t/3352 — and AI-topic trees classify exactly as
+ * before (Quality review, p/46#49). Any other topic classifies only its own declared camps.
  */
 export function campVocabularyOf(topic: TopicContext): CampVocabulary {
+  if (topic.id === BUILTIN_AI_CONTEXT.id) return BUILTIN_CAMP_VOCAB;
   return {
     prefixes: new Set(topic.camps.map(c => c.prefix)),
     labels: Object.fromEntries(topic.camps.map(c => [c.prefix, c.label])),

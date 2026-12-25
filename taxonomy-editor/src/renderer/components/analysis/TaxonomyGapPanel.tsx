@@ -59,8 +59,8 @@ function PovBadge({ pov }: { pov: string }) {
   return (
     <span
       className="tgap-badge"
-      /* eslint-disable-next-line local/no-inline-style -- dynamic: pov-derived bg/color/border */
-      style={{ background: `${color}22`, color, border: `1px solid ${color}44` }}
+      /* eslint-disable-next-line local/no-inline-style -- dynamic: pov-derived bg/color/border; color-mix mirrors the old hex-alpha suffixes (0x22≈13%, 0x44≈27%) — hex suffixes are invalid CSS on a var() colour (t/3352 Quality) */
+      style={{ background: `color-mix(in srgb, ${color} 13%, transparent)`, color, border: `1px solid color-mix(in srgb, ${color} 27%, transparent)` }}
     >
       {label}
     </span>
@@ -475,8 +475,8 @@ function CrossCuttingProposalsSection({ proposals }: { proposals: CrossCuttingPr
                   <div
                     key={pov}
                     className="tgap-interp-card"
-                    /* eslint-disable-next-line local/no-inline-style -- dynamic: pov-derived border/background */
-                    style={{ borderLeft: `3px solid ${color}`, background: `${color}08` }}
+                    /* eslint-disable-next-line local/no-inline-style -- dynamic: pov-derived border/background; color-mix mirrors the old hex-alpha suffix (0x08≈3%) — hex suffixes are invalid CSS on a var() colour (t/3352 Quality) */
+                    style={{ borderLeft: `3px solid ${color}`, background: `color-mix(in srgb, ${color} 3%, transparent)` }}
                   >
                     <div
                       className="tgap-interp-label"
