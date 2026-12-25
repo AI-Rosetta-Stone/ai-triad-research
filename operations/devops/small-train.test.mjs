@@ -27,6 +27,22 @@ test('t/3319: references that are not the start of a top-level bullet do not cou
   assert.deepEqual(ticketsOf({ title: 'x', headRefName: 'b', body: '```\n- t/9 in an unclosed block' }), []);
 });
 
+test('t/3319: Markdown edges: indented bullets, fence length and marker, non-reference suffixes, comments', () => {
+  const count = (...lines) => ticketsOf({ title: 'x', headRefName: 'b', body: lines.join('\n') });
+  for (const pad of [' ', '  ', '   ']) assert.deepEqual(count(`${pad}- **t/1:** a`), ['t/1'], `indent ${pad.length}`);
+  assert.deepEqual(count('    - t/1 is an indented code block'), []);
+  assert.deepEqual(count(' - t/1: a', ' - t/2: b', '   - t/3 nested', '1. step', '   - t/4 nested under a number'), ['t/1', 't/2']);
+  assert.deepEqual(count('- t/1: a', '', '  more about it', '', '  - t/2 still nested', '', 'A paragraph.', '', '  - t/3: a new list'), ['t/1', 't/3']);
+  for (const [open, inner] of [['````', '```'], ['~~~~', '~~~'], ['```', '~~~'], ['~~~', '```']]) {
+    assert.deepEqual(count('- t/1: real', open, inner, '- t/999: example', open, '- t/2: after'), ['t/1', 't/2'], `${open} holding ${inner}`);
+  }
+  assert.deepEqual(count('```', '````', '- t/1: a longer run closes it'), ['t/1']);
+  assert.deepEqual(count('- ```', '  - t/999', '  ```', '- t/1: after'), ['t/1']);
+  assert.deepEqual(count('- t/3314suffix', '- t/3315-x', '- t/3316.5', '- t/3317_b'), []);
+  assert.deepEqual(count('- t/1.', '- t/2#3 said so', '- t/3, then more', '- [t/4](url)'), ['t/1', 't/2', 't/3', 't/4']);
+  assert.deepEqual(count('Use `<!--` to hide text.', '- t/1: a', '```', '<!--', '```', '- t/2: b', '<!-- x --> <!--', '- t/3', '-->', '- t/4: d'), ['t/1', 't/2', 't/4']);
+});
+
 test('t/3319: a ticket table wins over bullets', () => {
   assert.deepEqual(ticketsOf({ title: 't/3', headRefName: 'b', body: `${table('t/1')}\n\n- **t/2:** a follow-up` }), ['t/1']);
 });

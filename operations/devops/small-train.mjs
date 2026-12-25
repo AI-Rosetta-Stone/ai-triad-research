@@ -11,15 +11,49 @@ import { isGeneratedPath, ticketTableFacts, trainArea } from './landing-vehicle.
 export const SMALL_LINES = 400;                  // under this many changed lines is small; exactly 400 is not
 export const SMALL_WAIT_MS = 2 * 3600_000;       // from the PR being opened; never refused for longer
 
-/** PURE. A PR's tickets: its body's ticket table, else the t/<N> refs in its title and head branch. */
 // t/3319 (TL ruling t/3319#2): a top-level bullet counts only when it STARTS with a ticket ref (`- **t/3314:**`), including a run joined
 // there (`- **t/3196 + t/3303:**`). A ref later in the bullet, in prose, in a nested bullet, a code block or a comment does not count.
-const LEADING_BULLET_RE = /^[-*+] +(?:\*\*|__|\[)?(t\/\d+(?!\d)(?:(?: *[+,&] *| +and +)t\/\d+(?!\d))*)/;
-const bulletTickets = (body) => String(body ?? '')
-  .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
-  .replace(/^ *(```|~~~)[\s\S]*?(?:^ *\1.*$|(?![\s\S]))/gm, '')
-  .split(/\r?\n/)
-  .flatMap((line) => LEADING_BULLET_RE.exec(line)?.[1].match(/t\/\d+/g) ?? []);
+// Markdown scope: "top-level" is indented at most 3 spaces and not inside an earlier item (at or past its text column); a code fence closes
+// only on the same character, at least as long as it opened, with nothing after it.
+const REF = 't\\/\\d+(?![0-9A-Za-z]|[-_.][0-9A-Za-z])'; // `t/3314suffix` and `t/3314-x` are not ticket refs; `t/3314#2` (a comment) is
+const LEADING_REFS_RE = new RegExp(`^(?:\\*\\*|__|\\[)?(${REF}(?:(?: *[+,&] *| +and +)${REF})*)`);
+const LIST_ITEM_RE = /^( *)([-*+]|\d{1,9}[.)])(?: +|$)/;
+const FENCE_RE = /^( *)(?:(?:[-*+]|\d{1,9}[.)]) +)?(`{3,}(?=[^`]*$)|~{3,})/;
+
+function bulletTickets(body) {
+  const refs = [];
+  let column = null; // the text column of the current top-level list item; a bullet indented to it or past it is nested
+  let fence = null;
+  let comment = false;
+  let blank = false;
+  for (let line of String(body ?? '').split(/\r?\n/)) {
+    if (fence) {
+      const close = /^ *(`{3,}|~{3,}) *$/.exec(line)?.[1];
+      if (close && close[0] === fence[0] && close.length >= fence.length) fence = null;
+      continue;
+    }
+    if (comment) {
+      const end = line.indexOf('-->');
+      if (end < 0) continue;
+      comment = false;
+      line = line.slice(end + 3);
+    }
+    const open = FENCE_RE.exec(line);
+    if (open && open[1].length <= (column ?? 0) + 3) { fence = open[2]; continue; }
+    // Comments are removed after fences, and a `<!--` quoted in an inline code span opens none.
+    line = line.replace(/(`+)[^`]*\1|<!--.*?-->/g, (m) => (m.startsWith('<') ? '' : m));
+    const opening = line.replace(/(`+)[^`]*\1/g, (m) => ' '.repeat(m.length)).indexOf('<!--');
+    if (opening >= 0) { comment = true; line = line.slice(0, opening); }
+    if (!line.trim()) { blank = true; continue; }
+    const item = LIST_ITEM_RE.exec(line);
+    if (item && item[1].length <= 3 && (column === null || item[1].length < column)) {
+      column = item[0].length;
+      if (!/\d/.test(item[2])) refs.push(...(LEADING_REFS_RE.exec(line.slice(column))?.[1].match(/t\/\d+/g) ?? []));
+    } else if (!item && (/^#/.test(line) || (blank && !/^ /.test(line)))) column = null; // a heading or a new paragraph ends the list
+    blank = false;
+  }
+  return refs;
+}
 
 /** PURE. The tickets a PR carries: its ticket table; without one, those its title, branch name and leading bullets name. */
 export function ticketsOf(pr) {

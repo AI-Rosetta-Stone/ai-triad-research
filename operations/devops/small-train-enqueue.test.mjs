@@ -97,6 +97,9 @@ const bulletTrain = (body) => ({ headRefName: 'train/debate-20261224x', title: '
 for (const [name, body] of [
   ['one bullet, as #8692', 'Tier: T1\n\n- **t/3314:** point ids'],
   ['one ticket bulleted, others only mentioned', '- **t/3314:** point ids, after t/3285\n- Evidence: t/3038\n\nRelated: t/567.'],
+  ['an indented bullet', ' - **t/3314:** fix'],
+  ['a longer backtick fence holding an example', '- **t/3314:** a\n\n````md\n```\n- t/999: example\n```\n````'],
+  ['a longer tilde fence holding an example', '- **t/3314:** a\n\n~~~~\n~~~\n- t/999: example\n~~~\n~~~~'],
   ['a one-ticket table beside a bullet for another', `${table('t/3314')}\n\n- **t/3315:** follow-up`],
 ]) {
   test(`t/3319: a small train is held: ${name}`, async () => {
