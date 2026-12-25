@@ -6,14 +6,15 @@
 // The app runs no git and writes nothing in a pack. Design t/3192#3, Security's conditions t/3192#4. No Electron import.
 
 import fs from 'fs';
+import type { z } from 'zod';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import type { ChildProcess } from 'child_process';
 import { readPackFileSync } from '../../../../lib/topic/packFiles.js';
-import { SETUP_FILES, SetupFlowSchema } from '../../../../lib/topic/setupSchema.js';
+import { SETUP_FILES, SetupFlowSchema, SetupScopeSchema, SetupSubtopicsSchema } from '../../../../lib/topic/setupSchema.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type {
-  TopicCommandName, TopicCommandRequest, TopicErrorCode, TopicFlowRead, TopicPlanOutcome, TopicProgressEvent, TopicStepResult,
+  TopicCommandName, TopicCommandRequest, TopicErrorCode, TopicFlowRead, TopicScopeRead, TopicSubtopicsRead, TopicPlanOutcome, TopicProgressEvent, TopicStepResult,
 } from '../../shared/topicSetupContract.js';
 import { internalFailure, type TopicSetupRunner } from './runner.js';
 import { checkRequest, type CommandSpec } from './commandTable.js';
@@ -113,6 +114,25 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
   /** A pack made or opened here; it stands in for the app's own until a restart serves it. */
   let chosen: string | null = null;
   const pack = () => chosen ?? deps.openPack();
+
+  /** One of the topic's setup files, read through the safe path and checked. `what` names it in the problem shown to the person. */
+  function readSetup<S extends z.ZodType>(file: string, schema: S, what: string): { state: 'ok'; value: z.output<S> } | { state: 'absent' } | { state: 'invalid'; problem: string } {
+    const folder = pack();
+    if (!folder) return { state: 'absent' };
+    try {
+      const bytes = readPackFileSync(folder, file);
+      if (!bytes) return { state: 'absent' };
+      const read = schema.safeParse(JSON.parse(bytes.toString('utf8')));
+      if (read.success) return { state: 'ok', value: redactValue(read.data, []) as z.output<S> };
+      return { state: 'invalid', problem: `The topic's ${what} file is not in the expected form.` };
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'topicSetup', level: 'warn', message: `the ${what} file could not be read`,
+        error: { name: (err as Error).name ?? 'Error', message: String(err) },
+      });
+      return { state: 'invalid', problem: `The topic's ${what} file could not be read.` };
+    }
+  }
 
   sweep(deps.runRoot);
 
@@ -233,21 +253,18 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
     },
 
     async readFlow(): Promise<TopicFlowRead> {
-      const folder = pack();
-      if (!folder) return { state: 'absent' };
-      try {
-        const bytes = readPackFileSync(folder, SETUP_FILES.flow);
-        if (!bytes) return { state: 'absent' };
-        const read = SetupFlowSchema.safeParse(JSON.parse(bytes.toString('utf8')));
-        if (read.success) return { state: 'ok', flow: redactValue(read.data, []) as typeof read.data };
-        return { state: 'invalid', problem: 'The topic\'s progress file is not in the expected form.' };
-      } catch (err) {
-        getGlobalRecorder()?.record({
-          type: 'system.error', component: 'topicSetup', level: 'warn', message: 'the progress file could not be read',
-          error: { name: (err as Error).name ?? 'Error', message: String(err) },
-        });
-        return { state: 'invalid', problem: 'The topic\'s progress file could not be read.' };
-      }
+      const read = readSetup(SETUP_FILES.flow, SetupFlowSchema, 'progress');
+      return read.state === 'ok' ? { state: 'ok', flow: read.value } : read;
+    },
+
+    async readScope(): Promise<TopicScopeRead> {
+      const read = readSetup(SETUP_FILES.scope, SetupScopeSchema, 'scope');
+      return read.state === 'ok' ? { state: 'ok', scope: read.value } : read;
+    },
+
+    async readSubtopics(): Promise<TopicSubtopicsRead> {
+      const read = readSetup(SETUP_FILES.subtopics, SetupSubtopicsSchema, 'sub-topics');
+      return read.state === 'ok' ? { state: 'ok', subtopics: read.value } : read;
     },
 
     dispose() { for (const child of children) killTree(child); },

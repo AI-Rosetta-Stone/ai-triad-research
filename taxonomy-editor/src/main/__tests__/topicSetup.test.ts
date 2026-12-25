@@ -21,7 +21,7 @@ import { chooseTopicSetupRunner, registerTopicSetupHandlers } from '../ipc/topic
 import type { TopicSetupRunner } from '../topicSetup/runner.js';
 
 const stand = {} as TopicSetupRunner;
-import { SetupFlowSchema } from '../../../../lib/topic/setupSchema.js';
+import { SetupFlowSchema, SetupScopeSchema, SetupSubtopicsSchema } from '../../../../lib/topic/setupSchema.js';
 
 const request = { runId: 'r1', command: 'New-TopicSeed' as const, params: {} };
 
@@ -73,6 +73,14 @@ describe('the stand-in produces each case', () => {
     expect(read.state).toBe('ok');
     if (read.state === 'ok') expect(SetupFlowSchema.safeParse(read.flow).success).toBe(true);
     expect((await createFakeRunner('failed:InvalidPack').readFlow()).state).toBe('invalid');
+  });
+
+  it('gives saved scope and sub-topics the shared schemas accept (t/3332)', async () => {
+    const fake = createFakeRunner('completed');
+    const scope = await fake.readScope();
+    const subtopics = await fake.readSubtopics();
+    expect(scope.state === 'ok' && SetupScopeSchema.safeParse(scope.scope).success).toBe(true);
+    expect(subtopics.state === 'ok' && SetupSubtopicsSchema.safeParse(subtopics.subtopics).success).toBe(true);
   });
 
   it('gives a plan without running, and status for Get-TopicStatus', async () => {

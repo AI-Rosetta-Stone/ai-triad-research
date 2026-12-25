@@ -246,4 +246,22 @@ describe('the real setup runner', { timeout: 60_000 }, () => {
     tfs.writeFileSync(path.join(pack, 'setup', 'flow.json'), '{"nonsense": true}');
     expect((await runner().readFlow()).state).toBe('invalid');
   });
+
+  it('reads the saved scope and sub-topics from the open pack, or says why not (t/3332)', async () => {
+    const setup = path.join(pack, 'setup');
+    tfs.rmSync(setup, { recursive: true, force: true });
+    expect(await runner().readScope()).toEqual({ state: 'absent' });
+    expect(await runner().readSubtopics()).toEqual({ state: 'absent' });
+    const scope = { schemaVersion: 1, in: ['a'], out: [], tensions: [] };
+    const subtopics = { schemaVersion: 1, subtopics: [{ id: 'grid', label: 'Grid', description: 'The network.', tensions: ['cost'] }] };
+    tfs.mkdirSync(setup, { recursive: true });
+    tfs.writeFileSync(path.join(setup, 'scope.json'), JSON.stringify(scope));
+    tfs.writeFileSync(path.join(setup, 'subtopics.json'), JSON.stringify(subtopics));
+    expect(await runner().readScope()).toEqual({ state: 'ok', scope });
+    expect(await runner().readSubtopics()).toEqual({ state: 'ok', subtopics });
+    tfs.writeFileSync(path.join(setup, 'scope.json'), '{');
+    tfs.writeFileSync(path.join(setup, 'subtopics.json'), '{}');
+    expect((await runner().readScope()).state).toBe('invalid');
+    expect((await runner().readSubtopics()).state).toBe('invalid');
+  });
 });
