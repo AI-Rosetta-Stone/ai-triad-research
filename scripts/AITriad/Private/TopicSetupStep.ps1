@@ -101,6 +101,24 @@ function Complete-TopicSeedDecision {
     finally { RosettaStone\Unlock-RSTopicStage -Path $Path -Stage 4 }
 }
 
+function ConvertFrom-TopicCliOutput {
+    # t/3392: cli.ts prints progress lines on the same stream as its result. The result is the last JSON object that starts
+    # at the beginning of a line: one line, or pretty-printed up to the next '}' at the beginning of a line.
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([AllowEmptyString()][string]$Text)
+    Set-StrictMode -Version Latest
+    $Lines = @($Text -split '\r?\n')
+    for ($Start = $Lines.Count - 1; $Start -ge 0; $Start--) {
+        if (-not $Lines[$Start].StartsWith('{')) { continue }
+        $End = $Start
+        if ($Lines[$Start].TrimEnd() -eq '{') { while ($End -lt $Lines.Count - 1 -and $Lines[$End].TrimEnd() -ne '}') { $End++ } }
+        try { return ($Lines[$Start..$End] -join "`n") | ConvertFrom-Json -Depth 30 -ErrorAction Stop }
+        catch { Write-Verbose "TopicSetupStep: line $Start of the debate output is not the result: $($_.Exception.Message)" }
+    }
+    return $null
+}
+
 function Invoke-TopicDebateCli {
     # t/3179: one run of lib/debate/cli.ts on a topic pack. -PlanOnly lists the calls and makes none.
     [CmdletBinding()]
@@ -134,8 +152,8 @@ function Invoke-TopicDebateCli {
         $Debate = Join-Path $Config['outputDir'] "$($Config['slug'])-debate.json"
         $Reply = $null
         if (-not $PlanOnly -and -not [string]::IsNullOrWhiteSpace($Out.Result)) {
-            try { $Reply = $Out.Result.Trim() | ConvertFrom-Json -Depth 30 }
-            catch { Write-Warning "TopicSetupStep: the debate result was not readable JSON: $($_.Exception.Message)" }
+            $Reply = ConvertFrom-TopicCliOutput -Text $Out.Result
+            if ($null -eq $Reply) { Write-Warning 'TopicSetupStep: the debate printed no readable result, so its real usage is unknown.' }
         }
         if ($Process.ExitCode -eq 0 -and $PlanOnly) { return @(($Out.Result.Trim() | ConvertFrom-Json).calls) }
         if ($Process.ExitCode -eq 0 -and (Test-Path -LiteralPath $Debate -PathType Leaf)) {
