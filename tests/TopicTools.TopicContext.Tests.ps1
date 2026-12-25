@@ -329,10 +329,15 @@ Describe 'Topic tools use the active topic''s camps: <World>' -Tag 'unit' -ForEa
         }
         It 'Invoke-BDIWeightAssignment weighs the nodes of every camp by default, and only the camp asked for with -POV' {
             script:Enter-World -World $World
-            Invoke-BDIWeightAssignment -AsOf '2026-01-02' -POV $script:K[1] -Confirm:$false 6>$null 3>$null
+            $before = script:Get-TaxText
+            Invoke-BDIWeightAssignment -AsOf '2026-01-02' -WhatIf 6>$null 3>$null
+            foreach ($f in $before.Keys) { (script:Get-TaxText)[$f] | Should -BeExactly $before[$f] }
+            $said = @(Invoke-BDIWeightAssignment -AsOf '2026-01-02' -POV $script:K[1] -Confirm:$false 6>&1 3>$null | ForEach-Object { "$_" })
+            $said | Should -Contain "  Saved $($script:F[1])"
             @($script:F | ForEach-Object { [bool](script:Read-Nodes $_)[0].PSObject.Properties['confidence'] }) | Should -Be @($false, $true, $false)
             Invoke-BDIWeightAssignment -AsOf '2026-01-02' -Confirm:$false 6>$null 3>$null
             @($script:F | ForEach-Object { [bool](script:Read-Nodes $_)[0].PSObject.Properties['confidence'] }) | Should -Be @($true, $true, $true)
+            (script:Get-TaxText)['situations.json'] | Should -BeExactly $before['situations.json'] -Because 'situations are not weighed'
         }
         It 'Invoke-PolicyRefinement names the camps to the model and rewrites the action in every camp file' {
             script:Enter-World -World $World
@@ -355,14 +360,16 @@ Describe 'Topic tools use the active topic''s camps: <World>' -Tag 'unit' -ForEa
             script:Enter-World -World $World -Edit { param($n) $n.graph_attributes.intellectual_lineage = @('Old Idea') }
             script:Write-LineageCache 'https://example.org/a'
             script:Use-Model '[]'
-            Repair-PovLineage -SkipUrlValidation -Confirm:$false 6>$null 3>$null
+            $said = @(Repair-PovLineage -SkipUrlValidation -Confirm:$false 6>&1 3>$null | ForEach-Object { "$_" })
+            $said | Should -Contain "  Saved $($script:F[1])"
             @((script:Read-Nodes $script:F[1])[0].graph_attributes.intellectual_lineage)[0].description | Should -Be 'A view.'
         }
         It 'Repair-PovLineage -FixUrls corrects the link in a second-camp node' {
             script:Enter-World -World $World -Edit { param($n) $n.graph_attributes.intellectual_lineage = @([ordered]@{ name = 'Old Idea'; description = 'A view.'; url = 'https://example.org/dead'; category = 'movement' }) }
             script:Write-LineageCache 'https://example.org/dead'
             Mock Test-LineageUrl -ModuleName AITriad { $args -match 'wikipedia' -or $Url -match 'wikipedia' }
-            Repair-PovLineage -FixUrls -Confirm:$false 6>$null 3>$null
+            $said = @(Repair-PovLineage -FixUrls -Confirm:$false 6>&1 3>$null | ForEach-Object { "$_" })
+            $said | Should -Contain "  Saved $($script:F[1])"
             @((script:Read-Nodes $script:F[1])[0].graph_attributes.intellectual_lineage)[0].url | Should -Be 'https://en.wikipedia.org/wiki/Old_Idea'
         }
         It 'Invoke-SchemaMigration counts the nodes and policy actions of every camp' {
@@ -396,6 +403,20 @@ Describe 'Topic tools use the active topic''s camps: <World>' -Tag 'unit' -ForEa
             @((script:Read-Nodes $script:F[1])[0].situation_refs) | Should -Be @('sit-001')
             @((script:Read-Nodes 'situations.json')[0].linked_nodes) | Should -Be @($script:N[1])
         }
+    }
+}
+
+Describe 'A topic with two camps (t/3358)' -Tag 'unit' {
+    It 'Invoke-PolicyRefinement names both camps to the model' {
+        script:Enter-World -World 'pack-a'
+        $file = Join-Path $script:Root 'topic.json'
+        $topic = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
+        $topic['camps'] = @($topic['camps'][0, 1])
+        script:Write-FixtureJson $file $topic
+        script:Reset-ModuleState
+        script:Use-Model '{"refined_action":"A neutral act"}'
+        Invoke-PolicyRefinement -Model 'gemini-3.1-pro-preview' -Confirm:$false 6>$null 3>$null
+        $script:Asked[0] | Should -Match 'biased toward any camp:\r?\nbuilder or steward\)\.'
     }
 }
 
@@ -456,7 +477,7 @@ Describe 'A topic and its folder that do not agree: nothing is written (t/3271)'
         script:Write-FixtureJson $file $topic
         script:Reset-ModuleState
         $before = script:Get-TaxText
-        $Run | Should -Throw '*is not the one topic.json names*'
+        $Run | Should -Throw "*is not the one topic.json names*Location: $(($Name -split ' ')[0])*"
         $after = script:Get-TaxText
         foreach ($f in $before.Keys) { $after[$f] | Should -BeExactly $before[$f] }
     }
