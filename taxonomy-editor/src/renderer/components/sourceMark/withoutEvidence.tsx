@@ -4,7 +4,7 @@
 // t/3196 (docs/ux/new-topic-flow.md 8.3): the node list's 'Without evidence' filter and count. It selects both levels (cited and no source)
 // and is for editors, so the hosted site never draws it (D-148).
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSourceMarks, type SourceMarks } from './useSourceMarks';
 import './SourceMark.css';
 
@@ -16,9 +16,10 @@ export function isWithoutEvidence(marks: SourceMarks, nodeId: string): boolean {
 export function useWithoutEvidenceFilter<N extends { id: string }>(nodes: N[], resetKey: string): { shown: N[]; bar: React.ReactNode } {
   const marks = useSourceMarks();
   const [onFor, setOnFor] = useState<string | null>(null);
+  // Memoised: NodeTree reports back on every new list, so a list rebuilt on each render would re-render the page without end.
+  const without = useMemo(() => nodes.filter(n => isWithoutEvidence(marks, n.id)), [nodes, marks]);
   if (marks.kind !== 'marks' || import.meta.env.VITE_TARGET === 'web') return { shown: nodes, bar: null };
   const on = onFor === resetKey;
-  const without = nodes.filter(n => isWithoutEvidence(marks, n.id));
   return {
     shown: on ? without : nodes,
     bar: (

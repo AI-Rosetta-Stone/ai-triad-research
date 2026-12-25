@@ -41,7 +41,7 @@ function MarkedNotice({ nodeId, marks }: { nodeId: string; marks: Extract<Source
     return (
       <div className="source-notice">
         <div className="source-notice-title"><NoSourceGlyph /> <strong>{NO_SOURCE_LABEL}</strong></div>
-        <p>{NO_SOURCE_SENTENCE} <SourceMarkExplanationLink /></p>
+        <div className="source-text">{NO_SOURCE_SENTENCE} <SourceMarkExplanationLink /></div>
       </div>
     );
   }
@@ -51,7 +51,7 @@ function MarkedNotice({ nodeId, marks }: { nodeId: string; marks: Extract<Source
     <div className="source-unchecked">
       <div className="source-notice-title"><CitedGlyph /> <strong>{CITED_LABEL}</strong></div>
       <p>{citedSentence(documents)}</p>
-      <p>{CITED_ORIGIN_SENTENCE} <SourceMarkExplanationLink /></p>
+      <div className="source-text">{CITED_ORIGIN_SENTENCE} <SourceMarkExplanationLink /></div>
     </div>
   );
 }
@@ -59,7 +59,7 @@ function MarkedNotice({ nodeId, marks }: { nodeId: string; marks: Extract<Source
 export function SourceNotice({ nodeId }: { nodeId: string }) {
   const marks = useSourceMarks();
   if (marks.kind === 'unchecked') {
-    return <div className="source-unchecked"><strong>{UNCHECKED_TITLE}</strong><p>{UNCHECKED_SENTENCE} <SourceMarkExplanationLink /></p></div>;
+    return <div className="source-unchecked"><strong>{UNCHECKED_TITLE}</strong><div className="source-text">{UNCHECKED_SENTENCE} <SourceMarkExplanationLink /></div></div>;
   }
   return marks.kind === 'marks' ? <MarkedNotice nodeId={nodeId} marks={marks} /> : null;
 }
@@ -68,5 +68,5 @@ export function SourceNotice({ nodeId }: { nodeId: string }) {
 export function SourceMarkHelpLink() {
   const marks = useSourceMarks();
   if (marks.kind === 'none') return null;
-  return <p><SourceMarkExplanationLink label={'What the \u201cNo source\u201d mark means'} /></p>;
+  return <div className="source-help"><SourceMarkExplanationLink label={'What the \u201cNo source\u201d mark means'} /></div>;
 }

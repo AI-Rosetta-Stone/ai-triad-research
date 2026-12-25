@@ -24,7 +24,7 @@
   color: var(--text-primary);
   font-size: var(--text-sm);
 }
-.source-notice p { margin: 4px 0 0; }
+.source-notice p, .source-notice .source-text { margin: 4px 0 0; }
 .source-unchecked {
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
@@ -34,7 +34,8 @@
   color: var(--text-primary);
   font-size: var(--text-sm);
 }
-.source-unchecked p { margin: 4px 0 0; color: var(--text-secondary); }
+.source-unchecked p, .source-unchecked .source-text { margin: 4px 0 0; color: var(--text-secondary); }
+.source-help { margin: 8px 0; }
 .source-page {
   max-width: 720px;
   margin: 0 auto;
