@@ -23,11 +23,13 @@ import { TopicContainedBackend } from '../storage/topicContainedBackend.js';
 import { resolveDataPath } from '../config.js';
 import type { TopicBlobKind } from '../storage/topicBlobKinds.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 't2172-2b-'));
 const inner = new FilesystemBackend({ root });
 const defaultBackend = { name: 'default' } as unknown as StorageBackend;
 const configure = () => configureUserStoreScopes({
+  requestContext: async () => nonAiTopicContext(),
   defaultTopicId: 'ai-policy',
   topicIds: () => ['ai-policy', 'energy-policy', 'water-policy'],
   blobs: { get: (topicId: string, kind: TopicBlobKind) => new TopicContainedBackend(inner, kind, topicId) },
