@@ -819,6 +819,7 @@ Describe 'Commands that know a camp by its id prefix, and commands for the AI to
         $asked.Substring($asked.IndexOf('  "pov_positions"'), $want.Length) | Should -BeExactly $want
         $asked | Should -Match "factual conflict in the $subject debate\."
         @($script:Schema.properties.pov_positions.properties.Keys) | Should -Be $k
+        @($script:Schema.properties.pov_positions.properties.Values.type) | Should -Be @('string', 'string', 'string')
     }
     It 'Get-AITDebate -Debater takes a camp of the topic, in any case, and names the camps when it gets another' {
         script:Enter-World -World $World
@@ -833,24 +834,29 @@ Describe 'Commands that know a camp by its id prefix, and commands for the AI to
     }
     It 'CUI-DEB-002 saves only a debate it made itself, and deletes it' {
         script:Enter-World -World $World
-        $script:Sent = [System.Collections.Generic.List[string]]::new()
+        $script:Sent = [System.Collections.Generic.List[string]]::new(); $script:NoDelete = $false
         Mock Invoke-RemoteCheck -ModuleName AITriad {
             $body = if ($Path -eq '/api/topic') { [pscustomobject]@{ id = 'ai-policy' } } elseif ($Path -eq '/api/debates') { @([pscustomobject]@{ id = 'somebodys-debate' }) } else { [pscustomobject]@{ id = ($Path -split '/')[-1]; transcript = @() } }
             [pscustomobject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $body; Error = $null }
         }
         Mock Invoke-WebRequest -ModuleName AITriad {
             $id = if ($Method -eq 'PUT') { ($Body | ConvertFrom-Json).id } else { ($Uri.AbsolutePath -split '/')[-1] }
-            $script:Sent.Add("$Method $id"); [pscustomobject]@{ StatusCode = 200; Content = '{"text":"words"}' }
+            $script:Sent.Add("$Method $id"); if ($Method -eq 'PUT') { $ContentType | Should -Be 'application/json' }; if ($Method -eq 'DELETE' -and $script:NoDelete) { throw 'HTTP 500' }; [pscustomobject]@{ StatusCode = 200; Content = '{"text":"words"}' }
         }
         $r = InModuleScope AITriad { Test-CuiDeb002 -BaseUrl 'http://site' }
         $r.Pass, $r.Checks | Should -Be @($true, 4)
         $made = ($script:Sent[0] -split ' ')[1]
         $made | Should -Match '^cui-turn-test-\d{14}$'
         $script:Sent | Should -Be @("PUT $made", 'POST generate', "PUT $made", "DELETE $made")
+        $script:NoDelete = $true
+        $out = @(InModuleScope AITriad { Test-CuiDeb002 -BaseUrl 'http://site' } 3>&1)
+        "$($out[0])" | Should -Match '^CUI-DEB-002: the test debate cui-turn-test-\d{14} could not be deleted \(HTTP 500\)\. Delete it by hand\.$'
+        $out[1].Pass | Should -BeTrue
         $script:Sent.Clear()
         Mock Invoke-WebRequest -ModuleName AITriad { $script:Sent.Add("$Method"); throw 'HTTP 401' }
         $r = InModuleScope AITriad { Test-CuiDeb002 -BaseUrl 'http://site' }
         $r.Pass, $r.Passed, $r.Checks | Should -Be @($false, 1, 4)
+        $r.Details[1].Detail | Should -BeExactly 'Create failed (may need auth), so there is no debate to load'
         $script:Sent | Should -Be @('PUT', 'POST')
     }
 
