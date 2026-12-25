@@ -90,10 +90,10 @@ BeforeAll {
     # One edge from the second camp to the third, and a model that gives this answer. $script:Asked = the prompts it got.
     function script:Use-EdgeModel([string]$Answer) {
         script:Write-FixtureJson (Join-Path $script:Tax 'edges.json') ([ordered]@{ _schema_version = '1.0.0'; last_modified = '2026-01-01'; edges = @([ordered]@{ source = $script:N[1]; target = $script:N[2]; type = 'SUPPORTS'; status = 'approved'; bidirectional = $false; rationale = 'r' }) })
-        script:Use-Model $Answer
+        script:Set-FakeAnswer $Answer
     }
     # A model that gives this answer to every call. $script:Asked = the prompts it got.
-    function script:Use-Model([string]$Answer) {
+    function script:Set-FakeAnswer([string]$Answer) {
         $script:Asked = [System.Collections.Generic.List[string]]::new()
         $script:Answer = $Answer
         Mock Get-AIModelKeyStatus -ModuleName AITriad { [pscustomobject]@{ HasKey = $true; Backend = 'b'; EnvHint = 'e' } }
@@ -241,7 +241,7 @@ Describe 'Topic tools use the active topic''s camps: <World>' -Tag 'unit' -ForEa
             script:Enter-World -World $World
             script:Write-Summary
             Mock Invoke-AIApi -ModuleName AITriad { [pscustomobject]@{ Text = '{"verdict":"genuine"}' } }
-            Test-ExtractionQuality -EntityLinkAudit -Model 'm' 6>$null 3>$null
+            Test-ExtractionQuality -EntityLinkAudit -Model 'gemini-3.5-flash-lite' 6>$null 3>$null
             $row = Get-Content -LiteralPath (Join-Path $script:Root 'calibration' 'core' 'extraction-metrics.jsonl') | ConvertFrom-Json
             $row.refs_found | Should -Be 3
             $row.n_genuine | Should -Be 3
@@ -304,7 +304,7 @@ Describe 'Topic tools use the active topic''s camps: <World>' -Tag 'unit' -ForEa
         It 'Invoke-EdgeWeightEvaluation names the nodes of every camp to the model, and weighs by their confidence' {
             script:Enter-World -World $World -Edit { param($n) $n.confidence = 0.5 }
             script:Use-EdgeModel '[{"index":0,"weight":0.8}]'
-            Invoke-EdgeWeightEvaluation -Model 'm' 6>$null
+            Invoke-EdgeWeightEvaluation -Model 'gemini-3.5-flash-lite' 6>$null
             $script:Asked[0] | Should -Match ([regex]::Escape("`"Label $($script:N[1])`" ($($script:N[1])) — About $($script:N[1]). → `"Label $($script:N[2])`" ($($script:N[2])) — About $($script:N[2])."))
             $e = (Get-Content -Raw -LiteralPath (Join-Path $script:Tax 'edges.json') | ConvertFrom-Json).edges[0]
             $e.weight | Should -Be 0.8
@@ -313,7 +313,7 @@ Describe 'Topic tools use the active topic''s camps: <World>' -Tag 'unit' -ForEa
         It 'Test-EdgeDirection names the nodes of every camp to the model, and marks the edge' {
             script:Enter-World -World $World
             script:Use-EdgeModel '[{"index":0,"suspect":true,"reason":"r"}]'
-            Test-EdgeDirection -Model 'm' -Status approved 6>$null 3>$null
+            Test-EdgeDirection -Model 'gemini-3.5-flash-lite' -Status approved 6>$null 3>$null
             $script:Asked[0] | Should -Match ([regex]::Escape("`"Label $($script:N[1])`" ($($script:N[1])) → `"Label $($script:N[2])`" ($($script:N[2]))"))
             (Get-Content -Raw -LiteralPath (Join-Path $script:Tax 'edges.json') | ConvertFrom-Json).edges[0].direction_flag | Should -Be 'suspect'
         }
@@ -322,7 +322,7 @@ Describe 'Topic tools use the active topic''s camps: <World>' -Tag 'unit' -ForEa
     Context 'Writers' {
         It 'Find-PossibleFallacy saves what the model finds in a node of the second camp' {
             script:Enter-World -World $World
-            script:Use-Model "{`"$($script:N[1])`":{`"possible_fallacies`":[{`"fallacy`":`"straw_man`",`"confidence`":`"likely`",`"explanation`":`"e`"}]}}"
+            script:Set-FakeAnswer "{`"$($script:N[1])`":{`"possible_fallacies`":[{`"fallacy`":`"straw_man`",`"confidence`":`"likely`",`"explanation`":`"e`"}]}}"
             Find-PossibleFallacy -Id $script:N[1] -Model 'gemini-3.1-pro-preview' -Confirm:$false 6>$null 3>$null
             $script:Asked.Count | Should -Be 1
             (script:Read-Nodes $script:F[1])[0].graph_attributes.possible_fallacies[0].fallacy | Should -Be 'straw_man'
@@ -341,7 +341,7 @@ Describe 'Topic tools use the active topic''s camps: <World>' -Tag 'unit' -ForEa
         }
         It 'Invoke-PolicyRefinement names the camps to the model and rewrites the action in every camp file' {
             script:Enter-World -World $World
-            script:Use-Model '{"refined_action":"A neutral act"}'
+            script:Set-FakeAnswer '{"refined_action":"A neutral act"}'
             Invoke-PolicyRefinement -Model 'gemini-3.1-pro-preview' -Confirm:$false 6>$null 3>$null
             $script:Asked[0] | Should -Match ([regex]::Escape("(not biased toward any camp:") + '\r?\n' + [regex]::Escape("$($script:K[0]), $($script:K[1]), or $($script:K[2])).") )
             foreach ($i in 0..2) {
@@ -359,7 +359,7 @@ Describe 'Topic tools use the active topic''s camps: <World>' -Tag 'unit' -ForEa
         It 'Repair-PovLineage enriches the lineage of a second-camp node from the cache' {
             script:Enter-World -World $World -Edit { param($n) $n.graph_attributes.intellectual_lineage = @('Old Idea') }
             script:Write-LineageCache 'https://example.org/a'
-            script:Use-Model '[]'
+            script:Set-FakeAnswer '[]'
             $said = @(Repair-PovLineage -SkipUrlValidation -Confirm:$false 6>&1 3>$null | ForEach-Object { "$_" })
             $said | Should -Contain "  Saved $($script:F[1])"
             @((script:Read-Nodes $script:F[1])[0].graph_attributes.intellectual_lineage)[0].description | Should -Be 'A view.'
@@ -414,7 +414,7 @@ Describe 'A topic with two camps (t/3358)' -Tag 'unit' {
         $topic['camps'] = @($topic['camps'][0, 1])
         script:Write-FixtureJson $file $topic
         script:Reset-ModuleState
-        script:Use-Model '{"refined_action":"A neutral act"}'
+        script:Set-FakeAnswer '{"refined_action":"A neutral act"}'
         Invoke-PolicyRefinement -Model 'gemini-3.1-pro-preview' -Confirm:$false 6>$null 3>$null
         $script:Asked[0] | Should -Match 'biased toward any camp:\r?\nbuilder or steward\)\.'
     }
@@ -432,11 +432,11 @@ Describe 'An invalid topic.json: writers refuse, and write nothing' -Tag 'unit' 
         @{ Name = 'Repair-PovDescriptions'; Run = { Repair-PovDescriptions -Confirm:$false 6>$null 3>$null } }
         @{ Name = 'Repair-PovLineage'; Run = { Repair-PovLineage -SkipUrlValidation -Confirm:$false 6>$null 3>$null } }
         @{ Name = 'Invoke-SchemaMigration'; Run = { Invoke-SchemaMigration -Confirm:$false 6>$null 3>$null } }
-        @{ Name = 'Invoke-EdgeWeightEvaluation'; Run = { Invoke-EdgeWeightEvaluation -Model 'm' 6>$null 3>$null } }
-        @{ Name = 'Test-EdgeDirection'; Run = { Test-EdgeDirection -Model 'm' -Status approved 6>$null 3>$null } }
+        @{ Name = 'Invoke-EdgeWeightEvaluation'; Run = { Invoke-EdgeWeightEvaluation -Model 'gemini-3.5-flash-lite' 6>$null 3>$null } }
+        @{ Name = 'Test-EdgeDirection'; Run = { Test-EdgeDirection -Model 'gemini-3.5-flash-lite' -Status approved 6>$null 3>$null } }
         @{ Name = 'Set-OrgAssessedAt'; Run = { InModuleScope AITriad { $o = '{"pov_alignment":{"builder":{"score":1}}}'; Set-OrgAssessedAt -Existing ($o | ConvertFrom-Json) -Incoming ($o | ConvertFrom-Json) } } }
     ) {
-        script:Use-Model '{}'
+        script:Set-FakeAnswer '{}'
         script:Enter-World -World 'pack-a' -Edit { param($n) $n.situation_refs = @(); $n.children = @('gone-1') }
         [System.IO.File]::WriteAllText((Join-Path $script:Root 'topic.json'), '{ "packFormat": 1 }', $script:Utf8)
         script:Reset-ModuleState
@@ -469,7 +469,7 @@ Describe 'A topic and its folder that do not agree: nothing is written (t/3271)'
         @{ Name = 'Repair-PovLineage'; Run = { Repair-PovLineage -SkipUrlValidation -Confirm:$false 6>$null 3>$null } }
         @{ Name = 'Invoke-SchemaMigration'; Run = { Invoke-SchemaMigration -Confirm:$false 6>$null 3>$null } }
     ) {
-        script:Use-Model '{}'
+        script:Set-FakeAnswer '{}'
         script:Enter-World -World 'pack-a' -Edit { param($n, $s) $n.situation_refs = @(); $n.children = @('gone-1'); $s.linked_nodes = @($n.id) }
         $file = Join-Path $script:Root 'topic.json'
         $topic = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
@@ -501,8 +501,8 @@ Describe 'A missing taxonomy file is named, not skipped in silence (t/3275): <Wo
         @{ Name = 'Get-Policy -IncludeUsage'; Effect = "its nodes are left out of the policies' usage"; Run = { Get-Policy -Id 'pol-001' -IncludeUsage } }
         @{ Name = 'Find-GraphPath'; Effect = 'its nodes cannot be found or walked through'; Run = { Find-GraphPath -From $script:N[1] -To $script:N[0] } }
         @{ Name = 'Show-FallacyInfo'; Effect = 'its flagged nodes are not listed'; Run = { Show-FallacyInfo -Name 'straw_man' -Summary -NoBrowser } }
-        @{ Name = 'Invoke-EdgeWeightEvaluation'; Effect = 'edges to its nodes are weighed without their labels and descriptions'; Run = { script:Use-EdgeModel '[]'; Invoke-EdgeWeightEvaluation -Model 'm' } }
-        @{ Name = 'Test-EdgeDirection'; Effect = 'edges to its nodes are checked without their labels'; Run = { script:Use-EdgeModel '[]'; Test-EdgeDirection -Model 'm' -Status approved } }
+        @{ Name = 'Invoke-EdgeWeightEvaluation'; Effect = 'edges to its nodes are weighed without their labels and descriptions'; Run = { script:Use-EdgeModel '[]'; Invoke-EdgeWeightEvaluation -Model 'gemini-3.5-flash-lite' } }
+        @{ Name = 'Test-EdgeDirection'; Effect = 'edges to its nodes are checked without their labels'; Run = { script:Use-EdgeModel '[]'; Test-EdgeDirection -Model 'gemini-3.5-flash-lite' -Status approved } }
         @{ Name = 'Invoke-PolicyRefinement'; Effect = 'the framings in its nodes are left out'; Run = { Invoke-PolicyRefinement -Model 'gemini-3.1-pro-preview' -DryRun } }
         @{ Name = 'Repair-PovDescriptions'; Effect = 'its descriptions are not checked'; Run = { Repair-PovDescriptions -WhatIf } }
         @{ Name = 'Repair-PovLineage'; Effect = 'the lineage of its nodes is not repaired'; Run = { Repair-PovLineage -SkipUrlValidation -WhatIf } }
