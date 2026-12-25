@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/2968: a model the vendor lists whose id carries no tier word (gemini-4-hydrogen) is not gone. Absence is judged on the
-// vendor's raw ids; a registered one is kept unchanged with a WARN; an unregistered one is named, never added.
+// vendor's raw ids; a registered one is kept (with a WARN when the vendor lists it for another use); an unregistered one is offered and
+// added only on an accept (t/3374).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -30,6 +31,7 @@ const baseConfig = () => ({
 });
 
 let catalog: string[] = [];
+let methods = ['generateContent'];
 const deps = { loadApiKey: (b: string) => (b === 'gemini' ? 'test-key' : null), repoRoot: '/fake', codeReferencedIds: ['gemini-4-hydrogen'] };
 const savedIds = () => (JSON.parse(fileContent).models as { id: string }[]).map((m) => m.id).sort();
 
@@ -39,8 +41,9 @@ beforeEach(() => {
   catalog = ['gemini-3.1-pro', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'];
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (!String(url).includes('generativelanguage.googleapis.com')) throw new Error(`no network in test: ${url}`);
-    return new Response(JSON.stringify({ models: catalog.map((id) => ({ name: `models/${id}`, displayName: id, supportedGenerationMethods: ['generateContent'] })) }), { status: 200 });
+    return new Response(JSON.stringify({ models: catalog.map((id) => ({ name: `models/${id}`, displayName: `label of ${id}`, supportedGenerationMethods: methods })) }), { status: 200 });
   }));
+  methods = ['generateContent'];
   recorder = new FlightRecorder({ capacity: 256 });
   setGlobalRecorder(recorder);
 });
@@ -48,6 +51,7 @@ afterEach(() => { vi.unstubAllGlobals(); clearGlobalRecorder(); });
 
 describe('a listed model with no tier word (t/2968)', () => {
   it('is not drift: the refresh writes, keeps every such registered entry unchanged and proposes nothing', async () => {
+    catalog = catalog.filter((id) => id !== 'gemini-4-carbon');
     const dry = await refreshAIModels(deps, { dryRun: true });
     const r = dry.proposal!.addedIds.length + dry.proposal!.labelChanges.length === 0
       ? await refreshAIModels(deps)
@@ -61,17 +65,22 @@ describe('a listed model with no tier word (t/2968)', () => {
     expect(assessDrift(r).drift).toEqual([]);
   });
 
-  it('logs one WARN naming the registered ids it kept', async () => {
+  it('logs one WARN naming the registered ids it kept when the vendor lists them for another use', async () => {
+    methods = ['countTokens'];
     await refreshAIModels(deps);
-    const warns = recorder.buffer.drain().filter((e) => e.level === 'warn' && String(e.message).includes('no tier word'));
+    const warns = recorder.buffer.drain().filter((e) => e.level === 'warn' && String(e.message).includes('cannot place'));
     expect(warns).toHaveLength(1);
     expect(String(warns[0].message)).toContain('gemini-4-hydrogen, gemini-4-neon');
   });
 
-  it('names an unregistered one as listed, tier unknown, and does not add it', async () => {
+  it('offers an unregistered one as a new model, and adds it only on an accept (t/3374)', async () => {
     const r = await refreshAIModels(deps);
     expect(r.unplacedModels).toEqual(['gemini-4-carbon']);
-    expect(assessDrift(r).info).toContain('listed, tier unknown (not added to the registry): gemini-4-carbon');
+    expect(r.refusal?.reason).toBe('proposal-required');
+    expect(r.proposal?.addedIds).toEqual(['gemini-4-carbon']);
+    expect(r.proposal?.changes).toEqual([]);
+    expect(assessDrift(r).info).toContain('listed, tier unknown (never a default or tier by itself): gemini-4-carbon');
+    expect(assessDrift(r).drift).toContain('listed model(s) not in ai-models.json: gemini-4-carbon');
     expect(savedIds()).not.toContain('gemini-4-carbon');
   });
 

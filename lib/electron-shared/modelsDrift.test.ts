@@ -98,9 +98,16 @@ describe('models:drift exit-code contract (TL t/4159#10)', () => {
     fs.writeFileSync(path.join(repoRoot, 'ai-models.json'), JSON.stringify(r, null, 2) + '\n');
   };
 
+  it('a new text model that is not in ai-models.json: drift, exit 1, the id named, nothing written (t/3374)', async () => {
+    geminiIds = [...geminiIds, 'gemini-helium'];
+    expect(await run({ GEMINI_API_KEY: GEMINI_KEY, GROQ_API_KEY: GROQ_KEY })).toBe(1);
+    expect(out.join('\n')).toContain('listed model(s) not in ai-models.json: gemini-helium');
+    expect(fs.readFileSync(path.join(repoRoot, 'ai-models.json'), 'utf-8')).toBe(original);
+  });
+
   it('an unreferenced model superseded in its family (still listed): exit 0, reported as info', async () => {
     // gemini-3.4-flash is a fixture id nothing in code names; real ids the code names (gemini-3.5-flash, 3.6-flash) would be referenced, not curated away.
-    withExtra([gm('gemini-3.4-flash')]);
+    withExtra([gm('gemini-3.4-flash'), gm('gemini-3.8-flash')]);
     geminiIds = [...geminiIds, 'gemini-3.4-flash', 'gemini-3.8-flash'];
     expect(await run({ GEMINI_API_KEY: GEMINI_KEY, GROQ_API_KEY: GROQ_KEY })).toBe(0);
     expect(out.join('\n')).toMatch(/info: a refresh would also curate away .*gemini-3\.4-flash/);
