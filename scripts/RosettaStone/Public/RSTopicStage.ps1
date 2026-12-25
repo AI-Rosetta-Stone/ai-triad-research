@@ -344,3 +344,55 @@ function Set-RSTopicCamp {
         Complete-RSStageApproval -Pack $Pack -Stage 3 -Flag $Flag.ToArray() -Files $Files -Message 'Approve the camps' -StageChange { param($Flow) $Flow.Remove('pending') }
     }
 }
+
+function Set-RSTopicStepRecord {
+    <#
+    .SYNOPSIS
+        Records what a setup step's model run left: the suggestion in the stage draft, names no voice may use, or why it did not finish.
+    .DESCRIPTION
+        The person's own draft keys are kept; only draft.suggested is written. -NamesToAvoid is merged into the topic's list (no case
+        duplicates, sorted, stored names kept, at most 100). -Outcome with -Message records a run that did not finish; neither clears it.
+    .PARAMETER Path
+        The topic pack.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][ValidateRange(1, 9)][int]$Stage,
+        [System.Collections.IDictionary]$Suggested,
+        [AllowNull()][AllowEmptyCollection()][string[]]$NamesToAvoid,
+        [ValidateSet('failed', 'cancelled', 'budget')][string]$Outcome,
+        [string]$Message = 'The run did not finish.'
+    )
+    Set-StrictMode -Version Latest
+    $Pack = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+    # A missing list means "never asked" and stays missing; an empty one means "none".
+    $HasNames = $PSBoundParameters.ContainsKey('NamesToAvoid') -and $null -ne $NamesToAvoid
+    $null = Update-RSSetupFlow -Path $Pack -Change {
+        param($Flow)
+        $Entry = Get-RSSetupStage -Flow $Flow -Stage $Stage
+        if ($Suggested) {
+            if (-not $Entry.Contains('draft')) { $Entry['draft'] = [ordered]@{ schemaVersion = 1 } }
+            $Entry['draft']['suggested'] = $Suggested
+            $Entry['draftUpdatedAt'] = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+            if ($Entry['state'] -ceq 'not_started') { $Entry['state'] = 'in_progress' }
+        }
+        if ($Outcome) { $Entry['lastRun'] = [ordered]@{ outcome = $Outcome; message = $Message; at = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ') } }
+        else { $Entry.Remove('lastRun') }
+        if ($HasNames) {
+            $Kept = [System.Collections.Generic.List[string]]::new()
+            foreach ($Name in @(if ($Flow.Contains('namesToAvoid')) { $Flow['namesToAvoid'] })) { $Kept.Add($Name) }
+            $Seen = [System.Collections.Generic.HashSet[string]]::new([string[]]$Kept.ToArray(), [System.StringComparer]::OrdinalIgnoreCase)
+            $Left = 0
+            foreach ($Name in $NamesToAvoid) {
+                $Clean = Format-RSSetupText -Text $Name -Length 200
+                if (-not $Clean -or -not $Seen.Add($Clean)) { continue }
+                if ($Kept.Count -ge 100) { $Left++; continue }
+                $Kept.Add($Clean)
+            }
+            # The count, never the names.
+            if ($Left) { Write-Warning "RosettaStone: the list of names to avoid is full; $Left name(s) were not added." }
+            $Kept.Sort([System.StringComparer]::OrdinalIgnoreCase)
+            $Flow['namesToAvoid'] = $Kept.ToArray()
+        }
+    }
+}

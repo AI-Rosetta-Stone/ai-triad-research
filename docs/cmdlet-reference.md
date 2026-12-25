@@ -32,6 +32,9 @@ Get-Help <CmdletName> -Full                     # full docs for any cmdlet
 | `Save-TopicDraft` | Save your working draft of a setup stage without overwriting someone else's (t/3174) |
 | `Set-TopicIssue` | Approve a new topic's issue, id, domain phrase, scope and budget; `-BudgetUsd` alone changes the budget (t/3177) |
 | `Set-TopicSubtopic` | Approve a new topic's list of sub-topics (t/3177) |
+| `Test-TopicIssue` | Have a model check a new topic's issue sentence and suggest its id and domain phrase (one paid call) |
+| `Find-TopicSubtopic` | Have a model suggest a new topic's sub-topics (one paid call) |
+| `Find-TopicCamp` | Have a model propose a new topic's camps and compare two sub-topics (two paid calls) |
 | `Set-TopicCamp` | Approve a new topic's camps and write its `topic.json` (t/3177) |
 | `Resolve-TopicFlag` | Clear a "drafted from an earlier version" flag once you have decided about the item (t/3177) |
 | `Test-OntologyCompliance` | Check nodes against ontology rules |

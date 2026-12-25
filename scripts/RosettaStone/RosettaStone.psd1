@@ -35,6 +35,7 @@
         'Set-RSProposalDecision'
         'Set-RSTopicCamp'
         'Set-RSTopicIssue'
+        'Set-RSTopicStepRecord'
         'Set-RSTopicSubtopic'
         'Test-RSTaxonomyDir'
         'Test-RSTopicCancel'
