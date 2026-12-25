@@ -1,0 +1,104 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: runs a fixture pack with its own camp keys
+
+// @vitest-environment node
+// t/3326, t/3327: the debate_tested backfill on another topic records its debates on its own camp files, marks an idea reworded since
+// its debate as stale, changes nothing on a second run, and leaves out debates of another topic or without recorded wording.
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { assertCliMayWrite, runBackfill } from './backfillDebateTested.js';
+import { computeDescriptionHash } from './debateTestedHash.js';
+import { ActionableError } from './errors.js';
+import { selectTopic } from './topicSelect.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
+import type { PovNode } from './taxonomyTypes.js';
+import type { TopicContext } from '../topic/context.js';
+
+const PACK = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'topic', '__fixtures__', 'two-pack', 'pack-a');
+const TESTED = 'bld-beliefs-002';
+const REWORDED = 'bld-desires-001';
+let root: string;
+let topic: TopicContext;
+
+const campFile = () => path.join(root, 'taxonomy', 'data', 'builder.json');
+const nodes = (): PovNode[] => (JSON.parse(fs.readFileSync(campFile(), 'utf-8')) as { nodes: PovNode[] }).nodes;
+const record = (id: string) => nodes().find(n => n.id === id)?.graph_attributes?.debate_tested;
+
+function save(id: string, over: Record<string, unknown> = {}): void {
+  const wording = Object.fromEntries(nodes().map(n => [n.id, computeDescriptionHash(n.description)]));
+  fs.writeFileSync(path.join(root, 'debates', `debate-${id}.json`), JSON.stringify({
+    id, topic_id: 'tidal-power', created_at: '2026-09-05T10:00:00Z', idea_wording_hashes: wording,
+    transcript: [{ speaker: 'builder', taxonomy_refs: [TESTED, REWORDED] }],
+    ...over,
+  }));
+}
+
+beforeEach(async () => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'backfill-topic-'));
+  fs.cpSync(PACK, root, { recursive: true });
+  fs.rmSync(path.join(root, 'debates'), { recursive: true, force: true });
+  fs.mkdirSync(path.join(root, 'debates'));
+  topic = (await selectTopic(root, root)).ctx;
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => { vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
+
+describe('runBackfill on a topic other than AI (t/3326)', () => {
+  it('records its debates on its own camp files, and a second run changes nothing', () => {
+    save('d1');
+    const first = runBackfill(root, true, topic);
+    expect([...first.nodesUpdated].sort()).toEqual([TESTED, REWORDED].sort());
+    expect(record(TESTED)?.record.map(e => e.debate_id)).toEqual(['d1']);
+    const written = fs.readFileSync(campFile(), 'utf-8');
+    const second = runBackfill(root, true, topic);
+    expect(second.nodesUpdated.size).toBe(0);
+    expect(fs.readFileSync(campFile(), 'utf-8')).toBe(written);
+  });
+
+  it('marks an idea reworded since its debate as stale, and the others not', () => {
+    save('d1');
+    const data = JSON.parse(fs.readFileSync(campFile(), 'utf-8')) as { nodes: PovNode[] };
+    data.nodes.find(n => n.id === REWORDED)!.description += ' Reworded after the debate.';
+    fs.writeFileSync(campFile(), JSON.stringify(data));
+    runBackfill(root, true, topic);
+    const stale = (id: string) => record(id)!.description_hash !== computeDescriptionHash(nodes().find(n => n.id === id)!.description);
+    expect(stale(REWORDED)).toBe(true);
+    expect(stale(TESTED)).toBe(false);
+  });
+
+  it('takes the wording of the newest debate that recorded one', () => {
+    save('d1', { created_at: '2026-09-05T10:00:00Z', idea_wording_hashes: { [TESTED]: 'sha256:old' } });
+    save('d2', { created_at: '2026-09-06T10:00:00Z', idea_wording_hashes: { [TESTED]: 'sha256:new' } });
+    runBackfill(root, true, topic);
+    expect(record(TESTED)?.description_hash).toBe('sha256:new');
+  });
+
+  it('leaves out a debate of another topic, of no topic, or without recorded wording', () => {
+    save('other', { topic_id: 'orchard-trade' });
+    save('untagged', { topic_id: undefined });
+    save('unworded', { idea_wording_hashes: undefined });
+    const stats = runBackfill(root, true, topic);
+    expect(stats.sessionsSkipped).toBe(3);
+    expect(stats.nodesUpdated.size).toBe(0);
+    expect(vi.mocked(console.log).mock.calls.join('\n')).toContain('does not record the wording');
+  });
+
+  it('writes nothing on a dry run', () => {
+    save('d1');
+    const before = fs.readFileSync(campFile(), 'utf-8');
+    runBackfill(root, false, topic);
+    expect(fs.readFileSync(campFile(), 'utf-8')).toBe(before);
+  });
+
+  it('refuses --write for this topic until t/3369, and not for AI', () => {
+    expect(() => assertCliMayWrite(topic.id, true)).toThrow(/t\/3369/);
+    expect(() => assertCliMayWrite(topic.id, false)).not.toThrow();
+    expect(() => assertCliMayWrite(BUILTIN_AI_CONTEXT.id, true)).not.toThrow();
+  });
+});
