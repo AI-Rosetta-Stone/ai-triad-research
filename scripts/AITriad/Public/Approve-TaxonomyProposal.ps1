@@ -67,6 +67,22 @@ function Approve-TaxonomyProposal {
     }
 
     $FullPath = (Resolve-Path -LiteralPath $Path).ProviderPath   # the file read here is the file rewritten below
+    # t/3178: in a topic being set up (setup/flow.json), a proposal file must be the topic's own, and decisions are committed there.
+    $PackRoot = Get-DataRoot
+    $Setup = Test-Path -LiteralPath (Join-Path $PackRoot 'setup' 'flow.json') -PathType Leaf
+    if ($Setup) {
+        $Inside = [System.IO.Path]::GetRelativePath([System.IO.Path]::GetFullPath($PackRoot), $FullPath)
+        if ([System.IO.Path]::IsPathRooted($Inside) -or $Inside -match '^\.\.([\\/]|\z)') {
+            New-ActionableError -Goal 'Apply taxonomy proposals' -Problem "'$FullPath' is not inside the open topic '$PackRoot'." `
+                -Location 'Approve-TaxonomyProposal' -NextSteps @('Open the topic the file belongs to with Use-TopicPack') -Throw
+        }
+    }
+
+    $script:ProposalWritten = $null
+    # Only a seed proposal file is committed decision by decision; other proposals behave as they do on the AI topic.
+    $SeedRun = $Setup -and (Split-Path -Leaf $FullPath) -cmatch '^seed-[0-9-]+\.json\z'
+    if ($SeedRun) { $script:ProposalWritten = [System.Collections.Generic.HashSet[string]]::new() }   # assigned inside: an `if` value would unroll the empty set
+
     $TopicContext = Get-AITriadTopicContext
     $ProposalData = ConvertFrom-JsonPreserveShape -Json (Get-Content -Raw -LiteralPath $FullPath)   # whole-file rewrite (t/4425)
 
@@ -128,7 +144,7 @@ function Approve-TaxonomyProposal {
         Write-Host "$($P.action)" -NoNewline -ForegroundColor $Color
         Write-Host "  $($P.suggested_id)" -ForegroundColor White
 
-        Write-Host "    POV:      $($P.pov)  |  Category: $($P.category)" -ForegroundColor DarkGray
+        Write-Host "    POV:      $($P.pov)  |  Category: $(if ($P.PSObject.Properties['category']) { $P.category } else { '-' })" -ForegroundColor DarkGray
         Write-Host "    Label:    $($P.label)" -ForegroundColor White
 
         # Truncate description for display
@@ -171,10 +187,11 @@ function Approve-TaxonomyProposal {
     }
 
     if ($ApproveAll) {
-        $Pending = _GetPendingProposals -ProposalData $ProposalData
+        $Pending = @(_GetPendingProposals -ProposalData $ProposalData)
 
         if ($Pending.Count -eq 0) {
             Write-OK 'No pending proposals to approve.'
+            if ($SeedRun -and -not $DryRun -and -not $WhatIfPreference) { Complete-TopicSeedDecision -Path $PackRoot }
             return
         }
 
@@ -204,10 +221,11 @@ function Approve-TaxonomyProposal {
 
     } elseif ($Interactive) {
         # Collect pending proposals
-        $Pending = _GetPendingProposals -ProposalData $ProposalData
+        $Pending = @(_GetPendingProposals -ProposalData $ProposalData)
 
         if ($Pending.Count -eq 0) {
             Write-OK 'No pending proposals to review.'
+            if ($SeedRun -and -not $DryRun -and -not $WhatIfPreference) { Complete-TopicSeedDecision -Path $PackRoot }
             return
         }
 
@@ -293,6 +311,9 @@ function Approve-TaxonomyProposal {
             Write-Info "Proposal statuses were NOT saved. Check file permissions and try again."
         }
     }
+
+    $script:ProposalWritten = $null
+    if ($SeedRun -and -not $DryRun -and -not $WhatIfPreference) { Complete-TopicSeedDecision -Path $PackRoot; return }
 
     # Post-apply reminders
     Write-Host ''

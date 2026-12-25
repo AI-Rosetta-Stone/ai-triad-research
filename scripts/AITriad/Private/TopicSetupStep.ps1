@@ -78,6 +78,71 @@ function Wait-TopicStepProcess {
     'Exited'
 }
 
+function Complete-TopicSeedDecision {
+    # t/3178: after a decision on a new topic's first ideas. Each one is committed; the last one waiting rebuilds the embeddings
+    # and, the first time, approves stage 4. A later batch is committed and indexed the same way.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    Set-StrictMode -Version Latest
+    $State = RosettaStone\Get-RSTopicSeedState -Path $Path
+    if ($null -eq $State -or -not $State.Files.Count) { return }
+    $Approved = $State.StageState -eq 'approved'
+    $Ready = $false
+    if ($State.Pending -eq 0 -and $State.Approved -gt 0) {
+        try { Update-TaxEmbeddings; $Ready = $true }
+        catch {
+            $Not = if ($Approved) { '' } else { ', and the first ideas are not marked done' }
+            $Then = if ($Approved) { 'Update-TaxEmbeddings' } else { 'Approve-TaxonomyProposal' }
+            Write-Warning "Your decisions are saved, but the embeddings could not be built$($Not): $($_.Exception.Message) Install Python with sentence-transformers, then run $Then again."
+        }
+    }
+    RosettaStone\Lock-RSTopicStage -Path $Path -Stage 4
+    try { $null = RosettaStone\Complete-RSTopicSeedReview -Path $Path -EmbeddingsReady:($Ready -and -not $Approved) }
+    finally { RosettaStone\Unlock-RSTopicStage -Path $Path -Stage 4 }
+}
+
+function Invoke-TopicDebateCli {
+    # t/3179: one run of lib/debate/cli.ts on a topic pack. -PlanOnly lists the calls and makes none.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Config, [Parameter(Mandatory)][string]$DataRoot, [switch]$PlanOnly)
+    Set-StrictMode -Version Latest
+    $Lib = Join-Path $script:RepoRoot 'lib'
+    $Cli = Join-Path $Lib 'debate' 'cli.ts'
+    $Npx = Get-Command -Name $(if ($IsWindows) { 'npx.cmd' } else { 'npx' }) -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $Npx -or -not (Test-Path -LiteralPath $Cli -PathType Leaf)) {
+        Stop-TopicStep -Code 'MissingTool' -Problem 'The test debate needs Node.js and the platform checkout; one of them was not found.' -NextSteps @('Install Node.js and run from a checkout of the platform')
+    }
+    $Work = Join-Path ([System.IO.Path]::GetTempPath()) "topic-debate-$([guid]::NewGuid().ToString('N'))"
+    $null = [System.IO.Directory]::CreateDirectory($Work)
+    try {
+        $File = Join-Path $Work 'config.json'
+        [System.IO.File]::WriteAllText($File, (ConvertTo-Json -InputObject $Config -Depth 10), [System.Text.UTF8Encoding]::new($false))
+        $Info = [System.Diagnostics.ProcessStartInfo]::new()
+        $Info.FileName = $Npx.Source
+        $Info.WorkingDirectory = $Lib
+        $Info.RedirectStandardOutput = $true; $Info.RedirectStandardError = $true; $Info.UseShellExecute = $false; $Info.CreateNoWindow = $true
+        $Info.StandardOutputEncoding = [System.Text.Encoding]::UTF8; $Info.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+        $Info.Environment['AI_TRIAD_DATA_ROOT'] = $DataRoot
+        $Arguments = @('tsx', $Cli, '--config', $File)
+        if ($PlanOnly) { $Arguments += '--plan' }
+        foreach ($Argument in $Arguments) { $Info.ArgumentList.Add($Argument) }
+        $Process = [System.Diagnostics.Process]::Start($Info)
+        $Out = $Process.StandardOutput.ReadToEndAsync()
+        $ErrText = $Process.StandardError.ReadToEndAsync()
+        $Ended = Wait-TopicStepProcess -Process $Process -TimeoutSec 3600
+        if ($Ended -ne 'Exited') { Stop-TopicStep -Code 'Offline' -Problem 'The test debate did not finish within an hour, so it was stopped.' -NextSteps @('Check your connection and run it again') }
+        $Debate = Join-Path $Config['outputDir'] "$($Config['slug'])-debate.json"
+        if ($Process.ExitCode -eq 0 -and $PlanOnly) { return @(($Out.Result.Trim() | ConvertFrom-Json).calls) }
+        if ($Process.ExitCode -eq 0 -and (Test-Path -LiteralPath $Debate -PathType Leaf)) { return [pscustomobject]@{ debatePath = $Debate } }
+        Write-Verbose "cli.ts stderr: $($ErrText.Result)"
+        Stop-TopicStep -Code 'Internal' -Problem "The debate ended without a result (exit code $($Process.ExitCode))." -NextSteps @('Run again with -Verbose to see its message')
+    }
+    finally {
+        try { [System.IO.Directory]::Delete($Work, $true) }
+        catch { Write-Warning "TopicSetupStep: the temporary folder '$Work' could not be removed: $($_.Exception.Message)" }
+    }
+}
+
 function Stop-TopicStep {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Code, [Parameter(Mandatory)][string]$Problem, [Parameter(Mandatory)][string[]]$NextSteps)

@@ -80,7 +80,7 @@ function Invoke-RSProposalApplyNew {
     # t/3971: NEW (like WIDTH_EXPAND) starts untagged (CL t/3955#5) — neither node object
     # below sets pov_tags, which is the "untagged" state by omission.
     # $null = suppresses Test-PovNodeId's $true return so it doesn't pollute the output stream (t/2332).
-    try { $null = Test-RSNodeId -TopicContext $Run.TopicContext -Id $Proposal.suggested_id -Category $Proposal.category } catch {
+    try { $null = Test-RSNodeId -TopicContext $Run.TopicContext -Id $Proposal.suggested_id -Category $(if ($Proposal.PSObject.Properties['category']) { $Proposal.category }) } catch {
         return [PSCustomObject]@{ Error = $_.Exception.Message }
     }
 
@@ -89,7 +89,21 @@ function Invoke-RSProposalApplyNew {
         return [PSCustomObject]@{ Error = "Node ID '$($Proposal.suggested_id)' already exists" }
     }
 
-    if ($IsCrossCutting) {
+    # t/3178: a new topic's first ideas come with their readings and are applied with no model call.
+    $Origin = if ($Proposal.PSObject.Properties['origin']) { [string]$Proposal.origin } else { '' }
+    $IsSeed = $Origin -ceq 'seed'
+
+    if ($IsCrossCutting -and $IsSeed) {
+        $NodeObj = [PSCustomObject][ordered]@{
+            id              = $Proposal.suggested_id
+            label           = $Proposal.label
+            description     = $Proposal.description
+            interpretations = $(if ($Proposal.PSObject.Properties['interpretations']) { $Proposal.interpretations } else { [ordered]@{} })
+            linked_nodes    = @()
+            conflict_ids    = @()
+        }
+        $HistoryFields = @('label', 'description', 'interpretations', 'linked_nodes', 'conflict_ids')
+    } elseif ($IsCrossCutting) {
         # t/2332 gate + t/3887 shared creator — FAIL-CLOSED (TL t/2332#4): on persistent
         # enrichment failure, skip this single proposal (additive) rather than commit an
         # empty-interpretation node.
@@ -114,13 +128,14 @@ function Invoke-RSProposalApplyNew {
         $HistoryFields = @($NewNode.Keys | Where-Object { $_ -ne 'id' })
     }
 
+    if ($Origin) { $NodeObj | Add-Member -NotePropertyName 'origin' -NotePropertyValue $Origin -Force }
     Add-RSChangeHistoryEntry -Node $NodeObj -Action 'created' -Fields $HistoryFields -Now $Run.Now
     Add-RSTextHistoryEntry -Node $NodeObj -Field 'label' -Value $Proposal.label -Source 'initial' -Now $Run.Now
     if ($Proposal.description) {
         Add-RSTextHistoryEntry -Node $NodeObj -Field 'description' -Value $Proposal.description -Source 'initial' -Now $Run.Now
     }
     # t/1550 — generate aphorism on create. Fail-open.
-    Invoke-RSAphorismStep -Run $Run -Node $NodeObj -Reason 'proposal-NEW'
+    if (-not $IsSeed) { Invoke-RSAphorismStep -Run $Run -Node $NodeObj -Reason 'proposal-NEW' }
 
     $Raw.nodes += $NodeObj
     return [PSCustomObject]@{ Error = $null; PolicyRecountNodeIds = @(); PolicyPriorIds = @() }
