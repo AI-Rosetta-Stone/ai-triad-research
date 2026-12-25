@@ -25,6 +25,11 @@ describe('findFigures (t/3394)', () => {
     ['a currency shared by a range', 'It costs $2 to 3 billion.', [['money', 2000000000], ['money', 3000000000]]],
     ['a range whose ends keep their own scale', 'From 500,000 to 2 million riders.', [['count', 500000], ['count', 2000000]]],
     ['a spaced unit', 'It adds 5 GW.', [['count', 5]]],
+    ['a scale shared by a range in words', 'Between thirty and forty thousand cars.', [['count', 30000], ['count', 40000]]],
+    ['the same with "to"', 'Some thirty to forty thousand cars.', [['count', 30000], ['count', 40000]]],
+    ['a scaled count beside a percentage', 'It reached 1.5 million and 20 percent more.', [['count', 1500000], ['percent', 20]]],
+    ['money beside a scaled count', 'It cost $15 and 2 million drivers paid.', [['money', 15], ['count', 2000000]]],
+    ['"a million" and "half a million"', 'A million riders and half a million drivers.', [['count', 1000000], ['count', 500000]]],
   ])('reads %s', (_what, text, expected) => {
     expect(read(text)).toEqual(expected);
   });
@@ -37,6 +42,8 @@ describe('findFigures (t/3394)', () => {
     ['small bare counts', 'Both of the 2 camps make three points.'],
     ['section and list numbers', 'Section 230 and Title 42.\n12. A list item.'],
     ['times', 'Open 24/7 from 18:30.'],
+    ['named articles and standards', 'Articles 14 and 15, SB 1047, ISO 42001, part 25, 14 CFR, the 737 MAX.'],
+    ['powers', 'Runs over $10^{26}$ operations, or 10 to the 26th power.'],
     ['vague amounts', 'Thousands of new daily riders.'],
   ])('ignores %s', (_what, text) => {
     expect(read(text)).toEqual([]);
@@ -61,5 +68,28 @@ describe('checkFigures (t/3394)', () => {
   it('does not take another kind or currency as support', () => {
     expect(checkFigures('Fees rose 20 percent.', ['It costs 20 dollars.']).unsupported).toHaveLength(1);
     expect(checkFigures('It costs €15.', ['It costs $15.']).unsupported).toHaveLength(1);
+  });
+});
+
+describe('labels and support for diagnostics (t/3394)', () => {
+  const labelled = (text: string) => findFigures(text).map(f => f.label);
+
+  it('labels a proposed limit and a what-if, and keeps both', () => {
+    expect(labelled('Developers must report within 14 days.')).toEqual(['likely_proposal']);
+    expect(labelled('A startup might face 12 audits.')).toEqual(['likely_hypothetical']);
+  });
+
+  it('leaves a sourced or dated statement unlabelled whatever other cue it carries', () => {
+    expect(labelled('A study found that losses can reach 40 percent.')).toEqual([undefined]);
+    expect(labelled('In 2024 incidents exceeded 233 cases.')).toEqual([undefined]);
+  });
+
+  it('carries the label and its cue on an unsupported figure', () => {
+    expect(checkFigures('Audits should cover 95% of cases.', []).unsupported).toEqual([{ text: '95%', kind: 'percent', sentence: 'Audits should cover 95% of cases.', label: 'likely_proposal', cue: 'should' }]);
+  });
+
+  it('takes a number given with a unit as support for the same count', () => {
+    expect(checkFigures('Some 300 were hit.', ['a delay of $300']).unsupported).toEqual([]);
+    expect(checkFigures('Fees rose 300 percent.', ['It hit 300 firms.']).unsupported).toHaveLength(1);
   });
 });
