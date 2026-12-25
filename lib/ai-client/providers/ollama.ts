@@ -37,8 +37,11 @@ function warnCutOff(apiModelId: string, maxTokens: number, usage: ProviderResult
   });
 }
 
-/** Every call asks for the least thinking (t/3431, PI). A model that can't think answers 400 to it. */
+/** How much thinking a call asks for (t/3431#3). `low` for free text. `none` when a JSON shape is asked for: a thinking
+ *  model applies the shape only on calls where it happens to reason (gemma4 E4B, Ollama 0.40.22), and `none` applied it
+ *  every time. A model that can't think answers 400 to either. */
 export const OLLAMA_REASONING_EFFORT = 'low';
+export const OLLAMA_FORMAT_REASONING_EFFORT = 'none';
 
 /** `server|model` pairs that refused `reasoning_effort`, so later calls leave it off. In memory, per process. */
 const cannotThink = new Set<string>();
@@ -63,7 +66,8 @@ async function postChat(fetchFn: FetchFn, base: string, reqBody: Record<string, 
 
   const key = `${base}|${reqBody.model}`;
   if (cannotThink.has(key)) return post(reqBody);
-  const first = await post({ ...reqBody, reasoning_effort: OLLAMA_REASONING_EFFORT });
+  const effort = 'response_format' in reqBody ? OLLAMA_FORMAT_REASONING_EFFORT : OLLAMA_REASONING_EFFORT;
+  const first = await post({ ...reqBody, reasoning_effort: effort });
   if (first.response.status !== 400 || !/does not support thinking/i.test(first.bodyText)) return first;
   cannotThink.add(key);
   getGlobalRecorder()?.record({

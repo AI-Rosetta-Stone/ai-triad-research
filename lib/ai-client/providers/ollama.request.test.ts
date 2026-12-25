@@ -31,7 +31,7 @@ describe('Ollama request body (t/3431)', () => {
     await call(server(answer), { responseSchema: schema, jsonMode: true });
     expect(sent[0].response_format).toEqual({ type: 'json_schema', json_schema: { name: 'response', schema } });
     expect(sent[0]).not.toHaveProperty('format');
-    expect(sent[0].reasoning_effort).toBe('low');
+    expect(sent[0].reasoning_effort).toBe('none');
   });
 
   it('sends JSON mode as json_object, and neither when neither is asked', async () => {
@@ -40,6 +40,7 @@ describe('Ollama request body (t/3431)', () => {
     expect(sent[0].response_format).toEqual({ type: 'json_object' });
     expect(sent[1]).not.toHaveProperty('response_format');
     expect(sent[1]).not.toHaveProperty('format');
+    expect(sent.map((b) => b.reasoning_effort)).toEqual(['none', 'low']);
   });
 });
 
@@ -47,7 +48,7 @@ describe('a model that cannot think (t/3431)', () => {
   it('is sent once more without reasoning_effort, and is remembered for that server and model only', async () => {
     const r = await call(server(cannotThink, answer), { jsonMode: true });
     expect(r.text).toBe('ok');
-    expect(sent.map((b) => b.reasoning_effort)).toEqual(['low', undefined]);
+    expect(sent.map((b) => b.reasoning_effort)).toEqual(['none', undefined]);
     expect(sent[1].response_format).toEqual({ type: 'json_object' });
 
     await call(server(answer));
