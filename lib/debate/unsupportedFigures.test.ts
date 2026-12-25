@@ -43,7 +43,7 @@ describe('findFigures (t/3394)', () => {
     ['small bare counts', 'Both of the 2 camps make three points.'],
     ['section and list numbers', 'Section 230 and Title 42.\n12. A list item.'],
     ['times', 'Open 24/7 from 18:30.'],
-    ['named articles and standards', 'Articles 14 and 15, SB 1047, ISO 42001, part 25, 14 CFR, the 737 MAX.'],
+    ['named articles and standards', 'Articles 14 and 15, SB 1047, ISO 42001, Part 25, 14 CFR, the 737 MAX.'],
     ['years in words', 'In nineteen eighty-four, and again in two thousand ten.'],
     ['the fifty states', 'Adopted in all fifty states.'],
     ['laws and aircraft in a sentence', 'Directive 3000.09, Texas House Bill 149, the Boeing 737 MAX and the Fortune 500.'],
@@ -96,4 +96,20 @@ describe('labels and support for diagnostics (t/3394)', () => {
     expect(checkFigures('Some 300 were hit.', ['a delay of $300']).unsupported).toEqual([]);
     expect(checkFigures('Fees rose 300 percent.', ['It hit 300 firms.']).unsupported).toHaveLength(1);
   });
+});
+
+describe('t/3410 follow-up: large spelled numbers, "to the", name words in lower case', () => {
+  const values = (text: string) => findFigures(text).map(f => f.value);
+  it.each([
+    ['one million two hundred thousand people', [1_200_000]],
+    ['two billion five hundred million', [2_500_000_000]],
+    ['a hundred thousand homes', [100_000]],
+    ['from 500 to the current 900 buses', [500, 900]],
+    ['In part 30 hospitals closed', [30]],
+    ['In order 25 nurses quit', [25]],
+    ['An act 40 lawmakers backed', [40]],
+    ['Under Part 30, Order 25 and section 230 of the law', []],
+    ['14 Code of Federal Regulations part 25 standards', []],
+    ['roughly 10 to the 26th operations', []],
+  ])('%s', (text, expected) => expect(values(text)).toEqual(expected));
 });
