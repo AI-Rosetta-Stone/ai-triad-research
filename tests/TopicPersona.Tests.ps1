@@ -155,6 +155,21 @@ Describe 'camp personas (t/3179)' {
         [math]::Abs($Out.costUsd - $expected) | Should -BeLessThan 0.0000001
     }
 
+    It 'keeps the real error and charges nothing when a debate fails before its first call' {
+        Mock -ModuleName AITriad Invoke-TopicDebateCli {
+            if ($PlanOnly) { return @([pscustomobject]@{ part = 'round:1'; model = $Config.model; inputTokens = 5000; expectedOutputTokens = 1000; maxOutputTokens = 2000 }) }
+            $error = [System.Exception]::new('no key for the debate model')
+            $error.Data['Usage'] = [pscustomobject]@{ usage = @() }
+            $error.Data['total_api_calls'] = 0
+            throw $error
+        }
+        $Out = Test-CampPersona -Path $script:Pack -WarningVariable Seen 3>$null
+        $Out.status | Should -Be 'Failed'
+        $Out.calls | Should -Be 0
+        $Out.costUsd | Should -Be 0
+        "$Seen" | Should -Match 'no key for the debate model'
+    }
+
     It 'stops before the debate when its whole estimate passes the budget' {
         $null = Set-TopicIssue -Path $script:Pack -BudgetUsd 0.000001 6>$null
         $Runs = $global:DebateConfigs.Count
