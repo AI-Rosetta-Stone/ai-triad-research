@@ -30,12 +30,12 @@ export function TopicSetupHome({ children }: { children: ReactNode }) {
   const waiting = step !== null && step <= BUILT && flow?.stages[currentStage(flow)]?.state !== 'approved';
   if (!waiting) return <>{children}</>;
   return (
-    <>
+    <div className="topic-setup-host">
       <section className="topic-setup-resume" aria-label="Topic setup">
         <span>Setting up this topic: step {step} of {SETUP_STEPS.length}, {SETUP_STEPS[step - 1]?.name}</span>
         <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>Continue setup</button>
       </section>
-      {children}
-    </>
+      <div className="topic-setup-host-page">{children}</div>
+    </div>
   );
 }
