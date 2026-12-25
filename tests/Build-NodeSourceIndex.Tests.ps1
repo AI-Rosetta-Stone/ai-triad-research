@@ -123,7 +123,7 @@ Describe 'Build-NodeSourceIndex (t/3596)' -Tag 'config' {
         # The fixture has a dedup collision + a doc_position-distinct pair, so pre-dedup != post-dedup.
         $kp = $script:Ix.totals.byLinkSource.key_point
         $fc = $script:Ix.totals.byLinkSource.factual_claim
-        $script:Ix.totals.byLinkSource.citation | Should -Be 0
+        @($script:Ix.totals.byLinkSource.Keys) | Should -Not -Contain 'citation'
         ($kp + $fc) | Should -Be $script:Ix.totals.entries
         # cross-check against the actual emitted entries by link_source
         $actualKp = 0; $actualFc = 0

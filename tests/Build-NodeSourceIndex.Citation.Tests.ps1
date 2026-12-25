@@ -50,7 +50,7 @@ Describe 'Build-NodeSourceIndex citations (t/3182, D-147)' -Tag 'config','topic'
         $script:Index.index.'acc-beliefs-002'[0].link_source | Should -Be 'citation'
     }
 
-    It 'counts citations separately, including zero on later builders, and bumps the builder version' {
+    It 'counts citations separately and bumps the builder version' {
         $script:Index.builderVersion | Should -Be '1.4.0'
         $script:Index.totals.byLinkSource.citation | Should -Be 2
         $script:Index.totals.byLinkSource.key_point | Should -Be 1
@@ -71,7 +71,7 @@ Describe 'Build-NodeSourceIndex citations (t/3182, D-147)' -Tag 'config','topic'
         $env:AI_TRIAD_DATA_ROOT = $root
         InModuleScope AITriad { Initialize-DataConfig }
         $ix = Build-NodeSourceIndex -SummariesDir $sum -TaxonomyDir $tax -OutputPath (Join-Path $root 'source_index.json') -PassThru
-        $ix.totals.byLinkSource.citation | Should -Be 0
+        @($ix.totals.byLinkSource.Keys) | Should -Not -Contain 'citation'
         @($ix.index.'acc-beliefs-001').Count | Should -Be 0
     }
 }

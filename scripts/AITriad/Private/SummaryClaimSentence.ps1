@@ -17,9 +17,9 @@ $script:FigureSmall = @{
 $script:FigureScale = @{ thousand = 1e3; million = 1e6; billion = 1e9; trillion = 1e12; k = 1e3; m = 1e6; mn = 1e6; b = 1e9; bn = 1e9; tn = 1e12 }
 $script:FigureMonth = 'January|February|March|April|May|June|July|August|September|October|November|December'
 # A word whose number names the thing instead of counting it ("Interstate 66", "US 101"), with the earlier numbers of a list ("Interstates 66
-# and 95", "SB 24-205"). The short forms are read in capitals only, so "gave us 20 buses" still counts. Numbers joined to the letters of a name
+# and 95", "SB 24-205"). Short forms are read in capitals only, and road and law words only with a capital, so "gave us 20 buses" and "orders 500 buses" still count. Numbers joined to the letters of a name
 # (I-66, M25, COVID-19) never reach this; those further along one (gemma-3-27b, Qwen3.5-35B) are caught by $script:FigureInName.
-$script:FigureLabel = 'Section|Title|Article|Chapter|Round|Rule|Proposition|Phase|Level|Tier|Step|No\.|(?:Route|Interstate|Highway|Freeway|Motorway)s?|Hwy|Parts?|Orders?|Directives?|Annex|Recital|Bill|Act|(?-i:US|SR|I|SB|HB|AB|HR|ISO|IEC|IEEE|FIPS|SP)'
+$script:FigureLabel = 'Section|Title|Article|Chapter|Round|Rule|Proposition|Phase|Level|Tier|Step|No\.|Route|(?-i:(?:Routes|Interstates?|Highways?|Freeways?|Motorways?|Hwy|Parts?|Orders?|Directives?|Annex|Recital|Bill|Act|US|SR|I|SB|HB|AB|HR|ISO|IEC|IEEE|FIPS|SP))'
 # The text before a number that is one more piece of a hyphenated name.
 $script:FigureInName = '(?<![\w.-])[A-Za-z][\w.]*(-[\w.]+)*-$'
 

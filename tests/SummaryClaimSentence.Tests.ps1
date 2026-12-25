@@ -45,6 +45,8 @@ Describe 'What counts as a figure in a claim' {
         @{ Text = 'On Interstate 66, Interstates 95 and 495, Route 101, Highway 401, US 101 and SR 91.'; Figures = @() }
         @{ Text = 'A `$5m fund, 40k riders, 3.4bn trips and a 10x rise.'; Figures = @(5e6, 40000, 3.4e9, 10) }
         @{ Text = 'It gave us 20 buses.'; Figures = @(20) }
+        @{ Text = 'The city orders 500 buses a year.'; Figures = @(500) }
+        @{ Text = 'They bill 400 customers.'; Figures = @(400) }
         @{ Text = 'gemma-3-27b and Qwen3.5-35B follow ISO/IEC 42001, SB 24-205 and California SB 222.'; Figures = @() }
         @{ Text = 'A 2-3 year delay cost 40-50 million.'; Figures = @(40e6, 50e6) }
     ) {

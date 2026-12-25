@@ -311,6 +311,11 @@ function Build-NodeSourceIndex {
         }
     }
 
+    # A citation total, even 0, tells the reader this index can tell a cited node from an unsourced one (lib/sourceIndex
+    # indexDistinguishesCited). An index built without citation links must not carry it.
+    $byLinkSource = [ordered]@{ key_point = $nKp; factual_claim = $nFc }
+    if ($emitCitations) { $byLinkSource['citation'] = $nCitation }
+
     $result = [ordered]@{
         schemaVersion = $SchemaVersion
         builder       = 'Build-NodeSourceIndex'
@@ -321,12 +326,12 @@ function Build-NodeSourceIndex {
         totals        = [ordered]@{
             nodes   = $nodeIds.Count
             entries = $totalEntries
-            byLinkSource = [ordered]@{ key_point = $nKp; factual_claim = $nFc; citation = $nCitation }
+            byLinkSource = $byLinkSource
         }
         index = $index
     }
 
-    Write-Host "Build-NodeSourceIndex: $($nodeIds.Count) live nodes, $totalEntries entries (key_point=$nKp, factual_claim=$nFc, citation=$nCitation), inputHash=$($inputHash.Substring(0,12))…"
+    Write-Host "Build-NodeSourceIndex: $($nodeIds.Count) live nodes, $totalEntries entries (key_point=$nKp, factual_claim=$nFc$(if ($emitCitations) { ", citation=$nCitation" })), inputHash=$($inputHash.Substring(0,12))…"
 
     # -Depth must exceed the deepest nesting (index → node → entry).
     $json = $result | ConvertTo-Json -Depth 8
