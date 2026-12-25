@@ -192,3 +192,16 @@ Describe 'Test-AIModelsConfig' -Tag 'config' {
             Should -Be 0 -Because 'no sibling ai-usages.json — usage validation must be skipped silently, not error'
     }
 }
+
+Describe 'Gemini thinking flag (t/3419)' -Tag 'config' {
+    It 'every Gemini 3 or later menu model except Flash Lite declares thinks_by_default' {
+        $registry = Get-Content -Raw (Join-Path $PSScriptRoot '..' 'ai-models.json') | ConvertFrom-Json
+        $models = @($registry.models | Where-Object {
+            $_.backend -eq 'gemini' -and $_.PSObject.Properties['picker'] -and $_.id -notmatch 'flash-lite'
+        })
+        $models.Count | Should -BeGreaterThan 0
+        $missing = @($models | Where-Object { -not ($_.PSObject.Properties['thinks_by_default'] -and $_.thinks_by_default) } |
+            ForEach-Object id)
+        $missing | Should -BeNullOrEmpty -Because 'without the flag the opening brief keeps the 16384-token default, which thinking can use up'
+    }
+}
