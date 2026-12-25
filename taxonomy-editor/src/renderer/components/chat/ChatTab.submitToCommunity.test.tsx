@@ -7,6 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
+import { topicWrapper } from '../../topic/testing';
 
 const { mockApi, recordMock } = vi.hoisted(() => ({
   mockApi: {
@@ -86,7 +87,7 @@ describe('ChatTab share: submits the loaded session to the community (t/1745)', 
   it('loads the row session and submits it as a chat, resolving only after the submit finishes', async () => {
     let finish!: () => void;
     mockApi.submitToCommunity.mockImplementation(() => new Promise<void>((r) => { finish = r; }));
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     let done = false;
     const p = capturedOnShare!({ id: 's1' }).then(() => { done = true; });
     await vi.waitFor(() => expect(mockApi.submitToCommunity).toHaveBeenCalledTimes(1));
@@ -103,7 +104,7 @@ describe('ChatTab share: submits the loaded session to the community (t/1745)', 
   it('rejects with the original error when the submit fails, after recording it', async () => {
     const err = new Error('Quota reached');
     mockApi.submitToCommunity.mockRejectedValue(err);
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     await expect(capturedOnShare!({ id: 's1' })).rejects.toBe(err);
     expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', component: 'chat-tab', message: 'Share failed' }));
   });
@@ -111,7 +112,7 @@ describe('ChatTab share: submits the loaded session to the community (t/1745)', 
   it('rejects, and never submits, when the session cannot be loaded', async () => {
     const err = new Error('not found');
     mockApi.loadChatSession.mockRejectedValue(err);
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     await expect(capturedOnShare!({ id: 's1' })).rejects.toBe(err);
     expect(mockApi.submitToCommunity).not.toHaveBeenCalled();
   });

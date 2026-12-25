@@ -10,6 +10,7 @@
 import { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { topicWrapper } from '../../topic/testing';
 
 const { mockApi } = vi.hoisted(() => ({
   mockApi: {
@@ -113,7 +114,7 @@ describe('ChatTab — table mode in-place open (t/4690)', () => {
   });
 
   it('clicking a my-row calls loadChat, not api.openChatWindow', () => {
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     fireEvent.click(screen.getByTestId('row-chat-1'));
 
     expect(loadChatMock).toHaveBeenCalledWith('chat-1');
@@ -129,7 +130,7 @@ describe('ChatTab — table mode in-place open (t/4690)', () => {
   it('opening a community chat does not clear a generating My chat (t/4888)', () => {
     chatStoreState.activeChat = { id: 'chat-1', topic: 'AI Safety' };
     chatStoreState.chatGenerating = 'accelerationist';
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     fireEvent.click(screen.getByTestId('community-row-cc-1'));
 
     expect(chatStoreState.activeChat).toEqual({ id: 'chat-1', topic: 'AI Safety' });
@@ -139,7 +140,7 @@ describe('ChatTab — table mode in-place open (t/4690)', () => {
 
   it('renders ChatWorkspace in place (not the library) once activeChatId is set', () => {
     chatStoreState.activeChatId = 'chat-1';
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
 
     expect(screen.getByTestId('chat-workspace')).toBeTruthy();
     expect(screen.queryByTestId('library-list-page')).toBeNull();
@@ -147,21 +148,21 @@ describe('ChatTab — table mode in-place open (t/4690)', () => {
 
   it('shows the first-open hint once, and never again after it is acknowledged', () => {
     chatStoreState.activeChatId = 'chat-1';
-    const { unmount } = render(<ChatTab />);
+    const { unmount } = render(<ChatTab />, { wrapper: topicWrapper() });
     expect(screen.getByText(/Opens here now/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /got it/i }));
     expect(localStorage.getItem(CHAT_IN_PLACE_HINT_STORAGE_KEY)).toBe('ack');
     unmount();
 
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     expect(screen.queryByText(/Opens here now/)).toBeNull();
   });
 
   // t/4802 (Design): dismiss on Esc, matching DebateInPlaceHint/t/4801.
   it('dismisses the hint on Escape', () => {
     chatStoreState.activeChatId = 'chat-1';
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     expect(screen.getByText(/Opens here now/)).toBeTruthy();
 
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -174,7 +175,7 @@ describe('ChatTab — table mode in-place open (t/4690)', () => {
     vi.useFakeTimers();
     try {
       chatStoreState.activeChatId = 'chat-1';
-      const { unmount } = render(<ChatTab />);
+      const { unmount } = render(<ChatTab />, { wrapper: topicWrapper() });
       expect(screen.getByText(/Opens here now/)).toBeTruthy();
       expect(localStorage.getItem(CHAT_IN_PLACE_HINT_STORAGE_KEY)).toBeNull();
 
@@ -198,6 +199,7 @@ describe('ChatTab — table mode in-place open (t/4690)', () => {
         <StrictMode>
           <ChatTab />
         </StrictMode>,
+        { wrapper: topicWrapper() },
       );
       expect(screen.getByText(/Opens here now/)).toBeTruthy();
       vi.runAllTimers();

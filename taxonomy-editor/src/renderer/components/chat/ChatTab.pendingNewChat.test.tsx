@@ -7,6 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
+import { topicWrapper } from '../../topic/testing';
 
 const { mockApi } = vi.hoisted(() => ({
   mockApi: {
@@ -68,7 +69,7 @@ describe('ChatTab opens New Chat for a pending request (t/1490)', () => {
 
   it('opens the dialog with the requested camp, then clears the request', () => {
     chatStoreState = baseState({ camp: 'safetyist' });
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     expect(screen.getByTestId('new-chat-dialog')).toHaveAttribute('data-camp', 'safetyist');
     expect(clearPendingNewChat).toHaveBeenCalledTimes(1);
     expect(chatStoreState.pendingNewChat).toBeNull();
@@ -76,7 +77,7 @@ describe('ChatTab opens New Chat for a pending request (t/1490)', () => {
 
   it('passes the mode and topic through too', () => {
     chatStoreState = baseState({ camp: 'skeptic', mode: 'decide', topic: 'Should we pause?' });
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     const d = screen.getByTestId('new-chat-dialog');
     expect(d).toHaveAttribute('data-camp', 'skeptic');
     expect(d).toHaveAttribute('data-mode', 'decide');
@@ -85,17 +86,17 @@ describe('ChatTab opens New Chat for a pending request (t/1490)', () => {
 
   it('with no request the dialog stays closed and nothing is cleared', () => {
     chatStoreState = baseState(null);
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     expect(screen.queryByTestId('new-chat-dialog')).toBeNull();
     expect(clearPendingNewChat).not.toHaveBeenCalled();
   });
 
   it('a remount after the request was used does not reopen it', () => {
     chatStoreState = baseState({ camp: 'accelerationist' });
-    const first = render(<ChatTab />);
+    const first = render(<ChatTab />, { wrapper: topicWrapper() });
     expect(screen.getByTestId('new-chat-dialog')).toBeInTheDocument();
     first.unmount();
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     expect(screen.queryByTestId('new-chat-dialog')).toBeNull();
   });
 });

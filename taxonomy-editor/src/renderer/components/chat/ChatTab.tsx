@@ -30,6 +30,8 @@ import { LibraryListPage } from '../shared/LibraryListPage';
 import type { LibraryEditModeAction } from '../shared/LibraryListPage.types';
 import { useDialog } from '../shared/useDialog'; // t/4901
 import { useTopicSeats, type Seat } from '../../topic/seats';
+import { useTopic } from '../../topic/TopicProvider';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
 import type { ChatSessionSummary, ChatMode, ChatSession, ChatEntry } from '../../types/chat';
 import { api } from '@bridge';
 import Markdown from 'react-markdown';
@@ -201,11 +203,20 @@ interface MyChatsListProps {
   handleSelect: (session: ChatSessionSummary) => void;
 }
 
+// t/3353: the empty chat list names the topic's own camps — "Utilities and Regulators", "A, B, and C".
+function campNameList(labels: readonly string[]): string {
+  if (labels.length <= 1) return labels[0] ?? '';
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]}`;
+}
+
 function MyChatsList({
   sessions, sessionsLoading, activeChatId, chatGenerating, chatActivity,
   renamingId, renameValue, setRenameValue, renameChat, setRenamingId,
   confirmDeleteId, handleDelete, setConfirmDeleteId, handleSelect,
 }: MyChatsListProps) {
+  const topic = useTopic();
+  const seats = useTopicSeats();
   return (
     <div className="list-panel-items">
       {sessionsLoading && sessions.length === 0 && (
@@ -213,9 +224,21 @@ function MyChatsList({
       )}
       {!sessionsLoading && sessions.length === 0 && (
         <div className="chat-session-empty">
-          Talk AI policy through with one of three perspectives.
-          <br />
-          Click <strong>+ New</strong> to start one.
+          {isBuiltinTopic(topic)
+            ? (
+              <>
+                Talk AI policy through with one of three perspectives.
+                <br />
+                Click <strong>+ New</strong> to start one.
+              </>
+            )
+            : (
+              <>
+                Talk through with {campNameList(seats.map(s => s.label))}.
+                <br />
+                Click <strong>+ New</strong> to start one.
+              </>
+            )}
         </div>
       )}
       {sessions.map((s) => (

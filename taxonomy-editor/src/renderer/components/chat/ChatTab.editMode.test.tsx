@@ -7,6 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { topicWrapper } from '../../topic/testing';
 import type { LibraryListPageConfig } from '../shared/LibraryListPage.types';
 
 const { mockApi } = vi.hoisted(() => ({
@@ -116,12 +117,12 @@ describe('ChatTab — table-view edit mode delete (t/4896)', () => {
   });
 
   it('the table view declares showEdit', () => {
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     expect(screen.getByTestId('show-edit')).toHaveTextContent('true');
   });
 
   it('entering edit mode shows the All/None/Done bar with no Delete action until something is selected', () => {
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     fireEvent.click(screen.getByTestId('enter-edit-mode'));
 
     expect(screen.getByTestId('action-All')).toBeInTheDocument();
@@ -131,7 +132,7 @@ describe('ChatTab — table-view edit mode delete (t/4896)', () => {
   });
 
   it('selecting a row surfaces a Delete 1 action; selecting both shows Delete 2', () => {
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     fireEvent.click(screen.getByTestId('enter-edit-mode'));
     fireEvent.click(screen.getByTestId('row-chat-1'));
     expect(screen.getByTestId('action-Delete 1')).toBeInTheDocument();
@@ -141,7 +142,7 @@ describe('ChatTab — table-view edit mode delete (t/4896)', () => {
   });
 
   it('bulk delete confirm dialog lists the selected chats and deletes each on confirm', async () => {
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     fireEvent.click(screen.getByTestId('enter-edit-mode'));
     fireEvent.click(screen.getByTestId('row-chat-1'));
     fireEvent.click(screen.getByTestId('row-chat-2'));
@@ -165,7 +166,7 @@ describe('ChatTab — table-view edit mode delete (t/4896)', () => {
     deleteChatMock.mockImplementation((id: string) =>
       id === 'chat-2' ? Promise.reject(new Error('boom')) : Promise.resolve(undefined),
     );
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     fireEvent.click(screen.getByTestId('enter-edit-mode'));
     fireEvent.click(screen.getByTestId('row-chat-1'));
     fireEvent.click(screen.getByTestId('row-chat-2'));
@@ -187,7 +188,7 @@ describe('ChatTab — table-view edit mode delete (t/4896)', () => {
   // gets the neutral text, not the AI "switch to a different model" advice.
   it('a single selected chat that fails shows its specific error, not the generic aggregate', async () => {
     deleteChatMock.mockRejectedValue(new Error('429 rate limit exceeded'));
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     fireEvent.click(screen.getByTestId('enter-edit-mode'));
     fireEvent.click(screen.getByTestId('row-chat-2'));
     fireEvent.click(screen.getByTestId('action-Delete 1'));
@@ -204,7 +205,7 @@ describe('ChatTab — table-view edit mode delete (t/4896)', () => {
 
   it('a multi-item batch where every delete fails keeps the generic aggregate message', async () => {
     deleteChatMock.mockRejectedValue(new Error('429 rate limit exceeded'));
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     fireEvent.click(screen.getByTestId('enter-edit-mode'));
     fireEvent.click(screen.getByTestId('row-chat-1'));
     fireEvent.click(screen.getByTestId('row-chat-2'));
@@ -222,7 +223,7 @@ describe('ChatTab — table-view edit mode delete (t/4896)', () => {
   it('has role/aria-modal/aria-labelledby, and Esc is disabled while deleting (t/4901)', async () => {
     let resolveDelete!: () => void;
     deleteChatMock.mockImplementation(() => new Promise<void>(resolve => { resolveDelete = resolve; }));
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     fireEvent.click(screen.getByTestId('enter-edit-mode'));
     fireEvent.click(screen.getByTestId('row-chat-1'));
     fireEvent.click(screen.getByTestId('action-Delete 1'));
@@ -240,7 +241,7 @@ describe('ChatTab — table-view edit mode delete (t/4896)', () => {
   });
 
   it('cancelling the confirm dialog leaves the selection and edit mode intact, deletes nothing', () => {
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     fireEvent.click(screen.getByTestId('enter-edit-mode'));
     fireEvent.click(screen.getByTestId('row-chat-1'));
     fireEvent.click(screen.getByTestId('action-Delete 1'));
@@ -252,7 +253,7 @@ describe('ChatTab — table-view edit mode delete (t/4896)', () => {
   });
 
   it('Done exits edit mode and clears the selection', () => {
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
     fireEvent.click(screen.getByTestId('enter-edit-mode'));
     fireEvent.click(screen.getByTestId('row-chat-1'));
     fireEvent.click(screen.getByTestId('action-Done'));

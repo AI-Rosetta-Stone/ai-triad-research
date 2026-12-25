@@ -7,6 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
+import { topicWrapper } from '../../topic/testing';
 
 const { mockApi, recordMock } = vi.hoisted(() => ({
   mockApi: {
@@ -82,7 +83,7 @@ describe('ChatTab — adminDelete returns its promise (t/51)', () => {
 
   it('resolves when removeItem resolves, passing the id and reason through', async () => {
     removeItemMock = vi.fn().mockResolvedValue(undefined);
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
 
     await expect(capturedAdminDelete!({ id: 'cc-1' }, 'spam')).resolves.toBeUndefined();
     expect(removeItemMock).toHaveBeenCalledWith('chats', 'cc-1', 'spam');
@@ -92,7 +93,7 @@ describe('ChatTab — adminDelete returns its promise (t/51)', () => {
   it('rejects with the original error when removeItem rejects, after recording it', async () => {
     const err = new Error('403 Forbidden');
     removeItemMock = vi.fn().mockRejectedValue(err);
-    render(<ChatTab />);
+    render(<ChatTab />, { wrapper: topicWrapper() });
 
     await expect(capturedAdminDelete!({ id: 'cc-1' }, 'spam')).rejects.toBe(err);
     expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({

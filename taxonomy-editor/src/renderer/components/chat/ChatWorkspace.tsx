@@ -7,13 +7,14 @@ import { useChatStore } from '../../hooks/useChatStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { api, isElectronMode } from '@bridge';
 import { useTopicSeats, type Seat } from '../../topic/seats';
+import { useTopic } from '../../topic/TopicProvider';
 import type { SpeakerId, TaxonomyRef } from '../../types/debate';
 import type { ChatEntry, ChatMode } from '../../types/chat';
 import { ModeChangeMarker, isModeChangeMarker } from './ModeChangeMarker';
 import { CHAT_MODE_INFO } from '../../types/chat';
 import { DetailPane } from '../shared/DetailPane';
 import { remarkLinkifyRefs, REF_LINK_CLASS } from '../shared/refLinkifyPlugin';
-import { parseEntityRef } from '@lib/entities/types';
+import { parseEntityRefIn } from '@lib/entities/types';
 import type { EntityRef } from '@lib/entities/types';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -61,8 +62,9 @@ export const CHAT_HOW_METHODS_LINKS: HowMethodsLink[] = [
  */
 function makeRefLinkSpan(onSelectRef: (ref: EntityRef) => void) {
   return function RefLinkSpan({ node: _node, className, children, ...props }: HTMLAttributes<HTMLSpanElement> & { node?: unknown }) {
+    const topic = useTopic();
     if ((className ?? '').split(/\s+/).includes(REF_LINK_CLASS) && typeof children === 'string') {
-      const ref = parseEntityRef(children);
+      const ref = parseEntityRefIn(topic, children);
       if (ref) {
         return (
           <button
