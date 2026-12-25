@@ -87,7 +87,6 @@
   "taxonomy-editor/src/renderer/components/analysis/ExtractionTimelinePanel.tsx": 1,
   "taxonomy-editor/src/renderer/components/analysis/GroundingPanel.tsx": 11,
   "taxonomy-editor/src/renderer/components/analysis/kindRegistry.ts": 9,
-  "taxonomy-editor/src/renderer/components/analysis/SummariesTab.tsx": 21,
   "taxonomy-editor/src/renderer/components/chat/ChatGettingStarted.tsx": 9,
   "taxonomy-editor/src/renderer/components/conflict/ConflictDetail.tsx": 6,
   "taxonomy-editor/src/renderer/components/conflict/conflictMeta.ts": 6,
