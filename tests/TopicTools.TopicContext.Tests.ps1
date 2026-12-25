@@ -548,6 +548,7 @@ Describe 'A missing taxonomy file is named, not skipped in silence (t/3275): <Wo
         $r = & $check
         @($r.Issues).Count | Should -Be 1
         $r.Issues[0].Severity | Should -Be 'Warning'
+        $r.Issues[0].Field | Should -Be 'ResolveRefs'
         $r.Issues[0].Message | Should -BeExactly "$path is missing, so no $Refs was checked against it. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
         $r.Pass | Should -BeTrue
     }
