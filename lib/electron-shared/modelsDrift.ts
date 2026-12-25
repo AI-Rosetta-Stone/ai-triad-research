@@ -113,6 +113,7 @@ export async function runModelsDrift(deps: DriftRunDeps): Promise<number> {
   say(log, `models:drift: DRIFT found (${checked.join(', ')} checked):`);
   for (const d of report.drift) say(log, `  - ${d}`);
   say(log, 'Run the Settings refresh (or refreshAIModels) to review the proposal, then npm run verify:config.');
+  say(log, 'To decline a new model, add {"backend", "apiModelId", "reason"} to `ignoredModels` in ai-models.json.');
   return 1;
 }
 
