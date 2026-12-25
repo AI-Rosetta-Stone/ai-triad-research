@@ -292,7 +292,7 @@ describe('a collapsed fact check with no web sources (t/1175)', () => {
     const turns = setTranscript(4);
     const mk = (id: string, g?: string) => makeEntry({
       id, type: 'fact-check', speaker: 'system', content: 'body',
-      metadata: { fact_check: { verdict: 'supported', explanation: 'R.', checked_text: 'c', finding: 'Accurate.', ...(g ? { web_search_grounding: g } : {}) } },
+      metadata: { fact_check: { verdict: 'supported', explanation: 'R.', checked_text: 'c', finding: 'Accurate.', web_search_citations: [{ uri: 'https://example.org/a', title: 'A', segments: [] }], ...(g ? { web_search_grounding: g } : {}) } },
     });
     const transcript = [turns[0], mk('fn', 'none'), mk('fg', 'google'), turns[1], turns[2], turns[3]];
     debateState.activeDebate = { id: 'd1', transcript, speaker_models: {} };

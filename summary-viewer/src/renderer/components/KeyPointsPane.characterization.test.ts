@@ -265,3 +265,26 @@ describe('KeyPointsPane, document view: an uncertain mapping', () => {
     expect(b).toContain('Unassigned');
   });
 });
+
+describe('KeyPointsPane, t/3387: intellectual_lineage in both stored forms', () => {
+  it('renders an object entry by its name and a string entry as-is, in the attrs block', () => {
+    h.state = {
+      ...h.state,
+      taxonomy: {
+        'saf-beliefs-003': {
+          id: 'saf-beliefs-003', category: 'Beliefs', label: 'Lineage node', description: '',
+          graph_attributes: { intellectual_lineage: [{ name: 'Object lineage', description: 'Its description' }, 'String lineage', { description: 'Nameless description' }] },
+        },
+      },
+    };
+    const c = one({ taxonomy_node_id: 'saf-beliefs-003' });
+    expect(c).not.toContain('ga-sv-grid');
+    fire('kp-desc-toggle', 0); // the attrs button; the desc button is absent (no description)
+    const html = render();
+    expect(html).toContain('Object lineage');
+    expect(html).toContain('String lineage');
+    expect(html).not.toContain('Its description');
+    // The nameless object entry drops out entirely (as TaxonomyRefDetail's LineageSection filters it).
+    expect(html.split('<li>').length - 1).toBe(2);
+  });
+});

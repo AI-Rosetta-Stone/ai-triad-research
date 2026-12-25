@@ -58,28 +58,60 @@ function parseDiscrepancy(raw: unknown): FactDiscrepancy | undefined {
   };
 }
 
+// Same sentence as debate-workspace's GroundingNotice (t/3411).
+export const UNSEARCHED_AUTO_TEXT = "No web search was recorded for this automatic check. The result is the model's own answer.";
+
+export const NO_RECORDED_SOURCES_TEXT = 'No web sources were recorded for this check.';
+
 interface ParsedFactCheck {
   verdict: string;
   explanation: string;
   checkedText: string;
   isAuto: boolean;
   webSearchUsed: boolean;
+  /** An automatic check with a verdict but no recorded web search. */
+  unsearchedAuto: boolean;
+  /** A check a person asked for with no saved web source, whatever `web_search_used` says. */
+  noSources: boolean;
   webSearchQueries: string[];
   webSearchCitations: Array<{ url?: string; title?: string }>;
   targetAnId?: string;
   discrepancy?: FactDiscrepancy;
 }
 
-function parseFactCheckMeta(meta: Record<string, unknown>): ParsedFactCheck {
+/** Automatic checks save flat fields; give them the names a person-asked check uses. */
+function storedCheck(meta: Record<string, unknown>): Record<string, unknown> {
   const fc = (meta.fact_check ?? meta) as Record<string, unknown>;
+  if (fc.source === 'evidence_qbaf') return { ...fc, checked_text: fc.claim_text };
+  if (fc.source !== 'auto') return fc;
+  return { ...fc, explanation: fc.evidence, checked_text: fc.claim_text, target_an_id: fc.claim_id };
+}
+
+function listOf<T>(value: unknown): T[] {
+  return Array.isArray(value) ? value as T[] : [];
+}
+
+/** Whether anything outside the model is recorded behind a result (t/3411). */
+function uncheckedFlags(meta: Record<string, unknown>, fc: Record<string, unknown>, citations: unknown[]) {
+  const autoSource = fc.source === 'auto';
   return {
+    unsearchedAuto: autoSource && !fc.web_search_used && fc.verdict !== 'pending',
+    noSources: !!meta.fact_check && !autoSource && citations.length === 0,
+  };
+}
+
+function parseFactCheckMeta(meta: Record<string, unknown>): ParsedFactCheck {
+  const fc = storedCheck(meta);
+  const citations = listOf<{ url?: string; title?: string }>(fc.web_search_citations);
+  return {
+    ...uncheckedFlags(meta, fc, citations),
     verdict: (fc.verdict as string) ?? 'unknown',
     explanation: (fc.explanation as string) ?? '',
     checkedText: (fc.checked_text as string) ?? '',
-    isAuto: !!(fc.target_an_id),
+    isAuto: fc.source === 'auto' || !!(fc.target_an_id),
     webSearchUsed: !!(fc.web_search_used),
-    webSearchQueries: Array.isArray(fc.web_search_queries) ? fc.web_search_queries as string[] : [],
-    webSearchCitations: Array.isArray(fc.web_search_citations) ? fc.web_search_citations as Array<{ url?: string; title?: string }> : [],
+    webSearchQueries: listOf<string>(fc.web_search_queries),
+    webSearchCitations: citations,
     targetAnId: fc.target_an_id as string | undefined,
     discrepancy: parseDiscrepancy(fc.discrepancy),
   };
@@ -124,6 +156,44 @@ function DiscrepancyDetail({ discrepancy }: { discrepancy: FactDiscrepancy }) {
         actual <span style={{ color: 'var(--text-primary)' }}>&ldquo;{discrepancy.actual}&rdquo;</span>
       </div>
       <div>Source: {discrepancy.source}</div>
+    </div>
+  );
+}
+
+function CheckDetail({ fc }: { fc: ParsedFactCheck }) {
+  return (
+    <div className="factcheck-detail-expanded">
+      {fc.unsearchedAuto && <div className="diag-muted" style={{ fontSize: 'var(--text-2xs)', marginBottom: 4 }}>{UNSEARCHED_AUTO_TEXT}</div>}
+      {fc.noSources && <div className="diag-muted" style={{ fontSize: 'var(--text-2xs)', marginBottom: 4 }}>{NO_RECORDED_SOURCES_TEXT}</div>}
+      <div className="factcheck-detail-explanation">{fc.explanation}</div>
+      {fc.discrepancy && <DiscrepancyDetail discrepancy={fc.discrepancy} />}
+      {fc.targetAnId && <div className="diag-muted" style={{ fontSize: 'var(--text-2xs)' }}>AN node: {fc.targetAnId}</div>}
+      {fc.webSearchQueries.length > 0 && (
+        <div className="diag-muted" style={{ fontSize: 'var(--text-2xs)' }}>Queries: {fc.webSearchQueries.slice(0, 3).join(', ')}</div>
+      )}
+      {fc.webSearchCitations.length > 0 && (
+        <div style={{ fontSize: 'var(--text-2xs)', marginTop: 2 }}>
+          {fc.webSearchCitations.slice(0, 5).map((c, ci) => (
+            <div key={ci} className="diag-muted">{c.title || c.url || 'citation'}</div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CheckRow({ fc, expanded, onToggle }: { fc: ParsedFactCheck; expanded: boolean; onToggle: () => void }) {
+  return (
+    <div className="factcheck-detail-row" onClick={onToggle} role="button" tabIndex={0}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } }}>
+      <div className="factcheck-detail-header">
+        {/* No verdict colour when nothing outside the model is recorded (t/3411). */}
+        <VerdictChip verdict={fc.unsearchedAuto || fc.noSources ? 'neutral' : mapFactCheckVerdict(fc.verdict)} label={fc.verdict} />
+        {fc.discrepancy && <SeverityTag severity={fc.discrepancy.severity} />}
+        <span className="factcheck-detail-claim">{fc.checkedText}</span>
+        <span className="diag-muted" style={{ fontSize: 'var(--text-2xs)' }}>{fc.isAuto ? 'auto' : 'user'}{fc.webSearchUsed && !fc.noSources ? ' · web' : ''}{fc.unsearchedAuto ? ' · no web search' : ''}{fc.noSources ? ' · no web sources' : ''}</span>
+      </div>
+      {expanded && <CheckDetail fc={fc} />}
     </div>
   );
 }
@@ -237,32 +307,7 @@ export function VerificationSection({ transcript, anNodes }: VerificationSection
       {checks.length > 0 && (
         <div style={{ marginTop: 8 }} className="factcheck-detail-list">
           {checks.map((fc, i) => (
-            <div key={i} className="factcheck-detail-row" onClick={() => setExpandedIdx(expandedIdx === i ? null : i)} role="button" tabIndex={0}
-              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedIdx(expandedIdx === i ? null : i); } }}>
-              <div className="factcheck-detail-header">
-                <VerdictChip verdict={mapFactCheckVerdict(fc.verdict)} label={fc.verdict} />
-                {fc.discrepancy && <SeverityTag severity={fc.discrepancy.severity} />}
-                <span className="factcheck-detail-claim">{fc.checkedText}</span>
-                <span className="diag-muted" style={{ fontSize: 'var(--text-2xs)' }}>{fc.isAuto ? 'auto' : 'user'}{fc.webSearchUsed ? ' · web' : ''}</span>
-              </div>
-              {expandedIdx === i && (
-                <div className="factcheck-detail-expanded">
-                  <div className="factcheck-detail-explanation">{fc.explanation}</div>
-                  {fc.discrepancy && <DiscrepancyDetail discrepancy={fc.discrepancy} />}
-                  {fc.targetAnId && <div className="diag-muted" style={{ fontSize: 'var(--text-2xs)' }}>AN node: {fc.targetAnId}</div>}
-                  {fc.webSearchQueries.length > 0 && (
-                    <div className="diag-muted" style={{ fontSize: 'var(--text-2xs)' }}>Queries: {fc.webSearchQueries.slice(0, 3).join(', ')}</div>
-                  )}
-                  {fc.webSearchCitations.length > 0 && (
-                    <div style={{ fontSize: 'var(--text-2xs)', marginTop: 2 }}>
-                      {fc.webSearchCitations.slice(0, 5).map((c, ci) => (
-                        <div key={ci} className="diag-muted">{c.title || c.url || 'citation'}</div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            <CheckRow key={i} fc={fc} expanded={expandedIdx === i} onToggle={() => setExpandedIdx(expandedIdx === i ? null : i)} />
           ))}
         </div>
       )}

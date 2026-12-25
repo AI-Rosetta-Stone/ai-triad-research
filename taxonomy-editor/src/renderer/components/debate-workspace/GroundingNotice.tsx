@@ -13,18 +13,25 @@ export type GroundingKind = 'google' | 'tavily' | 'none';
 
 export const NO_WEB_SOURCES_TEXT = "No web sources for this claim check. Web search was unavailable, so this result rests on the model's own knowledge.";
 export const FALLBACK_SOURCES_TEXT = 'Sources from fallback search';
+/** t/3411: a check a person asked for with no saved web source. */
+export const NO_RECORDED_SOURCES_TEXT = 'No web sources were recorded for this check.';
+/** t/3411: an automatic check with no recorded web search. */
+export const UNSEARCHED_AUTO_TEXT = "No web search was recorded for this automatic check. The result is the model's own answer.";
 
 /** Narrows the untyped server value; anything unknown counts as absent. */
 export function groundingOf(value: unknown): GroundingKind | undefined {
   return value === 'google' || value === 'tavily' || value === 'none' ? value : undefined;
 }
 
-export function GroundingNotice({ grounding, advanced = false }: { grounding: GroundingKind | undefined; advanced?: boolean }) {
-  if (grounding === 'none') {
+export function GroundingNotice({ grounding, advanced = false, unsearchedAuto = false, noRecordedSources = false }: { grounding: GroundingKind | undefined; advanced?: boolean; unsearchedAuto?: boolean; noRecordedSources?: boolean }) {
+  // The 'none' grounding says more (search was unavailable), so it wins over the plain no-sources line.
+  const recorded = grounding === 'none' ? NO_WEB_SOURCES_TEXT : noRecordedSources ? NO_RECORDED_SOURCES_TEXT : undefined;
+  const text = unsearchedAuto ? UNSEARCHED_AUTO_TEXT : recorded;
+  if (text) {
     return (
       <p className="debate-grounding-notice" role="note">
         <span className="debate-grounding-notice-icon" aria-hidden="true">i</span>
-        <span>{NO_WEB_SOURCES_TEXT}</span>
+        <span>{text}</span>
       </p>
     );
   }

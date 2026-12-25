@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderWithTopic as render } from '../../../topic/testing';
 import userEvent from '@testing-library/user-event';
-import { VerificationSection } from './VerificationSection';
+import { VerificationSection, UNSEARCHED_AUTO_TEXT, NO_RECORDED_SOURCES_TEXT } from './VerificationSection';
 import type { VerificationSectionProps } from './VerificationSection';
 import type { ArgumentNetworkNode } from '../../../types/debate';
 
@@ -60,7 +60,7 @@ function makeFactCheck(
         target_an_id: opts.targetAnId ?? (opts.isAuto ? 'acc-B-001' : undefined),
         web_search_used: opts.webSearchUsed ?? false,
         web_search_queries: opts.webSearchQueries ?? [],
-        web_search_citations: opts.webSearchCitations ?? [],
+        web_search_citations: opts.webSearchCitations ?? [{ title: 'Default source' }],
         ...(opts.discrepancy !== undefined ? { discrepancy: opts.discrepancy } : {}),
       },
     },
@@ -460,5 +460,58 @@ describe('parseFactCheckMeta — field extraction (via rendered output)', () => 
     await userEvent.click(screen.getByText('no queries'));
     // No queries section should appear — no crash
     expect(screen.queryByText(/Queries:/)).not.toBeInTheDocument();
+  });
+});
+
+describe('VerificationSection — automatic check without a web search (t/3413)', () => {
+  // The flat shape automatic checks save: no metadata.fact_check.
+  const autoEntry = (over: Record<string, unknown> = {}): TranscriptEntry => ({
+    type: 'fact-check',
+    content: '',
+    metadata: {
+      source: 'auto', verdict: 'supported', evidence: 'The toll is $9.',
+      claim_text: 'toll claim', claim_id: 'AN-7', web_search_used: false, ...over,
+    },
+  });
+
+  it('labels it auto, marks it, and says the result is the model’s own answer', async () => {
+    render(<VerificationSection transcript={[autoEntry()]} anNodes={NO_AN_NODES} />);
+    expect(screen.getByText('auto · no web search')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('toll claim'));
+    expect(screen.getByText(UNSEARCHED_AUTO_TEXT)).toBeInTheDocument();
+    expect(screen.getByText('The toll is $9.')).toBeInTheDocument();
+    expect(screen.getByText(/AN-7/)).toBeInTheDocument();
+    expect(screen.getByText('supported')).toHaveClass('verdict-chip--neutral');
+  });
+
+  it.each([{ web_search_used: true }, { verdict: 'pending' }, { source: 'evidence_qbaf' }])(
+    'says nothing for %o',
+    async (over) => {
+      render(<VerificationSection transcript={[autoEntry(over)]} anNodes={NO_AN_NODES} />);
+      await userEvent.click(screen.getByText('toll claim'));
+      expect(screen.queryByText(UNSEARCHED_AUTO_TEXT)).not.toBeInTheDocument();
+      expect(screen.queryByText(/no web search/)).not.toBeInTheDocument();
+    },
+  );
+});
+
+describe('VerificationSection — asked check with no saved web sources (t/3411)', () => {
+  const asked = (citations: Array<{ url?: string; title?: string }>) =>
+    makeFactCheck('supported', 'asked claim', { webSearchUsed: true, webSearchCitations: citations });
+
+  it('tags it, drops the verdict colour and the web mark, whatever web_search_used says', async () => {
+    render(<VerificationSection transcript={[asked([])]} anNodes={NO_AN_NODES} />);
+    expect(screen.getByText('user · no web sources')).toBeInTheDocument();
+    expect(screen.getByText('supported')).toHaveClass('verdict-chip--neutral');
+    await userEvent.click(screen.getByText('asked claim'));
+    expect(screen.getByText(NO_RECORDED_SOURCES_TEXT)).toBeInTheDocument();
+  });
+
+  it('leaves a check with sources as it was', async () => {
+    render(<VerificationSection transcript={[asked([{ title: 'Source A' }])]} anNodes={NO_AN_NODES} />);
+    expect(screen.getByText('user · web')).toBeInTheDocument();
+    expect(screen.getByText('supported')).toHaveClass('verdict-chip--pass');
+    await userEvent.click(screen.getByText('asked claim'));
+    expect(screen.queryByText(NO_RECORDED_SOURCES_TEXT)).not.toBeInTheDocument();
   });
 });

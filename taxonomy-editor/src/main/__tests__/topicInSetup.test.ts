@@ -22,6 +22,7 @@ vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged:
 import { createConflictFile, getSourcesDir, isDataAvailable, validateDataRoot } from '../fileIO.js';
 import { saveChatSession } from '../chatIO.js';
 import { saveDebateSession } from '../debateIO.js';
+import { updateConflictStore } from '../conflictStore.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';
 import { assertTopicServed, chooseServedTopic, resetServedTopic } from '../servedTopic.js';
 
@@ -33,7 +34,7 @@ tfs.writeFileSync(path.join(H.root, 'setup', 'flow.json'), JSON.stringify({ sche
 describe('a topic still in setup (t/3407)', () => {
   it('starts, counts as data, and is not the AI topic', async () => {
     resetServedTopic();
-    expect((await chooseServedTopic(H.root)).kind).toBe('setup');
+    expect(await chooseServedTopic(H.root)).toMatchObject({ kind: 'setup', pending: {} });
     expect(() => validateDataRoot()).not.toThrow();
     expect(isDataAvailable()).toBe(true);
     expect(getSourcesDir()).toBeNull();
@@ -47,7 +48,17 @@ describe('a topic still in setup (t/3407)', () => {
     await expect(saveDebateSession({ id: 'd1', title: 'x', transcript: [] }, 'test', BUILTIN_AI_CONTEXT)).rejects.toThrow('still being set up');
     expect(() => saveChatSession({ id: 'c1', title: 'x', messages: [] })).toThrow('still being set up');
     expect(() => createConflictFile('claim-2', { claim_id: 'claim-2' })).toThrow('still being set up');
+    await expect(updateConflictStore(path.join(H.root, 'conflicts'), () => true)).rejects.toThrow('still being set up');
     expect(fs.readdirSync(H.root, { recursive: true }).sort()).toEqual(before);
+  });
+
+  it('refuses a folder whose setup progress cannot be read, instead of serving the AI topic', async () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'broken-setup-'));
+    const files = guardedFs(other);
+    files.mkdirSync(path.join(other, 'setup'), { recursive: true });
+    files.writeFileSync(path.join(other, 'setup', 'flow.json'), '{');
+    resetServedTopic();
+    expect(await chooseServedTopic(other)).toMatchObject({ kind: 'refused', error: { code: 'TOPIC_SETUP_UNREADABLE' } });
   });
 
   it('leaves a folder with neither a manifest nor setup progress as before', async () => {

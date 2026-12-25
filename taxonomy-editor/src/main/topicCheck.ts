@@ -19,7 +19,7 @@ export type TopicFolderCheck =
 
 const refused = (reason: string): TopicFolderCheck => ({ ok: false, reason });
 /** Text a topic's author wrote: no control or format characters reach the screen. */
-const shown = (text: string): string => text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').slice(0, 300);
+export const shown = (text: string): string => text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').slice(0, 300);
 
 const hasEntries = (dir: string): boolean => {
   try {
@@ -51,7 +51,11 @@ async function check(folder: string, env: NodeJS.ProcessEnv): Promise<TopicFolde
 
   const state = await packFolderState(createFsTopicReader(folder), (message) => console.warn(`WARN topicCheck: ${message}`));
   if (state.kind === 'broken') return refused(shown(state.reason));
-  if (state.kind === 'in_setup') return refused('That topic is still being set up, and the app cannot open it yet.');
+  // A topic in setup has no manifest or taxonomy yet (t/3407). PowerShell treats it as a topic on its setup/flow.json.
+  if (state.kind === 'in_setup') {
+    const { topicId, name } = state.flow.pending ?? {};
+    return checkedForGit(folder, env, topicId ?? '', name ?? path.basename(folder));
+  }
 
   // Without topic.json PowerShell does not treat the folder as a topic and runs plain git in it (Security, t/3344#3). The AI
   // data stays reachable as the home entry, which is not checked here.
@@ -61,10 +65,15 @@ async function check(folder: string, env: NodeJS.ProcessEnv): Promise<TopicFolde
   if ('error' in loaded) return refused(shown(loaded.error.message));
   if (!('topic' in loaded)) return refused('That folder has no topic.json.');
   if (!hasEntries(path.join(folder, loaded.topic.taxonomyDir))) return refused(`That topic's folder '${shown(loaded.topic.taxonomyDir)}' is missing or empty.`);
+  return checkedForGit(folder, env, loaded.topic.id, loaded.topic.name);
+}
+
+/** The last step for any topic: nothing in the folder that git would run. */
+async function checkedForGit(folder: string, env: NodeJS.ProcessEnv, id: string, name: string): Promise<TopicFolderCheck> {
   const hazard = plainGitHazard(folder);
   if (hazard) return refused(shown(hazard));
   const git = await gitProblem(folder, env);
-  return git ? refused(git) : { ok: true, id: loaded.topic.id, name: loaded.topic.name };
+  return git ? refused(git) : { ok: true, id, name: shown(name) };
 }
 
 /** Never throws: a folder that cannot be read is refused with a plain reason. */

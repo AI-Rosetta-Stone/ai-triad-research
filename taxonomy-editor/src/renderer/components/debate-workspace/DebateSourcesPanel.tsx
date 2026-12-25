@@ -41,7 +41,7 @@ export function VerdictNote({ verdict, cards }: { verdict: NonNullable<DebateSou
   const label = cards === 1 ? 'Fact-check on the statement citing it:' : 'Fact-checks on statements citing it:';
   return (
     <span className="dsp-verdict-note">
-      {label} <span className="dsp-verdict" data-verdict={verdict}>{pillTextOf(verdict === 'pending' ? undefined : verdict)}</span>{cards > 1 && ` (worst of ${cards})`}
+      {label} <span className="dsp-verdict" data-verdict={verdict}>{pillTextOf(verdict)}</span>{cards > 1 && ` (worst of ${cards})`}
     </span>
   );
 }

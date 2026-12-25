@@ -353,7 +353,7 @@ export interface GraphAttributes {
   falsifiability?: string;
   audience?: string;
   emotional_register?: string;
-  intellectual_lineage?: string[];
+  intellectual_lineage?: Array<string | { name?: string; description?: string }>;
   steelman_vulnerability?: string;
 }
 
