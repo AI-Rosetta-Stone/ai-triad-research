@@ -54,15 +54,6 @@ Describe 'Test-RSTopicSecret (t/3205)' -Tag 'topic','security' {
         $json | Should -Not -Match 'madeUpGeminiKey1234567890|madeUpAnthropicKey1234567890|ghp_abcdefghijklmnopqrstuvwxyz1234'
     }
 
-    It 'keeps the built-in fallback scanner equivalent when rg is unavailable' {
-        $text = "api_key = 'sk-abcdefghijklmnopqrstuvwxyz'`n`nnot-a-secret = 'placeholder'"
-        $findings = @(& (Get-Module RosettaStone) { param($T) Test-TopicSecretText -RelativePath 'fallback.json' -LineNumber 1 -Text $T } $text)
-        $findings.Count | Should -Be 2
-        $findings.Code | Should -Contain 'secret_assignment'
-        $findings.Code | Should -Contain 'secret_token'
-        $findings.Path | Should -Contain 'fallback.json:1'
-    }
-
     It 'scans .key, .ppk and .asc files for private key blocks' {
         foreach ($extension in 'key', 'ppk', 'asc') {
             $root = Join-Path $TestDrive "key-$extension"

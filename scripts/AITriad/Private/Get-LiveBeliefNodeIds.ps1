@@ -55,5 +55,5 @@ function Get-LiveBeliefNodeIds {
         [void]$live.Add($resolved)
         if ($resolved -cne $id) { $map[$id] = $resolved }
     }
-    [pscustomobject]@{ Live = $live; All = $all; ResolveMap = $map; Nodes = $nodes.ToArray() }
+    [pscustomobject]@{ Live = $live; All = $all; ResolveMap = $map }
 }

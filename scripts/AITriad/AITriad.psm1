@@ -1154,7 +1154,6 @@ Export-ModuleMember -Function @(
     'Update-NodeTestingRecord'
     # t/1654 — pre-embedding TAXONOMY_DIR validation
     'Test-TaxonomyDirContents'
-    'Test-TopicPack'
     # t/1806 — Entity ontology Phase 1: extraction + maintenance reports
     'Invoke-EntityExtraction'
     'Get-EntityReport'

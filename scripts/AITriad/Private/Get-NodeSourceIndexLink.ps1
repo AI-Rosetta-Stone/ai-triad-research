@@ -44,7 +44,7 @@ function Get-NodeSourceIndexKeyPointLink {
     )
     $povs = Get-NodeSourceIndexLinkProp $Summary 'pov_summaries'
     if (-not $povs) { return }
-    foreach ($pov in @($povs.PSObject.Properties | ForEach-Object { $_.Name })) {
+    foreach ($pov in $povs.PSObject.Properties.Name) {
         $block = $povs.$pov
         if (-not ($block.PSObject.Properties['key_points'])) { continue }
         foreach ($kp in @($block.key_points)) {
