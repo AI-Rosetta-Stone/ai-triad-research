@@ -54,6 +54,36 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
 
 describe('runBackfill on a topic other than AI (t/3326)', () => {
+  // A committed link leaves git's status clean. Windows needs a privilege to make a file link, so these run where one can be made.
+  it.for([['outside the folder', false], ['inside the folder', true]] as const)('refuses --write when a camp file is a link to a file %s, writing none', async ([_where, inside], ctx) => {
+    save('d1');
+    const linked = path.join(root, 'taxonomy', 'data', path.basename(topic.camps.at(-1)!.taxonomyFile));
+    const elsewhere = inside ? root : fs.mkdtempSync(path.join(os.tmpdir(), 'backfill-outside-'));
+    const target = path.join(elsewhere, 'target.json');
+    fs.renameSync(linked, target);
+    try { fs.symlinkSync(target, linked, 'file'); } catch { ctx.skip(); }
+    commit();
+    const before = [campFile(), target].map(f => fs.readFileSync(f, 'utf-8'));
+    await expect(runBackfill(root, true, topic)).rejects.toThrow(/link/);
+    expect([campFile(), target].map(f => fs.readFileSync(f, 'utf-8'))).toEqual(before);
+    if (!inside) fs.rmSync(elsewhere, { recursive: true, force: true });
+  });
+
+  // A junction needs no privilege on Windows; elsewhere the type is ignored and this is a folder link.
+  it.each([['outside the folder', false], ['inside the folder', true]])('refuses --write when the camp files\' folder is a link to one %s, writing none', async (_where, inside) => {
+    save('d1');
+    const data = path.join(root, 'taxonomy', 'data');
+    const elsewhere = inside ? path.join(root, 'moved') : fs.mkdtempSync(path.join(os.tmpdir(), 'backfill-outside-'));
+    fs.cpSync(data, elsewhere, { recursive: true });
+    fs.rmSync(data, { recursive: true });
+    fs.symlinkSync(elsewhere, data, 'junction');
+    const target = path.join(elsewhere, 'builder.json');
+    const before = fs.readFileSync(target, 'utf-8');
+    await expect(runBackfill(root, true, topic)).rejects.toThrow(/link/);
+    expect(fs.readFileSync(target, 'utf-8')).toBe(before);
+    if (!inside) fs.rmSync(elsewhere, { recursive: true, force: true });
+  });
+
   it('refuses --write on a camp file with uncommitted edits', async () => {
     save('d1');
     fs.appendFileSync(campFile(), '\n');

@@ -10,7 +10,8 @@
  * debates/ folder are read from its pack, and only its own debates that record the wording they used are counted (t/3326).
  * --write refuses a camp file with uncommitted edits, and never commits. A topic folder's own git settings can run a program, so another
  * topic's folder must pass the pack git policy (lib/topic/packGit.ts) before any git runs in it, and must be a git repository. A pack that
- * carries the AI topic's id is read and written in the data root, not in its own folder.
+ * carries the AI topic's id is read and written in the data root, not in its own folder. Another topic's camp files are read and written
+ * through lib/topic/packFiles.ts, and a link anywhere on the way to any of them refuses the write before the first one.
  *
  * Reads all debate-*.json sessions from <data>/debates/, calls harvestDebateTested
  * for sessions with argument_network data, and creates "cited" entries for sessions
@@ -42,6 +43,7 @@ import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 import type { CampSlice } from './campSlice.js';
 import { checkSessionTopic } from './sessionTopic.js';
 import { runPackGit } from '../topic/packGit.js';
+import { readPackFileSync, writePackFileSync } from '../topic/packFiles.js';
 
 // Node entry point: configure the description hasher for the harvest writer.
 // debateTested.ts stays crypto-free so it can be bundled into the renderer (t/1591).
@@ -171,12 +173,12 @@ const TOOL: BatchTool = {
 };
 
 /** Where one topic's camp files and saved debates are. The AI topic keeps its paths under the data root; another reads its own pack (t/3326). */
-function layoutOf(topic: CampSlice | TopicContext, repoRoot: string): { taxonomyDir: string; campFiles: string[]; debatesDir: string; statusOf: GitStatus } {
+function layoutOf(topic: CampSlice | TopicContext, repoRoot: string): { taxonomyDir: string; campFiles: string[]; debatesDir: string; files: CampFiles } {
   if (topic.id === BUILTIN_AI_CONTEXT.id) {
     const dataRoot = resolveDataRoot(repoRoot);
     const taxonomyDir = path.join(dataRoot, 'taxonomy', 'Origin');
     const campFiles = ['accelerationist.json', 'safetyist.json', 'skeptic.json'];
-    return { taxonomyDir, campFiles, debatesDir: path.join(dataRoot, 'debates'), statusOf: async file => gitStatusOf(file) };
+    return { taxonomyDir, campFiles, debatesDir: path.join(dataRoot, 'debates'), files: DATA_ROOT_FILES };
   }
   if (!('hasPackLayout' in topic) || !topic.hasPackLayout) {
     throw new ActionableError({
@@ -190,7 +192,7 @@ function layoutOf(topic: CampSlice | TopicContext, repoRoot: string): { taxonomy
     taxonomyDir: topic.resolve(topic.taxonomyDir),
     campFiles: topic.camps.map(c => c.taxonomyFile),
     debatesDir: path.join(resolveRunDataRoot(topic, () => repoRoot)!, 'debates'),
-    statusOf: file => packStatusOf(topic.packRoot, file),
+    files: packCampFiles(topic.packRoot),
   };
 }
 
@@ -234,8 +236,53 @@ function applyRecordedWording(nodes: Iterable<PovNode>, sessions: ReadonlyMap<st
   }
 }
 
-/** git status of one file a run is about to write; null where there is nothing to check. */
-type GitStatus = (file: string) => Promise<string | null>;
+/** How a run reads and writes its camp files. */
+interface CampFiles {
+  read(file: string): string;
+  /** Refuses, before the first write, a target that must not be written through. */
+  checkTargets(files: readonly string[]): void;
+  /** git status of one file about to be written; null where there is nothing to check. */
+  statusOf(file: string): Promise<string | null>;
+  write(file: string, text: string): void;
+}
+
+/** The AI topic's files, in the data root. */
+const DATA_ROOT_FILES: CampFiles = {
+  read: file => fs.readFileSync(file, 'utf-8'),
+  checkTargets: () => {},
+  statusOf: async file => gitStatusOf(file),
+  write: (file, text) => fs.writeFileSync(file, text, 'utf-8'),
+};
+
+/** A topic folder's files may be anyone's work: a link can point anywhere, so they go through the pack file module. */
+function packCampFiles(packRoot: string): CampFiles {
+  const packPath = (file: string) => path.relative(packRoot, file).split(path.sep).join('/');
+  return {
+    read(file) {
+      const bytes = readPackFileSync(packRoot, packPath(file));
+      if (bytes) return bytes.toString('utf-8');
+      throw new ActionableError({ goal: TOOL.goal, problem: `the camp file ${file} is not there`, location: TOOL.location, nextSteps: TOOL.nextSteps });
+    },
+    checkTargets: files => files.forEach(file => assertNoLink(packRoot, packPath(file))),
+    statusOf: file => packStatusOf(packRoot, file),
+    write: (file, text) => writePackFileSync(packRoot, packPath(file), text),
+  };
+}
+
+/** The writer refuses a link too, but only as it reaches each file; this looks at them all before any is written. */
+function assertNoLink(packRoot: string, packPath: string): void {
+  let current = packRoot;
+  for (const segment of packPath.split('/')) {
+    current = path.join(current, segment);
+    if (!fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
+    throw new ActionableError({
+      goal: TOOL.goal,
+      problem: `${packPath} has a link on its path, and nothing is written through a link`,
+      location: 'backfillDebateTested.runBackfill --write',
+      nextSteps: ['Replace the link in the topic folder with the file or folder itself, then run the backfill again.'],
+    });
+  }
+}
 
 /** git status of one file in a topic folder, through the checked reader: it refuses a folder that fails the policy or is no repository. */
 async function packStatusOf(packRoot: string, file: string): Promise<string> {
@@ -260,7 +307,7 @@ function gitStatusOf(file: string): string | null {
 }
 
 /** Refuses when a file about to be written has edits git has not committed, or when git cannot say (t/3279). */
-async function assertNoUncommittedEdits(files: readonly string[], statusOf: GitStatus): Promise<void> {
+async function assertNoUncommittedEdits(files: readonly string[], statusOf: CampFiles['statusOf']): Promise<void> {
   for (const file of files) {
     const status = await statusOf(file);
     if (status === null) {
@@ -286,7 +333,7 @@ function skipReason(session: DebateSession, topicId: string): string | null {
 
 /** @param topic The topic to backfill: the built-in AI one, or a pack's full context (t/3326). */
 export async function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice | TopicContext): Promise<BackfillStats> {
-  const { taxonomyDir, campFiles, debatesDir, statusOf } = layoutOf(topic, repoRoot);
+  const { taxonomyDir, campFiles, debatesDir, files } = layoutOf(topic, repoRoot);
   const isCampRef = campRefFilter(topic);
   const counted = new Map<string, Wording>();
 
@@ -297,7 +344,7 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
 
   for (const filename of campFiles) {
     const filePath = path.join(taxonomyDir, filename);
-    const data: PovFile = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    const data: PovFile = JSON.parse(files.read(filePath));
     povFiles.set(filename, data);
     for (const node of data.nodes) {
       nodeMap.set(node.id, node);
@@ -502,10 +549,12 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
 
   if (writeMode) {
     console.log('\nWriting updated taxonomy files...');
-    await assertNoUncommittedEdits(campFiles.map(f => path.join(taxonomyDir, f)), statusOf);
+    const targets = campFiles.map(f => path.join(taxonomyDir, f));
+    files.checkTargets(targets);
+    await assertNoUncommittedEdits(targets, files.statusOf);
     for (const [filename, data] of povFiles) {
       const filePath = path.join(taxonomyDir, filename);
-      fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + '\n', 'utf-8');
+      files.write(filePath, JSON.stringify(data, null, 2) + '\n');
       console.log(`  Wrote ${filename}`);
     }
     console.log('Done.');
