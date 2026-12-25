@@ -43,3 +43,13 @@
 }
 .source-page h1 { margin: 0 0 16px; }
 .source-page p { margin: 0 0 12px; line-height: 1.5; }
+.source-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+.source-filter-count { margin-left: auto; color: var(--text-secondary); }
