@@ -1,0 +1,63 @@
+/* t/3193: the new-topic setup flow (docs/ux/new-topic-flow.md 3). */
+.topic-setup {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+  color: var(--text-primary);
+}
+.topic-stepper { border-right: 1px solid var(--border-color); padding: 12px; overflow: auto; }
+.topic-stepper ol { list-style: none; margin: 0 0 16px; padding: 0; }
+.topic-stepper button {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.topic-stepper button:disabled { cursor: default; color: var(--text-muted); }
+.topic-stepper button[aria-current='step'] .topic-step-name { font-weight: 600; }
+.topic-step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--border-color);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.topic-step-number--current, .topic-step-number--reopened { border: 2px solid var(--text-primary); }
+.topic-step-name, .topic-step-subtitle { display: block; }
+.topic-step-subtitle, .topic-spent, .topic-purpose, .topic-status-note { color: var(--text-secondary); font-size: var(--text-sm); }
+.topic-setup-main { overflow: auto; padding: 16px 24px; max-width: 880px; }
+.topic-setup-footer {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-color);
+}
+.topic-setup-next { display: flex; align-items: center; gap: 12px; }
+.topic-status {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  margin: 8px 0;
+  background: var(--bg-secondary);
+}
+.topic-status button { margin-right: 8px; }
+.topic-status--warning, .topic-status--error { border-color: var(--warning-border); }
+.topic-status-budget { display: block; margin-bottom: 8px; }
+@media (max-width: 900px) {
+  .topic-setup { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .topic-stepper { border-right: 0; border-bottom: 1px solid var(--border-color); }
+}
+.topic-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
