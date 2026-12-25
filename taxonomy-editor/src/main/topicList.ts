@@ -23,6 +23,12 @@ export type TopicList = z.infer<typeof TopicList>;
 export const topicListFile = (userData: string): string => path.join(userData, 'topics.json');
 export const sameFolder = (a: string, b: string): boolean => path.relative(a, b) === '';
 
+let chosen: string | null = null;
+/** The folder this run was switched to (chosenTopic.ts), or null. */
+export const markChosenFolder = (folder: string | null): void => { chosen = folder; };
+/** True for a folder opened through the switcher: its git config is someone else's until checked. */
+export const isChosenFolder = (folder: string): boolean => chosen !== null && sameFolder(chosen, folder);
+
 const empty = (): TopicList => ({ schemaVersion: 1, open: null, topics: [] });
 
 /** An unreadable list is an empty one, with a WARN: the app then opens its usual folder. */
