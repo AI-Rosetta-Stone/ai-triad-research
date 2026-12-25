@@ -38,12 +38,31 @@ export function loadSourceMarks(): Promise<SourceMarks> {
   return loading;
 }
 
+// t/3305: on the desktop the index is rebuilt outside the app, so the marks are read again when the window comes back to the front.
+// One listener for every screen that shows marks, so a return reads once.
+const screens = new Set<(m: SourceMarks) => void>();
+
+function readAgain(): void {
+  loading = null;
+  void loadSourceMarks().then(m => screens.forEach(show => show(m)));
+}
+
+function watch(show: (m: SourceMarks) => void): () => void {
+  if (screens.size === 0 && 'electronAPI' in window) window.addEventListener('focus', readAgain);
+  screens.add(show);
+  return () => {
+    screens.delete(show);
+    if (screens.size === 0) window.removeEventListener('focus', readAgain);
+  };
+}
+
 export function useSourceMarks(): SourceMarks {
   const [marks, setMarks] = useState<SourceMarks>(NONE);
   useEffect(() => {
     let live = true;
+    const stop = watch(setMarks);
     void loadSourceMarks().then(m => { if (live) setMarks(m); });
-    return () => { live = false; };
+    return () => { live = false; stop(); };
   }, []);
   return marks;
 }
