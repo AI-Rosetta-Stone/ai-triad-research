@@ -12,6 +12,19 @@ function Add-TopicPackFinding {
     $Findings.Add([pscustomobject]@{ Severity = 'error'; Code = $Code; Path = $Path; Message = $Message })
 }
 
+function Invoke-TopicPackGit {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$PackRoot, [Parameter(Mandatory)][string[]]$Arguments)
+    Set-StrictMode -Version Latest
+    $configuredRoot = Get-DataRoot -IgnoreEnvOverride
+    $sameRepository = & (Get-Module RosettaStone) { param($Folder, $Root) Test-RSSameRepository -Folder $Folder -Root $Root } $PackRoot $configuredRoot
+    if ($sameRepository) { return Invoke-AITDataGit -Directory $PackRoot -Arguments $Arguments }
+    try { return RosettaStone\Invoke-RSTopicGit -Path $PackRoot -Arguments $Arguments }
+    catch {
+        return [pscustomobject]@{ ExitCode = 128; Output = @(); Error = $_.Exception.Message; Refused = $true }
+    }
+}
+
 function Get-TopicPackCompletionFinding {
     [CmdletBinding()]
     [OutputType([pscustomobject[]])]
@@ -37,13 +50,16 @@ function Get-TopicPackCompletionFinding {
     }
 
     # Public pack history must never include the private sources repository's documents.
+    # Check whenever this is a git repository, even if sources/ was deleted from disk.
     $sourcesRoot = Join-Path $PackRoot 'sources'
-    if (Test-Path -LiteralPath $sourcesRoot -PathType Container) {
+    if (Test-Path -LiteralPath (Join-Path $PackRoot '.git')) {
         $tracked = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
         $unverifiable = $false
+        $shallow = Invoke-TopicPackGit -PackRoot $PackRoot -Arguments @('rev-parse', '--is-shallow-repository')
+        if ($shallow.ExitCode -ne 0 -or ([string]$shallow.Output).Trim() -eq 'true') { $unverifiable = $true }
         $runs = @(
-            (Invoke-AITDataGit -Directory $PackRoot -Arguments @('ls-files', '--', 'sources')),
-            (Invoke-AITDataGit -Directory $PackRoot -Arguments @('log', '--full-history', '--all', '--format=', '--name-only', '--', 'sources'))
+            (Invoke-TopicPackGit -PackRoot $PackRoot -Arguments @('ls-files', '--', ':(icase)sources')),
+            (Invoke-TopicPackGit -PackRoot $PackRoot -Arguments @('log', '--full-history', '--all', '--format=', '--name-only', '--', ':(icase)sources'))
         )
         foreach ($run in $runs) {
             if ($run.ExitCode -ne 0) {
@@ -55,7 +71,7 @@ function Get-TopicPackCompletionFinding {
             }
         }
         if ($unverifiable) {
-            Add-TopicPackFinding $findings 'sources_history_unverifiable' 'sources/' 'The topic-pack git policy refused the sources-history check; do not push until it can be verified.'
+            Add-TopicPackFinding $findings 'sources_history_unverifiable' 'sources/' 'The sources-history check could not be completed (git failed, refused or is shallow); do not push until full history can be verified.'
         }
         if ($tracked.Count -gt 0) {
             $shown = @($tracked | Sort-Object | Select-Object -First 10) -join ', '
@@ -155,7 +171,7 @@ function Get-TopicPackCompletionFinding {
             Add-TopicPackFinding $findings 'sources_index_missing' $sourcesIndexRelative 'Sources exist but sources-index.json is missing; run Export-SourcesIndex.'
         }
         else {
-            $headRun = Invoke-AITDataGit -Directory $sourcesRoot -Arguments @('rev-parse', 'HEAD')
+            $headRun = Invoke-TopicPackGit -PackRoot $sourcesRoot -Arguments @('rev-parse', 'HEAD')
             $head = @($headRun.Output | Where-Object { $_ -and $_.Trim() } | Select-Object -First 1)
             if ($headRun.ExitCode -ne 0 -or $head.Count -eq 0) {
                 Add-TopicPackFinding $findings 'sources_index_unverifiable' $sourcesIndexRelative 'The sources repository HEAD cannot be read, so sources-index.json cannot be shown current.'
