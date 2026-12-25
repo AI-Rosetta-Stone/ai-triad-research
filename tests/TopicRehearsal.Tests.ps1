@@ -23,7 +23,9 @@ BeforeAll {
     $script:Log = Join-Path $TestDrive 'refused.log'
     $env:TOPIC_REHEARSAL_ANSWERS = Join-Path $Fixtures 'answers.json'
     $env:TOPIC_REHEARSAL_LOG = $script:Log
-    $env:NODE_OPTIONS = "--import $(([uri](Join-Path $Fixtures 'replay-fetch.mjs')).AbsoluteUri)"
+    # UriKind.Absolute: on Linux, [uri] reads a rooted path as a relative address and its AbsoluteUri is empty.
+    $Preload = [System.Uri]::new((Join-Path $Fixtures 'replay-fetch.mjs'), [System.UriKind]::Absolute).AbsoluteUri
+    $env:NODE_OPTIONS = "--import $Preload"
     $env:GEMINI_API_KEY = 'recorded-answers-no-key'
     $env:AI_API_KEY = $null; $env:AI_MODEL = $null
 
