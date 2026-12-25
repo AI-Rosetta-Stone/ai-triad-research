@@ -7,7 +7,8 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useInquiryStore } from '../../hooks/useInquiryStore';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
-import { CAMP_LABELS, isZeroResult } from './inquiryDisplay';
+import { isZeroResult } from './inquiryDisplay';
+import { useInquiryCamps } from './useInquiryCamps';
 import { InquiryExportDropdown } from './InquiryExportDropdown';
 import { InquiryShareControl } from './InquiryShareControl';
 import { GroundingSection } from './GroundingSection';
@@ -39,9 +40,9 @@ function truncationCause(terminationReason: string | null, callBudget: number): 
 }
 
 /** Extracted from the component (ESLint complexity) — pure request/result, no component state. */
-async function runExport(result: import('../../bridge/types').InquiryResult, format: ExportFormat): Promise<{ ok: true } | { ok: false; message: string }> {
+async function runExport(result: import('../../bridge/types').InquiryResult, format: ExportFormat, camps?: ReturnType<typeof useInquiryCamps>['exportCamps']): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
-    await api.exportInquiryToFile(result, result.request.question, format);
+    await api.exportInquiryToFile(result, result.request.question, format, camps);
     return { ok: true };
   } catch (err) {
     getGlobalRecorder()?.record({
@@ -156,6 +157,7 @@ export function InquiryAnswerPanel() {
   const [rawRunDeleted, setRawRunDeleted] = useState(false);
   const loadDebate = useDebateStore(s => s.loadDebate);
   const setActiveTab = useTaxonomyStore(s => s.setActiveTab);
+  const { campLabel, exportCamps } = useInquiryCamps();
 
   const handleViewRawRun = async (debateId: string) => {
     setRawRunDeleted(false);
@@ -166,7 +168,7 @@ export function InquiryAnswerPanel() {
   const handleExport = async (format: ExportFormat) => {
     if (!result) return;
     setExportError(null);
-    const outcome = await runExport(result, format);
+    const outcome = await runExport(result, format, exportCamps);
     if (!outcome.ok) setExportError(outcome.message);
   };
 
@@ -270,7 +272,7 @@ export function InquiryAnswerPanel() {
           <div className="inquiry-camps">
             {result.campVerdicts.map((cv) => (
               <div className="inquiry-camp" data-camp={cv.camp} key={cv.camp}>
-                <div className="inquiry-who">{CAMP_LABELS[cv.camp]}</div>
+                <div className="inquiry-who">{campLabel(cv.camp)}</div>
                 <p>{cv.verdict}</p>
                 {cv.nodes.length > 0 && (
                   <div className="inquiry-nodes mono">{cv.nodes.map((n) => n.label).join(' · ')}</div>

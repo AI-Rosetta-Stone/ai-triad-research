@@ -10,7 +10,8 @@
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { PublicInquiryShare } from '@lib/inquiry';
-import { CAMP_LABELS, FIDELITY_LABELS, trustVerdictLabel } from './inquiry/inquiryDisplay';
+import { FIDELITY_LABELS, trustVerdictLabel } from './inquiry/inquiryDisplay';
+import { useInquiryCamps } from './inquiry/useInquiryCamps';
 import { InquiryTagScope } from './InquiryTagScope';
 import { PublicGroundingSection } from './inquiry/PublicGroundingSection';
 import { InquiryHowSection } from './inquiry/InquiryHowSection';
@@ -43,6 +44,7 @@ function PublicInquiryGrounding({ grounding }: { grounding: PublicInquiryShare['
 }
 
 export function PublicInquiryShareContent({ doc }: { doc: PublicInquiryShare }) {
+  const { campLabel } = useInquiryCamps();
   return (
     <div className="pov-inquiry-card" aria-label="Shared question">
       <span className="pov-inquiry-eyebrow">Question</span>
@@ -89,7 +91,7 @@ export function PublicInquiryShareContent({ doc }: { doc: PublicInquiryShare }) 
               <div className="pov-inquiry-camps">
                 {doc.campVerdicts.map((cv) => (
                   <div className="pov-inquiry-camp" data-camp={cv.camp} key={cv.camp}>
-                    <div className="pov-inquiry-who">{CAMP_LABELS[cv.camp]}</div>
+                    <div className="pov-inquiry-who">{campLabel(cv.camp)}</div>
                     <p>{cv.verdict}</p>
                     {cv.nodes.length > 0 && (
                       <div className="pov-inquiry-nodes mono">{cv.nodes.map((n) => n.label).join(' · ')}</div>

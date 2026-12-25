@@ -27,6 +27,7 @@ import type {
   LibraryListPageConfig, LibraryVariant, LibraryEditModeAction, LibraryRowEditAction,
 } from '../shared/LibraryListPage.types';
 import { InquiryGettingStarted } from './InquiryGettingStarted';
+import { useInquiryCamps } from './useInquiryCamps';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
 import './inquiryShareProvider'; // t/4786: side-effect registration for the location-bar ⧉ button
 import '../shared/BulkDeleteDialog.css';
@@ -85,6 +86,7 @@ function useNewQuestionDialog() {
 }
 
 export function InquiryTab() {
+  const { exportCamps } = useInquiryCamps();
   const {
     history, historyLoading, stopPolling, openFromHistory, openCommunityResult, reset, setQuestion, fetchHistory, openList,
     renameHistoryItem, deleteHistoryItem,
@@ -169,19 +171,19 @@ export function InquiryTab() {
   const handleExportMy = useCallback((row: InquiryMyLibRow, format: string) => {
     api.getInquiry(row.jobId).then(view => {
       if (!view.result) throw new Error('This question has no exportable result.');
-      return api.exportInquiryToFile(view.result, row.question, format as 'json' | 'markdown' | 'pdf');
+      return api.exportInquiryToFile(view.result, row.question, format as 'json' | 'markdown' | 'pdf', exportCamps);
     }).catch(err => {
       recordError('inquiry-tab', 'Failed to export inquiry', err);
       flash(`Export failed: ${mapErrorToUserMessage(err, { kind: 'operation' })}`);
     });
-  }, [flash]);
+  }, [flash, exportCamps]);
 
   const handleExportCommunity = useCallback((row: InquiryCommunityLibRow, format: string) => {
-    api.loadCommunityInquiry(row.id).then(result => api.exportInquiryToFile(result, row.question, format as 'json' | 'markdown' | 'pdf')).catch(err => {
+    api.loadCommunityInquiry(row.id).then(result => api.exportInquiryToFile(result, row.question, format as 'json' | 'markdown' | 'pdf', exportCamps)).catch(err => {
       recordError('inquiry-tab', 'Failed to export community inquiry', err);
       flash(`Export failed: ${mapErrorToUserMessage(err, { kind: 'operation' })}`);
     });
-  }, [flash]);
+  }, [flash, exportCamps]);
 
   const handleShare = useCallback((row: InquiryMyLibRow) => {
     api.submitToCommunity('inquiry', { id: row.jobId })

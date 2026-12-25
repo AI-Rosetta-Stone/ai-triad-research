@@ -12,6 +12,7 @@ import { loadPovTagRegistry, type PovName, type TagMode, type TagSelection } fro
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { tagBlockedReason } from '../chat/ChatTagPicker';
 import './InquiryTagPicker.css';
+import { useTopic } from '../../topic/TopicProvider';
 import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 const POV_LABELS: Record<PovName, string> = { accelerationist: 'Accelerationist', safetyist: 'Safetyist', skeptic: 'Skeptic' };
@@ -50,7 +51,8 @@ export function inquiryTagBlocked(sel: TagSelection | undefined): string | undef
 }
 
 export function InquiryTagPicker({ value, onChange }: { value: TagSelection | undefined; onChange: (sel: TagSelection | undefined) => void }) {
-  const povs = taggedPovs();
+  const { campKeys } = useTopic();
+  const povs = taggedPovs().filter(p => campKeys.includes(p)); // t/3116: the registry's tags are the AI camps'
   // With no selection, the camp menu only steers which tags the tag menu lists.
   const [browsePov, setBrowsePov] = useState<PovName | undefined>(undefined);
   if (povs.length === 0) return null;
