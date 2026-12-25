@@ -9,7 +9,7 @@
 import { shell, clipboard, BrowserWindow, dialog } from 'electron';
 import fs from 'fs';
 import path from 'path';
-import { PROJECT_ROOT, getDataRootPath, writeJsonFileAtomic } from '../fileIO.js';
+import { PROJECT_ROOT, getDataRootPath, writeJsonFileAtomic, writeStringAtomic } from '../fileIO.js';
 import { ActionableError, errorMessage } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { documentExtractionAvailable } from './documentExtractionProbe.js';
@@ -242,11 +242,11 @@ export function registerSystemHandlers(): void {
   trustedHandle('submit-feedback', (_event, rating: string, text?: string, category?: string, context?: Record<string, unknown>) => {
     if (rating !== 'up' && rating !== 'down') return { ok: false };
     const feedbackDir = path.join(getDataRootPath(), 'admin', 'feedback');
-    fs.mkdirSync(feedbackDir, { recursive: true });
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     const ts = new Date().toISOString().replace(/:/g, '-');
     const entry = { id, timestamp: new Date().toISOString(), rating, text: text?.trim() || null, category: category || 'general', context: context || null };
-    fs.writeFileSync(path.join(feedbackDir, `feedback-${ts}-${id.slice(0, 8)}.json`), JSON.stringify(entry, null, 2));
+    // t/3330: through the safe path, which makes the folders and refuses a link out of the data folder.
+    writeStringAtomic(path.join(feedbackDir, `feedback-${ts}-${id.slice(0, 8)}.json`), JSON.stringify(entry, null, 2), 'submit-feedback');
     return { ok: true, id };
   });
 
@@ -277,11 +277,11 @@ export function registerSystemHandlers(): void {
 
   trustedHandle('report-error', (_event, error: Record<string, unknown>, context?: Record<string, unknown>) => {
     const errorsDir = path.join(getDataRootPath(), 'admin', 'errors');
-    fs.mkdirSync(errorsDir, { recursive: true });
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     const ts = new Date().toISOString().replace(/:/g, '-');
     const entry = { id, timestamp: new Date().toISOString(), error, context: context ?? {} };
-    fs.writeFileSync(path.join(errorsDir, `error-${ts}-${id.slice(0, 8)}.json`), JSON.stringify(entry, null, 2));
+    // t/3330: through the safe path, which makes the folders and refuses a link out of the data folder.
+    writeStringAtomic(path.join(errorsDir, `error-${ts}-${id.slice(0, 8)}.json`), JSON.stringify(entry, null, 2), 'report-error');
     return { ok: true };
   });
 }
