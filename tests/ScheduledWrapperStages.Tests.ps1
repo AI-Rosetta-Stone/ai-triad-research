@@ -12,6 +12,7 @@ BeforeDiscovery {
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    . (Join-Path $PSScriptRoot '..' 'operations' 'devops' 'scheduled' 'ContainedProcess.ps1')   # t/3124: the shipped Invoke-BoundedProcess calls it
     Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:Names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor'
     $script:Dir = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled')).Path
@@ -76,7 +77,8 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
         $r.TimedOut | Should -BeFalse
         $r.Code | Should -Be 0
         ($r.Out -join ' ') | Should -Match 'git version'
-        ($script:Logged -join "`n") | Should -Match '^stage git version: exit 0 in \d+\.\d s$'
+        (@($script:Logged | Where-Object { $_ -notmatch '^quiet ' }) -join "`n") | Should -Match '^stage git version: exit 0 in \d+\.\d s$'
+        if ($IsWindows) { ($script:Logged -join "`n") | Should -Match '(?m)^quiet git version: longest quiet [\d.]+ s, final quiet' }   # t/3124
         $bad = Invoke-BoundedProcess -File 'git' -ArgumentList @('-C', (Join-Path ([IO.Path]::GetTempPath()) ('no-such-' + [guid]::NewGuid().ToString('N'))), 'status') -TimeoutSeconds 30 -Stage 'git status'
         $bad.TimedOut | Should -BeFalse
         $bad.Code | Should -Not -Be 0
@@ -250,7 +252,8 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
             & git -C $b init -q 2>&1 | Out-Null
             $sub = Join-Path $b 'plain'; New-Item -ItemType Directory -Path $sub | Out-Null
             { Assert-WorktreeIsOwnTopLevel -Dir $b } | Should -Not -Throw
-            ($script:Logged -join "`n") | Should -Match '^stage guard: exit 0 in \d+\.\d s$' -Because 'the default runner is the bounded call named guard'
+            (@($script:Logged | Where-Object { $_ -notmatch '^quiet ' }) -join "`n") | Should -Match '^stage guard: exit 0 in \d+\.\d s$' -Because 'the default runner is the bounded call named guard'
+            if ($IsWindows) { ($script:Logged -join "`n") | Should -Match '(?m)^quiet guard: longest quiet [\d.]+ s, final quiet' }   # t/3124
             { Assert-WorktreeIsOwnTopLevel -Dir $sub } | Should -Throw '*is not a worktree*'
         } finally { Remove-Item $b -Recurse -Force -ErrorAction SilentlyContinue }
     }
@@ -465,7 +468,7 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
 
     It 'Invoke-BoundedProcess starts the program Resolve-ProgramPath returned (the call goes through it, nothing else)' {
         $text = Get-Content -Raw (Join-Path $script:Dir "$($script:Cur).ps1")
-        $text | Should -Match '\[Diagnostics\.ProcessStartInfo\]::new\(\(Resolve-ProgramPath -File \$File -Stage \$Stage\)\)'
+        $text | Should -Match 'Invoke-ContainedProcess -File \(Resolve-ProgramPath -File \$File -Stage \$Stage\)'
         $text | Should -Not -Match 'Get-Command -Name \$File[^\r\n]*Select-Object -First 1'
     }
 
