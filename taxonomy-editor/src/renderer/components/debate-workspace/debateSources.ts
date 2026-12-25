@@ -7,6 +7,7 @@
 // (b) each row carries the worst fact-check verdict among the cards on the statements that cite it.
 
 import type { TranscriptEntry } from '@lib/debate/types';
+import { storedCheckOf, uncheckedTagOf } from './factCheckView';
 import { citedDocIds, offeredDocsOf, type DocMetaLike, type OfferedDoc } from './sourcesOfferedCited';
 
 export interface DebateSource {
@@ -16,10 +17,12 @@ export interface DebateSource {
   statements: number;
   /** Ids of the statements that cite it. */
   entryIds: string[];
-  /** The worst verdict among the fact-check cards on those statements ('pending' when every card is still unfinished); null when no card covers them. */
+  /** The worst verdict among the fact-check cards on those statements; with no finished verdict, 'pending' (a check failed) or else 'none'. Null when no card covers them. */
   verdict: FactVerdictKey | null;
   /** How many cards the verdict summarises. */
   verdictCards: number;
+  /** t/3421: set when no card behind that verdict searched the web or recorded a source (the card's own collapsed tag). */
+  verdictTag?: ReturnType<typeof uncheckedTagOf>;
 }
 
 export interface DebateSources {
@@ -28,7 +31,12 @@ export interface DebateSources {
   offeredTotal: number;
 }
 
-type FactVerdictKey = 'false' | 'disputed' | 'partially_accurate' | 'unverifiable' | 'supported' | 'pending';
+type FactVerdictKey = 'false' | 'disputed' | 'partially_accurate' | 'unverifiable' | 'supported' | 'pending' | 'none';
+
+interface CardVerdict {
+  verdict: FactVerdictKey;
+  tag: ReturnType<typeof uncheckedTagOf>;
+}
 
 /** Worst first (docs/ux/debate-evidence-line.md §2). A pending card never hides a finished one. */
 const WORST_FIRST: readonly FactVerdictKey[] = ['false', 'disputed', 'partially_accurate', 'unverifiable', 'supported'];
@@ -52,25 +60,41 @@ export function linkedSourcesOf(content: string): OfferedDoc[] {
   return [...out.values()];
 }
 
-/** Statement id -> the fact-check verdicts of the cards whose target claim comes from it. A card with no finished verdict counts as 'pending'. */
-function verdictsByStatement(debate: DebateLike): Map<string, FactVerdictKey[]> {
+function cardVerdictOf(metadata: Record<string, unknown> | undefined): CardVerdict & { claimId?: string } {
+  const check = storedCheckOf(metadata) as { verdict?: string; target_an_id?: string; web_search_grounding?: unknown } | undefined;
+  const finished = (WORST_FIRST as readonly string[]).includes(check?.verdict ?? '');
+  const unfinished = check?.verdict === 'pending' ? 'pending' : 'none';
+  return {
+    claimId: check?.target_an_id,
+    verdict: finished ? (check!.verdict as FactVerdictKey) : unfinished,
+    tag: uncheckedTagOf(metadata, check?.web_search_grounding),
+  };
+}
+
+/** Statement id -> what each fact-check card whose target claim comes from it says. Read as the card reads it (t/3421): automatic and project-document checks count too. */
+function verdictsByStatement(debate: DebateLike): Map<string, CardVerdict[]> {
   const statementOfClaim = new Map<string, string>();
   for (const n of debate.argument_network?.nodes ?? []) if (n.source_entry_id) statementOfClaim.set(n.id, n.source_entry_id);
-  const out = new Map<string, FactVerdictKey[]>();
+  const out = new Map<string, CardVerdict[]>();
   for (const e of debate.transcript) {
     if (e.type !== 'fact-check') continue;
-    const fc = (e.metadata as { fact_check?: { verdict?: string; target_an_id?: string } } | undefined)?.fact_check;
-    const statement = fc?.target_an_id ? statementOfClaim.get(fc.target_an_id) : undefined;
-    if (!statement) continue;
-    const verdict = (WORST_FIRST as readonly string[]).includes(fc?.verdict ?? '') ? (fc!.verdict as FactVerdictKey) : 'pending';
-    out.set(statement, [...(out.get(statement) ?? []), verdict]);
+    const card = cardVerdictOf(e.metadata as Record<string, unknown> | undefined);
+    const statement = card.claimId ? statementOfClaim.get(card.claimId) : undefined;
+    if (statement) out.set(statement, [...(out.get(statement) ?? []), card]);
   }
   return out;
 }
 
-function worstOf(verdicts: readonly FactVerdictKey[]): FactVerdictKey | null {
-  if (verdicts.length === 0) return null;
-  return WORST_FIRST.find(v => verdicts.includes(v)) ?? 'pending';
+function worstOf(cards: readonly CardVerdict[]): FactVerdictKey | null {
+  if (cards.length === 0) return null;
+  const has = (v: FactVerdictKey) => cards.some(c => c.verdict === v);
+  return WORST_FIRST.find(has) ?? (has('pending') ? 'pending' : 'none');
+}
+
+/** One card that did search, or scored from the project's documents, is enough for the verdict to stand unmarked. */
+function tagOf(cards: readonly CardVerdict[], worst: FactVerdictKey | null): CardVerdict['tag'] {
+  const behind = cards.filter(c => c.verdict === worst);
+  return behind.every(c => c.tag) ? behind[0]?.tag : undefined;
 }
 
 type Rows = Map<string, DebateSource>;
@@ -99,6 +123,7 @@ function attachVerdicts(rows: Rows, debate: DebateLike): void {
     const all = row.entryIds.flatMap(id => byStatement.get(id) ?? []);
     row.verdict = worstOf(all);
     row.verdictCards = all.length;
+    row.verdictTag = tagOf(all, row.verdict);
   }
 }
 
