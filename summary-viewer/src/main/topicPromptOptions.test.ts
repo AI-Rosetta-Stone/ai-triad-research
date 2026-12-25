@@ -99,7 +99,8 @@ describe('the three summary prompts (done-when: byte-equal to today for the AI t
       const rendered = loadPromptWithFragments(PROMPTS_DIR, name, topicPromptRenderOptions(BUILTIN_AI_CONTEXT));
       // Byte-equal to today's bytes (t/2788#1). If a later ticket adds a platform token to one of these files, this test fails by
       // design: update it consciously when the system prompt the app sends a model is meant to change.
-      expect(rendered).toBe(today);
+      // t/3315: the files carry the two platform tokens; for the AI topic they render as the words they replaced.
+      expect(rendered).toBe(today.replaceAll('{{TOPIC_NAME}}', 'AI Triad').replaceAll('{{TOPIC_DOMAIN}}', 'AI policy'));
       expect(rendered).not.toContain('\uE000');
       for (const token of ['{{TOPIC_', '{{CAMP_', '{{SLOT:']) expect(rendered).not.toContain(token);
     }

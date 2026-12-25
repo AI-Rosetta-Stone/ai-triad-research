@@ -88,6 +88,15 @@ Describe 'Set-TopicIssue' {
     }
 }
 
+Describe 'saving a stage after an AI suggestion (t/3184)' {
+    It 'is not refused when -DraftUpdatedAt is not passed, and still is when the draft was not seen' {
+        $Pack = script:New-Pack 'suggested-a'
+        InModuleScope AITriad -Parameters @{ P = $Pack } { RosettaStone\Set-RSTopicStepRecord -Path $P -Stage 1 -Suggested @{ result = 'x' } }
+        { script:Set-Issue $Pack @{ DraftUpdatedAt = '' } } | Should -Throw '*somewhere else*'
+        (script:Set-Issue $Pack).State | Should -Be 'approved'
+    }
+}
+
 Describe 'Set-TopicSubtopic' {
     It 'needs an approved issue' {
         $Pack = script:New-Pack 'sub-a'

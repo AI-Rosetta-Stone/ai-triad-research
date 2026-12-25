@@ -7,7 +7,7 @@
 function Assert-RSStageEditable {
     # A Set- command: refused while a run holds the stage, or when the draft was saved after the one the caller opened.
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Pack, [Parameter(Mandatory)][int]$Stage, [AllowNull()][string]$DraftUpdatedAt, [Parameter(Mandatory)][string]$Command)
+    param([Parameter(Mandatory)][string]$Pack, [Parameter(Mandatory)][int]$Stage, [AllowNull()][object]$DraftUpdatedAt, [Parameter(Mandatory)][string]$Command)
     if ($null -eq (Read-RSSetupFlow -Path $Pack)) {
         Stop-RSTopic -Code 'InvalidPack' -Goal "Save stage $Stage" -Problem "'$Pack' has no setup/flow.json, so it is not a topic being set up." -Location $Command -NextSteps @('Create the topic with New-TopicPack')
     }
