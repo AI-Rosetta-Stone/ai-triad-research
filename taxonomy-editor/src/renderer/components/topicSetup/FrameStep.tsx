@@ -6,9 +6,9 @@
 
 import { useState } from 'react';
 import { api } from '@bridge';
-import type { SetupScope } from '@lib/topic/setupSchema';
+import type { SetupScope } from './setupTypes';
 import { useSavedRead } from './useSavedRead';
-import type { SetupFlow, StageId } from '@lib/topic/setupSchema';
+import type { SetupFlow, StageId } from './setupTypes';
 import type { TopicStepResult } from '../../../shared/topicSetupContract';
 import { SetupFrame } from './SetupFrame';
 import { StepStatusPanel } from './StepStatusPanel';

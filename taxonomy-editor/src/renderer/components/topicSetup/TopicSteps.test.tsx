@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
-import type { SetupFlow } from '@lib/topic/setupSchema';
+import type { SetupFlow } from './setupTypes';
 
 const h = vi.hoisted(() => ({ run: vi.fn(), scope: vi.fn(), subtopics: vi.fn() }));
 vi.mock('@bridge', () => ({ api: { runTopicCommand: h.run, cancelTopicCommand: vi.fn(), onTopicCommandProgress: () => () => {}, readTopicSetupScope: h.scope, readTopicSetupSubtopics: h.subtopics } }));

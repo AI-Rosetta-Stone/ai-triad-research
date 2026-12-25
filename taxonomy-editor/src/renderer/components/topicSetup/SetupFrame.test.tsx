@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, renderHook } from '@testing-library/react';
-import type { SetupFlow } from '@lib/topic/setupSchema';
+import type { SetupFlow } from './setupTypes';
 import type { TopicStepResult, TopicProgressMessage } from '../../../shared/topicSetupContract';
 
 const h = vi.hoisted(() => ({ run: vi.fn(), cancel: vi.fn(), progress: null as null | ((m: unknown) => void) }));

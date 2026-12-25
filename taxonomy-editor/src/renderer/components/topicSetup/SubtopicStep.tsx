@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { api } from '@bridge';
 import { useSavedRead } from './useSavedRead';
-import type { SetupFlow, StageId } from '@lib/topic/setupSchema';
+import type { SetupFlow, StageId } from './setupTypes';
 import { SetupFrame } from './SetupFrame';
 import { StepStatusPanel } from './StepStatusPanel';
 import { useTopicStep } from './useTopicStep';

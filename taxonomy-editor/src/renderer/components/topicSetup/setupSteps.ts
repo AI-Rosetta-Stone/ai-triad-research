@@ -3,7 +3,7 @@
 
 // t/3193 (docs/ux/new-topic-flow.md 3.1): what the stepper shows, derived from setup/flow.json. The page reads that file and never writes it.
 
-import type { SetupFlow, StageId } from '@lib/topic/setupSchema';
+import type { SetupFlow, StageId } from './setupTypes';
 
 /** Setup is stages 1 to 5. Stages 6 to 9 are a loop that lives on Topic Home, never in the stepper. */
 export const SETUP_STEPS: readonly { stage: StageId; name: string; subtitle: string }[] = [

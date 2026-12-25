@@ -4,7 +4,7 @@
 // t/3193 (docs/ux/new-topic-flow.md 3.1, mock 03): the setup flow's frame: the stepper, the step's title and purpose, and the footer.
 
 import type { ReactNode } from 'react';
-import type { SetupFlow, StageId } from '@lib/topic/setupSchema';
+import type { SetupFlow, StageId } from './setupTypes';
 import { SETUP_STEPS, money, spentUsd, stepStates, type StepState } from './setupSteps';
 import './TopicSetup.css';
 
