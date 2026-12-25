@@ -63,6 +63,13 @@ export function hasNoRecordedSources(metadata: Record<string, unknown> | undefin
   return !!check && !check.web_search_citations?.length;
 }
 
+/** The collapsed row's tag for a result with nothing outside the model behind it (t/1175, t/3411); such a card wears no verdict
+ *  colour. Undefined for any other check. */
+export function uncheckedTagOf(metadata: Record<string, unknown> | undefined, grounding: unknown): 'no web search' | 'no web sources' | undefined {
+  if (isUnsearchedAutoCheck(metadata)) return 'no web search';
+  return grounding === 'none' || hasNoRecordedSources(metadata) ? 'no web sources' : undefined;
+}
+
 /** The check the card draws. With no verdict and no text the card would be a bare pill, so it says none was recorded. */
 export function cardCheckOf(metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
   const check = storedCheckOf(metadata);

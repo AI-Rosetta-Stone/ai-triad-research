@@ -59,7 +59,7 @@ import { SourceTitleButton, isSourceHref, withSourceCards } from './SourceTitleB
 import { linkTitlesInText } from './sourcesOfferedCited';
 import { StructuredBrief, ReadMoreLink, HeaderTurnSymbols, structuredBriefOf, structuredBriefText, collapsedClaimOf } from './StatementBrief';
 import { useTurnCollapsed } from './turnCollapse';
-import { findingOf, pointsOf, limitOf, collapsedFindingOf, cardCheckOf, isUnsearchedAutoCheck, hasNoRecordedSources, hasWebSearchSection } from './factCheckView';
+import { findingOf, pointsOf, limitOf, collapsedFindingOf, cardCheckOf, isUnsearchedAutoCheck, hasNoRecordedSources, uncheckedTagOf, hasWebSearchSection } from './factCheckView';
 import {
   FactCheckPill, FactCheckTargetLink, FactCheckChecked, FactCheckFinding, FactCheckPoints,
   FactCheckDiscrepancyPair, FactCheckSourcesRow, FactCheckDetailsToggle, type FactCheckTarget,
@@ -1280,12 +1280,10 @@ export function FactCheckCard({ entry, statementId, findQuery = '', matchOffset 
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
   const view = useFactCheckView(entry, factCheck, findQuery);
   // t/1175 (Design p/14#264): a result with no web sources must not wear the verdict colour (green reads as 'checked against sources').
-  const unsearchedAuto = isUnsearchedAutoCheck(entry.metadata);
-  const noRecordedSources = hasNoRecordedSources(entry.metadata);
-  const ungrounded = unsearchedAuto || noRecordedSources || groundingOf(factCheck?.web_search_grounding) === 'none';
-  const verdictClass = factCheck?.verdict && !ungrounded ? `debate-fact-check-${factCheck.verdict}` : '';
+  const tag = uncheckedTagOf(entry.metadata, factCheck?.web_search_grounding);
+  const verdictClass = factCheck?.verdict && !tag ? `debate-fact-check-${factCheck.verdict}` : '';
   const pill = <FactCheckPill verdict={factCheck?.verdict} verdictClass={verdictClass} />;
-  const collapsedPill = ungrounded ? <>{pill}<span className="debate-fact-check-no-sources">{unsearchedAuto ? 'no web search' : 'no web sources'}</span></> : pill;
+  const collapsedPill = tag ? <>{pill}<span className="debate-fact-check-no-sources">{tag}</span></> : pill;
   const className = `debate-statement debate-type-fact-check debate-speaker-system ${verdictClass}${chatRedesign ? ' debate-redesign' : ''}${view.isCollapsed ? ' debate-statement-collapsed' : ''}`;
   if (view.isCollapsed) {
     return <CollapsedFactCheck className={className} entry={entry} factCheck={factCheck} statementId={statementId} view={view} pill={collapsedPill} />;
