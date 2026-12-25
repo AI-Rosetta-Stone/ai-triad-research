@@ -59,7 +59,7 @@ import { SourceTitleButton, isSourceHref, withSourceCards } from './SourceTitleB
 import { linkTitlesInText } from './sourcesOfferedCited';
 import { StructuredBrief, ReadMoreLink, HeaderTurnSymbols, structuredBriefOf, structuredBriefText, collapsedClaimOf } from './StatementBrief';
 import { useTurnCollapsed } from './turnCollapse';
-import { findingOf, pointsOf, limitOf, collapsedFindingOf, storedCheckOf, isUnsearchedAutoCheck, hasWebSearchSection } from './factCheckView';
+import { findingOf, pointsOf, limitOf, collapsedFindingOf, cardCheckOf, isUnsearchedAutoCheck, hasWebSearchSection } from './factCheckView';
 import {
   FactCheckPill, FactCheckTargetLink, FactCheckChecked, FactCheckFinding, FactCheckPoints,
   FactCheckDiscrepancyPair, FactCheckSourcesRow, FactCheckDetailsToggle, type FactCheckTarget,
@@ -1273,7 +1273,7 @@ function OpenFactCheck({ className, entry, factCheck, statementId, view, pill, f
 export function FactCheckCard({ entry, statementId, findQuery = '', matchOffset = 0, findCurrentIndex = -1 }: {
   entry: TranscriptEntry; statementId?: string; findQuery?: string; matchOffset?: number; findCurrentIndex?: number;
 }) {
-  const factCheck = useMemo(() => storedCheckOf(entry.metadata) as FactCheckMeta | undefined, [entry.metadata]);
+  const factCheck = useMemo(() => cardCheckOf(entry.metadata) as FactCheckMeta | undefined, [entry.metadata]);
   // Same scoping hook as StatementCard — carries the 95ch prose measure (t/2240)
   // onto fact-check panels so both surfaces read as one system.
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');

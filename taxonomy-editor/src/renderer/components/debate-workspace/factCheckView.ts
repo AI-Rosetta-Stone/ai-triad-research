@@ -18,12 +18,6 @@ export const NO_VERDICT_TEXT = 'No verdict was recorded for this check.';
  * (`source: 'evidence_qbaf'`) keeps a strength and counts. Display only: the saved entry is not changed.
  */
 export function storedCheckOf(metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
-  const check = readStoredCheck(metadata);
-  // With no verdict and no text the card would be a bare pill: say that none was recorded.
-  return check?.verdict || check?.finding || check?.explanation ? check : { ...check, finding: NO_VERDICT_TEXT };
-}
-
-function readStoredCheck(metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
   if (metadata?.fact_check) return metadata.fact_check as Record<string, unknown>;
   if (metadata?.source === 'evidence_qbaf') return ownDocumentsCheck(metadata);
   if (metadata?.source !== 'auto') return undefined;
@@ -60,6 +54,12 @@ function ownDocumentsCheck(metadata: Record<string, unknown>): Record<string, un
     checked_text: metadata.claim_text,
     target_an_id: metadata.claim_id,
   };
+}
+
+/** The check the card draws. With no verdict and no text the card would be a bare pill, so it says none was recorded. */
+export function cardCheckOf(metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  const check = storedCheckOf(metadata);
+  return check?.verdict || check?.finding || check?.explanation ? check : { ...check, finding: NO_VERDICT_TEXT };
 }
 
 /** t/3411: whether the card has anything to say about a web search: not for a score from our own documents, nor a check that never finished. */
