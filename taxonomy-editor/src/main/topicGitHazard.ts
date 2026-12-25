@@ -20,7 +20,9 @@ function hooksProblem(repository: string): string | null {
   return hook === undefined ? null : `'${path.join(hooks, hook)}' is a git hook, which git would run. Remove it, then open the topic again.`;
 }
 
-const isBareRepository = (names: string[]): boolean => ['head', 'objects', 'refs'].every((n) => names.includes(n));
+/** git takes a folder for a repository on HEAD with objects and refs, or HEAD with a commondir file pointing at them. */
+const isBareRepository = (names: string[]): boolean =>
+  names.includes('head') && (names.includes('commondir') || (names.includes('objects') && names.includes('refs')));
 
 /** Why plain git anywhere in the folder could run the folder author's code, or null. Links are not followed. Throws when unreadable. */
 export function plainGitHazard(folder: string): string | null {

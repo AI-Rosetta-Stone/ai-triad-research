@@ -10,7 +10,7 @@ import { createFsTopicReader } from '../../../lib/topic/reader.js';
 import { packFolderState } from '../../../lib/topic/setupState.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { loadTopicAt } from './openTopic.js';
-import { checkTopicFolder, linkedPackFolder } from './packGit.js';
+import { checkTopicFolder, linkedPackFolder, plainGitSetting } from './packGit.js';
 import { plainGitHazard } from './topicGitHazard.js';
 
 export type TopicFolderCheck =
@@ -32,7 +32,11 @@ async function gitProblem(folder: string, env: NodeJS.ProcessEnv): Promise<strin
   const sources = path.join(folder, 'sources');
   for (const dir of fs.existsSync(path.join(sources, '.git')) ? [folder, sources] : [folder]) {
     const check = await checkTopicFolder(dir, env);
-    if (check.verdict === 'allow') continue;
+    if (check.verdict === 'allow') {
+      const setting = await plainGitSetting(dir, env);
+      if (setting === null) continue;
+      return shown(`the git setting '${setting}' in ${dir} is not allowed, because git would run it. Remove it, then open the topic again.`);
+    }
     if (check.reason === 'git_missing' && !fs.existsSync(path.join(dir, 'HEAD'))) continue;
     const what = check.key ? `the git setting '${check.key}'` : `'${check.path ?? check.reason}'`;
     return shown(`${what} in ${dir} is not allowed (${check.reason}). Remove it, then open the topic again.`);
