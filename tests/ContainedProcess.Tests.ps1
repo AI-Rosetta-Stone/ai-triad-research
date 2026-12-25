@@ -60,6 +60,14 @@ Describe 'Invoke-ContainedProcess' {
         $longest | Should -BeLessThan $awake
     }
 
+    It 'keeps 16 MB of a stream, drops the rest and says so' -Skip:(-not $IsWindows) {
+        $r = Invoke-Script '$chunk = "x" * 1MB; 1..17 | ForEach-Object { [Console]::Out.Write($chunk) }; [Console]::Error.Write("tail")'
+        $r.ExitCode | Should -Be 0
+        $r.Text.Length | Should -Be (16MB + 4)
+        $r.Text.EndsWith('tail') | Should -BeTrue
+        $r.Quiet | Should -Match 'WARN: output over 16 MB was dropped'
+    }
+
     It 'says when a child printed nothing' -Skip:(-not $IsWindows) {
         (Invoke-Script 'exit 0').Quiet | Should -Match 'no output'
     }
