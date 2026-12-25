@@ -189,7 +189,14 @@ function Invoke-POVSummary {
 
     if (-not $pipelineResult.Success) {
         Write-Fail "Pipeline failed: $($pipelineResult.Error)"
-        throw "Pipeline failed for ${DocId}: $($pipelineResult.Error)"
+        $rec = New-ActionableError -AsErrorRecord -Goal "Summarize document '$DocId'" `
+            -Problem "Pipeline failed for ${DocId}: $($pipelineResult.Error)" -Location 'Invoke-POVSummary' `
+            -NextSteps @('Check the model response and any saved debug-raw file', 'Rerun with -Force after fixing the cause')
+        $usage = Get-SummaryField $pipelineResult 'Usage'
+        if ($null -ne $usage) { $rec.Exception.Data['Usage'] = $usage }
+        $calls = Get-SummaryField $pipelineResult 'total_api_calls'
+        if ($null -ne $calls) { $rec.Exception.Data['total_api_calls'] = [int]$calls }
+        throw $rec
     }
 
     # Extract results from pipeline

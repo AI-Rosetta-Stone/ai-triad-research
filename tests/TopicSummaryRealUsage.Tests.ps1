@@ -149,6 +149,19 @@ Describe 'Topic summary usage accounting (t/3278)' -Tag 'ingestion','cost' {
         $script:AiMaxTokens | Should -Be @(32768, 2048)
     }
 
+    It 'charges every FIRE parse-retry when both replies fail' {
+        $script:AiResponses = @(
+            (New-AiResponse -Text 'not json' -InputTokens 1000 -OutputTokens 100 -Thoughts 10 -Cached 100),
+            (New-AiResponse -Text 'still not json' -InputTokens 2000 -OutputTokens 200 -Thoughts 20 -Cached 200)
+        )
+        { Invoke-BatchSummary -ForceAll -IterativeExtraction -Model 'gemini-3.6-flash' 6>$null } |
+            Should -Throw '1 document(s) failed during batch summarization.'
+        $stage = Get-StageSix
+        $stage['calls'] | Should -Be 2
+        [double]$stage['costUsd'] | Should -Be (Get-ExpectedCost $script:AiResponses)
+        $script:AiCallIndex | Should -Be 2
+    }
+
     It 'adds the plan high estimate for calls with incomplete usage' {
         $parts = @(
             @{ Part = 'one'; Model = 'gemini-3.6-flash'; InputTokens = 100; ExpectedOutputTokens = 10; MaxOutputTokens = 100 },

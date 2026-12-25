@@ -82,14 +82,18 @@ Describe 'New-TopicCallPlan and Assert-TopicBudget (t/3175)' -Tag 'topic','cost'
 
     It 'bounds FIRE and AutoFire calls with their real output limits' {
         $fire = @(& (Get-Module AITriad) { New-TopicDocumentCallPart -DocId 'd1' -Model 'gemini-3.6-flash' -Text ('x' * 100) -FireMode Fire })
-        $fire.Count | Should -Be 25
+        $fire.Count | Should -Be 26
         $fire[0].MaxOutputTokens | Should -Be 32768
         $fire[1].MaxOutputTokens | Should -Be 2048
         $auto = @(& (Get-Module AITriad) { New-TopicDocumentCallPart -DocId 'd1' -Model 'gemini-3.6-flash' -Text ('x' * 100) -FireMode AutoFire })
-        $auto.Count | Should -Be 26
+        $auto.Count | Should -Be 27
         $auto[0].Part | Should -Be 'd1/chunk-1'
         $auto[1].Part | Should -Be 'd1/fire-initial'
         $auto[2].MaxOutputTokens | Should -Be 2048
+        $largeFire = @(& (Get-Module AITriad) { New-TopicDocumentCallPart -DocId 'd2' -Model 'gemini-3.6-flash' -Text ('x' * 48004) -FireMode Fire })
+        $largeFire.Count | Should -Be 26
+        $largeFire[0].Part | Should -Be 'd2/fire-initial'
+        $largeFire[0].MaxOutputTokens | Should -Be 32768
     }
 
     It 'returns an empty call plan when no document would be processed' {
