@@ -11,7 +11,7 @@ import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl } from '../ollamaUrl.js';
 import { getDynamicModels, type DynamicModelEntry } from '../registry.js';
 import { generateViaOllamaChat, resetOllamaWindowMemo } from './ollamaChat.js';
-import { PROMPT_TOO_LONG, REFUSED_THINKING, cannotThink, refuseThinkingOnly, refuseTooLong, rememberCannotThink, warnOllama } from './ollamaShared.js';
+import { PROMPT_TOO_LONG, REFUSED_THINKING, cannotThink, refuseRuntimeLimit, refuseThinkingOnly, refuseTooLong, rememberCannotThink, warnOllama } from './ollamaShared.js';
 
 export { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl };
 /** Alias of OLLAMA_DEFAULT_BASE_URL, kept for existing importers. */
@@ -69,7 +69,10 @@ async function postChat(fetchFn: FetchFn, base: string, reqBody: Record<string, 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal: makeFetchSignal(timeoutMs, signal),
-  }, 120_000, 'Reading Ollama response');
+  }, 120_000, 'Reading Ollama response').catch((error: unknown) => {
+    refuseRuntimeLimit(error);
+    throw error;
+  });
 
   const key = `${base}|${reqBody.model}`;
   if (cannotThink.has(key)) return post(reqBody);

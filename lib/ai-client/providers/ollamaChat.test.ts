@@ -7,6 +7,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ActionableError } from '../../debate/errors.js';
 import { clearDynamicModels, registerDynamicModels } from '../registry.js';
+import { CLI_RETRY_CONFIG, withRetry } from '../retry.js';
 import type { FetchFn, GenerateOptions } from '../types.js';
 import { generateViaOllama, resetOllamaThinkingMemo } from './ollama.js';
 import { OLLAMA_SILENCE_MS } from './ollamaChat.js';
@@ -229,3 +230,23 @@ describe('time limits (t/3439)', () => {
     expect(cancelled).toBe(true);
   });
 });
+
+describe("Node's 300 s limit on a reply beginning (t/3439)", () => {
+  it.each([['/api/chat', false], ['/v1', true]])('is not retried on %s', async (_path, v1Only) => {
+    let asked = 0;
+    const fetchFn = (async (url: string) => {
+      if (url.endsWith('/api/ps')) return new Response('{}');
+      if (v1Only && url.endsWith('/api/chat')) return new Response('404 page not found', { status: 404 });
+      asked++;
+      throw new TypeError('fetch failed', { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } });
+    }) as unknown as FetchFn;
+    await expect(withRetry(() => call(fetchFn), CLI_RETRY_CONFIG, 'ollama/m')).rejects.toThrow(/had not begun to reply after 300 s/);
+    expect(asked).toBe(1);
+  });
+
+  it('leaves another failed fetch as it was', async () => {
+    const down = (async () => { throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }); }) as unknown as FetchFn;
+    await expect(call(down)).rejects.toThrow(TypeError);
+  });
+});
+

@@ -8,7 +8,7 @@ import { ActionableError } from '../../debate/errors.js';
 import { utf8ByteLength } from '../instrumentation.js';
 import type { FetchFn, GenerateOptions, ProviderCallDiagnostics, ProviderResult } from '../types.js';
 import { normalizeStopReason } from './stopReason.js';
-import { PROMPT_TOO_LONG, REFUSED_THINKING, cannotThink, refuseThinkingOnly, refuseTooLong, rememberCannotThink, warnOllama } from './ollamaShared.js';
+import { PROMPT_TOO_LONG, REFUSED_THINKING, cannotThink, refuseThinkingOnly, refuseTooLong, refuseRuntimeLimit, rememberCannotThink, warnOllama } from './ollamaShared.js';
 
 /** The longest the model may send nothing once it has started to answer. Reasoning text counts as sending. */
 export const OLLAMA_SILENCE_MS = 180_000;
@@ -165,7 +165,9 @@ async function send(fetchFn: FetchFn, base: string, body: Record<string, unknown
     };
     return { kind: 'answer', answer: { text, thinking, last, diagnostics } };
   } catch (error) {
-    throw guard.failure() ?? error;
+    const failure = guard.failure();
+    if (failure === undefined) refuseRuntimeLimit(error);
+    throw failure ?? error;
   } finally {
     guard.end();
   }
