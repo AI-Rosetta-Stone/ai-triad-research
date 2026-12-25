@@ -58,12 +58,23 @@ export function classifyBranch(branch) {
 
 // The VISIBLE body (t/3319, t/3321): a ticket table or bullet inside a code block or a comment is a sample and counts for nothing.
 // Markdown scope: "top-level" is indented at most 3 spaces and not inside an earlier item (at or past its text column); a code fence closes
-// only on the same character, at least as long as it opened, with nothing after it.
+// only on the same character, at least as long as it opened, with nothing after it. Tabs reach the next column that is a multiple of 4
+// (t/3321#7). A raw `<pre>`, `<script>`, `<style>` or `<textarea>` block at the start of a line is hidden up to its closing tag.
+// Limits, deliberate: the same tags later in a line, other raw HTML blocks (a `<div>` directly followed by a table), and block quotes are
+// read as ordinary text.
 const REF = 't\\/\\d+(?![0-9A-Za-z]|[-_.][0-9A-Za-z])'; // `t/3314suffix` and `t/3314-x` are not ticket refs; `t/3314#2` (a comment) is
 const MARK = '(?:\\*\\*|__|\\[|`)*'; // bold, link and code marks around a ref
 const LEADING_REFS_RE = new RegExp(`^${MARK}(${REF}(?:\`?(?: *[+,&] *| +and +)\`?${REF})*)`);
 const LIST_ITEM_RE = /^( *)([-*+]|\d{1,9}[.)])(?: +|$)/;
 const FENCE_RE = /^( *)(?:(?:[-*+]|\d{1,9}[.)]) +)?(`{3,}(?=[^`]*$)|~{3,})/;
+
+const RAW_HTML_RE = /^( *)(?:(?:[-*+]|\d{1,9}[.)]) +)?<(pre|script|style|textarea)(?=[ >]|$)/i;
+
+function expandTabs(line) {
+  let out = '';
+  for (const c of line) out += c === '\t' ? ' '.repeat(4 - (out.length % 4)) : c;
+  return out;
+}
 
 /**
  * One line without its HTML comments, and whether one is left open. Read left to right: whichever starts first, an inline code span or a
@@ -89,12 +100,19 @@ export function readBody(body) {
   let column = null; // the text column of the current top-level list item; a bullet indented to it or past it is nested
   let fence = null;
   let comment = false;
-  let blank = false;
+  let blank = false; // after a blank line or a block's end: indented code may start here
   let code = false;
+  let html = null; // the raw HTML tag whose block is open
   for (let line of String(body ?? '').split(/\r?\n/)) {
+    line = expandTabs(line);
+    if (html) {
+      if (line.toLowerCase().includes(`</${html}>`)) { html = null; blank = true; }
+      visible.push('');
+      continue;
+    }
     if (fence) {
       const close = /^ *(`{3,}|~{3,}) *$/.exec(line)?.[1];
-      if (close && close[0] === fence[0] && close.length >= fence.length) fence = null;
+      if (close && close[0] === fence[0] && close.length >= fence.length) { fence = null; blank = true; }
       visible.push('');
       continue;
     }
@@ -110,13 +128,20 @@ export function readBody(body) {
     if (!line.trim()) { blank = true; visible.push(''); continue; }
     code = (blank || code) && line.length - line.trimStart().length >= (column ?? 0) + 4;
     if (code) { visible.push(''); continue; }
+    const raw = RAW_HTML_RE.exec(line);
+    if (raw && raw[1].length <= (column ?? 0) + 3) {
+      const tag = raw[2].toLowerCase();
+      if (!line.toLowerCase().includes(`</${tag}>`)) html = tag;
+      visible.push('');
+      continue;
+    }
     visible.push(line);
     const item = LIST_ITEM_RE.exec(line);
     if (item && item[1].length <= 3 && (column === null || item[1].length < column)) {
       column = item[0].length;
       if (!/\d/.test(item[2])) refs.push(...(LEADING_REFS_RE.exec(line.slice(column))?.[1].match(/t\/\d+/g) ?? []));
     } else if (!item && (/^#/.test(line) || (blank && !/^ /.test(line)))) column = null; // a heading or a new paragraph ends the list
-    blank = false;
+    blank = /^ {0,3}#{1,6}(?: |$)/.test(line); // indented code may follow a heading directly
   }
   return { text: visible.join('\n'), bulletRefs: refs };
 }

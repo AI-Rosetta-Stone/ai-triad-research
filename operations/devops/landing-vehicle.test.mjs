@@ -84,6 +84,50 @@ test('ticketTableFacts: a table that is only an example, in code or a comment, c
   assert.deepEqual(ticketTableFacts(table(['| `t/2` | DevOps | <!-- note --> |'])).tickets, ['t/2']);
 });
 
+test('ticketTableFacts: tab indentation and raw HTML blocks (t/3321#7)', () => {
+  const real = table(['| t/1 | DevOps | a |']);
+  const example = table(['| t/7 | Security | b |', '| t/8 | Quality | c |']);
+  const indent = (by) => example.replace(/^/gm, by);
+  const facts = (...lines) => ticketTableFacts([real, '', ...lines].join('\n')).tickets;
+  // Hidden: one tab is four columns; after a heading or a fence no blank line is needed; inside a list, column 2 + 4.
+  for (const [name, lines] of Object.entries({
+    tab: [indent('\t')], 'spaces then a tab': [indent('  \t')], 'after a heading': ['## Example', indent('\t')], 'after a fence': ['```', 'x', '```', indent('    ')],
+    'code inside a list item': ['- item', '', indent('\t  ')], pre: ['<pre>', '', example, '</pre>'], 'PRE with attributes': ['<PRE lang="md">', example, '</PRE>'], 'pre in a list item': ['- <pre>', '', indent('  '), '  </pre>'],
+  })) assert.deepEqual(facts(...lines), ['t/1'], name);
+  // Visible: a list item's own content, and what follows a raw block that has closed.
+  for (const [name, lines] of Object.entries({
+    'table inside a list item': ['- item', '', indent('\t ')], 'after a closed pre': ['<pre>x</pre>', '', example], 'after a multi-line pre': ['<pre>', 'x', '</pre>', '', example], 'pre named in code': ['`<pre>`', '', example],
+  })) assert.deepEqual(facts(...lines), ['t/1', 't/7', 't/8'], name);
+});
+
+// The real enqueue path: enqueuePR with its own vehicle check, a feature branch, and a GitHub that allows only reads.
+test('enqueuePR: a feature PR whose extra tickets or owners are only examples is refused and nothing is written; a visible table passes (t/3321)', async () => {
+  const one = table(['| t/1 | DevOps | a |']);
+  const twoOwners = table(['| t/1 | Security | b |']);
+  const threeTickets = table(['| t/1 | DevOps | a |', '| t/2 | DevOps | b |', '| t/3 | DevOps | c |']);
+  const run = async (body) => {
+    const calls = [];
+    const read = ghFor(pr({ headRefName: 'feat/t1-x', body }));
+    const gh = (args) => {
+      const j = args.join(' ');
+      calls.push(j);
+      if (j.includes('--json mergeable')) return JSON.stringify({ mergeable: 'MERGEABLE' });
+      if (j.includes('headRefOid,body,isDraft')) return JSON.stringify({ headRefOid: 'head42', body, isDraft: false, labels: [] });
+      if (j.includes('{changed_files}')) throw new Error('gh: HTTP 502'); // the first read after the vehicle check
+      return read(args);
+    };
+    const err = await enqueuePR('o/r', 42, { sleepMs: 0, gh, currency: CURRENT, now: () => NOW }).then(() => null, (e) => e);
+    assert.deepEqual(calls.filter((c) => /^pr (merge|comment|edit)|mutation|-X (POST|PATCH|DELETE|PUT)/.test(c)), [], 'nothing written');
+    return String(err?.reason ?? err?.message);
+  };
+  for (const hidden of [twoOwners, threeTickets]) {
+    for (const lines of [['```', hidden, '```'], ['<!--', hidden, '-->'], ['', hidden.replace(/^/gm, '\t')], ['<pre>', hidden, '</pre>']]) {
+      assert.equal(await run([one, '', ...lines].join('\n')), 'feature_too_small', lines.join(' / '));
+    }
+  }
+  assert.match(await run(threeTickets), /files_unreadable/, 'a visible table is past the vehicle check');
+});
+
 // ── verdicts ─────────────────────────────────────────────────────────────────────────────────
 
 test('vehicleVerdict: Dependabot, trains and the automated re-pin are allowed with no further read', () => {
