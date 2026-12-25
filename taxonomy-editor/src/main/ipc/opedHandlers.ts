@@ -22,6 +22,7 @@ import { saveOpEdSetTemp, finalizeOpEdSet, loadOpEdSet, deleteOpEdSet, listOpEdS
 import type { OpEdSet, OpEdMember, OpEdParams } from '../../../../lib/oped/types.js';
 import type { PovKey } from '../../../../lib/oped/types.js';
 import { generateOpEdSet } from '../../../../lib/oped/generate.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 import type { GenerateOpEdRequest, OpEdGeneratorDeps } from '../../../../lib/oped/generate.js';
 import { parseOpEdRequest } from '../../../../lib/oped/schemas.js';
 import { makeElectronAIAdapter } from '../electronAIAdapter.js';
@@ -231,18 +232,11 @@ function renderOpEdSetMarkdown(set: OpEdSet): string {
   return lines.join('\n');
 }
 
-/** t/3293: an op-ed is written with the AI topic's camps and voices, so another topic is refused until t/3272. */
-function assertOpEdTopic(): void {
-  assertTopicServed(); // a refused topic keeps the manifest's own error
+/** t/3272: the open topic as the op-ed code takes it: undefined is the built-in AI topic. A refused topic keeps the manifest's own error. */
+function opEdTopic(): TopicContext | undefined {
+  assertTopicServed();
   const { kind, ctx } = servedTopic();
-  if (kind === 'ai') return;
-  throw new ActionableError({
-    goal: 'Write an op-ed',
-    problem: 'Op-eds can only be written on the AI topic for now.',
-    location: `ipc/opedHandlers create-oped-set (topic '${ctx.id}')`,
-    nextSteps: ['Open the AI topic to write an op-ed.'],
-    code: 'OPED_TOPIC_NOT_SERVED',
-  });
+  return kind === 'pack' ? ctx : undefined;
 }
 
 // ── Handler registration ──────────────────────────────────────────────────────
@@ -255,7 +249,7 @@ export function registerOpEdHandlers(): void {
     params: OpEdParams;
     voices: PovKey[];
   }) => {
-    assertOpEdTopic(); // before any source is fetched or any AI call
+    const openTopic = opEdTopic(); // before any source is fetched or any AI call
     const { topic, url, documentSource, params, voices } = payload;
 
     // A create needs a source (topic OR url OR documentSource — FromUrl sends an empty topic) plus a voice.
@@ -263,7 +257,7 @@ export function registerOpEdHandlers(): void {
     assertCreateOpEdPayload({ topic, url, documentSource, voices });
     // t/3994: reject an unknown/unregistered tag before Stage A fetch work starts, rather than
     // failing partway through generation (parseOpEdRequest throws ActionableError on its own).
-    parseOpEdRequest({ povs: voices, params });
+    parseOpEdRequest({ povs: voices, params }, openTopic?.campKeys); // another topic accepts its own camps only (t/3272)
 
     const setId = crypto.randomUUID();
     const createdAt = new Date().toISOString();
@@ -325,6 +319,7 @@ export function registerOpEdHandlers(): void {
       adapter: makeElectronAIAdapter('OpEd Generation', getVoiceTimeoutMs()),
       promptsDir: PROMPTS_DIR,
       repoRoot: PROJECT_ROOT,
+      topic: openTopic,
     };
 
     const completedMembers: OpEdMember[] = [];
