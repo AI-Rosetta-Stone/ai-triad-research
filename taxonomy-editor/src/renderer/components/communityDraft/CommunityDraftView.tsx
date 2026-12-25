@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getCommunityDraft, finalizeCommunityDraft, type DraftReview, type DraftFailure } from '../../bridge/communityDraftApi';
 import { applyThemeToRoot, getStoredTheme } from '../../utils/theme';
 import { DirectAnswerBlock, DebatedTopicLine } from '../inquiry/DirectAnswer';
-import { CAMP_LABELS } from '../inquiry/inquiryDisplay';
+import { useInquiryCamps } from '../inquiry/useInquiryCamps';
 import {
   ALREADY_SUBMITTED_TEXT, SIGN_IN_TEXT, SUCCESS_TEXT, UNAVAILABLE_TEXT,
   droppedText, formatExpiry, noticeText, submitFailureText,
@@ -123,6 +123,7 @@ function DraftBody({ page, onSubmit, successRef }: {
   successRef: React.RefObject<HTMLParagraphElement | null>;
 }) {
   const { draft, submit, failure } = page;
+  const { campLabel } = useInquiryCamps();
   const view = readProjection(draft.projection);
   const expiry = formatExpiry(draft.expiresAt);
   const dropped = droppedText(draft.droppedRefs.length, draft.droppedAuthFields.length);
@@ -141,7 +142,7 @@ function DraftBody({ page, onSubmit, successRef }: {
           <DebatedTopicLine question={view.question} debatedTopic={view.debatedTopic} />
           {view.camps.map((c, i) => (
             <div className="cdv-camp" key={`${c.camp}-${i}`}>
-              <p className="cdv-camp-name" data-camp={c.camp}>{CAMP_LABELS[c.camp as keyof typeof CAMP_LABELS] ?? c.camp}</p>
+              <p className="cdv-camp-name" data-camp={c.camp}>{campLabel(c.camp)}</p>
               <p className="cdv-camp-verdict">{c.verdict}</p>
             </div>
           ))}

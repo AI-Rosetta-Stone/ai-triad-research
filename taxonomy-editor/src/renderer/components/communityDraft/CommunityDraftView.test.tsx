@@ -4,7 +4,8 @@
 // t/924: every state of the community draft review page, in Design's wording (t/924#2, p/25#331).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 const h = vi.hoisted(() => ({ getDraft: vi.fn(), finalize: vi.fn() }));
 vi.mock('../../bridge/communityDraftApi', () => ({ getCommunityDraft: h.getDraft, finalizeCommunityDraft: h.finalize }));

@@ -11,7 +11,8 @@
 // independently is a second implementation of "what goes public"; the moment it drifts it
 // shows the user one thing while publishing another, which is worse than no preview at all.
 
-import { toPublicInquiryShare } from '@lib/inquiry';
+import { createInquirySchemas, toPublicInquiryShare } from '@lib/inquiry';
+import { useInquiryCamps } from './useInquiryCamps';
 import type { InquiryResult } from '../../bridge/types';
 import { PublicInquiryShareContent } from '../PublicInquiryShareContent';
 import { useDialog } from '../shared/useDialog'; // t/4909
@@ -25,7 +26,8 @@ export function InquiryShareDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const doc = toPublicInquiryShare(result);
+  const { isAiTopic, topic } = useInquiryCamps();
+  const doc = toPublicInquiryShare(result, isAiTopic ? undefined : createInquirySchemas(topic).PublicShare);
   const { dialogRef, titleId } = useDialog({ onCancel });
 
   return (

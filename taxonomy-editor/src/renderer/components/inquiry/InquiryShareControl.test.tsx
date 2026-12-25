@@ -6,7 +6,8 @@
 // rather-than-errors posture.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { InquiryResult } from '../../bridge/types';
 
 const { mockApi, isElectronModeMock } = vi.hoisted(() => ({

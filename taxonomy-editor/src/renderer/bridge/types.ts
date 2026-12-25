@@ -711,6 +711,8 @@ export interface AppAPI {
     result: InquiryResult,
     title: string,
     format: 'json' | 'markdown' | 'pdf',
+    /** Web only: another topic's camps (t/3116). The desktop's main process reads them from its own topic. */
+    camps?: readonly { readonly prefix: string; readonly label: string; readonly color?: string }[],
   ) => Promise<{ cancelled: boolean; filePath?: string }>;
   /** Public no-login share link (t/3626/t/3653, t/3654). Mirrors shareOpEdSet/unshareOpEdSet
    *  exactly — desktop rejects (t/3654: hide the Share control on Electron entirely, per

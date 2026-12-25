@@ -9,7 +9,8 @@
 // are covered by its own test file.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { saveInquiryDraft, takeInquiryDraft } from './inquiryDraft';
 
 const mockReset = vi.fn();
