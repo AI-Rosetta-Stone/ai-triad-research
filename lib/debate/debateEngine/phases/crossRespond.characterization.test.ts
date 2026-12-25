@@ -50,6 +50,7 @@ vi.mock('../../../flight-recorder/index.js', async (orig) => ({ ...(await orig<o
 
 import { runCrossRespondRound, runFixedCrossRespond, runAdaptiveCrossRespond } from './crossRespond.js';
 import { loadProvisionalWeights } from '../../phaseTransitions.js';
+import { CONCESSION_CANDIDATE_MIN_QBAF_STRENGTH } from '../../debateConfig.js';
 import { createMinimalTaxonomy, createDefaultConfig } from '../../debateEngine.testHelpers.js';
 import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import { seatInfoFor } from '../../seatInfo.js';
@@ -195,6 +196,13 @@ describe('the turn input, part by part', () => {
     expect(statement(e).metadata.concession_candidates_offered).toEqual(['AN-4', 'AN-8']);
     expect(trace(e).argument_network_snapshot).toMatchSnapshot('what the moderator entry says about the network');
   });
+  it('offers a claim exactly as strong as the minimum, and none just below it', async () => {
+    const offered = async (strength: number) => statement(await run(makeEngine({ session: { argument_network: { nodes: [claim('AN-1', 'skeptic', 0.95), claim('AN-2', 'skeptic', strength)], edges: [] } } }))).metadata.concession_candidates_offered;
+    expect(await offered(CONCESSION_CANDIDATE_MIN_QBAF_STRENGTH)).toEqual(['AN-1', 'AN-2']); expect(await offered(CONCESSION_CANDIDATE_MIN_QBAF_STRENGTH - 0.01)).toEqual(['AN-1']);
+  });
+  it('has no concession or strategic hints without an argument network', async () => {
+    await run(makeEngine({ session: { argument_network: undefined } })).catch(() => {}); expect([pipelineInput().concessionHint, pipelineInput().strategicHints]).toEqual(['', undefined]);
+  });
   it('carries the optional settings only when they are set', async () => {
     const p = await inputFor(makeEngine({ _priorCruxContext: 'prior crux', _explorationPriming: 'priming', config: { temperature: 0.3, salienceBeacon: true, useBackgroundPrompt: true, vocabulary: { standardizedTerms: [], colloquialTerms: [] }, statementLeadIn: true,
       stageModels: { brief: 'b', plan: 'p', draft: 'd', cite: 'c', moderator: 'm' }, speakerModels: { safetyist: 'seat-model' }, turnValidation: { skipPreCheck: true, preCheckModel: 'pre' } },
@@ -244,7 +252,7 @@ describe('a moderator intervention', () => {
 
 describe('the insularity intervention', () => {
   const cited = (n: number) => ({ transcript: [say('t1', 'safetyist', 'one', { taxonomy_refs: Array.from({ length: n }, () => ref('saf-B-001')) })] });
-  const go = async (over: any = {}, round = 5) => { h.log.length = 0; const e = await run(makeEngine({ config: { enableInsularityIntervention: true, ...over.config }, session: cited(over.cites ?? 12), ...over.engine }), round); return { e, on: pipelineInput().taxonomyContext.includes('CROSS-CAMP') }; };
+  const go = async (over: any = {}, round = 5) => { h.log.length = 0; const e = await run(makeEngine({ config: { enableInsularityIntervention: true, ...over.config }, session: cited(over.cites ?? 12), ...over.engine }), round); const context = pipelineInput().taxonomyContext; const on = context.includes('CROSS-CAMP'); if (!on) expect(context).toBe('<taxonomy>'); return { e, on }; };
 
   it('offers a node of another camp to a speaker who cites only their own', async () => {
     const { e } = await go();
@@ -258,6 +266,10 @@ describe('the insularity intervention', () => {
     expect((await go(past(3))).on).toBe(true);
     expect((await go(past(1, 2))).on).toBe(false);
     expect((await go({ engine: { _insularityInterventions: [{ speaker: 'skeptic', round: 4 }, { speaker: 'skeptic', round: 3 }] } })).on).toBe(true);
+  });
+  it('stays quiet when no other camp has a node to offer', async () => {
+    const taxonomy: any = createMinimalTaxonomy(); taxonomy.accelerationist.nodes = []; taxonomy.skeptic.nodes = [];
+    const { e, on } = await go({ engine: { taxonomy } }); expect([on, e._insularityInterventions]).toEqual([false, []]);
   });
   it('counts only citations of a camp\'s own nodes, and none from an opening', async () => {
     const on = async (type: string, ...ids: string[]) => (await go({ engine: { session: { transcript: [say('t1', 'safetyist', 'one', { type, taxonomy_refs: ids.map(ref) })] } } })).on;
