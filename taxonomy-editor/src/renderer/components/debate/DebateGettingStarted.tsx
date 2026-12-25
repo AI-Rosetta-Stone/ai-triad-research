@@ -5,6 +5,8 @@ import { useState } from 'react';
 import type { SpeakerId } from '../../types/debate';
 import { LibraryGettingStarted } from '../shared/LibraryGettingStarted';
 import { pickExamples } from '../shared/pickExamples';
+import { useTopic } from '../../topic/TopicProvider';
+import { useIntroCopy } from '../../topic/useIntroCopy';
 
 /** A starter chip's prefill: a motion (all three camps, `povers` omitted) or a camp pairing
  *  (`povers` set to exactly two). Opaque to LibraryGettingStarted — only this wrapper and
@@ -43,6 +45,9 @@ export const DEBATE_STARTERS: readonly { label: string; topic: string; povers?: 
   { label: 'Accelerationist vs Skeptic: should compute exports face export controls?', topic: 'Should advanced AI compute exports face strict export controls?', povers: ['accelerationist', 'skeptic'] },
 ];
 
+/** `A and B`, `A, B and C`. */
+const campList = (labels: readonly string[]): string => `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+
 const DISMISSED_KEY = 'taxonomy-editor-debate-intro-dismissed';
 
 interface DebateGettingStartedProps {
@@ -65,15 +70,22 @@ interface DebateGettingStartedProps {
  * component's pool path doesn't expose a mustInclude passthrough. */
 export function DebateGettingStarted({ hasNoDebates, onPickStarter, rng = Math.random }: DebateGettingStartedProps) {
   void hasNoDebates;
-  const [visibleStarters] = useState(() => pickExamples(DEBATE_STARTERS, 4, rng, s => !!s.povers));
+  const [aiStarters] = useState(() => pickExamples(DEBATE_STARTERS, 4, rng, s => !!s.povers));
+  // t/3130: another topic shows its own starters and camp names, never the AI motions or pairings
+  const topic = useTopic();
+  const { fields, neutral, isAiTopic } = useIntroCopy();
+  const visibleStarters: readonly (typeof DEBATE_STARTERS)[number][] = isAiTopic ? aiStarters : (fields.starters ?? []).slice(0, 3).map((text) => ({ label: text, topic: text }));
+  const voices = isAiTopic ? 'Accelerationist, Safetyist and Skeptic' : campList(topic.camps.map((camp) => camp.label));
   return (
     <LibraryGettingStarted
       storageKey={DISMISSED_KEY}
-      heading="Argue it out across three perspectives"
-      why="Accelerationist, Safetyist and Skeptic AI voices argue a motion you choose, grounded in this project's taxonomy, over structured rounds. Then an independent evaluation weighs the exchange."
+      heading={isAiTopic ? 'Argue it out across three perspectives' : neutral.debateTitle}
+      why={`${voices} AI voices argue a motion you choose, grounded in this project's taxonomy, over structured rounds. Then an independent evaluation weighs the exchange.`}
       chips={visibleStarters.map((starter) => ({ label: starter.label, value: starter }))}
       onSelectChip={(starter) => onPickStarter(starter.topic, starter.povers)}
-      hint={<>Debates use all three perspectives by default. Pick a two-sided starter above, or write your own motion and use <em>Change voices</em>.</>}
+      hint={isAiTopic
+        ? <>Debates use all three perspectives by default. Pick a two-sided starter above, or write your own motion and use <em>Change voices</em>.</>
+        : neutral.debateBody}
     />
   );
 }

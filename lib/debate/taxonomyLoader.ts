@@ -483,12 +483,14 @@ function assembleTaxonomy(ctx: TopicContext, files: TaxonomyFiles): TopicTaxonom
   // Policy registry (t/2221): the file the manifest names (modules.policyActions.file) when the module is enabled; a topic without the module has no registry, and nothing is read.
   const policyModule = ctx.manifest.modules.policyActions;
   const policyRaw = policyModule.enabled
-    ? files.json<{ policies?: { id: string; action: string; source_povs?: string[] }[] }>(policyModule.file, { policies: [] })
+    ? files.json<{ policies?: PolicyRef[] }>(policyModule.file, { policies: [] })
     : { policies: [] };
   const policyRegistry: PolicyRef[] = (policyRaw.policies ?? []).map(p => ({
     id: p.id,
     action: p.action,
     source_povs: p.source_povs,
+    status: p.status,
+    merged_into: p.merged_into,
   }));
 
   // Lineage categories (optional — absent means lineage distribution unavailable)

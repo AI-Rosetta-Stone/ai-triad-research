@@ -3,6 +3,7 @@
 
 /** The one place a debate run gets its data root from its topic (t/3136). Node only. */
 
+import { packReadPathSync } from '../topic/packFiles.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,9 +76,14 @@ export function warnNotInPack(topic: Pick<TopicContext, 'id'>, what: string, whe
 export function packFile(topic: RunTopic, packOnStorage: boolean | undefined, what: string, ...parts: string[]): string | undefined {
   const root = engineRunDataRoot(topic, packOnStorage);
   if (root === undefined) return undefined;
-  const file = path.join(root, ...parts);
-  if (fs.existsSync(file)) return file;
-  warnNotInPack(topic, what, file);
+  // t/3283: a link that leads out of the topic folder is refused, not followed.
+  try {
+    const file = packReadPathSync(root, parts.join('/'));
+    if (file !== null) return file;
+    warnNotInPack(topic, what, path.join(root, ...parts));
+  } catch (err) {
+    warnNotInPack(topic, what, `${path.join(root, ...parts)} (refused: ${String(err)})`);
+  }
   return undefined;
 }
 

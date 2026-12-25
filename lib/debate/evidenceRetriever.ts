@@ -9,13 +9,12 @@
  * Design: lazy evaluation (on-demand per claim), cached source index.
  */
 
-import fs from 'fs';
-import path from 'path';
 import { cosineSimilarity } from './taxonomyRelevance.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { stripDataUris } from './stripDataUris.js';
 import { repairSnapshotMojibake } from '../sanitize/repairSnapshotMojibake.js';
 import { classifyMarks } from '../sourceIndex/types.js';
+import { listSourceFolders, readSourceFile } from './sourceFiles.js';
 
 // ── Types ─────────────────────────────────────────────────
 
@@ -59,22 +58,21 @@ export function clearSourceIndex(): void {
 function loadSourceIndex(sourcesDir: string): SourceMetadata[] {
   if (_sourceIndex && _sourcesDir === sourcesDir) return _sourceIndex;
 
-  const entries = fs.readdirSync(sourcesDir, { withFileTypes: true });
+  const folders = listSourceFolders(sourcesDir); // t/3283: the safe path, so a link cannot lead elsewhere
   const index: SourceMetadata[] = [];
   const duplicateMarks = new Map<string, string>(); // folder id -> duplicate_of target (non-empty marks only)
 
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name.startsWith('_')) continue;
-    const metaPath = path.join(sourcesDir, entry.name, 'metadata.json');
-    if (!fs.existsSync(metaPath)) continue;
+  for (const folder of folders) {
+    const metadata = readSourceFile(sourcesDir, `${folder}/metadata.json`);
+    if (metadata === undefined) continue;
     try {
-      const raw = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as SourceMetadata & { duplicate_of?: unknown };
-      const docId = raw.id ?? entry.name;
+      const raw = JSON.parse(metadata) as SourceMetadata & { duplicate_of?: unknown };
+      const docId = raw.id ?? folder;
       // An empty string is the same as absent (docs/specs/source-identity.md section 1).
       if (typeof raw.duplicate_of === 'string' && raw.duplicate_of !== '') duplicateMarks.set(docId, raw.duplicate_of);
       index.push({
         id: docId,
-        title: raw.title ?? entry.name,
+        title: raw.title ?? folder,
         one_liner: raw.one_liner,
         topic_tags: raw.topic_tags,
         pov_tags: raw.pov_tags,
@@ -165,18 +163,15 @@ function scoreSource(claimKeywords: string[], source: SourceMetadata): number {
 // ── Paragraph extraction ──────────────────────────────────
 
 function extractRelevantParagraphs(
-  snapshotPath: string,
+  snapshot: string | undefined,
   claimKeywords: string[],
   maxParagraphs: number,
 ): string[] {
-  let content: string;
-  try {
-    content = repairSnapshotMojibake(fs.readFileSync(snapshotPath, 'utf-8')).text;
-    content = stripDataUris(content).text;
-  } catch (err) {
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'evidence-retriever', level: 'warn', message: 'snapshot file unreadable — returning empty evidence. err=' + String(err) });
+  if (snapshot === undefined) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'evidence-retriever', level: 'warn', message: 'snapshot file unreadable — returning empty evidence' });
     return [];
   }
+  const content = stripDataUris(repairSnapshotMojibake(snapshot).text).text;
 
   // Split into paragraphs (double newline or markdown heading boundaries)
   const paragraphs = content
@@ -242,8 +237,7 @@ export function retrieveEvidence(
   for (const { source, score } of candidates) {
     if (evidenceItems.length >= topK) break;
 
-    const snapshotPath = path.join(sourcesDir, source.id, 'snapshot.md');
-    const paragraphs = extractRelevantParagraphs(snapshotPath, claimKeywords, 3);
+    const paragraphs = extractRelevantParagraphs(readSourceFile(sourcesDir, `${source.id}/snapshot.md`), claimKeywords, 3);
 
     for (const para of paragraphs) {
       if (evidenceItems.length >= topK) break;

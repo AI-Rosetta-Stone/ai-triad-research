@@ -4,8 +4,8 @@
     "scan": "src"
   },
   "src/renderer/components/KeyPointsPane.tsx": {
-    "max": 24,
-    "countOver": 5
+    "max": 21,
+    "countOver": 3
   },
   "src/renderer/components/PotentialEdgesPane.tsx": {
     "max": 18,

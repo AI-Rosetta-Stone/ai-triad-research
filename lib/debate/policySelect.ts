@@ -5,6 +5,7 @@
 // (a fallback, logged). The query is the topic and its background only, so the list is stable across a debate's turns
 // (prefix-cache friendly). The ranking is stipulated (same lexical rank as t/2844#5/t/2851), not validated for policy ids.
 
+import { isRetiredPolicy } from '../policy/mergedPolicies.js';
 import { contentWords } from './claimExtractionPipeline/priorClaimsSelector.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { cosineSimilarity } from '../embeddings/similarity.js';
@@ -95,9 +96,10 @@ export function rankPolicyActionsByEmbedding<T extends { id: string; action: str
 
 /** The POLICY ACTIONS section of the taxonomy block (empty when disabled or no registry); only matched entries are starred. */
 export function policySectionLines(
-  registry: readonly { id: string; action: string; source_povs?: string[] }[] | undefined,
+  all: readonly { id: string; action: string; source_povs?: string[]; status?: string }[] | undefined,
   cfg: { policyEnabled?: boolean; policyMax?: number; policyQuery?: string; policyRanker?: PolicyRanker<{ id: string; action: string; source_povs?: string[] }> },
 ): string[] {
+  const registry = Array.isArray(all) ? all.filter(p => !isRetiredPolicy(p)) : undefined;
   if (!registry || !(registry.length > 0) || !(cfg.policyEnabled ?? true)) return [];
   const limit = cfg.policyMax ?? 10;
   const { policies, matched } = cfg.policyRanker ? cfg.policyRanker(registry, limit) : selectPolicyActions(registry, cfg.policyQuery, limit);

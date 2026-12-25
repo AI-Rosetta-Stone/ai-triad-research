@@ -18,10 +18,16 @@ describe('TopicLoadError (t/2604)', () => {
     }
   });
 
-  it('with a desktop reason, offers no retry and says to restart', () => {
-    render(<TopicLoadError error="load" detail="topic.json is not valid JSON" />);
+  it('a manifest failure offers no retry and says to restart', () => {
+    render(<TopicLoadError error="load" restart detail="topic.json is not valid JSON" />);
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(screen.getByText('Restart the app after fixing it.')).toBeInTheDocument();
+  });
+
+  it('a desktop failure that a reload can fix shows its reason and a retry', () => {
+    render(<TopicLoadError error="load" detail="the personas could not be read" />);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText('Restart the app after fixing it.')).toBeNull();
   });
 
   it('unknown offers the default topic and the others offer a retry', () => {

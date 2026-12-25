@@ -11,6 +11,7 @@
  * - edge analysis (SUPPORTS vs CONTRADICTS ratio)
  */
 
+import { createPolicyIdResolver, isRetiredPolicy } from '../policy/mergedPolicies.js';
 import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
 // ── Types ────────────────────────────────────────────────
@@ -77,6 +78,9 @@ export function computeConsensusScoresIn(
 ): ScoredPolicy[] {
   const maxMemberCount = Math.max(1, ...policies.map(p => p.member_count ?? 0));
   const totalDebates = debatePolicyRefs?.size ?? 0;
+  // t/3251: a citation of a merged id counts for the policy kept in its place.
+  const resolve = createPolicyIdResolver(policies);
+  const citedByDebate = [...(debatePolicyRefs?.values() ?? [])].map(refs => new Set([...refs].map(resolve)));
 
   return policies.map(policy => {
     // Breadth: member_count normalized by the most-referenced policy
@@ -88,13 +92,7 @@ export function computeConsensusScoresIn(
 
     // Debate citation: fraction of debates that referenced this policy
     let debateCited = 0;
-    if (totalDebates > 0 && debatePolicyRefs) {
-      let citedCount = 0;
-      for (const refs of debatePolicyRefs.values()) {
-        if (refs.has(policy.id)) citedCount++;
-      }
-      debateCited = citedCount / totalDebates;
-    }
+    if (totalDebates > 0) debateCited = citedByDebate.filter(refs => refs.has(policy.id)).length / totalDebates;
 
     // Edge support ratio: among edges involving nodes that reference this policy,
     // what fraction are SUPPORTS vs CONTRADICTS?
@@ -154,5 +152,5 @@ export function computeConsensusScores(
  * Get the top N policies by consensus score.
  */
 export function topPolicies(scored: ScoredPolicy[], n: number = 10): ScoredPolicy[] {
-  return scored.filter(p => p.status !== 'archived' && p.status !== 'superseded').slice(0, n);
+  return scored.filter(p => !isRetiredPolicy(p)).slice(0, n);
 }

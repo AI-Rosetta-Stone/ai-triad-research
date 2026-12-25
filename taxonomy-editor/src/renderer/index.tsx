@@ -63,7 +63,7 @@ const publicView = kind ? PUBLIC_VIEWS[kind] : null;
 const resolvedTopic = await resolveEntryTopic(pageTopic(), undefined, undefined, api.getTopicPersonas, api.getOpenTopic);
 if (resolvedTopic.kind === 'error') {
   // t/2604: a failed load shows no tool and never falls back to the built-in AI topic.
-  createRoot(document.getElementById('root')!).render(<TopicLoadError error={resolvedTopic.error} detail={resolvedTopic.detail} />);
+  createRoot(document.getElementById('root')!).render(<TopicLoadError error={resolvedTopic.error} detail={resolvedTopic.detail} restart={resolvedTopic.restart} />);
 } else {
   bindDocumentTopic(resolvedTopic.context);
   rememberTopicOpened(); // t/3151: caches are kept for the five newest topics

@@ -7,8 +7,8 @@
 // dictionary dir, fresh on every call: a registry entry created by "also add" is visible at once, and no
 // main-process cache needs resetting. No Electron import, so it is unit-testable.
 
-import fs from 'fs';
 import path from 'path';
+import { folderFiles } from './packDataFiles.js';
 
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { makeLineageLookup, type LinkRegistries, type RegistryRecord } from '../../../lib/debate/glossaryLinks.js';
@@ -39,7 +39,7 @@ export function linkPathsOf(dirs: LinkDirs, dataRoot: string): LinkPaths {
 }
 
 function readJson<T>(file: string): T {
-  return JSON.parse(fs.readFileSync(file, 'utf-8').replace(/^﻿/, '')) as T;
+  return JSON.parse(folderFiles(path.dirname(file)).read(file).toString('utf-8').replace(/^﻿/, '')) as T;
 }
 
 /** Wraps one registry's read so a failure leaves that kind absent (its links resolve found:false with a WARN) and the others intact. */

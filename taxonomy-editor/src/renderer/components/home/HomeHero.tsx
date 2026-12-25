@@ -3,8 +3,9 @@
 // debate store's pendingNewDebate signal; DebateTab runs the quota pre-check and opens the dialog.
 import { forwardRef, useState } from 'react';
 import {
-  HOME_HERO_TITLE, HOME_HERO_BODY, HOME_HERO_LABEL, HOME_HERO_PLACEHOLDER, HOME_STARTER_CHIPS,
+  HOME_HERO_LABEL, HOME_HERO_PLACEHOLDER,
 } from '@lib/electron-shared/introCopy';
+import { useIntroCopy } from '../../topic/useIntroCopy';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
@@ -15,6 +16,8 @@ import './HomeHero.css';
 export const HomeHero = forwardRef<HTMLTextAreaElement>(function HomeHero(_props, textareaRef) {
   const [topic, setTopic] = useState('');
   const [missing, setMissing] = useState(false);
+  const { fields, neutral, isAiTopic } = useIntroCopy(); // t/3130: the open topic's copy
+  const starters = fields.starters ?? [];
   const openSettings = useSettingsDialog(s => s.open);
   const served = useServedByFreePool(import.meta.env.VITE_TARGET === 'web');
 
@@ -30,13 +33,13 @@ export const HomeHero = forwardRef<HTMLTextAreaElement>(function HomeHero(_props
 
   return (
     <section className="home-hero" aria-labelledby="home-hero-title">
-      <h1 className="home-hero-title" id="home-hero-title">{HOME_HERO_TITLE}</h1>
-      <p className="home-hero-body">{HOME_HERO_BODY}</p>
+      <h1 className="home-hero-title" id="home-hero-title">{fields.heroTitle}</h1>
+      <p className="home-hero-body">{fields.heroBody}</p>
       <div className="home-hero-card">
         <label className="home-hero-label" htmlFor="home-hero-topic">{HOME_HERO_LABEL}</label>
         <textarea
           id="home-hero-topic" ref={textareaRef} className="home-hero-topic" rows={3}
-          placeholder={HOME_HERO_PLACEHOLDER} value={topic}
+          placeholder={isAiTopic ? HOME_HERO_PLACEHOLDER : neutral.opedPlaceholder} value={topic}
           aria-describedby={missing ? 'home-hero-missing' : undefined} aria-invalid={missing || undefined}
           onChange={(e) => { setTopic(e.target.value); if (missing) setMissing(false); }}
         />
@@ -46,12 +49,14 @@ export const HomeHero = forwardRef<HTMLTextAreaElement>(function HomeHero(_props
           <button type="button" className="home-chip" onClick={() => open({ topic: topic.trim() || undefined, sourceType: 'document' })}>Attach a document</button>
           <button type="button" className="home-chip" onClick={() => open({ topic: topic.trim() || undefined, sourceType: 'url' })}>Use a URL</button>
         </div>
-        <div className="home-hero-row">
-          <span className="home-hero-row-label">Try:</span>
-          {HOME_STARTER_CHIPS.map(text => (
-            <button key={text} type="button" className="home-chip" onClick={() => { setTopic(text); setMissing(false); focusTopic(); }}>{text}</button>
-          ))}
-        </div>
+        {starters.length > 0 && (
+          <div className="home-hero-row">
+            <span className="home-hero-row-label">Try:</span>
+            {starters.slice(0, 3).map(text => (
+              <button key={text} type="button" className="home-chip" onClick={() => { setTopic(text); setMissing(false); focusTopic(); }}>{text}</button>
+            ))}
+          </div>
+        )}
         <div className="home-hero-foot">
           {served === true
             ? (

@@ -71,6 +71,12 @@ export const WORKED_EXAMPLE_PROMPT_IDS = [
   'pov-summary-system-cross-camp-example',
   'pov-summary-system-vocabulary-terms',
   'pov-summary-system-near-miss-examples',
+  'pov-summary-system-stance-example',
+  // Camp-naming examples in the taxonomy-proposal and logical-form prompts (t/2755).
+  'taxonomy-proposal-canonical-forms-example',
+  'taxonomy-proposal-camp-term-example',
+  'logical-form-formalization-wrapper-examples',
+  'logical-form-formalization-stance-examples',
   'pov-summary-chunk-system-edge-cases',
   'pov-summary-chunk-system-precedence-examples',
   'pov-summary-chunk-system-empty-cell-example',

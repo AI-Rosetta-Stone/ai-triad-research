@@ -9,6 +9,7 @@
  * or complicated by synthesis outcomes.
  */
 
+import { createPolicyIdResolver, isRetiredPolicy } from '../policy/mergedPolicies.js';
 import type { TranscriptEntry } from './types.js';
 
 // ── Types ────────────────────────────────────────────────
@@ -48,12 +49,14 @@ export function buildPolicyDebateIndex(
     transcript: TranscriptEntry[];
     synthesis?: Record<string, unknown>;
   }>,
-  policyRegistry: Array<{ id: string; action: string }>,
+  policyRegistry: Array<{ id: string; action: string; status?: string; merged_into?: string }>,
 ): PolicyDebateIndex {
   const index: PolicyDebateIndex = {};
+  // t/3251: a retired policy is not listed; a citation of a merged id counts for the policy kept in its place.
+  const resolve = createPolicyIdResolver(policyRegistry);
 
   // Initialize index entries for all policies
-  for (const pol of policyRegistry) {
+  for (const pol of policyRegistry.filter(p => !isRetiredPolicy(p))) {
     index[pol.id] = {
       policy_id: pol.id,
       action: pol.action,
@@ -70,8 +73,9 @@ export function buildPolicyDebateIndex(
     for (const entry of session.transcript) {
       const refs = entry.policy_refs ?? [];
       for (const ref of refs) {
-        const pid = typeof ref === 'string' ? ref : ref.policy_id;
-        if (!pid) continue;
+        const cited = typeof ref === 'string' ? ref : ref.policy_id;
+        if (!cited) continue;
+        const pid = resolve(cited);
         if (!citedPolicies.has(pid)) citedPolicies.set(pid, new Set());
         citedPolicies.get(pid)!.add(entry.speaker);
       }
@@ -86,7 +90,7 @@ export function buildPolicyDebateIndex(
 
     const synthPolicyVerdicts = new Map<string, string>(); // policy_id → implication text
     for (const imp of synthImplications) {
-      for (const pid of imp.policy_refs ?? []) {
+      for (const pid of (imp.policy_refs ?? []).map(resolve)) {
         synthPolicyVerdicts.set(pid, imp.implication ?? '');
       }
     }

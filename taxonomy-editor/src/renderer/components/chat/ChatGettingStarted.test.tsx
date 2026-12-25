@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
@@ -56,7 +57,7 @@ describe('ChatGettingStarted (t/4536 round 3, t/4635)', () => {
   });
 
   it('renders the card with exactly 4 chips drawn from the pool, and the mode hint (AC1, AC2)', () => {
-    render(<ChatGettingStarted hasNoChats={false} onPickStarter={vi.fn()} />);
+    renderWithTopic(<ChatGettingStarted hasNoChats={false} onPickStarter={vi.fn()} />);
     expect(screen.getByRole('region')).toBeInTheDocument();
     expect(screen.getByText(/Ask anything about AI policy/)).toBeInTheDocument();
     const buttons = starterButtons();
@@ -66,14 +67,14 @@ describe('ChatGettingStarted (t/4536 round 3, t/4635)', () => {
   });
 
   it('always shows at least one non-inform starter among the 4 (AC2, mustInclude wiring)', () => {
-    render(<ChatGettingStarted hasNoChats={false} onPickStarter={vi.fn()} />);
+    renderWithTopic(<ChatGettingStarted hasNoChats={false} onPickStarter={vi.fn()} />);
     const shownTexts = starterButtons().map(b => b.textContent);
     const shownModes = CHAT_STARTERS.filter(s => shownTexts.includes(s.text)).map(s => s.mode);
     expect(shownModes.some(m => m !== 'inform')).toBe(true);
   });
 
   it('shows the same 4 chips across a re-render of the same mount (no reshuffle)', () => {
-    const { rerender } = render(<ChatGettingStarted hasNoChats={false} onPickStarter={vi.fn()} />);
+    const { rerender } = renderWithTopic(<ChatGettingStarted hasNoChats={false} onPickStarter={vi.fn()} />);
     const first = starterButtons().map(b => b.textContent);
     rerender(<ChatGettingStarted hasNoChats={true} onPickStarter={vi.fn()} />);
     const second = starterButtons().map(b => b.textContent);
@@ -83,7 +84,7 @@ describe('ChatGettingStarted (t/4536 round 3, t/4635)', () => {
   it('calls onPickStarter with the clicked chip\'s mode and text', async () => {
     const onPickStarter = vi.fn();
     const user = userEvent.setup();
-    render(<ChatGettingStarted hasNoChats={false} onPickStarter={onPickStarter} />);
+    renderWithTopic(<ChatGettingStarted hasNoChats={false} onPickStarter={onPickStarter} />);
     const button = starterButtons()[0];
     const starter = CHAT_STARTERS.find(s => s.text === button.textContent)!;
     await user.click(button);
@@ -96,7 +97,7 @@ describe('ChatGettingStarted (t/4536 round 3, t/4635)', () => {
   // label (Design's spec structure), so queries use a regex rather than an exact match.
   it('the toggle collapses the body and remembers the dismissal, across a remount', async () => {
     const user = userEvent.setup();
-    const { unmount } = render(<ChatGettingStarted hasNoChats={false} onPickStarter={vi.fn()} />);
+    const { unmount } = renderWithTopic(<ChatGettingStarted hasNoChats={false} onPickStarter={vi.fn()} />);
     const toggle = screen.getByRole('button', { name: /Hide examples/ });
 
     await user.click(toggle);
@@ -106,13 +107,13 @@ describe('ChatGettingStarted (t/4536 round 3, t/4635)', () => {
     expect(localStorage.getItem(DISMISSED_KEY)).toBe('1');
 
     unmount();
-    render(<ChatGettingStarted hasNoChats={false} onPickStarter={vi.fn()} />);
+    renderWithTopic(<ChatGettingStarted hasNoChats={false} onPickStarter={vi.fn()} />);
     expect(screen.getByRole('button', { name: /Show examples/ })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('clicking the toggle again re-expands and clears the stored dismissal', async () => {
     const user = userEvent.setup();
-    render(<ChatGettingStarted hasNoChats={false} onPickStarter={vi.fn()} />);
+    renderWithTopic(<ChatGettingStarted hasNoChats={false} onPickStarter={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: /Hide examples/ }));
     await user.click(screen.getByRole('button', { name: /Show examples/ }));
 
@@ -124,13 +125,13 @@ describe('ChatGettingStarted (t/4536 round 3, t/4635)', () => {
   // t/4639 regression: hasNoChats no longer overrides an explicit collapse (was the bug).
   it('hasNoChats=true: an explicit toggle still collapses the card', async () => {
     const user = userEvent.setup();
-    render(<ChatGettingStarted hasNoChats={true} onPickStarter={vi.fn()} />);
+    renderWithTopic(<ChatGettingStarted hasNoChats={true} onPickStarter={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: /Hide examples/ }));
     expect(starterButtons()).toHaveLength(0);
   });
 
   it('shows the card expanded by default when the user has no chats yet and never dismissed', () => {
-    render(<ChatGettingStarted hasNoChats={true} onPickStarter={vi.fn()} />);
+    renderWithTopic(<ChatGettingStarted hasNoChats={true} onPickStarter={vi.fn()} />);
     expect(screen.getByRole('region')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Hide examples/ })).toHaveAttribute('aria-expanded', 'true');
   });
