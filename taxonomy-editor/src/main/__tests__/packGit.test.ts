@@ -10,7 +10,7 @@ import os from 'os';
 import path from 'path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
-import { checkPackGit, gitEnvironment, linkedPackFolder, runPackGit } from '../packGit.js';
+import { checkPackGit, gitEnvironment, linkedPackFolder, runPackGit } from '../../../../lib/topic/packGit.js';
 
 interface Case {
   id: string; name: string; files?: Record<string, string>; setup?: string[][]; global?: string;
@@ -141,7 +141,7 @@ describe('runPackGit (t/3335)', () => {
     const bin = path.join(root, 'broken-bin');
     put(bin, process.platform === 'win32' ? 'git.exe' : 'git', 'not a program');
     const broken = { ...env, PATH: bin, Path: bin };
-    await expect(runPackGit(pack, ['status'], broken)).rejects.toMatchObject({ name: 'ActionableError', location: 'main/packGit.ts' });
+    await expect(runPackGit(pack, ['status'], broken)).rejects.toMatchObject({ name: 'ActionableError', location: 'lib/topic/packGit.ts' });
   }, 30_000);
 
   it('gives git no GIT_* variable and no secret', () => {

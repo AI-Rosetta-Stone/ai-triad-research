@@ -9,7 +9,7 @@ import { app } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
-import { linkedPackFolder } from './packGit.js';
+import { linkedPackFolder } from '../../../lib/topic/packGit.js';
 import { plainGitHazard } from './topicGitHazard.js';
 import { markChosenFolder, readTopicList, topicListFile } from './topicList.js';
 

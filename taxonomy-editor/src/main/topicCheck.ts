@@ -10,7 +10,7 @@ import { createFsTopicReader } from '../../../lib/topic/reader.js';
 import { packFolderState } from '../../../lib/topic/setupState.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { loadTopicAt } from './openTopic.js';
-import { checkTopicFolder, linkedPackFolder, plainGitSetting } from './packGit.js';
+import { checkTopicFolder, linkedPackFolder, plainGitSetting } from '../../../lib/topic/packGit.js';
 import { plainGitHazard } from './topicGitHazard.js';
 
 export type TopicFolderCheck =

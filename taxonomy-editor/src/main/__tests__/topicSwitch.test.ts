@@ -33,7 +33,7 @@ const tfs = guardedFs(base);
 
 import { isChosenFolder, readTopicList, remember, topicListFile, writeTopicList } from '../topicList.js';
 import { inspectTopicFolder } from '../topicCheck.js';
-import { runPackGit } from '../packGit.js';
+import { runPackGit } from '../../../../lib/topic/packGit.js';
 import { applyChosenTopic, releaseChosenTopic } from '../chosenTopic.js';
 import { clearChosenTopic, registerTopicSwitchHandlers } from '../ipc/topicSwitchHandlers.js';
 

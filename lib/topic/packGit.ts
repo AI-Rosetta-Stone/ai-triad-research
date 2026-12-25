@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3335: the only way the desktop app runs git in a topic folder. A folder that arrives with its own .git/ can make git run programs,
+// t/3335: the only way the desktop app (and, t/3369, the debate library) runs git in a topic folder. A folder that arrives with its own .git/ can make git run programs,
 // so it is checked against lib/topic/pack-git-policy.json (t/3156) BEFORE any git command runs in it, and every git call takes the
 // policy's arguments, the overrides for the user's filter/diff/merge drivers, and an environment without GIT_* variables or secrets.
 // How to read the policy: operations/devops/pack-git-policy.md. The PowerShell reader is RSPackGit.ps1; both run the same cases.
@@ -11,9 +11,9 @@ import { execFile } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { ActionableError } from '../../../lib/debate/errors.js';
-import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
-import policy from '../../../lib/topic/pack-git-policy.json' with { type: 'json' };
+import { ActionableError } from '../debate/errors.js';
+import { getGlobalRecorder } from '../flight-recorder/index.js';
+import policy from './pack-git-policy.json' with { type: 'json' };
 
 export type PackGitReason = (typeof policy.reasons)[number];
 
@@ -57,7 +57,7 @@ function findGit(env: NodeJS.ProcessEnv): string {
     .map((dir) => path.join(dir, name))
     .find((file) => fs.existsSync(file));
   if (found) return path.resolve(found); // a PATH entry with no drive letter would otherwise resolve against the topic's drive
-  throw new ActionableError({ goal: 'Run git', problem: 'git was not found on this machine.', location: 'main/packGit.ts', nextSteps: ['Install git, then restart the app.'] });
+  throw new ActionableError({ goal: 'Run git', problem: 'git was not found on this machine.', location: 'lib/topic/packGit.ts', nextSteps: ['Install git, then restart the app.'] });
 }
 
 /** No GIT_* variable and no key, token or password the app holds reaches git. */
@@ -83,7 +83,7 @@ function notRun(err: Error & { code?: unknown; killed?: boolean }): ActionableEr
   if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') problem = 'git printed more than the app can read.';
   else if (err.killed) problem = `git did not finish within ${GIT_TIMEOUT_MS / 1000} seconds.`;
   return new ActionableError({
-    goal: 'Run git in a topic folder', problem, location: 'main/packGit.ts',
+    goal: 'Run git in a topic folder', problem, location: 'lib/topic/packGit.ts',
     nextSteps: ['Check that git runs on this computer, then try again.'], code: 'GitFailed', innerError: err,
   });
 }
@@ -299,7 +299,7 @@ function refusedError(pack: string, check: Refusal): ActionableError {
   return new ActionableError({
     goal: `Use git in the topic folder '${pack}'`,
     problem: `The folder was refused (${check.reason}): ${what} is not allowed.`,
-    location: 'main/packGit.ts',
+    location: 'lib/topic/packGit.ts',
     nextSteps: [check.key ? `Remove or change that setting, then try again.` : `Remove that file or link, then try again.`],
     code: 'GitRefused',
   });

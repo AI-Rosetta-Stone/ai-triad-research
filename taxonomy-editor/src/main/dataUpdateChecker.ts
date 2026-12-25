@@ -8,7 +8,7 @@
 
 import { execFile } from 'child_process';
 import { resolveDataPath } from './fileIO.js';
-import { runPackGit } from './packGit.js';
+import { runPackGit } from '../../../lib/topic/packGit.js';
 import { isChosenFolder } from './topicList.js';
 import fs from 'fs';
 import path from 'path';
