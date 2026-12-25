@@ -604,6 +604,12 @@
               "minLength": 1,
               "maxLength": 12000,
               "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "op-ed-source-brief-actor-type": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
             }
           },
           "additionalProperties": false
@@ -672,6 +678,12 @@
               "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
             },
             "edge-rationale-backfill": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "op-ed-generation-system": {
               "type": "string",
               "minLength": 1,
               "maxLength": 200,

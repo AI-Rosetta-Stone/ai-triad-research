@@ -84,7 +84,8 @@
       "keys": [
         "graph-query",
         "ingestion-priority",
-        "edge-rationale-backfill"
+        "edge-rationale-backfill",
+        "op-ed-generation-system"
       ],
       "partial": true,
       "promptInput": true,
@@ -234,7 +235,8 @@
         "pov-summary-schema-claim-label-example",
         "pov-summary-schema-concept-label-example",
         "pov-summary-schema-situation-label-example",
-        "pov-summary-schema-vocabulary-terms"
+        "pov-summary-schema-vocabulary-terms",
+        "op-ed-source-brief-actor-type"
       ],
       "partial": true,
       "promptInput": true,

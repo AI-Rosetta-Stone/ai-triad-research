@@ -59,6 +59,18 @@ Describe 'AI fallback wording (t/2744 step c)' {
         $Out.First | Should -Be 1
         $Out.Second | Should -Be 0
     }
+    It 'renders the two op-ed wording entries character for character' {
+        $Table = & (Get-Module AITriad) { Get-AIWordingFallback }
+        $Table.domainScope['op-ed-generation-system'] | Should -Be 'the trajectory of artificial intelligence'
+        $Table.workedExamples['op-ed-source-brief-actor-type'] | Should -Be '- "actor_type": what KIND of actor that author is — one of "industry AI lab", "trade association", "public-interest advocacy group", "government agency", "academic researcher", "think tank", "individual commentator", or "other/unclear". Judge only from the text.'
+        $oped = Join-Path $PSScriptRoot '..' 'lib' 'oped' 'prompts'
+        $Generation = Invoke-Prompt @{ Name = 'op-ed-generation-system'; PromptsDir = $oped; TopicContext = $Ai }
+        $Generation.Contains('over the trajectory of artificial intelligence') | Should -BeTrue
+        $Brief = Invoke-Prompt @{ Name = 'op-ed-source-brief'; PromptsDir = $oped; TopicContext = $Ai }
+        $Brief.Contains('one of "industry AI lab"') | Should -BeTrue
+        $Brief.Contains('industry company') | Should -BeFalse
+    }
+
     It 'another topic never gets the AI text' {
         $Out = Invoke-Prompt @{ Name = 'block'; PromptsDir = $Prompts; TopicContext = $Fixture; WarningAction = 'SilentlyContinue' }
         $Out | Should -Not -Match 'AI development|Accelerationist'

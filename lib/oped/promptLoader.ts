@@ -7,6 +7,11 @@ import type { OpEdParams } from './types.js';
 import { loadOutletsData } from './loadOutlets.js';
 import type { PovKey } from '../debate/types.js';
 import type { OutletBandStyle } from './outletBands.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
+import { builtinAiPromptWording } from '../topic/builtinAiWording.js';
+import type { TopicContext } from '../topic/context.js';
+import { renderPromptTemplate, restoreEscapes } from '../topic/promptRender.js';
+import { renderRegistry } from '../topic/renderRegistry.js';
 
 export interface SourceBrief {
   author?: string;
@@ -31,6 +36,8 @@ export interface PromptContext {
   outletGuidance: string;
   targetWords: number;
   style?: OutletBandStyle;
+  /** The open topic (t/3272). Absent means the built-in AI topic. */
+  topicContext?: TopicContext;
 }
 
 export interface AssembledPrompt {
@@ -44,6 +51,23 @@ function interpolate(template: string, vars: Record<string, string>): string {
 
 export function loadPromptTemplate(promptsDir: string, name: string): string {
   return readFileSync(join(promptsDir, `${name}.prompt`), 'utf-8');
+}
+
+/** A template's topic tokens (t/2744) rendered first, then this file's own values; an inserted value is never read as a token. */
+function fill(promptsDir: string, name: string, topic: TopicContext = BUILTIN_AI_CONTEXT, vars: Record<string, string> = {}): string {
+  const { text, warnings } = renderPromptTemplate(loadPromptTemplate(promptsDir, name), {
+    context: {
+      name: topic.name,
+      domainPhrase: topic.domainPhrase,
+      camps: topic.camps.map((c) => ({ key: c.key, label: c.label, prefix: c.nodePrefix, description: c.description })),
+      wording: builtinAiPromptWording(topic.id, topic.wordingSlots),
+    },
+    registry: renderRegistry(),
+    promptName: name,
+    deferEscapes: true,
+  });
+  for (const warning of warnings) console.warn(`WARN op-ed prompt ${name}: ${warning}`);
+  return restoreEscapes(interpolate(text, vars));
 }
 
 export function loadAndAssemblePrompt(promptsDir: string, ctx: PromptContext): AssembledPrompt {
@@ -70,7 +94,7 @@ export function loadAndAssemblePrompt(promptsDir: string, ctx: PromptContext): A
   const styleJargon = s?.jargonGuidance ?? sd.jargonGuidance;
   const styleBodyFormat = s?.bodyFormat ?? sd.bodyFormat;
 
-  const system = interpolate(loadPromptTemplate(promptsDir, 'op-ed-generation-system'), {
+  const system = fill(promptsDir, 'op-ed-generation-system', ctx.topicContext, {
     POV_LABEL: ctx.povLabel,
     VOICE_BLOCK: ctx.voiceBlock,
     WORD_COUNT: String(ctx.targetWords),
@@ -106,8 +130,8 @@ export function loadAndAssemblePrompt(promptsDir: string, ctx: PromptContext): A
   return { system, user };
 }
 
-export function assembleSourceBriefPrompt(promptsDir: string, sourceMaterial: string): string {
-  return interpolate(loadPromptTemplate(promptsDir, 'op-ed-source-brief'), {
+export function assembleSourceBriefPrompt(promptsDir: string, sourceMaterial: string, topic?: TopicContext): string {
+  return fill(promptsDir, 'op-ed-source-brief', topic, {
     SOURCE_MATERIAL: sourceMaterial,
   });
 }

@@ -92,9 +92,10 @@ export const WORKED_EXAMPLE_PROMPT_IDS = [
   'pov-summary-schema-concept-label-example',
   'pov-summary-schema-situation-label-example',
   'pov-summary-schema-vocabulary-terms',
+  'op-ed-source-brief-actor-type',
 ] as const;
 /** The prompts whose AI text names the domain with a scope ('AI policy and safety'); another topic gets its domain phrase alone (t/3142#3; goes in phase 3 B). */
-export const DOMAIN_SCOPE_PROMPT_IDS = ['graph-query', 'ingestion-priority', 'edge-rationale-backfill'] as const;
+export const DOMAIN_SCOPE_PROMPT_IDS = ['graph-query', 'ingestion-priority', 'edge-rationale-backfill', 'op-ed-generation-system'] as const;
 
 /**
  * Prompt text may span lines and carry markup (it goes into a model prompt, never onto a page), so the plain-text rule is relaxed to: no control

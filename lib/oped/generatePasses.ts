@@ -267,7 +267,7 @@ export async function fetchSourceBrief(
   deps: OpEdGeneratorDeps,
   setStages: OpEdStage[],
 ): Promise<SourceBrief | undefined> {
-  const briefPrompt = assembleSourceBriefPrompt(deps.promptsDir, sourceMaterial);
+  const briefPrompt = assembleSourceBriefPrompt(deps.promptsDir, sourceMaterial, deps.topic);
   const briefRaw = await callStage('source-brief', briefPrompt, {
     maxTokens: 2000,
     temperature: 0.1,
