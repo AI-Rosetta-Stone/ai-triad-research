@@ -93,6 +93,6 @@ describe('ChatTab empty-list copy names the topic\'s camps (t/3353)', () => {
     chatStoreState = emptyList();
     render(<ChatTab />, { wrapper: topicWrapper(twoCampTopic()) });
     fireEvent.click(screen.getByRole('button', { name: 'My (0)' }));
-    expect(screen.getByText(/Talk through with Utilities and Regulators\./)).toBeTruthy();
+    expect(screen.getByText(/Talk it through with Utilities or Regulators\./)).toBeTruthy();
   });
 });
