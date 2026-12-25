@@ -88,15 +88,25 @@ export function factCheckExportView(entry: FactCheckEntryLike): FactCheckExportV
   };
 }
 
+/** t/3414: the words Design approved for an automatic check with no recorded search (t/3411#2). */
+export const NO_SEARCH_NOTE = "No web search was recorded for this automatic check. The result is the model's own answer.";
+
+/** An automatic check that reached a verdict with no web search recorded (t/3397). `evidence_qbaf` checks have their own source. */
+export function ranWithoutSearch(entry: FactCheckEntryLike): boolean {
+  const meta = (entry.metadata ?? {}) as Meta;
+  return meta.source === 'auto' && meta.web_search_used !== true && str(meta.verdict) !== 'pending';
+}
+
 /**
  * The export lines for a fact-check entry (Design, t/771):
  * `Fact check: <label>`, `Checked: "<claim>"`, then the finding with its points and `Limit:`,
  * or the explanation when there is no finding, then `Sources:`. Entries whose content already
- * states the verdict are returned as stored, so the verdict is never printed twice.
+ * states the verdict are returned as stored, so the verdict is never printed twice. An automatic
+ * check with no recorded search says so after its content (t/3414).
  */
 export function factCheckExportLines(entry: FactCheckEntryLike, style: 'markdown' | 'text'): string[] {
   const v = factCheckExportView(entry);
-  if (v.contentCarriesVerdict) return [entry.content];
+  if (v.contentCarriesVerdict) return ranWithoutSearch(entry) ? [entry.content, '', NO_SEARCH_NOTE] : [entry.content];
   const md = style === 'markdown';
   const lines = [md ? `**Fact check: ${v.label}**` : `Fact check: ${v.label}`];
   if (v.checked) lines.push(`Checked: "${v.checked}"`);

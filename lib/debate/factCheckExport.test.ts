@@ -4,7 +4,7 @@
 // t/771: exports show a fact check's verdict, read from metadata, exactly once for every entry shape.
 
 import { describe, it, expect } from 'vitest';
-import { factCheckExportView, factCheckExportLines, factCheckSummaryText, FACT_VERDICT_LABEL } from './factCheckExport.js';
+import { factCheckExportView, factCheckExportLines, factCheckSummaryText, FACT_VERDICT_LABEL, NO_SEARCH_NOTE } from './factCheckExport.js';
 import { debateToText, debateToMarkdown, debateToHtml, type ExportableDebateSession } from './debateExport.js';
 import { formatDebateMarkdown } from './formatters.js';
 import type { DebateSession } from './types.js';
@@ -27,9 +27,33 @@ const noFinding = { ...newEntry, id: 'f2', metadata: { fact_check: { verdict: 'd
 // An old app entry (before t/766): the title line carries the verdict.
 const oldEntry = { ...newEntry, id: 'f3', content: '**Fact Check: Supported**\n\n*"X is Y."*\n\nConfirmed by the report.', metadata: { fact_check: { verdict: 'supported', explanation: 'Confirmed by the report.' } } };
 // An engine (CLI) entry: metadata.verdict, content states it.
-const engineEntry = { ...newEntry, id: 'f4', content: 'Claim AN-3 — false: The report says the opposite.', metadata: { source: 'auto', verdict: 'false', claim_text: 'X rose.' } };
+const engineEntry = { ...newEntry, id: 'f4', content: 'Claim AN-3 — false: The report says the opposite.', metadata: { source: 'auto', verdict: 'false', claim_text: 'X rose.', web_search_used: true } };
 
 const count = (hay: string, needle: string) => hay.split(needle).length - 1;
+
+const autoCheck = (more: Record<string, unknown>) => ({ ...engineEntry, id: 'f5', metadata: { ...engineEntry.metadata, ...more } });
+
+describe('an automatic check with no web search (t/3414)', () => {
+  const unsearched = autoCheck({ web_search_used: false });
+
+  it('says so in the text and Markdown exports and marks the summary line', () => {
+    expect(factCheckExportLines(unsearched, 'text')).toEqual([unsearched.content, '', NO_SEARCH_NOTE]);
+    expect(debateToText(exportable([unsearched]), { camps: BUILTIN_AI_CONTEXT })).toContain(NO_SEARCH_NOTE);
+    expect(debateToMarkdown(exportable([unsearched]), { camps: BUILTIN_AI_CONTEXT })).toContain(NO_SEARCH_NOTE);
+    expect(formatDebateMarkdown(session([unsearched]), BUILTIN_AI_CONTEXT)).toContain('- **False** _[auto]_ _(no web search)_: Claim AN-3');
+  });
+
+  it('says nothing for a searched check, a pending one, one from our documents or one a person asked for', () => {
+    for (const entry of [
+      autoCheck({ web_search_used: true }),
+      autoCheck({ web_search_used: false, verdict: 'pending' }),
+      autoCheck({ source: 'evidence_qbaf' }),
+      newEntry,
+    ]) {
+      expect(factCheckExportLines(entry, 'text').join('\n')).not.toContain(NO_SEARCH_NOTE);
+    }
+  });
+});
 
 describe('factCheckExportView', () => {
   it('reads the verdict from metadata.fact_check, else metadata.verdict, with the shared labels', () => {
