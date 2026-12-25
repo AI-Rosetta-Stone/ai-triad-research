@@ -8,13 +8,13 @@ import fs from 'fs';
 import path from 'path';
 import { createFsTopicReader } from '../../../lib/topic/reader.js';
 import { packFolderState } from '../../../lib/topic/setupState.js';
-import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/browser.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { loadTopicAt } from './openTopic.js';
 import { checkTopicFolder, linkedPackFolder } from './packGit.js';
+import { plainGitHazard } from './topicGitHazard.js';
 
 export type TopicFolderCheck =
-  | { ok: true; id: string; name: string; /** false: no topic.json, so the AI topic is used. */ manifest: boolean }
+  | { ok: true; id: string; name: string }
   | { ok: false; reason: string };
 
 const refused = (reason: string): TopicFolderCheck => ({ ok: false, reason });
@@ -49,21 +49,18 @@ async function check(folder: string, env: NodeJS.ProcessEnv): Promise<TopicFolde
   if (state.kind === 'broken') return refused(shown(state.reason));
   if (state.kind === 'in_setup') return refused('That topic is still being set up, and the app cannot open it yet.');
 
-  let answer: TopicFolderCheck;
-  if (state.kind === 'not_a_pack') {
-    if (!hasEntries(path.join(folder, 'taxonomy')) || !hasEntries(path.join(folder, 'dictionary'))) {
-      return refused('That folder is not a topic: it has no topic.json, and no taxonomy and dictionary.');
-    }
-    answer = { ok: true, id: BUILTIN_AI_CONTEXT.id, name: BUILTIN_AI_CONTEXT.name, manifest: false };
-  } else {
-    const loaded = await loadTopicAt(folder);
-    if ('error' in loaded) return refused(shown(loaded.error.message));
-    if (!('topic' in loaded)) return refused('That folder has no topic.json.');
-    if (!hasEntries(path.join(folder, loaded.topic.taxonomyDir))) return refused(`That topic's folder '${shown(loaded.topic.taxonomyDir)}' is missing or empty.`);
-    answer = { ok: true, id: loaded.topic.id, name: loaded.topic.name, manifest: true };
-  }
+  // Without topic.json PowerShell does not treat the folder as a topic and runs plain git in it (Security, t/3344#3). The AI
+  // data stays reachable as the home entry, which is not checked here.
+  if (state.kind === 'not_a_pack') return refused('That folder has no topic.json, so it is not a topic.');
+
+  const loaded = await loadTopicAt(folder);
+  if ('error' in loaded) return refused(shown(loaded.error.message));
+  if (!('topic' in loaded)) return refused('That folder has no topic.json.');
+  if (!hasEntries(path.join(folder, loaded.topic.taxonomyDir))) return refused(`That topic's folder '${shown(loaded.topic.taxonomyDir)}' is missing or empty.`);
+  const hazard = plainGitHazard(folder);
+  if (hazard) return refused(shown(hazard));
   const git = await gitProblem(folder, env);
-  return git ? refused(git) : answer;
+  return git ? refused(git) : { ok: true, id: loaded.topic.id, name: loaded.topic.name };
 }
 
 /** Never throws: a folder that cannot be read is refused with a plain reason. */

@@ -10,16 +10,27 @@ import fs from 'fs';
 import path from 'path';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { linkedPackFolder } from './packGit.js';
+import { plainGitHazard } from './topicGitHazard.js';
 import { markChosenFolder, readTopicList, topicListFile } from './topicList.js';
 
 /** AI_TRIAD_DATA_ROOT as the app was started with it. */
 export const externalDataRoot: string | undefined = process.env.AI_TRIAD_DATA_ROOT || undefined;
 let applied = false;
 
-/** Enough to start on: the full check ran when the folder was chosen. A folder that has gone must not stop the app starting. */
+/**
+ * The full check ran when the folder was chosen; a folder can change between runs, so what could run its author's code is
+ * looked at again. A folder that has gone, or cannot be read, must not stop the app starting.
+ */
 function canStart(folder: string): boolean {
-  const has = (name: string): boolean => fs.existsSync(path.join(folder, name));
-  return (has('topic.json') || (has('taxonomy') && has('dictionary'))) && linkedPackFolder(folder) === null;
+  try {
+    return fs.existsSync(path.join(folder, 'topic.json')) && linkedPackFolder(folder) === null && plainGitHazard(folder) === null;
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'chosenTopic', level: 'warn', message: `The last topic opened (${folder}) cannot be read`,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    return false;
+  }
 }
 
 export function applyChosenTopic(userData: string): void {
