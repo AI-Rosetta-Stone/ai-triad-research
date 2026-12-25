@@ -373,7 +373,7 @@ vi.mock('../../../utils/dolceCompliance', () => ({
 }));
 
 vi.mock('@lib/debate/vocabularyContext', () => ({
-  formatVocabularyContext: vi.fn().mockReturnValue(''),
+  formatVocabularyContextIn: vi.fn().mockReturnValue(''),
 }));
 
 // Defensive embedder stub (t/2354): the real renderer embedder (onnxruntime + MiniLM)

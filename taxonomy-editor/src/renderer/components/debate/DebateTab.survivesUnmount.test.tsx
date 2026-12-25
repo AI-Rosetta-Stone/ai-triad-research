@@ -314,7 +314,7 @@ vi.mock('@lib/debate/lookaheadGate', () => ({
 }));
 
 vi.mock('../../utils/dolceCompliance', () => ({ checkDolceCompliance: vi.fn().mockReturnValue([]) }));
-vi.mock('@lib/debate/vocabularyContext', () => ({ formatVocabularyContext: vi.fn().mockReturnValue('') }));
+vi.mock('@lib/debate/vocabularyContext', () => ({ formatVocabularyContextIn: vi.fn().mockReturnValue('') }));
 
 vi.mock('../../utils/localEmbedding', () => ({
   tryInitLocalEmbedding: vi.fn().mockResolvedValue(false),
