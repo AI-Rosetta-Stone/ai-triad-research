@@ -17,13 +17,13 @@ vi.mock('@bridge', () => ({
 }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
-import { TopicSetupHome } from './TopicSetupHome';
+import { resetSetupRun, TopicSetupHome } from './TopicSetupHome';
 
 const flow = (stages: Record<string, { state: string }>) => ({ state: 'ok', flow: { schemaVersion: 1, revision: 1, budgetUsd: 5, stages, flagged: [] } });
 const show = () => render(<TopicSetupHome><p>the usual home</p></TopicSetupHome>);
 
 describe('TopicSetupHome', () => {
-  beforeEach(() => h.flow.mockReset());
+  beforeEach(() => { h.flow.mockReset(); resetSetupRun(); });
 
   it('leaves Home alone for a topic with no setup progress', async () => {
     h.flow.mockResolvedValue({ state: 'absent' });
@@ -39,7 +39,24 @@ describe('TopicSetupHome', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Continue setup' }));
     expect(await screen.findByRole('heading', { name: 'Step 2 of 5: Sub-topics' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Leave and continue later' }));
-    expect(await screen.findByText('the usual home')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Continue setup' })).toBeTruthy();
+  });
+
+  it('shows only the card while the topic is in setup', async () => {
+    h.flow.mockResolvedValue(flow({ '1': { state: 'approved' } }));
+    show();
+    expect(await screen.findByRole('heading', { name: 'Set up your topic' })).toBeTruthy();
+    expect(screen.queryByText('the usual home')).toBeNull();
+  });
+
+  it('asks for a restart when step 3 is approved during this run', async () => {
+    h.flow.mockResolvedValueOnce(flow({ '1': { state: 'approved' }, '2': { state: 'approved' } }));
+    h.flow.mockResolvedValue(flow({ '1': { state: 'approved' }, '2': { state: 'approved' }, '3': { state: 'approved' } }));
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue setup' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave and continue later' }));
+    expect(await screen.findByText('Perspectives saved. Restart the app to open your topic.')).toBeTruthy();
+    expect(screen.queryByText('the usual home')).toBeNull();
   });
 
   it('offers nothing once the steps this screen has are approved', async () => {
