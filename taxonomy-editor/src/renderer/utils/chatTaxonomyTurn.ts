@@ -11,6 +11,7 @@ import type { PovNode, SituationNode } from '../../../../lib/debate/taxonomyType
 import type { TagSelection } from '@lib/debate/types/session';
 import { applyTagSelection } from '@lib/debate/relevanceSelection';
 import { formatTaxonomyContext } from './taxonomyContext';
+import type { FormatContextConfig } from './taxonomyContext';
 import type { TaxonomyContext } from './taxonomyContext';
 import {
   selectChatCandidates, resolveChatNodes, CHAT_NODE_CAP, CHAT_SITUATION_CAP,
@@ -83,6 +84,8 @@ export interface ChatTurnInput {
   pov: 'accelerationist' | 'safetyist' | 'skeptic';
   /** The POV's nodes after Scope narrowing (getTaxonomyContext). The pool never leaves this set. */
   ctx: TaxonomyContext;
+  /** The open topic's camps: whose readings of a situation the debater is shown besides their own (t/3338). */
+  camps: FormatContextConfig['camps'];
   tagSelection?: TagSelection;
   query: ChatTurnQuery;
 }
@@ -228,6 +231,7 @@ export async function buildChatTaxonomyTurn(input: ChatTurnInput, deps: ChatTurn
     undefined,
     {
       maxNodes: CHAT_NODE_CAP,
+      camps: input.camps,
       maxDesires: 9999,
       sitPrimary: CHAT_SITUATION_PRIMARY,
       statementFor: (id: string) => statementText.get(id),

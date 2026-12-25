@@ -91,7 +91,7 @@ export function generatePromptPreview(promptId: string, camps: TopicContext): Pr
   const poverInfo = previewSouls.soul;
   const pov = poverInfo.pov;
   const ctx = getTaxCtx(pov);
-  const taxonomyBlock = formatTaxonomyContext(ctx, pov, undefined, { policyQuery: debatePolicyQuery(session) });
+  const taxonomyBlock = formatTaxonomyContext(ctx, pov, undefined, { policyQuery: debatePolicyQuery(session), camps });
   const transcript = formatTranscript(camps);
   const sections: { name: string; charCount: number; tokenEstimate: number }[] = [];
 

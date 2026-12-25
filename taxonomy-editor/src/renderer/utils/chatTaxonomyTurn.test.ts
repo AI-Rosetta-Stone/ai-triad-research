@@ -287,3 +287,13 @@ describe('buildChatTaxonomyTurn — label fallback only where needed (CL p/166#4
     expect(turn.trace.label_only_node_ids).toEqual([]);
   });
 });
+
+describe('buildChatTaxonomyTurn — the open topic\u2019s camps (t/3338)', () => {
+  it('shows how the other camps of another topic see a situation', async () => {
+    const c = ctx();
+    c.situationNodes = [{ ...situation('sit-1'), interpretations: { builder: 'how builder sees it', steward: 'how steward sees it' } } as unknown as SituationNode];
+    const camps = { camps: [{ key: 'builder' }, { key: 'steward' }] } as unknown as Parameters<typeof buildChatTaxonomyTurn>[0]['camps'];
+    const turn = await buildChatTaxonomyTurn({ pov: 'builder' as 'skeptic', ctx: c, camps, query: QUERY }, deps({}, c));
+    expect(turn.block).toContain('how steward sees it');
+  });
+});
