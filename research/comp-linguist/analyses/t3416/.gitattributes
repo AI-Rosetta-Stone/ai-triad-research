@@ -1,0 +1,2 @@
+# D-290 quotes the sha256 of wording.md as filed (CRLF). Keep its bytes.
+wording.md -text
