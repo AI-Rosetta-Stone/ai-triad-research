@@ -103,7 +103,6 @@
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/overview-tabs/ReflectionsTab.tsx": 1,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/OverviewTabRouter.tsx": 4,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/CommitmentsPanel.tsx": 1,
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/DebateExchangeRich.tsx": 1,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/INodeRow.tsx": 6,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/ModeratorTab.tsx": 2,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/TensionsListDetail.tsx": 4,
