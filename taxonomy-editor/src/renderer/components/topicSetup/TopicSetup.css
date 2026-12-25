@@ -85,3 +85,15 @@
 .topic-key-text input { flex: 1; }
 .topic-question label { margin-right: 16px; }
 .topic-pair { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+
+/* t/3341: the card Home shows while a topic is in setup. */
+.topic-setup-resume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+}

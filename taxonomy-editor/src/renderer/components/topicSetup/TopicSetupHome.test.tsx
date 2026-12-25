@@ -1,0 +1,51 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3341: Home offers the setup flow while a topic is in setup, and opens it.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+
+const h = vi.hoisted(() => ({ flow: vi.fn() }));
+vi.mock('@bridge', () => ({
+  api: {
+    readTopicSetupFlow: h.flow,
+    readTopicSetupScope: () => Promise.resolve({ state: 'absent' }),
+    readTopicSetupSubtopics: () => Promise.resolve({ state: 'absent' }),
+    runTopicCommand: vi.fn(), cancelTopicCommand: vi.fn(), onTopicCommandProgress: () => () => {},
+  },
+}));
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
+
+import { TopicSetupHome } from './TopicSetupHome';
+
+const flow = (stages: Record<string, { state: string }>) => ({ state: 'ok', flow: { schemaVersion: 1, revision: 1, budgetUsd: 5, stages, flagged: [] } });
+const show = () => render(<TopicSetupHome><p>the usual home</p></TopicSetupHome>);
+
+describe('TopicSetupHome', () => {
+  beforeEach(() => h.flow.mockReset());
+
+  it('leaves Home alone for a topic with no setup progress', async () => {
+    h.flow.mockResolvedValue({ state: 'absent' });
+    show();
+    await vi.waitFor(() => expect(h.flow).toHaveBeenCalled());
+    expect(screen.getByText('the usual home')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Continue setup' })).toBeNull();
+  });
+
+  it('opens the first step not approved, and comes back on Leave', async () => {
+    h.flow.mockResolvedValue(flow({ '1': { state: 'approved' } }));
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue setup' }));
+    expect(await screen.findByRole('heading', { name: 'Step 2 of 5: Sub-topics' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Leave and continue later' }));
+    expect(await screen.findByText('the usual home')).toBeTruthy();
+  });
+
+  it('offers nothing once the steps this screen has are approved', async () => {
+    h.flow.mockResolvedValue(flow({ '1': { state: 'approved' }, '2': { state: 'approved' }, '3': { state: 'approved' } }));
+    show();
+    await vi.waitFor(() => expect(h.flow).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Continue setup' })).toBeNull();
+  });
+});
