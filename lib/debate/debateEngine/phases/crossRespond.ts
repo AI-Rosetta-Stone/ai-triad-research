@@ -548,6 +548,157 @@ async function runModeratorStep(engine: DebateEngineInternals, round: number, ph
   return { modResult, modEntry };
 }
 
+// QBAF-grounded concession hint: surface strong opposing claims this debater
+// hasn't attacked or already conceded. Counterbalances the rotation rule
+// that blocks consecutive CONCEDE openings.
+function concessionCandidates(engine: DebateEngineInternals, responder: SpeakerId) {
+  const concessionAN = engine.session.argument_network;
+  const priorConceded = engine.session.commitments?.[responder]?.conceded ?? [];
+  const concessionHint = concessionAN
+    ? formatConcessionCandidatesHint(concessionAN.nodes, concessionAN.edges, responder, priorConceded)
+    : '';
+  const concessionCandidateIds = concessionHint
+    ? (concessionAN!.nodes
+        .filter(n => effectiveCamp(n) !== responder)
+        .filter(n => (n.computed_strength ?? n.base_strength ?? 0) >= CONCESSION_CANDIDATE_MIN_QBAF_STRENGTH)
+        .filter(n => !concessionAN!.edges.some(e => e.type === 'attacks' && e.source && concessionAN!.nodes.find(x => x.id === e.source)?.speaker === responder && e.target === n.id))
+        .filter(n => !priorConceded.includes(n.id) && !priorConceded.includes(n.text))
+        .sort((a, b) => (b.computed_strength ?? 0) - (a.computed_strength ?? 0))
+        .slice(0, 2)
+        .map(n => n.id))
+    : [];
+  return { concessionHint, concessionCandidateIds };
+}
+
+function priorMovesOf(engine: DebateEngineInternals, responder: SpeakerId) {
+  // Collect this debater's prior move_types for diversity enforcement
+  const debaterTurns = engine.session.transcript
+    .filter(e => e.speaker === responder && (e.type === 'opening' || e.type === 'statement'));
+  const priorMoves = debaterTurns
+    .filter(e => e.metadata)
+    .flatMap(e => ((e.metadata as Record<string, unknown>)?.move_types as (string | import('../../helpers.js').MoveAnnotation)[]) ?? [])
+    .map(m => getMoveName(m))
+    .slice(-PRIOR_MOVES_DIVERSITY_WINDOW); // Last 3 turns × ~2 moves each
+
+  // Count turns since this debater last used a CONCEDE move
+  let turnsSinceLastConcession = debaterTurns.length; // default: never conceded
+  for (let i = debaterTurns.length - 1; i >= 0; i--) {
+    const moves = ((debaterTurns[i].metadata as Record<string, unknown>)?.move_types as (string | import('../../helpers.js').MoveAnnotation)[]) ?? [];
+    if (moves.some(m => getMoveName(m).includes('CONCEDE'))) {
+      turnsSinceLastConcession = debaterTurns.length - 1 - i;
+      break;
+    }
+  }
+  return { priorMoves, turnsSinceLastConcession };
+}
+
+// Gather cross-POV node IDs for late-round citation diversity (Rec 3)
+function crossPovNodeIdsFor(engine: DebateEngineInternals, round: number, pov: string, priorRefsEarly: string[]): string[] | undefined {
+  return round >= CROSS_POV_CITATION_ACTIVATION_ROUND
+    ? [...campEntries(engine.taxonomy).filter(c => c.key !== pov).flatMap(c => c.nodes), ...(engine.taxonomy.situations?.nodes ?? [])]
+        .map(n => n.id)
+        .filter(id => !priorRefsEarly.includes(id))
+        .sort(() => Math.random() - 0.5)
+        .slice(0, CROSS_POV_NODE_DIVERSITY_LIMIT)
+    : undefined;
+}
+
+/** Whether the speaker has cited their own camp so much that another camp's view is due: critical, off cooldown and under the cap. */
+function insularityDue(engine: DebateEngineInternals, round: number, responder: SpeakerId, pov: string, allSpeakerRefs: string[]): boolean {
+  const insRate = computeCampInsularityRateIn(engine.topic, allSpeakerRefs, pov);   // t/2778: the topic's camps
+  const campSpecificCount = allSpeakerRefs.filter(id => {
+    const p = nodePovFromIdIn(engine.topic, id);
+    return p && p !== 'situations' && p !== 'conflicts';
+  }).length;
+  if (insRate == null || !isInsularityCritical(insRate, campSpecificCount)) return false;
+
+  const speakerInterventions = engine._insularityInterventions.filter(i => i.speaker === responder);
+  const lastRoundForSpeaker = speakerInterventions.length > 0
+    ? Math.max(...speakerInterventions.map(i => i.round))
+    : -Infinity;
+  const cooldownOk = round - lastRoundForSpeaker >= INSULARITY_INTERVENTION_COOLDOWN_ROUNDS;
+  const capOk = speakerInterventions.length < INSULARITY_INTERVENTION_PER_SPEAKER_CAP;
+  return cooldownOk && capOk;
+}
+
+// ── Insularity intervention (BEA RUE, t/1130) ──
+/** The other-camp perspective to add to the turn's context, or ''. When there is one, it is recorded and its node becomes citable. */
+function insularityInjectionFor(engine: DebateEngineInternals, round: number, responder: SpeakerId, pov: string, availablePovNodeIds: string[]): string {
+  let insularityInjection = '';
+  if (!engine.config.enableInsularityIntervention) return insularityInjection;
+  const allSpeakerRefs = engine.session.transcript
+    .filter(e => e.speaker === responder && e.type !== 'opening')
+    .flatMap(e => (e.taxonomy_refs ?? []).map(r => r.node_id));
+  if (!insularityDue(engine, round, responder, pov, allSpeakerRefs)) return insularityInjection;
+
+  const allCampNodes = otherCampNodes(engine.taxonomy, pov);
+
+  const injection = selectCrossCampNode(engine.topic, pov, allSpeakerRefs, allCampNodes, engine._lastRelevanceScores ?? undefined);
+  if (!injection) return insularityInjection;
+  insularityInjection = `\n\n=== CROSS-CAMP PERSPECTIVE ===\nThe following perspective from the ${injection.target_camp} camp may offer a productive contrast to your current line of reasoning. Consider engaging with it:\n- [${injection.node_id}] ${injection.node_label}`;
+  engine._insularityInterventions.push({
+    speaker: responder,
+    round,
+    injected_node_id: injection.node_id,
+    target_camp: injection.target_camp,
+  });
+  availablePovNodeIds.push(injection.node_id);
+  getGlobalRecorder()?.record({
+    type: 'turn.insularity_intervention', component: 'debate-engine', level: 'info',
+    debate_id: engine.session?.id,
+    message: `Insularity intervention: injected ${injection.node_id} (${injection.target_camp}) for ${responder}`,
+    data: { speaker: responder, round, ...injection },
+  });
+  return insularityInjection;
+}
+
+// Rec 6: Carry forward repair hints from prior accept_with_flag turns
+function flaggedHintsFor(engine: DebateEngineInternals, responder: SpeakerId): string[] | undefined {
+  let priorFlaggedHints: string[] | undefined;
+  if (engine.session.turn_validations) {
+    const priorSpeakerEntries = engine.session.transcript
+      .filter(e => e.speaker === responder && e.type !== 'opening');
+    const lastEntry = priorSpeakerEntries[priorSpeakerEntries.length - 1];
+    if (lastEntry) {
+      const trail = engine.session.turn_validations[lastEntry.id];
+      if (trail?.final?.outcome === 'accept_with_flag' && trail.final.repairHints?.length) {
+        priorFlaggedHints = trail.final.repairHints;
+      }
+    }
+  }
+  return priorFlaggedHints;
+}
+
+// Extract last opponent statement for the draft quality pre-check
+function lastOpponentTurn(engine: DebateEngineInternals, responder: SpeakerId) {
+  const lastOpponentEntry = engine.session.transcript
+    .filter(e => e.speaker !== responder && e.speaker !== 'system' && e.speaker !== 'user' && e.type !== 'opening')
+    .slice(-1)[0];
+  const lastOpponentStatement = lastOpponentEntry
+    ? (typeof lastOpponentEntry.content === 'string' ? lastOpponentEntry.content : JSON.stringify(lastOpponentEntry.content))
+    : undefined;
+  return { lastOpponentEntry, lastOpponentStatement };
+}
+
+// Opponent-aware strategic hints (t/20): computed from AN + commitments, no LLM calls
+function strategicHintsFor(engine: DebateEngineInternals, responder: SpeakerId, round: number) {
+  const anForHints = engine.session.argument_network;
+  const hintsResult = anForHints && engine.session.commitments
+    ? computeStrategicHints(
+        responder,
+        anForHints.nodes,
+        anForHints.edges,
+        engine.session.commitments,
+        round,
+        engine.topic,
+      )
+    : undefined;
+  if (hintsResult && hintsResult.dropped > 0) {
+    console.log(`[strategic-hints] Dropped ${hintsResult.dropped} hint(s) due to char budget`);
+  }
+  return hintsResult?.hints;
+}
+
 export async function runCrossRespondRound(engine: DebateEngineInternals, round: number, phase: DebatePhase = 'argumentation'): Promise<void> {
   engine.checkAborted();
 
@@ -577,44 +728,10 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
   const establishedPoints = getEstablishedPointsContext(engine, responder) + getDefinedTermsContext(engine);
   const { text: debaterEdgeContext, edges_used: responderEdgesUsed } = formatDebaterEdgeContext(engine, info.pov);
 
-  // QBAF-grounded concession hint: surface strong opposing claims this debater
-  // hasn't attacked or already conceded. Counterbalances the rotation rule
-  // that blocks consecutive CONCEDE openings.
-  const concessionAN = engine.session.argument_network;
-  const priorConceded = engine.session.commitments?.[responder]?.conceded ?? [];
-  const concessionHint = concessionAN
-    ? formatConcessionCandidatesHint(concessionAN.nodes, concessionAN.edges, responder, priorConceded)
-    : '';
-  const concessionCandidateIds = concessionHint
-    ? (concessionAN!.nodes
-        .filter(n => effectiveCamp(n) !== responder)
-        .filter(n => (n.computed_strength ?? n.base_strength ?? 0) >= CONCESSION_CANDIDATE_MIN_QBAF_STRENGTH)
-        .filter(n => !concessionAN!.edges.some(e => e.type === 'attacks' && e.source && concessionAN!.nodes.find(x => x.id === e.source)?.speaker === responder && e.target === n.id))
-        .filter(n => !priorConceded.includes(n.id) && !priorConceded.includes(n.text))
-        .sort((a, b) => (b.computed_strength ?? 0) - (a.computed_strength ?? 0))
-        .slice(0, 2)
-        .map(n => n.id))
-    : [];
+  const { concessionHint, concessionCandidateIds } = concessionCandidates(engine, responder);
   const updatedTranscript = formatRecentTranscript(engine.session.transcript, engine.topic, RECENT_TRANSCRIPT_WINDOW_TURNS, engine.session.context_summaries);
 
-  // Collect this debater's prior move_types for diversity enforcement
-  const debaterTurns = engine.session.transcript
-    .filter(e => e.speaker === responder && (e.type === 'opening' || e.type === 'statement'));
-  const priorMoves = debaterTurns
-    .filter(e => e.metadata)
-    .flatMap(e => ((e.metadata as Record<string, unknown>)?.move_types as (string | import('../../helpers.js').MoveAnnotation)[]) ?? [])
-    .map(m => getMoveName(m))
-    .slice(-PRIOR_MOVES_DIVERSITY_WINDOW); // Last 3 turns × ~2 moves each
-
-  // Count turns since this debater last used a CONCEDE move
-  let turnsSinceLastConcession = debaterTurns.length; // default: never conceded
-  for (let i = debaterTurns.length - 1; i >= 0; i--) {
-    const moves = ((debaterTurns[i].metadata as Record<string, unknown>)?.move_types as (string | import('../../helpers.js').MoveAnnotation)[]) ?? [];
-    if (moves.some(m => getMoveName(m).includes('CONCEDE'))) {
-      turnsSinceLastConcession = debaterTurns.length - 1 - i;
-      break;
-    }
-  }
+  const { priorMoves, turnsSinceLastConcession } = priorMovesOf(engine, responder);
 
   // Reuse priorRefsEarly (computed before retrieval) for prompt-side rotation guidance.
   const priorRefs = priorRefsEarly;
@@ -623,73 +740,11 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     ...(engine.taxonomy.situations?.nodes?.map(n => n.id) ?? []),
   ];
 
-  // Gather cross-POV node IDs for late-round citation diversity (Rec 3)
-  const crossPovNodeIds = round >= CROSS_POV_CITATION_ACTIVATION_ROUND
-    ? [...campEntries(engine.taxonomy).filter(c => c.key !== info.pov).flatMap(c => c.nodes), ...(engine.taxonomy.situations?.nodes ?? [])]
-        .map(n => n.id)
-        .filter(id => !priorRefsEarly.includes(id))
-        .sort(() => Math.random() - 0.5)
-        .slice(0, CROSS_POV_NODE_DIVERSITY_LIMIT)
-    : undefined;
+  const crossPovNodeIds = crossPovNodeIdsFor(engine, round, info.pov, priorRefsEarly);
 
-  // ── Insularity intervention (BEA RUE, t/1130) ──
-  let insularityInjection = '';
-  if (engine.config.enableInsularityIntervention) {
-    const allSpeakerRefs = engine.session.transcript
-      .filter(e => e.speaker === responder && e.type !== 'opening')
-      .flatMap(e => (e.taxonomy_refs ?? []).map(r => r.node_id));
+  const insularityInjection = insularityInjectionFor(engine, round, responder, info.pov, availablePovNodeIds);
 
-    const insRate = computeCampInsularityRateIn(engine.topic, allSpeakerRefs, info.pov);   // t/2778: the topic's camps
-    const campSpecificCount = allSpeakerRefs.filter(id => {
-      const p = nodePovFromIdIn(engine.topic, id);
-      return p && p !== 'situations' && p !== 'conflicts';
-    }).length;
-
-    if (insRate != null && isInsularityCritical(insRate, campSpecificCount)) {
-      const speakerInterventions = engine._insularityInterventions.filter(i => i.speaker === responder);
-      const lastRoundForSpeaker = speakerInterventions.length > 0
-        ? Math.max(...speakerInterventions.map(i => i.round))
-        : -Infinity;
-      const cooldownOk = round - lastRoundForSpeaker >= INSULARITY_INTERVENTION_COOLDOWN_ROUNDS;
-      const capOk = speakerInterventions.length < INSULARITY_INTERVENTION_PER_SPEAKER_CAP;
-
-      if (cooldownOk && capOk) {
-        const allCampNodes = otherCampNodes(engine.taxonomy, info.pov);
-
-        const injection = selectCrossCampNode(engine.topic, info.pov, allSpeakerRefs, allCampNodes, engine._lastRelevanceScores ?? undefined);
-        if (injection) {
-          insularityInjection = `\n\n=== CROSS-CAMP PERSPECTIVE ===\nThe following perspective from the ${injection.target_camp} camp may offer a productive contrast to your current line of reasoning. Consider engaging with it:\n- [${injection.node_id}] ${injection.node_label}`;
-          engine._insularityInterventions.push({
-            speaker: responder,
-            round,
-            injected_node_id: injection.node_id,
-            target_camp: injection.target_camp,
-          });
-          availablePovNodeIds.push(injection.node_id);
-          getGlobalRecorder()?.record({
-            type: 'turn.insularity_intervention', component: 'debate-engine', level: 'info',
-            debate_id: engine.session?.id,
-            message: `Insularity intervention: injected ${injection.node_id} (${injection.target_camp}) for ${responder}`,
-            data: { speaker: responder, round, ...injection },
-          });
-        }
-      }
-    }
-  }
-
-  // Rec 6: Carry forward repair hints from prior accept_with_flag turns
-  let priorFlaggedHints: string[] | undefined;
-  if (engine.session.turn_validations) {
-    const priorSpeakerEntries = engine.session.transcript
-      .filter(e => e.speaker === responder && e.type !== 'opening');
-    const lastEntry = priorSpeakerEntries[priorSpeakerEntries.length - 1];
-    if (lastEntry) {
-      const trail = engine.session.turn_validations[lastEntry.id];
-      if (trail?.final?.outcome === 'accept_with_flag' && trail.final.repairHints?.length) {
-        priorFlaggedHints = trail.final.repairHints;
-      }
-    }
-  }
+  const priorFlaggedHints = flaggedHintsFor(engine, responder);
 
   // ── 4-stage pipeline: BRIEF → PLAN → DRAFT → CITE ──
   const turnVocabContext = engine.config.vocabulary
@@ -700,30 +755,9 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     ? buildInterventionBriefInjection(activeIntervention, undefined, seatLabelFor(engine.topic, activeIntervention.target_debater))   // t/2880: the target's label from the topic
     : '';
 
-  // Extract last opponent statement for the draft quality pre-check
-  const lastOpponentEntry = engine.session.transcript
-    .filter(e => e.speaker !== responder && e.speaker !== 'system' && e.speaker !== 'user' && e.type !== 'opening')
-    .slice(-1)[0];
-  const lastOpponentStatement = lastOpponentEntry
-    ? (typeof lastOpponentEntry.content === 'string' ? lastOpponentEntry.content : JSON.stringify(lastOpponentEntry.content))
-    : undefined;
+  const { lastOpponentEntry, lastOpponentStatement } = lastOpponentTurn(engine, responder);
 
-  // Opponent-aware strategic hints (t/20): computed from AN + commitments, no LLM calls
-  const anForHints = engine.session.argument_network;
-  const hintsResult = anForHints && engine.session.commitments
-    ? computeStrategicHints(
-        responder,
-        anForHints.nodes,
-        anForHints.edges,
-        engine.session.commitments,
-        round,
-        engine.topic,
-      )
-    : undefined;
-  const strategicHints = hintsResult?.hints;
-  if (hintsResult && hintsResult.dropped > 0) {
-    console.log(`[strategic-hints] Dropped ${hintsResult.dropped} hint(s) due to char budget`);
-  }
+  const strategicHints = strategicHintsFor(engine, responder, round);
 
   // Read prior turn's ignored evidence so the pipeline can penalise those docs
   const priorSamePoV = engine.session.transcript
