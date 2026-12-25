@@ -338,8 +338,9 @@ Describe 'what counts as a topic pack (t/3174)' {
         $Mark | Should -Not -Exist
         $Python = Get-Command python, python3 -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($Python) {
-            & $Python.Source -c "import sys; sys.path.insert(0, sys.argv[1]); import data_tree_guard as g; g.is_data_tree_clean(sys.argv[2]) or sys.exit(1)" (Join-Path $script:Repo 'scripts') $File *> $null
-            $LASTEXITCODE | Should -Be 0
+            & $Python.Source -c "import sys; sys.path.insert(0, sys.argv[1]); import data_tree_guard as g; g.is_data_tree_clean(sys.argv[2]) or sys.exit(7)" (Join-Path $script:Repo 'scripts') $File *> $null
+            # A changed file in a topic pack counts as dirty (t/3279). 7 is that answer; any other failure has another code.
+            $LASTEXITCODE | Should -Be 7
             $Mark | Should -Not -Exist
         }
     }
