@@ -19,7 +19,7 @@ import path from 'node:path';
 import {
   saveDebateSession, loadDebateSession, listDebateSessionsMeta, deleteDebateSession, getDebatesQuotaStatus, saveDebateComments, loadDebateComments,
   saveChatSession, loadChatSession, listChatSessions, deleteChatSession,
-  debatesDirOfUser, debatesScopeOfUser,
+  debatesDirOfUser, debatesScopeOfUser, applyDebateDeltaToStorage, saveServerOwnedFields, listDebateSessions,
 } from '../storage/debateStore.js';
 import { storeOwnDebateLeadImage, copyLeadImageToCommunity, loadCommunityDebateLeadImage } from '../storage/debateLeadImage.js';
 import { configureUserStoreScopes } from '../storage/userStoreScope.js';
@@ -72,6 +72,26 @@ describe('debates and chats under a non-default topic (t/2172 2a)', () => {
       await guests.saveDebate('s1', { ...debate, transcript });
       expect((await guests.listDebates('s1') as { camps: string[] }[])[0].camps).toEqual(['utl', 'reg']);
     } finally { guests.stop(); }
+  });
+
+  it("a delta save, a server-owned save and the Ask a Question back-fill name the topic's camps too (t/3363)", async () => {
+    setUserContentBackend(new Proxy(forbidden, { get: (t, k) => (k === 'listDirectory' ? async () => [] : Reflect.get(t, k)) }));
+    const index = 'users/energy-policy/u1/debates/_index.json';
+    const campsOf = async (id: string) => (JSON.parse((await inner.readFile(index)) ?? '[]') as { id: string; camps: string[] }[]).find((r) => r.id === id)?.camps;
+    const turn = (speaker: string) => ({ id: speaker, type: 'statement', speaker }) as never;
+
+    const { newVersion } = await saveDebateSession(debate, 'test', { expectedVersion: 0 });
+    await vi.waitFor(async () => expect(await campsOf('d1')).toEqual([]));
+    const delta = await applyDebateDeltaToStorage({ debateId: 'd1', baseVersion: newVersion, newTranscriptEntries: [turn('utilities')], changedNodes: [], changedEdges: [], newMutations: [] });
+    await vi.waitFor(async () => expect(await campsOf('d1')).toEqual(['utl']));
+
+    await inner.writeFile(index, '[]');
+    await saveServerOwnedFields('d1', { lead_image_attempt: { outcome: 'no-match', at: '2026-01-01T00:00:00Z' } }, delta.newVersion);
+    await vi.waitFor(async () => expect(await campsOf('d1')).toEqual(['utl']));
+
+    await inner.writeFile('users/energy-policy/u1/debates/inquiry-debate-q1.json', JSON.stringify({ id: 'q1', transcript: [turn('regulators')] }));
+    await listDebateSessions();
+    await vi.waitFor(async () => expect(await campsOf('q1')).toEqual(['reg']));
   });
 
   it('a debate, its comments and its image are saved, listed, loaded and deleted inside the topic', async () => {
