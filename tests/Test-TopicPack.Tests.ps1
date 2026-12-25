@@ -133,7 +133,7 @@ Describe 'Test-TopicPack (t/3182)' -Tag 'topic','config' {
     }
 
     It 'uses full history for private sources and fails closed when that git check fails' {
-        Mock -ModuleName AITriad Invoke-AITDataGit {
+        Mock -ModuleName AITriad Invoke-TopicPackGit {
             param($Directory, $Arguments)
             if ($Arguments[0] -eq 'log') {
                 $script:HistoryArgs = $Arguments
@@ -147,7 +147,31 @@ Describe 'Test-TopicPack (t/3182)' -Tag 'topic','config' {
     }
 
     It 'does not pass the sources-history check when git fails' {
-        Mock -ModuleName AITriad Invoke-AITDataGit { [pscustomobject]@{ ExitCode = 128; Output = @(); Refused = $false } }
+        Mock -ModuleName AITriad Invoke-TopicPackGit { [pscustomobject]@{ ExitCode = 128; Output = @(); Refused = $false } }
+        $r = Test-TopicPack -Path $script:Pack
+        @($r.Findings | Where-Object Code -EQ 'sources_history_unverifiable').Count | Should -BeGreaterThan 0
+    }
+
+    It 'does not run a folder program during the history check' {
+        $root = Join-Path $TestDrive 'program-config'
+        New-Item -ItemType Directory -Path (Join-Path $root 'sources') -Force | Out-Null
+        & git -C $root init --quiet
+        & git -C $root config user.email 'fixture@example.com'
+        & git -C $root config user.name 'Fixture'
+        & git -C $root config commit.gpgsign false
+        $marker = Join-Path $TestDrive 'fsmonitor-ran'
+        & git -C $root config core.fsmonitor "pwsh -NoProfile -Command Set-Content -LiteralPath '$marker' -Value planted"
+        $r = Test-TopicPack -Path $root
+        Test-Path -LiteralPath $marker | Should -BeFalse
+    }
+
+    It 'treats a shallow clone as unable to verify sources history' {
+        Mock -ModuleName AITriad Invoke-TopicPackGit {
+            if ($Arguments[0] -eq 'rev-parse' -and $Arguments[1] -eq '--is-shallow-repository') {
+                return [pscustomobject]@{ ExitCode = 0; Output = @('true'); Refused = $false }
+            }
+            [pscustomobject]@{ ExitCode = 0; Output = @(); Refused = $false }
+        }
         $r = Test-TopicPack -Path $script:Pack
         @($r.Findings | Where-Object Code -EQ 'sources_history_unverifiable').Count | Should -BeGreaterThan 0
     }
