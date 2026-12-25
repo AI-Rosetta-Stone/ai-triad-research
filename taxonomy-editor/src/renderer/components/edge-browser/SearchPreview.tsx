@@ -3,10 +3,11 @@
 
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { allNodesById, povOfNode } from '../../hooks/useTaxonomyStore/superseded';
-import { nodeTypeFromId } from '@lib/debate/nodeIdUtils';
+import { nodeTypeFromIdIn } from '@lib/debate/nodeIdUtils';
 import { NodeDetail } from '../taxonomy/NodeDetail';
 import { SituationDetail } from '../debate/SituationDetail';
 import { ConflictDetail } from '../conflict/ConflictDetail';
+import { useTopic } from '../../topic/TopicProvider';
 import type { Pov } from '../../types/taxonomy';
 
 interface SearchPreviewProps {
@@ -15,10 +16,11 @@ interface SearchPreviewProps {
 }
 
 export function SearchPreview({ searchPreviewId, onClear }: SearchPreviewProps) {
+  const topic = useTopic();
   if (!searchPreviewId) return <div className="detail-panel-empty">Select a search result to preview</div>;
 
   const state = useTaxonomyStore.getState();
-  const idType = nodeTypeFromId(searchPreviewId);
+  const idType = nodeTypeFromIdIn(topic, searchPreviewId);
 
   const openInTree = (tab: string, id: string) => {
     useTaxonomyStore.getState().navigateToNode(tab as any, id);
