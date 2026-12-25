@@ -455,6 +455,7 @@ async function runVoiceGeneration(
     outletGuidance: band.guidance,
     targetWords,
     style: band.style,
+    topicContext: deps.topic,
   });
 
   // Prepend system to prompt — generateText has no separate system channel;
