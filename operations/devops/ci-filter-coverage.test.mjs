@@ -252,3 +252,13 @@ test('t/704 arm: a step gated on a key that does NOT cover its script is reporte
   const bad = coverage(broken).filter((r) => !r.covered);
   assert.ok(bad.some((r) => r.job === 'fast-checks' && r.file === 'Test-BicepEnvDrift.ps1'), JSON.stringify(bad));
 });
+
+// t/3337: the AI usage registry reaches Pester. The real ci.yml filter, both ways, and the job that reads its output.
+test('a change to the root ai-usages.json runs test-powershell; lookalike paths do not', () => {
+  const matches = (file) => parseFilters(ciYml).powershell.some((g) => globToRe(g).test(file));
+  assert.equal(matches('ai-usages.json'), true);
+  for (const other of ['docs/ai-usages.json', 'ai-usages.json.bak', 'ai-usages.jsonc', 'README.md']) assert.equal(matches(other), false, other);
+  const jobs = parseJobs(ciYml);
+  assert.match(jobs['test-powershell'].ifText, /needs\.changes\.outputs\.powershell == 'true'/);
+  assert.match(ciYml, /^ {6}powershell: \$\{\{ steps\.filter\.outputs\.powershell \}\}$/m);
+});

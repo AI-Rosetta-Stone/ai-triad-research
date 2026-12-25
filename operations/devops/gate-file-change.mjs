@@ -365,6 +365,7 @@ export const CODE_UNDER_TEST = [
   'operations/devops/guard-pr-read.test.mjs', // test of guard-pr-read.sh
   'operations/devops/live-pr-state.test.mjs', // test of live-pr-state.mjs
   'operations/devops/my-prs.test.mjs', // test of my-prs
+  'operations/devops/merge-queue-dequeue-alert.test.mjs', // t/3336: test of the dequeue alert's issue text
   'operations/devops/pr-contexts.test.mjs', // test of pr-contexts.mjs
   'operations/devops/pr-triage-activity.test.mjs', // test of pr-triage-activity
   'operations/devops/pr-volume-metric.test.mjs', // test of pr-volume-metric

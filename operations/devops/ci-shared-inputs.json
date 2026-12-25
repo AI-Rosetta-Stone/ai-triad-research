@@ -13,6 +13,11 @@
       "consumerJobs": ["powershell", "electron", "debate"]
     },
     {
+      "_comment": "t/3337: Pester (the t/3184 new-topic rehearsal) reads it; debate already filters on it.",
+      "path": "ai-usages.json",
+      "consumerJobs": ["powershell", "debate"]
+    },
+    {
       "_comment": "t/4029: the ONLY input of research/comp-linguist/tools/test_render_soul_md.py's _SOUL_DIR. A soul-JSON-only PR must run test-python or ci-gate false-greens a stale .soul.md view.",
       "path": "lib/debate/soul-docs/**",
       "consumerJobs": ["python"]
