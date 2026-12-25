@@ -138,6 +138,9 @@ describe('t/2384: sources recovered from markdown links, and the verdict per row
   it('t/3421: the verdict is marked only when no card behind it searched or recorded a source', () => {
     expect(otherRow([auto('f1', 'disputed', false)]).verdictTag).toBe('no web search');
     expect(otherRow([flat('f1', { fact_check: { verdict: 'disputed', target_an_id: 'AN-1' } })]).verdictTag).toBe('no web sources');
+    const unsourced = flat('f3', { fact_check: { verdict: 'disputed', target_an_id: 'AN-1' } });
+    expect(otherRow([auto('f1', 'disputed', false), unsourced]).verdictTag).toBe('no web sources');
+    expect(otherRow([auto('f1', 'disputed', false), auto('f2', 'disputed', false)]).verdictTag).toBe('no web search');
     expect(otherRow([auto('f1', 'disputed', false), fc('f2', 'AN-1', 'disputed')]).verdictTag).toBeUndefined();
     expect(otherRow([auto('f1', 'disputed', false), fc('f2', 'AN-1', 'supported')]).verdictTag).toBe('no web search');
   });

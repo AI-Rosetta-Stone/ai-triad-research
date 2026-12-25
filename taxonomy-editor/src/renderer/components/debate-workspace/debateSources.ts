@@ -91,10 +91,12 @@ function worstOf(cards: readonly CardVerdict[]): FactVerdictKey | null {
   return WORST_FIRST.find(has) ?? (has('pending') ? 'pending' : 'none');
 }
 
-/** One card that did search, or scored from the project's documents, is enough for the verdict to stand unmarked. */
+/** One card that did search, or scored from the project's documents, is enough for the verdict to stand unmarked. Design p/14#788: 'no web search' only when every card
+ *  behind it is an unsearched automatic check; a mix of the two reads 'no web sources'. */
 function tagOf(cards: readonly CardVerdict[], worst: FactVerdictKey | null): CardVerdict['tag'] {
   const behind = cards.filter(c => c.verdict === worst);
-  return behind.every(c => c.tag) ? behind[0]?.tag : undefined;
+  if (behind.length === 0 || !behind.every(c => c.tag)) return undefined;
+  return behind.every(c => c.tag === 'no web search') ? 'no web search' : 'no web sources';
 }
 
 type Rows = Map<string, DebateSource>;
