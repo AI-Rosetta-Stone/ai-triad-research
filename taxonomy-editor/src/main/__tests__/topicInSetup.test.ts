@@ -19,7 +19,10 @@ vi.hoisted(() => {
 });
 vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged: false } }));
 
-import { getSourcesDir, isDataAvailable, validateDataRoot } from '../fileIO.js';
+import { createConflictFile, getSourcesDir, isDataAvailable, validateDataRoot } from '../fileIO.js';
+import { saveChatSession } from '../chatIO.js';
+import { saveDebateSession } from '../debateIO.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';
 import { assertTopicServed, chooseServedTopic, resetServedTopic } from '../servedTopic.js';
 
 const tfs = guardedFs(H.root);
@@ -35,6 +38,16 @@ describe('a topic still in setup (t/3407)', () => {
     expect(isDataAvailable()).toBe(true);
     expect(getSourcesDir()).toBeNull();
     expect(() => assertTopicServed()).toThrow('still being set up');
+  });
+
+  it('refuses a debate, a chat and a conflict, and nothing lands in the folder', async () => {
+    resetServedTopic();
+    await chooseServedTopic(H.root);
+    const before = fs.readdirSync(H.root, { recursive: true }).sort();
+    await expect(saveDebateSession({ id: 'd1', title: 'x', transcript: [] }, 'test', BUILTIN_AI_CONTEXT)).rejects.toThrow('still being set up');
+    expect(() => saveChatSession({ id: 'c1', title: 'x', messages: [] })).toThrow('still being set up');
+    expect(() => createConflictFile('claim-2', { claim_id: 'claim-2' })).toThrow('still being set up');
+    expect(fs.readdirSync(H.root, { recursive: true }).sort()).toEqual(before);
   });
 
   it('leaves a folder with neither a manifest nor setup progress as before', async () => {

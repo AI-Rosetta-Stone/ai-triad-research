@@ -302,7 +302,7 @@ export function registerDebateHandlers(ctx: TopicContext): void {
   trustedHandle('harvest-create-conflict', async (_event, conflict: Record<string, unknown>) => {
     const conflictId = assertSafeId(conflict.claim_id as string, 'conflict id');
     const conflictsDir = path.join(getDataRootPath(), 'conflicts');
-    if (servedTopic().kind === 'pack') { // t/3328: a new topic reads only the one conflicts.json
+    if (servedTopic().kind !== 'ai') { // t/3328: a new topic reads only the one conflicts.json
       await updateConflictStore(conflictsDir, (all) => {
         const at = all.findIndex((c) => c.claim_id === conflictId);
         all.splice(at < 0 ? all.length : at, 1, conflict);
@@ -370,7 +370,7 @@ export function registerDebateHandlers(ctx: TopicContext): void {
   trustedHandle('harvest-add-verdict', async (_event, conflictId: string, verdict: Record<string, unknown>) => {
     assertSafeId(conflictId, 'conflict id');
     const conflictsDir = path.join(getDataRootPath(), 'conflicts');
-    if (servedTopic().kind === 'pack') { // t/3328
+    if (servedTopic().kind !== 'ai') { // t/3328
       const found = await updateConflictStore(conflictsDir, (all) => {
         const entry = all.find((c) => c.claim_id === conflictId);
         if (entry) entry.verdict = verdict;

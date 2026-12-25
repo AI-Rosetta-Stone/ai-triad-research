@@ -25,7 +25,7 @@ import {
 } from '../../../lib/sourceIndex/types.js';
 import { verbatimSpans } from '../../../lib/sourceIndex/verbatim.js';
 import type { TopicContext } from '../../../lib/topic/index.js';
-import { servedTopic } from './servedTopic.js';
+import { assertTopicServed, servedTopic } from './servedTopic.js';
 import { createPolicyIdResolver, isRetiredPolicy, type PolicyLifecycle } from '../../../lib/policy/mergedPolicies.js';
 import { createTopicFolders, packSourcesDir } from './topicFolders.js';
 import { createDataFiles, folderFiles, isInside, isPackPathRefusal } from './packDataFiles.js';
@@ -129,7 +129,7 @@ function resolveDataPath(subPath: string): string {
 const folders = createTopicFolders({ configuredDir: () => resolveDataPath(loadDataConfig().taxonomy_dir), assertSafeId });
 const taxonomyDir = folders.taxonomyDir;
 // t/3217: a topic's files are read through the one safe path.
-export const dataFiles = createDataFiles({ root: () => resolveDataPath('.'), isPack: () => servedTopic().kind !== 'ai' });
+export const dataFiles = createDataFiles({ root: () => resolveDataPath('.'), isPack: () => servedTopic().kind !== 'ai', assertWritable: assertTopicServed });
 export const getServedTaxonomyDir = folders.servedDir;
 
 /** Check if data directory exists and has taxonomy files */
@@ -333,6 +333,7 @@ const RENAME_RETRY_MS = 700;
 const renameWhileHeld = (from: string, to: string): void => renameSyncWithRetry(from, to, undefined, RENAME_RETRY_MS, recordLockHolder);
 
 export function writeStringAtomic(filePath: string, content: string, caller: string): void {
+  assertTopicServed(); // t/3407: the topic's own reason, not 'failed to write'
   try {
     dataFiles.write(filePath, content, renameWhileHeld);
   } catch (err) {

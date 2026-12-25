@@ -13,7 +13,7 @@ import { topicRevisionFor } from '../../../lib/debate/personaResolverNode.js';
 import { safeSerialize } from '../../../lib/debate/persistence.js';
 import { createDebateFiles, writeHeldFile } from './debateFiles.js';
 import { isPackPathRefusal } from './packDataFiles.js';
-import { servedTopic } from './servedTopic.js';
+import { assertTopicServed, servedTopic } from './servedTopic.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { SERVER_OWNED_DEBATE_FIELDS, keepStoredServerOwnedFields } from '../../../lib/debate/serverOwnedFields.js';
 import { campsFromTranscriptIn, type DebateCamp } from '../../../lib/debate/debateCamps.js';
@@ -408,6 +408,7 @@ function readStoredDebateSync(filePath: string, onUnreadable: 'copy-aside' | 're
  */
 /** @param topic The topic the save is registered with (t/2778, PA ruling t/2778#68): the harvest on save writes the built-in AI topic's files only. */
 export async function saveDebateSession(session: unknown, caller: string, topic: CampSlice): Promise<void> {
+  assertTopicServed(); // t/3407: before anything is read, written or reported as at risk
   const id = (session as { id?: unknown } | null)?.id;
   await saveLocked(id, caller, topic, (stored) => keepStoredServerOwnedFields(session, stored));
 }

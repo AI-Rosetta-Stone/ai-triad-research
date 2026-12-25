@@ -39,7 +39,7 @@ function emptyIndexes(): OrgIndexes {
 /** Read a JSON file from <data-root>/taxonomy/Origin; null if absent. */
 function readOriginJson(file: string): unknown {
   // t/3121: a pack's organizations are in its own taxonomy folder; the AI topic keeps taxonomy/Origin.
-  const dir = servedTopic().kind === 'pack' ? getServedTaxonomyDir() : path.join(getDataRootPath(), 'taxonomy', 'Origin');
+  const dir = servedTopic().kind !== 'ai' ? getServedTaxonomyDir() : path.join(getDataRootPath(), 'taxonomy', 'Origin');
   const fp = path.join(dir, file);
   if (!dataFiles.exists(fp)) return null;
   return JSON.parse(dataFiles.read(fp).toString('utf-8'));
