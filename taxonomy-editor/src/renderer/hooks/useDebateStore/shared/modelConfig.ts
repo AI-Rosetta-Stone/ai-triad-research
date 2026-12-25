@@ -32,6 +32,8 @@ export function resolveBriefModel(
  *  gemini-3.5-flash-lite): 34-93s -> 2.4-3.0s end-to-end, same parseable output shape
  *  (rating/composite_score/issues/rewritten_topic all present).
  *
+ *  Ollama is the exception (t/3427): the configured model is kept.
+ *
  *  Priority: the configured model's own backend's `debateTiers.basic` entry (so a Claude/Groq
  *  debate stays on a backend it already has a key for) — else `debateTiers.basic.gemini`.
  *  The Gemini fallback is safe even for an xai-only debate (xai has no fast model in the
@@ -52,6 +54,8 @@ export function getCritiqueModel(configuredModel: string): string {
     console.warn(`[model] '${configuredModel}' is not in ai-models.json and its prefix names no backend; topic critique keeps it unchanged (t/4105)`);
     return configuredModel;
   }
+  // t/3427: an Ollama server has only the models its owner pulled, so the basic-tier model may not be there (404). The configured model is one the server has.
+  if (backend === 'ollama') return configuredModel;
   return registry.debateTiers?.basic?.[backend] || registry.debateTiers?.basic?.gemini || configuredModel;
 }
 
