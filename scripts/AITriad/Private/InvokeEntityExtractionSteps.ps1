@@ -165,7 +165,10 @@ function Add-DictionaryMatch {
 function Add-PolicyActionMatch {
     param([hashtable]$Index, [string]$TaxDir)
     $PolicyPath = Join-Path $TaxDir 'policy_actions.json'
-    if (-not (Test-Path $PolicyPath)) { return }
+    if (-not (Test-Path $PolicyPath)) {
+        Write-MissingTopicFileWarning -Command 'Invoke-EntityExtraction' -Path $PolicyPath -Effect 'proposals that match a policy action may be created as new entities'
+        return
+    }
     try {
         $PolicyReg = Get-Content -Raw -Path $PolicyPath | ConvertFrom-Json
         foreach ($p in @($PolicyReg.policies)) {

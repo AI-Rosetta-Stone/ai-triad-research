@@ -114,6 +114,15 @@ function Repair-PovLineage {
     $ErrorActionPreference = 'Stop'
 
     $TaxDir = Get-TaxonomyDir
+    # The topic's camps and files, read strictly because they are written: an invalid topic.json refuses (t/3358).
+    $PovFileMap = Get-TopicPovFileMap
+    if (-not $WhatIfPreference) { Assert-TopicTaxonomyWritable -DataRoot (Get-DataRoot) -TaxonomyDir $TaxDir -Command 'Repair-PovLineage' }
+    $PovFiles = @($PovFileMap.Keys)
+    if ($POV -and -not $FixUrls) { $PovFiles = @($POV) }   # -FixUrls always covers every file
+    foreach ($PovName in $PovFiles) {
+        $FilePath = Join-Path $TaxDir $PovFileMap[$PovName]
+        if (-not (Test-Path $FilePath)) { Write-MissingTopicFileWarning -Command 'Repair-PovLineage' -Path $FilePath -Effect 'the lineage of its nodes is not repaired' }
+    }
     $CacheDir = Join-Path (Get-DataRoot) 'calibration' 'core'
     if (-not (Test-Path $CacheDir)) { $null = New-Item -ItemType Directory -Path $CacheDir -Force }
     $CachePath = Join-Path $CacheDir 'lineage-enrichments.json'
@@ -138,9 +147,6 @@ function Repair-PovLineage {
         Invoke-LineageUrlFix -Cache $Cache -CachePath $CachePath -TaxDir $TaxDir
         return
     }
-
-    $PovFiles = @('accelerationist', 'safetyist', 'skeptic', 'situations')
-    if ($POV) { $PovFiles = @($POV) }
 
     # ── RegenerateContent mode: per-node 2-4 paragraph descriptions ──────────
     if ($RegenerateContent) {

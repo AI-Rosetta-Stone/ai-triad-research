@@ -62,15 +62,21 @@ function Invoke-SchemaMigration {
     # -- Detect current schema version -----------------------------------------
     Write-Step 'Detecting current data schema'
 
-    $PovFiles = @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    # The topic's camps and files, read strictly because they are written: an invalid topic.json refuses (t/3358).
+    $PovFileMap = Get-TopicPovFileMap
+    if (-not $DryRun) { Assert-TopicTaxonomyWritable -DataRoot (Get-DataRoot) -TaxonomyDir $TaxDir -Command 'Invoke-SchemaMigration' }
+    $PovFiles = @($PovFileMap.Keys)
     $TotalNodes           = 0
     $NodesWithPolicyId    = 0
     $NodesWithActions     = 0
     $NodesWithoutPolicyId = 0
 
     foreach ($PovKey in $PovFiles) {
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
-        if (-not (Test-Path $FilePath)) { continue }
+        $FilePath = Join-Path $TaxDir $PovFileMap[$PovKey]
+        if (-not (Test-Path $FilePath)) {
+            Write-MissingTopicFileWarning -Command 'Invoke-SchemaMigration' -Path $FilePath -Effect 'its nodes are not counted when the schema version is detected'
+            continue
+        }
         $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
 
         foreach ($Node in $FileData.nodes) {

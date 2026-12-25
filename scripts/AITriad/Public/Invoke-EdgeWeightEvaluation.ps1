@@ -77,6 +77,9 @@ function Invoke-EdgeWeightEvaluation {
         return
     }
 
+    # The topic's camps and files, read strictly because edges.json is written: an invalid topic.json refuses (t/3357).
+    $PovFileMap = Get-TopicPovFileMap
+
     # ── Load data ──
     $EdgesData = Read-EdgesFile -Path $EdgesPath   # t/2974: coercion-free read (preserve discovered_at strings)
     $AllEdges  = $EdgesData.edges
@@ -84,9 +87,12 @@ function Invoke-EdgeWeightEvaluation {
     # ── Build label + description lookup ──
     $Labels = @{}
     $Descriptions = @{}
-    foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic', 'situations')) {
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
-        if (-not (Test-Path $FilePath)) { continue }
+    foreach ($PovKey in $PovFileMap.Keys) {
+        $FilePath = Join-Path $TaxDir $PovFileMap[$PovKey]
+        if (-not (Test-Path $FilePath)) {
+            Write-MissingTopicFileWarning -Command 'Invoke-EdgeWeightEvaluation' -Path $FilePath -Effect 'edges to its nodes are weighed without their labels and descriptions'
+            continue
+        }
         $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
         foreach ($Node in $FileData.nodes) {
             $Labels[$Node.id] = $Node.label
@@ -100,8 +106,8 @@ function Invoke-EdgeWeightEvaluation {
 
     # ── Build node index for edge weight modulation ──
     $NodeIndex = @{}  # id → @{ Category, Confidence, Priority, Doctrinal }
-    foreach ($PovName in @('accelerationist', 'safetyist', 'skeptic')) {
-        $FilePath = Join-Path $TaxDir "$PovName.json"
+    foreach ($PovName in @($PovFileMap.Keys | Where-Object { $_ -ne 'situations' })) {
+        $FilePath = Join-Path $TaxDir $PovFileMap[$PovName]
         if (-not (Test-Path $FilePath)) { continue }
         $PovData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
         foreach ($Node in $PovData.nodes) {

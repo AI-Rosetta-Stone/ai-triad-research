@@ -18,6 +18,7 @@ function Measure-EdgeQuality {
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
     param(
         [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
         [object[]]$Edges,
 
         [Parameter(Mandatory)]

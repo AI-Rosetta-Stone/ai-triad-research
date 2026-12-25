@@ -3176,7 +3176,7 @@
         "DoctrinalBoundaryMap:System.Collections.Hashtable aliases=[] sets=[__AllParameterSets(m=False p=3 pipe=False/False rem=False)] checks=[]",
         "DryRun:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "Field:System.String[] aliases=[] sets=[__AllParameterSets(m=False p=1 pipe=False/False rem=False)] checks=[ValidateSet[Confidence,Priority,Operationality]]",
-        "POV:System.String[] aliases=[] sets=[__AllParameterSets(m=False p=0 pipe=False/False rem=False)] checks=[ValidateSet[accelerationist,safetyist,skeptic]] default=<@('accelerationist', 'safetyist', 'skeptic')>"
+        "POV:System.String[] aliases=[] sets=[__AllParameterSets(m=False p=0 pipe=False/False rem=False)] checks=[ValidateSet[accelerationist,safetyist,skeptic]]"
       ],
       "output_types": [],
       "supports_should_process": true,
@@ -3186,7 +3186,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "38ddc17d026a7b4e807140d9ac1a7851145dfb03b5f9dc45f171408b52d79df2"
+      "help_sha256": "8b3b2f8f71908a05ce46ae671dfb6e67cca38d424df85f8aa290e02ffbdb1083"
     },
     "Invoke-CcToSitMigration": {
       "syntax": [

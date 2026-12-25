@@ -7,10 +7,14 @@
 # caller's $WhatIfPreference the same way. Helpers that may write a warning are called as plain
 # statements, so the caller's -WarningVariable still collects it (Sage #221).
 
-$script:LineagePovFiles = @('accelerationist', 'safetyist', 'skeptic', 'situations')
-
 # ── Shared ────────────────────────────────────────────────────────────────────
 
+
+function Get-LineageFilePath {
+    # The taxonomy file of a camp or of the situations, as the active topic names it (t/3358).
+    param([string]$TaxDir, [string]$PovName)
+    Join-Path $TaxDir (Get-TopicPovFileMap)[$PovName]
+}
 
 function Get-LineageNodeAttribute {
     # The node's graph_attributes when they carry an intellectual_lineage property, else $null.
@@ -181,14 +185,14 @@ function Sync-LineageTaxonomyUrl {
     # Writes the fixed URLs into every POV file that has a changed entry. Returns the entries changed.
     param([string]$TaxDir, [System.Collections.IDictionary]$Cache)
     $TaxUpdated = 0
-    foreach ($PovName in $script:LineagePovFiles) {
-        $FilePath = Join-Path $TaxDir "$PovName.json"
+    foreach ($PovName in @((Get-TopicPovFileMap).Keys)) {
+        $FilePath = Get-LineageFilePath -TaxDir $TaxDir -PovName $PovName
         if (-not (Test-Path $FilePath)) { continue }
         $TaxFileData = Read-PovTaxonomyFile -Path $FilePath   # shape-preserving read for the canonical write (t/4356)
         $Changed = Sync-LineageEntryUrl -Nodes $TaxFileData.nodes -Cache $Cache
         if ($Changed -gt 0) {
             Write-PovTaxonomyFile -Path $FilePath -Data $TaxFileData   # canonical TS format (t/4356)
-            Write-Host "  Saved $PovName.json" -ForegroundColor Green
+            Write-Host "  Saved $(Split-Path -Leaf $FilePath)" -ForegroundColor Green
         }
         $TaxUpdated += $Changed
     }
@@ -257,7 +261,7 @@ function Get-LineageRegenNode {
     param([string]$TaxDir, [string[]]$PovFiles, $FilterNodeIds)
     $NodesToProcess = [System.Collections.Generic.List[hashtable]]::new()
     foreach ($PovName in $PovFiles) {
-        $FilePath = Join-Path $TaxDir "$PovName.json"
+        $FilePath = Get-LineageFilePath -TaxDir $TaxDir -PovName $PovName
         if (-not (Test-Path $FilePath)) { continue }
         $Data = Get-Content $FilePath -Raw | ConvertFrom-Json
         foreach ($Node in $Data.nodes) {
@@ -385,7 +389,7 @@ function Save-LineageRegenFile {
     # Re-reads each modified POV file, swaps in the regenerated entries, and writes it.
     param([string]$TaxDir, [hashtable]$PovModified, $NodesToProcess)
     foreach ($PovName in (Get-LineageSortedKey $PovModified)) {
-        $FilePath = Join-Path $TaxDir "$PovName.json"
+        $FilePath = Get-LineageFilePath -TaxDir $TaxDir -PovName $PovName
         $Data = Read-PovTaxonomyFile -Path $FilePath   # shape-preserving read for the canonical write (t/4356)
 
         # Re-apply the updated entries from NodesToProcess back to the file data
@@ -400,7 +404,7 @@ function Save-LineageRegenFile {
         }
 
         Write-PovTaxonomyFile -Path $FilePath -Data $Data   # canonical TS format (t/4356)
-        Write-Host "  Saved $PovName.json" -ForegroundColor Green
+        Write-Host "  Saved $(Split-Path -Leaf $FilePath)" -ForegroundColor Green
     }
 }
 
@@ -493,7 +497,7 @@ function Get-LineageBareValue {
     $TaxData = @{}
 
     foreach ($PovName in $PovFiles) {
-        $FilePath = Join-Path $TaxDir "$PovName.json"
+        $FilePath = Get-LineageFilePath -TaxDir $TaxDir -PovName $PovName
         if (-not (Test-Path $FilePath)) { continue }
         $Data = Read-PovTaxonomyFile -Path $FilePath   # shape-preserving read; dedup and enrich write it back (t/4356)
         $TaxData[$PovName] = $Data
@@ -711,7 +715,7 @@ function Write-LineagePovBreakdown {
     param([string]$TaxDir, [string[]]$PovFiles)
     Write-Host "`n── Per-POV Breakdown ───────────────────────────" -ForegroundColor Yellow
     foreach ($PovName in $PovFiles) {
-        $FilePath = Join-Path $TaxDir "$PovName.json"
+        $FilePath = Get-LineageFilePath -TaxDir $TaxDir -PovName $PovName
         if (-not (Test-Path $FilePath)) { continue }
         $Data = (Get-Content $FilePath -Raw | ConvertFrom-Json).nodes
         $NodesWithLin = 0
@@ -1049,18 +1053,18 @@ function Sync-LineageEnrichment {
 
     $Written = [System.Collections.Generic.List[string]]::new()
     foreach ($PovName in $ToWrite) {
-        $FilePath = Join-Path $TaxDir "$PovName.json"
+        $FilePath = Get-LineageFilePath -TaxDir $TaxDir -PovName $PovName
         try {
             Write-PovTaxonomyFile -Path $FilePath -Data $TaxData[$PovName]   # canonical TS format (t/4356)
         }
         catch {
             $NotWritten = @($ToWrite | Where-Object { $_ -notin $Written })
             $WrittenText = if ($Written.Count) { $Written -join ', ' } else { '(none)' }
-            Write-Warning "Repair-PovLineage stopped writing taxonomy files at $PovName.json. Written: $WrittenText. NOT written: $($NotWritten -join ', '). The written files are saved; the others still hold their old content (lineage cache is saved, so a rerun resumes)."
+            Write-Warning "Repair-PovLineage stopped writing taxonomy files at $(Split-Path -Leaf $FilePath). Written: $WrittenText. NOT written: $($NotWritten -join ', '). The written files are saved; the others still hold their old content (lineage cache is saved, so a rerun resumes)."
             throw
         }
         $Written.Add([string]$PovName)
-        Write-Host "  Saved $PovName.json" -ForegroundColor Green
+        Write-Host "  Saved $(Split-Path -Leaf $FilePath)" -ForegroundColor Green
     }
     $TotalUpdated
 }

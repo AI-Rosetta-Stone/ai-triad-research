@@ -140,11 +140,12 @@ Describe 'Repair-PovLineage writes each file once, under the real data-write gua
             $cmdlet = [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name ShouldProcess -Value { param($a, $b) $true } -PassThru
             $caught = $null
             $out = & { try { Sync-LineageEnrichment -TaxData $tax -Cache $cache -TaxDir $Dir -Cmdlet $cmdlet } catch { $script:caught = $_ } } 3>&1
-            $warn = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+            $warn = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message } | Where-Object { $_ -notmatch '^topic\.json not found' })
             $script:caught | Should -Not -BeNullOrEmpty                       # rethrown
             [string]$script:caught.Exception.Message | Should -Match 'uncommitted changes'
             $warn.Count | Should -Be 1
             $warn[0] | Should -Match 'Written: accelerationist, safetyist\.'
+            $warn[0] | Should -Match 'stopped writing taxonomy files at situations\.json\.'
             $warn[0] | Should -Match 'NOT written: situations, skeptic\.'
             # the data agrees with the WARN: the two written files carry the enrichment, the other two do not
             $enriched = { param($pov) $n = (Get-Content -Raw (Join-Path $Dir "$pov.json") | ConvertFrom-Json).nodes[0].graph_attributes.intellectual_lineage; @($n)[1] -isnot [string] }
@@ -167,9 +168,10 @@ Describe 'Repair-PovLineage writes each file once, under the real data-write gua
             $cache = [ordered]@{ 'Utilitarianism' = @{ description = 'A view.'; url = 'https://example.org/u'; category = 'ethical_framework' } }
             $cmdlet = [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name ShouldProcess -Value { param($a, $b) $true } -PassThru
             $out = & { try { Sync-LineageEnrichment -TaxData $tax -Cache $cache -TaxDir $Dir -Cmdlet $cmdlet } catch { $null } } 3>&1
-            $warn = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+            $warn = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message } | Where-Object { $_ -notmatch '^topic\.json not found' })
             $warn.Count | Should -Be 1
             $warn[0] | Should -Match 'Written: \(none\)\.'
+            $warn[0] | Should -Match 'stopped writing taxonomy files at situations\.json\.'
             $warn[0] | Should -Match 'NOT written: situations, skeptic\.'
         }
     }

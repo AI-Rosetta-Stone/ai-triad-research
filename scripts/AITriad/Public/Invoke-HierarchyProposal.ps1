@@ -87,7 +87,7 @@ function Invoke-HierarchyProposal {
 
     # ── Build processing buckets ─────────────────────────────────────────────
     Write-Step 'Building processing buckets'
-    $Buckets = Get-HierarchyBucketList -AllTaxData $AllTaxData -POV $POV -Category $Category
+    $Buckets = Get-HierarchyBucketList -AllTaxData $AllTaxData -PovKeys @($PovFileMap.Keys) -POV $POV -Category $Category
     Write-OK "$($Buckets.Count) buckets to process"
     foreach ($B in $Buckets) {
         Write-Info "$($B.POV) / $(Get-HierarchyCategoryLabel -Bucket $B)`: $($B.Nodes.Count) nodes"

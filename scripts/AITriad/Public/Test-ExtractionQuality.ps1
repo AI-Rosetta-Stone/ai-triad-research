@@ -85,6 +85,7 @@ function Test-ExtractionQuality {
         }
 
         $SummariesDir = Get-SummariesDir
+        $TopicCamps = @((Get-TopicPovFileMapForRead -CampsOnly).Keys)   # the active topic's camps (t/3357)
 
         # ── Collect gold files ────────────────────────────────────────────────
         if ($DocId) {
@@ -135,7 +136,7 @@ function Test-ExtractionQuality {
             # an absent key throws under StrictMode instead of yielding $null.
             $SummaryProps = $Summary.PSObject.Properties
             $PovSummaries = if ($SummaryProps['pov_summaries']) { $Summary.pov_summaries } else { $null }
-            foreach ($Camp in @('accelerationist', 'safetyist', 'skeptic')) {
+            foreach ($Camp in $TopicCamps) {
                 $CampData = if ($PovSummaries -and $PovSummaries.PSObject.Properties[$Camp]) { $PovSummaries.$Camp } else { $null }
                 if ($CampData -and $CampData.PSObject.Properties['key_points'] -and $CampData.key_points) {
                     foreach ($KP in @($CampData.key_points)) {
@@ -299,6 +300,7 @@ function Invoke-EntityLinkPrecisionAudit {
     }
 
     # ── Collect entity_refs from claims ───────────────────────────────────────
+    $TopicCamps = @((Get-TopicPovFileMapForRead -CampsOnly).Keys)   # the active topic's camps (t/3357)
     $AllRefs = [System.Collections.Generic.List[PSObject]]::new()
 
     foreach ($SumFile in $SumFiles) {
@@ -306,7 +308,7 @@ function Invoke-EntityLinkPrecisionAudit {
             $Sum = Get-Content -Raw -Path $SumFile.FullName | ConvertFrom-Json
 
             # key_points in pov_summaries
-            foreach ($Camp in @('accelerationist', 'safetyist', 'skeptic')) {
+            foreach ($Camp in $TopicCamps) {
                 if (-not $Sum.PSObject.Properties['pov_summaries']) { continue }
                 $CampNode = $Sum.pov_summaries
                 if (-not $CampNode.PSObject.Properties[$Camp]) { continue }

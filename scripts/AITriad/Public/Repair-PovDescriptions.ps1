@@ -67,7 +67,10 @@ function Repair-PovDescriptions {
         $HasAIKey = (Get-AIModelKeyStatus -Model $Model -ApiKey $ApiKey).HasKey
     }
 
-    $PovFiles = @('accelerationist', 'safetyist', 'skeptic')
+    # The topic's camps and files, read strictly because they are written: an invalid topic.json refuses (t/3358).
+    $PovFileMap = Get-TopicPovFileMap
+    if (-not $WhatIfPreference) { Assert-TopicTaxonomyWritable -DataRoot (Get-DataRoot) -TaxonomyDir $TaxDir -Command 'Repair-PovDescriptions' }
+    $PovFiles = @($PovFileMap.Keys | Where-Object { $_ -ne 'situations' })
     if ($POV) { $PovFiles = @($POV) }
 
     $GenusMap = @{
@@ -81,8 +84,11 @@ function Repair-PovDescriptions {
     $IssuesByType = @{ wrong_genus = 0; missing_encompasses = 0; missing_excludes = 0; truncated = 0 }
 
     foreach ($PovName in $PovFiles) {
-        $FilePath = Join-Path $TaxDir "$PovName.json"
-        if (-not (Test-Path $FilePath)) { continue }
+        $FilePath = Join-Path $TaxDir $PovFileMap[$PovName]
+        if (-not (Test-Path $FilePath)) {
+            Write-MissingTopicFileWarning -Command 'Repair-PovDescriptions' -Path $FilePath -Effect 'its descriptions are not checked'
+            continue
+        }
 
         $Data = Read-PovTaxonomyFile -Path $FilePath   # shape-preserving read for the canonical write (t/4356)
         $Modified = $false
