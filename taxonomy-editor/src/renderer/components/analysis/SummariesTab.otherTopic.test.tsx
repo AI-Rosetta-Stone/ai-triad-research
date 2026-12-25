@@ -50,13 +50,12 @@ describe('SummariesTab on another topic (t/3317)', () => {
     />
   );
 
-  it('keeps "add as node" off on another topic, where no node id can be made yet', () => {
+  it('offers to add an unmapped concept to the topic\'s camp (t/3320)', () => {
     renderWithTopic(unmapped('steward'), tidalTopic());
-    expect(screen.getByText('Fish passage')).toBeTruthy();
-    expect(screen.queryByTitle(/^Add as /)).toBeNull();
+    expect(screen.getByTitle('Add as steward Beliefs node')).toBeTruthy();
   });
 
-  it('still offers it on the AI topic', () => {
+  it('offers it on the AI topic', () => {
     renderWithTopic(unmapped('safetyist'));
     expect(screen.getByTitle('Add as safetyist Beliefs node')).toBeTruthy();
   });
