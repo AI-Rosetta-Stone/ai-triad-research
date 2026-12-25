@@ -84,7 +84,7 @@ test('t/2815#8: the camp-literal baseline is a gate file (the t/543 boundary, wi
 });
 
 test('t/3266: the PowerShell camp-literal baseline and its test are gate files', () => {
-  for (const p of ['tests/baselines/camp-literals.json', 'tests/Measure-CampLiteral.Tests.ps1']) {
+  for (const p of ['tests/baselines/camp-literals.json', 'tests/Measure-CampLiteral.Tests.ps1', 'scripts/Measure-CampLiteral.ps1']) {
     assert.equal(isGateFile(p), true, p);
     assert.equal(CODE_UNDER_TEST.includes(p), false, p);
     const v = gateFileChangeVerdict({ files: { paths: [p], expectedCount: 1, listedCount: 1 }, headSha: 'a'.repeat(40), override: null });
