@@ -290,16 +290,18 @@ function Approve-TaxonomyProposal {
 
             $Choice = Read-Host '  (a)pprove / (r)eject / (s)kip / re(n)ame / (q)uit'
             $Renamed = $false
-            $OriginalLabelAdded = $false
+            $RenameSnapshot = [ordered]@{
+                Label = if ($Item.Proposal.PSObject.Properties['label']) { [string]$Item.Proposal.label } else { '' }
+                OriginalLabel = if ($Item.Proposal.PSObject.Properties['original_label']) { [string]$Item.Proposal.original_label } else { '' }
+                HadOriginalLabel = $null -ne $Item.Proposal.PSObject.Properties['original_label']
+            }
             if ($Choice.ToLower() -eq 'n') {
                 while ($true) {
                     $NewLabel = Read-Host '  New title (q keeps the current title)'
                     if ($NewLabel -ieq 'q') { break }
-                    $HadOriginalLabel = $null -ne $Item.Proposal.PSObject.Properties['original_label']
                     $Problem = Set-ProposalLabel -ProposalData $ProposalData -Index $Item.Index -Label $NewLabel
                     if (-not $Problem) {
                         $Renamed = $true
-                        if (-not $HadOriginalLabel) { $OriginalLabelAdded = $true }
                         break
                     }
                     Write-Fail $Problem
@@ -317,13 +319,20 @@ function Approve-TaxonomyProposal {
                     $RejectedCount++
                 }
                 'q' {
+                    if ($Renamed) {
+                        $Item.Proposal.label = $RenameSnapshot.Label
+                        if ($RenameSnapshot.HadOriginalLabel) { $Item.Proposal.original_label = $RenameSnapshot.OriginalLabel }
+                        else { $Item.Proposal.PSObject.Properties.Remove('original_label') }
+                        Write-Info 'Rename discarded; the drafted title is kept.'
+                    }
                     Write-Info 'Quitting review.'
                     break
                 }
                 default {
                     if ($Renamed) {
-                        $Item.Proposal.label = $Item.Proposal.original_label
-                        if ($OriginalLabelAdded) { $Item.Proposal.PSObject.Properties.Remove('original_label') }
+                        $Item.Proposal.label = $RenameSnapshot.Label
+                        if ($RenameSnapshot.HadOriginalLabel) { $Item.Proposal.original_label = $RenameSnapshot.OriginalLabel }
+                        else { $Item.Proposal.PSObject.Properties.Remove('original_label') }
                         Write-Info 'Rename discarded; the drafted title is kept.'
                     }
                     $SkippedCount++

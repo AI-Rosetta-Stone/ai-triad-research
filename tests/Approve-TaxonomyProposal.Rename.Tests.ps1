@@ -106,6 +106,34 @@ Describe 'Approve-TaxonomyProposal rename (t/3384)' -Tag 'taxonomy','topic' {
         $doc.proposals[0].PSObject.Properties['original_label'] | Should -BeNullOrEmpty
     }
 
+    It 'undoes a rename when the person quits after approving an earlier idea' {
+        $script:Answers = [System.Collections.Generic.Queue[string]]::new()
+        foreach ($answer in 'a', 'n', 'Fairer title', 'q') { $script:Answers.Enqueue($answer) }
+        Mock -ModuleName AITriad Read-Host { $script:Answers.Dequeue() }
+        Approve-TaxonomyProposal -Path $script:File -Interactive -Confirm:$false 6>$null
+        $script:ApplyCalls.Count | Should -Be 1
+        $doc = $script:SavedDocs[-1]
+        $doc.proposals[0].label | Should -Be 'One-sided title'
+        $doc.proposals[1].label | Should -Be 'Other title'
+        $doc.proposals[1].PSObject.Properties['original_label'] | Should -BeNullOrEmpty
+    }
+
+    It 'keeps an earlier saved rename when a later rename is skipped' {
+        $proposalData = Get-Content -Raw -LiteralPath $script:File | ConvertFrom-Json
+        $proposalData.proposals[0].label = 'Saved rename'
+        $proposalData.proposals[0] | Add-Member -NotePropertyName original_label -NotePropertyValue 'First draft' -Force
+        $proposalData.proposals[1] | Add-Member -NotePropertyName status -NotePropertyValue 'rejected' -Force
+        $proposalData | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $script:File
+        $script:Answers = [System.Collections.Generic.Queue[string]]::new()
+        foreach ($answer in 'n', 'Another title', 's') { $script:Answers.Enqueue($answer) }
+        Mock -ModuleName AITriad Read-Host { $script:Answers.Dequeue() }
+        Approve-TaxonomyProposal -Path $script:File -Interactive -Confirm:$false 6>$null
+        $script:ApplyCalls.Count | Should -Be 0
+        $doc = $script:SavedDocs[-1]
+        $doc.proposals[0].label | Should -Be 'Saved rename'
+        $doc.proposals[0].original_label | Should -Be 'First draft'
+    }
+
     It 'refuses an empty title, a title over 200 characters and an existing taxonomy label without applying' {
         foreach ($label in ' ', ('x' * 201), 'Existing title') {
             $output = Approve-TaxonomyProposal -Path $script:File -Index 0 -Approve -Label $label -Confirm:$false 6>&1 | Out-String
