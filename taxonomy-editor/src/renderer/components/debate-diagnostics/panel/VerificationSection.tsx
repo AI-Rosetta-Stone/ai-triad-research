@@ -79,23 +79,33 @@ interface ParsedFactCheck {
   discrepancy?: FactDiscrepancy;
 }
 
-function parseFactCheckMeta(meta: Record<string, unknown>): ParsedFactCheck {
+/** Automatic checks save flat fields; give them the names a person-asked check uses. */
+function storedCheck(meta: Record<string, unknown>): Record<string, unknown> {
   const fc = (meta.fact_check ?? meta) as Record<string, unknown>;
-  // Automatic checks save flat fields: source, evidence, claim_text, claim_id.
+  if (fc.source !== 'auto') return fc;
+  return { ...fc, explanation: fc.evidence, checked_text: fc.claim_text, target_an_id: fc.claim_id };
+}
+
+function listOf<T>(value: unknown): T[] {
+  return Array.isArray(value) ? value as T[] : [];
+}
+
+function parseFactCheckMeta(meta: Record<string, unknown>): ParsedFactCheck {
+  const fc = storedCheck(meta);
   const autoSource = fc.source === 'auto';
   const verdict = (fc.verdict as string) ?? 'unknown';
-  const citations = Array.isArray(fc.web_search_citations) ? fc.web_search_citations as Array<{ url?: string; title?: string }> : [];
+  const citations = listOf<{ url?: string; title?: string }>(fc.web_search_citations);
   return {
     verdict,
-    explanation: ((fc.explanation ?? (autoSource ? fc.evidence : undefined)) as string) ?? '',
-    checkedText: ((fc.checked_text ?? fc.claim_text) as string) ?? '',
+    explanation: (fc.explanation as string) ?? '',
+    checkedText: (fc.checked_text as string) ?? '',
     isAuto: autoSource || !!(fc.target_an_id),
     webSearchUsed: !!(fc.web_search_used),
     unsearchedAuto: autoSource && !fc.web_search_used && verdict !== 'pending',
-    webSearchQueries: Array.isArray(fc.web_search_queries) ? fc.web_search_queries as string[] : [],
-    webSearchCitations: citations,
     noSources: !!meta.fact_check && !autoSource && citations.length === 0,
-    targetAnId: (fc.target_an_id ?? (autoSource ? fc.claim_id : undefined)) as string | undefined,
+    webSearchQueries: listOf<string>(fc.web_search_queries),
+    webSearchCitations: citations,
+    targetAnId: fc.target_an_id as string | undefined,
     discrepancy: parseDiscrepancy(fc.discrepancy),
   };
 }
