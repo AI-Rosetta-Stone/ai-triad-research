@@ -1,0 +1,16 @@
+/* t/3304: the policy's statement, its debate button and the sources heading */
+.policy-detail-id {
+  color: var(--text-muted);
+  font-weight: 400;
+  font-size: 0.85em;
+}
+
+.policy-detail-debate { margin: 4px 0 12px; }
+
+.policy-detail-error,
+.policy-detail-retired {
+  color: var(--text-secondary);
+  margin: 4px 0 12px;
+}
+
+.policy-detail-subheading { margin: 8px 0 4px; }
