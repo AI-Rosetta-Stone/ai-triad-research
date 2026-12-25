@@ -15,6 +15,7 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 | `debateEngine/phases/crossRespondRecord.ts` | What a round records about a saved turn: its frame similarity, its diagnostics, drift telemetry and move counts |
 | `unsupportedFigures.ts` | Which figures a turn states that nothing it was given states (t/3394); the one definition of a figure |
 | `figureLabels.ts` | Whether a figure's sentence reads as a proposal or a what-if (t/3394) |
+| `debateEngine/phases/figureRecord.ts` | Writes a turn's unsupported figures into its diagnostics (t/3394) |
 | `orchestration.ts` | Moderator selection, turn retry logic (shared by engine + renderer) |
 | `turnPipeline.ts` | Per-turn 4-stage pipeline (Brief → Plan → Draft → Cite) |
 | `argumentNetwork.ts` | Incremental argument graph extraction and mapping |
