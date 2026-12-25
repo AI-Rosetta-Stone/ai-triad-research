@@ -1,0 +1,16 @@
+{
+  "id": "t3273-checkScopeDrift",
+  "file": "lib/debate/debateEngine/phases/crossRespondSave.ts",
+  "function": "checkScopeDrift",
+  "qname": "checkScopeDrift",
+  "startLine": 34,
+  "endLine": 69,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/3273",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "node taxonomy-editor/node_modules/vitest/vitest.mjs run --root lib/debate debateEngine/phases/crossRespond.characterization",
+  "mutation": "all"
+}
