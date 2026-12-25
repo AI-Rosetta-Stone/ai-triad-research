@@ -82,6 +82,11 @@ describe('fetch-relevant-nodes IPC: doctrinal boundaries routing (t/3966)', () =
     expect(db.isRejection).toHaveLength(db.strings.length);
   });
 
+  it('passes the open topic\'s camps, so each gets its minimum share (t/3339)', async () => {
+    await fetchRelevantNodes({ pov: 'accelerationist', topic: 't', recentTranscript: 'r' });
+    expect((h.lastSelectArgs as { camps?: unknown }).camps).toBe(BUILTIN_AI_CONTEXT);
+  });
+
   it('REGRESSION: fails against the old dead-field read — doctrinalBoundaries must not be undefined for a POV with real boundaries', async () => {
     // This is the exact failure the old `povInfo?.doctrinal_boundaries` read produced: silently
     // undefined for every POV, because no soul JSON sets that field.

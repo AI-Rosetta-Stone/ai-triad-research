@@ -37,6 +37,7 @@ import {
   type ScoredSituationNode,
 } from './taxonomyRelevance.js';
 import { computeDoctrinalAnchoring } from './doctrinalAnchoring.js';
+import type { CampSlice } from './campSlice.js';
 
 /** Corpus embedding map (single vector + optional synthetic multi-vectors), keyed by node id. */
 export type NodeEmbeddingMap = Record<string, { pov: string; vector: number[]; vectors?: number[][] }>;
@@ -177,6 +178,8 @@ export function applyTagSelection(
 
 export interface SelectRelevantTaxonomyInput {
   // ── static (server-derivable; the client passes them from its store) ──
+  /** The open topic's camps: each gets the per-camp minimum (t/3339). Absent = the AI topic's, with a WARN. */
+  camps?: CampSlice;
   povNodes: PovNode[];
   situationNodes: SituationNode[];
   policyRegistry: { id: string; action: string; source_povs?: string[] }[];
@@ -446,6 +449,7 @@ export async function selectRelevantTaxonomy(input: SelectRelevantTaxonomyInput)
 
   // 3. Selection options (+ lineage boost) and the exclude-well-tested mode.
   const opts = buildOptions(threshold, params, effectivePovNodes, session.lineageFrame, lineageMapping);
+  if (input.camps) opts.campPrefixes = Object.fromEntries(input.camps.camps.map(c => [c.nodePrefix, c.key]));
   if (session.excludeGreatestHits) {
     Object.assign(opts, excludeWellTestedModeOptions());
     if (session.greatestHitsList && session.greatestHitsList.length > 0) {
