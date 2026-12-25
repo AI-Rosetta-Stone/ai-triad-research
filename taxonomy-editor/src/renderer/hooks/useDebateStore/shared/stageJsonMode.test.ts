@@ -10,6 +10,7 @@ vi.mock('@bridge', () => ({ api: { generateText: h.generateText, onGenerateTextP
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
 const { makeStageGenerate } = await import('./generation');
+const { registerDynamicModels, clearDynamicModels } = await import('@lib/ai-client/registry');
 
 const optionsSentFor = async (model: string) => {
   await makeStageGenerate(vi.fn(), model)('prompt', model, {}, 'Skeptic brief');
@@ -21,6 +22,15 @@ describe('makeStageGenerate and JSON mode (t/3433)', () => {
 
   it('asks an Ollama model for JSON', async () => {
     expect((await optionsSentFor('ollama-gemma4-e4b-it-q4-k-m')).jsonMode).toBe(true);
+  });
+
+  it('asks a discovered Ollama model (ollama:<host>:<name>) for JSON', async () => {
+    const [found] = registerDynamicModels('ollama', [{ name: 'llama3.1:8b' }], { baseUrl: 'http://127.0.0.1:11434' });
+    try {
+      expect((await optionsSentFor(found.id)).jsonMode).toBe(true);
+    } finally {
+      clearDynamicModels('ollama');
+    }
   });
 
   it('leaves a Gemini request without the field', async () => {
