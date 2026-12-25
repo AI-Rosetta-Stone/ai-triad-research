@@ -100,7 +100,7 @@ Describe 'the other scheduled scripts carry the same worktree guard (t/1383)' {
 }
 
 Describe 'Install-ScheduledTaskScripts.ps1 (t/1383)' {
-    It 'copies every task script and the helpers the wrappers dot-source (every scheduled/*.ps1 but the installer and TaskTriggerOffsets.ps1) to a destination, reports unchanged on the second run, and -WhatIf copies nothing' {
+    It 'copies every task script and the helpers the wrappers dot-source (every scheduled/*.ps1 but the installer and TaskTriggerOffsets.ps1, plus the one helper from the folder above) to a destination, reports unchanged on the second run, and -WhatIf copies nothing' {
         $d = Join-Path ([IO.Path]::GetTempPath()) ('t1383-inst-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
         New-Item -ItemType Directory -Path $d | Out-Null
         try {
@@ -108,7 +108,8 @@ Describe 'Install-ScheduledTaskScripts.ps1 (t/1383)' {
             (& pwsh -NoProfile -File $i -Destination $d -WhatIf | Out-String) | Should -Match 'would copy'
             @(Get-ChildItem $d).Count | Should -Be 0
             (& pwsh -NoProfile -File $i -Destination $d | Out-String) | Should -Match 'copied'
-            @(Get-ChildItem $d -Filter *.ps1).Count | Should -Be @(Get-ChildItem $script:Dir -Filter *.ps1 | Where-Object { $_.Name -notin 'Install-ScheduledTaskScripts.ps1', 'TaskTriggerOffsets.ps1' }).Count
+            @(Get-ChildItem $d -Filter *.ps1).Count | Should -Be (@(Get-ChildItem $script:Dir -Filter *.ps1 | Where-Object { $_.Name -notin 'Install-ScheduledTaskScripts.ps1', 'TaskTriggerOffsets.ps1' }).Count + 1)   # + CiAlertEscalationVerdict.ps1, from the folder above (t/3313)
+            Test-Path (Join-Path $d 'CiAlertEscalationVerdict.ps1') | Should -BeTrue
             (& pwsh -NoProfile -File $i -Destination $d | Out-String) | Should -Not -Match 'copied'
         } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
     }

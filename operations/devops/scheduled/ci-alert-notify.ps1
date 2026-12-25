@@ -37,7 +37,10 @@ $azure = '1423f0fa-651e-4aab-b2bd-63f45591f67c'    # Azure: deploy-azure.yml (do
 $azureLabels = @('prod-ac2-sev1', 'prod-ac2-alert', 'prod-soak-alert')
 . (Join-Path $PSScriptRoot 'DataComplianceChat.ps1')
 . (Join-Path $PSScriptRoot 'AlertSummary.ps1')
-. (Join-Path $PSScriptRoot '..' 'CiAlertEscalationVerdict.ps1')
+# Installed, the helper sits beside this script (Install-ScheduledTaskScripts.ps1); in the repo it is one folder up.
+$verdictHelper = Join-Path $PSScriptRoot 'CiAlertEscalationVerdict.ps1'
+if (-not (Test-Path -LiteralPath $verdictHelper)) { $verdictHelper = Join-Path $PSScriptRoot '..' 'CiAlertEscalationVerdict.ps1' }
+. $verdictHelper
 
 $header = 'CI alerts (automated, t/3313)'
 $footer = "Add ``owner-acked`` to an issue once you have handled it, or close it. This repeats daily while anything stays open."
