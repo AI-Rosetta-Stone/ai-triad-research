@@ -16,6 +16,10 @@
 BeforeAll {
     $script:PromptDir = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Prompts'
 
+    # The two prompts name their own topic slots (t/2755), so the text compared is what the AI topic renders.
+    . (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'AIWordingFallback.ps1')
+    $script:AIExample = Get-AIWorkedExample
+
     # The section runs from its heading to the next blank line followed by a line that
     # starts in column 0 or by the next top-level heading. Whitespace is collapsed so
     # indentation (the whole-document copy is nested, the chunk copy is not) is ignored.
@@ -23,7 +27,14 @@ BeforeAll {
         $text = (Get-Content (Join-Path $script:PromptDir $Name) -Raw) -replace "`r`n", "`n"
         $m = [regex]::Match($text, '(?m)^[ ]*SENTENCE 1 FIDELITY \(mandatory.*?(?=\n\n[A-Z])', 'Singleline')
         if (-not $m.Success) { return $null }
-        ($m.Value -replace '\s+', ' ').Trim()
+        # The SLOT_ELSE text is for other topics only.
+        $value = [regex]::Replace($m.Value, '(?s)\{\{SLOT_ELSE:begin:[^}]*\}\}.*?\{\{SLOT_ELSE:end(:[^}]*)?\}\}', '')
+        $value = [regex]::Replace($value, '\{\{SLOT:workedExamples:([a-z0-9-]+)\}\}', {
+                param($slot)
+                if (-not $script:AIExample.ContainsKey($slot.Groups[1].Value)) { return $slot.Value }
+                $script:AIExample[$slot.Groups[1].Value] -replace "`r`n", "`n"
+            })
+        ($value -replace '\s+', ' ').Trim()
     }
 }
 
