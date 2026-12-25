@@ -91,7 +91,8 @@ vi.mock('@lib/flight-recorder/index', () => ({
   getGlobalRecorder: () => ({ record: vi.fn() }),
 }));
 
-vi.mock('@lib/electron-shared/povMeta', () => ({
+vi.mock('@lib/electron-shared/povMeta', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@lib/electron-shared/povMeta')>()),
   POV_META: {
     accelerationist: { label: 'Accelerationist', color: '#e74c3c' },
     safetyist: { label: 'Safetyist', color: '#2980b9' },
