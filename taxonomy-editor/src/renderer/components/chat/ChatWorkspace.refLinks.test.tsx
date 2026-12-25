@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithTopic } from '../../topic/testing';
 import type { EntityRef } from '@lib/entities/types';
+import { BUILTIN_AI_CONTEXT, createPageTopicContext, toPublicTopic } from '@lib/topic/browser';
 
 vi.mock('../shared/DetailPane', () => ({
   DetailPane: ({ selectedRef }: { selectedRef: EntityRef | null }) => (
@@ -89,6 +90,13 @@ function messageWith(content: string, taxonomy_refs: Array<{ node_id: string; re
   return { id: 'm1', speaker: 'accelerationist', content, taxonomy_refs, timestamp: '2026-01-01T00:00:00Z' };
 }
 
+// A two-camp pack topic (the fixture pattern from NodeDetailSteelmanTab.camps.test.tsx).
+const twoCampTopic = () => {
+  const { compat: _aiCompat, ...form } = toPublicTopic(BUILTIN_AI_CONTEXT) as ReturnType<typeof toPublicTopic> & { compat?: unknown }; // another topic has no AI field names
+  const camps = form.camps.slice(0, 2).map((c, i) => ({ ...c, key: i === 0 ? 'utilities' : 'regulators', prefix: i === 0 ? 'utl' : 'reg', label: i === 0 ? 'Utilities' : 'Regulators' }));
+  return createPageTopicContext('energy-policy', { ...form, camps });
+};
+
 beforeAll(() => { Element.prototype.scrollIntoView = vi.fn(); });
 beforeEach(() => { mockChatStoreState = {}; });
 
@@ -125,5 +133,15 @@ describe('ChatWorkspace — inline ID-ref links (t/1777)', () => {
     fireEvent.click(pill);
     expect(screen.queryByTestId('chat-detail-pane')).toBeNull();
     expect(screen.getByText('Label for sit-5')).toBeInTheDocument();
+  });
+
+  // t/3353: RefLinkSpan parses against the topic on screen. Topic-independent kinds
+  // (sit-/pol-/term:) parse under any topic; node-kind tokens ({camp}-{cat}-NNN) also
+  // need the topic-aware scanRefs inside remarkLinkifyRefs (shared/, RS) — t/3131.
+  it('parses ref tokens under a non-AI topic (t/3353)', () => {
+    mockChatStoreState = { activeChat: makeChat({ transcript: [messageWith('See sit-042 for context.')] }) };
+    renderWithTopic(<ChatWorkspace />, twoCampTopic());
+    fireEvent.click(screen.getByRole('button', { name: 'sit-042' }));
+    expect(screen.getByTestId('chat-detail-pane')).toHaveTextContent('situation:sit-042');
   });
 });
