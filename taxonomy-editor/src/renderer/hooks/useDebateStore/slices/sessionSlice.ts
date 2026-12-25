@@ -9,7 +9,7 @@ import {
   trackDebateCreated, shuffledAiPovers, pushDebateTemperature, recordDebateCreated, type CreateDebateOptions,
 } from '../shared/createDebateSteps';
 import { latchUnobservedHistory } from '../shared/failoverTracking';
-import { migrateLoadedSession, isLoadStale, loadedSessionState, recordPersonalLoad, recoverInterruptedTurn } from '../shared/loadDebateSteps';
+import { migrateLoadedSession, isLoadStale, loadedSessionState, recordPersonalLoad, recoverInterruptedTurn, ensureSessionModels } from '../shared/loadDebateSteps';
 import { buildConflictSource } from '../shared/conflictSource';
 import { clearActiveIfDeleted, recordDebateDeleted } from '../shared/deleteDebateSteps';
 import { describeLinkedNodes, summarizeConflicts, situationSourceContent, synthesizeSituationTopic, situationCreateArgs } from '../shared/situationSteps';
@@ -537,6 +537,7 @@ function ensureVocabularyLoaded(get: SessionGet, set: SessionSet, caller: string
 function applyLoadedSessionSetup(get: SessionGet, set: SessionSet, session: DebateSession, caller: string): void {
   const id = session.id;
   void ensureVocabularyLoaded(get, set, caller, id);
+  void ensureSessionModels(session);
   usePromptConfigStore.getState().loadSessionConfig(
     (session as unknown as Record<string, unknown>).prompt_config as Record<string, number | boolean | string> | undefined
   );
