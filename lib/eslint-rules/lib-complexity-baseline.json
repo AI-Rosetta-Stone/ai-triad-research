@@ -182,7 +182,7 @@
   },
   "debate/debateEngine/phases/crossRespond.ts": {
     "max": 48,
-    "countOver": 3
+    "countOver": 2
   },
   "debate/debateEngine/phases/diversityInjection.ts": {
     "max": 38,
