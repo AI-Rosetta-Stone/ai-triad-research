@@ -7,6 +7,10 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 | File | Purpose |
 |------|---------|
 | `debateEngine.ts` | Core debate orchestration (turns, rounds, synthesis) |
+| `debateEngine/phases/crossRespond.ts` | The cross-respond phase: the fixed and adaptive loops, and one round |
+| `debateEngine/phases/crossRespondModerator.ts` | A round's moderator step: who answers whom, and whether to step in |
+| `debateEngine/phases/crossRespondInput.ts` | What a speaker is given for their turn |
+| `debateEngine/phases/crossRespondTurn.ts` | The turn itself, the source card offered with it, and over-generation |
 | `orchestration.ts` | Moderator selection, turn retry logic (shared by engine + renderer) |
 | `turnPipeline.ts` | Per-turn 4-stage pipeline (Brief → Plan → Draft → Cite) |
 | `argumentNetwork.ts` | Incremental argument graph extraction and mapping |
