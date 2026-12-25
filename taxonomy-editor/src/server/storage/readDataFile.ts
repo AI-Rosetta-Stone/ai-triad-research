@@ -2,7 +2,9 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import fs from 'fs/promises';
-import { resolveDataPath, STORAGE_MODE } from '../config.js';
+import path from 'path';
+import { getDataRoot, resolveDataPath, STORAGE_MODE } from '../config.js';
+import { packReadPath } from '../../../../lib/topic/packFiles.js';
 import { log } from '../logger.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
@@ -13,7 +15,10 @@ async function readLargeFile(relPath: string, absPath: string): Promise<Buffer> 
   try {
     // Raw fs bypasses the storage backend; 63 MB embeddings.json exceeds the
     // GitHub Contents API 1 MB limit so the backend cannot serve it directly.
-    return await fs.readFile(absPath);
+    // t/3188: the real path is checked too, so a link in a pack made elsewhere can't lead outside it or into .git.
+    const real = await packReadPath(getDataRoot(), path.relative(getDataRoot(), absPath).split(path.sep).join('/'));
+    if (real === null) throw Object.assign(new Error(`ENOENT: no such file, ${absPath}`), { code: 'ENOENT' });
+    return await fs.readFile(real);
   } catch (err: unknown) {
     const isEnoent = (err as NodeJS.ErrnoException).code === 'ENOENT';
     getGlobalRecorder()?.record({
@@ -23,6 +28,7 @@ async function readLargeFile(relPath: string, absPath: string): Promise<Buffer> 
       message: `readDataFile: ${isEnoent ? 'missing' : 'read error'}: ${relPath}`,
       data: { relPath, absPath, error: String(err) },
     });
+    if (err instanceof ActionableError) throw err; // a refused path keeps its own code and next steps
     throw new ActionableError({
       goal: `Read data file: ${relPath}`,
       problem: isEnoent
