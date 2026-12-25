@@ -1,6 +1,52 @@
 # Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.RegularExpressions;
+
+public sealed class TopicSecretMatch {
+    public readonly string Code;
+    public readonly int Line;
+    public readonly string Message;
+    public TopicSecretMatch(string code, int line, string message) { Code = code; Line = line; Message = message; }
+}
+
+public static class TopicSecretTextScanner {
+    private static readonly Regex PrivateKey = new Regex(@"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex Token = new Regex(@"(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:ant|proj)-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})", RegexOptions.Compiled);
+    private static readonly Regex Assignment = new Regex(@"[""']?(?:api[_-]?key|secret[_-]?(?:key|token)?|access[_-]?token|auth[_-]?token|password|passwd|pwd|client[_-]?secret)[""']?\s*(?:=|:)\s*(?:'([^']+)'|""([^""]+)""|([^\s#;,}]+))", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex SimplePlaceholder = new Regex(@"^(\.\.\.|\*+|x+)$", RegexOptions.Compiled);
+    private static readonly Regex EnvironmentPlaceholder = new Regex(@"^(<[^>]+>|\$\{[^}]+\}|\{\{[^}]+\}\}|\$env:[A-Z0-9_]+)$", RegexOptions.Compiled);
+    private static readonly Regex WordPlaceholder = new Regex(@"^(null|none|not[-_ ]?set|change[-_ ]?me|your[-_ ].*|example|sample|dummy|placeholder|test|fake|redacted|secret)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static bool IsPlaceholder(string value) {
+        var v = (value ?? "").Trim();
+        if (v.Length == 0) return true;
+        return SimplePlaceholder.IsMatch(v) || EnvironmentPlaceholder.IsMatch(v) || WordPlaceholder.IsMatch(v);
+    }
+
+    public static IEnumerable<TopicSecretMatch> Scan(string text) {
+        var reader = new StringReader(text ?? "");
+        var line = 0;
+        string lineText;
+        while ((lineText = reader.ReadLine()) != null) {
+            line++;
+            if (PrivateKey.IsMatch(lineText)) yield return new TopicSecretMatch("private_key", line, "Private key block found; remove it and rotate the key if it is real.");
+            if (Token.IsMatch(lineText)) yield return new TopicSecretMatch("secret_token", line, "Credential-shaped token found; remove it and rotate the credential if it is real.");
+            foreach (Match assignment in Assignment.Matches(lineText)) {
+                var candidate = assignment.Groups[1].Success ? assignment.Groups[1].Value : assignment.Groups[2].Success ? assignment.Groups[2].Value : assignment.Groups[3].Value;
+                if (candidate.Length >= 16 && !IsPlaceholder(candidate)) {
+                    yield return new TopicSecretMatch("secret_assignment", line, "Hard-coded credential assignment found; remove it and rotate the credential if it is real.");
+                }
+            }
+        }
+    }
+}
+'@
+
 function Test-TopicSecretPlaceholder {
     [CmdletBinding()]
     [OutputType([bool])]
@@ -41,20 +87,38 @@ function Test-TopicSecretText {
         [Parameter(Mandatory)][AllowEmptyString()][string]$Text
     )
     Set-StrictMode -Version Latest
+    foreach ($match in [TopicSecretTextScanner]::Scan($Text)) {
+        New-TopicSecretFinding -RelativePath $RelativePath -Line ($LineNumber + $match.Line - 1) -Code $match.Code -Message $match.Message
+    }
+}
 
-    if ($Text -match '(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----') {
-        New-TopicSecretFinding -RelativePath $RelativePath -Line $LineNumber -Code 'private_key' -Message 'Private key block found; remove it and rotate the key if it is real.'
-    }
-    if ($Text -match '(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:ant|proj)-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})') {
-        New-TopicSecretFinding -RelativePath $RelativePath -Line $LineNumber -Code 'secret_token' -Message 'Credential-shaped token found; remove it and rotate the credential if it is real.'
-    }
-    $assignmentPattern = '(?i)[\"'']?(?:api[_-]?key|secret[_-]?(?:key|token)?|access[_-]?token|auth[_-]?token|password|passwd|pwd|client[_-]?secret)[\"'']?\s*(?:=|:)\s*(?:''([^'']+)''|"([^"]+)"|([^\s#;,}]+))'
-    foreach ($assignment in [regex]::Matches($Text, $assignmentPattern)) {
-        $candidate = if ($assignment.Groups[1].Success) { $assignment.Groups[1].Value } elseif ($assignment.Groups[2].Success) { $assignment.Groups[2].Value } else { $assignment.Groups[3].Value }
-        if ($candidate.Length -ge 16 -and -not (Test-TopicSecretPlaceholder -Value $candidate)) {
-            New-TopicSecretFinding -RelativePath $RelativePath -Line $LineNumber -Code 'secret_assignment' -Message 'Hard-coded credential assignment found; remove it and rotate the credential if it is real.'
+function Invoke-TopicSecretRipgrep {
+    [CmdletBinding()]
+    [OutputType([pscustomobject[]])]
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$RgPath, [Parameter(Mandatory)][System.IO.FileInfo[]]$Files)
+    Set-StrictMode -Version Latest
+    $patterns = @(
+            @{ Code = 'private_key'; Pattern = '(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----'; Message = 'Private key block found; remove it and rotate the key if it is real.' },
+            @{ Code = 'secret_token'; Pattern = '(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:ant|proj)-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})'; Message = 'Credential-shaped token found; remove it and rotate the credential if it is real.' },
+            @{ Code = 'secret_assignment'; Pattern = '(?i)["'']?(?:api[_-]?key|secret[_-]?(?:key|token)?|access[_-]?token|auth[_-]?token|password|passwd|pwd|client[_-]?secret)["'']?\s*(?:=|:)\s*(?:''([^'']+)''|"([^"]+)"|([^\s#;,}]+))'; Message = 'Hard-coded credential assignment found; remove it and rotate the credential if it is real.' }
+        )
+        foreach ($pattern in $patterns) {
+            $lines = & $RgPath '--json' '--no-ignore' '--hidden' '--max-filesize' '10M' '-g' '!**/.git/**' '-g' '!**/.worktrees/**' '-g' '!**/node_modules/**' '-e' $pattern.Pattern $Root 2>$null
+            if ($LASTEXITCODE -gt 1) { throw 'ripgrep failed to complete the secret scan' }
+            foreach ($line in @($lines)) {
+                if (-not $line) { continue }
+                $match = $line | ConvertFrom-Json
+                if ($match.type -ne 'match') { continue }
+                $fullPath = [string]$match.data.path.text
+                $relative = $fullPath.Substring($Root.Length).TrimStart([char]92, [char]47) -replace '[\\]', '/'
+                if ($pattern.Code -eq 'secret_assignment') {
+                    $assignment = [regex]::Match([string]$match.data.submatches[0].match.text, $pattern.Pattern)
+                    $candidate = if ($assignment.Groups[1].Success) { $assignment.Groups[1].Value } elseif ($assignment.Groups[2].Success) { $assignment.Groups[2].Value } else { $assignment.Groups[3].Value }
+                    if ($candidate.Length -lt 16 -or (Test-TopicSecretPlaceholder -Value $candidate)) { continue }
+                }
+                New-TopicSecretFinding -RelativePath $relative -Line ([int]$match.data.line_number) -Code $pattern.Code -Message $pattern.Message
+            }
         }
-    }
 }
 
 function Find-TopicSecret {
@@ -65,10 +129,39 @@ function Find-TopicSecret {
     $wanted = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($name in @($RelativePath)) { if ($name) { [void]$wanted.Add(($name -replace '[\\]', '/').TrimStart('/')) } }
     $extensions = @('.json', '.md', '.txt', '.yml', '.yaml', '.ps1', '.psm1', '.psd1', '.js', '.jsx', '.ts', '.tsx', '.cs', '.py', '.xml', '.config', '.env', '.sh', '.toml', '.ini', '.csv', '.html', '.htm', '.properties', '.pem', '.key', '.ppk', '.asc', '.local')
-    $files = @(Get-ChildItem -LiteralPath $Root -Recurse -File -Force | Where-Object {
-            $_.FullName -notmatch '[\\/]\.git([\\/]|$)' -and
-            ($extensions -contains $_.Extension.ToLowerInvariant() -or -not $_.Extension)
-        } | Sort-Object FullName)
+    $files = [System.Collections.Generic.List[System.IO.FileInfo]]::new()
+    $pending = [System.Collections.Generic.Stack[string]]::new()
+    $pending.Push($Root)
+    while ($pending.Count -gt 0) {
+        $folder = $pending.Pop()
+        foreach ($name in [System.IO.Directory]::EnumerateFiles($folder)) {
+            $extension = [System.IO.Path]::GetExtension($name).ToLowerInvariant()
+            if ($extensions -contains $extension -or -not $extension) { $files.Add([System.IO.FileInfo]::new($name)) }
+        }
+        foreach ($directory in [System.IO.Directory]::EnumerateDirectories($folder)) {
+            $name = [System.IO.Path]::GetFileName($directory)
+            if ($name -in @('.git', '.worktrees', 'node_modules')) { continue }
+            # Never follow a pack link outside the tree being scanned.
+            if (([System.IO.File]::GetAttributes($directory) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            $pending.Push($directory)
+        }
+    }
+    $files = @($files | Sort-Object FullName)
+    $rg = @(Get-Command rg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($wanted.Count -eq 0 -and $rg.Count -gt 0) {
+        try {
+            $smallFiles = @($files | Where-Object { $_.Length -le 10MB })
+            if ($smallFiles.Count -gt 0) { Invoke-TopicSecretRipgrep -Root $Root -RgPath $rg[0].Source -Files $smallFiles }
+            $largeFiles = @($files | Where-Object { $_.Length -gt 10MB })
+            foreach ($file in $largeFiles) {
+                $relative = $file.FullName.Substring($Root.Length).TrimStart([char]92, [char]47) -replace '[\\]', '/'
+                New-TopicSecretFinding -RelativePath $relative -Line 0 -Code 'secret_scan_file_too_large' -Message 'Text file exceeds the 10 MB secret-scan limit; split it or scan it explicitly before pushing.'
+            }
+            return
+        }
+        catch { Write-Warning "Topic secret scan: ripgrep failed ($($_.Exception.Message)); using the built-in scanner." }
+    }
+    elseif ($wanted.Count -eq 0) { Write-Warning 'Topic secret scan: rg was not found; using the built-in scanner.' }
     foreach ($file in $files) {
         $relative = $file.FullName.Substring($Root.Length).TrimStart([char]92, [char]47) -replace '[\\]', '/'
         if ($wanted.Count -gt 0 -and -not $wanted.Contains($relative)) { continue }
@@ -77,10 +170,8 @@ function Find-TopicSecret {
             continue
         }
         try {
-            $lines = [System.IO.File]::ReadAllLines($file.FullName)
-            for ($i = 0; $i -lt $lines.Count; $i++) {
-                Test-TopicSecretText -RelativePath $relative -LineNumber ($i + 1) -Text $lines[$i]
-            }
+            $text = [System.IO.File]::ReadAllText($file.FullName)
+            Test-TopicSecretText -RelativePath $relative -LineNumber 1 -Text $text
         }
         catch {
             New-TopicSecretFinding -RelativePath $relative -Line 0 -Code 'secret_read_failed' -Message 'File could not be read for the secret scan; make it readable and run the check again.'
