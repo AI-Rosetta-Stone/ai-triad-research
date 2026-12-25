@@ -8,6 +8,7 @@ import { CollapsibleSection } from './helpers';
 import { VerdictChip } from '../window/shared/VerdictChip';
 import type { Verdict } from '../window/shared/VerdictChip';
 import { storedCheckOf } from '../../debate-workspace/factCheckView';
+import { UNSEARCHED_AUTO_TEXT, NO_RECORDED_SOURCES_TEXT } from '../../debate-workspace/GroundingNotice';
 
 export interface VerificationSectionProps {
   transcript: Array<{ type: string; content: string; metadata?: Record<string, unknown> }>;
@@ -60,11 +61,6 @@ function parseDiscrepancy(raw: unknown): FactDiscrepancy | undefined {
   };
 }
 
-// Same sentence as debate-workspace's GroundingNotice (t/3411).
-export const UNSEARCHED_AUTO_TEXT = "No web search was recorded for this automatic check. The result is the model's own answer.";
-
-export const NO_RECORDED_SOURCES_TEXT = 'No web sources were recorded for this check.';
-
 interface ParsedFactCheck {
   verdict: string;
   explanation: string;
@@ -111,7 +107,7 @@ function parseFactCheckMeta(meta: Record<string, unknown>): ParsedFactCheck {
     verdict: (fc.verdict as string) ?? 'unknown',
     explanation: (fc.explanation as string) ?? '',
     checkedText: (fc.checked_text as string) ?? '',
-    isAuto: fc.source === 'auto' || !!(fc.target_an_id),
+    isAuto: fc.source === 'auto' || fc.source === 'evidence_qbaf' || !!(fc.target_an_id),
     webSearchUsed: !!(fc.web_search_used),
     webSearchQueries: listOf<string>(fc.web_search_queries),
     webSearchCitations: citations,
