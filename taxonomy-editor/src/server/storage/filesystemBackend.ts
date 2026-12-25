@@ -9,6 +9,7 @@ import type { StorageBackend, WriteIfAbsentResult } from './storageBackend.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { gitBlobSha } from './gitBlobSha.js';
+import { isGitSegment } from '../../../../lib/topic/packFiles.js';
 import { log } from '../logger.js';
 
 /** t/117: tail of the in-flight conditional-write chain per absolute path. Module-level so
@@ -38,7 +39,8 @@ async function serializeConditionalWrite<T>(filePath: string, fn: () => Promise<
  * gracefully (no throws for ENOENT).
  *
  * t/223: Constructor requires root; all file operations are confined
- * to it. A path that resolves outside root (incl. via symlink) throws PATH_OUTSIDE_ROOT.
+ * to it. A path that resolves outside root (incl. via symlink), or into `.git` (t/3188), throws
+ * PATH_OUTSIDE_ROOT.
  */
 export class FilesystemBackend implements StorageBackend {
   readonly backendName = 'filesystem';
@@ -79,12 +81,18 @@ export class FilesystemBackend implements StorageBackend {
     return a === r || a.startsWith(r.endsWith(path.sep) ? r : r + path.sep);
   }
 
+  /** t/3188: a path under `root` that goes through `.git` (the repository's control files: config there can run programs). */
+  private static isGitPath(root: string, target: string): boolean {
+    return path.relative(root, target).split(path.sep).some(isGitSegment);
+  }
+
   private async realContained(abs: string, realRoot: string, filePath: string): Promise<boolean> {
     // Realpath the deepest existing ancestor so a symlink inside the root can't lead out.
     let probe = abs;
     for (;;) {
       try {
-        return FilesystemBackend.isWithin(await fs.realpath(probe), realRoot);
+        const real = await fs.realpath(probe);
+        return FilesystemBackend.isWithin(real, realRoot) && !FilesystemBackend.isGitPath(realRoot, real);
       } catch (err) {
         const parent = path.dirname(probe);
         if ((err as NodeJS.ErrnoException).code !== 'ENOENT' || parent === probe) {
@@ -128,13 +136,14 @@ export class FilesystemBackend implements StorageBackend {
     const abs = path.resolve(roots[0], filePath);
     // Judged against the first root that lexically contains the path; a symlink that escapes it fails closed.
     const root = roots.find((r) => FilesystemBackend.isWithin(abs, r));
-    const ok = root !== undefined && await this.containedIn(abs, root, filePath);
+    // t/3188: refused as written too, so a `.git` that does not exist yet can't be created.
+    const ok = root !== undefined && !FilesystemBackend.isGitPath(root, abs) && await this.containedIn(abs, root, filePath);
     if (!ok) {
       throw new ActionableError({
         goal: 'Confine file access to backend root',
-        problem: `Path escapes root: ${filePath}`,
+        problem: `Path escapes root or enters .git: ${filePath}`,
         location: 'FilesystemBackend.confine',
-        nextSteps: ['Use only paths within the backend root'],
+        nextSteps: ['Use only paths within the backend root, outside its .git folder'],
         code: 'PATH_OUTSIDE_ROOT',
         httpStatus: 400,
       });

@@ -37,7 +37,7 @@ function refuse(code: string, packPath: string, problem: string): never {
 }
 
 /** A segment that is, or on Windows can reach, the repository's control files: `.git`, or its 8.3 short name. */
-const isGitSegment = (segment: string): boolean => /^(\.git|git~\d+)$/i.test(segment);
+export const isGitSegment = (segment: string): boolean => /^(\.git|git~\d+)$/i.test(segment);
 /** Control characters, and what Windows reads as a separator, a drive, a stream or a wildcard. */
 const BAD_CHARACTERS = /[\u0000-\u001f\\:*?"<>|]/;
 

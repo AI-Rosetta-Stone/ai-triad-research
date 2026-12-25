@@ -21,7 +21,13 @@ vi.mock('../storage/fileIO.js', () => ({
 
 vi.mock('fs/promises', () => ({ default: { readFile: mockFsReadFile, realpath: vi.fn(async (p: string) => p) } })); // t/432
 
+// t/3188: the link check is exercised on a real disk in packLinks.test.ts.
+vi.mock('../../../../lib/topic/packFiles.js', () => ({
+  packReadPath: vi.fn(async (root: string, rel: string) => `${root}/${rel}`),
+}));
+
 vi.mock('../config.js', () => ({
+  getDataRoot: () => '/data/root',
   resolveDataPath: (rel: string) => `/data/root/${rel}`,
 }));
 
