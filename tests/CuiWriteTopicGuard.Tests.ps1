@@ -31,14 +31,24 @@ BeforeAll {
         $asked = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$SkipReason' -and $n.Right.Extent.Text -match '^Get-CuiAITopicSkipReason\b' }, $true) | Select-Object -First 1
         $safeFrom = if ($guard -and $asked -and $asked.Extent.EndOffset -lt $guard.Extent.StartOffset) { $guard.Extent.EndOffset } else { [int]::MaxValue }
         foreach ($c in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
-            if ($c.GetCommandName() -notin 'Invoke-WebRequest', 'Invoke-RestMethod', 'iwr', 'irm') { continue }
+            if ($c.GetCommandName() -notin 'Invoke-WebRequest', 'Invoke-RestMethod', 'Invoke-RemoteCheck', 'iwr', 'irm') { continue }
+            # A splatted variable may carry the method: it is fine only when the script fills it and never mentions a method there.
+            $hidden = foreach ($s in $c.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.VariableExpressionAst] -and $_.Splatted }) {
+                $name = [regex]::Escape($s.VariablePath.UserPath)
+                $fills = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -match "^\`$$name\b" }, $true).Extent.Text)
+                if (-not $fills -or $fills -match 'Method') { $s.Extent.Text }
+            }
+            if ($hidden) { "a method that may be in $($hidden -join ', ')"; continue }
             $named = @{}
-            for ($i = 1; $i -lt $c.CommandElements.Count - 1; $i++) {
-                if ($c.CommandElements[$i] -is [System.Management.Automation.Language.CommandParameterAst]) { $named[$c.CommandElements[$i].ParameterName] = $c.CommandElements[$i + 1].Extent.Text.Trim('"', "'") }
+            for ($i = 1; $i -lt $c.CommandElements.Count; $i++) {
+                $p = $c.CommandElements[$i]
+                if ($p -isnot [System.Management.Automation.Language.CommandParameterAst]) { continue }
+                $value = if ($p.Argument) { $p.Argument } elseif ($i + 1 -lt $c.CommandElements.Count) { $c.CommandElements[$i + 1] } else { continue }   # -Method:PUT or -Method PUT
+                $named[$p.ParameterName] = $value.Extent.Text.Trim('"', "'")
             }
             $method = if ($named['Method']) { $named['Method'] } else { 'GET' }
             if ($method -in 'GET', 'HEAD', 'OPTIONS') { continue }
-            $target = "$($named['Uri'])" -replace '^.*?(?=/api/)', ''
+            $target = "$($named['Uri'])$($named['Path'])" -replace '^.*?(?=/api/)', ''
             if ($script:NotTopicData.ContainsKey($target)) { continue }
             if ($c.Extent.StartOffset -lt $safeFrom) { "$method $target" }
         }
@@ -64,6 +74,11 @@ Describe 'Site checks that write ask for the topic first (t/3391)' -Tag 'unit' {
         @{ Case = 'a write before the question'; Text = 'Invoke-WebRequest -Uri "$BaseUrl/api/debates/$Id" -Method DELETE; $SkipReason = Get-CuiAITopicSkipReason; if ($SkipReason) { return 1 }'; Want = 'DELETE /api/debates/$Id' }
         @{ Case = 'a question whose answer is not used'; Text = '$SkipReason = Get-CuiAITopicSkipReason; Invoke-RestMethod -Uri "$BaseUrl/api/sync/commit" -Method POST'; Want = 'POST /api/sync/commit' }
         @{ Case = 'a method that is only known when it runs'; Text = 'Invoke-WebRequest -Uri "$BaseUrl/api/debates" -Method $How'; Want = '$How /api/debates' }
+        @{ Case = 'a write sent through Invoke-RemoteCheck'; Text = 'Invoke-RemoteCheck -BaseUrl $BaseUrl -Path "/api/debates" -Method PUT'; Want = 'PUT /api/debates' }
+        @{ Case = 'a method joined with a colon'; Text = 'Invoke-WebRequest -Uri "$BaseUrl/api/debates" -Method:PUT'; Want = 'PUT /api/debates' }
+        @{ Case = 'a splatted method'; Text = '$Request = @{ Uri = "$BaseUrl/api/debates" }; $Request["Method"] = "PUT"; Invoke-WebRequest @Request'; Want = 'a method that may be in @Request' }
+        @{ Case = 'a splatted variable the script never fills'; Text = 'Invoke-WebRequest @Request'; Want = 'a method that may be in @Request' }
+        @{ Case = 'nothing for a read with splatted headers'; Text = '$Auth = @{}; $Auth["ExtraHeaders"] = $H; Invoke-RemoteCheck -Path "/api/debates" @Auth'; Want = $null }
         @{ Case = 'nothing for a write after the question'; Text = '$SkipReason = Get-CuiAITopicSkipReason; if ($SkipReason) { return 1 }; Invoke-WebRequest -Uri "$BaseUrl/api/debates" -Method PUT'; Want = $null }
         @{ Case = 'nothing for a read, or for a write to no topic'; Text = 'Invoke-WebRequest -Uri "$BaseUrl/api/debates"; Invoke-WebRequest -Uri "$BaseUrl/api/debates" -Method GET; Invoke-WebRequest -Uri "$BaseUrl/api/keys" -Method POST'; Want = $null }
     ) {

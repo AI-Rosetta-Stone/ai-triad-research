@@ -28,13 +28,17 @@ function Test-CuiDeb002 {
     # Check 2: Load a specific debate: one made here, so nobody's debate is saved over (t/3391)
     $NewId = "cui-turn-test-$(Get-Date -Format 'yyyyMMddHHmmss')"
     $DebateId = $null
+    $MayExist = $false   # the create timed out, so the site may still have saved it
     try {
         $NewBody = @{ id = $NewId; topic = 'CUI multi-turn test — should be removed'; transcript = @() } | ConvertTo-Json -Compress
         $NewResp = Invoke-WebRequest -Uri "$BaseUrl/api/debates" -Method PUT `
             -Body $NewBody -ContentType 'application/json' -TimeoutSec $TimeoutSec `
             -UseBasicParsing -ErrorAction Stop -Headers $AuthHeaders
         if ($NewResp.StatusCode -eq 200) { $DebateId = $NewId }
-    } catch { Write-Verbose "CUI-DEB-002: the test debate was not created: $($_.Exception.Message)" }
+    } catch {
+        $MayExist = $_.Exception -is [System.OperationCanceledException]
+        Write-Verbose "CUI-DEB-002: the test debate was not created: $($_.Exception.Message)"
+    }
 
     $LoadOk = $false
     if ($DebateId) {
@@ -83,11 +87,11 @@ function Test-CuiDeb002 {
             -Detail 'Skipped — no debate loaded'))
     }
 
-    if ($DebateId) {
+    if ($DebateId -or $MayExist) {
         try {
-            $null = Invoke-WebRequest -Uri "$BaseUrl/api/debates/$DebateId" -Method DELETE `
+            $null = Invoke-WebRequest -Uri "$BaseUrl/api/debates/$NewId" -Method DELETE `
                 -TimeoutSec $TimeoutSec -UseBasicParsing -ErrorAction Stop -Headers $AuthHeaders
-        } catch { Write-Warning "CUI-DEB-002: the test debate $DebateId could not be deleted ($($_.Exception.Message)). Delete it by hand." }
+        } catch { Write-Warning "CUI-DEB-002: the test debate $NewId could not be deleted ($($_.Exception.Message)). Delete it by hand." }
     }
 
     $Sw.Stop()

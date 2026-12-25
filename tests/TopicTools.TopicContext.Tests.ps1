@@ -858,6 +858,15 @@ Describe 'Commands that know a camp by its id prefix, and commands for the AI to
         $r.Pass, $r.Passed, $r.Checks | Should -Be @($false, 1, 4)
         $r.Details[1].Detail | Should -BeExactly 'Create failed (may need auth), so there is no debate to load'
         $script:Sent | Should -Be @('PUT', 'POST')
+        $script:Sent.Clear()   # a create that times out may still have been saved
+        Mock Invoke-WebRequest -ModuleName AITriad {
+            $script:Sent.Add("$Method $(if ($Method -eq 'PUT') { ($Body | ConvertFrom-Json).id } else { ($Uri.AbsolutePath -split '/')[-1] })")
+            if ($Method -eq 'PUT') { throw [System.Threading.Tasks.TaskCanceledException]::new('The request was canceled') }; [pscustomobject]@{ StatusCode = 200; Content = '{"text":"words"}' }
+        }
+        $r = InModuleScope AITriad { Test-CuiDeb002 -BaseUrl 'http://site' }
+        $made = ($script:Sent[0] -split ' ')[1]
+        $r.Pass | Should -BeFalse
+        $script:Sent | Should -Be @("PUT $made", 'POST generate', "DELETE $made")
     }
 
     It '<Name> runs on the AI topic only' -ForEach @(
