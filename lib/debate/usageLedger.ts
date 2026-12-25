@@ -16,8 +16,10 @@ export interface ModelUsage {
   /** Requests whose usage is unknown (the failed ones among them): a caller charges its estimate for each. */
   callsWithoutUsage: number;
   failedCalls: number;
+  /** All input, cached reads included. */
   inputTokens: number;
   outputTokens: number;
+  /** The part of `inputTokens` read from the provider's cache. */
   cachedTokens: number;
 }
 
@@ -57,7 +59,8 @@ export function createUsageLedger(): UsageLedger {
       const usage = (result as Used).usage;
       if (requests > 0 && (usage?.promptTokens !== undefined || usage?.completionTokens !== undefined)) {
         row.callsWithoutUsage--;
-        row.inputTokens += usage.promptTokens ?? 0;
+        // Anthropic's input count leaves cached reads out; every other provider includes them.
+        row.inputTokens += (usage.promptTokens ?? 0) + (target.backend === 'claude' ? usage.cachedTokens ?? 0 : 0);
         row.outputTokens += usage.completionTokens ?? 0;
         row.cachedTokens += usage.cachedTokens ?? 0;
       }
