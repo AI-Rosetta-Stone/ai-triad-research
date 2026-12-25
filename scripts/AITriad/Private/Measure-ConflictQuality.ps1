@@ -15,6 +15,7 @@ function Measure-ConflictQuality {
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
     param(
         [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
         [object[]]$Conflicts
     )
 

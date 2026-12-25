@@ -67,15 +67,21 @@ function Test-EdgeDirection {
         return
     }
 
+    # The topic's camps and files, read strictly because edges.json is written: an invalid topic.json refuses (t/3357).
+    $PovFileMap = Get-TopicPovFileMap
+
     # ── Load data ──
     $EdgesData = Read-EdgesFile -Path $EdgesPath   # t/2974: coercion-free read (preserve discovered_at strings)
     $AllEdges  = $EdgesData.edges
 
     # ── Build label lookup ──
     $Labels = @{}
-    foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic', 'situations')) {
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
-        if (-not (Test-Path $FilePath)) { continue }
+    foreach ($PovKey in $PovFileMap.Keys) {
+        $FilePath = Join-Path $TaxDir $PovFileMap[$PovKey]
+        if (-not (Test-Path $FilePath)) {
+            Write-MissingTopicFileWarning -Command 'Test-EdgeDirection' -Path $FilePath -Effect 'edges to its nodes are checked without their labels'
+            continue
+        }
         $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
         foreach ($Node in $FileData.nodes) {
             $Labels[$Node.id] = $Node.label

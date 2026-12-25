@@ -163,11 +163,14 @@ function Show-FallacyInfo {
 
         $TaxDir  = Get-TaxonomyDir
         $Found   = 0
-        $PovKeys = @('accelerationist', 'safetyist', 'skeptic', 'situations')
+        $PovFileMap = Get-TopicPovFileMapForRead   # the active topic's buckets and files (t/3357)
 
-        foreach ($PovKey in $PovKeys) {
-            $FilePath = Join-Path $TaxDir "$PovKey.json"
-            if (-not (Test-Path $FilePath)) { continue }
+        foreach ($PovKey in $PovFileMap.Keys) {
+            $FilePath = Join-Path $TaxDir $PovFileMap[$PovKey]
+            if (-not (Test-Path $FilePath)) {
+                Write-MissingTopicFileWarning -Command 'Show-FallacyInfo' -Path $FilePath -Effect 'its flagged nodes are not listed'
+                continue
+            }
 
             $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
             foreach ($Node in $FileData.nodes) {

@@ -46,6 +46,7 @@ function Compare-DebateRuns {
     )
 
     Set-StrictMode -Version Latest
+    $TopicCamps = @((Get-TopicPovFileMapForRead -CampsOnly).Keys)   # the active topic's camps (t/3357)
 
     function Get-DebateMetrics([string]$Path) {
         $S = Get-Content $Path -Raw | ConvertFrom-Json
@@ -87,7 +88,7 @@ function Compare-DebateRuns {
         if ($S.PSObject.Properties['taxonomy_gap_analysis'] -and $S.taxonomy_gap_analysis -and
             $S.taxonomy_gap_analysis.PSObject.Properties['pov_coverage'] -and $S.taxonomy_gap_analysis.pov_coverage) {
             $Rates = @()
-            foreach ($Pov in @('accelerationist','safetyist','skeptic')) {
+            foreach ($Pov in $TopicCamps) {
                 $PovData = $S.taxonomy_gap_analysis.pov_coverage.$Pov
                 if ($PovData -and $PovData.PSObject.Properties['utilization_rate']) {
                     $Rates += $PovData.utilization_rate

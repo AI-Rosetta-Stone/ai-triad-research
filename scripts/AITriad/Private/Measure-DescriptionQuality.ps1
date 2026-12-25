@@ -9,6 +9,8 @@ function Measure-DescriptionQuality {
         genus-differentia pattern match rate.
     .PARAMETER AllNodes
         Node id -> node lookup.
+    .PARAMETER Camps
+        The active topic's camp keys, which a description's opening names (t/3357).
     .OUTPUTS
         [ordered hashtable] the descriptions report section.
     #>
@@ -16,7 +18,10 @@ function Measure-DescriptionQuality {
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
     param(
         [Parameter(Mandatory)]
-        [hashtable]$AllNodes
+        [hashtable]$AllNodes,
+
+        [Parameter(Mandatory)]
+        [string[]]$Camps
     )
 
     Set-StrictMode -Version Latest
@@ -25,6 +30,7 @@ function Measure-DescriptionQuality {
     $GenusPattern = 0
     $ShortDescs = 0
     $StubDescs = 0
+    $CampPattern = @($Camps | ForEach-Object { [regex]::Escape($_) }) -join '|'
 
     foreach ($Node in $AllNodes.Values) {
         $Desc = if ($Node.PSObject.Properties['description']) { $Node.description } else { '' }
@@ -32,7 +38,7 @@ function Measure-DescriptionQuality {
         $DescLengths += $Desc.Length
         if ($Desc.Length -lt 50) { $ShortDescs++ }
         if ($Desc -eq $Node.label) { $StubDescs++ }
-        if ($Desc -match '^An?\s+(Belief|Desire|Intention)\s+within\s+(accelerationist|safetyist|skeptic)\s+discourse\s+that\s+' -or
+        if ($Desc -match "^An?\s+(Belief|Desire|Intention)\s+within\s+($CampPattern)\s+discourse\s+that\s+" -or
             $Desc -match '^A\s+cross-cutting\s+concept\s+that\s+') {
             $GenusPattern++
         }

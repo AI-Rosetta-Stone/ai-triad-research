@@ -145,11 +145,11 @@ function Invoke-ConceptProposalRun {
     $clusters = @($pool | Select-Object -Skip $Skip -First $First)
     if ($clusters.Count -eq 0) { & $fail 'Select clusters' "-Skip $Skip -First $First selects no cluster of $(@($cl.clusters).Count)." @('Lower -Skip') }
 
-    # taxonomy nodes: id -> { label; description } from the POV files and situations.json
+    # taxonomy nodes: id -> { label; description } from the topic's camp files and its situations file
     $tax = Get-TaxonomyDir
     $nodeInfo = @{}
-    foreach ($fn in 'accelerationist', 'safetyist', 'skeptic', 'situations') {
-        $p = Join-Path $tax "$fn.json"
+    foreach ($fn in (Get-TopicPovFileMapForRead).Values) {   # the active topic's files (t/3357)
+        $p = Join-Path $tax $fn
         if (-not (Test-Path -LiteralPath $p)) { Write-Warning "Invoke-ConceptProposalRun: $p not found; its nodes cannot be named to the model."; continue }
         foreach ($n in @(([System.IO.File]::ReadAllText($p) | ConvertFrom-Json).nodes)) {
             if ($n.PSObject.Properties['id']) { $nodeInfo[[string]$n.id] = [pscustomobject]@{ Label = [string]$(if ($n.PSObject.Properties['label']) { $n.label } else { '' }); Description = [string]$(if ($n.PSObject.Properties['description']) { $n.description } else { '' }) } }

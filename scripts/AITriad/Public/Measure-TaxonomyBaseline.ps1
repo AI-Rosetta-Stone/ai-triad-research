@@ -54,7 +54,7 @@ function Measure-TaxonomyBaseline {
     $TaxDir       = Get-TaxonomyDir
     $ConflictsDir = Get-ConflictsDir
     $DebatesDir   = Get-DebatesDir
-    $Camps        = @('accelerationist', 'safetyist', 'skeptic')
+    $Camps        = @((Get-TopicPovFileMapForRead -CampsOnly).Keys)   # the active topic's camps (t/3357)
 
     Write-Host "`n=== Taxonomy Baseline Measurement ===" -ForegroundColor Cyan
     Write-Host "  Timestamp: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" -ForegroundColor Gray
@@ -65,10 +65,10 @@ function Measure-TaxonomyBaseline {
     $Summaries = Get-TaxonomyBaselineSummaries -SummariesDir $SummariesDir -SampleDocIds $SampleDocIds
     Write-Host "  Summaries: $($Summaries.Count)" -ForegroundColor Gray
 
-    $Edges = Get-TaxonomyBaselineEdges -TaxDir $TaxDir
+    $Edges = @(Get-TaxonomyBaselineEdges -TaxDir $TaxDir)   # @(): a new topic has none yet (t/3357)
     Write-Host "  Edges: $($Edges.Count)" -ForegroundColor Gray
 
-    $Conflicts = Get-TaxonomyBaselineConflicts -ConflictsDir $ConflictsDir
+    $Conflicts = @(Get-TaxonomyBaselineConflicts -ConflictsDir $ConflictsDir)
     Write-Host "  Conflicts: $($Conflicts.Count)" -ForegroundColor Gray
 
     Write-Host "`n  Analyzing node mapping quality..." -ForegroundColor Yellow
@@ -87,7 +87,7 @@ function Measure-TaxonomyBaseline {
     $FallacyMetrics = Measure-FallacyFlagging -AllNodes $AllNodes
 
     Write-Host "  Analyzing description quality..." -ForegroundColor Yellow
-    $DescriptionMetrics = Measure-DescriptionQuality -AllNodes $AllNodes
+    $DescriptionMetrics = Measure-DescriptionQuality -AllNodes $AllNodes -Camps $Camps
 
     Write-Host "  Analyzing unmapped concepts..." -ForegroundColor Yellow
     $UnmappedMetrics = Measure-UnmappedConcepts -Summaries $Summaries

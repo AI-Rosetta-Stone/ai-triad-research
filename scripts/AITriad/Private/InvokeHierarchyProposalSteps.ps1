@@ -88,9 +88,10 @@ function Import-HierarchyApprovedEdgeList {
 }
 
 function Get-HierarchyBucketList {
-    param([hashtable]$AllTaxData, [string]$POV, [string]$Category)
+    # -PovKeys: the topic's buckets, in the order to process them (t/3357).
+    param([hashtable]$AllTaxData, [string[]]$PovKeys, [string]$POV, [string]$Category)
     $Buckets = [System.Collections.Generic.List[PSObject]]::new()
-    if ($POV) { $PovList = @($POV) } else { $PovList = @('accelerationist', 'safetyist', 'skeptic', 'situations') }
+    if ($POV) { $PovList = @($POV) } else { $PovList = $PovKeys }
     foreach ($PovKey in $PovList) {
         if (-not $AllTaxData.ContainsKey($PovKey)) { continue }
         $Nodes = @($AllTaxData[$PovKey].nodes)

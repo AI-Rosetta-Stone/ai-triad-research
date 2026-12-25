@@ -81,6 +81,20 @@ BeforeAll {
         $orgs = foreach ($a in $Alignments) { $n++; [ordered]@{ id = "org-00$n"; name = "Org $n"; short_name = "O$n"; type = 'academic'; pov_alignment = $a } }
         script:Write-FixtureJson (Join-Path $script:Tax 'organizations.json') ([ordered]@{ org_count = $n; organizations = @($orgs) })
     }
+    # One summary: each camp has one key point that names its node and links one entity.
+    function script:Write-Summary {
+        $povs = [ordered]@{}
+        for ($i = 0; $i -lt 3; $i++) { $povs[$script:K[$i]] = [ordered]@{ key_points = @([ordered]@{ stance = 'aligned'; category = 'Beliefs'; taxonomy_node_id = $script:N[$i]; point = "p$i"; entity_refs = @([ordered]@{ ref = "ent-$i"; surface = "s$i"; method = 'exact' }) }) } }
+        script:Write-FixtureJson (Join-Path $script:Root 'summaries' 'doc-1.json') ([ordered]@{ doc_id = 'doc-1'; generated_at = '2026-01-01'; ai_model = 'm'; pov_summaries = $povs; factual_claims = @(); unmapped_concepts = @() })
+    }
+    # One edge from the second camp to the third, and a model that gives this answer. $script:Asked = the prompts it got.
+    function script:Use-EdgeModel([string]$Answer) {
+        script:Write-FixtureJson (Join-Path $script:Tax 'edges.json') ([ordered]@{ _schema_version = '1.0.0'; last_modified = '2026-01-01'; edges = @([ordered]@{ source = $script:N[1]; target = $script:N[2]; type = 'SUPPORTS'; status = 'approved'; bidirectional = $false; rationale = 'r' }) })
+        $script:Asked = [System.Collections.Generic.List[string]]::new()
+        $script:Answer = $Answer
+        Mock Get-AIModelKeyStatus -ModuleName AITriad { [pscustomobject]@{ HasKey = $true; Backend = 'b'; EnvHint = 'e' } }
+        Mock Invoke-AIApi -ModuleName AITriad { $script:Asked.Add($Prompt); [pscustomobject]@{ Text = $script:Answer } }
+    }
     # File name -> text, for "nothing was written" checks.
     function script:Get-TaxText { $h = @{}; Get-ChildItem -LiteralPath $script:Tax -File | ForEach-Object { $h[$_.Name] = [System.IO.File]::ReadAllText($_.FullName) }; $h }
 }
@@ -200,6 +214,101 @@ Describe 'Topic tools use the active topic''s camps: <World>' -Tag 'unit' -ForEa
             $ids = InModuleScope AITriad -Parameters @{ Tax = $script:Tax } { param($Tax) $ix = @{}; Add-TaxonomyLabelMatch -Index $ix -TaxDir $Tax; @($ix.Values | ForEach-Object { $_.Id }) }
             @($ids | Sort-Object) | Should -Be @(@($script:N) + 'sit-001' | Sort-Object)
         }
+        It 'Show-FallacyInfo -Summary lists a flagged node of the second camp' {
+            script:Enter-World -World $World -Edit { param($n) $n.graph_attributes.possible_fallacies = @([ordered]@{ fallacy = 'straw_man'; confidence = 'likely'; explanation = 'because' }) }
+            $said = @(Show-FallacyInfo -Name 'straw_man' -Summary -NoBrowser 6>&1 | ForEach-Object { "$_" }) -join ''
+            $said | Should -Match ([regex]::Escape("$($script:N[1]) [likely] Label $($script:N[1])"))
+            $said | Should -Match '1 node\(s\) flagged'
+        }
+        It 'Test-ExtractionQuality counts the key points of every camp against the gold file' {
+            script:Enter-World -World $World
+            script:Write-Summary
+            $gold = Join-Path $script:Root 'gold'
+            script:Write-FixtureJson (Join-Path $gold 'doc-1.gold.json') ([ordered]@{ expected_key_points = @($script:N | ForEach-Object { [ordered]@{ taxonomy_node_id = $_ } }); expected_factual_claims = @(); expected_unmapped_concepts = @() })
+            $r = @(Test-ExtractionQuality -DocId 'doc-1' -GoldDir $gold -PassThru 6>$null)
+            $r[0].KPRecall | Should -Be 100
+            $r[0].KPPrecision | Should -Be 100
+        }
+        It 'Test-ExtractionQuality -EntityLinkAudit finds the entity links in the key points of every camp' {
+            script:Enter-World -World $World
+            script:Write-Summary
+            Mock Invoke-AIApi -ModuleName AITriad { [pscustomobject]@{ Text = '{"verdict":"genuine"}' } }
+            Test-ExtractionQuality -EntityLinkAudit -Model 'm' 6>$null 3>$null
+            $row = Get-Content -LiteralPath (Join-Path $script:Root 'calibration' 'core' 'extraction-metrics.jsonl') | ConvertFrom-Json
+            $row.refs_found | Should -Be 3
+            $row.n_genuine | Should -Be 3
+        }
+        It 'Compare-DebateRuns averages the taxonomy use of every camp' {
+            script:Enter-World -World $World
+            $cov = [ordered]@{}
+            for ($i = 0; $i -lt 3; $i++) { $cov[$script:K[$i]] = [ordered]@{ utilization_rate = @(0.1, 0.2, 0.6)[$i] } }
+            $file = Join-Path $script:Root 'debate.json'
+            script:Write-FixtureJson $file ([ordered]@{ transcript = @(); taxonomy_gap_analysis = [ordered]@{ pov_coverage = $cov } })
+            (Compare-DebateRuns -SessionA $file -SessionB $file -PassThru).metrics.tax_utilization.a | Should -Be 30
+        }
+        It 'Measure-TaxonomyBaseline counts the key points of every camp, and knows its name in a description' {
+            script:Enter-World -World $World -Edit { param($n) $n.description = "A Belief within $($script:K[1]) discourse that something holds." }
+            script:Write-Summary
+            [void][System.IO.Directory]::CreateDirectory((Join-Path $script:Root 'debates'))
+            $conflict = [ordered]@{ claim_id = 'c1'; instances = @('one'); status = 'open' }   # the AI topic keeps a file per conflict; every other topic keeps one file (t/3185)
+            if ($World -eq 'AI topic') { script:Write-FixtureJson (Join-Path $script:Root 'conflicts' 'c1.json') $conflict }
+            else { script:Write-FixtureJson (Join-Path $script:Root 'conflicts' 'conflicts.json') ([ordered]@{ conflicts = @($conflict) }) }
+            $r = Measure-TaxonomyBaseline 6>$null 3>$null
+            $r.node_mapping.total_key_points | Should -Be 3
+            $r.descriptions.genus_differentia_pattern | Should -Be 1
+            $r.metadata.conflict_count | Should -Be 1
+        }
+        It 'Measure-TaxonomyBaseline reports on a new topic with no summary, edge, conflict or debate yet' {
+            script:Enter-World -World $World
+            foreach ($d in 'conflicts', 'debates') { [void][System.IO.Directory]::CreateDirectory((Join-Path $script:Root $d)) }
+            Remove-Item -LiteralPath (Join-Path $script:Tax 'edges.json')
+            $r = Measure-TaxonomyBaseline 6>$null 3>$null
+            $r.metadata.edge_count, $r.metadata.conflict_count, $r.metadata.summary_count | Should -Be @(0, 0, 0)
+            $r.node_mapping.total_key_points | Should -Be 0
+        }
+        It 'Invoke-HierarchyProposal -DryRun plans a bucket for the second camp, then the situations' {
+            script:Enter-World -World $World
+            $file = Join-Path $script:Tax $script:F[1]
+            $d = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
+            $d.nodes += @{ id = "$($script:N[1])b"; category = 'Beliefs'; label = 'Another'; description = 'About another.'; parent_id = $null }
+            script:Write-FixtureJson $file $d
+            $said = @(Invoke-HierarchyProposal -DryRun 6>&1 3>$null | ForEach-Object { "$_" }) -join "`n"
+            $said | Should -Match '2 buckets to process'
+            $said | Should -Match "(?s)$($script:K[1]) / Beliefs: 2 nodes.*situations / \(all\): 1 nodes"
+        }
+        It 'Invoke-ConceptProposalRun names a node of the second camp to the model' {
+            script:Enter-World -World $World
+            $work = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))   # outside the data root, as the command requires
+            script:Write-FixtureJson (Join-Path $work 'store' 'doc-a' 'current.json') ([ordered]@{ run_id = 'r1' })
+            [void][System.IO.Directory]::CreateDirectory((Join-Path $work 'store' 'doc-a' 'runs' 'r1'))
+            [System.IO.File]::WriteAllText((Join-Path $work 'store' 'doc-a' 'runs' 'r1' 'claims.jsonl'), '{"claim_id":"doc-a@0-9#0","doc_id":"doc-a","proposition":"A claim."}' + "`n", $script:Utf8)
+            $rep = [ordered]@{ claim_id = 'doc-a@0-9#0'; doc_id = 'doc-a'; centroid_sim = 0.9; best_node = $script:N[1]; best_node_sim = 0.4 }
+            script:Write-FixtureJson (Join-Path $work 'clusters.json') ([ordered]@{ tau = 0.65; threshold_best_node = 0.45; embedding_model = 'e'; clusters = @([ordered]@{ cluster_id = 'c1'; size = 1; doc_count = 1; members = @('x'); reps = @($rep) }) })
+            $seen = [System.Collections.Generic.List[string]]::new()
+            $caller = { param($Prompt, $System, $Model, $Schema) $seen.Add($Prompt); [pscustomobject]@{ Text = '{"shared_concept":false,"why_not":"w","covered_by":null,"covered_reason":"","label":"","kind":"","differentia":"","excludes":"","kind_hint":"unclear","cites":[]}'; FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 1; OutputTokens = 1 } } }.GetNewClosure()
+            $null = Invoke-ConceptProposalRun -ClustersPath (Join-Path $work 'clusters.json') -StoreRoot (Join-Path $work 'store') -OutDir (Join-Path $work 'out') -Model 'gemini-3.1-pro-preview' -First 1 -CapUsd 1 -Apply -Caller $caller 6>$null 3>$null
+            $seen.Count | Should -Be 1
+            $seen[0] | Should -Match ([regex]::Escape("$($script:N[1]) Label $($script:N[1]): About $($script:N[1])."))
+        }
+    }
+
+    Context 'Edge checks that ask the model (t/3357)' {
+        It 'Invoke-EdgeWeightEvaluation names the nodes of every camp to the model, and weighs by their confidence' {
+            script:Enter-World -World $World -Edit { param($n) $n.confidence = 0.5 }
+            script:Use-EdgeModel '[{"index":0,"weight":0.8}]'
+            Invoke-EdgeWeightEvaluation -Model 'm' 6>$null
+            $script:Asked[0] | Should -Match ([regex]::Escape("`"Label $($script:N[1])`" ($($script:N[1])) — About $($script:N[1]). → `"Label $($script:N[2])`" ($($script:N[2])) — About $($script:N[2])."))
+            $e = (Get-Content -Raw -LiteralPath (Join-Path $script:Tax 'edges.json') | ConvertFrom-Json).edges[0]
+            $e.weight | Should -Be 0.8
+            $e.modulated_weight | Should -Be 0.4
+        }
+        It 'Test-EdgeDirection names the nodes of every camp to the model, and marks the edge' {
+            script:Enter-World -World $World
+            script:Use-EdgeModel '[{"index":0,"suspect":true,"reason":"r"}]'
+            Test-EdgeDirection -Model 'm' -Status approved 6>$null 3>$null
+            $script:Asked[0] | Should -Match ([regex]::Escape("`"Label $($script:N[1])`" ($($script:N[1])) → `"Label $($script:N[2])`" ($($script:N[2]))"))
+            (Get-Content -Raw -LiteralPath (Join-Path $script:Tax 'edges.json') | ConvertFrom-Json).edges[0].direction_flag | Should -Be 'suspect'
+        }
     }
 
     Context 'Writers' {
@@ -236,6 +345,8 @@ Describe 'An invalid topic.json: writers refuse, and write nothing' -Tag 'unit' 
         @{ Name = 'Repair-SituationReciprocity'; Run = { Repair-SituationReciprocity -Confirm:$false 6>$null 3>$null } }
         @{ Name = 'Add-SituationEvidenceLink -Purge'; Run = { Add-SituationEvidenceLink -Purge -Confirm:$false 6>$null 3>$null } }
         @{ Name = 'entity extraction''s label index'; Run = { InModuleScope AITriad -Parameters @{ Tax = $script:Tax } { param($Tax) Add-TaxonomyLabelMatch -Index @{} -TaxDir $Tax } } }
+        @{ Name = 'Invoke-EdgeWeightEvaluation'; Run = { Invoke-EdgeWeightEvaluation -Model 'm' 6>$null 3>$null } }
+        @{ Name = 'Test-EdgeDirection'; Run = { Test-EdgeDirection -Model 'm' -Status approved 6>$null 3>$null } }
         @{ Name = 'Set-OrgAssessedAt'; Run = { InModuleScope AITriad { $o = '{"pov_alignment":{"builder":{"score":1}}}'; Set-OrgAssessedAt -Existing ($o | ConvertFrom-Json) -Incoming ($o | ConvertFrom-Json) } } }
     ) {
         script:Enter-World -World 'pack-a' -Edit { param($n) $n.situation_refs = @(); $n.children = @('gone-1') }
@@ -294,6 +405,9 @@ Describe 'A missing taxonomy file is named, not skipped in silence (t/3275): <Wo
     It '<Name>' -ForEach @(
         @{ Name = 'Get-Policy -IncludeUsage'; Effect = "its nodes are left out of the policies' usage"; Run = { Get-Policy -Id 'pol-001' -IncludeUsage } }
         @{ Name = 'Find-GraphPath'; Effect = 'its nodes cannot be found or walked through'; Run = { Find-GraphPath -From $script:N[1] -To $script:N[0] } }
+        @{ Name = 'Show-FallacyInfo'; Effect = 'its flagged nodes are not listed'; Run = { Show-FallacyInfo -Name 'straw_man' -Summary -NoBrowser } }
+        @{ Name = 'Invoke-EdgeWeightEvaluation'; Effect = 'edges to its nodes are weighed without their labels and descriptions'; Run = { script:Use-EdgeModel '[]'; Invoke-EdgeWeightEvaluation -Model 'm' } }
+        @{ Name = 'Test-EdgeDirection'; Effect = 'edges to its nodes are checked without their labels'; Run = { script:Use-EdgeModel '[]'; Test-EdgeDirection -Model 'm' -Status approved } }
         @{ Name = 'Invoke-EntityExtraction'; Effect = 'proposals that match its node labels may be created as new entities'; Run = { InModuleScope AITriad -Parameters @{ Tax = $script:Tax } { param($Tax) Add-TaxonomyLabelMatch -Index @{} -TaxDir $Tax } } }
     ) {
         $want = "$Name`: the topic's taxonomy file $($script:Gone) is missing, so $Effect. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
