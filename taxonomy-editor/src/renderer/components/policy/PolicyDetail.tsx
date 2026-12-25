@@ -15,11 +15,13 @@ import { StakeholderSection } from '../organizations/StakeholderSection';
 import { PolicySourcesPanel } from './PolicySourcesPanel';
 import './PolicyDetail.css';
 
+const FAILED_LINE = 'A debate can\u2019t be started from this policy.';
+
 /** The "Debate this policy" button and the New Debate window it opens, pre-filled from the policy. */
 function DebatePolicyButton({ policyId }: { policyId: string }) {
   const topic = useTopic();
   const [prefill, setPrefill] = useState<PolicyTopicText | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
 
@@ -29,14 +31,14 @@ function DebatePolicyButton({ policyId }: { policyId: string }) {
   }, [prefill]);
 
   const open = () => {
-    setError(null);
+    setFailed(false);
     try {
       const state = useTaxonomyStore.getState();
       const camps = Object.fromEntries(campFiles(state, topic).map(c => [c.key, { nodes: c.file?.nodes ?? [] }]));
       setPrefill(topicFromPolicy(topic, { camps, policyRegistry: state.policyRegistry ?? [] }, policyId));
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'policy-detail', level: 'error', message: `Could not start a debate from ${policyId}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      setError(err instanceof Error ? err.message : String(err));
+      setFailed(true); // the recorder keeps the full text; the person reads one sentence
     }
   };
 
@@ -48,7 +50,7 @@ function DebatePolicyButton({ policyId }: { policyId: string }) {
   return (
     <>
       <button ref={button} type="button" className="btn btn-sm policy-detail-debate" onClick={open}>Debate this policy</button>
-      {error && <div className="policy-detail-error" role="alert">{error}</div>}
+      {failed && <div className="policy-detail-error" role="alert">{FAILED_LINE}</div>}
       {prefill && (
         <NewDebateDialog
           initialTopic={prefill.topic}

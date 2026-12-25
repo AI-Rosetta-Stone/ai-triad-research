@@ -53,6 +53,18 @@ describe('PolicyDetail (t/3304)', () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it('shows one plain sentence when the question cannot be made, not the error text', () => {
+    state.accelerationist = null;
+    state.safetyist = null;
+    state.skeptic = null;
+    state.policyRegistry = [{ id: 'pol-001', action: 'Require audits.', member_count: 1, source_povs: [] }];
+    renderWithTopic(<PolicyDetail policyId="pol-001" onBack={() => {}} />);
+    state.policyRegistry = []; // gone between the screen and the click
+    fireEvent.click(screen.getByRole('button', { name: 'Debate this policy' }));
+    expect(screen.getByRole('alert').textContent).toBe('A debate can\u2019t be started from this policy.');
+    expect(screen.queryByText('new-debate-open')).toBeNull();
+  });
+
   it('switches to the Debate tab once the debate is created', () => {
     renderWithTopic(<PolicyDetail policyId="pol-001" onBack={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Debate this policy' }));
