@@ -302,10 +302,16 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
   };
 
   function isTimeoutOrNetworkError(err: unknown): boolean {
-    if (err instanceof DOMException && err.name === 'AbortError') return true;
+    // 'TimeoutError' is what a provider's own AbortSignal.timeout throws (Ollama's, t/3442).
+    if (err instanceof DOMException && (err.name === 'AbortError' || err.name === 'TimeoutError')) return true;
     const msg = err instanceof Error ? err.message : String(err);
     return msg.includes('timed out') || msg.includes('ECONNRESET') || msg.includes('ECONNREFUSED')
       || msg.includes('ETIMEDOUT') || msg.includes('fetch failed') || msg.includes('network');
+  }
+
+  /** Whether a failed call is reported with the adapter's own timeout message. An Ollama error that already explains itself is kept: `timeoutMs` is not its limit. */
+  function reportsAsTimeout(backend: string, err: unknown): boolean {
+    return isTimeoutOrNetworkError(err) && !(backend === 'ollama' && err instanceof ActionableError);
   }
 
   function is4xxError(err: unknown): boolean {
@@ -340,6 +346,21 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     }
   }
 
+  /**
+   * Runs a provider call under the adapter's total time limit, except for Ollama (t/3442): its provider keeps its own limits, from
+   * `timeoutMs` and the caller's signal in its options. Replacing its request signal would overwrite them, and a total timer here would
+   * cut off a slow local model that is still writing (t/3432).
+   */
+  function callWithLimits(
+    backend: string,
+    run: (baseFetch: typeof globalThis.fetch) => Promise<ProviderResult>,
+    timeoutMs: number,
+    externalSignal?: AbortSignal,
+  ): Promise<ProviderResult> {
+    if (backend === 'ollama') return run(fetch);
+    return callWithTimeout(signal => run(signalFetch(fetch, signal)), timeoutMs, externalSignal);
+  }
+
   function rateLimiterWarn(msg: string): void {
     getGlobalRecorder()?.record({ type: 'system.scaling_warning', component: 'ai-adapter', level: 'warn', message: msg });
     process.stderr.write(`[rate-pacing] WARN ${msg}\n`);
@@ -364,9 +385,10 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
       data: { backend, model: apiModelId, fn: 'generateText', promptBytes: utf8ByteLength(prompt) },
     });
 
-    const attemptCall = () => callWithTimeout(
-      (signal) => withRetry(
-        () => ledger.track({ model, apiModelId, backend }, signalFetch(fetch, signal), send => callProvider(send, backend, prompt, apiModelId, apiKey, opts)),
+    const attemptCall = () => callWithLimits(
+      backend,
+      (baseFetch) => withRetry(
+        () => ledger.track({ model, apiModelId, backend }, baseFetch, send => callProvider(send, backend, prompt, apiModelId, apiKey, opts)),
         CLI_RETRY_CONFIG, `${backend}/${apiModelId}`, retryLog,
       ),
       timeoutMs,
@@ -453,9 +475,10 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
       try {
         const fbTimeoutMs = getDefaultTimeout(fbModel, registry);
         const fbOpts = { ...opts, timeoutMs: fbTimeoutMs, fixedTemperature: fb.fixedTemperature };
-        const fbResult = await callWithTimeout(
-          (signal) => withRetry(
-            () => ledger.track({ model: fbModel, apiModelId: fb.apiModelId, backend: fb.backend }, signalFetch(fetch, signal), send => callProvider(send, fb.backend, prompt, fb.apiModelId, fbKey, fbOpts)),
+        const fbResult = await callWithLimits(
+          fb.backend,
+          (baseFetch) => withRetry(
+            () => ledger.track({ model: fbModel, apiModelId: fb.apiModelId, backend: fb.backend }, baseFetch, send => callProvider(send, fb.backend, prompt, fb.apiModelId, fbKey, fbOpts)),
             { ...CLI_RETRY_CONFIG, maxRetries: 2 }, `cascade:${fb.backend}/${fb.apiModelId}`, retryLog,
           ),
           fbTimeoutMs,
@@ -471,7 +494,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
       }
     }
 
-    if (isTimeoutOrNetworkError(lastErr)) {
+    if (reportsAsTimeout(backend, lastErr)) {
       throw new ActionableError({
         goal: `Generate AI response from ${backend}/${apiModelId}`,
         problem: `AI call timed out after ${Math.round(timeoutMs / 1000)}s — no response from ${model}`,
