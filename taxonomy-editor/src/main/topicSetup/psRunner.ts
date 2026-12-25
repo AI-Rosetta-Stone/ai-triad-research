@@ -6,15 +6,18 @@
 // The app runs no git and writes nothing in a pack. Design t/3192#3, Security's conditions t/3192#4. No Electron import.
 
 import fs from 'fs';
-import type { z } from 'zod';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import type { ChildProcess } from 'child_process';
 import { readPackFileSync } from '../../../../lib/topic/packFiles.js';
-import { SETUP_FILES, SetupFlowSchema, SetupScopeSchema, SetupSubtopicsSchema } from '../../../../lib/topic/setupSchema.js';
+import { parseTopicManifestResult } from '../../../../lib/topic/parse.js';
+import { dropUnknownCompatRecords } from '../../../../lib/topic/compatRead.js';
+import { TOPIC_MANIFEST_FILE } from '../../../../lib/topic/loader.js';
+import { z } from 'zod';
+import { CampProfileSchema, campProfilePath, SETUP_FILES, SetupFlowSchema, SetupScopeSchema, SetupSubtopicsSchema } from '../../../../lib/topic/setupSchema.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type {
-  TopicCommandName, TopicCommandRequest, TopicErrorCode, TopicFlowRead, TopicScopeRead, TopicSubtopicsRead, TopicPlanOutcome, TopicProgressEvent, TopicStepResult,
+  TopicCampsRead, TopicSetupCamp, TopicCommandName, TopicCommandRequest, TopicErrorCode, TopicFlowRead, TopicScopeRead, TopicSubtopicsRead, TopicPlanOutcome, TopicProgressEvent, TopicStepResult,
 } from '../../shared/topicSetupContract.js';
 import { internalFailure, type TopicSetupRunner } from './runner.js';
 import { checkRequest, type CommandSpec } from './commandTable.js';
@@ -132,6 +135,24 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
       });
       return { state: 'invalid', problem: `The topic's ${what} file could not be read.` };
     }
+  }
+
+  /** t/3341: approving stage 3 removes the draft, so approved camps are read from the manifest and the profile files. */
+  function readApprovedCamps(): TopicCampsRead {
+    const file = readSetup(TOPIC_MANIFEST_FILE, z.unknown(), 'topic');
+    if (file.state !== 'ok') return file;
+    const parsed = parseTopicManifestResult(dropUnknownCompatRecords(file.value).raw);
+    if (!parsed.ok) return { state: 'invalid', problem: 'The topic\'s topic file is not in the expected form.' };
+    const camps: TopicSetupCamp[] = [];
+    for (const { key, prefix, label, role, description, slot } of parsed.manifest.camps) {
+      const profile = readSetup(campProfilePath(key), CampProfileSchema, `${key} camp profile`);
+      if (profile.state === 'invalid') return profile;
+      if (profile.state === 'ok' && profile.value.key !== key) return { state: 'invalid', problem: `The topic's ${key} camp profile file is for another camp.` };
+      const { proponents, keyTexts } = profile.state === 'ok' ? profile.value : { proponents: [], keyTexts: [] };
+      camps.push({ key, prefix, label, role, description, ...(slot ? { slot } : {}), proponents, keyTexts });
+    }
+    const { policyActions, empiricalFactCheck } = parsed.manifest.modules;
+    return { state: 'ok', camps, policyActions: policyActions.enabled, empiricalFactCheck: empiricalFactCheck.enabled };
   }
 
   sweep(deps.runRoot);
@@ -265,6 +286,10 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
     async readSubtopics(): Promise<TopicSubtopicsRead> {
       const read = readSetup(SETUP_FILES.subtopics, SetupSubtopicsSchema, 'sub-topics');
       return read.state === 'ok' ? { state: 'ok', subtopics: read.value } : read;
+    },
+
+    async readCamps(): Promise<TopicCampsRead> {
+      return readApprovedCamps();
     },
 
     dispose() { for (const child of children) killTree(child); },

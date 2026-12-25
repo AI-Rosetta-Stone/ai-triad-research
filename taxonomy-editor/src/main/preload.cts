@@ -925,6 +925,8 @@ function buildElectronApi() {
     ipcRenderer.invoke('topic-setup-read-scope'),
   readTopicSetupSubtopics: (): Promise<import('../shared/topicSetupContract.js').TopicSubtopicsRead> =>
     ipcRenderer.invoke('topic-setup-read-subtopics'),
+  readTopicSetupCamps: (): Promise<import('../shared/topicSetupContract.js').TopicCampsRead> =>
+    ipcRenderer.invoke('topic-setup-read-camps'),
   onTopicCommandProgress: (callback: (message: import('../shared/topicSetupContract.js').TopicProgressMessage) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: import('../shared/topicSetupContract.js').TopicProgressMessage) => callback(data);
     ipcRenderer.on('topic-setup-progress', listener);
