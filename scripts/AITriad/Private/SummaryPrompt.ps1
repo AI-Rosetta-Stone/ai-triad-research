@@ -68,11 +68,11 @@ function Get-AITSummaryPointPrompt {
     }
     $Lead = '2-5 sentences. First what the document says (1-3 sentences, no camp names), then \"For the '
     # t/3395: a claim with a figure also gives the document's sentence; Repair-SummaryClaimSentence checks it.
-    $Sentence = 'REQUIRED when the claim states a figure (a number, percentage or amount, in digits or words; a year or the day in a date does not count); omit otherwise. Copy, word for word, the sentence or sentences of the document that state it: one string, or an array of 2 to 4 strings when the figures are in separate places. The copied sentences must say what your claim says: the same subject, measure, period and direction, and who said or estimated it. Do not calculate or convert a figure. A claim whose quoted sentences do not hold its figures is discarded.'
+    $Sentence = 'REQUIRED when the claim states a figure (a number, percentage or amount, in digits or words; a year or the day in a date does not count); omit otherwise. Copy, word for word, the sentence or sentences of the document that state it: one string, or an array of 2 to 4 strings when the figures are in separate places. The copied sentences must say what your claim says: the same subject, measure, period and direction, and who said or estimated it. Do not calculate or convert a figure. Keep the sentence''s own subject: do not make an organisation or place named in a neighbouring sentence the one who acted, and do not move a date from a neighbouring sentence into the claim. A claim whose quoted sentences do not hold its figures is discarded.'
     @{
         POINT_LEAD_FIRST     = $Lead
         POINT_LEAD           = $Lead
-        POINT_TAIL           = ' camp, this could ...\" (1-2 sentences; each uses would, could or may; add no fact)'
+        POINT_TAIL           = ' camp, this could be a reason to ...\" (1-2 sentences; a view or a demand, not a statement of fact; name nothing Part 1 does not name)'
         CLAIM_VERBATIM_FIELD = "`n      `"verbatim`": `"<$Sentence>`","
     }
 }

@@ -24,7 +24,7 @@ Describe 'the summary prompts'' one loader' {
     It 'keeps what the document says apart from the camp''s reading for another topic only (t/3395): <Name>' -ForEach @(
         @{ Name = 'pov-summary-system'; New = @('THE DOCUMENT AND THE CAMP''S READING', '2-5 sentences that do ALL', 'Then give the camp''s reading', 'Part 1 must read on its own.'); Old = @('Sentences 2-4 add POV interpretation', '3-6 sentences that do ALL', 'Connect to the POV lens') }
         @{ Name = 'pov-summary-chunk-system'; New = @('THE DOCUMENT AND THE CAMP''S READING', 'conditions on when, where, or for whom something may be deployed', 'Part 1 must read on its own.'); Old = @('Sentences 2-4 add POV interpretation', 'platform design requirements imposed by regulatory/judicial action') }
-        @{ Name = 'pov-summary-schema'; New = @('"point": "<2-5 sentences. First what the document says (1-3 sentences, no camp names), then \"For the ', 'camp, this could ...\" (1-2 sentences; each uses would, could or may; add no fact)'); Old = @('"point": "<3-6 sentences') }
+        @{ Name = 'pov-summary-schema'; New = @('"point": "<2-5 sentences. First what the document says (1-3 sentences, no camp names), then \"For the ', 'camp, this could be a reason to ...\" (1-2 sentences; a view or a demand, not a statement of fact'); Old = @('"point": "<3-6 sentences') }
     ) {
         $Root = Join-Path $TestDrive 'pack-a'
         if (-not (Test-Path $Root)) { Copy-Item (Join-Path $script:Repo 'lib' 'topic' '__fixtures__' 'two-pack' 'pack-a') $Root -Recurse }
