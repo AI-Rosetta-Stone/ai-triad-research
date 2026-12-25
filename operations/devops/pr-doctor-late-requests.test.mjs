@@ -16,7 +16,11 @@ const R8647 = [review(6500974166, 'APPROVED', '2026-12-24T20:50:09Z'), review(65
 const NOW = Date.parse('2026-12-24T22:10:00Z');
 
 function github({ merged = [], open = [], reviews = R8647, comments = [], mergedAt = '2026-12-24T21:42:00Z', fail = '' } = {}) {
-  const node = (n) => ({ number: n.number, isInMergeQueue: n.queued ?? false, autoMergeRequest: null, reviews: { nodes: reviews } });
+  // As GraphQL answers: its own field names, and an App's login without `[bot]`.
+  const asNode = (r) => ({ state: r.state, body: r.body, submittedAt: r.submitted_at, authorAssociation: r.author_association, commit: { oid: r.commit_id },
+    author: { __typename: 'Bot', login: r.user.login.replace('[bot]', '') } });
+  const node = (n) => ({ number: n.number, isInMergeQueue: n.queued ?? false, autoMergeRequest: null, mergedAt, headRefOid: HEAD,
+    reviews: { pageInfo: { hasPreviousPage: n.more ?? false }, nodes: reviews.map(asNode) } });
   return (args) => {
     const line = args.join(' ');
     if (fail && line.includes(fail)) throw new Error('HTTP 502');
@@ -35,6 +39,23 @@ test('#8647: merged with Quality outstanding pings the owner and the Tech Lead, 
   const pings = plan(r.found);
   assert.deepEqual(pings.map((p) => p.to), ['TL', 'OWNER']);
   assert.match(TEMPLATES[pings[0].template](pings[0]), /#8647 .*MERGED as abd4c3fed .*Quality/);
+});
+
+// TL on #8689: 289 of 329 merged PRs were read in full, because nearly every approval says "Gate-change" or "no change".
+test('many merged PRs with ordinary approvals cost the two searches and no call per PR', () => {
+  const approve = { ...R8647[0], body: 'Approved (Quality): no change requested; the gate-change review is included' };
+  const gh = github({ reviews: [approve], merged: Array.from({ length: 300 }, (_, i) => ({ number: i + 1 })) });
+  const calls = [];
+  const r = findLateRequests({ repo: 'o/r', ghRead: (args) => { calls.push(args); return gh(args); }, nowMs: NOW });
+  assert.deepEqual([r.found, r.failed, calls.length], [[], [], 2]);
+});
+
+test('a merged PR with more reviews than the search returns is read in full', () => {
+  const approve = [R8647[0]];
+  const gh = github({ reviews: approve, merged: [{ number: 8647, more: true }] });
+  const calls = [];
+  findLateRequests({ repo: 'o/r', ghRead: (args) => { calls.push(args.join(' ')); return gh(args); }, nowMs: NOW });
+  assert.ok(calls.some((c) => c.includes('pulls/8647/reviews')), calls.join('\n'));
 });
 
 test('once per PR: a recorded ping is not sent again', () => {

@@ -46,8 +46,10 @@ export function readLivePR(repo, number) {
   }
 }
 
+export const DEQUEUE_SKIP_WHY = 'the dequeue step found a change request on it, or could not check it, this run (t/3285)';
+
 /**
- * t/3285 (TL t/3285#15, Lead #19): the PRs enqueue-sweep's dequeue step could not read or remove this run, as the workflow passes them
+ * t/3285 (TL t/3285#15, Lead #19): the PRs enqueue-sweep's dequeue step found a change request on, or could not check, this run, as the workflow passes them
  * in DEQUEUE_SKIP_PRS. No enqueue path touches one: its head verdict may be an older green one.
  */
 export function skippedByDequeue(prNumber, env = process.env) {

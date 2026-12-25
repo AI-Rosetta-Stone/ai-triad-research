@@ -128,6 +128,7 @@ test('t/908: every read of a moved secret is inside a job with the matching main
 test('t/908: the expected jobs carry the environment (the secrets are still read there)', () => {
   const want = [
     ['release.yml', 'build-ps-module', 'release'],
+    ['dequeue-on-changes-request.yml', 'dequeue', 'ops-apps'],
     ['enqueue-sweep.yml', 'sweep', 'ops-apps'],
     ['compliance-live.yml', 'situation-bdi-compliance', 'ops-apps'],
     ['evidence-index-freshness.yml', 'evidence-index-freshness', 'ops-apps'],
@@ -169,10 +170,10 @@ test('t/908 choice input: production/staging options pass; a string input, an ex
   assert.equal(violations('d.yml', wf(choice(['production']), 'ai-batch')).length, 1, 'a deploy key under ai-batch');
 });
 
-test('t/908 (Lead p/233#426): deployment: false only on enqueue-sweep sweep, in the mapping form', () => {
+test('t/908 (Lead p/233#426): deployment: false only on the two merge-queue jobs, in the mapping form', () => {
   const on = [];
   for (const [f, y] of workflows) for (const [job, j] of Object.entries(jobsOf(y))) if (j.deployment != null) on.push(`${f}:${job}:${j.env}:${j.deployment}`);
-  assert.deepEqual(on, ['enqueue-sweep.yml:sweep:ops-apps:false']);
+  assert.deepEqual(on.sort(), ['dequeue-on-changes-request.yml:dequeue:ops-apps:false', 'enqueue-sweep.yml:sweep:ops-apps:false']);
 });
 
 test('t/908: no job carrying a main-only environment runs on pull_request / pull_request_target / merge_group', () => {
@@ -196,6 +197,7 @@ test('t/908 red arm: with the environment lines removed (main before t/908), eac
     'batch-summarize.yml:summarize:AI_API_KEY',
     'compliance-live.yml:situation-bdi-compliance:DATA_ALARM_APP_ID',
     'compliance-live.yml:situation-bdi-compliance:DATA_ALARM_APP_PRIVATE_KEY',
+    'dequeue-on-changes-request.yml:dequeue:DEPENDABOT_MERGE_APP_PRIVATE_KEY',
     'enqueue-sweep.yml:sweep:DEPENDABOT_MERGE_APP_PRIVATE_KEY',
     'evidence-index-freshness.yml:evidence-index-freshness:DATA_ALARM_APP_ID',
     'evidence-index-freshness.yml:evidence-index-freshness:DATA_ALARM_APP_PRIVATE_KEY',

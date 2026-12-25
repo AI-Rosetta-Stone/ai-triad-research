@@ -43,7 +43,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { skippedByDequeue } from './live-pr-state.mjs';
+import { DEQUEUE_SKIP_WHY, skippedByDequeue } from './live-pr-state.mjs';
 
 export const MAX_PER_HEAD = 2;
 export const WINDOW_MS = 24 * 3600 * 1000;
@@ -307,7 +307,7 @@ export async function main(argv = process.argv.slice(2), { gh = runGh, enqueue =
   for (const { pr, ej } of candidates) {
     const n = pr.number, head = pr.headRefOid;
     // t/3285: before any read or comment about it; enqueue-pr.mjs would refuse it too.
-    if (skippedByDequeue(n)) { console.log(`SETTLED #${n}: the dequeue step could not check it this run (t/3285)`); continue; }
+    if (skippedByDequeue(n)) { console.log(`SETTLED #${n}: ${DEQUEUE_SKIP_WHY}`); continue; }
     const settled = settledBy(pr.comments?.nodes, head, ej.at);
     if (settled.skip) { console.log(`SETTLED #${n} @ ${head.slice(0, 9)}: ${settled.reason}`); continue; }
     const run = ejectingRun(ciRuns, n, ej.at);

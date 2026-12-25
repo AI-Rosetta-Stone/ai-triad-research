@@ -21,7 +21,7 @@ const REFUSE = review('CHANGES_REQUESTED', 'Quality', '2026-12-24T21:36:00Z', 2)
 
 /** One PR. `queued`/`armed` change as the real mutations run, so disarm-pr's read-back is real too. */
 function github({ reviews = [APPROVE, REFUSE], queued = true, armed = true, mergedAt = null, stuck = false, readFails = false,
-  mergeAt = null, headNow = HEAD, lookup = 'ok' } = {}) {
+  mergeAt = null, headNow = HEAD, lookup = 'ok', posted = [] } = {}) {
   const s = { queued, armed, calls: [], comments: [] };
   const rest = { number: 7, state: mergedAt ? 'closed' : 'open', merged_at: mergedAt, merge_commit_sha: 'b'.repeat(40), head: { sha: headNow }, base: { ref: 'main' } };
   // mergeAt: the queue merges it under our feet, at the disarm's first state read or during the dequeue itself.
@@ -36,7 +36,7 @@ function github({ reviews = [APPROVE, REFUSE], queued = true, armed = true, merg
     if (line.includes('pulls/7/reviews')) { if (readFails) throw new Error('HTTP 502'); return JSON.stringify([reviews]); }
     if (line.includes('issues/7/comments')) {
       if (args.includes('-f')) { s.comments.push(args.at(-1)); return '{}'; }
-      return JSON.stringify([[]]);
+      return JSON.stringify([[...posted, ...s.comments.map((c) => ({ body: c.replace(/^body=/, ''), user: { type: 'Bot' } }))]]);
     }
     if (line.endsWith('pulls/7')) return JSON.stringify(rest);
     if (line.includes('pullRequests(states:OPEN')) return JSON.stringify([{ data: { repository: { pullRequests: { nodes: [{ number: 7, isInMergeQueue: s.queued, autoMergeRequest: s.armed ? {} : null }] } } } }]);
@@ -49,6 +49,27 @@ function github({ reviews = [APPROVE, REFUSE], queued = true, armed = true, merg
   const lines = [];
   return { s, gh, lines, go: (opts = { head: HEAD }) => run(REPO, opts, { gh, log: (l) => lines.push(l) }) };
 }
+
+// TL on #8689: a merged PR counts only what was asked before it merged, and is told once.
+test('a request submitted after the merge is not an alert', () => {
+  const g = github({ reviews: [APPROVE, REFUSE], mergedAt: '2026-12-24T21:30:00Z', queued: false, armed: false });
+  assert.equal(g.go().results[0].outcome, 'clear');
+  assert.equal(g.s.comments.length, 0);
+});
+
+test('the merged-too-late alert is posted once, however many reviews follow', () => {
+  const g = github({ mergedAt: '2026-12-24T21:42:00Z', queued: false, armed: false });
+  assert.equal(g.go().results[0].outcome, 'too-late');
+  assert.equal(g.go().results[0].outcome, 'not-queued');
+  assert.equal(g.s.comments.length, 1);
+});
+
+test('a person quoting the alert does not stop it being posted', () => {
+  const posted = [{ body: '**t/3285 ALERT (owner and Tech Lead):** this PR merged as x', user: { type: 'User' } }];
+  const g = github({ mergedAt: '2026-12-24T21:42:00Z', queued: false, armed: false, posted });
+  assert.equal(g.go().results[0].outcome, 'too-late');
+  assert.equal(g.s.comments.length, 1);
+});
 
 test('queued with an outstanding request: dequeued, disarmed, and the PR is told', () => {
   const g = github();

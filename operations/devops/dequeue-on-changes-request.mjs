@@ -63,13 +63,19 @@ export function armedOrQueued(repo, ghFn = gh) {
   });
 }
 
+// How the merged-too-late comment starts. A Bot's comment that starts so means this PR has been told.
+const TOO_LATE = '**t/3285 ALERT (owner and Tech Lead):** this PR merged as';
+
 /** The PR's state and the roles whose change request is outstanding, both read now. */
 export function readRequests(repo, number, ghFn = gh) {
   const pr = JSON.parse(ghFn(['api', `repos/${repo}/pulls/${number}`]));
-  const reviews = list(ghFn, `repos/${repo}/pulls/${number}/reviews?per_page=100`);
-  const comments = list(ghFn, `repos/${repo}/issues/${number}/comments?per_page=100`);
+  const all = list(ghFn, `repos/${repo}/issues/${number}/comments?per_page=100`);
+  // Merged: only the reviews submitted before it merged count, and no comment (TL t/3285#15), as in the PR doctor's check.
+  const reviews = list(ghFn, `repos/${repo}/pulls/${number}/reviews?per_page=100`).filter((r) => !pr.merged_at || Date.parse(r.submitted_at) <= Date.parse(pr.merged_at));
+  const comments = pr.merged_at ? [] : all;
+  const alerted = all.some((c) => c?.user?.type === 'Bot' && String(c.body).startsWith(TOO_LATE));
   const roles = outstandingRequests({ reviews, comments, headSha: pr.head?.sha }, REVIEWER_APP_REST_LOGIN).map((b) => b.role);
-  return { number, state: pr.state, merged: Boolean(pr.merged_at), mergeSha: pr.merge_commit_sha, headSha: pr.head?.sha, base: pr.base?.ref, roles };
+  return { number, state: pr.state, merged: Boolean(pr.merged_at), mergeSha: pr.merge_commit_sha, headSha: pr.head?.sha, base: pr.base?.ref, roles, alerted };
 }
 
 /** One PR. Returns { number, outcome: 'clear' | 'not-queued' | 'removed' | 'too-late' | 'failed', detail }. */
@@ -86,7 +92,8 @@ export function handlePR(repo, number, { gh: ghFn = gh, log = (m) => console.log
     try { ghFn(['api', `repos/${repo}/issues/${number}/comments`, '-f', `body=${body}`]); } catch (err) { log(`WARN: #${number}: the PR comment could not be posted (${errText(err)})`); }
   };
   const tooLate = (mergeSha) => {
-    say(`**t/3285 ALERT (owner and Tech Lead):** this PR merged as \`${mergeSha}\` with a change request outstanding from ${who}.`);
+    if (!pr.alerted) say(`${TOO_LATE} \`${mergeSha}\` with a change request outstanding from ${who}.`);
+    else return { number, outcome: 'not-queued', detail: `merged as ${mergeSha}; the PR already carries the alert` };
     return { number, outcome: 'too-late', detail: `merged as ${mergeSha} with a change request outstanding from ${who}` };
   };
   if (pr.merged) return tooLate(pr.mergeSha);

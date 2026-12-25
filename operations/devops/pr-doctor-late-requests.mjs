@@ -15,10 +15,10 @@ import { printableRoles } from './dequeue-on-changes-request.mjs';
 export const LATE_MERGED_HOURS = 72;   // wider than a day, so an alert held back by the send cap or a failed run is not lost
 export const LATE_QUEUED_MINUTES = 10;
 
-const ASKS_RE = /chang|request/i;
 const QUERY =
   'query($q:String!,$endCursor:String){search(query:$q,type:ISSUE,first:50,after:$endCursor){pageInfo{hasNextPage endCursor}' +
-  'nodes{... on PullRequest{number isInMergeQueue autoMergeRequest{enabledAt} reviews(last:100){pageInfo{hasPreviousPage} nodes{state body}}}}}}';
+  'nodes{... on PullRequest{number isInMergeQueue autoMergeRequest{enabledAt} mergedAt headRefOid ' +
+  'reviews(last:100){pageInfo{hasPreviousPage} nodes{state body submittedAt authorAssociation commit{oid} author{__typename login}}}}}}}';
 
 function pages(ghRead, args) {
   const out = JSON.parse(ghRead(['api', ...args]));
@@ -35,9 +35,22 @@ function search(ghRead, q) {
   });
 }
 
-/** PURE. A merged PR worth reading in full: one with a review that could be a change request. */
+/** One review of the search result in REST's shape, which outstandingRequests reads. GraphQL names an App without REST's `[bot]`. */
+function asRest(r) {
+  const login = r.author?.login && r.author.__typename === 'Bot' ? `${r.author.login}[bot]` : r.author?.login;
+  return { state: r.state, body: r.body, submitted_at: r.submittedAt, author_association: r.authorAssociation, commit_id: r.commit?.oid, user: { login } };
+}
+
+/**
+ * PURE. Whether a merged PR must be read in full: it has a request outstanding when it merged, judged from the search result with no
+ * further call, or it has more reviews than the search returned. Nearly every merged PR is neither.
+ */
 function maybeAsked(n) {
-  return Boolean(n.reviews?.pageInfo?.hasPreviousPage) || (n.reviews?.nodes ?? []).some((r) => r.state === 'CHANGES_REQUESTED' || ASKS_RE.test(r.body ?? ''));
+  if (n.reviews?.pageInfo?.hasPreviousPage) return true;
+  const until = Date.parse(n.mergedAt);
+  if (!Number.isFinite(until)) return true;   // read it in full, which reports the missing merge time
+  const reviews = (n.reviews?.nodes ?? []).map(asRest).filter((r) => Date.parse(r.submitted_at) <= until);
+  return outstandingRequests({ reviews, comments: [], headSha: n.headRefOid }, REVIEWER_APP_REST_LOGIN).length > 0;
 }
 
 /** One PR read in full. Returns a finding or null. */
