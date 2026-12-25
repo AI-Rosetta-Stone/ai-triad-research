@@ -123,6 +123,32 @@ test('ticketTableFacts: a fence closes only when its marker is at most 3 past it
   }
 });
 
+// Examples that GitHub does not render as tables, and lines after which it does (t/3321#13). `T` is where the table goes, `by` its indent.
+const EXAMPLES = {
+  'fence in a nested list': ['- a', '  - b', '', '      ```', 'T6', '      ```'],
+  'fence on a nested marker': ['- a', '  - ```', 'T4', '    ```'],
+  'fence on two markers': ['- - ```', 'T4', '    ```'],
+  'fence three levels down': ['1. a', '   - b', '     - c', '', '       ~~~', 'T7', '       ~~~'],
+  'code in a nested list': ['- a', '  - b', '', 'T8'],
+  'raw block in a nested list': ['- a', '  - b', '', '    <pre>', 'T4', '    </pre>'],
+  'div block': ['<div>', 'T0', '</div>'],
+  'a lone tag': ['', '<custom-tag>', 'T0'],
+  'code after a thematic break': ['---', 'T4'],
+  'code after an underlined heading': ['Example', '===', 'T4'],
+};
+const AFTER_BLOCKS = {
+  'details, then a blank line': ['<details><summary>x</summary>', '', 'T0', '', '</details>'],
+  'a nested item\'s own table': ['- a', '  - b', '', 'T4'],
+  'after a nested list ends': ['- a', '  - b', '', 'text', '', 'T0'],
+};
+const place = (lines, t) => lines.map((l) => (/^T\d$/.test(l) ? t.replace(/^/gm, ' '.repeat(Number(l[1]))) : l)).join('\n');
+
+test('ticketTableFacts: every list level is a container, and HTML blocks are hidden (t/3321#13)', () => {
+  const example = table(['| t/7 | Security | b |']);
+  for (const [name, lines] of Object.entries(EXAMPLES)) assert.deepEqual(ticketTableFacts(place(lines, example)).tickets, [], name);
+  for (const [name, lines] of Object.entries(AFTER_BLOCKS)) assert.deepEqual(ticketTableFacts(place(lines, example)).tickets, ['t/7'], name);
+});
+
 // The real enqueue path: enqueuePR with its own vehicle check, a feature branch, and a GitHub that allows only reads.
 test('enqueuePR: a feature PR whose extra tickets or owners are only examples is refused and nothing is written; a visible table passes (t/3321)', async () => {
   const one = table(['| t/1 | DevOps | a |']);
@@ -154,6 +180,10 @@ test('enqueuePR: a feature PR whose extra tickets or owners are only examples is
     for (const by of ['    ', '\t']) assert.equal(await run([hidden.replace(/^/gm, by), '', one].join('\n')), 'feature_too_small', `start of body ${JSON.stringify(by)}`);
   }
   assert.match(await run(['<pre><!--', '</pre>', '', threeTickets].join('\n')), /files_unreadable/, 'the table after the raw block counts');
+  // t/3321#13: nested containers and HTML blocks.
+  for (const hidden of [twoOwners, threeTickets]) {
+    for (const [name, lines] of Object.entries(EXAMPLES)) assert.equal(await run([one, '', 'For example:', '', place(lines, hidden)].join('\n')), 'feature_too_small', name);
+  }
   // t/3321#11: a marker indented too far is fenced content, so the table after it is still an example.
   for (const hidden of [twoOwners, threeTickets]) {
     for (const [before, after] of FENCES.hidden) assert.equal(await run([one, '', ...before, hidden, ...after].join('\n')), 'feature_too_small', before.join(' / '));
