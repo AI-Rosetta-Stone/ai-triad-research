@@ -91,8 +91,9 @@ function Complete-TopicSeedDecision {
     if ($State.Pending -eq 0 -and $State.Approved -gt 0) {
         try { Update-TaxEmbeddings; $Ready = $true }
         catch {
-            $Then = if ($Approved) { 'then run Update-TaxEmbeddings.' } else { 'so the first ideas are not marked done. Then run Approve-TaxonomyProposal again.' }
-            Write-Warning "Your decisions are saved, but the embeddings could not be built: $($_.Exception.Message) Install Python with sentence-transformers, $Then"
+            $Not = if ($Approved) { '' } else { ', and the first ideas are not marked done' }
+            $Then = if ($Approved) { 'Update-TaxEmbeddings' } else { 'Approve-TaxonomyProposal' }
+            Write-Warning "Your decisions are saved, but the embeddings could not be built$($Not): $($_.Exception.Message) Install Python with sentence-transformers, then run $Then again."
         }
     }
     RosettaStone\Lock-RSTopicStage -Path $Path -Stage 4

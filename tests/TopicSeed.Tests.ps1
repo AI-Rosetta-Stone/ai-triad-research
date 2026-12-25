@@ -87,6 +87,13 @@ Describe 'New-TopicSeed and its approval (t/3178)' {
         @(script:Get-Nodes $script:Pack 'builder.json').Count | Should -Be 14
         @(script:Get-Nodes $script:Pack 'guardian.json').Count | Should -Be 15
         @(script:Get-Nodes $script:Pack 'situations.json').Count | Should -Be 10
+        $Builder = Get-Content -Raw (Join-Path $script:Pack 'taxonomy' 'builder.json') | ConvertFrom-Json
+        $Manifest = Get-Content -Raw (Join-Path $script:Pack 'topic.json') | ConvertFrom-Json
+        $Builder.pov | Should -BeExactly 'builder'
+        $Builder.color_hex | Should -BeExactly ($Manifest.camps | Where-Object key -EQ 'builder').color
+        $Builder.color_hex | Should -Match '^#[0-9A-Fa-f]{6}$'
+        $Builder._doc | Should -Not -BeNullOrEmpty
+        (Get-Content -Raw (Join-Path $script:Pack 'taxonomy' 'situations.json') | ConvertFrom-Json)._doc | Should -Not -BeNullOrEmpty
         $Situation = @(script:Get-Nodes $script:Pack 'situations.json')[0]
         $Situation.origin | Should -Be 'seed'
         $Situation.interpretations.guardian | Should -Be 'no'

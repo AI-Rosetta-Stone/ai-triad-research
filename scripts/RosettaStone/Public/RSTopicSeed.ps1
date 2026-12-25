@@ -32,12 +32,21 @@ function Add-RSTopicSeed {
     foreach ($Document in $Documents.Values) { foreach ($One in @($Document['proposals'])) { $null = $Used.Add([string]$One['suggested_id']) } }
 
     $Targets = @{}
-    foreach ($Camp in @($Manifest['camps'])) { $Targets[[string]$Camp['key']] = @{ Prefix = [string]$Camp['prefix']; File = [string]$Camp['taxonomyFile'] } }
-    $Targets['situations'] = @{ Prefix = [string]$Manifest['situations']['prefix']; File = [string]$Manifest['situations']['file'] }
+    # The app's save check needs _doc on every file, and pov and color_hex on a camp's.
+    $TopicName = [string]$Manifest['topic']['name']
+    foreach ($Camp in @($Manifest['camps'])) {
+        $Targets[[string]$Camp['key']] = @{ Prefix = [string]$Camp['prefix']; File = [string]$Camp['taxonomyFile']; Head = [ordered]@{
+                _doc = "Ideas of the $($Camp['key']) camp in the topic $TopicName."; pov = [string]$Camp['key']; color_hex = [string]$Camp['color'] } }
+    }
+    $Targets['situations'] = @{ Prefix = [string]$Manifest['situations']['prefix']; File = [string]$Manifest['situations']['file']; Head = [ordered]@{ _doc = "Situations of the topic $TopicName." } }
     foreach ($Target in $Targets.Values) {
         $Existing = Read-RSStageFile -Pack ([System.IO.Path]::Combine($Path, $Taxonomy)) -Relative $Target.File
         if ($null -eq $Existing) {
-            Write-RSStageFile -Pack $Path -Relative "$Taxonomy/$($Target.File)" -Json ("{`n  `"_schema_version`": `"1.0.0`",`n  `"last_modified`": `"$([datetime]::UtcNow.ToString('yyyy-MM-dd'))`",`n  `"nodes`": []`n}`n")
+            $New = [ordered]@{ _schema_version = '1.0.0' }
+            foreach ($Key in $Target.Head.Keys) { $New[$Key] = $Target.Head[$Key] }
+            $New['last_modified'] = [datetime]::UtcNow.ToString('yyyy-MM-dd')
+            $New['nodes'] = @()
+            Write-RSStageFile -Pack $Path -Relative "$Taxonomy/$($Target.File)" -Json (((ConvertTo-Json -InputObject $New -Depth 5) -replace "`r`n", "`n") + "`n")
         }
         else { foreach ($Node in @($Existing['nodes'])) { $null = $Used.Add([string]$Node['id']) } }
     }
