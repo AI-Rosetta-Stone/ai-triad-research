@@ -213,13 +213,24 @@ Describe 'pre-push-checks.sh blocking (t/289)' -Tag 'devops' {
             $res.Out | Should -Match 'scripts/bad\.ps1:3'
         }
 
+        It 't/3237: pwsh not on PATH but installed at the trusted location still runs the parse check and blocks' -Skip:(-not $IsWindows) {
+            $r = New-ScratchRepo
+            Add-Commit $r @{ 'scripts/bad.ps1' = $script:BadPs } | Out-Null
+            $env:AITRIAD_PREPUSH_PWSH = 'pwsh-not-installed-t289'
+            try { $res = Invoke-Checks $r } finally { Remove-Item Env:\AITRIAD_PREPUSH_PWSH -ErrorAction SilentlyContinue }
+            $res.Code | Should -Be 1 -Because $res.Out
+            $res.Out | Should -Match 'scripts/bad\.ps1:3'
+            $res.Out | Should -Not -Match 'skipping the PowerShell parse check'
+        }
+
         It 'WARNS and passes when pwsh is not found' {
             # Via the script's AITRIAD_PREPUSH_PWSH seam, not by stripping PATH: on Linux runners
             # pwsh lives in /usr/bin beside git, so stripping it made the script lose git itself.
             $r = New-ScratchRepo
             Add-Commit $r @{ 'scripts/bad.ps1' = $script:BadPs } | Out-Null
-            $env:AITRIAD_PREPUSH_PWSH = 'pwsh-not-installed-t289'
-            try { $res = Invoke-Checks $r } finally { Remove-Item Env:\AITRIAD_PREPUSH_PWSH -ErrorAction SilentlyContinue }
+            # t/3237: and nowhere else either (the trusted-location lookup is switched off).
+            $env:AITRIAD_PREPUSH_PWSH = 'pwsh-not-installed-t289'; $env:AITRIAD_PREPUSH_PWSH_DISCOVERY = 'off'
+            try { $res = Invoke-Checks $r } finally { Remove-Item Env:\AITRIAD_PREPUSH_PWSH, Env:\AITRIAD_PREPUSH_PWSH_DISCOVERY -ErrorAction SilentlyContinue }
             $res.Code | Should -Be 0
             $res.Out | Should -Match 'WARN pwsh not found'
         }
