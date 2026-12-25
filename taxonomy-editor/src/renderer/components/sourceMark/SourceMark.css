@@ -11,8 +11,10 @@
   flex-shrink: 0;
 }
 .source-glyph--none { border-color: transparent; }
+.source-glyph--cited { background: radial-gradient(circle, var(--text-muted) 2px, transparent 2.5px); }
 @media (forced-colors: active) {
   .source-glyph:not(.source-glyph--none) { border-color: CanvasText; }
+  .source-glyph--cited { forced-color-adjust: none; background: radial-gradient(circle, CanvasText 2px, transparent 2.5px); }
 }
 .source-notice {
   border: 1px solid var(--warning-border);

@@ -8,16 +8,17 @@ const h = vi.hoisted(() => ({ read: undefined as undefined | (() => Promise<unkn
 vi.mock('@bridge', () => ({ api: { get getSourceMarks() { return h.read; } } }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: h.record }) }));
 
-import { SourceNotice, SourceRowMark, NO_SOURCE_SENTENCE, UNCHECKED_SENTENCE } from './SourceMark';
+import { SourceNotice, SourceRowMark, NO_SOURCE_SENTENCE, CITED_LABEL, CITED_ORIGIN_SENTENCE, UNCHECKED_SENTENCE, citedSentence } from './SourceMark';
 import { resetSourceMarksForTests } from './useSourceMarks';
 
 const show = () => render(<><SourceRowMark nodeId="acc-beliefs-001" /><SourceRowMark nodeId="acc-beliefs-002" /><SourceNotice nodeId="acc-beliefs-001" /></>);
 const marks = async () => ({ status: 'marks', noSourceNodeIds: ['acc-beliefs-001'] });
 
 describe('the No source mark (t/3155)', () => {
-  beforeEach(() => { resetSourceMarksForTests(); h.record.mockReset(); });
+  beforeEach(() => { resetSourceMarksForTests(); h.record.mockReset(); vi.unstubAllEnvs(); });
 
   it('marks the listed node only, and explains it in the detail', async () => {
+    vi.stubEnv('VITE_TARGET', 'web');
     h.read = marks;
     const { container } = show();
     await waitFor(() => expect(screen.getByText(NO_SOURCE_SENTENCE, { exact: false })).toBeInTheDocument());
@@ -26,7 +27,22 @@ describe('the No source mark (t/3155)', () => {
     expect(screen.getByRole('link', { name: 'What this mark means' })).toHaveAttribute('href', '/share/source-mark');
   });
 
-  it.each([['the setting is off', async () => ({ status: 'off' })], ['there is no route (desktop)', undefined]])('draws nothing when %s', async (_name, read) => {
+  it('on the desktop, draws a cited node with its own glyph and notice, and unfolds the explanation in place (t/3196)', async () => {
+    h.read = async () => ({ status: 'marks', noSourceNodeIds: ['acc-beliefs-002'], citedDocumentCounts: { 'acc-beliefs-001': 2 } });
+    const { container } = show();
+    await waitFor(() => expect(screen.getByText(citedSentence(2))).toBeInTheDocument());
+    expect(screen.getAllByRole('img', { name: CITED_LABEL })).toHaveLength(2); // the row and the notice
+    expect(screen.getAllByRole('img', { name: 'No source' }).length).toBeGreaterThan(0);
+    expect(screen.getByText(CITED_ORIGIN_SENTENCE, { exact: false })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'What this mark means' })).not.toBeInTheDocument();
+    expect(container.querySelector('details summary')?.textContent).toBe('What this mark means');
+  });
+
+  it('counts one document in the singular', () => {
+    expect(citedSentence(1)).toBe('This node cites 1 document. No summary links it to a passage in it yet.');
+  });
+
+  it.each([['the setting is off', async () => ({ status: 'off' })], ['the app cannot read marks', undefined]])('draws nothing when %s', async (_name, read) => {
     h.read = read;
     const { container } = show();
     await Promise.resolve();
