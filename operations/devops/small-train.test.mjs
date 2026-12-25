@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isGateFile } from './gate-file-change.mjs';
-import { SMALL_LINES, SMALL_WAIT_MS, readFileCounts, readWasQueued, smallTrainWait, urgencyReason } from './small-train.mjs';
+import { SMALL_LINES, SMALL_WAIT_MS, readFileCounts, readWasQueued, smallTrainWait, ticketsOf, urgencyReason } from './small-train.mjs';
 
 const NOW = Date.parse('2026-12-28T15:00:00Z');
 const table = (...t) => ['| Ticket | Owner |', '|---|---|', ...t.map((x) => `| ${x} | A |`)].join('\n');
@@ -10,6 +10,26 @@ const young = new Date(NOW - 30 * 60_000).toISOString();
 const pr = (over = {}) => ({ headRefName: 'train/devops-20261228', title: 'x', body: table('t/1'), author: 'jpsnover', createdAt: young, ...over });
 const files = (lines, extra = []) => () => ({ files: [{ path: 'a.mjs', additions: lines, deletions: 0 }, ...extra], changedFiles: 1 + extra.length });
 const run = (over = {}) => smallTrainWait({ pr: pr(), nowMs: NOW, readFiles: files(10), wasQueued: () => false, ...over });
+
+test('t/3319: without a table, a top-level bullet that starts with a ticket counts', () => {
+  const count = (body, over = {}) => ticketsOf({ title: 'x', headRefName: 'train/debate-20261224x', body, ...over });
+  assert.deepEqual(count('Tier: T1\n\n- **t/3314:** point ids'), ['t/3314']);
+  assert.deepEqual(count('- **t/3314:** a\r\n- **t/3315 (b)**: b\r\n* t/3316: c\r\n+ __t/3317__ d'), ['t/3314', 't/3315', 't/3316', 't/3317']);
+  assert.deepEqual(count('- **t/3196 + t/3303:** one bullet, two tickets'), ['t/3196', 't/3303']);
+  assert.deepEqual(count('- **t/3314:** a', { title: 'train/debate: t/3315 and the rest' }), ['t/3314', 't/3315']);
+  assert.deepEqual(count('- **t/3314:** a', { title: 't/3314: a' }), ['t/3314']);
+});
+
+test('t/3319: references that are not the start of a top-level bullet do not count', () => {
+  const body = ['Related to t/1 and t/2.', '- Evidence for t/3', '- **Related:** t/4', '  - t/5 nested', '1. t/6 numbered', '- [ ] t/7 task',
+    '<!--', '- t/8 commented', '-->', '```', '- t/9 in code', '```', '- **t/10:** real, see t/11', '- see t/12', '| Source |', '|---|', '| t/13 |'].join('\n');
+  assert.deepEqual(ticketsOf({ title: 'x', headRefName: 'b', body }), ['t/10']);
+  assert.deepEqual(ticketsOf({ title: 'x', headRefName: 'b', body: '```\n- t/9 in an unclosed block' }), []);
+});
+
+test('t/3319: a ticket table wins over bullets', () => {
+  assert.deepEqual(ticketsOf({ title: 't/3', headRefName: 'b', body: `${table('t/1')}\n\n- **t/2:** a follow-up` }), ['t/1']);
+});
 
 test('one ticket, small, 30 minutes old: held until 2 hours after the PR was opened, with the Eastern time', () => {
   const r = run();

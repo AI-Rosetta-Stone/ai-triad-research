@@ -12,10 +12,20 @@ export const SMALL_LINES = 400;                  // under this many changed line
 export const SMALL_WAIT_MS = 2 * 3600_000;       // from the PR being opened; never refused for longer
 
 /** PURE. A PR's tickets: its body's ticket table, else the t/<N> refs in its title and head branch. */
+// t/3319 (TL ruling t/3319#2): a top-level bullet counts only when it STARTS with a ticket ref (`- **t/3314:**`), including a run joined
+// there (`- **t/3196 + t/3303:**`). A ref later in the bullet, in prose, in a nested bullet, a code block or a comment does not count.
+const LEADING_BULLET_RE = /^[-*+] +(?:\*\*|__|\[)?(t\/\d+(?!\d)(?:(?: *[+,&] *| +and +)t\/\d+(?!\d))*)/;
+const bulletTickets = (body) => String(body ?? '')
+  .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+  .replace(/^ *(```|~~~)[\s\S]*?(?:^ *\1.*$|(?![\s\S]))/gm, '')
+  .split(/\r?\n/)
+  .flatMap((line) => LEADING_BULLET_RE.exec(line)?.[1].match(/t\/\d+/g) ?? []);
+
+/** PURE. The tickets a PR carries: its ticket table; without one, those its title, branch name and leading bullets name. */
 export function ticketsOf(pr) {
   const table = ticketTableFacts(pr.body).tickets;
   if (table.length) return table;
-  const refs = new Set();
+  const refs = new Set(bulletTickets(pr.body));
   for (const s of [pr.title, String(pr.headRefName ?? '').replace(/^(?:feat|fix|incident|devops|docs|ci)\/t(\d+)/, 't/$1')]) {
     for (const m of String(s ?? '').matchAll(/\bt\/(\d+)\b/g)) refs.add(`t/${m[1]}`);
   }

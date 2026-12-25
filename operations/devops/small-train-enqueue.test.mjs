@@ -90,3 +90,33 @@ test('the sweep path reports the real refusal as a skip, not a failure', async (
   assert.equal(outcome, 'skipped');
   assert.deepEqual(w.writes(), []);
 });
+
+// t/3319: #8692 named its one ticket only in a body bullet; the title and branch named none, so it was armed with a warning.
+const bulletTrain = (body) => ({ headRefName: 'train/debate-20261224x', title: 'train/debate-20261224x: point ids', body });
+
+for (const [name, body] of [
+  ['one bullet, as #8692', 'Tier: T1\n\n- **t/3314:** point ids'],
+  ['one ticket bulleted, others only mentioned', '- **t/3314:** point ids, after t/3285\n- Evidence: t/3038\n\nRelated: t/567.'],
+  ['a one-ticket table beside a bullet for another', `${table('t/3314')}\n\n- **t/3315:** follow-up`],
+]) {
+  test(`t/3319: a small train is held: ${name}`, async () => {
+    const w = world({ prOver: bulletTrain(body) });
+    await assert.rejects(() => enqueue(w), (e) => classifyEnqueueFailure(e).reason === 'small_single_ticket_train');
+    assert.deepEqual(w.writes(), []);
+  });
+}
+
+for (const [name, body, warns] of [
+  ['two bullets', '- **t/3314:** a\n- **t/3315:** b'],
+  ['two tickets in one bullet', '- **t/3196 + t/3303:** a'],
+  ['no bullet or table names a ticket', 'Follows t/3314.\n- Evidence: t/3038', /not applied: its ticket count could not be read/],
+]) {
+  test(`t/3319: a train is armed: ${name}`, async () => {
+    const w = world({ prOver: bulletTrain(body) });
+    const { result, warned } = await enqueue(w);
+    assert.equal(result.state, 'queued');
+    assert.deepEqual(w.writes(), [ARM]);
+    if (warns) assert.match(warned, warns);
+    else assert.doesNotMatch(warned, /small-change wait/);
+  });
+}
