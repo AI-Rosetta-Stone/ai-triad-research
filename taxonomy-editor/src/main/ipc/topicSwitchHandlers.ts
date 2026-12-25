@@ -11,7 +11,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getDataRootPath } from '../fileIO.js';
 import { servedTopic } from '../servedTopic.js';
 import { externalDataRoot, releaseChosenTopic } from '../chosenTopic.js';
-import { inspectTopicFolder, type TopicFolderCheck } from '../topicCheck.js';
+import { inspectTopicFolder, shown, type TopicFolderCheck } from '../topicCheck.js';
 import { forget, readTopicList, remember, sameFolder, topicListFile, writeTopicList } from '../topicList.js';
 import { SafePath } from '../ipcSchemas.js';
 import { approveLeaving, workAtRisk } from '../runningWork.js';
@@ -49,7 +49,7 @@ function rememberOpenFolder(): void {
   const list = readTopicList(listFile());
   const folder = getDataRootPath();
   // A topic in setup has only what stage 1 has named so far; the entry is brought up to date at each start.
-  const { id, name } = topic.kind === 'setup' ? { id: topic.pending.topicId ?? '', name: topic.pending.name ?? path.basename(folder) } : topic.ctx;
+  const { id, name } = topic.kind === 'setup' ? { id: topic.pending.topicId ?? '', name: shown(topic.pending.name ?? path.basename(folder)) } : topic.ctx;
   const home = !externalDataRoot && (list.open === null || !sameFolder(list.open, folder));
   keepingGoing('this folder is not on it', () => {
     writeTopicList(listFile(), remember(list, { path: folder, id, name, ...(home ? { home } : {}) }));

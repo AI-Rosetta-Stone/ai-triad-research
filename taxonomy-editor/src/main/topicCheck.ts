@@ -19,7 +19,7 @@ export type TopicFolderCheck =
 
 const refused = (reason: string): TopicFolderCheck => ({ ok: false, reason });
 /** Text a topic's author wrote: no control or format characters reach the screen. */
-const shown = (text: string): string => text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').slice(0, 300);
+export const shown = (text: string): string => text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').slice(0, 300);
 
 const hasEntries = (dir: string): boolean => {
   try {

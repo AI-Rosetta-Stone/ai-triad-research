@@ -5,6 +5,7 @@
 // The AI pack, or a data root with no manifest, is served the built-in AI topic as before. A manifest that is present and unusable is
 // 'refused': no taxonomy is read or written, and the AI topic never stands in for it.
 
+import path from 'path';
 import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/browser.js';
 import type { TopicContext } from '../../../lib/topic/context.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
@@ -24,11 +25,18 @@ export type ServedTopic =
 let served: ServedTopic = { kind: 'ai', ctx: BUILTIN_AI_CONTEXT };
 let loadedAtStart: LoadedTopic | undefined;
 
-/** What a topic in setup has been named so far, or null. An unreadable folder is not "in setup": it is served as before. */
-async function pendingSetup(root: string): Promise<{ topicId?: string; name?: string } | null> {
+type NoManifest =
+  | { pending: { topicId?: string; name?: string } }
+  /** Setup progress that cannot be used: serving such a folder as the AI topic would write AI content into a new topic. */
+  | { broken: string }
+  | null;
+
+/** What a folder without topic.json is. An unreadable folder is neither: it is served as before. */
+async function withoutManifest(root: string): Promise<NoManifest> {
   try {
     const state = await packFolderState(createFsTopicReader(root), (message) => console.warn(`WARN servedTopic: ${message}`));
-    return state.kind === 'in_setup' ? { topicId: state.flow.pending?.topicId, name: state.flow.pending?.name } : null;
+    if (state.kind === 'broken') return { broken: state.reason };
+    return state.kind === 'in_setup' ? { pending: { topicId: state.flow.pending?.topicId, name: state.flow.pending?.name } } : null;
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'servedTopic', level: 'warn', message: `The folder ${root} could not be read for setup progress`,
@@ -41,8 +49,12 @@ async function pendingSetup(root: string): Promise<{ topicId?: string; name?: st
 export async function chooseServedTopic(root: string): Promise<ServedTopic> {
   const loaded = await loadTopicAt(root);
   loadedAtStart = loaded;
-  const pending = 'noManifest' in loaded ? await pendingSetup(root) : null;
-  if (pending) served = { kind: 'setup', ctx: BUILTIN_AI_CONTEXT, pending };
+  const bare = 'noManifest' in loaded ? await withoutManifest(root) : null;
+  if (bare && 'broken' in bare) {
+    const error = { code: 'TOPIC_SETUP_UNREADABLE', message: `This topic's setup progress cannot be used: ${bare.broken}`, file: path.join(root, 'setup', 'flow.json') };
+    loadedAtStart = { error };
+    served = { kind: 'refused', ctx: BUILTIN_AI_CONTEXT, error };
+  } else if (bare) served = { kind: 'setup', ctx: BUILTIN_AI_CONTEXT, pending: bare.pending };
   else if ('error' in loaded) served = { kind: 'refused', ctx: BUILTIN_AI_CONTEXT, error: loaded.error };
   else if (!('topic' in loaded) || loaded.topic.id === BUILTIN_AI_CONTEXT.id) served = { kind: 'ai', ctx: BUILTIN_AI_CONTEXT };
   else served = { kind: 'pack', ctx: loaded.topic };
