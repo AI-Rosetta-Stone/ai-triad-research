@@ -58,12 +58,17 @@ function parseDiscrepancy(raw: unknown): FactDiscrepancy | undefined {
   };
 }
 
+// Same sentence as debate-workspace's GroundingNotice (t/3411).
+export const UNSEARCHED_AUTO_TEXT = "No web search was recorded for this automatic check. The result is the model's own answer.";
+
 interface ParsedFactCheck {
   verdict: string;
   explanation: string;
   checkedText: string;
   isAuto: boolean;
   webSearchUsed: boolean;
+  /** An automatic check with a verdict but no recorded web search. */
+  unsearchedAuto: boolean;
   webSearchQueries: string[];
   webSearchCitations: Array<{ url?: string; title?: string }>;
   targetAnId?: string;
@@ -72,15 +77,19 @@ interface ParsedFactCheck {
 
 function parseFactCheckMeta(meta: Record<string, unknown>): ParsedFactCheck {
   const fc = (meta.fact_check ?? meta) as Record<string, unknown>;
+  // Automatic checks save flat fields: source, evidence, claim_text, claim_id.
+  const autoSource = fc.source === 'auto';
+  const verdict = (fc.verdict as string) ?? 'unknown';
   return {
-    verdict: (fc.verdict as string) ?? 'unknown',
-    explanation: (fc.explanation as string) ?? '',
-    checkedText: (fc.checked_text as string) ?? '',
-    isAuto: !!(fc.target_an_id),
+    verdict,
+    explanation: ((fc.explanation ?? (autoSource ? fc.evidence : undefined)) as string) ?? '',
+    checkedText: ((fc.checked_text ?? fc.claim_text) as string) ?? '',
+    isAuto: autoSource || !!(fc.target_an_id),
     webSearchUsed: !!(fc.web_search_used),
+    unsearchedAuto: autoSource && !fc.web_search_used && verdict !== 'pending',
     webSearchQueries: Array.isArray(fc.web_search_queries) ? fc.web_search_queries as string[] : [],
     webSearchCitations: Array.isArray(fc.web_search_citations) ? fc.web_search_citations as Array<{ url?: string; title?: string }> : [],
-    targetAnId: fc.target_an_id as string | undefined,
+    targetAnId: (fc.target_an_id ?? (autoSource ? fc.claim_id : undefined)) as string | undefined,
     discrepancy: parseDiscrepancy(fc.discrepancy),
   };
 }
@@ -243,10 +252,11 @@ export function VerificationSection({ transcript, anNodes }: VerificationSection
                 <VerdictChip verdict={mapFactCheckVerdict(fc.verdict)} label={fc.verdict} />
                 {fc.discrepancy && <SeverityTag severity={fc.discrepancy.severity} />}
                 <span className="factcheck-detail-claim">{fc.checkedText}</span>
-                <span className="diag-muted" style={{ fontSize: 'var(--text-2xs)' }}>{fc.isAuto ? 'auto' : 'user'}{fc.webSearchUsed ? ' · web' : ''}</span>
+                <span className="diag-muted" style={{ fontSize: 'var(--text-2xs)' }}>{fc.isAuto ? 'auto' : 'user'}{fc.webSearchUsed ? ' · web' : ''}{fc.unsearchedAuto ? ' · no web search' : ''}</span>
               </div>
               {expandedIdx === i && (
                 <div className="factcheck-detail-expanded">
+                  {fc.unsearchedAuto && <div className="diag-muted" style={{ fontSize: 'var(--text-2xs)', marginBottom: 4 }}>{UNSEARCHED_AUTO_TEXT}</div>}
                   <div className="factcheck-detail-explanation">{fc.explanation}</div>
                   {fc.discrepancy && <DiscrepancyDetail discrepancy={fc.discrepancy} />}
                   {fc.targetAnId && <div className="diag-muted" style={{ fontSize: 'var(--text-2xs)' }}>AN node: {fc.targetAnId}</div>}
