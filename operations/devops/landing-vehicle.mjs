@@ -70,6 +70,12 @@ const FENCE_RE = /^( *)(?:(?:[-*+]|\d{1,9}[.)]) +)?(`{3,}(?=[^`]*$)|~{3,})/;
 
 const RAW_HTML_RE = /^( *)(?:(?:[-*+]|\d{1,9}[.)]) +)?<(pre|script|style|textarea)(?=[ >]|$)/i;
 
+/** What follows the first `</tag>` on the line, or null when the line does not close the block. */
+function afterClose(line, tag) {
+  const at = line.toLowerCase().indexOf(`</${tag}>`);
+  return at < 0 ? null : line.slice(at + tag.length + 3);
+}
+
 function expandTabs(line) {
   let out = '';
   for (const c of line) out += c === '\t' ? ' '.repeat(4 - (out.length % 4)) : c;
@@ -100,13 +106,15 @@ export function readBody(body) {
   let column = null; // the text column of the current top-level list item; a bullet indented to it or past it is nested
   let fence = null;
   let comment = false;
-  let blank = false; // after a blank line or a block's end: indented code may start here
+  let blank = true; // at the start, after a blank line or a block's end: indented code may start here
   let code = false;
   let html = null; // the raw HTML tag whose block is open
   for (let line of String(body ?? '').split(/\r?\n/)) {
     line = expandTabs(line);
     if (html) {
-      if (line.toLowerCase().includes(`</${html}>`)) { html = null; blank = true; }
+      const after = afterClose(line, html);
+      // a `<!--` left open after the closing tag still hides what follows
+      if (after !== null) { html = null; blank = true; comment = stripComments(after).open; }
       visible.push('');
       continue;
     }
@@ -124,17 +132,20 @@ export function readBody(body) {
     }
     const open = FENCE_RE.exec(line);
     if (open && open[1].length <= (column ?? 0) + 3) { fence = open[2]; visible.push(''); continue; }
+    // Before comments: a `<!--` inside a raw block ends with the block, it does not run past the closing tag (t/3321#9).
+    const raw = RAW_HTML_RE.exec(line);
+    if (raw && raw[1].length <= (column ?? 0) + 3) {
+      const tag = raw[2].toLowerCase();
+      const after = afterClose(line, tag);
+      if (after === null) html = tag;
+      else comment = stripComments(after).open;
+      visible.push('');
+      continue;
+    }
     ({ line, open: comment } = stripComments(line)); // after fences: a `<!--` inside a fence opens nothing
     if (!line.trim()) { blank = true; visible.push(''); continue; }
     code = (blank || code) && line.length - line.trimStart().length >= (column ?? 0) + 4;
     if (code) { visible.push(''); continue; }
-    const raw = RAW_HTML_RE.exec(line);
-    if (raw && raw[1].length <= (column ?? 0) + 3) {
-      const tag = raw[2].toLowerCase();
-      if (!line.toLowerCase().includes(`</${tag}>`)) html = tag;
-      visible.push('');
-      continue;
-    }
     visible.push(line);
     const item = LIST_ITEM_RE.exec(line);
     if (item && item[1].length <= 3 && (column === null || item[1].length < column)) {

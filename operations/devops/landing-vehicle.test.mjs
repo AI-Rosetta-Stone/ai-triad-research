@@ -100,6 +100,16 @@ test('ticketTableFacts: tab indentation and raw HTML blocks (t/3321#7)', () => {
   })) assert.deepEqual(facts(...lines), ['t/1', 't/7', 't/8'], name);
 });
 
+test('ticketTableFacts: the start of the body, and comments around a raw block (t/3321#9)', () => {
+  const example = table(['| t/7 | Security | b |', '| t/8 | Quality | c |']);
+  for (const by of ['    ', '\t']) assert.deepEqual(ticketTableFacts(example.replace(/^/gm, by)).tickets, [], JSON.stringify(by));
+  for (const lines of [['<pre><!--', '</pre>'], ['<pre>', '<!--', '</pre>'], ['<pre><!--</pre>']]) {
+    assert.deepEqual(ticketTableFacts([...lines, '', example].join('\n')).tickets, ['t/7', 't/8'], lines.join(' / '));
+  }
+  // A comment opened after the closing tag does hide what follows.
+  for (const lines of [['<pre>x</pre><!--'], ['<pre>', '</pre> <!--']]) assert.deepEqual(ticketTableFacts([...lines, example, '-->'].join('\n')).tickets, [], lines.join(' / '));
+});
+
 // The real enqueue path: enqueuePR with its own vehicle check, a feature branch, and a GitHub that allows only reads.
 test('enqueuePR: a feature PR whose extra tickets or owners are only examples is refused and nothing is written; a visible table passes (t/3321)', async () => {
   const one = table(['| t/1 | DevOps | a |']);
@@ -126,6 +136,11 @@ test('enqueuePR: a feature PR whose extra tickets or owners are only examples is
     }
   }
   assert.match(await run(threeTickets), /files_unreadable/, 'a visible table is past the vehicle check');
+  // t/3321#9: an indented example at the very start of the body; a visible table after a raw block that holds a `<!--`.
+  for (const hidden of [twoOwners, threeTickets]) {
+    for (const by of ['    ', '\t']) assert.equal(await run([hidden.replace(/^/gm, by), '', one].join('\n')), 'feature_too_small', `start of body ${JSON.stringify(by)}`);
+  }
+  assert.match(await run(['<pre><!--', '</pre>', '', threeTickets].join('\n')), /files_unreadable/, 'the table after the raw block counts');
 });
 
 // ── verdicts ─────────────────────────────────────────────────────────────────────────────────
