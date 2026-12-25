@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { guardedFs } from '../../../lib/electron-shared/__tests__/tempRootGuard';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({
@@ -18,6 +19,7 @@ vi.mock('electron', () => ({
 }));
 
 let dataRoot: string;
+let tfs: ReturnType<typeof guardedFs>;
 let savedDataRoot: string | undefined;
 let sourcesRoot: string;
 let savedSourcesRoot: string | undefined;
@@ -27,31 +29,32 @@ beforeAll(async () => {
   savedDataRoot = process.env.AI_TRIAD_DATA_ROOT;
   savedSourcesRoot = process.env.AI_TRIAD_SOURCES_ROOT;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-packreads-'));
+  tfs = guardedFs(root);
   dataRoot = path.join(root, 'data');
   sourcesRoot = path.join(root, 'sources');
-  fs.mkdirSync(path.join(dataRoot, 'summaries'), { recursive: true });
-  fs.mkdirSync(path.join(sourcesRoot, 'doc-1', 'raw'), { recursive: true });
-  fs.mkdirSync(path.join(sourcesRoot, 'doc-2'), { recursive: true });
-  fs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'snapshot.md'), '# Snapshot héllo — non-ASCII content');
-  fs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'raw', 'notes.txt'), 'not a pdf');
-  fs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'raw', 'DOC.PDF'), Buffer.from([0x25, 0x50, 0x44, 0x46]));
+  tfs.mkdirSync(path.join(dataRoot, 'summaries'), { recursive: true });
+  tfs.mkdirSync(path.join(sourcesRoot, 'doc-1', 'raw'), { recursive: true });
+  tfs.mkdirSync(path.join(sourcesRoot, 'doc-2'), { recursive: true });
+  tfs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'snapshot.md'), '# Snapshot héllo — non-ASCII content');
+  tfs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'raw', 'notes.txt'), 'not a pdf');
+  tfs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'raw', 'DOC.PDF'), Buffer.from([0x25, 0x50, 0x44, 0x46]));
   // The taxonomy layout for the taxonomy read functions: activeTaxonomyDirName is 'Origin' (the config's
   // taxonomy_dir), plus a second directory, a 'schemas' directory that must be filtered out, and a stray
   // file that is not a directory.
-  fs.mkdirSync(path.join(dataRoot, 'taxonomy', 'Origin'), { recursive: true });
-  fs.mkdirSync(path.join(dataRoot, 'taxonomy', 'legacy'), { recursive: true });
-  fs.mkdirSync(path.join(dataRoot, 'taxonomy', 'schemas'), { recursive: true });
-  fs.writeFileSync(path.join(dataRoot, 'taxonomy', 'stray.json'), 'not a directory');
-  fs.writeFileSync(path.join(dataRoot, 'taxonomy', 'Origin', 'beliefs.json'), JSON.stringify({ nodes: [
+  tfs.mkdirSync(path.join(dataRoot, 'taxonomy', 'Origin'), { recursive: true });
+  tfs.mkdirSync(path.join(dataRoot, 'taxonomy', 'legacy'), { recursive: true });
+  tfs.mkdirSync(path.join(dataRoot, 'taxonomy', 'schemas'), { recursive: true });
+  tfs.writeFileSync(path.join(dataRoot, 'taxonomy', 'stray.json'), 'not a directory');
+  tfs.writeFileSync(path.join(dataRoot, 'taxonomy', 'Origin', 'beliefs.json'), JSON.stringify({ nodes: [
     { id: 'skp-beliefs-001', category: 'beliefs', label: 'L', description: 'D', graph_attributes: { weight: 1 } },
     { noId: true },
   ] }));
   // A non-.json file with a nodes payload: the .json filter must keep it out of loadTaxonomy.
-  fs.writeFileSync(path.join(dataRoot, 'taxonomy', 'Origin', 'notes.txt'), JSON.stringify({ nodes: [{ id: 'should-not-load' }] }));
+  tfs.writeFileSync(path.join(dataRoot, 'taxonomy', 'Origin', 'notes.txt'), JSON.stringify({ nodes: [{ id: 'should-not-load' }] }));
   // Invalid JSON: loadTaxonomy must skip it, not fail the whole load.
-  fs.writeFileSync(path.join(dataRoot, 'taxonomy', 'Origin', 'broken.json'), '{ this is not json');
-  fs.writeFileSync(path.join(dataRoot, 'taxonomy', 'Origin', 'policy_actions.json'), JSON.stringify({ policies: [{ id: 'pol-1' }] }));
-  fs.writeFileSync(path.join(dataRoot, 'summaries', 'doc-1.json'), JSON.stringify({ id: 'doc-1', title: 'T' }));
+  tfs.writeFileSync(path.join(dataRoot, 'taxonomy', 'Origin', 'broken.json'), '{ this is not json');
+  tfs.writeFileSync(path.join(dataRoot, 'taxonomy', 'Origin', 'policy_actions.json'), JSON.stringify({ policies: [{ id: 'pol-1' }] }));
+  tfs.writeFileSync(path.join(dataRoot, 'summaries', 'doc-1.json'), JSON.stringify({ id: 'doc-1', title: 'T' }));
   process.env.AI_TRIAD_DATA_ROOT = dataRoot;
   process.env.AI_TRIAD_SOURCES_ROOT = sourcesRoot;
   // fileIO logs its resolved paths at module scope; keep the test output clean.
@@ -60,7 +63,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  fs.rmSync(path.dirname(dataRoot), { recursive: true, force: true });
+  tfs.rmSync(path.dirname(dataRoot), { recursive: true, force: true });
   vi.restoreAllMocks();
   const restore = (name: string, value: string | undefined): void => {
     if (value === undefined) delete process.env[name];

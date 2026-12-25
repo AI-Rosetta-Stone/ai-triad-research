@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { guardedFs } from '../../../lib/electron-shared/__tests__/tempRootGuard';
 import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/index.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -36,12 +37,14 @@ const writeMock = vi.mocked(writePackFileSync);
 const errno = (code: string, message: string): Error => Object.assign(new Error(message), { code });
 
 let dataRoot: string;
+let tfs: ReturnType<typeof guardedFs>;
 let savedDataRoot: string | undefined;
 let io: typeof import('./fileIO.js');
 
 beforeAll(async () => {
   savedDataRoot = process.env.AI_TRIAD_DATA_ROOT;
   dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-retry-'));
+  tfs = guardedFs(dataRoot);
   // Set the env before the import: fileIO resolves its data root at module scope, and the env var beats the
   // .aitriad.json data_root (lib/electron-shared/dataRootResolver.ts).
   process.env.AI_TRIAD_DATA_ROOT = dataRoot;
@@ -50,13 +53,13 @@ beforeAll(async () => {
   // The taxonomy file addTaxonomyNode writes to must exist: the old code checked for it with fs.existsSync,
   // the migrated code asks the seam, and both answer "not found" for a missing file.
   const fileName = io.taxonomyFileForPov(topic, 'safetyist')!;
-  fs.mkdirSync(path.join(dataRoot, 'taxonomy', 'Origin'), { recursive: true });
-  fs.writeFileSync(path.join(dataRoot, 'taxonomy', 'Origin', fileName), '{"nodes":[]}');
+  tfs.mkdirSync(path.join(dataRoot, 'taxonomy', 'Origin'), { recursive: true });
+  tfs.writeFileSync(path.join(dataRoot, 'taxonomy', 'Origin', fileName), '{"nodes":[]}');
   writeMock.mockImplementation(() => undefined);
 });
 
 afterAll(() => {
-  fs.rmSync(dataRoot, { recursive: true, force: true });
+  tfs.rmSync(dataRoot, { recursive: true, force: true });
   vi.restoreAllMocks();
   if (savedDataRoot === undefined) delete process.env.AI_TRIAD_DATA_ROOT;
   else process.env.AI_TRIAD_DATA_ROOT = savedDataRoot;
