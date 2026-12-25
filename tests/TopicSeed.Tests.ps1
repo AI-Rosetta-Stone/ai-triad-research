@@ -125,4 +125,13 @@ Describe 'New-TopicSeed and its approval (t/3178)' {
         @(script:Get-Nodes $script:Pack 'builder.json').Count | Should -BeGreaterThan 14
         Should -Invoke Update-TaxEmbeddings -ModuleName AITriad -Times 1 -Exactly
     }
+
+    It 'approves a fourth camp while the situations have no reading for it yet (t/3301)' {
+        $Camps = @((Get-Content -Raw (Join-Path $script:Pack 'topic.json') | ConvertFrom-Json).camps | ForEach-Object {
+                $Of = Get-Content -Raw (Join-Path $script:Pack 'camps' "$($_.key).profile.json") | ConvertFrom-Json
+                [pscustomobject]@{ key = $_.key; prefix = $_.prefix; label = $_.label; role = $_.role; description = $_.description; proponents = @($Of.proponents) } })
+        $Fourth = [pscustomobject]@{ key = 'trader'; prefix = 'trd'; label = 'Trader'; role = 'other'; description = 'Sell the power.'; proponents = @() }
+        $null = Set-TopicCamp -Path $script:Pack -Camp ($Camps + $Fourth) 6>$null 3>$null
+        git -C $script:Pack status --porcelain -- topic.json setup | Should -BeNullOrEmpty
+    }
 }

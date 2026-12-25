@@ -225,6 +225,19 @@ Describe 'Get-TopicStatus and Get-TopicCoverage (t/3181)' -Tag 'topic' {
         $status.Issue | Should -Be ''
     }
 
+    It 'does not turn a damaged pending flow into the AI topic' {
+        $root = Join-Path $TestDrive 'damaged-flow'
+        $null = New-TopicPack -Path $root -Name 'Tidal power'
+        '{' | Set-Content -LiteralPath (Join-Path $root 'setup' 'flow.json')
+        $r = Get-TopicStatus -Path $root 3>$null
+        $r.State | Should -Be 'InSetup'
+        $r.TopicId | Should -Be ''
+        $r.Name | Should -Be ''
+        $r.Issue | Should -Be ''
+        $r.Measures.NodesNotIndexed | Should -Be 0
+        @(Get-TopicCoverage -Path $root).Count | Should -Be 0
+    }
+
     It 'uses the AI topic shape with no setup stages or sub-topics' {
         $root = Join-Path $TestDrive 'ai-shape'
         New-Item -ItemType Directory -Path $root -Force | Out-Null

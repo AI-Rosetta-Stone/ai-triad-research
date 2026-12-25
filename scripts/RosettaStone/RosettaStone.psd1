@@ -45,6 +45,7 @@
         'Set-RSTopicSubtopic'
         'Test-RSTaxonomyDir'
         'Test-RSTopicCancel'
+        'Test-RSTopicChange'
         'Test-RSTopicManifest'
         'Test-RSTopicSecret'
         'Unlock-RSTopicStage'

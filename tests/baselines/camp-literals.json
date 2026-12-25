@@ -1,12 +1,12 @@
 {
-  "_doc": "Camp-literal baseline for scripts/AITriad outside tests (t/1953). Counting mode; produced by scripts/Measure-CampLiteral.ps1. Lines per category, not occurrences.",
+  "_doc": "Camp-literal baseline for scripts/AITriad outside tests (t/1953). Must equal a fresh count (t/3266); rewrite with scripts/Measure-CampLiteral.ps1. Lines per category, not occurrences.",
   "totals": {
-    "files": 79,
-    "ValidateSetCamp": 2,
+    "files": 80,
+    "ValidateSetCamp": 3,
     "TaxonomyFileName": 8,
-    "IdPrefixMap": 66,
-    "CampNameLiteral": 85,
-    "total": 161,
+    "IdPrefixMap": 79,
+    "CampNameLiteral": 88,
+    "total": 178,
     "filesNamingTaxonomyJson": 7
   },
   "files": [
@@ -22,9 +22,9 @@
       "file": "scripts/AITriad/Private/AIWordingFallback.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
-      "IdPrefixMap": 10,
-      "CampNameLiteral": 2,
-      "total": 12
+      "IdPrefixMap": 23,
+      "CampNameLiteral": 4,
+      "total": 27
     },
     {
       "file": "scripts/AITriad/Private/ClaimNodeKeyPoints.ps1",
@@ -305,6 +305,14 @@
       "IdPrefixMap": 2,
       "CampNameLiteral": 1,
       "total": 3
+    },
+    {
+      "file": "scripts/AITriad/Public/Find-TopicCamp.ps1",
+      "ValidateSetCamp": 1,
+      "TaxonomyFileName": 0,
+      "IdPrefixMap": 0,
+      "CampNameLiteral": 1,
+      "total": 2
     },
     {
       "file": "scripts/AITriad/Public/Get-AITClaim.ps1",

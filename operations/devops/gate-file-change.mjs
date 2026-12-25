@@ -230,6 +230,9 @@ export const VERDICT_SCRIPTS = [
   'lib/eslint-rules/complexity-baseline.json', // taxonomy-editor complexity-budget baseline
   'lib/eslint-rules/lib-complexity-baseline.json', // lib complexity-budget baseline
   'lib/eslint-rules/camp-literal-baseline.json', // t/2815#8 (Lead decision, TL ruling t/2815#5 names it a gate file): the camp-literal per-file baseline read by the camp-literal report and its generator; a change moves what the camp-literal check counts as allowed, so it needs the same second reader as the other lint baselines
+  'tests/baselines/camp-literals.json', // t/3266 (TL p/471#467): the PowerShell camp-literal per-file baseline; raising it with the code would pass the test, so it needs the same second reader as the TypeScript one
+  'tests/Measure-CampLiteral.Tests.ps1', // t/3266 (TL p/471#467): the test that compares a fresh count with that baseline, so it decides the verdict
+  'scripts/Measure-CampLiteral.ps1', // t/3266: produces the count that test compares, so changing it can change the verdict
   'lib/eslint-rules/bare-throw-baseline.json', // no-bare-throw baseline (lib and taxonomy-editor)
   'workflow-app/complexity-baseline.json', // workflow-app complexity-budget baseline
   'taxonomy-editor/eslint-rules/scroll-ancestors-baseline.json', // no-scroll-ancestors baseline

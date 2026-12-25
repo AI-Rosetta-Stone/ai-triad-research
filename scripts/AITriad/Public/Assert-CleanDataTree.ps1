@@ -66,6 +66,7 @@ function Assert-CleanDataTree {
     )
     begin {
         $dirty = [System.Collections.Generic.List[string]]::new()
+        $refused = [System.Collections.Generic.List[string]]::new()
     }
     process {
         foreach ($p in $Path) {
@@ -88,6 +89,11 @@ function Assert-CleanDataTree {
             $status = $run.Output
             $exit = $run.ExitCode
             if ($exit -ne 0) {
+                if ($run.PSObject.Properties['Refused'] -and $run.Refused) {
+                    # A pack-policy refusal is NOT proof that the file is outside git. Fail closed.
+                    $refused.Add($full)
+                    continue
+                }
                 # Not a git work tree (or git unavailable). The guard defends tracked
                 # state only; a target outside git has nothing to sweep — do not block.
                 Write-Verbose "Assert-CleanDataTree: '$full' is not under a git work tree (git exit $exit) — skipping clean-tree check."
@@ -100,10 +106,14 @@ function Assert-CleanDataTree {
         }
     }
     end {
-        if ($dirty.Count -eq 0) { return }
+        if ($dirty.Count -eq 0 -and $refused.Count -eq 0) { return }
 
         $fileList = ($dirty | ForEach-Object { "     - $_" }) -join "`n"
-        $problem = "Target file(s) already carry uncommitted changes; a whole-file rewrite would sweep that concurrent state into your commit:`n$fileList"
+        $refusedList = ($refused | ForEach-Object { "     - $_" }) -join "`n"
+        $problemParts = [System.Collections.Generic.List[string]]::new()
+        if ($dirty.Count -gt 0) { $problemParts.Add("Target file(s) already carry uncommitted changes; a whole-file rewrite would sweep that concurrent state into your commit:`n$fileList") }
+        if ($refused.Count -gt 0) { $problemParts.Add("The topic-pack git policy refused the clean-tree check; the file(s) cannot be shown safe to rewrite:`n$refusedList") }
+        $problem = $problemParts -join "`n"
 
         if ($Force) {
             Write-Warning "Assert-CleanDataTree: $problem`n(Proceeding anyway — $ForceReason.)"

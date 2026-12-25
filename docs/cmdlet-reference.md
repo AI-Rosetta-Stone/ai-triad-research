@@ -51,6 +51,7 @@ Get-Help <CmdletName> -Full                     # full docs for any cmdlet
 | Cmdlet | Use when |
 |--------|----------|
 | `Test-RSTopicSecret` | Check a topic pack for hard-coded credentials before pushing; reports file and line without printing the matched value (t/3205) |
+| `Test-RSTopicChange` | Check pack secrets, manifest, taxonomy shape and situation BDI before a local or GitHub commit, without running pack code (t/3301) |
 | `Get-TopicStatus` | Read setup progress, sourced-evidence measures and the next best action for a topic (t/3181) |
 | `Get-TopicCoverage` | Show camp-by-subtopic coverage with an unassigned bucket and no model call (t/3181) |
 

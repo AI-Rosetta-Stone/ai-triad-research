@@ -162,6 +162,28 @@ function Save-RSPackCommit {
         Write-Warning "RosettaStone: git has no user name or email set, so '$Message' was saved but not committed."
         return @{ Commit = $null; Note = 'Saved, but not committed: git has no user name or email set on this machine.' }
     }
+    $changeCheck = Test-RSTopicChange -Path $Path -Files $Files
+    # A commit is refused only for an error in a file it saves (the secret scan reads only those, and adds ':<line>' to the path).
+    # An error elsewhere in the pack must not block this save; warnings never block one.
+    $saved = @($Files | ForEach-Object { $_ -replace '[\\]', '/' })
+    $errors = @($changeCheck.Findings | Where-Object Severity -EQ 'error')
+    $refusing = @($errors | Where-Object { ($_.Path -replace ':\d+$', '') -in $saved })
+    $noted = @($errors | Where-Object { $_ -notin $refusing })
+    if ($noted.Count -gt 0) {
+        Write-Warning "RosettaStone: the pack has $($noted.Count) problem(s) that did not stop this save. Run Test-RSTopicChange -Path '$Path' to list them."
+    }
+    if ($refusing.Count -gt 0) {
+        $quoted = @($saved | ForEach-Object { "'$($_ -replace "'", "''")'" })
+        $safeFindings = @($refusing | ForEach-Object { "$($_.Path): $($_.Message)" }) -join '; '
+        throw (New-RSActionableError -Goal "Commit the topic change '$Message'" `
+            -Problem "The topic change check found $($refusing.Count) problem(s): $safeFindings" `
+            -Location 'Save-RSPackCommit' `
+            -NextSteps @(
+                'What you approved is saved in the files but not committed. Fix the listed files.',
+                "Check them: Test-RSTopicChange -Path '$Path'",
+                "Then commit them: git -c core.hooksPath=/dev/null -c core.fsmonitor=false -C '$Path' add -- $($quoted -join ' ')",
+                "git -c core.hooksPath=/dev/null -c core.fsmonitor=false -C '$Path' commit -m '$($Message -replace "'", "''")' -- $($quoted -join ' ')"))
+    }
     $Add = Invoke-RSPackGit -Path $Path -Arguments (@('add', '--') + $Files)
     $Run = if ($Add.ExitCode -eq 0) { Invoke-RSPackGit -Path $Path -Arguments (@('-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', $Message, '--') + $Files) } else { $Add }
     if ($Run.ExitCode -ne 0) {

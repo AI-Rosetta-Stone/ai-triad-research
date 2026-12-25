@@ -97,6 +97,22 @@ Describe 'saving a stage after an AI suggestion (t/3184)' {
     }
 }
 
+Describe 'a stage approval whose commit is refused (t/3301)' {
+    It 'says which commands finish the commit, and they do' {
+        $Pack = script:New-Pack 'refused-a'
+        $null = script:Set-Issue $Pack
+        $Bad = @([pscustomobject]@{ label = 'Cost'; description = 'Key sk-abcdefghijklmnopqrstuvwxyz pays.'; tensions = @('now or later') }, $script:Two[1])
+        $Message = try { $null = script:Set-Subtopics $Pack $Bad } catch { $_.Exception.Message }
+        $Message | Should -Match 'setup/subtopics\.json'
+        $Commands = @([regex]::Matches($Message, "git -c core\.hooksPath[^\r\n]*") | ForEach-Object { $_.Value.TrimEnd() })
+        $Commands.Count | Should -Be 2
+        $File = Join-Path $Pack 'setup' 'subtopics.json'
+        (Get-Content -Raw -LiteralPath $File).Replace('sk-abcdefghijklmnopqrstuvwxyz', 'the household') | Set-Content -LiteralPath $File -NoNewline
+        foreach ($Command in $Commands) { Invoke-Expression $Command 3>$null 6>$null }
+        git -C $Pack status --porcelain -- setup topic.json | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Set-TopicSubtopic' {
     It 'needs an approved issue' {
         $Pack = script:New-Pack 'sub-a'

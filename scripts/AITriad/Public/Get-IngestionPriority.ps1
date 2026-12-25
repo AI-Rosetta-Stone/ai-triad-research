@@ -1,6 +1,8 @@
 ﻿# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
+. (Join-Path $PSScriptRoot '..' 'Private' 'TopicIngestionKeyTexts.ps1')
+
 function Get-IngestionPriority {
     <#
     .SYNOPSIS
@@ -225,6 +227,41 @@ function Get-IngestionPriority {
         }
     }
 
+    # --- Thin camp/subtopic cells (score 12): use C7's real coverage grid, not citation counts ---
+    $topicManifest = Get-AITriadTopicManifest -DataRoot (Get-DataRoot)
+    $topicIssue = [string]$topicManifest['topic']['issue']
+    $coverageCells = @(Get-TopicCoverage -Path (Get-DataRoot))
+    $subtopicSetupPath = Join-Path (Get-DataRoot) 'setup' 'subtopics.json'
+    $subtopicLabels = @{}
+    if (Test-Path -LiteralPath $subtopicSetupPath -PathType Leaf) {
+        $subtopicSetup = Get-Content -Raw -LiteralPath $subtopicSetupPath | ConvertFrom-Json
+        foreach ($subtopic in @($subtopicSetup.subtopics)) { $subtopicLabels[[string]$subtopic.id] = [string]$subtopic.label }
+    }
+    $campLabels = @{}
+    foreach ($camp in @($topicManifest['camps'])) { $campLabels[[string]$camp['key']] = [string]$camp['label'] }
+    # The same cells Get-TopicStatus calls thin: the topic's own threshold, without the 'unassigned' bucket. -POV narrows them too.
+    $thinLimit = & (Get-Module RosettaStone) { param($Root) (Get-TopicThresholds -Context ([pscustomobject]@{ PackRoot = $Root })).thinCellDocuments } (Get-DataRoot)
+    $thinCells = $coverageCells | Where-Object { $_.Documents -le $thinLimit -and $_.Subtopic -ne 'unassigned' -and ($POV -eq 'all' -or $_.Camp -eq $POV) }
+    foreach ($cell in $thinCells) {
+        $subtopicId = [string]$cell.Subtopic
+        $subtopicLabel = if ($subtopicLabels.ContainsKey($subtopicId)) { $subtopicLabels[$subtopicId] } else { $subtopicId }
+        $campKey = [string]$cell.Camp
+        $campLabel = if ($campLabels.ContainsKey($campKey)) { $campLabels[$campKey] } else { $campKey }
+        $GapCounter++
+        $Gaps.Add([PSCustomObject][ordered]@{
+            gap_id      = "gap-$GapCounter"
+            type        = 'thin_cell'
+            score       = 12
+            pov         = $campKey
+            node_id     = $subtopicId
+            label       = "$campLabel / $subtopicLabel"
+            description = "Camp/subtopic cell '$campLabel / $subtopicLabel' has only $($cell.Documents) document(s); seek subject texts and source types about $topicIssue, $campLabel and $subtopicLabel."
+            query       = "$topicIssue, $campLabel, $subtopicLabel"
+            reason      = "Only $($cell.Documents) document(s) cover this cell; find first-hand texts, datasets and critical analyses of $topicIssue, $campLabel and $subtopicLabel."
+            key_texts   = Get-TopicCampKeyTexts -PackRoot (Get-DataRoot) -CampKey $campKey
+        })
+    }
+
     # Sort by score descending, take TopN
     $RankedGaps = @($Gaps | Sort-Object { $_.score } -Descending | Select-Object -First $TopN)
     Write-OK "Found $($Gaps.Count) total gaps, showing top $($RankedGaps.Count)"
@@ -285,6 +322,9 @@ function Get-IngestionPriority {
             label       = $Gap.label
             description = $Gap.description
         }
+        if ($Gap.PSObject.Properties['query']) { $Entry['query'] = $Gap.query }
+        if ($Gap.PSObject.Properties['reason']) { $Entry['reason'] = $Gap.reason }
+        if ($Gap.PSObject.Properties['key_texts']) { $Entry['key_texts'] = @($Gap.key_texts) }
         if ($AIRecommendations) {
             $Rec = $AIRecommendations | Where-Object { $_.gap_id -eq $Gap.gap_id } | Select-Object -First 1
             if ($Rec) {

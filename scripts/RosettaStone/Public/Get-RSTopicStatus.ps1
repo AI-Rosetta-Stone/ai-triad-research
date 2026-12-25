@@ -53,7 +53,7 @@ function Get-RSTopicStatus {
     }
     $issue = if ($pending.Contains('issue')) { [string]$pending['issue'] } else { [string]$topic['issue'] }
     $budget = if ($null -ne $flow -and $flow.Contains('budgetUsd')) { [double]$flow['budgetUsd'] } else { 0.0 }
-    $state = if ($null -eq $flow) { 'Ready' } elseif (@($stageList | Where-Object { $_.State -ne 'approved' }).Count -eq 0) { 'Ready' } else { 'InSetup' }
+    $state = if ($null -eq $flow -and -not $ctx.SetupFlowFilePresent) { 'Ready' } elseif (@($stageList | Where-Object { $_.State -ne 'approved' }).Count -eq 0 -and $null -ne $flow) { 'Ready' } else { 'InSetup' }
     $measures = [pscustomobject]@{
         Evidenced = $summary.Evidenced
         CitedNotEvidenced = $summary.CitedNotEvidenced

@@ -60,8 +60,10 @@ function Test-TopicSecretText {
 function Find-TopicSecret {
     [CmdletBinding()]
     [OutputType([pscustomobject[]])]
-    param([Parameter(Mandatory)][string]$Root)
+    param([Parameter(Mandatory)][string]$Root, [string[]]$RelativePath)
     Set-StrictMode -Version Latest
+    $wanted = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($name in @($RelativePath)) { if ($name) { [void]$wanted.Add(($name -replace '[\\]', '/').TrimStart('/')) } }
     $extensions = @('.json', '.md', '.txt', '.yml', '.yaml', '.ps1', '.psm1', '.psd1', '.js', '.jsx', '.ts', '.tsx', '.cs', '.py', '.xml', '.config', '.env', '.sh', '.toml', '.ini', '.csv', '.html', '.htm', '.properties', '.pem', '.key', '.ppk', '.asc', '.local')
     $files = @(Get-ChildItem -LiteralPath $Root -Recurse -File -Force | Where-Object {
             $_.FullName -notmatch '[\\/]\.git([\\/]|$)' -and
@@ -69,6 +71,7 @@ function Find-TopicSecret {
         } | Sort-Object FullName)
     foreach ($file in $files) {
         $relative = $file.FullName.Substring($Root.Length).TrimStart([char]92, [char]47) -replace '[\\]', '/'
+        if ($wanted.Count -gt 0 -and -not $wanted.Contains($relative)) { continue }
         if ($file.Length -gt 10MB) {
             New-TopicSecretFinding -RelativePath $relative -Line 0 -Code 'secret_scan_file_too_large' -Message 'Text file exceeds the 10 MB secret-scan limit; split it or scan it explicitly before pushing.'
             continue
