@@ -8948,3 +8948,63 @@ Secondary failure: `git rev-parse --show-toplevel` inside a worktree returns the
 **Status:** Active — 3 instances across 3 agents, all during the same 2026-11-09 outage (Sage p/335#325/t/4939, shape B; ServerAPI p/921#12 + DevOps Lead p/921#13, shape A via close/reopen; DevOps Lead p/331#2691, 10-run sweep proving full rerun fixes shape A too). **Corrected (TL p/335#327):** full rerun is the primary fix for both shapes; close/reopen is the last resort, not a shape-A-specific requirement.
 
 **Applies To:** All agents recovering a PR's required-status-checks after any GitHub Actions/Checks API outage or similar infrastructure incident that leaves a run in a broken, non-standard-failure state.
+
+## #439 [Data] A Read Path That "Tidies" Unrecognised Files Deletes User Data — Scans and Index Rebuilds Must Never Write or Delete (t/2970)
+
+**Pattern:** A listing, scan or index-rebuild selects files by a broad name pattern, assumes every match is its own record type, and "repairs" any that doesn't fit by rewriting it under a new name and deleting the original.
+
+**Instances:**
+- 2026-12-23 — ServerStorage (t/2970): listing debates could start an index rebuild that took every `debate-*.json`, including comments and glossary files. Those have no `id`, so each was moved to `debate-undefined.json` and the original deleted; each move overwrote the last. Move code dated from 2026-05-02. Production: 2 comments files and 1 `debate-undefined.json` gone; parent debates already deleted, so no recovery (t/2970#16, #17). The loss was still real: one user very likely lost comments while the debate still existed (t/2970#17). Fixed in #8389, live about 06:15 EST. The same logic was also in `lib/debate` and the desktop app (#8391, t/2990).
+
+**Root Cause:** The scan treated "matches my glob" as "is mine" and put destructive repair on a read path. A missing `id` became the string `undefined` in the target name instead of stopping the move. The logic was copied to three places.
+
+**Prevention:**
+1. A read must never delete, move or overwrite user data. Repairs run as an explicit, separately invoked step.
+2. Code that tidies files leaves unrecognised ones alone. Act only on a positive match (name shape and a valid, safe `id`); if the target exists, keep both and `WARN`.
+3. Before calling the incident fixed, search for copies of the logic (server, shared lib, desktop).
+4. Alert on deletes no user asked for. No alert caught this; it was found by reading code.
+
+**Status:** Fixed in production and on main. Prevention (t/3008) and alerting on deletes (t/3009, proven by a test delete) done.
+
+**Applies To:** All agents writing storage, listing, scanning, migration or cleanup code.
+
+## #440 [PowerShell] An Inline Mutation Restore Around `Invoke-Pester` Overwrites the Installed Pester Module (`$p` Is Clobbered) (t/3220)
+
+**Pattern:** A shell command injects a fault into a file, runs `Invoke-Pester`, then restores through the variable that held the file path. `Invoke-Pester` has changed the caller's `$p` to the path of its own `Pester.ps1`, so the "restore" writes the source file over the installed module.
+
+**Instances:**
+- t/2231 — first overwrite; the `$p` behaviour was identified there (t/2231#5).
+- t/2355 — second overwrite.
+- 2026-12-24 10:28:59 EST — DevOps Worker (t/3220): an inline command restored `pr-doctor.ps1` with `[IO.File]::WriteAllText((Resolve-Path $p), $orig)` and wrote it over Pester 5.7.1. The restore never reached the worktree, so the injected fault was committed (`663ff62c9`, local only). Later local Pester runs executed the PR doctor wrapper instead of Pester.
+
+**Root Cause:** The restore target was held in a variable that the test run could change. Earlier guards read committed scripts, or protected only callers of `safe-mutant-write.mjs`; an inline command passes neither.
+
+**Prevention:**
+1. Do fault injection with `withMutant` (`safe-mutant-write.mjs`), not a hand-written restore.
+2. Never keep a restore path in `$p` across `Invoke-Pester`.
+3. Protect the installed module itself: read-only attribute on its files. This makes the write fail loudly, but it is not a security boundary: clearing the attribute or replacing the file bypasses it.
+4. A guard for this class must see inline commands, not only saved or committed scripts.
+5. After such an overwrite: don't trust local Pester results from the window (watch for `0 passed`, `0 failed`), and check that the fault was not committed.
+
+**Status:** Prevention in place — 3 instances. Module restored from a signed copy; the installed 5.7.1, 6.1.0 and 6.2.0 files made read-only and a write-open verified refused (t/3220#10, t/3226#2). A second overwritten file, `Pester.ScriptScope.ps1`, was found in 6.2.0 (t/3226; likely the same cause, not proven). Hook for inline commands done (t/3224). Its limits (t/3224#2): sessions already running are uncovered until restart, Codex agents are not reached, and it reads command text only, so a saved script or a renamed variable gets past. It fails open; the read-only files are the backstop.
+
+**Applies To:** All agents running Pester, especially mutation or fault-injection checks.
+
+## #441 [Build] A Named Import From a Node Module Reachable by the Renderer Fails Only Under the Vite Dev Server (t/3370)
+
+**Pattern:** Code in a shared library gains a named import from a Node module (`import { randomBytes } from 'node:crypto'`) and then becomes reachable from renderer screens. The Vite dev server replaces Node modules with a stub that throws when a named import is read, so the page fails while loading. The production build does not.
+
+**Instances:**
+- 2026-12-24 — #8659 (`cb4e825ec`, t/3283) made `lib/topic/packFiles.ts` reachable from the screens. On 2026-12-25 the desktop app run from the code showed "Taxonomy Editor failed to start" (t/3370). Fixed in #8735 (`e1317d716`): import the module, not the name.
+
+**Root Cause:** The dev server and the built app treat the same import differently, and every check ran on the built side: the build gate allows `crypto` as a name, the render smoke test passed, and no CI job starts the dev server. Review missed it. The import was new: #8525 added it on 2026-12-24 at 12:16 EST, about six hours before #8659 made the file reachable from the screens.
+
+**Prevention:**
+1. In any file the renderer can reach, import a Node module as a whole, never a name from it.
+2. Keep `nodeNamedImports.test.ts`, which walks the screens' import graph and fails on a named Node import.
+3. When a change makes a shared-library file newly reachable from the screens, treat its imports as new renderer code.
+4. A passing build or packed-app check says nothing about `npm run dev`. For renderer import changes, load the page on the dev server.
+
+**Status:** Fixed and covered by test. Residual: no CI job starts the dev server, so other dev-only faults can still get through (t/3370#3; no ticket unless it recurs).
+
+**Applies To:** All agents editing shared libraries or renderer imports, and reviewers of those changes.
