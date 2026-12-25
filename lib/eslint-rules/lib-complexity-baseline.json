@@ -181,7 +181,7 @@
     "countOver": 1
   },
   "debate/debateEngine/phases/crossRespond.ts": {
-    "max": 135,
+    "max": 105,
     "countOver": 3
   },
   "debate/debateEngine/phases/diversityInjection.ts": {

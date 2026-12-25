@@ -894,49 +894,40 @@ async function buildTurnInput(engine: DebateEngineInternals, round: number, phas
   return { pipelineInput, taxonomyContext, commitmentContext, responderEdgesUsed, concessionCandidateIds };
 }
 
-export async function runCrossRespondRound(engine: DebateEngineInternals, round: number, phase: DebatePhase = 'argumentation'): Promise<void> {
-  engine.checkAborted();
+type TurnResult = Awaited<ReturnType<typeof executeTurnWithRetry>>;
 
-  const { modResult, modEntry } = await runModeratorStep(engine, round, phase);
-  const { responder, focusPoint, addressing, intervention: activeIntervention, diagnostics } = modResult;
-  const an = engine.session.argument_network;
+/** The Talmudic source cards this debate has already used. */
+function usedTalmudicCardIds(engine: DebateEngineInternals): Set<string> {
+  return new Set<string>(
+    (engine.session.dialectical_diagnostics ?? [])
+      .map(d => d.reference_selection?.selected_card?.id)
+      .filter((id): id is string => !!id)
+  );
+}
 
-  // ── Talmudic dialectical state ────────────────────────
-  const dialecticalDiag = modResult.selectionResult.dialectical_diagnostic;
-  let _talmudicSelection: TalmudicReferenceSelection | undefined;
-  let _talmudicCardEntryId: string | undefined;
+/** Offers the speaker a Talmudic source card that fits the moderator's diagnosis, when there is a corpus and one fits. */
+function offerTalmudicCard(engine: DebateEngineInternals, { selectionResult, diagnostics }: ModeratorResult, label: string, pipelineInput: TurnPipelineInput): { selection?: TalmudicReferenceSelection; cardEntryId?: string } {
+  const dialecticalDiag = selectionResult.dialectical_diagnostic;
+  if (!dialecticalDiag || !engine._talmudicCorpus) return {};
+  const selection = retrieveTalmudicReference({
+    corpus: engine._talmudicCorpus,
+    resolution: engine.session.topic.final,
+    diagnostic: dialecticalDiag,
+    recentScheme: diagnostics.recentScheme ?? null,
+    usedCardIds: usedTalmudicCardIds(engine),
+    minScore: engine.config.talmudicReferences?.minScore,
+  });
+  if (!selection.selected_card) return { selection };
+  const directive = formatTalmudicSourceDirective(selection, label, engine.topic);
+  const cardEntry = engine.addEntry({ type: 'system', speaker: 'system', content: directive, taxonomy_refs: [] });
+  pipelineInput.talmudicReferenceDirective = directive;
+  pipelineInput.talmudicReferenceCardId = selection.selected_card.id;
+  return { selection, cardEntryId: cardEntry.id };
+}
 
-  // Generate response
-  const info = engine.getSoulForSpeaker(responder);
-  engine.progress('debate', responder, `${info.label} responding (round ${round})`);
-
-  const { pipelineInput, taxonomyContext, commitmentContext, responderEdgesUsed, concessionCandidateIds } = await buildTurnInput(engine, round, phase, modResult, info);
-
-  // ── Talmudic source card injection (requires pipelineInput + info to be defined) ──
-  if (dialecticalDiag && engine._talmudicCorpus) {
-    const usedCardIds = new Set<string>(
-      (engine.session.dialectical_diagnostics ?? [])
-        .map(d => d.reference_selection?.selected_card?.id)
-        .filter((id): id is string => !!id)
-    );
-    _talmudicSelection = retrieveTalmudicReference({
-      corpus: engine._talmudicCorpus,
-      resolution: engine.session.topic.final,
-      diagnostic: dialecticalDiag,
-      recentScheme: diagnostics.recentScheme ?? null,
-      usedCardIds,
-      minScore: engine.config.talmudicReferences?.minScore,
-    });
-    if (_talmudicSelection.selected_card) {
-      const directive = formatTalmudicSourceDirective(_talmudicSelection, info.label, engine.topic);
-      const cardEntry = engine.addEntry({ type: 'system', speaker: 'system', content: directive, taxonomy_refs: [] });
-      _talmudicCardEntryId = cardEntry.id;
-      pipelineInput.talmudicReferenceDirective = directive;
-      pipelineInput.talmudicReferenceCardId = _talmudicSelection.selected_card.id;
-    }
-  }
-
-  const envelopeGenerate = engine.adapter.generate
+/** Sends a whole request to the adapter, counting calls and time; undefined when the adapter can't take one. */
+function envelopeGenerateFor(engine: DebateEngineInternals) {
+  return engine.adapter.generate
     ? async (request: import('../../cacheTypes.js').GenerateRequest, label: string) => {
         await engine.throttle();
         engine.progress('generating', undefined, label);
@@ -955,8 +946,11 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
         }
       }
     : undefined;
+}
 
-  // ── Cross-respond with per-turn validation + retry loop ──
+/** What the retry loop calls to run, assemble and judge a turn. Also puts the pre-check settings into the turn's input. */
+function turnCallbacks(engine: DebateEngineInternals, responder: SpeakerId, pipelineInput: TurnPipelineInput): TurnRetryCallbacks {
+  const envelopeGenerate = envelopeGenerateFor(engine);
   const knownIds = engine.getKnownNodeIds();
   const vConfig = resolveTurnValidationConfig(engine.config.turnValidation);
 
@@ -970,7 +964,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
   pipelineInput.preCheckModel = vConfig.preCheckModel;
   pipelineInput.skipPreCheck = vConfig.skipPreCheck;
 
-  const retryCallbacks: TurnRetryCallbacks = {
+  return {
     runPipeline: (input) => runTurnPipeline(
       input, boundStageGenerate,
       (_stage, label) => engine.progress('generating', responder, label),
@@ -983,8 +977,10 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
       ? (p, l) => engine.generateWithModel(p, l, engine.config.model, JUDGE_TIMEOUT_MS)
       : undefined,
   };
+}
 
-  const retryInput: TurnRetryInput = {
+function turnRetryInput(engine: DebateEngineInternals, round: number, { responder, intervention: activeIntervention }: ModeratorResult, pipelineInput: TurnPipelineInput): TurnRetryInput {
+  return {
     pipelineInput,
     validationConfig: engine.config.turnValidation,
     model: resolveModelForSpeaker(engine, responder),
@@ -1001,6 +997,13 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     audience: engine.config.audience,
     pendingIntervention: activeIntervention,
   };
+}
+
+/** The speaker's turn, checked and retried, on another model when the first one fails. */
+async function takeTurn(engine: DebateEngineInternals, round: number, phase: DebatePhase, modResult: ModeratorResult, pipelineInput: TurnPipelineInput): Promise<TurnResult> {
+  const { responder } = modResult;
+  const retryCallbacks = turnCallbacks(engine, responder, pipelineInput);
+  const retryInput = turnRetryInput(engine, round, modResult, pipelineInput);
 
   engine.checkAborted();
   getGlobalRecorder()?.setEventContext({
@@ -1011,89 +1014,124 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     round,
     turn_index: engine.session.transcript.length,
   });
-  const turnResult = await engine.executeWithModelFailover(responder, async (model) => {
+  return engine.executeWithModelFailover(responder, async (model) => {
     pipelineInput.model = model;
     retryInput.model = model;
     return executeTurnWithRetry(retryInput, retryCallbacks);
   });
-  let { statement, taxonomyRefs, meta, validation, attempts, pipelineResult } = turnResult;
+}
+
+function parseOvergenDraft(raw: string): DraftWorkProduct {
+  const parsed = parseJsonRobust(raw) as Record<string, unknown>;
+  return {
+    statement: (parsed.statement as string) ?? '',
+    turn_symbols: Array.isArray(parsed.turn_symbols) ? parsed.turn_symbols : [],
+    claim_sketches: Array.isArray(parsed.claim_sketches) ? parsed.claim_sketches : [],
+    key_assumptions: Array.isArray(parsed.key_assumptions) ? parsed.key_assumptions : [],
+    disagreement_type: (parsed.disagreement_type as string) ?? '',
+  } as DraftWorkProduct;
+}
+
+function overgenInput(engine: DebateEngineInternals, responder: SpeakerId): Parameters<typeof runOvergenPipeline>[3] {
+  const poverInfo = engine.getSoulForSpeaker(responder);
+  return {
+    speaker: responder,
+    camps: engine.topic,
+    topicId: engine.topic.id,
+    existingNodes: engine.session.argument_network?.nodes ?? [],
+    existingEdges: engine.session.argument_network?.edges ?? [],
+    cruxes: engine.session.crux_tracker,
+    label: poverInfo.label,
+    pov: poverInfo.pov,
+    topic: engine.session.topic.final,
+    domainPhrase: engine.config.domainPhrase,
+    recentTranscript: formatRecentTranscript(engine.session.transcript, engine.topic, OVERGEN_TRANSCRIPT_WINDOW_TURNS, engine.session.context_summaries),
+    audience: engine.config.audience,
+    currentCruxContext: engine.session.crux_tracker?.length
+      ? engine.session.crux_tracker.map(c => `- ${c.description} [${c.state}]`).join('\n')
+      : undefined,
+    topicScope: engine.session.topic.scope,
+  };
+}
+
+function runOvergen(engine: DebateEngineInternals, responder: SpeakerId, draftPromptText: string, embedFn: (text: string) => Promise<number[]>) {
+  const draftModel = engine.config.stageModels?.draft ?? resolveModelForSpeaker(engine, responder);
+  const draftTemp = engine.config.temperature ?? DEFAULT_TEMPERATURE;
+  const draftFn = async () => {
+    const raw = await engine.stageGenerate(
+      draftPromptText, draftModel,
+      { temperature: draftTemp },
+      `${responder} overgen-draft`,
+    );
+    return parseOvergenDraft(raw);
+  };
+
+  const rewriteGenerateFn = async (prompt: string) =>
+    engine.stageGenerate(prompt, draftModel, { temperature: draftTemp }, `${responder} overgen-rewrite`);
+
+  return runOvergenPipeline(draftFn, rewriteGenerateFn, embedFn, overgenInput(engine, responder));
+}
+
+function recordOvergen(engine: DebateEngineInternals, responder: SpeakerId, diagnostics: OvergenDiagnostics): void {
+  getGlobalRecorder()?.record({
+    type: 'system.info', component: 'overgen-pipeline', level: 'info',
+    speaker: responder, debate_id: engine.session?.id,
+    message: `Over-gen pipeline complete: ${diagnostics.claims_pooled} pooled → ${diagnostics.claims_after_dedup} deduped → ${diagnostics.claims_selected} selected`,
+    data: diagnostics as unknown as Record<string, unknown>,
+  });
+}
+
+/** The statement to save: the first draft, or, when the over-generation experiment is on and works, the one it wrote. */
+async function overgenStatement(engine: DebateEngineInternals, responder: SpeakerId, { statement, pipelineResult }: TurnResult) {
+  const result: { statement: string; diagnostics?: OvergenDiagnostics } = { statement };
+  const embedFn = engine.config.embedFn;
+  if (!engine.config.experiment_overgen_select_rewrite || !embedFn) return result;
+  try {
+    const draftDiagnostic = pipelineResult.stage_diagnostics.find(s => s.stage === 'draft');
+    const draftPromptText = draftDiagnostic?.prompt;
+    if (!draftPromptText) return result;
+    const overgenResult = await runOvergen(engine, responder, draftPromptText, embedFn);
+    result.diagnostics = overgenResult.diagnostics;
+    if (overgenResult.coherence_gate_miss) engine._overgenCoherenceGateMiss = true;
+    result.statement = overgenResult.draft.statement;
+    recordOvergen(engine, responder, overgenResult.diagnostics);
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'overgen-pipeline', level: 'warn',
+      debate_id: engine.session?.id, speaker: responder,
+      message: 'Over-gen pipeline failed — using original draft',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+  }
+  return result;
+}
+
+export async function runCrossRespondRound(engine: DebateEngineInternals, round: number, phase: DebatePhase = 'argumentation'): Promise<void> {
+  engine.checkAborted();
+
+  const { modResult, modEntry } = await runModeratorStep(engine, round, phase);
+  const { responder, focusPoint, addressing, intervention: activeIntervention } = modResult;
+  const an = engine.session.argument_network;
+
+  // ── Talmudic dialectical state ────────────────────────
+  const dialecticalDiag = modResult.selectionResult.dialectical_diagnostic;
+
+  // Generate response
+  const info = engine.getSoulForSpeaker(responder);
+  engine.progress('debate', responder, `${info.label} responding (round ${round})`);
+
+  const { pipelineInput, taxonomyContext, commitmentContext, responderEdgesUsed, concessionCandidateIds } = await buildTurnInput(engine, round, phase, modResult, info);
+
+  // ── Talmudic source card injection (requires pipelineInput + info to be defined) ──
+  const { selection: _talmudicSelection, cardEntryId: _talmudicCardEntryId } = offerTalmudicCard(engine, modResult, info.label, pipelineInput);
+
+  // ── Cross-respond with per-turn validation + retry loop ──
+  const turnResult = await takeTurn(engine, round, phase, modResult, pipelineInput);
+  const { taxonomyRefs, meta, validation, attempts, pipelineResult } = turnResult;
   enrichTaxonomyRefs(engine, taxonomyRefs);
 
   // ── Over-generate/select/rewrite pipeline (t/1581) ──
-  let overgenDiagnostics: OvergenDiagnostics | undefined;
-  let overgenCoherenceMiss = false;
-  if (engine.config.experiment_overgen_select_rewrite && engine.config.embedFn) {
-    try {
-      const draftDiagnostic = pipelineResult.stage_diagnostics.find(s => s.stage === 'draft');
-      const draftPromptText = draftDiagnostic?.prompt;
-      const draftModel = engine.config.stageModels?.draft ?? resolveModelForSpeaker(engine, responder);
-      const draftTemp = engine.config.temperature ?? DEFAULT_TEMPERATURE;
-
-      if (draftPromptText) {
-        const embedFn = engine.config.embedFn;
-        const draftFn = async () => {
-          const raw = await engine.stageGenerate(
-            draftPromptText, draftModel,
-            { temperature: draftTemp },
-            `${responder} overgen-draft`,
-          );
-          const parsed = parseJsonRobust(raw) as Record<string, unknown>;
-          return {
-            statement: (parsed.statement as string) ?? '',
-            turn_symbols: Array.isArray(parsed.turn_symbols) ? parsed.turn_symbols : [],
-            claim_sketches: Array.isArray(parsed.claim_sketches) ? parsed.claim_sketches : [],
-            key_assumptions: Array.isArray(parsed.key_assumptions) ? parsed.key_assumptions : [],
-            disagreement_type: (parsed.disagreement_type as string) ?? '',
-          } as DraftWorkProduct;
-        };
-
-        const rewriteGenerateFn = async (prompt: string) =>
-          engine.stageGenerate(prompt, draftModel, { temperature: draftTemp }, `${responder} overgen-rewrite`);
-
-        const poverInfo = engine.getSoulForSpeaker(responder);
-        const overgenResult = await runOvergenPipeline(
-          draftFn, rewriteGenerateFn, embedFn,
-          {
-            speaker: responder,
-            camps: engine.topic,
-            topicId: engine.topic.id,
-            existingNodes: engine.session.argument_network?.nodes ?? [],
-            existingEdges: engine.session.argument_network?.edges ?? [],
-            cruxes: engine.session.crux_tracker,
-            label: poverInfo.label,
-            pov: poverInfo.pov,
-            topic: engine.session.topic.final,
-            domainPhrase: engine.config.domainPhrase,
-            recentTranscript: formatRecentTranscript(engine.session.transcript, engine.topic, OVERGEN_TRANSCRIPT_WINDOW_TURNS, engine.session.context_summaries),
-            audience: engine.config.audience,
-            currentCruxContext: engine.session.crux_tracker?.length
-              ? engine.session.crux_tracker.map(c => `- ${c.description} [${c.state}]`).join('\n')
-              : undefined,
-            topicScope: engine.session.topic.scope,
-          },
-        );
-
-        overgenDiagnostics = overgenResult.diagnostics;
-        overgenCoherenceMiss = overgenResult.coherence_gate_miss;
-        if (overgenCoherenceMiss) engine._overgenCoherenceGateMiss = true;
-        statement = overgenResult.draft.statement;
-
-        getGlobalRecorder()?.record({
-          type: 'system.info', component: 'overgen-pipeline', level: 'info',
-          speaker: responder, debate_id: engine.session?.id,
-          message: `Over-gen pipeline complete: ${overgenResult.diagnostics.claims_pooled} pooled → ${overgenResult.diagnostics.claims_after_dedup} deduped → ${overgenResult.diagnostics.claims_selected} selected`,
-          data: overgenResult.diagnostics as unknown as Record<string, unknown>,
-        });
-      }
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'overgen-pipeline', level: 'warn',
-        debate_id: engine.session?.id, speaker: responder,
-        message: 'Over-gen pipeline failed — using original draft',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-    }
-  }
+  const { statement, diagnostics: overgenDiagnostics } = await overgenStatement(engine, responder, turnResult);
 
   // Update per-speaker hint streaks for hopeless hint suppression.
   // Uses the final validation's repairHints — these are the hints that persisted
