@@ -48,11 +48,21 @@ jobs:
           function Protect-Property([string]$s) { (Protect-Data $s).Replace(':', '%3A').Replace(',', '%2C') }
           $token = [guid]::NewGuid().ToString('N')
           Write-Host "::stop-commands::$token"
+          $failed = $false
           try {
               Import-Module (Join-Path $env:PLATFORM_DIR 'scripts' 'RosettaStone' 'RosettaStone.psd1')
               $result = Test-RSTopicChange -Path (Get-Location).Path
           }
+          catch {
+              # Printed here, while commands are off: the message can quote text from the topic.
+              $failed = $true
+              Write-Host (Protect-Data $_.Exception.Message)
+          }
           finally { Write-Host "::$token::" }
+          if ($failed) {
+              Write-Host '::error title=checker_failed::The checker could not run on this topic. Its message is in the log above.'
+              exit 1
+          }
           foreach ($finding in $result.Findings) {
               $kind = if ($finding.Severity -eq 'error') { 'error' } else { 'warning' }
               # A secret's path ends in its line number (notes.md:3); an annotation takes the two apart.

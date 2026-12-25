@@ -21,11 +21,11 @@ function makePack(change = () => {}) {
   return dir;
 }
 
-function check(dir) {
+function check(dir, platform = repo) {
   const file = path.join(os.tmpdir(), `t3301-check-${process.pid}.ps1`);
   fs.writeFileSync(file, script);
   try {
-    const r = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', file], { cwd: dir, encoding: 'utf8', env: { ...process.env, PLATFORM_DIR: repo } });
+    const r = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', file], { cwd: dir, encoding: 'utf8', env: { ...process.env, PLATFORM_DIR: platform } });
     assert.equal(r.error, undefined, 'pwsh must run');
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   } finally { fs.rmSync(file, { force: true }); }
@@ -89,6 +89,31 @@ test('text from the topic cannot write a workflow command', () => {
     assert.equal(commands(r.out).some((l) => l.startsWith('::error::planted')), false, r.out);
     assert.ok(commands(r.out).some((l) => l.includes('x%0A::error::planted')), 'the id is still reported, escaped');
   });
+});
+
+test('a checker that crashes fails the job, and its message is only printed while commands are off', () => {
+  const platform = fs.mkdtempSync(path.join(os.tmpdir(), 't3301-broken-'));
+  const mod = path.join(platform, 'scripts', 'RosettaStone');
+  fs.mkdirSync(mod, { recursive: true });
+  fs.writeFileSync(path.join(mod, 'RosettaStone.psd1'), "@{ RootModule = 'RosettaStone.psm1'; ModuleVersion = '1.0' }\n");
+  fs.writeFileSync(path.join(mod, 'RosettaStone.psm1'), 'throw "boom`n::error::planted ##[error]planted"\n');
+  const dir = makePack();
+  try {
+    const r = check(dir, platform);
+    assert.equal(r.code, 1, r.out);
+    const outside = [];
+    let stop = null;
+    for (const l of r.out.split(/\r?\n/)) {
+      if (stop) { if (l === `::${stop}::`) stop = null; continue; }
+      const s = /^::stop-commands::(.+)$/.exec(l);
+      if (s) stop = s[1]; else outside.push(l);
+    }
+    assert.equal(outside.join('\n').includes('planted'), false, r.out);
+    assert.ok(commands(r.out).some((l) => l.startsWith('::error title=checker_failed::')), r.out);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(platform, { recursive: true, force: true });
+  }
 });
 
 test('the workflow pins the checker to a full commit, keeps the job name, and asks for no credential', () => {
