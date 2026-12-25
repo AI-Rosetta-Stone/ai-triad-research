@@ -5,7 +5,7 @@
 // follow the command contract (t/3149#9). Types and names only; it is outside main/ and renderer/ so both may import it.
 // Two points the contract left open were confirmed by PowerShell (p/373#11).
 
-import type { SetupFlow, SetupScope, SetupSubtopics, StageId } from '../../../lib/topic/setupSchema.js';
+import type { CampProfile, SetupFlow, SetupScope, SetupSubtopics, StageId } from '../../../lib/topic/setupSchema.js';
 
 export type TopicModelCommand =
   | 'Test-TopicIssue' | 'Find-TopicSubtopic' | 'Find-TopicCamp' | 'New-TopicSeed' | 'New-CampPersona' | 'Test-CampPersona';
@@ -96,6 +96,20 @@ export type TopicScopeRead =
   | { state: 'invalid'; problem: string };
 export type TopicSubtopicsRead =
   | { state: 'ok'; subtopics: SetupSubtopics }
+  | { state: 'absent' }
+  | { state: 'invalid'; problem: string };
+
+/** t/3341: an approved topic's camps, from topic.json and each camp's profile file. `absent` until stage 3 writes topic.json. */
+export interface TopicSetupCamp {
+  key: string; prefix: string; label: string; role: string; description: string;
+  /** Only when the manifest declares palette slots. */
+  slot?: string;
+  /** Empty when the camp has no profile file. */
+  proponents: CampProfile['proponents'];
+  keyTexts: CampProfile['keyTexts'];
+}
+export type TopicCampsRead =
+  | { state: 'ok'; camps: TopicSetupCamp[]; policyActions: boolean; empiricalFactCheck: boolean }
   | { state: 'absent' }
   | { state: 'invalid'; problem: string };
 
