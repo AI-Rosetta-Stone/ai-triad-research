@@ -99,6 +99,9 @@ function Get-AIWorkedExample {
     $Table = @{
         'taxonomy-proposal-canonical-forms-example' = ' (e.g., `safety_alignment`, `governance_adaptive`)'
         'taxonomy-proposal-camp-term-example' = ' (e.g., `safety_alignment` for safetyist, `commercial_alignment` for accelerationist)'
+        'logical-form-formalization-wrapper-examples' = ' — "A Belief within accelerationist discourse that …", "safetyist discourse holds / aims to …", "the skeptic view is that …" are meta-descriptive framing'
+        'logical-form-formalization-stance-examples' = ' such as "Skeptics support X", "reflects the belief that X", "aligns with the accelerationist view that X", or "the administration aims / seeks / intends to X"'
+        'logical-form-formalization-subject-example' = ' Example: for "The document highlights GDPR Article 22 as a mechanism to protect individual autonomy; skeptics support these rights", emit predicate "protect" (agent GDPR, patient "individual autonomy"), not "support" (agent "skeptics"); the desire is already in modality.attitude.'
         'pov-summary-system-edge-cases' = @'
 
   Edge cases:
