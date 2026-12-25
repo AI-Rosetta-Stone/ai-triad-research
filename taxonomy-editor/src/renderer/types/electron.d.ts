@@ -8,6 +8,7 @@ import type { DebateGlossary, GlossaryDraftRequest, GlossaryDraftResult, Registr
 import type { EdgesFile } from '@lib/debate/taxonomyTypes';
 import type { OpenTopicAnswer } from '../bridge/openTopicTypes';
 import type { TopicPersonasAnswer } from '../bridge/topicPersonasTypes';
+import type { SourceMarksAnswer } from '../bridge/sourceMarksTypes';
 import type { DynamicModelEntry } from '@lib/ai-client/registry';
 import type { UserPreferences, BriefExportRequest, BriefExportJobView, BriefExportRecord, FetchRelevantNodesPayload, RelevantTaxonomyResult, FetchClaimAttributionPayload, ClaimAttributionResponse, GenerateTextIpcPayload, StartInquiryRequest, InquiryStatusResponse, InquiryResult, InquiryResultSummary, NodeDeleteLogEntry, RefreshModelsRequest, RefreshModelsResponse } from '../bridge/types';
 import type { BriefArtifactName } from '../../../../lib/brief/types';
@@ -156,6 +157,8 @@ export interface ElectronAPI {
   getOpenTopic: () => Promise<OpenTopicAnswer>;
   /** t/2751: the open topic's personas and wording; a resolver error comes back as a value. Desktop only. */
   getTopicPersonas: () => Promise<TopicPersonasAnswer>;
+  /** t/3303: which of the served topic's points have no source. Desktop only. */
+  getSourceMarks: () => Promise<SourceMarksAnswer>;
   loadAIModels: () => Promise<unknown>;
   refreshAIModels: (opts?: RefreshModelsRequest) => Promise<RefreshModelsResponse>;
   // Unconditionally implemented in preload.cts; required-ness verified t/3532.
