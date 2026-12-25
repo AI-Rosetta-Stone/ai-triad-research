@@ -3,8 +3,9 @@
 
 // t/3193: one setup command at a time: run it, follow its progress, cancel it. A command that fails still resolves (status `Failed`);
 // only a broken bridge rejects, and that is turned into the same shape so every screen has one way to show it.
+// t/3334: a run is kept outside the screen, under `key`, so a person who leaves a step and comes back still sees it running or finished.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { TopicCommandName, TopicStepResult } from '../../../shared/topicSetupContract';
@@ -25,6 +26,22 @@ export interface TopicStepRun {
   clear: () => void;
 }
 
+interface Kept { runId: string | null; progress: TopicStepProgress; result: TopicStepResult | null }
+
+const IDLE: Kept = { runId: null, progress: {}, result: null };
+const runs = new Map<string, Kept>();
+const listeners = new Set<() => void>();
+
+function keep(key: string, patch: Partial<Kept>): void {
+  runs.set(key, { ...(runs.get(key) ?? IDLE), ...patch });
+  listeners.forEach(tell => tell());
+}
+
+const subscribe = (tell: () => void) => { listeners.add(tell); return () => { listeners.delete(tell); }; };
+
+/** Test hook: forget every run. */
+export function __resetTopicRunsForTests(): void { runs.clear(); }
+
 function brokenBridge(command: TopicCommandName): TopicStepResult {
   return {
     command, status: 'Failed', calls: 0, costUsd: 0, done: [], remaining: [],
@@ -32,40 +49,32 @@ function brokenBridge(command: TopicCommandName): TopicStepResult {
   };
 }
 
-export function useTopicStep(): TopicStepRun {
-  const [running, setRunning] = useState(false);
-  const [progress, setProgress] = useState<TopicStepProgress>({});
-  const [result, setResult] = useState<TopicStepResult | null>(null);
-  const runId = useRef<string | null>(null);
+async function runKept(key: string, command: TopicCommandName, params: Record<string, unknown>): Promise<TopicStepResult | null> {
+  if (runs.get(key)?.runId) return null; // one at a time: a second press while running does nothing
+  const id = crypto.randomUUID();
+  keep(key, { runId: id, progress: {}, result: null });
+  const stopListening = api.onTopicCommandProgress(({ runId, progress: p }) => {
+    if (runId !== id) return;
+    if (p.event === 'start') keep(key, { progress: { of: p.totalCalls } });
+    else if (p.event === 'call') keep(key, { progress: { call: p.n, of: p.of, part: p.part } });
+  });
+  let outcome: TopicStepResult;
+  try {
+    outcome = await api.runTopicCommand({ runId: id, command, params });
+  } catch (err) {
+    const e = err as Error;
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-setup', level: 'error', message: `${command} could not be run`, error: { name: e.name, message: e.message, stack: e.stack } });
+    outcome = brokenBridge(command);
+  }
+  stopListening();
+  keep(key, { runId: null, result: outcome });
+  return outcome;
+}
 
-  useEffect(() => api.onTopicCommandProgress(({ runId: id, progress: p }) => {
-    if (id !== runId.current) return;
-    if (p.event === 'start') setProgress({ of: p.totalCalls });
-    else if (p.event === 'call') setProgress({ call: p.n, of: p.of, part: p.part });
-  }), []);
-
-  const run = useCallback(async (command: TopicCommandName, params: Record<string, unknown>) => {
-    if (runId.current) return null; // one at a time: a second press while running does nothing
-    const id = crypto.randomUUID();
-    runId.current = id;
-    setRunning(true);
-    setProgress({});
-    setResult(null);
-    let outcome: TopicStepResult;
-    try {
-      outcome = await api.runTopicCommand({ runId: id, command, params });
-    } catch (err) {
-      const e = err as Error;
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-setup', level: 'error', message: `${command} could not be run`, error: { name: e.name, message: e.message, stack: e.stack } });
-      outcome = brokenBridge(command);
-    }
-    runId.current = null;
-    setRunning(false);
-    setResult(outcome);
-    return outcome;
-  }, []);
-
-  const cancel = useCallback(() => { if (runId.current) api.cancelTopicCommand(runId.current); }, []);
-  const clear = useCallback(() => setResult(null), []);
-  return { running, progress, result, run, cancel, clear };
+export function useTopicStep(key: string): TopicStepRun {
+  const kept = useSyncExternalStore(subscribe, () => runs.get(key) ?? IDLE);
+  const run = useCallback((command: TopicCommandName, params: Record<string, unknown>) => runKept(key, command, params), [key]);
+  const cancel = useCallback(() => { const id = runs.get(key)?.runId; if (id) api.cancelTopicCommand(id); }, [key]);
+  const clear = useCallback(() => keep(key, { result: null }), [key]);
+  return { running: kept.runId !== null, progress: kept.progress, result: kept.result, run, cancel, clear };
 }
