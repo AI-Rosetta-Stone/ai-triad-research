@@ -922,7 +922,8 @@ function New-SummaryModelInfo {
           [object]$MaxTokens = $null, [object]$JsonRepaired = $false, [object]$Truncated = $null,
           [object]$OutputTokens = $null, [object]$CampBridgeDropped = 0, [object]$CampBridgeTrimmed = 0, [object]$NumericUngroundedDropped = $null,
           [object]$VerbatimSnapped = $null, [object]$VerbatimDropped = $null,
-          [object]$VerbatimInterleaved = $null, [object]$VerbatimQuotes = $null)
+          [object]$VerbatimInterleaved = $null, [object]$VerbatimQuotes = $null,
+          [object]$ReadingsUnhedged = $null)
     $Multiline = [System.Text.RegularExpressions.RegexOptions]::Multiline
     $IsRagFiltered = $TaxonomyJson -match '^\s*=== RELEVANT TAXONOMY NODES'
     $IsCompact = $TaxonomyJson -match '^\s*=== COMPACT TAXONOMY'
@@ -973,6 +974,8 @@ function New-SummaryModelInfo {
         verbatim_interleaved       = $VerbatimInterleaved
         verbatim_interleaved_rate  = $InterleavedRate
     }
+    # t/3395: camp readings with no would/could/may/might. Absent for the AI topic, which asks for no marked reading.
+    if ($null -ne $ReadingsUnhedged) { $ModelInfo['camp_readings_unhedged'] = $ReadingsUnhedged }
 
     if ($UsedFire) {
         # $null when the FireStats predate t/4079 or come from a caller that does not report it.

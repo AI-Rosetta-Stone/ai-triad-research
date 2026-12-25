@@ -802,6 +802,14 @@ function Invoke-FinalizeClaimSentenceCheck {
     if ($Check.Checked) { Write-Host "  │  claim-sentence: $($Check.Checked) claim(s) with a figure checked, $($Check.Dropped) dropped" -ForegroundColor DarkYellow }
 }
 
+function Invoke-FinalizeKeyPointReadingCheck {
+    # t/3395: only a topic other than AI asks for a marked camp reading. $null for the AI topic, so its model_info is unchanged.
+    param($SummaryObject, [string]$ThisDocId)
+    $TopicId = [string](Get-AITriadTopicManifestForRead -DataRoot ([string](Get-DataRoot)))['topic']['id']
+    if ($TopicId -ceq 'ai-policy') { return $null }
+    Test-SummaryKeyPointReading -SummaryObject $SummaryObject -ThisDocId $ThisDocId
+}
+
 function Invoke-SummaryGroundingGuards {
     <#
     .SYNOPSIS
@@ -832,7 +840,9 @@ function Invoke-SummaryGroundingGuardSet {
     $Numeric = Invoke-FinalizeNumericGrounding -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
     $Verbatim = Invoke-FinalizeVerbatimGrounding -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
     Invoke-FinalizeClaimSentenceCheck -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
+    $Unhedged = Invoke-FinalizeKeyPointReadingCheck -SummaryObject $SummaryObject -ThisDocId $ThisDocId
     @{
+        ReadingsUnhedged         = $Unhedged
         CampBridgeDropped        = $Dropped
         CampBridgeTrimmed        = $(if ($null -eq $Dropped) { $null } else { [int]$Stats['Trimmed'] })   # both $null: the filter was not applied
         NumericUngroundedDropped = $Numeric
@@ -975,7 +985,7 @@ function Finalize-Summary {
     $ModelInfo = New-SummaryModelInfo -Model $Model -Temperature $Temperature -TaxonomyJson $TaxonomyJson `
         -ChunkCount $ChunkCount -FireStats $FireStats -MaxTokens $MaxTokens `
         -JsonRepaired $JsonRepaired -Truncated $Truncated -OutputTokens $OutputTokens `
-        -CampBridgeDropped $CampBridgeDropped -CampBridgeTrimmed $CampBridgeTrimmed -NumericUngroundedDropped $NumericUngroundedDropped `
+        -CampBridgeDropped $CampBridgeDropped -CampBridgeTrimmed $CampBridgeTrimmed -NumericUngroundedDropped $NumericUngroundedDropped -ReadingsUnhedged $Guards['ReadingsUnhedged'] `
         -VerbatimSnapped $VerbatimSnapped -VerbatimDropped $VerbatimDropped `
         -VerbatimInterleaved $VerbatimInterleaved -VerbatimQuotes $VerbatimQuotes
 

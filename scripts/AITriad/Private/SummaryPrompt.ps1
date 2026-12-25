@@ -72,7 +72,7 @@ function Get-AITSummaryPointPrompt {
     @{
         POINT_LEAD_FIRST     = $Lead
         POINT_LEAD           = $Lead
-        POINT_TAIL           = ' camp, ...\" (1-2 sentences, interpretation only)'
+        POINT_TAIL           = ' camp, this could ...\" (1-2 sentences; each uses would, could or may; add no fact)'
         CLAIM_VERBATIM_FIELD = "`n      `"verbatim`": `"<$Sentence>`","
     }
 }
