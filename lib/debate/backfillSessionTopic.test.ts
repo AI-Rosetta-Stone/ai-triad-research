@@ -32,23 +32,23 @@ afterEach(() => {
 });
 
 describe('runBackfill and a saved debate of another topic', () => {
-  it('skips it and leaves the taxonomy file byte for byte, even with AI-looking ids', () => {
+  it('skips it and leaves the taxonomy file byte for byte, even with AI-looking ids', async () => {
     fs.writeFileSync(path.join(root, 'debates', 'debate-other.json'), debate('other', 'orchard-trade'));
     const before = fs.readFileSync(taxFile(), 'utf-8');
-    const stats = runBackfill(root, true, BUILTIN_AI_CONTEXT);
+    const stats = await runBackfill(root, true, BUILTIN_AI_CONTEXT);
     expect(stats.sessionsSkipped).toBe(1);
     expect(stats.sessionsProcessed).toBe(0);
     expect(fs.readFileSync(taxFile(), 'utf-8')).toBe(before);
   });
-  it('still processes a debate with no topic_id, as before', () => {
+  it('still processes a debate with no topic_id, as before', async () => {
     fs.writeFileSync(path.join(root, 'debates', 'debate-old.json'), debate('old'));
-    expect(runBackfill(root, true, BUILTIN_AI_CONTEXT).sessionsSkipped).toBe(0);
+    expect((await runBackfill(root, true, BUILTIN_AI_CONTEXT)).sessionsSkipped).toBe(0);
     expect(fs.readFileSync(taxFile(), 'utf-8')).toContain('debate_tested');
   });
 });
 
 describe('backfill-evidence-qbaf (source pin: its main() runs on import)', () => {
-  it('checks each session\'s topic before touching it', () => {
+  it('checks each session\'s topic before touching it', async () => {
     const src = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'backfill-evidence-qbaf.ts'), 'utf8');
     expect(src).toMatch(/checkSessionTopic\(session, BUILTIN_AI_CONTEXT\.id, 'backfill-evidence-qbaf'\)\.ok\) \{[\s\S]*?return null;/);
     expect(src).toMatch(/const session = readAiSession\(filePath, file\);\s*if \(!session\) continue;/);

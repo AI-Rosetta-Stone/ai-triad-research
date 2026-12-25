@@ -65,9 +65,9 @@ describe('harvestDebateTestedForSession on another topic (t/2778)', () => {
 });
 
 describe('runBackfill on another topic (t/3326)', () => {
-  it('refuses a pack whose folder is not there, before reading anything', () => {
+  it('refuses a pack whose folder is not there, before reading anything', async () => {
     let err: unknown;
-    try { runBackfill(tmp, false, orchard); } catch (e) { err = e; }
+    try { await runBackfill(tmp, false, orchard); } catch (e) { err = e; }
     expect(err).toBeInstanceOf(ActionableError);
     expect(err).toMatchObject({ location: 'lib/debate/runDataRoot.ts resolveRunDataRoot' });
   });

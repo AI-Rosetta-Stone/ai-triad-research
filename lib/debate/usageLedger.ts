@@ -18,12 +18,13 @@ export interface ModelUsage {
   failedCalls: number;
   /** All input, cached reads included. */
   inputTokens: number;
+  /** All billed output, thinking included. */
   outputTokens: number;
   /** The part of `inputTokens` read from the provider's cache. */
   cachedTokens: number;
 }
 
-interface Used { usage?: { promptTokens?: number; completionTokens?: number; cachedTokens?: number } }
+interface Used { usage?: { promptTokens?: number; completionTokens?: number; cachedTokens?: number }; diagnostics?: { thoughtsTokenCount?: number } }
 
 export interface UsageLedger {
   /** Runs one provider call. `send` must make its request with the fetch it is handed: that is what counts it. */
@@ -61,7 +62,8 @@ export function createUsageLedger(): UsageLedger {
         row.callsWithoutUsage--;
         // Anthropic's input count leaves cached reads out; every other provider includes them.
         row.inputTokens += (usage.promptTokens ?? 0) + (target.backend === 'claude' ? usage.cachedTokens ?? 0 : 0);
-        row.outputTokens += usage.completionTokens ?? 0;
+        // Gemini bills thinking but leaves it out of its answer count; no other adapter reports it separately.
+        row.outputTokens += (usage.completionTokens ?? 0) + ((result as Used).diagnostics?.thoughtsTokenCount ?? 0);
         row.cachedTokens += usage.cachedTokens ?? 0;
       }
       return result;
