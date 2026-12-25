@@ -11,6 +11,13 @@ function ConvertTo-AlertUtc([string]$Value) {
     [datetime]::Parse($Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
 }
 
+# PURE. $true only when opening a lock failed because another process holds it: Windows' sharing violation, or EWOULDBLOCK on Linux (11)
+# and macOS (35). Any other I/O error means the check cannot run, which must not read as success (t/3312#5).
+function Test-LockContention([Parameter(Mandatory)][Exception]$Exception) {
+    $e = $Exception.GetBaseException()
+    $e -is [IO.IOException] -and $e.HResult -in -2147024864, 11, 35
+}
+
 # PURE. $Items: @{ Owner; Key; Line }. $State: owner id -> @{ sentAt; keys; pending; pendingKeys }. Returns one plan per owner that has an item
 # or a state entry: @{ Owner; Send; Items; NewKeys; Entry } where Entry is the state to keep if nothing is sent ($null: drop the owner).
 function Get-AlertSummaryPlan {

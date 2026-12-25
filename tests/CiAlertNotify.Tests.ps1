@@ -116,6 +116,18 @@ Describe 'CI alert summary (t/3313)' {
         $calls[0].body | Should -Match 'owner-acked'
     }
 
+    It 'exits 0 while another run holds the lock, and 1 when the lock cannot be opened for another reason' {
+        $lock = Join-Path $script:Dir 'ci-alert-notify.lock'
+        $held = [IO.File]::Open($lock, 'OpenOrCreate', 'ReadWrite', 'None')
+        try { Invoke-Notify | Should -Be 0 -Because $script:Output }
+        finally { $held.Dispose() }
+        Remove-Item -LiteralPath $lock
+        $null = New-Item -ItemType Directory -Path $lock
+        Invoke-Notify | Should -Be 1
+        Get-Content -Raw (Join-Path $script:Dir 'ci-alert-notify.log') | Should -BeLike '*ERROR*nothing was checked*Next steps:*'
+        Get-Call | Should -BeNullOrEmpty
+    }
+
     It 'sends a title as plain text: <name>' -ForEach @(
         @{ name = 'a link and formatting'; title = '**bold** [x](http://evil.test/a) <!-- y -->'; shown = "**bold** [x](http:$([char]0x2215)$([char]0x2215)evil.test$([char]0x2215)a) <!-- y -->" }
         @{ name = 'mentions and refs'; title = '@human see t/12 and p/3#4'; shown = "$([char]0xFF20)human see t$([char]0x2215)12 and p$([char]0x2215)3#4" }

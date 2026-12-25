@@ -141,7 +141,12 @@ function Save-Json([string]$Path, $Value) {
 Log 'run start (t/2385)'
 $lock = $null
 try { $lock = [IO.File]::Open((Join-Path $Dir 'ci-alert-notify.lock'), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None) }
-catch [IO.IOException] { Log "WARN: the lock could not be taken, most likely another run holds it; this run does nothing ($($_.Exception.Message))"; exit 0 }
+catch {
+    if (Test-LockContention $_.Exception) { Log "WARN: another run holds the lock; this run does nothing ($($_.Exception.Message))"; exit 0 }
+    Log "ERROR: ci-alert-notify.ps1: the lock in $Dir could not be opened, so nothing was checked: $($_.Exception.Message). Next steps: check the disk and the permissions on that folder, then run it again."
+    Write-Warning "WARN: ci-alert-notify: the lock in $Dir could not be opened; nothing was checked."
+    exit 1
+}
 try {
     # One file: 'owners' is what each owner was last sent; 'readError' is when an unreadable source was last reported.
     $record = @{ owners = @{} }

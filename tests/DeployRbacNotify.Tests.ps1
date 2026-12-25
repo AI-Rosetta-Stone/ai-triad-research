@@ -134,6 +134,30 @@ Describe 'deploy-rbac-notify.ps1' {
         (Get-Call)[1].body | Should -BeLike '*2 open, 1 new.*'
     }
 
+    It 'does nothing, successfully, while another run holds the lock' {
+        $held = [IO.File]::Open((Join-Path $script:Dir 'deploy-rbac-notify.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+        try { Invoke-Notify | Should -Be 0 -Because $script:Output }
+        finally { $held.Dispose() }
+        Test-Path (Join-Path $script:Dir 'az.args') | Should -BeFalse
+        Get-Content -Raw (Join-Path $script:Dir 'deploy-rbac-notify.log') | Should -BeLike '*WARN: another run holds the lock*'
+    }
+
+    It 'fails, with what to do, when the lock cannot be opened for any other reason' {
+        $null = New-Item -ItemType Directory -Path (Join-Path $script:Dir 'deploy-rbac-notify.lock')
+        Invoke-Notify | Should -Be 1
+        Test-Path (Join-Path $script:Dir 'az.args') | Should -BeFalse
+        Get-Content -Raw (Join-Path $script:Dir 'deploy-rbac-notify.log') | Should -BeLike '*ERROR*nothing was checked*Next steps:*'
+    }
+
+    It 'counts only a held file as contention, not other I/O errors' {
+        . (Join-Path $script:Devops 'scheduled' 'AlertSummary.ps1')
+        Test-LockContention ([IO.IOException]::new('held', -2147024864)) | Should -BeTrue
+        Test-LockContention ([IO.IOException]::new('held', 11)) | Should -BeTrue
+        Test-LockContention ([IO.IOException]::new('disk full', -2147024784)) | Should -BeFalse
+        Test-LockContention ([IO.DirectoryNotFoundException]::new('gone')) | Should -BeFalse
+        Test-LockContention ([UnauthorizedAccessException]::new('denied')) | Should -BeFalse
+    }
+
     It 'redelivers a message chat did not deliver, and reports the failed run' {
         Set-Az -Drop 'Contributor'
         $script:Mode['all'] = 'failed'
