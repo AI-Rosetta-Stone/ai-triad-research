@@ -35,6 +35,7 @@ import { makeElectronAIAdapter } from '../electronAIAdapter.js';
 import { stripRestorePoint } from '../../../../lib/debate/restorePoint.js';
 import { loadDebateSession } from '../debateIO.js';
 import { topicUserDir } from '../topicUserDir.js';
+import { registerJob } from '../runningWork.js';
 import { trustedHandle } from './trustedHandle.js';
 
 // Mirrors the server's constant — recorded in the audit manifest.
@@ -286,6 +287,8 @@ function persistRecord(
 // ── IPC registration ──
 
 export function registerBriefExportHandlers(): void {
+  registerJob('A brief is still being exported.', () => [...jobs.values()].some((job) => job.status !== 'done' && job.status !== 'failed'));
+
   trustedHandle('create-brief-export', (_event, debateId: string, body: BriefExportRequestBody) => {
     if (!body?.preset) {
       throw new ActionableError({
