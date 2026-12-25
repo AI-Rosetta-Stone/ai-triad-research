@@ -156,7 +156,7 @@ function Compare-DebateRuns {
             $ConcludingEntry.metadata.PSObject.Properties['synthesis'] -and $ConcludingEntry.metadata.synthesis) {
             $Syn = $ConcludingEntry.metadata.synthesis
             $ExpectedKeys = @('areas_of_agreement','areas_of_disagreement','cruxes','unresolved_questions',
-                              'taxonomy_coverage','argument_map','preferences','policy_implications')
+                              'taxonomy_coverage','argument_map','preferences')
             foreach ($K in $ExpectedKeys) {
                 if ($Syn.PSObject.Properties[$K] -and $Syn.$K -and @($Syn.$K).Count -gt 0) {
                     $SynthesisFields++
@@ -226,7 +226,7 @@ function Compare-DebateRuns {
         process_reward_mean  = 'Process reward'
         concession_cascades  = 'Concession cascades'
         sit_crux_alignment   = 'Sit-crux alignment %'
-        synthesis_fields     = 'Synthesis fields (/8)'
+        synthesis_fields     = 'Synthesis fields (/7)'
         agent_composite_avg  = 'Avg agent composite'
     }
 

@@ -49,7 +49,7 @@ describe('runSynthesisPhases', () => {
     expect(result.data.cruxes).toHaveLength(1);
     expect(result.data.argument_map).toHaveLength(1);
     expect(result.data.preferences).toHaveLength(1);
-    expect(result.data.policy_implications).toHaveLength(1);
+    expect(result.data.policy_implications).toBeUndefined(); // t/3267: not asked for, not kept
   });
 
   it('Phase 3 fallback parsing does NOT clobber Phase 1/2 data', async () => {
@@ -77,7 +77,7 @@ describe('runSynthesisPhases', () => {
 
     // Phase 3 data should be present (extracted from partial JSON)
     expect(result.data.preferences).toHaveLength(1);
-    expect(result.data.policy_implications).toHaveLength(1);
+    expect(result.data.policy_implications).toBeUndefined(); // t/3267: not asked for, not kept
   });
 
   it('Phase 2 fallback parsing does NOT clobber Phase 1 data', async () => {

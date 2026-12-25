@@ -12,10 +12,6 @@ import type {
 } from '../../../types/debate';
 import { POV_KEYS } from '../../../types/debate';
 import { api } from '@bridge';
-import { synthesisPolicyLines } from '@lib/debate/policyRanker';
-import { listedPolicies } from '../../../utils/policyRegistry';
-import type { PolicyRanker } from '@lib/debate/policySelect';
-import { desktopPolicyOptions } from '../../../utils/desktopPolicyRank';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { trackDebateComplete } from '../../../lib/analyticsEmitter';
 import { generateId, nowISO, stripCodeFences, parseAIJson, extractArraysFromPartialJson, formatRecentTranscript } from '@lib/debate/helpers';
@@ -48,7 +44,6 @@ import { computeBeliefConfidence } from '@lib/debate/beliefConfidence';
 import { computeTreePriority } from '@lib/debate/desirePriority';
 import { computeOperationality } from '@lib/debate/intentionOperationality';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
-type PolicyRegistry = NonNullable<ReturnType<typeof useTaxonomyStore.getState>['policyRegistry']>;
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { stopLineOr } from '../shared/structuredStop';
 import { getConfiguredModel, getModelRegistry } from '../shared/modelConfig';
@@ -1031,7 +1026,7 @@ async function synthesizeAndClose(get: () => DebateStore, set: (partial: any) =>
 }
 
 /** requestSynthesis, before the try: start a run, announce the phase and finalise the cruxes. */
-async function beginSynthesis(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession): Promise<{ isStillValid: () => boolean; finalCruxTracker: DebateSession['crux_tracker']; model: ReturnType<typeof getConfiguredModel>; policyRegistry: PolicyRegistry }> {
+async function beginSynthesis(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession): Promise<{ isStillValid: () => boolean; finalCruxTracker: DebateSession['crux_tracker']; model: ReturnType<typeof getConfiguredModel> }> {
   const { saveDebate } = get();
   newAbortController();
   const isStillValid = createDebateGuard(get);
@@ -1039,7 +1034,6 @@ async function beginSynthesis(get: () => DebateStore, set: (partial: any) => voi
   getGlobalRecorder()?.record({ type: 'debate.phase', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'Phase: concluding', data: { phase: 'concluding' } });
   // Read before the save await, as before the extraction: the store may change during the save.
   const model = getConfiguredModel();
-  const policyRegistry = listedPolicies(useTaxonomyStore.getState().policyRegistry);
 
   // t/3226: debate-end finalization sweep — transition unadjudicated `identified` cruxes to the
   // terminal `undecided` state (t/1676) BEFORE synthesis reads crux_tracker, so calibration
@@ -1057,15 +1051,13 @@ async function beginSynthesis(get: () => DebateStore, set: (partial: any) => voi
   set({ activeDebate: { ...activeDebate, crux_tracker: finalCruxTracker } });
   await saveDebate('finalizeUndecidedCruxes');
 
-  return { isStillValid, finalCruxTracker, model, policyRegistry };
+  return { isStillValid, finalCruxTracker, model };
 }
 
-/** The synthesis input: transcript, crux tracker finalised at debate end (t/3226), and policy lines. Exported for its pin test (t/2084). */
-export function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracker: DebateSession['crux_tracker'], policyRegistry: PolicyRegistry, model: string, ranker: PolicyRanker<{ id: string; action: string }>): SynthesisInput {
+/** The synthesis input: transcript and crux tracker finalised at debate end (t/3226). Exported for its pin test (t/2084). */
+export function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracker: DebateSession['crux_tracker'], model: string): SynthesisInput {
   const fullTranscript = formatRecentTranscript(activeDebate.transcript, storeTopic(), 50);
   const hasSourceDoc = activeDebate.source_type === 'document' || activeDebate.source_type === 'url';
-
-  const policyLines = synthesisPolicyLines(policyRegistry, ranker); // t/3170: the ten that match the topic, ranked as turns rank them
 
   return {
     camps: storeTopic(), // t/2879: reader text names camps by this topic's labels
@@ -1073,7 +1065,6 @@ export function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracke
     transcript: fullTranscript,
     audience: activeDebate.audience,
     cruxTracker: finalCruxTracker,
-    policyLines,
     hasSourceDoc,
     // t/851 (t/847): the entries let Phase 1 show statement labels and each dispute side record the
     // statement it came from (entry_id); the CLI path already passes them (synthesisPipeline.ts).
@@ -1160,11 +1151,9 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
     const { activeDebate, saveDebate } = get();
     if (!activeDebate) return;
 
-    const { isStillValid, finalCruxTracker, model, policyRegistry } = await beginSynthesis(get, set, activeDebate);
+    const { isStillValid, finalCruxTracker, model } = await beginSynthesis(get, set, activeDebate);
     try {
-      const { policyRanker } = await desktopPolicyOptions(activeDebate, { policyRegistry: policyRegistry.map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs })) });
-      if (!isStillValid()) return;
-      const synthInput = buildSynthesisInput(activeDebate, finalCruxTracker, policyRegistry, model, policyRanker as PolicyRanker<{ id: string; action: string }>);
+      const synthInput = buildSynthesisInput(activeDebate, finalCruxTracker, model);
       await synthesizeAndClose(get, set, activeDebate, model, synthInput, isStillValid);
     } catch (err) {
       // User cancel / model switch (t/2508) — bail quietly, no error toast (helper logged info).

@@ -33,6 +33,8 @@
         node succeeds (not Failed) and is processed and minted, consistently.
       - store-load fallbacks WARN (was Write-Verbose), which flips every golden whose fixture lacks
         organizations.json; discovered_by is an ordered dictionary, so the harness no longer sorts it.
+    Changed in t/3275: a taxonomy file the topic names but the fixture lacks is named in a WARN (was skipped in
+        silence), which adds those lines to every golden with a missing file.
     Regenerate the goldens ONLY when a behaviour change is intended and reviewed: set
     $env:ENTITYEXTRACTION_REGEN_GOLDEN = '1' and run once.
 #>

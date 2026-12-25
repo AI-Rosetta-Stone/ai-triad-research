@@ -75,7 +75,10 @@ function Find-GraphPath {
     $PovFiles = Get-TopicPovFileMapForRead   # the active topic's buckets and files (t/3271)
     foreach ($PovKey in $PovFiles.Keys) {
         $FilePath = Join-Path $TaxDir $PovFiles[$PovKey]
-        if (-not (Test-Path $FilePath)) { continue }
+        if (-not (Test-Path $FilePath)) {
+            Write-MissingTopicFileWarning -Command 'Find-GraphPath' -Path $FilePath -Effect 'its nodes cannot be found or walked through'
+            continue
+        }
         try {
             $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
         }
@@ -142,6 +145,7 @@ function Find-GraphPath {
     $FoundPaths = [System.Collections.Generic.List[PSObject]]::new()
     $ShortestLength = [int]::MaxValue
     $Visited = [System.Collections.Generic.HashSet[string]]::new()
+    $Unknown = [System.Collections.Generic.HashSet[string]]::new()   # edge ends that are in no loaded taxonomy file
 
     while ($Queue.Count -gt 0) {
         $Current = $Queue.Dequeue()
@@ -166,6 +170,7 @@ function Find-GraphPath {
         if ($Adjacency.ContainsKey($Current.NodeId)) {
             foreach ($Adj in $Adjacency[$Current.NodeId]) {
                 if ($Current.Path -contains $Adj.Neighbor) { continue }
+                if (-not $AllNodes.ContainsKey($Adj.Neighbor)) { [void]$Unknown.Add($Adj.Neighbor); continue }
 
                 $NewPath = @($Current.Path) + $Adj.Neighbor
                 $NewEdges = @($Current.Edges) + $Adj.Edge
@@ -177,6 +182,10 @@ function Find-GraphPath {
                 })
             }
         }
+    }
+
+    if ($Unknown.Count -gt 0) {
+        Write-Warn "Left out $($Unknown.Count) node(s) that edges.json links to but no loaded taxonomy file has, such as $(@($Unknown)[0]). Paths through them are not shown."
     }
 
     if ($FoundPaths.Count -eq 0) {
