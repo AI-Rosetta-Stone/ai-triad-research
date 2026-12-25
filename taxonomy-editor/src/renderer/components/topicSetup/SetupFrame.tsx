@@ -44,10 +44,12 @@ function Stepper({ flow, stage, onOpen }: { flow: SetupFlow | null; stage: Stage
   );
 }
 
-export function SetupFrame({ flow, stage, purpose, children, onOpenStep, onLeave, primary }: {
+export function SetupFrame({ flow, stage, purpose, purposeIsAction, children, onOpenStep, onLeave, primary }: {
   flow: SetupFlow | null;
   stage: StageId;
   purpose: string;
+  /** The line under the title is the one thing left to do, so it reads as body text (t/3408). */
+  purposeIsAction?: boolean;
   children: ReactNode;
   onOpenStep: (stage: StageId) => void;
   onLeave: () => void;
@@ -60,7 +62,7 @@ export function SetupFrame({ flow, stage, purpose, children, onOpenStep, onLeave
       <Stepper flow={flow} stage={stage} onOpen={onOpenStep} />
       <main className="topic-setup-main">
         <h1>Step {index + 1} of {SETUP_STEPS.length}: {SETUP_STEPS[index]?.name}</h1>
-        <p className="topic-purpose">{purpose}</p>
+        <p className={`topic-purpose${purposeIsAction ? ' topic-purpose--action' : ''}`}>{purpose}</p>
         {children}
       </main>
       <footer className="topic-setup-footer">

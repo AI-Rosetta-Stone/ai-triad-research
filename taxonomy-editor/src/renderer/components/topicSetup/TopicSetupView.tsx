@@ -71,8 +71,9 @@ export function TopicSetupView({ onLeave }: { onLeave: () => void }) {
   if (stage === '1') return <FrameStep {...step} />;
   if (stage === '2') return <SubtopicStep {...step} />;
   if (stage === '3') return <CampStep {...step} />;
+  const restart = stage === '4' && flow?.stages['3']?.state === 'approved';
   return (
-    <SetupFrame flow={flow} stage={stage} purpose={stage === '4' && flow?.stages['3']?.state === 'approved' ? 'Perspectives saved. Restart the app to open your topic.' : 'This step is not in the app yet.'} onOpenStep={step.onOpenStep} onLeave={onLeave}
+    <SetupFrame flow={flow} stage={stage} purposeIsAction={restart} purpose={restart ? 'Perspectives saved. Restart the app to open your topic.' : 'This step is not in the app yet.'} onOpenStep={step.onOpenStep} onLeave={onLeave}
       primary={{ label: 'Approve and continue', disabled: true, onPress: () => {} }}>
       {null}
     </SetupFrame>
