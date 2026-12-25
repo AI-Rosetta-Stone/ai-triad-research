@@ -54,10 +54,13 @@ Describe 'Invoke-BatchSummary budget accounting (t/3175)' -Tag 'ingestion','cost
     }
 
     It 'records actual API calls and releases the stage lock' {
+        # Input size differs by platform line endings, so price the run's own planned input tokens and the mocked 100 output tokens.
+        $plan = Invoke-BatchSummary -ForceAll -Model 'gemini-3.6-flash' -WhatIf 6>$null 3>$null
         Invoke-BatchSummary -ForceAll -Model 'gemini-3.6-flash' 6>$null
         $stage = (Get-RSTopicFlow -Path $script:Root)['stages']['6']
         $stage['calls'] | Should -Be 1
-        [double]$stage['costUsd'] | Should -Be 0.0004545
+        $expected = & (Get-Module AITriad) { param($In) Get-TopicCallCost -Model 'gemini-3.6-flash' -InputTokens $In -OutputTokens 100 } $plan.Parts[0].InputTokens
+        [double]$stage['costUsd'] | Should -Be $expected
         & (Get-Module RosettaStone) { param($P) Test-RSStageRunning -Path $P -Stage 6 } $script:Root | Should -BeFalse
         $script:StageRunningDuringCall | Should -BeTrue
         Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 1 -Exactly
