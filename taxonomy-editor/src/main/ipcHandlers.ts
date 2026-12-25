@@ -19,6 +19,7 @@ import { registerDebateRoundTitlesHandler } from './ipc/debateRoundTitlesHandler
 import { registerChatHandlers } from './ipc/chatHandlers.js';
 import { registerApiKeyHandlers } from './ipc/apiKeyHandlers.js';
 import { registerDataRepoHandlers } from './ipc/dataRepoHandlers.js';
+import { registerTopicSwitchHandlers } from './ipc/topicSwitchHandlers.js';
 import { registerOrganizationHandlers } from './ipc/organizationHandlers.js';
 import { registerTopicSetupHandlers } from './ipc/topicSetupHandlers.js';
 import { registerEntityHandlers } from './ipc/entityHandlers.js';
@@ -47,6 +48,7 @@ export function registerIpcHandlers(ctx: TopicContext): void {
   registerChatHandlers();
   registerApiKeyHandlers();
   registerDataRepoHandlers();
+  registerTopicSwitchHandlers();
   registerOrganizationHandlers();
   registerEntityHandlers(ctx);
   registerTopicSetupHandlers(); // t/3191

@@ -2,11 +2,11 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import React from 'react';
-import { humanizeSpeakerIds } from '../../../../utils/humanizeSpeakers';
 import { Highlight, CopyButton } from '../helpers';
 import { classifyHintTarget, HINT_TARGET_STYLE } from '../shared';
 import type { TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
 import { NodeAnchorRow, useOneOpenRow } from './NodeAnchorRow';
+import { useCampFacts } from '../../camps';
 import './PlanTab.css';
 
 export interface PlanTabProps {
@@ -78,6 +78,7 @@ function AnticipatedList({ items, title }: { items: unknown; title: string }) {
 }
 
 export function PlanTab(props: PlanTabProps) {
+  const camps = useCampFacts();
   const { planStage, planAttempts, taxNodeMap, allEdges } = props;
   return (
     <div className="plan-root">
@@ -285,7 +286,7 @@ export function PlanTab(props: PlanTabProps) {
                           color: ts.color, background: ts.bg, padding: '1px 5px',
                           borderRadius: 3, marginRight: 5, verticalAlign: 'middle',
                         }}>{ts.label}</span>
-                        {humanizeSpeakerIds(h)}
+                        {camps.humanize(h)}
                       </li>
                     );
                   })}

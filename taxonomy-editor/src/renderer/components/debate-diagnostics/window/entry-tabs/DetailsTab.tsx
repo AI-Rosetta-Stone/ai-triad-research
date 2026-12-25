@@ -3,7 +3,6 @@
 
 import React, { useMemo } from 'react';
 import './DetailsTab.css';
-import { POVER_INFO } from '../../../../types/debate';
 import type {
   SpeakerId,
   DebateSession,
@@ -12,16 +11,16 @@ import type {
   ArgumentNetworkEdge,
   TurnValidationTrail,
 } from '../../../../types/debate';
-import { humanizeSpeakerIds } from '../../../../utils/humanizeSpeakers';
 import { getMoveName, MOVE_EDGE_MAP } from '@lib/debate/helpers';
 import type { MoveAnnotation } from '@lib/debate/helpers';
-import { speakerLabel, Highlight, Section, ResizablePre } from '../helpers';
+import { Highlight, Section, ResizablePre } from '../helpers';
 import { SUPPRESSION_REASON_TOOLTIPS } from '../shared/constants';
 import { classifyHintTarget, HINT_TARGET_STYLE, EdgesUsedGrouped } from '../shared';
 import type { TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
 import type { UtilitySnapshot } from '../types';
 import type { FlightRecorderEvent } from '@lib/flight-recorder/index';
 import { useCampColor } from '../../../shared/campOptions';
+import { useCampFacts } from '../../camps';
 
 interface SuppressedIntervention {
   intervention_move?: string | null;
@@ -301,11 +300,12 @@ function InterventionTargetBadge({ targetLabel, speakerIsTarget, entry }: {
   speakerIsTarget: boolean;
   entry: DetailsTabProps['entry'];
 }): React.ReactNode {
+  const camps = useCampFacts();
   if (!targetLabel) return null;
   return (
     // eslint-disable-next-line local/no-inline-style -- dynamic color/weight from speakerIsTarget
     <span style={{ fontSize: 'var(--text-2xs)', color: !speakerIsTarget ? 'var(--text-secondary)' : 'var(--text-muted)', fontWeight: !speakerIsTarget ? 600 : 400 }}>
-      directed at {targetLabel}{!speakerIsTarget ? ` (not ${speakerLabel(entry.speaker, entry.type)})` : ''}
+      directed at {targetLabel}{!speakerIsTarget ? ` (not ${camps.speakerLabel(entry.speaker, entry.type)})` : ''}
     </span>
   );
 }
@@ -323,6 +323,7 @@ function InterventionComplianceBox({
   responseObj: Record<string, unknown> | null;
   responseStr: string | null;
 }): React.ReactNode {
+  const camps = useCampFacts();
   return (
     // eslint-disable-next-line local/no-inline-style -- dynamic complianceColor background/border
     <div style={{
@@ -361,7 +362,7 @@ function InterventionComplianceBox({
               {complianceIcon} Not targeted
             </span>
             <div className="det-muted-2xs-mt2">
-              This directive was aimed at {targetLabel}, but {speakerLabel(entry.speaker, entry.type)} was selected to speak. {speakerLabel(entry.speaker, entry.type)} was not required to respond.
+              This directive was aimed at {targetLabel}, but {camps.speakerLabel(entry.speaker, entry.type)} was selected to speak. {camps.speakerLabel(entry.speaker, entry.type)} was not required to respond.
             </div>
           </>
         )}
@@ -386,6 +387,7 @@ function PrecedingInterventionSection({ precedingIntervention, entry, interventi
   entry: DetailsTabProps['entry'];
   interventionResponseField: DetailsTabProps['interventionResponseField'];
 }): React.ReactNode {
+  const camps = useCampFacts();
   if (!precedingIntervention) return null;
   const intMeta = precedingIntervention.intervention_metadata as {
     family?: string; move?: string; force?: string; target_debater?: string;
@@ -393,10 +395,10 @@ function PrecedingInterventionSection({ precedingIntervention, entry, interventi
   } | undefined;
   const targetSpeakerId = intMeta?.target_debater;
   const targetLabel = targetSpeakerId
-    ? (POVER_INFO[targetSpeakerId as Exclude<SpeakerId, 'user'>]?.label ?? targetSpeakerId)
+    ? (camps.name(targetSpeakerId))
     : null;
   const speakerIsTarget = targetLabel
-    ? targetLabel === speakerLabel(entry.speaker, entry.type)
+    ? targetLabel === camps.speakerLabel(entry.speaker, entry.type)
     : true;
   const moveLabel = intMeta?.move ?? 'directive';
   const familyLabel = intMeta?.family ?? '';
@@ -440,6 +442,7 @@ function PrecedingInterventionSection({ precedingIntervention, entry, interventi
 function SuppressedInterventionSection({ suppressedIntervention }: {
   suppressedIntervention: DetailsTabProps['suppressedIntervention'];
 }): React.ReactNode {
+  const camps = useCampFacts();
   if (!suppressedIntervention) return null;
   return (
     <div className="det-suppressed">
@@ -456,7 +459,7 @@ function SuppressedInterventionSection({ suppressedIntervention }: {
       <div className="det-primary-7-mb4">
         The moderator recommended a <strong>{suppressedIntervention.intervention_move ?? 'intervention'}</strong>
         {suppressedIntervention.intervention_target && (
-          <> directed at <strong>{speakerLabel(suppressedIntervention.intervention_target)}</strong></>
+          <> directed at <strong>{camps.speakerLabel(suppressedIntervention.intervention_target)}</strong></>
         )}
         , but it was blocked by the engine.
       </div>
@@ -566,6 +569,7 @@ function DialecticalMovesSection({ meta, diag, an }: {
 function TurnValidationSummarySection({ turnValTrail }: {
   turnValTrail: DetailsTabProps['turnValTrail'];
 }): React.ReactNode {
+  const camps = useCampFacts();
   if (!turnValTrail) return null;
   return (
     <Section
@@ -599,7 +603,7 @@ function TurnValidationSummarySection({ turnValTrail }: {
                       color: ts.color, background: ts.bg, padding: '1px 5px',
                       borderRadius: 3, marginRight: 5, verticalAlign: 'middle',
                     }}>{ts.label}</span>
-                    {humanizeSpeakerIds(h)}
+                    {camps.humanize(h)}
                   </li>
                 );
               })}

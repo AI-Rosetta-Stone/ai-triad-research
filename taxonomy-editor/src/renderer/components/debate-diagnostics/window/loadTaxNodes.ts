@@ -9,14 +9,11 @@ import { keptPolicyMap } from '../../../utils/policyRegistry';
 // --- Taxonomy data loading (extracted from loadTaxonomyData for complexity) ---
 export async function loadTaxNodesData(
   signal: { cancelled: boolean },
+  campKeys: readonly string[],
 ): Promise<{ nodeMap: Map<string, Record<string, unknown>>; labels: Map<string, string> } | null> {
   try {
-    const files = await Promise.all([
-      api.loadTaxonomyFile('accelerationist').catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'diagnostics-window', level: 'warn', message: 'Failed to load accelerationist taxonomy', error: { name: (err as Error).name ?? 'Error', message: String(err) } }); return null; }),
-      api.loadTaxonomyFile('safetyist').catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'diagnostics-window', level: 'warn', message: 'Failed to load safetyist taxonomy', error: { name: (err as Error).name ?? 'Error', message: String(err) } }); return null; }),
-      api.loadTaxonomyFile('skeptic').catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'diagnostics-window', level: 'warn', message: 'Failed to load skeptic taxonomy', error: { name: (err as Error).name ?? 'Error', message: String(err) } }); return null; }),
-      api.loadTaxonomyFile('situations').catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'diagnostics-window', level: 'warn', message: 'Failed to load situations taxonomy', error: { name: (err as Error).name ?? 'Error', message: String(err) } }); return null; }),
-    ]);
+    const files = await Promise.all([...campKeys, 'situations'].map(key =>
+      api.loadTaxonomyFile(key).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'diagnostics-window', level: 'warn', message: `Failed to load ${key} taxonomy`, error: { name: (err as Error).name ?? 'Error', message: String(err) } }); return null; })));
     if (signal.cancelled) return null;
     const m = new Map<string, Record<string, unknown>>();
     for (const f of files) {

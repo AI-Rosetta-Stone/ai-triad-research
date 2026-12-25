@@ -32,12 +32,12 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { trackDebateTurn, trackDebateExtraction } from '../../../lib/analyticsEmitter';
 import { triggerManualDump } from '../../../lib/flightRecorderInit';
-import { generateId, nowISO, stripCodeFences, parseAIJson, parseAtMention, formatRecentTranscript, parsePoverResponse, hashString, looksTruncated, defaultGraphAttributes } from '@lib/debate/helpers';
+import { generateId, nowISO, stripCodeFences, parseAIJson, formatRecentTranscript, parsePoverResponse, hashString, looksTruncated, defaultGraphAttributes } from '@lib/debate/helpers';
 import { getMoveName, SUPPORT_MOVES } from '@lib/debate/helpers';
 import { formatTaxonomyContext } from '../../../utils/taxonomyContext';
 import { desktopPolicyOptions } from '../../../utils/desktopPolicyRank'; // t/2895: ranks the policy list as the engine does
 import { formatArgumentNetworkContext, formatCommitments, formatEstablishedPoints, updateUnansweredLedger, formatConcessionCandidatesHint, computeClaimTaxonomyAttribution } from '../../../prompts/argumentNetwork';
-import { formatVocabularyContext } from '@lib/debate/vocabularyContext';
+import { formatVocabularyContextIn } from '@lib/debate/vocabularyContext';
 import {
   debateResponsePrompt,
   crossRespondPrompt,
@@ -992,7 +992,7 @@ async function buildPostTerminationContextBlocks(
   const { concessionHint } = buildPtConcessionHint(activeDebate, responderPover);
   const crVocab = get().vocabularyTerms;
   const crVocabBlock = crVocab
-    ? '\n' + formatVocabularyContext({ pov: info.pov, standardizedTerms: crVocab.standardized, colloquialTerms: crVocab.colloquial })
+    ? '\n' + formatVocabularyContextIn(storeTopic(), { pov: info.pov, standardizedTerms: crVocab.standardized, colloquialTerms: crVocab.colloquial })
     : '';
   const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, { ...await desktopPolicyOptions(activeDebate, ctx), camps: storeTopic() }) + crVocabBlock;
   return { commitBlock, establishedBlock, edgeBlock, concessionHint, taxonomyBlock };
@@ -1208,7 +1208,7 @@ export async function buildTurnPipelineContext(responderPover: _ModResult['respo
 
   const crVocab = get().vocabularyTerms;
   const crVocabBlock = crVocab
-    ? '\n' + formatVocabularyContext({ pov: info.pov, standardizedTerms: crVocab.standardized, colloquialTerms: crVocab.colloquial })
+    ? '\n' + formatVocabularyContextIn(storeTopic(), { pov: info.pov, standardizedTerms: crVocab.standardized, colloquialTerms: crVocab.colloquial })
     : '';
   const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, { ...await desktopPolicyOptions(activeDebate, ctx), camps: storeTopic() }) + crVocabBlock;
   const crDocAnalysis = activeDebate.document_analysis;

@@ -7,12 +7,13 @@
 import React from 'react';
 import type { DebateSession } from '../../../../types/debate';
 import { gapCounts, type GapLayer } from '../publicProjection';
-import { speakerLabel } from '../helpers';
+import { useCampFacts } from '../../camps';
 
 const LAYERS: GapLayer[] = ['beliefs', 'desires', 'intentions'];
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function GapsCountsOnly({ debate }: { debate: DebateSession }) {
+  const camps = useCampFacts();
   const { injections, proposals, balance } = gapCounts(debate);
   const parts: string[] = [];
   if (injections !== undefined) parts.push(plural(injections, 'gap injection', 'gap injections'));
@@ -32,7 +33,7 @@ export function GapsCountsOnly({ debate }: { debate: DebateSession }) {
           <tbody>
             {balance.map(({ pov, layers }) => (
               <tr key={pov}>
-                <td>{speakerLabel(pov)}</td>
+                <td>{camps.speakerLabel(pov)}</td>
                 {LAYERS.map(l => <td key={l}>{layers[l] ? `${layers[l]!.cited_count} / ${layers[l]!.node_count}` : '—'}</td>)}
               </tr>
             ))}

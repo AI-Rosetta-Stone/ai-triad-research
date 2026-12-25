@@ -10,6 +10,7 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { DebateSession } from '../../../types/debate';
 import { EntryDetail, entryLabel } from '../entryDetail';
+import { useCampFacts } from '../camps';
 import { mergePublishedDiagnostics, stripRawDiagnostics, type PublishedDiagnosticsFile } from './publishedDiagnostics';
 import './CommunityDiagnostics.css';
 
@@ -26,6 +27,7 @@ function RawJson({ label, value }: { label: string; value: unknown }) {
 }
 
 function PreviewBody({ debate, file }: { debate: DebateSession; file: PublishedDiagnosticsFile }) {
+  const camps = useCampFacts();
   const [entryId, setEntryId] = useState(debate.transcript[0]?.id ?? '');
   const merged = mergePublishedDiagnostics(stripRawDiagnostics(debate), file);
   const { entries, ...diagnosticsRest } = (file.diagnostics ?? {}) as { entries?: Record<string, unknown> };
@@ -37,7 +39,7 @@ function PreviewBody({ debate, file }: { debate: DebateSession; file: PublishedD
           {debate.transcript.map(e => (
             <li key={e.id}>
               <button type="button" className="btn" aria-current={e.id === entryId || undefined} onClick={() => setEntryId(e.id)}>
-                {entryLabel(debate, e.id)}
+                {entryLabel(debate, e.id, camps.name)}
               </button>
             </li>
           ))}

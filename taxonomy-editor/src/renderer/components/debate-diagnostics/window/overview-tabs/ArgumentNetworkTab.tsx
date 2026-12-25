@@ -12,9 +12,9 @@ import { allPovNodes } from '../../../../hooks/useTaxonomyStore/superseded';
 import { INodeRow } from '../shared';
 import { normalizeWeightHistory, needsHistoryNormalizing, warnNormalizedHistory } from './normalizeHistory';
 import { TheoryLink } from '../../../shared/TheoryLink';
-import { Highlight, speakerLabel } from '../helpers';
+import { Highlight } from '../helpers';
 import type { OverviewTab } from '../types';
-import { POV_META, type PovMetaKey } from '@lib/electron-shared/povMeta';
+import { useCampFacts } from '../../camps';
 
 interface ArgumentNetwork {
   nodes: ArgumentNetworkNode[];
@@ -51,6 +51,7 @@ export function ArgumentNetworkTab({
   setLocalOverride,
   nodeLabels,
 }: ArgumentNetworkTabProps) {
+  const camps = useCampFacts();
   // Community/older debates may omit edges entirely — guard all usages
   const edges = an.edges ?? [];
   const caCount = edges.filter(e => e.type === 'attacks').length;
@@ -195,8 +196,8 @@ export function ArgumentNetworkTab({
               title={`Go to ${stmtId ?? entryId} in transcript`}
             >
               <span className="ant-stmt-id">{stmtId ?? entryId}</span>
-              {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, derived from POV_META.cssVar */}
-              <span className="ant-speaker" style={{ color: `var(${POV_META[srcEntry.speaker as PovMetaKey]?.cssVar ?? '--text-primary'})` }}>{speakerLabel(srcEntry.speaker, srcEntry.type)}</span>
+              {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, from the topic */}
+              <span className="ant-speaker" style={{ color: camps.color(srcEntry.speaker, 'var(--text-primary)') }}>{camps.speakerLabel(srcEntry.speaker, srcEntry.type)}</span>
               <span className="ant-muted">
                 {srcEntry.content.length > 200 ? srcEntry.content.slice(0, 200) + '…' : srcEntry.content}
               </span>
@@ -207,8 +208,8 @@ export function ArgumentNetworkTab({
             <div className="ant-mod-banner">
               <div className="ant-mod-row">
                 <span className="ant-mod-label">Moderator</span>
-                {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, derived from POV_META.cssVar */}
-                <span className="ant-bold" style={{ color: `var(${POV_META[trace.selected as PovMetaKey]?.cssVar ?? '--text-primary'})` }}>→ {speakerLabel(trace.selected)}</span>
+                {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, from the topic */}
+                <span className="ant-bold" style={{ color: camps.color(trace.selected, 'var(--text-primary)') }}>→ {camps.speakerLabel(trace.selected)}</span>
                 {trace.selection_reason && (
                   <span className="ant-reason-chip">
                     {trace.selection_reason.replace(/_/g, ' ')}
@@ -232,14 +233,14 @@ export function ArgumentNetworkTab({
               {trace.candidates && trace.candidates.length > 0 && (
                 <div className="ant-candidates">
                   {trace.candidates.map((c, i) => (
-                    // eslint-disable-next-line local/no-inline-style -- opacity/fontWeight/color are data-driven (selected candidate, per-camp from POV_META.cssVar)
+                    // eslint-disable-next-line local/no-inline-style -- opacity/fontWeight/color are data-driven (selected candidate, per-camp from the topic)
                     <span key={i} style={{
                       fontSize: 'var(--text-2xs)',
                       opacity: c.debater === trace.selected ? 1 : 0.6,
                       fontWeight: c.debater === trace.selected ? 700 : 400,
-                      color: `var(${POV_META[c.debater as PovMetaKey]?.cssVar ?? '--text-primary'})`,
+                      color: camps.color(c.debater, 'var(--text-primary)'),
                     }}>
-                      #{c.rank} {speakerLabel(c.debater)}
+                      #{c.rank} {camps.speakerLabel(c.debater)}
                       {c.computed_strength != null && ` (${c.computed_strength.toFixed(2)})`}
                     </span>
                   ))}
@@ -282,14 +283,12 @@ export function ArgumentNetworkTab({
   );
 }
 
-const MINIMAP_SPEAKER_COLORS: Record<string, string> = Object.fromEntries(
-  Object.entries(POV_META).filter(([k]) => k !== 'situations').map(([k, v]) => [k, `var(${v.cssVar})`])
-);
 const MINIMAP_DEGRADE_CEILING = 80;
 
 const effectiveSpeaker = (n: ArgumentNetworkNode) => n.steelman_of ?? n.speaker;
 
 function ArgNetMinimap({ nodes, edges }: { nodes: ArgumentNetworkNode[]; edges: ArgumentNetworkEdge[] }) {
+  const camps = useCampFacts();
   const layout = useMemo(() => {
     if (nodes.length === 0 || nodes.length > MINIMAP_DEGRADE_CEILING) return null;
 
@@ -345,7 +344,7 @@ function ArgNetMinimap({ nodes, edges }: { nodes: ArgumentNetworkNode[]; edges: 
           if (!pos) return null;
           return (
             <circle key={n.id} cx={pos.x} cy={pos.y} r={3}
-              fill={MINIMAP_SPEAKER_COLORS[effectiveSpeaker(n)] ?? 'var(--text-muted)'}
+              fill={camps.colors[effectiveSpeaker(n)] ?? 'var(--text-muted)'}
               opacity={0.8} />
           );
         })}
@@ -354,8 +353,8 @@ function ArgNetMinimap({ nodes, edges }: { nodes: ArgumentNetworkNode[]; edges: 
         {layout.speakers.map(s => (
           <span key={s} className="ant-legend-item">
             {/* eslint-disable-next-line local/no-inline-style -- background is data-driven per speaker */}
-            <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: MINIMAP_SPEAKER_COLORS[s] ?? 'var(--text-muted)' }} />
-            {speakerLabel(s)}
+            <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: camps.colors[s] ?? 'var(--text-muted)' }} />
+            {camps.speakerLabel(s)}
           </span>
         ))}
         <span className="ant-legend-item">
@@ -389,11 +388,11 @@ function collectHistoryImpacts(
 }
 
 /** Gather confidence/priority/operationality history impacts for a debate from the taxonomy store. */
-export function collectConfidenceImpacts(debateId: string): ConfidenceImpact[] {
+export function collectConfidenceImpacts(debateId: string, campKeys: readonly string[]): ConfidenceImpact[] {
   const taxState = useTaxonomyStore.getState();
   const impacts: ConfidenceImpact[] = [];
   let normalized = 0;
-  for (const pov of ['accelerationist', 'safetyist', 'skeptic'] as const) {
+  for (const pov of campKeys) {
     // t/4361: the full set (selectable + superseded) — a node superseded since this debate ran must
     // still surface the confidence-history impacts it recorded then (t/4355 holds it out of .nodes).
     for (const n of allPovNodes(taxState, pov)) {
@@ -435,7 +434,8 @@ function ConfidenceImpactRow({ imp }: { imp: ConfidenceImpact }) {
 
 /** Inline sub-component: confidence impact trace from taxonomy store. */
 function ConfidenceImpactTrace({ debateId }: { debateId: string }) {
-  const impacts = collectConfidenceImpacts(debateId);
+  const camps = useCampFacts();
+  const impacts = collectConfidenceImpacts(debateId, camps.keys);
   if (impacts.length === 0) return null;
   return (
     <div className="ant-impact">

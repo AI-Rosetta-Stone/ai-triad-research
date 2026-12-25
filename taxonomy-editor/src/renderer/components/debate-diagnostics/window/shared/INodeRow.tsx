@@ -6,27 +6,14 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useFlag } from '../../../../hooks/useFeatureFlags';
 import { resolveSpeaker } from '../../../shared/SpeakerIdentity';
 import type { ArgumentNetworkNode, ArgumentNetworkEdge } from '../../../../types/debate';
-import { POVER_INFO } from '../../../../types/debate';
 import type { SpeakerId } from '../../../../types/debate';
 import { roleSpeakerLabel } from '../../speakerRoleLabel';
 import { explainNodeStrength } from '../../../../utils/qbafExplain';
 import { SUB_SCORE_TIPS, BELIEF_KEYS } from './constants';
 import { ScoreBadge } from './ScoreBadge';
 import { TheoryLink } from '../../../shared/TheoryLink';
+import { useCampFacts } from '../../camps';
 
-// NOTE: speakerLabel stays in DiagnosticsWindow.tsx (parent). A local copy is provided here
-// for self-contained compilation. When integrating, pass speakerLabel as a prop or import
-// from a shared utility module.
-// NOTE: AifBadge stays in DiagnosticsWindow.tsx (parent) — not used directly in INodeRow.
-// NOTE: Highlight stays in DiagnosticsWindow.tsx (parent). A local context-free version is
-// provided here. When integrating, thread the search query via props or context.
-
-function speakerLabel(speaker: string): string {
-  const role = roleSpeakerLabel(speaker);
-  if (role) return role;
-  if (speaker === 'user') return 'You';
-  return POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
-}
 
 /** Local context-free highlight component. Renders plain text when no query provided. */
 function Highlight({ text, query }: { text: string; query?: string }) {
@@ -163,12 +150,13 @@ function IdStatementCell({ node, statementId, searchQuery, onGotoEntry }: {
   searchQuery?: string;
   onGotoEntry?: (entryId: string) => void;
 }) {
+  const camps = useCampFacts();
   return (
     <span className="inr-flex-center-g2">
       <strong title={`Argument Network node ${node.id.replace('AN-', '')}${statementId ? `, extracted from debate statement ${statementId}` : ''}`} className="inr-accent"><Highlight text={node.id} query={searchQuery} /></strong>
       {statementId && (
         <span
-          title={`Claim extracted from debate turn ${statementId} by ${speakerLabel(node.speaker)}${onGotoEntry ? ' — click to go to statement' : ''}`}
+          title={`Claim extracted from debate turn ${statementId} by ${camps.panelSpeakerLabel(node.speaker)}${onGotoEntry ? ' — click to go to statement' : ''}`}
           onClick={onGotoEntry && node.source_entry_id ? (e) => { e.stopPropagation(); onGotoEntry(node.source_entry_id); } : undefined}
           // eslint-disable-next-line local/no-inline-style -- clickability-driven cursor/textDecoration
           style={{
@@ -183,9 +171,10 @@ function IdStatementCell({ node, statementId, searchQuery, onGotoEntry }: {
 
 /** Col 2: Speaker label with descriptive tooltip. */
 function SpeakerCell({ node }: { node: ArgumentNetworkNode }) {
+  const camps = useCampFacts();
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
   const effectiveSpeaker = node.steelman_of ?? node.speaker;
-  const label = chatRedesign ? resolveSpeaker(effectiveSpeaker).label : speakerLabel(effectiveSpeaker);
+  const label = chatRedesign ? resolveSpeaker(effectiveSpeaker, camps.ownSeats).label : camps.panelSpeakerLabel(effectiveSpeaker);
   const desc: Record<string, string> = {
     Accelerationist: 'Accelerationist — advocates rapid AI development',
     Safetyist: 'Safetyist — prioritizes AI safety and alignment',
@@ -363,11 +352,12 @@ function DebaterBlock({ expanded, sourceNode, onGotoEntry, stmtIdByEntry, search
   searchQuery?: string;
   gotoClassName: string;
 }) {
+  const camps = useCampFacts();
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
   if (!(expanded && sourceNode)) return null;
   return (
     <div className="inr-debater-block">
-      <span className="inr-text-muted">Debater:</span> <strong>{chatRedesign ? resolveSpeaker(sourceNode.speaker).label : speakerLabel(sourceNode.speaker)}</strong>
+      <span className="inr-text-muted">Debater:</span> <strong>{chatRedesign ? resolveSpeaker(sourceNode.speaker, camps.ownSeats).label : camps.panelSpeakerLabel(sourceNode.speaker)}</strong>
       {onGotoEntry && sourceNode.source_entry_id && (
         <button
           onClick={() => onGotoEntry(sourceNode.source_entry_id)}

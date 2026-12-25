@@ -16,8 +16,8 @@ beforeEach(() => { tax = makeCountingTaxonomy(); h.load = tax.loadTaxonomyFile; 
 
 describe('loadTaxNodesData through the shared taxonomy cache', () => {
   it('two section switches: one GET per file, and the same maps both times', async () => {
-    const first = await loadTaxNodesData({ cancelled: false });
-    const second = await loadTaxNodesData({ cancelled: false });
+    const first = await loadTaxNodesData({ cancelled: false }, ['accelerationist', 'safetyist', 'skeptic']);
+    const second = await loadTaxNodesData({ cancelled: false }, ['accelerationist', 'safetyist', 'skeptic']);
     for (const pov of POVS) expect(tax.gets(pov)).toBe(1);
     expect(tax.total()).toBe(4);
     expect([...second!.labels]).toEqual([...first!.labels]);
@@ -26,12 +26,12 @@ describe('loadTaxNodesData through the shared taxonomy cache', () => {
   });
 
   it('five switches still cost four GETs in all', async () => {
-    for (let i = 0; i < 5; i++) await loadTaxNodesData({ cancelled: false });
+    for (let i = 0; i < 5; i++) await loadTaxNodesData({ cancelled: false }, ['accelerationist', 'safetyist', 'skeptic']);
     expect(tax.total()).toBe(4);
   });
 
   it('two switches that start together share the in-flight reads', async () => {
-    await Promise.all([loadTaxNodesData({ cancelled: false }), loadTaxNodesData({ cancelled: false })]);
+    await Promise.all([loadTaxNodesData({ cancelled: false }, ['accelerationist', 'safetyist', 'skeptic']), loadTaxNodesData({ cancelled: false }, ['accelerationist', 'safetyist', 'skeptic'])]);
     expect(tax.total()).toBe(4);
   });
 });

@@ -31,13 +31,6 @@ vi.mock('./helpers', () => ({
 vi.mock('../../shared/CopyLinkButton', () => ({ CopyLinkButton: () => null }));
 vi.mock('../../shared/TheoryLink', () => ({ TheoryLink: () => null }));
 
-vi.mock('@lib/electron-shared/povMeta', () => ({
-  POV_META: {
-    accelerationist: { cssVar: '--acc', label: 'Accelerationist' },
-    safetyist: { cssVar: '--saf', label: 'Safetyist' },
-    skeptic: { cssVar: '--skp', label: 'Skeptic' },
-  },
-}));
 
 vi.mock('@bridge', () => ({
   api: { clipboardWriteText: vi.fn(), openExternal: vi.fn() },

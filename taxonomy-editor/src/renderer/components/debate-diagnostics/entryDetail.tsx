@@ -36,14 +36,13 @@ export function isEntryTab(v: unknown): v is EntryTab {
   return typeof v === 'string' && (ENTRY_TABS as readonly string[]).includes(v);
 }
 
-const SPEAKER_LABEL: Record<string, string> = { accelerationist: 'Accelerationist', safetyist: 'Safetyist', skeptic: 'Skeptic', user: 'You' };
-
 /** The crumb for an entry: 'S3 · Accelerationist' (the window's statement number and the speaker). null for an unknown id. */
-export function entryLabel(debate: Pick<DebateSession, 'transcript'>, entryId: string): string | null {
+export function entryLabel(debate: Pick<DebateSession, 'transcript'>, entryId: string, campName?: (key: string) => string): string | null {
   const i = debate.transcript.findIndex(e => e.id === entryId);
   if (i < 0) return null;
   const { speaker: sp, type } = debate.transcript[i];
-  return `S${i + 1} · ${roleSpeakerLabel(sp, type) ?? SPEAKER_LABEL[sp] ?? (sp ? sp[0].toUpperCase() + sp.slice(1) : 'Unknown')}`;
+  const named = sp === 'user' ? 'You' : (campName?.(sp) ?? sp);
+  return `S${i + 1} · ${roleSpeakerLabel(sp, type) ?? (named ? named[0].toUpperCase() + named.slice(1) : 'Unknown')}`;
 }
 
 /** One dynamic import for the heavy module; a failed import is forgotten so a remount retries (as the registry does). */

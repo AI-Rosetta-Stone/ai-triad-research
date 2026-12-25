@@ -20,6 +20,7 @@ import { usePopoutTheme } from '../../../hooks/usePopoutTheme';
 import { useCommunityDiagnostics } from '../community/useCommunityDiagnostics';
 import { useTopic } from '../../../topic/TopicProvider';
 import type { TopicContext } from '@lib/topic/browser';
+import { useCampFacts } from '../camps';
 
 function countMatchesInValue(value: unknown, term: string): number {
   if (typeof value === 'string') return countMatches(value, term);
@@ -272,6 +273,7 @@ function handleDiagnosticsKeydown(e: KeyboardEvent, ctx: KeydownCtx): void {
 }
 
 export function useDiagnosticsState(initialData?: Record<string, unknown>) {
+  const campKeys = useCampFacts().keys;
   const topic = useTopic();
   const [itemDebate, setDebate] = useState<DebateSession | null>(() => {
     if (initialData) {
@@ -350,14 +352,14 @@ export function useDiagnosticsState(initialData?: Record<string, unknown>) {
 
   // Load taxonomy, policy registry, and edges for node lookup
   const loadTaxonomyData = useCallback(async (signal: { cancelled: boolean }) => {
-    const tax = await loadTaxNodesData(signal);
+    const tax = await loadTaxNodesData(signal, campKeys);
     if (signal.cancelled) return;
     if (tax) { setTaxNodeMap(tax.nodeMap); setNodeLabels(tax.labels); }
     const pm = await loadPolicyData(signal);
     if (pm) setPolicyMap(pm);
     const edges = await loadEdgesData(signal);
     if (edges) setAllEdges(edges);
-  }, []);
+  }, [campKeys]);
 
   // Initial load — no ref guard; the cancellation signal handles StrictMode double-invocation
   useEffect(() => {

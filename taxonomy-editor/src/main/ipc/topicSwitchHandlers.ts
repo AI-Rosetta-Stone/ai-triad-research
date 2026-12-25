@@ -1,0 +1,117 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3344: the topic switcher's channels. The page never supplies a path to open: it picks from the list the app keeps, or from
+// a folder the app's own dialog returned.
+
+import { app, dialog } from 'electron';
+import fs from 'fs';
+import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { getDataRootPath } from '../fileIO.js';
+import { servedTopic } from '../servedTopic.js';
+import { externalDataRoot, releaseChosenTopic } from '../chosenTopic.js';
+import { inspectTopicFolder, type TopicFolderCheck } from '../topicCheck.js';
+import { forget, readTopicList, remember, sameFolder, topicListFile, writeTopicList } from '../topicList.js';
+import { SafePath } from '../ipcSchemas.js';
+import { trustedHandle } from './trustedHandle.js';
+
+export interface TopicListAnswer {
+  /** Why switching is off, or null. */
+  disabled: string | null;
+  topics: { path: string; id: string; name: string; open: boolean; missing: boolean }[];
+}
+export type TopicPick = { cancelled: true } | ({ cancelled: false; path: string } & TopicFolderCheck);
+export type TopicSwitch = { ok: true } | { ok: false; reason: string };
+
+const DISABLED = 'AI_TRIAD_DATA_ROOT is set on this computer and decides which topic opens. Unset it, then restart the app.';
+const listFile = (): string => topicListFile(app.getPath('userData'));
+
+/** Runs before any window exists and inside the first-run dialog: a list that cannot be written must not stop either. */
+function keepingGoing(what: string, write: () => void): void {
+  try {
+    write();
+  } catch (err) {
+    const message = `The list of topics opened on this computer could not be written, so ${what}`;
+    console.warn(`WARN topicSwitch: ${message}: ${String(err)}`);
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'topicSwitch', level: 'warn', message,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+  }
+}
+
+/** The folder open now goes on the list, so there is a way back to it. */
+function rememberOpenFolder(): void {
+  const topic = servedTopic();
+  if (topic.kind === 'refused') return;
+  const list = readTopicList(listFile());
+  const folder = getDataRootPath();
+  const home = !externalDataRoot && (list.open === null || !sameFolder(list.open, folder));
+  keepingGoing('this folder is not on it', () => {
+    writeTopicList(listFile(), remember(list, { path: folder, id: topic.ctx.id, name: topic.ctx.name, ...(home ? { home } : {}) }));
+  });
+}
+
+/** Restarts the app so that every path and cache is derived again from the chosen folder. */
+export function restartApp(): void {
+  releaseChosenTopic();
+  app.relaunch();
+  app.quit();
+}
+
+/** The person chose a data folder another way (the first-run dialog), so that choice stands. */
+export function clearChosenTopic(): void {
+  const list = readTopicList(listFile());
+  if (list.open === null) return;
+  keepingGoing('the topic chosen before opens again next time', () => writeTopicList(listFile(), { ...list, open: null }));
+}
+
+export function registerTopicSwitchHandlers(): void {
+  rememberOpenFolder();
+  /** Folders the dialog returned in this run: the only paths not on the list that may be opened. */
+  const picked: string[] = [];
+
+  trustedHandle('topic-list', (): TopicListAnswer => {
+    const current = getDataRootPath();
+    return {
+      disabled: externalDataRoot ? DISABLED : null,
+      topics: readTopicList(listFile()).topics.map((t) => ({
+        path: t.path, id: t.id, name: t.name, open: sameFolder(t.path, current), missing: !fs.existsSync(t.path),
+      })),
+    };
+  });
+
+  trustedHandle('topic-pick-folder', async (): Promise<TopicPick> => {
+    const result = await dialog.showOpenDialog({ title: 'Open a topic folder', properties: ['openDirectory'] });
+    const folder = result.filePaths[0];
+    if (result.canceled || !folder) return { cancelled: true };
+    picked.push(folder);
+    return { cancelled: false, path: folder, ...(await inspectTopicFolder(folder)) };
+  });
+
+  trustedHandle('topic-switch', async (_event, folder: string): Promise<TopicSwitch> => {
+    SafePath.parse(folder);
+    if (externalDataRoot) return { ok: false, reason: DISABLED };
+    let list = readTopicList(listFile());
+    const known = list.topics.find((t) => sameFolder(t.path, folder));
+    const target = known?.path ?? picked.find((p) => sameFolder(p, folder));
+    if (!target) return { ok: false, reason: 'Open that folder with "Open a topic folder" first.' };
+    if (known?.home) {
+      // The person's own configured folder: opened as it always is, by clearing the choice.
+      writeTopicList(listFile(), { ...list, open: null });
+    } else {
+      const check = await inspectTopicFolder(target);
+      if (!check.ok) return { ok: false, reason: check.reason };
+      list = remember(list, { path: target, id: check.id, name: check.name });
+      writeTopicList(listFile(), { ...list, open: target });
+    }
+    restartApp();
+    return { ok: true };
+  });
+
+  trustedHandle('topic-forget', (_event, folder: string): void => {
+    SafePath.parse(folder);
+    // Takes the entry off the list only; nothing on disk is deleted.
+    writeTopicList(listFile(), forget(readTopicList(listFile()), folder));
+  });
+}

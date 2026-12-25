@@ -10,16 +10,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { scrollerOf } from '../../../../utils/scrollWithin';
 import './NodeAnchorRow.css';
 import { TaxonomyRefDetail, type TaxRefNode, type TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
-
-// Prefix -> taxonomy file. Cross-cutting 'cc-' nodes live in the situations file with the 'sit-' ones (as in useChatStore and dolceCompliance).
-const POV_FILE_OF_PREFIX: readonly (readonly [string, string])[] = [
-  ['acc-', 'accelerationist'], ['saf-', 'safetyist'], ['skp-', 'skeptic'], ['sit-', 'situations'], ['cc-', 'situations'],
-];
-
-/** The taxonomy file a node id belongs to ('' for an unrecognised prefix). */
-export function povOfNodeId(id: string): string {
-  return POV_FILE_OF_PREFIX.find(([prefix]) => id.startsWith(prefix))?.[1] ?? '';
-}
+import { useCampFacts } from '../../camps';
 
 /** The node's title, or null when the taxonomy has no label for this id. */
 export function nodeLabel(taxNodeMap: Map<string, Record<string, unknown>>, id: string): string | null {
@@ -92,6 +83,7 @@ export function NodeAnchorButton({ a }: { a: NodeAnchorState }) {
 
 /** The inline block (nothing while closed). Esc, or its close button, closes it and returns focus to the anchor. */
 export function NodeAnchorBlock({ a, taxNodeMap, allEdges }: { a: NodeAnchorState; taxNodeMap: Map<string, Record<string, unknown>>; allEdges: TaxRefEdge[] }) {
+  const camps = useCampFacts();
   if (!a.open) return null;
   const close = () => { a.toggle(); a.btn.current?.focus({ preventScroll: true }); };
   return (
@@ -105,7 +97,7 @@ export function NodeAnchorBlock({ a, taxNodeMap, allEdges }: { a: NodeAnchorStat
       <TaxonomyRefDetail
         nodeId={a.nodeId}
         node={taxNodeMap.get(a.nodeId) as TaxRefNode | undefined}
-        pov={povOfNodeId(a.nodeId)}
+        pov={camps.nodeCamp(a.nodeId)}
         onClose={close}
         edges={allEdges.filter(e => e.source === a.nodeId || e.target === a.nodeId)}
       />

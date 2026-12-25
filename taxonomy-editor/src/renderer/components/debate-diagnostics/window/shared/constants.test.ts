@@ -5,8 +5,6 @@ import { describe, it, expect } from 'vitest';
 import {
   SUPPRESSION_REASON_TOOLTIPS,
   AIF_TOOLTIPS,
-  POV_NODE_COLOR,
-  DEBATER_COLORS,
   SUB_SCORE_TIPS,
   BELIEF_KEYS,
   DIMENSION_WEIGHTS,
@@ -93,39 +91,6 @@ describe('AIF_TOOLTIPS', () => {
 
   it('PA-node tooltip mentions preference/resolve', () => {
     expect(AIF_TOOLTIPS['PA-node']).toMatch(/preference|resolve/i);
-  });
-});
-
-describe('POV_NODE_COLOR', () => {
-  it('maps acc- prefix to accelerationist color', () => {
-    expect(POV_NODE_COLOR['acc-']).toBe('var(--color-acc)');
-  });
-
-  it('maps saf- prefix to safetyist color', () => {
-    expect(POV_NODE_COLOR['saf-']).toBe('var(--color-saf)');
-  });
-
-  it('maps skp- prefix to skeptic color', () => {
-    expect(POV_NODE_COLOR['skp-']).toBe('var(--color-skp)');
-  });
-
-  it('maps sit- prefix to situation color', () => {
-    expect(POV_NODE_COLOR['sit-']).toBe('var(--color-sit)');
-  });
-
-});
-
-describe('DEBATER_COLORS', () => {
-  it('has colors for all three debaters', () => {
-    expect(DEBATER_COLORS.accelerationist).toBeTruthy();
-    expect(DEBATER_COLORS.safetyist).toBeTruthy();
-    expect(DEBATER_COLORS.skeptic).toBeTruthy();
-  });
-
-  it('colors are CSS var references', () => {
-    for (const color of Object.values(DEBATER_COLORS)) {
-      expect(color).toMatch(/^var\(--color-/);
-    }
   });
 });
 

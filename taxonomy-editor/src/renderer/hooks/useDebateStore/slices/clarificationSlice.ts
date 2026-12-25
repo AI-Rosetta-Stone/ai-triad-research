@@ -25,7 +25,7 @@ import { formatTaxonomyContext } from '../../../utils/taxonomyContext';
 import { desktopPolicyOptions } from '../../../utils/desktopPolicyRank'; // t/2895: ranks the policy list as the engine does
 import { classifyAiRetry, retryReasonLabel, parseRetryAfterMs } from '../../../utils/retryClassifier';
 import { formatCommitments, formatEstablishedPoints } from '../../../prompts/argumentNetwork';
-import { formatVocabularyContext } from '@lib/debate/vocabularyContext';
+import { formatVocabularyContextIn } from '@lib/debate/vocabularyContext';
 import {
   situationClarificationPrompt,
   documentClarificationPrompt,
@@ -591,7 +591,7 @@ function establishedPointsBlock(get: () => DebateStore, label: string): string {
 
 function vocabularyBlock(get: () => DebateStore, info: Parameters<typeof deliverOpeningResult>[7]): string {
   const vocab = get().vocabularyTerms;
-  return vocab ? '\n' + formatVocabularyContext({ pov: info.pov, standardizedTerms: vocab.standardized, colloquialTerms: vocab.colloquial }) : '';
+  return vocab ? '\n' + formatVocabularyContextIn(storeTopic(), { pov: info.pov, standardizedTerms: vocab.standardized, colloquialTerms: vocab.colloquial }) : '';
 }
 
 function userSeedNodes(get: () => DebateStore) {

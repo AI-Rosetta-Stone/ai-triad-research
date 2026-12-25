@@ -278,6 +278,18 @@ export async function checkTopicFolder(folder: string, env: NodeJS.ProcessEnv = 
   return linked ? refuse('link', { path: linked }) : checkPackGit(folder, env);
 }
 
+/**
+ * Settings the policy allows because the app's own calls override them, but which plain git (the terminal, PowerShell) would act
+ * on: a hooks folder of the author's choosing, or a file monitor command (t/3344#5). Returns the first such key, or null.
+ */
+export async function plainGitSetting(folder: string, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+  const settings = await readSettings(path.resolve(folder), env);
+  if (!Array.isArray(settings)) return settings.path ?? settings.reason;
+  const found = settings.find(({ key, value }) => key.toLowerCase() === 'core.hookspath'
+    || (key.toLowerCase() === 'core.fsmonitor' && value !== null && !/^(true|false)$/i.test(value)));
+  return found?.key ?? null;
+}
+
 /** A key or path from the topic is its author's text: no control or format characters reach the screen. */
 const shown = (text = ''): string => text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '');
 

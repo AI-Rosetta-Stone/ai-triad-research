@@ -6,6 +6,7 @@ import type { DebateSession } from '../../../../types/debate';
 import { TaxonomyRefDetail, type TaxRefNode, type TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
 import { truncateLabel } from '../shared/constants';
 import type { OverviewTab } from '../types';
+import { useCampFacts } from '../../camps';
 
 export interface TaxRefsTabProps {
   entry: DebateSession['transcript'][number];
@@ -161,6 +162,7 @@ function TaxRefRow({ r, hasSourceData, isSelected, src, tw, setSelectedTaxRefId,
  * Renders the taxonomy ref table with AN coverage and TaxonomyRefDetail.
  */
 export function TaxRefsTab({ entry, meta, debate, taxRefCount, nodeWeights, taxNodeMap, allEdges, selectedTaxRefId, setSelectedTaxRefId, setOverviewTab }: TaxRefsTabProps) {
+  const camps = useCampFacts();
   const relevanceSources = (meta?.relevance_sources as { node_id: string; source: 'an' | 'topic'; an_score: number; topic_score: number; best_claim_id?: string; best_claim_text?: string; best_claim_sim?: number }[] | undefined);
   const sourceMap = new Map(relevanceSources?.map(s => [s.node_id, s]) ?? []);
   const hasSourceData = sourceMap.size > 0;
@@ -307,10 +309,7 @@ export function TaxRefsTab({ entry, meta, debate, taxRefCount, nodeWeights, taxN
       </table>
       {selectedTaxRefId && (() => {
         const node = taxNodeMap.get(selectedTaxRefId) as TaxRefNode | undefined;
-        const povOfId = selectedTaxRefId.startsWith('acc-') ? 'accelerationist'
-          : selectedTaxRefId.startsWith('saf-') ? 'safetyist'
-          : selectedTaxRefId.startsWith('skp-') ? 'skeptic'
-          : selectedTaxRefId.startsWith('sit-') ? 'situations' : '';
+        const povOfId = camps.nodeCamp(selectedTaxRefId);
         const nodeEdges = allEdges.filter(e => e.source === selectedTaxRefId || e.target === selectedTaxRefId);
         return (
           <TaxonomyRefDetail

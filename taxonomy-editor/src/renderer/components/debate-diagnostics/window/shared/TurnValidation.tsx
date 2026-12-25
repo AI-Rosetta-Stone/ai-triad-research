@@ -3,8 +3,8 @@
 
 import { useState } from 'react';
 import type { TurnAttempt, TurnValidationTrail, TurnValidationDimensions } from '../../../../types/debate';
-import { humanizeSpeakerIds } from '../../../../utils/humanizeSpeakers';
 import { ScoreBreakdown, OutcomeBadge } from './ScoreBreakdown';
+import { useCampFacts } from '../../camps';
 import './TurnValidation.css';
 
 // NOTE: Section and CopyButton stay in DiagnosticsWindow.tsx (parent).
@@ -41,6 +41,7 @@ function AttemptDimensions({ v }: { v: TurnAttempt['validation'] }) {
 }
 
 function AttemptCaveats({ v }: { v: TurnAttempt['validation'] }) {
+  const camps = useCampFacts();
   return (
     (v.repairHints?.length ?? 0) > 0 && (
       <>
@@ -57,7 +58,7 @@ function AttemptCaveats({ v }: { v: TurnAttempt['validation'] }) {
                   color: ts.color, background: ts.bg, padding: '1px 5px',
                   borderRadius: 3, marginRight: 5, verticalAlign: 'middle',
                 }}>{ts.label}</span>
-                {humanizeSpeakerIds(h)}
+                {camps.humanize(h)}
               </li>
             );
           })}
@@ -87,6 +88,7 @@ function AttemptClarifies({ v }: { v: TurnAttempt['validation'] }) {
 }
 
 function AttemptHintEffectiveness({ a }: { a: TurnAttempt }) {
+  const camps = useCampFacts();
   // Hint effectiveness tracking (retry attempts only)
   return (
     a.hint_effectiveness && a.hint_effectiveness.length > 0 && (
@@ -142,10 +144,10 @@ function AttemptHintEffectiveness({ a }: { a: TurnAttempt }) {
                       }}>{h.specificity}</span>
                       <span className="tv-muted-2xs">{h.source.replace('_', ' ')}</span>
                     </div>
-                    <div>{humanizeSpeakerIds(h.hint_text)}</div>
+                    <div>{camps.humanize(h.hint_text)}</div>
                     {h.cited_fragment && (
                       <div className="tv-muted-2xs-mt2">
-                        Fragment: &ldquo;{humanizeSpeakerIds(h.cited_fragment)}&rdquo; {h.fragment_persists ? '— still present' : '— removed'}
+                        Fragment: &ldquo;{camps.humanize(h.cited_fragment)}&rdquo; {h.fragment_persists ? '— still present' : '— removed'}
                       </div>
                     )}
                   </div>
@@ -217,6 +219,7 @@ export function sanitizeTurnValidation(trail: TurnValidationTrail): TurnValidati
 }
 
 export function TurnValidationSection({ trail: rawTrail }: { trail: TurnValidationTrail }) {
+  const camps = useCampFacts();
   const trail = sanitizeTurnValidation(rawTrail);
   const f = trail.final;
   return (
@@ -261,7 +264,7 @@ export function TurnValidationSection({ trail: rawTrail }: { trail: TurnValidati
                     color: ts.color, background: ts.bg, padding: '1px 5px',
                     borderRadius: 3, marginRight: 5, verticalAlign: 'middle',
                   }}>{ts.label}</span>
-                  {humanizeSpeakerIds(h)}
+                  {camps.humanize(h)}
                 </li>
               );
             })}

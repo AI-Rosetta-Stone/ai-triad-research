@@ -6,7 +6,8 @@
 // directly; it must render the same debate without it, showing the empty state and no Session Statistics.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { screen, cleanup } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../topic/testing';
 
 const state = vi.hoisted(() => ({ activeDebate: null as unknown }));
 

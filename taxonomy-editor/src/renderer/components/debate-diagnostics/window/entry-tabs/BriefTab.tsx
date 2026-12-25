@@ -3,11 +3,11 @@
 
 import React, { Fragment } from 'react';
 import type { DebateSession, TurnValidationTrail } from '../../../../types/debate';
-import { humanizeSpeakerIds } from '../../../../utils/humanizeSpeakers';
 import { Highlight } from '../helpers';
 import { classifyHintTarget, HINT_TARGET_STYLE, ArtifactBlock } from '../shared';
 import type { TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
 import { NodeAnchorRow, NodeAnchorButton, NodeAnchorBlock, useNodeAnchor, useOneOpenRow } from './NodeAnchorRow';
+import { useCampFacts } from '../../camps';
 import './BriefTab.css';
 
 // Shared turn-score color ramp (used in both the header and footer of the detailed validation box).
@@ -213,6 +213,7 @@ function BriefAttemptsSection({ briefAttempts, turnValTrail }: {
   briefAttempts: any[];
   turnValTrail: TurnValidationTrail | undefined;
 }) {
+  const camps = useCampFacts();
   if (!(briefAttempts.length > 0)) return null;
   return (
     <>
@@ -251,7 +252,7 @@ function BriefAttemptsSection({ briefAttempts, turnValTrail }: {
                           color: ts.color, background: ts.bg, padding: '1px 5px',
                           borderRadius: 3, marginRight: 5, verticalAlign: 'middle',
                         }}>{ts.label}</span>
-                        {humanizeSpeakerIds(h)}
+                        {camps.humanize(h)}
                       </li>
                     );
                   })}

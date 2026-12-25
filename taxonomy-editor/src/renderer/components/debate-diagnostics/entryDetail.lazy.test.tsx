@@ -5,7 +5,8 @@
 // load can be retried by remounting.
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { DebateSession } from '../../types/debate';
 
 const state = vi.hoisted(() => ({ evaluated: 0, failFirst: false }));

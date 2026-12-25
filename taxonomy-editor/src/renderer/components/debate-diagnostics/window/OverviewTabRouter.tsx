@@ -9,7 +9,7 @@ import type { TopicScope, TopicScopeRiskLevel } from '@lib/debate/types';
 import type { WeightHistoryEntry } from '../../../types/taxonomy';
 import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
 import { triggerManualDump } from '../../../lib/flightRecorderInit';
-import { speakerLabel, Highlight } from './helpers';
+import { Highlight } from './helpers';
 import { speakerFilterKey, roleOfFilterKey } from '../speakerRoleLabel';
 import { NoDiagnosticsNote } from './NoDiagnosticsNote';
 import type { OverviewTab, UtilitySnapshot } from './types';
@@ -36,7 +36,7 @@ import { hasDiagnosticsExtraction, isCountsOnlyGaps, publicExtractionTraces } fr
 import { CampText } from '../../debate-workspace/campText';
 import { SteelmansPanel } from '../../shared/Steelman';
 import { POV_KEYS } from '@lib/debate/types';
-import { POV_META } from '@lib/electron-shared/povMeta';
+import { useCampFacts } from '../camps';
 import { campFile, campKeysOf } from '../../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 declare const __COMPONENT_VERSIONS__: Record<string, string>;
@@ -292,7 +292,7 @@ function LineageEffectivenessSection({ debate, boostActive }: { debate: DebateSe
 }
 
 // Vocabulary Disambiguation Aggregate (t/212)
-function computeVocabularyData(transcript: DebateSession['transcript']) {
+function computeVocabularyData(transcript: DebateSession['transcript'], speakerLabel: (speaker: string, entryType?: string) => string) {
   const allResolved: { colloquial: string; canonical: string; confidence: string; speaker: string }[] = [];
   const allAmbiguous: { colloquial: string; speaker: string }[] = [];
   for (const e of transcript) {
@@ -319,7 +319,8 @@ function computeVocabularyData(transcript: DebateSession['transcript']) {
 }
 
 function VocabularyDisambiguationSection({ debate }: { debate: DebateSession }) {
-  const { allResolved, allAmbiguous, grouped } = computeVocabularyData(debate.transcript);
+  const camps = useCampFacts();
+  const { allResolved, allAmbiguous, grouped } = computeVocabularyData(debate.transcript, camps.speakerLabel);
   if (allResolved.length === 0 && allAmbiguous.length === 0) return null;
   return (
     <div className="ovr-mt-20">
@@ -616,11 +617,11 @@ function buildDebateSection(debate: DebateSession): FrSection {
   };
 }
 
-function buildTaxonomySection(taxState: FrTaxState): FrSection {
+function buildTaxonomySection(taxState: FrTaxState, campName: (key: string) => string): FrSection {
   return {
     title: 'Taxonomy',
     rows: [
-      ...campKeysOf(taxState).map((k): [string, number] => [`${POV_META[k as keyof typeof POV_META]?.label ?? k} nodes`, frNodeCount(campFile(taxState, k))]),
+      ...campKeysOf(taxState).map((k): [string, number] => [`${campName(k)} nodes`, frNodeCount(campFile(taxState, k))]),
       ['Situations nodes', frNodeCount(taxState.situations)],
       ['Edges', taxState.edgesFile?.edges?.length ?? 0],
       ['Dirty files', taxState.dirty?.size ?? 0],
@@ -657,6 +658,7 @@ function isFrValueEmpty(v: string | number | null | undefined): boolean {
 }
 
 function FrContextSection({ debate, effectiveOverviewTab }: { debate: DebateSession; effectiveOverviewTab: OverviewTab }) {
+  const camps = useCampFacts();
   if (effectiveOverviewTab !== 'fr-context') return null;
   const taxState = useTaxonomyStore.getState();
   const mem = (performance as unknown as { memory?: { usedJSHeapSize: number; totalJSHeapSize: number } }).memory;
@@ -667,7 +669,7 @@ function FrContextSection({ debate, effectiveOverviewTab }: { debate: DebateSess
     buildSbomSection(pv),
     buildWindowsSection(taxState),
     buildDebateSection(debate),
-    buildTaxonomySection(taxState),
+    buildTaxonomySection(taxState, camps.name),
     buildAiSection(taxState),
     buildPerformanceSection(mem),
   ];
@@ -757,6 +759,7 @@ function rowKeyHandler(select: () => void) {
 }
 
 function TranscriptRow({ e, i, debate, selectedEntry, setSelectedEntry, setLocalOverride }: TranscriptRowProps) {
+  const camps = useCampFacts();
   const stmtId = `S${i + 1}`;
   const { modT, hasStages, pipelineError } = deriveTranscriptRowMeta(e, debate);
   const select = () => { setSelectedEntry(e.id); setLocalOverride(true); };
@@ -766,7 +769,7 @@ function TranscriptRow({ e, i, debate, selectedEntry, setSelectedEntry, setLocal
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${stmtId}, ${speakerLabel(e.speaker, e.type)}, open details`}
+      aria-label={`${stmtId}, ${camps.speakerLabel(e.speaker, e.type)}, open details`}
       aria-describedby={modT ? `${excerptId} ${modId}` : excerptId}
       onClick={() => select()}
       onKeyDown={rowKeyHandler(select)}
@@ -785,7 +788,7 @@ function TranscriptRow({ e, i, debate, selectedEntry, setSelectedEntry, setLocal
           }}
         >{pipelineError && <span className="ovr-mr-3">●</span>}{stmtId}</span>
         <span id={excerptId} className="ovr-stmt-content">
-          <strong>{speakerLabel(e.speaker, e.type)}</strong> [{e.type}] <Highlight text={e.content.slice(0, 80)} />...
+          <strong>{camps.speakerLabel(e.speaker, e.type)}</strong> [{e.type}] <Highlight text={e.content.slice(0, 80)} />...
         </span>
         {hasStages && <span title="4-stage pipeline" className="ovr-pipeline-badge">B/P/D/C</span>}
       </div>
@@ -808,6 +811,7 @@ function TranscriptSection({
   debate, effectiveOverviewTab, transcriptSpeakerFilter, setTranscriptSpeakerFilter,
   selectedEntry, setSelectedEntry, setLocalOverride,
 }: TranscriptSectionProps) {
+  const camps = useCampFacts();
   if (effectiveOverviewTab !== 'transcript') return null;
   const speakers = Array.from(new Set(debate.transcript.map(speakerFilterKey))); // chips in first-appearance order, debate-written entries by role
   const filteredTranscript = transcriptSpeakerFilter
@@ -838,7 +842,7 @@ function TranscriptSection({
                 background: active ? 'var(--warning)' : 'transparent',
                 color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
               }}
-            >{roleOfFilterKey(s) ?? speakerLabel(s)} ({count})</button>
+            >{roleOfFilterKey(s) ?? camps.speakerLabel(s)} ({count})</button>
           );
         })}
       </div>

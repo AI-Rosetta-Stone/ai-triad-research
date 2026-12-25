@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../../topic/testing';
 import { ArgStrengthTab } from './ArgStrengthTab';
 
 // ---------------------------------------------------------------------------
@@ -16,13 +17,6 @@ vi.mock('../shared/INodeRow', () => ({
   INodeRow: (props: { node?: { id?: string } }) => <div data-testid={`inode-${props.node?.id}`} />,
 }));
 vi.mock('../helpers', () => ({ speakerLabel: (s: string) => s }));
-vi.mock('@lib/electron-shared/povMeta', () => ({
-  POV_META: {
-    accelerationist: { cssVar: '--color-acc' },
-    safetyist: { cssVar: '--color-saf' },
-    skeptic: { cssVar: '--color-skp' },
-  },
-}));
 
 // ---------------------------------------------------------------------------
 // Factory helpers

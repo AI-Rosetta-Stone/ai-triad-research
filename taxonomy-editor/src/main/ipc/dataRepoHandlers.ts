@@ -15,6 +15,7 @@ import { cloneFailure, gitCloneArgs, gitCloneEnv, resolveDataRepoUrl } from '../
 import { checkForDataUpdates, pullDataUpdates, getChangedFiles, getFileDiff } from '../dataUpdateChecker.js';
 import { SafePath } from '../ipcSchemas.js';
 import { trustedHandle } from './trustedHandle.js';
+import { clearChosenTopic, restartApp } from './topicSwitchHandlers.js';
 
 export function registerDataRepoHandlers(): void {
   trustedHandle('is-data-available', () => {
@@ -28,9 +29,9 @@ export function registerDataRepoHandlers(): void {
   trustedHandle('set-data-root', (_event, newRoot: string) => {
     SafePath.parse(newRoot);
     setDataRootPath(path.resolve(newRoot));
+    clearChosenTopic();
     // Relaunch so module-level cached paths are re-derived from the updated config
-    app.relaunch();
-    app.quit();
+    restartApp();
   });
 
   trustedHandle('clone-data-repo', async (_event, targetPath: string) => {
