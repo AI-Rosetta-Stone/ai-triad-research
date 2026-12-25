@@ -87,11 +87,17 @@ describe('picker.purpose contract (t/1215)', () => {
   it('GREEN: the six t/1215 values, and gemini-4-argon is gone from the registry', () => {
     const got = Object.fromEntries(realRegistry.models.filter((m) => m.picker?.purpose).map((m) => [m.id, m.picker!.purpose]));
     expect(got).toEqual({
-      'claude-haiku-5-5': 'fastest', 'claude-sonnet-5-5': 'balanced', 'claude-fable-5-2': 'best quality',
+      'claude-haiku-5-5': 'fastest', 'claude-sonnet-5-6': 'balanced', 'claude-fable-5-2': 'best quality',
       'gemini-4-carbon': 'best quality', 'openai-gpt-6.2-astra': 'best quality', 'openai-gpt-6.2-sol': 'balanced',
     });
     expect(realRegistry.models.some((m) => m.id === 'gemini-4-argon')).toBe(false);
     for (const m of realRegistry.models) expect(m.picker?.label ?? '', m.id).not.toMatch(/\((?:fastest|best quality|most capable)\b[^)]*\)/i);
+  });
+
+  it('t/3373: Sonnet 5.6, Opus 5.6 and Gemini Helium are in the model menu', () => {
+    for (const id of ['claude-sonnet-5-6', 'claude-opus-5-6', 'gemini-helium']) {
+      expect(realRegistry.models.find((m) => m.id === id)?.picker, id).toBeDefined();
+    }
   });
 
   it('RED: purpose on a model with no picker, or beside the picker, is flagged (picker models only)', () => {
