@@ -150,3 +150,24 @@ describe('generateTextWithSearch: backend is the registry value, not a prefix gu
     expect(mockTavilySearch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('generateTextWithSearch: the recorded queries are the ones searched (t/3417)', () => {
+  const answer = (groundingMetadata: unknown) => mockNetFetch.mockResolvedValue({
+    ok: true,
+    json: async () => ({ candidates: [{ content: { parts: [{ text: 'ok' }] }, groundingMetadata }] }),
+  });
+  const chunks = [{ web: { uri: 'https://e.example/a', title: 'A source title' } }];
+
+  it("takes Gemini's queries, and keeps the titles on the citations", async () => {
+    answer({ webSearchQueries: ['new york congestion toll 2026'], groundingChunks: chunks });
+    const result = await generateTextWithSearch('prompt', 'claude-lookalike-t4141'); // model-lint:allow-nonselect synthetic registry entry (t/4141)
+    expect(result.searchQueries).toEqual(['new york congestion toll 2026']);
+    expect(result.citations?.[0].title).toBe('A source title');
+  });
+
+  it('records no queries when Gemini reports none', async () => {
+    answer({ groundingChunks: chunks });
+    const result = await generateTextWithSearch('prompt', 'claude-lookalike-t4141'); // model-lint:allow-nonselect synthetic registry entry (t/4141)
+    expect(result.searchQueries).toBeUndefined();
+  });
+});
