@@ -9,10 +9,33 @@ import { DEFAULT_TEMPERATURE } from '../defaults.js';
 import { normalizeStopReason } from './stopReason.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl } from '../ollamaUrl.js';
+import { getDynamicModels } from '../registry.js';
 
 export { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl };
 /** Alias of OLLAMA_DEFAULT_BASE_URL, kept for existing importers. */
 export const OLLAMA_BASE = OLLAMA_DEFAULT_BASE_URL;
+
+const DEFAULT_MAX_TOKENS = 8192;
+/** Output allowance for a model that reasons first: reasoning counts against `max_tokens`, so a caller's smaller budget
+ *  is raised to this too (t/3423). Matches the brief budget registry thinking models get (t/4117). */
+export const OLLAMA_THINKING_MIN_MAX_TOKENS = 32_000;
+
+function maxTokensFor(apiModelId: string, opts: GenerateOptions): number {
+  const found = getDynamicModels('ollama', opts.baseUrl ?? OLLAMA_DEFAULT_BASE_URL).find((m) => m.apiModelId === apiModelId);
+  if (found?.thinks_by_default) return Math.max(opts.maxTokens ?? 0, OLLAMA_THINKING_MIN_MAX_TOKENS);
+  return opts.maxTokens ?? DEFAULT_MAX_TOKENS;
+}
+
+/** A cut-off answer records what it used, so a dump shows whether the allowance or the server's context ran out. */
+function warnCutOff(apiModelId: string, maxTokens: number, usage: ProviderResult['usage']): void {
+  getGlobalRecorder()?.record({
+    type: 'system.error',
+    component: 'ai-client',
+    level: 'warn',
+    message: `generateViaOllama: ${apiModelId} hit an output limit (max_tokens ${maxTokens}, prompt ${usage?.promptTokens ?? 'unknown'}, output ${usage?.completionTokens ?? 'unknown'}). Output well under max_tokens means the server's context window is too small (OLLAMA_CONTEXT_LENGTH)`,
+    data: { model: apiModelId, maxTokens, promptTokens: usage?.promptTokens, completionTokens: usage?.completionTokens },
+  });
+}
 
 let fallbackWarned = false;
 /** Test hook: lets the once-per-process fallback WARN fire again. */
@@ -61,11 +84,12 @@ export async function generateViaOllama(
   if (opts.systemMessage) messages.push({ role: 'system', content: opts.systemMessage });
   messages.push({ role: 'user', content: prompt });
 
+  const maxTokens = maxTokensFor(apiModelId, opts);
   const reqBody: Record<string, unknown> = {
     model: apiModelId,
     messages,
     temperature: opts.temperature ?? DEFAULT_TEMPERATURE,
-    max_tokens: opts.maxTokens ?? 8192,
+    max_tokens: maxTokens,
   };
 
   // Structured JSON output via Ollama's format parameter
@@ -138,5 +162,6 @@ export async function generateViaOllama(
     totalTokens: u.total_tokens,
   } : undefined;
   const rawStopReason = json.choices[0].finish_reason ?? undefined;
+  if (rawStopReason === 'length') warnCutOff(apiModelId, maxTokens, usage);
   return { text, usage, rawResponsePreview: text ? undefined : bodyText.slice(0, 200), stopReason: normalizeStopReason(rawStopReason), rawStopReason, diagnostics, providerReportedModel: json.model };
 }
