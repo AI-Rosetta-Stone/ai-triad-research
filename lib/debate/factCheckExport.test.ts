@@ -4,7 +4,7 @@
 // t/771: exports show a fact check's verdict, read from metadata, exactly once for every entry shape.
 
 import { describe, it, expect } from 'vitest';
-import { factCheckExportView, factCheckExportLines, factCheckSummaryText, FACT_VERDICT_LABEL, NO_SEARCH_NOTE } from './factCheckExport.js';
+import { factCheckExportView, factCheckExportLines, factCheckSummaryText, FACT_VERDICT_LABEL, NO_SEARCH_NOTE, NO_SOURCES_NOTE } from './factCheckExport.js';
 import { debateToText, debateToMarkdown, debateToHtml, type ExportableDebateSession } from './debateExport.js';
 import { formatDebateMarkdown } from './formatters.js';
 import type { DebateSession } from './types.js';
@@ -43,7 +43,7 @@ describe('an automatic check with no web search (t/3414)', () => {
     expect(formatDebateMarkdown(session([unsearched]), BUILTIN_AI_CONTEXT)).toContain('- **False** _[auto]_ _(no web search)_: Claim AN-3');
   });
 
-  it('says nothing for a searched check, a pending one, one from our documents or one a person asked for', () => {
+  it('says nothing for a searched check, a pending one, one from our documents or one with saved sources', () => {
     for (const entry of [
       autoCheck({ web_search_used: true }),
       autoCheck({ web_search_used: false, verdict: 'pending' }),
@@ -51,7 +51,26 @@ describe('an automatic check with no web search (t/3414)', () => {
       newEntry,
     ]) {
       expect(factCheckExportLines(entry, 'text').join('\n')).not.toContain(NO_SEARCH_NOTE);
+      expect(factCheckExportLines(entry, 'text').join('\n')).not.toContain(NO_SOURCES_NOTE);
     }
+  });
+});
+
+describe('a check a person asked for with no saved web sources (t/3411#9)', () => {
+  // The app sets web_search_used whenever the search call returned text, so queries without sources, or the flag, change nothing.
+  const flagged = { ...noFinding, metadata: { fact_check: { ...noFinding.metadata.fact_check, web_search_used: true, web_search_queries: ['q'] } } };
+
+  it('says so in the exports and tags the summary line', () => {
+    for (const entry of [noFinding, flagged]) {
+      expect(factCheckExportLines(entry, 'text').slice(-2)).toEqual(['', NO_SOURCES_NOTE]);
+      expect(debateToText(exportable([entry]), { camps: BUILTIN_AI_CONTEXT })).toContain(NO_SOURCES_NOTE);
+      expect(formatDebateMarkdown(session([entry]), BUILTIN_AI_CONTEXT)).toContain('- **Disputed** _[user]_ _(no web sources)_: ');
+    }
+  });
+
+  it('a citation with no title is still a saved source', () => {
+    const untitled = { ...noFinding, metadata: { fact_check: { ...noFinding.metadata.fact_check, web_search_citations: [{ uri: 'u' }] } } };
+    expect(factCheckExportLines(untitled, 'text')).not.toContain(NO_SOURCES_NOTE);
   });
 });
 
@@ -89,11 +108,11 @@ describe('factCheckExportLines', () => {
   });
 
   it('no finding: falls back to the explanation', () => {
-    expect(factCheckExportLines(noFinding, 'text')).toEqual(['Fact check: Disputed', 'Checked: "X is Y."', '', 'Sources conflict on X.']);
+    expect(factCheckExportLines(noFinding, 'text')).toEqual(['Fact check: Disputed', 'Checked: "X is Y."', '', 'Sources conflict on X.', '', NO_SOURCES_NOTE]);
   });
 
   it('old app entry and engine entry: content as stored, so the verdict appears once', () => {
-    expect(factCheckExportLines(oldEntry, 'markdown')).toEqual([oldEntry.content]);
+    expect(factCheckExportLines(oldEntry, 'markdown')).toEqual([oldEntry.content, '', NO_SOURCES_NOTE]);
     expect(factCheckExportLines(engineEntry, 'text')).toEqual([engineEntry.content]);
   });
 
@@ -153,7 +172,7 @@ describe('exports carry the verdict once (t/771 regression)', () => {
   it('formatDebateMarkdown: labels from metadata, once each', () => {
     const out = formatDebateMarkdown(session([newEntry, oldEntry, engineEntry]), BUILTIN_AI_CONTEXT);
     expect(out).toContain('- **Partly accurate** _[user]_: Overstated. Women hold 29%');
-    expect(out).toContain('- **Supported** _[user]_: Confirmed by the report.');
+    expect(out).toContain('- **Supported** _[user]_ _(no web sources)_: Confirmed by the report.');
     expect(out).toContain('- **False** _[auto]_: Claim AN-3: The report says the opposite.');
     expect(out).toContain('*3 checks: 1 Partly accurate, 1 Supported, 1 False*');
     expect(out).not.toContain('unknown');

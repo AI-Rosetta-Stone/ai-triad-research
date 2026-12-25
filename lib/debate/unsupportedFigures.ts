@@ -60,11 +60,16 @@ const FIGURE = new RegExp(
 
 const ORDINAL_TAIL = /^[\s-](?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b/i;
 const MONTH = 'January|February|March|April|May|June|July|August|September|October|November|December';
-/** What a law, article or standard is called before its number, with any earlier numbers of the same list. */
-const NAMED = 'Sections?|Titles?|Articles?|Chapters?|Rounds?|Rules?|Propositions?|Phase|Level|Tier|Step|No\\.|Parts?|Orders?|Directives?|Annex|Recital|Bill|Act|ISO|IEC|IEEE|NIST|FIPS|AB|SB|HR|Fortune|Boeing';
-const AFTER_LABEL = new RegExp(String.raw`(?:\b(?:${NAMED})\s(?:\d+(?:,\s*|\s+and\s+|,\s*and\s+))*|\b(?:${MONTH})\s|\[|#)$`, 'i');
+/** What a law, article or standard is called before its number. */
+const NAMED = 'Sections?|Titles?|Articles?|Chapters?|Rounds?|Rules?|Propositions?|Phase|Level|Tier|Step|No\\.|Directives?|Annex|Recital|Bill|ISO|IEC|IEEE|NIST|FIPS|AB|SB|HR|Fortune|Boeing';
+/** Ordinary words too, so names only with a capital: "In part 30 hospitals closed" and "an act 40 lawmakers backed" state counts. */
+const NAMED_WITH_CAPITAL = 'Parts?|PARTS?|Orders?|ORDERS?|Act|ACT';
+/** Earlier numbers of the same list: "Articles 14 and 15". */
+const LISTED = String.raw`\s(?:\d+(?:,\s*|\s+and\s+|,\s*and\s+))*$`;
+const AFTER_LABEL = new RegExp(String.raw`(?:\b(?:${NAMED}|(?:Regulations|CFR)\s+parts?)${LISTED}|(?:\b(?:${MONTH})\s|\[|#)$)`, 'i');
+const AFTER_CAPITAL_LABEL = new RegExp(String.raw`\b(?:${NAMED_WITH_CAPITAL})${LISTED}`);
 /** A name or a power that the number is part of: "737 MAX", "14 CFR", "10^26", "10 to the 26th". */
-const BEFORE_LABEL = /^(?:\s(?:MAX\b|CFR\b|U\.?S\.?C\b|Code of )|\^|\sto the\s)/;
+const BEFORE_LABEL = /^(?:\s(?:MAX\b|CFR\b|U\.?S\.?C\b|Code of )|\^|\sto the\s+(?:power\b|\d+(?:st|nd|rd|th)\b))/;
 
 function wordsValue(words: string): number {
   let total = 0, current = 0, share = 1;
@@ -72,7 +77,12 @@ function wordsValue(words: string): number {
     if (word === 'half') share = 0.5;
     else if (word === 'a' || word === 'an') current = 1;
     else if (word === 'hundred') current *= 100;
-    else if (word in SCALES) { total += current * SCALES[word]; current = 0; }
+    else if (word in SCALES) {
+      // "one million two hundred thousand": a smaller scale leaves the millions already counted alone.
+      const scale = SCALES[word];
+      total = total >= scale ? total + current * scale : (total + current) * scale;
+      current = 0;
+    }
     else current += SMALL[word] ?? 0;
   }
   return (total + current) * share;
@@ -81,7 +91,9 @@ function wordsValue(words: string): number {
 /** A number in words, its closing "thousand" or "million" kept apart so that a range can share it ("thirty to forty thousand"). */
 function spelled(words: string): { number: number; scale: number } {
   const tail = /[\s-]+(thousand|million|billion|trillion)$/i.exec(words);
-  return tail ? { number: wordsValue(words.slice(0, tail.index)), scale: SCALES[tail[1].toLowerCase()] } : { number: wordsValue(words), scale: 1 };
+  const head = tail ? words.slice(0, tail.index) : words;
+  // Not where the number already holds a scale: in "one million two hundred thousand" the last word is not the whole number's.
+  return tail && !/thousand|million|billion|trillion/i.test(head) ? { number: wordsValue(head), scale: SCALES[tail[1].toLowerCase()] } : { number: wordsValue(words), scale: 1 };
 }
 
 interface Match {
@@ -140,14 +152,17 @@ const isYearOrIsoDatePart = (m: Match, before: string): boolean =>
 /** A year in words ("nineteen eighty-four", "two thousand ten"): two thousand on its own, or "twenty five", is a count. */
 const SPOKEN_YEAR = /^(?:(?:eighteen|nineteen|twenty)[\s-](?:ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b|two thousand(?:\s+and)?[\s-](?!hundred|and\b))/i;
 
-/** A year, a date, a list or section number, or a time of day: a number that states no quantity. */
+const isPartOfAName = (before: string, after: string): boolean =>
+  AFTER_LABEL.test(before) || AFTER_CAPITAL_LABEL.test(before) || BEFORE_LABEL.test(after);
+
+/** A year, a date, a list or section number, or a time of day:a number that states no quantity. */
 function namesRatherThanCounts(text: string, m: Match): boolean {
   if (text[m.end] === '^' || /\^\{?$/.test(text.slice(0, m.index))) return true;   // "10^26", "10^{26}"
   if (m.kind !== 'count' || m.measured) return false;
   const before = text.slice(0, m.index), after = text.slice(m.end);
   if (isYearOrIsoDatePart(m, before)) return true;
   if (SPOKEN_YEAR.test(m.text) || (m.value === 50 && /^\s+(?:US\s+)?states\b/i.test(after))) return true;   // "all fifty states" counts nothing new
-  if (AFTER_LABEL.test(before) || BEFORE_LABEL.test(after) || new RegExp(String.raw`^\s(?:${MONTH})\b`).test(after)) return true;
+  if (isPartOfAName(before, after) ||new RegExp(String.raw`^\s(?:${MONTH})\b`).test(after)) return true;
   if (/(^|\n)\s*$/.test(before) && /^[.)]\s/.test(after)) return true;
   return /^[/:]\d/.test(after) || /\d[/:]$/.test(before);
 }
