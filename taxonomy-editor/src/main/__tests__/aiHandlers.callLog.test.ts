@@ -152,3 +152,11 @@ describe('generate-text — Model/Backend/KeySource on every log entry (t/4088)'
     expect(lines[0]).toMatchObject({ Model: 'groq-qwen-qwen3.6-27b', Backend: 'groq', KeySource: 'none' });
   });
 });
+
+describe('generate-text — JSON request (t/3434)', () => {
+  it('hands jsonMode from the payload to generateText', async () => {
+    mockGenerateText.mockResolvedValue({ text: 'ok' });
+    await getHandler('generate-text')(makeSender(), { prompt: 'p', jsonMode: true });
+    expect(mockGenerateText.mock.calls[0][3]).toMatchObject({ jsonMode: true });
+  });
+});

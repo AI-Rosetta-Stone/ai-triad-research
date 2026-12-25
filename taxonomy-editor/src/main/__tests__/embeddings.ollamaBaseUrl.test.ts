@@ -88,3 +88,17 @@ describe('a registry Ollama model reaches the saved server (t/1513)', () => {
     expect(h.records.filter(r => r.level === 'warn' && /falling back to/.test(r.message ?? ''))).toHaveLength(1);
   });
 });
+
+describe('a JSON request reaches an Ollama model (t/3434)', () => {
+  const sentBody = (): Record<string, unknown> => JSON.parse(String((h.fetchMock.mock.calls[0][1] as RequestInit).body)) as Record<string, unknown>;
+
+  it('jsonMode asks Ollama for JSON', async () => {
+    await generateText('hello', 'ollama-test', undefined, { jsonMode: true });
+    expect(sentBody().format).toBe('json');
+  });
+
+  it('without jsonMode the request asks for no format', async () => {
+    await generateText('hello', 'ollama-test');
+    expect(sentBody()).not.toHaveProperty('format');
+  });
+});
