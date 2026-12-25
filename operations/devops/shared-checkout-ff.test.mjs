@@ -1644,7 +1644,11 @@ test('t/3401: the app opening DURING the notice wait stops the run at the re-che
   assert.equal(out.exit, 3);
   assert.equal(out.action, 'app-open');
   assert.equal(merged(w), false);
-  assert.ok(sends(app).some((c) => c.input.body.includes('STOPPED at the re-check') && c.input.body.includes('t/3401')), sends(app).map((c) => c.input.body).join('\n'));
+  // Pin the whole Lead ping: every string mutant on the pingLead line must die here (pr-diff mutation run).
+  assert.ok(
+    sends(app).some((c) => c.input.body === 'Shared-checkout fast-forward (t/3401) STOPPED at the re-check: the dev app is running from the checkout (the page server is listening on port 5173; an Electron process is running from the checkout). Not fast-forwarding; close the app and run again.'),
+    sends(app).map((c) => c.input.body).join('\n'),
+  );
 });
 
 test('t/3401: a probe that throws is read as "could not tell" and refuses (fail closed)', async () => {
