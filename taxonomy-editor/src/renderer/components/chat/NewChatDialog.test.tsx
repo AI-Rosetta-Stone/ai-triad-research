@@ -343,9 +343,13 @@ describe('NewChatDialog About triggers (t/1399)', () => {
     mockApi.hasApiKey.mockResolvedValue(false);
     mockApi.getAvailableBackends.mockResolvedValue([]);
     mockRegistry.povs = {};
+    mockTopicId.value = BUILTIN_AI_CONTEXT.id; // t/3350: the About trigger shows on the built-in AI topic only
+  });
+  afterEach(() => {
+    mockTopicId.value = 'test-topic';
   });
 
-  const about = (camp: string) => screen.getByRole('button', { name: new RegExp(`^About ${camp}\\b`) });
+  const about =(camp: string) => screen.getByRole('button', { name: new RegExp(`^About ${camp}\\b`) });
 
   it('has one trigger per camp, named for its camp, outside the radio label', () => {
     render(<NewChatDialog onClose={vi.fn()} />);
