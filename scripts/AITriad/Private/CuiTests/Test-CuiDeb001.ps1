@@ -13,6 +13,11 @@ function Test-CuiDeb001 {
     $Sw = [System.Diagnostics.Stopwatch]::StartNew()
     $Checks = [System.Collections.Generic.List[PSObject]]::new()
 
+    $SkipReason = Get-CuiAITopicSkipReason -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec   # it writes, so on the AI topic's site only (t/3391)
+    if ($SkipReason) {
+        return (New-CuiTestResult -CuiId 'CUI-DEB-001' -Domain 'Debate' -Priority 'P0' -DurationMs $Sw.ElapsedMilliseconds -ErrorMessage $SkipReason -Skipped)
+    }
+
     # Check 1: At least one AI backend available
     $r = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/backends/available' -TimeoutSec $TimeoutSec
     $HasBackend = $r.Success -and $r.Body -and @($r.Body).Count -gt 0

@@ -214,8 +214,18 @@ function Get-ConflictEvolution {
         # ── LLM Analysis ──
         $ConflictJson = $ConflictContext | ConvertTo-Json -Depth 10
 
+        # The active topic's camps and subject (t/3391). On the AI topic the prompt is the text it always was.
+        $CampKeys = @((Get-TopicNodePrefixMap).CampKeys)
+        $DomainPhrase = [string](Get-AITriadTopicManifestForRead -DataRoot (Get-DataRoot))['topic']['framing']['domainPhrase']
+        $PositionLines = @(foreach ($Camp in $CampKeys) {
+            $Tail = if ($Camp -ceq $CampKeys[0]) { ' on this conflict' } else { '' }
+            "    `"$Camp`": `"Summary of $Camp stance$Tail`""
+        }) -join ",`n"
+        $PositionSchema = [ordered]@{}
+        foreach ($Camp in $CampKeys) { $PositionSchema[$Camp] = @{ type = 'string' } }
+
         $AnalysisPrompt = @"
-You are analyzing the evolution and structure of a factual conflict in the AI policy debate.
+You are analyzing the evolution and structure of a factual conflict in the $DomainPhrase debate.
 
 A conflict represents a disputed claim where different sources and POVs disagree. You are given:
 1. The conflict description and linked taxonomy nodes.
@@ -246,9 +256,7 @@ Analyze this conflict and respond in JSON:
     "Observations about the graph structure around this conflict"
   ],
   "pov_positions": {
-    "accelerationist": "Summary of accelerationist stance on this conflict",
-    "safetyist": "Summary of safetyist stance",
-    "skeptic": "Summary of skeptic stance"
+$PositionLines
   },
   "evidence_balance": {
     "empirical_support": "strong|moderate|weak|none",
@@ -294,11 +302,7 @@ $ConflictJson
                 graph_insights        = @{ type = 'array'; items = @{ type = 'string' } }
                 pov_positions         = @{
                     type       = 'object'
-                    properties = @{
-                        accelerationist = @{ type = 'string' }
-                        safetyist       = @{ type = 'string' }
-                        skeptic         = @{ type = 'string' }
-                    }
+                    properties = $PositionSchema
                 }
                 evidence_balance      = @{
                     type       = 'object'
