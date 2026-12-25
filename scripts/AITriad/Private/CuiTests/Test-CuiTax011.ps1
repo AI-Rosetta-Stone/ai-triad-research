@@ -14,6 +14,11 @@ function Test-CuiTax011 {
     $Checks = [System.Collections.Generic.List[PSObject]]::new()
     $BaseUrl = $BaseUrl.TrimEnd('/')
 
+    $SkipReason = Get-CuiAITopicSkipReason -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec   # it writes, so on the AI topic's site only (t/3391)
+    if ($SkipReason) {
+        return (New-CuiTestResult -CuiId 'CUI-TAX-011' -Domain 'Taxonomy' -Priority 'P1' -DurationMs $Sw.ElapsedMilliseconds -ErrorMessage $SkipReason -Skipped)
+    }
+
     # Check 1: GET /api/sync/status returns sync state
     $r = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/sync/status' -TimeoutSec $TimeoutSec
     $StatusOk = $r.Success

@@ -15,6 +15,11 @@ function Test-CuiDeb005 {
     $BaseUrl = $BaseUrl.TrimEnd('/')
     $DebateId = "cui-del-test-$(Get-Date -Format 'yyyyMMddHHmmss')"
 
+    $SkipReason = Get-CuiAITopicSkipReason -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec   # it writes, so on the AI topic's site only (t/3391)
+    if ($SkipReason) {
+        return (New-CuiTestResult -CuiId 'CUI-DEB-005' -Domain 'Debate' -Priority 'P2' -DurationMs $Sw.ElapsedMilliseconds -ErrorMessage $SkipReason -Skipped)
+    }
+
     # Check 1: Create a test debate to delete
     $CreateSw = [System.Diagnostics.Stopwatch]::StartNew()
     $CreateOk = $false

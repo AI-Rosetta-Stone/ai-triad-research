@@ -14,6 +14,11 @@ function Test-CuiCom002 {
     $Checks = [System.Collections.Generic.List[PSObject]]::new()
     $BaseUrl = $BaseUrl.TrimEnd('/')
 
+    $SkipReason = Get-CuiAITopicSkipReason -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec   # it writes, so on the AI topic's site only (t/3391)
+    if ($SkipReason) {
+        return (New-CuiTestResult -CuiId 'CUI-COM-002' -Domain 'Community' -Priority 'P2' -DurationMs $Sw.ElapsedMilliseconds -ErrorMessage $SkipReason -Skipped)
+    }
+
     # Check 1: Verify authenticated (community submission requires auth)
     $r = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/auth/me' -TimeoutSec $TimeoutSec
     $IdentityOk = $r.Success -and ($null -ne $r.Body)
