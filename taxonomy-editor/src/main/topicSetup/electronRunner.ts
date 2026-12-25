@@ -6,7 +6,7 @@
 import path from 'path';
 import { app, BrowserWindow, dialog } from 'electron';
 import { loadApiKey } from '../apiKeyStore.js';
-import { PROJECT_ROOT } from '../fileIO.js';
+import { PROJECT_ROOT, getDataRootPath } from '../fileIO.js';
 import { getMainRegistry } from '../modelConfigCache.js';
 import { servedTopic } from '../servedTopic.js';
 import type { TopicCommandName } from '../../shared/topicSetupContract.js';
@@ -31,6 +31,7 @@ export function createElectronRunner(): PsRunner {
     runRoot: path.join(app.getPath('userData'), 'topic-runs'),
     openPack: () => {
       const topic = servedTopic();
+      if (topic.kind === 'setup') return getDataRootPath(); // t/3407
       return topic.kind === 'pack' ? topic.ctx.packRoot : null;
     },
     chooseFolder,

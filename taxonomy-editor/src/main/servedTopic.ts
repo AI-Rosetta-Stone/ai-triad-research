@@ -9,20 +9,40 @@ import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/browser.js';
 import type { TopicContext } from '../../../lib/topic/context.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { loadTopicAt, type LoadedTopic } from './openTopic.js';
+import { createFsTopicReader } from '../../../lib/topic/reader.js';
+import { packFolderState } from '../../../lib/topic/setupState.js';
+import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 
 export type ServedTopic =
   | { kind: 'ai'; ctx: TopicContext }
   | { kind: 'pack'; ctx: TopicContext }
+  /** t/3407: a new topic with setup progress and no topic.json yet. Only the setup commands work in it; `ctx` as for 'refused'. */
+  | { kind: 'setup'; ctx: TopicContext }
   /** `ctx` is for handler registration only; nothing may be read or written under it (see assertTopicServed). */
   | { kind: 'refused'; ctx: TopicContext; error: { code: string; message: string } };
 
 let served: ServedTopic = { kind: 'ai', ctx: BUILTIN_AI_CONTEXT };
 let loadedAtStart: LoadedTopic | undefined;
 
+/** An unreadable folder is not "in setup": it is served as before. */
+async function isInSetup(root: string): Promise<boolean> {
+  try {
+    const state = await packFolderState(createFsTopicReader(root), (message) => console.warn(`WARN servedTopic: ${message}`));
+    return state.kind === 'in_setup';
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'servedTopic', level: 'warn', message: `The folder ${root} could not be read for setup progress`,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    return false;
+  }
+}
+
 export async function chooseServedTopic(root: string): Promise<ServedTopic> {
   const loaded = await loadTopicAt(root);
   loadedAtStart = loaded;
-  if ('error' in loaded) served = { kind: 'refused', ctx: BUILTIN_AI_CONTEXT, error: loaded.error };
+  if ('noManifest' in loaded && await isInSetup(root)) served = { kind: 'setup', ctx: BUILTIN_AI_CONTEXT };
+  else if ('error' in loaded) served = { kind: 'refused', ctx: BUILTIN_AI_CONTEXT, error: loaded.error };
   else if (!('topic' in loaded) || loaded.topic.id === BUILTIN_AI_CONTEXT.id) served = { kind: 'ai', ctx: BUILTIN_AI_CONTEXT };
   else served = { kind: 'pack', ctx: loaded.topic };
   return served;
@@ -33,8 +53,17 @@ export function servedTopic(): ServedTopic { return served; }
 /** What the start-up choice read, so the page is answered from the same manifest as the main process. Undefined before the choice. */
 export function topicLoadedAtStart(): LoadedTopic | undefined { return loadedAtStart; }
 
-/** Throws the manifest's reason when the topic is refused. */
+/** Throws the manifest's reason when the topic is refused, and for a topic still in setup. */
 export function assertTopicServed(): void {
+  if (served.kind === 'setup') {
+    throw new ActionableError({
+      goal: 'Read or write the data of the open topic',
+      problem: 'This topic is still being set up.',
+      location: 'main/servedTopic.ts',
+      nextSteps: ['Finish the setup steps, then restart the app.'],
+      code: 'TOPIC_IN_SETUP',
+    });
+  }
   if (served.kind !== 'refused') return;
   const { code, message } = served.error;
   throw new ActionableError({
