@@ -8954,7 +8954,7 @@ Secondary failure: `git rev-parse --show-toplevel` inside a worktree returns the
 **Pattern:** A listing, scan or index-rebuild selects files by a broad name pattern, assumes every match is its own record type, and "repairs" any that doesn't fit by rewriting it under a new name and deleting the original.
 
 **Instances:**
-- 2026-12-23 — ServerStorage (t/2970): listing debates could start an index rebuild that took every `debate-*.json`, including comments and glossary files. Those have no `id`, so each was moved to `debate-undefined.json` and the original deleted; each move overwrote the last. Move code dated from 2026-05-02. Production: 2 comments files and 1 `debate-undefined.json` gone; parent debates already deleted, so no recovery (t/2970#16, #17). Fixed in #8389, live about 06:15 EST. The same logic was also in `lib/debate` and the desktop app (#8391, t/2990).
+- 2026-12-23 — ServerStorage (t/2970): listing debates could start an index rebuild that took every `debate-*.json`, including comments and glossary files. Those have no `id`, so each was moved to `debate-undefined.json` and the original deleted; each move overwrote the last. Move code dated from 2026-05-02. Production: 2 comments files and 1 `debate-undefined.json` gone; parent debates already deleted, so no recovery (t/2970#16, #17). The loss was still real: one user very likely lost comments while the debate still existed (t/2970#17). Fixed in #8389, live about 06:15 EST. The same logic was also in `lib/debate` and the desktop app (#8391, t/2990).
 
 **Root Cause:** The scan treated "matches my glob" as "is mine" and put destructive repair on a read path. A missing `id` became the string `undefined` in the target name instead of stopping the move. The logic was copied to three places.
 
@@ -8964,7 +8964,7 @@ Secondary failure: `git rev-parse --show-toplevel` inside a worktree returns the
 3. Before calling the incident fixed, search for copies of the logic (server, shared lib, desktop).
 4. Alert on deletes no user asked for. No alert caught this; it was found by reading code.
 
-**Status:** Fixed in production and on main. Prevention (t/3008) and alerting (t/3009) open.
+**Status:** Fixed in production and on main. Prevention (t/3008) and alerting on deletes (t/3009, proven by a test delete) done.
 
 **Applies To:** All agents writing storage, listing, scanning, migration or cleanup code.
 
@@ -8986,7 +8986,7 @@ Secondary failure: `git rev-parse --show-toplevel` inside a worktree returns the
 4. A guard for this class must see inline commands, not only saved or committed scripts.
 5. After such an overwrite: don't trust local Pester results from the window (watch for `0 passed`, `0 failed`), and check that the fault was not committed.
 
-**Status:** Active — 3 instances. Module restored from a signed copy; all 19 installed files made read-only and a write-open verified refused (t/3220#10). Hook covering inline commands still open (t/3224).
+**Status:** Prevention in place — 3 instances. Module restored from a signed copy; the installed 5.7.1, 6.1.0 and 6.2.0 files made read-only and a write-open verified refused (t/3220#10, t/3226#2). A second overwritten file, `Pester.ScriptScope.ps1`, was found in 6.2.0 (t/3226; likely the same cause, not proven). Hook for inline commands done (t/3224). Its limits (t/3224#2): sessions already running are uncovered until restart, Codex agents are not reached, and it reads command text only, so a saved script or a renamed variable gets past. It fails open; the read-only files are the backstop.
 
 **Applies To:** All agents running Pester, especially mutation or fault-injection checks.
 
@@ -8997,7 +8997,7 @@ Secondary failure: `git rev-parse --show-toplevel` inside a worktree returns the
 **Instances:**
 - 2026-12-24 — #8659 (`cb4e825ec`, t/3283) made `lib/topic/packFiles.ts` reachable from the screens. On 2026-12-25 the desktop app run from the code showed "Taxonomy Editor failed to start" (t/3370). Fixed in #8735 (`e1317d716`): import the module, not the name.
 
-**Root Cause:** The dev server and the built app treat the same import differently, and every check ran on the built side: the build gate allows `crypto` as a name, the render smoke test passed, and no CI job starts the dev server. Review missed it. The import was old; a new import path to it made it break.
+**Root Cause:** The dev server and the built app treat the same import differently, and every check ran on the built side: the build gate allows `crypto` as a name, the render smoke test passed, and no CI job starts the dev server. Review missed it. The import was new: #8525 added it on 2026-12-24 at 12:16 EST, about six hours before #8659 made the file reachable from the screens.
 
 **Prevention:**
 1. In any file the renderer can reach, import a Node module as a whole, never a name from it.
