@@ -59,12 +59,12 @@ import { SourceTitleButton, isSourceHref, withSourceCards } from './SourceTitleB
 import { linkTitlesInText } from './sourcesOfferedCited';
 import { StructuredBrief, ReadMoreLink, HeaderTurnSymbols, structuredBriefOf, structuredBriefText, collapsedClaimOf } from './StatementBrief';
 import { useTurnCollapsed } from './turnCollapse';
-import { findingOf, pointsOf, limitOf, collapsedFindingOf } from './factCheckView';
+import { findingOf, pointsOf, limitOf, collapsedFindingOf, storedCheckOf, isUnsearchedAutoCheck } from './factCheckView';
 import {
   FactCheckPill, FactCheckTargetLink, FactCheckChecked, FactCheckFinding, FactCheckPoints,
   FactCheckDiscrepancyPair, FactCheckSourcesRow, FactCheckDetailsToggle, type FactCheckTarget,
 } from './FactCheckParts';
-import { GroundingNotice, groundingOf, type GroundingKind } from './GroundingNotice';
+import { GroundingNotice, groundingOf, UNSEARCHED_AUTO_TEXT, type GroundingKind } from './GroundingNotice';
 import { StatementSteelmans } from '../shared/Steelman';
 import { useCanEditDebate, useEditScope } from './useCanEditDebate';
 import { useDiagnoseEntry } from './useDiagnoseEntry';
@@ -1141,10 +1141,11 @@ function FactCheckCitationList({ citations }: { citations: FactCheckCitation[] }
 }
 
 /** §2: the queries, the grounding text and the numbered citations, or a note that no search ran. */
-function FactCheckWebSearch({ factCheck, citations }: { factCheck: FactCheckMeta | undefined; citations: FactCheckCitation[] }) {
+function FactCheckWebSearch({ factCheck, citations, unsearchedAuto }: { factCheck: FactCheckMeta | undefined; citations: FactCheckCitation[]; unsearchedAuto: boolean }) {
   const baseRemarkPlugins = useDebateBaseRemarkPlugins();
   const queries = factCheck?.web_search_queries ?? [];
   const evidence = factCheck?.web_search_evidence;
+  if (unsearchedAuto) return <p className="debate-fact-check-details-searched">{UNSEARCHED_AUTO_TEXT}</p>;
   if (queries.length === 0 && citations.length === 0 && !evidence) {
     return <p className="debate-fact-check-details-searched">Web search was not used for this fact check; the verdict rests on the taxonomy and conflict data.</p>;
   }
@@ -1174,7 +1175,7 @@ function FactCheckDetails({ id, entry, factCheck, citations, find, activeDebate 
   return (
     <div className="debate-fact-check-details" id={id}>
       <FactCheckReasoning reasoning={factCheck?.explanation || ''} findQuery={find.query} matchOffset={find.matchOffset} findCurrentIndex={find.currentIndex} />
-      <FactCheckWebSearch factCheck={factCheck} citations={citations} />
+      <FactCheckWebSearch factCheck={factCheck} citations={citations} unsearchedAuto={isUnsearchedAutoCheck(entry.metadata)} />
       <TaxonomyRefsSection
         refs={entry.taxonomy_refs}
         policyRefs={entry.policy_refs}
@@ -1259,7 +1260,7 @@ function OpenFactCheck({ className, entry, factCheck, statementId, view, pill, f
       <FactCheckChecked text={factCheck?.checked_text} />
       {view.finding ? <FactCheckFinding><GlossaryText text={view.finding} /></FactCheckFinding> : null}
       {pair ? <FactCheckDiscrepancyPair discrepancy={pair} /> : <FactCheckPoints points={view.points} limit={view.limit} />}
-      <GroundingNotice grounding={groundingOf(factCheck?.web_search_grounding)} />
+      <GroundingNotice grounding={groundingOf(factCheck?.web_search_grounding)} unsearchedAuto={isUnsearchedAutoCheck(entry.metadata)} />
       <FactCheckSourcesRow citations={citations} />
       <FactCheckDetailsToggle open={detailsOpen} onToggle={() => setShowDetails(!showDetails)} panelId={detailsId} />
       {detailsOpen && (
@@ -1272,16 +1273,17 @@ function OpenFactCheck({ className, entry, factCheck, statementId, view, pill, f
 export function FactCheckCard({ entry, statementId, findQuery = '', matchOffset = 0, findCurrentIndex = -1 }: {
   entry: TranscriptEntry; statementId?: string; findQuery?: string; matchOffset?: number; findCurrentIndex?: number;
 }) {
-  const factCheck = entry.metadata?.fact_check as FactCheckMeta | undefined;
+  const factCheck = useMemo(() => storedCheckOf(entry.metadata) as FactCheckMeta | undefined, [entry.metadata]);
   // Same scoping hook as StatementCard — carries the 95ch prose measure (t/2240)
   // onto fact-check panels so both surfaces read as one system.
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
   const view = useFactCheckView(entry, factCheck, findQuery);
   // t/1175 (Design p/14#264): a result with no web sources must not wear the verdict colour (green reads as 'checked against sources').
-  const ungrounded = groundingOf(factCheck?.web_search_grounding) === 'none';
+  const unsearchedAuto = isUnsearchedAutoCheck(entry.metadata);
+  const ungrounded = unsearchedAuto || groundingOf(factCheck?.web_search_grounding) === 'none';
   const verdictClass = factCheck?.verdict && !ungrounded ? `debate-fact-check-${factCheck.verdict}` : '';
   const pill = <FactCheckPill verdict={factCheck?.verdict} verdictClass={verdictClass} />;
-  const collapsedPill = ungrounded ? <>{pill}<span className="debate-fact-check-no-sources">no web sources</span></> : pill;
+  const collapsedPill = ungrounded ? <>{pill}<span className="debate-fact-check-no-sources">{unsearchedAuto ? 'no web search' : 'no web sources'}</span></> : pill;
   const className = `debate-statement debate-type-fact-check debate-speaker-system ${verdictClass}${chatRedesign ? ' debate-redesign' : ''}${view.isCollapsed ? ' debate-statement-collapsed' : ''}`;
   if (view.isCollapsed) {
     return <CollapsedFactCheck className={className} entry={entry} factCheck={factCheck} statementId={statementId} view={view} pill={collapsedPill} />;

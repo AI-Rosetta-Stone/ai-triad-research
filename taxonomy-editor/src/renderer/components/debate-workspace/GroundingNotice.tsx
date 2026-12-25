@@ -13,18 +13,20 @@ export type GroundingKind = 'google' | 'tavily' | 'none';
 
 export const NO_WEB_SOURCES_TEXT = "No web sources for this claim check. Web search was unavailable, so this result rests on the model's own knowledge.";
 export const FALLBACK_SOURCES_TEXT = 'Sources from fallback search';
+/** t/3411: an automatic check with no recorded web search. */
+export const UNSEARCHED_AUTO_TEXT = "No web search was recorded for this automatic check. The result is the model's own answer.";
 
 /** Narrows the untyped server value; anything unknown counts as absent. */
 export function groundingOf(value: unknown): GroundingKind | undefined {
   return value === 'google' || value === 'tavily' || value === 'none' ? value : undefined;
 }
 
-export function GroundingNotice({ grounding, advanced = false }: { grounding: GroundingKind | undefined; advanced?: boolean }) {
-  if (grounding === 'none') {
+export function GroundingNotice({ grounding, advanced = false, unsearchedAuto = false }: { grounding: GroundingKind | undefined; advanced?: boolean; unsearchedAuto?: boolean }) {
+  if (grounding === 'none' || unsearchedAuto) {
     return (
       <p className="debate-grounding-notice" role="note">
         <span className="debate-grounding-notice-icon" aria-hidden="true">i</span>
-        <span>{NO_WEB_SOURCES_TEXT}</span>
+        <span>{unsearchedAuto ? UNSEARCHED_AUTO_TEXT : NO_WEB_SOURCES_TEXT}</span>
       </p>
     );
   }

@@ -7,6 +7,32 @@
 
 import type { FactVerdict } from '@lib/debate/types';
 import { FACT_VERDICT_LABEL } from '@lib/debate/factCheckExport';
+import { normalizeVerdict } from '@lib/debate/types/factVerdict';
+
+/**
+ * t/3411: the check an entry stores, in the shape the card reads. A check a person asked for keeps it in `metadata.fact_check`. An
+ * automatic one (`source: 'auto'`) keeps flat fields, with the model's answer in `evidence`. Display only: the saved entry is not changed.
+ * Anything else (a check scored from our own documents) gives undefined, as before.
+ */
+export function storedCheckOf(metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (metadata?.fact_check) return metadata.fact_check as Record<string, unknown>;
+  if (metadata?.source !== 'auto') return undefined;
+  return {
+    verdict: typeof metadata.verdict === 'string' ? normalizeVerdict(metadata.verdict) : undefined,
+    explanation: typeof metadata.evidence === 'string' ? metadata.evidence : '',
+    checked_text: metadata.claim_text,
+    target_an_id: metadata.claim_id,
+    web_search_used: metadata.web_search_used,
+    web_search_queries: metadata.web_search_queries,
+    web_search_citations: metadata.web_search_citations,
+  };
+}
+
+/** t/3411: an automatic check with a result and no recorded web search, so the result is the model's own answer. A check still
+ *  pending has no result to qualify. An entry that records nothing about a search counts as not recorded. */
+export function isUnsearchedAutoCheck(metadata: Record<string, unknown> | undefined): boolean {
+  return metadata?.source === 'auto' && !metadata.fact_check && metadata.web_search_used !== true && metadata.verdict !== 'pending';
+}
 
 /** §3: the pill text, derived from the one label source the exports use (t/772), so the card and the
  *  exports can't drift. The word is always shown, so colour is never the only signal. */
