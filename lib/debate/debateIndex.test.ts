@@ -354,12 +354,12 @@ describe('camps in the debate index (t/1310)', () => {
     expect(extractSummary(debate('b', [{ type: 'moderator', speaker: 'moderator' }])).camps).toEqual([]);
     expect(extractSummary({ ...debate('c', []), transcript: 'garbage' }).camps).toEqual([]);
   });
-  it('writes index version 2 and returns camps in the listing', () => {
+  it('writes index version 3 and returns camps in the listing', () => {
     setup(debate('d', [turn('safetyist'), turn('skeptic')]));
     const rows = listDebateSessionsIndexed(dir);
     expect(rows[0].camps).toEqual(['saf', 'skp']);
     const idx = JSON.parse(fs.readFileSync(path.join(dir, 'debates-index.json'), 'utf-8'));
-    expect(idx.version).toBe(2);
+    expect(idx.version).toBe(3);
     expect(idx.entries.d.camps).toEqual(['saf', 'skp']);
   });
   it('a stale version-1 index entry (no camps, matching mtime) is rebuilt, not trusted', () => {
@@ -371,12 +371,18 @@ describe('camps in the debate index (t/1310)', () => {
     fs.writeFileSync(path.join(dir, 'debates-index.json'), JSON.stringify(stale), 'utf-8');
     const rows = listDebateSessionsIndexed(dir);
     expect(rows[0].camps).toEqual(['acc', 'saf']);
-    expect(JSON.parse(fs.readFileSync(path.join(dir, 'debates-index.json'), 'utf-8')).version).toBe(2);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'debates-index.json'), 'utf-8')).version).toBe(3);
   });
-  it('a current version-2 entry is served from the index without a re-read', () => {
+  it('a version-2 entry is read again, since it may lack the topic\'s camps (t/3314)', () => {
+    const { mtime } = setup(debate('g', [turn('skeptic')]));
+    const old = { version: 2, entries: { g: { id: 'g', title: 'cached title', camps: [], file_mtime: mtime } } };
+    fs.writeFileSync(path.join(dir, 'debates-index.json'), JSON.stringify(old), 'utf-8');
+    expect(listDebateSessionsIndexed(dir)[0].camps).toEqual(['skp']);
+  });
+  it('a current version-3 entry is served from the index without a re-read', () => {
     const { mtime } = setup(debate('f', [turn('skeptic')]));
     const cached = {
-      version: 2,
+      version: 3,
       entries: { f: { id: 'f', title: 'cached title', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', phase: 'completed', camps: ['acc'], file_mtime: mtime } },
     };
     fs.writeFileSync(path.join(dir, 'debates-index.json'), JSON.stringify(cached), 'utf-8');

@@ -41,7 +41,8 @@ interface IndexEntry extends DebateSessionSummary {
 }
 
 /** Bumped 1 -> 2 for `camps` (t/1310): an older index is rejected by readIndex and rebuilt from the debate files. */
-const INDEX_VERSION = 2;
+// t/3314: 2 -> 3 so rows cached without a topic's own camps are read again.
+const INDEX_VERSION = 3;
 
 interface DebateIndex {
   version: typeof INDEX_VERSION;
