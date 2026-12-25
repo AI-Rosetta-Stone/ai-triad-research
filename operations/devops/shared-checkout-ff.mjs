@@ -22,8 +22,8 @@
 //
 //   node operations/devops/shared-checkout-ff.mjs --repo <shared checkout> --sender <id> --lead <id>
 //       [--notice-minutes 5] [--dry-run]
-//   Exit 0 fast-forwarded | 2 safe case does not hold (caller alerts as today) | 3 stopped: a hold,
-//   a failed notice or a failed re-check (the Lead was pinged) | 1 error (the Lead was pinged if possible).
+//   Exit 0 fast-forwarded | 2 safe case does not hold (caller alerts as today) | 3 stopped: a hold, a failed notice,
+//   a failed re-check, or the dev app is running from the checkout (t/3401) | 1 error (the Lead was pinged if possible).
 //
 // t/2047 (TL ruling p/9#1676, incident t/557#73): the ONE state the tracked-modifications rule used to refuse that is safe to heal: a bare pull rewrote the index and tree to origin/main and the
 // reference-transaction hook then refused the ref update, so HEAD lags with the target's whole tree staged. When branch=main, 0 ahead, HEAD is an ancestor, there are no locks, the WORKTREE equals the
@@ -36,8 +36,15 @@
 // comparisons. The run then fast-forwards to X (again only HEAD moves) and STOPS, reporting 'partial' with the re-read state: one run does one leg (t/3001#12).
 // A second run, with its own notice naming its own scope, goes on to origin/main.
 //
-// Pure core: safeCaseVerdict, writersSince, findHolds. Impure shims (all injectable): collectFacts,
-// recentWrites, appRun (the local Interweave daemon), run.
+// t/3401 (TL, incident 2026-12-25: the PI's app screens reloaded mid-work while the shared checkout was updated under it):
+// the dev app must not be running from the checkout while it moves. Before any notice, and again just before the merge,
+// the run reads two signals: a listener on the dev app's page-server port (5173) and an Electron process whose command line
+// is inside the checkout. Either signal, or one that cannot be read, means REFUSE: exit 3, action 'app-open', nothing sent,
+// nothing moved; close the app and run again. The probe is Windows-only (PowerShell); anywhere else both signals are
+// 'unknown', which fails closed. Injectable as deps.appProbe (tests) and probeDevApp({ execFile, platform }).
+//
+// Pure core: safeCaseVerdict, appOpenVerdict, writersSince, findHolds. Impure shims (all injectable): collectFacts,
+// recentWrites, probeDevApp, appRun (the local Interweave daemon), run.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -78,6 +85,61 @@ export function safeCaseVerdict(facts) {
   if (facts.ffable !== true) reasons.push('not-fast-forwardable');
   const quarantine = heal ? [] : (facts.collisions ?? []).filter((p) => (facts.identical ?? []).includes(p));
   return { safe: reasons.length === 0, reasons, quarantine, heal: heal && reasons.length === 0 };
+}
+
+// t/3401: the dev app's page server (vite) listens here while the app runs from the checkout.
+export const DEV_APP_PORT = 5173;
+
+/**
+ * PURE (t/3401). Whether the dev app is running from the shared checkout, from the two probe signals:
+ * `signals`: { port: 'listening'|'free'|'unknown', electron: 'found'|'none'|'unknown' }. Strict: only 'free'+'none'
+ * allows the move; every other reading — a missing one included — refuses, because the ticket's rule is
+ * "if it can't tell, say so and don't move". Returns { appOpen, reasons: [why not] }.
+ */
+export function appOpenVerdict(signals) {
+  const reasons = [];
+  const port = signals?.port;
+  const electron = signals?.electron;
+  if (port === 'listening') reasons.push(`the page server is listening on port ${DEV_APP_PORT}`);
+  else if (port !== 'free') reasons.push(`the port check could not be read (${String(port)})`);
+  if (electron === 'found') reasons.push('an Electron process is running from the checkout');
+  else if (electron !== 'none') reasons.push(`the process check could not be read (${String(electron)})`);
+  return { appOpen: reasons.length > 0, reasons };
+}
+
+/**
+ * Impure (t/3401). The real "is the dev app running from this checkout?" probe, on two independent signals, each
+ * 'unknown' when it cannot be read (appOpenVerdict then fails closed). Windows-only: the checks are PowerShell
+ * (Get-NetTCPConnection for the port, Get-CimInstance Win32_Process for the command line); on any other platform both
+ * signals are 'unknown' and the FF refuses — the shared checkout only exists on the PI's Windows machine, and a refusal
+ * is the safe default. Never throws. The root travels through the environment, never the command line, so the probe's
+ * own child process cannot match itself; the process signal counts only processes NAMED electron, so unrelated tooling
+ * whose command line happens to contain the folder path does not trigger it.
+ */
+export function probeDevApp(root, { execFile = execFileSync, port = DEV_APP_PORT, platform = process.platform, timeoutMs = 30000 } = {}) {
+  if (platform !== 'win32') return { port: 'unknown', electron: 'unknown', why: `the process probe is Windows-only (platform: ${platform})` };
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    '$root = $env:AITRIAD_FF_PROBE_ROOT',
+    "$port = 'unknown'",
+    // t/3401 (Quality, p/262#396): Get-NetTCPConnection -LocalPort throws when nothing listens on the port -- the common
+    // case, the app closed -- and that throw read as 'unknown' refused EVERY fast-forward. Query all listeners, filter instead.
+    `try { $n = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { $_.LocalPort -eq ${port} }).Count; if ($n -gt 0) { $port = 'listening' } else { $port = 'free' } } catch { $port = 'unknown' }`,
+    "$el = 'unknown'",
+    "try { if (-not $root) { throw 'no root in the environment' }; $p = @(Get-CimInstance Win32_Process -Filter \"Name like '%electron%'\" -ErrorAction Stop | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0 }); if ($p.Count -gt 0) { $el = 'found' } else { $el = 'none' } } catch { $el = 'unknown' }",
+    '[pscustomobject]@{ port = $port; electron = $el } | ConvertTo-Json -Compress',
+  ].join('; ');
+  try {
+    const stdout = execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+      encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, AITRIAD_FF_PROBE_ROOT: path.resolve(root) },
+    });
+    const parsed = JSON.parse(String(stdout).trim());
+    if (!parsed || typeof parsed !== 'object') throw new Error('the probe output was not an object');
+    return { port: parsed.port, electron: parsed.electron, why: parsed.why };
+  } catch (err) {
+    return { port: 'unknown', electron: 'unknown', why: String(err?.message ?? err).split('\n')[0].slice(0, 200) };
+  }
 }
 
 /**
@@ -430,10 +492,26 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
     if (sender === lead) return;
     try { await app('chat', 'send', { sender, to: lead, body }); } catch (err) { console.warn(`WARN: could not ping the Lead: ${err.message}`); }
   };
+  // t/3401: "is the dev app running from the checkout?" A probe that throws is read as 'unknown' (fail closed);
+  // no probe wired means the check is off (old callers keep the behaviour they had).
+  const appOpen = () => {
+    if (!deps.appProbe) return { appOpen: false, reasons: [] };
+    let signals;
+    try { signals = deps.appProbe(); } catch (err) { signals = { port: 'unknown', electron: 'unknown', why: String(err?.message ?? err) }; }
+    return appOpenVerdict(signals);
+  };
 
   const facts = collectFacts(root, { git, fsx });
   const v = safeCaseVerdict(facts);
   if (!v.safe) return { exit: 2, action: 'not-safe', reasons: v.reasons };
+
+  // t/3401 (check 1 of 2): refuse while the dev app runs from the checkout, BEFORE any notice: the PI's app
+  // screens must not reload mid-work (the incident). Nothing is sent and nothing moves; close the app, run again.
+  const open1 = appOpen();
+  if (open1.appOpen) {
+    log(`REFUSED: the dev app is running from the checkout (${open1.reasons.join('; ')}); this run sent no notice and moved nothing. Close the app, then run again.`);
+    return { exit: 3, action: 'app-open', reasons: open1.reasons };
+  }
 
   // Who wrote to the shared tree in the last 2 h, by owner.
   let recipients;
@@ -495,6 +573,13 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
       : !v.heal ? 'repair-now-needed: the checkout changed during the wait; run again' : `heal-target-changed: ${short(facts.healAt)} → ${short(again.healAt)}`;
     await pingLead(`Shared-checkout fast-forward (t/604) STOPPED at the re-check: ${why}. The notice described ${v.heal ? 'a repair only' : 'a plain fast-forward'}. Not fast-forwarding.`);
     return { exit: 3, action: 'stopped', reasons: [why], notices };
+  }
+
+  // t/3401 (check 2 of 2): again just before the merge; the app may have opened during the notice wait.
+  const open2 = appOpen();
+  if (open2.appOpen) {
+    await pingLead(`Shared-checkout fast-forward (t/3401) STOPPED at the re-check: the dev app is running from the checkout (${open2.reasons.join('; ')}). Not fast-forwarding; close the app and run again.`);
+    return { exit: 3, action: 'app-open', reasons: open2.reasons, notices };
   }
 
   const moved = [];
@@ -608,6 +693,8 @@ if (isCliEntry) {
     saveList: (lines) => writeMovedList(opt('--quarantine-dir') ?? (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'aitriad', 'ff-quarantine') : null), lines, new Date().toISOString().replace(/[:.]/g, '-')),
     // t/2047: the guard log lives in the common git dir of the shared checkout.
     lastRefusal: (nowMs) => { try { return lastRefusalLine(fs.readFileSync(path.join(root, '.git', 'shared-checkout-guard.log'), 'utf8'), nowMs); } catch { return null; } },
+    // t/3401: refuse while the dev app runs from the checkout (the PI's app screens reloading mid-move).
+    appProbe: () => probeDevApp(root),
     ...(lockFile ? { lock: { file: lockFile } } : {}),   // t/2147: one ff run at a time; no temp-dir fallback (Security p/131#420 (2))
     hooks: {
       make: () => fs.mkdtempSync(path.join(os.tmpdir(), 'aitriad-nohooks-')),
