@@ -25,8 +25,6 @@ function Send-DeliveredChat([string]$To, [string]$Body, [string]$PendingPing) {
         if (-not $r.PSObject.Properties['ping'] -or -not $r.ping) { return @{ Delivered = $false; Ping = $null; Detail = "chat refused the send: $($r | ConvertTo-Json -Compress -Depth 5)" } }
         $d = if ($r.PSObject.Properties['delivery']) { $r.delivery } else { $null }
         if ($d -and $d.PSObject.Properties['accepted'] -and $d.accepted) { return @{ Delivered = $true; Ping = [string]$r.ping; Detail = 'sent' } }
-        # The human has no session to wake: chat answers delivery null, and the written ping is unread in their chat (t/3313).
-        if ($To -ceq 'human' -and $null -eq $d) { return @{ Delivered = $true; Ping = [string]$r.ping; Detail = 'sent' } }
         return @{ Delivered = $false; Ping = [string]$r.ping; Detail = "$($r.ping) was written but not delivered: $(if ($d) { $d | ConvertTo-Json -Compress -Depth 5 } else { 'delivery unknown' })" }
     } catch { return @{ Delivered = $false; Ping = $PendingPing; Detail = $_.Exception.Message } }
 }

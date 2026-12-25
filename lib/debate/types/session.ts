@@ -344,6 +344,8 @@ export interface RestorePoint {
 }
 
 export interface DebateSession {
+  /** Idea id to a hash of its full description as this debate loaded it, for every idea given to a debater or cited (t/3327). Engine runs only; absent on older and app-run debates. */
+  idea_wording_hashes?: Record<string, string>;
   /** The snapshot taken before the first delete; absent on a debate nothing was deleted from. Strip it from every export (stripRestorePoint). */
   restore_point?: RestorePoint;
   id: string;
