@@ -28,3 +28,20 @@ export function ignoredMatcher(entries: unknown, registered: readonly ModelEntry
   for (const m of registered) ignored.delete(keyOf(m.backend, m.apiModelId));
   return (backend, apiModelId) => ignored.has(keyOf(backend, apiModelId));
 }
+
+/**
+ * The discovered list without the declined models. A declined `apiModelId` can arrive under a registered id (a newer
+ * dated snapshot): the registered entry then stands as it is, so the refresh neither retargets nor removes it.
+ */
+export function withoutIgnored(
+  backend: string,
+  discovered: readonly ModelEntry[],
+  registered: readonly ModelEntry[],
+  isIgnored: (backend: string, apiModelId: string) => boolean,
+): ModelEntry[] {
+  return discovered.flatMap((m) => {
+    if (!isIgnored(backend, m.apiModelId)) return [m];
+    const kept = registered.find((r) => r.id === m.id);
+    return kept ? [kept] : [];
+  });
+}

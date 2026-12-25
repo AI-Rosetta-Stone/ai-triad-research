@@ -91,6 +91,16 @@ describe('ignoredModels (t/3378)', () => {
     expect(r.proposal?.addedIds).toEqual(['gemini-helium']);
   });
 
+  it('keeps the registered entry when the declined apiModelId arrives under its id', async () => {
+    const c = config();
+    c.models = c.models.map((m) => (m.id === 'gemini-3.8-flash' ? { ...m, apiModelId: 'gemini-3.8-flash-001' } : m));
+    fileContent = JSON.stringify({ ...c, ignoredModels: [{ backend: 'gemini', apiModelId: 'gemini-3.8-flash' }] });
+    const r = await refreshAIModels(deps, { dryRun: true });
+    expect(r.removedModels).toEqual([]);
+    expect(r.proposal?.apiModelIdChanges).toEqual([]);
+    expect(r.proposal?.changes).toEqual([]);
+  });
+
   it('survives the write of an accept', async () => {
     const ignoredModels = [{ backend: 'gemini', apiModelId: 'gemini-other' }];
     withIgnored(ignoredModels);

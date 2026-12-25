@@ -13,7 +13,7 @@ import {
   type CodeReferencedAbsence, type ModelChanges, type AlreadyRegistered, type ProposedModels, type PartialCatalog, type PinnedCandidate, type Proposal,
 } from './refreshPolicy.js';
 import { placeInPicker, hiddenModelsNote } from './pickerPlacement.js';
-import { ignoredMatcher, type IgnoredModel } from './ignoredModels.js';
+import { ignoredMatcher, withoutIgnored, type IgnoredModel } from './ignoredModels.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -978,7 +978,7 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
     const { models, matches } = asRegistered(d.models, config.models);
     result.alreadyRegistered!.push(...matches);
     // Dropped before curation, so an ignored newest model doesn't take its family's place (t/3378).
-    return { ...d, models: models.filter(m => !isIgnored(d.backend, m.apiModelId)) };
+    return { ...d, models: withoutIgnored(d.backend, models, config.models, isIgnored) };
   });
   result.catalogSources = Object.fromEntries(discovered.map(d => [d.backend, d.source]));
 
