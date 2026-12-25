@@ -12,7 +12,8 @@
  * a topic bound passes campVocabularyOf(topic).
  */
 
-import { BUILTIN_AI_CONTEXT, type TopicContext } from '@lib/topic/browser';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
+import type { TopicContext } from '@lib/topic/browser';
 
 /** A topic's camp vocabulary: the node-id prefixes that are camp nodes, and each prefix's display label. */
 export interface CampVocabulary {
@@ -95,7 +96,7 @@ function kindOfIdParts(parts: string[], camps: CampVocabulary): string | null {
  * before (Quality review, p/46#49). Any other topic classifies only its own declared camps.
  */
 export function campVocabularyOf(topic: TopicContext): CampVocabulary {
-  if (topic.id === BUILTIN_AI_CONTEXT.id) return BUILTIN_CAMP_VOCAB;
+  if (isBuiltinTopic(topic)) return BUILTIN_CAMP_VOCAB;
   return {
     prefixes: new Set(topic.camps.map(c => c.prefix)),
     labels: Object.fromEntries(topic.camps.map(c => [c.prefix, c.label])),
