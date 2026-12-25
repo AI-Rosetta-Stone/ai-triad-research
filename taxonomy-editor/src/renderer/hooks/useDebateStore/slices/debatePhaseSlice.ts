@@ -994,7 +994,7 @@ async function buildPostTerminationContextBlocks(
   const crVocabBlock = crVocab
     ? '\n' + formatVocabularyContext({ pov: info.pov, standardizedTerms: crVocab.standardized, colloquialTerms: crVocab.colloquial })
     : '';
-  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, await desktopPolicyOptions(activeDebate, ctx)) + crVocabBlock;
+  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, { ...await desktopPolicyOptions(activeDebate, ctx), camps: storeTopic() }) + crVocabBlock;
   return { commitBlock, establishedBlock, edgeBlock, concessionHint, taxonomyBlock };
 }
 
@@ -1210,7 +1210,7 @@ export async function buildTurnPipelineContext(responderPover: _ModResult['respo
   const crVocabBlock = crVocab
     ? '\n' + formatVocabularyContext({ pov: info.pov, standardizedTerms: crVocab.standardized, colloquialTerms: crVocab.colloquial })
     : '';
-  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, await desktopPolicyOptions(activeDebate, ctx)) + crVocabBlock;
+  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, { ...await desktopPolicyOptions(activeDebate, ctx), camps: storeTopic() }) + crVocabBlock;
   const crDocAnalysis = activeDebate.document_analysis;
 
   const priorMoves = activeDebate.transcript

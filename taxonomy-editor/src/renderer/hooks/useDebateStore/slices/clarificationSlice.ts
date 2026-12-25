@@ -626,7 +626,7 @@ async function buildOpeningContextForSpeaker(
   const establishedBlock = establishedPointsBlock(get, info.label);
   const edgeBlock = formatDebaterEdgeContext(info.pov);
   const vocabBlock = vocabularyBlock(get, info);
-  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, await desktopPolicyOptions(activeDebate, ctx)) + commitBlock + establishedBlock + edgeBlock + vocabBlock;
+  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, { ...await desktopPolicyOptions(activeDebate, ctx), camps: storeTopic() }) + commitBlock + establishedBlock + edgeBlock + vocabBlock;
   const priorBlock = priorStatementsBlock(priorStatements);
   const userSeeds = userSeedNodes(get);
   const resolvedBriefModel = resolveBriefModel(activeDebate, poverId, model);

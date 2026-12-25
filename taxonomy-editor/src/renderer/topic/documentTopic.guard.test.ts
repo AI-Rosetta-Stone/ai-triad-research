@@ -23,6 +23,7 @@ const MAY_READ_DOCUMENT_TOPIC: Record<string, string> = {
   'hooks/useTaxonomyStore/campFiles.ts': 'camp accessors use the store keys after initialization and the bound topic before it (t/2674)',
   'hooks/useDebateStore/shared/storeTopic.ts': 'the debate store one topic accessor: its actions read the domain phrase and the camps through it, at call time (t/2797, t/2778)',
   'topic/rememberedState.ts': 'storage keys are built at call time from the bound topic (t/3151)',
+  'hooks/useChatStore.ts': 'the chat turn passes the open topic\'s camps to the prompt, from a store action no component can hand a topic (t/3338)',
 };
 
 /** Non-test renderer files that may import ANYTHING from the binding module (PA, p/494#67: an alias or a passed reference is caught by the import, not only by a `documentTopic(` call). */
@@ -35,6 +36,7 @@ const MAY_IMPORT_BINDING: Record<string, string> = {
   'hooks/useTaxonomyStore/campFiles.ts': 'camp accessors read the bound topic before setCampKeys initializes the store (t/2674)',
   'hooks/useDebateStore/shared/storeTopic.ts': 'the debate store one topic accessor reads documentTopic() for its actions (t/2778)',
   'topic/rememberedState.ts': 'storage keys are built at call time from the bound topic (t/3151)',
+  'hooks/useChatStore.ts': 'reads documentTopic() for the chat turn (t/3338)',
 };
 
 /** Non-test renderer files that may import BUILTIN_AI_CONTEXT. */
