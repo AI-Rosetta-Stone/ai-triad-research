@@ -25,8 +25,8 @@ BeforeAll {
 }
 
 Describe 'AITriad public surface (t/2075 step 0)' -Tag 'baseline' {
-    It 'exports exactly the 265 names of the baseline (258 functions, 7 aliases)' {
-        $script:NowH.totals.names | Should -Be 265
+    It 'exports exactly the 268 names of the baseline (261 functions, 7 aliases)' {
+        $script:NowH.totals.names | Should -Be 268
         @($script:NowH.commands.Keys | Sort-Object) | Should -Be @($script:Old.commands.Keys | Sort-Object)
         @($script:NowH.aliases.Keys | Sort-Object) | Should -Be @($script:Old.aliases.Keys | Sort-Object)
     }

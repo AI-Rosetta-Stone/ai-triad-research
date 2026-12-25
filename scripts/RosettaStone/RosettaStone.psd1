@@ -35,6 +35,7 @@
         'Save-RSCampDocument'
         'Save-RSProposalFile'
         'Save-RSTopicDraft'
+        'Set-RSCampPersona'
         'Set-RSProposalDecision'
         'Set-RSTopicCamp'
         'Set-RSTopicIssue'

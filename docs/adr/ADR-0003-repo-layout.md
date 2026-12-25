@@ -84,8 +84,8 @@ data repository has 11 workflows of its own, for example `bdi-boundary-check` an
 
 The PI decided to add a platform module and keep `AITriad` as a thin wrapper whose commands keep
 working (D-127). The platform module is named `RosettaStone` (TL, t/1940#3). It holds the
-topic-neutral commands and takes the topic from the pack. `AITriad` keeps its name and its 265
-exported names (258 functions and 7 aliases), and binds them to the AI pack. Scripts written
+topic-neutral commands and takes the topic from the pack. `AITriad` keeps its name and its 268
+exported names (261 functions and 7 aliases), and binds them to the AI pack. Scripts written
 against `AITriad` run unchanged. The count was 256 until the PI retired two apps (D-138). He then
 kept the Workflow Runner (2026-12-14, t/2183), so `Show-WorkflowRunner` and its alias `Workflow` are
 back; only the viewer's launch command and alias stay gone, and a script that calls those two names no

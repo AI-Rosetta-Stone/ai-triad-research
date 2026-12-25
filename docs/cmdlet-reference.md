@@ -34,6 +34,9 @@ Get-Help <CmdletName> -Full                     # full docs for any cmdlet
 | `Set-TopicSubtopic` | Approve a new topic's list of sub-topics (t/3177) |
 | `Test-TopicIssue` | Have a model check a new topic's issue sentence and suggest its id and domain phrase (one paid call) |
 | `Find-TopicSubtopic` | Have a model suggest a new topic's sub-topics (one paid call) |
+| `New-CampPersona` | Draft a debater voice for each camp of a new topic (paid) |
+| `Set-CampPersona` | Approve one camp's debater voice (free) |
+| `Test-CampPersona` | Hear the voices in one short debate (paid; cannot be stopped part-way) |
 | `New-TopicSeed` | Draft a new topic's first beliefs, desires, intentions and situations for you to accept or reject (paid; approval is free) |
 | `Find-TopicCamp` | Have a model propose a new topic's camps and compare two sub-topics (two paid calls) |
 | `Set-TopicCamp` | Approve a new topic's camps and write its `topic.json` (t/3177) |
