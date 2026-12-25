@@ -136,6 +136,14 @@ describe('runPackGit (t/3335)', () => {
     expect(fs.readdirSync(outside)).toEqual([]);
   }, 30_000);
 
+  it('says in plain words when git cannot be started', async () => {
+    const { pack, env } = await plain('broken-git');
+    const bin = path.join(root, 'broken-bin');
+    put(bin, process.platform === 'win32' ? 'git.exe' : 'git', 'not a program');
+    const broken = { ...env, PATH: bin, Path: bin };
+    await expect(runPackGit(pack, ['status'], broken)).rejects.toMatchObject({ name: 'ActionableError', location: 'main/packGit.ts' });
+  }, 30_000);
+
   it('gives git no GIT_* variable and no secret', () => {
     const env = gitEnvironment({ PATH: 'p', GIT_DIR: 'x', git_exec_path: 'y', GEMINI_API_KEY: 'k', GITHUB_TOKEN: 't', AI_TRIAD_DATA_ROOT: 'd' });
     expect(env).toEqual({ PATH: 'p', AI_TRIAD_DATA_ROOT: 'd', GIT_TERMINAL_PROMPT: '0' });
