@@ -3,9 +3,11 @@
 
 // t/3193 step 2 (docs/ux/new-topic-flow.md 3.4): the tool proposes sub-topics, the person chooses. Nothing is ticked for them.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '@bridge';
 import { useSavedRead } from './useSavedRead';
+import { typedDraft, useStepDraft } from './useStepDraft';
+import { DraftFailure } from './DraftFailure';
 import type { SetupFlow, StageId } from './setupTypes';
 import { SetupFrame } from './SetupFrame';
 import { StepStatusPanel } from './StepStatusPanel';
@@ -68,23 +70,36 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
   onSaved: (approved: boolean) => void;
   onOpenSettings: () => void;
 }) {
-  const [rows, setRows] = useState<SubtopicRow[]>(() => stored(flow));
+  const typed = typedDraft<SubtopicRow[]>(flow, '2');
+  const [rows, setRows] = useState<SubtopicRow[]>(() => typed ?? stored(flow));
+  const [changed, setChanged] = useState(false);
+  const draft = useStepDraft(flow, '2', rows, changed);
   const [own, setOwn] = useState('');
-  const find = useTopicStep();
-  const save = useTopicStep();
+  const find = useTopicStep('subtopics-find');
+  const save = useTopicStep('subtopics-save');
   const chosen = rows.filter(r => r.chosen);
   const note = subtopicCountNote(chosen.length);
   const saved = useSavedRead(() => api.readTopicSetupSubtopics(), ({ subtopics }) => {
+    if (typed) return; // what was typed since the approval is newer than the saved file
     setRows(current => addNew(subtopics.subtopics.map(s => ({ id: s.id, label: s.label, description: s.description, tensions: s.tensions, chosen: true })), current));
   });
   const busy = find.running || save.running || saved.loading;
 
+  // What the person chose or added stays; a new suggestion only adds names they do not have. An effect, so a run that finishes
+  // after the person left and came back still lands.
+  const found = find.result?.status === 'Completed' ? find.result : null;
+  useEffect(() => {
+    if (found) setRows(current => (current.some(r => r.chosen) ? addNew(current.filter(r => r.chosen), toRows(found.result)) : toRows(found.result)));
+  }, [found]);
+
   const suggest = async () => {
     const outcome = await find.run('Find-TopicSubtopic', {});
-    if (outcome?.status !== 'Completed') return;
-    // What the person chose or added stays; a new suggestion only adds names they do not have.
-    setRows(current => addNew(current.filter(r => r.chosen), toRows(outcome.result)));
-    onSaved(false);
+    if (outcome?.status === 'Completed') onSaved(false);
+  };
+
+  const raiseBudget = async (usd: number) => {
+    const outcome = await save.run('Set-TopicIssue', { BudgetUsd: usd });
+    if (outcome?.status === 'Completed') { find.clear(); onSaved(false); }
   };
 
   const approve = async () => {
@@ -95,23 +110,25 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
   const add = () => {
     const label = own.trim();
     if (!label) return;
+    setChanged(true);
     setRows(current => [...current, { label, description: '', tensions: [], chosen: true }]);
     setOwn('');
   };
 
-  const actions = { onCancel: find.cancel, onRetry: () => void suggest(), onRaiseBudget: () => onOpenStep('1'), onStop: find.clear, onOpenSettings };
+  const actions = { onCancel: find.cancel, onRetry: () => void suggest(), onRaiseBudget: (usd: number) => void raiseBudget(usd), onStop: find.clear, onOpenSettings };
 
   return (
     <SetupFrame flow={flow} stage="2" purpose="Choose the parts of the issue that documents and debates are sorted into."
-      onOpenStep={onOpenStep} onLeave={onLeave}
-      primary={{ label: 'Approve and continue', disabled: busy || saved.problem !== null || !!note?.blocks || chosen.some(r => !r.label.trim()), onPress: () => void approve() }}>
+      onOpenStep={stage => void draft.leave(() => onOpenStep(stage))} onLeave={() => void draft.leave(onLeave)}
+      primary={{ label: 'Approve and continue', disabled: busy || draft.saving || saved.problem !== null || !!note?.blocks || chosen.some(r => !r.label.trim()), onPress: () => void approve() }}>
+      <DraftFailure failure={draft.failure} onLeaveAnyway={onLeave} onStay={draft.dismiss} />
       {saved.problem && <p className="topic-status topic-status--error" role="alert">⚠ {saved.problem}</p>}
       <button type="button" className="btn" disabled={busy} onClick={() => void suggest()}>{rows.length === 0 ? 'Suggest sub-topics' : 'Suggest again'}</button>
       <StepStatusPanel running={find.running} progress={find.progress} result={find.result} actions={actions} />
       <StepStatusPanel running={false} progress={{}} result={save.result} actions={{ ...actions, onRetry: () => void approve() }} />
       <p aria-live="polite">{chosen.length} chosen ({GOOD_MIN} to {GOOD_MAX} works well){note && `. ${note.text}`}</p>
       <ul className="topic-subtopics">
-        {rows.map((row, i) => <Row key={i} row={row} onChange={next => setRows(current => current.map((r, j) => (j === i ? next : r)))} />)}
+        {rows.map((row, i) => <Row key={i} row={row} onChange={next => { setChanged(true); setRows(current => current.map((r, j) => (j === i ? next : r))); }} />)}
       </ul>
       <label className="topic-field">Add your own
         <input value={own} maxLength={200} onChange={e => setOwn(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add(); }} />

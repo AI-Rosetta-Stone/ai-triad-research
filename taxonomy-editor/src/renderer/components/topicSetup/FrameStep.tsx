@@ -8,6 +8,8 @@ import { useState } from 'react';
 import { api } from '@bridge';
 import type { SetupScope } from './setupTypes';
 import { useSavedRead } from './useSavedRead';
+import { typedDraft, useStepDraft } from './useStepDraft';
+import { DraftFailure } from './DraftFailure';
 import type { SetupFlow, StageId } from './setupTypes';
 import type { TopicStepResult } from '../../../shared/topicSetupContract';
 import { SetupFrame } from './SetupFrame';
@@ -15,6 +17,9 @@ import { StepStatusPanel } from './StepStatusPanel';
 import { useTopicStep } from './useTopicStep';
 
 const DEFAULT_BUDGET = 5;
+/** Set-TopicIssue's own limits (lib/topic/schema.ts), said here so nobody meets them as a failed save. */
+const ID_RULE = /^[a-z][a-z0-9-]{1,38}[a-z0-9]$/;
+const ID_HINT = '3 to 40 lowercase letters, digits and hyphens, starting with a letter';
 const CHECKS = [
   ['single_issue', 'One issue, not a field'],
   ['two_sided', 'Reasonable people could disagree'],
@@ -67,7 +72,7 @@ interface IssueForm {
 function initialForm(flow: SetupFlow | null): IssueForm {
   const pending = flow?.pending;
   const suggested = stored(flow);
-  return {
+  return typedDraft<IssueForm>(flow, '1') ?? {
     issue: pending?.issue ?? '',
     name: pending?.topicId ?? suggested?.topicId ?? '',
     phrase: pending?.domainPhrase ?? suggested?.domainPhrase ?? '',
@@ -76,11 +81,14 @@ function initialForm(flow: SetupFlow | null): IssueForm {
   };
 }
 
+const freshCheck = (result: TopicStepResult | null): IssueCheck | undefined => (result?.status === 'Completed' ? result.result as IssueCheck : undefined);
+
 const issueParams = (f: IssueForm) => ({ Issue: f.issue.trim(), ScopeIn: lines(f.scopeIn), ScopeOut: lines(f.scopeOut) });
 
-function approveParams(f: IssueForm, suggestion: IssueCheck | undefined, saved: SetupScope | null) {
-  const coreProposition = suggestion?.coreProposition ?? saved?.coreProposition;
-  const tensions = suggestion?.tensions ?? saved?.tensions;
+/** A check made just now wins over what was saved; what was saved wins over an older stored suggestion. */
+function approveParams(f: IssueForm, fresh: IssueCheck | undefined, saved: SetupScope | null, older: IssueCheck | undefined) {
+  const coreProposition = fresh?.coreProposition ?? saved?.coreProposition ?? older?.coreProposition;
+  const tensions = fresh?.tensions ?? saved?.tensions ?? older?.tensions;
   return {
     ...issueParams(f), TopicId: f.name.trim(), DomainPhrase: f.phrase.trim(), BudgetUsd: Number(f.budget),
     ...(coreProposition ? { CoreProposition: coreProposition } : {}),
@@ -88,19 +96,20 @@ function approveParams(f: IssueForm, suggestion: IssueCheck | undefined, saved: 
   };
 }
 
-const isReady = (f: IssueForm) => [f.issue, f.name, f.phrase].every(v => v.trim() !== '') && lines(f.scopeIn).length > 0 && Number(f.budget) > 0;
+const isReady = (f: IssueForm, idFixed: boolean) => [f.issue, f.phrase].every(v => v.trim() !== '') && (idFixed || ID_RULE.test(f.name.trim())) && lines(f.scopeIn).length > 0 && Number(f.budget) > 0;
 
 function IssueFields({ form, set, idFixed }: { form: IssueForm; set: (patch: Partial<IssueForm>) => void; idFixed: boolean }) {
   return (
     <>
       <label className="topic-field">Short id <span className="topic-status-note">{idFixed ? 'fixed' : 'fixed once you approve'}</span>
-        <input value={form.name} maxLength={64} disabled={idFixed} onChange={e => set({ name: e.target.value })} />
+        <input value={form.name} maxLength={40} disabled={idFixed} onChange={e => set({ name: e.target.value })} />
+        {!idFixed && <span className="topic-status-note">{ID_HINT}</span>}
       </label>
       <details className="topic-field">
         <summary>More</summary>
         <label className="topic-field">Domain phrase
-          <input value={form.phrase} maxLength={200} onChange={e => set({ phrase: e.target.value })} />
-          <span className="topic-status-note">The words the debaters use for this subject.</span>
+          <input value={form.phrase} maxLength={60} onChange={e => set({ phrase: e.target.value })} />
+          <span className="topic-status-note">The words the debaters use for this subject, up to 60 characters.</span>
         </label>
       </details>
       <label className="topic-field">In scope <span className="topic-status-note">one per line</span>
@@ -126,16 +135,19 @@ export function FrameStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }
 }) {
   const approved = flow?.stages['1']?.state === 'approved';
   const [form, setForm] = useState(() => initialForm(flow));
-  const set = (patch: Partial<IssueForm>) => setForm(f => ({ ...f, ...patch }));
+  const [changed, setChanged] = useState(false);
+  const set = (patch: Partial<IssueForm>) => { setChanged(true); setForm(f => ({ ...f, ...patch })); };
+  const draft = useStepDraft(flow, '1', form, changed);
   const [confirming, setConfirming] = useState(false);
   const [scope, setScope] = useState<SetupScope | null>(null);
   const saved = useSavedRead(() => api.readTopicSetupScope(), ({ scope: found }) => {
     setScope(found);
     setForm(f => ({ ...f, scopeIn: f.scopeIn || found.in.join('\n'), scopeOut: f.scopeOut || found.out.join('\n') }));
   });
-  const check = useTopicStep();
-  const save = useTopicStep();
-  const suggestion = (check.result?.status === 'Completed' ? check.result.result as IssueCheck : undefined) ?? stored(flow);
+  const check = useTopicStep('issue-check');
+  const save = useTopicStep('issue-save');
+  const fresh = freshCheck(check.result);
+  const suggestion = fresh ?? stored(flow);
 
   const checkWording = async () => {
     const outcome = await check.run('Test-TopicIssue', issueParams(form));
@@ -147,7 +159,7 @@ export function FrameStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }
 
   const approve = async () => {
     setConfirming(false);
-    const outcome = await save.run('Set-TopicIssue', approveParams(form, suggestion, scope));
+    const outcome = await save.run('Set-TopicIssue', approveParams(form, fresh, scope, stored(flow)));
     if (outcome?.status === 'Completed') onSaved(true);
   };
 
@@ -162,8 +174,9 @@ export function FrameStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }
 
   return (
     <SetupFrame flow={flow} stage="1" purpose="State the one question the topic is about. Everything later is drafted from it."
-      onOpenStep={onOpenStep} onLeave={onLeave}
-      primary={{ label: 'Approve and continue', disabled: busy || saved.loading || saved.problem !== null || !isReady(form), onPress: () => (approved ? void approve() : setConfirming(true)) }}>
+      onOpenStep={stage => void draft.leave(() => onOpenStep(stage))} onLeave={() => void draft.leave(onLeave)}
+      primary={{ label: 'Approve and continue', disabled: busy || draft.saving || saved.loading || saved.problem !== null || !isReady(form, approved), onPress: () => (approved ? void approve() : setConfirming(true)) }}>
+      <DraftFailure failure={draft.failure} onLeaveAnyway={onLeave} onStay={draft.dismiss} />
       {saved.problem && <p className="topic-status topic-status--error" role="alert">⚠ {saved.problem}</p>}
       <label className="topic-field">The issue
         <textarea rows={2} maxLength={300} value={form.issue} onChange={e => set({ issue: e.target.value })} />

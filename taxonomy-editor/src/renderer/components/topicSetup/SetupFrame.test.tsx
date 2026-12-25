@@ -17,7 +17,7 @@ vi.mock('@bridge', () => ({
 
 import { SetupFrame } from './SetupFrame';
 import { StepStatusPanel } from './StepStatusPanel';
-import { useTopicStep } from './useTopicStep';
+import { useTopicStep, __resetTopicRunsForTests } from './useTopicStep';
 import { currentStage, spentUsd, stepStates } from './setupSteps';
 
 const approved = { state: 'approved', approved: { by: 'P', at: '2026-01-01T00:00:00Z' }, calls: 3, costUsd: 0.2 };
@@ -81,12 +81,12 @@ describe('the step states (t/3193)', () => {
 });
 
 describe('useTopicStep (t/3193)', () => {
-  beforeEach(() => { h.run.mockReset(); h.cancel.mockReset(); });
+  beforeEach(() => { __resetTopicRunsForTests(); h.run.mockReset(); h.cancel.mockReset(); });
 
   it('follows its own run only, cancels it, and takes no second run meanwhile', async () => {
     let finish!: (r: TopicStepResult) => void;
     h.run.mockImplementation(() => new Promise<TopicStepResult>(r => { finish = r; }));
-    const { result: hook } = renderHook(() => useTopicStep());
+    const { result: hook } = renderHook(() => useTopicStep('test'));
     act(() => { void hook.current.run('Find-TopicCamp', {}); });
     const runId = h.run.mock.calls[0][0].runId as string;
     const call = (id: string, n: number): TopicProgressMessage => ({ runId: id, progress: { event: 'call', n, of: 3, part: 'camps' } });
@@ -105,7 +105,7 @@ describe('useTopicStep (t/3193)', () => {
 
   it('turns a broken bridge into a failed step', async () => {
     h.run.mockRejectedValue(new Error('no handler'));
-    const { result: hook } = renderHook(() => useTopicStep());
+    const { result: hook } = renderHook(() => useTopicStep('test'));
     await act(async () => { await hook.current.run('Test-TopicIssue', {}); });
     expect(hook.current.result).toMatchObject({ status: 'Failed', error: { problem: 'The app could not run this step.' } });
   });
