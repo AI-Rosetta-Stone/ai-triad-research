@@ -41,6 +41,7 @@ import {
 import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { toActionable, type ActionableShape } from './opedErrorText';
 import { WebLinkNote, useWebLinkGate, draftDescribedBy } from './WebLinkNote';
+import { useIntroCopy } from '../../topic/useIntroCopy';
 
 // ── Outlets (t/3864) ───────────────────────────────────────────────────────────
 // The option SET and the default come from the SSOT (lib/oped/outlets.json, t/3861) — never
@@ -108,6 +109,12 @@ function withModelGate(canStart: boolean, reason: string | undefined, gate: { mi
   return { canStart: canStart && !gate.missing, startReason: reason ?? (gate.missing ? gate.line : undefined) };
 }
 
+const OTHER_TOPIC_LINE = 'Op-eds can only be written on the AI topic for now. Open the AI topic to write an op-ed.';
+
+/** t/3295: op-eds are written only on the AI topic until t/3272, so elsewhere Draft is off from the start (the main process refuses too, t/3293). */
+function withTopicGate(gate: ReturnType<typeof useWebLinkGate>, isAiTopic: boolean): ReturnType<typeof useWebLinkGate> {
+  return isAiTopic ? gate : { canStart: false, startReason: OTHER_TOPIC_LINE, linksBlocked: false };
+}
 
 /** t/1514 (PI D-71 (a)): a model whose reply had no usable JSON stops the draft with a line naming the model and the step. */
 function opedStartFailure(err: unknown, model: string): ActionableShape {
@@ -764,7 +771,8 @@ export function NewOpEdDialog({ open, onClose, onCreated, allowUrlSource = true,
     sourceStartReason(sourceMode, docState, hasSource, orderedVoices.length, modelHasKey, docError, isAnonymous),
     ollamaGate,
   );
-  const { canStart, startReason, linksBlocked } = useWebLinkGate(modelGate, sourceMode);
+  const { isAiTopic } = useIntroCopy();
+  const { canStart, startReason, linksBlocked } = withTopicGate(useWebLinkGate(modelGate, sourceMode), isAiTopic);
 
   // A URL pasted into the topic box → FromTopic → no source brief → no claims, silently (t/2899).
   // Detect it so we can steer the user to the web-page path (desktop only; web has no URL path).
