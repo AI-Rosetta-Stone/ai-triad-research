@@ -130,7 +130,7 @@ describe('the two fixture packs are valid packs of their own', () => {
     expect(situations(sit), JSON.stringify(situations.errors)).toBe(true);
     expect(checkSituationsDocument(ctx, sit)).toEqual([]);
     const conflict = validator('conflict.schema.json');
-    const doc = await readJson(pack, 'conflicts/conflict-001.json');
+    const doc = (await readJson(pack, 'conflicts/conflicts.json')).conflicts[0];
     expect(conflict(doc), JSON.stringify(conflict.errors)).toBe(true);
     expect(checkConflictDocument(ctx, doc)).toEqual([]);
   });
@@ -142,8 +142,8 @@ describe('the two fixture packs are valid packs of their own', () => {
     }
     expect(checkSituationsDocument(cb, await readJson(A, `taxonomy/data/${A.situationsFile}`)).length).toBeGreaterThan(0);
     expect(checkSituationsDocument(ca, await readJson(B, `taxonomy/data/${B.situationsFile}`)).length).toBeGreaterThan(0);
-    expect(checkConflictDocument(cb, await readJson(A, 'conflicts/conflict-001.json')).length).toBeGreaterThan(0);
-    expect(checkConflictDocument(ca, await readJson(B, 'conflicts/conflict-001.json')).length).toBeGreaterThan(0);
+    expect(checkConflictDocument(cb, (await readJson(A, 'conflicts/conflicts.json')).conflicts[0]).length).toBeGreaterThan(0);
+    expect(checkConflictDocument(ca, (await readJson(B, 'conflicts/conflicts.json')).conflicts[0]).length).toBeGreaterThan(0);
   });
 });
 

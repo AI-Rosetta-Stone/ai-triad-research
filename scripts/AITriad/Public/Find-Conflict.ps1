@@ -75,6 +75,11 @@ function Find-Conflict {
         throw "Failed to parse summary file ${SummaryPath}: $($_.Exception.Message)"
     }
 
+    if (Test-AITriadOneConflictFile) {
+        New-ActionableError -Goal 'Log the conflicts of one document' -Problem 'Find-Conflict is deprecated and only works on the AI topic.' `
+            -Location 'Find-Conflict' -NextSteps @("Run Invoke-POVSummary -DocId $DocId, which logs conflicts to the topic's conflicts.json") -Throw
+    }
+
     # -- Ensure conflicts/ exists --------------------------------------------
     if (-not (Test-Path $ConflictsDir)) {
         [void](New-Item -Path $ConflictsDir -ItemType Directory -Force)

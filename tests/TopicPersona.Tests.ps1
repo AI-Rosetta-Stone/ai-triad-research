@@ -82,6 +82,14 @@ Describe 'camp personas (t/3179)' {
         InModuleScope AITriad -Parameters @{ P = $script:Pack } { RosettaStone\Set-RSTopicStepRecord -Path $P -Stage 3 -NamesToAvoid @('Jane Example') }
         $Bad = script:New-Voice 'builder'; $Bad.personality = 'you argue like Jane Example'
         { Set-CampPersona -Path $script:Pack -Camp builder -Persona $Bad 6>$null } | Should -Throw '*names a real person*'
+        $Bad.personality = 'you argue as Example would'
+        { Set-CampPersona -Path $script:Pack -Camp builder -Persona $Bad 6>$null } | Should -Throw '*names a real person*'
+        # The same word without its capital, and an organisation's last word, are ordinary words.
+        InModuleScope RosettaStone {
+            Get-RSSurname -Name 'Jane Example' | Should -Be 'Example'
+            Get-RSSurname -Name 'Rocky Mountain Institute' | Should -BeNullOrEmpty
+            Get-RSSurname -Name 'Friends of the Earth' | Should -BeNullOrEmpty
+        }
         Test-Path (Join-Path $script:Pack 'personas' 'builder.soul.json') | Should -BeFalse
     }
 

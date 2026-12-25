@@ -58,7 +58,7 @@ function New-RSTopicPack {
         $null = [System.IO.Directory]::CreateDirectory($Full)
         if ($Folder -notin 'setup', 'sources') { [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Full, '.gitkeep'), '', $Utf8) }
     }
-    [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, '.gitignore'), "/sources/`nsetup/flow.lock`nsetup/stage-*.lock`n*.tmp`n", $Utf8)
+    [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, '.gitignore'), "/sources/`nsetup/flow.lock`nsetup/stage-*.lock`nconflicts/conflicts.lock`n*.tmp`n", $Utf8)
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, '.gitattributes'), "* text=auto eol=lf`n", $Utf8)
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, 'README.md'), $Readme, $Utf8)
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, 'wording', 'wording.json'), "{`n  `"wordingFormat`": 1,`n  `"slots`": {}`n}`n", $Utf8)

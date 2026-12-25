@@ -586,7 +586,8 @@ function Add-POVSummaryClaimConflict {
     }
 
     $Context = @{ DocId = $DocId; ConflictsDir = $ConflictsDir; ClaimText = $ClaimText; ClaimLabel = $ClaimLabel; Instance = $NewInstance; LinkedNodes = $LinkedNodes }
-    if ($HintId) { Add-POVSummaryHintedConflict -HintId $HintId -Context $Context }
+    if (Test-AITriadOneConflictFile) { Add-POVSummaryStoreConflict -HintId $HintId -Context $Context }
+    elseif ($HintId) { Add-POVSummaryHintedConflict -HintId $HintId -Context $Context }
     else         { Add-POVSummaryUnhintedConflict -Context $Context }
 }
 
@@ -661,6 +662,37 @@ function Add-POVSummaryUnhintedConflict {
     $NewConflict = ConvertTo-POVSummaryConflictRecord -Id $NewId -Context $Context
     Write-Utf8NoBom -Path $NewConflictPath -Value ($NewConflict | ConvertTo-Json -Depth 10)
     Write-OK "  Created new conflict file: $NewId.json"
+}
+
+function Add-POVSummaryStoreConflict {
+    # A topic with one conflicts.json (t/3185): the same matching as the per-file writers, on claim_id, under the lock.
+    param([string]$HintId, [hashtable]$Context)
+    Update-AITriadConflictStore -ConflictsDir $Context.ConflictsDir -Change {
+        param($Conflicts)
+        $Slug = $Context.ClaimText.ToLower() -replace '[^\w\s]', '' -replace '\s+', '-'
+        $Slug = $Slug.Substring(0, [Math]::Min(40, $Slug.Length)).TrimEnd('-')
+        if ($HintId) {
+            $Id = $HintId
+            $Existing = @($Conflicts | Where-Object { $_['claim_id'] -ceq $HintId }) | Select-Object -First 1
+        }
+        else {
+            $Id = "conflict-$Slug-$($Context.DocId.Substring(0,[Math]::Min(8,$Context.DocId.Length)))"
+            $Part = $Slug.Substring(0, [Math]::Min(20, $Slug.Length))
+            $Existing = @($Conflicts | Where-Object { $_['claim_id'] -like "*$Part*" }) | Select-Object -First 1
+        }
+        if ($Existing) {
+            if (Test-POVSummaryConflictLogged -ConflictData $Existing -DocId $Context.DocId) {
+                Write-Info "  SKIP duplicate conflict instance: $($Existing['claim_id']) (doc already logged)"
+                return $false
+            }
+            Add-POVSummaryConflictInstance -ConflictData $Existing -Instance $Context.Instance -LinkedNodes $Context.LinkedNodes
+            Write-OK "  Appended to existing conflict: $($Existing['claim_id'])"
+            return $true
+        }
+        $Conflicts.Add((ConvertTo-POVSummaryConflictRecord -Id $Id -Context $Context))
+        Write-OK "  Created new conflict: $Id"
+        return $true
+    }
 }
 
 function Test-POVSummaryConflictLogged {
