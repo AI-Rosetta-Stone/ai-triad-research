@@ -34,9 +34,9 @@ function Invoke-AITDataGit {
     $Repository = Get-AITTopicRepository -Directory $Directory
     if (-not $Repository) {
         $Lines = & git -C $Directory @Arguments 2>$null
-        return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = @($Lines) }
+        return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = @($Lines); Refused = $false }
     }
-    $Skipped = [pscustomobject]@{ ExitCode = 128; Output = @() }
+    $Skipped = [pscustomobject]@{ ExitCode = 128; Output = @(); Refused = $false }
     if (-not $Repository.Root) {
         Write-Warning "git skipped: the sources folder of '$($Repository.Pack)' is not a git repository."
         return $Skipped
@@ -44,8 +44,8 @@ function Invoke-AITDataGit {
     try { $Run = RosettaStone\Invoke-RSTopicGit -Path $Repository.Root -Arguments (@('-C', $Repository.Directory) + $Arguments) }
     catch {
         Write-Warning "git skipped: $($_.Exception.Message)"
-        return $Skipped
+        return [pscustomobject]@{ ExitCode = 128; Output = @(); Refused = $true }
     }
     $Text = ([string]$Run.Output).TrimEnd("`r", "`n")
-    [pscustomobject]@{ ExitCode = $Run.ExitCode; Output = @(if ($Text) { $Text -split "`r?`n" }) }
+    [pscustomobject]@{ ExitCode = $Run.ExitCode; Output = @(if ($Text) { $Text -split "`r?`n" }); Refused = $false }
 }

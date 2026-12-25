@@ -16,6 +16,7 @@ two in sync.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
@@ -89,10 +90,9 @@ def is_data_tree_clean(path) -> bool:
         return True
     directory = os.path.dirname(os.path.abspath(path)) or "."
     leaf = os.path.basename(path)
-    # t/3174: a topic pack's git settings can make git run programs, so no plain git runs in one.
-    if _topic_pack_of(directory):
-        print(f"WARNING: clean-tree check skipped for '{path}': it is in a topic pack.", file=sys.stderr)
-        return True
+    pack = _topic_pack_of(directory)
+    if pack:
+        return _is_topic_pack_file_clean(pack, directory, leaf, path)
     # Run with cwd = the file's directory and a bare-leaf pathspec so no absolute
     # path reaches git's pathspec parser (avoids MSYS path-conversion quirks --
     # see "Git Forensics" in root AGENTS.md).
@@ -107,6 +107,51 @@ def is_data_tree_clean(path) -> bool:
     if proc.returncode != 0:
         return True  # not a git work tree
     return proc.stdout.strip() == ""
+
+
+def _is_topic_pack_file_clean(pack, directory, leaf, path) -> bool:
+    """Read status through RosettaStone's pack-safe git wrapper, never plain pack git."""
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    module = os.path.join(repo, "scripts", "RosettaStone", "RosettaStone.psd1")
+    root = pack
+    sources = os.path.join(pack, "sources")
+    try:
+        if os.path.commonpath([os.path.realpath(directory), os.path.realpath(sources)]) == os.path.realpath(sources):
+            root = sources
+            if not os.path.exists(os.path.join(sources, ".git")):
+                print(f"WARNING: clean-tree check skipped for '{path}': its sources folder is not a git repository.", file=sys.stderr)
+                return True
+    except ValueError:
+        pass
+    payload = base64.b64encode(json.dumps([module, root, directory, leaf]).encode("utf-8")).decode("ascii")
+    script = (
+        "$ErrorActionPreference='Stop'; "
+        "$a = ConvertFrom-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + payload + "'))); "
+        "Import-Module $a[0] -Force; "
+        "$run = Invoke-RSTopicGit -Path $a[1] -Arguments "
+        "@('-C',$a[2],'status','--porcelain','--untracked-files=no','--',$a[3]); "
+        "[pscustomobject]@{ ExitCode = $run.ExitCode; Output = [string]$run.Output } | ConvertTo-Json -Compress"
+    )
+    try:
+        proc = subprocess.run(
+            ["pwsh", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True, text=True, timeout=120,
+        )
+    except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
+        print(f"WARNING: cannot verify '{path}' is clean through the topic-pack git policy.", file=sys.stderr)
+        return False
+    if proc.returncode != 0:
+        print(f"WARNING: the topic-pack git policy refused a clean-tree check for '{path}'.", file=sys.stderr)
+        return False
+    try:
+        result = json.loads(proc.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError, TypeError):
+        print(f"WARNING: the topic-pack clean-tree check returned no usable result for '{path}'.", file=sys.stderr)
+        return False
+    if result.get("ExitCode") != 0:
+        print(f"WARNING: git could not verify the topic-pack file '{path}' is clean.", file=sys.stderr)
+        return False
+    return not str(result.get("Output") or "").strip()
 
 
 # BLOCK-tier targets by basename (t/2909, TL ruling t/2909#3). Kept in LOCKSTEP with

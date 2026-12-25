@@ -41,6 +41,15 @@ BeforeAll {
         & git -C $Root commit --quiet -m 'seed'
         return $file
     }
+
+    function New-FixtureTopicPack {
+        param([string]$Root)
+        $null = New-RSTopicPack -Path $Root -Name 'Tidal power'
+        $file = Join-Path $Root 'data.json'
+        '{ "stance": "aligned" }' | Set-Content -Path $file -Encoding utf8NoBOM
+        & (Get-Module RosettaStone) { param($P) Save-RSPackCommit -Path $P -Files @('data.json') -Message 'seed' } $Root | Out-Null
+        return $file
+    }
 }
 
 Describe 'Assert-CleanDataTree (t/2902)' -Tag 'summary' {
@@ -119,6 +128,41 @@ Describe 'Assert-CleanDataTree (t/2902)' -Tag 'summary' {
                 @($emitted).Count | Should -Be 0
             }
             (Get-Content -Path $file -Raw).TrimEnd("`n") | Should -Be 'fresh'
+        }
+    }
+
+    Context 'topic packs (t/3279)' {
+        It 'accepts a clean made-up pack and refuses a dirty tracked file' {
+            $pack = Join-Path $TestDrive 'topic-pack'
+            $file = New-FixtureTopicPack -Root $pack
+            { Assert-CleanDataTree -Path $file } | Should -Not -Throw
+            'pending edit' | Set-Content -Path $file -Encoding utf8NoBOM
+            { Assert-CleanDataTree -Path $file } | Should -Throw -ExpectedMessage '*uncommitted changes*'
+        }
+
+        It 'fails closed on a pack-policy refusal instead of treating it as a non-git folder' {
+            $pack = Join-Path $TestDrive 'refused-pack'
+            $file = New-FixtureTopicPack -Root $pack
+            $marker = Join-Path $TestDrive 'pack-hook-ran'
+            $hook = Join-Path $pack '.git' 'hooks' 'pre-commit'
+            New-Item -ItemType Directory -Path (Split-Path -Parent $hook) -Force | Out-Null
+            "Write-Output planted | Set-Content -LiteralPath '$marker'" | Set-Content -Path $hook -Encoding utf8NoBOM
+            $null = RosettaStone\Invoke-RSTopicGit -Path $pack -Arguments @('config', 'filter.planted.command', 'planted')
+            { Assert-CleanDataTree -Path $file } | Should -Throw -ExpectedMessage '*git policy refused*'
+            Test-Path -LiteralPath $marker | Should -BeFalse
+        }
+
+        It 'checks a second clone named by AI_TRIAD_DATA_ROOT' {
+            $pack = Join-Path $TestDrive 'second-clone'
+            $file = New-FixtureTopicPack -Root $pack
+            $previous = $env:AI_TRIAD_DATA_ROOT
+            try {
+                $env:AI_TRIAD_DATA_ROOT = $pack
+                { Assert-CleanDataTree -Path $file } | Should -Not -Throw
+                'pending edit' | Set-Content -Path $file -Encoding utf8NoBOM
+                { Assert-CleanDataTree -Path $file } | Should -Throw -ExpectedMessage '*uncommitted changes*'
+            }
+            finally { $env:AI_TRIAD_DATA_ROOT = $previous }
         }
     }
 }

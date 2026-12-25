@@ -70,6 +70,23 @@ def _make_repo(root: Path, name: str = "data.json") -> Path:
     return f
 
 
+def _make_topic_pack(root: Path) -> Path:
+    """A safe made-up pack with a committed data file and setup/flow.json."""
+    root.mkdir(parents=True, exist_ok=True)
+    empty_template = root.parent / f"{root.name}-empty-template"
+    empty_template.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "-C", str(root), "init", "--quiet", f"--template={empty_template}"], check=True)
+    subprocess.run(["git", "-C", str(root), "config", "user.email", "fixture@example.com"], check=True)
+    subprocess.run(["git", "-C", str(root), "config", "user.name", "Fixture"], check=True)
+    (root / "setup").mkdir(exist_ok=True)
+    (root / "setup" / "flow.json").write_text("{}\n", encoding="utf-8")
+    f = root / "data.json"
+    f.write_text('{ "stance": "aligned" }\n', encoding="utf-8")
+    subprocess.run(["git", "-C", str(root), "add", "data.json", "setup/flow.json"], check=True)
+    subprocess.run(["git", "-C", str(root), "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "seed"], check=True)
+    return f
+
+
 def test_clean_arm_committed_file_is_clean():
     with tempfile.TemporaryDirectory() as tmp:
         f = _make_repo(Path(tmp) / "clean")
@@ -231,6 +248,52 @@ def test_surgical_write_distinct_from_force():
         f.write_text("mutated\n", encoding="utf-8")
         with _guard_mode("Block"):
             assert_clean_data_tree(f, force=False, surgical_write=True)  # must not raise
+
+
+def test_topic_pack_clean_and_dirty_use_pack_safe_git():
+    with tempfile.TemporaryDirectory() as tmp:
+        f = _make_topic_pack(Path(tmp) / "pack")
+        assert is_data_tree_clean(f) is True
+        assert_clean_data_tree(f)
+        f.write_text("pending edit\n", encoding="utf-8")
+        assert is_data_tree_clean(f) is False
+        with _guard_mode("Block"):
+            try:
+                assert_clean_data_tree(f)
+            except DirtyTreeError:
+                pass
+            else:
+                raise AssertionError("a dirty made-up topic pack must be refused")
+
+
+def test_topic_pack_policy_refusal_is_not_a_non_git_pass():
+    with tempfile.TemporaryDirectory() as tmp:
+        f = _make_topic_pack(Path(tmp) / "refused-pack")
+        subprocess.run(["git", "-C", str(f.parent), "config", "filter.planted.command", "planted"], check=True)
+        assert is_data_tree_clean(f) is False
+        with _guard_mode("Block"):
+            try:
+                assert_clean_data_tree(f)
+            except DirtyTreeError:
+                pass
+            else:
+                raise AssertionError("a pack-policy refusal must not become a clean pass")
+
+
+def test_second_clone_named_by_ai_data_root_is_checked():
+    with tempfile.TemporaryDirectory() as tmp:
+        f = _make_topic_pack(Path(tmp) / "second-clone")
+        previous = os.environ.get("AI_TRIAD_DATA_ROOT")
+        os.environ["AI_TRIAD_DATA_ROOT"] = str(f.parent)
+        try:
+            assert is_data_tree_clean(f) is True
+            f.write_text("pending edit\n", encoding="utf-8")
+            assert is_data_tree_clean(f) is False
+        finally:
+            if previous is None:
+                os.environ.pop("AI_TRIAD_DATA_ROOT", None)
+            else:
+                os.environ["AI_TRIAD_DATA_ROOT"] = previous
 
 
 if __name__ == "__main__":
