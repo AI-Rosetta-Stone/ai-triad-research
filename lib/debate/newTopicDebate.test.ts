@@ -18,7 +18,9 @@ vi.mock('./calibrationLogger.js', async (importOriginal) =>
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { clearGlobalRecorder, setGlobalRecorder } from '../flight-recorder/index.js';
 import { DebateEngine, type DebateConfig } from './debateEngine.js';
+import { campEntries } from './campAccessors.js';
 import { planDebate } from './debatePlan.js';
+import { computeDescriptionHash } from './debateTestedHash.js';
 import { checkPersona } from './newTopic/checks.js';
 import type { StepInput } from './newTopic/types.js';
 import { loadTaxonomyFor, loadVocabularyDir } from './taxonomyLoader.js';
@@ -39,7 +41,7 @@ beforeAll(async () => {
 afterAll(() => { clearGlobalRecorder(); fs.rmSync(fresh, { recursive: true, force: true }); });
 
 /** Every reply is unusable, so the engine retries as often as it ever does: the high side of the call count. */
-async function run(rounds: number): Promise<{ prompts: string[]; transcript: { speaker: string; type: string }[] }> {
+async function run(rounds: number): Promise<{ prompts: string[]; transcript: { speaker: string; type: string }[]; wording: Record<string, string> }> {
   const prompts: string[] = [];
   const adapter = { generateText: async (prompt: string) => { prompts.push(prompt); return '{"response":"stub","statement":"The array has to be judged on what it delivers."}'; }, registry: { backends: [], models: [] } };
   const config: DebateConfig = {
@@ -47,7 +49,7 @@ async function run(rounds: number): Promise<{ prompts: string[]; transcript: { s
     domainPhrase: topic.domainPhrase, personas: topic.personas,
   };
   const session = await new DebateEngine(config, adapter as never, loadTaxonomyFor(topic.ctx), topic.ctx).run();
-  return { prompts, transcript: session.transcript };
+  return { prompts, transcript: session.transcript, wording: session.idea_wording_hashes ?? {} };
 }
 
 describe('a debate on a freshly made topic (t/3180)', () => {
@@ -61,6 +63,16 @@ describe('a debate on a freshly made topic (t/3180)', () => {
     expect(Math.max(...prompts.map(p => p.length)) / 4).toBeLessThan(plan[0].inputTokens);
     const ai = new RegExp(BUILTIN_AI_CONTEXT.camps.flatMap(c => [c.key, c.label, `\\b${c.prefix}-`]).join('|'));
     expect(prompts.filter(p => ai.test(p))).toEqual([]);
+  }, 60_000);
+
+  it('saves which wording of each idea it used, so a reworded one can be told apart (t/3327)', async () => {
+    const { wording } = await run(1);
+    const taxonomy = loadTaxonomyFor(topic.ctx);
+    const nodes = campEntries(taxonomy).flatMap(c => c.nodes);
+    const used = nodes.filter(n => wording[n.id]);
+    expect(used.length).toBeGreaterThan(1);
+    for (const node of used) expect(wording[node.id], node.id).toBe(computeDescriptionHash(node.description));
+    expect(computeDescriptionHash(`${used[0].description} Reworded.`)).not.toBe(wording[used[0].id]);
   }, 60_000);
 
   it('plans more for more rounds and refuses a debate with no fixed number of them', () => {

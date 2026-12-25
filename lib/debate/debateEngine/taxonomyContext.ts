@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { recordIdeaWording } from '../ideaWording.js';
 import type { DebateEngineInternals } from './internals.js';
 import { type ExtendedAIAdapter } from '../aiAdapter.js';
 import { type TaxonomyRef, type TurnValidation, type SpeakerId } from '../types.js';
@@ -452,6 +453,8 @@ export async function getRelevantTaxonomyContext(
     id: s.node.id,
     text: `${s.node.label} ${s.node.description}`,
   }));
+  // t/3327: what the debaters are given, as worded now.
+  recordIdeaWording(engine.session, engine.taxonomy, [...filteredCtx.povNodes, ...filteredCtx.situationNodes].map(n => n.id));
   engine._lastInjectionManifest = computeInjectionManifest(filteredCtx, pov);
   engine._lastInjectionManifest.scoring_mode = scoringMode;
   if (synthetic) (engine._lastInjectionManifest as Record<string, unknown>).synthetic_arm = synthetic.arm;
