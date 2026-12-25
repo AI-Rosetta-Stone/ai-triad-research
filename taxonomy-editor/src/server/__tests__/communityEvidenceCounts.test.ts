@@ -20,7 +20,7 @@ import { readPublishedDiagnostics } from '../community/communityDiagnosticsStore
 import { communityDebatesDir } from '../community/communityPaths.js';
 import { loadDebateSession } from '../storage/fileIO.js';
 import { runWithUser } from '../security/userContext.js';
-import { evidenceOfDebate } from '../../renderer/components/debate-workspace/evidenceOfDebate';
+import { evidenceRowsOf } from '../../../../lib/debate/evidenceRows.js';
 import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 
@@ -51,11 +51,12 @@ async function publish(id: string, ack: boolean, edits?: Record<string, unknown>
 afterAll(() => fs.rmSync(dataRoot, { recursive: true, force: true }));
 
 describe('evidence counts on a published debate (t/3219)', () => {
+  // The Evidence page lists evidenceRowsOf's rows; the server may not import the page's module, so compare with the shared rule.
   it('equal the Evidence page rows, for published statements only', async () => {
     const { communityId, item } = await publish('d1', true);
     const file = JSON.parse((await readPublishedDiagnostics(communityId, topic))!);
-    const page = evidenceOfDebate({ transcript, diagnostics: file.diagnostics });
-    expect(item.evidence_counts).toEqual(Object.fromEntries([...page.byEntry].map(([id, rows]) => [id, rows.length])));
+    const rows = transcript.map(({ id }) => [id, evidenceRowsOf(file.diagnostics.entries[id]?.stage_diagnostics?.find((s: { stage: string }) => s.stage === 'evidence')?.work_product).length] as const);
+    expect(item.evidence_counts).toEqual(Object.fromEntries(rows.filter(([, n]) => n > 0)));
     expect(item.evidence_counts).toEqual({ E1: 2 });
   });
 
