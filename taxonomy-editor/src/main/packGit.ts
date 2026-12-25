@@ -29,6 +29,7 @@ export interface GitRun { code: number; stdout: string; stderr: string }
 const TEMPLATE_FOLDERS = ['sources', 'setup', 'taxonomy', 'summaries', 'conflicts', 'debates', 'personas', 'camps', 'wording'];
 const SECRET_NAME = /(API_?KEY|_KEY$|TOKEN|SECRET|PASSWORD|CREDENTIAL)/i;
 const GIT_TIMEOUT_MS = 120_000;
+const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 const { layout, config } = policy;
 
 const refuse = (reason: PackGitReason, at: { key?: string; path?: string } = {}): Refusal => ({ verdict: 'refuse', reason, ...at });
@@ -65,16 +66,37 @@ function emptyFolder(): string {
   return emptyDir;
 }
 
+/** git could not be started, did not finish in time, or said more than the app reads. */
+function notRun(err: Error & { code?: unknown; killed?: boolean }): ActionableError {
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'packGit', level: 'error', message: 'git did not run to the end in a topic folder',
+    error: { name: err.name, message: err.message, stack: err.stack },
+  });
+  let problem = 'git could not be started.';
+  if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') problem = 'git printed more than the app can read.';
+  else if (err.killed) problem = `git did not finish within ${GIT_TIMEOUT_MS / 1000} seconds.`;
+  return new ActionableError({
+    goal: 'Run git in a topic folder', problem, location: 'main/packGit.ts',
+    nextSteps: ['Check that git runs on this computer, then try again.'], code: 'GitFailed', innerError: err,
+  });
+}
+
+/** Runs git. A non-zero exit is an answer; anything that stops git from finishing is thrown as an ActionableError. */
 function git(args: string[], cwd: string, inherited: NodeJS.ProcessEnv): Promise<GitRun> {
   const env = gitEnvironment(inherited);
   const program = findGit(env);
   return new Promise((resolve, reject) => {
-    const child = execFile(program, args, { cwd, env, timeout: GIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, windowsHide: true, encoding: 'utf8' }, (err, stdout, stderr) => {
-      if (!err) resolve({ code: 0, stdout, stderr });
-      else if (typeof err.code === 'number') resolve({ code: err.code, stdout, stderr });
-      else reject(err);
-    });
-    child.stdin?.end();
+    try {
+      const child = execFile(program, args, { cwd, env, timeout: GIT_TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES, windowsHide: true, encoding: 'utf8' }, (err, stdout, stderr) => {
+        if (!err) resolve({ code: 0, stdout, stderr });
+        else if (typeof err.code === 'number') resolve({ code: err.code, stdout, stderr });
+        else reject(notRun(err));
+      });
+      child.stdin?.end();
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'packGit', level: 'error', message: 'git could not be started' });
+      reject(notRun(err as Error)); // some start failures are thrown at once rather than passed to the callback
+    }
   });
 }
 
