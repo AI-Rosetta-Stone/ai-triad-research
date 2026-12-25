@@ -103,7 +103,7 @@ describe('the folder check', () => {
     writeTopicList(topicListFile(H.userData), { schemaVersion: 1, open: dir, topics: [] });
     applyChosenTopic(H.userData);
     expect(process.env.AI_TRIAD_DATA_ROOT).toBeUndefined();
-  });
+  }, 30_000); // copies a pack and runs git: over 5 s when the whole suite is running
 
   it.each([
     ['an empty folder', {}],
