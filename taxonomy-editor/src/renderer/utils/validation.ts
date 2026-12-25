@@ -11,8 +11,13 @@ const categoryEnum = z.enum(['Desires', 'Beliefs', 'Intentions']);
 
 // t/3157 forward-grounding link refs — canonical Zod in @lib/entities/linkRefs (t/3253), imported not re-declared. Inner .passthrough() = fwd-compat.
 
-const povNodeSchema = z.object({
-  id: z.string().regex(/^(acc|saf|skp)-(desires|beliefs|intentions)-\d{3}$/, 'ID must match {pov}-{category}-{NNN}'),
+/** The camps a saved file is checked against: the open topic's (t/3320). */
+export interface SchemaCamps { readonly camps: readonly { readonly key: string; readonly prefix: string }[] }
+
+const AI_CAMPS: SchemaCamps = { camps: POV_KEYS.map((key, i) => ({ key, prefix: ['acc', 'saf', 'skp'][i]! })) };
+
+const povNodeSchemaFor = (nodeId: RegExp) => z.object({
+  id: z.string().regex(nodeId, 'ID must match {pov}-{category}-{NNN}'),
   category: categoryEnum,
   label: z.string().min(1, 'Label is required'),
   description: z.string().min(1, 'Description is required'),
@@ -38,7 +43,7 @@ const povNodeSchema = z.object({
   pov_tags: z.unknown().optional(),
   // t/4355: the node this one was superseded by. The editor holds superseded nodes out of selection and
   // writes them back unchanged (hooks/useTaxonomyStore/superseded.ts); lookup by id still finds them.
-  superseded_by: z.string().regex(/^(acc|saf|skp)-(desires|beliefs|intentions)-\d{3}$/, 'superseded_by must be a POV node id').optional(),
+  superseded_by: z.string().regex(nodeId, 'superseded_by must be a POV node id').optional(),
 }).passthrough().superRefine((node, ctx) => {
   // Structural problems only (shape, scalar unroll, duplicates, kebab-case, non-POV node): those block
   // every save. Registry membership is gated per node in save() (t/3973), so a tag the registry later
@@ -48,14 +53,20 @@ const povNodeSchema = z.object({
   }
 });
 
-export const povTaxonomyFileSchema = z.object({
-  _schema_version: z.string(),
-  _doc: z.string(),
-  pov: z.enum(POV_KEYS),
-  color_hex: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-  last_modified: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  nodes: z.array(povNodeSchema),
-});
+export function povTaxonomyFileSchemaFor(topic: SchemaCamps) {
+  const nodeId = new RegExp(`^(${topic.camps.map(c => c.prefix).join('|')})-(desires|beliefs|intentions)-\\d{3}$`);
+  return z.object({
+    _schema_version: z.string(),
+    _doc: z.string(),
+    pov: z.enum(topic.camps.map(c => c.key)),
+    color_hex: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
+    last_modified: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    nodes: z.array(povNodeSchemaFor(nodeId)),
+  });
+}
+
+/** The AI topic's schema. */
+export const povTaxonomyFileSchema = povTaxonomyFileSchemaFor(AI_CAMPS);
 
 /**
  * t/3250 graceful-degrade (TL hard condition, t/3250#2): a malformed *proposed* `logical_form`
@@ -80,15 +91,11 @@ export function stripInvalidLogicalForm(node: Record<string, unknown>): { remove
 const bdiInterpretation = z.object({ belief: z.string().optional(), desire: z.string().optional(), intention: z.string().optional(), summary: z.string().optional() });
 const interpretationField = z.union([z.string(), bdiInterpretation]);
 
-const situationNodeSchema = z.object({
+const situationNodeSchemaFor = (topic: SchemaCamps) => z.object({
   id: z.string().min(1, 'ID is required'),
   label: z.string().min(1, 'Label is required'),
   description: z.string().default(''),
-  interpretations: z.object({
-    accelerationist: interpretationField,
-    safetyist: interpretationField,
-    skeptic: interpretationField,
-  }),
+  interpretations: z.object(Object.fromEntries(topic.camps.map(c => [c.key, interpretationField]))),
   linked_nodes: z.array(z.string()).default([]),
   conflict_ids: z.array(z.string()).default([]),
   disagreement_type: z.enum(['definitional', 'interpretive', 'structural']).optional(),
@@ -96,12 +103,15 @@ const situationNodeSchema = z.object({
   pov_tags: z.never({ error: 'pov_tags is only allowed on POV nodes; situations ignore tags (t/3955)' }).optional(),
 });
 
-export const situationsFileSchema = z.object({
+export const situationsFileSchemaFor = (topic: SchemaCamps) => z.object({
   _schema_version: z.string(),
   _doc: z.string(),
   last_modified: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  nodes: z.array(situationNodeSchema),
+  nodes: z.array(situationNodeSchemaFor(topic)),
 });
+
+/** The AI topic's schema. */
+export const situationsFileSchema = situationsFileSchemaFor(AI_CAMPS);
 
 /** @deprecated Use situationsFileSchema */
 export const crossCuttingFileSchema = situationsFileSchema;

@@ -34,15 +34,18 @@ import { documentTopic } from '../../../topic/documentTopic'; // t/1970 S2a: the
 import { assessValidationFailure, branchEventData, errorKeyNodeId, integrityFailureMessage, markFilesAsBaseline, readBranchContext, schemaFailureMessage, type StaleBranchHint } from './staleBranchHint'; // t/4325
 import { buildPolicyIdBaseline, affectedPolicyIds, runPolicyRecount, mergePolicyCounts, type PolicyRecountNotice } from '../../../utils/policyRecount';
 import {
-  povTaxonomyFileSchema,
-  crossCuttingFileSchema as situationsFileSchema,
+  povTaxonomyFileSchemaFor,
+  situationsFileSchemaFor,
   conflictFileSchema,
   extractPovErrors,
   extractConflictErrors,
   ValidationErrors,
 } from '../../../utils/validation';
 import {
-  generatePovNodeId,
+  nextIdeaId,
+  IDEA_NOT_ADDED,
+  IDEA_NOT_MOVED,
+  IDEA_NOT_CHANGED,
   generateCrossCuttingId as generateSituationId,
   generateConflictId,
   todayISO,
@@ -51,7 +54,7 @@ import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { nodeTypeFromId, nodePovFromId } from '@lib/debate/nodeIdUtils';
 import { validateTaxonomy } from '@lib/debate/validators';
 import type { ValidationResult, ValidationIssue } from '@lib/debate/validators';
-import { validatePovNodeId } from '@lib/debate/validateNodeId';
+import { validatePovNodeIdIn } from '@lib/debate/validateNodeId';
 import { assertCampKeys } from '../campKeySetup';
 import type { AggregatedCrux as LibAggregatedCrux, CruxSource } from '@lib/debate/types/synthesis';
 import { api } from '@bridge';
@@ -426,7 +429,7 @@ function validatePovKey(
 ): void {
   const file = campFile(state, key);
   if (!file) return;
-  const result = povTaxonomyFileSchema.safeParse(file);
+  const result = povTaxonomyFileSchemaFor(documentTopic()).safeParse(file);
   if (!result.success) Object.assign(errors, extractPovErrors(result.error, file.nodes));
   const membership = povTagMembership(file.nodes, state.povTagsBaseline);
   Object.assign(errors, membership.errors);
@@ -436,7 +439,7 @@ function validatePovKey(
 function validateSituationsKey(state: SaveState, errors: ValidationErrors): SituationBdiRefusal {
   const file = state.situations;
   if (!file) return NO_BDI_REFUSAL;
-  const result = situationsFileSchema.safeParse(file);
+  const result = situationsFileSchemaFor(documentTopic()).safeParse(file);
   if (!result.success) Object.assign(errors, extractPovErrors(result.error, file.nodes));
   const bdi = situationBdiOutcome(file.nodes, state.situationsBaseline, campKeysOf(state));
   Object.assign(errors, bdi.errors);
@@ -772,9 +775,10 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'debug', message: 'updatePovNode.called', data: { pov, nodeId, fields: Object.keys(updates), editSource: editSource?.source ?? 'manual' } });
     trackNodeMutation('edit', pov, nodeId);
     if (updates.category) {
-      const validation = validatePovNodeId(nodeId, updates.category);
+      const validation = validatePovNodeIdIn(documentTopic(), nodeId, updates.category);
       if (!validation.valid) {
         console.error(`[taxonomy-store] updatePovNode rejected: ${validation.error}`);
+        set({ saveError: IDEA_NOT_CHANGED });
         return;
       }
     }
@@ -808,11 +812,11 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       getGlobalRecorder()?.record({ type: 'state.error', component: 'taxonomy-store', level: 'warn', message: 'createPovNode: POV file not loaded', data: { pov, category } });
       return '';
     }
-    const newId = generatePovNodeId(pov, category, [...allPovNodeIds(state)]); // t/4355: never reuse a superseded id
-    const validation = validatePovNodeId(newId, category);
+    const { id: newId, validation } = nextIdeaId(documentTopic(), pov, category, [...allPovNodeIds(state)]);
     if (!validation.valid) {
       console.error(`[taxonomy-store] createPovNode rejected: ${validation.error}`);
       getGlobalRecorder()?.record({ type: 'state.error', component: 'taxonomy-store', level: 'warn', message: 'createPovNode: validation failed', data: { pov, category, error: validation.error } });
+      set({ saveError: IDEA_NOT_ADDED });
       return '';
     }
     const newNode: PovNode = {
@@ -869,11 +873,10 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       if (!oldNode) return state;
 
       const oldId = oldNode.id;
-      const newId = generatePovNodeId(pov, newCategory, [...allPovNodeIds(state)]); // t/4355: never reuse a superseded id
-      const validation = validatePovNodeId(newId, newCategory);
+      const { id: newId, validation } = nextIdeaId(documentTopic(), pov, newCategory, [...allPovNodeIds(state)]);
       if (!validation.valid) {
         console.error(`[taxonomy-store] movePovNodeCategory rejected: ${validation.error}`);
-        return state;
+        return { saveError: IDEA_NOT_MOVED };
       }
       resultId = newId;
 
@@ -931,11 +934,10 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       if (!oldNode) return state;
 
       const oldId = oldNode.id;
-      const newId = generatePovNodeId(targetPov, targetCategory, [...allPovNodeIds(state)]); // t/4355: never reuse a superseded id
-      const validation = validatePovNodeId(newId, targetCategory);
+      const { id: newId, validation } = nextIdeaId(documentTopic(), targetPov, targetCategory, [...allPovNodeIds(state)]);
       if (!validation.valid) {
         console.error(`[taxonomy-store] movePovNode rejected: ${validation.error}`);
-        return state;
+        return { saveError: IDEA_NOT_MOVED };
       }
 
       const { node: untagged, strippedTags } = stripPovTagsForMove(oldNode, newId, sourcePov, targetPov);
