@@ -6,7 +6,8 @@
  * a percentage, a money amount, or a count, written in digits or in words.
  *
  * Not figures: years, dates, ordinals, list and section numbers, numbers inside names and ids (CO2, GPT-4, acc-beliefs-002), and bare
- * counts up to ten. Not seen: vague amounts ("thousands of riders"), fractions ("two thirds") and multiples ("doubled").
+ * counts up to ten. Not seen: vague amounts ("thousands of riders"), fractions ("two thirds"), multiples ("doubled"), and a count from
+ * 1800 to 2199 written without a comma ("2000 jobs" reads as a year).
  */
 
 export type FigureKind = 'percent' | 'money' | 'count';
@@ -38,7 +39,7 @@ const CURRENCIES: Record<string, string> = { $: '$', 'us$': '$', usd: '$', dolla
 
 const START_WORD = Object.keys(SMALL).join('|');
 const ANY_WORD = `${START_WORD}|hundred|thousand|million|billion|trillion`;
-const WORDS = String.raw`(?:${START_WORD})(?:(?:[\s-]+|\s+and\s+)(?:${ANY_WORD}))*`;
+const WORDS = String.raw`(?:${START_WORD})(?:(?:[\s-]+|(?<=hundred|thousand|million|billion|trillion)\s+and\s+)(?:${ANY_WORD}))*`;   // "ten and twenty" is two
 const DIGITS = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?`;
 
 /** currency before, the number, a scale, a unit joined to it, then what it counts. */
@@ -46,11 +47,12 @@ const FIGURE = new RegExp(
   String.raw`(?<before>(?:US\$|[$£€])\s?|\b(?:USD|GBP|EUR)\s)?` +
   String.raw`(?:(?<![A-Za-z\d_]|[A-Za-z_]-|\d[.,])(?<digits>${DIGITS})|\b(?<words>${WORDS})\b)` +
   String.raw`(?<scale>[\s-]?(?:thousand|million|billion|trillion)\b|\s?(?:bn|tn|mn)\b|[kKmMbB](?![A-Za-z]))?` +
-  String.raw`(?<joined>(?:TWh|GWh|MWh|kWh|GW|MW|kW|km|kg|mph)\b)?` +
+  String.raw`(?<joined>\s?(?:TWh|GWh|MWh|kWh|GW|MW|kW|km|kg|mph)\b)?` +
   String.raw`(?<unit>\s?%|[\s-]?(?:percent|per\s+cent|percentage[\s-]points?)\b|\s(?:US\s)?(?:dollars?|euros?|pounds?|cents?)\b)?`,
   'gi',
 );
 
+const ORDINAL_TAIL = /^[\s-](?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b/i;
 const MONTH = 'January|February|March|April|May|June|July|August|September|October|November|December';
 const AFTER_LABEL = new RegExp(String.raw`(?:\b(?:Section|Title|Article|Chapter|Round|Rule|Proposition|Phase|Level|Tier|Step|No\.)\s|\b(?:${MONTH})\s|\[|#)$`, 'i');
 
@@ -73,6 +75,9 @@ interface Match {
   currency?: string;
   /** A count that carries a scale or a unit: kept however small. */
   measured: boolean;
+  /** The number as written, and what its scale word multiplies it by: for a scale that a range shares. */
+  number: number;
+  multiplier: number;
 }
 
 /** What a scale word, and "cents", multiply a number by. A lone "m" is metres unless the amount is money. */
@@ -98,12 +103,14 @@ function readMatch(text: string, m: RegExpExecArray): Match | null {
   const end = m.index + m[0].length;
   // A letter straight after means the number is part of something else: "21st", "3D", "2030s".
   if (/^[A-Za-z]/.test(text.slice(end)) && /\d$/.test(m[0])) return null;
+  if (words && ORDINAL_TAIL.test(text.slice(end))) return null;   // "twenty-first"
   const { kind, currency, multiplier } = unitsOf(m.groups!);
   const number = digits ? Number(digits.replace(/,/g, '')) : wordsValue(words!);
   return {
     index: m.index, end, text: m[0].trim(), value: Number((number * multiplier).toPrecision(12)), kind,
     ...(currency ? { currency } : {}),
     measured: multiplier > 1 || !!joined,
+    number, multiplier,
   };
 }
 
@@ -118,14 +125,18 @@ function namesRatherThanCounts(text: string, m: Match): boolean {
   return /^[/:]\d/.test(after) || /\d[/:]$/.test(before);
 }
 
-/** "30 to 40 percent": the first number takes the second's kind. */
+/**
+ * "30 to 40 percent", "2 and 3 billion dollars": the two ends of a range share the unit and the scale written once. A year, date or label
+ * number beside a range word is not an end of it ("from $9 in 2025 to $15").
+ */
 function shareRangeUnits(text: string, matches: Match[]): void {
   for (let i = matches.length - 2; i >= 0; i--) {
     const [a, b] = [matches[i], matches[i + 1]];
-    if (a.kind === 'count' && b.kind !== 'count' && /^\s*(?:-|–|—|to|and)\s*$/.test(text.slice(a.end, b.index))) {
-      a.kind = b.kind;
-      a.currency = b.currency;
-    }
+    if (!/^\s*(?:-|–|—|to|and)\s*$/.test(text.slice(a.end, b.index)) || namesRatherThanCounts(text, a)) continue;
+    if (a.kind === 'count' && b.kind !== 'count') Object.assign(a, { kind: b.kind, currency: b.currency });
+    else if (a.kind === 'money' && b.kind === 'count' && b.multiplier > 1) Object.assign(b, { kind: a.kind, currency: a.currency });
+    // Only where the first end is the smaller number as written: "500,000 to 2 million" keeps its own.
+    if (a.multiplier === 1 && b.multiplier >= 1e3 && a.number <= b.number) Object.assign(a, { multiplier: b.multiplier, measured: true, value: Number((a.number * b.multiplier).toPrecision(12)) });
   }
 }
 

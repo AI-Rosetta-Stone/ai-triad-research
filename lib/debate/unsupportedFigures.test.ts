@@ -17,6 +17,14 @@ describe('findFigures (t/3394)', () => {
     ['a count', 'It serves 3,000 homes and two hundred shops.', [['count', 3000], ['count', 200]]],
     ['a number joined to its unit', 'It adds 500MW of capacity.', [['count', 500]]],
     ['a scaled count', 'Some 2 million riders.', [['count', 2000000]]],
+    ['a range in words as two figures', 'Between ten and twenty percent of trips.', [['percent', 10], ['percent', 20]]],
+    ['one number written with "and"', 'Some two hundred and fifty homes.', [['count', 250]]],
+    ['money beside a year', 'The charge rose from $9 in 2025 to $15.', [['money', 9], ['money', 15]]],
+    ['a percentage beside a year', 'Up from 12% in 2024 to 40%.', [['percent', 12], ['percent', 40]]],
+    ['a scale shared by a range', 'It costs between 2 and 3 billion dollars.', [['money', 2000000000], ['money', 3000000000]]],
+    ['a currency shared by a range', 'It costs $2 to 3 billion.', [['money', 2000000000], ['money', 3000000000]]],
+    ['a range whose ends keep their own scale', 'From 500,000 to 2 million riders.', [['count', 500000], ['count', 2000000]]],
+    ['a spaced unit', 'It adds 5 GW.', [['count', 5]]],
   ])('reads %s', (_what, text, expected) => {
     expect(read(text)).toEqual(expected);
   });
@@ -24,7 +32,7 @@ describe('findFigures (t/3394)', () => {
   it.each([
     ['years and decades', 'Since 2025, and into the 2030s.'],
     ['dates', 'On January 15 and 20 March, or 2025-11-20.'],
-    ['ordinals', 'In the 21st century, the 15th time.'],
+    ['ordinals', 'In the 21st century, the 15th time, the twenty-first century.'],
     ['names and ids', 'CO2, GPT-4, PM2.5, 5G, a 3D model, acc-beliefs-002.'],
     ['small bare counts', 'Both of the 2 camps make three points.'],
     ['section and list numbers', 'Section 230 and Title 42.\n12. A list item.'],
