@@ -744,6 +744,7 @@ Describe 'Commands that know a camp by its id prefix, and commands for the AI to
         Mock Invoke-WebRequest -ModuleName AITriad { throw 'nothing may be sent' }
         $r = InModuleScope AITriad -Parameters @{ N = $Name } { param($N) & $N -BaseUrl 'http://site/' }
         $r.CuiId, $r.Skipped, $r.Pass, $r.Checks | Should -Be @($Id, $true, $false, 0)
+        $r.Domain, $r.Priority | Should -Be @((Get-CriticalInteraction | Where-Object Id -EQ $Id).Domain, (Get-CriticalInteraction | Where-Object Id -EQ $Id).Priority)
         $r.Error | Should -BeExactly "Skipped: this check writes to the AI topic, and $Why. Nothing was sent."
         $script:Paths | Should -Be @('/api/topic id')
         Should -Invoke Invoke-WebRequest -ModuleName AITriad -Times 0 -Exactly
@@ -755,6 +756,42 @@ Describe 'Commands that know a camp by its id prefix, and commands for the AI to
         $out | Should -Contain '  Overall: 0/0 passed'
         $out | Should -Contain "  CUI-DEB-004: Skipped: this check writes to the AI topic, and the site serves 'tidal-power'. Nothing was sent."
         @($out | Where-Object { $_ -match '^  P\d:' }) | Should -BeNullOrEmpty
+    }
+    It 'a write check may run only on a site that answers with the AI topic''s own id: <Site>' -ForEach @(
+        @{ Site = 'the AI topic'; Reply = [pscustomobject]@{ Success = $true; Body = [pscustomobject]@{ id = 'ai-policy' }; Error = $null }; Want = '' }
+        @{ Site = 'an error that carries the id'; Reply = [pscustomobject]@{ Success = $false; Body = [pscustomobject]@{ id = 'ai-policy' }; Error = 'HTTP 500' }; Want = 'Skipped: this check writes to the AI topic, and the site did not say which topic it serves (HTTP 500). Nothing was sent.' }
+        @{ Site = 'an id in capitals'; Reply = [pscustomobject]@{ Success = $true; Body = [pscustomobject]@{ id = 'AI-Policy' }; Error = $null }; Want = "Skipped: this check writes to the AI topic, and the site serves 'AI-Policy'. Nothing was sent." }
+    ) {
+        $script:Reply = $Reply
+        Mock Invoke-RemoteCheck -ModuleName AITriad { $script:Reply }
+        InModuleScope AITriad { Get-CuiAITopicSkipReason -BaseUrl 'http://site' } | Should -BeExactly $Want
+    }
+    It 'New-CuiTestResult never passes a skipped check, nor a failed one' {
+        InModuleScope AITriad {
+            $a = @{ CuiId = 'CUI-X-001'; Domain = 'X'; Priority = 'P0'; DurationMs = 1 }
+            $good = New-CuiCheckResult -Check 'c' -Pass $true; $bad = New-CuiCheckResult -Check 'c' -Pass $false
+            $r = @((New-CuiTestResult @a -Details @($good)), (New-CuiTestResult @a -Details @($good) -Skipped), (New-CuiTestResult @a -Details @($bad)))
+            $r.Pass | Should -Be @($true, $false, $false)
+            $r.Skipped | Should -Be @($false, $true, $false)
+        }
+    }
+    It 'Test-CriticalInteractions counts by priority and colours the total: <Case>' -ForEach @(
+        @{ Case = 'one failed, one skipped'; Runs = @('P0 pass', 'P0 fail', 'P1 pass', 'P2 skip'); Lines = @('  P0: 1/2 passed|Red', '  P1: 1/1 passed|Green', '  Overall: 2/3 passed|Red') }
+        @{ Case = 'all that ran passed'; Runs = @('P0 skip', 'P1 pass', 'P2 pass', 'P2 pass'); Lines = @('  P1: 1/1 passed|Green', '  P2: 2/2 passed|Green', '  Overall: 3/3 passed|Green') }
+        @{ Case = 'all skipped'; Runs = @('P0 skip', 'P0 skip', 'P1 skip', 'P2 skip'); Lines = @('  Overall: 0/0 passed|Yellow') }
+    ) {
+        $script:Lines = [System.Collections.Generic.List[string]]::new()
+        Mock Write-Host -ModuleName AITriad { $script:Lines.Add("$Object|$ForegroundColor") }
+        Mock Get-CriticalInteraction -ModuleName AITriad { foreach ($id in 'CUI-AUTH-001', 'CUI-AUTH-002', 'CUI-TAX-010', 'CUI-DEB-004') { [pscustomobject]@{ Id = $id; Domain = 'X'; Priority = 'P0' } } }
+        $i = 0
+        foreach ($fn in 'Test-CuiAuth001', 'Test-CuiAuth002', 'Test-CuiTax010', 'Test-CuiDeb004') {
+            $p, $how = $Runs[$i++] -split ' '
+            $result = [pscustomobject]@{ CuiId = "CUI-$i"; Domain = 'X'; Priority = $p; Pass = $how -eq 'pass'; Skipped = $how -eq 'skip'; Error = 'why' }
+            Mock $fn -ModuleName AITriad { $result }.GetNewClosure()
+        }
+        $null = Test-CriticalInteractions -BaseUrl 'http://site' -Level API
+        @($script:Lines | Where-Object { $_ -match '^  (P\d|Overall):' }) | Should -Be $Lines
+        @($script:Lines | Where-Object { $_ -match '^  CUI-\d: why\|Yellow$' }).Count | Should -Be @($Runs -match 'skip').Count
     }
 
     It '<Name> runs on the AI topic only' -ForEach @(
