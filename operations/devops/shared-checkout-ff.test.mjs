@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
+import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { acquireFfLock, releaseFfLock, ffLockFile, isNotice, FF_LOCK_TTL_MS, FF_MERGE_ALLOWANCE_MS, FF_CLOCK_SKEW_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, appOpenVerdict, probeDevApp, DEV_APP_PORT, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
 
@@ -1605,12 +1606,37 @@ test('t/3401 (probe): probeDevApp reads the two signals from the probe output an
   assert.equal(seen[0].file, 'powershell.exe');
   assert.equal(seen[0].root, path.resolve('C:\\repo'), 'the root travels in the environment, not the command line');
   const script = seen[0].args.at(-1);
-  assert.ok(script.includes(`-LocalPort ${DEV_APP_PORT}`), script);
+  assert.ok(script.includes('Get-NetTCPConnection -State Listen'), script);
+  assert.ok(script.includes(`$_.LocalPort -eq ${DEV_APP_PORT}`), script);
+  assert.ok(!script.includes('-LocalPort'), 'the -LocalPort form throws when nothing listens (Quality, p/262#396)');
   assert.ok(!seen[0].args.includes(path.resolve('C:\\repo')), 'no argument carries the root: the probe cannot match its own child');
   const boom = probeDevApp('C:\\repo', { platform: 'win32', execFile: () => { throw new Error('spawn EACCES'); } });
   assert.equal(boom.port, 'unknown'); assert.equal(boom.electron, 'unknown'); assert.match(boom.why, /spawn EACCES/);
   const off = probeDevApp('C:\\repo', { platform: 'linux' });
   assert.equal(off.port, 'unknown'); assert.equal(off.electron, 'unknown'); assert.match(off.why, /Windows-only/);
+});
+
+test('t/3401 (real probe): the real probe reads an unused port as free and a bound port as listening; off Windows both are unknown', async () => {
+  // Quality, p/262#396: the mocked probe test cannot catch a PowerShell script bug (it never runs the script).
+  // This one runs the real probe: on Windows it must read an unused port as 'free' (the bug read it as 'unknown'
+  // and refused every fast-forward) and a port with a real listener as 'listening'.
+  if (process.platform !== 'win32') {
+    const off = probeDevApp('C:\\repo', { port: 59173 });
+    assert.equal(off.port, 'unknown');
+    assert.match(off.why, /Windows-only/);
+    return;
+  }
+  const free = probeDevApp('C:\\repo', { port: 59173 });
+  assert.equal(free.port, 'free', `the real probe must read an unused port as free (got ${free.port}; why: ${free.why})`);
+  const server = net.createServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const bound = server.address().port;
+    const listening = probeDevApp('C:\\repo', { port: bound });
+    assert.equal(listening.port, 'listening', `the real probe must read a bound port as listening (why: ${listening.why})`);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
 
 test('t/3401: a run REFUSES while the dev app is open: no notice, nothing merged, before any chat call', async () => {

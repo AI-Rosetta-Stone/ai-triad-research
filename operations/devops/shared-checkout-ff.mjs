@@ -122,7 +122,9 @@ export function probeDevApp(root, { execFile = execFileSync, port = DEV_APP_PORT
     "$ErrorActionPreference = 'Stop'",
     '$root = $env:AITRIAD_FF_PROBE_ROOT',
     "$port = 'unknown'",
-    `try { $n = @(Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction Stop).Count; if ($n -gt 0) { $port = 'listening' } else { $port = 'free' } } catch { $port = 'unknown' }`,
+    // t/3401 (Quality, p/262#396): Get-NetTCPConnection -LocalPort throws when nothing listens on the port -- the common
+    // case, the app closed -- and that throw read as 'unknown' refused EVERY fast-forward. Query all listeners, filter instead.
+    `try { $n = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { $_.LocalPort -eq ${port} }).Count; if ($n -gt 0) { $port = 'listening' } else { $port = 'free' } } catch { $port = 'unknown' }`,
     "$el = 'unknown'",
     "try { if (-not $root) { throw 'no root in the environment' }; $p = @(Get-CimInstance Win32_Process -Filter \"Name like '%electron%'\" -ErrorAction Stop | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0 }); if ($p.Count -gt 0) { $el = 'found' } else { $el = 'none' } } catch { $el = 'unknown' }",
     '[pscustomobject]@{ port = $port; electron = $el } | ConvertTo-Json -Compress',
