@@ -1,0 +1,16 @@
+{
+  "id": "t3273-linkConfirmedRevoice",
+  "file": "lib/debate/debateEngine/phases/crossRespondClaims.ts",
+  "function": "linkConfirmedRevoice",
+  "qname": "linkConfirmedRevoice",
+  "startLine": 47,
+  "endLine": 56,
+  "cc": 9,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/3273",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "node taxonomy-editor/node_modules/vitest/vitest.mjs run --root lib/debate debateEngine/phases/crossRespond.characterization",
+  "mutation": "all"
+}

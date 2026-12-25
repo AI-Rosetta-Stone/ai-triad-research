@@ -538,6 +538,8 @@ export interface OllamaModel {
   quantization?: string;
   /** The model's context length from /api/show, when the server reported it. */
   num_ctx?: number;
+  /** /api/show lists `thinking`: the model reasons before it answers (t/3423). */
+  thinking?: boolean;
 }
 
 const OLLAMA_LIST_TIMEOUT_MS = 8000;
@@ -618,6 +620,7 @@ export async function listOllamaModels(baseUrl: string, fetchFn: FetchFn = fetch
     ...(m.details?.parameter_size ? { parameter_size: m.details.parameter_size } : {}),
     ...(m.details?.quantization_level ? { quantization: m.details.quantization_level } : {}),
     ...(shown[i].numCtx !== undefined ? { num_ctx: shown[i].numCtx } : {}),
+    ...(shown[i].capabilities?.includes('thinking') ? { thinking: true } : {}),
   }));
 }
 

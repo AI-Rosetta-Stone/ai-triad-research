@@ -32,3 +32,21 @@ describe('geminiGroundedSearch error body (t/1169)', () => {
     expect(problem).toBe(`API error 429: ${'y'.repeat(GROUNDED_SEARCH_ERROR_BODY_MAX)}`);
   });
 });
+
+describe('geminiGroundedSearch queries (t/3415)', () => {
+  const answering = (groundingMetadata: object): FetchFn =>
+    (async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'a' }] }, groundingMetadata }] }), { status: 200 })) as unknown as FetchFn;
+  const groundingChunks = [{ web: { uri: 'https://example.org/toll', title: 'example.org' } }];
+
+  it('reports the queries Gemini ran, and keeps source titles on the citations', async () => {
+    const r = await geminiGroundedSearch(answering({ webSearchQueries: ['new york toll 2026', ''], groundingChunks }), 'q', 'gemini-test', 'key');
+    expect(r.searchQueries).toEqual(['new york toll 2026']);
+    expect(r.citations?.map(c => c.title)).toEqual(['example.org']);
+  });
+
+  it('reports no queries, never titles, when Gemini lists none', async () => {
+    const r = await geminiGroundedSearch(answering({ groundingChunks }), 'q', 'gemini-test', 'key');
+    expect(r.searchQueries).toBeUndefined();
+    expect(r.citations).toHaveLength(1);
+  });
+});

@@ -13,6 +13,7 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 | `debateEngine/phases/crossRespondTurn.ts` | The turn itself, the source card offered with it, and over-generation |
 | `debateEngine/phases/crossRespondSave.ts` | What a round saves of a turn: caveats, the scope check, its entry and the dialectical record |
 | `debateEngine/phases/crossRespondRecord.ts` | What a round records about a saved turn: its frame similarity, its diagnostics, drift telemetry and move counts |
+| `debateEngine/phases/crossRespondClaims.ts` | What a round does once a turn's claims are extracted: the revoiced claim, the lookahead gate, the checks it does not wait for, and the moderator's state |
 | `unsupportedFigures.ts` | Which figures a turn states that nothing it was given states (t/3394); the one definition of a figure |
 | `figureLabels.ts` | Whether a figure's sentence reads as a proposal or a what-if (t/3394) |
 | `debateEngine/phases/figureRecord.ts` | Writes a turn's unsupported figures into its diagnostics (t/3394) |
