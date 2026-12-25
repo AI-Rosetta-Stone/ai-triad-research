@@ -45,9 +45,13 @@ BeforeAll {
     function New-FixtureTopicPack {
         param([string]$Root)
         $null = New-RSTopicPack -Path $Root -Name 'Tidal power'
+        # CI has no git identity; without one the pack commits nothing and the guard has nothing to compare.
+        & git -C $Root config user.email 'fixture@example.com'
+        & git -C $Root config user.name 'Fixture'
         $file = Join-Path $Root 'data.json'
         '{ "stance": "aligned" }' | Set-Content -Path $file -Encoding utf8NoBOM
-        & (Get-Module RosettaStone) { param($P) Save-RSPackCommit -Path $P -Files @('data.json') -Message 'seed' } $Root | Out-Null
+        & (Get-Module RosettaStone) { param($P) Save-RSPackCommit -Path $P -Files @('data.json') -Message 'seed' } $Root |
+            ForEach-Object { if (-not $_.Commit) { throw "Fixture pack was not committed: $($_.Note)" } }
         return $file
     }
 }

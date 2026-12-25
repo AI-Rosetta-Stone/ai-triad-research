@@ -24,6 +24,9 @@ Describe 'Test-RSTopicChange and checked commits (t/3301)' -Tag 'topic','securit
     BeforeEach {
         $script:Pack = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         $null = New-RSTopicPack -Path $script:Pack -Name 'Tidal power'
+        # CI has no git identity, and a pack commits nothing without one.
+        & git -C $script:Pack config user.email 'fixture@example.com'
+        & git -C $script:Pack config user.name 'Fixture'
         Copy-Item -LiteralPath (Join-Path $script:FixturePack 'topic.json') -Destination (Join-Path $script:Pack 'topic.json')
         $taxonomy = Join-Path $script:Pack 'taxonomy' 'data'
         New-Item -ItemType Directory -Path (Split-Path -Parent $taxonomy) -Force | Out-Null

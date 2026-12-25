@@ -131,7 +131,7 @@ Describe 'New-TopicSeed and its approval (t/3178)' {
                 $Of = Get-Content -Raw (Join-Path $script:Pack 'camps' "$($_.key).profile.json") | ConvertFrom-Json
                 [pscustomobject]@{ key = $_.key; prefix = $_.prefix; label = $_.label; role = $_.role; description = $_.description; proponents = @($Of.proponents) } })
         $Fourth = [pscustomobject]@{ key = 'trader'; prefix = 'trd'; label = 'Trader'; role = 'other'; description = 'Sell the power.'; proponents = @() }
-        try { $null = Set-TopicCamp -Path $script:Pack -Camp ($Camps + $Fourth) 6>$null 3>$null } catch { Write-Host "TRACE $($_.ScriptStackTrace)"; throw }
+        $null = Set-TopicCamp -Path $script:Pack -Camp ($Camps + $Fourth) 6>$null 3>$null
         git -C $script:Pack status --porcelain -- topic.json setup | Should -BeNullOrEmpty
     }
 }
