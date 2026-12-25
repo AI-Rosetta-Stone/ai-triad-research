@@ -50,7 +50,11 @@ function Invoke-PolicyRegistryUpdate {
         $Targets = [System.Collections.Generic.HashSet[string]]::new([string[]]@($NodeId))
         $Unregistered = @($Unregistered | Where-Object { $Targets.Contains($_.NodeId) })
     }
-    $Orphans = @($Policies.Keys | Where-Object { -not $Scan.Referenced.ContainsKey($_) })
+    # t/3289: a merged entry has no node refs by design; removing it would break old debates.
+    $Orphans = @($Policies.Keys | Where-Object { -not $Scan.Referenced.ContainsKey($_) -and -not (Test-PolicyMerged $Policies[$_]) })
+    foreach ($Stale in @($Scan.Referenced.Keys | Where-Object { $Policies.ContainsKey($_) -and (Test-PolicyMerged $Policies[$_]) } | Sort-Object)) {
+        Write-Warning "Policy $Stale was merged into $(Resolve-MergedPolicyId -Policies @($Policies.Values) -Id $Stale), but node(s) still point at it: $(@($Scan.Referenced[$Stale] | ForEach-Object { $_.NodeId }) -join ', ')"
+    }
     $Missing = @($Scan.Referenced.Keys | Where-Object { -not $Policies.ContainsKey($_) })
     if ($Scoped) {
         $OnTargets = Get-PolicyIdsOnNodes -Referenced $Scan.Referenced -Targets $Targets
