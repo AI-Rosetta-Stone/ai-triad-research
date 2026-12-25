@@ -612,8 +612,9 @@ Describe 'Commands that know a camp by its id prefix, and commands for the AI to
         script:Use-Model '{"types":[],"rationale":"x"}'
         $script:Povs = [System.Collections.Generic.List[string]]::new()
         Mock Get-Prompt -ModuleName AITriad { $script:Povs.Add("$($Replacements.label)=$($Replacements.pov)"); 'prompt' }
-        $null = Invoke-IssueTypeClassification -NodeIds (@($script:N) + 'sit-001') -SkipCrossCheck -OutputPath (Join-Path $TestDrive "$([guid]::NewGuid()).json") 6>$null 3>$null
-        $want = @(0..2 | ForEach-Object { "Label $($script:N[$_])=$($script:K[$_])" }) + 'A situation=situations'
+        InModuleScope AITriad { $script:TaxonomyData['other'] = [pscustomobject]@{ nodes = @([pscustomobject]@{ id = 'zzz-001'; label = 'Odd'; description = 'D' }) } }
+        $null = Invoke-IssueTypeClassification -NodeIds (@($script:N) + 'sit-001', 'zzz-001') -SkipCrossCheck -OutputPath (Join-Path $TestDrive "$([guid]::NewGuid()).json") 6>$null 3>$null
+        $want = @(0..2 | ForEach-Object { "Label $($script:N[$_])=$($script:K[$_])" }) + 'A situation=situations', 'Odd=situations'
         @($script:Povs | Sort-Object -Unique) | Should -Be @($want | Sort-Object)
     }
     It 'Invoke-OrgClaimMatching matches a claim to a node of the second camp, and names that camp to both checks' {
@@ -662,12 +663,13 @@ Describe 'Commands that know a camp by its id prefix, and commands for the AI to
         $script:CampsGiven | Should -Be $script:K
     }
 
-    It 'the site checks <Name> asks for the camps the site serves' -ForEach @(@{ Name = 'Test-CuiData001' }, @{ Name = 'Test-CuiTax001' }, @{ Name = 'Test-CuiTax003' }) {
+    It 'the site checks <Name> asks for the camps the site serves' -ForEach @(@{ Name = 'Test-CuiData001'; Says = 'All 3 POVs loaded' }, @{ Name = 'Test-CuiTax001'; Says = '' }, @{ Name = 'Test-CuiTax003'; Says = '3/3 POVs loaded' }) {
         script:Enter-World -World $World
         script:Use-Site 'red', 'blue'   # not the topic open here
         $r = InModuleScope AITriad -Parameters @{ N = $Name } { param($N) & $N -BaseUrl 'http://site' }
         $r.Pass | Should -BeTrue
         @($script:Paths | Where-Object { $_ -like '/api/taxonomy/*' } | Sort-Object -Unique) | Should -Be @('/api/taxonomy/blue', '/api/taxonomy/red', '/api/taxonomy/situations')
+        if ($Says) { @($r.Details.Detail) | Should -Contain $Says }
     }
     It 'the site checks <Name> reads the first camp the site serves' -ForEach @(@{ Name = 'Test-CuiTax002' }, @{ Name = 'Test-CuiData002' }) {
         script:Enter-World -World $World
@@ -675,6 +677,37 @@ Describe 'Commands that know a camp by its id prefix, and commands for the AI to
         $r = InModuleScope AITriad -Parameters @{ N = $Name } { param($N) & $N -BaseUrl 'http://site' }
         $r.Pass | Should -BeTrue
         @($script:Paths | Where-Object { $_ -like '/api/taxonomy/*' } | Sort-Object -Unique) | Should -Be @('/api/taxonomy/red')
+        Should -Invoke Invoke-RemoteCheck -ModuleName AITriad -Times 1 -Exactly -ParameterFilter { $Path -eq '/api/taxonomy/red' -and $ExpectedField -eq 'nodes' }
+    }
+    It 'the site check for speaker labels looks for the site''s camps and the system' {
+        script:Enter-World -World $World
+        script:Use-Site 'red', 'blue'
+        $js = InModuleScope AITriad -Parameters @{ Dir = $TestDrive } {
+            param($Dir)
+            $script:Js = [System.Collections.Generic.List[string]]::new()
+            Mock Connect-CdpSession { [pscustomobject]@{} }
+            foreach ($f in 'Invoke-UxNavigate', 'Invoke-UxClick', 'Disconnect-CdpSession', 'Start-Sleep') { if (Get-Command $f -ErrorAction Ignore) { Mock $f { } } }
+            Mock Invoke-UxWaitForSelector { $true }
+            Mock Invoke-UxElementExists { $true }
+            Mock Invoke-UxScreenshot { 'shot.png' }
+            Mock Invoke-UxEvaluate { $script:Js.Add($Expression); $true }
+            $null = Test-CuiDeb003Ux -BaseUrl 'http://site' -ScreenshotDir $Dir
+            @($script:Js)
+        }
+        ($js -join "`n") | Should -Match ([regex]::Escape('const speakers = ["red","blue","system"];'))
+    }
+    It 'a topic answer without <What> falls back to the open topic''s camps, with a warning' -ForEach @(
+        @{ What = 'a manifest'; Body = [pscustomobject]@{ id = 'x' } }, @{ What = 'camps'; Body = [pscustomobject]@{ manifest = [pscustomobject]@{ name = 'x' } } }
+        @{ What = 'any camp in the list'; Body = [pscustomobject]@{ manifest = [pscustomobject]@{ camps = @() } } }, @{ What = 'camp keys'; Body = [pscustomobject]@{ manifest = [pscustomobject]@{ camps = @([pscustomobject]@{ label = 'x' }, [pscustomobject]@{ key = '' }) } } }
+        @{ What = 'a body'; Body = $null }
+    ) {
+        script:Enter-World -World $World
+        $script:TopicBody = $Body
+        Mock Invoke-RemoteCheck -ModuleName AITriad { [pscustomobject]@{ Success = $true; Body = $script:TopicBody; Error = $null } }
+        $out = @(InModuleScope AITriad { Get-CuiTopicCampKey -BaseUrl 'http://site' } 3>&1)
+        @($out | Where-Object { $_ -is [string] }) | Should -Be $script:K
+        @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { "$_" }) | Should -Contain "http://site/api/topic gave no camps (no camp list in the answer); checking the camps of the topic open on this machine: $($script:K -join ', ')."
+        Should -Invoke Invoke-RemoteCheck -ModuleName AITriad -Times 1 -Exactly -ParameterFilter { $ExpectedField -eq 'manifest' }
     }
     It 'a site that does not name its camps is checked for the open topic''s camps, with a warning' {
         script:Enter-World -World $World
@@ -685,8 +718,8 @@ Describe 'Commands that know a camp by its id prefix, and commands for the AI to
     }
 
     It '<Name> runs on the AI topic only' -ForEach @(
-        @{ Name = 'Show-TriadDialogue'; Run = { Show-TriadDialogue -Topic 'T' -Model 'gemini-3.5-flash-lite' 6>$null 3>$null }; Reason = 'Its three debaters are written for that topic.' }
-        @{ Name = 'Invoke-LogicalFormPass'; Run = { Invoke-LogicalFormPass -MaxClaims 1 6>$null 3>$null }; Reason = 'The saved format has a place for that topic''s three camps only.' }
+        @{ Name = 'Show-TriadDialogue'; Run = { Show-TriadDialogue -Topic 'T' -Model 'gemini-3.5-flash-lite' 6>$null 3>$null }; Reason = 'Its three debaters are written for that topic.'; Goal = 'Run a debate' }
+        @{ Name = 'Invoke-LogicalFormPass'; Run = { Invoke-LogicalFormPass -MaxClaims 1 6>$null 3>$null }; Reason = 'The saved format has a place for that topic''s three camps only.'; Goal = 'Write logical forms of claims' }
     ) {
         script:Enter-World -World $World
         Mock Get-AIModelKeyStatus -ModuleName AITriad { [pscustomobject]@{ HasKey = $false; Backend = 'b'; EnvHint = 'e' } }
@@ -694,7 +727,7 @@ Describe 'Commands that know a camp by its id prefix, and commands for the AI to
         $before = script:Get-TaxText
         $err = try { $null = & $Run; '' } catch { $_.Exception.Message }
         if ($World -eq 'AI topic') { $err | Should -Not -Match 'AI topic only' }
-        else { $err | Should -Match ([regex]::Escape("$Name runs on the built-in AI topic only, and the active topic is 'tidal-power'. $Reason")) }
+        else { $err | Should -Match ([regex]::Escape("$Name runs on the built-in AI topic only, and the active topic is 'tidal-power'. $Reason")); $err | Should -Match $Goal; $err | Should -Match 'Run it with a data root whose topic\.json is the AI topic \(or that has none\)\.' }
         $after = script:Get-TaxText
         $after.Keys.Count | Should -Be $before.Keys.Count
     }
