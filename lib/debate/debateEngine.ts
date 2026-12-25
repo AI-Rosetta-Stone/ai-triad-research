@@ -5,6 +5,7 @@
  * Runs a full structured debate using the AIAdapter interface.
  */
 
+import { citedIdeaIds, recordIdeaWording } from './ideaWording.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -411,6 +412,12 @@ export class DebateEngine {
   }
 
   async run(onProgress?: (p: DebateProgress) => void): Promise<DebateSession> {
+    const session = await this.runDebate(onProgress);
+    recordIdeaWording(session, this.taxonomy, citedIdeaIds(session)); // t/3327: cited ideas the context did not hand out
+    return session;
+  }
+
+  private async runDebate(onProgress?: (p: DebateProgress) => void): Promise<DebateSession> {
     this.onProgress = onProgress;
     if (this.adapter.onRetryProgress === undefined) {
       this.adapter.onRetryProgress = (info) => {
