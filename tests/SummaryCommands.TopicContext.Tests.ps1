@@ -99,11 +99,12 @@ BeforeAll {
             ($Camps[1].Key) = [ordered]@{ key_points = $second }
             ($Camps[2].Key) = [ordered]@{ key_points = @() }
         }
-        $claim = { param($Text, $Label, $Nodes) [ordered]@{ claim = $Text; claim_label = $Label; doc_position = 'supports'; linked_taxonomy_nodes = $Nodes; extraction_confidence = 0.9; evidence_criteria = @{ specificity = 'precise' } } }
+        $claim = { param($Text, $Label, $Nodes, $Sentence) $c = [ordered]@{ claim = $Text; claim_label = $Label; doc_position = 'supports'; linked_taxonomy_nodes = $Nodes; extraction_confidence = 0.9; evidence_criteria = @{ specificity = 'precise' } }
+            if ($Sentence) { $c['verbatim'] = $Sentence }; $c }
         [ordered]@{
             pov_summaries     = $pov
             factual_claims    = @(
-                (& $claim 'Twelve teams reported the same pattern.' 'twelve teams' @("$c-beliefs-001", 'sit-001', "$a-beliefs-001"))
+                (& $claim 'Twelve teams reported the same pattern.' 'twelve teams' @("$c-beliefs-001", 'sit-001', "$a-beliefs-001") 'Twelve teams reported the same pattern in the survey.')
                 (& $claim 'Open models spread quickly.' 'fast spread' @('sit-001', "$b-beliefs-001"))
                 (& $claim 'Rules lag behind deployment.' 'rules lag' @('zzz-beliefs-001')))
             unmapped_concepts = @([ordered]@{ concept = 'A concept about turbines that no node covers'; suggested_label = "$c-beliefs-009"; suggested_pov = $Camps[2].Key; suggested_category = 'Beliefs'; reason = 'new' })
@@ -173,7 +174,11 @@ BeforeAll {
         # The prompt's length follows the length of the camps' names, so what is measured in prompt characters is masked.
         foreach ($stage in @($r.Summary.context_rot.stages)) { if ($stage.in_units -eq 'prompt_chars') { $stage.in_count = '<LENGTH>'; $stage.ratio = '<LENGTH>' } }
         if ($r.Metadata.PSObject.Properties['context_rot'] -and $r.Metadata.context_rot.PSObject.Properties['extraction_density']) { $r.Metadata.context_rot.extraction_density = '<LENGTH>' }
-        foreach ($t in $script:Prompts) { foreach ($w in ($t -split '[^\w.-]+')) { if ($w) { $lines.Add("prompt word: $w") } } }
+        foreach ($t in $script:Prompts) {
+            # Intended (t/3361): a new topic's relevance question names its own domain.
+            if ($Pack) { $t = $t -replace '(?<=Classify which ).+?(?= perspectives)', 'AI policy' }
+            foreach ($w in ($t -split '[^\w.-]+')) { if ($w) { $lines.Add("prompt word: $w") } }
+        }
         foreach ($l in @(script:Get-ValueLine $r.Summary 'summary') + @(script:Get-ValueLine $r.Metadata 'metadata')) { if ($l -notmatch '\.camp_bridge_(dropped|trimmed) = ') { $lines.Add($l) } }
         $code = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
         $text = ($lines -join "`n").Replace($code, '<CODE>').Replace($r.Root, '<ROOT>').Replace($r.Root.Replace('\', '/'), '<ROOT>')
@@ -219,8 +224,9 @@ Describe 'the summary commands follow the active topic (t/2798 slice 2)' -Tag 's
     }
 
     It 'pack-a gives the same answer for its own camps: <Name>' -ForEach $script:Commands {
-        # One intended difference (t/3185): a new topic keeps one conflicts.json, and logs conflicts from a batch too. TopicConflicts.Tests.ps1 covers that.
-        $Conflict = 'Created new conflict|Appended to .*conflict|is missing potential_conflict_id'
+        # Intended differences: a new topic keeps one conflicts.json and logs conflicts from a batch too (t/3185, TopicConflicts.Tests.ps1),
+        # and it checks a claim's figure against the document's sentence and says so (t/3395, SummaryClaimSentence.Tests.ps1).
+        $Conflict = 'Created new conflict|Appended to .*conflict|is missing potential_conflict_id|claim-sentence: '
         $got = @(script:Get-Transcript $Name $script:PackCamps -Pack | Where-Object { $_ -notmatch $Conflict })
         $got | Should -Be @([System.IO.File]::ReadAllLines((Join-Path $script:GoldenDir "$Name.txt")) | Where-Object { $_ -notmatch $Conflict })
     }
