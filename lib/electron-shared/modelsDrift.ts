@@ -5,9 +5,9 @@
 //
 // Runs the t/3553 refresh as a DRY RUN in catalog-only mode: vendor /models listings only, never a completion and
 // never Claude's paid candidate probe, and nothing is written. Drift is anything a real refresh would act on: a
-// refusal (a code-referenced model is gone, a partial catalog, ...), a proposal to move a default/tier/chain, or a
-// registered model the vendor no longer lists at all (t/4199). Models a refresh would merely curate away (older in
-// their family, or filtered out by type) are reported as info, not drift, so a new vendor release isn't an alert.
+// refusal (a code-referenced model is gone, a partial catalog, ...), a proposal to move a default/tier/chain, a
+// registered model the vendor no longer lists at all (t/4199), or a new text model a refresh would add (t/3374).
+// Models a refresh would merely curate away (older in their family, or filtered out by type) are info, not drift.
 //
 // Exit codes: 0 no drift · 1 drift (report printed) · 2 nothing could be checked (every backend skipped).
 // A backend without a key is skipped with a WARN. Keys come from the environment and are never printed: any key
@@ -70,9 +70,11 @@ export function assessDrift(result: RefreshResult): DriftReport {
   }
   const delisted = result.delistedModels ?? [];
   if (delisted.length > 0) drift.push(`registered model(s) the vendor no longer lists: ${delisted.join(', ')}`);
+  const added = (result.modelChanges?.added ?? []).map(m => m.id);
+  if (added.length > 0) drift.push(`listed model(s) not in ai-models.json: ${added.sort().join(', ')}`);
   const info = (result.pinnedCandidates ?? []).map(p => `newer model in a pinned family: ${p.newerInFamily} (pinned ${p.pinned})`);
   const unplaced = result.unplacedModels ?? [];
-  if (unplaced.length > 0) info.push(`listed, tier unknown (not added to the registry): ${unplaced.join(', ')}`);
+  if (unplaced.length > 0) info.push(`listed, tier unknown (never a default or tier by itself): ${unplaced.join(', ')}`);
   const curated = (result.removedModels ?? []).filter(id => !delisted.includes(id));
   if (curated.length > 0) info.push(`a refresh would also curate away (still listed; superseded in their family or filtered by type): ${curated.join(', ')}`);
   return { skipped, allSkipped: skipped.length === DRIFT_BACKENDS.length, drift, info };

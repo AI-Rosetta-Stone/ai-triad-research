@@ -12,6 +12,7 @@ import {
   referenceSlots, curateByFamily, partialCatalog, codeReferencedAbsent, computeProposal, applyProposal, proposalHash, catalogFingerprint, diffProposals, crossFamilyChanges, describeModelChanges, proposedModels, hasModelChanges, asRegistered,
   type CodeReferencedAbsence, type ModelChanges, type AlreadyRegistered, type ProposedModels, type PartialCatalog, type PinnedCandidate, type Proposal,
 } from './refreshPolicy.js';
+import { placeInPicker, hiddenModelsNote } from './pickerPlacement.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -141,9 +142,9 @@ function classifyGeminiTier(id: string): GeminiTier | null {
   return null;
 }
 
-/** Listed Gemini text ids whose name has no tier word, so curation cannot place them (t/2968: gemini-4-hydrogen). */
+/** Listed Gemini text ids whose name has no tier word, so no default or tier can follow them (t/2968: gemini-4-hydrogen). */
 function unplacedGeminiIds(listed: ReadonlySet<string> | undefined): string[] {
-  return [...(listed ?? [])].filter((id) => /^gemini-\d/.test(id) && !GEMINI_EXCLUDE_RE.test(id) && classifyGeminiTier(id) === null);
+  return [...(listed ?? [])].filter((id) => isGeminiTextName(id) && classifyGeminiTier(id) === null);
 }
 
 /** One authoritative backend's catalog: the curation candidates, and the raw vendor ids. */
@@ -180,19 +181,25 @@ function extractGeminiVersion(id: string): number {
   return match ? parseFloat(match[1]) : 0;
 }
 
-const GEMINI_EXCLUDE_RE = /tts|robotics|agent|image|audio|embed|aqa|lyria/i;
+const GEMINI_EXCLUDE_RE = /tts|robotics|agent|image|audio|embed|aqa|lyria|transcribe|banana|computer-use/i;
+/** Whole name words only: a non-text family (live, omni, decision), or a `-latest` alias of a model already listed. */
+const GEMINI_EXCLUDE_WORD_RE = /-(?:live|omni|decision|latest)(?=-|$)/i;
+
+/** A Gemini text model by name. No version number is assumed (t/3374: `gemini-helium`). */
+function isGeminiTextName(id: string): boolean {
+  return id.startsWith('gemini-') && !GEMINI_EXCLUDE_RE.test(id) && !GEMINI_EXCLUDE_WORD_RE.test(id);
+}
 
 /**
- * Every Gemini text model the catalog lists, in a tier, BEFORE family curation (t/3553). The refresh curates these
+ * Every Gemini text model the catalog lists, BEFORE family curation (t/3553). One with no tier word or version has no
+ * family, so curation keeps it and a refresh offers it as a new model; it never fills a default or tier (t/3374). The refresh curates these
  * with the pinned set (refreshPolicy.curateByFamily), and measures a partial catalog against them.
  */
 export function geminiCandidates(rawModels: GeminiModelInfo[]): ModelEntry[] {
   return rawModels
     .filter(m => m.supportedGenerationMethods?.includes('generateContent'))
     .map(m => ({ ...m, id: m.name.replace('models/', '') }))
-    .filter(m => /^gemini-\d/.test(m.id))
-    .filter(m => !GEMINI_EXCLUDE_RE.test(m.id))
-    .filter(m => classifyGeminiTier(m.id) !== null)
+    .filter(m => isGeminiTextName(m.id))
     .map(m => ({ id: m.id, apiModelId: m.id, label: m.displayName || m.id, backend: 'gemini' }));
 }
 
@@ -201,8 +208,7 @@ export function curateGeminiModels(rawModels: GeminiModelInfo[]): ModelEntry[] {
   const candidates = rawModels
     .filter(m => m.supportedGenerationMethods?.includes('generateContent'))
     .map(m => ({ ...m, id: m.name.replace('models/', '') }))
-    .filter(m => /^gemini-\d/.test(m.id))
-    .filter(m => !GEMINI_EXCLUDE_RE.test(m.id));
+    .filter(m => isGeminiTextName(m.id));
 
   const byTier = new Map<GeminiTier, { info: (typeof candidates)[0]; version: number }>();
 
@@ -1108,7 +1114,9 @@ function writeAccepted(
   const unresolved = proposal.changes.filter(c => c.to === null).map(c => c.slot);
   if (unresolved.length > 0) return refuse(result, { reason: 'needs-human', proposal, unresolved });
   applyProposal(config, proposal.changes);
-  return guardAndWrite(deps, config, result, opts, autoPrunes, accept);
+  const hidden = placeInPicker(config, proposal.addedIds);
+  const notes = hidden.length > 0 ? [...autoPrunes, hiddenModelsNote(hidden)] : autoPrunes;
+  return guardAndWrite(deps, config, result, opts, notes, accept);
 }
 
 /** Build the durable sign-off for an accepted proposal (t/4160). */
