@@ -27,14 +27,14 @@ function Get-BatchGitChangedTaxonomyFile {
     try {
         Push-Location $RepoRoot
 
-        $VersionCommits = @(git log --pretty=format:"%H" -- TAXONOMY_VERSION 2>$null |
+        $VersionCommits = @((Invoke-AITDataGit -Directory $RepoRoot -Arguments @('log', '--pretty=format:%H', '--', 'TAXONOMY_VERSION')).Output |
                             Select-Object -First 2)
 
         if ($VersionCommits.Count -ge 2) {
             $PrevCommit = $VersionCommits[1]
             $CurrCommit = $VersionCommits[0]
 
-            $GitDiffOutput = git diff --name-only "${PrevCommit}..${CurrCommit}" -- taxonomy/Origin/ 2>$null
+            $GitDiffOutput = (Invoke-AITDataGit -Directory $RepoRoot -Arguments @('diff', '--name-only', "${PrevCommit}..${CurrCommit}", '--', 'taxonomy/Origin/')).Output
             Write-Info "Git diff range: $($PrevCommit.Substring(0,8))...$($CurrCommit.Substring(0,8))"
         } else {
             Write-Info "No previous version commit found; treating all files as changed"

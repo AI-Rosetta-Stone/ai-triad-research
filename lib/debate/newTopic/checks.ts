@@ -167,9 +167,33 @@ const contrastAnswer = z.looseObject({
   contrast: z.array(z.looseObject({ subtopic: z.string(), views: z.array(z.looseObject({ campKey: z.string(), paragraph: t(1500) })) })).length(2),
 });
 
-export function checkContrast(raw: unknown, camps: CampRef[], subtopicIds: string[]): Checked<unknown> {
+/**
+ * A number written in digits, alone or joined to a unit ("500MW", "$3bn"). Not one that is part of a name (CO2, PM2.5, COVID-19, GPT-4.5),
+ * nor 3D, 5G or an ordinal such as 19th (t/3294).
+ */
+const BARE_NUMBER = /(?<![A-Za-z\d-])(?<!\d[.,])\d+(?!\d)(?!(?:D|G|st|nd|rd|th)(?![A-Za-z]))/;
+/** A number the person may already have typed into a sub-topic. One followed by a unit is a claim, never that. */
+const TYPED_NUMBER = /(?<![A-Za-z\d.,-])\d+(?:[.,]\d+)*[A-Za-z]*(?![A-Za-z\d])(?!\s*(?:%|percent|billion|million|trillion))/g;
+
+function statesAFigure(paragraph: string, typed: ReadonlySet<string>): boolean {
+  const rest = paragraph.replace(TYPED_NUMBER, n => (typed.has(n) ? '' : n));
+  return UNSUPPORTED.test(rest) || BARE_NUMBER.test(rest);
+}
+
+/** `asked` is the wording of the compared sub-topics: its numbers are part of the question, so a paragraph may repeat them (t/3292). */
+export function checkContrast(raw: unknown, camps: CampRef[], subtopicIds: string[], namesToAvoid?: string[], asked = ''): Checked<unknown> {
+  const own = new Set(asked.match(TYPED_NUMBER) ?? []);
   const c = shape(contrastAnswer, raw);
   if (!c.result) return c;
+  // t/3257: a paragraph carries no source, so no figure, year, web address or listed name.
+  if (!namesToAvoid) c.warnings.push('the comparison was not checked for names: the input has no namesToAvoid list');
+  for (const row of c.result.contrast) {
+    for (const view of row.views) {
+      const where = `sub-topic "${row.subtopic}", camp "${view.campKey}"`;
+      if (statesAFigure(view.paragraph, own)) c.failures.push(`${where}: the paragraph gives a figure, a year or a web address`);
+      for (const name of usable(namesToAvoid ?? [])) if (mentions(view.paragraph, name)) c.failures.push(`${where}: the paragraph names "${name}", a listed name`);
+    }
+  }
   for (const id of subtopicIds) {
     const row = c.result.contrast.find(r => r.subtopic === id);
     if (!row) { c.failures.push(`sub-topic "${id}" is not compared`); continue; }

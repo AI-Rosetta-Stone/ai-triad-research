@@ -127,7 +127,7 @@ function Find-PolicyAction {
         $Registry = Get-Content -Raw -Path $RegistryPath | ConvertFrom-Json
         Write-OK "Policy registry loaded: $($Registry.policies.Count) policies"
         # Build compact summary for prompt context (ID + action only, no vectors)
-        $RegistrySummary = ($Registry.policies | ForEach-Object {
+        $RegistrySummary = ($Registry.policies | Where-Object { -not (Test-PolicyMerged $_) } | ForEach-Object {
             "$($_.id): $($_.action)"
         }) -join "`n"
     }
@@ -355,6 +355,9 @@ $SchemaPrompt
                         if ($RegistryIdSet.Count -gt 0 -and -not $RegistryIdSet.Contains($Act.policy_id)) {
                             Write-Warn "$NodeId`: dangling policy_id '$($Act.policy_id)' not in registry — treating as new"
                             $Act.policy_id = $null
+                        }
+                        elseif ($Registry) {
+                            $Act.policy_id = Resolve-MergedPolicyId -Policies $Registry.policies -Id $Act.policy_id
                         }
                     }
                     if ($Act.PSObject.Properties['policy_id'] -and $null -ne $Act.policy_id) {

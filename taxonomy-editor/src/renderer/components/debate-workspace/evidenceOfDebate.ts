@@ -5,6 +5,7 @@
 // One pure module: the outline's `Evidence (n)`, the page's rows and each statement's link all read it, so their counts cannot disagree.
 // Titles come from offeredDocsOf (sourcesOfferedCited.ts). Old debates and copies with missing fields give fewer or no items, never an error.
 
+import { evidenceRowsOf } from '@lib/debate/evidenceRows';
 import { offeredDocsOf, type DocMetaLike, type OfferedDoc } from './sourcesOfferedCited';
 
 export type EvidenceKind = 'fact' | 'keyPoint';
@@ -41,7 +42,6 @@ interface DebateLike {
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
-const list = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
 
 type Docs = Map<string, OfferedDoc>;
 const docOf = (docs: Docs, id: unknown): OfferedDoc | null => docs.get(str(id) ?? '') ?? null;
@@ -51,15 +51,9 @@ function itemsOfEntry(entry: EntryLike, stages: unknown[], docMeta: DebateLike['
   if (!wp) return [];
   const docs: Docs = new Map(offeredDocsOf(stages as Parameters<typeof offeredDocsOf>[0], docMeta).map(d => [d.docId, d]));
   const base = { entryId: entry.id, speaker: entry.speaker };
-  const facts = list(wp.facts).flatMap((f): EvidenceItem[] => {
-    const text = str(f.claim);
-    return text ? [{ ...base, kind: 'fact', text, quality: str(f.specificity), pov: null, docPosition: str(f.doc_position), doc: docOf(docs, f.doc_id) }] : [];
-  });
-  const keyPoints = list(wp.keyPoints).flatMap((k): EvidenceItem[] => {
-    const text = str(k.point);
-    return text ? [{ ...base, kind: 'keyPoint', text, quality: str(k.stance), pov: str(k.pov), docPosition: null, doc: docOf(docs, k.doc_id) }] : [];
-  });
-  return [...facts, ...keyPoints];
+  return evidenceRowsOf(wp).map((row): EvidenceItem => row.kind === 'fact'
+    ? { ...base, kind: 'fact', text: row.text, quality: str(row.raw.specificity), pov: null, docPosition: str(row.raw.doc_position), doc: docOf(docs, row.raw.doc_id) }
+    : { ...base, kind: 'keyPoint', text: row.text, quality: str(row.raw.stance), pov: str(row.raw.pov), docPosition: null, doc: docOf(docs, row.raw.doc_id) });
 }
 
 export function evidenceOfDebate(debate: DebateLike | null | undefined): EvidenceOfDebate {

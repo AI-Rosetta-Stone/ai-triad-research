@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
+import { readPackFileSync } from '../topic/packFiles.js';
 
 export interface EmbeddingNode {
   pov: string;
@@ -36,7 +37,10 @@ export function createEmbeddingIO(deps: EmbeddingIODeps) {
     const filePath = getEmbeddingsPath();
     if (cache && cachePath === filePath) return cache;
     try {
-      const raw = fs.readFileSync(filePath, 'utf-8');
+      // A topic's file, so read through the safe path (t/3288): a link out of the data folder is refused.
+      const bytes = readPackFileSync(deps.resolveDataPath('.'), 'taxonomy/Origin/embeddings.json');
+      if (bytes === null) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${filePath}'`), { code: 'ENOENT' });
+      const raw = bytes.toString('utf-8');
       cache = JSON.parse(raw) as EmbeddingsFile;
       cachePath = filePath;
       console.log(`[embeddings] Loaded ${cache.node_count} local embeddings (${cache.dimension}d)`);

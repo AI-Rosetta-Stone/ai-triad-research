@@ -25,6 +25,7 @@ import type { RecountPolicyMembersResult } from '../../../lib/policy/registryRec
 import type { RefreshResult } from '../../../lib/electron-shared/modelDiscovery.js';
 import type { OpenTopicAnswer } from './openTopicTypes.js';
 import type { TopicPersonasAnswer } from './topicPersonasTypes.js';
+import type { SourceMarksAnswer } from './sourceMarksTypes.js';
 import type { SourceReference, SourceCardMeta } from '../../../lib/sourceIndex/types.js';
 
 // t/3532: mirrors bridge/types.ts's FetchRelevantNodesPayload/FetchClaimAttributionPayload/
@@ -270,6 +271,10 @@ function buildElectronApi() {
   // t/2751: the open pack's personas and wording.
   getTopicPersonas: (): Promise<TopicPersonasAnswer> =>
     ipcRenderer.invoke('get-topic-personas'),
+
+  // t/3303: which of the served topic's points have no source.
+  getSourceMarks: (): Promise<SourceMarksAnswer> =>
+    ipcRenderer.invoke('get-source-marks'),
 
   loadAIModels: (): Promise<unknown> =>
     ipcRenderer.invoke('load-ai-models'),

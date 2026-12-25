@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { SourceRowMark } from '../sourceMark/SourceMark';
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { PovNode, Pov, Category } from '../../types/taxonomy';
@@ -394,6 +395,7 @@ function NodeItem({ node, isSelected, onSelect, score, isMisfit, priorityValue, 
       onClick={handleClick}
     >
       <div>
+        <SourceRowMark nodeId={node.id} />
         {node.label || '(untitled)'}
         {isMisfit && <span className="misfit-badge" title="This node contradicts most of its cluster — it may belong in a different Perspective">misfit?</span>}
         <EditConflictBadge conflict={conflict} resolveUrl={resolveUrl} />

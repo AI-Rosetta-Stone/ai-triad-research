@@ -18,8 +18,9 @@ function Test-OrganizationIntegrity {
           - Type enum membership
           - Stance enum membership (topic_engagement + policy_engagement)
           - Ref format for topic_ref (sit-*), policy_ref (pol-*)
-          - With -ResolveRefs, cross-checks refs against situations.json and
-            policy_actions.json (falls back to warning if those files aren't loaded)
+          - With -ResolveRefs, cross-checks refs against the active topic's situations
+            file and policy_actions.json (a file that is missing or can't be read is
+            reported as a Warning, and its refs are not checked)
 
         Pass = true iff there are zero Errors (warnings are non-blocking).
     .PARAMETER Path
@@ -67,6 +68,16 @@ function Test-OrganizationIntegrity {
             $tax = Get-TaxonomyDir
             $sitPath = Join-Path $tax (Get-TopicPovFileMapForRead)['situations']
             $polPath = Join-Path $tax 'policy_actions.json'
+            # A missing file means its references go unchecked: report it, or the result looks clean (t/3275).
+            foreach ($ref in @(@{ Path = $sitPath; Name = 'topic_ref' }, @{ Path = $polPath; Name = 'policy_ref' })) {
+                if (Test-Path $ref.Path) { continue }
+                $iss = [OrganizationIntegrityIssue]::new()
+                $iss.OrgId = ''
+                $iss.Severity = 'warning'
+                $iss.Field = 'ResolveRefs'
+                $iss.Message = "$($ref.Path) is missing, so no $($ref.Name) was checked against it. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
+                $issues.Add($iss)
+            }
             if (Test-Path $sitPath) {
                 $sitData = Get-Content -Raw -Path $sitPath -Encoding utf8 | ConvertFrom-Json
                 $validSitIds = [System.Collections.Generic.HashSet[string]]::new()

@@ -30,6 +30,17 @@ vi.mock('../fileIO.js', () => ({
   resolveDataPath: vi.fn(() => '/fake/chats'),
 }));
 
+// The safe path resolves real folders, so it is stood in for here; debateFiles.test.ts covers it.
+vi.mock('../debateFiles.js', () => ({
+  createDebateFiles: () => ({
+    exists: () => true,
+    read: () => Buffer.from(mockReadFileSync()),
+    list: () => [],
+    remove: mockUnlinkSync,
+  }),
+  writeHeldFile: mockWriteFileSync,
+}));
+
 import { loadChatSession, saveChatSession, deleteChatSession } from '../chatIO.js';
 
 beforeEach(() => vi.clearAllMocks());

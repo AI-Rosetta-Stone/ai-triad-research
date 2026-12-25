@@ -8,7 +8,6 @@
 
 import { BrowserWindow } from 'electron';
 import { readSourceCard } from '../sourceCard.js';
-import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import type { TopicContext } from '../../../../lib/topic/index.js';
@@ -32,6 +31,7 @@ import {
   getSourcesDir,
   readPolicyRegistry,
   dataFiles,
+  writeStringAtomic,
   acquirePolicyRegistryLock,
   releasePolicyRegistryLock,
   writePolicyRegistryRaw,
@@ -51,8 +51,6 @@ import { parsePovTagProposals, applyProposalDecision, type ProposalDecision, typ
 import { ActionableError, errorMessage } from '../../../../lib/debate/errors.js';
 import { findSituationBdiViolations, validateBdiFields, type SituationNode } from '../../../../lib/debate/taxonomyTypes.js';
 import { mergeEdgesPreservingRationale, ABSENT_BASELINE, type EdgesData, type EdgeMergeWarn } from '../../../../lib/edges/mergeEdgesPreservingRationale.js';
-import { renameSyncWithRetry } from '../../../../lib/debate/persistence.js';
-import { recordLockHolder } from '../../../../lib/debate/lockHolder.js';
 import { stampNodeAuthorship } from '../../server/storage/editMeta.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { createValidPov, NodeDeleteLogEntrySchema } from '../ipcSchemas.js';
@@ -517,14 +515,13 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
   // Taxonomy proposal files (for batch approve UI)
   trustedHandle('list-proposals', () => {
     const proposalDir = path.join(getServedTaxonomyDir(), 'proposals');
-    if (!fs.existsSync(proposalDir)) return [];
-    return fs.readdirSync(proposalDir)
+    return (dataFiles.list(proposalDir) ?? [])
       .filter(f => f.endsWith('.json'))
       .sort()
       .reverse()
       .map(f => {
         try {
-          const data = JSON.parse(fs.readFileSync(path.join(proposalDir, f), 'utf-8'));
+          const data = JSON.parse(dataFiles.read(path.join(proposalDir, f)).toString('utf-8'));
           return { filename: f, ...data };
         } catch (err) {
           getGlobalRecorder()?.record({
@@ -541,14 +538,11 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
 
   trustedHandle('save-proposal', (_event, filename: string, data: unknown) => {
     const proposalDir = path.join(getServedTaxonomyDir(), 'proposals');
-    if (!fs.existsSync(proposalDir)) fs.mkdirSync(proposalDir, { recursive: true });
     if (!/^proposal-[\d-]+\.json$/.test(filename)) {
       return { error: 'Invalid proposal filename' };
     }
     const filePath = path.join(proposalDir, filename);
-    const tmpPath = filePath + '.tmp';
-    fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2) + '\n', 'utf-8');
-    renameSyncWithRetry(tmpPath, filePath, 7, undefined, recordLockHolder);
+    writeStringAtomic(filePath, JSON.stringify(data, null, 2) + '\n', 'save-proposal');
     return { saved: true };
   });
 

@@ -79,7 +79,7 @@ function Import-AITriadDocument {
     .LINK
         Get-ImportReport
     #>
-    [CmdletBinding(DefaultParameterSetName = 'ByUrl')]
+    [CmdletBinding(DefaultParameterSetName = 'ByUrl', SupportsShouldProcess)]
     param(
         [Parameter(ParameterSetName = 'ByUrl', Mandatory)]
         [string]$Url,
@@ -170,6 +170,9 @@ function Import-AITriadDocument {
             Write-Warning "Import-AITriadDocument: $($Link.Name) '$($Link.Value)' is marked duplicate_of '$((& $GetIdentityIndex).Marked[$Link.Value])'; consider linking to that document instead."
         }
     }
+
+    # Capture the outer cmdlet's preference: a nested helper function does not inherit it (t/3175).
+    $ImportWhatIf = [bool]$WhatIfPreference
 
     # =========================================================================
     # Inner function — called once per document
@@ -319,6 +322,23 @@ function Import-AITriadDocument {
             Write-OK "Read $($RawContent.Length) bytes from file"
         }
 
+        # -- WhatIf: return the full call plan before enrichment or any source write (t/3175) ----------
+        if ($ImportWhatIf) {
+            $state = Get-TopicBudgetState
+            $parts = [System.Collections.Generic.List[object]]::new()
+            if (-not $SkipAiMeta) {
+                $parts.Add(@{
+                    Part = 'metadata-extraction'; Model = $Model
+                    InputTokens = (Get-TopicTokenEstimate -Text ([string]$MarkdownText))
+                    ExpectedOutputTokens = 500; MaxOutputTokens = 2000
+                })
+            }
+            if (-not $NoSummarize) {
+                foreach ($part in @(New-TopicDocumentCallPart -DocId 'summary' -Model $Model -Text ([string]$MarkdownText))) { $parts.Add($part) }
+            }
+            return New-TopicCallPlan -Part $parts.ToArray() -BudgetUsd $state.BudgetUsd -SpentUsd $state.SpentUsd
+        }
+
         # -- Gemini metadata enrichment ---------------------------------------
         $AiMeta = $null
 
@@ -326,12 +346,18 @@ function Import-AITriadDocument {
             try {
                 # The model sees the text with inline base64 images stripped; the snapshot written
                 # below stays as converted, because content_sha256 covers it (t/4385).
-                $AiMeta = Get-AIMetadata `
-                    -MarkdownText  (Remove-MarkdownDataUri -Text ([string]$MarkdownText)).Text `
-                    -SourceUrl     $SourceUrl `
-                    -FallbackTitle $Title `
-                    -Model         $Model `
-                    -PromptText    (Get-Prompt -Name 'metadata-extraction')
+                $AiMeta = Invoke-TopicBudgetedCall -Command 'Import-AITriadDocument' -Stage 6 -Part @{
+                    Part = 'metadata-extraction'; Model = $Model
+                    InputTokens = (Get-TopicTokenEstimate -Text ([string]$MarkdownText))
+                    ExpectedOutputTokens = 500; MaxOutputTokens = 2000
+                } -Caller {
+                    Get-AIMetadata `
+                        -MarkdownText  (Remove-MarkdownDataUri -Text ([string]$MarkdownText)).Text `
+                        -SourceUrl     $SourceUrl `
+                        -FallbackTitle $Title `
+                        -Model         $Model `
+                        -PromptText    (Get-Prompt -Name 'metadata-extraction')
+                }
             } catch {
                 Write-Warn "AI enrichment threw an exception — continuing with heuristics: $_"
                 $AiMeta = $null
@@ -517,6 +543,7 @@ function Import-AITriadDocument {
                 -PovTags     $Pov `
                 -TopicTags   $Topic
 
+            if ($ImportWhatIf) { return $DocId }
             if (-not $NoSummarize -and $DocId) {
                 Write-Step "Running POV summarization for $DocId"
                 Invoke-BatchSummary -DocId $DocId -Model $Model -Temperature $Temperature
@@ -533,6 +560,7 @@ function Import-AITriadDocument {
                 -PovTags     $Pov `
                 -TopicTags   $Topic
 
+            if ($ImportWhatIf) { return $DocId }
             $SummarizeOk = $true
             if (-not $NoSummarize -and $DocId) {
                 Write-Step "Running POV summarization for $DocId"
@@ -589,6 +617,7 @@ function Import-AITriadDocument {
 
             Write-Step "Processing $($InboxFiles.Count) file(s) from inbox"
             $IngestedIds = @()
+            $WhatIfPlans = @()
             # Track inbox files for deferred cleanup — only remove after full pipeline succeeds
             $InboxCleanup = @{}  # DocId → @{ File = path; Sidecar = path }
 
@@ -618,6 +647,10 @@ function Import-AITriadDocument {
                         -PovTags    $SidecarPov `
                         -TopicTags  $SidecarTopic
 
+                    if ($ImportWhatIf) {
+                        if ($DocId) { $WhatIfPlans += $DocId }
+                        continue
+                    }
                     if (-not $DocId) { continue }   # refused (WARNed): the file stays in the inbox
                     $IngestedIds += $DocId
                     $InboxCleanup[$DocId] = @{
@@ -631,6 +664,8 @@ function Import-AITriadDocument {
                     Write-Info "File left in inbox for retry."
                 }
             }
+
+            if ($ImportWhatIf) { return @($WhatIfPlans) }
 
             Write-Host ''
             Write-Host "  Inbox complete. Ingested $($IngestedIds.Count) document(s):" -ForegroundColor Cyan

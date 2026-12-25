@@ -26,8 +26,9 @@ vi.mock('electron', () => ({
 
 // Only getDataRootPath is exercised by the load-greatest-hits test; the rest are stubbed so
 // the module's named imports resolve (they're called lazily inside handlers we don't drive).
-vi.mock('../fileIO.js', () => ({
+vi.mock('../fileIO.js', async () => ({
   getDataRootPath: () => h.dataRoot,
+  dataFiles: (await import('../packDataFiles.js')).createDataFiles({ root: () => h.dataRoot, isPack: () => false }),
   discoverSources: () => [],
   loadSummary: () => null,
   loadSnapshot: () => null,

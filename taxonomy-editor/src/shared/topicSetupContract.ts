@@ -102,6 +102,6 @@ export interface TopicStatus {
     calls: number; costUsd: number; lastRun?: { outcome: 'failed' | 'cancelled' | 'budget'; message: string; at: string }; running: boolean;
   }[];
   flagged: { kind: string; id: string; camp?: string; stage: StageId; at: string }[];
-  measures: { evidenced: number; citedNotEvidenced: number; noSource: number; indexDate?: string; documents: number; awaitingReview: number };
+  measures: { evidenced: number; citedNotEvidenced: number; noSource: number; nodesNotIndexed: number; indexCurrent: boolean | null; documents: number; awaitingReview: number };
   nextAction?: { command: TopicCommandName; stage: StageId; reason: string };
 }

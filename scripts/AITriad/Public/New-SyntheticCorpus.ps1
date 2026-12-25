@@ -10,8 +10,8 @@ function New-SyntheticCorpus {
         CL-provided PromptAssembler templates. Prompts are grouped by archetype
         for prompt cache efficiency. Models are randomized per archetype group.
 
-        Requires CL prerequisite artifacts: _confusable_neighbors.json and
-        _pov_profile_{acc,saf,skp}.json.
+        Requires the CL prerequisite artifacts _pov_profile_{acc,saf,skp}.json. Confusable neighbors are computed from the
+        taxonomy at generation time (t/3123).
     .PARAMETER Pov
         Generate for nodes in this POV camp (default: all).
     .PARAMETER PilotNodes

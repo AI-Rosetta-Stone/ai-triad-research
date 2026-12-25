@@ -283,6 +283,110 @@ Describe 'A topic and its folder that do not agree: nothing is written (t/3271)'
     }
 }
 
+Describe 'A missing taxonomy file is named, not skipped in silence (t/3275): <World>' -Tag 'unit' -ForEach @(@{ World = 'AI topic' }, @{ World = 'pack-a' }) {
+    BeforeEach {
+        script:Enter-World -World $World
+        $script:Gone = Join-Path $script:Tax $script:F[1]   # the second camp's file
+        # The warnings of a call, whether it writes them as warnings or as console text.
+        function script:Get-Said([scriptblock]$Run) { @(& $Run 3>&1 6>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] -or $_ -is [System.Management.Automation.InformationRecord] } | ForEach-Object { "$_" }) }
+    }
+
+    It '<Name>' -ForEach @(
+        @{ Name = 'Get-Policy -IncludeUsage'; Effect = "its nodes are left out of the policies' usage"; Run = { Get-Policy -Id 'pol-001' -IncludeUsage } }
+        @{ Name = 'Find-GraphPath'; Effect = 'its nodes cannot be found or walked through'; Run = { Find-GraphPath -From $script:N[1] -To $script:N[0] } }
+        @{ Name = 'Invoke-EntityExtraction'; Effect = 'proposals that match its node labels may be created as new entities'; Run = { InModuleScope AITriad -Parameters @{ Tax = $script:Tax } { param($Tax) Add-TaxonomyLabelMatch -Index @{} -TaxDir $Tax } } }
+    ) {
+        $want = "$Name`: the topic's taxonomy file $($script:Gone) is missing, so $Effect. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
+        script:Get-Said $Run | Should -Not -Contain $want
+        Remove-Item -LiteralPath $script:Gone
+        @(script:Get-Said $Run | Where-Object { $_ -eq $want }).Count | Should -Be 1
+    }
+    It 'Find-GraphPath leaves out a path through a node it cannot load, and says so' {
+        $edges = foreach ($i in 0, 1) { [ordered]@{ source = $script:N[$i]; target = $script:N[$i + 1]; type = 'SUPPORTS'; status = 'approved' } }
+        script:Write-FixtureJson (Join-Path $script:Tax 'edges.json') ([ordered]@{ edges = @($edges) })
+        $find = { Find-GraphPath -From $script:N[0] -To $script:N[2] }
+        (& $find 6>$null).paths[0].steps.id | Should -Be $script:N
+        script:Get-Said $find | Should -Not -Match 'Left out'
+        Remove-Item -LiteralPath $script:Gone
+        $r = & $find 6>$null 3>$null
+        $r.path_count | Should -Be 0
+        @(script:Get-Said $find | Where-Object { $_ -match "Left out 1 node\(s\) .* such as $($script:N[1])\. Paths through them are not shown\." }).Count | Should -Be 1
+    }
+    It 'the commands still use the files that are there' {
+        Remove-Item -LiteralPath $script:Gone
+        (Get-Policy -Id 'pol-001' -IncludeUsage 3>$null).Usage.NodeId | Should -Be @($script:N[0], $script:N[2])
+        $ids = InModuleScope AITriad -Parameters @{ Tax = $script:Tax } { param($Tax) $ix = @{}; Add-TaxonomyLabelMatch -Index $ix -TaxDir $Tax 3>$null; @($ix.Values | ForEach-Object { $_.Id }) }
+        @($ids | Sort-Object) | Should -Be @(@($script:N[0], $script:N[2], 'sit-001') | Sort-Object)
+    }
+    It 'Test-OrganizationIntegrity -ResolveRefs reports <File> as an issue, and the check still passes' -ForEach @(@{ File = 'situations.json'; Refs = 'topic_ref' }, @{ File = 'policy_actions.json'; Refs = 'policy_ref' }) {
+        script:Write-Orgs @([ordered]@{ $script:K[1] = [ordered]@{ score = 0.5; rationale = 'r' } })
+        $check = { InModuleScope AITriad { Test-OrganizationIntegrity -ResolveRefs } }
+        @((& $check).Issues) | Should -BeNullOrEmpty
+        $path = Join-Path $script:Tax $File
+        Remove-Item -LiteralPath $path
+        $r = & $check
+        @($r.Issues).Count | Should -Be 1
+        $r.Issues[0].Severity | Should -Be 'Warning'
+        $r.Issues[0].Field | Should -Be 'ResolveRefs'
+        $r.Issues[0].Message | Should -BeExactly "$path is missing, so no $Refs was checked against it. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
+        $r.Pass | Should -BeTrue
+    }
+}
+
+Describe 'The write guard, function by function (t/3271)' -Tag 'unit' {
+    BeforeAll {
+        # Runs a private function of the module and gives its result, or the message it threw.
+        function script:Invoke-Guard([string]$Name, [hashtable]$With) {
+            InModuleScope AITriad -Parameters @{ Name = $Name; With = $With } { param($Name, $With) try { & $Name @With } catch { "THROWN: $($_.Exception.Message)" } }
+        }
+        # The same folder in other letter case: one folder on Windows, another one elsewhere.
+        function script:Get-OtherCase([string]$Path) { Join-Path (Split-Path -Parent $Path) (Split-Path -Leaf $Path).ToUpperInvariant() }
+    }
+    BeforeEach { script:Enter-World -World 'pack-a' }
+
+    It 'names the folder topic.json gives, or the schema''s default when it gives none' {
+        script:Invoke-Guard Get-TopicTaxonomyWriteDir @{ DataRoot = $script:Root } | Should -BeExactly ([System.IO.Path]::GetFullPath($script:Tax))
+        $manifest = Join-Path $script:Root 'topic.json'
+        $topic = Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json -AsHashtable
+        $topic['topic'].Remove('taxonomyDir')
+        script:Write-FixtureJson $manifest $topic
+        script:Reset-ModuleState
+        script:Invoke-Guard Get-TopicTaxonomyWriteDir @{ DataRoot = $script:Root } | Should -BeExactly ([System.IO.Path]::GetFullPath((Join-Path $script:Root 'taxonomy')))
+    }
+    It 'knows a file of the topic, and says no to any other' {
+        script:Invoke-Guard Test-TopicTaxonomyFilePath @{ Path = (Join-Path $script:Tax 'steward-camp.json') } | Should -BeExactly $true
+        script:Invoke-Guard Test-TopicTaxonomyFilePath @{ Path = (Join-Path $script:Tax 'other.json') } | Should -BeExactly $false
+        script:Invoke-Guard Test-TopicTaxonomyFilePath @{ Path = (Join-Path $script:Root 'steward-camp.json') } | Should -BeExactly $false
+    }
+    It 'says no when there is no topic.json above the file' {
+        Remove-Item -LiteralPath (Join-Path $script:Root 'topic.json')
+        script:Invoke-Guard Test-TopicTaxonomyFilePath @{ Path = (Join-Path $script:Tax 'steward-camp.json') } | Should -BeExactly $false
+    }
+    It 'compares folders as the operating system does' {
+        script:Invoke-Guard Test-TopicTaxonomyFilePath @{ Path = (Join-Path (script:Get-OtherCase $script:Tax) 'steward-camp.json') } | Should -BeExactly ([bool]$IsWindows)
+        $said = script:Invoke-Guard Assert-TopicTaxonomyWritable @{ DataRoot = $script:Root; TaxonomyDir = (script:Get-OtherCase $script:Tax); Command = 'Some-Command' }
+        if ($IsWindows) { $said | Should -BeNullOrEmpty } else { $said | Should -BeLike 'THROWN:*' }
+    }
+    It 'does not check a data root without a topic.json' {
+        Remove-Item -LiteralPath (Join-Path $script:Root 'topic.json')
+        script:Invoke-Guard Assert-TopicTaxonomyWritable @{ DataRoot = $script:Root; TaxonomyDir = (Join-Path $script:Root 'elsewhere'); Command = 'Some-Command'; RequireFiles = $true } | Should -BeNullOrEmpty
+    }
+    It 'checks for missing files only when asked, and then names each one and what to do' {
+        foreach ($f in 'builder.json', 'witness.json') { Remove-Item -LiteralPath (Join-Path $script:Tax $f) }
+        $with = @{ DataRoot = $script:Root; TaxonomyDir = $script:Tax; Command = 'Some-Command' }
+        script:Invoke-Guard Assert-TopicTaxonomyWritable $with | Should -BeNullOrEmpty
+        $said = script:Invoke-Guard Assert-TopicTaxonomyWritable ($with + @{ RequireFiles = $true })
+        foreach ($part in 'THROWN:*Write the topic''s taxonomy files*', "*topic.json names taxonomy files that are not in $($script:Tax): builder.json, witness.json. Every link to their nodes would look broken and be removed. Nothing was written.*",
+            '*Some-Command*', "*Restore or create the missing files, or correct the names in $(Join-Path $script:Root 'topic.json')*", '*Run Some-Command again*') { $said | Should -BeLike $part }
+    }
+    It 'names both folders and what to do when they differ' {
+        $other = Join-Path $script:Root 'elsewhere'
+        $said = script:Invoke-Guard Assert-TopicTaxonomyWritable @{ DataRoot = $script:Root; TaxonomyDir = $other; Command = 'Some-Command' }
+        foreach ($part in 'THROWN:*Write the topic''s taxonomy files*', "*The taxonomy directory this command uses ($other) is not the one topic.json names ($($script:Tax)). Nothing was written.*",
+            '*Make taxonomy_dir in .aitriad.json and topic.taxonomyDir in topic.json name the same directory*', '*Run Some-Command again*') { $said | Should -BeLike $part }
+    }
+}
+
 Describe 'The canonical writer accepts a topic''s own files only (t/3271)' -Tag 'unit' {
     It 'writes <File>: <Ok>' -ForEach @(
         @{ File = 'steward-camp.json'; Ok = $true }      # named by topic.json, not in the registry

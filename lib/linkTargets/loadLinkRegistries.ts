@@ -4,9 +4,9 @@
 // loadLinkRegistries (t/1620, TL p/35#357): each requested registry by kind, each failing alone as
 // {kind, error}. Community and TaxonomyServer both consume it; ElectronMain passes its own loaders.
 
-import fs from 'node:fs';
 import path from 'node:path';
 import { DictionaryLoader } from '../dictionary/loader.js';
+import { readText } from './linkFiles.js';
 import { entityToItem, lineageItemsFromFile, orgToItem, termToItem } from './items.js';
 import type { LinkItem, LinkKind, LinkRegistrySources, RegistryResult } from './types.js';
 
@@ -30,25 +30,26 @@ export async function loadLinkRegistries(
   return out;
 }
 
-function readJson(file: string): unknown {
-  return JSON.parse(fs.readFileSync(file, 'utf-8'));
+function readJson(file: string, root: string): unknown {
+  return JSON.parse(readText(file, root));
 }
 
 /** File-backed sources over a data root, for the server. `taxonomyDir` holds entities.json,
  *  organizations.json and lineage_categories.json; `dictionaryDir` holds standardized/. */
 export function fileLinkSources(dirs: { taxonomyDir: string; dictionaryDir: string }): LinkRegistrySources {
+  const root = path.dirname(path.resolve(dirs.dictionaryDir)); // <data root>/dictionary
   return {
     entity: () => {
-      const doc = readJson(path.join(dirs.taxonomyDir, 'entities.json')) as { entities: Parameters<typeof entityToItem>[0][] };
+      const doc = readJson(path.join(dirs.taxonomyDir, 'entities.json'), root) as { entities: Parameters<typeof entityToItem>[0][] };
       return doc.entities.map(entityToItem).filter((i): i is LinkItem => i !== undefined);
     },
     organization: () => {
-      const doc = readJson(path.join(dirs.taxonomyDir, 'organizations.json')) as { organizations: Parameters<typeof orgToItem>[0][] };
+      const doc = readJson(path.join(dirs.taxonomyDir, 'organizations.json'), root) as { organizations: Parameters<typeof orgToItem>[0][] };
       return doc.organizations.map(orgToItem);
     },
     vocabulary: () => new DictionaryLoader(dirs.dictionaryDir).listStandardized().map(termToItem),
     lineage: () => {
-      return lineageItemsFromFile(readJson(path.join(dirs.taxonomyDir, 'lineage_categories.json')) as Parameters<typeof lineageItemsFromFile>[0]);
+      return lineageItemsFromFile(readJson(path.join(dirs.taxonomyDir, 'lineage_categories.json'), root) as Parameters<typeof lineageItemsFromFile>[0]);
     },
   };
 }

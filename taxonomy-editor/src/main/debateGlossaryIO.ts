@@ -10,12 +10,11 @@
 // the server and the renderer, so the rules and the §4a condition 2 bounds cannot drift.
 
 import crypto from 'crypto';
-import fs from 'fs';
 import path from 'path';
 
 import { ActionableError, errorMessage } from '../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
-import { renameSyncWithRetry } from '../../../lib/debate/persistence.js';
+import { createDebateFiles, writeHeldFile } from './debateFiles.js';
 import { assertSafeId } from '../../../lib/electron-shared/safeId.js';
 import { validateDebateGlossary } from '../../../lib/debate/debateGlossary.js';
 import { DESKTOP_ADMIN_ACTOR, stampDesktopAudit } from './glossaryAudit.js';
@@ -56,8 +55,9 @@ export function emptyDebateGlossary(debateId: string): DebateGlossary {
 
 export function loadGlossaryFile(dir: string, debateId: string): LoadedDebateGlossary {
   const filePath = path.join(dir, glossaryFileName(debateId));
-  if (!fs.existsSync(filePath)) return { glossary: emptyDebateGlossary(debateId), version: '' };
-  const raw = fs.readFileSync(filePath, 'utf-8');
+  const files = createDebateFiles(dir);
+  if (!files.exists(filePath)) return { glossary: emptyDebateGlossary(debateId), version: '' };
+  const raw = files.read(filePath).toString('utf-8');
   try {
     return { glossary: JSON.parse(raw.replace(/^﻿/, '')) as DebateGlossary, version: versionOf(raw) };
   } catch (err) {
@@ -101,7 +101,8 @@ export function assertBaseVersion(current: string, baseVersion: string): void {
 /** The version of the glossary file on disk now ('' when there is none). */
 export function currentGlossaryVersion(dir: string, debateId: string): string {
   const filePath = path.join(dir, glossaryFileName(debateId));
-  return fs.existsSync(filePath) ? versionOf(fs.readFileSync(filePath, 'utf-8')) : '';
+  const files = createDebateFiles(dir);
+  return files.exists(filePath) ? versionOf(files.read(filePath).toString('utf-8')) : '';
 }
 
 export interface SaveGlossaryOptions {
@@ -128,13 +129,11 @@ export function saveGlossaryFile(
   const nowIso = opts.now ?? new Date().toISOString();
   const clean = checkDebateGlossary(fillUpdatedAt(glossary, nowIso), debateId, transcriptLength, opts.allowNonEntityLinks);
   const filePath = path.join(dir, fileName);
-  const currentText = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : null;
+  const files = createDebateFiles(dir);
+  const currentText = files.exists(filePath) ? files.read(filePath).toString('utf-8') : null;
   assertBaseVersion(currentText === null ? '' : versionOf(currentText), baseVersion);
   const previous = currentText === null ? null : loadGlossaryFile(dir, debateId).glossary;
   const text = JSON.stringify(stampDesktopAudit(previous, clean, opts.actor ?? DESKTOP_ADMIN_ACTOR, nowIso), null, 2);
-  fs.mkdirSync(dir, { recursive: true });
-  const tmpPath = `${filePath}.tmp`;
-  fs.writeFileSync(tmpPath, text, 'utf-8');
-  renameSyncWithRetry(tmpPath, filePath);
+  writeHeldFile(files, filePath, text);
   return { version: versionOf(text) };
 }

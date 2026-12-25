@@ -57,7 +57,7 @@ const STATUS: TopicStatus = {
     { stage: '2', state: 'in_progress', calls: 2, costUsd: 0.04, running: false, lastRun: { outcome: 'failed', message: PROBLEMS.BadReply, at: AT } },
   ],
   flagged: [],
-  measures: { evidenced: 0, citedNotEvidenced: 0, noSource: 0, documents: 0, awaitingReview: 0 },
+  measures: { evidenced: 0, citedNotEvidenced: 0, noSource: 0, nodesNotIndexed: 0, indexCurrent: null, documents: 0, awaitingReview: 0 },
   nextAction: { command: 'Find-TopicSubtopic', stage: '2', reason: 'The sub-topics are not approved yet.' },
 };
 

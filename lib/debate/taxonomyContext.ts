@@ -20,6 +20,9 @@ export interface PolicyRef {
   id: string;
   action: string;
   source_povs?: string[];
+  /** t/3251: a retired or merged policy is left out of every list (`isRetiredPolicy`); its id still resolves. */
+  status?: string;
+  merged_into?: string;
 }
 
 /** Per-POV situation "register" statements (belief/desire/intention) from the
@@ -429,7 +432,7 @@ export function formatTaxonomyContext(ctx: TaxonomyContext, pov: string, maxNode
   // Situations section — hierarchy-grouped with Lost-in-the-Middle ordering
   if (ctx.situationNodes.length > 0) {
     const SIT_PRIMARY = cfg.sitPrimary ?? 5;
-    const otherPovs = POV_KEYS.filter(p => p !== pov);
+    const otherPovs = otherCampKeys(cfg.camps, pov);
     // t/1450: own-POV register statements from the comp-linguist sidecar (engine-side only).
     const sitStatements = cfg.situationStatements ?? null;
     const injectedStatementIds: string[] = [];
@@ -535,6 +538,16 @@ export function formatTaxonomyContext(ctx: TaxonomyContext, pov: string, maxNode
   lines.push(...policySectionLines(ctx.policyRegistry, cfg));
 
   return lines.join('\n');
+}
+
+/** t/3264: the other camps whose reading of a situation the debater is shown. Without a topic, the AI topic's three, with a WARN. */
+function otherCampKeys(camps: CampRecordContext | undefined, pov: string): string[] {
+  if (camps) return camps.camps.map(c => c.key).filter(k => k !== pov);
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'taxonomy-context', level: 'warn',
+    message: `no topic camps were passed for ${pov}'s situations: showing the AI topic's camps only, so on another topic the other camps' readings are missing (t/3264)`,
+  });
+  return POV_KEYS.filter(p => p !== pov);
 }
 
 function _renderSituationNode(

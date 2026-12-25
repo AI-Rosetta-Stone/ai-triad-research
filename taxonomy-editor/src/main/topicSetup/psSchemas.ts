@@ -20,12 +20,15 @@ const progress = z.discriminatedUnion('event', [
   z.object({ event: z.literal('end'), status }),
 ]);
 
+// PowerShell sends a list of one as the bare item, and an empty one as null (New-RSTopicError, t/3192).
+const nextSteps = z.preprocess((v) => (typeof v === 'string' ? [v] : v ?? []), z.array(z.string().max(1_000)).max(20));
+
 const failure = z.object({
   code: z.enum(TOPIC_ERROR_CODES),
   goal: z.string().max(2_000),
   problem: z.string().max(2_000),
   location: z.string().max(500),
-  nextSteps: z.array(z.string().max(1_000)).max(20),
+  nextSteps,
 });
 
 const step = z.object({

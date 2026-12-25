@@ -4,7 +4,7 @@ import { NodeTree, getOrderedNodeIds, type ClusterGroup } from './NodeTree';
 import type { PovNode } from '../../types/taxonomy';
 
 vi.mock('@lib/flight-recorder/index', () => ({
-  getGlobalRecorder: () => ({ record: vi.fn() }),
+  getGlobalRecorder: () => ({ record: vi.fn(), intern: () => 0 }),
 }));
 
 vi.mock('../conflict/edit-conflicts', () => ({

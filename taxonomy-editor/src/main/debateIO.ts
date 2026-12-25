@@ -10,11 +10,13 @@ import { assertSafeId, isSafeId } from '../../../lib/electron-shared/safeId.js';
 import { isDebateSidecarFile } from '../../../lib/debate/debateSidecarFiles.js';
 import { extractCalibrationData, appendCalibrationLog } from '../../../lib/debate/calibrationLogger.js';
 import { topicRevisionFor } from '../../../lib/debate/personaResolverNode.js';
-import { safeSerialize, atomicWriteSync, renameSyncWithRetry } from '../../../lib/debate/persistence.js';
-import { recordLockHolder } from '../../../lib/debate/lockHolder.js';
+import { safeSerialize } from '../../../lib/debate/persistence.js';
+import { createDebateFiles, writeHeldFile } from './debateFiles.js';
+import { isPackPathRefusal } from './packDataFiles.js';
+import { servedTopic } from './servedTopic.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { SERVER_OWNED_DEBATE_FIELDS, keepStoredServerOwnedFields } from '../../../lib/debate/serverOwnedFields.js';
-import { campsFromTranscript, type DebateCamp } from '../../../lib/debate/debateCamps.js';
+import { campsFromTranscriptIn, type DebateCamp } from '../../../lib/debate/debateCamps.js';
 import { normalizeDebateOrigin } from '../../../lib/debate/types/session.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { loadGlossaryFile, saveGlossaryFile } from './debateGlossaryIO.js';
@@ -23,6 +25,7 @@ import type { CampSlice } from '../../../lib/debate/campSlice.js';
 
 const DEBATES_DIR = resolveDataPath('debates');
 const INDEX_PATH = path.join(DEBATES_DIR, '.debate-index.json');
+const files = createDebateFiles(DEBATES_DIR); // t/3217: every debate file is read, written and removed through this
 
 // ── Per-id read/write serialization (t/3415) ────────────────────────────
 // Same-process self-lock: an in-flight async read (loadDebateSession, or a
@@ -86,12 +89,6 @@ interface DebateIndex {
   entries: Record<string, IndexEntry>;
 }
 
-function ensureDebatesDir(): void {
-  if (!fs.existsSync(DEBATES_DIR)) {
-    fs.mkdirSync(DEBATES_DIR, { recursive: true });
-  }
-}
-
 function debateFilePath(id: string): string {
   assertSafeId(id, 'debate id');
   return path.join(DEBATES_DIR, `debate-${id}.json`);
@@ -99,7 +96,7 @@ function debateFilePath(id: string): string {
 
 function loadIndex(): DebateIndex {
   try {
-    const raw = fs.readFileSync(INDEX_PATH, 'utf-8');
+    const raw = files.read(INDEX_PATH).toString('utf-8');
     const parsed = JSON.parse(raw);
     if (parsed?.v === 2) return parsed;
   } catch (err) {
@@ -110,7 +107,7 @@ function loadIndex(): DebateIndex {
 
 function saveIndex(index: DebateIndex): void {
   try {
-    fs.writeFileSync(INDEX_PATH, JSON.stringify(index), 'utf-8');
+    files.write(INDEX_PATH, JSON.stringify(index), fs.renameSync);
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: 'Debate index write failed', error: { name: (err as Error).name ?? 'Error', message: String(err) } });
   }
@@ -149,7 +146,7 @@ function extractSummary(data: Record<string, unknown>): DebateSessionSummary {
     topic_text: topic?.final ?? topic?.original ?? '',
     model: data.debate_model as string | undefined,
     turn_count: transcript.filter((t: { type?: string }) => t.type === 'statement' || t.type === 'opening').length,
-    camps: campsFromTranscript(transcript),
+    camps: campsFromTranscriptIn(servedTopic().ctx, transcript) as DebateCamp[], // t/3265: a topic's own prefixes; DebateCamp names only the AI topic's
     ...extractInquiryFields(data),
   };
 }
@@ -158,11 +155,16 @@ function updateIndexEntry(index: DebateIndex, id: string, session: Record<string
   const filename = `debate-${id}.json`;
   const filePath = debateFilePath(id);
   try {
-    const stat = fs.statSync(filePath);
+    const stat = statDebateFile(filePath);
     index.entries[filename] = { mtimeMs: stat.mtimeMs, summary: extractSummary(session) };
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: `Stat failed for debate file ${id}`, error: { name: (err as Error).name ?? 'Error', message: String(err) } });
   }
+}
+
+/** fs.statSync through the safe path: a missing file throws, as does a link that leaves the topic folder. */
+function statDebateFile(filePath: string): fs.Stats {
+  return fs.statSync(files.realPath(filePath) ?? filePath);
 }
 
 /** t/2996: run diagnostics sit beside debates and are never debates. */
@@ -171,8 +173,7 @@ const isDiagnosticsFile = (f: string): boolean => f.endsWith('-diagnostics.json'
 /** The CLI's debate outputs in cli-runs (where `Invoke-AITDebate` writes). */
 function cliRunsDebateFiles(): string[] {
   const cliRunsDir = path.join(DEBATES_DIR, 'cli-runs');
-  if (!fs.existsSync(cliRunsDir)) return [];
-  return fs.readdirSync(cliRunsDir)
+  return (files.list(cliRunsDir) ?? [])
     .filter(f => f.endsWith('.json') && !isDebateSidecarFile(f) && !isDiagnosticsFile(f) && (f.startsWith('debate-') || f.endsWith('-debate.json')))
     .map(f => path.join(cliRunsDir, f));
 }
@@ -180,8 +181,7 @@ function cliRunsDebateFiles(): string[] {
 /** t/3011: CLI output written straight into DEBATES_DIR ({slug}-debate.json, no outputDir) that holds `id`. Not copied by the listing
  *  here, but the shared scan reads it. These files are large, so only one whose raw text holds the id is parsed. */
 function topLevelCliSources(id: string): string[] {
-  if (!fs.existsSync(DEBATES_DIR)) return [];
-  return fs.readdirSync(DEBATES_DIR)
+  return (files.list(DEBATES_DIR) ?? [])
     .filter(f => f.endsWith('-debate.json') && !f.startsWith('debate-'))
     .map(f => path.join(DEBATES_DIR, f))
     .filter(src => cliSourceHasId(src, id));
@@ -189,7 +189,7 @@ function topLevelCliSources(id: string): string[] {
 
 function cliSourceHasId(src: string, id: string): boolean {
   try {
-    const raw = fs.readFileSync(src, 'utf-8');
+    const raw = files.read(src).toString('utf-8');
     return raw.includes(id) && (JSON.parse(raw) as { id?: unknown } | null)?.id === id;
   } catch (err) {
     const message = consoleWarnCliRuns(`${path.basename(src)} left alone at delete: it could not be read as JSON`);
@@ -201,7 +201,7 @@ function cliSourceHasId(src: string, id: string): boolean {
 /** The source's debate id, or null (with a WARN) when the file is unreadable or has no safe id. */
 function cliRunsDebateId(src: string): string | null {
   try {
-    const id = (JSON.parse(fs.readFileSync(src, 'utf-8')) as { id?: unknown } | null)?.id;
+    const id = (JSON.parse(files.read(src).toString('utf-8')) as { id?: unknown } | null)?.id;
     if (typeof id === 'string' && isSafeId(id)) return id;
     warnCliRuns(`${path.basename(src)} left alone: it has no safe debate id`);
   } catch (err) {
@@ -217,9 +217,9 @@ function copyCliRunsDebates(): void {
     const id = cliRunsDebateId(src);
     if (id === null) continue;
     const dest = path.join(DEBATES_DIR, `debate-${id}.json`);
-    if (fs.existsSync(dest)) continue; // the normal case after the first listing
+    if (files.exists(dest)) continue; // the normal case after the first listing
     try {
-      fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL);
+      files.write(dest, files.read(src), fs.renameSync);
     } catch (err) {
       const message = consoleWarnCliRuns(`${path.basename(src)} could not be copied to debate-${id}.json`);
       getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
@@ -230,7 +230,7 @@ function copyCliRunsDebates(): void {
 /** t/3011: a deleted debate's CLI sources go too, or the next listing brings it back. A failed removal throws, so the delete fails. */
 function removeCliRunsSources(id: string): void {
   const inCliRuns = cliRunsDebateFiles().filter(src => cliRunsDebateId(src) === id);
-  for (const src of [...inCliRuns, ...topLevelCliSources(id)]) fs.rmSync(src, { force: true });
+  for (const src of [...inCliRuns, ...topLevelCliSources(id)]) files.remove(src);
 }
 
 /** File names only, never contents. A catch records its own error (ADR-003). */
@@ -257,8 +257,13 @@ function computeSaveLossContext(session: unknown, filePath: string): { runId: st
   return { runId, turnCount, tmpPath };
 }
 
+/** Async, so a large debate does not block the main process; the path is checked first. */
+async function readDebateFile(filePath: string): Promise<string> {
+  return fs.promises.readFile(files.realPath(filePath) ?? filePath, 'utf-8');
+}
+
 export async function listDebateSessions(): Promise<DebateSessionSummary[]> {
-  if (!fs.existsSync(DEBATES_DIR)) return [];
+  if (!files.exists(DEBATES_DIR)) return [];
 
   copyCliRunsDebates();
 
@@ -268,16 +273,16 @@ export async function listDebateSessions(): Promise<DebateSessionSummary[]> {
   let indexDirty = false;
 
   // Sidecar files share the debate- prefix but are not debates.
-  const files = fs.readdirSync(DEBATES_DIR).filter(f =>
+  const names = (files.list(DEBATES_DIR) ?? []).filter(f =>
     f.endsWith('.json') && f.startsWith('debate-') && !isDebateSidecarFile(f) && !isDiagnosticsFile(f)
   );
 
   const readQueue: Array<{ filename: string; filePath: string }> = [];
 
-  for (const f of files) {
+  for (const f of names) {
     const filePath = path.join(DEBATES_DIR, f);
     try {
-      const stat = fs.statSync(filePath);
+      const stat = statDebateFile(filePath);
       const cached = index.entries[f];
       if (cached && cached.mtimeMs === stat.mtimeMs) {
         summaries.push(cached.summary);
@@ -301,10 +306,10 @@ export async function listDebateSessions(): Promise<DebateSessionSummary[]> {
   // parallel as before.
   const reads = readQueue.map(({ filename, filePath }) => {
     const id = filename.replace(/^debate-/, '').replace(/\.json$/, '');
-    return withIdLock(id, 'read', () => fs.promises.readFile(filePath, 'utf-8')).then(raw => {
+    return withIdLock(id, 'read', () => readDebateFile(filePath)).then(raw => {
       const data = JSON.parse(raw) as Record<string, unknown>;
       const summary = extractSummary(data);
-      const stat = fs.statSync(filePath);
+      const stat = statDebateFile(filePath);
       nextIndex.entries[filename] = { mtimeMs: stat.mtimeMs, summary };
       summaries.push(summary);
     }).catch((err) => {
@@ -328,11 +333,10 @@ export async function listDebateSessions(): Promise<DebateSessionSummary[]> {
 export async function loadDebateSession(id: string): Promise<unknown> {
   const filePath = debateFilePath(id); // validates id — throws before touching the lock map
   return withIdLock(id, 'read', async () => {
-    if (!fs.existsSync(filePath)) {
+    if (!files.exists(filePath)) {
       throw new Error(`Debate session not found: ${id}`);
     }
-    const raw = await fs.promises.readFile(filePath, 'utf-8');
-    return JSON.parse(raw);
+    return JSON.parse(await readDebateFile(filePath));
   });
 }
 
@@ -370,10 +374,11 @@ function refreshIndexEntryAfterSave(id: string, session: unknown): void {
  * `refuse` (main's own passes, which only ever ADD to a stored debate) throws, as the hosted store does, and writes nothing. SO #7492 item 11.
  */
 function readStoredDebateSync(filePath: string, onUnreadable: 'copy-aside' | 'refuse'): unknown {
-  if (!fs.existsSync(filePath)) return null;
+  if (!files.exists(filePath)) return null;
   try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    return JSON.parse(files.read(filePath).toString('utf-8'));
   } catch (err) {
+    if (isPackPathRefusal(err)) throw err;
     const name = path.basename(filePath);
     if (onUnreadable === 'refuse') {
       throw new ActionableError({
@@ -386,7 +391,7 @@ function readStoredDebateSync(filePath: string, onUnreadable: 'copy-aside' | 're
     }
     const aside = `${filePath}.unreadable-${new Date().toISOString().replace(/[:.]/g, '-')}`;
     try {
-      fs.copyFileSync(filePath, aside);
+      files.write(aside, files.read(filePath), fs.renameSync);
     } catch (copyErr) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: `The unreadable stored debate ${name} could not be copied aside`, error: { name: (copyErr as Error).name ?? 'Error', message: String(copyErr) } });
     }
@@ -440,7 +445,6 @@ export async function saveServerOwnedFields(debateId: string, fields: Record<str
 
 /** Writes the debate `compose(stored)` returns under the per-id write lock; `compose` returning null leaves the debate alone. Answers whether it wrote. */
 async function saveLocked(rawId: unknown, caller: string, topic: CampSlice, compose: (stored: unknown) => unknown, onUnreadable: 'copy-aside' | 'refuse' = 'copy-aside'): Promise<boolean> {
-  ensureDebatesDir();
   if (!rawId || typeof rawId !== 'string') {
     throw new Error('Cannot save debate session: missing or invalid ID');
   }
@@ -466,9 +470,9 @@ async function saveLocked(rawId: unknown, caller: string, topic: CampSlice, comp
       });
     }
     try {
-      atomicWriteSync(filePath, json + '\n', recordLockHolder);
+      writeHeldFile(files, filePath, json + '\n');
     } catch (err) {
-      // t/1638: atomicWriteSync (t/1627) throws on a total-loss save naming only
+      // t/1638: writeHeldFile (t/1627) throws on a total-loss save naming only
       // filePath/tmpPath; re-throw enriched with the debate-specific state (id, run_id,
       // turn_count + preserved .tmp). record() + throw stay here (ADR-003 in-catch rule).
       const { runId, turnCount, tmpPath } = computeSaveLossContext(session, filePath);
@@ -478,7 +482,7 @@ async function saveLocked(rawId: unknown, caller: string, topic: CampSlice, comp
         data: { debateId: data.id, runId, turnCount, tmpPath },
         error: { name: (err as Error).name ?? 'Error', message: String((err as Error).message ?? err), stack: (err as Error).stack },
       });
-      // t/3415: when the inner failure is persistence.ts's own ActionableError, it has
+      // t/3415: when the inner failure is writeHeldFile's own ActionableError, it has
       // already computed the ACTUAL lock holder and correctly distinguished self-lock
       // ("the Electron process itself") from an external lock — reuse that diagnosis
       // instead of overwriting it with a hardcoded "Windows antivirus/indexer" guess,
@@ -538,15 +542,15 @@ const LEAD_IMAGE_EXTENSIONS = ['jpg', 'png', 'webp'] as const;
 
 export function deleteDebateSession(id: string): void {
   const filePath = debateFilePath(id);
-  if (!fs.existsSync(filePath)) {
+  if (!files.exists(filePath)) {
     throw new Error(`Debate session not found: ${id}`);
   }
   removeCliRunsSources(id); // before the debate, so a failure leaves the debate deletable again
-  fs.unlinkSync(filePath);
-  // t/2296: the stored lead image goes with its debate (rmSync of a link removes the link, never its target; a missing file is fine).
-  for (const ext of LEAD_IMAGE_EXTENSIONS) fs.rmSync(path.join(DEBATES_DIR, `debate-${id}.lead.${ext}`), { force: true });
-  // t/2993: so do its comments and glossary files. The debate is already gone, so a failure here warns and the delete still succeeds.
-  for (const name of [`debate-${id}-comments.json`, `debate-${id}-glossary.json`]) removeDebateSidecar(name);
+  files.remove(filePath);
+  // t/2296, t/2993: the stored lead image, comments and glossary go with their debate. The debate is already gone, so a failure
+  // here warns and the delete still succeeds.
+  const sidecars = [...LEAD_IMAGE_EXTENSIONS.map(ext => `debate-${id}.lead.${ext}`), `debate-${id}-comments.json`, `debate-${id}-glossary.json`];
+  for (const name of sidecars) removeDebateSidecar(name);
 
   // Remove from metadata index
   try {
@@ -561,7 +565,7 @@ export function deleteDebateSession(id: string): void {
 /** A missing file is fine. File names only in the warning, never contents. */
 function removeDebateSidecar(name: string): void {
   try {
-    fs.rmSync(path.join(DEBATES_DIR, name), { force: true });
+    files.remove(path.join(DEBATES_DIR, name));
   } catch (err) {
     const message = `Could not delete ${name} with its debate`;
     console.warn(`WARN debateIO: ${message}`);
@@ -577,33 +581,26 @@ function commentsFilePath(debateId: string): string {
 }
 
 export function loadDebateComments(debateId: string): unknown {
-  ensureDebatesDir();
   const filePath = commentsFilePath(debateId);
-  if (!fs.existsSync(filePath)) {
+  if (!files.exists(filePath)) {
     return { _schema_version: '1', debateId, comments: [] };
   }
-  const raw = fs.readFileSync(filePath, 'utf-8');
+  const raw = files.read(filePath).toString('utf-8');
   return JSON.parse(raw);
 }
 
 export function saveDebateComments(debateId: string, data: unknown): void {
-  ensureDebatesDir();
-  const filePath = commentsFilePath(debateId);
-  const tmpPath = filePath + '.tmp';
-  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
-  renameSyncWithRetry(tmpPath, filePath);
+  writeHeldFile(files, commentsFilePath(debateId), JSON.stringify(data, null, 2));
 }
 
 // ── Debate glossary (admin layer, t/1530) ──────────────────
 
 export function loadDebateGlossary(debateId: string): LoadedDebateGlossary {
-  ensureDebatesDir();
   return loadGlossaryFile(DEBATES_DIR, debateId);
 }
 
 /** The debate must exist: source_turns are checked against its transcript. */
 export async function saveDebateGlossary(debateId: string, glossary: unknown, baseVersion: string): Promise<SavedDebateGlossary> {
-  ensureDebatesDir();
   const session = await loadDebateSession(debateId) as { transcript?: unknown[] };
   const transcriptLength = Array.isArray(session.transcript) ? session.transcript.length : 0;
   return saveGlossaryFile(DEBATES_DIR, debateId, glossary, baseVersion, transcriptLength);

@@ -20,7 +20,8 @@ vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0') },
   safeStorage: { isEncryptionAvailable: vi.fn(() => false), encryptString: vi.fn(), decryptString: vi.fn() },
 }));
-vi.mock('../fileIO.js', () => ({
+vi.mock('../fileIO.js', async () => ({
+  dataFiles: (await import('../packDataFiles.js')).createDataFiles({ root: () => hoisted.root, isPack: () => false }),
   PROJECT_ROOT: hoisted.root,
   getDataRootPath: vi.fn(() => hoisted.root),
   resolveDataPath: vi.fn((p: string) => p),

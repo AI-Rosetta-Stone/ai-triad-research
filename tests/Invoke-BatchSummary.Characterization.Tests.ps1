@@ -149,6 +149,34 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
             Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 0 -Exactly
         }
 
+        It '-WhatIf returns the TopicCallPlan contract without spending (t/3175)' {
+            New-Doc -Id 'd1' -PovTags 'safetyist'
+            & (Get-Module RosettaStone) { param($P)
+                Update-RSSetupFlow -Path $P -Create -Change { param($f) }
+            } $script:root
+            $r = Invoke-BatchSummary -ForceAll -WhatIf 6>$null 3>$null
+            $r.PSObject.TypeNames | Should -Contain 'TopicCallPlan'
+            $r.Calls | Should -Be 1
+            $r.Parts[0].Part | Should -Be 'd1/chunk-1'
+            $r.Parts[0].ExpectedOutputTokens | Should -Be 2000
+            $r.Parts[0].MaxOutputTokens | Should -Be 8000
+            [double]$r.CostUsdLow | Should -BeGreaterThan 0
+            [double]$r.CostUsdHigh | Should -BeGreaterThan ([double]$r.CostUsdLow)
+            $r.WithinBudget | Should -BeTrue
+            Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 0 -Exactly
+        }
+
+        It 'keeps unpriced models working when the AI topic has no setup flow' {
+            # Picked from the registry, so no model id is named here and the test survives that model gaining a price.
+            $Registry = Get-Content -Raw (Join-Path $PSScriptRoot '..' 'ai-models.json') | ConvertFrom-Json -AsHashtable
+            $Unpriced = @($Registry.models.id | Where-Object { -not $Registry.pricing.ContainsKey($_) })[0]
+            $Unpriced | Should -Not -BeNullOrEmpty
+            New-Doc -Id 'd1' -PovTags 'safetyist'
+            { Invoke-BatchSummary -ForceAll -Model $Unpriced -DryRun 6>$null 3>$null } | Should -Not -Throw
+            Invoke-BatchSummary -ForceAll -Model $Unpriced 6>$null 3>$null
+            Should -Invoke Invoke-DocSummaryWithCapture -ModuleName AITriad -Times 1 -Exactly
+        }
+
         It 'skips docs whose snapshot is missing or empty, and ignores _inbox' {
             New-Doc -Id 'good' -PovTags 'safetyist'
             New-Doc -Id 'nosnap' -PovTags 'safetyist' -NoSnapshot
@@ -185,8 +213,8 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
         }
 
         It 'git diff of TAXONOMY_VERSION commits picks the affected camps; others are marked current' {
-            Mock git -ModuleName AITriad -ParameterFilter { $args[0] -eq 'log' } { 'bbbbbbbbbbbbbbbb', 'aaaaaaaaaaaaaaaa' }
-            Mock git -ModuleName AITriad -ParameterFilter { $args[0] -eq 'diff' } { 'taxonomy/Origin/safetyist.json', 'taxonomy/Origin/README.md' }
+            Mock Invoke-AITDataGit -ModuleName AITriad -ParameterFilter { $Arguments[0] -eq 'log' } { [pscustomobject]@{ Output = @('bbbbbbbbbbbbbbbb', 'aaaaaaaaaaaaaaaa') } }
+            Mock Invoke-AITDataGit -ModuleName AITriad -ParameterFilter { $Arguments[0] -eq 'diff' } { [pscustomobject]@{ Output = @('taxonomy/Origin/safetyist.json', 'taxonomy/Origin/README.md') } }
             New-Doc -Id 'saf' -PovTags 'safetyist'
             New-Doc -Id 'acc' -PovTags 'accelerationist'
             New-Doc -Id 'none' -PovTags @()
@@ -207,8 +235,8 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
         }
 
         It 'situations.json fans out to every camp' {
-            Mock git -ModuleName AITriad -ParameterFilter { $args[0] -eq 'log' } { 'bbbbbbbbbbbbbbbb', 'aaaaaaaaaaaaaaaa' }
-            Mock git -ModuleName AITriad -ParameterFilter { $args[0] -eq 'diff' } { 'taxonomy/Origin/situations.json' }
+            Mock Invoke-AITDataGit -ModuleName AITriad -ParameterFilter { $Arguments[0] -eq 'log' } { [pscustomobject]@{ Output = @('bbbbbbbbbbbbbbbb', 'aaaaaaaaaaaaaaaa') } }
+            Mock Invoke-AITDataGit -ModuleName AITriad -ParameterFilter { $Arguments[0] -eq 'diff' } { [pscustomobject]@{ Output = @('taxonomy/Origin/situations.json') } }
             New-Doc -Id 'acc' -PovTags 'accelerationist'
             New-Doc -Id 'skp' -PovTags 'skeptic'
             $out = Invoke-Batch
@@ -217,7 +245,7 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
         }
 
         It 'treats every taxonomy file as changed when there is only one version commit' {
-            Mock git -ModuleName AITriad -ParameterFilter { $args[0] -eq 'log' } { 'bbbbbbbbbbbbbbbb' }
+            Mock Invoke-AITDataGit -ModuleName AITriad -ParameterFilter { $Arguments[0] -eq 'log' } { [pscustomobject]@{ Output = @('bbbbbbbbbbbbbbbb') } }
             New-Doc -Id 'acc' -PovTags 'accelerationist'
             $out = Invoke-Batch
             $out | Should -Match 'No previous version commit found'
@@ -226,8 +254,8 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
         }
 
         It 'returns early, touching nothing, when no taxonomy file changed' {
-            Mock git -ModuleName AITriad -ParameterFilter { $args[0] -eq 'log' } { 'bbbbbbbbbbbbbbbb', 'aaaaaaaaaaaaaaaa' }
-            Mock git -ModuleName AITriad -ParameterFilter { $args[0] -eq 'diff' } { 'taxonomy/Origin/README.md' }
+            Mock Invoke-AITDataGit -ModuleName AITriad -ParameterFilter { $Arguments[0] -eq 'log' } { [pscustomobject]@{ Output = @('bbbbbbbbbbbbbbbb', 'aaaaaaaaaaaaaaaa') } }
+            Mock Invoke-AITDataGit -ModuleName AITriad -ParameterFilter { $Arguments[0] -eq 'diff' } { [pscustomobject]@{ Output = @('taxonomy/Origin/README.md') } }
             New-Doc -Id 'acc' -PovTags 'accelerationist'
             $out = Invoke-Batch
             $out | Should -Match 'No taxonomy files changed. Nothing to reprocess.'

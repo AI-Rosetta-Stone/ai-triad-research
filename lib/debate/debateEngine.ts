@@ -97,7 +97,7 @@ import { persistDebateCruxes, loadRegistry, findRelevantPriorCruxes, formatPrior
 import { findAndEnrichPromotionCandidates, computeWeightAdjustments, weightAdjustmentsToProposals } from './cruxTaxonomyFeedback.js';
 import { computeConfidenceUpdates, computePriorityUpdates, confidenceUpdatesToProposals, priorityUpdatesToProposals } from './confidenceEvolution.js';
 import { computeOperationalityUpdates, operationalityUpdatesToProposals } from './operationalityEvolution.js';
-import { computeInterpretationRevisionProposals } from './situationInterpretationEvolution.js';
+import { computeInterpretationRevisionProposalsIn } from './situationInterpretationEvolution.js';
 import { formatTaxonomyContext, computeInjectionManifest } from './taxonomyContext.js';
 import { formatVocabularyContext } from './vocabularyContext.js';
 import { disambiguateTerms } from './vocabularyDisambiguation.js';
@@ -789,7 +789,7 @@ export class DebateEngine {
           const sitNodes = (this.taxonomy as unknown as Record<string, { nodes?: SituationNode[] }>).situations?.nodes ?? [];
           if (sitNodes.length > 0) {
             try {
-              const interpProposals = computeInterpretationRevisionProposals({
+              const interpProposals = computeInterpretationRevisionProposalsIn(this.topic, {
                 nodes: an.nodes, edges: an.edges, situations: sitNodes, debateId,
               });
               proposals.push(...interpProposals);
@@ -1342,9 +1342,9 @@ export class DebateEngine {
   /** Enrich taxonomy refs with relevance scores and primary flags from the last injection manifest. */
   private _nodeLabelMap?: Map<string, string>;
 
-  /** Pre-loaded source evidence index (lazy). */
-  private _sourceEvidenceIndex?: import('./evidenceFromSummaries.js').SourceEvidenceIndex;
-  private _docTitles?: import('./evidenceFromSummaries.js').DocMetaMap;
+  /** Pre-loaded source evidence index (lazy). null: looked for and absent, so it is not looked for (and warned about) again (t/3180). */
+  private _sourceEvidenceIndex?: import('./evidenceFromSummaries.js').SourceEvidenceIndex | null;
+  private _docTitles?: import('./evidenceFromSummaries.js').DocMetaMap | null;
 
   /** Load source evidence index from configured taxonomy directory. Returns undefined if not found. */
   private loadSourceEvidenceIndex(): import('./evidenceFromSummaries.js').SourceEvidenceIndex | undefined {
@@ -1352,9 +1352,8 @@ export class DebateEngine {
   }
 
   private get sourceEvidenceIndex(): import('./evidenceFromSummaries.js').SourceEvidenceIndex | undefined {
-    if (this._sourceEvidenceIndex !== undefined) return this._sourceEvidenceIndex;
-    this._sourceEvidenceIndex = this.loadSourceEvidenceIndex() as unknown as import('./evidenceFromSummaries.js').SourceEvidenceIndex;
-    return this._sourceEvidenceIndex;
+    if (this._sourceEvidenceIndex === undefined) this._sourceEvidenceIndex = this.loadSourceEvidenceIndex() ?? null;
+    return this._sourceEvidenceIndex ?? undefined;
   }
 
   /** Load document metadata map from configured sources directory. Returns undefined if not found. */
@@ -1364,10 +1363,9 @@ export class DebateEngine {
 
   /** Map of doc_id → source metadata with title, URL, provenance (lazy). */
   private get docTitles(): import('./evidenceFromSummaries.js').DocMetaMap | undefined {
-    if (this._docTitles !== undefined) return this._docTitles;
     // t/492: a host with no sources directory on disk supplies the titles in the config.
-    this._docTitles = this.config.docTitles ?? this.loadDocTitles();
-    return this._docTitles;
+    if (this._docTitles === undefined) this._docTitles = this.config.docTitles ?? this.loadDocTitles() ?? null;
+    return this._docTitles ?? undefined;
   }
 
   /** Post-turn summarization (DT-2): generate brief + medium summaries. Non-blocking — failure is logged, not thrown. */

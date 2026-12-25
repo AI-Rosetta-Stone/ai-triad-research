@@ -55,8 +55,9 @@ function Export-SourcesIndex {
 
     $sourceCommit = $null
     if (Test-Path -LiteralPath (Join-Path $SourcesDir '.git')) {
-        $sourceCommit = (git -C $SourcesDir rev-parse HEAD 2>$null)
-        if ($LASTEXITCODE -ne 0 -or -not $sourceCommit) { $sourceCommit = $null }
+        $run = Invoke-AITDataGit -Directory $SourcesDir -Arguments @('rev-parse', 'HEAD')
+        $sourceCommit = $run.Output | Select-Object -First 1
+        if ($run.ExitCode -ne 0 -or -not $sourceCommit) { $sourceCommit = $null }
     }
     if (-not $sourceCommit) {
         Write-Warning "Export-SourcesIndex: '$SourcesDir' is not a git checkout with a resolvable HEAD; source_commit will be null, so the index cannot be tied to a source revision."

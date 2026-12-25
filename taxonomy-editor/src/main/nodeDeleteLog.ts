@@ -18,6 +18,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { getDataRootPath } from './fileIO.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
+import { assertNotLink } from './packDataFiles.js';
 
 /** Conservative PIPE_BUF floor (Linux = 4096; POSIX minimum = 512). A single write() of a buffer
  *  below this to an O_APPEND fd is atomic, so concurrent appends can't interleave a line. */
@@ -45,6 +46,7 @@ export function getNodeDeleteLogPath(): string {
 function nextAdvisoryId(logPath: string): number {
   let fd: number | null = null;
   try {
+    assertNotLink(logPath);
     fd = fs.openSync(logPath, 'r');
     const size = fs.fstatSync(fd).size;
     if (size === 0) return 1;
@@ -106,6 +108,7 @@ export function writeNodeDeleteLogEntry(entry: NodeDeleteLogEntry, pathOverride?
         data: { bytes: line.length, pipeBuf: PIPE_BUF, nodeId: entry.nodeId },
       });
     }
+    assertNotLink(logPath);
     fd = fs.openSync(logPath, 'a');
     fs.writeSync(fd, line); // JSON.stringify escapes newlines (no JSONL injection), path is fixed constant
   } catch (err) {

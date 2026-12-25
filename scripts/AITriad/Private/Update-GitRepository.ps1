@@ -33,6 +33,10 @@ function Update-GitRepository {
         Write-Verbose "Update-GitRepository: $Path is not a git repository — skipping"
         return $false
     }
+    if (Get-AITTopicRepository -Directory $Path) {
+        Write-Warn "The $Label is a topic pack, which is not updated automatically"
+        return $false
+    }
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
         Write-Warn "git is not available — using the local copy of the $Label as-is"
         return $false

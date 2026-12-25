@@ -5,6 +5,7 @@ import { INTRO_TITLE } from '@lib/electron-shared/introCopy';
 import { goToPath } from '../../navigation/restore';
 import { defaultCampPrefix } from '../../navigation/campTabs';
 import { useTopic } from '../../topic/TopicProvider';
+import { useIntroCopy } from '../../topic/useIntroCopy';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
 import { HOME_PERSPECTIVES_ID, HOME_UPDATE_SLOT_ID } from './homeSlots';
 import './HomeStatusStrip.css';
@@ -69,6 +70,7 @@ function SignInMenu() {
 
 export function HomeStatusStrip({ onDebate }: { onDebate: () => void }) {
   const topic = useTopic();
+  const hasVoices = !!useIntroCopy().fields.voices; // t/3130: no voices, no Perspectives block to scroll to
   const auth = useAuthStatus();
   const guest = isWeb() && auth?.anonymous === true; // no principal: a guest. Desktop has no anonymous mode.
   return (
@@ -76,7 +78,7 @@ export function HomeStatusStrip({ onDebate }: { onDebate: () => void }) {
       <span className="home-strip-name">{INTRO_TITLE}</span>
       <nav className="home-strip-nav" aria-label="Home sections">
         <button type="button" className="home-strip-link" onClick={onDebate}>Debate</button>
-        <button type="button" className="home-strip-link" onClick={() => document.getElementById(HOME_PERSPECTIVES_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Perspectives</button>
+        {hasVoices && <button type="button" className="home-strip-link" onClick={() => document.getElementById(HOME_PERSPECTIVES_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Perspectives</button>}
         {NAV.map(n => {
           const path = n.path === '/taxonomy' ? `/taxonomy/${defaultCampPrefix(topic)}` : n.path;
           return (

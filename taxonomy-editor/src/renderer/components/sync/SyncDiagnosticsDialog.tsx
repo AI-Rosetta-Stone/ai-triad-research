@@ -25,19 +25,19 @@ function StatusDot({ ok }: { ok: boolean }) {
 }
 
 function FileStatusIcon({ file }: { file: DiagnosticsFile }) {
-  if (!file.exists) return <span className="file-status-icon file-status-missing" title="Missing">\u274C</span>;
-  if (file.git_status === 'D') return <span className="file-status-icon file-status-missing" title="Deleted">\u274C</span>;
-  if (file.git_status) return <span className="file-status-icon file-status-modified" title={`Modified (${file.git_status})`}>\uD83D\uDFE1</span>;
-  return <span className="file-status-icon file-status-clean" title="Clean">\u2705</span>;
+  if (!file.exists) return <span className="file-status-icon file-status-missing" title="Missing">❌</span>;
+  if (file.git_status === 'D') return <span className="file-status-icon file-status-missing" title="Deleted">❌</span>;
+  if (file.git_status) return <span className="file-status-icon file-status-modified" title={`Modified (${file.git_status})`}>🟡</span>;
+  return <span className="file-status-icon file-status-clean" title="Clean">✅</span>;
 }
 
 function EditCountsCell({ counts }: { counts: EditCounts | null }) {
-  if (!counts) return <span className="sync-diag-muted">\u2014</span>;
+  if (!counts) return <span className="sync-diag-muted">—</span>;
   const parts: string[] = [];
   if (counts.added > 0) parts.push(`+${counts.added}`);
   if (counts.modified > 0) parts.push(`~${counts.modified}`);
   if (counts.deleted > 0) parts.push(`-${counts.deleted}`);
-  if (parts.length === 0) return <span className="sync-diag-muted">\u2014</span>;
+  if (parts.length === 0) return <span className="sync-diag-muted">—</span>;
   return (
     <span className="edit-counts" title={`${counts.added} added, ${counts.modified} modified, ${counts.deleted} deleted`}>
       {counts.added > 0 && <span className="edit-count-added">+{counts.added}</span>}

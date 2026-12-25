@@ -557,6 +557,23 @@ Describe 'Invoke-TaxonomyProposal characterization (t/3910)' -Tag 'taxonomy' {
         $prompt | Should -Not -Match '"used_by_nodes":(null|")'
     }
 
+    It 'WhatIf returns the TopicCallPlan contract without spending (t/3175)' {
+        $scenario = @{ Name = 'whatif-contract'; Health = 'rich'; PassHealth = $true; Params = @{ Model = 'gemini-3.6-flash'; WhatIf = $true } }
+        $actual = script:Invoke-Scenario $scenario | ConvertFrom-Json
+        @($actual.output).Count | Should -Be 1
+        $plan = $actual.output[0]
+        $plan.calls | Should -Be 1
+        $plan.parts[0].part | Should -Be 'taxonomy-proposal'
+        $plan.parts[0].model | Should -Be 'gemini-3.6-flash'
+        $plan.parts[0].inputTokens | Should -Be 1054
+        $plan.parts[0].expectedOutputTokens | Should -Be 2000
+        $plan.parts[0].maxOutputTokens | Should -Be 8000
+        [double]$plan.costUsdLow | Should -BeGreaterThan 0
+        [double]$plan.costUsdHigh | Should -BeGreaterThan ([double]$plan.costUsdLow)
+        $plan.withinBudget | Should -BeTrue
+        @($actual.calls | Where-Object { $_.call -in 'resolveKey', 'ai' }).Count | Should -Be 0
+    }
+
     It '-DryRun resolves no API key and calls no AI (<Name>)' -ForEach @(
         $script:Scenarios | Where-Object { $_.Name -eq 'dryrun' }
     ) {

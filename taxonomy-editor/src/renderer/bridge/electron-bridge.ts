@@ -319,6 +319,7 @@ export const api: AppAPI = {
   getOpenTopic: () => window.electronAPI.getOpenTopic(), // t/3048: the answer is read by topic/entryTopic.ts
   // t/2749 / t/2751: the desktop answers for the open topic (no argument; `id` in the body says which). A resolver error comes back as a value,
   // because IPC drops a thrown error's `code`; it is thrown here.
+  getSourceMarks: () => window.electronAPI.getSourceMarks(), // t/3303
   getTopicPersonas: async () => {
     const answer = await window.electronAPI.getTopicPersonas();
     if ('error' in answer) {

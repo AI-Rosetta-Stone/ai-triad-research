@@ -203,18 +203,17 @@ Respond ONLY with a JSON object (no markdown, no code fences):
 }`;
 }
 
-/** Phase 3: Evaluate preferences + policy implications from argument map and disagreements */
+/** Phase 3: Evaluate preferences from argument map and disagreements */
 export function synthEvaluatePrompt(
   /** The debate topic's camps (t/2754): the JSON examples name its camp keys. */
   camps: CampSlice,
   topic: string,
   disagreements: string,
   argumentMap: string,
-  policyContext: string = '',
   audience?: DebateAudience,
 ): string {
   const [first, second] = exampleCamps(camps);
-  return `You are a debate analyst. Evaluate which arguments are stronger and identify policy implications.
+  return `You are a debate analyst. Evaluate which arguments are stronger.
 ${getSynthesisReadingLevel(audience)}
 
 === DEBATE TOPIC ===
@@ -240,7 +239,6 @@ Tasks:
 
    Weight criteria f and g equally with the existing five when evaluating for a policymaker audience. A technically superior position that cannot be implemented is less valuable to this audience than a feasible one.` : ''}
    If genuinely undecidable, say so and explain what evidence would tip the balance.
-2. Policy implications: For each significant disagreement, identify what concrete policy actions would differ depending on which position prevails.${policyContext ? ` Reference pol-NNN IDs from the policy registry when applicable.${policyContext}` : ''}
 
 ${SELF_CONTAINED_NAMES_RULE}
 
@@ -248,10 +246,9 @@ ${READER_TEXT_RULES}
 
 === NEUTRALIZATION PASS ===
 After completing your analysis, review every free-text field before writing the final JSON:
-- PRESERVE: all evaluative conclusions, evidential reasoning, criterion-based judgments, and policy relationships
+- PRESERVE: all evaluative conclusions, evidential reasoning, and criterion-based judgments
 - NEUTRALIZE: stance-loaded vocabulary, camp-specific rhetorical moves, and emotional register tied to one position
 - "rationale" fields must present evaluative reasoning in neutral analytical language — base the evaluation on the five preference criteria listed in Task 1 (empirical_evidence, logical_validity, source_authority, specificity, scope), not on the winning position's rhetorical register
-- "implication" fields must describe policy consequences neutrally, not advocate for either side
 - "what_would_change_this" must frame the epistemic gap objectively, not from one camp's perspective
 
 Respond ONLY with a JSON object (no markdown, no code fences):
@@ -263,9 +260,6 @@ Respond ONLY with a JSON object (no markdown, no code fences):
   },
   "preferences": [
     {"conflict": "description of disagreement", "disagreement_id": "the id of the disagreement above this evaluates, copied exactly (e.g. d1)", "claim_ids": ["C1", "C2"], "prevails": "C2 or undecidable", "criterion": "empirical_evidence or logical_validity or source_authority or specificity or scope", "rationale": "2-3 sentences explaining why", "what_would_change_this": "what evidence would flip the verdict"}
-  ],
-  "policy_implications": [
-    {"disagreement": "the policy-relevant disagreement", ${policyContext ? '"policy_refs": ["pol-NNN"], ' : ''}"implication": "how this affects what policy should be adopted"}
   ]
 }`;
 }
@@ -277,7 +271,6 @@ export function debateSynthesisPrompt(
   topic: string,
   transcript: string,
   hasSourceDocument: boolean = false,
-  policyContext: string = '',
   audience?: DebateAudience,
 ): string {
   const [first, second] = exampleCamps(camps);
@@ -352,7 +345,6 @@ Identify:
    e. "scope" — which position accounts for more of the relevant considerations?
    A position can prevail on one criterion while losing on another.
    If genuinely undecidable, say so and explain what evidence would tip the balance.${documentAnalysis}
-9. Policy implications: For each significant disagreement, identify what concrete policy actions would differ depending on which position prevails.${policyContext ? ` Reference pol-NNN IDs from the policy registry when applicable.${policyContext}` : ' Describe implied policy directions based on the debaters\' positions.'}
 
 ORDER: list areas_of_agreement, areas_of_disagreement and cruxes by importance to the debate question, most important first. Readers see only the first three of each list. Set "answers_question": true on an agreement only when it directly answers or decides the debate question; false otherwise. Set "decisive": true on exactly one disagreement and exactly one crux: the one whose resolution would most change the answer to the debate question; false on all others.
 
@@ -372,9 +364,6 @@ Respond ONLY with a JSON object (no markdown, no code fences):
   ],
   "preferences": [
     {"conflict": "description of the disagreement", "claim_ids": ["C1", "C2"], "prevails": "C2 or undecidable", "criterion": "empirical_evidence or logical_validity or source_authority or specificity or scope", "rationale": "2-3 sentences explaining why", "what_would_change_this": "what evidence would flip the verdict"}
-  ],
-  "policy_implications": [
-    {"disagreement": "the policy-relevant disagreement", ${policyContext ? '"policy_refs": ["pol-NNN"], ' : ''}"implication": "how this disagreement affects what policy should be adopted"}
   ]${documentSchema}
 }`;
 }

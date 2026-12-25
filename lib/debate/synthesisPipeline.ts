@@ -13,8 +13,6 @@
 // ────────────────────────────────────────────────────────────
 
 import type { ExtendedAIAdapter } from './aiAdapter.js';
-import { debatePolicyRanker, synthesisPolicyLines, type PolicyVectors } from './policyRanker.js';
-import type { PolicyRankingRecord } from './policySelect.js';
 import type { AIAdapter } from './aiAdapter.js';
 import type { DebateConfig } from './debateEngine.js';
 import type { DebateSession, TranscriptEntry, SpeakerId, MissingArgument } from './types.js';
@@ -36,8 +34,7 @@ import { runNeutralEvaluation, buildSpeakerMapping, resolveEvaluatorModel } from
 import { buildMediumTierSummary, buildDistantTierSummary } from './tieredCompression.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { unreadableListLines } from './synthesisOrder.js';
-import { computeNodeEngagement, type EngagementTranscriptEntry } from './reflectionScope.js';
-import { POV_PREFIXES } from './nodeIdUtils.js';
+import { engagementByNode, type EngagementTranscriptEntry } from './reflectionScope.js';
 
 export interface SynthesisContext {
   session: DebateSession;
@@ -63,24 +60,10 @@ export class SynthesisPipeline {
     this.ctx = ctx;
   }
 
-  /** t/3170: ranked against the debate topic exactly as each turn's policy list is. */
-  private async synthesisPolicies(onRank: (record: PolicyRankingRecord) => void): Promise<string[] | undefined> {
-    const { policyRanker } = await debatePolicyRanker(this.ctx.session.topic, {
-      embedQuery: async (q) => (await (this.ctx.adapter as ExtendedAIAdapter).computeQueryEmbedding?.(q))?.vector,
-      vectors: async () => this.ctx.taxonomy.embeddings as PolicyVectors,
-      debateId: this.ctx.session.id,
-      onRank,
-    });
-    return synthesisPolicyLines(this.ctx.taxonomy.policyRegistry, policyRanker);
-  }
-
   async runSynthesis(maxPhase?: number): Promise<void> {
     this.ctx.progress('concluding', undefined, 'Generating synthesis');
 
     const fullTranscript = formatRecentTranscript(this.ctx.session.transcript, this.ctx.camps, SYNTHESIS_TRANSCRIPT_WINDOW, this.ctx.session.context_summaries);
-
-    let policyRanking: PolicyRankingRecord | undefined;
-    const policyLines = await this.synthesisPolicies(record => { policyRanking = record; });
 
     const result = await runSynthesisPhases(
       {
@@ -89,7 +72,6 @@ export class SynthesisPipeline {
         transcript: fullTranscript,
         audience: this.ctx.config.audience,
         cruxTracker: this.ctx.session.crux_tracker,
-        policyLines,
         hasSourceDoc: this.ctx.config.sourceType === 'document' || this.ctx.config.sourceType === 'url',
         debateId: this.ctx.session.id,
         transcriptEntries: this.ctx.session.transcript,
@@ -219,7 +201,6 @@ export class SynthesisPipeline {
     });
 
     this.ctx.recordDiagnostic(entry.id, {
-      policy_ranking: policyRanking,
       raw_response: JSON.stringify({ ...result.rawResponses, stop_reasons: result.stopReasons }), // t/1895
       model: this.ctx.config.model,
       response_time_ms: elapsed,
@@ -320,16 +301,11 @@ export class SynthesisPipeline {
       // Rank by engagement before the 25-node cap (t/3512): the cap used to keep whatever the POV
       // files listed first, so a node cited 5x and attacked could be cut while an incidental one
       // survived. Nodes the debate actually tested now come first.
-      const refEngagement = new Map<string, number>();
-      for (const povPrefix of Object.keys(POV_PREFIXES)) {
-        for (const e of computeNodeEngagement({
-          transcript: this.ctx.session.transcript as unknown as EngagementTranscriptEntry[],
-          anNodes: this.ctx.session.argument_network?.nodes ?? [],
-          anEdges: this.ctx.session.argument_network?.edges ?? [],
-        }, povPrefix)) {
-          refEngagement.set(e.nodeId, e.score);
-        }
-      }
+      const refEngagement = engagementByNode({
+        transcript: this.ctx.session.transcript as unknown as EngagementTranscriptEntry[],
+        anNodes: this.ctx.session.argument_network?.nodes ?? [],
+        anEdges: this.ctx.session.argument_network?.edges ?? [],
+      }, this.ctx.camps.camps.map(camp => camp.nodePrefix));
       referencedNodes.sort((a, b) => (refEngagement.get(b.id) ?? 0) - (refEngagement.get(a.id) ?? 0) || a.id.localeCompare(b.id));
 
       const an = this.ctx.session.argument_network;

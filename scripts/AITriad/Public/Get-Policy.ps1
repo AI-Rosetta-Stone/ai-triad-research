@@ -9,7 +9,7 @@ function Get-Policy {
         Searches the policy_actions.json registry by ID, keyword, or POV.
         Returns policy entries with their cross-node usage and edge summary.
     .PARAMETER Id
-        One or more policy IDs (e.g. pol-001). Supports wildcards.
+        One or more policy IDs (e.g. pol-001). Supports wildcards. A merged policy is returned only by ID.
     .PARAMETER Keyword
         Search action text for this keyword (case-insensitive).
     .PARAMETER POV
@@ -75,6 +75,11 @@ function Get-Policy {
         })
     }
 
+    else {
+        # A merged policy is returned only when asked for by ID (t/3246).
+        $Policies = @($Policies | Where-Object { -not (Test-PolicyMerged $_) })
+    }
+
     if ($Keyword) {
         $Policies = @($Policies | Where-Object { $_.action -match [regex]::Escape($Keyword) })
     }
@@ -93,7 +98,10 @@ function Get-Policy {
         $PovFiles = Get-TopicPovFileMapForRead   # the active topic's buckets and files (t/3271)
         foreach ($PovKey in $PovFiles.Keys) {
             $FilePath = Join-Path $TaxDir $PovFiles[$PovKey]
-            if (-not (Test-Path $FilePath)) { continue }
+            if (-not (Test-Path $FilePath)) {
+                Write-MissingTopicFileWarning -Command 'Get-Policy -IncludeUsage' -Path $FilePath -Effect 'its nodes are left out of the policies'' usage'
+                continue
+            }
             $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
             foreach ($Node in $FileData.nodes) {
                 if (-not $Node.PSObject.Properties['graph_attributes'] -or $null -eq $Node.graph_attributes) { continue }
