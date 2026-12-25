@@ -132,8 +132,26 @@ function Invoke-TopicDebateCli {
         $Ended = Wait-TopicStepProcess -Process $Process -TimeoutSec 3600
         if ($Ended -ne 'Exited') { Stop-TopicStep -Code 'Offline' -Problem 'The test debate did not finish within an hour, so it was stopped.' -NextSteps @('Check your connection and run it again') }
         $Debate = Join-Path $Config['outputDir'] "$($Config['slug'])-debate.json"
+        $Reply = $null
+        if (-not $PlanOnly -and -not [string]::IsNullOrWhiteSpace($Out.Result)) {
+            try { $Reply = $Out.Result.Trim() | ConvertFrom-Json -Depth 30 }
+            catch { Write-Warning "TopicSetupStep: the debate result was not readable JSON: $($_.Exception.Message)" }
+        }
         if ($Process.ExitCode -eq 0 -and $PlanOnly) { return @(($Out.Result.Trim() | ConvertFrom-Json).calls) }
-        if ($Process.ExitCode -eq 0 -and (Test-Path -LiteralPath $Debate -PathType Leaf)) { return [pscustomobject]@{ debatePath = $Debate } }
+        if ($Process.ExitCode -eq 0 -and (Test-Path -LiteralPath $Debate -PathType Leaf)) {
+            return [pscustomobject]@{ debatePath = $Debate; stats = $(if ($Reply -and $Reply.PSObject.Properties['stats']) { $Reply.stats } else { $null }) }
+        }
+        if ($Reply) {
+            $rec = New-ActionableError -AsErrorRecord -Goal 'Run the topic voice test debate' `
+                -Problem "The debate ended without a result (exit code $($Process.ExitCode))." `
+                -Location 'Invoke-TopicDebateCli' `
+                -NextSteps @('Review the debate error and run it again when the cause is fixed')
+            if ($Reply.PSObject.Properties['stats']) {
+                $rec.Exception.Data['Usage'] = $Reply.stats
+                $rec.Exception.Data['total_api_calls'] = Get-TopicCallCount -Result $Reply
+            }
+            throw $rec
+        }
         Write-Verbose "cli.ts stderr: $($ErrText.Result)"
         Stop-TopicStep -Code 'Internal' -Problem "The debate ended without a result (exit code $($Process.ExitCode))." -NextSteps @('Run again with -Verbose to see its message')
     }

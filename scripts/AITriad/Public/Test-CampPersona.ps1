@@ -67,7 +67,7 @@ function Test-CampPersona {
             $R | Add-Member -NotePropertyName total_api_calls -NotePropertyValue $Planned.Count -Force
             $R
         }
-        $Calls = $Planned.Count
+        $Calls = Get-TopicCallCount -Result $Reply
     }
     catch {
         $Why = [string]$_.Exception.Data['TopicStatus']
@@ -79,6 +79,8 @@ function Test-CampPersona {
         else {
             $Status = 'Failed'
             $Failure = RosettaStone\New-RSTopicError -ErrorRecord $_
+            $failureUsage = $_.Exception.Data['Usage']
+            if ($null -ne $failureUsage) { $Calls = Get-TopicCallCount -Result ([pscustomobject]@{ Usage = $failureUsage }) }
             Write-Warning "Test-CampPersona did not complete: $($_.Exception.Message)"
         }
     }
