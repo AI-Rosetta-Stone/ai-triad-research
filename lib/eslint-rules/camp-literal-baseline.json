@@ -143,6 +143,7 @@
   "taxonomy-editor/src/renderer/components/taxonomy/SoulDocDialog.tsx": 6,
   "taxonomy-editor/src/renderer/components/taxonomy/TaxonomyRefDetail.tsx": 3,
   "taxonomy-editor/src/renderer/components/taxonomy/ValidationTab.tsx": 3,
+  "taxonomy-editor/src/renderer/components/topicSetup/campDraft.ts": 1,
   "taxonomy-editor/src/renderer/data/emotionalRegisterInfo.ts": 9,
   "taxonomy-editor/src/renderer/data/epistemicTypeInfo.ts": 5,
   "taxonomy-editor/src/renderer/data/fallacyInfo.ts": 5,
