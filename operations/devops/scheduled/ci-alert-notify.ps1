@@ -129,6 +129,10 @@ $statePath = Join-Path $Dir 'ci-alert-notify-state.json'
 $stampPath = Join-Path $Dir 'ci-alert-notify-last-success.json'
 function Get-UtcStamp { (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
 function Log([string]$m) { Add-Content -LiteralPath $logPath -Value ('{0} {1}' -f (Get-UtcStamp), $m) }
+# A warning from the readers or the planner goes to the log file too: a scheduled run has no console anyone reads.
+function Invoke-Logged([scriptblock]$Call) {
+    foreach ($o in & $Call 3>&1) { if ($o -is [System.Management.Automation.WarningRecord]) { Log "WARN: $($o.Message)" } else { $o } }
+}
 # Write to a sibling file and rename over: a reader, or a run killed half way, never sees a partial file.
 function Save-Json([string]$Path, $Value) {
     $tmp = '{0}.{1}.tmp' -f $Path, $PID
@@ -139,7 +143,7 @@ function Save-Json([string]$Path, $Value) {
 Log 'run start (t/2385)'
 $lock = $null
 try { $lock = [IO.File]::Open((Join-Path $Dir 'ci-alert-notify.lock'), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None) }
-catch [IO.IOException] { Log 'WARN: another run holds the lock; this run does nothing'; exit 0 }
+catch [IO.IOException] { Log "WARN: the lock could not be taken, most likely another run holds it; this run does nothing ($($_.Exception.Message))"; exit 0 }
 try {
     # One file: 'owners' is what each owner was last sent; 'readError' is when an unreadable source was last reported.
     $record = @{ owners = @{} }
@@ -147,6 +151,7 @@ try {
         try {
             $read = Get-Content -Raw -LiteralPath $statePath | ConvertFrom-Json -AsHashtable -DateKind String
             if ($read['owners']) { $record = $read }
+            else { Log 'WARN: the state file has no owners; every open alert is sent again' }
         }
         catch { Log "WARN: state file unreadable ($($_.Exception.Message)); every open alert is sent again" }
     }
@@ -154,7 +159,7 @@ try {
     $write = { Save-Json $statePath $record }
     $now = [datetime]::UtcNow
 
-    try { $items = @(Get-CiAlertItem) }
+    try { $items = @(Invoke-Logged { Get-CiAlertItem }) }
     catch {
         $problem = $_.Exception.Message
         Log "ERROR: the alerts could not be read: $problem"
@@ -175,7 +180,7 @@ try {
     $record.Remove('readErrorPing')
 
     $owners = $record['owners']
-    $plans = @(Get-AlertSummaryPlan -Items $items -State $owners -Now $now -ResendHours $ResendHours)
+    $plans = @(Invoke-Logged { Get-AlertSummaryPlan -Items $items -State $owners -Now $now -ResendHours $ResendHours })
     $result = Send-AlertSummary -Plans $plans -State $owners -Header $header -Footer $footer -Footers $footers -Now $now -Save $write
     foreach ($e in $result.Errors) { Log "ERROR: $e" }
     if ($result.Failed) { exit 1 }
@@ -183,7 +188,7 @@ try {
     Log ('done: {0} open, {1} summaries sent' -f $items.Count, $result.Sent)
     exit 0
 } catch {
-    Log "ERROR: $($_.Exception.Message)"
+    Log "ERROR: ci-alert-notify.ps1 stopped while summarising or sending CI alerts: $($_.Exception.Message). Next steps: read the lines above, then run it without -Live to see the plan."
     exit 1
 } finally {
     if ($lock) { $lock.Dispose() }

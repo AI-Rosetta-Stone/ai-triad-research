@@ -26,6 +26,7 @@ function Get-AlertSummaryPlan {
         $mine = @($Items | Where-Object { [string]$_.Owner -ceq $owner })
         if (-not $mine.Count) { [pscustomobject]@{ Owner = $owner; Send = $false; Items = @(); NewKeys = @(); Entry = $null }; continue }
         $old = if ($State[$owner] -is [System.Collections.IDictionary]) { $State[$owner] } else { @{} }
+        if ($State[$owner] -and $State[$owner] -isnot [System.Collections.IDictionary]) { Write-Warning "alert summary: unreadable record for $owner; sending again" }
         $known = @($old['keys'] | ForEach-Object { [string]$_ })
         $keys = @($mine | ForEach-Object { [string]$_.Key })
         $newKeys = @($keys | Where-Object { $_ -cnotin $known })

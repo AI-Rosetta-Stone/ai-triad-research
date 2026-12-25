@@ -261,6 +261,15 @@ Describe 'CI alert summary (t/3313)' {
         $script:Output | Should -Match 'WARN: ci-alert-notify: CiAlertEscalationVerdict.ps1 is not beside this script'
     }
 
+    It 'writes a warning to the log when the state cannot be used: <name>' -ForEach @(
+        @{ name = 'no owners'; state = '{"other":1}'; expect = 'WARN: the state file has no owners' }
+        @{ name = 'a bad owner record'; state = '{"owners":{"2122a993-a582-4233-bd3b-b0ad4eae5384":"x"}}'; expect = 'WARN: alert summary: unreadable record' }
+    ) {
+        Set-Content (Join-Path $script:Dir 'ci-alert-notify-state.json') $state
+        Invoke-Notify | Should -Be 0 -Because $script:Output
+        Get-Content -Raw (Join-Path $script:Dir 'ci-alert-notify.log') | Should -Match $expect
+    }
+
     It 'never changes anything on GitHub' {
         Invoke-Notify | Should -Be 0
         Get-Content (Join-Path $script:Dir 'gh.args') | ForEach-Object { $_ | Should -Match '^api (--paginate --slurp )?repos/' }
