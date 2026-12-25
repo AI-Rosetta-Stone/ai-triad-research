@@ -40,7 +40,7 @@ import { useCanEditPovTags } from '../../hooks/useCanEditPovTags';
 import { useIsAdmin } from '../../hooks/useIsAdmin';
 import { useReadOnlyUnlessCanWrite } from '../../hooks/useCanWrite';
 import { PovMoveTagNotice } from './PovMoveTagNotice';
-import { nodeTypeFromId, nodePovFromId } from '@lib/debate/nodeIdUtils';
+import { nodeTypeFromIdIn, nodePovFromIdIn } from '@lib/debate/nodeIdUtils';
 import { POV_KEYS } from '@lib/debate/types';
 import { api } from '@bridge';
 import { useContainerMentionKit } from '../shared/MentionField';
@@ -386,7 +386,7 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
 
   const moveTargets = [...categoryMoveTargets, ...transferTargets];
 
-  const allCcIds = getAllNodeIds().filter(id => nodeTypeFromId(id) === 'situation');
+  const allCcIds = getAllNodeIds().filter(id => nodeTypeFromIdIn(topic, id) === 'situation');
   const allConflictIds = getAllConflictIds();
 
   const err = (field: string) => validationErrors[`nodes.${node.id}.${field}`];
@@ -1190,7 +1190,7 @@ function RelatedCruxes({ nodeId, mode = 'compact' }: { nodeId: string; mode?: 'c
     if (isPovTab) {
       showCruxDetail(cruxId);
     } else {
-      const pov = nodePovFromId(nodeId);
+      const pov = nodePovFromIdIn(topic, nodeId);
       if (pov && topic.campKeys.includes(pov)) {
         const store = useTaxonomyStore.getState();
         store.navigateToNode(pov as TabId, nodeId);

@@ -2,8 +2,10 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { screen, waitFor, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { EntityDetail } from '@lib/entities/types';
+import { BUILTIN_AI_CONTEXT, createPageTopicContext, toPublicTopic } from '@lib/topic/browser';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
@@ -192,5 +194,15 @@ describe('DetailPane — header shows the kind, the title appears once (t/2497)'
     render(<DetailPane selectedRef={{ kind: 'entity', id: 'ent-042' }} />);
     await screen.findByTestId('entity-detail');
     expect(header()).toBe('Details');
+  });
+});
+
+describe('DetailPane on another topic (t/3345)', () => {
+  it('a node goes under the camp of that topic its id names', async () => {
+    const { compat: _aiCompat, ...form } = toPublicTopic(BUILTIN_AI_CONTEXT) as ReturnType<typeof toPublicTopic> & { compat?: unknown };
+    const camps = [{ ...form.camps[0], key: 'utilities', prefix: 'utl', label: 'Utilities' }, { ...form.camps[1], key: 'regulators', prefix: 'reg', label: 'Regulators' }];
+    ready({ kind: 'node', ref: { kind: 'node', id: 'utl-desires-001' }, record: { id: 'utl-desires-001', label: 'X' } });
+    render(<DetailPane selectedRef={{ kind: 'node', id: 'utl-desires-001' }} />, createPageTopicContext('energy-policy', { ...form, camps }));
+    expect(await screen.findByTestId('node-detail')).toHaveAttribute('data-pov', 'utilities');
   });
 });
