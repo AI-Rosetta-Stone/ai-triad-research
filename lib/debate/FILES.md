@@ -12,6 +12,7 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 | `debateEngine/phases/crossRespondInput.ts` | What a speaker is given for their turn |
 | `debateEngine/phases/crossRespondTurn.ts` | The turn itself, the source card offered with it, and over-generation |
 | `debateEngine/phases/crossRespondSave.ts` | What a round saves of a turn: caveats, the scope check, its entry and the dialectical record |
+| `unsupportedFigures.ts` | Which figures a turn states that nothing it was given states (t/3394); the one definition of a figure |
 | `orchestration.ts` | Moderator selection, turn retry logic (shared by engine + renderer) |
 | `turnPipeline.ts` | Per-turn 4-stage pipeline (Brief → Plan → Draft → Cite) |
 | `argumentNetwork.ts` | Incremental argument graph extraction and mapping |
