@@ -38,7 +38,9 @@ export function CampStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }:
   const { draft, find, save, store } = step;
   const [subtopics, setSubtopics] = useState<SubtopicName[]>([]);
   const saved = useSavedRead(() => api.readTopicSetupSubtopics(), ({ subtopics: found }) => setSubtopics(found.subtopics));
-  const busy = find.running || save.running;
+  const camps = useSavedRead(() => api.readTopicSetupCamps(), step.showSaved);
+  const problem = saved.problem ?? camps.problem;
+  const busy = find.running || save.running || camps.loading;
   const blocker = campsBlocker(draft);
   const approved = flow?.stages['3']?.state === 'approved';
   const actions = { onCancel: find.cancel, onRetry: () => void step.suggest(), onRaiseBudget: (usd: number) => void step.raiseBudget(usd), onStop: find.clear, onOpenSettings };
@@ -46,12 +48,10 @@ export function CampStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }:
   return (
     <SetupFrame flow={flow} stage="3" purpose="Choose the ways of seeing the issue that will debate it."
       onOpenStep={stage => step.leave(() => onOpenStep(stage))} onLeave={() => step.leave(onLeave)}
-      primary={{ label: 'Approve and continue', disabled: busy || store.saving || !!blocker, onPress: () => void step.approve() }}>
+      primary={{ label: 'Approve and continue', disabled: busy || store.saving || camps.problem !== null || !!blocker, onPress: () => void step.approve() }}>
       <DraftFailure failure={store.failure} onLeaveAnyway={store.leaveAnyway} onStay={store.dismiss} />
-      {saved.problem && <p className="topic-status topic-status--error" role="alert">⚠ {saved.problem}</p>}
-      {draft.camps.length === 0 && (approved
-        ? <p className="topic-status-note">The perspectives are approved.</p>
-        : <button type="button" className="btn" disabled={busy} onClick={() => void step.suggest()}>Suggest perspectives</button>)}
+      {problem && <p className="topic-status topic-status--error" role="alert">⚠ {problem}</p>}
+      {draft.camps.length === 0 && !approved && <button type="button" className="btn" disabled={busy} onClick={() => void step.suggest()}>Suggest perspectives</button>}
       <StepStatusPanel running={find.running} progress={find.progress} result={find.result} actions={actions} />
       <StepStatusPanel running={false} progress={{}} result={save.result} actions={{ ...actions, onRetry: () => void step.approve() }} />
       {draft.camps.length > 0 && (

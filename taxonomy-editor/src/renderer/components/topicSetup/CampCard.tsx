@@ -45,7 +45,7 @@ function KeyTexts({ camp, name, hintId, onChange }: { camp: CampCardValue; name:
       {camp.keyTexts.length === 0 && <p className="topic-status-note">None yet</p>}
       {camp.keyTexts.map((text, n) => (
         <div key={n} className="topic-key-text">
-          <input aria-label={`Key text ${n + 1} of ${name}`} value={text.title} maxLength={300} onChange={e => set(camp.keyTexts.map((t, j) => (j === n ? { title: e.target.value } : t)))} />
+          <input aria-label={`Key text ${n + 1} of ${name}`} value={text.title} maxLength={300} onChange={e => set(camp.keyTexts.map((t, j) => (j === n ? { ...t, title: e.target.value } : t)))} />
           <button type="button" className="btn" aria-label={`Remove key text ${n + 1} of ${name}`} onClick={() => set(camp.keyTexts.filter((_, j) => j !== n))}>Remove</button>
         </div>
       ))}

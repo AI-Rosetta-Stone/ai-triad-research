@@ -7,8 +7,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import type { SetupFlow } from './setupTypes';
 
-const h = vi.hoisted(() => ({ run: vi.fn(), subtopics: vi.fn() }));
-vi.mock('@bridge', () => ({ api: { runTopicCommand: h.run, cancelTopicCommand: vi.fn(), onTopicCommandProgress: () => () => {}, readTopicSetupSubtopics: h.subtopics } }));
+const h = vi.hoisted(() => ({ run: vi.fn(), subtopics: vi.fn(), camps: vi.fn() }));
+vi.mock('@bridge', () => ({ api: { runTopicCommand: h.run, cancelTopicCommand: vi.fn(), onTopicCommandProgress: () => () => {}, readTopicSetupSubtopics: h.subtopics, readTopicSetupCamps: h.camps } }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
 import { CampStep } from './CampStep';
@@ -32,6 +32,7 @@ beforeEach(() => {
   __resetTopicRunsForTests();
   h.run.mockReset();
   h.run.mockResolvedValue(done({}));
+  h.camps.mockResolvedValue({ state: 'absent' });
   h.subtopics.mockResolvedValue({ state: 'ok', subtopics: { schemaVersion: 1, subtopics: [{ id: 'cost', label: 'Cost', description: '', tensions: [] }, { id: 'wildlife', label: 'Wildlife', description: '', tensions: [] }] } });
 });
 afterEach(cleanup);
@@ -78,6 +79,19 @@ describe('step 3, perspectives', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Second sub-topic' }), { target: { value: 'wildlife' } });
     await press('Show another pair');
     expect(h.run.mock.calls[1]![0]).toMatchObject({ command: 'Find-TopicCamp', params: { ContrastSubtopic: ['cost', 'wildlife'] } });
+  });
+
+  it('shows the approved perspectives, with their answers and key texts, and no suggest button', async () => {
+    h.camps.mockResolvedValue({ state: 'ok', policyActions: false, empiricalFactCheck: true, camps: [
+      { ...camp('builders', 'Builders', 'for'), slot: 'rose', keyTexts: [{ title: 'Known book', author: 'A. Writer' }] },
+      { ...camp('keepers', 'Keepers', 'against'), keyTexts: [] },
+    ] });
+    await show(flow({ state: 'approved', calls: 2, costUsd: 0.03, approved: { by: 'me', at: '2026-12-25T00:00:00Z' } }));
+    expect(screen.queryByRole('button', { name: 'Suggest perspectives' })).toBeNull();
+    expect((screen.getByRole('textbox', { name: 'Key text 1 of Builders' }) as HTMLInputElement).value).toBe('Known book');
+    expect((screen.getByRole('combobox', { name: 'Symbol of Builders' }) as HTMLSelectElement).value).toBe('rose');
+    await press('Approve and continue');
+    expect(h.run.mock.calls[0]![0]).toMatchObject({ command: 'Set-TopicCamp', params: { PolicyActions: false, FactCheck: true, Camp: [{ keyTexts: [{ title: 'Known book', author: 'A. Writer' }] }, { key: 'keepers' }] } });
   });
 
   it('keeps what was typed when the person leaves', async () => {

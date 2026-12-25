@@ -36,11 +36,11 @@ export interface CampDraft {
 
 export interface Contrast { subtopic: string; views: { campKey: string; paragraph: string }[] }
 
-interface Proposed { key?: string; prefix?: string; label?: string; role?: string; description?: string; proponents?: string[] }
+interface Proposed { key?: string; prefix?: string; label?: string; role?: string; description?: string; proponents?: string[]; keyTexts?: KeyText[]; slot?: string }
 
 const toCard = (c: Proposed, i: number): CampCardValue => ({
   key: c.key ?? '', prefix: c.prefix ?? '', label: c.label ?? '', role: c.role ?? 'other', description: c.description ?? '',
-  voices: (c.proponents ?? []).join('\n'), keyTexts: [], slot: CAMP_SLOTS[i % CAMP_SLOTS.length]!.slot,
+  voices: (c.proponents ?? []).join('\n'), keyTexts: (c.keyTexts ?? []).map(t => ({ ...t })), slot: c.slot ?? CAMP_SLOTS[i % CAMP_SLOTS.length]!.slot,
 });
 
 export const cardsFrom = (camps: unknown): CampCardValue[] => (Array.isArray(camps) ? camps.map((c, i) => toCard(c as Proposed, i)) : []);
@@ -50,7 +50,7 @@ const lines = (text: string) => text.split('\n').map(l => l.trim()).filter(Boole
 /** What Set-TopicCamp takes for one camp. An empty key text is left out. */
 export const toSaved = (c: CampCardValue) => ({
   key: c.key, prefix: c.prefix, label: c.label.trim(), role: c.role, description: c.description.trim(), slot: c.slot,
-  proponents: lines(c.voices), keyTexts: c.keyTexts.filter(t => t.title.trim()).map(t => ({ title: t.title.trim() })),
+  proponents: lines(c.voices), keyTexts: c.keyTexts.filter(t => t.title.trim()).map(t => ({ ...t, title: t.title.trim() })), // an author, year or address written elsewhere is kept
 });
 
 /** Why the camps cannot be approved yet, or null. */

@@ -60,8 +60,14 @@ export function useCampStep(flow: SetupFlow | null, onSaved: (approved: boolean)
     if (outcome?.status === 'Completed') { setChanged(false); onSaved(true); }
   };
 
+  /** What was approved (topic.json), shown unless the person has typed since. */
+  const showSaved = (read: { camps: unknown; policyActions: boolean; empiricalFactCheck: boolean }) => {
+    if (typed) return;
+    setDraft({ camps: cardsFrom(read.camps), policyActions: read.policyActions, factCheck: read.empiricalFactCheck });
+  };
+
   return {
-    draft, find, save, store, edit, setCamp, leave, suggest, showPair, raiseBudget, approve,
+    showSaved, draft, find, save, store, edit, setCamp, leave, suggest, showPair, raiseBudget, approve,
     contrast: suggested.contrast?.contrast ?? [],
     subjectLike: (suggested.camps?.subjectLike ?? []).map(s => s.campKey ?? ''),
   };
