@@ -289,12 +289,19 @@ function Approve-TaxonomyProposal {
             Show-Proposal -Idx $Item.Index -P $Item.Proposal
 
             $Choice = Read-Host '  (a)pprove / (r)eject / (s)kip / re(n)ame / (q)uit'
+            $Renamed = $false
+            $OriginalLabelAdded = $false
             if ($Choice.ToLower() -eq 'n') {
                 while ($true) {
-                    $NewLabel = Read-Host '  New title (or (q)uit)'
-                    if ($NewLabel -ceq 'q') { break }
+                    $NewLabel = Read-Host '  New title (q keeps the current title)'
+                    if ($NewLabel -ieq 'q') { break }
+                    $HadOriginalLabel = $null -ne $Item.Proposal.PSObject.Properties['original_label']
                     $Problem = Set-ProposalLabel -ProposalData $ProposalData -Index $Item.Index -Label $NewLabel
-                    if (-not $Problem) { break }
+                    if (-not $Problem) {
+                        $Renamed = $true
+                        if (-not $HadOriginalLabel) { $OriginalLabelAdded = $true }
+                        break
+                    }
                     Write-Fail $Problem
                 }
                 Show-Proposal -Idx $Item.Index -P $Item.Proposal
@@ -314,6 +321,11 @@ function Approve-TaxonomyProposal {
                     break
                 }
                 default {
+                    if ($Renamed) {
+                        $Item.Proposal.label = $Item.Proposal.original_label
+                        if ($OriginalLabelAdded) { $Item.Proposal.PSObject.Properties.Remove('original_label') }
+                        Write-Info 'Rename discarded; the drafted title is kept.'
+                    }
                     $SkippedCount++
                     Write-Info 'Skipped'
                 }

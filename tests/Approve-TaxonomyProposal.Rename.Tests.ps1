@@ -76,9 +76,30 @@ Describe 'Approve-TaxonomyProposal rename (t/3384)' -Tag 'taxonomy','topic' {
         $proposalData.proposals[1] | Add-Member -NotePropertyName status -NotePropertyValue 'rejected' -Force
         $proposalData | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $script:File
         $script:Answers = [System.Collections.Generic.Queue[string]]::new()
-        foreach ($answer in 'n', 'q', 's') { $script:Answers.Enqueue($answer) }
+        foreach ($answer in 'n', 'Q', 's') { $script:Answers.Enqueue($answer) }
+        $script:Prompts = [System.Collections.Generic.List[string]]::new()
+        Mock -ModuleName AITriad Read-Host {
+            param($Prompt)
+            $script:Prompts.Add($Prompt)
+            $script:Answers.Dequeue()
+        }
+        $output = Approve-TaxonomyProposal -Path $script:File -Interactive -Confirm:$false 6>&1 | Out-String
+        $script:Prompts | Should -Contain '  New title (q keeps the current title)'
+        $script:ApplyCalls.Count | Should -Be 0
+        $doc = $script:SavedDocs[-1]
+        $doc.proposals[0].label | Should -Be 'One-sided title'
+        $doc.proposals[0].PSObject.Properties['original_label'] | Should -BeNullOrEmpty
+    }
+
+    It 'discards a title changed and then skipped instead of waiting for another decision to save it' {
+        $proposalData = Get-Content -Raw -LiteralPath $script:File | ConvertFrom-Json
+        $proposalData.proposals[1] | Add-Member -NotePropertyName status -NotePropertyValue 'rejected' -Force
+        $proposalData | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $script:File
+        $script:Answers = [System.Collections.Generic.Queue[string]]::new()
+        foreach ($answer in 'n', 'Fairer title', 's') { $script:Answers.Enqueue($answer) }
         Mock -ModuleName AITriad Read-Host { $script:Answers.Dequeue() }
-        Approve-TaxonomyProposal -Path $script:File -Interactive -Confirm:$false 6>$null
+        $output = Approve-TaxonomyProposal -Path $script:File -Interactive -Confirm:$false 6>&1 | Out-String
+        $output | Should -Match 'Rename discarded'
         $script:ApplyCalls.Count | Should -Be 0
         $doc = $script:SavedDocs[-1]
         $doc.proposals[0].label | Should -Be 'One-sided title'

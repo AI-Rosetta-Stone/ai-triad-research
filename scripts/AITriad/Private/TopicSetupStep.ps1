@@ -113,7 +113,11 @@ function ConvertFrom-TopicCliOutput {
         if (-not $Lines[$Start].StartsWith('{')) { continue }
         $End = $Start
         if ($Lines[$Start].TrimEnd() -eq '{') { while ($End -lt $Lines.Count - 1 -and $Lines[$End].TrimEnd() -ne '}') { $End++ } }
-        try { return ($Lines[$Start..$End] -join "`n") | ConvertFrom-Json -Depth 30 -ErrorAction Stop }
+        try {
+            $Candidate = ($Lines[$Start..$End] -join "`n") | ConvertFrom-Json -Depth 30 -ErrorAction Stop
+            if ($Candidate.PSObject.Properties['stats'] -or $Candidate.PSObject.Properties['success']) { return $Candidate }
+            Write-Verbose 'TopicSetupStep: a JSON line after the result is only a log line; keeping the earlier result.'
+        }
         catch { Write-Verbose "TopicSetupStep: line $Start of the debate output is not the result: $($_.Exception.Message)" }
     }
     return $null
