@@ -8,13 +8,10 @@ import { updateConfidenceState } from '../../signalConfidence.js';
 import { pruneArgumentNetwork, needsGc } from '../../networkGc.js';
 import { evaluateLookahead, type LookaheadDiagnostics } from '../../lookaheadGate.js';
 import { scorePlannedClaims } from '../../planLookahead.js';
-import { getMoveName } from '../../helpers.js';
 import { updateModeratorState, computeDebateHealthScore, updateCruxEngagement } from '../../moderator.js';
 import { pruneSessionData, pruneModeratorState } from '../../sessionPruning.js';
-import type { DriftTelemetryEntry } from '../../calibrationLogger/schema.js';
 import { getGlobalRecorder } from '../../../flight-recorder/index.js';
 import { embedTexts } from '../embedTexts.js';
-import { resolveModelForSpeaker } from '../modelResolution.js';
 import { _rescoreSituations, buildSignalContext, recordSignalHistory, updatePeakTracker, accumulateContextManifest } from '../adaptiveStaging.js';
 import { enrichTaxonomyRefs, routeTurnValidatorHints } from '../taxonomyContext.js';
 import { MIDPOINT_NEUTRAL_EVAL_ROUND_CAP, COMPRESSION_TRIGGER_TRANSCRIPT_LENGTH } from '../../debateConfig.js';
@@ -27,6 +24,7 @@ import { runModeratorStep } from './crossRespondModerator.js';
 import { buildTurnInput } from './crossRespondInput.js';
 import { offerTalmudicCard, overgenStatement, takeTurn } from './crossRespondTurn.js';
 import { caveatsFor, checkScopeDrift, saveTurnEntry, sourceCardOutcome, recordDialecticalDiagnostic } from './crossRespondSave.js';
+import { updateFrameSimilarity, recordTurnDiagnostic, recordDriftTelemetry, countMoves } from './crossRespondRecord.js';
 
 export { evidenceConfigFields, otherCampNodes } from './crossRespondInput.js';
 
@@ -370,35 +368,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
   // ── Talmudic reference response + dialectical diagnostic record ──
   recordDialecticalDiagnostic(engine, round, modResult, modEntry.id, sourceCardOutcome(sourceCard, entry, turnResult, statement));
 
-  // Compute per-(frame,turn) cosine similarity series for frame survival metrics — t/2045
-  if (engine.session.frame_embeddings && Object.keys(engine.session.frame_embeddings).length > 0) {
-    try {
-      const paras = entry.content.split(/\n\n+/).filter(p => p.trim().length > 0);
-      const paraVecs = paras.length > 0 ? await embedTexts(engine.adapter, paras, engine.session.id) : [];
-      engine.session.frame_similarity_series ??= {};
-      for (const [speakerKey, frameData] of Object.entries(engine.session.frame_embeddings)) {
-        engine.session.frame_similarity_series[speakerKey] ??= frameData.frames.map(f => ({ frame: f.frame, sims: {} as Record<string, number> }));
-        const series = engine.session.frame_similarity_series[speakerKey];
-        for (let fi = 0; fi < frameData.frames.length; fi++) {
-          const fv = frameData.frames[fi].embedding;
-          let maxSim = 0;
-          for (const pv of paraVecs) {
-            if (pv.length !== fv.length) continue;
-            let dot = 0, na = 0, nb = 0;
-            for (let i = 0; i < fv.length; i++) { dot += fv[i] * pv[i]; na += fv[i] * fv[i]; nb += pv[i] * pv[i]; }
-            const d = Math.sqrt(na) * Math.sqrt(nb);
-            const s = d > 0 ? dot / d : 0;
-            if (s > maxSim) maxSim = s;
-          }
-          // Only write when ≥1 paragraph was actually compared — guards empty content and full dim-mismatch
-          const anyCompared = paraVecs.some(pv => pv.length === fv.length);
-          if (series[fi] && anyCompared) series[fi].sims[entry.id] = maxSim;
-        }
-      }
-    } catch (err) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: engine.session?.id, message: 'Frame similarity series update failed', error: { name: (err as Error).name ?? 'Error', message: String(err) } });
-    }
-  }
+  await updateFrameSimilarity(engine, entry);
 
   // h3: similarity of this turn to the speaker's own camp narrative (drift from the opening baseline)
   await updateNarrativeSimilarity(engine, entry);
@@ -413,88 +383,11 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     routeTurnValidatorHints(engine, validation, entry.id);
   }
 
-  const draftDiag = pipelineResult.stage_diagnostics.find(s => s.stage === 'draft');
-  engine.recordDiagnostic(entry.id, {
-    prompt: draftDiag?.prompt ?? '',
-    raw_response: draftDiag?.raw_response ?? '',
-    model: resolveModelForSpeaker(engine, responder),
-    response_time_ms: pipelineResult.total_time_ms,
-    taxonomy_context: taxonomyContext,
-    commitment_context: commitmentContext,
-    stage_diagnostics: pipelineResult.stage_diagnostics,
-    edges_used: responderEdgesUsed,
-    topic_alignment: pipelineResult.topicAlignmentResult
-      ? {
-          topic_aligned: pipelineResult.topicAlignmentResult.topic_aligned,
-          repaired: pipelineResult.topicAlignmentResult.repaired || undefined,
-          draft_attempt: (pipelineResult.topicAlignmentResult as Record<string, unknown>).draft_attempt as number | undefined,
-          scope_used: engine.session.topic.scope ?? null,
-        }
-      : undefined,
-    quality_gate: pipelineResult.qualityGateResult,
-    scope_drift_warnings: scopeDriftWarnings,
-    scope_drift_check: scopeDriftCheck,
-    overgen: overgenDiagnostics,
-  });
+  recordTurnDiagnostic(engine, responder, entry.id, turnResult, { taxonomyContext, commitmentContext, responderEdgesUsed, scopeDriftWarnings, scopeDriftCheck, overgenDiagnostics });
 
-  // Drift telemetry shadow log (t/3603) — observations only, no behaviour change
-  {
-    const qr = pipelineResult.qualityGateResult;
-    let quality_action: DriftTelemetryEntry['quality_action'];
-    if (!qr) {
-      quality_action = 'no_gate';
-    } else if (!qr.post_repair) {
-      quality_action = 'accepted';
-    } else {
-      quality_action =
-        qr.repair_outcome === 'fixed' ? 'repair_fixed' :
-        qr.repair_outcome === 'partial' ? 'repair_partial' :
-        'repair_unchanged';
-    }
+  recordDriftTelemetry(engine, round, responder, turnResult);
 
-    // Token sum: add input+output per stage; null only when zero stages have usage data
-    let tokenSum = 0;
-    let stagesWithUsage = 0;
-    for (const d of pipelineResult.stage_diagnostics) {
-      const diag = d as Record<string, unknown>;
-      const inp = typeof diag.input_tokens === 'number' ? diag.input_tokens : 0;
-      const out = typeof diag.output_tokens === 'number' ? diag.output_tokens : 0;
-      if (typeof diag.input_tokens === 'number' || typeof diag.output_tokens === 'number') {
-        stagesWithUsage++;
-      }
-      tokenSum += inp + out;
-    }
-
-    // crux_engaged: last convergence signal for this speaker (pushed by claimExtractionPipeline)
-    const lastConvSig = engine.session.convergence_signals?.slice(-1)[0];
-    const crux_engaged = lastConvSig?.crux_engagement_rate.used_this_turn ?? null;
-
-    const entry: DriftTelemetryEntry = {
-      round,
-      speaker: responder,
-      quality_action,
-      topic_aligned: pipelineResult.topicAlignmentResult?.topic_aligned ?? null,
-      alignment_repair_triggered: pipelineResult.topicAlignmentResult?.repaired ?? false,
-      crux_engaged,
-      tokens_total: stagesWithUsage > 0 ? tokenSum : null,
-      latency_ms_total: pipelineResult.total_time_ms,
-      topical_state: null,   // populated by CL's t/3630 estimator when it ships
-      topical_drift_score: null,
-    };
-    (engine.session.drift_telemetry ??= []).push(entry);
-  }
-
-  // Track move types and disagreement types
-  if (meta.move_types) {
-    for (const m of meta.move_types) {
-      const name = getMoveName(m);
-      engine.session.diagnostics!.overview.move_type_counts[name] = (engine.session.diagnostics!.overview.move_type_counts[name] ?? 0) + 1;
-    }
-  }
-  if (meta.disagreement_type) {
-    engine.session.diagnostics!.overview.disagreement_type_counts[meta.disagreement_type] =
-      (engine.session.diagnostics!.overview.disagreement_type_counts[meta.disagreement_type] ?? 0) + 1;
-  }
+  countMoves(engine, turnResult);
 
   // Track situation citation rate (t/192)
   engine.updateSituationCitations(taxonomyRefs);
