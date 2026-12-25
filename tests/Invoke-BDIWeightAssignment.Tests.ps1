@@ -132,6 +132,7 @@ Describe 'Invoke-BDIWeightAssignment (t/3910 characterization)' -Tag 'taxonomy' 
         $script:TaxDir = Join-Path $TestDrive "bdi-$(New-Guid)"
         $script:FrozenNow = [datetime]::new(2026, 3, 4, 5, 6, 7, [System.DateTimeKind]::Utc)
         Mock -ModuleName AITriad Get-TaxonomyDir { $script:TaxDir }
+        Mock -ModuleName AITriad Get-DataRoot { Join-Path $script:TaxDir 'no-topic' }   # no topic.json there: the built-in AI topic, not this machine's data (t/3358)
         # TL cond 1: freeze the clock for both the *_history date (-Format) and change_history (.ToString('o')).
         Mock -ModuleName AITriad Get-Date {
             $d = [datetime]::new(2026, 3, 4, 5, 6, 7, [System.DateTimeKind]::Utc)
@@ -344,6 +345,7 @@ Describe 'Invoke-BDIWeightAssignment -Field / -AsOf: an append-only, reproducibl
         $script:TaxDir = Join-Path $TestDrive "bdi-field-$(New-Guid)"
         New-BdiFixture -Dir $script:TaxDir
         Mock -ModuleName AITriad Get-TaxonomyDir { $script:TaxDir }
+        Mock -ModuleName AITriad Get-DataRoot { Join-Path $script:TaxDir 'no-topic' }   # no topic.json there: the built-in AI topic, not this machine's data (t/3358)
         $script:AsOf = [datetime]::new(2026, 3, 4)
         function script:Load([string]$Pov) { Get-Content -Raw -LiteralPath (Join-Path $script:TaxDir "$Pov.json") | ConvertFrom-Json }
         function script:Node($Data, [string]$Id) { @($Data.nodes | Where-Object { $_.id -eq $Id })[0] }
@@ -445,6 +447,7 @@ Describe 'Invoke-BDIWeightAssignment -Field: counts, dry run, legacy path (t/171
         $script:TaxDir = Join-Path $TestDrive "bdi-count-$(New-Guid)"
         New-BdiFixture -Dir $script:TaxDir
         Mock -ModuleName AITriad Get-TaxonomyDir { $script:TaxDir }
+        Mock -ModuleName AITriad Get-DataRoot { Join-Path $script:TaxDir 'no-topic' }   # no topic.json there: the built-in AI topic, not this machine's data (t/3358)
         $script:AsOf = [datetime]::new(2026, 3, 4)
         function script:Load([string]$Pov) { Get-Content -Raw -LiteralPath (Join-Path $script:TaxDir "$Pov.json") | ConvertFrom-Json }
         function script:Node($Data, [string]$Id) { @($Data.nodes | Where-Object { $_.id -eq $Id })[0] }

@@ -10,6 +10,7 @@
     "Invoke-EntityExtraction: the topic's taxonomy file <ROOT>/taxonomy/safetyist.json is missing, so proposals that match its node labels may be created as new entities. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder.",
     "Invoke-EntityExtraction: the topic's taxonomy file <ROOT>/taxonomy/skeptic.json is missing, so proposals that match its node labels may be created as new entities. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder.",
     "Invoke-EntityExtraction: the topic's taxonomy file <ROOT>/taxonomy/situations.json is missing, so proposals that match its node labels may be created as new entities. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder.",
+    "Invoke-EntityExtraction: the topic's taxonomy file <ROOT>/taxonomy/policy_actions.json is missing, so proposals that match a policy action may be created as new entities. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder.",
     "Invoke-EntityExtraction: existing-entity candidate stage skipped (entity_embeddings.json not found); 2 minted proposal(s) were not compared with existing entities."
   ],
   "verbose": [

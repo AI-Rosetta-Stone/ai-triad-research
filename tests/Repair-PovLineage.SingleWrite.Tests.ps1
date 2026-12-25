@@ -140,7 +140,7 @@ Describe 'Repair-PovLineage writes each file once, under the real data-write gua
             $cmdlet = [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name ShouldProcess -Value { param($a, $b) $true } -PassThru
             $caught = $null
             $out = & { try { Sync-LineageEnrichment -TaxData $tax -Cache $cache -TaxDir $Dir -Cmdlet $cmdlet } catch { $script:caught = $_ } } 3>&1
-            $warn = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+            $warn = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message } | Where-Object { $_ -notmatch '^topic\.json not found' })
             $script:caught | Should -Not -BeNullOrEmpty                       # rethrown
             [string]$script:caught.Exception.Message | Should -Match 'uncommitted changes'
             $warn.Count | Should -Be 1
@@ -167,7 +167,7 @@ Describe 'Repair-PovLineage writes each file once, under the real data-write gua
             $cache = [ordered]@{ 'Utilitarianism' = @{ description = 'A view.'; url = 'https://example.org/u'; category = 'ethical_framework' } }
             $cmdlet = [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name ShouldProcess -Value { param($a, $b) $true } -PassThru
             $out = & { try { Sync-LineageEnrichment -TaxData $tax -Cache $cache -TaxDir $Dir -Cmdlet $cmdlet } catch { $null } } 3>&1
-            $warn = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+            $warn = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message } | Where-Object { $_ -notmatch '^topic\.json not found' })
             $warn.Count | Should -Be 1
             $warn[0] | Should -Match 'Written: \(none\)\.'
             $warn[0] | Should -Match 'NOT written: situations, skeptic\.'

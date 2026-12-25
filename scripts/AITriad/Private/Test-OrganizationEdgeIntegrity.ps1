@@ -83,8 +83,16 @@ function Test-OrganizationEdgeIntegrity {
         try {
             $tax = Get-TaxonomyDir
             $orgPath = Join-Path $tax 'organizations.json'
-            $sitPath = Join-Path $tax 'situations.json'
+            $sitPath = Join-Path $tax (Get-TopicPovFileMapForRead)['situations']
             $polPath = Join-Path $tax 'policy_actions.json'
+            # A missing file means its references go unchecked: report it, or the result looks clean (t/3358).
+            foreach ($ref in @(@{ Path = $orgPath; Name = 'org-* reference' }, @{ Path = $sitPath; Name = 'sit-* target' }, @{ Path = $polPath; Name = 'pol-* target' })) {
+                if (Test-Path $ref.Path) { continue }
+                $iss = [OrganizationEdgeIntegrityIssue]::new()
+                $iss.EdgeIndex = -1; $iss.Severity = 'warning'; $iss.Field = 'ResolveRefs'
+                $iss.Message = "$($ref.Path) is missing, so no $($ref.Name) was checked against it. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
+                $issues.Add($iss)
+            }
             if (Test-Path $orgPath) {
                 $orgData = Get-Content -Raw -Path $orgPath -Encoding utf8 | ConvertFrom-Json
                 $validOrgIds = [System.Collections.Generic.HashSet[string]]::new()

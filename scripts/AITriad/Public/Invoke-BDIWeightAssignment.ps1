@@ -62,7 +62,7 @@ function Invoke-BDIWeightAssignment {
     [CmdletBinding(SupportsShouldProcess)]
     param(
         [ValidateSet([AITriadCampValues])]
-        [string[]]$POV = @('accelerationist', 'safetyist', 'skeptic'),
+        [string[]]$POV,
 
         [switch]$DryRun,
 
@@ -78,6 +78,10 @@ function Invoke-BDIWeightAssignment {
     $ErrorActionPreference = 'Stop'
 
     $TaxDir = Get-TaxonomyDir
+    # The topic's camps and files, read strictly because they are written: an invalid topic.json refuses (t/3358).
+    $PovFileMap = Get-TopicPovFileMap
+    if (-not $DryRun) { Assert-TopicTaxonomyWritable -DataRoot (Get-DataRoot) -TaxonomyDir $TaxDir -Command 'Invoke-BDIWeightAssignment' }
+    if ($POV) { $PovNames = $POV } else { $PovNames = @($PovFileMap.Keys | Where-Object { $_ -ne 'situations' }) }
     $Today  = Get-Date -Format 'yyyy-MM-dd'
     $At     = $null
     if ($PSBoundParameters.ContainsKey('AsOf')) {
@@ -100,8 +104,8 @@ function Invoke-BDIWeightAssignment {
     # ── Process each POV ──────────────────────────────────────────────────
     $Totals = @{ Beliefs = 0; Desires = 0; Intentions = 0 }
 
-    foreach ($PovName in $POV) {
-        $FilePath = Join-Path $TaxDir "$PovName.json"
+    foreach ($PovName in $PovNames) {
+        $FilePath = Join-Path $TaxDir $PovFileMap[$PovName]
         if (-not (Test-Path $FilePath)) {
             Write-Warning "Taxonomy file not found: $FilePath"
             continue
@@ -131,9 +135,9 @@ function Invoke-BDIWeightAssignment {
         foreach ($K in 'Beliefs', 'Desires', 'Intentions') { $Totals[$K] += $Counts[$K] }
 
         # Write back — the one write per POV file (TL t/3910#10 cond 2 pins this).
-        if (-not $DryRun -and $PSCmdlet.ShouldProcess("$PovName.json", 'Write confidence + priority + operationality')) {
+        if (-not $DryRun -and $PSCmdlet.ShouldProcess($PovFileMap[$PovName], 'Write confidence + priority + operationality')) {
             Write-PovTaxonomyFile -Path $FilePath -Data $Data   # canonical TS format (t/4356)
-            Write-Host "  Saved $PovName.json" -ForegroundColor Green
+            Write-Host "  Saved $($PovFileMap[$PovName])" -ForegroundColor Green
         }
     }
 

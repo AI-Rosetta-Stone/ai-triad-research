@@ -115,7 +115,10 @@ function Find-PossibleFallacy {
     }
 
     # ── Determine which files to process ──
-    $PovFiles = @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    # The topic's camps and files, read strictly because they are written: an invalid topic.json refuses (t/3358).
+    $PovFileMap = Get-TopicPovFileMap
+    if (-not $DryRun) { Assert-TopicTaxonomyWritable -DataRoot (Get-DataRoot) -TaxonomyDir $TaxDir -Command 'Find-PossibleFallacy' }
+    $PovFiles = @($PovFileMap.Keys)
     if ($POV) { $PovFiles = @($POV) }
 
     Write-OK "Processing: $($PovFiles -join ', ')"
@@ -155,7 +158,7 @@ function Find-PossibleFallacy {
     $TotalFallacies = 0
 
     foreach ($PovKey in $PovFiles) {
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
+        $FilePath = Join-Path $TaxDir ($PovFileMap[$PovKey] ?? "$PovKey.json")   # -POV cross-cutting names no file of the topic
         if (-not (Test-Path $FilePath)) {
             Write-Warn "File not found, skipping: $FilePath"
             continue

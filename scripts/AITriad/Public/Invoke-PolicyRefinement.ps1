@@ -88,12 +88,20 @@ function Invoke-PolicyRefinement {
     $Registry = ConvertFrom-JsonPreserveShape -Json (Get-Content -Raw -Path $RegistryPath)   # whole-file rewrite: keep timestamps as written (t/4425)
     Write-OK "Registry loaded: $($Registry.policies.Count) policies"
 
-    $PovFiles = @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    # The topic's camps and files, read strictly because they are written: an invalid topic.json refuses (t/3358).
+    $PovFileMap = Get-TopicPovFileMap
+    if (-not $DryRun) { Assert-TopicTaxonomyWritable -DataRoot (Get-DataRoot) -TaxonomyDir $TaxDir -Command 'Invoke-PolicyRefinement' }
+    $PovFiles = @($PovFileMap.Keys)
+    $CampKeys = @($PovFiles | Where-Object { $_ -ne 'situations' })
+    if ($CampKeys.Count -gt 2) { $CampList = "$($CampKeys[0..($CampKeys.Count - 2)] -join ', '), or $($CampKeys[-1])" } else { $CampList = $CampKeys -join ' or ' }
     $TaxData  = @{}
     foreach ($PovKey in $PovFiles) {
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
+        $FilePath = Join-Path $TaxDir $PovFileMap[$PovKey]
         if (Test-Path $FilePath) {
             $TaxData[$PovKey] = Read-PovTaxonomyFile -Path $FilePath   # shape-preserving read (t/4356)
+        }
+        else {
+            Write-MissingTopicFileWarning -Command 'Invoke-PolicyRefinement' -Path $FilePath -Effect 'the framings in its nodes are left out'
         }
     }
 
@@ -180,7 +188,7 @@ function Invoke-PolicyRefinement {
         $Prompt = @"
 You are a policy language editor. Your task is to write a single canonical
 policy action statement that is POV-neutral (not biased toward any camp:
-accelerationist, safetyist, or skeptic).
+$CampList).
 
 CURRENT canonical action: "$CurrentAction"
 
@@ -326,7 +334,7 @@ INSTRUCTIONS:
         # Save taxonomy files
         foreach ($PovKey in $PovFiles) {
             if (-not $TaxData.ContainsKey($PovKey)) { continue }
-            $FilePath = Join-Path $TaxDir "$PovKey.json"
+            $FilePath = Join-Path $TaxDir $PovFileMap[$PovKey]
             if ($PSCmdlet.ShouldProcess($FilePath, 'Write updated taxonomy file')) {
                 Write-PovTaxonomyFile -Path $FilePath -Data $TaxData[$PovKey]   # canonical TS format (t/4356)
                 Write-OK "Saved $PovKey"

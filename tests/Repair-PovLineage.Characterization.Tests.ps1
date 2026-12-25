@@ -540,7 +540,8 @@ trailing words
         $t = [ordered]@{
             scenario = $S.Name
             host     = $hostLines
-            warnings = @($w | ForEach-Object { [string]$_ })
+            # Without the topic warnings (no topic.json, a camp file the fixture leaves out): tests/TopicTools.TopicContext.Tests.ps1 checks those (t/3358).
+            warnings = @($w | ForEach-Object { [string]$_ } | Where-Object { $_ -notmatch "^topic\.json not found|^Repair-PovLineage: the topic's taxonomy file " })
             verbose  = $verbose
             error    = $err
             output   = $output

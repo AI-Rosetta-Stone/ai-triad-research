@@ -90,10 +90,18 @@ BeforeAll {
     # One edge from the second camp to the third, and a model that gives this answer. $script:Asked = the prompts it got.
     function script:Use-EdgeModel([string]$Answer) {
         script:Write-FixtureJson (Join-Path $script:Tax 'edges.json') ([ordered]@{ _schema_version = '1.0.0'; last_modified = '2026-01-01'; edges = @([ordered]@{ source = $script:N[1]; target = $script:N[2]; type = 'SUPPORTS'; status = 'approved'; bidirectional = $false; rationale = 'r' }) })
+        script:Use-Model $Answer
+    }
+    # A model that gives this answer to every call. $script:Asked = the prompts it got.
+    function script:Use-Model([string]$Answer) {
         $script:Asked = [System.Collections.Generic.List[string]]::new()
         $script:Answer = $Answer
         Mock Get-AIModelKeyStatus -ModuleName AITriad { [pscustomobject]@{ HasKey = $true; Backend = 'b'; EnvHint = 'e' } }
         Mock Invoke-AIApi -ModuleName AITriad { $script:Asked.Add($Prompt); [pscustomobject]@{ Text = $script:Answer } }
+    }
+    # The lineage cache, with one enriched entry.
+    function script:Write-LineageCache([string]$Url) {
+        script:Write-FixtureJson (Join-Path $script:Root 'calibration' 'core' 'lineage-enrichments.json') ([ordered]@{ 'Old Idea' = [ordered]@{ description = 'A view.'; url = $Url; category = 'movement' } })
     }
     # File name -> text, for "nothing was written" checks.
     function script:Get-TaxText { $h = @{}; Get-ChildItem -LiteralPath $script:Tax -File | ForEach-Object { $h[$_.Name] = [System.IO.File]::ReadAllText($_.FullName) }; $h }
@@ -312,6 +320,58 @@ Describe 'Topic tools use the active topic''s camps: <World>' -Tag 'unit' -ForEa
     }
 
     Context 'Writers' {
+        It 'Find-PossibleFallacy saves what the model finds in a node of the second camp' {
+            script:Enter-World -World $World
+            script:Use-Model "{`"$($script:N[1])`":{`"possible_fallacies`":[{`"fallacy`":`"straw_man`",`"confidence`":`"likely`",`"explanation`":`"e`"}]}}"
+            Find-PossibleFallacy -Id $script:N[1] -Model 'gemini-3.1-pro-preview' -Confirm:$false 6>$null 3>$null
+            $script:Asked.Count | Should -Be 1
+            (script:Read-Nodes $script:F[1])[0].graph_attributes.possible_fallacies[0].fallacy | Should -Be 'straw_man'
+        }
+        It 'Invoke-BDIWeightAssignment weighs the nodes of every camp by default, and only the camp asked for with -POV' {
+            script:Enter-World -World $World
+            Invoke-BDIWeightAssignment -AsOf '2026-01-02' -POV $script:K[1] -Confirm:$false 6>$null 3>$null
+            @($script:F | ForEach-Object { [bool](script:Read-Nodes $_)[0].PSObject.Properties['confidence'] }) | Should -Be @($false, $true, $false)
+            Invoke-BDIWeightAssignment -AsOf '2026-01-02' -Confirm:$false 6>$null 3>$null
+            @($script:F | ForEach-Object { [bool](script:Read-Nodes $_)[0].PSObject.Properties['confidence'] }) | Should -Be @($true, $true, $true)
+        }
+        It 'Invoke-PolicyRefinement names the camps to the model and rewrites the action in every camp file' {
+            script:Enter-World -World $World
+            script:Use-Model '{"refined_action":"A neutral act"}'
+            Invoke-PolicyRefinement -Model 'gemini-3.1-pro-preview' -Confirm:$false 6>$null 3>$null
+            $script:Asked[0] | Should -Match ([regex]::Escape("(not biased toward any camp:") + '\r?\n' + [regex]::Escape("$($script:K[0]), $($script:K[1]), or $($script:K[2])).") )
+            foreach ($i in 0..2) {
+                $script:Asked[0] | Should -Match ([regex]::Escape("- Node $($script:N[$i]) [$($script:K[$i])]"))
+                (script:Read-Nodes $script:F[$i])[0].graph_attributes.policy_actions[0].action | Should -Be 'A neutral act'
+            }
+        }
+        It 'Repair-PovDescriptions gives a description of the second camp its opening' {
+            script:Enter-World -World $World -Edit { param($n) $n.description = "Something. Encompasses: a. Excludes: b." }
+            Mock Get-AIModelKeyStatus -ModuleName AITriad { [pscustomobject]@{ HasKey = $false; Backend = 'b'; EnvHint = 'e' } }
+            Mock Set-NodeAphorism -ModuleName AITriad { }
+            Repair-PovDescriptions -Confirm:$false 6>$null 3>$null
+            (script:Read-Nodes $script:F[1])[0].description | Should -BeExactly "A Belief within $($script:K[1]) discourse that describes the following: Something. Encompasses: a. Excludes: b."
+        }
+        It 'Repair-PovLineage enriches the lineage of a second-camp node from the cache' {
+            script:Enter-World -World $World -Edit { param($n) $n.graph_attributes.intellectual_lineage = @('Old Idea') }
+            script:Write-LineageCache 'https://example.org/a'
+            script:Use-Model '[]'
+            Repair-PovLineage -SkipUrlValidation -Confirm:$false 6>$null 3>$null
+            @((script:Read-Nodes $script:F[1])[0].graph_attributes.intellectual_lineage)[0].description | Should -Be 'A view.'
+        }
+        It 'Repair-PovLineage -FixUrls corrects the link in a second-camp node' {
+            script:Enter-World -World $World -Edit { param($n) $n.graph_attributes.intellectual_lineage = @([ordered]@{ name = 'Old Idea'; description = 'A view.'; url = 'https://example.org/dead'; category = 'movement' }) }
+            script:Write-LineageCache 'https://example.org/dead'
+            Mock Test-LineageUrl -ModuleName AITriad { $args -match 'wikipedia' -or $Url -match 'wikipedia' }
+            Repair-PovLineage -FixUrls -Confirm:$false 6>$null 3>$null
+            @((script:Read-Nodes $script:F[1])[0].graph_attributes.intellectual_lineage)[0].url | Should -Be 'https://en.wikipedia.org/wiki/Old_Idea'
+        }
+        It 'Invoke-SchemaMigration counts the nodes and policy actions of every camp' {
+            script:Enter-World -World $World
+            $said = @(Invoke-SchemaMigration -DryRun 6>&1 3>$null | ForEach-Object { "$_" }) -join "`n"
+            $said | Should -Match 'Total nodes scanned   : 4'
+            $said | Should -Match 'Policy actions found  : 3'
+            $said | Should -Match 'Detected schema       : 1\.1\.0'
+        }
         It 'Repair-SituationReciprocity adds the missing side of a link in the second camp (<Mode>)' -ForEach @(@{ Mode = 'data root' }, @{ Mode = '-RepoRoot' }) {
             script:Enter-World -World $World -Edit { param($n) $n.situation_refs = @() }
             $a = @{}
@@ -345,10 +405,17 @@ Describe 'An invalid topic.json: writers refuse, and write nothing' -Tag 'unit' 
         @{ Name = 'Repair-SituationReciprocity'; Run = { Repair-SituationReciprocity -Confirm:$false 6>$null 3>$null } }
         @{ Name = 'Add-SituationEvidenceLink -Purge'; Run = { Add-SituationEvidenceLink -Purge -Confirm:$false 6>$null 3>$null } }
         @{ Name = 'entity extraction''s label index'; Run = { InModuleScope AITriad -Parameters @{ Tax = $script:Tax } { param($Tax) Add-TaxonomyLabelMatch -Index @{} -TaxDir $Tax } } }
+        @{ Name = 'Find-PossibleFallacy'; Run = { Find-PossibleFallacy -Model 'gemini-3.1-pro-preview' -Confirm:$false 6>$null 3>$null } }
+        @{ Name = 'Invoke-BDIWeightAssignment'; Run = { Invoke-BDIWeightAssignment -AsOf '2026-01-02' -Confirm:$false 6>$null 3>$null } }
+        @{ Name = 'Invoke-PolicyRefinement'; Run = { Invoke-PolicyRefinement -Model 'gemini-3.1-pro-preview' -Confirm:$false 6>$null 3>$null } }
+        @{ Name = 'Repair-PovDescriptions'; Run = { Repair-PovDescriptions -Confirm:$false 6>$null 3>$null } }
+        @{ Name = 'Repair-PovLineage'; Run = { Repair-PovLineage -SkipUrlValidation -Confirm:$false 6>$null 3>$null } }
+        @{ Name = 'Invoke-SchemaMigration'; Run = { Invoke-SchemaMigration -Confirm:$false 6>$null 3>$null } }
         @{ Name = 'Invoke-EdgeWeightEvaluation'; Run = { Invoke-EdgeWeightEvaluation -Model 'm' 6>$null 3>$null } }
         @{ Name = 'Test-EdgeDirection'; Run = { Test-EdgeDirection -Model 'm' -Status approved 6>$null 3>$null } }
         @{ Name = 'Set-OrgAssessedAt'; Run = { InModuleScope AITriad { $o = '{"pov_alignment":{"builder":{"score":1}}}'; Set-OrgAssessedAt -Existing ($o | ConvertFrom-Json) -Incoming ($o | ConvertFrom-Json) } } }
     ) {
+        script:Use-Model '{}'
         script:Enter-World -World 'pack-a' -Edit { param($n) $n.situation_refs = @(); $n.children = @('gone-1') }
         [System.IO.File]::WriteAllText((Join-Path $script:Root 'topic.json'), '{ "packFormat": 1 }', $script:Utf8)
         script:Reset-ModuleState
@@ -374,7 +441,14 @@ Describe 'A topic and its folder that do not agree: nothing is written (t/3271)'
         @{ Name = 'Repair-SituationReciprocity'; Run = { Repair-SituationReciprocity -Confirm:$false 6>$null } }
         @{ Name = 'Repair-SituationReciprocity -RepoRoot'; Run = { Repair-SituationReciprocity -RepoRoot $script:Root -Confirm:$false 6>$null } }
         @{ Name = 'Add-SituationEvidenceLink'; Run = { Add-SituationEvidenceLink -Purge -Confirm:$false 6>$null } }
+        @{ Name = 'Find-PossibleFallacy'; Run = { Find-PossibleFallacy -Model 'gemini-3.1-pro-preview' -Confirm:$false 6>$null 3>$null } }
+        @{ Name = 'Invoke-BDIWeightAssignment'; Run = { Invoke-BDIWeightAssignment -AsOf '2026-01-02' -Confirm:$false 6>$null 3>$null } }
+        @{ Name = 'Invoke-PolicyRefinement'; Run = { Invoke-PolicyRefinement -Model 'gemini-3.1-pro-preview' -Confirm:$false 6>$null 3>$null } }
+        @{ Name = 'Repair-PovDescriptions'; Run = { Repair-PovDescriptions -Confirm:$false 6>$null 3>$null } }
+        @{ Name = 'Repair-PovLineage'; Run = { Repair-PovLineage -SkipUrlValidation -Confirm:$false 6>$null 3>$null } }
+        @{ Name = 'Invoke-SchemaMigration'; Run = { Invoke-SchemaMigration -Confirm:$false 6>$null 3>$null } }
     ) {
+        script:Use-Model '{}'
         script:Enter-World -World 'pack-a' -Edit { param($n, $s) $n.situation_refs = @(); $n.children = @('gone-1'); $s.linked_nodes = @($n.id) }
         $file = Join-Path $script:Root 'topic.json'
         $topic = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
@@ -408,6 +482,10 @@ Describe 'A missing taxonomy file is named, not skipped in silence (t/3275): <Wo
         @{ Name = 'Show-FallacyInfo'; Effect = 'its flagged nodes are not listed'; Run = { Show-FallacyInfo -Name 'straw_man' -Summary -NoBrowser } }
         @{ Name = 'Invoke-EdgeWeightEvaluation'; Effect = 'edges to its nodes are weighed without their labels and descriptions'; Run = { script:Use-EdgeModel '[]'; Invoke-EdgeWeightEvaluation -Model 'm' } }
         @{ Name = 'Test-EdgeDirection'; Effect = 'edges to its nodes are checked without their labels'; Run = { script:Use-EdgeModel '[]'; Test-EdgeDirection -Model 'm' -Status approved } }
+        @{ Name = 'Invoke-PolicyRefinement'; Effect = 'the framings in its nodes are left out'; Run = { Invoke-PolicyRefinement -Model 'gemini-3.1-pro-preview' -DryRun } }
+        @{ Name = 'Repair-PovDescriptions'; Effect = 'its descriptions are not checked'; Run = { Repair-PovDescriptions -WhatIf } }
+        @{ Name = 'Repair-PovLineage'; Effect = 'the lineage of its nodes is not repaired'; Run = { Repair-PovLineage -SkipUrlValidation -WhatIf } }
+        @{ Name = 'Invoke-SchemaMigration'; Effect = 'its nodes are not counted when the schema version is detected'; Run = { Invoke-SchemaMigration -DryRun } }
         @{ Name = 'Invoke-EntityExtraction'; Effect = 'proposals that match its node labels may be created as new entities'; Run = { InModuleScope AITriad -Parameters @{ Tax = $script:Tax } { param($Tax) Add-TaxonomyLabelMatch -Index @{} -TaxDir $Tax } } }
     ) {
         $want = "$Name`: the topic's taxonomy file $($script:Gone) is missing, so $Effect. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
@@ -431,6 +509,26 @@ Describe 'A missing taxonomy file is named, not skipped in silence (t/3275): <Wo
         (Get-Policy -Id 'pol-001' -IncludeUsage 3>$null).Usage.NodeId | Should -Be @($script:N[0], $script:N[2])
         $ids = InModuleScope AITriad -Parameters @{ Tax = $script:Tax } { param($Tax) $ix = @{}; Add-TaxonomyLabelMatch -Index $ix -TaxDir $Tax 3>$null; @($ix.Values | ForEach-Object { $_.Id }) }
         @($ids | Sort-Object) | Should -Be @(@($script:N[0], $script:N[2], 'sit-001') | Sort-Object)
+    }
+    It 'entity extraction names a missing policy_actions.json' {
+        $path = Join-Path $script:Tax 'policy_actions.json'
+        Remove-Item -LiteralPath $path
+        $said = script:Get-Said { InModuleScope AITriad -Parameters @{ Tax = $script:Tax } { param($Tax) Add-PolicyActionMatch -Index @{} -TaxDir $Tax } }
+        @($said | Where-Object { $_.StartsWith("Invoke-EntityExtraction: the topic's taxonomy file $path is missing, so proposals that match a policy action may be created as new entities.") }).Count | Should -Be 1
+    }
+    It 'Test-OrganizationEdgeIntegrity -ResolveRefs reports <File> as an issue, and the check still passes' -ForEach @(@{ File = 'organizations.json'; Refs = 'org-* reference' }, @{ File = 'situations.json'; Refs = 'sit-* target' }, @{ File = 'policy_actions.json'; Refs = 'pol-* target' }) {
+        script:Write-Orgs @([ordered]@{ $script:K[1] = [ordered]@{ score = 0.5; rationale = 'r' } })
+        $edges = Join-Path $script:Tax 'organization_edges.json'
+        script:Write-FixtureJson $edges ([ordered]@{ edges = @() })
+        $check = { InModuleScope AITriad -Parameters @{ P = $edges } { param($P) Test-OrganizationEdgeIntegrity -Path $P -ResolveRefs } }
+        @((& $check).Issues) | Should -BeNullOrEmpty
+        $path = Join-Path $script:Tax $File
+        Remove-Item -LiteralPath $path
+        $r = & $check
+        @($r.Issues).Count | Should -Be 1
+        $r.Issues[0].Severity | Should -Be 'Warning'
+        $r.Issues[0].Message | Should -BeExactly "$path is missing, so no $Refs was checked against it. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
+        $r.Pass | Should -BeTrue
     }
     It 'Test-OrganizationIntegrity -ResolveRefs reports <File> as an issue, and the check still passes' -ForEach @(@{ File = 'situations.json'; Refs = 'topic_ref' }, @{ File = 'policy_actions.json'; Refs = 'policy_ref' }) {
         script:Write-Orgs @([ordered]@{ $script:K[1] = [ordered]@{ score = 0.5; rationale = 'r' } })

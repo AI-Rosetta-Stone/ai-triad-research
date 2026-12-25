@@ -35,6 +35,7 @@
         organizations.json; discovered_by is an ordered dictionary, so the harness no longer sorts it.
     Changed in t/3275: a taxonomy file the topic names but the fixture lacks is named in a WARN (was skipped in
         silence), which adds those lines to every golden with a missing file.
+    Changed in t/3358: so is a missing policy_actions.json.
     Regenerate the goldens ONLY when a behaviour change is intended and reviewed: set
     $env:ENTITYEXTRACTION_REGEN_GOLDEN = '1' and run once.
 #>
