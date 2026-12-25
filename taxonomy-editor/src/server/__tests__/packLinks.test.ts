@@ -50,9 +50,8 @@ const GIT_PATHS = ['.git/config', 'data/../.git/config', 'hidden/config', '.git'
 
 describe('FilesystemBackend: .git is refused (t/3188)', () => {
   it.each(GIT_PATHS)('refuses every read, list and existence check of %s', async (p) => {
-    for (const call of [backend.readFile(p), backend.readBinaryFile(p), backend.getBinaryFileSize(p), backend.listDirectory(p), backend.fileExists(p)]) {
-      expect(await codeOf(call)).toBe('PATH_OUTSIDE_ROOT');
-    }
+    const calls = [backend.readFile(p), backend.readBinaryFile(p), backend.getBinaryFileSize(p), backend.listDirectory(p), backend.fileExists(p)];
+    expect(await Promise.all(calls.map(codeOf))).toEqual(calls.map(() => 'PATH_OUTSIDE_ROOT'));
   });
 
   it('refuses writes and deletes, including a new file through a link and a .git that does not exist yet', async () => {
