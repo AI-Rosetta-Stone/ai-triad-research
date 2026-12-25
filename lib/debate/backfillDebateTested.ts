@@ -8,9 +8,9 @@
  *
  * --topic-pack <dir> (else AI_TRIAD_TOPIC_PACK) names the topic; without it the run is the built-in AI topic. Another topic's camp files and
  * debates/ folder are read from its pack, and only its own debates that record the wording they used are counted (t/3326).
- * --write refuses a camp file with uncommitted edits, and never commits. A topic folder's own git settings can run a program, so no git
- * runs there: --write is refused for a topic folder that is a git repository until the checked pack reader is in lib (t/3369).
- * A pack that carries the AI topic's id is read and written in the data root, not in its own folder.
+ * --write refuses a camp file with uncommitted edits, and never commits. For any topic but AI, --write is refused until t/3369: a topic
+ * folder's own git settings can run a program, and the checked reader for it is not yet in lib. A pack that carries the AI topic's id
+ * is read and written in the data root, not in its own folder.
  *
  * Reads all debate-*.json sessions from <data>/debates/, calls harvestDebateTested
  * for sessions with argument_network data, and creates "cited" entries for sessions
@@ -170,10 +170,12 @@ const TOOL: BatchTool = {
 };
 
 /** Where one topic's camp files and saved debates are. The AI topic keeps its paths under the data root; another reads its own pack (t/3326). */
-function layoutOf(topic: CampSlice | TopicContext, repoRoot: string): { taxonomyDir: string; campFiles: string[]; debatesDir: string } {
+function layoutOf(topic: CampSlice | TopicContext, repoRoot: string): { taxonomyDir: string; campFiles: string[]; debatesDir: string; gitChecked: string[] } {
   if (topic.id === BUILTIN_AI_CONTEXT.id) {
     const dataRoot = resolveDataRoot(repoRoot);
-    return { taxonomyDir: path.join(dataRoot, 'taxonomy', 'Origin'), campFiles: ['accelerationist.json', 'safetyist.json', 'skeptic.json'], debatesDir: path.join(dataRoot, 'debates') };
+    const taxonomyDir = path.join(dataRoot, 'taxonomy', 'Origin');
+    const campFiles = ['accelerationist.json', 'safetyist.json', 'skeptic.json'];
+    return { taxonomyDir, campFiles, debatesDir: path.join(dataRoot, 'debates'), gitChecked: campFiles.map(f => path.join(taxonomyDir, f)) };
   }
   if (!('hasPackLayout' in topic) || !topic.hasPackLayout) {
     throw new ActionableError({
@@ -187,6 +189,7 @@ function layoutOf(topic: CampSlice | TopicContext, repoRoot: string): { taxonomy
     taxonomyDir: topic.resolve(topic.taxonomyDir),
     campFiles: topic.camps.map(c => c.taxonomyFile),
     debatesDir: path.join(resolveRunDataRoot(topic, () => repoRoot)!, 'debates'),
+    gitChecked: [],   // no git runs in a topic folder; the command line refuses that write (assertCliMayWrite)
   };
 }
 
@@ -240,23 +243,19 @@ function gitStatusOf(file: string): string | null {
   }
 }
 
-/** A topic folder that is a git repository can't be asked about uncommitted edits without running its settings, so it isn't written. */
-function assertPackWritable(packRoot: string): void {
-  if (!fs.existsSync(path.join(packRoot, '.git'))) {
-    console.warn(`WARN: ${packRoot} is in no git repository of its own; writing without the uncommitted-edit check`);
-    return;
-  }
+/** --write for a topic other than AI waits for the checked git reader (t/3369); its dry run is unaffected. */
+export function assertCliMayWrite(topicId: string, writeMode: boolean): void {
+  if (!writeMode || topicId === BUILTIN_AI_CONTEXT.id) return;
   throw new ActionableError({
     goal: TOOL.goal,
-    problem: `${packRoot} is a git repository, and this tool cannot yet run git in a topic folder safely (t/3156)`,
-    location: 'backfillDebateTested.runBackfill --write',
-    nextSteps: ['Run without --write to see the report.', 'Writing a topic repository waits on t/3369.'],
+    problem: `--write is not yet available for topic '${topicId}': it waits for the checked git reader for topic folders (t/3369)`,
+    location: 'backfillDebateTested --write',
+    nextSteps: ['Run without --write to see the report.'],
   });
 }
 
 /** Refuses when a file about to be written has edits git has not committed, or when git cannot say (t/3279). */
-function assertNoUncommittedEdits(files: readonly string[], topic: CampSlice | TopicContext): void {
-  if ('packRoot' in topic && topic.id !== BUILTIN_AI_CONTEXT.id) return assertPackWritable(topic.packRoot);
+function assertNoUncommittedEdits(files: readonly string[]): void {
   for (const file of files) {
     const status = gitStatusOf(file);
     if (status === null) {
@@ -282,7 +281,7 @@ function skipReason(session: DebateSession, topicId: string): string | null {
 
 /** @param topic The topic to backfill: the built-in AI one, or a pack's full context (t/3326). */
 export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice | TopicContext): BackfillStats {
-  const { taxonomyDir, campFiles, debatesDir } = layoutOf(topic, repoRoot);
+  const { taxonomyDir, campFiles, debatesDir, gitChecked } = layoutOf(topic, repoRoot);
   const isCampRef = campRefFilter(topic);
   const counted = new Map<string, Wording>();
 
@@ -498,7 +497,7 @@ export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSli
 
   if (writeMode) {
     console.log('\nWriting updated taxonomy files...');
-    assertNoUncommittedEdits([...povFiles.keys()].map(f => path.join(taxonomyDir, f)), topic);
+    assertNoUncommittedEdits(gitChecked);
     for (const [filename, data] of povFiles) {
       const filePath = path.join(taxonomyDir, filename);
       fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + '\n', 'utf-8');
@@ -518,6 +517,7 @@ if (isBatchToolEntry('backfillDebateTested')) {
   // t/3326: --topic-pack or AI_TRIAD_TOPIC_PACK names the topic; a pack that does not load stops the run.
   const { ctx: topic } = await selectTopic(topicPackOf(process.argv.slice(2), process.env, TOOL), process.cwd());
   const writeMode = process.argv.includes('--write');
+  assertCliMayWrite(topic.id, writeMode);
   const repoRoot = path.resolve(import.meta.dirname ?? '.', '..', '..');
   console.log(`Repo root: ${repoRoot}`);
   console.log(`Mode: ${writeMode ? 'WRITE' : 'DRY RUN'}\n`);

@@ -6,16 +6,16 @@
 // t/3326, t/3327: the debate_tested backfill on another topic records its debates on its own camp files, marks an idea reworded since
 // its debate as stale, changes nothing on a second run, and leaves out debates of another topic or without recorded wording.
 
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runBackfill } from './backfillDebateTested.js';
+import { assertCliMayWrite, runBackfill } from './backfillDebateTested.js';
 import { computeDescriptionHash } from './debateTestedHash.js';
 import { ActionableError } from './errors.js';
 import { selectTopic } from './topicSelect.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import type { PovNode } from './taxonomyTypes.js';
 import type { TopicContext } from '../topic/context.js';
 
@@ -96,11 +96,9 @@ describe('runBackfill on a topic other than AI (t/3326)', () => {
     expect(fs.readFileSync(campFile(), 'utf-8')).toBe(before);
   });
 
-  it('refuses to write a topic folder that is a git repository, and runs no git there', () => {
-    save('d1');
-    const before = fs.readFileSync(campFile(), 'utf-8');
-    execFileSync('git', ['init', '-q'], { cwd: root, windowsHide: true });
-    expect(() => runBackfill(root, true, topic)).toThrow(ActionableError);
-    expect(fs.readFileSync(campFile(), 'utf-8')).toBe(before);
+  it('refuses --write for this topic until t/3369, and not for AI', () => {
+    expect(() => assertCliMayWrite(topic.id, true)).toThrow(/t\/3369/);
+    expect(() => assertCliMayWrite(topic.id, false)).not.toThrow();
+    expect(() => assertCliMayWrite(BUILTIN_AI_CONTEXT.id, true)).not.toThrow();
   });
 });
