@@ -84,6 +84,28 @@ describe('runBackfill on a topic other than AI (t/3326)', () => {
     if (!inside) fs.rmSync(elsewhere, { recursive: true, force: true });
   });
 
+  it('reads no debate through a debates folder that is a link out of the folder', async () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'backfill-outside-'));
+    save('d1');
+    fs.cpSync(path.join(root, 'debates'), outside, { recursive: true });
+    fs.rmSync(path.join(root, 'debates'), { recursive: true });
+    fs.symlinkSync(outside, path.join(root, 'debates'), 'junction');
+    await expect(runBackfill(root, false, topic)).rejects.toThrow(/resolves outside/);
+    fs.rmSync(outside, { recursive: true, force: true });
+  });
+
+  it('skips a saved debate that is a link to a file outside the folder', async ctx => {
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'backfill-outside-'));
+    save('d1');
+    const saved = path.join(root, 'debates', 'debate-d1.json');
+    const target = path.join(elsewhere, 'debate-d1.json');
+    fs.renameSync(saved, target);
+    try { fs.symlinkSync(target, saved, 'file'); } catch { ctx.skip(); }
+    const stats = await runBackfill(root, false, topic);
+    expect([stats.sessionsProcessed, stats.sessionsSkipped, stats.nodesUpdated.size]).toEqual([0, 1, 0]);
+    fs.rmSync(elsewhere, { recursive: true, force: true });
+  });
+
   it('refuses --write on a camp file with uncommitted edits', async () => {
     save('d1');
     fs.appendFileSync(campFile(), '\n');

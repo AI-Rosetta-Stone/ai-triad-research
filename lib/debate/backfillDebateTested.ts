@@ -10,8 +10,8 @@
  * debates/ folder are read from its pack, and only its own debates that record the wording they used are counted (t/3326).
  * --write refuses a camp file with uncommitted edits, and never commits. A topic folder's own git settings can run a program, so another
  * topic's folder must pass the pack git policy (lib/topic/packGit.ts) before any git runs in it, and must be a git repository. A pack that
- * carries the AI topic's id is read and written in the data root, not in its own folder. Another topic's camp files are read and written
- * through lib/topic/packFiles.ts, and a link anywhere on the way to any of them refuses the write before the first one.
+ * carries the AI topic's id is read and written in the data root, not in its own folder. Another topic's camp files and saved debates are read, and its camp files written,
+ * through lib/topic/packFiles.ts, which follows no link out of the folder; and a link anywhere on the way to any of them refuses the write before the first one.
  *
  * Reads all debate-*.json sessions from <data>/debates/, calls harvestDebateTested
  * for sessions with argument_network data, and creates "cited" entries for sessions
@@ -43,7 +43,7 @@ import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 import type { CampSlice } from './campSlice.js';
 import { checkSessionTopic } from './sessionTopic.js';
 import { runPackGit } from '../topic/packGit.js';
-import { readPackFileSync, writePackFileSync } from '../topic/packFiles.js';
+import { listPackDirSync, readPackFileSync, writePackFileSync } from '../topic/packFiles.js';
 
 // Node entry point: configure the description hasher for the harvest writer.
 // debateTested.ts stays crypto-free so it can be bundled into the renderer (t/1591).
@@ -203,10 +203,9 @@ function lacksWording(session: DebateSession, topicId: string): string | null {
   return session.idea_wording_hashes ? null : 'debate does not record the wording of the ideas it used (t/3327)';
 }
 
-/** The saved debates, oldest name first. A new topic has no debates folder until its first debate; the AI topic must have one. */
-function listSessionFiles(debatesDir: string, topicId: string): string[] {
-  if (topicId !== BUILTIN_AI_CONTEXT.id && !fs.existsSync(debatesDir)) return [];
-  return fs.readdirSync(debatesDir).filter(f => f.startsWith('debate-') && f.endsWith('.json')).sort();
+/** The saved debates, oldest name first. The AI topic must have a debates folder. */
+function listSessionFiles(debatesDir: string, files: CampFiles): string[] {
+  return files.list(debatesDir).filter(f => f.startsWith('debate-') && f.endsWith('.json')).sort();
 }
 
 /** What the wording step keeps of a debate. Not the debate itself: all of them together do not fit in memory. */
@@ -236,9 +235,11 @@ function applyRecordedWording(nodes: Iterable<PovNode>, sessions: ReadonlyMap<st
   }
 }
 
-/** How a run reads and writes its camp files. */
+/** How a run reads its saved debates and camp files, and writes the camp files. */
 interface CampFiles {
   read(file: string): string;
+  /** The names in a folder; an empty list where there is no folder to read. */
+  list(dir: string): string[];
   /** Refuses, before the first write, a target that must not be written through. */
   checkTargets(files: readonly string[]): void;
   /** git status of one file about to be written; null where there is nothing to check. */
@@ -249,6 +250,7 @@ interface CampFiles {
 /** The AI topic's files, in the data root. */
 const DATA_ROOT_FILES: CampFiles = {
   read: file => fs.readFileSync(file, 'utf-8'),
+  list: dir => fs.readdirSync(dir),
   checkTargets: () => {},
   statusOf: async file => gitStatusOf(file),
   write: (file, text) => fs.writeFileSync(file, text, 'utf-8'),
@@ -261,8 +263,10 @@ function packCampFiles(packRoot: string): CampFiles {
     read(file) {
       const bytes = readPackFileSync(packRoot, packPath(file));
       if (bytes) return bytes.toString('utf-8');
-      throw new ActionableError({ goal: TOOL.goal, problem: `the camp file ${file} is not there`, location: TOOL.location, nextSteps: TOOL.nextSteps });
+      throw new ActionableError({ goal: TOOL.goal, problem: `${file} is not there`, location: TOOL.location, nextSteps: TOOL.nextSteps });
     },
+    // A new topic has no debates folder until its first debate.
+    list: dir => listPackDirSync(packRoot, packPath(dir)) ?? [],
     checkTargets: files => files.forEach(file => assertNoLink(packRoot, packPath(file))),
     statusOf: file => packStatusOf(packRoot, file),
     write: (file, text) => writePackFileSync(packRoot, packPath(file), text),
@@ -324,6 +328,9 @@ async function assertNoUncommittedEdits(files: readonly string[], statusOf: Camp
   }
 }
 
+/** Why a saved debate could not be read: a refused link says so, anything that will not parse is bad JSON. */
+const readProblem = (err: unknown): string => (err instanceof SyntaxError ? 'invalid JSON' : (err as Error).message);
+
 /** Why a saved debate is left out, or null. t/2937: the topic belongs to each debate, and one of another topic never writes into these camp files. */
 function skipReason(session: DebateSession, topicId: string): string | null {
   if (!session.id) return 'no session id';
@@ -364,7 +371,7 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
   }
 
   // Find debate session files
-  const sessionFiles = listSessionFiles(debatesDir, topic.id);
+  const sessionFiles = listSessionFiles(debatesDir, files);
 
   console.log(`Found ${sessionFiles.length} debate session files\n`);
 
@@ -382,9 +389,9 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
   for (const file of sessionFiles) {
     let session: DebateSession;
     try {
-      session = JSON.parse(fs.readFileSync(path.join(debatesDir, file), 'utf-8'));
-    } catch {
-      console.log(`  SKIP ${file}: invalid JSON`);
+      session = JSON.parse(files.read(path.join(debatesDir, file)));
+    } catch (err) {
+      console.log(`  SKIP ${file}: ${readProblem(err)}`);
       stats.sessionsSkipped++;
       continue;
     }
@@ -540,7 +547,7 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
   // Lag audit: nodes cited in debates but lacking a debate_tested record.
   // A persistent non-zero lag with harvest-on-save enabled (t/3330) signals
   // the harvest is silently failing — treat as an alertable condition.
-  const lag = auditDebateTestedLag(nodeMap, debatesDir, topic.id, topic, s => lacksWording(s as DebateSession, topic.id) === null);
+  const lag = auditDebateTestedLag(nodeMap, debatesDir, topic.id, topic, s => lacksWording(s as DebateSession, topic.id) === null, files);
   console.log(`\nDebate-tested lag check (cited in debates, no record):`);
   console.log(formatLagLine(sessionFiles.length, lag));
   if (lag.lag > 0) {

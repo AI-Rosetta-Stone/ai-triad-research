@@ -338,24 +338,23 @@ export function auditDebateTestedLag(
   topicId: string,   // t/2937: debates of another topic are not this topic's coverage, so they are not lag
   camps: CampSlice = BUILTIN_AI_CONTEXT,
   counts: (session: HarvestableSession) => boolean = () => true,   // t/3326: a debate the backfill leaves out is not lag
+  files: { list(dir: string): string[]; read(file: string): string } = {   // t/3399: a topic folder is read without following links
+    list: dir => (fs.existsSync(dir) ? fs.readdirSync(dir) : []),
+    read: file => fs.readFileSync(file, 'utf-8'),
+  },
 ): DebateTestedLagResult {
   const citedNodeIds = new Set<string>();
 
-  if (fs.existsSync(debatesDir)) {
-    const sessionFiles = fs.readdirSync(debatesDir)
-      .filter(f => f.startsWith('debate-') && f.endsWith('.json'));
-
-    for (const file of sessionFiles) {
-      let session: HarvestableSession;
-      try {
-        session = JSON.parse(fs.readFileSync(path.join(debatesDir, file), 'utf-8')) as HarvestableSession;
-      } catch {
-        continue;
-      }
-      if (!coversTopic(session, topicId) || !counts(session)) continue;
-      for (const nodeId of collectSessionTaxonomyRefs(session, camps)) {
-        citedNodeIds.add(nodeId);
-      }
+  for (const file of files.list(debatesDir).filter(f => f.startsWith('debate-') && f.endsWith('.json'))) {
+    let session: HarvestableSession;
+    try {
+      session = JSON.parse(files.read(path.join(debatesDir, file))) as HarvestableSession;
+    } catch {
+      continue;
+    }
+    if (!coversTopic(session, topicId) || !counts(session)) continue;
+    for (const nodeId of collectSessionTaxonomyRefs(session, camps)) {
+      citedNodeIds.add(nodeId);
     }
   }
 
