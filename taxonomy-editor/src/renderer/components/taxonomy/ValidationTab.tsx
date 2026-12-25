@@ -14,7 +14,6 @@ import { useDescriptionMode, resolveDescription } from '../shared/DescriptionTog
 import './ValidationTab.css';
 import { useCampColor } from '../shared/campOptions';
 import { CampBadge } from '../shared/CampBadge';
-import { nodePovFromIdIn } from '@lib/debate/nodeIdUtils';
 import { useTopic } from '../../topic/TopicProvider';
 
 /** 'same', 'all', or a camp key of the open topic. */
@@ -308,7 +307,9 @@ function AttributionPanel({
   const [expandedAltId, setExpandedAltId] = useState<string | null>(null);
 
   const topic = useTopic();
-  const claimPov = claim ? nodePovFromIdIn(topic, claim.attributed_node) ?? undefined : undefined;
+  // t/3375: a claim on a situation node has no camp to search, and `campFile` throws on any other key.
+  const claimCamp = claim ? topic.campOfNodeId(claim.attributed_node) : undefined;
+  const claimPov = typeof claimCamp === 'object' ? claimCamp.key : undefined;
 
   const searchPool = useMemo(() => {
     const collectNodes = (pov: PovKey): PovNode[] => {

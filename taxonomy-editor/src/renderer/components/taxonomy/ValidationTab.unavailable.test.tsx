@@ -28,3 +28,11 @@ describe('ValidationTab desktop-only note (t/2602)', () => {
     expect(container.querySelector('.validation-tab')).not.toBeNull();
   });
 });
+
+describe('ValidationTab with a claim on a situation node (t/3375)', () => {
+  it('shows an empty search instead of failing', () => {
+    useValidationStore.setState({ unavailable: false, currentClaimIndex: 0, claims: [{ claim_id: 'c1', claim_text: 'A claim', speaker: 'skeptic', attributed_node: 'sit-001', similarity_score: 0.5, secondary_refs: [], debate_id: 'd', debate_title: 'D', node_type: 'situation', turn_number: 1, computed_strength: 0.5 }] });
+    const { container } = renderWithTopic(<ValidationTab />);
+    expect(container.querySelector('.validation-attribution')).not.toBeNull();
+  });
+});
