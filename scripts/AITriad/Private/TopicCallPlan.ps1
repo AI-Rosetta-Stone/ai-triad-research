@@ -202,7 +202,7 @@ function New-TopicBatchSummaryPlan {
 function Get-TopicPlanHighForCallCount {
     [CmdletBinding()]
     [OutputType([double])]
-    param([Parameter(Mandatory)][pscustomobject]$Plan, [Parameter(Mandatory)][int]$CallCount)
+    param([Parameter(Mandatory)][pscustomobject]$Plan, [Parameter(Mandatory)][int]$CallCount, [ValidateRange(1, [int]::MaxValue)][int]$StartCall = 1)
     Set-StrictMode -Version Latest
     if ($CallCount -le 0) { return 0.0 }
     if (-not $Plan.PSObject.Properties['Parts']) {
@@ -212,7 +212,7 @@ function Get-TopicPlanHighForCallCount {
     $parts = @($Plan.Parts)
     if ($parts.Count -eq 0) { return 0.001 * $CallCount }
     $high = 0.0
-    for ($i = 0; $i -lt $CallCount; $i++) {
+    for ($i = $StartCall - 1; $i -lt ($StartCall + $CallCount - 1); $i++) {
         $part = $parts[[math]::Min($i, $parts.Count - 1)]
         $high += [double]$part.CostUsdHigh
     }
@@ -258,7 +258,16 @@ function Get-TopicCallCost {
     $output = [long]$usage.OutputTokens + $thoughts
     $cached = if ($usage.PSObject.Properties['CachedTokens']) { [long]$usage.CachedTokens } else { 0L }
     $cached = [math]::Min($cached + $cacheRead, $input)
-    return (($input - $cached) * $price.InputPer1M + $cached * $price.CachedInputPer1M + $output * $price.OutputPer1M) / 1000000.0
+    $cost = (($input - $cached) * $price.InputPer1M + $cached * $price.CachedInputPer1M + $output * $price.OutputPer1M) / 1000000.0
+    $incomplete = Get-TopicUsageField -InputObject $usage -Name 'IncompleteCalls'
+    if ($null -ne $incomplete -and [int]$incomplete -gt 0) {
+        $totalCalls = Get-TopicUsageField -InputObject $usage -Name 'Calls'
+        if ($null -eq $totalCalls) { $totalCalls = [int]$incomplete }
+        $fallback = if ($null -ne $Plan) { Get-TopicPlanHighForCallCount -Plan $Plan -CallCount ([int]$incomplete) -StartCall ($totalCalls - [int]$incomplete + 1) } else { 0.001 * [int]$incomplete }
+        Write-Warning "Topic budget: $incomplete model call(s) had missing or incomplete provider usage; charging $fallback USD of plan high estimate in addition to the reported usage."
+        $cost += $fallback
+    }
+    return $cost
 }
 
 function Get-TopicCallCount {

@@ -6,7 +6,7 @@ function New-TopicUsageTotal {
     [OutputType([hashtable])]
     param()
     Set-StrictMode -Version Latest
-    return @{ InputTokens = 0L; OutputTokens = 0L; ThoughtsTokens = 0L; CachedTokens = 0L; Calls = 0L; Reported = $false }
+    return @{ InputTokens = 0L; OutputTokens = 0L; ThoughtsTokens = 0L; CachedTokens = 0L; Calls = 0L; IncompleteCalls = 0L; Reported = $false }
 }
 
 function Get-TopicUsageField {
@@ -35,14 +35,20 @@ function Add-TopicUsage {
     param([Parameter(Mandatory)][hashtable]$Total, $Usage)
     Set-StrictMode -Version Latest
     $Total.Calls++ | Out-Null
-    if ($null -eq $Usage) { return }
+    if ($null -eq $Usage) {
+        $Total.IncompleteCalls++
+        return
+    }
     $cacheRead = Get-TopicUsageField -InputObject $Usage -Name 'CacheReadTokens'
     $cacheWrite = Get-TopicUsageField -InputObject $Usage -Name 'CacheCreationTokens'
     $cached = Get-TopicUsageField -InputObject $Usage -Name 'CachedTokens'
     $thoughts = Get-TopicUsageField -InputObject $Usage -Name 'ThoughtsTokens'
     $input = Get-TopicUsageField -InputObject $Usage -Name 'InputTokens'
     $output = Get-TopicUsageField -InputObject $Usage -Name 'OutputTokens'
-    if ($null -eq $input -or $null -eq $output) { return }
+    if ($null -eq $input -or $null -eq $output) {
+        $Total.IncompleteCalls++
+        return
+    }
     $Total.Reported = $true
     $Total.InputTokens += [long]$input + [long]$cacheRead + [long]$cacheWrite
     $Total.OutputTokens += [long]$output
@@ -60,6 +66,7 @@ function ConvertTo-TopicUsageObject {
         OutputTokens = $Total.OutputTokens
         ThoughtsTokens = $Total.ThoughtsTokens
         CachedTokens = $Total.CachedTokens
+        IncompleteCalls = $Total.IncompleteCalls
     }
 }
 
