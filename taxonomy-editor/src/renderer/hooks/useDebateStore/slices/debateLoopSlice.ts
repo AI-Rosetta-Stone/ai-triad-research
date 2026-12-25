@@ -3,7 +3,8 @@
 
 import type { StateCreator } from 'zustand';
 import type { DebateStore } from '../types';
-import { parseAtMention } from '@lib/debate/helpers';
+import { parseAtMentionIn } from '@lib/debate/helpers';
+import { storeTopic } from '../shared/storeTopic';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { createDebateGuard } from '../shared/guards';
@@ -33,7 +34,7 @@ export const createDebateLoopSlice: StateCreator<DebateStore, [], [], DebateLoop
     set({ debateError: null, debateWarnings: [] });
 
     // Parse @-mentions to determine targets
-    const { targets, cleanedInput } = parseAtMention(input);
+    const { targets, cleanedInput } = parseAtMentionIn(storeTopic(), input); // t/3347: a mention names a camp of the open topic
 
     // Validate targets are active POVers
     const targetError = inactiveTargetError(activeDebate, targets);
