@@ -360,6 +360,10 @@ describe('what is saved with the turn', () => {
     const signal = { crux_engagement_rate: { used_this_turn: true } };
     expect(await drift({ stage_diagnostics: [{ stage: 'a', input_tokens: 3 }, { stage: 'b', output_tokens: 4 }, { stage: 'c' }, { stage: 'd', input_tokens: 0, output_tokens: 5 }] }, { convergence_signals: [{ crux_engagement_rate: { used_this_turn: false } }, signal] })).toEqual(['no_gate', 12, true]);
   });
+  it('counts the tokens of a turn whose stages report only one side', async () => {
+    const tokens = async (stage: object) => { h.turn = turn({ pipeline: { stage_diagnostics: [{ stage: 'a', ...stage }] } }); return (await run(makeEngine())).session.drift_telemetry[0].tokens_total; };
+    expect([await tokens({ input_tokens: 3 }), await tokens({ output_tokens: 4 }), await tokens({ input_tokens: '3' })]).toEqual([3, 4, null]);
+  });
   it('counts moves and disagreement types, adding to what is there', async () => {
     h.turn = turn({ meta: { move_types: ['EXTEND', { move: 'EXTEND' }, 'REFRAME'] } });
     const at = (o: object) => makeEngine({ session: { diagnostics: { entries: {}, overview: o } } });
