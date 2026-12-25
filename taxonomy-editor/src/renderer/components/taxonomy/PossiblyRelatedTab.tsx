@@ -143,8 +143,13 @@ export interface PossiblyRelatedTabProps {
   onOpenKnowledgeGraph: () => void;
 }
 
+/** The open topic's label for a camp key; the key itself when the topic has no such camp. */
+function useCampName(pov: string): string {
+  return usePovMeta().get(pov)?.label ?? pov;
+}
+
 export function PossiblyRelatedTab({ nodeId, nodeLabel, pov, aligned, onOpenKnowledgeGraph }: PossiblyRelatedTabProps): ReactNode {
-  const povMeta = usePovMeta();
+  const campName = useCampName(pov);
   const taxNodeMap = useTaxonomyStore(s => allNodesById(s)) as unknown as Map<string, Record<string, unknown>>;
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set()); // the rows whose rationale is shown (lifted so Expand all can act on them)
   const [sameOpen, setSameOpen] = useState(false);
@@ -190,7 +195,7 @@ export function PossiblyRelatedTab({ nodeId, nodeLabel, pov, aligned, onOpenKnow
         <PossiblyRelatedTable nodeLabel={nodeLabel} rows={cross} taxNodeMap={taxNodeMap} caption="Items in other camps that the matcher links to" openIds={openIds} toggle={toggle} />
       )}
       {status === 'ready' && same.length > 0 && (
-        <SameCampGroup nodeLabel={nodeLabel} rows={same} taxNodeMap={taxNodeMap} camp={povMeta.get(pov)?.label ?? pov} open={sameOpen} onOpenChange={setSameOpen} openIds={openIds} toggle={toggle} />
+        <SameCampGroup nodeLabel={nodeLabel} rows={same} taxNodeMap={taxNodeMap} camp={campName} open={sameOpen} onOpenChange={setSameOpen} openIds={openIds} toggle={toggle} />
       )}
     </div>
   );
