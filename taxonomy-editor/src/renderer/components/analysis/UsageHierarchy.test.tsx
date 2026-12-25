@@ -5,7 +5,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { renderWithTopic as render } from '../../topic/testing';
 import { UsageHierarchy } from './UsageHierarchy';
-import { getKind, inferKind, KIND_REGISTRY, type KindDef } from './kindRegistry';
+import { getKind, inferKind, KIND_REGISTRY, campVocabularyOf, type KindDef } from './kindRegistry';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '@lib/topic/browser';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────────
 
@@ -117,6 +118,16 @@ describe('kindRegistry', () => {
     expect(getKind(inferKind('acc-bel')).columnHeader).toBe('Category');
     // Category children are nodes → header should be 'Node'
     expect(getKind(inferKind('acc-bel-001')).columnHeader).toBe('Node');
+  });
+
+  it('campVocabularyOf keeps the cc cross-cutting marker for the built-in AI topic only (t/3352 Quality)', () => {
+    const ai = campVocabularyOf(BUILTIN_AI_CONTEXT);
+    expect(ai.prefixes.has('cc')).toBe(true);
+    expect(ai.labels.cc).toBe('Cross-Cutting');
+    const other = campVocabularyOf({ id: 'energy', camps: [{ prefix: 'utl', label: 'Utilities' }, { prefix: 'reg', label: 'Regulators' }] } as unknown as TopicContext);
+    expect(other.prefixes.has('cc')).toBe(false);
+    expect(other.prefixes.has('utl')).toBe(true);
+    expect(other.labels.reg).toBe('Regulators');
   });
 });
 
