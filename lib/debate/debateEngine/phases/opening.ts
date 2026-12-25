@@ -6,6 +6,7 @@ import type { DebateEngineInternals } from '../internals.js';
 import path from 'path';
 import { formatVocabularyContextIn } from '../../vocabularyContext.js';
 import { getGlobalRecorder } from '../../../flight-recorder/index.js';
+import { recordFigureCheck } from './figureRecord.js';
 import { embedTexts } from '../embedTexts.js';
 import { runOpeningPipelineWithRepair, assembleOpeningPipelineResult, type OpeningPipelineInput } from '../../turnPipeline.js';
 import { getModelMinTimeout } from '../../../ai-client/index.js';
@@ -238,6 +239,7 @@ export async function runOpeningStatements(engine: DebateEngineInternals): Promi
       stage_diagnostics: pipelineResult.stage_diagnostics,
       edges_used: openingEdgesUsed,
     });
+    recordFigureCheck(engine, entry.id, statement);
 
     // Embed framing_choices[].frame texts at opening finalization — t/2045
     try {

@@ -17,6 +17,9 @@ export interface EntryDiagnostics {
   response_time_ms?: number;
   taxonomy_context?: string;
   commitment_context?: string;
+  /** t/3394: how many figures the turn states, and those that nothing it was given states. Recorded only; the turn is unchanged. */
+  figures_found?: number;
+  unsupported_figures?: import('../unsupportedFigures.js').FigureCheck['unsupported'];
   extracted_claims?: {
     accepted: { text: string; id: string; overlap_pct: number }[];
     /**
