@@ -19,7 +19,7 @@ import {
 } from './pr-doctor-decide.mjs';
 import { createWriter, NotAllowed, ALLOWED_KINDS } from './pr-doctor-gh-write.mjs';
 import { execFileSync } from 'node:child_process';
-import { run, parseArgs, loadLedger, saveLedger, summaryLine, makeGh, infraSignatureOf, gateReviewAtHead, prFilesOf } from './pr-doctor-sweep.mjs';
+import { run, parseArgs, loadLedger, saveLedger, summaryLine, makeGh, infraSignatureOf, gateReviewAtHead, prFilesOf, smallTrainHeld } from './pr-doctor-sweep.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const LEAD = COLLABORATORS['DevOps Lead'];
@@ -1582,4 +1582,49 @@ test('t/2815: prFilesOf reads every page of names, and throws on a failed read o
   assert.deepEqual(prFilesOf('o/r', 7, (args) => { assert.ok(args.includes('--paginate')); return 'a.ts\r\nb.ts\n\n'; }), ['a.ts', 'b.ts']);
   assert.throws(() => prFilesOf('o/r', 7, () => { throw new Error('gh: HTTP 502'); }), /502/);
   assert.throws(() => prFilesOf('o/r', 7, () => Array.from({ length: 3000 }, (_, i) => `f${i}.ts`).join('\n')), /3000-file cap/);
+});
+
+// t/3343: enqueue-pr refuses a one-ticket small train for up to 2 hours, so "approved and not queued" is not late during that wait.
+test('t/3343: no ready ping and no follow-up while the small-change wait holds the train; the hour then runs from the first ping', async () => {
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: { to: 'conductor-id', why: 't', fallback: false } });
+  const held = { ...it, smallTrainHold: '12/07, 03:30 EST' };
+  const during = decide([held], EMPTY(), T6196, { actClasses: ACT_ALL });
+  assert.deepEqual(during.actions, []);
+  assert.match(during.skipped.map((x) => x.reason).join(' | '), /small-change wait until 12\/07, 03:30 EST/);
+  // the episode starts while held; the wait ends 90 minutes later and the owner hears once, with no follow-up in the next tick
+  const seen = recordResults(EMPTY(), { done: [], seen: episodesToSee([held]) }, T6196);
+  const after = T6196 + 90 * 60000;
+  const first = decide([it], seen, after, { actClasses: ACT_ALL });
+  assert.deepEqual(first.actions.map((a) => a.template), ['ping-approved']);
+  const told = recordResults(seen, { done: first.actions, seen: episodesToSee([it]) }, after);
+  assert.deepEqual(decide([it], told, after + 3599000, { actClasses: ACT_ALL }).actions, [], 'an hour from the ping, not from the episode');
+  assert.deepEqual(decide([it], told, after + 3600000, { actClasses: ACT_ALL }).actions.map((a) => a.template), ['ping-conductor']);
+});
+
+test('t/3343: smallTrainHeld reads the PR and applies the enqueue check', () => {
+  const NOW = Date.parse('2026-12-25T11:00:00Z');
+  const ghRead = ({ branch = 'train/devops-20261225z', title = 'train/devops-20261225z: one thing', body = 't/1 only' } = {}) => (args) => {
+    const what = args.join(' ');
+    if (what.includes('/files?')) return JSON.stringify(['a.mjs', 3, 1]);
+    if (what.includes('graphql')) return JSON.stringify({ data: { repository: { pullRequest: { timelineItems: { nodes: [] } } } } });
+    if (what.includes('.changed_files')) return '1';
+    return JSON.stringify({ head: { ref: branch }, title, body, user: { login: 'someone' }, created_at: '2026-12-25T10:00:00Z' });
+  };
+  assert.equal(smallTrainHeld(REPO, 1, NOW, ghRead({ body: '| Ticket | Change |\n|---|---|\n| t/1 | x |' })).hold, true);
+  assert.equal(smallTrainHeld(REPO, 1, NOW, ghRead({ body: '| Ticket | Change |\n|---|---|\n| t/1 | x |\n| t/2 | y |' })).hold, false, 'two tickets are not held');
+  assert.equal(smallTrainHeld(REPO, 1, NOW + 3600000, ghRead({ body: '| Ticket | Change |\n|---|---|\n| t/1 | x |' })).hold, false, 'the wait is over at 2 h');
+});
+
+test('t/3343 runner: a held train is not pinged; an unreadable wait is pinged as before, with a WARN', async () => {
+  for (const [smallTrainOf, pinged, line] of [
+    [async () => ({ hold: true, untilText: '12/07, 03:30 EST', warns: [] }), 0, /small-change wait until/],
+    [async () => { throw new Error('boom'); }, 1, /WARN: #6196 could not read whether the small-change wait holds it \(boom\)/],
+  ]) {
+    const t = tmpEnv(); const s = spy();
+    try {
+      assert.equal(await run(base(t, { dryRun: true, sendPings: true }), deps(s, { facts: await facts6196(), smallTrainOf })), 0);
+      assert.equal(s.lines.filter((l) => /WOULD ping owner-id \(ping-approved\): #6196/.test(l)).length, pinged, s.lines.join('\n'));
+      assert.match(s.lines.join('\n') + fs.readFileSync(t.log, 'utf8'), line);
+    } finally { t.done(); }
+  }
 });

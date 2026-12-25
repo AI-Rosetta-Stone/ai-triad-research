@@ -42,6 +42,7 @@ import { STALL_CALL_MS, dailySlots, runStalledList, sendOwed, tellFailed } from 
 import { digestDue } from './pr-doctor-stalled.mjs';
 import { MONITORED_WORKFLOWS, monitorRunOf, planMonitor, applyMonitorPings } from './pr-doctor-monitor.mjs';
 import { findLateRequests, planLateRequestPings } from './pr-doctor-late-requests.mjs';
+import { readFileCounts, readWasQueued, smallTrainWait } from './small-train.mjs';
 import { ghLimitOptions, runDeadlineMs, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
 
 /** PURE. The UTC day(s) a send between two instants could have landed in: the daily cap is counted there, not at the run's start (t/2999). */
@@ -127,6 +128,13 @@ export function prFilesOf(repo, number, ghRead) {
   const names = String(ghRead(['api', `repos/${repo}/pulls/${number}/files?per_page=100`, '--paginate', '--jq', '.[].filename'])).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
   if (names.length >= 3000) throw new Error('the file list reached the 3000-file cap and may be incomplete');
   return names;
+}
+
+/** t/3343: whether enqueue-pr would still refuse this train under the small-change wait, so "not queued" needs no ping yet. The same check the enqueue runs. */
+export function smallTrainHeld(repo, number, nowMs, ghRead) {
+  const meta = JSON.parse(ghRead(['api', `repos/${repo}/pulls/${number}`]));
+  const pr = { headRefName: meta?.head?.ref, title: meta?.title, body: meta?.body ?? '', author: meta?.user?.login, createdAt: meta?.created_at };
+  return smallTrainWait({ pr, nowMs, readFiles: () => readFileCounts(repo, number, ghRead), wasQueued: () => readWasQueued(repo, number, ghRead) });
 }
 
 /**
@@ -312,6 +320,13 @@ export async function run(o, deps = {}) {
     if ((cls === 'approved-not-armed' || cls === 'armed-not-queued') && it.facts.files) {
       it.gateFile = it.facts.files.some((f) => isGateFile(f));
       if (it.gateFile) it.gateReview = gateReviewAtHead(it.facts.files, it.facts.roleReview?.reviews, it.meta.headSha);
+    }
+    if (cls === 'approved-not-armed' && trainArea(it.meta.headRef)) {
+      try {
+        const wait = deps.smallTrainOf ? await deps.smallTrainOf(it.number) : smallTrainHeld(o.repo, it.number, nowMs, ghRead);
+        for (const w of wait.warns ?? []) append(`WARN: #${it.number} ${w}`);
+        if (wait.hold) it.smallTrainHold = wait.untilText;
+      } catch (e) { append(`WARN: #${it.number} could not read whether the small-change wait holds it (${String(e?.message ?? e).split('\n')[0].slice(0, 160)}); pinged as before (t/3343).`); }
     }
   }
 
