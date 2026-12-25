@@ -7,6 +7,7 @@ import type { FactDiscrepancy } from '@lib/debate/types';
 import { CollapsibleSection } from './helpers';
 import { VerdictChip } from '../window/shared/VerdictChip';
 import type { Verdict } from '../window/shared/VerdictChip';
+import { storedCheckOf } from '../../debate-workspace/factCheckView';
 
 export interface VerificationSectionProps {
   transcript: Array<{ type: string; content: string; metadata?: Record<string, unknown> }>;
@@ -16,13 +17,14 @@ export interface VerificationSectionProps {
 // `partially_accurate` (evidence-gated, t/1701) sits between `supported` and
 // `disputed`: the core claim holds but a sourced detail is off. It must NOT fold
 // into a clean pass — see mapFactCheckVerdict.
-const VERDICT_ORDER = ['supported', 'partially_accurate', 'disputed', 'false', 'unverifiable', 'pending', 'unknown'];
+const VERDICT_ORDER = ['supported', 'partially_accurate', 'disputed', 'false', 'unverifiable', 'pending', 'unknown', 'NO VERDICT'];
 
 function mapFactCheckVerdict(v: string): Verdict {
   switch (v) {
     case 'supported': return 'pass';
     case 'partially_accurate': return 'caveat';
     case 'disputed': case 'false': return 'fail';
+    case 'NO VERDICT': return 'neutral';
     default: return 'flag';
   }
 }
@@ -82,7 +84,8 @@ interface ParsedFactCheck {
 /** Automatic checks save flat fields; give them the names a person-asked check uses. */
 function storedCheck(meta: Record<string, unknown>): Record<string, unknown> {
   const fc = (meta.fact_check ?? meta) as Record<string, unknown>;
-  if (fc.source === 'evidence_qbaf') return { ...fc, checked_text: fc.claim_text };
+  // Scored from our own documents: no saved verdict, so derive it as the debate view's card does.
+  if (fc.source === 'evidence_qbaf') return { ...fc, checked_text: fc.claim_text, verdict: storedCheckOf(fc)?.verdict ?? 'NO VERDICT' };
   if (fc.source !== 'auto') return fc;
   return { ...fc, explanation: fc.evidence, checked_text: fc.claim_text, target_an_id: fc.claim_id };
 }
