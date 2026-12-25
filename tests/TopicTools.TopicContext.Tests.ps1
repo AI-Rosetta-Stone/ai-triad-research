@@ -549,7 +549,7 @@ Describe 'A missing taxonomy file is named, not skipped in silence (t/3275): <Wo
         @($r.Issues).Count | Should -Be 1
         $r.Issues[0].Severity | Should -Be 'Warning'
         $r.Issues[0].Field | Should -Be 'ResolveRefs'
-        $r.Issues[0].Message | Should -BeExactly "$path is missing, so no $Refs was checked against it. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
+        $r.Issues[0].Message | Should -BeExactly "$path is missing, so no $Refs was checked against it. If this topic doesn't have one yet, there is nothing to fix. Otherwise restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
         $r.Pass | Should -BeTrue
     }
     It 'Test-OrganizationIntegrity -ResolveRefs reports <File> as an issue, and the check still passes' -ForEach @(@{ File = 'situations.json'; Refs = 'topic_ref' }, @{ File = 'policy_actions.json'; Refs = 'policy_ref' }) {
@@ -562,7 +562,7 @@ Describe 'A missing taxonomy file is named, not skipped in silence (t/3275): <Wo
         @($r.Issues).Count | Should -Be 1
         $r.Issues[0].Severity | Should -Be 'Warning'
         $r.Issues[0].Field | Should -Be 'ResolveRefs'
-        $r.Issues[0].Message | Should -BeExactly "$path is missing, so no $Refs was checked against it. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
+        $r.Issues[0].Message | Should -BeExactly "$path is missing, so no $Refs was checked against it. If this topic doesn't have one yet, there is nothing to fix. Otherwise restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
         $r.Pass | Should -BeTrue
     }
 }
@@ -715,6 +715,46 @@ Describe 'Commands that know a camp by its id prefix, and commands for the AI to
         $out = @(InModuleScope AITriad { Get-CuiTopicCampKey -BaseUrl 'http://site' } 3>&1)
         @($out | Where-Object { $_ -is [string] }) | Should -Be $script:K
         @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { "$_" }) | Should -Contain "http://site/api/topic gave no camps (HTTP 404); checking the camps of the topic open on this machine: $($script:K -join ', ')."
+    }
+
+    It 'Compare-DebateRuns averages a debate of another topic over its own camps, and says so' {
+        script:Enter-World -World $World
+        $file = Join-Path $script:Root 'debate.json'
+        script:Write-FixtureJson $file ([ordered]@{ transcript = @(); taxonomy_gap_analysis = [ordered]@{ pov_coverage = [ordered]@{ red = [ordered]@{ utilization_rate = 0.2 }; blue = [ordered]@{ utilization_rate = 0.4 } } } })
+        $out = @(Compare-DebateRuns -SessionA $file -SessionB $file -PassThru 3>&1 6>$null)
+        @($out | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })[-1].metrics.tax_utilization.a | Should -Be 30
+        @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { "$_" }) | Should -Contain "Compare-DebateRuns: $file has none of the open topic's camps ($($script:K -join ', ')); its taxonomy use is averaged over its own: red, blue."
+    }
+    It 'Compare-DebateRuns leaves out a camp the debate file does not have' {
+        script:Enter-World -World $World
+        $file = Join-Path $script:Root 'debate.json'
+        script:Write-FixtureJson $file ([ordered]@{ transcript = @(); taxonomy_gap_analysis = [ordered]@{ pov_coverage = [ordered]@{ $script:K[1] = [ordered]@{ utilization_rate = 0.2 }; other = [ordered]@{ utilization_rate = 0.8 } } } })
+        (Compare-DebateRuns -SessionA $file -SessionB $file -PassThru 3>$null 6>$null).metrics.tax_utilization.a | Should -Be 20
+    }
+    It '<Name> writes to the AI topic only: on <Site> it is skipped before anything is sent' -ForEach @(
+        foreach ($n in @(@('Test-CuiAuth001', 'CUI-AUTH-001'), @('Test-CuiAuth002', 'CUI-AUTH-002'), @('Test-CuiTax010', 'CUI-TAX-010'), @('Test-CuiDeb004', 'CUI-DEB-004'))) {
+            @{ Name = $n[0]; Id = $n[1]; Site = 'a site of another topic'; Reply = [pscustomobject]@{ Success = $true; Body = [pscustomobject]@{ id = 'tidal-power' }; Error = $null }; Why = "the site serves 'tidal-power'" }
+            @{ Name = $n[0]; Id = $n[1]; Site = 'a site that does not answer'; Reply = [pscustomobject]@{ Success = $false; Body = $null; Error = 'HTTP 404' }; Why = 'the site did not say which topic it serves (HTTP 404)' }
+            @{ Name = $n[0]; Id = $n[1]; Site = 'a site that gives no id'; Reply = [pscustomobject]@{ Success = $true; Body = [pscustomobject]@{ x = 1 }; Error = $null }; Why = 'the site did not say which topic it serves (no topic id in the answer)' }
+        }
+    ) {
+        script:Enter-World -World $World
+        $script:Paths = [System.Collections.Generic.List[string]]::new(); $script:Reply = $Reply
+        Mock Invoke-RemoteCheck -ModuleName AITriad { $script:Paths.Add("$Path $ExpectedField"); $script:Reply }
+        Mock Invoke-WebRequest -ModuleName AITriad { throw 'nothing may be sent' }
+        $r = InModuleScope AITriad -Parameters @{ N = $Name } { param($N) & $N -BaseUrl 'http://site/' }
+        $r.CuiId, $r.Skipped, $r.Pass, $r.Checks | Should -Be @($Id, $true, $false, 0)
+        $r.Error | Should -BeExactly "Skipped: this check writes to the AI topic, and $Why. Nothing was sent."
+        $script:Paths | Should -Be @('/api/topic id')
+        Should -Invoke Invoke-WebRequest -ModuleName AITriad -Times 0 -Exactly
+    }
+    It 'Test-CriticalInteractions counts a skipped check as neither passed nor failed, and names it' {
+        script:Enter-World -World $World
+        Mock Invoke-RemoteCheck -ModuleName AITriad { [pscustomobject]@{ Success = $true; Body = [pscustomobject]@{ id = 'tidal-power' }; Error = $null; ResponseMs = 1; StatusCode = 200 } }
+        $out = @(Test-CriticalInteractions -BaseUrl 'http://site' -Level API -CuiId 'CUI-DEB-004' 6>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.InformationRecord]) { "$_" } })
+        $out | Should -Contain '  Overall: 0/0 passed'
+        $out | Should -Contain "  CUI-DEB-004: Skipped: this check writes to the AI topic, and the site serves 'tidal-power'. Nothing was sent."
+        @($out | Where-Object { $_ -match '^  P\d:' }) | Should -BeNullOrEmpty
     }
 
     It '<Name> runs on the AI topic only' -ForEach @(

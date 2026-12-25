@@ -24,7 +24,11 @@ function New-CuiTestResult {
         [PSObject[]]$Details = @(),
 
         [Parameter()]
-        [string]$ErrorMessage
+        [string]$ErrorMessage,
+
+        # The test did not run, and -ErrorMessage says why: neither passed nor failed (t/3359).
+        [Parameter()]
+        [switch]$Skipped
     )
 
     $PassedCount = @($Details | Where-Object { $_.Pass }).Count
@@ -36,7 +40,8 @@ function New-CuiTestResult {
         CuiId      = $CuiId
         Domain     = $Domain
         Priority   = $Priority
-        Pass       = $AllPass
+        Pass       = $AllPass -and -not $Skipped
+        Skipped    = [bool]$Skipped
         DurationMs = $DurationMs
         Checks     = @($Details).Count
         Passed     = $PassedCount

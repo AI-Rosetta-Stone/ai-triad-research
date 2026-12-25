@@ -13,6 +13,11 @@ function Test-CuiDeb004 {
     $Sw = [System.Diagnostics.Stopwatch]::StartNew()
     $Checks = [System.Collections.Generic.List[PSObject]]::new()
     $BaseUrl = $BaseUrl.TrimEnd('/')
+
+    $SkipReason = Get-CuiAITopicSkipReason -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec   # it writes, so on the AI topic's site only (t/3359)
+    if ($SkipReason) {
+        return (New-CuiTestResult -CuiId 'CUI-DEB-004' -Domain 'Debate' -Priority 'P1' -DurationMs $Sw.ElapsedMilliseconds -ErrorMessage $SkipReason -Skipped)
+    }
     $DebateId = "cui-save-test-$(Get-Date -Format 'yyyyMMddHHmmss')"
 
     # Check 1: PUT save a test debate

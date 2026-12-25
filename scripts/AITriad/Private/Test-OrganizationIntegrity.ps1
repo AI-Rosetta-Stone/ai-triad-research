@@ -75,7 +75,7 @@ function Test-OrganizationIntegrity {
                 $iss.OrgId = ''
                 $iss.Severity = 'warning'
                 $iss.Field = 'ResolveRefs'
-                $iss.Message = "$($ref.Path) is missing, so no $($ref.Name) was checked against it. Restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
+                $iss.Message = "$($ref.Path) is missing, so no $($ref.Name) was checked against it. If this topic doesn't have one yet, there is nothing to fix. Otherwise restore it, or check that topic.json is valid and names the right file, and that taxonomy_dir in .aitriad.json names the right folder."
                 $issues.Add($iss)
             }
             if (Test-Path $sitPath) {

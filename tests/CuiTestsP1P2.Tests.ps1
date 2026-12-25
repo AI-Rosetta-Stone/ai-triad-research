@@ -130,6 +130,7 @@ Describe 'Test-CuiDeb004' -Tag 'health' {
     It 'Returns pass when save and resume round-trips' {
         Mock Invoke-RemoteCheck -ModuleName AITriad -MockWith {
             param($BaseUrl, $Path)
+            if ($Path -eq '/api/topic') { return [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Error = $null; Body = [PSCustomObject]@{ id = 'ai-policy' } } }
             [PSCustomObject]@{
                 Success = $true; StatusCode = 200; ResponseMs = 20; Error = $null
                 Body = [PSCustomObject]@{

@@ -107,6 +107,7 @@ function Test-CriticalInteractions {
                         Domain     = $Cui.Domain
                         Priority   = $Cui.Priority
                         Pass       = $false
+                        Skipped    = $false
                         DurationMs = 0
                         Checks     = 0
                         Passed     = 0
@@ -139,6 +140,7 @@ function Test-CriticalInteractions {
                     Domain     = $Cui.Domain
                     Priority   = $Cui.Priority
                     Pass       = $false
+                    Skipped    = $false
                     DurationMs = 0
                     Checks     = 0
                     Passed     = 0
@@ -155,15 +157,17 @@ function Test-CriticalInteractions {
     if ($Detailed) {
         $Results
     } else {
-        $P0Api = @($Results | Where-Object { $_.Priority -eq 'P0' })
-        $P1Api = @($Results | Where-Object { $_.Priority -eq 'P1' })
-        $P2Api = @($Results | Where-Object { $_.Priority -eq 'P2' })
+        $SkippedResults = @($Results | Where-Object { $_.Skipped })   # neither passed nor failed (t/3359)
+        $Ran = @($Results | Where-Object { -not $_.Skipped })
+        $P0Api = @($Ran | Where-Object { $_.Priority -eq 'P0' })
+        $P1Api = @($Ran | Where-Object { $_.Priority -eq 'P1' })
+        $P2Api = @($Ran | Where-Object { $_.Priority -eq 'P2' })
 
         $P0Pass = @($P0Api | Where-Object { $_.Pass }).Count
         $P1Pass = @($P1Api | Where-Object { $_.Pass }).Count
         $P2Pass = @($P2Api | Where-Object { $_.Pass }).Count
         $TotalPass = @($Results | Where-Object { $_.Pass }).Count
-        $TotalCount = @($Results).Count
+        $TotalCount = $Ran.Count
 
         Write-Host ''
         Write-Host "CUI Test Results - $BaseUrl" -ForegroundColor Cyan
@@ -180,8 +184,9 @@ function Test-CriticalInteractions {
             Write-Host "  P2: $P2Pass/$(@($P2Api).Count) passed" -ForegroundColor $Color
         }
 
-        $OverallColor = if ($TotalPass -eq $TotalCount) { 'Green' } else { 'Red' }
+        $OverallColor = if ($TotalCount -eq 0) { 'Yellow' } elseif ($TotalPass -eq $TotalCount) { 'Green' } else { 'Red' }
         Write-Host "  Overall: $TotalPass/$TotalCount passed" -ForegroundColor $OverallColor
+        foreach ($S in $SkippedResults) { Write-Host "  $($S.CuiId): $($S.Error)" -ForegroundColor Yellow }
         Write-Host "  Duration: $($OverallSw.ElapsedMilliseconds)ms" -ForegroundColor DarkGray
         Write-Host ''
 

@@ -57,6 +57,7 @@ Describe 'CUI scripts send If-Match on PUT /api/taxonomy (t/4222)' -Tag 'cui' {
             [pscustomobject]@{ StatusCode = 200; Headers = @{ ETag = "`"v$($global:__cuiEtagN)`"" } }
         }
         Mock Invoke-RemoteCheck -ModuleName AITriad -MockWith {
+            if ($Path -eq '/api/topic') { return [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Error = $null; Body = [PSCustomObject]@{ id = 'ai-policy' } } }
             if ($Path -eq '/api/auth/me') { return [pscustomobject]@{ Success = $true; Body = [pscustomobject]@{ anonymous = $false }; ResponseMs = 1; Error = $null } }
             if ($Path -eq '/api/user/profile') { return [pscustomobject]@{ Success = $true; Body = [pscustomobject]@{ storageUserId = 'u' }; ResponseMs = 1; Error = $null } }
             [pscustomobject]@{ Success = $true; ResponseMs = 1; Error = $null

@@ -13,6 +13,11 @@ function Test-CuiAuth002 {
     $Checks = [System.Collections.Generic.List[PSObject]]::new()
     $BaseUrl = $BaseUrl.TrimEnd('/')
 
+    $SkipReason = Get-CuiAITopicSkipReason -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec   # it writes, so on the AI topic's site only (t/3359)
+    if ($SkipReason) {
+        return (New-CuiTestResult -CuiId 'CUI-AUTH-002' -Domain 'Auth' -Priority 'P0' -DurationMs $Sw.ElapsedMilliseconds -ErrorMessage $SkipReason -Skipped)
+    }
+
     # Check 1: GET /api/auth/me → 200, { anonymous: true }
     $r = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/auth/me' -TimeoutSec $TimeoutSec
     $IsAnon = $false
