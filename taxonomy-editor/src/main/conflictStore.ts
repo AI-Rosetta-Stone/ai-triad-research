@@ -75,20 +75,27 @@ function readStore(file: string): ConflictStore {
   });
 }
 
-/** Reads, changes and writes `<dir>/conflicts.json` under its lock. `change` returns false when it changed nothing. */
-export async function updateConflictStore(dir: string, change: (conflicts: Conflict[]) => boolean): Promise<boolean> {
+/** Runs `write` while holding `<dir>/conflicts.lock`. */
+export async function withConflictLock<T>(dir: string, write: () => T): Promise<T> {
   if (dataFiles.exists(dir)) dataFiles.realPath(dir); // t/3217: throws rather than lock through a folder that links out
   fs.mkdirSync(dir, { recursive: true });
   const lock = path.join(dir, 'conflicts.lock');
   await takeLock(lock);
   try {
+    return write();
+  } finally {
+    fs.rmSync(lock, { force: true });
+  }
+}
+
+/** Reads, changes and writes `<dir>/conflicts.json` under its lock. `change` returns false when it changed nothing. */
+export function updateConflictStore(dir: string, change: (conflicts: Conflict[]) => boolean): Promise<boolean> {
+  return withConflictLock(dir, () => {
     const file = path.join(dir, 'conflicts.json');
     const store = readStore(file);
     if (!change(store.conflicts)) return false;
     const out = { ...store, last_modified: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'), conflict_count: store.conflicts.length };
     writeStringAtomic(file, `${JSON.stringify(out, null, 2)}\n`, 'updateConflictStore');
     return true;
-  } finally {
-    fs.rmSync(lock, { force: true });
-  }
+  });
 }
