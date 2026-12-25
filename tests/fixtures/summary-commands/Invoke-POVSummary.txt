@@ -448,6 +448,7 @@ summary.model_info.numeric_ungrounded_dropped = 0
 summary.model_info.taxonomy_filter = rag
 summary.model_info.taxonomy_nodes = 6
 summary.model_info.temperature = 0.1
+summary.model_info.total_api_calls = 1
 summary.model_info.verbatim_dropped = 1
 summary.model_info.verbatim_interleaved = 0
 summary.model_info.verbatim_interleaved_rate = 0
