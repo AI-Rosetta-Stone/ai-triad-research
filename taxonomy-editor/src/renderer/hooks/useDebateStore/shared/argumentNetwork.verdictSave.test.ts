@@ -34,7 +34,7 @@ const STATEMENT = `${CLAIM} and science quickly`;
 function makeStore() {
   const state: Record<string, any> = {
     activeDebate: {
-      id: 'deb-1', title: 't', phase: 'debate', audience: 'general',
+      id: 'deb-1', title: 't', phase: 'debate', audience: 'general_public',
       transcript: [{ id: 'entry-1', timestamp: 't', type: 'statement', speaker: 'accelerationist', content: STATEMENT, taxonomy_refs: [] }],
       argument_network: { nodes: [], edges: [] },
       commitments: { safetyist: { asserted: ['Open weights models raise misuse risk'], conceded: [], challenged: [] } },
@@ -71,7 +71,7 @@ beforeEach(() => {
 
 // it.fails: these three fail until t/3420 is fixed (frozen file, t/3057). The fix turns them back into it().
 describe('check results reach the saved claim (t/3420)', () => {
-  it.fails('saves the fact check verdict, evidence and strength on the claim', async () => {
+  it('saves the fact check verdict, evidence and strength on the claim', async () => {
     const claim = await savedClaim();
     expect(h.api.generateTextWithSearch).toHaveBeenCalled(); // the check did run
     expect(claim.verification_status).toBe('disputed');
@@ -79,13 +79,25 @@ describe('check results reach the saved claim (t/3420)', () => {
     expect(claim.scoring_method).toBe('fact_check');
   });
 
-  it.fails('saves the steelman result on the claim', async () => {
+  it('counts the evidence once: the check sets the strength and its edge carries no weight', async () => {
+    const s = makeStore();
+    await extractClaimsAndUpdateAN(STATEMENT, 'accelerationist', 'entry-1', ['acc-b-001'], s.get, s.set);
+    // addTranscriptEntry is a stub, so the fact-check claim and its edge are still committed through the real path.
+    const an = s.state.activeDebate.argument_network;
+    const claim = an.nodes.find((n: any) => n.text === CLAIM);
+    const edge = an.edges.find((e: any) => e.target === claim.id && e.attack_type === 'rebut');
+    expect(edge?.weight).toBe(0);
+    expect(claim.base_strength).toBeCloseTo(0.15);
+    expect(claim.computed_strength).toBeCloseTo(0.15);
+  });
+
+  it('saves the steelman result on the claim', async () => {
     const claim = await savedClaim();
     expect(h.api.nliClassify).toHaveBeenCalled(); // the check did run
     expect(claim.steelman_check?.verdict).toBeDefined();
   });
 
-  it.fails('saves pending on the claim when the check fails', async () => {
+  it('saves pending on the claim when the check fails', async () => {
     h.api.generateText.mockImplementation(async (prompt: string) => {
       if (prompt.includes('WEB SEARCH RESULTS')) throw new Error('verdict down');
       return { text: JSON.stringify({ claims: [{ text: CLAIM, bdi_category: 'belief', specificity: 'precise', base_strength: 0.7 }] }) };
