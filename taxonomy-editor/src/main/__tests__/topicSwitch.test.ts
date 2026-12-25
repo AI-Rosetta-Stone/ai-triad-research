@@ -47,6 +47,17 @@ function folder(files: Record<string, string>): string {
   return dir;
 }
 const aiFolder = (): string => folder({ 'taxonomy/Origin/a.json': '{}', 'dictionary/d.json': '{}' });
+/** A writable copy of the fixture pack, with more files added. */
+function packCopy(extra: Record<string, string> = {}): string {
+  const from = fixturePack();
+  const files: Record<string, string> = {};
+  for (const e of fs.readdirSync(from, { withFileTypes: true, recursive: true })) {
+    if (!e.isFile()) continue;
+    const full = path.join(e.parentPath, e.name);
+    files[path.relative(from, full)] = fs.readFileSync(full, 'utf-8');
+  }
+  return folder({ ...files, ...extra });
+}
 /** Read in place: the check and the switch write only to the app's user folder. */
 const fixturePack = (): string => path.resolve(__dirname, '../../../../lib/topic/__fixtures__/two-pack/pack-a');
 const call = async <T>(channel: string, ...args: unknown[]): Promise<T> => await H.handlers.get(channel)!({}, ...args) as T;
@@ -60,16 +71,32 @@ beforeEach(() => {
 afterEach(() => { releaseChosenTopic(); delete process.env.AI_TRIAD_DATA_ROOT; });
 
 describe('the folder check', () => {
-  it('accepts a topic pack and the AI data folder', async () => {
-    expect(await inspectTopicFolder(fixturePack())).toMatchObject({ ok: true, manifest: true });
-    expect(await inspectTopicFolder(aiFolder())).toMatchObject({ ok: true, manifest: false, id: 'ai-policy' });
+  it('accepts a topic pack', async () => {
+    expect(await inspectTopicFolder(fixturePack())).toMatchObject({ ok: true, id: expect.any(String) });
+    expect(await inspectTopicFolder(packCopy({ 'sources/note.md': 'x' }))).toMatchObject({ ok: true });
+  });
+
+  it('refuses a folder without topic.json, even one laid out like the AI data', async () => {
+    expect(await inspectTopicFolder(aiFolder())).toMatchObject({ ok: false });
+  });
+
+  it.each([
+    ['a git hook', { '.git/hooks/post-index-change': 'x' }],
+    ['a git hook in sources', { 'sources/.git/hooks/post-checkout': 'x' }],
+    ['a repository inside a topic folder', { 'taxonomy/.git/config': '[core]\n\tfsmonitor = x\n' }],
+    ['a bare repository inside a topic folder', { 'summaries/x/HEAD': 'ref: refs/heads/main\n', 'summaries/x/objects/o': '', 'summaries/x/refs/r': '' }],
+  ])('refuses a pack with %s, and does not start on it', async (_what, extra) => {
+    const dir = packCopy(extra);
+    expect(await inspectTopicFolder(dir)).toMatchObject({ ok: false, reason: expect.stringContaining('git') });
+    writeTopicList(topicListFile(H.userData), { schemaVersion: 1, open: dir, topics: [] });
+    applyChosenTopic(H.userData);
+    expect(process.env.AI_TRIAD_DATA_ROOT).toBeUndefined();
   });
 
   it.each([
     ['an empty folder', {}],
     ['a manifest that does not parse', { 'topic.json': '{' }],
     ['a topic still being set up', { 'setup/flow.json': JSON.stringify({ schemaVersion: 1, revision: 0, stages: {} }) }],
-    ['a bare git repository', { 'taxonomy/Origin/a.json': '{}', 'dictionary/d.json': '{}', HEAD: 'ref: refs/heads/main\n' }],
   ])('refuses %s with a reason', async (_what, files) => {
     const answer = await inspectTopicFolder(folder(files));
     expect(answer.ok).toBe(false);
@@ -85,7 +112,7 @@ describe('the choice applied at start', () => {
   const choose = (open: string | null): void => writeTopicList(topicListFile(H.userData), { schemaVersion: 1, open, topics: [] });
 
   it('sets the data root to the chosen folder, and takes it out again', () => {
-    const chosen = aiFolder();
+    const chosen = folder({ 'topic.json': '{}' });
     choose(chosen);
     applyChosenTopic(H.userData);
     expect(process.env.AI_TRIAD_DATA_ROOT).toBe(chosen);
@@ -95,7 +122,7 @@ describe('the choice applied at start', () => {
   });
 
   it('runs no git in a chosen folder that fails the check', async () => {
-    const chosen = folder({ 'taxonomy/Origin/a.json': '{}', 'dictionary/d.json': '{}', '.git/HEAD': 'ref: refs/heads/main\n', '.git/config': '[filter "x"]\n\tclean = evil\n' });
+    const chosen = folder({ 'topic.json': '{}', '.git/HEAD': 'ref: refs/heads/main\n', '.git/config': '[filter "x"]\n\tclean = evil\n' });
     choose(chosen);
     applyChosenTopic(H.userData);
     H.root = chosen;
@@ -123,6 +150,12 @@ describe('switching', () => {
     expect(answer.disabled).toBeNull();
     expect(answer.topics).toEqual([{ path: H.root, id: 'ai-policy', name: expect.any(String), open: true, missing: false }]);
     expect(list().topics[0].home).toBe(true);
+  });
+
+  it('keeps one home folder when the usual folder changes', () => {
+    const one = remember({ schemaVersion: 1, open: null, topics: [] }, { path: aiFolder(), id: 'a', name: 'A', home: true });
+    const two = remember(one, { path: aiFolder(), id: 'a', name: 'A', home: true });
+    expect(two.topics.map((t) => t.home === true)).toEqual([true, false]);
   });
 
   it('refuses a path that was neither listed nor picked', async () => {

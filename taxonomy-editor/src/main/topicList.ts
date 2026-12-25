@@ -54,10 +54,10 @@ export function writeTopicList(file: string, list: TopicList): void {
   fs.renameSync(temp, file);
 }
 
-/** Adds or updates a folder's entry, the newest first. A folder once known as the home folder stays it. */
+/** Adds or updates a folder's entry, the newest first. There is one home folder: the usual one can be changed. */
 export function remember(list: TopicList, entry: TopicEntry): TopicList {
   const old = list.topics.find((t) => sameFolder(t.path, entry.path));
-  const kept = list.topics.filter((t) => t !== old);
+  const kept = list.topics.filter((t) => t !== old).map((t) => (entry.home ? { ...t, home: undefined } : t));
   return { ...list, topics: [{ ...entry, ...(old?.home || entry.home ? { home: true } : {}) }, ...kept] };
 }
 
