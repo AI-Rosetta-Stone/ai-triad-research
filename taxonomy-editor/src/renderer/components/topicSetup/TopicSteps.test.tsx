@@ -146,3 +146,62 @@ describe('leaving a step (t/3334)', () => {
     expect(screen.getByRole('checkbox', { name: 'Choose Cost' })).not.toBeChecked();
   });
 });
+
+describe('leaving a step and coming back (t/3341)', () => {
+  const suggested = { subtopics: ['Cost', 'Wildlife', 'Grid'].map(label => ({ label, description: `${label}.`, tensions: [] })) };
+  const names = () => screen.getAllByRole('textbox', { name: 'Sub-topic name' }).map(el => (el as HTMLInputElement).value);
+  const back = () => press('Leave and continue later');
+  const failed = (problem: string) => ({ command: 'x', status: 'Failed', calls: 0, costUsd: 0, done: [], remaining: [], error: { code: 'Internal', goal: 'g', problem, location: 'l', nextSteps: [] } });
+
+  it('a finished suggestion is applied once: a renamed one does not come back under its old name', async () => {
+    h.run.mockImplementation(async ({ command }: { command: string }) => done(command === 'Find-TopicSubtopic' ? suggested : {}));
+    let view!: ReturnType<typeof render>;
+    await act(async () => { view = render(<SubtopicStep flow={flow()} {...props()} />); });
+    await press('Suggest sub-topics');
+    fireEvent.change(screen.getAllByRole('textbox', { name: 'Sub-topic name' })[0]!, { target: { value: 'Price' } });
+    view.unmount();
+    const typed = ['Price', 'Wildlife', 'Grid'].map(label => ({ label, description: '', tensions: [], chosen: false }));
+    await act(async () => { render(<SubtopicStep flow={flow({ '2': { state: 'in_progress', calls: 1, costUsd: 0, draft: { schemaVersion: 1, typed } } })} {...props()} />); });
+    expect(names()).toEqual(['Price', 'Wildlife', 'Grid']);
+  });
+
+  it('a new suggestion is saved on the way out even with no further edit, and the flow is re-read', async () => {
+    const p = props();
+    h.run.mockImplementation(async ({ command }: { command: string }) => done(command === 'Find-TopicSubtopic' ? suggested : {}));
+    await act(async () => { render(<SubtopicStep flow={flow()} {...p} />); });
+    await press('Suggest sub-topics');
+    p.onSaved.mockClear();
+    await back();
+    expect(h.run.mock.calls[1]![0]).toMatchObject({ command: 'Save-TopicDraft', params: { Draft: { typed: [{ label: 'Cost' }, { label: 'Wildlife' }, { label: 'Grid' }] } } });
+    expect(p.onSaved).toHaveBeenCalledWith(false);
+    expect(p.onLeave).toHaveBeenCalled();
+  });
+
+  it('shows what was typed since an approval', async () => {
+    const typed = [{ id: 'cost', label: 'Price', description: '', tensions: [], chosen: true }];
+    await act(async () => { render(<SubtopicStep flow={flow({ '2': { state: 'approved', calls: 0, costUsd: 0, draft: { schemaVersion: 1, typed } } })} {...props()} />); });
+    expect(names()).toEqual(['Price']);
+  });
+
+  it('"Leave without saving" goes to the step the person picked', async () => {
+    const p = props();
+    h.run.mockResolvedValue(failed('disk full'));
+    await act(async () => { render(<SubtopicStep flow={flow({ '1': { state: 'approved', calls: 0, costUsd: 0 } })} {...p} />); });
+    type(/Add your own/, 'Fish');
+    await press('Add');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /approved/i })); });
+    await press('Leave without saving');
+    expect(p.onOpenStep).toHaveBeenCalledWith('1');
+    expect(p.onLeave).not.toHaveBeenCalled();
+  });
+
+  it('a failed approval message is gone after an edit, and does not return', async () => {
+    h.run.mockResolvedValue(failed('the save was refused'));
+    const typed = ['a', 'b', 'c'].map(label => ({ label, description: '', tensions: [], chosen: true }));
+    await act(async () => { render(<SubtopicStep flow={flow({ '2': { state: 'in_progress', calls: 0, costUsd: 0, draft: { schemaVersion: 1, typed } } })} {...props()} />); });
+    await press('Approve and continue');
+    expect(screen.getByText(/the save was refused/)).toBeInTheDocument();
+    fireEvent.change(screen.getAllByRole('textbox', { name: 'Sub-topic name' })[0]!, { target: { value: 'z' } });
+    expect(screen.queryByText(/the save was refused/)).toBeNull();
+  });
+});

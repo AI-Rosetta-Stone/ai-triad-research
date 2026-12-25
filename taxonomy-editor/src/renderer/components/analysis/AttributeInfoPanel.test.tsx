@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let attributeInfo: any;
@@ -21,20 +22,20 @@ describe('AttributeInfoPanel (t/1025)', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   it('renders nothing when no attribute is selected', () => {
-    const { container } = render(<AttributeInfoPanel />);
+    const { container } = renderWithTopic(<AttributeInfoPanel />);
     expect(container.firstChild).toBeNull();
   });
 
   it('renders the field label and a no-description fallback for an unknown value', () => {
     attributeInfo = { field: 'rhetorical_strategy', value: 'zzz_unknown_strategy' };
-    render(<AttributeInfoPanel />);
+    renderWithTopic(<AttributeInfoPanel />);
     expect(screen.getByText('Rhetorical Strategy')).toBeInTheDocument();
     expect(screen.getByText(/No description available/)).toBeInTheDocument();
   });
 
   it('runs the attribute filter when "Find nodes" is clicked', () => {
     attributeInfo = { field: 'rhetorical_strategy', value: 'zzz_unknown_strategy' };
-    render(<AttributeInfoPanel />);
+    renderWithTopic(<AttributeInfoPanel />);
     fireEvent.click(screen.getByText(/Find nodes with this value/));
     expect(runAttributeFilter).toHaveBeenCalledWith('rhetorical_strategy', 'zzz_unknown_strategy');
   });

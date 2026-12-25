@@ -7,6 +7,7 @@ import type { GraphAttributes, PossibleFallacy } from '../../types/taxonomy';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import type { PolicyRegistryEntry } from '../../hooks/useTaxonomyStore';
 import { FALLACY_CATALOG } from '../../data/fallacyInfo';
+import { useExplainerExample } from '../../topic/useExplainerExample';
 import { api } from '@bridge';
 import { TheoryLink } from '../shared/TheoryLink';
 import './GraphAttributesPanel.css';
@@ -446,6 +447,8 @@ function AssumptionsCell({ assumes, readOnly, editing, onToggleEdit, onUpdate, o
 
 function FallacyItem({ f }: { f: PossibleFallacy }) {
   const info = FALLACY_CATALOG[f.fallacy];
+  const exampleFor = useExplainerExample();
+  const example = info ? exampleFor(f.fallacy, info.example) : null;
   const label = info ? info.label : f.fallacy.replace(/_/g, ' ');
   return (
     <li className="ga-fallacy-item">
@@ -478,7 +481,7 @@ function FallacyItem({ f }: { f: PossibleFallacy }) {
         <details className="ga-fallacy-details">
           <summary>What is this fallacy?</summary>
           <div className="ga-fallacy-description">{info.description}</div>
-          {info.example && <div className="ga-fallacy-example"><strong>Example:</strong> {info.example}</div>}
+          {example && <div className="ga-fallacy-example"><strong>Example:</strong> {example.text}</div>}
         </details>
       )}
     </li>

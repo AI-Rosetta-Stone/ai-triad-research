@@ -19,10 +19,15 @@ const before = vi.hoisted(() => {
 const H = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
   userData: '', root: '', picked: '', relaunch: 0,
+  windows: [] as { webContents: { id: number; on: () => void } }[], answer: 0, asked: [] as string[],
 }));
 vi.mock('electron', () => ({
   app: { getPath: () => H.userData || 'unset-user-data', relaunch: () => { H.relaunch += 1; }, quit: () => {} },
-  dialog: { showOpenDialog: () => Promise.resolve({ canceled: false, filePaths: [H.picked] }) },
+  dialog: {
+    showOpenDialog: () => Promise.resolve({ canceled: false, filePaths: [H.picked] }),
+    showMessageBox: (o: { detail: string }) => { H.asked.push(o.detail); return Promise.resolve({ response: H.answer }); },
+  },
+  BrowserWindow: { getAllWindows: () => H.windows },
   ipcMain: { handle: (c: string, l: (...a: unknown[]) => unknown) => H.handlers.set(c, l) },
 }));
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js'));
@@ -36,6 +41,7 @@ import { inspectTopicFolder } from '../topicCheck.js';
 import { runPackGit } from '../packGit.js';
 import { applyChosenTopic, releaseChosenTopic } from '../chosenTopic.js';
 import { clearChosenTopic, registerTopicSwitchHandlers } from '../ipc/topicSwitchHandlers.js';
+import { registerJob, setWindowReason, workAtRisk } from '../runningWork.js';
 
 let n = 0;
 function folder(files: Record<string, string>): string {
@@ -67,6 +73,10 @@ beforeEach(() => {
   H.userData = folder({});
   H.root = aiFolder();
   H.relaunch = 0;
+  H.windows = [{ webContents: { id: 1, on: () => {} } }];
+  H.answer = 0;
+  H.asked = [];
+  setWindowReason(1, null);
   H.handlers.clear();
 });
 afterEach(() => { releaseChosenTopic(); delete process.env.AI_TRIAD_DATA_ROOT; });
@@ -201,6 +211,30 @@ describe('switching', () => {
     expect(H.relaunch).toBe(1);
     expect(await call('topic-switch', H.root)).toEqual({ ok: true });
     expect(list().open).toBeNull();
+  });
+
+  it('asks before restarting over unsaved work, and stays unless told to go on', async () => {
+    registerTopicSwitchHandlers();
+    H.picked = fixturePack();
+    await call('topic-pick-folder');
+    setWindowReason(1, 'both');
+    expect(await call('topic-switch', H.picked)).toMatchObject({ ok: false, cancelled: true });
+    expect(list().open).toBeNull();
+    expect(H.relaunch).toBe(0);
+    H.answer = 1;
+    expect(await call('topic-switch', H.picked)).toEqual({ ok: true });
+    expect(H.asked[0]).toContain('unsaved taxonomy edits');
+    expect(H.asked[0]).toContain('debate');
+    expect(H.relaunch).toBe(1);
+  });
+
+  it('counts a running job, and nothing from a window that has closed', () => {
+    let running = true;
+    registerJob('A test job is running.', () => running);
+    setWindowReason(9, 'edits');
+    expect(workAtRisk([1])).toEqual(['A test job is running.']);
+    running = false;
+    expect(workAtRisk([1])).toEqual([]);
   });
 
   it('does not restart onto a folder that fails the check', async () => {

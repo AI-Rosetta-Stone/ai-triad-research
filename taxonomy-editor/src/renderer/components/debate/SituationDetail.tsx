@@ -52,8 +52,9 @@ interface SituationDetailProps {
   chipDepth?: number;
 }
 
-/** A fixed tab's name, or a camp key of the open topic (t/3345). */
+/** A fixed tab's name, or `camp:<key>` for a camp of the open topic (t/3345), so a camp keyed like a fixed tab can't collide with it. */
 type SitTab = string;
+const campTabId = (key: string): SitTab => `camp:${key}`;
 
 type ErrFn = (field: string) => string | undefined;
 // t/3888: the store's strict write-API type — interpretations can only be written as BDI objects.
@@ -65,7 +66,7 @@ function sitTabs(topic: TopicContext): { id: SitTab; label: string; color: strin
   return [
     { id: 'overview', label: 'Overview', color: 'var(--text-primary)' },
     { id: 'attributes', label: 'Attributes', color: 'var(--text-primary)' },
-    ...topic.camps.map(c => ({ id: c.key, label: c.label, color: campColorRef(c.prefix) })),
+    ...topic.camps.map(c => ({ id: campTabId(c.key), label: c.label, color: campColorRef(c.prefix) })),
     { id: 'debate', label: 'Debate', color: 'var(--color-sit)' },
     { id: 'sources', label: 'Sources', color: 'var(--text-primary)' },
     { id: 'research', label: 'Research', color: 'var(--text-primary)' },
@@ -658,7 +659,7 @@ export function SituationDetail({ node, readOnly: readOnlyProp, onPin, onRelated
 
   const allPovIds = getAllNodeIds().filter(id => nodeTypeFromIdIn(topic, id) !== 'situation');
   const allConflictIds = getAllConflictIds();
-  const activeCamp = topic.camps.find(c => c.key === activeTab);
+  const activeCamp = topic.camps.find(c => campTabId(c.key) === activeTab);
 
   const err = (field: string) => validationErrors[`nodes.${node.id}.${field}`];
   const hasErrors = Object.keys(validationErrors).some(k => k.startsWith(`nodes.${node.id}.`));

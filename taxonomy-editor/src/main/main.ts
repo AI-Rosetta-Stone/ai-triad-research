@@ -16,6 +16,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 console.log('[main] Core imports OK');
 import { chooseServedTopic } from './servedTopic.js';
+import { leaveApproved, setWindowReason, type UnloadReason } from './runningWork.js';
 import { PRODUCT_NAME } from '../../../lib/electron-shared/productName.js';
 import { registerIpcHandlers } from './ipcHandlers.js';
 import { configureTrustedPages } from './ipc/trustedHandle.js';
@@ -43,7 +44,6 @@ const FOCUS_PORT = 17862;
 // t/4775: pushed by the renderer (navigation/unloadReason.ts) whenever its computed unload
 // reason changes — main only stores the latest value, no combining logic here (contract agreed
 // at p/546#82/#83, t/4761 follow-up). Read by the will-prevent-unload dialog below.
-type UnloadReason = 'edits' | 'debate' | 'both' | null;
 let unloadReason: UnloadReason = null;
 
 function unloadReasonMessage(reason: UnloadReason): string {
@@ -256,6 +256,8 @@ function createWindow(): void {
   // close button does nothing and the user gets no explanation.
   const windowForUnloadDialog = mainWindow;
   windowForUnloadDialog.webContents.on('will-prevent-unload', (event) => {
+    // t/3365: the topic switcher has already asked.
+    if (leaveApproved()) { event.preventDefault(); return; }
     const choice = dialog.showMessageBoxSync(windowForUnloadDialog, {
       type: 'warning',
       buttons: ['Stay', 'Leave'],
@@ -273,6 +275,7 @@ function createWindow(): void {
   // would race will-prevent-unload with no guarantee the value lands first (p/546#82).
   trustedOn('set-unload-reason', (_event, reason: UnloadReason) => {
     unloadReason = reason;
+    setWindowReason(_event.sender.id, reason);
   });
 
   mainWindow.on('unresponsive', () => {

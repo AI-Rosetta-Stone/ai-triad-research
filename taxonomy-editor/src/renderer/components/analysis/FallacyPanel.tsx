@@ -3,6 +3,7 @@
 
 import { useState, useMemo, useCallback, useRef } from 'react';
 import { FALLACY_CATALOG, type FallacyEntry } from '../../data/fallacyInfo';
+import { useExplainerExample } from '../../topic/useExplainerExample';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { POV_KEYS } from '@lib/debate/types';
 import { api } from '@bridge';
@@ -198,6 +199,7 @@ export function FallacyPanel({ onSelectFallacy }: FallacyPanelProps) {
 export function FallacyDetailPanel({ fallacyKey, onSelectNode }: { fallacyKey: string | null; onSelectNode?: (nodeId: string, pov: string) => void }) {
   const campColor = useCampColor();
   const campShort = useCampShort();
+  const exampleFor = useExplainerExample();
   if (!fallacyKey) {
     return <div className="detail-panel-empty">Select a fallacy to view details</div>;
   }
@@ -208,6 +210,7 @@ export function FallacyDetailPanel({ fallacyKey, onSelectNode }: { fallacyKey: s
   }
 
   const nodes = getNodesWithFallacy(fallacyKey);
+  const example = exampleFor(fallacyKey, entry.example);
 
   return (
     <div className="fallacy-detail">
@@ -232,10 +235,10 @@ export function FallacyDetailPanel({ fallacyKey, onSelectNode }: { fallacyKey: s
         <p className="fallacy-detail-text">{entry.description}</p>
       </div>
 
-      {entry.example && (
+      {example && (
         <div className="fallacy-detail-section">
-          <div className="fallacy-detail-label">Example (AI Policy)</div>
-          <p className="fallacy-detail-text fpanel-detail-example">{entry.example}</p>
+          <div className="fallacy-detail-label">{example.heading}</div>
+          <p className="fallacy-detail-text fpanel-detail-example">{example.text}</p>
         </div>
       )}
 

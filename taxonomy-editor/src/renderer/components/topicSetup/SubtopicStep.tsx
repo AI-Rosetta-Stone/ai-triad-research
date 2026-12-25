@@ -29,6 +29,9 @@ const toRows = (result: unknown): SubtopicRow[] =>
   ((result as { subtopics?: Partial<SubtopicRow>[] } | undefined)?.subtopics ?? [])
     .map(s => ({ label: s.label ?? '', description: s.description ?? '', tensions: s.tensions ?? [], chosen: false }));
 
+/** Runs already folded into a step's list: a finished run is kept after the person leaves, and must not be applied a second time. */
+const applied = new WeakSet<object>();
+
 const stored = (flow: SetupFlow | null): SubtopicRow[] =>
   toRows((flow?.stages['2']?.draft as { suggested?: { result?: unknown } } | undefined)?.suggested?.result);
 
@@ -73,7 +76,7 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
   const typed = typedDraft<SubtopicRow[]>(flow, '2');
   const [rows, setRows] = useState<SubtopicRow[]>(() => typed ?? stored(flow));
   const [changed, setChanged] = useState(false);
-  const draft = useStepDraft(flow, '2', rows, changed);
+  const draft = useStepDraft(flow, '2', rows, changed, () => onSaved(false));
   const [own, setOwn] = useState('');
   const find = useTopicStep('subtopics-find');
   const save = useTopicStep('subtopics-save');
@@ -89,8 +92,15 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
   // after the person left and came back still lands.
   const found = find.result?.status === 'Completed' ? find.result : null;
   useEffect(() => {
-    if (found) setRows(current => (current.some(r => r.chosen) ? addNew(current.filter(r => r.chosen), toRows(found.result)) : toRows(found.result)));
+    if (!found || applied.has(found)) return;
+    applied.add(found);
+    setChanged(true); // so the merged list is saved on the way out
+    setRows(current => (current.some(r => r.chosen) ? addNew(current.filter(r => r.chosen), toRows(found.result)) : toRows(found.result)));
   }, [found]);
+
+  // A failed save's message belongs to what was on screen then: an edit or leaving drops it.
+  const edited = () => { save.clear(); setChanged(true); };
+  const leave = (go: () => void) => { save.clear(); void draft.leave(go); };
 
   const suggest = async () => {
     const outcome = await find.run('Find-TopicSubtopic', {});
@@ -104,13 +114,13 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
 
   const approve = async () => {
     const outcome = await save.run('Set-TopicSubtopic', { Subtopic: chosen.map(({ id, label, description, tensions }) => ({ ...(id ? { id } : {}), label: label.trim(), description, tensions })) });
-    if (outcome?.status === 'Completed') onSaved(true);
+    if (outcome?.status === 'Completed') { setChanged(false); onSaved(true); }
   };
 
   const add = () => {
     const label = own.trim();
     if (!label) return;
-    setChanged(true);
+    edited();
     setRows(current => [...current, { label, description: '', tensions: [], chosen: true }]);
     setOwn('');
   };
@@ -119,16 +129,16 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
 
   return (
     <SetupFrame flow={flow} stage="2" purpose="Choose the parts of the issue that documents and debates are sorted into."
-      onOpenStep={stage => void draft.leave(() => onOpenStep(stage))} onLeave={() => void draft.leave(onLeave)}
+      onOpenStep={stage => leave(() => onOpenStep(stage))} onLeave={() => leave(onLeave)}
       primary={{ label: 'Approve and continue', disabled: busy || draft.saving || saved.problem !== null || !!note?.blocks || chosen.some(r => !r.label.trim()), onPress: () => void approve() }}>
-      <DraftFailure failure={draft.failure} onLeaveAnyway={onLeave} onStay={draft.dismiss} />
+      <DraftFailure failure={draft.failure} onLeaveAnyway={draft.leaveAnyway} onStay={draft.dismiss} />
       {saved.problem && <p className="topic-status topic-status--error" role="alert">⚠ {saved.problem}</p>}
       <button type="button" className="btn" disabled={busy} onClick={() => void suggest()}>{rows.length === 0 ? 'Suggest sub-topics' : 'Suggest again'}</button>
       <StepStatusPanel running={find.running} progress={find.progress} result={find.result} actions={actions} />
       <StepStatusPanel running={false} progress={{}} result={save.result} actions={{ ...actions, onRetry: () => void approve() }} />
       <p aria-live="polite">{chosen.length} chosen ({GOOD_MIN} to {GOOD_MAX} works well){note && `. ${note.text}`}</p>
       <ul className="topic-subtopics">
-        {rows.map((row, i) => <Row key={i} row={row} onChange={next => { setChanged(true); setRows(current => current.map((r, j) => (j === i ? next : r))); }} />)}
+        {rows.map((row, i) => <Row key={i} row={row} onChange={next => { edited(); setRows(current => current.map((r, j) => (j === i ? next : r))); }} />)}
       </ul>
       <label className="topic-field">Add your own
         <input value={own} maxLength={200} onChange={e => setOwn(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add(); }} />

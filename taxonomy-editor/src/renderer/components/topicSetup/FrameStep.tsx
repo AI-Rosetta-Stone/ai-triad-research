@@ -136,8 +136,7 @@ export function FrameStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }
   const approved = flow?.stages['1']?.state === 'approved';
   const [form, setForm] = useState(() => initialForm(flow));
   const [changed, setChanged] = useState(false);
-  const set = (patch: Partial<IssueForm>) => { setChanged(true); setForm(f => ({ ...f, ...patch })); };
-  const draft = useStepDraft(flow, '1', form, changed);
+  const draft = useStepDraft(flow, '1', form, changed, () => onSaved(false));
   const [confirming, setConfirming] = useState(false);
   const [scope, setScope] = useState<SetupScope | null>(null);
   const saved = useSavedRead(() => api.readTopicSetupScope(), ({ scope: found }) => {
@@ -146,6 +145,9 @@ export function FrameStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }
   });
   const check = useTopicStep('issue-check');
   const save = useTopicStep('issue-save');
+  // A failed save's message belongs to what was on screen then: an edit or leaving drops it.
+  const set = (patch: Partial<IssueForm>) => { save.clear(); setChanged(true); setForm(f => ({ ...f, ...patch })); };
+  const leave = (go: () => void) => { save.clear(); void draft.leave(go); };
   const fresh = freshCheck(check.result);
   const suggestion = fresh ?? stored(flow);
 
@@ -160,7 +162,7 @@ export function FrameStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }
   const approve = async () => {
     setConfirming(false);
     const outcome = await save.run('Set-TopicIssue', approveParams(form, fresh, scope, stored(flow)));
-    if (outcome?.status === 'Completed') onSaved(true);
+    if (outcome?.status === 'Completed') { setChanged(false); onSaved(true); }
   };
 
   const raiseBudget = async (usd: number) => {
@@ -174,9 +176,9 @@ export function FrameStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }
 
   return (
     <SetupFrame flow={flow} stage="1" purpose="State the one question the topic is about. Everything later is drafted from it."
-      onOpenStep={stage => void draft.leave(() => onOpenStep(stage))} onLeave={() => void draft.leave(onLeave)}
+      onOpenStep={stage => leave(() => onOpenStep(stage))} onLeave={() => leave(onLeave)}
       primary={{ label: 'Approve and continue', disabled: busy || draft.saving || saved.loading || saved.problem !== null || !isReady(form, approved), onPress: () => (approved ? void approve() : setConfirming(true)) }}>
-      <DraftFailure failure={draft.failure} onLeaveAnyway={onLeave} onStay={draft.dismiss} />
+      <DraftFailure failure={draft.failure} onLeaveAnyway={draft.leaveAnyway} onStay={draft.dismiss} />
       {saved.problem && <p className="topic-status topic-status--error" role="alert">⚠ {saved.problem}</p>}
       <label className="topic-field">The issue
         <textarea rows={2} maxLength={300} value={form.issue} onChange={e => set({ issue: e.target.value })} />
