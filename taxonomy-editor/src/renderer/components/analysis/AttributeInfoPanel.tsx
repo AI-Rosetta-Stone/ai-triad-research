@@ -10,6 +10,7 @@ import type { AttributeInfo } from '../../data/epistemicTypeInfo';
 import { classifyLineage, getCategoryById, getL2CategoryLabel } from '../../data/lineageCategories';
 import { lookupLineage, getAllLineages } from '../../data/lineageLookup';
 import { api } from '@bridge';
+import { useExplainerExample } from '../../topic/useExplainerExample';
 import './AttributeInfoPanel.css';
 
 interface AttributeInfoPanelProps {
@@ -105,6 +106,8 @@ export function AttributeInfoPanel({ width }: AttributeInfoPanelProps) {
     return { categoryLabel: fullLabel, items: siblings };
   }, [attributeInfo]);
 
+  const exampleFor = useExplainerExample();
+
   if (!attributeInfo) return null;
 
   if (collapsed) {
@@ -119,6 +122,9 @@ export function AttributeInfoPanel({ width }: AttributeInfoPanelProps) {
   const dataSource = getDataSources()[field];
   const info = resolveAttributeInfo(field, value, dataSource);
   const fieldLabel = FIELD_LABELS[field] || formatValue(field);
+  // t/3360: lineage entries are not one of the three AI-example catalogues; they show as stored.
+  const example = !info ? null
+    : field === 'intellectual_lineage' ? info.example : exampleFor(value.toLowerCase(), info.example)?.text;
 
   const handleFindNodes = () => {
     runAttributeFilter(field, value);
@@ -152,10 +158,12 @@ export function AttributeInfoPanel({ width }: AttributeInfoPanelProps) {
             <p className="strategy-info-text">{info.summary}</p>
           </div>
 
-          <div className="strategy-info-section">
-            <div className="strategy-info-label">Example</div>
-            <p className="strategy-info-text strategy-info-example">{info.example}</p>
-          </div>
+          {example && (
+            <div className="strategy-info-section">
+              <div className="strategy-info-label">Example</div>
+              <p className="strategy-info-text strategy-info-example">{example}</p>
+            </div>
+          )}
 
           <div className="strategy-info-section">
             <div className="strategy-info-label">Frequency</div>
