@@ -23,7 +23,7 @@ let applied = false;
  */
 function canStart(folder: string): boolean {
   try {
-    return fs.existsSync(path.join(folder, 'topic.json')) && linkedPackFolder(folder) === null && plainGitHazard(folder) === null;
+    return ['topic.json', 'setup/flow.json'].some((file) => fs.existsSync(path.join(folder, file))) && linkedPackFolder(folder) === null && plainGitHazard(folder) === null;
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'chosenTopic', level: 'warn', message: `The last topic opened (${folder}) cannot be read`,

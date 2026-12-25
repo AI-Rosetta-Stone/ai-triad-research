@@ -108,7 +108,6 @@ describe('the folder check', () => {
   it.each([
     ['an empty folder', {}],
     ['a manifest that does not parse', { 'topic.json': '{' }],
-    ['a topic still being set up', { 'setup/flow.json': JSON.stringify({ schemaVersion: 1, revision: 0, stages: {} }) }],
   ])('refuses %s with a reason', async (_what, files) => {
     const answer = await inspectTopicFolder(folder(files));
     expect(answer.ok).toBe(false);
@@ -125,6 +124,14 @@ describe('the folder check', () => {
     tfs.appendFileSync(path.join(dir, '.git', 'config'), `[core]\n\t${setting}\n`);
     for (const hook of fs.readdirSync(path.join(dir, '.git', 'hooks'))) expect(hook).toMatch(/\.sample$/);
     expect((await inspectTopicFolder(dir)).ok).toBe(opens);
+  });
+
+  it('accepts a topic still being set up, named as far as it has been, and starts on it', async () => {
+    const dir = folder({ 'setup/flow.json': JSON.stringify({ schemaVersion: 1, revision: 0, stages: {}, pending: { name: 'Energy policy' } }) });
+    expect(await inspectTopicFolder(dir)).toEqual({ ok: true, id: '', name: 'Energy policy' });
+    writeTopicList(topicListFile(H.userData), { schemaVersion: 1, open: dir, topics: [] });
+    applyChosenTopic(H.userData);
+    expect(process.env.AI_TRIAD_DATA_ROOT).toBe(dir);
   });
 
   it('refuses a folder that is not there', async () => {
