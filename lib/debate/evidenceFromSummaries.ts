@@ -31,6 +31,10 @@ export interface SourceKeyPoint {
   point: string;
   verbatim?: string | string[]; // an array in some live entries (t/296): one span per element
   doc_id: string;
+  /** New-topic summaries (t/3395): `point` repeats the quoted sentences, and this is what a camp might ask for on their strength. */
+  camp_reading?: string;
+  /** New-topic summaries (t/3395): the document sentences the quote is copied from, e.g. "S41". */
+  sentence_ids?: string[];
 }
 
 export interface SourceEvidenceIndex {
@@ -302,8 +306,9 @@ function hasQuote(kp: SourceKeyPoint): boolean {
   return typeof v === 'string' && v.trim() !== '';
 }
 
+/** The first 80 characters, so near-repeats collapse. A copied-sentence point (t/3438) keys on the whole text: two camps quoting one sentence differ only after it. */
 function keyPointDedupKey(kp: SourceKeyPoint): string {
-  return kp.point.slice(0, 80).toLowerCase();
+  return (kp.sentence_ids?.length ? kp.point : kp.point.slice(0, 80)).toLowerCase();
 }
 
 /** An item that argues against the node. The evidence block tells the model to use these items to
@@ -336,7 +341,7 @@ function compareKeyPoints(a: SourceKeyPoint, b: SourceKeyPoint, debaterPov: stri
     || compareText(a.stance ?? '', b.stance ?? '');
 }
 
-/** Order candidates (stable across index rebuilds), then drop repeats of the same first 80 characters. */
+/** Order candidates (stable across index rebuilds), then drop repeats of the same key (`keyPointDedupKey`). */
 export function rankAndDedupKeyPoints(candidates: SourceKeyPoint[], debaterPov: string): SourceKeyPoint[] {
   const ranked = [...candidates].sort((a, b) => compareKeyPoints(a, b, debaterPov));
   const seen = new Set<string>();
@@ -582,7 +587,8 @@ function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], d
       const quote = kp.verbatim ? formatVerbatim(kp.verbatim) : ''; // '' for an empty array or all-empty spans: no quote
       if (quote) {
         lines.push(`  [${facts.length + i + 1}] Quote: ${quote}`);
-        lines.push(`      Summary of the quote (interpretive; the quote is the evidence): ${kp.point}`);
+        // t/3438: where the point repeats the quoted sentences, the camp's reading is the summary.
+        lines.push(`      Summary of the quote (interpretive; the quote is the evidence): ${kp.camp_reading?.trim() || kp.point}`);
       } else {
         lines.push(`  [${facts.length + i + 1}] Summary (interpretive, no quote available): ${kp.point}`);
       }
