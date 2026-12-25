@@ -8,7 +8,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import { ActionableError } from '../debate/errors.js';
 import { BUILTIN_AI_MANIFEST } from '../topic/builtinAi.js';
+
+const unreadable = (problem: string): ActionableError => new ActionableError({
+  goal: 'Read the code\'s copy of the AI wording',
+  problem,
+  location: 'lib/test-support/codeSlots.ts',
+  nextSteps: ['The code\'s copy moved or changed shape; update this reader.'],
+});
 
 /** The value of the first `const <name> =` in the file, evaluated with `scope` in reach. */
 function constantOf(file: string, name: string, scope: Record<string, unknown> = {}): unknown {
@@ -20,7 +28,7 @@ function constantOf(file: string, name: string, scope: Record<string, unknown> =
     else ts.forEachChild(node, visit);
   };
   visit(source);
-  if (initializer === undefined) throw new Error(`codeSlots: no const ${name} in ${file}; the code's copy moved, so update this reader`);
+  if (initializer === undefined) throw unreadable(`no const ${name} in ${file}`);
   const js = ts.transpileModule(`const value = (${initializer});`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   return new Function(...Object.keys(scope), `${js}\nreturn value;`)(...Object.values(scope));
 }
@@ -29,7 +37,7 @@ function constantOf(file: string, name: string, scope: Record<string, unknown> =
 function vocabularyTerms(block: string): unknown[] {
   return block.split('\n').filter((line) => line.startsWith('- ')).map((line) => {
     const parts = /^- "(.*?(?:" \/ ".*?)?)" — (.*?)(?: \(not "(.*)"\))?$/.exec(line);
-    if (!parts) throw new Error(`codeSlots: unreadable vocabulary line: ${line.slice(0, 80)}`);
+    if (!parts) throw unreadable(`unreadable vocabulary line: ${line.slice(0, 80)}`);
     return { term: parts[1], definition: parts[2], ...(parts[3] !== undefined && { avoid: parts[3] }) };
   });
 }
@@ -38,7 +46,7 @@ function vocabularyTerms(block: string): unknown[] {
 function cruxTopics(block: string): unknown[] {
   return block.split(/\n\n(?=Topic: ")/).map((example) => {
     const parts = /^Topic: "(.*)"\n([\s\S]*)$/.exec(example);
-    if (!parts) throw new Error(`codeSlots: unreadable crux example: ${example.slice(0, 80)}`);
+    if (!parts) throw unreadable(`unreadable crux example: ${example.slice(0, 80)}`);
     return { topic: parts[1], analysis: parts[2] };
   });
 }
