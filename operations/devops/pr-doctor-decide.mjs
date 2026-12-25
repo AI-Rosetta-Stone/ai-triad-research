@@ -364,6 +364,8 @@ export function decideActions(items, ledger, nowMs, config = {}) {
       const contest = contestedAfterApproval({ reviews, comments: facts.roleReview?.comments, headSha: head, reviewerAppLogin: facts.roleReview?.reviewerAppLogin, authorLogin: item.meta?.authorLogin });
       for (const note of contest.unparsable ?? []) notes.push({ pr, note: `contested-after-approval: ${note}; treated as no contest` });
       if (contest.contested) { skipped.push({ pr, reason: `approved at the current head, but contested after the approval (${contest.by}); no ready ping` }); continue; }
+      // t/3343: enqueue-pr would still refuse a one-ticket small train, so it is not late yet.
+      if (item.smallTrainHold) { skipped.push({ pr, reason: `approved and green, held by the small-change wait until ${item.smallTrainHold}` }); continue; }
       // t/1611: never an enqueue. The owner and the Tech Lead are told once per head (the ledger key carries the head, the template and the recipient).
       // A gate file with no gate-change review at this head (item.gateReview, from gateFileChangeVerdict) gets the note; with one, only the plain ping.
       const gateNote = item.gateFile && !item.gateReview?.has ? 'It touches a gate file, so it also needs the TL or Security gate-change review before it can be enqueued.' : '';
@@ -500,6 +502,9 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     if (level === 'conductor') {
       if (actions.some((a) => a.pr === item.number && a.class === cls)) continue;
       if (!Object.keys(keys).some((k) => k.startsWith(`${ek}:`))) continue; // the initial owner ping must have been recorded
+      // t/3343: the hour runs from that ping, not from when the PR turned green, so a PR the small-change wait held is not chased the moment the wait ends.
+      const told = Math.min(...Object.entries(keys).filter(([k]) => k.startsWith(`${ek}:`)).map(([, v]) => Date.parse(v.at)).filter(Number.isFinite));
+      if (Number.isFinite(told) && nowMs - told < 3600000) continue;
       const to = item.owner?.to ?? COLLABORATORS['DevOps Lead'];
       const key = keyOf(item.number, item.meta.headSha, cls, 'ping-ping-conductor-escalation');
       if (keys[key]) continue;

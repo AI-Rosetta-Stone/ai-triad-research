@@ -360,6 +360,7 @@ export const CODE_UNDER_TEST = [
   'operations/devops/flake-heal-tripwire.test.mjs', // test of flake-heal-tripwire.mjs
   'operations/devops/gate-verdict.test.mjs', // test of gate-verdict.mjs
   'operations/devops/gh-budget.test.mjs', // test of gh-budget
+  'operations/devops/topic-pack/topic-check.test.mjs', // t/3301: test of the topic repositories' workflow template
   'operations/devops/github-retry-workflow.test.mjs', // test of github-retry wiring in workflows
   'operations/devops/github-retry.test.mjs', // test of github-retry.mjs
   'operations/devops/guard-pr-read.test.mjs', // test of guard-pr-read.sh
