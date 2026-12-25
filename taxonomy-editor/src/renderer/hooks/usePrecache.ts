@@ -33,10 +33,9 @@ export interface PrecacheProgress {
   error?: string;
 }
 
-function endpointLabel(url: string): string {
-  if (url.includes('accelerationist')) return 'Accelerationist';
-  if (url.includes('safetyist')) return 'Safetyist';
-  if (url.includes('skeptic')) return 'Skeptic';
+function endpointLabel(url: string, topic: TopicContext): string {
+  const camp = topic.camps.find(c => url.endsWith(`/${c.key}`));
+  if (camp) return camp.label;
   if (url.includes('edges')) return 'Edges';
   if (url.includes('situations')) return 'Situations';
   if (url.includes('conflicts')) return 'Conflicts';
@@ -141,7 +140,7 @@ export function usePrecache(activePov: string | undefined, topic: TopicContext) 
             ? ordered.filter(u => u.includes(activePov))
             : ordered.slice(0, 1);
 
-          await cacheEndpoints(limited, versions, (p) => setProgress(p), cancelledRef);
+          await cacheEndpoints(limited, topic, versions, (p) => setProgress(p), cancelledRef);
           setProgress(p => ({
             ...p,
             state: 'limited',
@@ -150,7 +149,7 @@ export function usePrecache(activePov: string | undefined, topic: TopicContext) 
           return;
         }
 
-        await cacheEndpoints(ordered, versions, (p) => setProgress(p), cancelledRef);
+        await cacheEndpoints(ordered, topic, versions, (p) => setProgress(p), cancelledRef);
 
         if (!cancelledRef.current) {
           setProgress(p => ({ ...p, state: 'done', currentLabel: 'All perspectives available offline' }));
@@ -203,6 +202,7 @@ function orderEndpoints(endpoints: string[], activePov?: string): string[] {
 
 async function cacheEndpoints(
   endpoints: string[],
+  topic: TopicContext,
   versions: Record<string, string>,
   onProgress: (p: PrecacheProgress) => void,
   cancelledRef: { current: boolean },
@@ -218,7 +218,7 @@ async function cacheEndpoints(
       state: 'caching',
       completed: [...completed],
       total: endpoints.length,
-      currentLabel: `Caching for offline: ${endpointLabel(url)}... (${completed.length + 1}/${endpoints.length})`,
+      currentLabel: `Caching for offline: ${endpointLabel(url, topic)}... (${completed.length + 1}/${endpoints.length})`,
     });
 
     try {
@@ -228,7 +228,7 @@ async function cacheEndpoints(
         if (etag) updatedVersions[url] = etag;
         await cache.put(url, response.clone());
       }
-      completed.push(endpointLabel(url));
+      completed.push(endpointLabel(url, topic));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -237,7 +237,7 @@ async function cacheEndpoints(
         message: `Failed to precache ${url}`,
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      completed.push(endpointLabel(url));
+      completed.push(endpointLabel(url, topic));
     }
   }
 

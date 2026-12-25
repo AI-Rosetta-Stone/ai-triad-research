@@ -8,7 +8,7 @@
 // collapsed group at the bottom. Below 640px the rows stack, keeping explicit table roles.
 
 import { useId, useState, type ReactNode } from 'react';
-import { POV_META } from '@lib/electron-shared/povMeta';
+import { usePovMeta } from '../edge-browser/usePovMeta';
 import { ALIGNED_DEFAULTS } from '../../../../../lib/taxonomy/aligned';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { allNodesById } from '../../hooks/useTaxonomyStore/superseded';
@@ -21,7 +21,6 @@ const FLOOR = ALIGNED_DEFAULTS.minScore.toFixed(2);
 
 /** The one label above the rows (Design t/2558#2; the wording is t/2580#2: it says what did the matching): visible, not a tooltip, not dismissible. */
 export const POSSIBLY_RELATED_CAPTION = 'An AI model judged one item to support the other. Not checked by a person; some of these are not real matches.';
-const campLabel = (pov: string): string => (POV_META as Record<string, { label: string } | undefined>)[pov]?.label ?? pov;
 
 /** The reserved phase-2 seam (a synthesised shared statement, Design t/2514#2 section 7): renders nothing and takes no space until a statement exists. */
 export function PossiblyRelatedSharedStatement(_props: { nodeId: string }): null {
@@ -145,6 +144,7 @@ export interface PossiblyRelatedTabProps {
 }
 
 export function PossiblyRelatedTab({ nodeId, nodeLabel, pov, aligned, onOpenKnowledgeGraph }: PossiblyRelatedTabProps): ReactNode {
+  const povMeta = usePovMeta();
   const taxNodeMap = useTaxonomyStore(s => allNodesById(s)) as unknown as Map<string, Record<string, unknown>>;
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set()); // the rows whose rationale is shown (lifted so Expand all can act on them)
   const [sameOpen, setSameOpen] = useState(false);
@@ -190,7 +190,7 @@ export function PossiblyRelatedTab({ nodeId, nodeLabel, pov, aligned, onOpenKnow
         <PossiblyRelatedTable nodeLabel={nodeLabel} rows={cross} taxNodeMap={taxNodeMap} caption="Items in other camps that the matcher links to" openIds={openIds} toggle={toggle} />
       )}
       {status === 'ready' && same.length > 0 && (
-        <SameCampGroup nodeLabel={nodeLabel} rows={same} taxNodeMap={taxNodeMap} camp={campLabel(pov)} open={sameOpen} onOpenChange={setSameOpen} openIds={openIds} toggle={toggle} />
+        <SameCampGroup nodeLabel={nodeLabel} rows={same} taxNodeMap={taxNodeMap} camp={povMeta.get(pov)?.label ?? pov} open={sameOpen} onOpenChange={setSameOpen} openIds={openIds} toggle={toggle} />
       )}
     </div>
   );

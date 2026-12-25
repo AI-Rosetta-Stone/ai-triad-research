@@ -4,6 +4,7 @@
 // t/1581: the screens and banners MainApp (App.tsx) renders, moved out unchanged so MainApp only chooses between them.
 
 import type { ReactNode } from 'react';
+import { useTopic } from '../topic/TopicProvider';
 import { FirstRunDialog } from '../components/settings/FirstRunDialog';
 import { DeploymentErrorScreen } from '../components/shared/DeploymentErrorScreen';
 import { StartupProgressScreen } from '../components/shared/StartupProgressScreen';
@@ -26,11 +27,12 @@ export function FirstRunGate({ firstRun }: { firstRun: FirstRun }): ReactNode {
 
 /** The full-screen loading bar, shown until the first perspective has loaded. */
 export function LoadingScreen({ progress }: { progress: { completed: unknown[]; total: number } }) {
+  const firstCamp = useTopic().camps[0]?.label;
   const { completed, total } = progress;
   const pct = loadingPercent(completed.length, total);
   return (
     <div className="loading">
-      <div className="loading-title">Loading Accelerationist Perspective...</div>
+      <div className="loading-title">Loading {firstCamp} Perspective...</div>
       {total > 0 && (
         <>
           <div className="loading-bar-track">

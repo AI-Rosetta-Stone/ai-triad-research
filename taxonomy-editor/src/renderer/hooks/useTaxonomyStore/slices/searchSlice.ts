@@ -15,7 +15,7 @@ import { POV_KEYS } from '@lib/debate/types';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { isTopicRouteUnavailable } from '../../../bridge/topicRouteRefusal';
-import { campFile, campKeysOf } from '../campFiles'; // t/2674 PR1
+import { campFile, campKeysOf, situationCampLines } from '../campFiles'; // t/2674 PR1
 
 /** t/2587: what Search and Similar say under a topic whose embeddings route is refused (default-only until t/2735). */
 export const SEARCH_BY_MEANING_UNAVAILABLE = 'Search by meaning is not available for this topic. Word search still works.';
@@ -129,7 +129,7 @@ export const createSearchSlice: StateCreator<TaxonomyStore, [], [], SearchSlice>
         for (const node of state.situations.nodes) {
           ids.push(node.id);
           texts.push(
-            `[situations]\nID: ${node.id}\nLabel: ${node.label}\nDescription: ${node.description}\nAccelerationist interpretation: ${interpretationText(node.interpretations.accelerationist)}\nSafetyist interpretation: ${interpretationText(node.interpretations.safetyist)}\nSkeptic interpretation: ${interpretationText(node.interpretations.skeptic)}`,
+            `[situations]\nID: ${node.id}\nLabel: ${node.label}\nDescription: ${node.description}\n${situationCampLines(node.interpretations)}`,
           );
         }
       }

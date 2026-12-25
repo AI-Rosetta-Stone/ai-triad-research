@@ -3,6 +3,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
+import { topicWrapper } from '../topic/testing';
 
 const apiMock = vi.hoisted(() => ({
   onReloadTaxonomy: vi.fn(), onFocusNode: vi.fn(), captureScreenshot: vi.fn(),
@@ -45,7 +46,7 @@ describe('app effects (t/1581)', () => {
   it('focus-node: a known prefix navigates to its tab, an unknown one does nothing', () => {
     let cb: (id: string) => void = () => {};
     apiMock.onFocusNode.mockImplementation((c: (id: string) => void) => { cb = c; return vi.fn(); });
-    renderHook(() => useFocusNodeRequests());
+    renderHook(() => useFocusNodeRequests(), { wrapper: topicWrapper() });
     cb('acc-beliefs-001');
     expect(navigateToNode).toHaveBeenLastCalledWith('accelerationist', 'acc-beliefs-001');
     cb('conflict-3');

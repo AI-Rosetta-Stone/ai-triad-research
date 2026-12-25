@@ -9,6 +9,7 @@ import { api } from '@bridge';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { useFlag } from '../hooks/useFeatureFlags';
 import { resolveColorScheme, tabForFocusedNode, themeColorOf } from './appHelpers';
+import { useTopic } from '../topic/TopicProvider';
 
 /** Listen for menu-triggered taxonomy reload. */
 export function useReloadTaxonomyRequests(): void {
@@ -22,15 +23,16 @@ export function useReloadTaxonomyRequests(): void {
 
 /** Listen for external focus-node requests (e.g. from summary-viewer). */
 export function useFocusNodeRequests(): void {
+  const topic = useTopic();
   useEffect(() => {
     const unsub = api.onFocusNode((nodeId: string) => {
       const store = useTaxonomyStore.getState();
-      const tab = tabForFocusedNode(nodeId); // determined by the node id prefix
+      const tab = tabForFocusedNode(nodeId, topic); // determined by the node id prefix
       if (!tab) return; // Unknown prefix
       store.navigateToNode(tab as Parameters<typeof store.navigateToNode>[0], nodeId);
     });
     return unsub;
-  }, []);
+  }, [topic]);
 }
 
 /** Apply theme on mount and listen for system preference changes. */

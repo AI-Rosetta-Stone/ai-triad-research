@@ -19,7 +19,7 @@
  */
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { POV_META, type PovMetaKey } from '@lib/electron-shared/povMeta';
+import { usePovMeta } from '../edge-browser/usePovMeta';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './TaxonomyUpdateToast.css';
@@ -34,10 +34,6 @@ export interface TaxonomyUpdatedEvent {
   povs: string[];
 }
 
-function povLabel(key: string): string {
-  return POV_META[key as PovMetaKey]?.label ?? (key === 'cross-cutting' ? 'Cross-cutting' : key);
-}
-
 const TOAST_TTL_MS = 8000;
 const MAX_TOASTS = 4;
 
@@ -46,6 +42,8 @@ interface ToastItem extends TaxonomyUpdatedEvent {
 }
 
 export function TaxonomyUpdateToast() {
+  const povMeta = usePovMeta();
+  const povLabel = (key: string): string => povMeta.get(key)?.label ?? (key === 'cross-cutting' ? 'Cross-cutting' : key);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 

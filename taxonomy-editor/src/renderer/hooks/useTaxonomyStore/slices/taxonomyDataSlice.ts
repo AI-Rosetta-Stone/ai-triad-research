@@ -29,7 +29,7 @@ import { EMPTY_HELD, allNodesById, allPovNodeIds, povOfNode, refuseSupersededEdi
 import { cascadeRename } from './renameCascade';
 import { normalizeLoadedPovFile } from './loadNormalize'; // t/4439
 import { runReloadKeepingEdits, type ReloadReport } from './reloadKeepingEdits'; // t/4439
-import { campFile, campKeysOf, campPatch, requireCampFields } from '../campFiles'; // t/1970 S2a: the camp accessors
+import { campFile, campKeysOf, campPatch, requireCampFields, situationCampLines, storeCamps } from '../campFiles'; // t/1970 S2a: the camp accessors
 import { documentTopic } from '../../../topic/documentTopic'; // t/1970 S2a: the document's topic, read at call time inside the action
 import { assessValidationFailure, branchEventData, errorKeyNodeId, integrityFailureMessage, markFilesAsBaseline, readBranchContext, schemaFailureMessage, type StaleBranchHint } from './staleBranchHint'; // t/4325
 import { buildPolicyIdBaseline, affectedPolicyIds, runPolicyRecount, mergePolicyCounts, type PolicyRecountNotice } from '../../../utils/policyRecount';
@@ -559,7 +559,7 @@ function buildEmbeddingBatch(
         for (const node of file.nodes) {
           nodesToEmbed.push({
             id: node.id,
-            text: `[situations]\nID: ${node.id}\nLabel: ${node.label}\nDescription: ${stripExcludes(node.description)}\nAccelerationist interpretation: ${interpretationText(node.interpretations.accelerationist)}\nSafetyist interpretation: ${interpretationText(node.interpretations.safetyist)}\nSkeptic interpretation: ${interpretationText(node.interpretations.skeptic)}`,
+            text: `[situations]\nID: ${node.id}\nLabel: ${node.label}\nDescription: ${stripExcludes(node.description)}\n${situationCampLines(node.interpretations)}`,
             pov: 'situations',
             exclusionText: extractExcludesText(node.description),
           });
@@ -1016,7 +1016,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       description: '',
       // t/3888: mint the BDI shape so the editor opens its four-field BDI editor. Typed strict:
       // a string here is a compile error. The save gate refuses it until B/D/I are filled.
-      interpretations: { accelerationist: emptyBdi(), safetyist: emptyBdi(), skeptic: emptyBdi() },
+      interpretations: Object.fromEntries(storeCamps().map(c => [c.key, emptyBdi()])) as SituationNode['interpretations'],
       linked_nodes: [],
       conflict_ids: [],
     };
