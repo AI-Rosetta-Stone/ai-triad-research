@@ -31,8 +31,10 @@ export interface SourceKeyPoint {
   point: string;
   verbatim?: string | string[]; // an array in some live entries (t/296): one span per element
   doc_id: string;
-  /** New-topic summaries (t/3395): `point` repeats the quoted sentences, and this is what a camp might ask for on their strength. */
+  /** New-topic summaries (t/3395): `point` repeats the quoted sentences, and this is the sentence saying what a camp might ask for on their strength; absent when it has none. */
   camp_reading?: string;
+  /** New-topic summaries (t/3440): the document's heading path for the quote, e.g. "Effects > London"; absent with no headings. */
+  section?: string;
   /** New-topic summaries (t/3395): the document sentences the quote is copied from, e.g. "S41". */
   sentence_ids?: string[];
 }
@@ -549,6 +551,24 @@ function formatSourceAttribution(meta: DocMeta): string {
   return `"${meta.title}"`;
 }
 
+/** One key point's lines, numbered `n` in the brief. */
+function formatKeyPoint(kp: SourceKeyPoint, n: number, meta: DocMeta): string[] {
+  const lines: string[] = [];
+  // t/1129 (c): the quote comes first, the point after it, labelled as interpretive.
+  const quote = kp.verbatim ? formatVerbatim(kp.verbatim) : ''; // '' for an empty array or all-empty spans: no quote
+  if (quote) {
+    lines.push(`  [${n}] Quote: ${quote}`);
+    // t/3438: a point with sentence ids repeats the quoted sentences, so only its camp reading is printed after the quote.
+    const summary = kp.camp_reading?.trim() || (kp.sentence_ids?.length ? '' : kp.point);
+    if (summary) lines.push(`      Summary of the quote (interpretive; the quote is the evidence): ${summary}`);
+  } else {
+    lines.push(`  [${n}] Summary (interpretive, no quote available): ${kp.point}`);
+  }
+  const section = kp.section?.trim() ? `, section: ${kp.section.trim()}` : '';
+  lines.push(`      — ${formatSourceAttribution(meta)}${section} (${kp.pov}, ${kp.stance})`);
+  return lines;
+}
+
 function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], docTitles?: DocTitleMap | DocMetaMap, contradictingCount = 0, contradictingKeyPointCount = 0): string {
   if (facts.length === 0 && keyPoints.length === 0) return '';
 
@@ -582,17 +602,7 @@ function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], d
     for (let i = 0; i < keyPoints.length; i++) {
       if (i === ownKeyPoints && contradictingKeyPointCount > 0) lines.push("Source analysis filed against the node the opponent's last claim rests on (the document opposes that point; the summary is a reading and the quote is the evidence; use one to answer the claim, not as a verdict on the opponent's exact words):");
       const kp = keyPoints[i];
-      const meta = resolveMeta(kp.doc_id, docTitles);
-      // t/1129 (c): the quote comes first, the point after it, labelled as interpretive; [N] numbering is unchanged.
-      const quote = kp.verbatim ? formatVerbatim(kp.verbatim) : ''; // '' for an empty array or all-empty spans: no quote
-      if (quote) {
-        lines.push(`  [${facts.length + i + 1}] Quote: ${quote}`);
-        // t/3438: where the point repeats the quoted sentences, the camp's reading is the summary.
-        lines.push(`      Summary of the quote (interpretive; the quote is the evidence): ${kp.camp_reading?.trim() || kp.point}`);
-      } else {
-        lines.push(`  [${facts.length + i + 1}] Summary (interpretive, no quote available): ${kp.point}`);
-      }
-      lines.push(`      — ${formatSourceAttribution(meta)} (${kp.pov}, ${kp.stance})`);
+      lines.push(...formatKeyPoint(kp, facts.length + i + 1, resolveMeta(kp.doc_id, docTitles)));
     }
   }
 

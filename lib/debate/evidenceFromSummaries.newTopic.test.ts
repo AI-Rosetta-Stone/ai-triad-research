@@ -7,13 +7,14 @@ import { describe, it, expect } from 'vitest';
 import { retrieveSourceEvidence, rankAndDedupKeyPoints, type SourceKeyPoint, type SourceEvidenceIndex } from './evidenceFromSummaries.js';
 
 const QUOTE = 'The charge applies to cars entering the zone on weekdays, although residents of the zone pay a tenth of the full rate.';
-const point = (camp: string, reading: string) => `${QUOTE} (Section: London) For the ${camp} camp, this could be a reason to ${reading}.`;
-const kp = (camp: string, reading: string, extra: Partial<SourceKeyPoint> = {}): SourceKeyPoint =>
-  ({ stance: 'aligned', pov: camp, point: point(camp, reading), verbatim: QUOTE, doc_id: 'doc-1', ...extra });
+const reading = (camp: string, ask: string) => `For the ${camp} camp, this could be a reason to ${ask}.`;
+const point = (camp: string, ask: string) => `${QUOTE} (Section: London) ${reading(camp, ask)}`;
+const kp = (camp: string, ask: string, extra: Partial<SourceKeyPoint> = {}): SourceKeyPoint =>
+  ({ stance: 'aligned', pov: camp, point: point(camp, ask), verbatim: QUOTE, doc_id: 'doc-1', ...extra });
 
 const newStyle = [
-  kp('safetyist', 'study who pays', { camp_reading: 'study who pays', sentence_ids: ['S41'] }),
-  kp('skeptic', 'oppose exemptions', { camp_reading: 'oppose exemptions', sentence_ids: ['S41'] }),
+  kp('safetyist', 'study who pays', { camp_reading: reading('safetyist', 'study who pays'), sentence_ids: ['S41'], section: 'Effects > London' }),
+  kp('skeptic', 'oppose exemptions', { camp_reading: reading('skeptic', 'oppose exemptions'), sentence_ids: ['S41'] }),
 ];
 
 const block = (keyPoints: SourceKeyPoint[]): string => {
@@ -22,10 +23,18 @@ const block = (keyPoints: SourceKeyPoint[]): string => {
 };
 
 describe('new-topic key points (t/3438)', () => {
-  it('prints the camp reading as the summary and the quoted sentence once per item', () => {
+  it('prints the camp reading as the summary, the quoted sentence once, and the section', () => {
     const out = block([newStyle[0]]);
-    expect(out).toContain('Summary of the quote (interpretive; the quote is the evidence): study who pays\n');
+    expect(out).toContain(`Summary of the quote (interpretive; the quote is the evidence): ${reading('safetyist', 'study who pays')}\n`);
     expect(out.split(QUOTE)).toHaveLength(2);
+    expect(out).toContain('"doc-1", section: Effects > London (safetyist, aligned)');
+  });
+
+  it('with no camp reading, prints the quote alone', () => {
+    const out = block([kp('safetyist', 'study who pays', { sentence_ids: ['S41'] })]);
+    expect(out).not.toContain('Summary of the quote');
+    expect(out.split(QUOTE)).toHaveLength(2);
+    expect(out).toContain('"doc-1" (safetyist, aligned)');
   });
 
   it('keeps two camps that quote one sentence', () => {
