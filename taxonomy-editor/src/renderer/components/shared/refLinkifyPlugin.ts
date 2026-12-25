@@ -4,7 +4,8 @@
 import { visit, SKIP } from 'unist-util-visit';
 import type { Root, Text, Parent } from 'mdast';
 import type { Plugin } from 'unified';
-import { scanRefs } from '@lib/entities/scanRefs';
+import { scanRefs, scanRefsIn } from '@lib/entities/scanRefs';
+import type { TopicContext } from '@lib/topic/browser';
 import type { EntityRefKind } from '@lib/entities/types';
 import './refLinkifyPlugin.css'; // single home for `.ref-link` (t/1907) — any plugin surface gets the styling automatically
 
@@ -36,7 +37,7 @@ export const REF_LINK_CLASS = 'ref-link';
  * content isn't a child text node) is never linkified. Text already inside a link
  * is skipped to avoid nested anchors.
  */
-export const remarkLinkifyRefs: Plugin<[], Root> = () => (tree) => {
+export const remarkLinkifyRefs: Plugin<[{ topic?: TopicContext }?], Root> = (options) => (tree) => {
   visit(tree, 'text', (node, index, parent) => {
     if (index == null || !parent) return;
     // Never linkify inside an existing link → no nested interactive elements.
@@ -44,7 +45,8 @@ export const remarkLinkifyRefs: Plugin<[], Root> = () => (tree) => {
 
     const value = (node as Text).value;
     // scanRefs returns non-overlapping, leftmost, maximal spans (t/1814 contract).
-    const spans = scanRefs(value).filter(s => LINKABLE_KINDS.has(s.ref.kind));
+    // Without a topic, ids are read as the AI topic's (the callers pass theirs under t/3350 and t/3353).
+    const spans = (options?.topic ? scanRefsIn(options.topic, value) : scanRefs(value)).filter(s => LINKABLE_KINDS.has(s.ref.kind));
     if (spans.length === 0) return;
 
     const parts: object[] = [];

@@ -7,7 +7,7 @@ import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { allNodesById, povOfNode } from '../../hooks/useTaxonomyStore/superseded';
 import { getLineageInfo, getAllLineages } from '../../data/lineageLookup';
 import { getCategoryLabel, classifyLineage, getL2CategoryLabel } from '../../data/lineageCategories';
-import { POV_META, type PovMetaKey } from '@lib/electron-shared/povMeta';
+import { usePovMeta } from '../edge-browser/usePovMeta';
 import { POV_KEYS } from '@lib/debate/types';
 import type { PovNode } from '../../types/taxonomy';
 import { useDescriptionMode, resolveDescription, DescriptionToggle } from './DescriptionToggle';
@@ -95,11 +95,6 @@ interface LineageDetailViewProps {
   onOpenLink?: (url: string) => void;
 }
 
-const POV_LABELS: Record<string, string> = {
-  ...Object.fromEntries(Object.entries(POV_META).map(([k, v]) => [k, v.label])),
-  cross_cutting: 'Situations',
-};
-
 export function LineageDetailView({ value, onSelectValue, onOpenLink }: LineageDetailViewProps) {
   const [descMode, setDescMode] = useDescriptionMode();
   const [secondaryValue, setSecondaryValue] = useState<string | null>(null);
@@ -108,6 +103,7 @@ export function LineageDetailView({ value, onSelectValue, onOpenLink }: LineageD
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; key: string } | null>(null);
   const [refPovFilter, setRefPovFilter] = useState<string | null>(null);
   const navigateToLineage = useTaxonomyStore(s => s.navigateToLineage);
+  const povMeta = usePovMeta();
 
   useEffect(() => { setLinkUrl(null); setSecondaryValue(null); setRefPreviewNodeId(null); setRefPovFilter(null); }, [value]);
 
@@ -163,7 +159,7 @@ export function LineageDetailView({ value, onSelectValue, onOpenLink }: LineageD
               onClick={() => setRefPovFilter(refPovFilter === pov ? null : pov)}
             >
               <CampBadge camp={pov} className="pov-badge lineage-detail-pov-badge-sm" />
-              {POV_LABELS[pov] ?? pov} ({count})
+              {pov === 'cross_cutting' ? 'Situations' : povMeta.get(pov)?.label ?? pov} ({count})
             </button>
           ))}
         </span>

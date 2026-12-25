@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { EntityRef, EntityDetail } from '@lib/entities/types';
 import type { PolicyAction } from '@lib/policy/types';
 import type { Pov } from '../../types/taxonomy';
-import { nodePovFromId } from '@lib/debate/nodeIdUtils';
+import { nodePovFromIdIn } from '@lib/debate/nodeIdUtils';
+import { useTopic } from '../../topic/TopicProvider';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { NodeDetail } from '../taxonomy/NodeDetail';
 import { SituationDetail } from '../debate/SituationDetail';
@@ -192,13 +193,18 @@ function renderBody(state: ResolveState, onSelectRef?: (ref: EntityRef) => void)
   }
 }
 
+/** A node's detail, under the camp of the open topic that its id names (t/3345). */
+function CampNodeDetail({ id, record }: { id: string; record: Extract<EntityDetail, { kind: 'node' }>['record'] }) {
+  const topic = useTopic();
+  const pov = nodePovFromIdIn(topic, id) as Pov | null;
+  if (!pov) return <EmptyState headline="Unknown perspective" direction={id} />;
+  return <NodeDetail pov={pov} node={record} readOnly />;
+}
+
 function renderDetail(detail: EntityDetail, onSelectRef?: (ref: EntityRef) => void) {
   switch (detail.kind) {
-    case 'node': {
-      const pov = nodePovFromId(detail.ref.id) as Pov | null;
-      if (!pov) return <EmptyState headline="Unknown perspective" direction={detail.ref.id} />;
-      return <NodeDetail pov={pov} node={detail.record} readOnly />;
-    }
+    case 'node':
+      return <CampNodeDetail id={detail.ref.id} record={detail.record} />;
     case 'situation':
       return <SituationDetail node={detail.record} readOnly />;
     case 'policy':

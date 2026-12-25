@@ -1,8 +1,8 @@
 import { useState, useMemo, useCallback } from 'react';
 import { useActiveTabInView } from './useActiveTabInView';
 import { ConflictRefRows, DebateRefRows } from './RelatedRefRows'; // t/2476
-import { POV_META, povKeyFromNodeId, type PovMetaKey } from '@lib/electron-shared/povMeta';
-import { POV_KEYS } from '@lib/debate/types';
+import { type PovMetaSet } from '@lib/electron-shared/povMeta';
+import { usePovMeta } from '../edge-browser/usePovMeta';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useTopic } from '../../topic/TopicProvider';
@@ -499,8 +499,8 @@ function otherNodeId(edge: TaxRefEdge, nodeId: string) {
   return edge.source === nodeId ? edge.target : edge.source;
 }
 
-function otherPovKey(edge: TaxRefEdge, nodeId: string): PovMetaKey | undefined {
-  return povKeyFromNodeId(otherNodeId(edge, nodeId));
+function otherPovKey(povMeta: PovMetaSet, edge: TaxRefEdge, nodeId: string): string | undefined {
+  return povMeta.keyFromNodeId(otherNodeId(edge, nodeId));
 }
 
 function sortEdgeGroups(groups: Map<string, TaxRefEdge[]>): Map<string, TaxRefEdge[]> {
@@ -680,7 +680,8 @@ function RelatedTab({ node, nodeId, edges }: { node: TaxRefNode; nodeId: string;
   const edgeWords = useEdgeWording(); // t/1189
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [confidenceThreshold, setConfidenceThreshold] = useState(0.75);
-  const [hiddenPovs, setHiddenPovs] = useState<Set<PovMetaKey>>(new Set());
+  const [hiddenPovs, setHiddenPovs] = useState<Set<string>>(new Set());
+  const povMeta = usePovMeta();
   const [selectedEdgeKey, setSelectedEdgeKey] = useState<string | null>(null);
 
   const topic = useTopic();
@@ -700,7 +701,7 @@ function RelatedTab({ node, nodeId, edges }: { node: TaxRefNode; nodeId: string;
     return edges.find(e => e.source === src && e.target === tgt && e.type === typ) ?? null;
   }, [selectedEdgeKey, edges]);
 
-  const togglePov = useCallback((prefix: PovMetaKey) => {
+  const togglePov = useCallback((prefix: string) => {
     setHiddenPovs(prev => {
       const next = new Set(prev);
       if (next.has(prefix)) next.delete(prefix); else next.add(prefix);
@@ -710,16 +711,16 @@ function RelatedTab({ node, nodeId, edges }: { node: TaxRefNode; nodeId: string;
 
   // POV counts (after status/confidence filter, before POV filter)
   const povCounts = useMemo(() => {
-    const counts: Record<PovMetaKey, number> = { accelerationist: 0, safetyist: 0, skeptic: 0, situations: 0 };
+    const counts: Record<string, number> = Object.fromEntries(Object.keys(povMeta.meta).map(k => [k, 0]));
     if (!edges) return counts;
     for (const e of edges) {
       if (statusFilter && e.status !== statusFilter) continue;
       if (e.confidence < confidenceThreshold) continue;
-      const k = otherPovKey(e, nodeId);
+      const k = otherPovKey(povMeta, e, nodeId);
       if (k) counts[k]++;
     }
     return counts;
-  }, [edges, nodeId, statusFilter, confidenceThreshold]);
+  }, [povMeta, edges, nodeId, statusFilter, confidenceThreshold]);
 
   // Group edges by type with filters applied
   const { groupedEdges, totalEdges } = useMemo(() => {
@@ -729,16 +730,16 @@ function RelatedTab({ node, nodeId, edges }: { node: TaxRefNode; nodeId: string;
     for (const e of edges) {
       if (statusFilter && e.status !== statusFilter) continue;
       if (e.confidence < confidenceThreshold) continue;
-      const k = otherPovKey(e, nodeId);
+      const k = otherPovKey(povMeta, e, nodeId);
       if (k && hiddenPovs.has(k)) continue;
       const arr = groups.get(e.type);
       if (arr) arr.push(e); else groups.set(e.type, [e]);
       total++;
     }
     return { groupedEdges: sortEdgeGroups(groups), totalEdges: total };
-  }, [edges, nodeId, statusFilter, confidenceThreshold, hiddenPovs]);
+  }, [povMeta, edges, nodeId, statusFilter, confidenceThreshold, hiddenPovs]);
 
-  const displayPovs = (Object.keys(POV_META) as PovMetaKey[]).filter(k => povCounts[k] > 0);
+  const displayPovs = Object.keys(povMeta.meta).filter(k => povCounts[k] > 0);
 
   return (
     <>
@@ -756,11 +757,11 @@ function RelatedTab({ node, nodeId, edges }: { node: TaxRefNode; nodeId: string;
                 key={k}
                 className={`related-edges-pov-btn${hiddenPovs.has(k) ? ' related-edges-pov-btn-hidden' : ''}`}
                 // eslint-disable-next-line local/no-inline-style -- dynamic: per-POV CSS custom property
-                style={{ '--pov-color': `var(${POV_META[k].cssVar})` } as React.CSSProperties}
+                style={{ '--pov-color': `var(${povMeta.meta[k].cssVar})` } as React.CSSProperties}
                 onClick={() => togglePov(k)}
-                title={`${hiddenPovs.has(k) ? 'Show' : 'Hide'} ${POV_META[k].label}`}
+                title={`${hiddenPovs.has(k) ? 'Show' : 'Hide'} ${povMeta.meta[k].label}`}
               >
-                {POV_META[k].label}
+                {povMeta.meta[k].label}
                 <span className="related-edges-pov-btn-count">{povCounts[k]}</span>
               </button>
             ))}
@@ -819,8 +820,8 @@ function RelatedTab({ node, nodeId, edges }: { node: TaxRefNode; nodeId: string;
       {node.interpretations && (
         <>
           <div className="taxref-section-header">Interpretations</div>
-          {POV_KEYS.map(p => {
-            const interp = node.interpretations?.[p];
+          {povMeta.keys.map(p => {
+            const interp = (node.interpretations as Record<string, unknown> | undefined)?.[p];
             if (!interp) return null;
             if (typeof interp === 'string') {
               return (
