@@ -423,7 +423,7 @@ function DebateInputBar({
         ref={inputRef}
         className="debate-input"
         type="text"
-        placeholder="Ask the debater… (@Safetyist to target)"
+        placeholder={mentionOptions.length > 0 ? `Ask the debater… (@${mentionOptions[0].label} to target)` : 'Ask the debater…'}
         value={input}
         onChange={onInputChange}
         onKeyDown={onKeyDown}
