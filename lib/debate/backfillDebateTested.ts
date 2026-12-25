@@ -8,9 +8,10 @@
  *
  * --topic-pack <dir> (else AI_TRIAD_TOPIC_PACK) names the topic; without it the run is the built-in AI topic. Another topic's camp files and
  * debates/ folder are read from its pack, and only its own debates that record the wording they used are counted (t/3326).
- * --write refuses a camp file with uncommitted edits, and never commits. For any topic but AI, --write is refused until t/3369: a topic
- * folder's own git settings can run a program, and the checked reader for it is not yet in lib. A pack that carries the AI topic's id
- * is read and written in the data root, not in its own folder.
+ * --write refuses a camp file with uncommitted edits, and never commits. A topic folder's own git settings can run a program, so another
+ * topic's folder must pass the pack git policy (lib/topic/packGit.ts) before any git runs in it, and must be a git repository. A pack that
+ * carries the AI topic's id is read and written in the data root, not in its own folder. Another topic's camp files are read and written
+ * through lib/topic/packFiles.ts, and a link anywhere on the way to any of them refuses the write before the first one.
  *
  * Reads all debate-*.json sessions from <data>/debates/, calls harvestDebateTested
  * for sessions with argument_network data, and creates "cited" entries for sessions
@@ -41,6 +42,8 @@ import { ActionableError } from './errors.js';
 import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 import type { CampSlice } from './campSlice.js';
 import { checkSessionTopic } from './sessionTopic.js';
+import { runPackGit } from '../topic/packGit.js';
+import { readPackFileSync, writePackFileSync } from '../topic/packFiles.js';
 
 // Node entry point: configure the description hasher for the harvest writer.
 // debateTested.ts stays crypto-free so it can be bundled into the renderer (t/1591).
@@ -170,12 +173,12 @@ const TOOL: BatchTool = {
 };
 
 /** Where one topic's camp files and saved debates are. The AI topic keeps its paths under the data root; another reads its own pack (t/3326). */
-function layoutOf(topic: CampSlice | TopicContext, repoRoot: string): { taxonomyDir: string; campFiles: string[]; debatesDir: string; gitChecked: string[] } {
+function layoutOf(topic: CampSlice | TopicContext, repoRoot: string): { taxonomyDir: string; campFiles: string[]; debatesDir: string; files: CampFiles } {
   if (topic.id === BUILTIN_AI_CONTEXT.id) {
     const dataRoot = resolveDataRoot(repoRoot);
     const taxonomyDir = path.join(dataRoot, 'taxonomy', 'Origin');
     const campFiles = ['accelerationist.json', 'safetyist.json', 'skeptic.json'];
-    return { taxonomyDir, campFiles, debatesDir: path.join(dataRoot, 'debates'), gitChecked: campFiles.map(f => path.join(taxonomyDir, f)) };
+    return { taxonomyDir, campFiles, debatesDir: path.join(dataRoot, 'debates'), files: DATA_ROOT_FILES };
   }
   if (!('hasPackLayout' in topic) || !topic.hasPackLayout) {
     throw new ActionableError({
@@ -189,7 +192,7 @@ function layoutOf(topic: CampSlice | TopicContext, repoRoot: string): { taxonomy
     taxonomyDir: topic.resolve(topic.taxonomyDir),
     campFiles: topic.camps.map(c => c.taxonomyFile),
     debatesDir: path.join(resolveRunDataRoot(topic, () => repoRoot)!, 'debates'),
-    gitChecked: [],   // no git runs in a topic folder; the command line refuses that write (assertCliMayWrite)
+    files: packCampFiles(topic.packRoot),
   };
 }
 
@@ -233,6 +236,66 @@ function applyRecordedWording(nodes: Iterable<PovNode>, sessions: ReadonlyMap<st
   }
 }
 
+/** How a run reads and writes its camp files. */
+interface CampFiles {
+  read(file: string): string;
+  /** Refuses, before the first write, a target that must not be written through. */
+  checkTargets(files: readonly string[]): void;
+  /** git status of one file about to be written; null where there is nothing to check. */
+  statusOf(file: string): Promise<string | null>;
+  write(file: string, text: string): void;
+}
+
+/** The AI topic's files, in the data root. */
+const DATA_ROOT_FILES: CampFiles = {
+  read: file => fs.readFileSync(file, 'utf-8'),
+  checkTargets: () => {},
+  statusOf: async file => gitStatusOf(file),
+  write: (file, text) => fs.writeFileSync(file, text, 'utf-8'),
+};
+
+/** A topic folder's files may be anyone's work: a link can point anywhere, so they go through the pack file module. */
+function packCampFiles(packRoot: string): CampFiles {
+  const packPath = (file: string) => path.relative(packRoot, file).split(path.sep).join('/');
+  return {
+    read(file) {
+      const bytes = readPackFileSync(packRoot, packPath(file));
+      if (bytes) return bytes.toString('utf-8');
+      throw new ActionableError({ goal: TOOL.goal, problem: `the camp file ${file} is not there`, location: TOOL.location, nextSteps: TOOL.nextSteps });
+    },
+    checkTargets: files => files.forEach(file => assertNoLink(packRoot, packPath(file))),
+    statusOf: file => packStatusOf(packRoot, file),
+    write: (file, text) => writePackFileSync(packRoot, packPath(file), text),
+  };
+}
+
+/** The writer refuses a link too, but only as it reaches each file; this looks at them all before any is written. */
+function assertNoLink(packRoot: string, packPath: string): void {
+  let current = packRoot;
+  for (const segment of packPath.split('/')) {
+    current = path.join(current, segment);
+    if (!fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
+    throw new ActionableError({
+      goal: TOOL.goal,
+      problem: `${packPath} has a link on its path, and nothing is written through a link`,
+      location: 'backfillDebateTested.runBackfill --write',
+      nextSteps: ['Replace the link in the topic folder with the file or folder itself, then run the backfill again.'],
+    });
+  }
+}
+
+/** git status of one file in a topic folder, through the checked reader: it refuses a folder that fails the policy or is no repository. */
+async function packStatusOf(packRoot: string, file: string): Promise<string> {
+  const run = await runPackGit(packRoot, ['status', '--porcelain', '--', path.relative(packRoot, file).split(path.sep).join('/')]);
+  if (run.code === 0) return run.stdout;
+  throw new ActionableError({
+    goal: TOOL.goal,
+    problem: `git could not say whether ${file} has uncommitted edits (exit ${run.code})`,
+    location: 'backfillDebateTested.runBackfill --write',
+    nextSteps: ['Run `git status` in the topic folder, fix what it reports, then run the backfill again.'],
+  });
+}
+
 /** git status of one data-root file. Null where no git repository holds it: there is nothing to check. */
 function gitStatusOf(file: string): string | null {
   try {
@@ -243,21 +306,10 @@ function gitStatusOf(file: string): string | null {
   }
 }
 
-/** --write for a topic other than AI waits for the checked git reader (t/3369); its dry run is unaffected. */
-export function assertCliMayWrite(topicId: string, writeMode: boolean): void {
-  if (!writeMode || topicId === BUILTIN_AI_CONTEXT.id) return;
-  throw new ActionableError({
-    goal: TOOL.goal,
-    problem: `--write is not yet available for topic '${topicId}': it waits for the checked git reader for topic folders (t/3369)`,
-    location: 'backfillDebateTested --write',
-    nextSteps: ['Run without --write to see the report.'],
-  });
-}
-
 /** Refuses when a file about to be written has edits git has not committed, or when git cannot say (t/3279). */
-function assertNoUncommittedEdits(files: readonly string[]): void {
+async function assertNoUncommittedEdits(files: readonly string[], statusOf: CampFiles['statusOf']): Promise<void> {
   for (const file of files) {
-    const status = gitStatusOf(file);
+    const status = await statusOf(file);
     if (status === null) {
       console.warn(`WARN: ${file} is in no git repository; writing without the uncommitted-edit check`);
       continue;
@@ -280,8 +332,8 @@ function skipReason(session: DebateSession, topicId: string): string | null {
 }
 
 /** @param topic The topic to backfill: the built-in AI one, or a pack's full context (t/3326). */
-export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice | TopicContext): BackfillStats {
-  const { taxonomyDir, campFiles, debatesDir, gitChecked } = layoutOf(topic, repoRoot);
+export async function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice | TopicContext): Promise<BackfillStats> {
+  const { taxonomyDir, campFiles, debatesDir, files } = layoutOf(topic, repoRoot);
   const isCampRef = campRefFilter(topic);
   const counted = new Map<string, Wording>();
 
@@ -292,7 +344,7 @@ export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSli
 
   for (const filename of campFiles) {
     const filePath = path.join(taxonomyDir, filename);
-    const data: PovFile = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    const data: PovFile = JSON.parse(files.read(filePath));
     povFiles.set(filename, data);
     for (const node of data.nodes) {
       nodeMap.set(node.id, node);
@@ -497,10 +549,12 @@ export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSli
 
   if (writeMode) {
     console.log('\nWriting updated taxonomy files...');
-    assertNoUncommittedEdits(gitChecked);
+    const targets = campFiles.map(f => path.join(taxonomyDir, f));
+    files.checkTargets(targets);
+    await assertNoUncommittedEdits(targets, files.statusOf);
     for (const [filename, data] of povFiles) {
       const filePath = path.join(taxonomyDir, filename);
-      fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + '\n', 'utf-8');
+      files.write(filePath, JSON.stringify(data, null, 2) + '\n');
       console.log(`  Wrote ${filename}`);
     }
     console.log('Done.');
@@ -517,9 +571,8 @@ if (isBatchToolEntry('backfillDebateTested')) {
   // t/3326: --topic-pack or AI_TRIAD_TOPIC_PACK names the topic; a pack that does not load stops the run.
   const { ctx: topic } = await selectTopic(topicPackOf(process.argv.slice(2), process.env, TOOL), process.cwd());
   const writeMode = process.argv.includes('--write');
-  assertCliMayWrite(topic.id, writeMode);
   const repoRoot = path.resolve(import.meta.dirname ?? '.', '..', '..');
   console.log(`Repo root: ${repoRoot}`);
   console.log(`Mode: ${writeMode ? 'WRITE' : 'DRY RUN'}\n`);
-  runBackfill(repoRoot, writeMode, topic);
+  await runBackfill(repoRoot, writeMode, topic);
 }
