@@ -18,7 +18,7 @@
 // with a WARN naming the train it should have used, then refused like any other.
 // Anything else is refused with a message naming the area trains. Every read fails closed.
 //
-// Pure core: classifyBranch, ticketTableFacts, vehicleVerdict, vehicleOkLine, vehicleRefusalMessage.
+// Pure core: classifyBranch, readBody, ticketTableFacts, vehicleVerdict, vehicleOkLine, vehicleRefusalMessage.
 // Impure: checkLandingVehicle (gh and the ticket reader injectable).
 
 import { readFileSync } from 'node:fs';
@@ -56,6 +56,71 @@ export function classifyBranch(branch) {
   return { kind: 'none' };
 }
 
+// The VISIBLE body (t/3319, t/3321): a ticket table or bullet inside a code block or a comment is a sample and counts for nothing.
+// Markdown scope: "top-level" is indented at most 3 spaces and not inside an earlier item (at or past its text column); a code fence closes
+// only on the same character, at least as long as it opened, with nothing after it.
+const REF = 't\\/\\d+(?![0-9A-Za-z]|[-_.][0-9A-Za-z])'; // `t/3314suffix` and `t/3314-x` are not ticket refs; `t/3314#2` (a comment) is
+const MARK = '(?:\\*\\*|__|\\[|`)*'; // bold, link and code marks around a ref
+const LEADING_REFS_RE = new RegExp(`^${MARK}(${REF}(?:\`?(?: *[+,&] *| +and +)\`?${REF})*)`);
+const LIST_ITEM_RE = /^( *)([-*+]|\d{1,9}[.)])(?: +|$)/;
+const FENCE_RE = /^( *)(?:(?:[-*+]|\d{1,9}[.)]) +)?(`{3,}(?=[^`]*$)|~{3,})/;
+
+/**
+ * One line without its HTML comments, and whether one is left open. Read left to right: whichever starts first, an inline code span or a
+ * `<!--`, wins. A `<!--` inside a span opens nothing; inside a comment a backtick is just text, so the next `-->` closes it.
+ */
+function stripComments(line) {
+  let kept = '';
+  let rest = line;
+  for (let m = /<!--|(`+)[^`]*\1/.exec(rest); m; m = /<!--|(`+)[^`]*\1/.exec(rest)) {
+    const comment = m[0] === '<!--';
+    kept += rest.slice(0, comment ? m.index : m.index + m[0].length);
+    const end = comment ? rest.indexOf('-->', m.index + 4) : -1;
+    if (comment && end < 0) return { line: kept, open: true };
+    rest = rest.slice(comment ? end + 3 : m.index + m[0].length);
+  }
+  return { line: kept + rest, open: false };
+}
+
+/** PURE. The body without its fenced and indented code and its comments (each such line left empty), and the refs that lead a top-level bullet. */
+export function readBody(body) {
+  const visible = [];
+  const refs = [];
+  let column = null; // the text column of the current top-level list item; a bullet indented to it or past it is nested
+  let fence = null;
+  let comment = false;
+  let blank = false;
+  let code = false;
+  for (let line of String(body ?? '').split(/\r?\n/)) {
+    if (fence) {
+      const close = /^ *(`{3,}|~{3,}) *$/.exec(line)?.[1];
+      if (close && close[0] === fence[0] && close.length >= fence.length) fence = null;
+      visible.push('');
+      continue;
+    }
+    if (comment) {
+      const end = line.indexOf('-->');
+      if (end < 0) { visible.push(''); continue; }
+      comment = false;
+      line = line.slice(end + 3);
+    }
+    const open = FENCE_RE.exec(line);
+    if (open && open[1].length <= (column ?? 0) + 3) { fence = open[2]; visible.push(''); continue; }
+    ({ line, open: comment } = stripComments(line)); // after fences: a `<!--` inside a fence opens nothing
+    if (!line.trim()) { blank = true; visible.push(''); continue; }
+    code = (blank || code) && line.length - line.trimStart().length >= (column ?? 0) + 4;
+    if (code) { visible.push(''); continue; }
+    visible.push(line);
+    const item = LIST_ITEM_RE.exec(line);
+    if (item && item[1].length <= 3 && (column === null || item[1].length < column)) {
+      column = item[0].length;
+      if (!/\d/.test(item[2])) refs.push(...(LEADING_REFS_RE.exec(line.slice(column))?.[1].match(/t\/\d+/g) ?? []));
+    } else if (!item && (/^#/.test(line) || (blank && !/^ /.test(line)))) column = null; // a heading or a new paragraph ends the list
+    blank = false;
+  }
+  return { text: visible.join('\n'), bulletRefs: refs };
+}
+
 const splitRow = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 const isSeparator = (cells) => cells.length > 0 && cells.every((c) => /^:?-{3,}:?$/.test(c));
 
@@ -73,7 +138,7 @@ const isTicketHeader = (h) => /^tickets?(\(s\))?$/i.test(h.replace(/[*`]/g, '').
 export function ticketTableFacts(body) {
   const tickets = new Set();
   const owners = new Set();
-  const lines = String(body ?? '').split(/\r?\n/);
+  const lines = readBody(body).text.split('\n');
   for (let i = 0; i < lines.length; i++) {
     if (!/^\s*\|/.test(lines[i])) continue;
     // A table: a header row followed by a separator row.

@@ -71,6 +71,19 @@ test('ticketTableFacts: distinct tickets from every table row, distinct owners f
   assert.deepEqual(ticketTableFacts(''), { tickets: [], owners: [] });
 });
 
+test('ticketTableFacts: a table that is only an example, in code or a comment, counts for nothing (t/3321)', () => {
+  const real = table(['| t/1 | DevOps | a |']);
+  const example = table(['| t/7 | Security | b |', '| t/8 | Quality | c |']);
+  for (const hidden of [['```', example, '```'], ['~~~~', example, '~~~~'], ['<!--', example, '-->'], ['', example.replace(/^/gm, '    ')]]) {
+    const body = [real, '', 'For example:', '', ...hidden].join('\n');
+    assert.deepEqual(ticketTableFacts(body), { tickets: ['t/1'], owners: ['devops'] }, hidden[0] || 'indented');
+    const v = vehicleVerdict({ pr: pr({ headRefName: 'feat/t1-x', body }), nowIso: LATER });
+    assert.equal(v.reason, 'feature_too_small', hidden[0] || 'indented');
+  }
+  // A comment on a row's own line, and a code-marked ref inside a visible row, do not hide the row.
+  assert.deepEqual(ticketTableFacts(table(['| `t/2` | DevOps | <!-- note --> |'])).tickets, ['t/2']);
+});
+
 // ── verdicts ─────────────────────────────────────────────────────────────────────────────────
 
 test('vehicleVerdict: Dependabot, trains and the automated re-pin are allowed with no further read', () => {
