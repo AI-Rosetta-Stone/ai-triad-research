@@ -10,7 +10,7 @@ param([string]$Destination = (Join-Path $env:LOCALAPPDATA 'aitriad'), [switch]$S
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'TaskTriggerOffsets.ps1')
 . (Join-Path $PSScriptRoot 'ToolsClone.ps1')
-$names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor', 'pr-doctor-watchdog', 'disk-alarm', 'scratch-expiry', 'data-compliance-notify', 'data-compliance-notify-watchdog', 'DataComplianceChat', 'AlertSummary', 'ci-alert-notify', 'Clear-StaleGitLocks', 'ToolsClone'
+$names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor', 'pr-doctor-watchdog', 'disk-alarm', 'scratch-expiry', 'data-compliance-notify', 'data-compliance-notify-watchdog', 'DataComplianceChat', 'AlertSummary', 'ci-alert-notify', 'Clear-StaleGitLocks', 'ToolsClone', 'ContainedProcess'
 # t/3313: helpers kept one folder up that a task script dot-sources; installed beside the scripts.
 $parentHelpers = @('CiAlertEscalationVerdict')
 if (-not (Test-Path -LiteralPath $Destination)) { throw "Destination $Destination does not exist" }
