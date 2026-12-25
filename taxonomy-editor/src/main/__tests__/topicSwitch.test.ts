@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { execFileSync } from 'child_process';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 // Before the imports, which read it: the pre-push hook and a developer's shell may have one set.
@@ -85,6 +86,7 @@ describe('the folder check', () => {
     ['a git hook in sources', { 'sources/.git/hooks/post-checkout': 'x' }],
     ['a repository inside a topic folder', { 'taxonomy/.git/config': '[core]\n\tfsmonitor = x\n' }],
     ['a bare repository inside a topic folder', { 'summaries/x/HEAD': 'ref: refs/heads/main\n', 'summaries/x/objects/o': '', 'summaries/x/refs/r': '' }],
+    ['a HEAD and commondir pair', { 'summaries/x/HEAD': 'ref: refs/heads/main\n', 'summaries/x/commondir': '../y\n' }],
   ])('refuses a pack with %s, and does not start on it', async (_what, extra) => {
     const dir = packCopy(extra);
     expect(await inspectTopicFolder(dir)).toMatchObject({ ok: false, reason: expect.stringContaining('git') });
@@ -101,6 +103,18 @@ describe('the folder check', () => {
     const answer = await inspectTopicFolder(folder(files));
     expect(answer.ok).toBe(false);
     expect((answer as { reason: string }).reason).not.toBe('');
+  });
+
+  it.each([
+    ['fsmonitor = some-command', false],
+    ['hooksPath = elsewhere', false],
+    ['fsmonitor = true', true],
+  ])('a pack whose git config has core.%s opens: %s', async (setting, opens) => {
+    const dir = packCopy();
+    execFileSync('git', ['init', '-q', dir], { windowsHide: true });
+    tfs.appendFileSync(path.join(dir, '.git', 'config'), `[core]\n\t${setting}\n`);
+    for (const hook of fs.readdirSync(path.join(dir, '.git', 'hooks'))) expect(hook).toMatch(/\.sample$/);
+    expect((await inspectTopicFolder(dir)).ok).toBe(opens);
   });
 
   it('refuses a folder that is not there', async () => {
