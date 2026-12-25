@@ -50,61 +50,57 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
 
 describe('runBackfill on a topic other than AI (t/3326)', () => {
-  it('records its debates on its own camp files, and a second run changes nothing', async () => {
+  it('records its debates on its own camp files, and a second run changes nothing', () => {
     save('d1');
-    const first = await runBackfill(root, true, topic);
+    const first = runBackfill(root, true, topic);
     expect([...first.nodesUpdated].sort()).toEqual([TESTED, REWORDED].sort());
     expect(record(TESTED)?.record.map(e => e.debate_id)).toEqual(['d1']);
     const written = fs.readFileSync(campFile(), 'utf-8');
-    const second = await runBackfill(root, true, topic);
+    const second = runBackfill(root, true, topic);
     expect(second.nodesUpdated.size).toBe(0);
     expect(fs.readFileSync(campFile(), 'utf-8')).toBe(written);
   });
 
-  it('marks an idea reworded since its debate as stale, and the others not', async () => {
+  it('marks an idea reworded since its debate as stale, and the others not', () => {
     save('d1');
     const data = JSON.parse(fs.readFileSync(campFile(), 'utf-8')) as { nodes: PovNode[] };
     data.nodes.find(n => n.id === REWORDED)!.description += ' Reworded after the debate.';
     fs.writeFileSync(campFile(), JSON.stringify(data));
-    await runBackfill(root, true, topic);
+    runBackfill(root, true, topic);
     const stale = (id: string) => record(id)!.description_hash !== computeDescriptionHash(nodes().find(n => n.id === id)!.description);
     expect(stale(REWORDED)).toBe(true);
     expect(stale(TESTED)).toBe(false);
   });
 
-  it('takes the wording of the newest debate that recorded one', async () => {
+  it('takes the wording of the newest debate that recorded one', () => {
     save('d1', { created_at: '2026-09-05T10:00:00Z', idea_wording_hashes: { [TESTED]: 'sha256:old' } });
     save('d2', { created_at: '2026-09-06T10:00:00Z', idea_wording_hashes: { [TESTED]: 'sha256:new' } });
-    await runBackfill(root, true, topic);
+    runBackfill(root, true, topic);
     expect(record(TESTED)?.description_hash).toBe('sha256:new');
   });
 
-  it('leaves out a debate of another topic, of no topic, or without recorded wording', async () => {
+  it('leaves out a debate of another topic, of no topic, or without recorded wording', () => {
     save('other', { topic_id: 'orchard-trade' });
     save('untagged', { topic_id: undefined });
     save('unworded', { idea_wording_hashes: undefined });
-    const stats = await runBackfill(root, true, topic);
+    const stats = runBackfill(root, true, topic);
     expect(stats.sessionsSkipped).toBe(3);
     expect(stats.nodesUpdated.size).toBe(0);
     expect(vi.mocked(console.log).mock.calls.join('\n')).toContain('does not record the wording');
   });
 
-  it('writes nothing on a dry run, and refuses a camp file with uncommitted edits', async () => {
+  it('writes nothing on a dry run', () => {
     save('d1');
     const before = fs.readFileSync(campFile(), 'utf-8');
-    await runBackfill(root, false, topic);
-    expect(fs.readFileSync(campFile(), 'utf-8')).toBe(before);
-    execFileSync('git', ['init', '-q'], { cwd: root, windowsHide: true });   // the camp files are now untracked, so uncommitted
-    await expect(runBackfill(root, true, topic)).rejects.toThrow(ActionableError);
+    runBackfill(root, false, topic);
     expect(fs.readFileSync(campFile(), 'utf-8')).toBe(before);
   });
 
-  it('refuses to run git in a topic folder whose own settings could run a program', async () => {
+  it('refuses to write a topic folder that is a git repository, and runs no git there', () => {
     save('d1');
     const before = fs.readFileSync(campFile(), 'utf-8');
     execFileSync('git', ['init', '-q'], { cwd: root, windowsHide: true });
-    execFileSync('git', ['config', 'core.sshCommand', 'echo'], { cwd: root, windowsHide: true });
-    await expect(runBackfill(root, true, topic)).rejects.toThrow(/core\.sshcommand/i);
+    expect(() => runBackfill(root, true, topic)).toThrow(ActionableError);
     expect(fs.readFileSync(campFile(), 'utf-8')).toBe(before);
   });
 });

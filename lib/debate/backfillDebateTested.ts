@@ -8,8 +8,9 @@
  *
  * --topic-pack <dir> (else AI_TRIAD_TOPIC_PACK) names the topic; without it the run is the built-in AI topic. Another topic's camp files and
  * debates/ folder are read from its pack, and only its own debates that record the wording they used are counted (t/3326).
- * --write refuses a camp file with uncommitted edits, and never commits. A topic folder is checked against the pack git policy before
- * git runs in it. A pack that carries the AI topic's id is read and written in the data root, not in its own folder.
+ * --write refuses a camp file with uncommitted edits, and never commits. A topic folder's own git settings can run a program, so no git
+ * runs there: --write is refused for a topic folder that is a git repository until the checked pack reader is in lib (t/3369).
+ * A pack that carries the AI topic's id is read and written in the data root, not in its own folder.
  *
  * Reads all debate-*.json sessions from <data>/debates/, calls harvestDebateTested
  * for sessions with argument_network data, and creates "cited" entries for sessions
@@ -33,7 +34,6 @@ import type {
 } from './taxonomyTypes.js';
 import type { ArgumentNetworkNode, ArgumentNetworkEdge } from './types.js';
 import { resolveDataRoot } from './taxonomyLoader.js';
-import { checkTopicFolder, runPackGit } from '../../taxonomy-editor/src/main/packGit.js';
 import { isBatchToolEntry, topicPackOf, type BatchTool } from './batchToolTopic.js';
 import { selectTopic } from './topicSelect.js';
 import { resolveRunDataRoot } from './runDataRoot.js';
@@ -230,18 +230,8 @@ function applyRecordedWording(nodes: Iterable<PovNode>, sessions: ReadonlyMap<st
   }
 }
 
-/**
- * git status of one file. A topic folder is its author's, and its own git settings can run a program, so git runs there only through
- * the app's checked reader (t/3156#4, t/3335). Null where no git repository holds the file: there is nothing to check.
- */
-async function gitStatusOf(file: string, packRoot: string | null): Promise<string | null> {
-  if (packRoot) {
-    const check = await checkTopicFolder(packRoot);
-    if (check.verdict === 'refuse' && check.reason === 'git_missing') return null;
-    const run = await runPackGit(packRoot, ['status', '--porcelain', '--', path.relative(packRoot, file)]);
-    if (run.code !== 0) throw new Error(run.stderr.trim());
-    return run.stdout;
-  }
+/** git status of one data-root file. Null where no git repository holds it: there is nothing to check. */
+function gitStatusOf(file: string): string | null {
   try {
     return execFileSync('git', ['status', '--porcelain', '--', path.basename(file)], { cwd: path.dirname(file), encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   } catch (err) {
@@ -250,13 +240,27 @@ async function gitStatusOf(file: string, packRoot: string | null): Promise<strin
   }
 }
 
+/** A topic folder that is a git repository can't be asked about uncommitted edits without running its settings, so it isn't written. */
+function assertPackWritable(packRoot: string): void {
+  if (!fs.existsSync(path.join(packRoot, '.git'))) {
+    console.warn(`WARN: ${packRoot} is in no git repository of its own; writing without the uncommitted-edit check`);
+    return;
+  }
+  throw new ActionableError({
+    goal: TOOL.goal,
+    problem: `${packRoot} is a git repository, and this tool cannot yet run git in a topic folder safely (t/3156)`,
+    location: 'backfillDebateTested.runBackfill --write',
+    nextSteps: ['Run without --write to see the report.', 'Writing a topic repository waits on t/3369.'],
+  });
+}
+
 /** Refuses when a file about to be written has edits git has not committed, or when git cannot say (t/3279). */
-async function assertNoUncommittedEdits(files: readonly string[], topic: CampSlice | TopicContext): Promise<void> {
-  const packRoot = 'packRoot' in topic && topic.id !== BUILTIN_AI_CONTEXT.id ? topic.packRoot : null;
+function assertNoUncommittedEdits(files: readonly string[], topic: CampSlice | TopicContext): void {
+  if ('packRoot' in topic && topic.id !== BUILTIN_AI_CONTEXT.id) return assertPackWritable(topic.packRoot);
   for (const file of files) {
-    const status = await gitStatusOf(file, packRoot);
+    const status = gitStatusOf(file);
     if (status === null) {
-      console.warn(`WARN: ${file} is in no git repository of its own; writing without the uncommitted-edit check`);
+      console.warn(`WARN: ${file} is in no git repository; writing without the uncommitted-edit check`);
       continue;
     }
     if (status.trim() === '') continue;
@@ -277,7 +281,7 @@ function skipReason(session: DebateSession, topicId: string): string | null {
 }
 
 /** @param topic The topic to backfill: the built-in AI one, or a pack's full context (t/3326). */
-export async function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice | TopicContext): Promise<BackfillStats> {
+export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice | TopicContext): BackfillStats {
   const { taxonomyDir, campFiles, debatesDir } = layoutOf(topic, repoRoot);
   const isCampRef = campRefFilter(topic);
   const counted = new Map<string, Wording>();
@@ -494,7 +498,7 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
 
   if (writeMode) {
     console.log('\nWriting updated taxonomy files...');
-    await assertNoUncommittedEdits([...povFiles.keys()].map(f => path.join(taxonomyDir, f)), topic);
+    assertNoUncommittedEdits([...povFiles.keys()].map(f => path.join(taxonomyDir, f)), topic);
     for (const [filename, data] of povFiles) {
       const filePath = path.join(taxonomyDir, filename);
       fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + '\n', 'utf-8');
@@ -517,5 +521,5 @@ if (isBatchToolEntry('backfillDebateTested')) {
   const repoRoot = path.resolve(import.meta.dirname ?? '.', '..', '..');
   console.log(`Repo root: ${repoRoot}`);
   console.log(`Mode: ${writeMode ? 'WRITE' : 'DRY RUN'}\n`);
-  await runBackfill(repoRoot, writeMode, topic);
+  runBackfill(repoRoot, writeMode, topic);
 }
