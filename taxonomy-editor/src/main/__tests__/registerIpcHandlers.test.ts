@@ -36,6 +36,7 @@ vi.mock('../ipc/inquiryHandlers.js', () => ({ registerInquiryHandlers: h.spy('in
 vi.mock('../ipc/debateLeadImageHandler.js', () => ({ registerDebateLeadImageHandler: h.spy('debateLeadImage') })); // t/2249
 vi.mock('../ipc/topicHandlers.js', () => ({ registerTopicHandlers: h.spy('topic') })); // t/3047
 vi.mock('../ipc/topicSetupHandlers.js', () => ({ registerTopicSetupHandlers: h.spy('topicSetup') })); // t/3191
+vi.mock('../ipc/topicSwitchHandlers.js', () => ({ registerTopicSwitchHandlers: h.spy('topicSwitch') })); // t/3344
 
 import { registerIpcHandlers } from '../ipcHandlers.js';
 
@@ -46,7 +47,7 @@ describe('registerIpcHandlers(ctx)', () => {
     registerIpcHandlers(BUILTIN_AI_CONTEXT);
     expect(h.state.calls.map(c => c.group).sort()).toEqual([
       'ai', 'apiKey', 'briefExport', 'chat', 'community', 'dataRepo', 'debate', 'debateLeadImage', 'debateRoundTitles', 'entity', 'flightRecorder', 'inquiry',
-      'mention', 'ollama', 'oped', 'organization', 'prefs', 'source', 'system', 'taxonomy', 'topic', 'topicSetup',
+      'mention', 'ollama', 'oped', 'organization', 'prefs', 'source', 'system', 'taxonomy', 'topic', 'topicSetup', 'topicSwitch',
     ]);
   });
 

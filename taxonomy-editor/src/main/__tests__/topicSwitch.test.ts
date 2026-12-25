@@ -1,0 +1,150 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3344: the topic list, the folder check, the choice applied at start, and the switch itself.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
+
+const H = vi.hoisted(() => ({
+  handlers: new Map<string, (...a: unknown[]) => unknown>(),
+  userData: '', root: '', picked: '', relaunch: 0,
+}));
+vi.mock('electron', () => ({
+  app: { getPath: () => H.userData || 'unset-user-data', relaunch: () => { H.relaunch += 1; }, quit: () => {} },
+  dialog: { showOpenDialog: () => Promise.resolve({ canceled: false, filePaths: [H.picked] }) },
+  ipcMain: { handle: (c: string, l: (...a: unknown[]) => unknown) => H.handlers.set(c, l) },
+}));
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js'));
+vi.mock('../fileIO.js', () => ({ getDataRootPath: () => H.root }));
+
+const base = fs.mkdtempSync(path.join(os.tmpdir(), 'topic-switch-'));
+const tfs = guardedFs(base);
+const before = process.env.AI_TRIAD_DATA_ROOT;
+delete process.env.AI_TRIAD_DATA_ROOT;
+
+import { readTopicList, remember, topicListFile, writeTopicList } from '../topicList.js';
+import { inspectTopicFolder } from '../topicCheck.js';
+import { applyChosenTopic, releaseChosenTopic } from '../chosenTopic.js';
+import { registerTopicSwitchHandlers } from '../ipc/topicSwitchHandlers.js';
+
+let n = 0;
+function folder(files: Record<string, string>): string {
+  const dir = path.join(base, `f${n += 1}`);
+  tfs.mkdirSync(dir, { recursive: true });
+  for (const [name, text] of Object.entries(files)) {
+    tfs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    tfs.writeFileSync(path.join(dir, name), text);
+  }
+  return dir;
+}
+const aiFolder = (): string => folder({ 'taxonomy/Origin/a.json': '{}', 'dictionary/d.json': '{}' });
+/** Read in place: the check and the switch write only to the app's user folder. */
+const fixturePack = (): string => path.resolve(__dirname, '../../../../lib/topic/__fixtures__/two-pack/pack-a');
+const call = async <T>(channel: string, ...args: unknown[]): Promise<T> => await H.handlers.get(channel)!({}, ...args) as T;
+
+beforeEach(() => {
+  H.userData = folder({});
+  H.root = aiFolder();
+  H.relaunch = 0;
+  H.handlers.clear();
+});
+afterEach(() => { releaseChosenTopic(); delete process.env.AI_TRIAD_DATA_ROOT; });
+
+describe('the folder check', () => {
+  it('accepts a topic pack and the AI data folder', async () => {
+    expect(await inspectTopicFolder(fixturePack())).toMatchObject({ ok: true, manifest: true });
+    expect(await inspectTopicFolder(aiFolder())).toMatchObject({ ok: true, manifest: false, id: 'ai-policy' });
+  });
+
+  it.each([
+    ['an empty folder', {}],
+    ['a manifest that does not parse', { 'topic.json': '{' }],
+    ['a topic still being set up', { 'setup/flow.json': JSON.stringify({ schemaVersion: 1, revision: 0, stages: {} }) }],
+    ['a bare git repository', { 'taxonomy/Origin/a.json': '{}', 'dictionary/d.json': '{}', HEAD: 'ref: refs/heads/main\n' }],
+  ])('refuses %s with a reason', async (_what, files) => {
+    const answer = await inspectTopicFolder(folder(files));
+    expect(answer.ok).toBe(false);
+    expect((answer as { reason: string }).reason).not.toBe('');
+  });
+
+  it('refuses a folder that is not there', async () => {
+    expect(await inspectTopicFolder(path.join(base, 'nowhere'))).toMatchObject({ ok: false });
+  });
+});
+
+describe('the choice applied at start', () => {
+  const choose = (open: string | null): void => writeTopicList(topicListFile(H.userData), { schemaVersion: 1, open, topics: [] });
+
+  it('sets the data root to the chosen folder, and takes it out again', () => {
+    const chosen = aiFolder();
+    choose(chosen);
+    applyChosenTopic(H.userData);
+    expect(process.env.AI_TRIAD_DATA_ROOT).toBe(chosen);
+    releaseChosenTopic();
+    expect(process.env.AI_TRIAD_DATA_ROOT).toBeUndefined();
+  });
+
+  it('ignores a folder that has gone', () => {
+    choose(path.join(base, 'gone'));
+    applyChosenTopic(H.userData);
+    expect(process.env.AI_TRIAD_DATA_ROOT).toBeUndefined();
+  });
+
+  it('starts from an unreadable list', () => {
+    tfs.writeFileSync(topicListFile(H.userData), 'not json');
+    expect(readTopicList(topicListFile(H.userData)).topics).toEqual([]);
+  });
+});
+
+describe('switching', () => {
+  const list = (): ReturnType<typeof readTopicList> => readTopicList(topicListFile(H.userData));
+
+  it('lists the folder open at start as the home folder', async () => {
+    registerTopicSwitchHandlers();
+    const answer = await call<{ disabled: string | null; topics: unknown[] }>('topic-list');
+    expect(answer.disabled).toBeNull();
+    expect(answer.topics).toEqual([{ path: H.root, id: 'ai-policy', name: expect.any(String), open: true, missing: false }]);
+    expect(list().topics[0].home).toBe(true);
+  });
+
+  it('refuses a path that was neither listed nor picked', async () => {
+    registerTopicSwitchHandlers();
+    expect(await call('topic-switch', fixturePack())).toMatchObject({ ok: false });
+    expect(H.relaunch).toBe(0);
+  });
+
+  it('opens a picked folder, remembers it and restarts; choosing home clears the choice', async () => {
+    registerTopicSwitchHandlers();
+    H.picked = fixturePack();
+    expect(await call('topic-pick-folder')).toMatchObject({ cancelled: false, ok: true });
+    expect(await call('topic-switch', H.picked)).toEqual({ ok: true });
+    expect(list().open).toBe(H.picked);
+    expect(H.relaunch).toBe(1);
+    expect(await call('topic-switch', H.root)).toEqual({ ok: true });
+    expect(list().open).toBeNull();
+  });
+
+  it('does not restart onto a folder that fails the check', async () => {
+    registerTopicSwitchHandlers();
+    H.picked = folder({});
+    await call('topic-pick-folder');
+    expect(await call('topic-switch', H.picked)).toMatchObject({ ok: false });
+    expect(list().open).toBeNull();
+    expect(H.relaunch).toBe(0);
+  });
+
+  it('takes an entry off the list and leaves the folder', async () => {
+    registerTopicSwitchHandlers();
+    const other = aiFolder();
+    writeTopicList(topicListFile(H.userData), remember(list(), { path: other, id: 'x', name: 'X' }));
+    await call('topic-forget', other);
+    expect(list().topics.map((t) => t.path)).toEqual([H.root]);
+    expect(fs.existsSync(other)).toBe(true);
+  });
+});
+
+process.on('exit', () => { if (before !== undefined) process.env.AI_TRIAD_DATA_ROOT = before; });
