@@ -15,7 +15,8 @@ import type {
   ClaimExtractionTrace,
   ExtractionSummary,
 } from '../../types/debate';
-import { POVER_INFO } from '../../types/debate';
+import { useTopic } from '../../topic/TopicProvider';
+import { seatLabelFor } from '@lib/debate/seatInfo';
 import type { SpeakerId } from '../../types/debate';
 import './ExtractionTimelinePanel.css';
 
@@ -33,9 +34,13 @@ const STATUS_COLORS: Record<ClaimExtractionTrace['status'], { bg: string; fg: st
   skipped: { bg: 'rgba(148,163,184,0.18)', fg: '#94a3b8', label: 'Skipped' },
 };
 
-function speakerLabel(speaker: SpeakerId): string {
-  if (speaker === 'user') return 'You';
-  return POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
+/** A speaker's label: the topic's seat label (t/3352); the user's own seat reads 'You' as before. */
+function useSpeakerLabel(): (speaker: SpeakerId) => string {
+  const topic = useTopic();
+  return speaker => {
+    if (speaker === 'user') return 'You';
+    return seatLabelFor(topic, speaker);
+  };
 }
 
 // t/2524: the diagnostics pop-out window (App.tsx routes the '#diagnostics-window' hash here) renders no
@@ -165,6 +170,7 @@ function TraceRow({ trace, idx, onSelect, selected }: {
   onSelect: () => void;
   selected: boolean;
 }) {
+  const speakerLabel = useSpeakerLabel();
   const topReason = Object.entries(trace.rejection_reasons).sort((a, b) => b[1] - a[1])[0];
   const delta = trace.an_node_count_after - trace.an_node_count_before;
   const deltaColor = delta > 0 ? '#22c55e' : '#ef4444';
@@ -408,6 +414,7 @@ function SelectedDetail({ selected, selectedIdx, traces, goToIdx, onReveal }: {
   goToIdx: (i: number) => void;
   onReveal: () => void;
 }) {
+  const speakerLabel = useSpeakerLabel();
   if (!selected) return null;
   const popout = inDiagnosticsPopout(); // t/2524: no Transcript view to reveal into in the pop-out window
   return (

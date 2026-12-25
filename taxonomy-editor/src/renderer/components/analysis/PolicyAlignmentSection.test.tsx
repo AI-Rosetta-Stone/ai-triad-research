@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { PolicyAlignmentSection, buildSharedPolicies, POLICY_ALIGNMENT_SECTION_ID } from './PolicyAlignmentSection';
 
 // pol-001 is shared across acc + saf (cross-perspective); pol-002 is used twice within acc only.

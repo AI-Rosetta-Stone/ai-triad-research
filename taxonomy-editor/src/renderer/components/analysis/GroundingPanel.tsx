@@ -4,17 +4,23 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { POVER_INFO } from '../../types/debate';
-import type { SpeakerId, DebateSession } from '../../types/debate';
+import { useTopic } from '../../topic/TopicProvider';
+import { isBuiltinTopic, seatLabelFor } from '@lib/debate/seatInfo';
+import type { TopicContext } from '@lib/topic/browser';
+import type { DebateSession } from '../../types/debate';
 import type { DebateTestedTier } from '../../bridge/types';
 import './GroundingPanel.css';
 
-function speakerLabel(speaker: string): string {
-  if (speaker === 'system') return 'Moderator';
-  if (speaker === 'user') return 'You';
-  if (speaker === 'document') return 'Document';
-  if (speaker === 'moderator') return 'Moderator';
-  return POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
+/** A speaker's label: the topic's seat label (t/3352); non-seat speakers keep their fixed labels. */
+function useSpeakerLabel(): (speaker: string) => string {
+  const topic = useTopic();
+  return speaker => {
+    if (speaker === 'system') return 'Moderator';
+    if (speaker === 'user') return 'You';
+    if (speaker === 'document') return 'Document';
+    if (speaker === 'moderator') return 'Moderator';
+    return seatLabelFor(topic, speaker);
+  };
 }
 
 type RefDetail = { entryId: string; stmtId: string; speaker: string; relevance: string };
@@ -42,11 +48,13 @@ const POV_CAMP_DESC: Record<string, string> = {
   skp: 'Skeptic — questions assumptions from all sides',
 };
 
-// Derive the POV camp description from a taxonomy node id's prefix (acc-/saf-/skp-).
+// Derive the POV camp description from a taxonomy node id's camp prefix (t/3352: the topic's
+// own camps — the built-in AI topic reads the description table, another topic reads its camp label).
 // Returns undefined for node ids with no camp owner (e.g. sit-* cross-cutting situations).
-function povCampDescFromNodeId(nodeId: string): string | undefined {
-  const prefix = nodeId.match(/^(acc|saf|skp)-/)?.[1];
-  return prefix ? POV_CAMP_DESC[prefix] : undefined;
+function povCampDescFromNodeId(topic: TopicContext, nodeId: string): string | undefined {
+  const camp = topic.camps.find(c => nodeId.startsWith(`${c.prefix}-`));
+  if (!camp) return undefined;
+  return isBuiltinTopic(topic) ? POV_CAMP_DESC[camp.prefix] : camp.label;
 }
 
 // Historical debate_tested.tier from the BDI taxonomy → display TestingLevel.
@@ -134,14 +142,14 @@ type TestingSelectionManifest = {
   testing_selection?: { well_tested_excluded?: number; greatest_hits_excluded?: number; under_tested_promoted_ids?: string[] };
 };
 
-const BDI_NODE_ID = /^(acc|saf|skp)-/;
-
 // Summarize the exclude-well-tested mode (null when the debate ran without it): what the selection
 // pre-filtered (from injection manifests) and whether the cited grounding moved off well-tested nodes.
+// t/3352: the cited-BDI count filters by the topic's camp prefixes (was the AI table's acc/saf/skp).
 function computeWellTestedExclusion(
   debate: DebateSession,
   citedIds: string[],
   nodeTestedMap: Map<string, DebateTestedTier>,
+  topic: TopicContext,
 ): WellTestedExclusion | null {
   if (!debate.exclude_greatest_hits) return null;
   let maxWellTestedExcluded: number | null = null;
@@ -154,7 +162,7 @@ function computeWellTestedExclusion(
     maxGreatestHitsExcluded = Math.max(maxGreatestHitsExcluded ?? 0, ts.greatest_hits_excluded ?? 0);
     for (const id of ts.under_tested_promoted_ids ?? []) promoted.add(id);
   }
-  const bdi = citedIds.filter(id => BDI_NODE_ID.test(id));
+  const bdi = citedIds.filter(id => topic.camps.some(c => id.startsWith(`${c.prefix}-`)));
   return {
     citedBdi: bdi.length,
     citedWellTested: bdi.filter(id => nodeTestedMap.get(id) === 'well_tested').length,
@@ -189,7 +197,8 @@ function WellTestedExclusionBox({ summary }: { summary: WellTestedExclusion | nu
 
 // Detail-header POV camp description, or nothing for a node with no camp owner (e.g. sit-*).
 function CampDescCell({ nodeId }: { nodeId: string }) {
-  const desc = povCampDescFromNodeId(nodeId);
+  const topic = useTopic();
+  const desc = povCampDescFromNodeId(topic, nodeId);
   if (!desc) return null;
   return <span className="grounding-detail-camp">{desc}</span>;
 }
@@ -289,6 +298,8 @@ function LabelLoadStatus({ status, retry }: { status: LabelStatus; retry: () => 
 }
 
 export function GroundingPanel({ debate }: { debate: DebateSession }) {
+  const topic = useTopic();
+  const speakerLabel = useSpeakerLabel();
   const [sortCol, setSortCol] = useState<'count' | 'id' | 'label'>('count');
   const [sortAsc, setSortAsc] = useState(false);
   const [filter, setFilter] = useState('');
@@ -375,8 +386,8 @@ export function GroundingPanel({ debate }: { debate: DebateSession }) {
     [debate.transcript],
   );
   const wellTestedExclusion = useMemo(
-    () => computeWellTestedExclusion(debate, rows.map(r => r.id), nodeTestedMap),
-    [debate, rows, nodeTestedMap],
+    () => computeWellTestedExclusion(debate, rows.map(r => r.id), nodeTestedMap, topic),
+    [debate, rows, nodeTestedMap, topic],
   );
 
   if (rows.length === 0) {

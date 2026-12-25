@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { campColorRef } from '../../topic/campColors';
+import type { TopicContext } from '@lib/topic/browser';
 
 /**
  * Shared tree-traversal utilities for engagement analytics panels.
@@ -119,6 +120,15 @@ export const campColorOfPrefix = (prefix: string): string => (prefix === 'cc' ? 
 export const CAMP_LABELS: Record<string, string> = {
   acc: 'Accelerationist', saf: 'Safetyist', skp: 'Skeptic', cc: 'Cross-Cutting',
 };
+
+/**
+ * t/3352: a camp's display label under a topic — the topic's own camp label for that
+ * node-id prefix, falling back to the built-in AI table (the 'cc' cross-cutting marker),
+ * then to the id itself. Consumers that rendered `CAMP_LABELS[id] ?? id` read this instead.
+ */
+export function campLabelFor(topic: TopicContext, id: string): string {
+  return topic.campByPrefix(id)?.label ?? CAMP_LABELS[id] ?? id;
+}
 
 export const CATEGORY_LABEL_MAP: Record<string, string> = {
   bel: 'Beliefs', des: 'Desires', int: 'Intentions',

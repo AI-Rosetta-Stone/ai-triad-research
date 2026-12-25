@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState } from 'react';
-import { POV_KEYS } from '@lib/debate/types';
+import { seatLabelFor } from '@lib/debate/seatInfo';
 import type {
   DebateSession,
   TaxonomyGapAnalysis,
@@ -13,8 +13,8 @@ import type {
   GapInjection,
   CrossCuttingProposal,
 } from '../../types/debate';
-import { POVER_INFO } from '../../types/debate';
-import type { SpeakerId } from '../../types/debate';
+import { useTopic } from '../../topic/TopicProvider';
+import { campColorVar } from '../shared/campOptions';
 import './TaxonomyGapPanel.css';
 
 interface Props {
@@ -52,9 +52,10 @@ function GapBadge({ type }: { type: string }) {
 }
 
 function PovBadge({ pov }: { pov: string }) {
-  const entry = Object.entries(POVER_INFO).find(([, v]) => v.pov === pov || v.label.toLowerCase() === pov.toLowerCase());
-  const color = entry ? entry[1].color : '#888';
-  const label = entry ? entry[1].label : pov;
+  const topic = useTopic();
+  const camp = topic.campByKey(pov) ?? topic.camps.find(c => c.label.toLowerCase() === pov.toLowerCase());
+  const color = camp ? campColorVar(topic, camp.key) : '#888';
+  const label = camp ? camp.label : pov;
   return (
     <span
       className="tgap-badge"
@@ -156,10 +157,11 @@ function SummaryBanner({ summary }: { summary: TaxonomyGapAnalysis['summary'] })
 // ── Section 2: Per-Perspective Coverage ─────────────────────────
 
 function PovCoverageCard({ pov, coverage, bdi }: { pov: string; coverage: PovCoverage; bdi?: BdiBalance }) {
+  const topic = useTopic();
   const [expanded, setExpanded] = useState(false);
-  const entry = Object.entries(POVER_INFO).find(([, v]) => v.pov === pov);
-  const color = entry ? entry[1].color : '#888';
-  const label = entry ? entry[1].label : pov;
+  const camp = topic.campByKey(pov);
+  const color = (camp && campColorVar(topic, camp.key)) || '#888';
+  const label = camp ? camp.label : pov;
 
   const unusedNodes = coverage.unreferenced_relevant || [];
   const showLimit = 5;
@@ -274,6 +276,7 @@ function PovCoverageSection({ analysis }: { analysis: TaxonomyGapAnalysis }) {
 // ── Section 3: Unmapped Arguments ───────────────────────
 
 function UnmappedArgumentsSection({ args }: { args: UnmappedArgument[] }) {
+  const speakerLabel = useSpeakerLabel();
   if (args.length === 0) return null;
 
   return (
@@ -313,11 +316,14 @@ function UnmappedArgumentsSection({ args }: { args: UnmappedArgument[] }) {
   );
 }
 
-function speakerLabel(speaker: string): string {
-  if (speaker === 'system') return 'Moderator';
-  if (speaker === 'user') return 'You';
-  const info = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>];
-  return info?.label || speaker;
+/** A speaker's label: the topic's seat label (t/3352); the moderator and the user keep their fixed labels. */
+function useSpeakerLabel(): (speaker: string) => string {
+  const topic = useTopic();
+  return speaker => {
+    if (speaker === 'system') return 'Moderator';
+    if (speaker === 'user') return 'You';
+    return seatLabelFor(topic, speaker);
+  };
 }
 
 // ── Section 4: Cross-POV Gaps ───────────────────────────
@@ -423,6 +429,7 @@ function GapInjectionsSection({ injections }: { injections: GapInjection[] }) {
 // ── Section 6: Cross-Cutting Proposals ──────────────────
 
 function CrossCuttingProposalsSection({ proposals }: { proposals: CrossCuttingProposal[] }) {
+  const topic = useTopic();
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
 
   if (proposals.length === 0) return null;
@@ -456,12 +463,14 @@ function CrossCuttingProposalsSection({ proposals }: { proposals: CrossCuttingPr
 
           {expandedIndex === i && (
             <div className="tgap-interp-list">
-              {POV_KEYS.map(pov => {
-                const interp = proposal.interpretations[pov];
+              {topic.campKeys.map(pov => {
+                // lib/debate types interpretations with the built-in AI camp keys; index by the
+                // topic's own camp keys (t/3352). Cast at the access, not the shared type.
+                const interp = (proposal.interpretations as Record<string, { belief: string; desire: string; intention: string; summary: string }>)[pov];
                 if (!interp) return null;
-                const povEntry = Object.entries(POVER_INFO).find(([, v]) => v.pov === pov);
-                const color = povEntry ? povEntry[1].color : '#888';
-                const label = povEntry ? povEntry[1].label : pov;
+                const camp = topic.campByKey(pov);
+                const color = camp ? campColorVar(topic, camp.key) : '#888';
+                const label = camp ? camp.label : pov;
                 return (
                   <div
                     key={pov}

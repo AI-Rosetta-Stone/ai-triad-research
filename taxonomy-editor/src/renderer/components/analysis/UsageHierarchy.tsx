@@ -11,7 +11,8 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { fmtDuration, fmtNumber, relativeTime } from './engagementTree';
-import { getKind, inferKind, labelForId } from './kindRegistry';
+import { getKind, inferKind, labelForId, campVocabularyOf } from './kindRegistry';
+import { useTopic } from '../../topic/TopicProvider';
 import {
   useAnalytics,
   type DateRange, type AnalyticsScope, type SessionRow,
@@ -159,6 +160,7 @@ function ScopeBar({ scopeUser, scopeSession, users, sessions, onSetUser, onClear
 // ── Section 2: Breadcrumb (WHAT axis) ────────────────────────────────────────
 
 function BreadcrumbNav({ drillPath, onNavigate }: { drillPath: string[]; onNavigate: (idx: number) => void }) {
+  const vocab = campVocabularyOf(useTopic());
   return (
     <nav className="uh-breadcrumb" aria-label="Drill-down path">
       <button className="uh-breadcrumb-seg" onClick={() => onNavigate(0)}>Total</button>
@@ -166,7 +168,7 @@ function BreadcrumbNav({ drillPath, onNavigate }: { drillPath: string[]; onNavig
         <span key={seg} className="uh-breadcrumb-item">
           <span className="uh-breadcrumb-sep" aria-hidden="true">›</span>
           <button className="uh-breadcrumb-seg" onClick={() => onNavigate(i + 1)}>
-            {labelForId(seg)}
+            {labelForId(seg, vocab)}
           </button>
         </span>
       ))}
@@ -177,15 +179,16 @@ function BreadcrumbNav({ drillPath, onNavigate }: { drillPath: string[]; onNavig
 // ── Section 3: Summary card ───────────────────────────────────────────────────
 
 function SummaryCard({ node, scope }: { node: TreeNode; scope: AnalyticsScope }) {
+  const vocab = campVocabularyOf(useTopic());
   const children = Object.entries(node.children ?? {});
   const childCount = children.length;
   const firstChildKey = children[0]?.[0];
   // §2.2: unit comes from CHILD kind (like DrillTable column header), falls back to current kind.
   // This yields "Nodes" at a category level and "Items" at the mixed root.
-  const childKind = firstChildKey ? inferKind(firstChildKey) : null;
+  const childKind = firstChildKey ? inferKind(firstChildKey, vocab) : null;
   const countUnit = childKind
-    ? (getKind(childKind).countUnit || getKind(inferKind(node.id)).countUnit)
-    : getKind(inferKind(node.id)).countUnit;
+    ? (getKind(childKind).countUnit || getKind(inferKind(node.id, vocab)).countUnit)
+    : getKind(inferKind(node.id, vocab)).countUnit;
   const showUsers = scope.kind !== 'session' && node.uniqueUsers != null;
 
   return (
@@ -219,9 +222,10 @@ function SummaryCard({ node, scope }: { node: TreeNode; scope: AnalyticsScope })
 function DrillRow({ nodeKey, node, parentEngagedMs, onDrill }: {
   nodeKey: string; node: TreeNode; parentEngagedMs: number; onDrill: (key: string) => void;
 }) {
+  const vocab = campVocabularyOf(useTopic());
   const pct = parentEngagedMs > 0 ? Math.min(100, (node.engagedMs / parentEngagedMs) * 100) : 0;
-  const { showIdChip } = getKind(inferKind(nodeKey));
-  const label = labelForId(nodeKey);
+  const { showIdChip } = getKind(inferKind(nodeKey, vocab));
+  const label = labelForId(nodeKey, vocab);
   const handleActivate = () => onDrill(nodeKey);
 
   return (
@@ -250,10 +254,11 @@ function DrillRow({ nodeKey, node, parentEngagedMs, onDrill }: {
 function DrillTable({ children, parentEngagedMs, onDrill }: {
   children: [string, TreeNode][]; parentEngagedMs: number; onDrill: (key: string) => void;
 }) {
+  const vocab = campVocabularyOf(useTopic());
   const sorted = useMemo(() => [...children].sort((a, b) => b[1].engagedMs - a[1].engagedMs), [children]);
   if (sorted.length === 0) return <div className="uh-drill-empty">No children in this subtree for this scope.</div>;
 
-  const firstKind = sorted[0] ? inferKind(sorted[0][0]) : 'root';
+  const firstKind = sorted[0] ? inferKind(sorted[0][0], vocab) : 'root';
   const colHeader = getKind(firstKind).columnHeader || 'Item';
 
   return (
@@ -280,7 +285,8 @@ interface LeafPanelProps {
 }
 
 function LeafPanel({ subjectId, scope, subject, onSetUser, onSetSession }: LeafPanelProps) {
-  const kindLabel = getKind(inferKind(subjectId)).tag.toLowerCase();
+  const vocab = campVocabularyOf(useTopic());
+  const kindLabel = getKind(inferKind(subjectId, vocab)).tag.toLowerCase();
 
   if (subject.loading) return <div className="uh-leaf-loading">Loading breakdown…</div>;
   if (subject.error) return <div className="uh-leaf-error">Failed to load breakdown.</div>;
@@ -330,13 +336,14 @@ function TreeBranch({ node, path, depth, totalEngagedMs, onDrill }: {
   node: TreeNode; path: string[]; depth: number;
   totalEngagedMs: number; onDrill: (path: string[]) => void;
 }) {
+  const vocab = campVocabularyOf(useTopic());
   const [expanded, setExpanded] = useState(depth < 2);
   const children = Object.entries(node.children ?? {})
     .filter(([, child]) => child.engagedMs > 0)
     .sort((a, b) => b[1].engagedMs - a[1].engagedMs);
   const hasChildren = children.length > 0;
   const pct = totalEngagedMs > 0 ? Math.min(100, (node.engagedMs / totalEngagedMs) * 100) : 0;
-  const label = labelForId(node.id);
+  const label = labelForId(node.id, vocab);
 
   return (
     <div className="uh-tree-branch">

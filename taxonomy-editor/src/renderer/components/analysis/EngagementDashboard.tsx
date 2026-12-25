@@ -13,13 +13,14 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { bridgeGet } from '../../bridge/web-bridge';
 import { useFlag } from '../../hooks/useFeatureFlags';
+import { useTopic } from '../../topic/TopicProvider';
 import { useChartTooltip, ChartTooltipLayer } from './chartTooltip';
 import { UsageHierarchy } from './UsageHierarchy';
 import {
   type TreeNode,
   type WireEngagementTree,
   engagementTreeToTreeNode,
-  campColorOfPrefix, CAMP_LABELS,
+  campColorOfPrefix, campLabelFor,
   fmtDuration, fmtNumber, fmtCappedRate, relativeTime, categoryLabel,
   sumByCamp, sumByCategoryForCamp, collectLeafNodes,
   ENGAGEMENT_NON_COMPARABILITY_BOUNDARIES, formatNonComparabilityFootnote,
@@ -127,6 +128,7 @@ function EngagedOverTime({ daily }: { daily: DailyPoint[] }) {
 function CampDistribution({
   aggregate, selectedCamp, onSelectCamp,
 }: { aggregate: TreeNode; selectedCamp: string | null; onSelectCamp: (camp: string | null) => void }) {
+  const topic = useTopic();
   const camps = useMemo(() => sumByCamp(aggregate), [aggregate]);
   const maxMs = camps[0]?.engagedMs ?? 1;
 
@@ -140,7 +142,7 @@ function CampDistribution({
       <div className="eng-camp-hint">Click a perspective to see category breakdown</div>
       {camps.map(c => {
         const color = campColorOfPrefix(c.key);
-        const label = CAMP_LABELS[c.key] ?? c.key;
+        const label = campLabelFor(topic, c.key);
         const isActive = selectedCamp === c.key;
         return (
           <div
@@ -177,10 +179,11 @@ function CampDistribution({
 }
 
 function CategoryDrillDown({ aggregate, camp }: { aggregate: TreeNode; camp: string }) {
+  const topic = useTopic();
   const categories = useMemo(() => sumByCategoryForCamp(aggregate, camp), [aggregate, camp]);
   const maxMs = categories[0]?.engagedMs ?? 1;
   const color = campColorOfPrefix(camp);
-  const campLabel = CAMP_LABELS[camp] ?? camp;
+  const campLabel = campLabelFor(topic, camp);
 
   return (
     <div className="eng-panel eng-drilldown-panel">
@@ -263,6 +266,7 @@ function Leaderboards({ aggregate }: { aggregate: TreeNode }) {
 // ── Section 5: Per-user table (admin) ─────────────────────────────────────────
 
 function PerUserTable({ users }: { users: UserRow[] }) {
+  const topic = useTopic();
   const [sortCol, setSortCol] = useState<UserSortCol>('engagedMs');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
@@ -325,7 +329,7 @@ function PerUserTable({ users }: { users: UserRow[] }) {
                     /* eslint-disable-next-line local/no-inline-style -- dynamic: badge color from camp */
                     style={{ background: `color-mix(in srgb, ${campColorOfPrefix(u.topCamp)} 13%, transparent)`, color: campColorOfPrefix(u.topCamp) }}
                   >
-                    {CAMP_LABELS[u.topCamp] ?? u.topCamp}
+                    {campLabelFor(topic, u.topCamp)}
                   </span>
                 </td>
                 <td className="eng-td-num-nowrap" title={u.lastActive}>{relativeTime(u.lastActive)}</td>
