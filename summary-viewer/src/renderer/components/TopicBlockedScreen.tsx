@@ -31,16 +31,24 @@ export function blockingMessageFor(gate: TopicGateState): { heading: string; tex
         text: 'Repair its topic.json, then restart Summary Viewer.',
         detail: gate.detail,
       };
+    case 'check_failed':
+      return {
+        heading: 'Summary Viewer could not check the topic',
+        text: 'Restart Summary Viewer.',
+        detail: gate.detail,
+      };
   }
 }
 
 /**
  * t/3367 (TL change request on #8772): when the gate call itself rejects, App's gate stays null and `if (!loaded)
- * return null` leaves the window blank. Map any rejection onto the `broken` state so the blocking screen renders with
- * the error as its detail. Pure, so the wording-matrix test pins it.
+ * return null` leaves the window blank. Map any rejection onto the `check_failed` state so the blocking screen
+ * renders with the error as its detail. Design (p/426#26): the fetch failure gets its own reason and wording —
+ * the folder is not necessarily unreadable, the check itself failed — not the `broken` state's repair-topic.json line.
+ * Pure, so the wording-matrix test pins it.
  */
 export function gateStateFromFetchFailure(err: unknown): TopicGateState {
-  return { open: false, reason: 'broken', detail: err instanceof Error ? err.message : String(err) };
+  return { open: false, reason: 'check_failed', detail: err instanceof Error ? err.message : String(err) };
 }
 
 export default function TopicBlockedScreen({ gate }: { gate: TopicGateState }) {
