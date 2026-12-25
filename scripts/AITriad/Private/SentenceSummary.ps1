@@ -1,0 +1,260 @@
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+# t/3437 (design t/3395 (c)): for a new topic the model names the sentences that support a point and code writes the
+# words. Input units come from Get-SentenceUnit. Deterministic; no model call.
+
+$script:CampReadingVerbs = @('require', 'support', 'oppose', 'demand', 'limit', 'fund', 'test', 'study', 'exempt', 'publish', 'delay', 'expand')
+$script:CopiedQuoteMaxSpans = 4    # the limit saved quotes already have
+$script:ChosenSentenceMax = 3
+
+function Add-SentenceMarker {
+    # The document with [S41] before each sentence that may be chosen. The sentences' offsets are into $Text.
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Units)
+    Set-StrictMode -Version Latest
+    $Out = [System.Text.StringBuilder]::new($Text)
+    foreach ($U in @($Units | Where-Object Selectable | Sort-Object { $_.Pieces[0].Start } -Descending)) {
+        $null = $Out.Insert($U.Pieces[0].Start, "[$($U.Id)] ")
+    }
+    $Out.ToString()
+}
+
+function ConvertTo-SentenceId {
+    # The ids a reply field names, in any of the forms a model writes them: "S41", "[S41]", 41.
+    param($Value)
+    Set-StrictMode -Version Latest
+    foreach ($One in @($Value)) {
+        if ("$One" -match '^\s*\[?\s*[Ss]?\s*(\d+)\s*\]?\s*$') { "S$($Matches[1])" }
+    }
+}
+
+function Get-CopiedQuote {
+    # The exact source text of the given units: one span for each unbroken run.
+    param([Parameter(Mandatory)][string]$Text, [Parameter(Mandatory)][object[]]$Units)
+    Set-StrictMode -Version Latest
+    $Spans = [System.Collections.Generic.List[object]]::new()
+    foreach ($P in @($Units.Pieces | Sort-Object Start)) {
+        $Last = if ($Spans.Count) { $Spans[$Spans.Count - 1] } else { $null }
+        if ($Last -and $P.Start -ge $Last.End -and [string]::IsNullOrWhiteSpace($Text.Substring($Last.End, $P.Start - $Last.End))) { $Last.End = $P.Start + $P.Length }
+        else { $Spans.Add([pscustomobject]@{ Start = $P.Start; End = $P.Start + $P.Length }) }
+    }
+    foreach ($S in $Spans) { $Text.Substring($S.Start, $S.End - $S.Start) }
+}
+
+function ConvertTo-PlainSentence {
+    # A sentence as shown in a point: Markdown marks and list bullets removed. The saved quote keeps them.
+    param([Parameter(Mandatory)][string]$Text)
+    $T = $Text -replace '^\s*(>\s*)+', '' -replace '^([-*+\u2022\u25AA\u25CF\u25E6\uF0B7\uF0A7]|\d{1,2}[.)])\s+', ''
+    $T = $T -replace '!?\[([^\]]*)\]\([^)]*\)', '$1' -replace '\*\*|__|`', '' -replace '(?<![\p{L}\p{Nd}])[*_](?=\S)|(?<=\S)[*_](?![\p{L}\p{Nd}])', ''
+    ($T -replace '\s+', ' ').Trim()
+}
+
+function Get-TextNotInSource {
+    # The numbers and capitalised names a model sentence states that the copied sentences do not. The first word is
+    # capitalised because it opens the sentence, so it is not read as a name.
+    param([AllowEmptyString()][AllowNull()][string]$Said, [Parameter(Mandatory)][AllowEmptyString()][string]$Source)
+    Set-StrictMode -Version Latest
+    if (-not $Said) { return }
+    $Numbers = @([regex]::Matches($Source, '\d+(?:[.,]\d+)*') | ForEach-Object { $_.Value -replace ',', '' })
+    $Words = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($M in [regex]::Matches($Source, '\p{L}+')) { $null = $Words.Add($M.Value) }
+    foreach ($M in [regex]::Matches($Said, '\d+(?:[.,]\d+)*')) { if (($M.Value -replace ',', '') -notin $Numbers) { $M.Value } }
+    $First = $true
+    foreach ($M in [regex]::Matches($Said, '\p{L}+')) {
+        if (-not $First -and $M.Value -cmatch '^\p{Lu}' -and -not $Words.Contains($M.Value)) { $M.Value }
+        $First = $false
+    }
+}
+
+function ConvertTo-CampReading {
+    # { Sentence; Refused }: the camp's reason as code writes it, or why the model's words were refused.
+    param([AllowEmptyString()][AllowNull()][string]$Reading, [Parameter(Mandatory)][string]$CampLabel, [Parameter(Mandatory)][string]$Source)
+    Set-StrictMode -Version Latest
+    $Words = "$Reading".Trim() -replace '^(?:for the [^,]+,\s*)?(?:this (?:could be|is) a reason to\s+|to\s+)', '' -replace '[.\s]+$', ''
+    if (-not $Words) { return [pscustomobject]@{ Sentence = $null; Refused = 'none given' } }
+    $Verb = ($Words -split '\s+', 2)[0].ToLowerInvariant()
+    if ($Verb -notin $script:CampReadingVerbs) { return [pscustomobject]@{ Sentence = $null; Refused = "does not start with an allowed verb ($Verb)" } }
+    $Words = $Verb + $Words.Substring($Verb.Length)
+    $New = @(Get-TextNotInSource -Said $Words -Source $Source)
+    if ($New) { return [pscustomobject]@{ Sentence = $null; Refused = "states what the sentences do not ($($New -join ', '))" } }
+    [pscustomobject]@{ Sentence = "For the $CampLabel camp, this could be a reason to $Words."; Refused = $null }
+}
+
+function Resolve-ChosenSentence {
+    # The units an item names, with the linked ones: { Units; Spans; Added; Warned; Dropped }. Dropped says why the
+    # item cannot be saved; nothing is ever trimmed, so the other side is not what gets cut.
+    param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)][hashtable]$ById, [Parameter(Mandatory)][object[]]$Units, [Parameter(Mandatory)][string]$Text)
+    Set-StrictMode -Version Latest
+    $Drop = { param($Why) [pscustomobject]@{ Units = @(); Spans = @(); Added = @(); Warned = @(); Dropped = $Why } }
+    $Named = @(ConvertTo-SentenceId $(if ($Item.PSObject.Properties['sentences']) { $Item.sentences }) | Select-Object -Unique)
+    if (-not $Named) { return & $Drop 'no sentence named' }
+    if ($Named.Count -gt $script:ChosenSentenceMax) { return & $Drop "more than $($script:ChosenSentenceMax) sentences named" }
+    if (@($Named | Where-Object { -not $ById.ContainsKey($_) -or -not $ById[$_].Selectable })) { return & $Drop 'a sentence number that cannot be chosen' }
+    $Other = @(ConvertTo-SentenceId $(if ($Item.PSObject.Properties['other_side']) { $Item.other_side }) | Where-Object { $ById.ContainsKey($_) })
+    $Linked = Add-LinkedSentence -Units $Units -Id @($Named + $Other)
+    $Chosen = @($Linked.Ids | ForEach-Object { $ById[$_] })
+    $Spans = @(Get-CopiedQuote -Text $Text -Units $Chosen)
+    if ($Spans.Count -gt $script:CopiedQuoteMaxSpans) { return & $Drop "needs more than $($script:CopiedQuoteMaxSpans) quotes" }
+    if (@($Spans | Where-Object { ($_ -replace '[^\p{L}\p{Nd}]', '').Length -lt $script:SentenceUnitMinLetters })) { return & $Drop 'a quote would be too short' }
+    [pscustomobject]@{ Units = $Chosen; Spans = $Spans; Added = $Linked.Added; Warned = $Linked.Warned; Dropped = $null }
+}
+
+function Set-SummaryField {
+    param([Parameter(Mandatory)]$Object, [Parameter(Mandatory)][string]$Name, $Value)
+    $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force
+}
+
+function Set-CopiedField {
+    # The fields both points and claims get; the model's choice fields are removed.
+    param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)]$Chosen)
+    Set-StrictMode -Version Latest
+    Set-SummaryField $Item 'verbatim' $(if ($Chosen.Spans.Count -eq 1) { $Chosen.Spans[0] } else { $Chosen.Spans })
+    Set-SummaryField $Item 'sentence_ids' @($Chosen.Units.Id)
+    foreach ($Name in 'sentences', 'other_side', 'reading') { $Item.PSObject.Properties.Remove($Name) }
+}
+
+function ConvertTo-CopiedKeyPoint {
+    # Rewrites one reply key point in place. Returns { Point; Dropped; Added; Warned; Refused; Unsourced }.
+    param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)]$Chosen, [Parameter(Mandatory)][string]$CampLabel)
+    Set-StrictMode -Version Latest
+    $Sentences = @($Chosen.Units | ForEach-Object { ConvertTo-PlainSentence $_.Text }) -join ' '
+    $Section = [string]$Chosen.Units[0].Section
+    $Source = "$Sentences $Section"
+    $Said = if ($Item.PSObject.Properties['reading']) { [string]$Item.reading } else { '' }
+    $Reading = ConvertTo-CampReading -Reading $Said -CampLabel $CampLabel -Source $Source
+    $Unsourced = @(foreach ($Name in 'canonical_proposition', 'attribution_text') {
+            if ($Item.PSObject.Properties[$Name]) {
+                $New = @(Get-TextNotInSource -Said ([string]$Item.$Name) -Source $Source)
+                if ($New) { "$Name ($($New -join ', '))" }
+            }
+        })
+    $Point = $Sentences
+    if ($Section) { $Point += " (Section: $Section)"; Set-SummaryField $Item 'excerpt_context' $Section }
+    else { $Item.PSObject.Properties.Remove('excerpt_context') }
+    if ($Reading.Sentence) { $Point += " $($Reading.Sentence)"; Set-SummaryField $Item 'camp_reading' $Reading.Sentence }
+    else { $Item.PSObject.Properties.Remove('camp_reading') }
+    Set-SummaryField $Item 'point' $Point
+    Set-CopiedField -Item $Item -Chosen $Chosen
+    [pscustomobject]@{ Refused = $Reading.Refused; Unsourced = $Unsourced }
+}
+
+function New-CopiedStat {
+    [pscustomobject]@{
+        Points = 0; Claims = 0; Added = 0; Warned = 0
+        Dropped = [System.Collections.Generic.List[string]]::new()           # one reason per point or claim dropped
+        ReadingsRefused = [System.Collections.Generic.List[string]]::new()
+        Unsourced = [System.Collections.Generic.List[string]]::new()
+        NoOtherSideField = 0
+    }
+}
+
+function Convert-CopiedList {
+    # The items of one list (a camp's key points, or the claims) that can be saved, rewritten.
+    param($Items, [Parameter(Mandatory)][hashtable]$ById, [Parameter(Mandatory)][object[]]$Units,
+          [Parameter(Mandatory)][string]$Text, [Parameter(Mandatory)]$Stat, [string]$CampLabel)
+    Set-StrictMode -Version Latest
+    foreach ($Item in @($Items | Where-Object { $null -ne $_ })) {
+        $Chosen = Resolve-ChosenSentence -Item $Item -ById $ById -Units $Units -Text $Text
+        if ($Chosen.Dropped) { $Stat.Dropped.Add($Chosen.Dropped); continue }
+        $Stat.Added += @($Chosen.Added).Count
+        if ($Chosen.Warned) { $Stat.Warned++ }
+        if ($CampLabel) {
+            if (-not $Item.PSObject.Properties['other_side']) { $Stat.NoOtherSideField++ }
+            $Made = ConvertTo-CopiedKeyPoint -Item $Item -Chosen $Chosen -CampLabel $CampLabel
+            if ($Made.Refused) { $Stat.ReadingsRefused.Add($Made.Refused) }
+            foreach ($U in $Made.Unsourced) { $Stat.Unsourced.Add($U) }
+            $Stat.Points++
+        }
+        else {
+            Set-SummaryField $Item 'claim' (@($Chosen.Units | ForEach-Object { ConvertTo-PlainSentence $_.Text }) -join ' ')
+            Set-CopiedField -Item $Item -Chosen $Chosen
+            $Stat.Claims++
+        }
+        $Item
+    }
+}
+
+function Convert-SentenceReply {
+    # Rewrites a reply that names sentences into the saved form. CampLabels maps each camp key to the name a reason
+    # is written with. Returns the counts; the reply object is changed in place.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Reply, [Parameter(Mandatory)][object[]]$Units, [Parameter(Mandatory)][string]$Text,
+          [Parameter(Mandatory)][System.Collections.IDictionary]$CampLabels, $Stat = (New-CopiedStat))
+    Set-StrictMode -Version Latest
+    $ById = @{}; foreach ($U in $Units) { $ById[$U.Id] = $U }
+    $Common = @{ ById = $ById; Units = $Units; Text = $Text; Stat = $Stat }
+    if ($Reply.PSObject.Properties['pov_summaries'] -and $Reply.pov_summaries) {
+        foreach ($Camp in $Reply.pov_summaries.PSObject.Properties) {
+            if (-not $Camp.Value -or -not $Camp.Value.PSObject.Properties['key_points']) { continue }
+            $Label = if ($CampLabels.Contains($Camp.Name)) { [string]$CampLabels[$Camp.Name] } else { $Camp.Name }
+            $Camp.Value.key_points = @(Convert-CopiedList -Items $Camp.Value.key_points -CampLabel $Label @Common)
+        }
+    }
+    if ($Reply.PSObject.Properties['factual_claims']) { $Reply.factual_claims = @(Convert-CopiedList -Items $Reply.factual_claims @Common) }
+    $Stat
+}
+
+function Limit-CopiedText {
+    # A summary repeats at most a fifth of the document's words, and at most 1,500 (t/3395#41). Each sentence counts
+    # once. Over the limit, one point per section is kept first, then the most confident; claims come after points.
+    # Returns { Limit; Words; Dropped }; the summary object is changed in place.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Summary, [Parameter(Mandatory)][object[]]$Units, [Parameter(Mandatory)][string]$Text,
+          [double]$Share = 0.2, [int]$Cap = 1500)
+    Set-StrictMode -Version Latest
+    $Limit = [Math]::Min($Cap, [int][Math]::Floor($Share * [regex]::Matches($Text, '\S+').Count))
+    $ById = @{}; foreach ($U in $Units) { $ById[$U.Id] = $U }
+    $Camps = @(if ($Summary.PSObject.Properties['pov_summaries'] -and $Summary.pov_summaries) {
+            $Summary.pov_summaries.PSObject.Properties.Value | Where-Object { $_ -and $_.PSObject.Properties['key_points'] }
+        })
+    $Claims = @(if ($Summary.PSObject.Properties['factual_claims']) { $Summary.factual_claims })
+    $Confidence = { if ($_.PSObject.Properties['extraction_confidence'] -and $null -ne $_.extraction_confidence) { [double]$_.extraction_confidence } else { 0.0 } }
+    $Points = @($Camps | ForEach-Object { $_.key_points } | Where-Object { $_ } | Sort-Object $Confidence -Descending -Stable)
+    $Sections = [System.Collections.Generic.HashSet[string]]::new()
+    $First = [System.Collections.Generic.List[object]]::new(); $Rest = [System.Collections.Generic.List[object]]::new()
+    foreach ($P in $Points) {
+        if ($Sections.Add([string]$ById[$P.sentence_ids[0]].Section)) { $First.Add($P) } else { $Rest.Add($P) }
+    }
+    $Used = [System.Collections.Generic.HashSet[string]]::new()
+    $Out = [System.Collections.Generic.HashSet[object]]::new([System.Collections.Generic.ReferenceEqualityComparer]::Instance)
+    $Words = 0
+    foreach ($Item in @($First) + @($Rest) + @($Claims | Where-Object { $_ })) {
+        $New = @($Item.sentence_ids | Where-Object { -not $Used.Contains($_) })
+        $Cost = 0; foreach ($Id in $New) { $Cost += [regex]::Matches($ById[$Id].Text, '\S+').Count }
+        if ($Words + $Cost -gt $Limit) { $null = $Out.Add($Item); continue }
+        $Words += $Cost; foreach ($Id in $New) { $null = $Used.Add($Id) }
+    }
+    if ($Out.Count) {
+        foreach ($Camp in $Camps) { $Camp.key_points = @($Camp.key_points | Where-Object { $_ -and -not $Out.Contains($_) }) }
+        if ($Summary.PSObject.Properties['factual_claims']) { $Summary.factual_claims = @($Claims | Where-Object { $_ -and -not $Out.Contains($_) }) }
+    }
+    [pscustomobject]@{ Limit = $Limit; Words = $Words; Dropped = $Out.Count }
+}
+
+function Get-CoverageSection {
+    # The sections of 150 words or more: each needs a point or a stated reason for having none.
+    param([Parameter(Mandatory)][object[]]$Units, [int]$MinWords = 150)
+    Set-StrictMode -Version Latest
+    foreach ($G in $Units | Where-Object Section | Group-Object Section) {
+        $Words = 0; foreach ($U in $G.Group) { $Words += [regex]::Matches($U.Text, '\S+').Count }
+        if ($Words -ge $MinWords) { $G.Name }
+    }
+}
+
+$script:NoPointReasons = @('no camp bearing', 'repeats another section', 'navigation or references')
+
+function Get-UncoveredSection {
+    # The listed sections with no saved point or claim and no allowed reason. Explained holds the reply's
+    # [{ section; reason }] entries.
+    param([AllowEmptyCollection()][string[]]$Sections = @(), [Parameter(Mandatory)]$Summary, [Parameter(Mandatory)][object[]]$Units, $Explained)
+    Set-StrictMode -Version Latest
+    $ById = @{}; foreach ($U in $Units) { $ById[$U.Id] = $U }
+    $Items = @(if ($Summary.PSObject.Properties['pov_summaries'] -and $Summary.pov_summaries) {
+            $Summary.pov_summaries.PSObject.Properties.Value | Where-Object { $_ -and $_.PSObject.Properties['key_points'] } | ForEach-Object { $_.key_points }
+        }) + @(if ($Summary.PSObject.Properties['factual_claims']) { $Summary.factual_claims })
+    $Have = @($Items | Where-Object { $_ } | ForEach-Object { $_.sentence_ids } | Where-Object { $_ } | ForEach-Object { $ById[$_].Section })
+    $Excused = @(foreach ($E in @($Explained | Where-Object { $_ })) {
+            if ($E.PSObject.Properties['section'] -and $E.PSObject.Properties['reason'] -and "$($E.reason)".Trim().ToLowerInvariant() -in $script:NoPointReasons) { "$($E.section)".Trim() }
+        })
+    foreach ($S in $Sections) { if ($S -notin $Have -and $S -notin $Excused) { $S } }
+}
