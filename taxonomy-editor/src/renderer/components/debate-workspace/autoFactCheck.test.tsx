@@ -7,7 +7,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { renderWithTopic } from '../../topic/testing';
-import { storedCheckOf, isUnsearchedAutoCheck, ownDocumentsText, NOT_COMPLETED_TEXT } from './factCheckView';
+import { storedCheckOf, isUnsearchedAutoCheck, ownDocumentsText, NOT_COMPLETED_TEXT, NO_VERDICT_TEXT } from './factCheckView';
 import { UNSEARCHED_AUTO_TEXT } from './GroundingNotice';
 
 vi.mock('@bridge', () => ({ api: {} }));
@@ -62,6 +62,15 @@ describe('an automatic fact check (t/3411)', () => {
     expect(screen.getByText(NOT_COMPLETED_TEXT)).toBeTruthy();
     details();
     expect(container.textContent).not.toMatch(/web|CHECKING/i);
+  });
+
+  it('a check with no verdict and no text says none was recorded, in a neutral pill', () => {
+    const entry = { ...auto(), content: 'x', metadata: {} } as unknown as TranscriptEntry;
+    const { container } = renderWithTopic(<FactCheckCard entry={entry} />);
+    expect(screen.getByText('NO VERDICT')).toBeTruthy();
+    expect(screen.getByText(NO_VERDICT_TEXT)).toBeTruthy();
+    expect(container.querySelector('[class*="debate-fact-check-supported"], [class*="debate-fact-check-disputed"]')).toBeNull();
+    expect(ownDocumentsText(1, 1)).toBe("Scored from the project's documents: 1 passage supports this claim and 1 contradicts it.");
   });
 
   it('an entry with nothing recorded counts; pending, person-asked and our-documents checks do not', () => {

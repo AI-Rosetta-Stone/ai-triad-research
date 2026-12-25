@@ -10,6 +10,7 @@ import { FACT_VERDICT_LABEL } from '@lib/debate/factCheckExport';
 import { normalizeVerdict } from '@lib/debate/types/factVerdict';
 
 export const NOT_COMPLETED_TEXT = "This check couldn't be completed.";
+export const NO_VERDICT_TEXT = 'No verdict was recorded for this check.';
 
 /**
  * t/3411: the check an entry stores, in the shape the card reads. A check a person asked for keeps it in `metadata.fact_check`. An
@@ -17,6 +18,12 @@ export const NOT_COMPLETED_TEXT = "This check couldn't be completed.";
  * (`source: 'evidence_qbaf'`) keeps a strength and counts. Display only: the saved entry is not changed.
  */
 export function storedCheckOf(metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  const check = readStoredCheck(metadata);
+  // With no verdict and no text the card would be a bare pill: say that none was recorded.
+  return check?.verdict || check?.finding || check?.explanation ? check : { ...check, finding: NO_VERDICT_TEXT };
+}
+
+function readStoredCheck(metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
   if (metadata?.fact_check) return metadata.fact_check as Record<string, unknown>;
   if (metadata?.source === 'evidence_qbaf') return ownDocumentsCheck(metadata);
   if (metadata?.source !== 'auto') return undefined;
@@ -43,7 +50,7 @@ function ownDocumentsVerdict(strength: unknown): FactVerdict | undefined {
 export function ownDocumentsText(support: unknown, contradict: unknown): string {
   const s = typeof support === 'number' ? support : 0;
   const c = typeof contradict === 'number' ? contradict : 0;
-  return `Scored from our own documents: ${s} ${s === 1 ? 'passage supports' : 'passages support'} this claim and ${c} ${c === 1 ? 'contradicts' : 'contradict'} it.`;
+  return `Scored from the project's documents: ${s} ${s === 1 ? 'passage supports' : 'passages support'} this claim and ${c} ${c === 1 ? 'contradicts' : 'contradict'} it.`;
 }
 
 function ownDocumentsCheck(metadata: Record<string, unknown>): Record<string, unknown> {
@@ -78,7 +85,7 @@ export const FACT_PILL_TEXT: Record<FactVerdict | 'pending', string> = {
 };
 
 export function pillTextOf(verdict: string | undefined): string {
-  if (!verdict) return 'UNKNOWN';
+  if (!verdict) return 'NO VERDICT'; // t/3411 (Design): 'unknown' would read as a finding about the claim
   return (FACT_PILL_TEXT as Record<string, string>)[verdict] ?? verdict.toUpperCase();
 }
 
