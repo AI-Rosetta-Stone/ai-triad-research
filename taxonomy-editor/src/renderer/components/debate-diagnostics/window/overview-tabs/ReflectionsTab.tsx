@@ -2,9 +2,9 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import React from 'react';
-import { POVER_INFO } from '../../../../types/debate';
 import type { DebateSession } from '../../../../types/debate';
 import { TheoryLink } from '../../../shared/TheoryLink';
+import { useCampFacts } from '../../camps';
 
 interface ReflectionEdit {
   edit_type: string;
@@ -35,6 +35,7 @@ interface ReflectionsTabProps {
 }
 
 export function ReflectionsTab({ debate }: ReflectionsTabProps) {
+  const camps = useCampFacts();
   const reflectionEntries = debate.transcript.filter(e => e.type === 'reflection');
   const allResults = reflectionEntries.flatMap(e => {
     const meta = e.metadata as Record<string, unknown> | undefined;
@@ -52,8 +53,7 @@ export function ReflectionsTab({ debate }: ReflectionsTabProps) {
       </div>
       <TheoryLink docPath="docs/debate-system-overview.md" anchor="reflections" text="How reflections work" compact />
       {allResults.map((r, ri) => {
-        const poverInfo = Object.values(POVER_INFO).find(p => p.pov === r.pover);
-        const color = poverInfo?.color || '#888';
+        const color = camps.color(r.pover, '#888');
         return (
           <div key={ri} style={{ marginBottom: 16 }}>
             <div style={{

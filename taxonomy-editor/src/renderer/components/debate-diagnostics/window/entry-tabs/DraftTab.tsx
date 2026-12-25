@@ -3,11 +3,11 @@
 
 import React from 'react';
 import type { EntryDiagnostics, ArgumentNetworkNode, ArgumentNetworkEdge, TurnValidationTrail, TurnAttempt } from '../../../../types/debate';
-import { humanizeSpeakerIds } from '../../../../utils/humanizeSpeakers';
 import { classifyOffScopeDrift, offScopeRepairHint } from '@lib/debate/prompts';
 import { Highlight, CopyButton } from '../helpers';
 import { classifyHintTarget, HINT_TARGET_STYLE, ArtifactBlock } from '../shared';
 import { TaxonomyRefDetail, type TaxRefNode, type TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
+import { useCampFacts } from '../../camps';
 import './DraftTab.css';
 
 interface ArgumentNetwork {
@@ -883,6 +883,7 @@ function AttemptOrchHeader({ orchRun, prevOrchRun, hasMultipleOrchRuns, orchAtte
 }
 
 function OrchestrationValidation({ validation: ov, orchAccepted }: { validation: OrchVal; orchAccepted: boolean }) {
+  const camps = useCampFacts();
   const dims = ov.dimensions;
   const score = ov.process_reward;
   const mono = { fontFamily: 'monospace', fontSize: 'var(--text-2xs)' } as const;
@@ -926,7 +927,7 @@ function OrchestrationValidation({ validation: ov, orchAccepted }: { validation:
                     color: ts.color, background: ts.bg, padding: '1px 4px',
                     borderRadius: 2, marginRight: 4, verticalAlign: 'middle',
                   }}>{ts.label}</span>
-                  {humanizeSpeakerIds(h)}
+                  {camps.humanize(h)}
                 </li>
               );
             })}
@@ -1069,6 +1070,7 @@ function PerStageValidation({ valData }: { valData: StageValData | undefined }) 
 }
 
 function ValidationFeedback({ combinedHints }: { combinedHints: string[] }) {
+  const camps = useCampFacts();
   if (combinedHints.length === 0) return null;
   return (
     <details open className="draft-feedback">
@@ -1085,7 +1087,7 @@ function ValidationFeedback({ combinedHints }: { combinedHints: string[] }) {
                 color: ts.color, background: ts.bg, padding: '1px 5px',
                 borderRadius: 3, marginRight: 5, verticalAlign: 'middle',
               }}>{ts.label}</span>
-              {humanizeSpeakerIds(h)}
+              {camps.humanize(h)}
             </li>
           );
         })}
@@ -1097,6 +1099,7 @@ function ValidationFeedback({ combinedHints }: { combinedHints: string[] }) {
 // ── Quality Pre-Check ────────────────────────────────────────────────────
 
 function QualityPreCheck({ draftQualityStage, diag }: { draftQualityStage: StageDiag | undefined; diag: EntryDiagnostics | undefined }) {
+  const camps = useCampFacts();
   if (!draftQualityStage) return null;
   const wp = draftQualityStage.work_product as {
     grounded?: boolean; falsifiable?: boolean; engages?: boolean; topic_aligned?: boolean; weaknesses?: string[];
@@ -1144,7 +1147,7 @@ function QualityPreCheck({ draftQualityStage, diag }: { draftQualityStage: Stage
           <div className="draft-weakness-title">Weaknesses</div>
           <ul className="draft-hint-list">
             {wp.weaknesses.map((w, wi) => (
-              <li key={wi} className="draft-mb2">{humanizeSpeakerIds(w)}</li>
+              <li key={wi} className="draft-mb2">{camps.humanize(w)}</li>
             ))}
           </ul>
         </div>
@@ -1245,12 +1248,13 @@ function TopicOffScope({ att, topicWeaknesses, repairHint }: {
   topicWeaknesses: string[];
   repairHint: string | null;
 }) {
+  const camps = useCampFacts();
   if (!att.aligned && topicWeaknesses.length > 0) {
     return (
       <div className="draft-offscope-box">
         <div className="draft-offscope-title">Why off-scope:</div>
         <ul className="draft-offscope-list">
-          {topicWeaknesses.map((w, wi) => <li key={wi} className="draft-mb1">{humanizeSpeakerIds(w)}</li>)}
+          {topicWeaknesses.map((w, wi) => <li key={wi} className="draft-mb1">{camps.humanize(w)}</li>)}
         </ul>
         {repairHint && (
           <div className="draft-repair-hint">
@@ -1265,7 +1269,7 @@ function TopicOffScope({ att, topicWeaknesses, repairHint }: {
       <div className="draft-offscope-box">
         <div className="draft-offscope-title">Why off-scope:</div>
         <ul className="draft-offscope-list">
-          {att.weaknesses.map((w, wi) => <li key={wi} className="draft-mb1">{humanizeSpeakerIds(w)}</li>)}
+          {att.weaknesses.map((w, wi) => <li key={wi} className="draft-mb1">{camps.humanize(w)}</li>)}
         </ul>
       </div>
     );

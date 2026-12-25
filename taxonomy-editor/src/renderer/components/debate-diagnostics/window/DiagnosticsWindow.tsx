@@ -14,19 +14,19 @@ import { triggerManualDump } from '../../../lib/flightRecorderInit';
 import { DiagnosticsChatSidebar } from '../chat';
 import { useDiagnosticsState } from './useDiagnosticsState';
 import { CommunityDiagnosticsNotice } from '../community/CommunityDiagnosticsNotice';
-import { DiagSearchContext, SearchBar, speakerLabel } from './helpers';
+import { DiagSearchContext, SearchBar } from './helpers';
 import { OverviewTabRouter } from './OverviewTabRouter';
 import { EntryDetailRouter } from './EntryDetailRouter';
 import { CopyLinkButton } from '../../shared/CopyLinkButton';
 import { TheoryLink } from '../../shared/TheoryLink';
-import { POV_META, type PovMetaKey } from '@lib/electron-shared/povMeta';
 import type { OverviewTab } from './types';
 import type { DebateSession } from '../../../types/debate';
-import { useRef, type RefObject } from 'react';
+import { Fragment, useRef, type RefObject } from 'react';
 import { LoadingProgress } from '../../shared/LoadingProgress';
 import { visibleDiagnosticsSections, DIAGNOSTICS_GROUP_HEADERS } from '../diagnosticsRegistry';
 import { useTopic } from '../../../topic/TopicProvider';
 import type { TopicContext } from '@lib/topic/browser';
+import { useCampFacts } from '../camps';
 import './DiagnosticsWindow.css';
 
 // ---------------------------------------------------------------------------
@@ -34,6 +34,7 @@ import './DiagnosticsWindow.css';
 // ---------------------------------------------------------------------------
 
 function HelpContent() {
+  const camps = useCampFacts();
   return (
     <div className="diag-help">
       <h3>Argument Interchange Format (AIF)</h3>
@@ -84,7 +85,7 @@ function HelpContent() {
       <p>Reading the network:</p>
       <ul>
         <li><strong>AN-1, AN-2, ...</strong> — claim identifiers, in order of appearance</li>
-        <li>{/* eslint-disable-next-line local/no-inline-style -- color is per-camp, derived from POV_META.cssVar */}<strong>(<span style={{ color: `var(${POV_META.accelerationist.cssVar})` }}>Accelerationist</span>), (<span style={{ color: `var(${POV_META.safetyist.cssVar})` }}>Safetyist</span>), (<span style={{ color: `var(${POV_META.skeptic.cssVar})` }}>Skeptic</span>)</strong> — who made the claim</li>
+        <li>{/* eslint-disable-next-line local/no-inline-style -- color is per-camp, from the topic */}<strong>{camps.seats.map((s, i) => <Fragment key={s.key}>{i > 0 ? ', ' : ''}(<span style={{ color: s.color }}>{s.label}</span>)</Fragment>)}</strong> — who made the claim</li>
         <li><span className="diag-help-attack">&larr; AN-6 rebut via REFRAME</span> — claim AN-6 attacks
           this claim. &quot;rebut&quot; is the attack type; &quot;REFRAME&quot; is the dialectical scheme
           (the argumentative strategy used)</li>
@@ -315,6 +316,7 @@ function DiagnosticsHeader({
 // ---------------------------------------------------------------------------
 
 export function DiagnosticsWindow({ initialData }: { initialData?: Record<string, unknown> } = {}) {
+  const camps = useCampFacts();
   const loadStartRef = useRef(Date.now());
   const state = useDiagnosticsState(initialData);
   const topic = useTopic();
@@ -414,11 +416,11 @@ export function DiagnosticsWindow({ initialData }: { initialData?: Record<string
                               style={{
                                 background: selectedEntry === e.id ? 'color-mix(in srgb, var(--focus-ring, var(--color-acc)) 12%, transparent)' : 'transparent',
                               }}
-                              title={`${speakerLabel(e.speaker, e.type)} [${e.type}]: ${e.content.slice(0, 80)}`}
+                              title={`${camps.speakerLabel(e.speaker, e.type)} [${e.type}]: ${e.content.slice(0, 80)}`}
                             >
                               <span className="diag-sidebar-stmt-id">{stmtId}</span>
-                              {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, derived from POV_META.cssVar */}
-                              <span className="diag-sidebar-speaker" style={{ color: `var(${POV_META[e.speaker as PovMetaKey]?.cssVar ?? '--text-primary'})` }}>{speakerLabel(e.speaker, e.type)}</span>
+                              {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, from the topic */}
+                              <span className="diag-sidebar-speaker" style={{ color: camps.color(e.speaker, 'var(--text-primary)') }}>{camps.speakerLabel(e.speaker, e.type)}</span>
                               <span onClick={(ev) => ev.stopPropagation()} className="diag-sidebar-copylink">
                                 <CopyLinkButton hash={`#diagnostics-window?debateId=${debate.id}&entry=${i}&tab=${entryTab}`} title="Copy link to this entry" />
                               </span>

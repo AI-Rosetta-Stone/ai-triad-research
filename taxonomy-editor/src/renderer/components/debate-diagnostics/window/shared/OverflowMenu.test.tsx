@@ -4,7 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { screen, fireEvent, cleanup } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../../topic/testing';
 import userEvent from '@testing-library/user-event';
 import { OverflowMenu } from './OverflowMenu';
 import type { OverflowItem } from './OverflowMenu';

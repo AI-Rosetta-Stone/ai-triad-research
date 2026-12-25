@@ -4,11 +4,11 @@
 import React from 'react';
 import { api } from '@bridge';
 import type { EntryDiagnostics, ArgumentNetworkNode, ArgumentNetworkEdge } from '../../../../types/debate';
-import { POVER_INFO } from '../../../../types/debate';
 import { Highlight, Section, CopyButton } from '../helpers';
 import { ScoreBadge, VerdictChip } from '../shared';
 import type { Verdict } from '../shared/VerdictChip';
 import { SteelmanBadge } from '../../../shared/Steelman';
+import { useCampFacts } from '../../camps';
 import './ClaimsTab.css';
 
 interface ArgumentNetwork {
@@ -75,7 +75,7 @@ function computeSharedBadges(accepted: AcceptedClaim[], an: ArgumentNetwork | un
   return { sharedBdiCategory, sharedSpecificity, sharedSteelmanOf };
 }
 
-function buildSectionSuffix({ sharedBdiCategory, sharedSpecificity, sharedSteelmanOf }: SharedBadges): React.ReactNode {
+function buildSectionSuffix({ sharedBdiCategory, sharedSpecificity, sharedSteelmanOf }: SharedBadges, campName: (id: string) => string): React.ReactNode {
   const bdiHeaderBadge = sharedBdiCategory ? (
     // eslint-disable-next-line local/no-inline-style -- background/color computed from sharedBdiCategory
     <span style={{ padding: '0 4px', borderRadius: 3, fontSize: 'var(--text-2xs)', fontWeight: 600, marginLeft: 6,
@@ -91,7 +91,7 @@ function buildSectionSuffix({ sharedBdiCategory, sharedSpecificity, sharedSteelm
   ) : null;
   const steelmanHeaderBadge = sharedSteelmanOf ? (
     <span className="clm-hdr-steelman">
-      steelman of {POVER_INFO[sharedSteelmanOf as keyof typeof POVER_INFO]?.label ?? sharedSteelmanOf}
+      steelman of {campName(sharedSteelmanOf)}
     </span>
   ) : null;
 
@@ -200,6 +200,7 @@ function ClaimSummary({ c, meta, sharedBdiCategory, sharedSpecificity, sharedSte
 }
 
 function ClaimEdges({ outEdges, an }: { outEdges: ArgumentNetworkEdge[]; an: ArgumentNetwork | undefined }) {
+  const camps = useCampFacts();
   const hasSupports = outEdges.some(e => e.type === 'supports');
   const hasAttacks = outEdges.some(e => e.type === 'attacks');
   const concedeAndPivot = hasSupports && hasAttacks;
@@ -232,7 +233,7 @@ function ClaimEdges({ outEdges, an }: { outEdges: ArgumentNetworkEdge[]; an: Arg
           </div>
           {targetNode && (
             <div className="clm-target-node">
-              <span className="clm-fw600">{targetNode.id}</span> ({POVER_INFO[targetNode.speaker as keyof typeof POVER_INFO]?.label ?? targetNode.speaker}): {targetNode.text}
+              <span className="clm-fw600">{targetNode.id}</span> ({camps.name(targetNode.speaker)}): {targetNode.text}
             </div>
           )}
           {edge.warrant && (
@@ -408,8 +409,9 @@ function RejectedClaimRow({ c }: { c: RejectedClaim }) {
 }
 
 function ExtractedClaimsSection({ diag, an }: { diag: EntryDiagnostics & { extracted_claims: ExtractedClaimsData }; an: ArgumentNetwork | undefined }) {
+  const camps = useCampFacts();
   const { sharedBdiCategory, sharedSpecificity, sharedSteelmanOf } = computeSharedBadges(diag.extracted_claims.accepted, an);
-  const sectionSuffix = buildSectionSuffix({ sharedBdiCategory, sharedSpecificity, sharedSteelmanOf });
+  const sectionSuffix = buildSectionSuffix({ sharedBdiCategory, sharedSpecificity, sharedSteelmanOf }, camps.name);
   return (
     <Section
       title={`Extracted Claims (${diag.extracted_claims.accepted.length} accepted, ${diag.extracted_claims.rejected.length} rejected)`}

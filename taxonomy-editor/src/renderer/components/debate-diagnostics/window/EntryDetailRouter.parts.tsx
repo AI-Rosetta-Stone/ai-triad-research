@@ -14,7 +14,6 @@ import React, { useCallback } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useNoDiagnosticsReason } from './useNoDiagnosticsReason';
 import { useLongPressContextMenu } from '../../../hooks/useLongPressContextMenu';
-import { speakerLabel } from './helpers';
 import { api } from '@bridge';
 import type { EntryTab } from './types';
 import { ModeratorTab, OverflowMenu } from './shared';
@@ -24,7 +23,6 @@ import {
   TaxRefsTab, DetailsTab, BriefTab, PlanTab, LookaheadTab, CiteTab,
   ExclusionGuardTab, AffectTab,
 } from './entry-tabs';
-import { POV_META, type PovMetaKey } from '@lib/electron-shared/povMeta';
 import type { EntryDetailRouterProps } from './EntryDetailRouter';
 import {
   isTabEnabled,
@@ -32,6 +30,7 @@ import {
   type EntryTabDescriptor,
 } from './EntryDetailRouter.model';
 import { canJumpToPromptDiff, wantsNoDiagnosticsReason, showWindowBack } from './entryHostRules';
+import { useCampFacts } from '../camps';
 
 const VISIBLE_TAB_IDS: Set<EntryTab> = new Set(['details', 'brief', 'plan', 'evidence', 'claims', 'draft']);
 
@@ -100,6 +99,7 @@ function WindowBack({ host, onBack }: { host: 'window' | 'workspace' | undefined
 }
 
 export function EntryHeader({ p, m }: PartProps) {
+  const camps = useCampFacts();
   const { entry, diag, meta, proxiedModeratorTrace, entryIdx, debate, setSelectedEntry, setLocalOverride, setOverviewTab } = p;
   const { stmtId, totalEntries, pipelineError } = m;
   // t/1323: say WHY there are no diagnostics (the server removes them from anonymous saves and community copies).
@@ -126,8 +126,8 @@ export function EntryHeader({ p, m }: PartProps) {
           className="edr-stmt-badge"
         >{stmtId}</span>
       )}
-      {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, derived from POV_META.cssVar */}
-      <strong className="edr-speaker" style={{ color: `var(${POV_META[entry.speaker as PovMetaKey]?.cssVar ?? '--text-primary'})` }}>{speakerLabel(entry.speaker, entry.type)}</strong>
+      {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, from the topic */}
+      <strong className="edr-speaker" style={{ color: camps.color(entry.speaker, 'var(--text-primary)') }}>{camps.speakerLabel(entry.speaker, entry.type)}</strong>
       <span className="edr-entry-type">{entry.type}</span>
       <button
         onClick={() => { void api.clipboardWriteText(entry.id); }}

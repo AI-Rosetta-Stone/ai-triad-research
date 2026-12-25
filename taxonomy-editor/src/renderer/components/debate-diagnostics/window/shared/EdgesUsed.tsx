@@ -2,18 +2,14 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useMemo } from 'react';
-import { nodeIdColor, truncateLabel } from './constants';
+import { truncateLabel } from './constants';
+import { useCampFacts } from '../../camps';
 import type { TaxRefEdge, TaxRefNode } from '../../../taxonomy/TaxonomyRefDetail';
 import './EdgesUsed.css';
 
 // NOTE: AifBadge stays in DiagnosticsWindow.tsx (parent) — not used by these components directly.
 // NOTE: speakerLabel stays in DiagnosticsWindow.tsx (parent) — not used by these components directly.
 // NOTE: Section stays in DiagnosticsWindow.tsx (parent) — wrap EdgesUsedGrouped in a <Section> at the call site.
-
-/** Returns a CSS color for a taxonomy node ID based on its POV prefix. */
-export function edgeNodeColor(id: string): string {
-  return nodeIdColor(id);
-}
 
 // truncateLabel imported from ./constants
 
@@ -27,6 +23,7 @@ function EdgesUsedGroup({ edgeType, edges, selectedIdx, onSelect, nodeLabels }: 
   onSelect: (idx: string | null) => void;
   nodeLabels: Map<string, string>;
 }) {
+  const camps = useCampFacts();
   const [collapsed, setCollapsed] = useState(false);
 
   return (
@@ -49,12 +46,12 @@ function EdgesUsedGroup({ edgeType, edges, selectedIdx, onSelect, nodeLabels }: 
           >
             <div className="related-edge-header">
               {/* eslint-disable-next-line local/no-inline-style -- node-id-driven color */}
-              <span className="related-edge-label-primary" style={{ color: edgeNodeColor(e.source) }}>
+              <span className="related-edge-label-primary" style={{ color: camps.nodeColor(e.source) }}>
                 {srcLabel ? truncateLabel(srcLabel, 20) : e.source}
               </span>
               <span className="eu-edge-type-label">{edgeType.replace(/_/g, ' ')}</span>
               {/* eslint-disable-next-line local/no-inline-style -- node-id-driven color */}
-              <span className="related-edge-label-primary" style={{ color: edgeNodeColor(e.target) }}>
+              <span className="related-edge-label-primary" style={{ color: camps.nodeColor(e.target) }}>
                 {tgtLabel ? truncateLabel(tgtLabel, 20) : e.target}
               </span>
             </div>
@@ -112,6 +109,7 @@ export function EdgesUsedDetail({ edge, taxNodeMap, nodeLabels }: {
   taxNodeMap: Map<string, Record<string, unknown>>;
   nodeLabels: Map<string, string>;
 }) {
+  const camps = useCampFacts();
   const srcNode = taxNodeMap.get(edge.source) as TaxRefNode | undefined;
   const tgtNode = taxNodeMap.get(edge.target) as TaxRefNode | undefined;
   const srcLabel = nodeLabels.get(edge.source) ?? edge.source;
@@ -131,14 +129,14 @@ export function EdgesUsedDetail({ edge, taxNodeMap, nodeLabels }: {
         <div className="edge-detail-endpoint">
           <div className="edge-detail-endpoint-role">SOURCE</div>
           {/* eslint-disable-next-line local/no-inline-style -- node-id-driven color */}
-          <div className="edge-detail-endpoint-label" style={{ color: edgeNodeColor(edge.source) }}>{srcLabel}</div>
+          <div className="edge-detail-endpoint-label" style={{ color: camps.nodeColor(edge.source) }}>{srcLabel}</div>
           <div className="edge-detail-endpoint-id">{edge.source}</div>
         </div>
         <div className="edge-detail-arrow">{edge.bidirectional ? '↔' : '→'}</div>
         <div className="edge-detail-endpoint">
           <div className="edge-detail-endpoint-role">TARGET</div>
           {/* eslint-disable-next-line local/no-inline-style -- node-id-driven color */}
-          <div className="edge-detail-endpoint-label" style={{ color: edgeNodeColor(edge.target) }}>{tgtLabel}</div>
+          <div className="edge-detail-endpoint-label" style={{ color: camps.nodeColor(edge.target) }}>{tgtLabel}</div>
           <div className="edge-detail-endpoint-id">{edge.target}</div>
         </div>
       </div>

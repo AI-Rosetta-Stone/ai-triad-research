@@ -3,12 +3,11 @@
 
 import React from 'react';
 import type { DebateSession } from '../../../../types/debate';
-import { speakerLabel } from '../helpers';
 import { UTILITY_WEIGHTS } from '../types';
 import type { UtilitySnapshot } from '../types';
 import { ScoreBadge } from '../shared';
 import { TheoryLink } from '../../../shared/TheoryLink';
-import { POV_META } from '@lib/electron-shared/povMeta';
+import { useCampFacts } from '../../camps';
 
 interface UtilityTabProps {
   debate: DebateSession;
@@ -18,13 +17,11 @@ interface UtilityTabProps {
 }
 
 export function UtilityTab({ debate, perTurnUtilities, setSelectedEntry, setLocalOverride }: UtilityTabProps) {
+  const camps = useCampFacts();
   if (perTurnUtilities.length === 0) return <div style={{ padding: 16, color: 'var(--text-muted)' }}>No argument network data — utility requires at least one extracted claim.</div>;
   const latest = perTurnUtilities[perTurnUtilities.length - 1];
   const speakers = Object.keys(latest.byAgent);
   const maxComposite = Math.max(...perTurnUtilities.flatMap(s => Object.values(s.byAgent).map(a => a.composite)), 0.01);
-  const speakerColors: Record<string, string> = Object.fromEntries(
-    Object.entries(POV_META).filter(([k]) => k !== 'situations').map(([k, v]) => [k, `var(${v.cssVar})`])
-  );
 
   const getTrend = (speaker: string): { icon: string; color: string; label: string } => {
     if (perTurnUtilities.length < 2) return { icon: '—', color: 'var(--text-muted)', label: 'insufficient data' };
@@ -47,12 +44,12 @@ export function UtilityTab({ debate, perTurnUtilities, setSelectedEntry, setLoca
       {speakers.map(speaker => {
         const u = latest.byAgent[speaker];
         const trend = getTrend(speaker);
-        const color = speakerColors[speaker] ?? 'var(--text-muted)';
+        const color = camps.colors[speaker] ?? 'var(--text-muted)';
         const w = UTILITY_WEIGHTS[speaker];
         return (
           <div key={speaker} style={{ marginBottom: 16, padding: '10px 12px', borderRadius: 6, background: 'var(--bg-primary)', borderLeft: `3px solid ${color}` }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <strong style={{ fontSize: '0.8rem', color }}>{speakerLabel(speaker)}</strong>
+              <strong style={{ fontSize: '0.8rem', color }}>{camps.speakerLabel(speaker)}</strong>
               <ScoreBadge value={u.composite} label="composite" tooltip={`Composite utility: ${u.composite.toFixed(3)} — weighted sum of position strength, attack effectiveness, and crux engagement`} />
               <span title={trend.label} style={{ fontSize: '0.85rem', fontWeight: 700, color: trend.color }}>{trend.icon}</span>
               {w && <span style={{ fontSize: 'var(--text-2xs)', color: 'var(--text-muted)' }}>weights: pos={w.position} atk={w.attack} crux={w.crux}</span>}

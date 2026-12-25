@@ -20,28 +20,6 @@ export const AIF_TOOLTIPS: Record<string, string> = {
   'PA-node': 'PA-node (Preference Application) — resolves conflicts by determining which argument prevails and why, based on criteria like evidence strength or logical validity.',
 };
 
-import { POV_META, povKeyFromNodeId, type PovMetaKey } from '@lib/electron-shared/povMeta';
-
-/** POV node ID prefix → CSS color variable mapping (derived from POV_META). */
-export const POV_NODE_COLOR: Record<string, string> = Object.fromEntries(
-  Object.values(POV_META).map(m => [m.prefix, `var(${m.cssVar})`]),
-);
-
-/** Returns CSS color for a node ID via POV_META lookup. */
-export function nodeIdColor(id: string): string {
-  const key = povKeyFromNodeId(id);
-  return key ? `var(${POV_META[key].cssVar})` : 'var(--text-muted)';
-}
-
-/** Debater name → CSS color variable. */
-export const DEBATER_COLORS: Record<string, string> = Object.fromEntries(
-  Object.entries(POV_META).filter(([k]) => k !== 'situations').map(([k, v]) => [k, `var(${v.cssVar})`]),
-);
-
-export function debaterColor(name: string): string {
-  return DEBATER_COLORS[name.toLowerCase()] ?? '#888';
-}
-
 export function truncateLabel(s: string, max: number) {
   return s.length > max ? s.slice(0, max) + '…' : s;
 }

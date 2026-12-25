@@ -3,23 +3,13 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { CommitmentStore, ArgumentNetworkNode, ArgumentNetworkEdge } from '../../../../types/debate';
-import { POVER_INFO } from '../../../../types/debate';
 import type { SpeakerId } from '../../../../types/debate';
 import { roleSpeakerLabel } from '../../speakerRoleLabel';
 import { bandColor, RISK_BANDS } from '../../../../lib/bandColor';
-import { POV_META, type PovMetaKey } from '@lib/electron-shared/povMeta';
 import { useLongPressContextMenu, type ContextMenuLikeEvent } from '../../../../hooks/useLongPressContextMenu';
+import { useCampFacts } from '../../camps';
 import './CommitmentsPanel.css';
 
-// NOTE: speakerLabel and AifBadge stay in DiagnosticsWindow.tsx (parent).
-// This component uses a local copy of speakerLabel to remain self-contained.
-
-function speakerLabel(speaker: string): string {
-  const role = roleSpeakerLabel(speaker);
-  if (role) return role;
-  if (speaker === 'user') return 'You';
-  return POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
-}
 
 // Mean strength of conceded claims (matched to AN nodes)
 function computeConcededMean(store: CommitmentStore, pov: string, nodes: ArgumentNetworkNode[]): number {
@@ -88,6 +78,7 @@ export function CommitmentsPanel({ commitments, nodes, edges, onGoToNode }: {
   edges: ArgumentNetworkEdge[];
   onGoToNode: (nodeId: string) => void;
 }) {
+  const camps = useCampFacts();
   const [expanded, setExpanded] = useState<Record<string, string | null>>({});
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; text: string; nodeId: string | null } | null>(null);
 
@@ -159,8 +150,8 @@ export function CommitmentsPanel({ commitments, nodes, edges, onGoToNode }: {
       {Object.entries(commitments).map(([pov, store]) => (
         <div key={pov} className="commit-panel-pov-row">
           <div className="commit-panel-pov-header">
-            {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, derived from POV_META.cssVar */}
-            <strong className="commit-panel-pov-label" style={{ color: `var(${POV_META[pov as PovMetaKey]?.cssVar ?? '--text-primary'})` }}>{speakerLabel(pov)}</strong>
+            {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, from the topic */}
+            <strong className="commit-panel-pov-label" style={{ color: camps.color(pov, 'var(--text-primary)') }}>{camps.panelSpeakerLabel(pov)}</strong>
             {asymmetryByPov[pov] != null && (() => {
               const a = asymmetryByPov[pov]!;
               const color = bandColor(Math.abs(a), RISK_BANDS);

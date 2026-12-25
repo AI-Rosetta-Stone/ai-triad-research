@@ -2,43 +2,12 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../../topic/testing';
 import userEvent from '@testing-library/user-event';
-import { edgeNodeColor, EdgesUsedDetail, EdgesUsedGrouped } from './EdgesUsed';
+import { EdgesUsedDetail, EdgesUsedGrouped } from './EdgesUsed';
 import { truncateLabel } from './constants';
 import type { TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
-
-// --- edgeNodeColor ---
-
-describe('edgeNodeColor', () => {
-  it('returns acc color for acc- prefix', () => {
-    expect(edgeNodeColor('acc-B-001')).toBe('var(--color-acc)');
-  });
-
-  it('returns saf color for saf- prefix', () => {
-    expect(edgeNodeColor('saf-D-010')).toBe('var(--color-saf)');
-  });
-
-  it('returns skp color for skp- prefix', () => {
-    expect(edgeNodeColor('skp-I-003')).toBe('var(--color-skp)');
-  });
-
-  it('returns sit color for sit- prefix', () => {
-    expect(edgeNodeColor('sit-042')).toBe('var(--color-sit)');
-  });
-
-  it('returns muted color for unknown prefix', () => {
-    expect(edgeNodeColor('pol-A-001')).toBe('var(--text-muted)');
-  });
-
-  it('returns muted color for empty string', () => {
-    expect(edgeNodeColor('')).toBe('var(--text-muted)');
-  });
-
-  it('matches only prefix, not substring', () => {
-    expect(edgeNodeColor('xacc-B-001')).toBe('var(--text-muted)');
-  });
-});
 
 // --- truncateLabel ---
 

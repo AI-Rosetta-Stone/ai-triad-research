@@ -3,12 +3,13 @@
 
 import { useState, useMemo } from 'react';
 import { useTaxonomyStore } from '../../../../hooks/useTaxonomyStore';
-import { nodeIdColor } from './constants';
 import { useShallow } from 'zustand/react/shallow';
 import { campFiles } from '../../../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopic } from '../../../../topic/TopicProvider';
+import { useCampFacts } from '../../camps';
 
 export function TensionsListDetail({ content }: { content: string }) {
+  const camps = useCampFacts();
   const [selected, setSelected] = useState<number | null>(null);
   const [rationaleExpanded, setRationaleExpanded] = useState(false);
 
@@ -75,11 +76,11 @@ export function TensionsListDetail({ content }: { content: string }) {
             borderLeft: selected === i ? '3px solid var(--color-acc)' : '3px solid transparent',
             borderBottom: '1px solid var(--border-color)',
           }}>
-            <span style={{ color: nodeIdColor(t.source), fontWeight: 600 }}>{t.source}</span>
+            <span style={{ color: camps.nodeColor(t.source), fontWeight: 600 }}>{t.source}</span>
             <span style={{ color: relationColor(t.relation), fontSize: 'var(--text-2xs)', fontWeight: 700, margin: '0 4px' }}>
               {relationIcon(t.relation)}
             </span>
-            <span style={{ color: nodeIdColor(t.target), fontWeight: 600 }}>{t.target}</span>
+            <span style={{ color: camps.nodeColor(t.target), fontWeight: 600 }}>{t.target}</span>
             <span style={{ marginLeft: 6, color: 'var(--text-muted)', fontSize: 'var(--text-2xs)' }}>{(t.confidence ?? 0).toFixed(2)}</span>
           </div>
         ))}
@@ -99,7 +100,7 @@ export function TensionsListDetail({ content }: { content: string }) {
             <div style={{ display: 'flex', alignItems: 'center', padding: '12px 12px 8px', gap: 8 }}>
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 'var(--text-2xs)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600, marginBottom: 2 }}>Source</div>
-                <div style={{ fontWeight: 600, color: nodeIdColor(sel.source), fontSize: '0.78rem', lineHeight: 1.3 }}>
+                <div style={{ fontWeight: 600, color: camps.nodeColor(sel.source), fontSize: '0.78rem', lineHeight: 1.3 }}>
                   {nodeLabel.get(sel.source) || sel.source}
                 </div>
                 <div style={{ fontFamily: 'monospace', fontSize: 'var(--text-2xs)', color: 'var(--text-muted)', marginTop: 2 }}>{sel.source}</div>
@@ -109,7 +110,7 @@ export function TensionsListDetail({ content }: { content: string }) {
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 'var(--text-2xs)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600, marginBottom: 2 }}>Target</div>
-                <div style={{ fontWeight: 600, color: nodeIdColor(sel.target), fontSize: '0.78rem', lineHeight: 1.3 }}>
+                <div style={{ fontWeight: 600, color: camps.nodeColor(sel.target), fontSize: '0.78rem', lineHeight: 1.3 }}>
                   {nodeLabel.get(sel.target) || sel.target}
                 </div>
                 <div style={{ fontFamily: 'monospace', fontSize: 'var(--text-2xs)', color: 'var(--text-muted)', marginTop: 2 }}>{sel.target}</div>

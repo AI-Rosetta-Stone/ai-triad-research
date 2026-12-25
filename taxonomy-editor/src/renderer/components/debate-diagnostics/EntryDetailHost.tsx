@@ -17,6 +17,7 @@ import type { EntryTab } from './window/types';
 import { useCommunityDiagnostics } from './community/useCommunityDiagnostics';
 import { CommunityDiagnosticsNotice } from './community/CommunityDiagnosticsNotice';
 import { ENGINE_DETAILS_NOTE, HOSTED_ENTRY_ENGINE_TABS, isEntryTab, type EntryDetailHostProps } from './entryDetail';
+import { useCampFacts } from './camps';
 
 const NOOP = () => { /* the workspace has no overview tab or selection pane to drive */ };
 type PolicyMap = Map<string, { id: string; action: string; source_povs: string[]; member_count: number }>;
@@ -27,6 +28,7 @@ function startTab(initial: EntryTab | undefined, hosted: boolean): EntryTab {
 }
 
 export function EntryDetailHost({ debate: itemDebate, entryId, host, hosted, onSelectEntry, initialTab, onTabChange }: EntryDetailHostProps) {
+  const campKeys = useCampFacts().keys;
   const { debate, state: diagState, retry } = useCommunityDiagnostics(itemDebate);
   const [entryTab, setTab] = useState<EntryTab>(() => startTab(initialTab, hosted));
   useEffect(() => { setTab(startTab(initialTab, hosted)); }, [initialTab, hosted]);
@@ -48,7 +50,7 @@ export function EntryDetailHost({ debate: itemDebate, entryId, host, hosted, onS
   useEffect(() => {
     const signal = { cancelled: false };
     void (async () => {
-      const tax = await loadTaxNodesData(signal);
+      const tax = await loadTaxNodesData(signal, campKeys);
       if (tax && !signal.cancelled) { setTaxNodeMap(tax.nodeMap); setNodeLabels(tax.labels); }
       const pm = await loadPolicyData(signal);
       if (pm && !signal.cancelled) setPolicyMap(pm);
@@ -56,7 +58,7 @@ export function EntryDetailHost({ debate: itemDebate, entryId, host, hosted, onS
       if (edges && !signal.cancelled) setAllEdges(edges);
     })();
     return () => { signal.cancelled = true; };
-  }, []);
+  }, [campKeys]);
 
   const entryIdx = debate.transcript.findIndex(e => e.id === entryId);
   const entry = entryIdx >= 0 ? debate.transcript[entryIdx] : null;

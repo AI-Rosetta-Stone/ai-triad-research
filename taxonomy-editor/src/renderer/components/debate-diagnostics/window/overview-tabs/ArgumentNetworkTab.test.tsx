@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../../topic/testing';
 import { ArgumentNetworkTab, collectConfidenceImpacts } from './ArgumentNetworkTab';
 import { useTaxonomyStore } from '../../../../hooks/useTaxonomyStore';
 import type { OverviewTab } from '../types';
@@ -245,7 +246,7 @@ describe('collectConfidenceImpacts — includes superseded nodes', () => {
       },
     } as any);
 
-    const impacts = collectConfidenceImpacts('debate-1');
+    const impacts = collectConfidenceImpacts('debate-1', ['accelerationist', 'safetyist', 'skeptic']);
 
     expect(impacts.map(i => i.nodeId).sort()).toEqual(['acc-beliefs-001', 'acc-beliefs-002']);
   });
@@ -277,18 +278,18 @@ describe('collectConfidenceImpacts and the tab: a history that is a single objec
     ['confidence_history'], ['priority_history'], ['operationality_history'],
   ])('a single-object %s becomes one impact', (field) => {
     vi.mocked(useTaxonomyStore.getState).mockReturnValue(stateWith({ [field]: entry }));
-    expect(collectConfidenceImpacts('debate-x').map(i => i.nodeId)).toEqual(['acc-desires-037']);
+    expect(collectConfidenceImpacts('debate-x', ['accelerationist', 'safetyist', 'skeptic']).map(i => i.nodeId)).toEqual(['acc-desires-037']);
   });
 
   it.each([
     ['null', null], ['a string', 'oops'], ['a number', 7], ['an object with no date or value', { reason: 'debate-x' }],
   ])('%s yields no impact and no throw', (_label, bad) => {
     vi.mocked(useTaxonomyStore.getState).mockReturnValue(stateWith({ confidence_history: bad, priority_history: bad }));
-    expect(collectConfidenceImpacts('debate-x')).toEqual([]);
+    expect(collectConfidenceImpacts('debate-x', ['accelerationist', 'safetyist', 'skeptic'])).toEqual([]);
   });
 
   it('an array still passes, and a null element inside it is skipped', () => {
     vi.mocked(useTaxonomyStore.getState).mockReturnValue(stateWith({ confidence_history: [null, entry, 'x'] }));
-    expect(collectConfidenceImpacts('debate-x')).toHaveLength(1);
+    expect(collectConfidenceImpacts('debate-x', ['accelerationist', 'safetyist', 'skeptic'])).toHaveLength(1);
   });
 });

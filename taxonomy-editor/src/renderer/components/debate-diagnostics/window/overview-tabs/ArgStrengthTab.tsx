@@ -9,9 +9,8 @@ import type { QbafNode, QbafEdge } from '@lib/debate/qbaf';
 import { DEBATE_TESTED_DEFAULTS } from '@lib/debate/debateTested';
 import { INodeRow } from '../shared/INodeRow';
 import { TheoryLink } from '../../../shared/TheoryLink';
-import { speakerLabel } from '../helpers';
 import type { OverviewTab } from '../types';
-import { POV_META, type PovMetaKey } from '@lib/electron-shared/povMeta';
+import { useCampFacts } from '../../camps';
 
 interface ArgStrengthTabProps {
   debate: DebateSession;
@@ -32,8 +31,6 @@ type DebateTier = 'untested' | 'cited' | 'contested';
 
 // t/3303: Sort axis — strength (QBAF acceptability, default) or tier (dialectical testedness).
 type SortMode = 'strength' | 'tier';
-
-const POV_ORDER = ['accelerationist', 'safetyist', 'skeptic'] as const;
 
 const TIER_RANK: Record<DebateTier, number> = { untested: 0, cited: 1, contested: 2 };
 
@@ -72,6 +69,7 @@ function deriveTier(
 export function ArgStrengthTab({
   debate, an, handleUpdateSubScore, setOverviewTab, setSelectedEntry, setLocalOverride, nodeLabels,
 }: ArgStrengthTabProps) {
+  const camps = useCampFacts();
   const [allExpanded, setAllExpanded] = useState(false);
   // t/2686: per-POV-section collapse + per-POV Top-5 filter. Default: all sections expanded.
   const [collapsedPovs, setCollapsedPovs] = useState<Set<string>>(new Set());
@@ -181,8 +179,8 @@ export function ArgStrengthTab({
   }
 
   const orderedPovs = [
-    ...POV_ORDER.filter(p => filteredNodesByPov.has(p)),
-    ...[...filteredNodesByPov.keys()].filter(p => !(POV_ORDER as readonly string[]).includes(p)),
+    ...camps.keys.filter(p => filteredNodesByPov.has(p)),
+    ...[...filteredNodesByPov.keys()].filter(p => !camps.keys.includes(p)),
   ];
   const anyCollapsed = orderedPovs.some(p => collapsedPovs.has(p));
 
@@ -270,7 +268,7 @@ export function ArgStrengthTab({
             ? nodes.reduce((s, n) => s + (strengthMap.get(n.id) ?? n.base_strength ?? 0.5), 0) /
               nodes.length
             : 0;
-        const cssVar = POV_META[pov as PovMetaKey]?.cssVar ?? '--text-primary';
+        const campColor = camps.color(pov, 'var(--text-primary)');
         const isCollapsed = collapsedPovs.has(pov);
         const isTop5 = top5Povs.has(pov);
         const displayNodes = isTop5 ? nodes.slice(0, 5) : nodes;
@@ -285,9 +283,9 @@ export function ArgStrengthTab({
                 title={isCollapsed ? 'Expand section' : 'Collapse section'}
               >
                 <span className="ast-pov-caret" aria-hidden="true">{isCollapsed ? '▶' : '▼'}</span>
-                {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, derived from POV_META.cssVar */}
-                <span className="ast-pov-label" style={{ color: `var(${cssVar})` }}>
-                  {speakerLabel(pov)}
+                {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, from the topic */}
+                <span className="ast-pov-label" style={{ color: campColor }}>
+                  {camps.speakerLabel(pov)}
                 </span>
               </button>
               <span className="ast-pov-stats">
@@ -321,9 +319,9 @@ export function ArgStrengthTab({
                       {rank != null && (
                         <span
                           className="ast-rank-badge"
-                          title={`#${rank} strongest ${speakerLabel(pov)} argument`}
-                          // eslint-disable-next-line local/no-inline-style -- color is per-camp, derived from POV_META.cssVar
-                          style={{ color: `var(${cssVar})`, borderColor: `var(${cssVar})` }}
+                          title={`#${rank} strongest ${camps.speakerLabel(pov)} argument`}
+                          // eslint-disable-next-line local/no-inline-style -- color is per-camp, from the topic
+                          style={{ color: campColor, borderColor: campColor }}
                         >
                           #{rank}
                         </span>

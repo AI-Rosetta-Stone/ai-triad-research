@@ -2,7 +2,9 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { BUILTIN_AI_CONTEXT, createPageTopicContext, toPublicTopic } from '@lib/topic/browser';
+import { renderWithTopic as render } from '../../../../topic/testing';
 import userEvent from '@testing-library/user-event';
 import { CommitmentsPanel } from './CommitmentsPanel';
 import type { CommitmentStore, ArgumentNetworkNode, ArgumentNetworkEdge } from '../../../../types/debate';
@@ -276,5 +278,24 @@ describe('CommitmentsPanel — context menu and onGoToNode', () => {
     const goToBtn = screen.getByText('Go to saf-B-005');
     await userEvent.click(goToBtn);
     expect(onGoToNode).toHaveBeenCalledWith('saf-B-005');
+  });
+});
+
+// t/3351: on another topic the ledger names that topic's camps, and none of the AI topic's.
+describe('CommitmentsPanel — another topic', () => {
+  it('labels and colours a camp from the open topic', () => {
+    const manifest = structuredClone(toPublicTopic(BUILTIN_AI_CONTEXT)) as unknown as { id: string; camps: Array<{ key: string; label: string; prefix: string; taxonomyFile: string }> };
+    manifest.id = 'tidal-power';
+    manifest.camps = manifest.camps.map((c, i) => {
+      const key = ['builder', 'steward', 'witness'][i];
+      return { ...c, key, label: key[0].toUpperCase() + key.slice(1), prefix: ['bld', 'stw', 'wit'][i], taxonomyFile: `${key}.json` };
+    });
+    const { container } = render(
+      <CommitmentsPanel commitments={{ steward: makeStore() }} nodes={NO_NODES} edges={NO_EDGES} onGoToNode={() => {}} />,
+      createPageTopicContext('tidal-power', manifest, { warn: () => {} }),
+    );
+    const label = screen.getByText('Steward');
+    expect(label.getAttribute('style')).toContain('var(--color-stw)');
+    expect(container.textContent).not.toMatch(/Accelerationist|Safetyist|Skeptic/);
   });
 });

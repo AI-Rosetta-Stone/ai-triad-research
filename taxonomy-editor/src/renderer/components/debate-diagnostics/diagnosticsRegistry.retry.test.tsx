@@ -4,7 +4,8 @@
 // t/1835 (#6603): a section whose chunk failed to load shows the host's Retry, and remounting it loads the chunk again.
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { DebateSession } from '../../types/debate';
 
 const chunk = vi.hoisted(() => ({ attempts: 0, failFirst: true }));

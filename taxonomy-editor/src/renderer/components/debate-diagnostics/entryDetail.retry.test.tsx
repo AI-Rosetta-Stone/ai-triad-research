@@ -1,7 +1,8 @@
 // t/1849: a failed import of the heavy host module is forgotten, so a remount retries it (hostModule = null in the catch).
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { DebateSession } from '../../types/debate';
 
 let attempts = 0;

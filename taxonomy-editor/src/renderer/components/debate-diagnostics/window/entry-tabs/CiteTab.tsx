@@ -3,10 +3,10 @@
 
 import React from 'react';
 import type { DebateSession, TurnValidationTrail } from '../../../../types/debate';
-import { humanizeSpeakerIds } from '../../../../utils/humanizeSpeakers';
 import { TaxonomyRefDetail, type TaxRefNode, type TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
 import { Highlight, CopyButton } from '../helpers';
 import { classifyHintTarget, HINT_TARGET_STYLE } from '../shared';
+import { useCampFacts } from '../../camps';
 import './CiteTab.css';
 
 export interface CiteTabProps {
@@ -72,6 +72,7 @@ function computeCiteTaxRefContext(
 }
 
 function CiteTaxonomyRefsSection(props: CiteTaxRefsSectionProps) {
+  const camps = useCampFacts();
   const { citeStage, entry, debate, briefStage, taxNodeMap, allEdges, selectedTaxRefId, setSelectedTaxRefId } = props;
   const { boostedSet, promotedSet, boostTraditions, frameLabels, briefNodes } = computeCiteTaxRefContext(entry, debate, briefStage);
   return (
@@ -134,10 +135,7 @@ function CiteTaxonomyRefsSection(props: CiteTaxRefsSectionProps) {
           </table>
           {selectedTaxRefId && ((citeStage.work_product as Record<string, unknown>).taxonomy_refs as { node_id: string }[]).some(r => r.node_id === selectedTaxRefId) && (() => {
             const node = taxNodeMap.get(selectedTaxRefId) as TaxRefNode | undefined;
-            const povOfId = selectedTaxRefId.startsWith('acc-') ? 'accelerationist'
-              : selectedTaxRefId.startsWith('saf-') ? 'safetyist'
-              : selectedTaxRefId.startsWith('skp-') ? 'skeptic'
-              : selectedTaxRefId.startsWith('sit-') ? 'situations' : '';
+            const povOfId = camps.nodeCamp(selectedTaxRefId);
             const nodeEdges = allEdges.filter(e => e.source === selectedTaxRefId || e.target === selectedTaxRefId);
             return (
               <TaxonomyRefDetail
@@ -223,6 +221,7 @@ function CiteValidationScoreFallback(props: { valData: { pass: boolean; hints: s
 }
 
 export function CiteTab(props: CiteTabProps) {
+  const camps = useCampFacts();
   const { entry, debate, citeStage, citeAttempts, briefStage, turnValTrail, taxNodeMap, allEdges, policyMap, selectedTaxRefId, setSelectedTaxRefId, selectedPolicyId, setSelectedPolicyId } = props;
   return (
     <div className="cit-root">
@@ -434,7 +433,7 @@ export function CiteTab(props: CiteTabProps) {
                           color: ts.color, background: ts.bg, padding: '1px 5px',
                           borderRadius: 3, marginRight: 5, verticalAlign: 'middle',
                         }}>{ts.label}</span>
-                        {humanizeSpeakerIds(h)}
+                        {camps.humanize(h)}
                       </li>
                     );
                   })}
