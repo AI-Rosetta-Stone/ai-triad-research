@@ -15,8 +15,10 @@ import { isDeepStrictEqual } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
 import { builtinAiIntroFields } from '../electron-shared/introCopyFor.js';
 import { describeAiPack } from '../test-support/aiPackData.js';
+import { builtinAiCodeSlots } from '../test-support/codeSlots.js';
 import { BUILTIN_AI_MANIFEST } from './builtinAi.js';
 import { BUILTIN_AI_CAMP_WORLDVIEW, BUILTIN_AI_DOMAIN_SHORT_NAME } from './builtinAiWording.js';
+import { checkWording } from './wording.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -60,7 +62,7 @@ function codeCopy(): CodeCopy {
   return {
     personas,
     partial: fallback === undefined,
-    wording: { wordingFormat: 1, slots: { ...fallback, campWorldview: BUILTIN_AI_CAMP_WORLDVIEW, domainShortName: BUILTIN_AI_DOMAIN_SHORT_NAME } },
+    wording: { wordingFormat: 1, slots: { ...fallback, campWorldview: BUILTIN_AI_CAMP_WORLDVIEW, domainShortName: BUILTIN_AI_DOMAIN_SHORT_NAME, ...builtinAiCodeSlots(REPO) } },
     intro: { introFormat: 1, ...builtinAiIntroFields(), ...(askLine === undefined ? {} : { askLine }) },
   };
 }
@@ -128,6 +130,19 @@ describe('t/3106: the comparison, on a temporary copy of the code', () => {
 
     write(persona, { ...code.personas[persona], personality: 'changed' });
     expect(compareCopies(root, code)).toEqual([`${persona}: differs in personality`]);
+  });
+});
+
+describe('t/3106: the code\'s copy of the slots PowerShell does not hold (t/3103)', () => {
+  it('every slot is read from the code and passes the wording checks', () => {
+    const slots = builtinAiCodeSlots(REPO);
+    expect(Object.keys(slots)).toHaveLength(9);
+    const facts = {
+      campKeys: BUILTIN_AI_MANIFEST.camps.map((c) => c.key),
+      prefixes: BUILTIN_AI_MANIFEST.camps.map((c) => c.prefix),
+      variants: Object.fromEntries(BUILTIN_AI_MANIFEST.camps.map((c) => [c.key, c.variants.map((v) => v.id)])),
+    };
+    expect(checkWording({ wordingFormat: 1, slots }, facts)).toEqual([]);
   });
 });
 
