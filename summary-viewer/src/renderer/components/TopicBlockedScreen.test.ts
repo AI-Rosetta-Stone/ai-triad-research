@@ -7,7 +7,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import TopicBlockedScreen, { blockingMessageFor } from './TopicBlockedScreen';
+import TopicBlockedScreen, { blockingMessageFor, gateStateFromFetchFailure } from './TopicBlockedScreen';
 import type { TopicGateState } from '../../main/topicGate';
 
 // renderToStaticMarkup escapes apostrophes as &#x27; (React 19); decode them so the assertions pin the text the user actually sees.
@@ -45,5 +45,19 @@ describe('TopicBlockedScreen (t/3367: the wording Design approved)', () => {
   it('an open gate blocks nothing', () => {
     expect(blockingMessageFor({ open: true })).toBeNull();
     expect(render({ open: true })).toBe('');
+  });
+});
+
+describe('gateStateFromFetchFailure (t/3367: the gate call itself failed; TL change request on #8772)', () => {
+  it('maps an Error rejection to the broken state with the message as detail', () => {
+    const gate = gateStateFromFetchFailure(new Error('The IPC channel get-topic-gate failed'));
+    expect(gate).toEqual({ open: false, reason: 'broken', detail: 'The IPC channel get-topic-gate failed' });
+    const html = render(gate);
+    expect(html).toContain('The topic folder could not be read');
+    expect(html).toContain('The IPC channel get-topic-gate failed');
+  });
+
+  it('maps a non-Error rejection through String()', () => {
+    expect(gateStateFromFetchFailure('plain string failure')).toEqual({ open: false, reason: 'broken', detail: 'plain string failure' });
   });
 });

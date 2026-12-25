@@ -34,6 +34,15 @@ export function blockingMessageFor(gate: TopicGateState): { heading: string; tex
   }
 }
 
+/**
+ * t/3367 (TL change request on #8772): when the gate call itself rejects, App's gate stays null and `if (!loaded)
+ * return null` leaves the window blank. Map any rejection onto the `broken` state so the blocking screen renders with
+ * the error as its detail. Pure, so the wording-matrix test pins it.
+ */
+export function gateStateFromFetchFailure(err: unknown): TopicGateState {
+  return { open: false, reason: 'broken', detail: err instanceof Error ? err.message : String(err) };
+}
+
 export default function TopicBlockedScreen({ gate }: { gate: TopicGateState }) {
   const message = blockingMessageFor(gate);
   const headingRef = useRef<HTMLHeadingElement>(null);

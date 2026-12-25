@@ -14,7 +14,7 @@ import SimilarResultsPane from './components/SimilarResultsPane';
 import PotentialEdgesPane from './components/PotentialEdgesPane';
 import ErrorBoundary from './components/ErrorBoundary';
 import SettingsDialog from './components/SettingsDialog';
-import TopicBlockedScreen from './components/TopicBlockedScreen';
+import TopicBlockedScreen, { gateStateFromFetchFailure } from './components/TopicBlockedScreen';
 import type { TopicGateState } from '../main/topicGate';
 
 function useThemeEffect() {
@@ -61,9 +61,10 @@ export default function App() {
   }, []);
 
   // t/3367: read the gate once; a blocked gate replaces the app UI with the blocking screen (Design, t/3367#3).
+  // A failed gate call must not leave the window blank (TL change request, #8772): show the broken screen instead.
   useEffect(() => {
     let active = true;
-    window.electronAPI.getTopicGate().then(g => { if (active) setGate(g); }).catch(err => { console.error('[SummaryViewer] topic gate fetch failed:', err); });
+    window.electronAPI.getTopicGate().then(g => { if (active) setGate(g); }).catch(err => { console.error('[SummaryViewer] topic gate fetch failed:', err); if (active) setGate(gateStateFromFetchFailure(err)); });
     return () => { active = false; };
   }, []);
 
