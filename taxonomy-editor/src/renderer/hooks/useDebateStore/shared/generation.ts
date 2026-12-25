@@ -9,6 +9,7 @@ import { parseAIJson } from '@lib/debate/helpers';
 import { parseEntrySummaries } from '@lib/debate/entrySummaries';
 import { entrySummarizationPrompt } from '../../../prompts/debate';
 import { storeTopic } from './storeTopic';
+import { stageJsonMode } from './stageJsonMode';
 import { findNodeMetaInStore } from './taxonomyContext';
 import { _abortController, isCancellationError, isBillingFailure, pauseMessageFor } from './guards';
 import { BillingFailureError, detectBillingFailure, isBillingFailureError } from '@lib/debate/billingFailure';
@@ -268,7 +269,7 @@ export function makeStageGenerate(
       // t/916: short 429s are waited out and retried (max 2) with a visible retrying state; see rateLimitRetry.ts.
       const result = await withShort429Retry(() => {
         set({ debateActivity: label });
-        return api.generateText(prompt, callModel || model, options.timeoutMs, options.temperature, { signal: _abortController?.signal, purpose: label, maxTokens: options.maxTokens });
+        return api.generateText(prompt, callModel || model, options.timeoutMs, options.temperature, { signal: _abortController?.signal, purpose: label, maxTokens: options.maxTokens, ...stageJsonMode(callModel || model) });
       }, { label, onRetrying: (message) => set({ debateActivity: message }), signal: _abortController?.signal });
       // t/3525: the live app's stage pipeline (this function) never routes through
       // lib/debate/aiAdapter.ts's equivalent check — mirror it here so a truncated/blocked

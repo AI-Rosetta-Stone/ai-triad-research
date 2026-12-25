@@ -12,6 +12,7 @@ const MOVED = [
   'debateEngine/phases/crossRespondInput.ts',
   'debateEngine/phases/crossRespondTurn.ts',
   'debateEngine/phases/crossRespondClaims.ts',
+  'debateEngine/phases/crossRespondLoopSteps.ts',
   'debateEngine/phases/crossRespondRecord.ts',
   'debateEngine/phases/crossRespondSave.ts',
   'claimExtractionPipeline/extract.ts',

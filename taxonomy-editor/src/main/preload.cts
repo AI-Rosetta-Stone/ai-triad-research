@@ -363,7 +363,7 @@ function buildElectronApi() {
   // t/4048: servedModel is the registry id the call actually resolved to (after defaulting) —
   // desktop has no fallback chain, so it always equals the requested/defaulted model; present so
   // the debate store can mark the run 'tracked' (e/268#6 condition 3; see embeddings.ts).
-  generateText: (payload: { prompt: string; model?: string; timeoutMs?: number; temperature?: number; requestId?: string; maxTokens?: number }): Promise<{ text: string; stopReason?: StopReason; diagnostics?: ProviderCallDiagnostics; servedModel?: string }> =>
+  generateText: (payload: { prompt: string; model?: string; timeoutMs?: number; temperature?: number; requestId?: string; maxTokens?: number; jsonMode?: boolean }): Promise<{ text: string; stopReason?: StopReason; diagnostics?: ProviderCallDiagnostics; servedModel?: string }> =>
     ipcRenderer.invoke('generate-text', payload),
 
   cancelGenerate: (requestId: string): void =>

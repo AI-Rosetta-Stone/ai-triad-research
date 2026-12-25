@@ -37,11 +37,11 @@ export function SourcesButton({ count, expanded, onOpen }: { count: number; expa
 
 /** Design p/14#640: a bare pill beside a title reads as 'this SOURCE is DISPUTED'. The row says in visible text what it covers: a card checks a claim of a statement that cites the source.
  *  The pill word is the card's own (pillTextOf). */
-export function VerdictNote({ verdict, cards }: { verdict: NonNullable<DebateSource['verdict']>; cards: number }) {
+export function VerdictNote({ verdict, cards, tag }: { verdict: NonNullable<DebateSource['verdict']>; cards: number; tag?: DebateSource['verdictTag'] }) {
   const label = cards === 1 ? 'Fact-check on the statement citing it:' : 'Fact-checks on statements citing it:';
   return (
     <span className="dsp-verdict-note">
-      {label} <span className="dsp-verdict" data-verdict={verdict}>{pillTextOf(verdict)}</span>{cards > 1 && ` (worst of ${cards})`}
+      {label} <span className="dsp-verdict" data-verdict={verdict}>{pillTextOf(verdict === 'none' ? undefined : verdict)}</span>{tag && ` · ${tag}`}{cards > 1 && ` (worst of ${cards})`}
     </span>
   );
 }
@@ -61,7 +61,7 @@ export function SourceRowView({ source, showCamps }: { source: DebateSource; sho
       <span className="dsp-row-meta">
         {year && <span className="dsp-year">{year}</span>}
         {source.statements} statement{source.statements === 1 ? '' : 's'}
-        {showCamps && source.verdict && <VerdictNote verdict={source.verdict} cards={source.verdictCards} />}
+        {showCamps && source.verdict && <VerdictNote verdict={source.verdict} cards={source.verdictCards} tag={source.verdictTag} />}
         {showCamps && source.camps.map(c => <span key={c} className="dsp-camp">{topic.campByKey(c)?.label ?? c}</span>)}
       </span>
       <SourceOneLiner state={state} retry={retry} />

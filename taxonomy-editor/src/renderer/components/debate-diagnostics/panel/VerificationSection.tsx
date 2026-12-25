@@ -7,6 +7,8 @@ import type { FactDiscrepancy } from '@lib/debate/types';
 import { CollapsibleSection } from './helpers';
 import { VerdictChip } from '../window/shared/VerdictChip';
 import type { Verdict } from '../window/shared/VerdictChip';
+import { storedCheckOf } from '../../debate-workspace/factCheckView';
+import { UNSEARCHED_AUTO_TEXT, NO_RECORDED_SOURCES_TEXT } from '../../debate-workspace/GroundingNotice';
 
 export interface VerificationSectionProps {
   transcript: Array<{ type: string; content: string; metadata?: Record<string, unknown> }>;
@@ -16,13 +18,14 @@ export interface VerificationSectionProps {
 // `partially_accurate` (evidence-gated, t/1701) sits between `supported` and
 // `disputed`: the core claim holds but a sourced detail is off. It must NOT fold
 // into a clean pass — see mapFactCheckVerdict.
-const VERDICT_ORDER = ['supported', 'partially_accurate', 'disputed', 'false', 'unverifiable', 'pending', 'unknown'];
+const VERDICT_ORDER = ['supported', 'partially_accurate', 'disputed', 'false', 'unverifiable', 'pending', 'unknown', 'NO VERDICT'];
 
 function mapFactCheckVerdict(v: string): Verdict {
   switch (v) {
     case 'supported': return 'pass';
     case 'partially_accurate': return 'caveat';
     case 'disputed': case 'false': return 'fail';
+    case 'NO VERDICT': return 'neutral';
     default: return 'flag';
   }
 }
@@ -58,11 +61,6 @@ function parseDiscrepancy(raw: unknown): FactDiscrepancy | undefined {
   };
 }
 
-// Same sentence as debate-workspace's GroundingNotice (t/3411).
-export const UNSEARCHED_AUTO_TEXT = "No web search was recorded for this automatic check. The result is the model's own answer.";
-
-export const NO_RECORDED_SOURCES_TEXT = 'No web sources were recorded for this check.';
-
 interface ParsedFactCheck {
   verdict: string;
   explanation: string;
@@ -82,7 +80,8 @@ interface ParsedFactCheck {
 /** Automatic checks save flat fields; give them the names a person-asked check uses. */
 function storedCheck(meta: Record<string, unknown>): Record<string, unknown> {
   const fc = (meta.fact_check ?? meta) as Record<string, unknown>;
-  if (fc.source === 'evidence_qbaf') return { ...fc, checked_text: fc.claim_text };
+  // Scored from our own documents: no saved verdict, so derive it as the debate view's card does.
+  if (fc.source === 'evidence_qbaf') return { ...fc, checked_text: fc.claim_text, verdict: storedCheckOf(fc)?.verdict ?? 'NO VERDICT' };
   if (fc.source !== 'auto') return fc;
   return { ...fc, explanation: fc.evidence, checked_text: fc.claim_text, target_an_id: fc.claim_id };
 }
@@ -108,7 +107,7 @@ function parseFactCheckMeta(meta: Record<string, unknown>): ParsedFactCheck {
     verdict: (fc.verdict as string) ?? 'unknown',
     explanation: (fc.explanation as string) ?? '',
     checkedText: (fc.checked_text as string) ?? '',
-    isAuto: fc.source === 'auto' || !!(fc.target_an_id),
+    isAuto: fc.source === 'auto' || fc.source === 'evidence_qbaf' || !!(fc.target_an_id),
     webSearchUsed: !!(fc.web_search_used),
     webSearchQueries: listOf<string>(fc.web_search_queries),
     webSearchCitations: citations,
