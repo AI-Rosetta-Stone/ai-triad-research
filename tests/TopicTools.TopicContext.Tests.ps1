@@ -609,7 +609,7 @@ Describe 'Commands that know a camp by its id prefix, and commands for the AI to
     It 'Invoke-IssueTypeClassification names the node''s own camp to the model' {
         script:Enter-World -World $World
         script:Import-WorldTaxonomy
-        script:Use-Model '{"types":[],"rationale":"x"}'
+        script:Set-FakeAnswer '{"types":[],"rationale":"x"}'
         $script:Povs = [System.Collections.Generic.List[string]]::new()
         Mock Get-Prompt -ModuleName AITriad { $script:Povs.Add("$($Replacements.label)=$($Replacements.pov)"); 'prompt' }
         InModuleScope AITriad { $script:TaxonomyData['other'] = [pscustomobject]@{ nodes = @([pscustomobject]@{ id = 'zzz-001'; label = 'Odd'; description = 'D' }) } }
