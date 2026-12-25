@@ -50,6 +50,15 @@ describe('a topic still in setup (t/3407)', () => {
     expect(fs.readdirSync(H.root, { recursive: true }).sort()).toEqual(before);
   });
 
+  it('refuses a folder whose setup progress cannot be read, instead of serving the AI topic', async () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'broken-setup-'));
+    const files = guardedFs(other);
+    files.mkdirSync(path.join(other, 'setup'), { recursive: true });
+    files.writeFileSync(path.join(other, 'setup', 'flow.json'), '{');
+    resetServedTopic();
+    expect(await chooseServedTopic(other)).toMatchObject({ kind: 'refused', error: { code: 'TOPIC_SETUP_UNREADABLE' } });
+  });
+
   it('leaves a folder with neither a manifest nor setup progress as before', async () => {
     const other = fs.mkdtempSync(path.join(os.tmpdir(), 'not-a-topic-'));
     expect((await chooseServedTopic(other)).kind).toBe('ai');
