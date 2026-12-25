@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
-import { parseOpEdSet } from './schemas.js';
+import { parseOpEdRequest, parseOpEdSet } from './schemas.js';
 
 // ── Fixture helpers ────────────────────────────────────────────────────────────
 
@@ -53,8 +53,14 @@ describe('parseOpEdSet', () => {
     expect(result.set_id).toBe('set-abc-123');
   });
 
-  it('rejects short-code pov (acc/saf/skp) — names the offending field', () => {
-    const bad = makeSet({ opeds: [makeMember({ pov: 'acc' })] });
+  // t/3272: each topic has its own camps, so a stored camp key only has to be well formed; the request check holds the topic's camps.
+  it('accepts a stored set in another topic\'s camps', () => {
+    const set = makeSet({ opeds: [makeMember({ pov: 'steward', grounding: [makeGrounding({ pov: 'steward' })] })] });
+    expect(parseOpEdSet(set).opeds[0].pov).toBe('steward');
+  });
+
+  it('rejects a pov that is not a camp key, naming the field', () => {
+    const bad = makeSet({ opeds: [makeMember({ pov: 'Not A Key' })] });
     expect(() => parseOpEdSet(bad)).toThrow(/opeds\.0\.pov/);
   });
 
@@ -160,5 +166,21 @@ describe('parseOpEdSet — short_title / title_provenance / title_model survive 
     expect(round.short_title).toBeUndefined();
     expect(round.title_provenance).toBeUndefined();
     expect(round.title_model).toBeUndefined();
+  });
+});
+
+describe('parseOpEdRequest camps (t/3272)', () => {
+  const request = (povs: string[], params: Record<string, unknown> = {}) => ({ povs, params });
+
+  it('still refuses short codes and another topic\'s camps on the AI topic', () => {
+    for (const pov of ['acc', 'saf', 'skp', 'steward']) expect(() => parseOpEdRequest(request([pov])), pov).toThrow(/povs\.0/);
+    expect(() => parseOpEdRequest(request(['safetyist']))).not.toThrow();
+  });
+
+  it('holds another topic\'s request to its own camps, with no tag', () => {
+    const camps = ['builder', 'steward'];
+    expect(() => parseOpEdRequest(request(['steward']), camps)).not.toThrow();
+    expect(() => parseOpEdRequest(request(['safetyist']), camps)).toThrow(/povs\.0/);
+    expect(() => parseOpEdRequest(request(['steward'], { tagSelection: { pov: 'safetyist', tag: 'x', mode: 'scope' } }), camps)).toThrow(/tagSelection/);
   });
 });

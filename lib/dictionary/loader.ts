@@ -1,5 +1,5 @@
-import fs from 'fs';
 import path from 'path';
+import { listPackDirSync, readPackFileSync } from '../topic/packFiles.js';
 import type {
   StandardizedTerm,
   ColloquialTerm,
@@ -24,16 +24,38 @@ export class DictionaryLoader {
     return this.dictionaryDir;
   }
 
+  // A topic's dictionary may come from someone else, so every read goes through the safe path (t/3281). The parent folder is
+  // the root, so a dictionary folder that is itself a link out of it is refused too.
+  private packPath(relative: string): [root: string, packPath: string] {
+    const dir = path.resolve(this.dictionaryDir);
+    return [path.dirname(dir), `${path.basename(dir)}/${relative}`];
+  }
+
+  /** The file's text, or null when it does not exist. */
+  private readText(relative: string): string | null {
+    return readPackFileSync(...this.packPath(relative))?.toString('utf-8') ?? null;
+  }
+
+  /** The .json files of one term folder; none when the folder does not exist. */
+  private termFiles(folder: string): { file: string; text: string }[] {
+    const names = listPackDirSync(...this.packPath(folder)) ?? [];
+    return names.filter((n) => n.endsWith('.json')).flatMap((file) => {
+      const text = this.readText(`${folder}/${file}`);
+      return text === null ? [] : [{ file, text }];
+    });
+  }
+
   getVersion(): DictionaryVersion {
     if (!this.version) {
       const versionPath = path.join(this.dictionaryDir, 'schema', 'version.json');
-      if (!fs.existsSync(versionPath)) {
+      const text = this.readText('schema/version.json');
+      if (text === null) {
         throw new Error(
           `Dictionary version file not found at ${versionPath}. ` +
           `Is the dictionary directory initialized?`
         );
       }
-      this.version = JSON.parse(fs.readFileSync(versionPath, 'utf-8')) as DictionaryVersion;
+      this.version = JSON.parse(text) as DictionaryVersion;
       if (this.version.schema_version !== EXPECTED_SCHEMA_VERSION) {
         throw new Error(
           `Dictionary schema version mismatch: expected ${EXPECTED_SCHEMA_VERSION}, ` +
@@ -47,12 +69,9 @@ export class DictionaryLoader {
   private loadAllStandardized(): Map<string, StandardizedTerm> {
     if (this.standardizedCache) return this.standardizedCache;
     this.getVersion();
-    const dir = path.join(this.dictionaryDir, 'standardized');
     const map = new Map<string, StandardizedTerm>();
-    if (!fs.existsSync(dir)) return (this.standardizedCache = map);
-    for (const file of fs.readdirSync(dir)) {
-      if (!file.endsWith('.json')) continue;
-      const raw = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf-8')) as StandardizedTerm;
+    for (const { file, text } of this.termFiles('standardized')) {
+      const raw = JSON.parse(text) as StandardizedTerm;
       if (raw.$schema_version !== EXPECTED_SCHEMA_VERSION) {
         throw new Error(
           `Schema version mismatch in ${file}: expected ${EXPECTED_SCHEMA_VERSION}, ` +
@@ -68,12 +87,9 @@ export class DictionaryLoader {
   private loadAllColloquial(): Map<string, ColloquialTerm> {
     if (this.colloquialCache) return this.colloquialCache;
     this.getVersion();
-    const dir = path.join(this.dictionaryDir, 'colloquial');
     const map = new Map<string, ColloquialTerm>();
-    if (!fs.existsSync(dir)) return (this.colloquialCache = map);
-    for (const file of fs.readdirSync(dir)) {
-      if (!file.endsWith('.json')) continue;
-      const raw = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf-8')) as ColloquialTerm;
+    for (const { file, text } of this.termFiles('colloquial')) {
+      const raw = JSON.parse(text) as ColloquialTerm;
       if (raw.$schema_version !== EXPECTED_SCHEMA_VERSION) {
         throw new Error(
           `Schema version mismatch in ${file}: expected ${EXPECTED_SCHEMA_VERSION}, ` +

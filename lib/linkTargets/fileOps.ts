@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { ActionableError } from '../debate/errors.js';
+import { readText, writeText } from './linkFiles.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 
 export const sha256Hex = (data: string | Uint8Array): string => createHash('sha256').update(data).digest('hex');
@@ -124,16 +125,11 @@ export const isFileChanged = (e: unknown): boolean => e instanceof ActionableErr
  * throws a {@link fileChangedError} (the extraction CLIs write the registry files without our lock). The window between that
  * check and the rename remains: the OS gives no compare-and-swap for a rename, so this narrows the race, it does not close it.
  */
-export function atomicWrite(file: string, text: string, opts: { expectedHash?: string } = {}): void {
-  const tmp = `${file}.${process.pid}.tmp`;
-  try {
-    fs.writeFileSync(tmp, text, 'utf-8');
-    if (opts.expectedHash !== undefined && sha256Hex(fs.readFileSync(file)) !== opts.expectedHash) throw fileChangedError(file);
-    fs.renameSync(tmp, file);
-  } catch (e) {
-    try { fs.unlinkSync(tmp); } catch { /* nothing to clean */ }
-    throw e;
-  }
+export function atomicWrite(file: string, text: string, opts: { expectedHash?: string; root?: string } = {}): void {
+  writeText(file, text, opts.root, (from, to) => {
+    if (opts.expectedHash !== undefined && sha256Hex(fs.readFileSync(to)) !== opts.expectedHash) throw fileChangedError(file);
+    fs.renameSync(from, to);
+  });
 }
 
 /** A parsed JSON file plus what is needed to write it back unchanged apart from the edit. */
@@ -151,8 +147,8 @@ export interface JsonFile<T> {
  * line ending and final newline would not reproduce the bytes: rewriting it would then change
  * records we never touched.
  */
-export function readJsonFile<T>(file: string): JsonFile<T> {
-  const text = fs.readFileSync(file, 'utf-8');
+export function readJsonFile<T>(file: string, root?: string): JsonFile<T> {
+  const text = readText(file, root);
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const finalNewline = text.endsWith(eol);
   const indent = /^[{[]\r?\n( +)\S/.exec(text)?.[1].length ?? 2;

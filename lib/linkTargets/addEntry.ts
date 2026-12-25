@@ -11,7 +11,6 @@
 // idempotency/reverse key; the term file carries no provenance key (its schema forbids one). Nothing here
 // writes data-writes.jsonl: the caller's `audit` does (one writer).
 
-import fs from 'node:fs';
 import path from 'node:path';
 import { ActionableError, errorMessage } from '../debate/errors.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
@@ -19,6 +18,7 @@ import { normalizeName } from '../entities/nameResolver.js';
 import { DictionaryLoader } from '../dictionary/loader.js';
 import { entityToItem, lineageToItem, orgToItem, termToItem } from './items.js';
 import { atomicWrite, fileChangedError, isFileChanged, readJsonFile, sha256Hex, withLock } from './fileOps.js';
+import { fileExists, readBytes, readText, removeFile } from './linkFiles.js';
 import { checkNames } from '../entities/nameRules.js';
 import { validateExternalRefs } from '../entities/externalRefs.js';
 import {
@@ -107,6 +107,9 @@ export const debateRefOf = (debateId: string): string => sha256Hex(`t1616:${deba
 
 export const termSchemaFile = (p: LinkPaths): string => path.join(p.dictionaryStandardizedDir, '..', 'schema', 'standardized_term.schema.json');
 
+/** The data folder these files belong to: it holds the shared lock file. */
+export const dataRootOf = (p: LinkPaths): string => path.dirname(p.lockFile);
+
 export const canonicalFormOf = (term: string): string =>
   normalizeName(term).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 120);
 
@@ -166,12 +169,13 @@ function storedExternalRefs(refs: unknown): { label: string; url: string }[] {
 /** Every linkable item across the four registries, for the duplicate check. Read inside the lock. */
 function loadAllItems(p: LinkPaths): LinkItem[] {
   const items: LinkItem[] = [];
-  const ents = readJsonFile<EntitiesDoc>(p.entitiesFile).data.entities as unknown as Parameters<typeof entityToItem>[0][];
+  const root = dataRootOf(p);
+  const ents = readJsonFile<EntitiesDoc>(p.entitiesFile, root).data.entities as unknown as Parameters<typeof entityToItem>[0][];
   // Proposed entities still own their name: a duplicate of one would collide when it is approved.
   for (const e of ents) if (!e.merged_into && (e.status === 'approved' || e.status === 'proposed')) items.push({ ...entityToItem({ ...e, status: 'approved' })!, kind: 'entity' });
-  for (const o of readJsonFile<OrgsDoc>(p.organizationsFile).data.organizations as unknown as Parameters<typeof orgToItem>[0][]) items.push(orgToItem(o));
+  for (const o of readJsonFile<OrgsDoc>(p.organizationsFile, root).data.organizations as unknown as Parameters<typeof orgToItem>[0][]) items.push(orgToItem(o));
   for (const t of new DictionaryLoader(path.join(p.dictionaryStandardizedDir, '..')).listStandardized()) items.push(termToItem(t));
-  const lineage = readJsonFile<{ mapping: Record<string, unknown> }>(p.lineageFile).data.mapping;
+  const lineage = readJsonFile<{ mapping: Record<string, unknown> }>(p.lineageFile, root).data.mapping;
   for (const name of Object.keys(lineage)) items.push(lineageToItem(name));
   return items;
 }
@@ -192,7 +196,7 @@ function findDuplicate(surfaces: string[], items: LinkItem[]): AddRefusal | unde
   return undefined;
 }
 
-const sameBytes = (file: string, text: string): boolean => sha256Hex(fs.readFileSync(file)) === sha256Hex(text);
+const sameBytes = (file: string, text: string, root: string): boolean => sha256Hex(readBytes(file, root)) === sha256Hex(text);
 
 /**
  * Write the audit line, and when it fails UNDO the write and throw: the create fails, so no entry exists without its audit line
@@ -227,8 +231,8 @@ function auditOrUndo(opts: AddOptions, event: AuditEvent, undo: () => void): voi
 const conflictRefusal = (file: string): AddRefusal => ({ refused: 'conflict', message: `${path.basename(file)} changed while it was being written; reload and try again` });
 
 /** Append a block to the coinage log. Returns the new log-entry number text and the previous bytes' version. */
-function readCoinageLog(file: string): { text: string; eol: string; next: string } {
-  const text = fs.readFileSync(file, 'utf-8');
+function readCoinageLog(file: string, root: string): { text: string; eol: string; next: string } {
+  const text = readText(file, root);
   let max = 0;
   for (const m of text.matchAll(/log-entry-(\d+)/g)) max = Math.max(max, Number(m[1]));
   return { text, eol: text.includes('\r\n') ? '\r\n' : '\n', next: `log-entry-${String(max + 1).padStart(3, '0')}` };
@@ -283,7 +287,8 @@ function precheck(kind: 'entity' | 'organization', p: LinkPaths, input: AddInput
 
 async function addEntityOrOrg(kind: 'entity' | 'organization', p: LinkPaths, input: AddInput, opts: AddOptions, key: string, now: Date): Promise<AddResult | AddRefusal> {
   const file = kind === 'entity' ? p.entitiesFile : p.organizationsFile;
-  const loaded = readJsonFile<EntitiesDoc & OrgsDoc>(file);
+  const root = dataRootOf(p);
+  const loaded = readJsonFile<EntitiesDoc & OrgsDoc>(file, root);
   const list = (kind === 'entity' ? loaded.data.entities : loaded.data.organizations) as Record<string, unknown>[];
   const checked = precheck(kind, p, input, opts, key, loaded, list, file);
   if (!('modes' in checked) || 'kind' in checked) return checked as AddResult | AddRefusal;
@@ -296,7 +301,7 @@ async function addEntityOrOrg(kind: 'entity' | 'organization', p: LinkPaths, inp
   loaded.data.last_modified = iso;
   const text = loaded.serialize(loaded.data);
   try {
-    atomicWrite(file, text, { expectedHash: loaded.version }); // re-hash first: the extraction CLIs write this file without our lock
+    atomicWrite(file, text, { expectedHash: loaded.version, root }); // re-hash first: the extraction CLIs write this file without our lock
   } catch (e) {
     if (isFileChanged(e)) return conflictRefusal(file);
     throw e;
@@ -306,7 +311,7 @@ async function addEntityOrOrg(kind: 'entity' | 'organization', p: LinkPaths, inp
     file, op: 'create', kind, id: String(record.id), glossary_entry_id: input.origin.entry_id, debate_ref: debateRefOf(input.origin.debate_id),
     actor: input.actor, contentHash: sha256Hex(JSON.stringify(record)), versionBefore: loaded.version, versionAfter: sha256Hex(text),
   }, () => {
-    atomicWrite(file, loaded.text, { expectedHash: sha256Hex(text) });
+    atomicWrite(file, loaded.text, { expectedHash: sha256Hex(text), root });
   });
   return result;
 }
@@ -330,11 +335,12 @@ async function addVocabulary(p: LinkPaths, input: AddInput, opts: AddOptions, ke
   const badName = refuseCanonical(input.term, canonical);
   if (badName) return badName;
   const termFile = path.join(p.dictionaryStandardizedDir, `${canonical}.json`);
-  const log = readCoinageLog(p.coinageLogFile);
-  if (log.text.includes(`key ${key}`) && fs.existsSync(termFile)) return { kind: 'vocabulary', id: `term:${canonical}`, created: false };
+  const root = dataRootOf(p);
+  const log = readCoinageLog(p.coinageLogFile, root);
+  if (log.text.includes(`key ${key}`) && fileExists(termFile, root)) return { kind: 'vocabulary', id: `term:${canonical}`, created: false };
   const dup = findDuplicate([input.term, ...input.aliases], loadAllItems(p));
   if (dup) return dup;
-  if (fs.existsSync(termFile)) return { refused: 'duplicate', surface: input.term, existing: { kind: 'vocabulary', id: `term:${canonical}`, label: input.term, matchReason: 'exact' } };
+  if (fileExists(termFile, root)) return { refused: 'duplicate', surface: input.term, existing: { kind: 'vocabulary', id: `term:${canonical}`, label: input.term, matchReason: 'exact' } };
   // A bare colloquial word is a different class (do_not_use_bare): its key may not become a standardized term.
   const colloquial = new DictionaryLoader(path.join(p.dictionaryStandardizedDir, '..')).listColloquial()
     .find((c) => c.colloquial_term.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') === canonical);
@@ -350,7 +356,7 @@ async function addVocabulary(p: LinkPaths, input: AddInput, opts: AddOptions, ke
     characteristic_phrases: [input.term, ...input.aliases], used_by_nodes: [], translates_from_colloquial: [],
     coinage_status: 'provisional', coined_at: date, coined_by: COINED_BY, coinage_log_ref: log.next,
   };
-  assertTermRecord(record, termSchemaFile(p));
+  assertTermRecord(record, termSchemaFile(p), root);
   const termText = JSON.stringify(record, null, 2).replace(/\n/g, eol) + eol;
   const flag = input.fields?.camp_fallback ? "; camp is the first opening speaker's (no debater introduced the term)" : '';
   const heading = `## ${date} New provisional terms (${COINAGE_SOURCE}, coined_by ${COINED_BY})`;
@@ -360,11 +366,11 @@ async function addVocabulary(p: LinkPaths, input: AddInput, opts: AddOptions, ke
   const trimmed = log.text.replace(/\s+$/, '');
   const lastHeading = trimmed.split(/\r?\n/).filter((l) => l.startsWith('## ')).pop();
   const logText = lastHeading === heading ? `${trimmed}${eol}${bullet}${eol}` : `${trimmed}${eol}${eol}${heading}${eol}${eol}${bullet}${eol}`;
-  atomicWrite(termFile, termText);
+  atomicWrite(termFile, termText, { root });
   try {
-    atomicWrite(p.coinageLogFile, logText, { expectedHash: sha256Hex(log.text) });
+    atomicWrite(p.coinageLogFile, logText, { expectedHash: sha256Hex(log.text), root });
   } catch (e) {
-    try { fs.unlinkSync(termFile); } catch { /* nothing to undo */ }
+    try { removeFile(termFile, root); } catch { /* nothing to undo */ }
     if (isFileChanged(e)) return conflictRefusal(p.coinageLogFile);
     throw e;
   }
@@ -373,9 +379,9 @@ async function addVocabulary(p: LinkPaths, input: AddInput, opts: AddOptions, ke
     file: termFile, op: 'create', kind: 'vocabulary', id: result.id, glossary_entry_id: input.origin.entry_id, debate_ref: debateRefOf(input.origin.debate_id),
     actor: input.actor, contentHash: sha256Hex(termText), versionBefore: '', versionAfter: sha256Hex(termText),
   }, () => {
-    if (!sameBytes(termFile, termText)) throw fileChangedError(termFile); // the log is guarded by atomicWrite's expectedHash below
-    atomicWrite(p.coinageLogFile, log.text, { expectedHash: sha256Hex(logText) });
-    fs.unlinkSync(termFile);
+    if (!sameBytes(termFile, termText, root)) throw fileChangedError(termFile); // the log is guarded by atomicWrite's expectedHash below
+    atomicWrite(p.coinageLogFile, log.text, { expectedHash: sha256Hex(logText), root });
+    removeFile(termFile, root);
   });
   return result;
 }
@@ -396,7 +402,7 @@ export async function addToRegistry(kind: AddKind, p: LinkPaths, input: AddInput
   const key = glossaryAddKey(input.origin.debate_id, input.origin.entry_id);
   const now = (opts.now ?? (() => new Date()))();
   for (const f of [p.entitiesFile, p.organizationsFile, p.lineageFile, p.coinageLogFile]) {
-    if (!fs.existsSync(f)) {
+    if (!fileExists(f, dataRootOf(p))) {
       throw new ActionableError({
         goal: `Add "${input.term}" to the ${kind} registry`,
         problem: `Registry file not found: ${f}`,

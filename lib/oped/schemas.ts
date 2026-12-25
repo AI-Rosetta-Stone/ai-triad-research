@@ -7,10 +7,13 @@ import { z } from 'zod';
 import { POV_KEYS } from '../debate/types.js';
 import { ActionableError } from '../debate/errors.js';
 import { TITLE_PROVENANCES } from '../debate/debateTitle.js';
+import { CAMP_KEY } from '../topic/schema.js';
 import { TagSelectionSchema, AppliedTagSchema, validatePovTagSelection } from '../schema/povTags.js';
 import type { OpEdSet } from './types.js';
 
 export const PovKeySchema = z.enum([...POV_KEYS]);
+/** A STORED camp key: any well-formed one, since each topic has its own (t/3272). Whether the topic really has the camp is checked on the request. */
+const StoredCampKeySchema = z.string().regex(CAMP_KEY);
 
 // The PERSISTED params. `tagSelection` is declared so a stored set keeps it on re-parse (these plain
 // z.objects strip undeclared fields: the t/2890 class), and is passthrough with NO registry check, so a set
@@ -36,7 +39,7 @@ export const OpEdGroundingRefSchema = z.object({
   node_id: z.string(),       // snake_case — rejects PS PascalCase "Id"
   label: z.string(),
   category: z.string(),
-  pov: PovKeySchema,         // full PovKey — rejects PS short-code "acc"/"saf"/"skp"
+  pov: StoredCampKeySchema,  // the topic's camp key
   relevance: z.string(),     // snake_case — rejects PS "Relevance"
   how_reflected: z.string(), // snake_case — rejects PS "HowReflected"
   document_claims: z.array(z.string()).optional(),
@@ -75,7 +78,7 @@ const CoherenceMetaSchema = z.object({
 });
 
 export const OpEdMemberSchema = z.object({
-  pov: PovKeySchema,
+  pov: StoredCampKeySchema,
   status: z.enum(['complete', 'failed', 'cancelled']),
   // Content fields are optional with defaults so failed/cancelled members
   // (which may have these absent in persisted legacy data) pass the parse.
@@ -130,38 +133,45 @@ export const OpEdSetSchema = z.object({
 });
 
 /**
- * The LIVE-boundary check on a generate request's tag (t/3960; SO e/254#6, mirroring Inquiry's e/252 cond
- * 4). The server route and the IPC handler call `parseOpEdRequest` before starting generation, so an unknown
- * tag is rejected rather than the set running untagged. Only `povs` and `params.tagSelection` are checked
- * here; every other field passes through untouched (their validation stays with the callers).
+ * The LIVE-boundary check on a generate request (t/3960; SO e/254#6, mirroring Inquiry's e/252 cond 4). The server route and
+ * the IPC handler call `parseOpEdRequest` before starting generation, so an unknown camp or tag is rejected rather than the
+ * set running without it. Only `povs` and `params.tagSelection` are checked here; every other field passes through untouched.
  */
-const OpEdRequestTagSchema = z
+const requestSchema = (camp: z.ZodType<string>) => z
   .object({
-    povs: z.array(PovKeySchema).min(1),
+    povs: z.array(camp).min(1),
     params: z.object({ tagSelection: TagSelectionSchema.optional() }).passthrough(),
   })
-  .passthrough()
-  .superRefine((req, ctx) => {
-    const sel = req.params.tagSelection;
-    if (!sel) return;
-    for (const message of validatePovTagSelection(sel.pov, sel.tag)) {
-      ctx.addIssue({ code: 'custom', path: ['params', 'tagSelection', 'tag'], message });
-    }
-    if (!req.povs.includes(sel.pov)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['params', 'tagSelection', 'pov'],
-        message: `tagSelection.pov "${sel.pov}" is not one of the requested povs (${req.povs.join(', ')}), so the tag would apply to no member`,
-      });
-    }
+  .passthrough();
+
+const AiRequestSchema = requestSchema(PovKeySchema).superRefine((req, ctx) => {
+  const sel = req.params.tagSelection;
+  if (!sel) return;
+  for (const message of validatePovTagSelection(sel.pov, sel.tag)) {
+    ctx.addIssue({ code: 'custom', path: ['params', 'tagSelection', 'tag'], message });
+  }
+  if (!req.povs.includes(sel.pov)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['params', 'tagSelection', 'pov'],
+      message: `tagSelection.pov "${sel.pov}" is not one of the requested povs (${req.povs.join(', ')}), so the tag would apply to no member`,
+    });
+  }
+});
+
+/** Another topic's request: its own camp keys, and no tag (the tag registry is the AI topic's). */
+const topicRequestSchema = (campKeys: readonly string[]) =>
+  requestSchema(z.enum([...campKeys] as [string, ...string[]])).superRefine((req, ctx) => {
+    if (req.params.tagSelection) ctx.addIssue({ code: 'custom', path: ['params', 'tagSelection'], message: 'tags are not offered on this topic' });
   });
 
 /**
- * Validate a generate request's `povs` and `params.tagSelection` at the live boundary. Returns the request
- * unchanged when valid; throws an ActionableError listing every problem otherwise.
+ * Validate a generate request's `povs` and `params.tagSelection` at the live boundary. Pass the open topic's camp keys when it
+ * is not the AI topic; without them only the AI topic's camps are accepted. Returns the request unchanged when valid; throws an
+ * ActionableError listing every problem otherwise.
  */
-export function parseOpEdRequest<T>(raw: T): T {
-  const result = OpEdRequestTagSchema.safeParse(raw);
+export function parseOpEdRequest<T>(raw: T, topicCampKeys?: readonly string[]): T {
+  const result = (topicCampKeys ? topicRequestSchema(topicCampKeys) : AiRequestSchema).safeParse(raw);
   if (result.success) return raw;
   const problems = result.error.issues.map((i) => `${i.path.join('.') || '(request)'}: ${i.message}`);
   throw new ActionableError({
@@ -192,7 +202,7 @@ export function parseOpEdSet(raw: unknown): OpEdSet {
     location: 'lib/oped/schemas.ts — parseOpEdSet',
     nextSteps: [
       'Check that the op-ed was generated by the TS core (lib/oped/generate.ts) or a conforming PS path.',
-      'If data came from an older PS run, verify pov is a full PovKey (not a short-code) and grounding fields use snake_case.',
+      'If data came from an older PS run, verify pov is a camp key and grounding fields use snake_case.',
     ],
   });
 }
