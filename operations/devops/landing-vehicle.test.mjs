@@ -110,6 +110,19 @@ test('ticketTableFacts: the start of the body, and comments around a raw block (
   for (const lines of [['<pre>x</pre><!--'], ['<pre>', '</pre> <!--']]) assert.deepEqual(ticketTableFacts([...lines, example, '-->'].join('\n')).tickets, [], lines.join(' / '));
 });
 
+// Each case: the lines before the table and after it. `hidden`: the marker in between is indented too far to close the fence.
+const FENCES = {
+  hidden: [[['```', '    ```'], ['```']], [['- item', '', '  ```', '      ```'], ['  ```']], [['- ```', '      ```'], ['  ```']]],
+  visible: [[['```', 'x', '   ```', ''], []], [['- item', '', '  ```', 'x', '     ```', ''], []], [['- ```', 'x', '     ```', ''], []]],
+};
+
+test('ticketTableFacts: a fence closes only when its marker is at most 3 past its container (t/3321#11)', () => {
+  const example = table(['| t/7 | Security | b |']);
+  for (const [want, cases] of [[[], FENCES.hidden], [['t/7'], FENCES.visible]]) {
+    for (const [before, after] of cases) assert.deepEqual(ticketTableFacts([...before, example, ...after].join('\n')).tickets, want, before.join(' / '));
+  }
+});
+
 // The real enqueue path: enqueuePR with its own vehicle check, a feature branch, and a GitHub that allows only reads.
 test('enqueuePR: a feature PR whose extra tickets or owners are only examples is refused and nothing is written; a visible table passes (t/3321)', async () => {
   const one = table(['| t/1 | DevOps | a |']);
@@ -141,6 +154,10 @@ test('enqueuePR: a feature PR whose extra tickets or owners are only examples is
     for (const by of ['    ', '\t']) assert.equal(await run([hidden.replace(/^/gm, by), '', one].join('\n')), 'feature_too_small', `start of body ${JSON.stringify(by)}`);
   }
   assert.match(await run(['<pre><!--', '</pre>', '', threeTickets].join('\n')), /files_unreadable/, 'the table after the raw block counts');
+  // t/3321#11: a marker indented too far is fenced content, so the table after it is still an example.
+  for (const hidden of [twoOwners, threeTickets]) {
+    for (const [before, after] of FENCES.hidden) assert.equal(await run([one, '', ...before, hidden, ...after].join('\n')), 'feature_too_small', before.join(' / '));
+  }
 });
 
 // ── verdicts ─────────────────────────────────────────────────────────────────────────────────

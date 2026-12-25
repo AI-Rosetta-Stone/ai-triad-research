@@ -105,6 +105,7 @@ export function readBody(body) {
   const refs = [];
   let column = null; // the text column of the current top-level list item; a bullet indented to it or past it is nested
   let fence = null;
+  let fenceIn = 0; // the text column of the container the open fence is in
   let comment = false;
   let blank = true; // at the start, after a blank line or a block's end: indented code may start here
   let code = false;
@@ -119,8 +120,9 @@ export function readBody(body) {
       continue;
     }
     if (fence) {
-      const close = /^ *(`{3,}|~{3,}) *$/.exec(line)?.[1];
-      if (close && close[0] === fence[0] && close.length >= fence.length) { fence = null; blank = true; }
+      // Indented 4 or more past its container, a marker is content and closes nothing (t/3321#11).
+      const [, indent, close] = /^( *)(`{3,}|~{3,}) *$/.exec(line) ?? [];
+      if (close && indent.length <= fenceIn + 3 && close[0] === fence[0] && close.length >= fence.length) { fence = null; blank = true; }
       visible.push('');
       continue;
     }
@@ -131,7 +133,13 @@ export function readBody(body) {
       line = line.slice(end + 3);
     }
     const open = FENCE_RE.exec(line);
-    if (open && open[1].length <= (column ?? 0) + 3) { fence = open[2]; visible.push(''); continue; }
+    if (open && open[1].length <= (column ?? 0) + 3) {
+      fence = open[2];
+      const marker = open[0].length - fence.length; // past the indentation and any list marker
+      fenceIn = marker > open[1].length ? marker : column !== null && marker >= column ? column : 0;
+      visible.push('');
+      continue;
+    }
     // Before comments: a `<!--` inside a raw block ends with the block, it does not run past the closing tag (t/3321#9).
     const raw = RAW_HTML_RE.exec(line);
     if (raw && raw[1].length <= (column ?? 0) + 3) {
