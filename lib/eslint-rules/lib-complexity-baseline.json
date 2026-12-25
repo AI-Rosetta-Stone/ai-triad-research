@@ -180,10 +180,6 @@
     "max": 18,
     "countOver": 1
   },
-  "debate/debateEngine/phases/crossRespond.ts": {
-    "max": 48,
-    "countOver": 2
-  },
   "debate/debateEngine/phases/diversityInjection.ts": {
     "max": 38,
     "countOver": 1
