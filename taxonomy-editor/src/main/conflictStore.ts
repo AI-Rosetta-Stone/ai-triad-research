@@ -10,6 +10,7 @@ import { ActionableError } from '../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { dataFiles, writeStringAtomic } from './fileIO.js';
 import { assertNotLink } from './packDataFiles.js';
+import { assertTopicServed } from './servedTopic.js';
 
 export type Conflict = Record<string, unknown>;
 interface ConflictStore { conflicts: Conflict[]; [key: string]: unknown }
@@ -77,6 +78,7 @@ function readStore(file: string): ConflictStore {
 
 /** Runs `write` while holding `<dir>/conflicts.lock`. */
 export async function withConflictLock<T>(dir: string, write: () => T): Promise<T> {
+  assertTopicServed(); // t/3407: a refused save leaves no empty conflicts folder behind
   if (dataFiles.exists(dir)) dataFiles.realPath(dir); // t/3217: throws rather than lock through a folder that links out
   fs.mkdirSync(dir, { recursive: true });
   const lock = path.join(dir, 'conflicts.lock');
