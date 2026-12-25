@@ -9,10 +9,86 @@ import { DEFAULT_TEMPERATURE } from '../defaults.js';
 import { normalizeStopReason } from './stopReason.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl } from '../ollamaUrl.js';
+import { getDynamicModels } from '../registry.js';
 
 export { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl };
 /** Alias of OLLAMA_DEFAULT_BASE_URL, kept for existing importers. */
 export const OLLAMA_BASE = OLLAMA_DEFAULT_BASE_URL;
+
+const DEFAULT_MAX_TOKENS = 8192;
+/** Output allowance for a model that reasons first: reasoning counts against `max_tokens`, so a caller's smaller budget
+ *  is raised to this too (t/3423). Matches the brief budget registry thinking models get (t/4117). */
+export const OLLAMA_THINKING_MIN_MAX_TOKENS = 32_000;
+
+function maxTokensFor(apiModelId: string, opts: GenerateOptions): number {
+  const found = getDynamicModels('ollama', opts.baseUrl ?? OLLAMA_DEFAULT_BASE_URL).find((m) => m.apiModelId === apiModelId);
+  if (found?.thinks_by_default) return Math.max(opts.maxTokens ?? 0, OLLAMA_THINKING_MIN_MAX_TOKENS);
+  return opts.maxTokens ?? DEFAULT_MAX_TOKENS;
+}
+
+/** A cut-off answer records what it used, so a dump shows whether the allowance or the server's context ran out. */
+function warnCutOff(apiModelId: string, maxTokens: number, usage: ProviderResult['usage']): void {
+  getGlobalRecorder()?.record({
+    type: 'system.error',
+    component: 'ai-client',
+    level: 'warn',
+    message: `generateViaOllama: ${apiModelId} hit an output limit (max_tokens ${maxTokens}, prompt ${usage?.promptTokens ?? 'unknown'}, output ${usage?.completionTokens ?? 'unknown'}). Output well under max_tokens means the server's context window is too small (OLLAMA_CONTEXT_LENGTH)`,
+    data: { model: apiModelId, maxTokens, promptTokens: usage?.promptTokens, completionTokens: usage?.completionTokens },
+  });
+}
+
+/** How much thinking a call asks for (t/3431#3). `low` for free text. `none` when a JSON shape is asked for: a thinking
+ *  model applies the shape only on calls where it happens to reason (gemma4 E4B, Ollama 0.40.22), and `none` applied it
+ *  every time. A model that can't think answers 400 to either. */
+export const OLLAMA_REASONING_EFFORT = 'low';
+export const OLLAMA_FORMAT_REASONING_EFFORT = 'none';
+
+/** `server|model` pairs that refused `reasoning_effort`, so later calls leave it off. In memory, per process. */
+const cannotThink = new Set<string>();
+export function resetOllamaThinkingMemo(): void { cannotThink.clear(); }
+
+/** The JSON shape the answer must take. `/v1/chat/completions` reads `response_format`; it ignores `format` (t/3431). */
+function responseFormatFor(opts: GenerateOptions): Record<string, unknown> {
+  if (opts.responseSchema) return { response_format: { type: 'json_schema', json_schema: { name: 'response', schema: opts.responseSchema } } };
+  return opts.jsonMode ? { response_format: { type: 'json_object' } } : {};
+}
+
+type OllamaReply = Awaited<ReturnType<typeof fetchWithDiagnostics>>;
+
+/** POST the chat request with `reasoning_effort`, once more without it if the model says it can't think. */
+async function postChat(fetchFn: FetchFn, base: string, reqBody: Record<string, unknown> & { model: string }, timeoutMs: number, signal: AbortSignal | undefined): Promise<OllamaReply> {
+  const post = (body: Record<string, unknown>): Promise<OllamaReply> => fetchWithDiagnostics(fetchFn, `${base}/v1/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: makeFetchSignal(timeoutMs, signal),
+  }, 120_000, 'Reading Ollama response');
+
+  const key = `${base}|${reqBody.model}`;
+  if (cannotThink.has(key)) return post(reqBody);
+  const effort = 'response_format' in reqBody ? OLLAMA_FORMAT_REASONING_EFFORT : OLLAMA_REASONING_EFFORT;
+  const first = await post({ ...reqBody, reasoning_effort: effort });
+  if (first.response.status !== 400 || !/does not support thinking/i.test(first.bodyText)) return first;
+  cannotThink.add(key);
+  getGlobalRecorder()?.record({
+    type: 'system.error',
+    component: 'ai-client',
+    level: 'warn',
+    message: `generateViaOllama: ${reqBody.model} does not support thinking; sending without reasoning_effort, now and for the rest of this process`,
+    data: { model: reqBody.model },
+  });
+  return post(reqBody);
+}
+
+/** An answer that is all reasoning: the output allowance ran out before the model started to answer. */
+function refuseThinkingOnly(apiModelId: string, maxTokens: number, completionTokens: number | undefined, reasoning: string): never {
+  throw new ActionableError({
+    goal: 'Generate text via Ollama',
+    problem: `${apiModelId} exhausted its token budget on reasoning (finish_reason: "length", max_tokens: ${maxTokens}, completion_tokens: ${completionTokens ?? 'unknown'}), producing 0 output chars. Reasoning preview: ${reasoning.slice(0, 150)}`,
+    location: 'ai-client.generateViaOllama',
+    nextSteps: ['Raise the server context window (OLLAMA_CONTEXT_LENGTH) if completion_tokens is well under max_tokens', 'Use a model that reasons less, or one without thinking', 'Retry the request'],
+  });
+}
 
 let fallbackWarned = false;
 /** Test hook: lets the once-per-process fallback WARN fire again. */
@@ -48,44 +124,18 @@ export async function isOllamaAvailable(fetchFn: FetchFn, baseUrl: string = OLLA
   }
 }
 
-export async function generateViaOllama(
-  fetchFn: FetchFn,
-  prompt: string,
-  apiModelId: string,
-  _apiKey: string, // unused — Ollama is local, no auth needed
-  opts: GenerateOptions,
-): Promise<ProviderResult> {
-  const timeoutMs = opts.timeoutMs!;
+interface OllamaJson {
+  model?: string; // provider-reported served identity (t/3677)
+  choices?: { message: { content: string; reasoning?: string; reasoning_content?: string }; finish_reason?: string }[];
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+}
 
-  const messages: { role: string; content: string }[] = [];
-  if (opts.systemMessage) messages.push({ role: 'system', content: opts.systemMessage });
-  messages.push({ role: 'user', content: prompt });
-
-  const reqBody: Record<string, unknown> = {
-    model: apiModelId,
-    messages,
-    temperature: opts.temperature ?? DEFAULT_TEMPERATURE,
-    max_tokens: opts.maxTokens ?? 8192,
-  };
-
-  // Structured JSON output via Ollama's format parameter
-  if (opts.responseSchema) {
-    reqBody.format = opts.responseSchema;
-  } else if (opts.jsonMode) {
-    reqBody.format = 'json';
-  }
-
-  const { response, bodyText, diagnostics } = await fetchWithDiagnostics(fetchFn, `${ollamaBaseFor(opts)}/v1/chat/completions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(reqBody),
-    signal: makeFetchSignal(timeoutMs, opts.signal),
-  }, 120_000, 'Reading Ollama response');
-
-  if (response.status === 503 || response.status === 500) {
+/** The parsed reply. THROWS on an error status, a body that isn't JSON, or one with no choices. */
+function readReply(status: number, ok: boolean, bodyText: string): OllamaJson & { choices: NonNullable<OllamaJson['choices']> } {
+  if (status === 503 || status === 500) {
     throw new ActionableError({
       goal: 'Generate text via Ollama',
-      problem: `Ollama ${response.status}: ${bodyText.slice(0, 200)}`,
+      problem: `Ollama ${status}: ${bodyText.slice(0, 200)}`,
       location: 'ai-client.generateViaOllama',
       nextSteps: [
         'Verify Ollama is running: ollama serve',
@@ -94,10 +144,10 @@ export async function generateViaOllama(
       ],
     });
   }
-  if (!response.ok) {
+  if (!ok) {
     throw new ActionableError({
       goal: 'Generate text via Ollama',
-      problem: `Ollama API error ${response.status}: ${bodyText.slice(0, 500)}`,
+      problem: `Ollama API error ${status}: ${bodyText.slice(0, 500)}`,
       location: 'ai-client.generateViaOllama',
       nextSteps: [
         'Check if Ollama is running: ollama serve',
@@ -107,11 +157,7 @@ export async function generateViaOllama(
     });
   }
 
-  let json: {
-    model?: string; // provider-reported served identity (t/3677)
-    choices?: { message: { content: string }; finish_reason?: string }[];
-    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
-  };
+  let json: OllamaJson;
   try {
     json = JSON.parse(bodyText);
   } catch {
@@ -130,6 +176,34 @@ export async function generateViaOllama(
       nextSteps: ['Retry the request', 'Try a different model'],
     });
   }
+  return { ...json, choices: json.choices };
+}
+
+export async function generateViaOllama(
+  fetchFn: FetchFn,
+  prompt: string,
+  apiModelId: string,
+  _apiKey: string, // unused — Ollama is local, no auth needed
+  opts: GenerateOptions,
+): Promise<ProviderResult> {
+  const timeoutMs = opts.timeoutMs!;
+
+  const messages: { role: string; content: string }[] = [];
+  if (opts.systemMessage) messages.push({ role: 'system', content: opts.systemMessage });
+  messages.push({ role: 'user', content: prompt });
+
+  const maxTokens = maxTokensFor(apiModelId, opts);
+  const reqBody = {
+    model: apiModelId,
+    messages,
+    temperature: opts.temperature ?? DEFAULT_TEMPERATURE,
+    max_tokens: maxTokens,
+    ...responseFormatFor(opts),
+  };
+
+  const { response, bodyText, diagnostics } = await postChat(fetchFn, ollamaBaseFor(opts), reqBody, timeoutMs, opts.signal);
+
+  const json = readReply(response.status, response.ok, bodyText);
   const text = json.choices[0].message.content;
   const u = json.usage;
   const usage = u ? {
@@ -138,5 +212,8 @@ export async function generateViaOllama(
     totalTokens: u.total_tokens,
   } : undefined;
   const rawStopReason = json.choices[0].finish_reason ?? undefined;
+  if (rawStopReason === 'length') warnCutOff(apiModelId, maxTokens, usage);
+  const reasoning = json.choices[0].message.reasoning ?? json.choices[0].message.reasoning_content;
+  if (!text && rawStopReason === 'length' && reasoning) refuseThinkingOnly(apiModelId, maxTokens, usage?.completionTokens, reasoning);
   return { text, usage, rawResponsePreview: text ? undefined : bodyText.slice(0, 200), stopReason: normalizeStopReason(rawStopReason), rawStopReason, diagnostics, providerReportedModel: json.model };
 }

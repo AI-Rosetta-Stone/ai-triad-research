@@ -81,6 +81,8 @@ export interface DynamicModelEntry {
   contextWindow: number;
   /** Timeout floor: inference speed depends on the user's hardware, so no overlay model gets less than this. */
   minTimeoutMs: number;
+  /** The server says the model reasons before it answers, so its output allowance must cover both (t/3423). */
+  thinks_by_default?: boolean;
 }
 
 /** Context window assumed for a discovered model when the server did not report one. */
@@ -98,7 +100,7 @@ export function dynamicModelId(baseUrl: string, name: string): string {
 /** Register the models found at `opts.baseUrl`. REPLACES everything previously registered for that host. */
 export function registerDynamicModels(
   backend: 'ollama',
-  models: readonly { name: string; num_ctx?: number }[],
+  models: readonly { name: string; num_ctx?: number; thinking?: boolean }[],
   opts: { baseUrl: string },
 ): DynamicModelEntry[] {
   const baseUrl = normalizeOllamaBaseUrl(opts.baseUrl);
@@ -113,6 +115,7 @@ export function registerDynamicModels(
     supportsTools: false,
     minTimeoutMs: DYNAMIC_MODEL_MIN_TIMEOUT_MS,
     contextWindow: m.num_ctx !== undefined && m.num_ctx > 0 ? m.num_ctx : DYNAMIC_MODEL_DEFAULT_CONTEXT_WINDOW,
+    ...(m.thinking ? { thinks_by_default: true } : {}),
   }));
   for (const e of entries) dynamicModels.set(e.id, e);
   return entries;
