@@ -93,7 +93,7 @@ function Get-TopicEvidenceSummary {
     Set-StrictMode -Version Latest
     $nodes = @(Get-TopicCampNodes -Context $Context)
     $index = Get-TopicSourceIndex -Context $Context
-    $indexIds = if ($null -ne $index -and $index.PSObject.Properties['index']) { @($index.index.PSObject.Properties.Name) } else { @() }
+    $indexIds = if ($null -ne $index -and $index.PSObject.Properties['index'] -and $null -ne $index.index) { @($index.index.PSObject.Properties | ForEach-Object { $_.Name }) } else { @() }
     $evidenced = [System.Collections.Generic.HashSet[string]]::new()
     $cited = [System.Collections.Generic.HashSet[string]]::new()
     $liveIds = [System.Collections.Generic.HashSet[string]]::new()
@@ -101,10 +101,10 @@ function Get-TopicEvidenceSummary {
     foreach ($id in $indexIds) {
         if (-not $liveIds.Contains($id)) { continue }
         $links = @($index.index.PSObject.Properties[$id].Value)
-        if (@($links | Where-Object { $_.link_source -in @('key_point', 'factual_claim') }).Count -gt 0) {
+        if (@($links | Where-Object { $null -ne $_ -and $_.PSObject.Properties['link_source'] -and $_.link_source -in @('key_point', 'factual_claim') }).Count -gt 0) {
             [void]$evidenced.Add($id)
         }
-        elseif (@($links | Where-Object { $_.link_source -eq 'citation' }).Count -gt 0) {
+        elseif (@($links | Where-Object { $null -ne $_ -and $_.PSObject.Properties['link_source'] -and $_.link_source -eq 'citation' }).Count -gt 0) {
             [void]$cited.Add($id)
         }
     }
@@ -297,8 +297,8 @@ function Get-TopicCoverageCells {
             foreach ($node in $nodes) {
                 if ($null -ne $Summary.Index -and $Summary.Index.PSObject.Properties['index'] -and $Summary.Index.index.PSObject.Properties[$node.Id]) {
                     foreach ($link in @($Summary.Index.index.PSObject.Properties[$node.Id].Value)) {
-                        if ($link.PSObject.Properties['source_id']) { [void]$documents.Add([string]$link.source_id) }
-                        if ($link.link_source -in @('key_point', 'factual_claim')) { [void]$sourced.Add($node.Id) }
+                        if ($null -ne $link -and $link.PSObject.Properties['source_id']) { [void]$documents.Add([string]$link.source_id) }
+                        if ($null -ne $link -and $link.PSObject.Properties['link_source'] -and $link.link_source -in @('key_point', 'factual_claim')) { [void]$sourced.Add($node.Id) }
                     }
                 }
             }
@@ -404,26 +404,49 @@ function New-TopicStatusContext {
     param([AllowEmptyString()][string]$Path, [psobject]$TopicContext, [switch]$CheckIndex)
     Set-StrictMode -Version Latest
     $packRoot = Resolve-TopicPackRoot -Path $Path -TopicContext $TopicContext
-    $ctx = if ($TopicContext) { $TopicContext } else { $null }
-    if (-not $ctx) {
-        $manifestPath = Join-Path $packRoot 'topic.json'
-        $manifest = if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
-            Read-TopicJsonFile -Path $manifestPath -AsHashtable
-        }
-        else { Get-RSBuiltInManifestForCompat }
-        $ctx = New-RSTopicContext -Manifest $manifest -DataRoot $packRoot -SourcesRoot (Join-Path $packRoot 'sources') -PackRoot $packRoot
-    }
     $flow = $null
     if (Test-Path -LiteralPath (Join-Path $packRoot 'setup' 'flow.json') -PathType Leaf) {
         try { $flow = Get-RSTopicFlow -Path $packRoot }
         catch { Write-Warning "Topic setup progress could not be read; the ordinary topic remains available: $($_.Exception.Message)" }
+    }
+    $ctx = if ($TopicContext) { $TopicContext } else { $null }
+    if (-not $ctx) {
+        $manifestPath = Join-Path $packRoot 'topic.json'
+        if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
+            $manifest = Read-TopicJsonFile -Path $manifestPath -AsHashtable
+            $ctx = New-RSTopicContext -Manifest $manifest -DataRoot $packRoot -SourcesRoot (Join-Path $packRoot 'sources') -PackRoot $packRoot
+        }
+        elseif ($null -ne $flow) {
+            $pending = if ($flow.Contains('pending') -and $null -ne $flow['pending']) { $flow['pending'] } else { @{} }
+            $manifest = [ordered]@{
+                packFormat = 1
+                topic = [ordered]@{
+                    id = if ($pending.Contains('topicId')) { [string]$pending['topicId'] } else { '' }
+                    name = if ($pending.Contains('name')) { [string]$pending['name'] } else { '' }
+                    issue = if ($pending.Contains('issue')) { [string]$pending['issue'] } else { '' }
+                    taxonomyDir = 'taxonomy'
+                    subtopics = @()
+                }
+                camps = @()
+            }
+            # Before stage 3 there is no valid topic manifest yet. This read-only pending view must
+            # not substitute the built-in AI camps or issue (Tech Lead review on #8708).
+            $ctx = [pscustomobject]@{
+                Manifest = $manifest; DataRoot = $packRoot; SourcesRoot = (Join-Path $packRoot 'sources')
+                PackRoot = $packRoot; TaxonomyDir = (Join-Path $packRoot 'taxonomy')
+            }
+        }
+        else {
+            $manifest = Get-RSBuiltInManifestForCompat
+            $ctx = New-RSTopicContext -Manifest $manifest -DataRoot $packRoot -SourcesRoot (Join-Path $packRoot 'sources') -PackRoot $packRoot
+        }
     }
     if ($ctx.PSObject.Properties['Flow']) { $ctx.Flow = $flow } else { Add-Member -InputObject $ctx -NotePropertyName Flow -NotePropertyValue $flow }
     $summary = Get-TopicEvidenceSummary -Context $ctx -CheckIndex:$CheckIndex
     $thresholds = Get-TopicThresholds -Context $ctx
     $corpus = Get-TopicCorpusInfo -Context $ctx
     $cells = @(Get-TopicCoverageCells -Context $ctx -Summary $summary -Thresholds $thresholds)
-    $thinCells = @($cells | Where-Object { $_.Documents -le $thresholds.thinCellDocuments })
+    $thinCells = @($cells | Where-Object { $_.Subtopic -ne 'unassigned' -and $_.Documents -le $thresholds.thinCellDocuments })
     $awaiting = $corpus.StrongCandidates + (Get-TopicPendingProposalCount -Context $ctx)
     $imbalance = $null
     foreach ($category in @('Beliefs', 'Desires', 'Intentions')) {

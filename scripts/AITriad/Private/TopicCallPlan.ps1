@@ -154,8 +154,12 @@ function New-TopicDocumentCallPart {
         ExpectedOutputTokens = 2000; MaxOutputTokens = 32768
     }
     # FIRE's guardrail is 26 calls in all: the initial extraction, one parse retry,
-    # and at most 24 refinements. Each refinement really sends MaxTokens 2048.
-    for ($i = 1; $i -le 25; $i++) {
+    # and at most 24 refinements. The retry repeats the initial call's 32,768-token limit.
+    @{
+        Part = "$DocId/fire-parse-retry"; Model = $Model; InputTokens = $estimated + $contextTokens
+        ExpectedOutputTokens = 2000; MaxOutputTokens = 32768
+    }
+    for ($i = 1; $i -le 24; $i++) {
         @{
             Part = "$DocId/fire-refinement-$i"; Model = $Model; InputTokens = $estimated + $contextTokens
             ExpectedOutputTokens = 200; MaxOutputTokens = 2048

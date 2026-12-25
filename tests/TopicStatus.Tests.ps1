@@ -9,6 +9,7 @@ Describe 'Get-TopicStatus and Get-TopicCoverage (t/3181)' -Tag 'topic' {
         function New-TestPack {
             $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
             $null = New-TopicPack -Path $root -Name 'Tidal power'
+            Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..' 'lib' 'topic' 'builtin-ai-manifest.json') -Destination (Join-Path $root 'topic.json')
             foreach ($id in 'doc-1', 'doc-2', 'doc-3') {
                 $sourceDir = Join-Path $root 'sources' $id
                 New-Item -ItemType Directory -Path $sourceDir -Force | Out-Null
@@ -63,6 +64,36 @@ Describe 'Get-TopicStatus and Get-TopicCoverage (t/3181)' -Tag 'topic' {
                     }
                 }
             } $Path $Through
+        }
+        function Complete-TestPackForDebate {
+            param([Parameter(Mandatory)][string]$Path)
+            $manifestPath = Join-Path $Path 'topic.json'
+            $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
+            $manifest.camps = @($manifest.camps[0], $manifest.camps[1])
+            if ($manifest.PSObject.Properties['compat'] -and $manifest.compat.PSObject.Properties['campFields']) {
+                $manifest.compat.PSObject.Properties.Remove('campFields')
+            }
+            $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $manifestPath
+            $tax = Join-Path $Path 'taxonomy' 'Origin'
+            $acc = Get-Content -Raw -LiteralPath (Join-Path $tax 'accelerationist.json') | ConvertFrom-Json
+            $safNodes = @($acc.nodes | ForEach-Object {
+                [pscustomobject]@{ id = ($_.id -replace '^acc-', 'saf-'); label = $_.label; description = $_.description; category = $_.category }
+            })
+            @{ nodes = $safNodes } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $tax 'safetyist.json')
+            $indexPath = Join-Path $tax 'source_index.json'
+            $index = Get-Content -Raw -LiteralPath $indexPath | ConvertFrom-Json
+            $index.index.'acc-beliefs-002' = @(
+                [pscustomobject]@{ source_id = 'doc-3'; link_source = 'citation' },
+                [pscustomobject]@{ source_id = 'doc-4'; link_source = 'citation' }
+            )
+            foreach ($node in $safNodes) {
+                $source = if ($node.id -eq 'saf-beliefs-001') { @([pscustomobject]@{ source_id = 'doc-1'; link_source = 'key_point' }, [pscustomobject]@{ source_id = 'doc-2'; link_source = 'factual_claim' }) }
+                    elseif ($node.id -eq 'saf-beliefs-002') { @([pscustomobject]@{ source_id = 'doc-3'; link_source = 'citation' }, [pscustomobject]@{ source_id = 'doc-4'; link_source = 'citation' }) }
+                    else { @() }
+                $index.index | Add-Member -NotePropertyName $node.id -NotePropertyValue $source
+            }
+            $index | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $indexPath
+            @{ minDocumentsPerCamp = 0 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Path 'setup' 'thresholds.json')
         }
     }
 
@@ -157,13 +188,41 @@ Describe 'Get-TopicStatus and Get-TopicCoverage (t/3181)' -Tag 'topic' {
         { Get-TopicStatus -Path $root } | Should -Not -Throw
     }
 
-    It 'returns no grid when a topic has no sub-topics' {
+    It 'handles an empty source-index object without treating nodes as cited' {
+        $indexPath = Join-Path $script:Pack 'taxonomy' 'Origin' 'source_index.json'
+        $index = Get-Content -Raw -LiteralPath $indexPath | ConvertFrom-Json
+        $index.index = [pscustomobject]@{}
+        $index | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $indexPath
+        $r = Get-TopicStatus -Path $script:Pack
+        $r.Measures.NodesNotIndexed | Should -Be 4
+        $r.Measures.NoSource | Should -Be 0
+        $r.Measures.Evidenced | Should -Be 0
+    }
+
+    It 'does not let the unassigned bucket block a fully covered topic' {
+        $root = New-TestPack
+        Complete-TestPackForDebate -Path $root
+        Approve-TestStages -Path $root
+        $r = Get-TopicStatus -Path $root
+        $r.NextAction.command | Should -Be 'Invoke-AITDebate'
+        $r.NextAction.reason | Should -Match 'ready to debate'
+        $cells = @(Get-TopicCoverage -Path $root)
+        @($cells | Where-Object Subtopic -EQ 'unassigned').Count | Should -Be 2
+    }
+
+    It 'returns no grid before stage 3 and does not invent the AI topic from pending setup' {
         $root = Join-Path $TestDrive 'no-subtopics'
         $null = New-TopicPack -Path $root -Name 'No subtopics'
+        # Stage 2 can exist before stage 3 writes topic.json: pending setup must still expose no AI camps.
+        @{ subtopics = @(@{ id = 'wind'; label = 'Wind'; description = 'Wind power' }) } |
+            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'setup' 'subtopics.json')
         @(Get-TopicCoverage -Path $root).Count | Should -Be 0
         $status = Get-TopicStatus -Path $root
         $status.Measures.Documents | Should -Be 0
         $status.Measures.AwaitingReview | Should -Be 0
+        $status.TopicId | Should -Be ''
+        $status.Name | Should -Be 'No subtopics'
+        $status.Issue | Should -Be ''
     }
 
     It 'uses the AI topic shape with no setup stages or sub-topics' {
@@ -180,16 +239,18 @@ Describe 'Get-TopicStatus and Get-TopicCoverage (t/3181)' -Tag 'topic' {
     }
 
     It 'returns flags and the finished-stage next action when thresholds allow debate' {
-        $thresholds = Join-Path $script:Pack 'setup' 'thresholds.json'
-        @{ minDocumentsPerCamp = 0; thinCellDocuments = -1; unknownThresholdName = 5 } | ConvertTo-Json | Set-Content -LiteralPath $thresholds
-        Approve-TestStages -Path $script:Pack
+        $root = New-TestPack
+        Complete-TestPackForDebate -Path $root
+        $thresholds = Join-Path $root 'setup' 'thresholds.json'
+        @{ minDocumentsPerCamp = 0; unknownThresholdName = 5 } | ConvertTo-Json | Set-Content -LiteralPath $thresholds
+        Approve-TestStages -Path $root
         & (Get-Module RosettaStone) { param($P)
             Update-RSSetupFlow -Path $P -Change {
                 param($f)
                 $f['flagged'] = @(@{ kind = 'node'; id = 'acc-beliefs-001'; stage = '2'; at = '2026-12-24T00:00:00Z' })
             }
-        } $script:Pack
-        $r = Get-TopicStatus -Path $script:Pack
+        } $root
+        $r = Get-TopicStatus -Path $root
         $r.State | Should -Be 'Ready'
         $r.Flagged.Count | Should -Be 1
         $r.NextAction.command | Should -Be 'Invoke-AITDebate'
