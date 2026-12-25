@@ -27,6 +27,6 @@
       "cc": 202
     }
   ],
-  "testCommand": "cd lib/debate && node ../../taxonomy-editor/node_modules/vitest/vitest.mjs run debateEngine/phases/crossRespond.characterization",
+  "testCommand": "node taxonomy-editor/node_modules/vitest/vitest.mjs run --root lib/debate debateEngine/phases/crossRespond.characterization",
   "mutation": "all"
 }
