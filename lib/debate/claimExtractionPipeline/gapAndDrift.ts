@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type { ExtendedAIAdapter } from '../aiAdapter.js';
 import type { GroundingCitation } from '../../ai-client/providers/gemini-search.js';
+import { factCheckSearchPrompt, factCheckVerdictPrompt } from '../factCheckSearchPrompt.js';
 import type {
   SpeakerId,
   ArgumentNetworkNode,
@@ -584,8 +585,7 @@ export const NOT_SEARCHED = 'No web search ran, so this claim is not checked.';
 function recordedAsUnsearched(
   ctx: ClaimExtractionContext,
   node: ArgumentNetworkNode,
-  result: { searchQueries?: string[]; citations?: GroundingCitation[] },
-  answer: { verdict?: string; evidence?: string; confidence?: number },
+  result: { text: string; searchQueries?: string[]; citations?: GroundingCitation[] },
 ): boolean {
   if (result.citations?.length || result.searchQueries?.length) return false;
   node.verification_status = 'unverifiable';
@@ -603,10 +603,9 @@ function recordedAsUnsearched(
       claim_id: node.id,
       claim_text: node.text,
       verdict: 'unverifiable',
-      model_answer: answer.evidence,
-      model_verdict: answer.verdict,
-      confidence: answer.confidence,
+      model_answer: result.text,
       web_search_used: false,
+      web_search_query_count: 0,
     },
   });
   return true;
@@ -654,24 +653,13 @@ export async function verifyPreciseClaims(
         if (evidenceResult) continue; // Successfully scored via evidence QBAF
       }
 
-      // ── Fallback: single-verdict web search
-      const prompt = `Verify this empirical claim using web search evidence.
+      // ── Fallback: search, then a verdict on what was found (t/3397)
+      const result = await adapter.generateTextWithSearch(factCheckSearchPrompt(node.text, ctx.config.domainPhrase), ctx.config.model);
+      if (recordedAsUnsearched(ctx, node, result)) continue;
+      const reply = await adapter.generateText(factCheckVerdictPrompt(node.text, result.text), ctx.config.model);
+      const parsed = parseJsonRobust(reply) as { verdict?: string; evidence?: string; confidence?: number };
 
-Claim: "${node.text}"
-
-Assess whether available evidence supports, disputes, or cannot verify this claim.
-
-Return ONLY JSON (no markdown, no code fences):
-{
-  "verdict": "verified" or "disputed" or "unverifiable",
-  "evidence": "1-2 sentence summary of the most relevant evidence found",
-  "confidence": "high" or "medium" or "low"
-}`;
-
-      const result = await adapter.generateTextWithSearch(prompt, ctx.config.model);
-      const parsed = parseJsonRobust(result.text) as { verdict?: string; evidence?: string; confidence?: number };
-
-      if (parsed.verdict && !recordedAsUnsearched(ctx, node, result, parsed)) {
+      if (parsed.verdict) {
         // Read-time alias shim: the prompt asks for legacy 'verified'; normalize to 'supported'.
         const verdict = normalizeVerdict(parsed.verdict);
         node.verification_status = verdict;
@@ -695,6 +683,7 @@ Return ONLY JSON (no markdown, no code fences):
             confidence: parsed.confidence,
             web_search_used: true,
             web_search_queries: result.searchQueries,
+            web_search_query_count: result.searchQueries?.length ?? 0,
             web_search_evidence: parsed.evidence,
             web_search_citations: result.citations,
           },
