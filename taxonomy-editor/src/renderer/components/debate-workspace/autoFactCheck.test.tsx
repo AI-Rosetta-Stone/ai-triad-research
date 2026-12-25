@@ -8,7 +8,7 @@ import { screen, fireEvent } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { renderWithTopic } from '../../topic/testing';
 import { storedCheckOf, isUnsearchedAutoCheck, ownDocumentsText, NOT_COMPLETED_TEXT, NO_VERDICT_TEXT } from './factCheckView';
-import { UNSEARCHED_AUTO_TEXT } from './GroundingNotice';
+import { UNSEARCHED_AUTO_TEXT, NO_RECORDED_SOURCES_TEXT } from './GroundingNotice';
 
 vi.mock('@bridge', () => ({ api: {} }));
 const { FactCheckCard } = await import('./StatementCard');
@@ -71,6 +71,25 @@ describe('an automatic fact check (t/3411)', () => {
     expect(screen.getByText(NO_VERDICT_TEXT)).toBeTruthy();
     expect(container.querySelector('[class*="debate-fact-check-supported"], [class*="debate-fact-check-disputed"]')).toBeNull();
     expect(ownDocumentsText(1, 1)).toBe("Scored from the project's documents: 1 passage supports this claim and 1 contradicts it.");
+  });
+
+  const asked = (factCheck: Record<string, unknown>) => ({ ...auto(), content: 'x', metadata: { fact_check: { verdict: 'supported', explanation: 'It did.', web_search_used: true, ...factCheck } } }) as unknown as TranscriptEntry;
+
+  it('a check a person asked for with no saved sources says so and has no Web search heading, whatever web_search_used says', () => {
+    const { container } = renderWithTopic(<FactCheckCard entry={asked({ web_search_evidence: 'The toll rose.', web_search_queries: ['toll'] })} />);
+    expect(screen.getByText(NO_RECORDED_SOURCES_TEXT)).toBeTruthy();
+    expect(container.querySelector('.debate-fact-check-supported')).toBeNull(); // Design: no verdict colour
+    details();
+    expect(screen.queryByRole('heading', { name: 'Web search' })).toBeNull();
+    expect(container.textContent).toContain('The toll rose.');
+    expect(container.textContent).not.toContain('Web search was not used');
+  });
+
+  it('one with saved sources keeps the heading and has no such line', () => {
+    renderWithTopic(<FactCheckCard entry={asked({ web_search_used: false, web_search_citations: [{ uri: 'https://example.org/a', title: 'A', segments: [] }] })} />);
+    details();
+    expect(screen.queryByText(NO_RECORDED_SOURCES_TEXT)).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Web search' })).toBeTruthy();
   });
 
   it('an entry with nothing recorded counts; pending, person-asked and our-documents checks do not', () => {

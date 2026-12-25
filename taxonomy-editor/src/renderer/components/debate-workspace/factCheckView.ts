@@ -56,6 +56,13 @@ function ownDocumentsCheck(metadata: Record<string, unknown>): Record<string, un
   };
 }
 
+/** t/3411: a check a person asked for with no saved web source. Judged from what was saved, never from `web_search_used`, which reads
+ *  true on checks with nothing to show for a search. It doesn't say no search ran: that can't be told. */
+export function hasNoRecordedSources(metadata: Record<string, unknown> | undefined): boolean {
+  const check = metadata?.fact_check as { web_search_citations?: unknown[] } | undefined;
+  return !!check && !check.web_search_citations?.length;
+}
+
 /** The check the card draws. With no verdict and no text the card would be a bare pill, so it says none was recorded. */
 export function cardCheckOf(metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
   const check = storedCheckOf(metadata);
