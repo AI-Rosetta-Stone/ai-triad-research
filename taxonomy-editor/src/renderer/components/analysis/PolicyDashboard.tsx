@@ -6,9 +6,9 @@ import { POV_KEYS } from '@lib/debate/types';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import type { PolicyRegistryEntry } from '../../hooks/useTaxonomyStore';
 import type { EdgesFile } from '../../types/taxonomy';
-import { PolicySourcesPanel, getPolicySourceIndex } from '../policy/PolicySourcesPanel';
+import { getPolicySourceIndex } from '../policy/PolicySourcesPanel';
 import type { PolicySourceReference } from '../policy/PolicySourcesPanel';
-import { StakeholderSection } from '../organizations/StakeholderSection';
+import { PolicyDetail } from '../policy/PolicyDetail';
 import { useEdgeWording } from '../shared/edgeWording';
 import { PolicyAlignmentSection, buildSharedPolicies, POLICY_ALIGNMENT_SECTION_ID } from './PolicyAlignmentSection';
 import './PolicyDashboard.css';
@@ -208,16 +208,7 @@ export function PolicyDashboard({ section }: PolicyDashboardProps = {}) {
         </button>
 
         {/* Selected policy detail */}
-        {selectedPolicyId && (
-          <div className="policy-dashboard-section">
-            <div className="policy-dashboard-detail-header">
-              <h3 className="policy-dashboard-section-title">Sources for {selectedPolicyId}</h3>
-              <button className="btn btn-ghost btn-sm" onClick={() => setSelectedPolicyId(null)}>Back</button>
-            </div>
-            <PolicySourcesPanel policyId={selectedPolicyId} />
-            <StakeholderSection nodeId={selectedPolicyId} queryType="policy" />
-          </div>
-        )}
+        {selectedPolicyId && <PolicyDetail policyId={selectedPolicyId} onBack={() => setSelectedPolicyId(null)} />}
 
         {/* Top 10 most-referenced */}
         <div className="policy-dashboard-section">

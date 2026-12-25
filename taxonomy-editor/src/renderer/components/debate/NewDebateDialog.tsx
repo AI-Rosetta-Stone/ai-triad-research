@@ -61,6 +61,11 @@ interface NewDebateDialogProps {
   initialAudience?: DebateAudience;
   /** t/1491 (Home): open with the source adder already on 'document' or 'url'; omitted ⇒ the plain topic form. */
   initialSourceType?: 'document' | 'url';
+  // t/3304: a debate started from a policy. The background opens filled but unfocused; the policy id is stored as the debate's source.
+  initialBackground?: string;
+  policyId?: string;
+  /** Called when the debate has been created, before onClose. */
+  onCreated?: () => void;
 }
 
 
@@ -128,10 +133,10 @@ function renderSeatTagIssueBanner(
     : null;
 }
 
-function buildDebateSourceArgs(sourceType: DebateSourceType, sourceRef: string, finalContent: string): { sourceTypeArg: DebateSourceType; sourceRefArg: string; contentArg: string } {
+function buildDebateSourceArgs(sourceType: DebateSourceType, sourceRef: string, finalContent: string, policyId = ''): { sourceTypeArg: DebateSourceType; sourceRefArg: string; contentArg: string } {
   return {
     sourceTypeArg: sourceType === 'other' ? 'topic' : sourceType,
-    sourceRefArg: sourceType === 'topic' || sourceType === 'other' ? '' : sourceRef.trim(),
+    sourceRefArg: sourceType === 'topic' || sourceType === 'other' ? policyId : sourceRef.trim(),
     contentArg: sourceType === 'topic' || sourceType === 'other' ? '' : finalContent,
   };
 }
@@ -964,7 +969,7 @@ function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setAc
             <AutoGrowTextarea id="ndd-background" className="ndd-adder-textarea" value={background}
               onChange={e => setBackground(e.target.value)}
               onBlur={() => { if (!background.trim()) setActiveAdder('none'); }}
-              rows={3} placeholder="Additional context for the debaters…" autoFocus />
+              rows={3} placeholder="Additional context for the debaters…" autoFocus={!background} />
             {background && (
               <button type="button" className="ndd-adder-collapse" onClick={() => { setBackground(''); setActiveAdder('none'); }}>Remove</button>
             )}
@@ -982,7 +987,7 @@ function DebateStartHint({ modelMissingLine }: { modelMissingLine?: string }) {
 
 // ── Main dialog ───────────────────────────────────────────────────────────────
 
-export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialAudience, initialSourceType }: NewDebateDialogProps) {
+export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialAudience, initialSourceType, initialBackground = '', policyId, onCreated }: NewDebateDialogProps) {
   const { createDebate, loadDebate } = useDebateStore(
     useShallow(s => ({ createDebate: s.createDebate, loadDebate: s.loadDebate }))
   );
@@ -991,12 +996,12 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
   // Topic / source
   const [topic, setTopic] = useState(seed.topic);
-  const [background, setBackground] = useState('');
+  const [background, setBackground] = useState(initialBackground);
   const [sourceType, setSourceType] = useState<DebateSourceType>(initialSourceType ?? 'topic'); // t/1491: Home's Attach a document / Use a URL
   const [sourceRef, setSourceRef] = useState('');
   const [sourceContent, setSourceContent] = useState('');
   const [fileName, setFileName] = useState('');
-  const [activeAdder, setActiveAdder] = useState<'none' | 'background' | 'source'>(initialSourceType ? 'source' : 'none');
+  const [activeAdder, setActiveAdder] = useState<'none' | 'background' | 'source'>(initialSourceType ? 'source' : initialBackground ? 'background' : 'none');
 
   // Debaters
   const [selected, setSelected] = useState<Set<SpeakerId>>(seed.povers);
@@ -1215,7 +1220,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
       const povers = resolvePovers(selected, userIsPover);
       const effectiveModel = useCustomModel ? customModel : globalModel;
       const debateModelOverride = useCustomModel ? customModel : undefined;
-      const { sourceTypeArg, sourceRefArg, contentArg } = buildDebateSourceArgs(activeAdder === 'source' ? sourceType : 'topic', sourceRef, finalContent);
+      const { sourceTypeArg, sourceRefArg, contentArg } = buildDebateSourceArgs(activeAdder === 'source' ? sourceType : 'topic', sourceRef, finalContent, policyId);
 
       const id = await createDebate(
         finalTopic, povers, userIsPover, sourceTypeArg, sourceRefArg, contentArg,
@@ -1233,6 +1238,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
       // t/2149: the title of a URL or document debate is drafted from the source and saved by createDebate (runInteractiveTitleDraft); the dialog makes no title call of its own.
 
+      onCreated?.();
       onClose();
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'new-debate-dialog', level: 'error', message: 'Failed to create debate', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
