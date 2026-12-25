@@ -188,15 +188,15 @@ On a new topic's Home, under the stage 7 row, two text rows each carry the tag `
 
 ## 10. The camp palette and symbols (criterion 5, mock 10)
 
-Five slots, fixed order: **orange, blue, purple, teal, rose**. A perspective's colour is chosen from five swatches (no typed colours); the next unused swatch is the default. Symbols: ◆ ▲ ● ■ ✚ (five distinct shapes), also chosen from a row, default in slot order.
+Five slots, fixed order: **orange, blue, purple, rose, olive** (teal is Situations’). A perspective's colour is chosen from five swatches (no typed colours); the next unused swatch is the default. Symbols: ◆ ▲ ● ■ ★ (five distinct shapes), also chosen from a row, default in slot order.
 
 | Slot | Light | Harvard | Dark | BKC |
 |---|---|---|---|---|
 | Orange | #b84e13 | #a35012 | #e89450 | #cc7e45 |
 | Blue | #2b5fad | #275498 | #7da3d6 | #6d94c2 |
 | Purple | #7b4fa6 | #6d4595 | #b69bd1 | #b18fc5 |
-| Teal | #0b7a75 | #0a6e69 | #4fc1b8 | #4bb0a8 |
 | Rose | #b3245c | #a21f55 | #ee7fa6 | #de7a9f |
+| Olive | #5f7312 | #566a10 | #b9cf5e | #a7bd53 |
 
 Computed: as text, every swatch is 4.5:1 or better on each theme's two surfaces (lowest: harvard orange 4.97, light orange on `--bg-secondary` 4.85, dark 5.65, bkc 5.04). Slots 1 to 3 equal today's AI perspective colours in each theme, so the AI topic does not change. Under simulated red-green colour blindness the blue and purple slots converge (minimum separation under protan vision is about 2), as the AI topic's own do today; for that reason **colour is never the only signal**: every perspective carries its symbol and its name wherever its colour appears (chips, tiles, grid rows, node rows). The picker shows a swatch as selected by a ring and a check, not by colour. A theme change re-resolves the swatch to the theme's value. The slot is a **new manifest field** (phase 3, through Shared Lib) beside the hex `color`, which stays as the value used where there is no theme (exports); the AI manifest's existing hex values are not slot colours and are unchanged.
 

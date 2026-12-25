@@ -7,6 +7,7 @@
 // Settings and Survey cards and the random-example link (useHomeReplay) are gone from Home. Ask a Question keeps its own route.
 
 import { useRef } from 'react';
+import { TopicSetupHome } from './topicSetup/TopicSetupHome';
 import { HomeStatusStrip } from './home/HomeStatusStrip';
 import { HomeHero } from './home/HomeHero';
 import { HomePerspectives, HomeSynthesis, HomeMoreWays, HomePersonas, HomeFeatured, HomeFooter } from './home/HomeSections';
@@ -16,6 +17,10 @@ import { offersOnlyReading, useOfferedTools } from '../hooks/useOfferedTools';
 import './RosettaStoneTab.css';
 
 export function RosettaStoneTab() {
+  return <TopicSetupHome><HomePage /></TopicSetupHome>;
+}
+
+function HomePage() {
   const topicRef = useRef<HTMLTextAreaElement>(null);
   const { tools, ready } = useOfferedTools(); // t/2789: what the topic offers decides which front page it gets
   // 'Debate' in the strip and the persona call-to-action both scroll to the debate box and focus it.

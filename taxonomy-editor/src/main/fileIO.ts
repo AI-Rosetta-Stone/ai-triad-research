@@ -25,7 +25,7 @@ import {
 } from '../../../lib/sourceIndex/types.js';
 import { verbatimSpans } from '../../../lib/sourceIndex/verbatim.js';
 import type { TopicContext } from '../../../lib/topic/index.js';
-import { servedTopic } from './servedTopic.js';
+import { assertTopicServed, servedTopic } from './servedTopic.js';
 import { createPolicyIdResolver, isRetiredPolicy, type PolicyLifecycle } from '../../../lib/policy/mergedPolicies.js';
 import { createTopicFolders, packSourcesDir } from './topicFolders.js';
 import { createDataFiles, folderFiles, isInside, isPackPathRefusal } from './packDataFiles.js';
@@ -129,12 +129,14 @@ function resolveDataPath(subPath: string): string {
 const folders = createTopicFolders({ configuredDir: () => resolveDataPath(loadDataConfig().taxonomy_dir), assertSafeId });
 const taxonomyDir = folders.taxonomyDir;
 // t/3217: a topic's files are read through the one safe path.
-export const dataFiles = createDataFiles({ root: () => resolveDataPath('.'), isPack: () => servedTopic().kind === 'pack' });
+export const dataFiles = createDataFiles({ root: () => resolveDataPath('.'), isPack: () => servedTopic().kind !== 'ai', assertWritable: assertTopicServed });
 export const getServedTaxonomyDir = folders.servedDir;
 
 /** Check if data directory exists and has taxonomy files */
 export function isDataAvailable(): boolean {
-  if (servedTopic().kind === 'refused') return true; // the data is there; the page must open to show the manifest's error (t/3121)
+  // The folder is there: the page must open to show the manifest's error (t/3121), or the topic's own screens. A pack may have no
+  // taxonomy files yet, and a topic still in setup has none (t/3407); neither is a machine without data.
+  if (servedTopic().kind !== 'ai') return true;
   try {
     const taxDir = getServedTaxonomyDir();
     return fs.existsSync(taxDir) && fs.readdirSync(taxDir).some(f => f.endsWith('.json') && f !== 'embeddings.json' && f !== 'edges.json');
@@ -182,6 +184,7 @@ export function validateDataRoot(): void {
 
   const { kind, ctx } = servedTopic();
   if (kind === 'refused') return; // the app must open to show why the manifest is unusable (t/3121)
+  if (kind === 'setup') return; // t/3407: a topic in setup has no taxonomy or dictionary yet
   // A pack need not have a dictionary, and its taxonomy folder is the manifest's.
   const REQUIRED_DIRS = kind === 'pack' ? [ctx.taxonomyDir] : ['taxonomy', 'dictionary'];
   for (const dir of REQUIRED_DIRS) {
@@ -248,7 +251,7 @@ function checkedPackSources(dir: string | null): string | null {
 
 export function getSourcesDir(): string | null {
   const topic = servedTopic();
-  if (topic.kind === 'refused') return null;
+  if (topic.kind === 'refused' || topic.kind === 'setup') return null;
   if (topic.kind === 'pack') return checkedPackSources(packSourcesDir(topic.ctx, PROJECT_ROOT));
   return resolveSourcesRoot({
     env: process.env.AI_TRIAD_SOURCES_ROOT,
@@ -330,6 +333,7 @@ const RENAME_RETRY_MS = 700;
 const renameWhileHeld = (from: string, to: string): void => renameSyncWithRetry(from, to, undefined, RENAME_RETRY_MS, recordLockHolder);
 
 export function writeStringAtomic(filePath: string, content: string, caller: string): void {
+  assertTopicServed(); // t/3407: the topic's own reason, not 'failed to write'
   try {
     dataFiles.write(filePath, content, renameWhileHeld);
   } catch (err) {

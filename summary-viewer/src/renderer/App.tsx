@@ -14,6 +14,8 @@ import SimilarResultsPane from './components/SimilarResultsPane';
 import PotentialEdgesPane from './components/PotentialEdgesPane';
 import ErrorBoundary from './components/ErrorBoundary';
 import SettingsDialog from './components/SettingsDialog';
+import TopicBlockedScreen, { gateStateFromFetchFailure } from './components/TopicBlockedScreen';
+import type { TopicGateState } from '../main/topicGate';
 
 function useThemeEffect() {
   const theme = useStore(s => s.theme);
@@ -45,6 +47,8 @@ export default function App() {
   const showSimilar = similarQuery !== null;
   const showPotentialEdges = potentialEdgesQuery !== null;
   const [showSettings, setShowSettings] = useState(false);
+  // t/3367: the main process classifies the open topic folder once at start (t/3366); when it is blocked the whole UI is replaced.
+  const [gate, setGate] = useState<TopicGateState | null>(null);
 
   useEffect(() => {
     // t/785: once the catalog settles, a saved retired/unknown model falls back to the default.
@@ -56,11 +60,19 @@ export default function App() {
     });
   }, []);
 
+  // t/3367: read the gate once; a blocked gate replaces the app UI with the blocking screen (Design, t/3367#3).
+  // A failed gate call must not leave the window blank (TL change request, #8772): show the broken screen instead.
   useEffect(() => {
-    if (!loaded) {
+    let active = true;
+    window.electronAPI.getTopicGate().then(g => { if (active) setGate(g); }).catch(err => { console.error('[SummaryViewer] topic gate fetch failed:', err); if (active) setGate(gateStateFromFetchFailure(err)); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!loaded && gate?.open) {
       loadSources();
     }
-  }, [loaded, loadSources]);
+  }, [loaded, loadSources, gate]);
 
   // Listen for Settings menu click
   useEffect(() => {
@@ -76,6 +88,10 @@ export default function App() {
     const ratio = 100 / p2p3Total;
     return [0, widths[1] * ratio, widths[2] * ratio];
   }, [pane1Visible, widths]);
+
+  // t/3367: Design ruled the blocked topic replaces the whole UI — Summary Viewer reads with the AI topic's camps, so
+  // read-only views of another topic's data would be wrong.
+  if (gate !== null && !gate.open) return <TopicBlockedScreen gate={gate} />;
 
   if (!loaded) return null;
 
