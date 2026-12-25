@@ -1,13 +1,13 @@
 {
   "_doc": "Camp-literal baseline for scripts/AITriad outside tests (t/1953). Must equal a fresh count (t/3266); rewrite with scripts/Measure-CampLiteral.ps1. Lines per category, not occurrences.",
   "totals": {
-    "files": 67,
+    "files": 60,
     "ValidateSetCamp": 3,
-    "TaxonomyFileName": 8,
+    "TaxonomyFileName": 7,
     "IdPrefixMap": 79,
-    "CampNameLiteral": 71,
-    "total": 161,
-    "filesNamingTaxonomyJson": 7
+    "CampNameLiteral": 64,
+    "total": 153,
+    "filesNamingTaxonomyJson": 6
   },
   "files": [
     {
@@ -75,44 +75,12 @@
       "total": 1
     },
     {
-      "file": "scripts/AITriad/Private/CuiTests/Test-CuiData001.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Private/CuiTests/Test-CuiDeb003Ux.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
-    },
-    {
       "file": "scripts/AITriad/Private/CuiTests/Test-CuiDeb004.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
       "CampNameLiteral": 2,
       "total": 2
-    },
-    {
-      "file": "scripts/AITriad/Private/CuiTests/Test-CuiTax001.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Private/CuiTests/Test-CuiTax003.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
     },
     {
       "file": "scripts/AITriad/Private/CuiTests/Test-CuiTax010.ps1",
@@ -435,23 +403,7 @@
       "total": 1
     },
     {
-      "file": "scripts/AITriad/Public/Invoke-IssueTypeClassification.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 2,
-      "total": 2
-    },
-    {
       "file": "scripts/AITriad/Public/Invoke-LogicalFormPass.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Public/Invoke-OrgClaimMatching.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 0,
@@ -529,14 +481,6 @@
       "IdPrefixMap": 0,
       "CampNameLiteral": 14,
       "total": 14
-    },
-    {
-      "file": "scripts/AITriad/Public/Test-CitationLinkIntegrity.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 1,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 0,
-      "total": 1
     },
     {
       "file": "scripts/AITriad/Public/Test-TaxonomyIntegrity.ps1",

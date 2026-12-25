@@ -2239,6 +2239,9 @@ function Get-PovClassificationSampleLocal {
 .PARAMETER PromptText
     The extraction prompt rendered for the topic (AITriad: Get-Prompt -Name 'metadata-extraction'). Required while the prompt
     file holds topic tokens, as it now does: without it the call throws rather than send a token to a model.
+.PARAMETER CampKey
+    The camp names accepted in pov_tags. This module has no topic context, so the caller passes its topic's camps (t/3359).
+    Defaults to the AI topic's three.
 .EXAMPLE
     $Meta = Get-AIMetadata -MarkdownText $Snapshot -SourceUrl 'https://example.com/paper' -PromptText $RenderedPrompt
     Write-Host "Title: $($Meta.title), POVs: $($Meta.pov_tags -join ', ')"
@@ -2256,7 +2259,8 @@ function Get-AIMetadata {
         [string]$FallbackTitle = '',
         [string]$Model         = 'gemini-2.5-flash-lite',
         [string]$ApiKey        = '',
-        [string]$PromptText    = ''
+        [string]$PromptText    = '',
+        [string[]]$CampKey     = @('accelerationist', 'safetyist', 'skeptic')
     )
 
     $BackendLabel = $Model
@@ -2395,7 +2399,7 @@ $Excerpt
     if ($null -eq $Parsed) { return $null }
 
     # Validate pov_tags
-    $ValidPovs    = @('accelerationist', 'safetyist', 'skeptic', 'cross-cutting', 'situations')
+    $ValidPovs    = @($CampKey) + 'cross-cutting', 'situations'
     $FilteredPovs = @()
     if ($Parsed.pov_tags) {
         $FilteredPovs = @($Parsed.pov_tags | Where-Object { $_ -in $ValidPovs })

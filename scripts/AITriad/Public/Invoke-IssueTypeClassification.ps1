@@ -38,7 +38,7 @@ function Invoke-IssueTypeClassification {
         reports once the running total would exceed -CostCeiling.
     .PARAMETER NodeIds
         Restrict the run to these node ids (e.g. the gold set). Default: every node across the
-        four taxonomy files (accelerationist/safetyist/skeptic/situations).
+        topic's taxonomy files (one per camp, and the situations).
     .PARAMETER Model
         Primary classification model. Default: Get-AITierModel -Tier basic -Backend gemini.
     .PARAMETER SecondModel
@@ -166,7 +166,7 @@ function Invoke-IssueTypeClassification {
     }
 
     # ── Gather nodes (both modes need the taxonomy lookup) ───────────────────
-    $PovByFile = @{ accelerationist = 'accelerationist'; safetyist = 'safetyist'; skeptic = 'skeptic'; situations = $null }
+    $PovByPrefix = (Get-TopicNodePrefixMap).PovByGlob   # '<prefix>-*' -> camp key, for the active topic (t/3359)
     $AllNodesById = @{}
     foreach ($PovKey in $script:TaxonomyData.Keys) {
         $PovFile = $script:TaxonomyData[$PovKey]
@@ -304,9 +304,8 @@ function Invoke-IssueTypeClassification {
         if ($Node.PSObject.Properties['parent_id'] -and $Node.parent_id -and $AllNodesById.ContainsKey([string]$Node.parent_id)) {
             $ParentLabel = [string]$AllNodesById[[string]$Node.parent_id].label
         }
-        $Pov = if ($NodeId -match '^(acc|saf|skp)-') {
-            @{ acc = 'accelerationist'; saf = 'safetyist'; skp = 'skeptic' }[$Matches[1]]
-        } else { 'situations' }
+        $Pov = $PovByPrefix["$($NodeId.Split('-')[0])-*"]
+        if (-not $Pov) { $Pov = 'situations' }
         $Category = if ($Node.PSObject.Properties['category'] -and $Node.category) { [string]$Node.category } else { 'none' }
         $Description = if ($Node.PSObject.Properties['description']) { [string]$Node.description } else { '' }
 

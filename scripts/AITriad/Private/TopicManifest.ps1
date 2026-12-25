@@ -254,6 +254,38 @@ function Get-TopicNodePrefixMap {
     $Maps
 }
 
+function Assert-AITopicOnly {
+    <#
+    .SYNOPSIS
+        Stops a command that only suits the built-in AI topic when another topic is open (t/3359).
+    .DESCRIPTION
+        The strict read, as in Invoke-AITDebate: a broken topic.json refuses too, instead of passing as the built-in topic.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Command,
+        [Parameter(Mandatory)][string]$Goal,
+        [Parameter(Mandatory)][string]$Reason
+    )
+    $TopicId = [string](Get-AITriadTopicManifest -DataRoot (Get-DataRoot))['topic']['id']
+    if ($TopicId -ceq 'ai-policy') { return }
+    New-ActionableError -Goal $Goal `
+        -Problem "$Command runs on the built-in AI topic only, and the active topic is '$TopicId'. $Reason" `
+        -Location $Command `
+        -NextSteps @('Run it with a data root whose topic.json is the AI topic (or that has none).') -Throw
+}
+
+function Get-TopicCampPrefixPattern {
+    <#
+    .SYNOPSIS
+        The active topic's camp prefixes as a regex alternation ('acc|saf|skp' on the AI topic), for matching node ids (t/3359).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    (@((Get-TopicNodePrefixMap).CampPrefixes) | ForEach-Object { [regex]::Escape($_) }) -join '|'
+}
+
 function Get-TopicCampFact {
     <#
     .SYNOPSIS

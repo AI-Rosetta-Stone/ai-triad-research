@@ -567,6 +567,139 @@ Describe 'A missing taxonomy file is named, not skipped in silence (t/3275): <Wo
     }
 }
 
+Describe 'Commands that know a camp by its id prefix, and commands for the AI topic only (t/3359): <World>' -Tag 'unit' -ForEach @(@{ World = 'AI topic' }, @{ World = 'pack-a' }, @{ World = 'pack-a with skeptic.json' }) {
+    BeforeAll {
+        # Loads the topic's files into the module, as the import does for the open topic.
+        function script:Import-WorldTaxonomy {
+            InModuleScope AITriad -Parameters @{ Tax = $script:Tax; Files = @($script:F) + 'situations.json' } {
+                param($Tax, $Files)
+                foreach ($f in $Files) { $script:TaxonomyData[[System.IO.Path]::GetFileNameWithoutExtension($f)] = Get-Content -Raw -LiteralPath (Join-Path $Tax $f) | ConvertFrom-Json }
+            }
+        }
+        # A site that serves this topic. $script:Paths = what it was asked for.
+        function script:Use-Site([string[]]$Camps, [switch]$NoTopic) {
+            $script:Paths = [System.Collections.Generic.List[string]]::new()
+            $script:SiteCamps = $Camps; $script:NoTopic = $NoTopic
+            Mock Invoke-RemoteCheck -ModuleName AITriad {
+                $script:Paths.Add($Path)
+                $no = [pscustomobject]@{ Success = $false; StatusCode = 404; ResponseMs = 1; Body = $null; Error = 'HTTP 404' }
+                $body = if ($Path -eq '/api/topic') { if ($script:NoTopic) { return $no }; [pscustomobject]@{ manifest = [pscustomobject]@{ camps = @($script:SiteCamps | ForEach-Object { [pscustomobject]@{ key = $_ } }) } } }
+                elseif ($Path -like '/api/taxonomy/*') {
+                    if (($Path -split '/')[-1] -notin (@($script:SiteCamps) + 'situations')) { return $no }
+                    [pscustomobject]@{ nodes = @([pscustomobject]@{ id = 'x'; label = 'L'; description = 'D'; category = 'Beliefs'; graph_attributes = [pscustomobject]@{ epistemic_type = 'e' } }) }
+                }
+                else { [pscustomobject]@{ available = $true; branch = 'b'; github = [pscustomobject]@{ rateLimit = [pscustomobject]@{ remaining = 5 } } } }
+                [pscustomobject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $body; Error = $null }
+            }
+        }
+    }
+
+    It 'Test-OrganizationEdgeIntegrity accepts a stance on a node of any camp, and no other prefix' {
+        script:Enter-World -World $World
+        $edges = Join-Path $script:Tax 'organization_edges.json'
+        script:Write-FixtureJson $edges ([ordered]@{ edges = @(foreach ($t in @($script:N) + 'zzz-beliefs-001') { [ordered]@{ source = 'org-001'; target = $t; type = 'ADVOCATES_FOR'; status = 'approved'; confidence = 0.9; rationale = 'r' } }) })
+        $r = InModuleScope AITriad -Parameters @{ P = $edges } { param($P) Test-OrganizationEdgeIntegrity -Path $P }
+        @($r.Issues | Where-Object Field -EQ 'target').Target | Should -Be @('zzz-beliefs-001')
+    }
+    It 'Get-SyntheticStatement names the topic''s prefixes when an id has none' {
+        script:Enter-World -World $World
+        $said = @(Get-SyntheticStatement -NodeId 'nothing' 3>&1 | ForEach-Object { "$_" })
+        $said | Should -Contain "Node id 'nothing' has no POV prefix ({$(@($script:N | ForEach-Object { $_.Split('-')[0] }) -join '|')}-…) — cannot locate its synthetic corpus."
+    }
+    It 'Invoke-IssueTypeClassification names the node''s own camp to the model' {
+        script:Enter-World -World $World
+        script:Import-WorldTaxonomy
+        script:Use-Model '{"types":[],"rationale":"x"}'
+        $script:Povs = [System.Collections.Generic.List[string]]::new()
+        Mock Get-Prompt -ModuleName AITriad { $script:Povs.Add("$($Replacements.label)=$($Replacements.pov)"); 'prompt' }
+        $null = Invoke-IssueTypeClassification -NodeIds (@($script:N) + 'sit-001') -SkipCrossCheck -OutputPath (Join-Path $TestDrive "$([guid]::NewGuid()).json") 6>$null 3>$null
+        $want = @(0..2 | ForEach-Object { "Label $($script:N[$_])=$($script:K[$_])" }) + 'A situation=situations'
+        @($script:Povs | Sort-Object -Unique) | Should -Be @($want | Sort-Object)
+    }
+    It 'Invoke-OrgClaimMatching matches a claim to a node of the second camp, and names that camp to both checks' {
+        script:Enter-World -World $World
+        script:Import-WorldTaxonomy
+        $claims = Join-Path $script:Root 'claims.json'; $emb = Join-Path $script:Root 'emb.json'
+        script:Write-FixtureJson $claims @{ claims = @(@{ org_id = 'org-001'; source_id = 'doc-1'; polarity = 'asserts'; extraction_confidence = 0.9; canonical_proposition = 'A claim.'; text = 'A claim.'; text_verbatim = 'A claim.' }) }
+        script:Write-FixtureJson $emb @{ nodes = @{ $script:N[1] = @{ vector = @(1.0, 0.0) }; 'zzz-beliefs-001' = @{ vector = @(1.0, 0.0) }; 'pol-001' = @{ vector = @(1.0, 0.0) } } }
+        $r = InModuleScope AITriad -Parameters @{ C = $claims; E = $emb } {
+            param($C, $E)
+            function python { process { $o = [ordered]@{}; foreach ($i in ($input | Out-String | ConvertFrom-Json)) { $o[$i.id] = @(1.0, 0.0) }; $o | ConvertTo-Json -Depth 5 -Compress } }
+            Mock Get-OrganizationEdgesStore { [pscustomobject]@{ edges = @() } }
+            Mock Get-OrgDisplayNameMap { @{} }
+            Mock Get-OrgEdgeDocumentTitle { '' }
+            Mock Test-NliDirectionalGateFrozen { $false }
+            $script:SeenPov = [System.Collections.Generic.List[string]]::new()
+            Mock Test-DirectionalAgreement { foreach ($p in $Pair) { $script:SeenPov.Add($p.NodePov); [pscustomobject]@{ Id = $p.Id; Direction = 'agrees'; Confidence = 0.9; Method = 'm' } } }
+            Mock Test-OrgEndorsement { foreach ($p in $Pair) { $script:SeenPov.Add($p.NodePov); [pscustomobject]@{ Id = $p.Id; Endorsement = 'endorses'; Verdict = 'endorses'; Reason = 'r'; Method = 'm'; Rationale = 'r'; Model = 'm' } } }
+            $o = Invoke-OrgClaimMatching -ClaimsPath $C -EmbeddingsPath $E -MatchThreshold 0.60 -Confirm:$false 3>$null 6>$null
+            [pscustomobject]@{ Nodes = @($o.Proposals.NodeId); Povs = @($script:SeenPov | Sort-Object -Unique) }
+        }
+        $r.Nodes | Should -Be @($script:N[1])
+        $r.Povs | Should -Be @($script:K[1])
+    }
+    It 'Test-CitationLinkIntegrity knows the nodes of every camp, and a missing one is a missing idea' {
+        script:Enter-World -World $World
+        script:Write-Summary
+        $run = { @((Test-CitationLinkIntegrity -SkipSourceResolution -WarningAction SilentlyContinue 6>$null).results | Where-Object leg -EQ 'a').offenders }
+        @(& $run) | Should -BeNullOrEmpty
+        $gone = $script:N[1] -replace '001$', '999'
+        $file = Join-Path $script:Root 'summaries' 'doc-1.json'
+        [System.IO.File]::WriteAllText($file, [System.IO.File]::ReadAllText($file).Replace($script:N[1], $gone))
+        $bad = @(& $run)
+        $bad.ref | Should -Be @($gone)
+        $bad.class | Should -Be @('belief')
+    }
+    It 'Import-AITriadDocument tells the metadata step which camps the topic has' {
+        script:Enter-World -World $World
+        Mock Get-AIModelKeyStatus -ModuleName AITriad { [pscustomobject]@{ HasKey = $true; Backend = 'gemini'; EnvHint = 'e' } }
+        $script:CampsGiven = $null
+        Mock Get-AIMetadata -ModuleName AITriad { $script:CampsGiven = $CampKey; $null }
+        Mock Invoke-TopicBudgetedCall -ModuleName AITriad { & $Caller }
+        $file = Join-Path $TestDrive "$([guid]::NewGuid()).md"
+        [System.IO.File]::WriteAllText($file, "# A paper`n`nSome text about the topic.`n", $script:Utf8)
+        $null = Import-AITriadDocument -File $file -SkipWayback -NoSummarize 6>$null 3>$null
+        $script:CampsGiven | Should -Be $script:K
+    }
+
+    It 'the site checks <Name> asks for the camps the site serves' -ForEach @(@{ Name = 'Test-CuiData001' }, @{ Name = 'Test-CuiTax001' }, @{ Name = 'Test-CuiTax003' }) {
+        script:Enter-World -World $World
+        script:Use-Site 'red', 'blue'   # not the topic open here
+        $r = InModuleScope AITriad -Parameters @{ N = $Name } { param($N) & $N -BaseUrl 'http://site' }
+        $r.Pass | Should -BeTrue
+        @($script:Paths | Where-Object { $_ -like '/api/taxonomy/*' } | Sort-Object -Unique) | Should -Be @('/api/taxonomy/blue', '/api/taxonomy/red', '/api/taxonomy/situations')
+    }
+    It 'the site checks <Name> reads the first camp the site serves' -ForEach @(@{ Name = 'Test-CuiTax002' }, @{ Name = 'Test-CuiData002' }) {
+        script:Enter-World -World $World
+        script:Use-Site 'red', 'blue'
+        $r = InModuleScope AITriad -Parameters @{ N = $Name } { param($N) & $N -BaseUrl 'http://site' }
+        $r.Pass | Should -BeTrue
+        @($script:Paths | Where-Object { $_ -like '/api/taxonomy/*' } | Sort-Object -Unique) | Should -Be @('/api/taxonomy/red')
+    }
+    It 'a site that does not name its camps is checked for the open topic''s camps, with a warning' {
+        script:Enter-World -World $World
+        script:Use-Site $script:K -NoTopic
+        $out = @(InModuleScope AITriad { Get-CuiTopicCampKey -BaseUrl 'http://site' } 3>&1)
+        @($out | Where-Object { $_ -is [string] }) | Should -Be $script:K
+        @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { "$_" }) | Should -Contain "http://site/api/topic gave no camps (HTTP 404); checking the camps of the topic open on this machine: $($script:K -join ', ')."
+    }
+
+    It '<Name> runs on the AI topic only' -ForEach @(
+        @{ Name = 'Show-TriadDialogue'; Run = { Show-TriadDialogue -Topic 'T' -Model 'gemini-3.5-flash-lite' 6>$null 3>$null }; Reason = 'Its three debaters are written for that topic.' }
+        @{ Name = 'Invoke-LogicalFormPass'; Run = { Invoke-LogicalFormPass -MaxClaims 1 6>$null 3>$null }; Reason = 'The saved format has a place for that topic''s three camps only.' }
+    ) {
+        script:Enter-World -World $World
+        Mock Get-AIModelKeyStatus -ModuleName AITriad { [pscustomobject]@{ HasKey = $false; Backend = 'b'; EnvHint = 'e' } }
+        Mock Invoke-AIApi -ModuleName AITriad { throw 'no model may be asked' }
+        $before = script:Get-TaxText
+        $err = try { $null = & $Run; '' } catch { $_.Exception.Message }
+        if ($World -eq 'AI topic') { $err | Should -Not -Match 'AI topic only' }
+        else { $err | Should -Match ([regex]::Escape("$Name runs on the built-in AI topic only, and the active topic is 'tidal-power'. $Reason")) }
+        $after = script:Get-TaxText
+        $after.Keys.Count | Should -Be $before.Keys.Count
+    }
+}
+
 Describe 'The write guard, function by function (t/3271)' -Tag 'unit' {
     BeforeAll {
         # Runs a private function of the module and gives its result, or the message it threw.

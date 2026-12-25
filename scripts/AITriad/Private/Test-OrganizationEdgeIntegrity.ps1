@@ -60,7 +60,7 @@ function Test-OrganizationEdgeIntegrity {
     # lowercase slug that is NOT already claimed by another id family (org-/sit-/pol-/BDI shortcut
     # via the family switch below), and forbid the reserved prefixes to prevent misrouting.
     $srcIdRegex    = '^(?!org-|sit-|pol-)[a-z0-9][a-z0-9._-]{2,}$'
-    $bdiIdRegex    = '^(acc|saf|skp)-(beliefs|desires|intentions)-\d+$'
+    $bdiIdRegex    = "^($(Get-TopicCampPrefixPattern))-(beliefs|desires|intentions)-\d+`$"   # the active topic's camps (t/3359)
     $dateRegex     = '^\d{4}-\d{2}-\d{2}$'
 
     $orgTypes    = @('ALLIED_WITH','COMPETES_WITH','FUNDS')

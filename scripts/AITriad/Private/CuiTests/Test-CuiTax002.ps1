@@ -11,9 +11,10 @@ function Test-CuiTax002 {
     Set-StrictMode -Version Latest
     $Sw = [System.Diagnostics.Stopwatch]::StartNew()
     $Checks = [System.Collections.Generic.List[PSObject]]::new()
+    $Camps = @(Get-CuiTopicCampKey -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec)   # the site's own topic (t/3359)
 
-    # Check 1: Load accelerationist taxonomy and pick first node with graph_attributes
-    $r = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/taxonomy/accelerationist' -TimeoutSec $TimeoutSec -ExpectedField 'nodes'
+    # Check 1: Load the first camp's taxonomy and pick first node with graph_attributes
+    $r = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path "/api/taxonomy/$($Camps[0])" -TimeoutSec $TimeoutSec -ExpectedField 'nodes'
     $HasNodes = $r.Success -and $r.Body.PSObject.Properties['nodes'] -and @($r.Body.nodes).Count -gt 0
     $Checks.Add((New-CuiCheckResult -Check 'Taxonomy loads' -Pass $HasNodes `
         -Detail $(if ($HasNodes) { "$(@($r.Body.nodes).Count) nodes" } else { "Failed: $($r.Error)" }) -Ms $r.ResponseMs))

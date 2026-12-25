@@ -49,12 +49,13 @@ function Test-CuiDeb003Ux {
         $Screenshots.Add((Invoke-UxScreenshot -Session $Session -Path (Join-Path $ScreenshotDir 'claims-panel.png')))
 
         # Check 2: Debate statements have speaker labels
+        $SpeakersJson = ConvertTo-Json -Compress -InputObject (@(Get-CuiTopicCampKey -BaseUrl $BaseUrl) + 'system')
         $CheckSw = [System.Diagnostics.Stopwatch]::StartNew()
         $speakerOk = Invoke-UxEvaluate -Session $Session -Expression @"
 (() => {
   const statements = document.querySelectorAll('.debate-statement');
   if (statements.length === 0) return false;
-  const speakers = ['accelerationist', 'safetyist', 'skeptic', 'system'];
+  const speakers = $SpeakersJson;
   return speakers.some(s => document.querySelector('.debate-speaker-' + s));
 })()
 "@

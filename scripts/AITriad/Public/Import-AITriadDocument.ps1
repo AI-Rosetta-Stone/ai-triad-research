@@ -361,7 +361,8 @@ function Import-AITriadDocument {
                         -SourceUrl     $SourceUrl `
                         -FallbackTitle $Title `
                         -Model         $Model `
-                        -PromptText    (Get-Prompt -Name 'metadata-extraction')
+                        -PromptText    (Get-Prompt -Name 'metadata-extraction') `
+                        -CampKey       (Get-TopicNodePrefixMap).CampKeys
                 }
             } catch {
                 Write-Warn "AI enrichment threw an exception — continuing with heuristics: $_"

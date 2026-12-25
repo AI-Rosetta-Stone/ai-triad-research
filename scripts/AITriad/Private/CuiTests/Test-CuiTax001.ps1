@@ -11,6 +11,7 @@ function Test-CuiTax001 {
     Set-StrictMode -Version Latest
     $Sw = [System.Diagnostics.Stopwatch]::StartNew()
     $Checks = [System.Collections.Generic.List[PSObject]]::new()
+    $Camps = @(Get-CuiTopicCampKey -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec)   # the site's own topic (t/3359)
 
     # Check 1: GET /api/data/available → { available: true }
     $r = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/data/available' -TimeoutSec $TimeoutSec -ExpectedField 'available'
@@ -18,8 +19,8 @@ function Test-CuiTax001 {
     $Checks.Add((New-CuiCheckResult -Check 'Data available' -Pass $DataAvail `
         -Detail $(if ($DataAvail) { 'available=true' } else { "Failed: $($r.Error)" }) -Ms $r.ResponseMs))
 
-    # Checks 2-5: Each POV file loads with nodes > 0
-    foreach ($Pov in @('accelerationist', 'safetyist', 'skeptic', 'situations')) {
+    # Then one check per camp, and the situations: each POV file loads with nodes > 0
+    foreach ($Pov in @($Camps) + 'situations') {
         $r = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path "/api/taxonomy/$Pov" -TimeoutSec $TimeoutSec -ExpectedField 'nodes'
         $NodeCount = 0
         if ($r.Success -and $r.Body.PSObject.Properties['nodes']) {
@@ -30,8 +31,8 @@ function Test-CuiTax001 {
             -Detail $(if ($Pass) { "$NodeCount nodes" } else { "Failed: $($r.Error)" }) -Ms $r.ResponseMs))
     }
 
-    # Check 6: Validate node shape (id, label, category) on first POV
-    $r = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/taxonomy/accelerationist' -TimeoutSec $TimeoutSec
+    # Last check: Validate node shape (id, label, category) on first POV
+    $r = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path "/api/taxonomy/$($Camps[0])" -TimeoutSec $TimeoutSec
     $ShapeOk = $false
     if ($r.Success -and $r.Body.PSObject.Properties['nodes'] -and @($r.Body.nodes).Count -gt 0) {
         $Node = $r.Body.nodes[0]
