@@ -25,6 +25,7 @@ function Invoke-BatchDocumentSet {
     )
 
     $stageLocked = $false
+    $fireMode = if ($IterativeExtraction) { 'Fire' } elseif ($AutoFire) { 'AutoFire' } else { 'None' }
     $flow = Get-RSTopicFlow -Path (Get-DataRoot)
     if ($null -ne $flow) {
         Lock-RSTopicStage -Path (Get-DataRoot) -Stage 6
@@ -42,7 +43,10 @@ function Invoke-BatchDocumentSet {
         foreach ($Item in $Doc) {
             $DocSharedParams = $SharedParams.Clone()
             $DocSharedParams['SystemPromptTemplate'] = $SystemPrompt
-            $callPlan = if ($null -ne $flow) { New-TopicBatchSummaryPlan -Doc @($Item) -Model $DocSharedParams['Model'] } else { $null }
+            $callPlan = if ($null -ne $flow) {
+                New-TopicBatchSummaryPlan -Doc @($Item) -Model $DocSharedParams['Model'] -FireMode $fireMode `
+                    -SystemPrompt $DocSharedParams['SystemPromptTemplate'] -OutputSchema $DocSharedParams['OutputSchema'] -TaxonomyJson $DocSharedParams['TaxonomyJson']
+            } else { $null }
             # t/1774 — shared capture: never throws, returns a failure record on error.
             try {
                 $Result = if ($null -eq $callPlan -or $callPlan.Parts.Count -eq 0) {

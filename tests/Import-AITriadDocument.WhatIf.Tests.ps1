@@ -23,6 +23,9 @@ Describe 'Import-AITriadDocument -WhatIf (t/3175)' -Tag 'ingestion','cost' {
         Mock Submit-ToWaybackMachine -ModuleName AITriad { }
         Mock Get-AIMetadata -ModuleName AITriad { throw 'metadata must not run under -WhatIf' }
         Mock Invoke-BatchSummary -ModuleName AITriad { throw 'summary must not run under -WhatIf' }
+        & (Get-Module RosettaStone) { param($P)
+            Update-RSSetupFlow -Path $P -Create -Change { param($f) }
+        } $script:IsoRoot
     }
 
     It 'returns metadata and summary costs without calling AI or writing a source' {
@@ -52,6 +55,14 @@ Describe 'Import-AITriadDocument -WhatIf (t/3175)' -Tag 'ingestion','cost' {
         Test-Path -LiteralPath (Join-Path $inbox 'two.md') | Should -BeTrue
         Should -Invoke Get-AIMetadata -ModuleName AITriad -Times 0 -Exactly
         Should -Invoke Invoke-BatchSummary -ModuleName AITriad -Times 0 -Exactly
+    }
+
+    It 'does not price an unpriced model when the topic has no setup flow' {
+        Remove-Item -LiteralPath (Join-Path $script:IsoRoot 'setup' 'flow.json') -Force
+        { Import-AITriadDocument -File $script:File -Model 'openai-o4-mini' -WhatIf 6>$null 3>$null } | Should -Not -Throw
+        Should -Invoke Get-AIMetadata -ModuleName AITriad -Times 0 -Exactly
+        Should -Invoke Invoke-BatchSummary -ModuleName AITriad -Times 0 -Exactly
+        @(Get-ChildItem -LiteralPath $script:Sources -Directory -Force | Where-Object { $_.Name -notmatch '^[._]' }).Count | Should -Be 0
     }
 
     It 'returns a zero-call plan when enrichment and summarisation are skipped' {

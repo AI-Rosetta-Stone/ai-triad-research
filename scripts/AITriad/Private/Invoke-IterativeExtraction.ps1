@@ -1,6 +1,8 @@
 ﻿# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
+. (Join-Path $PSScriptRoot 'TopicUsage.ps1')
+
 # FIRE — Confidence-gated iterative claim extraction.
 # Dot-sourced by AITriad.psm1 — do NOT export.
 
@@ -101,6 +103,7 @@ function Invoke-IterativeExtraction {
         ClaimsExhausted           = 0
         ClaimsDroppedVerification = 0
         TerminationReason         = 'all_confident'
+        Usage                     = New-TopicUsageTotal
     }
 
     # ── Phase 1: Initial extraction (same as single-shot) ─────────────────────
@@ -121,6 +124,7 @@ function Invoke-IterativeExtraction {
         -JsonMode `
         -TimeoutSec  600
 
+    Add-TopicResultUsage -Total $Ctx.Usage -Result $InitialResult
     if ($null -eq $InitialResult) {
         New-ActionableError -Goal 'FIRE initial extraction' `
             -Problem 'AI API returned null' `
@@ -144,6 +148,7 @@ function Invoke-IterativeExtraction {
             RawText    = $InitialResult.Text
             Backend    = $InitialResult.Backend
             FireStats  = $FailedStats
+            Usage      = ConvertTo-TopicUsageObject -Total $Ctx.Usage
         }
     }
     # Not a parse failure: carry the parsed value through exactly as the inline code did. An empty
@@ -162,6 +167,7 @@ function Invoke-IterativeExtraction {
             FireStats = New-FireStats -ConfidenceThreshold $ConfidenceThreshold -TotalApiCalls 1 `
                 -ElapsedSeconds $Stopwatch.Elapsed.TotalSeconds -TerminationReason 'no_claims' `
                 -MaxIterPerClaim $MaxIterPerClaim -MaxIterPerDoc $MaxIterPerDoc -WallClockSeconds $WallClockSeconds -MaxApiCalls $MaxApiCalls
+            Usage     = ConvertTo-TopicUsageObject -Total $Ctx.Usage
         }
     }
 
@@ -239,6 +245,7 @@ function Invoke-IterativeExtraction {
             -ElapsedSeconds $Stopwatch.Elapsed.TotalSeconds `
             -TerminationReason $Ctx.TerminationReason `
             -MaxIterPerClaim $MaxIterPerClaim -MaxIterPerDoc $MaxIterPerDoc -WallClockSeconds $WallClockSeconds -MaxApiCalls $MaxApiCalls
+        Usage     = ConvertTo-TopicUsageObject -Total $Ctx.Usage
     }
 }
 
@@ -505,6 +512,7 @@ function Invoke-FireClaimRefinementLoop {
                 -ResponseSchema $RefinementSchema `
                 -TimeoutSec  30
 
+            if ($Ctx.Contains('Usage') -and $null -ne $Ctx.Usage) { Add-TopicResultUsage -Total $Ctx.Usage -Result $RefResult }
             if ($RefResult -and $RefResult.Text) {
                 $RefText = $RefResult.Text -replace '(?s)^```json\s*', '' -replace '(?s)\s*```$', ''
                 try {

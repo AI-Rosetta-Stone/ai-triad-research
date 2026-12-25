@@ -2,6 +2,8 @@
 # Licensed under the MIT License. See LICENSE file in the project root.
 
 # Shared pipeline worker for POV summary extraction.
+
+. (Join-Path $PSScriptRoot 'TopicUsage.ps1')
 # Single source of truth for: CHESS → RAG → Prompt → FIRE/Single-shot → Density → Unmapped resolution
 # Called by Invoke-POVSummary (interactive) and Invoke-DocumentSummary (batch).
 # Dot-sourced by AITriad.psm1 — do NOT export.
@@ -30,9 +32,13 @@ function Invoke-PipelineFireExtractionWithRetry {
         [ValidateRange(1, 5)][int]$MaxAttempts = 2
     )
     $Result = $null
+    $UsageTotal = New-TopicUsageTotal
+    $TotalApiCalls = 0
     for ($Attempt = 1; $Attempt -le $MaxAttempts; $Attempt++) {
         $Result = Invoke-IterativeExtraction -Prompt $Prompt -SystemInstruction $SystemInstruction -Model $Model -ApiKey $ApiKey -Temperature $Temperature -MaxTokens $MaxTokens
+        Add-TopicResultUsage -Total $UsageTotal -Result $Result
         $Stats = if ($Result -is [System.Collections.IDictionary] -and $Result.Contains('FireStats')) { $Result['FireStats'] } else { $null }
+        if ($Stats -is [System.Collections.IDictionary] -and $Stats.Contains('total_api_calls')) { $TotalApiCalls += [int]$Stats['total_api_calls'] }
         $Reason = if ($Stats -is [System.Collections.IDictionary] -and $Stats.Contains('termination_reason')) { [string]$Stats['termination_reason'] } else { '' }
         $Failed = ($Result -is [System.Collections.IDictionary]) -and ($null -eq $Result['Summary']) -and ($Reason -eq 'parse_failed')
         if (-not $Failed) { break }
@@ -48,6 +54,8 @@ function Invoke-PipelineFireExtractionWithRetry {
         $Tries = [Math]::Min($Attempt, $MaxAttempts)
         if ($Stats -is [System.Collections.IDictionary]) { $Stats['parse_attempts'] = $Tries; $Stats['parse_retries'] = $Tries - 1 }
     }
+    if ($Stats -is [System.Collections.IDictionary]) { $Stats['total_api_calls'] = $TotalApiCalls }
+    if ($Result -is [System.Collections.IDictionary]) { $Result['Usage'] = ConvertTo-TopicUsageObject -Total $UsageTotal }
     $Result
 }
 function Invoke-SummaryPipeline {
@@ -191,6 +199,8 @@ $SnapshotText
     $JsonRepaired = $false
     $Truncated = $null
     $OutputTokens = $null
+    $UsageTotal = New-TopicUsageTotal
+    $TotalApiCalls = 0
 
     if ($IterativeExtraction) {
         Write-Verbose "Pipeline: using FIRE iterative extraction"
@@ -202,6 +212,8 @@ $SnapshotText
         $SummaryObject = $FireResult.Summary
         $AiBackend = $FireResult.Backend
         $FireStats = $FireResult.FireStats
+        Add-TopicResultUsage -Total $UsageTotal -Result $FireResult
+        if ($FireStats -is [System.Collections.IDictionary] -and $FireStats.Contains('total_api_calls')) { $TotalApiCalls += [int]$FireStats['total_api_calls'] }
         $FireRawText = if ($FireResult -is [System.Collections.IDictionary] -and $FireResult.Contains('RawText')) { $FireResult['RawText'] } else { $null }   # kept for the failure diagnosis below
 
         $DensityCheck = Write-SummaryDensityWarnings -SummaryObject $SummaryObject -PovTags $PovTagsArray -DocId $DocId
@@ -215,6 +227,8 @@ $SnapshotText
             -DocId $DocId -PovTagsArray $PovTagsArray
         if ($Single.Failed) { return $Single.FailureResult }
 
+        Add-TopicResultUsage -Total $UsageTotal -Result $Single
+        $TotalApiCalls++
         $SummaryObject = $Single.SummaryObject
         $AiBackend = $Single.Backend
         $Truncated = $Single.Truncated
@@ -242,6 +256,8 @@ $SnapshotText
             Stage = 'fire-initial-extraction'; TerminationReason = $Reason; ReplyLength = $Reply.Length
             ParseAttempts = $(if ($FireStats -is [System.Collections.IDictionary] -and $FireStats.Contains('parse_attempts')) { [int]$FireStats['parse_attempts'] } else { 1 })
             ReplyHead = $Reply.Substring(0, [math]::Min(200, $Reply.Length))
+            Usage = ConvertTo-TopicUsageObject -Total $UsageTotal
+            total_api_calls = $TotalApiCalls
         }
     }
 
@@ -253,6 +269,8 @@ $SnapshotText
     $SummaryObject = $AutoFire2.Summary
     $AiBackend = $AutoFire2.Backend
     $FireStats = $AutoFire2.FireStats
+    Add-TopicResultUsage -Total $UsageTotal -Result $AutoFire2
+    if ($AutoFire2 -is [System.Collections.IDictionary] -and $AutoFire2.Contains('total_api_calls')) { $TotalApiCalls += [int]$AutoFire2['total_api_calls'] }
 
     # ── Stage 5b: Confidence backfill for single-shot claims ───────────────
     # FIRE produces fire_confidence on factual_claims; single-shot gets
@@ -298,6 +316,8 @@ $SnapshotText
         JsonRepaired   = $JsonRepaired
         Truncated      = $Truncated
         OutputTokens   = $OutputTokens
+        Usage          = ConvertTo-TopicUsageObject -Total $UsageTotal
+        total_api_calls = $TotalApiCalls
     }
 }
 
@@ -552,7 +572,7 @@ function Invoke-PipelineSingleShotExtraction {
 
     if ($null -eq $AiResult) {
         Write-Warning "Single-shot summary: AI call returned null for '$DocId' (model=$Model, backend=unknown — call failed before returning a response)"
-        return @{ Failed = $true; FailureResult = @{ Success = $false; DocId = $DocId; Error = 'API call returned null' } }
+        return @{ Failed = $true; FailureResult = @{ Success = $false; DocId = $DocId; Error = 'API call returned null'; total_api_calls = 1 } }
     }
 
     $AiBackend = $AiResult.Backend
@@ -564,7 +584,8 @@ function Invoke-PipelineSingleShotExtraction {
     $Truncated = $null
     $OutputTokens = $null
     if ($AiResult.PSObject.Properties['Truncated']) { $Truncated = [bool]$AiResult.Truncated }
-    if ($AiResult.PSObject.Properties['Usage'] -and $AiResult.Usage) { $OutputTokens = $AiResult.Usage.OutputTokens }
+    $Usage = Get-TopicUsageField -InputObject $AiResult -Name 'Usage'
+    if ($null -ne $Usage) { $OutputTokens = $Usage.OutputTokens }
 
     $JsonRepaired = $false
     $CleanedText = $AiResult.Text -replace '(?s)^```json\s*', '' -replace '(?s)\s*```$', ''
@@ -589,7 +610,7 @@ function Invoke-PipelineSingleShotExtraction {
         catch {
             Write-Warning "Single-shot summary: invalid JSON for '$DocId' (backend=$AiBackend); additionally failed to save debug-raw: $($_.Exception.Message)"
         }
-        return @{ Failed = $true; FailureResult = @{ Success = $false; DocId = $DocId; Error = 'InvalidJson' } }
+        return @{ Failed = $true; FailureResult = @{ Success = $false; DocId = $DocId; Error = 'InvalidJson'; Usage = $Usage; total_api_calls = 1 } }
     }
 
     $DensityCheck = Write-SummaryDensityWarnings -SummaryObject $SummaryObject -PovTags $PovTagsArray -DocId $DocId
@@ -602,6 +623,7 @@ function Invoke-PipelineSingleShotExtraction {
         OutputTokens  = $OutputTokens
         JsonRepaired  = $JsonRepaired
         DensityCheck  = $DensityCheck
+        Usage         = $Usage
     }
 }
 
@@ -618,7 +640,7 @@ function Invoke-PipelineAutoFireStage2 {
         [string]$CurrentBackend, [object]$CurrentFireStats
     )
     Set-StrictMode -Version Latest
-    $Result = @{ Summary = $SummaryObject; Backend = $CurrentBackend; FireStats = $CurrentFireStats }
+    $Result = @{ Summary = $SummaryObject; Backend = $CurrentBackend; FireStats = $CurrentFireStats; Usage = $null; total_api_calls = 0 }
     if ($IterativeExtraction -or $null -eq $SummaryObject) { return $Result }
 
     $Sniff2 = Test-FireRequired -SummaryObject $SummaryObject
@@ -631,6 +653,10 @@ function Invoke-PipelineAutoFireStage2 {
     $FireResult = Invoke-IterativeExtraction `
         -Prompt $FullPrompt -SystemInstruction $SysInstruction `
         -Model $Model -ApiKey $ApiKey -Temperature $Temperature -MaxTokens $ExtractionMaxTokens
+    $Result.Usage = if ($FireResult -is [System.Collections.IDictionary] -and $FireResult.Contains('Usage')) { $FireResult['Usage'] } else { $null }
+    if ($FireResult.FireStats -is [System.Collections.IDictionary] -and $FireResult.FireStats.Contains('total_api_calls')) {
+        $Result['total_api_calls'] = [int]$FireResult.FireStats['total_api_calls']
+    }
     if ($FireResult.Summary) {
         $Result.Summary = $FireResult.Summary
         $Result.Backend = $FireResult.Backend

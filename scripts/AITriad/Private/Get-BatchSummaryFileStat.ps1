@@ -23,5 +23,10 @@ function Get-BatchSummaryFileStat {
     if ($SumData -and $SumData.factual_claims) { $FcCount = @($SumData.factual_claims).Count } else { $FcCount = 0 }
     if ($SumData -and $SumData.unmapped_concepts) { $UcCount = @($SumData.unmapped_concepts).Count } else { $UcCount = 0 }
 
-    return @{ TotalPoints = $TotalPts; FactualCount = $FcCount; UnmappedCount = $UcCount }
+    $result = @{ TotalPoints = $TotalPts; FactualCount = $FcCount; UnmappedCount = $UcCount }
+    if ($SumData -and $SumData.PSObject.Properties['model_info']) {
+        if ($SumData.model_info.PSObject.Properties['usage']) { $result['Usage'] = $SumData.model_info.usage }
+        if ($SumData.model_info.PSObject.Properties['total_api_calls']) { $result['total_api_calls'] = [int]$SumData.model_info.total_api_calls }
+    }
+    return $result
 }

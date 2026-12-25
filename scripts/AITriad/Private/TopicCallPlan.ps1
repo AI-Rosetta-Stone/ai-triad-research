@@ -1,6 +1,8 @@
 # Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
+. (Join-Path $PSScriptRoot 'TopicUsage.ps1')
+
 function Get-TopicTokenEstimate {
     <#
     .SYNOPSIS
@@ -98,23 +100,65 @@ function New-TopicCallPlan {
     return $plan
 }
 
+function Test-TopicModelPriced {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Model, [hashtable]$PriceTable)
+    Set-StrictMode -Version Latest
+    if (-not $PriceTable) { $PriceTable = (Get-AICostPricing).Pricing }
+    if (-not $PriceTable.ContainsKey($Model)) { return $false }
+    $row = $PriceTable[$Model]
+    return ($null -ne (Get-CwField $row 'inputPer1M') -and $null -ne (Get-CwField $row 'outputPer1M'))
+}
+
 function New-TopicDocumentCallPart {
     [CmdletBinding()]
     [OutputType([hashtable[]])]
     param(
         [Parameter(Mandatory)][string]$DocId,
         [Parameter(Mandatory)][string]$Model,
-        [AllowEmptyString()][string]$Text
+        [AllowEmptyString()][string]$Text,
+        [AllowEmptyString()][string]$ContextText = '',
+        [ValidateSet('None', 'Fire', 'AutoFire')][string]$FireMode = 'None'
     )
     Set-StrictMode -Version Latest
     if ([string]::IsNullOrWhiteSpace($Text)) { return }
     $estimated = Get-TopicTokenEstimate -Text $Text
-    $chunks = [math]::Max(1, [int][math]::Ceiling($estimated / 12000.0))
-    for ($i = 1; $i -le $chunks; $i++) {
-        $input = if ($chunks -eq 1) { $estimated } elseif ($i -lt $chunks) { 12000 } else { $estimated - (12000 * ($chunks - 1)) }
+    $contextTokens = Get-TopicTokenEstimate -Text $ContextText
+    $chunks = if ($estimated -gt 12000) { [int][math]::Ceiling($estimated / 6000.0) } else { 1 }
+    if ($chunks -gt 1) {
+        for ($i = 1; $i -le $chunks; $i++) {
+            $documentTokens = if ($i -lt $chunks) { 6000 } else { $estimated - (6000 * ($chunks - 1)) }
+            @{
+                Part = "$DocId/chunk-$i"; Model = $Model; InputTokens = $documentTokens + $contextTokens
+                ExpectedOutputTokens = 2000; MaxOutputTokens = 65536
+            }
+        }
+        return
+    }
+    if ($FireMode -eq 'AutoFire') {
         @{
-            Part = "$DocId/chunk-$i"; Model = $Model; InputTokens = $input
-            ExpectedOutputTokens = 2000; MaxOutputTokens = 8000
+            Part = "$DocId/chunk-1"; Model = $Model; InputTokens = $estimated + $contextTokens
+            ExpectedOutputTokens = 2000; MaxOutputTokens = 32768
+        }
+    }
+    if ($FireMode -eq 'None') {
+        @{
+            Part = "$DocId/chunk-1"; Model = $Model; InputTokens = $estimated + $contextTokens
+            ExpectedOutputTokens = 2000; MaxOutputTokens = 32768
+        }
+        return
+    }
+    @{
+        Part = "$DocId/fire-initial"; Model = $Model; InputTokens = $estimated + $contextTokens
+        ExpectedOutputTokens = 2000; MaxOutputTokens = 32768
+    }
+    # FIRE's guardrail is 25 calls in all: the initial extraction plus at most 24
+    # refinements. Each refinement really sends MaxTokens 2048 (Invoke-IterativeExtraction).
+    for ($i = 1; $i -le 24; $i++) {
+        @{
+            Part = "$DocId/fire-refinement-$i"; Model = $Model; InputTokens = $estimated + $contextTokens
+            ExpectedOutputTokens = 200; MaxOutputTokens = 2048
         }
     }
 }
@@ -124,29 +168,55 @@ function New-TopicBatchSummaryPlan {
     .SYNOPSIS
         Builds the stage 6 call preview for documents selected by Invoke-BatchSummary.
     .DESCRIPTION
-        Uses the same snapshot reader and Length/4 estimate as Invoke-DocumentSummary. A document over
-        the 12,000-token chunk threshold contributes one part per estimated chunk; an absent or empty
-        snapshot contributes none because the real worker skips it.
+        Uses the same snapshot reader and Length/4 estimate as Invoke-DocumentSummary. The high
+        estimate is an upper bound: prompt/schema/taxonomy context is included, single and chunk
+        calls use their real output limits, and FIRE includes its 25-call guardrail. AutoFire's
+        possible initial single-shot is included too. Missing snapshots contribute no calls.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
         [AllowEmptyCollection()][System.Collections.IDictionary[]]$Doc,
         [Parameter(Mandatory)][string]$Model,
+        [AllowEmptyString()][string]$SystemPrompt = '',
+        [AllowEmptyString()][string]$OutputSchema = '',
+        [AllowEmptyString()][string]$TaxonomyJson = '',
+        [ValidateSet('None', 'Fire', 'AutoFire')][string]$FireMode = 'None',
         [ValidateRange(0.0, [double]::MaxValue)][double]$BudgetUsd = 0,
         [ValidateRange(0.0, [double]::MaxValue)][double]$SpentUsd = 0,
         [hashtable]$PriceTable
     )
     Set-StrictMode -Version Latest
     $parts = [System.Collections.Generic.List[object]]::new()
+    $contextText = "$SystemPrompt`n$OutputSchema`n$TaxonomyJson"
     foreach ($d in @($Doc)) {
         $docId = [string]$d['DocId']
         $snapshot = [string]$d['SnapshotFile']
         if (-not $snapshot -or -not (Test-Path -LiteralPath $snapshot -PathType Leaf)) { continue }
         $text = Read-SnapshotForModel -Path $snapshot -CallerName 'New-TopicBatchSummaryPlan'
-        foreach ($part in @(New-TopicDocumentCallPart -DocId $docId -Model $Model -Text $text)) { $parts.Add($part) }
+        foreach ($part in @(New-TopicDocumentCallPart -DocId $docId -Model $Model -Text $text -ContextText $contextText -FireMode $FireMode)) { $parts.Add($part) }
     }
     return New-TopicCallPlan -Part $parts.ToArray() -BudgetUsd $BudgetUsd -SpentUsd $SpentUsd -PriceTable $PriceTable
+}
+
+function Get-TopicPlanHighForCallCount {
+    [CmdletBinding()]
+    [OutputType([double])]
+    param([Parameter(Mandatory)][pscustomobject]$Plan, [Parameter(Mandatory)][int]$CallCount)
+    Set-StrictMode -Version Latest
+    if ($CallCount -le 0) { return 0.0 }
+    if (-not $Plan.PSObject.Properties['Parts']) {
+        $plannedCalls = if ($Plan.PSObject.Properties['Calls'] -and [int]$Plan.Calls -gt 0) { [int]$Plan.Calls } else { 1 }
+        return ([double]$Plan.CostUsdHigh / $plannedCalls) * $CallCount
+    }
+    $parts = @($Plan.Parts)
+    if ($parts.Count -eq 0) { return 0.001 * $CallCount }
+    $high = 0.0
+    for ($i = 0; $i -lt $CallCount; $i++) {
+        $part = $parts[[math]::Min($i, $parts.Count - 1)]
+        $high += [double]$part.CostUsdHigh
+    }
+    return $high
 }
 
 function Get-TopicCallCost {
@@ -168,14 +238,13 @@ function Get-TopicCallCost {
         $price = Get-ClaimModelPrice -Model $Model -PriceTable $PriceTable
         return ($InputTokens * $price.InputPer1M + $OutputTokens * $price.OutputPer1M) / 1000000.0
     }
-    if ($null -eq $Result -or -not $Result.PSObject.Properties['Usage'] -or $null -eq $Result.Usage) {
+    $usage = Get-TopicUsageField -InputObject $Result -Name 'Usage'
+    if ($null -eq $usage) {
         if ($null -ne $Plan) {
             $callCount = Get-TopicCallCount -Result $Result
-            $plannedCalls = if ($Plan.PSObject.Properties['Calls']) { [int]$Plan.Calls } else { 1 }
-            if ($plannedCalls -lt 1) { $plannedCalls = 1 }
-            $highPerCall = [double]$Plan.CostUsdHigh / $plannedCalls
-            Write-Warning "Topic budget: no provider usage was returned; charging the plan's per-call high estimate of $highPerCall USD for $callCount call(s)."
-            return [double]($highPerCall * $callCount)
+            $high = Get-TopicPlanHighForCallCount -Plan $Plan -CallCount $callCount
+            Write-Warning "Topic budget: no provider usage was returned; charging the plan's high estimate of $high USD for $callCount actual call(s)."
+            return [double]$high
         }
         Write-Warning 'Topic budget: no provider usage was returned and no plan was supplied; charging the 0.001 USD fallback.'
         return 0.001
@@ -183,9 +252,12 @@ function Get-TopicCallCost {
     $usage = $Result.Usage
     $price = Get-ClaimModelPrice -Model $Model -PriceTable $PriceTable
     $thoughts = if ($usage.PSObject.Properties['ThoughtsTokens']) { [long]$usage.ThoughtsTokens } else { 0L }
-    $input = [long]$usage.InputTokens
+    $cacheRead = if ($usage.PSObject.Properties['CacheReadTokens']) { [long]$usage.CacheReadTokens } else { 0L }
+    $cacheWrite = if ($usage.PSObject.Properties['CacheCreationTokens']) { [long]$usage.CacheCreationTokens } else { 0L }
+    $input = [long]$usage.InputTokens + $cacheRead + $cacheWrite
     $output = [long]$usage.OutputTokens + $thoughts
-    $cached = if ($usage.PSObject.Properties['CachedTokens']) { [math]::Min([long]$usage.CachedTokens, $input) } else { 0L }
+    $cached = if ($usage.PSObject.Properties['CachedTokens']) { [long]$usage.CachedTokens } else { 0L }
+    $cached = [math]::Min($cached + $cacheRead, $input)
     return (($input - $cached) * $price.InputPer1M + $cached * $price.CachedInputPer1M + $output * $price.OutputPer1M) / 1000000.0
 }
 
@@ -194,12 +266,15 @@ function Get-TopicCallCount {
     [OutputType([int])]
     param($Result)
     Set-StrictMode -Version Latest
-    if ($null -ne $Result -and $Result.PSObject.Properties['total_api_calls'] -and [int]$Result.total_api_calls -gt 0) { return [int]$Result.total_api_calls }
-    if ($null -ne $Result -and $Result.PSObject.Properties['FireStats'] -and $null -ne $Result.FireStats) {
-        $stats = $Result.FireStats
-        if ($stats.PSObject.Properties['total_api_calls'] -and [int]$stats.total_api_calls -gt 0) { return [int]$stats.total_api_calls }
+    $calls = Get-TopicUsageField -InputObject $Result -Name 'total_api_calls'
+    if ($null -ne $calls -and [int]$calls -gt 0) { return [int]$calls }
+    $stats = Get-TopicUsageField -InputObject $Result -Name 'FireStats'
+    if ($null -ne $stats) {
+        $calls = Get-TopicUsageField -InputObject $stats -Name 'total_api_calls'
+        if ($null -ne $calls -and [int]$calls -gt 0) { return [int]$calls }
     }
-    if ($null -ne $Result -and $Result.PSObject.Properties['ChunkCount'] -and [int]$Result.ChunkCount -gt 0) { return [int]$Result.ChunkCount }
+    $chunks = Get-TopicUsageField -InputObject $Result -Name 'ChunkCount'
+    if ($null -ne $chunks -and [int]$chunks -gt 0) { return [int]$chunks }
     return 1
 }
 

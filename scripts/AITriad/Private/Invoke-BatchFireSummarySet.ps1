@@ -34,14 +34,17 @@ function Invoke-BatchFireSummarySet {
             if ($IterativeExtraction) { $PovParams['IterativeExtraction'] = $true }
             if ($AutoFire)            { $PovParams['AutoFire'] = $true }
 
-            $callPlan = if (Get-RSTopicFlow -Path (Get-DataRoot)) { New-TopicBatchSummaryPlan -Doc @($Item) -Model $SharedParams.Model } else { $null }
+            $callPlan = if (Get-RSTopicFlow -Path (Get-DataRoot)) {
+                New-TopicBatchSummaryPlan -Doc @($Item) -Model $SharedParams.Model -FireMode $(if ($IterativeExtraction) { 'Fire' } else { 'AutoFire' }) `
+                    -SystemPrompt $SharedParams.SystemPromptTemplate -OutputSchema $SharedParams.OutputSchema -TaxonomyJson $SharedParams.TaxonomyJson
+            } else { $null }
             $Stats = if ($null -eq $callPlan -or $callPlan.Parts.Count -eq 0) {
-                Invoke-POVSummary @PovParams
+                Invoke-POVSummary @PovParams | Out-Null
                 Get-BatchSummaryFileStat -SummaryPath (Join-Path $SharedParams.SummariesDir "$($Item.DocId).json")
             } else {
                 & (Get-Module AITriad) { param($Plan, $PovParams, $SummaryPath)
                     Invoke-TopicBudgetedCall -Plan $Plan -Part $Plan.Parts[0] -Command 'Invoke-BatchSummary' -StageAlreadyLocked -Caller {
-                        Invoke-POVSummary @PovParams
+                        Invoke-POVSummary @PovParams | Out-Null
                         Get-BatchSummaryFileStat -SummaryPath $SummaryPath
                     }
                 } $callPlan $PovParams (Join-Path $SharedParams.SummariesDir "$($Item.DocId).json")
