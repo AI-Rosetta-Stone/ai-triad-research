@@ -78,6 +78,9 @@ function Approve-TaxonomyProposal {
         }
     }
 
+    $script:ProposalWritten = $null
+    if ($Setup) { $script:ProposalWritten = [System.Collections.Generic.HashSet[string]]::new() }   # assigned inside: an `if` value would unroll the empty set
+
     $TopicContext = Get-AITriadTopicContext
     $ProposalData = ConvertFrom-JsonPreserveShape -Json (Get-Content -Raw -LiteralPath $FullPath)   # whole-file rewrite (t/4425)
 
@@ -139,7 +142,7 @@ function Approve-TaxonomyProposal {
         Write-Host "$($P.action)" -NoNewline -ForegroundColor $Color
         Write-Host "  $($P.suggested_id)" -ForegroundColor White
 
-        Write-Host "    POV:      $($P.pov)  |  Category: $($P.category)" -ForegroundColor DarkGray
+        Write-Host "    POV:      $($P.pov)  |  Category: $(if ($P.PSObject.Properties['category']) { $P.category } else { '-' })" -ForegroundColor DarkGray
         Write-Host "    Label:    $($P.label)" -ForegroundColor White
 
         # Truncate description for display
@@ -182,7 +185,7 @@ function Approve-TaxonomyProposal {
     }
 
     if ($ApproveAll) {
-        $Pending = _GetPendingProposals -ProposalData $ProposalData
+        $Pending = @(_GetPendingProposals -ProposalData $ProposalData)
 
         if ($Pending.Count -eq 0) {
             Write-OK 'No pending proposals to approve.'
@@ -216,7 +219,7 @@ function Approve-TaxonomyProposal {
 
     } elseif ($Interactive) {
         # Collect pending proposals
-        $Pending = _GetPendingProposals -ProposalData $ProposalData
+        $Pending = @(_GetPendingProposals -ProposalData $ProposalData)
 
         if ($Pending.Count -eq 0) {
             Write-OK 'No pending proposals to review.'
@@ -307,6 +310,7 @@ function Approve-TaxonomyProposal {
         }
     }
 
+    $script:ProposalWritten = $null
     if ($Setup -and -not $DryRun -and -not $WhatIfPreference) { Complete-TopicSeedDecision -Path $PackRoot; return }
 
     # Post-apply reminders

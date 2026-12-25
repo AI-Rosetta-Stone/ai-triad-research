@@ -80,7 +80,7 @@ function Invoke-RSProposalApplyNew {
     # t/3971: NEW (like WIDTH_EXPAND) starts untagged (CL t/3955#5) — neither node object
     # below sets pov_tags, which is the "untagged" state by omission.
     # $null = suppresses Test-PovNodeId's $true return so it doesn't pollute the output stream (t/2332).
-    try { $null = Test-RSNodeId -TopicContext $Run.TopicContext -Id $Proposal.suggested_id -Category $Proposal.category } catch {
+    try { $null = Test-RSNodeId -TopicContext $Run.TopicContext -Id $Proposal.suggested_id -Category $(if ($Proposal.PSObject.Properties['category']) { $Proposal.category }) } catch {
         return [PSCustomObject]@{ Error = $_.Exception.Message }
     }
 

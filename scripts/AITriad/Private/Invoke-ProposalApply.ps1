@@ -1,6 +1,9 @@
 # Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
+# t/3178: the files Approve-TaxonomyProposal has written in this run, in a topic being set up; $null everywhere else.
+$script:ProposalWritten = $null
+
 function Invoke-ProposalApply {
     <#
     .SYNOPSIS
@@ -97,8 +100,10 @@ function Invoke-ProposalApply {
     }
 
     try {
-        Assert-DataWriteAllowed -Path $FilePath   # t/2902
+        # t/3178: in a topic being set up, a file this run already wrote is dirty with its own decisions, which are committed together.
+        if ($null -eq $script:ProposalWritten -or -not $script:ProposalWritten.Contains($FilePath)) { Assert-DataWriteAllowed -Path $FilePath }   # t/2902
         $null = Save-RSCampDocument -TopicContext $TopicContext -Bucket $Proposal.pov -Document $Raw   # canonical TS format (t/4356)
+        if ($null -ne $script:ProposalWritten) { $null = $script:ProposalWritten.Add($FilePath) }
         $script:TaxonomyCacheLastCheck = $null   # t/3006: the next command re-checks the files
     }
     catch {
