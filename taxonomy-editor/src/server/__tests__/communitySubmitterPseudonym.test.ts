@@ -10,6 +10,7 @@
 // Real implementations end to end over an in-memory backend: approveSubmission, the four list and
 // load readers, the share registry and the backfill.
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const files = new Map<string, string>();
@@ -136,7 +137,7 @@ describe('published items (t/693)', () => {
       seedSubmission(`s-${type}`, type);
       ids[type] = (await approveSubmission(`s-${type}`, undefined, aiTopic)).communityId;
     }
-    const lists = [await listCommunityChats('ai-policy'), await listCommunityDebates('ai-policy'), await listCommunityOpEds('ai-policy'), await listCommunityInquiries('ai-policy')];
+    const lists = [await listCommunityChats(BUILTIN_AI_CONTEXT), await listCommunityDebates(BUILTIN_AI_CONTEXT), await listCommunityOpEds('ai-policy'), await listCommunityInquiries('ai-policy')];
     for (const list of lists) {
       expect(list).toHaveLength(1);
       expectNoStorageId(list);
@@ -210,11 +211,11 @@ describe('items published before t/693 are masked at read (no data write)', () =
     return stored;
   };
   const types: SubType[] = ['chat', 'debate', 'oped', 'inquiry'];
-  const LISTS = { chat: listCommunityChats, debate: listCommunityDebates, oped: listCommunityOpEds, inquiry: listCommunityInquiries };
+  const LISTS = { chat: () => listCommunityChats(BUILTIN_AI_CONTEXT), debate: () => listCommunityDebates(BUILTIN_AI_CONTEXT), oped: () => listCommunityOpEds('ai-policy'), inquiry: () => listCommunityInquiries('ai-policy') };
 
   it.each(types)('%s: list and item show the pseudonym, not the storage id, and the stored file is untouched', async (type) => {
     const stored = seedLegacy(type);
-    const list = await LISTS[type]('ai-policy');
+    const list = await LISTS[type]();
     expect(list).toHaveLength(1);
     expectNoStorageId(list);
     const item = await loadCommunityItem(PLURAL[type], 'old', aiTopic) as { community_metadata: Record<string, unknown> };
@@ -233,7 +234,7 @@ describe('items published before t/693 are masked at read (no data write)', () =
       version: 'chat-v3',
       entries: [{ id: 'old', title: 'Old chat', created_at: '', updated_at: '', mode: 'chat', community_metadata: { submitted_by_display: EMAIL_ID } }],
     }));
-    const list = await listCommunityChats('ai-policy');
+    const list = await listCommunityChats(BUILTIN_AI_CONTEXT);
     expect(list).toHaveLength(1);
     expectNoStorageId(list);
   });
@@ -241,7 +242,7 @@ describe('items published before t/693 are masked at read (no data write)', () =
   it('with no secret a legacy item shows the fixed word, never the storage id', async () => {
     clearAnonSessionSecret();
     seedLegacy('debate');
-    const list = await listCommunityDebates('ai-policy') as { community_metadata: { submitted_by_display: string } }[];
+    const list = await listCommunityDebates(BUILTIN_AI_CONTEXT) as { community_metadata: { submitted_by_display: string } }[];
     expect(list[0].community_metadata.submitted_by_display).toBe(PSEUDONYM_FALLBACK);
     expectNoStorageId(await loadCommunityItem('debates', 'old', aiTopic));
   });

@@ -4,6 +4,7 @@
 // allowlist, `approved_by` (an admin stable id) is never served, and GET /api/community/debates/:id/glossary's loader
 // returns both layers with only the public keys.
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const files = new Map<string, string>();
@@ -154,7 +155,7 @@ describe('glossary projection (t/1534)', () => {
     const { communityId } = await approveSubmission('deb-gl', undefined, aiTopic);
     const key = publishedKey(communityId);
     files.set(`${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`, JSON.stringify({ schema_version: 1, debate_id: communityId, entries: [] }));
-    const rows = await listCommunityDebates('ai-policy') as { id?: string }[];
+    const rows = await listCommunityDebates(BUILTIN_AI_CONTEXT) as { id?: string }[];
     expect(rows).toHaveLength(1);
     expect(rows[0].id).toBe(communityId);
   });

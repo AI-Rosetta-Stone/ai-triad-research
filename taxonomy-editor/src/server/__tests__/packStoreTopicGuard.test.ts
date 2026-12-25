@@ -15,6 +15,7 @@ vi.mock('../storage/fileIO.js', async (orig) => ({ ...(await orig<typeof import(
 import * as harvest from '../storage/harvestStore.js';
 import * as calibration from '../storage/calibrationStore.js';
 import { configureUserStoreScopes } from '../storage/userStoreScope.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 const calls: Record<string, () => Promise<unknown>> = {
   harvestCreateConflict: () => harvest.harvestCreateConflict({ id: 'c1' }),
@@ -45,7 +46,7 @@ describe('default-pack stores under another topic (t/2172 2c)', () => {
   });
 
   it.each(Object.keys(calls))('%s refuses with 403 and reaches no backend', async (name) => {
-    configureUserStoreScopes({ defaultTopicId: 'ai-policy', topicIds: () => ['ai-policy', 'energy-policy'], blobs: { get: vi.fn() } as never });
+    configureUserStoreScopes({ requestContext: async () => nonAiTopicContext(), defaultTopicId: 'ai-policy', topicIds: () => ['ai-policy', 'energy-policy'], blobs: { get: vi.fn() } as never });
     topic.id = 'energy-policy';
     await expect(calls[name]!()).rejects.toMatchObject({ code: 'TOPIC_PACK_STORE_DEFAULT_ONLY', httpStatus: 403 });
     expect(getBackend).not.toHaveBeenCalled();

@@ -10,7 +10,7 @@ import { createHash } from 'crypto';
 import { log } from '../logger.js';
 import { getConfig } from '../runtimeConfig.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
-import { campsFromTranscript } from '../../../../lib/debate/debateCamps.js';
+import { requestTopicCamps } from './userStoreScope.js';
 
 /**
  * Replica-independent store for anonymous (not-signed-in) users' ephemeral
@@ -425,6 +425,7 @@ export class AnonymousSessionStore {
    */
   async listDebates(sessionId: string): Promise<unknown[]> {
     const debates = await this.listKind(sessionId, 'debates');
+    const campsOf = await requestTopicCamps();
     return debates.map(d => {
       // t/2725: project model + turn_count so the debate table's Turns/Model columns populate
       // for anon hosted-web users. Mirrors debateStore.listDebateSessions / main/debateIO.ts —
@@ -438,7 +439,7 @@ export class AnonymousSessionStore {
         phase: d.phase || 'unknown',
         model: d.debate_model,
         turn_count: transcript.filter(t => t.type === 'statement' || t.type === 'opening').length,
-        camps: campsFromTranscript(d.transcript), // t/1312
+        camps: campsOf(d.transcript), // t/1312, t/3363
       };
     }).sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
   }

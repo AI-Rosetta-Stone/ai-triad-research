@@ -2,6 +2,7 @@
 // t/2539 (t/2491): a community chat's short title. The listing passes short_title, title_provenance and title_model (chat-v5); a submit keeps them, checked; an admin
 // rename writes short_title as 'human-edited' and never title; an automatic writer must not overwrite a human-edited one.
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const files = new Map<string, string>();
@@ -34,7 +35,7 @@ beforeEach(() => { files.clear(); });
 describe('listCommunityChats passes the short title fields (chat-v5)', () => {
   it('lists short_title, title_provenance and title_model, and leaves title as it is', async () => {
     putChat('c1', { short_title: 'AI and jobs', title_provenance: 'ai-drafted', title_model: 'some-model' });
-    const [item] = await listCommunityChats('ai-policy') as Record<string, unknown>[];
+    const [item] = await listCommunityChats(BUILTIN_AI_CONTEXT) as Record<string, unknown>[];
     expect(item).toMatchObject({ id: 'c1', title: 'The topic cut at fifty-seven...', short_title: 'AI and jobs', title_provenance: 'ai-drafted', title_model: 'some-model' });
   });
 
@@ -42,7 +43,7 @@ describe('listCommunityChats passes the short title fields (chat-v5)', () => {
     putChat('c2', {});
     putChat('c3', { short_title: 42, title_provenance: 'ai-drafted' });
     putChat('c4', { short_title: 'OK', title_provenance: 'made-up', title_model: { x: 1 } });
-    const items = await listCommunityChats('ai-policy') as Record<string, unknown>[];
+    const items = await listCommunityChats(BUILTIN_AI_CONTEXT) as Record<string, unknown>[];
     const by = Object.fromEntries(items.map(i => [i.id as string, i]));
     for (const k of ['short_title', 'title_provenance', 'title_model']) { expect(by.c2).not.toHaveProperty(k); expect(by.c3).not.toHaveProperty(k); }
     expect(by.c4.short_title).toBe('OK');
@@ -53,7 +54,7 @@ describe('listCommunityChats passes the short title fields (chat-v5)', () => {
   it('an old cached index (chat-v4) is rebuilt, so the new fields appear', async () => {
     putChat('c5', { short_title: 'Fresh' });
     files.set('/data/community/chats/_index.json', JSON.stringify({ version: 'chat-v4', entries: [{ id: 'c5', title: 'stale', created_at: '', updated_at: '', mode: '', community_metadata: null }] }));
-    const [item] = await listCommunityChats('ai-policy') as Record<string, unknown>[];
+    const [item] = await listCommunityChats(BUILTIN_AI_CONTEXT) as Record<string, unknown>[];
     expect(item.short_title).toBe('Fresh');
   });
 });

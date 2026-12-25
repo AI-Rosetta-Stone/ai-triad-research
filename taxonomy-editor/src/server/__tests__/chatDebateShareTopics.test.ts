@@ -47,6 +47,7 @@ import { configureUserStoreScopes } from '../storage/userStoreScope.js';
 import { FilesystemBackend } from '../storage/filesystemBackend.js';
 import { TopicContainedBackend } from '../storage/topicContainedBackend.js';
 import { resolveDataPath } from '../config.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 't2172-shares-'));
 const inner = new FilesystemBackend({ root });
@@ -59,6 +60,7 @@ const stores = [
 
 describe.each(stores)('$name shares and the request topic (t/2172)', ({ dir, registry, mod, create }) => {
   beforeAll(() => configureUserStoreScopes({
+    requestContext: async () => nonAiTopicContext(),
     defaultTopicId: 'ai-policy',
     topicIds: () => ['ai-policy', 'energy-policy', 'water-policy'],
     blobs: { get: (topicId: string, kind: TopicBlobKind) => new TopicContainedBackend(inner, kind, topicId) },

@@ -155,7 +155,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
   });
 
   get('/api/community/chats', async (_req, res) => {
-    try { json(res, await community.listCommunityChats((await ctx.topic.forRequest()).id)); }
+    try { json(res, await community.listCommunityChats(await ctx.topic.forRequest())); }
     catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -188,7 +188,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
 
   get('/api/community/debates', async (_req, res) => {
     try {
-      const entries = await community.listCommunityDebates((await ctx.topic.forRequest()).id) as Record<string, unknown>[];
+      const entries = await community.listCommunityDebates(await ctx.topic.forRequest()) as Record<string, unknown>[];
       json(res, entries.map(e => ({ ...e, source: 'community' })));
     }
     catch (err) {

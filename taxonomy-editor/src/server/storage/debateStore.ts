@@ -22,14 +22,14 @@ import { keepStoredServerOwnedFields, SERVER_OWNED_DEBATE_FIELDS } from '../../.
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { DebateDelta, DebateSession } from '../../../../lib/debate/types.js';
 import { normalizeDebateOrigin } from '../../../../lib/debate/types.js';
-import { campsFromTranscript, type DebateCamp } from '../../../../lib/debate/debateCamps.js';
+import type { DebateCamp } from '../../../../lib/debate/debateCamps.js';
 import { log } from '../logger.js';
 import { getStorageUserId, isAnonymousUser, getAnonymousSessionId } from '../security/userContext.js';
 import { getAnonymousSessionStore } from './anonymousSessionStore.js';
 import { checkQuota, type QuotaCheckResult } from '../security/quotas.js';
 import { getUserContentBackend, assertSafeId } from './fileIO.js';
 import { listingScope, type ListingStore } from './listingStore.js';
-import { userStoreScope, userStoreScopesAllTopics, type UserStoreScope } from './userStoreScope.js';
+import { requestTopicCamps, userStoreScope, userStoreScopesAllTopics, type UserStoreScope } from './userStoreScope.js';
 import type { StorageBackend } from './storageBackend.js';
 import { emptyGlossary, stampAudit, stripAdminFields, validateForWrite, invalidGlossaryError, type GlossaryFile } from './glossaryFile.js';
 import { deleteLeadImages } from './leadImageStore.js';
@@ -310,6 +310,7 @@ function recordUnreadableDebateFile(scanDir: string, file: string, err: unknown)
 async function scanDebateFiles(): Promise<DebateIndexEntry[]> {
   const { store, dir } = listingScope(debatesScope());
   const summaries: DebateIndexEntry[] = [];
+  const campsOf = await requestTopicCamps();
   const scanDirs = [dir, inDir(dir, 'cli-runs')];
 
   for (const scanDir of scanDirs) {
@@ -332,7 +333,7 @@ async function scanDebateFiles(): Promise<DebateIndexEntry[]> {
           model: raw.debate_model,
           turn_count: (Array.isArray(raw.transcript) ? raw.transcript : [])
             .filter((t: { type?: string }) => t.type === 'statement' || t.type === 'opening').length,
-          camps: campsFromTranscript(raw.transcript),
+          camps: campsOf(raw.transcript),
         };
         summaries.push(entry);
       } catch (err) {
@@ -383,7 +384,7 @@ function extractTitle(raw: Record<string, unknown>): string {
  *  `normalizeDebateOrigin` (t/4679) so a debate is never mislabeled. Single source
  *  of summary-projection logic shared by the full scan, the inquiry back-fill, and
  *  the index upsert on save. */
-function summaryFromRaw(id: string, raw: Record<string, unknown>): DebateIndexEntry {
+function summaryFromRaw(id: string, raw: Record<string, unknown>, campsOf: (transcript: unknown) => DebateCamp[]): DebateIndexEntry {
   const transcript = Array.isArray(raw.transcript) ? raw.transcript as { type?: string }[] : [];
   const entry: DebateIndexEntry = {
     id,
@@ -393,7 +394,7 @@ function summaryFromRaw(id: string, raw: Record<string, unknown>): DebateIndexEn
     phase: (raw.phase as string) || 'unknown',
     model: raw.debate_model as string | undefined,
     turn_count: transcript.filter(t => t.type === 'statement' || t.type === 'opening').length,
-    camps: campsFromTranscript(raw.transcript),
+    camps: campsOf(raw.transcript),
   };
   const normalizedOrigin = normalizeDebateOrigin(raw.origin, raw.inquiryJobId);
   if (normalizedOrigin?.mode === 'inquiry') {
@@ -426,6 +427,7 @@ const INQUIRY_DEBATE_PREFIX = 'inquiry-debate-';
 async function discoverAndPersistInquiryDebates(): Promise<{ found: number; added: number }> {
   const { store, dir } = listingScope(debatesScope());
   const userId = getStorageUserId();
+  const campsOf = await requestTopicCamps();
   const files = (await store.listDirectory(dir)).filter(f => f.startsWith(INQUIRY_DEBATE_PREFIX) && f.endsWith('.json'));
 
   const entries = (await readDebateIndex()) ?? [];
@@ -439,7 +441,7 @@ async function discoverAndPersistInquiryDebates(): Promise<{ found: number; adde
       const raw = await store.readFile(inDir(dir, f));
       if (raw === null) continue;
       const parsed = JSON.parse(raw) as Record<string, unknown>;
-      discovered.push(summaryFromRaw((parsed.id as string) || idFromFile, parsed));
+      discovered.push(summaryFromRaw((parsed.id as string) || idFromFile, parsed, campsOf));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'debate-store', level: 'warn',
@@ -609,6 +611,7 @@ export async function saveDebateSession(
   }
   const isInquiryExempt = Boolean(opts?.excludeFromQuota || opts?.listedButExempt);
   const { backend } = debatesScope();
+  const campsOf = await requestTopicCamps();
   const debatePath = isInquiryExempt ? quotaExemptDebatePath(s.id) : inDir(getDebatesDir(), `debate-${s.id}.json`);
   const { existing, currentVersion } = await resolveVersionedWrite(backend, debatePath, s.id, 'debate', opts);
   if (existing === null && !isInquiryExempt) await enforceDebateQuota();
@@ -624,7 +627,7 @@ export async function saveDebateSession(
   log.server.info({ caller, debateId: s.id, backendName: backend.backendName, blobKey: debatePath, bytes: json.length, writeAck: true }, 'Debate session saved');
   // t/4680: the index is now maintained for EVERY session, including
   // inquiry-debate-* ones — they are listed, not hidden, as of this ticket.
-  void upsertDebateIndex(buildDebateIndexEntry(s.id, { ...(session as DebateSession), _saveVersion: newVersion }))
+  void upsertDebateIndex(buildDebateIndexEntry(s.id, { ...(session as DebateSession), _saveVersion: newVersion }, campsOf))
     .catch((err) => { log.server.warn({ err }, 'Debate index upsert failed (best-effort)'); });
   return { newVersion };
 }
@@ -669,6 +672,7 @@ export async function saveServerOwnedFields(
     throw new ActionableError({ goal: 'Save server-owned debate fields', problem: 'Anonymous debates have no server-owned fields', location: 'server/storage/debateStore.ts → saveServerOwnedFields', nextSteps: ['Do not call this for an anonymous user.'] });
   }
   const { backend } = debatesScope();
+  const campsOf = await requestTopicCamps();
   for (let attempt = 1; ; attempt++) {
     let filePath = inDir(getDebatesDir(), `debate-${debateId}.json`);
     let existing = await readWithVersionOrFallback(backend, filePath);
@@ -699,7 +703,7 @@ export async function saveServerOwnedFields(
       throw err;
     }
     log.server.info({ debateId, backendName: backend.backendName, newVersion: currentVersion + 1 }, 'Server-owned debate fields saved');
-    void upsertDebateIndex(buildDebateIndexEntry(debateId, merged as unknown as DebateSession)).catch((err) => { log.server.warn({ err }, 'Debate index upsert failed (best-effort)'); });
+    void upsertDebateIndex(buildDebateIndexEntry(debateId, merged as unknown as DebateSession, campsOf)).catch((err) => { log.server.warn({ err }, 'Debate index upsert failed (best-effort)'); });
     return { newVersion: currentVersion + 1 };
   }
 }
@@ -826,12 +830,12 @@ async function applyDeltaAnon(delta: DebateDelta): Promise<{ newVersion: number 
   return { newVersion: merged._saveVersion ?? 0 };
 }
 
-function buildDebateIndexEntry(id: string, merged: DebateSession): DebateIndexEntry {
+function buildDebateIndexEntry(id: string, merged: DebateSession, campsOf: (transcript: unknown) => DebateCamp[]): DebateIndexEntry {
   // t/4680: delegates to summaryFromRaw (same projection the full scan and the
   // inquiry back-fill use) so upsert-written rows also carry origin_mode/inquiry_id —
   // else "Ask a Question" debates saved through this path would lose the "Question"
   // badge (t/2892's same mirroring concern, extended to the new fields).
-  return summaryFromRaw(id, merged as unknown as Record<string, unknown>);
+  return summaryFromRaw(id, merged as unknown as Record<string, unknown>, campsOf);
 }
 
 export async function applyDebateDeltaToStorage(delta: DebateDelta): Promise<{ newVersion: number }> {
@@ -840,6 +844,7 @@ export async function applyDebateDeltaToStorage(delta: DebateDelta): Promise<{ n
   if (isAnonymousUser()) return applyDeltaAnon(delta);
 
   const { backend } = debatesScope();
+  const campsOf = await requestTopicCamps();
   const debatePath = inDir(getDebatesDir(), `debate-${delta.debateId}.json`);
   // t/4331 condition 2: readFileWithVersion (not readFile) so the baseSha
   // passed to writeFile below comes from the SAME read the _saveVersion
@@ -858,7 +863,7 @@ export async function applyDebateDeltaToStorage(delta: DebateDelta): Promise<{ n
     log.server.warn({ debateId: delta.debateId, errorMessage }, 'Delta-merged debate session serialized with sanitizing replacer — non-serializable fields stripped');
   }
   await writeVersionedOrThrowConflict(backend, debatePath, json, existingWithVersion.version, delta.debateId, currentVersion);
-  void upsertDebateIndex(buildDebateIndexEntry(delta.debateId, merged))
+  void upsertDebateIndex(buildDebateIndexEntry(delta.debateId, merged, campsOf))
     .catch((err) => { log.server.warn({ err }, 'Debate index upsert failed (best-effort)'); });
 
   return { newVersion: merged._saveVersion ?? 0 };

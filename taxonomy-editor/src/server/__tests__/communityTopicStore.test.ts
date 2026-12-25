@@ -105,10 +105,10 @@ describe('the listing and its _index.json are per topic (t/2176 PR 2)', () => {
   it('lists one topic chats, builds the index inside that topic only, and an id-prefix topic sees none', async () => {
     const s = communityStoreScope('energy', 'chats');
     await s.backend.writeFile(s.file('chat-c1.json'), JSON.stringify({ id: 'c1', title: 'One', created_at: '2026-01-01', community_metadata: null }));
-    const rows = await listCommunityChats('energy') as { id: string }[];
+    const rows = await listCommunityChats(nonAiTopicContext({ id: 'energy' })) as { id: string }[];
     expect(rows.map(r => r.id)).toEqual(['c1']);
     expect(await s.backend.readFile(s.file('_index.json'))).toContain('chat-v');
-    expect(await listCommunityChats('energy-policy')).toEqual([]);
+    expect(await listCommunityChats(nonAiTopicContext({ id: 'energy-policy' }))).toEqual([]);
   });
 });
 

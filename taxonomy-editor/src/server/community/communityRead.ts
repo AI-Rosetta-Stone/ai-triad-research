@@ -18,8 +18,7 @@ import type { TopicContext } from '../../../../lib/topic/context.js';
 import { writePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
 import { AppliedTagSchema, loadPovTagRegistry } from '../../../../lib/schema/povTags.js';
 import type { OpEdCommunityEntry } from '../../../../lib/oped/types.js';
-import { AI_POVERS } from '../../../../lib/debate/types.js';
-import { campsFromTranscript, type DebateCamp } from '../../../../lib/debate/debateCamps.js';
+import { campsFromTranscriptIn } from '../../../../lib/debate/debateCamps.js';
 import { listViaIndex, CHAT_INDEX_VERSION, DEBATE_INDEX_VERSION, OPED_INDEX_VERSION, INQUIRY_INDEX_VERSION } from './communityListingIndex.js';
 import { communityChatsDir, communityDebatesDir, communityOpedsDir, communityInquiriesDir } from './communityPaths.js';
 import { stripOriginalId, projectStoredForRead } from './communityProjection.js';
@@ -38,7 +37,7 @@ interface CommunityDebateEntry {
   id: unknown; title: string; created_at: string; updated_at: string;
   phase: string; community_metadata: unknown;
   model?: string; turn_count?: number;
-  camps?: DebateCamp[]; // t/1313: absent = unknown (no transcript), [] = no camp spoke
+  camps?: string[]; // the topic's camp ids (t/3362); t/1313: absent = unknown (no transcript), [] = no camp spoke
 }
 
 type CommunityOpEdTag = NonNullable<OpEdCommunityEntry['tag']>;
@@ -92,9 +91,9 @@ interface CommunityInquiryEntry {
   verdict_count: number;
 }
 
-export async function listCommunityChats(topicId: string): Promise<unknown[]> {
+export async function listCommunityChats(topic: TopicContext): Promise<unknown[]> {
   const items = await listViaIndex<CommunityChatEntry>({
-    scope: communityStoreScope(topicId, 'chats'),
+    scope: communityStoreScope(topic.id, 'chats'),
     prefix: 'chat-',
     version: CHAT_INDEX_VERSION,
     malformedMessage: 'Skipping malformed community chat file',
@@ -106,16 +105,16 @@ export async function listCommunityChats(topicId: string): Promise<unknown[]> {
       mode: parsed.mode || '',
       community_metadata: stripOriginalId(parsed.community_metadata || null), // t/856
       ...(typeof parsed.chat_model === 'string' ? { model: parsed.chat_model } : {}), ...chatShortTitleFields(parsed), // t/2539
-      // Read-only projection: only a known AI camp id passes through; anything else is dropped.
-      ...((AI_POVERS as readonly unknown[]).includes(parsed.pover) ? { pover: parsed.pover } : {}),
+      // Read-only projection: only one of the topic's own camp keys passes through; anything else is dropped (t/3362).
+      ...((topic.campKeys as readonly unknown[]).includes(parsed.pover) ? { pover: parsed.pover } : {}),
     }),
   });
   return [...items].sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
 }
 
-export async function listCommunityDebates(topicId: string): Promise<unknown[]> {
+export async function listCommunityDebates(topic: TopicContext): Promise<unknown[]> {
   const items = await listViaIndex<CommunityDebateEntry>({
-    scope: communityStoreScope(topicId, 'debates'),
+    scope: communityStoreScope(topic.id, 'debates'),
     prefix: 'debate-',
     version: DEBATE_INDEX_VERSION,
     malformedMessage: 'Skipping malformed community debate file',
@@ -130,7 +129,7 @@ export async function listCommunityDebates(topicId: string): Promise<unknown[]> 
       turn_count: Array.isArray(parsed.transcript)
         ? parsed.transcript.filter((t: { type: string }) => t.type === 'statement' || t.type === 'opening').length
         : undefined,
-      ...(Array.isArray(parsed.transcript) ? { camps: campsFromTranscript(parsed.transcript) } : {}),
+      ...(Array.isArray(parsed.transcript) ? { camps: campsFromTranscriptIn(topic, parsed.transcript) } : {}),
     }),
   });
   return [...items].sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
