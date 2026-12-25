@@ -41,8 +41,7 @@ exit $(if (Test-Path -LiteralPath $code) { [int](Get-Content -Raw -LiteralPath $
             else { $ref = "p/1#$($pings.Count + 1)"; $to = $in.to; $body = $in.body; $pings[$ref] = $to }
             $calls.Enqueue((@{ command = $call.command; to = $to; body = $body; ping = $ref } | ConvertTo-Json -Compress))
             $how = if ($mode[$to]) { $mode[$to] } else { $mode['all'] }
-            # As chat does: the human's delivery is null.
-            $delivery = if ($how -eq 'failed') { @{ failed = @{ code = 'DaemonUnreachable' } } } elseif ($to -eq 'human') { $null } else { @{ accepted = $true } }
+            $delivery = if ($how -eq 'failed') { @{ failed = @{ code = 'DaemonUnreachable' } } } else { @{ accepted = $true } }
             $answer = @{ ping = $ref; delivery = $delivery } | ConvertTo-Json -Depth 5 -Compress
             $bytes = [Text.Encoding]::UTF8.GetBytes((@{ result = @{ structuredContent = @{ result = @{ stdout = $answer } } } } | ConvertTo-Json -Depth 6 -Compress))
             $c.Response.ContentType = 'application/json'
@@ -98,41 +97,39 @@ Describe 'CI alert summary (t/3313)' {
         $calls.Count | Should -Be 2
         $lead = $calls | Where-Object to -eq $script:Route
         $lead.body | Should -Match '2 open, 2 new'
-        $lead.body | Should -Match '#10 alert 10'
-        $lead.body | Should -Match '#11 alert 11'
-        ($calls | Where-Object to -eq $script:Azure).body | Should -Match '#12 alert 12'
+        $lead.body | Should -Match '#10 `alert 10`'
+        $lead.body | Should -Match '#11 `alert 11`'
+        ($calls | Where-Object to -eq $script:Azure).body | Should -Match '#12 `alert 12`'
     }
 
-    It 'sends an issue to its assignee, and one with no mapped assignee to the route owner' {
-        Set-Gh 'escalated' @((New-Issue 10 -Assignee 'jpsnover'), (New-Issue 11), (New-Issue 12 -Assignee 'stranger'))
-        Invoke-Notify | Should -Be 0 -Because $script:Output
-        Invoke-Notify | Should -Be 0 -Because $script:Output
-        $calls = Get-Call
-        $calls.Count | Should -Be 2
-        $human = ($calls | Where-Object to -eq 'human').body
-        $human | Should -Match '#10 alert 10'
-        $human | Should -Not -Match '#11'
-        $human | Should -Match 'Nothing is asked of you'
-        $human | Should -Not -Match 'owner-acked'
-        $route = ($calls | Where-Object to -eq $script:Route).body
-        $route | Should -Match '#11 alert 11'
-        $route | Should -Match '#12 alert 12'
-    }
-
-    It 'also sends a monitor alert assigned to the human to the route owner, and no other human-assigned issue' {
+    It 'sends nothing to the human: what is assigned to them goes to the route owner only' {
         Set-Gh 'escalated' @(
             (New-Issue 10 @('alert-escalated', 'scheduled-workflow-alert') -Assignee 'jpsnover'),
-            (New-Issue 11 @('alert-escalated', 'scheduled-workflow-alert') -Assignee 'jpsnover' -Author 'someone'),
-            (New-Issue 12 -Assignee 'jpsnover'))
+            (New-Issue 11 -Assignee 'jpsnover' -Author 'someone'),
+            (New-Issue 12 @('alert-escalated', 'prod-ac2-sev1') -Assignee 'jpsnover'),
+            (New-Issue 13 -Assignee 'stranger'))
         Invoke-Notify | Should -Be 0 -Because $script:Output
+        $calls = @(Get-Call)
+        $calls.Count | Should -Be 1
+        $calls[0].to | Should -Be $script:Route
+        $calls[0].body | Should -Match '4 open'
+        $calls[0].body | Should -Match 'owner-acked'
+    }
+
+    It 'sends a title as plain text: <name>' -ForEach @(
+        @{ name = 'a link and formatting'; title = '**bold** [x](http://evil.test/a) <!-- y -->'; shown = "**bold** [x](http:$([char]0x2215)$([char]0x2215)evil.test$([char]0x2215)a) <!-- y -->" }
+        @{ name = 'mentions and refs'; title = '@human see t/12 and p/3#4'; shown = "$([char]0xFF20)human see t$([char]0x2215)12 and p$([char]0x2215)3#4" }
+        @{ name = 'backticks that would end the span'; title = 'a `` b ` [y](z)'; shown = "a '' b ' [y](z)" }
+        @{ name = 'new lines and control characters'; title = "one`r`ntwo`u{202E}three`u{0007}"; shown = 'one twothree' }
+        @{ name = 'nothing at all'; title = ' '; shown = '(no title)' }
+    ) {
+        $issue = New-Issue 10
+        $issue.title = $title
+        Set-Gh 'escalated' @($issue)
         Invoke-Notify | Should -Be 0 -Because $script:Output
-        $calls = Get-Call
-        $calls.Count | Should -Be 2
-        ($calls | Where-Object to -eq 'human').body | Should -Match '3 open'
-        $route = ($calls | Where-Object to -eq $script:Route).body
-        $route | Should -Match '1 open'
-        $route | Should -Match '#10 alert 10'
-        $route | Should -Match 'owner-acked'
+        $line = @((Get-Call).body -split "`n" | Where-Object { $_ -match '#10 ' })
+        $line.Count | Should -Be 1
+        $line[0] | Should -BeExactly "- **new** #10 ``$shown`` - https://github.com/AI-Rosetta-Stone/ai-triad-research/issues/10"
     }
 
     It 'redelivers the same ping for a read failure that was not delivered, then stays quiet for the day' {
@@ -230,7 +227,7 @@ Describe 'CI alert summary (t/3313)' {
 
     It 'prints and writes nothing to anyone without -Live' {
         Invoke-Notify @() | Should -Be 0 -Because $script:Output
-        $script:Output | Should -Match '#10 alert 10'
+        $script:Output | Should -Match '#10 `alert 10`'
         (Get-Call).Count | Should -Be 0
         Test-Path (Join-Path $script:Dir 'ci-alert-notify-state.json') | Should -BeFalse
     }
@@ -253,7 +250,7 @@ Describe 'CI alert summary (t/3313)' {
             Invoke-Notify | Should -Be 0 -Because $script:Output
             $script:Output | Should -Not -Match 'repo layout'
         } finally { $script:Notify = $repoCopy }
-        (Get-Call).body | Should -Match '#10 alert 10'
+        (Get-Call).body | Should -Match '#10 `alert 10`'
     }
 
     It 'warns when it falls back to the repo copy of the verdict helper' {

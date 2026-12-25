@@ -28,11 +28,6 @@ if (-not $Dir) {
 
 $sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9'   # DevOps Worker
 $routeOwner = '2122a993-a582-4233-bd3b-b0ad4eae5384'   # DevOps & Release (t/102): unassigned alerts, the heartbeat, an unreadable source
-# GitHub login -> who is told. jpsnover is the human; main-ci-monitor assigns that login to its own alerts.
-$assigneeOwners = @{ jpsnover = 'human' }
-# The alerts main-ci-monitor.yml raises. It assigns them to the human itself, so the route owner gets them too (decision t/3313#6).
-$monitorLabels = @('main-ci-red', 'main-ci-notice', 'main-ci-infra', 'main-ci-monitor-stale', 'main-ci-monitor-schedule-stale', 'main-push-liveness',
-    'flake-tripwire', 'scheduled-workflow-alert', 'invalid-workflow-file')
 $azure = '1423f0fa-651e-4aab-b2bd-63f45591f67c'    # Azure: deploy-azure.yml (docs/ownership-exceptions.md)
 $azureLabels = @('prod-ac2-sev1', 'prod-ac2-alert', 'prod-soak-alert')
 . (Join-Path $PSScriptRoot 'DataComplianceChat.ps1')
@@ -47,8 +42,6 @@ if (-not (Test-Path -LiteralPath $verdictHelper)) {
 
 $header = 'CI alerts (automated, t/3313)'
 $footer = "Add ``owner-acked`` to an issue once you have handled it, or close it. This repeats daily while anything stays open."
-# Nothing is asked of the human here: an ask needs its own D-N item (t/1702).
-$footers = @{ human = 'For information: these are assigned to you on GitHub. Nothing is asked of you here. This repeats daily while anything stays open.' }
 
 # Every item of every page of one list endpoint. Anything that is not whole pages of JSON arrays throws.
 function Get-GhList([string]$Path) {
@@ -62,17 +55,23 @@ function Get-GhList([string]$Path) {
     }
 }
 
-# Everyone to tell: a mapped assignee first, then the producing workflow's labels, then the route owner.
+# Who is told. Nothing goes to the human (t/3324#4): an alert assigned to them, as main-ci-monitor assigns its own, goes to the route owner.
 function Get-CiAlertOwner($Issue) {
-    foreach ($login in $Issue.assignees) {
-        if (-not $assigneeOwners.ContainsKey($login)) { continue }
-        $assigneeOwners[$login]
-        if ($Issue.author -eq 'github-actions[bot]' -and @($Issue.labels | Where-Object { $_ -in $monitorLabels }).Count) { $routeOwner }
-        return
-    }
+    if ('jpsnover' -in $Issue.assignees) { return $routeOwner }
     if ($Issue.assignees.Count) { Write-Warning "ci-alert-notify: #$($Issue.number) is assigned to $($Issue.assignees -join ', '), who has no chat mapping; routed as unassigned" }
     if (@($Issue.labels | Where-Object { $_ -in $azureLabels }).Count) { return $azure }
     $routeOwner
+}
+
+# An issue title is written by whoever files the issue, and chat renders Markdown (t/3324#4). It is sent inside a code span, which renders
+# no link, mention or formatting. A backtick would end the span; `/` and `@` are swapped for look-alikes so no URL, ref or mention can be
+# picked out of it by anything that reads the plain text; control and bidirectional characters are dropped.
+function ConvertTo-PlainTitle([string]$Title) {
+    $t = ($Title -replace '\s+', ' ') -replace '\p{C}', ''
+    $t = $t.Replace('`', "'").Replace('/', [string][char]0x2215).Replace('@', [string][char]0xFF20).Trim()
+    if ($t.Length -gt 120) { $t = $t.Substring(0, 120) }
+    if (-not $t) { $t = '(no title)' }
+    '`' + $t + '`'
 }
 
 function Get-CiAlertItem {
@@ -95,8 +94,7 @@ function Get-CiAlertItem {
         -Now ([datetime]::UtcNow) -HeartbeatStaleHours $HeartbeatStaleHours
 
     foreach ($issue in @($verdict.UnackedEscalations | Sort-Object number)) {
-        $title = ([string]$issue.title -replace '\s+', ' ').Trim()
-        if ($title.Length -gt 120) { $title = $title.Substring(0, 120) }
+        $title = ConvertTo-PlainTitle ([string]$issue.title)
         foreach ($owner in Get-CiAlertOwner $issue) {
             @{ Owner = $owner; Key = [string]$issue.number; Line = "#$($issue.number) $title - https://github.com/$Repo/issues/$($issue.number)" }
         }
@@ -114,7 +112,7 @@ if (-not $Live) {
     if (-not $plans.Count) { Write-Output 'ci-alert-notify (dry run): nothing open.' }
     $failed = 0
     foreach ($plan in $plans) {
-        $body = Format-AlertSummary -Header $header -Plan $plan -Footer $(if ($footers.ContainsKey($plan.Owner)) { $footers[$plan.Owner] } else { $footer })
+        $body = Format-AlertSummary -Header $header -Plan $plan -Footer $footer
         if (-not $RehearseTo) { Write-Output "--- to $($plan.Owner)`n$body"; continue }
         $r = Send-DeliveredChat -To $RehearseTo -Body "REHEARSAL: nothing is scheduled and nothing was saved. A live run would send this to $($plan.Owner).`n`n$body" -PendingPing ''
         if ($r.Delivered) { Write-Output "rehearsal of the summary for $($plan.Owner) delivered to $RehearseTo ($($r.Ping))" }
@@ -181,7 +179,7 @@ try {
 
     $owners = $record['owners']
     $plans = @(Invoke-Logged { Get-AlertSummaryPlan -Items $items -State $owners -Now $now -ResendHours $ResendHours })
-    $result = Send-AlertSummary -Plans $plans -State $owners -Header $header -Footer $footer -Footers $footers -Now $now -Save $write
+    $result = Send-AlertSummary -Plans $plans -State $owners -Header $header -Footer $footer -Now $now -Save $write
     foreach ($e in $result.Errors) { Log "ERROR: $e" }
     if ($result.Failed) { exit 1 }
     Save-Json $stampPath @{ at = (Get-UtcStamp); open = $items.Count; sent = $result.Sent }
