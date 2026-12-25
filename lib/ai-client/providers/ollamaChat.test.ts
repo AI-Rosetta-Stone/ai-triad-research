@@ -240,7 +240,10 @@ describe("Node's 300 s limit on a reply beginning (t/3439)", () => {
       asked++;
       throw new TypeError('fetch failed', { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } });
     }) as unknown as FetchFn;
-    await expect(withRetry(() => call(fetchFn), CLI_RETRY_CONFIG, 'ollama/m')).rejects.toThrow(/had not begun to reply after 300 s/);
+    const error = await failure(withRetry(() => call(fetchFn), CLI_RETRY_CONFIG, 'ollama/m'));
+    expect(error.problem).toContain('had not begun to reply after 300 s');
+    // The debate adapter retries by wording, over the whole message (p/264#128).
+    expect(error.message).not.toMatch(/timed out|fetch failed|network|ECONNRESET|ECONNREFUSED|ETIMEDOUT/i);
     expect(asked).toBe(1);
   });
 
