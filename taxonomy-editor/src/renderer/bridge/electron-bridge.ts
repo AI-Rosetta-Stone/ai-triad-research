@@ -486,6 +486,7 @@ export const api: AppAPI = {
   readTopicSetupFlow: () => window.electronAPI.readTopicSetupFlow(),
   readTopicSetupScope: () => window.electronAPI.readTopicSetupScope(),
   readTopicSetupSubtopics: () => window.electronAPI.readTopicSetupSubtopics(),
+  readTopicSetupCamps: () => window.electronAPI.readTopicSetupCamps(),
   onTopicCommandProgress: (cb) => window.electronAPI.onTopicCommandProgress(cb),
   // t/2728: op-ed public sharing is a hosted-web feature (needs the public server route);
   // desktop has no public URL, so reject with the standard web-only actionable error.

@@ -3,7 +3,8 @@
 
 // t/2020: the Grounding panel remounts on every section switch; the four files are fetched once, not on every mount.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { DebateSession } from '../../types/debate';
 import { makeCountingTaxonomy, type CountingTaxonomy } from '../../bridge/__tests__/taxonomyCacheHarness';
 

@@ -232,7 +232,7 @@ export function BdiGroundingPanel() {
         component: 'BdiGroundingPanel',
         level: 'warn',
         message: `Selected node not found in any POV file: ${selectedNodeId}`,
-        error: { name: 'NotFound', message: `Node ${selectedNodeId} not in acc/saf/skp`, stack: '' },
+        error: { name: 'NotFound', message: `Node ${selectedNodeId} not in ${topic.camps.map(c => c.prefix).join('/')}`, stack: '' },
       });
     }
     return found;

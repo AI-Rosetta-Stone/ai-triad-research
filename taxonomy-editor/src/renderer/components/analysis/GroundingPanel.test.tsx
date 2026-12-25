@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { DebateSession } from '../../types/debate';
 
 let mockAccNode: Record<string, unknown> = { id: 'acc-belief-001', label: 'Growth belief' };

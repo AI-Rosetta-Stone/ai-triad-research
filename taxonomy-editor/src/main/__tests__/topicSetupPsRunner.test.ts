@@ -240,6 +240,31 @@ describe('the real setup runner', { timeout: 60_000 }, () => {
     expect(result).toMatchObject({ status: 'Completed', result: { issue: 'break the look-up' } });
   });
 
+  it('reads approved camps from topic.json and the profiles, or says why not (t/3341)', async () => {
+    const manifestFile = path.join(pack, 'topic.json');
+    tfs.rmSync(manifestFile, { force: true });
+    tfs.rmSync(path.join(pack, 'camps'), { recursive: true, force: true });
+    expect(await runner().readCamps()).toEqual({ state: 'absent' });
+
+    const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../lib/topic/__fixtures__/two-pack/pack-a/topic.json'), 'utf8'));
+    tfs.writeFileSync(manifestFile, JSON.stringify(manifest));
+    const [first, second] = manifest.camps;
+    tfs.mkdirSync(path.join(pack, 'camps'), { recursive: true });
+    const profile = { schemaVersion: 1, key: first.key, proponents: ['Grid engineers'], keyTexts: [{ title: 'A text' }] };
+    tfs.writeFileSync(path.join(pack, 'camps', `${first.key}.profile.json`), JSON.stringify(profile));
+    const read = await runner().readCamps();
+    expect(read).toMatchObject({ state: 'ok', policyActions: expect.any(Boolean), empiricalFactCheck: expect.any(Boolean) });
+    expect(read.state === 'ok' && read.camps[0]).toMatchObject({ key: first.key, label: first.label, proponents: ['Grid engineers'], keyTexts: [{ title: 'A text' }] });
+    expect(read.state === 'ok' && read.camps[1]).toMatchObject({ key: second.key, proponents: [], keyTexts: [] });
+
+    tfs.writeFileSync(path.join(pack, 'camps', `${second.key}.profile.json`), JSON.stringify(profile));
+    expect((await runner().readCamps()).state).toBe('invalid');
+    tfs.writeFileSync(manifestFile, '{}');
+    expect((await runner().readCamps()).state).toBe('invalid');
+    tfs.rmSync(manifestFile, { force: true });
+    tfs.rmSync(path.join(pack, 'camps'), { recursive: true, force: true });
+  });
+
   it('reads the progress file from the open pack', async () => {
     expect(await runner().readFlow()).toEqual({ state: 'absent' });
     tfs.mkdirSync(path.join(pack, 'setup'), { recursive: true });

@@ -2,7 +2,10 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
+import { campColorVar } from '../shared/campOptions';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
@@ -180,5 +183,41 @@ describe('TaxonomyGapPanel', () => {
 
     expect(screen.getByText('Acc sees transparency as speed.')).toBeInTheDocument();
     expect(screen.getByText('Saf sees transparency as safety.')).toBeInTheDocument();
+  });
+
+  it('tints camp colours with color-mix, valid CSS on var() references (t/3352 Quality)', () => {
+    const debate = makeDebate({
+      taxonomy_gap_analysis: BASE_ANALYSIS,
+      cross_cutting_proposals: [{
+        agreement_text: 'All sides agree on transparency.',
+        proposed_label: 'Transparency Norm',
+        proposed_description: 'desc',
+        rationale: 'rationale',
+        interpretations: {
+          accelerationist: { belief: 'b', desire: 'd', intention: 'i', summary: 'acc summary' },
+          safetyist: { belief: 'b', desire: 'd', intention: 'i', summary: 'saf summary' },
+          skeptic: { belief: 'b', desire: 'd', intention: 'i', summary: 'skp summary' },
+        },
+        linked_nodes: [],
+      }],
+    });
+    render(<TaxonomyGapPanel debate={debate} />);
+    fireEvent.click(screen.getByText('Show per-Perspective interpretations'));
+
+    // PovBadge (cross-pov gap row): the old `${color}22`/`${color}44` hex-alpha suffixes are
+    // invalid CSS once campColorVar returns a var() reference; the alphas are now color-mix
+    // (0x22≈13%, 0x44≈27%).
+    const saf = campColorVar(BUILTIN_AI_CONTEXT, 'safetyist');
+    const badge = screen.getAllByText('Safetyist').map(el => el.closest('.tgap-badge')).find(el => el) as HTMLElement;
+    const badgeStyle = badge?.getAttribute('style') || '';
+    expect(badgeStyle).toContain(`color-mix(in srgb, ${saf} 13%, transparent)`);
+    expect(badgeStyle).toContain(`color-mix(in srgb, ${saf} 27%, transparent)`);
+    expect(badgeStyle).not.toContain(`${saf}22`);
+
+    // Interpretation card: the old `${color}08` suffix is now color-mix 3% (0x08≈3%).
+    const card = screen.getByText('saf summary').closest('.tgap-interp-card') as HTMLElement;
+    const cardStyle = card?.getAttribute('style') || '';
+    expect(cardStyle).toContain(`color-mix(in srgb, ${saf} 3%, transparent)`);
+    expect(cardStyle).not.toContain(`${saf}08`);
   });
 });

@@ -21,7 +21,8 @@ import { chooseTopicSetupRunner, registerTopicSetupHandlers } from '../ipc/topic
 import type { TopicSetupRunner } from '../topicSetup/runner.js';
 
 const stand = {} as TopicSetupRunner;
-import { SetupFlowSchema, SetupScopeSchema, SetupSubtopicsSchema } from '../../../../lib/topic/setupSchema.js';
+import { CAMP_ROLES, CAMP_SLOTS } from '../../../../lib/topic/schema.js';
+import { CampProfileSchema, SetupFlowSchema, SetupScopeSchema, SetupSubtopicsSchema } from '../../../../lib/topic/setupSchema.js';
 
 const request = { runId: 'r1', command: 'New-TopicSeed' as const, params: {} };
 
@@ -81,6 +82,15 @@ describe('the stand-in produces each case', () => {
     const subtopics = await fake.readSubtopics();
     expect(scope.state === 'ok' && SetupScopeSchema.safeParse(scope.scope).success).toBe(true);
     expect(subtopics.state === 'ok' && SetupSubtopicsSchema.safeParse(subtopics.subtopics).success).toBe(true);
+  });
+
+  it('gives approved camps whose profiles the shared schema accepts (t/3341)', async () => {
+    const read = await createFakeRunner('completed').readCamps();
+    expect(read.state === 'ok' && read.camps.map((c) => c.slot)).toEqual(['orange', 'blue']);
+    if (read.state !== 'ok') return;
+    // The screen draws only the manifest's slots and roles.
+    for (const c of read.camps) { expect(CAMP_SLOTS).toContain(c.slot); expect(CAMP_ROLES).toContain(c.role); }
+    for (const { key, proponents, keyTexts } of read.camps) expect(CampProfileSchema.safeParse({ schemaVersion: 1, key, proponents, keyTexts }).success).toBe(true);
   });
 
   it('gives a plan without running, and status for Get-TopicStatus', async () => {

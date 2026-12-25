@@ -70,3 +70,18 @@
 .topic-subtopic { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--border-color); }
 .topic-subtopic > div { flex: 1; }
 .topic-subtopic input[aria-label='Sub-topic name'], .topic-subtopic textarea { width: 100%; box-sizing: border-box; }
+
+/* t/3341 step 3: the perspective cards and the teaching view. Colours are the palette's (docs/ux/new-topic-flow.md 10). */
+.topic-camps, .topic-contrast { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.topic-camps { list-style: none; padding: 0; }
+.topic-camp { border: 1px solid var(--border-color); border-top: 4px solid var(--border-color); border-radius: 6px; padding: 10px; margin: 0; }
+.topic-camp--orange { border-top-color: #b84e13; }
+.topic-camp--blue { border-top-color: #2b5fad; }
+.topic-camp--purple { border-top-color: #7b4fa6; }
+.topic-camp--rose { border-top-color: #b3245c; }
+.topic-camp--olive { border-top-color: #5f7312; }
+.topic-key-texts, .topic-question { border: 1px solid var(--border-color); border-radius: 6px; margin: 8px 0; }
+.topic-key-text { display: flex; gap: 6px; margin-bottom: 6px; }
+.topic-key-text input { flex: 1; }
+.topic-question label { margin-right: 16px; }
+.topic-pair { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }

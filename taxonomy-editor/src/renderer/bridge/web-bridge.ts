@@ -966,6 +966,7 @@ const rawApi: AppAPI = {
   readTopicSetupFlow: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
   readTopicSetupScope: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
   readTopicSetupSubtopics: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
+  readTopicSetupCamps: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
   onTopicCommandProgress: () => () => {},
   shareOpEdSet: (id) => post<{ shareId: string; url: string }>(`/api/oped-sets/${encodeURIComponent(id)}/share`, {}), // t/2728: publish/revoke a public share link (routes/oped.ts)
   unshareOpEdSet: (id) => del<{ ok: boolean }>(`/api/oped-sets/${encodeURIComponent(id)}/share`),

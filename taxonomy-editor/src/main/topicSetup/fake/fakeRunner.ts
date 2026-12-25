@@ -165,6 +165,18 @@ export function createFakeRunner(source: string, options: { stepMs?: number } = 
       return { state: 'ok', subtopics: { schemaVersion: 1, subtopics: [{ id: 'grid-and-storage', label: 'Grid and storage', description: 'What the network needs to carry a new mix.', tensions: ['Who pays for the lines'] }] } };
     },
 
+    async readCamps() {
+      if (current() === 'failed:InvalidPack') return { state: 'invalid', problem: PROBLEMS.InvalidPack };
+      const camp = (key: string, prefix: string, label: string, role: string, slot: string) => ({
+        key, prefix, label, role, slot, description: `What ${label.toLowerCase()} argue about the energy mix.`,
+        proponents: [`People who argue as ${label.toLowerCase()} do`], keyTexts: [{ title: `The case of the ${label.toLowerCase()}`, year: 2025 }],
+      });
+      return {
+        state: 'ok', policyActions: true, empiricalFactCheck: true,
+        camps: [camp('builders', 'bld', 'Builders', 'for', 'orange'), camp('stewards', 'stw', 'Stewards', 'against', 'blue')],
+      };
+    },
+
     async readFlow() {
       if (current() === 'failed:InvalidPack') return { state: 'invalid', problem: PROBLEMS.InvalidPack };
       return {
