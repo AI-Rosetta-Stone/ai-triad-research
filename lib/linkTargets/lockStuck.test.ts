@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withLock } from './fileOps.js';
 
 describe('a lock path that can never be taken', () => {
@@ -35,5 +35,20 @@ describe('a lock path that can never be taken', () => {
   it('a free path still runs', async () => {
     expect(await attempt()).toBe('ran');
     expect(fs.existsSync(lock)).toBe(false);
+  });
+});
+
+describe('where there are no hard links', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('writes the lock directly, with a WARN, and still releases it', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lock-nolink-'));
+    const lock = path.join(dir, '.link-registry.lock');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(fs, 'linkSync').mockImplementation(() => { throw Object.assign(new Error('no links'), { code: 'EISDIR' }); });
+    expect(await withLock(lock, () => fs.existsSync(lock))).toBe(true);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no hard link'));
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });

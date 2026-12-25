@@ -53,16 +53,40 @@ export async function withLock<T>(lockFile: string, fn: () => Promise<T> | T, op
   }
 }
 
-/** True when this call made the lock. Never written through a link: Windows would create the file a link to nothing points at (t/3331). */
+/** A file system without hard links answers with one of these (exFAT on Windows says EISDIR). */
+const NO_HARD_LINKS = ['EPERM', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EISDIR'];
+
+const errorCode = (e: unknown): string => (e as NodeJS.ErrnoException).code ?? '';
+
+/**
+ * True when this call made the lock. A hard link is made only where nothing is there and never follows what is in the way:
+ * writing the path directly would, on Windows, create the file a dead junction points at (t/3331).
+ */
 function tryCreateLock(lockFile: string, mine: string): boolean {
-  if (fs.lstatSync(lockFile, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
+  const fresh = `${lockFile}.new.${process.pid}.${randomBytes(4).toString('hex')}`;
+  fs.writeFileSync(fresh, mine, { flag: 'wx' });
+  try {
+    fs.linkSync(fresh, lockFile);
+    return true;
+  } catch (e) {
+    if (errorCode(e) === 'EEXIST') return false;
+    if (!NO_HARD_LINKS.includes(errorCode(e))) throw e;
+    console.warn(`[linkTargets] WARN no hard link for the registry lock (${errorCode(e)}); writing it directly: ${lockFile}`);
+    return tryWriteLock(lockFile, mine);
+  } finally {
+    try { fs.unlinkSync(fresh); } catch { /* nothing to clean */ }
+  }
+}
+
+/** The fallback where there are no hard links. */
+function tryWriteLock(lockFile: string, mine: string): boolean {
   try {
     fs.writeFileSync(lockFile, mine, { flag: 'wx' });
     return true;
   } catch (e) {
-    // EISDIR: a folder, or on Windows a junction, in the lock's place.
-    if (!['EEXIST', 'EISDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e;
-    return false;
+    // EISDIR: a folder in the lock's place.
+    if (errorCode(e) === 'EEXIST' || errorCode(e) === 'EISDIR') return false;
+    throw e;
   }
 }
 
