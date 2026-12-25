@@ -22,13 +22,14 @@ function makePack(change = () => {}) {
 }
 
 function check(dir, platform = repo) {
-  const file = path.join(os.tmpdir(), `t3301-check-${process.pid}.ps1`);
+  const holder = fs.mkdtempSync(path.join(os.tmpdir(), 't3301-script-'));
+  const file = path.join(holder, 'check.ps1');
   fs.writeFileSync(file, script);
   try {
     const r = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', file], { cwd: dir, encoding: 'utf8', env: { ...process.env, PLATFORM_DIR: platform } });
     assert.equal(r.error, undefined, 'pwsh must run');
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
-  } finally { fs.rmSync(file, { force: true }); }
+  } finally { fs.rmSync(holder, { recursive: true, force: true }); }
 }
 
 /** The lines the runner would read as workflow commands: those outside a stop-commands block. */
