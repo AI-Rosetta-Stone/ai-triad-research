@@ -25,7 +25,7 @@ function DebatePolicyButton({ policyId }: { policyId: string }) {
 
   useEffect(() => {
     if (prefill) wasOpen.current = true;
-    else if (wasOpen.current) { wasOpen.current = false; button.current?.focus(); }
+    else if (wasOpen.current) { wasOpen.current = false; button.current?.focus({ preventScroll: true }); }
   }, [prefill]);
 
   const open = () => {
