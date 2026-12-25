@@ -43,11 +43,11 @@ function Get-TopicPackCompletionFinding {
         $unverifiable = $false
         $runs = @(
             (Invoke-AITDataGit -Directory $PackRoot -Arguments @('ls-files', '--', 'sources')),
-            (Invoke-AITDataGit -Directory $PackRoot -Arguments @('log', '--all', '--format=', '--name-only', '--', 'sources'))
+            (Invoke-AITDataGit -Directory $PackRoot -Arguments @('log', '--full-history', '--all', '--format=', '--name-only', '--', 'sources'))
         )
         foreach ($run in $runs) {
             if ($run.ExitCode -ne 0) {
-                if ($run.PSObject.Properties['Refused'] -and $run.Refused) { $unverifiable = $true }
+                $unverifiable = $true
                 continue
             }
             foreach ($line in @($run.Output)) {
