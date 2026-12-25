@@ -46,11 +46,11 @@ vi.mock('@lib/debate/nodeIdUtils', () => ({
 }));
 vi.mock('@lib/debate/types', () => ({ POV_KEYS: ['accelerationist', 'safetyist', 'skeptic'] }));
 vi.mock('@lib/debate/validators', () => ({ validateTaxonomy }));
-vi.mock('@lib/debate/validateNodeId', () => ({ validatePovNodeId: vi.fn().mockReturnValue({ valid: true }) }));
+vi.mock('@lib/debate/validateNodeId', () => ({ validatePovNodeIdIn: vi.fn().mockReturnValue({ valid: true }) }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: vi.fn().mockReturnValue({ record }) }));
 vi.mock('../utils/validation', () => ({
-  povTaxonomyFileSchema: schema,
-  crossCuttingFileSchema: { safeParse: vi.fn().mockReturnValue({ success: true }) },
+  povTaxonomyFileSchemaFor: () => (schema),
+  situationsFileSchemaFor: () => ({ safeParse: vi.fn().mockReturnValue({ success: true }) }),
   conflictFileSchema: { safeParse: vi.fn().mockReturnValue({ success: true }) },
   extractPovErrors,
   extractConflictErrors: vi.fn().mockReturnValue({}),

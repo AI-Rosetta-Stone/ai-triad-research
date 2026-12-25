@@ -1,13 +1,14 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import type { Category, Pov } from '../types/taxonomy';
+import { validatePovNodeIdIn } from '@lib/debate/validateNodeId';
+import type { TopicContext } from '@lib/topic/browser';
+import type { Category } from '../types/taxonomy';
 
-const POV_PREFIX: Record<Pov, string> = {
-  accelerationist: 'acc',
-  safetyist: 'saf',
-  skeptic: 'skp',
-};
+// t/3320: what the save bar says when an idea can't be made or changed. The detail stays in the recorder.
+export const IDEA_NOT_ADDED = 'That idea couldn\u2019t be added.';
+export const IDEA_NOT_MOVED = 'That idea couldn\u2019t be moved.';
+export const IDEA_NOT_CHANGED = 'That change couldn\u2019t be made to this idea.';
 
 const CATEGORY_SLUG: Record<Category, string> = {
   'Desires': 'desires',
@@ -33,14 +34,21 @@ function maxSequence(ids: string[], prefix: string): number {
   return max;
 }
 
+/** `campPrefix` is the open topic's prefix for the camp (`acc`, `saf`, `skp` for AI), never a list kept here (t/3320). */
 export function generatePovNodeId(
-  pov: Pov,
+  campPrefix: string,
   category: Category,
   existingIds: string[],
 ): string {
-  const prefix = `${POV_PREFIX[pov]}-${CATEGORY_SLUG[category]}-`;
+  const prefix = `${campPrefix}-${CATEGORY_SLUG[category]}-`;
   const next = maxSequence(existingIds, prefix) + 1;
   return `${prefix}${zeroPad(next)}`;
+}
+
+/** The next free id for an idea of one camp of the topic, and whether the topic accepts it. */
+export function nextIdeaId(topic: TopicContext, campKey: string, category: Category, existingIds: string[]) {
+  const id = generatePovNodeId(topic.campByKey(campKey)?.prefix ?? campKey, category, existingIds);
+  return { id, validation: validatePovNodeIdIn(topic, id, category) };
 }
 
 export function generateSituationId(existingIds: string[]): string {
