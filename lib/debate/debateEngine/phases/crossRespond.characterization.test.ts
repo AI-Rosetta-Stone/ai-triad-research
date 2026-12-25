@@ -135,6 +135,14 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe('a plain round', () => {
   it('does its steps in this order', async () => { await run(makeEngine({ newClaims: [claim('AN-3', 'safetyist', 0.5)] })); expect(names()).toMatchSnapshot(); });
   it('hands the moderator this input', async () => { await run(makeEngine()); const { poverInfo, ...input } = h.modArgs.input; expect(poverInfo).toEqual(seatInfoFor(BUILTIN_AI_CONTEXT)); expect(input).toMatchSnapshot(); });
+  it('tells the moderator, and its entry, when there is no argument network', async () => {
+    const e = makeEngine({ session: { argument_network: undefined } }); await run(e).catch(() => {}); expect(h.modArgs.input).toMatchObject({ argumentNetwork: undefined, claimTexts: undefined }); expect(trace(e).argument_network_snapshot).toBeNull();
+  });
+  it('lists as unaddressed only scored claims that nothing points at', async () => {
+    const nodes = [claim('AN-1', 'skeptic', 0.9), claim('AN-2', 'skeptic', 0.2), claim('AN-3', 'skeptic', 0.8, { computed_strength: undefined })];
+    const e = await run(makeEngine({ session: { argument_network: { nodes, edges: [{ id: 'e', source: 'AN-2', target: 'AN-1', type: 'attacks' }] } } }));
+    expect(trace(e).argument_network_snapshot).toMatchObject({ total_claims: 3, unaddressed_claims: 2, strongest_unaddressed: [{ id: 'AN-2' }] }); expect(trace(e).argument_network_snapshot.strongest_unaddressed).toHaveLength(1);
+  });
   it('hands the turn this input', async () => { await run(makeEngine()); expect(h.turnArgs.input).toMatchSnapshot(); });
   it('saves these entries and diagnostics', async () => {
     const e = await run(makeEngine());
