@@ -100,6 +100,17 @@ describe('step 2, sub-topics', () => {
     expect(screen.getAllByRole('checkbox')).toHaveLength(5);
   });
 
+  it('asks for a description before a sub-topic added by hand is approved (t/3461)', async () => {
+    h.run.mockResolvedValue(done({}));
+    await act(async () => { render(<SubtopicStep flow={flow()} {...props()} />); });
+    for (const name of ['Sleep', 'Grades', 'Transport']) { type(/Add your own/, name); await press('Add'); }
+    expect(screen.getByRole('button', { name: 'Approve and continue' })).toBeDisabled();
+    expect(screen.getByText(/Add a description to: Sleep, Grades, Transport\./)).toBeInTheDocument();
+    for (const name of ['Sleep', 'Grades', 'Transport']) type(new RegExp(`Description of ${name}`), `About ${name}.`);
+    await press('Approve and continue');
+    expect(h.run.mock.calls[0]![0].params.Subtopic.map((t: { description: string }) => t.description)).toEqual(['About Sleep.', 'About Grades.', 'About Transport.']);
+  });
+
   it('blocks below 3 and above 15 only', () => {
     expect([2, 3, 5, 9, 16].map(n => subtopicCountNote(n)?.blocks ?? false)).toEqual([true, false, false, false, true]);
   });
@@ -197,7 +208,7 @@ describe('leaving a step and coming back (t/3341)', () => {
 
   it('a failed approval message is gone after an edit, and does not return', async () => {
     h.run.mockResolvedValue(failed('the save was refused'));
-    const typed = ['a', 'b', 'c'].map(label => ({ label, description: '', tensions: [], chosen: true }));
+    const typed = ['a', 'b', 'c'].map(label => ({ label, description: label, tensions: [], chosen: true }));
     await act(async () => { render(<SubtopicStep flow={flow({ '2': { state: 'in_progress', calls: 0, costUsd: 0, draft: { schemaVersion: 1, typed } } })} {...props()} />); });
     await press('Approve and continue');
     expect(screen.getByText(/the save was refused/)).toBeInTheDocument();
