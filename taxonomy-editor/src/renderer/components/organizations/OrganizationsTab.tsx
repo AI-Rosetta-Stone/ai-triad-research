@@ -45,10 +45,33 @@ function PovDots({ alignment }: { alignment?: Organization['pov_alignment'] }) {
   );
 }
 
-export function OrganizationsTab() {
+/** t/3349: alignment is recorded against the AI camps only, so another topic has no camp filter. */
+function CampFilterButtons({ selected, onSelect }: { selected?: string; onSelect: (pov: string | undefined) => void }) {
   const campColor = useCampColor();
   const campShort = useCampShort();
-  const isAiTopic = isBuiltinTopic(useTopic());
+  if (!isBuiltinTopic(useTopic())) return null;
+  return (
+    <>
+      {POV_OPTIONS.map((pov) => (
+        <button
+          key={pov}
+          className={`btn-xs orgs-tab-pov-btn${selected === pov ? '' : ' btn-ghost'}`}
+          // eslint-disable-next-line local/no-inline-style -- background/color/border depend on selected pov filter
+          style={{
+            background: selected === pov ? campColor(pov) : undefined,
+            color: selected === pov ? 'var(--bg-primary)' : campColor(pov),
+            border: `1px solid ${campColor(pov)}`,
+          }}
+          onClick={() => onSelect(selected === pov ? undefined : pov)}
+        >
+          {campShort(pov).toUpperCase()}
+        </button>
+      ))}
+    </>
+  );
+}
+
+export function OrganizationsTab() {
   const {
     organizations, selectedOrg, loading, error,
     searchQuery, filters,
@@ -120,21 +143,7 @@ export function OrganizationsTab() {
             <option value="">All types</option>
             {TYPE_OPTIONS.map((t) => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
           </select>
-          {isAiTopic && POV_OPTIONS.map((pov) => (
-            <button
-              key={pov}
-              className={`btn-xs orgs-tab-pov-btn${filters.pov === pov ? '' : ' btn-ghost'}`}
-              // eslint-disable-next-line local/no-inline-style -- background/color/border depend on selected pov filter
-              style={{
-                background: filters.pov === pov ? campColor(pov) : undefined,
-                color: filters.pov === pov ? 'var(--bg-primary)' : campColor(pov),
-                border: `1px solid ${campColor(pov)}`,
-              }}
-              onClick={() => setFilters({ ...filters, pov: filters.pov === pov ? undefined : pov })}
-            >
-              {campShort(pov).toUpperCase()}
-            </button>
-          ))}
+          <CampFilterButtons selected={filters.pov} onSelect={(pov) => setFilters({ ...filters, pov })} />
           {(filters.type || filters.pov || searchQuery) && (
             <button
               className="btn-xs btn-ghost orgs-tab-fs-2xs"
