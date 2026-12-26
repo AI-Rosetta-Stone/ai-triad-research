@@ -268,7 +268,7 @@ function Unlock-RSTopicStage {
     Set-StrictMode -Version Latest
     $File = Get-RSStageLockPath -Path $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path) -Stage $Stage
     if ($script:RSTopicStageLocks.ContainsKey($File)) {
-        [System.IO.File]::Delete($File)
+        Remove-RSFileLock -File $File
         $script:RSTopicStageLocks.Remove($File)
     }
 }
