@@ -138,7 +138,7 @@ function Invoke-SummaryPipeline {
         -ApiKey $ApiKey -RagMaxTotal $RagMaxTotal -CrossEncoderRerank:$CrossEncoderRerank
 
     # t/3437: a new topic's reply names sentences; FIRE would rewrite them in the model's words, so it is refused.
-    $Sentences = Get-SentenceSummaryContext -SnapshotText $SnapshotText
+    $Sentences = Get-SentenceSummaryContext -SnapshotText $SnapshotText -Title $(if ($Metadata -and $Metadata.PSObject.Properties['title']) { [string]$Metadata.title })
     if ($Sentences -and ($IterativeExtraction -or $AutoFire)) {
         Write-Warning "WARN: ${DocId}: iterative extraction is not available on this topic (it rewrites claims in the model's words); running one extraction."
         $IterativeExtraction = $false; $AutoFire = $false
@@ -272,6 +272,14 @@ $(if ($Sentences) { Format-SentenceRequest -Context $Sentences -MarkedText $Sent
         # A new topic's reply holds sentence numbers: code writes the points and claims from the document.
         # No FIRE re-run here, it has no sentence form.
         Add-SentenceReply -Context $Sentences -Reply $SummaryObject
+        $Again = Get-SentenceFollowUp -Context $Sentences -Summary $SummaryObject
+        if ($Again) {
+            $Head = $FullPrompt.Substring(0, $FullPrompt.IndexOf('--- DOCUMENT CONTENT ---'))
+            $More = Invoke-SentenceFollowUp -Context $Sentences -Summary $SummaryObject -Prompt "$Head--- DOCUMENT CONTENT ---`n$($Again.Text)" `
+                -SystemInstruction $SysInstruction -Model $Model -ApiKey $ApiKey -Temperature $Temperature -MaxTokens $ExtractionMaxTokens -DocId $DocId
+            if ($More) { Add-TopicResultUsage -Total $UsageTotal -Result $More }
+            $TotalApiCalls++
+        }
         Complete-SentenceSummary -Context $Sentences -Summary $SummaryObject -DocId $DocId
     }
     else {

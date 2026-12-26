@@ -411,7 +411,7 @@ function Invoke-ChunkedSummary {
 
     # -- Split into chunks ----------------------------------------------------
     # t/3437: a new topic's sentences are numbered once, before the text is split, so a number means one sentence.
-    $Sentences = Get-SentenceSummaryContext -SnapshotText $SnapshotText
+    $Sentences = Get-SentenceSummaryContext -SnapshotText $SnapshotText -Title $(if ($Meta -and $Meta.PSObject.Properties['title']) { [string]$Meta.title })
     $Chunks = @(Split-DocumentChunks -Text $(if ($Sentences) { $Sentences.Marked } else { $SnapshotText }) -MaxChunkTokens 6000 -MinChunkTokens 1500)
     # Retrieval reads the text without the numbers.
     $PlainChunks = @(if ($Sentences) { $Chunks | ForEach-Object { $_ -replace '\[S\d+\] ', '' } } else { $Chunks })
@@ -514,6 +514,17 @@ $(if ($Sentences) { Format-SentenceRequest -Context $Sentences -MarkedText $Chun
     $SummaryObject = [PSCustomObject]$MergedObject
     if ($Sentences) {
         $SummaryObject = $SummaryObject | ConvertTo-Json -Depth 30 | ConvertFrom-Json
+        $Again = Get-SentenceFollowUp -Context $Sentences -Summary $SummaryObject
+        if ($Again) {
+            $Plain = $Again.Text -replace '\[S\d+\] ', ''
+            $Query = Get-ChunkRagQueryBatch -Chunks @($Plain) -ChunkCount 1
+            $Taxonomy = Get-ChunkTaxonomyContext -ChunkText $Plain -ChunkNum 1 -Windows $Query.ChunkWindows[0] -QueryEmbeddings $Query.Embeddings -ApiKey $ApiKey -RagMetrics $ChunkRAGMetrics
+            $More = Invoke-SentenceFollowUp -Context $Sentences -Summary $SummaryObject `
+                -Prompt "=== TAXONOMY (version $TaxonomyVersion) ===`n$Taxonomy`n`n$DocHeader`n`n--- SECTIONS NOT YET COVERED ---`n$($Again.Text)" `
+                -SystemInstruction "$ChunkSystemPrompt`n`n=== OUTPUT SCHEMA (your response must match this structure) ===`n$OutputSchema" `
+                -Model $Model -ApiKey $ApiKey -Temperature $Temperature -MaxTokens $ChunkMaxTokens -DocId $ThisDocId
+            if ($More) { Add-TopicResultUsage -Total $ChunkState.Usage -Result $More }
+        }
         Complete-SentenceSummary -Context $Sentences -Summary $SummaryObject -DocId $ThisDocId
     }
 

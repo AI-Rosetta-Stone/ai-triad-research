@@ -239,8 +239,17 @@ function Add-LinkedSentence {
     foreach ($I in $Chosen) {
         $Para = $Units[$I].Paragraph
         if ($Units[$I].Lead) { $null = $All.Add($Index[$Units[$I].Lead]) }
-        if ($I -gt 0 -and $Units[$I - 1].Paragraph -eq $Para -and $Units[$I].Text -cmatch '^(However|But|This|These|It|They|Such|Those|That|Its|Their)\b') { $null = $All.Add($I - 1) }
+        if ($I -gt 0 -and $Units[$I - 1].Paragraph -eq $Para -and $Units[$I].Text -cmatch '^(However|But|This|These|It|They|Such|Those|That|Its|Their|Of (this|these|that|those|which|them))\b') { $null = $All.Add($I - 1) }
         if ($I + 1 -lt $Units.Count -and $Units[$I + 1].Paragraph -eq $Para -and ($Units[$I + 1].Text -cmatch '^(However|But)\b' -or $Units[$I + 1].Text -match ', however,')) { $null = $All.Add($I + 1) }
+    }
+    # A list and its lead-in travel together: part of a list is never saved (t/3395#48).
+    foreach ($I in @($All)) {
+        $At = if ($Units[$I].List) { $I } elseif ($I + 1 -lt $Units.Count -and $Units[$I + 1].Lead -eq $Units[$I].Id) { $I + 1 } else { -1 }
+        if ($At -lt 0) { continue }
+        $From = $At; while ($From -gt 0 -and $Units[$From - 1].List -and $Units[$From - 1].Section -eq $Units[$At].Section) { $From-- }
+        $To = $At; while ($To + 1 -lt $Units.Count -and $Units[$To + 1].List -and $Units[$To + 1].Section -eq $Units[$At].Section) { $To++ }
+        for ($J = $From; $J -le $To; $J++) { $null = $All.Add($J) }
+        if ($Units[$From].Lead) { $null = $All.Add($Index[$Units[$From].Lead]) }
     }
     $Paragraphs = @($All | ForEach-Object { $Units[$_].Paragraph } | Sort-Object -Unique)
     $Warned = @(for ($I = 0; $I -lt $Units.Count; $I++) {

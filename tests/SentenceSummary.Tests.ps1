@@ -103,6 +103,66 @@ The fare structure of the scheme was left unchanged throughout that whole period
     }
 }
 
+Describe 'Where a copied passage is cut (t/3395#48)' -Tag 'unit', 'topic' {
+    BeforeAll {
+        Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+        function script:Convert([string]$Text, [string]$Json, [string]$Title = '') {
+            InModuleScope AITriad -Parameters @{ T = $Text; J = $Json; N = $Title } { param($T, $J, $N)
+                $reply = $J | ConvertFrom-Json
+                $stat = Convert-SentenceReply -Reply $reply -Units (Get-SentenceUnit -Text $T).Units -Text $T -CampLabels @{ builder = 'Builder' } -Title $N
+                [pscustomobject]@{ Reply = $reply; Stat = $stat }
+            }
+        }
+        $script:Body = "## tolls`n`nThe scheme was opened by the council of Leeds in the spring.`nThe agency collects the charge at every entry point each day.`nOf this, a large share pays for running the collection system itself.`n"
+    }
+
+    It 'brings in the sentence before when no name is in sight, and writes the title beside the section' {
+        $r = Convert $script:Body '{"pov_summaries":{"builder":{"key_points":[{"sentences":["S2"],"other_side":[]}]}}}' 'Road charges'
+        $p = $r.Reply.pov_summaries.builder.key_points[0]
+        $p.sentence_ids | Should -Be @('S1', 'S2')
+        $p.point | Should -BeLike '*(Document: Road charges; Section: tolls)'
+        $r.Stat.NameWords | Should -BeGreaterThan 5
+    }
+
+    It 'reads ''Of this'' as pointing back' {
+        (Convert $script:Body '{"pov_summaries":{"builder":{"key_points":[{"sentences":["S3"],"other_side":[]}]}}}').Reply.pov_summaries.builder.key_points[0].sentence_ids | Should -Contain 'S2'
+    }
+
+    It 'refuses a reason with <Case>' -ForEach @(
+        @{ Case = 'a that clause'; Reading = 'oppose charges that hurt the poor' }
+        @{ Case = 'more than 12 words'; Reading = 'study the charge and its collection and its running costs over many years' }
+    ) {
+        $r = Convert $script:Body "{`"pov_summaries`":{`"builder`":{`"key_points`":[{`"sentences`":[`"S1`"],`"other_side`":[],`"reading`":`"$Reading`"}]}}}"
+        $r.Reply.pov_summaries.builder.key_points[0].PSObject.Properties.Name | Should -Not -Contain 'camp_reading'
+    }
+
+    It 'replaces a claim label that names a place or a number the sentences do not' {
+        $r = Convert $script:Body '{"factual_claims":[{"sentences":["S1"],"claim_label":"York opened the scheme"},{"sentences":["S1"],"claim_label":"Council opened the scheme"}]}'
+        $r.Reply.factual_claims[0].claim_label | Should -BeExactly 'tolls: The scheme was opened by the council of'
+        $r.Reply.factual_claims[1].claim_label | Should -BeExactly 'Council opened the scheme'
+        $r.Stat.LabelsReplaced | Should -Be 1
+    }
+
+    It 'asks once more about a long section that got nothing, and saves what comes back' {
+        $got = InModuleScope AITriad {
+            $words = (1..30 | ForEach-Object { "Entry $_ records the weather and the tide table." }) -join ' '
+            $text = "## North`n`nOutput rose with each new turbine design.`n`n## South`n`n$words"
+            $units = (Get-SentenceUnit -Text $text).Units
+            $context = @{ Text = $text; Title = ''; Units = $units; Labels = @{ builder = 'Builder' }; Sections = @('South'); Stat = New-CopiedStat; Explained = [System.Collections.Generic.List[object]]::new() }
+            $summary = [pscustomobject]@{ pov_summaries = [pscustomobject]@{} ; factual_claims = @() }
+            $again = Get-SentenceFollowUp -Context $context -Summary $summary
+            $script:Id = ($units | Where-Object Section -EQ 'South' | Where-Object Selectable | Select-Object -First 1).Id
+            Mock Invoke-AIApi { [pscustomobject]@{ Text = "{`"pov_summaries`":{`"builder`":{`"key_points`":[{`"sentences`":[`"$script:Id`"],`"other_side`":[]}]}}}"; Backend = 'stub' } }
+            $null = Invoke-SentenceFollowUp -Context $context -Summary $summary -Prompt $again.Text -SystemInstruction 's' -Model 'gemini-3.5-flash-lite' -ApiKey 'k' -Temperature 0 -MaxTokens 100 -DocId 'd'
+            [pscustomobject]@{ Asked = $again.Text; Summary = $summary; After = Get-SentenceFollowUp -Context $context -Summary $summary }
+        }
+        $got.Asked | Should -Match '## South\n\[S\d+\] Entry 1'
+        $got.Asked | Should -Not -Match 'turbine'
+        @($got.Summary.pov_summaries.builder.key_points).Count | Should -Be 1
+        $got.After | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'The chunked path on a new topic (t/3437)' -Tag 'unit', 'topic' {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
@@ -149,7 +209,7 @@ Describe 'The chunked path on a new topic (t/3437)' -Tag 'unit', 'topic' {
         $b = $script:Run.Saved.pov_summaries.builder.key_points[0]
         $s = $script:Run.Saved.pov_summaries.steward.key_points[0]
         $b.verbatim | Should -BeExactly 'Output rose with each new turbine design.'
-        $s.point | Should -BeExactly 'The harbour landing silted after dredging. (Section: South) For the Steward camp, this could be a reason to study this further.'
+        $s.point | Should -BeExactly 'The harbour landing silted after dredging. (Document: T; Section: South) For the Steward camp, this could be a reason to study this further.'
         @($script:Run.Saved.factual_claims.claim) | Should -Be @('Output rose with each new turbine design.', 'The harbour landing silted after dredging.')
         "$($script:Run.Saved | ConvertTo-Json -Depth 20)" | Should -Not -Match 'sections_without_points|"other_side"|"sentences"|\[S\d+\]'
     }

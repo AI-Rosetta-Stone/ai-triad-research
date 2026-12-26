@@ -102,7 +102,7 @@ However, some urban roads do earn enough to pay for their own upkeep and improve
             $units = (Get-SentenceUnit -Text $T).Units
             @{ Second = Add-LinkedSentence -Units $units -Id 'S3'; Alone = Add-LinkedSentence -Units $units -Id 'S5' }
         }
-        $r.Second.Ids | Should -Be @('S1', 'S3')
+        $r.Second.Ids | Should -Be @('S1', 'S2', 'S3')
         $r.Alone.Ids | Should -Be @('S5')
     }
 

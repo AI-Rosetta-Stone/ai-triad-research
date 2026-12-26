@@ -1023,6 +1023,8 @@ function New-SummaryDocument {
         unmapped_concepts = @($UnmappedConcepts)
         empty_cells       = @($EmptyCells)
     }
+    # t/3437: a new topic's long sections that nothing covers.
+    if ($SummaryObject.PSObject.Properties['sections_not_covered']) { $FinalSummary['sections_not_covered'] = @($SummaryObject.sections_not_covered) }
     $AllWarnings = [System.Collections.Generic.List[string]]::new()
     foreach ($e in $SchemaErrors)       { $AllWarnings.Add("Schema: $e") }
     foreach ($n in $InvalidNodeIds)     { $AllWarnings.Add("Hallucinated node ID: $n") }

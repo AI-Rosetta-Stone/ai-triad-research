@@ -2159,6 +2159,11 @@ function Repair-SummaryKeyPointVerbatim {
             if ($null -eq $Kp -or -not (Test-SummaryField $Kp 'verbatim')) { continue }
             $Raw = Get-SummaryField $Kp 'verbatim'
             if ($null -eq $Raw) { continue }
+            # A quote code copied from the document (t/3437) is kept as it is: the matcher's rules are for a model's words.
+            if ((Test-SummaryField $Kp 'sentence_ids') -and -not @(@($Raw) | Where-Object { -not ($_ -is [string] -and $SnapshotText.Contains($_)) })) {
+                $Result.Quotes += @($Raw).Count
+                continue
+            }
             $IsList = $Raw -is [System.Collections.IList]
             if ($null -eq $Source) { $Source = Get-VerbatimSource -Text $SnapshotText }
             if ($IsList -and @($Raw).Count -ne 1) {

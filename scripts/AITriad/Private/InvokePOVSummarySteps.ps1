@@ -366,6 +366,8 @@ function Write-POVSummaryFile {
         empty_cells       = @(Get-POVSummaryOptionalArray -SummaryObject $SummaryObject -Name 'empty_cells')
         context_rot       = $ContextRotObj
     }
+    # t/3437: a new topic's long sections that nothing covers.
+    if ($SummaryObject.PSObject.Properties['sections_not_covered']) { $FinalSummary['sections_not_covered'] = @($SummaryObject.sections_not_covered) }
     $SummaryJson = $FinalSummary | ConvertTo-Json -Depth 20
     $Degraded = Get-SummaryDegradation -Path $Path -Json $SummaryJson
     if ($Degraded) {
