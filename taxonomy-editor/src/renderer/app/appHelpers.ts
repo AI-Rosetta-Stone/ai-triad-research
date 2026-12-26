@@ -25,7 +25,7 @@ export const THEME_COLORS: Record<string, string> = {
   harvard: '#A51C30',
 };
 
-const NO_POV_HEADER_TABS = ['rosetta-stone', 'situations', 'conflicts', 'cruxes', 'debate', 'chat', 'opeds', 'summaries', 'validation', 'organizations', 'inquiry'];
+const NO_POV_HEADER_TABS = ['rosetta-stone', 'situations', 'conflicts', 'cruxes', 'debate', 'chat', 'opeds', 'summaries', 'validation', 'organizations', 'inquiry', 'without-evidence'];
 
 /** The active tab when it is one of the topic's camp tabs, else undefined (what usePrecache takes; t/2727: the topic's camps, not the AI three). */
 export function activePovOf(activeTab: string, topic: TopicContext): string | undefined {

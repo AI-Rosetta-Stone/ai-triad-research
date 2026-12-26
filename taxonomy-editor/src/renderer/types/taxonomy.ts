@@ -155,4 +155,4 @@ export interface ConflictFile {
   verdict?: ConflictVerdict;
 }
 
-export type TabId = 'rosetta-stone' | 'accelerationist' | 'safetyist' | 'skeptic' | 'situations' | 'conflicts' | 'cruxes' | 'debate' | 'chat' | 'opeds' | 'summaries' | 'validation' | 'organizations' | 'inquiry' | 'edge_browser' | 'policy_dashboard' | 'vocabulary' | 'lineage'; // t/2592: the last four are the Advanced drawer's Other Tools, named for the topic `tools` list (lib/topic TOOL_TAB_IDS); a reading-only topic hides them
+export type TabId = 'rosetta-stone' | 'accelerationist' | 'safetyist' | 'skeptic' | 'situations' | 'conflicts' | 'cruxes' | 'debate' | 'chat' | 'opeds' | 'summaries' | 'validation' | 'organizations' | 'inquiry' | 'without-evidence' | 'edge_browser' | 'policy_dashboard' | 'vocabulary' | 'lineage'; // t/2592: the last four are the Advanced drawer's Other Tools, named for the topic `tools` list (lib/topic TOOL_TAB_IDS); a reading-only topic hides them

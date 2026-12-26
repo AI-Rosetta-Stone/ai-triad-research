@@ -61,6 +61,7 @@ const OpEdTab = recordingLazy(() => import('./components/opeds/OpEdTab').then(m 
 const SummariesTab = recordingLazy(() => import('./components/analysis/SummariesTab').then(m => ({ default: m.SummariesTab })));
 const CruxesTab = recordingLazy(() => import('./components/debate/CruxesTab').then(m => ({ default: m.CruxesTab })));
 const ValidationTab = recordingLazy(() => import('./components/taxonomy/ValidationTab').then(m => ({ default: m.ValidationTab })));
+const UnsourcedNodesPage = recordingLazy(() => import('./components/sourceMark/UnsourcedNodesPage').then(m => ({ default: m.UnsourcedNodesPage })));
 const OrganizationsTab = recordingLazy(() => import('./components/organizations/OrganizationsTab').then(m => ({ default: m.OrganizationsTab })));
 const InquiryTab = recordingLazy(() => import('./components/inquiry/InquiryTab').then(m => ({ default: m.InquiryTab })));
 
@@ -374,6 +375,7 @@ function LazyTabsB({ activeTab, opedsFlag, summariesFlag }: { activeTab: string;
       {activeTab === 'summaries' && summariesFlag && <SummariesTab />}
       {activeTab === 'validation' && <ValidationTab />}
       {activeTab === 'organizations' && <OrganizationsTab />}
+      {activeTab === 'without-evidence' && <UnsourcedNodesPage />}
       {activeTab === 'inquiry' && <InquiryTab />}
     </>
   );

@@ -300,6 +300,7 @@ export const APP_ROUTES: AppRoute[] = [
   INQUIRY_ROUTE, INQUIRY_ITEM_ROUTE,
   TAXONOMY_ROUTE, CONFLICTS_ROUTE,
   tabRoute('cruxes'), tabRoute('summaries'), tabRoute('validation'), tabRoute('organizations'),
+  tabRoute('without-evidence'),
 ];
 
 export function findRoute(url: string, topic: TopicContext): { route: AppRoute; params: Record<string, string> } | null {
