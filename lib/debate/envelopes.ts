@@ -22,7 +22,9 @@ import {
   _buildMoveHistoryBlock,
   _buildInterventionResponseField,
   extractCitePlanContext,
-  STATEMENT_PARAGRAPHS,
+  statementParagraphs,
+  capsLength,
+  planLength,
 } from './prompts.js';
 
 // ── Layer 1 constants (immutable per prompt family) ──────
@@ -105,11 +107,11 @@ Respond ONLY with a JSON object (no markdown, no code fences):
 }
 
 /** t/2331: the plan's JSON field and its note asking for `target_nodes`; both empty unless the option is on. */
-function planTargetNodesParts(on: boolean): { targetNodesField: string; targetNodesNote: string } {
+function planTargetNodesParts(on: boolean, nodes: string): { targetNodesField: string; targetNodesNote: string } {
   if (!on) return { targetNodesField: '', targetNodesNote: '' };
   return {
     targetNodesField: ',\n  "target_nodes": ["<node id from the situation brief>", "<node id from the situation brief>", "<node id from the situation brief>"]',
-    targetNodesNote: '\n\ntarget_nodes: Select 3-5 taxonomy nodes your strategy will explicitly engage. Choose nodes whose content you will directly reference, build on, or challenge in your argument. Copy node IDs exactly as they appear in the situation brief; do not modify, prefix, or "correct" them.',
+    targetNodesNote: `\n\ntarget_nodes: Select ${nodes} taxonomy nodes your strategy will explicitly engage. Choose nodes whose content you will directly reference, build on, or challenge in your argument. Copy node IDs exactly as they appear in the situation brief; do not modify, prefix, or "correct" them.`,
   };
 }
 
@@ -127,6 +129,7 @@ export function planStageEnvelope(input: StagePromptInput, brief: string): Promp
   // Build intervention block for plan stage
   let interventionBlock = '';
   const pi = input.pendingIntervention;
+  const length = planLength(capsLength(pi));
   if (pi) {
     if (pi.isTargeted) {
       interventionBlock = `=== MODERATOR DIRECTIVE — DIRECTED AT YOU ===\nThe moderator issued a ${pi.move} intervention directed at you.${pi.directResponsePattern ? `\nDirective: ${pi.directResponsePattern}` : ''}\nYou MUST plan how to respond to this directive. Your plan must include a directive_response_plan that describes how your first paragraph will directly address the moderator's request.\n`;
@@ -136,7 +139,7 @@ export function planStageEnvelope(input: StagePromptInput, brief: string): Promp
   }
 
   // t/2331: the string plan prompt asks for target_nodes, which the evidence stage needs; the envelope never did. Off unless `planTargetNodes` is set.
-  const { targetNodesField, targetNodesNote } = planTargetNodesParts(input.planTargetNodes === true);
+  const { targetNodesField, targetNodesNote } = planTargetNodesParts(input.planTargetNodes === true, length.nodes);
 
   const directiveField = pi
     ? `,\n  "directive_response_plan": "${pi.isTargeted ? '1-3 sentences: how you will directly respond to the moderator directive in your opening paragraph' : '1 sentence: brief acknowledgment of the moderator directive as it relates to your position'}"`
@@ -213,11 +216,11 @@ ASSUMPTION TARGETING:
 BRIDGING NODES: If citing a bridging node, plan how the analogy holds under scrutiny.`,
       `Plan your argumentative strategy. Consider:
 1. What is your strategic goal for this turn? What should it accomplish?
-2. Which 1-5 dialectical moves will you use, and in what order?
+2. Which ${length.moves} dialectical moves will you use, and in what order?
 3. Which prior claims (by AN-ID) will you engage with?
 4. What is the structure of your argument — how will you open, develop, and close?
 5. How might opponents respond, and how does your plan account for that?
-6. What taxonomy nodes or policy evidence do you need to cite?${pi ? '\n7. How will you respond to the moderator directive?' : ''}
+6. What taxonomy nodes or policy evidence do you need to cite?${pi ? '\n7. How will you respond to the moderator directive?' : ''}${length.before}
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
@@ -267,7 +270,7 @@ export function draftStageEnvelope(
 The moderator issued a ${pi.move} intervention directed at you.
 
 ${pi.directResponsePattern}
-${limitsParagraphOne(pi) ? `\nCRITICAL: Your first paragraph IS your response to the moderator. It must be unambiguous — a reader should know your answer from those 2-3 sentences alone, without reading further. Do not bury your answer in qualifications. Do not hedge across multiple paragraphs. State your position, give one reason, stop. Your substantive argument goes in paragraphs 2-4.\n` : ''}`;
+${limitsParagraphOne(pi) ? `\nCRITICAL: Your first paragraph IS your response to the moderator. It must be unambiguous — a reader should know your answer from those 2-3 sentences alone, without reading further. Do not bury your answer in qualifications. Do not hedge across multiple paragraphs. State your position, give one reason, stop. Your substantive argument goes in paragraphs 2-3.\n` : ''}`;
     } else if (!pi.isTargeted) {
       interventionBlock = `\n=== MODERATOR DIRECTIVE — DIRECTED AT ${pi.targetDebater.toUpperCase()} ===
 The moderator issued a ${pi.move} intervention directed at ${pi.targetDebater} (not you).
@@ -276,7 +279,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
   }
 
   const paragraphNote = limitsParagraphOne(pi)
-    ? ' The first paragraph is your direct response to the moderator (short — 2-3 sentences max). Paragraphs 2-4 are your substantive argument.'
+    ? ' The first paragraph is your direct response to the moderator (short — 2-3 sentences max). Paragraphs 2-3 are your substantive argument.'
     : '';
 
   return {
@@ -304,7 +307,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
       phaseDirective,
       `Execute the argument plan above. Write your debate statement following the plan's structure and moves. Stay in character as ${input.label}.
 
-${STATEMENT_PARAGRAPHS}${paragraphNote}
+${statementParagraphs(pi)}${paragraphNote}
 
 NODE-ID PROHIBITION: Never surface AN-IDs or taxonomy node IDs in your statement text. Use plain language.
 

@@ -62,9 +62,11 @@ READING LEVEL (measurable): target Flesch-Kincaid grade ~9, no higher than 10, a
 
 Plan your opening statement strategy. This is your first appearance — you need to:
 1. Establish your core position clearly and memorably
-2. Choose which 2-4 taxonomy nodes to build your argument around
+2. Choose which 1-2 taxonomy nodes to build your argument around
 3. Decide on the argumentative structure (claim + evidence + warrant for each main point)
 4. Set the terms of debate from your perspective
+
+LENGTH: the statement will be at most 350 words. Plan your reply to what was said, if anything, plus ONE main point. Plan no other moves or claims: nothing extra that "must appear".
 
 === FIELD-AWARE STRATEGY ===
 Your taxonomy nodes have epistemic_type, rhetorical_strategy, falsifiability, and assumes fields. Use them in planning:
@@ -112,8 +114,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
   "strategic_goal": "1-2 sentences: what your opening should accomplish",
   "core_thesis": "1 sentence: your central claim in this debate",
   "argument_structure": [
-    {"point": "main claim #1", "evidence": "what supports it", "taxonomy_anchor": "node_id to ground it"},
-    {"point": "main claim #2", "evidence": "what supports it", "taxonomy_anchor": "node_id to ground it"}
+    {"point": "your one main claim", "evidence": "what supports it", "taxonomy_anchor": "node_id to ground it"}
   ],
   "framing_choices": [
     {"frame": "how you will frame the issue", "why": "why this framing favors your perspective"},

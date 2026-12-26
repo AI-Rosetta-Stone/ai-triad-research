@@ -86,11 +86,13 @@ BRIDGING NODES: If citing a bridging node, plan how the analogy holds under scru
 
 Plan your argumentative strategy. Consider:
 1. What is your strategic goal for this turn? What should it accomplish?
-2. Which 1-5 dialectical moves will you use, and in what order?
+2. Which 1-2 dialectical moves will you use, and in what order?
 3. Which prior claims (by AN-ID) will you engage with?
 4. What is the structure of your argument — how will you open, develop, and close?
 5. How might opponents respond, and how does your plan account for that?
 6. What taxonomy nodes or policy evidence do you need to cite?
+
+LENGTH: the statement will be at most 350 words. Plan your reply to what was said, if anything, plus ONE main point. Plan no other moves or claims: nothing extra that "must appear".
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
