@@ -9,7 +9,7 @@ import { utf8ByteLength } from '../instrumentation.js';
 import { NEVER_RETRY } from '../retry.js';
 import type { FetchFn, GenerateOptions, ProviderCallDiagnostics, ProviderResult } from '../types.js';
 import { normalizeStopReason } from './stopReason.js';
-import { capReply, OLLAMA_MAX_REPLY_BYTES, replyTooBig, PROMPT_TOO_LONG, REFUSED_THINKING, REFUSED_THINK_LEVEL, cannotThink, refuseThinkingOnly, refuseTooLong, refuseRuntimeLimit, rememberCannotThink, warnOllama } from './ollamaShared.js';
+import { capReply, OLLAMA_MAX_LIST_BYTES, OLLAMA_MAX_REPLY_BYTES, replyTooBig, PROMPT_TOO_LONG, REFUSED_THINKING, REFUSED_THINK_LEVEL, cannotThink, refuseThinkingOnly, refuseTooLong, refuseRuntimeLimit, rememberCannotThink, warnOllama } from './ollamaShared.js';
 
 export { OLLAMA_MAX_REPLY_BYTES };
 
@@ -193,7 +193,7 @@ async function send(fetchFn: FetchFn, base: string, body: Record<string, unknown
 /** The window the server has `model` loaded with now, or 0. */
 async function loadedWindow(fetchFn: FetchFn, base: string, model: string): Promise<number> {
   try {
-    const res = capReply(await fetchFn(`${base}/api/ps`, { signal: AbortSignal.timeout(PS_TIMEOUT_MS) }));
+    const res = capReply(await fetchFn(`${base}/api/ps`, { signal: AbortSignal.timeout(PS_TIMEOUT_MS) }), OLLAMA_MAX_LIST_BYTES);
     if (!res.ok) return 0;
     const loaded = (await res.json() as { models?: { name?: string; context_length?: number }[] }).models;
     return loaded?.find((m) => m.name === model)?.context_length ?? 0;

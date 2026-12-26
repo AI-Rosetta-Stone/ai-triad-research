@@ -296,8 +296,9 @@ describe('a reply that never ends (t/3445)', () => {
     it('refuses an endless /api/tags reply', async () => {
       const { fetchFn, big } = only('/api/tags', {});
       const error = await failure(listOllamaModels(BASE, fetchFn));
-      expect(error.problem).toMatch(/more than 32 MB/);
+      expect(error.problem).toMatch(/more than 4 MB/);
       expect(big.cancelled()).toBe(true);
+      expect(big.read()).toBeLessThan(8 * chunk);
     });
 
     it('keeps the model, with no details, when its /api/show reply is endless', async () => {

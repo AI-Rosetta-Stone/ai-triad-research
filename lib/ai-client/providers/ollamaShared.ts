@@ -65,10 +65,13 @@ export function refuseRuntimeLimit(error: unknown): void {
 /** The most a reply may send, framing and reasoning included (t/3445). A full 65536-token window is well under half. */
 export const OLLAMA_MAX_REPLY_BYTES = 32 * 1024 * 1024;
 
-export function replyTooBig(): never {
+/** The limit for a model list or details reply. Up to 50 are read at once, and a real one is well under 1 MB. */
+export const OLLAMA_MAX_LIST_BYTES = 4 * 1024 * 1024;
+
+export function replyTooBig(limit: number = OLLAMA_MAX_REPLY_BYTES): never {
   throw new ActionableError({
     goal: 'Generate text via Ollama',
-    problem: `The server sent more than ${OLLAMA_MAX_REPLY_BYTES / 1024 / 1024} MB without finishing its reply, so reading stopped`,
+    problem: `The server sent more than ${limit / 1024 / 1024} MB without finishing its reply, so reading stopped`,
     location: 'ai-client.generateViaOllama',
     nextSteps: ['Check the server URL points at Ollama', 'Restart the Ollama server, then try again'],
     code: NEVER_RETRY,
@@ -76,15 +79,15 @@ export function replyTooBig(): never {
 }
 
 /** `response` with its body under that limit, for a path that reads the whole body at once (t/3452). */
-export function capReply(response: Response): Response {
+export function capReply(response: Response, limit: number = OLLAMA_MAX_REPLY_BYTES): Response {
   if (!response.body) return response;
   let received = 0;
-  const limit = new TransformStream<Uint8Array, Uint8Array>({
+  const counted = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       received += chunk.byteLength;
-      if (received > OLLAMA_MAX_REPLY_BYTES) replyTooBig();
+      if (received > limit) replyTooBig(limit);
       controller.enqueue(chunk);
     },
   });
-  return new Response(response.body.pipeThrough(limit), { status: response.status, headers: response.headers });
+  return new Response(response.body.pipeThrough(counted), { status: response.status, headers: response.headers });
 }
