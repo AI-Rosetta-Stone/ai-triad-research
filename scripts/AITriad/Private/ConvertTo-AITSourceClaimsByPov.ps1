@@ -4,16 +4,32 @@
 function Get-AITSourceCampPropertyMap {
     <#
     .SYNOPSIS
-        The AI-named output surface of the source commands (t/1973 slice 24, PA ruling t/1973#47 item 2): camp key -> the fixed property name Get-AITSource's ClaimsByPov carries.
+        The properties of Get-AITSource's ClaimsByPov on the open topic: camp key -> property name (t/1973 slice 24; t/3448).
     .DESCRIPTION
-        The public output does not change: ClaimsByPov stays { Accelerationist; Safetyist; Skeptic; Situations }. Inside, the commands count per camp key from the active topic's
-        manifest and fill these properties through this one table. A camp the table does not name has no property in this output. The topic-neutral map becomes the platform
-        command's output when the command moves (phase 7, t/2075#8 item 2).
+        On the AI topic the output does not change: ClaimsByPov stays { Accelerationist; Safetyist; Skeptic; Situations }, and a camp this table does not name has no property.
+        On any other topic there is one property per camp, under the camp's key, plus situations (t/3448).
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
     param()
-    [ordered]@{ accelerationist = 'Accelerationist'; safetyist = 'Safetyist'; skeptic = 'Skeptic'; situations = 'Situations' }
+    $Maps = Get-TopicNodePrefixMap
+    if (-not $Maps['TopicId'] -or $Maps['TopicId'] -ceq 'ai-policy') {
+        return [ordered]@{ accelerationist = 'Accelerationist'; safetyist = 'Safetyist'; skeptic = 'Skeptic'; situations = 'Situations' }
+    }
+    $Own = [ordered]@{}
+    foreach ($Key in (@($Maps.CampKeys) + 'situations')) { $Own[$Key] = $Key }
+    $Own
+}
+
+function New-AITSourceClaimsByPov {
+    # A ClaimsByPov with every count of the open topic at 0.
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param()
+    Set-StrictMode -Version Latest
+    $Zero = [ordered]@{}
+    foreach ($Name in (Get-AITSourceCampPropertyMap).Values) { $Zero[$Name] = 0 }
+    [PSCustomObject]$Zero
 }
 
 function ConvertTo-AITSourceClaimsByPov {
@@ -27,14 +43,14 @@ function ConvertTo-AITSourceClaimsByPov {
     .PARAMETER Meta
         The index entry OR the parsed metadata.json object.
     .OUTPUTS
-        [PSCustomObject] { Accelerationist; Safetyist; Skeptic; Situations }
+        [PSCustomObject] with the properties Get-AITSourceCampPropertyMap names.
     #>
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
     param([Parameter(Mandatory)][PSObject]$Meta)
     Set-StrictMode -Version Latest
 
-    $ClaimsPov = [PSCustomObject]@{ Accelerationist = 0; Safetyist = 0; Skeptic = 0; Situations = 0 }
+    $ClaimsPov = New-AITSourceClaimsByPov
     $Props = $Meta.PSObject.Properties
     $CbpKey = if ($Props['node_references_by_pov']) { 'node_references_by_pov' } elseif ($Props['claims_by_pov']) { 'claims_by_pov' } else { $null }
     if ($CbpKey -and $Meta.$CbpKey) {

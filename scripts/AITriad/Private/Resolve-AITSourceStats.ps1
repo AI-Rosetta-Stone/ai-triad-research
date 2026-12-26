@@ -23,7 +23,7 @@ function Add-AITSourceClaimPovCounts {
     Set-StrictMode -Version Latest
 
     # t/1973 slice 24: a node id belongs to the first camp (manifest order, then situations) whose id prefix it matches (Get-TopicNodePrefixMap.PovByGlob); the
-    # counts are per camp key and fill the fixed AI-named properties through the wrapper table (a camp the table does not name has no property here).
+    # counts are per camp key and fill the properties Get-AITSourceCampPropertyMap names (a camp it does not name has no property).
     $Globs = (Get-TopicNodePrefixMap).PovByGlob
     $Shape = Get-AITSourceCampPropertyMap
     $Counts = [ordered]@{}
@@ -133,7 +133,7 @@ function Resolve-AITSourceStatsFromSummary {
     param([Parameter(Mandatory)][PSObject]$Summary)
     Set-StrictMode -Version Latest
 
-    $ClaimsPov    = [PSCustomObject]@{ Accelerationist = 0; Safetyist = 0; Skeptic = 0; Situations = 0 }
+    $ClaimsPov    = New-AITSourceClaimsByPov
     $SummaryProps = $Summary.PSObject.Properties
     $FactualClaims = @(if ($SummaryProps['factual_claims'] -and $Summary.factual_claims) { $Summary.factual_claims })
 
@@ -192,7 +192,7 @@ function Resolve-AITSourceStats {
 
     return [PSCustomObject]@{
         TotalClaims      = 0
-        ClaimsByPov      = [PSCustomObject]@{ Accelerationist = 0; Safetyist = 0; Skeptic = 0; Situations = 0 }
+        ClaimsByPov      = New-AITSourceClaimsByPov
         TotalFacts       = 0
         UnmappedConcepts = 0
     }
