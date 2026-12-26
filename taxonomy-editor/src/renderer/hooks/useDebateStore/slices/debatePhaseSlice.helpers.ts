@@ -31,6 +31,7 @@ import { extractClaimsAndUpdateAN } from '../shared/argumentNetwork';
 import { getAllKnownNodeIds, getAllPolicyIds } from '../shared/taxonomyContext';
 import { updateNarrativeSimilarity } from '../shared/narrativeVoicing';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
+import { isDeliveredOpening } from './clarificationSliceHelpers.js';
 
 // ── Position-drift chain (internal — only used by recordLastEntryDiagnosticsAndDrift) ──
 
@@ -101,7 +102,7 @@ async function detectPositionDrift(get: _Get, set: _Set, addTranscriptEntry: _Ad
 // Behavior preserved verbatim — pure structural extraction, no logic changes.
 
 export function fixOpeningPhaseTransition(activeDebate: DebateSession, get: _Get): void {
-  if (activeDebate.phase === 'opening' && activeDebate.transcript.some(e => e.type === 'opening')) {
+  if (activeDebate.phase === 'opening' && activeDebate.transcript.some(isDeliveredOpening)) {
     get().updatePhase('debate');
   }
 }

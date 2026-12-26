@@ -76,6 +76,14 @@ describe('generateSingleSpeakerOpening and deliverOpeningResult (t/1035)', () =>
     (useTaxonomyStore.getState() as { policyRegistry: unknown[] }).policyRegistry = [];
   });
 
+  it('writes into an empty, failed opening left in a saved debate (t/3488)', async () => {
+    arrange();
+    setActive({ transcript: [{ id: 'old-slot', timestamp: '2026-12-25T00:00:00Z', type: 'opening', speaker: 'skeptic', status: 'error', content: '', taxonomy_refs: [] }] });
+    await s().runOpeningStatements('OpeningPanel.resume');
+    expect(transcript().filter(e => e.type === 'opening')).toHaveLength(1);
+    expect(opening()).toMatchObject({ id: 'old-slot', status: 'done', content: LONG });
+  });
+
   it('records the draft diagnostic with prompt, response, timing and the context blocks', async () => {
     arrange();
     setActive();
