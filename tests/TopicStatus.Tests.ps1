@@ -99,6 +99,26 @@ Describe 'Get-TopicStatus and Get-TopicCoverage (t/3181)' -Tag 'topic' {
 
     BeforeEach { $script:Pack = New-TestPack }
 
+    It 'counts the documents where the configuration keeps them, for a data root without a sources folder (t/3466)' {
+        $data = New-TestPack
+        $sources = Join-Path $TestDrive 'separate-sources'
+        Move-Item -LiteralPath (Join-Path $data 'sources') -Destination $sources
+        $oldData = $env:AI_TRIAD_DATA_ROOT; $oldSources = $env:AI_TRIAD_SOURCES_ROOT
+        $env:AI_TRIAD_DATA_ROOT = $data; $env:AI_TRIAD_SOURCES_ROOT = $sources
+        try {
+            & (Get-Module AITriad) { Initialize-DataConfig; $script:TopicContextCache = @{}; $script:TopicManifestReadCache = @{} }
+            (Get-TopicStatus -Path $data 3>$null).Measures.Documents | Should -Be 3
+            # The configured context is cached and reused: a second call must not fail on it.
+            (Get-TopicStatus -Path $data -ErrorAction Stop 3>$null).Measures.Documents | Should -Be 3
+            # Another folder is not the configured data root: it keeps its own (empty) count.
+            (Get-TopicStatus -Path $script:Pack 3>$null).Measures.Documents | Should -Be 3
+        }
+        finally {
+            $env:AI_TRIAD_DATA_ROOT = $oldData; $env:AI_TRIAD_SOURCES_ROOT = $oldSources
+            & (Get-Module AITriad) { Initialize-DataConfig; $script:TopicContextCache = @{}; $script:TopicManifestReadCache = @{} }
+        }
+    }
+
     It 'returns the setup contract and separates evidence states from unindexed nodes' {
         $r = Get-TopicStatus -Path $script:Pack
         $r.State | Should -Be 'InSetup'

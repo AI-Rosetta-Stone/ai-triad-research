@@ -443,7 +443,7 @@ function New-TopicStatusContext {
         }
     }
     if ($ctx.PSObject.Properties['Flow']) { $ctx.Flow = $flow } else { Add-Member -InputObject $ctx -NotePropertyName Flow -NotePropertyValue $flow }
-    $ctx | Add-Member -NotePropertyName SetupFlowFilePresent -NotePropertyValue $flowFileExists
+    $ctx | Add-Member -NotePropertyName SetupFlowFilePresent -NotePropertyValue $flowFileExists -Force
     $summary = Get-TopicEvidenceSummary -Context $ctx -CheckIndex:$CheckIndex
     $thresholds = Get-TopicThresholds -Context $ctx
     $corpus = Get-TopicCorpusInfo -Context $ctx

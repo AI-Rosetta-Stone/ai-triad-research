@@ -939,6 +939,7 @@ Export-ModuleMember -Function @(
     'Invoke-CypherQuery'
     'Show-GraphOverview'
     'Get-TopicFrequency'
+    'Get-TopicStatus'
     'Get-IngestionPriority'
     'Find-SituationCandidates'
     'Find-CrossCuttingCandidates'
