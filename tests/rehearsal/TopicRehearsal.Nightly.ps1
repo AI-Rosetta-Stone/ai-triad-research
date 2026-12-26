@@ -121,5 +121,18 @@ Describe 'rehearsal: a throwaway topic from the issue to the debater voices (t/3
         Test-Path -LiteralPath (Join-Path (InModuleScope AITriad { Get-SummariesDir }) "$($script:DocId).json") | Should -BeTrue
         Should -Invoke -ModuleName AIEnrich Invoke-RestMethod
         (Get-TopicStatus -Path $script:Pack 6>$null) | Should -Not -BeNullOrEmpty
+
+        # t/3482 (D-291): the publish check wants a web address for a source a summary quotes, and caps the quoted words.
+        $SummaryFile = Join-Path (InModuleScope AITriad { Get-SummariesDir }) "$($script:DocId).json"
+        $Summary = Get-Content -Raw -LiteralPath $SummaryFile | ConvertFrom-Json
+        $Summary.factual_claims = @(@{ claim = 'Bills rise.'; verbatim = 'raise household bills' })
+        $Summary | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $SummaryFile
+        $Codes = { @((Test-TopicPack -Path $script:Pack 3>$null 6>$null).Findings.Code | Where-Object { $_ -match '^(source_address|quote_limit|summary_unreadable)' }) }
+        & $Codes | Should -Be 'source_address_missing'
+        $Record = Join-Path (InModuleScope AITriad { Get-SourcesDir }) $script:DocId 'metadata.json'
+        $Metadata = Get-Content -Raw -LiteralPath $Record | ConvertFrom-Json
+        $Metadata | Add-Member -NotePropertyName url -NotePropertyValue 'https://example.org/tides' -Force
+        $Metadata | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $Record
+        & $Codes | Should -BeNullOrEmpty
     }
 }
