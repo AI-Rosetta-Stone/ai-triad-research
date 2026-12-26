@@ -6,6 +6,7 @@
 #   JunkPaths:          0-byte files anywhere in the tree
 #   ShellFragmentPaths: those of them whose name carries a shell metacharacter or control character (the t/2112 word-split signature)
 #   SuspiciousPaths:    non-empty, extension-less files inside source directories (shell-quoting debris)
+#   UnreadablePaths:    listed files that are there but could not be read, so were not classified
 # Paths under .worktrees/ are other agents' own work and are skipped.
 function Get-SharedUntrackedJunk {
     param([Parameter(Mandatory)][string]$RepoRoot, [AllowEmptyCollection()][string[]]$Untracked = @())
@@ -13,7 +14,7 @@ function Get-SharedUntrackedJunk {
     $sourceDirs = @('taxonomy-editor/src/', 'taxonomy-editor/lib/', 'lib/', 'engineering/', 'operations/', 'research/')
     # OS-locked files confirmed as junk but un-deletable until host restart. Remove when the file clears.
     $knownOsLocked = @('engineering/tech-lead/fail-open')
-    $junk = @(); $fragments = @(); $suspicious = @()
+    $junk = @(); $fragments = @(); $suspicious = @(); $unreadable = @()
     foreach ($f in $Untracked) {
         if ($f -match '^\.worktrees[\\/]') { continue }
         try {
@@ -29,7 +30,10 @@ function Get-SharedUntrackedJunk {
                 $inSourceDir = @($sourceDirs | Where-Object { $normalized.StartsWith($_) })
                 if ($inSourceDir.Count -gt 0 -and [IO.Path]::GetExtension($item.Name) -eq '' -and $normalized -notin $knownOsLocked) { $suspicious += $f }
             }
-        } catch { continue }
+        } catch {
+            # Gone since it was listed is nothing to report; anything else means it was not checked.
+            if ($_.Exception -isnot [System.Management.Automation.ItemNotFoundException]) { $unreadable += $f }
+        }
     }
-    [pscustomobject]@{ JunkPaths = @($junk); ShellFragmentPaths = @($fragments); SuspiciousPaths = @($suspicious) }
+    [pscustomobject]@{ JunkPaths = @($junk); ShellFragmentPaths = @($fragments); SuspiciousPaths = @($suspicious); UnreadablePaths = @($unreadable) }
 }

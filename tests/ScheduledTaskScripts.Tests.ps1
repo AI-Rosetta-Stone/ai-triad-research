@@ -67,6 +67,16 @@ Describe 'shared-checkout-drift.ps1 (t/1383)' {
         (Invoke-Git $script:T.Repo @('rev-parse', '--abbrev-ref', 'HEAD')) | Should -Be 'main'
     }
 
+    It 't/3531: a drift check that prints nothing still reaches the alert script, and the run exits 1' {
+        Set-Content -LiteralPath (Join-Path $script:T.Repo 'operations/devops/check-shared-checkout-drift.mjs') -Value ''
+        Set-Content -LiteralPath (Join-Path $script:T.Repo 'operations/devops/shared-folder-alerts.ps1') -Value 'param($Repo, $DriftJson, [switch]$Live) "got empty=$([string]::IsNullOrWhiteSpace((Get-Content -Raw $DriftJson)))"'
+        Invoke-Git $script:T.Repo @('commit', '-q', '-a', '-m', 'silent check'); Invoke-Git $script:T.Repo @('push', '-q', 'origin', 'main')
+        $r = Invoke-Drift $script:T 'budget-report'
+        $r.Exit | Should -Be 1 -Because $r.Out
+        $r.Log | Should -Match 'alerts: got empty=True'
+        $r.Log | Should -Match 'ERROR: no output from the drift check'
+    }
+
     It 'refuses a plain directory under .worktrees/ with no .git: exit 1, "not a worktree", and the shared repo reflog is unchanged' {
         $plain = Join-Path $script:T.Repo '.worktrees/budget-report'
         New-Item -ItemType Directory -Path $plain -Force | Out-Null

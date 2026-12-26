@@ -332,9 +332,11 @@ try {
     $script = Join-Path $wt 'operations\devops\check-shared-checkout-drift.mjs'
     $json = (& node $script --repo $repo 2>$null | Out-String).Trim()
     $code = $LASTEXITCODE
-    if (-not $json) { Log "ERROR: no output from the drift check (exit $code)"; exit 1 }
-    $r = $json | ConvertFrom-Json
-    Log ("verdict={0} new={1} behind={2} ahead={3} reasons={4}" -f $r.verdict, $r.isNewState, $r.behind, $r.ahead, (@($r.reasons) -join ','))
+    # t/3531: a check that printed nothing, or not JSON, still goes to the alert script below, which says so; the run then exits 1.
+    $r = $null
+    if ($json) { try { $r = $json | ConvertFrom-Json } catch { Log "ERROR: the drift check's output is not JSON (exit $code)" } }
+    else { Log "ERROR: no output from the drift check (exit $code)" }
+    if ($r) { Log ("verdict={0} new={1} behind={2} ahead={3} reasons={4}" -f $r.verdict, $r.isNewState, $r.behind, $r.ahead, (@($r.reasons) -join ',')) }
     # t/3531: the alert (at once when new, then daily) and, while the checkout is only behind, the safe fast-forward (t/604) are in shared-folder-alerts.ps1,
     # run from this task's own worktree at origin/main, so a change to them needs no install.
     $driftFile = Join-Path (Split-Path $log) 'shared-checkout-drift-last.json'
@@ -343,6 +345,7 @@ try {
     $a = Invoke-BoundedProcess -File 'pwsh' -ArgumentList @('-NoProfile', '-NonInteractive', '-File', $alerts, '-Repo', $repo, '-DriftJson', $driftFile, '-Live') -TimeoutSeconds 900 -Stage 'folder alerts'
     @($a.Out) | ForEach-Object { Log "alerts: $_" }
     if ($a.TimedOut -or $a.Code -ne 0) { Log "ERROR: shared-folder-alerts.ps1 failed (exit $($a.Code)); the lines above say why, and the next run tries again"; exit 1 }
+    if (-not $r) { exit 1 }
     exit 0
 } catch {
     Log "ERROR: $($_.Exception.Message)"

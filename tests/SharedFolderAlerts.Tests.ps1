@@ -68,7 +68,7 @@ exit [int](Get-Content -Raw -LiteralPath (Join-Path $env:T3531_DIR 'ff.exit'))
         $env:T3531_DIR = $script:Dir
         $q = { param($s) "'" + ($s -replace "'", "''") + "'" }
         $checkouts = '@{' + (@($script:Data.Keys | ForEach-Object { "$(& $q $_)=$(& $q $script:Data[$_])" }) -join ';') + '}'
-        $cmd = "& $(& $q $script:Alerts) -Repo $(& $q $script:Repo) -DriftJson $(& $q $script:DriftFile) -Dir $(& $q $script:Dir) -ChatUri $(& $q $script:ChatUri) -DataCheckouts $checkouts -SyncScript $(& $q $script:FakeSync) -NodePath $(& $q $script:Pwsh) $($With -join ' '); exit `$LASTEXITCODE"
+        $cmd = "[Console]::OutputEncoding = [Text.Encoding]::Latin1; & $(& $q $script:Alerts) -Repo $(& $q $script:Repo) -DriftJson $(& $q $script:DriftFile) -Dir $(& $q $script:Dir) -ChatUri $(& $q $script:ChatUri) -DataCheckouts $checkouts -SyncScript $(& $q $script:FakeSync) -NodePath $(& $q $script:Pwsh) $($With -join ' '); exit `$LASTEXITCODE"
         $script:Output = @(& $script:Pwsh -NoProfile -Command $cmd 2>&1) -join "`n"
         $LASTEXITCODE
     }
@@ -178,6 +178,47 @@ Describe 'shared-folder-alerts.ps1' -Tag 'devops' {
         Test-Path -LiteralPath (Join-Path $script:Repo 'new{junk') | Should -BeTrue -Because 'the check removes nothing'
     }
 
+    It 'sees junk whose name is not plain ASCII, however the console reads native output' {
+        Invoke-Alerts | Should -Be 0 -Because $script:Output
+        New-Item -ItemType File -Path (Join-Path $script:Repo 'café-junk') | Out-Null
+        $null = New-Item -ItemType Directory -Path (Join-Path $script:Repo 'lib')
+        Set-Content (Join-Path $script:Repo 'lib' 'résumé') 'debris'
+        New-Item -ItemType File -Path (Join-Path $script:Repo ('a' + [char]0xF07C + 'b')) | Out-Null
+        Invoke-Alerts | Should -Be 0 -Because $script:Output
+        (Get-Call)[0].body | Should -BeLike '*3 open, 3 new.*'
+    }
+
+    It 'holds for a day after a sync that ends in an error, so it is not retried and pinged hourly' {
+        Set-Drift -Reasons 'behind-too-long' -Behind 3
+        Set-Sync 1 @{ exit = 1; action = 'error'; error = 'boom' }
+        Invoke-Alerts | Should -Be 0 -Because $script:Output
+        Invoke-Alerts | Should -Be 0 -Because $script:Output
+        Get-SyncCount | Should -Be 1
+    }
+
+    It 'keeps trying every run when the sync refuses quietly: <Action>' -ForEach @(@{ Action = 'busy'; Exit = 3 }, @{ Action = 'not-safe'; Exit = 2 }) {
+        Set-Drift -Reasons 'behind-too-long' -Behind 3
+        Set-Sync $Exit @{ exit = $Exit; action = $Action }
+        Invoke-Alerts | Should -Be 0 -Because $script:Output
+        Invoke-Alerts | Should -Be 0 -Because $script:Output
+        Get-SyncCount | Should -Be 2
+    }
+
+    It 'names the oldest unsaved file, and leaves Python cache files out' {
+        $root = $script:Data['ai-triad-data']
+        $null = New-Item -ItemType Directory -Path (Join-Path $root '__pycache__')
+        $cache = Join-Path $root '__pycache__' 'x.cpython-312.pyc'
+        Set-Content $cache 'cache'
+        (Get-Item -LiteralPath $cache).LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddHours(-400)
+        Invoke-Alerts | Should -Be 0 -Because $script:Output
+        Get-Call | Should -BeNullOrEmpty
+        $f = Join-Path $root 'old-notes.md'
+        Set-Content $f 'unsaved'
+        (Get-Item -LiteralPath $f).LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddHours(-48)
+        Invoke-Alerts | Should -Be 0 -Because $script:Output
+        (Get-Call)[0].body | Should -Match ([regex]::Escape('1 uncommitted file(s), oldest 48 h: `old-notes.md`'))
+    }
+
     It 'reports unsaved work older than a day in a data folder, and changes nothing there' {
         $f = Join-Path $script:Data['ai-triad-data'] 'ingest @here.md'
         Set-Content $f 'unsaved'
@@ -204,5 +245,15 @@ Describe 'shared-folder-alerts.ps1' -Tag 'devops' {
         $script:Mode.Clear(); Clear-Call
         Invoke-Alerts | Should -Be 0 -Because $script:Output
         @(Get-Call).Count | Should -BeGreaterThan 0
+    }
+}
+
+Describe 'Get-SharedUntrackedJunk' -Tag 'devops' {
+    BeforeAll { . (Join-Path $PSScriptRoot '..' 'operations' 'devops' 'SharedUntrackedJunk.ps1') }
+    It 'lists a file it cannot read, and not one that has gone' {
+        Mock Get-Item { throw [UnauthorizedAccessException]::new('denied') }
+        (Get-SharedUntrackedJunk -RepoRoot $TestDrive -Untracked 'locked').UnreadablePaths | Should -Be 'locked'
+        Mock Get-Item { throw [System.Management.Automation.ItemNotFoundException]::new('gone') }
+        (Get-SharedUntrackedJunk -RepoRoot $TestDrive -Untracked 'gone').UnreadablePaths | Should -BeNullOrEmpty
     }
 }

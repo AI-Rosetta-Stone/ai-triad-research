@@ -7,7 +7,7 @@
 #                  the first live run (that run records the baseline).
 #   Data checkouts: check-data-checkout-drift.ps1.
 # While the code checkout is ONLY behind, the safe fast-forward (shared-checkout-ff.mjs) is tried every run; after a try that sent notices it
-# waits 24 h, so the people noticed are not pinged hourly.
+# or ended in an error waits 24 h, so nobody is pinged hourly.
 # A source that cannot be read is an alert, never a zero. Apart from that fast-forward it changes no checkout (git fetch, status, ls-files).
 # DRY RUN unless -Live: without it the message is printed; nothing is sent, saved or synced. -RehearseTo sends the real result, marked as a
 # rehearsal, to one collaborator and saves and syncs nothing.
@@ -55,6 +55,21 @@ function Format-Plain([string]$Text, [int]$Max = 300) {
     '`' + $t + '`'
 }
 function New-Item_([string]$Key, [string]$Line) { @{ Owner = $lead; Key = $Key; Line = $Line } }
+# Git's paths, read as UTF-8 whatever the console's code page is: the task runs with no console window, where a name such as café came out
+# garbled, was not found on disk and was skipped without a word (t/3531).
+function Get-UntrackedPath([string]$Root) {
+    $psi = [Diagnostics.ProcessStartInfo]::new('git')
+    foreach ($a in '-C', $Root, 'ls-files', '--others', '--exclude-standard', '-z') { $psi.ArgumentList.Add($a) }
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $psi.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
+    $proc = [Diagnostics.Process]::Start($psi)
+    try {
+        $out = $proc.StandardOutput.ReadToEndAsync(); $err = $proc.StandardError.ReadToEndAsync()
+        if (-not $proc.WaitForExit(120000)) { $proc.Kill($true); throw 'git ls-files timed out after 120 s' }
+        if ($proc.ExitCode -ne 0) { throw "git ls-files failed (exit $($proc.ExitCode)): $($err.GetAwaiter().GetResult())" }
+        @($out.GetAwaiter().GetResult() -split "`0" | Where-Object { $_ })
+    } finally { $proc.Dispose() }
+}
 
 if (-not $env:GIT_OPTIONAL_LOCKS) { $env:GIT_OPTIONAL_LOCKS = '0' }   # a status here must not take the index lock from someone working in the folder
 if ($Live) { $null = New-Item -ItemType Directory -Force -Path $Dir }
@@ -117,7 +132,8 @@ try {
                     $said = if ($result -and $result.PSObject.Properties['reasons']) { @($result.reasons) -join '; ' } else { '' }
                     $why = "$action $said".Trim()
                     $noticed = $result -and $result.PSObject.Properties['notices'] -and @($result.notices).Count -gt 0
-                    if ($noticed -or ($code -eq 3 -and $action -notin 'app-open', 'busy')) {
+                    # Only a refusal that pinged nobody is retried next run. An error ends in its own ping and does not say who else was noticed.
+                    if ($noticed -or $action -notin 'app-open', 'busy', 'not-safe') {
                         $record['syncHoldUntil'] = $now.AddHours(24).ToString('o'); $record['syncWhy'] = $why
                     }
                 }
@@ -135,13 +151,15 @@ try {
     }
 
     # 2. Junk and suspicious untracked files in the code checkout, against the baseline.
-    $listed = @(& git -C $Repo -c core.quotePath=false ls-files --others --exclude-standard -z 2>&1)
-    if ($LASTEXITCODE -ne 0) {
-        $items.Add((New-Item_ 'code|untracked-unreadable' "code checkout: its untracked files could not be listed: $(Format-Plain (@($listed) -join ' '))"))
-    } else {
-        $untracked = @(((@($listed | Where-Object { $_ -is [string] }) -join "`n") -split "`0") | Where-Object { $_ })
+    $untracked = $null
+    try { $untracked = @(Get-UntrackedPath $Repo) }
+    catch { $items.Add((New-Item_ 'code|untracked-unreadable' "code checkout: its untracked files could not be listed: $(Format-Plain $_.Exception.Message)")) }
+    if ($null -ne $untracked) {
         $classes = Get-SharedUntrackedJunk -RepoRoot $Repo -Untracked $untracked
         $found = [ordered]@{}
+        if ($classes.UnreadablePaths.Count) {
+            $items.Add((New-Item_ 'code|unreadable-files' "code checkout: $($classes.UnreadablePaths.Count) untracked file(s) could not be read, so they were not checked: $(Format-Plain ($classes.UnreadablePaths -join ', '))"))
+        }
         foreach ($p in $classes.SuspiciousPaths) { $found[$p] = 'suspicious file (no extension, in a source folder)' }
         foreach ($p in $classes.JunkPaths) { $found[$p] = 'empty untracked file' }
         foreach ($p in $classes.ShellFragmentPaths) { $found[$p] = 'empty file named like a shell fragment' }
@@ -171,7 +189,8 @@ try {
             $uncommitted = @($c.TrackedModified).Count + @($c.Untracked).Count
             if ($uncommitted -and $c.AgeHours -gt 24) {
                 $age = if ([double]::IsInfinity($c.AgeHours)) { 'unknown age' } else { 'oldest {0:N0} h' -f $c.AgeHours }
-                $kinds['unsaved'] = "$uncommitted uncommitted file(s), $age"
+                $oldest = if ($c.OldestPath) { ": $(Format-Plain $c.OldestPath 150)" } else { '' }
+                $kinds['unsaved'] = "$uncommitted uncommitted file(s), $age$oldest"
             }
             if (-not $kinds.Count) { $kinds['other'] = Format-Plain (@($c.Reasons) -join '; ') }
             foreach ($k in $kinds.Keys) { $items.Add((New-Item_ "data|$($c.Name)|$k" "$($c.Name): $($kinds[$k])")) }
