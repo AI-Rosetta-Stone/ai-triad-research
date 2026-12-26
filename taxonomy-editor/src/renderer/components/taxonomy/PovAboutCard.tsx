@@ -6,6 +6,7 @@
 // Advanced view (the Advanced scroll icon stays and opens the same dialog). Not collapsible: it is short, and it is the
 // introduction. It renders only for the three camps, never for Situations or another Taxonomy tab.
 
+import { useIsAiTopic } from '../../topic/useIsAiTopic';
 import { POV_META } from '@lib/electron-shared/povMeta';
 import { getPerspectiveProfile, PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles/index';
 import { openPerspectiveProfile } from '../perspectiveProfile/openPerspectiveProfile';
@@ -14,8 +15,9 @@ import './PovAboutCard.css';
 const isCamp = (pov: string): pov is PerspectiveCamp => (PERSPECTIVE_ORDER as readonly string[]).includes(pov);
 
 export function PovAboutCard({ pov }: { pov: string }) {
+  const aiTopic = useIsAiTopic();
   const camp = pov.toLowerCase();
-  if (!isCamp(camp)) return null;
+  if (!aiTopic || !isCamp(camp)) return null;
   const name = POV_META[camp].label;
   const headingId = `pov-about-${camp}`;
   return (

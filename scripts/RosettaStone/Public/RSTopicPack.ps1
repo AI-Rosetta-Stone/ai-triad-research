@@ -87,6 +87,8 @@ function New-RSTopicPack {
     # sources/ holds other people's documents, so it is its own repository and the pack never tracks a file in it (ADR-0003 section 2).
     $Sources = [System.IO.Path]::Combine($Pack, 'sources')
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Sources, '.gitignore'), "*.tmp`n", $Utf8)
+    # _index.json is rebuilt from the documents, so it is not kept in history (t/3231).
+    [System.IO.File]::AppendAllText([System.IO.Path]::Combine($Sources, '.gitignore'), "/_index.json`n", $Utf8)
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Sources, '.gitattributes'), "* text=auto eol=lf`n", $Utf8)
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Sources, 'README.md'), "# $Name sources`n`nThis repository holds other people's documents. Keep it private.`n", $Utf8)
 

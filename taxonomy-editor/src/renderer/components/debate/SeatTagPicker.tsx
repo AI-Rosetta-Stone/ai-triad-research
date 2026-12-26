@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { useIsAiTopic } from '../../topic/useIsAiTopic';
 import { checkTagScope } from '@lib/debate/relevanceSelection';
 import type { PovNode } from '@lib/debate/taxonomyTypes';
 import type { SeatTag, TagMode } from '@lib/debate/types';
@@ -52,6 +53,11 @@ export function seatTagIssueMessage(refusal: NonNullable<ReturnType<typeof seatT
   return refusal.minimum
     ? `Only ${refusal.inScope} in scope, ${refusal.excluded} excluded (minimum ${refusal.minimum})`
     : 'No nodes carry this tag';
+}
+
+/** t/3509: the registry's tags belong to the AI camps, so another topic gets none. */
+export function useTagRegistry(): PovTagRegistry | null {
+  return useIsAiTopic() ? registryOrNull() : null;
 }
 
 interface SeatTagPickerProps {

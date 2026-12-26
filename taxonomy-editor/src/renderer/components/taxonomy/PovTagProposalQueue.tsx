@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { useTopic } from '../../topic/TopicProvider';
+import { tagRegistryFor } from '../../utils/topicTagRegistry';
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { loadPovTagRegistry, type PovTagRegistry } from '@lib/schema/povTags';
+import type { PovTagRegistry } from '@lib/schema/povTags';
 import type { PovTagProposal, PovTagProposalsFile, ValueBasisRun } from '@lib/schema/povTagProposals';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api, isElectronMode } from '@bridge';
@@ -84,7 +86,8 @@ export function PovTagProposalQueue({ pov, initialFile, onClose }: {
   const canReview = isElectronMode();
   const nodes = useTaxonomyStore((s) => campFile(s, pov)?.nodes);
   const heldNodes = useTaxonomyStore((s) => s.supersededNodes?.[pov as PovKey]); // t/4355: a proposal may target a since-superseded node
-  const registry = useMemo(() => loadPovTagRegistry(), []);
+  const topic = useTopic();
+  const registry = useMemo(() => tagRegistryFor(topic), [topic]);
   const tagOptions = registry.povs[pov as keyof typeof registry.povs] ?? [];
   const tagLabel = (id: string) => tagOptions.find(t => t.id === id)?.label ?? id;
   const nodeById = useMemo(() => new Map(mergeHeld(nodes ?? [], heldNodes ?? []).map(n => [n.id, n])), [nodes, heldNodes]);

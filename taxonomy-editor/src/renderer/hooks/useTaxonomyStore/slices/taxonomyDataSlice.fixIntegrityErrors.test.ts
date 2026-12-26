@@ -5,13 +5,15 @@
 // refactor. It pins which issues are acted on, how node references and edges are repaired, which POV files and the edges file
 // are marked dirty, the integrity.auto-fix record, and the exact patch passed to set().
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('@bridge', () => ({ api: {} }));
 const records: Array<Record<string, unknown>> = [];
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: (r: Record<string, unknown>) => { records.push(r); } }) }));
 
 const { createTaxonomyDataSlice } = await import('./taxonomyDataSlice');
+const { BUILTIN_AI_CONTEXT } = await import('@lib/topic/browser');
+const { bindDocumentTopic, resetDocumentTopicForTests } = await import('../../../topic/documentTopic');
 
 type Issue = { severity: string; code: string; message: string; entityId: string; fix: string };
 const issue = (code: string, entityId: string, message = '', severity = 'error'): Issue => ({ severity, code, message, entityId, fix: '' });
@@ -223,5 +225,23 @@ describe('fixIntegrityErrors: the patch and the record (t/1124)', () => {
     state.integrityIssues = [issue('SOMETHING_ELSE', 'acc-beliefs-001')];
     (slice as unknown as { fixIntegrityErrors: () => void }).fixIntegrityErrors();
     expect(fixRecords()).toEqual([]);
+  });
+});
+
+describe('fixIntegrityErrors on another topic (t/3508)', () => {
+  afterEach(() => { resetDocumentTopicForTests(); bindDocumentTopic(BUILTIN_AI_CONTEXT); });
+
+  it('repairs a missing parent, child and situation in that topic\'s own camp', () => {
+    resetDocumentTopicForTests();
+    bindDocumentTopic({ ...BUILTIN_AI_CONTEXT, id: 'tidal-power', campKeys: ['grower'], camps: [{ ...BUILTIN_AI_CONTEXT.camps[0]!, key: 'grower', nodePrefix: 'grw-' }] } as typeof BUILTIN_AI_CONTEXT);
+    const nodes = [node('grw-beliefs-001', { parent_id: 'gone' }), node('grw-beliefs-002', { children: ['gone'] }), node('grw-beliefs-003', { situation_refs: ['sit-001', 'sit-999'] })];
+    state = { ...state, campKeys: ['grower'], grower: file(nodes), integrityIssues: [
+      issue('DANGLING_PARENT', 'grw-beliefs-001'),
+      issue('DANGLING_CHILD', 'grw-beliefs-002', "Child 'gone' does not exist"),
+      issue('DANGLING_SITUATION_REF', 'grw-beliefs-003'),
+    ] };
+    run();
+    expect(nodes.map(n => [n.parent_id, n.children, n.situation_refs])).toEqual([[null, [], []], [null, [], []], [null, [], ['sit-001']]]);
+    expect([...(sets[0]!.dirty as Set<string>)]).toEqual(['grower']);
   });
 });

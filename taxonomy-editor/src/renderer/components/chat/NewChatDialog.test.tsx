@@ -177,6 +177,7 @@ describe('NewChatDialog backendState (t/2036, now fed to the shared ModelPicker 
 describe('NewChatDialog POV tag wiring (t/3959)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockTopicId.value = BUILTIN_AI_CONTEXT.id; // t/3509: the tag registry is the AI topic's
     mockTier = null;
     mockIsFree = false;
     mockApi.hasApiKey.mockResolvedValue(false);

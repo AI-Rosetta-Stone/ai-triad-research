@@ -1,6 +1,6 @@
 # Fact-Checking in the Debate Engine
 
-**Last updated:** 2026-12-25  **Author:** Documentation
+**Last updated:** 2026-12-26  **Author:** Documentation
 
 This document explains what the **Fact Check** card in a debate is telling you: when a
 fact-check is triggered, the verdict vocabulary, how the verdict is reached, how it feeds
@@ -22,9 +22,10 @@ top-to-bottom:
   The card is tinted by verdict (`supported` green, `disputed`/`false` red, etc.).
 - **`Sources: [1] [2] …`** — inline links to the external web sources the grounded search
   consulted. Click a number to open that source; the same list is expanded, with grounded
-  spans, under **Show Web Evidence**. A card may have no sources: a command-line check offers
-  the model a search tool, and the model often answers without using it. That verdict rests on
-  the model's training knowledge.
+  spans, under **Show Web Evidence**. A card may have no sources. Since
+  2026-12-26 a command-line check that runs no search says so and is recorded `unverifiable`.
+  Older command-line cards with no sources can still show a verdict: it rests on the model's
+  training knowledge.
 - **Show Web Evidence** — toggles the raw web-search evidence and the numbered source list
   with per-source grounded-span counts and max confidence.
 - **Discrepancy row** (only on `partially_accurate`) — names the specific detail that is
@@ -102,13 +103,23 @@ documents as the evidence base (`evidenceQbaf.ts`, `evidenceRetriever.ts`):
 The full evidence graph is persisted on the node (`node.evidence_graph`) for post-debate
 analysis and the Evidence tab.
 
-**Path 2: single-request verdict (fallback).** One request asks for a verdict, a 1–2 sentence
-evidence summary and a confidence (`high`/`medium`/`low`), with a web search tool offered
-(Gemini's `google_search`, or Tavily for other backends when a key is configured). The model
-seldom used the tool: of the 1,306 such checks in saved debates that record whether a search
-ran, 1,230 (94%) ran none (counted 2026-12-25, t/3416). When a search did run, its citations
-become the card's `Sources`. A failed call adds a `pending` entry and leaves the strength; an
-unreadable reply adds nothing.
+**Path 2: search, then verdict (fallback; t/3397).** Both calls go to the debate's model.
+
+1. **Search.** A plain request asks for recent, authoritative sources on the claim
+   (`factCheckSearchPrompt.ts`, the app's wording). Gemini searches with `google_search`; other
+   backends use Tavily when a key is configured.
+2. **Verdict.** A second call judges the claim against what the search returned and gives a
+   verdict, a 1–2 sentence evidence summary and a confidence (`high`/`medium`/`low`). The
+   search citations become the card's `Sources`.
+
+If the first call returns no citations and no search queries, no search ran. There is no second
+call: the claim is recorded `unverifiable`, its strength and `scoring_method` stay as they were,
+a WARN is logged, and the model's reply is kept in the entry as `model_answer`. A failed call
+adds a `pending` entry and leaves the strength; an unreadable verdict adds nothing.
+
+Debates run before 2026-12-26 used one request with the search tool only offered. Of the 1,306
+such checks in saved debates that record whether a search ran, 1,230 (94%) ran none (counted
+2026-12-25, t/3416).
 
 ### Desktop and web app (`runInlineFactCheck`)
 
@@ -119,7 +130,7 @@ on `gemini-3.5-flash-lite` record sources (378 of 379), and most on other models
 
 ## How Results Update QBAF Scores
 
-**Command-line engine.** The verdict (or the evidence `computed_strength`) sets the claim's
+**Command-line engine.** The verdict from a check that searched (or the evidence `computed_strength`) sets the claim's
 `base_strength`, which then propagates through the whole argument network via QBAF.
 
 **App.** A supported or disputed verdict adds a separate supporting or attacking claim, which

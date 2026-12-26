@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { tagRegistryFor } from '../../../utils/topicTagRegistry';
 import type { StateCreator } from 'zustand';
 import type { TaxonomyStore, ToolbarPanel } from '../types';
 import type {
@@ -51,7 +52,7 @@ import {
   todayISO,
 } from '../../../utils/idGenerator';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
-import { nodeTypeFromId, nodePovFromId } from '@lib/debate/nodeIdUtils';
+import { nodeTypeFromId, nodePovFromIdIn } from '@lib/debate/nodeIdUtils';
 import { validateTaxonomy } from '@lib/debate/validators';
 import type { ValidationResult, ValidationIssue } from '@lib/debate/validators';
 import { validatePovNodeIdIn } from '@lib/debate/validateNodeId';
@@ -392,7 +393,7 @@ function applyNodeFixes(
   const dirtyPovs = new Set<string>();
   for (const issue of issues) {
     if (isEdgeDanglingIssue(issue)) continue;
-    const entityPov = nodePovFromId(issue.entityId);
+    const entityPov = nodePovFromIdIn(documentTopic(), issue.entityId); // t/3508: the open topic's camps
     const file = entityPov ? povFiles[entityPov] : null;
     if (!file) continue;
     const node = file.nodes.find(n => n.id === issue.entityId);
@@ -431,7 +432,7 @@ function validatePovKey(
   if (!file) return;
   const result = povTaxonomyFileSchemaFor(documentTopic()).safeParse(file);
   if (!result.success) Object.assign(errors, extractPovErrors(result.error, file.nodes));
-  const membership = povTagMembership(file.nodes, state.povTagsBaseline);
+  const membership = povTagMembership(file.nodes, state.povTagsBaseline, tagRegistryFor(documentTopic())); // t/3509
   Object.assign(errors, membership.errors);
   orphanedTagNodeIds.push(...membership.orphanedNodeIds);
 }

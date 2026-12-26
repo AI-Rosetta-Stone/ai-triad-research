@@ -19,15 +19,15 @@ describe('debaterLine', () => {
 
   it('uses the pack persona for a camp with no AI profile', () => {
     bindPack();
-    expect(debaterLine(grower)).toBe('Builds first.');
+    expect(debaterLine(grower, false)).toBe('Builds first.');
   });
 
   it('leaves the line out when the pack has no persona for the camp', () => {
     bindPack();
-    expect(debaterLine('absent' as SeatKey)).toBeNull();
+    expect(debaterLine('absent' as SeatKey, false)).toBeNull();
   });
 
   it('keeps the AI profile line on the AI topic', () => {
-    expect(debaterLine('safetyist')).toBeTruthy();
+    expect(debaterLine('safetyist', true)).toBeTruthy();
   });
 });

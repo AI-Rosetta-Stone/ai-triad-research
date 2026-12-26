@@ -28,7 +28,7 @@ import { ModelPicker } from '../shared/ModelPicker';
 import { isStructuredOutputFailure, structuredStepStopLine } from '../../utils/structuredStepFailure';
 import { useSelectedModelMissing } from '../../hooks/useAvailableModels';
 import { OpEdTagPicker, opEdTagBlocksStart, opEdTagSelection, type OpEdTagChoice } from './OpEdTagPicker';
-import { registryOrNull } from '../debate/SeatTagPicker';
+import { useTagRegistry } from '../debate/SeatTagPicker';
 import type { PovNode } from '@lib/debate/taxonomyTypes';
 import './NewOpEdDialog.css';
 import { OpEdVoiceChips } from './OpEdVoiceChips';
@@ -675,7 +675,7 @@ export function NewOpEdDialog({ open, onClose, onCreated, allowUrlSource = true,
   // Default to all three camps selected (t/2849) — a study is normally the full triad.
   const [voices, setVoices] = useState<Set<PovKey>>(new Set(['accelerationist', 'safetyist', 'skeptic']));
   const [tagChoice, setTagChoice] = useState<OpEdTagChoice | undefined>(undefined);
-  const tagRegistry = useMemo(() => registryOrNull(), []);
+  const tagRegistry = useTagRegistry();
   const nodesFor = (pov: PovKey): PovNode[] => campFile(useTaxonomyStore.getState(), pov)?.nodes ?? [];
   const [outlet, setOutlet] = useState(DEFAULTS.outlet);
   const [newsHook, setNewsHook] = useState('');

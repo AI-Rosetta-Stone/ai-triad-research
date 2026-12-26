@@ -120,6 +120,8 @@ Describe 'rehearsal: a throwaway topic from the issue to the debater voices (t/3
         Invoke-BatchSummary -DocId $script:DocId 6>$null
         Test-Path -LiteralPath (Join-Path (InModuleScope AITriad { Get-SummariesDir }) "$($script:DocId).json") | Should -BeTrue
         Should -Invoke -ModuleName AIEnrich Invoke-RestMethod
+        # t/3231: the import and the summary's status are both committed in the documents repository.
+        git -C (Join-Path $script:Pack 'sources') status --porcelain | Should -BeNullOrEmpty
         (Get-TopicStatus -Path $script:Pack 6>$null) | Should -Not -BeNullOrEmpty
 
         # t/3482 (D-291): the publish check wants a web address for a source a summary quotes, and caps the quoted words.

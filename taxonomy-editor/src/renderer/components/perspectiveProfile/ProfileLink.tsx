@@ -5,6 +5,7 @@
 // that opens the camp's Perspective profile; it sits OUTSIDE the choice's <label>, so it never changes the checkbox. Its accessible
 // name is 'Profile: <Camp>' (contains the visible 'Profile'), and focus returns to it when the profile closes (the dialog restores it).
 
+import { useIsAiTopic } from '../../topic/useIsAiTopic';
 import { POV_META } from '@lib/electron-shared/povMeta';
 import { getPerspectiveProfile, PERSPECTIVE_ORDER, SKEPTIC_VARIANTS, type PerspectiveCamp, type SkepticVariant } from '@lib/electron-shared/perspectiveProfiles/index';
 import { openPerspectiveProfile } from './openPerspectiveProfile';
@@ -20,8 +21,9 @@ export function howTheyArgueLine(id: string): string | null {
 
 /** `seatTag` is the Skeptic's chosen variant tag, when it has one: the profile then opens on that variant. */
 export function ProfileLink({ pov, seatTag }: { pov: string; seatTag?: string }) {
+  const aiTopic = useIsAiTopic();
   const camp = asCamp(pov);
-  if (!camp) return null;
+  if (!aiTopic || !camp) return null;
   const variant = camp === 'skeptic' && (SKEPTIC_VARIANTS as readonly string[]).includes(seatTag ?? '') ? (seatTag as SkepticVariant) : undefined;
   return (
     <button

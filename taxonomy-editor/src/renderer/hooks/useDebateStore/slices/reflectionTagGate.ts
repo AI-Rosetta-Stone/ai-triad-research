@@ -16,7 +16,7 @@ import {
   type CustodianCheckInput, type CustodianCheckSoul, type CustodianVerdictRow,
 } from '@lib/debate/prompts/reflectionTagCheck';
 import { topicPersona } from '../../../topic/personas';
-import { loadPovTagRegistry } from '@lib/schema/povTags';
+import { tagRegistryFor } from '../../../utils/topicTagRegistry';
 import { hashString } from '@lib/debate/helpers';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { resolveBackend, type ModelRegistry } from '@lib/ai-client/registry';
@@ -32,7 +32,8 @@ const CHECKED_EDIT_TYPES = new Set(['revise', 'qualify', 'deprecate']);
 
 /** The POV's tag entries as D-1 wants them; `[]` for a POV with no tags. */
 export function povTagEntries(pov: string): PovTagEntry[] {
-  const entries = loadPovTagRegistry().povs[pov as keyof ReturnType<typeof loadPovTagRegistry>['povs']] ?? [];
+  const registry = tagRegistryFor(storeTopic()); // t/3509
+  const entries = registry.povs[pov as keyof typeof registry.povs] ?? [];
   return entries.map(e => ({ id: e.id, soul_doc: e.soul_doc }));
 }
 

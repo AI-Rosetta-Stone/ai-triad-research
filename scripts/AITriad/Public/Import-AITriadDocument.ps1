@@ -539,6 +539,8 @@ function Import-AITriadDocument {
 
         # -- Rebuild source index ---------------------------------------------
         try { Update-AITSourceIndex -Quiet } catch { Write-Verbose "Index rebuild skipped: $_" }
+        # t/3231: a new topic records the document in its sources repository. Choosing the document is the approval.
+        Save-TopicSourceCommit -DocId $DocId -Message "Add the document $DocId"
 
         # -- Summary queue ----------------------------------------------------
         if (-not $NoSummaryQueue) {

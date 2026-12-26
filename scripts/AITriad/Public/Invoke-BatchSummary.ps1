@@ -271,6 +271,8 @@ function Invoke-BatchSummary {
 
     # -- STEP 8c — Rebuild source index ----------------------------------------
     Update-BatchSourceIndex
+    # t/3231: the summaries above rewrote these documents' records.
+    Save-TopicSourceCommit -DocId @(@($DocsToProcess) + @($DocsToSkip) | Where-Object { $_ } | ForEach-Object { Split-Path (Split-Path $_.MetaFile -Parent) -Leaf }) -Message 'Record summary status'
 
     # -- STEP 9 — Post-batch policy registry drift check (read-only, t/3943) --
     Test-BatchPolicyRegistryDrift

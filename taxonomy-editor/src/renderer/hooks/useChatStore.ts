@@ -43,7 +43,7 @@ import { getNodeLabel } from '../components/debate-workspace/utils';
 import { runChatTitleDraft } from './chatTitleRun'; // t/2491
 import { campFile, campKeysOf } from './useTaxonomyStore/campFiles'; // t/2674 PR1
 import { POV_KEYS } from '@lib/debate/types';
-import { nodePovFromId } from '@lib/debate/nodeIdUtils';
+import { nodePovFromIdIn } from '@lib/debate/nodeIdUtils';
 
 function generateId(): string {
   return crypto.randomUUID();
@@ -407,7 +407,7 @@ function readReply(stripped: string): { path: ChatParsePath; object: Record<stri
  *  whether that part has loaded, or null for an id whose prefix is not one of the known kinds. */
 function holderLoaded(id: string): boolean | null {
   const state = useTaxonomyStore.getState();
-  const holder = nodePovFromId(id);
+  const holder = nodePovFromIdIn(documentTopic(), id); // t/3508
   if (holder !== null && campKeysOf(state).includes(holder)) return campFile(state, holder) !== null;
   if (id.startsWith('sit-') || id.startsWith('cc-')) return state.situations !== null;
   if (id.startsWith('pol-')) return state.policyRegistry !== null;
