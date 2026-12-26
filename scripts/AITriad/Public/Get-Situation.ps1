@@ -13,6 +13,8 @@ function Get-Situation {
         A situation's per-POV "supporting evidence" is derived from `linked_nodes` by POV
         id-prefix (acc-/saf-/skp-) — the same derivation the UI uses (SituationDetail) — so
         the AccEvidence/SafEvidence/SkpEvidence counts mirror what a reader sees per camp.
+        On a topic other than AI those three are replaced by EvidenceByCamp, one count under
+        each of that topic's camp keys.
     .PARAMETER Id
         Wildcard pattern matched against the situation id (e.g. 'sit-001', 'sit-0*').
     .PARAMETER Label
@@ -102,9 +104,10 @@ function Get-Situation {
     $SitData = Get-Content -Raw -LiteralPath $SitPath | ConvertFrom-Json
 
     # POV camp -> node id-prefix (how the UI derives per-camp supporting evidence).
-    # t/1973 slice 19: from the active topic's manifest (the built-in AI pack gives the same three). The Acc/Saf/Skp EvidenceCount properties below are the command's
-    # output contract and stay as they are (a topic-neutral shape is a Platform Architect question).
-    $CampPrefix = (Get-TopicNodePrefixMap).PrefixByPov
+    # t/1973 slice 19: from the active topic's manifest (the built-in AI pack gives the same three).
+    $Maps = Get-TopicNodePrefixMap
+    $CampPrefix = $Maps.PrefixByPov
+    $OtherTopic = $Maps['TopicId'] -and $Maps['TopicId'] -cne 'ai-policy'
 
     $Results = [System.Collections.Generic.List[PSObject]]::new()
 
@@ -136,13 +139,10 @@ function Get-Situation {
         }
 
         # ── Per-camp evidence counts (by prefix — mirrors the UI's linkedByPov) ──
-        # t/1973 slice 24 (PA t/1973#47 item 2): counted per camp of the active topic by its manifest prefix; the output keeps its three AI-named properties, filled from the
-        # camp keys below (0 for a topic without that camp). A topic-neutral per-camp map is the platform command's output when this one moves (phase 7).
+        # On the AI topic the output keeps its three AI-named properties (t/1973#47 item 2). Any other topic gets one
+        # count under each of its own camp keys (t/3448).
         $CampN = [ordered]@{}
-        foreach ($CampKey in $CampPrefix.Keys) { $CampN[$CampKey] = @($Linked | Where-Object { $_ -like "$($CampPrefix[$CampKey])*" }).Count }
-        $AccN = if ($CampN.Contains('accelerationist')) { $CampN['accelerationist'] } else { 0 }
-        $SafN = if ($CampN.Contains('safetyist')) { $CampN['safetyist'] } else { 0 }
-        $SkpN = if ($CampN.Contains('skeptic')) { $CampN['skeptic'] } else { 0 }
+        foreach ($CampKey in $Maps.CampKeys) { $CampN[$CampKey] = @($Linked | Where-Object { $_ -like "$($CampPrefix[$CampKey])*" }).Count }
 
         # ── Machine-linked provenance (WS-B; field is optional/absent pre-apply) ──
         $MachineLinked = 0
@@ -153,21 +153,26 @@ function Get-Situation {
             }
         }
 
-        $Results.Add([PSCustomObject]@{
+        $Row = [ordered]@{
             PSTypeName       = 'AITriad.Situation'
             Id               = $S.id
             Label            = if ($S.PSObject.Properties['label']) { $S.label } else { $null }
             Description      = if ($S.PSObject.Properties['description']) { $S.description } else { $null }
             LinkedNodes      = $Linked
             LinkedNodeCount  = $Linked.Count
-            AccEvidence      = $AccN
-            SafEvidence      = $SafN
-            SkpEvidence      = $SkpN
             MachineLinked    = $MachineLinked
             DisagreementType = if ($S.PSObject.Properties['disagreement_type']) { $S.disagreement_type } else { $null }
             ParentId         = if ($S.PSObject.Properties['parent_id']) { $S.parent_id } else { $null }
             Interpretations  = if ($S.PSObject.Properties['interpretations']) { $S.interpretations } else { $null }
-        })
+        }
+        $At = [array]::IndexOf([object[]]@($Row.Keys), 'MachineLinked')
+        if ($OtherTopic) { $Row.Insert($At, 'EvidenceByCamp', [PSCustomObject]$CampN) }
+        else {
+            # The AI topic's three; 0 for a camp its manifest does not list.
+            $Names = [ordered]@{ accelerationist = 'AccEvidence'; safetyist = 'SafEvidence'; skeptic = 'SkpEvidence' }
+            foreach ($Key in $Names.Keys) { $Row.Insert($At++, $Names[$Key], [int]$CampN[$Key]) }
+        }
+        $Results.Add([PSCustomObject]$Row)
 
         if ($First -gt 0 -and $Results.Count -ge $First) { break }
     }
