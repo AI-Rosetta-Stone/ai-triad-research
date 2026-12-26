@@ -421,7 +421,7 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fail
         (Get-Pings $script:S).Count | Should -Be 0
     }
     It 'with a copy to fall back to, the fetch gets <Fetch> s of a <Budget> s budget (t/2871)' -ForEach @(
-        @{ Budget = 210; Fetch = 135; Extra = @() }
+        @{ Budget = 180; Fetch = 116; Extra = @() }
         @{ Budget = 150; Fetch = 96; Extra = @('-PreNodeArg', '150') }
         @{ Budget = 59; Fetch = 38; Extra = @('-PreNodeArg', '59') }
     ) {
