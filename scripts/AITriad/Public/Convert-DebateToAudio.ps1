@@ -24,7 +24,8 @@ function Convert-DebateToAudio {
 .PARAMETER IncludeFactChecks
     Include fact-check entries narrated by the moderator voice.
 .PARAMETER VoiceMap
-    Hashtable overriding default voice assignments. Keys: Accelerationist, Safetyist, Skeptic, system.
+    Hashtable overriding default voice assignments. Keys: a debater's camp key, user, system (the moderator).
+    A debater of another topic gets a voice nobody else in the debate has.
 .EXAMPLE
     Convert-DebateToAudio -Path './debates/session-001.json'
 .EXAMPLE
@@ -126,7 +127,9 @@ if ($Entries.Count -eq 0) {
 
 Write-Host "`n  DEBATE → AUDIO CONVERSION" -ForegroundColor Cyan
 Write-Host "  Model: $Model | Entries: $($Entries.Count) | Speed: ${Speed}x" -ForegroundColor Gray
-Write-Host "  Voices: Accelerationist=$($DefaultVoices['Accelerationist']), Safetyist=$($DefaultVoices['Safetyist']), Skeptic=$($DefaultVoices['Skeptic']), Moderator=$($DefaultVoices['system'])`n" -ForegroundColor Gray
+$Debaters = Add-DebaterVoice -Voices $DefaultVoices -Session $Session -Entries $Entries
+$VoiceList = @($Debaters | ForEach-Object { "$_=$($DefaultVoices[$_])" }) + "Moderator=$($DefaultVoices['system'])"
+Write-Host "  Voices: $($VoiceList -join ', ')`n" -ForegroundColor Gray
 
 # ── Set up temp directory ────────────────────────────────────────────────────
 $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) "debate-audio-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
