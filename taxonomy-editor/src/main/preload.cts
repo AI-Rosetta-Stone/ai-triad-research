@@ -932,6 +932,14 @@ function buildElectronApi() {
     ipcRenderer.invoke('topic-setup-read-subtopics'),
   readTopicSetupCamps: (): Promise<import('../shared/topicSetupContract.js').TopicCampsRead> =>
     ipcRenderer.invoke('topic-setup-read-camps'),
+  isTopicSetupSourceOnly: (): Promise<boolean> =>
+    ipcRenderer.invoke('topic-setup-source-only'),
+  readTopicSetupSeeds: (): Promise<import('../shared/topicSetupContract.js').TopicSeedsRead> =>
+    ipcRenderer.invoke('topic-setup-read-seeds'),
+  readTopicSetupVoices: (): Promise<import('../shared/topicSetupContract.js').TopicVoicesRead> =>
+    ipcRenderer.invoke('topic-setup-read-voices'),
+  readTopicSetupTestDebate: (): Promise<import('../shared/topicSetupContract.js').TopicTestDebateRead> =>
+    ipcRenderer.invoke('topic-setup-read-test-debate'),
   isPowerShellAvailable: (): Promise<boolean> =>
     ipcRenderer.invoke('topic-setup-powershell-present'),
   onTopicCommandProgress: (callback: (message: import('../shared/topicSetupContract.js').TopicProgressMessage) => void) => {

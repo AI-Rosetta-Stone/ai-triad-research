@@ -10,6 +10,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { NewTopicPlace } from '../../bridge/topicSwitchTypes';
 import { useDialog } from '../shared/useDialog';
 import { NeedsPowerShell, usePowerShellMissing } from '../topicSetup/powerShellMissing';
+import { SourceOnlyNotice, useSetupSourceOnly } from '../topicSetup/sourceOnly';
 
 const NAME_MAX = 80;
 const NO_PLACE = 'The folder for this topic could not be checked.';
@@ -104,21 +105,23 @@ export function NewTopicDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('');
   const state = useCreate(name);
   const noPowerShell = usePowerShellMissing();
+  const sourceOnly = useSetupSourceOnly();
+  const refused = sourceOnly || noPowerShell;
   // Esc is taken but does nothing while creating: left alone it reaches the list, which would close and take the answer with it.
   const close = useCallback(() => { if (!state.busy) onClose(); }, [state.busy, onClose]);
   const { dialogRef, titleId } = useDialog({ onCancel: close });
   // The answer comes after the dialog has focused the Name field, which the swap removes (Design, t/3190#11).
   useEffect(() => {
-    if (noPowerShell) dialogRef.current?.querySelector<HTMLElement>('.btn-primary')?.focus({ preventScroll: true });
-  }, [noPowerShell, dialogRef]);
+    if (refused) dialogRef.current?.querySelector<HTMLElement>(sourceOnly ? '.dialog-actions button' : '.btn-primary')?.focus({ preventScroll: true });
+  }, [refused, sourceOnly, dialogRef]);
   return (
     <div className="dialog-overlay">
       <div ref={dialogRef} className="dialog new-topic-dialog" role="dialog" aria-modal aria-labelledby={titleId}>
         <h3 id={titleId}>New topic</h3>
         <p>A topic is one subject you are researching, with its own perspectives and sources.</p>
-        {noPowerShell ? (
+        {refused ? (
           <>
-            <NeedsPowerShell />
+            {sourceOnly ? <SourceOnlyNotice /> : <NeedsPowerShell />}
             <div className="dialog-actions"><button type="button" className="btn" onClick={onClose}>Close</button></div>
           </>
         ) : <NewTopicForm name={name} setName={setName} state={state} onClose={onClose} />}

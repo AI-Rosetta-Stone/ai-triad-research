@@ -64,6 +64,7 @@ const STATUS: TopicStatus = {
 /** Made-up results with the field names the contract lists. A command not named here answers with an empty object. */
 const RESULTS: Partial<Record<TopicCommandName, unknown>> = {
   'Get-TopicStatus': STATUS,
+  'Approve-TaxonomyProposal': { applied: 1, rejected: 0, failed: 0, skipped: 0, pending: 0, failures: [] },
   'Test-TopicIssue': {
     issue: STATUS.issue, rewrites: [],
     checks: {
@@ -163,6 +164,18 @@ export function createFakeRunner(source: string, options: { stepMs?: number } = 
     async readSubtopics() {
       if (current() === 'failed:InvalidPack') return { state: 'invalid', problem: PROBLEMS.InvalidPack };
       return { state: 'ok', subtopics: { schemaVersion: 1, subtopics: [{ id: 'grid-and-storage', label: 'Grid and storage', description: 'What the network needs to carry a new mix.', tensions: ['Who pays for the lines'] }] } };
+    },
+
+    async readSeeds() {
+      return { state: 'ok', files: [{ file: 'seed-20260101-000000000.json', proposals: [{ index: 0, pov: 'builders', category: 'Beliefs', suggested_id: 'bld-beliefs-001', label: 'Demand is rising', description: 'Electricity demand grows faster than supply.', status: 'pending' }] }] };
+    },
+
+    async readVoices() {
+      return { state: 'ok', voices: ['builders', 'stewards'].map((camp) => ({ camp, persona: camp === 'builders' ? { personality: 'Plain and practical.' } : null })) };
+    },
+
+    async readTestDebate() {
+      return { state: 'ok', file: 'persona-test-20260101-000000-debate.json', transcript: [{ speaker: 'builders', type: 'statement', content: 'Build it now.' }] };
     },
 
     async readCamps() {

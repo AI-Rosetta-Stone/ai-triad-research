@@ -9,12 +9,12 @@
 import type { TopicCommandName } from '../../shared/topicSetupContract.js';
 
 type Param =
-  | { type: 'text'; max: number }
+  | { type: 'text'; max: number; pattern?: RegExp }
   | { type: 'texts'; max: number }
   | { type: 'integer'; min: number; max: number }
   | { type: 'money' }
   | { type: 'object' }
-  | { type: 'objects' }
+  | { type: 'objects'; max?: number }
   | { type: 'switch' };
 
 export interface CommandSpec {
@@ -23,6 +23,8 @@ export interface CommandSpec {
   silenceMs: number;
   /** A command that takes its folder from a dialog; every other one works in the open pack. */
   choosesFolder?: true;
+  /** `File` names one of the topic's seed files; main turns it into `-Path`. */
+  takesSeedFile?: true;
   /**
    * Changes nothing (t/3465): it runs beside another step on the same topic, is not work a restart would lose, and runs over
    * the AI data folder too, which has no pack to open.
@@ -36,6 +38,9 @@ export interface CommandSpec {
 const MINUTE = 60_000;
 const MAX_ITEMS = 50;
 const MAX_JSON = 200_000;
+/** A new topic drafts about 55 ideas, and each further batch adds to them. */
+const MAX_DECISIONS = 2_000;
+const SEED_FILE = /^seed-[0-9-]+\.json$/;
 
 const text = (max = 2_000): Param => ({ type: 'text', max });
 const texts: Param = { type: 'texts', max: 2_000 };
@@ -52,6 +57,12 @@ function statusShape(value: unknown): unknown {
   const status = lowerFirst(value);
   if (status.nextAction === null) delete status.nextAction;
   return isRecord(status.measures) ? { ...status, measures: lowerFirst(status.measures) } : status;
+}
+function applyShape(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  const result = lowerFirst(value);
+  const failures = Array.isArray(result.failures) ? result.failures : [];
+  return { ...result, failures: failures.map((f) => (isRecord(f) ? lowerFirst(f) : f)) };
 }
 const model = (params: CommandSpec['params'], silenceMs = 10 * MINUTE): CommandSpec => ({ callsModel: true, silenceMs, params });
 const local = (params: CommandSpec['params'], choosesFolder?: true): CommandSpec => ({ callsModel: false, silenceMs: 2 * MINUTE, params, choosesFolder });
@@ -76,20 +87,27 @@ export const COMMANDS: Record<TopicCommandName, CommandSpec> = {
   'Resolve-TopicFlag': local({ Kind: text(32), Id: text(200), Camp: camp }),
   'Get-TopicCoverage': { ...local({}), readOnly: true },
   'Test-TopicPack': local({}),
+  // Rebuilds the embeddings after the last decision, which can take minutes and prints nothing.
+  'Approve-TaxonomyProposal': {
+    ...local({ File: { type: 'text', max: 64, pattern: SEED_FILE }, Decision: { type: 'objects', max: MAX_DECISIONS } }),
+    silenceMs: 10 * MINUTE, takesSeedFile: true, shapeResult: applyShape,
+  },
 };
 
 const isText = (v: unknown, max: number): boolean => typeof v === 'string' && v.length <= max && !v.includes('\0');
-const isList = (v: unknown, each: (item: unknown) => boolean): boolean => Array.isArray(v) && v.length <= MAX_ITEMS && v.every(each);
+const isList = (v: unknown, each: (item: unknown) => boolean, max = MAX_ITEMS): boolean => Array.isArray(v) && v.length <= max && v.every(each);
 const isSmall = (v: unknown): boolean => JSON.stringify(v).length <= MAX_JSON;
+
+const matches = (v: string, pattern?: RegExp): boolean => !pattern || pattern.test(v);
 
 function fits(spec: Param, v: unknown): boolean {
   switch (spec.type) {
-    case 'text': return isText(v, spec.max);
+    case 'text': return isText(v, spec.max) && matches(v as string, spec.pattern);
     case 'texts': return isList(v, (item) => isText(item, spec.max));
     case 'integer': return Number.isInteger(v) && (v as number) >= spec.min && (v as number) <= spec.max;
     case 'money': return typeof v === 'number' && Number.isFinite(v) && v >= 0;
     case 'object': return isRecord(v) && isSmall(v);
-    case 'objects': return isList(v, isRecord) && isSmall(v);
+    case 'objects': return isList(v, isRecord, spec.max) && isSmall(v);
     case 'switch': return typeof v === 'boolean';
   }
 }

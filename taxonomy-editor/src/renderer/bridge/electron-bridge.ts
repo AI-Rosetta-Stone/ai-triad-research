@@ -497,6 +497,10 @@ export const api: AppAPI = {
   readTopicSetupScope: () => window.electronAPI.readTopicSetupScope(),
   readTopicSetupSubtopics: () => window.electronAPI.readTopicSetupSubtopics(),
   readTopicSetupCamps: () => window.electronAPI.readTopicSetupCamps(),
+  isTopicSetupSourceOnly: () => window.electronAPI.isTopicSetupSourceOnly(),
+  readTopicSetupSeeds: () => window.electronAPI.readTopicSetupSeeds(),
+  readTopicSetupVoices: () => window.electronAPI.readTopicSetupVoices(),
+  readTopicSetupTestDebate: () => window.electronAPI.readTopicSetupTestDebate(),
   isPowerShellAvailable: () => window.electronAPI.isPowerShellAvailable(),
   onTopicCommandProgress: (cb) => window.electronAPI.onTopicCommandProgress(cb),
   // t/2728: op-ed public sharing is a hosted-web feature (needs the public server route);

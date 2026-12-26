@@ -3,7 +3,7 @@
 
 // t/3191: what runs a setup command: psRunner.ts (t/3192), or the development stand-in.
 
-import type { TopicCampsRead, TopicCommandRequest, TopicFlowRead, TopicPlanOutcome, TopicProgressEvent, TopicScopeRead, TopicStepResult, TopicSubtopicsRead } from '../../shared/topicSetupContract.js';
+import type { TopicCampsRead, TopicCommandRequest, TopicFlowRead, TopicPlanOutcome, TopicProgressEvent, TopicScopeRead, TopicSeedsRead, TopicStepResult, TopicSubtopicsRead, TopicTestDebateRead, TopicVoicesRead } from '../../shared/topicSetupContract.js';
 
 export interface TopicSetupRunner {
   plan(request: TopicCommandRequest): Promise<TopicPlanOutcome>;
@@ -13,6 +13,9 @@ export interface TopicSetupRunner {
   readScope(): Promise<TopicScopeRead>;
   readSubtopics(): Promise<TopicSubtopicsRead>;
   readCamps(): Promise<TopicCampsRead>;
+  readSeeds(): Promise<TopicSeedsRead>; // t/3475
+  readVoices(): Promise<TopicVoicesRead>;
+  readTestDebate(): Promise<TopicTestDebateRead>;
 }
 
 export function internalFailure(request: TopicCommandRequest, problem: string): TopicStepResult {
