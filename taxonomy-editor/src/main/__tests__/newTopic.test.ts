@@ -9,6 +9,12 @@ import os from 'os';
 import path from 'path';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
+// Before the imports, which read it: the pre-push hook and a developer's shell may have one set.
+const before = vi.hoisted(() => {
+  const value = process.env.AI_TRIAD_DATA_ROOT;
+  delete process.env.AI_TRIAD_DATA_ROOT;
+  return value;
+});
 const H = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
   userData: '', documents: '', picked: '', relaunch: 0, risks: [] as string[], answer: 1,
@@ -59,7 +65,10 @@ beforeEach(() => {
   H.answer = 1;
   run.mockReset().mockResolvedValue({ status: 'Completed' });
 });
-afterAll(() => { tfs.rmSync(base, { recursive: true, force: true }); });
+afterAll(() => {
+  if (before !== undefined) process.env.AI_TRIAD_DATA_ROOT = before;
+  tfs.rmSync(base, { recursive: true, force: true });
+});
 
 describe('where a new topic goes', () => {
   it('is a folder of its name, under Documents until another place is picked', async () => {
