@@ -64,8 +64,10 @@ try {
         exit 0
     }
 
-    # An existing pack is opened through Use-TopicPack, which checks both repositories and the linked folders.
-    if ($Command -notin 'New-TopicPack', 'Use-TopicPack') { $null = & $Opener -Path $Data['pack'] }
+    # An existing pack is opened through Use-TopicPack, which checks both repositories and the linked folders. A status
+    # of the AI topic names its data folder with -Path instead: that folder is not a pack (t/3465).
+    $ByPath = $Command -in 'Get-TopicStatus', 'Get-TopicCoverage' -and -not $Data['pack']
+    if ($Command -notin 'New-TopicPack', 'Use-TopicPack' -and -not $ByPath) { $null = & $Opener -Path $Data['pack'] }
 
     $Parameters = $Data['params']
     $Out = @(& $Target @Parameters)
