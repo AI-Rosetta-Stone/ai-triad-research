@@ -220,7 +220,7 @@ function Get-TopicNextAction {
     }
     if ($null -ne $Summary.Imbalance) {
         $b = $Summary.Imbalance
-        return [pscustomobject]@{ command = 'Get-IngestionPriority'; stage = 6; reason = "Add $($b.Category.ToLowerInvariant()) for $(Get-TopicDisplayName -Entries $Context.Manifest['camps'] -Field 'key' -Value $b.SmallestCamp): it has $($b.Minimum), far fewer than the $($b.Maximum) of the perspective with the most." }
+        return [pscustomobject]@{ command = 'Get-IngestionPriority'; stage = 6; reason = "Add $($b.Category.ToLowerInvariant()) for $(Get-TopicDisplayName -Entries $Context.Manifest['camps'] -Field 'key' -Value $b.SmallestCamp): only $($b.Minimum), where the largest perspective has $($b.Maximum)." }
     }
     if ($Summary.ReadyToDebate) {
         return [pscustomobject]@{ command = 'Invoke-AITDebate'; stage = 8; reason = 'The topic is ready to debate.' }
