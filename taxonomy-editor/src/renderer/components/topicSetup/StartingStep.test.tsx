@@ -73,6 +73,12 @@ describe('StartingStep (t/3194)', () => {
     expect(screen.queryByRole('button', { name: /accept all|accept the rest/i })).toBeNull();
   });
 
+  it('shows the decided ones when nothing is left to decide', async () => {
+    h.seeds.mockResolvedValue({ state: 'ok', files: [{ file: FILE, proposals: [idea(2, 'Old news', { status: 'approved' })] }] });
+    show();
+    expect(await screen.findByText('Old news')).toBeTruthy();
+  });
+
   it('offers to draft when there is nothing yet', async () => {
     h.seeds.mockResolvedValue({ state: 'absent' });
     h.plan.mockResolvedValue({ ok: true, plan: { calls: 4, costUsdLow: 0.02, costUsdHigh: 0.08 } });

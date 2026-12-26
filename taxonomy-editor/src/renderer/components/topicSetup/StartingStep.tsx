@@ -16,6 +16,8 @@ import { useStartingStep } from './useStartingStep';
 import type { SetupFlow, StageId } from './setupTypes';
 
 interface Filters { pov: string; category: string; state: PointState | '' }
+/** Until the person picks a state, the view starts on what is not decided, and on everything once nothing is left. */
+type Picked = Omit<Filters, 'state'> & { state: Filters['state'] | null };
 
 const matches = (f: Filters) => (p: Point) => (!f.pov || p.pov === f.pov) && (!f.category || p.category === f.category) && (!f.state || p.state === f.state);
 
@@ -49,7 +51,8 @@ function Refused({ lines }: { lines: string[] }) {
 }
 
 function Review({ step, camps, campName, busy }: { step: ReturnType<typeof useStartingStep>; camps: string[]; campName: (key: string) => string; busy: boolean }) {
-  const [filters, setFilters] = useState<Filters>({ pov: '', category: '', state: 'undecided' });
+  const [filters, setFilters] = useState<Picked>({ pov: '', category: '', state: null });
+  const shown: Filters = { ...filters, state: filters.state ?? (step.points.some(p => p.state === 'undecided') ? 'undecided' : '') };
   const [tab, setTab] = useState<'points' | 'situations'>('points');
   const inTab = step.points.filter(p => (p.pov === SITUATIONS) === (tab === 'situations'));
   return (
@@ -63,8 +66,8 @@ function Review({ step, camps, campName, busy }: { step: ReturnType<typeof useSt
         <button type="button" role="tab" aria-selected={tab === 'points'} className="btn" onClick={() => setTab('points')}>Starting points</button>
         <button type="button" role="tab" aria-selected={tab === 'situations'} className="btn" onClick={() => setTab('situations')}>Situations</button>
       </div>
-      <FilterRow filters={filters} onChange={setFilters} camps={tab === 'points' ? camps : []} campName={campName} />
-      <StartingList groups={groupsOf(inTab, camps)} visible={matches(filters)} campName={campName} busy={busy} decide={step.decide} />
+      <FilterRow filters={shown} onChange={setFilters} camps={tab === 'points' ? camps : []} campName={campName} />
+      <StartingList groups={groupsOf(inTab, camps)} visible={matches(shown)} campName={campName} busy={busy} decide={step.decide} />
     </>
   );
 }
