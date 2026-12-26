@@ -106,6 +106,22 @@ describe('the folder check', () => {
     expect(process.env.AI_TRIAD_DATA_ROOT).toBeUndefined();
   }, 30_000); // copies a pack and runs git: over 5 s when the whole suite is running
 
+  // t/3462: the person has to find the line to remove.
+  it.each([
+    ['the topic', ''],
+    ['its sources repository', 'sources'],
+  ])('names the file holding a refused git setting in %s, without the reason code', async (_what, sub) => {
+    const dir = packCopy({ 'sources/x.txt': 'x' });
+    const repository = path.join(dir, sub);
+    execFileSync('git', ['init', '--quiet', repository], { windowsHide: true });
+    tfs.appendFileSync(path.join(repository, '.git', 'config'), '[filter "x"]\n\tclean = evil\n');
+    const answer = await inspectTopicFolder(dir);
+    expect(answer.ok).toBe(false);
+    const { reason } = answer as { reason: string };
+    expect(reason).toContain(`The git setting 'filter.x.clean' in ${path.join(repository, '.git', 'config')} is not allowed.`);
+    expect(reason).not.toMatch(/\((key|value)\)/);
+  }, 30_000);
+
   it.each([
     ['an empty folder', {}],
     ['a manifest that does not parse', { 'topic.json': '{' }],
@@ -297,6 +313,23 @@ describe('a row of the topic list', () => {
     const [pending, unreadable] = await rows(half, broken);
     expect(pending).toMatchObject({ state: 'setup', step: 4 });
     expect(unreadable).toMatchObject({ state: null, step: null, description: null });
+  });
+
+  // t/3462: missing only when documents were read into the topic; the open one is flagged like any other.
+  it('says a topic\'s documents are not here when it has summaries and no sources folder, and not before it has any', async () => {
+    const elsewhere = packCopy({ 'summaries/report.json': '{}' });
+    const here = packCopy({ 'summaries/report.json': '{}', 'sources/report/snapshot.md': 'x' });
+    const none = packCopy({ 'summaries/.gitkeep': '' });
+    for (const dir of [elsewhere, none]) tfs.rmSync(path.join(dir, 'sources'), { recursive: true, force: true });
+    // The sample pack ships summaries of its own.
+    tfs.rmSync(path.join(none, 'summaries'), { recursive: true, force: true });
+    tfs.mkdirSync(path.join(none, 'summaries'), { recursive: true });
+    tfs.writeFileSync(path.join(none, 'summaries', '.gitkeep'), '');
+    const starting = folder({ 'setup/flow.json': flow(['1']), 'summaries/.gitkeep': '' });
+    H.root = elsewhere;
+    const answers = await rows(elsewhere, here, none, starting, aiFolder());
+    expect(answers[0]).toMatchObject({ open: true });
+    expect(answers.map((row) => row.documentsMissing)).toEqual([true, false, false, false, false]);
   });
 
   it('says nothing about a listed folder that is gone, or is a file', async () => {

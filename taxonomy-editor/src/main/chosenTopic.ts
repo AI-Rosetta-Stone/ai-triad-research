@@ -11,34 +11,46 @@ import path from 'path';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { linkedPackFolder } from '../../../lib/topic/packGit.js';
 import { plainGitHazard } from './topicGitHazard.js';
-import { markChosenFolder, readTopicList, topicListFile } from './topicList.js';
+import { markChosenFolder, readTopicList, sameFolder, topicListFile } from './topicList.js';
 
 /** AI_TRIAD_DATA_ROOT as the app was started with it. */
 export const externalDataRoot: string | undefined = process.env.AI_TRIAD_DATA_ROOT || undefined;
 let applied = false;
 
+/** A topic that was open last time and is not open now, for the message on screen (t/3462). */
+export interface ReopenFailure { folder: string; name: string; reason: string }
+let failure: ReopenFailure | null = null;
+export const reopenFailure = (): ReopenFailure | null => failure;
+
 /**
- * The full check ran when the folder was chosen; a folder can change between runs, so what could run its author's code is
- * looked at again. A folder that has gone, or cannot be read, must not stop the app starting.
+ * Why the folder cannot be started on, or null. The full check ran when it was chosen; a folder can change between runs, so what
+ * could run its author's code is looked at again. A folder that has gone, or cannot be read, must not stop the app starting.
  */
-function canStart(folder: string): boolean {
+function whyNot(folder: string): string | null {
   try {
-    return ['topic.json', 'setup/flow.json'].some((file) => fs.existsSync(path.join(folder, file))) && linkedPackFolder(folder) === null && plainGitHazard(folder) === null;
+    if (!fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) return 'That folder is no longer there.';
+    if (!['topic.json', 'setup/flow.json'].some((file) => fs.existsSync(path.join(folder, file)))) return 'That folder no longer holds a topic.';
+    const linked = linkedPackFolder(folder);
+    if (linked !== null) return `'${linked}' in that folder is now a link, and a topic's folders may not be links.`;
+    return plainGitHazard(folder);
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'chosenTopic', level: 'warn', message: `The last topic opened (${folder}) cannot be read`,
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
-    return false;
+    return 'That folder cannot be read.';
   }
 }
 
 export function applyChosenTopic(userData: string): void {
   if (externalDataRoot) return;
-  const { open } = readTopicList(topicListFile(userData));
+  failure = null;
+  const { open, topics } = readTopicList(topicListFile(userData));
   if (!open) return;
-  if (!canStart(open)) {
-    const message = `The last topic opened (${open}) is no longer usable, so the app opens its usual folder`;
+  const reason = whyNot(open);
+  if (reason !== null) {
+    failure = { folder: open, name: topics.find((t) => sameFolder(t.path, open))?.name || path.basename(open), reason };
+    const message = `The last topic opened (${open}) is no longer usable, so the app opens its usual folder: ${reason}`;
     console.warn(`WARN chosenTopic: ${message}`);
     getGlobalRecorder()?.record({ type: 'system.error', component: 'chosenTopic', level: 'warn', message });
     return;
