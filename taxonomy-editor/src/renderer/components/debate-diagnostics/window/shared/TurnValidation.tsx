@@ -134,13 +134,13 @@ function AttemptHintEffectiveness({ a }: { a: TurnAttempt }) {
                       <span style={{
                         fontSize: 'var(--text-2xs)', fontWeight: 700, padding: '0 4px', borderRadius: 3,
                         color: resColors[h.resolution] ?? 'var(--text-muted)',
-                        background: `${resColors[h.resolution] ?? 'var(--text-muted)'}18`,
+                        background: `color-mix(in srgb, ${resColors[h.resolution] ?? 'var(--text-muted)'} 9%, transparent)`,
                       }}>{h.resolution.toUpperCase().replace('_', ' ')}</span>
                       {/* eslint-disable-next-line local/no-inline-style -- dynamic color/bg from specColors */}
                       <span style={{
                         fontSize: 'var(--text-2xs)', padding: '0 4px', borderRadius: 3,
                         color: specColors[h.specificity] ?? 'var(--text-muted)',
-                        background: `${specColors[h.specificity] ?? 'var(--text-muted)'}18`,
+                        background: `color-mix(in srgb, ${specColors[h.specificity] ?? 'var(--text-muted)'} 9%, transparent)`,
                       }}>{h.specificity}</span>
                       <span className="tv-muted-2xs">{h.source.replace('_', ' ')}</span>
                     </div>

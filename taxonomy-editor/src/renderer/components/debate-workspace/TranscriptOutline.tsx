@@ -3,7 +3,7 @@
 
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { EvidenceContext } from './EvidenceContext';
-import { findingOf, type FactCheckFindingFields } from './factCheckView';
+import { findingOf, storedCheckOf, type FactCheckFindingFields } from './factCheckView';
 import { useTermsRows } from './glossary/TermsRowsContext';
 import './TranscriptOutline.css';
 import { scrollWithin, scrollerOf, targetScrollTop } from '../../utils/scrollWithin';
@@ -95,7 +95,7 @@ function buildOutline(transcript: readonly OutlineTranscriptEntry[], roundTitles
     items.push({ key: `sec-factcheck-${first.id}`, label: 'Fact check', targetEntryId: first.id, kind: 'section' });
     factChecks.forEach((fc, i) => {
       // The tooltip is the check's one-sentence finding (the stored `finding`, else the first sentence of the explanation).
-      const finding = findingOf(fc.metadata?.fact_check as FactCheckFindingFields | undefined);
+      const finding = findingOf(storedCheckOf(fc.metadata as Record<string, unknown> | undefined) as FactCheckFindingFields | undefined);
       items.push({ key: `factcheck-${i + 1}-${fc.id}`, label: `Fact check ${i + 1}`, targetEntryId: fc.id, kind: 'factcheck', title: finding ?? undefined });
     });
   }

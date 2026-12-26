@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useTopicSeats } from '../../topic/seats';
+import { isDeliveredOpening } from '../../hooks/useDebateStore/slices/clarificationSliceHelpers';
 
 export function OpeningActions() {
   const { activeDebate, debateGenerating, debateError, submitUserOpening, runOpeningStatements, setError } = useDebateStore(
@@ -80,7 +81,7 @@ export function OpeningActions() {
 
   const aiPoversExpected = (activeDebate.active_povers ?? []).filter(p => p !== 'user');
   const aiPoversWithOpening = activeDebate.transcript
-    .filter(e => e.type === 'opening' && e.speaker !== 'user')
+    .filter(isDeliveredOpening) // t/3488: an empty or failed opening is still owed
     .map(e => e.speaker);
   const missingPovers = aiPoversExpected.filter(p => !aiPoversWithOpening.includes(p));
 

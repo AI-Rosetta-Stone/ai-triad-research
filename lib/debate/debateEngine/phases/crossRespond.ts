@@ -2,29 +2,25 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { DebateEngineInternals } from '../internals.js';
-import { type SpeakerId, type DebatePhase, getDebatePhase, type InterventionMove } from '../../types.js';
-import { loadProvisionalWeights, evaluatePhaseTransition, applyTransition, advanceRound, buildPhaseContext, buildSignalTelemetry, computeSaturationScore, computeConvergenceScore } from '../../phaseTransitions.js';
-import { updateConfidenceState } from '../../signalConfidence.js';
+import { type SpeakerId, type DebatePhase, getDebatePhase } from '../../types.js';
+import { loadProvisionalWeights, advanceRound } from '../../phaseTransitions.js';
 import { pruneArgumentNetwork, needsGc } from '../../networkGc.js';
-import { evaluateLookahead, type LookaheadDiagnostics } from '../../lookaheadGate.js';
-import { scorePlannedClaims } from '../../planLookahead.js';
-import { updateModeratorState, computeDebateHealthScore, updateCruxEngagement } from '../../moderator.js';
 import { pruneSessionData, pruneModeratorState } from '../../sessionPruning.js';
 import { getGlobalRecorder } from '../../../flight-recorder/index.js';
 import { embedTexts } from '../embedTexts.js';
-import { _rescoreSituations, buildSignalContext, recordSignalHistory, updatePeakTracker, accumulateContextManifest } from '../adaptiveStaging.js';
+import { accumulateContextManifest } from '../adaptiveStaging.js';
 import { enrichTaxonomyRefs, routeTurnValidatorHints } from '../taxonomyContext.js';
-import { MIDPOINT_NEUTRAL_EVAL_ROUND_CAP, COMPRESSION_TRIGGER_TRANSCRIPT_LENGTH } from '../../debateConfig.js';
+import { MIDPOINT_NEUTRAL_EVAL_ROUND_CAP } from '../../debateConfig.js';
 import { injectPerturbation } from '../perturbation.js';
 import { shouldTriggerDiversityRound, runDiversityRound, maybeRunDifferenceCheck } from './diversityInjection.js';
-import { runProbingQuestions } from './probingQuestions.js';
 import { updateNarrativeSimilarity } from './narrativeVoicing.js';
-import { relevantNodeCount } from '../../campSummaries.js';
 import { runModeratorStep } from './crossRespondModerator.js';
 import { buildTurnInput } from './crossRespondInput.js';
 import { offerTalmudicCard, overgenStatement, takeTurn } from './crossRespondTurn.js';
 import { caveatsFor, checkScopeDrift, saveTurnEntry, sourceCardOutcome, recordDialecticalDiagnostic } from './crossRespondSave.js';
 import { updateFrameSimilarity, recordTurnDiagnostic, recordDriftTelemetry, countMoves } from './crossRespondRecord.js';
+import { linkConfirmedRevoice, recordLookahead, startClaimChecks, updateModeratorAfterTurn } from './crossRespondClaims.js';
+import { runMidRoundSteps, recordRoundPeaks, evaluateRound, recordOutcome, pruneNetworkOncePerPhase } from './crossRespondLoopSteps.js';
 
 export { evidenceConfigFields, otherCampNodes } from './crossRespondInput.js';
 
@@ -59,26 +55,7 @@ export async function runFixedCrossRespond(engine: DebateEngineInternals): Promi
     }
 
     engine.checkAborted();
-    const gapRound = engine.config.gapInjectionRound ?? Math.ceil(engine.config.rounds / 2) + 1;
-    if (gapRound > 0 && round === gapRound && engine._claimPipeline.gapInjectionCount === 0) {
-      await engine._claimPipeline.runGapInjection(round, 'scheduled');
-    } else if (gapRound > 0) {
-      await engine._claimPipeline.runResponsiveGapCheck(round, gapRound);
-    }
-
-    if (round === midpointRound && !engine._midpointEvalDone) {
-      await engine._synthesisPipeline.runNeutralCheckpoint('midpoint');
-      engine._midpointEvalDone = true;
-    }
-
-    if (engine.config.enableProbing && engine.config.probingInterval &&
-        round % engine.config.probingInterval === 0 && round < engine.config.rounds) {
-      await runProbingQuestions(engine, round);
-    }
-
-    if (engine.session.transcript.length >= COMPRESSION_TRIGGER_TRANSCRIPT_LENGTH) {
-      await engine._synthesisPipeline.compressContext();
-    }
+    await runMidRoundSteps(engine, round, engine.config.rounds, midpointRound, round < engine.config.rounds);
 
     engine.emitSnapshot('round_complete');
 
@@ -95,7 +72,6 @@ export async function runFixedCrossRespond(engine: DebateEngineInternals): Promi
 
 export async function runAdaptiveCrossRespond(engine: DebateEngineInternals): Promise<void> {
   const config = engine._adaptiveConfig!;
-  const signals = engine._signalRegistry!;
   const diag = engine._adaptiveDiagnostics!;
   const w = loadProvisionalWeights();
   let state = engine._phaseState!;
@@ -103,7 +79,6 @@ export async function runAdaptiveCrossRespond(engine: DebateEngineInternals): Pr
   let round = 0;
   let terminated = false;
   let currentPhaseStartRound = 1;
-  let currentPhaseExitReason = '';
 
   const midpointRound = Math.min(MIDPOINT_NEUTRAL_EVAL_ROUND_CAP, Math.ceil(config.maxTotalRounds / 2));
 
@@ -126,197 +101,18 @@ export async function runAdaptiveCrossRespond(engine: DebateEngineInternals): Pr
       injectPerturbation(engine, round);
     }
 
-    // Update peak trackers after claims extraction
-    const thisRoundStatements = engine.session.transcript
-      .filter(e => e.type === 'statement' && (e.metadata as Record<string, unknown>)?.round === round);
-    const claimsThisRound = thisRoundStatements.reduce((sum, e) => {
-      const meta = e.metadata as Record<string, unknown> | undefined;
-      return sum + ((meta?.extracted_claims_accepted as number) ?? 0);
-    }, 0);
-    updatePeakTracker(engine, '_peak_claims_per_round', claimsThisRound);
+    recordRoundPeaks(engine, round);
 
-    const lastConvSignal = (engine.session.convergence_signals ?? []).slice(-1)[0];
-    if (lastConvSignal) {
-      updatePeakTracker(engine, '_peak_engagement_ratio', lastConvSignal.dialectical_engagement.ratio);
-    }
+    const evaluation = evaluateRound(engine, round, state, w);
+    state = evaluation.state;
+    currentPhaseStartRound = recordOutcome(engine, round, currentPhaseStartRound, evaluation);
+    terminated = evaluation.result.action === 'terminate';
 
-    // Record peak trackers into signal history so priorSignals.get() works
-    for (const [key, val] of engine._peakTrackers) {
-      recordSignalHistory(engine, key, round, val);
-    }
-
-    // Build signal context and evaluate phase transition
-    const predicateStart = Date.now();
-    const ctx = buildSignalContext(engine, round);
-
-    // Compute scores for telemetry
-    const coldStart = state.rounds_in_phase < (
-      state.current_phase === 'confrontation' ? w.phase_bounds.min_confrontation_rounds
-      : state.current_phase === 'argumentation' ? w.phase_bounds.min_argumentation_rounds
-      : w.phase_bounds.min_concluding_rounds
-    );
-    const satScore = computeSaturationScore(signals, ctx, coldStart);
-    const convScore = computeConvergenceScore(ctx, coldStart);
-
-    // Record composite scores in signal history
-    recordSignalHistory(engine, '_argumentative_saturation_score', round, satScore);
-    recordSignalHistory(engine, '_convergence_score', round, convScore);
-
-    // Record individual signal values
-    for (const signal of signals) {
-      if (!signal.enabled) continue;
-      try {
-        const val = Math.max(0, Math.min(1, signal.compute(ctx)));
-        recordSignalHistory(engine, signal.id, round, val);
-      } catch { /* telemetry — silent by design: individual signal computation is best-effort */ }
-    }
-
-    // Health score for early termination
-    const recentHealthSignals = (engine.session.convergence_signals ?? []).slice(-3);
-    const turnCounts: Record<string, number> = {};
-    for (const p of engine.config.activePovers) turnCounts[p] = 0;
-    for (const e of engine.session.transcript) {
-      if (e.type === 'statement' && e.speaker !== 'system' && e.speaker !== 'moderator') {
-        turnCounts[e.speaker] = (turnCounts[e.speaker] ?? 0) + 1;
-      }
-    }
-    const referencedIds = new Set<string>();
-    for (const e of engine.session.transcript.slice(-6)) {
-      for (const ref of e.taxonomy_refs) referencedIds.add(ref.node_id);
-    }
-    const healthScore = computeDebateHealthScore(recentHealthSignals, turnCounts, referencedIds.size, relevantNodeCount(engine.taxonomy));
-
-    // Evaluate phase transition predicate
-    const result = evaluatePhaseTransition(state, ctx, signals, config, healthScore);
-    const predicateMs = Date.now() - predicateStart;
-
-    // Record telemetry
-    diag.total_predicate_evaluations++;
-    if (result.confidence_deferred) diag.confidence_deferrals++;
-    if (result.veto_active) diag.vetoes_fired++;
-    if (result.force_active) diag.forces_fired++;
-    diag.network_size_peak = Math.max(diag.network_size_peak, ctx.network.nodeCount);
-
-    const phaseCtx = buildPhaseContext(state, config, satScore, convScore);
-    const telemetry = buildSignalTelemetry(state, ctx, signals, result, phaseCtx.phase_progress, predicateMs);
-    diag.signal_telemetry.push(telemetry);
-
-    // Update confidence escalation state
-    state.confidence_state = updateConfidenceState(
-      state.confidence_state ?? { consecutiveDeferrals: 0, effectiveFloor: 0.40 },
-      result.confidence_deferred,
-    );
-
-    // Apply transition
-    const prevPhase = state.current_phase;
-    state = applyTransition(state, result);
-    state.api_calls_used = engine.apiCallCount;
-    engine._phaseState = state;
-    // Persist after each round so single-step GUI can hydrate on next invocation (t/3761).
-    // adaptive_staging is guaranteed present by hydratePhaseState (debateEngine/hydrateState.ts).
-    if (engine.session.adaptive_staging) {
-      engine.session.adaptive_staging.phase_state = state;
-    }
-
-    if (result.action === 'transition' || result.action === 'force_transition') {
-      diag.phases.push({
-        phase: prevPhase,
-        rounds: Array.from({ length: round - currentPhaseStartRound + 1 }, (_, i) => currentPhaseStartRound + i),
-        exit_reason: result.reason,
-        force_active: result.force_active,
-      });
-      currentPhaseStartRound = round + 1;
-      currentPhaseExitReason = result.reason;
-
-      engine.progress('debate', undefined,
-        `Phase transition: ${prevPhase} → ${state.current_phase} (${result.reason})`);
-
-      // Add system entry for transition
-      engine.addEntry({
-        type: 'system', speaker: 'system',
-        content: `[Phase transition] ${prevPhase} → ${state.current_phase}: ${result.reason}`,
-        taxonomy_refs: [],
-        metadata: { adaptive_transition: true, from_phase: prevPhase, to_phase: state.current_phase, reason: result.reason },
-      });
-
-      // Adaptive situation re-scoring: re-score situations against emerging cruxes
-      _rescoreSituations(engine);
-    }
-
-    if (result.action === 'regress') {
-      const cruxId = Object.keys(result.components).find(k => k.startsWith('crux_')) ?? 'unknown';
-      diag.regressions.push({
-        from_round: round,
-        crux_id: cruxId,
-        threshold_after: state.argumentation_exit_threshold,
-      });
-
-      engine.progress('debate', undefined,
-        `Regression: synthesis → exploration (${result.reason})`);
-
-      engine.addEntry({
-        type: 'system', speaker: 'system',
-        content: `[Phase regression] synthesis → exploration: ${result.reason}. Threshold ratcheted to ${(state.argumentation_exit_threshold * 100).toFixed(0)}%.`,
-        taxonomy_refs: [],
-        metadata: { adaptive_regression: true, reason: result.reason, new_threshold: state.argumentation_exit_threshold },
-      });
-      currentPhaseStartRound = round + 1;
-    }
-
-    if (result.action === 'terminate') {
-      terminated = true;
-      diag.phases.push({
-        phase: state.current_phase,
-        rounds: Array.from({ length: round - currentPhaseStartRound + 1 }, (_, i) => currentPhaseStartRound + i),
-        exit_reason: result.reason,
-        force_active: result.force_active,
-      });
-
-      engine.addEntry({
-        type: 'system', speaker: 'system',
-        content: `[Debate terminated] ${result.reason}`,
-        taxonomy_refs: [],
-        metadata: { adaptive_termination: true, reason: result.reason },
-      });
-    }
-
-    // Network GC check
-    const an = engine.session.argument_network!;
-    if (needsGc(an.nodes.length, w.network.gc_trigger) && !state.gc_ran_this_phase) {
-      const gcResult = pruneArgumentNetwork(an.nodes, an.edges, w.network.gc_target);
-      an.nodes = gcResult.nodes;
-      an.edges = gcResult.edges;
-      state.gc_ran_this_phase = true;
-      diag.gc_events.push({
-        round, before: gcResult.before,
-        after: gcResult.after, pruned: gcResult.before - gcResult.after,
-      });
-      engine.progress('debate', undefined,
-        `Network GC: ${gcResult.before} → ${gcResult.after} nodes`);
-    }
+    pruneNetworkOncePerPhase(engine, round, state, w);
 
     // Mid-round hooks (gap injection, neutral eval, probing, compression)
     engine.checkAborted();
-    const gapRound = engine.config.gapInjectionRound ?? Math.ceil(config.maxTotalRounds / 2) + 1;
-    if (gapRound > 0 && round === gapRound && engine._claimPipeline.gapInjectionCount === 0) {
-      await engine._claimPipeline.runGapInjection(round, 'scheduled');
-    } else if (gapRound > 0) {
-      await engine._claimPipeline.runResponsiveGapCheck(round, gapRound);
-    }
-
-    if (round === midpointRound && !engine._midpointEvalDone) {
-      await engine._synthesisPipeline.runNeutralCheckpoint('midpoint');
-      engine._midpointEvalDone = true;
-    }
-
-    if (engine.config.enableProbing && engine.config.probingInterval &&
-        round % engine.config.probingInterval === 0 && !terminated) {
-      await runProbingQuestions(engine, round);
-    }
-
-    if (engine.session.transcript.length >= COMPRESSION_TRIGGER_TRANSCRIPT_LENGTH) {
-      await engine._synthesisPipeline.compressContext();
-    }
+    await runMidRoundSteps(engine, round, config.maxTotalRounds, midpointRound, !terminated);
 
     engine.emitSnapshot('round_complete');
 
@@ -348,7 +144,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
 
   // ── Cross-respond with per-turn validation + retry loop ──
   const turnResult = await takeTurn(engine, round, phase, modResult, pipelineInput);
-  const { taxonomyRefs, meta, validation, attempts, pipelineResult } = turnResult;
+  const { taxonomyRefs, meta, validation, attempts } = turnResult;
   enrichTaxonomyRefs(engine, taxonomyRefs);
 
   // ── Over-generate/select/rewrite pipeline (t/1581) ──
@@ -398,103 +194,16 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
   await engine._claimPipeline.extractClaims(statement, responder, entry.id, taxonomyRefs.map(r => r.node_id), meta.my_claims);
   const newNodes = engine.session.argument_network!.nodes.slice(anNodesBefore);
 
-  // Conditional AN linkage: if debater confirmed a REVOICE, add the
-  // revoiced text as a linked node with a revoice_of edge.
-  if (activeIntervention?.move === 'REVOICE' || activeIntervention?.move === 'CHECK') {
-    const revoiceResp = (meta as Record<string, unknown>).revoice_response as { accurate?: boolean } | undefined;
-    if (revoiceResp?.accurate === true && activeIntervention.original_claim_text && activeIntervention.text) {
-      const an = engine.session.argument_network!;
-      const revoiceNodeId = `revoice-${an.nodes.length}`;
-      const revoiceNode: import('../../types.js').ArgumentNetworkNode = {
-        id: revoiceNodeId,
-        text: activeIntervention.text,
-        speaker: 'system' as import('../../types.js').SpeakerId,
-        source_entry_id: entry.id,
-        taxonomy_refs: [],
-        turn_number: round,
-      };
-      const originalNodeId = an.nodes.find(n => n.text === activeIntervention!.original_claim_text)?.id;
-      if (originalNodeId) {
-        an.nodes.push(revoiceNode);
-        an.edges.push({
-          id: `${revoiceNodeId}-revoice-${originalNodeId}`,
-          source: revoiceNodeId,
-          target: originalNodeId,
-          type: 'revoice_of',
-          weight: 1.0,
-        });
-        getGlobalRecorder()?.record({
-          type: 'debate.moderate', component: 'revoice-linkage', level: 'info',
-          message: `REVOICE confirmed: linked ${revoiceNodeId} → ${originalNodeId}`,
-        });
-      }
-    }
-  }
+  linkConfirmedRevoice(engine, round, entry.id, activeIntervention, turnResult);
 
-  // Lookahead gate: evaluate move quality of extracted claims (t/21)
-  if (newNodes.length > 0) {
-    const lookaheadStart = Date.now();
-    try {
-      const anNow = engine.session.argument_network!;
-      const existingNodes = anNow.nodes.slice(0, anNodesBefore);
-      const existingEdges = anNow.edges.filter(e => {
-        const newIds = new Set(newNodes.map(n => n.id));
-        return !newIds.has(e.source) && !newIds.has(e.target);
-      });
-      const tentativeEdges = anNow.edges.filter(e => {
-        const newIds = new Set(newNodes.map(n => n.id));
-        return newIds.has(e.source) || newIds.has(e.target);
-      });
-      const gateResult = evaluateLookahead({
-        speaker: responder,
-        topicId: engine.topic.id,
-        existingNodes,
-        existingEdges,
-        tentativeClaims: newNodes.map(n => ({ text: n.text, base_strength: n.base_strength ?? 0.5 })),
-        tentativeEdges,
-        cruxes: engine.session.crux_tracker,
-      });
-      const lookaheadDiag: LookaheadDiagnostics = {
-        stage: 'lookahead',
-        first_attempt: gateResult,
-        regen_triggered: false,
-        final_pass: gateResult.pass,
-        elapsed_ms: Date.now() - lookaheadStart,
-        // t/3056: the same score taken from the plan, on the same pre-turn network. Recorded only.
-        plan: scorePlannedClaims(pipelineResult.plan?.planned_claims, { speaker: responder, topicId: engine.topic.id, existingNodes, existingEdges, cruxes: engine.session.crux_tracker }),
-      };
-      engine.recordDiagnostic(entry.id, { lookahead: lookaheadDiag });
-    } catch (err) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: engine.session?.id, message: 'Lookahead gate failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      engine.warn('Lookahead gate', err, 'Lookahead evaluation skipped — does not affect debate flow');
-    }
-  }
+  recordLookahead(engine, responder, entry.id, turnResult, anNodesBefore, newNodes);
 
-  // Post-extraction interventions (non-blocking)
-  if (newNodes.length > 0) {
-    engine._claimPipeline.validateSteelmans(newNodes, responder).catch(err => engine.warn('Steelman validation', String(err), 'Steelman check skipped'));
-    // t/1781: non-awaited (latency stays off the turn path) but tracked so the
-    // completion path can settle it before the calibration extract. .catch()
-    // makes the tracked promise resolve on failure (no unhandled rejection).
-    engine._pendingClaimVerifications.push(engine._claimPipeline.verifyPreciseClaims(newNodes).catch(err => { engine.warn('Precise claims', String(err), 'Precision check skipped'); }));
-  }
-
-  // Position drift detection (non-blocking)
-  engine._claimPipeline.trackPositionDrift(responder, statement, round).catch(err => engine.warn('Position drift', String(err), 'Drift tracking skipped'));
-  engine._claimPipeline.trackPerClaimDrift(responder, round).catch(err => engine.warn('Per-claim drift', String(err), 'Per-claim drift tracking skipped'));
+  startClaimChecks(engine, round, responder, statement, newNodes);
 
   // Post-turn summarization (DT-2)
   engine.summarizeEntry(entry).catch(err => engine.warn('Summarization', String(err), 'Entry summarization skipped'));
 
-  // ── Update active moderator state for next round ──
-  if (engine.session.crux_tracker && engine.session.crux_tracker.length > 0) {
-    updateCruxEngagement(engine._moderatorState!, engine.session.crux_tracker as unknown as ReadonlyArray<{ id: string; speakers_involved: SpeakerId[]; attacking_claim_ids: string[] }>, engine.config.activePovers, an!.nodes);
-  }
-  const validationResult = activeIntervention
-    ? { proceed: true, validated_move: activeIntervention.move, validated_family: activeIntervention.family, validated_target: activeIntervention.target_debater } as import('../../types.js').EngineValidationResult
-    : { proceed: false, validated_move: 'PIN' as InterventionMove, validated_family: 'elicitation' as import('../../types.js').InterventionFamily, validated_target: responder } as import('../../types.js').EngineValidationResult;
-  updateModeratorState(engine._moderatorState!, activeIntervention, validationResult, round, phase);
-  engine.session.moderator_state = engine._moderatorState!;
+  updateModeratorAfterTurn(engine, round, phase, modResult, an);
 
   pruneSessionData(engine.session);
   pruneModeratorState(engine._moderatorState!);

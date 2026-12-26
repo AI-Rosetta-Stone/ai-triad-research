@@ -5,10 +5,13 @@
 .SYNOPSIS
     Runs a structured multi-perspective AI debate using the shared debate library.
 .DESCRIPTION
-    Orchestrates a full debate with Accelerationist (accelerationist), Safetyist (safetyist),
-    and Skeptic (skeptic) POVers. Produces debate transcript, diagnostics, and harvest
+    Orchestrates a full debate between the open topic's camps (on the AI topic:
+    Accelerationist, Safetyist and Skeptic). Produces debate transcript, diagnostics, and harvest
     output files. Uses the same prompts, logic, and argumentation framework as the
     Taxonomy Editor's debate tool.
+.PARAMETER Debaters
+    The camps that debate, by camp key: the open topic's camps, all of them by default.
+    At least 2.
 .PARAMETER FeatureFlags
     Hashtable of feature flags applied for the run. Known keys (case-insensitive):
     Clarification, Probing, SalienceBeacon, ExploreFirst, AdaptiveStaging,
@@ -75,8 +78,8 @@ function Invoke-AITDebate {
         [string]$Name,
 
         [Parameter()]
-        [ValidateSet('Accelerationist', 'Safetyist', 'Skeptic')]
-        [string[]]$Debaters = @('Accelerationist', 'Safetyist', 'Skeptic'),
+        [ValidateSet([AITriadCampValues])]
+        [string[]]$Debaters,
 
         [Parameter()]
         [ValidateScript({ Test-AIModelId $_ })]
@@ -172,16 +175,10 @@ function Invoke-AITDebate {
 
     Set-StrictMode -Version Latest
 
-    # The debaters are still the AI topic's personas (t/2742), so any other topic is refused before anything is written (t/2798).
-    # The strict read: a broken topic.json refuses too, instead of passing as the built-in topic.
+    # The strict read: a broken topic.json stops here, before anything is written or spent, instead of passing as the built-in topic (t/2798).
     $TopicId = [string](Get-AITriadTopicManifest -DataRoot (Get-DataRoot))['topic']['id']
-    if ($TopicId -cne 'ai-policy') {
-        New-ActionableError -Goal 'Run a debate' `
-            -Problem "Invoke-AITDebate runs on the built-in AI topic only, and the active topic is '$TopicId'." `
-            -Location 'Invoke-AITDebate' `
-            -NextSteps @('Run it with a data root whose topic.json is the AI topic (or that has none).',
-                'Debates on other topics are tracked in t/2742.') -Throw
-    }
+    $TopicMaps = Get-TopicNodePrefixMap
+    if (-not $PSBoundParameters.ContainsKey('Debaters')) { $Debaters = @($TopicMaps.CampKeys) }
 
     # ── Resolve FeatureFlags onto known switches ────────────
     # Cmdlet-level switches (-Clarify, -Probe, -AdaptiveStaging) take precedence when
@@ -231,6 +228,17 @@ function Invoke-AITDebate {
     # ── Validate prerequisites ────────────────────────────
     if ($Debaters.Count -lt 2) {
         throw "At least 2 debaters are required. Got: $($Debaters -join ', ')"
+    }
+
+    # A new topic's debaters come from its own voice files; a missing one is said here, before any AI call (t/3450).
+    if ($TopicId -cne 'ai-policy') {
+        $Silent = @(foreach ($Camp in $TopicMaps.Camps) {
+                if ($Camp.Key -in $Debaters -and (-not $Camp.PersonaPath -or -not (Test-Path -LiteralPath (Join-Path (Get-DataRoot) $Camp.PersonaPath) -PathType Leaf))) { $Camp.Key }
+            })
+        if ($Silent) {
+            New-ActionableError -Goal 'Run a debate' -Problem "The topic '$TopicId' has no debater voice yet for: $($Silent -join ', ')" -Location 'Invoke-AITDebate' `
+                -NextSteps @('Draft and approve the voices in the topic setup', 'Or name other camps with -Debaters') -Throw
+        }
     }
 
     # Verify npx is available (prefer .cmd on Windows — .ps1 can't be launched via Process.Start)
@@ -296,6 +304,8 @@ Install Node.js from https://nodejs.org (v18+), then verify: npx --version
     }
 
     if ($Name) { $Config.name = $Name }
+    # The engine takes its topic from topicPack; without it, it runs the AI topic.
+    if ($TopicId -cne 'ai-policy') { $Config.topicPack = [string](Get-DataRoot) }
 
     switch ($PSCmdlet.ParameterSetName) {
         'Topic'        { $Config.topic = $Topic }
@@ -406,6 +416,8 @@ Verify the file exists: Get-Item '$CliPath'
         Write-Verbose "CLI: $($Psi.FileName) $($Psi.Arguments)"
         Write-Verbose "Working directory: $RepoRoot"
         $Psi.WorkingDirectory = $RepoRoot
+        # The engine reads the same topic as this session.
+        if ($TopicId -cne 'ai-policy') { $Psi.Environment['AI_TRIAD_DATA_ROOT'] = [string](Get-DataRoot) }
         $Psi.RedirectStandardOutput = $true
         $Psi.RedirectStandardError  = $true
         $Psi.UseShellExecute = $false
@@ -447,6 +459,7 @@ Verify the file exists: Get-Item '$CliPath'
 
         # Stream stderr for progress — parse per-round/phase info for -Verbose
         $CurrentRound = 0
+        $CampColors = 'Green', 'Red', 'Yellow', 'Cyan', 'Magenta'   # by camp order
         $RoundStartTime = [DateTime]::UtcNow
         while (-not $Proc.StandardError.EndOfStream) {
             $Line = $Proc.StandardError.ReadLine()
@@ -475,11 +488,9 @@ Verify the file exists: Get-Item '$CliPath'
 
                 # Per-speaker turn info
                 if ($Speaker -and $Message) {
-                    $Color = switch ($Speaker.ToLower()) {
-                        'Accelerationist' { 'Green' }
-                        'Safetyist'  { 'Red' }
-                        'Skeptic' { 'Yellow' }
-                        default     { 'DarkGray' }
+                    $Color = 'DarkGray'
+                    for ($i = 0; $i -lt $TopicMaps.Camps.Count; $i++) {
+                        if ($Speaker -in $TopicMaps.Camps[$i].Key, $TopicMaps.Camps[$i].Label) { $Color = $CampColors[$i % $CampColors.Count] }
                     }
                     Write-Host "  [$Phase] $Speaker`: $Message" -ForegroundColor $Color
 
@@ -586,11 +597,11 @@ This usually means the CLI crashed before producing results. Run with -Verbose f
 "@
         }
 
-        try {
-            $Result = $ResultJson | ConvertFrom-Json -ErrorAction Stop
-        } catch {
+        # The engine can print progress lines before its result, on the same stream (t/3392).
+        $Result = ConvertFrom-TopicCliOutput -Text $ResultJson
+        if ($null -eq $Result) {
             throw @"
-Failed to parse debate CLI response as JSON: $_
+Failed to parse debate CLI response as JSON.
 First 300 chars of output: $($ResultJson.Substring(0, [Math]::Min(300, $ResultJson.Length)))
 
 This usually means the CLI produced non-JSON output. Check stderr above for errors.

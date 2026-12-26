@@ -77,6 +77,7 @@
         'Invoke-CypherQuery'
         'Show-GraphOverview'
         'Get-TopicFrequency'
+        'Get-TopicStatus'
         'Get-IngestionPriority'
         'Find-SituationCandidates'
         'Find-CrossCuttingCandidates'
@@ -272,6 +273,7 @@
         'Update-NodeTestingRecord'
         # t/1654 — pre-embedding TAXONOMY_DIR validation
         'Test-TaxonomyDirContents'
+        'Test-TopicPack'
         # t/1806 — Entity ontology Phase 1: extraction + maintenance reports
         'Invoke-EntityExtraction'
         'Get-EntityReport'

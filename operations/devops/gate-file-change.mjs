@@ -354,6 +354,7 @@ export const CODE_UNDER_TEST = [
   'operations/devops/docker/base-pin-drift.test.mjs', // test of base-pin-drift.mjs, the runtime pin drift check (t/255)
   'operations/devops/docker/node-pin-parity.test.mjs', // test of node-pin-parity.mjs, the node builder-stage digest parity check (t/2122)
   'operations/devops/docker/docker-digest-only.test.mjs', // test of the Docker digest pinning rule
+  'operations/devops/docker/frontend-pin-drift.test.mjs', // test of frontend-pin-drift.mjs, the Dockerfile frontend digest check (t/3210)
   'operations/devops/ejected-batch.test.mjs', // test of ejected-batch.mjs
   'operations/devops/enqueue-pr.test.mjs', // test of enqueue-pr.mjs
   'operations/devops/pack-git-policy.test.mjs', // test of the topic-pack git policy data (lib/topic/pack-git-policy.json), a product contract two readers apply (t/3159)

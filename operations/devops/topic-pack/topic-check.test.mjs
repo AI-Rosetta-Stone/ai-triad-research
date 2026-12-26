@@ -118,6 +118,7 @@ test('a checker that crashes fails the job, and its message is only printed whil
 });
 
 test('the workflow pins the checker to a full commit, keeps the job name, and asks for no credential', () => {
+  assert.match(yml, /\non:\n {2}push:\n {4}branches: \[main\][^\n]*\n {2}pull_request:\n/, 'push is main only, so a pull request branch is checked once');
   assert.match(yml, /ref: [0-9a-f]{40} /);
   assert.match(yml, /\njobs:\n(?: {2}#.*\n)? {2}topic-check:\n/);
   assert.doesNotMatch(yml, /secrets\./);

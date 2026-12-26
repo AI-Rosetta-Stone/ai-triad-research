@@ -23,6 +23,8 @@ import { InlineConfirm } from './InlineConfirm';
 import { earliestInstanceDate, campColorVarForNodeId } from './conflictMeta';
 import { allNodesById, isSuperseded } from '../../hooks/useTaxonomyStore/superseded';
 import './ConflictDetail.css';
+import { useTopic } from '../../topic/TopicProvider';
+import type { TopicContext } from '@lib/topic/browser';
 import { useCampShort } from '../shared/campOptions';
 import { policyIdResolver } from '../../utils/policyRegistry';
 
@@ -55,18 +57,15 @@ const STANCE_CHIP: Record<ConflictStance, { label: string; cls: string }> = {
 const POLICY_COLLAPSE_THRESHOLD = 8;
 
 /** Map a taxonomy node id to the tab that lists it, for row click-to-navigate (§3.4). */
-function tabForNodeId(id: string): TabId {
-  switch (id.split('-', 1)[0]) {
-    case 'acc': return 'accelerationist';
-    case 'saf': return 'safetyist';
-    case 'skp': return 'skeptic';
-    default: return 'situations'; // sit-*, cc-*
-  }
+function tabForNodeId(topic: TopicContext, id: string): TabId {
+  // sit-*, cc-* and anything that is no camp of the topic open in Situations.
+  return (topic.campByPrefix(id.split('-', 1)[0]!)?.key as TabId | undefined) ?? 'situations';
 }
 
 export function ConflictDetail({ conflict, readOnly, onPin, chipDepth = 0 }: ConflictDetailProps) {
   // Bookmark (Pin-for-comparison) controls are Advanced-view only (t/2826).
   const viewMode = usePreferencesStore(s => s.viewMode);
+  const topic = useTopic();
   const {
     updateConflict,
     deleteConflict,
@@ -314,7 +313,7 @@ export function ConflictDetail({ conflict, readOnly, onPin, chipDepth = 0 }: Con
             item={selectedItem}
             onClose={() => setSelectedItem(null)}
             onOpenInTab={selectedItem.kind === 'node'
-              ? () => navigateToNode(tabForNodeId(selectedItem.id), selectedItem.id)
+              ? () => navigateToNode(tabForNodeId(topic, selectedItem.id), selectedItem.id)
               : undefined}
           />
         )}

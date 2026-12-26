@@ -68,7 +68,7 @@ export function ReflectionsTab({ debate }: ReflectionsTabProps) {
             {r.reflection_summary && (
               <div style={{
                 padding: '6px 10px', marginBottom: 8, fontSize: '0.72rem', lineHeight: 1.5,
-                background: `${color}10`, borderLeft: `3px solid ${color}`,
+                background: `color-mix(in srgb, ${color} 6%, transparent)`, borderLeft: `3px solid ${color}`,
                 borderRadius: '0 4px 4px 0',
               }}>
                 {r.reflection_summary}
@@ -77,13 +77,13 @@ export function ReflectionsTab({ debate }: ReflectionsTabProps) {
             {r.edits.map((edit, ei) => (
               <div key={ei} style={{
                 padding: '8px 10px', marginBottom: 6, borderRadius: 6,
-                border: `1px solid ${edit.status === 'approved' ? 'var(--success)44' : 'var(--border-color)'}`,
+                border: `1px solid ${edit.status === 'approved' ? 'color-mix(in srgb, var(--success) 27%, transparent)' : 'var(--border-color)'}`,
                 opacity: edit.status === 'dismissed' ? 0.5 : 1,
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                   <span style={{
                     padding: '1px 5px', borderRadius: 3, fontSize: 'var(--text-2xs)', fontWeight: 700,
-                    background: `${editTypeColors[edit.edit_type] || '#888'}22`,
+                    background: `color-mix(in srgb, ${editTypeColors[edit.edit_type] || '#888'} 13%, transparent)`,
                     color: editTypeColors[edit.edit_type] || '#888',
                   }}>
                     {edit.edit_type.toUpperCase()}
@@ -93,7 +93,7 @@ export function ReflectionsTab({ debate }: ReflectionsTabProps) {
                   {edit.confidence && (
                     <span style={{
                       padding: '1px 4px', borderRadius: 3, fontSize: 'var(--text-2xs)', fontWeight: 700,
-                      border: `1px solid ${confColors[edit.confidence] || '#888'}44`,
+                      border: `1px solid color-mix(in srgb, ${confColors[edit.confidence] || '#888'} 27%, transparent)`,
                       color: confColors[edit.confidence] || '#888',
                     }}>
                       {edit.confidence}

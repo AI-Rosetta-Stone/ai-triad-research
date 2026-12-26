@@ -17,6 +17,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import {
   NAV_ITEMS, getVisibleNavItems, getSecondaryByGroup,
   type NavItem, type NavAction, type NavGroup,
+  hintFor,
 } from '../../data/navConfig';
 import type { TabId } from '../../types/taxonomy';
 import { useToolActivation } from './useToolActivation';
@@ -105,6 +106,7 @@ const isToolId = (id: string): id is ToolId => id in TOOL_NAMES;
 function MoreToolRow({ item, active, before, onDone }: { item: NavItem; active: boolean; before: () => void; onDone: () => void }) {
   const tool = item.id as ToolId;
   const activation = useToolActivation(tool, { before, after: onDone, activeClickGoesToList: false });
+  const hint = hintFor(item.hint, useTopic().camps.length);
   return (
     <div className="hamburger-tool-row">
       <button
@@ -114,7 +116,7 @@ function MoreToolRow({ item, active, before, onDone }: { item: NavItem; active: 
       >
         <item.icon size="1.25em" />
         <span>{item.label}</span>
-        {activation.instanceTitle ? <span className="hamburger-item-instance">{activation.instanceTitle}</span> : item.hint && <span className="hamburger-item-hint">{item.hint}</span>}
+        {activation.instanceTitle ? <span className="hamburger-item-instance">{activation.instanceTitle}</span> : hint && <span className="hamburger-item-hint">{hint}</span>}
       </button>
       {activation.instanceTitle !== null && (
         <button type="button" className="hamburger-list-btn" aria-label={`${TOOL_NAMES[tool]} list`} onClick={activation.goToList}>List</button>
@@ -293,7 +295,7 @@ export function HamburgerMenu({ isOpen, onClose }: HamburgerMenuProps) {
     >
       <item.icon size="1.25em" />
       <span>{item.label}</span>
-      {item.hint && <span className="hamburger-item-hint">{item.hint}</span>}
+      {item.hint && <span className="hamburger-item-hint">{hintFor(item.hint, topic.camps.length)}</span>}
     </button>
   );
 

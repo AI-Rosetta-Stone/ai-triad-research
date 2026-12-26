@@ -79,14 +79,21 @@ export interface DynamicModelEntry {
   label: string;
   supportsTools: false;
   contextWindow: number;
+  /** The model's own maximum window. Absent when the server did not report one, unlike `contextWindow`. */
+  maxContextWindow?: number;
   /** Timeout floor: inference speed depends on the user's hardware, so no overlay model gets less than this. */
   minTimeoutMs: number;
+  /** The server says the model reasons before it answers, so its output allowance must cover both (t/3423). */
+  thinks_by_default?: boolean;
 }
 
 /** Context window assumed for a discovered model when the server did not report one. */
 export const DYNAMIC_MODEL_DEFAULT_CONTEXT_WINDOW = 4096;
 /** Timeout floor for a discovered model: the same reviewed floor as the curated ollama-gemma4 entry (t/1512). */
 export const DYNAMIC_MODEL_MIN_TIMEOUT_MS = 300_000;
+/** A discovered model that reasons first may write 32000 tokens (t/3423): at the 30–40 tokens a second measured on one
+ *  server that is 15 minutes, and its calls already reached the 5-minute floor at a quarter of that. */
+export const DYNAMIC_THINKING_MODEL_MIN_TIMEOUT_MS = 900_000;
 const DYNAMIC_ID_PREFIX = 'ollama:';
 const dynamicModels = new Map<string, DynamicModelEntry>();
 
@@ -98,7 +105,7 @@ export function dynamicModelId(baseUrl: string, name: string): string {
 /** Register the models found at `opts.baseUrl`. REPLACES everything previously registered for that host. */
 export function registerDynamicModels(
   backend: 'ollama',
-  models: readonly { name: string; num_ctx?: number }[],
+  models: readonly { name: string; num_ctx?: number; thinking?: boolean }[],
   opts: { baseUrl: string },
 ): DynamicModelEntry[] {
   const baseUrl = normalizeOllamaBaseUrl(opts.baseUrl);
@@ -111,8 +118,10 @@ export function registerDynamicModels(
     baseUrl,
     label: m.name,
     supportsTools: false,
-    minTimeoutMs: DYNAMIC_MODEL_MIN_TIMEOUT_MS,
+    minTimeoutMs: m.thinking ? DYNAMIC_THINKING_MODEL_MIN_TIMEOUT_MS : DYNAMIC_MODEL_MIN_TIMEOUT_MS,
     contextWindow: m.num_ctx !== undefined && m.num_ctx > 0 ? m.num_ctx : DYNAMIC_MODEL_DEFAULT_CONTEXT_WINDOW,
+    ...(m.num_ctx !== undefined && m.num_ctx > 0 ? { maxContextWindow: m.num_ctx } : {}),
+    ...(m.thinking ? { thinks_by_default: true } : {}),
   }));
   for (const e of entries) dynamicModels.set(e.id, e);
   return entries;

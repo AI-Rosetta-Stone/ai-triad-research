@@ -17,6 +17,7 @@ import path from 'path';
 import { execFileSync } from 'child_process';
 import { tavilySearch, buildSearchAugmentedPrompt } from '../search/tavily.js';
 import { ActionableError } from './errors.js';
+import { stageJsonMode } from './stageJsonMode.js';
 import { resolveGenericFallbackKey, keyHint, isKeyRoutingRefusal, assertKeyForBackend, LISTING_WARN } from '../ai-client/apiKeyFallback.js';
 import type { GenerateRequest, GenerateResponse } from './cacheTypes.js';
 import { buildCacheUsage, emptyCacheUsage, flattenEnvelope } from './cacheTypes.js';
@@ -302,10 +303,26 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
   };
 
   function isTimeoutOrNetworkError(err: unknown): boolean {
-    if (err instanceof DOMException && err.name === 'AbortError') return true;
+    // 'TimeoutError' is what a provider's own AbortSignal.timeout throws (Ollama's, t/3442).
+    if (err instanceof DOMException && (err.name === 'AbortError' || err.name === 'TimeoutError')) return true;
     const msg = err instanceof Error ? err.message : String(err);
     return msg.includes('timed out') || msg.includes('ECONNRESET') || msg.includes('ECONNREFUSED')
       || msg.includes('ETIMEDOUT') || msg.includes('fetch failed') || msg.includes('network');
+  }
+
+  /** Whether a failed call is reported with the adapter's own timeout message. An Ollama error that already explains itself is kept: `timeoutMs` is not its limit. */
+  function reportsAsTimeout(backend: string, err: unknown): boolean {
+    return isTimeoutOrNetworkError(err) && !(backend === 'ollama' && err instanceof ActionableError);
+  }
+
+  /** t/3443: a call its caller stopped is neither sent, retried nor handed to a fallback model; the caller gets its own abort. */
+  function stopIfCallerAborted(options?: GenerateOptions): void {
+    const signal = options?.signal;
+    if (!signal?.aborted) return;
+    // A caller may abort with a text reason; what is thrown is always an Error.
+    const reason: unknown = signal.reason;
+    // (Where DOMException is not an Error subclass, the default abort reason is kept as it is.)
+    throw reason instanceof Error || reason instanceof DOMException ? reason : Object.assign(new Error(String(reason)), { name: 'AbortError' });
   }
 
   function is4xxError(err: unknown): boolean {
@@ -340,6 +357,21 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     }
   }
 
+  /**
+   * Runs a provider call under the adapter's total time limit, except for Ollama (t/3442): its provider keeps its own limits, from
+   * `timeoutMs` and the caller's signal in its options. Replacing its request signal would overwrite them, and a total timer here would
+   * cut off a slow local model that is still writing (t/3432).
+   */
+  function callWithLimits(
+    backend: string,
+    run: (baseFetch: typeof globalThis.fetch) => Promise<ProviderResult>,
+    timeoutMs: number,
+    externalSignal?: AbortSignal,
+  ): Promise<ProviderResult> {
+    if (backend === 'ollama') return run(fetch);
+    return callWithTimeout(signal => run(signalFetch(fetch, signal)), timeoutMs, externalSignal);
+  }
+
   function rateLimiterWarn(msg: string): void {
     getGlobalRecorder()?.record({ type: 'system.scaling_warning', component: 'ai-adapter', level: 'warn', message: msg });
     process.stderr.write(`[rate-pacing] WARN ${msg}\n`);
@@ -347,6 +379,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
 
   async function doGenerateText(prompt: string, model: string, options?: GenerateOptions): Promise<string> {
     await rateLimiter.waitIfNeeded(rateLimiterWarn);
+    stopIfCallerAborted(options);
     const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(registry, model);
     const apiKey = resolveApiKey(backend, explicitApiKey);
     // Use registry-driven timeout (tiered default + minTimeoutMs floor from ai-models.json — t/3518 Phase 2).
@@ -364,10 +397,11 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
       data: { backend, model: apiModelId, fn: 'generateText', promptBytes: utf8ByteLength(prompt) },
     });
 
-    const attemptCall = () => callWithTimeout(
-      (signal) => withRetry(
-        () => ledger.track({ model, apiModelId, backend }, signalFetch(fetch, signal), send => callProvider(send, backend, prompt, apiModelId, apiKey, opts)),
-        CLI_RETRY_CONFIG, `${backend}/${apiModelId}`, retryLog,
+    const attemptCall = () => callWithLimits(
+      backend,
+      (baseFetch) => withRetry(
+        () => ledger.track({ model, apiModelId, backend }, baseFetch, send => callProvider(send, backend, prompt, apiModelId, apiKey, opts)),
+        CLI_RETRY_CONFIG, `${backend}/${apiModelId}`, retryLog, opts.signal,
       ),
       timeoutMs,
       options?.signal,
@@ -405,7 +439,8 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
         return result.text;
       } catch (err) {
         lastErr = err;
-        if (attempt === 0 && isTimeoutOrNetworkError(err) && !is4xxError(err)) {
+        stopIfCallerAborted(options);
+        if (attempt === 0 && reportsAsTimeout(backend, err) && !is4xxError(err)) {
           const elapsed = Math.round(performance.now() - t0);
           getGlobalRecorder()?.record({
             type: 'ai.retry', component: 'ai-adapter', level: 'warn',
@@ -453,10 +488,11 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
       try {
         const fbTimeoutMs = getDefaultTimeout(fbModel, registry);
         const fbOpts = { ...opts, timeoutMs: fbTimeoutMs, fixedTemperature: fb.fixedTemperature };
-        const fbResult = await callWithTimeout(
-          (signal) => withRetry(
-            () => ledger.track({ model: fbModel, apiModelId: fb.apiModelId, backend: fb.backend }, signalFetch(fetch, signal), send => callProvider(send, fb.backend, prompt, fb.apiModelId, fbKey, fbOpts)),
-            { ...CLI_RETRY_CONFIG, maxRetries: 2 }, `cascade:${fb.backend}/${fb.apiModelId}`, retryLog,
+        const fbResult = await callWithLimits(
+          fb.backend,
+          (baseFetch) => withRetry(
+            () => ledger.track({ model: fbModel, apiModelId: fb.apiModelId, backend: fb.backend }, baseFetch, send => callProvider(send, fb.backend, prompt, fb.apiModelId, fbKey, fbOpts)),
+            { ...CLI_RETRY_CONFIG, maxRetries: 2 }, `cascade:${fb.backend}/${fb.apiModelId}`, retryLog, fbOpts.signal,
           ),
           fbTimeoutMs,
           options?.signal,
@@ -466,12 +502,13 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
         return fbResult.text;
       } catch (err) {
         if (isKeyRoutingRefusal(err)) throw err; // cond 6: a refusal is never absorbed by the cascade
+        stopIfCallerAborted(options);
         getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'ai-adapter', level: 'warn', message: `Fallback provider ${fb.backend}/${fb.apiModelId} failed`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
         continue;
       }
     }
 
-    if (isTimeoutOrNetworkError(lastErr)) {
+    if (reportsAsTimeout(backend, lastErr)) {
       throw new ActionableError({
         goal: `Generate AI response from ${backend}/${apiModelId}`,
         problem: `AI call timed out after ${Math.round(timeoutMs / 1000)}s — no response from ${model}`,
@@ -486,7 +523,8 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     await rateLimiter.waitIfNeeded(rateLimiterWarn);
     const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(registry, request.model);
     const apiKey = resolveApiKey(backend, explicitApiKey);
-    const resolvedReq = { ...request, model: apiModelId, options: withOverlayBaseUrl({ ...request.options, fixedTemperature }, baseUrl) };
+    const options = { ...request.options, ...stageJsonMode(request.model, registry) }; // t/3487: the envelope path carries stage calls only
+    const resolvedReq = { ...request, model: apiModelId, options: withOverlayBaseUrl({ ...options, fixedTemperature }, baseUrl) };
 
     const t0 = performance.now();
     getGlobalRecorder()?.record({
@@ -542,7 +580,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
       // Graceful degradation: fall back to flat generateText
       process.stderr.write(`[envelope-fallback] ${backend}/${apiModelId}: ${err instanceof Error ? err.message.slice(0, 100) : err}\n`);
       const flatPrompt = flattenEnvelope(request.envelope);
-      const text = await doGenerateText(flatPrompt, request.model, request.options);
+      const text = await doGenerateText(flatPrompt, request.model, options);
       const latency = performance.now() - t0;
       return { text, usage: emptyCacheUsage(), model: apiModelId, backend, responseTimeMs: Math.round(latency) };
     }

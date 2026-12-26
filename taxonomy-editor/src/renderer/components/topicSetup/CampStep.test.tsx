@@ -8,7 +8,7 @@ import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
 import type { SetupFlow } from './setupTypes';
 
 const h = vi.hoisted(() => ({ run: vi.fn(), subtopics: vi.fn(), camps: vi.fn() }));
-vi.mock('@bridge', () => ({ api: { runTopicCommand: h.run, cancelTopicCommand: vi.fn(), onTopicCommandProgress: () => () => {}, readTopicSetupSubtopics: h.subtopics, readTopicSetupCamps: h.camps } }));
+vi.mock('@bridge', () => ({ api: { setTopicDraftWaiting: () => {}, runTopicCommand: h.run, cancelTopicCommand: vi.fn(), onTopicCommandProgress: () => () => {}, readTopicSetupSubtopics: h.subtopics, readTopicSetupCamps: h.camps } }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
 import { CampStep } from './CampStep';

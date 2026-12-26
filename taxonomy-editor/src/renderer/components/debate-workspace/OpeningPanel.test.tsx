@@ -82,6 +82,17 @@ describe('OpeningActions', () => {
     expect(screen.getByText('Resume Opening Statements')).toBeInTheDocument();
   });
 
+  it('offers Resume when a saved opening is empty (t/3488)', () => {
+    mockStore.activeDebate = {
+      active_povers: ['accelerationist'],
+      user_is_pover: false,
+      transcript: [{ type: 'opening', speaker: 'accelerationist', id: 'o1', status: 'error', content: '', timestamp: '' }],
+    };
+    mockStore.debateGenerating = null;
+    render(<OpeningActions />);
+    expect(screen.getByText('Resume Opening Statements')).toBeInTheDocument();
+  });
+
   it('shows completion message when all openings are delivered', () => {
     mockStore.activeDebate = {
       active_povers: ['accelerationist', 'safetyist'],

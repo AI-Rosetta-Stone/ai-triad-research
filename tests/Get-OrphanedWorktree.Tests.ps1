@@ -69,3 +69,40 @@ Describe 'Get-OrphanedWorktree (t/2769)' -Tag 'health' {
         }
     }
 }
+
+Describe 'Leftovers at app start (t/3400)' -Tag 'health' {
+
+    BeforeEach {
+        $script:Root = Join-Path ([System.IO.Path]::GetTempPath()) "owt3-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        $script:Code = Join-Path $script:Root 'code'
+        $script:Data = Join-Path $script:Root 'data'
+        foreach ($repo in $script:Code, $script:Data) {
+            git init -q --initial-branch=main $repo 2>&1 | Out-Null
+            git -C $repo -c user.email=t@t.local -c user.name=t commit -q --allow-empty -m one 2>&1 | Out-Null
+        }
+        $script:Wt = Join-Path $script:Code '.worktrees'
+        git -C $script:Data worktree add -q -b side (Join-Path $script:Wt 'data-wt') 2>&1 | Out-Null
+        git -C $script:Code worktree add -q -b nested (Join-Path $script:Wt 'feat' 'x') 2>&1 | Out-Null
+        foreach ($name in 'left-a', 'left-b') {
+            New-Item -ItemType Directory -Path (Join-Path $script:Wt $name) -Force | Out-Null
+            Set-Content -Path (Join-Path $script:Wt $name 'notes.txt') -Value 'x'
+        }
+    }
+
+    AfterEach { Remove-Item -Path $script:Root -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'does not report another repository''s worktree, or a folder that holds a registered one' {
+        InModuleScope AITriad -Parameters @{ Code = $script:Code } {
+            param($Code)
+            @(Get-OrphanedWorktree -RepoRoot $Code | ForEach-Object { Split-Path $_ -Leaf } | Sort-Object) | Should -Be @('left-a', 'left-b')
+        }
+    }
+
+    It 'reports the real leftovers in one line, and keeps them' {
+        $said = @(InModuleScope AITriad -Parameters @{ Code = $script:Code } { param($Code) Invoke-OrphanedWorktreeReport -RepoRoot $Code } 6>&1 | ForEach-Object { [string]$_ })
+        @($said | Where-Object { $_ -match 'leftover' }).Count | Should -Be 1
+        ($said -join "`n") | Should -Match '2 leftover folder\(s\).*left-a, \.worktrees.left-b'
+        ($said -join "`n") | Should -Not -Match 'data-wt|feat'
+        Join-Path $script:Wt 'left-a' 'notes.txt' | Should -Exist
+    }
+}

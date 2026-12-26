@@ -105,6 +105,17 @@ describe('registerChatWindowHandlers — open-chat-window', () => {
     expect(hardenWindow).toHaveBeenCalledTimes(1);
   });
 
+  // t/3494: a popout follows the main window: the dev server only in a run that uses it.
+  it.each([['', 'loadURL', 'loadFile'], ['1', 'loadFile', 'loadURL']])('with ELECTRON_REVIEW_MODE=%j loads the page with %s', async (review, used, unused) => {
+    vi.stubEnv('ELECTRON_REVIEW_MODE', review);
+    registerChatWindowHandlers('/fake/preload.cjs', () => null, vi.fn());
+    await getHandler()(EVENT, 'chat-mode');
+    vi.unstubAllEnvs();
+    const win = mockWins[0] as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    expect(win[used]).toHaveBeenCalledTimes(1);
+    expect(win[unused]).not.toHaveBeenCalled();
+  });
+
   it('passes preloadPath into BrowserWindow webPreferences', async () => {
     registerChatWindowHandlers('/my/preload.cjs', () => null, vi.fn());
     await getHandler()(EVENT, 'chat-abc');

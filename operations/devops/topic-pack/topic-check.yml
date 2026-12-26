@@ -1,4 +1,4 @@
-# Checks a topic's files on every push and pull request (t/3301). Copy to .github/workflows/ in the topic's repository.
+# Checks a topic's files on every pull request and every push to main (t/3301). Copy to .github/workflows/ in the topic's repository.
 #
 # What it checks, with the checker at the pinned commit below (Test-RSTopicChange):
 #   - no key or password in any text file (the current files only, not the history);
@@ -8,7 +8,10 @@
 # It reports: a red run does not stop a direct push. Nothing in the topic's repository is run, dot-sourced or imported.
 name: topic-check
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main] # a branch with an open pull request is already checked by pull_request
+  pull_request:
 
 permissions:
   contents: read

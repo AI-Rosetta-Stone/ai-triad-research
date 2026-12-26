@@ -473,7 +473,7 @@ export function buildRepairBlock(hints: string[], camps: CampSlice, failedStatem
   if (hints.some(h => /single paragraph|split into/i.test(h))) {
     sections.push(
       `MANDATORY CORRECTION — PARAGRAPH STRUCTURE:\n` +
-      `The rejected draft was a single block of text. You MUST use \\n\\n to create 3-5 separate paragraphs. Each paragraph develops ONE idea.`
+      `The rejected draft was a single block of text. You MUST use \\n\\n to split it into paragraphs, as many as your task's paragraph rules ask for. Each paragraph develops ONE idea.`
     );
   }
 
@@ -489,7 +489,7 @@ export function buildRepairBlock(hints: string[], camps: CampSlice, failedStatem
   if (hints.some(h => !COMMITMENT_HINT_RE.test(h) && /abstract|number.*entity.*timeline/i.test(h))) {
     sections.push(
       `MANDATORY CORRECTION — ADD SPECIFICS:\n` +
-      `The rejected draft lacked concrete details. Include at least one: a specific number ("≥20%"), a named entity ("the EU AI Act"), or a timeline ("by 2028").`
+      `The rejected draft lacked concrete details. Include at least one specific number, named entity or timeline, taken from the material you were given.`
     );
   }
 

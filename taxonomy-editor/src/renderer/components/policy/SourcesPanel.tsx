@@ -13,6 +13,7 @@ import { comparisonText, formatVerbatimDisplay } from '../../../../../lib/source
 import { groupByDocument, sortDocumentGroups, type DocumentGroup } from './sourceGrouping';
 import { safeExternalUrl } from './SourceCard';
 import { referenceLine } from './sourceRefText';
+import { useTopic } from '../../topic/TopicProvider';
 import { SourcesSortControl, useSourcesSortMode } from './SourcesSortControl';
 import { getClientConfig } from '../../lib/clientConfig';
 import { sourceGapsOf, panelNoteOf, type DocGaps } from './sourceGaps';
@@ -118,7 +119,8 @@ export function shortUrl(href: string): string {
 
 function ReferenceItem({ reference: ref, pilot }: { reference: SourceReference; pilot: boolean }) {
   const quote = formatVerbatimDisplay(ref.verbatim);
-  const line = referenceLine(ref);
+  const topic = useTopic();
+  const line = referenceLine(ref, key => topic.campByKey(key)?.label);
   const hasPoint = !pilot || !!ref.point?.trim(); // t/2775: a topic whose index has no point line draws no empty `What the document says` row
   return (
     <div className="sources-panel-ref">

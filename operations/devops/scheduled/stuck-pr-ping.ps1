@@ -58,26 +58,18 @@ function Resolve-ProgramPath {
     $problem = if ($hits.Count) { "'{0}' was found only as {1}, and a program must be an .exe: a batch shim (.cmd or .bat) is started through cmd.exe, whose argument parsing can be abused." -f $File, ((@($hits | Select-Object -First 3 | ForEach-Object { $_.Source })) -join ', ') } else { "'{0}' was not found on PATH." -f $File }
     throw ("  Goal:       start '{0}' for the stage '{1}'`n  Problem:    {2}`n  Location:   operations/devops/scheduled (Resolve-ProgramPath)`n  Next Steps: 1. Put the real '{0}' (an .exe) on the PATH of the task's user, before any shim (the task runs as the logged-on user). 2. Check it with Get-Command {0} -All in that user's pwsh." -f $File, $Stage, $problem)
 }
+. (Join-Path $PSScriptRoot 'ContainedProcess.ps1')
 function Invoke-BoundedProcess {
     param([string]$File, [string[]]$ArgumentList, [int]$TimeoutSeconds, [string]$Stage)
     $sw = [Diagnostics.Stopwatch]::StartNew()
     # t/1756 (Security p/275#75): the program is resolved to a FULL path first, on PATH only (as the old `& git` did), so the process start never searches the application directory or the
     # current directory; a program that is not found is a clear error, never a fall-back to the bare name. t/1786: on Windows only a real .exe is started (see Resolve-ProgramPath).
-    $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-ProgramPath -File $File -Stage $Stage))
-    foreach ($a in $ArgumentList) { $psi.ArgumentList.Add($a) }
-    $psi.WorkingDirectory = (Get-Location).ProviderPath   # a child process starts in the process directory, not in PowerShell's location: the old `& git` form honoured the location
-    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
-    $p = [Diagnostics.Process]::new(); $p.StartInfo = $psi
-    $null = $p.Start()
-    $so = $p.StandardOutput.ReadToEndAsync(); $se = $p.StandardError.ReadToEndAsync()
-    $timedOut = $false
-    if (-not $p.WaitForExit([int]($TimeoutSeconds * 1000))) { $timedOut = $true; try { $p.Kill($true) } catch { }; [void]$p.WaitForExit(5000) } else { $p.WaitForExit() }
-    try { [void][Threading.Tasks.Task]::WaitAll(@($so, $se), 5000) } catch { }
-    # the output is stdout THEN stderr (two reads), not interleaved as the old `2>&1` merge kept it
-    $text = ''; if ($so.IsCompleted -and -not $so.IsFaulted) { $text += $so.Result }; if ($se.IsCompleted -and -not $se.IsFaulted) { $text += $se.Result }
-    $code = if ($timedOut) { 124 } else { $p.ExitCode }
+    # t/3124: started inside a kill-on-close job and watched for its longest silent gap (ContainedProcess.ps1). The time limit is the caller's, as before.
+    $r = Invoke-ContainedProcess -File (Resolve-ProgramPath -File $File -Stage $Stage) -ArgumentList $ArgumentList -TimeoutSeconds $TimeoutSeconds
+    $timedOut = $r.TimedOut; $text = $r.Text; $code = $r.ExitCode
     $script:StageTimes.Add(('{0} {1:N0} s{2}' -f $Stage, $sw.Elapsed.TotalSeconds, $(if ($timedOut) { ' (timed out)' } else { '' })))
     Log ('stage {0}: {1} in {2:N1} s' -f $Stage, $(if ($timedOut) { "TIMED OUT after $TimeoutSeconds s (killed with its child processes)" } else { "exit $code" }), $sw.Elapsed.TotalSeconds)
+    if ($r.Quiet) { Log ('quiet {0}: {1}' -f $Stage, $r.Quiet) }
     [pscustomobject]@{ Out = @($text -split "`r?`n" | Where-Object { $_ }); Code = $code; TimedOut = $timedOut }
 }
 function Invoke-GitBounded {
@@ -104,7 +96,17 @@ function Invoke-GitBounded {
 # t/1772: the stages so far (name and seconds, or 'not started') are kept in $script:StageTimes and printed in the ERROR, so a budget spent by an EARLIER stage names that stage (12-10: the unbounded
 # guard used 200 s and the ERROR blamed the fetch, which never ran). A snapshot of the process list (names, ids, start times, CPU seconds; no command lines) is logged first.
 function Get-StallSnapshot {
-    param([int]$MaxGit = 12, [scriptblock]$Source = { Get-Process -Name git, node, pwsh -ErrorAction SilentlyContinue })
+    param([int]$MaxGit = 12, [scriptblock]$Source = { Get-Process -Name git, node, pwsh -ErrorAction SilentlyContinue },
+        [scriptblock]$OsSource = { Get-CimInstance Win32_OperatingSystem -OperationTimeoutSec 5 -ErrorAction Stop },
+        [scriptblock]$PagingSource = { Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory -OperationTimeoutSec 5 -ErrorAction Stop })
+    # t/2876: a short machine makes git go silent, so free memory, free commit and paging rate go on the same line. Each query has its own timeout and failure text.
+    $mem = try {
+        $os = & $OsSource
+        if ($null -eq $os.TotalVisibleMemorySize) { throw 'no data' }
+        'free {0:N1} of {1:N1} GB, commit free {2:N1} of {3:N1} GB' -f ($os.FreePhysicalMemory / 1MB), ($os.TotalVisibleMemorySize / 1MB), ($os.FreeVirtualMemory / 1MB), ($os.TotalVirtualMemorySize / 1MB)
+    } catch { 'unavailable (' + $_.Exception.Message.Split([char]10)[0].Trim() + ')' }
+    $pages = try { $v = (& $PagingSource).PagesPersec; if ($null -eq $v) { '?' } else { [string]$v } } catch { '?' }
+    $memText = 'memory: {0}, pages/s {1}' -f $mem, $pages
     try {
         $rows = @(& $Source)
         $counts = (@($rows | Group-Object ProcessName | Sort-Object Name | ForEach-Object { '{0}={1}' -f $_.Name, $_.Count }) -join ' ')
@@ -117,8 +119,8 @@ function Get-StallSnapshot {
         $gits = @($gitRows | Sort-Object { if ($null -eq $_.Start) { [datetime]::MaxValue } else { $_.Start } } | Select-Object -First $MaxGit | ForEach-Object {
                 'id {0} started {1} cpu {2} s' -f $_.Id, $(if ($null -eq $_.Start) { '?' } else { $_.Start.ToUniversalTime().ToString('HH:mm:ss') + 'Z' }), $(if ($null -eq $_.Cpu) { '?' } else { '{0:N1}' -f $_.Cpu })
             })
-        return ('snapshot: processes {0}; {1}' -f $(if ($counts) { $counts } else { 'none seen' }), $(if ($gits.Count) { 'git: ' + ($gits -join ' | ') } else { 'no git process running' }))
-    } catch { return ('snapshot: unavailable (' + $_.Exception.Message.Split([char]10)[0] + ')') }
+        return ('snapshot: processes {0}; {1}; {2}' -f $(if ($counts) { $counts } else { 'none seen' }), $(if ($gits.Count) { 'git: ' + ($gits -join ' | ') } else { 'no git process running' }), $memText)
+    } catch { return ('snapshot: unavailable (' + $_.Exception.Message.Split([char]10)[0] + '); ' + $memText) }
 }
 function Assert-NotTimedOut($R, [string]$What) {
     if ($R -and $R.TimedOut) {

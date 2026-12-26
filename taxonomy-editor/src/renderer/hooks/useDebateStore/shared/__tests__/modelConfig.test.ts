@@ -65,3 +65,10 @@ describe('getCritiqueModel with a saved model id the registry does not know (t/4
     expect(getCritiqueModel('claude-haiku-4-5')).toMatch(/^claude-/);
   });
 });
+
+describe('getCritiqueModel on Ollama (t/3427: a server has only the models its owner pulled)', () => {
+  it('keeps a model discovered on a server, and a registered Ollama model, instead of the basic tier', () => {
+    expect(getCritiqueModel('ollama:ab12:qwen4:35b-a3b-q4_K_M')).toBe('ollama:ab12:qwen4:35b-a3b-q4_K_M');
+    expect(getCritiqueModel('ollama-gemma4-31b-it-q4-k-m')).toBe('ollama-gemma4-31b-it-q4-k-m');
+  });
+});

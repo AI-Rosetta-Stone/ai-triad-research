@@ -49,6 +49,7 @@ function Set-TaxonomyHierarchy {
 
     # This command WRITES taxonomy files: the strict map (an invalid topic.json refuses, TL t/1973#3), camp keys then 'situations' (t/1973 slice 11).
     $PovFileMap = Get-TopicPovFileMap
+    $PrefixByPov = (Get-TopicNodePrefixMap).PrefixByPov
 
     $TaxFiles = @{}
     foreach ($PovKey in $PovFileMap.Keys) {
@@ -101,12 +102,7 @@ function Set-TaxonomyHierarchy {
         if (-not $Bucket.PSObject.Properties['parents']) { continue }
 
         # Determine next available sequence number for new parent IDs
-        $PovPrefix = switch ($PovKey) {
-            'accelerationist' { 'acc' }
-            'safetyist'       { 'saf' }
-            'skeptic'         { 'skp' }
-            'situations'      { 'cc'  }
-        }
+        $PovPrefix = if (-not $IsCrossCutting) { $PrefixByPov[$PovKey].TrimEnd('-') }   # the active topic's prefix for this camp (t/3391)
 
         # For new parent IDs, find the max existing sequence number in this category
         $CatPrefix = switch ($Bucket.category) {

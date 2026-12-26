@@ -8,6 +8,7 @@ BeforeDiscovery {
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    . (Join-Path $PSScriptRoot '..' 'operations' 'devops' 'scheduled' 'ContainedProcess.ps1')   # t/3124: the shipped Invoke-BoundedProcess calls it
     Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     # Quality p/262#59: the REAL-git cases must not depend on the host's git config. Git for Windows defaults to core.autocrlf=true, which turns the clone's own checkout into a
     # CRLF phantom before the function under test runs. The whole file runs with an empty global config and no system config (restored in AfterAll).

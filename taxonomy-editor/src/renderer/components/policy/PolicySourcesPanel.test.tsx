@@ -4,7 +4,8 @@
 // t/4336: PolicySourcesPanel shares the canonical-document grouping with SourcesPanel.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 const MOCK_INDEX = vi.hoisted(() => {
   const r = (over: Record<string, unknown>) => ({

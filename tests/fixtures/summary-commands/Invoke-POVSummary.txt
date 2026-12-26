@@ -440,7 +440,7 @@ summary.factual_claims[2].claim_label = rules lag
 summary.factual_claims[2].doc_position = supports
 summary.factual_claims[2].evidence_criteria.specificity = precise
 summary.factual_claims[2].extraction_confidence = 0.9
-summary.factual_claims[2].linked_taxonomy_nodes[0] = zzz-beliefs-001
+summary.factual_claims[2].linked_taxonomy_nodes = []
 summary.generated_at = <TIME>
 summary.model_info.extraction_mode = single_shot
 summary.model_info.max_tokens = 32768
@@ -489,6 +489,7 @@ summary.unmapped_concepts[0].reason = new
 summary.unmapped_concepts[0].suggested_category = Beliefs
 summary.unmapped_concepts[0].suggested_label = skp-beliefs-009
 summary.unmapped_concepts[0].suggested_pov = skeptic
+warning: Finalize-Summary: claim links checked: 0 superseded id(s) moved to their survivor, 1 unknown id(s) dropped: factual_claims[2]/zzz-beliefs-001 (t/3389).
 warning: Invoke-POVSummary: doc-1 accelerationist key_points[0] sentence 1 of the point has number(s) not in its quote: 40 (t/1146; observation only, nothing changed)
 warning: Invoke-POVSummary: doc-1 accelerationist key_points[1] verbatim dropped, not in the snapshot as written (t/389): Words that are nowhere in the source at all. [first mismatch at character 1 of 44: 1 of 35 letters match the snapshot from the start, then it differs near 'Words that are nowher'; the last 3 letters are in the snapshot elsewhere]
 warning: Invoke-POVSummary: factual claim 'Open models spread quickly.' is missing potential_conflict_id; logging it as a conflict with each treated as null.

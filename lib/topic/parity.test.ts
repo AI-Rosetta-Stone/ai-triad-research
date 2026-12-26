@@ -5,8 +5,9 @@
  * Phase 1 exit proof (t/1964, t/1943): the AI manifest yields exactly what the code hard-codes today. Every assertion names the
  * constant it compares and the manifest field, so a failure says which one drifted (criterion 3).
  *
- * The manifests under test are the built-in default the loader falls back to, and the AI pack's own topic.json
- * (t/1962, committed byte for byte as lib/topic/__fixtures__/ai-pack-topic.json).
+ * The manifests under test are the built-in default the loader falls back to, and the AI pack's own topic.json, committed byte
+ * for byte as lib/topic/__fixtures__/ai-pack-topic-current.json (t/3476). The older ai-pack-topic.json (t/1962) stays for tests
+ * that build other topics from it.
  *
  * Sources of the constants: lib/debate/types/synthesis.ts (AI_POVERS, POV_KEYS), lib/debate/nodeIdUtils.ts (POV_PREFIXES,
  * SITUATION_PREFIX), lib/electron-shared/povMeta.ts (POV_META), lib/debate/poverInfo.ts (the soul documents), and the file maps.
@@ -49,10 +50,10 @@ export function fileMapKind(src: string): 'map' | 'context' | 'neither' {
   return /\bTopicContext\b/.test(src) && /\btaxonomyFile\b/.test(src) ? 'context' : 'neither';
 }
 
-const AI_PACK_MANIFEST = parseTopicManifest(JSON.parse(read('lib/topic/__fixtures__/ai-pack-topic.json')), 'ai-pack-topic.json');
+const AI_PACK_MANIFEST = parseTopicManifest(JSON.parse(read('lib/topic/__fixtures__/ai-pack-topic-current.json')), 'ai-pack-topic-current.json');
 const MANIFESTS: [string, Readonly<TopicManifest>][] = [
   ['BUILTIN_AI_MANIFEST (the loader fallback)', BUILTIN_AI_MANIFEST],
-  ['the AI pack topic.json (t/1962, sha256 ed1bf27b)', AI_PACK_MANIFEST],
+  ['the AI pack topic.json (t/3476, sha256 1a1d9883)', AI_PACK_MANIFEST],
 ];
 
 // t/2055: the same checks on a topic.json at a given path, for a scheduled job on the production file:
@@ -75,8 +76,12 @@ describe('the topic.json named by AI_TRIAD_TOPIC_PARITY_PATH (t/2055)', () => {
   });
 });
 
-/** Fields the AI pack may differ from the built-in on: its licence (D-135) is CC-BY-4.0, the built-in stands for a pack with no manifest; the palette slots and the compat entry reach the pack file with t/2752. */
-const ALLOWED_DIFFERENCES = ['license', 'camps[0].slot', 'camps[1].slot', 'camps[2].slot', 'compat']; // slot and compat: the AI data repository's topic.json gets them with t/2752; until then the built-in carries them alone
+/** Fields the AI pack may differ from the built-in on: its licence (D-135) is CC-BY-4.0, the built-in stands for a pack with no manifest; the palette slots and the compat entry reached the pack file with t/2752. */
+const ALLOWED_DIFFERENCES = [
+  'license', 'camps[0].slot', 'camps[1].slot', 'camps[2].slot', 'compat',
+  // t/3476 (D-265): the pack names its own wording and home-page files; the built-in's words are in code, so it names none.
+  'topic.framing.examples', 'topic.intro',
+];
 
 /** Every leaf path where two parsed manifests differ, with both values (arrays by index, objects by key). */
 function manifestDifferences(a: unknown, b: unknown, at = ''): { path: string; a: unknown; b: unknown }[] {
@@ -89,9 +94,16 @@ function manifestDifferences(a: unknown, b: unknown, at = ''): { path: string; a
 }
 const parsedBuiltin = parseTopicManifest(structuredClone(BUILTIN_AI_MANIFEST), 'BUILTIN_AI_MANIFEST');
 
+/** The differences the allow-list does not cover. */
+function unexpectedDifferences(manifest: unknown): { path: string; a: unknown; b: unknown }[] {
+  return manifestDifferences(manifest, parsedBuiltin).filter((d) => !ALLOWED_DIFFERENCES.includes(d.path)
+    // t/3186 (D-143) turns the unsourced-point mark on for the AI pack; only that value is allowed.
+    && !(d.path === 'modules.unsourcedMark' && JSON.stringify(d.a) === '{"visibility":"everywhere"}'));
+}
+
 describe.each(MANIFESTS)('parity: %s', (_label, manifest) => {
   it('equals the built-in manifest except for the allow-list (fields no code constant pins: roles, issue, subtopics, framing, module switches...)', () => {
-    const diffs = manifestDifferences(parseTopicManifest(structuredClone(manifest), 'manifest'), parsedBuiltin).filter((d) => !ALLOWED_DIFFERENCES.includes(d.path));
+    const diffs = unexpectedDifferences(parseTopicManifest(structuredClone(manifest), 'manifest'));
     expect(diffs.map((d) => `${d.path}: manifest ${JSON.stringify(d.a)} vs built-in ${JSON.stringify(d.b)}`), 'the manifest differs from BUILTIN_AI_MANIFEST').toEqual([]);
   });
 
@@ -181,6 +193,17 @@ describe('the parity test itself bites', () => {
     const paths = manifestDifferences(bent, parsedBuiltin).map((d) => d.path);
     expect(paths).toEqual(expect.arrayContaining(['camps[0].role', 'modules.policyActions.enabled', 'topic.id']));
     expect(manifestDifferences(parsedBuiltin, structuredClone(parsedBuiltin))).toEqual([]);
+  });
+  it('the allow-list lets the unsourced mark through only as `everywhere`, and hides no changed role', () => {
+    const bent = structuredClone(AI_PACK_MANIFEST) as TopicManifest;
+    const marked = (visibility: 'desktop' | 'everywhere'): string[] => {
+      bent.modules.unsourcedMark = { visibility };
+      return unexpectedDifferences(bent).map((d) => d.path);
+    };
+    expect(marked('everywhere')).toEqual([]);
+    expect(marked('desktop')).toEqual(['modules.unsourcedMark']);
+    bent.camps[0].role = `${bent.camps[0].role} (edited)`;
+    expect(marked('everywhere')).toEqual(['camps[0].role']);
   });
   it('a manifest with a changed colour is reported against the constant', () => {
     const bent = structuredClone(BUILTIN_AI_MANIFEST) as TopicManifest;

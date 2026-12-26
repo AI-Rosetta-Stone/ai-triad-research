@@ -732,7 +732,7 @@ Describe 'Commands that know a camp by its id prefix, and commands for the AI to
         (Compare-DebateRuns -SessionA $file -SessionB $file -PassThru 3>$null 6>$null).metrics.tax_utilization.a | Should -Be 20
     }
     It '<Name> writes to the AI topic only: on <Site> it is skipped before anything is sent' -ForEach @(
-        foreach ($n in @(@('Test-CuiAuth001', 'CUI-AUTH-001'), @('Test-CuiAuth002', 'CUI-AUTH-002'), @('Test-CuiTax010', 'CUI-TAX-010'), @('Test-CuiDeb004', 'CUI-DEB-004'))) {
+        foreach ($n in @(@('Test-CuiAuth001', 'CUI-AUTH-001'), @('Test-CuiAuth002', 'CUI-AUTH-002'), @('Test-CuiTax010', 'CUI-TAX-010'), @('Test-CuiDeb004', 'CUI-DEB-004'), @('Test-CuiDeb001', 'CUI-DEB-001'), @('Test-CuiDeb002', 'CUI-DEB-002'), @('Test-CuiDeb005', 'CUI-DEB-005'), @('Test-CuiCom002', 'CUI-COM-002'), @('Test-CuiTax011', 'CUI-TAX-011'))) {
             @{ Name = $n[0]; Id = $n[1]; Site = 'a site of another topic'; Reply = [pscustomobject]@{ Success = $true; Body = [pscustomobject]@{ id = 'tidal-power' }; Error = $null }; Why = "the site serves 'tidal-power'" }
             @{ Name = $n[0]; Id = $n[1]; Site = 'a site that does not answer'; Reply = [pscustomobject]@{ Success = $false; Body = $null; Error = 'HTTP 404' }; Why = 'the site did not say which topic it serves (HTTP 404)' }
             @{ Name = $n[0]; Id = $n[1]; Site = 'a site that gives no id'; Reply = [pscustomobject]@{ Success = $true; Body = [pscustomobject]@{ x = 1 }; Error = $null }; Why = 'the site did not say which topic it serves (no topic id in the answer)' }
@@ -792,6 +792,81 @@ Describe 'Commands that know a camp by its id prefix, and commands for the AI to
         $null = Test-CriticalInteractions -BaseUrl 'http://site' -Level API
         @($script:Lines | Where-Object { $_ -match '^  (P\d|Overall):' }) | Should -Be $Lines
         @($script:Lines | Where-Object { $_ -match '^  CUI-\d: why\|Yellow$' }).Count | Should -Be @($Runs -match 'skip').Count
+    }
+    It 'Set-TaxonomyHierarchy gives a new parent idea the prefix of its own camp, and the next free number' {
+        script:Enter-World -World $World
+        $file = Join-Path $script:Root 'proposal.json'
+        $parent = [ordered]@{ promoted_from = $null; label = 'Parent'; description = 'About the parent.'; children = @([ordered]@{ node_id = $script:N[1]; relationship = 'is_a'; rationale = 'r' }) }
+        script:Write-FixtureJson $file ([ordered]@{ buckets = @([ordered]@{ pov = $script:K[1]; category = 'Beliefs'; parents = @($parent) }) })
+        Set-TaxonomyHierarchy -ProposalFile $file -Confirm:$false 6>$null 3>$null
+        $id = $script:N[1] -replace '001$', '002'
+        $nodes = script:Read-Nodes $script:F[1]
+        $nodes.id | Should -Be @($script:N[1], $id)
+        $nodes[0].parent_id | Should -Be $id
+        @($nodes[1].children) | Should -Be @($script:N[1])
+    }
+    It 'Get-ConflictEvolution -Analyze asks for the position of every camp of the topic, on the topic''s subject' {
+        script:Enter-World -World $World
+        script:Set-FakeAnswer '{"convergence_trend":"stable"}'
+        Mock Invoke-AIApi -ModuleName AITriad { $script:Asked.Add($Prompt); $script:Schema = $ResponseSchema; [pscustomobject]@{ Text = $script:Answer } }
+        Mock Get-AITriadConflictRecord -ModuleName AITriad { [pscustomobject]@{ Data = [pscustomobject]@{ claim_id = 'c-1'; claim_label = 'A claim'; status = 'open'; linked_taxonomy_nodes = @(); instances = @() } } }
+        [void][System.IO.Directory]::CreateDirectory((Join-Path $script:Root 'conflicts'))
+        $null = Get-ConflictEvolution -Analyze -Model 'gemini-3.5-flash-lite' 6>$null 3>$null
+        $subject = if ($World -eq 'AI topic') { 'AI policy' } else { 'tidal energy policy' }
+        $k = $script:K
+        $want = "  `"pov_positions`": {`n    `"$($k[0])`": `"Summary of $($k[0]) stance on this conflict`",`n    `"$($k[1])`": `"Summary of $($k[1]) stance`",`n    `"$($k[2])`": `"Summary of $($k[2]) stance`"`n  },"
+        $asked = $script:Asked[0] -replace "`r`n", "`n"
+        $asked.Substring($asked.IndexOf('  "pov_positions"'), $want.Length) | Should -BeExactly $want
+        $asked | Should -Match "factual conflict in the $subject debate\."
+        @($script:Schema.properties.pov_positions.properties.Keys) | Should -Be $k
+        @($script:Schema.properties.pov_positions.properties.Values.type) | Should -Be @('string', 'string', 'string')
+    }
+    It 'Get-AITDebate -Debater takes a camp of the topic, in any case, and names the camps when it gets another' {
+        script:Enter-World -World $World
+        $dir = Join-Path $script:Root 'debates'
+        for ($i = 1; $i -le 2; $i++) { script:Write-FixtureJson (Join-Path $dir "debate-$i.json") ([ordered]@{ id = "$i"; title = "T$i"; active_povers = @($script:K[0], $script:K[$i]); transcript = @() }) }
+        $script:DebDir = $dir
+        Mock Get-DebatesDir -ModuleName AITriad { $script:DebDir }
+        @(Get-AITDebate -Debater $script:K[1].ToUpper()).Id | Should -Be @('1')
+        @(Get-AITDebate).Count | Should -Be 2
+        { Get-AITDebate -Debater 'nobody' } | Should -Throw "*`"nobody`" does not belong to the set `"$($script:K -join ',')`"*"
+        (TabExpansion2 'Get-AITDebate -Debater ' 23).CompletionMatches.CompletionText | Should -Be @($script:K | Sort-Object)
+    }
+    It 'CUI-DEB-002 saves only a debate it made itself, and deletes it' {
+        script:Enter-World -World $World
+        $script:Sent = [System.Collections.Generic.List[string]]::new(); $script:NoDelete = $false
+        Mock Invoke-RemoteCheck -ModuleName AITriad {
+            $body = if ($Path -eq '/api/topic') { [pscustomobject]@{ id = 'ai-policy' } } elseif ($Path -eq '/api/debates') { @([pscustomobject]@{ id = 'somebodys-debate' }) } else { [pscustomobject]@{ id = ($Path -split '/')[-1]; transcript = @() } }
+            [pscustomobject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $body; Error = $null }
+        }
+        Mock Invoke-WebRequest -ModuleName AITriad {
+            $id = if ($Method -eq 'PUT') { ($Body | ConvertFrom-Json).id } else { ($Uri.AbsolutePath -split '/')[-1] }
+            $script:Sent.Add("$Method $id"); if ($Method -eq 'PUT') { $ContentType | Should -Be 'application/json' }; if ($Method -eq 'DELETE' -and $script:NoDelete) { throw 'HTTP 500' }; [pscustomobject]@{ StatusCode = 200; Content = '{"text":"words"}' }
+        }
+        $r = InModuleScope AITriad { Test-CuiDeb002 -BaseUrl 'http://site' }
+        $r.Pass, $r.Checks | Should -Be @($true, 4)
+        $made = ($script:Sent[0] -split ' ')[1]
+        $made | Should -Match '^cui-turn-test-\d{14}$'
+        $script:Sent | Should -Be @("PUT $made", 'POST generate', "PUT $made", "DELETE $made")
+        $script:NoDelete = $true
+        $out = @(InModuleScope AITriad { Test-CuiDeb002 -BaseUrl 'http://site' } 3>&1)
+        "$($out[0])" | Should -Match '^CUI-DEB-002: the test debate cui-turn-test-\d{14} could not be deleted \(HTTP 500\)\. Delete it by hand\.$'
+        $out[1].Pass | Should -BeTrue
+        $script:Sent.Clear()
+        Mock Invoke-WebRequest -ModuleName AITriad { $script:Sent.Add("$Method"); throw 'HTTP 401' }
+        $r = InModuleScope AITriad { Test-CuiDeb002 -BaseUrl 'http://site' }
+        $r.Pass, $r.Passed, $r.Checks | Should -Be @($false, 1, 4)
+        $r.Details[1].Detail | Should -BeExactly 'Create failed (may need auth), so there is no debate to load'
+        $script:Sent | Should -Be @('PUT', 'POST')
+        $script:Sent.Clear()   # a create that times out may still have been saved
+        Mock Invoke-WebRequest -ModuleName AITriad {
+            $script:Sent.Add("$Method $(if ($Method -eq 'PUT') { ($Body | ConvertFrom-Json).id } else { ($Uri.AbsolutePath -split '/')[-1] })")
+            if ($Method -eq 'PUT') { throw [System.Threading.Tasks.TaskCanceledException]::new('The request was canceled') }; [pscustomobject]@{ StatusCode = 200; Content = '{"text":"words"}' }
+        }
+        $r = InModuleScope AITriad { Test-CuiDeb002 -BaseUrl 'http://site' }
+        $made = ($script:Sent[0] -split ' ')[1]
+        $r.Pass | Should -BeFalse
+        $script:Sent | Should -Be @("PUT $made", 'POST generate', "DELETE $made")
     }
 
     It '<Name> runs on the AI topic only' -ForEach @(

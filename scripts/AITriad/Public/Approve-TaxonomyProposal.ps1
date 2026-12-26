@@ -21,6 +21,12 @@ function Approve-TaxonomyProposal {
         Set the proposal status to rejected (with -Index).
     .PARAMETER ApproveAll
         Approve and apply all pending proposals without interactive prompts.
+    .PARAMETER Decision
+        A list of saved choices, applied in one run (t/3474). Each entry is a hashtable (or object) with index (zero-based),
+        approve ($true applies the proposal, $false rejects it) and, with approve, an optional label (the new title). The whole
+        list is checked for its shape first. A choice that cannot be carried out is reported and the rest still run. A
+        proposal already decided the same way is skipped, so a list can be sent again. Returns one object: Applied, Rejected,
+        Failed, Skipped, Failures (Index, Reason) and Pending (proposals still waiting).
     .PARAMETER DryRun
         Show what each proposal would do without writing changes.
     .EXAMPLE
@@ -31,6 +37,8 @@ function Approve-TaxonomyProposal {
         Approve-TaxonomyProposal -Path taxonomy/proposals/proposal-2026-03-14.json -Index 0 -Approve
     .EXAMPLE
         Approve-TaxonomyProposal -Path taxonomy/proposals/proposal-2026-03-14.json -Index 2 -Reject
+    .EXAMPLE
+        Approve-TaxonomyProposal -Path $seed -Decision @{ index = 0; approve = $true; label = 'Grid storage first' }, @{ index = 1; approve = $false }
     .LINK
         Show-AITriadHelp
     .LINK
@@ -57,7 +65,9 @@ function Approve-TaxonomyProposal {
 
         [string]$Label,
 
-        [switch]$DryRun
+        [switch]$DryRun,
+
+        [object[]]$Decision
     )
 
     Set-StrictMode -Version Latest
@@ -88,7 +98,9 @@ function Approve-TaxonomyProposal {
     $TopicContext = Get-AITriadTopicContext
     $ProposalData = ConvertFrom-JsonPreserveShape -Json (Get-Content -Raw -LiteralPath $FullPath)   # whole-file rewrite (t/4425)
 
+    $Batch = $PSBoundParameters.ContainsKey('Decision')
     if (-not $ProposalData.proposals -or $ProposalData.proposals.Count -eq 0) {
+        if ($Batch) { New-ActionableError -Goal 'Apply saved choices' -Problem "'$FullPath' has no proposals." -Location 'Approve-TaxonomyProposal' -NextSteps @('Pass the proposal file the choices were made on') -Throw }
         Write-OK 'No proposals in file.'
         return
     }
@@ -234,7 +246,68 @@ function Approve-TaxonomyProposal {
         return
     }
 
-    if ($ApproveAll) {
+    # The whole list is checked before anything is applied: a malformed entry means the sender and this command disagree.
+    $Choices = [System.Collections.Generic.List[object]]::new()
+    $Outcome = $null
+    if ($Batch) {
+        $Refuse = { param($Problem) New-ActionableError -Goal 'Apply saved choices' -Problem "$Problem Nothing was applied." -Location 'Approve-TaxonomyProposal -Decision' -NextSteps @('Pass entries such as @{ index = 0; approve = $true; label = ''New title'' }') -Throw }
+        if ($Interactive -or $ApproveAll -or $Approve -or $Reject -or $Index -ge 0 -or $PSBoundParameters.ContainsKey('Label')) { & $Refuse '-Decision cannot be combined with -Interactive, -ApproveAll, -Index, -Approve, -Reject or -Label.' }
+        if (@($Decision).Count -eq 0) { & $Refuse 'The list of choices is empty.' }
+        $Count = @($ProposalData.proposals).Count
+        $Seen = [System.Collections.Generic.HashSet[int]]::new()
+        foreach ($Entry in @($Decision)) {
+            $Fields = @{}
+            if ($Entry -is [System.Collections.IDictionary]) { foreach ($Key in $Entry.Keys) { $Fields[[string]$Key] = $Entry[$Key] } }
+            elseif ($null -ne $Entry) { foreach ($Property in $Entry.PSObject.Properties) { $Fields[$Property.Name] = $Property.Value } }
+            $Unknown = @($Fields.Keys | Where-Object { $_ -notin 'index', 'approve', 'label' })
+            if ($Unknown.Count) { & $Refuse "An entry has the unknown field(s) $($Unknown -join ', ')." }
+            if (-not $Fields.ContainsKey('index') -or ($Fields['index'] -isnot [int] -and $Fields['index'] -isnot [long])) { & $Refuse 'Every entry needs a whole-number index.' }
+            if ($Fields['index'] -lt 0 -or $Fields['index'] -ge $Count) { & $Refuse "Index $($Fields['index']) is out of range (0-$($Count - 1))." }
+            if (-not $Fields.ContainsKey('approve') -or $Fields['approve'] -isnot [bool]) { & $Refuse "Entry $($Fields['index']) needs approve set to `$true or `$false." }
+            if (-not $Seen.Add([int]$Fields['index'])) { & $Refuse "Index $($Fields['index']) is listed twice." }
+            $NewLabel = if ($Fields.ContainsKey('label')) { [string]$Fields['label'] } else { '' }
+            if ($NewLabel -and -not $Fields['approve']) { & $Refuse "Entry $($Fields['index']) has a label but is a rejection." }
+            $Choices.Add([pscustomobject]@{ Index = [int]$Fields['index']; Approve = [bool]$Fields['approve']; Label = $NewLabel; HasLabel = [bool]($Fields['approve'] -and $Fields.ContainsKey('label') -and $null -ne $Fields['label']) })
+        }
+    }
+
+    if ($Batch) {
+        $Outcome = [pscustomobject]@{ Applied = 0; Rejected = 0; Failed = 0; Skipped = 0; Failures = @(); Pending = 0 }
+        $Failures = [System.Collections.Generic.List[object]]::new()
+        foreach ($Choice in $Choices) {
+            $Proposal = $ProposalData.proposals[$Choice.Index]
+            $Status = if ($Proposal.PSObject.Properties['status'] -and $Proposal.status) { [string]$Proposal.status } else { 'pending' }
+            $Reason = ''
+            if (($Choice.Approve -and $Status -eq 'approved') -or (-not $Choice.Approve -and $Status -eq 'rejected')) { $Outcome.Skipped++; continue }
+            if ($Status -in 'approved', 'rejected') { $Reason = "It was already $Status." }
+            elseif (-not $PSCmdlet.ShouldProcess("Proposal $($Choice.Index) ($($Proposal.action) $($Proposal.suggested_id))", $(if ($Choice.Approve) { 'Apply' } else { 'Reject' }))) { continue }
+            else {
+                try {
+                    if ($Choice.HasLabel) { $Reason = [string](Set-ProposalLabel -ProposalData $ProposalData -Index $Choice.Index -Label $Choice.Label) }
+                    if (-not $Reason) {
+                        if ($Choice.Approve) {
+                            $Result = _ApplyProposalAndUpdateStatus -ProposalData $ProposalData -Index $Choice.Index -Proposal $Proposal -DryRun:$DryRun
+                            if ($Result.Success) { $Outcome.Applied++ } else { $Reason = [string]$Result.Error }
+                        } else {
+                            _RejectProposal -ProposalData $ProposalData -Index $Choice.Index -DryRun:$DryRun
+                            $Outcome.Rejected++
+                        }
+                    }
+                }
+                # One choice that throws must not lose the record of those already applied: the file is still saved below.
+                catch { $Reason = $_.Exception.Message }
+            }
+            if ($Reason) {
+                $Outcome.Failed++
+                $Failures.Add([pscustomobject]@{ Index = $Choice.Index; Reason = $Reason })
+                Write-Fail "Proposal $($Choice.Index): $Reason"
+            }
+        }
+        $Outcome.Failures = $Failures.ToArray()
+        $Outcome.Pending = @(_GetPendingProposals -ProposalData $ProposalData).Count
+        Write-Host "Choices: $($Outcome.Applied) applied, $($Outcome.Rejected) rejected, $($Outcome.Failed) failed, $($Outcome.Skipped) already done" -ForegroundColor Cyan
+
+    } elseif ($ApproveAll) {
         $Pending = @(_GetPendingProposals -ProposalData $ProposalData)
 
         if ($Pending.Count -eq 0) {
@@ -393,13 +466,19 @@ function Approve-TaxonomyProposal {
             Write-OK "Saved $Path"
         }
         catch {
+            if ($Batch) { New-ActionableError -Goal 'Apply saved choices' -Problem "The choices ran but the proposal file could not be saved: $($_.Exception.Message)" -Location 'Approve-TaxonomyProposal' -NextSteps @('Check the file''s permissions', 'Review the taxonomy before sending the choices again') -Throw }
             Write-Fail "Failed to write proposal file — $($_.Exception.Message)"
             Write-Info "Proposal statuses were NOT saved. Check file permissions and try again."
         }
     }
 
     $script:ProposalWritten = $null
-    if ($SeedRun -and -not $DryRun -and -not $WhatIfPreference) { Complete-TopicSeedDecision -Path $PackRoot; return }
+    if ($SeedRun -and -not $DryRun -and -not $WhatIfPreference) {
+        $null = Complete-TopicSeedDecision -Path $PackRoot   # one embeddings rebuild, after the last waiting idea
+        if ($Batch) { $Outcome }
+        return
+    }
+    if ($Batch) { $Outcome }
 
     # Post-apply reminders
     Write-Host ''

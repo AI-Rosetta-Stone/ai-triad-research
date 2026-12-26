@@ -398,6 +398,8 @@ export interface GenerateTextOptions {
    * otherwise hits the provider default ceiling and truncates mid-JSON, t/3524).
    * Optional — omitted calls use the backend/model default. */
   maxTokens?: number;
+  /** t/3433: ask the provider for a JSON reply. Set only for Ollama-backend models, which otherwise answer in plain text. */
+  jsonMode?: boolean;
 }
 
 /**
@@ -414,6 +416,8 @@ export interface GenerateTextIpcPayload {
   temperature?: number;
   requestId?: string;
   maxTokens?: number;
+  /** t/3433: see {@link GenerateTextOptions.jsonMode}. Absent for every non-Ollama call. */
+  jsonMode?: boolean;
 }
 
 // Re-exported from the shared schema (t/3534) — single source of truth for both
@@ -617,6 +621,19 @@ export interface AppAPI {
   getTopicPersonas: (topicId: string) => Promise<TopicPersonas>;
   /** t/3048, desktop only: the topic of the pack at the data root (t/3047). The web reads its topic from the page address. */
   getOpenTopic?: () => Promise<OpenTopicAnswer>;
+  /** t/3371, desktop only: the topics opened on this computer, and switching between them (t/3344). */
+  topicList?: () => Promise<import('./topicSwitchTypes').TopicListAnswer>;
+  topicPickFolder?: () => Promise<import('./topicSwitchTypes').TopicPick>;
+  topicSwitch?: (folder: string) => Promise<import('./topicSwitchTypes').TopicSwitch>;
+  topicForget?: (folder: string) => Promise<void>;
+  /** Shows a listed topic's folder in its parent folder (t/3460). */
+  topicShowFolder?: (folder: string) => Promise<void>;
+  /** Desktop only (t/3190): where a new topic of this name would go, or why it can't. */
+  topicNewPlace?: (name: string) => Promise<import('./topicSwitchTypes').NewTopicPlace>;
+  /** The app's folder dialog, for where new topics are kept. */
+  topicNewChangePlace?: () => Promise<{ cancelled: boolean }>;
+  /** Creates the topic and restarts onto it. */
+  topicNewCreate?: (name: string) => Promise<import('./topicSwitchTypes').TopicSwitch>;
   /** t/3155: web only. Absent on the desktop, which draws no hosted mark. */
   getSourceMarks?: () => Promise<SourceMarksAnswer>;
   // t/3258 (T3): server/main-side taxonomy relevance selection — the debate client stops fetching
@@ -758,6 +775,16 @@ export interface AppAPI {
   readTopicSetupScope: () => Promise<import('../../shared/topicSetupContract.js').TopicScopeRead>;
   readTopicSetupSubtopics: () => Promise<import('../../shared/topicSetupContract.js').TopicSubtopicsRead>;
   readTopicSetupCamps: () => Promise<import('../../shared/topicSetupContract.js').TopicCampsRead>;
+  isTopicSetupSourceOnly: () => Promise<boolean>; // t/3469
+
+  // ── What a restart or a close would lose (t/3365, t/3504): the desktop app asks before either ──
+  setUnloadReason: (reason: 'edits' | 'debate' | 'both' | null) => void;
+  setTopicDraftWaiting: (waiting: boolean) => void;
+  readTopicSetupSeeds: () => Promise<import('../../shared/topicSetupContract.js').TopicSeedsRead>;
+  readTopicSetupVoices: () => Promise<import('../../shared/topicSetupContract.js').TopicVoicesRead>;
+  readTopicSetupTestDebate: () => Promise<import('../../shared/topicSetupContract.js').TopicTestDebateRead>;
+  /** t/3456: whether PowerShell 7, which runs the setup commands, is on this machine. The web answers false. */
+  isPowerShellAvailable: () => Promise<boolean>;
   onTopicCommandProgress: (callback: (message: import('../../shared/topicSetupContract.js').TopicProgressMessage) => void) => () => void;
   createOpEdSet: (payload: CreateOpEdPayload) => Promise<{ set_id: string }>;
   /** t/3228: can this copy turn a web link into an op-ed source? An installed desktop copy may not; web always can. */

@@ -115,7 +115,7 @@ function MatchedCitations({ citationResDiag }: { citationResDiag: CitationResolu
                 {/* eslint-disable-next-line local/no-inline-style -- dynamic color/background (mtColor) */}
                 <span style={{
                   fontSize: 'var(--text-2xs)', fontWeight: 700, padding: '0 5px', borderRadius: 3,
-                  color: mtColor, background: `${mtColor}18`,
+                  color: mtColor, background: `color-mix(in srgb, ${mtColor} 9%, transparent)`,
                 }}>{m.match_type.replace('_', ' ').toUpperCase()}</span>
               </div>
               {m.title && (
@@ -150,7 +150,7 @@ function FabricatedCitations({ citationResDiag }: { citationResDiag: CitationRes
               {/* eslint-disable-next-line local/no-inline-style -- dynamic color/background (patColor) */}
               <span style={{
                 fontSize: 'var(--text-2xs)', fontWeight: 700, padding: '0 5px', borderRadius: 3,
-                color: patColor, background: `${patColor}18`,
+                color: patColor, background: `color-mix(in srgb, ${patColor} 9%, transparent)`,
               }}>{f.pattern.toUpperCase()}</span>
               <span>Not in citation bank</span>
               {/* eslint-disable-next-line local/no-inline-style -- dynamic color/background (f.action) */}

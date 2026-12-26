@@ -1,0 +1,22 @@
+.unsourced-page { flex: 1; min-width: 0; overflow: auto; padding: 24px; color: var(--text-primary); }
+.unsourced-page h1 { margin: 0 0 4px; font-size: 1.4rem; }
+.unsourced-note { margin: 4px 0; color: var(--text-secondary); }
+.unsourced-share { margin: 12px 0 4px; font-weight: 600; }
+.unsourced-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 16px 0 4px; }
+.unsourced-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.unsourced-tab { padding: 6px 12px; background: transparent; color: var(--text-secondary); border: 1px solid var(--input-border); border-radius: 6px; cursor: pointer; }
+.unsourced-tab[aria-pressed="true"] { background: var(--bg-secondary); color: var(--text-primary); font-weight: 600; }
+.unsourced-table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.unsourced-table th, .unsourced-table td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+.unsourced-node { padding: 0; background: none; border: 0; color: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
+.unsourced-camp { color: var(--camp-color, var(--text-primary)); }
+.unsourced-scroll { overflow-x: auto; }
+/* Narrow: one block per node, so no word is broken or cut off. */
+@media (max-width: 600px) {
+  .unsourced-page { padding: 12px; }
+  .unsourced-table, .unsourced-table tbody, .unsourced-table tr, .unsourced-table td { display: block; }
+  /* Out of sight, still read by a screen reader. */
+  .unsourced-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .unsourced-table tr { padding: 8px 0; border-bottom: 1px solid var(--border-color); }
+  .unsourced-table td { padding: 0; border: 0; }
+}

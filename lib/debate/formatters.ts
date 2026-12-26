@@ -14,7 +14,7 @@ import { orderSynthesisLists } from './synthesisOrder.js';
 import { stripRestorePoint } from './restorePoint.js';
 import { assertExportTopic } from './sessionTopic.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
-import { factCheckExportView, factCheckSummaryText, ranWithoutSearch } from './factCheckExport.js';
+import { factCheckExportView, factCheckSummaryText, searchNote } from './factCheckExport.js';
 import type { CampSlice } from './campSlice.js';
 import {
   extractConflictCandidates,
@@ -222,7 +222,8 @@ function pushFactChecksSection(lines: string[], session: DebateSession): void {
     const { label, text } = factCheckSummaryText(fc);
     const source = (meta?.source as string | undefined) === 'auto' ? 'auto' : 'user';
     const confidence = meta?.confidence ? ` (confidence: ${meta.confidence})` : '';
-    const noSearch = ranWithoutSearch(fc) ? ' _(no web search)_' : '';   // t/3414
+    const unsearched = searchNote(fc);   // t/3414
+    const noSearch = unsearched ? ` _(${unsearched.tag})_` : '';
     lines.push(`- **${label}** _[${source}]_${confidence}${noSearch}: ${text}`);
   }
   lines.push('');

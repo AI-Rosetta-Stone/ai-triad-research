@@ -415,6 +415,15 @@ function Invoke-SmokeEmbeddingLatencyPhase {
     $Ms     = 0
     $Reason = ''
     $Summary = ''
+    # The probe asks for ideas of the AI topic. A site that serves another topic doesn't store them, so the time would not be a cached lookup's (t/3449).
+    # A site that doesn't say which topic it serves is probed.
+    $Topic = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/topic' -TimeoutSec $TimeoutSec -ExpectedField 'manifest'
+    $TopicId = if ($Topic.Success -and $Topic.Body -and $Topic.Body.PSObject.Properties['manifest'] -and $Topic.Body.PSObject.Properties['id']) { [string]$Topic.Body.id } else { '' }
+    if ($TopicId -and $TopicId -cne 'ai-policy') {
+        $Reason = "the probe asks for ideas of the AI topic, and the site serves '$TopicId'"
+        Write-Host "  [SKIPPED] embeddings.compute — skipped: $Reason`n" -ForegroundColor DarkYellow
+        return [pscustomobject]@{ Status = 'skipped'; Ms = 0; Reason = $Reason; Summary = "skipped: $Reason" }
+    }
     # An anonymous session, as the Analytics and DataPresence phases use (t/621). Without it the
     # compute route answers 401 in the CI container, and in prod it answered 200 with no vectors,
     # so the probe timed a request that looked nothing up and reported PASS.

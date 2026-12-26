@@ -1,12 +1,12 @@
 {
   "_doc": "Camp-literal baseline for scripts/AITriad outside tests (t/1953). Must equal a fresh count (t/3266); rewrite with scripts/Measure-CampLiteral.ps1. Lines per category, not occurrences.",
   "totals": {
-    "files": 60,
-    "ValidateSetCamp": 3,
+    "files": 55,
+    "ValidateSetCamp": 1,
     "TaxonomyFileName": 7,
     "IdPrefixMap": 79,
-    "CampNameLiteral": 64,
-    "total": 153,
+    "CampNameLiteral": 48,
+    "total": 135,
     "filesNamingTaxonomyJson": 6
   },
   "files": [
@@ -211,14 +211,6 @@
       "total": 2
     },
     {
-      "file": "scripts/AITriad/Public/Convert-DebateToAudio.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
-    },
-    {
       "file": "scripts/AITriad/Public/Find-AITSource.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
@@ -267,28 +259,12 @@
       "total": 1
     },
     {
-      "file": "scripts/AITriad/Public/Get-AITDebate.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 2
-    },
-    {
       "file": "scripts/AITriad/Public/Get-Concept.ps1",
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 3,
       "CampNameLiteral": 1,
       "total": 4
-    },
-    {
-      "file": "scripts/AITriad/Public/Get-ConflictEvolution.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 3,
-      "total": 3
     },
     {
       "file": "scripts/AITriad/Public/Get-Edge.ps1",
@@ -319,8 +295,8 @@
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 2,
-      "CampNameLiteral": 3,
-      "total": 5
+      "CampNameLiteral": 0,
+      "total": 2
     },
     {
       "file": "scripts/AITriad/Public/Get-SyntheticStatement.ps1",
@@ -345,14 +321,6 @@
       "IdPrefixMap": 1,
       "CampNameLiteral": 0,
       "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Public/Invoke-AITDebate.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 5,
-      "total": 6
     },
     {
       "file": "scripts/AITriad/Public/Invoke-AphorismBatch.ps1",
@@ -464,14 +432,6 @@
       "TaxonomyFileName": 1,
       "IdPrefixMap": 2,
       "CampNameLiteral": 0,
-      "total": 3
-    },
-    {
-      "file": "scripts/AITriad/Public/Set-TaxonomyHierarchy.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 3,
       "total": 3
     },
     {

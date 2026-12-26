@@ -15,6 +15,12 @@ itself with Playwright's Electron mode, runs a scenario, and writes PNGs to a fo
 - **`--data-root` is required and must be a scratch copy.** It is refused if it overlaps the real data
   tree (`.aitriad.json` `data_root` or your `AI_TRIAD_DATA_ROOT`) or sits inside any git checkout,
   because the full-tree push publishes the data tree.
+- **`--made-up-topic` (t/3470) lets a throwaway topic made by `New-TopicPack`, which is a git repository, be the
+  data root.** Use it only for made-up content; the harness can't tell. It refuses the run unless the folder is under
+  the temp folder or `C:\tmp`, its git config names no push destination and no `core.worktree`, and it is the
+  top of its own repository with no repository around it, holds no other repository but `sources/`, holds no link,
+  has `.git` folders (not pointer files) with no `commondir` or alternates, has no git remote, and overlaps neither
+  real tree. It checks again after the run. Everything else above and below still applies.
 - **A scenario must not drive the app's data-root controls.** "Set data root" writes `.aitriad.json` in the
   checkout, and "clone-data-repo" clones into the home folder; neither belongs in a capture (Security, t/743).
 - **`--out` must be outside any git checkout**, so shots never land in a commit.
@@ -43,6 +49,10 @@ CAPTURE_FIXTURES=/c/tmp/capture-fixtures \
 - `--exe <path>`: launch a specific packed exe. The default is `release/win-unpacked/*.exe`.
 - `--app-dir <taxonomy-editor|summary-viewer>` (with `--dev` only; t/1541): drive that app of this checkout instead of taxonomy-editor. Only these two names are accepted (the harness runs the app's own code), each with the Vite port its main process hardcodes (5173, 5175); the same port check, isolated profile, data-root guard and env allowlist apply. Build and start that app's own `build:main` and `dev:vite` first.
 - `--sources-root <scratch dir>` (**required**; t/1550): sets `AI_TRIAD_SOURCES_ROOT` for the app. Both apps read their sources dir from that variable first, else `.aitriad.json`'s `sources_root` (the real `ai-triad-sources`), and some features write there. It is checked like `--data-root`: it must exist, sit outside any repo, and not overlap the real sources tree named by `.aitriad.json` or your shell.
+- `--built` (t/3194): launch this tree's **built** app unpackaged with `--review-mode`, which loads the renderer from
+  `dist/`. No dev server and no port. Use it for screens a packaged copy refuses (topic setup, t/3469). Run `npm run build`
+  first: it refuses (exit 2) when the main or renderer build is missing, but **can't tell an old build from a new one**, so
+  record the head and build time with the evidence. Refused together with `--dev` or `--exe`. Every other guard applies.
 - `--dev`: launch the dev build (`electron .`). **Build first**: run `npm run build:main` in the same tree
   (without `dist/`, Electron would show an "Error launching app" dialog; the harness now refuses with exit 2 and starts
   nothing). The app loads http://localhost:5173 (hardcoded), so run `npm run dev:vite` in the same tree. The harness

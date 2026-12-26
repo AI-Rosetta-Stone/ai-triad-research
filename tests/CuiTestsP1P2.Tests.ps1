@@ -99,6 +99,7 @@ Describe 'Test-CuiTax011' -Tag 'health' {
     It 'Returns pass when sync endpoints are accessible' {
         Mock Invoke-RemoteCheck -ModuleName AITriad -MockWith {
             param($BaseUrl, $Path)
+            if ($Path -eq '/api/topic') { return [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Error = $null; Body = [PSCustomObject]@{ id = 'ai-policy' } } }
             if ($Path -eq '/api/sync/status') {
                 return [PSCustomObject]@{
                     Success = $true; StatusCode = 200; ResponseMs = 20; Error = $null
@@ -162,6 +163,7 @@ Describe 'Test-CuiDeb005' -Tag 'health' {
         $script:deleteCallCount = 0
         Mock Invoke-RemoteCheck -ModuleName AITriad -MockWith {
             param($BaseUrl, $Path)
+            if ($Path -eq '/api/topic') { return [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Error = $null; Body = [PSCustomObject]@{ id = 'ai-policy' } } }
             if ($Path -match '/api/debates/cui-del-test') {
                 if ($script:deleteCallCount -gt 0) {
                     return [PSCustomObject]@{
@@ -335,6 +337,8 @@ Describe 'Test-CuiCom002' -Tag 'health' {
 
     It 'Skips when not authenticated' {
         Mock Invoke-RemoteCheck -ModuleName AITriad -MockWith {
+            param($BaseUrl, $Path)
+            if ($Path -eq '/api/topic') { return [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Error = $null; Body = [PSCustomObject]@{ id = 'ai-policy' } } }
             [PSCustomObject]@{
                 Success = $true; StatusCode = 200; ResponseMs = 10; Error = $null
                 Body = [PSCustomObject]@{ anonymous = $true }

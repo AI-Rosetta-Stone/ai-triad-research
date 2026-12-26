@@ -193,7 +193,7 @@ function TopicScopePanel({ scope }: { scope: TopicScope }) {
 
       <div className="diag-kv ovw-gap6">
         {/* eslint-disable-next-line local/no-inline-style -- data-driven risk color */}
-        <span className="diag-badge ovw-2xs" style={{ background: `${RISK_COLORS[scope.risk_level]}20`, color: RISK_COLORS[scope.risk_level] }}>
+        <span className="diag-badge ovw-2xs" style={{ background: `color-mix(in srgb, ${RISK_COLORS[scope.risk_level]} 13%, transparent)`, color: RISK_COLORS[scope.risk_level] }}>
           risk: {scope.risk_level}
         </span>
         {/* eslint-disable-next-line local/no-inline-style -- data-driven confidence color */}
@@ -528,7 +528,7 @@ function ModeratorInterventions({ ms }: { ms: ModeratorState }) {
         <div key={i} className="ovw-intervention-row">
           <span className="diag-muted ovw-w24">R{h.round}</span>
           {/* eslint-disable-next-line local/no-inline-style -- data-driven family color */}
-          <span className="diag-badge ovw-2xs" style={{ background: `${familyColors[h.family] ?? 'var(--text-muted)'}30`, color: familyColors[h.family] ?? 'var(--text-muted)' }}>{h.move}</span>
+          <span className="diag-badge ovw-2xs" style={{ background: `color-mix(in srgb, ${familyColors[h.family] ?? 'var(--text-muted)'} 19%, transparent)`, color: familyColors[h.family] ?? 'var(--text-muted)' }}>{h.move}</span>
           <span className="ovw-2xs">{'→'} {camps.panelSpeakerLabel(h.target as SpeakerId)}</span>
           <span className="diag-muted ovw-2xs">({(h.burden ?? 0).toFixed(1)})</span>
         </div>

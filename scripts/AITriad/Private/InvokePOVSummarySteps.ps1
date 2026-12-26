@@ -321,6 +321,7 @@ function Get-POVSummaryModelInfo {
         $ModelInfo['verbatim_dropped']           = $Guards.VerbatimDropped
         $ModelInfo['verbatim_interleaved']       = $Guards.VerbatimInterleaved
         $ModelInfo['verbatim_interleaved_rate']  = Get-SummaryInterleavedRate -Interleaved $Guards.VerbatimInterleaved -Quotes $Guards.VerbatimQuotes
+        if ($null -ne $Guards['ReadingsUnhedged']) { $ModelInfo['camp_readings_unhedged'] = $Guards.ReadingsUnhedged }
     }
     if ($null -ne $Usage) { $ModelInfo['usage'] = $Usage }
     if ($TotalApiCalls -gt 0) { $ModelInfo['total_api_calls'] = $TotalApiCalls }
@@ -365,6 +366,8 @@ function Write-POVSummaryFile {
         empty_cells       = @(Get-POVSummaryOptionalArray -SummaryObject $SummaryObject -Name 'empty_cells')
         context_rot       = $ContextRotObj
     }
+    # t/3437: what a new topic's summary left out, for the person who reviews it.
+    if ($SummaryObject.PSObject.Properties['review_notes']) { $FinalSummary['review_notes'] = $SummaryObject.review_notes }
     $SummaryJson = $FinalSummary | ConvertTo-Json -Depth 20
     $Degraded = Get-SummaryDegradation -Path $Path -Json $SummaryJson
     if ($Degraded) {

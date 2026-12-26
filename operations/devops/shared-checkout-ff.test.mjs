@@ -3,6 +3,8 @@
 
 // t/604: notice-then-fast-forward. Each of the five conditions, the hold path, fail-closed paths and the
 // happy path, with an injected git, filesystem and chat (no network, no real repo).
+// t/3401: the dev-app-open refusal at the end of the file: the probe's two signals, the pure verdict, and
+// both checks in a run (before the notice; again just before the merge), fail closed.
 // Run: node --test operations/devops/shared-checkout-ff.test.mjs
 
 import { test, mock } from 'node:test';
@@ -12,8 +14,9 @@ import { readFileSync } from 'node:fs';
 import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
+import net from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { acquireFfLock, releaseFfLock, ffLockFile, isNotice, FF_LOCK_TTL_MS, FF_MERGE_ALLOWANCE_MS, FF_CLOCK_SKEW_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
+import { acquireFfLock, releaseFfLock, ffLockFile, isNotice, FF_LOCK_TTL_MS, FF_MERGE_ALLOWANCE_MS, FF_CLOCK_SKEW_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, appOpenVerdict, probeDevApp, DEV_APP_PORT, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -1575,3 +1578,119 @@ test('t/3001 REAL git: a pull refused at the ref DURING a plain run\'s notice: t
   const { out } = await goReal(r, { duringWait: () => { r.g(r.clone, 'read-tree', '-m', '-u', r.one, r.two); } });
   assert.equal(out.exit, 3, JSON.stringify(out)); assert.match(out.reasons[0], /^repair-now-needed: /); assert.equal(headOf(r), r.one);
 }));
+
+// ---- t/3401: the dev app must not be running from the checkout while it moves ----
+
+test('t/3401 (pure): appOpenVerdict allows only a free port and no Electron process; every other reading, a missing one included, refuses', () => {
+  const ok = appOpenVerdict({ port: 'free', electron: 'none' });
+  assert.equal(ok.appOpen, false);
+  assert.deepEqual(ok.reasons, []);
+  assert.equal(appOpenVerdict({ port: 'listening', electron: 'none' }).appOpen, true);
+  assert.equal(appOpenVerdict({ port: 'free', electron: 'found' }).appOpen, true);
+  assert.equal(appOpenVerdict({ port: 'unknown', electron: 'none' }).appOpen, true, 'an unreadable port check refuses');
+  assert.equal(appOpenVerdict({ port: 'free', electron: 'unknown' }).appOpen, true, 'an unreadable process check refuses');
+  assert.equal(appOpenVerdict(null).appOpen, true, 'a missing reading refuses');
+  const both = appOpenVerdict({ port: 'listening', electron: 'found' });
+  assert.equal(both.appOpen, true);
+  assert.equal(both.reasons.length, 2);
+});
+
+test('t/3401 (probe): probeDevApp reads the two signals from the probe output and carries the root in the environment; a failing command or a non-Windows platform is unknown', () => {
+  const seen = [];
+  const ok = probeDevApp('C:\\repo', {
+    platform: 'win32',
+    execFile: (file, args, opts) => { seen.push({ file, args, root: opts.env.AITRIAD_FF_PROBE_ROOT }); return `{"port":"listening","electron":"found"}\n`; },
+  });
+  assert.deepEqual({ port: ok.port, electron: ok.electron }, { port: 'listening', electron: 'found' });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].file, 'powershell.exe');
+  assert.equal(seen[0].root, path.resolve('C:\\repo'), 'the root travels in the environment, not the command line');
+  const script = seen[0].args.at(-1);
+  assert.ok(script.includes('Get-NetTCPConnection -State Listen'), script);
+  assert.ok(script.includes(`$_.LocalPort -eq ${DEV_APP_PORT}`), script);
+  assert.ok(!script.includes('-LocalPort'), 'the -LocalPort form throws when nothing listens (Quality, p/262#396)');
+  assert.ok(!seen[0].args.includes(path.resolve('C:\\repo')), 'no argument carries the root: the probe cannot match its own child');
+  const boom = probeDevApp('C:\\repo', { platform: 'win32', execFile: () => { throw new Error('spawn EACCES'); } });
+  assert.equal(boom.port, 'unknown'); assert.equal(boom.electron, 'unknown'); assert.match(boom.why, /spawn EACCES/);
+  const off = probeDevApp('C:\\repo', { platform: 'linux' });
+  assert.equal(off.port, 'unknown'); assert.equal(off.electron, 'unknown'); assert.match(off.why, /Windows-only/);
+});
+
+test('t/3401 (real probe): the real probe reads an unused port as free and a bound port as listening; off Windows both are unknown', async () => {
+  // Quality, p/262#396: the mocked probe test cannot catch a PowerShell script bug (it never runs the script).
+  // This one runs the real probe: on Windows it must read an unused port as 'free' (the bug read it as 'unknown'
+  // and refused every fast-forward) and a port with a real listener as 'listening'.
+  if (process.platform !== 'win32') {
+    const off = probeDevApp('C:\\repo', { port: 59173 });
+    assert.equal(off.port, 'unknown');
+    assert.match(off.why, /Windows-only/);
+    return;
+  }
+  const free = probeDevApp('C:\\repo', { port: 59173 });
+  assert.equal(free.port, 'free', `the real probe must read an unused port as free (got ${free.port}; why: ${free.why})`);
+  const server = net.createServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const bound = server.address().port;
+    const listening = probeDevApp('C:\\repo', { port: bound });
+    assert.equal(listening.port, 'listening', `the real probe must read a bound port as listening (why: ${listening.why})`);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('t/3401: a run REFUSES while the dev app is open: no notice, nothing merged, before any chat call', async () => {
+  const w = world();
+  const app = fakeApp();
+  const { out, logs } = await go(w, app, { depsExtra: { appProbe: () => ({ port: 'listening', electron: 'found' }) } });
+  assert.equal(out.exit, 3);
+  assert.equal(out.action, 'app-open');
+  assert.equal(out.reasons.length, 2);
+  assert.ok(logs.some((l) => l.startsWith('REFUSED: the dev app is running from the checkout')), logs.join('\n'));
+  assert.equal(sends(app).length, 0, 'no notice was sent');
+  assert.equal(merged(w), false, 'nothing was merged');
+});
+
+test('t/3401: a run proceeds when the dev app is NOT open: the fast-forward happens', async () => {
+  const w = world();
+  const { out } = await go(w, fakeApp(), { depsExtra: { appProbe: () => ({ port: 'free', electron: 'none' }) } });
+  assert.equal(out.exit, 0, JSON.stringify(out));
+  assert.equal(out.action, 'fast-forwarded');
+  assert.equal(merged(w), true);
+});
+
+test('t/3401: the app opening DURING the notice wait stops the run at the re-check (check 2): the Lead is pinged, nothing merges', async () => {
+  const w = world();
+  const app = fakeApp();
+  let open = false;
+  const { out } = await go(w, app, {
+    depsExtra: { appProbe: () => ({ port: open ? 'listening' : 'free', electron: open ? 'found' : 'none' }) },
+    duringWait: () => { open = true; },
+  });
+  assert.equal(out.exit, 3);
+  assert.equal(out.action, 'app-open');
+  assert.equal(merged(w), false);
+  // Pin the whole Lead ping: every string mutant on the pingLead line must die here (pr-diff mutation run).
+  assert.ok(
+    sends(app).some((c) => c.input.body === 'Shared-checkout fast-forward (t/3401) STOPPED at the re-check: the dev app is running from the checkout (the page server is listening on port 5173; an Electron process is running from the checkout). Not fast-forwarding; close the app and run again.'),
+    sends(app).map((c) => c.input.body).join('\n'),
+  );
+});
+
+test('t/3401: a probe that throws is read as "could not tell" and refuses (fail closed)', async () => {
+  const w = world();
+  const app = fakeApp();
+  const { out } = await go(w, app, { depsExtra: { appProbe: () => { throw new Error('probe exploded'); } } });
+  assert.equal(out.exit, 3);
+  assert.equal(out.action, 'app-open');
+  assert.ok(out.reasons.some((r) => r.includes('could not be read')), out.reasons.join(' | '));
+  assert.equal(sends(app).length, 0);
+  assert.equal(merged(w), false);
+});
+
+test('t/3401: no appProbe wired: the check is off and the run behaves as before (old callers)', async () => {
+  const w = world();
+  const { out } = await go(w, fakeApp());
+  assert.equal(out.exit, 0, JSON.stringify(out));
+  assert.equal(out.action, 'fast-forwarded');
+});

@@ -10,12 +10,14 @@
 // Security conditions (t/644, p/306#2), enforced below:
 //   - the app gets an allowlisted environment, never this shell's (no AI or GitHub credentials);
 //   - the app runs on a throwaway --user-data-dir, never the PI's profile;
-//   - --data-root is required and must be a scratch copy: not the real ai-triad-data tree, not a git clone;
+//   - --data-root is required and must be a scratch copy: not the real ai-triad-data tree, not a git clone
+//     (except a made-up topic with no remote, behind --made-up-topic: see madeUpTopicProblem, t/3470);
 //   - --out must be outside the repo.
 //
 // Usage (from taxonomy-editor/):
-//   node scripts/electron-capture/capture.mjs --scenario <file.mjs> --out <dir> --data-root <scratch dir> [--exe <path> | --dev]
+//   node scripts/electron-capture/capture.mjs --scenario <file.mjs> --out <dir> --data-root <scratch dir> [--exe <path> | --built | --dev]
 //     --exe        the app to launch; default: release/win-unpacked/<product>.exe (run `npm run pack` first)
+//     --built      launch this tree's built app unpackaged with --review-mode: no dev server, no port (t/3194; needs `npm run build`)
 //     --dev        launch the dev build instead (`electron .`; needs `npm run build:main` and `npm run dev:vite` of THIS tree
 //                  on :5173; the app hardcodes that port, so the harness checks the server on it serves this tree's files)
 //     --timeout-ms  stop the run, and close the app, after this long (default 300000)
@@ -25,7 +27,7 @@
 //   started in those cases, and the app this harness launched is closed on every way out (done, error, SIGINT/SIGTERM, timeout).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -137,26 +139,96 @@ export function dataRootProblem(dataRoot, protectedRoots, flag = '--data-root') 
   return null;
 }
 
+/** Runs git in `dir` without the shell's GIT_* variables, which would point it at another repository. */
+function gitIn(dir, ...args) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('GIT_')));
+  return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/** Every `.git` under `dir`; a link anywhere inside is reported, since it could lead into a repository or a real tree. */
+function walkTopic(dir, found = { repos: [], links: [] }) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isSymbolicLink()) found.links.push(path);
+    else if (entry.name.toLowerCase() === '.git') found.repos.push(path);
+    else if (entry.isDirectory()) walkTopic(path, found);
+  }
+  return found;
+}
+
+const DESTINATION_SETTING = /^(core\.worktree|remote\.pushdefault|branch\..*\.(push)?remote)$/i;
+
+/** Why `dotGit`'s repository could reach somewhere else, or null. */
+function repositoryProblem(dotGit) {
+  const stat = lstatSync(dotGit);
+  if (!stat.isDirectory()) return `${dotGit} is not a real folder, so it points at another repository`;
+  const [link] = walkTopic(dotGit).links; // e.g. objects or refs linked into another repository (Quality on #8843)
+  if (link) return `${dotGit} holds a link: ${link}`;
+  for (const pointer of ['commondir', join('objects', 'info', 'alternates')]) {
+    if (existsSync(join(dotGit, pointer))) return `${dotGit} has ${pointer.replaceAll('\\', '/')}, which points at another repository`;
+  }
+  try {
+    const repo = dirname(dotGit);
+    const remotes = gitIn(repo, 'remote');
+    if (remotes !== '') return `${repo} has a remote (${remotes.split(/\r?\n/).join(', ')}), so it can be pushed`;
+    // A push destination needs no remote, and core.worktree points git at another tree (Security, t/3470#3).
+    const setting = gitIn(repo, 'config', '--list', '--name-only').split(/\r?\n/).find((name) => DESTINATION_SETTING.test(name));
+    return setting ? `${repo} has ${setting} in its git config, which names a push destination or another tree` : null;
+  } catch (err) {
+    return `git could not list the remotes of ${dirname(dotGit)}: ${err instanceof Error ? err.message.split(/\r?\n/)[0] : String(err)}`;
+  }
+}
+
+/** t/3470 (Security, t/3195#18): a made-up topic is a git repository, so it may be the data root only when nothing in it can
+ *  be pushed anywhere: it is its own repository top, holds no repository but its own and `sources/`, no link, no remote
+ *  and no pointer to another repository. That the content is made up is the caller's word; the harness can't tell. */
+export function madeUpTopicProblem(dataRoot, protectedRoots, throwawayRoots = [tmpdir(), 'C:\\tmp']) {
+  const flag = '--data-root';
+  const p = real(dataRoot);
+  if (!existsSync(p)) return `${flag} ${p} does not exist`;
+  const hit = protectedRoots.find((r) => isWithin(p, r) || isWithin(r, p));
+  if (hit) return `${flag} ${p} overlaps the real tree ${hit}; --made-up-topic takes a throwaway topic`;
+  // A real topic is also a repository with no remote, so only a throwaway place will do (Security, t/3470#3).
+  if (!throwawayRoots.map(real).some((r) => p !== r && isWithin(p, r))) return `${flag} ${p} is not in a throwaway folder (${throwawayRoots.join(' or ')})`;
+  const outer = enclosingRepo(dirname(p));
+  if (outer) return `${flag} ${p} is inside the git checkout ${outer}; make the topic outside every repository`;
+  if (!existsSync(join(p, '.git'))) return `${flag} ${p} is not the top of a repository; drop --made-up-topic for a plain scratch copy`;
+  const { repos, links } = walkTopic(p);
+  if (links.length) return `${flag} ${p} holds a link: ${links[0]}`;
+  const own = [join(p, '.git'), join(p, 'sources', '.git')];
+  const nested = repos.find((r) => !own.includes(r));
+  if (nested) return `${flag} ${p} holds another repository: ${nested}`;
+  for (const dotGit of repos) {
+    const problem = repositoryProblem(dotGit);
+    if (problem) return `${flag}: ${problem}`;
+  }
+  return null;
+}
+
 function main() {
   const { values: args } = parseArgs({
     options: {
       scenario: { type: 'string' }, out: { type: 'string' }, exe: { type: 'string' },
-      dev: { type: 'boolean', default: false }, 'data-root': { type: 'string' }, 'timeout-ms': { type: 'string' }, 'app-dir': { type: 'string' }, 'sources-root': { type: 'string' },
+      dev: { type: 'boolean', default: false }, built: { type: 'boolean', default: false }, 'data-root': { type: 'string' }, 'timeout-ms': { type: 'string' }, 'app-dir': { type: 'string' }, 'sources-root': { type: 'string' },
+      'made-up-topic': { type: 'boolean', default: false },
     },
   });
   const usage = (why) => {
     if (why) console.error(`capture: ${why}`);
-    console.error('usage: capture.mjs --scenario <file.mjs> --out <dir outside the repo> --data-root <scratch copy> --sources-root <scratch dir> [--exe <path> | --dev [--app-dir taxonomy-editor|summary-viewer]]');
+    console.error('usage: capture.mjs --scenario <file.mjs> --out <dir outside the repo> --data-root <scratch copy> --sources-root <scratch dir> [--exe <path> | --built | --dev [--app-dir taxonomy-editor|summary-viewer]] [--made-up-topic]');
     process.exit(2);
   };
   if (!args.scenario || !args.out || !args['data-root']) usage('--scenario, --out and --data-root are required');
+  if (args.built && (args.dev || args.exe !== undefined)) usage('--built is its own way to launch; drop --dev and --exe');
   if (args['app-dir'] !== undefined && !args.dev) usage('--app-dir only applies with --dev (a packed app is chosen with --exe)');
   const app = resolveAppDir(args['app-dir']);
   if (app.problem) usage(app.problem);
   const out = resolve(args.out);
   const repo = enclosingRepo(out);
   if (repo) usage(`--out ${out} is inside the git checkout ${repo}; write shots outside any repo`);
-  const dataProblem = dataRootProblem(args['data-root'], protectedDataRoots());
+  const dataProblem = args['made-up-topic']
+    ? madeUpTopicProblem(args['data-root'], [...protectedDataRoots(), ...protectedSourcesRoots()])
+    : dataRootProblem(args['data-root'], protectedDataRoots());
   if (dataProblem) usage(dataProblem);
   // t/1541, t/1550 (Security p/246#78, #80): both apps resolve their sources dir from AI_TRIAD_SOURCES_ROOT first, else .aitriad.json's sources_root
   // (the real tree), and some features write there. So a scratch sources dir is always required, checked like --data-root.
@@ -180,6 +252,15 @@ export function unbuiltProblem(dir = teDir) {
   const file = resolve(dir, main);
   if (existsSync(file)) return null;
   return `Goal: launch the dev build of ${dir}\nProblem: ${file} (package.json "main") does not exist, so Electron would show an error dialog; this tree is not built\nLocation: ${dir}\nNext Steps: run \`npm run build:main\` in ${dir} (and \`npm run dev:vite\` for --dev), then retry`;
+}
+
+/** t/3194: --built loads the built renderer from disk, so both builds must be there. It can't tell an old build from a new one. */
+export function unbuiltRendererProblem(dir = teDir) {
+  const main = unbuiltProblem(dir);
+  if (main) return main;
+  const index = join(dir, 'dist', 'renderer', 'index.html');
+  if (existsSync(index)) return null;
+  return `Goal: launch the built app from ${dir}\nProblem: ${index} does not exist, so the window would be empty; the renderer is not built\nLocation: ${dir}\nNext Steps: run \`npm run build\` in ${dir}, then retry`;
 }
 
 /** Renderer files compared against the dev server. Vite's root is src/renderer, so `/App.tsx?raw` is that file. */
@@ -262,7 +343,8 @@ function defaultExe() {
 
 async function run({ args, out, dataRoot, sourcesRoot, timeoutMs, app: appInfo }) {
   // t/1373: refuse before anything is launched, so no Electron window can appear for an unlaunchable request.
-  const preflight = args.dev ? (unbuiltProblem(appInfo.dir) ?? await devServerProblem(appInfo.dir, appInfo.port)) : (args.exe ? null : unbuiltPackProblem());
+  const preflight = args.built ? unbuiltRendererProblem(appInfo.dir)
+    : args.dev ? (unbuiltProblem(appInfo.dir) ?? await devServerProblem(appInfo.dir, appInfo.port)) : (args.exe ? null : unbuiltPackProblem());
   if (preflight) { console.error(`capture: ${preflight}`); process.exit(2); }
   mkdirSync(out, { recursive: true });
   const { _electron: electron } = createRequire(join(teDir, 'package.json'))('@playwright/test');
@@ -273,15 +355,26 @@ async function run({ args, out, dataRoot, sourcesRoot, timeoutMs, app: appInfo }
   const userDataDir = mkdtempSync(join(tmpdir(), 'electron-capture-profile-'));
   const env = captureEnv(process.env, dataRoot, sourcesRoot);
   const appArgs = [`--user-data-dir=${userDataDir}`];
-  const launch = args.dev
-    ? { args: [appInfo.dir, ...appArgs], cwd: appInfo.dir, env }
+  // --built: the unpackaged app with --review-mode, which loads the built renderer instead of the dev server (src/main/main.ts).
+  const fromTree = args.dev || args.built;
+  const launch = fromTree
+    ? { args: [appInfo.dir, ...(args.built ? ['--review-mode'] : []), ...appArgs], cwd: appInfo.dir, env }
     : { executablePath: args.exe ? resolve(args.exe) : defaultExe(), args: appArgs, env };
-  note(`launching ${args.dev ? 'dev build' : launch.executablePath}; data root ${dataRoot}; profile ${userDataDir}; env ${Object.keys(env).length} allowlisted vars`);
+  note(`launching ${args.built ? 'built app (--review-mode)' : args.dev ? 'dev build' : launch.executablePath}; data root ${dataRoot}; profile ${userDataDir}; env ${Object.keys(env).length} allowlisted vars`);
+
+  // t/3470: the run itself must not have given a made-up topic somewhere to be pushed, however it ends.
+  const checkTopicAfter = () => {
+    if (!args['made-up-topic']) return;
+    const after = madeUpTopicProblem(dataRoot, [...protectedDataRoots(), ...protectedSourcesRoots()]);
+    note(after ? `ERROR: after the run, ${after}` : 'after the run the topic still has no remote and no other repository');
+    if (after) process.exitCode = 1;
+    writeFileSync(join(out, 'harness.log'), log.join('\n') + '\n');
+  };
 
   const app = await electron.launch({ ...launch, timeout: 120_000 });
   let win;
   // Every way out closes the app this harness launched: SIGINT/SIGTERM, the overall timeout, and the finally below.
-  const bail = (why) => async () => { note(`${why}: closing the launched app`); await closeLaunchedApp(app); process.exit(1); };
+  const bail = (why) => async () => { note(`${why}: closing the launched app`); await closeLaunchedApp(app); checkTopicAfter(); process.exit(1); };
   process.once('SIGINT', bail('SIGINT'));
   process.once('SIGTERM', bail('SIGTERM'));
   const timeout = setTimeout(bail(`timeout after ${timeoutMs} ms`), timeoutMs);
@@ -323,6 +416,7 @@ async function run({ args, out, dataRoot, sourcesRoot, timeoutMs, app: appInfo }
     writeFileSync(join(out, 'harness.log'), log.join('\n') + '\n');
     clearTimeout(timeout);
     await closeLaunchedApp(app);
+    checkTopicAfter();
     try {
       rmSync(userDataDir, { recursive: true, force: true });
     } catch (err) {

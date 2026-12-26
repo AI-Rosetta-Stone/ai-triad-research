@@ -4,27 +4,29 @@
 // t/3344: the topic switcher's channels. The page never supplies a path to open: it picks from the list the app keeps, or from
 // a folder the app's own dialog returned.
 
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, shell } from 'electron';
 import fs from 'fs';
+import path from 'path';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getDataRootPath } from '../fileIO.js';
 import { servedTopic } from '../servedTopic.js';
 import { externalDataRoot, releaseChosenTopic } from '../chosenTopic.js';
-import { inspectTopicFolder, type TopicFolderCheck } from '../topicCheck.js';
-import { forget, readTopicList, remember, sameFolder, topicListFile, writeTopicList } from '../topicList.js';
+import { inspectTopicFolder, shown, type TopicFolderCheck } from '../topicCheck.js';
+import { forget, readTopicList, remember, sameFolder, topicListFile, writeTopicList, type TopicList as SavedTopics } from '../topicList.js';
 import { SafePath } from '../ipcSchemas.js';
+import { describeTopicFolder, type TopicRow } from '../topicRow.js';
 import { approveLeaving, workAtRisk } from '../runningWork.js';
 import { trustedHandle } from './trustedHandle.js';
 
 export interface TopicListAnswer {
   /** Why switching is off, or null. */
   disabled: string | null;
-  topics: { path: string; id: string; name: string; open: boolean; missing: boolean }[];
+  topics: ({ path: string; id: string; name: string; open: boolean; missing: boolean } & TopicRow)[];
 }
 export type TopicPick = { cancelled: true } | ({ cancelled: false; path: string } & TopicFolderCheck);
 export type TopicSwitch = { ok: true } | { ok: false; reason: string; /** The person chose to stay. */ cancelled?: true };
 
-const DISABLED = 'AI_TRIAD_DATA_ROOT is set on this computer and decides which topic opens. Unset it, then restart the app.';
+export const DISABLED = 'AI_TRIAD_DATA_ROOT is set on this computer and decides which topic opens. Unset it, then restart the app.';
 const listFile = (): string => topicListFile(app.getPath('userData'));
 
 /** Runs before any window exists and inside the first-run dialog: a list that cannot be written must not stop either. */
@@ -44,14 +46,25 @@ function keepingGoing(what: string, write: () => void): void {
 /** The folder open now goes on the list, so there is a way back to it. */
 function rememberOpenFolder(): void {
   const topic = servedTopic();
-  if (topic.kind === 'refused' || topic.kind === 'setup') return;
+  if (topic.kind === 'refused') return;
   const list = readTopicList(listFile());
   const folder = getDataRootPath();
+  // A topic in setup has only what stage 1 has named so far; the entry is brought up to date at each start.
+  const { id, name } = topic.kind === 'setup' ? { id: topic.pending.topicId ?? '', name: shown(topic.pending.name ?? path.basename(folder)) } : topic.ctx;
   const home = !externalDataRoot && (list.open === null || !sameFolder(list.open, folder));
   keepingGoing('this folder is not on it', () => {
-    writeTopicList(listFile(), remember(list, { path: folder, id: topic.ctx.id, name: topic.ctx.name, ...(home ? { home } : {}) }));
+    writeTopicList(listFile(), remember(list, { path: folder, id, name, ...(home ? { home } : {}) }));
   });
 }
+
+/** Puts `list` on disk with `open` as the topic to start on, and restarts onto it. */
+export function restartOnto(list: SavedTopics, open: string | null): void {
+  writeTopicList(listFile(), { ...list, open });
+  letWindowsClose();
+  restartApp();
+}
+
+export const readList = (): SavedTopics => readTopicList(listFile());
 
 /** Restarts the app so that every path and cache is derived again from the chosen folder. */
 export function restartApp(): void {
@@ -67,19 +80,21 @@ export function clearChosenTopic(): void {
   keepingGoing('the topic chosen before opens again next time', () => writeTopicList(listFile(), { ...list, open: null }));
 }
 
+const SWITCH_WORDS = { title: 'Switch topic?', message: 'Switching topics restarts the app. This will be lost or stopped:', go: 'Switch anyway' };
+
 /** Asked here, in the main process, so the page cannot skip it. True when nothing is at risk or the person says to go on. */
-async function mayRestart(): Promise<boolean> {
+export async function mayRestart(words = SWITCH_WORDS): Promise<boolean> {
   const risks = workAtRisk(BrowserWindow.getAllWindows().map((w) => w.webContents.id));
   if (risks.length === 0) return true;
   const { response } = await dialog.showMessageBox({
-    type: 'warning', title: 'Switch topic?', buttons: ['Stay', 'Switch anyway'], defaultId: 0, cancelId: 0,
-    message: 'Switching topics restarts the app.', detail: risks.join('\n'),
+    type: 'warning', title: words.title, buttons: ['Stay', words.go], defaultId: 0, cancelId: 0,
+    message: words.message, detail: risks.join('\n'),
   });
   return response === 1;
 }
 
 /** Lets every window close: a restart that one of them silently blocked would leave the app half switched. */
-function letWindowsClose(): void {
+export function letWindowsClose(): void {
   approveLeaving();
   for (const w of BrowserWindow.getAllWindows()) w.webContents.on('will-prevent-unload', (event) => event.preventDefault());
 }
@@ -89,14 +104,20 @@ export function registerTopicSwitchHandlers(): void {
   /** Folders the dialog returned in this run: the only paths not on the list that may be opened. */
   const picked: string[] = [];
 
-  trustedHandle('topic-list', (): TopicListAnswer => {
+  trustedHandle('topic-list', async (): Promise<TopicListAnswer> => {
     const current = getDataRootPath();
-    return {
-      disabled: externalDataRoot ? DISABLED : null,
-      topics: readTopicList(listFile()).topics.map((t) => ({
-        path: t.path, id: t.id, name: t.name, open: sameFolder(t.path, current), missing: !fs.existsSync(t.path),
-      })),
-    };
+    const topics = readTopicList(listFile()).topics.map(async (t) => ({
+      path: t.path, id: t.id, name: t.name, open: sameFolder(t.path, current), missing: !fs.existsSync(t.path),
+      ...await describeTopicFolder(t.path),
+    }));
+    return { disabled: externalDataRoot ? DISABLED : null, topics: await Promise.all(topics) };
+  });
+
+  // Only a folder on the list, and shown in its parent: nothing is opened or run.
+  trustedHandle('topic-show-folder', (_event, folder: string): void => {
+    SafePath.parse(folder);
+    const known = readTopicList(listFile()).topics.find((t) => sameFolder(t.path, folder));
+    if (known && fs.existsSync(known.path)) shell.showItemInFolder(path.resolve(known.path));
   });
 
   trustedHandle('topic-pick-folder', async (): Promise<TopicPick> => {
@@ -123,9 +144,7 @@ export function registerTopicSwitchHandlers(): void {
       open = target;
     }
     if (!await mayRestart()) return { ok: false, reason: 'You stayed on this topic.', cancelled: true };
-    writeTopicList(listFile(), { ...list, open });
-    letWindowsClose();
-    restartApp();
+    restartOnto(list, open);
     return { ok: true };
   });
 

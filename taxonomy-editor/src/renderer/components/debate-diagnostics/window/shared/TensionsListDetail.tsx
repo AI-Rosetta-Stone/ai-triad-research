@@ -89,7 +89,7 @@ export function TensionsListDetail({ content }: { content: string }) {
         {sel ? (
           <>
             <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-color)', background: 'var(--bg-secondary)' }}>
-              <span style={{ display: 'inline-block', padding: '2px 10px', borderRadius: 4, background: `${relationColor(sel.relation)}18`, color: relationColor(sel.relation), fontWeight: 700, fontSize: '0.72rem', textTransform: 'uppercase' }}>
+              <span style={{ display: 'inline-block', padding: '2px 10px', borderRadius: 4, background: `color-mix(in srgb, ${relationColor(sel.relation)} 9%, transparent)`, color: relationColor(sel.relation), fontWeight: 700, fontSize: '0.72rem', textTransform: 'uppercase' }}>
                 {sel.relation.replace(/_/g, ' ')}
               </span>
               <span style={{ marginLeft: 8, color: relationColor(sel.relation), fontSize: '0.8rem' }}>

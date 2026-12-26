@@ -327,9 +327,11 @@ function SimilarDetailPanel({ row }: { row: ResolvedRow | null }) {
     return '';
   };
 
-  const formatAttrValue = (val: string | string[] | undefined): string => {
+  // t/3387: array entries are stored as plain strings or {name, description} objects; an object
+  // contributes its name (as TaxonomyRefDetail's LineageSection does), a nameless one drops out.
+  const formatAttrValue = (val: string | Array<string | { name?: string; description?: string }> | undefined): string => {
     if (!val) return '';
-    if (Array.isArray(val)) return val.map(v => v.replace(/_/g, ' ')).join(', ');
+    if (Array.isArray(val)) return val.map(v => typeof v === 'string' ? v.replace(/_/g, ' ') : (v?.name ?? '')).filter(s => s.length > 0).join(', ');
     return String(val).replace(/_/g, ' ');
   };
 

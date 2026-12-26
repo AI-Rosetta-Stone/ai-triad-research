@@ -16,6 +16,8 @@ const PASSED = [
   'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'TMPDIR', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'HOME',
   'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432', 'NUMBER_OF_PROCESSORS',
   'PROCESSOR_ARCHITECTURE', 'OS', 'USERNAME', 'USER', 'LANG', 'LC_ALL',
+  // Folder paths, not secrets: the commands must read the same data and sources as the app (chosenTopic.ts sets the first).
+  'AI_TRIAD_DATA_ROOT', 'AI_TRIAD_SOURCES_ROOT',
 ];
 
 export function baseEnv(source: Env = process.env): Record<string, string> {
@@ -65,6 +67,25 @@ export function keysForModels(models: string[], deps: KeyDeps): Keys {
   return { ok: true, env, secrets };
 }
 
+/**
+ * A Microsoft Store install is an app alias, which runs but which `existsSync` denies: following it is refused (EACCES).
+ * So an entry that is there counts, unless it is a link to something that is gone.
+ */
+function isAlias(full: string): boolean {
+  try {
+    fs.lstatSync(full);
+  } catch {
+    return false; /* telemetry — silent by design: nothing is there, and the next folder is tried */
+  }
+  try {
+    fs.statSync(full);
+    return true;
+  } catch (err) {
+    /* telemetry — silent by design: the code is the answer */
+    return !['ENOENT', 'ELOOP'].includes((err as NodeJS.ErrnoException).code ?? '');
+  }
+}
+
 /** PowerShell 7 by absolute path: the usual install folder first, then absolute PATH entries. */
 export function findPwsh(source: Env = process.env, platform: NodeJS.Platform = process.platform): string | null {
   const name = platform === 'win32' ? 'pwsh.exe' : 'pwsh';
@@ -73,7 +94,7 @@ export function findPwsh(source: Env = process.env, platform: NodeJS.Platform = 
   for (const dir of [...installed, ...onPath]) {
     if (!path.isAbsolute(dir)) continue;
     const full = path.join(dir, name);
-    if (fs.existsSync(full)) return full;
+    if (fs.existsSync(full) || (platform === 'win32' && isAlias(full))) return full;
   }
   return null;
 }

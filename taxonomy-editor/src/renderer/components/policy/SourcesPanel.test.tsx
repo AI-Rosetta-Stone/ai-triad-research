@@ -4,7 +4,8 @@
 // t/4336: per-node fetch (getNodeSources), one row per real document, per-node stale-while-revalidate cache.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { SourceReference, SourceCardMeta } from '../../../../../lib/sourceIndex/types';
 
 const getNodeSources = vi.hoisted(() => vi.fn());

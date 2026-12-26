@@ -37,7 +37,7 @@ vi.mock('../../phaseTransitions.js', async (orig) => ({ ...(await orig<object>()
 vi.mock('../../lookaheadGate.js', async (orig) => ({ ...(await orig<object>()), evaluateLookahead: vi.fn((input: unknown) => { h.log.push(['evaluateLookahead', input]); return h.lookahead(); }) }));
 vi.mock('../embedTexts.js', () => ({ embedTexts: vi.fn(async (_a: unknown, texts: string[]) => { h.log.push(['embedTexts', texts]); return h.frames(texts); }) }));
 vi.mock('./narrativeVoicing.js', () => ({ updateNarrativeSimilarity: vi.fn(async (_e: unknown, entry: any) => { h.log.push(['updateNarrativeSimilarity', entry.id]); }) }));
-vi.mock('../../moderator.js', async (orig) => ({ ...(await orig<object>()), computeDebateHealthScore: vi.fn((...args: unknown[]) => { h.log.push(['computeDebateHealthScore', ...args]); return { value: 0.5 }; }) }));
+vi.mock('../../moderator.js', async (orig) => { const real = await orig<typeof import('../../moderator.js')>(); return { ...real, updateModeratorState: vi.fn(real.updateModeratorState), updateCruxEngagement: vi.fn(real.updateCruxEngagement), computeDebateHealthScore: vi.fn((...args: unknown[]) => { h.log.push(['computeDebateHealthScore', ...args]); return { value: 0.5 }; }) }; });
 vi.mock('../../networkGc.js', () => ({ needsGc: (n: number, at: number) => n >= at, pruneArgumentNetwork: vi.fn((nodes: unknown[], edges: unknown[], target: number) => { h.log.push(['pruneArgumentNetwork', nodes.length, target]); return { nodes: nodes.slice(0, 2), edges: edges.slice(0, 1), before: nodes.length, after: 2 }; }) }));
 vi.mock('../perturbation.js', () => ({ injectPerturbation: vi.fn((_e: unknown, round: number) => { h.log.push(['injectPerturbation', round]); }) }));
 vi.mock('./probingQuestions.js', () => ({ runProbingQuestions: vi.fn(async (_e: unknown, round: number) => { h.log.push(['runProbingQuestions', round]); }) }));
@@ -48,6 +48,7 @@ vi.mock('../../../flight-recorder/index.js', async (orig) => ({ ...(await orig<o
   setEventContext: (c: unknown) => { h.log.push(['setEventContext', c]); },
 }) }));
 
+import { updateModeratorState, updateCruxEngagement } from '../../moderator.js';
 import { runCrossRespondRound, runFixedCrossRespond, runAdaptiveCrossRespond } from './crossRespond.js';
 import { loadProvisionalWeights } from '../../phaseTransitions.js';
 import { CONCESSION_CANDIDATE_MIN_QBAF_STRENGTH } from '../../debateConfig.js';
@@ -402,6 +403,20 @@ describe('after the claims are extracted', () => {
     await run(e);
     expect([calls('warn'), records()]).toMatchSnapshot();
     expect(e.session.moderator_state).toBe(e._moderatorState);
+  });
+  it('finishes a round whose argument network was only made during the turn', async () => {
+    const e = makeEngine({ session: { argument_network: undefined, crux_tracker: undefined } }); e.updateHintStreaks = vi.fn(() => { e.session.argument_network = { nodes: [], edges: [] }; });
+    await run(e); expect(e.session.moderator_state).toBe(e._moderatorState);
+  });
+  it('tells the moderator state which move was made, or that none was', async () => {
+    const told = async () => { const e = await run(makeEngine({ session: { crux_tracker: [] } }), 3); const c = vi.mocked(updateModeratorState).mock.lastCall!; expect(c[0]).toBe(e._moderatorState); return c.slice(1); };
+    vi.mocked(updateCruxEngagement).mockClear();
+    const made = { family: 'procedural', move: 'REDIRECT', force: 'directive', burden: 1, target_debater: 'skeptic', text: 't', original_claim_text: 'c', trigger_reason: 'why', source_evidence: {} };
+    h.mod = moderator({ intervention: made });
+    expect(await told()).toEqual([made, { proceed: true, validated_move: 'REDIRECT', validated_family: 'procedural', validated_target: 'skeptic' }, 3, 'argumentation']);
+    h.mod = moderator({});
+    expect(await told()).toEqual([undefined, { proceed: false, validated_move: 'PIN', validated_family: 'elicitation', validated_target: 'safetyist' }, 3, 'argumentation']);
+    expect(updateCruxEngagement).not.toHaveBeenCalled();
   });
   it('updates which cruxes were engaged', async () => {
     const crux = { id: 'crux-1', description: 'a crux', state: 'identified', support_polarity: 0.5, identified_turn: 1, history: [], speakers_involved: ['safetyist'], attacking_claim_ids: ['AN-1'], supporting_claim_ids: [] };

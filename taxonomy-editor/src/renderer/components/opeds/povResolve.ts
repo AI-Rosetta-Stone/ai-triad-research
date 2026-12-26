@@ -3,6 +3,8 @@
 
 import { POV_META, type PovMeta, type PovMetaKey } from '@lib/electron-shared/povMeta';
 import { type CampKey } from '../shared/CampGlyph';
+import type { TopicContext } from '@lib/topic/browser';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
 
 // Persisted op-ed voices carry the SHORT camp code in `OpEdMember.pov` — the create
 // flow writes `'acc'`/`'saf'`/`'skp'`, not the full PovKey (`'accelerationist'`…) that
@@ -38,6 +40,14 @@ export function resolvePovMetaKey(pov: string): PovMetaKey | undefined {
 export function resolvePovMeta(pov: string): PovMeta {
   const key = resolvePovMetaKey(pov);
   return (key && POV_META[key]) || FALLBACK_META;
+}
+
+/** The same entry for the open topic (t/3349): another topic's camp, by key or node-id prefix, with its own name and colour. */
+export function topicPovMeta(topic: TopicContext, pov: string): PovMeta {
+  if (isBuiltinTopic(topic)) return resolvePovMeta(pov);
+  const camp = topic.campByKey(pov) ?? topic.campByPrefix(pov);
+  if (!camp) return FALLBACK_META;
+  return { label: camp.label, shortLabel: camp.shortLabel ?? camp.prefix, color: `var(${camp.cssVar})`, cssVar: camp.cssVar, prefix: camp.prefix };
 }
 
 /** Short camp key (for the glyph) from a persisted pov value, or undefined if unknown. */

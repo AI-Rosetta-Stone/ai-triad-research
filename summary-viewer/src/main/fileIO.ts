@@ -255,7 +255,8 @@ export interface PipelineSummary {
       taxonomy_node_id: string | null;
       category: string;
       point: string;
-      verbatim?: string;
+      /** One quote (old summaries) or a list of them (t/3395 format; t/3435 accepts both). */
+      verbatim?: string | string[];
       excerpt_context: string;
       stance?: string;
     }>;
@@ -353,7 +354,7 @@ export interface GraphAttributes {
   falsifiability?: string;
   audience?: string;
   emotional_register?: string;
-  intellectual_lineage?: string[];
+  intellectual_lineage?: Array<string | { name?: string; description?: string }>;
   steelman_vulnerability?: string;
 }
 

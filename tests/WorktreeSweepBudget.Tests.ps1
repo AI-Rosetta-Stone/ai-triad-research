@@ -3,6 +3,7 @@
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    . (Join-Path $PSScriptRoot '..' 'operations' 'devops' 'scheduled' 'ContainedProcess.ps1')   # t/3124: the shipped Invoke-BoundedProcess calls it
     Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:File = Join-Path (Split-Path $PSScriptRoot -Parent) 'operations/devops/scheduled/worktree-sweep.ps1'
     $script:Ast = [System.Management.Automation.Language.Parser]::ParseFile($script:File, [ref]$null, [ref]$null)

@@ -11,6 +11,7 @@ import { classifyLineage, getCategoryById, getL2CategoryLabel } from '../../data
 import { lookupLineage, getAllLineages } from '../../data/lineageLookup';
 import { api } from '@bridge';
 import { useExplainerExample } from '../../topic/useExplainerExample';
+import { AiTopicOnly } from '../../topic/AiTopicOnly';
 import './AttributeInfoPanel.css';
 
 interface AttributeInfoPanelProps {
@@ -165,10 +166,12 @@ export function AttributeInfoPanel({ width }: AttributeInfoPanelProps) {
             </div>
           )}
 
-          <div className="strategy-info-section">
-            <div className="strategy-info-label">Frequency</div>
-            <p className="strategy-info-text">{info.frequency}</p>
-          </div>
+          <AiTopicOnly>
+            <div className="strategy-info-section">
+              <div className="strategy-info-label">Frequency</div>
+              <p className="strategy-info-text">{info.frequency}</p>
+            </div>
+          </AiTopicOnly>
 
           {info.links && info.links.length > 0 && (
             <LinkList

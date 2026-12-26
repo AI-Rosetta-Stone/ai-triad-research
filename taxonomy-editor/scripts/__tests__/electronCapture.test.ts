@@ -5,12 +5,12 @@
 // refused and one that must pass, so a guard can't pass vacuously.
 
 import { describe, it, expect, afterAll, vi } from 'vitest';
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error -- plain .mjs script without types
-import { allowlistedEnv, captureEnv, dataRootProblem, enclosingRepo, isWithin, protectedDataRoots, mainCheckoutOf, unbuiltProblem, devServerProblem, closeLaunchedApp, resolveAppDir, CAPTURE_APPS, protectedSourcesRoots } from '../electron-capture/capture.mjs';
+import { allowlistedEnv, captureEnv, dataRootProblem, enclosingRepo, isWithin, protectedDataRoots, mainCheckoutOf, unbuiltProblem, unbuiltRendererProblem, devServerProblem, closeLaunchedApp, resolveAppDir, CAPTURE_APPS, protectedSourcesRoots, madeUpTopicProblem } from '../electron-capture/capture.mjs';
 
 const scratch = mkdtempSync(join(tmpdir(), 'capture-guard-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -264,3 +264,115 @@ describe('--sources-root (t/1541, Security p/246#78)', () => {
     expect(env).toEqual({ PATH: 'p', AI_TRIAD_DATA_ROOT: 'scratch-data', AI_TRIAD_SOURCES_ROOT: 'scratch-sources' });
   });
 });
+
+describe('--made-up-topic (t/3470, Security t/3195#18)', () => {
+  const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, ...args], { windowsHide: true, stdio: 'ignore' });
+  const repo = (dir: string) => { mkdirSync(dir, { recursive: true }); git(dir, 'init', '-q'); return dir; };
+  const topic = (name: string) => {
+    const dir = repo(join(realpathSync(scratch), name));
+    repo(join(dir, 'sources'));
+    mkdirSync(join(dir, 'taxonomy'), { recursive: true });
+    return dir;
+  };
+
+  it('passes a topic and its sources that have no remote, which the plain guard still refuses', () => {
+    const dir = topic('made-up');
+    expect(madeUpTopicProblem(dir, [join(scratch, 'ai-triad-data')])).toBeNull();
+    expect(dataRootProblem(dir, [])).toMatch(/inside the git checkout/);
+  });
+
+  it('refuses a folder that is no repository top, is missing, overlaps a real tree or sits in a repository', () => {
+    const plain = join(scratch, 'mu-plain'); mkdirSync(plain, { recursive: true });
+    expect(madeUpTopicProblem(plain, [])).toMatch(/not the top of a repository/);
+    expect(madeUpTopicProblem(join(scratch, 'mu-missing'), [])).toMatch(/does not exist/);
+    const dir = topic('mu-real');
+    expect(madeUpTopicProblem(dir, [join(dir, 'taxonomy')])).toMatch(/overlaps the real tree/);
+    const outer = repo(join(scratch, 'mu-outer'));
+    expect(madeUpTopicProblem(repo(join(outer, 'topic')), [])).toMatch(/inside the git checkout/);
+  });
+
+  it('refuses a remote in the topic or in its sources', () => {
+    const dir = topic('mu-remote');
+    git(dir, 'remote', 'add', 'origin', 'https://example.invalid/x.git');
+    expect(madeUpTopicProblem(dir, [])).toMatch(/has a remote \(origin\)/);
+    const second = topic('mu-remote-sources');
+    git(join(second, 'sources'), 'remote', 'add', 'up', 'https://example.invalid/y.git');
+    expect(madeUpTopicProblem(second, [])).toMatch(/sources has a remote \(up\)/);
+  });
+
+  it('refuses a .git that is a file, alternates, a commondir, another repository and a link', () => {
+    const pointer = topic('mu-pointer');
+    rmSync(join(pointer, 'sources', '.git'), { recursive: true, force: true });
+    writeFileSync(join(pointer, 'sources', '.git'), 'gitdir: elsewhere\n');
+    expect(madeUpTopicProblem(pointer, [])).toMatch(/not a real folder/);
+    const alternates = topic('mu-alternates');
+    mkdirSync(join(alternates, '.git', 'objects', 'info'), { recursive: true });
+    writeFileSync(join(alternates, '.git', 'objects', 'info', 'alternates'), 'elsewhere\n');
+    expect(madeUpTopicProblem(alternates, [])).toMatch(/has objects\/info\/alternates/);
+    const common = topic('mu-common');
+    writeFileSync(join(common, '.git', 'commondir'), '../elsewhere\n');
+    expect(madeUpTopicProblem(common, [])).toMatch(/has commondir/);
+    const nested = topic('mu-nested');
+    repo(join(nested, 'taxonomy', 'inner'));
+    expect(madeUpTopicProblem(nested, [])).toMatch(/holds another repository/);
+    const linked = topic('mu-link');
+    symlinkSync(scratch, join(linked, 'out'), 'junction');
+    expect(madeUpTopicProblem(linked, [])).toMatch(/holds a link/);
+    const inside = topic('mu-link-git');
+    symlinkSync(scratch, join(inside, 'sources', '.git', 'linked-objects'), 'junction');
+    expect(madeUpTopicProblem(inside, [])).toMatch(/\.git holds a link/);
+  });
+
+  it('refuses a topic outside a throwaway folder, such as a real one in the home folder', () => {
+    const dir = topic('mu-kept');
+    const elsewhere = join(scratch, 'mu-throwaway'); mkdirSync(elsewhere, { recursive: true });
+    expect(madeUpTopicProblem(dir, [], [elsewhere])).toMatch(/not in a throwaway folder/);
+    expect(madeUpTopicProblem(dir, [], [dir])).toMatch(/not in a throwaway folder/);
+  });
+
+  it.each([
+    ['core.worktree', scratch],
+    ['remote.pushDefault', 'https://example.invalid/x.git'],
+    ['branch.main.remote', 'https://example.invalid/x.git'],
+    ['branch.main.pushRemote', 'https://example.invalid/x.git'],
+  ])('refuses %s, which git remote does not list', (name, value) => {
+    const dir = topic(`mu-config-${name.replaceAll('.', '-')}`);
+    git(join(dir, 'sources'), 'config', name, value);
+    expect(madeUpTopicProblem(dir, [])).toMatch(/names a push destination or another tree/);
+  });
+
+  it('the harness exits 2 on a topic with a remote, before anything is launched', () => {
+    const dir = topic('mu-e2e');
+    git(dir, 'remote', 'add', 'origin', 'https://example.invalid/x.git');
+    const script = join(__dirname, '..', 'electron-capture', 'capture.mjs');
+    const sources = join(scratch, 'mu-e2e-sources'); mkdirSync(sources, { recursive: true });
+    const res = spawnSync(process.execPath, [script, '--scenario', 'x.mjs', '--out', join(scratch, 'mu-e2e-out'), '--data-root', dir, '--sources-root', sources, '--made-up-topic'], { encoding: 'utf8', windowsHide: true, timeout: 60_000 });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toMatch(/has a remote/);
+    expect(res.stdout).not.toMatch(/launching/);
+  });
+});
+
+describe('--built (t/3194)', () => {
+  const tree = (name: string, built: string[]) => {
+    const dir = join(scratch, name);
+    mkdirSync(join(dir, 'dist', 'renderer'), { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ main: 'dist/main.js' }));
+    for (const file of built) writeFileSync(join(dir, 'dist', file), '');
+    return dir;
+  };
+
+  it('refuses a tree whose main or renderer is not built, and passes a built one', () => {
+    expect(unbuiltRendererProblem(tree('built-none', ['renderer/index.html']))).toMatch(/not built/);
+    expect(unbuiltRendererProblem(tree('built-main', ['main.js']))).toMatch(/renderer is not built/);
+    expect(unbuiltRendererProblem(tree('built-both', ['main.js', 'renderer/index.html']))).toBeNull();
+  });
+
+  it.each([['--dev'], ['--exe', 'x.exe']])('is refused with %s', (...extra) => {
+    const script = join(__dirname, '..', 'electron-capture', 'capture.mjs');
+    const res = spawnSync(process.execPath, [script, '--scenario', 'x.mjs', '--out', join(scratch, 'built-out'), '--data-root', scratch, '--built', ...extra], { encoding: 'utf8', timeout: 60_000, windowsHide: true });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toMatch(/--built is its own way to launch/);
+  });
+});
+

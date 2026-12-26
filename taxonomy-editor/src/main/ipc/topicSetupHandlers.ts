@@ -9,6 +9,10 @@ import { trustedHandle } from './trustedHandle.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { TopicCommandRequest, TopicProgressEvent } from '../../shared/topicSetupContract.js';
 import { internalFailure, type TopicSetupRunner } from '../topicSetup/runner.js';
+import { findPwsh } from '../topicSetup/psEnv.js';
+import { isSetupSourceOnly } from '../topicSetup/sourceOnly.js';
+import { isReadOnly } from '../topicSetup/commandTable.js';
+import { stageRunning } from '../topicSetup/stageLocks.js';
 
 const realRunner = async (): Promise<TopicSetupRunner> => (await import('../topicSetup/electronRunner.js')).createElectronRunner();
 
@@ -20,7 +24,8 @@ export async function chooseTopicSetupRunner(isPackaged: boolean, fakeCase: stri
   return createFakeRunner(fakeCase);
 }
 
-export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>): void {
+/** `openFolder`: the open topic's folder when setup steps can run in it, else null. */
+export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>, openFolder: () => string | null = () => null): Promise<TopicSetupRunner> {
   // Chosen at start: the real runner sweeps run folders a crash left behind.
   const chosen = runner ?? chooseTopicSetupRunner(app.isPackaged, process.env.AITRIAD_FAKE_TOPIC_SETUP);
   chosen.catch((err) => {
@@ -30,7 +35,12 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>): 
     });
   });
   const running = new Map<string, AbortController>();
-  registerJob('A topic setup step is still running.', () => running.size > 0);
+  /** Runs that could leave something half done; a read-only one is not among them (t/3465). */
+  const changing = new Set<string>();
+  registerJob('A topic setup step is still running.', () => {
+    const folder = openFolder();
+    return changing.size > 0 || (folder !== null && stageRunning(folder)); // t/3190: also one started in a terminal
+  });
 
   trustedHandle('topic-setup-plan', async (_event, request: TopicCommandRequest) => (await chosen).plan(request));
 
@@ -38,6 +48,7 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>): 
     if (running.has(request.runId)) return internalFailure(request, 'A run with this id is already going.');
     const cancel = new AbortController();
     running.set(request.runId, cancel);
+    if (!isReadOnly(request.command)) changing.add(request.runId);
     const onProgress = (progress: TopicProgressEvent) => {
       if (!event.sender.isDestroyed()) event.sender.send('topic-setup-progress', { runId: request.runId, progress });
     };
@@ -51,6 +62,7 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>): 
       return internalFailure(request, 'The command stopped without a result.');
     } finally {
       running.delete(request.runId);
+      changing.delete(request.runId);
     }
   });
 
@@ -60,4 +72,10 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>): 
   trustedHandle('topic-setup-read-scope', async () => (await chosen).readScope()); // t/3332
   trustedHandle('topic-setup-read-subtopics', async () => (await chosen).readSubtopics()); // t/3332
   trustedHandle('topic-setup-read-camps', async () => (await chosen).readCamps()); // t/3341
+  trustedHandle('topic-setup-read-seeds', async () => (await chosen).readSeeds()); // t/3475
+  trustedHandle('topic-setup-read-voices', async () => (await chosen).readVoices()); // t/3475
+  trustedHandle('topic-setup-read-test-debate', async () => (await chosen).readTestDebate()); // t/3475
+  trustedHandle('topic-setup-source-only', () => isSetupSourceOnly()); // t/3469
+  trustedHandle('topic-setup-powershell-present', () => findPwsh() !== null); // t/3456
+  return chosen;
 }

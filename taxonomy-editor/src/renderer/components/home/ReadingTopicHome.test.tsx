@@ -9,6 +9,7 @@ import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '@li
 import { renderWithTopic } from '../../topic/testing';
 
 const goToPath = vi.fn();
+vi.mock('@bridge', () => ({ api: {} })); // the web build has no topic list (t/3462)
 vi.mock('../../navigation/restore', () => ({ goToPath: (...a: unknown[]) => goToPath(...a) }));
 const setFindQuery = vi.fn();
 const setToolbarPanel = vi.fn();

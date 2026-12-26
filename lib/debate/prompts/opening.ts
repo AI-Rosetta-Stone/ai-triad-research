@@ -16,7 +16,7 @@ import {
   domainPhraseOf,
   exampleNodeId,
 } from './shared-helpers.js';
-import { sourceContext, MUST_CORE_BEHAVIORS, ADVANCE_RULE, STEELMAN_INSTRUCTION, STATEMENT_PARAGRAPHS } from './shared-instructions.js';
+import { sourceContext, MUST_CORE_BEHAVIORS, ADVANCE_RULE, STEELMAN_INSTRUCTION, statementParagraphs, planLength, OPENING_CHALLENGE_RULE } from './shared-instructions.js';
 import { NARRATIVE_CHECK_INSTRUCTION } from './narrative.js';
 import { backgroundBlock } from '../promptSlots.js';
 
@@ -136,11 +136,11 @@ ${brief}
 
 Plan your opening statement strategy. This is your first appearance — you need to:
 1. Establish your core position clearly and memorably
-2. Choose which 2-4 taxonomy nodes to build your argument around
+2. Choose which 1-2 taxonomy nodes to build your argument around
 3. Decide on the argumentative structure (claim + evidence + warrant for each main point)
 ${input.isFirst ? '4. Set the terms of debate from your perspective' : `4. Identify 1-2 specific claims from prior speakers to build on — name the claim and whether you EXTEND it (add supporting evidence), INTEGRATE it with your perspective, or use CONCEDE AND PIVOT (acknowledge its strength, then show where your evidence diverges). Strong openings advance the conversation, not just add to it. Rank your own claims by evidence depth — lead with your most grounded claim.`}
 
-=== FIELD-AWARE STRATEGY ===
+${planLength(true).after}=== FIELD-AWARE STRATEGY ===
 Your taxonomy nodes have epistemic_type, rhetorical_strategy, falsifiability, and assumes fields. Use them in planning:
 
 EPISTEMIC TYPE — match argument mode to claim type:
@@ -186,8 +186,7 @@ ${steelmanRefsBlock(input.steelmanRefsOffered)}${attackAnchorsBlock(input.attack
   "strategic_goal": "1-2 sentences: what your opening should accomplish",
   "core_thesis": "1 sentence: your central claim in this debate",
   "argument_structure": [
-    {"point": "main claim #1", "evidence": "what supports it", "taxonomy_anchor": "node_id to ground it"},
-    {"point": "main claim #2", "evidence": "what supports it", "taxonomy_anchor": "node_id to ground it"}
+    {"point": "your one main claim", "evidence": "what supports it", "taxonomy_anchor": "node_id to ground it"}
   ],
   "framing_choices": [
     {"frame": "how you will frame the issue", "why": "why this framing favors your perspective"},
@@ -241,11 +240,7 @@ IMPORTANT: You may only attribute named positions to speakers whose openings app
 
 Execute the argument plan above. Write your opening statement following the plan's structure.
 
-ADDRESS YOUR ANTICIPATED CHALLENGES: For each challenge in your plan's anticipated_challenges,
-make a deliberate choice - either (a) pre-empt it in your opening (concede-and-bound it, or
-plant the seed of your rebuttal so it can't land cold later), or (b) deliberately leave it
-unaddressed because raising it now costs more than it saves. Do not silently ignore them.
-Pre-empting your strongest anticipated objection is often the most persuasive move an opening can make.
+${OPENING_CHALLENGE_RULE}
 
 OUTPUT CONSTRAINTS:
 - NODE-ID PROHIBITION: Never surface taxonomy node IDs in statement text. Use plain language.
@@ -254,7 +249,7 @@ OUTPUT CONSTRAINTS:
 - TURN SYMBOLS: Choose 1-3 Unicode symbols (emoji) that capture your argument's essence. Tooltip: 1-sentence analogy connecting the symbol to your argument.
 - EPISTEMIC DEPTH: Prefer narrow, evidence-grounded claims over broad assertions. A claim backed by a specific statistic, case, or precedent generates more productive engagement than a sweeping generalization. Ask: 'Does this claim invite a substantive response, or just a dismissal?' If the latter, narrow it until a thoughtful opponent would need to bring counter-evidence rather than just disagree.
 
-${STATEMENT_PARAGRAPHS}
+${statementParagraphs()}
 
 ${getStyleReinforcement(input.audience)}
 ${input.narrativeVoicing ? `${NARRATIVE_CHECK_INSTRUCTION}\n` : ''}

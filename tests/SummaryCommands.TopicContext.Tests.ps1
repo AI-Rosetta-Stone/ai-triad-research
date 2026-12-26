@@ -132,6 +132,9 @@ BeforeAll {
         }
         Mock Get-AIModelKeyStatus -ModuleName AITriad { [pscustomobject]@{ HasKey = $true; Backend = 'stub'; EnvHint = 'STUB' } }
         Mock Get-Prompt -ModuleName AITriad { "PROMPT:$Name" }   # the prompt files' own wording is not pinned here
+        # A new topic's replies name sentences (t/3437, tested in SentenceSummary.Tests.ps1). This file pins which topic's camps the
+        # commands follow, so both topics answer in the same form.
+        Mock Get-SentenceSummaryContext -ModuleName AITriad { $null }
         Mock Resolve-AIApiKey -ModuleName AITriad { 'stub-key' }
         Mock Assert-DataWriteAllowed -ModuleName AITriad { }
         Mock Update-AITSourceIndex -ModuleName AITriad { }
@@ -167,7 +170,7 @@ BeforeAll {
         foreach ($rec in $r.Records) {
             if ($rec -is [System.Management.Automation.InformationRecord]) { $lines.Add("host: $($rec.MessageData)") }
             elseif ($rec -is [System.Management.Automation.WarningRecord]) {
-                if ($rec.Message -notlike 'topic.json not found at*' -and $rec.Message -notlike '*camp-bridge filter not applied*') { $lines.Add("warning: $($rec.Message)") }
+                if ($rec.Message -notlike 'topic.json not found at*' -and $rec.Message -notlike '*camp-bridge filter not applied*' -and $rec.Message -notlike '*has no web address*') { $lines.Add("warning: $($rec.Message)") }
             }
             else { foreach ($l in @(script:Get-ValueLine $rec 'out')) { $lines.Add($l) } }
         }
@@ -176,7 +179,7 @@ BeforeAll {
         if ($r.Metadata.PSObject.Properties['context_rot'] -and $r.Metadata.context_rot.PSObject.Properties['extraction_density']) { $r.Metadata.context_rot.extraction_density = '<LENGTH>' }
         foreach ($t in $script:Prompts) {
             # Intended (t/3361): a new topic's relevance question names its own domain.
-            if ($Pack) { $t = $t -replace '(?<=Classify which ).+?(?= perspectives)', 'AI policy' }
+            if ($Pack) { $t = $t -replace '(?<=Classify which ).+?(?= perspectives)', 'AI policy' -replace '(?<=PROMPT:pov-summary)-sentences', '' }
             foreach ($w in ($t -split '[^\w.-]+')) { if ($w) { $lines.Add("prompt word: $w") } }
         }
         foreach ($l in @(script:Get-ValueLine $r.Summary 'summary') + @(script:Get-ValueLine $r.Metadata 'metadata')) { if ($l -notmatch '\.camp_bridge_(dropped|trimmed) = ') { $lines.Add($l) } }
@@ -225,8 +228,8 @@ Describe 'the summary commands follow the active topic (t/2798 slice 2)' -Tag 's
 
     It 'pack-a gives the same answer for its own camps: <Name>' -ForEach $script:Commands {
         # Intended differences: a new topic keeps one conflicts.json and logs conflicts from a batch too (t/3185, TopicConflicts.Tests.ps1),
-        # and it checks a claim's figure against the document's sentence and says so (t/3395, SummaryClaimSentence.Tests.ps1).
-        $Conflict = 'Created new conflict|Appended to .*conflict|is missing potential_conflict_id|claim-sentence: '
+        # and it checks a claim's figure against the document's sentence and counts unhedged camp readings (t/3395, SummaryClaimSentence.Tests.ps1).
+        $Conflict = 'Created new conflict|Appended to .*conflict|is missing potential_conflict_id|claim-sentence: |camp_readings_unhedged'
         $got = @(script:Get-Transcript $Name $script:PackCamps -Pack | Where-Object { $_ -notmatch $Conflict })
         $got | Should -Be @([System.IO.File]::ReadAllLines((Join-Path $script:GoldenDir "$Name.txt")) | Where-Object { $_ -notmatch $Conflict })
     }

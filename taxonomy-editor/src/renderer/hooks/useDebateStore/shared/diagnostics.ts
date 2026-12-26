@@ -4,6 +4,7 @@
 import type { DebateSession, EntryDiagnostics, DebateDiagnostics } from '../../../types/debate';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
+import { recordFigureCheck } from './figureRecord';
 
 // ── Adaptive staging signal history ──────────────────────────────────
 // Per-round signal values for priorSignals.get() and priorSignals.movingAverage().
@@ -78,6 +79,7 @@ export function recordDiagnostic(
   };
 
   diag.entries[entryId] = { ...diag.entries[entryId], ...data };
+  recordFigureCheck(debate, diag.entries, entryId, data); // t/3398
 
   // Update overview counters
   if (data.response_time_ms) {

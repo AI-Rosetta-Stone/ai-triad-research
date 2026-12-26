@@ -10,6 +10,7 @@
 import { useState, useMemo, useCallback } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { POVER_INFO } from '../../types/debate';
+import { useTopicSeats } from '../../topic/seats';
 import type { ArgumentNetworkNode, ArgumentNetworkEdge } from '../../types/debate';
 import { ArgumentGraph, GraphNodeDetailPanel } from '../taxonomy/ArgumentGraph';
 import './TimelineScrubber.css';
@@ -52,15 +53,16 @@ export function TimelineScrubber({ nodes, edges }: TimelineScrubberProps) {
     return entry?.value ?? null;
   }, [activeDebate, currentTurn]);
 
-  // Turn speaker label
+  // Turn speaker label: the topic's own seats first (t/3348)
+  const seats = useTopicSeats();
   const turnSpeaker = useMemo(() => {
     const entry = activeDebate?.transcript.find(
       (e, i) => (e.type === 'statement' || e.type === 'opening') &&
         nodes.some(n => n.source_entry_id === e.id && n.turn_number === currentTurn)
     );
     if (!entry) return null;
-    return POVER_INFO[entry.speaker as keyof typeof POVER_INFO]?.label ?? entry.speaker;
-  }, [activeDebate, nodes, currentTurn]);
+    return seats.find(seat => seat.key === entry.speaker)?.label ?? POVER_INFO[entry.speaker as keyof typeof POVER_INFO]?.label ?? entry.speaker;
+  }, [activeDebate, nodes, currentTurn, seats]);
 
   // Playback
   const handlePlay = useCallback(() => {

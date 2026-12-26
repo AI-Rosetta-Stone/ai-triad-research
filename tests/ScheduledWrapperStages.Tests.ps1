@@ -12,6 +12,7 @@ BeforeDiscovery {
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    . (Join-Path $PSScriptRoot '..' 'operations' 'devops' 'scheduled' 'ContainedProcess.ps1')   # t/3124: the shipped Invoke-BoundedProcess calls it
     Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:Names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor'
     $script:Dir = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled')).Path
@@ -76,7 +77,8 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
         $r.TimedOut | Should -BeFalse
         $r.Code | Should -Be 0
         ($r.Out -join ' ') | Should -Match 'git version'
-        ($script:Logged -join "`n") | Should -Match '^stage git version: exit 0 in \d+\.\d s$'
+        (@($script:Logged | Where-Object { $_ -notmatch '^quiet ' }) -join "`n") | Should -Match '^stage git version: exit 0 in \d+\.\d s$'
+        if ($IsWindows) { ($script:Logged -join "`n") | Should -Match '(?m)^quiet git version: longest quiet [\d.]+ s, final quiet' }   # t/3124
         $bad = Invoke-BoundedProcess -File 'git' -ArgumentList @('-C', (Join-Path ([IO.Path]::GetTempPath()) ('no-such-' + [guid]::NewGuid().ToString('N'))), 'status') -TimeoutSeconds 30 -Stage 'git status'
         $bad.TimedOut | Should -BeFalse
         $bad.Code | Should -Not -Be 0
@@ -250,7 +252,8 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
             & git -C $b init -q 2>&1 | Out-Null
             $sub = Join-Path $b 'plain'; New-Item -ItemType Directory -Path $sub | Out-Null
             { Assert-WorktreeIsOwnTopLevel -Dir $b } | Should -Not -Throw
-            ($script:Logged -join "`n") | Should -Match '^stage guard: exit 0 in \d+\.\d s$' -Because 'the default runner is the bounded call named guard'
+            (@($script:Logged | Where-Object { $_ -notmatch '^quiet ' }) -join "`n") | Should -Match '^stage guard: exit 0 in \d+\.\d s$' -Because 'the default runner is the bounded call named guard'
+            if ($IsWindows) { ($script:Logged -join "`n") | Should -Match '(?m)^quiet guard: longest quiet [\d.]+ s, final quiet' }   # t/3124
             { Assert-WorktreeIsOwnTopLevel -Dir $sub } | Should -Throw '*is not a worktree*'
         } finally { Remove-Item $b -Recurse -Force -ErrorAction SilentlyContinue }
     }
@@ -291,14 +294,22 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
         $procs = @(
             (New-Proc 'git' 300 $t.AddMinutes(5) 1.25), (New-Proc 'git' 100 $t 0.5), (New-Proc 'git' 200 'denied' $null),
             (New-Proc 'node' 1 $t 2.0), (New-Proc 'node' 2 $t 3.0), (New-Proc 'pwsh' 3 $t 1.0))
-        $snap = Get-StallSnapshot -MaxGit 1000 -Source { $procs }.GetNewClosure()
+        $os = { [pscustomobject]@{ FreePhysicalMemory = 524288; TotalVisibleMemorySize = 33030144; FreeVirtualMemory = 4823449; TotalVirtualMemorySize = 87975526 } }
+        $paging = { [pscustomobject]@{ PagesPersec = 110000 } }
+        $mem = 'memory: free 0[.,]5 of 31[.,]5 GB, commit free 4[.,]6 of 83[.,]9 GB, pages/s 110000'
+        $snap = Get-StallSnapshot -MaxGit 1000 -Source { $procs }.GetNewClosure() -OsSource $os -PagingSource $paging
         $snap | Should -Match '^snapshot: processes git=3 node=2 pwsh=1; git: '
-        $snap | Should -Match 'git: id 100 started 01:00:00Z cpu 0[.,]5 s \| id 300 started 01:05:00Z cpu 1[.,]2\d? s \| id 200 started \? cpu \? s$'
+        $snap | Should -Match 'git: id 100 started 01:00:00Z cpu 0[.,]5 s \| id 300 started 01:05:00Z cpu 1[.,]2\d? s \| id 200 started \? cpu \? s; '
+        $snap | Should -Match ('; ' + $mem + '$')
         $snap | Should -Not -Match 'Authorization|Bearer|ghp_|extraheader|fetch'
         ($snap -split "`n").Count | Should -Be 1
-        (Get-StallSnapshot -MaxGit 1 -Source { $procs }.GetNewClosure()) | Should -Match 'git: id 100 started 01:00:00Z cpu 0[.,]5 s$'
-        (Get-StallSnapshot -Source { @() }) | Should -Be 'snapshot: processes none seen; no git process running'
-        (Get-StallSnapshot -Source { throw 'boom' }) | Should -Be 'snapshot: unavailable (boom)'
+        (Get-StallSnapshot -MaxGit 1 -Source { $procs }.GetNewClosure() -OsSource $os -PagingSource $paging) | Should -Match 'git: id 100 started 01:00:00Z cpu 0[.,]5 s; memory: '
+        (Get-StallSnapshot -Source { @() } -OsSource $os -PagingSource $paging) | Should -Match ('^snapshot: processes none seen; no git process running; ' + $mem + '$')
+        (Get-StallSnapshot -Source { throw 'boom' } -OsSource $os -PagingSource $paging) | Should -Match ('^snapshot: unavailable \(boom\); ' + $mem + '$')
+        # a memory query that fails or times out never loses the rest of the line
+        (Get-StallSnapshot -Source { @() } -OsSource { throw 'Timed out' } -PagingSource $paging) | Should -Be 'snapshot: processes none seen; no git process running; memory: unavailable (Timed out), pages/s 110000'
+        (Get-StallSnapshot -Source { @() } -OsSource $os -PagingSource { throw 'Timed out' }) | Should -Match 'commit free 4[.,]6 of 83[.,]9 GB, pages/s \?$'
+        (Get-StallSnapshot -Source { @() } -OsSource { } -PagingSource { }) | Should -Be 'snapshot: processes none seen; no git process running; memory: unavailable (no data), pages/s ?'
     }
 
     It 'Get-StallSnapshot on the live process list names this very pwsh and never throws' {
@@ -465,7 +476,7 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
 
     It 'Invoke-BoundedProcess starts the program Resolve-ProgramPath returned (the call goes through it, nothing else)' {
         $text = Get-Content -Raw (Join-Path $script:Dir "$($script:Cur).ps1")
-        $text | Should -Match '\[Diagnostics\.ProcessStartInfo\]::new\(\(Resolve-ProgramPath -File \$File -Stage \$Stage\)\)'
+        $text | Should -Match 'Invoke-ContainedProcess -File \(Resolve-ProgramPath -File \$File -Stage \$Stage\)'
         $text | Should -Not -Match 'Get-Command -Name \$File[^\r\n]*Select-Object -First 1'
     }
 

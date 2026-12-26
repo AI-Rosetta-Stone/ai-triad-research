@@ -253,6 +253,32 @@ Describe 'Invoke-TaxEditorSmokeTest — embedding probe is its OWN category, NON
         }
     }
 
+    It 'is skipped, and says why, on a site that serves another topic; runs on the AI topic and on a site that does not say (t/3449): <Case>' -ForEach @(
+        @{ Case = 'another topic'; Body = @{ id = 'tidal-power'; manifest = @{} }; Status = 'skipped'; Calls = 0 }
+        @{ Case = 'the AI topic'; Body = @{ id = 'ai-policy'; manifest = @{} }; Status = 'ok'; Calls = 1 }
+        @{ Case = 'no manifest'; Body = @{ id = 'stub-item' }; Status = 'ok'; Calls = 1 }
+        @{ Case = 'no id'; Body = @{ manifest = @{} }; Status = 'ok'; Calls = 1 }
+        @{ Case = 'a failed answer'; Body = @{ id = 'tidal-power'; manifest = @{} }; Success = $false; Status = 'ok'; Calls = 1 }
+    ) {
+        InModuleScope AITriad -Parameters @{ Body = $Body; Status = $Status; Calls = $Calls; Ok = ($Success -ne $false) } {
+            param($Body, $Status, $Calls, $Ok)
+            $script:TopicOk = $Ok
+            $script:TopicBody = [pscustomobject]$Body
+            Mock New-AnonymousWebSession -MockWith { $null }
+            Mock Invoke-RemoteCheck -MockWith { [pscustomobject]@{ Success = $script:TopicOk; StatusCode = 200; ResponseMs = 1; Body = $script:TopicBody; Error = $null } }
+            Mock Measure-EmbeddingLatency -MockWith { [pscustomobject]@{ DurationMs = 150; Status = 'ok'; Count = 4; HttpStatus = 200; CeilingSec = 2; NodeIds = @('x'); Error = $null } }
+            $out = @(Invoke-SmokeEmbeddingLatencyPhase -BaseUrl 'https://stub' -TimeoutSec 5 -CeilingSec 2 6>&1)
+            $out[-1].Status | Should -Be $Status
+            Should -Invoke Measure-EmbeddingLatency -Times $Calls -Exactly
+            if ($Calls -eq 0) {
+                $why = "the probe asks for ideas of the AI topic, and the site serves 'tidal-power'"
+                $out[-1].Ms, $out[-1].Reason, $out[-1].Summary | Should -Be @(0, $why, "skipped: $why")
+                "$($out[1])" | Should -BeLike "*SKIPPED*skipped: $why*"
+                "$out" | Should -Not -Match '::warning::'
+            }
+        }
+    }
+
     It 'a probe that returns no vectors is a warning with the reason, and does not sink OverallPass (t/621)' {
         InModuleScope AITriad {
             Mock Measure-EmbeddingLatency -MockWith {

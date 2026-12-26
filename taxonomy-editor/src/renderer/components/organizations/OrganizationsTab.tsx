@@ -9,6 +9,8 @@ import { OrganizationDetail, OrgLogo } from './OrganizationDetail';
 import { DocLink } from '../shared/TheoryLink';
 import type { Organization, PovStance, PovAlignmentTier } from '../../bridge/types';
 import { useCampColor, useCampShort } from '../shared/campOptions';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
+import { useTopic } from '../../topic/TopicProvider';
 
 const TIER_TO_SCORE: Record<PovAlignmentTier, number> = {
   opposes: -1.0, leans_against: -0.5, mixed_or_silent: 0, leans_toward: 0.5, champions: 1.0,
@@ -20,7 +22,8 @@ const POV_OPTIONS = ['accelerationist', 'safetyist', 'skeptic'] as const;
 
 function PovDots({ alignment }: { alignment?: Organization['pov_alignment'] }) {
   const campColor = useCampColor();
-  if (!alignment) return null;
+  const isAiTopic = isBuiltinTopic(useTopic()); // t/3349: alignment is recorded against the AI camps only
+  if (!alignment || !isAiTopic) return null;
   return (
     <span className="orgs-tab-pov-dots">
       {(['accelerationist', 'safetyist', 'skeptic'] as const).map((pov) => {
@@ -42,9 +45,33 @@ function PovDots({ alignment }: { alignment?: Organization['pov_alignment'] }) {
   );
 }
 
-export function OrganizationsTab() {
+/** t/3349: alignment is recorded against the AI camps only, so another topic has no camp filter. */
+function CampFilterButtons({ selected, onSelect }: { selected?: string; onSelect: (pov: string | undefined) => void }) {
   const campColor = useCampColor();
   const campShort = useCampShort();
+  if (!isBuiltinTopic(useTopic())) return null;
+  return (
+    <>
+      {POV_OPTIONS.map((pov) => (
+        <button
+          key={pov}
+          className={`btn-xs orgs-tab-pov-btn${selected === pov ? '' : ' btn-ghost'}`}
+          // eslint-disable-next-line local/no-inline-style -- background/color/border depend on selected pov filter
+          style={{
+            background: selected === pov ? campColor(pov) : undefined,
+            color: selected === pov ? 'var(--bg-primary)' : campColor(pov),
+            border: `1px solid ${campColor(pov)}`,
+          }}
+          onClick={() => onSelect(selected === pov ? undefined : pov)}
+        >
+          {campShort(pov).toUpperCase()}
+        </button>
+      ))}
+    </>
+  );
+}
+
+export function OrganizationsTab() {
   const {
     organizations, selectedOrg, loading, error,
     searchQuery, filters,
@@ -116,21 +143,7 @@ export function OrganizationsTab() {
             <option value="">All types</option>
             {TYPE_OPTIONS.map((t) => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
           </select>
-          {POV_OPTIONS.map((pov) => (
-            <button
-              key={pov}
-              className={`btn-xs orgs-tab-pov-btn${filters.pov === pov ? '' : ' btn-ghost'}`}
-              // eslint-disable-next-line local/no-inline-style -- background/color/border depend on selected pov filter
-              style={{
-                background: filters.pov === pov ? campColor(pov) : undefined,
-                color: filters.pov === pov ? 'var(--bg-primary)' : campColor(pov),
-                border: `1px solid ${campColor(pov)}`,
-              }}
-              onClick={() => setFilters({ ...filters, pov: filters.pov === pov ? undefined : pov })}
-            >
-              {campShort(pov).toUpperCase()}
-            </button>
-          ))}
+          <CampFilterButtons selected={filters.pov} onSelect={(pov) => setFilters({ ...filters, pov })} />
           {(filters.type || filters.pov || searchQuery) && (
             <button
               className="btn-xs btn-ghost orgs-tab-fs-2xs"

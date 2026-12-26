@@ -19,7 +19,9 @@ export type TopicGateState =
   | { open: true }
   | { open: false; reason: 'other_topic'; topicId: string; topicName: string }
   | { open: false; reason: 'in_setup' }
-  | { open: false; reason: 'broken'; detail: string };
+  | { open: false; reason: 'broken'; detail: string }
+  // 'check_failed' is produced only by the renderer, when the gate call itself rejects (Design, p/426#26); main never emits it.
+  | { open: false; reason: 'check_failed'; detail: string };
 
 export const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err)).slice(0, 300);
 

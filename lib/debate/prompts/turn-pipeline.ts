@@ -29,6 +29,9 @@ import {
   advanceRule,
   PHASE_INSTRUCTIONS,
   STATEMENT_PARAGRAPHS,
+  statementParagraphs,
+  capsLength,
+  planLength,
 } from './shared-instructions.js';
 import { _buildMoveHistoryBlock } from './opening.js';
 import { buildLeadInBlock, type LeadInNodes } from './leadIn.js';
@@ -333,6 +336,8 @@ Consider how the moderator's point relates to your own position and plan a brief
     ? `\n=== ACTIVE CRUXES ===\n${input.currentCruxContext}\nYour plan MUST engage at least one active crux. Identify which planned move addresses which crux.\n`
     : '';
 
+  const length = planLength(capsLength(pi));
+
   return `You are ${input.label}, planning your argumentative strategy for your next debate turn.
 ${getCharacterBlock(input.pov, input.soul, true)}
 Your perspective: ${input.pov}.
@@ -347,7 +352,7 @@ Each move should be an object: {"move": "MOVE_NAME", "target": "AN-ID (optional)
 
 Plan your argumentative strategy. Consider:
 1. What is your strategic goal for this turn? What should it accomplish?
-2. Which 1-5 dialectical moves will you use, and in what order?
+2. Which ${length.moves} dialectical moves will you use, and in what order?
 3. Which prior claims (by AN-ID) will you engage with?
 4. What is the structure of your argument — how will you open, develop, and close?
 5. How might opponents respond, and how does your plan account for that?
@@ -356,7 +361,7 @@ Plan your argumentative strategy. Consider:
 Match your argument mode to each claim's epistemic type and falsifiability level. Target the opponent's load-bearing assumptions first.
 
 NODE-ID ACCURACY: Copy taxonomy node IDs exactly as they appear in the situation brief. Do NOT modify, prefix, or "correct" them.
-
+${length.line}
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "strategic_goal": "1-2 sentences: what this turn should accomplish${input.currentCruxContext ? ' — reference which active crux(es) you will engage' : ''}",
@@ -373,7 +378,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
 
 planned_claims: list each claim this turn will assert. strength is 0 to 1, how well you can support it; be strict. target and relation (attacks or supports) name the earlier claim it answers; leave both out if it answers none.
 
-target_nodes: Select 3-5 taxonomy nodes your strategy will explicitly engage. Choose nodes whose content you will directly reference, build on, or challenge in your argument. These will be threaded to the draft and cite stages for intentional grounding.`;
+target_nodes: Select ${length.nodes} taxonomy nodes your strategy will explicitly engage. Choose nodes whose content you will directly reference, build on, or challenge in your argument. These will be threaded to the draft and cite stages for intentional grounding.`;
 }
 
 /**
@@ -478,8 +483,8 @@ PARAGRAPH STRUCTURE:
 ${limitsParagraphOne(pi)
   ? `- Paragraph 1 (exactly 2-3 sentences): Your direct response to the moderator's challenge. Address what was asked before pivoting.
 - After that: your substantive argument, one idea per paragraph.
-${STATEMENT_PARAGRAPHS}`
-  : STATEMENT_PARAGRAPHS}
+${statementParagraphs(pi)}`
+  : statementParagraphs(pi)}
 
 OUTPUT CONSTRAINTS:
 - ATTRIBUTION FIDELITY: You may only attribute positions to other debaters that they have explicitly stated in the debate history. Do not infer, extrapolate, or fabricate positions. Phrases like "your solution is X" or "you're arguing for Y" must correspond to something actually said — not an implication you've constructed. Misrepresenting another debater's position undermines the debate's integrity and will be flagged.

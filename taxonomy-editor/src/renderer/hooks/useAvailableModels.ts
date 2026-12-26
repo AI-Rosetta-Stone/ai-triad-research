@@ -80,6 +80,16 @@ function liveLabel(e: DynamicModelEntry): string {
   return size ? `${e.apiModelId} · ${size}` : e.apiModelId;
 }
 
+let registering: Promise<void> | null = null;
+
+/** t/3428: the overlay is per process and empty after a restart, so a saved `ollama:` id doesn't resolve until its server is listed.
+ *  Never rejects: an unreachable server is recorded by readLive, and the call that needs the model reports it. */
+export function registerSavedOllamaModels(): Promise<void> {
+  if (!liveListingAvailable() || (cache && !cache.error)) return Promise.resolve();
+  registering ??= readSavedUrl().then(readLive).then((result) => { cache = result; }).finally(() => { registering = null; });
+  return registering;
+}
+
 async function readSavedUrl(): Promise<string> {
   let host = OLLAMA_DEFAULT_BASE_URL;
   try {

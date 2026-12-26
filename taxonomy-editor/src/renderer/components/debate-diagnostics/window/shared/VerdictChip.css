@@ -30,3 +30,8 @@
   background: var(--error-bg);
   color: var(--error-text);
 }
+
+.verdict-chip--neutral {
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+}

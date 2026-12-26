@@ -7,6 +7,85 @@
 
 import type { FactVerdict } from '@lib/debate/types';
 import { FACT_VERDICT_LABEL } from '@lib/debate/factCheckExport';
+import { normalizeVerdict } from '@lib/debate/types/factVerdict';
+
+export const NOT_COMPLETED_TEXT = "This check couldn't be completed.";
+export const NO_VERDICT_TEXT = 'No verdict was recorded for this check.';
+
+/**
+ * t/3411: the check an entry stores, in the shape the card reads. A check a person asked for keeps it in `metadata.fact_check`. An
+ * automatic one (`source: 'auto'`) keeps flat fields, with the model's answer in `evidence`; one scored from our own documents
+ * (`source: 'evidence_qbaf'`) keeps a strength and counts. Display only: the saved entry is not changed.
+ */
+export function storedCheckOf(metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (metadata?.fact_check) return metadata.fact_check as Record<string, unknown>;
+  if (metadata?.source === 'evidence_qbaf') return ownDocumentsCheck(metadata);
+  if (metadata?.source !== 'auto') return undefined;
+  if (metadata.verdict === 'pending') {
+    return { verdict: 'pending', finding: NOT_COMPLETED_TEXT, checked_text: metadata.claim_text, target_an_id: metadata.claim_id };
+  }
+  return {
+    verdict: typeof metadata.verdict === 'string' ? normalizeVerdict(metadata.verdict) : undefined,
+    explanation: typeof metadata.evidence === 'string' ? metadata.evidence : '',
+    checked_text: metadata.claim_text,
+    target_an_id: metadata.claim_id,
+    web_search_used: metadata.web_search_used,
+    web_search_queries: metadata.web_search_queries,
+    web_search_citations: metadata.web_search_citations,
+  };
+}
+
+/** The engine's own cut-offs (claimExtractionPipeline/helpers.ts, runEvidenceQbaf), which sets the claim's status from the same strength. */
+function ownDocumentsVerdict(strength: unknown): FactVerdict | undefined {
+  if (typeof strength !== 'number') return undefined;
+  return strength >= 0.6 ? 'supported' : strength <= 0.4 ? 'disputed' : 'unverifiable';
+}
+
+export function ownDocumentsText(support: unknown, contradict: unknown): string {
+  const s = typeof support === 'number' ? support : 0;
+  const c = typeof contradict === 'number' ? contradict : 0;
+  return `Scored from the project's documents: ${s} ${s === 1 ? 'passage supports' : 'passages support'} this claim and ${c} ${c === 1 ? 'contradicts' : 'contradict'} it.`;
+}
+
+function ownDocumentsCheck(metadata: Record<string, unknown>): Record<string, unknown> {
+  return {
+    verdict: ownDocumentsVerdict(metadata.computed_strength),
+    finding: ownDocumentsText(metadata.support_count, metadata.contradict_count),
+    checked_text: metadata.claim_text,
+    target_an_id: metadata.claim_id,
+  };
+}
+
+/** t/3411: a check a person asked for with no saved web source. Judged from what was saved, never from `web_search_used`, which reads
+ *  true on checks with nothing to show for a search. It doesn't say no search ran: that can't be told. */
+export function hasNoRecordedSources(metadata: Record<string, unknown> | undefined): boolean {
+  const check = metadata?.fact_check as { web_search_citations?: unknown[] } | undefined;
+  return !!check && !check.web_search_citations?.length;
+}
+
+/** The collapsed row's tag for a result with nothing outside the model behind it (t/1175, t/3411); such a card wears no verdict
+ *  colour. Undefined for any other check. */
+export function uncheckedTagOf(metadata: Record<string, unknown> | undefined, grounding: unknown): 'no web search' | 'no web sources' | undefined {
+  if (isUnsearchedAutoCheck(metadata)) return 'no web search';
+  return grounding === 'none' || hasNoRecordedSources(metadata) ? 'no web sources' : undefined;
+}
+
+/** The check the card draws. With no verdict and no text the card would be a bare pill, so it says none was recorded. */
+export function cardCheckOf(metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  const check = storedCheckOf(metadata);
+  return check?.verdict || check?.finding || check?.explanation ? check : { ...check, finding: NO_VERDICT_TEXT };
+}
+
+/** t/3411: whether the card has anything to say about a web search: not for a score from our own documents, nor a check that never finished. */
+export function hasWebSearchSection(metadata: Record<string, unknown> | undefined): boolean {
+  return metadata?.source !== 'evidence_qbaf' && !(metadata?.source === 'auto' && metadata.verdict === 'pending');
+}
+
+/** t/3411: an automatic check with a result and no recorded web search, so the result is the model's own answer. A check still
+ *  pending has no result to qualify. An entry that records nothing about a search counts as not recorded. */
+export function isUnsearchedAutoCheck(metadata: Record<string, unknown> | undefined): boolean {
+  return metadata?.source === 'auto' && !metadata.fact_check && metadata.web_search_used !== true && metadata.verdict !== 'pending';
+}
 
 /** §3: the pill text, derived from the one label source the exports use (t/772), so the card and the
  *  exports can't drift. The word is always shown, so colour is never the only signal. */
@@ -16,11 +95,11 @@ export const FACT_PILL_TEXT: Record<FactVerdict | 'pending', string> = {
   disputed: FACT_VERDICT_LABEL.disputed.toUpperCase(),
   false: FACT_VERDICT_LABEL.false.toUpperCase(),
   unverifiable: FACT_VERDICT_LABEL.unverifiable.toUpperCase(),
-  pending: 'CHECKING…',
+  pending: 'NOT COMPLETED', // t/3411: a saved entry is never still running; 'pending' means the check failed
 };
 
 export function pillTextOf(verdict: string | undefined): string {
-  if (!verdict) return FACT_PILL_TEXT.pending;
+  if (!verdict) return 'NO VERDICT'; // t/3411 (Design): 'unknown' would read as a finding about the claim
   return (FACT_PILL_TEXT as Record<string, string>)[verdict] ?? verdict.toUpperCase();
 }
 

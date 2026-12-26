@@ -5,7 +5,8 @@
 // titles, authors and links are null for EVERY row (rows then show the id and the quote only), and a note on a row only when SOME rows have the field. Never red, never an error.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { SourceReference, SourceCardMeta } from '../../../../../lib/sourceIndex/types';
 
 vi.mock('@bridge', () => ({ api: { getNodeSources: vi.fn(), openExternal: vi.fn() } }));

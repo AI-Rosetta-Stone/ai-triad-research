@@ -260,6 +260,11 @@ function buildElectronApi() {
 
   topicForget: (folder: string): Promise<void> =>
     ipcRenderer.invoke('topic-forget', folder),
+  topicNewPlace: (name: string): Promise<{ folder: string; problem: string | null; about?: 'place' }> => ipcRenderer.invoke('topic-new-place', name),
+  topicNewChangePlace: (): Promise<{ cancelled: boolean }> => ipcRenderer.invoke('topic-new-change-place'),
+  topicNewCreate: (name: string): Promise<{ ok: true } | { ok: false; reason: string; cancelled?: true }> => ipcRenderer.invoke('topic-new-create', name),
+  topicShowFolder: (folder: string): Promise<void> =>
+    ipcRenderer.invoke('topic-show-folder', folder),
 
   pickDirectory: (defaultPath?: string): Promise<{ cancelled: boolean; path?: string }> =>
     ipcRenderer.invoke('pick-directory', defaultPath),
@@ -363,7 +368,7 @@ function buildElectronApi() {
   // t/4048: servedModel is the registry id the call actually resolved to (after defaulting) —
   // desktop has no fallback chain, so it always equals the requested/defaulted model; present so
   // the debate store can mark the run 'tracked' (e/268#6 condition 3; see embeddings.ts).
-  generateText: (payload: { prompt: string; model?: string; timeoutMs?: number; temperature?: number; requestId?: string; maxTokens?: number }): Promise<{ text: string; stopReason?: StopReason; diagnostics?: ProviderCallDiagnostics; servedModel?: string }> =>
+  generateText: (payload: { prompt: string; model?: string; timeoutMs?: number; temperature?: number; requestId?: string; maxTokens?: number; jsonMode?: boolean }): Promise<{ text: string; stopReason?: StopReason; diagnostics?: ProviderCallDiagnostics; servedModel?: string }> =>
     ipcRenderer.invoke('generate-text', payload),
 
   cancelGenerate: (requestId: string): void =>
@@ -586,6 +591,11 @@ function buildElectronApi() {
   // stores the latest value, read by the will-prevent-unload close-confirm dialog.
   setUnloadReason: (reason: 'edits' | 'debate' | 'both' | null): void => {
     ipcRenderer.send('set-unload-reason', reason);
+  },
+
+  // t/3504: true while a topic setup edit is waiting to be saved, so a restart or a close asks first.
+  setTopicDraftWaiting: (waiting: boolean): void => {
+    ipcRenderer.send('set-topic-draft-waiting', waiting);
   },
 
   growWindow: (deltaWidth: number): Promise<void> =>
@@ -927,6 +937,16 @@ function buildElectronApi() {
     ipcRenderer.invoke('topic-setup-read-subtopics'),
   readTopicSetupCamps: (): Promise<import('../shared/topicSetupContract.js').TopicCampsRead> =>
     ipcRenderer.invoke('topic-setup-read-camps'),
+  isTopicSetupSourceOnly: (): Promise<boolean> =>
+    ipcRenderer.invoke('topic-setup-source-only'),
+  readTopicSetupSeeds: (): Promise<import('../shared/topicSetupContract.js').TopicSeedsRead> =>
+    ipcRenderer.invoke('topic-setup-read-seeds'),
+  readTopicSetupVoices: (): Promise<import('../shared/topicSetupContract.js').TopicVoicesRead> =>
+    ipcRenderer.invoke('topic-setup-read-voices'),
+  readTopicSetupTestDebate: (): Promise<import('../shared/topicSetupContract.js').TopicTestDebateRead> =>
+    ipcRenderer.invoke('topic-setup-read-test-debate'),
+  isPowerShellAvailable: (): Promise<boolean> =>
+    ipcRenderer.invoke('topic-setup-powershell-present'),
   onTopicCommandProgress: (callback: (message: import('../shared/topicSetupContract.js').TopicProgressMessage) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: import('../shared/topicSetupContract.js').TopicProgressMessage) => callback(data);
     ipcRenderer.on('topic-setup-progress', listener);

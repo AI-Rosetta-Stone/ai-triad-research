@@ -15,6 +15,8 @@ import { defaultCampPrefix } from '../../navigation/campTabs';
 import { pageAddress } from '../../lib/siteAddress';
 import { campColorRef } from '../../topic/campColors';
 import type { PovTaxonomyFile } from '../../types/taxonomy';
+import { TopicStanding } from '../topicHome/TopicStanding';
+import { DocumentsMissingNote } from './DocumentsMissingNote';
 import './ReadingTopicHome.css';
 
 const DEFAULT_STEPS = [
@@ -56,6 +58,8 @@ export function ReadingTopicHome() {
           <h1 className="rth-title">{topic.name}</h1>
           <p className="rth-summary">{topic.summary}</p>
         </header>
+        <DocumentsMissingNote />
+        <TopicStanding />
 
         <section className="rth-card" aria-labelledby="rth-search-label">
           <h2 className="rth-label" id="rth-search-label">Search this topic</h2>

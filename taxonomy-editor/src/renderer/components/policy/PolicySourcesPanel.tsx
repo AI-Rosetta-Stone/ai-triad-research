@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { useTopic } from '../../topic/TopicProvider';
 import { useState, useEffect, useMemo } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -62,14 +63,6 @@ const STANCE_LABELS: Record<string, string> = {
   disputes: 'Disputes',
 };
 
-const POV_LABELS: Record<string, string> = {
-  accelerationist: 'Acc',
-  safetyist: 'Saf',
-  skeptic: 'Skp',
-};
-
-const POV_FULL: Record<string, string> = { accelerationist: 'Accelerationist', safetyist: 'Safetyist', skeptic: 'Skeptic' };
-
 /** The same node, stance and POV repeated across a document's split parts is one reference. */
 const POLICY_REF_KEY = (r: PolicySourceReference) => `${r.nodeId}\u0000${r.stance}\u0000${r.pov}`;
 
@@ -78,6 +71,7 @@ interface PolicySourcesPanelProps {
 }
 
 export function PolicySourcesPanel({ policyId }: PolicySourcesPanelProps) {
+  const topic = useTopic();
   const [refs, setRefs] = useState<PolicySourceReference[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -144,7 +138,7 @@ export function PolicySourcesPanel({ policyId }: PolicySourcesPanelProps) {
                     <span className={`policy-sources-stance policy-sources-stance-${r.stance}`}>
                       {STANCE_LABELS[r.stance] ?? r.stance}
                     </span>
-                    <span className="policy-sources-pov">{POV_FULL[r.pov] ? <PovShortLabel short={POV_LABELS[r.pov]} full={POV_FULL[r.pov]} /> : r.pov}</span>
+                    <span className="policy-sources-pov">{topic.campByKey(r.pov) ? <PovShortLabel short={topic.campByKey(r.pov)!.shortLabel} full={topic.campByKey(r.pov)!.label} /> : r.pov}</span>
                     <span className="policy-sources-node-id">{r.nodeId}</span>
                   </div>
                 ))}

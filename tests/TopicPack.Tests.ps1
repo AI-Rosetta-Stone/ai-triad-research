@@ -58,6 +58,20 @@ Describe 'New-TopicPack' {
         git -C $Pack.Path ls-files TAXONOMY_VERSION | Should -Be 'TAXONOMY_VERSION'
     }
 
+    It 'has a committed topic check that matches the reviewed template (t/3301)' {
+        $Pack = script:New-Pack 'checked'
+        git -C $Pack.Path ls-files .github | Should -Be '.github/workflows/topic-check.yml'
+        $Read = { param($File) (Get-Content -Raw -LiteralPath $File) -replace "`r`n", "`n" }
+        $Template = & $Read (Join-Path $PSScriptRoot '..' 'operations' 'devops' 'topic-pack' 'topic-check.yml')
+        (& $Read (Join-Path $Pack.Path '.github' 'workflows' 'topic-check.yml')) | Should -BeExactly $Template -Because 'the module ships a copy: update scripts/RosettaStone/templates/topic-check.yml with the template'
+    }
+
+    It 'ignores the log of writes, so the folder stays clean after a run (t/3481)' {
+        $Pack = script:New-Pack 'write-log'
+        Set-Content -LiteralPath (Join-Path $Pack.Path 'data-writes.jsonl') -Value '{}'
+        git -C $Pack.Path status --porcelain | Should -BeNullOrEmpty
+    }
+
     It 'refuses a folder that already holds something' {
         $Folder = Join-Path $TestDrive 'occupied'
         $null = New-Item -ItemType Directory $Folder
@@ -81,6 +95,33 @@ Describe 'New-TopicPack' {
         $Folder = Join-Path $TestDrive 'whatif'
         New-TopicPack -Path $Folder -Name 'x' -WhatIf
         Test-Path $Folder | Should -BeFalse
+    }
+
+    It 'refuses a folder inside OneDrive and leaves nothing behind, by each of its variables (t/3467)' {
+        $Synced = Join-Path $TestDrive 'OneDrive'
+        $null = New-Item -ItemType Directory -Path $Synced
+        foreach ($Variable in 'OneDrive', 'OneDriveConsumer', 'OneDriveCommercial') {
+            $Old = [Environment]::GetEnvironmentVariable($Variable)
+            [Environment]::SetEnvironmentVariable($Variable, $Synced)
+            try {
+                $Folder = Join-Path $Synced 'Documents' 'Energy policy'
+                { New-TopicPack -Path $Folder -Name 'Energy policy' } | Should -Throw "*is in OneDrive*AI Triad topics*"
+                { New-TopicPack -Path $Synced -Name 'x' } | Should -Throw '*is in OneDrive*'
+                @(Get-ChildItem -LiteralPath $Synced -Force) | Should -BeNullOrEmpty
+            }
+            finally { [Environment]::SetEnvironmentVariable($Variable, $Old) }
+        }
+    }
+
+    It 'still creates a topic beside OneDrive, in a folder with spaces in its name (t/3467)' {
+        $Old = $env:OneDrive
+        $env:OneDrive = Join-Path $TestDrive 'OneDrive'
+        try {
+            $Folder = Join-Path $TestDrive 'OneDriveOther' 'Energy policy'
+            (New-TopicPack -Path $Folder -Name 'Energy policy' 6>$null).Name | Should -Be 'Energy policy'
+            Test-Path -LiteralPath (Join-Path $Folder 'setup' 'flow.json') | Should -BeTrue
+        }
+        finally { $env:OneDrive = $Old }
     }
 }
 

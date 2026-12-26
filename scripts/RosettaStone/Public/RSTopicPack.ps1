@@ -37,15 +37,28 @@ function New-RSTopicPack {
         The folder to create.
     .PARAMETER Name
         The topic's working name (up to 80 characters).
+    .PARAMETER SyncedFolder
+        Cloud-synced folders (OneDrive) a pack must not be made in. Blank entries are ignored.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Path,
-        [Parameter(Mandatory)][ValidateLength(1, 80)][ValidatePattern('^[^<>\x00-\x1f\x7f-\x9f\u2028\u2029]+$')][string]$Name
+        [Parameter(Mandatory)][ValidateLength(1, 80)][ValidatePattern('^[^<>\x00-\x1f\x7f-\x9f\u2028\u2029]+$')][string]$Name,
+        [AllowEmptyCollection()][AllowEmptyString()][AllowNull()][string[]]$SyncedFolder = @()
     )
     Set-StrictMode -Version Latest
     $Pack = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path).TrimEnd('\', '/')
+    # t/3467: git is refused in a pack once the sync client marks its folders (reparse points), and the sources would be uploaded.
+    $Comparison = if ($IsWindows) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
+    $RealPack = (Get-RSRealPath -Path $Pack).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+    foreach ($Synced in @($SyncedFolder | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })) {
+        $RealSynced = (Get-RSRealPath -Path $Synced).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+        if ($RealPack.StartsWith($RealSynced, $Comparison)) {
+            $Suggested = [System.IO.Path]::Combine($HOME, 'AI Triad topics', [System.IO.Path]::GetFileName($Pack))
+            Stop-RSTopic -Code 'InvalidInput' -Goal "Create the topic '$Name'" -Problem "That folder is in OneDrive, and a topic can't be kept there. Choose another folder." -Location "New-RSTopicPack ($Pack)" -NextSteps @("Choose a folder outside OneDrive, such as '$Suggested'")
+        }
+    }
     if ([System.IO.File]::Exists($Pack) -or ([System.IO.Directory]::Exists($Pack) -and @([System.IO.Directory]::EnumerateFileSystemEntries($Pack)).Count -gt 0)) {
         Stop-RSTopic -Code 'InvalidInput' -Goal "Create the topic '$Name'" -Problem "'$Pack' already exists and is not an empty folder." -Location 'New-RSTopicPack' -NextSteps @('Choose a new folder')
     }
@@ -58,13 +71,17 @@ function New-RSTopicPack {
         $null = [System.IO.Directory]::CreateDirectory($Full)
         if ($Folder -notin 'setup', 'sources') { [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Full, '.gitkeep'), '', $Utf8) }
     }
-    [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, '.gitignore'), "/sources/`nsetup/flow.lock`nsetup/stage-*.lock`nconflicts/conflicts.lock`n*.tmp`n", $Utf8)
+    [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, '.gitignore'), "/sources/`nsetup/flow.lock`nsetup/stage-*.lock`nconflicts/conflicts.lock`n/data-writes.jsonl`n*.tmp`n", $Utf8)
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, '.gitattributes'), "* text=auto eol=lf`n", $Utf8)
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, 'README.md'), $Readme, $Utf8)
     # The summarizers record it with every summary and refuse to run without it (t/3184).
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, 'TAXONOMY_VERSION'), "1.0.0`n", $Utf8)
     $ConflictsFile = New-RSEmptyConflictsFile -Pack $Pack
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, 'wording', 'wording.json'), "{`n  `"wordingFormat`": 1,`n  `"slots`": {}`n}`n", $Utf8)
+    # t/3301: the topic's repository checks its own files on GitHub. The shipped copy of operations/devops/topic-pack/topic-check.yml.
+    $Workflow = '.github/workflows/topic-check.yml'
+    $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::Combine($Pack, '.github', 'workflows'))
+    [System.IO.File]::Copy([System.IO.Path]::Combine($PSScriptRoot, '..', 'templates', 'topic-check.yml'), [System.IO.Path]::Combine($Pack, $Workflow))
     $null = Update-RSSetupFlow -Path $Pack -Create -Change { param($Flow) $Flow['pending'] = [ordered]@{ name = $Name } }
 
     # sources/ holds other people's documents, so it is its own repository and the pack never tracks a file in it (ADR-0003 section 2).
@@ -81,7 +98,7 @@ function New-RSTopicPack {
         }
     }
     # Paths are named, never '.', so the pack's commit cannot take in the sources repository.
-    $PackFiles = @('.gitattributes', '.gitignore', 'README.md', 'TAXONOMY_VERSION', 'setup/flow.json', 'wording/wording.json', $ConflictsFile) +
+    $PackFiles = @('.gitattributes', '.gitignore', 'README.md', 'TAXONOMY_VERSION', 'setup/flow.json', 'wording/wording.json', $ConflictsFile, $Workflow) +
         @($script:RSPackFolders | Where-Object { $_ -notin 'setup', 'sources' } | ForEach-Object { "$_/.gitkeep" })
     $Commit = Save-RSPackCommit -Path $Pack -Files $PackFiles -Message 'Create the topic pack'
     $SourcesCommit = Save-RSPackCommit -Path $Sources -Files @('.gitattributes', '.gitignore', 'README.md') -Message 'Create the sources repository'
@@ -264,7 +281,7 @@ function Unlock-RSTopicStage {
     Set-StrictMode -Version Latest
     $File = Get-RSStageLockPath -Path $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path) -Stage $Stage
     if ($script:RSTopicStageLocks.ContainsKey($File)) {
-        [System.IO.File]::Delete($File)
+        Remove-RSFileLock -File $File
         $script:RSTopicStageLocks.Remove($File)
     }
 }

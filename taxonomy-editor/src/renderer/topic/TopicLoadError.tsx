@@ -3,6 +3,8 @@
 
 import { useEffect, useRef } from 'react';
 import type { EntryTopicError } from './entryTopic';
+import { isElectronMode } from '@bridge';
+import { TopicList } from '../components/topicSwitcher/TopicList';
 import './TopicLoadError.css';
 
 const COPY: Record<EntryTopicError, { title: string; body: string }> = {
@@ -30,6 +32,8 @@ export function TopicLoadError({ error, detail, restart }: { error: EntryTopicEr
             ? <p>Restart the app after fixing it.</p>
             : <button className="btn btn-primary" type="button" onClick={() => window.location.reload()}>Try again</button>}
       </div>
+      {/* t/3371: the way back when the topic the app was switched to no longer loads (Quality, p/57#1364). */}
+      {isElectronMode() && <TopicList />}
     </main>
   );
 }

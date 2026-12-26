@@ -103,11 +103,19 @@ function Write-GuardedCheckoutState {
         Write-Info $next
         return $false
     }
-    if ([int]$behind -eq 0) {
+    # t/3400: "not behind" is not "up to date": a folder on a side branch, or with commits GitHub's main lacks, has diverged.
+    $branch = git symbolic-ref --short -q HEAD 2>$null
+    $ahead = git rev-list --count origin/main..HEAD 2>$null
+    $apart = @(
+        if ($branch -ne 'main') { if ($branch) { "is on branch '$branch', not main" } else { 'is not on a branch' } }
+        if ([int]$ahead -gt 0) { "has $ahead commit(s) that GitHub's main does not have" }
+        if ([int]$behind -gt 0) { "is $behind commit(s) behind GitHub" }
+    )
+    if ($apart.Count -eq 0) {
         Write-OK "The $Label is up to date with GitHub"
         return $true
     }
-    Write-Warn "The $Label is $behind commit(s) behind GitHub"
+    Write-Warn "The $Label $($apart -join ', and ')"
     Write-Info $next
     return $false
 }

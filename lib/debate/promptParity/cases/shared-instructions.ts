@@ -5,7 +5,7 @@
 import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import type { CaseMap } from '../harness.js';
 import type { DebatePhase } from '../../types.js';
-import { advanceRule, allInstructions, sourceContext, sourceReminder, truncationNotice } from '../../prompts/shared-instructions.js';
+import { advanceRule, allInstructions, sourceContext, sourceReminder, statementParagraphs, truncationNotice } from '../../prompts/shared-instructions.js';
 import { SOURCE_CONTENT } from '../scenario.js';
 
 const PHASES: DebatePhase[] = ['confrontation', 'argumentation', 'concluding'];
@@ -16,6 +16,8 @@ const LONG_DOC = (() => {
 })();
 
 export const cases: CaseMap = {
+  'shared-instructions.statementParagraphs@capped': () => statementParagraphs(),
+  'shared-instructions.statementParagraphs@own-form': () => statementParagraphs({ move: 'COMPRESS', isTargeted: true } as never),
   'shared-instructions.advanceRule@argumentation': () => advanceRule('argumentation'),
   'shared-instructions.advanceRule@concluding': () => advanceRule('concluding'),
   'shared-instructions.allInstructions@none': () => allInstructions(BUILTIN_AI_CONTEXT),
@@ -29,4 +31,4 @@ export const cases: CaseMap = {
   'shared-instructions.sourceReminder@none': () => sourceReminder(undefined),
 };
 
-export const excluded: Record<string, string> = {};
+export const excluded: Record<string, string> = { capsLength: 'a yes/no on the moderator move, not a prompt', planLength: 'the counts and spacing the plan builders insert; its text is PLAN_LENGTH_RULE, snapshotted as a constant' };

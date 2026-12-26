@@ -34,6 +34,7 @@ export function createElectronRunner(): PsRunner {
       if (topic.kind === 'setup') return getDataRootPath(); // t/3407
       return topic.kind === 'pack' ? topic.ctx.packRoot : null;
     },
+    aiFolder: () => (servedTopic().kind === 'ai' ? getDataRootPath() : null),
     chooseFolder,
     registry: () => getMainRegistry(path.join(PROJECT_ROOT, 'ai-models.json')),
     loadKey: (backend) => loadApiKey(backend),

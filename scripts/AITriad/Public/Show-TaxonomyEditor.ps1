@@ -494,21 +494,7 @@ function Start-LegacyElectronMode {
     # the remedy is deletion, gated on the safety check below. Worktree removal on
     # Windows routinely leaves node_modules/ behind (Sage #78), so confirmed residue
     # is deleted automatically in the background rather than reported for hand cleanup.
-    $Orphaned = @(Get-OrphanedWorktree -RepoRoot $CodeRoot)
-    if ($Orphaned.Count -gt 0) {
-        foreach ($OrphanPath in $Orphaned) {
-            $OrphanRel = [System.IO.Path]::GetRelativePath($CodeRoot, $OrphanPath)
-            $Safety = Test-OrphanedWorktreeSafeToDelete -Path $OrphanPath
-            if ($Safety.SafeToDelete) {
-                if (Remove-OrphanedWorktree -Path $OrphanPath) {
-                    Write-Info "Removing orphaned worktree residue in background: $OrphanRel ($($Safety.Reason))"
-                }
-            } else {
-                Write-Warn "Orphaned worktree directory (not registered in git worktree list): $OrphanRel"
-                Write-Warn "   NOT auto-removable: $($Safety.Reason)"
-            }
-        }
-    }
+    Invoke-OrphanedWorktreeReport -RepoRoot $CodeRoot
 
     # Clear any stale process on port 5173 (vite dev server port) before launching
     $staleConn = Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue

@@ -23,8 +23,9 @@ afterEach(() => clearDynamicModels());
 const chatReply = { choices: [{ message: { content: 'hi' }, finish_reason: 'stop' }], usage: {}, model: 'llama3:8b' };
 function recordingFetch(urls: string[]): FetchFn {
   return async (url) => {
+    if (String(url).endsWith('/api/ps')) return new Response(JSON.stringify({ models: [] }));
     urls.push(String(url));
-    return { ok: true, status: 200, text: async () => JSON.stringify(chatReply), body: null } as unknown as Response;
+    return new Response(JSON.stringify({ message: { content: 'ok' }, done: true, done_reason: 'stop' }));
   };
 }
 
@@ -80,12 +81,12 @@ describe('the base URL on the wire', () => {
   it('generateViaOllama posts to opts.baseUrl', async () => {
     const urls: string[] = [];
     await generateViaOllama(recordingFetch(urls), 'p', 'llama3:8b', '', { ...opts, baseUrl: `${REMOTE}/` });
-    expect(urls).toEqual([`${REMOTE}/v1/chat/completions`]);
+    expect(urls).toEqual([`${REMOTE}/api/chat`]);
   });
   it('without baseUrl it uses the default localhost', async () => {
     const urls: string[] = [];
     await generateViaOllama(recordingFetch(urls), 'p', 'x', '', opts);
-    expect(urls).toEqual([`${OLLAMA_DEFAULT_BASE_URL}/v1/chat/completions`]);
+    expect(urls).toEqual([`${OLLAMA_DEFAULT_BASE_URL}/api/chat`]);
   });
   it('createAIClient fills baseUrl and the wire name from the overlay when only the overlay id is passed', async () => {
     const [entry] = registerDynamicModels('ollama', [{ name: 'llama3:8b' }], { baseUrl: REMOTE });
@@ -95,7 +96,7 @@ describe('the base URL on the wire', () => {
     const fetchFn: FetchFn = async (u, init) => { sent.push(JSON.parse(String((init as RequestInit).body)).model); return base(u, init); };
     const client = createAIClient({ fetch: fetchFn, resolveApiKey: async () => '' } as never, registry);
     await client.generateText('p', entry.id, { timeoutMs: 5000 });
-    expect(urls).toEqual([`${REMOTE}/v1/chat/completions`]);
+    expect(urls).toEqual([`${REMOTE}/api/chat`]);
     expect(sent).toEqual(['llama3:8b']);
   });
   it('a baseUrl the caller sets wins over the overlay entry', async () => {
@@ -103,7 +104,7 @@ describe('the base URL on the wire', () => {
     const urls: string[] = [];
     const client = createAIClient({ fetch: recordingFetch(urls), resolveApiKey: async () => '' } as never, registry);
     await client.generateText('p', entry.id, { timeoutMs: 5000, baseUrl: 'http://elsewhere:1' });
-    expect(urls).toEqual(['http://elsewhere:1/v1/chat/completions']);
+    expect(urls).toEqual(['http://elsewhere:1/api/chat']);
   });
 });
 

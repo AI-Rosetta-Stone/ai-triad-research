@@ -6,7 +6,8 @@
 // Policies — both resolved by id via `allNodesById`/`isSuperseded`, not a file scan.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { ConflictFile, PovNode, PovTaxonomyFile } from '../../types/taxonomy';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));

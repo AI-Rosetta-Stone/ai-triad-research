@@ -22,6 +22,7 @@ import { registerDataRepoHandlers } from './ipc/dataRepoHandlers.js';
 import { registerTopicSwitchHandlers } from './ipc/topicSwitchHandlers.js';
 import { registerOrganizationHandlers } from './ipc/organizationHandlers.js';
 import { registerTopicSetupHandlers } from './ipc/topicSetupHandlers.js';
+import { registerNewTopicHandlers, setupFolder } from './ipc/newTopicHandlers.js';
 import { registerEntityHandlers } from './ipc/entityHandlers.js';
 import { registerMentionHandlers } from './ipc/mentionHandlers.js';
 import { registerFlightRecorderHandlers } from './ipc/flightRecorderHandlers.js';
@@ -51,7 +52,7 @@ export function registerIpcHandlers(ctx: TopicContext): void {
   registerTopicSwitchHandlers();
   registerOrganizationHandlers();
   registerEntityHandlers(ctx);
-  registerTopicSetupHandlers(); // t/3191
+  registerNewTopicHandlers(registerTopicSetupHandlers(undefined, setupFolder)); // t/3191, t/3190
   registerMentionHandlers();
   registerFlightRecorderHandlers();
   registerCommunityHandlers(ctx);

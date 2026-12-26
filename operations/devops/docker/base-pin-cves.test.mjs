@@ -236,15 +236,26 @@ function jobsOf(yml) {
   return jobs;
 }
 
-test('workflow: five jobs (t/2122 added node-parity); only `repin` holds the author-app environment and the App key', () => {
+test('workflow: six jobs (t/2122 added node-parity, t/3210 frontend-pin); only `repin` holds the author-app environment and the App key', () => {
   const jobs = jobsOf(fs.readFileSync(WORKFLOW, 'utf8'));
-  assert.deepEqual(Object.keys(jobs), ['check', 'node-parity', 'cves', 'issue', 'repin']);
+  assert.deepEqual(Object.keys(jobs), ['check', 'node-parity', 'frontend-pin', 'cves', 'issue', 'repin']);
   for (const [name, body] of Object.entries(jobs)) {
     const hasEnv = /^\s{4}environment:/m.test(body);
     const hasSecret = /\bsecrets\./.test(body.replace(/^\s*#.*$/gm, ''));
     assert.equal(hasEnv, name === 'repin', `${name}: environment`);
     assert.equal(hasSecret, name === 'repin', `${name}: secrets`);
   }
+});
+
+// t/3210: the frontend pin job stands alone, checks both Dockerfiles, and only a PASS closes its issue.
+test('workflow: frontend-pin checks both Dockerfiles, has no needs, nothing needs it, and reports a failure', () => {
+  const jobs = jobsOf(fs.readFileSync(WORKFLOW, 'utf8'));
+  const body = jobs['frontend-pin'];
+  assert.match(body, /frontend-pin-drift\.mjs check taxonomy-editor\/Dockerfile deploy\/azure\/Dockerfile\.base/);
+  assert.doesNotMatch(body, /^\s{4}needs:/m);
+  for (const [name, other] of Object.entries(jobs)) assert.doesNotMatch(other, /needs:.*frontend-pin/, name);
+  assert.match(body, /if: failure\(\)[\s\S]*gh issue create/);
+  assert.match(body, /if: success\(\)[\s\S]*gh issue close/);
 });
 
 // t/2122: the node parity job is independent. If it had `needs` or were needed by the drift routing, a one-sided node bump (parity FAIL) would skip the re-pin routing, or the other way round.

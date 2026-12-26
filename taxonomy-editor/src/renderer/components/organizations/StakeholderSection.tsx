@@ -7,6 +7,8 @@ import { api } from '@bridge';
 import type { Organization, PovStance, PovAlignmentTier } from '../../bridge/types';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useCampColor } from '../shared/campOptions';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
+import { useTopic } from '../../topic/TopicProvider';
 
 const TIER_TO_SCORE: Record<PovAlignmentTier, number> = {
   opposes: -1.0, leans_against: -0.5, mixed_or_silent: 0, leans_toward: 0.5, champions: 1.0,
@@ -15,7 +17,8 @@ function tierScore(stance: PovStance): number { return TIER_TO_SCORE[stance.tier
 
 function PovDots({ alignment }: { alignment?: Organization['pov_alignment'] }) {
   const campColor = useCampColor();
-  if (!alignment) return null;
+  const isAiTopic = isBuiltinTopic(useTopic()); // t/3349: alignment is recorded against the AI camps only
+  if (!alignment || !isAiTopic) return null;
   return (
     <span className="stakeholder-section-pov-dots">
       {(['accelerationist', 'safetyist', 'skeptic'] as const).map((pov) => {

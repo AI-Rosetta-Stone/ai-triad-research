@@ -8,7 +8,7 @@ import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
 import type { SetupFlow } from './setupTypes';
 
 const h = vi.hoisted(() => ({ run: vi.fn(), scope: vi.fn(), subtopics: vi.fn() }));
-vi.mock('@bridge', () => ({ api: { runTopicCommand: h.run, cancelTopicCommand: vi.fn(), onTopicCommandProgress: () => () => {}, readTopicSetupScope: h.scope, readTopicSetupSubtopics: h.subtopics } }));
+vi.mock('@bridge', () => ({ api: { setTopicDraftWaiting: () => {}, runTopicCommand: h.run, cancelTopicCommand: vi.fn(), onTopicCommandProgress: () => () => {}, readTopicSetupScope: h.scope, readTopicSetupSubtopics: h.subtopics } }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
 import { FrameStep } from './FrameStep';
@@ -55,6 +55,25 @@ describe('step 1, the issue', () => {
   });
 });
 
+describe('step 1, Check wording while the automatic save runs (t/3194)', () => {
+  it('waits for the save, then is sent once', async () => {
+    const sent: string[] = [];
+    let finishSave = () => {};
+    h.run.mockImplementation(({ command }: { command: string }) => {
+      sent.push(command);
+      if (command !== 'Save-TopicDraft') return Promise.resolve(done({}));
+      return new Promise(end => { finishSave = () => end(done({})); });
+    });
+    await act(async () => { render(<FrameStep flow={flow()} {...props()} />); });
+    type(/The issue/, 'Tidal power is good?');
+    await vi.waitFor(() => expect(sent).toEqual(['Save-TopicDraft']), { timeout: 3000 });
+    await press('Check wording');
+    expect(sent).toEqual(['Save-TopicDraft']);
+    await act(async () => { finishSave(); });
+    expect(sent).toEqual(['Save-TopicDraft', 'Test-TopicIssue']);
+  });
+});
+
 describe('step 2, sub-topics', () => {
   const suggested = { subtopics: ['Cost', 'Wildlife', 'Grid', 'Jobs'].map(label => ({ label, description: `${label}.`, tensions: ['x'] })) };
 
@@ -98,6 +117,24 @@ describe('step 2, sub-topics', () => {
     await press('Suggest again');
     expect(screen.getByRole('checkbox', { name: 'Choose Fishing' })).toBeChecked();
     expect(screen.getAllByRole('checkbox')).toHaveLength(5);
+  });
+
+  it('asks for a description before a sub-topic added by hand is approved (t/3461)', async () => {
+    h.run.mockResolvedValue(done({}));
+    await act(async () => { render(<SubtopicStep flow={flow()} {...props()} />); });
+    for (const name of ['Sleep', 'Grades', 'Transport']) { type(/Add your own/, name); await press('Add'); }
+    expect(screen.getByRole('button', { name: 'Approve and continue' })).toBeDisabled();
+    // The whole line: the count advice ends in its own full stop (Tech Lead, p/10#2241).
+    const line = () => screen.getByText(/chosen \(5 to 8/).textContent;
+    expect(line()).toBe('3 chosen (5 to 8 works well). Fewer than 5 may leave gaps. Add a description to: Sleep, Grades, Transport.');
+    for (const name of ['Sport', 'Clubs']) { type(/Add your own/, name); await press('Add'); }
+    expect(line()).toBe('5 chosen (5 to 8 works well). Add a description to: Sleep, Grades, Transport, Sport, Clubs.');
+    fireEvent.change(screen.getAllByRole('textbox', { name: 'Sub-topic name' })[4]!, { target: { value: '' } });
+    expect(line()).toBe('5 chosen (5 to 8 works well). Add a description to: Sleep, Grades, Transport, Sport, an unnamed sub-topic.');
+    for (const name of ['Sport', 'Clubs']) fireEvent.click(screen.getByRole('checkbox', { name: name === 'Clubs' ? 'Choose' : `Choose ${name}` }));
+    for (const name of ['Sleep', 'Grades', 'Transport']) type(new RegExp(`Description of ${name}`), `About ${name}.`);
+    await press('Approve and continue');
+    expect(h.run.mock.calls[0]![0].params.Subtopic.map((t: { description: string }) => t.description)).toEqual(['About Sleep.', 'About Grades.', 'About Transport.']);
   });
 
   it('blocks below 3 and above 15 only', () => {
@@ -197,7 +234,7 @@ describe('leaving a step and coming back (t/3341)', () => {
 
   it('a failed approval message is gone after an edit, and does not return', async () => {
     h.run.mockResolvedValue(failed('the save was refused'));
-    const typed = ['a', 'b', 'c'].map(label => ({ label, description: '', tensions: [], chosen: true }));
+    const typed = ['a', 'b', 'c'].map(label => ({ label, description: label, tensions: [], chosen: true }));
     await act(async () => { render(<SubtopicStep flow={flow({ '2': { state: 'in_progress', calls: 0, costUsd: 0, draft: { schemaVersion: 1, typed } } })} {...props()} />); });
     await press('Approve and continue');
     expect(screen.getByText(/the save was refused/)).toBeInTheDocument();

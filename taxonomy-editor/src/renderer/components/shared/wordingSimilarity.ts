@@ -3,6 +3,8 @@
 // (similar wording can sit on opposed positions), so the screen never says consensus, agree or
 // near-consensus. The raw number and "cosine distance" show in the Advanced view only.
 
+import { countWord } from '../../utils/countWord';
+
 export type WordingBand = 'different' | 'partly' | 'similar';
 
 export interface WordingSimilarity {
@@ -15,17 +17,18 @@ export interface WordingSimilarity {
   technical: string;
 }
 
-export const WORDING_TITLE = "How different the three perspectives' readings sound";
+export const wordingTitle = (camps = 3): string => `How different the ${countWord(camps)} perspectives' readings sound`;
 
 const NOTE_SUFFIX = ' Similar wording can still hide opposed positions.';
 
-export function wordingSimilarity(div: number): WordingSimilarity {
-  const technical = 'Mean pairwise cosine distance across the three perspectives’ interpretation embeddings (bands at 0.20 and 0.40).';
+export function wordingSimilarity(div: number, camps = 3): WordingSimilarity {
+  const all = `${countWord(camps)} perspectives`;
+  const technical = `Mean pairwise cosine distance across the ${all}’ interpretation embeddings (bands at 0.20 and 0.40).`;
   if (div > 0.40) {
-    return { band: 'different', label: 'Wording is different', note: 'The three perspectives word this situation very differently.', technical };
+    return { band: 'different', label: 'Wording is different', note: `The ${all} word this situation very differently.`, technical };
   }
   if (div >= 0.20) {
-    return { band: 'partly', label: 'Wording partly differs', note: 'The three perspectives word this situation partly alike and partly different.' + NOTE_SUFFIX, technical };
+    return { band: 'partly', label: 'Wording partly differs', note: `The ${all} word this situation partly alike and partly different.` + NOTE_SUFFIX, technical };
   }
-  return { band: 'similar', label: 'Wording is similar', note: 'The three perspectives word this situation in similar terms.' + NOTE_SUFFIX, technical };
+  return { band: 'similar', label: 'Wording is similar', note: `The ${all} word this situation in similar terms.` + NOTE_SUFFIX, technical };
 }

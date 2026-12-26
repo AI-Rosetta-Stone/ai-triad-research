@@ -107,6 +107,9 @@ function Open-RSFileLock {
         $true
     }
     catch [System.IO.IOException] { $false }
+    # Windows refuses the create this way while the last holder's file is still being deleted. A lasting refusal (permissions)
+    # looks the same here, so the reason is kept for Lock-RSFile to say if it gives up.
+    catch [System.UnauthorizedAccessException] { $script:RSLockDenied = $_.Exception.Message; $false }
 }
 
 function Test-RSLockStale {
@@ -114,7 +117,12 @@ function Test-RSLockStale {
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory)][string]$File)
-    $Text = try { [System.IO.File]::ReadAllText($File) } catch { return $false }
+    # Shared for delete: with File.ReadAllText, a waiting reader stops the owner from removing its lock (t/3441).
+    $Text = try {
+        $Stream = [System.IO.FileStream]::new($File, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]'ReadWrite, Delete')
+        try { [System.IO.StreamReader]::new($Stream).ReadToEnd() } finally { $Stream.Dispose() }
+    }
+    catch { return $false }
     if ($Text -notmatch '^(\d+) (\d+)$') { return ([datetime]::UtcNow - [System.IO.File]::GetLastWriteTimeUtc($File)).TotalSeconds -gt 60 }
     $Owner = [int]$Matches[1]
     $Started = [long]$Matches[2]
@@ -124,12 +132,31 @@ function Test-RSLockStale {
     try { $Process.StartTime.ToUniversalTime().Ticks -ne $Started } catch { $false }
 }
 
+function Remove-RSFileLock {
+    # Deletes a lock this process holds. Another program (a virus scanner, a reader without delete sharing) can hold the file for a
+    # moment, so it tries for two seconds. A lock that stays is warned about, not thrown: the work it guarded is already saved.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$File)
+    $Until = [datetime]::UtcNow.AddSeconds(2)
+    while ($true) {
+        try { [System.IO.File]::Delete($File); return }
+        catch {
+            if ([datetime]::UtcNow -ge $Until) {
+                Write-Warning "RosettaStone: the lock '$File' could not be removed, so others must wait until this PowerShell session ($PID) closes: $($_.Exception.Message)"
+                return
+            }
+            Start-Sleep -Milliseconds 50
+        }
+    }
+}
+
 function Lock-RSFile {
     # Waits up to $WaitSeconds for the lock; a stale one is taken over. $false when it stays held.
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory)][string]$File, [int]$WaitSeconds = 0)
     $Until = [datetime]::UtcNow.AddSeconds($WaitSeconds)
+    $script:RSLockDenied = $null
     while ($true) {
         if (Open-RSFileLock -File $File) { return $true }
         if (Test-RSLockStale -File $File) {
@@ -137,7 +164,10 @@ function Lock-RSFile {
             try { [System.IO.File]::Delete($File) } catch { Write-Warning "RosettaStone: the stale lock '$File' could not be removed: $($_.Exception.Message)" }
             if (Open-RSFileLock -File $File) { return $true }
         }
-        if ([datetime]::UtcNow -ge $Until) { return $false }
+        if ([datetime]::UtcNow -ge $Until) {
+            if ($script:RSLockDenied) { Write-Warning "WARN: RosettaStone: the lock '$File' could not be created; check the folder's permissions if this repeats: $($script:RSLockDenied)" }
+            return $false
+        }
         Start-Sleep -Milliseconds 100
     }
 }
@@ -186,7 +216,7 @@ function Update-RSSetupFlow {
         Write-RSSetupFile -File $File -Text ($Json + "`n")
         $Flow
     }
-    finally { [System.IO.File]::Delete($Lock) }
+    finally { Remove-RSFileLock -File $Lock }
 }
 
 function Get-RSSetupStage {

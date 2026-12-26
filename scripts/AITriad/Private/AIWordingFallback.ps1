@@ -824,5 +824,21 @@ function Expand-AITriadPrompt {
     if ($TopicContext.TopicId -ceq 'ai-policy') {
         $Params['FallbackWording'] = Get-AIWordingFallback -EndOfLine $(if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" })
     }
-    RosettaStone\Expand-RSTopicPrompt @Params
+    # t/3393: a topic without worked examples left one warning per empty slot, dozens a document. They become one line for the template;
+    # the renderer itself is unchanged, because lib/topic/promptRender.ts matches it warning for warning.
+    $Empty = [System.Collections.Generic.List[string]]::new()
+    $Out = $null
+    # Redirected rather than collected with -WarningVariable: a warning passed on from there reached the caller's variable twice.
+    & {
+        $WarningPreference = 'Continue'
+        RosettaStone\Expand-RSTopicPrompt @Params
+    } 3>&1 | ForEach-Object {
+        if ($_ -isnot [System.Management.Automation.WarningRecord]) { $Out = $_ }
+        elseif ($_.Message -match ': \{\{(?<slot>[^}]+)\}\} has no value for this topic; rendered empty\.$') { $Empty.Add($Matches.slot) }
+        else { Write-Warning $_.Message }
+    }
+    if ($Empty.Count) {
+        Write-Warning "Expand-RSPromptTemplate$(if ($PromptName) { " ($PromptName)" }): $($Empty.Count) slot(s) have no value for this topic and were rendered empty: $($Empty -join ', ')."
+    }
+    $Out
 }

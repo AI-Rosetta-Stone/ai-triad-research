@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   acquire, release, status, classify, clearStale, withHeavyLock, backoffMs, defaultProcInfo, parseCli, cli, readOwner, cleanCommandText, defaultCommandText, COMMAND_TEXT_MAX, DEFAULT_WAIT_MS,
-  HeavyLockError, OWNERLESS_GRACE_MS, DEFAULT_LOCK_DIR,
+  HeavyLockError, OWNERLESS_GRACE_MS, DEFAULT_LOCK_DIR, resolveCommand, waitForMemory, memorySettings, MEM_POLL_MS,
 } from './heavy-lock.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -544,4 +544,102 @@ test('t/2119 defaultCommandText: U+001F and U+009F (the last control of each ran
   assert.equal(defaultCommandText(['a~b']), 'a~b', 'U+007E (~) is a printable character');
   assert.equal(defaultCommandText(['a b']), 'a b', 'U+00A0 (no-break space) is not a control character');
   assert.equal(defaultCommandText(['a b']), 'a b', 'U+0020 is kept');
+});
+
+test('t/3444: on Windows a bare npm, npx or pnpm runs its JavaScript entry point with node, from the first shim on PATH', () => {
+  const have = new Set(['C:\\n\\npm.cmd', 'C:\\n\\npx.cmd', 'C:\\n\\node_modules\\npm\\bin\\npm-cli.js', 'C:\\n\\node_modules\\npm\\bin\\npx-cli.js', 'C:\\p\\pnpm.cmd', 'C:\\p\\node_modules\\pnpm\\bin\\pnpm.cjs']);
+  const o = { platform: 'win32', env: { PATH: 'C:\\none;"C:\\n";C:\\p' }, execPath: 'NODE', exists: (f) => have.has(f) };
+  assert.deepEqual(resolveCommand('npx', ['tsc', '-p', 'a b'], o), { exe: 'NODE', args: ['C:\\n\\node_modules\\npm\\bin\\npx-cli.js', 'tsc', '-p', 'a b'] });
+  assert.equal(resolveCommand('NPM.cmd', [], o).args[0], 'C:\\n\\node_modules\\npm\\bin\\npm-cli.js');
+  assert.equal(resolveCommand('pnpm', [], o).args[0], 'C:\\p\\node_modules\\pnpm\\bin\\pnpm.cjs');
+});
+
+test('t/3444: other commands, paths and other platforms are spawned as given; an unfindable shim is null', () => {
+  const o = { platform: 'win32', env: { PATH: 'C:\\n' }, execPath: 'NODE', exists: () => false };
+  assert.deepEqual(resolveCommand('node', ['x'], o), { exe: 'node', args: ['x'] });
+  assert.equal(resolveCommand('C:\\n\\npx.cmd', [], o).exe, 'C:\\n\\npx.cmd');
+  assert.equal(resolveCommand('npx', [], { ...o, platform: 'linux' }).exe, 'npx');
+  assert.equal(resolveCommand('npx', [], o), null);
+});
+
+test('t/3444: an unfindable shim refuses before the lock is taken and says nothing ran', async () => {
+  const said = [];
+  const dir = path.join(os.tmpdir(), `hl-3444-${process.pid}-${Date.now()}`);
+  const prev = process.env.HEAVY_LOCK_DIR;
+  process.env.HEAVY_LOCK_DIR = dir;
+  try {
+    assert.equal(await cli(['run', '--', 'npx', 'tsc'], { err: (m) => said.push(m), deps: { resolveCommand: () => null } }), 2);
+  } finally {
+    if (prev === undefined) delete process.env.HEAVY_LOCK_DIR; else process.env.HEAVY_LOCK_DIR = prev;
+  }
+  assert.match(said.join('\n'), /NOTHING RAN/);
+  assert.equal(fs.existsSync(dir), false);
+});
+
+test('t/3444: npx really starts through the lock on this machine', { skip: process.platform !== 'win32' }, () => {
+  const r = resolveCommand('npx', ['--version']);
+  assert.ok(r, 'npx entry point found');
+  assert.match(spawnSync(r.exe, r.args, { encoding: 'utf8' }).stdout, /^\d+\./);
+});
+
+// ---- t/3499: `run` waits for free memory, and never refuses ----
+const GB = 2 ** 30;
+function memRig(freeList) {
+  let t = 0; let i = 0; const said = []; const slept = [];
+  return { said, slept, deps: { freeBytes: () => freeList[Math.min(i++, freeList.length - 1)] * GB, now: () => t, sleep: async (ms) => { slept.push(ms); t += ms; }, log: (m) => said.push(m) } };
+}
+
+test('t/3499: enough free memory starts at once and says nothing', async () => {
+  const r = memRig([4]);
+  assert.deepEqual(await waitForMemory({ minBytes: 4 * GB, waitMs: 60000 }, r.deps), { waitedMs: 0, gaveUp: false });
+  assert.deepEqual(r.said, []); assert.deepEqual(r.slept, []);
+});
+
+test('t/3499: below the floor it WARNs once, waits, and says when it starts', async () => {
+  const r = memRig([1, 2, 5]);
+  assert.deepEqual(await waitForMemory({ minBytes: 4 * GB, waitMs: 60000 }, r.deps), { waitedMs: 2 * MEM_POLL_MS, gaveUp: false });
+  assert.equal(r.said.length, 2);
+  assert.match(r.said[0], /WARN only 1\.0 GB of memory free \(floor 4\.0 GB\); waiting up to 60 s/);
+  assert.match(r.said[1], /5\.0 GB free after 30 s; starting/);
+});
+
+test('t/3499: after the limit it starts anyway with a WARN, so nobody is stuck', async () => {
+  const r = memRig([0.5]);
+  assert.deepEqual(await waitForMemory({ minBytes: 4 * GB, waitMs: 40000 }, r.deps), { waitedMs: 40000, gaveUp: true });
+  assert.deepEqual(r.slept, [15000, 15000, 10000]);
+  assert.match(r.said.at(-1), /WARN only 0\.5 GB .*after 40 s; starting anyway/);
+});
+
+test('t/3499: a floor of 0 does not read memory; an unreadable reading WARNs and starts', async () => {
+  let read = 0;
+  await waitForMemory({ minBytes: 0, waitMs: 1 }, { freeBytes: () => { read++; return 0; } });
+  assert.equal(read, 0);
+  const said = [];
+  const r = await waitForMemory({ minBytes: GB, waitMs: 1000 }, { freeBytes: () => { throw new Error('nope'); }, log: (m) => said.push(m) });
+  assert.equal(r.gaveUp, false);
+  assert.match(said[0], /WARN free memory cannot be read \(nope\)/);
+});
+
+test('t/3499: settings: 4 GB and 15 min by default; overridable; a private lock directory is off unless asked; a bad value WARNs and uses the default', () => {
+  assert.deepEqual(memorySettings({}), { minBytes: 4 * GB, waitMs: 900000, warnings: [] });
+  assert.deepEqual(memorySettings({ HEAVY_LOCK_MIN_FREE_GB: '2', HEAVY_LOCK_MEM_WAIT_MS: '0' }), { minBytes: 2 * GB, waitMs: 0, warnings: [] });
+  assert.equal(memorySettings({ HEAVY_LOCK_DIR: 'x' }).minBytes, 0);
+  assert.equal(memorySettings({ HEAVY_LOCK_DIR: 'x', HEAVY_LOCK_MIN_FREE_GB: '1' }).minBytes, GB);
+  const bad = memorySettings({ HEAVY_LOCK_MIN_FREE_GB: 'lots' });
+  assert.equal(bad.minBytes, 4 * GB);
+  assert.match(bad.warnings[0], /WARN HEAVY_LOCK_MIN_FREE_GB="lots"/);
+});
+
+test('t/3499: `run` waits before starting the command, holding the lock; a run nested inside a run does not wait again', () => {
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 't3499-')), 'heavy-run');
+  // A floor no machine has, and a short limit: the command still runs, after the WARNs.
+  const env = { HEAVY_LOCK_DIR: dir, HEAVY_LOCK_MIN_FREE_GB: '1000000', HEAVY_LOCK_MEM_WAIT_MS: '200' };
+  const r = nodeCli(['run', '--', process.execPath, '-e', `process.stdout.write('ran held=' + require('node:fs').existsSync(${JSON.stringify(dir)}))`], env);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /ran held=true/);
+  assert.match(r.stderr, /WARN only .*starting anyway/);
+  const hl = path.join(HERE, 'heavy-lock.mjs');
+  const nested = nodeCli(['run', '--', process.execPath, hl, 'run', '--', process.execPath, '-e', '1'], env);
+  assert.equal(nested.status, 0, nested.stderr);
+  assert.equal(nested.stderr.match(/starting anyway/g).length, 1);
 });

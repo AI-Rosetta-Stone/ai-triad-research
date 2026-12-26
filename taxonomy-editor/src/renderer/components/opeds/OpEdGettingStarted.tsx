@@ -4,6 +4,8 @@
 import {
   LibraryGettingStarted, useLibraryIntroDismissed,
 } from '../shared/LibraryGettingStarted';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
+import { useTopic } from '../../topic/TopicProvider';
 
 /**
  * Starter pool (t/4562; grown to 15 at t/4637 — PI request via parent t/4633, "15 examples per
@@ -50,6 +52,9 @@ interface OpEdGettingStartedProps {
 /** Compact getting-started card for the Op-Ed Studies library page (t/4562). Rendered via
  *  LibraryListPage's `intro` slot, between the header row and the My/Community tabs. */
 export function OpEdGettingStarted({ hasNoOpEds, onPickStarter }: OpEdGettingStartedProps) {
+  // t/3349: op-eds can only be written on the AI topic (t/3295), and these are its voices.
+  const isAiTopic = isBuiltinTopic(useTopic());
+  if (!isAiTopic) return null;
   return (
     <LibraryGettingStarted
       storageKey={DISMISSED_KEY}

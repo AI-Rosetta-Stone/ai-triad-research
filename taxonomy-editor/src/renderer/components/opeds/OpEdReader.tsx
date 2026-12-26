@@ -11,7 +11,7 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { OpEdSet, OpEdMember, OpEdGroundingRef, PovKey } from '../../../../../lib/oped/types';
-import { resolvePovMeta } from './povResolve';
+import { topicPovMeta } from './povResolve';
 import { opedTagScopeText, tagLabelFor } from './opedTagScopeText';
 import { registryOrNull } from '../debate/SeatTagPicker';
 import { nodeIdToTab } from '../debate-workspace/utils';
@@ -205,7 +205,7 @@ function GroundingSection({ grounding, claims }: { grounding: OpEdGroundingRef[]
 // ──────────────────────────────────────────────
 
 function OpEdArticle({ member, outlet }: { member: OpEdMember; outlet?: string }) {
-  const meta = resolvePovMeta(member.pov);
+  const meta = topicPovMeta(useTopic(), member.pov);
   const metaLine = [meta.label.toUpperCase(), outlet || null, `${member.wordCount} words`]
     .filter(Boolean).join(' · ');
 
@@ -275,6 +275,7 @@ export function OpEdReader({
   });
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const rootRef = useRef<HTMLDivElement>(null);
+  const topic = useTopic();
 
   const active = members[Math.min(activeIdx, members.length - 1)];
 
@@ -319,7 +320,7 @@ export function OpEdReader({
     <div className="oped-reader" ref={rootRef}>
       <div className="oped-tabstrip" role="tablist" aria-label="Op-ed voices">
         {members.map((m, i) => {
-          const meta = resolvePovMeta(m.pov);
+          const meta = topicPovMeta(topic, m.pov);
           const isActive = i === activeIdx;
           return (
             <button

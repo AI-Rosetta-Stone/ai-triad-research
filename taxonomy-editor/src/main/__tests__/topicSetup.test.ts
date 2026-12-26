@@ -18,7 +18,9 @@ vi.mock('../ipc/trustedHandle.js', () => ({
 import { TOPIC_ERROR_CODES, type TopicProgressEvent, type TopicStepResult } from '../../shared/topicSetupContract.js';
 import { createFakeRunner, FAKE_CASES } from '../topicSetup/fake/fakeRunner.js';
 import { chooseTopicSetupRunner, registerTopicSetupHandlers } from '../ipc/topicSetupHandlers.js';
+import { workAtRisk } from '../runningWork.js';
 import type { TopicSetupRunner } from '../topicSetup/runner.js';
+import { findPwsh } from '../topicSetup/psEnv.js';
 
 const stand = {} as TopicSetupRunner;
 import { CAMP_ROLES, CAMP_SLOTS } from '../../../../lib/topic/schema.js';
@@ -114,6 +116,19 @@ describe('the channels', () => {
     expect(sent[0]).toEqual(['topic-setup-progress', { runId: 'r1', progress: expect.objectContaining({ event: 'start' }) }]);
   });
 
+  it('counts a running command that changes something as work a restart would stop, and not a read (t/3504)', async () => {
+    registerTopicSetupHandlers(Promise.resolve(createFakeRunner('completed', { stepMs: 20 })));
+    const step = 'A topic setup step is still running.';
+    expect(workAtRisk([])).not.toContain(step);
+    const changing = handlers.get('topic-setup-run')!(event, request) as Promise<TopicStepResult>;
+    expect(workAtRisk([])).toContain(step);
+    await changing;
+    expect(workAtRisk([])).not.toContain(step);
+    const reading = handlers.get('topic-setup-run')!(event, { runId: 'r9', command: 'Get-TopicStatus', params: {} }) as Promise<TopicStepResult>;
+    expect(workAtRisk([])).not.toContain(step);
+    await reading;
+  });
+
   it('cancels the named run, and a runner that throws reads as Internal', async () => {
     registerTopicSetupHandlers(Promise.resolve(createFakeRunner('completed', { stepMs: 5 })));
     const going = handlers.get('topic-setup-run')!(event, request) as Promise<TopicStepResult>;
@@ -122,6 +137,51 @@ describe('the channels', () => {
 
     registerTopicSetupHandlers(Promise.resolve({ ...stand, run: async () => { throw new Error('boom'); } }));
     expect(await handlers.get('topic-setup-run')!(event, request)).toMatchObject({ error: { code: 'Internal' } });
+  });
+});
+
+describe('whether PowerShell 7 is there (t/3456)', () => {
+  const failed = (code: string): Error => Object.assign(new Error(code), { code });
+  const ask = (): unknown => {
+    registerTopicSetupHandlers(Promise.resolve(stand));
+    return handlers.get('topic-setup-powershell-present')!({});
+  };
+
+  it('answers yes where findPwsh finds it, and no where it finds nothing', () => {
+    expect(ask()).toBe(findPwsh() !== null);
+    const found = vi.spyOn(fs, 'existsSync').mockReturnValue(false);
+    const entry = vi.spyOn(fs, 'lstatSync').mockImplementation(() => { throw failed('ENOENT'); });
+    try {
+      expect(ask()).toBe(false);
+      found.mockReturnValue(true);
+      expect(ask()).toBe(true);
+    } finally {
+      found.mockRestore();
+      entry.mockRestore();
+    }
+  });
+
+  // A Store install is an app alias: existsSync denies it, lstat sees it, and following it is refused.
+  const find = (platform: NodeJS.Platform, followed: string): string | null => {
+    const spies = [
+      vi.spyOn(fs, 'existsSync').mockReturnValue(false),
+      vi.spyOn(fs, 'lstatSync').mockReturnValue({} as never),
+      vi.spyOn(fs, 'statSync').mockImplementation(() => { throw failed(followed); }),
+    ];
+    try {
+      return findPwsh({ PATH: path.resolve('WindowsApps') }, platform);
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  };
+
+  it('finds an app alias that existsSync denies', () => {
+    expect(find('win32', 'EACCES')).toBe(path.join(path.resolve('WindowsApps'), 'pwsh.exe'));
+  });
+
+  it('does not count a link to something that is gone, or look for aliases off Windows', () => {
+    expect(find('win32', 'ENOENT')).toBeNull();
+    expect(find('linux', 'EACCES')).toBeNull();
   });
 });
 

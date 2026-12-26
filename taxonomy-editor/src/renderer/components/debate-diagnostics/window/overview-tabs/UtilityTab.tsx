@@ -73,7 +73,7 @@ export function UtilityTab({ debate, perTurnUtilities, setSelectedEntry, setLoca
                       style={{
                         flex: 1, minWidth: 3, maxWidth: 12,
                         height: `${Math.max(pctVal, 4)}%`,
-                        background: isThisSpeaker ? color : `${color}40`,
+                        background: isThisSpeaker ? color : `color-mix(in srgb, ${color} 25%, transparent)`,
                         borderRadius: '2px 2px 0 0',
                         cursor: 'pointer',
                       }}

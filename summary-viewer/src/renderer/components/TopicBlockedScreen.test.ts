@@ -48,16 +48,19 @@ describe('TopicBlockedScreen (t/3367: the wording Design approved)', () => {
   });
 });
 
-describe('gateStateFromFetchFailure (t/3367: the gate call itself failed; TL change request on #8772)', () => {
-  it('maps an Error rejection to the broken state with the message as detail', () => {
+describe('gateStateFromFetchFailure (t/3367: the gate call itself failed; Design p/426#26: its own reason and wording)', () => {
+  it('maps an Error rejection to the check_failed state with the message as detail', () => {
     const gate = gateStateFromFetchFailure(new Error('The IPC channel get-topic-gate failed'));
-    expect(gate).toEqual({ open: false, reason: 'broken', detail: 'The IPC channel get-topic-gate failed' });
+    expect(gate).toEqual({ open: false, reason: 'check_failed', detail: 'The IPC channel get-topic-gate failed' });
     const html = render(gate);
-    expect(html).toContain('The topic folder could not be read');
+    expect(html).toContain('Summary Viewer could not check the topic');
+    expect(html).toContain('Restart Summary Viewer.');
     expect(html).toContain('The IPC channel get-topic-gate failed');
+    // Design (p/426#26): the fetch failure must not borrow the broken state's repair-topic.json line.
+    expect(html).not.toContain('Repair its topic.json');
   });
 
   it('maps a non-Error rejection through String()', () => {
-    expect(gateStateFromFetchFailure('plain string failure')).toEqual({ open: false, reason: 'broken', detail: 'plain string failure' });
+    expect(gateStateFromFetchFailure('plain string failure')).toEqual({ open: false, reason: 'check_failed', detail: 'plain string failure' });
   });
 });

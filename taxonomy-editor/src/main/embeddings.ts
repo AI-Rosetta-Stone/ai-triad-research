@@ -752,6 +752,7 @@ export interface GenerateTextCallOptions {
   signal?: AbortSignal;
   responseSchema?: Record<string, unknown>;
   maxTokens?: number;
+  jsonMode?: boolean;
 }
 
 export async function generateText(
@@ -760,7 +761,7 @@ export async function generateText(
   onRetry?: (progress: GenerateTextProgress) => void,
   opts?: GenerateTextCallOptions,
 ): Promise<{ text: string; stopReason?: StopReason; diagnostics?: ProviderCallDiagnostics; servedModel?: string }> {
-  const { timeoutMs, temperature, signal, responseSchema, maxTokens } = opts ?? {};
+  const { timeoutMs, temperature, signal, responseSchema, maxTokens, jsonMode } = opts ?? {};
   const friendlyModel = model || DEFAULT_MODEL;
   // registry passed explicitly (t/4141): resolveBackend's registry param is optional and falls
   // through to an id-prefix guess when omitted, routing the request and its key to a provider
@@ -801,6 +802,7 @@ export async function generateText(
     ...fixedTempOverride(entry),
     ...(signal ? { signal } : {}),
     ...(responseSchema ? { responseSchema } : {}),
+    jsonMode, // t/3434: providers act only when true
     ...(maxTokens !== undefined ? { maxTokens } : {}),
     ...(ollamaBaseUrl ? { baseUrl: ollamaBaseUrl } : {}),
     identityRegistry: resolveRegistry(), // t/4018: lets callProvider's served-identity classifier warn on divergence
@@ -975,6 +977,7 @@ type GroundedCandidate = {
   content: { parts: { text: string }[] };
   groundingMetadata?: {
     searchEntryPoint?: { renderedContent?: string };
+    webSearchQueries?: string[];
     groundingChunks?: { web?: { uri?: string; title?: string } }[];
     groundingSupports?: {
       segment?: { startIndex?: number; endIndex?: number; text?: string };
@@ -1036,7 +1039,7 @@ function buildGroundingResult(candidate: GroundedCandidate): { text: string; sea
     if (segTexts.length > 0) text = segTexts.join(' ');
   }
 
-  const searchQueries = citations.map(c => c.title).filter(Boolean);
+  const searchQueries = (meta?.webSearchQueries ?? []).filter(Boolean); // t/3417: what was searched, not the titles of what came back
 
   return {
     text,

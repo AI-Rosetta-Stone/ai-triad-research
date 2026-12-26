@@ -20,6 +20,7 @@ import {
 import { ActionableError } from '@lib/debate/errors';
 import { assertSingleRegistryAdd, prepareLinkSearch } from './linkTargets';
 import type { OpEdSet } from '../../../../lib/oped/types';
+import { withSourceMarks } from './exportSourceMarks';
 
 // Fire-and-forget: start local embedding init on module load.
 // Bridge is always available in Electron, so WASM-init-failed is harmless noise.
@@ -265,7 +266,7 @@ export const api: AppAPI = {
     // Correlate the request so the cancel channel can target it (t/2508). The main-process
     // handler ignores an unknown trailing arg until it wires requestId + AbortController (t/2509).
     const requestId = opts?.requestId ?? crypto.randomUUID();
-    const invoke = window.electronAPI.generateText({ prompt, model, timeoutMs: timeout, temperature, requestId, maxTokens: opts?.maxTokens });
+    const invoke = window.electronAPI.generateText({ prompt, model, timeoutMs: timeout, temperature, requestId, maxTokens: opts?.maxTokens, ...(opts?.jsonMode ? { jsonMode: true } : {}) });
     const signal = opts?.signal;
     if (!signal) return invoke;
     // Race the invoke against the abort signal so the renderer promise rejects PROMPTLY on a
@@ -320,6 +321,15 @@ export const api: AppAPI = {
   // t/2749 / t/2751: the desktop answers for the open topic (no argument; `id` in the body says which). A resolver error comes back as a value,
   // because IPC drops a thrown error's `code`; it is thrown here.
   getSourceMarks: () => window.electronAPI.getSourceMarks(), // t/3303
+  // t/3371: the topic switcher (t/3344).
+  topicList: () => window.electronAPI.topicList() as ReturnType<NonNullable<AppAPI['topicList']>>,
+  topicPickFolder: () => window.electronAPI.topicPickFolder() as ReturnType<NonNullable<AppAPI['topicPickFolder']>>,
+  topicSwitch: (folder) => window.electronAPI.topicSwitch(folder) as ReturnType<NonNullable<AppAPI['topicSwitch']>>,
+  topicForget: (folder) => window.electronAPI.topicForget(folder),
+  topicShowFolder: (folder) => window.electronAPI.topicShowFolder(folder),
+  topicNewPlace: (name) => window.electronAPI.topicNewPlace(name),
+  topicNewChangePlace: () => window.electronAPI.topicNewChangePlace(),
+  topicNewCreate: (name) => window.electronAPI.topicNewCreate(name),
   getTopicPersonas: async () => {
     const answer = await window.electronAPI.getTopicPersonas();
     if ('error' in answer) {
@@ -376,7 +386,7 @@ export const api: AppAPI = {
   saveDebateDelta: async (delta) => ({ newVersion: delta.baseVersion + 1 }),
   deleteDebateSession: (id) => window.electronAPI.deleteDebateSession(id),
   // t/2778: the main process exports with the topic its handlers were registered with, so the camps never cross IPC (a topic context does not clone).
-  exportDebateToFile: (s, format, exportOptions) => { const { camps: _camps, ...rest } = exportOptions ?? {}; return window.electronAPI.exportDebateToFile(s, format, rest); },
+  exportDebateToFile: async (s, format, exportOptions) => { const { camps: _camps, ...rest } = exportOptions ?? {}; return window.electronAPI.exportDebateToFile(s, format, await withSourceMarks(format, api.getSourceMarks!, rest)); },
   getDebateLeadImage: (id) => window.electronAPI.getDebateLeadImage(id),
   pickDebateLeadImage: (id) => window.electronAPI.pickDebateLeadImage(id),
   runDebateRoundTitles: (id) => window.electronAPI.runDebateRoundTitles(id),
@@ -487,6 +497,13 @@ export const api: AppAPI = {
   readTopicSetupScope: () => window.electronAPI.readTopicSetupScope(),
   readTopicSetupSubtopics: () => window.electronAPI.readTopicSetupSubtopics(),
   readTopicSetupCamps: () => window.electronAPI.readTopicSetupCamps(),
+  isTopicSetupSourceOnly: () => window.electronAPI.isTopicSetupSourceOnly(),
+  setUnloadReason: (reason) => window.electronAPI.setUnloadReason(reason),
+  setTopicDraftWaiting: (waiting) => window.electronAPI.setTopicDraftWaiting(waiting),
+  readTopicSetupSeeds: () => window.electronAPI.readTopicSetupSeeds(),
+  readTopicSetupVoices: () => window.electronAPI.readTopicSetupVoices(),
+  readTopicSetupTestDebate: () => window.electronAPI.readTopicSetupTestDebate(),
+  isPowerShellAvailable: () => window.electronAPI.isPowerShellAvailable(),
   onTopicCommandProgress: (cb) => window.electronAPI.onTopicCommandProgress(cb),
   // t/2728: op-ed public sharing is a hosted-web feature (needs the public server route);
   // desktop has no public URL, so reject with the standard web-only actionable error.

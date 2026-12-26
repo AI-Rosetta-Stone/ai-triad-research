@@ -27,6 +27,7 @@ BeforeAll {
     function Resolve-UnmappedConcepts { param($Concepts, $DocId) @() }
     function New-ContextRotStage { param($Stage, $InUnits, $InCount, $OutUnits, $OutCount, $Flags) [PSCustomObject]@{ stage = $Stage } }
     function Repair-TruncatedJson { param($Text) $null }
+    function Get-SentenceSummaryContext { param($SnapshotText) $null }   # the AI topic's answer
     function Invoke-BatchEmbeddings { @() }
     function Write-Utf8NoBom { param($Path, $Value) }
 

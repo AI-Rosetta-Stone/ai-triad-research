@@ -150,6 +150,10 @@ export interface ElectronAPI {
   topicPickFolder: () => Promise<unknown>;
   topicSwitch: (folder: string) => Promise<unknown>;
   topicForget: (folder: string) => Promise<void>;
+  topicShowFolder: (folder: string) => Promise<void>;
+  topicNewPlace: (name: string) => Promise<import('../bridge/topicSwitchTypes').NewTopicPlace>;
+  topicNewChangePlace: () => Promise<{ cancelled: boolean }>;
+  topicNewCreate: (name: string) => Promise<import('../bridge/topicSwitchTypes').TopicSwitch>;
   pickDirectory: (defaultPath?: string) => Promise<{ cancelled: boolean; path?: string }>;
   checkDataUpdates: () => Promise<unknown>;
   pullDataUpdates: () => Promise<unknown>;
@@ -280,6 +284,11 @@ export interface ElectronAPI {
   readTopicSetupScope: () => Promise<import('../../shared/topicSetupContract.js').TopicScopeRead>;
   readTopicSetupSubtopics: () => Promise<import('../../shared/topicSetupContract.js').TopicSubtopicsRead>;
   readTopicSetupCamps: () => Promise<import('../../shared/topicSetupContract.js').TopicCampsRead>;
+  isTopicSetupSourceOnly: () => Promise<boolean>; // t/3469
+  readTopicSetupSeeds: () => Promise<import('../../shared/topicSetupContract.js').TopicSeedsRead>;
+  readTopicSetupVoices: () => Promise<import('../../shared/topicSetupContract.js').TopicVoicesRead>;
+  readTopicSetupTestDebate: () => Promise<import('../../shared/topicSetupContract.js').TopicTestDebateRead>;
+  isPowerShellAvailable: () => Promise<boolean>;
   onTopicCommandProgress: (callback: (message: import('../../shared/topicSetupContract.js').TopicProgressMessage) => void) => () => void;
   /** t/3228: can this copy turn a web link into an op-ed source? An installed desktop copy may not; web always can. */
   canReadWebLinks: () => Promise<boolean>;
@@ -403,6 +412,7 @@ export interface ElectronAPI {
   focusNodeInMainWindow: (nodeId: string) => void;
   /** t/4775/t/4761: pushed whenever the renderer's computed unload reason changes. */
   setUnloadReason: (reason: 'edits' | 'debate' | 'both' | null) => void;
+  setTopicDraftWaiting: (waiting: boolean) => void;
   captureScreenshot: (opts?: { width?: number; height?: number; defaultName?: string }) => Promise<{ cancelled: boolean; filePath?: string }>;
 
   // Community

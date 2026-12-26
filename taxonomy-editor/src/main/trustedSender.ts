@@ -7,7 +7,7 @@
  *
  * Trusted: the TOP frame of a page whose URL is, after parsing,
  *  - the packed renderer's index.html (file: URL, exact path; hash and query ignored), or
- *  - when running unpackaged, http://localhost:5173 exactly (the Vite dev server), path `/`.
+ *  - in a run that uses the Vite dev server (devServer.ts), http://localhost:5173 exactly, path `/`.
  * Everything else fails closed: a null/missing frame, a subframe, about:, data:, blob:, https:,
  * a UNC file host, or a URL that does not parse.
  */
@@ -24,7 +24,7 @@ export interface SenderFrameLike {
 export interface TrustedPages {
   /** file: URL of taxonomy-editor/dist/renderer/index.html. */
   indexFileUrl: string;
-  /** e.g. 'http://localhost:5173' when unpackaged; null when packed (the dev origin is then refused). */
+  /** e.g. 'http://localhost:5173' when this run uses the dev server; null otherwise (the dev origin is then refused). */
   devOrigin: string | null;
 }
 

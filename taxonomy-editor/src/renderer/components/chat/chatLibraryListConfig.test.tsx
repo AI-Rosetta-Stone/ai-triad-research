@@ -11,7 +11,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { BUILTIN_AI_MANIFEST, createTopicContext } from '@lib/topic/browser';
+import { BUILTIN_AI_MANIFEST, BUILTIN_AI_CONTEXT, createTopicContext, createPageTopicContext, toPublicTopic } from '@lib/topic/browser';
 import { rowCampChip, buildChatLibraryListConfig, type ChatLibraryListDeps } from './chatLibraryListConfig';
 import { visibleLibraryColumns } from '../shared/libraryColumnVisibility';
 import type { ChatSessionSummary } from '../../types/chat';
@@ -91,6 +91,43 @@ describe('rowCampChip under a non-AI topic (Quality, #8465)', () => {
   it('still renders the chip for an AI pover — the guard is AI-only until the renderers are topic-aware', () => {
     const html = renderToStaticMarkup(<WithTwoCamps>{rowCampChip(myRow({ pover: 'accelerationist' }), 'my')}</WithTwoCamps>);
     expect(html).toContain('oped-camptag-acc');
+  });
+});
+
+// t/3464: off the built-in AI topic the row draws the open topic's own camp tag (OpEdCampTags
+// TopicTag, #8837) — bare tags, no PerspectiveChip wrapper — and nothing for a pover that is not
+// a camp of the topic on screen. The fixture is a real page topic (id differs from the built-in
+// one, so isBuiltinTopic is false), unlike the Quality fixture above which keeps the AI id.
+describe('rowCampChip under a pack topic (t/3464)', () => {
+  const { compat: _aiCompat, ...form } = toPublicTopic(BUILTIN_AI_CONTEXT) as ReturnType<typeof toPublicTopic> & { compat?: unknown };
+  const PackTopic = createPageTopicContext('energy-policy', {
+    ...form,
+    camps: form.camps.slice(0, 2).map((c, i) => ({
+      ...c,
+      key: i === 0 ? 'utilities' : 'regulators',
+      prefix: i === 0 ? 'utl' : 'reg',
+      label: i === 0 ? 'Utilities' : 'Regulators',
+    })),
+  });
+  const WithPack = topicWrapper(PackTopic);
+
+  it('renders the open topic camp tag by key and by prefix, with no chip wrapper', () => {
+    for (const pover of ['utilities', 'utl']) {
+      const html = renderToStaticMarkup(<WithPack>{rowCampChip(myRow({ pover: pover as ChatSessionSummary['pover'] }), 'my')}</WithPack>);
+      expect(html).toContain('oped-camptag');
+      expect(html).toContain('data-camp="utl"');
+      expect(html).toContain('Utilities');
+      expect(html).not.toContain('perspective-chip');
+      expect(html).not.toContain('aria-haspopup');
+    }
+  });
+
+  it('renders nothing for a pover that is not a camp of the open topic', () => {
+    expect(renderToStaticMarkup(<WithPack>{rowCampChip(myRow({ pover: 'accelerationist' as ChatSessionSummary['pover'] }), 'my')}</WithPack>)).toBe('');
+  });
+
+  it('renders nothing for a missing pover under a pack topic', () => {
+    expect(renderToStaticMarkup(<WithPack>{rowCampChip(myRow({ pover: undefined }), 'my')}</WithPack>)).toBe('');
   });
 });
 

@@ -87,15 +87,16 @@ describe('Evidence page', () => {
     expect(bodyTexts()[0]).toBe('Grid load doubles');
   });
 
+  // The search applies after a timer, so a busy machine can pass waitFor's default 1 s (t/3485).
   it('two filters and a search together (search applies after a pause); no match offers Clear filters', async () => {
     renderWithTopic(page());
     fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'fact' } });
     fireEvent.change(screen.getByLabelText('Speaker'), { target: { value: 'sentinel' } });
     fireEvent.change(screen.getByLabelText('Search evidence'), { target: { value: 'GRID' } });
-    await waitFor(() => expect(bodyTexts()).toEqual(['Grid load doubles']));
+    await waitFor(() => expect(bodyTexts()).toEqual(['Grid load doubles']), { timeout: 10_000 });
     expect(screen.getByText('Showing 1 of 6')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Search evidence'), { target: { value: 'zzz' } });
-    expect(await screen.findByText('No items match.')).toBeInTheDocument();
+    expect(await screen.findByText('No items match.', {}, { timeout: 10_000 })).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]!);
     expect(bodyTexts()).toHaveLength(6);
     expect(screen.getByLabelText('Search evidence')).toHaveValue('');

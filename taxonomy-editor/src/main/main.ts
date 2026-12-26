@@ -16,10 +16,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 console.log('[main] Core imports OK');
 import { chooseServedTopic } from './servedTopic.js';
-import { leaveApproved, setWindowReason, type UnloadReason } from './runningWork.js';
+import { tellReopenFailure } from './reopenNotice.js';
+import { leaveApproved, setDraftWaiting, setWindowReason, type UnloadReason } from './runningWork.js';
 import { PRODUCT_NAME } from '../../../lib/electron-shared/productName.js';
 import { registerIpcHandlers } from './ipcHandlers.js';
 import { configureTrustedPages } from './ipc/trustedHandle.js';
+import { devServerOrigin, isOwnNavigation } from './devServer.js';
+import { installCloseGuard } from './closeGuard.js';
 console.log('[main] ipcHandlers import OK');
 import { registerTerminalHandlers, cleanupTerminal } from './terminal.js';
 console.log('[main] terminal import OK');
@@ -136,8 +139,7 @@ function registerWindowHandlers(): void {
 function hardenWindow(win: BrowserWindow): void {
   // S1: Block navigation to untrusted origins — open external URLs in system browser
   win.webContents.on('will-navigate', (event, url) => {
-    const allowed = ['http://localhost:5173', 'file://'];
-    if (!allowed.some(prefix => url.startsWith(prefix))) {
+    if (!isOwnNavigation(url, devServerOrigin(app))) {
       event.preventDefault();
       if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
     }
@@ -199,12 +201,10 @@ function createWindow(): void {
   // Use production build if launched with CLI file args (viewer mode) or if packaged.
   // --review-mode (or ELECTRON_REVIEW_MODE=1) forces the prod renderer path without registering
   // the get-cli-file-arg viewer-mode IPC, so cross-scope agents can attach via CDP for design review.
-  const hasFileArg = process.argv.some(a => a.startsWith('--diagnostics-file=') || a.startsWith('--harvest-file='));
-  const isReviewMode = process.argv.includes('--review-mode') || process.env['ELECTRON_REVIEW_MODE'] === '1';
-  const isDev = !app.isPackaged && !hasFileArg && !isReviewMode;
-  if (isDev) {
-    console.log('[main] Loading dev URL: http://localhost:5173');
-    void mainWindow.loadURL('http://localhost:5173');
+  const devOrigin = devServerOrigin(app);
+  if (devOrigin) {
+    console.log('[main] Loading dev URL:', devOrigin);
+    void mainWindow.loadURL(devOrigin);
   } else {
     const filePath = rendererIndexPath(app, PROJECT_ROOT);
     console.log('[main] Loading production build:', filePath);
@@ -257,7 +257,7 @@ function createWindow(): void {
   const windowForUnloadDialog = mainWindow;
   windowForUnloadDialog.webContents.on('will-prevent-unload', (event) => {
     // t/3365: the topic switcher has already asked.
-    if (leaveApproved()) { event.preventDefault(); return; }
+    if (leaveApproved(windowForUnloadDialog.webContents.id)) { event.preventDefault(); return; }
     const choice = dialog.showMessageBoxSync(windowForUnloadDialog, {
       type: 'warning',
       buttons: ['Stay', 'Leave'],
@@ -276,6 +276,10 @@ function createWindow(): void {
   trustedOn('set-unload-reason', (_event, reason: UnloadReason) => {
     unloadReason = reason;
     setWindowReason(_event.sender.id, reason);
+  });
+
+  trustedOn('set-topic-draft-waiting', (event, waiting: boolean) => {
+    setDraftWaiting(event.sender.id, waiting === true);
   });
 
   mainWindow.on('unresponsive', () => {
@@ -426,7 +430,7 @@ void app.whenReady().then(async () => {
   // index.html always, the Vite dev origin only while unpackaged. Unconfigured = everything refused.
   configureTrustedPages({
     indexFileUrl: pathToFileURL(rendererIndexPath(app, PROJECT_ROOT)).href,
-    devOrigin: app.isPackaged ? null : 'http://localhost:5173',
+    devOrigin: devServerOrigin(app),
   });
   // t/3121: the one choice of topic for the main process, before any handler or the data-root check can run.
   const served = await chooseServedTopic(getDataRootPath());
@@ -486,6 +490,7 @@ void app.whenReady().then(async () => {
   }
 
   createWindow();
+  void tellReopenFailure(mainWindow, served);
 
   // Buffer the last diagnostics state so popouts that reload (HMR) get it resent.
   let _lastDiagnosticsState: unknown = null;
@@ -515,9 +520,9 @@ void app.whenReady().then(async () => {
       },
     });
     hardenWindow(diagWindow);
-    const isDev = !app.isPackaged;
-    if (isDev) {
-      void diagWindow.loadURL('http://localhost:5173#diagnostics-window');
+    const devOrigin = devServerOrigin(app);
+    if (devOrigin) {
+      void diagWindow.loadURL(`${devOrigin}#diagnostics-window`);
     } else {
       void diagWindow.loadFile(rendererIndexPath(app, PROJECT_ROOT), { hash: 'diagnostics-window' });
     }
@@ -594,9 +599,9 @@ void app.whenReady().then(async () => {
     });
     hardenWindow(promptDiffWindow);
     const hash = `prompt-diff-window?debateId=${encodeURIComponent(debateId)}&entryId=${encodeURIComponent(entryId)}`;
-    const isDev = !app.isPackaged;
-    if (isDev) {
-      void promptDiffWindow.loadURL(`http://localhost:5173#${hash}`);
+    const devOrigin = devServerOrigin(app);
+    if (devOrigin) {
+      void promptDiffWindow.loadURL(`${devOrigin}#${hash}`);
     } else {
       void promptDiffWindow.loadFile(rendererIndexPath(app, PROJECT_ROOT), { hash });
     }
@@ -607,9 +612,9 @@ void app.whenReady().then(async () => {
   trustedHandle('open-diff-window', (_event, filePath: string) => {
     if (diffWindow && !diffWindow.isDestroyed()) {
       const hash = `diff-window?file=${encodeURIComponent(filePath)}`;
-      const isDev = !app.isPackaged;
-      if (isDev) {
-        void diffWindow.loadURL(`http://localhost:5173#${hash}`);
+      const devOrigin = devServerOrigin(app);
+      if (devOrigin) {
+        void diffWindow.loadURL(`${devOrigin}#${hash}`);
       } else {
         void diffWindow.loadFile(rendererIndexPath(app, PROJECT_ROOT), { hash });
       }
@@ -635,9 +640,9 @@ void app.whenReady().then(async () => {
     });
     hardenWindow(diffWindow);
     const hash = `diff-window?file=${encodeURIComponent(filePath)}`;
-    const isDev = !app.isPackaged;
-    if (isDev) {
-      void diffWindow.loadURL(`http://localhost:5173#${hash}`);
+    const devOrigin = devServerOrigin(app);
+    if (devOrigin) {
+      void diffWindow.loadURL(`${devOrigin}#${hash}`);
     } else {
       void diffWindow.loadFile(rendererIndexPath(app, PROJECT_ROOT), { hash });
     }
@@ -679,9 +684,9 @@ void app.whenReady().then(async () => {
       },
     });
     hardenWindow(povProgWindow);
-    const isDev = !app.isPackaged;
-    if (isDev) {
-      void povProgWindow.loadURL('http://localhost:5173#pov-progression-window');
+    const devOrigin = devServerOrigin(app);
+    if (devOrigin) {
+      void povProgWindow.loadURL(`${devOrigin}#pov-progression-window`);
     } else {
       void povProgWindow.loadFile(rendererIndexPath(app, PROJECT_ROOT), { hash: 'pov-progression-window' });
     }
@@ -733,9 +738,9 @@ void app.whenReady().then(async () => {
     hardenWindow(win);
     debateWindows.set(debateId, win);
     const debateHash = buildDebateHash(debateId, source);
-    const isDev = !app.isPackaged;
-    if (isDev) {
-      void win.loadURL(`http://localhost:5173#${debateHash}`);
+    const devOrigin = devServerOrigin(app);
+    if (devOrigin) {
+      void win.loadURL(`${devOrigin}#${debateHash}`);
     } else {
       void win.loadFile(rendererIndexPath(app, PROJECT_ROOT), { hash: debateHash });
     }
@@ -764,6 +769,8 @@ void app.whenReady().then(async () => {
     }
   });
 });
+
+installCloseGuard(); // before any window exists
 
 app.on('window-all-closed', () => {
   app.quit();

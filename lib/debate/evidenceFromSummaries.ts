@@ -31,6 +31,10 @@ export interface SourceKeyPoint {
   point: string;
   verbatim?: string | string[]; // an array in some live entries (t/296): one span per element
   doc_id: string;
+  /** New-topic summaries (t/3440): the document's heading path for the quote, e.g. "Effects > London"; absent with no headings. */
+  section?: string;
+  /** New-topic summaries (t/3395): the document sentences the quote is copied from, e.g. "S41"; `point` then repeats them. */
+  sentence_ids?: string[];
 }
 
 export interface SourceEvidenceIndex {
@@ -302,8 +306,35 @@ function hasQuote(kp: SourceKeyPoint): boolean {
   return typeof v === 'string' && v.trim() !== '';
 }
 
+/** For an entry copied from numbered sentences (t/3438): its document and those sentences. Null otherwise. */
+function quotedSentences(kp: SourceKeyPoint): string | null {
+  return kp.sentence_ids?.length ? `${kp.doc_id}\u0000${[...kp.sentence_ids].sort().join(' ')}` : null;
+}
+
+/** Entries quoting the same sentences are one item (t/3447); the others collapse on their first 80 characters. */
 function keyPointDedupKey(kp: SourceKeyPoint): string {
-  return kp.point.slice(0, 80).toLowerCase();
+  return quotedSentences(kp) ?? kp.point.slice(0, 80).toLowerCase();
+}
+
+/**
+ * "camp, stance" for every camp that quotes the same sentences as `kp`, `kp`'s own first: one camp's stance alone
+ * would mislead (t/3447). Each camp appears once. A stance is about the node its entry is filed under, so one
+ * filed only under another node than `kp` says "on another claim" (t/3453).
+ */
+function campsQuoting(kp: SourceKeyPoint, byNode: readonly (readonly SourceKeyPoint[])[]): string {
+  const own = `${kp.pov}, ${kp.stance}`;
+  const sentences = quotedSentences(kp);
+  if (!sentences) return own;
+  const quoting = (k: SourceKeyPoint): boolean => k.pov !== kp.pov && quotedSentences(k) === sentences;
+  const here = (byNode.find(node => node.includes(kp)) ?? []).filter(quoting);
+  const tags = new Map<string, string>();
+  for (const k of here) if (!tags.has(k.pov)) tags.set(k.pov, `${k.pov}, ${k.stance}`);
+  for (const k of byNode.flat().filter(quoting)) if (!tags.has(k.pov)) tags.set(k.pov, `${k.pov}, ${k.stance} on another claim`);
+  return [own, ...[...tags.keys()].sort().map(pov => tags.get(pov))].join('; ');
+}
+
+function keyPointsByNode(nodeIds: Iterable<string>, index: SourceEvidenceIndex): SourceKeyPoint[][] {
+  return [...new Set(nodeIds)].map(nodeId => index[nodeId]?.keyPoints ?? []);
 }
 
 /** An item that argues against the node. The evidence block tells the model to use these items to
@@ -336,7 +367,7 @@ function compareKeyPoints(a: SourceKeyPoint, b: SourceKeyPoint, debaterPov: stri
     || compareText(a.stance ?? '', b.stance ?? '');
 }
 
-/** Order candidates (stable across index rebuilds), then drop repeats of the same first 80 characters. */
+/** Order candidates (stable across index rebuilds), then drop repeats of the same key (`keyPointDedupKey`). */
 export function rankAndDedupKeyPoints(candidates: SourceKeyPoint[], debaterPov: string): SourceKeyPoint[] {
   const ranked = [...candidates].sort((a, b) => compareKeyPoints(a, b, debaterPov));
   const seen = new Set<string>();
@@ -444,7 +475,8 @@ export function retrieveSourceEvidence(
   const contradicting = opponentNodes.length ? pickContradictingFacts(opponentNodes, index, config.maxContradicting, selectedFacts, query) : [];
   const contradictingKeyPoints = opponentNodes.length ? pickOpposingKeyPoints(opponentNodes, index, config.maxContradicting - contradicting.length, selectedKPs, query) : [];
   warnUntitledEvidence([...selectedFacts, ...contradicting, ...selectedKPs, ...contradictingKeyPoints].map(x => x.doc_id), docTitles);
-  const formattedBlock = formatEvidenceBrief([...selectedFacts, ...contradicting], [...selectedKPs, ...contradictingKeyPoints], docTitles, contradicting.length, contradictingKeyPoints.length);
+  const quoting = keyPointsByNode([...nodeSet, ...opponentNodes], index);
+  const formattedBlock = formatEvidenceBrief([...selectedFacts, ...contradicting], [...selectedKPs, ...contradictingKeyPoints], docTitles, contradicting.length, contradictingKeyPoints.length, quoting);
 
   // Phase 3: Diagnostics
   const years = selectedFacts.map(f => extractYear(f.temporal_bound)).filter(Boolean) as string[];
@@ -494,11 +526,12 @@ const OPPOSING_STANCES: ReadonlySet<string> = new Set(['opposed', 'strongly_oppo
  */
 export function pickOpposingKeyPoints(opponentNodeIds: readonly string[], index: SourceEvidenceIndex, max: number, already: readonly SourceKeyPoint[], query: Set<string> | null): SourceKeyPoint[] {
   if (max <= 0) return [];
-  const seen = new Set(already.map(k => `${k.doc_id}\u0000${k.point}`));
+  const keyOf = (k: SourceKeyPoint): string => quotedSentences(k) ?? `${k.doc_id}\u0000${k.point}`;
+  const seen = new Set(already.map(keyOf));
   const pool: SourceKeyPoint[] = [];
   for (const nodeId of new Set(opponentNodeIds)) {
     for (const k of index[nodeId]?.keyPoints ?? []) {
-      const key = `${k.doc_id}\u0000${k.point}`;
+      const key = keyOf(k);
       if (OPPOSING_STANCES.has(k.stance) && !seen.has(key)) { seen.add(key); pool.push(k); }
     }
   }
@@ -544,7 +577,24 @@ function formatSourceAttribution(meta: DocMeta): string {
   return `"${meta.title}"`;
 }
 
-function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], docTitles?: DocTitleMap | DocMetaMap, contradictingCount = 0, contradictingKeyPointCount = 0): string {
+/** One key point's lines, numbered `n` in the brief; `camps` is who quotes it and with what stance. */
+function formatKeyPoint(kp: SourceKeyPoint, n: number, meta: DocMeta, camps: string): string[] {
+  const lines: string[] = [];
+  // t/1129 (c): the quote comes first, the point after it, labelled as interpretive.
+  const quote = kp.verbatim ? formatVerbatim(kp.verbatim) : ''; // '' for an empty array or all-empty spans: no quote
+  if (quote) {
+    lines.push(`  [${n}] Quote: ${quote}`);
+    // t/3438: a point with sentence ids repeats the quoted sentences, so the quote is printed once, with no summary (t/3395#53).
+    if (!kp.sentence_ids?.length && kp.point) lines.push(`      Summary of the quote (interpretive; the quote is the evidence): ${kp.point}`);
+  } else {
+    lines.push(`  [${n}] Summary (interpretive, no quote available): ${kp.point}`);
+  }
+  const section = kp.section?.trim() ? `, section: ${kp.section.trim()}` : '';
+  lines.push(`      — ${formatSourceAttribution(meta)}${section} (${camps})`);
+  return lines;
+}
+
+function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], docTitles?: DocTitleMap | DocMetaMap, contradictingCount = 0, contradictingKeyPointCount = 0, quoting: readonly (readonly SourceKeyPoint[])[] = []): string {
   if (facts.length === 0 && keyPoints.length === 0) return '';
 
   const lines: string[] = ['=== AVAILABLE SOURCE EVIDENCE ==='];
@@ -577,16 +627,7 @@ function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], d
     for (let i = 0; i < keyPoints.length; i++) {
       if (i === ownKeyPoints && contradictingKeyPointCount > 0) lines.push("Source analysis filed against the node the opponent's last claim rests on (the document opposes that point; the summary is a reading and the quote is the evidence; use one to answer the claim, not as a verdict on the opponent's exact words):");
       const kp = keyPoints[i];
-      const meta = resolveMeta(kp.doc_id, docTitles);
-      // t/1129 (c): the quote comes first, the point after it, labelled as interpretive; [N] numbering is unchanged.
-      const quote = kp.verbatim ? formatVerbatim(kp.verbatim) : ''; // '' for an empty array or all-empty spans: no quote
-      if (quote) {
-        lines.push(`  [${facts.length + i + 1}] Quote: ${quote}`);
-        lines.push(`      Summary of the quote (interpretive; the quote is the evidence): ${kp.point}`);
-      } else {
-        lines.push(`  [${facts.length + i + 1}] Summary (interpretive, no quote available): ${kp.point}`);
-      }
-      lines.push(`      — ${formatSourceAttribution(meta)} (${kp.pov}, ${kp.stance})`);
+      lines.push(...formatKeyPoint(kp, facts.length + i + 1, resolveMeta(kp.doc_id, docTitles), campsQuoting(kp, quoting)));
     }
   }
 

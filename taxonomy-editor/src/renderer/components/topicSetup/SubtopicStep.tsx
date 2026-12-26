@@ -12,6 +12,7 @@ import type { SetupFlow, StageId } from './setupTypes';
 import { SetupFrame } from './SetupFrame';
 import { StepStatusPanel } from './StepStatusPanel';
 import { useTopicStep } from './useTopicStep';
+import { ReadProblem } from './Unsaved';
 
 export interface SubtopicRow {
   /** Set once saved; sent back so a rename keeps it. */
@@ -50,14 +51,25 @@ export function subtopicCountNote(chosen: number): { text: string; blocks: boole
   return null;
 }
 
+/** The line above the list: how many are chosen, the advice about the number, and which still need a description. */
+function countLine(chosen: number, note: { text: string } | null, blank: SubtopicRow[]): string {
+  const count = `${chosen} chosen (${GOOD_MIN} to ${GOOD_MAX} works well)${note ? `. ${note.text}` : ''}`;
+  if (blank.length === 0) return count;
+  return `${count}${note ? '' : '.'} Add a description to: ${blank.map(r => r.label.trim() || 'an unnamed sub-topic').join(', ')}.`;
+}
+
+/** Set-TopicSubtopic refuses a sub-topic with no description, and says so only as schema text (t/3461). */
+const undescribed = (row: SubtopicRow) => !row.description.trim();
+
 function Row({ row, onChange }: { row: SubtopicRow; onChange: (next: SubtopicRow) => void }) {
+  const [startOpen] = useState(() => undescribed(row)); // fixed at first sight, so typing does not close it
   return (
     <li className="topic-subtopic">
       <input type="checkbox" aria-label={`Choose ${row.label}`} checked={row.chosen} onChange={e => onChange({ ...row, chosen: e.target.checked })} />
       <div>
         <input aria-label="Sub-topic name" value={row.label} onChange={e => onChange({ ...row, label: e.target.value })} />
-        <details>
-          <summary>More</summary>
+        <details open={startOpen || undefined}>
+          <summary>{row.chosen && undescribed(row) ? 'Add a description to approve' : 'More'}</summary>
           <textarea aria-label={`Description of ${row.label}`} rows={3} maxLength={1000} value={row.description} onChange={e => onChange({ ...row, description: e.target.value })} />
           {row.tensions.length > 0 && <p className="topic-status-note">Main tension: {row.tensions.join('; ')}</p>}
         </details>
@@ -76,12 +88,13 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
   const typed = typedDraft<SubtopicRow[]>(flow, '2');
   const [rows, setRows] = useState<SubtopicRow[]>(() => typed ?? stored(flow));
   const [changed, setChanged] = useState(false);
-  const draft = useStepDraft(flow, '2', rows, changed, () => onSaved(false));
   const [own, setOwn] = useState('');
   const find = useTopicStep('subtopics-find');
   const save = useTopicStep('subtopics-save');
+  const draft = useStepDraft(flow, '2', rows, changed, () => onSaved(false));
   const chosen = rows.filter(r => r.chosen);
   const note = subtopicCountNote(chosen.length);
+  const blank = chosen.filter(undescribed);
   const saved = useSavedRead(() => api.readTopicSetupSubtopics(), ({ subtopics }) => {
     if (typed) return; // what was typed since the approval is newer than the saved file
     setRows(current => addNew(subtopics.subtopics.map(s => ({ id: s.id, label: s.label, description: s.description, tensions: s.tensions, chosen: true })), current));
@@ -113,8 +126,9 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
   };
 
   const approve = async () => {
+    const taken = draft.taking();
     const outcome = await save.run('Set-TopicSubtopic', { Subtopic: chosen.map(({ id, label, description, tensions }) => ({ ...(id ? { id } : {}), label: label.trim(), description, tensions })) });
-    if (outcome?.status === 'Completed') { setChanged(false); onSaved(true); }
+    if (outcome?.status === 'Completed') { taken(); setChanged(false); onSaved(true); }
   };
 
   const add = () => {
@@ -130,13 +144,13 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
   return (
     <SetupFrame flow={flow} stage="2" purpose="Choose the parts of the issue that documents and debates are sorted into."
       onOpenStep={stage => leave(() => onOpenStep(stage))} onLeave={() => leave(onLeave)}
-      primary={{ label: 'Approve and continue', disabled: busy || draft.saving || saved.problem !== null || !!note?.blocks || chosen.some(r => !r.label.trim()), onPress: () => void approve() }}>
+      primary={{ label: 'Approve and continue', disabled: busy || draft.saving || saved.problem !== null || !!note?.blocks || blank.length > 0 || chosen.some(r => !r.label.trim()), onPress: () => void approve() }}>
       <DraftFailure failure={draft.failure} onLeaveAnyway={draft.leaveAnyway} onStay={draft.dismiss} />
-      {saved.problem && <p className="topic-status topic-status--error" role="alert">⚠ {saved.problem}</p>}
+      <ReadProblem problem={saved.problem} />
       <button type="button" className="btn" disabled={busy} onClick={() => void suggest()}>{rows.length === 0 ? 'Suggest sub-topics' : 'Suggest again'}</button>
       <StepStatusPanel running={find.running} progress={find.progress} result={find.result} actions={actions} />
       <StepStatusPanel running={false} progress={{}} result={save.result} actions={{ ...actions, onRetry: () => void approve() }} />
-      <p aria-live="polite">{chosen.length} chosen ({GOOD_MIN} to {GOOD_MAX} works well){note && `. ${note.text}`}</p>
+      <p aria-live="polite">{countLine(chosen.length, note, blank)}</p>
       <ul className="topic-subtopics">
         {rows.map((row, i) => <Row key={i} row={row} onChange={next => { edited(); setRows(current => current.map((r, j) => (j === i ? next : r))); }} />)}
       </ul>

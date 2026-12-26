@@ -142,7 +142,7 @@ describe('runBackfill on a topic other than AI (t/3326)', () => {
     const second = await runBackfill(root, true, topic);
     expect(second.nodesUpdated.size).toBe(0);
     expect(fs.readFileSync(campFile(), 'utf-8')).toBe(written);
-  });
+  }, 20_000);   // two full runs and a git commit: over 5 s when the whole suite runs beside it
 
   it('marks an idea reworded since its debate as stale, and the others not', async () => {
     save('d1');

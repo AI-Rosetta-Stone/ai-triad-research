@@ -1,0 +1,834 @@
+{
+  "issue": {
+    "checks": {
+      "single_issue": {
+        "pass": true,
+        "reason": "It asks one thing that reasonable people dispute."
+      },
+      "two_sided": {
+        "pass": true,
+        "reason": "It asks one thing that reasonable people dispute."
+      },
+      "neutral_wording": {
+        "pass": true,
+        "reason": "It asks one thing that reasonable people dispute."
+      },
+      "clear_scope": {
+        "pass": true,
+        "reason": "It asks one thing that reasonable people dispute."
+      }
+    },
+    "rewrites": [],
+    "topicId": "tidal-power",
+    "domainPhrase": "tidal power",
+    "coreProposition": "The coast should build tidal power.",
+    "tensions": [
+      "Clean supply against harm to the sea bed"
+    ]
+  },
+  "subtopics": {
+    "subtopics": [
+      {
+        "label": "Cost",
+        "description": "How cost is affected: channelee surgeff corrosiongg wagehh interconnectorii apprenticejj substationkk leasell.",
+        "tensions": [
+          "Speed against care over cost"
+        ]
+      },
+      {
+        "label": "Wildlife",
+        "description": "How wildlife is affected: shellfishff leasegg wagehh harbourii shellfishjj leasekk wagell harbourmm.",
+        "tensions": [
+          "Speed against care over wildlife"
+        ]
+      },
+      {
+        "label": "Jobs",
+        "description": "How jobs is affected: substationgg turbinehh interconnectorii shellfishjj corrosionkk herringll channelmm leasenn.",
+        "tensions": [
+          "Speed against care over jobs"
+        ]
+      },
+      {
+        "label": "Shipping",
+        "description": "How shipping is affected: surgehh wageii apprenticejj leasekk herringll shellfishmm turbinenn harbouroo.",
+        "tensions": [
+          "Speed against care over shipping"
+        ]
+      },
+      {
+        "label": "Fishing",
+        "description": "How fishing is affected: visitorii herringjj substationkk wagell channelmm turbinenn sedimentoo leasepp.",
+        "tensions": [
+          "Speed against care over fishing"
+        ]
+      },
+      {
+        "label": "Grid",
+        "description": "How grid is affected: leasejj harbourkk leasell harbourmm leasenn harbouroo leasepp harbourqq.",
+        "tensions": [
+          "Speed against care over grid"
+        ]
+      },
+      {
+        "label": "Storms",
+        "description": "How storms is affected: corrosionkk apprenticell estuarymm shellfishnn pilotageoo surgepp interconnectorqq leaserr.",
+        "tensions": [
+          "Speed against care over storms"
+        ]
+      },
+      {
+        "label": "Tourism",
+        "description": "How tourism is affected: turbinell shellfishmm herringnn leaseoo apprenticepp wageqq surgerr harbourss.",
+        "tensions": [
+          "Speed against care over tourism"
+        ]
+      },
+      {
+        "label": "Ownership",
+        "description": "How ownership is affected: estuarymm surgenn sedimentoo wagepp visitorqq apprenticerr pilotagess leasett.",
+        "tensions": [
+          "Speed against care over ownership"
+        ]
+      },
+      {
+        "label": "Upkeep",
+        "description": "How upkeep is affected: wagenn leaseoo shellfishpp harbourqq wagerr leasess shellfishtt harbouruu.",
+        "tensions": [
+          "Speed against care over upkeep"
+        ]
+      }
+    ]
+  },
+  "camps": {
+    "camps": [
+      {
+        "key": "builder",
+        "prefix": "bld",
+        "label": "Builder",
+        "role": "for",
+        "description": "Wants turbines in the water soon",
+        "proponents": [
+          "coastal residents"
+        ]
+      },
+      {
+        "key": "guardian",
+        "prefix": "grd",
+        "label": "Guardian",
+        "role": "against",
+        "description": "Wants fisheries protected first",
+        "proponents": [
+          "coastal residents"
+        ]
+      },
+      {
+        "key": "skeptic",
+        "prefix": "skp",
+        "label": "Skeptic",
+        "role": "skeptic",
+        "description": "Doubts that either side has measured enough",
+        "proponents": [
+          "coastal residents"
+        ]
+      }
+    ],
+    "subjectLike": [],
+    "modules": {
+      "policyActions": false,
+      "empiricalFactCheck": false
+    },
+    "namesToAvoid": [
+      "Jane Example"
+    ]
+  },
+  "contrast": {
+    "contrast": [
+      {
+        "subtopic": "cost",
+        "views": [
+          {
+            "campKey": "builder",
+            "paragraph": "The Builder camp weighs cost against the other concerns in its own way."
+          },
+          {
+            "campKey": "guardian",
+            "paragraph": "The Guardian camp weighs cost against the other concerns in its own way."
+          },
+          {
+            "campKey": "skeptic",
+            "paragraph": "The Skeptic camp weighs cost against the other concerns in its own way."
+          }
+        ]
+      },
+      {
+        "subtopic": "wildlife",
+        "views": [
+          {
+            "campKey": "builder",
+            "paragraph": "The Builder camp weighs wildlife against the other concerns in its own way."
+          },
+          {
+            "campKey": "guardian",
+            "paragraph": "The Guardian camp weighs wildlife against the other concerns in its own way."
+          },
+          {
+            "campKey": "skeptic",
+            "paragraph": "The Skeptic camp weighs wildlife against the other concerns in its own way."
+          }
+        ]
+      }
+    ]
+  },
+  "seeds:builder": {
+    "proposals": [
+      {
+        "label": "Builder belief sedimentcc 0",
+        "category": "Beliefs",
+        "description": "A Belief within Builder discourse that sedimentcc apprenticedd channelee shellfishff substationgg surgehh visitorii leasejj matters. Encompasses: leasejj harbourkk leasell harbourmm leasenn harbouroo leasepp harbourqq. Excludes: wagenn leaseoo shellfishpp harbourqq wagerr leasess shellfishtt harbouruu.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "wildlife"
+        ]
+      },
+      {
+        "label": "Builder belief apprenticedd 1",
+        "category": "Beliefs",
+        "description": "A Belief within Builder discourse that apprenticedd shellfishee surgeff leasegg turbinehh wageii herringjj harbourkk matters. Encompasses: corrosionkk apprenticell estuarymm shellfishnn pilotageoo surgepp interconnectorqq leaserr. Excludes: pilotageoo turbinepp visitorqq shellfishrr sedimentss herringtt estuaryuu leasevv.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "jobs"
+        ]
+      },
+      {
+        "label": "Builder belief channelee 2",
+        "category": "Beliefs",
+        "description": "A Belief within Builder discourse that channelee surgeff corrosiongg wagehh interconnectorii apprenticejj substationkk leasell matters. Encompasses: turbinell shellfishmm herringnn leaseoo apprenticepp wageqq surgerr harbourss. Excludes: herringpp wageqq turbinerr leasess surgett shellfishuu apprenticevv harbourww.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "shipping"
+        ]
+      },
+      {
+        "label": "Builder belief shellfishff 3",
+        "category": "Beliefs",
+        "description": "A Belief within Builder discourse that shellfishff leasegg wagehh harbourii shellfishjj leasekk wagell harbourmm matters. Encompasses: estuarymm surgenn sedimentoo wagepp visitorqq apprenticerr pilotagess leasett. Excludes: interconnectorqq herringrr pilotagess wagett estuaryuu turbinevv corrosionww leasexx.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "fishing"
+        ]
+      },
+      {
+        "label": "Builder belief substationgg 4",
+        "category": "Beliefs",
+        "description": "A Belief within Builder discourse that substationgg turbinehh interconnectorii shellfishjj corrosionkk herringll channelmm leasenn matters. Encompasses: wagenn leaseoo shellfishpp harbourqq wagerr leasess shellfishtt harbouruu. Excludes: harbourrr harbourss harbourtt harbouruu harbourvv harbourww harbourxx harbouryy.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "grid"
+        ]
+      },
+      {
+        "label": "Builder desire surgehh 0",
+        "category": "Desires",
+        "description": "A Desire within Builder discourse that surgehh wageii apprenticejj leasekk herringll shellfishmm turbinenn harbouroo matters. Encompasses: pilotageoo turbinepp visitorqq shellfishrr sedimentss herringtt estuaryuu leasevv. Excludes: sedimentss apprenticett channeluu shellfishvv substationww surgexx visitoryy leasezz.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "storms"
+        ]
+      },
+      {
+        "label": "Builder desire visitorii 1",
+        "category": "Desires",
+        "description": "A Desire within Builder discourse that visitorii herringjj substationkk wagell channelmm turbinenn sedimentoo leasepp matters. Encompasses: herringpp wageqq turbinerr leasess surgett shellfishuu apprenticevv harbourww. Excludes: apprenticett shellfishuu surgevv leaseww turbinexx wageyy herringzz harbouraa.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "tourism"
+        ]
+      },
+      {
+        "label": "Builder desire leasejj 2",
+        "category": "Desires",
+        "description": "A Desire within Builder discourse that leasejj harbourkk leasell harbourmm leasenn harbouroo leasepp harbourqq matters. Encompasses: interconnectorqq herringrr pilotagess wagett estuaryuu turbinevv corrosionww leasexx. Excludes: channeluu surgevv corrosionww wagexx interconnectoryy apprenticezz substationaa leasebb.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "ownership"
+        ]
+      },
+      {
+        "label": "Builder desire corrosionkk 3",
+        "category": "Desires",
+        "description": "A Desire within Builder discourse that corrosionkk apprenticell estuarymm shellfishnn pilotageoo surgepp interconnectorqq leaserr matters. Encompasses: harbourrr harbourss harbourtt harbouruu harbourvv harbourww harbourxx harbouryy. Excludes: shellfishvv leaseww wagexx harbouryy shellfishzz leaseaa wagebb harbourcc.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "upkeep"
+        ]
+      },
+      {
+        "label": "Builder desire turbinell 4",
+        "category": "Desires",
+        "description": "A Desire within Builder discourse that turbinell shellfishmm herringnn leaseoo apprenticepp wageqq surgerr harbourss matters. Encompasses: sedimentss apprenticett channeluu shellfishvv substationww surgexx visitoryy leasezz. Excludes: substationww turbinexx interconnectoryy shellfishzz corrosionaa herringbb channelcc leasedd.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "cost"
+        ]
+      },
+      {
+        "label": "Builder intention estuarymm 0",
+        "category": "Intentions",
+        "description": "An Intention within Builder discourse that estuarymm surgenn sedimentoo wagepp visitorqq apprenticerr pilotagess leasett matters. Encompasses: apprenticett shellfishuu surgevv leaseww turbinexx wageyy herringzz harbouraa. Excludes: surgexx wageyy apprenticezz leaseaa herringbb shellfishcc turbinedd harbouree.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "wildlife"
+        ]
+      },
+      {
+        "label": "Builder intention wagenn 1",
+        "category": "Intentions",
+        "description": "An Intention within Builder discourse that wagenn leaseoo shellfishpp harbourqq wagerr leasess shellfishtt harbouruu matters. Encompasses: channeluu surgevv corrosionww wagexx interconnectoryy apprenticezz substationaa leasebb. Excludes: visitoryy herringzz substationaa wagebb channelcc turbinedd sedimentee leaseff.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "jobs"
+        ]
+      },
+      {
+        "label": "Builder intention pilotageoo 2",
+        "category": "Intentions",
+        "description": "An Intention within Builder discourse that pilotageoo turbinepp visitorqq shellfishrr sedimentss herringtt estuaryuu leasevv matters. Encompasses: shellfishvv leaseww wagexx harbouryy shellfishzz leaseaa wagebb harbourcc. Excludes: leasezz harbouraa leasebb harbourcc leasedd harbouree leaseff harbourgg.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "shipping"
+        ]
+      },
+      {
+        "label": "Builder intention herringpp 3",
+        "category": "Intentions",
+        "description": "An Intention within Builder discourse that herringpp wageqq turbinerr leasess surgett shellfishuu apprenticevv harbourww matters. Encompasses: substationww turbinexx interconnectoryy shellfishzz corrosionaa herringbb channelcc leasedd. Excludes: corrosionaa apprenticebb estuarycc shellfishdd pilotageee surgeff interconnectorgg leasehh.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "fishing"
+        ]
+      },
+      {
+        "label": "Builder intention interconnectorqq 4",
+        "category": "Intentions",
+        "description": "An Intention within Builder discourse that interconnectorqq herringrr pilotagess wagett estuaryuu turbinevv corrosionww leasexx matters. Encompasses: surgexx wageyy apprenticezz leaseaa herringbb shellfishcc turbinedd harbouree. Excludes: turbinebb shellfishcc herringdd leaseee apprenticeff wagegg surgehh harbourii.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "grid"
+        ]
+      }
+    ]
+  },
+  "seeds:guardian": {
+    "proposals": [
+      {
+        "label": "Guardian belief harbourrr 0",
+        "category": "Beliefs",
+        "description": "A Belief within Guardian discourse that harbourrr harbourss harbourtt harbouruu harbourvv harbourww harbourxx harbouryy matters. Encompasses: visitoryy herringzz substationaa wagebb channelcc turbinedd sedimentee leaseff. Excludes: estuarycc surgedd sedimentee wageff visitorgg apprenticehh pilotageii leasejj.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "storms"
+        ]
+      },
+      {
+        "label": "Guardian belief sedimentss 1",
+        "category": "Beliefs",
+        "description": "A Belief within Guardian discourse that sedimentss apprenticett channeluu shellfishvv substationww surgexx visitoryy leasezz matters. Encompasses: leasezz harbouraa leasebb harbourcc leasedd harbouree leaseff harbourgg. Excludes: wagedd leaseee shellfishff harbourgg wagehh leaseii shellfishjj harbourkk.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "tourism"
+        ]
+      },
+      {
+        "label": "Guardian belief apprenticett 2",
+        "category": "Beliefs",
+        "description": "A Belief within Guardian discourse that apprenticett shellfishuu surgevv leaseww turbinexx wageyy herringzz harbouraa matters. Encompasses: corrosionaa apprenticebb estuarycc shellfishdd pilotageee surgeff interconnectorgg leasehh. Excludes: pilotageee turbineff visitorgg shellfishhh sedimentii herringjj estuarykk leasell.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "ownership"
+        ]
+      },
+      {
+        "label": "Guardian belief channeluu 3",
+        "category": "Beliefs",
+        "description": "A Belief within Guardian discourse that channeluu surgevv corrosionww wagexx interconnectoryy apprenticezz substationaa leasebb matters. Encompasses: turbinebb shellfishcc herringdd leaseee apprenticeff wagegg surgehh harbourii. Excludes: herringff wagegg turbinehh leaseii surgejj shellfishkk apprenticell harbourmm.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "upkeep"
+        ]
+      },
+      {
+        "label": "Guardian belief shellfishvv 4",
+        "category": "Beliefs",
+        "description": "A Belief within Guardian discourse that shellfishvv leaseww wagexx harbouryy shellfishzz leaseaa wagebb harbourcc matters. Encompasses: estuarycc surgedd sedimentee wageff visitorgg apprenticehh pilotageii leasejj. Excludes: interconnectorgg herringhh pilotageii wagejj estuarykk turbinell corrosionmm leasenn.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "cost"
+        ]
+      },
+      {
+        "label": "Guardian desire substationww 0",
+        "category": "Desires",
+        "description": "A Desire within Guardian discourse that substationww turbinexx interconnectoryy shellfishzz corrosionaa herringbb channelcc leasedd matters. Encompasses: wagedd leaseee shellfishff harbourgg wagehh leaseii shellfishjj harbourkk. Excludes: harbourhh harbourii harbourjj harbourkk harbourll harbourmm harbournn harbouroo.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "wildlife"
+        ]
+      },
+      {
+        "label": "Guardian desire surgexx 1",
+        "category": "Desires",
+        "description": "A Desire within Guardian discourse that surgexx wageyy apprenticezz leaseaa herringbb shellfishcc turbinedd harbouree matters. Encompasses: pilotageee turbineff visitorgg shellfishhh sedimentii herringjj estuarykk leasell. Excludes: sedimentii apprenticejj channelkk shellfishll substationmm surgenn visitoroo leasepp.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "jobs"
+        ]
+      },
+      {
+        "label": "Guardian desire visitoryy 2",
+        "category": "Desires",
+        "description": "A Desire within Guardian discourse that visitoryy herringzz substationaa wagebb channelcc turbinedd sedimentee leaseff matters. Encompasses: herringff wagegg turbinehh leaseii surgejj shellfishkk apprenticell harbourmm. Excludes: apprenticejj shellfishkk surgell leasemm turbinenn wageoo herringpp harbourqq.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "shipping"
+        ]
+      },
+      {
+        "label": "Guardian desire leasezz 3",
+        "category": "Desires",
+        "description": "A Desire within Guardian discourse that leasezz harbouraa leasebb harbourcc leasedd harbouree leaseff harbourgg matters. Encompasses: interconnectorgg herringhh pilotageii wagejj estuarykk turbinell corrosionmm leasenn. Excludes: channelkk surgell corrosionmm wagenn interconnectoroo apprenticepp substationqq leaserr.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "fishing"
+        ]
+      },
+      {
+        "label": "Guardian desire corrosionaa 4",
+        "category": "Desires",
+        "description": "A Desire within Guardian discourse that corrosionaa apprenticebb estuarycc shellfishdd pilotageee surgeff interconnectorgg leasehh matters. Encompasses: harbourhh harbourii harbourjj harbourkk harbourll harbourmm harbournn harbouroo. Excludes: shellfishll leasemm wagenn harbouroo shellfishpp leaseqq wagerr harbourss.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "grid"
+        ]
+      },
+      {
+        "label": "Guardian intention turbinebb 0",
+        "category": "Intentions",
+        "description": "An Intention within Guardian discourse that turbinebb shellfishcc herringdd leaseee apprenticeff wagegg surgehh harbourii matters. Encompasses: sedimentii apprenticejj channelkk shellfishll substationmm surgenn visitoroo leasepp. Excludes: substationmm turbinenn interconnectoroo shellfishpp corrosionqq herringrr channelss leasett.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "storms"
+        ]
+      },
+      {
+        "label": "Guardian intention estuarycc 1",
+        "category": "Intentions",
+        "description": "An Intention within Guardian discourse that estuarycc surgedd sedimentee wageff visitorgg apprenticehh pilotageii leasejj matters. Encompasses: apprenticejj shellfishkk surgell leasemm turbinenn wageoo herringpp harbourqq. Excludes: surgenn wageoo apprenticepp leaseqq herringrr shellfishss turbinett harbouruu.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "tourism"
+        ]
+      },
+      {
+        "label": "Guardian intention wagedd 2",
+        "category": "Intentions",
+        "description": "An Intention within Guardian discourse that wagedd leaseee shellfishff harbourgg wagehh leaseii shellfishjj harbourkk matters. Encompasses: channelkk surgell corrosionmm wagenn interconnectoroo apprenticepp substationqq leaserr. Excludes: visitoroo herringpp substationqq wagerr channelss turbinett sedimentuu leasevv.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "ownership"
+        ]
+      },
+      {
+        "label": "Guardian intention pilotageee 3",
+        "category": "Intentions",
+        "description": "An Intention within Guardian discourse that pilotageee turbineff visitorgg shellfishhh sedimentii herringjj estuarykk leasell matters. Encompasses: shellfishll leasemm wagenn harbouroo shellfishpp leaseqq wagerr harbourss. Excludes: leasepp harbourqq leaserr harbourss leasett harbouruu leasevv harbourww.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "upkeep"
+        ]
+      },
+      {
+        "label": "Guardian intention herringff 4",
+        "category": "Intentions",
+        "description": "An Intention within Guardian discourse that herringff wagegg turbinehh leaseii surgejj shellfishkk apprenticell harbourmm matters. Encompasses: substationmm turbinenn interconnectoroo shellfishpp corrosionqq herringrr channelss leasett. Excludes: corrosionqq apprenticerr estuaryss shellfishtt pilotageuu surgevv interconnectorww leasexx.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "cost"
+        ]
+      }
+    ]
+  },
+  "seeds:skeptic": {
+    "proposals": [
+      {
+        "label": "Skeptic belief interconnectorgg 0",
+        "category": "Beliefs",
+        "description": "A Belief within Skeptic discourse that interconnectorgg herringhh pilotageii wagejj estuarykk turbinell corrosionmm leasenn matters. Encompasses: surgenn wageoo apprenticepp leaseqq herringrr shellfishss turbinett harbouruu. Excludes: turbinerr shellfishss herringtt leaseuu apprenticevv wageww surgexx harbouryy.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "wildlife"
+        ]
+      },
+      {
+        "label": "Skeptic belief harbourhh 1",
+        "category": "Beliefs",
+        "description": "A Belief within Skeptic discourse that harbourhh harbourii harbourjj harbourkk harbourll harbourmm harbournn harbouroo matters. Encompasses: visitoroo herringpp substationqq wagerr channelss turbinett sedimentuu leasevv. Excludes: estuaryss surgett sedimentuu wagevv visitorww apprenticexx pilotageyy leasezz.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "jobs"
+        ]
+      },
+      {
+        "label": "Skeptic belief sedimentii 2",
+        "category": "Beliefs",
+        "description": "A Belief within Skeptic discourse that sedimentii apprenticejj channelkk shellfishll substationmm surgenn visitoroo leasepp matters. Encompasses: leasepp harbourqq leaserr harbourss leasett harbouruu leasevv harbourww. Excludes: wagett leaseuu shellfishvv harbourww wagexx leaseyy shellfishzz harbouraa.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "shipping"
+        ]
+      },
+      {
+        "label": "Skeptic belief apprenticejj 3",
+        "category": "Beliefs",
+        "description": "A Belief within Skeptic discourse that apprenticejj shellfishkk surgell leasemm turbinenn wageoo herringpp harbourqq matters. Encompasses: corrosionqq apprenticerr estuaryss shellfishtt pilotageuu surgevv interconnectorww leasexx. Excludes: pilotageuu turbinevv visitorww shellfishxx sedimentyy herringzz estuaryaa leasebb.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "fishing"
+        ]
+      },
+      {
+        "label": "Skeptic belief channelkk 4",
+        "category": "Beliefs",
+        "description": "A Belief within Skeptic discourse that channelkk surgell corrosionmm wagenn interconnectoroo apprenticepp substationqq leaserr matters. Encompasses: turbinerr shellfishss herringtt leaseuu apprenticevv wageww surgexx harbouryy. Excludes: herringvv wageww turbinexx leaseyy surgezz shellfishaa apprenticebb harbourcc.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "grid"
+        ]
+      },
+      {
+        "label": "Skeptic desire shellfishll 0",
+        "category": "Desires",
+        "description": "A Desire within Skeptic discourse that shellfishll leasemm wagenn harbouroo shellfishpp leaseqq wagerr harbourss matters. Encompasses: estuaryss surgett sedimentuu wagevv visitorww apprenticexx pilotageyy leasezz. Excludes: interconnectorww herringxx pilotageyy wagezz estuaryaa turbinebb corrosioncc leasedd.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "storms"
+        ]
+      },
+      {
+        "label": "Skeptic desire substationmm 1",
+        "category": "Desires",
+        "description": "A Desire within Skeptic discourse that substationmm turbinenn interconnectoroo shellfishpp corrosionqq herringrr channelss leasett matters. Encompasses: wagett leaseuu shellfishvv harbourww wagexx leaseyy shellfishzz harbouraa. Excludes: harbourxx harbouryy harbourzz harbouraa harbourbb harbourcc harbourdd harbouree.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "tourism"
+        ]
+      },
+      {
+        "label": "Skeptic desire surgenn 2",
+        "category": "Desires",
+        "description": "A Desire within Skeptic discourse that surgenn wageoo apprenticepp leaseqq herringrr shellfishss turbinett harbouruu matters. Encompasses: pilotageuu turbinevv visitorww shellfishxx sedimentyy herringzz estuaryaa leasebb. Excludes: sedimentyy apprenticezz channelaa shellfishbb substationcc surgedd visitoree leaseff.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "ownership"
+        ]
+      },
+      {
+        "label": "Skeptic desire visitoroo 3",
+        "category": "Desires",
+        "description": "A Desire within Skeptic discourse that visitoroo herringpp substationqq wagerr channelss turbinett sedimentuu leasevv matters. Encompasses: herringvv wageww turbinexx leaseyy surgezz shellfishaa apprenticebb harbourcc. Excludes: apprenticezz shellfishaa surgebb leasecc turbinedd wageee herringff harbourgg.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "upkeep"
+        ]
+      },
+      {
+        "label": "Skeptic desire leasepp 4",
+        "category": "Desires",
+        "description": "A Desire within Skeptic discourse that leasepp harbourqq leaserr harbourss leasett harbouruu leasevv harbourww matters. Encompasses: interconnectorww herringxx pilotageyy wagezz estuaryaa turbinebb corrosioncc leasedd. Excludes: channelaa surgebb corrosioncc wagedd interconnectoree apprenticeff substationgg leasehh.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "cost"
+        ]
+      },
+      {
+        "label": "Skeptic intention corrosionqq 0",
+        "category": "Intentions",
+        "description": "An Intention within Skeptic discourse that corrosionqq apprenticerr estuaryss shellfishtt pilotageuu surgevv interconnectorww leasexx matters. Encompasses: harbourxx harbouryy harbourzz harbouraa harbourbb harbourcc harbourdd harbouree. Excludes: shellfishbb leasecc wagedd harbouree shellfishff leasegg wagehh harbourii.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "wildlife"
+        ]
+      },
+      {
+        "label": "Skeptic intention turbinerr 1",
+        "category": "Intentions",
+        "description": "An Intention within Skeptic discourse that turbinerr shellfishss herringtt leaseuu apprenticevv wageww surgexx harbouryy matters. Encompasses: sedimentyy apprenticezz channelaa shellfishbb substationcc surgedd visitoree leaseff. Excludes: substationcc turbinedd interconnectoree shellfishff corrosiongg herringhh channelii leasejj.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "jobs"
+        ]
+      },
+      {
+        "label": "Skeptic intention estuaryss 2",
+        "category": "Intentions",
+        "description": "An Intention within Skeptic discourse that estuaryss surgett sedimentuu wagevv visitorww apprenticexx pilotageyy leasezz matters. Encompasses: apprenticezz shellfishaa surgebb leasecc turbinedd wageee herringff harbourgg. Excludes: surgedd wageee apprenticeff leasegg herringhh shellfishii turbinejj harbourkk.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "shipping"
+        ]
+      },
+      {
+        "label": "Skeptic intention wagett 3",
+        "category": "Intentions",
+        "description": "An Intention within Skeptic discourse that wagett leaseuu shellfishvv harbourww wagexx leaseyy shellfishzz harbouraa matters. Encompasses: channelaa surgebb corrosioncc wagedd interconnectoree apprenticeff substationgg leasehh. Excludes: visitoree herringff substationgg wagehh channelii turbinejj sedimentkk leasell.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "fishing"
+        ]
+      },
+      {
+        "label": "Skeptic intention pilotageuu 4",
+        "category": "Intentions",
+        "description": "An Intention within Skeptic discourse that pilotageuu turbinevv visitorww shellfishxx sedimentyy herringzz estuaryaa leasebb matters. Encompasses: shellfishbb leasecc wagedd harbouree shellfishff leasegg wagehh harbourii. Excludes: leaseff harbourgg leasehh harbourii leasejj harbourkk leasell harbourmm.",
+        "rationale": "It separates this camp from the others.",
+        "subtopics": [
+          "grid"
+        ]
+      }
+    ]
+  },
+  "seeds:situations": {
+    "proposals": [
+      {
+        "label": "Situation about cost",
+        "description": "A situation concept that concerns pilotagekk turbinell visitormm shellfishnn sedimentoo herringpp estuaryqq leaserr. Encompasses: channelqq surgerr corrosionss wagett interconnectoruu apprenticevv substationww leasexx. Excludes: visitoruu herringvv substationww wagexx channelyy turbinezz sedimentaa leasebb.",
+        "rationale": "Each camp reads it its own way.",
+        "subtopics": [
+          "cost"
+        ],
+        "interpretations": {
+          "builder": "An opening to start building promptly.",
+          "guardian": "A warning that protection has to come before works.",
+          "skeptic": "A sign that nobody has yet measured what matters."
+        }
+      },
+      {
+        "label": "Situation about wildlife",
+        "description": "A situation concept that concerns herringll wagemm turbinenn leaseoo surgepp shellfishqq apprenticerr harbourss. Encompasses: shellfishrr leasess wagett harbouruu shellfishvv leaseww wagexx harbouryy. Excludes: leasevv harbourww leasexx harbouryy leasezz harbouraa leasebb harbourcc.",
+        "rationale": "Each camp reads it its own way.",
+        "subtopics": [
+          "wildlife"
+        ],
+        "interpretations": {
+          "builder": "An opening to start building promptly.",
+          "guardian": "A warning that protection has to come before works.",
+          "skeptic": "A sign that nobody has yet measured what matters."
+        }
+      },
+      {
+        "label": "Situation about jobs",
+        "description": "A situation concept that concerns interconnectormm herringnn pilotageoo wagepp estuaryqq turbinerr corrosionss leasett. Encompasses: substationss turbinett interconnectoruu shellfishvv corrosionww herringxx channelyy leasezz. Excludes: corrosionww apprenticexx estuaryyy shellfishzz pilotageaa surgebb interconnectorcc leasedd.",
+        "rationale": "Each camp reads it its own way.",
+        "subtopics": [
+          "jobs"
+        ],
+        "interpretations": {
+          "builder": "An opening to start building promptly.",
+          "guardian": "A warning that protection has to come before works.",
+          "skeptic": "A sign that nobody has yet measured what matters."
+        }
+      },
+      {
+        "label": "Situation about shipping",
+        "description": "A situation concept that concerns harbournn harbouroo harbourpp harbourqq harbourrr harbourss harbourtt harbouruu. Encompasses: surgett wageuu apprenticevv leaseww herringxx shellfishyy turbinezz harbouraa. Excludes: turbinexx shellfishyy herringzz leaseaa apprenticebb wagecc surgedd harbouree.",
+        "rationale": "Each camp reads it its own way.",
+        "subtopics": [
+          "shipping"
+        ],
+        "interpretations": {
+          "builder": "An opening to start building promptly.",
+          "guardian": "A warning that protection has to come before works.",
+          "skeptic": "A sign that nobody has yet measured what matters."
+        }
+      },
+      {
+        "label": "Situation about fishing",
+        "description": "A situation concept that concerns sedimentoo apprenticepp channelqq shellfishrr substationss surgett visitoruu leasevv. Encompasses: visitoruu herringvv substationww wagexx channelyy turbinezz sedimentaa leasebb. Excludes: estuaryyy surgezz sedimentaa wagebb visitorcc apprenticedd pilotageee leaseff.",
+        "rationale": "Each camp reads it its own way.",
+        "subtopics": [
+          "fishing"
+        ],
+        "interpretations": {
+          "builder": "An opening to start building promptly.",
+          "guardian": "A warning that protection has to come before works.",
+          "skeptic": "A sign that nobody has yet measured what matters."
+        }
+      },
+      {
+        "label": "Situation about grid",
+        "description": "A situation concept that concerns apprenticepp shellfishqq surgerr leasess turbinett wageuu herringvv harbourww. Encompasses: leasevv harbourww leasexx harbouryy leasezz harbouraa leasebb harbourcc. Excludes: wagezz leaseaa shellfishbb harbourcc wagedd leaseee shellfishff harbourgg.",
+        "rationale": "Each camp reads it its own way.",
+        "subtopics": [
+          "grid"
+        ],
+        "interpretations": {
+          "builder": "An opening to start building promptly.",
+          "guardian": "A warning that protection has to come before works.",
+          "skeptic": "A sign that nobody has yet measured what matters."
+        }
+      },
+      {
+        "label": "Situation about storms",
+        "description": "A situation concept that concerns channelqq surgerr corrosionss wagett interconnectoruu apprenticevv substationww leasexx. Encompasses: corrosionww apprenticexx estuaryyy shellfishzz pilotageaa surgebb interconnectorcc leasedd. Excludes: pilotageaa turbinebb visitorcc shellfishdd sedimentee herringff estuarygg leasehh.",
+        "rationale": "Each camp reads it its own way.",
+        "subtopics": [
+          "storms"
+        ],
+        "interpretations": {
+          "builder": "An opening to start building promptly.",
+          "guardian": "A warning that protection has to come before works.",
+          "skeptic": "A sign that nobody has yet measured what matters."
+        }
+      },
+      {
+        "label": "Situation about tourism",
+        "description": "A situation concept that concerns shellfishrr leasess wagett harbouruu shellfishvv leaseww wagexx harbouryy. Encompasses: turbinexx shellfishyy herringzz leaseaa apprenticebb wagecc surgedd harbouree. Excludes: herringbb wagecc turbinedd leaseee surgeff shellfishgg apprenticehh harbourii.",
+        "rationale": "Each camp reads it its own way.",
+        "subtopics": [
+          "tourism"
+        ],
+        "interpretations": {
+          "builder": "An opening to start building promptly.",
+          "guardian": "A warning that protection has to come before works.",
+          "skeptic": "A sign that nobody has yet measured what matters."
+        }
+      },
+      {
+        "label": "Situation about ownership",
+        "description": "A situation concept that concerns substationss turbinett interconnectoruu shellfishvv corrosionww herringxx channelyy leasezz. Encompasses: estuaryyy surgezz sedimentaa wagebb visitorcc apprenticedd pilotageee leaseff. Excludes: interconnectorcc herringdd pilotageee wageff estuarygg turbinehh corrosionii leasejj.",
+        "rationale": "Each camp reads it its own way.",
+        "subtopics": [
+          "ownership"
+        ],
+        "interpretations": {
+          "builder": "An opening to start building promptly.",
+          "guardian": "A warning that protection has to come before works.",
+          "skeptic": "A sign that nobody has yet measured what matters."
+        }
+      },
+      {
+        "label": "Situation about upkeep",
+        "description": "A situation concept that concerns surgett wageuu apprenticevv leaseww herringxx shellfishyy turbinezz harbouraa. Encompasses: wagezz leaseaa shellfishbb harbourcc wagedd leaseee shellfishff harbourgg. Excludes: harbourdd harbouree harbourff harbourgg harbourhh harbourii harbourjj harbourkk.",
+        "rationale": "Each camp reads it its own way.",
+        "subtopics": [
+          "upkeep"
+        ],
+        "interpretations": {
+          "builder": "An opening to start building promptly.",
+          "guardian": "A warning that protection has to come before works.",
+          "skeptic": "A sign that nobody has yet measured what matters."
+        }
+      }
+    ]
+  },
+  "personas:builder": {
+    "pov": "builder",
+    "label": "Builder",
+    "personality": "you speak for the Builder camp",
+    "voice": {
+      "disposition": "you keep your disposition plain",
+      "style": "you keep your style plain",
+      "reasoning": "you keep your reasoning plain",
+      "evidence": "you keep your evidence plain",
+      "signature": "you keep your signature plain",
+      "prose_style": "you keep your prose style plain",
+      "voice_hygiene": "you keep your voice hygiene plain",
+      "prose_style_short": "you keep your prose style short plain",
+      "voice_hygiene_short": "you keep your voice hygiene short plain"
+    },
+    "anti_patterns": [
+      "you never invent a source"
+    ],
+    "value_hierarchy": [
+      "care before speed"
+    ],
+    "epistemic_stance": [
+      "you ask what was measured"
+    ],
+    "boundaries": {
+      "hardcoded": [
+        "you invent nothing"
+      ],
+      "softcoded": [
+        "you may concede"
+      ]
+    }
+  },
+  "personas:guardian": {
+    "pov": "guardian",
+    "label": "Guardian",
+    "personality": "you speak for the Guardian camp",
+    "voice": {
+      "disposition": "you keep your disposition plain",
+      "style": "you keep your style plain",
+      "reasoning": "you keep your reasoning plain",
+      "evidence": "you keep your evidence plain",
+      "signature": "you keep your signature plain",
+      "prose_style": "you keep your prose style plain",
+      "voice_hygiene": "you keep your voice hygiene plain",
+      "prose_style_short": "you keep your prose style short plain",
+      "voice_hygiene_short": "you keep your voice hygiene short plain"
+    },
+    "anti_patterns": [
+      "you never invent a source"
+    ],
+    "value_hierarchy": [
+      "care before speed"
+    ],
+    "epistemic_stance": [
+      "you ask what was measured"
+    ],
+    "boundaries": {
+      "hardcoded": [
+        "you invent nothing"
+      ],
+      "softcoded": [
+        "you may concede"
+      ]
+    }
+  },
+  "personas:skeptic": {
+    "pov": "skeptic",
+    "label": "Skeptic",
+    "personality": "you speak for the Skeptic camp",
+    "voice": {
+      "disposition": "you keep your disposition plain",
+      "style": "you keep your style plain",
+      "reasoning": "you keep your reasoning plain",
+      "evidence": "you keep your evidence plain",
+      "signature": "you keep your signature plain",
+      "prose_style": "you keep your prose style plain",
+      "voice_hygiene": "you keep your voice hygiene plain",
+      "prose_style_short": "you keep your prose style short plain",
+      "voice_hygiene_short": "you keep your voice hygiene short plain"
+    },
+    "anti_patterns": [
+      "you never invent a source"
+    ],
+    "value_hierarchy": [
+      "care before speed"
+    ],
+    "epistemic_stance": [
+      "you ask what was measured"
+    ],
+    "boundaries": {
+      "hardcoded": [
+        "you invent nothing"
+      ],
+      "softcoded": [
+        "you may concede"
+      ]
+    }
+  },
+  "debate": {}
+}

@@ -1344,6 +1344,29 @@ body {
   line-height: 1.5;
 }
 
+/* t/3435: a key point can quote several passages; the stack scrolls inside itself so it
+   cannot push the document off screen (Design, p/426#29). One blockquote per quote, 8px apart. */
+.excerpt-quote-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.excerpt-quote-stack blockquote.excerpt-banner-quote {
+  margin: 0;
+}
+
+/* t/3435: the PDF view highlights only the seeded find; say so when there is more than one quote
+   (Design, p/426#31). Outside the scroll area so it stays visible; --text-secondary for contrast. */
+.excerpt-pdf-highlight-note {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  margin-top: 6px;
+}
+
 /* === Snapshot Text (Markdown Rendered) === */
 .document-body {
   padding: 0;

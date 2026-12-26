@@ -25,9 +25,9 @@ export function useCampStep(flow: SetupFlow | null, onSaved: (approved: boolean)
   const suggested = suggestedIn(flow);
   const [draft, setDraft] = useState<CampDraft>(() => typed ?? { camps: cardsFrom(suggested.camps?.camps) });
   const [changed, setChanged] = useState(false);
-  const store = useStepDraft(flow, '3', draft, changed, () => onSaved(false));
   const find = useTopicStep('camps-find');
   const save = useTopicStep('camps-save');
+  const store = useStepDraft(flow, '3', draft, changed, () => onSaved(false));
 
   // A proposal fills empty cards only: what the person has is theirs. An effect, so a run that finishes after they left still lands.
   const found = find.result?.status === 'Completed' ? find.result : null;
@@ -56,8 +56,9 @@ export function useCampStep(flow: SetupFlow | null, onSaved: (approved: boolean)
   };
 
   const approve = async () => {
+    const taken = store.taking();
     const outcome = await save.run('Set-TopicCamp', { Camp: draft.camps.map(toSaved), PolicyActions: !!draft.policyActions, FactCheck: !!draft.factCheck });
-    if (outcome?.status === 'Completed') { setChanged(false); onSaved(true); }
+    if (outcome?.status === 'Completed') { taken(); setChanged(false); onSaved(true); }
   };
 
   /** What was approved (topic.json), shown unless the person has typed since. */

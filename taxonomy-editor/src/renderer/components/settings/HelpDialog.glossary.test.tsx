@@ -5,7 +5,8 @@
 // Licenses) shows in Advanced view and is hidden in Simple view; a dev tab opened by initialTab still shows.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 vi.mock('@bridge', () => ({ api: { openExternal: vi.fn() } }));
 vi.mock('../support/SupportCaseForm', () => ({ SupportCaseForm: () => null }));

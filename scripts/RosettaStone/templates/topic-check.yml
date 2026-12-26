@@ -1,0 +1,77 @@
+# Checks a topic's files on every pull request and every push to main (t/3301). Copy to .github/workflows/ in the topic's repository.
+#
+# What it checks, with the checker at the pinned commit below (Test-RSTopicChange):
+#   - no key or password in any text file (the current files only, not the history);
+#   - topic.json is valid, and the taxonomy it names loads;
+#   - situations lacking a camp's belief, desire or intention are listed as warnings.
+# It does NOT check that the topic is complete (named files, id shapes, licence, file sizes, source indexes; t/3182).
+# It reports: a red run does not stop a direct push. Nothing in the topic's repository is run, dot-sourced or imported.
+name: topic-check
+
+on:
+  push:
+    branches: [main] # a branch with an open pull request is already checked by pull_request
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Keep this job name: it can later be made a required check without changing each topic.
+  topic-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # The checker first, then moved out of the workspace, so the topic's files can neither overwrite it nor be mixed with it.
+      - name: Get the checker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          repository: AI-Rosetta-Stone/ai-triad-research
+          ref: de30b14b84604ec65502f32fe0f31d36c9e9368d # pinned; change only by review
+          path: platform
+          sparse-checkout: |
+            scripts/RosettaStone
+            taxonomy/schemas
+          persist-credentials: false
+      - name: Move the checker out of the workspace
+        run: mv platform "$RUNNER_TEMP/platform"
+      - name: Get the topic
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          persist-credentials: false
+      - name: Check the topic
+        shell: pwsh
+        env:
+          PLATFORM_DIR: ${{ runner.temp }}/platform
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Text from the topic reaches this log. Workflow commands are off while the checker runs, and every value printed
+          # in an annotation is escaped, so a file cannot write commands of its own.
+          function Protect-Data([string]$s) { $s.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A') }
+          function Protect-Property([string]$s) { (Protect-Data $s).Replace(':', '%3A').Replace(',', '%2C') }
+          $token = [guid]::NewGuid().ToString('N')
+          Write-Host "::stop-commands::$token"
+          $failed = $false
+          try {
+              Import-Module (Join-Path $env:PLATFORM_DIR 'scripts' 'RosettaStone' 'RosettaStone.psd1')
+              $result = Test-RSTopicChange -Path (Get-Location).Path
+          }
+          catch {
+              # Printed here, while commands are off: the message can quote text from the topic.
+              $failed = $true
+              Write-Host (Protect-Data $_.Exception.Message)
+          }
+          finally { Write-Host "::$token::" }
+          if ($failed) {
+              Write-Host '::error title=checker_failed::The checker could not run on this topic. Its message is in the log above.'
+              exit 1
+          }
+          foreach ($finding in $result.Findings) {
+              $kind = if ($finding.Severity -eq 'error') { 'error' } else { 'warning' }
+              # A secret's path ends in its line number (notes.md:3); an annotation takes the two apart.
+              $where = if ($finding.Path -match '^(.+):(\d+)$') { "file=$(Protect-Property $Matches[1]),line=$($Matches[2])" } else { "file=$(Protect-Property $finding.Path)" }
+              Write-Host "::$kind $where,title=$(Protect-Property $finding.Code)::$(Protect-Data $finding.Message)"
+          }
+          $errors = @($result.Findings | Where-Object Severity -EQ 'error').Count
+          Write-Host "topic-check: $errors error(s), $(@($result.Findings).Count - $errors) warning(s)"
+          if (-not $result.Passed) { exit 1 }
