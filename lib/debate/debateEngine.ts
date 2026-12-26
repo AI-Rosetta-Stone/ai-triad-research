@@ -167,6 +167,7 @@ import { parseEntrySummaries } from './entrySummaries.js';
 import { computeModelFingerprint } from './debateEngine/modelFingerprint.js';
 import { resolveBackground } from './debateEngine/backgroundIngestion.js';
 import { callByUsage } from '../ai-client/usageRegistry.js';
+import { stageJsonMode } from './stageJsonMode.js';
 import { DEFAULT_TEMPERATURE } from '../ai-client/defaults.js';
 import { runTurnPipeline, assemblePipelineResult, runOpeningPipeline, assembleOpeningPipelineResult, getOpeningRepairHints, type TurnPipelineInput, type OpeningPipelineInput } from './turnPipeline.js';
 import { TopicPipeline } from './topicPipeline.js';
@@ -241,8 +242,6 @@ export class DebateEngine {
   private _lastRelevanceScores: Map<string, number> | null = null;
   /** Activated situation nodes from last context injection — for AN situation grounding (t/243). */
   private _activatedSituations: { id: string; text: string }[] = [];
-  /** Speaker mapping for neutral evaluator — built once, reused across checkpoints. */
-
   /** Whether the midpoint neutral evaluation has already run this debate. */
   private _midpointEvalDone = false;
   // _openingEmbeddings, _openingClaims, _gapInjectionCount → moved to ClaimExtractionPipeline (t/1300 C2)
@@ -1144,7 +1143,7 @@ export class DebateEngine {
     this.progress('generating', undefined, label);
     const start = Date.now();
     try {
-      const text = await this.adapter.generateText(prompt, model, { ...options, timeoutMs: options.timeoutMs ?? DEFAULT_AI_TIMEOUT_MS });
+      const text = await this.adapter.generateText(prompt, model, { ...options, timeoutMs: options.timeoutMs ?? DEFAULT_AI_TIMEOUT_MS, ...stageJsonMode(model, this.adapter.registry) });
       this.lastApiCallTime = Date.now();
       this.apiCallCount++;
       this.totalResponseTimeMs += Date.now() - start;

@@ -30,6 +30,7 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 | `cruxRegistry.ts` | Cross-debate crux persistence and retrieval |
 | `documentAnalysis.ts` | Document pre-analysis (i-nodes, taxonomy mapping, tension points) |
 | `aiAdapter.ts` | AI backend abstraction for debate/chat calls |
+| `stageJsonMode.ts` | Asks an Ollama model for JSON on the debate stage calls (t/3487) |
 | `prompts.ts` | 27+ prompt templates for debate AI calls |
 | `types.ts` | Core type definitions (DebateSession, claims, synthesis) |
 | `taxonomyTypes.ts` | PovNode, SituationNode, edge types (canonical for all apps) |
