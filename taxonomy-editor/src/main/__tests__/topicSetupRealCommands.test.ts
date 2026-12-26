@@ -7,8 +7,11 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { spawnSync } from 'child_process';
 import { afterAll, describe, expect, it } from 'vitest';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
+import { COMMANDS } from '../topicSetup/commandTable.js';
+import { findPwsh } from '../topicSetup/psEnv.js';
 import { createPsRunner, type PsRunnerDeps } from '../topicSetup/psRunner.js';
 import type { TopicCommandName, TopicCommandRequest } from '../../shared/topicSetupContract.js';
 
@@ -72,5 +75,25 @@ describe('the real topic commands through the app runner (t/3192)', () => {
     expect(await ai.run({ runId: 'b', command: 'Test-TopicPack', params: {} } as TopicCommandRequest, () => {}, new AbortController().signal))
       .toMatchObject({ status: 'Failed', error: { code: 'InvalidPack' } });
     ai.dispose();
+  }, 600_000);
+
+  // t/3477: over a pack with its own documents, a read loads the small module alone. It must say what the full load says.
+  it('a status and a coverage read over a pack say the same with the small module alone as with both', async () => {
+    tfs.mkdirSync(path.join(pack, 'sources'), { recursive: true });
+    // The command script itself, as the runner ran it before: both modules, and the pack opened.
+    const withBoth = (command: TopicCommandName, params: Record<string, unknown>) => {
+      const request = path.join(root, 'request.json');
+      tfs.writeFileSync(request, JSON.stringify({ command, callsModel: false, modules: deps.modules, pack, params }));
+      const done = spawnSync(findPwsh()!, ['-NoProfile', '-NonInteractive', '-File', deps.script, '-Request', request], { env: deps.source as NodeJS.ProcessEnv, encoding: 'utf8', windowsHide: true });
+      return JSON.parse(done.stdout.split('##result ')[1]) as { status: string; result: unknown };
+    };
+    const [status, coverage] = await Promise.all([run('Get-TopicStatus', { CheckIndex: true }), run('Get-TopicCoverage')]);
+    const bothStatus = withBoth('Get-TopicStatus', { CheckIndex: true, Path: pack });
+    const bothCoverage = withBoth('Get-TopicCoverage', { Path: pack });
+    expect(bothStatus.status).toBe('Completed');
+    expect(status).toMatchObject({ status: 'Completed', result: COMMANDS['Get-TopicStatus'].shapeResult!(bothStatus.result) as object });
+    // An empty pack has no cells, which the runner leaves out and the script writes as null.
+    expect(coverage.status).toBe('Completed');
+    expect(coverage.result ?? null).toEqual(bothCoverage.result ?? null);
   }, 600_000);
 });

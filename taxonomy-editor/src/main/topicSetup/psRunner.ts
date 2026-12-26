@@ -163,6 +163,17 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
   sweep(deps.runRoot);
   const { seedPath, ...reads } = createSetupReads(pack);
 
+  /**
+   * What the run loads and opens. A read over a pack that keeps its own documents needs the small module alone (t/3477):
+   * the large one takes seconds to load, and the read is given the pack by path, so there is nothing to open.
+   */
+  function loading(run: Invocation): { modules: string[]; pack: string; alone: boolean } {
+    const alone = run.opensPack && run.spec.readOnly === true && fs.existsSync(path.join(run.folder, 'sources'));
+    return alone
+      ? { modules: deps.modules.filter((m) => path.basename(m) === 'RosettaStone.psd1'), pack: '', alone }
+      : { modules: deps.modules, pack: run.opensPack ? run.folder : '', alone };
+  }
+
   /** One process: the request file, the run, and the folder gone again whatever happened. */
   async function launch(run: Invocation, how: Launch): Promise<Answer> {
     const dir = path.join(deps.runRoot, randomUUID());
@@ -185,8 +196,7 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
       if (how.whatIf) params.WhatIf = true;
       else if (run.spec.callsModel) Object.assign(params, { ProgressJson: true, CancelFile: cancelFile });
       fs.writeFileSync(requestFile, JSON.stringify({
-        command: run.request.command, callsModel: run.spec.callsModel, modules: deps.modules,
-        pack: run.opensPack ? run.folder : '', params,
+        command: run.request.command, callsModel: run.spec.callsModel, ...loading(run), params,
       }), { encoding: 'utf8', mode: 0o600 });
       how.cancel?.addEventListener('abort', askToStop);
       let spawned: ChildProcess | undefined;
