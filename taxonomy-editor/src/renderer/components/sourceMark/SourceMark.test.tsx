@@ -38,6 +38,12 @@ describe('the No source mark (t/3155)', () => {
     expect(container.querySelector('details summary')?.textContent).toBe('What this mark means');
   });
 
+  it('says how many debates used a node with no source (t/3305)', async () => {
+    h.read = marks;
+    render(<SourceNotice nodeId="acc-beliefs-001" debates={2} />);
+    expect(await screen.findByText('Debates have used this node 2 times.')).toBeInTheDocument();
+  });
+
   it('counts one document in the singular', () => {
     expect(citedSentence(1)).toBe('This node cites 1 document. No summary links it to a passage in it yet.');
   });

@@ -28,6 +28,7 @@ import { useTopic } from '../../topic/TopicProvider';
 import { taxonomyLoadedFor } from './collapsedSummary';
 import { WhyNodePopover } from './WhyNodePopover';
 import { GlossaryText } from './glossary/glossarySlice';
+import { SourceRowMark } from '../sourceMark/SourceMark';
 import './TaxonomyRefs.css';
 
 export function CoverageBadge({ coverageMap, strengthWeighted }: { coverageMap: CoverageMap; strengthWeighted?: StrengthWeightedCoverage | null }) {
@@ -673,6 +674,8 @@ interface CompactRowProps {
   collapsible?: boolean;
   /** Closes this row's node popup; a row that closes its explanation closes a popup opened from it (t/1369 rule, per row). */
   onCloseDetail?: () => void;
+  /** t/3305: a taxonomy node's source glyph. */
+  mark?: React.ReactNode;
 }
 
 /** One row (t/1308): the id and the label are ONE button that opens the node's popup. t/1443 (PI, Design t/1443#2): when
@@ -711,6 +714,7 @@ function CompactRow(p: CompactRowProps) {
         >
           {/* eslint-disable-next-line local/no-inline-style -- dynamic POV color from nodeIdToTab */}
           <span className="debate-reasoning-node" style={p.color ? { color: p.color } : undefined}>{p.id}</span>{' '}
+          {p.mark}
           <span className={`debate-why-row-label${p.missing ? ' debate-reasoning-label--missing' : ''}`}>{p.label}</span>
         </button>
       </div>
@@ -767,6 +771,7 @@ function CompactBdiRef({ taxRef, open, openNode, closeNode, collapsible, openRow
   return (
     <CompactRow
       id={taxRef.node_id} label={text} missing={missing} relevance={taxRef.relevance} color={colorVar} primary={!!taxRef.primary}
+      mark={<SourceRowMark nodeId={taxRef.node_id} />}
       sit={taxRef.node_id.startsWith('sit-')}
       detailOpen={open?.id === taxRef.node_id} onOpenDetail={anchor => openNode(taxRef.node_id, anchor)}
       collapsible={collapsible} onCloseDetail={closeNode}
