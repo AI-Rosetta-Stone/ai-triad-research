@@ -21,11 +21,15 @@
 // still the stale owner read a moment ago (else it is put back and treated as BUSY), and deleting only owner.txt and then the empty directory: nothing is
 // ever deleted recursively, and a directory with any other content is left in place and reported (a person decides).
 // Waiters poll with exponential backoff and jitter; the wait is BOUNDED (default 20 min; HEAVY_LOCK_WAIT_MS or --wait-ms) and ends loudly, naming the owner (exit 3).
+// t/3499 (TL t/2876#28): `run` also waits for FREE MEMORY before it starts the command (the PC at 0.5 GB free made a scheduled pwsh take 3 minutes to start).
+// Below HEAVY_LOCK_MIN_FREE_GB (default 4) it WARNs and waits, holding the lock; after HEAVY_LOCK_MEM_WAIT_MS (default 15 min) it WARNs and starts anyway, so
+// nobody is stuck. 0 turns it off. It applies to the machine-wide lock; a private HEAVY_LOCK_DIR (tests) gets it only when HEAVY_LOCK_MIN_FREE_GB is set.
 // NEVER taken by the scheduled wrappers (the PR doctor, drift, sweep and the rest): they must run on a loaded machine, that is their purpose (a pin test).
 
 import cp from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,6 +37,9 @@ export const DEFAULT_LOCK_DIR = 'C:/tmp/c/locks/heavy-run';
 export const OWNERLESS_GRACE_MS = 10000;
 export const DEFAULT_WAIT_MS = 20 * 60 * 1000;
 export const BACKOFF = { baseMs: 1000, maxMs: 15000 };
+export const DEFAULT_MIN_FREE_GB = 4;
+export const DEFAULT_MEM_WAIT_MS = 15 * 60 * 1000;
+export const MEM_POLL_MS = 15000;
 const TOKEN_ENV = 'HEAVY_LOCK_TOKEN';
 
 /** PURE. The wait before poll number `n` (0-based): baseMs * 2^n capped at maxMs, then +-25% jitter (random() in [0,1)); never below 1 ms. */
@@ -206,6 +213,42 @@ export async function withHeavyLock(fn, opts = {}, deps = {}) {
   }
 }
 
+/** PURE. The floor and the wait limit for this environment. An unreadable setting is replaced by the default and named in `warnings`. */
+export function memorySettings(env = process.env) {
+  const warnings = [];
+  const num = (name, dflt) => {
+    const raw = env[name];
+    if (raw === undefined || raw === '') return dflt;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) return n;
+    warnings.push(`heavy-lock: WARN ${name}="${raw}" is not a number of 0 or more; using ${dflt}`);
+    return dflt;
+  };
+  const off = env.HEAVY_LOCK_DIR && (env.HEAVY_LOCK_MIN_FREE_GB === undefined || env.HEAVY_LOCK_MIN_FREE_GB === '');
+  const minGb = off ? 0 : num('HEAVY_LOCK_MIN_FREE_GB', DEFAULT_MIN_FREE_GB);
+  return { minBytes: minGb * 2 ** 30, waitMs: num('HEAVY_LOCK_MEM_WAIT_MS', DEFAULT_MEM_WAIT_MS), warnings };
+}
+/** Waits until at least minBytes of memory are free, or waitMs has passed. Never refuses: it returns { waitedMs, gaveUp } and the caller starts the command. */
+export async function waitForMemory({ minBytes, waitMs }, deps = {}) {
+  const freeBytes = deps.freeBytes ?? (() => os.freemem()); const now = deps.now ?? Date.now; const log = deps.log ?? (() => {});
+  const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const gb = (b) => (b / 2 ** 30).toFixed(1);
+  const t0 = now(); let said = false;
+  for (;;) {
+    if (!minBytes) return { waitedMs: 0, gaveUp: false };
+    let free;
+    try { free = freeBytes(); } catch (e) { log(`heavy-lock: WARN free memory cannot be read (${e.message}); starting without the check`); return { waitedMs: now() - t0, gaveUp: false }; }
+    const waited = now() - t0;
+    if (free >= minBytes) {
+      if (said) log(`heavy-lock: ${gb(free)} GB free after ${Math.round(waited / 1000)} s; starting`);
+      return { waitedMs: waited, gaveUp: false };
+    }
+    if (waited >= waitMs) { log(`heavy-lock: WARN only ${gb(free)} GB of memory free (floor ${gb(minBytes)} GB) after ${Math.round(waited / 1000)} s; starting anyway`); return { waitedMs: waited, gaveUp: true }; }
+    if (!said) { log(`heavy-lock: WARN only ${gb(free)} GB of memory free (floor ${gb(minBytes)} GB); waiting up to ${Math.round(waitMs / 1000)} s before starting`); said = true; }
+    await sleep(Math.min(MEM_POLL_MS, Math.max(1, waitMs - waited)));
+  }
+}
+
 // ---------------------------------------------------------------- CLI
 /** t/2030: the text a holder puts in owner.txt for waiters to read ("which PR is this run for"). One line, no control characters, not empty, clipped to COMMAND_TEXT_MAX; anything else is a usage error. */
 export const COMMAND_TEXT_MAX = 200;
@@ -275,13 +318,24 @@ export async function cli(argv, { out = console.log, err = console.error, deps =
     const [exe, ...args] = o.rest;
     const run = (deps.resolveCommand ?? resolveCommand)(exe, args);
     if (!run) { err(`heavy-lock: NOTHING RAN: cannot start "${exe}" on Windows without a shell, and its JavaScript entry point was not found. Run it as: -- node <path to the tool's .js> ...`); return 2; }
-    const code = await withHeavyLock(() => new Promise((resolve) => {
+    const env = deps.env ?? process.env;
+    // A `run` inside a `run` does not check again: the outer command's own memory would count against the inner one.
+    const nested = !!env[TOKEN_ENV] && readOwner(dir, deps.fsx ?? fs).owner?.token === env[TOKEN_ENV];
+    const startCommand = () => new Promise((resolve) => {
       const child = cp.spawn(run.exe, run.args, { stdio: 'inherit', shell: false, env: process.env });
       const fwd = (sig) => () => { try { child.kill(sig); } catch { /* */ } };
       process.on('SIGINT', fwd('SIGINT')); process.on('SIGTERM', fwd('SIGTERM'));
       child.on('error', (e) => { err(`heavy-lock: could not start ${exe} (${e.message})`); resolve(127); });
       child.on('exit', (c, sig) => resolve(c ?? (sig ? 128 : 1)));
-    }), { dir, agent: o.agent, command: o.command ?? defaultCommandText(o.rest), waitMs: o.waitMs }, { ...deps, log: (m) => err(m) });
+    });
+    const code = await withHeavyLock(async () => {
+      if (!nested) {
+        const m = memorySettings(env);
+        for (const w of m.warnings) err(w);
+        await waitForMemory(m, { ...deps, log: (msg) => err(msg) });
+      }
+      return startCommand();
+    }, { dir, agent: o.agent, command: o.command ?? defaultCommandText(o.rest), waitMs: o.waitMs }, { ...deps, log: (m) => err(m) });
     return code;
   } catch (e) {
     if (e instanceof HeavyLockError) { err(`heavy-lock: ${e.message}`); return e.code === 'busy' ? 3 : e.code === 'not_owner' ? 4 : 2; }
