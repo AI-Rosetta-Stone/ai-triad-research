@@ -222,6 +222,11 @@ function buildElectronApi() {
   listOllamaModels: (baseUrl?: string): Promise<{ models: import('../../../lib/ai-client/index.js').DynamicModelEntry[]; error?: string }> =>
     ipcRenderer.invoke('list-ollama-models', baseUrl),
 
+  // t/3513: what the server behind an Ollama model has loaded now, by its own names (each with a tag). Null for another
+  // backend, or a server that cannot be read. Read only.
+  getOllamaLoadedModels: (modelId: string): Promise<{ target: string; loaded: string[] } | null> =>
+    ipcRenderer.invoke('get-ollama-loaded-models', modelId),
+
   resolveSourceDocument: (docId: string): Promise<{ available: boolean; type: 'pdf' | 'markdown' | null; content?: string; path?: string }> =>
     ipcRenderer.invoke('source-documents:resolve', docId),
 

@@ -23,9 +23,9 @@ top-to-bottom:
 - **`Sources: [1] [2] …`** — inline links to the external web sources the grounded search
   consulted. Click a number to open that source; the same list is expanded, with grounded
   spans, under **Show Web Evidence**. A card may have no sources. Since
-  2026-12-26 a command-line check that runs no search says so and is recorded `unverifiable`.
-  Older command-line cards with no sources can still show a verdict: it rests on the model's
-  training knowledge.
+  2026-12-26 an automatic check that runs no search says so and is recorded `unverifiable`.
+  Older cards with no sources can still show a verdict: it rests on the model's training
+  knowledge.
 - **Show Web Evidence** — toggles the raw web-search evidence and the numbered source list
   with per-source grounded-span counts and max confidence.
 - **Discrepancy row** (only on `partially_accurate`) — names the specific detail that is
@@ -35,8 +35,7 @@ top-to-bottom:
 - **Checked text** — the exact claim text that was verified (the full claim, even when the
   debater's statement embedded a truncated quote).
 
-The verdict is not just a label: it changes strengths in the argument network, in a different
-way in each runtime. See
+The verdict is not just a label: it changes strengths in the argument network. See
 [How Results Update QBAF Scores](#how-results-update-qbaf-scores).
 
 ## Verdict Vocabulary
@@ -123,23 +122,35 @@ such checks in saved debates that record whether a search ran, 1,230 (94%) ran n
 
 ### Desktop and web app (`runInlineFactCheck`)
 
-One call searches the web, and a second call asks for the verdict on what it found. The app
-does not try the source corpus as part of this check. In saved debates nearly all app entries
-on `gemini-3.5-flash-lite` record sources (378 of 379), and most on other models do (499 of
-586). These entries include a few checks a person requested.
+The same two steps as the command line's Path 2: a search call with the shared request
+(`factCheckSearchPrompt.ts`), then a verdict call on what it found. The app does not try the
+source corpus as part of this check.
+
+- **No search.** If the search call returns no citations and no queries, or fails, there is no
+  verdict call. The claim is recorded `unverifiable`, its strength is unchanged, no supporting or
+  attacking claim is added, and the card keeps the model's reply as `model_answer`.
+- **Any verdict** is saved on the claim. Only `supported` and `disputed` also write a card and
+  add a claim. A verdict the app cannot read counts as `unverifiable`.
+- A failed verdict call leaves the claim `pending`.
+
+A check that a person requests is a separate path.
+
+In debates saved before 2026-12-26, nearly all app entries on `gemini-3.5-flash-lite` record
+sources (378 of 379), and most on other models do (499 of 586). These entries include a few
+checks a person requested.
 
 ## How Results Update QBAF Scores
 
-**Command-line engine.** The verdict from a check that searched (or the evidence `computed_strength`) sets the claim's
-`base_strength`, which then propagates through the whole argument network via QBAF.
+The verdict from a check that searched (or, on the command line, the evidence
+`computed_strength`) sets the claim's `base_strength`, which then propagates through the whole
+argument network via QBAF. A check that ran no search changes no strength.
 
-**App.** A supported or disputed verdict adds a separate supporting or attacking claim, which
-moves the checked claim's computed strength, whether or not a search ran. In saved app debates
-the checked claim does not carry the verdict and its `base_strength` is unchanged (known fault,
-t/3420).
+In the app, a supported or disputed verdict also adds a separate supporting or attacking claim.
+Its edge to the checked claim carries `weight: 0`, so the evidence is not counted twice
+(t/3420). Debates saved before 2026-12-26 are different: the checked claim kept its old
+strength, and the added claim's edge moved its computed strength.
 
-Command-line mapping
-(`factCheckToBaseStrength` in `argumentNetwork/strength.ts`):
+Mapping (`factCheckToBaseStrength` in `argumentNetwork/strength.ts`):
 
 | Path / verdict | Confidence | base_strength |
 |---|---|---|
@@ -148,7 +159,7 @@ Command-line mapping
 | `disputed` or `false` | high / medium / low | 0.15 / 0.30 / 0.40 |
 | `unverifiable` | any | 0.50 |
 
-On the command line a web verdict also sets the claim's `scoring_method` to `fact_check`, which **overwrites** any extraction-time
+A web verdict also sets the claim's `scoring_method` to `fact_check`, which **overwrites** any extraction-time
 score (e.g. a claim the ThinkPRM chain scored 0.70 at extraction can be revised to 0.15 if the
 inline check finds it `false` with high confidence).
 
@@ -173,8 +184,8 @@ supporters lose credibility with it. Verifying one claim can shift many.
 
 ## Where Fact-Check Fits Among Scoring Paths
 
-Fact-checking is one of several ways a Belief claim can be scored. Priority on the command line
-(highest wins):
+Fact-checking is one of several ways a Belief claim can be scored. Priority (highest wins; the app has no corpus step in
+its inline check):
 
 ```
 1. Inline fact-check (verifyPreciseClaims)      — post-extraction, overwrites everything

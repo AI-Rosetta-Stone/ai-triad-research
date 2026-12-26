@@ -48,6 +48,8 @@ const stopped = new Set<string>();
 /** What was typed into a stage and waits for a running command before it can be saved (t/3495). */
 export const heldTyped = new Map<string, unknown>();
 
+/** Resolves once no draft save is under way, so what is read next holds it (t/3514). */
+export async function whenDraftSaved(): Promise<void> { while (draftSave) await draftSave; }
 /** Whether a command other than a draft save is running, or waiting to. */
 export const topicIsWriting = () => writing > 0;
 export const whenTopicIdle = () => (writing === 0 ? Promise.resolve() : new Promise<void>(done => idle.push(done)));

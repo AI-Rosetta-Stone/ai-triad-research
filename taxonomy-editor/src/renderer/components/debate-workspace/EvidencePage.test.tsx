@@ -100,7 +100,7 @@ describe('Evidence page', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]!);
     expect(bodyTexts()).toHaveLength(6);
     expect(screen.getByLabelText('Search evidence')).toHaveValue('');
-  });
+  }, 25_000); // its waits are up to 10 s each; the default limit is 5 s
 
   it('Esc clears the search at once, and the search box comes first in the bar', () => {
     renderWithTopic(page());

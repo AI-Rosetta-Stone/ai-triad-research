@@ -43,6 +43,10 @@ import { refreshAnStrengths } from './anStrengths';
 import { debateGenerateText, debateGenerateTextWithSearch } from './rateLimitRetry'; // t/916: short-429 retry
 import { skipForAnonymous } from '../../../utils/anonRouteGate';
 import { runPostExtractionAnalytics } from './postExtractionAnalytics';
+import { patchAnNode } from './anNodePatch';
+import { sameDebateOnly } from './sameDebate';
+import { recordUnsearched } from './factCheckUnsearched';
+import { factCheckSearchPrompt } from '@lib/debate/factCheckSearchPrompt';
 
 // ── updateExtractionSummary helpers ──────────────────────────────────────────
 
@@ -688,16 +692,17 @@ function getSteelmanAssertions(sNode: NewAnNode, get: () => any, speaker: Speake
 async function validateSteelmanNode(sNode: NewAnNode, get: () => any, set: (partial: any) => void, speaker: SpeakerId): Promise<void> {
   const { targetPover, asserted } = getSteelmanAssertions(sNode, get, speaker);
   if (!targetPover || asserted.length === 0) {
-    sNode.steelman_check = { verdict: 'unchecked', reason: targetPover ? 'Target has no recorded assertions yet' : `"${sNode.steelman_of}" is not a steelman target` };
+    patchAnNode(get, set, sNode, { steelman_check: { verdict: 'unchecked', reason: targetPover ? 'Target has no recorded assertions yet' : `"${sNode.steelman_of}" is not a steelman target` } });
     return;
   }
 
   const pairs = asserted.map(assertion => ({ text_a: sNode.text, text_b: assertion }));
   const nliResult = await api.nliClassify(pairs);
-  sNode.steelman_check = steelmanVerdict(asserted, nliResult.results.map(r => r.nli_entailment));
-  const maxEntailment = sNode.steelman_check.max_entailment ?? 0;
+  const check = steelmanVerdict(asserted, nliResult.results.map(r => r.nli_entailment));
+  patchAnNode(get, set, sNode, { steelman_check: check });
+  const maxEntailment = check.max_entailment ?? 0;
 
-  if (sNode.steelman_check.verdict === 'diverges') {
+  if (check.verdict === 'diverges') {
     handleSteelmanDivergence(sNode, speaker, targetPover, asserted, maxEntailment, get, set);
   }
 }
@@ -705,7 +710,7 @@ async function validateSteelmanNode(sNode: NewAnNode, get: () => any, set: (part
 function recordSteelmanValidationFailure(nliErr: unknown, steelmanNodes: NewAnNode[], get: () => any, set: (partial: any) => void): void {
   console.warn('[Steelman] NLI validation failed (non-blocking):', nliErr);
   for (const sNode of steelmanNodes) {
-    sNode.steelman_check ??= { verdict: 'unchecked', reason: 'NLI check failed this turn' };
+    patchAnNode(get, set, sNode, { steelman_check: sNode.steelman_check ?? { verdict: 'unchecked', reason: 'NLI check failed this turn' } });
   }
   pushWarning(get, set, 'Steelman validation skipped this turn');
 }
@@ -720,13 +725,15 @@ export async function runSteelmanValidation(newNodes: NewAnNode[], get: () => an
       // t/723: the server blocks the whole /api/nli/ prefix for anonymous callers, so a request is a wasted 403 and
       // console noise (about 15 per Quick Take). Record an honest verdict instead.
       for (const sNode of steelmanNodes) {
-        sNode.steelman_check ??= { verdict: 'unchecked', reason: 'The steelman check needs a signed-in session' };
+        patchAnNode(get, set, sNode, { steelman_check: sNode.steelman_check ?? { verdict: 'unchecked', reason: 'The steelman check needs a signed-in session' } });
       }
-      phaseGuardedSet(get, set, {});
       return;
     }
     try {
-      for (const sNode of steelmanNodes) await validateSteelmanNode(sNode, get, set, speaker);
+      for (const sNode of steelmanNodes) {
+        if (!get().activeDebate) return; // t/3420: left the debate
+        await validateSteelmanNode(sNode, get, set, speaker);
+      }
     } catch (nliErr) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -738,7 +745,6 @@ export async function runSteelmanValidation(newNodes: NewAnNode[], get: () => an
       });
       recordSteelmanValidationFailure(nliErr, steelmanNodes, get, set);
     }
-    phaseGuardedSet(get, set, {}); // re-render: verdicts were written onto committed nodes
 }
 
 
@@ -772,6 +778,7 @@ function buildFactCheckAnPair(
     source: 'pending-fc-node',
     target: pNode.id,
     type: attackType,
+    weight: 0, // t/3420: the verdict sets the claim's own strength; counting the edge too would count the evidence twice
     attack_type: attackType === 'attacks' ? 'rebut' : undefined,
     scheme: attackType === 'attacks' ? 'EMPIRICAL CHALLENGE' : 'EXTEND',
     warrant: `Inline fact-check evidence (web search): ${String(explanation).slice(0, 100)}`,
@@ -856,11 +863,12 @@ export function performFactCheckVerdict(
   const verdict = validated.verdict;
   const fcConfidence = vParsed.confidence as string | undefined;
 
-  pNode.verification_status = verdict;
-  pNode.verification_evidence = explanation;
-  pNode.base_strength = factCheckToBaseStrength(verdict, fcConfidence);
-  pNode.scoring_method = 'fact_check';
-  phaseGuardedSet(get, set, {});  // trigger re-render without clobbering phase
+  patchAnNode(get, set, pNode, {
+    verification_status: verdict,
+    verification_evidence: explanation,
+    base_strength: factCheckToBaseStrength(verdict, fcConfidence),
+    scoring_method: 'fact_check',
+  });
 
   if (verdict === 'disputed' || verdict === 'supported') {
     recordFactCheckTranscriptEntry(verdict, explanation, pNode, webContext, webQueries, webCitations, get, set, entryId, validated, webGrounding);
@@ -876,9 +884,7 @@ async function searchInlineFactCheckEvidence(
   let webGrounding: SearchGrounding | undefined;
   // Pass 1: web search for evidence (same as manual path)
   try {
-    const searchResult = await debateGenerateTextWithSearch('fact check (web search)', `Fact-check this claim from an AI policy debate. Find recent, authoritative sources that support or contradict it. Be specific about what evidence you found.
-
-Claim: "${pNode.text}"`, fcModel);
+    const searchResult = await debateGenerateTextWithSearch('fact check (web search)', factCheckSearchPrompt(pNode.text, storeTopic().domainPhrase), fcModel);
     webContext = searchResult.text;
     webQueries = searchResult.searchQueries || [];
     webCitations = searchResult.citations || [];
@@ -902,6 +908,11 @@ ${webContext}` : '',
 async function verifyInlineFactCheckNode(pNode: NewAnNode, get: () => any, set: (partial: any) => void, entryId: string, debate: DebateSession): Promise<boolean> {
   const fcModel = getConfiguredModel();
   const { webContext, webQueries, webCitations, webGrounding } = await searchInlineFactCheckEvidence(pNode, debate, get, set, fcModel);
+  if (!get().activeDebate) return false; // t/3420: left during the search; no verdict call
+  if (webCitations.length === 0 && webQueries.length === 0) { // t/3418: a failed search too
+    recordUnsearched(pNode, webContext === '(Web search unavailable)' ? '' : webContext, fcModel, debate.id, get, set);
+    return true;
+  }
   // Pass 2: structured verdict analysis with all evidence
   const { text: vText } = await debateGenerateText('fact check (verdict)', buildInlineFactCheckPrompt(pNode, webContext, get), fcModel);
   let vParsed = parseAIJson<{ verdict?: string; explanation?: string; evidence?: string; confidence?: string; discrepancy?: unknown }>(vText);
@@ -917,13 +928,14 @@ export async function runInlineFactCheck(newNodes: NewAnNode[], get: () => any, 
     const preciseBeliefs = newNodes.filter(n => n.bdi_category === 'belief' && n.specificity === 'precise');
     let factCheckMutated = false;
     for (const pNode of preciseBeliefs.slice(0, 2)) {
+      if (!get().activeDebate) return; // t/3420: left the debate
       try {
         if (await verifyInlineFactCheckNode(pNode, get, set, entryId, debate)) factCheckMutated = true;
       } catch (verifyErr) {
         getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'warn', message: `Inline verification failed for ${pNode.id}`, error: { name: (verifyErr as Error).name ?? 'Error', message: String(verifyErr), stack: (verifyErr as Error).stack } });
         console.warn(`[Verify] Inline verification failed for ${pNode.id} (non-blocking):`, verifyErr);
         pushWarning(get, set, 'Claim verification skipped');
-        pNode.verification_status = 'pending';
+        patchAnNode(get, set, pNode, { verification_status: 'pending' });
       }
     }
     if (factCheckMutated) refreshAnStrengths(get, set, 'inline'); // t/1634: strengths follow the verdict at once
@@ -1378,6 +1390,7 @@ async function commitAcceptedClaims(
   speakerCommits: CommitmentStore,
 ): Promise<void> {
   const { get, set, debate, entryId, speaker, speakerLabel, priorClaims, model, an, extractionTrace, commitTrace } = run;
+  if (!get().activeDebate) return; // t/3420: another debate was opened, so nothing more is written or paid for
   const { newNodes, newEdges } = claimsResult;
   const diagAccepted = claimsResult.accepted;
   const diagRejected = claimsResult.rejected;
@@ -1427,7 +1440,8 @@ export async function extractClaimsAndUpdateAN(
   debaterClaims?: { claim: string; targets: string[] }[],
   regenCallback?: LookaheadRegenCallback,
 ): Promise<void> {
-  const run = beginExtraction(statement, entryId, speaker, debaterClaims, get, set);
+  const open = sameDebateOnly(get, set);
+  const run = beginExtraction(statement, entryId, speaker, debaterClaims, open.get, open.set);
   if (!run) return;
   const { debate, extractionTrace, commitTrace, sketchCount } = run;
 
@@ -1462,6 +1476,6 @@ export async function extractClaimsAndUpdateAN(
     await commitAcceptedClaims(run, claimsResult, taxonomyRefs, turnNumber, parsed, regenCallback, commitments, speakerCommits);
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'error', message: 'Claim extraction failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-    handleExtractionFailure(err, extractionTrace, commitTrace, debate, entryId, speaker, sketchCount, run.extractStartedAt, get, set);
+    handleExtractionFailure(err, extractionTrace, commitTrace, debate, entryId, speaker, sketchCount, run.extractStartedAt, open.get, open.set);
   }
 }
