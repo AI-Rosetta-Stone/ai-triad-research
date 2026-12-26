@@ -12,7 +12,7 @@ import { getDataRootPath } from '../fileIO.js';
 import { servedTopic } from '../servedTopic.js';
 import { externalDataRoot, releaseChosenTopic } from '../chosenTopic.js';
 import { inspectTopicFolder, shown, type TopicFolderCheck } from '../topicCheck.js';
-import { forget, readTopicList, remember, sameFolder, topicListFile, writeTopicList } from '../topicList.js';
+import { forget, readTopicList, remember, sameFolder, topicListFile, writeTopicList, type TopicList as SavedTopics } from '../topicList.js';
 import { SafePath } from '../ipcSchemas.js';
 import { describeTopicFolder, type TopicRow } from '../topicRow.js';
 import { approveLeaving, workAtRisk } from '../runningWork.js';
@@ -26,7 +26,7 @@ export interface TopicListAnswer {
 export type TopicPick = { cancelled: true } | ({ cancelled: false; path: string } & TopicFolderCheck);
 export type TopicSwitch = { ok: true } | { ok: false; reason: string; /** The person chose to stay. */ cancelled?: true };
 
-const DISABLED = 'AI_TRIAD_DATA_ROOT is set on this computer and decides which topic opens. Unset it, then restart the app.';
+export const DISABLED = 'AI_TRIAD_DATA_ROOT is set on this computer and decides which topic opens. Unset it, then restart the app.';
 const listFile = (): string => topicListFile(app.getPath('userData'));
 
 /** Runs before any window exists and inside the first-run dialog: a list that cannot be written must not stop either. */
@@ -57,6 +57,15 @@ function rememberOpenFolder(): void {
   });
 }
 
+/** Puts `list` on disk with `open` as the topic to start on, and restarts onto it. */
+export function restartOnto(list: SavedTopics, open: string | null): void {
+  writeTopicList(listFile(), { ...list, open });
+  letWindowsClose();
+  restartApp();
+}
+
+export const readList = (): SavedTopics => readTopicList(listFile());
+
 /** Restarts the app so that every path and cache is derived again from the chosen folder. */
 export function restartApp(): void {
   releaseChosenTopic();
@@ -72,7 +81,7 @@ export function clearChosenTopic(): void {
 }
 
 /** Asked here, in the main process, so the page cannot skip it. True when nothing is at risk or the person says to go on. */
-async function mayRestart(): Promise<boolean> {
+export async function mayRestart(): Promise<boolean> {
   const risks = workAtRisk(BrowserWindow.getAllWindows().map((w) => w.webContents.id));
   if (risks.length === 0) return true;
   const { response } = await dialog.showMessageBox({
@@ -133,9 +142,7 @@ export function registerTopicSwitchHandlers(): void {
       open = target;
     }
     if (!await mayRestart()) return { ok: false, reason: 'You stayed on this topic.', cancelled: true };
-    writeTopicList(listFile(), { ...list, open });
-    letWindowsClose();
-    restartApp();
+    restartOnto(list, open);
     return { ok: true };
   });
 

@@ -206,7 +206,7 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
   }
 
   /** Checks the request and finds what it runs on. A closed dialog is a cancel. */
-  async function prepare(request: TopicCommandRequest): Promise<Invocation | TopicStepResult> {
+  async function prepare(request: TopicCommandRequest, chosenFolder?: string): Promise<Invocation | TopicStepResult> {
     const checked = checkRequest(request.command, request.params);
     if (!checked.ok) return failure(request, 'InvalidInput', checked.problem);
     const pwsh = (deps.pwsh ?? findPwsh)();
@@ -216,7 +216,7 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
     }
     const { spec, params } = checked;
     if (spec.choosesFolder) {
-      const folder = await deps.chooseFolder(request.command);
+      const folder = chosenFolder ?? await deps.chooseFolder(request.command);
       return folder ? { request, spec, pwsh, folder, params: { ...params, Path: folder } } : cancelled(request);
     }
     const folder = pack();
@@ -261,8 +261,8 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
       return planFor(run);
     },
 
-    async run(request, onProgress, cancel) {
-      const run = await prepare(request);
+    async run(request, onProgress, cancel, chosenFolder) {
+      const run = await prepare(request, chosenFolder);
       if ('status' in run) return run;
       if (busy.has(run.folder)) return failure(request, 'Busy', 'Another step is already running for this topic.', ['Wait for it to finish.']);
       busy.add(run.folder);

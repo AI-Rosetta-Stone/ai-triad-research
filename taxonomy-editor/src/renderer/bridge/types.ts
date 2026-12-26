@@ -628,6 +628,12 @@ export interface AppAPI {
   topicForget?: (folder: string) => Promise<void>;
   /** Shows a listed topic's folder in its parent folder (t/3460). */
   topicShowFolder?: (folder: string) => Promise<void>;
+  /** Desktop only (t/3190): where a new topic of this name would go, or why it can't. */
+  topicNewPlace?: (name: string) => Promise<import('./topicSwitchTypes').NewTopicPlace>;
+  /** The app's folder dialog, for where new topics are kept. */
+  topicNewChangePlace?: () => Promise<{ cancelled: boolean }>;
+  /** Creates the topic and restarts onto it. */
+  topicNewCreate?: (name: string) => Promise<import('./topicSwitchTypes').TopicSwitch>;
   /** t/3155: web only. Absent on the desktop, which draws no hosted mark. */
   getSourceMarks?: () => Promise<SourceMarksAnswer>;
   // t/3258 (T3): server/main-side taxonomy relevance selection — the debate client stops fetching
