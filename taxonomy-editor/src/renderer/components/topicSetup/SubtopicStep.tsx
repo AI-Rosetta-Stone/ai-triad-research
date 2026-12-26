@@ -50,6 +50,13 @@ export function subtopicCountNote(chosen: number): { text: string; blocks: boole
   return null;
 }
 
+/** The line above the list: how many are chosen, the advice about the number, and which still need a description. */
+function countLine(chosen: number, note: { text: string } | null, blank: SubtopicRow[]): string {
+  const count = `${chosen} chosen (${GOOD_MIN} to ${GOOD_MAX} works well)${note ? `. ${note.text}` : ''}`;
+  if (blank.length === 0) return count;
+  return `${count}${note ? '' : '.'} Add a description to: ${blank.map(r => r.label.trim() || 'an unnamed sub-topic').join(', ')}.`;
+}
+
 /** Set-TopicSubtopic refuses a sub-topic with no description, and says so only as schema text (t/3461). */
 const undescribed = (row: SubtopicRow) => !row.description.trim();
 
@@ -141,7 +148,7 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
       <button type="button" className="btn" disabled={busy} onClick={() => void suggest()}>{rows.length === 0 ? 'Suggest sub-topics' : 'Suggest again'}</button>
       <StepStatusPanel running={find.running} progress={find.progress} result={find.result} actions={actions} />
       <StepStatusPanel running={false} progress={{}} result={save.result} actions={{ ...actions, onRetry: () => void approve() }} />
-      <p aria-live="polite">{chosen.length} chosen ({GOOD_MIN} to {GOOD_MAX} works well){note && `. ${note.text}`}{blank.length > 0 && `${note ? '' : '.'} Add a description to: ${blank.map(r => r.label.trim() || 'an unnamed sub-topic').join(', ')}.`}</p>
+      <p aria-live="polite">{countLine(chosen.length, note, blank)}</p>
       <ul className="topic-subtopics">
         {rows.map((row, i) => <Row key={i} row={row} onChange={next => { edited(); setRows(current => current.map((r, j) => (j === i ? next : r))); }} />)}
       </ul>
