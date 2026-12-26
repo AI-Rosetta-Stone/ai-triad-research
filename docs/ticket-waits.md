@@ -33,6 +33,16 @@ Waits-on: pr#7492 merged, t/2300 done
 
 `blockedBy` stays for ticket-to-ticket order. `Waits-on: t/N done` does the same job where a `blockedBy` edge would be wrong, for example across teams. A PI decision is always a `D-N decided` wait (the Decisions app, "no D-id, no ask").
 
+## When the app can't check what you are waiting on
+
+There is no condition for an outside event (TL ruling, t/2349#42). Write a line the app can read, and say the rest in a sentence.
+
+1. **An outside event** (for example, a visitor publishing a debate): `Waits-on: at <date>`, with one sentence saying what to look at that day. Then look, and either act or move the date.
+2. **A commit or a train:** `pr#N merged` once the PR exists. Until then, a date.
+3. **Closing needs judgment:** `Done-when: none`, a sentence saying what finished means, and a `Waits-on:` date. The owner closes the ticket by hand.
+
+Each line starts its own line in the comment, as in [The line](#the-line).
+
 ## What the app does
 
 - **Wait over.** One comment, `Wait over (auto): pr#7492 merged as 8c9b18343`, and an immediate ping to the assignee. It does not repeat; a new `Waits-on:` line arms it again.
