@@ -127,6 +127,19 @@ describe('creating', () => {
   });
 });
 
+describe('a create that stops part way', () => {
+  it('says to delete the folder it left, and leaves it there', async () => {
+    let left = '';
+    run.mockImplementation(async (_request, _progress, _cancel, folder: string) => {
+      left = folder;
+      tfs.mkdirSync(path.join(folder, 'setup'), { recursive: true });
+      return { status: 'Failed', error: { problem: 'git init failed.' } };
+    });
+    expect(await call('topic-new-create', 'Energy policy')).toEqual({ ok: false, reason: `git init failed. Delete the folder ${left} before trying that name again.` });
+    expect(fs.existsSync(left)).toBe(true);
+  });
+});
+
 describe('a setup step running in a terminal', () => {
   const lock = (folder: string, text: string): void => {
     tfs.mkdirSync(path.join(folder, 'setup'), { recursive: true });
