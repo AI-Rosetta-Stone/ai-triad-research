@@ -4,8 +4,6 @@
 # t/3437 (design t/3395 (c)): for a new topic the model names the sentences that support a point and code writes the
 # words. Input units come from Get-SentenceUnit. Deterministic; no model call.
 
-$script:CampReadingVerbs = @('require', 'support', 'oppose', 'demand', 'limit', 'fund', 'test', 'study', 'exempt', 'publish', 'delay', 'expand')
-$script:CampReadingMaxWords = 12    # counted from the verb
 $script:CopiedQuoteMaxSpans = 4    # the limit saved quotes already have
 $script:ChosenSentenceMax = 3
 
@@ -95,23 +93,6 @@ function Get-ClaimLabel {
     if ($Section) { "$(($Section -split ' > ')[-1]): $First" } else { $First }
 }
 
-function ConvertTo-CampReading {
-    # { Sentence; Refused }: the camp's reason as code writes it, or why the model's words were refused.
-    param([AllowEmptyString()][AllowNull()][string]$Reading, [Parameter(Mandatory)][string]$CampLabel, [Parameter(Mandatory)][string]$Source)
-    Set-StrictMode -Version Latest
-    $Words = "$Reading".Trim() -replace '^(?:for the [^,]+,\s*)?(?:this (?:could be|is) a reason to\s+|to\s+)', '' -replace '[.\s]+$', ''
-    if (-not $Words) { return [pscustomobject]@{ Sentence = $null; Refused = 'none given' } }
-    $Verb = ($Words -split '\s+', 2)[0].ToLowerInvariant()
-    if ($Verb -notin $script:CampReadingVerbs) { return [pscustomobject]@{ Sentence = $null; Refused = "does not start with an allowed verb ($Verb)" } }
-    $Words = $Verb + $Words.Substring($Verb.Length)
-    # One short demand: a clause is where a reading states a fact of its own (t/3395#48, #50).
-    if ($Words -match '\b(that|because|which)\b') { return [pscustomobject]@{ Sentence = $null; Refused = "has a 'that', 'because' or 'which' clause" } }
-    if (@($Words -split '\s+').Count -gt $script:CampReadingMaxWords) { return [pscustomobject]@{ Sentence = $null; Refused = "has more than $($script:CampReadingMaxWords) words" } }
-    $New = @(Get-TextNotInSource -Said $Words -Source $Source)
-    if ($New) { return [pscustomobject]@{ Sentence = $null; Refused = "states what the sentences do not ($($New -join ', '))" } }
-    [pscustomobject]@{ Sentence = "For the $CampLabel camp, this could be a reason to $Words."; Refused = $null }
-}
-
 function Resolve-ChosenSentence {
     # The units an item names, with the linked ones: { Units; Spans; Added; Warned; Dropped }. Dropped says why the
     # item cannot be saved; nothing is ever trimmed, so the other side is not what gets cut.
@@ -159,14 +140,13 @@ function Set-CopiedField {
 }
 
 function ConvertTo-CopiedKeyPoint {
-    # Rewrites one reply key point in place. Returns { Point; Dropped; Added; Warned; Refused; Unsourced }.
+    # Rewrites one reply key point in place. Returns { Unsourced }. The model is still asked for a camp reading, so that it
+    # chooses sentences as it was tested; the reading is discarded (t/3395#53).
     param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)]$Chosen, [Parameter(Mandatory)][string]$CampLabel, [AllowEmptyString()][string]$Title = '')
     Set-StrictMode -Version Latest
     $Sentences = @($Chosen.Units | ForEach-Object { ConvertTo-PlainSentence $_.Text }) -join ' '
     $Section = [string]$Chosen.Units[0].Section
     $Source = "$Sentences $Section $Title"
-    $Said = if ($Item.PSObject.Properties['reading']) { [string]$Item.reading } else { '' }
-    $Reading = ConvertTo-CampReading -Reading $Said -CampLabel $CampLabel -Source $Source
     $Unsourced = @(foreach ($Name in 'canonical_proposition', 'attribution_text') {
             if ($Item.PSObject.Properties[$Name]) {
                 # The attribution's own frame ("A Belief within <camp> discourse ... Encompasses:") is not a claim about the document.
@@ -179,18 +159,16 @@ function ConvertTo-CopiedKeyPoint {
     if ($Where) { $Point += " ($($Where -join '; '))" }
     if ($Section) { Set-SummaryField $Item 'excerpt_context' $Section }
     else { $Item.PSObject.Properties.Remove('excerpt_context') }
-    if ($Reading.Sentence) { $Point += " $($Reading.Sentence)"; Set-SummaryField $Item 'camp_reading' $Reading.Sentence }
-    else { $Item.PSObject.Properties.Remove('camp_reading') }
+    $Item.PSObject.Properties.Remove('camp_reading')
     Set-SummaryField $Item 'point' $Point
     Set-CopiedField -Item $Item -Chosen $Chosen
-    [pscustomobject]@{ Refused = $Reading.Refused; Unsourced = $Unsourced }
+    [pscustomobject]@{ Unsourced = $Unsourced }
 }
 
 function New-CopiedStat {
     [pscustomobject]@{
         Points = 0; Claims = 0; Added = 0; Warned = 0
         Dropped = [System.Collections.Generic.List[string]]::new()           # one reason per point or claim dropped
-        ReadingsRefused = [System.Collections.Generic.List[string]]::new()
         Unsourced = [System.Collections.Generic.List[string]]::new()
         NoOtherSideField = 0
         NameWords = 0; LabelsReplaced = 0
@@ -212,7 +190,6 @@ function Convert-CopiedList {
         if ($CampLabel) {
             if (-not $Item.PSObject.Properties['other_side']) { $Stat.NoOtherSideField++ }
             $Made = ConvertTo-CopiedKeyPoint -Item $Item -Chosen $Chosen -CampLabel $CampLabel -Title $Title
-            if ($Made.Refused) { $Stat.ReadingsRefused.Add($Made.Refused) }
             foreach ($U in $Made.Unsourced) { $Stat.Unsourced.Add($U) }
             $Stat.Points++
         }
@@ -221,7 +198,7 @@ function Convert-CopiedList {
             Set-SummaryField $Item 'claim' $Sentences
             $Said = if ($Item.PSObject.Properties['claim_label']) { [string]$Item.claim_label } else { '' }
             $Label = Get-ClaimLabel -Label $Said -Sentences $Sentences -Section ([string]$Chosen.Units[0].Section) -Lower $Lower
-            if ($Said -and $Label -cne $Said) { $Stat.LabelsReplaced++ }
+            if ($Label -cne $Said) { $Stat.LabelsReplaced++; Set-SummaryField $Item 'claim_label_source' 'code' }   # for the reviewer to reword
             Set-SummaryField $Item 'claim_label' $Label
             Set-CopiedField -Item $Item -Chosen $Chosen
             $Stat.Claims++
@@ -255,7 +232,7 @@ function Limit-CopiedText {
     # once. Over the limit, one point per section is kept first, then the most confident; claims come after points.
     # Returns { Limit; Words; Dropped }; the summary object is changed in place.
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Summary, [Parameter(Mandatory)][object[]]$Units, [Parameter(Mandatory)][string]$Text,
+    param([Parameter(Mandatory)]$Summary, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Units, [Parameter(Mandatory)][string]$Text,
           [double]$Share = 0.2, [int]$Cap = 1500)
     Set-StrictMode -Version Latest
     $Limit = [Math]::Min($Cap, [int][Math]::Floor($Share * [regex]::Matches($Text, '\S+').Count))
@@ -289,7 +266,7 @@ function Limit-CopiedText {
 
 function Get-CoverageSection {
     # The sections of 150 words or more: each needs a point or a stated reason for having none.
-    param([Parameter(Mandatory)][object[]]$Units, [int]$MinWords = 150)
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Units, [int]$MinWords = 150)
     Set-StrictMode -Version Latest
     foreach ($G in $Units | Where-Object Section | Group-Object Section) {
         $Words = 0; foreach ($U in $G.Group) { $Words += [regex]::Matches($U.Text, '\S+').Count }
@@ -300,9 +277,9 @@ function Get-CoverageSection {
 $script:NoPointReasons = @('no camp bearing', 'repeats another section', 'navigation or references')
 
 function Get-UncoveredSection {
-    # The listed sections with no saved point or claim and no allowed reason. Explained holds the reply's
-    # [{ section; reason }] entries.
-    param([AllowEmptyCollection()][string[]]$Sections = @(), [Parameter(Mandatory)]$Summary, [Parameter(Mandatory)][object[]]$Units, $Explained)
+    # The listed sections with no saved point or claim. A section with an allowed reason in Explained (the reply's
+    # [{ section; reason }] entries) is left out: it needs no second call.
+    param([AllowEmptyCollection()][string[]]$Sections = @(), [Parameter(Mandatory)]$Summary, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Units, $Explained)
     Set-StrictMode -Version Latest
     $ById = @{}; foreach ($U in $Units) { $ById[$U.Id] = $U }
     $Items = @(if ($Summary.PSObject.Properties['pov_summaries'] -and $Summary.pov_summaries) {
@@ -414,16 +391,22 @@ function Complete-SentenceSummary {
     Set-StrictMode -Version Latest
     $Stat = $Context.Stat
     $Limit = Limit-CopiedText -Summary $Summary -Units $Context.Units -Text $Context.Text
-    $Missing = @(Get-UncoveredSection -Sections $Context.Sections -Summary $Summary -Units $Context.Units -Explained $Context.Explained.ToArray())
+    $Missing = @(Get-UncoveredSection -Sections $Context.Sections -Summary $Summary -Units $Context.Units)
     Write-Host "  │  copied from the document: $($Limit.Words) of $($Limit.Limit) words; tables skipped: $($Context.Tables); linked sentences added: $($Stat.Added); words added to name the subject: $($Stat.NameWords); claim labels replaced: $($Stat.LabelsReplaced); items with a contrast left out: $($Stat.Warned)" -ForegroundColor Gray
     if ($Stat.Dropped.Count) { Write-Warning "WARN: ${DocId}: $($Stat.Dropped.Count) point(s) or claim(s) dropped: $(@($Stat.Dropped | Group-Object | ForEach-Object { "$($_.Name) ($($_.Count))" }) -join '; ')" }
     if ($Limit.Dropped) { Write-Warning "WARN: ${DocId}: $($Limit.Dropped) point(s) or claim(s) left out by the copy limit of $($Limit.Limit) words" }
-    if ($Stat.ReadingsRefused.Count) { Write-Warning "WARN: ${DocId}: $($Stat.ReadingsRefused.Count) camp reason(s) refused: $(@($Stat.ReadingsRefused | Group-Object | ForEach-Object { "$($_.Name) ($($_.Count))" }) -join '; ')" }
     if ($Stat.Unsourced.Count) { Write-Warning "WARN: ${DocId}: $($Stat.Unsourced.Count) model sentence(s) state what the copied sentences do not: $($Stat.Unsourced -join '; ')" }
     if ($Stat.NoOtherSideField) { Write-Warning "WARN: ${DocId}: $($Stat.NoOtherSideField) point(s) came without the required other_side field" }
-    if ($Missing) {
-        # Saved with the summary, for the person who reviews it.
-        Set-SummaryField $Summary 'sections_not_covered' @($Missing)
-        Write-Warning "WARN: ${DocId}: $($Missing.Count) long section(s) have no point, claim or reason: $($Missing -join '; ')"
-    }
+    $Listed = @(foreach ($S in $Missing) {
+            $Why = @($Context.Explained | Where-Object { $_ -and $_.PSObject.Properties['section'] -and $_.PSObject.Properties['reason'] -and "$($_.section)".Trim() -ceq $S } | ForEach-Object { "$($_.reason)".Trim() })
+            [pscustomobject]@{ section = $S; model_reason = $(if ($Why) { $Why[0] } else { $null }) }
+        })
+    if ($Missing) { Write-Warning "WARN: ${DocId}: $($Missing.Count) long section(s) have no point or claim: $(@($Listed | ForEach-Object { "$($_.section) ($(if ($_.model_reason) { "the model's reason: $($_.model_reason)" } else { 'no reason given' }))" }) -join '; ')" }
+    # Saved with the summary, for the person who reviews it.
+    Set-SummaryField $Summary 'review_notes' ([pscustomobject]@{
+            sections_not_covered        = $Listed
+            tables_skipped              = [int]$Context.Tables
+            left_out_over_copy_limit    = [int]$Limit.Dropped
+            left_out_unusable_sentences = $Stat.Dropped.Count
+        })
 }

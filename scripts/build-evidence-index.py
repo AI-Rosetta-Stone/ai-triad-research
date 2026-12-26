@@ -25,7 +25,7 @@ contract (lib/debate/evidenceFromSummaries.ts) and docs/specs/source-identity.md
 Shape: { node_id: { "facts": [...], "keyPoints": [...] } }. A fact is
 {claim, label, doc_id, specificity, temporal_bound[, doc_position][, via | chunk_of]}; a key point is
 {stance, pov, point (first 250 chars), verbatim (first 200), doc_id[, via | chunk_of]}. A key point with
-sentence_ids (copied text, t/3437) keeps point and verbatim whole and carries sentence_ids[, camp_reading][, section].
+sentence_ids (copied text, t/3437) keeps point and verbatim whole and carries sentence_ids[, section].
 
 Read-only against the data and sources roots. It writes only to --out, which must be inside
 neither root: replacing the committed index is a data change and goes through /data-mutation.
@@ -206,11 +206,8 @@ def _is_node(v):
 
 def _copied(kp):
     """t/3440: a key point whose words were copied from numbered sentences (new topics, t/3437). The quote is not cut
-    and neither is the point, which ends with the camp's reason; `camp_reading` and `section` (the heading path, from
-    excerpt_context) are carried when the summary has them."""
+    and neither is the point; `section` (the heading path, from excerpt_context) is carried when the summary has it."""
     rec = {"point": kp.get("point") or "", "verbatim": kp.get("verbatim"), "sentence_ids": kp["sentence_ids"]}
-    if kp.get("camp_reading"):
-        rec["camp_reading"] = kp["camp_reading"]
     if kp.get("excerpt_context"):
         rec["section"] = kp["excerpt_context"]
     return rec

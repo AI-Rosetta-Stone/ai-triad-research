@@ -345,7 +345,7 @@ function Get-CmLongestPointIndex {
 function New-CmKeyPointSpan {
     param($M)
     $Span = [ordered]@{}
-    foreach ($Field in 'point', 'canonical_proposition', 'verbatim', 'excerpt_context', 'taxonomy_node_id', 'sentence_ids', 'camp_reading') {
+    foreach ($Field in 'point', 'canonical_proposition', 'verbatim', 'excerpt_context', 'taxonomy_node_id', 'sentence_ids') {
         $V = Get-SummaryProp $M $Field
         if ($null -ne $V) { $Span[$Field] = $V }
     }
@@ -520,7 +520,7 @@ function New-CmClaimSpan {
     param($M)
     $Span = [ordered]@{}
     $Fields = @('claim', 'claim_label', 'doc_position')
-    if (Get-SummaryProp $M 'sentence_ids') { $Fields += 'verbatim', 'sentence_ids' }   # t/3437: a copied claim keeps its own quote
+    if (Get-SummaryProp $M 'sentence_ids') { $Fields += 'verbatim', 'sentence_ids', 'claim_label_source' }   # t/3437: a copied claim keeps its own quote
     foreach ($Field in $Fields) {
         $V = Get-SummaryProp $M $Field
         if ($null -ne $V) { $Span[$Field] = $V }

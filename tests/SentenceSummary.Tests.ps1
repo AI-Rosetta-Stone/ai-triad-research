@@ -29,29 +29,18 @@ The fare structure of the scheme was left unchanged throughout that whole period
         ($marked -replace '\[S\d+\] ', '') | Should -BeExactly $script:Doc
     }
 
-    It 'writes the point, quote and reason from the sentences, adding the one that answers them' {
+    It 'writes the point and quote from the sentences, adding the one that answers them, and no camp reading' {
         $r = Convert '{"pov_summaries":{"builder":{"key_points":[{"taxonomy_node_id":"n-1","stance":"x","sentences":["[S1]"],"other_side":[],"reading":"test charges before expanding them","point":"the model''s own words"}]}}}'
         $p = $r.Reply.pov_summaries.builder.key_points[0]
         $p.verbatim | Should -BeExactly ($script:Doc.Substring($script:Doc.IndexOf('The charge'), $script:Doc.IndexOf('the start.') + 10 - $script:Doc.IndexOf('The charge')))
-        $p.point | Should -BeExactly 'The charge cut traffic in the central zone by about 18% during its first year. However, congestion returned to earlier levels within a few years of the start. (Section: London) For the Builder camp, this could be a reason to test charges before expanding them.'
-        $p.camp_reading | Should -BeExactly 'For the Builder camp, this could be a reason to test charges before expanding them.'
+        $p.point | Should -BeExactly 'The charge cut traffic in the central zone by about 18% during its first year. However, congestion returned to earlier levels within a few years of the start. (Section: London)'
+        $p.PSObject.Properties.Name | Should -Not -Contain 'camp_reading'
+        $p.PSObject.Properties.Name | Should -Not -Contain 'reading'
         $p.excerpt_context | Should -BeExactly 'London'
         $p.sentence_ids | Should -Be @('S1', 'S2')
         $p.PSObject.Properties.Name | Should -Not -Contain 'sentences'
         $p.stance | Should -Be 'x'
         $r.Stat.Added | Should -Be 1
-    }
-
-    It 'refuses a reason with <Case> and keeps the point' -ForEach @(
-        @{ Case = 'another verb'; Reading = 'argue that charges work' }
-        @{ Case = 'a new number'; Reading = 'require a 40% cut' }
-        @{ Case = 'a new name'; Reading = 'study the results from Singapore' }
-    ) {
-        $r = Convert "{`"pov_summaries`":{`"builder`":{`"key_points`":[{`"sentences`":[`"S3`"],`"other_side`":[],`"reading`":`"$Reading`"}]}}}"
-        $p = $r.Reply.pov_summaries.builder.key_points[0]
-        $p.PSObject.Properties.Name | Should -Not -Contain 'camp_reading'
-        $p.point | Should -BeExactly 'Transport for London blamed roadworks for most of the delays that drivers saw. (Section: London)'
-        @($r.Stat.ReadingsRefused).Count | Should -Be 1
     }
 
     It 'drops and counts a point whose sentences cannot be used, and writes a claim as the sentences' {
@@ -128,19 +117,13 @@ Describe 'Where a copied passage is cut (t/3395#48)' -Tag 'unit', 'topic' {
         (Convert $script:Body '{"pov_summaries":{"builder":{"key_points":[{"sentences":["S3"],"other_side":[]}]}}}').Reply.pov_summaries.builder.key_points[0].sentence_ids | Should -Contain 'S2'
     }
 
-    It 'refuses a reason with <Case>' -ForEach @(
-        @{ Case = 'a that clause'; Reading = 'oppose charges that hurt the poor' }
-        @{ Case = 'more than 12 words'; Reading = 'study the charge and its collection and its running costs over many years' }
-    ) {
-        $r = Convert $script:Body "{`"pov_summaries`":{`"builder`":{`"key_points`":[{`"sentences`":[`"S1`"],`"other_side`":[],`"reading`":`"$Reading`"}]}}}"
-        $r.Reply.pov_summaries.builder.key_points[0].PSObject.Properties.Name | Should -Not -Contain 'camp_reading'
-    }
-
     It 'replaces a claim label that names a place or a number the sentences do not' {
         $r = Convert $script:Body '{"factual_claims":[{"sentences":["S1"],"claim_label":"York opened the scheme"},{"sentences":["S1"],"claim_label":"Council opened the scheme"}]}'
         $r.Reply.factual_claims[0].claim_label | Should -BeExactly 'tolls: The scheme was opened by the council of'
         $r.Reply.factual_claims[1].claim_label | Should -BeExactly 'Council opened the scheme'
         $r.Stat.LabelsReplaced | Should -Be 1
+        $r.Reply.factual_claims[0].claim_label_source | Should -Be 'code'
+        $r.Reply.factual_claims[1].PSObject.Properties.Name | Should -Not -Contain 'claim_label_source'
     }
 
     It 'asks once more about a long section that got nothing, and saves what comes back' {
@@ -160,6 +143,20 @@ Describe 'Where a copied passage is cut (t/3395#48)' -Tag 'unit', 'topic' {
         $got.Asked | Should -Not -Match 'turbine'
         @($got.Summary.pov_summaries.builder.key_points).Count | Should -Be 1
         $got.After | Should -BeNullOrEmpty
+    }
+
+    It 'lists every long section with no point for the reviewer, the model''s reason marked as the model''s' {
+        $notes = InModuleScope AITriad {
+            $context = @{ Text = 'one two'; Units = @(); Tables = 2; Sections = @('South', 'West'); Stat = New-CopiedStat; Explained = [System.Collections.Generic.List[object]]::new() }
+            $context.Explained.Add([pscustomobject]@{ section = 'South'; reason = 'no camp bearing' })
+            $summary = [pscustomobject]@{ pov_summaries = [pscustomobject]@{}; factual_claims = @() }
+            Complete-SentenceSummary -Context $context -Summary $summary -DocId 'd' 3>$null 6>$null
+            $summary.review_notes
+        }
+        @($notes.sections_not_covered.section) | Should -Be @('South', 'West')
+        @($notes.sections_not_covered.model_reason) | Should -Be @('no camp bearing', $null)
+        $notes.tables_skipped | Should -Be 2
+        $notes.left_out_over_copy_limit | Should -Be 0
     }
 }
 
@@ -209,7 +206,7 @@ Describe 'The chunked path on a new topic (t/3437)' -Tag 'unit', 'topic' {
         $b = $script:Run.Saved.pov_summaries.builder.key_points[0]
         $s = $script:Run.Saved.pov_summaries.steward.key_points[0]
         $b.verbatim | Should -BeExactly 'Output rose with each new turbine design.'
-        $s.point | Should -BeExactly 'The harbour landing silted after dredging. (Document: T; Section: South) For the Steward camp, this could be a reason to study this further.'
+        $s.point | Should -BeExactly 'The harbour landing silted after dredging. (Document: T; Section: South)'
         @($script:Run.Saved.factual_claims.claim) | Should -Be @('Output rose with each new turbine design.', 'The harbour landing silted after dredging.')
         "$($script:Run.Saved | ConvertTo-Json -Depth 20)" | Should -Not -Match 'sections_without_points|"other_side"|"sentences"|\[S\d+\]'
     }

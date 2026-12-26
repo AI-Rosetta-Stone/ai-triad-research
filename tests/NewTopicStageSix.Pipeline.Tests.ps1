@@ -139,12 +139,14 @@ Describe 'stage 6 on a topic that is not the AI one (t/2799)' -Tag 'unit' {
         foreach ($id in 'bld-beliefs-002', 'stw-beliefs-002', 'wit-beliefs-002') { $prompt | Should -Match $id }
     }
 
-    It 'holds the document''s own words, a camp reason written by the program, and the sentence numbers' {
+    It 'holds the document''s own words, no camp reading, and the sentence numbers' {
         $point = $script:Summary.pov_summaries.builder.key_points[0]
         $point.verbatim | Should -BeExactly 'Output rose with each new turbine design.'
-        $point.point | Should -BeExactly 'Output rose with each new turbine design. (Section: Array Siting Notes) For the Builder camp, this could be a reason to fund further turbine designs.'
+        $point.point | Should -BeExactly 'Output rose with each new turbine design. (Section: Array Siting Notes)'
         $point.sentence_ids | Should -Be @('S1')
         $point.PSObject.Properties.Name | Should -Not -Contain 'sentences'
+        $point.PSObject.Properties.Name | Should -Not -Contain 'camp_reading'
+        $script:Summary.review_notes.tables_skipped | Should -Be 0
     }
 
     It 'applies the accepted proposal to that camp''s file with that camp''s id prefix' {
