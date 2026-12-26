@@ -5,6 +5,7 @@
 // person picked in the app's dialog. Creating runs New-TopicPack, then restarts onto the new topic (t/3344).
 
 import { randomUUID } from 'crypto';
+import fs from 'fs';
 import path from 'path';
 import { app, dialog } from 'electron';
 import { z } from 'zod';
@@ -32,6 +33,16 @@ const NOT_CREATED = 'The topic could not be created.';
 let chosenParent: string | null = null;
 const parent = (): string => chosenParent ?? path.join(app.getPath('documents'), 'AI Triad topics');
 
+/**
+ * A create that stopped part way leaves its folder, and the same name is then refused as taken. It was empty or absent before
+ * (newTopicPlace), so the person is told it can be deleted; the app deletes nothing.
+ */
+function whyNotCreated(problem: string, folder: string): string {
+  const reason = shown(problem);
+  const leftOver = fs.existsSync(folder) && fs.readdirSync(folder).length > 0;
+  return leftOver ? `${reason} Delete the folder ${shown(folder)} before trying that name again.` : reason;
+}
+
 async function create(runner: Promise<TopicSetupRunner>, name: string): Promise<TopicSwitch> {
   if (externalDataRoot) return { ok: false, reason: DISABLED };
   const place = newTopicPlace(parent(), name);
@@ -41,7 +52,7 @@ async function create(runner: Promise<TopicSetupRunner>, name: string): Promise<
   const result = await (await runner).run(
     { command: 'New-TopicPack', params: { Name: name.trim() }, runId: randomUUID() }, () => {}, new AbortController().signal, place.folder,
   );
-  if (result.status !== 'Completed') return { ok: false, reason: shown(result.error?.problem ?? NOT_CREATED) };
+  if (result.status !== 'Completed') return { ok: false, reason: whyNotCreated(result.error?.problem ?? NOT_CREATED, place.folder) };
   const check = await inspectTopicFolder(place.folder);
   if (!check.ok) return { ok: false, reason: check.reason };
   restartOnto(remember(readList(), { path: place.folder, id: check.id, name: check.name }), place.folder);
