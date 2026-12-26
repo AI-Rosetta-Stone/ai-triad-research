@@ -15,7 +15,8 @@
 @media (max-width: 600px) {
   .unsourced-page { padding: 12px; }
   .unsourced-table, .unsourced-table tbody, .unsourced-table tr, .unsourced-table td { display: block; }
-  .unsourced-table thead { display: none; }
+  /* Out of sight, still read by a screen reader. */
+  .unsourced-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .unsourced-table tr { padding: 8px 0; border-bottom: 1px solid var(--border-color); }
   .unsourced-table td { padding: 0; border: 0; }
 }
