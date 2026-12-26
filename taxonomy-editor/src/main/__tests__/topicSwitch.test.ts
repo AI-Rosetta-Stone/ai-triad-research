@@ -106,6 +106,22 @@ describe('the folder check', () => {
     expect(process.env.AI_TRIAD_DATA_ROOT).toBeUndefined();
   }, 30_000); // copies a pack and runs git: over 5 s when the whole suite is running
 
+  // t/3462: the person has to find the line to remove.
+  it.each([
+    ['the topic', ''],
+    ['its sources repository', 'sources'],
+  ])('names the file holding a refused git setting in %s, without the reason code', async (_what, sub) => {
+    const dir = packCopy({ 'sources/x.txt': 'x' });
+    const repository = path.join(dir, sub);
+    execFileSync('git', ['init', '--quiet', repository], { windowsHide: true });
+    tfs.appendFileSync(path.join(repository, '.git', 'config'), '[filter "x"]\n\tclean = evil\n');
+    const answer = await inspectTopicFolder(dir);
+    expect(answer.ok).toBe(false);
+    const { reason } = answer as { reason: string };
+    expect(reason).toContain(`The git setting 'filter.x.clean' in ${path.join(repository, '.git', 'config')} is not allowed.`);
+    expect(reason).not.toMatch(/\((key|value)\)/);
+  }, 30_000);
+
   it.each([
     ['an empty folder', {}],
     ['a manifest that does not parse', { 'topic.json': '{' }],
