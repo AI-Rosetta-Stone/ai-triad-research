@@ -203,6 +203,9 @@ function Get-ScratchOwners {
             $id = "t/$($Matches[1])"
             try {
                 $t = (& $Call 'tickets' 'get' @{ id = $id }) | ConvertFrom-Json
+                # A refusal is a reply, not an exception: without this it would read as 'no assignee' and no problem would be logged.
+                if (-not $t) { throw 'the reply was empty' }
+                if ($t.PSObject.Properties['error']) { throw "the app refused: $($t.error.message)" }
                 if ($t.PSObject.Properties['assignee'] -and $t.assignee) { $owners[$p] = "$($t.assignee.name) ($id)" } else { $owners[$p] = "owner unknown ($id has no assignee)" }
             } catch { $problems.Add("$id could not be read ($($_.Exception.Message))") }
             continue
