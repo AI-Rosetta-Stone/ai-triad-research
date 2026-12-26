@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { loadPovTagRegistry, type PovTagRegistry } from '@lib/schema/povTags';
+import type { PovTagRegistry } from '@lib/schema/povTags';
+import { useTopic } from '../../topic/TopicProvider';
+import { tagRegistryFor } from '../../utils/topicTagRegistry';
 import './PovTagEditor.css';
 
 /** A node's tags as a list. Absent means untagged; a PowerShell-unrolled scalar is read as its one tag, so
@@ -17,7 +19,7 @@ function tagsOf(value: unknown): string[] {
  * shows as an orphan chip that can be removed. Writes go through the normal save path, whose gate blocks
  * only an unregistered tag being ADDED (utils/povTagGate.ts).
  */
-export function PovTagEditor({ pov, tags, readOnly, error, onChange, registry = loadPovTagRegistry() }: {
+export function PovTagEditor({ pov, tags, readOnly, error, onChange, registry: given }: {
   pov: string;
   tags: unknown;
   readOnly: boolean;
@@ -26,6 +28,8 @@ export function PovTagEditor({ pov, tags, readOnly, error, onChange, registry = 
   onChange: (next: string[] | undefined) => void;
   registry?: PovTagRegistry;
 }) {
+  const topic = useTopic();
+  const registry = given ?? tagRegistryFor(topic); // t/3509
   const registered = registry.povs[pov as keyof PovTagRegistry['povs']] ?? [];
   const current = tagsOf(tags);
   if (registered.length === 0 && current.length === 0) return null;

@@ -1,5 +1,6 @@
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
 import { PovTagEditor } from './PovTagEditor';
 
 // t/3961: registry injected; the committed registry is empty until t/3956.
@@ -15,7 +16,7 @@ const registry = {
 
 function renderEditor(tags: unknown, opts: { readOnly?: boolean; pov?: string; error?: string } = {}) {
   const onChange = vi.fn();
-  const view = render(
+  const view = renderWithTopic(
     <PovTagEditor pov={opts.pov ?? 'accelerationist'} tags={tags} readOnly={opts.readOnly ?? false} error={opts.error} onChange={onChange} registry={registry} />,
   );
   return { onChange, ...view };

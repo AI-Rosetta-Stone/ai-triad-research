@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { tagRegistryFor } from '../../../utils/topicTagRegistry';
 import { seatInfoFor } from '@lib/debate/seatInfo';
 import { storeSeatLabel } from '../shared/storeSeatLabel';
 import type { StateCreator } from 'zustand';
@@ -11,7 +12,7 @@ import {
   recordProposalSaveFailure, ensureEdgesFileLoaded, liveProposalEdges, buildProposalEdges, stageProposalEdges,
 } from './reflectionApplyRecords';
 import { withReflectionDecision, appliedDecision, dismissedDecision } from './reflectionDecisions';
-import { loadPovTagRegistry, validatePovTags } from '@lib/schema/povTags';
+import { validatePovTags } from '@lib/schema/povTags';
 import { annotateTagChecks, evaluateTagGate, TAG_GATE_ENFORCED, tagsFingerprint, CUSTODIAN_CHECK_BACKEND } from './reflectionTagGate';
 import type {
   DebateSession,
@@ -369,7 +370,7 @@ function persistReflectionDecisionInBackground(
  */
 function proposalNodeTags(povKey: Pov, nodeId: string, pover: string, get: ReflectionGet): string[] | undefined {
   const seatTag = get().activeDebate?.seat_tags?.[pover as SpeakerId]?.pov_tag;
-  const povHasTags = (loadPovTagRegistry().povs[povKey as keyof ReturnType<typeof loadPovTagRegistry>['povs']] ?? []).length > 0;
+  const povHasTags = (tagRegistryFor(storeTopic()).povs[povKey] ?? []).length > 0; // t/3509
   if (!seatTag) {
     if (povHasTags) {
       getGlobalRecorder()?.record({
@@ -702,7 +703,7 @@ function reviewerNodeTags(povKey: Pov, nodeId: string, pover: string, reviewerTa
  * no registry tags gets neither, so its prompt carries no tag lines at all.
  */
 export function reflectionTagArgs(activeDebate: DebateSession, povKey: Pov): { seatTag?: string | null; povTagLabels?: Map<string, string> } {
-  const entries = loadPovTagRegistry().povs[povKey] ?? [];
+  const entries = tagRegistryFor(storeTopic()).povs[povKey] ?? [];
   if (entries.length === 0) return {};
   return {
     seatTag: activeDebate.seat_tags?.[povKey as SpeakerId]?.pov_tag ?? null,

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { tagRegistryFor } from '../../utils/topicTagRegistry';
 import { useIsAiTopic } from '../../topic/useIsAiTopic';
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { filterByPovTag, povTagFilterOptions, type PovTagFilter } from '../../utils/povTagFilter';
@@ -555,7 +556,7 @@ export function PovTab({ pov }: PovTabProps) {
   const [dtStaleOnly, setDtStaleOnly] = useState(false);
   // t/3961: POV-tag filter. Options come from the registry; the control hides when this POV has no tags.
   const [tagFilter, setTagFilter] = useState<PovTagFilter>('all');
-  const tagFilterOptions = useMemo(() => povTagFilterOptions(pov), [pov]);
+  const tagFilterOptions = useMemo(() => povTagFilterOptions(pov, tagRegistryFor(topic)), [pov, topic]);
   useEffect(() => { setTagFilter('all'); }, [pov]);
   const [staleNodeIds, setStaleNodeIds] = useState<Set<string>>(new Set());
   const isDtSort = sortMode === 'debate_tested' || sortMode === 'debate_tested_desc';

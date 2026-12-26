@@ -6,14 +6,16 @@
 // is NOT shared ground: it is left out of every wing's Scope debates (t/3955); shared ground is tagged with both
 // wings (CL #3315 review).
 
-import { loadPovTagRegistry } from '@lib/schema/povTags';
+import type { TopicContext } from '@lib/topic/browser';
+import { tagRegistryFor } from '../../utils/topicTagRegistry';
 import './ProposalTagEditor.css';
 
 export interface PovTagOption { id: string; label: string }
 
 /** The POV's registry tags as editor options; `[]` for a POV with no tags. */
-export function povTagOptionsFor(pov: string): PovTagOption[] {
-  const entries = loadPovTagRegistry().povs[pov as keyof ReturnType<typeof loadPovTagRegistry>['povs']] ?? [];
+export function povTagOptionsFor(pov: string, topic: Pick<TopicContext, 'id'>): PovTagOption[] {
+  const registry = tagRegistryFor(topic); // t/3509
+  const entries = registry.povs[pov as keyof typeof registry.povs] ?? [];
   return entries.map(e => ({ id: e.id, label: e.label }));
 }
 

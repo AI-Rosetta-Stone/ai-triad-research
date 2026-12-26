@@ -12,6 +12,13 @@ import { ProfileLink } from '../components/perspectiveProfile/ProfileLink';
 import { useTagRegistry } from '../components/debate/SeatTagPicker';
 import { ChatTagPicker } from '../components/chat/ChatTagPicker';
 import { InquiryTagPicker } from '../components/inquiry/InquiryTagPicker';
+import { PovTagEditor } from '../components/taxonomy/PovTagEditor';
+import { povTagOptionsFor } from '../components/shared/ProposalTagEditor';
+import { povTagFilterOptions } from '../utils/povTagFilter';
+import { povTagMembership } from '../utils/povTagGate';
+import { tagRegistryFor } from '../utils/topicTagRegistry';
+import { povTagEntries } from '../hooks/useDebateStore/slices/reflectionTagGate';
+import { bindDocumentTopic, resetDocumentTopicForTests } from './documentTopic';
 import { debaterLine } from '../components/debate/debaterLine';
 import { bindDocumentPersonas, resetDocumentPersonasForTests, type TopicPersonas } from './personas';
 import type { SeatKey } from './seats';
@@ -25,6 +32,7 @@ const everything = () => (
     <ProfileLink pov="skeptic" />
     <ChatTagPicker pov="skeptic" seatTag={undefined} onChange={() => {}} />
     <InquiryTagPicker value={undefined} onChange={() => {}} />
+    <PovTagEditor pov="skeptic" tags={undefined} readOnly={false} onChange={() => {}} />
   </>
 );
 
@@ -36,6 +44,19 @@ describe('the AI camps\' profiles and tags (t/3509)', () => {
     expect(view.container.textContent).toBe('');
     expect(screen.queryByRole('button')).toBeNull();
     expect(renderHook(() => useTagRegistry(), { wrapper: on(other) }).result.current).toBeNull();
+  });
+
+  it('offers no tag to filter by, propose or save, but shows one a node already carries', () => {
+    expect(povTagFilterOptions('skeptic', tagRegistryFor(other))).toEqual([]);
+    expect(povTagOptionsFor('skeptic', other)).toEqual([]);
+    const tagged = { id: 'skp-beliefs-001', pov_tags: ['critical'] } as never;
+    expect(povTagMembership([tagged], {}, tagRegistryFor(other)).errors).toHaveProperty(['nodes.skp-beliefs-001.pov_tags']);
+    resetDocumentTopicForTests();
+    bindDocumentTopic(other);
+    try { expect(povTagEntries('skeptic')).toEqual([]); } finally { resetDocumentTopicForTests(); bindDocumentTopic(BUILTIN_AI_CONTEXT); }
+    render(<PovTagEditor pov="skeptic" tags={['critical']} readOnly={false} onChange={() => {}} />, { wrapper: on(other) });
+    expect(screen.getByRole('button', { name: 'Remove tag critical' })).toBeTruthy();
+    expect(screen.queryByRole('combobox')).toBeNull();
   });
 
   it('gives that camp the line from its own persona', () => {
@@ -50,7 +71,8 @@ describe('the AI camps\' profiles and tags (t/3509)', () => {
     render(everything(), { wrapper: on(BUILTIN_AI_CONTEXT) });
     expect(screen.getByRole('region', { name: 'About the Skeptic perspective' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Profile: Skeptic' })).toBeTruthy();
-    expect(screen.getAllByRole('combobox').length).toBeGreaterThan(0);
+    expect(screen.getByRole('combobox', { name: 'Add tag' })).toBeTruthy();
+    expect(povTagEntries('skeptic').length).toBeGreaterThan(0);
     expect(renderHook(() => useTagRegistry(), { wrapper: on(BUILTIN_AI_CONTEXT) }).result.current).not.toBeNull();
   });
 });

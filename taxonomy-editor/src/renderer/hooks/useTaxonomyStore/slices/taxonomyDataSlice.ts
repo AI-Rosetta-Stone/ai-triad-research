@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { tagRegistryFor } from '../../../utils/topicTagRegistry';
 import type { StateCreator } from 'zustand';
 import type { TaxonomyStore, ToolbarPanel } from '../types';
 import type {
@@ -431,7 +432,7 @@ function validatePovKey(
   if (!file) return;
   const result = povTaxonomyFileSchemaFor(documentTopic()).safeParse(file);
   if (!result.success) Object.assign(errors, extractPovErrors(result.error, file.nodes));
-  const membership = povTagMembership(file.nodes, state.povTagsBaseline);
+  const membership = povTagMembership(file.nodes, state.povTagsBaseline, tagRegistryFor(documentTopic())); // t/3509
   Object.assign(errors, membership.errors);
   orphanedTagNodeIds.push(...membership.orphanedNodeIds);
 }
