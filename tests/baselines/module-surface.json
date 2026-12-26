@@ -923,7 +923,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "c2795b96e18f2700884a85b7bc5e7f98766a167858bc5ec35482df0648c90d17"
+      "help_sha256": "76224098aa0eaf7bac36f39dd271a58264726524a44c08987d07066d9658e882"
     },
     "Convert-MD2PDF": {
       "syntax": [
@@ -1554,7 +1554,7 @@
         "After:System.DateTime aliases=[] sets=[__AllParameterSets(m=False p=9 pipe=False/False rem=False)] checks=[]",
         "Audience:System.String aliases=[] sets=[__AllParameterSets(m=False p=2 pipe=False/False rem=False)] checks=[ValidateSet[policymakers,technical_researchers,industry_leaders,academic_community,general_public]]",
         "Before:System.DateTime aliases=[] sets=[__AllParameterSets(m=False p=10 pipe=False/False rem=False)] checks=[]",
-        "Debater:System.String aliases=[] sets=[__AllParameterSets(m=False p=5 pipe=False/False rem=False)] checks=[ValidateSet[Accelerationist,Safetyist,Skeptic]]",
+        "Debater:System.String aliases=[] sets=[__AllParameterSets(m=False p=5 pipe=False/False rem=False)] checks=[ValidateSet[accelerationist,safetyist,skeptic]]",
         "HasDiagnostics:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "HasHarvest:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "HasSynthesis:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
