@@ -238,7 +238,7 @@ function checkClaimSpecificity(p: ValidateTurnParams, acc: StageAAccumulators): 
   const specific = claims.some(c => CLAIM_SPECIFICITY_PATTERN.test(c.claim));
   const target = round >= 4 ? acc.errors : acc.warnings;
   if (claims.length === 0) {
-    const msg = 'my_claims is empty — add at least one claim with a concrete number, percentage, named institution or person, or timeline (e.g. "94% of cases", "European Commission", "by 2028"). Use the source evidence facts if provided.';
+    const msg = 'my_claims is empty — add at least one claim with a concrete number, percentage, named institution or person, or timeline, taken from the material you were given. Use the source evidence facts if provided.';
     target.push(msg);
   } else if (!specific) {
     const msg = 'my_claims are all abstract — each claim needs at least one of: a number/percentage, a named entity (institution, person, regulation), or a timeline/date. Use the source evidence provided in the prompt — cite the specific statistics and findings rather than paraphrasing vaguely.';
