@@ -6,18 +6,28 @@
 
 import { app, BrowserWindow, dialog } from 'electron';
 import { PRODUCT_NAME } from '../../../lib/electron-shared/productName.js';
-import { leaveApproved, mayClose } from './runningWork.js';
+import { leaveApproved, mayClose, mayQuit } from './runningWork.js';
+
+const ask = (win: BrowserWindow) => (detail: string): boolean => dialog.showMessageBoxSync(win, {
+  type: 'warning', buttons: ['Stay', 'Close anyway'], defaultId: 0, cancelId: 0,
+  title: `Close ${PRODUCT_NAME}?`, message: 'Closing the app will lose or stop this:', detail,
+}) === 1;
 
 export function installCloseGuard(): void {
+  // A quit (the menu, Ctrl+Q) sends `close` to every window before any of them is gone, so none would count as the last and
+  // the main process's work would go unmentioned. So a quit is asked about here, once, before any window is touched.
+  // With no window left there is nobody to ask: the last one's `close` already did.
+  app.on('before-quit', (event) => {
+    const open = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
+    if (open.length === 0) return;
+    const parent = BrowserWindow.getFocusedWindow() ?? open[0];
+    if (!mayQuit(open.map((w) => w.webContents.id), ask(parent))) event.preventDefault();
+  });
   app.on('browser-window-created', (_event, win) => {
     const id = win.webContents.id; // read now: a closed window has no webContents left to ask
     win.on('close', (event) => {
       const others = BrowserWindow.getAllWindows().filter((w) => w !== win && !w.isDestroyed());
-      const close = mayClose(id, others.length === 0, (detail) => dialog.showMessageBoxSync(win, {
-        type: 'warning', buttons: ['Stay', 'Close anyway'], defaultId: 0, cancelId: 0,
-        title: `Close ${PRODUCT_NAME}?`, message: 'Closing the app will lose or stop this:', detail,
-      }) === 1);
-      if (!close) event.preventDefault();
+      if (!mayClose(id, others.length === 0, ask(win))) event.preventDefault();
     });
     // A popout has no dialog of its own for a guard that cancels the unload; a yes above (or a restart) lets it close.
     win.webContents.on('will-prevent-unload', (event) => { if (leaveApproved(id)) event.preventDefault(); });

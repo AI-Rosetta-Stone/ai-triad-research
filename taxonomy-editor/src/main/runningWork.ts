@@ -40,6 +40,19 @@ export const approveLeaving = (): void => { leaving = true; };
 export const leaveApproved = (id?: number): boolean => leaving || (id !== undefined && closing.has(id));
 
 /**
+ * t/3504: whether the whole app may quit, asked once about everything in every window and everything the main process runs.
+ * A yes covers every window that the quit then closes.
+ */
+export function mayQuit(openWindows: number[], ask: (detail: string) => boolean): boolean {
+  if (leaving) return true;
+  const risks = workAtRisk(openWindows);
+  if (risks.length === 0) return true;
+  if (!ask(risks.join('\n'))) return false;
+  approveLeaving();
+  return true;
+}
+
+/**
  * t/3504: whether window `id` may close. Asks once, with one sentence for each thing that closing it would lose or stop: what
  * the window holds, and, for the last window, what the main process runs (closing it quits the app). Nothing at risk asks
  * nothing. A yes is for that window only.
