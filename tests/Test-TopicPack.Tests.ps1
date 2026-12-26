@@ -103,6 +103,16 @@ Describe 'Test-TopicPack (t/3182)' -Tag 'topic','config' {
         @((Test-TopicPack -Path $script:Pack).Findings | Where-Object Code -EQ 'quote_limit_unverifiable').Count | Should -Be 1
     }
 
+    It 'counts a repeated sentence once when it is also quoted inside a longer passage (t/3493)' {
+        # 100 words, the limit 20. The sentence stands at the start and again inside the second passage.
+        $text = 'Did the court go far? ' + ((1..10 | ForEach-Object { "w$_" }) -join ' ') + ' Did the court go far? ' + ((11..80 | ForEach-Object { "w$_" }) -join ' ')
+        $text | Set-Content -LiteralPath (Join-Path $script:Pack 'sources' 'doc-1' 'snapshot.md')
+        $passage = 'w10 Did the court go far? ' + ((11..19 | ForEach-Object { "w$_" }) -join ' ')   # 15 words
+        @{ doc_id = 'doc-1'; factual_claims = @(@{ claim = 'c'; verbatim = @('Did the court go far?', $passage) }) } |
+            ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $script:Pack 'summaries' 'doc-1.json')
+        @((Test-TopicPack -Path $script:Pack).Findings | Where-Object Code -EQ 'quote_limit_exceeded').Count | Should -Be 0
+    }
+
     It 'leaves the AI topic''s summaries alone (t/3482)' {
         @{ id = 'doc-1'; title = 'No address' } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $script:Pack 'sources' 'doc-1' 'metadata.json')
         $manifestPath = Join-Path $script:Pack 'topic.json'

@@ -48,6 +48,8 @@ function Measure-TopicCopiedWord {
     $ranges = [System.Collections.Generic.List[object]]::new()
     $words = 0
     foreach ($quote in @($Quotes | Select-Object -Unique)) {
+        # A quote inside another is already counted there; alone it would be found at its first place only (t/3493).
+        if (@($Quotes | Where-Object { $_.Length -gt $quote.Length -and $_.Contains($quote) }).Count) { continue }
         $at = $Text.IndexOf($quote, [System.StringComparison]::Ordinal)
         if ($at -lt 0) { $words += [regex]::Matches($quote, '\S+').Count }
         else { $ranges.Add([pscustomobject]@{ Start = $at; End = $at + $quote.Length }) }
