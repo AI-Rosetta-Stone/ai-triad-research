@@ -7,12 +7,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import type { SetupFlow } from './setupTypes';
 
-const h = vi.hoisted(() => ({ run: vi.fn(), flow: vi.fn() }));
-vi.mock('@bridge', () => ({ api: { runTopicCommand: h.run, cancelTopicCommand: vi.fn(), onTopicCommandProgress: () => () => {}, readTopicSetupScope: async () => ({ state: 'absent' }), readTopicSetupFlow: h.flow } }));
+const h = vi.hoisted(() => ({ run: vi.fn(), flow: vi.fn(), waiting: vi.fn() }));
+vi.mock('@bridge', () => ({ api: { runTopicCommand: h.run, cancelTopicCommand: vi.fn(), onTopicCommandProgress: () => () => {}, readTopicSetupScope: async () => ({ state: 'absent' }), readTopicSetupFlow: h.flow, setTopicDraftWaiting: h.waiting } }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
 import { FrameStep } from './FrameStep';
 import { clearLostSave } from './lostSaves';
+import { __resetWaitingEditsForTests } from './waitingEdits';
 import { __resetTopicRunsForTests } from './useTopicStep';
 
 type Sent = { command: string; params: Record<string, unknown> };
@@ -51,6 +52,8 @@ beforeEach(() => {
   clearLostSave('1');
   h.run.mockReset();
   h.flow.mockReset();
+  h.waiting.mockReset();
+  __resetWaitingEditsForTests();
 });
 afterEach(cleanup);
 
@@ -64,6 +67,13 @@ describe('leaving a step while its command runs (t/3497)', () => {
       DraftUpdatedAt: 'after',
       Draft: { suggested: { result: { topicId: 'new-idea' } }, typed: { issue: 'Tidal power, edited during the run?' } },
     });
+  });
+
+  it('tells the app an edit is waiting until it is stored (t/3504)', async () => {
+    const run = await leftDuringARun(done);
+    expect(h.waiting.mock.calls).toEqual([[true]]);
+    await run.finish();
+    await vi.waitFor(() => expect(h.waiting.mock.calls).toEqual([[true], [false]]));
   });
 
   it('says on the next setup screen when that save fails', async () => {
