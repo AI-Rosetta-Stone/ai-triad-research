@@ -7,7 +7,8 @@ import type { TopicCampsRead, TopicCommandRequest, TopicFlowRead, TopicPlanOutco
 
 export interface TopicSetupRunner {
   plan(request: TopicCommandRequest): Promise<TopicPlanOutcome>;
-  run(request: TopicCommandRequest, onProgress: (event: TopicProgressEvent) => void, cancel: AbortSignal): Promise<TopicStepResult>;
+  /** `folder`: one the main process chose, for a command that would otherwise ask. Never from the page. */
+  run(request: TopicCommandRequest, onProgress: (event: TopicProgressEvent) => void, cancel: AbortSignal, folder?: string): Promise<TopicStepResult>;
   readFlow(): Promise<TopicFlowRead>;
   readScope(): Promise<TopicScopeRead>;
   readSubtopics(): Promise<TopicSubtopicsRead>;
