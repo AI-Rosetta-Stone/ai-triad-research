@@ -81,6 +81,17 @@ describe('daily token budget: reserve then settle (t/731)', () => {
     expect(await b.usage(KEY)).toEqual({ tokensToday: 0, heldTokens: 38_001 });
   });
 
+  it('counting a finished call warns of no overshoot and still counts its tokens; a zero hold that is not so marked warns (t/3506)', async () => {
+    const b = new DailyTokenBudget(new InMemoryTokenDocStore(), { now });
+    const booking = holdOf(await b.reserve(KEY, LIMIT, { ...pool(0, 0), afterTheFact: true }));
+    await b.settle(booking, { inputTokens: 700, outputTokens: 300 });
+    expect(warned('used more tokens than its hold')).toBe(false);
+    expect(await b.usage(KEY)).toEqual({ tokensToday: 1_000, heldTokens: 0 });
+    const zeroHold = holdOf(await b.reserve(KEY, LIMIT, pool(0, 0)));
+    await b.settle(zeroHold, { inputTokens: 1, outputTokens: 0 });
+    expect(warned('used more tokens than its hold')).toBe(true);
+  });
+
   it('a prompt over the per-call ceiling is refused before anything is read or written', async () => {
     const store = new SwitchableStore();
     const b = new DailyTokenBudget(store, { now, perCallCeilingTokens: 128_000 });
