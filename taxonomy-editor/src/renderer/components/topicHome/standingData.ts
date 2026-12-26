@@ -37,17 +37,7 @@ export function readCells(result: unknown): CoverageCell[] {
   });
 }
 
-/** PowerShell writes some property names with a capital (State, Measures); the contract's are lower case. */
-function lowerFirst(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(lowerFirst);
-  if (typeof value !== 'object' || value === null) return value;
-  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key.charAt(0).toLowerCase() + key.slice(1), lowerFirst(child)]));
-}
-
-export function readStatus(result: unknown): TopicStatus | null {
-  const read = lowerFirst(result);
-  return typeof read === 'object' && read !== null && 'measures' in read && 'stages' in read ? read as TopicStatus : null;
-}
+const isStatus = (result: unknown): result is TopicStatus => typeof result === 'object' && result !== null && 'measures' in result && 'stages' in result;
 
 /** The labels the setup files hold; a missing one falls back to the id the cell carries. */
 async function names(): Promise<{ camps: Named[]; subtopics: Named[] }> {
@@ -65,8 +55,8 @@ async function names(): Promise<{ camps: Named[]; subtopics: Named[] }> {
 }
 
 async function checkIndex(): Promise<IndexCheck> {
-  const result = readStatus(await run('Get-TopicStatus', { CheckIndex: true }));
-  if (!result || result.measures.indexCurrent === null) return 'failed';
+  const result = await run('Get-TopicStatus', { CheckIndex: true });
+  if (!isStatus(result) || result.measures.indexCurrent === null) return 'failed';
   return result.measures.indexCurrent ? 'current' : 'stale';
 }
 
@@ -78,8 +68,8 @@ export function useStanding(): { standing: Standing | null; index: IndexCheck } 
     if (import.meta.env.VITE_TARGET === 'web') return;
     let live = true;
     void (async () => {
-      const status = readStatus(await run('Get-TopicStatus'));
-      if (!live || !status) return;
+      const status = await run('Get-TopicStatus');
+      if (!live || !isStatus(status)) return;
       const [cells, labels] = await Promise.all([run('Get-TopicCoverage'), names()]);
       if (!live) return;
       setStanding({ status, cells: readCells(cells), ...labels });

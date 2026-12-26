@@ -17,11 +17,12 @@ type Measures = Standing['status']['measures'];
 const counted = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 const total = (m: Measures) => m.evidenced + m.citedNotEvidenced + m.noSource;
 
+/** Only the AI topic's Home has no headline naming its topic; every other topic's does, so nothing is said twice. */
 function Header({ status }: { status: Standing['status'] }) {
-  const builtin = isBuiltinTopic(useTopic());
+  if (!isBuiltinTopic(useTopic())) return null;
   return (
     <header className="standing-head">
-      <h1>{status.name} <span className="standing-tag">{builtin ? 'Built in' : status.state === 'Ready' ? 'Ready' : 'Setting up'}</span></h1>
+      <h1>{status.name} <span className="standing-tag">Built in</span></h1>
       {status.issue && <p>{status.issue}</p>}
     </header>
   );
@@ -131,17 +132,12 @@ function Coverage({ standing }: { standing: Standing }) {
   );
 }
 
-export function TopicStanding({ inSetup, titled = true }: {
-  /** The Continue card is on the page, so it is the next step. */
-  inSetup?: boolean;
-  /** False where the page already shows the topic's name and question. */
-  titled?: boolean;
-}) {
+export function TopicStanding({ inSetup }: { /** The Continue card is on the page, so it is the next step. */ inSetup?: boolean }) {
   const { standing, index } = useStanding();
   if (!standing) return null;
   return (
     <div className="standing">
-      {!inSetup && titled && <Header status={standing.status} />}
+      {!inSetup && <Header status={standing.status} />}
       {!inSetup && <NextStep status={standing.status} />}
       <Measures status={standing.status} />
       <Evidence measures={standing.status.measures} index={index} />

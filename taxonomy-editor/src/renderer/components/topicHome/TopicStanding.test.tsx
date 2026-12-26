@@ -10,7 +10,8 @@ vi.mock('@bridge', () => ({ api: bridge }));
 const setActiveTab = vi.fn();
 vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (select: (s: unknown) => unknown) => select({ setActiveTab }) }));
 
-vi.mock('../../topic/TopicProvider', () => ({ useTopic: () => ({ id: 'energy' }) }));
+const open = vi.hoisted(() => ({ id: 'energy' }));
+vi.mock('../../topic/TopicProvider', () => ({ useTopic: () => open }));
 vi.mock('@lib/debate/seatInfo', () => ({ isBuiltinTopic: (t: { id: string }) => t.id === 'ai' }));
 
 const marks = vi.hoisted(() => ({ kind: 'marks' }));
@@ -29,6 +30,7 @@ const answer = (result: unknown) => ({ status: 'Completed', result });
 beforeEach(() => {
   vi.resetAllMocks();
   marks.kind = 'marks';
+  open.id = 'energy';
   bridge.runTopicCommand.mockImplementation(async ({ command, params }: { command: string; params: { CheckIndex?: boolean } }) =>
     answer(command !== 'Get-TopicStatus' ? CELLS : params.CheckIndex ? { ...STATUS, measures: { ...STATUS.measures, indexCurrent: false } } : STATUS));
   bridge.readTopicSetupCamps.mockResolvedValue({ state: 'ok', camps: [{ key: 'grower', label: 'Grower' }] });
@@ -39,7 +41,8 @@ afterEach(cleanup);
 describe('TopicStanding (t/3195)', () => {
   it('shows the next step in the command\'s words, the measures and the grid', async () => {
     render(<TopicStanding />);
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Energy policy Ready');
+    await screen.findByText('886 of 1,061');
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull(); // the page's own headline names the topic
     expect(screen.getByText('No perspective has starting points yet.')).toBeTruthy();
     expect(screen.getByText('886 of 1,061')).toBeTruthy();
     expect(screen.getByText('83.5%')).toBeTruthy();
@@ -59,24 +62,20 @@ describe('TopicStanding (t/3195)', () => {
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
   });
 
-  it('reads the capitals PowerShell answers with', async () => {
-    const real = { State: 'Ready', Name: 'Energy policy', BudgetUsd: 0, SpentUsd: 0, Stages: [], Flagged: [],
-      Measures: { Evidenced: 903, CitedNotEvidenced: 0, NoSource: 158, NodesNotIndexed: 0, IndexCurrent: true, Documents: 979, AwaitingReview: 0 },
-      NextAction: { command: 'Get-IngestionPriority', stage: 6, reason: 'Grow one category.' } };
+  it('titles documents work, and says there is no budget', async () => {
+    const real = { ...STATUS, budgetUsd: 0, spentUsd: 0, nextAction: { command: 'Get-IngestionPriority', stage: 6, reason: 'Grow one category.' } };
     bridge.runTopicCommand.mockImplementation(async ({ command }: { command: string }) => answer(command === 'Get-TopicStatus' ? real : []));
     render(<TopicStanding />);
-    expect(await screen.findByText('903 of 1,061')).toBeTruthy();
+    expect(await screen.findByText('886 of 1,061')).toBeTruthy();
     expect(screen.getByText('No budget set')).toBeTruthy();
-    expect(screen.getByText('979')).toBeTruthy();
     expect(screen.getByText('Grow one category.')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: 'Add documents' })).toBeTruthy();
   });
 
-  it('repeats no title where the page shows it already', async () => {
-    render(<TopicStanding titled={false} />);
-    await screen.findByText('886 of 1,061');
-    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
-    expect(screen.getByText('Next step')).toBeTruthy();
+  it('titles the AI topic, whose headline does not name it', async () => {
+    open.id = 'ai';
+    render(<TopicStanding />);
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Energy policy Built in');
   });
 
   it('offers no list where source marks are off', async () => {
