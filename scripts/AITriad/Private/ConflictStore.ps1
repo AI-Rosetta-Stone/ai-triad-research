@@ -113,6 +113,6 @@ function Update-AITriadConflictStore {
         [System.IO.File]::Move($Temp, $File, $true)
     }
     finally {
-        [System.IO.File]::Delete($Lock)
+        & $RS { param($F) Remove-RSFileLock -File $F } $Lock
     }
 }
